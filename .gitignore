@@ -1,0 +1,8 @@
+# 환경변수(실키 포함) — .env.example만 커밋, 실제 값은 로컬에만
+.env
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
