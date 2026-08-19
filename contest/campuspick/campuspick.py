@@ -3,7 +3,15 @@
 
 방식: https://www.campuspick.com/contest 정적 SSR fallback(#seo-fallback) HTML 파싱
       (본문 화면은 SPA지만, 검색엔진용 정적 목록이 같은 페이지에 숨겨져 있어 이를 사용)
-추출 필드: 공모전 제목, 주최기관, 상세 URL
+      + 상세페이지(https://www.campuspick.com/contest/view?id={id})의 `__INITIAL_STATE__`
+      스크립트 태그 파싱(2026-08-19 추가) — 상세페이지도 SPA라 화면 자체는 비어있지만, 초기 상태
+      데이터가 서버 렌더링 시점에 이 script 태그 안에 그대로 박혀 있어 별도 JS 실행 없이 파싱 가능함을
+      확인했다(⚠️ 최초 조사 시엔 "JS 렌더링 전용이라 불가능"으로 오판했으나, `__INITIAL_STATE__` 발견
+      후 가능한 것으로 정정 — CODING_STANDARDS.md §6-1 정합성 유지 규칙에 따라 이 정정 경위를 남김).
+추출 필드(목록): 공모전 제목, 주최기관, 상세 URL
+추출 필드(상세, 신규): 시작일/종료일, 홈페이지 링크, 본문 설명(전체 텍스트, 라벨 없이 자유 서술이라
+detail_text로 통짜 보존 — 공모주제/모집부문/응모자격/제출서류/제출방법이 전부 이 안에 섞여 있음),
+상금 관련(prize_top/prize_total, 사이트가 0으로 채워 실제 상금 정보 없는 경우도 있음), 조회수, 등록일
 
 실행법:
     cd Project/crawling
@@ -16,9 +24,15 @@
 
 비고: #seo-fallback 리스트에 담긴 항목만 조회한다(페이지네이션 파라미터는 미조사).
 fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후속 조사 필요(TODO).
+
+기간 판정 및 상세 조회(2026-08-19 확장): 목록(#seo-fallback)에는 기간 정보가 전혀 없어 1차 필터링이
+불가능하다 — 그래서 목록에 있는 항목 전부를 상세페이지까지 조회한 뒤, 그 결과(start_date/end_date)로
+기간을 판정하고 expired만 제외한다(다른 모듈처럼 "목록에서 먼저 거르기"를 할 수 없는 유일한 모듈).
 """
 
+import json
 import os
+import re
 import sys
 
 import httpx
@@ -26,15 +40,22 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from common.base_collector import BaseCollector
+from common.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://www.campuspick.com/contest"
+DETAIL_URL_TMPL = "https://www.campuspick.com/contest/view?id={id}"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+
+_INITIAL_STATE_RE = re.compile(
+    r'<script id="__INITIAL_STATE__" type="application/json">(.*?)</script>', re.S
+)
+_ID_RE = re.compile(r"[?&]id=(\d+)")
 
 
 class CampuspickCollector(BaseCollector):
     source = "campuspick"
 
-    def _fetch(self) -> list[dict]:
+    def _fetch_list(self) -> list[dict]:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
 
@@ -51,9 +72,11 @@ class CampuspickCollector(BaseCollector):
             title = a.find("h3")
             org = a.find("p")
             href = a.get("href", "")
+            m = _ID_RE.search(href)
             items.append(
                 {
                     "source": "campuspick",
+                    "contest_id": m.group(1) if m else None,
                     "title": title.get_text(strip=True) if title else None,
                     "organization": org.get_text(strip=True) if org else None,
                     "detail_url": f"https://www.campuspick.com{href}" if href else None,
@@ -61,8 +84,48 @@ class CampuspickCollector(BaseCollector):
             )
         return items
 
+    def _fetch_detail(self, contest_id: str) -> dict:
+        """상세페이지의 __INITIAL_STATE__에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을
+        반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음). 여기서 얻는 기간이 이 모듈의
+        유일한 기간 판정 근거다(목록에는 기간이 아예 없음)."""
+        url = DETAIL_URL_TMPL.format(id=contest_id)
+        try:
+            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp.raise_for_status()
+            m = _INITIAL_STATE_RE.search(resp.text)
+            if not m:
+                # __INITIAL_STATE__ 자체를 못 찾음(페이지 구조 변경 의심) — 기간을 알 수 없으므로
+                # 보수적으로 unknown 처리(제외하지 않음), 나머지 상세 필드는 비워둠.
+                return judge_period(today=today_kst())
+            state = json.loads(m.group(1))
+            activity = state.get("activity") or {}
+        except (httpx.HTTPError, ValueError) as e:
+            print(f"  [Campuspick] WARN: 상세 조회 실패({contest_id}): {e}")
+            return {}
+
+        period = judge_period(
+            start=activity.get("start_date"), end=activity.get("end_date"), today=today_kst()
+        )
+
+        return {
+            "detail_text": activity.get("description") or None,
+            "homepage_url": activity.get("website") or None,
+            "prize_top": activity.get("prize_top") or None,
+            "prize_total": activity.get("prize_total") or None,
+            "view_count": activity.get("view_count"),
+            "created_at": activity.get("created_at") or None,
+            **period,
+        }
+
+    def _fetch(self) -> list[dict]:
+        items = self._fetch_list()
+        # 목록에 기간 정보가 없어 1차 필터링이 불가능 — 전 항목 상세 조회 후 그 결과로만 판정한다.
+        for item in items:
+            item.update(self._fetch_detail(item["contest_id"]))
+        return [item for item in items if not is_expired(item.get("period_status"))]
+
     def fetch_today(self) -> list[dict]:
-        """#seo-fallback 정적 리스트를 조회한다."""
+        """#seo-fallback 정적 리스트를 조회하고, 상세페이지로 기간을 확인해 마감된 항목을 제외한다."""
         return self._fetch()
 
     def fetch_all(self) -> list[dict]:

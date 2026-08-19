@@ -2,7 +2,10 @@
 온통청년 청년정책 정보 수집
 
 방식: youthcenter.go.kr 오픈API(apiKeyNm 인증) 호출 — 청년정책 목록
-추출 필드: 정책명, 정책 설명, 지원 내용, 신청 방법, 소관기관, 접수기간
+추출 필드: 정책명, 키워드, 대분류/중분류, 정책 설명, 지원 내용, 신청 방법, 소관/운영기관, 사업기간
+(시작/종료/기타), 신청기간 구분코드, 지원규모, 지원대상 연령, 추가 자격조건, 제출서류, 신청 URL,
+참고 URL, 조회수, 등록/수정일 — 목록 API 응답 자체가 필드가 매우 많아, 별도 상세페이지 호출 없이
+이 목록 응답에서 얻을 수 있는 값을 최대한 그대로 저장한다(2026-08-19 확장).
 
 실행법:
     cd Project/crawling
@@ -15,9 +18,15 @@
 출력: government-policy/youthcenter/res/results_YYYY-MM-DD.json
 
 비고: 이 API도 "당일 신규분" 구분이 없다(전체 정책 목록을 페이지 단위로 내려줌).
-fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCnt까지 페이지네이션해 전량을 가져온다.
+fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCnt까지 페이지네이션해 전체를 가져온다.
 fetch_all()은 페이지 사이에 0.5초 간격을 둔다 — 간격 없이 연속 호출하면 간헐적으로 400 Bad Request가
 발생하는 것을 테스트 중 확인했다(레이트리밋으로 추정).
+
+기간 판정(2026-08-19 확장, common/period.py 공용 로직):
+    bizPrdBgngYmd/bizPrdEndYmd(사업기간)로 판정한다. 값이 공백/빈 문자열인 경우가 많은데(API가 그대로
+    그렇게 줌 — 코드 결함 아님), 이때는 bizPrdEtcCn(예: "연중")에 "상시/수시/연중" 등의 표현이 있으면
+    always_open으로, 그것도 없으면 unknown으로 보수적으로 저장한다(제외하지 않음). period_status가
+    "expired"(오늘 이전에 이미 종료)로 판정된 항목만 저장에서 제외한다.
 """
 
 import os
@@ -29,6 +38,7 @@ from dotenv import load_dotenv
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from common.base_collector import BaseCollector
+from common.period import has_always_open_hint, is_expired, judge_period, today_kst
 
 API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
 
@@ -61,31 +71,60 @@ class YouthcenterCollector(BaseCollector):
             raise RuntimeError(f"온통청년 API 오류: {data.get('resultMessage')}")
 
         result = data["result"]
-        items = [
-            {
-                "source": "youthcenter",
-                "policy_id": policy.get("plcyNo"),
-                "title": policy.get("plcyNm"),
-                "keyword": policy.get("plcyKywdNm"),
-                "description": policy.get("plcyExplnCn"),
-                "support_content": policy.get("plcySprtCn"),
-                "apply_method": policy.get("plcyAplyMthdCn"),
-                "supervising_org": policy.get("sprvsnInstCdNm"),
-                "biz_period_start": policy.get("bizPrdBgngYmd"),
-                "biz_period_end": policy.get("bizPrdEndYmd"),
-            }
-            for policy in result["youthPolicyList"]
-        ]
+        items = [self._parse_policy(policy) for policy in result["youthPolicyList"]]
         total_count = int(result.get("pagging", {}).get("totCount") or len(items))
         return items, total_count
 
+    def _parse_policy(self, policy: dict) -> dict:
+        """API가 주는 필드 중 저장할 값을 골라 딕셔너리로 만든다(목록 응답 자체가 상세 수준이라 별도
+        상세페이지 호출 없이 여기서 최대한 뽑는다)."""
+        bgng = policy.get("bizPrdBgngYmd")
+        end = policy.get("bizPrdEndYmd")
+        etc = (policy.get("bizPrdEtcCn") or "").strip()
+
+        period = judge_period(
+            start=bgng,
+            end=end,
+            today=today_kst(),
+            always_open_hint=has_always_open_hint(etc),
+            raw_period_text=etc or None,
+        )
+
+        item = {
+            "source": "youthcenter",
+            "policy_id": policy.get("plcyNo"),
+            "title": policy.get("plcyNm"),
+            "keyword": policy.get("plcyKywdNm"),
+            "category_large": policy.get("lclsfNm"),
+            "category_medium": policy.get("mclsfNm"),
+            "description": policy.get("plcyExplnCn"),
+            "support_content": policy.get("plcySprtCn"),
+            "apply_method": policy.get("plcyAplyMthdCn"),
+            "screening_method": policy.get("srngMthdCn") or None,
+            "apply_url": policy.get("aplyUrlAddr") or None,
+            "ref_url": policy.get("refUrlAddr1") or None,
+            "submit_documents": policy.get("sbmsnDcmntCn") or None,
+            "supervising_org": policy.get("sprvsnInstCdNm"),
+            "operating_org": policy.get("operInstCdNm") or None,
+            "support_scale_count": policy.get("sprtSclCnt") or None,
+            "target_min_age": policy.get("sprtTrgtMinAge") or None,
+            "target_max_age": policy.get("sprtTrgtMaxAge") or None,
+            "additional_qualification": policy.get("addAplyQlfcCndCn") or None,
+            "view_count": policy.get("inqCnt") or None,
+            "first_registered_at": policy.get("frstRegDt") or None,
+            "last_modified_at": policy.get("lastMdfcnDt") or None,
+        }
+        item.update(period)
+        return item
+
     def fetch_today(self) -> list[dict]:
-        """최근 목록 1페이지(최대 PAGE_SIZE건)만 조회한다."""
+        """최근 목록 1페이지(최대 PAGE_SIZE건)를 조회하고, 이미 종료된(expired) 항목은 제외한다."""
         items, _ = self._fetch_page(page_num=1, page_size=PAGE_SIZE)
-        return items
+        return [item for item in items if not is_expired(item["period_status"])]
 
     def fetch_all(self) -> list[dict]:
-        """totalCnt에 도달할 때까지 페이지네이션해 전체 목록을 조회한다.
+        """totalCnt에 도달할 때까지 페이지네이션해 전체 목록을 조회하고, 이미 종료된(expired) 항목은
+        제외한다.
 
         페이지 사이에 짧은 간격(REQUEST_INTERVAL)을 둔다. 그래도 30페이지 안팎을 연속 호출하면
         간헐적으로 400 Bad Request / ReadTimeout이 발생하는 것을 테스트 중 확인했다(서버 레이트리밋
@@ -115,7 +154,7 @@ class YouthcenterCollector(BaseCollector):
             if not items or len(all_items) >= total_count:
                 break
             page_num += 1
-        return all_items
+        return [item for item in all_items if not is_expired(item["period_status"])]
 
 
 if __name__ == "__main__":

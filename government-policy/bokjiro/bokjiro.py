@@ -1,8 +1,11 @@
 """
 복지로 정책 정보 수집
 
-방식: data.go.kr OpenAPI(B554287, 실키 인증) 호출 — 중앙부처 복지서비스 목록
-추출 필드: 서비스명, 소관부처, 지원대상 요약(서비스 요약), 상세 URL, 최초등록일
+방식: data.go.kr OpenAPI(B554287) 호출 — 목록은 NationalWelfarelistV001, 상세는
+NationalWelfaredetailedV001(같은 서비스키로 접근 가능, 2026-08-19 추가).
+추출 필드(목록): 서비스명, 소관부처, 지원대상 요약, 상세 URL, 최초등록일
+추출 필드(상세, 신규): 지원대상 상세조건, 선정기준, 서비스 내용, 지원주기, 제공방법, 생애주기/대상특성/
+관심주제 분류, 신청방법 목록, 문의처, 관련 서식(다운로드 링크), 근거법령
 
 실행법:
     cd Project/crawling
@@ -16,10 +19,21 @@
 
 비고: 이 API는 "당일 신규분"을 별도로 구분해주지 않는다(전체 목록을 페이지 단위로 내려줌).
 fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCount까지 페이지네이션해 전량을 가져온다.
+
+기간 판정(2026-08-19 확장): 목록/상세 API 어디에도 "접수기간(시작·종료일)" 필드가 없다 — 실제 상세 API
+원본 응답을 직접 조회해 확인했다. 복지로가 다루는 서비스 대부분이 상시 운영되는 복지 제도(아이돌봄,
+교육비 지원 등)라 애초에 "접수 마감"이라는 개념이 없는 것으로 보인다. 그래서 복지로 항목은 항상
+period_status="always_open"으로 저장하고 만료 필터링 대상에서 제외한다(제외할 근거 데이터 자체가 없음).
+
+상세 조회는 항목 수만큼 추가 HTTP 요청이 발생해 실행 시간이 늘어난다(사용자 확인·승인됨, 2026-08-19).
+100건 연속 조회 시 데이터포털 상세 API가 간헐적으로 429 Too Many Requests를 반환하는 것을 테스트 중
+확인했다 — 요청 사이에 짧은 간격(DETAIL_REQUEST_INTERVAL)과 429 재시도(DETAIL_RETRY)를 추가했다.
+그래도 실패하면 해당 항목은 목록 필드만 저장하고 상세 필드는 비워둔다(전체 수집을 막지 않음).
 """
 
 import os
 import sys
+import time
 from xml.etree import ElementTree
 
 import httpx
@@ -27,14 +41,22 @@ from dotenv import load_dotenv
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from common.base_collector import BaseCollector
+from common.period import judge_period, today_kst
 
-API_URL = (
+LIST_API_URL = (
     "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
     "NationalWelfarelistV001"
+)
+DETAIL_API_URL = (
+    "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
+    "NationalWelfaredetailedV001"
 )
 
 PAGE_SIZE = 100
 MAX_PAGES = 50  # 안전장치 — 무한 루프 방지
+DETAIL_REQUEST_INTERVAL = 0.2  # 초 — 상세 API 연속 호출 간 레이트리밋(429) 회피용
+DETAIL_RETRY = 1  # 429 발생 시 재시도 횟수
+DETAIL_RETRY_DELAY = 2  # 초
 
 
 class BokjiroCollector(BaseCollector):
@@ -52,7 +74,7 @@ class BokjiroCollector(BaseCollector):
             "numOfRows": num_of_rows,
             "srchKeyCode": "003",
         }
-        resp = httpx.get(API_URL, params=params, timeout=15)
+        resp = httpx.get(LIST_API_URL, params=params, timeout=15)
         resp.raise_for_status()
 
         root = ElementTree.fromstring(resp.text)
@@ -75,13 +97,79 @@ class BokjiroCollector(BaseCollector):
         total_count = int(root.findtext("totalCount") or 0)
         return items, total_count
 
+    def _fetch_detail(self, service_id: str) -> dict:
+        """상세 API(NationalWelfaredetailedV001)를 호출해 부가 필드를 가져온다.
+        실패해도 전체 수집을 막지 않도록 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보이지 필수
+        정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
+        params = {"serviceKey": self.service_key, "callTp": "D", "servId": service_id}
+        root = None
+        last_error: Exception | None = None
+        for attempt in range(DETAIL_RETRY + 1):
+            try:
+                resp = httpx.get(DETAIL_API_URL, params=params, timeout=15)
+                resp.raise_for_status()
+                root = ElementTree.fromstring(resp.text)
+                break
+            except (httpx.HTTPError, ElementTree.ParseError) as e:
+                last_error = e
+                if attempt < DETAIL_RETRY:
+                    time.sleep(DETAIL_RETRY_DELAY)
+        if root is None:
+            print(f"  [Bokjiro] WARN: 상세 조회 실패({service_id}): {last_error}")
+            return {}
+
+        if root.findtext("resultCode") != "0":
+            return {}
+
+        apply_methods = [
+            el.findtext("servSeDetailLink")
+            for el in root.findall("applmetList")
+            if el.findtext("servSeDetailLink")
+        ]
+        forms = [
+            {"name": el.findtext("servSeDetailNm"), "url": el.findtext("servSeDetailLink")}
+            for el in root.findall("basfrmList")
+            if el.findtext("servSeDetailLink")
+        ]
+
+        return {
+            "target_detail": root.findtext("tgtrDtlCn") or None,
+            "selection_criteria": root.findtext("slctCritCn") or None,
+            "service_content": root.findtext("alwServCn") or None,
+            "support_cycle": root.findtext("sprtCycNm") or None,
+            "provision_method": root.findtext("srvPvsnNm") or None,
+            "life_cycle": root.findtext("lifeArray") or None,
+            "target_characteristic": root.findtext("trgterIndvdlArray") or None,
+            "interest_theme": root.findtext("intrsThemaArray") or None,
+            "apply_methods": apply_methods or None,
+            "contact": root.findtext("rprsCtadr") or None,
+            "forms": forms or None,
+        }
+
+    def _enrich(self, items: list[dict]) -> list[dict]:
+        """목록 항목에 기간 판정(항상 always_open — 위 docstring 참고) + 상세 API 부가 필드를 채운다."""
+        enriched = []
+        for idx, item in enumerate(items):
+            if idx > 0:
+                time.sleep(DETAIL_REQUEST_INTERVAL)
+            # 목록·상세 API 어디에도 접수기간 필드 자체가 없음(위 docstring 조사 결과) → 항상 always_open
+            period = judge_period(
+                today=today_kst(),
+                always_open_hint=True,
+                raw_period_text="복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지 서비스로 판단",
+            )
+            item = {**item, **period}
+            item.update(self._fetch_detail(item["service_id"]))
+            enriched.append(item)
+        return enriched
+
     def fetch_today(self) -> list[dict]:
-        """최근 목록 1페이지(최대 PAGE_SIZE건)만 조회한다."""
+        """최근 목록 1페이지(최대 PAGE_SIZE건)를 조회하고, 각 항목의 상세 정보를 보강한다."""
         items, _ = self._fetch_page(page_no=1, num_of_rows=PAGE_SIZE)
-        return items
+        return self._enrich(items)
 
     def fetch_all(self) -> list[dict]:
-        """totalCount에 도달할 때까지 페이지네이션해 전체 목록을 조회한다."""
+        """totalCount에 도달할 때까지 페이지네이션해 전체 목록을 조회하고, 각 항목의 상세 정보를 보강한다."""
         all_items: list[dict] = []
         page_no = 1
         while page_no <= MAX_PAGES:
@@ -90,7 +178,7 @@ class BokjiroCollector(BaseCollector):
             if not items or len(all_items) >= total_count:
                 break
             page_no += 1
-        return all_items
+        return self._enrich(all_items)
 
 
 if __name__ == "__main__":

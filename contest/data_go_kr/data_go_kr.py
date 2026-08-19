@@ -2,7 +2,7 @@
 공공데이터포털 공모전(예선전) 목록 수집
 
 방식: https://www.data.go.kr/suc/preliminaryRound.do 정적 SSR HTML 파싱(.item 카드)
-추출 필드: 공모전 제목, 모집기간, 주최기관, 상세 URL
+추출 필드: 공모전 제목, 모집기간, 주최기관, 상세 URL, 기간 판정 메타데이터(2026-08-19 추가)
 
 실행법:
     cd Project/crawling
@@ -13,8 +13,21 @@
 
 출력: contest/data_go_kr/res/results_YYYY-MM-DD.json
 
-비고: 목록 페이지 첫 화면의 .item 카드만 조회한다(페이지네이션 파라미터는 미조사).
-fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후속 조사 필요(TODO).
+비고: 목록 페이지 첫 화면의 .item 카드만 조회한다(페이지네이션 파라미터는 미조사, 지금까지는 카드가
+1페이지에 다 나와 별도 페이지네이션이 필요했던 적 없음). fetch_all()은 현재 fetch_today()와 동일.
+
+기간 필터링(2026-08-19 추가, 조사 배경): 이 페이지는 진행중/마감 상태 필터가 전혀 없는 "전체 이력
+게시판"이라, 이전에는 2024~2025년도의 이미 끝난 공모전까지 그대로 저장되고 있었다(코드 결함이 아니라
+사이트에 필터 자체가 없어서 — 실제 사이트를 재확인해 확정). 이제 카드에 이미 있는 recruit_period 텍스트
+("2026-04-23 ~ 2026-05-24")를 파싱해 오늘(Asia/Seoul) 기준으로 기간을 판정하고, 이미 종료(expired)된
+항목만 저장에서 제외한다 — 추가 HTTP 요청 없이 이미 가진 데이터로 판정 가능하다.
+
+상세페이지 확장은 이번 범위에서 보류(2026-08-19 결정): 각 카드의 detail_url이 공공데이터포털이 아니라
+공모전을 주최한 기관 각자의 사이트(예: ccei.creativekorea.or.kr, mois.go.kr, mofa.go.kr 등)로 흩어져
+있어, 사이트마다 HTML 구조가 전혀 다르다 — 사이트 하나를 위한 "상세페이지 파서"를 만드는 다른 5개
+모듈과 달리, 이 모듈은 사실상 기관 수만큼 개별 파서가 필요해 일반적인 방식으로 구현할 수 없다. 이 사실을
+발견 즉시 무리하게 구현하지 않고 여기 기록해둔다(다른 모호한 소스를 다룰 때와 동일한 원칙 — 확실하지
+않은 걸 억지로 구현하지 않고 문서화).
 """
 
 import os
@@ -25,6 +38,7 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from common.base_collector import BaseCollector
+from common.period import is_expired, judge_period, parse_period_range_text, today_kst
 
 LIST_URL = "https://www.data.go.kr/suc/preliminaryRound.do"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
@@ -53,20 +67,24 @@ class DataGoKrCollector(BaseCollector):
                 continue  # 공모전 카드가 아닌 다른 .item(필터 등) — 제목 없으면 건너뜀
 
             host = host_el.find("strong").get_text(strip=True) if host_el and host_el.find("strong") else None
+            recruit_period = date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
 
-            items.append(
-                {
-                    "source": "data_go_kr",
-                    "title": title,
-                    "recruit_period": date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None,
-                    "host": host,
-                    "detail_url": title_el.get("href") if title_el else None,
-                }
-            )
-        return items
+            start, end = parse_period_range_text(recruit_period)
+            period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=recruit_period)
+
+            item = {
+                "source": "data_go_kr",
+                "title": title,
+                "recruit_period": recruit_period,
+                "host": host,
+                "detail_url": title_el.get("href") if title_el else None,
+            }
+            item.update(period)
+            items.append(item)
+        return [item for item in items if not is_expired(item["period_status"])]
 
     def fetch_today(self) -> list[dict]:
-        """목록 페이지 첫 화면의 .item 카드를 조회한다."""
+        """목록 페이지 첫 화면의 .item 카드 중 이미 마감된(expired) 항목을 제외하고 조회한다."""
         return self._fetch()
 
     def fetch_all(self) -> list[dict]:

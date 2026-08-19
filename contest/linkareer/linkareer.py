@@ -2,7 +2,10 @@
 링커리어 공모전 목록 수집
 
 방식: https://linkareer.com/list/contest 정적 SSR 데이터(__NEXT_DATA__ 내 Apollo 캐시) 파싱
-추출 필드: 공모전 제목, 주최기관, 접수마감일, 상세 URL, 조회수
+      + 상세페이지(https://linkareer.com/activity/{id})의 __NEXT_DATA__ 파싱(2026-08-19 추가)
+추출 필드(목록): 공모전 제목, 주최기관, 접수마감일, 상세 URL, 조회수
+추출 필드(상세, 신규): 접수시작일, 대회 시작/종료일, 분야(categories), 응모대상(targets), 시상내역
+(benefits), 모집규모, 홈페이지 URL, 담당자명/이메일/전화, 지역
 
 실행법:
     cd Project/crawling
@@ -15,6 +18,10 @@
 
 비고: 목록 페이지가 첫 화면에 내려주는 SSR 데이터만 파싱한다(페이지네이션 파라미터는 미조사).
 fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후속 조사 필요(TODO).
+
+기간 판정 및 상세 조회(2026-08-19 확장): 목록의 recruit_close_at으로 1차 판정해 이미 마감(expired)인
+항목은 상세페이지를 조회하지 않고 바로 제외한다(불필요한 요청 방지). 마감되지 않은 항목만 상세페이지를
+1건씩 추가로 요청해 recruitStartAt 등 부가 필드로 기간 판정을 갱신하고 부가 데이터를 채운다.
 """
 
 import json
@@ -26,25 +33,26 @@ import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from common.base_collector import BaseCollector
+from common.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://linkareer.com/list/contest"
+DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 _ACTIVITIES_KEY_PREFIX = 'activities({"filterBy":{"activityTypeID":"3"'
+_NEXT_DATA_RE = re.compile(
+    r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', re.S
+)
 
 
 class LinkareerCollector(BaseCollector):
     source = "linkareer"
 
-    def _fetch(self) -> list[dict]:
+    def _fetch_list(self) -> list[dict]:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
 
-        m = re.search(
-            r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
-            resp.text,
-            re.S,
-        )
+        m = _NEXT_DATA_RE.search(resp.text)
         if not m:
             raise RuntimeError("링커리어 __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음")
 
@@ -64,21 +72,72 @@ class LinkareerCollector(BaseCollector):
         for node in nodes:
             activity = apollo.get(node.get("__ref", ""), {})
             activity_id = activity.get("id")
-            items.append(
-                {
-                    "source": "linkareer",
-                    "activity_id": activity_id,
-                    "title": activity.get("title"),
-                    "organization": activity.get("organizationName"),
-                    "recruit_close_at": activity.get("recruitCloseAt"),
-                    "detail_url": f"https://linkareer.com/activity/{activity_id}" if activity_id else None,
-                    "view_count": activity.get("viewCount"),
-                }
-            )
+            period = judge_period(end=activity.get("recruitCloseAt"), today=today_kst())
+            item = {
+                "source": "linkareer",
+                "activity_id": activity_id,
+                "title": activity.get("title"),
+                "organization": activity.get("organizationName"),
+                "detail_url": f"https://linkareer.com/activity/{activity_id}" if activity_id else None,
+                "view_count": activity.get("viewCount"),
+            }
+            item.update(period)
+            items.append(item)
         return items
 
+    def _fetch_detail(self, activity_id: str) -> dict:
+        """상세페이지에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강
+        정보이지 필수 정보가 아님 — 목록 필드는 이미 확보돼 있음)."""
+        url = DETAIL_URL_TMPL.format(id=activity_id)
+        try:
+            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp.raise_for_status()
+            m = _NEXT_DATA_RE.search(resp.text)
+            if not m:
+                return {}
+            data = json.loads(m.group(1))
+            activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
+        except (httpx.HTTPError, KeyError, ValueError) as e:
+            print(f"  [Linkareer] WARN: 상세 조회 실패({activity_id}): {e}")
+            return {}
+
+        categories = [c.get("name") for c in (activity.get("categories") or []) if c.get("name")]
+        targets = [t.get("name") for t in (activity.get("targets") or []) if t.get("name")]
+        benefits = [b.get("name") for b in (activity.get("benefits") or []) if b.get("name")]
+        regions = [r.get("name") for r in (activity.get("regions") or []) if r.get("name")]
+
+        period = judge_period(
+            start=activity.get("recruitStartAt"),
+            end=activity.get("recruitCloseAt"),
+            today=today_kst(),
+        )
+
+        result = {
+            "categories": categories or None,
+            "targets": targets or None,
+            "benefits": benefits or None,
+            "regions": regions or None,
+            "recruit_scale": activity.get("recruitScale") or None,
+            "homepage_url": activity.get("homepageURL") or None,
+            "manager_name": activity.get("managerName") or None,
+            "manager_email": activity.get("managerEmail") or None,
+            "manager_phone": activity.get("managerPhoneNumber") or None,
+            "activity_start_at": activity.get("activityStartAt"),
+            "activity_end_at": activity.get("activityEndAt"),
+        }
+        result.update(period)
+        return result
+
+    def _fetch(self) -> list[dict]:
+        items = self._fetch_list()
+        # 목록 단계에서 이미 마감(expired)으로 판정된 항목은 상세 요청 자체를 생략한다(리소스 절약).
+        alive = [item for item in items if not is_expired(item["period_status"])]
+        for item in alive:
+            item.update(self._fetch_detail(item["activity_id"]))
+        return [item for item in alive if not is_expired(item["period_status"])]
+
     def fetch_today(self) -> list[dict]:
-        """목록 페이지 첫 화면(SSR)에 담긴 항목만 조회한다."""
+        """목록 페이지 첫 화면(SSR)에 담긴 항목 중 마감되지 않은 것만 상세 보강해 조회한다."""
         return self._fetch()
 
     def fetch_all(self) -> list[dict]:
