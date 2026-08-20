@@ -22,6 +22,31 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 기간 판정 및 상세 조회(2026-08-19 확장): 목록의 recruit_close_at으로 1차 판정해 이미 마감(expired)인
 항목은 상세페이지를 조회하지 않고 바로 제외한다(불필요한 요청 방지). 마감되지 않은 항목만 상세페이지를
 1건씩 추가로 요청해 recruitStartAt 등 부가 필드로 기간 판정을 갱신하고 부가 데이터를 채운다.
+
+출력 데이터 구조 예시(필드별 의미 포함, 2026-08-20 추가 — 실제 데이터를 보지 않아도 구조 파악 가능):
+{
+  "source": "linkareer",                // 고정값 — 데이터 출처 식별자
+  "activity_id": "343939",              // 링커리어 내부 공모전 ID
+  "title": "...",                       // 공모전 제목
+  "organization": "...",                // 주최기관명
+  "detail_url": "https://...",          // 상세페이지 링크
+  "view_count": 38,                     // 조회수
+  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — common/period.py 참고
+  "period_start": "2026-08-19",         // 판정된 접수 시작일(ISO, recruitStartAt 기반)
+  "period_end": "2026-09-14",           // 판정된 접수 마감일(ISO, recruitCloseAt 기반) — 오늘 이전이면 expired로 제외됨
+  "period_basis": "end_date",           // 위 판정을 내린 근거
+  "categories": ["디자인/순수미술/공예"],  // (상세) 분야 목록(없으면 null)
+  "targets": ["대상 제한 없음"],          // (상세) 응모대상 목록(없으면 null)
+  "benefits": ["해외연수, 전시기회"],      // (상세) 시상/혜택 내역 목록(없으면 null)
+  "regions": ["..."],                   // (상세) 지역 제한 목록(없으면 null)
+  "recruit_scale": "0",                 // (상세) 모집규모(없으면 null)
+  "homepage_url": "https://...",        // (상세) 주최기관 홈페이지(없으면 null)
+  "manager_name": "...",                // (상세) 담당자명(없으면 null)
+  "manager_email": "...",               // (상세) 담당자 이메일(없으면 null)
+  "manager_phone": "...",               // (상세) 담당자 전화번호(없으면 null)
+  "activity_start_at": "...",           // (상세) 대회 자체 시작일시(접수기간과 다름 — 대회/행사 진행 기간)
+  "activity_end_at": "..."              // (상세) 대회 자체 종료일시
+}
 """
 
 import json

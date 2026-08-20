@@ -28,6 +28,24 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 기간 판정 및 상세 조회(2026-08-19 확장): 목록(#seo-fallback)에는 기간 정보가 전혀 없어 1차 필터링이
 불가능하다 — 그래서 목록에 있는 항목 전부를 상세페이지까지 조회한 뒤, 그 결과(start_date/end_date)로
 기간을 판정하고 expired만 제외한다(다른 모듈처럼 "목록에서 먼저 거르기"를 할 수 없는 유일한 모듈).
+
+출력 데이터 구조 예시(필드별 의미 포함, 2026-08-20 추가 — 실제 데이터를 보지 않아도 구조 파악 가능):
+{
+  "source": "campuspick",               // 고정값 — 데이터 출처 식별자
+  "contest_id": "35646",                // 캠퍼스픽 내부 공모전 ID
+  "title": "...",                       // 공모전 제목
+  "organization": "...",                // 주최기관명(목록 제공)
+  "detail_url": "https://...",          // 상세페이지 링크
+  "detail_text": "...",                 // (상세) 본문 설명 전문 — 공모주제/모집부문/응모자격/제출방법이 항목별로 분리되어 있지 않고 하나의 서술로 되어 있어 통짜 텍스트로 보존
+  "homepage_url": "https://...",        // (상세) 주최기관 홈페이지(없으면 null)
+  "prize_top": 1000000,                 // (상세) 최고 상금(원, 정보 없으면 0 또는 null일 수 있음)
+  "prize_total": "...",                 // (상세) 총 상금(원, 없으면 null)
+  "view_count": "...",                  // (상세) 조회수
+  "created_at": "...",                  // (상세) 공모전 등록일
+  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — common/period.py 참고
+  "period_start": "2026-11-02",         // 판정된 접수 시작일(ISO, 상세의 start_date 기반) — 이 모듈은 목록에 기간이 없어 상세 조회 결과가 유일한 판정 근거
+  "period_end": "2026-11-13"            // 판정된 접수 마감일(ISO, 상세의 end_date 기반) — 오늘 이전이면 expired로 제외됨
+}
 """
 
 import json

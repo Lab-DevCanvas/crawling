@@ -27,6 +27,37 @@ fetch_all()은 페이지 사이에 0.5초 간격을 둔다 — 간격 없이 연
     그렇게 줌 — 코드 결함 아님), 이때는 bizPrdEtcCn(예: "연중")에 "상시/수시/연중" 등의 표현이 있으면
     always_open으로, 그것도 없으면 unknown으로 보수적으로 저장한다(제외하지 않음). period_status가
     "expired"(오늘 이전에 이미 종료)로 판정된 항목만 저장에서 제외한다.
+
+출력 데이터 구조 예시(필드별 의미 포함, 2026-08-20 추가 — 실제 데이터를 보지 않아도 구조 파악 가능):
+{
+  "source": "youthcenter",              // 고정값 — 데이터 출처 식별자
+  "policy_id": "202608...",             // 온통청년 내부 정책 번호
+  "title": "...",                       // 정책명
+  "keyword": "보조금",                   // 정책 키워드(사이트 분류 태그)
+  "category_large": "금융・복지・문화",     // 대분류
+  "category_medium": "취약계층 및 금융지원", // 중분류
+  "description": "...",                 // 정책 설명 전문
+  "support_content": "...",             // 지원 내용 상세 서술
+  "apply_method": "...",                // 신청 방법 서술
+  "screening_method": "...",            // 심사(선정) 방법 서술(없으면 null)
+  "apply_url": "https://...",           // 실제 신청 페이지 링크(없으면 null)
+  "ref_url": "https://...",             // 참고(공고 원문 등) 링크(없으면 null)
+  "submit_documents": "...",            // 제출서류 안내(없으면 null)
+  "supervising_org": "...",             // 소관기관명
+  "operating_org": "...",               // 운영기관명(없으면 null)
+  "support_scale_count": "...",         // 지원 규모(인원/건수 등, 없으면 null)
+  "target_min_age": "...",              // 지원대상 최소연령(없으면 null)
+  "target_max_age": "...",              // 지원대상 최대연령(없으면 null)
+  "additional_qualification": "...",    // 추가 자격조건 서술(없으면 null)
+  "view_count": "30",                   // 조회수
+  "first_registered_at": "2026-08-18 09:25:57",  // 정책 최초 등록 일시
+  "last_modified_at": "...",            // 정책 최종 수정 일시(없으면 null)
+  "period_status": "always_open",       // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — common/period.py 참고
+  "period_start": null,                 // 판정된 사업 시작일(ISO, bizPrdBgngYmd 기반, 있으면)
+  "period_end": null,                   // 판정된 사업 종료일(ISO, bizPrdEndYmd 기반, 있으면) — 이 값이 오늘 이전이면 expired로 제외됨
+  "period_basis": "always_open_hint",   // 위 판정을 내린 근거
+  "raw_period_text": "연중"              // 판정 근거가 된 원본 텍스트(bizPrdEtcCn 등)
+}
 """
 
 import os

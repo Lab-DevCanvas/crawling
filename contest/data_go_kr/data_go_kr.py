@@ -28,6 +28,20 @@
 모듈과 달리, 이 모듈은 사실상 기관 수만큼 개별 파서가 필요해 일반적인 방식으로 구현할 수 없다. 이 사실을
 발견 즉시 무리하게 구현하지 않고 여기 기록해둔다(다른 모호한 소스를 다룰 때와 동일한 원칙 — 확실하지
 않은 걸 억지로 구현하지 않고 문서화).
+
+출력 데이터 구조 예시(필드별 의미 포함, 2026-08-20 추가 — 실제 데이터를 보지 않아도 구조 파악 가능):
+{
+  "source": "data_go_kr",               // 고정값 — 데이터 출처 식별자
+  "title": "...",                       // 공모전 제목
+  "recruit_period": "2026-04-23 ~ 2026-05-24",  // 목록 카드에 표시된 모집기간 원문(시작~종료를 한 문자열로 표기)
+  "host": "...",                        // 주최기관명
+  "detail_url": "https://...",          // 상세페이지 링크 — 공공데이터포털이 아니라 주최기관마다 다른 외부 사이트로 연결됨(상세 확장 보류 이유, 위 docstring 참고)
+  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — common/period.py 참고. expired인 항목은 저장에서 아예 제외되므로 실제 저장 데이터에는 나타나지 않음
+  "period_start": "2026-04-23",         // recruit_period 파싱 결과 시작일(ISO)
+  "period_end": "2026-05-24",           // recruit_period 파싱 결과 종료일(ISO) — 오늘 이전이면 expired로 제외됨
+  "period_basis": "end_date",           // 위 판정을 내린 근거
+  "raw_period_text": "2026-04-23 ~ 2026-05-24"  // 판정 근거가 된 원본 텍스트(recruit_period와 동일)
+}
 """
 
 import os
