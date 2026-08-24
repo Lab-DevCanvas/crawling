@@ -1,0 +1,159 @@
+# MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
+
+> **이 문서의 역할/범위**: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤
+> 키로 막는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
+> [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
+> [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
+>
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
+
+## 두 계층으로 나누는 이유(사용자 확정, 인터뷰 `interview_20260824_124159`)
+
+1. **`raw_<source>` 컬렉션** — 사이트별로 하나씩. 각 collector가 반환한 원본 아이템을 필드 손실
+   없이 그대로 저장한다. 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
+   linkareer의 `benefits`) 그대로 둔다.
+2. **`common_activities` 컬렉션** — 전체 소스를 통합 조회/처리하기 위한 정규화된 뷰. 공통 필드
+   (이름/시간/내용/출처 — 사용자 원 요청)만 담는다.
+
+**두 컬렉션은 절대 하나로 합치지 않는다**(사용자 명시 제약) — raw는 "원본 보존", common은
+"조회/필터링 최적화"라는 서로 다른 목적을 갖기 때문이다.
+
+## 중복 방지 키(dedup key)
+
+| 컬렉션 | 유니크 인덱스 | 이유 |
+|---|---|---|
+| `common_activities` | `(source, source_native_id)` 복합 유니크 | 여러 소스가 같은 필드명을 쓸 수 있으므로 source로 먼저 구분해야 함 |
+| `raw_<source>` | `source_native_id` 단일 유니크 | 컬렉션 자체가 이미 source별로 나뉘어 있어 source를 또 묶을 필요 없음 |
+
+`source_native_id`는 **항상 문자열**로 저장한다 — 사이트마다 원본 ID가 숫자(`activity_id: 12345`)
+이거나 문자열이어서, 타입 불일치로 인덱스가 어긋나는 걸 막기 위함.
+
+```python
+# src/api/core/db.py — 앱 시작 시 1회 인덱스 생성(있으면 no-op)
+def ensure_indexes() -> None:
+    db = get_db()
+    db["common_activities"].create_index(
+        [("source", 1), ("source_native_id", 1)],
+        unique=True,
+        name="uniq_source_source_native_id",
+    )
+```
+
+```python
+# src/common/repositories/raw_repository.py — raw_<source> 컬렉션은 컬렉션마다 자체 인덱스를 만듦
+# (RawRepository 인스턴스 생성 시 자동 실행 — ActivityRepository와 동일한 클래스 기반 패턴, 2026-08-24
+# 확정. 함수형이었던 이전 버전은 layer-responsibilities.md의 레이어 통일 원칙에 맞춰 격상됨)
+class RawRepository:
+    def __init__(self, db: Database, source: str):
+        self._collection = db[f"raw_{source}"]
+        self._native_id_field = RAW_ID_FIELDS.get(source)
+        self._ensure_indexes()
+
+    def _ensure_indexes(self) -> None:
+        self._collection.create_index("source_native_id", unique=True, name="uniq_source_native_id")
+```
+
+DB 레벨 유니크 인덱스는 애플리케이션 코드의 upsert 로직과 **이중 방어**를 이룬다 — 코드에 버그가
+있거나 동시 실행이 겹쳐도 DB가 최종적으로 중복을 막는다.
+
+### `source_native_id`를 만들 수 없는 소스
+
+`data_go_kr`처럼 사이트가 안정적인 고유 ID를 목록에 내려주지 않는 경우, `title + detail_url`
+조합을 해시해 대체 ID로 쓴다(제목이나 URL이 바뀌면 새 문서로 취급됨 — 완벽하지 않지만 "동일
+아이템의 중복 저장을 막는다"는 목적은 만족).
+
+```python
+# src/common/normalize.py, src/common/repositories/raw_repository.py 공통 패턴
+import hashlib
+fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+```
+
+## RawRepository — raw 저장도 클래스 기반 리포지토리로 통일 (2026-08-24)
+
+raw 저장 코드는 처음엔 함수형(`upsert_raw_items(db, source, items)`)이었으나,
+`ActivityRepository`(`src/api/repositories/activity_repository.py`)와 레이어 패턴을 완전히
+통일하기 위해 `RawRepository` 클래스로 격상했다(사용자 확정). `scripts/run_collectors.py`는 이제
+`RawRepository(db, source).upsert_many(items)`처럼 호출한다.
+
+**왜 `src/api/repositories/`가 아니라 `src/common/repositories/`에 두었나**: `ActivityRepository`는
+FastAPI 요청 처리 중에만 쓰이지만, `RawRepository`는 `scripts/run_collectors.py`(API 서버와 무관하게
+단독 실행되는 수집 파이프라인)가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
+(`directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가 흐려진다.
+그래서 collector와 api 양쪽이 같이 쓰는 `src/common/`에 두되, 클래스 설계와 메서드 이름 패턴
+(`upsert_one`/`upsert_many`/`find_many`)은 `ActivityRepository`와 의도적으로 맞췄다
+(`layer-responsibilities.md` "신규 도메인을 추가할 때" 절과 동일한 재사용 원칙).
+
+```python
+# src/common/repositories/raw_repository.py
+class RawRepository:
+    def __init__(self, db: Database, source: str):
+        self._source = source
+        self._collection = db[f"raw_{source}"]
+        self._native_id_field = RAW_ID_FIELDS.get(source)
+        self._ensure_indexes()
+
+    def upsert_one(self, item: dict) -> str: ...   # 반환값: source_native_id
+    def upsert_many(self, items: list[dict]) -> int: ...
+    def find_many(self, *, skip=0, limit=50) -> tuple[list[dict], int]: ...
+    def find_by_native_id(self, native_id: str) -> dict | None: ...
+```
+
+`RAW_ID_FIELDS`에 등록되지 않은 소스도 안전망으로 동작한다 — `_native_id()`가 title+detail_url
+해시로 자동 폴백하므로, 신규 collector 추가 시 이 등록을 깜빡해도 완전히 죽지 않는다
+(`tests/unit/test_raw_repository.py`의 `test_unknown_source_still_works_via_hash_fallback` 참고).
+
+## `common_activities` 필드 예시
+
+```jsonc
+{
+  "_id": "ObjectId(...)",
+  "title": "2026 대학생 아이디어 공모전",     // 활동/공고 이름 (공통 필드 ①)
+  "source": "linkareer",                       // 데이터 출처 (공통 필드 ④)
+  "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
+  "category": "contest",                        // "contest" | "government-policy" | "job" | "activity"
+  "detail_url": "https://www.linkareer.com/activity/912345",
+  "summary": "OO대학교",                        // 내용 요약 (공통 필드 ③)
+  "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
+  "period_start": null,
+  "period_end": "2026-09-30",
+  "raw_period_text": null,
+  "first_collected_at": "2026-08-24T10:00:00Z", // 이 문서가 처음 저장된 시각(재수집돼도 안 바뀜)
+  "last_seen_at": "2026-08-24T10:00:00Z"        // 가장 최근에 이 문서가 (재)확인된 시각
+}
+```
+
+## `raw_<source>` 필드 예시(사이트 그대로 + 최소 메타)
+
+```jsonc
+// raw_bokjiro 컬렉션 문서 하나
+{
+  "_id": "ObjectId(...)",
+  "service_id": "WLF00000123",                 // 사이트 원본 ID(원본 타입 그대로 보존 가능)
+  "source_native_id": "WLF00000123",             // 인덱스용으로 문자열 사본을 추가로 저장
+  "title": "...", "department": "...", "target_detail": "...",  // 이하 원본 필드 전부 그대로
+  "period_status": "ongoing", "period_start": null, "period_end": "2026-09-30",
+  "first_collected_at": "2026-08-24T10:00:00Z",
+  "last_seen_at": "2026-08-24T10:00:00Z"
+}
+```
+
+## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
+
+collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계 트래픽 규모에서 async 도입 이득이
+크지 않다고 판단해 **pymongo(동기)**로 확정했다. FastAPI는 동기 엔드포인트를 자동으로
+threadpool에서 실행하므로 이벤트 루프를 막지 않는다. 트래픽이 늘어 async 전환이 필요해지면
+`src/api/core/db.py` 한 파일만 motor로 교체하면 된다 — 다른 레이어는 `get_db()` 인터페이스만
+알고 있어 교체 영향이 이 파일 안에 갇힌다(`layer-responsibilities.md` 참고).
+
+## 인덱스 생성 시점 · MongoDB가 아직 안 떠 있을 때
+
+앱(`src/api/main.py`)의 `lifespan` 시작 시 `ensure_indexes()`를 1회 호출한다. `scripts/run_collectors.py`도
+독립 실행 시 자체적으로 `ensure_indexes()`를 호출한다(API 서버가 먼저 안 떠 있어도 인덱스가 보장됨).
+
+**MongoDB가 아직 기동되지 않은 상태에서 API 서버를 먼저 띄워도 서버 자체는 정상 기동한다** —
+`ensure_indexes()` 실패를 `lifespan`이 잡아 경고 로그만 남기고 계속 진행한다(2026-08-24 확정,
+실제 재현: 로컬에 MongoDB 없이 `uvicorn`을 띄운 뒤 `/health`는 200, DB가 필요한 `/activities`만
+500으로 응답하는 것을 확인). `pymongo`의 기본 서버 선택 타임아웃(30초)도
+`MONGODB_SERVER_SELECTION_TIMEOUT_MS`(기본 5000ms, `.env.example` 참고)로 줄여, DB 요청이 실패할 때
+30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 자세한 예외/로깅 처리는
+[`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.

@@ -1,0 +1,77 @@
+"""
+`/activities` CRUD API 최소 테스트 — mongomock으로 실제 Mongo 없이 라우터~레포지토리 전 계층을 검증한다.
+
+역할/범위: HTTP 계약(상태 코드, 응답 바디 형태)과 dedup 동작(같은 source+source_native_id로 두 번
+upsert하면 문서가 하나만 남는지)을 확인한다. 세부 비즈니스 규칙(페이지네이션 상한 등)의 단위 테스트는
+필요해지면 tests/unit/test_activity_service.py로 분리한다.
+"""
+
+SAMPLE_ACTIVITY = {
+    "title": "테스트 공모전",
+    "source": "linkareer",
+    "source_native_id": "12345",
+    "category": "contest",
+    "detail_url": "https://example.com/12345",
+    "summary": "테스트용 요약",
+    "period_status": "ongoing",
+    "period_start": None,
+    "period_end": "2026-12-31",
+    "raw_period_text": None,
+}
+
+
+def test_health(client):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json()["status"] == "ok"
+
+
+def test_upsert_then_get(client):
+    put_res = client.put("/activities", json=SAMPLE_ACTIVITY)
+    assert put_res.status_code == 200
+    created = put_res.json()
+    assert created["title"] == SAMPLE_ACTIVITY["title"]
+    assert created["source_native_id"] == "12345"
+
+    get_res = client.get(f"/activities/{created['id']}")
+    assert get_res.status_code == 200
+    assert get_res.json()["id"] == created["id"]
+
+
+def test_upsert_is_idempotent_on_source_and_native_id(client):
+    first = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    updated_payload = {**SAMPLE_ACTIVITY, "title": "제목 변경됨"}
+    second = client.put("/activities", json=updated_payload).json()
+
+    assert first["id"] == second["id"]
+
+    listing = client.get("/activities", params={"source": "linkareer"}).json()
+    assert listing["total"] == 1
+    assert listing["items"][0]["title"] == "제목 변경됨"
+
+
+def test_get_missing_activity_returns_404(client):
+    res = client.get("/activities/000000000000000000000000")
+    assert res.status_code == 404
+
+
+def test_delete_activity(client):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    delete_res = client.delete(f"/activities/{created['id']}")
+    assert delete_res.status_code == 204
+
+    get_res = client.get(f"/activities/{created['id']}")
+    assert get_res.status_code == 404
+
+
+def test_list_filters_by_period_status(client):
+    client.put("/activities", json=SAMPLE_ACTIVITY)
+    expired = {**SAMPLE_ACTIVITY, "source_native_id": "99999", "period_status": "expired"}
+    client.put("/activities", json=expired)
+
+    res = client.get("/activities", params={"period_status": "ongoing"})
+    body = res.json()
+    assert body["total"] == 1
+    assert body["items"][0]["source_native_id"] == "12345"

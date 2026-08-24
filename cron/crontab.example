@@ -1,0 +1,4 @@
+# 매일 새벽 3시(서버 로컬 타임존 기준 — Asia/Seoul 서버라면 KST 03:00)에 전체 collector 실행.
+# 설치: crontab -e 로 아래 줄을 붙여넣고, <PROJECT_ROOT>를 실제 경로로 바꾼다.
+
+0 3 * * * cd <PROJECT_ROOT>/Project/crawling && /usr/bin/python3 scripts/run_collectors.py >> cron/run_collectors.log 2>&1

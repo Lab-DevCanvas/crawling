@@ -1,0 +1,33 @@
+# 로컬 데모/개발용 — API 서버 + MongoDB를 한 번에 띄운다.
+# 역할/범위: 팀원이 로컬에 MongoDB를 따로 설치하지 않고 `docker compose up`만으로 전체 스택을 확인할 수
+# 있게 하기 위한 구성. 실제 배포 환경(클라우드 Mongo/컨테이너 오케스트레이션)은 다루지 않는다
+# (docs/docker.md "이 파일의 범위" 참고).
+#
+# 실행:
+#   cd Project/crawling
+#   docker compose up --build
+#   → http://localhost:8000/docs
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: taco_infocroll
+      API_ENV: local
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+
+volumes:
+  mongo_data:

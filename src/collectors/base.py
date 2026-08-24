@@ -1,0 +1,111 @@
+"""
+BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤링)이 공유하는 공통 인터페이스.
+
+목적: 호출부(main.py, 스케줄러 등)는 서브클래스의 `run()`만 호출하면 되고, 재시도 정책과 결과
+저장 방식은 여기서 한 번만 구현한다. 각 사이트의 도메인 로직(HTTP 호출, 파싱)은 서브클래스가
+`fetch_today()`/`fetch_all()`에만 캡슐화한다.
+
+사용법(신규 모듈 작성 시):
+    from src.collectors.base import BaseCollector
+
+    class MySiteCollector(BaseCollector):
+        source = "mysite"                      # 로그 라벨 및 res/ 하위 경로 계산에 사용
+
+        def fetch_today(self) -> list[dict]:
+            ...  # 오늘자 데이터만 조회
+
+        def fetch_all(self) -> list[dict]:
+            ...  # 전체 데이터 조회(가능한 경우) — 불가능하면 fetch_today와 동일하게 두고 docstring에 명시
+
+    if __name__ == "__main__":
+        MySiteCollector(...).run()             # 기본 mode="today"
+
+재시도: run()이 실패 시 self.retry_count회, self.retry_delay초 간격으로 자동 재시도한다(기본 3회/180초,
+main.py의 기존 RETRY_COUNT/RETRY_DELAY 관례를 그대로 재사용). 재시도를 모두 소진하면 마지막 예외를
+그대로 raise한다(swallow하지 않음 — docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
+
+저장: save()가 `res/results_YYYY-MM-DD.json`에 `{"date", "count", "items"}` 형태로 저장한다.
+저장 직전 transform()을 거치며, 기본은 identity(원본 그대로)다. 데이터 정제가 필요해지면 서브클래스가
+transform()만 override하면 된다 — 저장 경로/포맷 코드는 건드릴 필요 없음.
+
+⚠️ 정합성 유지 규칙: 이 파일의 동작(재시도 횟수 산정 방식, run()의 반환값, save()의 파일 포맷 등)을
+변경하면, 위 사용법 설명과 클래스 하단의 각 메서드 docstring도 함께 갱신할 것. docstring이 실제 동작과
+어긋나면 다음에 이 코드를 읽는 agent/사람이 잘못된 전제로 서브클래스를 작성하게 된다.
+"""
+
+import inspect
+import json
+import os
+import time
+from abc import ABC, abstractmethod
+from datetime import date, datetime, timezone, timedelta
+
+KST = timezone(timedelta(hours=9))
+
+DEFAULT_RETRY_COUNT = 3
+DEFAULT_RETRY_DELAY = 180  # 초 (3분) — main.py의 기존 관례와 동일
+
+
+class BaseCollector(ABC):
+    """수집 모듈 공통 베이스. 서브클래스는 `source`와 `fetch_today`/`fetch_all`만 구현하면 된다."""
+
+    source: str = "unknown"  # 서브클래스가 반드시 override (로그 라벨 + res/ 경로 계산에 사용)
+
+    retry_count: int = DEFAULT_RETRY_COUNT
+    retry_delay: int = DEFAULT_RETRY_DELAY
+
+    @abstractmethod
+    def fetch_today(self) -> list[dict]:
+        """오늘(KST 기준) 수집분만 조회해 반환한다. 매일 실행되는 기본 경로."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def fetch_all(self) -> list[dict]:
+        """가능한 전체 데이터를 조회해 반환한다(백필/초기 적재용). 사이트가 전체 조회를 지원하지
+        않으면 fetch_today()와 동일하게 두고, 그 사실을 서브클래스 docstring에 명시한다."""
+        raise NotImplementedError
+
+    def transform(self, items: list[dict]) -> list[dict]:
+        """저장 직전 데이터 정제 훅. 기본은 identity(원본 그대로). 정제 로직이 필요해지면 서브클래스가
+        override — 저장 경로/포맷(save())은 그대로 재사용된다."""
+        return items
+
+    def _module_dir(self) -> str:
+        """서브클래스가 정의된 .py 파일이 위치한 디렉터리(= res/를 만들 기준 경로)."""
+        return os.path.dirname(os.path.abspath(inspect.getfile(self.__class__)))
+
+    def save(self, items: list[dict], today: date) -> str:
+        """`<모듈 디렉터리>/res/results_YYYY-MM-DD.json`에 저장하고 저장 경로를 반환한다."""
+        res_dir = os.path.join(self._module_dir(), "res")
+        os.makedirs(res_dir, exist_ok=True)
+        output_path = os.path.join(res_dir, f"results_{today}.json")
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump({"date": str(today), "count": len(items), "items": items}, f, ensure_ascii=False, indent=2)
+        return output_path
+
+    def run(self, mode: str = "today") -> list[dict]:
+        """fetch → transform → save를 재시도 정책과 함께 실행한다.
+
+        mode="today"(기본) → fetch_today() 호출, mode="all" → fetch_all() 호출.
+        재시도를 모두 소진하면 마지막 예외를 raise한다(호출부가 잡아서 처리).
+        """
+        if mode not in ("today", "all"):
+            raise ValueError(f"mode는 'today' 또는 'all'이어야 함: {mode!r}")
+        fetch_fn = self.fetch_today if mode == "today" else self.fetch_all
+
+        last_error: Exception | None = None
+        for attempt in range(self.retry_count + 1):
+            try:
+                items = self.transform(fetch_fn())
+                today = datetime.now(KST).date()
+                saved_path = self.save(items, today)
+                print(f"[{self.source}] {len(items)}건 수집, 저장 완료: {saved_path}")
+                return items
+            except Exception as e:
+                last_error = e
+                if attempt < self.retry_count:
+                    print(f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})")
+                    time.sleep(self.retry_delay)
+
+        print(f"[{self.source}] {self.retry_count}회 재시도 모두 실패")
+        raise last_error

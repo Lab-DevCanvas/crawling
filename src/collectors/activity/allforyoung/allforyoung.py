@@ -1,0 +1,191 @@
+"""
+요즘것들(allforyoung.com) 대외활동 목록 수집 (공모전 제외 — 원 요청 항목 ①)
+
+방식: https://www.allforyoung.com/posts/activity 목록 페이지의 React Server Component(RSC)
+스트리밍 페이로드(`self.__next_f.push([1, "..."])`)에서 react-query dehydrated 상태를 파싱
++ 상세페이지(https://www.allforyoung.com/posts/{id})의 동일 패턴 페이로드 파싱(2026-08-24 실제
+페이지 조사로 확인). jobkorea.py의 `_extract_job_category()`가 이미 같은 종류의 RSC 페이로드를
+파싱하는 선례가 있어 그 패턴을 그대로 재사용했다(정규식으로 청크를 찾고 JSONDecoder.raw_decode로
+객체 하나만 안전하게 뜯어내는 방식).
+
+⚠️ Next.js 앱 라우터의 실제 내부 API 엔드포인트(react-query queryKey: `["feed","list",{"category":
+"대외활동",...}]`)는 별도 XHR 호출 없이 SSR 시점에 이미 HTML 안에 박혀 내려온다 — 그래서 실제 API
+경로를 역공학할 필요 없이 페이지 HTML만 파싱하면 된다(사전 조사 자료의 "status: 로딩중..." placeholder
+설명은 클라이언트 사이드 최초 렌더 프레임만 본 것으로 보이며, 서버가 내려주는 실제 HTML에는 데이터가
+이미 포함돼 있음 — CODING_STANDARDS.md §6-1과 동일한 정합성 원칙에 따라 이 정정 경위를 남긴다).
+
+추출 필드(목록): id, category, title, organization, dday, tags, is_expired(사이트가 직접 제공)
+추출 필드(상세): title, organization, start_date/end_at(ISO 날짜), apply_url, description(사이트가
+이미 요약해서 제공하는 평문 텍스트), tags
+
+실행법:
+    cd Project/crawling
+    pip install -r requirements.txt
+    python src/collectors/activity/allforyoung/allforyoung.py
+
+필요 환경변수: 없음(공개 페이지)
+
+출력: src/collectors/activity/allforyoung/res/results_YYYY-MM-DD.json
+
+비고: 목록 페이지 첫 화면(1페이지)에 담긴 항목만 조회한다(페이지네이션 파라미터는 미조사).
+fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여지. type="ad"(광고) 항목은 실제
+공고가 아니므로 목록 단계에서 제외한다.
+
+기간 판정: 목록에는 `is_expired`(불리언)와 `dday`(상대 텍스트, 예: "D-7", "상시")만 있고 정확한
+날짜가 없다. 상세페이지의 `start_date`/`end_at`(ISO 날짜)이 확보되면 그것으로 기간을 재판정하고,
+상세 조회에 실패하면 목록의 `is_expired`만으로 1차 판정한다(상세 실패 시에도 명백히 마감된 건 보존
+목록에 남기지 않기 위함).
+
+출력 데이터 구조 예시(필드별 의미 포함):
+{
+  "source": "allforyoung",              // 고정값 — 데이터 출처 식별자
+  "post_id": "85702",                   // 요즘것들 내부 게시글 ID
+  "title": "...",                       // 활동 제목
+  "organization": "...",                // 주최기관명
+  "detail_url": "https://...",          // 상세페이지 링크
+  "apply_url": "https://...",           // (상세) 실제 지원/신청 링크(없으면 null)
+  "description": "...",                 // (상세, 없으면 목록의 dday/tags만으로 대체 안 함 — null 허용) 본문 요약
+  "tags": ["취업/창업/인턴"],             // 목록/상세 공통 — 사이트가 부여한 태그명 목록
+  "raw_dday": "D-7",                    // 목록의 원본 D-day 텍스트(참고용 원본 보존)
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
+  "period_start": "2026-07-30",         // 판정된 시작일(ISO, 상세의 start_date 기반, 없으면 null)
+  "period_end": "2026-08-31"            // 판정된 종료일(ISO, 상세의 end_at 기반) — 오늘 이전이면 expired로 제외됨
+}
+"""
+
+import json
+import os
+import re
+import sys
+
+import httpx
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors.base import BaseCollector
+from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
+
+LIST_URL = "https://www.allforyoung.com/posts/activity"
+DETAIL_URL_TMPL = "https://www.allforyoung.com/posts/{id}"
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+
+_RSC_CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.DOTALL)
+
+
+def _iter_rsc_chunks(html_text: str):
+    """페이지의 모든 RSC 스트리밍 청크를 디코드해 순회한다(jobkorea.py의 동일 패턴 재사용)."""
+    for raw in _RSC_CHUNK_RE.findall(html_text):
+        try:
+            yield json.loads('"' + raw + '"')
+        except (ValueError, UnicodeDecodeError):
+            continue
+
+
+def _extract_json_after(chunk_text: str, marker: str):
+    """chunk_text 안에서 marker가 시작하는 지점부터 JSON 객체 하나를 안전하게 디코드한다
+    (jobkorea.py의 _extract_job_category()와 동일한 raw_decode 접근)."""
+    idx = chunk_text.find(marker)
+    if idx == -1:
+        return None
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(chunk_text, idx)
+        return obj
+    except ValueError:
+        return None
+
+
+class AllforyoungCollector(BaseCollector):
+    source = "allforyoung"
+
+    def _fetch_list(self) -> list[dict]:
+        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp.raise_for_status()
+
+        for chunk in _iter_rsc_chunks(resp.text):
+            obj = _extract_json_after(chunk, '{"success":true,"data":[')
+            if obj is None or "data" not in obj:
+                continue
+
+            items = []
+            for entry in obj["data"]:
+                if entry.get("type") == "ad":
+                    continue  # 광고 슬롯 — 실제 공고 아님
+                data = entry.get("data") or {}
+                post_id = data.get("id")
+                tags = [t.get("name") for t in (data.get("tags") or []) if t.get("name")]
+                raw_dday = data.get("dday")
+                period = judge_period(
+                    always_open_hint=has_always_open_hint(raw_dday),
+                    today=today_kst(),
+                    raw_period_text=raw_dday,
+                )
+                if data.get("is_expired"):
+                    period["period_status"] = "expired"
+                item = {
+                    "source": self.source,
+                    "post_id": str(post_id) if post_id is not None else None,
+                    "title": data.get("title"),
+                    "organization": data.get("organization"),
+                    "detail_url": DETAIL_URL_TMPL.format(id=post_id) if post_id else None,
+                    "apply_url": None,
+                    "description": None,
+                    "tags": tags or None,
+                    "raw_dday": raw_dday,
+                }
+                item.update(period)
+                items.append(item)
+            return items
+
+        raise RuntimeError("요즘것들 목록 RSC 페이로드를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+
+    def _fetch_detail(self, post_id: str) -> dict:
+        """상세페이지에서 정확한 시작/종료일(ISO)과 지원 링크를 가져온다. 실패해도 예외를 삼키고
+        빈 값을 반환한다(목록의 is_expired/dday 기반 1차 판정이 이미 있어 완전 실패는 아님)."""
+        url = DETAIL_URL_TMPL.format(id=post_id)
+        try:
+            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp.raise_for_status()
+        except httpx.HTTPError as e:
+            print(f"  [Allforyoung] WARN: 상세 조회 실패({post_id}): {e}")
+            return {}
+
+        for chunk in _iter_rsc_chunks(resp.text):
+            data = _extract_json_after(chunk, f'{{"success":true,"data":{{"id":{post_id}')
+            if data is None:
+                continue
+            payload = data.get("data") or {}
+            tags = [t.get("name") for t in (payload.get("tags") or []) if t.get("name")]
+            period = judge_period(
+                start=payload.get("start_date"), end=payload.get("end_at"), today=today_kst()
+            )
+            result = {
+                "apply_url": payload.get("apply_url") or None,
+                "description": payload.get("description") or None,
+                "tags": tags or None,
+            }
+            result.update(period)
+            return result
+
+        return {}
+
+    def _fetch(self) -> list[dict]:
+        items = self._fetch_list()
+        # 목록 단계(is_expired/dday)에서 이미 마감으로 판정된 항목은 상세 요청을 생략한다(리소스 절약).
+        alive = [item for item in items if not is_expired(item["period_status"])]
+        for item in alive:
+            item.update(self._fetch_detail(item["post_id"]))
+        return [item for item in alive if not is_expired(item["period_status"])]
+
+    def fetch_today(self) -> list[dict]:
+        """/posts/activity 첫 화면(1페이지)에 담긴 항목 중 마감되지 않은 것만 상세 보강해 조회한다."""
+        return self._fetch()
+
+    def fetch_all(self) -> list[dict]:
+        """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 첫 화면만 반환."""
+        return self._fetch()
+
+
+if __name__ == "__main__":
+    try:
+        AllforyoungCollector().run(mode="today")
+    except Exception as e:
+        print(f"[Allforyoung] 실패: {e}")

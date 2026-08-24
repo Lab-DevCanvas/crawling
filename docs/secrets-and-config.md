@@ -1,0 +1,87 @@
+# 설정/비밀관리 표준 — `.env` + Infisical
+
+> **이 문서의 역할/범위**: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게
+> 값을 주입하는지를 정의한다. 실제 Settings 클래스 구현은 `src/api/core/config.py`, collector
+> 계층의 `.env` 사용은 `docs/coding-standards.md` §8을 승계한다.
+>
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.0.0
+
+## 원칙: 코드는 항상 "환경변수"만 안다
+
+`Settings` 클래스(pydantic-settings)나 collector의 `os.environ[...]` 호출 입장에서, 값이
+`.env` 파일에서 왔는지 Infisical이 주입했는지는 구분되지 않는다 — 둘 다 프로세스 환경변수로
+보이기 때문이다. 이 원칙 덕분에 로컬 개발(.env)과 팀 공유(Infisical) 전환 시 애플리케이션
+코드를 전혀 바꿀 필요가 없다.
+
+## 로컬 개발: `.env` / `.env.example`
+
+- 실제 값은 `Project/crawling/.env`(git에 올리지 않음, `.gitignore` 등록됨).
+- 키 이름만 있는 템플릿은 `Project/crawling/.env.example`(git 커밋 대상) — 새 팀원/agent가 어떤
+  키가 필요한지 바로 알 수 있게 한다.
+- 새 환경변수를 쓰는 코드를 추가하면 **반드시 `.env.example`에도 키 이름을 함께 추가**한다
+  (`docs/coding-standards.md` §8과 동일한 원칙, API 서버 영역까지 확장 적용).
+
+```bash
+# .env.example (2026-08-24 API 서버 영역 추가분 발췌)
+MONGODB_URI=mongodb://localhost:27017
+MONGODB_DB_NAME=taco_infocroll
+API_ENV=local
+```
+
+## API 서버가 환경변수를 읽는 단일 진입점
+
+`src/api/core/config.py`의 `Settings` 클래스 하나만 환경변수를 정의한다. 다른 모듈은
+`os.environ`을 직접 읽지 않고 항상 `get_settings()`를 통해 값을 가져온다.
+
+```python
+# src/api/core/config.py
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(CRAWLING_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+    mongodb_uri: str = "mongodb://localhost:27017"
+    mongodb_db_name: str = "taco_infocroll"
+    api_env: str = "local"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+```
+
+collector 계층은 기존 관례(`load_dotenv(...)` + `os.environ[...]`)를 그대로 유지한다(`bokjiro.py`,
+`youthcenter.py`) — collector는 `Settings` 클래스를 쓰지 않는다. 이유: collector는 단독 스크립트로
+실행돼야 하고(FastAPI 앱 없이) 필요한 키가 2~3개뿐이라 pydantic-settings 도입 이득이 적기 때문.
+API 서버는 필요한 설정이 늘어날 것이 예상되므로(CORS, DB, 환경 구분 등) 처음부터 Settings 클래스로
+시작한다.
+
+## 팀 공유: Infisical (실행 시 주입)
+
+Infisical 프로젝트 자체의 계정 생성/설정은 이 문서의 범위가 아니다(이 표준 문서 세트는 코드/문서
+작업이며, 외부 서비스 계정 생성은 팀이 별도로 진행). 이 문서는 **Infisical이 이미 설정돼 있다는
+전제 하에, 어떻게 실행하는지**만 규정한다.
+
+```bash
+# API 서버
+infisical run --env=dev -- uvicorn src.api.main:app --reload
+
+# collector 일괄 실행(cron에서도 동일 패턴)
+infisical run --env=prod -- python scripts/run_collectors.py
+```
+
+- Infisical 프로젝트에는 `.env.example`에 있는 키 이름과 **동일한 이름**으로 값을 등록한다(코드가
+  변수명을 그대로 참조하므로 이름이 어긋나면 인식되지 않음).
+- 로컬 `.env`는 Infisical 없이도 바로 개발 가능한 폴백으로 계속 유지한다 — Infisical 계정이 아직
+  없는 팀원도 `.env`만 채우면 동일하게 개발할 수 있어야 한다.
+- CI/배포 환경에서 Infisical을 쓸지, 클라우드 시크릿 매니저를 쓸지는 팀의 클라우드 인프라 결정이
+  아직 확정되지 않았다(2026-08-24 시점) — 확정되면 이 문서에 이어서 추가한다.
+
+## 새 환경변수를 추가할 때 체크리스트
+
+1. `.env.example`에 키 이름 + 한 줄 설명 추가.
+2. 로컬 `.env`(git에 없음)에도 실제 값 채워 넣기.
+3. Infisical 프로젝트에도 같은 이름으로 등록(팀 공유 시점).
+4. `src/api/core/config.py`의 `Settings`에 필드 추가(API 서버에서 쓰는 값이라면).
+5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).
