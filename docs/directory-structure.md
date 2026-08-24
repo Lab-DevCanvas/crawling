@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 실제 이력(무엇을 어디서 옮겼는지)은 [`migration.md`](./migration.md)에 있다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.3.0
 
 ## 전체 트리
 
@@ -51,8 +51,9 @@ Project/crawling/
 │   │       └── activity.py
 │   └── common/                     # collector·api 양쪽이 같이 쓰는 순수 유틸
 │       ├── normalize.py            #   collector 결과 → common_activities 정규화 매핑
+│       ├── dto/raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │       └── repositories/
-│           └── raw_repository.py   #   RawRepository — raw_<source> 컬렉션 접근(2026-08-24 클래스로 격상)
+│           └── raw_repository.py   #   RawRepository — raw_<source> 컬렉션 접근
 ├── scripts/
 │   └── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron/스케줄러 진입점)
 ├── cron/                           # 임시 cron 설정 예시(스케줄러 최종 결정 전까지)

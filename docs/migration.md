@@ -4,7 +4,7 @@
 > `main.py`)에서 지금의 `src/` 기반 구조로 옮긴 **실제 이력**과, 아직 남아있는 다음 단계를 기록한다.
 > 목표 구조 자체는 [`directory-structure.md`](./directory-structure.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.3.0
 
 ## 실행 이력 (2026-08-24, Seed `seed_5a1c55b6fc93` 실행)
 
@@ -31,7 +31,7 @@
 **이동 후 검증**: `allcon.py`, `youthcenter.py`를 새 경로에서 직접 `python
 src/collectors/.../<site>.py`로 실행해 정상 수집·저장(res/ 생성)됨을 확인했다(2026-08-24).
 신규 대외활동 collector 3종(`linkareer_activity` 60건, `campuspick_activity` 24건, `allforyoung`
-19건)도 동일하게 직접 실행해 실제 사이트에서 정상 수집·저장됨을 확인했다. `pytest -q` 37개 테스트
+19건)도 동일하게 직접 실행해 실제 사이트에서 정상 수집·저장됨을 확인했다. `pytest -q` 43개 테스트
 전부 통과(2026-08-24 기준).
 
 ## 신규 생성 항목 요약
@@ -47,7 +47,7 @@ src/collectors/.../<site>.py`로 실행해 정상 수집·저장(res/ 생성)됨
   `campuspick_activity`, `allforyoung` 3개 collector(`collector-integration.md` §4 참고).
 - **`scripts/run_collectors.py`**: 전체 collector 실행 + MongoDB 적재 단일 진입점(cron 대상,
   2026-08-24 기준 총 11개 collector: 정부정책 2 + 공모전 4 + 대외활동 3 + job 2).
-- **`tests/`**: mongomock 기반 API 테스트 + unit 테스트 37개(2026-08-24 기준).
+- **`tests/`**: mongomock 기반 API 테스트 + unit 테스트 43개.
 - **`cron/`**: 임시 cron 설정 예시.
 - **`Dockerfile`, `docker-compose.yml`, `.dockerignore`**: 로컬 데모 실행 환경.
 - **`requirements.txt`**: `fastapi`, `uvicorn`, `pydantic-settings`, `pymongo`, `pytest`,
@@ -71,6 +71,9 @@ employment_type 등)를 공모전/정책과 같은 뷰에 합칠지, 합친다�
 추측으로 채우지 않음). raw 컬렉션 적재까지는 완료.
 
 ## 완료된 항목 (원래 "다음 단계"였던 것 — 갱신 이력)
+
+- ~~raw 데이터 구조를 타입으로 명시~~ — `src/common/dto/raw/<source>.py`에 소스별 dataclass 추가,
+  `RawRepository.find_many_typed()`로 읽기(`mongodb-schema.md` "소스별 raw DTO" 참고).
 
 - ~~job/ collector를 BaseCollector 패턴으로 통합~~ — 2026-08-24 완료(`SaraminCollector`/
   `JobkoreaCollector`, 위 §"main.py는 사실상 레거시" 참고).

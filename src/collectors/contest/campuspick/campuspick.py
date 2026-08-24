@@ -44,7 +44,9 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
   "created_at": "...",                  // (상세) 공모전 등록일
   "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고
   "period_start": "2026-11-02",         // 판정된 접수 시작일(ISO, 상세의 start_date 기반) — 이 모듈은 목록에 기간이 없어 상세 조회 결과가 유일한 판정 근거
-  "period_end": "2026-11-13"            // 판정된 접수 마감일(ISO, 상세의 end_date 기반) — 오늘 이전이면 expired로 제외됨
+  "period_end": "2026-11-13",           // 판정된 접수 마감일(ISO, 상세의 end_date 기반) — 오늘 이전이면 expired로 제외됨
+  "period_basis": "end_date",           // 위 판정을 내린 근거
+  "raw_period_text": null               // 판정 근거가 된 원본 텍스트(이 소스는 항상 null)
 }
 """
 

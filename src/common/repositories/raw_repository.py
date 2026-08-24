@@ -2,28 +2,31 @@
 RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 데이터 접근 지점.
 
 역할/범위: collector가 반환한 원본 아이템을 MongoDB에 upsert/조회하는 쿼리는 이 클래스 안에서만
-작성한다. `scripts/run_collectors.py`는 이 클래스의 메서드 시그니처(파이썬 값 in/out)만 알면 되고
-pymongo 쿼리 문법을 몰라도 된다 — `src/api/repositories/activity_repository.py`(ActivityRepository)와
-완전히 같은 레이어 분리 원칙을 raw 저장에도 그대로 적용한 것이다(2026-08-24, 사용자 확정 — 이전에는
-`src/common/raw_store.py`의 함수형 API였으나, API 서버 레이어 패턴과 구조를 통일하기 위해 클래스로
-격상했다).
+작성한다. `scripts/run_collectors.py`는 메서드 시그니처(파이썬 값 in/out)만 알면 되고 pymongo
+쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/api/repositories/activity_repository.py`)와
+동일한 레이어 분리 원칙을 raw 저장에도 적용한다.
 
-**왜 `src/api/repositories/`가 아니라 `src/common/repositories/`인가**: `ActivityRepository`는
-FastAPI 요청 처리 중에만 쓰이지만, `RawRepository`는 `scripts/run_collectors.py`(수집 파이프라인,
-API 서버와 무관하게 단독 실행됨)가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
-(`docs/directory-structure.md` 참고) collector/scripts가 `src.api`를 import하게 만들면 계층 경계가
-흐려진다. 그래서 collector와 api 양쪽이 같이 쓰는 `src/common/`에 두되, 클래스 설계와 메서드 이름
-패턴(`upsert_one`/`upsert_many`/`find_many`)은 `ActivityRepository`와 의도적으로 맞췄다
-(`docs/layer-responsibilities.md` "신규 도메인을 추가할 때" 절과 동일한 재사용 원칙).
+`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: `ActivityRepository`는
+FastAPI 요청 처리 중에만 쓰이지만 `RawRepository`는 API 서버와 무관하게 단독 실행되는
+`scripts/run_collectors.py`가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
+(`docs/directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가
+흐려진다.
 
 중복 방지: 컬렉션이 이미 source별로 나뉘어 있으므로 컬렉션 안에서는 source_native_id 단일 필드만
 유니크하면 된다(common_activities처럼 source까지 묶을 필요 없음 — docs/mongodb-schema.md 참고).
+
+이 클래스는 source를 문자열로 받는 범용 클래스다(11개 소스의 upsert/find 로직 공유). 각 소스가
+실제로 어떤 필드를 저장하는지는 `src/common/dto/raw/`의 소스별 dataclass(`RAW_DTO_MAP`)가 명시한다
+— `find_many_typed()`/`find_by_native_id_typed()`가 Mongo 문서를 그 dataclass로 복원해서 돌려준다.
 """
 
 import hashlib
+from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
 from pymongo.database import Database
+
+from src.common.dto.raw import RAW_DTO_MAP
 
 # 각 collector 원본 아이템에서 "이 사이트 안에서의 고유 ID"를 뽑아내는 필드명.
 # 필드가 없거나(None) 그 필드에 값이 없는 소스는 title+detail_url 해시로 폴백한다(아래 _native_id).
@@ -36,7 +39,7 @@ RAW_ID_FIELDS: dict[str, str | None] = {
     "data_go_kr": None,
     "saramin": "source_job_id",
     "jobkorea": "source_job_id",
-    # 대외활동(공모전 제외, 2026-08-24 추가 — docs/migration.md 참고)
+    # 대외활동(공모전 제외)
     "linkareer_activity": "activity_id",
     "campuspick_activity": "activity_id",
     "allforyoung": "post_id",
@@ -91,3 +94,28 @@ class RawRepository:
 
     def find_by_native_id(self, native_id: str) -> dict | None:
         return self._collection.find_one({"source_native_id": native_id})
+
+    # ── 타입 조회(read-side typed access) ────────────────────────────────
+    # 쓰기는 여전히 dict로 받는다(raw 보존 원칙). 아래는 읽기 전용 — dataclass가 모르는 필드는
+    # 무시하고, dataclass가 기대하는 필드가 문서에 없으면 None으로 채워 예외 없이 동작한다.
+
+    def _to_dto(self, doc: dict):
+        dto_cls = RAW_DTO_MAP.get(self._source)
+        if dto_cls is None:
+            return None
+        kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(dto_cls)}
+        return dto_cls(**kwargs)
+
+    def find_many_typed(self, *, skip: int = 0, limit: int = 50) -> tuple[list, int]:
+        """find_many()와 동일하게 조회하되, RAW_DTO_MAP에 등록된 dataclass로 변환해 반환한다.
+        등록된 DTO가 없는 source면 빈 리스트를 반환한다(dict 버전인 find_many()를 대신 쓴다)."""
+        docs, total = self.find_many(skip=skip, limit=limit)
+        if self._source not in RAW_DTO_MAP:
+            return [], total
+        return [self._to_dto(doc) for doc in docs], total
+
+    def find_by_native_id_typed(self, native_id: str):
+        doc = self.find_by_native_id(native_id)
+        if doc is None:
+            return None
+        return self._to_dto(doc)

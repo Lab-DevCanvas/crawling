@@ -35,6 +35,7 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
   "period_start": "2026-08-19",         // 판정된 접수 시작일(ISO, recruitStartAt 기반)
   "period_end": "2026-09-14",           // 판정된 접수 마감일(ISO, recruitCloseAt 기반) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거
+  "raw_period_text": null,              // 판정 근거가 된 원본 텍스트(이 소스는 항상 null)
   "categories": ["디자인/순수미술/공예"],  // (상세) 분야 목록(없으면 null)
   "targets": ["대상 제한 없음"],          // (상세) 응모대상 목록(없으면 null)
   "benefits": ["해외연수, 전시기회"],      // (상세) 시상/혜택 내역 목록(없으면 null)

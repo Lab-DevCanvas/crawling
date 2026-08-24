@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.1.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
 
 ## 디렉토리 구조
 
@@ -14,10 +14,11 @@ tests/
 ├── unit/                 # 외부 의존성(DB/네트워크) 없는 순수 로직
 │   ├── test_period.py               # judge_period() 5개 상태 분기
 │   ├── test_base_collector.py       # BaseCollector 재시도/저장 계약
-│   ├── test_job_collectors.py       # 사람인/잡코리아 파싱 헬퍼 + BaseCollector 계약(2026-08-24)
-│   ├── test_activity_collectors.py  # 대외활동 collector 3종 BaseCollector 계약(2026-08-24)
-│   ├── test_normalize.py            # collector 결과 → common_activities 정규화 매핑(2026-08-24)
-│   └── test_raw_repository.py       # RawRepository dedup/native_id 폴백(mongomock, 2026-08-24)
+│   ├── test_job_collectors.py       # 사람인/잡코리아 파싱 헬퍼 + BaseCollector 계약
+│   ├── test_activity_collectors.py  # 대외활동 collector 3종 BaseCollector 계약
+│   ├── test_normalize.py            # collector 결과 → common_activities 정규화 매핑
+│   ├── test_raw_repository.py       # RawRepository dedup/native_id 폴백/타입 조회(mongomock)
+│   └── test_raw_dto_registry.py     # RAW_DTO_MAP ↔ RAW_ID_FIELDS 키 정합성
 ├── api/                   # FastAPI 라우터 + 전체 레이어(TestClient + mongomock)
 │   └── test_activities.py
 └── fixtures/               # 테스트용 샘플 데이터(현재는 비어있음, 필요해지면 추가)

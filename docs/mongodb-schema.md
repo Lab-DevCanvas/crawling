@@ -5,9 +5,9 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.1
 
-## 두 계층으로 나누는 이유(사용자 확정, 인터뷰 `interview_20260824_124159`)
+## 두 계층으로 나누는 이유
 
 1. **`raw_<source>` 컬렉션** — 사이트별로 하나씩. 각 collector가 반환한 원본 아이템을 필드 손실
    없이 그대로 저장한다. 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
@@ -41,8 +41,7 @@ def ensure_indexes() -> None:
 
 ```python
 # src/common/repositories/raw_repository.py — raw_<source> 컬렉션은 컬렉션마다 자체 인덱스를 만듦
-# (RawRepository 인스턴스 생성 시 자동 실행 — ActivityRepository와 동일한 클래스 기반 패턴, 2026-08-24
-# 확정. 함수형이었던 이전 버전은 layer-responsibilities.md의 레이어 통일 원칙에 맞춰 격상됨)
+# (RawRepository 인스턴스 생성 시 자동 실행, ActivityRepository와 동일한 클래스 기반 패턴)
 class RawRepository:
     def __init__(self, db: Database, source: str):
         self._collection = db[f"raw_{source}"]
@@ -68,20 +67,16 @@ import hashlib
 fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
 ```
 
-## RawRepository — raw 저장도 클래스 기반 리포지토리로 통일 (2026-08-24)
+## RawRepository — 클래스 기반 리포지토리
 
-raw 저장 코드는 처음엔 함수형(`upsert_raw_items(db, source, items)`)이었으나,
-`ActivityRepository`(`src/api/repositories/activity_repository.py`)와 레이어 패턴을 완전히
-통일하기 위해 `RawRepository` 클래스로 격상했다(사용자 확정). `scripts/run_collectors.py`는 이제
-`RawRepository(db, source).upsert_many(items)`처럼 호출한다.
+`RawRepository`(`src/common/repositories/raw_repository.py`)가 raw 저장을 전담한다. 메서드 이름
+패턴(`upsert_one`/`upsert_many`/`find_many`)은 `ActivityRepository`와 동일하게 맞췄다.
+`scripts/run_collectors.py`는 `RawRepository(db, source).upsert_many(items)`로 호출한다.
 
-**왜 `src/api/repositories/`가 아니라 `src/common/repositories/`에 두었나**: `ActivityRepository`는
-FastAPI 요청 처리 중에만 쓰이지만, `RawRepository`는 `scripts/run_collectors.py`(API 서버와 무관하게
-단독 실행되는 수집 파이프라인)가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
+`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: `ActivityRepository`는
+FastAPI 요청 처리 중에만 쓰이지만 `RawRepository`는 API 서버와 무관하게 단독 실행되는
+`scripts/run_collectors.py`가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
 (`directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가 흐려진다.
-그래서 collector와 api 양쪽이 같이 쓰는 `src/common/`에 두되, 클래스 설계와 메서드 이름 패턴
-(`upsert_one`/`upsert_many`/`find_many`)은 `ActivityRepository`와 의도적으로 맞췄다
-(`layer-responsibilities.md` "신규 도메인을 추가할 때" 절과 동일한 재사용 원칙).
 
 ```python
 # src/common/repositories/raw_repository.py
@@ -99,8 +94,32 @@ class RawRepository:
 ```
 
 `RAW_ID_FIELDS`에 등록되지 않은 소스도 안전망으로 동작한다 — `_native_id()`가 title+detail_url
-해시로 자동 폴백하므로, 신규 collector 추가 시 이 등록을 깜빡해도 완전히 죽지 않는다
-(`tests/unit/test_raw_repository.py`의 `test_unknown_source_still_works_via_hash_fallback` 참고).
+해시로 자동 폴백한다(`tests/unit/test_raw_repository.py`의
+`test_unknown_source_still_works_via_hash_fallback` 참고).
+
+## 소스별 raw DTO — `src/common/dto/raw/`
+
+각 소스가 `raw_<source>`에 실제로 어떤 필드를 저장하는지는 `src/common/dto/raw/<source>.py`의
+dataclass가 코드/타입으로 명시한다(예: `BokjiroRaw`, `AllforyoungRaw`). collector는 여전히 dict를
+반환/저장한다(사이트 필드가 늘거나 빠져도 저장이 깨지지 않아야 하는 raw 보존 원칙) — dataclass는
+**읽을 때** 쓰는 타입이다.
+
+```python
+# src/common/dto/raw/bokjiro.py
+@dataclass
+class BokjiroRaw:
+    source: str
+    service_id: str
+    title: str | None
+    department: str | None
+    ...  # 전체 필드는 파일 참고
+```
+
+`RawRepository.find_many_typed()` / `find_by_native_id_typed()`가 저장된 dict를 이 dataclass로
+복원해 반환한다. `RAW_DTO_MAP`(`src/common/dto/raw/__init__.py`)이 source → dataclass 매핑을
+갖고 있고, `RAW_ID_FIELDS`와 키 집합이 항상 일치해야 한다(`tests/unit/test_raw_dto_registry.py`가
+자동 검증). 신규 collector를 추가하면 `<source>.py` 파일 하나를 이 폴더에 추가하고 `RAW_DTO_MAP`에
+등록한다(`collector-integration.md` 체크리스트).
 
 ## `common_activities` 필드 예시
 
@@ -151,9 +170,8 @@ threadpool에서 실행하므로 이벤트 루프를 막지 않는다. 트래픽
 독립 실행 시 자체적으로 `ensure_indexes()`를 호출한다(API 서버가 먼저 안 떠 있어도 인덱스가 보장됨).
 
 **MongoDB가 아직 기동되지 않은 상태에서 API 서버를 먼저 띄워도 서버 자체는 정상 기동한다** —
-`ensure_indexes()` 실패를 `lifespan`이 잡아 경고 로그만 남기고 계속 진행한다(2026-08-24 확정,
-실제 재현: 로컬에 MongoDB 없이 `uvicorn`을 띄운 뒤 `/health`는 200, DB가 필요한 `/activities`만
-500으로 응답하는 것을 확인). `pymongo`의 기본 서버 선택 타임아웃(30초)도
+`ensure_indexes()` 실패를 `lifespan`이 잡아 경고 로그만 남기고 계속 진행한다(`/health`는 200,
+DB가 필요한 `/activities`만 500으로 응답). `pymongo`의 기본 서버 선택 타임아웃(30초)도
 `MONGODB_SERVER_SELECTION_TIMEOUT_MS`(기본 5000ms, `.env.example` 참고)로 줄여, DB 요청이 실패할 때
 30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 자세한 예외/로깅 처리는
 [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.

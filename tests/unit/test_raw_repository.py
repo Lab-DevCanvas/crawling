@@ -7,6 +7,7 @@ RawRepository(src/common/repositories/raw_repository.py) 최소 테스트 — mo
 import mongomock
 import pytest
 
+from src.common.dto.raw import BokjiroRaw
 from src.common.repositories.raw_repository import RawRepository
 
 
@@ -55,6 +56,46 @@ def test_upsert_many_returns_count(db):
         ]
     )
     assert count == 2
+
+
+def test_find_many_typed_returns_registered_dataclass(db):
+    """RAW_DTO_MAP에 등록된 소스는 find_many_typed()가 dict가 아니라 실제 dataclass 인스턴스를
+    반환해야 한다 — 이게 "코드/타입만 보고 raw 구조를 알 수 있다"는 요구사항의 핵심 검증 지점."""
+    repo = RawRepository(db, "bokjiro")
+    repo.upsert_one({"service_id": "WLF001", "title": "아이돌봄서비스", "department": "성평등가족부"})
+
+    items, total = repo.find_many_typed()
+    assert total == 1
+    assert len(items) == 1
+    assert isinstance(items[0], BokjiroRaw)
+    assert items[0].title == "아이돌봄서비스"
+    assert items[0].department == "성평등가족부"
+    assert items[0].summary is None  # 저장 시 없었던 필드는 dataclass에서 None으로 채워짐
+
+
+def test_find_many_typed_ignores_extra_undeclared_fields(db):
+    """사이트가 dataclass에 없는 새 필드를 내려줘도(문서에는 그대로 저장됨) 타입 복원은 깨지지 않는다
+    — dataclass가 아는 필드만 골라 쓰고 나머지는 무시한다."""
+    repo = RawRepository(db, "bokjiro")
+    repo.upsert_one({"service_id": "WLF002", "title": "t", "brand_new_field_from_site": "x"})
+
+    items, _ = repo.find_many_typed()
+    assert items[0].title == "t"
+    assert not hasattr(items[0], "brand_new_field_from_site")
+
+    raw_doc = repo.find_by_native_id("WLF002")
+    assert raw_doc["brand_new_field_from_site"] == "x"  # dict 조회에는 여전히 원본 그대로 남아있음
+
+
+def test_find_many_typed_returns_empty_for_unregistered_source(db):
+    """RAW_DTO_MAP에 아직 등록 안 된 신규 source는 예외 대신 빈 리스트를 반환한다(find_many()로
+    대체 조회 가능함을 알리는 안전한 실패)."""
+    repo = RawRepository(db, "brand_new_unregistered_source")
+    repo.upsert_one({"title": "x", "detail_url": "https://y"})
+
+    items, total = repo.find_many_typed()
+    assert items == []
+    assert total == 1  # dict 기준 총 개수는 정상 집계됨
 
 
 def test_unknown_source_still_works_via_hash_fallback(db):

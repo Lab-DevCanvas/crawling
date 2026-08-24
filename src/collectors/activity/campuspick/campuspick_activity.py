@@ -3,15 +3,12 @@
 
 방식: https://www.campuspick.com/activity 정적 SSR fallback(#seo-fallback) HTML 파싱
       + 상세페이지(https://www.campuspick.com/activity/view?id={id})의 `__INITIAL_STATE__`
-      스크립트 태그 파싱. 기존 `src/collectors/contest/campuspick/campuspick.py`(공모전)와 완전히
-      같은 사이트·같은 파싱 패턴이며, URL 경로(`/contest` → `/activity`)만 다르다(2026-08-24 실제
-      페이지 조사로 확인 — 캠퍼스픽은 2026년 기준 "에브리커리어"로 리브랜딩됐지만 도메인/구조는 동일).
+      스크립트 태그 파싱. 기존 `src/collectors/contest/campuspick/campuspick.py`(공모전)와 같은
+      사이트·같은 파싱 패턴이며 URL 경로(`/contest` → `/activity`)만 다르다(캠퍼스픽은 "에브리커리어"로
+      리브랜딩됐지만 도메인/구조는 동일).
 
-⚠️ 사전 조사 시 팀원 자료는 "CSR, api2.campuspick.com 내부 API 호출 필요(구조 예상)"로 추정했으나,
-실제로는 다른 캠퍼스픽 페이지들과 마찬가지로 #seo-fallback 정적 목록이 있어 별도 API 호출이나
-headless 브라우저 없이 정적 HTML 파싱만으로 수집 가능함을 확인했다(2026-08-24, Chrome 네트워크 탭
-직접 확인 — api2.campuspick.com은 광고 노출 로그(POST /save/adimpression)만 호출하고 목록 데이터
-자체는 SSR로 이미 내려옴). CODING_STANDARDS.md §6-1과 동일한 정합성 원칙에 따라 이 정정 경위를 남긴다.
+별도 API 호출이나 headless 브라우저 없이 #seo-fallback 정적 HTML 파싱만으로 수집 가능하다
+(api2.campuspick.com은 광고 노출 로그만 호출하고 목록 데이터 자체는 SSR로 내려온다).
 
 추출 필드(목록): 활동 제목, 주최기관, 상세 URL
 추출 필드(상세): 시작일/종료일, 홈페이지 링크, 본문 설명(detail_text), 조회수, 등록일
@@ -49,7 +46,9 @@ source는 기존 공모전 collector(source="campuspick")와 겹치지 않도록
   "created_at": "2026-08-24 18:12:00",   // (상세) 등록일
   "period_status": "ongoing",            // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": "2026-08-19",          // 판정된 시작일(ISO, 상세의 start_date 기반)
-  "period_end": "2026-08-31"             // 판정된 종료일(ISO, 상세의 end_date 기반) — 오늘 이전이면 expired로 제외됨
+  "period_end": "2026-08-31",            // 판정된 종료일(ISO, 상세의 end_date 기반) — 오늘 이전이면 expired로 제외됨
+  "period_basis": "end_date",            // 위 판정을 내린 근거
+  "raw_period_text": null                // 판정 근거가 된 원본 텍스트(이 소스는 항상 null)
 }
 """
 

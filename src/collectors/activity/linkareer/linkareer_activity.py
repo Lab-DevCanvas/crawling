@@ -3,14 +3,13 @@
 
 방식: https://linkareer.com/list/{activity|education|club} 정적 SSR 데이터(__NEXT_DATA__ 내
 Apollo 캐시) 파싱 + 상세페이지(https://linkareer.com/activity/{id})의 __NEXT_DATA__ 파싱.
-기존 `src/collectors/contest/linkareer/linkareer.py`(공모전, activityTypeID=3)와 완전히 같은
-사이트·같은 파싱 패턴이며, `activityTypeID` 쿼리 필터만 다르다(2026-08-24 실제 페이지 조사로 확인):
+기존 `src/collectors/contest/linkareer/linkareer.py`(공모전, activityTypeID=3)와 같은 사이트·같은
+파싱 패턴이며, `activityTypeID` 쿼리 필터만 다르다:
     activityTypeID=1 → /list/activity  (대외활동)
     activityTypeID=2 → /list/club      (동아리)
     activityTypeID=6 → /list/education (교육)
 세 목록을 한 collector가 순회하며 각 아이템에 sub_category(activity/education/club)를 태그로
-남긴다 — 사이트/파싱 패턴이 동일한데 사이트별 폴더를 3개로 쪼개면 코드 중복만 늘어난다고 판단해
-하나로 묶었다(2026-08-24, 재사용성 우선 — CODING_STANDARDS.md 원칙과 동일한 이유).
+남긴다 — 파싱 패턴이 동일한 세 목록을 폴더 3개로 쪼개면 코드만 중복되므로 하나로 묶었다.
 
 source는 기존 공모전 collector(source="linkareer")와 겹치지 않도록 "linkareer_activity"로 구분한다
 (같은 사이트라도 도메인이 다른 별도 raw 컬렉션으로 취급 — docs/mongodb-schema.md 참고).
@@ -44,6 +43,7 @@ linkareer.py와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TO
   "period_start": null,
   "period_end": "2026-09-14",
   "period_basis": "end_date",
+  "raw_period_text": null,                // 판정 근거가 된 원본 텍스트(이 소스는 항상 null)
   "categories": null,                     // (상세) 분야 목록(없으면 null)
   "targets": null,                        // (상세) 응모대상 목록(없으면 null)
   "benefits": null,                       // (상세) 혜택 내역 목록(없으면 null)

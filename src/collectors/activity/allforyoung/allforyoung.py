@@ -3,16 +3,11 @@
 
 방식: https://www.allforyoung.com/posts/activity 목록 페이지의 React Server Component(RSC)
 스트리밍 페이로드(`self.__next_f.push([1, "..."])`)에서 react-query dehydrated 상태를 파싱
-+ 상세페이지(https://www.allforyoung.com/posts/{id})의 동일 패턴 페이로드 파싱(2026-08-24 실제
-페이지 조사로 확인). jobkorea.py의 `_extract_job_category()`가 이미 같은 종류의 RSC 페이로드를
-파싱하는 선례가 있어 그 패턴을 그대로 재사용했다(정규식으로 청크를 찾고 JSONDecoder.raw_decode로
-객체 하나만 안전하게 뜯어내는 방식).
++ 상세페이지(https://www.allforyoung.com/posts/{id})의 동일 패턴 페이로드 파싱. jobkorea.py의
+`_extract_job_category()`와 같은 방식(정규식으로 청크를 찾고 JSONDecoder.raw_decode로 객체 하나만
+안전하게 뜯어냄)을 재사용한다.
 
-⚠️ Next.js 앱 라우터의 실제 내부 API 엔드포인트(react-query queryKey: `["feed","list",{"category":
-"대외활동",...}]`)는 별도 XHR 호출 없이 SSR 시점에 이미 HTML 안에 박혀 내려온다 — 그래서 실제 API
-경로를 역공학할 필요 없이 페이지 HTML만 파싱하면 된다(사전 조사 자료의 "status: 로딩중..." placeholder
-설명은 클라이언트 사이드 최초 렌더 프레임만 본 것으로 보이며, 서버가 내려주는 실제 HTML에는 데이터가
-이미 포함돼 있음 — CODING_STANDARDS.md §6-1과 동일한 정합성 원칙에 따라 이 정정 경위를 남긴다).
+페이지 HTML(RSC 스트리밍 페이로드)에 데이터가 이미 포함돼 있어 별도 API 호출이 필요 없다.
 
 추출 필드(목록): id, category, title, organization, dday, tags, is_expired(사이트가 직접 제공)
 추출 필드(상세): title, organization, start_date/end_at(ISO 날짜), apply_url, description(사이트가
@@ -49,7 +44,9 @@ fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여�
   "raw_dday": "D-7",                    // 목록의 원본 D-day 텍스트(참고용 원본 보존)
   "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": "2026-07-30",         // 판정된 시작일(ISO, 상세의 start_date 기반, 없으면 null)
-  "period_end": "2026-08-31"            // 판정된 종료일(ISO, 상세의 end_at 기반) — 오늘 이전이면 expired로 제외됨
+  "period_end": "2026-08-31",           // 판정된 종료일(ISO, 상세의 end_at 기반) — 오늘 이전이면 expired로 제외됨
+  "period_basis": "end_date",           // 위 판정을 내린 근거
+  "raw_period_text": "상시"              // 판정 근거가 된 원본 텍스트(raw_dday와 동일한 값이 들어감)
 }
 """
 
