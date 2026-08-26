@@ -10,8 +10,10 @@ from fastapi import Depends
 from pymongo.database import Database
 
 from src.api.core.db import get_db
-from src.api.repositories.activity_repository import ActivityRepository
 from src.api.services.activity_service import ActivityService
+from src.api.services.raw_service import RawService
+from src.common.repositories.activity_repository import ActivityRepository
+from src.common.repositories.raw_repository import RawRepository, RawSource
 
 
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
@@ -22,3 +24,15 @@ def get_activity_service(
     repository: ActivityRepository = Depends(get_activity_repository),
 ) -> ActivityService:
     return ActivityService(repository)
+
+
+def get_raw_repository(source: RawSource, db: Database = Depends(get_db)) -> RawRepository:
+    """`source` 파라미터도 라우터와 동일하게 `RawSource` Enum으로 받는다 — 의존성 함수가 라우터
+    함수보다 먼저 호출되므로, 여기서 str로 받으면 잘못된 소스명이 Enum 검증(422)보다 먼저 이
+    함수를 통과해 `raw_<오타>` 컬렉션이 실제로 생성돼버린다(RawRepository 인스턴스화 시
+    _ensure_indexes()가 컬렉션을 만듦)."""
+    return RawRepository(db, source.value)
+
+
+def get_raw_service(repository: RawRepository = Depends(get_raw_repository)) -> RawService:
+    return RawService(repository)

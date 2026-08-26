@@ -9,6 +9,7 @@ uvicorn[standard]>=0.30
 pydantic>=2.7
 pydantic-settings>=2.4
 pymongo>=4.8
+dnspython>=2.0  # mongodb+srv:// 접속 문자열(Atlas 등) 파싱에 필요
 
 # 테스트
 pytest>=8.2

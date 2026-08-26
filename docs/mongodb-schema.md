@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.1
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
 
 ## 두 계층으로 나누는 이유
 
@@ -67,16 +67,21 @@ import hashlib
 fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
 ```
 
-## RawRepository — 클래스 기반 리포지토리
+## RawRepository / ActivityRepository — 둘 다 `src/common/repositories/`
 
-`RawRepository`(`src/common/repositories/raw_repository.py`)가 raw 저장을 전담한다. 메서드 이름
-패턴(`upsert_one`/`upsert_many`/`find_many`)은 `ActivityRepository`와 동일하게 맞췄다.
-`scripts/run_collectors.py`는 `RawRepository(db, source).upsert_many(items)`로 호출한다.
+`RawRepository`(`src/common/repositories/raw_repository.py`)가 raw 저장을, `ActivityRepository`
+(`src/common/repositories/activity_repository.py`)가 `common_activities` 저장을 전담한다. 메서드
+이름 패턴(`upsert_one`/`upsert_many`/`find_many`)을 서로 맞췄다. `scripts/run_collectors.py`는
+`RawRepository(db, source).upsert_many(items)`와 `ActivityRepository(db).upsert_many(normalized)`
+로 각각 호출한다.
 
-`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: `ActivityRepository`는
-FastAPI 요청 처리 중에만 쓰이지만 `RawRepository`는 API 서버와 무관하게 단독 실행되는
-`scripts/run_collectors.py`가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
-(`directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가 흐려진다.
+`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리
+중에만 쓰이는 게 아니라 API 서버와 무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은
+클래스로 upsert하기 때문이다(`ActivityRepository`도 원래 `src/api/repositories/`에 있었으나, 이
+이유로 `RawRepository`와 같은 위치로 옮겼다). `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼
+있어(`directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가
+흐려진다(판단 기준: `docs/layer-responsibilities.md` "repository를 src/api/repositories/가 아니라
+src/common/repositories/에 두는 경우" 참고).
 
 ```python
 # src/common/repositories/raw_repository.py
@@ -120,6 +125,54 @@ class BokjiroRaw:
 갖고 있고, `RAW_ID_FIELDS`와 키 집합이 항상 일치해야 한다(`tests/unit/test_raw_dto_registry.py`가
 자동 검증). 신규 collector를 추가하면 `<source>.py` 파일 하나를 이 폴더에 추가하고 `RAW_DTO_MAP`에
 등록한다(`collector-integration.md` 체크리스트).
+
+## `/raw/{source}` — raw 컬렉션 조회 API
+
+`src/api/routers/raw.py`가 `find_many_typed()`/`find_by_native_id_typed()`를 그대로 노출한다(읽기
+전용 — 쓰기는 `scripts/run_collectors.py`만 한다). `source` 경로 파라미터는 `RAW_ID_FIELDS` 키
+목록으로 만든 Enum이라 등록되지 않은 소스명은 라우터 진입 전에 422로 걸러진다 — 오타 소스명으로
+`raw_<오타>` 컬렉션이 실수로 생기는 일을 막는다. 응답은 소스마다 필드가 달라 API 계층에 11개
+pydantic 모델을 중복 정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`) — 정확한 필드는
+위 dataclass를 본다.
+
+## `common_activities`에 통합되는 소스
+
+`normalize_item()`(`src/common/normalize.py`)에 정규화 함수가 등록된 소스만 raw 저장과 별도로
+`common_activities`에도 upsert된다. 등록되지 않은 소스는 raw에만 남고 자동 스킵된다. 현재 11개
+소스 전부 등록돼 있다(job인 saramin/jobkorea 포함 — `category="job"`). saramin/jobkorea는
+judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadline` 원본 문자열만 raw에
+저장하므로, `normalize_item()`이 그 값을 받아 기간을 판정한다. `common_activities`에는
+`period_basis`를 제외한 4개 필드(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
+채운다 — 다른 9개 소스도 이 4개만 복사하므로 소스 전체가 같은 필드 집합을 유지한다
+(`period_basis`는 raw 컬렉션에만 남는 판정 근거 메모).
+
+## 소스별 raw DTO와 마찬가지로, common_activities도 `CommonActivity` 타입이 유일 진실이다
+
+`src/common/dto/common_activity.py`의 `CommonActivity` dataclass가 `common_activities` 문서
+구조의 유일 진실이다 — `src/api/schemas/activity.py`의 pydantic 모델(`ActivityBase` 등)은 이
+dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을 독립적으로 정의하지 않는다. 두 정의가
+어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로 자동 검증한다
+(raw DTO와 `RAW_DTO_MAP`/`RAW_ID_FIELDS`의 관계를 `test_raw_dto_registry.py`가 검증하는 것과 동일한
+패턴). `ActivityRepository.find_many_typed()`/`find_by_id_typed()`가 저장된 dict를 이 dataclass로
+복원해 반환한다(`RawRepository.find_many_typed()`와 동일한 패턴).
+
+```python
+# src/common/dto/common_activity.py
+@dataclass
+class CommonActivity:
+    title: str | None
+    source: str
+    source_native_id: str
+    category: str
+    detail_url: str | None
+    summary: str | None
+    period_status: str
+    period_start: str | None
+    period_end: str | None
+    raw_period_text: str | None
+    first_collected_at: datetime
+    last_seen_at: datetime
+```
 
 ## `common_activities` 필드 예시
 

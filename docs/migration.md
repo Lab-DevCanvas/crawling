@@ -4,7 +4,7 @@
 > `main.py`)에서 지금의 `src/` 기반 구조로 옮긴 **실제 이력**과, 아직 남아있는 다음 단계를 기록한다.
 > 목표 구조 자체는 [`directory-structure.md`](./directory-structure.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.3.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
 
 ## 실행 이력 (2026-08-24, Seed `seed_5a1c55b6fc93` 실행)
 
@@ -37,21 +37,21 @@ src/collectors/.../<site>.py`로 실행해 정상 수집·저장(res/ 생성)됨
 ## 신규 생성 항목 요약
 
 - **`src/api/`**: FastAPI 서버(`main.py`, `deps.py`, `errors.py`, `core/{config,db,logging}.py`,
-  `routers/activities.py`, `services/activity_service.py`,
-  `repositories/activity_repository.py`, `schemas/activity.py`).
+  `routers/{activities,raw}.py`, `services/{activity_service,raw_service}.py`,
+  `schemas/{activity,raw}.py`).
 - **`src/common/normalize.py`**: collector 결과 → MongoDB `common_activities` 정규화 매핑.
-- **`src/common/repositories/raw_repository.py`**: `RawRepository` 클래스 — raw 컬렉션 upsert/조회
-  (2026-08-24, 함수형이던 `raw_store.py`를 `ActivityRepository`와 동일한 클래스 패턴으로 격상,
-  `mongodb-schema.md` "RawRepository" 절 참고).
+- **`src/common/repositories/`**: `RawRepository`(raw 컬렉션) + `ActivityRepository`(common_activities)
+  — 둘 다 API 서버뿐 아니라 `scripts/run_collectors.py`도 쓰기 때문에 `src/api/` 밖에 둔다
+  (`mongodb-schema.md` "RawRepository / ActivityRepository" 절 참고).
 - **`src/collectors/activity/`**: 대외활동(공모전 제외, 2026-08-24 신규) — `linkareer_activity`,
   `campuspick_activity`, `allforyoung` 3개 collector(`collector-integration.md` §4 참고).
 - **`scripts/run_collectors.py`**: 전체 collector 실행 + MongoDB 적재 단일 진입점(cron 대상,
   2026-08-24 기준 총 11개 collector: 정부정책 2 + 공모전 4 + 대외활동 3 + job 2).
-- **`tests/`**: mongomock 기반 API 테스트 + unit 테스트 43개.
+- **`tests/`**: mongomock 기반 API 테스트 + unit 테스트 56개.
 - **`cron/`**: 임시 cron 설정 예시.
 - **`Dockerfile`, `docker-compose.yml`, `.dockerignore`**: 로컬 데모 실행 환경.
-- **`requirements.txt`**: `fastapi`, `uvicorn`, `pydantic-settings`, `pymongo`, `pytest`,
-  `pytest-cov`, `mongomock` 추가.
+- **`requirements.txt`**: `fastapi`, `uvicorn`, `pydantic-settings`, `pymongo`, `dnspython`(Atlas
+  `mongodb+srv://` 접속용), `pytest`, `pytest-cov`, `mongomock` 추가.
 
 ## `main.py`(job 크롤링)는 사실상 레거시가 됐다 (2026-08-24 갱신)
 
@@ -65,10 +65,50 @@ contests/policies는 실제로는 항상 빈 배열을 반환하는 TODO 상태�
 `docs/testing.md`에 job collector 최소 테스트(`tests/unit/test_job_collectors.py`, 파싱 헬퍼 +
 BaseCollector 계약)도 추가됐다.
 
-**단, `common_activities`(정규화 통합 뷰)로는 아직 연결되지 않는다** — 채용 정보(company/deadline/
-employment_type 등)를 공모전/정책과 같은 뷰에 합칠지, 합친다면 어떤 필드로 매핑할지는 아직 결정되지
-않아 `src/common/normalize.py`에 `saramin`/`jobkorea` 매핑 함수가 없다(의도적 — 미결정 항목을
-추측으로 채우지 않음). raw 컬렉션 적재까지는 완료.
+**2026-08-26부로 `common_activities`에도 연결됐다** — `src/common/normalize.py`에 `_saramin`/
+`_jobkorea` 매핑 함수를 추가해 `category="job"`으로 통합했다. saramin/jobkorea는 collector
+단계에서 기간 판정을 하지 않으므로(`start_date`/`deadline` 원본 문자열만 raw에 저장), 정규화
+함수 안에서 `judge_period()`를 직접 호출하되 다른 소스와 필드 집합을 맞추기 위해 `period_basis`는
+제외한 4개 필드만 채운다(`collector-integration.md` §5, `mongodb-schema.md` "common_activities에
+통합되는 소스" 참고).
+
+## 실행 이력 (2026-08-26, 3주차 작업)
+
+| 변경 | 내용 |
+|---|---|
+| `src/api/repositories/activity_repository.py` → `src/common/repositories/activity_repository.py` | `scripts/run_collectors.py`도 이 클래스로 upsert해야 해서 `RawRepository`와 같은 위치로 이동(`layer-responsibilities.md` "repository를 src/common/repositories/에 두는 경우" 참고) |
+| `scripts/run_collectors.py`의 common_activities 적재 방식 변경 | 직접 `find_one_and_update()`로 upsert하던 것을 `ActivityRepository.upsert_many()` 호출로 교체 — 기존 방식은 `first_collected_at`/`last_seen_at`을 채우지 않아 `ActivityRead` 스키마와 어긋나는 버그였음(이번에 발견·수정) |
+| `src/api/routers/raw.py`, `services/raw_service.py`, `schemas/raw.py` (신규) | `/raw/{source}` 읽기 전용 조회 API 추가(`mongodb-schema.md` "/raw/{source}" 절 참고) |
+| MongoDB 호스팅 | 로컬 데모용 `docker-compose.yml` mongo 컨테이너 외에, 팀 공유 기본값으로 MongoDB Atlas 무료 클러스터(M0) 연결 확정(`secrets-and-config.md` "팀 공유 MongoDB" 절) |
+
+**검증**: 실제 Atlas 클러스터에 연결해 `scripts/run_collectors.py`를 전체 실행 — 11개 소스 모두
+성공, `common_activities` 371건(contest 59/government-policy 192/activity 100/job 20) 적재 확인.
+`/raw/{source}` API의 `RawSource` Enum 검증 과정에서, 의존성 함수(`get_raw_repository`)가
+`source: str`로 받으면 FastAPI가 라우터 자체의 Enum 검증(422)보다 먼저 그 함수를 호출해버려
+잘못된 source로도 `raw_<오타>` 컬렉션이 실제 생성되는 문제를 실제 클러스터에서 재현·확인하고
+의존성 함수도 Enum 타입으로 맞춰 수정했다.
+
+**서브에이전트 리뷰 2회를 거쳐 발견·수정한 항목**:
+- `raw_repository.py` docstring이 `ActivityRepository`의 옛 경로(`src/api/repositories/`)를
+  참조하던 것을 새 위치로 수정.
+- `_saramin`/`_jobkorea`가 다른 9개 정규화 함수와 달리 `period_basis`까지 `common_activities`에
+  섞어 넣던 것을 `_judge_job_period()` 헬퍼로 통일(제외) — 소스 전체가 같은 필드 집합을 유지하도록.
+- `/raw/{source}` 422 테스트가 상태코드만 확인하고 "컬렉션 미생성"까지는 검증하지 않던 것을 보강.
+- `scripts/run_collectors.py`의 저장 로직을 `store_collector_result()`로 분리해 네트워크 호출 없이
+  mongomock으로 테스트 가능하게 하고, `tests/unit/test_run_collectors.py` 신규 추가.
+- `test_normalize.py`에 saramin의 upcoming 케이스, period_basis 제외 검증 테스트 추가.
+- `mongodb-schema.md`/`collector-integration.md`의 "5개 기간 필드" 서술이 위 period_basis 제외
+  결정과 모순되던 것을 "4개 필드"로 수정(이 문서 포함).
+
+`pytest -q` 52개 테스트 전부 통과.
+
+**추가 작업**: `common_activities` 스키마도 raw DTO와 동일한 패턴으로 타입화했다 —
+`src/common/dto/common_activity.py`의 `CommonActivity` dataclass를 유일 진실로 삼고,
+`src/api/schemas/activity.py`의 pydantic 모델은 그것을 참조해 검증만 담당하도록 역할을
+분리했다(`mongodb-schema.md` "common_activities도 CommonActivity 타입이 유일 진실이다" 참고).
+`ActivityRepository`에 `find_many_typed()`/`find_by_id_typed()`를 추가했고,
+`tests/unit/test_common_activity_dto.py`가 두 정의(dataclass ↔ pydantic)의 필드명 집합이
+어긋나지 않는지 자동 검증한다. `pytest -q` 56개 테스트 전부 통과.
 
 ## 완료된 항목 (원래 "다음 단계"였던 것 — 갱신 이력)
 
@@ -82,20 +122,22 @@ employment_type 등)를 공모전/정책과 같은 뷰에 합칠지, 합친다�
   `collector-integration.md` §4 참고).
 - ~~raw 저장 코드의 리포지토리 설계~~ — 2026-08-24 완료(`RawRepository` 클래스, 위 "신규 생성 항목
   요약" 참고).
+- ~~채용 정보를 `common_activities`로 통합~~ — 2026-08-26 완료(위 "실행 이력" 참고).
+- ~~실제 MongoDB 배포 환경 결정~~ — 2026-08-26 완료, MongoDB Atlas 무료 클러스터(M0)로 확정(위
+  "실행 이력" 참고).
+- ~~raw 컬렉션 조회 API~~ — 2026-08-26 완료(`/raw/{source}`, 위 "실행 이력" 참고).
+- ~~common_activities 스키마 타입화~~ — 2026-08-26 완료(`CommonActivity` dataclass, 위 "추가 작업"
+  참고).
 
 ## 다음 단계 (이번 Seed 범위 밖 — 별도 결정/작업 필요)
 
-1. **채용 정보를 `common_activities`로 통합할지** — 통합한다면 dedup key(`source_job_id`는 이미
-   있음), 기간 필드(`start_date`/`deadline` → `judge_period()` 매핑) 등 스키마 결정 필요.
-2. **스케줄러를 cron으로 확정할지 GitHub Actions로 갈지** — 사용자가 아직 결정하지 않음(`cron/README.md`
+1. **스케줄러를 cron으로 확정할지 GitHub Actions로 갈지** — 사용자가 아직 결정하지 않음(`cron/README.md`
    참고). 결정되면 `cron/` 폴더를 정리하거나 `.github/workflows/`로 대체.
-3. **대외활동 모듈 2차 확장** — 이번엔 링커리어(대외활동/교육/동아리)·캠퍼스픽·요즘것들 3개 사이트만
+2. **대외활동 모듈 2차 확장** — 이번엔 링커리어(대외활동/교육/동아리)·캠퍼스픽·요즘것들 3개 사이트만
    구현했다. 사전 조사에 있었던 씽유(공모전 사이트라 이번 범위에서 명시적으로 제외 — "공모전 제외"
    원칙과 충돌), 드림스폰·더드림(장학금 — 별도 도메인이라 이번엔 제외, 사용자 확정)은 필요시 별도
    라운드로 착수.
-4. **Infisical 실제 프로젝트 셋업** — 이 문서 세트는 "Infisical이 있다는 가정 하의 실행법"까지만
+3. **Infisical 실제 프로젝트 셋업** — 이 문서 세트는 "Infisical이 있다는 가정 하의 실행법"까지만
    다룬다(`docs/secrets-and-config.md`). 계정 생성/키 등록 자체는 팀이 별도 진행.
-5. **실제 MongoDB 배포 환경 결정** — 로컬 데모는 `docker-compose.yml`의 `mongo` 서비스로 충분하지만,
-   팀 공유/운영 환경의 MongoDB 호스팅(Atlas 등)은 아직 정해지지 않았다.
-6. **데이터 관리(운영) API**: 현재 `/activities`는 기초 CRUD만 있다. 인증/권한, 페이지네이션
-   커서 방식, 검색(텍스트 인덱스) 등은 실제 사용처가 생기면 확장한다.
+4. **데이터 관리(운영) API 확장**: 현재 `/activities`(CRUD)와 `/raw/{source}`(읽기 전용)까지
+   있다. 인증/권한, 페이지네이션 커서 방식, 검색(텍스트 인덱스) 등은 실제 사용처가 생기면 확장한다.

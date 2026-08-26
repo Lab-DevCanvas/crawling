@@ -5,7 +5,7 @@
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.1.0
 
 ## 레이어 흐름
 
@@ -38,7 +38,7 @@ def get_activity_service(
 |---|---|---|---|---|
 | **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드, `HTTPException` | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의 | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법 | `ActivityService.list_activities()`가 `MAX_PAGE_SIZE`를 강제 |
-| **repository** | `src/api/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제 | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
+| **repository** | `src/api/repositories/*.py`(API 전용) 또는 `src/common/repositories/*.py`(API 밖에서도 쓰임) | MongoDB 쿼리(find/upsert/delete), 인덱스 전제 | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
 | **core** | `src/api/core/*.py` | 설정(`config.py`), DB 연결(`db.py`), 로깅(`logging.py`) | 특정 도메인(activity 등)의 비즈니스 로직 | `get_settings()`, `get_db()` |
 
@@ -51,6 +51,16 @@ def get_activity_service(
   절 참고).
 - **라우터 비대화 방지**: 라우터에 `if/else` 비즈니스 로직이 쌓이기 시작하면 service로 옮긴다 —
   라우터 함수 하나가 파싱 3~5줄 + 서비스 호출 1줄 + 예외 변환 2~3줄을 넘어가면 신호로 본다.
+
+## repository를 `src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 경우
+
+`ActivityRepository`와 `RawRepository`는 둘 다 `src/common/repositories/`에 있다 — FastAPI 요청
+처리 중에만 쓰이는 게 아니라 `scripts/run_collectors.py`(API 서버와 무관하게 단독 실행)도 같은
+클래스로 upsert하기 때문이다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있으므로
+(`directory-structure.md` 참고) scripts가 `src.api`를 import하면 계층 경계가 흐려진다. 판단
+기준: **그 repository를 API 밖의 스크립트/collector가도 써야 하면 `src/common/repositories/`,
+API 요청 처리 중에만 쓰이면 `src/api/repositories/`**. `src/api/repositories/`는 이 기준에 따라
+현재 비어 있다 — API 전용 도메인이 생기면 그때 채운다.
 
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 

@@ -34,13 +34,12 @@ def get_db() -> Database:
 
 
 def ensure_indexes() -> None:
-    """앱 시작 시 1회 호출 — 필수 인덱스가 없으면 생성한다(있으면 no-op).
+    """앱 시작 시 1회 호출 — common_activities의 (source, source_native_id) 복합 유니크 인덱스가
+    없으면 생성한다(있으면 no-op). 애플리케이션 코드의 upsert 로직뿐 아니라 DB 레벨에서도 중복을
+    막아, 버그나 동시 실행으로 인한 중복 삽입까지 방어한다(docs/mongodb-schema.md 참고).
 
-    - common_activities: (source, source_native_id) 복합 유니크 인덱스 — 중복 저장 방지의 실제 강제 지점.
-      애플리케이션 코드의 upsert 로직뿐 아니라 DB 레벨에서도 중복을 막아, 버그나 동시 실행으로 인한
-      중복 삽입까지 방어한다(docs/mongodb-schema.md 참고).
-    - raw_<source> 컬렉션: 사이트별 raw 컬렉션도 동일하게 source_native_id 단일 필드에 유니크 인덱스를 둔다
-      (raw 컬렉션 안에서는 source가 이미 컬렉션명으로 고정되므로 복합키가 필요 없음).
+    raw_<source> 컬렉션의 유니크 인덱스는 여기서 만들지 않는다 — RawRepository.__init__()이
+    인스턴스화 시점에 자체적으로 만든다(src/common/repositories/raw_repository.py).
     """
     db = get_db()
     db["common_activities"].create_index(

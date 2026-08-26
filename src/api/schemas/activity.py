@@ -1,12 +1,11 @@
 """
 공통 활동(Activity) Pydantic 스키마 — MongoDB `common_activities` 컬렉션의 API 계약.
 
-역할/범위: FastAPI 요청/응답 바디의 유효성 검사와 직렬화 형태를 정의한다. DB 저장 형식(레포지토리 계층이
-다루는 dict)과 API 계약(이 파일)은 의도적으로 분리되어 있다 — DB 필드가 늘어나도 API 응답에 노출할지는
-여기서 별도로 결정한다.
-
-공통 필드 4종(이름/시간/내용/출처)은 사용자가 원 요청에서 지정한 최소 요구사항이며, 그 외 필드는 실제
-collector 출력(각 모듈 docstring의 "출력 데이터 구조 예시" 참고)에서 자주 재사용되는 것들을 추가했다.
+역할/범위: FastAPI 요청/응답 바디의 유효성 검사와 직렬화만 담당한다. `common_activities` 문서
+구조 자체의 유일 진실은 `src/common/dto/common_activity.py`의 `CommonActivity` dataclass다 —
+여기 정의된 필드 목록이 그 dataclass와 어긋나지 않는지는
+`tests/unit/test_common_activity_dto.py`가 자동 검증한다. 필드를 추가/삭제할 때는 두 파일을
+같은 작업에서 함께 고친다.
 """
 
 from datetime import date, datetime

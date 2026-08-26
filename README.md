@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-08-24
+> **최종 갱신**: 2026-08-26
 
 ## 무엇을 수집하나
 
@@ -16,7 +16,7 @@
 | 공모전 | 올콘 | 크롤링 | ✅ 구현 완료 |
 | 공모전 | 캠퍼스픽 | 크롤링 | ✅ 구현 완료 |
 | 공모전 | 공공데이터포털 | 크롤링 | ✅ 구현 완료 |
-| 채용 정보 | 사람인 / 잡코리아 | 크롤링 | ✅ 구현 완료(`SaraminCollector`/`JobkoreaCollector`, `scripts/run_collectors.py`에 통합) |
+| 채용 정보 | 사람인 / 잡코리아 | 크롤링 | ✅ 구현 완료(`SaraminCollector`/`JobkoreaCollector`, `common_activities`에도 통합됨) |
 | 대외활동(공모전 제외) | 링커리어(대외활동/교육/동아리) | 크롤링 | ✅ 구현 완료(`LinkareerActivityCollector`) |
 | 대외활동(공모전 제외) | 캠퍼스픽(에브리커리어) | 크롤링 | ✅ 구현 완료(`CampuspickActivityCollector`) |
 | 대외활동(공모전 제외) | 요즘것들 | 크롤링 | ✅ 구현 완료(`AllforyoungCollector`) |
@@ -30,13 +30,14 @@
 ```bash
 cd Project/crawling
 pip install -r requirements.txt
-cp .env.example .env   # 실제 키 값 채워넣기
+cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 팀 노션 문서의 Atlas 접속 문자열을 복사
 
 # API 서버(로컬)
 uvicorn src.api.main:app --reload
 # → http://localhost:8000/docs (Swagger UI)
+# → http://localhost:8000/activities , http://localhost:8000/raw/{source}
 
-# 또는 Docker로 API + MongoDB 한 번에
+# 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build
 
 # collector 전체 실행 + MongoDB 적재 (cron이 매일 호출할 대상)
@@ -45,6 +46,9 @@ python scripts/run_collectors.py
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
 ```
+
+MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — 접속 문자열(계정 비밀번호 포함)은 git에
+올리지 않으므로 팀 노션 문서에서 복사한다(`docs/secrets-and-config.md` "팀 공유 MongoDB" 절 참고).
 
 ## 표준 문서 (새 코드를 짜기 전에 먼저 읽는다)
 

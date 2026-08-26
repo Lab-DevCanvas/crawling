@@ -35,6 +35,7 @@ load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.api.core.db import ensure_indexes, get_db  # noqa: E402
 from src.common.normalize import normalize_item  # noqa: E402
+from src.common.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.common.repositories.raw_repository import RawRepository  # noqa: E402
 
 
@@ -57,14 +58,10 @@ def _build_collectors() -> list:
         AllconCollector(),
         CampuspickCollector(),
         DataGoKrCollector(),
-        # 대외활동(공모전 제외, 2026-08-24 추가 — docs/migration.md 참고) — common_activities에도
-        # category="activity"로 정규화 매핑됨(src/common/normalize.py).
+        # 대외활동(공모전 제외) — common_activities에 category="activity"로 정규화 매핑됨(src/common/normalize.py).
         LinkareerActivityCollector(),
         CampuspickActivityCollector(),
         AllforyoungCollector(),
-        # job/(사람인·잡코리아, 2026-08-24 통합) — raw_saramin/raw_jobkorea에는 적재되지만,
-        # common_activities 정규화 매핑은 아직 없다(normalize_item이 None을 반환해 자동 스킵됨) —
-        # 채용 정보를 공모전/정책과 같은 뷰에 합칠지는 별도 결정 필요(docs/migration.md 참고).
         SaraminCollector(),
         JobkoreaCollector(),
     ]
@@ -84,6 +81,16 @@ def _build_collectors() -> list:
     return collectors
 
 
+def store_collector_result(db, source: str, items: list[dict]) -> tuple[int, int]:
+    """collector가 반환한 items를 raw_<source> + common_activities에 적재하고 (raw건수, common건수)를
+    반환한다. main()에서 분리해둔 이유: 네트워크 호출(collector.run()) 없이 이 저장 로직만 mongomock으로
+    테스트할 수 있게 하기 위함(tests/unit/test_run_collectors.py 참고)."""
+    raw_count = RawRepository(db, source).upsert_many(items)
+    normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
+    common_count = ActivityRepository(db).upsert_many(normalized)
+    return raw_count, common_count
+
+
 def main() -> None:
     db = get_db()
     ensure_indexes()
@@ -98,17 +105,7 @@ def main() -> None:
             failures.append(source)
             continue
 
-        raw_repo = RawRepository(db, source)
-        raw_count = raw_repo.upsert_many(items)
-        normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
-        common_count = 0
-        for activity in normalized:
-            db["common_activities"].find_one_and_update(
-                {"source": activity["source"], "source_native_id": activity["source_native_id"]},
-                {"$set": activity},
-                upsert=True,
-            )
-            common_count += 1
+        raw_count, common_count = store_collector_result(db, source, items)
         print(f"[run_collectors] {source}: raw {raw_count}건, common {common_count}건 적재 완료")
 
     if failures:

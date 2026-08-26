@@ -13,6 +13,8 @@ Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
 
 from typing import Callable
 
+from src.collectors.period import judge_period, today_kst
+
 CategoryValue = str  # "contest" | "government-policy" | "job" | "activity"
 
 
@@ -156,6 +158,40 @@ def _allforyoung(item: dict) -> dict:
     }
 
 
+def _judge_job_period(item: dict) -> dict:
+    """saramin/jobkorea 전용 기간 판정. 이 두 소스는 collector 단계에서 judge_period()를 호출하지
+    않고 start_date/deadline 원본 문자열만 raw에 저장하므로(src/common/dto/raw/saramin.py 참고)
+    여기서 그 값을 기준으로 판정한다. always_open_hint를 넘기지 않으므로(달력 API 응답에 "상시" 류
+    텍스트가 없음) 이 두 소스는 구조적으로 always_open 상태에 도달하지 않는다. 다른 정규화 함수와
+    반환 필드 집합을 맞추기 위해 judge_period()의 period_basis는 제외한다."""
+    period = judge_period(start=item.get("start_date"), end=item.get("deadline"), today=today_kst())
+    return {k: v for k, v in period.items() if k != "period_basis"}
+
+
+def _saramin(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "saramin",
+        "source_native_id": str(item.get("source_job_id")),
+        "category": "job",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("company"),
+        **_judge_job_period(item),
+    }
+
+
+def _jobkorea(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "jobkorea",
+        "source_native_id": str(item.get("source_job_id")),
+        "category": "job",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("company"),
+        **_judge_job_period(item),
+    }
+
+
 SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
     "bokjiro": _bokjiro,
     "youthcenter": _youthcenter,
@@ -163,12 +199,11 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
     "allcon": _allcon,
     "campuspick": _campuspick,
     "data_go_kr": _data_go_kr,
-    # 대외활동(공모전 제외, 2026-08-24 추가 — docs/migration.md 참고). job(saramin/jobkorea)은
-    # 아직 여기 등록하지 않는다 — common_activities로 통합할지 미결정(normalize_item이 None을
-    # 반환해 raw 컬렉션에만 적재되고 자동 스킵됨).
     "linkareer_activity": _linkareer_activity,
     "campuspick_activity": _campuspick_activity,
     "allforyoung": _allforyoung,
+    "saramin": _saramin,
+    "jobkorea": _jobkorea,
 }
 
 

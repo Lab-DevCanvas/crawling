@@ -4,7 +4,7 @@
 > `src/` 구조로 옮긴 뒤 어떻게 유지되는지, 그리고 이 collector의 결과물이 MongoDB
 > (`mongodb-schema.md`)와 어떻게 연결되는지, 신규 collector를 추가할 때 체크리스트를 정의한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.1
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.3.0
 
 ## 1. BaseCollector 패턴은 그대로다
 
@@ -39,7 +39,9 @@ BaseCollector.run()
   → scripts/run_collectors.py가 반환값(items)을 받아
       → src/common/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
         raw_<source> 컬렉션에 upsert
-      → src/common/normalize.py: source별 정규화 함수로 변환 → common_activities 컬렉션에 upsert
+      → src/common/normalize.py: source별 정규화 함수로 변환
+      → src/common/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)로
+        common_activities 컬렉션에 upsert
 ```
 
 정규화 함수는 소스마다 필드명이 다르므로 **소스 하나당 매핑 함수 하나**를 만든다:
@@ -96,6 +98,19 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
 | `LinkareerActivityCollector` | `linkareer_activity` | SSR(`__NEXT_DATA__`) | 링커리어의 대외활동(activityTypeID=1)/교육(=6)/동아리(=2) 3개 목록을 한 collector가 순회, `sub_category`로 구분 |
 | `CampuspickActivityCollector` | `campuspick_activity` | 정적 SSR fallback(`#seo-fallback`) | 기존 `contest/campuspick.py`와 완전히 같은 파싱 패턴(경로만 `/contest`→`/activity`) |
 | `AllforyoungCollector` | `allforyoung` | RSC 스트리밍 페이로드(`self.__next_f.push`) | jobkorea.py의 RSC 파싱 패턴 재사용 |
+
+## 5. job(채용) 소스를 common_activities에 통합하는 방법
+
+`saramin`/`jobkorea`는 다른 소스와 달리 collector 단계에서 `judge_period()`를 호출하지 않고
+`start_date`/`deadline` 원본 문자열만 raw에 저장한다(달력 API 응답 구조상 그렇게 구현돼 있음).
+그래서 `src/common/normalize.py`의 `_saramin`/`_jobkorea`가 그 두 필드를 받아 정규화 시점에
+`_judge_job_period()`(내부에서 `judge_period(start=..., end=..., today=today_kst())` 호출)로
+기간 필드를 채운다. `judge_period()`가 반환하는 5개 필드 중 `period_basis`는 다른 소스와 필드
+집합을 맞추기 위해 제외하고 4개(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
+쓴다 — 다른 소스의 정규화 함수는 collector가 이미 판정해 raw에 넣어둔 같은 4개 값을 그대로
+복사하기만 하는 것과 다르다. 새 collector를 §3 체크리스트대로 만들었는데 collector 단계에서
+기간 판정을 하지 않는 구조라면, 이 두 함수를 참고해 정규화 함수 안에서 `judge_period()`를
+호출하되 `period_basis`는 제외하는 방식을 쓴다.
 
 **source 네이밍 규칙**: 같은 사이트에 이미 공모전 collector가 있는 경우(링커리어·캠퍼스픽), 대외활동
 collector의 `source`는 `<site>_activity`로 구분한다(`linkareer`≠`linkareer_activity`) — 같은

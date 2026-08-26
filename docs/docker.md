@@ -4,15 +4,14 @@
 > 실행하는지, 이번 범위에 무엇이 포함되지 않는지를 정의한다. 비밀값을 컨테이너에 어떻게
 > 주입하는지는 [`secrets-and-config.md`](./secrets-and-config.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.1.0
 
 ## 이 파일들의 범위
 
 - **목적**: 로컬 데모/팀 공유 — 팀원이 Python 버전이나 의존성을 직접 맞추지 않고도
   `docker compose up`만으로 API 서버 + MongoDB를 동시에 띄워볼 수 있게 한다.
 - **범위 밖**: 실제 클라우드 배포(ECS/K8s 등), 멀티스테이지 최적화, 프로덕션 보안 하드닝 — 팀의
-  클라우드 인프라(AWS/GCP 등) 선택이 아직 확정되지 않았다(2026-08-24 시점). 확정되면 그때 별도로
-  확장한다.
+  클라우드 인프라(AWS/GCP 등) 선택이 아직 미정이다. 확정되면 그때 별도로 확장한다.
 
 ## Dockerfile — 이미지 하나로 API 서버 + collector 스크립트 둘 다 실행
 
@@ -60,11 +59,13 @@ volumes:
   mongo_data:
 ```
 
-- `mongo` 서비스는 로컬 개발 전용이다 — 팀 공유/운영 환경에서는 실제 MongoDB(Atlas 등)를 쓰고
-  `MONGODB_URI`만 바꾼다(`secrets-and-config.md`).
-- `api` 서비스의 `environment:`가 `MONGODB_URI`를 `mongo` 컨테이너 주소로 덮어써서, 로컬 `.env`의
-  `mongodb://localhost:27017`(호스트에서 직접 uvicorn을 띄울 때 값)과 컨테이너 네트워크 안에서의
-  주소가 다른 문제를 해결한다.
+- `mongo` 서비스는 오프라인/네트워크 제한 환경을 위한 대체 옵션이다 — 팀 공유 기본값은 MongoDB
+  Atlas 무료 클러스터이고(`secrets-and-config.md` "팀 공유 MongoDB" 절), Atlas를 쓸 때는 `.env`의
+  `MONGODB_URI`가 이미 Atlas 접속 문자열이므로 `docker-compose.yml`의 `environment:` 줄을 지우고
+  `env_file`의 값을 그대로 쓰면 된다.
+- 로컬 `mongo` 컨테이너를 쓰고 싶을 때는 `api` 서비스의 `environment:`가 `MONGODB_URI`를 `mongo`
+  컨테이너 주소로 덮어써서, 호스트에서 직접 uvicorn을 띄울 때 쓰는 `mongodb://localhost:27017`과
+  컨테이너 네트워크 안에서의 주소가 다른 문제를 해결한다.
 - `env_file: [".env"]`로 API 키 등 나머지 비밀값(`DATA_GO_KR_SERVICE_KEY_DECODING` 등)을 그대로
   전달한다 — `.env` 파일이 로컬에 없으면 `docker compose up`이 실패하므로, `.env.example`을
   복사해 채워두는 것이 전제다.

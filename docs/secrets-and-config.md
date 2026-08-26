@@ -4,7 +4,7 @@
 > 값을 주입하는지를 정의한다. 실제 Settings 클래스 구현은 `src/api/core/config.py`, collector
 > 계층의 `.env` 사용은 `docs/coding-standards.md` §8을 승계한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.1.0
 
 ## 원칙: 코드는 항상 "환경변수"만 안다
 
@@ -22,11 +22,23 @@
   (`docs/coding-standards.md` §8과 동일한 원칙, API 서버 영역까지 확장 적용).
 
 ```bash
-# .env.example (2026-08-24 API 서버 영역 추가분 발췌)
+# .env.example (API 서버 영역 발췌)
 MONGODB_URI=mongodb://localhost:27017
 MONGODB_DB_NAME=taco_infocroll
 API_ENV=local
 ```
+
+## 팀 공유 MongoDB: Atlas 무료 클러스터(M0)
+
+로컬 `mongo` 컨테이너 대신 팀이 공유하는 MongoDB Atlas 무료 클러스터를 기본값으로 쓴다. 접속
+문자열(`mongodb+srv://<user>:<password>@<cluster-host>/?appName=Cluster0`, 계정 비밀번호 포함)은
+git에 올리지 않으므로 팀 노션 문서에서 복사해 각자 로컬 `.env`의 `MONGODB_URI`에 붙여넣는다.
+Atlas의 Network Access(IP 접근 허용 목록)는 전체 허용(0.0.0.0/0)으로 설정돼 있어 팀원 로컬 IP를
+따로 등록할 필요가 없다 — 데모/팀 프로젝트 규모에서 편의성을 우선한 결정이며, 운영 환경으로 갈 때는
+반드시 좁혀야 한다.
+
+`mongodb+srv://` 스킴은 `dnspython` 패키지가 있어야 파싱된다(`requirements.txt`에 등록돼 있음 —
+설치가 안 됐다면 `pip install -r requirements.txt`를 다시 실행).
 
 ## API 서버가 환경변수를 읽는 단일 진입점
 
@@ -75,8 +87,8 @@ infisical run --env=prod -- python scripts/run_collectors.py
   변수명을 그대로 참조하므로 이름이 어긋나면 인식되지 않음).
 - 로컬 `.env`는 Infisical 없이도 바로 개발 가능한 폴백으로 계속 유지한다 — Infisical 계정이 아직
   없는 팀원도 `.env`만 채우면 동일하게 개발할 수 있어야 한다.
-- CI/배포 환경에서 Infisical을 쓸지, 클라우드 시크릿 매니저를 쓸지는 팀의 클라우드 인프라 결정이
-  아직 확정되지 않았다(2026-08-24 시점) — 확정되면 이 문서에 이어서 추가한다.
+- CI/배포 환경에서 Infisical을 쓸지, 클라우드 시크릿 매니저를 쓸지는 팀의 클라우드 인프라 결정에
+  달려 있으며 아직 미정이다 — 확정되면 이 문서에 이어서 추가한다.
 
 ## 새 환경변수를 추가할 때 체크리스트
 

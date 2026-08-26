@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 실제 이력(무엇을 어디서 옮겼는지)은 [`migration.md`](./migration.md)에 있다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.3.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.5.0
 
 ## 전체 트리
 
@@ -27,11 +27,11 @@ Project/crawling/
 │   │   │   ├── allcon/{allcon.py, res/}
 │   │   │   ├── campuspick/{campuspick.py, res/}
 │   │   │   └── data_go_kr/{data_go_kr.py, res/}
-│   │   ├── activity/               #   대외활동(공모전 제외, 2026-08-24 추가 — collector-integration.md §4)
+│   │   ├── activity/               #   대외활동(공모전 제외) — collector-integration.md §4
 │   │   │   ├── linkareer/{linkareer_activity.py, res/}   # 대외활동+교육+동아리 3목록 통합
 │   │   │   ├── campuspick/{campuspick_activity.py, res/}
 │   │   │   └── allforyoung/{allforyoung.py, res/}
-│   │   └── job/                   #   SaraminCollector/JobkoreaCollector(BaseCollector, 2026-08-24 통합)
+│   │   └── job/                   #   SaraminCollector/JobkoreaCollector(BaseCollector, common_activities에도 통합)
 │   │       ├── saramin.py
 │   │       └── jobkorea.py
 │   ├── api/                       # FastAPI 서버 계층
@@ -42,18 +42,23 @@ Project/crawling/
 │   │   │   ├── config.py          #   Settings(pydantic-settings) — 환경변수 단일 진입점
 │   │   │   └── db.py              #   MongoClient 싱글턴 + 인덱스 생성
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드)만
-│   │   │   └── activities.py
+│   │   │   ├── activities.py
+│   │   │   └── raw.py              #   /raw/{source} — raw_<source> 조회 전용(읽기 전용)
 │   │   ├── services/                #   비즈니스 로직
-│   │   │   └── activity_service.py
-│   │   ├── repositories/           #   MongoDB 쿼리
-│   │   │   └── activity_repository.py
+│   │   │   ├── activity_service.py
+│   │   │   └── raw_service.py
+│   │   ├── repositories/           #   API 전용 리포지토리(현재 비어 있음 — 아래 참고)
 │   │   └── schemas/                #   pydantic 요청/응답 모델
-│   │       └── activity.py
-│   └── common/                     # collector·api 양쪽이 같이 쓰는 순수 유틸
+│   │       ├── activity.py
+│   │       └── raw.py
+│   └── common/                     # collector·api·scripts 셋 다 같이 쓰는 순수 유틸
 │       ├── normalize.py            #   collector 결과 → common_activities 정규화 매핑
-│       ├── dto/raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
+│       ├── dto/
+│       │   ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
+│       │   └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │       └── repositories/
-│           └── raw_repository.py   #   RawRepository — raw_<source> 컬렉션 접근
+│           ├── activity_repository.py  # ActivityRepository — common_activities 컬렉션 접근
+│           └── raw_repository.py       # RawRepository — raw_<source> 컬렉션 접근
 ├── scripts/
 │   └── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron/스케줄러 진입점)
 ├── cron/                           # 임시 cron 설정 예시(스케줄러 최종 결정 전까지)

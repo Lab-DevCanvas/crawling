@@ -3,14 +3,14 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 
 역할/범위: collector가 반환한 원본 아이템을 MongoDB에 upsert/조회하는 쿼리는 이 클래스 안에서만
 작성한다. `scripts/run_collectors.py`는 메서드 시그니처(파이썬 값 in/out)만 알면 되고 pymongo
-쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/api/repositories/activity_repository.py`)와
+쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/common/repositories/activity_repository.py`)와
 동일한 레이어 분리 원칙을 raw 저장에도 적용한다.
 
-`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: `ActivityRepository`는
-FastAPI 요청 처리 중에만 쓰이지만 `RawRepository`는 API 서버와 무관하게 단독 실행되는
-`scripts/run_collectors.py`가 쓴다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있어
-(`docs/directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가
-흐려진다.
+`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: FastAPI 요청 처리 중에만
+쓰이는 게 아니라 API 서버와 무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은 클래스로
+upsert하기 때문이다(`ActivityRepository`도 같은 이유로 이 폴더에 있다). `src/api/`는 "FastAPI
+서버 계층"으로 범위가 고정돼 있어(`docs/directory-structure.md` 참고) collector/scripts가
+`src.api`를 import하면 계층 경계가 흐려진다.
 
 중복 방지: 컬렉션이 이미 source별로 나뉘어 있으므로 컬렉션 안에서는 source_native_id 단일 필드만
 유니크하면 된다(common_activities처럼 source까지 묶을 필요 없음 — docs/mongodb-schema.md 참고).
@@ -23,6 +23,7 @@ FastAPI 요청 처리 중에만 쓰이지만 `RawRepository`는 API 서버와 �
 import hashlib
 from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
+from enum import Enum
 
 from pymongo.database import Database
 
@@ -44,6 +45,14 @@ RAW_ID_FIELDS: dict[str, str | None] = {
     "campuspick_activity": "activity_id",
     "allforyoung": "post_id",
 }
+
+# API 라우터(src/api/routers/raw.py)와 그 의존성(src/api/deps.py)이 함께 쓰는 소스명 Enum. 여기 두는
+# 이유: RAW_ID_FIELDS 키 집합에서 직접 파생하므로 등록된 소스가 늘어나도 자동으로 갱신된다.
+# `source` 경로 파라미터를 받는 모든 FastAPI 함수(라우터+의존성)가 str이 아닌 이 Enum을 써야
+# 한다 — 의존성 함수 하나라도 `source: str`로 받으면 그 함수는 FastAPI가 경로 값을 검증하기 전에
+# 먼저 호출되어(의존성 트리는 라우터 함수 자체보다 먼저 실행됨) 잘못된 소스명으로도
+# RawRepository가 만들어지고 `raw_<오타>` 컬렉션이 실제로 생성돼버린다.
+RawSource = Enum("RawSource", {name: name for name in sorted(RAW_ID_FIELDS)})
 
 
 class RawRepository:

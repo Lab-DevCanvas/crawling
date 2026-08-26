@@ -1,8 +1,8 @@
 """
-src/common/normalize.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스의 정규화 매핑이
-common_activities 고정 필드(title/source/source_native_id/category/detail_url/summary/period_*)를
-빠짐없이 채우는지 확인한다. 기존 6개 소스(bokjiro 등)의 매핑은 이미 API 레이어 테스트
-(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 새로 추가된 3개 소스에 집중한다.
+src/common/normalize.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 + job(사람인/잡코리아) 2개
+소스의 정규화 매핑이 common_activities 고정 필드(title/source/source_native_id/category/
+detail_url/summary/period_*)를 빠짐없이 채우는지 확인한다. 기존 6개 소스(bokjiro 등)의 매핑은
+이미 API 레이어 테스트(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 다루지 않는다.
 """
 
 from src.common.normalize import normalize_item
@@ -64,8 +64,58 @@ def test_allforyoung_maps_to_activity_category():
     assert result["summary"] == "설명"
 
 
-def test_job_sources_are_not_normalized_yet():
-    """saramin/jobkorea는 아직 common_activities 매핑이 없다는 의도적 결정
-    (docs/migration.md 참고) — normalize_item이 None을 반환해야 한다."""
-    assert normalize_item("saramin", {"source": "saramin"}) is None
-    assert normalize_item("jobkorea", {"source": "jobkorea"}) is None
+def test_saramin_maps_to_job_category_and_judges_period_from_dates():
+    raw = {
+        "source": "saramin",
+        "source_job_id": "12345",
+        "company": "테스트기업",
+        "title": "백엔드 개발자 채용",
+        "start_date": "2026-08-01",
+        "deadline": "2026-09-30",
+        "detail_url": "https://saramin.co.kr/12345",
+    }
+    result = normalize_item("saramin", raw)
+    assert result["category"] == "job"
+    assert result["source_native_id"] == "12345"
+    assert result["summary"] == "테스트기업"
+    assert result["period_status"] == "ongoing"
+    assert result["period_end"] == "2026-09-30"
+
+
+def test_jobkorea_maps_to_job_category():
+    raw = {
+        "source": "jobkorea",
+        "source_job_id": "67890",
+        "company": "테스트기업2",
+        "title": "프론트엔드 개발자 채용",
+        "start_date": None,
+        "deadline": None,
+        "detail_url": "https://jobkorea.co.kr/67890",
+    }
+    result = normalize_item("jobkorea", raw)
+    assert result["category"] == "job"
+    assert result["source_native_id"] == "67890"
+    # deadline이 없으면 judge_period()가 unknown으로 판정(파싱 실패/필드 없음 케이스 — period.py 참고)
+    assert result["period_status"] == "unknown"
+
+
+def test_saramin_upcoming_when_only_future_start_date():
+    raw = {
+        "source": "saramin",
+        "source_job_id": "11111",
+        "company": "테스트기업3",
+        "title": "채용예정",
+        "start_date": "2099-01-01",
+        "deadline": None,
+        "detail_url": "https://saramin.co.kr/11111",
+    }
+    result = normalize_item("saramin", raw)
+    assert result["period_status"] == "upcoming"
+
+
+def test_saramin_jobkorea_common_fields_match_other_sources():
+    """common_activities에 저장되는 필드 집합이 다른 소스와 같은지 확인한다 — judge_period()가
+    반환하는 period_basis는 다른 정규화 함수들처럼 제외돼야 한다(src/common/normalize.py 참고)."""
+    raw = {"source_job_id": "1", "title": "t", "company": "c", "start_date": None, "deadline": None}
+    assert "period_basis" not in normalize_item("saramin", raw)
+    assert "period_basis" not in normalize_item("jobkorea", raw)

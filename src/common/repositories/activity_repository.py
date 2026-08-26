@@ -5,14 +5,22 @@ ActivityRepository — `common_activities` 컬렉션에 대한 유일한 데이�
 pymongo 문법을 몰라도 되고, 이 클래스의 메서드 시그니처(파이썬 값 in/out)만 알면 된다 — DB를 바꾸거나
 쿼리를 최적화해도 이 파일만 고치면 되는 것이 레이어 분리의 목적(docs/layer-responsibilities.md 참고).
 
+`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: FastAPI 서비스뿐 아니라
+`scripts/run_collectors.py`도 이 클래스로 upsert한다(RawRepository와 동일한 이유 —
+docs/mongodb-schema.md "RawRepository" 절 참고). `scripts/run_collectors.py`가 `src.api`를 import하면
+계층 경계가 흐려지므로, API 외부에서도 쓰이는 리포지토리는 `src/common/repositories/`에 둔다.
+
 중복 방지: upsert_one()이 (source, source_native_id) 복합키로 update_one(..., upsert=True)를 수행한다.
 DB 레벨 유니크 인덱스(src/api/core/db.py의 ensure_indexes)와 이 upsert 로직이 이중으로 중복을 막는다.
 """
 
+from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
 from bson import ObjectId
 from pymongo.database import Database
+
+from src.common.dto.common_activity import CommonActivity
 
 
 class ActivityRepository:
@@ -80,3 +88,31 @@ class ActivityRepository:
             return False
         result = self._collection.delete_one({"_id": ObjectId(activity_id)})
         return result.deleted_count == 1
+
+    # ── 타입 조회(read-side typed access) ────────────────────────────────
+    # RawRepository.find_many_typed()와 동일한 패턴 — CommonActivity가 기대하는 필드만 문서에서
+    # 뽑아 채운다(문서에 없는 필드는 None, 여분 필드는 무시).
+
+    def _to_dto(self, doc: dict) -> CommonActivity:
+        kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity)}
+        return CommonActivity(**kwargs)
+
+    def find_many_typed(
+        self,
+        *,
+        source: str | None = None,
+        category: str | None = None,
+        period_status: str | None = None,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> tuple[list[CommonActivity], int]:
+        docs, total = self.find_many(
+            source=source, category=category, period_status=period_status, skip=skip, limit=limit
+        )
+        return [self._to_dto(doc) for doc in docs], total
+
+    def find_by_id_typed(self, activity_id: str) -> CommonActivity | None:
+        doc = self.find_by_id(activity_id)
+        if doc is None:
+            return None
+        return self._to_dto(doc)

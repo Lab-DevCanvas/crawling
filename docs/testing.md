@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.2.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
 
 ## 디렉토리 구조
 
@@ -18,9 +18,13 @@ tests/
 │   ├── test_activity_collectors.py  # 대외활동 collector 3종 BaseCollector 계약
 │   ├── test_normalize.py            # collector 결과 → common_activities 정규화 매핑
 │   ├── test_raw_repository.py       # RawRepository dedup/native_id 폴백/타입 조회(mongomock)
-│   └── test_raw_dto_registry.py     # RAW_DTO_MAP ↔ RAW_ID_FIELDS 키 정합성
+│   ├── test_raw_dto_registry.py     # RAW_DTO_MAP ↔ RAW_ID_FIELDS 키 정합성
+│   ├── test_run_collectors.py       # scripts/run_collectors.py의 저장 로직(store_collector_result, mongomock)
+│   ├── test_activity_repository.py  # ActivityRepository 타입 조회(find_many_typed 등, mongomock)
+│   └── test_common_activity_dto.py  # CommonActivity ↔ ActivityRead 필드명 집합 정합성
 ├── api/                   # FastAPI 라우터 + 전체 레이어(TestClient + mongomock)
-│   └── test_activities.py
+│   ├── test_activities.py
+│   └── test_raw.py                  # /raw/{source} 라우터: Enum 검증, 목록/단건 조회
 └── fixtures/               # 테스트용 샘플 데이터(현재는 비어있음, 필요해지면 추가)
 ```
 
@@ -29,7 +33,7 @@ tests/
   결과 JSON을 눈으로 확인하는 기존 수동 검증 방식을 그대로 유지한다).
 - **api/**: 라우터부터 레포지토리까지 전 계층을 `TestClient`로 검증하되, 실제 MongoDB 대신
   `mongomock`을 쓴다 — 팀원이 로컬에 Mongo를 설치하지 않아도 `pytest`만으로 API를 검증할 수 있게
-  하기 위함(데모/온보딩 속도 우선, 사용자 확정 우선순위).
+  하기 위함(데모/온보딩 속도 우선).
 
 ## 실행법
 
@@ -88,5 +92,4 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 
 - 새 라우터를 추가하면 최소 1개의 happy-path 테스트 + 1개의 실패 케이스(404 등) 테스트를 함께 추가한다.
 - 새 순수 함수(정규화, 기간 판정 등)를 추가하면 `tests/unit/`에 분기당 최소 1개 테스트를 추가한다.
-- CI 파이프라인 구성은 이번 범위 밖(사용자 확정 — 이번 Seed는 표준 문서화까지)이며, 로컬에서
-  `pytest -q`가 통과하는 것을 최소 기준으로 삼는다.
+- CI 파이프라인 구성은 이번 범위 밖이며, 로컬에서 `pytest -q`가 통과하는 것을 최소 기준으로 삼는다.

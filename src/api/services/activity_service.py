@@ -6,7 +6,7 @@ ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 �
 리포지토리를 조합하거나 캐싱/알림 등이 붙을 자리를 미리 분리해둔 것 — 라우터가 비대해지는 것을 막는다.
 """
 
-from src.api.repositories.activity_repository import ActivityRepository
+from src.common.repositories.activity_repository import ActivityRepository
 
 MAX_PAGE_SIZE = 100
 
