@@ -77,11 +77,14 @@ _ID_RE = re.compile(r"[?&]id=(\d+)")
 class CampuspickActivityCollector(BaseCollector):
     source = "campuspick_activity"
 
-    def _fetch_list(self) -> list[dict]:
+    def _fetch_list_raw(self) -> str:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+    def _parse_list(self, html: str) -> list[dict]:
+        """#seo-fallback 파싱만 하는 순수 함수 — 네트워크 호출 없음."""
+        soup = BeautifulSoup(html, "html.parser")
         fallback = soup.find("div", id="seo-fallback")
         if fallback is None:
             raise RuntimeError("캠퍼스픽(대외활동) #seo-fallback을 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
@@ -93,7 +96,8 @@ class CampuspickActivityCollector(BaseCollector):
                 continue
             title = a.find("h3")
             org = a.find("p")
-            href = a.get("href", "")
+            href_attr = a.get("href", "")
+            href = href_attr if isinstance(href_attr, str) else ""
             m = _ID_RE.search(href)
             items.append(
                 {
@@ -106,20 +110,30 @@ class CampuspickActivityCollector(BaseCollector):
             )
         return items
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        """상세페이지의 __INITIAL_STATE__에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을
-        반환한다 — 이 모듈의 유일한 기간 판정 근거다(목록에는 기간이 아예 없음)."""
+    def _fetch_list(self) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw())
+
+    def _fetch_detail_raw(self, activity_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=activity_id)
         try:
             resp = httpx.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
-            m = _INITIAL_STATE_RE.search(resp.text)
+            return resp.text
+        except httpx.HTTPError as e:
+            print(f"  [CampuspickActivity] WARN: 상세 조회 실패({activity_id}): {e}")
+            return None
+
+    def _parse_detail(self, html: str) -> dict:
+        """상세페이지 __INITIAL_STATE__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 이 모듈의 유일한
+        기간 판정 근거다(목록에는 기간이 아예 없음)."""
+        try:
+            m = _INITIAL_STATE_RE.search(html)
             if not m:
                 return judge_period(today=today_kst())
             state = json.loads(m.group(1))
             activity = state.get("activity") or {}
-        except (httpx.HTTPError, ValueError) as e:
-            print(f"  [CampuspickActivity] WARN: 상세 조회 실패({activity_id}): {e}")
+        except ValueError as e:
+            print(f"  [CampuspickActivity] WARN: 상세 파싱 실패: {e}")
             return {}
 
         period = judge_period(
@@ -134,11 +148,15 @@ class CampuspickActivityCollector(BaseCollector):
             **period,
         }
 
+    def _fetch_detail(self, activity_id: str) -> dict:
+        html = self._fetch_detail_raw(activity_id)
+        return self._parse_detail(html) if html is not None else {}
+
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()
         for item in items:
             item.update(self._fetch_detail(item["activity_id"]))
-        return [item for item in items if not is_expired(item.get("period_status"))]
+        return [item for item in items if not is_expired(str(item.get("period_status")))]
 
     def fetch_today(self) -> list[dict]:
         """#seo-fallback 정적 리스트를 조회하고, 상세페이지로 기간을 확인해 마감된 항목을 제외한다."""

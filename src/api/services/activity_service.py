@@ -49,7 +49,9 @@ class ActivityService:
     def create_or_update_activity(self, activity: dict) -> dict:
         """단건 upsert 후 최신 문서를 반환한다(수동 등록/수정용 CRUD 엔드포인트에서 사용)."""
         activity_id = self._repository.upsert_one(activity)
-        return self._repository.find_by_id(activity_id)
+        doc = self._repository.find_by_id(activity_id)
+        assert doc is not None  # 방금 upsert한 문서라 반드시 존재함
+        return doc
 
     def delete_activity(self, activity_id: str) -> None:
         deleted = self._repository.delete_by_id(activity_id)

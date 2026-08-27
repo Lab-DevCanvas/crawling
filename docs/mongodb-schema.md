@@ -45,7 +45,8 @@ def ensure_indexes() -> None:
 class RawRepository:
     def __init__(self, db: Database, source: str):
         self._collection = db[f"raw_{source}"]
-        self._native_id_field = RAW_ID_FIELDS.get(source)
+        spec = SOURCE_REGISTRY.get(source)
+        self._native_id_field = spec.native_id_field if spec else None
         self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:
@@ -75,13 +76,11 @@ fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encod
 `RawRepository(db, source).upsert_many(items)`와 `ActivityRepository(db).upsert_many(normalized)`
 로 각각 호출한다.
 
-`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리
-중에만 쓰이는 게 아니라 API 서버와 무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은
-클래스로 upsert하기 때문이다(`ActivityRepository`도 원래 `src/api/repositories/`에 있었으나, 이
-이유로 `RawRepository`와 같은 위치로 옮겼다). `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼
-있어(`directory-structure.md` 참고) collector/scripts가 `src.api`를 import하면 계층 경계가
-흐려진다(판단 기준: `docs/layer-responsibilities.md` "repository를 src/api/repositories/가 아니라
-src/common/repositories/에 두는 경우" 참고).
+`src/common/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리 중에만 쓰이는 게 아니라 API 서버와
+무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은 클래스로 upsert하기 때문이다. `src/api/`는
+"FastAPI 서버 계층"으로 범위가 고정돼 있어(`directory-structure.md` 참고) collector/scripts가
+`src.api`를 import하면 계층 경계가 흐려진다 — 이 판단 기준에 따라 API 전용 리포지토리를 위한
+`src/api/repositories/`는 아예 없앴다(`docs/layer-responsibilities.md` 참고).
 
 ```python
 # src/common/repositories/raw_repository.py
@@ -89,7 +88,8 @@ class RawRepository:
     def __init__(self, db: Database, source: str):
         self._source = source
         self._collection = db[f"raw_{source}"]
-        self._native_id_field = RAW_ID_FIELDS.get(source)
+        spec = SOURCE_REGISTRY.get(source)
+        self._native_id_field = spec.native_id_field if spec else None
         self._ensure_indexes()
 
     def upsert_one(self, item: dict) -> str: ...   # 반환값: source_native_id
@@ -98,9 +98,37 @@ class RawRepository:
     def find_by_native_id(self, native_id: str) -> dict | None: ...
 ```
 
-`RAW_ID_FIELDS`에 등록되지 않은 소스도 안전망으로 동작한다 — `_native_id()`가 title+detail_url
+`SOURCE_REGISTRY`에 등록되지 않은 소스도 안전망으로 동작한다 — `_native_id()`가 title+detail_url
 해시로 자동 폴백한다(`tests/unit/test_raw_repository.py`의
 `test_unknown_source_still_works_via_hash_fallback` 참고).
+
+## `SOURCE_REGISTRY` — 소스 하나를 등록하는 유일한 지점
+
+`src/common/source_registry.py`의 `SOURCE_REGISTRY: dict[str, SourceSpec]`가 각 소스의 원본 고유
+ID 필드, 정규화 함수, raw dataclass 세 가지를 `SourceSpec` 하나로 묶는다. 예전에는 이 세 조각이
+`RAW_ID_FIELDS`(raw_repository.py)/`SOURCE_NORMALIZERS`(normalize.py)/`RAW_DTO_MAP`(dto/raw/
+__init__.py) 세 파일에 각각 흩어져 있어, 신규 소스를 등록하면서 한 곳을 빠뜨려도 예외 없이 조용히
+기능이 누락되는 문제가 있었다(예: 정규화 함수 등록을 빠뜨리면 raw에만 적재되고 `common_activities`
+에 나타나지 않는데, 이게 의도된 스킵인지 실수인지 코드로 구분되지 않았다).
+
+```python
+# src/common/source_registry.py
+@dataclass(frozen=True)
+class SourceSpec:
+    name: str
+    native_id_field: str | None
+    dto: type
+    normalizer: Callable[[dict], dict] | None
+
+SOURCE_REGISTRY: dict[str, SourceSpec] = {...}  # _build_registry()가 세 조각을 조립
+
+# 하위호환 별칭 — 기존 이름을 그대로 import하는 코드도 계속 동작한다
+RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()}
+```
+
+신규 collector를 추가할 때 실제로 등록해야 하는 곳은 여전히 3곳(정규화 함수 본문 작성, DTO 작성,
+`_NATIVE_ID_FIELDS`)이지만, 그 세 조각이 `SOURCE_REGISTRY`로 자동 조립되므로 "등록은 했는데 다른
+곳에서 안 읽힌다"는 종류의 누락은 구조적으로 사라진다(`collector-integration.md` 체크리스트 참고).
 
 ## 소스별 raw DTO — `src/common/dto/raw/`
 
@@ -121,19 +149,26 @@ class BokjiroRaw:
 ```
 
 `RawRepository.find_many_typed()` / `find_by_native_id_typed()`가 저장된 dict를 이 dataclass로
-복원해 반환한다. `RAW_DTO_MAP`(`src/common/dto/raw/__init__.py`)이 source → dataclass 매핑을
-갖고 있고, `RAW_ID_FIELDS`와 키 집합이 항상 일치해야 한다(`tests/unit/test_raw_dto_registry.py`가
-자동 검증). 신규 collector를 추가하면 `<source>.py` 파일 하나를 이 폴더에 추가하고 `RAW_DTO_MAP`에
-등록한다(`collector-integration.md` 체크리스트).
+복원해 반환한다(`SOURCE_REGISTRY[source].dto`를 통해). `RAW_DTO_MAP`(`src/common/dto/raw/
+__init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 키 집합이 항상 일치해야
+한다(`tests/unit/test_raw_dto_registry.py`가 자동 검증).
+
+## `RawSource` — 코드젠으로 생성되는 API 경로 파라미터 Enum
+
+`src/common/generated/raw_source_enum.py`의 `RawSource`는 `python scripts/gen_source_enum.py`가
+`SOURCE_REGISTRY` 키에서 생성하는 파일이다(직접 손으로 고치지 않음, 파일 상단에 AUTO-GENERATED
+경고 포함). `RawSource`를 딕셔너리에서 런타임에 동적으로 만드는 대신 실제 `.py` 파일로 생성하는
+이유: IDE 자동완성/정적 분석이 `RawSource.bokjiro` 같은 멤버를 코드만 보고 알 수 있게 하면서도,
+소스를 추가/삭제할 때 손으로 나열을 맞출 필요가 없게 하기 위함이다. 재생성을 깜빡하면
+`tests/unit/test_generated_source_enum.py`가 실패한다.
 
 ## `/raw/{source}` — raw 컬렉션 조회 API
 
 `src/api/routers/raw.py`가 `find_many_typed()`/`find_by_native_id_typed()`를 그대로 노출한다(읽기
-전용 — 쓰기는 `scripts/run_collectors.py`만 한다). `source` 경로 파라미터는 `RAW_ID_FIELDS` 키
-목록으로 만든 Enum이라 등록되지 않은 소스명은 라우터 진입 전에 422로 걸러진다 — 오타 소스명으로
-`raw_<오타>` 컬렉션이 실수로 생기는 일을 막는다. 응답은 소스마다 필드가 달라 API 계층에 11개
-pydantic 모델을 중복 정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`) — 정확한 필드는
-위 dataclass를 본다.
+전용 — 쓰기는 `scripts/run_collectors.py`만 한다). `source` 경로 파라미터는 위 `RawSource` Enum이라
+등록되지 않은 소스명은 라우터 진입 전에 422로 걸러진다 — 오타 소스명으로 `raw_<오타>` 컬렉션이
+실수로 생기는 일을 막는다. 응답은 소스마다 필드가 달라 API 계층에 여러 pydantic 모델을 중복
+정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`) — 정확한 필드는 위 dataclass를 본다.
 
 ## `common_activities`에 통합되는 소스
 

@@ -92,9 +92,9 @@ class BokjiroCollector(BaseCollector):
     def __init__(self, service_key: str):
         self.service_key = service_key
 
-    def _fetch_page(self, page_no: int, num_of_rows: int) -> tuple[list[dict], int]:
-        """1페이지를 조회해 (항목 리스트, totalCount)를 반환한다."""
-        params = {
+    def _fetch_page_raw(self, page_no: int, num_of_rows: int) -> str:
+        """목록 API에 네트워크 요청을 보내 raw XML 응답 문자열을 받는다(파싱 없음)."""
+        params: dict[str, str | int] = {
             "serviceKey": self.service_key,
             "callTp": "L",
             "pageNo": page_no,
@@ -103,8 +103,12 @@ class BokjiroCollector(BaseCollector):
         }
         resp = httpx.get(LIST_API_URL, params=params, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        root = ElementTree.fromstring(resp.text)
+    @staticmethod
+    def _parse_page(raw_xml: str) -> tuple[list[dict], int]:
+        """목록 API의 raw XML을 (항목 리스트, totalCount)로 변환한다. 순수 함수 — 네트워크 호출 없음."""
+        root = ElementTree.fromstring(raw_xml)
         result_code = root.findtext("resultCode")
         if result_code != "0":
             raise RuntimeError(f"복지로 API 오류: {root.findtext('resultMessage')}")
@@ -124,25 +128,36 @@ class BokjiroCollector(BaseCollector):
         total_count = int(root.findtext("totalCount") or 0)
         return items, total_count
 
-    def _fetch_detail(self, service_id: str) -> dict:
-        """상세 API(NationalWelfaredetailedV001)를 호출해 부가 필드를 가져온다.
-        실패해도 전체 수집을 막지 않도록 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보이지 필수
-        정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
+    def _fetch_page(self, page_no: int, num_of_rows: int) -> tuple[list[dict], int]:
+        """1페이지를 조회해 (항목 리스트, totalCount)를 반환한다."""
+        raw_xml = self._fetch_page_raw(page_no, num_of_rows)
+        return self._parse_page(raw_xml)
+
+    def _fetch_detail_raw(self, service_id: str) -> str | None:
+        """상세 API에 네트워크 요청을 보내 raw XML 응답 문자열을 받는다(파싱 없음). 429 등 실패 시
+        DETAIL_RETRY회 재시도하고, 그래도 실패하면 None을 반환한다(상세는 보강 정보이지 필수 정보가
+        아니므로 — 목록 필드는 이미 확보돼 있음)."""
         params = {"serviceKey": self.service_key, "callTp": "D", "servId": service_id}
-        root = None
         last_error: Exception | None = None
         for attempt in range(DETAIL_RETRY + 1):
             try:
                 resp = httpx.get(DETAIL_API_URL, params=params, timeout=15)
                 resp.raise_for_status()
-                root = ElementTree.fromstring(resp.text)
-                break
-            except (httpx.HTTPError, ElementTree.ParseError) as e:
+                return resp.text
+            except httpx.HTTPError as e:
                 last_error = e
                 if attempt < DETAIL_RETRY:
                     time.sleep(DETAIL_RETRY_DELAY)
-        if root is None:
-            print(f"  [Bokjiro] WARN: 상세 조회 실패({service_id}): {last_error}")
+        print(f"  [Bokjiro] WARN: 상세 조회 실패({service_id}): {last_error}")
+        return None
+
+    @staticmethod
+    def _parse_detail(raw_xml: str) -> dict:
+        """상세 API의 raw XML을 부가 필드 dict로 변환한다. 순수 함수 — 네트워크 호출 없음.
+        resultCode가 실패거나 파싱 자체가 안 되면 빈 dict를 반환한다."""
+        try:
+            root = ElementTree.fromstring(raw_xml)
+        except ElementTree.ParseError:
             return {}
 
         if root.findtext("resultCode") != "0":
@@ -172,6 +187,15 @@ class BokjiroCollector(BaseCollector):
             "contact": root.findtext("rprsCtadr") or None,
             "forms": forms or None,
         }
+
+    def _fetch_detail(self, service_id: str) -> dict:
+        """상세 API(NationalWelfaredetailedV001)를 호출해 부가 필드를 가져온다.
+        실패해도 전체 수집을 막지 않도록 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보이지 필수
+        정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
+        raw_xml = self._fetch_detail_raw(service_id)
+        if raw_xml is None:
+            return {}
+        return self._parse_detail(raw_xml)
 
     def _enrich(self, items: list[dict]) -> list[dict]:
         """목록 항목에 기간 판정(항상 always_open — 위 docstring 참고) + 상세 API 부가 필드를 채운다."""

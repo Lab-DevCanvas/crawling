@@ -108,4 +108,5 @@ class BaseCollector(ABC):
                     time.sleep(self.retry_delay)
 
         print(f"[{self.source}] {self.retry_count}회 재시도 모두 실패")
+        assert last_error is not None  # retry_count+1 >= 1이라 루프가 최소 1회는 돌아 항상 채워짐
         raise last_error

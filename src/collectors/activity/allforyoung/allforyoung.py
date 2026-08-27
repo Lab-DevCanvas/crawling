@@ -93,11 +93,14 @@ def _extract_json_after(chunk_text: str, marker: str):
 class AllforyoungCollector(BaseCollector):
     source = "allforyoung"
 
-    def _fetch_list(self) -> list[dict]:
+    def _fetch_list_raw(self) -> str:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        for chunk in _iter_rsc_chunks(resp.text):
+    def _parse_list(self, html: str) -> list[dict]:
+        """목록 RSC 페이로드 파싱만 하는 순수 함수 — 네트워크 호출 없음."""
+        for chunk in _iter_rsc_chunks(html):
             obj = _extract_json_after(chunk, '{"success":true,"data":[')
             if obj is None or "data" not in obj:
                 continue
@@ -134,18 +137,23 @@ class AllforyoungCollector(BaseCollector):
 
         raise RuntimeError("요즘것들 목록 RSC 페이로드를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
 
-    def _fetch_detail(self, post_id: str) -> dict:
-        """상세페이지에서 정확한 시작/종료일(ISO)과 지원 링크를 가져온다. 실패해도 예외를 삼키고
-        빈 값을 반환한다(목록의 is_expired/dday 기반 1차 판정이 이미 있어 완전 실패는 아님)."""
+    def _fetch_list(self) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw())
+
+    def _fetch_detail_raw(self, post_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=post_id)
         try:
             resp = httpx.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
+            return resp.text
         except httpx.HTTPError as e:
             print(f"  [Allforyoung] WARN: 상세 조회 실패({post_id}): {e}")
-            return {}
+            return None
 
-        for chunk in _iter_rsc_chunks(resp.text):
+    def _parse_detail(self, html: str, post_id: str) -> dict:
+        """상세페이지 RSC 페이로드 파싱만 하는 순수 함수 — 네트워크 호출 없음. 실패하면 빈 값을
+        반환한다(목록의 is_expired/dday 기반 1차 판정이 이미 있어 완전 실패는 아님)."""
+        for chunk in _iter_rsc_chunks(html):
             data = _extract_json_after(chunk, f'{{"success":true,"data":{{"id":{post_id}')
             if data is None:
                 continue
@@ -163,6 +171,10 @@ class AllforyoungCollector(BaseCollector):
             return result
 
         return {}
+
+    def _fetch_detail(self, post_id: str) -> dict:
+        html = self._fetch_detail_raw(post_id)
+        return self._parse_detail(html, post_id) if html is not None else {}
 
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()

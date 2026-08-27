@@ -4,12 +4,13 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 실제 이력(무엇을 어디서 옮겼는지)은 [`migration.md`](./migration.md)에 있다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.5.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
 
 ## 전체 트리
 
 ```text
 Project/crawling/
+├── .github/workflows/ci.yml       # push/PR마다 pytest + mypy 자동 실행
 ├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차)
 ├── src/
 │   ├── collectors/                # 데이터 수집 계층 — 사이트별 크롤러/OpenAPI 클라이언트
@@ -47,12 +48,14 @@ Project/crawling/
 │   │   ├── services/                #   비즈니스 로직
 │   │   │   ├── activity_service.py
 │   │   │   └── raw_service.py
-│   │   ├── repositories/           #   API 전용 리포지토리(현재 비어 있음 — 아래 참고)
 │   │   └── schemas/                #   pydantic 요청/응답 모델
 │   │       ├── activity.py
 │   │       └── raw.py
 │   └── common/                     # collector·api·scripts 셋 다 같이 쓰는 순수 유틸
 │       ├── normalize.py            #   collector 결과 → common_activities 정규화 매핑
+│       ├── source_registry.py      #   SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점
+│       ├── generated/
+│       │   └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
 │       ├── dto/
 │       │   ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
 │       │   └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
@@ -60,16 +63,19 @@ Project/crawling/
 │           ├── activity_repository.py  # ActivityRepository — common_activities 컬렉션 접근
 │           └── raw_repository.py       # RawRepository — raw_<source> 컬렉션 접근
 ├── scripts/
-│   └── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron/스케줄러 진입점)
+│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron/스케줄러 진입점)
+│   └── gen_source_enum.py          # SOURCE_REGISTRY → src/common/generated/raw_source_enum.py 재생성
 ├── cron/                           # 임시 cron 설정 예시(스케줄러 최종 결정 전까지)
 │   ├── README.md
 │   └── crontab.example
 ├── tests/
 │   ├── conftest.py                 # 공용 fixture(mongomock, TestClient)
+│   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
 ├── main.py                         # job/(사람인·잡코리아) 전용 실행 파일(범위 축소됨, migration.md 참고)
 ├── requirements.txt
+├── mypy.ini                        # 정적 타입 검사(느슨한 설정) — CI가 강제
 ├── Dockerfile
 ├── docker-compose.yml              # 로컬 데모: API + MongoDB 동시 기동
 ├── .env / .env.example
@@ -82,7 +88,7 @@ Project/crawling/
 |---|---|---|
 | `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
-| `src/common/` | collector와 api 양쪽이 같이 참조하는 순수 함수 | 어느 한쪽에만 쓰는 로직(그건 해당 계층 안에 둔다) |
+| `src/common/` | collector·api·scripts 여러 곳이 같이 참조하는 로직(정규화 함수 같은 순수 함수뿐 아니라, `repositories/`처럼 API 서버 밖에서도 쓰이는 MongoDB 접근 클래스도 포함) | 한 계층에서만 쓰는 로직(그건 해당 계층 안에 둔다) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 

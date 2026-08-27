@@ -13,7 +13,8 @@ from src.api.core.db import get_db
 from src.api.services.activity_service import ActivityService
 from src.api.services.raw_service import RawService
 from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.raw_repository import RawRepository, RawSource
+from src.common.generated.raw_source_enum import RawSource
+from src.common.repositories.raw_repository import RawRepository
 
 
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:

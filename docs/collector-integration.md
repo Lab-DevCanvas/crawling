@@ -4,7 +4,7 @@
 > `src/` 구조로 옮긴 뒤 어떻게 유지되는지, 그리고 이 collector의 결과물이 MongoDB
 > (`mongodb-schema.md`)와 어떻게 연결되는지, 신규 collector를 추가할 때 체크리스트를 정의한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.3.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
 
 ## 1. BaseCollector 패턴은 그대로다
 
@@ -73,17 +73,33 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
 새 사이트(예: 대외활동 소스)를 추가할 때 순서:
 
 1. `src/collectors/<category>/<site>/` 폴더 생성, `<site>.py`에 `<Site>Collector(BaseCollector)`
-   작성(`docs/coding-standards.md` §1·§6 네이밍/docstring 규칙 그대로 적용).
+   작성(`docs/coding-standards.md` §1·§6 네이밍/docstring 규칙 그대로 적용). `fetch`(네트워크 호출)와
+   `_parse_*`(순수 파싱 함수)를 분리해서 짠다 — `_parse_*`는 원본 HTML/JSON 문자열을 인자로 받고
+   결과 리스트를 반환하는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(§5 참고).
 2. 필요하면 `src/collectors/period.py`의 `judge_period()`로 기간 판정 필드 5종을 채운다.
 3. `src/common/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
-4. 원본 고유 ID 필드명을 `src/common/repositories/raw_repository.py`의 `RAW_ID_FIELDS`에 등록한다
-   (없으면 해시 폴백 자동 적용 — `mongodb-schema.md` "source_native_id를 만들 수 없는 소스" 참고).
-5. `src/common/dto/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고 `RAW_DTO_MAP`
+4. `src/common/dto/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고 `RAW_DTO_MAP`
    (`src/common/dto/raw/__init__.py`)에 등록한다(`mongodb-schema.md` "소스별 raw DTO" 참고).
-6. `scripts/run_collectors.py`의 `_build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
+5. `src/common/source_registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 **반드시** 등록한다.
+   이 필드가 없으면 title+detail_url 해시로 자동 폴백하는데, 예외도 테스트 실패도 없이 조용히
+   일어나므로 "등록을 깜빡함"과 "그 사이트에 진짜 고유 ID가 없어서 의도적으로 해시를 씀"을 코드만
+   보고는 구분할 수 없다. 그 사이트에 정말 안정적인 고유 ID가 없는 경우에만 `None`으로 두고
+   **같은 파일의 `NATIVE_ID_FALLBACK_ALLOWLIST`에 이유와 함께 소스명을 추가**하라 — 추가하지
+   않으면 `tests/unit/test_raw_dto_registry.py`가 실패해 등록 누락을 바로 알려준다
+   (`mongodb-schema.md` "source_native_id를 만들 수 없는 소스" 참고). 이 한 곳만 등록하면
+   정규화 함수(3)와 DTO(4)가 이미 반영된 상태에서 `SOURCE_REGISTRY`가 자동으로 조립된다 —
+   예전에는 `RAW_ID_FIELDS`/`SOURCE_NORMALIZERS`/`RAW_DTO_MAP` 세 곳에 각각 등록해야 했지만,
+   `SOURCE_REGISTRY`(`src/common/source_registry.py`)가 세 조각을 `SourceSpec` 하나로 묶으면서
+   이제는 위 3~5단계가 "등록"이고 그 결과가 자동으로 합쳐진다. DTO 등록(4) 자체를 빠뜨리면
+   `source_registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
+6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/common/generated/
+   raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
+7. `scripts/run_collectors.py`의 `_build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
    필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가).
-7. `.env.example`에 새 환경변수가 있으면 키 이름을 추가한다(`secrets-and-config.md`).
-8. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다(`testing.md`).
+8. `.env.example`에 새 환경변수가 있으면 키 이름을 추가한다(`secrets-and-config.md`).
+9. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`
+   함수에 대해서는 실제 사이트에서 한 번 받아 저장한 fixture(HTML/JSON)로 회귀 테스트도 추가한다
+   (`testing.md` "collector fixture 회귀 테스트" 참고).
 
 이 순서를 지키면 API 서버 코드(`src/api/`)는 전혀 건드리지 않고도 새 소스가 `/activities`에서
 바로 조회 가능해진다 — `common_activities`가 이미 소스 불문 공통 스키마이기 때문이다.

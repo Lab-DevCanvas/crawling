@@ -110,6 +110,33 @@ BaseCollector 계약)도 추가됐다.
 `tests/unit/test_common_activity_dto.py`가 두 정의(dataclass ↔ pydantic)의 필드명 집합이
 어긋나지 않는지 자동 검증한다. `pytest -q` 56개 테스트 전부 통과.
 
+## 실행 이력 (2026-08-26, 아키텍처 재설계 라운드)
+
+서브에이전트 2회 적대적 아키텍처 리뷰(문제 20건 발견)를 근거로 Ouroboros interview로 7개 판단
+지점을 좁혀 다음을 실행했다:
+
+| 변경 | 내용 |
+|---|---|
+| `src/common/source_registry.py` (신규) | `RAW_ID_FIELDS`/`SOURCE_NORMALIZERS`/`RAW_DTO_MAP` 세 곳에 흩어져 있던 소스 등록을 `SOURCE_REGISTRY: dict[str, SourceSpec]` 하나로 통합. 기존 이름은 하위호환 별칭으로 유지 |
+| `src/common/generated/raw_source_enum.py` (신규, 코드젠) | `RawSource` Enum을 `scripts/gen_source_enum.py`로 `SOURCE_REGISTRY`에서 생성 — 동적 파생(DRY)과 IDE 가시성을 동시에 만족. `tests/unit/test_generated_source_enum.py`가 드리프트 검증 |
+| `src/api/repositories/` 제거 | 판단 기준("API 밖에서도 쓰이면 common")을 예외 없이 적용하면 이 폴더가 항상 비므로 폐지(`layer-responsibilities.md`) |
+| `mypy.ini` (신규) | 느슨한 설정으로 도입. 기존 코드 23건 정리(대부분 bs4 반환 타입 좁히기), `# type: ignore`는 동적 dict→dataclass 변환 한 곳에만 사용 |
+| `.github/workflows/ci.yml` (신규) | push/PR마다 `pytest -q` + `mypy src/` 자동 실행 |
+| 11개 collector 전체 | `_fetch_*_raw()`(네트워크)와 `_parse_*()`(순수 파싱) 분리 + `tests/fixtures/`의 실제 응답 원문으로 회귀 테스트 추가(`docs/testing.md` "collector 파싱 회귀 테스트" 참고) |
+
+`common_activities`의 `summary` 필드 등 의도적으로 유지하기로 한 항목(§"다음 단계" 참고)은 이번
+라운드에서 손대지 않았다.
+
+`pytest -q` 95개 테스트 전부 통과(11개 collector의 fixture 기반 파싱 회귀 테스트 38건 신규 포함),
+`mypy src/` 67개 소스 파일 전부 통과(에러 0건).
+
+**재검증 라운드(적대적 리뷰 서브에이전트, 위 실행 이력 직후)**: MEDIUM 2건 발견 후 즉시 수정 —
+(1) `source_registry.py`의 DTO 등록 누락이 설명 없는 `KeyError`로 터지던 것을 `ValueError`로
+바꿔 어떤 소스가 빠졌는지 알려주게 함, (2) `native_id_field` 미등록이 조용히 해시 dedup으로
+폴백하던 것을 `NATIVE_ID_FALLBACK_ALLOWLIST`로 명시하지 않으면 테스트가 실패하게 강제함
+(`tests/unit/test_raw_dto_registry.py`). HIGH 등급 이슈는 없었음 — 전체 리포트는 이번 라운드
+커밋 기록 참고.
+
 ## 완료된 항목 (원래 "다음 단계"였던 것 — 갱신 이력)
 
 - ~~raw 데이터 구조를 타입으로 명시~~ — `src/common/dto/raw/<source>.py`에 소스별 dataclass 추가,

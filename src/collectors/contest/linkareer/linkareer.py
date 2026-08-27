@@ -74,11 +74,14 @@ _NEXT_DATA_RE = re.compile(
 class LinkareerCollector(BaseCollector):
     source = "linkareer"
 
-    def _fetch_list(self) -> list[dict]:
+    def _fetch_list_raw(self) -> str:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        m = _NEXT_DATA_RE.search(resp.text)
+    @staticmethod
+    def _parse_list(html: str) -> list[dict]:
+        m = _NEXT_DATA_RE.search(html)
         if not m:
             raise RuntimeError("링커리어 __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음")
 
@@ -111,21 +114,22 @@ class LinkareerCollector(BaseCollector):
             items.append(item)
         return items
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        """상세페이지에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강
-        정보이지 필수 정보가 아님 — 목록 필드는 이미 확보돼 있음)."""
+    def _fetch_list(self) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw())
+
+    def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15)
-            resp.raise_for_status()
-            m = _NEXT_DATA_RE.search(resp.text)
-            if not m:
-                return {}
-            data = json.loads(m.group(1))
-            activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
-        except (httpx.HTTPError, KeyError, ValueError) as e:
-            print(f"  [Linkareer] WARN: 상세 조회 실패({activity_id}): {e}")
+        resp = httpx.get(url, headers=HEADERS, timeout=15)
+        resp.raise_for_status()
+        return resp.text
+
+    @staticmethod
+    def _parse_detail(html: str) -> dict:
+        m = _NEXT_DATA_RE.search(html)
+        if not m:
             return {}
+        data = json.loads(m.group(1))
+        activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
 
         categories = [c.get("name") for c in (activity.get("categories") or []) if c.get("name")]
         targets = [t.get("name") for t in (activity.get("targets") or []) if t.get("name")]
@@ -153,6 +157,16 @@ class LinkareerCollector(BaseCollector):
         }
         result.update(period)
         return result
+
+    def _fetch_detail(self, activity_id: str) -> dict:
+        """상세페이지에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강
+        정보이지 필수 정보가 아님 — 목록 필드는 이미 확보돼 있음)."""
+        try:
+            html = self._fetch_detail_raw(activity_id)
+            return self._parse_detail(html)
+        except (httpx.HTTPError, KeyError, ValueError) as e:
+            print(f"  [Linkareer] WARN: 상세 조회 실패({activity_id}): {e}")
+            return {}
 
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()

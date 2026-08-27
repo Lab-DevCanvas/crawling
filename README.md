@@ -45,6 +45,9 @@ python scripts/run_collectors.py
 
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
+
+# 정적 타입 검사(느슨한 설정, mypy.ini 참고) — CI(.github/workflows/ci.yml)가 push/PR마다 자동 실행
+mypy src/
 ```
 
 MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — 접속 문자열(계정 비밀번호 포함)은 git에

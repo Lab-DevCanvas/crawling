@@ -61,11 +61,14 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 class DataGoKrCollector(BaseCollector):
     source = "data_go_kr"
 
-    def _fetch(self) -> list[dict]:
+    def _fetch_list_raw(self) -> str:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+    @staticmethod
+    def _parse_list(html: str) -> list[dict]:
+        soup = BeautifulSoup(html, "html.parser")
         cards = soup.find_all("div", class_="item")
         if not cards:
             raise RuntimeError("공공데이터포털 공모전 카드(.item)를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
@@ -76,26 +79,35 @@ class DataGoKrCollector(BaseCollector):
             date_el = card.find("p", class_="card-date")
             host_el = card.find("div", class_="card-btm")
 
-            title = title_el.find("span").get_text(strip=True) if title_el and title_el.find("span") else None
+            title_span = title_el.find("span") if title_el else None
+            title = title_span.get_text(strip=True) if title_span else None
             if not title:
                 continue  # 공모전 카드가 아닌 다른 .item(필터 등) — 제목 없으면 건너뜀
 
-            host = host_el.find("strong").get_text(strip=True) if host_el and host_el.find("strong") else None
+            host_strong = host_el.find("strong") if host_el else None
+            host = host_strong.get_text(strip=True) if host_strong else None
             recruit_period = date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
 
             start, end = parse_period_range_text(recruit_period)
             period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=recruit_period)
+
+            href = title_el.get("href") if title_el else None
 
             item = {
                 "source": "data_go_kr",
                 "title": title,
                 "recruit_period": recruit_period,
                 "host": host,
-                "detail_url": title_el.get("href") if title_el else None,
+                "detail_url": href if isinstance(href, str) else None,
             }
             item.update(period)
             items.append(item)
-        return [item for item in items if not is_expired(item["period_status"])]
+        # judge_period()가 항상 period_status(str)를 채우므로 None이 될 수 없다(item dict의 다른
+        # 필드가 str | None이라 mypy가 값 타입을 통째로 str | None으로 넓게 추론하는 것뿐).
+        return [item for item in items if not is_expired(str(item["period_status"]))]
+
+    def _fetch(self) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw())
 
     def fetch_today(self) -> list[dict]:
         """목록 페이지 첫 화면의 .item 카드 중 이미 마감된(expired) 항목을 제외하고 조회한다."""

@@ -43,6 +43,7 @@ class ActivityRepository:
             upsert=True,
             return_document=True,
         )
+        assert result is not None  # upsert=True + return_document=True는 항상 문서를 반환한다
         return str(result["_id"])
 
     def upsert_many(self, activities: list[dict]) -> int:
@@ -95,7 +96,9 @@ class ActivityRepository:
 
     def _to_dto(self, doc: dict) -> CommonActivity:
         kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity)}
-        return CommonActivity(**kwargs)
+        # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
+        # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
+        return CommonActivity(**kwargs)  # type: ignore[arg-type]
 
     def find_many_typed(
         self,

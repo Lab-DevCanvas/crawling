@@ -75,11 +75,14 @@ _ID_RE = re.compile(r"[?&]id=(\d+)")
 class CampuspickCollector(BaseCollector):
     source = "campuspick"
 
-    def _fetch_list(self) -> list[dict]:
+    def _fetch_list_raw(self) -> str:
         resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+    @staticmethod
+    def _parse_list(html: str) -> list[dict]:
+        soup = BeautifulSoup(html, "html.parser")
         fallback = soup.find("div", id="seo-fallback")
         if fallback is None:
             raise RuntimeError("캠퍼스픽 #seo-fallback을 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
@@ -91,7 +94,8 @@ class CampuspickCollector(BaseCollector):
                 continue
             title = a.find("h3")
             org = a.find("p")
-            href = a.get("href", "")
+            href_attr = a.get("href", "")
+            href = href_attr if isinstance(href_attr, str) else ""
             m = _ID_RE.search(href)
             items.append(
                 {
@@ -104,24 +108,26 @@ class CampuspickCollector(BaseCollector):
             )
         return items
 
-    def _fetch_detail(self, contest_id: str) -> dict:
-        """상세페이지의 __INITIAL_STATE__에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을
-        반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음). 여기서 얻는 기간이 이 모듈의
-        유일한 기간 판정 근거다(목록에는 기간이 아예 없음)."""
+    def _fetch_list(self) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw())
+
+    def _fetch_detail_raw(self, contest_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=contest_id)
-        try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15)
-            resp.raise_for_status()
-            m = _INITIAL_STATE_RE.search(resp.text)
-            if not m:
-                # __INITIAL_STATE__ 자체를 못 찾음(페이지 구조 변경 의심) — 기간을 알 수 없으므로
-                # 보수적으로 unknown 처리(제외하지 않음), 나머지 상세 필드는 비워둠.
-                return judge_period(today=today_kst())
-            state = json.loads(m.group(1))
-            activity = state.get("activity") or {}
-        except (httpx.HTTPError, ValueError) as e:
-            print(f"  [Campuspick] WARN: 상세 조회 실패({contest_id}): {e}")
-            return {}
+        resp = httpx.get(url, headers=HEADERS, timeout=15)
+        resp.raise_for_status()
+        return resp.text
+
+    @staticmethod
+    def _parse_detail(html: str) -> dict:
+        """상세페이지의 __INITIAL_STATE__에서 부가 필드를 파싱한다. 여기서 얻는 기간이 이 모듈의
+        유일한 기간 판정 근거다(목록에는 기간이 아예 없음)."""
+        m = _INITIAL_STATE_RE.search(html)
+        if not m:
+            # __INITIAL_STATE__ 자체를 못 찾음(페이지 구조 변경 의심) — 기간을 알 수 없으므로
+            # 보수적으로 unknown 처리(제외하지 않음), 나머지 상세 필드는 비워둠.
+            return judge_period(today=today_kst())
+        state = json.loads(m.group(1))
+        activity = state.get("activity") or {}
 
         period = judge_period(
             start=activity.get("start_date"), end=activity.get("end_date"), today=today_kst()
@@ -137,12 +143,21 @@ class CampuspickCollector(BaseCollector):
             **period,
         }
 
+    def _fetch_detail(self, contest_id: str) -> dict:
+        """실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음)."""
+        try:
+            html = self._fetch_detail_raw(contest_id)
+        except (httpx.HTTPError, ValueError) as e:
+            print(f"  [Campuspick] WARN: 상세 조회 실패({contest_id}): {e}")
+            return {}
+        return self._parse_detail(html)
+
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()
         # 목록에 기간 정보가 없어 1차 필터링이 불가능 — 전 항목 상세 조회 후 그 결과로만 판정한다.
         for item in items:
             item.update(self._fetch_detail(item["contest_id"]))
-        return [item for item in items if not is_expired(item.get("period_status"))]
+        return [item for item in items if not is_expired(str(item.get("period_status")))]
 
     def fetch_today(self) -> list[dict]:
         """#seo-fallback 정적 리스트를 조회하고, 상세페이지로 기간을 확인해 마감된 항목을 제외한다."""

@@ -61,6 +61,10 @@ HTML 구조 분석 결과:
 비고: crawl_jobkorea(target_date) 자체는 그대로 유지한다(로직 변경 없음). JobkoreaCollector는
 BaseCollector 인터페이스로 감싸는 얇은 래퍼일 뿐이다. fetch_all은 달력이 월 단위 조회라 fetch_today와
 동일하게 둔다(TODO: 여러 날짜/월 순회로 확장 가능).
+
+네트워크 호출(_fetch_calendar_raw/_fetch_detail_raw/_fetch_classification_table_raw)과 순수 파싱
+(_parse_calendar/_parse_detail/_parse_classification_table)을 분리했다 — 파싱 함수는
+fixture(tests/fixtures/jobkorea_*)로 회귀 테스트된다(tests/unit/test_jobkorea_parsing.py).
 """
 
 import json
@@ -71,7 +75,7 @@ from datetime import date
 from typing import Optional
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
@@ -152,7 +156,7 @@ def _extract_qualification_items(soup: BeautifulSoup) -> dict:
         </div>
     """
     items = {}
-    for el in soup.find_all(attrs={"data-sentry-component": "QualificationItem"}):
+    for el in soup.find_all(None, {"data-sentry-component": "QualificationItem"}):
         spans = el.find_all("span", recursive=False)
         label_span = spans[0] if spans else el.find("span")
         if not label_span:
@@ -176,7 +180,7 @@ def _extract_recruitment_items(soup: BeautifulSoup) -> dict:
         </div>
     """
     items = {}
-    for el in soup.find_all(attrs={"data-sentry-component": "RecruitmentItem"}):
+    for el in soup.find_all(None, {"data-sentry-component": "RecruitmentItem"}):
         children = [c for c in el.children if getattr(c, "name", None)]
         if len(children) < 2:
             continue
@@ -187,37 +191,44 @@ def _extract_recruitment_items(soup: BeautifulSoup) -> dict:
     return items
 
 
-def _load_classification_table() -> None:
-    """
-    잡코리아 CDN에서 직무 코드→이름 룩업 테이블을 로드 (최초 1회).
+def _fetch_classification_table_raw() -> str:
+    """CDN에서 직무 코드→이름 룩업 테이블 원본 JSON을 가져온다. 네트워크 호출만 하며 파싱은 하지 않는다."""
+    resp = httpx.get(_CLASSIFICATION_URL, headers=HEADERS, timeout=15, follow_redirects=True)
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code}")
+    return resp.text
+
+
+def _parse_classification_table(raw_json: str) -> dict:
+    """CDN 원본 JSON을 {code: name} 룩업 딕셔너리로 변환. 순수 함수 — 네트워크 호출 없음.
 
     코드 예: "4010000128" → "경영지원"
     """
+    raw = json.loads(raw_json)
+    return {code: entry["name"] for code, entry in raw.items() if "name" in entry}
+
+
+def _load_classification_table() -> None:
+    """잡코리아 CDN에서 직무 코드→이름 룩업 테이블을 로드 (최초 1회, 전역 캐시)."""
     global _JOB_CLASSIFICATION
     if _JOB_CLASSIFICATION:
         return
     try:
-        resp = httpx.get(_CLASSIFICATION_URL, headers=HEADERS, timeout=15, follow_redirects=True)
-        if resp.status_code == 200:
-            raw = resp.json()
-            _JOB_CLASSIFICATION = {code: entry["name"] for code, entry in raw.items() if "name" in entry}
-            print(f"[JobKorea] 직무 코드 테이블 로드: {len(_JOB_CLASSIFICATION)}개")
-        else:
-            print(f"[JobKorea] WARN: 직무 코드 테이블 HTTP {resp.status_code}")
+        raw_json = _fetch_classification_table_raw()
+        _JOB_CLASSIFICATION = _parse_classification_table(raw_json)
+        print(f"[JobKorea] 직무 코드 테이블 로드: {len(_JOB_CLASSIFICATION)}개")
     except Exception as e:
         print(f"[JobKorea] WARN: 직무 코드 테이블 로드 실패: {e}")
 
 
-def _extract_job_category(html_text: str) -> list:
+def _extract_job_category(html_text: str, classification: dict) -> list:
     """
     상세페이지 RSC 페이로드에서 jobClassificationCodes 배열을 추출하고,
-    CDN 룩업 테이블로 코드 → 직무명으로 변환해 반환.
+    직무 코드 룩업 테이블(classification)로 코드 → 직무명으로 변환해 반환. 순수 함수.
 
     React Query 캐시 구조:
         "category": {"jobClassificationCodes": ["4010000128", ...], ...}
     """
-    _load_classification_table()
-
     codes: list = []
     for m in re.finditer(
         r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)',
@@ -241,16 +252,12 @@ def _extract_job_category(html_text: str) -> list:
         except Exception:
             continue
 
-    return [_JOB_CLASSIFICATION[c] for c in codes if c in _JOB_CLASSIFICATION]
+    return [classification[c] for c in codes if c in classification]
 
 
-def _fetch_detail(url: str) -> dict:
-    """
-    잡코리아 상세페이지에서 모든 필드 추출.
-
-    반환 키: company, title, start_date, deadline, location, experience, employment_type
-    """
-    result: dict = {
+def _empty_detail() -> dict:
+    """상세페이지 파싱 결과의 기본값(모든 필드 비어있음)."""
+    return {
         "company": None,
         "title": None,
         "start_date": None,
@@ -260,23 +267,19 @@ def _fetch_detail(url: str) -> dict:
         "employment_type": None,
         "job_category": [],
     }
-    try:
-        resp = httpx.get(url, headers=HEADERS, timeout=20, follow_redirects=True)
-    except httpx.TimeoutException:
-        print(f"  [JobKorea] WARN: 상세페이지 타임아웃: {url}")
-        return result
-    except httpx.RequestError as e:
-        print(f"  [JobKorea] WARN: 상세페이지 요청 실패: {e}")
-        return result
 
-    if resp.status_code != 200:
-        print(f"  [JobKorea] WARN: 상세페이지 HTTP {resp.status_code}: {url}")
-        return result
 
-    soup = BeautifulSoup(resp.text, "lxml")
+def _parse_detail(html_text: str, classification: dict) -> dict:
+    """
+    잡코리아 상세페이지 HTML에서 모든 필드 추출. 순수 함수 — 네트워크 호출 없음.
+
+    반환 키: company, title, start_date, deadline, location, experience, employment_type, job_category
+    """
+    result = _empty_detail()
+    soup = BeautifulSoup(html_text, "lxml")
 
     # ── 직무 (job_category): __NEXT_F.push RSC 페이로드에서 추출 ──
-    result["job_category"] = _extract_job_category(resp.text)
+    result["job_category"] = _extract_job_category(html_text, classification)
 
     # ── 회사명: 첫 번째 h2 ────────────────────────────────────
     h2 = soup.find("h2")
@@ -321,7 +324,33 @@ def _fetch_detail(url: str) -> dict:
     return result
 
 
-def _find_today_div(soup: BeautifulSoup, target_day: str) -> Optional[BeautifulSoup]:
+def _fetch_detail_raw(url: str) -> str:
+    """상세페이지 HTML 원본을 가져온다. 네트워크 호출만 하며 파싱은 하지 않는다."""
+    resp = httpx.get(url, headers=HEADERS, timeout=20, follow_redirects=True)
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code}")
+    return resp.text
+
+
+def _fetch_detail(url: str) -> dict:
+    """잡코리아 상세페이지를 조회해 모든 필드를 추출한다. 실패 시 예외를 삼키고 빈 값을 반환한다."""
+    _load_classification_table()
+    try:
+        html_text = _fetch_detail_raw(url)
+    except httpx.TimeoutException:
+        print(f"  [JobKorea] WARN: 상세페이지 타임아웃: {url}")
+        return _empty_detail()
+    except httpx.RequestError as e:
+        print(f"  [JobKorea] WARN: 상세페이지 요청 실패: {e}")
+        return _empty_detail()
+    except RuntimeError as e:
+        print(f"  [JobKorea] WARN: 상세페이지 {e}: {url}")
+        return _empty_detail()
+
+    return _parse_detail(html_text, _JOB_CLASSIFICATION)
+
+
+def _find_today_div(soup: BeautifulSoup, target_day: str) -> Optional[Tag]:
     """
     target_day 날짜 셀 div를 찾는다.
 
@@ -348,17 +377,8 @@ def _find_today_div(soup: BeautifulSoup, target_day: str) -> Optional[BeautifulS
     return None
 
 
-def crawl_jobkorea(target_date: date) -> list[dict]:
-    """
-    잡코리아 신입공채 달력에서 target_date 에 시작하는 공고를 반환.
-
-    달력에서 구할 수 없는 필드는 상세페이지에서 가져온다:
-        title, deadline, location, experience, employment_type
-    """
-    sel_date = target_date.strftime("%Y%m01")
-    target_day = str(target_date.day)
-    url = f"{CALENDAR_URL}?Sel_Date={sel_date}"
-
+def _fetch_calendar_raw(url: str) -> str:
+    """달력 페이지(월 단위) HTML 원본을 가져온다. 네트워크 호출만 하며 파싱은 하지 않는다."""
     print(f"[JobKorea] 달력 요청: {url}")
 
     try:
@@ -371,8 +391,16 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} 응답")
 
+    return resp.text
+
+
+def _parse_calendar(html_text: str, target_day: str) -> list[dict]:
+    """
+    달력 페이지 원본 HTML에서 target_day(일)에 시작하는 공고 목록(company/job_id/detail_url)을 추출.
+    순수 함수 — 네트워크 호출 없음, 입력(html_text)만으로 결과가 결정된다.
+    """
     try:
-        soup = BeautifulSoup(resp.text, "lxml")
+        soup = BeautifulSoup(html_text, "lxml")
     except Exception as e:
         raise RuntimeError(f"HTML 파싱 실패: {e}")
 
@@ -381,7 +409,7 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
 
     today_div = _find_today_div(soup, target_day)
     if today_div is None:
-        raise RuntimeError(f"{target_date} 날짜 영역을 찾지 못했습니다")
+        raise RuntimeError(f"{target_day}일 날짜 영역을 찾지 못했습니다")
 
     # ── 달력에서 시작 공고 추출 ───────────────────────────────
     start_entries: list[dict] = []
@@ -391,13 +419,14 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
         if span is None or a_tag is None:
             continue
 
-        classes = span.get("class") or []
+        classes = span.get_attribute_list("class")
         if "start-day" not in classes:
             continue
         if "opacity" in classes:
             continue
 
-        href = a_tag.get("href", "")
+        href_attr = a_tag.get("href", "")
+        href = href_attr if isinstance(href_attr, str) else ""
         company = a_tag.get_text(strip=True)
         job_id = _extract_job_id(href)
 
@@ -406,6 +435,23 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
             "job_id": job_id,
             "detail_url": href or None,
         })
+
+    return start_entries
+
+
+def crawl_jobkorea(target_date: date) -> list[dict]:
+    """
+    잡코리아 신입공채 달력에서 target_date 에 시작하는 공고를 반환.
+
+    달력에서 구할 수 없는 필드는 상세페이지에서 가져온다:
+        title, deadline, location, experience, employment_type
+    """
+    sel_date = target_date.strftime("%Y%m01")
+    target_day = str(target_date.day)
+    url = f"{CALENDAR_URL}?Sel_Date={sel_date}"
+
+    raw_html = _fetch_calendar_raw(url)
+    start_entries = _parse_calendar(raw_html, target_day)
 
     if not start_entries:
         print(f"[JobKorea] INFO: {target_date}에 시작하는 공고 없음")

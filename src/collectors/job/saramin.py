@@ -24,8 +24,13 @@ API 파라미터 출처 (JS 번들 역공학):
 비고: crawl_saramin(target_date) 자체는 날짜 하나를 받는 함수형 크롤러로 그대로 유지한다(로직 변경 없음).
 SaraminCollector는 BaseCollector 인터페이스(fetch_today/fetch_all/run)로 감싸는 얇은 래퍼일 뿐이다.
 fetch_all은 달력 API가 날짜 단위 조회만 지원해 fetch_today와 동일하게 둔다(TODO: 월 전체 순회로 확장 가능).
+
+crawl_saramin은 내부적으로 네트워크 호출(_fetch_calendar_raw)과 순수 파싱(_parse_calendar)으로
+분리돼 있다 — _parse_calendar는 fixture(tests/fixtures/saramin_calendar.json)로 회귀 테스트된다
+(tests/unit/test_saramin_parsing.py).
 """
 
+import json
 import re
 from datetime import date
 
@@ -101,9 +106,37 @@ def _build_detail_url(rec_idx) -> Optional[str]:
     )
 
 
-def crawl_saramin(target_date: date) -> list[dict]:
+def _fetch_calendar_raw(month_str: str) -> str:
+    """달력 API(월 단위)를 호출해 원본 JSON 텍스트를 반환한다. 네트워크 호출만 하며 파싱은 하지 않는다."""
+    params = {
+        "dateType": "OPEN,CLOSE,ACCEPTANCE,APTITUDE",
+        "expCd": "1,3",                          # career=1,3 (원본 URL 기준)
+        "jobType": "1,4",                        # PQ.jobcategory 기본값
+        "companyType": _DEFAULT_COMPANY_TYPE,
+        "indBcd": ",".join(_DEFAULT_INDUSTRIES),
+        "locBcd": ",".join(_DEFAULT_AREAS),
+        "month": month_str,
+    }
+
+    print(f"[Saramin] API 요청: {API_URL}?month={month_str}&expCd=1,3&...")
+
+    try:
+        resp = httpx.get(API_URL, params=params, headers=HEADERS, timeout=20)
+    except httpx.TimeoutException:
+        raise RuntimeError("요청 타임아웃")
+    except httpx.RequestError as e:
+        raise RuntimeError(f"HTTP 요청 실패: {e}")
+
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code} 응답")
+
+    return resp.text
+
+
+def _parse_calendar(raw_json: str, date_key: str) -> list[dict]:
     """
-    사람인 채용달력에서 target_date 에 시작하는 공고를 반환.
+    달력 API 원본 JSON에서 date_key(YYYYMMDD)에 시작(OPEN)하는 공고 목록을 추출.
+    순수 함수 — 네트워크 호출 없음, 입력(raw_json)만으로 결과가 결정된다.
 
     API 응답 구조:
         {
@@ -133,33 +166,8 @@ def crawl_saramin(target_date: date) -> list[dict]:
         - API가 이미 공고별 개별 항목으로 반환 → 회사의 다중 공고(모달) 케이스 자동 처리됨
           (예: ABC회사가 3개 공고 → API에서 3개 별도 항목)
     """
-    month_str = target_date.strftime("%Y%m")
-    date_key = target_date.strftime("%Y%m%d")
-
-    params = {
-        "dateType": "OPEN,CLOSE,ACCEPTANCE,APTITUDE",
-        "expCd": "1,3",                          # career=1,3 (원본 URL 기준)
-        "jobType": "1,4",                        # PQ.jobcategory 기본값
-        "companyType": _DEFAULT_COMPANY_TYPE,
-        "indBcd": ",".join(_DEFAULT_INDUSTRIES),
-        "locBcd": ",".join(_DEFAULT_AREAS),
-        "month": month_str,
-    }
-
-    print(f"[Saramin] API 요청: {API_URL}?month={month_str}&expCd=1,3&...")
-
     try:
-        resp = httpx.get(API_URL, params=params, headers=HEADERS, timeout=20)
-    except httpx.TimeoutException:
-        raise RuntimeError("요청 타임아웃")
-    except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}")
-
-    if resp.status_code != 200:
-        raise RuntimeError(f"HTTP {resp.status_code} 응답")
-
-    try:
-        data = resp.json()
+        data = json.loads(raw_json)
     except Exception as e:
         raise RuntimeError(f"JSON 파싱 실패: {e}")
 
@@ -222,6 +230,15 @@ def crawl_saramin(target_date: date) -> list[dict]:
         })
 
     return results
+
+
+def crawl_saramin(target_date: date) -> list[dict]:
+    """사람인 채용달력에서 target_date 에 시작하는 공고를 반환. 네트워크 호출(_fetch_calendar_raw)과
+    순수 파싱(_parse_calendar)을 합쳐 호출하는 얇은 오케스트레이션 함수."""
+    month_str = target_date.strftime("%Y%m")
+    date_key = target_date.strftime("%Y%m%d")
+    raw_json = _fetch_calendar_raw(month_str)
+    return _parse_calendar(raw_json, date_key)
 
 
 class SaraminCollector(BaseCollector):

@@ -1,23 +1,51 @@
 """
-src/common/dto/raw/ 레지스트리 최소 테스트 — "모든 수집 소스가 typed DTO를 갖는다"는 목표
-(사용자 요청, 2026-08-24)가 코드 변경으로 깨지지 않는지 자동으로 지킨다.
+src/common/source_registry.py 정합성 테스트 — "모든 수집 소스가 typed DTO를 갖는다"는 목표가
+코드 변경으로 깨지지 않는지 자동으로 지킨다.
 
-역할/범위: RAW_ID_FIELDS(src/common/repositories/raw_repository.py)와 RAW_DTO_MAP(이 폴더)의
-source 키 집합이 정확히 일치하는지만 확인한다 — 신규 collector를 추가하면서 RAW_ID_FIELDS에는
-등록했지만 DTO 작성을 깜빡하는 것(또는 그 반대)을 이 테스트가 잡아낸다.
+역할/범위:
+- DTO 등록 누락은 source_registry.py의 `_build_registry()`가 import 시점에 바로
+  ValueError로 막는다(값 자체는 항상 참이라 여기서 재검증하는 대신, 그 에러 메시지가
+  실제로 무엇이 빠졌는지 알려주는지를 `test_missing_dto_raises_clear_error`로 검증한다).
+- native_id_field 등록 누락은 예외가 나지 않고 해시 dedup으로 조용히 폴백하므로(의도적 설계),
+  그 폴백이 "허용목록"에 없는 새 소스에서 조용히 발생하지 않는지를 여기서 검증한다
+  (`test_every_source_has_native_id_or_is_on_the_fallback_allowlist`).
 """
 
 from dataclasses import is_dataclass
 
+import pytest
+
 from src.common.dto.raw import RAW_DTO_MAP
-from src.common.repositories.raw_repository import RAW_ID_FIELDS
+from src.common.source_registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
 
 
-def test_every_raw_source_has_a_registered_dto():
-    assert set(RAW_DTO_MAP) == set(RAW_ID_FIELDS), (
-        "RAW_ID_FIELDS와 RAW_DTO_MAP의 source 키가 어긋났다 — 신규 collector 추가 시 "
-        "src/common/dto/raw/<source>.py 작성 + RAW_DTO_MAP 등록을 빠뜨리지 않았는지 확인"
-    )
+def test_missing_dto_raises_clear_error():
+    """_NATIVE_ID_FIELDS/SOURCE_NORMALIZERS에만 등록하고 RAW_DTO_MAP을 빠뜨리면, source_registry.py를
+    import하는 아무 곳에서나 나는 설명 없는 KeyError 대신 무엇이 빠졌는지 알려주는 에러가 나야 한다."""
+    import src.common.source_registry as reg
+
+    original = dict(reg._NATIVE_ID_FIELDS)
+    reg._NATIVE_ID_FIELDS["_test_only_missing_dto_source"] = "some_id"
+    try:
+        with pytest.raises(ValueError, match="_test_only_missing_dto_source"):
+            _build_registry()
+    finally:
+        reg._NATIVE_ID_FIELDS.clear()
+        reg._NATIVE_ID_FIELDS.update(original)
+
+
+def test_every_source_has_native_id_or_is_on_the_fallback_allowlist():
+    """native_id_field가 None인 소스는 title+detail_url 해시로 폴백한다(의도적 설계일 수 있음).
+    하지만 신규 collector 추가 시 이 필드 등록을 깜빡한 경우도 조용히 통과해버리므로, "의도적으로
+    폴백을 쓰기로 확정한 소스"는 NATIVE_ID_FALLBACK_ALLOWLIST에 명시하게 강제한다 — 허용목록에
+    없는데 native_id_field가 비어있으면 이 테스트가 실패해 등록 누락을 드러낸다."""
+    for name, spec in SOURCE_REGISTRY.items():
+        if spec.native_id_field is None:
+            assert name in NATIVE_ID_FALLBACK_ALLOWLIST, (
+                f"'{name}'의 native_id_field가 비어있는데 NATIVE_ID_FALLBACK_ALLOWLIST에 없다 — "
+                f"해시 dedup 폴백을 의도한 것이라면 source_registry.py의 허용목록에 이유와 함께 "
+                f"추가하고, 등록을 깜빡한 것이라면 _NATIVE_ID_FIELDS에 실제 고유 ID 필드를 채워라."
+            )
 
 
 def test_every_registered_dto_is_a_dataclass():

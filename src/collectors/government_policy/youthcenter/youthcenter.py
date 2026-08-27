@@ -60,6 +60,7 @@ fetch_all()은 페이지 사이에 0.5초 간격을 둔다 — 간격 없이 연
 }
 """
 
+import json
 import os
 import sys
 import time
@@ -86,9 +87,9 @@ class YouthcenterCollector(BaseCollector):
     def __init__(self, api_key: str):
         self.api_key = api_key
 
-    def _fetch_page(self, page_num: int, page_size: int) -> tuple[list[dict], int]:
-        """1페이지를 조회해 (항목 리스트, totalCnt)를 반환한다."""
-        params = {
+    def _fetch_page_raw(self, page_num: int, page_size: int) -> str:
+        """API에 네트워크 요청을 보내 raw JSON 응답 문자열을 받는다(파싱 없음)."""
+        params: dict[str, str | int] = {
             "apiKeyNm": self.api_key,
             "pageNum": page_num,
             "pageSize": page_size,
@@ -96,17 +97,28 @@ class YouthcenterCollector(BaseCollector):
         }
         resp = httpx.get(API_URL, params=params, timeout=30)
         resp.raise_for_status()
-        data = resp.json()
+        return resp.text
+
+    @classmethod
+    def _parse_page(cls, raw_json: str) -> tuple[list[dict], int]:
+        """raw JSON 응답을 (항목 리스트, totalCnt)로 변환한다. 순수 함수 — 네트워크 호출 없음."""
+        data = json.loads(raw_json)
 
         if data.get("resultCode") != 200:
             raise RuntimeError(f"온통청년 API 오류: {data.get('resultMessage')}")
 
         result = data["result"]
-        items = [self._parse_policy(policy) for policy in result["youthPolicyList"]]
+        items = [cls._parse_policy(policy) for policy in result["youthPolicyList"]]
         total_count = int(result.get("pagging", {}).get("totCount") or len(items))
         return items, total_count
 
-    def _parse_policy(self, policy: dict) -> dict:
+    def _fetch_page(self, page_num: int, page_size: int) -> tuple[list[dict], int]:
+        """1페이지를 조회해 (항목 리스트, totalCnt)를 반환한다."""
+        raw_json = self._fetch_page_raw(page_num, page_size)
+        return self._parse_page(raw_json)
+
+    @staticmethod
+    def _parse_policy(policy: dict) -> dict:
         """API가 주는 필드 중 저장할 값을 골라 딕셔너리로 만든다(목록 응답 자체가 상세 수준이라 별도
         상세페이지 호출 없이 여기서 최대한 뽑는다)."""
         bgng = policy.get("bizPrdBgngYmd")

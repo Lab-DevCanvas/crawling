@@ -49,6 +49,7 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
 }
 """
 
+import json
 import os
 import re
 import sys
@@ -96,7 +97,7 @@ def _judge_from_status_text(status: str) -> dict:
 class AllconCollector(BaseCollector):
     source = "allcon"
 
-    def _fetch_list(self, data_rows: int = 15) -> list[dict]:
+    def _fetch_list_raw(self, data_rows: int = 15) -> str:
         payload = {
             "t": "1",
             "currentPage": "1",
@@ -109,7 +110,11 @@ class AllconCollector(BaseCollector):
         # 다른 정부기관 사이트와 달리 이 한 곳만 검증을 끈다.
         resp = httpx.post(AJAX_URL, data=payload, headers=HEADERS, timeout=15, verify=False)
         resp.raise_for_status()
-        data = resp.json()
+        return resp.text
+
+    @staticmethod
+    def _parse_list(raw_json: str) -> list[dict]:
+        data = json.loads(raw_json)
 
         items = []
         for row in data.get("rows", []):
@@ -131,21 +136,25 @@ class AllconCollector(BaseCollector):
             items.append(item)
         return items
 
-    def _fetch_detail(self, contest_id: str) -> dict:
-        """상세페이지의 `<th class='title_X'>라벨</th><td class='desc_X'>값</td>` 패턴을 전부 파싱한다.
-        실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음)."""
-        url = DETAIL_URL_TMPL.format(id=contest_id)
-        try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15, verify=False, follow_redirects=True)
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
-            print(f"  [Allcon] WARN: 상세 조회 실패({contest_id}): {e}")
-            return {}
+    def _fetch_list(self, data_rows: int = 15) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw(data_rows=data_rows))
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+    def _fetch_detail_raw(self, contest_id: str) -> str:
+        url = DETAIL_URL_TMPL.format(id=contest_id)
+        resp = httpx.get(url, headers=HEADERS, timeout=15, verify=False, follow_redirects=True)
+        resp.raise_for_status()
+        return resp.text
+
+    @staticmethod
+    def _parse_detail(html: str) -> dict:
+        """상세페이지의 `<th class='title_X'>라벨</th><td class='desc_X'>값</td>` 패턴을 전부 파싱한다."""
+        soup = BeautifulSoup(html, "html.parser")
         fields: dict[str, str] = {}
         for th in soup.find_all("th", class_=re.compile(r"^title_")):
-            key = th.get("class", ["title_"])[0][len("title_"):]
+            # get_attribute_list()는 class처럼 다중값 속성이든 아니든 항상 list[str]로 반환한다
+            # (th.get("class", ...)는 반환 타입이 str|list|None으로 갈려 인덱싱이 안전하지 않음).
+            class_names = th.get_attribute_list("class") or ["title_"]
+            key = class_names[0][len("title_"):]
             td = th.find_next_sibling("td")
             if td is not None:
                 fields[key] = td.get_text(strip=True)
@@ -158,7 +167,7 @@ class AllconCollector(BaseCollector):
                 start, end = parts[0].strip(), parts[1].strip()
         period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=date_text)
 
-        result = {
+        result: dict[str, object] = {
             "host": fields.pop("host", None),
             "organizer": fields.pop("organizer", None),
             "sponsor": fields.pop("sponsor", None),
@@ -171,6 +180,15 @@ class AllconCollector(BaseCollector):
             result["extra_fields"] = fields
         result.update(period)
         return result
+
+    def _fetch_detail(self, contest_id: str) -> dict:
+        """실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음)."""
+        try:
+            html = self._fetch_detail_raw(contest_id)
+        except httpx.HTTPError as e:
+            print(f"  [Allcon] WARN: 상세 조회 실패({contest_id}): {e}")
+            return {}
+        return self._parse_detail(html)
 
     def _fetch(self, data_rows: int = 15) -> list[dict]:
         items = self._fetch_list(data_rows=data_rows)

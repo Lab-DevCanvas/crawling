@@ -84,12 +84,15 @@ _NEXT_DATA_RE = re.compile(
 class LinkareerActivityCollector(BaseCollector):
     source = "linkareer_activity"
 
-    def _fetch_list(self, sub_category: str, slug: str) -> list[dict]:
+    def _fetch_list_raw(self, slug: str) -> str:
         url = f"https://linkareer.com/list/{slug}"
         resp = httpx.get(url, headers=HEADERS, timeout=15)
         resp.raise_for_status()
+        return resp.text
 
-        m = _NEXT_DATA_RE.search(resp.text)
+    def _parse_list(self, html: str, sub_category: str, slug: str) -> list[dict]:
+        """__NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음."""
+        m = _NEXT_DATA_RE.search(html)
         if not m:
             raise RuntimeError(f"링커리어({slug}) __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음")
 
@@ -125,21 +128,31 @@ class LinkareerActivityCollector(BaseCollector):
             items.append(item)
         return items
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        """상세페이지에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강
-        정보 — 목록 필드는 이미 확보돼 있음). 기존 contest/linkareer.py의 동일 메서드와 로직이 같다
-        (같은 사이트, 같은 Activity 상세 스키마)."""
+    def _fetch_list(self, sub_category: str, slug: str) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw(slug), sub_category, slug)
+
+    def _fetch_detail_raw(self, activity_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=activity_id)
         try:
             resp = httpx.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
-            m = _NEXT_DATA_RE.search(resp.text)
+            return resp.text
+        except httpx.HTTPError as e:
+            print(f"  [LinkareerActivity] WARN: 상세 조회 실패({activity_id}): {e}")
+            return None
+
+    def _parse_detail(self, html: str) -> dict:
+        """상세페이지 __NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 파싱 실패해도 예외를
+        삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음). 기존
+        contest/linkareer.py의 동일 로직과 같다(같은 사이트, 같은 Activity 상세 스키마)."""
+        try:
+            m = _NEXT_DATA_RE.search(html)
             if not m:
                 return {}
             data = json.loads(m.group(1))
             activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
-        except (httpx.HTTPError, KeyError, ValueError) as e:
-            print(f"  [LinkareerActivity] WARN: 상세 조회 실패({activity_id}): {e}")
+        except (KeyError, ValueError) as e:
+            print(f"  [LinkareerActivity] WARN: 상세 파싱 실패: {e}")
             return {}
 
         categories = [c.get("name") for c in (activity.get("categories") or []) if c.get("name")]
@@ -165,6 +178,10 @@ class LinkareerActivityCollector(BaseCollector):
         }
         result.update(period)
         return result
+
+    def _fetch_detail(self, activity_id: str) -> dict:
+        html = self._fetch_detail_raw(activity_id)
+        return self._parse_detail(html) if html is not None else {}
 
     def _fetch(self) -> list[dict]:
         all_items: list[dict] = []

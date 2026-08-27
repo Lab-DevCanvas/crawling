@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
 
 ## 디렉토리 구조
 
@@ -21,19 +21,40 @@ tests/
 │   ├── test_raw_dto_registry.py     # RAW_DTO_MAP ↔ RAW_ID_FIELDS 키 정합성
 │   ├── test_run_collectors.py       # scripts/run_collectors.py의 저장 로직(store_collector_result, mongomock)
 │   ├── test_activity_repository.py  # ActivityRepository 타입 조회(find_many_typed 등, mongomock)
-│   └── test_common_activity_dto.py  # CommonActivity ↔ ActivityRead 필드명 집합 정합성
+│   ├── test_common_activity_dto.py  # CommonActivity ↔ ActivityRead 필드명 집합 정합성
+│   ├── test_generated_source_enum.py  # RawSource(생성된 Enum) ↔ SOURCE_REGISTRY 정합성
+│   └── test_<source>_parsing.py     # 소스별 collector 파싱 회귀 테스트(fixture 기반, 아래 참고)
 ├── api/                   # FastAPI 라우터 + 전체 레이어(TestClient + mongomock)
 │   ├── test_activities.py
 │   └── test_raw.py                  # /raw/{source} 라우터: Enum 검증, 목록/단건 조회
-└── fixtures/               # 테스트용 샘플 데이터(현재는 비어있음, 필요해지면 추가)
+└── fixtures/               # collector가 실제로 받은 응답 원문(HTML/JSON)을 저장해둔 파일
 ```
 
-- **unit/**: 네트워크·DB 없이 밀리초 단위로 도는 테스트. collector의 fetch 로직처럼 실제 사이트를
-  호출해야 하는 부분은 여기서 다루지 않는다(그건 각 collector를 `python <module>.py`로 직접 실행해
-  결과 JSON을 눈으로 확인하는 기존 수동 검증 방식을 그대로 유지한다).
+- **unit/**: 네트워크·DB 없이 밀리초 단위로 도는 테스트.
 - **api/**: 라우터부터 레포지토리까지 전 계층을 `TestClient`로 검증하되, 실제 MongoDB 대신
   `mongomock`을 쓴다 — 팀원이 로컬에 Mongo를 설치하지 않아도 `pytest`만으로 API를 검증할 수 있게
   하기 위함(데모/온보딩 속도 우선).
+
+## collector 파싱 회귀 테스트 (fixture 기반)
+
+각 collector는 "네트워크 호출"(`_fetch_*_raw`)과 "파싱"(`_parse_*`, 순수 함수)을 분리한다
+(`docs/collector-integration.md` §3 체크리스트 1번). `_parse_*`는 raw HTML/JSON 문자열을 인자로
+받아 파싱 결과를 반환할 뿐 네트워크 호출이 없으므로, 실제 사이트를 다시 호출하지 않고도 회귀
+테스트가 가능하다.
+
+```python
+# tests/unit/test_<source>_parsing.py 패턴
+def test_parse_list_extracts_expected_fields():
+    html = (FIXTURES_DIR / "<source>_list.html").read_text(encoding="utf-8")
+    items = <Site>Collector._parse_list(html)
+    assert items[0]["title"]
+    assert items[0]["period_status"] in {"ongoing", "upcoming", "always_open", "unknown", "expired"}
+```
+
+fixture(`tests/fixtures/<source>_list.html` 등)는 실제 사이트에서 한 번 받아 저장해둔 원본이다 —
+사이트 구조가 바뀌어 새로 받아야 하면, 해당 collector를 직접 실행해 새 응답을 저장하고 fixture를
+교체한다. 사이트 구조 변경 자체를 감지하는 용도는 아니다(그건 여전히 사람이 주기적으로 직접
+실행해 확인한다) — 이 테스트가 잡는 것은 "파싱 로직 리팩터링이 기존 동작을 깨뜨렸는지"다.
 
 ## 실행법
 
@@ -88,8 +109,25 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 이 테스트가 `mongodb-schema.md`의 dedup key 규칙(`source` + `source_native_id`)이 실제로
 지켜지는지를 검증하는 지점이다 — 문서와 코드가 어긋나면 이 테스트가 가장 먼저 깨진다.
 
+## 정적 타입 검사(mypy) — 느슨한 설정
+
+`mypy.ini`(저장소 루트)가 설정을 정의한다. `disallow_untyped_defs = False`로 기존 코드에 전부
+타입 어노테이션을 강제하지는 않지만, `check_untyped_defs = True`라 타입이 있는 코드끼리는 실제
+불일치(예: `None`이 될 수 있는 값을 그대로 인덱싱)를 잡는다. 새 코드를 작성할 때는 함수 시그니처에
+타입을 붙이는 것을 기본으로 한다.
+
+```bash
+mypy src/   # tests/, scripts/, main.py는 mypy.ini에서 제외됨
+```
+
+## CI — GitHub Actions
+
+`.github/workflows/ci.yml`이 push/PR마다 `pytest -q`와 `mypy src/`를 실행한다. 로컬에서
+`pytest -q`/`mypy src/`가 통과해도 CI가 별도로 다시 검증한다 — 사람이 로컬 실행을 깜빡해도
+브랜치 병합 전에 걸러진다.
+
 ## 신규 기능 추가 시 최소 기준
 
 - 새 라우터를 추가하면 최소 1개의 happy-path 테스트 + 1개의 실패 케이스(404 등) 테스트를 함께 추가한다.
 - 새 순수 함수(정규화, 기간 판정 등)를 추가하면 `tests/unit/`에 분기당 최소 1개 테스트를 추가한다.
-- CI 파이프라인 구성은 이번 범위 밖이며, 로컬에서 `pytest -q`가 통과하는 것을 최소 기준으로 삼는다.
+- 새 collector를 추가하면 `_parse_*` 함수에 대한 fixture 회귀 테스트를 함께 추가한다(위 절 참고).
