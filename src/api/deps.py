@@ -11,9 +11,11 @@ from pymongo.database import Database
 
 from src.api.core.db import get_db
 from src.api.services.activity_service import ActivityService
+from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.common.repositories.activity_repository import ActivityRepository
 from src.common.generated.raw_source_enum import RawSource
+from src.common.repositories.crawl_job_repository import CrawlJobRepository
 from src.common.repositories.raw_repository import RawRepository
 
 
@@ -37,3 +39,14 @@ def get_raw_repository(source: RawSource, db: Database = Depends(get_db)) -> Raw
 
 def get_raw_service(repository: RawRepository = Depends(get_raw_repository)) -> RawService:
     return RawService(repository)
+
+
+def get_crawl_job_repository(db: Database = Depends(get_db)) -> CrawlJobRepository:
+    return CrawlJobRepository(db)
+
+
+def get_crawl_job_service(
+    db: Database = Depends(get_db),
+    repository: CrawlJobRepository = Depends(get_crawl_job_repository),
+) -> CrawlJobService:
+    return CrawlJobService(db, repository)

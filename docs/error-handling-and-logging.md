@@ -3,7 +3,7 @@
 > **이 문서의 역할/범위**: `Project/crawling` 저장소에서 예외를 어디서 잡고, 어떻게 로그를 남기는지에
 > 대한 표준을 collector 계층과 API 계층 양쪽으로 나눠 정의한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-24 · **버전**: 1.1.1
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.2.0
 
 ## 1. collector 계층 (`src/collectors/`)
 
@@ -115,6 +115,25 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 app.add_exception_handler(Exception, unhandled_exception_handler)
 ```
 
+### 2-2-1. 예외적으로 예외를 삼키는 경우 — `crawl_jobs` 백그라운드 실행
+
+`CrawlJobService.execute_job()`(`src/api/services/crawl_job_service.py`, `/crawl-jobs` 수동 크롤링
+트리거 API — `docs/collector-integration.md` §6)은 위 "예외를 삼키지 않는다" 원칙의 의도적 예외다.
+`BackgroundTasks`로 실행되는 함수라 예외가 발생해도 HTTP 클라이언트에 전달할 방법이 없으므로(응답은
+이미 보내진 뒤다), 여기서는 예외를 잡아 작업 문서(`crawl_jobs` 컬렉션)에 `status="failed"` +
+`error`(예외 메시지)로 기록한다 — 예외를 버리는 것이 아니라 "HTTP 응답 대신 저장소에 기록하는"
+형태로 전달 경로만 바꾼 것이다. 클라이언트는 `GET /crawl-jobs/{job_id}`로 실패 사유를 조회한다.
+
+```python
+# src/api/services/crawl_job_service.py 발췌
+try:
+    result = run_all(self._db) if target == "all" else run_source(self._db, target)
+except Exception as e:  # noqa: BLE001 — 백그라운드 실행 실패를 작업 상태로 남기기 위한 의도적 흡수
+    self._repository.mark_failed(job_id, str(e))
+    return
+self._repository.mark_completed(job_id, result)
+```
+
 ### 2-3. 로깅 — 표준 `logging` 모듈 + 앱 시작 시 1회 설정
 
 collector와 달리 API 서버는 표준 `logging` 모듈을 쓴다(요청마다 다른 컨텍스트를 다뤄야 하고,
@@ -149,4 +168,5 @@ def configure_logging(settings: Settings) -> None:
 | collector | `fetch_today`/`fetch_all` | `BaseCollector.run()`(재시도 후 최종 raise) | `run()` 내장(3회/180초) | `print(f"[source] ...")` |
 | scripts/run_collectors.py | collector.run() | 소스별 `try/except`(전체 중단 방지) | 없음(개별 collector의 재시도에 위임) | `print` |
 | API 서비스/레포지토리 | 도메인 예외(`ActivityNotFoundError` 등) | 라우터(`try/except` → `HTTPException`) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging`(`src/api/core/logging.py`) |
+| `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()` | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
 | API 전역 | 처리되지 않은 나머지 예외 | `src/api/errors.py` 전역 핸들러 | 없음 | `logging.exception` |

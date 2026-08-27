@@ -1,12 +1,12 @@
 """
-전체 collector 일괄 실행 + MongoDB 적재 — cron/스케줄러가 매일 호출하는 단일 진입점(데모용 1차 구현).
+전체 collector 일괄 실행 + MongoDB 적재 — cron이 매일 호출하는 단일 진입점(OS cron으로 스케줄링
+확정, cron/README.md 참고).
 
-역할/범위: 각 collector의 run()을 호출해 res/results_YYYY-MM-DD.json 저장까지는 기존과 동일하게 유지하고,
-그 결과를 (1) RawRepository(src/common/repositories/raw_repository.py)를 통해 raw_<source> 컬렉션에,
-(2) normalize_item()으로 정규화해 common_activities 컬렉션에 upsert한다(등록된 정규화 함수가 없는
-source는 raw에만 적재되고 common은 자동 스킵됨). 신규 collector를 추가하면 _build_collectors()에
-인스턴스만 추가하면 된다(collector 인스턴스화에 API 키 등 인자가 필요하면 factory 함수로 감싼다, 아래
-bokjiro/youthcenter 예시 참고).
+역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/common/crawl_runner.py`에 있다
+(scripts/는 재사용 가능한 로직을 두지 않고 호출만 한다는 원칙 — docs/directory-structure.md
+"폴더별 역할" 표 참고). 이 파일은 `run_all()`을 호출해 콘솔에 소스별 결과를 출력하는 CLI 래퍼다.
+`src/api/routers/crawl_jobs.py`(수동 크롤링 트리거 API)도 같은 `crawl_runner`를 호출해 cron과 API가
+"collector를 어떻게 실행/저장하는지"에 대해 항상 같은 동작을 보장한다.
 
 실행법:
     cd Project/crawling
@@ -15,14 +15,18 @@ bokjiro/youthcenter 예시 참고).
     (Infisical 사용 시)
     infisical run --env=dev -- python scripts/run_collectors.py
 
-cron 연동: cron/README.md 및 cron/crontab.example 참고 — "임시로 cron을 쓴다고 가정"한 1차 구현이며,
-GitHub Actions로 갈지 실제 cron으로 갈지는 아직 미확정(docs/migration.md "다음 단계" 참고).
+cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 매일 1회
+실행하는 것으로 최종 확정됐다(docs/migration.md "다음 단계" 이력 참고).
+
+중복 방지: `store_collector_result()`가 쓰는 `RawRepository`/`ActivityRepository`의 upsert가
+(source, source_native_id) 기준으로 이미 있는 문서를 갱신할 뿐 새 문서를 만들지 않으므로, 매일
+"오늘자 데이터만" 재수집해도 내용이 같으면 중복 저장되지 않는다(DB 유니크 인덱스로 이중 방어 —
+docs/mongodb-schema.md "중복 방지 키" 참고).
 
 실패 처리: 한 collector가 실패해도(예: bokjiro 429) 나머지 collector는 계속 실행한다 — 전체가 한 소스
 실패로 멈추면 안 되기 때문. 실패한 소스는 콘솔에 요약으로 남긴다.
 """
 
-import os
 import sys
 from pathlib import Path
 
@@ -34,81 +38,24 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.api.core.db import ensure_indexes, get_db  # noqa: E402
-from src.common.normalize import normalize_item  # noqa: E402
-from src.common.repositories.activity_repository import ActivityRepository  # noqa: E402
-from src.common.repositories.raw_repository import RawRepository  # noqa: E402
-
-
-def _build_collectors() -> list:
-    """API 키가 필요 없는 collector는 그대로, 필요한 collector는 factory로 감싸 인스턴스를 만든다."""
-    from src.collectors.activity.allforyoung.allforyoung import AllforyoungCollector
-    from src.collectors.activity.campuspick.campuspick_activity import CampuspickActivityCollector
-    from src.collectors.activity.linkareer.linkareer_activity import LinkareerActivityCollector
-    from src.collectors.contest.allcon.allcon import AllconCollector
-    from src.collectors.contest.campuspick.campuspick import CampuspickCollector
-    from src.collectors.contest.data_go_kr.data_go_kr import DataGoKrCollector
-    from src.collectors.contest.linkareer.linkareer import LinkareerCollector
-    from src.collectors.government_policy.bokjiro.bokjiro import BokjiroCollector
-    from src.collectors.government_policy.youthcenter.youthcenter import YouthcenterCollector
-    from src.collectors.job.jobkorea import JobkoreaCollector
-    from src.collectors.job.saramin import SaraminCollector
-
-    collectors = [
-        LinkareerCollector(),
-        AllconCollector(),
-        CampuspickCollector(),
-        DataGoKrCollector(),
-        # 대외활동(공모전 제외) — common_activities에 category="activity"로 정규화 매핑됨(src/common/normalize.py).
-        LinkareerActivityCollector(),
-        CampuspickActivityCollector(),
-        AllforyoungCollector(),
-        SaraminCollector(),
-        JobkoreaCollector(),
-    ]
-
-    bokjiro_key = os.environ.get("DATA_GO_KR_SERVICE_KEY_DECODING")
-    if bokjiro_key:
-        collectors.append(BokjiroCollector(service_key=bokjiro_key))
-    else:
-        print("[run_collectors] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음")
-
-    youthcenter_key = os.environ.get("YOUTHCENTER_API_KEY")
-    if youthcenter_key:
-        collectors.append(YouthcenterCollector(api_key=youthcenter_key))
-    else:
-        print("[run_collectors] SKIP youthcenter: YOUTHCENTER_API_KEY 없음")
-
-    return collectors
-
-
-def store_collector_result(db, source: str, items: list[dict]) -> tuple[int, int]:
-    """collector가 반환한 items를 raw_<source> + common_activities에 적재하고 (raw건수, common건수)를
-    반환한다. main()에서 분리해둔 이유: 네트워크 호출(collector.run()) 없이 이 저장 로직만 mongomock으로
-    테스트할 수 있게 하기 위함(tests/unit/test_run_collectors.py 참고)."""
-    raw_count = RawRepository(db, source).upsert_many(items)
-    normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
-    common_count = ActivityRepository(db).upsert_many(normalized)
-    return raw_count, common_count
+from src.common.crawl_runner import run_all, store_collector_result  # noqa: E402,F401 — store_collector_result는 tests/unit/test_run_collectors.py가 여전히 이 모듈 이름으로 import함
 
 
 def main() -> None:
     db = get_db()
     ensure_indexes()
-    failures: list[str] = []
 
-    for collector in _build_collectors():
-        source = collector.source
-        try:
-            items = collector.run(mode="today")
-        except Exception as e:  # noqa: BLE001 — 한 소스 실패가 전체를 막지 않게 최상위에서 흡수
-            print(f"[run_collectors] {source} 실패(전체 재시도 소진): {e}")
-            failures.append(source)
-            continue
+    summary = run_all(db)
 
-        raw_count, common_count = store_collector_result(db, source, items)
-        print(f"[run_collectors] {source}: raw {raw_count}건, common {common_count}건 적재 완료")
+    for source, result in summary["results"].items():
+        print(
+            f"[run_collectors] {source}: raw {result['raw_count']}건, common {result['common_count']}건 적재 완료"
+        )
 
+    failures = summary["failures"]
     if failures:
+        for source, error in failures.items():
+            print(f"[run_collectors] {source} 실패(전체 재시도 소진): {error}")
         print(f"[run_collectors] 실패한 소스: {', '.join(failures)}")
     else:
         print("[run_collectors] 전체 소스 성공")

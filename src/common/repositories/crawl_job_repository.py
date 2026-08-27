@@ -1,0 +1,79 @@
+"""
+CrawlJobRepository — `crawl_jobs` 컬렉션에 대한 유일한 데이터 접근 지점.
+
+역할/범위: 수동 크롤링 트리거 API(`/crawl-jobs`, `src/api/routers/crawl_jobs.py`)가 만드는 비동기
+작업의 상태(대기/실행중/완료/실패)와 결과를 MongoDB에 저장한다 — 서버가 재시작돼도 작업 이력이
+남아있어야 하기 때문에(요구사항) 인메모리 대신 MongoDB에 둔다. `ActivityRepository`/`RawRepository`와
+동일하게 `src/common/repositories/`에 둔다 — 지금은 API 서버만 쓰지만, 다른 리포지토리와 위치를
+통일해 "repository는 예외 없이 전부 src/common/repositories/에 둔다"는 판단 기준을 유지한다
+(docs/layer-responsibilities.md 참고).
+"""
+
+from datetime import datetime, timezone
+
+from bson import ObjectId
+from pymongo.database import Database
+
+
+_ACTIVE_STATUSES = ("pending", "running")
+
+
+class CrawlJobRepository:
+    def __init__(self, db: Database):
+        self._collection = db["crawl_jobs"]
+        self._ensure_indexes()
+
+    def _ensure_indexes(self) -> None:
+        # find_active_by_source()가 (source, status)로 조회하므로 복합 인덱스를 둔다. created_at은
+        # 이력이 쌓였을 때 최신순 정렬/조회용(현재는 GET이 단건 조회뿐이라 당장 필요하진 않지만,
+        # 목록 API가 추가될 걸 대비해 raw/common 컬렉션과 동일하게 미리 갖춰둔다).
+        self._collection.create_index([("source", 1), ("status", 1)], name="idx_source_status")
+        self._collection.create_index("created_at", name="idx_created_at")
+
+    def find_active_by_source(self, source: str) -> dict | None:
+        """같은 source에 이미 진행 중(pending/running)인 job이 있으면 그 문서를 반환한다 —
+        동일 source에 대한 중복 트리거를 막는 데 쓴다(crawl_job_service.py 참고)."""
+        return self._collection.find_one({"source": source, "status": {"$in": list(_ACTIVE_STATUSES)}})
+
+    def create(self, target: str) -> str:
+        """작업을 "pending" 상태로 생성하고 문서 id(문자열)를 반환한다. `target`은 소스명 하나 또는
+        전체 소스를 뜻하는 "all"이다."""
+        now = datetime.now(timezone.utc)
+        doc = {
+            "source": target,
+            "status": "pending",
+            "created_at": now,
+            "updated_at": now,
+            "started_at": None,
+            "finished_at": None,
+            "result": None,
+            "error": None,
+        }
+        result = self._collection.insert_one(doc)
+        return str(result.inserted_id)
+
+    def find_by_id(self, job_id: str) -> dict | None:
+        if not ObjectId.is_valid(job_id):
+            return None
+        return self._collection.find_one({"_id": ObjectId(job_id)})
+
+    def mark_running(self, job_id: str) -> None:
+        now = datetime.now(timezone.utc)
+        self._collection.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"status": "running", "started_at": now, "updated_at": now}},
+        )
+
+    def mark_completed(self, job_id: str, result: dict) -> None:
+        now = datetime.now(timezone.utc)
+        self._collection.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"status": "completed", "result": result, "finished_at": now, "updated_at": now}},
+        )
+
+    def mark_failed(self, job_id: str, error: str) -> None:
+        now = datetime.now(timezone.utc)
+        self._collection.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"status": "failed", "error": error, "finished_at": now, "updated_at": now}},
+        )

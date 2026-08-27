@@ -13,6 +13,16 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 
+class CrossSourceRef(BaseModel):
+    """같은 활동을 볼 수 있는 다른 출처 하나 — `src/common/dto/common_activity.py`의
+    `CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 다음 라운드 작업, 그 파일의
+    `also_available_on` 설명 참고)."""
+
+    source: str = Field(..., description="그 출처의 collector source 값(예: 'campuspick')")
+    source_native_id: str = Field(..., description="그 출처 안에서의 원본 ID")
+    detail_url: str | None = Field(default=None, description="그 출처의 상세 페이지 URL(있으면)")
+
+
 class ActivityBase(BaseModel):
     """공모전/정책/대외활동 등 모든 소스가 공유하는 정규화된 필드."""
 
@@ -28,6 +38,15 @@ class ActivityBase(BaseModel):
     period_start: date | None = Field(default=None, description="시작일(ISO), 없으면 None")
     period_end: date | None = Field(default=None, description="종료일(ISO), 없으면 None")
     raw_period_text: str | None = Field(default=None, description="원본 기간 텍스트(검증용 원본 보존)")
+
+    also_available_on: list[CrossSourceRef] = Field(
+        default_factory=list,
+        description=(
+            "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 "
+            "아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 "
+            "also_available_on 설명 참고."
+        ),
+    )
 
 
 class ActivityCreate(ActivityBase):

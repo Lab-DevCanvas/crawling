@@ -66,6 +66,26 @@ def test_delete_activity(client):
     assert get_res.status_code == 404
 
 
+def test_upsert_defaults_also_available_on_to_empty_list(client):
+    """cross_source_refs(also_available_on) 필드는 아직 매칭 로직이 없으므로 클라이언트가 안 보내면
+    빈 리스트로 기본값이 채워져야 한다(src/common/dto/common_activity.py 참고)."""
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+    assert created["also_available_on"] == []
+
+
+def test_upsert_accepts_also_available_on(client):
+    payload = {
+        **SAMPLE_ACTIVITY,
+        "also_available_on": [
+            {"source": "campuspick", "source_native_id": "999", "detail_url": "https://campuspick.example/999"}
+        ],
+    }
+    created = client.put("/activities", json=payload).json()
+    assert created["also_available_on"] == [
+        {"source": "campuspick", "source_native_id": "999", "detail_url": "https://campuspick.example/999"}
+    ]
+
+
 def test_list_filters_by_period_status(client):
     client.put("/activities", json=SAMPLE_ACTIVITY)
     expired = {**SAMPLE_ACTIVITY, "source_native_id": "99999", "period_status": "expired"}

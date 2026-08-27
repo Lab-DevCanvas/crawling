@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-08-26
+> **최종 갱신**: 2026-08-27
 
 ## 무엇을 수집하나
 
@@ -35,12 +35,12 @@ cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 팀 노�
 # API 서버(로컬)
 uvicorn src.api.main:app --reload
 # → http://localhost:8000/docs (Swagger UI)
-# → http://localhost:8000/activities , http://localhost:8000/raw/{source}
+# → http://localhost:8000/activities , http://localhost:8000/raw/{source} , http://localhost:8000/crawl-jobs
 
 # 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build
 
-# collector 전체 실행 + MongoDB 적재 (cron이 매일 호출할 대상)
+# collector 전체 실행 + MongoDB 적재 (배포 서버 OS cron이 매일 1회 호출할 대상, cron/README.md 참고)
 python scripts/run_collectors.py
 
 # 테스트(mongomock, 실제 MongoDB 불필요)
@@ -48,6 +48,10 @@ pytest -q
 
 # 정적 타입 검사(느슨한 설정, mypy.ini 참고) — CI(.github/workflows/ci.yml)가 push/PR마다 자동 실행
 mypy src/
+
+# API 스펙/문서 재생성(라우터·스키마를 고친 뒤 커밋 전에 실행 — docs/testing.md "API 문서 자동 동기화" 참고)
+python scripts/gen_openapi_spec.py   # openapi.json 재생성
+python scripts/gen_api_docs.py       # docs/api-reference.md 재생성
 ```
 
 MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — 접속 문자열(계정 비밀번호 포함)은 git에
@@ -65,10 +69,12 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [MongoDB 스키마](docs/mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키 |
 | [Collector 연동](docs/collector-integration.md) | `BaseCollector` 재사용, 신규 collector 추가 절차 |
 | [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙 |
-| [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스 |
+| [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [마이그레이션 이력](docs/migration.md) | flat 구조 → `src/` 구조로 옮긴 실제 이력, 다음 단계 |
+| [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
+| [cron 스케줄링(확정)](cron/README.md) | 배포 서버 OS cron으로 매일 1회 실행하는 방식 확정 이력 |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고
 문서를 먼저 고친다(`docs/README.md` "문서 작성 원칙" 참고).
@@ -80,7 +86,7 @@ src/collectors/   # 데이터 수집(사이트별 크롤러/OpenAPI 클라이언
 src/api/          # FastAPI 서버 (routers → services → repositories → MongoDB)
 src/common/       # collector-api 공유 유틸(정규화 매핑, raw 저장)
 scripts/          # 실행 스크립트(collector 일괄 실행 + Mongo 적재)
-cron/             # 임시 스케줄링 설정(cron 방식이 최종 결정되기 전까지)
+cron/             # 배포 서버 OS cron 스케줄링(확정)
 tests/            # pytest (unit + api, mongomock 사용)
 docs/             # 표준 문서 세트 — 새 코드 작성 전 필독
 ```

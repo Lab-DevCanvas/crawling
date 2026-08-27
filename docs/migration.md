@@ -4,7 +4,7 @@
 > `main.py`)에서 지금의 `src/` 기반 구조로 옮긴 **실제 이력**과, 아직 남아있는 다음 단계를 기록한다.
 > 목표 구조 자체는 [`directory-structure.md`](./directory-structure.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.5.0
 
 ## 실행 이력 (2026-08-24, Seed `seed_5a1c55b6fc93` 실행)
 
@@ -156,15 +156,39 @@ BaseCollector 계약)도 추가됐다.
 - ~~common_activities 스키마 타입화~~ — 2026-08-26 완료(`CommonActivity` dataclass, 위 "추가 작업"
   참고).
 
+## 실행 이력 (2026-08-27, 운영 API 확장 라운드)
+
+| 변경 | 내용 |
+|---|---|
+| 스케줄러를 배포 서버 OS cron으로 확정 | `cron/README.md`를 "임시"에서 "확정"으로 갱신 — GitHub Actions는 채택하지 않음(아래 "다음 단계" 1번 해소). 중복 방지는 기존 upsert 구조가 이미 보장하고 있어 추가 구현은 필요 없었다(같은 문서 "중복 저장 방지" 절 참고) |
+| `src/common/crawl_runner.py` (신규) | `scripts/run_collectors.py`의 `_build_collectors()`/저장 로직을 재사용 가능한 함수(`build_collectors()`, `run_source()`, `run_all()`, `store_collector_result()`)로 이전 — cron과 신규 수동 트리거 API가 같은 코드를 공유하게 함. `scripts/run_collectors.py`는 이 모듈을 호출하는 얇은 CLI 래퍼로 축소됨(동작 변경 없음) |
+| `src/common/dto/common_activity.py`의 `also_available_on` (신규 필드) | 서로 다른 플랫폼의 동일 활동을 향후 하나의 통합 문서로 병합할 수 있도록 "이 활동을 볼 수 있는 다른 출처 목록"을 담는 `CrossSourceRef` 리스트 필드 추가. **매칭(중복 판정) 알고리즘은 이번 라운드 범위 밖** — 스키마/API 계약만 준비, 기본값은 빈 리스트(`mongodb-schema.md` "also_available_on" 절 참고) |
+| `/raw/{source}/{native_id}` DELETE (신규) | 잘못 수집된 raw 원본 항목을 수동으로 삭제하는 API. 생성/수정 API는 추가하지 않음(raw는 collector 전용 쓰기 경로 원칙 유지) |
+| `/crawl-jobs` POST/GET (신규) | 특정 소스 하나 또는 전체 소스를 수동으로 즉시 트리거하는 API. 작업 id를 즉시 반환하고 실제 크롤링은 `BackgroundTasks`로 비동기 실행, 진행 상태(pending/running/completed/failed)와 결과는 MongoDB `crawl_jobs` 컬렉션에 남아 서버 재시작에도 유지됨. 이번 라운드에서는 인증을 붙이지 않음(요구사항 명시) |
+| `openapi.json`(저장소 루트, 신규) + `tests/unit/test_openapi_spec.py` | OpenAPI 스펙을 커밋해두고, 코드가 실제로 생성하는 스펙과 어긋나면 테스트가 실패하게 함 |
+| `scripts/gen_openapi_spec.py`, `scripts/gen_api_docs.py` (신규) | 전자는 `app.openapi()` → `openapi.json` 재생성, 후자는 `openapi.json` → `docs/api-reference.md`(사람이 읽는 API 문서) 재생성 |
+
+`/activities` CRUD(조회/생성/수정/삭제)는 이미 이전 라운드에 전부 갖춰져 있었다(`routers/
+activities.py`) — 이번 라운드에서는 그대로 유지하고 `also_available_on` 필드만 추가했다.
+
+`pytest -q` 117개 테스트 전부 통과, `mypy src/` 72개 소스 파일 전부 통과(에러 0건). 이번 라운드에서
+실제 사이트로 네트워크 요청을 보내는 크롤링 스크립트는 실행하지 않았다(요구사항) — 모든 신규
+테스트는 mongomock과 monkeypatch로 collector 실행을 대체했다.
+
 ## 다음 단계 (이번 Seed 범위 밖 — 별도 결정/작업 필요)
 
-1. **스케줄러를 cron으로 확정할지 GitHub Actions로 갈지** — 사용자가 아직 결정하지 않음(`cron/README.md`
-   참고). 결정되면 `cron/` 폴더를 정리하거나 `.github/workflows/`로 대체.
+1. ~~스케줄러를 cron으로 확정할지 GitHub Actions로 갈지~~ — 2026-08-27 완료, 배포 서버 OS cron으로
+   확정(위 "실행 이력" 참고, `cron/README.md`).
 2. **대외활동 모듈 2차 확장** — 이번엔 링커리어(대외활동/교육/동아리)·캠퍼스픽·요즘것들 3개 사이트만
    구현했다. 사전 조사에 있었던 씽유(공모전 사이트라 이번 범위에서 명시적으로 제외 — "공모전 제외"
    원칙과 충돌), 드림스폰·더드림(장학금 — 별도 도메인이라 이번엔 제외, 사용자 확정)은 필요시 별도
    라운드로 착수.
 3. **Infisical 실제 프로젝트 셋업** — 이 문서 세트는 "Infisical이 있다는 가정 하의 실행법"까지만
    다룬다(`docs/secrets-and-config.md`). 계정 생성/키 등록 자체는 팀이 별도 진행.
-4. **데이터 관리(운영) API 확장**: 현재 `/activities`(CRUD)와 `/raw/{source}`(읽기 전용)까지
-   있다. 인증/권한, 페이지네이션 커서 방식, 검색(텍스트 인덱스) 등은 실제 사용처가 생기면 확장한다.
+4. **교차 출처 매칭(중복 판정) 알고리즘** — `also_available_on` 필드는 스키마만 준비됐고, 서로 다른
+   플랫폼의 동일 활동을 실제로 매칭해 이 필드를 채우는 로직(제목 유사도, 기관명, 기간 등을 이용한
+   판정 규칙과 그 실행 지점 — cron 적재 시점인지 별도 배치인지)은 다음 라운드 작업이다.
+5. **`/crawl-jobs` 인증/권한** — 이번 라운드에서는 명시적으로 인증을 붙이지 않았다(데모/내부용).
+   실제 운영 전환 시 별도 라운드로 인증을 추가한다.
+6. **데이터 관리(운영) API 추가 확장**: 페이지네이션 커서 방식, 검색(텍스트 인덱스) 등은 실제
+   사용처가 생기면 확장한다.

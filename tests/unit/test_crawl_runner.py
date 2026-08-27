@@ -1,0 +1,78 @@
+"""
+src/common/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 호출 없이 `build_collectors()`를
+가짜 collector 맵으로 monkeypatch해 run_source()/run_all()의 오케스트레이션(적재 + 실패 격리)만
+검증한다.
+"""
+
+import mongomock
+import pytest
+
+from src.common import crawl_runner
+
+
+class _FakeCollector:
+    def __init__(self, source: str, items: list[dict] | None = None, error: Exception | None = None):
+        self.source = source
+        self._items = items or []
+        self._error = error
+
+    def run(self, mode: str = "today") -> list[dict]:
+        if self._error is not None:
+            raise self._error
+        return self._items
+
+
+@pytest.fixture
+def db():
+    return mongomock.MongoClient()["test_crawl_runner"]
+
+
+def _sample_item(native_id: str) -> dict:
+    return {
+        "source": "linkareer",
+        "activity_id": native_id,
+        "title": f"공모전 {native_id}",
+        "organization": "테스트기관",
+        "detail_url": f"https://example.com/{native_id}",
+        "period_status": "ongoing",
+        "period_start": None,
+        "period_end": "2026-12-31",
+        "raw_period_text": None,
+    }
+
+
+def test_run_source_stores_items_and_returns_summary(db, monkeypatch):
+    fake = _FakeCollector("linkareer", items=[_sample_item("1")])
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": fake})
+
+    summary = crawl_runner.run_source(db, "linkareer")
+
+    assert summary == {"item_count": 1, "raw_count": 1, "common_count": 1}
+    assert db["raw_linkareer"].count_documents({}) == 1
+    assert db["common_activities"].count_documents({}) == 1
+
+
+def test_run_source_unknown_source_raises(db, monkeypatch):
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {})
+
+    with pytest.raises(crawl_runner.UnknownSourceError):
+        crawl_runner.run_source(db, "no-such-source")
+
+
+def test_run_source_propagates_collector_failure(db, monkeypatch):
+    fake = _FakeCollector("linkareer", error=RuntimeError("boom"))
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": fake})
+
+    with pytest.raises(RuntimeError, match="boom"):
+        crawl_runner.run_source(db, "linkareer")
+
+
+def test_run_all_isolates_failures_per_source(db, monkeypatch):
+    ok = _FakeCollector("linkareer", items=[_sample_item("1")])
+    broken = _FakeCollector("allcon", error=RuntimeError("network down"))
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken})
+
+    summary = crawl_runner.run_all(db)
+
+    assert summary["results"]["linkareer"] == {"item_count": 1, "raw_count": 1, "common_count": 1}
+    assert summary["failures"] == {"allcon": "network down"}

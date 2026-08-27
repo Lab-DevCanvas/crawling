@@ -5,7 +5,7 @@
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.1.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.2.0
 
 ## 레이어 흐름
 
@@ -65,9 +65,31 @@ def get_activity_service(
 전부 `src/common/repositories/`에 두기로 확정했다 — API 서버 전용으로만 쓰이는 조회(예: 집계/검색
 전용 뷰)가 실제로 생기면 그때 다시 논의한다.
 
+## 새 컬렉션을 만들 때는 인덱스 필요성을 그 자리에서 검토한다
+
+새 repository가 새 MongoDB 컬렉션을 처음 만드는 시점(예: `CrawlJobRepository`의 `crawl_jobs`)에는,
+"이 컬렉션을 무엇으로 조회할 것인가"를 먼저 따져 필요한 인덱스를 `__init__`에서 바로 갖춘다
+(`RawRepository._ensure_indexes()`, `CrawlJobRepository._ensure_indexes()` 참고 — `ActivityRepository`는
+`src/api/core/db.py`의 중앙 `ensure_indexes()`에 등록하는 방식). 지금 당장 조회량이 적어도, 나중에
+"인덱스가 원래 없었다"는 걸 알아채기 어렵다(에러도 테스트 실패도 없이 그냥 느려질 뿐) — 컬렉션을
+만드는 시점이 가장 놓치기 쉬우면서 동시에 고치기 가장 쉬운 시점이다.
+
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 
 같은 패턴을 반복한다 — `schemas/job.py`, `src/common/repositories/job_repository.py`,
 `services/job_service.py`, `routers/jobs.py`, 그리고 `deps.py`에 provider 함수 추가. 기존
 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다).
+
+## 예외: `CrawlJobService`는 `Database`를 직접 들고 있다
+
+`/crawl-jobs`(수동 크롤링 트리거 API, `docs/collector-integration.md` §6 참고)의
+`CrawlJobService`(`src/api/services/crawl_job_service.py`)는 다른 서비스와 달리 생성자에서
+`Database` 핸들을 그대로 받아 저장해둔다. 이유: 실행할 소스가 요청 시점에야 정해지고(단일 소스
+또는 "all"), `src/common/crawl_runner.py`의 `run_source()`/`run_all()`이 소스별로
+RawRepository/ActivityRepository를 그때그때 동적으로 만들기 때문에 미리 특정 repository 하나를
+주입받는 기존 패턴이 맞지 않는다. `CrawlJobService`는 그 db 핸들을 `crawl_runner` 함수에 그대로
+전달만 할 뿐 직접 pymongo 쿼리를 작성하지 않으므로("쿼리는 repository에만" 원칙은 유지),
+작업 상태 자체의 CRUD는 여전히 `CrawlJobRepository`에 위임한다. 다른 신규 서비스를 만들 때 이
+예외를 기본값으로 삼지 않는다 — 실행 대상 repository가 요청 시점까지 정해지지 않는 이런 오케스트레이션
+성격의 서비스에서만 쓴다.

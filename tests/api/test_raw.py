@@ -53,6 +53,25 @@ def test_get_raw_item_missing_returns_404(client, fake_db):
     assert res.status_code == 404
 
 
+def test_delete_raw_item_removes_it(client, fake_db):
+    _seed_raw_saramin(fake_db)
+
+    res = client.delete("/raw/saramin/999")
+    assert res.status_code == 204
+
+    followup = client.get("/raw/saramin/999")
+    assert followup.status_code == 404
+
+
+def test_delete_missing_raw_item_returns_404(client, fake_db):
+    _seed_raw_saramin(fake_db)
+
+    res = client.delete("/raw/saramin/no-such-id")
+    assert res.status_code == 404
+    # 다른 항목은 그대로 남아있어야 한다(삭제가 컬렉션 전체에 영향을 주지 않음).
+    assert client.get("/raw/saramin/999").status_code == 200
+
+
 def test_unknown_source_returns_422_and_creates_no_collection(client, fake_db):
     """단순 상태코드뿐 아니라, 잘못된 source로 RawRepository가 실제로 만들어져 raw_<오타> 컬렉션이
     생성되는 회귀(get_raw_repository가 source를 str로 받으면 재발함 — src/api/deps.py 참고)까지

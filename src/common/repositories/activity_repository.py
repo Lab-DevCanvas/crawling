@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from pymongo.database import Database
 
-from src.common.dto.common_activity import CommonActivity
+from src.common.dto.common_activity import CommonActivity, CrossSourceRef
 
 
 class ActivityRepository:
@@ -95,7 +95,13 @@ class ActivityRepository:
     # 뽑아 채운다(문서에 없는 필드는 None, 여분 필드는 무시).
 
     def _to_dto(self, doc: dict) -> CommonActivity:
-        kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity)}
+        kwargs = {
+            f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity) if f.name != "also_available_on"
+        }
+        # also_available_on은 리스트(dict) 형태로 저장돼 있으므로 CrossSourceRef로 개별 변환한다.
+        # 아직 매칭 로직이 없어 대부분 문서는 이 필드 자체가 없거나 빈 리스트다(CommonActivity dataclass
+        # 상단 docstring 참고) — doc.get()이 None이어도 빈 리스트로 안전하게 채운다.
+        kwargs["also_available_on"] = [CrossSourceRef(**ref) for ref in (doc.get("also_available_on") or [])]
         # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
         # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
         return CommonActivity(**kwargs)  # type: ignore[arg-type]

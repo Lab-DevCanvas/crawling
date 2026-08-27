@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 실제 이력(무엇을 어디서 옮겼는지)은 [`migration.md`](./migration.md)에 있다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
 
 ## 전체 트리
 
@@ -44,16 +44,20 @@ Project/crawling/
 │   │   │   └── db.py              #   MongoClient 싱글턴 + 인덱스 생성
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드)만
 │   │   │   ├── activities.py
-│   │   │   └── raw.py              #   /raw/{source} — raw_<source> 조회 전용(읽기 전용)
+│   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
+│   │   │   └── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
 │   │   ├── services/                #   비즈니스 로직
 │   │   │   ├── activity_service.py
-│   │   │   └── raw_service.py
+│   │   │   ├── raw_service.py
+│   │   │   └── crawl_job_service.py    #   작업 생성(즉시) + execute_job()(BackgroundTasks가 호출)
 │   │   └── schemas/                #   pydantic 요청/응답 모델
 │   │       ├── activity.py
-│   │       └── raw.py
+│   │       ├── raw.py
+│   │       └── crawl_job.py
 │   └── common/                     # collector·api·scripts 셋 다 같이 쓰는 순수 유틸
 │       ├── normalize.py            #   collector 결과 → common_activities 정규화 매핑
 │       ├── source_registry.py      #   SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점
+│       ├── crawl_runner.py         #   collector 실행+적재 재사용 로직(cron과 /crawl-jobs API가 공유)
 │       ├── generated/
 │       │   └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
 │       ├── dto/
@@ -61,11 +65,15 @@ Project/crawling/
 │       │   └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │       └── repositories/
 │           ├── activity_repository.py  # ActivityRepository — common_activities 컬렉션 접근
-│           └── raw_repository.py       # RawRepository — raw_<source> 컬렉션 접근
+│           ├── raw_repository.py       # RawRepository — raw_<source> 컬렉션 접근
+│           └── crawl_job_repository.py # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
 ├── scripts/
-│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron/스케줄러 진입점)
-│   └── gen_source_enum.py          # SOURCE_REGISTRY → src/common/generated/raw_source_enum.py 재생성
-├── cron/                           # 임시 cron 설정 예시(스케줄러 최종 결정 전까지)
+│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/common/crawl_runner.py)
+│   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/common/generated/raw_source_enum.py 재생성
+│   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
+│   └── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
+├── cron/                           # 배포 서버 OS cron 스케줄링(확정, cron/README.md 참고)
 │   ├── README.md
 │   └── crontab.example
 ├── tests/

@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.4.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.5.0
 
 ## 두 계층으로 나누는 이유
 
@@ -162,13 +162,80 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 소스를 추가/삭제할 때 손으로 나열을 맞출 필요가 없게 하기 위함이다. 재생성을 깜빡하면
 `tests/unit/test_generated_source_enum.py`가 실패한다.
 
-## `/raw/{source}` — raw 컬렉션 조회 API
+## `/raw/{source}` — raw 컬렉션 조회 + 수동 삭제 API
 
-`src/api/routers/raw.py`가 `find_many_typed()`/`find_by_native_id_typed()`를 그대로 노출한다(읽기
-전용 — 쓰기는 `scripts/run_collectors.py`만 한다). `source` 경로 파라미터는 위 `RawSource` Enum이라
-등록되지 않은 소스명은 라우터 진입 전에 422로 걸러진다 — 오타 소스명으로 `raw_<오타>` 컬렉션이
-실수로 생기는 일을 막는다. 응답은 소스마다 필드가 달라 API 계층에 여러 pydantic 모델을 중복
-정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`) — 정확한 필드는 위 dataclass를 본다.
+`src/api/routers/raw.py`가 `find_many_typed()`/`find_by_native_id_typed()`를 그대로 노출한다(조회는
+읽기 전용 — 생성/수정은 `scripts/run_collectors.py`(또는 `/crawl-jobs` 수동 트리거)만 한다).
+`source` 경로 파라미터는 위 `RawSource` Enum이라 등록되지 않은 소스명은 라우터 진입 전에 422로
+걸러진다 — 오타 소스명으로 `raw_<오타>` 컬렉션이 실수로 생기는 일을 막는다. 응답은 소스마다 필드가
+달라 API 계층에 여러 pydantic 모델을 중복 정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`)
+— 정확한 필드는 위 dataclass를 본다.
+
+**삭제(DELETE)만 예외적으로 제공한다** — `DELETE /raw/{source}/{native_id}`
+(`RawRepository.delete_by_native_id()`). 잘못 수집된 원본 항목을 수동으로 지우기 위한 용도이며,
+생성/수정 API는 없다(raw는 collector 전용 쓰기 경로라는 원칙을 유지). 존재하지 않는 `native_id`면
+404를 반환한다(`tests/api/test_raw.py` 참고).
+
+## `/crawl-jobs` — 수동 크롤링 트리거 API (비동기, MongoDB에 작업 이력 저장)
+
+특정 소스 하나 또는 전체 소스를 수동으로 즉시 실행하고 싶을 때 쓰는 API다(cron은 매일 1회 자동
+실행 — `cron/README.md` 참고). `POST /crawl-jobs`(`{"source": "linkareer"}` 또는 `{}`/`"all"`로
+전체)는 작업을 `crawl_jobs` 컬렉션에 `status="pending"`으로 즉시 저장하고 작업 id를 202로 반환한
+뒤, 실제 크롤링은 FastAPI `BackgroundTasks`로 응답 전송 이후 실행한다 — 오래 걸리는 크롤링이 HTTP
+응답을 막지 않는다. `GET /crawl-jobs/{job_id}`로 진행 상태(`pending`/`running`/`completed`/`failed`)와
+결과(수집 건수 또는 실패 사유)를 조회한다. 작업 이력이 MongoDB에 남으므로 API 서버가 재시작돼도
+과거 작업 상태를 계속 조회할 수 있다.
+
+실제 collector 실행/적재 로직은 cron(`scripts/run_collectors.py`)과 완전히 같은 코드
+(`src/common/crawl_runner.py`의 `run_source()`/`run_all()`)를 공유한다 — 수동 트리거와 cron이 서로
+다른 저장 로직을 타서 동작이 갈리는 일이 없다. **이번 라운드에서는 이 API에 인증을 붙이지 않는다**
+(요구사항 명시, 추후 별도 라운드에서 처리).
+
+**중복 트리거 가드**: 같은 소스(또는 "all")에 이미 `pending`/`running` job이 있는 상태에서 또
+`POST /crawl-jobs`를 호출하면 409를 반환한다(`CrawlJobRepository.find_active_by_source()`,
+`CrawlJobService.create_job()`). upsert가 멱등적이라 동시 실행 자체가 데이터를 손상시키진 않지만,
+같은 소스를 중복으로 크롤링하는 자원 낭비를 막기 위함이다. `source="linkareer"`가 진행 중일 때
+`source="all"`을 트리거하는 것처럼 target 문자열 자체가 다른 경우는 막지 않는다(현재는 정확히
+같은 target 문자열 기준의 단순 가드).
+
+**인덱스**: `(source, status)` 복합 인덱스로 `find_active_by_source()` 조회를 지원하고,
+`created_at` 인덱스는 향후 이력 목록 API가 추가될 것을 대비해 미리 갖춰둔다(현재 `GET`은 단건
+조회뿐이라 당장 필요하진 않음) — `CrawlJobRepository._ensure_indexes()`.
+
+```jsonc
+// crawl_jobs 컬렉션 문서 하나(완료된 단일 소스 작업 예시)
+{
+  "_id": "ObjectId(...)",
+  "source": "linkareer",              // 소스명 하나 또는 "all"
+  "status": "completed",               // pending | running | completed | failed
+  "created_at": "2026-08-27T01:00:00Z",
+  "updated_at": "2026-08-27T01:00:12Z",
+  "started_at": "2026-08-27T01:00:01Z",
+  "finished_at": "2026-08-27T01:00:12Z",
+  "result": { "item_count": 42, "raw_count": 42, "common_count": 40 },
+  "error": null
+}
+```
+
+## `common_activities`의 `also_available_on` — 교차 출처(cross-source) 목록 필드 (스키마만 준비)
+
+서로 다른 플랫폼에 올라온 동일한 활동/공고를 향후 하나의 통합 문서로 병합할 수 있도록, "이 활동을
+볼 수 있는 다른 출처 목록"을 담는 필드를 `common_activities`에 추가했다 —
+`also_available_on: list[CrossSourceRef]`(`src/common/dto/common_activity.py`,
+`src/api/schemas/activity.py`의 pydantic `CrossSourceRef`도 동일 필드). 각 원소는
+`{"source": "...", "source_native_id": "...", "detail_url": "..."}` 형태다.
+
+```jsonc
+"also_available_on": [
+  { "source": "campuspick", "source_native_id": "912345", "detail_url": "https://campuspick.com/..." }
+]
+```
+
+**이번 라운드에서는 이 필드를 채우는 매칭(중복 판정) 알고리즘을 구현하지 않는다.** 같은 활동인지
+판정하는 로직(제목 유사도, 기관명, 기간 등을 이용한 매칭 규칙과 그 실행 지점)은 별도 라운드
+작업이다 — 지금은 스키마와 API 계약만 준비해둔 상태이며, 기본값은 항상 빈 리스트(`[]`)다. 기존
+11개 소스의 정규화 함수(`src/common/normalize.py`)도 이번 라운드에서는 이 필드를 채우지 않는다.
+`/activities` PUT으로 직접 값을 채워 넣는 것은 가능하다(수동 등록/테스트 용도).
 
 ## `common_activities`에 통합되는 소스
 
@@ -225,7 +292,8 @@ class CommonActivity:
   "period_end": "2026-09-30",
   "raw_period_text": null,
   "first_collected_at": "2026-08-24T10:00:00Z", // 이 문서가 처음 저장된 시각(재수집돼도 안 바뀜)
-  "last_seen_at": "2026-08-24T10:00:00Z"        // 가장 최근에 이 문서가 (재)확인된 시각
+  "last_seen_at": "2026-08-24T10:00:00Z",       // 가장 최근에 이 문서가 (재)확인된 시각
+  "also_available_on": []                        // 교차 출처 목록(매칭 로직 없어 기본 빈 리스트, 아래 절 참고)
 }
 ```
 

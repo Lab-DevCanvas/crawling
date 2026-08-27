@@ -4,7 +4,7 @@
 > `src/` 구조로 옮긴 뒤 어떻게 유지되는지, 그리고 이 collector의 결과물이 MongoDB
 > (`mongodb-schema.md`)와 어떻게 연결되는지, 신규 collector를 추가할 때 체크리스트를 정의한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
 
 ## 1. BaseCollector 패턴은 그대로다
 
@@ -36,13 +36,23 @@ collector 계층은 **MongoDB를 모른다.** MongoDB 적재는 collector 바깥
 ```text
 BaseCollector.run()
   → res/results_YYYY-MM-DD.json 저장 (기존과 동일, 변경 없음)
-  → scripts/run_collectors.py가 반환값(items)을 받아
+  → src/common/crawl_runner.py의 store_collector_result(db, source, items)가
       → src/common/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
         raw_<source> 컬렉션에 upsert
       → src/common/normalize.py: source별 정규화 함수로 변환
       → src/common/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)로
         common_activities 컬렉션에 upsert
 ```
+
+`src/common/crawl_runner.py`가 "collector를 만들고(`build_collectors()`) 실행하고 저장하는"
+로직 전체를 갖고 있고, 이걸 두 진입점이 공유한다:
+
+- **cron(정기 실행)**: `scripts/run_collectors.py`가 `run_all(db)`를 호출하는 얇은 CLI 래퍼(배포
+  서버 OS cron으로 스케줄링 확정 — `cron/README.md` 참고).
+- **수동 트리거(즉시 실행)**: `/crawl-jobs` API(`src/api/routers/crawl_jobs.py`)가
+  `run_source(db, source)`(단일 소스) 또는 `run_all(db)`(전체)를 `BackgroundTasks`에서 호출한다
+  (아래 §6 참고). 두 진입점이 같은 함수를 타므로 "cron으로 돌렸을 때와 수동으로 돌렸을 때 저장
+  동작이 다르다"는 종류의 드리프트가 구조적으로 생기지 않는다.
 
 정규화 함수는 소스마다 필드명이 다르므로 **소스 하나당 매핑 함수 하나**를 만든다:
 
@@ -94,8 +104,10 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    `source_registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
 6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/common/generated/
    raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
-7. `scripts/run_collectors.py`의 `_build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
-   필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가).
+7. `src/common/crawl_runner.py`의 `build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
+   필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가). 이 한 곳만 등록하면
+   cron(`scripts/run_collectors.py`)과 수동 트리거 API(`/crawl-jobs`) 양쪽에서 새 소스를 즉시 쓸 수
+   있다.
 8. `.env.example`에 새 환경변수가 있으면 키 이름을 추가한다(`secrets-and-config.md`).
 9. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`
    함수에 대해서는 실제 사이트에서 한 번 받아 저장한 fixture(HTML/JSON)로 회귀 테스트도 추가한다
@@ -137,3 +149,39 @@ collector의 `source`는 `<site>_activity`로 구분한다(`linkareer`≠`linkar
 `common_activities`(category="activity")에도 정규화 매핑됐다(`src/common/normalize.py`).
 `tests/unit/test_activity_collectors.py`, `tests/unit/test_normalize.py`에 최소 테스트가 있다
 (`docs/testing.md` 참고).
+
+## 6. 수동 크롤링 트리거 API (`/crawl-jobs`)
+
+cron(매일 1회 자동 실행, `cron/README.md`)과 별개로, 특정 소스 하나 또는 전체 소스를 사람이 즉시
+실행시키고 싶을 때 쓰는 API다.
+
+```text
+POST /crawl-jobs {"source": "linkareer"}   # 또는 {} / {"source": "all"} → 전체 소스
+  → CrawlJobService.create_job() — crawl_jobs 컬렉션에 status="pending"으로 즉시 저장, id 반환
+  → 라우터가 background_tasks.add_task(service.execute_job, job_id) 예약
+  → 202 Accepted로 즉시 응답(크롤링 완료를 기다리지 않음)
+
+(백그라운드에서, 응답 전송 이후)
+CrawlJobService.execute_job(job_id)
+  → status="running"으로 갱신
+  → src/common/crawl_runner.py: run_source(db, source) 또는 run_all(db) 호출
+      (cron이 타는 것과 완전히 동일한 저장 로직 — §2 참고)
+  → 성공: status="completed" + result(수집 건수 등)
+  → 실패: status="failed" + error(마지막 예외 메시지) — 예외를 다시 던지지 않고 여기서 흡수한다
+    (백그라운드 태스크의 예외는 어차피 HTTP 클라이언트에 전달되지 않으므로, "예외를 삼키지 않는다"는
+    §coding-standards.md 원칙의 의도적 예외 — docs/error-handling-and-logging.md 참고)
+
+GET /crawl-jobs/{job_id}
+  → status(pending|running|completed|failed)와 result/error 조회. MongoDB에 저장되므로 API 서버가
+    재시작돼도 과거 작업 이력이 남아있다.
+```
+
+**인증은 이번 라운드에 붙이지 않는다**(요구사항 명시, 추후 별도 라운드에서 처리) — 데모/내부용
+엔드포인트다. `CrawlJobService`는 다른 서비스와 달리 `Database` 핸들을 직접 들고 있다는 점에서
+예외적이다 — `crawl_runner`가 실행 시점에야 알 수 있는 소스별로 RawRepository/ActivityRepository를
+동적으로 만들기 때문에, 이 서비스는 그 함수들에 db 핸들을 전달만 하는 얇은 오케스트레이션 역할만
+한다(직접 pymongo 쿼리를 작성하지 않으므로 레이어 분리 원칙 자체는 유지 —
+`docs/layer-responsibilities.md` "새 도메인을 추가할 때" 절 참고). 테스트는
+`tests/api/test_crawl_jobs.py`(`src.api.services.crawl_job_service`의 `run_source`/`run_all`을
+monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_crawl_runner.py`,
+`tests/unit/test_crawl_job_repository.py`를 본다.

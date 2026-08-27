@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 2.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
 
 ## 디렉토리 구조
 
@@ -23,10 +23,14 @@ tests/
 │   ├── test_activity_repository.py  # ActivityRepository 타입 조회(find_many_typed 등, mongomock)
 │   ├── test_common_activity_dto.py  # CommonActivity ↔ ActivityRead 필드명 집합 정합성
 │   ├── test_generated_source_enum.py  # RawSource(생성된 Enum) ↔ SOURCE_REGISTRY 정합성
+│   ├── test_crawl_runner.py         # build_collectors()를 가짜 collector로 치환해 run_source/run_all의 적재·실패 격리 검증
+│   ├── test_crawl_job_repository.py # CrawlJobRepository 상태 전이(pending→running→completed/failed, mongomock)
+│   ├── test_openapi_spec.py         # openapi.json ↔ 실제 app.openapi() 드리프트 검증
 │   └── test_<source>_parsing.py     # 소스별 collector 파싱 회귀 테스트(fixture 기반, 아래 참고)
 ├── api/                   # FastAPI 라우터 + 전체 레이어(TestClient + mongomock)
 │   ├── test_activities.py
-│   └── test_raw.py                  # /raw/{source} 라우터: Enum 검증, 목록/단건 조회
+│   ├── test_raw.py                  # /raw/{source} 라우터: Enum 검증, 목록/단건 조회, 삭제
+│   └── test_crawl_jobs.py           # /crawl-jobs 라우터: 트리거→상태 조회, run_source/run_all monkeypatch로 네트워크 없이 검증
 └── fixtures/               # collector가 실제로 받은 응답 원문(HTML/JSON)을 저장해둔 파일
 ```
 
@@ -119,6 +123,25 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 ```bash
 mypy src/   # tests/, scripts/, main.py는 mypy.ini에서 제외됨
 ```
+
+## API 문서 자동 동기화 — `openapi.json` 드리프트 테스트
+
+라우터/스키마를 고치고 나서 API 문서를 손으로 갱신해야 하는 걸 잊는 문제를 막기 위해, OpenAPI
+스펙을 저장소에 파일(`openapi.json`, 루트)로 커밋해두고 `tests/unit/test_openapi_spec.py`가 그
+파일과 `app.openapi()`(현재 코드가 만드는 스펙)를 비교한다 — 둘이 다르면 테스트가 실패한다.
+
+```bash
+# 라우터/스키마를 고친 뒤 커밋 전에 실행
+python scripts/gen_openapi_spec.py   # openapi.json 재생성
+python scripts/gen_api_docs.py       # docs/api-reference.md(사람이 읽는 문서) 재생성
+pytest -q                            # test_openapi_spec.py가 다시 통과하는지 확인
+```
+
+서버 실행 중에만 보이는 Swagger UI(`/docs`)/Redoc(`/redoc`)은 FastAPI가 이미 기본 제공하므로 이
+메커니즘과 무관하다 — `openapi.json`/`docs/api-reference.md`는 "서버를 띄우지 않고도, 그리고 git
+diff로도" 볼 수 있는 커밋된 스냅샷이라는 점이 다르다. `docs/api-reference.md`는
+`scripts/gen_api_docs.py`가 `openapi.json`만 읽어 생성하는 파일이라 손으로 고치지 않는다(파일 상단에
+"자동 생성" 경고 포함, `src/common/generated/raw_source_enum.py`와 동일한 관례).
 
 ## CI — GitHub Actions
 

@@ -77,6 +77,13 @@ class RawRepository:
     def find_by_native_id(self, native_id: str) -> dict | None:
         return self._collection.find_one({"source_native_id": native_id})
 
+    def delete_by_native_id(self, native_id: str) -> bool:
+        """잘못 수집된 원본 항목을 수동으로 삭제한다(`/raw/{source}/{native_id}` DELETE). 생성/수정
+        API는 없다 — raw는 collector가 채우는 원본 보존 컬렉션이라 삭제만 수동 개입을 허용한다
+        (docs/mongodb-schema.md "/raw/{source}" 절 참고). 반환값은 실제로 삭제됐는지 여부."""
+        result = self._collection.delete_one({"source_native_id": native_id})
+        return result.deleted_count == 1
+
     # ── 타입 조회(read-side typed access) ────────────────────────────────
     # 쓰기는 여전히 dict로 받는다(raw 보존 원칙). 아래는 읽기 전용 — dataclass가 모르는 필드는
     # 무시하고, dataclass가 기대하는 필드가 문서에 없으면 None으로 채워 예외 없이 동작한다.

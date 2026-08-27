@@ -98,6 +98,25 @@ def test_find_many_typed_returns_empty_for_unregistered_source(db):
     assert total == 1  # dict 기준 총 개수는 정상 집계됨
 
 
+def test_delete_by_native_id_removes_matching_document(db):
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "지울 것"})
+    repo.upsert_one({"contest_id": 2, "title": "남을 것"})
+
+    deleted = repo.delete_by_native_id("1")
+    assert deleted is True
+
+    _, total = repo.find_many()
+    assert total == 1
+    assert repo.find_by_native_id("1") is None
+    assert repo.find_by_native_id("2") is not None
+
+
+def test_delete_by_native_id_returns_false_when_missing(db):
+    repo = RawRepository(db, "allcon")
+    assert repo.delete_by_native_id("no-such-id") is False
+
+
 def test_unknown_source_still_works_via_hash_fallback(db):
     """RAW_ID_FIELDS에 아예 등록되지 않은 신규 source도 해시 폴백으로 동작해야 한다
     (신규 collector 추가 시 RAW_ID_FIELDS 등록을 깜빡해도 완전히 죽지는 않는다는 안전망)."""
