@@ -39,9 +39,11 @@ def test_create_job_rejects_duplicate_trigger_for_same_source(service):
 
 def test_create_job_allows_different_sources_concurrently(service):
     service.create_job("linkareer")
-    # 다른 source는 막히지 않아야 한다 — 가드는 "같은 source" 기준.
-    job = service.create_job("bokjiro")
-    assert job["source"] == "bokjiro"
+    # 다른 source는 막히지 않아야 한다 — 가드는 "같은 source" 기준. bokjiro/youthcenter는 API 키가
+    # 있어야 build_collectors()에 등록되므로(.env 없는 환경에선 SKIP되어 "미등록 소스" 취급됨)
+    # API 키가 필요 없는 소스로 고정한다.
+    job = service.create_job("campuspick")
+    assert job["source"] == "campuspick"
 
 
 def test_create_job_allows_retrigger_after_previous_job_finishes(service):

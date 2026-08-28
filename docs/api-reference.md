@@ -282,6 +282,8 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `ctx` | `object` | 아니오 | - |
+| `input` | `any` | 아니오 | - |
 | `loc` | array of `any` | 예 | - |
 | `msg` | `string` | 예 | - |
 | `type` | `string` | 예 | - |

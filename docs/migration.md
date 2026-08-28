@@ -192,3 +192,18 @@ activities.py`) — 이번 라운드에서는 그대로 유지하고 `also_avail
    실제 운영 전환 시 별도 라운드로 인증을 추가한다.
 6. **데이터 관리(운영) API 추가 확장**: 페이지네이션 커서 방식, 검색(텍스트 인덱스) 등은 실제
    사용처가 생기면 확장한다.
+
+## 실행 이력 (2026-08-28, GitHub Actions CI 실패 수정)
+
+PR에서 CI가 계속 실패해 로컬에서 `.env` 없는 완전히 새 가상환경(`python -m venv` + `pip install -r
+requirements.txt`)으로 CI를 그대로 재현해 원인 3가지를 찾아 수정했다 — 로컬 개발 환경이 이미
+설치돼 있던 패키지/`.env`로 문제를 가려서 이 세 가지 모두 이전까지 안 보였다.
+
+| 원인 | 증상 | 수정 |
+|---|---|---|
+| `lxml`이 `requirements.txt`에 없음 | `jobkorea.py`가 `BeautifulSoup(html, "lxml")`을 쓰는데 새 가상환경엔 lxml이 없어 `bs4.exceptions.FeatureNotFound` | `requirements.txt`에 `lxml>=5.0` 추가 |
+| `fastapi`/`pydantic`/`pydantic-settings`가 `>=`로만 고정돼 있음 | pydantic 패치 버전이 올라가면 `openapi.json`의 내부 스키마 표현(`ValidationError`의 `ctx`/`input` 필드 등)이 미세하게 달라져 `test_openapi_spec.py` drift 검사가 실패 | 세 패키지를 정확한 버전(`==`)으로 고정, `openapi.json`/`docs/api-reference.md` 재생성 |
+| 크롤링 job 테스트 2건이 `bokjiro`를 테스트 소스로 사용 | `bokjiro`/`youthcenter`는 API 키가 있어야 `build_collectors()`에 등록되므로, 키가 없는 환경(CI에 시크릿 미설정)에서는 "미등록 소스"로 422가 나 테스트가 깨짐 | API 키가 필요 없는 `campuspick`으로 테스트 소스 교체(`tests/api/test_crawl_jobs.py`, `tests/unit/test_crawl_job_service.py`) |
+
+**검증**: `.env` 파일을 임시로 치운 완전히 새 가상환경에서 `pytest -q`(124개 전부 통과)와
+`mypy src/`(72개 파일 에러 0건)로 CI와 동일한 조건을 재현해 확인했다.

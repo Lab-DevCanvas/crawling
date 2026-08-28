@@ -1,13 +1,20 @@
 # collector 계층
 httpx>=0.27
 beautifulsoup4>=4.12
+lxml>=5.0  # jobkorea.py가 BeautifulSoup(..., "lxml")로 파싱 — 표준 html.parser보다 관대해 실제 페이지의
+           # 깨진 HTML도 잘 처리하기 위함(다른 collector는 기본 html.parser를 그대로 씀)
 python-dotenv>=1.0
 
 # API 서버 계층 (FastAPI + MongoDB, docs/README.md 표준 참고)
-fastapi>=0.115
-uvicorn[standard]>=0.30
-pydantic>=2.7
-pydantic-settings>=2.4
+# fastapi/pydantic/pydantic-settings는 openapi.json 생성 결과(스키마 세부 구조)에 직접 영향을 준다
+# — >=로 느슨하게 두면 pydantic 패치 버전이 올라갈 때마다 아무 코드 변경 없이도
+# tests/unit/test_openapi_spec.py의 drift 검사가 깨질 수 있어(실제로 겪음, docs/migration.md 참고)
+# 정확한 버전으로 고정한다. 올릴 때는 `pip install -U fastapi pydantic pydantic-settings` 후
+# `python scripts/gen_openapi_spec.py`로 openapi.json을 재생성해 같이 커밋한다.
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+pydantic==2.13.4
+pydantic-settings==2.15.0
 pymongo>=4.8
 dnspython>=2.0  # mongodb+srv:// 접속 문자열(Atlas 등) 파싱에 필요
 
