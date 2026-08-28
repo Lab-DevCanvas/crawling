@@ -179,9 +179,9 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 ## `/crawl-jobs` — 수동 크롤링 트리거 API (비동기, MongoDB에 작업 이력 저장)
 
 특정 소스 하나 또는 전체 소스를 수동으로 즉시 실행하고 싶을 때 쓰는 API다(매일 1회 자동 실행은
-2026-08-28부로 GitHub Actions 스케줄이 이 API를 호출하는 방식이다 — `docs/deployment-render.md`,
-`.github/workflows/daily-crawl.yml` 참고. 이전엔 배포 서버의 OS cron이었다 — `cron/README.md`에
-폐지 이력 남김). `POST /crawl-jobs`(`{"source": "linkareer"}` 또는 `{}`/`"all"`로
+배포 서버(GCP e2-micro VM)의 OS cron이 이 저장소의 `scripts/run_collectors.py`를 직접 실행하는
+방식이다 — `docs/deployment-gcp.md`, `cron/README.md` 참고. 이 `/crawl-jobs` API는 그와 별개로
+"지금 당장 특정 소스만" 다시 돌리고 싶을 때 쓰는 수동 트리거다). `POST /crawl-jobs`(`{"source": "linkareer"}` 또는 `{}`/`"all"`로
 전체)는 작업을 `crawl_jobs` 컬렉션에 `status="pending"`으로 즉시 저장하고 작업 id를 202로 반환한
 뒤, 실제 크롤링은 FastAPI `BackgroundTasks`로 응답 전송 이후 실행한다 — 오래 걸리는 크롤링이 HTTP
 응답을 막지 않는다. `GET /crawl-jobs/{job_id}`로 진행 상태(`pending`/`running`/`completed`/`failed`)와

@@ -1,33 +1,43 @@
-# cron/ — 배포 서버 스케줄링 (2026-08-28부로 GitHub Actions로 대체됨)
+# cron/ — 배포 서버(GCP VM) OS cron 스케줄링
 
-> **이 문서의 역할/범위**: `scripts/run_collectors.py`를 매일 1회 정기 실행하는 방법 중 "배포 서버의
-> OS cron"을 다뤘던 문서다. **2026-08-28, 무료 배포 결정과 함께 이 방식은 폐지되고
-> `.github/workflows/daily-crawl.yml`(GitHub Actions 스케줄)로 대체됐다** — 이유는
-> `docs/deployment-render.md` "왜 OS cron이 아니라 GitHub Actions인가" 참고. 이 폴더는 앞으로
-> "직접 관리하는 서버에 배포하기로 다시 바뀌는 경우"를 위한 참고 자료로만 남겨둔다(코드는 그대로
-> 동작하지만, 현재 배포 방식에서는 쓰이지 않는다).
+> **이 문서의 역할/범위**: `scripts/run_collectors.py`를 매일 1회 정기 실행하는 방법인 "배포 서버의
+> OS cron"을 다룬다. 실제 배포처(GCP Compute Engine e2-micro VM)와 배포 절차 전체는
+> `docs/deployment-gcp.md`를 본다 — 이 문서는 "그 서버 안에서 크론을 어떻게 등록하는지"만 다룬다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-28(폐지 처리) · **버전**: 3.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-28(GCP VM 기준으로 재확정) · **버전**: 4.0.0
 
-## 왜 바뀌었나
+## 이력 (읽지 않아도 됨 — 왜 두 번 바뀌었는지 궁금할 때만)
 
-2026-08-27 시점의 결정("배포 서버의 OS cron")은 "서버가 어딘가에 항상 떠 있다"는 것을 전제로 했다.
-하지만 실제 배포 방식을 정할 때(2026-08-28) 비용을 0원으로 유지해야 한다는 제약이 확정되면서,
-API 서버를 Render 무료 Web Service(15분 미사용 시 잠들었다가 요청 시 깨어남)에 올리기로 했다 —
-이 방식은 서버에 SSH로 접속해 crontab을 등록하는 것 자체가 불가능하다(관리형 서비스이기 때문).
-그래서 "서버 자신의 OS cron" 대신 "이미 무료로 쓰고 있는 GitHub Actions가 매일 1회 우리 서버의
-`/crawl-jobs` API를 깨워서 트리거"하는 방식으로 바꿨다 — 상세 배경/대안 비교는
-`docs/deployment-render.md` 참고.
+- **2026-08-27**: "배포 서버의 OS cron"으로 최초 확정.
+- **2026-08-28 (1차)**: 비용 0원 제약이 확정되면서 관리형 서비스(Render 무료 Web Service)로
+  배포처를 정했는데, 관리형 서비스는 SSH 접근 자체가 없어 OS cron을 등록할 수 없었다 — 그래서
+  일시적으로 "GitHub Actions 스케줄이 `/crawl-jobs` API를 호출"하는 방식으로 대체했었다.
+- **2026-08-28 (2차, 이 문서가 반영하는 최종 결정)**: 배포처를 GCP Compute Engine e2-micro
+  Always Free VM으로 다시 확정하면서, "서버가 항상 떠 있다"는 전제가 다시 성립해 원래(8/27) 계획인
+  OS cron으로 되돌아왔다. Render+GitHub Actions 조합 자체를 폐기했으므로 관련 산출물(`render.yaml`,
+  `docs/deployment-render.md`, `.github/workflows/daily-crawl.yml`)은 삭제했다 — 상세 배경은
+  `docs/deployment-gcp.md` "왜 이 조합인가", `docs/migration.md`의 실행 이력 절 참고.
 
-## 이 폴더를 다시 쓰게 되는 경우
+## 설치 방법
 
-나중에 실제 VM(예: Oracle Cloud, DigitalOcean 등 SSH로 접속 가능한 서버)으로 이전하면, 그 서버는
-항상 떠 있으므로 이 폴더의 `crontab.example`을 그대로 다시 쓸 수 있다 — 그때는 `daily-crawl.yml`을
-비활성화하고 이 문서의 폐지 표시를 지우면 된다.
+`cron/crontab.example`을 그대로 서버(VM)의 crontab에 등록한다:
+
+```bash
+crontab -e
+# crontab.example의 아래 줄을 붙여넣는다 (컨테이너 이름은 docs/deployment-gcp.md 기준 taco-api)
+0 3 * * * docker exec taco-api python scripts/run_collectors.py >> /home/<user>/cron-run_collectors.log 2>&1
+```
+
+- 매일 새벽 3시(VM 타임존 기준 — `docs/deployment-gcp.md`대로 Asia/Seoul로 설정된 VM이면 KST 03:00)에
+  이미 떠 있는 API 컨테이너(`taco-api`) 안에서 `run_collectors.py`를 실행한다. 컨테이너를 새로 띄우지
+  않고 `docker exec`를 쓰는 이유는 이미지를 두 번 갖고 있을 필요 없이 API 서버와 동일한 환경(의존성,
+  `.env`)을 그대로 재사용하기 위해서다.
+- 로그는 컨테이너 안이 아니라 VM의 홈 디렉터리에 남긴다 — 컨테이너가 재시작돼도 로그가 사라지지
+  않게 하기 위해서다.
 
 ## 중복 저장 방지 — 스케줄러 방식과 무관하게 이미 갖춰져 있다
 
-cron이든 GitHub Actions든, 매일 같은 소스를 "오늘자 데이터만" 다시 조회해도 **내용이 그대로면 새
+cron이든 다른 방식이든, 매일 같은 소스를 "오늘자 데이터만" 다시 조회해도 **내용이 그대로면 새
 문서가 추가로 쌓이지 않는다.** 이는 스케줄러가 무엇이든 상관없이 기존 upsert 구조가 보장하는
 동작이다:
 

@@ -40,7 +40,7 @@ uvicorn src.api.main:app --reload
 # 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build
 
-# collector 전체 실행 + MongoDB 적재 (배포 서버 OS cron이 매일 1회 호출할 대상, cron/README.md 참고)
+# collector 전체 실행 + MongoDB 적재 (배포 서버(GCP VM) OS cron이 매일 1회 호출할 대상, cron/README.md 참고)
 python scripts/run_collectors.py
 
 # 테스트(mongomock, 실제 MongoDB 불필요)
@@ -74,8 +74,8 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [마이그레이션 이력](docs/migration.md) | flat 구조 → `src/` 구조로 옮긴 실제 이력, 다음 단계 |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
-| [실배포(Render + GitHub Actions)](docs/deployment-render.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
-| [cron 스케줄링(폐지됨)](cron/README.md) | 배포 서버 OS cron 방식 — 2026-08-28 GitHub Actions로 대체, 이력만 남김 |
+| [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
+| [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고
 문서를 먼저 고친다(`docs/README.md` "문서 작성 원칙" 참고).

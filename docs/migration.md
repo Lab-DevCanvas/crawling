@@ -224,3 +224,27 @@ Ouroboros interview로 "0원 유지 + 설치/배포 최대한 간단" 제약을 
 
 상세 배포 절차/팀원 접속 정보는 `docs/deployment-render.md` 신규 문서에, 폐지된 OS cron 결정의
 이력은 `cron/README.md`에 남겼다(코드는 그대로 두어 나중에 실제 VM으로 옮기면 재사용 가능).
+
+**이 결정은 같은 날(2026-08-28) 저녁 다시 뒤집혔다 — 아래 절 참고.**
+
+## 실행 이력 (2026-08-28, 실배포 재결정 — GCP e2-micro + OS cron, Render 결정을 뒤집음)
+
+바로 위 절의 "Render 무료 + GitHub Actions" 결정을 사용자가 직접 재검토했다: "GitHub Actions로
+트리거한 건 내 판단 미스였다(메모리가 부족할 줄 알고)" — 즉 관리형 서비스(Render)를 고른 이유가
+실제로는 메모리 제약이 아니라 "0원 유지"만 보고 서두른 선택이었고, 그 결과 원래(2026-08-27)
+계획이던 실제 OS cron을 쓰지 못하고 GitHub Actions로 우회해야 했던 것이 잘못이었다는 판단이다.
+여기에 "GCP를 실제로 써보는 연습도 겸하고 싶다"는 요구가 추가되면서, Ouroboros interview로 아래를
+재확정했다:
+
+| 결정 | 내용 |
+|---|---|
+| API 서버 배포처 | GCP Compute Engine e2-micro (Always Free 티어) VM — 관리형 서비스가 아닌 실제 SSH 접근 가능한 서버 |
+| 매일 1회 크롤링 트리거 | **원래(2026-08-27) 계획대로 서버 자신의 OS cron 복원** — VM이 항상 떠 있으므로 GitHub Actions 같은 외부 우회가 불필요해짐(`cron/README.md`) |
+| MongoDB | 기존 Atlas 무료 클러스터(M0) 그대로 — 컴퓨트 배포처와 무관, 이번에도 안 바뀜 |
+| `/crawl-jobs` 인증 | 이번에도 붙이지 않음(사용자 결정, "일단 배포" 우선) — `docs/deployment-gcp.md` "다음 단계" 참고 |
+| 배포 실행 주체 | `gcloud auth login`(사람이 브라우저로 직접 로그인)만 사람이 하고, 이후 VM 생성·방화벽·배포·crontab 등록은 전부 에이전트가 `scripts/gcp_deploy.sh`로 대신 실행 — Render 때(콘솔 클릭만 가능)와 다른 점 |
+
+Render+GitHub Actions 조합의 산출물(`render.yaml`, `docs/deployment-render.md`,
+`.github/workflows/daily-crawl.yml`)은 완전히 삭제했다(사용자 결정 — 이번엔 이력 보존 없이
+삭제). 상세 배포 절차/팀원 접속 정보는 `docs/deployment-gcp.md` 신규 문서에, OS cron 등록
+방법은 `cron/README.md`(v4.0.0으로 갱신, 다시 "확정" 상태로 되돌림)에 있다.
