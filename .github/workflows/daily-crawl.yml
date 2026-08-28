@@ -1,0 +1,42 @@
+name: Daily Crawl Trigger
+
+# 역할/범위: 매일 1회 배포된 API 서버의 POST /crawl-jobs(전체 소스)를 호출해 크롤링을 실행시킨다.
+# 실제 크롤링/저장 로직은 전부 서버 쪽(src/common/crawl_runner.py)에 있고, 이 워크플로는 그걸
+# "깨우는" 역할만 한다 — Render 무료 웹서비스는 별도 Cron 기능이 없고(유료 전용), 이 저장소는 이미
+# GitHub Actions를 쓰고 있어 추가 비용/가입 없이 스케줄러로 재사용한다(docs/deployment-render.md
+# "왜 Render Cron Job이 아니라 GitHub Actions인가" 참고).
+#
+# 필요한 저장소 설정(Settings → Secrets and variables → Actions):
+#   - Variables 탭에 RENDER_API_URL 추가(예: https://taco-infocroll-api.onrender.com) — 비밀값이
+#     아니라 공개 URL이므로 Variable로 둔다(Secret이 아님).
+#
+# 참고: Render 무료 웹서비스는 15분간 요청이 없으면 잠들었다가 다음 요청에서 깨어난다(수십 초 소요).
+# 이 워크플로가 매일 호출하는 시점에 잠들어 있었다면 첫 요청이 느릴 수 있다 — job은 비동기(202
+# 즉시 응답 후 백그라운드 실행)라 이 지연 자체가 크롤링 성공/실패에 영향을 주진 않는다.
+
+on:
+  schedule:
+    # 매일 00:00 UTC(=한국시간 09:00). 다른 시간을 원하면 이 cron 표현식만 바꾸면 된다.
+    - cron: "0 0 * * *"
+  workflow_dispatch: {} # 필요하면 GitHub UI에서 수동으로도 즉시 실행 가능
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /crawl-jobs (전체 소스)
+        run: |
+          if [ -z "${{ vars.RENDER_API_URL }}" ]; then
+            echo "RENDER_API_URL 저장소 variable이 설정되지 않았다 — Settings > Secrets and variables > Actions > Variables에서 추가하라." >&2
+            exit 1
+          fi
+          response=$(curl -sS -w "\n%{http_code}" -X POST "${{ vars.RENDER_API_URL }}/crawl-jobs" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+          echo "응답(HTTP $http_code): $body"
+          if [ "$http_code" != "202" ]; then
+            echo "트리거 실패 — 202가 아닌 $http_code" >&2
+            exit 1
+          fi

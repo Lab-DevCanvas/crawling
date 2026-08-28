@@ -5,7 +5,7 @@
 > 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드
 > 예시는 각 개별 문서에 있다 — 이 문서는 "어디에 무엇이 있는지"만 안내한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-26 · **버전**: 1.2.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-28 · **버전**: 1.3.0
 
 ## 왜 이 문서들이 존재하는가
 
@@ -28,6 +28,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`testing.md`](./testing.md) | 테스트 디렉토리 구조, mongomock 기반 최소 테스트 케이스 |
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
+| [`deployment-render.md`](./deployment-render.md) | 실제 배포(Render 무료 Web Service + GitHub Actions 스케줄), 팀원 접속 정보 |
 | [`migration.md`](./migration.md) | 기존 flat 구조 → `src/` 구조로 옮긴 실제 이력과 남은 다음 단계 |
 
 ## 문서 작성 원칙 (신규 문서를 추가할 때도 지킬 것)

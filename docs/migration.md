@@ -207,3 +207,20 @@ requirements.txt`)으로 CI를 그대로 재현해 원인 3가지를 찾아 수�
 
 **검증**: `.env` 파일을 임시로 치운 완전히 새 가상환경에서 `pytest -q`(124개 전부 통과)와
 `mypy src/`(72개 파일 에러 0건)로 CI와 동일한 조건을 재현해 확인했다.
+
+## 실행 이력 (2026-08-28, 실배포 결정 — Render 무료 + GitHub Actions)
+
+Ouroboros interview로 "0원 유지 + 설치/배포 최대한 간단" 제약을 확정한 뒤, 실제 크롤링(11개 소스
+전체)을 로컬에서 재현해 메모리 사용량을 실측했다(피크 약 124MB — 기존 `run_all()`이 이미 소스를
+순차 처리하며 소스 하나 저장 후 다음으로 넘어가는 구조라 전체를 메모리에 쌓지 않기 때문에 코드
+수정 없이도 512MB~1GB급 최소 인스턴스에서 충분함을 확인).
+
+| 결정 | 내용 |
+|---|---|
+| API 서버 배포처 | Render 무료 Web Service(`render.yaml` 신규, Docker 이미지 그대로 사용) |
+| 매일 1회 크롤링 트리거 | GitHub Actions 스케줄(`.github/workflows/daily-crawl.yml` 신규)이 배포된 서버의 `POST /crawl-jobs`를 호출 — **2026-08-27에 확정했던 "배포 서버의 OS cron"을 뒤집음**(Render 같은 관리형 서비스엔 OS cron을 등록할 SSH 접근 자체가 없고, Render의 자체 Cron Job은 유료 기능이라 0원 제약과 충돌) |
+| MongoDB | 기존 Atlas 무료 클러스터(M0) 그대로 — 컴퓨트 배포처와 무관 |
+| `/crawl-jobs` 인증 | 이번에도 붙이지 않음(사용자 결정, "일단 배포" 우선) — `docs/deployment-render.md` "다음 단계" 참고 |
+
+상세 배포 절차/팀원 접속 정보는 `docs/deployment-render.md` 신규 문서에, 폐지된 OS cron 결정의
+이력은 `cron/README.md`에 남겼다(코드는 그대로 두어 나중에 실제 VM으로 옮기면 재사용 가능).
