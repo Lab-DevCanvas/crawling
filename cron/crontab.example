@@ -1,0 +1,6 @@
+# 배포 서버(GCP e2-micro VM)의 OS cron으로 스케줄링 확정(cron/README.md, docs/deployment-gcp.md 참고).
+# 매일 새벽 3시(VM 타임존 기준 — Asia/Seoul로 설정했다면 KST 03:00)에, 이미 떠 있는 API 컨테이너
+# (taco-api) 안에서 전체 소스를 "오늘자 데이터만"(fetch_today) 수집한다.
+# 설치: VM에서 crontab -e 로 아래 줄을 붙여넣는다. <USER>는 실제 로그인 계정명으로 바꾼다.
+
+0 3 * * * docker exec taco-api python scripts/run_collectors.py >> /home/<USER>/cron-run_collectors.log 2>&1

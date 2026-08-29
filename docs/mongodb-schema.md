@@ -1,0 +1,335 @@
+# MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
+
+> **이 문서의 역할/범위**: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤
+> 키로 막는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
+> [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
+> [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
+>
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.5.0
+
+## 두 계층으로 나누는 이유
+
+1. **`raw_<source>` 컬렉션** — 사이트별로 하나씩. 각 collector가 반환한 원본 아이템을 필드 손실
+   없이 그대로 저장한다. 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
+   linkareer의 `benefits`) 그대로 둔다.
+2. **`common_activities` 컬렉션** — 전체 소스를 통합 조회/처리하기 위한 정규화된 뷰. 공통 필드
+   (이름/시간/내용/출처 — 사용자 원 요청)만 담는다.
+
+**두 컬렉션은 절대 하나로 합치지 않는다**(사용자 명시 제약) — raw는 "원본 보존", common은
+"조회/필터링 최적화"라는 서로 다른 목적을 갖기 때문이다.
+
+## 중복 방지 키(dedup key)
+
+| 컬렉션 | 유니크 인덱스 | 이유 |
+|---|---|---|
+| `common_activities` | `(source, source_native_id)` 복합 유니크 | 여러 소스가 같은 필드명을 쓸 수 있으므로 source로 먼저 구분해야 함 |
+| `raw_<source>` | `source_native_id` 단일 유니크 | 컬렉션 자체가 이미 source별로 나뉘어 있어 source를 또 묶을 필요 없음 |
+
+`source_native_id`는 **항상 문자열**로 저장한다 — 사이트마다 원본 ID가 숫자(`activity_id: 12345`)
+이거나 문자열이어서, 타입 불일치로 인덱스가 어긋나는 걸 막기 위함.
+
+```python
+# src/api/core/db.py — 앱 시작 시 1회 인덱스 생성(있으면 no-op)
+def ensure_indexes() -> None:
+    db = get_db()
+    db["common_activities"].create_index(
+        [("source", 1), ("source_native_id", 1)],
+        unique=True,
+        name="uniq_source_source_native_id",
+    )
+```
+
+```python
+# src/common/repositories/raw_repository.py — raw_<source> 컬렉션은 컬렉션마다 자체 인덱스를 만듦
+# (RawRepository 인스턴스 생성 시 자동 실행, ActivityRepository와 동일한 클래스 기반 패턴)
+class RawRepository:
+    def __init__(self, db: Database, source: str):
+        self._collection = db[f"raw_{source}"]
+        spec = SOURCE_REGISTRY.get(source)
+        self._native_id_field = spec.native_id_field if spec else None
+        self._ensure_indexes()
+
+    def _ensure_indexes(self) -> None:
+        self._collection.create_index("source_native_id", unique=True, name="uniq_source_native_id")
+```
+
+DB 레벨 유니크 인덱스는 애플리케이션 코드의 upsert 로직과 **이중 방어**를 이룬다 — 코드에 버그가
+있거나 동시 실행이 겹쳐도 DB가 최종적으로 중복을 막는다.
+
+### `source_native_id`를 만들 수 없는 소스
+
+`data_go_kr`처럼 사이트가 안정적인 고유 ID를 목록에 내려주지 않는 경우, `title + detail_url`
+조합을 해시해 대체 ID로 쓴다(제목이나 URL이 바뀌면 새 문서로 취급됨 — 완벽하지 않지만 "동일
+아이템의 중복 저장을 막는다"는 목적은 만족).
+
+```python
+# src/common/normalize.py, src/common/repositories/raw_repository.py 공통 패턴
+import hashlib
+fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+```
+
+## RawRepository / ActivityRepository — 둘 다 `src/common/repositories/`
+
+`RawRepository`(`src/common/repositories/raw_repository.py`)가 raw 저장을, `ActivityRepository`
+(`src/common/repositories/activity_repository.py`)가 `common_activities` 저장을 전담한다. 메서드
+이름 패턴(`upsert_one`/`upsert_many`/`find_many`)을 서로 맞췄다. `scripts/run_collectors.py`는
+`RawRepository(db, source).upsert_many(items)`와 `ActivityRepository(db).upsert_many(normalized)`
+로 각각 호출한다.
+
+`src/common/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리 중에만 쓰이는 게 아니라 API 서버와
+무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은 클래스로 upsert하기 때문이다. `src/api/`는
+"FastAPI 서버 계층"으로 범위가 고정돼 있어(`directory-structure.md` 참고) collector/scripts가
+`src.api`를 import하면 계층 경계가 흐려진다 — 이 판단 기준에 따라 API 전용 리포지토리를 위한
+`src/api/repositories/`는 아예 없앴다(`docs/layer-responsibilities.md` 참고).
+
+```python
+# src/common/repositories/raw_repository.py
+class RawRepository:
+    def __init__(self, db: Database, source: str):
+        self._source = source
+        self._collection = db[f"raw_{source}"]
+        spec = SOURCE_REGISTRY.get(source)
+        self._native_id_field = spec.native_id_field if spec else None
+        self._ensure_indexes()
+
+    def upsert_one(self, item: dict) -> str: ...   # 반환값: source_native_id
+    def upsert_many(self, items: list[dict]) -> int: ...
+    def find_many(self, *, skip=0, limit=50) -> tuple[list[dict], int]: ...
+    def find_by_native_id(self, native_id: str) -> dict | None: ...
+```
+
+`SOURCE_REGISTRY`에 등록되지 않은 소스도 안전망으로 동작한다 — `_native_id()`가 title+detail_url
+해시로 자동 폴백한다(`tests/unit/test_raw_repository.py`의
+`test_unknown_source_still_works_via_hash_fallback` 참고).
+
+## `SOURCE_REGISTRY` — 소스 하나를 등록하는 유일한 지점
+
+`src/common/source_registry.py`의 `SOURCE_REGISTRY: dict[str, SourceSpec]`가 각 소스의 원본 고유
+ID 필드, 정규화 함수, raw dataclass 세 가지를 `SourceSpec` 하나로 묶는다. 예전에는 이 세 조각이
+`RAW_ID_FIELDS`(raw_repository.py)/`SOURCE_NORMALIZERS`(normalize.py)/`RAW_DTO_MAP`(dto/raw/
+__init__.py) 세 파일에 각각 흩어져 있어, 신규 소스를 등록하면서 한 곳을 빠뜨려도 예외 없이 조용히
+기능이 누락되는 문제가 있었다(예: 정규화 함수 등록을 빠뜨리면 raw에만 적재되고 `common_activities`
+에 나타나지 않는데, 이게 의도된 스킵인지 실수인지 코드로 구분되지 않았다).
+
+```python
+# src/common/source_registry.py
+@dataclass(frozen=True)
+class SourceSpec:
+    name: str
+    native_id_field: str | None
+    dto: type
+    normalizer: Callable[[dict], dict] | None
+
+SOURCE_REGISTRY: dict[str, SourceSpec] = {...}  # _build_registry()가 세 조각을 조립
+
+# 하위호환 별칭 — 기존 이름을 그대로 import하는 코드도 계속 동작한다
+RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()}
+```
+
+신규 collector를 추가할 때 실제로 등록해야 하는 곳은 여전히 3곳(정규화 함수 본문 작성, DTO 작성,
+`_NATIVE_ID_FIELDS`)이지만, 그 세 조각이 `SOURCE_REGISTRY`로 자동 조립되므로 "등록은 했는데 다른
+곳에서 안 읽힌다"는 종류의 누락은 구조적으로 사라진다(`collector-integration.md` 체크리스트 참고).
+
+## 소스별 raw DTO — `src/common/dto/raw/`
+
+각 소스가 `raw_<source>`에 실제로 어떤 필드를 저장하는지는 `src/common/dto/raw/<source>.py`의
+dataclass가 코드/타입으로 명시한다(예: `BokjiroRaw`, `AllforyoungRaw`). collector는 여전히 dict를
+반환/저장한다(사이트 필드가 늘거나 빠져도 저장이 깨지지 않아야 하는 raw 보존 원칙) — dataclass는
+**읽을 때** 쓰는 타입이다.
+
+```python
+# src/common/dto/raw/bokjiro.py
+@dataclass
+class BokjiroRaw:
+    source: str
+    service_id: str
+    title: str | None
+    department: str | None
+    ...  # 전체 필드는 파일 참고
+```
+
+`RawRepository.find_many_typed()` / `find_by_native_id_typed()`가 저장된 dict를 이 dataclass로
+복원해 반환한다(`SOURCE_REGISTRY[source].dto`를 통해). `RAW_DTO_MAP`(`src/common/dto/raw/
+__init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 키 집합이 항상 일치해야
+한다(`tests/unit/test_raw_dto_registry.py`가 자동 검증).
+
+## `RawSource` — 코드젠으로 생성되는 API 경로 파라미터 Enum
+
+`src/common/generated/raw_source_enum.py`의 `RawSource`는 `python scripts/gen_source_enum.py`가
+`SOURCE_REGISTRY` 키에서 생성하는 파일이다(직접 손으로 고치지 않음, 파일 상단에 AUTO-GENERATED
+경고 포함). `RawSource`를 딕셔너리에서 런타임에 동적으로 만드는 대신 실제 `.py` 파일로 생성하는
+이유: IDE 자동완성/정적 분석이 `RawSource.bokjiro` 같은 멤버를 코드만 보고 알 수 있게 하면서도,
+소스를 추가/삭제할 때 손으로 나열을 맞출 필요가 없게 하기 위함이다. 재생성을 깜빡하면
+`tests/unit/test_generated_source_enum.py`가 실패한다.
+
+## `/raw/{source}` — raw 컬렉션 조회 + 수동 삭제 API
+
+`src/api/routers/raw.py`가 `find_many_typed()`/`find_by_native_id_typed()`를 그대로 노출한다(조회는
+읽기 전용 — 생성/수정은 `scripts/run_collectors.py`(또는 `/crawl-jobs` 수동 트리거)만 한다).
+`source` 경로 파라미터는 위 `RawSource` Enum이라 등록되지 않은 소스명은 라우터 진입 전에 422로
+걸러진다 — 오타 소스명으로 `raw_<오타>` 컬렉션이 실수로 생기는 일을 막는다. 응답은 소스마다 필드가
+달라 API 계층에 여러 pydantic 모델을 중복 정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`)
+— 정확한 필드는 위 dataclass를 본다.
+
+**삭제(DELETE)만 예외적으로 제공한다** — `DELETE /raw/{source}/{native_id}`
+(`RawRepository.delete_by_native_id()`). 잘못 수집된 원본 항목을 수동으로 지우기 위한 용도이며,
+생성/수정 API는 없다(raw는 collector 전용 쓰기 경로라는 원칙을 유지). 존재하지 않는 `native_id`면
+404를 반환한다(`tests/api/test_raw.py` 참고).
+
+## `/crawl-jobs` — 수동 크롤링 트리거 API (비동기, MongoDB에 작업 이력 저장)
+
+특정 소스 하나 또는 전체 소스를 수동으로 즉시 실행하고 싶을 때 쓰는 API다(매일 1회 자동 실행은
+배포 서버(GCP e2-micro VM)의 OS cron이 이 저장소의 `scripts/run_collectors.py`를 직접 실행하는
+방식이다 — `docs/deployment-gcp.md`, `cron/README.md` 참고. 이 `/crawl-jobs` API는 그와 별개로
+"지금 당장 특정 소스만" 다시 돌리고 싶을 때 쓰는 수동 트리거다). `POST /crawl-jobs`(`{"source": "linkareer"}` 또는 `{}`/`"all"`로
+전체)는 작업을 `crawl_jobs` 컬렉션에 `status="pending"`으로 즉시 저장하고 작업 id를 202로 반환한
+뒤, 실제 크롤링은 FastAPI `BackgroundTasks`로 응답 전송 이후 실행한다 — 오래 걸리는 크롤링이 HTTP
+응답을 막지 않는다. `GET /crawl-jobs/{job_id}`로 진행 상태(`pending`/`running`/`completed`/`failed`)와
+결과(수집 건수 또는 실패 사유)를 조회한다. 작업 이력이 MongoDB에 남으므로 API 서버가 재시작돼도
+과거 작업 상태를 계속 조회할 수 있다.
+
+실제 collector 실행/적재 로직은 cron(`scripts/run_collectors.py`)과 완전히 같은 코드
+(`src/common/crawl_runner.py`의 `run_source()`/`run_all()`)를 공유한다 — 수동 트리거와 cron이 서로
+다른 저장 로직을 타서 동작이 갈리는 일이 없다. **이번 라운드에서는 이 API에 인증을 붙이지 않는다**
+(요구사항 명시, 추후 별도 라운드에서 처리).
+
+**중복 트리거 가드**: 같은 소스(또는 "all")에 이미 `pending`/`running` job이 있는 상태에서 또
+`POST /crawl-jobs`를 호출하면 409를 반환한다(`CrawlJobRepository.find_active_by_source()`,
+`CrawlJobService.create_job()`). upsert가 멱등적이라 동시 실행 자체가 데이터를 손상시키진 않지만,
+같은 소스를 중복으로 크롤링하는 자원 낭비를 막기 위함이다. `source="linkareer"`가 진행 중일 때
+`source="all"`을 트리거하는 것처럼 target 문자열 자체가 다른 경우는 막지 않는다(현재는 정확히
+같은 target 문자열 기준의 단순 가드).
+
+**인덱스**: `(source, status)` 복합 인덱스로 `find_active_by_source()` 조회를 지원하고,
+`created_at` 인덱스는 향후 이력 목록 API가 추가될 것을 대비해 미리 갖춰둔다(현재 `GET`은 단건
+조회뿐이라 당장 필요하진 않음) — `CrawlJobRepository._ensure_indexes()`.
+
+```jsonc
+// crawl_jobs 컬렉션 문서 하나(완료된 단일 소스 작업 예시)
+{
+  "_id": "ObjectId(...)",
+  "source": "linkareer",              // 소스명 하나 또는 "all"
+  "status": "completed",               // pending | running | completed | failed
+  "created_at": "2026-08-27T01:00:00Z",
+  "updated_at": "2026-08-27T01:00:12Z",
+  "started_at": "2026-08-27T01:00:01Z",
+  "finished_at": "2026-08-27T01:00:12Z",
+  "result": { "item_count": 42, "raw_count": 42, "common_count": 40 },
+  "error": null
+}
+```
+
+## `common_activities`의 `also_available_on` — 교차 출처(cross-source) 목록 필드 (스키마만 준비)
+
+서로 다른 플랫폼에 올라온 동일한 활동/공고를 향후 하나의 통합 문서로 병합할 수 있도록, "이 활동을
+볼 수 있는 다른 출처 목록"을 담는 필드를 `common_activities`에 추가했다 —
+`also_available_on: list[CrossSourceRef]`(`src/common/dto/common_activity.py`,
+`src/api/schemas/activity.py`의 pydantic `CrossSourceRef`도 동일 필드). 각 원소는
+`{"source": "...", "source_native_id": "...", "detail_url": "..."}` 형태다.
+
+```jsonc
+"also_available_on": [
+  { "source": "campuspick", "source_native_id": "912345", "detail_url": "https://campuspick.com/..." }
+]
+```
+
+**이번 라운드에서는 이 필드를 채우는 매칭(중복 판정) 알고리즘을 구현하지 않는다.** 같은 활동인지
+판정하는 로직(제목 유사도, 기관명, 기간 등을 이용한 매칭 규칙과 그 실행 지점)은 별도 라운드
+작업이다 — 지금은 스키마와 API 계약만 준비해둔 상태이며, 기본값은 항상 빈 리스트(`[]`)다. 기존
+11개 소스의 정규화 함수(`src/common/normalize.py`)도 이번 라운드에서는 이 필드를 채우지 않는다.
+`/activities` PUT으로 직접 값을 채워 넣는 것은 가능하다(수동 등록/테스트 용도).
+
+## `common_activities`에 통합되는 소스
+
+`normalize_item()`(`src/common/normalize.py`)에 정규화 함수가 등록된 소스만 raw 저장과 별도로
+`common_activities`에도 upsert된다. 등록되지 않은 소스는 raw에만 남고 자동 스킵된다. 현재 11개
+소스 전부 등록돼 있다(job인 saramin/jobkorea 포함 — `category="job"`). saramin/jobkorea는
+judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadline` 원본 문자열만 raw에
+저장하므로, `normalize_item()`이 그 값을 받아 기간을 판정한다. `common_activities`에는
+`period_basis`를 제외한 4개 필드(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
+채운다 — 다른 9개 소스도 이 4개만 복사하므로 소스 전체가 같은 필드 집합을 유지한다
+(`period_basis`는 raw 컬렉션에만 남는 판정 근거 메모).
+
+## 소스별 raw DTO와 마찬가지로, common_activities도 `CommonActivity` 타입이 유일 진실이다
+
+`src/common/dto/common_activity.py`의 `CommonActivity` dataclass가 `common_activities` 문서
+구조의 유일 진실이다 — `src/api/schemas/activity.py`의 pydantic 모델(`ActivityBase` 등)은 이
+dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을 독립적으로 정의하지 않는다. 두 정의가
+어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로 자동 검증한다
+(raw DTO와 `RAW_DTO_MAP`/`RAW_ID_FIELDS`의 관계를 `test_raw_dto_registry.py`가 검증하는 것과 동일한
+패턴). `ActivityRepository.find_many_typed()`/`find_by_id_typed()`가 저장된 dict를 이 dataclass로
+복원해 반환한다(`RawRepository.find_many_typed()`와 동일한 패턴).
+
+```python
+# src/common/dto/common_activity.py
+@dataclass
+class CommonActivity:
+    title: str | None
+    source: str
+    source_native_id: str
+    category: str
+    detail_url: str | None
+    summary: str | None
+    period_status: str
+    period_start: str | None
+    period_end: str | None
+    raw_period_text: str | None
+    first_collected_at: datetime
+    last_seen_at: datetime
+```
+
+## `common_activities` 필드 예시
+
+```jsonc
+{
+  "_id": "ObjectId(...)",
+  "title": "2026 대학생 아이디어 공모전",     // 활동/공고 이름 (공통 필드 ①)
+  "source": "linkareer",                       // 데이터 출처 (공통 필드 ④)
+  "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
+  "category": "contest",                        // "contest" | "government-policy" | "job" | "activity"
+  "detail_url": "https://www.linkareer.com/activity/912345",
+  "summary": "OO대학교",                        // 내용 요약 (공통 필드 ③)
+  "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
+  "period_start": null,
+  "period_end": "2026-09-30",
+  "raw_period_text": null,
+  "first_collected_at": "2026-08-24T10:00:00Z", // 이 문서가 처음 저장된 시각(재수집돼도 안 바뀜)
+  "last_seen_at": "2026-08-24T10:00:00Z",       // 가장 최근에 이 문서가 (재)확인된 시각
+  "also_available_on": []                        // 교차 출처 목록(매칭 로직 없어 기본 빈 리스트, 아래 절 참고)
+}
+```
+
+## `raw_<source>` 필드 예시(사이트 그대로 + 최소 메타)
+
+```jsonc
+// raw_bokjiro 컬렉션 문서 하나
+{
+  "_id": "ObjectId(...)",
+  "service_id": "WLF00000123",                 // 사이트 원본 ID(원본 타입 그대로 보존 가능)
+  "source_native_id": "WLF00000123",             // 인덱스용으로 문자열 사본을 추가로 저장
+  "title": "...", "department": "...", "target_detail": "...",  // 이하 원본 필드 전부 그대로
+  "period_status": "ongoing", "period_start": null, "period_end": "2026-09-30",
+  "first_collected_at": "2026-08-24T10:00:00Z",
+  "last_seen_at": "2026-08-24T10:00:00Z"
+}
+```
+
+## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
+
+collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계 트래픽 규모에서 async 도입 이득이
+크지 않다고 판단해 **pymongo(동기)**로 확정했다. FastAPI는 동기 엔드포인트를 자동으로
+threadpool에서 실행하므로 이벤트 루프를 막지 않는다. 트래픽이 늘어 async 전환이 필요해지면
+`src/api/core/db.py` 한 파일만 motor로 교체하면 된다 — 다른 레이어는 `get_db()` 인터페이스만
+알고 있어 교체 영향이 이 파일 안에 갇힌다(`layer-responsibilities.md` 참고).
+
+## 인덱스 생성 시점 · MongoDB가 아직 안 떠 있을 때
+
+앱(`src/api/main.py`)의 `lifespan` 시작 시 `ensure_indexes()`를 1회 호출한다. `scripts/run_collectors.py`도
+독립 실행 시 자체적으로 `ensure_indexes()`를 호출한다(API 서버가 먼저 안 떠 있어도 인덱스가 보장됨).
+
+**MongoDB가 아직 기동되지 않은 상태에서 API 서버를 먼저 띄워도 서버 자체는 정상 기동한다** —
+`ensure_indexes()` 실패를 `lifespan`이 잡아 경고 로그만 남기고 계속 진행한다(`/health`는 200,
+DB가 필요한 `/activities`만 500으로 응답). `pymongo`의 기본 서버 선택 타임아웃(30초)도
+`MONGODB_SERVER_SELECTION_TIMEOUT_MS`(기본 5000ms, `.env.example` 참고)로 줄여, DB 요청이 실패할 때
+30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 자세한 예외/로깅 처리는
+[`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.

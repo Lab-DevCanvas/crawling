@@ -1,0 +1,615 @@
+{
+  "date": "2026-08-26",
+  "count": 20,
+  "items": [
+    {
+      "source": "linkareer",
+      "activity_id": "345769",
+      "title": "제3회 STEP 학습 우수사례 공모전",
+      "organization": "한국기술교육대학교 온라인평생교육원",
+      "detail_url": "https://linkareer.com/activity/345769",
+      "view_count": 38,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-09-20",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "기타"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "한국기술교육대학교 온라인평생교육원",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345764",
+      "title": "2026 농어촌 기본소득 숏폼 공모전_9월 안내",
+      "organization": "농림축산식품부/농림수산식품교육문화정보원",
+      "detail_url": "https://linkareer.com/activity/345764",
+      "view_count": 28,
+      "period_status": "ongoing",
+      "period_start": "2026-09-01",
+      "period_end": "2026-09-20",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "농림축산식품부/농림수산식품교육문화정보원",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345760",
+      "title": "제3회 ICN 26영화제 X 29초영화제",
+      "organization": "29초영화제사무국",
+      "detail_url": "https://linkareer.com/activity/345760",
+      "view_count": 54,
+      "period_status": "ongoing",
+      "period_start": "2026-08-25",
+      "period_end": "2026-10-07",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "해외연수, 전시기회"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "29초영화제사무국",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345757",
+      "title": "2026년 제3회 미시령터널 SNS 공모전",
+      "organization": "미시령동서관통도로",
+      "detail_url": "https://linkareer.com/activity/345757",
+      "view_count": 18,
+      "period_status": "ongoing",
+      "period_start": "2026-08-25",
+      "period_end": "2026-10-31",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "링커리어",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345707",
+      "title": "[한성대학교 방송국 HBS] 제36회 방송제 참가자 모집 안내",
+      "organization": "한성대학교 방송국 HBS",
+      "detail_url": "https://linkareer.com/activity/345707",
+      "view_count": 22,
+      "period_status": "ongoing",
+      "period_start": "2026-08-21",
+      "period_end": "2026-10-31",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어",
+        "문학/시나리오"
+      ],
+      "targets": [
+        "대학생"
+      ],
+      "benefits": [
+        "기타",
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "정은서",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345693",
+      "title": "2026년 경기교통공사 ESG 사진 공모전",
+      "organization": "경기교통공사",
+      "detail_url": "https://linkareer.com/activity/345693",
+      "view_count": 37,
+      "period_status": "ongoing",
+      "period_start": "2026-08-18",
+      "period_end": "2026-09-04",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "링커리어",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345668",
+      "title": "서울YWCA 특별후원음악회 소문내고 네이버페이 받자!",
+      "organization": "사단법인 서울YWCA",
+      "detail_url": "https://linkareer.com/activity/345668",
+      "view_count": 15,
+      "period_status": "ongoing",
+      "period_start": "2026-08-26",
+      "period_end": "2026-09-16",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기타"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "기타"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "김수아",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345636",
+      "title": "[ABC-FSC] 에어-비트 시티 건축디자인 공모전",
+      "organization": "에어-비트 시티 미래전략위원회",
+      "detail_url": "https://linkareer.com/activity/345636",
+      "view_count": 56,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-11-20",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "건축/건설/인테리어"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://airbeatcity.com/contest",
+      "manager_name": "링커리어",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345635",
+      "title": "2026년 부산교통공사 AI 이미지 공모전",
+      "organization": "부산교통공사",
+      "detail_url": "https://linkareer.com/activity/345635",
+      "view_count": 138,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-09-13",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC",
+        "디자인/순수미술/공예"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.humetro.busan.kr/homepage/default/board/view.do?board_no=2608BL0J20&c_page=1&conf_no=80&geulmeori&keyword&menu_no=1001040101&search_key&utm_source=chatgpt.com",
+      "manager_name": "링커리어",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345633",
+      "title": "제8회 통계지리정보서비스(SGIS) 활용 우수사례 공모전",
+      "organization": "국가데이터처",
+      "detail_url": "https://linkareer.com/activity/345633",
+      "view_count": 64,
+      "period_status": "ongoing",
+      "period_start": "2026-09-01",
+      "period_end": "2026-09-30",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://sgis.mods.go.kr/",
+      "manager_name": "링커리어",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345630",
+      "title": "[정읍시] 서남권 소아외래진료센터 및 어린이전용병동 shorts 영상 공모전",
+      "organization": "전북특별자치도 감염병관리지원단",
+      "detail_url": "https://linkareer.com/activity/345630",
+      "view_count": 27,
+      "period_status": "ongoing",
+      "period_start": "2026-08-18",
+      "period_end": "2026-09-20",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.jcid.or.kr/",
+      "manager_name": "전북특별자치도 감염병관리지원단",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345628",
+      "title": "[농촌진흥청] 2026 농업·농촌 스토리텔링 콘텐츠 공모전",
+      "organization": "농촌진흥청",
+      "detail_url": "https://linkareer.com/activity/345628",
+      "view_count": 64,
+      "period_status": "ongoing",
+      "period_start": "2026-08-25",
+      "period_end": "2026-10-14",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "문학/시나리오",
+        "캐릭터/만화/게임"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.rda.go.kr/main/mainPage.do",
+      "manager_name": "농촌진흥청",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345548",
+      "title": "2026 항공우주논문상 공모전",
+      "organization": "한국항공우주산업",
+      "detail_url": "https://linkareer.com/activity/345548",
+      "view_count": 82,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-09-24",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "학술"
+      ],
+      "targets": [
+        "대학생"
+      ],
+      "benefits": [
+        "입사시 가산점",
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.koreaaero.com/KO/",
+      "manager_name": "이정희",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345495",
+      "title": "사주핑 X 레몬사운드 개운송 공모전",
+      "organization": "(주)원테라피",
+      "detail_url": "https://linkareer.com/activity/345495",
+      "view_count": 45,
+      "period_status": "ongoing",
+      "period_start": "2026-08-25",
+      "period_end": "2026-09-23",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "예체능/패션"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "실제상용화"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://sajuping.ai",
+      "manager_name": "오승아",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345489",
+      "title": "2026 문화다양성 AI 영상 콘텐츠 공모전",
+      "organization": "주식회사 앤다",
+      "detail_url": "https://linkareer.com/activity/345489",
+      "view_count": 74,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-09-21",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어",
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "기타",
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "공모전 사무국",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345472",
+      "title": "청소년이 만드는 재단 캐릭터 AI영상 공모전",
+      "organization": "(재)순천문화재단",
+      "detail_url": "https://linkareer.com/activity/345472",
+      "view_count": 31,
+      "period_status": "ongoing",
+      "period_start": "2026-08-03",
+      "period_end": "2026-09-03",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC",
+        "디자인/순수미술/공예"
+      ],
+      "targets": [
+        "청소년"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.cfsc.or.kr/contents/open/open0101.asp?bseq=1&cat=-1&sk=&sv=&yy=2026&page=1&mode=view&aseq=4061",
+      "manager_name": "박현우",
+      "manager_email": "phw0487@cfsc.or.kr",
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345450",
+      "title": "[한국건강가정진흥원] 2026년 다양한 가족 인식개선 공모전 | 공모기간 연장",
+      "organization": "한국건강가정진흥원",
+      "detail_url": "https://linkareer.com/activity/345450",
+      "view_count": 41,
+      "period_status": "ongoing",
+      "period_start": "2026-07-27",
+      "period_end": "2026-09-13",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "사진/영상/UCC"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "기타"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "유정화",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345421",
+      "title": "KITA 80주년 기념 「청소년 무역/창업/정책제안 발표대회」",
+      "organization": "한국청소년동아리연맹",
+      "detail_url": "https://linkareer.com/activity/345421",
+      "view_count": 89,
+      "period_status": "ongoing",
+      "period_start": "2026-08-25",
+      "period_end": "2026-09-30",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기획/아이디어",
+        "창업"
+      ],
+      "targets": [
+        "청소년"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "https://www.kyca.net",
+      "manager_name": "김산하",
+      "manager_email": "kyca04@daum.net",
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345404",
+      "title": "2026 채용문화 우수기업 어워즈 참가기업 모집",
+      "organization": "코이스",
+      "detail_url": "https://linkareer.com/activity/345404",
+      "view_count": 42,
+      "period_status": "ongoing",
+      "period_start": "2026-08-24",
+      "period_end": "2026-09-30",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "기타"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "기타"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": null,
+      "manager_name": "코이스",
+      "manager_email": null,
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    },
+    {
+      "source": "linkareer",
+      "activity_id": "345361",
+      "title": "제6회 장애인 구강건강인식개선 캠페인 「Smile Slogan! 모두의 미소를 위한 한 줄 슬로건」공모전",
+      "organization": "스마일재단",
+      "detail_url": "https://linkareer.com/activity/345361",
+      "view_count": 118,
+      "period_status": "ongoing",
+      "period_start": "2026-05-29",
+      "period_end": "2026-09-30",
+      "period_basis": "end_date",
+      "raw_period_text": null,
+      "categories": [
+        "네이밍/슬로건"
+      ],
+      "targets": [
+        "대상 제한 없음"
+      ],
+      "benefits": [
+        "상장 수여"
+      ],
+      "regions": null,
+      "recruit_scale": "0",
+      "homepage_url": "http://smilefund.org/community_01.html?query=view&page=1&table=LimBo&botype=LIS_B04_01&page_num=10&bid=7726",
+      "manager_name": "김지선",
+      "manager_email": "smilefund03@naver.com",
+      "manager_phone": null,
+      "activity_start_at": null,
+      "activity_end_at": null
+    }
+  ]
+}

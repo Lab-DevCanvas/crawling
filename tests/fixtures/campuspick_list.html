@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <script src="https://www.googletagmanager.com/gtag/js?id=G-GHX2SCRQS8" async></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag() {
+  dataLayer.push(arguments);
+}
+gtag('js', new Date());
+gtag('config', 'G-GHX2SCRQS8', {send_page_view: false});
+</script><script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window,document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','833100809845275');
+fbq('track','PageView');
+</script><script>
+window.Campuspick = {
+  goBack: function (refresh) {
+    if (typeof window.CampuspickWebview !== 'undefined') {
+      window.CampuspickWebview.close(refresh);
+    } else {
+      history.go(-1);
+    }
+  },
+  goLink: function (url, isExportable) {
+    var isInternalLink = (url[0] === '/');
+    if (isInternalLink) {
+      url = location.origin + url;
+    }
+    if (isExportable === undefined) {
+      isExportable = !isInternalLink;
+    }
+    if (typeof window.CampuspickWebview !== 'undefined') {
+      window.CampuspickWebview.open(url, isExportable);
+    } else {
+      if (isExportable) {
+        window.open(url, '_blank');
+      } else {
+        location.href = url;
+      }
+    }
+  },
+  isApp: function () {
+    return typeof window.CampuspickWebview !== 'undefined';
+  },
+  openChat(params) {
+    var paramsJson = JSON.stringify(params);
+    if (typeof window.CampuspickWebview !== 'undefined' && window.CampuspickWebview.openChat) {
+      window.CampuspickWebview.openChat(paramsJson);
+    } else {
+      window.location.href = 'CampuspickWebview://openChat?params=' + encodeURIComponent(paramsJson);
+    }
+  },
+  openToApp(data) {
+    if (
+      window.webkit !== undefined &&
+      window.webkit.messageHandlers !== undefined &&
+      window.webkit.messageHandlers.campuspickHomeWebInterface !== undefined
+    ) { // iOS
+      window.webkit.messageHandlers.campuspickHomeWebInterface.postMessage({
+        action: 'openToApp',
+        ...data
+      });
+    } else if (window.CampuspickHomeWebInterface) { // Android
+      window.CampuspickHomeWebInterface.openToApp(JSON.stringify(data));
+    }
+  }
+};
+</script>
+    <meta charset="utf-8">
+    <meta name="referrer" content="origin">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="google-site-verification" content="l_bpc8htkSqBgQBQBV-2Wn01hauHyFyxO9-sUML1bac">
+    <meta name="google-site-verification" content="J7SDet0ynsnbUd8dAMg2sA-xEPw1YmWCgvR5cn_Ibq8" />
+    <meta name="naver-site-verification" content="c24ea6d1a8799a59c80f6a53f837954d5b253d7a">
+    <meta name="theme-color" content="#1dcdff">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&display=swap" rel="stylesheet">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="에브리커리어(캠퍼스픽)">
+    <meta property="og:url" content="https://www.campuspick.com/contest">
+    <link rel="canonical" href="https://www.campuspick.com/contest">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="robots" content="max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <title>대학생 공모전 | 에브리커리어</title><meta data-vue-meta="ssr" property="og:title" content="대학생 공모전 | 에브리커리어"><meta data-vue-meta="ssr" name="description" content="최신 대학생 공모전·콘테스트 모집 공고 모음. 디자인·마케팅·아이디어·창업·IT 공모전부터 상금·수상혜택까지 실시간으로 비교하고 함께할 팀원도 모집해보세요."><meta data-vue-meta="ssr" property="og:description" content="최신 대학생 공모전·콘테스트 모집 공고 모음. 디자인·마케팅·아이디어·창업·IT 공모전부터 상금·수상혜택까지 실시간으로 비교하고 함께할 팀원도 모집해보세요."><meta data-vue-meta="ssr" name="keywords" content="공모전, 대학생 공모전, 공모전 사이트, 대외활동 공모전, 디자인 공모전, 마케팅 공모전"><meta data-vue-meta="ssr" property="og:image" content="https://www.campuspick.com/images/og_image.png"><meta data-vue-meta="ssr" property="og:image:width" content="1200"><meta data-vue-meta="ssr" property="og:image:height" content="630"><link data-vue-meta="ssr" rel="preload" href="/css/c07a662d99948b1bb3ea.css" as="style"><link data-vue-meta="ssr" rel="preload" href="/js/740556a7ac48888a06ac.js" as="script"><link data-vue-meta="ssr" rel="preload" href="/css/9e258e611dca4dc5bab3.css" as="style"><link data-vue-meta="ssr" rel="preload" href="/js/5389af0cfeb09a3b3d09.js" as="script"><link data-vue-meta="ssr" rel="stylesheet" href="/css/3a97c58a8ac168d0aee2.css"><script data-vue-meta="ssr" src="/js/8b2b1faf6108994163f0.js" defer></script><script data-vue-meta="ssr" src="/js/8280abe524801ab74efd.js" defer></script><script data-vue-meta="ssr" src="/js/d9ac154888a841a0d2c1.js" defer></script><script data-vue-meta="ssr" src="/js/f515744380e34e20c1c9.js" defer></script><script data-vue-meta="ssr" src="/js/bc0af21088ec281c599d.js" defer></script><script data-vue-meta="ssr" src="/js/d1509906bb701fdda760.js" defer></script><script data-vue-meta="ssr" src="/js/434b21d4d7928e20409f.js" defer></script><script data-vue-meta="ssr" src="/js/0d383d28679f61d6bbc6.js" defer></script><script data-vue-meta="ssr" src="/js/4948d168c8bb3252ccc6.js" defer></script>
+  </head>
+  <body>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"공모전","item":"https://www.campuspick.com/contest"}]}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"공모전 모집 공고","itemListElement":[{"@type":"ListItem","position":1,"url":"https://www.campuspick.com/contest/view?id=35790","name":"2026년 지속가능발전 숏폼 영상 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787704523740130_thumb.jpg"},{"@type":"ListItem","position":2,"url":"https://www.campuspick.com/contest/view?id=35789","name":"제8회 통계지리정보서비스(SGIS) 활용 우수사례 공모전 개최","image":"https://cf-tabs-image.campuspick.com/activity/1787697099355796_thumb.jpg"},{"@type":"ListItem","position":3,"url":"https://www.campuspick.com/contest/view?id=35787","name":"2026 문화다양성 AI 영상 콘텐츠 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787663447320713_thumb.jpg"},{"@type":"ListItem","position":4,"url":"https://www.campuspick.com/contest/view?id=35785","name":"사주핑 X 레몬사운드 개운송 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787655449514509_thumb.jpg"},{"@type":"ListItem","position":5,"url":"https://www.campuspick.com/contest/view?id=35766","name":"[2026 (주)티니어] 날씨요괴단 모여라! 숏폼 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787623186508349_thumb.jpg"},{"@type":"ListItem","position":6,"url":"https://www.campuspick.com/contest/view?id=35754","name":"[신라아이파크면세점] 용산 히든 스팟 영상·사진 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787564962993735_thumb.jpg"},{"@type":"ListItem","position":7,"url":"https://www.campuspick.com/contest/view?id=35750","name":"2026년 새만금 풍경화 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787561213425299_thumb.jpg"},{"@type":"ListItem","position":8,"url":"https://www.campuspick.com/contest/view?id=35744","name":"2026 한국관광 데이터랩 활용 경진대회","image":"https://cf-tabs-image.campuspick.com/activity/1787555745738582_thumb.jpg"},{"@type":"ListItem","position":9,"url":"https://www.campuspick.com/contest/view?id=35737","name":"2026 엔지니어링산업 웹툰 기획 스토리 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787544346258680_thumb.jpg"},{"@type":"ListItem","position":10,"url":"https://www.campuspick.com/contest/view?id=35733","name":"[강남아이즈] 사진공모전 with. Kiaf 2026 (~9/6)","image":"https://cf-tabs-image.campuspick.com/activity/1787534335929877_thumb.jpg"},{"@type":"ListItem","position":11,"url":"https://www.campuspick.com/contest/view?id=35732","name":"한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)","image":"https://cf-tabs-image.campuspick.com/activity/1787533526418463_thumb.jpg"},{"@type":"ListItem","position":12,"url":"https://www.campuspick.com/contest/view?id=35729","name":"동래구 도시이미지 일러스트 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787487152020122_thumb.jpg"},{"@type":"ListItem","position":13,"url":"https://www.campuspick.com/contest/view?id=35721","name":"「발한을 담길」 미디어아트 영상 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787293573884187_thumb.jpg"},{"@type":"ListItem","position":14,"url":"https://www.campuspick.com/contest/view?id=35720","name":"전국 대학생 애기애타 숙의토론대회","image":"https://cf-tabs-image.campuspick.com/activity/1787293045866383_thumb.jpg"},{"@type":"ListItem","position":15,"url":"https://www.campuspick.com/contest/view?id=35709","name":"제6회 그린리모델링 챌린지 온라인 콘텐츠 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787286566352998_thumb.jpg"},{"@type":"ListItem","position":16,"url":"https://www.campuspick.com/contest/view?id=35706","name":"제14회 예당국제공연예술제 - 물빛 버스킹 페스타 공연자 모집","image":"https://cf-tabs-image.campuspick.com/activity/1787278026118948_thumb.jpg"},{"@type":"ListItem","position":17,"url":"https://www.campuspick.com/contest/view?id=35696","name":"[한국양성평등교육진흥원] 2026 성별균형 홍보 콘텐츠 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787213459498183_thumb.jpg"},{"@type":"ListItem","position":18,"url":"https://www.campuspick.com/contest/view?id=35694","name":"「제6회 그린리모델링 챌린지」 대학생 해커톤","image":"https://cf-tabs-image.campuspick.com/activity/1787210888324425_thumb.jpg"},{"@type":"ListItem","position":19,"url":"https://www.campuspick.com/contest/view?id=35691","name":"[국립수산물품질관리원] 수산물 인증품 활용 간편·일상요리 경연대회 공모","image":"https://cf-tabs-image.campuspick.com/activity/1787208392926493_thumb.jpg"},{"@type":"ListItem","position":20,"url":"https://www.campuspick.com/contest/view?id=35685","name":"2026 기본사회위원회 정책 아이디어 공모","image":"https://cf-tabs-image.campuspick.com/activity/1787203953361425_thumb.jpg"},{"@type":"ListItem","position":21,"url":"https://www.campuspick.com/contest/view?id=35683","name":"제2회 구몬학습 창작 문학 공모전 with 현대자동차그룹","image":"https://cf-tabs-image.campuspick.com/activity/178720189855258_thumb.jpg"},{"@type":"ListItem","position":22,"url":"https://www.campuspick.com/contest/view?id=35682","name":"제 1회 AI금융빅데이터플랫폼 소비데이터 활용 분석·아이디어 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787201078314720_thumb.jpg"},{"@type":"ListItem","position":23,"url":"https://www.campuspick.com/contest/view?id=35671","name":"제1회 5대강 사진 공모전","image":"https://cf-tabs-image.campuspick.com/activity/1787186754533849_thumb.jpg"},{"@type":"ListItem","position":24,"url":"https://www.campuspick.com/contest/view?id=35662","name":"2026 AI·디지털 네이티브 토론대회","image":"https://cf-tabs-image.campuspick.com/activity/1787120573755772_thumb.jpg"}]}</script>
+    <div id="seo-fallback" hidden><section><h2>공모전 모집 공고</h2><ul><li><a href="/contest/view?id=35790"><img src="https://cf-tabs-image.campuspick.com/activity/1787704523740130_thumb.jpg" alt="2026년 지속가능발전 숏폼 영상 공모전" loading="lazy" width="280" height="200"><h3>2026년 지속가능발전 숏폼 영상 공모전</h3><p>국무조정실</p></a></li><li><a href="/contest/view?id=35789"><img src="https://cf-tabs-image.campuspick.com/activity/1787697099355796_thumb.jpg" alt="제8회 통계지리정보서비스(SGIS) 활용 우수사례 공모전 개최" loading="lazy" width="280" height="200"><h3>제8회 통계지리정보서비스(SGIS) 활용 우수사례 공모전 개최</h3><p>국가데이터처</p></a></li><li><a href="/contest/view?id=35787"><img src="https://cf-tabs-image.campuspick.com/activity/1787663447320713_thumb.jpg" alt="2026 문화다양성 AI 영상 콘텐츠 공모전" loading="lazy" width="280" height="200"><h3>2026 문화다양성 AI 영상 콘텐츠 공모전</h3><p>문화체육관광부</p></a></li><li><a href="/contest/view?id=35785"><img src="https://cf-tabs-image.campuspick.com/activity/1787655449514509_thumb.jpg" alt="사주핑 X 레몬사운드 개운송 공모전" loading="lazy" width="280" height="200"><h3>사주핑 X 레몬사운드 개운송 공모전</h3><p>(주)원테라피</p></a></li><li><a href="/contest/view?id=35766"><img src="https://cf-tabs-image.campuspick.com/activity/1787623186508349_thumb.jpg" alt="[2026 (주)티니어] 날씨요괴단 모여라! 숏폼 공모전" loading="lazy" width="280" height="200"><h3>[2026 (주)티니어] 날씨요괴단 모여라! 숏폼 공모전</h3><p>(주)티니어</p></a></li><li><a href="/contest/view?id=35754"><img src="https://cf-tabs-image.campuspick.com/activity/1787564962993735_thumb.jpg" alt="[신라아이파크면세점] 용산 히든 스팟 영상·사진 공모전" loading="lazy" width="280" height="200"><h3>[신라아이파크면세점] 용산 히든 스팟 영상·사진 공모전</h3><p>신라아이파크면세점</p></a></li><li><a href="/contest/view?id=35750"><img src="https://cf-tabs-image.campuspick.com/activity/1787561213425299_thumb.jpg" alt="2026년 새만금 풍경화 공모전" loading="lazy" width="280" height="200"><h3>2026년 새만금 풍경화 공모전</h3><p>전북지방환경청</p></a></li><li><a href="/contest/view?id=35744"><img src="https://cf-tabs-image.campuspick.com/activity/1787555745738582_thumb.jpg" alt="2026 한국관광 데이터랩 활용 경진대회" loading="lazy" width="280" height="200"><h3>2026 한국관광 데이터랩 활용 경진대회</h3><p>한국관관공사, 한국관광데이터랩</p></a></li><li><a href="/contest/view?id=35737"><img src="https://cf-tabs-image.campuspick.com/activity/1787544346258680_thumb.jpg" alt="2026 엔지니어링산업 웹툰 기획 스토리 공모전" loading="lazy" width="280" height="200"><h3>2026 엔지니어링산업 웹툰 기획 스토리 공모전</h3><p>한국엔지니어링협회</p></a></li><li><a href="/contest/view?id=35733"><img src="https://cf-tabs-image.campuspick.com/activity/1787534335929877_thumb.jpg" alt="[강남아이즈] 사진공모전 with. Kiaf 2026 (~9/6)" loading="lazy" width="280" height="200"><h3>[강남아이즈] 사진공모전 with. Kiaf 2026 (~9/6)</h3><p>강남아이즈 민관합동협의회</p></a></li><li><a href="/contest/view?id=35732"><img src="https://cf-tabs-image.campuspick.com/activity/1787533526418463_thumb.jpg" alt="한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)" loading="lazy" width="280" height="200"><h3>한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)</h3><p>한국정보통신기술협회</p></a></li><li><a href="/contest/view?id=35729"><img src="https://cf-tabs-image.campuspick.com/activity/1787487152020122_thumb.jpg" alt="동래구 도시이미지 일러스트 공모전" loading="lazy" width="280" height="200"><h3>동래구 도시이미지 일러스트 공모전</h3><p>부산광역시 동래구청</p></a></li><li><a href="/contest/view?id=35721"><img src="https://cf-tabs-image.campuspick.com/activity/1787293573884187_thumb.jpg" alt="「발한을 담길」 미디어아트 영상 공모전" loading="lazy" width="280" height="200"><h3>「발한을 담길」 미디어아트 영상 공모전</h3><p>동해시</p></a></li><li><a href="/contest/view?id=35720"><img src="https://cf-tabs-image.campuspick.com/activity/1787293045866383_thumb.jpg" alt="전국 대학생 애기애타 숙의토론대회" loading="lazy" width="280" height="200"><h3>전국 대학생 애기애타 숙의토론대회</h3><p>흥사단</p></a></li><li><a href="/contest/view?id=35709"><img src="https://cf-tabs-image.campuspick.com/activity/1787286566352998_thumb.jpg" alt="제6회 그린리모델링 챌린지 온라인 콘텐츠 공모전" loading="lazy" width="280" height="200"><h3>제6회 그린리모델링 챌린지 온라인 콘텐츠 공모전</h3><p>국토교통부</p></a></li><li><a href="/contest/view?id=35706"><img src="https://cf-tabs-image.campuspick.com/activity/1787278026118948_thumb.jpg" alt="제14회 예당국제공연예술제 - 물빛 버스킹 페스타 공연자 모집" loading="lazy" width="280" height="200"><h3>제14회 예당국제공연예술제 - 물빛 버스킹 페스타 공연자 모집</h3><p>(사)한국연극협회 예산지부</p></a></li><li><a href="/contest/view?id=35696"><img src="https://cf-tabs-image.campuspick.com/activity/1787213459498183_thumb.jpg" alt="[한국양성평등교육진흥원] 2026 성별균형 홍보 콘텐츠 공모전" loading="lazy" width="280" height="200"><h3>[한국양성평등교육진흥원] 2026 성별균형 홍보 콘텐츠 공모전</h3><p>한국양성평등교육진흥원</p></a></li><li><a href="/contest/view?id=35694"><img src="https://cf-tabs-image.campuspick.com/activity/1787210888324425_thumb.jpg" alt="「제6회 그린리모델링 챌린지」 대학생 해커톤" loading="lazy" width="280" height="200"><h3>「제6회 그린리모델링 챌린지」 대학생 해커톤</h3><p>국토교통부</p></a></li><li><a href="/contest/view?id=35691"><img src="https://cf-tabs-image.campuspick.com/activity/1787208392926493_thumb.jpg" alt="[국립수산물품질관리원] 수산물 인증품 활용 간편·일상요리 경연대회 공모" loading="lazy" width="280" height="200"><h3>[국립수산물품질관리원] 수산물 인증품 활용 간편·일상요리 경연대회 공모</h3><p>국립수산물품질관리원</p></a></li><li><a href="/contest/view?id=35685"><img src="https://cf-tabs-image.campuspick.com/activity/1787203953361425_thumb.jpg" alt="2026 기본사회위원회 정책 아이디어 공모" loading="lazy" width="280" height="200"><h3>2026 기본사회위원회 정책 아이디어 공모</h3><p>기본사회위원회</p></a></li><li><a href="/contest/view?id=35683"><img src="https://cf-tabs-image.campuspick.com/activity/178720189855258_thumb.jpg" alt="제2회 구몬학습 창작 문학 공모전 with 현대자동차그룹" loading="lazy" width="280" height="200"><h3>제2회 구몬학습 창작 문학 공모전 with 현대자동차그룹</h3><p>(주)교원구몬</p></a></li><li><a href="/contest/view?id=35682"><img src="https://cf-tabs-image.campuspick.com/activity/1787201078314720_thumb.jpg" alt="제 1회 AI금융빅데이터플랫폼 소비데이터 활용 분석·아이디어 공모전" loading="lazy" width="280" height="200"><h3>제 1회 AI금융빅데이터플랫폼 소비데이터 활용 분석·아이디어 공모전</h3><p>비씨카드</p></a></li><li><a href="/contest/view?id=35671"><img src="https://cf-tabs-image.campuspick.com/activity/1787186754533849_thumb.jpg" alt="제1회 5대강 사진 공모전" loading="lazy" width="280" height="200"><h3>제1회 5대강 사진 공모전</h3><p>기후에너지환경부, 국립생태원</p></a></li><li><a href="/contest/view?id=35662"><img src="https://cf-tabs-image.campuspick.com/activity/1787120573755772_thumb.jpg" alt="2026 AI·디지털 네이티브 토론대회" loading="lazy" width="280" height="200"><h3>2026 AI·디지털 네이티브 토론대회</h3><p>과학기술정보통신부</p></a></li></ul></section></div>
+    <div id="app"></div>
+    <div id="bottom-popup"></div>
+    <script id="__INITIAL_STATE__" type="application/json">{"adServerUrl":"https://ad.campuspick.com","apiServerUrl":"https://api2.campuspick.com","webServerUrl":"https://www.campuspick.com","appInfo":{"appName":"","appVersion":"","osName":"","osVersion":""},"isLogged":false,"pageName":"pages/activity/index","screenName":"공모전 - 목록","sentryDSN":"https://225a8e77f4be4c4594ea218c39f4ef21@o4504002973597696.ingest.sentry.io/4504036836114432","sentryENV":"production","target":1,"targetName":"공모전","targetPath":"contest","scrapCount":0}</script>
+  </body>
+</html>

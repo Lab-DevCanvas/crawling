@@ -1,0 +1,121 @@
+"""
+src/common/normalize.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 + job(사람인/잡코리아) 2개
+소스의 정규화 매핑이 common_activities 고정 필드(title/source/source_native_id/category/
+detail_url/summary/period_*)를 빠짐없이 채우는지 확인한다. 기존 6개 소스(bokjiro 등)의 매핑은
+이미 API 레이어 테스트(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 다루지 않는다.
+"""
+
+from src.common.normalize import normalize_item
+
+
+def test_linkareer_activity_maps_to_activity_category():
+    raw = {
+        "source": "linkareer_activity",
+        "sub_category": "activity",
+        "activity_id": "345069",
+        "title": "서포터즈 모집",
+        "organization": "LG전자",
+        "detail_url": "https://linkareer.com/activity/345069",
+        "period_status": "ongoing",
+        "period_start": None,
+        "period_end": "2026-09-14",
+        "raw_period_text": None,
+    }
+    result = normalize_item("linkareer_activity", raw)
+    assert result["category"] == "activity"
+    assert result["source"] == "linkareer_activity"
+    assert result["source_native_id"] == "345069"
+    assert result["summary"] == "LG전자"
+
+
+def test_campuspick_activity_maps_to_activity_category():
+    raw = {
+        "activity_id": "35726",
+        "title": "청년정책연구단",
+        "organization": "송파구청",
+        "detail_url": "https://www.campuspick.com/activity/view?id=35726",
+        "detail_text": "설명 전문",
+        "period_status": "ongoing",
+        "period_start": "2026-08-19",
+        "period_end": "2026-08-31",
+        "raw_period_text": None,
+    }
+    result = normalize_item("campuspick_activity", raw)
+    assert result["category"] == "activity"
+    assert result["source_native_id"] == "35726"
+    assert result["summary"] == "설명 전문"
+
+
+def test_allforyoung_maps_to_activity_category():
+    raw = {
+        "post_id": "86641",
+        "title": "동아리 모집",
+        "organization": "리셋드로잉",
+        "detail_url": "https://www.allforyoung.com/posts/86641",
+        "description": "설명",
+        "period_status": "ongoing",
+        "period_start": "2026-08-24",
+        "period_end": "2026-11-24",
+        "raw_period_text": None,
+    }
+    result = normalize_item("allforyoung", raw)
+    assert result["category"] == "activity"
+    assert result["source_native_id"] == "86641"
+    assert result["summary"] == "설명"
+
+
+def test_saramin_maps_to_job_category_and_judges_period_from_dates():
+    raw = {
+        "source": "saramin",
+        "source_job_id": "12345",
+        "company": "테스트기업",
+        "title": "백엔드 개발자 채용",
+        "start_date": "2026-08-01",
+        "deadline": "2026-09-30",
+        "detail_url": "https://saramin.co.kr/12345",
+    }
+    result = normalize_item("saramin", raw)
+    assert result["category"] == "job"
+    assert result["source_native_id"] == "12345"
+    assert result["summary"] == "테스트기업"
+    assert result["period_status"] == "ongoing"
+    assert result["period_end"] == "2026-09-30"
+
+
+def test_jobkorea_maps_to_job_category():
+    raw = {
+        "source": "jobkorea",
+        "source_job_id": "67890",
+        "company": "테스트기업2",
+        "title": "프론트엔드 개발자 채용",
+        "start_date": None,
+        "deadline": None,
+        "detail_url": "https://jobkorea.co.kr/67890",
+    }
+    result = normalize_item("jobkorea", raw)
+    assert result["category"] == "job"
+    assert result["source_native_id"] == "67890"
+    # deadline이 없으면 judge_period()가 unknown으로 판정(파싱 실패/필드 없음 케이스 — period.py 참고)
+    assert result["period_status"] == "unknown"
+
+
+def test_saramin_upcoming_when_only_future_start_date():
+    raw = {
+        "source": "saramin",
+        "source_job_id": "11111",
+        "company": "테스트기업3",
+        "title": "채용예정",
+        "start_date": "2099-01-01",
+        "deadline": None,
+        "detail_url": "https://saramin.co.kr/11111",
+    }
+    result = normalize_item("saramin", raw)
+    assert result["period_status"] == "upcoming"
+
+
+def test_saramin_jobkorea_common_fields_match_other_sources():
+    """common_activities에 저장되는 필드 집합이 다른 소스와 같은지 확인한다 — judge_period()가
+    반환하는 period_basis는 다른 정규화 함수들처럼 제외돼야 한다(src/common/normalize.py 참고)."""
+    raw = {"source_job_id": "1", "title": "t", "company": "c", "start_date": None, "deadline": None}
+    assert "period_basis" not in normalize_item("saramin", raw)
+    assert "period_basis" not in normalize_item("jobkorea", raw)

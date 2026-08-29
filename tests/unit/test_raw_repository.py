@@ -1,0 +1,125 @@
+"""
+RawRepository(src/common/repositories/raw_repository.py) 최소 테스트 — mongomock으로 실제 Mongo
+없이 검증한다. 역할/범위: (1) source_native_id 기준 dedup(중복 upsert 시 문서 하나만 남는지),
+(2) RAW_ID_FIELDS에 등록된 필드로 native_id를 뽑는지, (3) 등록 안 된 소스는 해시 폴백을 쓰는지.
+"""
+
+import mongomock
+import pytest
+
+from src.common.dto.raw import BokjiroRaw
+from src.common.repositories.raw_repository import RawRepository
+
+
+@pytest.fixture
+def db():
+    return mongomock.MongoClient()["test_raw_repository"]
+
+
+def test_upsert_one_uses_configured_id_field(db):
+    repo = RawRepository(db, "linkareer")  # RAW_ID_FIELDS["linkareer"] == "activity_id"
+    native_id = repo.upsert_one({"activity_id": 12345, "title": "t"})
+    assert native_id == "12345"
+
+    stored = repo.find_by_native_id("12345")
+    assert stored["title"] == "t"
+
+
+def test_upsert_one_is_idempotent(db):
+    repo = RawRepository(db, "allcon")  # RAW_ID_FIELDS["allcon"] == "contest_id"
+    repo.upsert_one({"contest_id": 1, "title": "first"})
+    repo.upsert_one({"contest_id": 1, "title": "second"})
+
+    items, total = repo.find_many()
+    assert total == 1
+    assert items[0]["title"] == "second"
+
+
+def test_upsert_falls_back_to_hash_when_source_has_no_id_field(db):
+    repo = RawRepository(db, "data_go_kr")  # RAW_ID_FIELDS["data_go_kr"] is None
+    native_id = repo.upsert_one({"title": "공모전", "detail_url": "https://x.example/1"})
+    assert len(native_id) == 16  # sha1 해시 앞 16자
+
+    # 같은 title+detail_url이면 같은 폴백 id → upsert가 새 문서를 만들지 않음
+    again = repo.upsert_one({"title": "공모전", "detail_url": "https://x.example/1"})
+    assert again == native_id
+    _, total = repo.find_many()
+    assert total == 1
+
+
+def test_upsert_many_returns_count(db):
+    repo = RawRepository(db, "linkareer_activity")
+    count = repo.upsert_many(
+        [
+            {"activity_id": 1, "title": "a"},
+            {"activity_id": 2, "title": "b"},
+        ]
+    )
+    assert count == 2
+
+
+def test_find_many_typed_returns_registered_dataclass(db):
+    """RAW_DTO_MAP에 등록된 소스는 find_many_typed()가 dict가 아니라 실제 dataclass 인스턴스를
+    반환해야 한다 — 이게 "코드/타입만 보고 raw 구조를 알 수 있다"는 요구사항의 핵심 검증 지점."""
+    repo = RawRepository(db, "bokjiro")
+    repo.upsert_one({"service_id": "WLF001", "title": "아이돌봄서비스", "department": "성평등가족부"})
+
+    items, total = repo.find_many_typed()
+    assert total == 1
+    assert len(items) == 1
+    assert isinstance(items[0], BokjiroRaw)
+    assert items[0].title == "아이돌봄서비스"
+    assert items[0].department == "성평등가족부"
+    assert items[0].summary is None  # 저장 시 없었던 필드는 dataclass에서 None으로 채워짐
+
+
+def test_find_many_typed_ignores_extra_undeclared_fields(db):
+    """사이트가 dataclass에 없는 새 필드를 내려줘도(문서에는 그대로 저장됨) 타입 복원은 깨지지 않는다
+    — dataclass가 아는 필드만 골라 쓰고 나머지는 무시한다."""
+    repo = RawRepository(db, "bokjiro")
+    repo.upsert_one({"service_id": "WLF002", "title": "t", "brand_new_field_from_site": "x"})
+
+    items, _ = repo.find_many_typed()
+    assert items[0].title == "t"
+    assert not hasattr(items[0], "brand_new_field_from_site")
+
+    raw_doc = repo.find_by_native_id("WLF002")
+    assert raw_doc["brand_new_field_from_site"] == "x"  # dict 조회에는 여전히 원본 그대로 남아있음
+
+
+def test_find_many_typed_returns_empty_for_unregistered_source(db):
+    """RAW_DTO_MAP에 아직 등록 안 된 신규 source는 예외 대신 빈 리스트를 반환한다(find_many()로
+    대체 조회 가능함을 알리는 안전한 실패)."""
+    repo = RawRepository(db, "brand_new_unregistered_source")
+    repo.upsert_one({"title": "x", "detail_url": "https://y"})
+
+    items, total = repo.find_many_typed()
+    assert items == []
+    assert total == 1  # dict 기준 총 개수는 정상 집계됨
+
+
+def test_delete_by_native_id_removes_matching_document(db):
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "지울 것"})
+    repo.upsert_one({"contest_id": 2, "title": "남을 것"})
+
+    deleted = repo.delete_by_native_id("1")
+    assert deleted is True
+
+    _, total = repo.find_many()
+    assert total == 1
+    assert repo.find_by_native_id("1") is None
+    assert repo.find_by_native_id("2") is not None
+
+
+def test_delete_by_native_id_returns_false_when_missing(db):
+    repo = RawRepository(db, "allcon")
+    assert repo.delete_by_native_id("no-such-id") is False
+
+
+def test_unknown_source_still_works_via_hash_fallback(db):
+    """RAW_ID_FIELDS에 아예 등록되지 않은 신규 source도 해시 폴백으로 동작해야 한다
+    (신규 collector 추가 시 RAW_ID_FIELDS 등록을 깜빡해도 완전히 죽지는 않는다는 안전망)."""
+    repo = RawRepository(db, "totally_new_source")
+    native_id = repo.upsert_one({"title": "x", "detail_url": "https://y.example"})
+    assert native_id

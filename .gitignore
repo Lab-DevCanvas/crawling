@@ -6,3 +6,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# cron 실행 로그(로컬/서버 전용)
+cron/*.log

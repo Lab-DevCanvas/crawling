@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# scripts/gcp_deploy.sh — GCP Compute Engine e2-micro VM에 API 서버를 배포하는 스크립트.
+#
+# 역할/범위: docs/deployment-gcp.md의 "제가(에이전트) 할 일" 단계를 gcloud CLI로 자동화한다.
+# 이 스크립트가 하는 일: Compute Engine API 활성화 → 방화벽 규칙 생성 → e2-micro VM 생성(Docker
+# 자동 설치하는 startup-script 포함) → 저장소 파일을 VM으로 전송(.env는 전송하지 않음, 별도로 VM에서
+# 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → crontab 등록.
+#
+# 전제조건(사람이 먼저 해야 함, docs/deployment-gcp.md "사람이 직접 할 일" 참고):
+#   1. GCP 프로젝트 생성 + 결제 계정 연결(Always Free 한도 내에서는 과금 없음)
+#   2. `gcloud auth login` 로 본인 계정으로 로그인(브라우저 인증 필요 — 에이전트가 대신 할 수 없음)
+#   3. `gcloud config set project <PROJECT_ID>`
+#
+# 사용법:
+#   MONGODB_URI="mongodb+srv://..." \
+#   [DATA_GO_KR_SERVICE_KEY_DECODING="..."] [YOUTHCENTER_API_KEY="..."] \
+#   ./scripts/gcp_deploy.sh <PROJECT_ID>
+#
+# MONGODB_URI는 필수(팀 노션 문서의 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
+# (docs/secrets-and-config.md, src/common/crawl_runner.py의 build_collectors() 참고).
+
+set -euo pipefail
+
+PROJECT_ID="${1:?사용법: ./scripts/gcp_deploy.sh <PROJECT_ID> (MONGODB_URI 환경변수 필수)}"
+ZONE="${ZONE:-us-central1-a}"          # Always Free e2-micro 대상 리전(us-west1/us-central1/us-east1 중 하나)
+VM_NAME="${VM_NAME:-taco-crawling-vm}"
+FIREWALL_RULE_NAME="taco-allow-api-8000"
+CONTAINER_NAME="taco-api"
+IMAGE_NAME="taco-infocroll-api"
+TARBALL="/tmp/taco_crawling_deploy.tar.gz"
+
+: "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (팀 노션 문서의 Atlas 접속 문자열)}"
+
+echo "[1/6] gcloud 프로젝트 설정 확인"
+gcloud config set project "$PROJECT_ID"
+
+echo "[2/6] Compute Engine API 활성화"
+gcloud services enable compute.googleapis.com
+
+echo "[3/6] 방화벽 규칙 생성 (8000번 포트, 없으면 생성)"
+if ! gcloud compute firewall-rules describe "$FIREWALL_RULE_NAME" >/dev/null 2>&1; then
+  gcloud compute firewall-rules create "$FIREWALL_RULE_NAME" \
+    --allow=tcp:8000 --direction=INGRESS --target-tags=taco-api
+else
+  echo "  이미 존재 — 건너뜀"
+fi
+
+echo "[4/6] e2-micro VM 생성 (없으면 생성, Docker는 startup-script로 자동 설치)"
+if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1; then
+  gcloud compute instances create "$VM_NAME" \
+    --zone="$ZONE" \
+    --machine-type=e2-micro \
+    --image-family=debian-12 --image-project=debian-cloud \
+    --tags=taco-api \
+    --metadata=startup-script='#!/bin/bash
+      if ! command -v docker >/dev/null 2>&1; then
+        apt-get update && apt-get install -y docker.io
+        systemctl enable --now docker
+      fi'
+  echo "  VM 부팅 및 Docker 설치 대기 중(약 60초)..."
+  sleep 60
+else
+  echo "  이미 존재 — 건너뜀"
+fi
+
+echo "[5/6] 저장소 파일 전송 (.env, .git 등 제외) + .env는 VM에서 직접 생성"
+# 참고: Windows의 gcloud는 scp 백엔드로 pscp를 쓰는데, pscp는 OpenSSH scp 플래그
+# (-o StrictHostKeyChecking=no 등)와 원격 경로의 "~" 확장을 지원하지 않는다 — 그래서 저장소를
+# tar로 묶어 절대경로로 전송한 뒤 VM에서 풀어내는 방식을 쓴다(OS 무관하게 동작).
+tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
+    --exclude='.pytest_cache' --exclude='.mypy_cache' --exclude='.env' \
+    -czf "$TARBALL" -C "$(dirname "$0")/.." .
+gcloud compute scp "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
+rm -f "$TARBALL"
+
+gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
+  mkdir -p ~/crawling
+  tar -xzf ~/taco_crawling_deploy.tar.gz -C ~/crawling
+  rm -f ~/taco_crawling_deploy.tar.gz
+  cat > ~/crawling/.env <<'EOF'
+MONGODB_URI=${MONGODB_URI}
+MONGODB_DB_NAME=taco_infocroll
+API_ENV=production
+DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}
+YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}
+EOF
+"
+
+echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
+gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
+  set -e
+  cd ~/crawling
+  sudo docker build -t $IMAGE_NAME .
+  sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
+  sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
+    -p 8000:8000 --env-file .env $IMAGE_NAME
+  ( crontab -l 2>/dev/null | grep -v run_collectors.py || true ; \
+    echo \"0 3 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
+  ) | crontab -
+"
+
+EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
+  --format='get(networkInterfaces[0].accessConfigs[0].natIP)')
+
+echo ""
+echo "=== 배포 완료 ==="
+echo "API 베이스 URL: http://${EXTERNAL_IP}:8000"
+echo "Swagger UI:    http://${EXTERNAL_IP}:8000/docs"
+echo "확인: curl http://${EXTERNAL_IP}:8000/health"

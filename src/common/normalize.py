@@ -1,0 +1,215 @@
+"""
+Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
+
+역할/범위: 각 collector가 반환하는 원본 필드명(사이트마다 제각각)을 `common_activities` 컬렉션의 고정
+필드(title/source/source_native_id/category/detail_url/summary/period_*)로 매핑하는 유일한 지점.
+새 collector를 추가하면 이 파일에 매핑 함수 하나를 추가하고 SOURCE_NORMALIZERS에 등록하면 된다
+(docs/collector-integration.md "신규 collector 추가 체크리스트" 참고).
+
+원칙: 여기서 다루지 않는 필드(예: bokjiro의 selection_criteria, linkareer의 benefits 등 사이트별 상세
+필드)는 버리지 않는다 — raw 컬렉션에 원본 그대로 보존되므로, common 컬렉션은 "조회/필터링에 쓰는
+정규화된 뷰"로만 존재한다.
+"""
+
+from typing import Callable
+
+from src.collectors.period import judge_period, today_kst
+
+CategoryValue = str  # "contest" | "government-policy" | "job" | "activity"
+
+
+def _bokjiro(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "bokjiro",
+        "source_native_id": str(item.get("service_id")),
+        "category": "government-policy",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("target_detail") or item.get("selection_criteria"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _youthcenter(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "youthcenter",
+        "source_native_id": str(item.get("policy_id")),
+        "category": "government-policy",
+        "detail_url": item.get("apply_url") or item.get("ref_url"),
+        "summary": item.get("description") or item.get("support_content"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _linkareer(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "linkareer",
+        "source_native_id": str(item.get("activity_id")),
+        "category": "contest",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("organization"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _allcon(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "allcon",
+        "source_native_id": str(item.get("contest_id")),
+        "category": "contest",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("award"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _campuspick(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "campuspick",
+        "source_native_id": str(item.get("contest_id")),
+        "category": "contest",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("detail_text"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _data_go_kr(item: dict) -> dict:
+    # data_go_kr 목록은 사이트가 부여하는 고유 ID를 따로 내려주지 않으므로(§docs/mongodb-schema.md
+    # "source_native_id를 만들 수 없는 소스" 참고), title+detail_url 조합 해시를 대체 ID로 쓴다.
+    import hashlib
+
+    fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+    return {
+        "title": item.get("title"),
+        "source": "data_go_kr",
+        "source_native_id": fallback_id,
+        "category": "contest",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("host"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _linkareer_activity(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "linkareer_activity",
+        "source_native_id": str(item.get("activity_id")),
+        "category": "activity",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("organization"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _campuspick_activity(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "campuspick_activity",
+        "source_native_id": str(item.get("activity_id")),
+        "category": "activity",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("detail_text") or item.get("organization"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _allforyoung(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "allforyoung",
+        "source_native_id": str(item.get("post_id")),
+        "category": "activity",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("description") or item.get("organization"),
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _judge_job_period(item: dict) -> dict:
+    """saramin/jobkorea 전용 기간 판정. 이 두 소스는 collector 단계에서 judge_period()를 호출하지
+    않고 start_date/deadline 원본 문자열만 raw에 저장하므로(src/common/dto/raw/saramin.py 참고)
+    여기서 그 값을 기준으로 판정한다. always_open_hint를 넘기지 않으므로(달력 API 응답에 "상시" 류
+    텍스트가 없음) 이 두 소스는 구조적으로 always_open 상태에 도달하지 않는다. 다른 정규화 함수와
+    반환 필드 집합을 맞추기 위해 judge_period()의 period_basis는 제외한다."""
+    period = judge_period(start=item.get("start_date"), end=item.get("deadline"), today=today_kst())
+    return {k: v for k, v in period.items() if k != "period_basis"}
+
+
+def _saramin(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "saramin",
+        "source_native_id": str(item.get("source_job_id")),
+        "category": "job",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("company"),
+        **_judge_job_period(item),
+    }
+
+
+def _jobkorea(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "jobkorea",
+        "source_native_id": str(item.get("source_job_id")),
+        "category": "job",
+        "detail_url": item.get("detail_url"),
+        "summary": item.get("company"),
+        **_judge_job_period(item),
+    }
+
+
+SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
+    "bokjiro": _bokjiro,
+    "youthcenter": _youthcenter,
+    "linkareer": _linkareer,
+    "allcon": _allcon,
+    "campuspick": _campuspick,
+    "data_go_kr": _data_go_kr,
+    "linkareer_activity": _linkareer_activity,
+    "campuspick_activity": _campuspick_activity,
+    "allforyoung": _allforyoung,
+    "saramin": _saramin,
+    "jobkorea": _jobkorea,
+}
+
+
+def normalize_item(source: str, item: dict) -> dict | None:
+    """source에 등록된 정규화 함수를 적용한다. 등록되지 않은 source면 None(스킵)."""
+    normalizer = SOURCE_NORMALIZERS.get(source)
+    if normalizer is None:
+        return None
+    return normalizer(item)

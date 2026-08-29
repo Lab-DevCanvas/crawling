@@ -1,33 +1,31 @@
 """
-크롤링 메인 실행 파일
+채용 정보(사람인/잡코리아) 크롤링 실행 파일 — ⚠️ 레거시(2026-08-24부로 사실상 대체됨).
+
+2026-08-24 갱신: job/(사람인·잡코리아)도 `SaraminCollector`/`JobkoreaCollector`(BaseCollector 계열,
+crawl_saramin/crawl_jobkorea 로직 자체는 변경 없음)로 리팩토링되어 `scripts/run_collectors.py`에
+통합됐다 — 이제 res/ 파일 저장뿐 아니라 MongoDB `raw_saramin`/`raw_jobkorea` 컬렉션 적재까지 그
+스크립트 하나로 된다(`docs/collector-integration.md`, `docs/migration.md` 참고). 이 파일(`main.py`)은
+과거 출력 포맷(`res/results_YYYY-MM-DD.json`에 `{"date","jobs":{"count","items"}}`)이 필요할 때만
+쓰고, 신규 자동화(cron 등)는 `scripts/run_collectors.py`를 쓴다.
 
 실행:
     python main.py
 
 출력:
-    - 콘솔: 각 카테고리별 결과 요약
-    - 파일: res/results_YYYY-MM-DD.json
-
-JSON 구조:
-    {
-      "date": "YYYY-MM-DD",
-      "jobs":       [...],  # 채용 정보
-      "contests":   [...],  # 공모전
-      "policies":   [...],  # 정부 혜택/정책
-      "activities": [...]   # 대외활동
-    }
+    - 콘솔: 결과 요약
+    - 파일: res/results_YYYY-MM-DD.json ({"date", "jobs": {"count", "items"}})
 """
 
 import json
 import os
+import sys
 import time
 from datetime import date, datetime, timezone, timedelta
 
-import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from job.saramin import crawl_saramin
-from job.jobkorea import crawl_jobkorea
+from src.collectors.job.saramin import crawl_saramin
+from src.collectors.job.jobkorea import crawl_jobkorea
 
 KST = timezone(timedelta(hours=9))
 
@@ -85,8 +83,6 @@ def run_with_retry(fn, today: date, label: str) -> list:
                 return [{"error": True, "source": label.lower(), "message": str(last_error)}]
 
 
-# ── 카테고리별 크롤링 함수 ────────────────────────────────────────
-
 def crawl_jobs(today: date) -> list[dict]:
     """채용 정보 크롤링 (사람인 + 잡코리아)"""
     results = []
@@ -112,26 +108,6 @@ def crawl_jobs(today: date) -> list[dict]:
     return results
 
 
-def crawl_contests(_today: date) -> list[dict]:
-    """공모전 크롤링 (향후 구현 예정)"""
-    # TODO: contest/ 폴더에 크롤러 구현 후 import 및 연결
-    return []
-
-
-def crawl_policies(_today: date) -> list[dict]:
-    """정부 혜택/정책 크롤링 (향후 구현 예정)"""
-    # TODO: policy/ 폴더에 크롤러 구현 후 import 및 연결
-    return []
-
-
-def crawl_activities(_today: date) -> list[dict]:
-    """대외활동 크롤링 (향후 구현 예정)"""
-    # TODO: activity/ 폴더에 크롤러 구현 후 import 및 연결
-    return []
-
-
-# ── 결과 저장 ─────────────────────────────────────────────────────
-
 def save_json(data: dict, today: date) -> str:
     res_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "res")
     os.makedirs(res_dir, exist_ok=True)
@@ -141,44 +117,18 @@ def save_json(data: dict, today: date) -> str:
     return output_path
 
 
-# ── 메인 ─────────────────────────────────────────────────────────
-
-CATEGORIES = [
-    ("jobs",       crawl_jobs,       "채용 정보"),
-    ("contests",   crawl_contests,   "공모전"),
-    ("policies",   crawl_policies,   "정부 혜택"),
-    ("activities", crawl_activities, "대외활동"),
-]
-
-
 def main() -> None:
     today = get_today_kst()
     print(f"크롤링 시작 (Asia/Seoul 기준 오늘: {today})\n")
 
-    output = {"date": str(today)}
+    print_section("채용 정보 크롤링")
+    items = crawl_jobs(today)
+    count = sum(1 for item in items if not item.get("error"))
 
-    for key, fn, label in CATEGORIES:
-        print_section(f"{label} 크롤링")
-        # jobs는 내부에서 직접 retry 처리하므로 run_with_retry 불필요
-        if key == "jobs":
-            items = fn(today)
-        else:
-            items = run_with_retry(fn, today, label)
-        count = sum(1 for item in items if not item.get("error"))
-        output[key] = {"count": count, "items": items}
-        print()
-
-    # ── 요약 ─────────────────────────────────────────────────────
     print_section("SUMMARY")
-    total = 0
-    for key, _, label in CATEGORIES:
-        count = output[key]["count"]
-        total += count
-        print(f"{label}: {count}개")
-    print(f"합계: {total}개")
+    print(f"채용 정보: {count}개")
 
-    # ── JSON 파일 저장 ────────────────────────────────────────────
-    saved_path = save_json(output, today)
+    saved_path = save_json({"date": str(today), "jobs": {"count": count, "items": items}}, today)
     print(f"\n[저장 완료] {saved_path}")
 
 

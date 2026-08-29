@@ -1,0 +1,992 @@
+{
+  "components": {
+    "schemas": {
+      "ActivityCreate": {
+        "description": "수집 파이프라인(scripts/run_collectors.py)이 upsert할 때 사용하는 입력 스키마.",
+        "properties": {
+          "also_available_on": {
+            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSourceRef"
+            },
+            "title": "Also Available On",
+            "type": "array"
+          },
+          "category": {
+            "description": "'contest' | 'government-policy' | 'activity' | 'job' 등 대분류",
+            "title": "Category",
+            "type": "string"
+          },
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 상세 페이지 URL",
+            "title": "Detail Url"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "종료일(ISO), 없으면 None",
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작일(ISO), 없으면 None",
+            "title": "Period Start"
+          },
+          "period_status": {
+            "description": "ongoing | upcoming | always_open | unknown | expired",
+            "title": "Period Status",
+            "type": "string"
+          },
+          "raw_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 기간 텍스트(검증용 원본 보존)",
+            "title": "Raw Period Text"
+          },
+          "source": {
+            "description": "데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_native_id": {
+            "description": "출처 사이트 원본 ID(문자열로 통일 보관)",
+            "title": "Source Native Id",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "내용 요약(각 소스의 설명/요약 필드에서 매핑)",
+            "title": "Summary"
+          },
+          "title": {
+            "description": "활동/공고 이름",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "source",
+          "source_native_id",
+          "category",
+          "period_status"
+        ],
+        "title": "ActivityCreate",
+        "type": "object"
+      },
+      "ActivityListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "ActivityListResponse",
+        "type": "object"
+      },
+      "ActivityRead": {
+        "description": "API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 함께 내려준다.",
+        "properties": {
+          "also_available_on": {
+            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSourceRef"
+            },
+            "title": "Also Available On",
+            "type": "array"
+          },
+          "category": {
+            "description": "'contest' | 'government-policy' | 'activity' | 'job' 등 대분류",
+            "title": "Category",
+            "type": "string"
+          },
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 상세 페이지 URL",
+            "title": "Detail Url"
+          },
+          "first_collected_at": {
+            "description": "이 문서가 최초로 저장된 시각(UTC)",
+            "format": "date-time",
+            "title": "First Collected At",
+            "type": "string"
+          },
+          "id": {
+            "description": "Mongo _id를 문자열로 변환한 값",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "description": "가장 최근 수집에서 이 문서가 갱신된 시각(UTC)",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "종료일(ISO), 없으면 None",
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작일(ISO), 없으면 None",
+            "title": "Period Start"
+          },
+          "period_status": {
+            "description": "ongoing | upcoming | always_open | unknown | expired",
+            "title": "Period Status",
+            "type": "string"
+          },
+          "raw_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 기간 텍스트(검증용 원본 보존)",
+            "title": "Raw Period Text"
+          },
+          "source": {
+            "description": "데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_native_id": {
+            "description": "출처 사이트 원본 ID(문자열로 통일 보관)",
+            "title": "Source Native Id",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "내용 요약(각 소스의 설명/요약 필드에서 매핑)",
+            "title": "Summary"
+          },
+          "title": {
+            "description": "활동/공고 이름",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "source",
+          "source_native_id",
+          "category",
+          "period_status",
+          "id",
+          "first_collected_at",
+          "last_seen_at"
+        ],
+        "title": "ActivityRead",
+        "type": "object"
+      },
+      "CrawlJobCreate": {
+        "description": "POST 요청 바디. `source`를 생략하거나 \"all\"로 보내면 전체 소스를 실행한다.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "특정 소스 하나(예: 'linkareer'). 생략하거나 'all'이면 등록된 전체 소스를 실행한다.",
+            "title": "Source"
+          }
+        },
+        "title": "CrawlJobCreate",
+        "type": "object"
+      },
+      "CrawlJobRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패 시 사유(마지막 예외 메시지)",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Mongo _id를 문자열로 변환한 작업 id",
+            "title": "Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "완료 시 수집 결과(건수 등). source='all'이면 소스별 결과 맵.",
+            "title": "Result"
+          },
+          "source": {
+            "description": "실행 대상 — 소스명 하나 또는 'all'",
+            "title": "Source",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "description": "pending | running | completed | failed",
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CrawlJobRead",
+        "type": "object"
+      },
+      "CrossSourceRef": {
+        "description": "같은 활동을 볼 수 있는 다른 출처 하나 — `src/common/dto/common_activity.py`의\n`CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 다음 라운드 작업, 그 파일의\n`also_available_on` 설명 참고).",
+        "properties": {
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그 출처의 상세 페이지 URL(있으면)",
+            "title": "Detail Url"
+          },
+          "source": {
+            "description": "그 출처의 collector source 값(예: 'campuspick')",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_native_id": {
+            "description": "그 출처 안에서의 원본 ID",
+            "title": "Source Native Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_native_id"
+        ],
+        "title": "CrossSourceRef",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "RawListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "RawListResponse",
+        "type": "object"
+      },
+      "RawSource": {
+        "enum": [
+          "allcon",
+          "allforyoung",
+          "bokjiro",
+          "campuspick",
+          "campuspick_activity",
+          "data_go_kr",
+          "jobkorea",
+          "linkareer",
+          "linkareer_activity",
+          "saramin",
+          "youthcenter"
+        ],
+        "title": "RawSource",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "taco-infocroll-api",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/activities": {
+      "get": {
+        "operationId": "list_activities_activities_get",
+        "parameters": [
+          {
+            "description": "예: 'linkareer', 'bokjiro'",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "예: 'linkareer', 'bokjiro'",
+              "title": "Source"
+            }
+          },
+          {
+            "description": "예: 'contest', 'government-policy'",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "예: 'contest', 'government-policy'",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "ongoing | upcoming | always_open | unknown",
+            "in": "query",
+            "name": "period_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ongoing | upcoming | always_open | unknown",
+              "title": "Period Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Activities",
+        "tags": [
+          "activities"
+        ]
+      },
+      "put": {
+        "description": "생성/수정을 겸하는 upsert. (source, source_native_id)가 같으면 기존 문서를 갱신한다.",
+        "operationId": "upsert_activity_activities_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upsert Activity",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/{activity_id}": {
+      "delete": {
+        "operationId": "delete_activity_activities__activity_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Activity",
+        "tags": [
+          "activities"
+        ]
+      },
+      "get": {
+        "operationId": "get_activity_activities__activity_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Activity",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/crawl-jobs": {
+      "post": {
+        "operationId": "trigger_crawl_crawl_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrawlJobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlJobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trigger Crawl",
+        "tags": [
+          "crawl-jobs"
+        ]
+      }
+    },
+    "/crawl-jobs/{job_id}": {
+      "get": {
+        "operationId": "get_crawl_job_crawl_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrawlJobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Crawl Job",
+        "tags": [
+          "crawl-jobs"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Health Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
+    "/raw/{source}": {
+      "get": {
+        "operationId": "list_raw_items_raw__source__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Raw Items",
+        "tags": [
+          "raw"
+        ]
+      }
+    },
+    "/raw/{source}/{native_id}": {
+      "delete": {
+        "description": "잘못 수집된 원본 항목 하나를 수동으로 삭제한다(생성/수정 API는 없음 — 위 모듈 docstring 참고).",
+        "operationId": "delete_raw_item_raw__source___native_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Raw Item",
+        "tags": [
+          "raw"
+        ]
+      },
+      "get": {
+        "operationId": "get_raw_item_raw__source___native_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Raw Item Raw  Source   Native Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Raw Item",
+        "tags": [
+          "raw"
+        ]
+      }
+    }
+  }
+}
