@@ -4,7 +4,8 @@
 > OS cron"을 다룬다. 실제 배포처(GCP Compute Engine e2-micro VM)와 배포 절차 전체는
 > `docs/deployment-gcp.md`를 본다 — 이 문서는 "그 서버 안에서 크론을 어떻게 등록하는지"만 다룬다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-29(실제 배포 후 VM 타임존=UTC 확인, 시각 표기 수정) · **버전**: 4.1.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-29(설치 예시에 `sudo` 누락 수정 —
+> `scripts/gcp_deploy.sh`가 실제로 등록하는 crontab 줄과 어긋나 있었다) · **버전**: 4.2.0
 
 ## 이력 (읽지 않아도 됨 — 왜 두 번 바뀌었는지 궁금할 때만)
 
@@ -25,7 +26,9 @@
 ```bash
 crontab -e
 # crontab.example의 아래 줄을 붙여넣는다 (컨테이너 이름은 docs/deployment-gcp.md 기준 taco-api)
-0 3 * * * docker exec taco-api python scripts/run_collectors.py >> /home/<user>/cron-run_collectors.log 2>&1
+# sudo가 붙는 이유: VM에 apt로 설치한 docker.io는 배포 계정이 docker 그룹에 없어 sudo 없이는
+# `docker exec`가 permission denied로 실패한다(scripts/gcp_deploy.sh가 실제로 등록하는 줄 그대로).
+0 3 * * * sudo docker exec taco-api python scripts/run_collectors.py >> /home/<user>/cron-run_collectors.log 2>&1
 ```
 
 - **실제 배포된 VM(`taco-crawling-vm`, Debian 12 기본 이미지)의 타임존은 UTC다**(별도로

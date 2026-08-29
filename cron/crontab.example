@@ -3,4 +3,4 @@
 # (taco-api) 안에서 전체 소스를 "오늘자 데이터만"(fetch_today) 수집한다.
 # 설치: VM에서 crontab -e 로 아래 줄을 붙여넣는다. <USER>는 실제 로그인 계정명으로 바꾼다.
 
-0 3 * * * docker exec taco-api python scripts/run_collectors.py >> /home/<USER>/cron-run_collectors.log 2>&1
+0 3 * * * sudo docker exec taco-api python scripts/run_collectors.py >> /home/<USER>/cron-run_collectors.log 2>&1
