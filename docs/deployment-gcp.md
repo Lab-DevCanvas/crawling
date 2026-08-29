@@ -6,7 +6,8 @@
 > cron을 등록하는 상세 방법은 `cron/README.md`를 본다 — 이 문서는 "VM 자체를 어떻게 만들고 배포
 > 파이프라인을 어떻게 돌리는가"를 다룬다.
 >
-> **작성일**: 2026-08-28 · **최종 갱신**: 2026-08-28 · **버전**: 1.0.0
+> **작성일**: 2026-08-28 · **최종 갱신**: 2026-08-29(실제 배포 완료, `scripts/gcp_deploy.sh` 버그
+> 2건 수정) · **버전**: 1.1.0
 
 ## 왜 이 조합인가 (GCP Compute Engine e2-micro + OS cron)
 
@@ -71,20 +72,40 @@ MONGODB_URI="<Atlas 접속 문자열>" ./scripts/gcp_deploy.sh <PROJECT_ID>
 ```
 
 스크립트 내용과 각 단계 설명은 `scripts/gcp_deploy.sh`의 헤더 주석 참고. 완료되면 VM의 외부 IP와
-API URL(`http://<외부IP>:8000`)을 콘솔에 출력한다.
+API URL(`http://34.59.75.165:8000`)을 콘솔에 출력한다.
+
+## 실제 배포 결과 (2026-08-29)
+
+`gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로
+실제 배포 완료. VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`
+(임시/ephemeral IP — 재시작 시 바뀔 수 있음, "다음 단계" §2 참고). `/health`, `/activities` 응답
+확인 완료(MongoDB Atlas 연동 정상).
+
+배포 중 Windows 환경에서 스크립트 버그 2건을 발견해 `scripts/gcp_deploy.sh`에서 수정했다:
+1. **파일 전송**: Windows의 `gcloud compute scp`는 내부적으로 `pscp`를 쓰는데, `pscp`는 OpenSSH
+   전용 플래그(`--scp-flag="-o StrictHostKeyChecking=no"`)와 원격 경로의 `~` 확장을 지원하지
+   않아 전송이 조용히 실패했다(에러를 `|| echo`로 삼켜서 눈에 안 띔). `tar`로 저장소를 묶어 절대
+   경로로 전송한 뒤 VM에서 풀어내는 방식으로 교체 — OS 무관하게 동작한다.
+2. **crontab 등록**: `set -euo pipefail` 상태에서 `crontab -l 2>/dev/null | grep -v ...`가
+   (기존 crontab이 없어 `grep -v`가 매칭 없음 → exit 1) 실패하면서 파이프 앞부분이 중단돼, 뒤에
+   이어지는 `echo`가 실행되지 않고 **빈 내용이 `crontab -`으로 들어가 크론이 등록되지 않는** 문제가
+   있었다. `|| true`를 추가해 해결.
+
+또한 실제 VM(Debian 12 기본 이미지)의 타임존은 **UTC**로 확인됐다(Asia/Seoul 아님) — 크론 실행
+시각 관련 상세는 `cron/README.md` "설치 방법" 절 참고.
 
 ## 동작 확인
 
-- `curl http://<외부IP>:8000/health` → `{"status": "ok"}`류 응답 확인.
-- 브라우저로 `http://<외부IP>:8000/docs` 접속 → Swagger UI로 전체 API 확인.
+- `curl http://34.59.75.165:8000/health` → `{"status": "ok"}`류 응답 확인.
+- 브라우저로 `http://34.59.75.165:8000/docs` 접속 → Swagger UI로 전체 API 확인.
 - VM에 SSH로 접속해 `crontab -l`로 크론이 등록됐는지, `docker ps`로 `taco-api` 컨테이너가 떠 있는지
   확인한다(`gcloud compute ssh taco-crawling-vm --zone=us-central1-a`).
 
 ## 팀원 접속 정보 (그대로 복사해 공유)
 
-- **API 베이스 URL**: `http://<외부IP>:8000` (배포 완료 시 출력된 값 — IP는 고정 IP를 예약하지
+- **API 베이스 URL**: `http://34.59.75.165:8000` (배포 완료 시 출력된 값 — IP는 고정 IP를 예약하지
   않는 한 VM을 재시작하면 바뀔 수 있다, 아래 "다음 단계" 참고)
-- **API 문서(Swagger UI)**: `http://<외부IP>:8000/docs` — 로그인 없이 바로 보이고, 여기서 직접
+- **API 문서(Swagger UI)**: `http://34.59.75.165:8000/docs` — 로그인 없이 바로 보이고, 여기서 직접
   요청도 날려볼 수 있다.
 - **데이터 조회**: `GET /activities`(통합 스키마), `GET /raw/{source}`(소스별 원본) — 둘 다 인증
   없이 조회 가능.

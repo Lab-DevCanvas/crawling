@@ -27,7 +27,7 @@ VM_NAME="${VM_NAME:-taco-crawling-vm}"
 FIREWALL_RULE_NAME="taco-allow-api-8000"
 CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
-REMOTE_APP_DIR="/home/\$(whoami)/crawling"   # SSH 세션 안에서 실제 로그인 사용자로 치환됨
+TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 
 : "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (팀 노션 문서의 Atlas 접속 문자열)}"
 
@@ -64,13 +64,19 @@ else
 fi
 
 echo "[5/6] 저장소 파일 전송 (.env, .git 등 제외) + .env는 VM에서 직접 생성"
-gcloud compute scp --recurse \
-  --scp-flag="-o StrictHostKeyChecking=no" \
-  "$(dirname "$0")/.." "$VM_NAME":~/crawling --zone="$ZONE" \
-  --scp-flag="-r" 2>/dev/null || \
-  echo "  참고: 대용량/불필요 폴더(.git, __pycache__)까지 전송될 수 있다 — 반복 배포 시 rsync로 개선 가능"
+# 참고: Windows의 gcloud는 scp 백엔드로 pscp를 쓰는데, pscp는 OpenSSH scp 플래그
+# (-o StrictHostKeyChecking=no 등)와 원격 경로의 "~" 확장을 지원하지 않는다 — 그래서 저장소를
+# tar로 묶어 절대경로로 전송한 뒤 VM에서 풀어내는 방식을 쓴다(OS 무관하게 동작).
+tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
+    --exclude='.pytest_cache' --exclude='.mypy_cache' --exclude='.env' \
+    -czf "$TARBALL" -C "$(dirname "$0")/.." .
+gcloud compute scp "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
+rm -f "$TARBALL"
 
 gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
+  mkdir -p ~/crawling
+  tar -xzf ~/taco_crawling_deploy.tar.gz -C ~/crawling
+  rm -f ~/taco_crawling_deploy.tar.gz
   cat > ~/crawling/.env <<'EOF'
 MONGODB_URI=${MONGODB_URI}
 MONGODB_DB_NAME=taco_infocroll
@@ -88,8 +94,8 @@ gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
     -p 8000:8000 --env-file .env $IMAGE_NAME
-  ( crontab -l 2>/dev/null | grep -v run_collectors.py ; \
-    echo \"0 3 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> \$HOME/cron-run_collectors.log 2>&1\" \
+  ( crontab -l 2>/dev/null | grep -v run_collectors.py || true ; \
+    echo \"0 3 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
   ) | crontab -
 "
 

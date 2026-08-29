@@ -4,7 +4,7 @@
 > OS cron"을 다룬다. 실제 배포처(GCP Compute Engine e2-micro VM)와 배포 절차 전체는
 > `docs/deployment-gcp.md`를 본다 — 이 문서는 "그 서버 안에서 크론을 어떻게 등록하는지"만 다룬다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-28(GCP VM 기준으로 재확정) · **버전**: 4.0.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-29(실제 배포 후 VM 타임존=UTC 확인, 시각 표기 수정) · **버전**: 4.1.0
 
 ## 이력 (읽지 않아도 됨 — 왜 두 번 바뀌었는지 궁금할 때만)
 
@@ -28,8 +28,13 @@ crontab -e
 0 3 * * * docker exec taco-api python scripts/run_collectors.py >> /home/<user>/cron-run_collectors.log 2>&1
 ```
 
-- 매일 새벽 3시(VM 타임존 기준 — `docs/deployment-gcp.md`대로 Asia/Seoul로 설정된 VM이면 KST 03:00)에
-  이미 떠 있는 API 컨테이너(`taco-api`) 안에서 `run_collectors.py`를 실행한다. 컨테이너를 새로 띄우지
+- **실제 배포된 VM(`taco-crawling-vm`, Debian 12 기본 이미지)의 타임존은 UTC다**(별도로
+  Asia/Seoul로 바꾸지 않았다 — `timedatectl` 확인 완료, 2026-08-29). 따라서 `0 3 * * *`는
+  **UTC 03:00 = KST(UTC+9) 12:00(정오)에 실행된다** — "새벽 3시"가 아니라 "한국 시각 낮 12시"이니
+  팀원과 공유할 때 착각하지 않는다. VM 타임존을 한국 시간에 맞추고 싶으면
+  `sudo timedatectl set-timezone Asia/Seoul` 실행 후 `0 3 * * *`를 실제 원하는 KST 시각의 crontab
+  표현식으로 다시 등록해야 한다(둘 다 안 하면 UTC 기준으로 계속 돈다).
+- 이미 떠 있는 API 컨테이너(`taco-api`) 안에서 `run_collectors.py`를 실행한다. 컨테이너를 새로 띄우지
   않고 `docker exec`를 쓰는 이유는 이미지를 두 번 갖고 있을 필요 없이 API 서버와 동일한 환경(의존성,
   `.env`)을 그대로 재사용하기 위해서다.
 - 로그는 컨테이너 안이 아니라 VM의 홈 디렉터리에 남긴다 — 컨테이너가 재시작돼도 로그가 사라지지

@@ -248,3 +248,20 @@ Render+GitHub Actions 조합의 산출물(`render.yaml`, `docs/deployment-render
 `.github/workflows/daily-crawl.yml`)은 완전히 삭제했다(사용자 결정 — 이번엔 이력 보존 없이
 삭제). 상세 배포 절차/팀원 접속 정보는 `docs/deployment-gcp.md` 신규 문서에, OS cron 등록
 방법은 `cron/README.md`(v4.0.0으로 갱신, 다시 "확정" 상태로 되돌림)에 있다.
+
+## 실행 이력 (2026-08-29, GCP 실제 배포 완료)
+
+사용자가 `gcloud auth login` + GCP 프로젝트(`taco-infocrawling`) 결제 계정 연결을 직접 완료한 뒤,
+`scripts/gcp_deploy.sh taco-infocrawling` 실행으로 실제 배포가 끝났다. VM `taco-crawling-vm`
+(zone `us-central1-a`), 외부 IP `34.59.75.165`, `/health`·`/activities` 응답으로 MongoDB 연동까지
+확인 완료. 진행 중 발견한 이슈:
+
+- **결제 계정 미연결로 1차 시도 중단** — `gcloud services enable compute.googleapis.com`이
+  `FAILED_PRECONDITION`으로 실패. 결제 계정 연결은 계정/결제 관련 작업이라 에이전트가 대신 할 수
+  없어 사용자가 콘솔에서 직접 연결한 뒤 재시도했다.
+- **`scripts/gcp_deploy.sh` 버그 2건 수정**(Windows `gcloud`의 `pscp` 백엔드가 OpenSSH 전용 scp
+  플래그·`~` 원격경로 확장을 지원하지 않아 파일 전송이 조용히 실패한 문제, `set -e` 상태에서
+  `crontab -l | grep -v ...`가 기존 크론이 없을 때 실패해 크론 등록 자체가 빈 값으로 덮어써지던
+  문제) — 상세는 `docs/deployment-gcp.md` "실제 배포 결과" 절.
+- **VM 타임존이 UTC로 확인됨**(Asia/Seoul 아님) — `cron/README.md`에 "`0 3 * * *` = UTC 03:00 =
+  KST 12:00" 명시로 수정.
