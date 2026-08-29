@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "agent",
+            "if": "Bash(git commit*)",
+            "model": "claude-sonnet-5",
+            "timeout": 480,
+            "statusMessage": "커밋 diff 정합성 리뷰 중...",
+            "prompt": "방금 이 저장소(TACO_InfoCroll/Project/crawling)에서 `git commit`이 실행됐다. `git show --stat HEAD`와 `git diff HEAD~1 HEAD`로 방금 만들어진 커밋의 diff를 확인해라. 코드-문서 모순, 실수, 깨진 링크/참조, 테스트 누락 등 문제가 있는지 리뷰해라. 문제를 발견하면 즉시 고치고 `pytest -q`(있다면 `mypy src/`도)로 재검증한 뒤 새 커밋으로 추가해(한국어 메시지) `git push`까지 해라. 문제가 없으면 아무 것도 하지 말고 조용히 종료해라."
+          },
+          {
+            "type": "command",
+            "command": "python .claude/hooks/notion_reminder.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
