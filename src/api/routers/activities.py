@@ -7,11 +7,23 @@ DB 접근은 ActivityRepository에 위임한다(docs/layer-responsibilities.md).
 "다음 단계" 참고).
 """
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.deps import get_activity_service
 from src.api.schemas.activity import ActivityCreate, ActivityListResponse, ActivityRead
+from src.api.schemas.errors import ErrorDetail
 from src.api.services.activity_service import ActivityNotFoundError, ActivityService
+
+# 타입 애너테이션 명시 필수 — 없으면 mypy가 dict[int, dict[str, object]]로 추론해
+# APIRouter.get/delete의 responses= 파라미터 타입(dict[int | str, dict[str, Any]])과 안 맞는다.
+_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_404_NOT_FOUND: {
+        "model": ErrorDetail,
+        "description": "activity_id에 해당하는 문서가 common_activities 컬렉션에 없음",
+    }
+}
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 
@@ -35,7 +47,7 @@ def list_activities(
     return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
 
 
-@router.get("/{activity_id}", response_model=ActivityRead)
+@router.get("/{activity_id}", response_model=ActivityRead, responses=_NOT_FOUND_RESPONSE)
 def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
     try:
         doc = service.get_activity(activity_id)
@@ -53,7 +65,7 @@ def upsert_activity(
     return _to_read_model(doc)
 
 
-@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND_RESPONSE)
 def delete_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> None:
     try:
         service.delete_activity(activity_id)

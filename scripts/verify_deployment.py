@@ -1,0 +1,188 @@
+"""
+배포된 서버(GCP VM)의 상시 검증 스크립트 — GitHub Actions 스케줄(`.github/workflows/server-verify.yml`)에서
+매일 실행된다. VM 내부 cron이 아니라 외부(GitHub Actions)에서 돌리는 이유: VM 자체가 죽으면 VM 내부
+검증도 함께 멈추므로, 외부에서 감시해야 "서버가 죽었다"는 사실 자체를 알 수 있다(cron/README.md 참고).
+
+검증 항목(하드 실패 — 하나라도 실패하면 non-zero exit):
+  1. GET {API_BASE_URL}/health 가 200을 응답하는지
+  2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
+  3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
+     — RawRepository/ActivityRepository의 upsert 로직 + DB 유니크 인덱스가 정말 작동하는지 실측 검증
+
+정보성 점검(실패시켜도 워크플로 자체를 실패로 만들지 않음 — 로그로만 남긴다):
+  4. 서로 다른 source인데 제목이 흡사한 문서가 있는지(교차 출처 의미적 중복 후보) — also_available_on
+     기반 자동 병합은 아직 미구현이므로(src/common/dto/common_activity.py 참고) 여기서는 "몇 건이나
+     있는지 보고"만 한다.
+
+실행법:
+    cd Project/crawling
+    python scripts/verify_deployment.py
+필요 환경변수: API_BASE_URL(기본 http://34.59.75.165:8000), MONGODB_URI(항목 2/3/4에 필요)
+"""
+
+import os
+import sys
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+try:  # Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
+    sys.stdout.reconfigure(encoding="utf-8")
+except (AttributeError, ValueError):
+    pass
+
+API_BASE_URL = os.environ.get("API_BASE_URL", "http://34.59.75.165:8000")
+MONGODB_URI = os.environ.get("MONGODB_URI")
+
+# 크롤링은 KST 12:00(UTC 03:00)에 1회 실행된다(cron/README.md) — 스케줄 지연/재시도 여유를 감안해
+# "최근 30시간 이내 갱신"을 기준으로 삼는다.
+FRESHNESS_WINDOW_HOURS = 30
+
+
+class VerificationFailure(Exception):
+    pass
+
+
+def check_health() -> None:
+    resp = httpx.get(f"{API_BASE_URL}/health", timeout=10)
+    if resp.status_code != 200:
+        raise VerificationFailure(f"/health가 200이 아님: {resp.status_code} {resp.text[:200]}")
+    print(f"[OK] /health -> 200 ({API_BASE_URL})")
+
+
+def check_data_freshness(db) -> None:
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=FRESHNESS_WINDOW_HOURS)
+    recent_count = db["common_activities"].count_documents({"last_seen_at": {"$gte": cutoff}})
+    total_count = db["common_activities"].count_documents({})
+    if recent_count == 0:
+        raise VerificationFailure(
+            f"common_activities에 최근 {FRESHNESS_WINDOW_HOURS}시간 이내 갱신된 문서가 0건 — "
+            f"크롤링 cron이 멈췄거나 실패하고 있을 가능성(전체 문서 수: {total_count})"
+        )
+    print(f"[OK] common_activities 최근 {FRESHNESS_WINDOW_HOURS}시간 내 갱신 {recent_count}건 (전체 {total_count}건)")
+
+
+def check_storage_duplicates(db) -> None:
+    pipeline = [
+        {"$group": {"_id": {"source": "$source", "source_native_id": "$source_native_id"}, "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
+    ]
+    dupes = list(db["common_activities"].aggregate(pipeline))
+    if dupes:
+        sample = dupes[:5]
+        raise VerificationFailure(
+            f"common_activities에 (source, source_native_id) 중복 {len(dupes)}건 발견 — "
+            f"upsert 로직 또는 유니크 인덱스가 깨졌을 가능성. 예시: {sample}"
+        )
+    print("[OK] common_activities에 저장 레벨(source, source_native_id) 중복 없음")
+
+    raw_collections = [name for name in db.list_collection_names() if name.startswith("raw_")]
+
+    # 정보성 — SOURCE_REGISTRY에 등록된 소스인데 raw_<source> 컬렉션이 아예 없으면(오타/마이그레이션
+    # 누락 가능성) 로그로만 알려준다. 이름 패턴만으로 스캔하면 이런 누락은 조용히 지나칠 수 있다.
+    try:
+        from src.common.source_registry import SOURCE_REGISTRY
+
+        expected = {f"raw_{source}" for source in SOURCE_REGISTRY}
+        missing = sorted(expected - set(raw_collections))
+        if missing:
+            print(f"[INFO] SOURCE_REGISTRY에는 있지만 raw_* 컬렉션이 아직 없는 소스: {missing}")
+    except Exception as e:
+        print(f"[WARN] SOURCE_REGISTRY 대조 중 오류(무시): {e}")
+
+    for coll_name in raw_collections:
+        pipeline = [
+            {"$group": {"_id": "$source_native_id", "count": {"$sum": 1}}},
+            {"$match": {"count": {"$gt": 1}}},
+        ]
+        dupes = list(db[coll_name].aggregate(pipeline))
+        if dupes:
+            raise VerificationFailure(
+                f"{coll_name}에 source_native_id 중복 {len(dupes)}건 발견: {dupes[:5]}"
+            )
+    print(f"[OK] raw_* 컬렉션({len(raw_collections)}개) 모두 source_native_id 중복 없음")
+
+
+def report_cross_source_semantic_duplicates(db) -> None:
+    """정보성 점검 — 실패시키지 않는다. also_available_on 자동 병합 미구현 상태를 실측으로 보여준다."""
+    docs = list(db["common_activities"].find({}, {"title": 1, "source": 1}))
+    by_title: dict[str, set[str]] = defaultdict(set)
+    for doc in docs:
+        normalized = (doc.get("title") or "").strip().lower()
+        if normalized:
+            by_title[normalized].add(doc.get("source", ""))
+
+    candidates = {title: sources for title, sources in by_title.items() if len(sources) > 1}
+    if candidates:
+        print(
+            f"[INFO] 제목이 동일한데 source가 다른 문서 그룹 {len(candidates)}개 발견 — "
+            "교차 출처 의미적 중복 후보(자동 병합 미구현, 알려진 한계). 예시 최대 5개:"
+        )
+        for title, sources in list(candidates.items())[:5]:
+            print(f"       - \"{title}\" : {sorted(sources)}")
+    else:
+        print("[INFO] 현재 데이터에서 제목이 동일한 교차 출처 후보는 발견되지 않음")
+
+
+def main() -> None:
+    failures: list[str] = []
+
+    try:
+        check_health()
+    except VerificationFailure as e:
+        failures.append(str(e))
+        print(f"[FAIL] {e}")
+
+    if not MONGODB_URI:
+        print("[WARN] MONGODB_URI가 설정되지 않아 데이터적재/중복방지 검증을 건너뜀")
+    else:
+        try:
+            from pymongo import MongoClient
+
+            # MONGODB_URI 경로에 DB 이름이 없는 경우(팀 표준 형식, .env.example 참고)
+            # get_default_database()가 ConfigurationError를 던진다 —
+            # src/api/core/config.py의 기본값(taco_infocroll)으로 대체한다.
+            # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
+            client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
+            try:
+                db = client.get_default_database()
+            except Exception:
+                db = client["taco_infocroll"]
+            client.admin.command("ping")  # 연결 자체를 여기서 확정적으로 검증
+        except Exception as e:
+            failures.append(f"MongoDB 연결 실패: {e}")
+            print(f"[FAIL] MongoDB 연결 실패: {e}")
+            db = None
+
+        if db is not None:
+            # VerificationFailure(우리가 던지는 하드 실패)뿐 아니라 pymongo가 던질 수 있는 다른
+            # 예외(타임아웃, 인증 실패 등)도 잡아 "[FAIL] ..."로 명시적으로 보고한다 — 처리되지 않은
+            # traceback으로 죽으면 report_cross_source_semantic_duplicates의 방어적 설계와
+            # 일관성이 깨진다.
+            for check in (check_data_freshness, check_storage_duplicates):
+                try:
+                    check(db)
+                except VerificationFailure as e:
+                    failures.append(str(e))
+                    print(f"[FAIL] {e}")
+                except Exception as e:
+                    failures.append(f"{check.__name__} 실행 중 예상치 못한 오류: {e}")
+                    print(f"[FAIL] {check.__name__} 실행 중 예상치 못한 오류: {e}")
+
+            try:
+                report_cross_source_semantic_duplicates(db)
+            except Exception as e:  # 정보성 점검은 절대 하드 실패로 번지면 안 됨
+                print(f"[WARN] 정보성 점검 중 오류(무시): {e}")
+
+    if failures:
+        print(f"\n{len(failures)}개 항목 실패:")
+        for f in failures:
+            print(f" - {f}")
+        sys.exit(1)
+
+    print("\n모든 필수 검증 통과")
+
+
+if __name__ == "__main__":
+    main()

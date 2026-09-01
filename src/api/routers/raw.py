@@ -10,14 +10,25 @@
 잘못 수집된 항목을 손으로 지울 수 있도록 삭제(DELETE)만 예외적으로 제공한다.
 """
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.deps import get_raw_service
+from src.api.schemas.errors import ErrorDetail
 from src.api.schemas.raw import RawListResponse
 from src.api.services.raw_service import RawItemNotFoundError, RawService
 from src.common.generated.raw_source_enum import RawSource
 
 router = APIRouter(prefix="/raw", tags=["raw"])
+
+# 타입 애너테이션 명시 필수 — src/api/routers/activities.py의 _NOT_FOUND_RESPONSE와 동일한 이유.
+_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_404_NOT_FOUND: {
+        "model": ErrorDetail,
+        "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음",
+    }
+}
 
 
 @router.get("/{source}", response_model=RawListResponse)
@@ -31,7 +42,7 @@ def list_raw_items(
     return RawListResponse(total=total, items=items)
 
 
-@router.get("/{source}/{native_id}")
+@router.get("/{source}/{native_id}", responses=_NOT_FOUND_RESPONSE)
 def get_raw_item(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
 ) -> dict:
@@ -41,7 +52,7 @@ def get_raw_item(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="raw item not found")
 
 
-@router.delete("/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND_RESPONSE)
 def delete_raw_item(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
 ) -> None:

@@ -5,7 +5,7 @@
 > 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드
 > 예시는 각 개별 문서에 있다 — 이 문서는 "어디에 무엇이 있는지"만 안내한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-28 · **버전**: 1.4.0
+> **작성일**: 2026-08-24 · **최종 갱신**: 2026-09-01 · **버전**: 1.5.0
 
 ## 왜 이 문서들이 존재하는가
 
@@ -29,6 +29,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
+| [`sdk.md`](./sdk.md) | FE SDK(`sdk/`) 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`migration.md`](./migration.md) | 기존 flat 구조 → `src/` 구조로 옮긴 실제 이력과 남은 다음 단계 |
 
 ## 문서 작성 원칙 (신규 문서를 추가할 때도 지킬 것)

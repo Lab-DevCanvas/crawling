@@ -16,9 +16,9 @@ List Activities
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| `source` | query | 아니오 | `any` | 예: 'linkareer', 'bokjiro' |
-| `category` | query | 아니오 | `any` | 예: 'contest', 'government-policy' |
-| `period_status` | query | 아니오 | `any` | ongoing | upcoming | always_open | unknown |
+| `source` | query | 아니오 | `string` 또는 `null` | 예: 'linkareer', 'bokjiro' |
+| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'government-policy' |
+| `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
 | `page` | query | 아니오 | `integer` | - |
 | `page_size` | query | 아니오 | `integer` | - |
 
@@ -61,6 +61,7 @@ Get Activity
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`ActivityRead`](#activityread) |
+| 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `DELETE /activities/{activity_id}`
@@ -80,6 +81,7 @@ Delete Activity
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
+| 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /crawl-jobs`
@@ -95,7 +97,8 @@ Trigger Crawl
 | 상태 코드 | 응답 |
 |---|---|
 | 202 | [`CrawlJobRead`](#crawljobread) |
-| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+| 409 | [`ErrorDetail`](#errordetail) |
+| 422 | [`ErrorDetail`](#errordetail) 또는 [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /crawl-jobs/{job_id}`
 
@@ -114,6 +117,7 @@ Get Crawl Job
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`CrawlJobRead`](#crawljobread) |
+| 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /health`
@@ -167,6 +171,7 @@ Get Raw Item
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | `object` |
+| 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `DELETE /raw/{source}/{native_id}`
@@ -187,6 +192,7 @@ Get Raw Item
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
+| 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ## 스키마
@@ -197,14 +203,14 @@ Get Raw Item
 |---|---|---|---|
 | `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
 | `category` | `string` | 예 | 'contest' | 'government-policy' | 'activity' | 'job' 등 대분류 |
-| `detail_url` | `any` | 아니오 | 원본 상세 페이지 URL |
-| `period_end` | `any` | 아니오 | 종료일(ISO), 없으면 None |
-| `period_start` | `any` | 아니오 | 시작일(ISO), 없으면 None |
+| `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
+| `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
+| `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
-| `raw_period_text` | `any` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
-| `summary` | `any` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
+| `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
 | `title` | `string` | 예 | 활동/공고 이름 |
 
 ### `ActivityListResponse`
@@ -220,36 +226,36 @@ Get Raw Item
 |---|---|---|---|
 | `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
 | `category` | `string` | 예 | 'contest' | 'government-policy' | 'activity' | 'job' 등 대분류 |
-| `detail_url` | `any` | 아니오 | 원본 상세 페이지 URL |
+| `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
-| `period_end` | `any` | 아니오 | 종료일(ISO), 없으면 None |
-| `period_start` | `any` | 아니오 | 시작일(ISO), 없으면 None |
+| `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
+| `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
-| `raw_period_text` | `any` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
-| `summary` | `any` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
+| `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
 | `title` | `string` | 예 | 활동/공고 이름 |
 
 ### `CrawlJobCreate`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `source` | `any` | 아니오 | 특정 소스 하나(예: 'linkareer'). 생략하거나 'all'이면 등록된 전체 소스를 실행한다. |
+| `source` | `string` 또는 `null` | 아니오 | 특정 소스 하나(예: 'linkareer'). 생략하거나 'all'이면 등록된 전체 소스를 실행한다. |
 
 ### `CrawlJobRead`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `created_at` | `string` | 예 | - |
-| `error` | `any` | 아니오 | 실패 시 사유(마지막 예외 메시지) |
-| `finished_at` | `any` | 아니오 | - |
+| `error` | `string` 또는 `null` | 아니오 | 실패 시 사유(마지막 예외 메시지) |
+| `finished_at` | `string` 또는 `null` | 아니오 | - |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 작업 id |
-| `result` | `any` | 아니오 | 완료 시 수집 결과(건수 등). source='all'이면 소스별 결과 맵. |
+| `result` | `object` 또는 `null` | 아니오 | 완료 시 수집 결과(건수 등). source='all'이면 소스별 결과 맵. |
 | `source` | `string` | 예 | 실행 대상 — 소스명 하나 또는 'all' |
-| `started_at` | `any` | 아니오 | - |
+| `started_at` | `string` 또는 `null` | 아니오 | - |
 | `status` | `string` | 예 | pending | running | completed | failed |
 | `updated_at` | `string` | 예 | - |
 
@@ -257,9 +263,15 @@ Get Raw Item
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `detail_url` | `any` | 아니오 | 그 출처의 상세 페이지 URL(있으면) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 그 출처의 상세 페이지 URL(있으면) |
 | `source` | `string` | 예 | 그 출처의 collector source 값(예: 'campuspick') |
 | `source_native_id` | `string` | 예 | 그 출처 안에서의 원본 ID |
+
+### `ErrorDetail`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `detail` | `string` | 예 | 사람이 읽는 에러 메시지 |
 
 ### `HTTPValidationError`
 
@@ -284,7 +296,7 @@ _필드 없음_
 |---|---|---|---|
 | `ctx` | `object` | 아니오 | - |
 | `input` | `any` | 아니오 | - |
-| `loc` | array of `any` | 예 | - |
+| `loc` | array of `string` 또는 `integer` | 예 | - |
 | `msg` | `string` | 예 | - |
 | `type` | `string` | 예 | - |
 

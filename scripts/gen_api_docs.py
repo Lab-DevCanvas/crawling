@@ -52,6 +52,11 @@ def _schema_summary(spec: dict, schema: dict | None) -> str:
     if schema.get("type") == "array":
         items = schema.get("items", {})
         return f"array of {_schema_summary(spec, items)}"
+    if "anyOf" in schema:
+        # 예: POST /crawl-jobs의 422처럼 한 상태코드가 서로 다른 바디 형태 중 하나일 수 있는 경우
+        # (src/api/routers/crawl_jobs.py의 _TRIGGER_CRAWL_RESPONSES 참고). anyOf를 못 알아보면
+        # 그냥 "any"로 뭉개져 어떤 스키마들인지 문서에서 사라진다.
+        return " 또는 ".join(_schema_summary(spec, s) for s in schema["anyOf"])
     return f"`{schema.get('type', 'any')}`"
 
 
