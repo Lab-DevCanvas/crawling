@@ -152,7 +152,7 @@ collector의 `source`는 `<site>_activity`로 구분한다(`linkareer`≠`linkar
 
 ## 6. 수동 크롤링 트리거 API (`/crawl-jobs`)
 
-cron(매일 1회 자동 실행, `cron/README.md`)과 별개로, 특정 소스 하나 또는 전체 소스를 사람이 즉시
+cron(매일 KST 12시/18시 자동 실행, `cron/README.md`)과 별개로, 특정 소스 하나 또는 전체 소스를 사람이 즉시
 실행시키고 싶을 때 쓰는 API다.
 
 ```text

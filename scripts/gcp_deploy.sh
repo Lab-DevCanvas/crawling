@@ -95,7 +95,7 @@ gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
     -p 8000:8000 --env-file .env $IMAGE_NAME
   ( crontab -l 2>/dev/null | grep -v run_collectors.py || true ; \
-    echo \"0 3 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
+    echo \"0 3,9 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
   ) | crontab -
 "
 

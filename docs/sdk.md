@@ -6,7 +6,7 @@
 > `tests/unit/test_openapi_spec.py`(파이썬 CI, `docs/testing.md` 참고)의 몫이고, 이 문서는 그
 > 뒤 단계(스펙 → SDK → npm, 그리고 배포된 서버의 상시 헬스체크)만 다룬다.
 >
-> **작성일**: 2026-09-01 · **최종 갱신**: 2026-09-01 · **버전**: 1.0.0
+> **작성일**: 2026-09-01 · **최종 갱신**: 2026-09-03 · **버전**: 1.0.1
 
 ## 왜 완전 코드젠인가 (GraphNode `z_npm_sdk`와의 차이)
 
@@ -66,7 +66,7 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
 
 ## 상시 서버 검증 (`.github/workflows/server-verify.yml`)
 
-- 매일 UTC 04:00(= KST 13:00, crawling cron이 KST 낮 12시에 끝난 뒤) GitHub Actions에서 외부로
+- 매일 UTC 10:00(= KST 19:00, 두 번째 crawling cron이 KST 18시에 끝난 뒤) GitHub Actions에서 외부로
   실행된다 — VM 내부 cron이 아니라 외부에서 도는 이유: VM 자체가 죽으면 VM 내부 검증도 함께
   멈추므로 외부에서 감시해야 "서버가 죽었다"는 사실 자체를 알 수 있다.
 - `scripts/verify_deployment.py`가 확인하는 것(하드 실패 — 실패 시 워크플로가 실패하고 GitHub

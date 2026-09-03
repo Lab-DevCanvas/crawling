@@ -1,11 +1,11 @@
 name: Verify deployed server
 
-# 매일 KST 13:00(UTC 04:00) — crawling cron(KST 12:00, cron/README.md)이 끝났을 시각 이후 실행해
+# 매일 KST 19:00(UTC 10:00) — 두 번째 crawling cron(KST 18:00)이 끝났을 시각 이후 실행해
 # "오늘 수집이 실제로 반영됐는지"까지 확인한다. VM 내부가 아니라 GitHub Actions에서 도는 이유:
 # VM 자체가 죽으면 VM 내부 검증도 함께 멈추므로 외부에서 감시해야 그 사실을 알 수 있다.
 on:
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "0 10 * * *"
   workflow_dispatch: {}
 
 permissions:
