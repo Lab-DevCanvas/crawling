@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-09-01(FE SDK 코드젠·npm 자동 배포 + 상시 서버 검증 파이프라인 추가)
+> **최종 갱신**: 2026-09-03(GCP 크롤링을 KST 12시/18시 하루 2회 실행하도록 변경)
 
 ## 무엇을 수집하나
 
@@ -40,7 +40,7 @@ uvicorn src.api.main:app --reload
 # 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build
 
-# collector 전체 실행 + MongoDB 적재 (배포 서버(GCP VM) OS cron이 매일 1회 호출할 대상, cron/README.md 참고)
+# collector 전체 실행 + MongoDB 적재 (배포 서버 OS cron이 KST 12시/18시 호출, cron/README.md 참고)
 python scripts/run_collectors.py
 
 # 테스트(mongomock, 실제 MongoDB 불필요)

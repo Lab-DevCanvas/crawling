@@ -56,14 +56,14 @@ HTML 구조 분석 결과:
 
 필요 환경변수: 없음(공개 페이지)
 
-출력: src/collectors/job/res/results_YYYY-MM-DD.json
+출력: src/collectors/job/res/jobkorea/results_YYYY-MM-DD.json
 
-비고: crawl_jobkorea(target_date) 자체는 그대로 유지한다(로직 변경 없음). JobkoreaCollector는
-BaseCollector 인터페이스로 감싸는 얇은 래퍼일 뿐이다. fetch_all은 달력이 월 단위 조회라 fetch_today와
-동일하게 둔다(TODO: 여러 날짜/월 순회로 확장 가능).
+비고: crawl_jobkorea(target_date)는 월간 축약 목록이 아니라 일간 상세 팝업 API를 사용해 숨겨진
+`+N건`까지 모두 가져온 뒤 시작 일정만 남긴다. JobkoreaCollector는 이를 BaseCollector 인터페이스로
+감싸며, fetch_all은 현재 fetch_today와 동일하게 둔다(TODO: 여러 날짜 순회로 확장 가능).
 
-네트워크 호출(_fetch_calendar_raw/_fetch_detail_raw/_fetch_classification_table_raw)과 순수 파싱
-(_parse_calendar/_parse_detail/_parse_classification_table)을 분리했다 — 파싱 함수는
+네트워크 호출(_fetch_day_raw/_fetch_detail_raw/_fetch_classification_table_raw)과 순수 파싱
+(_parse_day/_parse_detail/_parse_classification_table)을 분리했다 — 파싱 함수는
 fixture(tests/fixtures/jobkorea_*)로 회귀 테스트된다(tests/unit/test_jobkorea_parsing.py).
 """
 
@@ -83,6 +83,7 @@ from src.collectors.base import BaseCollector  # noqa: E402
 from src.collectors.period import today_kst  # noqa: E402
 
 CALENDAR_URL = "https://www.jobkorea.co.kr/Starter/calendar/sub/month"
+CALENDAR_DAY_URL = "https://www.jobkorea.co.kr/starter/calendar/day"
 
 # 직무 코드→이름 룩업 테이블 (CDN에서 한 번만 로드)
 _CLASSIFICATION_URL = (
@@ -394,6 +395,92 @@ def _fetch_calendar_raw(url: str) -> str:
     return resp.text
 
 
+def _fetch_day_raw(target_date: date) -> str:
+    """일간 상세 팝업의 전체 일정 HTML을 가져온다.
+
+    월간 달력 응답은 한 날짜의 앞 6건만 노출하고 나머지를 `+N건`으로 줄이므로, 실제 화면이
+    더보기 팝업을 열 때 사용하는 이 엔드포인트를 호출해야 시작 공고 전체를 얻을 수 있다.
+    """
+    data = {
+        "Sel_Date": target_date.strftime("%Y%m%d"),
+        "GI_Ing_Stat_Code_Text": "",
+        "Area_Code_Text": "",
+        "Jobtype_Code_Text": "",
+        "Major_Code_Text": "",
+        "Edu_Level_Code_Text": "",
+        "Work_Type_Code_Text": "",
+        "Co_Type_Code_Text": "",
+        "Is_Save": "",
+        "Is_Scrap": "0",
+        "Is_Interest": "0",
+        "GI_Ing_Stat_Code": "",
+        "Is_Open": "0",
+        "Is_EndOpen": "0",
+        "Co_Name": "",
+    }
+    headers = {
+        **HEADERS,
+        "Referer": "https://www.jobkorea.co.kr/starter/calendar",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    print(f"[JobKorea] 일간 상세 요청: {CALENDAR_DAY_URL} (Sel_Date={data['Sel_Date']})")
+
+    try:
+        resp = httpx.post(
+            CALENDAR_DAY_URL,
+            data=data,
+            headers=headers,
+            timeout=20,
+            follow_redirects=True,
+        )
+    except httpx.TimeoutException:
+        raise RuntimeError("요청 타임아웃")
+    except httpx.RequestError as e:
+        raise RuntimeError(f"HTTP 요청 실패: {e}")
+
+    if resp.status_code != 200:
+        raise RuntimeError(f"HTTP {resp.status_code} 응답")
+
+    return resp.text
+
+
+def _parse_day(html_text: str) -> list[dict]:
+    """일간 상세 HTML에서 `시작` 일정만 전부 추출한다."""
+    try:
+        soup = BeautifulSoup(html_text, "lxml")
+    except Exception as e:
+        raise RuntimeError(f"HTML 파싱 실패: {e}")
+
+    schedule_list = soup.select_one("ul.filterList")
+    if schedule_list is None:
+        raise RuntimeError(".filterList 일간 일정 목록 없음 (HTML 구조 변경 의심)")
+
+    start_entries: list[dict] = []
+    for item in schedule_list.select("li.AgiCntnts"):
+        texts = list(item.stripped_strings)
+        if not texts or texts[0] != "시작":
+            continue
+
+        a_tag = item.select_one(".coTit a[href*='GI_Read']")
+        if a_tag is None:
+            a_tag = item.select_one("a[href*='GI_Read']")
+        if a_tag is None:
+            continue
+
+        href_attr = a_tag.get("href", "")
+        href = href_attr if isinstance(href_attr, str) else ""
+        detail_url = str(httpx.URL(CALENDAR_DAY_URL).join(href)) if href else None
+        company = a_tag.get_text(strip=True)
+
+        start_entries.append({
+            "company": company or None,
+            "job_id": _extract_job_id(href),
+            "detail_url": detail_url,
+        })
+
+    return start_entries
+
+
 def _parse_calendar(html_text: str, target_day: str) -> list[dict]:
     """
     달력 페이지 원본 HTML에서 target_day(일)에 시작하는 공고 목록(company/job_id/detail_url)을 추출.
@@ -446,12 +533,8 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
     달력에서 구할 수 없는 필드는 상세페이지에서 가져온다:
         title, deadline, location, experience, employment_type
     """
-    sel_date = target_date.strftime("%Y%m01")
-    target_day = str(target_date.day)
-    url = f"{CALENDAR_URL}?Sel_Date={sel_date}"
-
-    raw_html = _fetch_calendar_raw(url)
-    start_entries = _parse_calendar(raw_html, target_day)
+    raw_html = _fetch_day_raw(target_date)
+    start_entries = _parse_day(raw_html)
 
     if not start_entries:
         print(f"[JobKorea] INFO: {target_date}에 시작하는 공고 없음")
@@ -497,16 +580,16 @@ def crawl_jobkorea(target_date: date) -> list[dict]:
 
 
 class JobkoreaCollector(BaseCollector):
-    """crawl_jobkorea()를 BaseCollector 인터페이스로 감싸는 얇은 래퍼(다른 6개 collector와 구조 통일,
-    2026-08-24). 크롤링 로직 자체는 crawl_jobkorea()에 그대로 있고 바뀌지 않았다."""
+    """crawl_jobkorea()를 BaseCollector 인터페이스로 감싸는 얇은 래퍼."""
 
     source = "jobkorea"
+    result_namespace = source
 
     def fetch_today(self) -> list[dict]:
         return crawl_jobkorea(today_kst())
 
     def fetch_all(self) -> list[dict]:
-        # 잡코리아 달력도 날짜 하나만 조회 가능 — fetch_today와 동일하게 둔다.
+        # 현재 구현 범위는 일간 상세 목록 하나 — fetch_today와 동일하게 둔다.
         return self.fetch_today()
 
 

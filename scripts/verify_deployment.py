@@ -35,8 +35,8 @@ except (AttributeError, ValueError):
 API_BASE_URL = os.environ.get("API_BASE_URL", "http://34.59.75.165:8000")
 MONGODB_URI = os.environ.get("MONGODB_URI")
 
-# 크롤링은 KST 12:00(UTC 03:00)에 1회 실행된다(cron/README.md) — 스케줄 지연/재시도 여유를 감안해
-# "최근 30시간 이내 갱신"을 기준으로 삼는다.
+# 크롤링은 KST 12:00/18:00(UTC 03:00/09:00)에 실행된다(cron/README.md). 외부 검증은 두 번째
+# 실행 이후인 KST 19:00에 돌며, 스케줄 지연/재시도 여유를 감안해 "최근 30시간 이내 갱신"을 본다.
 FRESHNESS_WINDOW_HOURS = 30
 
 

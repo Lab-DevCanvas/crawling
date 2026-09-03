@@ -1,5 +1,5 @@
 """
-전체 collector 일괄 실행 + MongoDB 적재 — cron이 매일 호출하는 단일 진입점(OS cron으로 스케줄링
+전체 collector 일괄 실행 + MongoDB 적재 — cron이 매일 2회 호출하는 단일 진입점(OS cron으로 스케줄링
 확정, cron/README.md 참고).
 
 역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/common/crawl_runner.py`에 있다
@@ -15,8 +15,8 @@
     (Infisical 사용 시)
     infisical run --env=dev -- python scripts/run_collectors.py
 
-cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 매일 1회
-실행하는 것으로 최종 확정됐다(docs/migration.md "다음 단계" 이력 참고).
+cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 KST
+12:00/18:00에 실행한다.
 
 중복 방지: `store_collector_result()`가 쓰는 `RawRepository`/`ActivityRepository`의 upsert가
 (source, source_native_id) 기준으로 이미 있는 문서를 갱신할 뿐 새 문서를 만들지 않으므로, 매일

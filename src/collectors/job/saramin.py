@@ -19,11 +19,11 @@ API 파라미터 출처 (JS 번들 역공학):
 
 필요 환경변수: 없음(공개 API)
 
-출력: src/collectors/job/res/results_YYYY-MM-DD.json
+출력: src/collectors/job/res/saramin/results_YYYY-MM-DD.json
 
-비고: crawl_saramin(target_date) 자체는 날짜 하나를 받는 함수형 크롤러로 그대로 유지한다(로직 변경 없음).
-SaraminCollector는 BaseCollector 인터페이스(fetch_today/fetch_all/run)로 감싸는 얇은 래퍼일 뿐이다.
-fetch_all은 달력 API가 날짜 단위 조회만 지원해 fetch_today와 동일하게 둔다(TODO: 월 전체 순회로 확장 가능).
+비고: crawl_saramin(target_date)는 월간 응답에서 지정 날짜의 시작 일정만 남기고, 동일 공고의 당일
+마감 일정도 함께 있으면 사람인 화면처럼 마감 우선으로 제외한다. SaraminCollector는 이를
+BaseCollector 인터페이스(fetch_today/fetch_all/run)로 감싼다. fetch_all은 현재 fetch_today와 동일하다.
 
 crawl_saramin은 내부적으로 네트워크 호출(_fetch_calendar_raw)과 순수 파싱(_parse_calendar)으로
 분리돼 있다 — _parse_calendar는 fixture(tests/fixtures/saramin_calendar.json)로 회귀 테스트된다
@@ -188,6 +188,13 @@ def _parse_calendar(raw_json: str, date_key: str) -> list[dict]:
 
     results: list[dict] = []
     seen: set[str] = set()
+    # 사람인 화면은 동일 공고가 당일 OPEN/CLOSE 일정으로 함께 오면 마감 일정 하나로 표시한다.
+    # "오늘 시작" 결과도 화면과 동일하게 만들기 위해 이런 공고의 OPEN 이벤트는 제외한다.
+    closing_job_ids = {
+        str(job.get("rec_idx"))
+        for job in today_jobs
+        if (job.get("schedule_type") or "").upper() == "CLOSE" and job.get("rec_idx")
+    }
 
     for job in today_jobs:
         schedule_type = (job.get("schedule_type") or "").upper()
@@ -196,6 +203,9 @@ def _parse_calendar(raw_json: str, date_key: str) -> list[dict]:
 
         rec_idx = job.get("rec_idx")
         key = str(rec_idx) if rec_idx else None
+
+        if key and key in closing_job_ids:
+            continue
 
         # 중복 제거 (source_job_id 기준)
         if key:
@@ -242,17 +252,17 @@ def crawl_saramin(target_date: date) -> list[dict]:
 
 
 class SaraminCollector(BaseCollector):
-    """crawl_saramin()을 BaseCollector 인터페이스로 감싸는 얇은 래퍼(다른 6개 collector와 구조 통일,
-    2026-08-24). 크롤링 로직 자체는 crawl_saramin()에 그대로 있고 바뀌지 않았다."""
+    """crawl_saramin()을 BaseCollector 인터페이스로 감싸는 얇은 래퍼."""
 
     source = "saramin"
+    result_namespace = source
 
     def fetch_today(self) -> list[dict]:
         return crawl_saramin(today_kst())
 
     def fetch_all(self) -> list[dict]:
-        # 사람인 달력 API는 날짜 하나만 조회 가능 — fetch_today와 동일하게 둔다.
-        # TODO: 월 전체(target_date를 하루씩 순회)를 백필하려면 여기서 반복 호출로 확장.
+        # 현재 구현 범위는 월간 응답 중 오늘 일정 하나 — fetch_today와 동일하게 둔다.
+        # TODO: 월 전체를 백필하려면 월간 원본을 날짜별로 파싱하도록 확장.
         return self.fetch_today()
 
 
