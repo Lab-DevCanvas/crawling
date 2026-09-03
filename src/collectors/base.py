@@ -24,7 +24,9 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
 main.py의 기존 RETRY_COUNT/RETRY_DELAY 관례를 그대로 재사용). 재시도를 모두 소진하면 마지막 예외를
 그대로 raise한다(swallow하지 않음 — docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
 
-저장: save()가 `res/results_YYYY-MM-DD.json`에 `{"date", "count", "items"}` 형태로 저장한다.
+저장: save()가 기본적으로 `res/results_YYYY-MM-DD.json`에 `{"date", "count", "items"}` 형태로
+저장한다. 같은 모듈 디렉터리에 여러 collector가 있으면 `result_namespace`를 지정해
+`res/<namespace>/results_YYYY-MM-DD.json`으로 충돌 없이 분리할 수 있다.
 저장 직전 transform()을 거치며, 기본은 identity(원본 그대로)다. 데이터 정제가 필요해지면 서브클래스가
 transform()만 override하면 된다 — 저장 경로/포맷 코드는 건드릴 필요 없음.
 
@@ -50,6 +52,7 @@ class BaseCollector(ABC):
     """수집 모듈 공통 베이스. 서브클래스는 `source`와 `fetch_today`/`fetch_all`만 구현하면 된다."""
 
     source: str = "unknown"  # 서브클래스가 반드시 override (로그 라벨 + res/ 경로 계산에 사용)
+    result_namespace: str | None = None  # 같은 디렉터리의 collector끼리 결과 파일을 분리할 때 사용
 
     retry_count: int = DEFAULT_RETRY_COUNT
     retry_delay: int = DEFAULT_RETRY_DELAY
@@ -75,8 +78,14 @@ class BaseCollector(ABC):
         return os.path.dirname(os.path.abspath(inspect.getfile(self.__class__)))
 
     def save(self, items: list[dict], today: date) -> str:
-        """`<모듈 디렉터리>/res/results_YYYY-MM-DD.json`에 저장하고 저장 경로를 반환한다."""
+        """결과 JSON을 저장하고 경로를 반환한다.
+
+        기본 경로는 `<모듈 디렉터리>/res/results_YYYY-MM-DD.json`이고, `result_namespace`가 있으면
+        `<모듈 디렉터리>/res/<namespace>/results_YYYY-MM-DD.json`을 사용한다.
+        """
         res_dir = os.path.join(self._module_dir(), "res")
+        if self.result_namespace:
+            res_dir = os.path.join(res_dir, self.result_namespace)
         os.makedirs(res_dir, exist_ok=True)
         output_path = os.path.join(res_dir, f"results_{today}.json")
         with open(output_path, "w", encoding="utf-8") as f:

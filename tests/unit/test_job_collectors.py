@@ -78,7 +78,7 @@ def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
     items = collector.run(mode="today")
     assert items == [{"source": "saramin", "title": "t"}]
-    assert (tmp_path / "res" / f"results_{date.today()}.json").exists()
+    assert (tmp_path / "res" / "saramin" / f"results_{date.today()}.json").exists()
 
 
 def test_jobkorea_collector_source_and_fetch(monkeypatch):
@@ -87,3 +87,8 @@ def test_jobkorea_collector_source_and_fetch(monkeypatch):
     assert collector.source == "jobkorea"
     assert collector.fetch_today() == [{"source": "jobkorea", "title": "t"}]
     assert collector.fetch_all() == collector.fetch_today()
+
+
+def test_job_collectors_use_separate_result_namespaces():
+    assert SaraminCollector.result_namespace == "saramin"
+    assert JobkoreaCollector.result_namespace == "jobkorea"

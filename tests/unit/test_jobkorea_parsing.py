@@ -46,6 +46,41 @@ def test_parse_calendar_raises_on_missing_calform():
         jobkorea._parse_calendar("<html><body>no table here</body></html>", "26")
 
 
+def test_parse_day_extracts_all_start_entries_and_excludes_deadlines():
+    html = """
+    <ul class="filterList AgiList" data-date="20260903">
+      <li class="AgiCntnts">
+        <div class="co"><div class="coTit"><span>시작</span>
+          <a href="/Recruit/GI_Read/101?Oem_Code=C1">첫 회사</a>
+        </div></div>
+      </li>
+      <li class="AgiCntnts">
+        <div class="co"><div class="coTit"><span>시작</span>
+          <a href="/Recruit/GI_Read/102?Oem_Code=C1">숨겨졌던 회사</a>
+        </div></div>
+      </li>
+      <li class="AgiCntnts">
+        <div class="co"><div class="coTit"><span>마감</span>
+          <a href="/Recruit/GI_Read/103?Oem_Code=C1">마감 회사</a>
+        </div></div>
+      </li>
+    </ul>
+    """
+
+    entries = jobkorea._parse_day(html)
+
+    assert [entry["job_id"] for entry in entries] == ["101", "102"]
+    assert [entry["company"] for entry in entries] == ["첫 회사", "숨겨졌던 회사"]
+    assert all(entry["detail_url"].startswith("https://www.jobkorea.co.kr/") for entry in entries)
+
+
+def test_parse_day_raises_on_missing_schedule_list():
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        jobkorea._parse_day("<html><body>no schedule here</body></html>")
+
+
 # ── 직무 코드 테이블 ──────────────────────────────────────────────
 
 def test_parse_classification_table_maps_code_to_name():
