@@ -24,6 +24,7 @@ from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from src.common.source_registry import SOURCE_REGISTRY
 
@@ -71,6 +72,12 @@ class RawRepository:
         serialized = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
         return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
+    # upsert_one()이 "내용 변경으로 인한 버전 전환" 경합(_claim_version_transition())을 재시도하는
+    # 최대 횟수 — 동시에 같은 (source, native_id)를 여러 프로세스가 upsert하는 극히 드문 경우에만
+    # 의미가 있다(하루 2회 크론 + 수동 트리거의 same-source 중복 실행 방지 가드가 이미 있어 실무상
+    # 거의 안 일어남). 무한 루프 방지용 안전장치일 뿐이라 값 자체는 크게 중요하지 않다.
+    _MAX_VERSION_TRANSITION_RETRIES = 5
+
     def upsert_one(self, item: dict) -> str:
         """단건 upsert. 반환값은 문서의 source_native_id(다른 Repository의 upsert_one이 _id 문자열을
         반환하는 것과 다름 — raw 컬렉션은 애플리케이션에서 _id로 재조회할 일이 없어 native_id로 통일).
@@ -80,36 +87,87 @@ class RawRepository:
         같으면(흔한 경우 — 하루 2회 재수집해도 대부분 안 바뀜) `version`은 그대로 두고
         `last_seen_at`만 갱신한다 — 매번 재수집할 때마다 동일한 버전을 계속 쌓지 않기 위함
         (Opportunity Collector 요구사항정의서 RawOpportunity 데이터 계약, REQ-F-002 처리 규칙
-        "동일 source_id+source_item_id는 새 레코드가 아니라 새 버전으로 처리" 대응)."""
-        now = datetime.now(timezone.utc)
+        "동일 source_id+source_item_id는 새 레코드가 아니라 새 버전으로 처리" 대응).
+
+        **동시성**: "내용이 바뀌었는지" 판단은 읽고-쓰는 두 단계라 그 자체로는 원자적이지 않지만,
+        실제 버전 전환(교체 직전 상태를 이력으로 옮기고 version을 올리는 것)은
+        `_claim_version_transition()`이 낙관적 동시성 제어(직전에 읽은 `_id`+`content_hash`가
+        그 사이 안 바뀌었을 때만 갱신 성공)로 수행한다 — 두 프로세스가 동시에 같은 항목을 재수집해도
+        버전 이력에 중복 항목이 생기지 않는다(서브에이전트 검수에서 지적된 경쟁 상태 수정,
+        logs/opportunity-collector.md 참고)."""
         native_id = self._native_id(item)
         content_hash = self._content_hash(item)
-        existing = self._collection.find_one({"source_native_id": native_id})
 
-        if existing is None:
-            version = 1
-        elif existing.get("content_hash") != content_hash:
-            version = existing.get("version", 1) + 1
-            self._archive_version(existing, superseded_at=now)
-        else:
-            version = existing.get("version", 1)
+        for _ in range(self._MAX_VERSION_TRANSITION_RETRIES):
+            existing = self._collection.find_one({"source_native_id": native_id})
 
-        self._collection.find_one_and_update(
-            {"source_native_id": native_id},
+            if existing is None:
+                if self._insert_first_version(item, native_id, content_hash):
+                    return native_id
+                continue  # 그 사이 다른 프로세스가 먼저 insert함 — 다시 읽어서 재시도
+
+            if existing.get("content_hash") == content_hash:
+                # 내용 동일 — last_seen_at만 갱신. 여러 프로세스가 동시에 해도 결과가 같은 값을
+                # 같은 방향으로만 쓰므로(멱등) 낙관적 잠금 없이도 안전하다.
+                self._collection.update_one(
+                    {"_id": existing["_id"]}, {"$set": {"last_seen_at": datetime.now(timezone.utc)}}
+                )
+                return native_id
+
+            if self._claim_version_transition(item, existing, native_id, content_hash):
+                return native_id
+            # claim 실패 = 그 사이 다른 프로세스가 먼저 버전을 올림 — 최신 상태를 다시 읽어 재시도
+
+        raise RuntimeError(
+            f"raw_{self._source}: '{native_id}' 버전 전환 경합이 "
+            f"{self._MAX_VERSION_TRANSITION_RETRIES}회 재시도 후에도 해소되지 않음"
+        )
+
+    def _insert_first_version(self, item: dict, native_id: str, content_hash: str) -> bool:
+        """이 native_id의 첫 저장(버전 1)을 시도한다. 그 사이 다른 프로세스가 먼저 만들었으면
+        유니크 인덱스(`uniq_source_native_id`) 위반으로 실패하고 False를 반환한다(호출부가
+        재시도)."""
+        now = datetime.now(timezone.utc)
+        try:
+            self._collection.insert_one(
+                {
+                    **item,
+                    "source_native_id": native_id,
+                    "content_hash": content_hash,
+                    "version": 1,
+                    "raw_id": f"{self._source}:{native_id}:v1",
+                    "first_collected_at": now,
+                    "last_seen_at": now,
+                }
+            )
+            return True
+        except DuplicateKeyError:
+            return False
+
+    def _claim_version_transition(self, item: dict, existing: dict, native_id: str, content_hash: str) -> bool:
+        """내용이 바뀐 것으로 보이는 `existing`을 다음 버전으로 교체하는 시도 — `_id`와
+        `content_hash`가 우리가 방금 읽은 값 그대로일 때만 성공한다(낙관적 동시성 제어). 다른
+        프로세스가 그 사이 먼저 갱신했으면 이 조건이 더 이상 안 맞아 매치 0건으로 실패하고,
+        False를 반환한다(호출부가 최신 상태를 다시 읽어 재시도)."""
+        now = datetime.now(timezone.utc)
+        new_version = existing.get("version", 1) + 1
+        claimed = self._collection.find_one_and_update(
+            {"_id": existing["_id"], "content_hash": existing.get("content_hash")},
             {
                 "$set": {
                     **item,
                     "source_native_id": native_id,
                     "content_hash": content_hash,
-                    "version": version,
-                    "raw_id": f"{self._source}:{native_id}:v{version}",
+                    "version": new_version,
+                    "raw_id": f"{self._source}:{native_id}:v{new_version}",
                     "last_seen_at": now,
-                },
-                "$setOnInsert": {"first_collected_at": now},
+                }
             },
-            upsert=True,
         )
-        return native_id
+        if claimed is None:
+            return False
+        self._archive_version(claimed, superseded_at=now)
+        return True
 
     def _archive_version(self, doc: dict, *, superseded_at: datetime) -> None:
         """`upsert_one()`이 내용 변경을 감지했을 때, 교체되기 직전의 `doc`(아직 최신이었던 버전)을

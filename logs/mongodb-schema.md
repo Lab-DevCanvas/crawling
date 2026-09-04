@@ -71,3 +71,23 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 `openapi.json`/`docs/api-reference.md` 재생성(12개 경로), SDK `OPERATION_NAMES`에 6개 엔드포인트
 매핑 추가 후 `npm run build`/`tsc --noEmit` 재빌드, `pytest -q`(159건, 신규 26건)·`mypy src/`
 전부 통과.
+
+**서브에이전트 검수(PM 페르소나 + 코드 리뷰어 페르소나)에서 발견·수정한 것**: PM 페르소나가
+`/source-configs` API를 직접 실행해 REQ-F-001 완료 조건(등록·수정·비활성화, 비승인 소스 제외)
+둘 다 실제로 충족함을 재확인했고 blocking 이슈는 없었다. Should-fix 1건 발견 → 즉시 수정:
+`RawRepository.upsert_one()`의 "먼저 읽고 나중에 쓰는" 두 단계가 원자적이지 않아, 같은
+`(source, native_id)`를 두 프로세스가 동시에 재수집하면 버전 이력에 중복 항목이 생길 수 있는
+경쟁 상태를 발견 — `_claim_version_transition()`(직전에 읽은 `_id`+`content_hash`가 그 사이
+안 바뀌었을 때만 갱신 성공하는 낙관적 동시성 제어)과 `_insert_first_version()`(유니크 인덱스
+위반 시 재시도)으로 `upsert_one()`을 재작성해 해소. 경쟁 상태를 실제로 재현하는 회귀 테스트
+(`test_claim_version_transition_fails_and_upsert_one_retries_on_stale_read`) 추가, `pytest -q`
+160건 재검증 통과.
+
+**Minor 3건은 낮은 우선순위로 확인만**: (1) `SourceConfigRepository`가 생성될 때마다 인덱스
+생성을 호출하는 것은 이 저장소의 다른 모든 repository(`RawRepository`/`ActivityRepository`/
+`CrawlJobRepository`)와 동일한 기존 관례라 그대로 둠. (2) `/source-configs`는 `/crawl-jobs`와
+동일하게 이번에도 인증이 없다 — 아래 "0단계 잔여 격차" 절에 명시적으로 남김(REQ-F-001 완료
+조건에는 포함 안 됐지만 PM이 인지해야 할 실제 노출 표면). (3) 이번 배포 직후 첫 재수집에서는
+기존 문서 전체(현재 약 1,228건)가 `content_hash` 이전 상태(null)와 비교돼 한꺼번에 버전 2로
+전환·이력화된다 — 설계상 정상 동작이지만 다음 크론 실행을 모니터링할 사람은 알아둘 필요가
+있어 기록해둔다.

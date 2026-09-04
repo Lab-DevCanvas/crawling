@@ -177,6 +177,34 @@ def test_upsert_one_versions_on_content_change_but_not_on_reupload_of_same_conte
     assert [v["version"] for v in repo.find_versions_by_native_id("1")] == [1, 2]
 
 
+def test_claim_version_transition_fails_and_upsert_one_retries_on_stale_read(db):
+    """두 프로세스가 같은 항목을 동시에 재수집하는 상황을 시뮬레이션한다: 첫 upsert로 v1을 만든
+    뒤, "직전에 읽은 상태"(stale)를 손에 쥔 채로 실제 DB는 다른 프로세스가 이미 v2로 바꿔놓은
+    상태를 만든다. 그 stale 상태로 버전 전환을 시도하면 실패해야 하고(중복 버전 방지), 공개
+    API인 upsert_one()은 실패를 삼키지 않고 최신 상태를 다시 읽어 재시도해 결국 성공해야 한다
+    (서브에이전트 검수에서 지적된 경쟁 상태 수정, logs/opportunity-collector.md 참고)."""
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    stale_existing = repo.find_by_native_id("1")  # 아직 v1일 때의 스냅샷("직전에 읽었다"고 가정)
+
+    # 다른 프로세스가 그 사이 먼저 v2로 갱신했다고 가정
+    repo.upsert_one({"contest_id": 1, "title": "v2 by other process"})
+    assert repo.find_by_native_id("1")["version"] == 2
+
+    # stale_existing 기준으로 낙관적 잠금 시도 — content_hash가 이미 안 맞으므로 실패해야 함
+    claimed = repo._claim_version_transition(
+        {"contest_id": 1, "title": "conflicting write"}, stale_existing, "1", "sha256:whatever"
+    )
+    assert claimed is False
+    # 실패한 시도가 이력을 오염시키지 않았는지 확인(잘못된 버전이 archive되지 않음)
+    assert len(repo.find_versions_by_native_id("1")) == 1  # v1만 archive됨(v2로 갈 때)
+
+    # 공개 API(upsert_one)는 이 상황에서도 결국 성공한다(내부적으로 최신 상태를 다시 읽어 재시도)
+    native_id = repo.upsert_one({"contest_id": 1, "title": "v3 정상 재시도로 성공"})
+    assert native_id == "1"
+    assert repo.find_by_native_id("1")["version"] == 3
+
+
 def test_delete_by_native_id_also_removes_version_history(db):
     repo = RawRepository(db, "allcon")
     repo.upsert_one({"contest_id": 1, "title": "v1"})
