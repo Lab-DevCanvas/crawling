@@ -54,12 +54,17 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
   판단한다 — GraphNode `npm-deploy.yml`의 "항상 patch"보다 정교한 규칙.
 - 배포 방식은 GraphNode와 동일하게 **OIDC Trusted Publisher**(`npm publish --provenance`,
   `id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을 두지 않는다.
-- **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@taco_tsinghua/crawling-sdk` 패키지에 이
+- **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이
   저장소(`Lab-DevCanvas/crawling`)의 `sdk-publish.yml` 워크플로를 Trusted Publisher로 등록해야
   실제 배포가 성공한다. 최초 1회는 사람이 로컬에서 `cd sdk && npm publish --access public`으로
   수동 배포해 패키지 자체를 만든 뒤, npm 패키지 설정(Settings → Publishing access)에서 Trusted
   Publisher를 추가하는 순서를 권장한다(npm이 아직 존재하지 않는 패키지에 대한 Trusted Publisher
   사전 등록을 항상 지원하지는 않기 때문).
+  - **2FA 필수(2026-09-04, 실제 최초 publish 시도에서 발견)**: npm 계정에 2FA(또는 "Bypass 2FA"
+    권한이 있는 Granular Access Token)가 없으면 `npm publish`가 `403 E403`으로 즉시 거부된다 —
+    계정 Settings → Two-Factor Authentication에서 "Authorization and writes"를 켠 뒤 다시
+    시도하면 OTP 입력 후 정상 발행된다. GitHub Actions 쪽 자동 배포(OIDC Trusted Publisher)는
+    이 제약과 무관 — 최초 수동 publish 1회에만 해당.
 - 배포 성공 후 워크플로가 `sdk/.openapi-snapshot.json`과 `sdk/README.md`를 갱신해 다시 커밋한다
   (커밋 메시지에 `[skip ci]`를 붙여 자기 자신을 재트리거하지 않음 — GraphNode `npm-deploy.yml`과
   동일 관례).

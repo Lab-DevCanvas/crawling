@@ -1,4 +1,4 @@
-# @taco_tsinghua/crawling-sdk
+# @kang_the_conquoror/crawling-sdk
 
 AUTO-GENERATED 섹션 포함 — `npm run build`(codegen 포함) 실행 시 "엔드포인트 레퍼런스" 표는 자동
 재생성된다. 그 외 섹션은 손으로 유지보수한다.
@@ -6,13 +6,13 @@ AUTO-GENERATED 섹션 포함 — `npm run build`(codegen 포함) 실행 시 "엔
 ## 설치
 
 ```bash
-npm install @taco_tsinghua/crawling-sdk
+npm install @kang_the_conquoror/crawling-sdk
 ```
 
 ## 사용법
 
 ```ts
-import { configure, listActivities, ApiNotFoundError } from "@taco_tsinghua/crawling-sdk";
+import { configure, listActivities, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
 
 configure({ baseUrl: "http://34.59.75.165:8000" });
 

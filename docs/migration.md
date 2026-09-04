@@ -378,3 +378,19 @@ run_collectors.py`/`scripts/gen_openapi_spec.py`와 동일하게 저장소 루�
   확인이 끝나 실제 배포된 버전이 생긴 뒤에 그 버전을 기준으로 작성하는 것이 맞다고 판단해 이번
   라운드에서는 진행하지 않았다 — 아직 존재하지 않는 패키지의 설치 명령어를 문서화하면 오히려
   혼란을 준다.
+
+## 실행 이력 (2026-09-04, npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경)
+
+사용자가 최초 수동 `npm publish`를 시도하다 `403 E403`을 만났다: npm이 계정에 2FA(또는
+"Bypass 2FA" 권한의 Granular Access Token)를 요구하는 정책 때문이었다(스코프/계정과 무관한
+npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발급)을 `docs/sdk.md`에 추가했다.
+
+이와 별개로 사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는
+본인 개인 npm 계정(`kang_the_conquoror`)으로 발행하겠다"고 결정해, 패키지명을
+`@kang_the_conquoror/crawling-sdk`로 전면 변경했다: `sdk/package.json`, `sdk/package-lock.json`
+(`npm install`로 재생성), `.github/workflows/sdk-publish.yml` 주석, `docs/sdk.md`. 또한
+`sdk/scripts/gen-sdk.mjs`가 README 템플릿에 패키지명을 하드코딩하고 있던 것을 발견해
+`package.json`의 `name`을 실행 시점에 읽어 쓰도록 고쳤다(다음에 또 스코프가 바뀌어도 코드 수정
+없이 README가 따라감) — `npm run build`로 재생성된 `sdk/README.md`에 새 이름이 정확히
+반영됨을 확인. `pytest -q` 129건, `mypy src/`, SDK `npm run build`/`tsc --noEmit` 전부 재검증
+통과.
