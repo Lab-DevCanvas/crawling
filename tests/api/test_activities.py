@@ -95,3 +95,21 @@ def test_list_filters_by_period_status(client):
     body = res.json()
     assert body["total"] == 1
     assert body["items"][0]["source_native_id"] == "12345"
+
+
+def test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id(client, fake_db):
+    """`opportunity_id`는 2026-09-04에 추가된 필드라, 그 이전에 저장돼 아직 재수집을 안 거친
+    기존 문서에는 없을 수 있다. 그런 문서가 있어도 GET /activities·GET /activities/{id}가
+    500을 내지 않고 f"{source}:{source_native_id}"로 즉석 계산해 채워 응답해야 한다(서브에이전트
+    검수에서 실제로 재현된 회귀 — logs/opportunity-collector.md 참고)."""
+    legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
+    legacy_doc.update(first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z")
+    inserted_id = fake_db["common_activities"].insert_one(legacy_doc).inserted_id
+
+    list_res = client.get("/activities")
+    assert list_res.status_code == 200
+    assert list_res.json()["items"][0]["opportunity_id"] == "linkareer:12345"
+
+    get_res = client.get(f"/activities/{inserted_id}")
+    assert get_res.status_code == 200
+    assert get_res.json()["opportunity_id"] == "linkareer:12345"

@@ -37,7 +37,11 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
   `normalize_item()`(정규화 경로)과 `ActivityRepository.upsert_one()`(PUT /activities 경로) 양쪽
   모두에서 서버가 재계산해 채운다 — 클라이언트가 다른 값을 보내도 무시된다. `CommonActivity`
   dataclass와 `ActivityRead` pydantic 스키마(단, `ActivityBase`가 아니라 `first_collected_at`/
-  `last_seen_at`과 같은 위치)에 추가.
+  `last_seen_at`과 같은 위치)에 추가. **주의**: 이 필드가 실제 DB 문서에 저장되는 건 이 값이
+  배포된 이후 upsert되는 문서부터다 — 배포 시점에 이미 있던 기존 문서(예: 운영 Atlas의 기존
+  1,228건)에는 다음 재수집 전까지 없다. `GET /activities`/`GET /activities/{id}`가 그런 기존
+  문서에서 500을 내던 회귀를 서브에이전트 검수가 발견해, 라우터 조회 경로(`_to_read_model()`)에서
+  없으면 같은 규칙으로 즉석 계산하는 폴백을 추가해 수정했다(아래 "서브에이전트 검수" 절 참고).
 - `raw_<source>.content_hash`: collector가 반환한 item 전체의 sha256(`RawRepository._content_hash()`).
   지금은 계산·저장만 한다 — "내용이 같으면 새 버전을 안 만든다"는 완전한 버전 관리(raw 문서 자체의
   이력 보존)는 여전히 없다(upsert가 매번 덮어씀). 그 부분은 아키텍처 변경이 필요해 별도 라운드로

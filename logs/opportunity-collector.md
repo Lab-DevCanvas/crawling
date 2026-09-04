@@ -72,10 +72,11 @@ intent_alignment 0.93 · domain_specific 0.95 → 평균 0.936, 임계값(seed �
 
 ## 0단계(기반계약) 갭 해소 — 이번 라운드에서 실제로 반영한 것
 
-- **`opportunity_id`**: `common_activities`의 모든 문서가 `f"{source}:{source_native_id}"` 형태의
-  안정적인 단일 식별자를 갖도록 했다. 정규화 경로(`scripts/run_collectors.py` → `normalize_item()`)와
-  수동 API 경로(`PUT /activities`) 양쪽 모두 서버가 계산해 채우며, 클라이언트가 다른 값을 보내도
-  무시된다.
+- **`opportunity_id`**: `f"{source}:{source_native_id}"` 형태의 안정적인 단일 식별자를 새로 쓰이는
+  모든 문서에 붙인다. 정규화 경로(`scripts/run_collectors.py` → `normalize_item()`)와 수동 API
+  경로(`PUT /activities`) 양쪽 모두 서버가 계산해 채우며, 클라이언트가 다른 값을 보내도 무시된다.
+  (배포 시점에 이미 DB에 있던 기존 문서는 다음 재수집 전까지 이 필드가 없다 — 아래 "서브에이전트
+  검수" 절 참고)
 - **`content_hash`**: 모든 `raw_<source>` 문서에 원본 내용 전체의 sha256 해시를 저장해, 재수집
   시 내용이 실제로 바뀌었는지 나중에 판별할 수 있는 근거를 남겼다.
 - 상세 근거와 코드 변경 내역은 `logs/mongodb-schema.md`(대응 문서 `docs/mongodb-schema.md`)에
@@ -120,8 +121,27 @@ PM이 "5단계 착수 시점에 FE와 논의"라고 명시한 부분을 미리 �
 강제하지 않는" 형태로 유지**한다(예: 나중에 `user_id` 필드를 어느 쪽으로든 쉽게 끼워 넣을 수 있게
 하는 정도) — 5단계 자체를 미리 구현하지는 않는다.
 
+## 서브에이전트 검수 (0단계, 2026-09-04)
+
+PM 페르소나 + 코드 리뷰어 페르소나로 무context 서브에이전트를 돌렸다. `pytest -q`/`mypy src/`를
+직접 재실행해 확인하고, 갭 분석표 주장 3건(카테고리 4종/11개 소스 운영/테스트 133건)을 코드로
+직접 재검증 — 전부 정확함을 확인했다. 문서 작성 규칙(현재상태 vs logs/) 위반도 없음을 확인했다.
+
+**Blocking 1건 발견 → 즉시 수정**: `ActivityRead.opportunity_id`를 필수 필드로 추가하면서, 이
+필드가 없는 기존 문서(배포 시점에 이미 DB에 있던 문서 — 실제 Atlas에 1,228건)를 `GET
+/activities`/`GET /activities/{id}`로 조회하면 pydantic 검증 실패로 500이 난다는 것을 서브에이전트가
+실제로 mongomock에 레거시 문서를 넣어 재현했다. **수정**: `src/api/routers/activities.py`의
+`_to_read_model()`에서 `opportunity_id`가 없으면 같은 규칙(`f"{source}:{source_native_id}"`)으로
+즉석 계산하는 폴백을 추가 — 재수집이 한 번 지나가면 DB에도 실제로 저장되어 폴백이 필요 없어진다.
+회귀 테스트(`tests/api/test_activities.py::test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id`)
+추가, `pytest -q` 134건 전부 통과로 재검증 완료.
+
+**Should-fix 1건 발견 → 즉시 수정**: 이 로그와 `logs/mongodb-schema.md`의 "모든 문서가 갖도록
+했다"는 문구가 마치 기존 문서까지 이미 다 채워진 것처럼 읽혀 위 blocking 문제를 스스로 감췄던 것을
+지적받아, "새로 쓰이는 문서부터"라고 정확히 고쳤다(바로 위 문단 참고).
+
 ## 다음 단계
 
-이번 라운드(seed 실행)로 0단계 핵심 격차 일부를 해소했다. 다음 지시가 오면 PM 검수 페르소나
-서브에이전트 리뷰를 거친 뒤, 위 "1~8단계 착수 순서 제안"에 따라 다음 라운드(2단계 데이터 정제 또는
+이번 라운드(seed 실행)로 0단계 핵심 격차 일부를 해소하고, 서브에이전트 검수에서 발견된 문제까지
+수정했다. 다음 지시가 오면 위 "1~8단계 착수 순서 제안"에 따라 다음 라운드(2단계 데이터 정제 또는
 0단계 잔여 격차)에 착수한다.

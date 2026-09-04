@@ -29,7 +29,15 @@ router = APIRouter(prefix="/activities", tags=["activities"])
 
 
 def _to_read_model(doc: dict) -> ActivityRead:
-    return ActivityRead(id=str(doc["_id"]), **{k: v for k, v in doc.items() if k != "_id"})
+    """Mongo 문서 → ActivityRead. `opportunity_id`는 2026-09-04에 추가된 필드라, 그 이전에
+    저장돼 다음 재수집(하루 2회)을 아직 안 거친 기존 문서에는 없을 수 있다 — 없으면
+    `ActivityRepository.upsert_one()`과 동일한 규칙(f"{source}:{source_native_id}")으로
+    여기서도 즉석 계산해 채운다. 재수집이 한 번 지나가면 DB에도 실제로 저장되어 이 폴백은
+    더 이상 필요 없어진다(서브에이전트 리뷰에서 발견된 하위호환 문제 수정,
+    logs/opportunity-collector.md 참고)."""
+    fields = {k: v for k, v in doc.items() if k != "_id"}
+    fields.setdefault("opportunity_id", f"{fields['source']}:{fields['source_native_id']}")
+    return ActivityRead(id=str(doc["_id"]), **fields)
 
 
 @router.get("", response_model=ActivityListResponse)
