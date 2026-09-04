@@ -29,7 +29,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
-| [`sdk.md`](./sdk.md) | FE SDK(`sdk/`) 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
+| [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 
 과거 변경 이력(무엇을 언제 왜 바꿨는지)은 이 목차에 없다 — 아래 "이력은 `logs/`에 있다" 참고.
 

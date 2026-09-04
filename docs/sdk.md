@@ -1,12 +1,46 @@
-# FE SDK 코드젠·배포 파이프라인 + 상시 서버 검증
+# FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> **이 문서의 역할/범위**: `sdk/` 디렉터리(TypeScript SDK)가 `openapi.json`으로부터 어떻게
-> 코드젠되고 npm에 자동 배포되는지, 그리고 배포된 서버를 상시 검증하는 GitHub Actions 스케줄러가
-> 무엇을 확인하는지를 다룬다. `openapi.json` 자체의 drift 검증(코드↔스펙)은
-> `tests/unit/test_openapi_spec.py`(파이썬 CI, `docs/testing.md` 참고)의 몫이고, 이 문서는 그
-> 뒤 단계(스펙 → SDK → npm, 그리고 배포된 서버의 상시 헬스체크)만 다룬다.
+> **이 문서의 역할/범위**: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래
+> "FE 빠른 시작"), 그리고 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동
+> 배포되는지, 배포된 서버를 상시 검증하는 GitHub Actions 스케줄러가 무엇을 확인하는지를 다룬다.
+> `openapi.json` 자체의 drift 검증(코드↔스펙)은 `tests/unit/test_openapi_spec.py`(파이썬 CI,
+> `docs/testing.md` 참고)의 몫이다.
 >
 > **최종 갱신**: 2026-09-04
+
+## FE 빠른 시작
+
+패키지: [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk)
+(npm, 인증 없이 설치 가능한 public 패키지).
+
+```bash
+npm install @kang_the_conquoror/crawling-sdk
+```
+
+```ts
+import { configure, listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
+
+// 앱 시작 시 한 번만 호출 — baseUrl은 배포 서버 API 주소(docs/deployment-gcp.md "팀원 접속 정보" 참고)
+configure({ baseUrl: "http://34.59.75.165:8000" });
+
+const { total, items } = await listActivities({ source: "linkareer", page: 1 });
+
+try {
+  await getActivity("존재하지-않는-id");
+} catch (e) {
+  if (e instanceof ApiNotFoundError) {
+    // 404 — 해당 activity_id가 없음. 그 외 상태코드별 에러 클래스는 아래 "에러 처리" 참고
+  }
+}
+```
+
+- **전체 함수 목록·상태코드별 에러 의미·알려진 한계**: 패키지에 포함된 `README.md`
+  (`sdk/README.md`, npm 패키지 페이지에도 그대로 표시됨)가 항상 최신 소스다 — 새 API 엔드포인트가
+  추가되면 이 README도 코드젠으로 자동 갱신되므로, 함수 시그니처 목록은 여기서 다시 나열하지 않는다.
+- **인증**: 이 API는 인증이 없다(`docs/deployment-gcp.md` "다음 단계" 참고) — `configure()`에
+  토큰/쿠키 옵션이 없다. 인증이 추가되면 이 절과 `configure()` 시그니처가 함께 갱신된다.
+- **버전**: `openapi.json`이 바뀌어 API가 바뀌면 SDK 버전도 자동으로 올라간다(아래 "npm 배포
+  자동화" 참고) — FE는 `package.json`에서 원하는 시점에 `npm update`로 최신을 받으면 된다.
 
 ## 왜 완전 코드젠인가 (GraphNode `z_npm_sdk`와의 차이)
 

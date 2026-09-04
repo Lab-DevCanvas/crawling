@@ -74,7 +74,7 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
-| [FE SDK · 상시 검증](docs/sdk.md) | `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
+| [FE SDK · 상시 검증](docs/sdk.md) | `npm install @kang_the_conquoror/crawling-sdk` 사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고

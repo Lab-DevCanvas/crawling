@@ -31,6 +31,13 @@ Ouroboros interview → seed → 실행 → 서브에이전트 2회 적대적 �
 "Bypass 2FA" 권한의 Granular Access Token)를 요구하는 정책 때문이었다(스코프/계정과 무관한
 npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발급)을 대응 문서에 추가했다.
 
+## 2026-09-04 — FE 빠른 시작 절 추가
+
+`docs/sdk.md`가 그동안 파이프라인 내부(코드젠·npm 자동배포·서버검증) 위주였고 FE가 바로 설치해
+쓰는 방법이 없어서, npm publish가 실제로 완료된 시점에 맞춰 "FE 빠른 시작" 절을 추가했다(설치
+명령·기본 사용 예시·npm 패키지 링크). 함수 목록/상태코드는 자동 생성되는 `sdk/README.md`를
+유일 진실로 유지하기 위해 여기서 다시 나열하지 않고 그쪽을 가리키게 했다.
+
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
 사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는 본인 개인 npm
