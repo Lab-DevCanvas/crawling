@@ -208,8 +208,15 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
 
 
 def normalize_item(source: str, item: dict) -> dict | None:
-    """source에 등록된 정규화 함수를 적용한다. 등록되지 않은 source면 None(스킵)."""
+    """source에 등록된 정규화 함수를 적용한다. 등록되지 않은 source면 None(스킵).
+
+    정규화 함수가 채운 source_native_id를 이용해 opportunity_id(f"{source}:{source_native_id}")를
+    여기서 중앙으로 한 번만 붙인다 — 11개 정규화 함수 각각에 반복해서 넣지 않기 위함
+    (`src/common/dto/common_activity.py`의 `opportunity_id` 설명 참고).
+    """
     normalizer = SOURCE_NORMALIZERS.get(source)
     if normalizer is None:
         return None
-    return normalizer(item)
+    normalized = normalizer(item)
+    normalized["opportunity_id"] = f"{source}:{normalized['source_native_id']}"
+    return normalized

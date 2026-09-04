@@ -230,6 +230,7 @@ Get Raw Item
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
+| `opportunity_id` | `string` | 예 | f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문. |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |

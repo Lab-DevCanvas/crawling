@@ -123,3 +123,21 @@ def test_unknown_source_still_works_via_hash_fallback(db):
     repo = RawRepository(db, "totally_new_source")
     native_id = repo.upsert_one({"title": "x", "detail_url": "https://y.example"})
     assert native_id
+
+
+def test_upsert_one_stores_content_hash(db):
+    """content_hash가 저장되고, 내용이 같으면 같은 해시, 다르면 다른 해시가 나온다
+    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고).
+    아직 이 해시로 "내용 동일 시 새 버전 생략" 같은 버전 관리를 하지는 않는다 — 계산·저장만 한다."""
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "동일 내용"})
+    same_content_doc = repo.find_by_native_id("1")
+    assert same_content_doc["content_hash"].startswith("sha256:")
+
+    repo.upsert_one({"contest_id": 1, "title": "동일 내용"})
+    unchanged_doc = repo.find_by_native_id("1")
+    assert unchanged_doc["content_hash"] == same_content_doc["content_hash"]
+
+    repo.upsert_one({"contest_id": 1, "title": "내용이 바뀜"})
+    changed_doc = repo.find_by_native_id("1")
+    assert changed_doc["content_hash"] != same_content_doc["content_hash"]

@@ -26,3 +26,22 @@ period_status/period_start/period_end/category)의 null·빈값을 소스별로 
 같은 점검에서 `scripts/verify_deployment.py`를 문서화된 방식(`python
 scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOURCE_REGISTRY 대조가 항상
 조용히 실패하던 버그도 발견해 수정했다(저장소 루트를 `sys.path`에 추가).
+
+## 2026-09-04 — Opportunity Collector 0단계(기반계약) 갭 해소: opportunity_id, content_hash 추가
+
+`Opportunity_Collector_요구사항정의서_역할할당.xlsx`의 데이터 계약(`Opportunity.opportunity_id`,
+`RawOpportunity.content_hash`)과 현재 스키마를 갭 분석한 뒤(`logs/opportunity-collector.md`
+참고), 안전하게 추가 가능한 두 필드를 반영했다:
+
+- `common_activities.opportunity_id`: `f"{source}:{source_native_id}"` 파생값을
+  `normalize_item()`(정규화 경로)과 `ActivityRepository.upsert_one()`(PUT /activities 경로) 양쪽
+  모두에서 서버가 재계산해 채운다 — 클라이언트가 다른 값을 보내도 무시된다. `CommonActivity`
+  dataclass와 `ActivityRead` pydantic 스키마(단, `ActivityBase`가 아니라 `first_collected_at`/
+  `last_seen_at`과 같은 위치)에 추가.
+- `raw_<source>.content_hash`: collector가 반환한 item 전체의 sha256(`RawRepository._content_hash()`).
+  지금은 계산·저장만 한다 — "내용이 같으면 새 버전을 안 만든다"는 완전한 버전 관리(raw 문서 자체의
+  이력 보존)는 여전히 없다(upsert가 매번 덮어씀). 그 부분은 아키텍처 변경이 필요해 별도 라운드로
+  남겨뒀다.
+
+`openapi.json`/`docs/api-reference.md` 재생성, SDK `npm run build`/`tsc --noEmit` 재빌드,
+`pytest -q`(133건, opportunity_id/content_hash 신규 테스트 4건 포함)·`mypy src/` 전부 통과 확인.

@@ -119,3 +119,13 @@ def test_saramin_jobkorea_common_fields_match_other_sources():
     raw = {"source_job_id": "1", "title": "t", "company": "c", "start_date": None, "deadline": None}
     assert "period_basis" not in normalize_item("saramin", raw)
     assert "period_basis" not in normalize_item("jobkorea", raw)
+
+
+def test_normalize_item_fills_opportunity_id_from_source_and_native_id():
+    """normalize_item()이 모든 소스에 공통으로 opportunity_id(f"{source}:{source_native_id}")를
+    채우는지 확인한다 — 11개 정규화 함수 각각이 아니라 normalize_item() 한 곳에서만 처리하므로
+    아무 소스로나 대표 검증한다(Opportunity Collector 요구사항정의서 0단계 기반계약 정렬,
+    logs/opportunity-collector.md 참고)."""
+    raw = {"source_job_id": "42", "title": "t", "company": "c", "start_date": None, "deadline": None}
+    result = normalize_item("saramin", raw)
+    assert result["opportunity_id"] == "saramin:42"

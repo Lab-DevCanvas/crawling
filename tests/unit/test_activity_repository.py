@@ -43,6 +43,28 @@ def test_find_many_typed_returns_common_activity_dataclass(db):
     assert repo.find_by_id_typed(activity_id).title == "테스트 공모전"
 
 
+def test_opportunity_id_is_derived_from_source_and_native_id(db):
+    """opportunity_id는 입력에 없어도 source+source_native_id로 서버가 계산해 채운다
+    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고)."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.opportunity_id == "linkareer:12345"
+
+
+def test_opportunity_id_ignores_client_supplied_value(db):
+    """PUT /activities로 클라이언트가 임의의 opportunity_id를 실어 보내도 서버가 항상
+    source+source_native_id로 재계산해 덮어쓴다(신뢰할 수 없는 클라이언트 입력을 그대로 저장하지
+    않기 위함)."""
+    repo = ActivityRepository(db)
+    tampered = {**SAMPLE_ACTIVITY, "opportunity_id": "attacker:injected"}
+    activity_id = repo.upsert_one(tampered)
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.opportunity_id == "linkareer:12345"
+
+
 def test_find_by_id_typed_returns_none_for_missing_id(db):
     repo = ActivityRepository(db)
     assert repo.find_by_id_typed("000000000000000000000000") is None

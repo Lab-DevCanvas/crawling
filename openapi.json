@@ -176,6 +176,11 @@
             "title": "Last Seen At",
             "type": "string"
           },
+          "opportunity_id": {
+            "description": "f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문.",
+            "title": "Opportunity Id",
+            "type": "string"
+          },
           "period_end": {
             "anyOf": [
               {
@@ -254,6 +259,7 @@
           "category",
           "period_status",
           "id",
+          "opportunity_id",
           "first_collected_at",
           "last_seen_at"
         ],

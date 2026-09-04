@@ -263,6 +263,7 @@ dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을
 # src/common/dto/common_activity.py
 @dataclass
 class CommonActivity:
+    opportunity_id: str
     title: str | None
     source: str
     source_native_id: str
@@ -282,6 +283,7 @@ class CommonActivity:
 ```jsonc
 {
   "_id": "ObjectId(...)",
+  "opportunity_id": "linkareer:912345",         // f"{source}:{source_native_id}" — 서버가 항상 재계산
   "title": "2026 대학생 아이디어 공모전",     // 활동/공고 이름 (공통 필드 ①)
   "source": "linkareer",                       // 데이터 출처 (공통 필드 ④)
   "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
@@ -308,10 +310,16 @@ class CommonActivity:
   "source_native_id": "WLF00000123",             // 인덱스용으로 문자열 사본을 추가로 저장
   "title": "...", "department": "...", "target_detail": "...",  // 이하 원본 필드 전부 그대로
   "period_status": "ongoing", "period_start": null, "period_end": "2026-09-30",
+  "content_hash": "sha256:...",                 // 원본 item 전체의 해시(재수집 시 실제 변경 여부 판별용)
   "first_collected_at": "2026-08-24T10:00:00Z",
   "last_seen_at": "2026-08-24T10:00:00Z"
 }
 ```
+
+`content_hash`는 지금은 계산해서 저장만 한다 — "내용이 같으면 새 버전을 만들지 않는다"는 완전한
+버전 관리(raw 문서의 이력 자체를 배열/별도 컬렉션으로 보존하는 것)는 아직 없다: 현재 upsert는
+매 수집마다 문서를 덮어쓴다. 그 버전 관리 자체는 별도 라운드 작업으로 남아 있다
+([`../logs/opportunity-collector.md`](../logs/opportunity-collector.md) 참고).
 
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 

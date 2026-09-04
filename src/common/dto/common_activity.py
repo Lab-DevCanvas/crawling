@@ -11,6 +11,14 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 — 두 정의가 어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로
 자동 검증한다. 필드를 추가/삭제하면 이 파일과 `activity.py`를 같은 작업에서 함께 고친다.
 
+## `opportunity_id`
+
+`f"{source}:{source_native_id}"` 형태의 파생 문자열이다 — Mongo `_id`(ObjectId, API 응답의
+`id`)와 별개로, 소스에 무관하게 항상 같은 값으로 재현되는 단일 식별자가 필요해 추가했다
+(`normalize_item()`이 정규화 직후 채운다, `src/common/normalize.py` 참고). `_id`는 재수집해도
+바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
+원본 ID라면 DB를 새로 만들어도 항상 동일하다.
+
 ## `also_available_on` — 교차 출처(cross-source) 목록 필드 (스키마만 준비, 매칭 로직은 다음 라운드)
 
 서로 다른 플랫폼(예: 링커리어·캠퍼스픽)에 같은 공모전이 각각 올라온 경우를 하나의 통합 문서로
@@ -38,6 +46,7 @@ class CrossSourceRef:
 
 @dataclass
 class CommonActivity:
+    opportunity_id: str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
     title: str | None  # 활동/공고 이름
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)

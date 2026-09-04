@@ -19,6 +19,7 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 """
 
 import hashlib
+import json
 from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
@@ -48,15 +49,35 @@ class RawRepository:
         # (data_go_kr처럼 사이트가 안정적인 ID를 안 주는 경우 — docs/mongodb-schema.md 참고).
         return hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
 
+    @staticmethod
+    def _content_hash(item: dict) -> str:
+        """collector가 반환한 원본 item 전체의 sha256 — 재수집 시 내용이 실제로 바뀌었는지 판별하는
+        용도(Opportunity Collector 요구사항정의서의 RawOpportunity.content_hash에 대응, 0단계
+        기반계약 정렬 작업). `json.dumps(..., sort_keys=True)`로 키 순서와 무관하게 값이 같으면
+        항상 같은 해시가 나오게 한다. datetime 등 JSON으로 직렬화 안 되는 값이 섞여 있어도(예: 일부
+        collector가 datetime을 미리 넣는 경우) 실패하지 않도록 default=str로 문자열화한다.
+
+        ⚠️ 지금은 이 값을 계산해 저장만 한다 — "내용이 같으면 새 버전을 만들지 않는다"는 완전한
+        버전 관리(RawOpportunity.raw_id별 버전 이력)는 아직 구현하지 않았다(여전히 upsert가 항상
+        덮어쓴다). 그 부분은 별도 라운드로 남겨뒀다(logs/opportunity-collector.md 참고)."""
+        serialized = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
     def upsert_one(self, item: dict) -> str:
         """단건 upsert. 반환값은 문서의 source_native_id(다른 Repository의 upsert_one이 _id 문자열을
         반환하는 것과 다름 — raw 컬렉션은 애플리케이션에서 _id로 재조회할 일이 없어 native_id로 통일)."""
         now = datetime.now(timezone.utc)
         native_id = self._native_id(item)
+        content_hash = self._content_hash(item)
         self._collection.find_one_and_update(
             {"source_native_id": native_id},
             {
-                "$set": {**item, "source_native_id": native_id, "last_seen_at": now},
+                "$set": {
+                    **item,
+                    "source_native_id": native_id,
+                    "content_hash": content_hash,
+                    "last_seen_at": now,
+                },
                 "$setOnInsert": {"first_collected_at": now},
             },
             upsert=True,

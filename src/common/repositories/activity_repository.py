@@ -34,10 +34,15 @@ class ActivityRepository:
         갱신한다 — "언제 처음 발견했는지"는 재수집돼도 덮어쓰지 않는다(감사 추적 목적).
         """
         now = datetime.now(timezone.utc)
+        # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — normalize_item()이
+        # 이미 같은 값을 채워 보내지만, PUT /activities로 클라이언트가 직접 이 값을 보내거나 다른
+        # 값을 실어 보내는 경우까지 대비해 여기서 한 번 더 확정한다(src/api/schemas/activity.py의
+        # ActivityRead.opportunity_id 설명 참고).
+        opportunity_id = f"{activity['source']}:{activity['source_native_id']}"
         result = self._collection.find_one_and_update(
             {"source": activity["source"], "source_native_id": activity["source_native_id"]},
             {
-                "$set": {**activity, "last_seen_at": now},
+                "$set": {**activity, "opportunity_id": opportunity_id, "last_seen_at": now},
                 "$setOnInsert": {"first_collected_at": now},
             },
             upsert=True,
