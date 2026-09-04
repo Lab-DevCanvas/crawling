@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.5.0
+> **최종 갱신**: 2026-08-27
 
 ## 두 계층으로 나누는 이유
 
@@ -105,11 +105,10 @@ class RawRepository:
 ## `SOURCE_REGISTRY` — 소스 하나를 등록하는 유일한 지점
 
 `src/common/source_registry.py`의 `SOURCE_REGISTRY: dict[str, SourceSpec]`가 각 소스의 원본 고유
-ID 필드, 정규화 함수, raw dataclass 세 가지를 `SourceSpec` 하나로 묶는다. 예전에는 이 세 조각이
-`RAW_ID_FIELDS`(raw_repository.py)/`SOURCE_NORMALIZERS`(normalize.py)/`RAW_DTO_MAP`(dto/raw/
-__init__.py) 세 파일에 각각 흩어져 있어, 신규 소스를 등록하면서 한 곳을 빠뜨려도 예외 없이 조용히
-기능이 누락되는 문제가 있었다(예: 정규화 함수 등록을 빠뜨리면 raw에만 적재되고 `common_activities`
-에 나타나지 않는데, 이게 의도된 스킵인지 실수인지 코드로 구분되지 않았다).
+ID 필드, 정규화 함수, raw dataclass 세 가지를 `SourceSpec` 하나로 묶는다 — 세 조각이 한 곳에
+모여 있으므로, 신규 소스를 등록하면서 한 조각을 빠뜨리면 `source_registry.py` import 시점에
+`ValueError`로 바로 드러난다(예: 정규화 함수 등록을 빠뜨리면 raw에만 적재되고
+`common_activities`에는 나타나지 않는 상태가 코드로 명시적으로 구분된다).
 
 ```python
 # src/common/source_registry.py

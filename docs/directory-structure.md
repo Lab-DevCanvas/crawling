@@ -2,16 +2,17 @@
 
 > **이 문서의 역할/범위**: `Project/crawling` 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
-> 본다. 이 구조로 옮긴 실제 이력(무엇을 어디서 옮겼는지)은 [`migration.md`](./migration.md)에 있다.
+> 본다. 이 구조로 옮긴 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
+> **최종 갱신**: 2026-08-27
 
 ## 전체 트리
 
 ```text
 Project/crawling/
 ├── .github/workflows/ci.yml       # push/PR마다 pytest + mypy 자동 실행
-├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차)
+├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차) — 항상 현재 상태만 서술
+├── logs/                          # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
 ├── src/
 │   ├── collectors/                # 데이터 수집 계층 — 사이트별 크롤러/OpenAPI 클라이언트
 │   │   ├── base.py                #   BaseCollector(ABC) — 모든 collector가 상속
@@ -81,7 +82,7 @@ Project/crawling/
 │   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
-├── main.py                         # job/(사람인·잡코리아) 전용 실행 파일(범위 축소됨, migration.md 참고)
+├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §5 참고)
 ├── requirements.txt
 ├── mypy.ini                        # 정적 타입 검사(느슨한 설정) — CI가 강제
 ├── Dockerfile

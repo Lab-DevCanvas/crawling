@@ -4,20 +4,11 @@
 > OS cron"을 다룬다. 실제 배포처(GCP Compute Engine e2-micro VM)와 배포 절차 전체는
 > `docs/deployment-gcp.md`를 본다 — 이 문서는 "그 서버 안에서 크론을 어떻게 등록하는지"만 다룬다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-09-03(KST 12시/18시 하루 2회 실행으로 변경)
-> · **버전**: 4.3.0
+> **최종 갱신**: 2026-09-03
 
-## 이력 (읽지 않아도 됨 — 왜 두 번 바뀌었는지 궁금할 때만)
-
-- **2026-08-27**: "배포 서버의 OS cron"으로 최초 확정.
-- **2026-08-28 (1차)**: 비용 0원 제약이 확정되면서 관리형 서비스(Render 무료 Web Service)로
-  배포처를 정했는데, 관리형 서비스는 SSH 접근 자체가 없어 OS cron을 등록할 수 없었다 — 그래서
-  일시적으로 "GitHub Actions 스케줄이 `/crawl-jobs` API를 호출"하는 방식으로 대체했었다.
-- **2026-08-28 (2차, 이 문서가 반영하는 최종 결정)**: 배포처를 GCP Compute Engine e2-micro
-  Always Free VM으로 다시 확정하면서, "서버가 항상 떠 있다"는 전제가 다시 성립해 원래(8/27) 계획인
-  OS cron으로 되돌아왔다. Render+GitHub Actions 조합 자체를 폐기했으므로 관련 산출물(`render.yaml`,
-  `docs/deployment-render.md`, `.github/workflows/daily-crawl.yml`)은 삭제했다 — 상세 배경은
-  `docs/deployment-gcp.md` "왜 이 조합인가", `docs/migration.md`의 실행 이력 절 참고.
+스케줄러를 배포 서버 자신의 OS cron으로 쓰는 이유는 `docs/deployment-gcp.md` "왜 이 조합인가"를
+본다. 이 방식에 이르기까지의 검토 과정(관리형 서비스를 먼저 시도했다가 되돌린 이력)은
+[`../logs/deployment-gcp.md`](../logs/deployment-gcp.md)에 있다.
 
 ## 설치 방법
 

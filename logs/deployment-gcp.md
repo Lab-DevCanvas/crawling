@@ -1,0 +1,52 @@
+# `docs/deployment-gcp.md` 변경 이력
+
+> 대응 문서: [`../docs/deployment-gcp.md`](../docs/deployment-gcp.md). 이 파일은 로그다 — 현재
+> 배포 방식/접속 정보는 대응 문서를 본다.
+
+## 2026-08-27 — 최초 계획: 배포 서버 자신의 OS cron
+
+"진짜 0원 유지" + "기존에 원했던 실제 OS cron 방식을 되도록 살린다"는 제약으로 배포 서버 자체의
+crontab에 `scripts/run_collectors.py`를 등록하는 방식을 최초 계획으로 세웠다.
+
+## 2026-08-28 — 1차 결정: Render 무료 + GitHub Actions (이후 같은 날 저녁 번복)
+
+"0원 유지"만 보고 Render 무료 Web Service + GitHub Actions 스케줄(배포된 서버의 `POST
+/crawl-jobs`를 호출)로 결정했었다. Render는 관리형 서비스라 OS cron을 등록할 SSH 접근 자체가
+없고, Render의 자체 Cron Job은 유료 기능이라 위 2026-08-27 계획(OS cron)을 포기하고 GitHub
+Actions로 우회해야 했다.
+
+## 2026-08-28 — 재결정: GCP e2-micro + OS cron (현재 방식)
+
+사용자가 위 Render 결정을 직접 재검토: "GitHub Actions로 트리거한 건 내 판단 미스였다(메모리가
+부족할 줄 알고)" — 즉 Render를 고른 이유가 실제로는 메모리 제약이 아니라 "0원 유지"만 보고
+서두른 선택이었다는 판단. 여기에 "GCP를 실제로 써보는 연습도 겸하고 싶다"는 요구가 더해져 GCP
+Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08-27 최초 계획으로
+복귀한 것이기도 하다. Render 조합의 산출물(`render.yaml`, `docs/deployment-render.md`,
+`.github/workflows/daily-crawl.yml`)은 이력 보존 없이 삭제했다.
+
+배포 실행 주체: `gcloud auth login`(사람이 브라우저로 직접 로그인)만 사람이 하고, 이후 VM
+생성·방화벽·배포·crontab 등록은 전부 에이전트가 `scripts/gcp_deploy.sh`로 대신 실행 — Render
+때(콘솔 클릭만 가능)와 다른 점.
+
+## 2026-08-29 — 실제 배포 및 스크립트 버그 2건 수정
+
+`gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로
+실제 배포 완료. VM `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`. `/health`,
+`/activities` 응답 확인 완료(MongoDB Atlas 연동 정상).
+
+배포 중 Windows 환경에서 스크립트 버그 2건을 발견해 `scripts/gcp_deploy.sh`에서 수정했다:
+
+1. **파일 전송**: Windows의 `gcloud compute scp`는 내부적으로 `pscp`를 쓰는데, `pscp`는 OpenSSH
+   전용 플래그(`--scp-flag="-o StrictHostKeyChecking=no"`)와 원격 경로의 `~` 확장을 지원하지
+   않아 전송이 조용히 실패했다(에러를 `|| echo`로 삼켜서 눈에 안 띔). `tar`로 저장소를 묶어 절대
+   경로로 전송한 뒤 VM에서 풀어내는 방식으로 교체 — OS 무관하게 동작한다.
+2. **crontab 등록**: `set -euo pipefail` 상태에서 `crontab -l 2>/dev/null | grep -v ...`가
+   (기존 crontab이 없어 `grep -v`가 매칭 없음 → exit 1) 실패하면서 파이프 앞부분이 중단돼, 뒤에
+   이어지는 `echo`가 실행되지 않고 빈 내용이 `crontab -`으로 들어가 크론이 등록되지 않는 문제가
+   있었다. `|| true`를 추가해 해결.
+
+또한 실제 VM(Debian 12 기본 이미지)의 타임존이 UTC로 확인됐다(Asia/Seoul 아님).
+
+## 2026-09-03 — 크롤링 하루 2회(KST 12시/18시)로 확장
+
+기존 하루 1회(KST 12시)에서 하루 2회(KST 12시/18시)로 크론·검증 스케줄을 함께 확장했다.

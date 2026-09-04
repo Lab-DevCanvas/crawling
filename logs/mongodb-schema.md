@@ -1,0 +1,28 @@
+# `docs/mongodb-schema.md` 변경 이력
+
+> 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
+> 스키마/중복 방지 규칙은 대응 문서를 본다.
+
+## 2026-09-04 — 실제 Atlas 운영 DB 데이터 품질 점검
+
+`common_activities` 1,228건(11개 소스) 전체를 스캔해 핵심 필드(title/detail_url/summary/
+period_status/period_start/period_end/category)의 null·빈값을 소스별로 집계했다:
+
+- **저장 레벨(같은 소스 내) 중복은 0건** — `common_activities`와 11개 `raw_*` 컬렉션 전부에서
+  `(source, source_native_id)` 유니크 upsert가 실제로 잘 작동하고 있음을 재확인.
+- **온통청년(`youthcenter`, 112건)**: `period_start`/`period_end`가 80건(71%)에서 null. 원인
+  조사 결과 버그가 아니라 의도된 설계였다 — `raw_period_text`가 "연중"(상시 접수)이어도
+  `judge_period()`(`src/collectors/period.py`)가 실제 종료일(`period_basis="end_date"`)이
+  API 응답에 있으면 그 값을 우선 사용하고, 없으면 `period_status="always_open"` + null 날짜로
+  표시한다. `detail_url`이 null인 문서 1건(`20260722005400213280`)만 발견 — 비중이 낮아(112건
+  중 1건) 별도 조치는 보류.
+- **복지로(`bokjiro`, 100건)**: `period_start`/`period_end`가 100건(100%) null. 이 역시 버그가
+  아니라 `raw_period_text`에 "복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지
+  서비스로 판단"이라고 명시돼 있는 의도된 정규화 결과(data.go.kr 복지로 API 자체가 접수기간
+  필드를 제공하지 않음)였다 — 다른 핵심 필드는 전부 채워져 있었음.
+- 그 외 8개 소스는 조사한 모든 핵심 필드에서 null 0건.
+- **결론: "중요 정보가 null인 심각한 데이터 품질 문제"는 발견되지 않았다.**
+
+같은 점검에서 `scripts/verify_deployment.py`를 문서화된 방식(`python
+scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOURCE_REGISTRY 대조가 항상
+조용히 실패하던 버그도 발견해 수정했다(저장소 루트를 `sys.path`에 추가).

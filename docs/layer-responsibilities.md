@@ -5,7 +5,7 @@
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 1.2.0
+> **최종 갱신**: 2026-08-27
 
 ## 레이어 흐름
 
@@ -59,11 +59,10 @@ def get_activity_service(
 클래스로 upsert하기 때문이다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있으므로
 (`directory-structure.md` 참고) scripts가 `src.api`를 import하면 계층 경계가 흐려진다.
 
-한때 "API 요청 처리 중에만 쓰이는 repository는 `src/api/repositories/`에 둔다"는 예외를 뒀지만,
-`scripts/run_collectors.py`가 모든 도메인을 적재하는 단일 진입점이라 이 조건을 만족하는 repository가
-실질적으로 없었다(그 폴더가 항상 비어 있었다). 판단 기준을 예외 없이 단순화해 repository는 예외 없이
-전부 `src/common/repositories/`에 두기로 확정했다 — API 서버 전용으로만 쓰이는 조회(예: 집계/검색
-전용 뷰)가 실제로 생기면 그때 다시 논의한다.
+repository는 예외 없이 전부 `src/common/repositories/`에 둔다 — `scripts/run_collectors.py`가
+모든 도메인을 적재하는 단일 진입점이라, "API 요청 처리 중에만 쓰인다"는 조건을 만족하는
+repository가 실질적으로 없기 때문이다. API 서버 전용으로만 쓰이는 조회(예: 집계/검색 전용 뷰)가
+실제로 생기면 그때 `src/api/repositories/`를 다시 둘지 논의한다.
 
 ## 새 컬렉션을 만들 때는 인덱스 필요성을 그 자리에서 검토한다
 

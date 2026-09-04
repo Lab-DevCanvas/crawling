@@ -6,42 +6,31 @@
 > cron을 등록하는 상세 방법은 `cron/README.md`를 본다 — 이 문서는 "VM 자체를 어떻게 만들고 배포
 > 파이프라인을 어떻게 돌리는가"를 다룬다.
 >
-> **작성일**: 2026-08-28 · **최종 갱신**: 2026-09-03(KST 12시/18시 하루 2회 크롤링으로 변경)
-> · **버전**: 1.2.0
+> **최종 갱신**: 2026-09-03
 
 ## 왜 이 조합인가 (GCP Compute Engine e2-micro + OS cron)
 
-Ouroboros interview로 다음 제약을 확정했다: **"진짜 0원 유지"** + **"GCP를 실제로 써보는 연습도
-겸한다"** + **"기존에 원했던 실제 OS cron 방식을 되도록 살린다"**(2026-08-27에 처음 세웠던 계획).
-
 - **컴퓨트 = GCP Compute Engine e2-micro (Always Free 티어).** us-west1/us-central1/us-east1
   리전 중 하나에서 e2-micro 인스턴스 1대는 매달 항상 무료다(과금 없음, 카드는 본인 확인용으로만
-  등록). 실제 11개 소스 전체 크롤링을 로컬에서 재현해 측정한 피크 메모리(~124MB)가 e2-micro의
-  1GB RAM에 여유 있게 들어가는 것을 확인했다(`docs/migration.md` 2026-08-28 실행 이력 참고) —
-  코드 수정 없이 그대로 올릴 수 있다.
-- **스케줄링 = 실제 OS cron.** Render 같은 관리형 서비스와 달리 e2-micro는 SSH로 접속 가능한
-  진짜 리눅스 서버이므로, 2026-08-27에 원래 세웠던 계획대로 서버 자체의 crontab에
-  `scripts/run_collectors.py`를 등록한다 — GitHub Actions나 다른 외부 스케줄러에 의존할 필요가
-  없다(상세 등록 방법은 `cron/README.md`).
-- **이건 2026-08-28에 한 번 거쳐갔던 "Render 무료 Web Service + GitHub Actions 트리거" 결정을
-  다시 뒤집은 것이다.** 그 결정은 "0원 유지"만 보고 고른 조합이었는데, Render가 관리형 서비스라
-  OS cron을 쓸 수 없어 GitHub Actions로 우회해야 했다 — 실제로는 메모리 문제가 전혀 아니었는데
-  그렇게 판단해 선택을 서두른 것이 잘못이었다(사용자 판단, 2026-08-28). GCP e2-micro도 마찬가지로
-  0원이면서, 진짜 서버라 우회 없이 원래 계획(OS cron)을 그대로 쓸 수 있어 최종 선택했다. 관련
-  산출물(`render.yaml`, `.github/workflows/daily-crawl.yml`, `docs/deployment-render.md`)은
-  삭제했다 — 상세 이력은 `docs/migration.md`에 남아 있다.
-- **MongoDB는 그대로 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관하게 이미
-  결정된 부분(`secrets-and-config.md` "팀 공유 MongoDB" 절)이라 이번 배포 결정으로 바뀌는 게 없다.
-- **`/crawl-jobs`는 이번에도 인증을 붙이지 않는다** — 실제 공개 URL이 되면 그 주소를 아는 누구나
-  임의로 크롤링을 반복 트리거할 수 있다는 위험을 인지한 상태에서, "일단 돌아가는 것 확보"를
-  우선했다(사용자 결정, 2026-08-28). **다음 단계**(아래 참고)로 남겨둔다.
+  등록). 실제 11개 소스 전체 크롤링의 피크 메모리(~124MB)는 e2-micro의 1GB RAM에 여유 있게
+  들어간다 — 코드 수정 없이 그대로 올릴 수 있다.
+- **스케줄링 = 실제 OS cron.** e2-micro는 SSH로 접속 가능한 진짜 리눅스 서버이므로, 서버 자체의
+  crontab에 `scripts/run_collectors.py`를 등록한다 — GitHub Actions나 다른 외부 스케줄러에
+  의존할 필요가 없다(상세 등록 방법은 `cron/README.md`).
+- **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
+  (`secrets-and-config.md` "팀 공유 MongoDB" 절).
+- **`/crawl-jobs`는 인증을 붙이지 않는다** — 실제 공개 URL이 되면 그 주소를 아는 누구나 임의로
+  크롤링을 반복 트리거할 수 있다는 위험을 인지한 상태에서, "일단 돌아가는 것 확보"를 우선한
+  현재 상태다. **다음 단계**(아래 참고)로 남겨둔다.
+
+이 결정에 이르기까지의 검토 과정(Render 조합을 먼저 시도했다가 되돌린 이력 등)은
+[`../logs/deployment-gcp.md`](../logs/deployment-gcp.md)에 있다.
 
 ## 역할 분담 — 사람이 직접 할 일 vs 에이전트가 대신 할 일
 
 계정 생성·결제 정보 입력·브라우저 로그인은 AI 에이전트가 대신 할 수 없다(정책상 금지 — 과금 없는
 무료 티어여도 마찬가지). 반면 **`gcloud auth login`으로 로컬 CLI가 한 번 인증되고 나면, 그 뒤의
-VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `gcloud` CLI로 직접 실행할 수 있다** —
-Render 때(콘솔 클릭만 가능)와 가장 크게 다른 점이다.
+VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `gcloud` CLI로 직접 실행할 수 있다.**
 
 ### 1) 사람이 먼저 할 일 (아래 3가지, 순서대로)
 
@@ -74,25 +63,13 @@ MONGODB_URI="<Atlas 접속 문자열>" ./scripts/gcp_deploy.sh <PROJECT_ID>
 스크립트 내용과 각 단계 설명은 `scripts/gcp_deploy.sh`의 헤더 주석 참고. 완료되면 VM의 외부 IP와
 API URL(`http://34.59.75.165:8000`)을 콘솔에 출력한다.
 
-## 실제 배포 결과 (2026-08-29)
+## 배포 상태
 
-`gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로
-실제 배포 완료. VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`
-(임시/ephemeral IP — 재시작 시 바뀔 수 있음, "다음 단계" §2 참고). `/health`, `/activities` 응답
-확인 완료(MongoDB Atlas 연동 정상).
-
-배포 중 Windows 환경에서 스크립트 버그 2건을 발견해 `scripts/gcp_deploy.sh`에서 수정했다:
-1. **파일 전송**: Windows의 `gcloud compute scp`는 내부적으로 `pscp`를 쓰는데, `pscp`는 OpenSSH
-   전용 플래그(`--scp-flag="-o StrictHostKeyChecking=no"`)와 원격 경로의 `~` 확장을 지원하지
-   않아 전송이 조용히 실패했다(에러를 `|| echo`로 삼켜서 눈에 안 띔). `tar`로 저장소를 묶어 절대
-   경로로 전송한 뒤 VM에서 풀어내는 방식으로 교체 — OS 무관하게 동작한다.
-2. **crontab 등록**: `set -euo pipefail` 상태에서 `crontab -l 2>/dev/null | grep -v ...`가
-   (기존 crontab이 없어 `grep -v`가 매칭 없음 → exit 1) 실패하면서 파이프 앞부분이 중단돼, 뒤에
-   이어지는 `echo`가 실행되지 않고 **빈 내용이 `crontab -`으로 들어가 크론이 등록되지 않는** 문제가
-   있었다. `|| true`를 추가해 해결.
-
-또한 실제 VM(Debian 12 기본 이미지)의 타임존은 **UTC**로 확인됐다(Asia/Seoul 아님) — 크론 실행
-시각 관련 상세는 `cron/README.md` "설치 방법" 절 참고.
+VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임시/ephemeral IP —
+재시작 시 바뀔 수 있음, "다음 단계" §2 참고). 실제 VM(Debian 12 기본 이미지)의 타임존은 **UTC**다
+(Asia/Seoul 아님) — 크론 실행 시각 관련 상세는 `cron/README.md` "설치 방법" 절 참고. 배포
+과정에서 있었던 스크립트 버그 수정 이력은 [`../logs/deployment-gcp.md`](../logs/deployment-gcp.md)에
+있다.
 
 ## 동작 확인
 
@@ -117,9 +94,9 @@ API URL(`http://34.59.75.165:8000`)을 콘솔에 출력한다.
 
 ## 다음 단계 (이번 라운드 범위 밖)
 
-1. **`/crawl-jobs` 인증** — 지금은 공유비밀키 등 최소한의 보호도 없이 배포됐다(사용자 결정,
-   2026-08-28 — "일단 배포, 문제 생기면 그때 추가"). URL이 외부로 새어나가면 누구나 반복 트리거할
-   수 있으므로, 실사용이 늘면 우선순위 높여 처리한다.
+1. **`/crawl-jobs` 인증** — 지금은 공유비밀키 등 최소한의 보호도 없이 배포돼 있다("일단 배포,
+   문제 생기면 그때 추가" 원칙). URL이 외부로 새어나가면 누구나 반복 트리거할 수 있으므로, 실사용이
+   늘면 우선순위 높여 처리한다.
 2. **고정 외부 IP 예약** — 지금은 VM을 재시작하면 외부 IP가 바뀔 수 있는 임시(ephemeral) IP다.
    팀원에게 URL을 계속 공유해야 하면 GCP에서 고정(static) 외부 IP를 예약하는 게 좋다(Always Free
    한도 안에서는 "사용 중인" 고정 IP는 무료, "생성만 하고 안 붙인" 고정 IP는 과금 대상이라는 점만

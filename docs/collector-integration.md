@@ -4,14 +4,13 @@
 > `src/` 구조로 옮긴 뒤 어떻게 유지되는지, 그리고 이 collector의 결과물이 MongoDB
 > (`mongodb-schema.md`)와 어떻게 연결되는지, 신규 collector를 추가할 때 체크리스트를 정의한다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
+> **최종 갱신**: 2026-09-04
 
-## 1. BaseCollector 패턴은 그대로다
+## 1. BaseCollector 패턴
 
-`src/collectors/base.py`의 `BaseCollector(ABC)`는 `common/base_collector.py`에서 이름만 옮긴
-것이고 동작은 바뀌지 않았다. 기존 6개 collector(`bokjiro`, `youthcenter`, `linkareer`, `allcon`,
-`campuspick`, `data_go_kr`)는 `import` 경로만 `from src.collectors.base import BaseCollector`로
-바뀌었다.
+모든 collector는 `src/collectors/base.py`의 `BaseCollector(ABC)`를 상속한다. 서브클래스는
+`source`, `fetch_today()`, `fetch_all()`만 구현하면 재시도·로컬 저장 정책은 베이스 클래스가
+공통으로 처리한다(`src/collectors/base.py` docstring 참고).
 
 ```python
 class BokjiroCollector(BaseCollector):
@@ -98,11 +97,9 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    보고는 구분할 수 없다. 그 사이트에 정말 안정적인 고유 ID가 없는 경우에만 `None`으로 두고
    **같은 파일의 `NATIVE_ID_FALLBACK_ALLOWLIST`에 이유와 함께 소스명을 추가**하라 — 추가하지
    않으면 `tests/unit/test_raw_dto_registry.py`가 실패해 등록 누락을 바로 알려준다
-   (`mongodb-schema.md` "source_native_id를 만들 수 없는 소스" 참고). 이 한 곳만 등록하면
-   정규화 함수(3)와 DTO(4)가 이미 반영된 상태에서 `SOURCE_REGISTRY`가 자동으로 조립된다 —
-   예전에는 `RAW_ID_FIELDS`/`SOURCE_NORMALIZERS`/`RAW_DTO_MAP` 세 곳에 각각 등록해야 했지만,
-   `SOURCE_REGISTRY`(`src/common/source_registry.py`)가 세 조각을 `SourceSpec` 하나로 묶으면서
-   이제는 위 3~5단계가 "등록"이고 그 결과가 자동으로 합쳐진다. DTO 등록(4) 자체를 빠뜨리면
+   (`mongodb-schema.md` "source_native_id를 만들 수 없는 소스" 참고). `SOURCE_REGISTRY`
+   (`src/common/source_registry.py`)가 native_id 필드·정규화 함수(3)·DTO(4)를 `SourceSpec` 하나로
+   묶어 자동 조립하므로, 위 3~5단계만 각각 등록하면 된다. DTO 등록(4) 자체를 빠뜨리면
    `source_registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
 6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/common/generated/
    raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
@@ -129,6 +126,10 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
 | `CampuspickActivityCollector` | `campuspick_activity` | 정적 SSR fallback(`#seo-fallback`) | 기존 `contest/campuspick.py`와 완전히 같은 파싱 패턴(경로만 `/contest`→`/activity`) |
 | `AllforyoungCollector` | `allforyoung` | RSC 스트리밍 페이로드(`self.__next_f.push`) | jobkorea.py의 RSC 파싱 패턴 재사용 |
 
+**확장 후보(아직 미구현)**: 씽유(공모전 사이트라 "공모전 제외" 원칙과 겹쳐 이번 범위에서 제외),
+드림스폰·더드림(장학금 — 별도 도메인으로 취급해 이번 범위에서 제외). 필요해지면 위 표와 같은
+패턴으로 `src/collectors/activity/<site>/`에 추가한다.
+
 ## 5. job(채용) 소스를 common_activities에 통합하는 방법
 
 `saramin`/`jobkorea`는 다른 소스와 달리 collector 단계에서 `judge_period()`를 호출하지 않고
@@ -151,6 +152,11 @@ collector의 `source`는 `<site>_activity`로 구분한다(`linkareer`≠`linkar
 `common_activities`(category="activity")에도 정규화 매핑됐다(`src/common/normalize.py`).
 `tests/unit/test_activity_collectors.py`, `tests/unit/test_normalize.py`에 최소 테스트가 있다
 (`docs/testing.md` 참고).
+
+**저장소 루트의 `main.py`는 레거시 진입점이다** — 실제 실행 경로는 `scripts/run_collectors.py`
+(→ `src/common/crawl_runner.py`)이고, `main.py`는 과거 출력 포맷(`res/results_YYYY-MM-DD.json`의
+`{"jobs": {...}}` 구조)이 필요한 경우에만 쓴다. `raw_saramin`/`raw_jobkorea` MongoDB 컬렉션은
+`scripts/run_collectors.py`가 적재한다.
 
 ## 6. 수동 크롤링 트리거 API (`/crawl-jobs`)
 

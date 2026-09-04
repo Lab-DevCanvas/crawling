@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-09-03(GCP 크롤링을 KST 12시/18시 하루 2회 실행하도록 변경)
+> **최종 갱신**: 2026-09-04
 
 ## 무엇을 수집하나
 
@@ -72,14 +72,14 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
-| [마이그레이션 이력](docs/migration.md) | flat 구조 → `src/` 구조로 옮긴 실제 이력, 다음 단계 |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [FE SDK · 상시 검증](docs/sdk.md) | `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고
-문서를 먼저 고친다(`docs/README.md` "문서 작성 원칙" 참고).
+문서를 먼저 고친다(`docs/README.md` "문서 작성 원칙" 참고). 각 문서는 "현재 상태"만 담고,
+과거 변경 이력은 [`logs/`](logs/)에 문서별로 대응 파일명으로 보관한다.
 
 ## 저장소 구조 한눈에
 
@@ -90,7 +90,8 @@ src/common/       # collector-api 공유 유틸(정규화 매핑, raw 저장)
 scripts/          # 실행 스크립트(collector 일괄 실행 + Mongo 적재)
 cron/             # 배포 서버 OS cron 스케줄링(확정)
 tests/            # pytest (unit + api, mongomock 사용)
-docs/             # 표준 문서 세트 — 새 코드 작성 전 필독
+docs/             # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술
+logs/             # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
 ```
 
 전체 트리와 폴더별 상세 설명은 [`docs/directory-structure.md`](docs/directory-structure.md)에 있다.

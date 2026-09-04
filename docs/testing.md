@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **작성일**: 2026-08-24 · **최종 갱신**: 2026-08-27 · **버전**: 2.1.0
+> **최종 갱신**: 2026-08-27
 
 ## 디렉토리 구조
 
