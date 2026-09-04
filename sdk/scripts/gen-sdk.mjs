@@ -205,8 +205,9 @@ function main() {
 
   const readme = `# ${PACKAGE_NAME}
 
-AUTO-GENERATED 섹션 포함 — \`npm run build\`(codegen 포함) 실행 시 "엔드포인트 레퍼런스" 표는 자동
-재생성된다. 그 외 섹션은 손으로 유지보수한다.
+이 파일 전체가 \`npm run build\`(codegen 포함) 때마다 이 스크립트(gen-sdk.mjs)의 템플릿 문자열로
+완전히 재생성된다 — 손으로 직접 고쳐도 다음 빌드에서 조용히 덮어써진다. 내용을 바꾸려면 이
+스크립트의 템플릿 문자열을 고친다.
 
 ## 설치
 
@@ -217,7 +218,7 @@ npm install ${PACKAGE_NAME}
 ## 사용법
 
 \`\`\`ts
-import { configure, listActivities, ApiNotFoundError } from "${PACKAGE_NAME}";
+import { configure, listActivities, getActivity, ApiNotFoundError } from "${PACKAGE_NAME}";
 
 configure({ baseUrl: "http://34.59.75.165:8000" });
 
