@@ -433,6 +433,20 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "PolicyStatusUpdate": {
+        "properties": {
+          "policy_status": {
+            "description": "PENDING | APPROVED | REJECTED 중 하나로 변경",
+            "title": "Policy Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_status"
+        ],
+        "title": "PolicyStatusUpdate",
+        "type": "object"
+      },
       "RawListResponse": {
         "properties": {
           "items": {
@@ -471,6 +485,125 @@
         ],
         "title": "RawSource",
         "type": "string"
+      },
+      "SourceConfigCreate": {
+        "description": "PUT 요청 바디 — 등록·수정 공통. `policy_status`/`enabled`는 여기 없다: 별도 승인/활성화\n엔드포인트로만 바꿀 수 있다(REQ-F-001 \"정책 확인 상태가 APPROVED가 아니면 enabled=true로\n변경하지 못한다\" 규칙을 API 계약 수준에서 강제하기 위함 — 이 바디로는 우회할 방법이 없다).",
+        "properties": {
+          "base_url": {
+            "description": "공식 출처 URL",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "collection_type": {
+            "description": "API | STATIC_WEB | DYNAMIC_WEB | FILE 중 하나",
+            "title": "Collection Type",
+            "type": "string"
+          },
+          "name": {
+            "description": "운영자 표시명",
+            "title": "Name",
+            "type": "string"
+          },
+          "rate_limit": {
+            "description": "초당 최대 요청 수",
+            "exclusiveMinimum": 0.0,
+            "title": "Rate Limit",
+            "type": "number"
+          },
+          "schedule": {
+            "description": "소스별 갱신주기 설명(예: '0 3,9 * * *')",
+            "title": "Schedule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "collection_type",
+          "base_url",
+          "schedule",
+          "rate_limit"
+        ],
+        "title": "SourceConfigCreate",
+        "type": "object"
+      },
+      "SourceConfigListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceConfigRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SourceConfigListResponse",
+        "type": "object"
+      },
+      "SourceConfigRead": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "collection_type": {
+            "title": "Collection Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "true면 크롤링 대상(crawl_runner가 실행 직전 확인)",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "policy_status": {
+            "description": "PENDING | APPROVED | REJECTED 중 하나",
+            "title": "Policy Status",
+            "type": "string"
+          },
+          "rate_limit": {
+            "title": "Rate Limit",
+            "type": "number"
+          },
+          "schedule": {
+            "title": "Schedule",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "변경되지 않는 소스 고유 ID",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "name",
+          "collection_type",
+          "base_url",
+          "schedule",
+          "rate_limit",
+          "policy_status",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SourceConfigRead",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -1073,6 +1206,308 @@
         "summary": "Get Raw Item",
         "tags": [
           "raw"
+        ]
+      }
+    },
+    "/source-configs": {
+      "get": {
+        "operationId": "list_source_configs_source_configs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Source Configs",
+        "tags": [
+          "source-configs"
+        ]
+      }
+    },
+    "/source-configs/{source_id}": {
+      "get": {
+        "operationId": "get_source_config_source_configs__source_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Source Config",
+        "tags": [
+          "source-configs"
+        ]
+      },
+      "put": {
+        "description": "등록·수정 공통(REQ-F-001). 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —\n승인·활성화는 별도 엔드포인트(POST .../activate)로만 가능하다.",
+        "operationId": "upsert_source_config_source_configs__source_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceConfigCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "collection_type이 API/STATIC_WEB/DYNAMIC_WEB/FILE 중 하나가 아님"
+          }
+        },
+        "summary": "Upsert Source Config",
+        "tags": [
+          "source-configs"
+        ]
+      }
+    },
+    "/source-configs/{source_id}/activate": {
+      "post": {
+        "description": "`enabled=true`로 전환한다 — `policy_status`가 `APPROVED`일 때만 허용된다(그 외는 409).",
+        "operationId": "activate_source_source_configs__source_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "policy_status가 APPROVED가 아니어서 활성화할 수 없음(REQ-F-001 처리 규칙 3)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Source",
+        "tags": [
+          "source-configs"
+        ]
+      }
+    },
+    "/source-configs/{source_id}/deactivate": {
+      "post": {
+        "description": "`enabled=false`로 전환한다 — 정책 상태와 무관하게 언제든 가능하다.",
+        "operationId": "deactivate_source_source_configs__source_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deactivate Source",
+        "tags": [
+          "source-configs"
+        ]
+      }
+    },
+    "/source-configs/{source_id}/policy-status": {
+      "put": {
+        "operationId": "update_policy_status_source_configs__source_id__policy_status_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Policy Status",
+        "tags": [
+          "source-configs"
         ]
       }
     }

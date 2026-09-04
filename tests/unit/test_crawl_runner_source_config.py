@@ -1,0 +1,70 @@
+"""
+src/common/crawl_runner.py의 SourceConfig 연동(REQ-F-001 완료 조건 "비승인 소스가 수집 큐에
+들어가지 않는다") 최소 테스트. 실제 collector 네트워크 호출은 monkeypatch로 대체한다.
+"""
+
+import mongomock
+import pytest
+
+import src.common.crawl_runner as crawl_runner
+from src.common.repositories.source_config_repository import SourceConfigRepository
+
+
+class _FakeCollector:
+    source = "youthcenter"
+
+    def run(self, mode: str = "today") -> list[dict]:
+        return [{"source": "youthcenter", "policy_id": "1", "title": "t"}]
+
+
+@pytest.fixture
+def db():
+    return mongomock.MongoClient()["test_crawl_runner_source_config"]
+
+
+@pytest.fixture(autouse=True)
+def fake_collectors(monkeypatch):
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"youthcenter": _FakeCollector()})
+
+
+def test_run_source_proceeds_when_no_source_config_record_exists(db):
+    """레코드가 아예 없으면(기존 11개 운영 소스처럼) 기존 동작대로 실행돼야 한다 — SourceConfig
+    도입이 기존 크롤링을 조용히 멈추면 안 됨(0단계 안전 조건)."""
+    result = crawl_runner.run_source(db, "youthcenter")
+    assert result["item_count"] == 1
+
+
+def test_run_source_raises_when_explicitly_disabled(db):
+    SourceConfigRepository(db).upsert(
+        "youthcenter",
+        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+    )
+    # 기본값은 enabled=False이므로 upsert만으로 이미 비활성 상태
+
+    with pytest.raises(crawl_runner.SourceDisabledError):
+        crawl_runner.run_source(db, "youthcenter")
+
+
+def test_run_source_proceeds_when_explicitly_enabled(db):
+    repo = SourceConfigRepository(db)
+    repo.upsert(
+        "youthcenter",
+        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+    )
+    repo.set_enabled("youthcenter", True)
+
+    result = crawl_runner.run_source(db, "youthcenter")
+    assert result["item_count"] == 1
+
+
+def test_run_all_skips_disabled_sources_and_reports_them(db):
+    SourceConfigRepository(db).upsert(
+        "youthcenter",
+        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+    )
+
+    summary = crawl_runner.run_all(db)
+
+    assert summary["skipped"] == ["youthcenter"]
+    assert summary["results"] == {}
+    assert summary["failures"] == {}

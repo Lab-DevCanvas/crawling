@@ -49,3 +49,25 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 
 `openapi.json`/`docs/api-reference.md` 재생성, SDK `npm run build`/`tsc --noEmit` 재빌드,
 `pytest -q`(133건, opportunity_id/content_hash 신규 테스트 4건 포함)·`mypy src/` 전부 통과 확인.
+
+## 2026-09-04 — 0단계 잔여 격차 해소: raw 버전 이력, source_configs 소스 운영 관리
+
+`logs/opportunity-collector.md`가 "0단계 핵심 격차"로 남겨뒀던 두 가지를 마저 반영했다:
+
+1. **raw 원문 버전 이력**: `RawRepository.upsert_one()`이 재수집 시 `content_hash`가 바뀐 경우에만
+   교체되기 직전 상태를 신규 컬렉션 `raw_<source>_versions`로 옮겨 보존하고 `version`을 1 올린다.
+   내용이 같은 재수집(흔한 경우)은 버전을 늘리지 않는다. 현재 최신 버전은 여전히 `raw_<source>`에
+   있으므로(중복 저장 없음), 전체 히스토리는 두 컬렉션을 합쳐서 본다. `raw_id`
+   (`f"{source}:{native_id}:v{version}"`)를 현재 문서와 이력 문서 양쪽에 추가. `delete_by_native_id()`도
+   이제 이력을 함께 지운다. 상세는 위 "`raw_<source>_versions`" 절(대응 문서: `docs/mongodb-schema.md`).
+2. **source_configs(소스 운영 관리)**: `SOURCE_REGISTRY`(코드, "어떻게 수집하는가")와 별개로,
+   운영자가 `/source-configs` API로 "지금 수집해도 되는가"를 직접 제어할 수 있는 신규 컬렉션·API
+   4파일(schema/repository/service/router) 세트를 추가했다 — 등록(PUT)/정책승인(PUT
+   policy-status)/활성화(POST activate, policy_status=APPROVED 필수)/비활성화(POST deactivate).
+   `crawl_runner.run_source()`/`run_all()`이 실행 직전 `is_enabled()`를 확인 — **레코드가 없는
+   소스(기존 11개 운영 소스)는 안전하게 실행됨을 유지**하고, 명시적으로 `enabled=false`인 소스만
+   건너뛴다(`run_all()` 반환값에 `skipped` 목록 추가).
+
+`openapi.json`/`docs/api-reference.md` 재생성(12개 경로), SDK `OPERATION_NAMES`에 6개 엔드포인트
+매핑 추가 후 `npm run build`/`tsc --noEmit` 재빌드, `pytest -q`(159건, 신규 26건)·`mypy src/`
+전부 통과.

@@ -23,6 +23,7 @@ from pymongo.database import Database
 from src.common.normalize import normalize_item
 from src.common.repositories.activity_repository import ActivityRepository
 from src.common.repositories.raw_repository import RawRepository
+from src.common.repositories.source_config_repository import SourceConfigRepository
 
 
 class UnknownSourceError(Exception):
@@ -31,6 +32,17 @@ class UnknownSourceError(Exception):
     def __init__(self, source: str):
         self.source = source
         super().__init__(f"unknown collector source: {source}")
+
+
+class SourceDisabledError(Exception):
+    """`SourceConfig.enabled=False`로 운영자가 명시적으로 비활성화한 소스가 요청됐을 때
+    (REQ-F-001 "비승인 소스가 수집 큐에 들어가지 않는다" 완료조건). `SourceConfig` 레코드 자체가
+    없는 소스(아직 운영자가 등록하지 않은 기존 11개 소스 등)는 이 예외 대상이 아니다 —
+    `SourceConfigRepository.is_enabled()` docstring 참고."""
+
+    def __init__(self, source: str):
+        self.source = source
+        super().__init__(f"source is disabled by operator: {source}")
 
 
 def build_collectors() -> dict[str, object]:
@@ -91,7 +103,9 @@ def store_collector_result(db: Database, source: str, items: list[dict]) -> tupl
 def run_source(db: Database, source: str) -> dict:
     """단일 소스 collector를 실행하고 적재까지 완료한 뒤 요약 dict를 반환한다.
 
-    등록되지 않은 source면 `UnknownSourceError`, collector 실행이 재시도를 모두 소진하면
+    등록되지 않은 source면 `UnknownSourceError`, 운영자가 `SourceConfig`로 명시적으로
+    비활성화한 소스면 `SourceDisabledError`(SourceConfig 레코드 자체가 없으면 대상 아님 —
+    `SourceConfigRepository.is_enabled()` 참고). collector 실행이 재시도를 모두 소진하면
     `BaseCollector.run()`이 던지는 원본 예외를 그대로 던진다(swallow하지 않음 — 호출부인
     `CrawlJobService.execute_job()`이 잡아 작업 상태를 "failed"로 기록한다).
     """
@@ -99,6 +113,8 @@ def run_source(db: Database, source: str) -> dict:
     collector = collectors.get(source)
     if collector is None:
         raise UnknownSourceError(source)
+    if not SourceConfigRepository(db).is_enabled(source):
+        raise SourceDisabledError(source)
 
     items = collector.run(mode="today")  # type: ignore[attr-defined]
     raw_count, common_count = store_collector_result(db, source, items)
@@ -107,11 +123,16 @@ def run_source(db: Database, source: str) -> dict:
 
 def run_all(db: Database) -> dict:
     """전체 소스를 순차 실행한다. 한 소스가 실패해도 나머지는 계속 실행하고(`scripts/run_collectors.py`
-    기존 동작과 동일), 소스별 성공 결과와 실패 사유를 모아 반환한다."""
+    기존 동작과 동일), 소스별 성공 결과·실패 사유·(운영자가 비활성화해) 건너뛴 소스를 모아 반환한다."""
     results: dict[str, dict] = {}
     failures: dict[str, str] = {}
+    skipped: list[str] = []
+    source_configs = SourceConfigRepository(db)
 
     for source, collector in build_collectors().items():
+        if not source_configs.is_enabled(source):
+            skipped.append(source)
+            continue
         try:
             items = collector.run(mode="today")  # type: ignore[attr-defined]
         except Exception as e:  # noqa: BLE001 — 한 소스 실패가 전체를 막지 않게 흡수
@@ -121,4 +142,4 @@ def run_all(db: Database) -> dict:
         raw_count, common_count = store_collector_result(db, source, items)
         results[source] = {"item_count": len(items), "raw_count": raw_count, "common_count": common_count}
 
-    return {"results": results, "failures": failures}
+    return {"results": results, "failures": failures, "skipped": skipped}

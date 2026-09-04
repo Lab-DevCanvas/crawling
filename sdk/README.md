@@ -56,3 +56,9 @@ try {
 | `GET /raw/{source}` | `listRawItems()` | List Raw Items | 422 |
 | `DELETE /raw/{source}/{native_id}` | `deleteRawItem()` | Delete Raw Item | 404, 422 |
 | `GET /raw/{source}/{native_id}` | `getRawItem()` | Get Raw Item | 404, 422 |
+| `GET /source-configs` | `listSourceConfigs()` | List Source Configs | - |
+| `GET /source-configs/{source_id}` | `getSourceConfig()` | Get Source Config | 404, 422 |
+| `PUT /source-configs/{source_id}` | `upsertSourceConfig()` | Upsert Source Config | 422 |
+| `POST /source-configs/{source_id}/activate` | `activateSourceConfig()` | Activate Source | 404, 409, 422 |
+| `POST /source-configs/{source_id}/deactivate` | `deactivateSourceConfig()` | Deactivate Source | 404, 422 |
+| `PUT /source-configs/{source_id}/policy-status` | `updateSourceConfigPolicyStatus()` | Update Policy Status | 404, 422 |

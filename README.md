@@ -36,6 +36,7 @@ cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 팀 노�
 uvicorn src.api.main:app --reload
 # → http://localhost:8000/docs (Swagger UI)
 # → http://localhost:8000/activities , http://localhost:8000/raw/{source} , http://localhost:8000/crawl-jobs
+# → http://localhost:8000/source-configs (운영자용 소스 등록·승인·활성화 관리, docs/mongodb-schema.md 참고)
 
 # 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build

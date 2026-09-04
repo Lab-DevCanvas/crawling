@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **최종 갱신**: 2026-08-27
+> **최종 갱신**: 2026-09-04
 
 ## 두 계층으로 나누는 이유
 
@@ -128,6 +128,45 @@ RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spe
 신규 collector를 추가할 때 실제로 등록해야 하는 곳은 여전히 3곳(정규화 함수 본문 작성, DTO 작성,
 `_NATIVE_ID_FIELDS`)이지만, 그 세 조각이 `SOURCE_REGISTRY`로 자동 조립되므로 "등록은 했는데 다른
 곳에서 안 읽힌다"는 종류의 누락은 구조적으로 사라진다(`collector-integration.md` 체크리스트 참고).
+
+## `source_configs` — 소스 운영 관리(`SOURCE_REGISTRY`와는 다른 층위)
+
+`SOURCE_REGISTRY`가 "이 소스를 어떻게 파싱/정규화하는가"를 코드로 고정하는 **개발자용** 등록
+지점이라면, `source_configs` 컬렉션(`src/common/dto/source_config.py`의 `SourceConfig`)은 "이
+소스를 지금 실제로 수집해도 되는가"를 **운영자가 `/source-configs` API로 즉시 켜고 끌 수 있는**
+운영 제어 레이어다. 둘은 대체 관계가 아니라 함께 쓰인다 — collector 코드는 여전히
+`SOURCE_REGISTRY`가 결정하고, "지금 그 collector를 돌려도 되는가"만 `source_configs`가 결정한다.
+
+```python
+# src/common/dto/source_config.py
+@dataclass
+class SourceConfig:
+    source_id: str
+    name: str
+    collection_type: str  # "API" | "STATIC_WEB" | "DYNAMIC_WEB" | "FILE"
+    base_url: str
+    schedule: str
+    rate_limit: float
+    policy_status: str    # "PENDING" | "APPROVED" | "REJECTED"
+    enabled: bool          # true면 크롤링 대상 — policy_status가 APPROVED일 때만 true로 전환 가능
+    created_at: datetime
+    updated_at: datetime
+```
+
+- **등록·수정**: `PUT /source-configs/{source_id}` — 신규 등록 시 `policy_status=PENDING`,
+  `enabled=false`로 시작한다(운영자가 명시적으로 승인·활성화해야 함).
+- **정책 승인**: `PUT /source-configs/{source_id}/policy-status`로 `PENDING`/`APPROVED`/`REJECTED`
+  전환.
+- **활성화/비활성화**: `POST /source-configs/{source_id}/activate`(policy_status가 APPROVED가
+  아니면 409로 거부) / `POST /source-configs/{source_id}/deactivate`(승인 상태와 무관하게 항상
+  허용).
+- **실제 수집 게이팅**: `src/common/crawl_runner.py`의 `run_source()`/`run_all()`이 collector 실행
+  직전에 `SourceConfigRepository.is_enabled(source)`를 확인한다 — **레코드가 아예 없는 소스는
+  안전하게 `True`(기존 동작대로 실행)** 로 취급한다. 이 컬렉션을 새로 도입했다고 해서 아직
+  `source_configs`로 등록하지 않은 기존 11개 운영 소스의 수집이 갑자기 멈추면 안 되기 때문이다.
+  명시적으로 등록됐는데 `enabled=false`인 소스만 건너뛴다(`run_all()`의 응답 `skipped` 목록에
+  나타남).
+- 인증은 이번에도 붙이지 않는다(`/crawl-jobs`와 동일한 원칙, 데모/내부용).
 
 ## 소스별 raw DTO — `src/common/dto/raw/`
 
@@ -303,7 +342,7 @@ class CommonActivity:
 ## `raw_<source>` 필드 예시(사이트 그대로 + 최소 메타)
 
 ```jsonc
-// raw_bokjiro 컬렉션 문서 하나
+// raw_bokjiro 컬렉션 문서 하나 — 항상 "현재 최신 버전"만 담는다(과거 버전은 아래 raw_bokjiro_versions 참고)
 {
   "_id": "ObjectId(...)",
   "service_id": "WLF00000123",                 // 사이트 원본 ID(원본 타입 그대로 보존 가능)
@@ -311,15 +350,38 @@ class CommonActivity:
   "title": "...", "department": "...", "target_detail": "...",  // 이하 원본 필드 전부 그대로
   "period_status": "ongoing", "period_start": null, "period_end": "2026-09-30",
   "content_hash": "sha256:...",                 // 원본 item 전체의 해시(재수집 시 실제 변경 여부 판별용)
-  "first_collected_at": "2026-08-24T10:00:00Z",
-  "last_seen_at": "2026-08-24T10:00:00Z"
+  "version": 2,                                  // 이 native_id에 대해 몇 번째로 다른 내용인지
+  "raw_id": "bokjiro:WLF00000123:v2",           // f"{source}:{source_native_id}:v{version}" — 이 버전 자체의 고유 ID
+  "first_collected_at": "2026-08-24T10:00:00Z", // 이 native_id를 처음 발견한 시각(버전이 바뀌어도 안 바뀜)
+  "last_seen_at": "2026-09-04T09:00:00Z"        // 가장 최근 재수집 시각(내용이 같아도 갱신됨)
 }
 ```
 
-`content_hash`는 지금은 계산해서 저장만 한다 — "내용이 같으면 새 버전을 만들지 않는다"는 완전한
-버전 관리(raw 문서의 이력 자체를 배열/별도 컬렉션으로 보존하는 것)는 아직 없다: 현재 upsert는
-매 수집마다 문서를 덮어쓴다. 그 버전 관리 자체는 별도 라운드 작업으로 남아 있다
-([`../logs/opportunity-collector.md`](../logs/opportunity-collector.md) 참고).
+## `raw_<source>_versions` — 원문 버전 이력(교체되기 직전 상태만 보존)
+
+재수집한 내용이 직전과 다르면(`content_hash`가 바뀌면), `RawRepository.upsert_one()`이 **교체되기
+직전의 상태**를 `raw_<source>_versions` 컬렉션으로 옮겨 보존한 뒤 `raw_<source>`의 `version`을
+1 올린다. 내용이 같으면(하루 2회 재수집해도 대부분은 안 바뀐다) 버전은 그대로 두고
+`last_seen_at`만 갱신한다 — 매번 동일한 버전을 이력에 쌓지 않기 위함이다.
+
+```jsonc
+// raw_bokjiro_versions 컬렉션 문서 하나 — 더 이상 최신이 아닌 과거 버전
+{
+  "_id": "ObjectId(...)",
+  "source_native_id": "WLF00000123",
+  "version": 1,                                  // 이 버전 자체의 번호(현재는 raw_bokjiro에 version=2로 있음)
+  "raw_id": "bokjiro:WLF00000123:v1",
+  "content_hash": "sha256:...",                 // v1 시점의 해시(현재 raw_bokjiro의 content_hash와 다름)
+  "title": "...",                                // 그 시점의 원본 필드 전체(교체 당시 그대로)
+  "superseded_at": "2026-09-04T09:00:00Z"       // v2로 교체된 시각
+}
+```
+
+전체 버전 히스토리는 "`raw_<source>_versions`의 과거 버전들 + `raw_<source>`의 현재 버전"을 합쳐서
+본다 — 현재 버전 자체를 두 컬렉션에 중복 저장하지 않기 위한 설계다.
+`RawRepository.find_versions_by_native_id(native_id)`가 과거 버전만 오래된 순으로 반환한다.
+아직 API 엔드포인트는 없다(REST로 조회할 필요가 실제로 생기면 추가) — 지금은 저장·프로그램적 조회만
+가능하다.
 
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 

@@ -25,7 +25,7 @@ from src.api.core.config import get_settings
 from src.api.core.db import ensure_indexes
 from src.api.core.logging import configure_logging
 from src.api.errors import unhandled_exception_handler
-from src.api.routers import activities, crawl_jobs, raw
+from src.api.routers import activities, crawl_jobs, raw, source_configs
 
 settings = get_settings()
 
@@ -56,6 +56,7 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 app.include_router(activities.router)
 app.include_router(raw.router)
 app.include_router(crawl_jobs.router)
+app.include_router(source_configs.router)
 
 
 @app.get("/health", tags=["meta"])

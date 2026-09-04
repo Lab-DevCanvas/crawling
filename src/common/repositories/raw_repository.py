@@ -34,12 +34,21 @@ class RawRepository:
     def __init__(self, db: Database, source: str):
         self._source = source
         self._collection = db[f"raw_{source}"]
+        # 버전 이력 전용 컬렉션 — "교체되기 직전 상태"만 여기로 옮겨 보존한다(현재 버전은 여전히
+        # 위 self._collection에 있다). 별도 컬렉션으로 둔 이유는 upsert_one()이 그동안 그래왔듯
+        # `find_by_native_id()`/`find_many()` 등 기존 읽기 경로가 항상 "최신 문서 1건"만 보게
+        # 하기 위함 — raw_<source> 컬렉션 자체의 구조(문서당 1건)를 바꾸지 않는다(0단계 잔여 격차
+        # 해소, logs/opportunity-collector.md 참고).
+        self._versions_collection = db[f"raw_{source}_versions"]
         spec = SOURCE_REGISTRY.get(source)
         self._native_id_field = spec.native_id_field if spec else None
         self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:
         self._collection.create_index("source_native_id", unique=True, name="uniq_source_native_id")
+        # 버전 이력은 같은 native_id로 여러 건이 쌓이므로 유니크가 아니다 — 조회(특정 항목의 과거
+        # 버전 전체)만 빠르게 하면 된다.
+        self._versions_collection.create_index("source_native_id", name="idx_source_native_id")
 
     def _native_id(self, item: dict) -> str:
         field = self._native_id_field
@@ -57,18 +66,34 @@ class RawRepository:
         항상 같은 해시가 나오게 한다. datetime 등 JSON으로 직렬화 안 되는 값이 섞여 있어도(예: 일부
         collector가 datetime을 미리 넣는 경우) 실패하지 않도록 default=str로 문자열화한다.
 
-        ⚠️ 지금은 이 값을 계산해 저장만 한다 — "내용이 같으면 새 버전을 만들지 않는다"는 완전한
-        버전 관리(RawOpportunity.raw_id별 버전 이력)는 아직 구현하지 않았다(여전히 upsert가 항상
-        덮어쓴다). 그 부분은 별도 라운드로 남겨뒀다(logs/opportunity-collector.md 참고)."""
+        내용이 같으면(재수집인데 아무것도 안 바뀐 경우) 같은 해시가 나오므로, `upsert_one()`이
+        이 값을 직전 저장값과 비교해 "진짜로 바뀐 재수집"만 버전 이력에 남긴다(아래 참고)."""
         serialized = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
         return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
     def upsert_one(self, item: dict) -> str:
         """단건 upsert. 반환값은 문서의 source_native_id(다른 Repository의 upsert_one이 _id 문자열을
-        반환하는 것과 다름 — raw 컬렉션은 애플리케이션에서 _id로 재조회할 일이 없어 native_id로 통일)."""
+        반환하는 것과 다름 — raw 컬렉션은 애플리케이션에서 _id로 재조회할 일이 없어 native_id로 통일).
+
+        **버전 관리**: 내용이 실제로 바뀐 재수집이면(직전 `content_hash`와 다르면), 교체되기 직전
+        상태를 `raw_<source>_versions`로 옮겨 보존한 뒤 `version`을 1 증가시켜 저장한다. 내용이
+        같으면(흔한 경우 — 하루 2회 재수집해도 대부분 안 바뀜) `version`은 그대로 두고
+        `last_seen_at`만 갱신한다 — 매번 재수집할 때마다 동일한 버전을 계속 쌓지 않기 위함
+        (Opportunity Collector 요구사항정의서 RawOpportunity 데이터 계약, REQ-F-002 처리 규칙
+        "동일 source_id+source_item_id는 새 레코드가 아니라 새 버전으로 처리" 대응)."""
         now = datetime.now(timezone.utc)
         native_id = self._native_id(item)
         content_hash = self._content_hash(item)
+        existing = self._collection.find_one({"source_native_id": native_id})
+
+        if existing is None:
+            version = 1
+        elif existing.get("content_hash") != content_hash:
+            version = existing.get("version", 1) + 1
+            self._archive_version(existing, superseded_at=now)
+        else:
+            version = existing.get("version", 1)
+
         self._collection.find_one_and_update(
             {"source_native_id": native_id},
             {
@@ -76,6 +101,8 @@ class RawRepository:
                     **item,
                     "source_native_id": native_id,
                     "content_hash": content_hash,
+                    "version": version,
+                    "raw_id": f"{self._source}:{native_id}:v{version}",
                     "last_seen_at": now,
                 },
                 "$setOnInsert": {"first_collected_at": now},
@@ -83,6 +110,22 @@ class RawRepository:
             upsert=True,
         )
         return native_id
+
+    def _archive_version(self, doc: dict, *, superseded_at: datetime) -> None:
+        """`upsert_one()`이 내용 변경을 감지했을 때, 교체되기 직전의 `doc`(아직 최신이었던 버전)을
+        `raw_<source>_versions`로 옮겨 보존한다. 새로 대체하는 버전 자체는 `self._collection`에
+        그대로 남으므로(현재 최신 상태), 두 컬렉션을 합치면(현재+이력) 전체 버전 히스토리가
+        재구성된다 — 매번 현재 버전까지 이중 저장하지 않기 위한 설계."""
+        version = doc.get("version", 1)
+        archived = {k: v for k, v in doc.items() if k != "_id"}
+        archived["raw_id"] = f"{self._source}:{doc['source_native_id']}:v{version}"
+        archived["superseded_at"] = superseded_at
+        self._versions_collection.insert_one(archived)
+
+    def find_versions_by_native_id(self, native_id: str) -> list[dict]:
+        """`native_id` 하나의 과거(교체된) 버전 전체를 오래된 순으로 반환한다 — 현재 최신 버전은
+        여기 없다(`find_by_native_id()`로 따로 조회, 위 `_archive_version()` 설계 참고)."""
+        return list(self._versions_collection.find({"source_native_id": native_id}).sort("version", 1))
 
     def upsert_many(self, items: list[dict]) -> int:
         """여러 건을 순차 upsert하고 처리 건수를 반환한다. 데모/초기 규모(사이트당 수십~수백 건)에서는
@@ -101,8 +144,13 @@ class RawRepository:
     def delete_by_native_id(self, native_id: str) -> bool:
         """잘못 수집된 원본 항목을 수동으로 삭제한다(`/raw/{source}/{native_id}` DELETE). 생성/수정
         API는 없다 — raw는 collector가 채우는 원본 보존 컬렉션이라 삭제만 수동 개입을 허용한다
-        (docs/mongodb-schema.md "/raw/{source}" 절 참고). 반환값은 실제로 삭제됐는지 여부."""
+        (docs/mongodb-schema.md "/raw/{source}" 절 참고). 반환값은 실제로 삭제됐는지 여부.
+
+        과거 버전 이력(`raw_<source>_versions`)도 함께 지운다 — "잘못 수집된 항목"이면 그 이력도
+        같이 틀렸을 가능성이 높고, 남겨둬도 이미 사라진 native_id를 가리키는 고아 데이터가 될
+        뿐이다."""
         result = self._collection.delete_one({"source_native_id": native_id})
+        self._versions_collection.delete_many({"source_native_id": native_id})
         return result.deleted_count == 1
 
     # ── 타입 조회(read-side typed access) ────────────────────────────────

@@ -41,6 +41,18 @@ const OPERATION_NAMES = {
   list_raw_items_raw__source__get: { name: "listRawItems", group: "raw" },
   get_raw_item_raw__source___native_id__get: { name: "getRawItem", group: "raw" },
   delete_raw_item_raw__source___native_id__delete: { name: "deleteRawItem", group: "raw" },
+  list_source_configs_source_configs_get: { name: "listSourceConfigs", group: "sourceConfigs" },
+  get_source_config_source_configs__source_id__get: { name: "getSourceConfig", group: "sourceConfigs" },
+  upsert_source_config_source_configs__source_id__put: { name: "upsertSourceConfig", group: "sourceConfigs" },
+  update_policy_status_source_configs__source_id__policy_status_put: {
+    name: "updateSourceConfigPolicyStatus",
+    group: "sourceConfigs",
+  },
+  activate_source_source_configs__source_id__activate_post: { name: "activateSourceConfig", group: "sourceConfigs" },
+  deactivate_source_source_configs__source_id__deactivate_post: {
+    name: "deactivateSourceConfig",
+    group: "sourceConfigs",
+  },
 };
 
 const ERROR_CLASS_BY_STATUS = {

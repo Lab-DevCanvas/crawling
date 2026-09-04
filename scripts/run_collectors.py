@@ -52,13 +52,17 @@ def main() -> None:
             f"[run_collectors] {source}: raw {result['raw_count']}건, common {result['common_count']}건 적재 완료"
         )
 
+    skipped = summary.get("skipped", [])
+    if skipped:
+        print(f"[run_collectors] 운영자가 비활성화(SourceConfig.enabled=False)해 건너뛴 소스: {', '.join(skipped)}")
+
     failures = summary["failures"]
     if failures:
         for source, error in failures.items():
             print(f"[run_collectors] {source} 실패(전체 재시도 소진): {error}")
         print(f"[run_collectors] 실패한 소스: {', '.join(failures)}")
     else:
-        print("[run_collectors] 전체 소스 성공")
+        print("[run_collectors] 전체 소스 성공(비활성화된 소스 제외)" if skipped else "[run_collectors] 전체 소스 성공")
 
 
 if __name__ == "__main__":

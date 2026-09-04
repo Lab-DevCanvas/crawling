@@ -195,6 +195,123 @@ Get Raw Item
 | 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `GET /source-configs`
+
+태그: source-configs
+
+List Source Configs
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigListResponse`](#sourceconfiglistresponse) |
+
+### `GET /source-configs/{source_id}`
+
+태그: source-configs
+
+Get Source Config
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source_id` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigRead`](#sourceconfigread) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `PUT /source-configs/{source_id}`
+
+태그: source-configs
+
+등록·수정 공통(REQ-F-001). 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —
+승인·활성화는 별도 엔드포인트(POST .../activate)로만 가능하다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source_id` | path | 예 | `string` | - |
+
+**요청 바디**: [`SourceConfigCreate`](#sourceconfigcreate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigRead`](#sourceconfigread) |
+| 422 | [`ErrorDetail`](#errordetail) |
+
+### `POST /source-configs/{source_id}/activate`
+
+태그: source-configs
+
+`enabled=true`로 전환한다 — `policy_status`가 `APPROVED`일 때만 허용된다(그 외는 409).
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source_id` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigRead`](#sourceconfigread) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 409 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `POST /source-configs/{source_id}/deactivate`
+
+태그: source-configs
+
+`enabled=false`로 전환한다 — 정책 상태와 무관하게 언제든 가능하다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source_id` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigRead`](#sourceconfigread) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `PUT /source-configs/{source_id}/policy-status`
+
+태그: source-configs
+
+Update Policy Status
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source_id` | path | 예 | `string` | - |
+
+**요청 바디**: [`PolicyStatusUpdate`](#policystatusupdate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`SourceConfigRead`](#sourceconfigread) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ## 스키마
 
 ### `ActivityCreate`
@@ -280,6 +397,12 @@ Get Raw Item
 |---|---|---|---|
 | `detail` | array of [`ValidationError`](#validationerror) | 아니오 | - |
 
+### `PolicyStatusUpdate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `policy_status` | `string` | 예 | PENDING | APPROVED | REJECTED 중 하나로 변경 |
+
 ### `RawListResponse`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -290,6 +413,37 @@ Get Raw Item
 ### `RawSource`
 
 _필드 없음_
+
+### `SourceConfigCreate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `base_url` | `string` | 예 | 공식 출처 URL |
+| `collection_type` | `string` | 예 | API | STATIC_WEB | DYNAMIC_WEB | FILE 중 하나 |
+| `name` | `string` | 예 | 운영자 표시명 |
+| `rate_limit` | `number` | 예 | 초당 최대 요청 수 |
+| `schedule` | `string` | 예 | 소스별 갱신주기 설명(예: '0 3,9 * * *') |
+
+### `SourceConfigListResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `items` | array of [`SourceConfigRead`](#sourceconfigread) | 예 | - |
+
+### `SourceConfigRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `base_url` | `string` | 예 | - |
+| `collection_type` | `string` | 예 | - |
+| `created_at` | `string` | 예 | - |
+| `enabled` | `boolean` | 예 | true면 크롤링 대상(crawl_runner가 실행 직전 확인) |
+| `name` | `string` | 예 | - |
+| `policy_status` | `string` | 예 | PENDING | APPROVED | REJECTED 중 하나 |
+| `rate_limit` | `number` | 예 | - |
+| `schedule` | `string` | 예 | - |
+| `source_id` | `string` | 예 | 변경되지 않는 소스 고유 ID |
+| `updated_at` | `string` | 예 | - |
 
 ### `ValidationError`
 

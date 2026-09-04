@@ -141,3 +141,47 @@ def test_upsert_one_stores_content_hash(db):
     repo.upsert_one({"contest_id": 1, "title": "내용이 바뀜"})
     changed_doc = repo.find_by_native_id("1")
     assert changed_doc["content_hash"] != same_content_doc["content_hash"]
+
+
+def test_upsert_one_versions_on_content_change_but_not_on_reupload_of_same_content(db):
+    """내용이 실제로 바뀔 때만 version이 올라가고 버전 이력이 쌓인다 — 같은 내용으로 재수집만
+    해서는(하루 2회 크론이 대부분 이 경우다) 버전이 늘거나 이력이 쌓이지 않는다
+    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고)."""
+    repo = RawRepository(db, "allcon")
+
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    assert repo.find_by_native_id("1")["version"] == 1
+    assert repo.find_versions_by_native_id("1") == []
+
+    # 같은 내용 재수집 — 버전 안 오름, 이력 안 쌓임
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    assert repo.find_by_native_id("1")["version"] == 1
+    assert repo.find_versions_by_native_id("1") == []
+
+    # 내용이 실제로 바뀜 — 버전 2로, 직전 상태(v1)가 이력으로 보존됨
+    repo.upsert_one({"contest_id": 1, "title": "v2 — 내용 변경"})
+    current = repo.find_by_native_id("1")
+    assert current["version"] == 2
+    assert current["raw_id"] == "allcon:1:v2"
+
+    versions = repo.find_versions_by_native_id("1")
+    assert len(versions) == 1
+    assert versions[0]["version"] == 1
+    assert versions[0]["title"] == "v1"
+    assert versions[0]["raw_id"] == "allcon:1:v1"
+    assert versions[0]["superseded_at"] is not None
+
+    # 한 번 더 바뀜 — 이력이 누적됨(v1, v2가 모두 남고 현재는 v3)
+    repo.upsert_one({"contest_id": 1, "title": "v3 — 또 변경"})
+    assert repo.find_by_native_id("1")["version"] == 3
+    assert [v["version"] for v in repo.find_versions_by_native_id("1")] == [1, 2]
+
+
+def test_delete_by_native_id_also_removes_version_history(db):
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    repo.upsert_one({"contest_id": 1, "title": "v2"})
+    assert len(repo.find_versions_by_native_id("1")) == 1
+
+    repo.delete_by_native_id("1")
+    assert repo.find_versions_by_native_id("1") == []
