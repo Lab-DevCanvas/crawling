@@ -8,8 +8,6 @@ BaseCollector 계약대로 동작하는지만 검증한다. 실제 파싱 로직
 (docs/testing.md 원칙).
 """
 
-from datetime import date
-
 from src.collectors.activity.allforyoung.allforyoung import AllforyoungCollector
 from src.collectors.activity.campuspick.campuspick_activity import CampuspickActivityCollector
 from src.collectors.activity.linkareer.linkareer_activity import LinkareerActivityCollector
@@ -26,9 +24,10 @@ def test_linkareer_activity_collector_contract(monkeypatch, tmp_path):
     assert collector.fetch_today() == [_SAMPLE_ITEM]
     assert collector.fetch_all() == collector.fetch_today()
 
+    # run()의 로컬 JSON 저장 자체(기본 꺼짐, COLLECTOR_SAVE_LOCAL_JSON=1일 때만 동작)는
+    # tests/unit/test_base_collector.py가 전담 검증한다 — 여기서는 items 반환 계약만 본다.
     items = collector.run(mode="today")
     assert items == [_SAMPLE_ITEM]
-    assert (tmp_path / "res" / f"results_{date.today()}.json").exists()
 
 
 def test_campuspick_activity_collector_contract(monkeypatch):

@@ -24,6 +24,7 @@ import os
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 
@@ -31,6 +32,14 @@ try:  # Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례
     sys.stdout.reconfigure(encoding="utf-8")
 except (AttributeError, ValueError):
     pass
+
+# `python scripts/verify_deployment.py`로 직접 실행하면 sys.path[0]이 이 파일이 있는 scripts/
+# 디렉터리가 되어 `from src...` import가 실패한다(cwd와 무관하게 항상 재현됨 — GitHub Actions
+# 워크플로가 실제로 이렇게 호출한다). scripts/run_collectors.py 등 다른 스크립트와 동일한 관례로
+# 저장소 루트를 sys.path 맨 앞에 추가한다(2026-09-04, check_storage_duplicates()의 SOURCE_REGISTRY
+# 대조가 항상 조용히 실패하고 있던 것을 발견해 수정).
+CRAWLING_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CRAWLING_ROOT))
 
 API_BASE_URL = os.environ.get("API_BASE_URL", "http://34.59.75.165:8000")
 MONGODB_URI = os.environ.get("MONGODB_URI")

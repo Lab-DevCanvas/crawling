@@ -36,6 +36,22 @@ def test_run_retries_then_succeeds(tmp_path, monkeypatch):
     assert items == [{"id": 1}]
     assert collector.attempts == 2
 
+    # 기본값(COLLECTOR_SAVE_LOCAL_JSON 미설정)으로는 로컬 JSON을 남기지 않는다 — MongoDB 저장과
+    # 별개로 컨테이너 디스크에 원본을 중복 적재하지 않기 위한 설계(src/collectors/base.py 참고,
+    # 2026-09-04 "2중 저장" 점검에서 확정).
+    saved_file = tmp_path / "res" / f"results_{__import__('datetime').date.today()}.json"
+    assert not saved_file.exists()
+
+
+def test_run_saves_local_json_when_opted_in(tmp_path, monkeypatch):
+    """COLLECTOR_SAVE_LOCAL_JSON=1일 때만 로컬 디버깅용 JSON을 남긴다."""
+    monkeypatch.setenv("COLLECTOR_SAVE_LOCAL_JSON", "1")
+    collector = _FlakyCollector()
+    monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
+
+    items = collector.run(mode="today")
+
+    assert items == [{"id": 1}]
     saved_file = tmp_path / "res" / f"results_{__import__('datetime').date.today()}.json"
     assert saved_file.exists()
     saved = json.loads(saved_file.read_text(encoding="utf-8"))

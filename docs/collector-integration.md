@@ -26,16 +26,18 @@ if __name__ == "__main__":
     BokjiroCollector(service_key=...).run(mode="today")
 ```
 
-`run()`이 fetch → transform → `res/results_YYYY-MM-DD.json` 저장까지 하는 것은 그대로다 —
-collector 계층은 **MongoDB를 모른다.** MongoDB 적재는 collector 바깥(`scripts/run_collectors.py`)에서
-일어난다. 이 경계를 지키는 이유: collector를 단독 스크립트로 실행해 결과를 눈으로 확인하는 기존
-워크플로(`python src/collectors/.../bokjiro.py`)가 계속 동작해야 하기 때문이다.
+`run()`은 fetch → transform까지만 하고 items를 반환한다 — collector 계층은 **MongoDB를 모른다.**
+MongoDB 적재는 collector 바깥(`scripts/run_collectors.py`)에서 일어난다. `res/results_YYYY-MM-DD.json`
+로컬 저장은 `COLLECTOR_SAVE_LOCAL_JSON=1`을 켰을 때만 추가로 남는 디버깅용 옵션이다(기본 꺼짐 —
+MongoDB에 이미 저장되는 것과 별도로 컨테이너 쓰기 레이어에 원본을 무한정 중복 적재하지 않기 위함,
+2026-09-04 수정, `src/collectors/base.py` docstring 참고). 로컬에서 collector를 단독 스크립트로
+실행해 원본 응답을 눈으로 직접 확인하고 싶을 때(`python src/collectors/.../bokjiro.py`)만 켠다.
 
 ## 2. collector 결과 → MongoDB 적재 흐름
 
 ```text
 BaseCollector.run()
-  → res/results_YYYY-MM-DD.json 저장 (기존과 동일, 변경 없음)
+  → (COLLECTOR_SAVE_LOCAL_JSON=1일 때만) res/results_YYYY-MM-DD.json 로컬 저장
   → src/common/crawl_runner.py의 store_collector_result(db, source, items)가
       → src/common/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
         raw_<source> 컬렉션에 upsert

@@ -73,6 +73,9 @@ def test_saramin_collector_source_and_fetch(monkeypatch, tmp_path):
 
 
 def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
+    """COLLECTOR_SAVE_LOCAL_JSON=1로 켰을 때 result_namespace가 저장 경로에 반영되는지 확인한다
+    (기본값에서의 저장 여부 자체는 tests/unit/test_base_collector.py가 전담)."""
+    monkeypatch.setenv("COLLECTOR_SAVE_LOCAL_JSON", "1")
     monkeypatch.setattr(saramin, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
     collector = SaraminCollector()
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))

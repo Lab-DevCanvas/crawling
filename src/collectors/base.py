@@ -24,9 +24,15 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
 main.py의 기존 RETRY_COUNT/RETRY_DELAY 관례를 그대로 재사용). 재시도를 모두 소진하면 마지막 예외를
 그대로 raise한다(swallow하지 않음 — docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
 
-저장: save()가 기본적으로 `res/results_YYYY-MM-DD.json`에 `{"date", "count", "items"}` 형태로
-저장한다. 같은 모듈 디렉터리에 여러 collector가 있으면 `result_namespace`를 지정해
-`res/<namespace>/results_YYYY-MM-DD.json`으로 충돌 없이 분리할 수 있다.
+저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/common/crawl_runner.py)를 통해
+MongoDB(raw_<source> + common_activities)에 적재하는 것이 유일한 정식 저장 경로다. 그 외에 로컬
+디버깅용으로 `res/results_YYYY-MM-DD.json`(`{"date", "count", "items"}` 형태, 같은 디렉터리에 여러
+collector가 있으면 `result_namespace`로 `res/<namespace>/...`에 분리 저장 가능)을 남길 수 있는
+`save()`가 있지만, 환경변수 `COLLECTOR_SAVE_LOCAL_JSON`이 참(`1`/`true`)일 때만 run()이 호출한다
+(기본값은 끔). 배포 서버(GCP VM)는 이 값을 설정하지 않으므로 로컬 파일을 남기지 않는다 — MongoDB에
+이미 저장되는 것과 별개로 컨테이너 쓰기 가능 레이어에 원본을 무한정 중복 적재하는 것을 막기 위함
+(2026-09-04, "2중 서버 저장 여부" 점검에서 발견·수정. docs/migration.md 실행 이력 참고). 로컬 개발
+중 원본 응답을 직접 눈으로 확인하고 싶을 때만 `COLLECTOR_SAVE_LOCAL_JSON=1`로 켠다.
 저장 직전 transform()을 거치며, 기본은 identity(원본 그대로)다. 데이터 정제가 필요해지면 서브클래스가
 transform()만 override하면 된다 — 저장 경로/포맷 코드는 건드릴 필요 없음.
 
@@ -93,10 +99,12 @@ class BaseCollector(ABC):
         return output_path
 
     def run(self, mode: str = "today") -> list[dict]:
-        """fetch → transform → save를 재시도 정책과 함께 실행한다.
+        """fetch → transform → (선택적으로 로컬 저장)을 재시도 정책과 함께 실행한다.
 
         mode="today"(기본) → fetch_today() 호출, mode="all" → fetch_all() 호출.
         재시도를 모두 소진하면 마지막 예외를 raise한다(호출부가 잡아서 처리).
+        정식 MongoDB 저장은 여기가 아니라 호출부(`src/common/crawl_runner.py`의
+        `store_collector_result()`)의 몫이다 — run()은 반환된 items를 넘겨줄 뿐이다.
         """
         if mode not in ("today", "all"):
             raise ValueError(f"mode는 'today' 또는 'all'이어야 함: {mode!r}")
@@ -106,9 +114,12 @@ class BaseCollector(ABC):
         for attempt in range(self.retry_count + 1):
             try:
                 items = self.transform(fetch_fn())
-                today = datetime.now(KST).date()
-                saved_path = self.save(items, today)
-                print(f"[{self.source}] {len(items)}건 수집, 저장 완료: {saved_path}")
+                if os.environ.get("COLLECTOR_SAVE_LOCAL_JSON", "").lower() in ("1", "true"):
+                    today = datetime.now(KST).date()
+                    saved_path = self.save(items, today)
+                    print(f"[{self.source}] {len(items)}건 수집, 로컬 저장 완료: {saved_path}")
+                else:
+                    print(f"[{self.source}] {len(items)}건 수집 완료")
                 return items
             except Exception as e:
                 last_error = e
