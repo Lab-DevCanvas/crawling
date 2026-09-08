@@ -13,9 +13,12 @@ npm install @kang_the_conquoror/crawling-sdk
 ## 사용법
 
 ```ts
-import { configure, listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
+import { listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
 
-configure({ baseUrl: "http://34.59.75.165:8000" });
+// configure()는 선택이다 — 안 부르면 현재 배포 서버(DEFAULT_BASE_URL)로 바로 동작한다.
+// 다른 서버(로컬/스테이징 등)를 쓰려면 앱 시작 시 한 번만 override:
+// import { configure } from "@kang_the_conquoror/crawling-sdk";
+// configure({ baseUrl: "http://34.59.75.165:8000" });
 
 const { total, items } = await listActivities({ source: "linkareer", page: 1 });
 

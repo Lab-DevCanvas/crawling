@@ -1,6 +1,6 @@
 {
   "name": "@kang_the_conquoror/crawling-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TACO InfoCroll crawling API용 FE SDK — openapi.json으로부터 완전 코드젠(타입/에러/재시도/문서)됨. 무인증 공개 API.",
   "type": "module",
   "main": "./dist/index.js",
@@ -21,7 +21,7 @@
     "codegen:types": "openapi-typescript ../openapi.json -o src/generated/schema.d.ts",
     "codegen:endpoints": "node scripts/gen-sdk.mjs",
     "codegen": "npm run codegen:types && npm run codegen:endpoints",
-    "build": "npm run codegen && tsc -p tsconfig.json",
+    "build": "npm run codegen && tsc -p tsconfig.json && node scripts/copy-schema-dts.mjs",
     "typecheck": "npm run codegen && tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build"
   },

@@ -38,6 +38,45 @@ npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발�
 명령·기본 사용 예시·npm 패키지 링크). 함수 목록/상태코드는 자동 생성되는 `sdk/README.md`를
 유일 진실로 유지하기 위해 여기서 다시 나열하지 않고 그쪽을 가리키게 했다.
 
+## 2026-09-08 — FE SDK 전면 검수: 배포된 패키지의 타입이 전부 깨져 있던 blocking 버그 발견·수정
+
+GraphNode `z_npm_sdk` 대비 주석/문서 상세도, 자동연동 코드젠, CI/CD, 실제 npm 배포 상태,
+FE 편의성 구조(단일 진입점, `.d.ts`, baseUrl 자동 기본값)를 독립 서브에이전트(무context)에게
+실측 검수시켰다. 실제로 `npm run build`를 돌리고, 배포된 tarball을 내려받아 파일 목록을 대조하고,
+빌드 산출물을 임시 프로젝트에서 import해 `tsc`로 스모크 테스트하는 방식으로 검증했다.
+
+**Blocking 발견 3건, 전부 수정 완료**:
+
+1. **`tsc`가 `dist/generated/schema.d.ts`를 생성하지 않음**: `openapi-typescript`가 만든
+   `src/generated/schema.d.ts`는 이미 선언 파일이라 `tsc`가 "컴파일 대상"으로 보지 않아
+   outDir로 복사하지 않는다 — `sdk/src/index.ts`/`generated/endpoints/*.ts`가 참조하는
+   `components`/`paths` 타입이 SDK를 쓰는 모든 TypeScript 소비자 쪽에서 `Cannot find module`로
+   깨지는 상태였다(빌드 자체는 "성공"으로 보여서 그동안 못 잡았다). `sdk/scripts/copy-schema-dts.mjs`를
+   추가해 `npm run build` 마지막 단계에서 그 파일 하나를 `dist/generated/`로 복사하도록 수정.
+   임시 프로젝트에서 `dist`를 가리켜 전체 export를 import하고 `tsc --strict`로 재검증 — 에러 0건.
+2. **npm에 배포된 `0.1.0`에 `source-configs` 엔드포인트 6개(`listSourceConfigs` 등)가 전부
+   빠져 있었음**: 최초 수동 publish가 `source-configs` 라우터 추가([`mongodb-schema.md`](./mongodb-schema.md)
+   "0단계 잔여 격차 해소" 참고) 이전 시점의 소스로 이루어졌기 때문. 위 1번 수정 후 재빌드한
+   현재 소스에는 정상적으로 5개 그룹 16개 함수가 전부 생성됨을 확인.
+3. **`configure()` 없이는 항상 예외를 던짐** — "baseUrl을 안 넣으면 자동으로 현재 배포 서버로
+   동작해야 한다"는 요구사항이 반영돼 있지 않았다. `sdk/src/config.ts`에 `DEFAULT_BASE_URL`
+   상수(현재 배포 서버 IP)를 추가하고 `CrawlingSdkConfig.baseUrl`을 optional로 바꿔,
+   `configure()`를 아예 안 불러도 기본값으로 동작하되 언제든 override 가능하게 수정(PM 확인
+   결과: 배포 IP가 ephemeral이라 나중에 바뀌면 SDK 재배포로 갱신하는 방식을 채택 — 별도 인프라
+   디스커버리 없이 최대한 단순하게 유지하는 쪽을 우선함). `docs/sdk.md`/`sdk/scripts/gen-sdk.mjs`의
+   README 템플릿 예시도 함께 갱신.
+
+**Should-fix 2건**: (1) GitHub Actions 실제 실행 이력을 이 세션에서도 확인 못함 — 저장소가
+비공개라 인증 없는 API 조회는 여전히 404, `gh` CLI도 설치돼 있지 않음(2026-09-04 로그와 동일한
+제약이 계속됨). `git ls-remote`로 저장소 자체는 정상 접근 가능함만 재확인. (2) GraphNode
+`z_npm_sdk` 대비 `client.ts`/`config.ts`의 "왜 이렇게 짰는지" 인라인 설계 근거 주석이 부족한
+지점(재시도 백오프 계수 산식, `configure`/`getConfig` 함수 JSDoc) 보강.
+
+수정 후 `npm run build`/`typecheck` 재검증 통과, 버전을 `0.2.0`으로 올림(기존 필수였던
+`baseUrl`을 optional로 바꾸는 하위호환 변경 + 기능 추가 + 버그 수정 조합이라 minor).
+**npm 재배포는 아직 안 함** — 이 환경에 npm 로그인 자격이 없어(`npm whoami` 401) 발행은
+사용자가 직접 `cd sdk && npm publish` 실행해야 한다.
+
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
 사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는 본인 개인 npm

@@ -18,10 +18,13 @@ npm install @kang_the_conquoror/crawling-sdk
 ```
 
 ```ts
-import { configure, listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
+import { listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
 
-// 앱 시작 시 한 번만 호출 — baseUrl은 배포 서버 API 주소(docs/deployment-gcp.md "팀원 접속 정보" 참고)
-configure({ baseUrl: "http://34.59.75.165:8000" });
+// configure()는 선택이다 — 안 부르면 SDK에 내장된 기본값(현재 배포 서버, docs/deployment-gcp.md
+// "팀원 접속 정보" 참고)으로 바로 동작한다. 다른 서버(로컬 개발/스테이징 등)를 쓰려면 앱 시작 시
+// 한 번만 override:
+// import { configure } from "@kang_the_conquoror/crawling-sdk";
+// configure({ baseUrl: "http://34.59.75.165:8000" });
 
 const { total, items } = await listActivities({ source: "linkareer", page: 1 });
 
@@ -39,6 +42,9 @@ try {
   추가되면 이 README도 코드젠으로 자동 갱신되므로, 함수 시그니처 목록은 여기서 다시 나열하지 않는다.
 - **인증**: 이 API는 인증이 없다(`docs/deployment-gcp.md` "다음 단계" 참고) — `configure()`에
   토큰/쿠키 옵션이 없다. 인증이 추가되면 이 절과 `configure()` 시그니처가 함께 갱신된다.
+- **baseUrl 기본값**: `configure()`를 호출하지 않아도 SDK 소스에 내장된 현재 배포 서버 주소로
+  동작한다(`sdk/src/config.ts`의 `DEFAULT_BASE_URL`). 이 값은 배포 서버 IP가 바뀌면(ephemeral IP —
+  `docs/deployment-gcp.md` 참고) SDK를 다시 배포해야 갱신된다.
 - **버전**: `openapi.json`이 바뀌어 API가 바뀌면 SDK 버전도 자동으로 올라간다(아래 "npm 배포
   자동화" 참고) — FE는 `package.json`에서 원하는 시점에 `npm update`로 최신을 받으면 된다.
 
