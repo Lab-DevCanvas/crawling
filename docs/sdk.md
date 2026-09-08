@@ -93,7 +93,10 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
   타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외) / `skip`(변경 없음) / `initial`(최초 배포)을
   판단한다 — GraphNode `npm-deploy.yml`의 "항상 patch"보다 정교한 규칙.
 - 배포 방식은 GraphNode와 동일하게 **OIDC Trusted Publisher**(`npm publish --provenance`,
-  `id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을 두지 않는다.
+  `id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을 두지 않는다. **필수**: 워크플로에서
+  `npm ci` 전에 `npm install -g npm@latest`로 npm을 올려야 한다 — `setup-node@v4`+node 20이
+  기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않아 provenance 서명까지는 성공해도 실제
+  `PUT`이 인증 없이 나가 `404`로 거부된다(GraphNode `npm-deploy.yml`도 이 단계를 두고 있음).
 - **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이
   저장소(`Lab-DevCanvas/crawling`)의 `sdk-publish.yml` 워크플로를 Trusted Publisher로 등록해야
   실제 배포가 성공한다. 최초 1회는 사람이 로컬에서 `cd sdk && npm publish --access public`으로

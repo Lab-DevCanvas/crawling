@@ -77,6 +77,21 @@ FE 편의성 구조(단일 진입점, `.d.ts`, baseUrl 자동 기본값)를 독�
 **npm 재배포는 아직 안 함** — 이 환경에 npm 로그인 자격이 없어(`npm whoami` 401) 발행은
 사용자가 직접 `cd sdk && npm publish` 실행해야 한다.
 
+## 2026-09-08 — CI 자동배포 첫 실전 실행에서 404로 실패: npm 버전 문제였음
+
+사용자가 `sdk-publish.yml`을 실제로 처음 실행시켜본 결과 `npm publish --provenance`가
+provenance(sigstore) 서명까지는 성공하고 실제 레지스트리 `PUT`에서 `404 Not Found`로 실패했다.
+GraphNode `npm-deploy.yml`과 나란히 비교해 원인을 특정: GraphNode 워크플로에는 `npm ci` 직전에
+`npm install -g npm@latest`가 있는데 crawling 쪽엔 없었다. `setup-node@v4`+Node 20이 기본
+번들하는 npm(10.x)은 OIDC Trusted Publisher 인증 교환(npm 11.5+에서 지원)을 모른다 — 그래서
+provenance는 GitHub Actions OIDC→Sigstore 경로로 별도로 성공하지만, 실제 npm 레지스트리 인증은
+비어 있는 채로 PUT을 보내 404가 난 것으로 판단된다. `sdk-publish.yml`에 동일한 "Upgrade npm to
+latest" 단계를 추가해 수정 — 아직 실제 재실행으로 재현 검증은 못 했다(다음 push에서 확인 필요).
+`gh` CLI로 GitHub Actions 실행 이력을 조회해달라는 요청도 있었으나, 이 환경(Claude Code 세션이
+도는 머신)에는 `gh`가 실제로 설치돼 있지 않음을 재확인했다(PATH 전체 탐색, PowerShell
+`Get-Command`, 일반적인 설치 경로 모두 확인) — 사용자가 이전에 설치했다고 알고 있는 환경과 이
+세션의 환경이 다른 것으로 보인다.
+
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
 사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는 본인 개인 npm

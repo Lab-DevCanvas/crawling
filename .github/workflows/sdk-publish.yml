@@ -39,6 +39,13 @@ jobs:
           node-version: "20"
           registry-url: "https://registry.npmjs.org/"
 
+      # setup-node@v4 + node 20이 기본 번들하는 npm(10.x)은 OIDC Trusted Publisher 인증 교환을
+      # 지원하지 않는다 — provenance(sigstore) 서명까지는 성공하지만 실제 레지스트리 PUT은
+      # 인증 없이 나가서 404로 거부된다(2026-09-08 실패 로그로 확인). npm 11.5+부터 지원하므로
+      # 먼저 최신으로 올린다 — GraphNode의 npm-deploy.yml과 동일한 관례.
+      - name: Upgrade npm to latest
+        run: npm install -g npm@latest
+
       - name: Install dependencies
         run: npm ci
 
