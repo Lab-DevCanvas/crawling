@@ -84,9 +84,15 @@ jobs:
       # OIDC(Trusted Publisher)로 인증한다 — GraphNode의 npm-deploy.yml과 동일한 방식. npm 쪽에서
       # @kang_the_conquoror/crawling-sdk 패키지에 이 저장소/워크플로를 Trusted Publisher로 최초 1회
       # 등록해둬야 한다(사람이 npmjs.com에서 해야 하는 사전 준비 — docs/ 참고).
+      #
+      # provenance는 명시적으로 끈다(`--provenance=false`) — OIDC 인증 자체는 비공개 저장소에서도
+      # 되지만, provenance(sigstore 서명·투명성 로그 등록)는 npm이 공개 저장소에만 지원한다
+      # (`Lab-DevCanvas/crawling`은 비공개). 켜둔 채로 두면 인증까지 통과한 뒤 마지막 단계에서
+      # 매번 422로 거부된다(2026-09-08 세 번째 실패 로그로 확인). 저장소를 공개로 전환하면
+      # provenance를 다시 켤 수 있다 — 그건 SDK 배포 편의만으로 결정할 사안이 아니라 별도 논의 대상.
       - name: Publish to npm
         if: steps.bump.outputs.bump != 'skip'
-        run: npm publish --provenance --access public
+        run: npm publish --provenance=false --access public
 
       - name: Update openapi.json snapshot + commit
         if: steps.bump.outputs.bump != 'skip'

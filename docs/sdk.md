@@ -6,7 +6,7 @@
 > `openapi.json` 자체의 drift 검증(코드↔스펙)은 `tests/unit/test_openapi_spec.py`(파이썬 CI,
 > `docs/testing.md` 참고)의 몫이다.
 >
-> **최종 갱신**: 2026-09-04
+> **최종 갱신**: 2026-09-08
 
 ## FE 빠른 시작
 
@@ -92,15 +92,15 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
   `openapi.json` 스냅샷)과 현재 `openapi.json`을 비교해 `major`(경로/필드 제거, optional→required,
   타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외) / `skip`(변경 없음) / `initial`(최초 배포)을
   판단한다 — GraphNode `npm-deploy.yml`의 "항상 patch"보다 정교한 규칙.
-- 배포 방식은 GraphNode와 동일하게 **OIDC Trusted Publisher**(`npm publish --provenance`,
-  `id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을 두지 않는다. **필수**: 워크플로에서
-  `npm ci` 전에 npm을 올려야 한다 — `setup-node@v4`+node 20이 기본 번들하는 npm(10.x)은 OIDC
-  인증 교환을 지원하지 않아 provenance 서명까지는 성공해도 실제 `PUT`이 인증 없이 나가 `404`로
-  거부된다. 단, **`npm@latest`로 올리면 안 된다** — npm 12부터 `engines`가 node
-  `^22.22.2 || ^24.15.0 || >=26.0.0`을 요구해 node 20 러너에서 설치 자체가 `EBADENGINE`로
-  실패한다. OIDC를 지원하는 첫 버전(11.5+)이면서 node 20과 호환되는 `npm@11`로 고정해서 올린다
-  (GraphNode `npm-deploy.yml`은 아직 `npm@latest`를 쓰고 있어 다음에 재실행되면 같은 문제를 겪을
-  수 있음 — 이 저장소만 먼저 고침).
+- 배포 방식은 **OIDC Trusted Publisher**(`id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을
+  두지 않는다. `npm ci` 전에 `npm install -g npm@11`로 npm을 올린다 — `setup-node@v4`+node 20이
+  기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않고, `npm@latest`(12.x부터)는 `engines`가
+  node `^22.22.2` 이상을 요구해 이 워크플로의 node 20 러너와 맞지 않는다. OIDC를 지원하는 첫
+  버전대(11.5+)이면서 node 20과도 호환되는 11 계열로 고정해서 쓴다.
+- **provenance(sigstore 서명)는 끈다**(`npm publish --provenance=false`) — OIDC 인증 자체는
+  비공개 저장소에서도 되지만, provenance는 npm이 공개 저장소에만 지원한다. `Lab-DevCanvas/crawling`은
+  비공개라 provenance를 켠 채로는 인증까지 통과해도 마지막 배포 단계에서 항상 거부된다. 저장소를
+  공개로 전환하면 다시 켤 수 있다 — SDK 배포 편의만으로 결정할 사안이 아니라 별도 논의 대상이다.
 - **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이
   저장소(`Lab-DevCanvas/crawling`)의 `sdk-publish.yml` 워크플로를 Trusted Publisher로 등록해야
   실제 배포가 성공한다. 최초 1회는 사람이 로컬에서 `cd sdk && npm publish --access public`으로

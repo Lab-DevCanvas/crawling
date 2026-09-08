@@ -104,6 +104,22 @@ node 20과도 호환되는 `npm@11`로 명시 고정하도록 수정. **참고**
 있다 — 이번 라운드는 crawling 저장소만 고쳤고 GraphNode 쪽은 손대지 않았다(범위 밖).
 아직 실제 GitHub Actions 재실행으로 이 수정 자체를 검증하지는 못했다 — 다음 push 결과 확인 필요.
 
+## 2026-09-08 — 세 번째 실패: provenance는 비공개 저장소에서 지원 안 됨 → 비활성화
+
+npm 버전(11 고정)과 node 호환성을 고친 뒤 다시 돌려보니 이번엔 `422 Unprocessable Entity —
+Error verifying sigstore provenance bundle: Unsupported GitHub Actions source repository
+visibility: "private"`로 실패했다. npm 공식 문서(`docs.npmjs.com/trusted-publishers/`)를
+직접 확인해 원인을 구조적으로 확정: OIDC Trusted Publishing(인증)과 provenance(sigstore 서명)는
+서로 다른 메커니즘이고, **OIDC 인증 자체는 비공개 저장소에서도 되지만 provenance 생성은 npm이
+공개 저장소에만 지원**한다(의도된 정책, 버그 아님). `Lab-DevCanvas/crawling`이 비공개인 이상
+`--provenance`를 켠 채로는 npm/node 버전을 아무리 맞춰도 항상 이 단계에서 실패할 수밖에 없었다.
+
+PM 판단: 저장소를 공개로 전환(코드/이력 전체 노출이라는 별개의 큰 결정)하는 대신, **provenance만
+비활성화(`npm publish --provenance=false`)하고 OIDC 인증(장기 시크릿 없음)은 그대로 유지**하는
+쪽으로 결정. `sdk-publish.yml` 수정 후 아직 실제 재실행으로 최종 성공까지는 확인 못 함(다음
+push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 실행"에서만 3가지 서로 다른 원인(OIDC
+미지원 npm 버전 → npm@latest의 EBADENGINE → provenance 비공개 저장소 제약)이 순차로 나온 것.
+
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
 사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는 본인 개인 npm

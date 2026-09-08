@@ -29,7 +29,7 @@ if __name__ == "__main__":
 MongoDB 적재는 collector 바깥(`scripts/run_collectors.py`)에서 일어난다. `res/results_YYYY-MM-DD.json`
 로컬 저장은 `COLLECTOR_SAVE_LOCAL_JSON=1`을 켰을 때만 추가로 남는 디버깅용 옵션이다(기본 꺼짐 —
 MongoDB에 이미 저장되는 것과 별도로 컨테이너 쓰기 레이어에 원본을 무한정 중복 적재하지 않기 위함,
-2026-09-04 수정, `src/collectors/base.py` docstring 참고). 로컬에서 collector를 단독 스크립트로
+`src/collectors/base.py` docstring 참고). 로컬에서 collector를 단독 스크립트로
 실행해 원본 응답을 눈으로 직접 확인하고 싶을 때(`python src/collectors/.../bokjiro.py`)만 켠다.
 
 ## 2. collector 결과 → MongoDB 적재 흐름
