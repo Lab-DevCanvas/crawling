@@ -41,10 +41,13 @@ jobs:
 
       # setup-node@v4 + node 20이 기본 번들하는 npm(10.x)은 OIDC Trusted Publisher 인증 교환을
       # 지원하지 않는다 — provenance(sigstore) 서명까지는 성공하지만 실제 레지스트리 PUT은
-      # 인증 없이 나가서 404로 거부된다(2026-09-08 실패 로그로 확인). npm 11.5+부터 지원하므로
-      # 먼저 최신으로 올린다 — GraphNode의 npm-deploy.yml과 동일한 관례.
-      - name: Upgrade npm to latest
-        run: npm install -g npm@latest
+      # 인증 없이 나가서 404로 거부된다(2026-09-08 첫 실패 로그로 확인). npm 11.5+부터 지원한다.
+      # `npm@latest`로 올리면 안 된다 — npm 12부터 engines가 node ^22.22.2 이상을 요구해서
+      # node 20 러너에서 EBADENGINE로 설치 자체가 실패한다(2026-09-08 두 번째 실패 로그로 확인,
+      # GraphNode의 npm-deploy.yml도 `npm@latest`를 쓰고 있어 지금 재실행하면 같은 문제를 겪을
+      # 것으로 보인다 — 그쪽엔 아직 반영 안 함). node 20과 호환되는 npm 11 계열로 고정한다.
+      - name: Upgrade npm (11.x — OIDC 지원 + node 20 호환, npm@latest는 node 20 미지원)
+        run: npm install -g npm@11
 
       - name: Install dependencies
         run: npm ci

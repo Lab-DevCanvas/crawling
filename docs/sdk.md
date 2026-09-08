@@ -94,9 +94,13 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
   판단한다 — GraphNode `npm-deploy.yml`의 "항상 patch"보다 정교한 규칙.
 - 배포 방식은 GraphNode와 동일하게 **OIDC Trusted Publisher**(`npm publish --provenance`,
   `id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을 두지 않는다. **필수**: 워크플로에서
-  `npm ci` 전에 `npm install -g npm@latest`로 npm을 올려야 한다 — `setup-node@v4`+node 20이
-  기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않아 provenance 서명까지는 성공해도 실제
-  `PUT`이 인증 없이 나가 `404`로 거부된다(GraphNode `npm-deploy.yml`도 이 단계를 두고 있음).
+  `npm ci` 전에 npm을 올려야 한다 — `setup-node@v4`+node 20이 기본 번들하는 npm(10.x)은 OIDC
+  인증 교환을 지원하지 않아 provenance 서명까지는 성공해도 실제 `PUT`이 인증 없이 나가 `404`로
+  거부된다. 단, **`npm@latest`로 올리면 안 된다** — npm 12부터 `engines`가 node
+  `^22.22.2 || ^24.15.0 || >=26.0.0`을 요구해 node 20 러너에서 설치 자체가 `EBADENGINE`로
+  실패한다. OIDC를 지원하는 첫 버전(11.5+)이면서 node 20과 호환되는 `npm@11`로 고정해서 올린다
+  (GraphNode `npm-deploy.yml`은 아직 `npm@latest`를 쓰고 있어 다음에 재실행되면 같은 문제를 겪을
+  수 있음 — 이 저장소만 먼저 고침).
 - **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이
   저장소(`Lab-DevCanvas/crawling`)의 `sdk-publish.yml` 워크플로를 Trusted Publisher로 등록해야
   실제 배포가 성공한다. 최초 1회는 사람이 로컬에서 `cd sdk && npm publish --access public`으로

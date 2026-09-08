@@ -86,11 +86,23 @@ GraphNode `npm-deploy.yml`과 나란히 비교해 원인을 특정: GraphNode �
 번들하는 npm(10.x)은 OIDC Trusted Publisher 인증 교환(npm 11.5+에서 지원)을 모른다 — 그래서
 provenance는 GitHub Actions OIDC→Sigstore 경로로 별도로 성공하지만, 실제 npm 레지스트리 인증은
 비어 있는 채로 PUT을 보내 404가 난 것으로 판단된다. `sdk-publish.yml`에 동일한 "Upgrade npm to
-latest" 단계를 추가해 수정 — 아직 실제 재실행으로 재현 검증은 못 했다(다음 push에서 확인 필요).
+latest" 단계를 추가해 수정했다.
 `gh` CLI로 GitHub Actions 실행 이력을 조회해달라는 요청도 있었으나, 이 환경(Claude Code 세션이
 도는 머신)에는 `gh`가 실제로 설치돼 있지 않음을 재확인했다(PATH 전체 탐색, PowerShell
 `Get-Command`, 일반적인 설치 경로 모두 확인) — 사용자가 이전에 설치했다고 알고 있는 환경과 이
 세션의 환경이 다른 것으로 보인다.
+
+## 2026-09-08 — 위 수정의 재실행이 다른 이유로 또 실패: `npm@latest`가 node 20과 호환 안 됨
+
+위에서 추가한 `npm install -g npm@latest`가 실제로 돌자 `EBADENGINE`로 또 실패했다: npm이
+그 사이 12.0.2를 냈는데 `engines`가 `node: "^22.22.2 || ^24.15.0 || >=26.0.0"`을 요구해서,
+워크플로가 쓰는 node 20(`v20.20.2`) 러너에서는 **설치 자체가** 거부된다(`npm error notsup`).
+`npm@latest`처럼 버전을 고정하지 않고 뜨는 참조를 쓰면 npm 쪽 메이저 업그레이드로 언제든
+다시 깨질 수 있다는 걸 보여준 사례 — OIDC Trusted Publisher를 지원하는 첫 버전(11.5+)이면서
+node 20과도 호환되는 `npm@11`로 명시 고정하도록 수정. **참고**: GraphNode `npm-deploy.yml`도
+동일하게 `npm@latest`를 쓰고 있어 다음에 그쪽 워크플로가 다시 돌면 같은 문제를 겪을 가능성이
+있다 — 이번 라운드는 crawling 저장소만 고쳤고 GraphNode 쪽은 손대지 않았다(범위 밖).
+아직 실제 GitHub Actions 재실행으로 이 수정 자체를 검증하지는 못했다 — 다음 push 결과 확인 필요.
 
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
