@@ -117,7 +117,8 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
 
 - **규칙 트리 표현**: seed가 요구하는 AND/OR/NOT/BETWEEN/IN을 완전한 재귀 트리 대신 2단 구조로
   표현한다 — `EligibilityRule.groups`는 서로 AND, 각 `EligibilityRuleGroup.conditions`는 서로
-  OR. `NOT`은 `EligibilityCondition.negate` 플래그, `BETWEEN`/`IN`은 `operator`로 표현한다.
+  OR. `NOT`은 `EligibilityCondition.negate` 플래그, `BETWEEN`/`IN`/`EQ`는 `operator`로 표현한다
+  (3종 전부 `src/common/refinement/eligibility.py`의 `_OPERATORS`가 유일 진실).
   실제 자격조건 대부분이 이 얕은 depth로 충분히 표현되면서, 완전 재귀 트리보다 스키마/구현이
   단순하다는 엔지니어링 판단. **알려진 한계**: AND-of-OR(CNF)만 표현 가능해 "(대학생이면서
   학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은 OR-of-AND(DNF, "이중 트랙") 자격조건은 정확히
