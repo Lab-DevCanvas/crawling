@@ -36,8 +36,22 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
-`eligibility_rule`(자격조건 구조화, REQ-F-011)과 `publish_status`/`quality_issues`(품질 게이트,
-REQ-F-014)는 아직 이 dataclass에 없다 — 해당 요구사항 구현 시 추가된다.
+`publish_status`/`quality_issues`(품질 게이트, REQ-F-014)는 아직 이 dataclass에 없다 — 해당
+요구사항 구현 시 추가된다.
+
+## `eligibility_rule` (REQ-F-011)
+
+`src/common/refinement/eligibility.py`가 REQ-F-008의 `eligibility_description`(자연어 서술)을
+규칙 트리로 구조화한 결과다. seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리
+대신 2단 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
+(서울 또는 경기 거주)"처럼 얕은 depth라, 완전 재귀 트리보다 스키마/구현이 단순하면서 표현력은
+충분하다. `NOT`은 개별 조건의 `negate` 플래그로, `BETWEEN`/`IN`은 `operator`로 표현한다.
+
+**표현력 한계**: 이 구조는 AND-of-OR(CNF)만 표현 가능하다 — "(대학생이면서 학점 3.0 이상) 또는
+(일반인이면서 경력 3년 이상)"처럼 OR로 묶인 조건 묶음(DNF)은 정확히 표현할 수 없다. 이런
+"이중 트랙" 자격조건을 실제로 얼마나 자주 만나는지, AI가 이런 경우 `manual_checks`로 잘
+떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/common/refinement/eligibility.py`
+모듈 docstring 참고).
 """
 
 from dataclasses import dataclass, field
@@ -88,6 +102,37 @@ class BenefitItem:
 
 
 @dataclass
+class EligibilityCondition:
+    """규칙 트리의 잎(leaf) 노드 하나 — 6종 조건 유형 중 하나에 대한 단일 판정 조건.
+    `field`는 "age"|"region"|"education"|"employment"|"income"|"date" 중 하나여야 한다
+    (유일 진실은 `src/common/refinement/eligibility.py`의 `ELIGIBILITY_FIELDS`)."""
+
+    field: str
+    operator: str  # "IN"(value가 허용 목록) | "BETWEEN"(value가 [min, max]) | "EQ"(value가 단일값)
+    value: list  # 위 operator에 따라 해석 — 항상 리스트로 통일 보관(EQ도 [단일값])
+    negate: bool  # True면 NOT(이 조건을 만족하면 오히려 부적격) — seed의 NOT 연산자 대응
+    evidence: str | None  # 원문에서 이 조건의 근거가 된 문장
+
+
+@dataclass
+class EligibilityRuleGroup:
+    """AND로 묶이는 그룹 하나 — 그룹 내부의 `conditions`는 OR로 묶인다(seed의 AND/OR 대응).
+    빈 리스트는 있을 수 없다(적어도 조건 하나는 있어야 그룹으로서 의미가 있음)."""
+
+    conditions: list[EligibilityCondition]
+
+
+@dataclass
+class EligibilityRule:
+    """REQ-F-011 최종 산출물. `groups`가 비어 있으면(원문에 자동 판정 가능한 조건이 전혀 없으면)
+    `manual_checks`만으로 자격조건을 서술한다 — 예: "심사위원 재량 판단" 같은 원천적으로 규칙화
+    불가능한 조건."""
+
+    groups: list[EligibilityRuleGroup]  # 그룹 간은 AND
+    manual_checks: list[str]  # 자동 판정 불가 조건의 원문 서술(그대로 사람에게 보여줄 문구)
+
+
+@dataclass
 class CommonActivity:
     opportunity_id: str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
     title: str | None  # 활동/공고 이름
@@ -123,3 +168,9 @@ class CommonActivity:
     # src/common/refinement/structured_extraction.py의 _evidence_completeness_cap() 참고).
     category_confidence: float | None = None
     category_classified_at: datetime | None = None
+    # REQ-F-011 — eligibility_rule 자체가 없으면(None) 아직 구조화되지 않았거나, 자동 판정 가능한
+    # 조건이 전혀 없어서 manual_checks만 있는 상태다(둘을 구분하려면 이 필드가 None인지 vs
+    # groups==[]인지를 본다). category와 동일한 이유로 confidence/classified_at을 감사 기록으로 둔다.
+    eligibility_rule: EligibilityRule | None = None
+    eligibility_confidence: float | None = None
+    eligibility_classified_at: datetime | None = None

@@ -40,12 +40,20 @@ def _seed_bokjiro_activity(db, *, service_id: str, title: str = "제목", target
     )
 
 
-def _client_with_fixed_responses(*, extraction_data: dict, category_data: dict) -> MagicMock:
+def _client_with_fixed_responses(
+    *, extraction_data: dict, category_data: dict, eligibility_data: dict | None = None
+) -> MagicMock:
     client = MagicMock()
+    responses_by_tool = {
+        "extract_refined_fields": extraction_data,
+        "classify_category": category_data,
+        "structure_eligibility": eligibility_data or {"groups": [], "manual_checks": [], "confidence": 0.0},
+    }
 
     def _extract_structured(*, tool_name, **_kwargs):
-        data = extraction_data if tool_name == "extract_refined_fields" else category_data
-        return StructuredExtractionResult(data=data, model="claude-haiku-4-5-20251001", stop_reason="tool_use")
+        return StructuredExtractionResult(
+            data=responses_by_tool[tool_name], model="claude-haiku-4-5-20251001", stop_reason="tool_use"
+        )
 
     client.extract_structured.side_effect = _extract_structured
     return client
@@ -62,6 +70,12 @@ _HAPPY_EXTRACTION = {
     "confidence": 0.9,
 }
 _HAPPY_CATEGORY = {"category": "youth-policy", "confidence": 0.95}
+_HAPPY_EXTRACTION_WITH_ELIGIBILITY = {**_HAPPY_EXTRACTION, "eligibility_description": "만 19~39세"}
+_HAPPY_ELIGIBILITY = {
+    "groups": [{"conditions": [{"field": "age", "operator": "BETWEEN", "value": [19, 39], "negate": False, "evidence": "만 19~39세"}]}],
+    "manual_checks": [],
+    "confidence": 0.9,
+}
 
 
 def test_happy_path_applies_refinement_and_category_to_matching_document(db):
@@ -80,6 +94,38 @@ def test_happy_path_applies_refinement_and_category_to_matching_document(db):
     assert dto.status == "OPEN"
     assert dto.category == "youth-policy"
     assert dto.category_confidence == 0.95
+
+
+def test_eligibility_description_is_structured_and_applied_in_the_same_pass(db):
+    """REQ-F-011 — REQ-F-008이 뽑은 eligibility_description을 같은 배치에서 바로 구조화해
+    eligibility_rule에 반영해야 한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(
+        extraction_data=_HAPPY_EXTRACTION_WITH_ELIGIBILITY,
+        category_data=_HAPPY_CATEGORY,
+        eligibility_data=_HAPPY_ELIGIBILITY,
+    )
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.eligibility_structured == 1
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.eligibility_rule is not None
+    assert dto.eligibility_rule.groups[0].conditions[0].field == "age"
+    assert dto.eligibility_confidence == 0.9
+
+
+def test_no_eligibility_description_means_eligibility_rule_not_touched(db):
+    """eligibility_description이 없으면(REQ-F-008이 못 찾음) 구조화 자체를 시도하지 않고,
+    eligibility_structured 카운트도 늘지 않아야 한다(불필요한 AI 호출 방지)."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.eligibility_structured == 0
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.eligibility_rule is None
 
 
 def test_document_without_matching_raw_is_skipped_not_crashed(db):

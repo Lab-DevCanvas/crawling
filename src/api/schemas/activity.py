@@ -49,6 +49,30 @@ class BenefitItem(BaseModel):
     amount_krw: int | None = Field(default=None, description="amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None")
 
 
+class EligibilityCondition(BaseModel):
+    """`src/common/dto/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011)."""
+
+    field: str = Field(..., description="age | region | education | employment | income | date")
+    operator: str = Field(..., description="IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값)")
+    value: list = Field(..., description="operator에 따라 해석되는 값 목록")
+    negate: bool = Field(..., description="True면 NOT — 이 조건을 만족하면 오히려 부적격")
+    evidence: str | None = Field(default=None, description="원문에서 이 조건의 근거가 된 문장")
+
+
+class EligibilityRuleGroup(BaseModel):
+    """`src/common/dto/common_activity.py`의 `EligibilityRuleGroup` dataclass와 동일한 필드 —
+    그룹 내부 conditions는 OR, 그룹 간은 AND(REQ-F-011)."""
+
+    conditions: list[EligibilityCondition]
+
+
+class EligibilityRule(BaseModel):
+    """`src/common/dto/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드(REQ-F-011)."""
+
+    groups: list[EligibilityRuleGroup] = Field(default_factory=list)
+    manual_checks: list[str] = Field(default_factory=list, description="자동 판정 불가 조건의 원문 서술")
+
+
 class ActivityBase(BaseModel):
     """공모전/정책/대외활동 등 모든 소스가 공유하는 정규화된 필드."""
 
@@ -117,6 +141,9 @@ class ActivityRead(ActivityBase):
     refined_at: datetime | None = Field(default=None, description="정제 결과가 마지막으로 계산된 시각(UTC)")
     category_confidence: float | None = Field(default=None, description="AI 카테고리 재분류 신뢰도(0~1), REQ-F-010")
     category_classified_at: datetime | None = Field(default=None, description="카테고리가 마지막으로 재분류된 시각(UTC)")
+    eligibility_rule: EligibilityRule | None = Field(default=None, description="AI가 구조화한 자격조건 규칙(REQ-F-011)")
+    eligibility_confidence: float | None = Field(default=None, description="자격조건 구조화 신뢰도(0~1)")
+    eligibility_classified_at: datetime | None = Field(default=None, description="자격조건이 마지막으로 구조화된 시각(UTC)")
 
     model_config = {"from_attributes": True}
 

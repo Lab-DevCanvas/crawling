@@ -128,6 +128,47 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 수정 후 `pytest -q`가 221건 → 224건(회귀 테스트 3건 추가)으로 늘었다. `mypy src/` 전부 통과
 (85개 파일). 이걸로 REQ-F-011(자격조건 구조화) 착수 전 검수를 통과했다.
 
+## 2026-09-12(계속) — REQ-F-011(자격 구조화) 구축
+
+같은 라운드에서 이어서 진행. PM 결정대로 6종 조건 유형(age/region/education/employment/
+income/date)을 전부 지원한다.
+
+- `src/common/dto/common_activity.py`: `EligibilityCondition`/`EligibilityRuleGroup`/
+  `EligibilityRule` dataclass 추가. seed가 요구하는 AND/OR/NOT/BETWEEN/IN을 완전 재귀 트리
+  대신 2단 구조(그룹 간 AND, 그룹 내부 OR, NOT은 `negate` 플래그)로 표현하기로 결정 — 엔지니어링
+  판단(실제 자격조건 대부분이 얕은 depth라 표현력 대비 구현 단순성이 낫다고 판단, PM 판단 불필요
+  영역). `CommonActivity`에 `eligibility_rule`/`eligibility_confidence`/`eligibility_classified_at`
+  추가(전부 기본값 있음).
+- `src/common/refinement/eligibility.py`(신규): `structure_eligibility()`. 자동 판정 불가
+  조건("심사위원 재량" 등)은 규칙화하지 않고 `manual_checks`에 원문 그대로 남김 — 근거 없이
+  규칙을 지어내지 않는다는 원칙. organization/application/benefits와 동일한 evidence
+  완전성 검사로 confidence 상한(0.4)을 강제.
+- `src/api/schemas/activity.py`: 대응 pydantic 모델(`EligibilityCondition`/`EligibilityRuleGroup`/
+  `EligibilityRule`) + `ActivityRead` 필드 추가.
+- `src/common/repositories/activity_repository.py`: `apply_eligibility_rule()` 신규(패턴은
+  `apply_refinement()`/`apply_category()`와 동일), `_to_dto()`가 중첩 규칙 트리를 복원하도록 확장.
+- `src/common/refinement/refinement_runner.py`: REQ-F-008 실행 직후 그 결과의
+  `eligibility_description`을 바로 `structure_eligibility()`에 넘겨 같은 배치 안에서 처리하도록
+  확장(별도 저장 후 재조회 없이 그 자리에서 이어 처리) — `RefinementBatchSummary`에
+  `eligibility_structured` 카운터 추가. `scripts/run_refinement.py` 출력에도 반영.
+- `openapi.json`/`docs/api-reference.md`/SDK 재생성.
+
+`pytest -q`가 224건 → 241건(자격 구조화 11건 + repository 4건 + 배치 실행기 통합 2건)으로
+늘었다. `mypy src/` 전부 통과(86개 파일).
+
+**아직 남은 것**: 지금까지와 마찬가지로 실제 raw 데이터 기준 실측 검증은 ANTHROPIC_API_KEY
+발급 후 별도 필요. REQ-F-012(중복 제거)/REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 아직
+착수 전.
+
+**서브에이전트 검수에서 발견·수정한 것**: Blocking 없음. Should-fix 2건 — (1) 규칙 트리
+구조(2단 AND-of-OR)가 "(대학생이면서 학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은
+OR-of-AND("이중 트랙") 자격조건은 표현할 수 없다는 한계가 문서화돼 있지 않았음 —
+`eligibility.py`/`common_activity.py` docstring과 이 문서에 명시하고, 모델이 이런 경우
+`manual_checks`로 떨어뜨리도록 `_TASK_INSTRUCTIONS`에 지시를 추가(실제로 그렇게 동작하는지는
+키 발급 후 실측 필요). (2) `refinement_runner.py`의 `eligibility_structured` 카운터 주석이
+부정확했던 것("rule이 None이어도 반영으로 침" → 실제로는 rule이 None이면 애초에 반영 안 됨,
+groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
+
 **2차 재검수(같은 라운드)에서 발견·수정**: Should-fix 2건. (1) `parse_krw_amount()`가 억/만
 등 서로 다른 패턴 타입이 한 텍스트에 섞이면(예: "3000만원 상당의 1억원") 텍스트상 먼저 나온
 금액이 아니라 우선순위가 높은 패턴 타입(억)을 반환하던 버그 — docstring이 주장하는 "처음

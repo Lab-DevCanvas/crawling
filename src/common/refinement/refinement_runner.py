@@ -5,10 +5,16 @@
 동일한 원칙 — 재사용 가능한 로직은 `src/`에 두고 scripts/는 호출만 한다,
 `docs/directory-structure.md` "폴더별 역할" 표 참고).
 
-한 문서 처리가 실패해도(raw 문서 없음, AI 응답 파싱 실패 등) 배치 전체를 멈추지 않는다 —
-`crawl_runner.run_all()`과 동일한 "부분 실패 허용" 원칙. 아직 REQ-F-011(자격 구조화)/
-REQ-F-012(중복 제거)/REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 없으므로, 이 배치는
-organization/application/benefits/regions/tags/status/category까지만 채운다.
+이제 REQ-F-011(자격 구조화)도 같은 배치 안에서 처리한다 — REQ-F-008이 뽑은
+`eligibility_description`(자연어 서술)을 그 자리에서 바로 `structure_eligibility()`에 넘긴다.
+별도로 저장해뒀다가 다음 배치에서 다시 읽는 방식을 쓰지 않는 이유: `eligibility_description`
+자체는 `CommonActivity`에 영구 저장되지 않으므로(정제 중간 산출물, `docs/data-refinement.md`
+참고), 한 문서를 처리하는 김에 그대로 이어서 구조화하는 편이 단순하다.
+
+한 문서 처리가 실패해도(raw 문서 없음, AI 응답 파싱 실패, API 호출 자체 실패 등) 배치 전체를
+멈추지 않는다 — `crawl_runner.run_all()`과 동일한 "부분 실패 허용" 원칙. 아직 REQ-F-012(중복
+제거)/REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 없으므로, 이 배치는
+organization/application/benefits/regions/tags/status/category/eligibility_rule까지만 채운다.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from pymongo.database import Database
 
 from src.common.refinement.ai_client import RefinementAIClient
 from src.common.refinement.categorization import classify_category
+from src.common.refinement.eligibility import structure_eligibility
 from src.common.refinement.structured_extraction import extract_structured_fields
 from src.common.repositories.activity_repository import ActivityRepository
 from src.common.repositories.raw_repository import RawRepository
@@ -33,6 +40,7 @@ class RefinementBatchSummary:
     processed: int = 0
     refined: int = 0  # REQ-F-008/009 결과가 실제로 반영된 문서 수
     categorized: int = 0  # REQ-F-010 결과가 실제로 반영된 문서 수
+    eligibility_structured: int = 0  # REQ-F-011 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
     skipped_no_raw: list[str] = field(default_factory=list)  # 대응 raw 문서를 못 찾은 opportunity_id
     skipped_no_text: list[str] = field(default_factory=list)  # 정제할 자유 서술 텍스트가 없던 opportunity_id
     skipped_parse_error: list[str] = field(default_factory=list)  # AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
@@ -80,6 +88,16 @@ def run_refinement_batch(
                 confidence=extraction.confidence,
             )
             summary.refined += 1
+
+            # REQ-F-011 — REQ-F-008이 방금 뽑은 eligibility_description을 그 자리에서 구조화한다.
+            # extraction이 스킵된 경우(no_text/parse_error/api_error)는 eligibility_description
+            # 자체가 없으므로 여기까지 오지 않는다 — 굳이 시도해서 또 no_text로 낭비하지 않는다.
+            eligibility_result = structure_eligibility(extraction.eligibility_description, client=client)
+            if eligibility_result.skipped_reason is None:
+                activity_repo.apply_eligibility_rule(
+                    activity.opportunity_id, rule=eligibility_result.rule, confidence=eligibility_result.confidence
+                )
+                summary.eligibility_structured += 1
 
         category_result = classify_category(activity.source, raw_doc, client=client)
         if category_result.category is not None:

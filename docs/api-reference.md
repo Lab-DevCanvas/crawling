@@ -348,6 +348,9 @@ Update Policy Status
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
 | `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1), REQ-F-010 |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
+| `eligibility_classified_at` | `string` 또는 `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
+| `eligibility_confidence` | `number` 또는 `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |
+| `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | AI가 구조화한 자격조건 규칙(REQ-F-011) |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
@@ -412,6 +415,29 @@ Update Policy Status
 | `detail_url` | `string` 또는 `null` | 아니오 | 그 출처의 상세 페이지 URL(있으면) |
 | `source` | `string` | 예 | 그 출처의 collector source 값(예: 'campuspick') |
 | `source_native_id` | `string` | 예 | 그 출처 안에서의 원본 ID |
+
+### `EligibilityCondition`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 조건의 근거가 된 문장 |
+| `field` | `string` | 예 | age | region | education | employment | income | date |
+| `negate` | `boolean` | 예 | True면 NOT — 이 조건을 만족하면 오히려 부적격 |
+| `operator` | `string` | 예 | IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값) |
+| `value` | array of - | 예 | operator에 따라 해석되는 값 목록 |
+
+### `EligibilityRule`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `groups` | array of [`EligibilityRuleGroup`](#eligibilityrulegroup) | 아니오 | - |
+| `manual_checks` | array of `string` | 아니오 | 자동 판정 불가 조건의 원문 서술 |
+
+### `EligibilityRuleGroup`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `conditions` | array of [`EligibilityCondition`](#eligibilitycondition) | 예 | - |
 
 ### `ErrorDetail`
 

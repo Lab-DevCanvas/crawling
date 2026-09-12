@@ -36,7 +36,10 @@ def main() -> None:
 
     summary = run_refinement_batch(db, sources=sources)
 
-    print(f"[run_refinement] 처리 {summary.processed}건 — 정제(REQ-F-008/009) {summary.refined}건, 카테고리(REQ-F-010) {summary.categorized}건 반영")
+    print(
+        f"[run_refinement] 처리 {summary.processed}건 — 정제(REQ-F-008/009) {summary.refined}건, "
+        f"카테고리(REQ-F-010) {summary.categorized}건, 자격구조화(REQ-F-011) {summary.eligibility_structured}건 반영"
+    )
     if summary.skipped_no_raw:
         print(f"[run_refinement] raw 문서를 못 찾아 건너뜀: {len(summary.skipped_no_raw)}건")
     if summary.skipped_no_text:

@@ -26,6 +26,9 @@ from src.common.dto.common_activity import (
     BenefitItem,
     CommonActivity,
     CrossSourceRef,
+    EligibilityCondition,
+    EligibilityRule,
+    EligibilityRuleGroup,
     OrganizationInfo,
 )
 
@@ -111,7 +114,19 @@ class ActivityRepository:
     # dataclass의 default_factory=list와 실제 동작이 일치한다(kwargs에 None을 명시적으로 넘기면
     # default_factory가 적용되지 않으므로). organization/application/benefits는 중첩 dataclass로도
     # 감싸야 한다.
-    _SPECIAL_FIELDS = {"organization", "application", "benefits", "also_available_on", "regions", "tags"}
+    _SPECIAL_FIELDS = {
+        "organization", "application", "benefits", "also_available_on", "regions", "tags", "eligibility_rule",
+    }
+
+    @staticmethod
+    def _eligibility_rule_from_doc(rule_doc: dict | None) -> EligibilityRule | None:
+        if not rule_doc:
+            return None
+        groups = [
+            EligibilityRuleGroup(conditions=[EligibilityCondition(**c) for c in group.get("conditions", [])])
+            for group in rule_doc.get("groups", [])
+        ]
+        return EligibilityRule(groups=groups, manual_checks=list(rule_doc.get("manual_checks", [])))
 
     def _to_dto(self, doc: dict) -> CommonActivity:
         kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity) if f.name not in self._SPECIAL_FIELDS}
@@ -123,6 +138,7 @@ class ActivityRepository:
         kwargs["benefits"] = [BenefitItem(**b) for b in (doc.get("benefits") or [])]
         kwargs["regions"] = list(doc.get("regions") or [])
         kwargs["tags"] = list(doc.get("tags") or [])
+        kwargs["eligibility_rule"] = self._eligibility_rule_from_doc(doc.get("eligibility_rule"))
         # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
         # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
         return CommonActivity(**kwargs)  # type: ignore[arg-type]
@@ -172,6 +188,25 @@ class ActivityRepository:
                     "category": category,
                     "category_confidence": confidence,
                     "category_classified_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+        return result.matched_count == 1
+
+    def apply_eligibility_rule(
+        self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float
+    ) -> bool:
+        """REQ-F-011 자격조건 구조화 결과를 기존 문서에 얹는다 — `apply_refinement()`/
+        `apply_category()`와 같은 패턴(별개 경로, opportunity_id로 대상 조회). `rule`이
+        `None`이면(구조화할 자연어 서술 자체가 없었던 경우) `eligibility_rule` 필드를 명시적으로
+        `null`로 덮어쓴다 — 재정제 시 이전 결과가 stale하게 남지 않도록."""
+        result = self._collection.update_one(
+            {"opportunity_id": opportunity_id},
+            {
+                "$set": {
+                    "eligibility_rule": dataclasses.asdict(rule) if rule else None,
+                    "eligibility_confidence": confidence,
+                    "eligibility_classified_at": datetime.now(timezone.utc),
                 }
             },
         )

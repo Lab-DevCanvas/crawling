@@ -8,7 +8,15 @@ upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계�
 import mongomock
 import pytest
 
-from src.common.dto.common_activity import ApplicationInfo, BenefitItem, CommonActivity, OrganizationInfo
+from src.common.dto.common_activity import (
+    ApplicationInfo,
+    BenefitItem,
+    CommonActivity,
+    EligibilityCondition,
+    EligibilityRule,
+    EligibilityRuleGroup,
+    OrganizationInfo,
+)
 from src.common.repositories.activity_repository import ActivityRepository
 
 SAMPLE_ACTIVITY = {
@@ -214,6 +222,70 @@ def test_apply_category_returns_false_when_opportunity_id_not_found(db):
     updated = repo.apply_category("linkareer:no-such-id", category="contest", confidence=1.0)
 
     assert updated is False
+
+
+def test_apply_eligibility_rule_round_trips_nested_groups_and_conditions(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    rule = EligibilityRule(
+        groups=[
+            EligibilityRuleGroup(
+                conditions=[
+                    EligibilityCondition(field="age", operator="BETWEEN", value=[19, 39], negate=False, evidence="e1")
+                ]
+            )
+        ],
+        manual_checks=["심사위원 재량"],
+    )
+
+    updated = repo.apply_eligibility_rule(opportunity_id, rule=rule, confidence=0.9)
+
+    assert updated is True
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.eligibility_rule is not None
+    assert dto.eligibility_rule.groups[0].conditions[0].field == "age"
+    assert dto.eligibility_rule.groups[0].conditions[0].value == [19, 39]
+    assert dto.eligibility_rule.manual_checks == ["심사위원 재량"]
+    assert dto.eligibility_confidence == 0.9
+    assert dto.eligibility_classified_at is not None
+
+
+def test_apply_eligibility_rule_with_none_clears_previous_result(db):
+    """재정제 시 이전 규칙이 stale하게 남지 않아야 한다 — apply_refinement/apply_category와
+    동일한 원칙."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_eligibility_rule(
+        opportunity_id,
+        rule=EligibilityRule(groups=[], manual_checks=["구버전"]),
+        confidence=0.5,
+    )
+
+    repo.apply_eligibility_rule(opportunity_id, rule=None, confidence=0.0)
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.eligibility_rule is None
+
+
+def test_apply_eligibility_rule_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.apply_eligibility_rule("linkareer:no-such-id", rule=None, confidence=0.0)
+
+    assert updated is False
+
+
+def test_eligibility_rule_defaults_to_none_before_structuring(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+
+    assert dto.eligibility_rule is None
+    assert dto.eligibility_confidence is None
+    assert dto.eligibility_classified_at is None
 
 
 def test_category_audit_fields_default_to_none_before_reclassification(db):

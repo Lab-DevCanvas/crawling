@@ -109,7 +109,32 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
   `category_classified_at`(`CommonActivity`)에 언제·얼마나 확신을 갖고 분류했는지 감사 기록을
   남긴다.
 
-## `refinement_runner.py` — REQ-F-008/009/010 배치 실행
+## `eligibility.py` — REQ-F-011 자격 구조화
+
+`structure_eligibility(eligibility_description, client=None) -> EligibilityResult`가 REQ-F-008이
+뽑은 자연어 자격조건 서술을 규칙 트리(`EligibilityRule`)로 구조화한다. PM 인터뷰 결정대로 6종
+조건 유형(age/region/education/employment/income/date)을 전부 한 번에 지원한다.
+
+- **규칙 트리 표현**: seed가 요구하는 AND/OR/NOT/BETWEEN/IN을 완전한 재귀 트리 대신 2단 구조로
+  표현한다 — `EligibilityRule.groups`는 서로 AND, 각 `EligibilityRuleGroup.conditions`는 서로
+  OR. `NOT`은 `EligibilityCondition.negate` 플래그, `BETWEEN`/`IN`은 `operator`로 표현한다.
+  실제 자격조건 대부분이 이 얕은 depth로 충분히 표현되면서, 완전 재귀 트리보다 스키마/구현이
+  단순하다는 엔지니어링 판단. **알려진 한계**: AND-of-OR(CNF)만 표현 가능해 "(대학생이면서
+  학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은 OR-of-AND(DNF, "이중 트랙") 자격조건은 정확히
+  표현할 수 없다 — 이런 경우 모델이 `manual_checks`로 떨어뜨리도록 지시했지만, 실제로 그렇게
+  동작하는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다.
+- **자동 판정 불가 조건**: "심사위원 재량" 같은 조건은 억지로 규칙화하지 않고
+  `EligibilityRule.manual_checks`에 원문 서술 그대로 남긴다 — "근거 없는 확정 금지" 원칙을
+  "규칙을 지어내느니 사람이 봐야 한다고 정직하게 표시"하는 쪽으로 지킨다.
+- **신뢰도**: organization/application/benefits와 동일한 evidence 완전성 검사 —
+  값이 있는 조건인데 evidence가 비어 있으면 confidence 상한을 0.4로 낮춘다. `manual_checks`만
+  있는 경우(규칙화된 조건이 0개)는 검사 대상 자체가 없어 감점되지 않는다.
+- `refinement_runner.py`가 REQ-F-008 실행 직후, 그 결과의 `eligibility_description`을 그대로
+  넘겨 같은 배치 안에서 구조화한다 — `eligibility_description` 자체는 `CommonActivity`에
+  영구 저장되지 않는 중간 산출물이라, 별도로 저장했다가 나중에 다시 읽는 대신 그 자리에서 이어
+  처리한다.
+
+## `refinement_runner.py` — REQ-F-008/009/010/011 배치 실행
 
 `run_refinement_batch(db, sources=None, client=None) -> RefinementBatchSummary`가
 `common_activities`의 문서를 순회하며 대응 raw 문서를 찾아 구조화 추출·정규화·카테고리화를 한
@@ -125,10 +150,11 @@ API 장애 한 번으로 전체가 죽지 않는 게 핵심이라, 이 네 번�
 
 ## 아직 구현되지 않음
 
-- REQ-F-011(자격조건 6종 구조화), REQ-F-012(교차 출처 자동 병합 + 관리자 원복), REQ-F-013
-  (버전/변경 diff 엔진), REQ-F-014(품질 게이트 `publish_status`).
+- REQ-F-012(교차 출처 자동 병합 + 관리자 원복), REQ-F-013(버전/변경 diff 엔진), REQ-F-014
+  (품질 게이트 `publish_status`).
 - `also_available_on`(`src/common/dto/common_activity.py`)은 여전히 항상 빈 배열이다.
-- `eligibility_description`(REQ-F-008이 추출하는 자연어 서술)은 아직 `CommonActivity`에
-  영구 저장되지 않는다 — REQ-F-011이 `rule_json`으로 구조화해 저장할 때 함께 정리된다.
+- `eligibility_description`(REQ-F-008이 추출하는 자연어 서술) 자체는 여전히 `CommonActivity`에
+  영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
+  `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).
 - `scripts/run_refinement.py`는 아직 실제 운영 데이터(약 1,228건)에 한 번도 실행되지 않았다 —
   `ANTHROPIC_API_KEY`가 여전히 미발급 상태(코드/테스트 레벨까지만 검증됨).
