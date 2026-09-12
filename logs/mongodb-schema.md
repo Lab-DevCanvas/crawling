@@ -91,3 +91,16 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 기존 문서 전체(현재 약 1,228건)가 `content_hash` 이전 상태(null)와 비교돼 한꺼번에 버전 2로
 전환·이력화된다 — 설계상 정상 동작이지만 다음 크론 실행을 모니터링할 사람은 알아둘 필요가
 있어 기록해둔다.
+
+## 2026-09-12 — `also_available_on`/`merged_into` 절이 REQ-F-012 구현 전 상태로 방치돼 있던 것 수정
+
+2단계(데이터 정제) REQ-F-012(교차 출처 자동 병합) 구현 후 정합성 점검 중 발견: 이 문서의
+`also_available_on` 절이 "이번 라운드에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
+있었다 — REQ-F-012가 실제로 그 매칭 알고리즘(`src/common/refinement/dedup.py`)을 구현한
+지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
+예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
+0단계 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 REQ-F-010
+8종 전환 이후와 안 맞던 것을 `categorization.py`의 `CATEGORY_CHOICES`를 가리키도록 수정.
+`CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
+정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로
+겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(REQ-F-007~012 전체 이력).

@@ -50,3 +50,9 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 ## 2026-09-03 — 크롤링 하루 2회(KST 12시/18시)로 확장
 
 기존 하루 1회(KST 12시)에서 하루 2회(KST 12시/18시)로 크론·검증 스케줄을 함께 확장했다.
+
+## 2026-09-13 — "다음 단계" 인증 목록에 `/source-configs`, `/activities/{id}/unmerge` 추가
+
+2단계(데이터 정제) 서브에이전트 검수에서, REQ-F-012가 추가한 `POST /activities/{id}/unmerge`가
+데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
+`/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.

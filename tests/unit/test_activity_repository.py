@@ -288,6 +288,168 @@ def test_eligibility_rule_defaults_to_none_before_structuring(db):
     assert dto.eligibility_classified_at is None
 
 
+_LINKAREER_ACTIVITY = {
+    "title": "2026 AI 아이디어 공모전",
+    "source": "linkareer",
+    "source_native_id": "111",
+    "category": "contest",
+    "detail_url": "https://linkareer.example/111",
+    "summary": None,
+    "period_status": "ongoing",
+    "period_start": None,
+    "period_end": None,
+    "raw_period_text": None,
+}
+_CAMPUSPICK_ACTIVITY = {
+    "title": "2026 AI 아이디어 공모전",
+    "source": "campuspick",
+    "source_native_id": "222",
+    "category": "contest",
+    "detail_url": "https://campuspick.example/222",
+    "summary": None,
+    "period_status": "ongoing",
+    "period_start": None,
+    "period_end": None,
+    "raw_period_text": None,
+}
+
+
+def test_merge_documents_links_cross_source_ref_and_marks_duplicate(db):
+    repo = ActivityRepository(db)
+    primary_id = repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+    repo.upsert_one(dict(_CAMPUSPICK_ACTIVITY))
+
+    merged = repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.95)
+
+    assert merged is True
+    primary = repo.find_by_id_typed(primary_id)
+    assert len(primary.also_available_on) == 1
+    assert primary.also_available_on[0].source == "campuspick"
+    assert primary.also_available_on[0].source_native_id == "222"
+
+    duplicate_docs, _ = repo.find_many_typed(source="campuspick", include_merged=True)
+    duplicate = duplicate_docs[0]
+    assert duplicate.merged_into == "linkareer:111"
+    assert duplicate.merge_confidence == 0.95
+    assert duplicate.merged_at is not None
+
+
+def test_merged_document_is_hidden_from_default_find_many(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+    repo.upsert_one(dict(_CAMPUSPICK_ACTIVITY))
+    repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.95)
+
+    items, total = repo.find_many_typed()
+    assert total == 1
+    assert items[0].source == "linkareer"
+
+    items_with_merged, total_with_merged = repo.find_many_typed(include_merged=True)
+    assert total_with_merged == 2
+
+
+def test_merge_documents_is_idempotent_does_not_duplicate_cross_source_ref(db):
+    repo = ActivityRepository(db)
+    primary_id = repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+    repo.upsert_one(dict(_CAMPUSPICK_ACTIVITY))
+
+    repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.9)
+    repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.92)  # 재실행(배치 재실행 시나리오)
+
+    primary = repo.find_by_id_typed(primary_id)
+    assert len(primary.also_available_on) == 1  # 중복 추가 안 됨
+
+
+def test_merge_documents_does_not_create_a_chain_when_primary_was_already_absorbed(db):
+    """서브에이전트 검수에서 재현된 회귀(B1) — (a,b) 병합 후 (b,c) 후보를 나중에 적용하면
+    예전엔 c가 b에 흡수돼 "복제본의 복제본"이라는 연쇄가 생겼다. 이제는 b가 이미 a에 흡수된
+    상태를 감지해 c를 a에 직접 흡수시켜야 한다(체인 없이 항상 root 하나로 수렴)."""
+    repo = ActivityRepository(db)
+    a_id = repo.upsert_one({**dict(_LINKAREER_ACTIVITY), "source_native_id": "aaa"})
+    repo.upsert_one({**dict(_CAMPUSPICK_ACTIVITY), "source_native_id": "bbb"})
+    third = {**dict(_LINKAREER_ACTIVITY), "source": "allcon", "source_native_id": "ccc"}
+    repo.upsert_one(third)
+
+    repo.merge_documents("linkareer:aaa", "campuspick:bbb", confidence=0.9)  # a <- b
+    merged = repo.merge_documents("campuspick:bbb", "allcon:ccc", confidence=0.9)  # b(이미 흡수됨) <- c
+
+    assert merged is True
+    all_docs, _ = repo.find_many_typed(include_merged=True)
+    c_doc = next(d for d in all_docs if d.source == "allcon")
+    assert c_doc.merged_into == "linkareer:aaa"  # b가 아니라 a로 직접 흡수됨(체인 없음)
+
+    a_doc = repo.find_by_id_typed(a_id)
+    linked_sources = {ref.source for ref in a_doc.also_available_on}
+    assert linked_sources == {"campuspick", "allcon"}  # a가 b, c 둘 다 직접 보유
+
+
+def test_merge_documents_between_two_already_unified_documents_is_a_noop_success(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one({**dict(_LINKAREER_ACTIVITY), "source_native_id": "aaa"})
+    repo.upsert_one({**dict(_CAMPUSPICK_ACTIVITY), "source_native_id": "bbb"})
+    repo.merge_documents("linkareer:aaa", "campuspick:bbb", confidence=0.9)
+
+    # 이미 같은 root(linkareer:aaa)로 병합된 쌍을 다시 병합 시도해도(순서를 바꿔서) 에러 없이
+    # 성공(True) 처리돼야 한다 — 할 일이 없을 뿐 실패는 아님.
+    result = repo.merge_documents("campuspick:bbb", "linkareer:aaa", confidence=0.95)
+
+    assert result is True
+    all_docs, _ = repo.find_many_typed(include_merged=True)
+    a_doc = next(d for d in all_docs if d.source == "linkareer")
+    assert len(a_doc.also_available_on) == 1  # 중복 추가 안 됨
+
+
+def test_merge_documents_returns_false_when_either_side_missing(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+
+    assert repo.merge_documents("linkareer:111", "campuspick:no-such-id", confidence=0.9) is False
+    assert repo.merge_documents("linkareer:no-such-id", "linkareer:111", confidence=0.9) is False
+
+
+def test_unmerge_document_restores_visibility_and_removes_cross_source_ref(db):
+    repo = ActivityRepository(db)
+    primary_id = repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+    repo.upsert_one(dict(_CAMPUSPICK_ACTIVITY))
+    repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.95)
+
+    unmerged = repo.unmerge_document("campuspick:222")
+
+    assert unmerged is True
+    primary = repo.find_by_id_typed(primary_id)
+    assert primary.also_available_on == []
+    items, total = repo.find_many_typed()  # 기본값(include_merged=False)에도 다시 나타나야 함
+    assert total == 2
+    duplicate_docs, _ = repo.find_many_typed(source="campuspick")
+    assert duplicate_docs[0].merged_into is None
+    assert duplicate_docs[0].merge_confidence is None
+    assert duplicate_docs[0].merged_at is None
+
+
+def test_unmerge_document_returns_false_when_not_merged(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(_LINKAREER_ACTIVITY))
+
+    assert repo.unmerge_document("linkareer:111") is False
+
+
+def test_unmerge_document_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    assert repo.unmerge_document("linkareer:no-such-id") is False
+
+
+def test_merge_fields_default_to_none_before_any_merge(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+
+    assert dto.merged_into is None
+    assert dto.merge_confidence is None
+    assert dto.merged_at is None
+
+
 def test_category_audit_fields_default_to_none_before_reclassification(db):
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))

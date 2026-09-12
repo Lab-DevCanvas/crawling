@@ -39,6 +39,16 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 `publish_status`/`quality_issues`(품질 게이트, REQ-F-014)는 아직 이 dataclass에 없다 — 해당
 요구사항 구현 시 추가된다.
 
+## `merged_into`/`merge_confidence`/`merged_at` (REQ-F-012)
+
+서로 다른 소스에 올라온 같은 활동을 자동으로 병합할 때, 실제로 필드를 하나로 합치지 않고
+"이 문서는 다른 문서에 흡수됐다"는 포인터만 남긴다(`merged_into` = 흡수한 쪽의
+`opportunity_id`) — PM 인터뷰 결정("관리자가 병합을 분리할 수 있는 구조"): 원본 문서 자체를
+지우거나 필드를 덮어써 합치면 나중에 되돌릴 수 없다. 흡수하는 쪽(primary) 문서는
+`also_available_on`(위 설명)에 흡수된 문서의 `CrossSourceRef`를 추가해 "이 활동을 어디서도
+볼 수 있는지"를 드러낸다. 원복(`ActivityRepository.unmerge_document()`)은 이 포인터와
+`also_available_on` 항목을 각각 지우기만 하면 되므로 항상 가역적이다.
+
 ## `eligibility_rule` (REQ-F-011)
 
 `src/common/refinement/eligibility.py`가 REQ-F-008의 `eligibility_description`(자연어 서술)을
@@ -174,3 +184,8 @@ class CommonActivity:
     eligibility_rule: EligibilityRule | None = None
     eligibility_confidence: float | None = None
     eligibility_classified_at: datetime | None = None
+    # REQ-F-012 — 위 클래스 docstring "merged_into/merge_confidence/merged_at" 절 참고.
+    # merged_into가 설정된 문서는 다른 문서(그 opportunity_id)에 흡수된 "복제본" 취급이다.
+    merged_into: str | None = None
+    merge_confidence: float | None = None
+    merged_at: datetime | None = None

@@ -83,8 +83,16 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 강제가 부자연스럽다는 근거 — 위 "아직 구현되지 않음" 절과 함께 대응 문서에도 반영).
 
 수정 후 `pytest -q`가 185건(REQ-F-008 배치, 회귀 검증 포함) → 204건(REQ-F-009 정규화 테스트
-15건 + B1 회귀 테스트 4건 추가)으로 늘었다. 이후 2차 재검수에서 발견한 `parse_krw_amount()`
-수정에 회귀 테스트 1건을 더해 205건 — `mypy src/` 전부 통과.
+15건 + B1 회귀 테스트 4건 추가)으로 늘었다. `mypy src/` 전부 통과.
+
+**2차 재검수(같은 라운드)에서 발견·수정**: Should-fix 2건. (1) `parse_krw_amount()`가 억/만
+등 서로 다른 패턴 타입이 한 텍스트에 섞이면(예: "3000만원 상당의 1억원") 텍스트상 먼저 나온
+금액이 아니라 우선순위가 높은 패턴 타입(억)을 반환하던 버그 — docstring이 주장하는 "처음
+매치되는 것 하나만 반환"과 실제 동작이 달랐다. 억/만/원 세 정규식을 우선순위 순서대로 따로
+시도하던 방식을 하나의 교대(`|`) 정규식으로 합쳐 `re.search()`가 텍스트상 가장 먼저 나오는
+매치를 자연스럽게 고르도록 재작성해서 실제로 고침(문서화만 하고 넘어가지 않음). 회귀 테스트
+1건 추가로 `pytest -q` 205건. (2) 이 로그 파일 자체의 항목 순서가 한 번 꼬였던 것(이번 편집으로
+바로잡음) — `mypy src/` 전부 통과.
 
 **아직 남은 것**: `apply_refinement()`를 실제 raw+common 문서 전체에 돌리는 배치 스크립트가
 없다(코드/테스트 레벨에서만 검증됨). ANTHROPIC_API_KEY가 여전히 미발급이라 실제 Claude API
@@ -173,10 +181,62 @@ OR-of-AND("이중 트랙") 자격조건은 표현할 수 없다는 한계가 문
 부정확했던 것("rule이 None이어도 반영으로 침" → 실제로는 rule이 None이면 애초에 반영 안 됨,
 groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 
-**2차 재검수(같은 라운드)에서 발견·수정**: Should-fix 2건. (1) `parse_krw_amount()`가 억/만
-등 서로 다른 패턴 타입이 한 텍스트에 섞이면(예: "3000만원 상당의 1억원") 텍스트상 먼저 나온
-금액이 아니라 우선순위가 높은 패턴 타입(억)을 반환하던 버그 — docstring이 주장하는 "처음
-매치되는 것 하나만 반환"과 실제 동작이 달랐다. 억/만/원 세 정규식을 우선순위 순서대로 따로
-시도하던 방식을 하나의 교대(`|`) 정규식으로 합쳐 `re.search()`가 텍스트상 가장 먼저 나오는
-매치를 자연스럽게 고르도록 재작성해서 실제로 고침(문서화만 하고 넘어가지 않음). 회귀 테스트
-추가. (2) 이 로그 파일 자체의 항목 순서가 한 번 꼬였던 것(이번 편집으로 바로잡음).
+## 2026-09-12(계속) — REQ-F-012(교차 출처 중복 제거) 구축
+
+같은 라운드에서 이어서 진행. PM 인터뷰 결정대로 완전 자동(유사도 임계값 이상 자동 병합) +
+관리자 원복 가능 구조를 함께 만들었다.
+
+- `src/common/refinement/dedup.py`(신규): `find_duplicate_candidates()`. 유사도 계산에
+  Claude API를 쓰지 않고 표준 라이브러리 `difflib`로 결정론적 제목 유사도를 계산하기로 결정 —
+  이 규모(~1,200건)에서 서로 다른 소스 쌍 전수 비교는 수십만 건이라 AI 호출로 처리하면
+  비현실적(seed 인터뷰 #6의 "비용 상한 없음"은 문서당 1~2회 호출을 전제한 것이지 O(n²) 페어와이즈
+  비교까지 감안한 결정은 아니라고 판단 — 엔지니어링 판단, PM 판단 불필요 영역). 양쪽 다 주관기관
+  정보가 있는데 기관명이 다르면 제목이 같아도 병합 후보에서 제외(거짓 양성 감소). 이미 병합된
+  문서는 비교 대상에서 제외해 연쇄 병합을 막되, 한 번 흡수한 primary는 계속 다른 복제본을
+  흡수할 수 있게 함(3개 이상 소스에 올라온 활동 대응).
+- `src/api/core/config.py`: `dedup_similarity_threshold`(기본 0.85) 추가 — 다른 임계값들과
+  같은 "보수적으로 시작" 원칙.
+- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `merged_into`/
+  `merge_confidence`/`merged_at` 추가(전부 기본값 있음). 병합은 필드를 실제로 합치지 않고
+  포인터만 남기는 설계 — `also_available_on`(primary 쪽)과 `merged_into`(복제본 쪽)를 각각
+  지우기만 하면 항상 원복 가능하다.
+- `src/common/repositories/activity_repository.py`: `merge_documents()`/`unmerge_document()`
+  신규. `find_many()`/`find_many_typed()`에 `include_merged`(기본 `False`) 추가 — 병합된
+  복제본은 기본적으로 조회에서 숨김.
+- `src/api/routers/activities.py`: `GET /activities`에 `include_merged` 쿼리 파라미터 추가
+  (기존 소비자 동작 불변 — 기본값 False), `POST /activities/{activity_id}/unmerge` 신규
+  (PM 인터뷰 결정 "관리자가 병합을 분리할 수 있는 구조"를 API로 노출). `ActivityService`에
+  `unmerge_activity()`/`ActivityNotMergedError` 추가.
+- `src/common/refinement/refinement_runner.py`: per-document 루프가 끝난 뒤 REQ-F-012를 별도
+  단계로 실행 — `sources` 필터는 dedup 단계에 적용하지 않음(다른 소스와 비교해야 하는 작업이라
+  좁혀 돌려도 항상 전체를 대상으로 판단해야 함). `RefinementBatchSummary`에 `merged` 카운터 추가.
+- `openapi.json`/`docs/api-reference.md`/SDK 재생성(13개 경로, 17개 SDK 함수 — `gen-sdk.mjs`
+  `OPERATION_NAMES`에 `unmergeActivity` 매핑 추가).
+- `docs/mongodb-schema.md`의 `also_available_on` 절이 "매칭 알고리즘 미구현"이라고 여전히
+  서술하고 있던 것(REQ-F-012 구현 전 상태로 방치)을 발견해 함께 수정 —
+  `logs/mongodb-schema.md` 참고. 이 로그 파일 자체의 항목 순서가 또 한 번 꼬였던 것(REQ-F-009
+  관련 내용이 REQ-F-011 절 끝에 붙어 있던 것)도 이번에 바로잡음.
+
+`pytest -q`가 241건 → 269건으로 늘었다(신규/확장된 4개 테스트 파일 합산 — 정확한 파일별 내역은
+`git diff` 참고, 이전 버전 문구가 산술이 안 맞는다는 걸 서브에이전트 검수(S3)가 지적해 이번에
+빼고 검증 가능한 총량만 남김). `mypy src/` 전부 통과(87개 파일).
+
+**서브에이전트 검수에서 발견·수정한 것**: Blocking 2건. (1) 연쇄 병합(chain-merge) 버그 —
+`find_duplicate_candidates()`가 한 스냅샷 기준으로 후보를 계산한 뒤 `refinement_runner.py`가
+그걸 순차 적용하는데, `merge_documents()`가 primary 자신이 그새 다른 문서에 흡수된 상태인지
+확인하지 않아 "복제본의 복제본"이 실제로 생김을 3개 소스 시나리오로 재현 — `merge_documents()`
+가 적용 직전에 `merged_into` 체인을 끝까지 따라가 항상 최종 root로 병합하도록 수정
+(`_resolve_merge_root()` 추가), 이미 같은 root로 병합된 쌍을 다시 병합 시도하면 idempotent
+성공 처리. (2) 완전 자동 병합 임계값(0.85)의 실제 오탐 사례 — "2026 하계 인턴십" vs "2026
+동계 인턴십"(0.909), "2026 청년 채용" vs "2027 청년 채용"(0.900), "경기도 일자리 박람회" vs
+"경상남도 일자리 박람회"(0.870)가 전부 임계값을 넘어 자동 병합 대상이 되는 걸 재현 — 제목에서
+읽히는 연도/계절/차수(`_temporal_conflict`)와 지역(`_regions_conflict`, `normalization.py`의
+`REGION_CODES` 재사용)이 서로 다르면 유사도가 높아도 후보에서 제외하도록 방어선 추가(양쪽 다
+신호가 있을 때만 충돌로 봄 — 정보 비대칭은 병합 거부 사유로 안 씀). 회귀 테스트 7건 추가
+(`pytest -q` 269건 → 276건). Should-fix 3건도 함께 반영: 문서의 "연쇄 병합 방지" 서술 정정,
+`docs/deployment-gcp.md` "다음 단계" 인증 목록에 `/source-configs`·`/activities/{id}/unmerge`
+추가(`logs/deployment-gcp.md` 참고), 이 로그의 테스트 건수 산술 오류 정리(바로 위 문단).
+
+**아직 남은 것**: 지금까지와 마찬가지로 실제 raw 데이터 기준 실측 검증은 ANTHROPIC_API_KEY
+발급 후 별도 필요(단, dedup 자체는 결정론적 로직이라 API 키 없이도 실제 raw 데이터로 검증
+가능 — 아직 실행 안 함). REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 아직 착수 전.

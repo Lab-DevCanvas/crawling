@@ -53,6 +53,7 @@ try {
 | `PUT /activities` | `upsertActivity()` | Upsert Activity | 422 |
 | `DELETE /activities/{activity_id}` | `deleteActivity()` | Delete Activity | 404, 422 |
 | `GET /activities/{activity_id}` | `getActivity()` | Get Activity | 404, 422 |
+| `POST /activities/{activity_id}/unmerge` | `unmergeActivity()` | Unmerge Activity | 404, 409, 422 |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
 | `GET /health` | `getHealth()` | Health | - |

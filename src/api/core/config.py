@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # 품질 게이트 임계값 — 처음엔 보수적으로(높게) 잡고 실제 데이터로 관찰하며 조정한다는 결정
     # (logs/opportunity-collector.md 2단계 인터뷰 #8) — 하드코딩 매직넘버가 아니라 설정값으로 둠.
     refinement_confidence_threshold: float = 0.75
+    # REQ-F-012 교차 출처 중복 병합 — 제목 유사도(difflib) 임계값. 같은 "보수적으로 시작" 원칙을
+    # 적용(잘못된 병합이 잘못된 미병합보다 되돌리기 번거로움) — src/common/refinement/dedup.py 참고.
+    dedup_similarity_threshold: float = 0.85
 
 
 @lru_cache

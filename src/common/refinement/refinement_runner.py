@@ -12,9 +12,14 @@
 참고), 한 문서를 처리하는 김에 그대로 이어서 구조화하는 편이 단순하다.
 
 한 문서 처리가 실패해도(raw 문서 없음, AI 응답 파싱 실패, API 호출 자체 실패 등) 배치 전체를
-멈추지 않는다 — `crawl_runner.run_all()`과 동일한 "부분 실패 허용" 원칙. 아직 REQ-F-012(중복
-제거)/REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 없으므로, 이 배치는
-organization/application/benefits/regions/tags/status/category/eligibility_rule까지만 채운다.
+멈추지 않는다 — `crawl_runner.run_all()`과 동일한 "부분 실패 허용" 원칙.
+
+REQ-F-012(교차 출처 중복 제거)는 위 per-document 루프가 전부 끝난 뒤 별도 단계로 돈다 — 다른
+문서와 비교해야 하는 작업이라 한 문서씩 처리하는 위 루프 구조에 안 맞고, 방금 루프가 채운
+`organization` 정보(병합 판정에 쓰임)를 최신 상태로 다시 읽어와야 하기 때문이다. 아직
+REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 없으므로, 이 배치는
+organization/application/benefits/regions/tags/status/category/eligibility_rule/
+merged_into까지만 채운다.
 """
 
 from __future__ import annotations
@@ -23,8 +28,10 @@ from dataclasses import dataclass, field
 
 from pymongo.database import Database
 
+from src.api.core.config import get_settings
 from src.common.refinement.ai_client import RefinementAIClient
 from src.common.refinement.categorization import classify_category
+from src.common.refinement.dedup import find_duplicate_candidates
 from src.common.refinement.eligibility import structure_eligibility
 from src.common.refinement.structured_extraction import extract_structured_fields
 from src.common.repositories.activity_repository import ActivityRepository
@@ -41,6 +48,7 @@ class RefinementBatchSummary:
     refined: int = 0  # REQ-F-008/009 결과가 실제로 반영된 문서 수
     categorized: int = 0  # REQ-F-010 결과가 실제로 반영된 문서 수
     eligibility_structured: int = 0  # REQ-F-011 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
+    merged: int = 0  # REQ-F-012 결과가 실제로 반영된(병합된) 복제본 문서 수
     skipped_no_raw: list[str] = field(default_factory=list)  # 대응 raw 문서를 못 찾은 opportunity_id
     skipped_no_text: list[str] = field(default_factory=list)  # 정제할 자유 서술 텍스트가 없던 opportunity_id
     skipped_parse_error: list[str] = field(default_factory=list)  # AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
@@ -48,12 +56,17 @@ class RefinementBatchSummary:
 
 
 def run_refinement_batch(
-    db: Database, *, sources: list[str] | None = None, client: RefinementAIClient | None = None
+    db: Database,
+    *,
+    sources: list[str] | None = None,
+    client: RefinementAIClient | None = None,
+    dedup_threshold: float | None = None,
 ) -> RefinementBatchSummary:
     """`common_activities`의 모든 문서(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw
-    문서를 찾아 REQ-F-008/009/010을 적용한다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를
-    공유한다(테스트에서 모킹 주입, 운영에서는 Claude API 호출을 재사용해 세션 오버헤드를 줄이는
-    부수 효과도 있다)."""
+    문서를 찾아 REQ-F-008/009/010/011을 적용한 뒤, 마지막으로 REQ-F-012(교차 출처 중복 제거)를
+    돌린다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를 공유한다(테스트에서 모킹 주입,
+    운영에서는 Claude API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
+    `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다."""
     activity_repo = ActivityRepository(db)
     activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT)
 
@@ -105,5 +118,20 @@ def run_refinement_batch(
                 activity.opportunity_id, category=category_result.category, confidence=category_result.confidence
             )
             summary.categorized += 1
+
+    # REQ-F-012 — 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
+    # `sources` 필터는 여기 적용하지 않는다 — dedup은 정의상 서로 다른 소스를 비교해야 하는
+    # 작업이라, 위 루프에서 특정 소스만 재처리했더라도 병합 판단 자체는 항상 전체 문서를 대상으로
+    # 해야 한다(그렇지 않으면 sources=["allcon"]처럼 좁혀 돌릴 때 다른 소스와의 중복을 영영 못 찾음).
+    # find_many_typed()의 기본값(include_merged=False)을 그대로 쓴다 — 이미 병합된 문서는 어차피
+    # dedup.find_duplicate_candidates()도 내부적으로 제외하므로 다시 읽어와도 비교 대상이 안 된다.
+    threshold = dedup_threshold if dedup_threshold is not None else get_settings().dedup_similarity_threshold
+    refreshed_activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT)
+    for candidate in find_duplicate_candidates(refreshed_activities, threshold=threshold):
+        merged = activity_repo.merge_documents(
+            candidate.primary_opportunity_id, candidate.duplicate_opportunity_id, confidence=candidate.similarity
+        )
+        if merged:
+            summary.merged += 1
 
     return summary

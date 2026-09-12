@@ -14,7 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from src.api.deps import get_activity_service
 from src.api.schemas.activity import ActivityCreate, ActivityListResponse, ActivityRead
 from src.api.schemas.errors import ErrorDetail
-from src.api.services.activity_service import ActivityNotFoundError, ActivityService
+from src.api.services.activity_service import ActivityNotFoundError, ActivityNotMergedError, ActivityService
+
+_NOT_MERGED_RESPONSE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_409_CONFLICT: {
+        "model": ErrorDetail,
+        "description": "activity_id 문서가 다른 문서에 흡수된 상태가 아님(원복할 대상이 없음)",
+    }
+}
 
 # 타입 애너테이션 명시 필수 — 없으면 mypy가 dict[int, dict[str, object]]로 추론해
 # APIRouter.get/delete의 responses= 파라미터 타입(dict[int | str, dict[str, Any]])과 안 맞는다.
@@ -45,12 +52,26 @@ def list_activities(
     source: str | None = Query(default=None, description="예: 'linkareer', 'bokjiro'"),
     category: str | None = Query(default=None, description="예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)"),
     period_status: str | None = Query(default=None, description="ongoing | upcoming | always_open | unknown"),
+    include_merged: bool = Query(
+        default=False,
+        description=(
+            "REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). "
+            "True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 "
+            "찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 "
+            "켜야만 보임)."
+        ),
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivityListResponse:
     docs, total = service.list_activities(
-        source=source, category=category, period_status=period_status, page=page, page_size=page_size
+        source=source,
+        category=category,
+        period_status=period_status,
+        include_merged=include_merged,
+        page=page,
+        page_size=page_size,
     )
     return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
 
@@ -79,3 +100,21 @@ def delete_activity(activity_id: str, service: ActivityService = Depends(get_act
         service.delete_activity(activity_id)
     except ActivityNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="activity not found")
+
+
+@router.post(
+    "/{activity_id}/unmerge",
+    response_model=ActivityRead,
+    responses={**_NOT_FOUND_RESPONSE, **_NOT_MERGED_RESPONSE},
+)
+def unmerge_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
+    """REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM
+    인터뷰 결정("관리자가 병합을 분리할 수 있는 구조")을 API로 노출한 것 — 원복 후 이 문서는
+    `merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다."""
+    try:
+        doc = service.unmerge_activity(activity_id)
+    except ActivityNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="activity not found")
+    except ActivityNotMergedError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="activity is not merged")
+    return _to_read_model(doc)

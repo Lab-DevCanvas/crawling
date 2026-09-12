@@ -19,6 +19,7 @@ List Activities
 | `source` | query | 아니오 | `string` 또는 `null` | 예: 'linkareer', 'bokjiro' |
 | `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
 | `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
+| `include_merged` | query | 아니오 | `boolean` | REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임). |
 | `page` | query | 아니오 | `integer` | - |
 | `page_size` | query | 아니오 | `integer` | - |
 
@@ -82,6 +83,29 @@ Delete Activity
 |---|---|
 | 204 | - |
 | 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `POST /activities/{activity_id}/unmerge`
+
+태그: activities
+
+REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM
+인터뷰 결정("관리자가 병합을 분리할 수 있는 구조")을 API로 노출한 것 — 원복 후 이 문서는
+`merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `activity_id` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ActivityRead`](#activityread) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 409 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /crawl-jobs`
@@ -354,6 +378,9 @@ Update Policy Status
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
+| `merge_confidence` | `number` 또는 `null` | 아니오 | 병합 판정 신뢰도(제목 유사도, 0~1) |
+| `merged_at` | `string` 또는 `null` | 아니오 | 병합된 시각(UTC) |
+| `merged_into` | `string` 또는 `null` | 아니오 | 이 문서가 흡수된 대상의 opportunity_id(REQ-F-012) — 있으면 이 문서는 복제본 |
 | `opportunity_id` | `string` | 예 | f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문. |
 | `organization` | [`OrganizationInfo`](#organizationinfo) 또는 `null` | 아니오 | AI가 추출한 주관기관 정보 |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |

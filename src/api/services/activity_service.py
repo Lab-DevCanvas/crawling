@@ -17,6 +17,14 @@ class ActivityNotFoundError(Exception):
         super().__init__(f"activity not found: {activity_id}")
 
 
+class ActivityNotMergedError(Exception):
+    """REQ-F-012 — 병합돼 있지 않은(또는 애초에 존재하지 않는) 문서를 원복하려 할 때."""
+
+    def __init__(self, activity_id: str):
+        self.activity_id = activity_id
+        super().__init__(f"activity is not merged, nothing to unmerge: {activity_id}")
+
+
 class ActivityService:
     def __init__(self, repository: ActivityRepository):
         self._repository = repository
@@ -27,6 +35,7 @@ class ActivityService:
         source: str | None,
         category: str | None,
         period_status: str | None,
+        include_merged: bool = False,
         page: int,
         page_size: int,
     ) -> tuple[list[dict], int]:
@@ -36,6 +45,7 @@ class ActivityService:
             source=source,
             category=category,
             period_status=period_status,
+            include_merged=include_merged,
             skip=skip,
             limit=page_size,
         )
@@ -57,3 +67,17 @@ class ActivityService:
         deleted = self._repository.delete_by_id(activity_id)
         if not deleted:
             raise ActivityNotFoundError(activity_id)
+
+    def unmerge_activity(self, activity_id: str) -> dict:
+        """REQ-F-012 — `activity_id`(Mongo `_id`)로 지정한, 다른 문서에 흡수된 복제본을
+        원복한다. 원복된 문서 자신을 반환한다(원복 후에는 `merged_into`가 `None`이라
+        `GET /activities`에도 다시 나타난다)."""
+        doc = self._repository.find_by_id(activity_id)
+        if doc is None:
+            raise ActivityNotFoundError(activity_id)
+        unmerged = self._repository.unmerge_document(doc["opportunity_id"])
+        if not unmerged:
+            raise ActivityNotMergedError(activity_id)
+        refreshed = self._repository.find_by_id(activity_id)
+        assert refreshed is not None  # 방금 조회에 성공한 문서라 반드시 존재함
+        return refreshed

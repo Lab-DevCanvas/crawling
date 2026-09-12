@@ -5,7 +5,7 @@
 > 하위 작업은 "아직 구현되지 않음" 절에 명시한다 — 계획 자체(요구사항 매핑, 인터뷰로 해소한
 > 판단 지점)는 `logs/opportunity-collector.md` "2단계"를 본다.
 >
-> **최종 갱신**: 2026-09-12
+> **최종 갱신**: 2026-09-13
 
 ## 왜 별도 패키지인가
 
@@ -135,25 +135,56 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
   영구 저장되지 않는 중간 산출물이라, 별도로 저장했다가 나중에 다시 읽는 대신 그 자리에서 이어
   처리한다.
 
-## `refinement_runner.py` — REQ-F-008/009/010/011 배치 실행
+## `dedup.py` — REQ-F-012 교차 출처 중복 제거
 
-`run_refinement_batch(db, sources=None, client=None) -> RefinementBatchSummary`가
-`common_activities`의 문서를 순회하며 대응 raw 문서를 찾아 구조화 추출·정규화·카테고리화를 한
-번에 적용한다. `scripts/run_refinement.py`가 이걸 호출하는 CLI 래퍼다(`scripts/run_collectors.py`
-와 동일한 패턴 — 재사용 로직은 `src/`, 호출만 `scripts/`). 다음 네 가지 중 어느 것이 발생해도
-그 문서만 건너뛰고(각각 별도 카운트) 배치 전체는 계속 진행한다 — 대응 raw 문서가 없음
-(`skipped_no_raw`), 정제할 텍스트가 없음(`skipped_no_text`), AI 응답 파싱 실패
-(`skipped_parse_error`, REVIEW_REQUIRED 후보), **Claude API 호출 자체의 실패**(`skipped_api_error`,
-레이트리밋/네트워크 등 — `extract_structured_fields()`/`classify_category()`가
+`find_duplicate_candidates(activities, threshold) -> list[DuplicateCandidate]`가 서로 다른
+소스의 활동 쌍 중 제목이 비슷한 것을 찾는다. PM 인터뷰 결정: 완전 자동(유사도 임계값 이상이면
+자동 병합)으로 하되, 관리자가 병합을 나중에 분리(원복)할 수 있는 구조를 함께 만든다.
+
+- **유사도 계산에 Claude API를 쓰지 않는다** — 이 규모(~1,200건)에서 서로 다른 소스 쌍을
+  전수 비교하면 조합이 수십만 건이라, 표준 라이브러리 `difflib`의 결정론적 문자열 유사도를
+  쓴다(엔지니어링 판단, 모듈 docstring 참고). 임계값은 `Settings.dedup_similarity_threshold`
+  (기본 0.85 — 다른 임계값들과 같은 "보수적으로 시작" 원칙).
+- **거짓 양성 방지(서브에이전트 검수에서 threshold=0.85만으로는 실제 오탐이 재현돼 추가한
+  방어선)**: 제목이 비슷해도 다음 중 하나라도 걸리면 후보에서 제외한다 — (1) 양쪽 다 주관기관
+  정보(REQ-F-008)가 있고 기관명이 다름, (2) 제목에서 읽히는 연도/계절/차수가 서로 다름(예:
+  "2026 하계 인턴십" vs "2026 동계 인턴십"), (3) 제목에서 읽히는 지역이 서로 다름(예: "경기도
+  일자리 박람회" vs "경상남도 일자리 박람회"). 셋 다 "양쪽 다 신호가 있는데 다를 때만" 걸러낸다 —
+  한쪽에만 정보가 있으면 병합 거부 사유로 쓰지 않는다.
+- **연쇄 병합(복제본의 복제본) 방지는 `find_duplicate_candidates()`가 아니라
+  `ActivityRepository.merge_documents()`가 한다** — 후보 계산 시점의 스냅샷만으로는 한 배치
+  안에서 여러 후보를 순차 적용하다 primary가 그새 다른 문서에 흡수되는 경우까지 못 막는다
+  (서브에이전트 검수에서 실제로 재현됨). `merge_documents()`가 적용 직전에 `merged_into` 체인을
+  끝까지 따라가 최종 root로 병합하므로, 몇 번을 순차 적용해도 항상 하나의 root로 수렴한다(한
+  활동이 3개 이상 소스에 올라온 경우도 이 방식으로 자연스럽게 처리됨).
+- **병합은 필드를 합치지 않고 포인터만 남긴다**: `CommonActivity.merged_into`(REQ-F-012)를
+  본다 — `ActivityRepository.merge_documents()`/`unmerge_document()`, 그리고
+  `src/common/dto/common_activity.py`의 "merged_into/merge_confidence/merged_at" 절 참고.
+- `GET /activities`는 기본적으로 병합된(흡수된) 문서를 숨긴다 — `include_merged=true` 파라미터로
+  전체를 볼 수 있다(운영자용). `POST /activities/{activity_id}/unmerge`로 병합을 원복한다.
+
+## `refinement_runner.py` — REQ-F-008/009/010/011/012 배치 실행
+
+`run_refinement_batch(db, sources=None, client=None, dedup_threshold=None) -> RefinementBatchSummary`가
+`common_activities`의 문서를 순회하며 대응 raw 문서를 찾아 구조화 추출·정규화·카테고리화·자격
+구조화를 한 번에 적용한다. `scripts/run_refinement.py`가 이걸 호출하는 CLI 래퍼다
+(`scripts/run_collectors.py`와 동일한 패턴 — 재사용 로직은 `src/`, 호출만 `scripts/`). 다음 네
+가지 중 어느 것이 발생해도 그 문서만 건너뛰고(각각 별도 카운트) 배치 전체는 계속 진행한다 —
+대응 raw 문서가 없음(`skipped_no_raw`), 정제할 텍스트가 없음(`skipped_no_text`), AI 응답 파싱
+실패(`skipped_parse_error`, REVIEW_REQUIRED 후보), **Claude API 호출 자체의 실패**
+(`skipped_api_error`, 레이트리밋/네트워크 등 — `extract_structured_fields()`/`classify_category()`가
 `RefinementAIError`를 잡아 이 값으로 변환한다). 약 1,200건을 순회하는 실제 배치에서 일시적
 API 장애 한 번으로 전체가 죽지 않는 게 핵심이라, 이 네 번째 경우가 서브에이전트 검수에서
 누락됐던 걸 발견해 추가했다.
 
+per-document 루프가 전부 끝난 뒤, REQ-F-012(중복 제거)를 별도 단계로 돈다 — 방금 루프가 채운
+`organization` 정보를 최신 상태로 다시 읽어와 `find_duplicate_candidates()`에 넘긴다. **이
+단계는 `sources` 필터의 영향을 받지 않는다** — dedup은 정의상 서로 다른 소스를 비교해야 하는
+작업이라, 루프에서 특정 소스만 재처리했더라도 항상 전체 문서를 대상으로 병합을 판단한다.
+
 ## 아직 구현되지 않음
 
-- REQ-F-012(교차 출처 자동 병합 + 관리자 원복), REQ-F-013(버전/변경 diff 엔진), REQ-F-014
-  (품질 게이트 `publish_status`).
-- `also_available_on`(`src/common/dto/common_activity.py`)은 여전히 항상 빈 배열이다.
+- REQ-F-013(버전/변경 diff 엔진), REQ-F-014(품질 게이트 `publish_status`).
 - `eligibility_description`(REQ-F-008이 추출하는 자연어 서술) 자체는 여전히 `CommonActivity`에
   영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
   `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).

@@ -79,6 +79,7 @@ class ActivityRepository:
         source: str | None = None,
         category: str | None = None,
         period_status: str | None = None,
+        include_merged: bool = False,
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[dict], int]:
@@ -89,6 +90,11 @@ class ActivityRepository:
             query["category"] = category
         if period_status:
             query["period_status"] = period_status
+        if not include_merged:
+            # REQ-F-012 — 다른 문서에 흡수된 복제본은 기본적으로 목록에서 숨긴다(병합의 목적 자체가
+            # "여러 소스의 같은 활동을 하나로 보여주는 것"이므로). 관리자가 병합 현황을 보거나
+            # 원복 대상을 찾을 때만 include_merged=True로 전체를 본다.
+            query["merged_into"] = None
 
         total = self._collection.count_documents(query)
         cursor = self._collection.find(query).sort("last_seen_at", -1).skip(skip).limit(limit)
@@ -212,17 +218,104 @@ class ActivityRepository:
         )
         return result.matched_count == 1
 
+    def _resolve_merge_root(self, opportunity_id: str) -> dict | None:
+        """`merged_into` 체인을 따라가 더 이상 흡수된 곳이 없는 최종(root) 문서를 반환한다.
+        `merge_documents()`가 이미 다른 문서에 흡수된 opportunity_id를 primary로 다시 쓰려는
+        경우(연쇄 병합) 방지에 쓴다 — `seen`으로 순환 참조(데이터 오류로 생길 수 있는 사이클)도
+        방어한다."""
+        doc = self._collection.find_one({"opportunity_id": opportunity_id})
+        seen: set[str] = set()
+        while doc is not None and doc.get("merged_into") and doc["opportunity_id"] not in seen:
+            seen.add(doc["opportunity_id"])
+            doc = self._collection.find_one({"opportunity_id": doc["merged_into"]})
+        return doc
+
+    def merge_documents(self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float) -> bool:
+        """REQ-F-012 — `duplicate_opportunity_id` 문서를 `primary_opportunity_id` 문서에
+        흡수시킨다: (1) duplicate에 `merged_into`/`merge_confidence`/`merged_at`을 채우고,
+        (2) primary의 `also_available_on`에 duplicate의 `CrossSourceRef`를 추가한다(이미
+        있으면 중복 추가하지 않음). 둘 다 성공해야 `True` — 어느 한쪽 문서를 못 찾으면 `False`를
+        반환하고 나머지 한쪽도 건드리지 않는다(둘 다 존재하는지 먼저 확인 후 진행).
+
+        **연쇄 병합 방지**: 넘겨받은 두 id를 그대로 쓰지 않고 `_resolve_merge_root()`로 각각의
+        최종 root를 먼저 구한다 — 한 배치 실행 안에서 여러 후보를 순차 적용하다 보면(예:
+        (a,b) 적용 후 b가 이미 a에 흡수된 상태에서 (b,c) 후보를 나중에 적용하는 경우), primary로
+        지정된 문서가 그새 다른 문서에 흡수돼 있을 수 있다 — 그걸 무시하고 그대로 진행하면
+        "흡수된 문서가 또 다른 문서의 primary가 되는" 연쇄가 생겨 원복이 꼬인다(서브에이전트
+        검수에서 실제로 재현됨). root끼리 이미 같으면(둘 다 결국 같은 문서에 흡수돼 있으면)
+        더 할 일이 없으므로 그대로 성공 처리한다."""
+        primary_doc = self._resolve_merge_root(primary_opportunity_id)
+        duplicate_doc = self._resolve_merge_root(duplicate_opportunity_id)
+        if duplicate_doc is None or primary_doc is None:
+            return False
+        if primary_doc["opportunity_id"] == duplicate_doc["opportunity_id"]:
+            return True  # 이미 같은 root로 병합돼 있음 — idempotent 성공 처리
+
+        primary_opportunity_id = primary_doc["opportunity_id"]
+        duplicate_opportunity_id = duplicate_doc["opportunity_id"]
+
+        now = datetime.now(timezone.utc)
+        self._collection.update_one(
+            {"opportunity_id": duplicate_opportunity_id},
+            {"$set": {"merged_into": primary_opportunity_id, "merge_confidence": confidence, "merged_at": now}},
+        )
+        cross_ref = {
+            "source": duplicate_doc["source"],
+            "source_native_id": duplicate_doc["source_native_id"],
+            "detail_url": duplicate_doc.get("detail_url"),
+        }
+        already_linked = any(
+            ref.get("source") == cross_ref["source"] and ref.get("source_native_id") == cross_ref["source_native_id"]
+            for ref in (primary_doc.get("also_available_on") or [])
+        )
+        if not already_linked:
+            self._collection.update_one(
+                {"opportunity_id": primary_opportunity_id}, {"$push": {"also_available_on": cross_ref}}
+            )
+        return True
+
+    def unmerge_document(self, duplicate_opportunity_id: str) -> bool:
+        """REQ-F-012 — `merge_documents()`의 역연산(관리자용 원복). `duplicate_opportunity_id`
+        문서가 실제로 병합돼 있지 않으면(`merged_into`가 없으면) `False`를 반환한다."""
+        duplicate_doc = self._collection.find_one({"opportunity_id": duplicate_opportunity_id})
+        if duplicate_doc is None or not duplicate_doc.get("merged_into"):
+            return False
+
+        primary_opportunity_id = duplicate_doc["merged_into"]
+        self._collection.update_one(
+            {"opportunity_id": primary_opportunity_id},
+            {
+                "$pull": {
+                    "also_available_on": {
+                        "source": duplicate_doc["source"],
+                        "source_native_id": duplicate_doc["source_native_id"],
+                    }
+                }
+            },
+        )
+        self._collection.update_one(
+            {"opportunity_id": duplicate_opportunity_id},
+            {"$set": {"merged_into": None, "merge_confidence": None, "merged_at": None}},
+        )
+        return True
+
     def find_many_typed(
         self,
         *,
         source: str | None = None,
         category: str | None = None,
         period_status: str | None = None,
+        include_merged: bool = False,
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[CommonActivity], int]:
         docs, total = self.find_many(
-            source=source, category=category, period_status=period_status, skip=skip, limit=limit
+            source=source,
+            category=category,
+            period_status=period_status,
+            include_merged=include_merged,
+            skip=skip,
+            limit=limit,
         )
         return [self._to_dto(doc) for doc in docs], total
 

@@ -113,3 +113,60 @@ def test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id(clie
     get_res = client.get(f"/activities/{inserted_id}")
     assert get_res.status_code == 200
     assert get_res.json()["opportunity_id"] == "linkareer:12345"
+
+
+def test_merged_activity_is_hidden_by_default_and_shown_with_include_merged(client, fake_db):
+    """REQ-F-012 — 기본 GET /activities는 다른 문서에 흡수된 복제본을 숨기고,
+    include_merged=true일 때만 보여준다."""
+    client.put("/activities", json=SAMPLE_ACTIVITY)
+    duplicate = {**SAMPLE_ACTIVITY, "source": "campuspick", "source_native_id": "999"}
+    client.put("/activities", json=duplicate)
+    fake_db["common_activities"].update_one(
+        {"source": "campuspick", "source_native_id": "999"},
+        {"$set": {"merged_into": "linkareer:12345"}},
+    )
+
+    default_res = client.get("/activities")
+    assert default_res.json()["total"] == 1
+    assert default_res.json()["items"][0]["source"] == "linkareer"
+
+    include_merged_res = client.get("/activities", params={"include_merged": "true"})
+    assert include_merged_res.json()["total"] == 2
+
+
+def test_unmerge_endpoint_restores_visibility_and_clears_merge_fields(client, fake_db):
+    client.put("/activities", json=SAMPLE_ACTIVITY)
+    duplicate = {**SAMPLE_ACTIVITY, "source": "campuspick", "source_native_id": "999"}
+    client.put("/activities", json=duplicate)
+    fake_db["common_activities"].update_one(
+        {"source": "linkareer", "source_native_id": "12345"},
+        {"$push": {"also_available_on": {"source": "campuspick", "source_native_id": "999", "detail_url": None}}},
+    )
+    duplicate_doc = fake_db["common_activities"].find_one_and_update(
+        {"source": "campuspick", "source_native_id": "999"},
+        {"$set": {"merged_into": "linkareer:12345", "merge_confidence": 0.9}},
+    )
+
+    res = client.post(f"/activities/{duplicate_doc['_id']}/unmerge")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["merged_into"] is None
+    assert body["merge_confidence"] is None
+
+    default_res = client.get("/activities")
+    assert default_res.json()["total"] == 2  # 원복됐으니 다시 보여야 함
+
+
+def test_unmerge_endpoint_returns_409_when_activity_is_not_merged(client):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    res = client.post(f"/activities/{created['id']}/unmerge")
+
+    assert res.status_code == 409
+
+
+def test_unmerge_endpoint_returns_404_when_activity_id_not_found(client):
+    res = client.post("/activities/000000000000000000000000/unmerge")
+
+    assert res.status_code == 404

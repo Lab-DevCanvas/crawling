@@ -40,6 +40,27 @@ def _seed_bokjiro_activity(db, *, service_id: str, title: str = "제목", target
     )
 
 
+def _seed_allcon_activity(db, *, contest_id: str, title: str = "제목", host: str | None = "주최사") -> str:
+    raw_repo = RawRepository(db, "allcon")
+    raw_repo.upsert_one({"contest_id": contest_id, "title": title, "host": host})
+
+    activity_repo = ActivityRepository(db)
+    return activity_repo.upsert_one(
+        {
+            "title": title,
+            "source": "allcon",
+            "source_native_id": contest_id,
+            "category": "contest",
+            "detail_url": None,
+            "summary": None,
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": None,
+            "raw_period_text": None,
+        }
+    )
+
+
 def _client_with_fixed_responses(
     *, extraction_data: dict, category_data: dict, eligibility_data: dict | None = None
 ) -> MagicMock:
@@ -233,6 +254,50 @@ def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
     assert summary.skipped_api_error == ["bokjiro:1"]
     assert summary.refined == 0
     assert summary.categorized == 0
+
+
+def test_duplicate_activities_across_sources_are_merged_after_extraction_phase(db):
+    """REQ-F-012 — 서로 다른 소스에 같은 제목으로 올라온 활동은 정제 루프가 끝난 뒤 자동으로
+    병합돼야 한다."""
+    _seed_bokjiro_activity(db, service_id="1", title="2026 청년 창업 지원")
+    _seed_allcon_activity(db, contest_id="9", title="2026 청년 창업 지원")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client, dedup_threshold=0.85)
+
+    assert summary.merged == 1
+    activity_repo = ActivityRepository(db)
+    items, total = activity_repo.find_many_typed()  # 기본값(include_merged=False)
+    assert total == 1  # 복제본 하나가 숨겨짐
+    all_items, all_total = activity_repo.find_many_typed(include_merged=True)
+    assert all_total == 2
+    merged_doc = next(a for a in all_items if a.merged_into is not None)
+    primary_doc = next(a for a in all_items if a.merged_into is None)
+    assert merged_doc.opportunity_id in {ref.source + ":" + ref.source_native_id for ref in primary_doc.also_available_on}
+
+
+def test_dedup_phase_ignores_sources_filter_and_still_compares_across_all_sources(db):
+    """`sources`로 정제 루프를 특정 소스로 좁혀도, 병합 판단(REQ-F-012)은 항상 전체 문서를
+    대상으로 해야 한다 — 안 그러면 sources=["bokjiro"]처럼 좁혀 돌릴 때 다른 소스와의 중복을
+    영영 못 찾는다."""
+    _seed_bokjiro_activity(db, service_id="1", title="2026 청년 창업 지원")
+    _seed_allcon_activity(db, contest_id="9", title="2026 청년 창업 지원")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, sources=["bokjiro"], client=client, dedup_threshold=0.85)
+
+    assert summary.processed == 1  # allcon은 정제 루프 대상이 아님
+    assert summary.merged == 1  # 그래도 dedup은 allcon까지 포함해 비교함
+
+
+def test_no_merge_below_similarity_threshold(db):
+    _seed_bokjiro_activity(db, service_id="1", title="청년 창업 지원금")
+    _seed_allcon_activity(db, contest_id="9", title="대학생 해외 인턴십")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client, dedup_threshold=0.85)
+
+    assert summary.merged == 0
 
 
 def test_empty_database_returns_zeroed_summary(db):

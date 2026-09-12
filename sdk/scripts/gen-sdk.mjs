@@ -36,6 +36,7 @@ const OPERATION_NAMES = {
   upsert_activity_activities_put: { name: "upsertActivity", group: "activities" },
   get_activity_activities__activity_id__get: { name: "getActivity", group: "activities" },
   delete_activity_activities__activity_id__delete: { name: "deleteActivity", group: "activities" },
+  unmerge_activity_activities__activity_id__unmerge_post: { name: "unmergeActivity", group: "activities" },
   trigger_crawl_crawl_jobs_post: { name: "triggerCrawl", group: "crawlJobs" },
   get_crawl_job_crawl_jobs__job_id__get: { name: "getCrawlJob", group: "crawlJobs" },
   list_raw_items_raw__source__get: { name: "listRawItems", group: "raw" },

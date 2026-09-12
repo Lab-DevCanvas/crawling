@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **최종 갱신**: 2026-09-04
+> **최종 갱신**: 2026-09-12
 
 ## 두 계층으로 나누는 이유
 
@@ -257,25 +257,37 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 }
 ```
 
-## `common_activities`의 `also_available_on` — 교차 출처(cross-source) 목록 필드 (스키마만 준비)
+## `common_activities`의 `also_available_on`/`merged_into` — 교차 출처(cross-source) 병합 (REQ-F-012)
 
-서로 다른 플랫폼에 올라온 동일한 활동/공고를 향후 하나의 통합 문서로 병합할 수 있도록, "이 활동을
-볼 수 있는 다른 출처 목록"을 담는 필드를 `common_activities`에 추가했다 —
-`also_available_on: list[CrossSourceRef]`(`src/common/dto/common_activity.py`,
-`src/api/schemas/activity.py`의 pydantic `CrossSourceRef`도 동일 필드). 각 원소는
-`{"source": "...", "source_native_id": "...", "detail_url": "..."}` 형태다.
+서로 다른 플랫폼에 올라온 동일한 활동/공고를 하나의 통합 뷰로 보여주기 위한 필드 쌍이다 —
+자세한 매칭 로직/판단 근거는 `docs/data-refinement.md`의 `dedup.py` 절을 본다, 여기서는 저장
+형태만 다룬다.
+
+- `also_available_on: list[CrossSourceRef]`(`src/common/dto/common_activity.py`,
+  `src/api/schemas/activity.py`의 pydantic `CrossSourceRef`도 동일 필드) — 흡수하는 쪽(primary)
+  문서에 채워진다. 각 원소는 `{"source": "...", "source_native_id": "...", "detail_url": "..."}`.
+- `merged_into: str | None` — 흡수된 쪽(복제본) 문서에 채워진다. 흡수한 쪽의 `opportunity_id`.
+  `merge_confidence`/`merged_at`과 함께 감사 기록을 남긴다.
 
 ```jsonc
+// primary 문서
 "also_available_on": [
   { "source": "campuspick", "source_native_id": "912345", "detail_url": "https://campuspick.com/..." }
 ]
+
+// 복제본(campuspick:912345) 문서
+"merged_into": "linkareer:912345",
+"merge_confidence": 0.92,
+"merged_at": "2026-09-12T10:00:00Z"
 ```
 
-**이번 라운드에서는 이 필드를 채우는 매칭(중복 판정) 알고리즘을 구현하지 않는다.** 같은 활동인지
-판정하는 로직(제목 유사도, 기관명, 기간 등을 이용한 매칭 규칙과 그 실행 지점)은 별도 라운드
-작업이다 — 지금은 스키마와 API 계약만 준비해둔 상태이며, 기본값은 항상 빈 리스트(`[]`)다. 기존
-11개 소스의 정규화 함수(`src/common/normalize.py`)도 이번 라운드에서는 이 필드를 채우지 않는다.
-`/activities` PUT으로 직접 값을 채워 넣는 것은 가능하다(수동 등록/테스트 용도).
+매칭(중복 판정)은 `src/common/refinement/dedup.py`의 `find_duplicate_candidates()`가 제목
+유사도(`difflib`) + 주관기관 정보 기반으로 자동 수행하고,
+`ActivityRepository.merge_documents()`가 실제로 위 필드들을 채운다. 관리자는
+`POST /activities/{activity_id}/unmerge`로 병합을 원복할 수 있다 — 필드를 실제로 합치지 않고
+포인터만 남기는 설계라 원복이 항상 가능하다(원본 필드 손실 없음).
+`GET /activities`는 기본적으로 `merged_into`가 있는 문서를 숨긴다 — `include_merged=true`로
+전체를 볼 수 있다.
 
 ## `common_activities`에 통합되는 소스
 
@@ -299,7 +311,11 @@ dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을
 복원해 반환한다(`RawRepository.find_many_typed()`와 동일한 패턴).
 
 ```python
-# src/common/dto/common_activity.py
+# src/common/dto/common_activity.py — 0단계(기반계약) 핵심 필드만 발췌. 2단계(데이터 정제,
+# REQ-F-008~012)가 추가한 organization/application/benefits/regions/tags/status/category_*/
+# eligibility_rule/merged_into 등은 여기 다시 나열하지 않는다 — `docs/data-refinement.md`가
+# 그 필드들의 유일한 설명 지점이다(중복 나열하면 한쪽만 갱신되고 어긋나는 사고가 나서 이번에
+# 실제로 발견돼 정리함).
 @dataclass
 class CommonActivity:
     opportunity_id: str
@@ -326,7 +342,7 @@ class CommonActivity:
   "title": "2026 대학생 아이디어 공모전",     // 활동/공고 이름 (공통 필드 ①)
   "source": "linkareer",                       // 데이터 출처 (공통 필드 ④)
   "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
-  "category": "contest",                        // "contest" | "government-policy" | "job" | "activity"
+  "category": "contest",                        // 8종 체계로 전환 중(REQ-F-010) — 유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES
   "detail_url": "https://www.linkareer.com/activity/912345",
   "summary": "OO대학교",                        // 내용 요약 (공통 필드 ③)
   "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
@@ -335,7 +351,7 @@ class CommonActivity:
   "raw_period_text": null,
   "first_collected_at": "2026-08-24T10:00:00Z", // 이 문서가 처음 저장된 시각(재수집돼도 안 바뀜)
   "last_seen_at": "2026-08-24T10:00:00Z",       // 가장 최근에 이 문서가 (재)확인된 시각
-  "also_available_on": []                        // 교차 출처 목록(매칭 로직 없어 기본 빈 리스트, 아래 절 참고)
+  "also_available_on": []                        // 교차 출처 목록(REQ-F-012 병합 시 채워짐, 위 절 참고)
 }
 ```
 

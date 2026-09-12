@@ -144,6 +144,11 @@ class ActivityRead(ActivityBase):
     eligibility_rule: EligibilityRule | None = Field(default=None, description="AI가 구조화한 자격조건 규칙(REQ-F-011)")
     eligibility_confidence: float | None = Field(default=None, description="자격조건 구조화 신뢰도(0~1)")
     eligibility_classified_at: datetime | None = Field(default=None, description="자격조건이 마지막으로 구조화된 시각(UTC)")
+    merged_into: str | None = Field(
+        default=None, description="이 문서가 흡수된 대상의 opportunity_id(REQ-F-012) — 있으면 이 문서는 복제본"
+    )
+    merge_confidence: float | None = Field(default=None, description="병합 판정 신뢰도(제목 유사도, 0~1)")
+    merged_at: datetime | None = Field(default=None, description="병합된 시각(UTC)")
 
     model_config = {"from_attributes": True}
 
