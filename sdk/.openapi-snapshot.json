@@ -203,6 +203,42 @@
             "description": "원본 상세 페이지 URL",
             "title": "Detail Url"
           },
+          "eligibility_classified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "자격조건이 마지막으로 구조화된 시각(UTC)",
+            "title": "Eligibility Classified At"
+          },
+          "eligibility_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "자격조건 구조화 신뢰도(0~1)",
+            "title": "Eligibility Confidence"
+          },
+          "eligibility_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI가 구조화한 자격조건 규칙(REQ-F-011)"
+          },
           "first_collected_at": {
             "description": "이 문서가 최초로 저장된 시각(UTC)",
             "format": "date-time",
@@ -621,6 +657,91 @@
           "source_native_id"
         ],
         "title": "CrossSourceRef",
+        "type": "object"
+      },
+      "EligibilityCondition": {
+        "description": "`src/common/dto/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011).",
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원문에서 이 조건의 근거가 된 문장",
+            "title": "Evidence"
+          },
+          "field": {
+            "description": "age | region | education | employment | income | date",
+            "title": "Field",
+            "type": "string"
+          },
+          "negate": {
+            "description": "True면 NOT — 이 조건을 만족하면 오히려 부적격",
+            "title": "Negate",
+            "type": "boolean"
+          },
+          "operator": {
+            "description": "IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값)",
+            "title": "Operator",
+            "type": "string"
+          },
+          "value": {
+            "description": "operator에 따라 해석되는 값 목록",
+            "items": {},
+            "title": "Value",
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "operator",
+          "value",
+          "negate"
+        ],
+        "title": "EligibilityCondition",
+        "type": "object"
+      },
+      "EligibilityRule": {
+        "description": "`src/common/dto/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드(REQ-F-011).",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityRuleGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "manual_checks": {
+            "description": "자동 판정 불가 조건의 원문 서술",
+            "items": {
+              "type": "string"
+            },
+            "title": "Manual Checks",
+            "type": "array"
+          }
+        },
+        "title": "EligibilityRule",
+        "type": "object"
+      },
+      "EligibilityRuleGroup": {
+        "description": "`src/common/dto/common_activity.py`의 `EligibilityRuleGroup` dataclass와 동일한 필드 —\n그룹 내부 conditions는 OR, 그룹 간은 AND(REQ-F-011).",
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityCondition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conditions"
+        ],
+        "title": "EligibilityRuleGroup",
         "type": "object"
       },
       "ErrorDetail": {
