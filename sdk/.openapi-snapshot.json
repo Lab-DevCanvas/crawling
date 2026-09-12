@@ -13,7 +13,7 @@
             "type": "array"
           },
           "category": {
-            "description": "'contest' | 'government-policy' | 'activity' | 'job' 등 대분류",
+            "description": "대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다.",
             "title": "Category",
             "type": "string"
           },
@@ -142,10 +142,54 @@
             "title": "Also Available On",
             "type": "array"
           },
+          "application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI가 추출한 지원 정보"
+          },
+          "benefits": {
+            "description": "AI가 추출한 혜택 목록",
+            "items": {
+              "$ref": "#/components/schemas/BenefitItem"
+            },
+            "title": "Benefits",
+            "type": "array"
+          },
           "category": {
-            "description": "'contest' | 'government-policy' | 'activity' | 'job' 등 대분류",
+            "description": "대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다.",
             "title": "Category",
             "type": "string"
+          },
+          "category_classified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "카테고리가 마지막으로 재분류된 시각(UTC)",
+            "title": "Category Classified At"
+          },
+          "category_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI 카테고리 재분류 신뢰도(0~1), REQ-F-010",
+            "title": "Category Confidence"
           },
           "detail_url": {
             "anyOf": [
@@ -180,6 +224,17 @@
             "description": "f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문.",
             "title": "Opportunity Id",
             "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI가 추출한 주관기관 정보"
           },
           "period_end": {
             "anyOf": [
@@ -224,6 +279,39 @@
             "description": "원본 기간 텍스트(검증용 원본 보존)",
             "title": "Raw Period Text"
           },
+          "refined_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "정제 결과가 마지막으로 계산된 시각(UTC)",
+            "title": "Refined At"
+          },
+          "refinement_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "정제 결과 전체 신뢰도(0~1)",
+            "title": "Refinement Confidence"
+          },
+          "regions": {
+            "description": "표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
           "source": {
             "description": "데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')",
             "title": "Source",
@@ -233,6 +321,18 @@
             "description": "출처 사이트 원본 ID(문자열로 통일 보관)",
             "title": "Source Native Id",
             "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축",
+            "title": "Status"
           },
           "summary": {
             "anyOf": [
@@ -245,6 +345,14 @@
             ],
             "description": "내용 요약(각 소스의 설명/요약 필드에서 매핑)",
             "title": "Summary"
+          },
+          "tags": {
+            "description": "AI가 추출한 검색용 태그",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "title": {
             "description": "활동/공고 이름",
@@ -264,6 +372,116 @@
           "last_seen_at"
         ],
         "title": "ActivityRead",
+        "type": "object"
+      },
+      "ApplicationInfo": {
+        "description": "`src/common/dto/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008).",
+        "properties": {
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "지원 마감일(ISO), 불확실하면 None",
+            "title": "Deadline"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원문에서 이 값의 근거가 된 문장",
+            "title": "Evidence"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "지원 시작일(ISO), 불확실하면 None",
+            "title": "Start Date"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실제 지원 페이지 URL",
+            "title": "Url"
+          }
+        },
+        "title": "ApplicationInfo",
+        "type": "object"
+      },
+      "BenefitItem": {
+        "description": "`src/common/dto/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드\n(REQ-F-008 추출 + REQ-F-009가 채우는 `amount_krw`).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "금액/규모 원문(예: '대상 100만원')",
+            "title": "Amount"
+          },
+          "amount_krw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None",
+            "title": "Amount Krw"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원문에서 이 값의 근거가 된 문장",
+            "title": "Evidence"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "혜택 종류(예: '상금', '수료증')",
+            "title": "Type"
+          }
+        },
+        "title": "BenefitItem",
         "type": "object"
       },
       "CrawlJobCreate": {
@@ -431,6 +649,37 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "OrganizationInfo": {
+        "description": "`src/common/dto/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008).",
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원문에서 이 값의 근거가 된 문장",
+            "title": "Evidence"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "주관기관명",
+            "title": "Name"
+          }
+        },
+        "title": "OrganizationInfo",
         "type": "object"
       },
       "PolicyStatusUpdate": {
@@ -676,7 +925,7 @@
             }
           },
           {
-            "description": "예: 'contest', 'government-policy'",
+            "description": "예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)",
             "in": "query",
             "name": "category",
             "required": false,
@@ -689,7 +938,7 @@
                   "type": "null"
                 }
               ],
-              "description": "예: 'contest', 'government-policy'",
+              "description": "예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)",
               "title": "Category"
             }
           },
