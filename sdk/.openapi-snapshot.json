@@ -256,6 +256,43 @@
             "title": "Last Seen At",
             "type": "string"
           },
+          "merge_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "병합 판정 신뢰도(제목 유사도, 0~1)",
+            "title": "Merge Confidence"
+          },
+          "merged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "병합된 시각(UTC)",
+            "title": "Merged At"
+          },
+          "merged_into": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "이 문서가 흡수된 대상의 opportunity_id(REQ-F-012) — 있으면 이 문서는 복제본",
+            "title": "Merged Into"
+          },
           "opportunity_id": {
             "description": "f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문.",
             "title": "Opportunity Id",
@@ -1082,6 +1119,18 @@
             }
           },
           {
+            "description": "REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임).",
+            "in": "query",
+            "name": "include_merged",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임).",
+              "title": "Include Merged",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
             "required": false,
@@ -1263,6 +1312,69 @@
           }
         },
         "summary": "Get Activity",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/{activity_id}/unmerge": {
+      "post": {
+        "description": "REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM\n인터뷰 결정(\"관리자가 병합을 분리할 수 있는 구조\")을 API로 노출한 것 — 원복 후 이 문서는\n`merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다.",
+        "operationId": "unmerge_activity_activities__activity_id__unmerge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "activity_id에 해당하는 문서가 common_activities 컬렉션에 없음"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "activity_id 문서가 다른 문서에 흡수된 상태가 아님(원복할 대상이 없음)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unmerge Activity",
         "tags": [
           "activities"
         ]
