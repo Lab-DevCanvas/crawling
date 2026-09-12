@@ -28,6 +28,16 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 클라이언트나 정규화 함수가 명시적으로 채우지 않는 한 비어 있다 — 기존 11개 소스의 정규화 함수
 (`src/common/normalize.py`)도 이번 라운드에서는 이 필드를 채우지 않는다(`mongodb-schema.md`
 "교차 출처 목록" 절 참고).
+
+## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
+## `refinement_confidence`/`refined_at` (REQ-F-008)
+
+`src/common/refinement/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
+담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
+따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
+값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
+`eligibility_rule`(자격조건 구조화, REQ-F-011)과 `publish_status`/`quality_issues`(품질 게이트,
+REQ-F-014)는 아직 이 dataclass에 없다 — 해당 요구사항 구현 시 추가된다.
 """
 
 from dataclasses import dataclass, field
@@ -45,12 +55,50 @@ class CrossSourceRef:
 
 
 @dataclass
+class OrganizationInfo:
+    """REQ-F-008이 추출한 주관기관 정보. `evidence`는 원문에서 이 값의 근거가 된 문장(그대로
+    인용) — 비어 있으면 호출부가 신뢰도를 낮춰야 한다(seed 원칙 "근거_없는_확정_금지")."""
+
+    name: str | None
+    evidence: str | None
+
+
+@dataclass
+class ApplicationInfo:
+    """REQ-F-008이 추출한 지원 정보. 기존 `period_start`/`period_end`(모집 상태 판정용)와는
+    별개로, "실제로 어디서 어떻게 지원하는지"를 담는다 — 두 필드 체계는 당장 통합하지 않는다
+    (`logs/opportunity-collector.md` 2단계 seed의 ontology_schema 설명 참고)."""
+
+    start_date: str | None  # ISO 8601(YYYY-MM-DD), 원문에 없거나 불확실하면 None
+    deadline: str | None
+    url: str | None
+    evidence: str | None
+
+
+@dataclass
+class BenefitItem:
+    """REQ-F-008이 추출한 혜택 항목 하나(예: {"type": "상금", "amount": "대상 100만원"}).
+    `amount_krw`는 REQ-F-009가 `amount` 원문에서 뽑아낸 숫자값(원 단위) — 못 뽑으면 None이고,
+    `amount` 원문은 대체되지 않고 그대로 남는다(`src/common/refinement/normalization.py` 참고)."""
+
+    type: str | None
+    amount: str | None
+    evidence: str | None
+    amount_krw: int | None = None
+
+
+@dataclass
 class CommonActivity:
     opportunity_id: str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
     title: str | None  # 활동/공고 이름
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)
-    category: str  # "contest" | "government-policy" | "activity" | "job"
+    # REQ-F-010(2단계) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
+    # 8종 전체 목록/전환 배경은 src/common/refinement/categorization.py의 CATEGORY_CHOICES 참고
+    # (그 파일이 유일 진실 — 여기서 값 목록을 다시 나열하지 않는다). 재수집 시점 기본값은
+    # normalize.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
+    # 함께 ActivityRepository.apply_category()가 덮어쓴다.
+    category: str
     detail_url: str | None  # 원본 상세 페이지 URL
     summary: str | None  # 내용 요약(각 소스의 설명/요약 필드에서 매핑)
     period_status: str  # ongoing | upcoming | always_open | unknown | expired
@@ -60,3 +108,18 @@ class CommonActivity:
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
     also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(매칭 로직은 다음 라운드, 위 설명 참고)
+    # 2단계(REQ-F-008) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
+    organization: OrganizationInfo | None = None
+    application: ApplicationInfo | None = None
+    benefits: list[BenefitItem] = field(default_factory=list)
+    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(REQ-F-009, src/common/refinement/normalization.py의 REGION_CODES)
+    tags: list[str] = field(default_factory=list)
+    status: str | None = None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
+    refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), REQ-F-014 품질 게이트가 씀
+    refined_at: datetime | None = None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
+    # REQ-F-010 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
+    # "언제, 얼마나 확신을 갖고" 분류했는지의 감사 기록 — category처럼 원문 한 문장을 인용하는 값이
+    # 아니라 문서 전체를 읽는 분류 판단이라 evidence는 두지 않는다(status와 동일한 논리,
+    # src/common/refinement/structured_extraction.py의 _evidence_completeness_cap() 참고).
+    category_confidence: float | None = None
+    category_classified_at: datetime | None = None

@@ -23,6 +23,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`directory-structure.md`](./directory-structure.md) | `src/` 기반 전체 디렉토리 트리, 폴더별 역할, 네이밍 규칙 |
 | [`layer-responsibilities.md`](./layer-responsibilities.md) | FastAPI 레이어(router/service/repository/schema 등) 책임 분리 |
 | [`mongodb-schema.md`](./mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키, 필드 예시 |
+| [`data-refinement.md`](./data-refinement.md) | 2단계(데이터 정제) — 텍스트 추출, Claude API 공통 래퍼(REQ-SE-002 인젝션 방어 포함) |
 | [`collector-integration.md`](./collector-integration.md) | 기존 `BaseCollector` 재사용 방식, 신규 collector 추가 절차, API/cron 연동 |
 | [`error-handling-and-logging.md`](./error-handling-and-logging.md) | collector·API 양쪽의 예외 처리 규칙, 로깅 포맷/레벨, 실패 격리 패턴 |
 | [`testing.md`](./testing.md) | 테스트 디렉토리 구조, mongomock 기반 최소 테스트 케이스 |

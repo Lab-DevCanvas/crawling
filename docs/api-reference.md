@@ -17,7 +17,7 @@ List Activities
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
 | `source` | query | 아니오 | `string` 또는 `null` | 예: 'linkareer', 'bokjiro' |
-| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'government-policy' |
+| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
 | `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
 | `page` | query | 아니오 | `integer` | - |
 | `page_size` | query | 아니오 | `integer` | - |
@@ -319,7 +319,7 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
-| `category` | `string` | 예 | 'contest' | 'government-policy' | 'activity' | 'job' 등 대분류 |
+| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
@@ -342,20 +342,48 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
-| `category` | `string` | 예 | 'contest' | 'government-policy' | 'activity' | 'job' 등 대분류 |
+| `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
+| `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
+| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
+| `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
+| `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1), REQ-F-010 |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
 | `opportunity_id` | `string` | 예 | f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문. |
+| `organization` | [`OrganizationInfo`](#organizationinfo) 또는 `null` | 아니오 | AI가 추출한 주관기관 정보 |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
+| `refined_at` | `string` 또는 `null` | 아니오 | 정제 결과가 마지막으로 계산된 시각(UTC) |
+| `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
+| `regions` | array of `string` | 아니오 | 표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE) |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
+| `status` | `string` 또는 `null` | 아니오 | OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축 |
 | `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
+| `tags` | array of `string` | 아니오 | AI가 추출한 검색용 태그 |
 | `title` | `string` | 예 | 활동/공고 이름 |
+
+### `ApplicationInfo`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `deadline` | `string` 또는 `null` | 아니오 | 지원 마감일(ISO), 불확실하면 None |
+| `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 값의 근거가 된 문장 |
+| `start_date` | `string` 또는 `null` | 아니오 | 지원 시작일(ISO), 불확실하면 None |
+| `url` | `string` 또는 `null` | 아니오 | 실제 지원 페이지 URL |
+
+### `BenefitItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `amount` | `string` 또는 `null` | 아니오 | 금액/규모 원문(예: '대상 100만원') |
+| `amount_krw` | `integer` 또는 `null` | 아니오 | amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None |
+| `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 값의 근거가 된 문장 |
+| `type` | `string` 또는 `null` | 아니오 | 혜택 종류(예: '상금', '수료증') |
 
 ### `CrawlJobCreate`
 
@@ -396,6 +424,13 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `detail` | array of [`ValidationError`](#validationerror) | 아니오 | - |
+
+### `OrganizationInfo`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 값의 근거가 된 문장 |
+| `name` | `string` 또는 `null` | 아니오 | 주관기관명 |
 
 ### `PolicyStatusUpdate`
 

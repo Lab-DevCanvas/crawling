@@ -15,7 +15,13 @@ from typing import Callable
 
 from src.collectors.period import judge_period, today_kst
 
-CategoryValue = str  # "contest" | "government-policy" | "job" | "activity"
+CategoryValue = str  # REQ-F-010(2단계) 8종 체계 — 유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES
+
+# bokjiro/youthcenter는 8종 중 정확히 어디에 속하는지(청년정책/주거/창업지원 등) 내용을 읽어야
+# 알 수 있다 — 수집 시점엔 일단 "youth-policy"(가장 근접한 기본값)로 두고, REQ-F-010의 AI
+# 재분류 배치(src/common/refinement/categorization.py)가 실제 내용을 보고 정확한 카테고리로
+# 다시 채운다. 예전 값("government-policy")은 8종 목록에 없으므로 더 이상 쓰지 않는다.
+_GOVERNMENT_POLICY_DEFAULT_CATEGORY = "youth-policy"
 
 
 def _bokjiro(item: dict) -> dict:
@@ -23,7 +29,7 @@ def _bokjiro(item: dict) -> dict:
         "title": item.get("title"),
         "source": "bokjiro",
         "source_native_id": str(item.get("service_id")),
-        "category": "government-policy",
+        "category": _GOVERNMENT_POLICY_DEFAULT_CATEGORY,
         "detail_url": item.get("detail_url"),
         "summary": item.get("target_detail") or item.get("selection_criteria"),
         "period_status": item.get("period_status", "unknown"),
@@ -38,7 +44,7 @@ def _youthcenter(item: dict) -> dict:
         "title": item.get("title"),
         "source": "youthcenter",
         "source_native_id": str(item.get("policy_id")),
-        "category": "government-policy",
+        "category": _GOVERNMENT_POLICY_DEFAULT_CATEGORY,
         "detail_url": item.get("apply_url") or item.get("ref_url"),
         "summary": item.get("description") or item.get("support_content"),
         "period_status": item.get("period_status", "unknown"),

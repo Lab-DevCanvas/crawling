@@ -23,13 +23,47 @@ class CrossSourceRef(BaseModel):
     detail_url: str | None = Field(default=None, description="그 출처의 상세 페이지 URL(있으면)")
 
 
+class OrganizationInfo(BaseModel):
+    """`src/common/dto/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+
+    name: str | None = Field(default=None, description="주관기관명")
+    evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
+
+
+class ApplicationInfo(BaseModel):
+    """`src/common/dto/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+
+    start_date: str | None = Field(default=None, description="지원 시작일(ISO), 불확실하면 None")
+    deadline: str | None = Field(default=None, description="지원 마감일(ISO), 불확실하면 None")
+    url: str | None = Field(default=None, description="실제 지원 페이지 URL")
+    evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
+
+
+class BenefitItem(BaseModel):
+    """`src/common/dto/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드
+    (REQ-F-008 추출 + REQ-F-009가 채우는 `amount_krw`)."""
+
+    type: str | None = Field(default=None, description="혜택 종류(예: '상금', '수료증')")
+    amount: str | None = Field(default=None, description="금액/규모 원문(예: '대상 100만원')")
+    evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
+    amount_krw: int | None = Field(default=None, description="amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None")
+
+
 class ActivityBase(BaseModel):
     """공모전/정책/대외활동 등 모든 소스가 공유하는 정규화된 필드."""
 
     title: str = Field(..., description="활동/공고 이름")
     source: str = Field(..., description="데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')")
     source_native_id: str = Field(..., description="출처 사이트 원본 ID(문자열로 통일 보관)")
-    category: str = Field(..., description="'contest' | 'government-policy' | 'activity' | 'job' 등 대분류")
+    category: str = Field(
+        ...,
+        description=(
+            "대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/"
+            "scholarship/youth-policy/housing/startup-support(유일 진실은 "
+            "src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종"
+            "('government-policy' 등) 문서가 섞여 있을 수 있다."
+        ),
+    )
     detail_url: str | None = Field(default=None, description="원본 상세 페이지 URL")
     summary: str | None = Field(default=None, description="내용 요약(각 소스의 설명/요약 필드에서 매핑)")
 
@@ -70,6 +104,19 @@ class ActivityRead(ActivityBase):
     )
     first_collected_at: datetime = Field(..., description="이 문서가 최초로 저장된 시각(UTC)")
     last_seen_at: datetime = Field(..., description="가장 최근 수집에서 이 문서가 갱신된 시각(UTC)")
+
+    # 2단계(REQ-F-008) 정제 필드 — src/common/dto/common_activity.py의 CommonActivity 클래스
+    # docstring 참고. opportunity_id와 같은 이유로 ActivityBase가 아니라 여기에만 있다.
+    organization: OrganizationInfo | None = Field(default=None, description="AI가 추출한 주관기관 정보")
+    application: ApplicationInfo | None = Field(default=None, description="AI가 추출한 지원 정보")
+    benefits: list[BenefitItem] = Field(default_factory=list, description="AI가 추출한 혜택 목록")
+    regions: list[str] = Field(default_factory=list, description="표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE)")
+    tags: list[str] = Field(default_factory=list, description="AI가 추출한 검색용 태그")
+    status: str | None = Field(default=None, description="OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축")
+    refinement_confidence: float | None = Field(default=None, description="정제 결과 전체 신뢰도(0~1)")
+    refined_at: datetime | None = Field(default=None, description="정제 결과가 마지막으로 계산된 시각(UTC)")
+    category_confidence: float | None = Field(default=None, description="AI 카테고리 재분류 신뢰도(0~1), REQ-F-010")
+    category_classified_at: datetime | None = Field(default=None, description="카테고리가 마지막으로 재분류된 시각(UTC)")
 
     model_config = {"from_attributes": True}
 

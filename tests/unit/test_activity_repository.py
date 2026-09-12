@@ -8,7 +8,7 @@ upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계�
 import mongomock
 import pytest
 
-from src.common.dto.common_activity import CommonActivity
+from src.common.dto.common_activity import ApplicationInfo, BenefitItem, CommonActivity, OrganizationInfo
 from src.common.repositories.activity_repository import ActivityRepository
 
 SAMPLE_ACTIVITY = {
@@ -97,3 +97,130 @@ def test_also_available_on_round_trips_as_cross_source_ref(db):
     assert ref.source == "campuspick"
     assert ref.source_native_id == "999"
     assert ref.detail_url == "https://campuspick.example/999"
+
+
+def test_refinement_fields_default_to_unset_before_any_refinement_batch_runs(db):
+    """REQ-F-008 정제 필드는 수집 시점엔 채워지지 않는다 — typed 조회 시 예외 없이 기본값
+    (None/빈 리스트)으로 나와야 한다."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.organization is None
+    assert dto.application is None
+    assert dto.benefits == []
+    assert dto.regions == []
+    assert dto.tags == []
+    assert dto.status is None
+    assert dto.refinement_confidence is None
+    assert dto.refined_at is None
+
+
+def test_apply_refinement_sets_nested_fields_and_round_trips_as_dataclasses(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+
+    updated = repo.apply_refinement(
+        opportunity_id,
+        organization=OrganizationInfo(name="주최기관", evidence="organization: 주최기관"),
+        application=ApplicationInfo(start_date="2026-01-01", deadline="2026-02-01", url="https://x", evidence="e"),
+        benefits=[BenefitItem(type="상금", amount="100만원", evidence="award: 100만원")],
+        regions=["서울", "경기"],
+        tags=["IT", "대학생"],
+        status="OPEN",
+        confidence=0.85,
+    )
+    assert updated is True
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.organization == OrganizationInfo(name="주최기관", evidence="organization: 주최기관")
+    assert dto.application is not None and dto.application.deadline == "2026-02-01"
+    assert len(dto.benefits) == 1 and dto.benefits[0].amount == "100만원"
+    assert dto.regions == ["서울", "경기"]
+    assert dto.tags == ["IT", "대학생"]
+    assert dto.status == "OPEN"
+    assert dto.refinement_confidence == 0.85
+    assert dto.refined_at is not None
+
+
+def test_apply_refinement_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.apply_refinement(
+        "linkareer:no-such-id",
+        organization=None,
+        application=None,
+        benefits=[],
+        regions=[],
+        tags=[],
+        status=None,
+        confidence=0.0,
+    )
+
+    assert updated is False
+
+
+def test_apply_refinement_with_none_organization_and_application_stores_null(db):
+    """AI가 값을 못 찾은 경우(None) — 이전 정제 결과가 있어도 이번 결과로 덮어써야 한다(재정제
+    시 stale 값이 남지 않도록)."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_refinement(
+        opportunity_id,
+        organization=OrganizationInfo(name="구버전", evidence="e"),
+        application=None,
+        benefits=[],
+        regions=[],
+        tags=[],
+        status="OPEN",
+        confidence=0.9,
+    )
+
+    repo.apply_refinement(
+        opportunity_id,
+        organization=None,
+        application=None,
+        benefits=[],
+        regions=[],
+        tags=[],
+        status=None,
+        confidence=0.0,
+    )
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.organization is None
+    assert dto.status is None
+
+
+def test_apply_category_updates_category_and_audit_fields(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+
+    updated = repo.apply_category(opportunity_id, category="startup-support", confidence=0.9)
+
+    assert updated is True
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.category == "startup-support"
+    assert dto.category_confidence == 0.9
+    assert dto.category_classified_at is not None
+
+
+def test_apply_category_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.apply_category("linkareer:no-such-id", category="contest", confidence=1.0)
+
+    assert updated is False
+
+
+def test_category_audit_fields_default_to_none_before_reclassification(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+
+    assert dto.category_confidence is None
+    assert dto.category_classified_at is None

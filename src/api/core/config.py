@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]
 
+    # 2단계(데이터 정제) — AI 구조화 추출/카테고리 분류/자격조건 변환/중복판정/품질게이트가
+    # 전부 이 키로 Claude API를 직접 호출한다(logs/opportunity-collector.md 2단계 인터뷰 결정).
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-haiku-4-5-20251001"  # 실측 정확도/비용 보고 조정 가능(설정값)
+    # 품질 게이트 임계값 — 처음엔 보수적으로(높게) 잡고 실제 데이터로 관찰하며 조정한다는 결정
+    # (logs/opportunity-collector.md 2단계 인터뷰 #8) — 하드코딩 매직넘버가 아니라 설정값으로 둠.
+    refinement_confidence_threshold: float = 0.75
+
 
 @lru_cache
 def get_settings() -> Settings:

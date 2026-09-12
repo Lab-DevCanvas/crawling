@@ -129,3 +129,14 @@ def test_normalize_item_fills_opportunity_id_from_source_and_native_id():
     raw = {"source_job_id": "42", "title": "t", "company": "c", "start_date": None, "deadline": None}
     result = normalize_item("saramin", raw)
     assert result["opportunity_id"] == "saramin:42"
+
+
+def test_bokjiro_and_youthcenter_default_to_youth_policy_not_government_policy():
+    """REQ-F-010(8종 카테고리 전환) 회귀 테스트 — "government-policy"는 8종 목록에 없는 값이라
+    더 이상 쓰면 안 된다. 수집 시점 기본값은 "youth-policy"이고, 실제 세부 카테고리는
+    src/common/refinement/categorization.py의 AI 재분류 배치가 나중에 정확히 채운다."""
+    bokjiro_raw = {"service_id": "1", "title": "t", "target_detail": None, "selection_criteria": None}
+    youthcenter_raw = {"policy_id": "1", "title": "t", "description": None, "support_content": None}
+
+    assert normalize_item("bokjiro", bokjiro_raw)["category"] == "youth-policy"
+    assert normalize_item("youthcenter", youthcenter_raw)["category"] == "youth-policy"

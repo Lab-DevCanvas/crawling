@@ -1,0 +1,200 @@
+"""
+run_refinement_batch()(src/common/refinement/refinement_runner.py) 테스트 — mongomock +
+모킹된 RefinementAIClient로 raw+common 문서 전체 순회/부분 실패 허용을 검증한다.
+"""
+
+from unittest.mock import MagicMock
+
+import mongomock
+import pytest
+
+from src.common.refinement.ai_client import RefinementAIError, StructuredExtractionResult
+from src.common.refinement.refinement_runner import run_refinement_batch
+from src.common.repositories.activity_repository import ActivityRepository
+from src.common.repositories.raw_repository import RawRepository
+
+
+@pytest.fixture
+def db():
+    return mongomock.MongoClient()["test_refinement_runner"]
+
+
+def _seed_bokjiro_activity(db, *, service_id: str, title: str = "제목", target_detail: str | None = "만 12세 이하") -> str:
+    raw_repo = RawRepository(db, "bokjiro")
+    raw_repo.upsert_one({"service_id": service_id, "title": title, "target_detail": target_detail})
+
+    activity_repo = ActivityRepository(db)
+    return activity_repo.upsert_one(
+        {
+            "title": title,
+            "source": "bokjiro",
+            "source_native_id": service_id,
+            "category": "youth-policy",
+            "detail_url": None,
+            "summary": None,
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": None,
+            "raw_period_text": None,
+        }
+    )
+
+
+def _client_with_fixed_responses(*, extraction_data: dict, category_data: dict) -> MagicMock:
+    client = MagicMock()
+
+    def _extract_structured(*, tool_name, **_kwargs):
+        data = extraction_data if tool_name == "extract_refined_fields" else category_data
+        return StructuredExtractionResult(data=data, model="claude-haiku-4-5-20251001", stop_reason="tool_use")
+
+    client.extract_structured.side_effect = _extract_structured
+    return client
+
+
+_HAPPY_EXTRACTION = {
+    "organization": None,
+    "application": None,
+    "eligibility_description": None,
+    "benefits": [],
+    "regions": [],
+    "tags": [],
+    "status": "OPEN",
+    "confidence": 0.9,
+}
+_HAPPY_CATEGORY = {"category": "youth-policy", "confidence": 0.95}
+
+
+def test_happy_path_applies_refinement_and_category_to_matching_document(db):
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.processed == 1
+    assert summary.refined == 1
+    assert summary.categorized == 1
+    assert summary.skipped_no_raw == []
+
+    activity_repo = ActivityRepository(db)
+    dto = activity_repo.find_many_typed()[0][0]
+    assert dto.status == "OPEN"
+    assert dto.category == "youth-policy"
+    assert dto.category_confidence == 0.95
+
+
+def test_document_without_matching_raw_is_skipped_not_crashed(db):
+    """common_activities엔 있지만 raw 문서가 없는 경우(예: raw가 나중에 지워진 경우)도 배치
+    전체를 죽이지 않고 건너뛰어야 한다."""
+    activity_repo = ActivityRepository(db)
+    activity_repo.upsert_one(
+        {
+            "title": "고아 문서",
+            "source": "bokjiro",
+            "source_native_id": "orphan",
+            "category": "youth-policy",
+            "detail_url": None,
+            "summary": None,
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": None,
+            "raw_period_text": None,
+        }
+    )
+    client = MagicMock()
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.processed == 1
+    assert summary.skipped_no_raw == ["bokjiro:orphan"]
+    assert summary.refined == 0
+    client.extract_structured.assert_not_called()
+
+
+def test_one_document_parse_error_does_not_stop_the_rest_of_the_batch(db):
+    """한 문서의 AI 응답 파싱이 실패해도(REVIEW_REQUIRED 대상) 나머지 문서는 계속 처리돼야
+    한다 — crawl_runner.run_all()과 동일한 부분 실패 허용 원칙."""
+    _seed_bokjiro_activity(db, service_id="broken", target_detail="깨지는 문서")
+    _seed_bokjiro_activity(db, service_id="ok", target_detail="정상 문서")
+
+    def _extract_structured(*, tool_name, untrusted_document, **_kwargs):
+        if tool_name == "classify_category":
+            return StructuredExtractionResult(data=_HAPPY_CATEGORY, model="m", stop_reason="tool_use")
+        if "깨지는 문서" in untrusted_document:
+            return StructuredExtractionResult(data=None, model="m", stop_reason="tool_use")  # type: ignore[arg-type]
+        return StructuredExtractionResult(data=_HAPPY_EXTRACTION, model="m", stop_reason="tool_use")
+
+    client = MagicMock()
+    client.extract_structured.side_effect = _extract_structured
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.processed == 2
+    assert summary.categorized == 2  # 카테고리 분류는 두 문서 다 성공(고정 응답)
+    assert summary.refined == 1  # "ok" 문서만 정상 반영
+    assert summary.skipped_parse_error == ["bokjiro:broken"]
+
+
+def test_sources_filter_limits_which_documents_are_processed(db):
+    _seed_bokjiro_activity(db, service_id="1")
+    raw_repo = RawRepository(db, "allcon")
+    raw_repo.upsert_one({"contest_id": "9", "title": "공모전"})
+    activity_repo = ActivityRepository(db)
+    activity_repo.upsert_one(
+        {
+            "title": "공모전",
+            "source": "allcon",
+            "source_native_id": "9",
+            "category": "contest",
+            "detail_url": None,
+            "summary": None,
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": None,
+            "raw_period_text": None,
+        }
+    )
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, sources=["allcon"], client=client)
+
+    assert summary.processed == 1  # bokjiro 문서는 필터링돼 제외됨
+
+
+def test_no_text_documents_are_skipped_and_recorded(db):
+    _seed_bokjiro_activity(db, service_id="1", title=None, target_detail=None)
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.skipped_no_text == ["bokjiro:1"]
+    assert summary.refined == 0
+    # 카테고리 분류도 같은 extract_raw_text()를 쓰므로 텍스트가 없으면 마찬가지로 호출 자체가 안 됨
+    assert summary.categorized == 0
+
+
+def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
+    """서브에이전트 검수에서 실제로 재현한 회귀 — RefinementAIClient가 실제 API 호출 실패
+    (레이트리밋 등)로 RefinementAIError를 던지면 예전엔 배치 전체가 죽었다. ~1,200건짜리 실제
+    배치에서 일시적 장애 한 번으로 전체가 멈추면 안 되므로, 이제는 그 문서만
+    skipped_api_error로 건너뛰고 나머지는 계속 처리돼야 한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = MagicMock()
+    client.extract_structured.side_effect = RefinementAIError("simulated rate limit")
+
+    summary = run_refinement_batch(db, client=client)  # 예전엔 여기서 예외가 터짐
+
+    assert summary.processed == 1
+    assert summary.skipped_api_error == ["bokjiro:1"]
+    assert summary.refined == 0
+    assert summary.categorized == 0
+
+
+def test_empty_database_returns_zeroed_summary(db):
+    client = MagicMock()
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.processed == 0
+    assert summary.refined == 0
+    assert summary.categorized == 0
+    client.extract_structured.assert_not_called()

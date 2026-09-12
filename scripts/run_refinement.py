@@ -1,0 +1,51 @@
+"""
+2단계 정제 배치 CLI — `run_refinement_batch()`(src/common/refinement/refinement_runner.py)를
+호출해 콘솔에 결과를 출력하는 얇은 래퍼다(`scripts/run_collectors.py`와 동일한 원칙).
+
+실행법:
+    cd Project/crawling
+    python scripts/run_refinement.py [source1 source2 ...]
+
+인자 없이 실행하면 `common_activities` 전체를 대상으로 한다. `ANTHROPIC_API_KEY`가 `.env`(또는
+Infisical)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient` 생성 시점이 아니라 실제 Claude API
+호출 시점에 인증 에러가 난다(2026-09-12 기준 아직 키 미발급 — 발급 후 이 스크립트로 최초 실행/
+검증 필요, `logs/data-refinement.md` 참고).
+
+cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다(REQ-F-013 버전 관리, REQ-F-014
+품질 게이트가 없는 지금은 매번 재실행하면 같은 문서를 다시 덮어쓸 뿐이라 자동 스케줄링의 이점이
+크지 않다).
+"""
+
+import sys
+from pathlib import Path
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CRAWLING_ROOT))
+
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(CRAWLING_ROOT / ".env")
+
+from src.api.core.db import get_db  # noqa: E402
+from src.common.refinement.refinement_runner import run_refinement_batch  # noqa: E402
+
+
+def main() -> None:
+    sources = sys.argv[1:] or None
+    db = get_db()
+
+    summary = run_refinement_batch(db, sources=sources)
+
+    print(f"[run_refinement] 처리 {summary.processed}건 — 정제(REQ-F-008/009) {summary.refined}건, 카테고리(REQ-F-010) {summary.categorized}건 반영")
+    if summary.skipped_no_raw:
+        print(f"[run_refinement] raw 문서를 못 찾아 건너뜀: {len(summary.skipped_no_raw)}건")
+    if summary.skipped_no_text:
+        print(f"[run_refinement] 정제할 텍스트가 없어 건너뜀: {len(summary.skipped_no_text)}건")
+    if summary.skipped_parse_error:
+        print(f"[run_refinement] AI 응답 파싱 실패로 건너뜀(REVIEW_REQUIRED 후보): {len(summary.skipped_parse_error)}건")
+    if summary.skipped_api_error:
+        print(f"[run_refinement] Claude API 호출 자체가 실패해 건너뜀(재시도 대상): {len(summary.skipped_api_error)}건")
+
+
+if __name__ == "__main__":
+    main()

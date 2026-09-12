@@ -43,7 +43,7 @@ def _to_read_model(doc: dict) -> ActivityRead:
 @router.get("", response_model=ActivityListResponse)
 def list_activities(
     source: str | None = Query(default=None, description="예: 'linkareer', 'bokjiro'"),
-    category: str | None = Query(default=None, description="예: 'contest', 'government-policy'"),
+    category: str | None = Query(default=None, description="예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)"),
     period_status: str | None = Query(default=None, description="ongoing | upcoming | always_open | unknown"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
