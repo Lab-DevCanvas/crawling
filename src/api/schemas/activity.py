@@ -149,6 +149,10 @@ class ActivityRead(ActivityBase):
     )
     merge_confidence: float | None = Field(default=None, description="병합 판정 신뢰도(제목 유사도, 0~1)")
     merged_at: datetime | None = Field(default=None, description="병합된 시각(UTC)")
+    refined_from_content_hash: str | None = Field(
+        default=None, description="이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀"
+    )
+    refinement_version: int = Field(default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013)")
 
     model_config = {"from_attributes": True}
 

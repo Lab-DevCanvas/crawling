@@ -16,10 +16,14 @@
 
 REQ-F-012(교차 출처 중복 제거)는 위 per-document 루프가 전부 끝난 뒤 별도 단계로 돈다 — 다른
 문서와 비교해야 하는 작업이라 한 문서씩 처리하는 위 루프 구조에 안 맞고, 방금 루프가 채운
-`organization` 정보(병합 판정에 쓰임)를 최신 상태로 다시 읽어와야 하기 때문이다. 아직
-REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 없으므로, 이 배치는
-organization/application/benefits/regions/tags/status/category/eligibility_rule/
-merged_into까지만 채운다.
+`organization` 정보(병합 판정에 쓰임)를 최신 상태로 다시 읽어와야 하기 때문이다.
+
+REQ-F-013(버전/변경 관리) — raw `content_hash`가 마지막 정제 시점과 같으면(재수집했지만 내용은
+안 바뀐 흔한 경우, 하루 2회 수집 기준 대부분) 세 AI 호출(추출/분류/자격구조화)을 전부 건너뛴다
+(`versioning.should_skip_refinement()`). 안 바뀌었으면 건너뛰고, 바뀌었으면 다시 돌린 뒤
+`versioning.build_signature()`로 이전 상태와 비교해 "실제 값"이 하나라도 달라졌을 때만
+`refinement_version`을 올린다 — evidence 문구나 confidence 숫자만 흔들린 건 새 버전으로 안 친다.
+아직 REQ-F-014(품질 게이트)는 없다.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from src.common.refinement.categorization import classify_category
 from src.common.refinement.dedup import find_duplicate_candidates
 from src.common.refinement.eligibility import structure_eligibility
 from src.common.refinement.structured_extraction import extract_structured_fields
+from src.common.refinement.versioning import build_signature, should_skip_refinement
 from src.common.repositories.activity_repository import ActivityRepository
 from src.common.repositories.raw_repository import RawRepository
 
@@ -60,6 +65,8 @@ class RefinementBatchSummary:
     category_skipped_no_text: list[str] = field(default_factory=list)
     category_skipped_parse_error: list[str] = field(default_factory=list)
     category_skipped_api_error: list[str] = field(default_factory=list)
+    skipped_unchanged: list[str] = field(default_factory=list)  # REQ-F-013 — raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
+    version_bumped: list[str] = field(default_factory=list)  # REQ-F-013 — 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
 
 
 def run_refinement_batch(
@@ -89,13 +96,48 @@ def run_refinement_batch(
             summary.skipped_no_raw.append(activity.opportunity_id)
             continue
 
+        raw_content_hash = raw_doc.get("content_hash")
+        if should_skip_refinement(
+            refined_from_content_hash=activity.refined_from_content_hash, current_content_hash=raw_content_hash
+        ):
+            summary.skipped_unchanged.append(activity.opportunity_id)
+            continue
+
+        # REQ-F-013 — 이번 정제 전 상태를 먼저 서명해둔다. 아래에서 계산할 "새 상태"와 비교해
+        # 버전을 올릴지 판단한다(둘 다 계산이 끝난 뒤 마지막에 한 번 비교).
+        old_signature = build_signature(
+            organization=activity.organization,
+            application=activity.application,
+            benefits=activity.benefits,
+            regions=activity.regions,
+            tags=activity.tags,
+            status=activity.status,
+            category=activity.category,
+            eligibility_rule=activity.eligibility_rule,
+        )
+        # 이번 이터레이션에서 실제로 안 바뀐 값(예: 카테고리 분류만 API 에러로 실패)은 기존 값을
+        # 그대로 유지한 채 서명을 만든다 — 아래 세 변수를 각 단계 결과로 갱신해나간다.
+        new_organization, new_application, new_benefits = activity.organization, activity.application, activity.benefits
+        new_regions, new_tags, new_status = activity.regions, activity.tags, activity.status
+        new_category, new_eligibility_rule = activity.category, activity.eligibility_rule
+        # REQ-F-013 서브에이전트 검수에서 발견한 회귀(Blocking) — parse_error/api_error는
+        # "다음에 다시 시도하면 성공할 수도 있는" 일시적 실패다(레이트리밋 해소, 모델 응답 안정화
+        # 등). 이런 실패가 하나라도 있었으면 아래에서 refined_from_content_hash를 갱신하지
+        # 않는다 — 갱신해버리면 raw가 그대로인 한 다음 배치의 should_skip_refinement()가 이
+        # 문서를 영원히 건너뛰어 실패가 고쳐질 기회 자체가 사라진다. no_text는 다르다 — 원문
+        # 자체에 추출할 텍스트가 없다는 뜻이라 raw가 안 바뀌면 재시도해도 결과가 같으므로,
+        # no_text만 있는 경우는 그대로 해시를 갱신해 불필요한 재시도를 막는다(기존 동작 유지).
+        had_retryable_failure = False
+
         extraction = extract_structured_fields(activity.source, raw_doc, client=client)
         if extraction.skipped_reason == "no_text":
             summary.skipped_no_text.append(activity.opportunity_id)
         elif extraction.skipped_reason == "parse_error":
             summary.skipped_parse_error.append(activity.opportunity_id)
+            had_retryable_failure = True
         elif extraction.skipped_reason == "api_error":
             summary.skipped_api_error.append(activity.opportunity_id)
+            had_retryable_failure = True
         else:
             activity_repo.apply_refinement(
                 activity.opportunity_id,
@@ -108,6 +150,12 @@ def run_refinement_batch(
                 confidence=extraction.confidence,
             )
             summary.refined += 1
+            new_organization, new_application, new_benefits = (
+                extraction.organization,
+                extraction.application,
+                extraction.benefits,
+            )
+            new_regions, new_tags, new_status = extraction.regions, extraction.tags, extraction.status
 
             # REQ-F-011 — REQ-F-008이 방금 뽑은 eligibility_description을 그 자리에서 구조화한다.
             # extraction이 스킵된 경우(no_text/parse_error/api_error)는 eligibility_description
@@ -118,6 +166,9 @@ def run_refinement_batch(
                     activity.opportunity_id, rule=eligibility_result.rule, confidence=eligibility_result.confidence
                 )
                 summary.eligibility_structured += 1
+                new_eligibility_rule = eligibility_result.rule
+            elif eligibility_result.skipped_reason in ("parse_error", "api_error"):
+                had_retryable_failure = True
 
         category_result = classify_category(activity.source, raw_doc, client=client)
         if category_result.category is not None:
@@ -125,12 +176,44 @@ def run_refinement_batch(
                 activity.opportunity_id, category=category_result.category, confidence=category_result.confidence
             )
             summary.categorized += 1
+            new_category = category_result.category
         elif category_result.skipped_reason == "no_text":
             summary.category_skipped_no_text.append(activity.opportunity_id)
         elif category_result.skipped_reason == "parse_error":
             summary.category_skipped_parse_error.append(activity.opportunity_id)
+            had_retryable_failure = True
         elif category_result.skipped_reason == "api_error":
             summary.category_skipped_api_error.append(activity.opportunity_id)
+            had_retryable_failure = True
+
+        # REQ-F-013 — 새 상태를 서명해 이전과 비교. 값이 하나라도 달라졌으면 버전을 올리고,
+        # 그대로면 버전은 유지한다. 버전 갱신은 실제로 반영된 값 기준으로 항상 최신 판단을
+        # 반영해야 하므로 had_retryable_failure와 무관하게 수행한다.
+        new_signature = build_signature(
+            organization=new_organization,
+            application=new_application,
+            benefits=new_benefits,
+            regions=new_regions,
+            tags=new_tags,
+            status=new_status,
+            category=new_category,
+            eligibility_rule=new_eligibility_rule,
+        )
+        new_version = activity.refinement_version + 1 if new_signature != old_signature else activity.refinement_version
+        if new_version != activity.refinement_version:
+            summary.version_bumped.append(activity.opportunity_id)
+
+        # `refined_from_content_hash`는 had_retryable_failure가 없을 때만 최신 raw content_hash로
+        # 갱신한다(서브에이전트 검수에서 발견한 Blocking 수정) — 일시적 실패(parse_error/
+        # api_error)가 하나라도 있었으면 해시를 그대로 두어, raw가 안 바뀐 채로도 다음 배치에서
+        # 다시 시도되게 한다. 버전 자체는(위에서 계산한 new_version) 항상 함께 반영한다 —
+        # 성공한 하위 작업이 실제로 값을 바꿨다면 그 변경만큼은 버전에 남아야 하기 때문이다.
+        if not had_retryable_failure:
+            activity_repo.apply_refinement_version(activity.opportunity_id, content_hash=raw_content_hash, version=new_version)
+        elif new_version != activity.refinement_version:
+            activity_repo.apply_refinement_version(
+                activity.opportunity_id, content_hash=activity.refined_from_content_hash, version=new_version
+            )
 
     # REQ-F-012 — 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
     # `sources` 필터는 여기 적용하지 않는다 — dedup은 정의상 서로 다른 소스를 비교해야 하는

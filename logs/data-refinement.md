@@ -270,3 +270,60 @@ REQ-F-008 산출물에 실제로 체이닝되는지, 재실행 시 idempotent한
 
 **종합**: REQ-F-013 착수 가능 판단(서브에이전트). Should-fix #1은 그대로 REQ-F-013의 요구사항
 목록에 반영해 진행한다.
+
+## 2026-09-14(계속) — REQ-F-013(버전/변경 관리) 구축
+
+같은 라운드에서 이어서 진행. 직전 통합 검증에서 REQ-F-013 스코프로 명시적으로 넘긴 "재실행 시
+raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으로 풀었다.
+
+- `src/common/refinement/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
+  마지막 정제와 같으면 세 AI 호출 전부 건너뜀), `build_signature()`(evidence/confidence를 뺀
+  "실제 값"만 비교하는 서명 — 이전과 다를 때만 버전을 올림, seed 요구 "의미 있는 변경만 새
+  버전으로"). 최초 정제(무→유)도 의미 있는 변경으로 쳐서 버전이 1(정제 전 기본값)→2로 오르는
+  것으로 설계 — `refinement_version` 1은 "아직 정제 안 된 원본 상태"를 뜻한다는 해석.
+- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `refined_from_content_hash`
+  (기본 None)/`refinement_version`(기본 1, `None`이 아닌 정수 기본값이라 `_to_dto()`에서
+  regions/tags 때와 같은 클래스의 버그를 미리 방지해 특별 처리 추가) 필드 추가.
+- `src/common/repositories/activity_repository.py`: `apply_refinement_version()` 신규 — 세
+  하위 작업(추출/분류/자격구조화)이 각각 다른 시점에 끝나는 것과 무관하게, "이번 정제 사이클이
+  끝났다"는 표시(해시+버전)를 한 곳에서 한 번에 남긴다.
+- `src/common/refinement/refinement_runner.py`: raw content_hash 비교로 스킵 여부를 먼저
+  판단하고(`skipped_unchanged` 카운터 추가), 스킵 안 한 문서는 정제 전/후 서명을 비교해
+  `refinement_version` 갱신 여부를 결정(`version_bumped` 카운터 추가). 카테고리 분류만 실패해도
+  "이번에 이 raw 기준으로 시도는 했다"는 사실은 남도록 `apply_refinement_version()`은 개별
+  하위 작업의 성공/실패와 무관하게 항상 호출.
+- `openapi.json`/`docs/api-reference.md`/SDK 재생성(13개 경로 유지, SDK 0.5.0 — 스키마에 필드만
+  추가돼 엔드포인트 수는 그대로).
+
+`pytest -q`가 277건 → 297건(versioning 14건 + repository 3건 + 배치 실행기 통합 3건)으로
+늘었다. `mypy src/` 전부 통과(88개 파일).
+
+**아직 남은 것**: REQ-F-014(품질 게이트 `publish_status`)만 남았다 — 이걸로 2단계(REQ-F-007~014
++ REQ-SE-002) 코드/테스트 레벨 구현이 전부 끝난다. 여전히 실제 raw 데이터 기준 실측 검증은
+ANTHROPIC_API_KEY 발급 후 별도 필요.
+
+**서브에이전트 검수에서 발견·수정한 것**: Blocking 1건, Should-fix 2건.
+
+- **Blocking**: `apply_refinement_version()`을 하위 작업(추출/분류/자격구조화)의 성공·실패와
+  무관하게 항상 호출해, `parse_error`/`api_error` 같은 일시적 실패가 있어도
+  `refined_from_content_hash`가 최신 raw 해시로 갱신돼버리는 문제 — raw가 그대로인 한
+  `should_skip_refinement()`가 그 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라짐을
+  재현(레이트리밋 실패 → raw 불변 → 재실행해도 영구 스킵). **수정**: 추출/자격구조화/카테고리
+  분류 중 하나라도 `parse_error`/`api_error`였으면 해시 갱신을 보류하고(값이 바뀐 다른 작업이
+  있으면 버전만 올림) 다음 배치에서 다시 시도되게 함. `no_text`(재시도해도 결과가 같음)만 기존
+  동작(해시 갱신) 유지. 재현 회귀 테스트 3건 추가(추출 자체 실패 후 복구, 카테고리만 실패 후
+  복구, no_text는 여전히 영구 스킵됨을 확인하는 대조군).
+- **Should-fix**: (1) `build_signature()`가 `tags`/`regions`/혜택 목록/자격조건 그룹·조건의
+  리스트 순서를 그대로 비교해, Claude가 같은 내용을 다른 순서로 반환하면(LLM 구조화 출력에서
+  흔함) "의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험 — 순서 무관 컬렉션을 전부 `repr()`
+  기준 정렬 후 비교하도록 수정, 기존 오도하는 테스트(순서가 다르면 서명도 달라야 한다고 잘못
+  주장하던 테스트)를 정정하고 순서 무관성 회귀 테스트 3건 추가. (2)
+  `src/common/dto/common_activity.py`가 존재하지 않는 함수명 `_refinement_signature()`를
+  언급하던 오타를 실제 함수명 `build_signature()`로 수정.
+
+`pytest -q`가 297건 → 303건(회귀 테스트 6건 추가)으로 늘었다. `mypy src/` 전부 통과(88개 파일).
+
+**재검수(같은 라운드)**: Blocking/Should-fix 전부 재현·확인 완료, 문제없음. 커버리지 보강
+권고 1건(버전 상승과 해시 갱신 보류가 같은 이터레이션에 동시에 일어나는 조합 — 실제 값이
+바뀐 하위 작업과 재시도 가능한 실패가 함께 있는 경우) 반영: 회귀 테스트 1건 추가.
+`pytest -q` 303건 → 304건. 이걸로 REQ-F-013 최종 완료.

@@ -122,6 +122,7 @@ class ActivityRepository:
     # 감싸야 한다.
     _SPECIAL_FIELDS = {
         "organization", "application", "benefits", "also_available_on", "regions", "tags", "eligibility_rule",
+        "refinement_version",  # 기본값이 None이 아니라 1이라 doc.get()의 None 결과를 그대로 못 씀(REQ-F-013)
     }
 
     @staticmethod
@@ -145,6 +146,7 @@ class ActivityRepository:
         kwargs["regions"] = list(doc.get("regions") or [])
         kwargs["tags"] = list(doc.get("tags") or [])
         kwargs["eligibility_rule"] = self._eligibility_rule_from_doc(doc.get("eligibility_rule"))
+        kwargs["refinement_version"] = doc.get("refinement_version") or 1
         # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
         # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
         return CommonActivity(**kwargs)  # type: ignore[arg-type]
@@ -215,6 +217,18 @@ class ActivityRepository:
                     "eligibility_classified_at": datetime.now(timezone.utc),
                 }
             },
+        )
+        return result.matched_count == 1
+
+    def apply_refinement_version(self, opportunity_id: str, *, content_hash: str | None, version: int) -> bool:
+        """REQ-F-013 — 이 배치 실행이 이 문서를 정제하는 데 쓴 raw `content_hash`와, 그 결과로
+        정해진 `refinement_version`을 기록한다. `apply_refinement()`/`apply_category()`/
+        `apply_eligibility_rule()`이 각자 자기 몫의 필드만 갱신하는 것과 별개로, 이 메서드는
+        "이번 정제 사이클이 끝났다"는 표시를 한 번에 남긴다 — 세 하위 작업이 각각 다른 시점에
+        끝나는 것과 무관하게 버전/해시는 한 곳에서 일관되게 관리하기 위함."""
+        result = self._collection.update_one(
+            {"opportunity_id": opportunity_id},
+            {"$set": {"refined_from_content_hash": content_hash, "refinement_version": version}},
         )
         return result.matched_count == 1
 

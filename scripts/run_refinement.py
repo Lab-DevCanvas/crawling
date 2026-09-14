@@ -11,9 +11,10 @@ Infisical)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient` 생�
 호출 시점에 인증 에러가 난다(2026-09-12 기준 아직 키 미발급 — 발급 후 이 스크립트로 최초 실행/
 검증 필요, `logs/data-refinement.md` 참고).
 
-cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다(REQ-F-013 버전 관리, REQ-F-014
-품질 게이트가 없는 지금은 매번 재실행하면 같은 문서를 다시 덮어쓸 뿐이라 자동 스케줄링의 이점이
-크지 않다).
+cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다. REQ-F-013(버전/변경 관리)
+도입으로 raw가 안 바뀐 문서는 재실행해도 AI를 다시 호출하지 않지만(비용 낭비 방지),
+REQ-F-014(품질 게이트)가 아직 없어 재정제 결과를 자동으로 공개/비공개 전환하는 흐름은
+없다 — 그래서 여전히 자동 스케줄링보다는 필요할 때 수동 실행을 권장한다.
 """
 
 import sys
@@ -59,6 +60,14 @@ def main() -> None:
             f"[run_refinement] 카테고리 분류(REQ-F-010) 실패로 건너뜀: {category_failures}건 "
             f"(텍스트없음 {len(summary.category_skipped_no_text)}, 파싱실패 {len(summary.category_skipped_parse_error)}, "
             f"API실패 {len(summary.category_skipped_api_error)})"
+        )
+    if summary.skipped_unchanged:
+        print(
+            f"[run_refinement] raw가 안 바뀌어 재추출 생략(REQ-F-013): {len(summary.skipped_unchanged)}건"
+        )
+    if summary.version_bumped:
+        print(
+            f"[run_refinement] 정제 결과가 의미 있게 바뀌어 버전이 오름(REQ-F-013): {len(summary.version_bumped)}건"
         )
 
 

@@ -62,6 +62,22 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 "이중 트랙" 자격조건을 실제로 얼마나 자주 만나는지, AI가 이런 경우 `manual_checks`로 잘
 떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/common/refinement/eligibility.py`
 모듈 docstring 참고).
+
+## `refined_from_content_hash`/`refinement_version` (REQ-F-013)
+
+정제 배치(`refinement_runner.py`)를 반복 실행(하루 2회 등)할 때, raw 원문이 안 바뀌었으면
+구조화 추출·카테고리 분류·자격 구조화를 다시 하지 않는다 — 통합 검증에서 재실행할 때마다
+매번 전체 AI 호출을 반복하는 낭비가 실제로 확인돼(`logs/data-refinement.md` "2026-09-14"
+참고) 추가했다. `refined_from_content_hash`는 이 문서를 마지막으로 성공적으로 정제했을 때의
+raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — 다음 배치가 현재 raw의
+`content_hash`와 비교해 같으면 세 AI 호출을 전부 건너뛴다(REQ-F-008/010/011은 같은 raw 텍스트를
+입력으로 쓰므로 하나의 해시로 셋을 함께 게이팅한다).
+
+`refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다(seed 요구 "의미 있는 변경만
+새 버전으로") — evidence 문구나 confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
+`build_signature()`(`src/common/refinement/versioning.py`)가 비교하는 "실제 값"(기관명,
+지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
+올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
 """
 
 from dataclasses import dataclass, field
@@ -189,3 +205,6 @@ class CommonActivity:
     merged_into: str | None = None
     merge_confidence: float | None = None
     merged_at: datetime | None = None
+    # REQ-F-013 — 위 클래스 docstring "refined_from_content_hash/refinement_version" 절 참고.
+    refined_from_content_hash: str | None = None
+    refinement_version: int = 1

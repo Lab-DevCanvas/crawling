@@ -458,3 +458,36 @@ def test_category_audit_fields_default_to_none_before_reclassification(db):
 
     assert dto.category_confidence is None
     assert dto.category_classified_at is None
+
+
+def test_refinement_version_defaults_to_one_before_any_refinement(db):
+    """REQ-F-013 — refinement_version은 다른 정제 필드와 달리 기본값이 None이 아니라 1이다
+    (아직 채워진 적 없는 문서라도 doc.get()이 None을 돌려주면 dataclass의 default_factory가
+    아니라 default=1이 정확히 적용돼야 한다 — regions/tags에서 겪었던 것과 같은 클래스의 버그를
+    미리 막기 위한 회귀 테스트)."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+
+    assert dto.refinement_version == 1
+    assert dto.refined_from_content_hash is None
+
+
+def test_apply_refinement_version_updates_hash_and_version(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+
+    updated = repo.apply_refinement_version(opportunity_id, content_hash="sha256:abc", version=2)
+
+    assert updated is True
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.refined_from_content_hash == "sha256:abc"
+    assert dto.refinement_version == 2
+
+
+def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    assert repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1) is False

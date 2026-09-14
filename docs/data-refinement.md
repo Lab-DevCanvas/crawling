@@ -163,7 +163,22 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
 - `GET /activities`는 기본적으로 병합된(흡수된) 문서를 숨긴다 — `include_merged=true` 파라미터로
   전체를 볼 수 있다(운영자용). `POST /activities/{activity_id}/unmerge`로 병합을 원복한다.
 
-## `refinement_runner.py` — REQ-F-008/009/010/011/012 배치 실행
+## `versioning.py` — REQ-F-013 버전/변경 관리
+
+두 가지를 담당한다:
+
+- **`should_skip_refinement()`**: raw `content_hash`(`RawRepository._content_hash()`)가 마지막
+  정제 시점과 같으면 그 문서의 구조화 추출/카테고리 분류/자격 구조화를 전부 건너뛴다 — 셋 다
+  같은 raw 텍스트를 입력으로 쓰므로 하나의 해시로 함께 게이팅한다. 어느 한쪽이라도 값이
+  없으면(최초 정제, 또는 raw에 아직 content_hash가 없는 경우) 항상 시도한다 — "모르면 하던
+  대로"가 안전한 기본값(0단계 `SourceConfigRepository.is_enabled()`와 같은 원칙).
+- **`build_signature()`**: 정제 결과의 "실제 값"만 담은 비교용 서명 — evidence 문구/confidence
+  숫자/타임스탬프는 뺀다. 이전 서명과 다를 때만 `CommonActivity.refinement_version`을 올린다
+  (seed 요구 "의미 있는 변경만 새 버전으로"). **최초 정제(무→유)도 "의미 있는 변경"으로 쳐서
+  버전이 1→2로 오른다** — `refinement_version`의 기본값 1은 "아직 정제 안 된 원본 상태"를
+  뜻하고, 실제 정제 결과가 생긴 시점부터 버전이 의미를 갖기 시작한다는 해석.
+
+## `refinement_runner.py` — REQ-F-008/009/010/011/012/013 배치 실행
 
 `run_refinement_batch(db, sources=None, client=None, dedup_threshold=None) -> RefinementBatchSummary`가
 `common_activities`의 문서를 순회하며 대응 raw 문서를 찾아 구조화 추출·정규화·카테고리화·자격
@@ -188,16 +203,30 @@ per-document 루프가 전부 끝난 뒤, REQ-F-012(중복 제거)를 별도 단
 단계는 `sources` 필터의 영향을 받지 않는다** — dedup은 정의상 서로 다른 소스를 비교해야 하는
 작업이라, 루프에서 특정 소스만 재처리했더라도 항상 전체 문서를 대상으로 병합을 판단한다.
 
-**알려진 한계(REQ-F-013으로 넘김)**: 이 배치를 반복 실행하면(하루 2회 등) 이미 정제된 문서도
-raw가 안 바뀌었는지 확인하지 않고 매번 다시 전체 AI 호출(추출+분류+자격구조화)을 한다 —
-`refined_at`/`category_classified_at`/`eligibility_classified_at` 필드가 이미 있지만 이
-러너가 참조하지 않는다(통합 검증에서 실제 재실행으로 확인됨: 병합돼 숨겨진 문서만 재처리를
-피하고, 나머지 대다수는 매번 재호출됨). REQ-F-013(버전/변경 diff 엔진)이 "raw content_hash가
-안 바뀌었으면 재추출 생략"을 구현할 때 이 문제를 함께 풀어야 한다.
+**REQ-F-013 통합**: raw `content_hash`가 안 바뀐 문서는 `skipped_unchanged`로 표시하고
+per-document 루프의 나머지(추출/분류/자격구조화)를 전부 건너뛴다 — 통합 검증에서 재실행할 때
+raw 불변 문서까지 매번 재호출하던 낭비가 실제로 확인돼(`logs/data-refinement.md` "2026-09-14"
+참고) 이번에 해소했다. 건너뛰지 않은 문서는 이번 정제 전/후 상태를 `build_signature()`로 비교해
+`refinement_version`을 올릴지 정한다.
+
+**`refined_from_content_hash` 갱신은 일시적 실패(`parse_error`/`api_error`) 여부에 따라
+갈린다** — 처음 구현했을 때는 하위 작업 성공/실패와 무관하게 항상 최신 raw content_hash로
+갱신했는데, 그러면 레이트리밋 같은 일시적 오류 한 번만 나도 raw가 안 바뀌는 한
+`should_skip_refinement()`가 그 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라지는
+Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추출/자격구조화/카테고리 분류 중
+하나라도 `parse_error`/`api_error`로 실패했으면 해시 갱신을 보류(값이 바뀐 다른 작업이 있어
+버전만 올려야 하면 버전은 올리되 해시는 이전 값 유지)해 다음 배치에서 다시 시도되게 한다.
+`no_text`(원문 자체에 추출할 텍스트가 없음 — raw가 안 바뀌면 재시도해도 결과가 같음)만은
+그대로 해시를 갱신해 의미 없는 재시도를 막는다.
+
+**서명의 리스트/순서 무관성**: `tags`/`regions`/혜택 목록/자격조건 그룹·조건은 Claude가 같은
+내용을 다른 순서로 반환할 수 있어(LLM 구조화 출력에서 흔함), 처음엔 원본 순서 그대로 비교해
+"의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험이 있었다(서브에이전트 검수 지적). 지금은
+순서가 의미를 갖지 않는 컬렉션은 전부 정렬(`repr()` 기준, 값 타입이 섞여도 안전) 후 비교한다.
 
 ## 아직 구현되지 않음
 
-- REQ-F-013(버전/변경 diff 엔진), REQ-F-014(품질 게이트 `publish_status`).
+- REQ-F-014(품질 게이트 `publish_status`).
 - `eligibility_description`(REQ-F-008이 추출하는 자연어 서술) 자체는 여전히 `CommonActivity`에
   영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
   `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).

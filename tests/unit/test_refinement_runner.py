@@ -324,6 +324,174 @@ def test_no_merge_below_similarity_threshold(db):
     assert summary.merged == 0
 
 
+# ── REQ-F-013(버전/변경 관리) ─────────────────────────────────────────────
+
+
+def test_second_run_with_unchanged_raw_skips_ai_calls_entirely(db):
+    """raw content_hash가 안 바뀌었으면 두 번째 배치 실행에서 AI 호출 자체를 안 해야 한다 —
+    통합 검증에서 발견된 재처리 낭비 문제의 핵심 회귀 테스트."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    first = run_refinement_batch(db, client=client)
+    assert first.refined == 1
+    assert first.skipped_unchanged == []
+    call_count_after_first = client.extract_structured.call_count
+
+    second = run_refinement_batch(db, client=client)
+
+    assert second.skipped_unchanged == ["bokjiro:1"]
+    assert second.refined == 0
+    assert second.categorized == 0
+    assert client.extract_structured.call_count == call_count_after_first  # 추가 호출 없음
+
+
+def test_changed_raw_content_triggers_reextraction_even_after_first_run(db):
+    """raw 내용이 실제로 바뀌면(재수집으로 content_hash가 달라지면) 다시 정제를 시도해야 한다."""
+    _seed_bokjiro_activity(db, service_id="1", target_detail="만 12세 이하")
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+    run_refinement_batch(db, client=client)
+
+    # raw 내용이 바뀜(재수집 시나리오) — content_hash가 달라진다
+    raw_repo = RawRepository(db, "bokjiro")
+    raw_repo.upsert_one({"service_id": "1", "title": "제목", "target_detail": "만 15세 이하로 변경됨"})
+
+    second = run_refinement_batch(db, client=client)
+
+    assert second.skipped_unchanged == []
+    assert second.refined == 1
+
+
+def test_version_bumps_only_when_signature_actually_changes(db):
+    """첫 정제(무→유)는 버전을 올리고, 같은 raw로 재실행하면(스킵되므로) 버전이 그대로고,
+    raw가 바뀌었지만 정제 결과가 실질적으로 같으면(예: 다른 원문 표현이지만 같은 기관명) 버전을
+    또 올리지 않아야 한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+    happy_with_org = {**_HAPPY_EXTRACTION, "organization": {"name": "성평등가족부", "evidence": "e"}}
+    client = _client_with_fixed_responses(extraction_data=happy_with_org, category_data=_HAPPY_CATEGORY)
+
+    first = run_refinement_batch(db, client=client)
+    version_after_first = ActivityRepository(db).find_many_typed()[0][0].refinement_version
+    assert first.version_bumped == ["bokjiro:1"]  # 무 -> 유는 의미 있는 변경
+
+    # raw가 바뀌었지만(재수집) 정제 결과는 실질적으로 동일(같은 기관명) — 버전이 또 오르면 안 됨
+    raw_repo = RawRepository(db, "bokjiro")
+    raw_repo.upsert_one({"service_id": "1", "title": "제목", "target_detail": "표현만 다른 같은 내용"})
+    second = run_refinement_batch(db, client=client)
+
+    assert second.skipped_unchanged == []  # raw는 바뀌어서 재시도는 함
+    assert second.version_bumped == []  # 하지만 결과가 같아 버전은 안 오름
+    version_after_second = ActivityRepository(db).find_many_typed()[0][0].refinement_version
+    assert version_after_second == version_after_first
+
+
+def test_retryable_failure_does_not_get_permanently_skipped_on_next_run(db):
+    """서브에이전트 검수에서 재현된 회귀(Blocking) — parse_error/api_error 같은 일시적 실패가
+    있어도 refined_from_content_hash를 최신으로 갱신해버리면, raw가 그대로인 한
+    should_skip_refinement()가 이 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라졌다.
+    이제는 raw가 안 바뀐 채로도 다음 배치에서 다시 시도돼야 한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+    failing_client = MagicMock()
+    failing_client.extract_structured.side_effect = RefinementAIError("simulated transient failure")
+
+    first = run_refinement_batch(db, client=failing_client)
+    assert first.skipped_api_error == ["bokjiro:1"]
+    assert first.refined == 0
+
+    # raw는 그대로 안 바뀜 — 하지만 이번엔 정상 응답하는 클라이언트로 재실행(레이트리밋이
+    # 풀렸다고 가정)
+    recovered_client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    second = run_refinement_batch(db, client=recovered_client)
+
+    assert second.skipped_unchanged == []  # 영구 스킵되지 않고 다시 시도됨
+    assert second.refined == 1
+
+
+def test_category_only_retryable_failure_does_not_block_next_run(db):
+    """구조화 추출은 성공하고 카테고리 분류만 API 에러로 실패한 경우도 다음 배치에서 카테고리
+    분류가 다시 시도돼야 한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+
+    def _extract_structured_failing_category(*, tool_name, **_kwargs):
+        if tool_name == "classify_category":
+            raise RefinementAIError("simulated category failure")
+        return StructuredExtractionResult(data=_HAPPY_EXTRACTION, model="m", stop_reason="tool_use")
+
+    failing_client = MagicMock()
+    failing_client.extract_structured.side_effect = _extract_structured_failing_category
+
+    first = run_refinement_batch(db, client=failing_client)
+    assert first.refined == 1
+    assert first.category_skipped_api_error == ["bokjiro:1"]
+
+    recovered_client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+    second = run_refinement_batch(db, client=recovered_client)
+
+    assert second.skipped_unchanged == []  # extraction까지 통째로 다시 스킵되면 안 됨
+    assert second.categorized == 1  # 카테고리 분류가 이번엔 성공함
+
+
+def test_version_bumps_while_hash_stays_unset_when_a_retryable_failure_coexists_with_a_real_change(db):
+    """재검수에서 커버리지 보강으로 권고된 시나리오 — 같은 이터레이션 안에서 (1) 실제 값이
+    바뀌어 refinement_version이 올라야 하는 하위 작업과 (2) api_error로 실패해 재시도가
+    필요한 다른 하위 작업이 동시에 있을 때, 두 개념(버전 상승 vs 해시 갱신 보류)이 서로
+    간섭하지 않고 독립적으로 정확히 적용되는지 확인한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+    extraction_with_org_and_eligibility = {
+        **_HAPPY_EXTRACTION,
+        "organization": {"name": "성평등가족부", "evidence": "e"},  # None -> 값: 실제 변경
+        "eligibility_description": "만 19~39세",  # structure_eligibility 호출을 유도
+    }
+
+    def _extract_structured(*, tool_name, **_kwargs):
+        if tool_name == "structure_eligibility":
+            raise RefinementAIError("simulated eligibility failure")  # 재시도 가능한 실패
+        if tool_name == "classify_category":
+            return StructuredExtractionResult(data=_HAPPY_CATEGORY, model="m", stop_reason="tool_use")
+        return StructuredExtractionResult(data=extraction_with_org_and_eligibility, model="m", stop_reason="tool_use")
+
+    client = MagicMock()
+    client.extract_structured.side_effect = _extract_structured
+
+    run_refinement_batch(db, client=client)
+
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.refinement_version == 2  # organization이 None -> 값으로 바뀐 건 실제 변경
+    assert dto.refined_from_content_hash is None  # eligibility가 재시도 가능한 실패라 해시는 안 남음
+    assert dto.organization is not None and dto.organization.name == "성평등가족부"  # 성공한 부분은 정상 반영됨
+
+
+def test_no_text_failure_still_updates_hash_to_avoid_pointless_retries(db):
+    """no_text는 raw 자체에 추출할 텍스트가 없다는 뜻이라, raw가 안 바뀌면 재시도해도 결과가
+    같다 — 이 경우까지 재시도 대상으로 남기면 매번 의미 없는 재호출을 반복하게 되므로, 기존
+    동작(해시 갱신 → 다음엔 skipped_unchanged)을 유지해야 한다."""
+    empty_doc = {"service_id": "1", "title": None, "target_detail": None}
+    RawRepository(db, "bokjiro").upsert_one(empty_doc)
+    ActivityRepository(db).upsert_one(
+        {
+            "title": None,
+            "source": "bokjiro",
+            "source_native_id": "1",
+            "category": "youth-policy",
+            "detail_url": None,
+            "summary": None,
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": None,
+            "raw_period_text": None,
+        }
+    )
+    client = MagicMock()
+
+    first = run_refinement_batch(db, client=client)
+    assert first.skipped_no_text == ["bokjiro:1"]
+
+    second = run_refinement_batch(db, client=client)
+
+    assert second.skipped_unchanged == ["bokjiro:1"]  # no_text는 그대로 영구 스킵(의도된 동작)
+
+
 def test_empty_database_returns_zeroed_summary(db):
     client = MagicMock()
 
