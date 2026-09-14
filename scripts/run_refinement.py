@@ -49,6 +49,17 @@ def main() -> None:
         print(f"[run_refinement] AI 응답 파싱 실패로 건너뜀(REVIEW_REQUIRED 후보): {len(summary.skipped_parse_error)}건")
     if summary.skipped_api_error:
         print(f"[run_refinement] Claude API 호출 자체가 실패해 건너뜀(재시도 대상): {len(summary.skipped_api_error)}건")
+    category_failures = (
+        len(summary.category_skipped_no_text)
+        + len(summary.category_skipped_parse_error)
+        + len(summary.category_skipped_api_error)
+    )
+    if category_failures:
+        print(
+            f"[run_refinement] 카테고리 분류(REQ-F-010) 실패로 건너뜀: {category_failures}건 "
+            f"(텍스트없음 {len(summary.category_skipped_no_text)}, 파싱실패 {len(summary.category_skipped_parse_error)}, "
+            f"API실패 {len(summary.category_skipped_api_error)})"
+        )
 
 
 if __name__ == "__main__":

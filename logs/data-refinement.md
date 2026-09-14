@@ -240,3 +240,33 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 **아직 남은 것**: 지금까지와 마찬가지로 실제 raw 데이터 기준 실측 검증은 ANTHROPIC_API_KEY
 발급 후 별도 필요(단, dedup 자체는 결정론적 로직이라 API 키 없이도 실제 raw 데이터로 검증
 가능 — 아직 실행 안 함). REQ-F-013(버전 관리)/REQ-F-014(품질 게이트)는 아직 착수 전.
+
+## 2026-09-14 — REQ-F-013 착수 전 통합 검증 + Should-fix 1건 수정
+
+REQ-F-007~012가 각각 배치별로는 검수됐지만, "전체 파이프라인이 하나로 이어져 실제로 동작하는가"
+를 통합 관점에서 마지막으로 점검했다(서브에이전트, mongomock + 모킹 클라이언트로 다중 소스
+8건을 직접 구성해 `run_refinement_batch()`를 실제로 두 번 연속 실행).
+
+**Blocking 없음** — REQ-F-008의 organization이 REQ-F-012 기관충돌검사에 실제로 쓰이는지,
+REQ-F-008의 eligibility_description이 REQ-F-011에 실제로 전달되는지, REQ-F-009 금액 정규화가
+REQ-F-008 산출물에 실제로 체이닝되는지, 재실행 시 idempotent한지, 부분 실패 카운터 합이
+실제 처리 결과와 정확히 맞아떨어지는지 전부 실행으로 확인됨.
+
+**Should-fix 2건 발견**:
+1. **재실행 시 이미 정제된 문서도 raw 변경 여부와 무관하게 매번 전체 AI 호출을 다시 한다** —
+   `refined_at`/`category_classified_at`/`eligibility_classified_at`가 이미 있는데도 러너가
+   전혀 참조하지 않음(직접 재현: 병합돼 숨겨진 문서만 재처리를 피하고 나머지 대다수는 매번
+   재호출됨). **수정하지 않고 REQ-F-013(버전/변경 diff 엔진) 스코프로 명시적으로 넘김** —
+   "raw content_hash가 안 바뀌었으면 재추출 생략"이 정확히 REQ-F-013이 풀어야 할 문제이기
+   때문(대응 문서에 한계로 기록해둠).
+2. **REQ-F-010(카테고리 분류) 실패가 전혀 집계되지 않음** — `classify_category()`도
+   `no_text`/`parse_error`/`api_error`를 반환하지만 러너는 `categorized`에 안 들어가는 것 외엔
+   기록을 안 남겼다(REQ-F-008 실패는 4종 카운터로 상세 추적되는 것과 비대칭). **즉시 수정**:
+   `RefinementBatchSummary`에 `category_skipped_no_text`/`category_skipped_parse_error`/
+   `category_skipped_api_error` 3종 추가, `scripts/run_refinement.py` 출력에도 반영. 재현
+   회귀 테스트 1건 추가(구조화 추출은 성공, 카테고리 분류만 API 에러로 실패하는 시나리오).
+
+`pytest -q`가 276건 → 277건으로 늘었다. `mypy src/` 전부 통과(87개 파일).
+
+**종합**: REQ-F-013 착수 가능 판단(서브에이전트). Should-fix #1은 그대로 REQ-F-013의 요구사항
+목록에 반영해 진행한다.

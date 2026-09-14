@@ -50,9 +50,16 @@ class RefinementBatchSummary:
     eligibility_structured: int = 0  # REQ-F-011 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
     merged: int = 0  # REQ-F-012 결과가 실제로 반영된(병합된) 복제본 문서 수
     skipped_no_raw: list[str] = field(default_factory=list)  # 대응 raw 문서를 못 찾은 opportunity_id
-    skipped_no_text: list[str] = field(default_factory=list)  # 정제할 자유 서술 텍스트가 없던 opportunity_id
-    skipped_parse_error: list[str] = field(default_factory=list)  # AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
-    skipped_api_error: list[str] = field(default_factory=list)  # Claude API 호출 자체가 실패(레이트리밋 등) — 재시도 대상
+    skipped_no_text: list[str] = field(default_factory=list)  # 정제할 자유 서술 텍스트가 없던 opportunity_id(REQ-F-008)
+    skipped_parse_error: list[str] = field(default_factory=list)  # AI 응답 파싱 실패(REQ-F-008, REVIEW_REQUIRED 대상)
+    skipped_api_error: list[str] = field(default_factory=list)  # Claude API 호출 자체가 실패(REQ-F-008, 레이트리밋 등) — 재시도 대상
+    # REQ-F-010(카테고리 분류) 실패 사유 — 통합 검증에서 이 셋이 위 REQ-F-008 실패 카운터와
+    # 달리 전혀 집계되지 않아 운영 모니터링에 사각지대가 있음을 지적받아 추가(같은 이름의
+    # skipped_reason을 재사용하지만 REQ-F-008/010은 독립적으로 실패할 수 있어 별도 리스트로 둠 —
+    # 예: 구조화 추출은 성공했는데 카테고리 분류만 레이트리밋에 걸릴 수 있음).
+    category_skipped_no_text: list[str] = field(default_factory=list)
+    category_skipped_parse_error: list[str] = field(default_factory=list)
+    category_skipped_api_error: list[str] = field(default_factory=list)
 
 
 def run_refinement_batch(
@@ -118,6 +125,12 @@ def run_refinement_batch(
                 activity.opportunity_id, category=category_result.category, confidence=category_result.confidence
             )
             summary.categorized += 1
+        elif category_result.skipped_reason == "no_text":
+            summary.category_skipped_no_text.append(activity.opportunity_id)
+        elif category_result.skipped_reason == "parse_error":
+            summary.category_skipped_parse_error.append(activity.opportunity_id)
+        elif category_result.skipped_reason == "api_error":
+            summary.category_skipped_api_error.append(activity.opportunity_id)
 
     # REQ-F-012 — 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
     # `sources` 필터는 여기 적용하지 않는다 — dedup은 정의상 서로 다른 소스를 비교해야 하는

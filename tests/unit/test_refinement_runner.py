@@ -117,6 +117,30 @@ def test_happy_path_applies_refinement_and_category_to_matching_document(db):
     assert dto.category_confidence == 0.95
 
 
+def test_category_classification_failures_are_tracked_independently_of_extraction(db):
+    """통합 검증에서 발견한 회귀 — REQ-F-008(구조화 추출)은 실패 사유가 4종 카운터로 상세히
+    추적되는데, REQ-F-010(카테고리 분류)은 실패해도 "categorized에 안 들어감"으로만 나타나고
+    사유별 집계가 없었다. 구조화 추출은 성공하고 카테고리 분류만 API 에러로 실패하는 경우를
+    재현해 각 실패 사유가 독립적으로 정확히 집계되는지 확인한다."""
+    _seed_bokjiro_activity(db, service_id="1")
+
+    def _extract_structured(*, tool_name, **_kwargs):
+        if tool_name == "classify_category":
+            raise RefinementAIError("simulated category API failure")
+        return StructuredExtractionResult(data=_HAPPY_EXTRACTION, model="m", stop_reason="tool_use")
+
+    client = MagicMock()
+    client.extract_structured.side_effect = _extract_structured
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.refined == 1  # 구조화 추출은 성공
+    assert summary.categorized == 0  # 카테고리 분류는 실패
+    assert summary.category_skipped_api_error == ["bokjiro:1"]
+    assert summary.category_skipped_no_text == []
+    assert summary.category_skipped_parse_error == []
+
+
 def test_eligibility_description_is_structured_and_applied_in_the_same_pass(db):
     """REQ-F-011 — REQ-F-008이 뽑은 eligibility_description을 같은 배치에서 바로 구조화해
     eligibility_rule에 반영해야 한다."""
