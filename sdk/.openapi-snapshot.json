@@ -365,6 +365,18 @@
             "description": "정제 결과가 마지막으로 계산된 시각(UTC)",
             "title": "Refined At"
           },
+          "refined_from_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀",
+            "title": "Refined From Content Hash"
+          },
           "refinement_confidence": {
             "anyOf": [
               {
@@ -376,6 +388,12 @@
             ],
             "description": "정제 결과 전체 신뢰도(0~1)",
             "title": "Refinement Confidence"
+          },
+          "refinement_version": {
+            "default": 1,
+            "description": "정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013)",
+            "title": "Refinement Version",
+            "type": "integer"
           },
           "regions": {
             "description": "표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE)",
