@@ -31,6 +31,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
+| [`metrics.md`](./metrics.md) | 서비스 지표(KPI) 측정 API(`GET /metrics/summary`) — 카테고리/기간상태/출처별 건수, 정제 진행률, 중복 병합 건수 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [`dashboard.md`](./dashboard.md) | 운영 대시보드 API(`GET /dashboard/sources`) — 소스별 상태 집계 응답 구조 |
 

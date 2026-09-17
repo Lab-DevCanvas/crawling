@@ -1661,6 +1661,29 @@
         ]
       }
     },
+    "/metrics/summary": {
+      "get": {
+        "operationId": "get_metrics_summary_metrics_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Metrics Summary Metrics Summary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Metrics Summary",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
     "/raw/{source}": {
       "get": {
         "operationId": "list_raw_items_raw__source__get",
