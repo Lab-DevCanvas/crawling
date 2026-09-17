@@ -340,6 +340,20 @@
             "title": "Period Status",
             "type": "string"
           },
+          "publish_status": {
+            "default": "PUBLISHED",
+            "description": "PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED.",
+            "title": "Publish Status",
+            "type": "string"
+          },
+          "quality_issues": {
+            "description": "publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Quality Issues",
+            "type": "array"
+          },
           "raw_period_text": {
             "anyOf": [
               {
@@ -714,6 +728,22 @@
         "title": "CrossSourceRef",
         "type": "object"
       },
+      "DashboardSourcesResponse": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceDashboardSummary"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "DashboardSourcesResponse",
+        "type": "object"
+      },
       "EligibilityCondition": {
         "description": "`src/common/dto/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011).",
         "properties": {
@@ -911,6 +941,29 @@
         "title": "RawSource",
         "type": "string"
       },
+      "RawVersionListResponse": {
+        "description": "`GET /raw/{source}/{native_id}/versions` 응답 — REQ-F-028 롤백 대상 후보 목록.\n\n`versions`는 과거(교체된) 버전만 오래된 순으로 담는다(현재 최신 버전은 별도로\n`GET /raw/{source}/{native_id}`로 조회 — 두 컬렉션을 합쳐야 전체 히스토리가 된다는\nRawRepository의 설계를 API 응답에도 그대로 반영, docs/mongodb-schema.md 참고).",
+        "properties": {
+          "native_id": {
+            "title": "Native Id",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "native_id",
+          "versions"
+        ],
+        "title": "RawVersionListResponse",
+        "type": "object"
+      },
       "SourceConfigCreate": {
         "description": "PUT 요청 바디 — 등록·수정 공통. `policy_status`/`enabled`는 여기 없다: 별도 승인/활성화\n엔드포인트로만 바꿀 수 있다(REQ-F-001 \"정책 확인 상태가 APPROVED가 아니면 enabled=true로\n변경하지 못한다\" 규칙을 API 계약 수준에서 강제하기 위함 — 이 바디로는 우회할 방법이 없다).",
         "properties": {
@@ -1030,6 +1083,75 @@
         "title": "SourceConfigRead",
         "type": "object"
       },
+      "SourceDashboardSummary": {
+        "properties": {
+          "common_count": {
+            "description": "common_activities에서 source가 이 소스인 문서 수(병합된 복제본 포함)",
+            "title": "Common Count",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "SourceConfigRepository.is_enabled() 결과 — source_configs에 레코드가 없으면 true(기존 원칙)",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "last_collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "raw_<source>에서 last_seen_at 최댓값 — 문서가 없으면 null",
+            "title": "Last Collected At"
+          },
+          "last_crawl_job_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "이 소스가 포함된(source가 이 소스명이거나 'all') 가장 최근 crawl job의 상태 — 없으면 null",
+            "title": "Last Crawl Job Status"
+          },
+          "policy_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SourceConfig가 있으면 그 policy_status, 없으면 null",
+            "title": "Policy Status"
+          },
+          "raw_count": {
+            "description": "raw_<source> 컬렉션 문서 수",
+            "title": "Raw Count",
+            "type": "integer"
+          },
+          "source": {
+            "description": "소스명(SOURCE_REGISTRY 키, 예: 'linkareer')",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "enabled",
+          "raw_count",
+          "common_count"
+        ],
+        "title": "SourceDashboardSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1145,6 +1267,18 @@
               "default": false,
               "description": "REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임).",
               "title": "Include Merged",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다.",
+            "in": "query",
+            "name": "include_unpublished",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다.",
+              "title": "Include Unpublished",
               "type": "boolean"
             }
           },
@@ -1508,6 +1642,28 @@
         ]
       }
     },
+    "/dashboard/sources": {
+      "get": {
+        "description": "등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(REQ-F-026 \"소스별 상태를 한눈에 보는\n운영 대시보드\").",
+        "operationId": "get_dashboard_sources_dashboard_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSourcesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Dashboard Sources",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -1528,6 +1684,29 @@
         "summary": "Health",
         "tags": [
           "meta"
+        ]
+      }
+    },
+    "/metrics/summary": {
+      "get": {
+        "operationId": "get_metrics_summary_metrics_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Metrics Summary Metrics Summary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Metrics Summary",
+        "tags": [
+          "metrics"
         ]
       }
     },
@@ -1704,6 +1883,130 @@
           }
         },
         "summary": "Get Raw Item",
+        "tags": [
+          "raw"
+        ]
+      }
+    },
+    "/raw/{source}/{native_id}/restore/{version}": {
+      "post": {
+        "description": "REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)\n상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.\nrestore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.\n\n**주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —\n다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다\n(docs/mongodb-schema.md 참고).",
+        "operationId": "restore_raw_item_version_raw__source___native_id__restore__version__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Raw Item Version",
+        "tags": [
+          "raw"
+        ]
+      }
+    },
+    "/raw/{source}/{native_id}/versions": {
+      "get": {
+        "description": "REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신\n버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를\n골라 아래 restore 엔드포인트를 호출한다.",
+        "operationId": "list_raw_item_versions_raw__source___native_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawVersionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Raw Item Versions",
         "tags": [
           "raw"
         ]
