@@ -517,6 +517,7 @@ Update Policy Status
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
+| `processing_version` | `integer` | 아니오 | 이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전(REQ-DA-001) — 정제 배치 결과 버전인 refinement_version과는 다른 축. |
 | `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
 | `quality_issues` | array of `string` | 아니오 | publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
@@ -525,6 +526,7 @@ Update Policy Status
 | `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
 | `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013) |
 | `regions` | array of `string` | 아니오 | 표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE) |
+| `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). src/common/dto/common_activity.py의 'schema_version/processing_version' 설명 참고. |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
 | `status` | `string` 또는 `null` | 아니오 | OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축 |

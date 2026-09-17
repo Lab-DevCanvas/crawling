@@ -95,6 +95,31 @@ raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — �
 `build_signature()`(`src/common/refinement/versioning.py`)가 비교하는 "실제 값"(기관명,
 지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
 올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
+
+## `schema_version`/`processing_version` (REQ-DA-001)
+
+Opportunity 표준 스키마·저장 요구사항(REQ-DA-001)의 처리 규칙 3 "updated_at, schema_version,
+processing_version을 필수 저장한다"에 대응한다. `updated_at` 자체는 이 저장소에서 별도 필드를
+새로 만들지 않는다 — `last_seen_at`이 이미 "이 문서가 가장 최근에 (재)기록된 시각"이라는 동일한
+의미로 매 upsert마다 갱신되는 필드이기 때문에(위 클래스 필드 설명 참고), 같은 개념을 두 이름으로
+중복 저장하지 않는다는 이 저장소의 원칙(`docs/mongodb-schema.md` 참고)을 따른다.
+
+`schema_version`/`processing_version`은 반대로 이 저장소에 없던 개념이라 새로 추가했다:
+
+- `schema_version`: 이 문서가 `CommonActivity` dataclass의 **몇 번째 구조 버전**으로 저장됐는지
+  (필드 집합이 호환되지 않게 바뀌면 이 값을 올린다 — 지금까지는 필드 추가만 있었고 항상 하위호환
+  기본값을 뒀으므로 1에서 아직 오르지 않았다). 마이그레이션 스크립트가 "이 문서가 구버전 구조라
+  변환이 필요한지"를 이 값 하나로 판단할 수 있게 하기 위함.
+- `processing_version`: 이 문서를 만든 **수집·정규화 파이프라인**(`normalize.py`의
+  `normalize_item()`)의 버전. `refinement_version`(REQ-F-013, 정제 배치의 결과 버전)과는 다른
+  축이다 — `processing_version`은 0단계 수집·정규화 로직 자체가 바뀌었을 때(예: 정규화 매핑
+  규칙 변경) 이 문서가 그 변경 이전/이후 어느 로직으로 만들어졌는지 구분하는 용도다.
+
+두 값 모두 `ActivityRepository.upsert_one()`이 `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION`
+상수로 **매 upsert마다** 덮어써 채운다(신규 저장뿐 아니라 재수집 갱신 때도) — "필수 저장"을
+문서 하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다(opportunity_id/last_seen_at과 동일한
+패턴). 기본값 1 — REQ-F-013의 `refinement_version`과 마찬가지로 아직 채워진 적 없는(레거시)
+문서를 typed 조회하면 1로 채워진다(`ActivityRepository._to_dto()`).
 """
 
 from dataclasses import dataclass, field
@@ -228,3 +253,6 @@ class CommonActivity:
     # REQ-F-014 — 위 클래스 docstring "publish_status/quality_issues" 절 참고.
     publish_status: str = "PUBLISHED"
     quality_issues: list[str] = field(default_factory=list)
+    # REQ-DA-001 — 위 클래스 docstring "schema_version/processing_version" 절 참고.
+    schema_version: int = 1
+    processing_version: int = 1

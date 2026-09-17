@@ -3,6 +3,34 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-17 — REQ-DA-001(Opportunity 표준 스키마·저장) 감사 + 잔여 갭 해소
+
+Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/OpportunitySource/OpportunityVersion"
+3-엔터티 모델은 이미 `common_activities`/`raw_<source>`/`raw_<source>_versions`(+
+`refinement_version`, REQ-F-013)로 사실상 구현돼 있었다 — 새 추상화를 만들지 않고 이름만 다른
+기존 구조를 그대로 인정하고 잔여 갭만 메웠다:
+
+- **raw→common 조회 연결 지점 추가**: `ActivityRepository.find_by_opportunity_id()`/
+  `find_by_opportunity_id_typed()` — raw 문서의 `source`+`source_native_id`로 계산한
+  `opportunity_id`로 대표 공고(common)를 바로 조회할 수 있게 함(이전엔 이 방향의 조회 메서드가
+  없었음). `tests/unit/test_opportunity_traceability.py`로 raw v1→v2 전환 + 버전 이력 보존 +
+  대표 공고 조회까지 end-to-end 왕복 검증.
+- **`schema_version`/`processing_version` 필드 추가**(`CommonActivity`, 기본값 1) — 처리 규칙 3
+  "필수 저장"에 대응. `ActivityRepository.upsert_one()`이 매 upsert마다 `CURRENT_SCHEMA_VERSION`/
+  `CURRENT_PROCESSING_VERSION` 상수로 덮어써 채운다. `updated_at`은 기존 `last_seen_at`이 이미
+  동일 의미로 존재해 별도 필드를 추가하지 않았다(중복 개념 금지 원칙).
+- **`common_activities`에 MongoDB JSON Schema validator 추가**(`src/api/core/db.py`,
+  `_ensure_common_activity_validator()`, `validationLevel="moderate"`) — "필수 필드가 DB
+  제약과 일치한다"는 완료조건을 위해, 지금까지 dedup 유니크 인덱스뿐이던 DB 레벨 제약에 필수
+  필드 존재 검증을 추가했다. `mongomock`은 `collMod`를 지원하지 않아 테스트에서는 예외를 잡아
+  경고만 남기고 통과한다(`docs/testing.md` mongomock 기반 검증 원칙 유지).
+- `ActivityRead`(API 스키마)에 두 필드를 함께 추가하고 `openapi.json`/`docs/api-reference.md`
+  재생성(`test_common_activity_dto.py`/`test_openapi_spec.py`가 정합성 자동 검증).
+- **보류(PM/엔지니어링 결정 필요)**: raw+common을 묶는 실제 Mongo 멀티 도큐먼트 트랜잭션은
+  구현하지 않음 — `mongomock` 테스트 스위트가 트랜잭션을 안정적으로 지원하지 않아 도입 시
+  "실제 Mongo 없이 pytest만으로 전체 검증 가능"이라는 이 저장소의 핵심 테스트 원칙과 충돌한다.
+  자세한 판단 근거는 `docs/mongodb-schema.md` "REQ-DA-001" 절의 "보류" 문단.
+
 ## 2026-09-17 — REQ-F-028(롤백) 갭 해소: 과거 버전으로 되돌리기
 
 요구사항정의서 4단계(운영 MVP) 갭 분석에서 "과거 시점으로 되돌려 재처리하는 기능"이 없다는 지적이
