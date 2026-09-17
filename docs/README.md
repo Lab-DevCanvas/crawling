@@ -5,7 +5,7 @@
 > 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드
 > 예시는 각 개별 문서에 있다 — 이 문서는 "어디에 무엇이 있는지"만 안내한다.
 >
-> **최종 갱신**: 2026-09-12
+> **최종 갱신**: 2026-09-17
 
 ## 왜 이 문서들이 존재하는가
 
@@ -32,6 +32,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
+| [`dashboard.md`](./dashboard.md) | 운영 대시보드 API(`GET /dashboard/sources`) — 소스별 상태 집계 응답 구조 |
 
 과거 변경 이력(무엇을 언제 왜 바꿨는지)은 이 목차에 없다 — 아래 "이력은 `logs/`에 있다" 참고.
 

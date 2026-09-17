@@ -20,6 +20,15 @@ from src.common.repositories.crawl_job_repository import CrawlJobRepository
 from src.common.repositories.raw_repository import RawRepository
 from src.common.repositories.source_config_repository import SourceConfigRepository
 
+# 아래 TYPE_CHECKING 블록은 REQ-F-026 운영 대시보드 provider(파일 맨 끝)의 타입 힌트 전용 —
+# 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import 블록을 건드리지
+# 않기 위함, 이 파일 맨 끝 주석 참고).
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.api.services.dashboard_service import DashboardService
+    from src.common.repositories.dashboard_repository import DashboardRepository
+
 
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
     return ActivityRepository(db)
@@ -62,3 +71,20 @@ def get_source_config_service(
     repository: SourceConfigRepository = Depends(get_source_config_repository),
 ) -> SourceConfigService:
     return SourceConfigService(repository)
+
+
+# 아래 두 provider는 이 파일 맨 끝에 추가한다(REQ-F-026 운영 대시보드 API) — 다른 provider들과
+# 달리 import를 파일 상단에 합치지 않고 함수 안에 두는 이유: 이 파일은 여러 에이전트가 동시에
+# provider를 추가하는 지점이라, 상단 import 블록을 건드리면 충돌 가능성이 커진다.
+def get_dashboard_repository(db: Database = Depends(get_db)) -> "DashboardRepository":
+    from src.common.repositories.dashboard_repository import DashboardRepository
+
+    return DashboardRepository(db)
+
+
+def get_dashboard_service(
+    repository: "DashboardRepository" = Depends(get_dashboard_repository),
+) -> "DashboardService":
+    from src.api.services.dashboard_service import DashboardService
+
+    return DashboardService(repository)

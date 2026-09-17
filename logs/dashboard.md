@@ -1,0 +1,13 @@
+# `docs/dashboard.md` 변경 이력
+
+> 대응 문서: [`../docs/dashboard.md`](../docs/dashboard.md). 이 파일은 로그다 — 현재 사양 자체는
+> 대응 문서를 본다.
+
+## 2026-09-17 — REQ-F-026 운영 대시보드 API 신규 도입
+
+`logs/opportunity-collector.md`의 0~8단계 실측 갭 분석에서 지적된 "소스별 상태를 한눈에 보는
+운영 대시보드" 부재를 메웠다. `GET /dashboard/sources`를 신규 추가 —
+`SourceConfigRepository`/`RawRepository`/`ActivityRepository`를 조합해 소스별 활성화 여부,
+정책 상태, raw/common 건수, 마지막 수집 시각, 마지막 crawl job 상태를 한 번에 반환한다. 새 컬렉션은
+만들지 않았고(기존 컬렉션 조합), 기존 리포지토리 파일은 건드리지 않았다(`DashboardRepository`가
+그 클래스들을 인스턴스화해 재사용).
