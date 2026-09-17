@@ -355,6 +355,12 @@
             "title": "Period Status",
             "type": "string"
           },
+          "processing_version": {
+            "default": 1,
+            "description": "이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전(REQ-DA-001) — 정제 배치 결과 버전인 refinement_version과는 다른 축.",
+            "title": "Processing Version",
+            "type": "integer"
+          },
           "publish_status": {
             "default": "PUBLISHED",
             "description": "PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED.",
@@ -431,6 +437,12 @@
             },
             "title": "Regions",
             "type": "array"
+          },
+          "schema_version": {
+            "default": 1,
+            "description": "이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). src/common/dto/common_activity.py의 'schema_version/processing_version' 설명 참고.",
+            "title": "Schema Version",
+            "type": "integer"
           },
           "source": {
             "description": "데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')",

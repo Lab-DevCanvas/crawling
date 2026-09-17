@@ -33,6 +33,12 @@ from src.common.dto.common_activity import (
 )
 from src.common.refinement.quality_gate import PUBLISHED
 
+# REQ-DA-001 — CommonActivity.schema_version/processing_version(src/common/dto/common_activity.py
+# 클래스 docstring 참고)의 현재값. upsert_one()이 매 upsert마다 이 상수로 덮어써 "필수 저장"을
+# 쓰기 경로 자체가 보장한다. 스키마/파이프라인이 하위호환되지 않게 바뀌면 여기 값을 올린다.
+CURRENT_SCHEMA_VERSION = 1
+CURRENT_PROCESSING_VERSION = 1
+
 
 class ActivityRepository:
     def __init__(self, db: Database):
@@ -53,7 +59,16 @@ class ActivityRepository:
         result = self._collection.find_one_and_update(
             {"source": activity["source"], "source_native_id": activity["source_native_id"]},
             {
-                "$set": {**activity, "opportunity_id": opportunity_id, "last_seen_at": now},
+                "$set": {
+                    **activity,
+                    "opportunity_id": opportunity_id,
+                    "last_seen_at": now,
+                    # REQ-DA-001 처리 규칙 3 "schema_version/processing_version을 필수 저장한다" —
+                    # 신규/재수집 upsert 모두 항상 현재 버전으로 덮어쓴다(opportunity_id와 동일한
+                    # "서버가 매번 재확정" 패턴, src/common/dto/common_activity.py 참고).
+                    "schema_version": CURRENT_SCHEMA_VERSION,
+                    "processing_version": CURRENT_PROCESSING_VERSION,
+                },
                 "$setOnInsert": {"first_collected_at": now},
             },
             upsert=True,
@@ -122,6 +137,17 @@ class ActivityRepository:
             return None
         return self._collection.find_one({"_id": ObjectId(activity_id)})
 
+    def find_by_opportunity_id(self, opportunity_id: str) -> dict | None:
+        """`opportunity_id`(`f"{source}:{source_native_id}"`)로 대표 공고 문서 하나를 조회한다.
+
+        REQ-DA-001 완료조건 "원문(raw)→대표 공고(common)→버전 관계를 조회할 수 있다"의 두 번째
+        구간(raw → common)을 잇는 지점 — `RawRepository.find_by_native_id(native_id)`로 얻은
+        raw 문서의 `source`+`source_native_id`로 이 opportunity_id를 그대로 계산할 수 있으므로,
+        Mongo `_id`(재생성 시 값이 바뀔 수 있음)가 아니라 이 안정 식별자로 raw→common을 연결한다
+        (`apply_refinement()` 등 기존 정제 배치 메서드들이 같은 키로 갱신하는 것과 동일한 원칙).
+        찾는 문서가 없으면 None."""
+        return self._collection.find_one({"opportunity_id": opportunity_id})
+
     def delete_by_id(self, activity_id: str) -> bool:
         if not ObjectId.is_valid(activity_id):
             return False
@@ -142,6 +168,8 @@ class ActivityRepository:
         "refinement_version",  # 기본값이 None이 아니라 1이라 doc.get()의 None 결과를 그대로 못 씀(REQ-F-013)
         "quality_issues",  # 기본값이 default_factory=list라 regions/tags와 같은 이유로 특수 처리(REQ-F-014)
         "publish_status",  # 기본값이 None이 아니라 "PUBLISHED"라 refinement_version과 같은 이유로 특수 처리(REQ-F-014)
+        "schema_version",  # 기본값이 None이 아니라 1 — refinement_version과 동일한 이유(REQ-DA-001)
+        "processing_version",  # 기본값이 None이 아니라 1 — refinement_version과 동일한 이유(REQ-DA-001)
     }
 
     @staticmethod
@@ -168,6 +196,8 @@ class ActivityRepository:
         kwargs["refinement_version"] = doc.get("refinement_version") or 1
         kwargs["quality_issues"] = list(doc.get("quality_issues") or [])
         kwargs["publish_status"] = doc.get("publish_status") or PUBLISHED
+        kwargs["schema_version"] = doc.get("schema_version") or 1
+        kwargs["processing_version"] = doc.get("processing_version") or 1
         # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
         # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
         return CommonActivity(**kwargs)  # type: ignore[arg-type]
@@ -395,6 +425,12 @@ class ActivityRepository:
 
     def find_by_id_typed(self, activity_id: str) -> CommonActivity | None:
         doc = self.find_by_id(activity_id)
+        if doc is None:
+            return None
+        return self._to_dto(doc)
+
+    def find_by_opportunity_id_typed(self, opportunity_id: str) -> CommonActivity | None:
+        doc = self.find_by_opportunity_id(opportunity_id)
         if doc is None:
             return None
         return self._to_dto(doc)

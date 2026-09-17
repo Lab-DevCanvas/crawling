@@ -406,6 +406,61 @@ class CommonActivity:
 `common_activities`의 정제 결과는 자동 재계산되지 않는다** — content_hash가 바뀌므로 다음 정제
 배치 실행 시 REQ-F-013의 `refined_from_content_hash` 비교 로직이 재추출 대상으로 자동 감지한다.
 
+## REQ-DA-001(Opportunity 표준 스키마·저장) — 이 저장소가 이미 충족한 부분과 이번에 메운 갭
+
+요구사항정의서의 "Opportunity, OpportunityVersion, OpportunitySource" 3-엔터티 모델은 이 저장소의
+기존 구조에 이미 대응 관계가 있다 — 이름만 다를 뿐 별도 모델을 새로 만들지 않았다:
+
+| 요구사항의 엔터티 | 이 저장소의 실제 구현 |
+|---|---|
+| `Opportunity`(공통 필드 + category_extensions) | `common_activities`의 `CommonActivity`(공통 필드) + `organization`/`application`/`benefits`/`eligibility_rule` 등 REQ-F-008/011 정제 필드(카테고리별 확장에 대응) |
+| `OpportunitySource`(원문 관계) | `raw_<source>` 컬렉션 — `source_native_id`로 common 문서와 연결(`opportunity_id = f"{source}:{source_native_id}"`) |
+| `OpportunityVersion`(버전) | `raw_<source>_versions`(원문 버전 이력, REQ-F-028) + `CommonActivity.refinement_version`(정제 결과 버전, REQ-F-013) |
+
+완료조건별로 다음과 같이 확인/보강했다:
+
+- **"원문(raw)→대표 공고(common)→버전 관계를 조회할 수 있다"**: 이미 가능했다 —
+  `RawRepository.find_by_native_id()`/`find_versions_by_native_id()`(raw + 버전 이력)와
+  `ActivityRepository`의 `(source, source_native_id)` upsert(대표 공고)가 같은 `source_native_id`로
+  연결돼 있었다. 다만 raw 쪽에서 common 쪽으로 넘어갈 때 쓸 수 있는 명시적 조회 메서드가 없었다 —
+  이번에 `ActivityRepository.find_by_opportunity_id()`/`find_by_opportunity_id_typed()`를
+  추가해, raw 문서의 `source`+`source_native_id`로 계산한 `opportunity_id`로 바로 대표 공고를
+  조회할 수 있게 했다(`_id`가 아니라 이 안정 식별자를 쓰는 이유는 `opportunity_id` 필드 설명
+  참고). 전체 체인을 왕복 검증하는 회귀 테스트는
+  `tests/unit/test_opportunity_traceability.py`.
+- **"데이터 계약의 필수 필드가 DB 제약과 일치한다"**: 기존에는 필수 필드 검증이 pydantic(API
+  요청/응답 계층)에만 있었고, DB 레벨 제약은 dedup용 유니크 인덱스뿐이었다(필수 필드 자체를
+  강제하는 제약은 없었음) — 이번에 `src/api/core/db.py`의 `ensure_indexes()`가
+  `common_activities`에 MongoDB **JSON Schema validator**(`collMod`)를 걸어 `opportunity_id`/
+  `source`/`source_native_id`/`category`/`period_status`/`first_collected_at`/`last_seen_at`/
+  `schema_version`/`processing_version`을 필수로 강제한다(`validationLevel="moderate"` — 이미
+  이 필드를 갖춘 문서에 대한 이후 쓰기만 검증하고, 검증기가 생기기 전 레거시 문서는 다시
+  upsert되기 전까지 막지 않는다). `mongomock`(테스트)은 `collMod`를 지원하지 않으므로 실패를
+  잡아 경고 로그만 남기고 계속 진행한다 — 실제 MongoDB(Atlas 포함)에서만 실제로 적용된다.
+- **처리 규칙 3 "updated_at, schema_version, processing_version을 필수 저장한다"**: `updated_at`은
+  이미 `last_seen_at`이 동일한 의미(매 upsert마다 갱신되는 최근 기록 시각)로 존재해 별도 필드를
+  추가하지 않았다(같은 개념을 두 이름으로 중복 저장하지 않는다는 원칙). `schema_version`/
+  `processing_version`은 이 저장소에 없던 개념이라 `CommonActivity`에 추가했다(기본값 1) —
+  `ActivityRepository.upsert_one()`이 매 upsert(신규/재수집 모두)마다
+  `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION` 상수로 덮어써 "필수 저장"을 쓰기 경로
+  자체가 보장한다. 자세한 설명은 `src/common/dto/common_activity.py`의
+  "schema_version/processing_version" 절.
+
+**보류(코드로 구현하지 않음, PM/엔지니어링 판단 필요)**: 요구사항의 "트랜잭션 저장 결과"/"스키마
+검증 실패 시 부분 저장하지 않고 전체 작업을 실패 처리한다"를 Mongo 멀티 도큐먼트 트랜잭션
+(`session.with_transaction()`)으로 raw+common+버전 3개 쓰기를 한 트랜잭션으로 묶는 것은 이번에
+구현하지 않았다. 이유: (1) 팀 공유 MongoDB는 Atlas M0(`docs/deployment-gcp.md`)로 리플리카셋
+자체는 트랜잭션을 지원하지만, (2) 이 저장소의 전체 테스트 스위트가 `mongomock`(REQ-DA-001 작업
+시점 버전 4.3.0)을 쓰는데 `mongomock`은 멀티 도큐먼트 트랜잭션(`session.start_transaction()`)을
+안정적으로 지원하지 않아 트랜잭션을 도입하면 현재 371개 테스트 전체가 실제 MongoDB 없이는 검증
+불가능해진다(`docs/testing.md` "mongomock 기반 fixture" 절이 명시한 "실제 Mongo 없이 pytest만으로
+검증"이라는 이 저장소의 핵심 설계 원칙과 정면으로 충돌). 현재는 `RawRepository`의 낙관적 동시성
+제어(`_claim_version_transition()`)로 원문 버전 전환의 원자성만 보장하고, raw→common upsert는
+`crawl_runner.py`의 `store_collector_result()`가 순차 실행한다(하나가 실패해도 나머지 소스는
+계속 처리 — 소스 하나 실패가 전체를 막지 않는다는 기존 원칙). 실제로 이 트랜잭션 도입이 필요한지
+(운영 중 raw는 저장됐는데 common은 실패하는 사례가 실측되는지)는 다음 라운드에서 PM/엔지니어링이
+결정한다.
+
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 
 collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계 트래픽 규모에서 async 도입 이득이

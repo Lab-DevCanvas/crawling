@@ -165,6 +165,20 @@ class ActivityRead(ActivityBase):
     quality_issues: list[str] = Field(
         default_factory=list, description="publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text)"
     )
+    schema_version: int = Field(
+        default=1,
+        description=(
+            "이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). "
+            "src/common/dto/common_activity.py의 'schema_version/processing_version' 설명 참고."
+        ),
+    )
+    processing_version: int = Field(
+        default=1,
+        description=(
+            "이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전(REQ-DA-001) — "
+            "정제 배치 결과 버전인 refinement_version과는 다른 축."
+        ),
+    )
 
     model_config = {"from_attributes": True}
 
