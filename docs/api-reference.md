@@ -20,6 +20,7 @@ List Activities
 | `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
 | `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
 | `include_merged` | query | 아니오 | `boolean` | REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임). |
+| `include_unpublished` | query | 아니오 | `boolean` | REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다. |
 | `page` | query | 아니오 | `integer` | - |
 | `page_size` | query | 아니오 | `integer` | - |
 
@@ -462,6 +463,8 @@ Update Policy Status
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
+| `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
+| `quality_issues` | array of `string` | 아니오 | publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `refined_at` | `string` 또는 `null` | 아니오 | 정제 결과가 마지막으로 계산된 시각(UTC) |
 | `refined_from_content_hash` | `string` 또는 `null` | 아니오 | 이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀 |

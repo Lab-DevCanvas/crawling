@@ -38,8 +38,21 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
-`publish_status`/`quality_issues`(품질 게이트, REQ-F-014)는 아직 이 dataclass에 없다 — 해당
-요구사항 구현 시 추가된다.
+
+## `publish_status`/`quality_issues` (REQ-F-014 품질 게이트)
+
+`src/common/refinement/quality_gate.py`의 `evaluate_quality()`가 REQ-F-008 정제 결과 직후 판정한
+값이다. `publish_status`는 `PUBLISHED`(기본값)/`REVIEW_REQUIRED`/`HIDDEN` 3종 — 정제 신뢰도
+(`refinement_confidence`)가 `Settings.refinement_confidence_threshold`(기본 0.75) 미만이거나
+정제할 원문 텍스트 자체가 없으면(`no_text`) `REVIEW_REQUIRED`로 표시만 하고
+`ActivityRepository.find_many()`가 기본적으로 숨긴다(사람이 검토·수정하는 관리 화면은 REQ-F-027
+몫, 이번 범위 밖). **정제 자체가 아직 한 번도 안 된 문서(`refinement_confidence is None`)는
+`PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 엔지니어링 판단이며,
+0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는 것과 같은
+"레코드 없음 = 안전한 기본값" 원칙을 따른다(PM 인터뷰 결정, `logs/opportunity-collector.md`
+2단계 인터뷰 #7·#8·#9). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자가 수동으로
+지정하는 용도로 이번 라운드는 값만 남겨둔다. `quality_issues`는 `REVIEW_REQUIRED`로 판정된 사유
+목록(예: `["low_confidence"]`, `["no_text"]`) — `PUBLISHED`면 항상 빈 리스트다.
 
 ## `merged_into`/`merge_confidence`/`merged_at` (REQ-F-012)
 
@@ -210,3 +223,6 @@ class CommonActivity:
     # REQ-F-013 — 위 클래스 docstring "refined_from_content_hash/refinement_version" 절 참고.
     refined_from_content_hash: str | None = None
     refinement_version: int = 1
+    # REQ-F-014 — 위 클래스 docstring "publish_status/quality_issues" 절 참고.
+    publish_status: str = "PUBLISHED"
+    quality_issues: list[str] = field(default_factory=list)

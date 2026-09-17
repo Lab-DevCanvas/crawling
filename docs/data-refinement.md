@@ -5,7 +5,7 @@
 > 하위 작업은 "아직 구현되지 않음" 절에 명시한다 — 계획 자체(요구사항 매핑, 인터뷰로 해소한
 > 판단 지점)는 `logs/opportunity-collector.md` "2단계"를 본다.
 >
-> **최종 갱신**: 2026-09-14
+> **최종 갱신**: 2026-09-17
 
 ## 왜 별도 패키지인가
 
@@ -29,8 +29,9 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
 3. 남은 값에서 혹시 남아있는 HTML 태그를 제거하고 공백을 정리한다. 리스트는 `", "`로, dict는
    `"키: 값"` 줄로 펼친다(예: `allcon`의 `extra_fields`처럼 스키마 밖 정보도 버리지 않는다).
 
-반환값이 빈 문자열이면 AI 호출 자체를 건너뛰고 `REVIEW_REQUIRED`로 표시해야 한다는 신호다(REQ-F-014
-품질 게이트 구현 시 이 규칙을 사용).
+반환값이 빈 문자열이면 AI 호출 자체를 건너뛰고 `REVIEW_REQUIRED`로 표시해야 한다는 신호다 —
+`structured_extraction.py`가 이 경우 `skipped_reason="no_text"`로 표시하고, `quality_gate.py`
+(REQ-F-014)가 그 신호를 받아 실제로 `REVIEW_REQUIRED`를 매긴다.
 
 ## `ai_client.py` — Claude API 공통 래퍼 + REQ-SE-002
 
@@ -43,7 +44,7 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
 2. 출력은 자유 텍스트가 아니라 `tool_choice`로 강제한 tool_use 스키마로만 받는다 — 인젝션이
    출력 형식 자체를 바꾸는 것을 API 레벨에서 차단한다.
 3. 그래도 스키마 안 값 자체의 조작 위험은 남으므로, 호출부가 evidence(원문 근거)를 스키마에
-   포함시키고 품질 게이트와 연결해야 한다(REQ-F-014, 아직 미구현 — 아래 참고).
+   포함시키고 품질 게이트와 연결한다(REQ-F-014, `quality_gate.py` 절 참고).
 
 설정값(`ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`/`REFINEMENT_CONFIDENCE_THRESHOLD`)은
 `src/api/core/config.py`의 `Settings`를 통해서만 읽는다(`docs/secrets-and-config.md` 원칙 —
@@ -224,11 +225,69 @@ Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추�
 "의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험이 있었다(서브에이전트 검수 지적). 지금은
 순서가 의미를 갖지 않는 컬렉션은 전부 정렬(`repr()` 기준, 값 타입이 섞여도 안전) 후 비교한다.
 
+## `quality_gate.py` — REQ-F-014 품질 게이트
+
+`evaluate_quality(*, confidence, threshold, no_text) -> QualityGateResult`가 REQ-F-008 구조화
+추출 결과를 바탕으로 `publish_status`(`PUBLISHED`/`REVIEW_REQUIRED`/`HIDDEN`)와 그 사유
+(`quality_issues`)를 판정한다. PM 인터뷰 결정(2단계 인터뷰 #7·#8·#9, `logs/opportunity-collector.md`)을
+그대로 구현:
+
+- **품질이 낮으면**(정제 신뢰도 `refinement_confidence`가 `Settings.refinement_confidence_threshold`,
+  기본 0.75 미만) `REVIEW_REQUIRED`. 새 임계값을 따로 만들지 않고 REQ-F-008/AI 클라이언트가 이미
+  쓰는 설정값을 그대로 재사용한다.
+- **필수 정보가 부족하면**(정제할 원문 텍스트 자체가 없음, `extract_structured_fields()`의
+  `skipped_reason == "no_text"`) 역시 `REVIEW_REQUIRED`. `no_text`는 `confidence` 값과 무관하게
+  최우선으로 검사한다.
+- **아직 정제되지 않은 문서(`confidence is None`, REQ-F-008 배치가 아직 한 번도 안 돈 문서)는
+  `PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 엔지니어링 판단
+  (이미 결정됨). 0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는
+  것과 같은 "레코드 없음 = 안전한 기본값" 원칙.
+- **`HIDDEN`은 이 게이트가 자동으로 매기지 않는다** — 사람이 검토·수정하는 관리 화면
+  (REQ-F-027, 이번 라운드 범위 밖)에서 관리자가 수동으로 지정하는 용도로 값만 남겨둔다.
+- `CommonActivity.publish_status`(기본값 `"PUBLISHED"`)/`quality_issues`(기본값 `[]`)에 저장되고,
+  `ActivityRepository.apply_publish_status()`가 얹는다. `ActivityRepository.find_many()`/
+  `find_many_typed()`의 `include_unpublished`(기본 `False`) 파라미터가 기본적으로
+  `publish_status: PUBLISHED`만 노출한다 — `publish_status` 필드 자체가 없는 레거시 문서(이
+  필드가 추가되기 전에 저장됐거나 REQ-F-008 정제를 아직 안 거친 문서)는 `$exists: False`로
+  함께 포함시켜 숨기지 않는다(정제 미실행 = PUBLISHED 원칙을 쿼리 레벨에서도 지킴 — 0단계
+  `opportunity_id` 레거시 문서 500 에러 회귀와 같은 종류의 함정을 미리 막음).
+- `refinement_runner.py`가 REQ-F-008 처리 직후 이 게이트를 호출한다(성공 또는 `no_text`일
+  때만 — 아래 절 참고). `GET /activities`는 관리자용 `include_unpublished` 쿼리 파라미터로
+  전체를 볼 수 있다(`src/api/routers/activities.py`).
+- **기존 API 소비자 대상 동작 변경**: 정제 배치가 실행된 이후에는 일반 `GET /activities`(기본
+  `include_unpublished=false`)의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED로 판정된
+  문서만큼). 관리자는 `include_unpublished=true`로 전체를 계속 볼 수 있다.
+
+`refinement_runner.py`가 이 게이트를 쓰기 시작하면서 `run_refinement_batch()` 자신의 활동 조회도
+`include_unpublished=True`로 바꿨다 — 안 그러면 한 번 `REVIEW_REQUIRED`로 표시된 문서가 다음
+배치의 기본 필터에 걸려 영원히 재정제 기회를 못 얻는 회귀가 생긴다(레거시 문서 하위호환과 같은
+종류의 함정 — 게이트를 만든 배치 자신이 그 필터에 걸리지 않도록 주의).
+
+## `refinement_runner.py` 통합 — REQ-F-014
+
+REQ-F-008 처리 결과의 `skipped_reason`에 따라 품질 판단 여부가 갈린다(REQ-F-013에서 이미 확립된
+"재시도 가능한 실패는 판단을 보류한다" 원칙과 동일하게 적용):
+
+- **`None`(성공)**: 추출된 `confidence`로 `evaluate_quality()`를 호출해 반영.
+- **`"no_text"`**: `confidence=None, no_text=True`로 호출해 반영(REVIEW_REQUIRED로 확정).
+- **`"parse_error"`/`"api_error"`(일시적 실패)**: 품질 판단 자체를 하지 않고 기존
+  `publish_status`를 그대로 둔다 — 정보가 없는데(이번 시도가 실패했을 뿐) 판단하면 안 된다는
+  원칙. 다음 배치에서 성공하면 그때 판단한다.
+
+`RefinementBatchSummary`에 `published`/`review_required` 카운터를 추가해 반영 건수를 셀 수
+있게 했다 — `scripts/run_refinement.py`가 콘솔 출력에 반영한다.
+
+## 2단계(REQ-F-007~014) 코드 레벨 구현 완료
+
+REQ-F-007~014 전부 코드/테스트 레벨로 구현이 끝났다. 실제 운영 데이터(약 1,228건)에 대한 실측
+검증은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다(아래 "아직 구현되지 않음" 참고).
+
 ## 아직 구현되지 않음
 
-- REQ-F-014(품질 게이트 `publish_status`).
 - `eligibility_description`(REQ-F-008이 추출하는 자연어 서술) 자체는 여전히 `CommonActivity`에
   영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
   `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).
 - `scripts/run_refinement.py`는 아직 실제 운영 데이터(약 1,228건)에 한 번도 실행되지 않았다 —
   `ANTHROPIC_API_KEY`가 여전히 미발급 상태(코드/테스트 레벨까지만 검증됨).
+- REQ-F-027(사람이 검토·수정하는 관리 화면, REVIEW_REQUIRED 문서를 사람이 보고 고치는 흐름)은
+  다음 라운드 몫이다 — 이번 라운드는 `publish_status`를 표시만 하고 비노출하는 것까지만 한다.

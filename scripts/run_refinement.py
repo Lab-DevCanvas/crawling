@@ -12,9 +12,10 @@ Infisical)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient` 생�
 검증 필요, `logs/data-refinement.md` 참고).
 
 cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다. REQ-F-013(버전/변경 관리)
-도입으로 raw가 안 바뀐 문서는 재실행해도 AI를 다시 호출하지 않지만(비용 낭비 방지),
-REQ-F-014(품질 게이트)가 아직 없어 재정제 결과를 자동으로 공개/비공개 전환하는 흐름은
-없다 — 그래서 여전히 자동 스케줄링보다는 필요할 때 수동 실행을 권장한다.
+도입으로 raw가 안 바뀐 문서는 재실행해도 AI를 다시 호출하지 않지만(비용 낭비 방지), REQ-F-014
+(품질 게이트)로 구조화 추출 직후 publish_status를 자동으로 매기더라도 여전히 사람이 필요할 때
+수동 실행하는 편을 권장한다 — REQ-F-027(관리 화면)이 아직 없어 REVIEW_REQUIRED로 표시된 문서를
+사람이 살펴보는 흐름 자체가 아직 없기 때문이다.
 """
 
 import sys
@@ -41,6 +42,10 @@ def main() -> None:
         f"[run_refinement] 처리 {summary.processed}건 — 정제(REQ-F-008/009) {summary.refined}건, "
         f"카테고리(REQ-F-010) {summary.categorized}건, 자격구조화(REQ-F-011) {summary.eligibility_structured}건, "
         f"중복병합(REQ-F-012) {summary.merged}건 반영"
+    )
+    print(
+        f"[run_refinement] 품질 게이트(REQ-F-014) — PUBLISHED {summary.published}건, "
+        f"REVIEW_REQUIRED {summary.review_required}건"
     )
     if summary.skipped_no_raw:
         print(f"[run_refinement] raw 문서를 못 찾아 건너뜀: {len(summary.skipped_no_raw)}건")

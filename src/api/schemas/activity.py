@@ -154,6 +154,17 @@ class ActivityRead(ActivityBase):
         default=None, description="이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀"
     )
     refinement_version: int = Field(default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013)")
+    publish_status: str = Field(
+        default="PUBLISHED",
+        description=(
+            "PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 "
+            "정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 "
+            "— include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED."
+        ),
+    )
+    quality_issues: list[str] = Field(
+        default_factory=list, description="publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text)"
+    )
 
     model_config = {"from_attributes": True}
 

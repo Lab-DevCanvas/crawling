@@ -501,3 +501,110 @@ def test_empty_database_returns_zeroed_summary(db):
     assert summary.refined == 0
     assert summary.categorized == 0
     client.extract_structured.assert_not_called()
+
+
+# ── REQ-F-014(품질 게이트) 통합 ──────────────────────────────────────────
+
+
+def test_successful_extraction_with_high_confidence_is_published(db):
+    _seed_bokjiro_activity(db, service_id="1")
+    high_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.95}
+    client = _client_with_fixed_responses(extraction_data=high_confidence_extraction, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.published == 1
+    assert summary.review_required == 0
+    dto = ActivityRepository(db).find_many_typed(include_unpublished=True)[0][0]
+    assert dto.publish_status == "PUBLISHED"
+    assert dto.quality_issues == []
+
+
+def test_successful_extraction_with_low_confidence_is_review_required(db):
+    _seed_bokjiro_activity(db, service_id="1")
+    low_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.2}
+    client = _client_with_fixed_responses(extraction_data=low_confidence_extraction, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.published == 0
+    assert summary.review_required == 1
+    dto = ActivityRepository(db).find_many_typed(include_unpublished=True)[0][0]
+    assert dto.publish_status == "REVIEW_REQUIRED"
+    assert "low_confidence" in dto.quality_issues
+    # REVIEW_REQUIRED로 표시된 문서는 기본 find_many_typed()에서는 숨겨진다
+    assert ActivityRepository(db).find_many_typed()[1] == 0
+
+
+def test_no_text_extraction_is_review_required(db):
+    _seed_bokjiro_activity(db, service_id="1", title=None, target_detail=None)
+    client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.review_required == 1
+    dto = ActivityRepository(db).find_many_typed(include_unpublished=True)[0][0]
+    assert dto.publish_status == "REVIEW_REQUIRED"
+    assert "no_text" in dto.quality_issues
+
+
+def test_retryable_extraction_failure_leaves_publish_status_untouched(db):
+    """parse_error/api_error(재시도 가능한 일시적 실패)일 때는 품질 판단 자체를 하지 않고 기존
+    publish_status를 그대로 둬야 한다 — REQ-F-013의 "재시도 가능한 실패는 판단을 보류한다" 원칙과
+    동일하게 적용."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = MagicMock()
+    client.extract_structured.side_effect = RefinementAIError("simulated rate limit")
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.published == 0
+    assert summary.review_required == 0
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.publish_status == "PUBLISHED"  # 기본값 그대로(품질 판단을 아예 안 함)
+    assert dto.quality_issues == []
+
+
+def test_parse_error_extraction_failure_leaves_publish_status_untouched(db):
+    _seed_bokjiro_activity(db, service_id="broken", target_detail="깨지는 문서")
+
+    def _extract_structured(*, tool_name, untrusted_document, **_kwargs):
+        if tool_name == "classify_category":
+            return StructuredExtractionResult(data=_HAPPY_CATEGORY, model="m", stop_reason="tool_use")
+        return StructuredExtractionResult(data=None, model="m", stop_reason="tool_use")  # type: ignore[arg-type]
+
+    client = MagicMock()
+    client.extract_structured.side_effect = _extract_structured
+
+    summary = run_refinement_batch(db, client=client)
+
+    assert summary.published == 0
+    assert summary.review_required == 0
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.publish_status == "PUBLISHED"
+
+
+def test_review_required_document_is_reprocessed_on_next_batch_run(db):
+    """한 번 REVIEW_REQUIRED로 표시된 문서도 다음 배치에서 다시 정제 대상에 포함돼야 한다 —
+    include_unpublished=True로 조회하지 않으면 이 문서가 영원히 안 보여 재정제 기회가 사라지는
+    회귀를 방지."""
+    _seed_bokjiro_activity(db, service_id="1")
+    low_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.2}
+    client = _client_with_fixed_responses(extraction_data=low_confidence_extraction, category_data=_HAPPY_CATEGORY)
+    first = run_refinement_batch(db, client=client)
+    assert first.review_required == 1
+
+    # raw가 바뀌어(재수집) 재정제되고, 이번엔 신뢰도가 높게 나온 상황을 재현
+    raw_repo = RawRepository(db, "bokjiro")
+    raw_repo.upsert_one({"service_id": "1", "title": "제목", "target_detail": "만 15세 이하로 변경됨"})
+    high_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.95}
+    recovered_client = _client_with_fixed_responses(
+        extraction_data=high_confidence_extraction, category_data=_HAPPY_CATEGORY
+    )
+
+    second = run_refinement_batch(db, client=recovered_client)
+
+    assert second.processed == 1  # 여전히 정제 대상에 포함됨(include_unpublished=True로 조회했기 때문)
+    assert second.published == 1
+    dto = ActivityRepository(db).find_many_typed()[0][0]
+    assert dto.publish_status == "PUBLISHED"  # 다시 노출됨
