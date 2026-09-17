@@ -521,6 +521,35 @@
         "title": "ActivityRead",
         "type": "object"
       },
+      "ActivitySearchResponse": {
+        "description": "REQ-IF-001 — `GET /activities/search` 응답. `ActivityListResponse`(오프셋, `total` 포함)와\n달리 `next_cursor`를 내려준다 — 커서 기반 페이지네이션은 전체 개수(`total`)를 매 페이지마다\n다시 세지 않는다(그 자체가 offset 방식의 비용/불안정성 원인 중 하나이므로 의도적으로 빼뒀다).\n`next_cursor`가 `None`이면 더 이상 다음 페이지가 없다는 뜻이다.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "다음 페이지 요청 시 cursor 쿼리파라미터로 그대로 전달한다. None이면 마지막 페이지.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ActivitySearchResponse",
+        "type": "object"
+      },
       "ApplicationInfo": {
         "description": "`src/common/dto/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008).",
         "properties": {
@@ -1468,6 +1497,200 @@
           }
         },
         "summary": "List Review Queue",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/search": {
+      "get": {
+        "description": "REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋\n페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로\n전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다\n(`docs/mongodb-schema.md`의 REQ-IF-001 절 \"커서 vs 오프셋\" 판단 근거 참고). `/{activity_id}`보다\n먼저 등록해야 한다 — 안 그러면 FastAPI가 \"search\" 문자열을 activity_id 경로 파라미터로\n매칭해버린다(`review-queue`와 동일한 이유).",
+        "operationId": "search_activities_activities_search_get",
+        "parameters": [
+          {
+            "description": "검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용)",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용)",
+              "title": "Query"
+            }
+          },
+          {
+            "description": "예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "표준 지역 코드(REQ-F-009), 예: 'SEOUL'",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "표준 지역 코드(REQ-F-009), 예: 'SEOUL'",
+              "title": "Region"
+            }
+          },
+          {
+            "description": "ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만",
+            "in": "query",
+            "name": "deadline_before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만",
+              "title": "Deadline Before"
+            }
+          },
+          {
+            "description": "ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만",
+            "in": "query",
+            "name": "deadline_after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만",
+              "title": "Deadline After"
+            }
+          },
+          {
+            "description": "자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 이 API의 범위가 아니다.",
+            "in": "query",
+            "name": "eligibility",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 이 API의 범위가 아니다.",
+              "title": "Eligibility"
+            }
+          },
+          {
+            "description": "REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3).",
+            "in": "query",
+            "name": "include_unpublished",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3).",
+              "title": "Include Unpublished",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "이전 응답의 next_cursor 값. 없으면 첫 페이지.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이전 응답의 next_cursor 값. 없으면 첫 페이지.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivitySearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "cursor가 유효한 문서 식별자 형식이 아님"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Activities",
         "tags": [
           "activities"
         ]
