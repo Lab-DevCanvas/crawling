@@ -74,8 +74,12 @@ try {
    재생성된다. README 상단 설치/사용법/에러 처리/알려진 한계 절은 `gen-sdk.mjs`에 고정 템플릿으로
    박혀 있다 — 손으로 README를 고치고 싶으면 그 템플릿 문자열을 고친다.
 
-`npm run build`(= `codegen` + `tsc`)가 전체 파이프라인을 한 번에 돈다. `sdk/README.md`는
-git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되지만 커밋하는" 관례).
+`npm run build`(= `codegen` + `tsc` + `scripts/copy-schema-dts.mjs`)가 전체 파이프라인을 한 번에
+돈다 — 마지막 `copy-schema-dts.mjs`는 tsc가 컴파일 대상으로 보지 않는 `src/generated/schema.d.ts`
+(이미 `.d.ts`라 tsc가 "생성"하지 않고 outDir로도 복사하지 않는다)를 `dist/generated/`로 직접 복사해,
+`index.ts`/`endpoints/*.ts`가 참조하는 타입이 SDK 소비자 쪽에서 깨지지 않게 한다(2026-09-08 발견).
+`sdk/README.md`는 git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되지만
+커밋하는" 관례).
 
 ## 에러 처리 · 재시도 (합의된 설계)
 

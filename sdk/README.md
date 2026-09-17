@@ -57,10 +57,14 @@ try {
 | `POST /activities/{activity_id}/unmerge` | `unmergeActivity()` | Unmerge Activity | 404, 409, 422 |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
+| `GET /dashboard/sources` | `getDashboardSources()` | Get Dashboard Sources | - |
 | `GET /health` | `getHealth()` | Health | - |
+| `GET /metrics/summary` | `getMetricsSummary()` | Get Metrics Summary | - |
 | `GET /raw/{source}` | `listRawItems()` | List Raw Items | 422 |
 | `DELETE /raw/{source}/{native_id}` | `deleteRawItem()` | Delete Raw Item | 404, 422 |
 | `GET /raw/{source}/{native_id}` | `getRawItem()` | Get Raw Item | 404, 422 |
+| `POST /raw/{source}/{native_id}/restore/{version}` | `restoreRawItemVersion()` | Restore Raw Item Version | 404, 422 |
+| `GET /raw/{source}/{native_id}/versions` | `listRawItemVersions()` | List Raw Item Versions | 404, 422 |
 | `GET /source-configs` | `listSourceConfigs()` | List Source Configs | - |
 | `GET /source-configs/{source_id}` | `getSourceConfig()` | Get Source Config | 404, 422 |
 | `PUT /source-configs/{source_id}` | `upsertSourceConfig()` | Upsert Source Config | 422 |
