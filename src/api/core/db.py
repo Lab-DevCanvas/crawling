@@ -82,6 +82,42 @@ def ensure_indexes() -> None:
         name="uniq_source_source_native_id",
     )
     _ensure_common_activity_validator(db)
+    _ensure_search_indexes(db)
+
+
+def _ensure_search_indexes(db: Database) -> None:
+    """REQ-F-015 — 키워드·필터 검색을 위한 네이티브 MongoDB 인덱스. 별도 검색 엔진(Elasticsearch
+    등)을 두지 않고 이 컬렉션 위에 직접 인덱스를 건다 — Atlas M0(무료 티어)도 `$text` 인덱스와
+    일반 인덱스를 그대로 지원하므로 추가 비용 없이 처리 규칙 1("제목·기관·본문 요약은 텍스트
+    색인, 날짜·지역·카테고리는 필터 필드로 저장한다")을 충족한다(`docs/mongodb-schema.md`의
+    REQ-F-015 절 참고). 인덱스 생성은 이미 있는 문서를 건드리지 않고 멱등적이라(같은 이름으로
+    재호출해도 no-op) 매 앱 기동/매 collector 실행마다 호출해도 안전하다 — 별도의 "인덱서
+    워커"가 색인 상태를 동기화할 필요가 없다(쓰기 자체가 인덱스도 함께 갱신하는 MongoDB의
+    기본 동작).
+
+    텍스트 인덱스는 컬렉션당 하나만 만들 수 있어 title/organization.name/summary 세 필드를
+    하나의 복합 텍스트 인덱스로 묶는다. `default_language="none"`을 쓰는 이유: MongoDB의 언어별
+    스테밍/불용어 제거 목록에 한국어가 없어 지원되지 않는 language 문자열을 넘기면 에러가 나고,
+    "none"은 모든 언어에 안전하게 적용되면서 스테밍 없이 공백/구두점 기준 토큰화만 수행해 한국어
+    텍스트에도 (완벽하진 않지만) 합리적으로 동작한다."""
+    col = db["common_activities"]
+    col.create_index(
+        [("title", "text"), ("organization.name", "text"), ("summary", "text")],
+        name="idx_text_search",
+        default_language="none",
+        weights={"title": 10, "organization.name": 5, "summary": 1},
+    )
+    # 처리 규칙 1 "날짜·지역·카테고리는 필터 필드로 저장한다" — 각각 단일 필드 인덱스로 충분하다
+    # (조합 필터는 REQ-IF-001 검색 API가 실제로 어떤 조합을 자주 쓰는지 관찰한 뒤 복합 인덱스로
+    # 최적화해도 늦지 않다 — 지금은 각 필드가 독립적으로도 자주 걸릴 후보라 단일 인덱스부터).
+    col.create_index("category", name="idx_category")
+    col.create_index("regions", name="idx_regions")
+    col.create_index("period_status", name="idx_period_status")
+    col.create_index([("period_start", 1), ("period_end", 1)], name="idx_period_range")
+    # publish_status — 처리 규칙 3(비노출/삭제/취소 반영)이 실제로 걸어야 하는 기본 필터. 검색은
+    # 항상 publish_status=PUBLISHED만 대상으로 하므로(예외: 관리자 include_unpublished) 이 인덱스가
+    # find_many()/search 경로 대부분에서 쓰인다.
+    col.create_index("publish_status", name="idx_publish_status")
 
 
 def _ensure_common_activity_validator(db: Database) -> None:

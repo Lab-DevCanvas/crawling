@@ -506,6 +506,7 @@ Update Policy Status
 | `eligibility_classified_at` | `string` 또는 `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
 | `eligibility_confidence` | `number` 또는 `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |
 | `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | AI가 구조화한 자격조건 규칙(REQ-F-011) |
+| `embedding` | array of `number` 또는 `null` | 아니오 | 의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 라운드에서 채운다(src/common/dto/common_activity.py의 'embedding' 설명 참고). |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |

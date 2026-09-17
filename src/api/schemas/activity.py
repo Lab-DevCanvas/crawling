@@ -179,6 +179,14 @@ class ActivityRead(ActivityBase):
             "정제 배치 결과 버전인 refinement_version과는 다른 축."
         ),
     )
+    embedding: list[float] | None = Field(
+        default=None,
+        description=(
+            "의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 "
+            "null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 "
+            "라운드에서 채운다(src/common/dto/common_activity.py의 'embedding' 설명 참고)."
+        ),
+    )
 
     model_config = {"from_attributes": True}
 
