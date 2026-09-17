@@ -220,6 +220,106 @@ class ActivityRepository:
         cursor = self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
 
+    def find_many_cursor(
+        self,
+        *,
+        source: str | None = None,
+        category: str | None = None,
+        period_status: str | None = None,
+        region: str | None = None,
+        keyword: str | None = None,
+        eligibility_field: str | None = None,
+        deadline_before: str | None = None,
+        deadline_after: str | None = None,
+        publish_status: str | None = None,
+        include_merged: bool = False,
+        include_unpublished: bool = False,
+        cursor: str | None = None,
+        limit: int = 20,
+    ) -> tuple[list[dict], str | None]:
+        """REQ-IF-001 — 공개 검색 API(`GET /activities/search`)를 위한 커서 기반 조회.
+
+        `find_many()`(오프셋 페이지네이션, REQ-F-014/015)와 별개 메서드로 둔 이유: 오프셋
+        페이지네이션(skip/limit)은 순회 도중 문서가 삽입/삭제되면 이미 지나간 페이지의 항목이
+        다음 페이지에 다시 나타나거나(중복) 아직 안 지나간 항목이 건너뛰어지는(누락) 문제가
+        구조적으로 있다 — skip이 "몇 번째부터"라는 상대 위치라서 그 앞의 문서 수가 바뀌면 같이
+        밀리기 때문이다. REQ-IF-001 완료조건("페이지 이동 중 동일 ID 중복·누락이 없다")은 이
+        문제를 명시적으로 요구하므로, `/activities`의 기존 계약(page/page_size, FE SDK가 이미
+        코드젠으로 소비 중, docs/sdk.md 참고)은 건드리지 않고 새 커서 기반 메서드/엔드포인트를
+        추가했다.
+
+        **커서 설계**: 정렬/커서 키를 `last_seen_at`이 아니라 불변 필드인 Mongo `_id`로 고정한다.
+        `_id`(ObjectId)는 문서가 생성될 때 한 번 정해지면 재수집으로 갱신되는 `last_seen_at`과
+        달리 절대 바뀌지 않고, 새로 삽입되는 문서는 타임스탬프 기반이라 항상 기존 문서보다 큰
+        값을 받는다(단조 증가). `_id` 내림차순으로 정렬하고 커서를 "이 페이지 마지막 문서의
+        `_id`"로 삼아 다음 페이지를 `_id < cursor` 조건으로 조회하면:
+        - 이미 반환한 구간(`_id >= cursor`)에는 순회 도중 새 문서가 끼어들 수 없다(새 문서의
+          `_id`는 항상 더 크므로 이미 지나간 구간보다 앞쪽에 생긴다) — 중복이 생기지 않는다.
+        - 아직 반환하지 않은 구간에 새 문서가 생겨도, 그 문서는 자기 `_id` 순서에 맞는 페이지에서
+          정확히 한 번만 나타난다 — 누락되지 않는다.
+        - 이미 반환된 문서가 순회 도중 삭제돼도 그 문서의 자리만 비고 다른 문서의 순서에는 영향이
+          없다(skip 기반과 달리 상대 위치가 아니라 절대 키 비교이므로).
+
+        `keyword`가 있으면 관련도(textScore) 정렬 대신에도 `_id` 정렬을 그대로 유지한다 —
+        위 커서 안정성이 "정렬 키가 절대 안 바뀐다"는 성질에 의존하는데, 검색어별 관련도 점수는
+        커서로 쓸 수 없는 값이기 때문이다(첫 페이지 관련도 정렬이 필요하면 기존
+        `find_many(keyword=...)`의 오프셋 경로를 쓴다 — 두 API가 서로 다른 사용 목적을 가진다).
+        """
+        query = self._build_filter_query(
+            source=source,
+            category=category,
+            period_status=period_status,
+            region=region,
+            publish_status=publish_status,
+            include_merged=include_merged,
+            include_unpublished=include_unpublished,
+        )
+        if eligibility_field:
+            # REQ-IF-001 "eligibility filters" — REQ-F-017~019(자격조건 판정 엔진)의 몫인
+            # "이 사용자가 이 공고에 지원 가능한가" 평가는 하지 않는다. 여기서는 구조화된
+            # eligibility_rule 안에 이 필드 유형(예: "age"/"region")에 대한 조건이 존재하는
+            # 공고만 걸러내는 얕은 필터다 — groups는 배열의 배열(그룹 목록 안에 conditions
+            # 목록)이라 Mongo가 점(dot) 표기로 중첩 배열을 자동으로 평탄화해 매칭한다.
+            query["eligibility_rule.groups.conditions.field"] = eligibility_field
+        if deadline_before or deadline_after:
+            # REQ-IF-001 "deadline filter" — REQ-F-015가 이미 채워둔 period_end(ISO 날짜 문자열,
+            # YYYY-MM-DD)를 그대로 재사용한다. 문자열이지만 ISO 8601 날짜 형식은 사전순 비교가
+            # 곧 날짜순 비교와 같으므로 별도 파싱 없이 $lte/$gte로 비교 가능하다.
+            deadline_clause: dict = {}
+            if deadline_before:
+                deadline_clause["$lte"] = deadline_before
+            if deadline_after:
+                deadline_clause["$gte"] = deadline_after
+            query["period_end"] = deadline_clause
+        if keyword:
+            query = self._apply_keyword_clause(query, keyword)
+        if cursor:
+            if not ObjectId.is_valid(cursor):
+                raise ValueError(f"invalid cursor: {cursor!r}")
+            query["_id"] = {"$lt": ObjectId(cursor)}
+
+        docs = list(self._collection.find(query).sort("_id", -1).limit(limit + 1))
+        has_more = len(docs) > limit
+        docs = docs[:limit]
+        next_cursor = str(docs[-1]["_id"]) if has_more and docs else None
+        return docs, next_cursor
+
+    def _apply_keyword_clause(self, base_query: dict, keyword: str) -> dict:
+        """`find_many_cursor()` 전용 키워드 절 조립 — `_find_many_with_keyword()`와 달리 정렬을
+        `_id`로 고정해야 하므로 textScore 프로젝션/정렬은 쓰지 않고, "매치 여부"만 필요한
+        쿼리 딕셔너리를 반환한다. `$text`가 지원되지 않는 환경(mongomock, 또는 텍스트 인덱스가
+        아직 없는 실제 Mongo)에서는 `_find_many_with_keyword()`와 동일한 정규식 폴백으로
+        전환한다(같은 방어적 패턴, `_KEYWORD_REGEX_FIELDS` 필드 집합도 동일)."""
+        text_query = {**base_query, "$text": {"$search": keyword}}
+        try:
+            self._collection.find_one(text_query)  # $text 지원 여부를 가볍게 프로브
+            return text_query
+        except Exception as e:  # noqa: BLE001 — mongomock $text 미지원 + 텍스트 인덱스 없는 실제 Mongo 방어
+            logger.warning("$text 검색 실패(cursor 경로), 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e)
+            pattern = re.compile(re.escape(keyword), re.IGNORECASE)
+            keyword_clause = {"$or": [{field: pattern} for field in _KEYWORD_REGEX_FIELDS]}
+            return {"$and": [base_query, keyword_clause]} if base_query else keyword_clause
+
     def find_by_id(self, activity_id: str) -> dict | None:
         if not ObjectId.is_valid(activity_id):
             return None

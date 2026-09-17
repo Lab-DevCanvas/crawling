@@ -39,6 +39,16 @@ class InvalidPublishStatusError(Exception):
         super().__init__(f"invalid publish_status: {publish_status!r}")
 
 
+class InvalidCursorError(Exception):
+    """REQ-IF-001 — `GET /activities/search`의 `cursor` 파라미터가 유효한 Mongo ObjectId 문자열이
+    아닐 때(예: 클라이언트가 손으로 조작한 값, 잘못 복사한 값). `ActivityRepository.find_many_cursor()`
+    가 `ValueError`로 알리면 여기서 도메인 예외로 감싸 라우터가 400으로 변환한다."""
+
+    def __init__(self, cursor: str):
+        self.cursor = cursor
+        super().__init__(f"invalid cursor: {cursor!r}")
+
+
 class ActivityService:
     def __init__(self, repository: ActivityRepository):
         self._repository = repository
@@ -73,6 +83,40 @@ class ActivityService:
             skip=skip,
             limit=page_size,
         )
+
+    def search_activities(
+        self,
+        *,
+        query: str | None = None,
+        category: str | None = None,
+        region: str | None = None,
+        deadline_before: str | None = None,
+        deadline_after: str | None = None,
+        eligibility_field: str | None = None,
+        include_unpublished: bool = False,
+        cursor: str | None = None,
+        limit: int = 20,
+    ) -> tuple[list[dict], str | None]:
+        """REQ-IF-001 — 웹 화면/AI Agent가 공유하는 공개 검색. `list_activities()`(오프셋)와
+        달리 커서 기반이라 순회 도중 삽입/삭제가 있어도 중복·누락이 없다(설계 근거는
+        `ActivityRepository.find_many_cursor()` docstring 참고). REVIEW_REQUIRED/HIDDEN/삭제된
+        공고는 REQ-F-014의 기존 `include_unpublished` 패턴을 그대로 재사용해 기본적으로 제외한다
+        (처리 규칙 3 "검토중·삭제·비공개 공고는 일반 응답에서 제외한다") — 새 플래그를 만들지 않는다."""
+        limit = min(limit, MAX_PAGE_SIZE)
+        try:
+            return self._repository.find_many_cursor(
+                category=category,
+                region=region,
+                keyword=query,
+                eligibility_field=eligibility_field,
+                deadline_before=deadline_before,
+                deadline_after=deadline_after,
+                include_unpublished=include_unpublished,
+                cursor=cursor,
+                limit=limit,
+            )
+        except ValueError as e:
+            raise InvalidCursorError(cursor or "") from e
 
     def get_activity(self, activity_id: str) -> dict:
         doc = self._repository.find_by_id(activity_id)
