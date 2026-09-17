@@ -72,6 +72,55 @@ def test_delete_missing_raw_item_returns_404(client, fake_db):
     assert client.get("/raw/saramin/999").status_code == 200
 
 
+def test_list_raw_item_versions_returns_only_past_versions(client, fake_db):
+    from src.common.repositories.raw_repository import RawRepository
+
+    repo = RawRepository(fake_db, "saramin")
+    repo.upsert_one(SAMPLE_SARAMIN_ITEM)
+    repo.upsert_one({**SAMPLE_SARAMIN_ITEM, "title": "백엔드 개발자 (수정)"})
+
+    res = client.get("/raw/saramin/999/versions")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["native_id"] == "999"
+    assert len(body["versions"]) == 1
+    assert body["versions"][0]["title"] == "백엔드 개발자"
+    assert body["versions"][0]["version"] == 1
+    assert "_id" not in body["versions"][0]  # ObjectId는 응답에 노출되지 않아야 함
+
+
+def test_list_raw_item_versions_missing_native_id_returns_404(client, fake_db):
+    _seed_raw_saramin(fake_db)
+
+    res = client.get("/raw/saramin/no-such-id/versions")
+    assert res.status_code == 404
+
+
+def test_restore_raw_item_version_rolls_back_content(client, fake_db):
+    from src.common.repositories.raw_repository import RawRepository
+
+    repo = RawRepository(fake_db, "saramin")
+    repo.upsert_one(SAMPLE_SARAMIN_ITEM)
+    repo.upsert_one({**SAMPLE_SARAMIN_ITEM, "title": "백엔드 개발자 (수정)"})
+
+    res = client.post("/raw/saramin/999/restore/1")
+    assert res.status_code == 204
+
+    current = client.get("/raw/saramin/999")
+    assert current.json()["title"] == "백엔드 개발자"
+
+    # 복원 직전 상태(수정된 버전)는 이력으로 남아 롤백의 롤백도 가능함
+    versions = client.get("/raw/saramin/999/versions").json()["versions"]
+    assert any(v["title"] == "백엔드 개발자 (수정)" for v in versions)
+
+
+def test_restore_raw_item_version_missing_returns_404(client, fake_db):
+    _seed_raw_saramin(fake_db)
+
+    res = client.post("/raw/saramin/999/restore/99")
+    assert res.status_code == 404
+
+
 def test_unknown_source_returns_422_and_creates_no_collection(client, fake_db):
     """단순 상태코드뿐 아니라, 잘못된 source로 RawRepository가 실제로 만들어져 raw_<오타> 컬렉션이
     생성되는 회귀(get_raw_repository가 source를 str로 받으면 재발함 — src/api/deps.py 참고)까지

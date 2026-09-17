@@ -14,3 +14,14 @@ from pydantic import BaseModel
 class RawListResponse(BaseModel):
     total: int
     items: list[dict[str, Any]]
+
+
+class RawVersionListResponse(BaseModel):
+    """`GET /raw/{source}/{native_id}/versions` 응답 — REQ-F-028 롤백 대상 후보 목록.
+
+    `versions`는 과거(교체된) 버전만 오래된 순으로 담는다(현재 최신 버전은 별도로
+    `GET /raw/{source}/{native_id}`로 조회 — 두 컬렉션을 합쳐야 전체 히스토리가 된다는
+    RawRepository의 설계를 API 응답에도 그대로 반영, docs/mongodb-schema.md 참고)."""
+
+    native_id: str
+    versions: list[dict[str, Any]]

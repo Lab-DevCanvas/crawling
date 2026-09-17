@@ -185,6 +185,77 @@ class RawRepository:
         여기 없다(`find_by_native_id()`로 따로 조회, 위 `_archive_version()` 설계 참고)."""
         return list(self._versions_collection.find({"source_native_id": native_id}).sort("version", 1))
 
+    def list_versions(self, native_id: str) -> list[dict]:
+        """`find_versions_by_native_id()`의 얇은 별칭 — REQ-F-028(롤백) API가 "버전 이력 목록"이라는
+        의도를 코드에서 그대로 읽히게 하기 위한 이름. 과거 버전만 반환한다(현재 버전은
+        `find_by_native_id()`로 별도 조회, `list_raw_items`/`get_raw_item`와 동일한 원칙)."""
+        return self.find_versions_by_native_id(native_id)
+
+    def restore_version(self, native_id: str, version: int) -> bool:
+        """`native_id`를 과거 `version`의 내용으로 되돌린다(REQ-F-028 롤백).
+
+        **가역성 원칙(이 저장소 전체에서 반복되는 설계)**: 복원은 데이터를 지우는 게 아니라
+        "과거 내용으로 새 버전을 만드는" 것이다. 되돌리기 전에 현재(최신) 문서를 먼저
+        `_archive_version()`으로 이력에 보관해 두므로, 복원의 복원도 항상 가능하다 —
+        `find_versions_by_native_id()`로 조회하면 방금 되돌리기 전 상태도 그대로 남아 있다.
+
+        되돌아간 새 버전 번호는 "복원 전 최신 버전 + 1"이다(버전 번호는 항상 단조 증가 —
+        `_claim_version_transition()`과 동일한 원칙, 버전 번호만 보고도 시간 순서를 알 수 있게
+        유지). `content_hash`/`raw_id`도 되돌아간 내용 기준으로 다시 계산한다 — 원문
+        content_hash가 실제로 바뀌므로, 다음 정제 배치 실행 시 REQ-F-013의
+        `refined_from_content_hash` 비교 로직이 재추출 대상으로 자동 감지한다(정제 결과는 이
+        메서드가 직접 건드리지 않는다).
+
+        **동시성**: 사람이 관리자 화면에서 명시적으로 트리거하는 드문 액션이라
+        `_claim_version_transition()`처럼 재시도 루프를 두지 않는다 — 그 사이 다른 프로세스가
+        먼저 버전을 바꿨으면(낙관적 잠금 실패) 단순히 False를 반환하고, 호출부(API)가 재시도
+        여부를 판단하게 한다.
+
+        `version`에 해당하는 과거 버전이 없으면(예: 존재하지 않는 native_id, 또는 그 native_id에
+        없는 버전 번호) False를 반환한다."""
+        target = self._versions_collection.find_one({"source_native_id": native_id, "version": version})
+        if target is None:
+            return False
+
+        current = self._collection.find_one({"source_native_id": native_id})
+        if current is None:
+            return False
+
+        now = datetime.now(timezone.utc)
+        new_version = current.get("version", 1) + 1
+        restored_content = {
+            k: v
+            for k, v in target.items()
+            if k
+            not in {
+                "_id",
+                "source_native_id",
+                "content_hash",
+                "version",
+                "raw_id",
+                "superseded_at",
+            }
+        }
+        restored_content_hash = self._content_hash(restored_content)
+
+        claimed = self._collection.find_one_and_update(
+            {"_id": current["_id"], "content_hash": current.get("content_hash")},
+            {
+                "$set": {
+                    **restored_content,
+                    "source_native_id": native_id,
+                    "content_hash": restored_content_hash,
+                    "version": new_version,
+                    "raw_id": f"{self._source}:{native_id}:v{new_version}",
+                    "last_seen_at": now,
+                }
+            },
+        )
+        if claimed is None:
+            return False
+        self._archive_version(claimed, superseded_at=now)
+        return True
+
     def upsert_many(self, items: list[dict]) -> int:
         """여러 건을 순차 upsert하고 처리 건수를 반환한다. 데모/초기 규모(사이트당 수십~수백 건)에서는
         순차 upsert로 충분히 빠르다 — 건수가 커지면 bulk_write(UpdateOne(..., upsert=True) 목록)로

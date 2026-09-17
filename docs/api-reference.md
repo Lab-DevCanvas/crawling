@@ -232,6 +232,57 @@ Get Raw Item
 | 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `POST /raw/{source}/{native_id}/restore/{version}`
+
+태그: raw
+
+REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)
+상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.
+restore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.
+
+**주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —
+다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다
+(docs/mongodb-schema.md 참고).
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source` | path | 예 | [`RawSource`](#rawsource) | - |
+| `native_id` | path | 예 | `string` | - |
+| `version` | path | 예 | `integer` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 204 | - |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `GET /raw/{source}/{native_id}/versions`
+
+태그: raw
+
+REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신
+버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를
+골라 아래 restore 엔드포인트를 호출한다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source` | path | 예 | [`RawSource`](#rawsource) | - |
+| `native_id` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`RawVersionListResponse`](#rawversionlistresponse) |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ### `GET /source-configs`
 
 태그: source-configs
@@ -522,6 +573,13 @@ Update Policy Status
 ### `RawSource`
 
 _필드 없음_
+
+### `RawVersionListResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `native_id` | `string` | 예 | - |
+| `versions` | array of `object` | 예 | - |
 
 ### `SourceConfigCreate`
 
