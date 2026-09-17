@@ -15,6 +15,8 @@ DB 레벨 유니크 인덱스(src/api/core/db.py의 ensure_indexes)와 이 upser
 """
 
 import dataclasses
+import logging
+import re
 from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
@@ -32,6 +34,13 @@ from src.common.dto.common_activity import (
     OrganizationInfo,
 )
 from src.common.refinement.quality_gate import PUBLISHED
+
+logger = logging.getLogger("taco_infocroll.api")
+
+# REQ-F-015 — 키워드 검색이 대상으로 삼는 텍스트 필드(db.py의 idx_text_search와 동일한 필드
+# 집합을 가리켜야 한다 — 둘이 어긋나면 "$text 인덱스는 A/B/C를 색인하는데 정규식 폴백은
+# B/C만 본다" 같은 조용한 불일치가 생긴다).
+_KEYWORD_REGEX_FIELDS = ("title", "organization.name", "summary")
 
 # REQ-DA-001 — CommonActivity.schema_version/processing_version(src/common/dto/common_activity.py
 # 클래스 docstring 참고)의 현재값. upsert_one()이 매 upsert마다 이 상수로 덮어써 "필수 저장"을
@@ -89,18 +98,20 @@ class ActivityRepository:
             count += 1
         return count
 
-    def find_many(
+    def _build_filter_query(
         self,
         *,
-        source: str | None = None,
-        category: str | None = None,
-        period_status: str | None = None,
-        publish_status: str | None = None,
-        include_merged: bool = False,
-        include_unpublished: bool = False,
-        skip: int = 0,
-        limit: int = 50,
-    ) -> tuple[list[dict], int]:
+        source: str | None,
+        category: str | None,
+        period_status: str | None,
+        region: str | None,
+        publish_status: str | None,
+        include_merged: bool,
+        include_unpublished: bool,
+    ) -> dict:
+        """REQ-F-015 — `find_many()`와 키워드 검색(`_find_many_with_keyword*`)이 공유하는 필터
+        조건 빌더. 필터 필드(source/category/period_status/region/publish_status)를 한 곳에서만
+        조립해, 검색 경로를 추가하면서 같은 필터 로직을 중복 작성하지 않기 위함."""
         query: dict = {}
         if source:
             query["source"] = source
@@ -108,6 +119,10 @@ class ActivityRepository:
             query["category"] = category
         if period_status:
             query["period_status"] = period_status
+        if region:
+            # REQ-F-015 처리 규칙 1 "지역은 필터 필드로 저장한다" — regions는 배열 필드라 스칼라
+            # 값과 비교하면 Mongo가 자동으로 "배열이 이 값을 포함하는지"로 해석한다.
+            query["regions"] = region
         if not include_merged:
             # REQ-F-012 — 다른 문서에 흡수된 복제본은 기본적으로 목록에서 숨긴다(병합의 목적 자체가
             # "여러 소스의 같은 활동을 하나로 보여주는 것"이므로). 관리자가 병합 현황을 보거나
@@ -120,16 +135,89 @@ class ActivityRepository:
             # 요청에 레거시 문서까지 섞이면 안 되기 때문.
             query["publish_status"] = publish_status
         elif not include_unpublished:
-            # REQ-F-014 — 일반 조회는 PUBLISHED만 노출한다. `publish_status` 필드 자체가 없는
+            # REQ-F-014/REQ-F-015 — 일반 조회·검색은 PUBLISHED만 노출한다(REQ-F-015 입력 정의
+            # "publish_status=PUBLISHED인 Opportunity"). `publish_status` 필드 자체가 없는
             # 레거시 문서(이 필드가 추가되기 전에 저장됐거나, 아직 REQ-F-008 정제 배치를 한 번도
             # 안 거친 문서)까지 숨기면 안 된다 — CommonActivity.publish_status의 기본값이
             # "PUBLISHED"인 것과 같은 이유("정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다,
             # src/common/refinement/quality_gate.py 참고). $exists: False로 그 경우를 명시적으로
             # 함께 포함시킨다.
             query["$or"] = [{"publish_status": PUBLISHED}, {"publish_status": {"$exists": False}}]
+        return query
+
+    def find_many(
+        self,
+        *,
+        source: str | None = None,
+        category: str | None = None,
+        period_status: str | None = None,
+        region: str | None = None,
+        keyword: str | None = None,
+        publish_status: str | None = None,
+        include_merged: bool = False,
+        include_unpublished: bool = False,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> tuple[list[dict], int]:
+        """REQ-F-015 — `keyword`가 주어지면 제목/기관명/요약에 대한 키워드 검색을 추가로 적용한다
+        (아래 `_find_many_with_keyword()` 참고). 나머지 필터(source/category/period_status/
+        region/publish_status)는 키워드 유무와 무관하게 동일하게 적용된다 — "필터만" 조회와
+        "키워드+필터" 조회가 서로 다른 쿼리 빌더를 갖지 않도록 하나의 메서드로 유지한다."""
+        query = self._build_filter_query(
+            source=source,
+            category=category,
+            period_status=period_status,
+            region=region,
+            publish_status=publish_status,
+            include_merged=include_merged,
+            include_unpublished=include_unpublished,
+        )
+
+        if keyword:
+            return self._find_many_with_keyword(query, keyword, skip=skip, limit=limit)
 
         total = self._collection.count_documents(query)
         cursor = self._collection.find(query).sort("last_seen_at", -1).skip(skip).limit(limit)
+        return list(cursor), total
+
+    def _find_many_with_keyword(self, base_query: dict, keyword: str, *, skip: int, limit: int) -> tuple[list[dict], int]:
+        """REQ-F-015 처리 규칙 1 "제목·기관·본문 요약은 텍스트 색인" — MongoDB 네이티브 `$text`
+        인덱스(`src/api/core/db.py`의 `idx_text_search`)로 검색한다. `$text`는 텍스트 인덱스가
+        없거나(실제 Mongo에서 아직 `ensure_indexes()`가 안 돌았을 때) 드라이버가 지원하지 않으면
+        (`mongomock` — 이 저장소 테스트 전체가 실제 Mongo 없이 mongomock으로 돈다는 원칙,
+        `docs/testing.md` 참고) 예외를 던진다. 그 경우 `$regex` 기반 부분 일치로 폴백한다 —
+        `_ensure_common_activity_validator()`가 mongomock의 `collMod` 미지원을 잡아넘기는 것과
+        같은 방어적 패턴(REQ-F-015에서는 이 폴백이 "실패해도 매번 재처리 큐에 넣지 않고 그 자리에서
+        대체 경로로 서비스를 계속한다"는 판단까지 겸한다 — 아래 docs/mongodb-schema.md REQ-F-015
+        절 "예외 처리" 설명 참고)."""
+        text_query = {**base_query, "$text": {"$search": keyword}}
+        try:
+            total = self._collection.count_documents(text_query)
+            cursor = (
+                self._collection.find(text_query, {"_search_score": {"$meta": "textScore"}})
+                .sort([("_search_score", {"$meta": "textScore"})])
+                .skip(skip)
+                .limit(limit)
+            )
+            return list(cursor), total
+        except Exception as e:  # noqa: BLE001 — mongomock $text 미지원 + 실제 Mongo에서 텍스트 인덱스가
+            # 아직 없는 경우까지 함께 방어한다(REQ-DA-001 validator 예외 처리와 동일한 원칙).
+            logger.warning("$text 검색 실패, 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e)
+            return self._find_many_with_keyword_regex(base_query, keyword, skip=skip, limit=limit)
+
+    def _find_many_with_keyword_regex(
+        self, base_query: dict, keyword: str, *, skip: int, limit: int
+    ) -> tuple[list[dict], int]:
+        """`_find_many_with_keyword()`의 폴백 경로 — `$text`가 안 되는 환경(mongomock 테스트)에서도
+        같은 필드 집합(`_KEYWORD_REGEX_FIELDS`)에 대해 대소문자 무시 부분 일치를 수행한다.
+        `base_query`가 이미 자체 `$or`(publish_status 기본 노출 규칙)를 가질 수 있으므로, 단순히
+        새 `$or`를 덧붙이면 딕셔너리 키가 덮어써진다 — `$and`로 두 조건을 함께 묶어 그 충돌을
+        피한다."""
+        pattern = re.compile(re.escape(keyword), re.IGNORECASE)
+        keyword_clause = {"$or": [{field: pattern} for field in _KEYWORD_REGEX_FIELDS]}
+        regex_query = {"$and": [base_query, keyword_clause]} if base_query else keyword_clause
+        total = self._collection.count_documents(regex_query)
+        cursor = self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
 
     def find_by_id(self, activity_id: str) -> dict | None:
@@ -405,6 +493,8 @@ class ActivityRepository:
         source: str | None = None,
         category: str | None = None,
         period_status: str | None = None,
+        region: str | None = None,
+        keyword: str | None = None,
         publish_status: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,
@@ -415,6 +505,8 @@ class ActivityRepository:
             source=source,
             category=category,
             period_status=period_status,
+            region=region,
+            keyword=keyword,
             publish_status=publish_status,
             include_merged=include_merged,
             include_unpublished=include_unpublished,

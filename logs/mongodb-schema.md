@@ -3,6 +3,42 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-17 — REQ-F-015(검색 인덱스 생성·갱신) — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
+
+Phase 3 두 번째 요구사항(선행 REQ-DA-001). 요구사항 원문의 "IndexDocument/Indexer Worker"라는
+표현이 별도 검색 인프라를 전제한 것처럼 보였지만, "0원 유지" 원칙(Atlas M0/e2-micro 무료 티어를
+지켜온 이 저장소의 기존 판단 기준)에 따라 Elasticsearch 등 새 서비스를 두지 않고
+`common_activities` 위의 MongoDB 네이티브 인덱스(`$text` + 필터 필드 인덱스)로 범위를 좁혔다 —
+자세한 설계 근거는 `docs/mongodb-schema.md`의 REQ-F-015 절.
+
+- `src/api/core/db.py`에 `_ensure_search_indexes()` 추가(`ensure_indexes()`가 호출) — 텍스트
+  인덱스(title/organization.name/summary 복합, `default_language="none"`) + category/regions/
+  period_status/period_start+end/publish_status 단일 인덱스.
+- `ActivityRepository.find_many()`/`find_many_typed()`에 `region`(필터)/`keyword`(텍스트 검색)
+  파라미터 추가 — 기존 source/category/period_status/publish_status 필터 로직은 새 헬퍼
+  `_build_filter_query()`로 추출해 키워드 검색 경로와 공유(중복 방지). 키워드 검색은 `$text`를
+  먼저 시도하고, 실패하면(mongomock 4.3.0이 `$text` 연산자를 미지원 — 이 저장소 테스트 전체가
+  mongomock 기반이라는 원칙과 충돌) `$regex` 기반 대소문자 무시 부분 일치로 자동 폴백한다
+  (`_find_many_with_keyword()`/`_find_many_with_keyword_regex()`). 이 폴백 덕분에 실제 Mongo
+  없이도 키워드 매칭 동작 자체를 pytest로 검증할 수 있다.
+- **처리 규칙 3(삭제·비노출도 색인에 반영)**: 인덱스가 `common_activities`와 별개 저장소가
+  아니라 그 컬렉션 자체의 속성이라, 쓰기(publish_status 변경/삭제)와 색인 갱신이 원천적으로
+  같은 연산이다 — 완료조건 "10분 이내 색인 갱신"을 동기적 설계로 트리비얼하게 만족(실측
+  지연 0에 수렴). "DB와 검색 인덱스의 공개 문서 수가 일치한다"는 두 "저장소"가 사실 하나이므로
+  항상 참.
+- **예외 처리 조항("색인 실패 시 재처리 큐") 미구현**: 이 설계에서는 "DB 쓰기는 성공했는데
+  색인만 실패"하는 실패 모드 자체가 존재하지 않는다(하나의 Mongo 쓰기가 문서+인덱스를 함께
+  갱신) — 존재하지 않는 실패 모드를 위한 큐를 만들지 않고 이 판단을 문서에 명시.
+- **재색인 명령**: `scripts/reindex_search.py` — 최초 배포/인덱스 드롭 사고 복구용 독립 CLI
+  (평상시엔 `ensure_indexes()`가 앱 기동/`run_collectors.py`마다 자동 보장).
+- **보류(PM/예산 결정 필요)**: 처리 규칙 2 "의미 검색용 임베딩 생성"은 구현하지 않았다 —
+  Opportunity 건마다 임베딩 API를 호출하는 건 실비용이 드는 제품 결정이라 이번 라운드 범위 밖.
+  `CommonActivity.embedding: list[float] | None = None`/`ActivityRead.embedding` 예약 필드만
+  추가해 나중에 하위호환 마이그레이션 없이 채울 수 있게 해뒀다. 어떤 임베딩 API/비용/호출량인지는
+  PM이 다음 라운드에서 결정.
+- `openapi.json`/`docs/api-reference.md`를 `embedding` 필드 추가 때문에 재생성. `pytest -q`
+  385건(신규 14건)·`mypy src/`(95개 파일) 전부 통과.
+
 ## 2026-09-17 — REQ-DA-001(Opportunity 표준 스키마·저장) 감사 + 잔여 갭 해소
 
 Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/OpportunitySource/OpportunityVersion"

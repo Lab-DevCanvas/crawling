@@ -49,17 +49,25 @@ class ActivityService:
         source: str | None,
         category: str | None,
         period_status: str | None,
+        region: str | None = None,
+        keyword: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,
         page: int,
         page_size: int,
     ) -> tuple[list[dict], int]:
+        """`region`/`keyword`는 REQ-F-015가 `ActivityRepository`에 추가한 필터·검색 파라미터를
+        그대로 전달한다 — 실제 이 파라미터를 받는 공개 검색 API(`GET /activities/search` 등)는
+        REQ-IF-001(다음 요구사항)에서 라우터로 노출한다. 이번 라운드는 그 API가 호출할 서비스
+        메서드까지만 준비해둔다."""
         page_size = min(page_size, MAX_PAGE_SIZE)
         skip = max(page - 1, 0) * page_size
         return self._repository.find_many(
             source=source,
             category=category,
             period_status=period_status,
+            region=region,
+            keyword=keyword,
             include_merged=include_merged,
             include_unpublished=include_unpublished,
             skip=skip,

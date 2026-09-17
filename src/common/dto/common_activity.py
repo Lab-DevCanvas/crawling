@@ -120,6 +120,18 @@ processing_version을 필수 저장한다"에 대응한다. `updated_at` 자체�
 문서 하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다(opportunity_id/last_seen_at과 동일한
 패턴). 기본값 1 — REQ-F-013의 `refinement_version`과 마찬가지로 아직 채워진 적 없는(레거시)
 문서를 typed 조회하면 1로 채워진다(`ActivityRepository._to_dto()`).
+
+## `embedding` (REQ-F-015 — 예약 필드, 이번 라운드는 값을 채우지 않음)
+
+검색 인덱스 요구사항(REQ-F-015)의 "의미 검색용 임베딩" 처리 규칙에 대응하는 자리다. 이번
+라운드에서는 **임베딩을 실제로 생성하지 않는다** — 정제된 제목+요약마다 임베딩 API(예: 이미
+REQ-F-008이 쓰는 Anthropic/Claude API류)를 호출하는 것은 건당 비용이 실제로 발생하는 제품/예산
+결정이지, 순수 엔지니어링 구현 사항이 아니기 때문이다(`docs/mongodb-schema.md`의 REQ-F-015 절
+"PM/예산 결정 필요" 항목 참고). 필드만 `list[float] | None`(기본값 `None`)으로 미리 예약해둔다
+— 나중에 임베딩 생성이 실제로 승인되면 이 필드에 값을 채우기만 하면 되고(하위호환 마이그레이션
+불필요, 기존 문서는 계속 `None`으로 typed 조회됨, `refinement_confidence`가 처음 도입됐을 때와
+동일한 패턴), 벡터 검색 인덱스(Atlas Vector Search 등)를 붙일 때도 이 필드 이름을 그대로
+가리키면 된다.
 """
 
 from dataclasses import dataclass, field
@@ -256,3 +268,6 @@ class CommonActivity:
     # REQ-DA-001 — 위 클래스 docstring "schema_version/processing_version" 절 참고.
     schema_version: int = 1
     processing_version: int = 1
+    # REQ-F-015 — 위 클래스 docstring "embedding" 절 참고. 이번 라운드는 값을 채우지 않는 예약
+    # 필드(항상 None) — 실제 임베딩 생성 여부/API 선택은 PM/예산 결정 필요.
+    embedding: list[float] | None = None

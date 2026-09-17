@@ -461,6 +461,113 @@ class CommonActivity:
 (운영 중 raw는 저장됐는데 common은 실패하는 사례가 실측되는지)는 다음 라운드에서 PM/엔지니어링이
 결정한다.
 
+## REQ-F-015(검색 인덱스 생성·갱신) — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 충족
+
+요구사항정의서의 "IndexDocument 스키마 / Indexer Worker / 재색인 명령"이라는 표현은 보통 별도
+검색 인프라(Elasticsearch, Algolia 등)를 전제로 한 용어다. 이 저장소는 그 인프라를 새로 두지
+**않았다** — `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙(MongoDB
+Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아래, 검색 "인덱스"를
+`common_activities` 위의 **MongoDB 네이티브 인덱스**(`$text` 텍스트 인덱스 + 일반 필드 인덱스)로
+직접 구현했다. Atlas M0는 `$text` 인덱스와 일반 인덱스를 그대로 지원하므로 추가 비용이 없다.
+
+### 처리 규칙 1(텍스트 색인 + 필터 필드) — `src/api/core/db.py`의 `_ensure_search_indexes()`
+
+`ensure_indexes()`가 앱 기동/`run_collectors.py` 실행마다 호출하는 기존 흐름에 그대로 얹었다
+(별도 부트스트랩 불필요):
+
+| 인덱스 | 필드 | 용도 |
+|---|---|---|
+| `idx_text_search` | `title`/`organization.name`/`summary` (복합 텍스트 인덱스, weights 10/5/1) | 처리 규칙 1 "제목·기관·본문 요약은 텍스트 색인" |
+| `idx_category` | `category` | 카테고리 필터 |
+| `idx_regions` | `regions`(배열) | 지역 필터 — 스칼라 값으로 쿼리하면 Mongo가 배열 포함 여부로 자동 해석 |
+| `idx_period_status` | `period_status` | 날짜(기간 상태) 필터 |
+| `idx_period_range` | `period_start`+`period_end` | 날짜 범위 필터(향후 REQ-IF-001이 기간 조건을 추가할 때 대비) |
+| `idx_publish_status` | `publish_status` | 검색은 항상 이 필드로 먼저 걸러지므로(아래 처리 규칙 3) |
+
+텍스트 인덱스는 컬렉션당 하나만 허용되므로 세 필드를 하나의 복합 인덱스로 묶었다.
+`default_language="none"`을 쓴 이유: MongoDB의 언어별 스테밍/불용어 목록에 한국어가 없어(지원되지
+않는 language 문자열은 인덱스 생성 자체가 에러) "none"으로 스테밍 없이 공백/구두점 기준 토큰화만
+쓰게 했다 — 형태소 분석 수준의 한국어 검색은 아니지만 이 규모(수천 건)에서는 충분하다.
+
+### `ActivityRepository`에 추가한 키워드+필터 검색 — 새 컴포넌트 없이 기존 메서드 확장
+
+`find_many()`/`find_many_typed()`가 이미 `source`/`category`/`period_status`/`publish_status`
+필터를 갖추고 있었다(REQ-F-014/REQ-F-027에서 구축) — REQ-F-015는 여기에 `region`(필터)과
+`keyword`(텍스트 검색) 두 파라미터만 추가했다. 필터 조건 조립은 새로 만든 `_build_filter_query()`
+로 한 곳에 모아 `find_many()`와 키워드 검색 경로가 같은 필터 로직을 공유한다(중복 방지).
+
+`keyword`가 주어지면 `_find_many_with_keyword()`가 `$text` 쿼리를 시도한다 — 성공하면 관련도
+점수(`textScore`)로 정렬해 반환한다. `$text`가 실패하면(텍스트 인덱스가 아직 없는 실제 Mongo,
+또는 이 저장소의 테스트가 전부 쓰는 `mongomock` — 4.3.0 시점 `$text` 연산자 미지원,
+`docs/testing.md` 참고) `_find_many_with_keyword_regex()`로 자동 전환해 같은 필드 집합에 대해
+대소문자 무시 부분 일치(`$regex`)로 폴백한다. 이 폴백 때문에 `mongomock`으로도 "키워드 검색이
+기대한 문서를 반환하는지"를 실제 Mongo 없이 그대로 검증할 수 있다(`tests/unit/test_search_indexing.py`)
+— `REQ-DA-001`의 `collMod` validator를 mongomock에서 잡아넘기는 것과 같은 방어적 패턴이다.
+
+```python
+# src/common/repositories/activity_repository.py 발췌
+def find_many(self, *, source=None, category=None, period_status=None, region=None,
+              keyword=None, publish_status=None, include_merged=False,
+              include_unpublished=False, skip=0, limit=50): ...
+    # keyword가 있으면 _find_many_with_keyword()로, 없으면 기존 경로 그대로.
+```
+
+### 처리 규칙 3(삭제·취소·비노출 변경도 색인에 동일 반영) — "인덱서"가 따로 필요 없는 이유
+
+검색은 항상 `find_many()`와 같은 `publish_status` 기본 노출 규칙(PUBLISHED 또는 필드 자체가
+없는 레거시 문서만)을 통과한 문서만 대상으로 한다. `ActivityRepository.apply_publish_status()`
+(정제 배치)/`set_publish_status()`(관리자 수동 지정)/`delete_by_id()`가 `common_activities`에
+쓰는 순간, **같은 컬렉션의 인덱스가 곧바로 그 변경을 반영한다** — MongoDB의 인덱스는 별도
+동기화 배치 없이 쓰기와 동시에 갱신되는 것이 기본 동작이기 때문이다. 그래서 "색인을 갱신하는
+워커"를 따로 만들지 않았다 — 검색 인덱스가 `common_activities`와 별개 저장소/컬렉션이 아니라
+그 컬렉션 자체의 속성이므로, 쓰기 경로와 색인 갱신 경로가 애초에 하나다.
+
+### 완료조건 충족 방식
+
+- **"DB와 검색 인덱스의 공개 문서 수가 일치한다"**: 인덱스가 별도 저장소가 아니라 같은 컬렉션이므로
+  이 조건은 설계상 항상 참이다(불일치가 발생할 여지 자체가 없음 — 두 "저장소"가 사실 하나).
+- **"공고 변경 후 10분 이내 색인이 갱신된다"**: 쓰기와 색인 갱신이 동기적으로 같은 연산이므로
+  실질 지연은 0에 가깝다 — 10분이라는 기준을 여유 있게 만족한다.
+  `tests/unit/test_search_indexing.py`의 `test_index_staleness_is_effectively_zero_*` 테스트가
+  "쓰기 직후 바로 조회하면 반영돼 있다"를 회귀 검증한다.
+
+### 예외 처리("색인 실패 시 DB 상태를 변경하지 않고 재처리 큐에 넣는다")는 이 설계에서 해당 사항 없음
+
+원 요구사항의 이 조항은 "DB 쓰기"와 "색인 쓰기"가 서로 다른 두 시스템에 대한 두 번의 쓰기이고
+그중 하나만 실패할 수 있다는 전제(전형적인 별도 검색 엔진 아키텍처의 실패 모드)를 깔고 있다.
+이 저장소는 인덱스가 `common_activities`와 같은 컬렉션의 속성이라 "DB 쓰기는 성공했는데 색인
+쓰기만 실패하는" 상황 자체가 구조적으로 존재하지 않는다(하나의 MongoDB 쓰기 연산이 문서와
+인덱스를 함께 갱신한다 — 실패하면 문서 자체도 갱신되지 않는다). 따라서 재처리 큐를 별도로
+구현하지 않았다 — 존재할 수 없는 실패 모드를 위한 큐를 만드는 대신, 이 판단 근거를 여기에
+명시적으로 남긴다. (키워드 검색 쿼리 시점의 `$text` 실패는 "색인 갱신 실패"가 아니라 "이번
+조회가 어떤 쿼리 경로를 탈지"의 문제이므로 위 정규식 폴백으로 충분하다 — 데이터가 유실되거나
+색인에서 누락되는 게 아니라 매 조회마다 항상 최신 데이터를 정확히 반환한다.)
+
+### 재색인 명령 — `scripts/reindex_search.py`
+
+`ensure_indexes()`가 이미 앱 기동/`run_collectors.py`마다 자동으로 인덱스를 보장하므로 평상시엔
+필요 없다. 최초 배포 시 인덱스를 미리 만들어두거나, 운영 중 인덱스가 실수로 삭제된 경우(또는
+정의 자체가 바뀌어 재생성이 필요한 경우) 앱/크롤러를 띄우지 않고 인덱스 상태만 즉시
+확인·재생성하는 독립 CLI다.
+
+### 보류(코드로 구현하지 않음, PM/예산 결정 필요): 의미 검색(임베딩) 생성
+
+처리 규칙 2 "의미 검색용 임베딩은 정제된 제목+요약에서 생성한다"는 **이번 라운드에서 구현하지
+않았다.** 정제된 제목+요약마다 임베딩 API(예: 이미 REQ-F-008이 쓰는 Anthropic/Claude API류, 또는
+별도 임베딩 전용 API)를 호출하는 것은 신규 Opportunity/변경 건마다 실제 비용이 발생하는 제품/예산
+결정이지, 순수 엔지니어링 구현 사항이 아니다(REQ-DA-001의 Mongo 트랜잭션 도입을 "실측 후 다음
+라운드 결정"으로 미룬 것과 같은 종류의 판단). 대신:
+
+- `CommonActivity.embedding: list[float] | None = None`(`src/common/dto/common_activity.py`)과
+  `ActivityRead.embedding`(`src/api/schemas/activity.py`)에 예약 필드만 추가했다 — 기본값이
+  `None`이라 기존 문서/API 응답과 하위호환이 깨지지 않는다. 나중에 임베딩 생성이 승인되면 이
+  필드에 값을 채우는 배치만 추가하면 되고, Atlas Vector Search 등 벡터 인덱스를 붙일 때도 이
+  필드를 그대로 가리키면 된다.
+- **PM/예산 결정 필요 항목(명시)**: (1) 어떤 임베딩 API를 쓸지(Anthropic/OpenAI/오픈소스 자체
+  호스팅 등), (2) 호출당 비용, (3) 예상 호출량(신규/변경 Opportunity 건수 × 재정제 시 재생성
+  여부) — 이 세 가지가 정해지지 않으면 "0원 유지" 원칙과 충돌하는지조차 판단할 수 없어 이번
+  라운드는 구현을 보류한다.
+
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 
 collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계 트래픽 규모에서 async 도입 이득이

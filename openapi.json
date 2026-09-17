@@ -254,6 +254,21 @@
             ],
             "description": "AI가 구조화한 자격조건 규칙(REQ-F-011)"
           },
+          "embedding": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 라운드에서 채운다(src/common/dto/common_activity.py의 'embedding' 설명 참고).",
+            "title": "Embedding"
+          },
           "first_collected_at": {
             "description": "이 문서가 최초로 저장된 시각(UTC)",
             "format": "date-time",
