@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 class CrossSourceRef(BaseModel):
     """같은 활동을 볼 수 있는 다른 출처 하나 — `src/common/dto/common_activity.py`의
-    `CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 다음 라운드 작업, 그 파일의
+    `CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 REQ-F-012로 구현됨, 그 파일의
     `also_available_on` 설명 참고)."""
 
     source: str = Field(..., description="그 출처의 collector source 값(예: 'campuspick')")
@@ -100,9 +100,10 @@ class ActivityBase(BaseModel):
     also_available_on: list[CrossSourceRef] = Field(
         default_factory=list,
         description=(
-            "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 "
-            "아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 "
-            "also_available_on 설명 참고."
+            "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). "
+            "src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 "
+            "판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 "
+            "also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다."
         ),
     )
 

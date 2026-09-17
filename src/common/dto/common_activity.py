@@ -19,15 +19,17 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
 원본 ID라면 DB를 새로 만들어도 항상 동일하다.
 
-## `also_available_on` — 교차 출처(cross-source) 목록 필드 (스키마만 준비, 매칭 로직은 다음 라운드)
+## `also_available_on` — 교차 출처(cross-source) 목록 필드 (REQ-F-012로 자동 매칭 구현됨)
 
 서로 다른 플랫폼(예: 링커리어·캠퍼스픽)에 같은 공모전이 각각 올라온 경우를 하나의 통합 문서로
-합칠 때, "이 활동을 어느 출처들에서도 볼 수 있는지"를 담을 자리다. **이번 라운드에서는 이 필드를
-채우는 매칭(중복 판정) 알고리즘을 구현하지 않는다** — 같은 활동인지 판정하는 로직(제목 유사도,
-기관명, 기간 등을 이용한 매칭)은 별도 라운드 작업이다. 지금은 항상 빈 리스트(`[]`)로 시작하고,
-클라이언트나 정규화 함수가 명시적으로 채우지 않는 한 비어 있다 — 기존 11개 소스의 정규화 함수
-(`src/common/normalize.py`)도 이번 라운드에서는 이 필드를 채우지 않는다(`mongodb-schema.md`
-"교차 출처 목록" 절 참고).
+합칠 때, "이 활동을 어느 출처들에서도 볼 수 있는지"를 담는다. 이 필드를 채우는 매칭(중복 판정)
+알고리즘은 `src/common/refinement/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
+`difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
+실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
+"`merged_into`/`merge_confidence`/`merged_at`" 절, `mongodb-schema.md` "교차 출처 병합" 절
+참고). 기존 11개 소스의 정규화 함수(`src/common/normalize.py`)는 수집 시점에는 이 필드를
+채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
+리스트(`[]`)다.
 
 ## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
 ## `refinement_confidence`/`refined_at` (REQ-F-008)
@@ -178,7 +180,7 @@ class CommonActivity:
     raw_period_text: str | None  # 원본 기간 텍스트(검증용 원본 보존, 대부분 소스는 None)
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
-    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(매칭 로직은 다음 라운드, 위 설명 참고)
+    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(REQ-F-012 자동 매칭으로 채워짐, 위 설명 참고)
     # 2단계(REQ-F-008) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
     organization: OrganizationInfo | None = None
     application: ApplicationInfo | None = None

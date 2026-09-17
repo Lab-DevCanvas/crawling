@@ -342,7 +342,7 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
@@ -365,7 +365,7 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). 매칭/중복 판정 알고리즘은 아직 구현되지 않아 기본값은 빈 리스트다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
 | `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
 | `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |

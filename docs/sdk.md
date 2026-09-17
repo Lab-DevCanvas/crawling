@@ -135,7 +135,9 @@ git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되�
 
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 
-- 교차 출처 의미적 중복 병합 미구현(위 참고) — `sdk/README.md`의 "알려진 한계" 절에도 동일하게
-  적혀 있다.
+- 교차 출처 의미적 중복은 REQ-F-012로 자동 병합이 구현돼 있다(`src/common/refinement/dedup.py`,
+  `docs/mongodb-schema.md` "교차 출처 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
+  채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
+  조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.
 - 이 API는 인증이 없다 — SDK도 토큰/쿠키 설정이 없다(`docs/deployment-gcp.md` "다음 단계"의
   `/crawl-jobs` 인증 항목 참고). 인증이 추가되면 SDK의 `configure()`에 인증 옵션을 추가해야 한다.

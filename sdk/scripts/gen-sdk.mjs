@@ -258,10 +258,11 @@ try {
 
 ## 알려진 한계
 
-- 동일한 실제 활동이 서로 다른 source(사이트)에 등록돼 있어도 자동으로 병합되지 않는다.
-  \`ActivityRead.also_available_on\`은 항상 빈 배열이며, 교차 출처 의미적 중복 판정 알고리즘은
-  아직 구현되어 있지 않다(백엔드 \`src/common/dto/common_activity.py\` 참고). 같은 활동이 여러
-  source로 중복 노출될 수 있음을 FE에서 감안해야 한다.
+- 동일한 실제 활동이 서로 다른 source(사이트)에 등록돼 있으면 백엔드 정제 파이프라인이 자동으로
+  병합한다(REQ-F-012, \`src/common/refinement/dedup.py\`) — 흡수된 쪽 문서는 \`GET /activities\`
+  기본 응답에서 숨겨지고(\`include_merged=true\`로 조회 가능), 흡수한 쪽(primary) 문서의
+  \`ActivityRead.also_available_on\`에 다른 출처 정보가 채워진다. 병합이 잘못됐을 때는
+  \`unmergeActivity()\`(\`POST /activities/{activity_id}/unmerge\`)로 원복할 수 있다.
 
 ## 엔드포인트 레퍼런스
 
