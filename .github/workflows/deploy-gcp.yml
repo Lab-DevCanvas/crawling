@@ -1,0 +1,49 @@
+name: Deploy API server to GCP
+
+# 서버 동작에 영향을 주는 변경일 때만 돈다 — docs/logs/sdk 전용 변경은 재배포하지 않는다(짧은
+# 다운타임을 만드는 컨테이너 재시작을 불필요하게 반복하지 않기 위함). 기존 scripts/gcp_deploy.sh를
+# 그대로 재사용한다 — VM/방화벽 생성 단계는 이미 있으면 건너뛰므로(스크립트 자체가 idempotent),
+# 실제로는 "코드 전송 → 이미지 재빌드 → 컨테이너 재시작"만 매번 수행된다.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "requirements.txt"
+      - "Dockerfile"
+      - "cron/**"
+      - ".github/workflows/deploy-gcp.yml"
+
+# 겹치는 두 push가 동시에 배포를 시도하면 컨테이너 재시작이 경쟁할 수 있다 — 항상 직렬로.
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 사전 준비(사람이 1회 해야 함, docs/deployment-gcp.md "배포 자동화(CD)" 절 참고):
+      # GCP 서비스 계정을 만들고(Compute Instance Admin(v1) + Service Account User 역할),
+      # JSON 키를 발급해 GitHub Secrets에 GCP_SA_KEY로 등록. VM SSH가 되려면 그 서비스 계정에
+      # OS Login 역할(roles/compute.osAdminLogin)도 필요하고, 프로젝트/VM에 OS Login이 켜져
+      # 있어야 한다(`gcloud compute instances add-metadata taco-crawling-vm --zone=us-central1-a
+      # --metadata enable-oslogin=TRUE`).
+      - name: GCP 서비스 계정 인증
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: gcloud CLI 설치
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: 배포 (scripts/gcp_deploy.sh 재사용)
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          DATA_GO_KR_SERVICE_KEY_DECODING: ${{ secrets.DATA_GO_KR_SERVICE_KEY_DECODING }}
+          YOUTHCENTER_API_KEY: ${{ secrets.YOUTHCENTER_API_KEY }}
+        run: ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"

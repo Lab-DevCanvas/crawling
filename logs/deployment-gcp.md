@@ -28,6 +28,25 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 생성·방화벽·배포·crontab 등록은 전부 에이전트가 `scripts/gcp_deploy.sh`로 대신 실행 — Render
 때(콘솔 클릭만 가능)와 다른 점.
 
+## 2026-09-17 — 배포 자동화(CD) 워크플로 추가
+
+`main` push 시 자동 배포가 안 되고 있다는 점을 사용자가 지적해 확인한 결과: CD 워크플로 자체가
+존재하지 않았고(`ci.yml`/`sdk-publish.yml`/`server-verify.yml`만 있음), 실제 운영 서버
+(`34.59.75.165:8000`)에 curl로 `/openapi.json`을 직접 조회해 저장소 현재 `openapi.json`과
+경로를 diff한 결과 13개 중 6개 경로(`/source-configs*` 전체, `/activities/{id}/unmerge`)가
+없는, 이번 세션 작업 이전 시점의 낡은 빌드가 떠 있는 상태임을 확인했다.
+
+`.github/workflows/deploy-gcp.yml`을 신규 추가 — `src/`/`scripts/`/`requirements.txt`/
+`Dockerfile`/`cron/` 변경이 `main`에 push되면 기존 `scripts/gcp_deploy.sh`를 그대로 재사용해
+재배포(스크립트 자체가 idempotent라 VM/방화벽 생성 단계는 건너뛰고 실제로는 코드 전송·이미지
+재빌드·컨테이너 재시작만 수행). `scripts/gcp_deploy.sh`의 `gcloud compute scp`/`ssh` 3곳에
+`--quiet`를 추가 — 비대화형 CI 러너에서 최초 SSH 키 생성 등 대화형 프롬프트로 멈추는 것을 방지.
+
+다만 GCP 서비스 계정 생성·JSON 키 발급·GitHub Secrets 등록·OS Login 활성화는 브라우저
+로그인/계정 관리가 섞여 있어 에이전트가 대신 할 수 없다 — 사람이 1회 준비해야 활성화된다
+(`docs/deployment-gcp.md` "CD 활성화에 필요한 사전 준비" 절 참고). 그 전까지는 지금처럼
+`scripts/gcp_deploy.sh`를 수동 실행해야 한다.
+
 ## 2026-08-29 — 실제 배포 및 스크립트 버그 2건 수정
 
 `gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로

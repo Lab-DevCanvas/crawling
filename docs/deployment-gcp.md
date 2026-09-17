@@ -103,6 +103,32 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
    팀원에게 URL을 계속 공유해야 하면 GCP에서 고정(static) 외부 IP를 예약하는 게 좋다(Always Free
    한도 안에서는 "사용 중인" 고정 IP는 무료, "생성만 하고 안 붙인" 고정 IP는 과금 대상이라는 점만
    주의).
-3. **배포 자동화(CD)** — 지금은 `scripts/gcp_deploy.sh`를 코드가 바뀔 때마다 사람이 다시 실행해야
-   한다(또는 에이전트에게 다시 요청). 자동 재배포(예: push 시 GitHub Actions가 VM에 SSH로 접속해
-   재배포)는 이번 라운드 범위 밖이다.
+3. **배포 자동화(CD)** — `.github/workflows/deploy-gcp.yml`로 구현됨(`src/`/`scripts/`/
+   `requirements.txt`/`Dockerfile`/`cron/` 변경이 `main`에 push되면 기존 `scripts/gcp_deploy.sh`를
+   그대로 재사용해 자동 재배포). **다만 아직 실제로 동작하지 않는다** — 사람이 1회 해야 하는
+   사전 준비가 남아 있다(아래 "CD 활성화에 필요한 사전 준비" 참고). 그 전까지는 지금처럼
+   `scripts/gcp_deploy.sh`를 사람이(또는 에이전트에게 요청해) 직접 실행해야 한다.
+
+## CD 활성화에 필요한 사전 준비 (사람이 1회 해야 함, 아직 안 되어 있음)
+
+`.github/workflows/deploy-gcp.yml`이 실제로 동작하려면 GCP 콘솔/`gcloud`에서 아래를 한 번
+설정해야 한다 — 계정 생성·브라우저 인증이 섞여 있어 에이전트가 대신 할 수 없다:
+
+1. **서비스 계정 생성**: GCP 콘솔 → IAM 및 관리자 → 서비스 계정 → 새로 만들기. 역할은
+   `Compute Instance Admin (v1)` + `Service Account User` 부여.
+2. **OS Login 권한 추가**: 같은 서비스 계정에 `Compute OS Login` 역할(`roles/compute.osAdminLogin`)도
+   추가 — GitHub Actions가 VM에 SSH로 접속하려면 필요하다.
+3. **VM에 OS Login 활성화**(최초 1회):
+   ```bash
+   gcloud compute instances add-metadata taco-crawling-vm --zone=us-central1-a \
+     --metadata enable-oslogin=TRUE
+   ```
+4. **JSON 키 발급**: 위 서비스 계정 상세 화면 → 키 → 새 키 만들기(JSON) → 다운로드.
+5. **GitHub Secrets 등록**(저장소 Settings → Secrets and variables → Actions):
+   - `GCP_SA_KEY`: 위에서 받은 JSON 키 파일 내용 그대로
+   - `GCP_PROJECT_ID`: GCP 프로젝트 ID
+   - `MONGODB_URI`: 팀 노션 문서의 Atlas 접속 문자열
+   - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
+
+전부 등록되면 다음 `main` push(위 경로 중 하나라도 바뀔 때)부터 자동 배포가 실제로 시작된다.
+GitHub Actions 탭에서 `Deploy API server to GCP` 워크플로 실행 결과로 성공 여부를 확인한다.

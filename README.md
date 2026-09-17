@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-09-04
+> **최종 갱신**: 2026-09-17
 
 ## 무엇을 수집하나
 
@@ -44,6 +44,10 @@ docker compose up --build
 # collector 전체 실행 + MongoDB 적재 (배포 서버 OS cron이 KST 12시/18시 호출, cron/README.md 참고)
 python scripts/run_collectors.py
 
+# 2단계 데이터 정제 배치(AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트,
+# ANTHROPIC_API_KEY 필요 — docs/data-refinement.md 참고). 사람이 필요할 때 수동 실행한다.
+python scripts/run_refinement.py
+
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
 
@@ -68,6 +72,7 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [디렉토리 구조](docs/directory-structure.md) | `src/` 전체 트리, 폴더별 역할, 네이밍 규칙 |
 | [레이어 책임](docs/layer-responsibilities.md) | FastAPI router/service/repository/schema 분리 |
 | [MongoDB 스키마](docs/mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키 |
+| [데이터 정제(2단계)](docs/data-refinement.md) | AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트(`src/common/refinement/`) |
 | [Collector 연동](docs/collector-integration.md) | `BaseCollector` 재사용, 신규 collector 추가 절차 |
 | [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙 |
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
@@ -85,14 +90,16 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 ## 저장소 구조 한눈에
 
 ```text
-src/collectors/   # 데이터 수집(사이트별 크롤러/OpenAPI 클라이언트) — BaseCollector 상속
-src/api/          # FastAPI 서버 (routers → services → repositories → MongoDB)
-src/common/       # collector-api 공유 유틸(정규화 매핑, raw 저장)
-scripts/          # 실행 스크립트(collector 일괄 실행 + Mongo 적재)
-cron/             # 배포 서버 OS cron 스케줄링(확정)
-tests/            # pytest (unit + api, mongomock 사용)
-docs/             # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술
-logs/             # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
+src/collectors/          # 데이터 수집(사이트별 크롤러/OpenAPI 클라이언트) — BaseCollector 상속
+src/api/                 # FastAPI 서버 (routers → services → repositories → MongoDB)
+src/common/              # collector-api 공유 유틸(정규화 매핑, raw/activity 저장)
+src/common/refinement/   # 2단계 데이터 정제 파이프라인(AI 구조화 추출·카테고리화·자격구조화·
+                          # 중복병합·버전관리·품질게이트, docs/data-refinement.md 참고)
+scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행 등)
+cron/                    # 배포 서버 OS cron 스케줄링(확정)
+tests/                   # pytest (unit + api, mongomock 사용)
+docs/                    # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술
+logs/                    # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
 ```
 
 전체 트리와 폴더별 상세 설명은 [`docs/directory-structure.md`](docs/directory-structure.md)에 있다.

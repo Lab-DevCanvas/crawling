@@ -70,10 +70,10 @@ echo "[5/6] 저장소 파일 전송 (.env, .git 등 제외) + .env는 VM에서 �
 tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='.pytest_cache' --exclude='.mypy_cache' --exclude='.env' \
     -czf "$TARBALL" -C "$(dirname "$0")/.." .
-gcloud compute scp "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
+gcloud compute scp --quiet "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
 rm -f "$TARBALL"
 
-gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
+gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   mkdir -p ~/crawling
   tar -xzf ~/taco_crawling_deploy.tar.gz -C ~/crawling
   rm -f ~/taco_crawling_deploy.tar.gz
@@ -87,7 +87,7 @@ EOF
 "
 
 echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
-gcloud compute ssh "$VM_NAME" --zone="$ZONE" --command="
+gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   set -e
   cd ~/crawling
   sudo docker build -t $IMAGE_NAME .
