@@ -327,3 +327,45 @@ ANTHROPIC_API_KEY 발급 후 별도 필요.
 권고 1건(버전 상승과 해시 갱신 보류가 같은 이터레이션에 동시에 일어나는 조합 — 실제 값이
 바뀐 하위 작업과 재시도 가능한 실패가 함께 있는 경우) 반영: 회귀 테스트 1건 추가.
 `pytest -q` 303건 → 304건. 이걸로 REQ-F-013 최종 완료.
+
+## 2026-09-17 — REQ-F-014(품질 게이트 `publish_status`) 구축, 2단계 코드 레벨 구현 완료
+
+PM 인터뷰로 이미 확정된 결정(2단계 인터뷰 #7·#8·#9)을 그대로 구현 — 재질문 없이 진행.
+
+- `src/common/refinement/quality_gate.py`(신규): `evaluate_quality(*, confidence, threshold,
+  no_text) -> QualityGateResult`. `no_text`를 최우선으로 검사해 `REVIEW_REQUIRED`, 그다음
+  `confidence is None`(정제 자체를 아직 안 함)은 `PUBLISHED`, `confidence < threshold`면
+  `REVIEW_REQUIRED`. `HIDDEN`은 자동으로 매기지 않는다(관리자 수동 지정용, REQ-F-027 몫). 임계값은
+  새로 만들지 않고 기존 `Settings.refinement_confidence_threshold`(기본 0.75)를 그대로 재사용.
+- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `publish_status`(기본값
+  `"PUBLISHED"`)/`quality_issues`(기본값 `[]`) 필드 추가. `refinement_version` 때와 같은 이유로
+  `publish_status`도 `_to_dto()`에서 특별 처리 필요(기본값이 `None`이 아닌 문자열이라
+  `doc.get()`의 `None` 결과를 그대로 못 씀) — `_SPECIAL_FIELDS`에 둘 다 추가.
+- `src/common/repositories/activity_repository.py`: `apply_publish_status()` 신규.
+  `find_many()`/`find_many_typed()`에 `include_unpublished`(기본 `False`) 파라미터 추가 —
+  기본값일 때 `{"$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}]}`
+  쿼리로 REVIEW_REQUIRED/HIDDEN 문서를 숨긴다. **레거시 문서(publish_status 필드 자체가 없는
+  문서) 하위호환을 재현 테스트로 직접 확인** — `$exists: False`를 안 넣으면 REQ-F-008 배치를
+  아직 안 거친 기존 문서까지 전부 숨겨지는 회귀가 났을 것(0단계 `opportunity_id` 레거시 문서
+  500 에러와 같은 종류의 함정).
+- `src/api/services/activity_service.py`/`src/api/routers/activities.py`: `GET /activities`에
+  `include_unpublished` 쿼리 파라미터 추가(`include_merged`와 같은 패턴). **기존 API 소비자
+  대상 동작 변경**임을 쿼리 파라미터 설명에 명시 — 정제 배치 실행 후 기본 목록의 노출 건수가
+  줄어들 수 있음.
+- `src/common/refinement/refinement_runner.py`: REQ-F-008 처리 직후 `skipped_reason`에 따라
+  품질 판단 여부를 가른다 — `None`(성공)/`"no_text"`일 때만 `evaluate_quality()` 호출,
+  `"parse_error"`/`"api_error"`(재시도 가능한 일시적 실패)는 REQ-F-013의 "재시도 가능한 실패는
+  판단을 보류한다" 원칙을 그대로 적용해 기존 `publish_status`를 안 건드림. `RefinementBatchSummary`에
+  `published`/`review_required` 카운터 추가. **이 배치 자신의 활동 조회도
+  `include_unpublished=True`로 바꿈** — 안 그러면 한 번 REVIEW_REQUIRED로 표시된 문서가 다음
+  배치의 기본 필터에 걸려 영원히 재정제 기회를 못 얻는 회귀가 생김(설계 중 스스로 발견해 선제
+  수정 — REQ-F-013의 "일시적 실패로 영구 스킵되면 안 된다" 회귀와 같은 계열의 함정).
+- `scripts/run_refinement.py`: `published`/`review_required` 카운터를 콘솔 출력에 반영.
+- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 13개 그대로, 스키마에 필드만 추가).
+
+이걸로 2단계(REQ-F-007~014 + REQ-SE-002) 코드/테스트 레벨 구현이 전부 끝났다. 실제 raw 데이터
+기준 실측 검증(정확도/비용 관찰, 임계값 조정)은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다.
+
+`pytest -q`가 304건 → 327건(품질 게이트 단위 8건 + 리포지토리 5건 + 배치 실행기 통합 6건 +
+API 계약 3건, 그 외 openapi 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부
+통과(90개 파일).

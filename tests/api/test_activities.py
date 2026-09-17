@@ -170,3 +170,46 @@ def test_unmerge_endpoint_returns_404_when_activity_id_not_found(client):
     res = client.post("/activities/000000000000000000000000/unmerge")
 
     assert res.status_code == 404
+
+
+# ── REQ-F-014(품질 게이트, publish_status) ──────────────────────────────
+
+
+def test_upsert_defaults_publish_status_to_published(client):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    assert created["publish_status"] == "PUBLISHED"
+    assert created["quality_issues"] == []
+
+
+def test_review_required_activity_is_hidden_by_default_and_shown_with_include_unpublished(client, fake_db):
+    """REQ-F-014 — 기본 GET /activities는 REVIEW_REQUIRED로 표시된 문서를 숨기고,
+    include_unpublished=true일 때만 보여준다(동작 변경: 정제 배치 실행 후 노출 건수가 줄어들 수
+    있음, docs에 명시)."""
+    client.put("/activities", json=SAMPLE_ACTIVITY)
+    fake_db["common_activities"].update_one(
+        {"source": "linkareer", "source_native_id": "12345"},
+        {"$set": {"publish_status": "REVIEW_REQUIRED", "quality_issues": ["low_confidence"]}},
+    )
+
+    default_res = client.get("/activities")
+    assert default_res.json()["total"] == 0
+
+    include_unpublished_res = client.get("/activities", params={"include_unpublished": "true"})
+    assert include_unpublished_res.json()["total"] == 1
+    assert include_unpublished_res.json()["items"][0]["publish_status"] == "REVIEW_REQUIRED"
+    assert include_unpublished_res.json()["items"][0]["quality_issues"] == ["low_confidence"]
+
+
+def test_legacy_document_missing_publish_status_field_is_visible_by_default(client, fake_db):
+    """publish_status 필드 자체가 없는 레거시 문서(이 필드가 추가되기 전에 저장됐거나 REQ-F-008
+    정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET /activities에서도 숨겨지면 안 된다 — "정보가
+    없다"를 "품질이 나쁘다"로 취급하지 않는다는 원칙."""
+    legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
+    legacy_doc.update(first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z")
+    fake_db["common_activities"].insert_one(legacy_doc)  # publish_status 필드 자체가 없음
+
+    res = client.get("/activities")
+
+    assert res.json()["total"] == 1
+    assert res.json()["items"][0]["publish_status"] == "PUBLISHED"

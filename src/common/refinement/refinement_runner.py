@@ -23,7 +23,16 @@ REQ-F-013(버전/변경 관리) — raw `content_hash`가 마지막 정제 시�
 (`versioning.should_skip_refinement()`). 안 바뀌었으면 건너뛰고, 바뀌었으면 다시 돌린 뒤
 `versioning.build_signature()`로 이전 상태와 비교해 "실제 값"이 하나라도 달라졌을 때만
 `refinement_version`을 올린다 — evidence 문구나 confidence 숫자만 흔들린 건 새 버전으로 안 친다.
-아직 REQ-F-014(품질 게이트)는 없다.
+
+REQ-F-014(품질 게이트) — REQ-F-008(구조화 추출)이 성공(`skipped_reason is None`)했거나 원문이
+없어서(`skipped_reason == "no_text"`) 애초에 품질 판단이 가능한 경우에만
+`quality_gate.evaluate_quality()`를 호출해 `publish_status`/`quality_issues`를 적용한다.
+`parse_error`/`api_error`(일시적 실패, REQ-F-013에서 이미 확립된 "재시도 가능한 실패는 판단을
+보류한다" 원칙 — `had_retryable_failure` 처리와 동일)일 때는 품질 판단 자체를 하지 않고 기존
+`publish_status`를 그대로 둔다(정보가 없는데 판단하면 안 됨). **이 배치가 스스로 조회할 때는
+항상 `include_unpublished=True`를 쓴다** — 안 그러면 한 번 `REVIEW_REQUIRED`로 표시된 문서가
+`ActivityRepository.find_many_typed()`의 기본 필터에 걸려 다음 배치부터 영원히 안 보이는(그래서
+재정제로 품질이 좋아져도 다시 PUBLISHED로 못 돌아오는) 회귀가 생긴다.
 """
 
 from __future__ import annotations
@@ -37,6 +46,7 @@ from src.common.refinement.ai_client import RefinementAIClient
 from src.common.refinement.categorization import classify_category
 from src.common.refinement.dedup import find_duplicate_candidates
 from src.common.refinement.eligibility import structure_eligibility
+from src.common.refinement.quality_gate import PUBLISHED, evaluate_quality
 from src.common.refinement.structured_extraction import extract_structured_fields
 from src.common.refinement.versioning import build_signature, should_skip_refinement
 from src.common.repositories.activity_repository import ActivityRepository
@@ -67,6 +77,8 @@ class RefinementBatchSummary:
     category_skipped_api_error: list[str] = field(default_factory=list)
     skipped_unchanged: list[str] = field(default_factory=list)  # REQ-F-013 — raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
     version_bumped: list[str] = field(default_factory=list)  # REQ-F-013 — 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
+    published: int = 0  # REQ-F-014 — 품질 게이트가 PUBLISHED로 판정해 반영한 문서 수
+    review_required: int = 0  # REQ-F-014 — 품질 게이트가 REVIEW_REQUIRED로 판정해 반영한 문서 수
 
 
 def run_refinement_batch(
@@ -82,7 +94,11 @@ def run_refinement_batch(
     운영에서는 Claude API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
     `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다."""
     activity_repo = ActivityRepository(db)
-    activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT)
+    # include_unpublished=True — 이 배치 자신이 이미 REVIEW_REQUIRED로 표시한 문서도 다시
+    # 정제 대상에 포함해야 한다(위 모듈 docstring "REQ-F-014" 절 참고).
+    activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
+    # REQ-F-014 — 하드코딩하지 않고 Settings의 기존 임계값을 그대로 재사용(PM 인터뷰 결정 #8).
+    confidence_threshold = get_settings().refinement_confidence_threshold
 
     summary = RefinementBatchSummary()
     for activity in activities:
@@ -132,6 +148,16 @@ def run_refinement_batch(
         extraction = extract_structured_fields(activity.source, raw_doc, client=client)
         if extraction.skipped_reason == "no_text":
             summary.skipped_no_text.append(activity.opportunity_id)
+            # REQ-F-014 — 원문 자체가 없어도 품질 판단은 가능하다(오히려 이 경우 자체가 하나의
+            # 판단 대상): confidence=None, no_text=True로 넘겨 REVIEW_REQUIRED로 표시한다.
+            gate_result = evaluate_quality(confidence=None, threshold=confidence_threshold, no_text=True)
+            activity_repo.apply_publish_status(
+                activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
+            )
+            if gate_result.publish_status == PUBLISHED:
+                summary.published += 1
+            else:
+                summary.review_required += 1
         elif extraction.skipped_reason == "parse_error":
             summary.skipped_parse_error.append(activity.opportunity_id)
             had_retryable_failure = True
@@ -156,6 +182,16 @@ def run_refinement_batch(
                 extraction.benefits,
             )
             new_regions, new_tags, new_status = extraction.regions, extraction.tags, extraction.status
+
+            # REQ-F-014 — 구조화 추출이 성공했으니 그 신뢰도로 품질 게이트를 돌린다.
+            gate_result = evaluate_quality(confidence=extraction.confidence, threshold=confidence_threshold, no_text=False)
+            activity_repo.apply_publish_status(
+                activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
+            )
+            if gate_result.publish_status == PUBLISHED:
+                summary.published += 1
+            else:
+                summary.review_required += 1
 
             # REQ-F-011 — REQ-F-008이 방금 뽑은 eligibility_description을 그 자리에서 구조화한다.
             # extraction이 스킵된 경우(no_text/parse_error/api_error)는 eligibility_description
@@ -221,8 +257,10 @@ def run_refinement_batch(
     # 해야 한다(그렇지 않으면 sources=["allcon"]처럼 좁혀 돌릴 때 다른 소스와의 중복을 영영 못 찾음).
     # find_many_typed()의 기본값(include_merged=False)을 그대로 쓴다 — 이미 병합된 문서는 어차피
     # dedup.find_duplicate_candidates()도 내부적으로 제외하므로 다시 읽어와도 비교 대상이 안 된다.
+    # include_unpublished=True — REQ-F-014로 REVIEW_REQUIRED 표시된 문서도 중복 판정 대상에서
+    # 빠지면 안 된다(공개 여부와 중복 판정은 서로 다른 축).
     threshold = dedup_threshold if dedup_threshold is not None else get_settings().dedup_similarity_threshold
-    refreshed_activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT)
+    refreshed_activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
     for candidate in find_duplicate_candidates(refreshed_activities, threshold=threshold):
         merged = activity_repo.merge_documents(
             candidate.primary_opportunity_id, candidate.duplicate_opportunity_id, confidence=candidate.similarity

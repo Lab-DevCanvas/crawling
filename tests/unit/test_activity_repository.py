@@ -491,3 +491,83 @@ def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db
     repo = ActivityRepository(db)
 
     assert repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1) is False
+
+
+# ── REQ-F-014(품질 게이트, publish_status) ──────────────────────────────
+
+
+def test_publish_status_and_quality_issues_default_before_any_gate_evaluation(db):
+    """정제 배치가 아직 한 번도 안 돈 문서는 publish_status가 기본값 PUBLISHED, quality_issues는
+    빈 리스트여야 한다(PM 인터뷰 결정 — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다)."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    dto = repo.find_by_id_typed(activity_id)
+
+    assert dto.publish_status == "PUBLISHED"
+    assert dto.quality_issues == []
+
+
+def test_apply_publish_status_updates_fields(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+
+    updated = repo.apply_publish_status(
+        opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
+
+    assert updated is True
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.publish_status == "REVIEW_REQUIRED"
+    assert dto.quality_issues == ["low_confidence"]
+
+
+def test_apply_publish_status_returns_false_when_opportunity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.apply_publish_status("linkareer:no-such-id", publish_status="REVIEW_REQUIRED", quality_issues=[])
+
+    assert updated is False
+
+
+def test_review_required_activity_is_hidden_from_default_find_many(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+
+    items, total = repo.find_many_typed()
+    assert total == 0
+
+    items_all, total_all = repo.find_many_typed(include_unpublished=True)
+    assert total_all == 1
+    assert items_all[0].publish_status == "REVIEW_REQUIRED"
+
+
+def test_legacy_document_missing_publish_status_field_is_not_hidden(db):
+    """이번 작업의 핵심 회귀 방지 지점: publish_status 필드 자체가 없는 레거시 문서(REQ-F-014
+    추가 이전에 저장됐거나, REQ-F-008 정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET
+    /activities(=find_many, include_unpublished=False)에서 숨겨지면 안 된다."""
+    repo = ActivityRepository(db)
+    legacy_doc = dict(SAMPLE_ACTIVITY)
+    db.common_activities.insert_one(legacy_doc)  # publish_status 필드 자체가 없음(직접 insert, upsert_one 우회)
+
+    items, total = repo.find_many_typed()
+
+    assert total == 1
+    assert items[0].publish_status == "PUBLISHED"  # 필드가 없어도 typed 조회 시 기본값으로 채워짐
+
+
+def test_hidden_activity_is_hidden_from_default_find_many_but_visible_with_include_unpublished(db):
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_publish_status(opportunity_id, publish_status="HIDDEN", quality_issues=[])
+
+    items, total = repo.find_many_typed()
+    assert total == 0
+
+    items_all, total_all = repo.find_many_typed(include_unpublished=True)
+    assert total_all == 1
+    assert items_all[0].publish_status == "HIDDEN"

@@ -36,6 +36,7 @@ class ActivityService:
         category: str | None,
         period_status: str | None,
         include_merged: bool = False,
+        include_unpublished: bool = False,
         page: int,
         page_size: int,
     ) -> tuple[list[dict], int]:
@@ -46,6 +47,7 @@ class ActivityService:
             category=category,
             period_status=period_status,
             include_merged=include_merged,
+            include_unpublished=include_unpublished,
             skip=skip,
             limit=page_size,
         )

@@ -31,6 +31,7 @@ from src.common.dto.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
+from src.common.refinement.quality_gate import PUBLISHED
 
 
 class ActivityRepository:
@@ -80,6 +81,7 @@ class ActivityRepository:
         category: str | None = None,
         period_status: str | None = None,
         include_merged: bool = False,
+        include_unpublished: bool = False,
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[dict], int]:
@@ -95,6 +97,14 @@ class ActivityRepository:
             # "여러 소스의 같은 활동을 하나로 보여주는 것"이므로). 관리자가 병합 현황을 보거나
             # 원복 대상을 찾을 때만 include_merged=True로 전체를 본다.
             query["merged_into"] = None
+        if not include_unpublished:
+            # REQ-F-014 — 일반 조회는 PUBLISHED만 노출한다. `publish_status` 필드 자체가 없는
+            # 레거시 문서(이 필드가 추가되기 전에 저장됐거나, 아직 REQ-F-008 정제 배치를 한 번도
+            # 안 거친 문서)까지 숨기면 안 된다 — CommonActivity.publish_status의 기본값이
+            # "PUBLISHED"인 것과 같은 이유("정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다,
+            # src/common/refinement/quality_gate.py 참고). $exists: False로 그 경우를 명시적으로
+            # 함께 포함시킨다.
+            query["$or"] = [{"publish_status": PUBLISHED}, {"publish_status": {"$exists": False}}]
 
         total = self._collection.count_documents(query)
         cursor = self._collection.find(query).sort("last_seen_at", -1).skip(skip).limit(limit)
@@ -123,6 +133,8 @@ class ActivityRepository:
     _SPECIAL_FIELDS = {
         "organization", "application", "benefits", "also_available_on", "regions", "tags", "eligibility_rule",
         "refinement_version",  # 기본값이 None이 아니라 1이라 doc.get()의 None 결과를 그대로 못 씀(REQ-F-013)
+        "quality_issues",  # 기본값이 default_factory=list라 regions/tags와 같은 이유로 특수 처리(REQ-F-014)
+        "publish_status",  # 기본값이 None이 아니라 "PUBLISHED"라 refinement_version과 같은 이유로 특수 처리(REQ-F-014)
     }
 
     @staticmethod
@@ -147,6 +159,8 @@ class ActivityRepository:
         kwargs["tags"] = list(doc.get("tags") or [])
         kwargs["eligibility_rule"] = self._eligibility_rule_from_doc(doc.get("eligibility_rule"))
         kwargs["refinement_version"] = doc.get("refinement_version") or 1
+        kwargs["quality_issues"] = list(doc.get("quality_issues") or [])
+        kwargs["publish_status"] = doc.get("publish_status") or PUBLISHED
         # Mongo 문서에서 동적으로 뽑은 값이라 정적으로 필드 타입을 검증할 수 없다 — 실제 정합성은
         # tests/unit/test_common_activity_dto.py가 필드명 집합 비교로 대신 보장한다.
         return CommonActivity(**kwargs)  # type: ignore[arg-type]
@@ -229,6 +243,17 @@ class ActivityRepository:
         result = self._collection.update_one(
             {"opportunity_id": opportunity_id},
             {"$set": {"refined_from_content_hash": content_hash, "refinement_version": version}},
+        )
+        return result.matched_count == 1
+
+    def apply_publish_status(self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]) -> bool:
+        """REQ-F-014 품질 게이트(`src/common/refinement/quality_gate.py`)가 REQ-F-008 정제 직후
+        판정한 `publish_status`/`quality_issues`를 기존 문서에 얹는다 — `apply_refinement()`/
+        `apply_category()`/`apply_eligibility_rule()`과 같은 패턴(별개 경로, opportunity_id로
+        대상 조회). 대상 문서가 없으면 False를 반환하고 아무것도 하지 않는다."""
+        result = self._collection.update_one(
+            {"opportunity_id": opportunity_id},
+            {"$set": {"publish_status": publish_status, "quality_issues": quality_issues}},
         )
         return result.matched_count == 1
 
@@ -320,6 +345,7 @@ class ActivityRepository:
         category: str | None = None,
         period_status: str | None = None,
         include_merged: bool = False,
+        include_unpublished: bool = False,
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[CommonActivity], int]:
@@ -328,6 +354,7 @@ class ActivityRepository:
             category=category,
             period_status=period_status,
             include_merged=include_merged,
+            include_unpublished=include_unpublished,
             skip=skip,
             limit=limit,
         )

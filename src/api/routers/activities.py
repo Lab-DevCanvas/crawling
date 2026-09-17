@@ -61,6 +61,16 @@ def list_activities(
             "켜야만 보임)."
         ),
     ),
+    include_unpublished: bool = Query(
+        default=False,
+        description=(
+            "REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 "
+            "임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 "
+            "HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 "
+            "GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 "
+            "문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다."
+        ),
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     service: ActivityService = Depends(get_activity_service),
@@ -70,6 +80,7 @@ def list_activities(
         category=category,
         period_status=period_status,
         include_merged=include_merged,
+        include_unpublished=include_unpublished,
         page=page,
         page_size=page_size,
     )
