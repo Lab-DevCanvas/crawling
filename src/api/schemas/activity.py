@@ -172,3 +172,16 @@ class ActivityRead(ActivityBase):
 class ActivityListResponse(BaseModel):
     total: int
     items: list[ActivityRead]
+
+
+class ActivityPublishStatusUpdate(BaseModel):
+    """REQ-F-027 — 관리자 품질 검토 화면이 `PATCH /activities/{activity_id}/publish-status`로
+    보내는 요청 바디. `publish_status`는 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나여야 한다 —
+    Pydantic `Literal`로 강제하지 않고(그러면 위반 시 FastAPI가 자동으로 422를 반환함) 일반
+    `str`로 받아 `ActivityService.set_publish_status()`가 직접 검증하게 한다 — REQ-F-027 요구사항이
+    "잘못된 값은 400"이라고 명시했기 때문(422가 아니라)."""
+
+    publish_status: str = Field(
+        ...,
+        description="PUBLISHED | REVIEW_REQUIRED | HIDDEN 중 하나. 그 외 값은 400으로 거부된다.",
+    )

@@ -213,3 +213,78 @@ def test_legacy_document_missing_publish_status_field_is_visible_by_default(clie
 
     assert res.json()["total"] == 1
     assert res.json()["items"][0]["publish_status"] == "PUBLISHED"
+
+
+# ── REQ-F-027(관리자 품질 검토 화면) ────────────────────────────────────
+
+
+def test_review_queue_returns_only_review_required_activities(client, fake_db):
+    client.put("/activities", json=SAMPLE_ACTIVITY)
+    fake_db["common_activities"].update_one(
+        {"source": "linkareer", "source_native_id": "12345"},
+        {"$set": {"publish_status": "REVIEW_REQUIRED", "quality_issues": ["low_confidence"]}},
+    )
+    other = dict(SAMPLE_ACTIVITY)
+    other["source_native_id"] = "99999"
+    client.put("/activities", json=other)  # PUBLISHED로 남음
+
+    res = client.get("/activities/review-queue")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == 1
+    assert body["items"][0]["publish_status"] == "REVIEW_REQUIRED"
+    assert body["items"][0]["quality_issues"] == ["low_confidence"]
+
+
+def test_review_queue_excludes_hidden_and_published_activities(client, fake_db):
+    client.put("/activities", json=SAMPLE_ACTIVITY)  # PUBLISHED(기본값)로 남음
+
+    res = client.get("/activities/review-queue")
+
+    assert res.json()["total"] == 0
+
+
+def test_update_publish_status_promotes_review_required_to_published(client, fake_db):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+    fake_db["common_activities"].update_one(
+        {"source": "linkareer", "source_native_id": "12345"},
+        {"$set": {"publish_status": "REVIEW_REQUIRED", "quality_issues": ["low_confidence"]}},
+    )
+
+    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "PUBLISHED"})
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["publish_status"] == "PUBLISHED"
+    assert body["quality_issues"] == ["low_confidence"]  # 감사 기록은 그대로 남는다
+
+
+def test_update_publish_status_can_set_hidden(client):
+    """HIDDEN은 품질 게이트가 자동으로 매기지 않으므로, 이 경로가 유일하게 HIDDEN을 지정할 수
+    있는 통로다."""
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "HIDDEN"})
+
+    assert res.status_code == 200
+    assert res.json()["publish_status"] == "HIDDEN"
+
+    default_res = client.get("/activities")
+    assert default_res.json()["total"] == 0
+
+
+def test_update_publish_status_returns_400_for_invalid_value(client):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+
+    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "NOT_A_REAL_STATUS"})
+
+    assert res.status_code == 400
+
+
+def test_update_publish_status_returns_404_when_activity_id_not_found(client):
+    res = client.patch(
+        "/activities/000000000000000000000000/publish-status", json={"publish_status": "PUBLISHED"}
+    )
+
+    assert res.status_code == 404

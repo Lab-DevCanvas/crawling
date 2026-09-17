@@ -80,6 +80,7 @@ class ActivityRepository:
         source: str | None = None,
         category: str | None = None,
         period_status: str | None = None,
+        publish_status: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,
         skip: int = 0,
@@ -97,7 +98,13 @@ class ActivityRepository:
             # "여러 소스의 같은 활동을 하나로 보여주는 것"이므로). 관리자가 병합 현황을 보거나
             # 원복 대상을 찾을 때만 include_merged=True로 전체를 본다.
             query["merged_into"] = None
-        if not include_unpublished:
+        if publish_status:
+            # REQ-F-027 — 관리자 품질 검토 화면(review-queue)이 publish_status로 직접 필터링할 때
+            # 쓴다. 명시적으로 값을 지정한 경우이므로 아래 include_unpublished 기반 기본 노출 규칙
+            # (레거시 문서 $exists:False 포함)은 적용하지 않는다 — "REVIEW_REQUIRED만 보고 싶다"는
+            # 요청에 레거시 문서까지 섞이면 안 되기 때문.
+            query["publish_status"] = publish_status
+        elif not include_unpublished:
             # REQ-F-014 — 일반 조회는 PUBLISHED만 노출한다. `publish_status` 필드 자체가 없는
             # 레거시 문서(이 필드가 추가되기 전에 저장됐거나, 아직 REQ-F-008 정제 배치를 한 번도
             # 안 거친 문서)까지 숨기면 안 된다 — CommonActivity.publish_status의 기본값이
@@ -250,10 +257,34 @@ class ActivityRepository:
         """REQ-F-014 품질 게이트(`src/common/refinement/quality_gate.py`)가 REQ-F-008 정제 직후
         판정한 `publish_status`/`quality_issues`를 기존 문서에 얹는다 — `apply_refinement()`/
         `apply_category()`/`apply_eligibility_rule()`과 같은 패턴(별개 경로, opportunity_id로
-        대상 조회). 대상 문서가 없으면 False를 반환하고 아무것도 하지 않는다."""
+        대상 조회). 대상 문서가 없으면 False를 반환하고 아무것도 하지 않는다.
+
+        관리자가 수동으로 publish_status를 바꾸는 경로(REQ-F-027)는 이 메서드가 아니라
+        `set_publish_status()`를 쓴다 — 정제 배치는 opportunity_id로, 관리 화면은 Mongo `_id`로
+        대상을 찾는다는 차이가 있고, 관리자 조작은 `quality_issues`(게이트가 남긴 판정 사유)를
+        함께 덮어쓰지 않는다(아래 `set_publish_status()` docstring 참고)."""
         result = self._collection.update_one(
             {"opportunity_id": opportunity_id},
             {"$set": {"publish_status": publish_status, "quality_issues": quality_issues}},
+        )
+        return result.matched_count == 1
+
+    def set_publish_status(self, activity_id: str, *, publish_status: str) -> bool:
+        """REQ-F-027 — 관리자 품질 검토 화면이 Mongo `_id`(`activity_id`)로 지정한 문서의
+        `publish_status`를 직접 덮어쓴다. `apply_publish_status()`(정제 배치 전용, opportunity_id
+        기준)와 별개 경로다 — 관리자는 활동을 `GET /activities/{activity_id}`와 동일한 `_id`로
+        다루므로 여기서도 그 키를 그대로 쓴다.
+
+        `quality_issues`는 건드리지 않는다 — 그 값은 품질 게이트가 왜 REVIEW_REQUIRED로 판정했는지
+        보여주는 감사 기록이라, 관리자가 상태만 바꾼다고 사유 자체가 사라지면 안 된다(예:
+        REVIEW_REQUIRED -> PUBLISHED로 승인해도 "원래 low_confidence였다"는 이력은 남아야 나중에
+        검토 품질을 되짚어볼 수 있다). 대상 문서가 없으면(또는 `activity_id`가 유효한 ObjectId가
+        아니면) False를 반환하고 아무것도 하지 않는다."""
+        if not ObjectId.is_valid(activity_id):
+            return False
+        result = self._collection.update_one(
+            {"_id": ObjectId(activity_id)},
+            {"$set": {"publish_status": publish_status}},
         )
         return result.matched_count == 1
 
@@ -344,6 +375,7 @@ class ActivityRepository:
         source: str | None = None,
         category: str | None = None,
         period_status: str | None = None,
+        publish_status: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,
         skip: int = 0,
@@ -353,6 +385,7 @@ class ActivityRepository:
             source=source,
             category=category,
             period_status=period_status,
+            publish_status=publish_status,
             include_merged=include_merged,
             include_unpublished=include_unpublished,
             skip=skip,

@@ -50,9 +50,11 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 `PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 엔지니어링 판단이며,
 0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는 것과 같은
 "레코드 없음 = 안전한 기본값" 원칙을 따른다(PM 인터뷰 결정, `logs/opportunity-collector.md`
-2단계 인터뷰 #7·#8·#9). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자가 수동으로
-지정하는 용도로 이번 라운드는 값만 남겨둔다. `quality_issues`는 `REVIEW_REQUIRED`로 판정된 사유
-목록(예: `["low_confidence"]`, `["no_text"]`) — `PUBLISHED`면 항상 빈 리스트다.
+2단계 인터뷰 #7·#8·#9). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자 품질 검토 화면
+(REQ-F-027, `PATCH /activities/{activity_id}/publish-status`)이 수동으로 지정하는 용도다.
+`quality_issues`는 `REVIEW_REQUIRED`로 판정된 사유 목록(예: `["low_confidence"]`, `["no_text"]`)
+— `PUBLISHED`면 항상 빈 리스트다. 관리자가 `publish-status` 엔드포인트로 상태만 바꿔도
+`quality_issues`는 그대로 남는다(감사 기록, `ActivityRepository.set_publish_status()` 참고).
 
 ## `merged_into`/`merge_confidence`/`merged_at` (REQ-F-012)
 

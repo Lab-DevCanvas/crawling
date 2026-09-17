@@ -571,3 +571,80 @@ def test_hidden_activity_is_hidden_from_default_find_many_but_visible_with_inclu
     items_all, total_all = repo.find_many_typed(include_unpublished=True)
     assert total_all == 1
     assert items_all[0].publish_status == "HIDDEN"
+
+
+# ── REQ-F-027(관리자 품질 검토 화면 — publish_status 직접 필터/수동 지정) ──────────
+
+
+def test_find_many_typed_filters_by_publish_status_directly(db):
+    """review-queue 화면이 쓰는 필터: publish_status를 직접 지정하면 그 값만 정확히 조회된다
+    (include_unpublished의 "PUBLISHED 이외 전부" 노출과는 다른 경로)."""
+    repo = ActivityRepository(db)
+    repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+
+    other = dict(SAMPLE_ACTIVITY)
+    other["source_native_id"] = "99999"
+    repo.upsert_one(other)  # publish_status 기본값 PUBLISHED로 남음
+
+    items, total = repo.find_many_typed(publish_status="REVIEW_REQUIRED")
+
+    assert total == 1
+    assert items[0].publish_status == "REVIEW_REQUIRED"
+
+
+def test_find_many_typed_publish_status_filter_excludes_legacy_documents(db):
+    """publish_status를 직접 지정하는 필터는(REQ-F-014의 include_unpublished=False 기본 동작과
+    달리) publish_status 필드 자체가 없는 레거시 문서를 자동으로 끼워주지 않는다 — REVIEW_REQUIRED
+    만 보고 싶다는 명시적 요청에 정보 없는 문서가 섞이면 안 되기 때문."""
+    repo = ActivityRepository(db)
+    legacy_doc = dict(SAMPLE_ACTIVITY)
+    db.common_activities.insert_one(legacy_doc)  # publish_status 필드 자체가 없음
+
+    items, total = repo.find_many_typed(publish_status="REVIEW_REQUIRED")
+
+    assert total == 0
+    assert items == []
+
+
+def test_set_publish_status_updates_field_by_mongo_id(db):
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    updated = repo.set_publish_status(activity_id, publish_status="HIDDEN")
+
+    assert updated is True
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.publish_status == "HIDDEN"
+
+
+def test_set_publish_status_does_not_touch_quality_issues(db):
+    """관리자가 상태만 바꿔도 quality_issues(게이트가 남긴 판정 사유)는 감사 기록으로 그대로
+    남아야 한다."""
+    repo = ActivityRepository(db)
+    activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
+    opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
+    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+
+    repo.set_publish_status(activity_id, publish_status="PUBLISHED")
+
+    dto = repo.find_by_id_typed(activity_id)
+    assert dto.publish_status == "PUBLISHED"
+    assert dto.quality_issues == ["low_confidence"]
+
+
+def test_set_publish_status_returns_false_when_activity_id_not_found(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.set_publish_status("000000000000000000000000", publish_status="HIDDEN")
+
+    assert updated is False
+
+
+def test_set_publish_status_returns_false_when_activity_id_is_not_a_valid_object_id(db):
+    repo = ActivityRepository(db)
+
+    updated = repo.set_publish_status("not-an-object-id", publish_status="HIDDEN")
+
+    assert updated is False

@@ -46,6 +46,29 @@ List Activities
 | 200 | [`ActivityRead`](#activityread) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `GET /activities/review-queue`
+
+태그: activities
+
+REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
+라우트는 `/{activity_id}`보다 먼저 등록해야 한다 — 안 그러면 FastAPI가 "review-queue"
+문자열을 `activity_id` 경로 파라미터로 매칭해버린다(경로 순서에 의존하는 부분이라 실수로
+옮기지 않도록 주의).
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `page` | query | 아니오 | `integer` | - |
+| `page_size` | query | 아니오 | `integer` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ActivityListResponse`](#activitylistresponse) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ### `GET /activities/{activity_id}`
 
 태그: activities
@@ -83,6 +106,31 @@ Delete Activity
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
+| 404 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `PATCH /activities/{activity_id}/publish-status`
+
+태그: activities
+
+REQ-F-027 — 관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
+(REQ-F-014)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
+PUBLISHED 승인은 이 경로로만 가능하다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `activity_id` | path | 예 | `string` | - |
+
+**요청 바디**: [`ActivityPublishStatusUpdate`](#activitypublishstatusupdate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ActivityRead`](#activityread) |
+| 400 | [`ErrorDetail`](#errordetail) |
 | 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
@@ -437,6 +485,12 @@ Update Policy Status
 |---|---|---|---|
 | `items` | array of [`ActivityRead`](#activityread) | 예 | - |
 | `total` | `integer` | 예 | - |
+
+### `ActivityPublishStatusUpdate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `publish_status` | `string` | 예 | PUBLISHED | REVIEW_REQUIRED | HIDDEN 중 하나. 그 외 값은 400으로 거부된다. |
 
 ### `ActivityRead`
 

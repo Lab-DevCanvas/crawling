@@ -12,14 +12,31 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.deps import get_activity_service
-from src.api.schemas.activity import ActivityCreate, ActivityListResponse, ActivityRead
+from src.api.schemas.activity import (
+    ActivityCreate,
+    ActivityListResponse,
+    ActivityPublishStatusUpdate,
+    ActivityRead,
+)
 from src.api.schemas.errors import ErrorDetail
-from src.api.services.activity_service import ActivityNotFoundError, ActivityNotMergedError, ActivityService
+from src.api.services.activity_service import (
+    ActivityNotFoundError,
+    ActivityNotMergedError,
+    ActivityService,
+    InvalidPublishStatusError,
+)
 
 _NOT_MERGED_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_409_CONFLICT: {
         "model": ErrorDetail,
         "description": "activity_id 문서가 다른 문서에 흡수된 상태가 아님(원복할 대상이 없음)",
+    }
+}
+
+_INVALID_PUBLISH_STATUS_RESPONSE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_400_BAD_REQUEST: {
+        "model": ErrorDetail,
+        "description": "publish_status가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아님",
     }
 }
 
@@ -87,6 +104,20 @@ def list_activities(
     return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
 
 
+@router.get("/review-queue", response_model=ActivityListResponse)
+def list_review_queue(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    service: ActivityService = Depends(get_activity_service),
+) -> ActivityListResponse:
+    """REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
+    라우트는 `/{activity_id}`보다 먼저 등록해야 한다 — 안 그러면 FastAPI가 "review-queue"
+    문자열을 `activity_id` 경로 파라미터로 매칭해버린다(경로 순서에 의존하는 부분이라 실수로
+    옮기지 않도록 주의)."""
+    docs, total = service.list_review_queue(page=page, page_size=page_size)
+    return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
+
+
 @router.get("/{activity_id}", response_model=ActivityRead, responses=_NOT_FOUND_RESPONSE)
 def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
     try:
@@ -128,4 +159,26 @@ def unmerge_activity(activity_id: str, service: ActivityService = Depends(get_ac
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="activity not found")
     except ActivityNotMergedError:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="activity is not merged")
+    return _to_read_model(doc)
+
+
+@router.patch(
+    "/{activity_id}/publish-status",
+    response_model=ActivityRead,
+    responses={**_NOT_FOUND_RESPONSE, **_INVALID_PUBLISH_STATUS_RESPONSE},
+)
+def update_publish_status(
+    activity_id: str,
+    payload: ActivityPublishStatusUpdate,
+    service: ActivityService = Depends(get_activity_service),
+) -> ActivityRead:
+    """REQ-F-027 — 관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
+    (REQ-F-014)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
+    PUBLISHED 승인은 이 경로로만 가능하다."""
+    try:
+        doc = service.set_publish_status(activity_id, payload.publish_status)
+    except InvalidPublishStatusError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid publish_status")
+    except ActivityNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="activity not found")
     return _to_read_model(doc)
