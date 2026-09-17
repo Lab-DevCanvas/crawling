@@ -53,6 +53,7 @@ try {
 | `GET /activities` | `listActivities()` | List Activities | 422 |
 | `PUT /activities` | `upsertActivity()` | Upsert Activity | 422 |
 | `GET /activities/review-queue` | `listReviewQueueActivities()` | List Review Queue | 422 |
+| `GET /activities/search` | `searchActivities()` | Search Activities | 400, 422 |
 | `DELETE /activities/{activity_id}` | `deleteActivity()` | Delete Activity | 404, 422 |
 | `GET /activities/{activity_id}` | `getActivity()` | Get Activity | 404, 422 |
 | `PATCH /activities/{activity_id}/publish-status` | `updateActivityPublishStatus()` | Update Publish Status | 400, 404, 422 |

@@ -33,6 +33,7 @@ const GENERATED_WARNING = `/**
 const OPERATION_NAMES = {
   health_health_get: { name: "getHealth", group: "health" },
   list_activities_activities_get: { name: "listActivities", group: "activities" },
+  search_activities_activities_search_get: { name: "searchActivities", group: "activities" },
   upsert_activity_activities_put: { name: "upsertActivity", group: "activities" },
   get_activity_activities__activity_id__get: { name: "getActivity", group: "activities" },
   delete_activity_activities__activity_id__delete: { name: "deleteActivity", group: "activities" },
