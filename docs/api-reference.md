@@ -156,6 +156,18 @@ Health
 |---|---|
 | 200 | `object` |
 
+### `GET /metrics/summary`
+
+태그: metrics
+
+Get Metrics Summary
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | `object` |
+
 ### `GET /raw/{source}`
 
 태그: raw

@@ -62,3 +62,23 @@ def get_source_config_service(
     repository: SourceConfigRepository = Depends(get_source_config_repository),
 ) -> SourceConfigService:
     return SourceConfigService(repository)
+
+
+from typing import TYPE_CHECKING  # noqa: E402 — 파일 상단 import 블록을 다른 에이전트와의 병합
+# 충돌 없이 건드리지 않기 위해, metrics 전용 타입 힌트 import는 여기 별도로 둔다.
+
+if TYPE_CHECKING:
+    from src.api.services.metrics_service import MetricsService
+    from src.common.repositories.metrics_repository import MetricsRepository
+
+
+def get_metrics_repository(db: Database = Depends(get_db)) -> "MetricsRepository":
+    from src.common.repositories.metrics_repository import MetricsRepository
+
+    return MetricsRepository(db)
+
+
+def get_metrics_service(repository: "MetricsRepository" = Depends(get_metrics_repository)) -> "MetricsService":
+    from src.api.services.metrics_service import MetricsService
+
+    return MetricsService(repository)

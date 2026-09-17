@@ -62,3 +62,10 @@ app.include_router(source_configs.router)
 @app.get("/health", tags=["meta"])
 def health() -> dict:
     return {"status": "ok", "env": settings.api_env}
+
+
+# REQ-F-029(서비스 지표 측정) — 다른 에이전트가 동시에 이 파일 상단 import 블록/include_router
+# 목록을 편집 중이라 병합 충돌을 피하기 위해 파일 맨 끝에 별도로 등록한다.
+from src.api.routers import metrics  # noqa: E402
+
+app.include_router(metrics.router)
