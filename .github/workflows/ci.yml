@@ -25,3 +25,29 @@ jobs:
 
       - name: mypy (느슨한 설정, mypy.ini 참고)
         run: mypy src/
+
+  sdk-codegen-check:
+    # REQ-F-026/028/029, REQ-F-027이 연달아 같은 실수를 냈다: 새 엔드포인트를 추가하며
+    # sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨려도, 그걸 잡아내는
+    # sdk-publish.yml은 main에 머지된 "이후"에만 돈다 — PR 단계에서는 아무도 모른 채 통과된다.
+    # 여기서는 codegen + 타입체크만 돌려 매핑 누락/타입 불일치를 머지 전에 드러낸다(실제 배포는
+    # 하지 않으므로 npm 버전 업그레이드나 OIDC 인증 없이 `npm ci`만으로 충분하다).
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Codegen (types + endpoints + README) — 매핑 누락 시 여기서 실패한다
+        run: npm run codegen
+
+      - name: Typecheck
+        run: npx tsc -p tsconfig.json --noEmit

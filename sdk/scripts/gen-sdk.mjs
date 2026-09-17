@@ -61,6 +61,11 @@ const OPERATION_NAMES = {
   },
   get_dashboard_sources_dashboard_sources_get: { name: "getDashboardSources", group: "dashboard" },
   get_metrics_summary_metrics_summary_get: { name: "getMetricsSummary", group: "metrics" },
+  list_review_queue_activities_review_queue_get: { name: "listReviewQueueActivities", group: "activities" },
+  update_publish_status_activities__activity_id__publish_status_patch: {
+    name: "updateActivityPublishStatus",
+    group: "activities",
+  },
 };
 
 const ERROR_CLASS_BY_STATUS = {
