@@ -144,6 +144,19 @@ Get Crawl Job
 | 404 | [`ErrorDetail`](#errordetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `GET /dashboard/sources`
+
+태그: dashboard
+
+등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(REQ-F-026 "소스별 상태를 한눈에 보는
+운영 대시보드").
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`DashboardSourcesResponse`](#dashboardsourcesresponse) |
+
 ### `GET /health`
 
 태그: meta
@@ -445,6 +458,12 @@ Update Policy Status
 | `source` | `string` | 예 | 그 출처의 collector source 값(예: 'campuspick') |
 | `source_native_id` | `string` | 예 | 그 출처 안에서의 원본 ID |
 
+### `DashboardSourcesResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `sources` | array of [`SourceDashboardSummary`](#sourcedashboardsummary) | 예 | - |
+
 ### `EligibilityCondition`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -534,6 +553,18 @@ _필드 없음_
 | `schedule` | `string` | 예 | - |
 | `source_id` | `string` | 예 | 변경되지 않는 소스 고유 ID |
 | `updated_at` | `string` | 예 | - |
+
+### `SourceDashboardSummary`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `common_count` | `integer` | 예 | common_activities에서 source가 이 소스인 문서 수(병합된 복제본 포함) |
+| `enabled` | `boolean` | 예 | SourceConfigRepository.is_enabled() 결과 — source_configs에 레코드가 없으면 true(기존 원칙) |
+| `last_collected_at` | `string` 또는 `null` | 아니오 | raw_<source>에서 last_seen_at 최댓값 — 문서가 없으면 null |
+| `last_crawl_job_status` | `string` 또는 `null` | 아니오 | 이 소스가 포함된(source가 이 소스명이거나 'all') 가장 최근 crawl job의 상태 — 없으면 null |
+| `policy_status` | `string` 또는 `null` | 아니오 | SourceConfig가 있으면 그 policy_status, 없으면 null |
+| `raw_count` | `integer` | 예 | raw_<source> 컬렉션 문서 수 |
+| `source` | `string` | 예 | 소스명(SOURCE_REGISTRY 키, 예: 'linkareer') |
 
 ### `ValidationError`
 
