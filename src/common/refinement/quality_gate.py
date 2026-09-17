@@ -4,9 +4,11 @@ REQ-F-014 품질 게이트 — REQ-F-008(구조화 추출) 결과를 바탕으�
 
 PM 인터뷰 결정(`logs/opportunity-collector.md` 2단계 인터뷰 #7·#8·#9, 재질문 없이 그대로 따름):
 
-1. `publish_status`는 `PUBLISHED`/`REVIEW_REQUIRED`/`HIDDEN` 3종. 이번 라운드에서는
+1. `publish_status`는 `PUBLISHED`/`REVIEW_REQUIRED`/`HIDDEN` 3종. 이 게이트는
    `PUBLISHED`/`REVIEW_REQUIRED`만 자동으로 매긴다 — `HIDDEN`은 관리자가 수동으로 지정하는
-   용도로 남겨둔다(사람이 검토·수정하는 관리 화면은 REQ-F-027 몫, 이번 범위 밖).
+   용도로 남겨둔다(사람이 검토·수정하는 관리 화면은 REQ-F-027, `PATCH
+   /activities/{activity_id}/publish-status`로 구현됨 — `src/api/services/activity_service.py`의
+   `set_publish_status()` 참고).
 2. 품질이 낮으면(정제 신뢰도가 임계값 미만) `REVIEW_REQUIRED`. 임계값은 하드코딩하지 않고
    `Settings.refinement_confidence_threshold`(기본 0.75)를 그대로 재사용한다.
 3. 필수 정보가 부족하면(`structured_extraction.py`의 `extract_raw_text()`가 빈 문자열을
@@ -17,8 +19,9 @@ PM 인터뷰 결정(`logs/opportunity-collector.md` 2단계 인터뷰 #7·#8·#9
    나쁘다"로 취급하지 않는다. 0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시
    `True`를 반환하는 것과 같은 "레코드 없음 = 안전한 기본값" 원칙을 그대로 따른다.
 
-`quality_issues`는 사람이 나중에(REQ-F-027 관리 화면에서) 왜 REVIEW_REQUIRED로 표시됐는지 바로
-알 수 있도록 사유를 문자열 목록으로 남긴다 — `PUBLISHED`면 항상 빈 리스트다.
+`quality_issues`는 사람이 REQ-F-027 관리 화면(`GET /activities/review-queue`)에서 왜
+REVIEW_REQUIRED로 표시됐는지 바로 알 수 있도록 사유를 문자열 목록으로 남긴다 — `PUBLISHED`면
+항상 빈 리스트다.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from dataclasses import dataclass, field
 
 PUBLISHED = "PUBLISHED"
 REVIEW_REQUIRED = "REVIEW_REQUIRED"
-HIDDEN = "HIDDEN"  # 이번 라운드에서는 evaluate_quality()가 자동으로 매기지 않는다(관리자 수동 지정용, REQ-F-027)
+HIDDEN = "HIDDEN"  # evaluate_quality()는 절대 자동으로 매기지 않는다 — 관리자 수동 지정 전용(REQ-F-027)
 
 
 @dataclass

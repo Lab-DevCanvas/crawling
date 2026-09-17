@@ -5,7 +5,7 @@
 > 하위 작업은 "아직 구현되지 않음" 절에 명시한다 — 계획 자체(요구사항 매핑, 인터뷰로 해소한
 > 판단 지점)는 `logs/opportunity-collector.md` "2단계"를 본다.
 >
-> **최종 갱신**: 2026-09-17
+> **최종 갱신**: 2026-09-17 (REQ-F-027 반영)
 
 ## 왜 별도 패키지인가
 
@@ -277,10 +277,44 @@ REQ-F-008 처리 결과의 `skipped_reason`에 따라 품질 판단 여부가 �
 `RefinementBatchSummary`에 `published`/`review_required` 카운터를 추가해 반영 건수를 셀 수
 있게 했다 — `scripts/run_refinement.py`가 콘솔 출력에 반영한다.
 
-## 2단계(REQ-F-007~014) 코드 레벨 구현 완료
+## 관리자 품질 검토 화면 백엔드 — REQ-F-027
 
-REQ-F-007~014 전부 코드/테스트 레벨로 구현이 끝났다. 실제 운영 데이터(약 1,228건)에 대한 실측
-검증은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다(아래 "아직 구현되지 않음" 참고).
+REQ-F-014 품질 게이트가 판정만 하고 사람에게 넘기던 부분("HIDDEN은 자동으로 안 매김 —
+관리 화면 몫")을 API로 노출한다. 새 UI 자체는 이 범위 밖이고, 여기서는 그 화면이 호출할 두
+엔드포인트만 다룬다(`src/api/routers/activities.py`).
+
+- **`GET /activities/review-queue`** — `publish_status == REVIEW_REQUIRED`인 문서만 모아
+  보여준다(`page`/`page_size` 페이지네이션은 `GET /activities`와 동일한 규칙, `MAX_PAGE_SIZE`
+  상한도 공유). 이미 있던 `include_unpublished`(REVIEW_REQUIRED/HIDDEN을 한꺼번에 노출)를
+  재사용하지 않고 `ActivityRepository.find_many()`/`find_many_typed()`에 `publish_status` 필터를
+  새로 추가했다 — REVIEW_REQUIRED만 정확히 걸러야 하는 화면 용도에는 "PUBLISHED 이외 전부"보다
+  직접 필터가 더 맞다. 이 필터를 명시적으로 지정하면 REQ-F-014의 레거시 문서(`publish_status`
+  필드 자체가 없는 문서) 자동 포함 규칙(`$exists: False`)은 적용하지 않는다 — "정보 없음"과
+  "REVIEW_REQUIRED로 확정 판정됨"은 다른 상태라 review-queue에 레거시 문서가 섞이면 오히려
+  혼란스럽다. 라우트 등록 순서 주의: `/{activity_id}`보다 먼저 등록해야 FastAPI가 "review-queue"
+  문자열을 activity_id로 잘못 매칭하지 않는다.
+- **`PATCH /activities/{activity_id}/publish-status`** — 관리자가 `publish_status`를
+  PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나로 수동 지정한다. **HIDDEN을 실제로 지정할 수 있는
+  유일한 경로**(품질 게이트는 절대 자동으로 매기지 않음)이자, REVIEW_REQUIRED를 사람이 확인한
+  뒤 PUBLISHED로 승인/거부(HIDDEN)하는 경로다. 요청 바디(`ActivityPublishStatusUpdate.publish_status`)
+  는 Pydantic `Literal`로 강제하지 않고 일반 `str`로 받아 `ActivityService.set_publish_status()`가
+  직접 검증한다 — 잘못된 값은 422가 아니라 **400**으로 응답해야 한다는 요구사항 때문(`Literal`
+  검증 실패는 FastAPI가 자동으로 422를 반환해 이 요구사항과 안 맞는다). 대상 문서가 없으면 404.
+  값 검증(400)이 대상 존재 확인(404)보다 먼저다 — `ActivityService.set_publish_status()`가 값을
+  `ALLOWED_PUBLISH_STATUSES`와 먼저 대조한 뒤에야 리포지토리를 조회한다.
+- **`ActivityRepository.set_publish_status(activity_id, *, publish_status)`**(신규) — Mongo
+  `_id` 기준으로 갱신한다. 정제 배치가 쓰는 `apply_publish_status()`(opportunity_id 기준,
+  `quality_issues`도 함께 갱신)와는 별개 메서드다: 관리자는 `GET/PATCH /activities/{activity_id}`
+  와 동일한 `_id`로 활동을 다루고, `quality_issues`(게이트가 남긴 판정 사유)는 관리자가 상태만
+  바꿔도 지우지 않는다 — REVIEW_REQUIRED -> PUBLISHED로 승인해도 "원래 low_confidence였다"는
+  이력이 감사 기록으로 남아야 나중에 검토 품질을 되짚어볼 수 있기 때문(엔지니어링 판단 — PM에게
+  "승인 시 사유를 지울지" 확인 필요 없이 감사 추적 원칙만으로 결정 가능한 영역으로 판단).
+
+## 2단계(REQ-F-007~014) + REQ-F-027 코드 레벨 구현 완료
+
+REQ-F-007~014와 REQ-F-027(백엔드) 전부 코드/테스트 레벨로 구현이 끝났다. 실제 운영 데이터
+(약 1,228건)에 대한 실측 검증은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다(아래 "아직 구현되지
+않음" 참고).
 
 ## 아직 구현되지 않음
 
@@ -289,5 +323,6 @@ REQ-F-007~014 전부 코드/테스트 레벨로 구현이 끝났다. 실제 운�
   `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).
 - `scripts/run_refinement.py`는 아직 실제 운영 데이터(약 1,228건)에 한 번도 실행되지 않았다 —
   `ANTHROPIC_API_KEY`가 여전히 미발급 상태(코드/테스트 레벨까지만 검증됨).
-- REQ-F-027(사람이 검토·수정하는 관리 화면, REVIEW_REQUIRED 문서를 사람이 보고 고치는 흐름)은
-  다음 라운드 몫이다 — 이번 라운드는 `publish_status`를 표시만 하고 비노출하는 것까지만 한다.
+- REQ-F-027의 **관리 화면 UI 자체**(REVIEW_REQUIRED 문서를 사람이 보고 고치는 실제 프론트엔드
+  화면)는 이번 범위 밖이다 — 이번에 구현한 것은 그 화면이 호출할 백엔드 API 두 개
+  (`GET /activities/review-queue`, `PATCH /activities/{activity_id}/publish-status`)뿐이다.

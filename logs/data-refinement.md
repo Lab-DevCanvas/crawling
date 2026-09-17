@@ -369,3 +369,39 @@ PM 인터뷰로 이미 확정된 결정(2단계 인터뷰 #7·#8·#9)을 그대�
 `pytest -q`가 304건 → 327건(품질 게이트 단위 8건 + 리포지토리 5건 + 배치 실행기 통합 6건 +
 API 계약 3건, 그 외 openapi 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부
 통과(90개 파일).
+
+## 2026-09-17 — REQ-F-027(관리자 품질 검토 화면 백엔드) 구축
+
+REQ-F-014가 "HIDDEN은 자동으로 안 매김 — 관리 화면 몫"이라고 남겨둔 부분을 API로 구현. 새
+UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 엔드포인트 두 개만 만들었다.
+
+- `src/common/repositories/activity_repository.py`: `find_many()`/`find_many_typed()`에
+  `publish_status` 필터 파라미터 추가(지정 시 `include_unpublished` 기반 `$or`/레거시 문서
+  자동 포함 로직을 타지 않고 그 값으로 직접 필터링 — "REVIEW_REQUIRED만 정확히" 요구에
+  "PUBLISHED 이외 전부"를 재사용하는 대신 새 필터를 추가하는 쪽을 택함). `set_publish_status
+  (activity_id, *, publish_status)` 신규 — Mongo `_id` 기준, 기존 `apply_publish_status()`
+  (opportunity_id 기준, 정제 배치 전용)와 별개 경로다. `quality_issues`는 건드리지 않는다(감사
+  기록 보존 — 관리자가 상태만 바꿔도 게이트가 남긴 판정 사유는 지워지지 않아야 한다는 엔지니어링
+  판단, PM 확인 불필요 영역으로 판단).
+- `src/api/services/activity_service.py`: `list_review_queue(page, page_size)`(REVIEW_REQUIRED
+  고정 필터 + 기존과 동일한 MAX_PAGE_SIZE 상한), `set_publish_status(activity_id, publish_status)`
+  (`ALLOWED_PUBLISH_STATUSES` = {PUBLISHED, REVIEW_REQUIRED, HIDDEN} 검증 → `InvalidPublishStatusError`,
+  값 검증이 대상 존재 확인보다 먼저라 404보다 400이 우선) 추가.
+- `src/api/schemas/activity.py`: `ActivityPublishStatusUpdate` 신규(`publish_status: str`).
+  `Literal`로 강제하지 않은 이유: 그러면 위반 시 FastAPI가 자동으로 422를 반환하는데, 요구사항이
+  "잘못된 값은 400"이라 서비스 계층에서 직접 검증해 400으로 변환하는 경로가 필요했음.
+- `src/api/routers/activities.py`: `GET /activities/review-queue`(신규, `/{activity_id}`보다
+  먼저 등록 — 안 그러면 FastAPI가 "review-queue" 문자열을 activity_id 경로 파라미터로 매칭해버림),
+  `PATCH /activities/{activity_id}/publish-status`(신규, `InvalidPublishStatusError`→400,
+  `ActivityNotFoundError`→404).
+- `docs/data-refinement.md`에 "관리자 품질 검토 화면 백엔드 — REQ-F-027" 절 추가, "아직 구현되지
+  않음"에서 REQ-F-027 항목을 "백엔드는 끝났고 UI만 남음"으로 갱신.
+- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 17개 → 19개: `GET /activities/review-queue`,
+  `PATCH /activities/{activity_id}/publish-status`).
+
+인증(auth)은 이번에도 붙이지 않았다 — `docs/deployment-gcp.md` "다음 단계"에 이미 명시된 대로
+전체 API가 아직 인증 없이 동작하는 데모/1차 구현 범위라, `HIDDEN` 지정처럼 파급력이 큰 조작도
+당장은 별도 권한 검사 없이 호출 가능하다(추후 auth 도입 시 함께 다룰 사안 — 이번 라운드 범위 밖).
+
+`pytest -q`가 351건 → 369건(리포지토리 단위 6건 + 서비스 단위 6건 + API 계약 6건, 그 외 openapi
+스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부 통과(95개 파일).

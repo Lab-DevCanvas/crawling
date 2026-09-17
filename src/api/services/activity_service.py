@@ -6,9 +6,15 @@ ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 �
 리포지토리를 조합하거나 캐싱/알림 등이 붙을 자리를 미리 분리해둔 것 — 라우터가 비대해지는 것을 막는다.
 """
 
+from src.common.refinement.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
 from src.common.repositories.activity_repository import ActivityRepository
 
 MAX_PAGE_SIZE = 100
+
+# REQ-F-027 — 관리자가 publish_status에 수동으로 지정할 수 있는 값 전체(품질 게이트가 자동으로
+# 매기는 PUBLISHED/REVIEW_REQUIRED뿐 아니라, 게이트가 절대 자동으로 매기지 않는 HIDDEN도 포함 —
+# HIDDEN은 이 경로로만 지정 가능하다, src/common/refinement/quality_gate.py 모듈 docstring 참고).
+ALLOWED_PUBLISH_STATUSES = {PUBLISHED, REVIEW_REQUIRED, HIDDEN}
 
 
 class ActivityNotFoundError(Exception):
@@ -23,6 +29,14 @@ class ActivityNotMergedError(Exception):
     def __init__(self, activity_id: str):
         self.activity_id = activity_id
         super().__init__(f"activity is not merged, nothing to unmerge: {activity_id}")
+
+
+class InvalidPublishStatusError(Exception):
+    """REQ-F-027 — 관리자가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아닌 값을 지정했을 때."""
+
+    def __init__(self, publish_status: str):
+        self.publish_status = publish_status
+        super().__init__(f"invalid publish_status: {publish_status!r}")
 
 
 class ActivityService:
@@ -83,3 +97,27 @@ class ActivityService:
         refreshed = self._repository.find_by_id(activity_id)
         assert refreshed is not None  # 방금 조회에 성공한 문서라 반드시 존재함
         return refreshed
+
+    def list_review_queue(self, *, page: int, page_size: int) -> tuple[list[dict], int]:
+        """REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모아 관리자 품질 검토 화면에
+        보여준다. `list_activities()`와 페이지네이션 규칙(MAX_PAGE_SIZE 상한)을 그대로 공유하되,
+        `ActivityRepository.find_many()`의 `publish_status` 필터를 직접 지정해 REVIEW_REQUIRED
+        하나만 정확히 조회한다(include_unpublished=True로 "PUBLISHED 이외 전부"를 받아온 뒤
+        서비스 계층에서 다시 걸러내는 우회는 하지 않는다)."""
+        page_size = min(page_size, MAX_PAGE_SIZE)
+        skip = max(page - 1, 0) * page_size
+        return self._repository.find_many(publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size)
+
+    def set_publish_status(self, activity_id: str, publish_status: str) -> dict:
+        """REQ-F-027 — 관리자가 `activity_id`(Mongo `_id`) 문서의 publish_status를 수동으로
+        지정한다. `publish_status`가 `ALLOWED_PUBLISH_STATUSES` 밖이면 대상 존재 여부를 확인하기
+        전에 `InvalidPublishStatusError`를 던진다(입력 형식 자체가 잘못됐으므로 404보다 우선—
+        라우터가 이를 400으로 변환한다)."""
+        if publish_status not in ALLOWED_PUBLISH_STATUSES:
+            raise InvalidPublishStatusError(publish_status)
+        updated = self._repository.set_publish_status(activity_id, publish_status=publish_status)
+        if not updated:
+            raise ActivityNotFoundError(activity_id)
+        doc = self._repository.find_by_id(activity_id)
+        assert doc is not None  # 방금 갱신에 성공한 문서라 반드시 존재함
+        return doc
