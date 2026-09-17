@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **최종 갱신**: 2026-09-12
+> **최종 갱신**: 2026-09-17
 
 ## 두 계층으로 나누는 이유
 
@@ -395,9 +395,16 @@ class CommonActivity:
 
 전체 버전 히스토리는 "`raw_<source>_versions`의 과거 버전들 + `raw_<source>`의 현재 버전"을 합쳐서
 본다 — 현재 버전 자체를 두 컬렉션에 중복 저장하지 않기 위한 설계다.
-`RawRepository.find_versions_by_native_id(native_id)`가 과거 버전만 오래된 순으로 반환한다.
-아직 API 엔드포인트는 없다(REST로 조회할 필요가 실제로 생기면 추가) — 지금은 저장·프로그램적 조회만
-가능하다.
+`RawRepository.find_versions_by_native_id(native_id)`(별칭 `list_versions()`)가 과거 버전만
+오래된 순으로 반환한다. `GET /raw/{source}/{native_id}/versions`로 REST 조회도 가능하다
+(REQ-F-028 롤백 지원, `src/api/routers/raw.py`).
+
+**롤백(REQ-F-028)**: `RawRepository.restore_version(native_id, version)`이 과거 `version`의
+내용으로 되돌린다 — 데이터를 지우지 않고 "현재 최신 상태를 먼저 이력으로 보관한 뒤, 되돌아간
+내용을 새 버전(기존 최신 버전 + 1)으로 저장"하는 방식이라 복원의 복원도 항상 가능하다.
+`POST /raw/{source}/{native_id}/restore/{version}`으로 트리거한다. **raw를 되돌려도
+`common_activities`의 정제 결과는 자동 재계산되지 않는다** — content_hash가 바뀌므로 다음 정제
+배치 실행 시 REQ-F-013의 `refined_from_content_hash` 비교 로직이 재추출 대상으로 자동 감지한다.
 
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 

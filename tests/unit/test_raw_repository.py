@@ -205,6 +205,71 @@ def test_claim_version_transition_fails_and_upsert_one_retries_on_stale_read(db)
     assert repo.find_by_native_id("1")["version"] == 3
 
 
+def test_restore_version_returns_false_for_missing_version(db):
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+
+    assert repo.restore_version("1", 99) is False
+    assert repo.restore_version("no-such-id", 1) is False
+    # 아무것도 안 바뀌었어야 함
+    assert repo.find_by_native_id("1")["version"] == 1
+
+
+def test_restore_version_rolls_back_content_and_archives_current_as_new_history(db):
+    """REQ-F-028 롤백 — 과거 버전으로 되돌리면: (1) 현재 문서의 내용이 과거 버전 내용이 되고,
+    (2) 새 버전 번호는 단조 증가(복원 전 최신+1)하며, (3) 복원 직전 최신 상태는 이력으로 보존되고,
+    (4) content_hash/raw_id가 되돌아간 내용 기준으로 다시 계산된다."""
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    repo.upsert_one({"contest_id": 1, "title": "v2"})
+    repo.upsert_one({"contest_id": 1, "title": "v3"})
+    assert repo.find_by_native_id("1")["version"] == 3
+
+    restored = repo.restore_version("1", 1)  # v1 내용으로 되돌림
+    assert restored is True
+
+    current = repo.find_by_native_id("1")
+    assert current["title"] == "v1"  # 과거 v1의 내용
+    assert current["version"] == 4  # 새 버전 번호(3+1) — 데이터를 지우지 않고 새 버전으로 기록
+    assert current["raw_id"] == "allcon:1:v4"
+
+    versions = repo.find_versions_by_native_id("1")
+    assert [v["version"] for v in versions] == [1, 2, 3]
+    # 복원 직전 최신이었던 v3가 이력으로 그대로 보존됨
+    v3_archived = next(v for v in versions if v["version"] == 3)
+    assert v3_archived["title"] == "v3"
+
+
+def test_restore_version_is_itself_reversible(db):
+    """복원의 복원도 항상 가능해야 한다(가역성 원칙) — 되돌린 뒤 다시 롤백 이전 상태로 복원 가능."""
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    repo.upsert_one({"contest_id": 1, "title": "v2"})
+
+    repo.restore_version("1", 1)  # v1로 되돌림 → 현재는 v3(내용은 v1과 동일)
+    assert repo.find_by_native_id("1")["version"] == 3
+    assert repo.find_by_native_id("1")["title"] == "v1"
+
+    # v2로 다시 되돌림(복원의 복원)
+    restored_again = repo.restore_version("1", 2)
+    assert restored_again is True
+    current = repo.find_by_native_id("1")
+    assert current["title"] == "v2"
+    assert current["version"] == 4
+
+    # 전체 이력에 v1, v2, v3(복원 직전 상태)가 모두 남아있음
+    versions = repo.find_versions_by_native_id("1")
+    assert [v["version"] for v in versions] == [1, 2, 3]
+
+
+def test_list_versions_is_alias_for_find_versions_by_native_id(db):
+    repo = RawRepository(db, "allcon")
+    repo.upsert_one({"contest_id": 1, "title": "v1"})
+    repo.upsert_one({"contest_id": 1, "title": "v2"})
+
+    assert repo.list_versions("1") == repo.find_versions_by_native_id("1")
+
+
 def test_delete_by_native_id_also_removes_version_history(db):
     repo = RawRepository(db, "allcon")
     repo.upsert_one({"contest_id": 1, "title": "v1"})

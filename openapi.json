@@ -911,6 +911,29 @@
         "title": "RawSource",
         "type": "string"
       },
+      "RawVersionListResponse": {
+        "description": "`GET /raw/{source}/{native_id}/versions` 응답 — REQ-F-028 롤백 대상 후보 목록.\n\n`versions`는 과거(교체된) 버전만 오래된 순으로 담는다(현재 최신 버전은 별도로\n`GET /raw/{source}/{native_id}`로 조회 — 두 컬렉션을 합쳐야 전체 히스토리가 된다는\nRawRepository의 설계를 API 응답에도 그대로 반영, docs/mongodb-schema.md 참고).",
+        "properties": {
+          "native_id": {
+            "title": "Native Id",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "native_id",
+          "versions"
+        ],
+        "title": "RawVersionListResponse",
+        "type": "object"
+      },
       "SourceConfigCreate": {
         "description": "PUT 요청 바디 — 등록·수정 공통. `policy_status`/`enabled`는 여기 없다: 별도 승인/활성화\n엔드포인트로만 바꿀 수 있다(REQ-F-001 \"정책 확인 상태가 APPROVED가 아니면 enabled=true로\n변경하지 못한다\" 규칙을 API 계약 수준에서 강제하기 위함 — 이 바디로는 우회할 방법이 없다).",
         "properties": {
@@ -1704,6 +1727,130 @@
           }
         },
         "summary": "Get Raw Item",
+        "tags": [
+          "raw"
+        ]
+      }
+    },
+    "/raw/{source}/{native_id}/restore/{version}": {
+      "post": {
+        "description": "REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)\n상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.\nrestore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.\n\n**주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —\n다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다\n(docs/mongodb-schema.md 참고).",
+        "operationId": "restore_raw_item_version_raw__source___native_id__restore__version__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Raw Item Version",
+        "tags": [
+          "raw"
+        ]
+      }
+    },
+    "/raw/{source}/{native_id}/versions": {
+      "get": {
+        "description": "REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신\n버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를\n골라 아래 restore 엔드포인트를 호출한다.",
+        "operationId": "list_raw_item_versions_raw__source___native_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RawSource"
+            }
+          },
+          {
+            "in": "path",
+            "name": "native_id",
+            "required": true,
+            "schema": {
+              "title": "Native Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawVersionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Raw Item Versions",
         "tags": [
           "raw"
         ]

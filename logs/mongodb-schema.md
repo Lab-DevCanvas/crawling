@@ -3,6 +3,29 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-17 — REQ-F-028(롤백) 갭 해소: 과거 버전으로 되돌리기
+
+요구사항정의서 4단계(운영 MVP) 갭 분석에서 "과거 시점으로 되돌려 재처리하는 기능"이 없다는 지적이
+있었다. 0단계에서 이미 구축된 `raw_<source>_versions`(원문 버전 이력) 위에 롤백을 추가했다:
+
+- `RawRepository.restore_version(native_id, version)`: 과거 버전으로 되돌린다. 데이터를 지우지
+  않는 가역적 설계 — 되돌리기 전에 **현재(최신) 문서를 먼저 이력으로 보관**한 뒤(기존
+  `_archive_version()` 재사용), 요청한 과거 버전의 내용을 새 버전(기존 최신 버전 + 1)으로 저장한다.
+  복원의 복원도 항상 가능하다(회귀 테스트로 확인). 동시성은 기존 `_claim_version_transition()`과
+  동일한 낙관적 잠금(`_id`+`content_hash` 매치) 조건으로 시도하되, 사람이 드물게 트리거하는
+  액션이라 재시도 루프는 없다 — 실패 시 단순히 False(호출부가 재시도 여부 판단).
+- `RawRepository.list_versions(native_id)`: `find_versions_by_native_id()`의 얇은 별칭(이미 있던
+  기능을 롤백 API 의도가 드러나는 이름으로 노출).
+- API: `GET /raw/{source}/{native_id}/versions`(버전 이력 조회), `POST
+  /raw/{source}/{native_id}/restore/{version}`(롤백 트리거, 204/404). `src/api/services/raw_service.py`에
+  대응 서비스 메서드, `src/api/schemas/raw.py`에 `RawVersionListResponse` 추가.
+- **주의(문서화만, 코드는 이번 범위 아님)**: raw를 되돌려도 `common_activities`의 정제 결과는
+  자동 재계산되지 않는다 — content_hash가 바뀌므로 REQ-F-013의 `refined_from_content_hash` 비교
+  로직이 다음 정제 배치 실행 시 자동으로 재추출 대상 감지.
+- 테스트: `tests/unit/test_raw_repository.py`에 `restore_version()` 회귀 테스트(존재하지 않는
+  버전 복원 시 False, 정상 복원 시 이전 버전 내용이 현재가 되고 원래 최신 버전이 이력으로 들어감,
+  복원 후 재복원 가능), `tests/api/test_raw.py`에 두 엔드포인트 API 계약 테스트 추가.
+
 ## 2026-09-04 — 실제 Atlas 운영 DB 데이터 품질 점검
 
 `common_activities` 1,228건(11개 소스) 전체를 스캔해 핵심 필드(title/detail_url/summary/

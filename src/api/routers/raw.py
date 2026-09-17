@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.deps import get_raw_service
 from src.api.schemas.errors import ErrorDetail
-from src.api.schemas.raw import RawListResponse
+from src.api.schemas.raw import RawListResponse, RawVersionListResponse
 from src.api.services.raw_service import RawItemNotFoundError, RawService
 from src.common.generated.raw_source_enum import RawSource
 
@@ -61,3 +61,40 @@ def delete_raw_item(
         service.delete_item(native_id)
     except RawItemNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="raw item not found")
+
+
+@router.get(
+    "/{source}/{native_id}/versions", response_model=RawVersionListResponse, responses=_NOT_FOUND_RESPONSE
+)
+def list_raw_item_versions(
+    source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
+) -> RawVersionListResponse:
+    """REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신
+    버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를
+    골라 아래 restore 엔드포인트를 호출한다."""
+    try:
+        versions = service.list_versions(native_id)
+    except RawItemNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="raw item not found")
+    return RawVersionListResponse(native_id=native_id, versions=versions)
+
+
+@router.post(
+    "/{source}/{native_id}/restore/{version}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_NOT_FOUND_RESPONSE,
+)
+def restore_raw_item_version(
+    source: RawSource, native_id: str, version: int, service: RawService = Depends(get_raw_service)
+) -> None:
+    """REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)
+    상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.
+    restore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.
+
+    **주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —
+    다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다
+    (docs/mongodb-schema.md 참고)."""
+    try:
+        service.restore_version(native_id, version)
+    except RawItemNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="raw item or version not found")

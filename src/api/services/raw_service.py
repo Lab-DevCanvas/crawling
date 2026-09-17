@@ -41,3 +41,23 @@ class RawService:
         deleted = self._repository.delete_by_native_id(native_id)
         if not deleted:
             raise RawItemNotFoundError(native_id)
+
+    def list_versions(self, native_id: str) -> list[dict]:
+        """`native_id`의 버전 이력(과거 버전만, 오래된 순)을 반환한다. 존재하지 않는 native_id면
+        RawItemNotFoundError(현재 최신 문서가 없으면 애초에 롤백 대상이 없다는 뜻이라 404로
+        응답하는 게 더 명확 — 등록된 적 없는 항목의 "빈 이력"과 구분한다).
+
+        Mongo `_id`(ObjectId)는 JSON으로 직렬화되지 않으므로 응답 전에 제거한다(get_item()이
+        typed dataclass 변환으로 이미 이 문제를 피하는 것과 동일한 이유 — 버전 이력 문서는
+        dataclass가 없는 raw dict라 여기서 직접 걸러낸다)."""
+        if self._repository.find_by_native_id(native_id) is None:
+            raise RawItemNotFoundError(native_id)
+        versions = self._repository.list_versions(native_id)
+        return [{k: v for k, v in doc.items() if k != "_id"} for doc in versions]
+
+    def restore_version(self, native_id: str, version: int) -> None:
+        """`native_id`를 과거 `version`으로 되돌린다(REQ-F-028 롤백). 존재하지 않는 native_id/version
+        조합이면 RawItemNotFoundError — 라우터가 404로 변환한다."""
+        restored = self._repository.restore_version(native_id, version)
+        if not restored:
+            raise RawItemNotFoundError(native_id)
