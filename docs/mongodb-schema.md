@@ -5,7 +5,7 @@
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 >
-> **최종 갱신**: 2026-09-17
+> **최종 갱신**: 2026-09-17(REQ-IF-001 절 추가)
 
 ## 두 계층으로 나누는 이유
 
@@ -567,6 +567,108 @@ def find_many(self, *, source=None, category=None, period_status=None, region=No
   호스팅 등), (2) 호출당 비용, (3) 예상 호출량(신규/변경 Opportunity 건수 × 재정제 시 재생성
   여부) — 이 세 가지가 정해지지 않으면 "0원 유지" 원칙과 충돌하는지조차 판단할 수 없어 이번
   라운드는 구현을 보류한다.
+
+## REQ-IF-001(기회 검색·상세 API) — 새 커서 검색 엔드포인트 + 기존 상세 API 재사용
+
+REQ-F-015가 `ActivityRepository.find_many()`에 `region`/`keyword` 필터·검색을 이미 갖춰뒀으므로,
+REQ-IF-001은 그 위에 **공개 API 계약**(커서 페이지네이션, 정렬 기준, 404 표준화)을 얹는 작업이다
+— 검색 능력 자체는 새로 만들지 않았다.
+
+### `GET /activities/search` — 새 엔드포인트(기존 `GET /activities`는 그대로 둠)
+
+**판단(엔지니어링 트레이드오프, 명시적으로 남김)**: REQ-IF-001은 "커서 페이지네이션"을 명시적으로
+요구하는데, 기존 `GET /activities`는 `page`/`page_size` 오프셋 방식이고 FE SDK(`docs/sdk.md`)가
+이미 코드젠으로 이 계약을 소비 중이다. 오프셋 방식을 그대로 커서로 바꾸면 쿼리 파라미터 자체가
+바뀌는 breaking change라 SDK 메이저 버전을 올려야 한다. 두 선택지를 저울질했다:
+
+- **A. `/activities`를 커서로 전환** — API 표면이 하나로 유지되지만, 기존 소비자(FE, 이미 배포된
+  SDK 버전)가 즉시 깨진다. 되돌릴 수 없는 breaking change.
+- **B. `/activities/search`를 새로 추가**(채택) — 기존 계약을 전혀 건드리지 않는다. 대신
+  "검색·필터 조회"가 API 표면에 두 갈래(오프셋 `/activities`, 커서 `/activities/search`)로
+  남는다.
+
+**B를 골랐다** — REQ-IF-001 자체가 "웹 화면과 AI Agent가 동일한 공개 기회 데이터에 접근"하는
+새로운 소비자를 상정한 요구사항이라, 기존 관리자용 CRUD API(`/activities`)의 계약을 굳이 깨면서
+전환할 이유가 약하다고 판단했다. 다만 이건 완전히 일방적인 정답은 아니다 — API 표면이 늘어나는
+비용(두 페이지네이션 방식을 유지보수)과 SDK 메이저 버전을 올리는 비용을 저울질하는 제품 판단의
+여지가 있어, 팀이 다시 논의하면 A로 갈 수도 있다는 점을 남겨둔다.
+
+### 커서 설계 — `last_seen_at`이 아니라 불변 `_id`를 정렬/커서 키로 고정
+
+`ActivityRepository.find_many_cursor()`(`src/common/repositories/activity_repository.py`)가
+`_id`(Mongo ObjectId) 내림차순 정렬 + `_id < cursor` 조건으로 다음 페이지를 가져온다. `_id`를
+고른 이유:
+
+- `last_seen_at`은 재수집(하루 2회)마다 갱신되는 값이라 정렬 키로 쓰면 순회 도중 문서의 상대
+  순서가 바뀔 수 있다 — 커서 페이지네이션은 정렬 키가 순회 내내 안 바뀐다는 전제에 의존하므로
+  부적합하다.
+- `_id`는 문서 생성 시 한 번 정해지면 절대 안 바뀌고, ObjectId는 타임스탬프 기반이라 새로
+  삽입되는 문서는 항상 기존 문서보다 큰 값을 받는다(단조 증가).
+
+이 성질로부터 "페이지 이동 중 동일 ID 중복·누락이 없다"는 완료조건이 증명된다:
+
+- 이미 반환한 구간(`_id >= 마지막으로 받은 cursor`)에는 순회 도중 새 문서가 끼어들 수 없다
+  (새 문서의 `_id`는 항상 더 크므로 아직 반환 안 한 구간에만 나타난다) → **중복 없음**.
+- 아직 반환 안 한 구간에 새 문서가 생겨도 자기 `_id` 순서에 맞는 페이지에서 정확히 한 번만
+  나타난다 → **누락 없음**.
+- 이미 반환된 문서가 순회 도중 삭제돼도 그 문서의 자리만 비고, 절대 키(`_id`) 비교라 다른
+  문서의 순서·페이지 경계에는 영향이 없다.
+
+오프셋 페이지네이션(`skip`/`limit`)이 정확히 이 지점에서 깨진다 — `skip`이 "몇 번째부터"라는
+**상대** 위치라서, 그 앞에 문서가 삽입/삭제되면 같이 밀려 중복·누락이 생긴다. `/activities`가
+계속 오프셋을 쓰는 이유(위 판단 근거)와 `/activities/search`가 새 메서드가 필요했던 이유가
+여기서 만난다.
+
+`keyword`가 있어도 정렬은 관련도(textScore)가 아니라 `_id`를 그대로 쓴다 — 검색어별 관련도
+점수는 매 요청마다 달라지는 값이라 안정적인 커서 키가 될 수 없기 때문이다(관련도 정렬이 필요한
+"첫 페이지만" 보는 용도라면 기존 `find_many(keyword=...)`의 오프셋 경로를 쓴다 — 두 API가 서로
+다른 사용 목적을 갖도록 의도적으로 나눴다). `keyword`의 `$text`/정규식 폴백 로직 자체는
+REQ-F-015의 것을 그대로 재사용한다(`_apply_keyword_clause()`가 `_find_many_with_keyword()`와
+같은 방어적 패턴을 쓰되 textScore 프로젝션만 뺐다).
+
+### 새 필터 — `deadline_before`/`deadline_after`, `eligibility`
+
+- **`deadline_before`/`deadline_after`**: REQ-F-015가 이미 채워둔 `period_end`(ISO 날짜 문자열
+  `YYYY-MM-DD`)를 그대로 재사용한다 — ISO 8601 날짜 형식은 사전순 비교가 곧 날짜순 비교와
+  같으므로 별도 파싱 없이 `$lte`/`$gte`로 비교한다. 새 필드를 추가하지 않았다.
+- **`eligibility`**: REQ-F-011이 만든 `eligibility_rule.groups[].conditions[].field`(값:
+  `age`/`region`/`education`/`employment`/`income`/`date`) 중 하나를 받아, 그 필드 유형의
+  구조화 조건을 **가진** 공고만 걸러낸다(`query["eligibility_rule.groups.conditions.field"] =
+  eligibility_field` — Mongo가 중첩 배열을 점 표기로 자동 평탄화해 매칭). **범위를 의도적으로
+  좁혔다**: "이 사용자가 이 조건을 실제로 만족하는지" 판정(나이/지역 값 평가)은 REQ-F-017~019
+  (자격조건 판정 엔진, Phase 5)의 몫이고 이번 라운드 범위 밖이다 — REQ-IF-001은 "필터"이지
+  "판정"이 아니라는 원 요구사항 문구를 그대로 따랐다.
+
+### 상세 API(`GET /activities/{activity_id}`) — 이미 충족, 새 필드 추가 안 함
+
+"정규화값과 출처·갱신 시각·근거를 반환한다"는 완료조건은 기존 `ActivityRead`가 이미 만족한다 —
+새로 만들지 않았다:
+
+| 요구 | 기존 필드 |
+|---|---|
+| 정규화값 | `title`/`category`/`period_status`/`regions`/`benefits`/`eligibility_rule` 등(REQ-F-008~011) |
+| 출처 | `source`/`source_native_id`/`detail_url`/`also_available_on`(REQ-F-012) |
+| 갱신 시각 | `last_seen_at`/`first_collected_at` |
+| 근거 | `organization.evidence`/`application.evidence`/`benefits[].evidence`/`eligibility_rule` 각 조건의 `evidence`(전부 REQ-F-008/011이 원문에서 인용한 근거 문장) |
+
+404 처리도 기존 `ActivityNotFoundError` → `HTTPException(404)` 경로(REQ-F-000대 초기 구현)를
+그대로 재사용한다 — 새 예외 타입을 만들지 않았다. `GET /activities/search`의 잘못된 `cursor`도
+같은 표준 오류 바디(`ErrorDetail`, `{"detail": "..."}`)로 400을 반환한다
+(`ActivityService.InvalidCursorError` → 라우터가 400으로 변환, 기존 도메인 예외 → HTTP 매핑
+패턴 그대로).
+
+### 완료조건 충족 방식
+
+- **"API 명세 기반 계약 테스트가 통과한다"**: `tests/api/test_activity_search.py`가 응답 스키마
+  (`items`/`next_cursor`, 핵심 필드 존재), 필터별 동작(`query`/`category`/`region`/
+  `deadline_before`/`deadline_after`/`eligibility`), 기본 노출 규칙(REVIEW_REQUIRED/HIDDEN/삭제
+  제외), 404/400 표준 오류 바디를 전부 검증한다.
+- **"페이지 이동 중 동일 ID 중복·누락이 없다"**: 같은 파일의
+  `test_cursor_pagination_has_no_duplicate_or_missing_ids_across_pages`(정적 순회) +
+  `test_cursor_pagination_survives_inserts_between_page_fetches`/
+  `test_cursor_pagination_survives_deletes_between_page_fetches`(순회 도중 삽입/삭제)가 이미
+  반환한 id 집합에 중복·누락이 없음을 실제로 재현·검증한다(위 "커서 설계" 절의 근거를 코드로
+  증명).
 
 ## 드라이버 선택: pymongo(동기) — 왜 motor(비동기)가 아닌가
 

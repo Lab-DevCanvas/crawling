@@ -196,6 +196,19 @@ class ActivityListResponse(BaseModel):
     items: list[ActivityRead]
 
 
+class ActivitySearchResponse(BaseModel):
+    """REQ-IF-001 — `GET /activities/search` 응답. `ActivityListResponse`(오프셋, `total` 포함)와
+    달리 `next_cursor`를 내려준다 — 커서 기반 페이지네이션은 전체 개수(`total`)를 매 페이지마다
+    다시 세지 않는다(그 자체가 offset 방식의 비용/불안정성 원인 중 하나이므로 의도적으로 빼뒀다).
+    `next_cursor`가 `None`이면 더 이상 다음 페이지가 없다는 뜻이다."""
+
+    items: list[ActivityRead]
+    next_cursor: str | None = Field(
+        default=None,
+        description="다음 페이지 요청 시 cursor 쿼리파라미터로 그대로 전달한다. None이면 마지막 페이지.",
+    )
+
+
 class ActivityPublishStatusUpdate(BaseModel):
     """REQ-F-027 — 관리자 품질 검토 화면이 `PATCH /activities/{activity_id}/publish-status`로
     보내는 요청 바디. `publish_status`는 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나여야 한다 —

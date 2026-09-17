@@ -3,6 +3,39 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-17 — REQ-IF-001(기회 검색·상세 API) — 커서 검색 엔드포인트 추가, 상세 API는 기존 필드로 충족
+
+Phase 3 마지막 요구사항(선행 REQ-DA-001 → REQ-F-015, 둘 다 완료). REQ-F-015가 이미
+`ActivityRepository.find_many()`에 갖춰둔 `region`/`keyword` 검색·필터 위에 공개 API 계약(커서
+페이지네이션, 404/400 표준 오류)만 얹었다 — 검색 능력 자체를 새로 구현하지 않았다.
+
+- **`GET /activities/search`(신규 엔드포인트)** — 기존 `GET /activities`(오프셋, FE SDK가 이미
+  코드젠으로 소비 중)는 그대로 두고 새 경로를 추가했다. **엔지니어링 판단(트레이드오프 명시)**:
+  REQ-IF-001이 요구하는 커서 페이지네이션으로 기존 엔드포인트를 전환하면 SDK breaking
+  change이므로, 기존 계약을 안 건드리는 신규 엔드포인트를 골랐다 — API 표면이 늘어나는 비용은
+  감수. 상세 근거는 `docs/mongodb-schema.md`의 REQ-IF-001 절 "판단(엔지니어링 트레이드오프)".
+- **커서 설계**: 정렬/커서 키를 `last_seen_at`(재수집마다 갱신돼 불안정) 대신 불변 `_id`로
+  고정 — `ActivityRepository.find_many_cursor()` 신규 추가. `_id` 내림차순 + `_id < cursor`
+  조건으로 다음 페이지를 가져와, 순회 도중 삽입/삭제가 있어도 이미 반환한 id 집합에 중복·누락이
+  생기지 않음을 설계·테스트 양쪽으로 증명(아래 테스트 항목).
+- **새 필터**: `deadline_before`/`deadline_after`(기존 `period_end` 재사용, ISO 문자열 사전순
+  비교), `eligibility`(REQ-F-011 `eligibility_rule.groups[].conditions[].field` 필터 — 판정이
+  아니라 "이 필드 유형의 구조화 조건을 가졌는지"만 거른다, REQ-F-017~019 범위와 명시적으로 분리).
+- **상세 API(`GET /activities/{activity_id}`)**: 완료조건("정규화값+출처+갱신시각+근거")을 기존
+  `ActivityRead` 필드(REQ-F-008/011/012)가 이미 만족해 새 필드를 추가하지 않았다. 404도 기존
+  `ActivityNotFoundError` 경로를 재사용.
+- **신규 코드**: `ActivityRepository.find_many_cursor()`/`_apply_keyword_clause()`,
+  `ActivityService.search_activities()`/`InvalidCursorError`, 라우터
+  `GET /activities/search`(`src/api/schemas/activity.py`의 `ActivitySearchResponse`).
+- **테스트**: `tests/api/test_activity_search.py`(신규, 12건) — 계약(응답 스키마·필터·기본 노출
+  규칙·404/400) + 페이지네이션 순회 정합성(정적 순회, 순회 도중 삽입, 순회 도중 삭제 3가지
+  시나리오로 "중복·누락 없음"을 실제로 재현·검증). `python scripts/gen_openapi_spec.py`/
+  `gen_api_docs.py` 재생성(20개 경로). `pytest -q` 397건(기존 385 + 신규 12) · `mypy src/`
+  95개 파일 전부 통과.
+- **범위 밖(제품 판단 필요)**: `/activities`를 커서로 전환할지(위 트레이드오프의 반대 선택지 A)는
+  API 표면 유지보수 비용 대 SDK 메이저 버전업 비용을 저울질하는 제품 판단이라 이번 라운드에서
+  결정하지 않았다.
+
 ## 2026-09-17 — REQ-F-015(검색 인덱스 생성·갱신) — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
 
 Phase 3 두 번째 요구사항(선행 REQ-DA-001). 요구사항 원문의 "IndexDocument/Indexer Worker"라는

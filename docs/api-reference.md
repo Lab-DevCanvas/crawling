@@ -69,6 +69,39 @@ REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 �
 | 200 | [`ActivityListResponse`](#activitylistresponse) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `GET /activities/search`
+
+태그: activities
+
+REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
+페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로
+전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다
+(`docs/mongodb-schema.md`의 REQ-IF-001 절 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
+먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
+매칭해버린다(`review-queue`와 동일한 이유).
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `query` | query | 아니오 | `string` 또는 `null` | 검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용) |
+| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
+| `region` | query | 아니오 | `string` 또는 `null` | 표준 지역 코드(REQ-F-009), 예: 'SEOUL' |
+| `deadline_before` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만 |
+| `deadline_after` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만 |
+| `eligibility` | query | 아니오 | `string` 또는 `null` | 자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 이 API의 범위가 아니다. |
+| `include_unpublished` | query | 아니오 | `boolean` | REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3). |
+| `cursor` | query | 아니오 | `string` 또는 `null` | 이전 응답의 next_cursor 값. 없으면 첫 페이지. |
+| `limit` | query | 아니오 | `integer` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ActivitySearchResponse`](#activitysearchresponse) |
+| 400 | [`ErrorDetail`](#errordetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ### `GET /activities/{activity_id}`
 
 태그: activities
@@ -534,6 +567,13 @@ Update Policy Status
 | `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
 | `tags` | array of `string` | 아니오 | AI가 추출한 검색용 태그 |
 | `title` | `string` | 예 | 활동/공고 이름 |
+
+### `ActivitySearchResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `items` | array of [`ActivityRead`](#activityread) | 예 | - |
+| `next_cursor` | `string` 또는 `null` | 아니오 | 다음 페이지 요청 시 cursor 쿼리파라미터로 그대로 전달한다. None이면 마지막 페이지. |
 
 ### `ApplicationInfo`
 

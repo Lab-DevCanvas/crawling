@@ -1,10 +1,15 @@
 """
-`/activities` 라우터 — 통합 common_activities 컬렉션에 대한 기초 CRUD API.
+`/activities` 라우터 — 통합 common_activities 컬렉션에 대한 기초 CRUD API + 공개 검색·상세 API.
 
 역할/범위: HTTP 계약(경로/쿼리파라미터/상태코드)만 정의한다. 비즈니스 로직은 ActivityService에,
 DB 접근은 ActivityRepository에 위임한다(docs/layer-responsibilities.md). 이 파일은 데모/1차 구현
 범위이며, 인증/권한(auth)은 아직 붙지 않았다 — 실제 운영 전환 시 별도 논의 필요(docs 마이그레이션 문서
 "다음 단계" 참고).
+
+`GET /activities/search`(REQ-IF-001)는 웹 화면/AI Agent 공용 커서 페이지네이션 검색 API다 —
+`GET /activities`(오프셋, 기존 FE SDK 계약)와 별개 경로로 뒀다(아래 함수 docstring과
+docs/mongodb-schema.md REQ-IF-001 절 참고). `GET /activities/{activity_id}`(상세 조회)는 이미
+정규화값+출처+갱신시각+근거(evidence)를 포함한 `ActivityRead`를 그대로 반환한다.
 """
 
 from typing import Any
@@ -17,14 +22,23 @@ from src.api.schemas.activity import (
     ActivityListResponse,
     ActivityPublishStatusUpdate,
     ActivityRead,
+    ActivitySearchResponse,
 )
 from src.api.schemas.errors import ErrorDetail
 from src.api.services.activity_service import (
     ActivityNotFoundError,
     ActivityNotMergedError,
     ActivityService,
+    InvalidCursorError,
     InvalidPublishStatusError,
 )
+
+_INVALID_CURSOR_RESPONSE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_400_BAD_REQUEST: {
+        "model": ErrorDetail,
+        "description": "cursor가 유효한 문서 식별자 형식이 아님",
+    }
+}
 
 _NOT_MERGED_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_409_CONFLICT: {
@@ -116,6 +130,56 @@ def list_review_queue(
     옮기지 않도록 주의)."""
     docs, total = service.list_review_queue(page=page, page_size=page_size)
     return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
+
+
+@router.get("/search", response_model=ActivitySearchResponse, responses=_INVALID_CURSOR_RESPONSE)
+def search_activities(
+    query: str | None = Query(default=None, description="검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용)"),
+    category: str | None = Query(default=None, description="예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)"),
+    region: str | None = Query(default=None, description="표준 지역 코드(REQ-F-009), 예: 'SEOUL'"),
+    deadline_before: str | None = Query(
+        default=None, description="ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만"
+    ),
+    deadline_after: str | None = Query(
+        default=None, description="ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만"
+    ),
+    eligibility: str | None = Query(
+        default=None,
+        description=(
+            "자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 "
+            "유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 "
+            "이 API의 범위가 아니다."
+        ),
+    ),
+    include_unpublished: bool = Query(
+        default=False,
+        description="REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3).",
+    ),
+    cursor: str | None = Query(default=None, description="이전 응답의 next_cursor 값. 없으면 첫 페이지."),
+    limit: int = Query(default=20, ge=1, le=100),
+    service: ActivityService = Depends(get_activity_service),
+) -> ActivitySearchResponse:
+    """REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
+    페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로
+    전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다
+    (`docs/mongodb-schema.md`의 REQ-IF-001 절 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
+    먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
+    매칭해버린다(`review-queue`와 동일한 이유)."""
+    try:
+        docs, next_cursor = service.search_activities(
+            query=query,
+            category=category,
+            region=region,
+            deadline_before=deadline_before,
+            deadline_after=deadline_after,
+            eligibility_field=eligibility,
+            include_unpublished=include_unpublished,
+            cursor=cursor,
+            limit=limit,
+        )
+    except InvalidCursorError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid cursor")
+    return ActivitySearchResponse(items=[_to_read_model(d) for d in docs], next_cursor=next_cursor)
 
 
 @router.get("/{activity_id}", response_model=ActivityRead, responses=_NOT_FOUND_RESPONSE)
