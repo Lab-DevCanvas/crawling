@@ -8,21 +8,21 @@ GET `/crawl-jobs/{job_id}`에서 조회한다. 작업 이력은 MongoDB(`crawl_j
 재시작돼도 유지된다.
 
 인증은 이번 라운드에 붙이지 않는다(요구사항 명시, 추후 별도 처리 예정) — 데모/내부용 엔드포인트다.
+
+`CrawlJobService.create_job()`이 던지는 `UnknownCrawlSourceError`(422)/`CrawlJobAlreadyRunningError`
+(409), `get_job()`이 던지는 `CrawlJobNotFoundError`(404)는 모두 `AppError` 서브클래스라 여기서
+`try/except`로 잡지 않는다 — 중앙 핸들러(src/api/errors.py)가 자동으로 Problem Details 응답으로
+변환한다.
 """
 
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
 from src.api.deps import get_crawl_job_service
 from src.api.schemas.crawl_job import CrawlJobCreate, CrawlJobRead
 from src.api.schemas.errors import ErrorDetail
-from src.api.services.crawl_job_service import (
-    CrawlJobAlreadyRunningError,
-    CrawlJobNotFoundError,
-    CrawlJobService,
-)
-from src.common.crawl_runner import UnknownSourceError
+from src.api.services.crawl_job_service import CrawlJobService
 
 router = APIRouter(prefix="/crawl-jobs", tags=["crawl-jobs"])
 
@@ -32,7 +32,7 @@ def _to_read_model(doc: dict) -> CrawlJobRead:
 
 
 # 이 엔드포인트의 422는 두 가지 다른 바디 형태를 가질 수 있다:
-#   (1) payload.source가 SOURCE_REGISTRY에 없는 값 -> ErrorDetail({"detail": "문자열"})
+#   (1) payload.source가 SOURCE_REGISTRY에 없는 값 -> ErrorDetail(Problem Details, detail이 문자열)
 #   (2) payload 자체가 CrawlJobCreate 스키마와 안 맞음 -> FastAPI 자동 검증이 던지는
 #       HTTPValidationError({"detail": [{"loc": ..., "msg": ..., "type": ...}, ...]})
 # responses=에 (1)만 적으면 openapi.json에서 (2)가 사라져(FastAPI가 같은 상태코드를 덮어씀) SDK가
@@ -41,8 +41,8 @@ _TRIGGER_CRAWL_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "description": (
             "요청 검증 실패 — 두 경우 중 하나. (1) source가 알 수 없는 collector source면 "
-            "ErrorDetail(detail이 문자열). (2) payload 자체가 CrawlJobCreate 스키마에 안 맞으면 "
-            "FastAPI 자동 검증이 던지는 HTTPValidationError(detail이 객체 배열)."
+            "ErrorDetail(Problem Details, detail이 문자열). (2) payload 자체가 CrawlJobCreate "
+            "스키마에 안 맞으면 FastAPI 자동 검증이 던지는 HTTPValidationError(detail이 객체 배열)."
         ),
         "content": {
             "application/json": {
@@ -73,19 +73,7 @@ def trigger_crawl(
     background_tasks: BackgroundTasks,
     service: CrawlJobService = Depends(get_crawl_job_service),
 ) -> CrawlJobRead:
-    try:
-        job = service.create_job(payload.source)
-    except UnknownSourceError:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"unknown collector source: {payload.source}",
-        )
-    except CrawlJobAlreadyRunningError as e:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"이미 진행 중인 job이 있음(job_id={e.existing_job_id}) — 완료 후 다시 시도하라",
-        )
-
+    job = service.create_job(payload.source)
     background_tasks.add_task(service.execute_job, str(job["_id"]))
     return _to_read_model(job)
 
@@ -104,8 +92,5 @@ _GET_CRAWL_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
     responses=_GET_CRAWL_JOB_RESPONSES,
 )
 def get_crawl_job(job_id: str, service: CrawlJobService = Depends(get_crawl_job_service)) -> CrawlJobRead:
-    try:
-        job = service.get_job(job_id)
-    except CrawlJobNotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="crawl job not found")
+    job = service.get_job(job_id)
     return _to_read_model(job)

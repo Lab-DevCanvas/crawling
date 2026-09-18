@@ -9,12 +9,13 @@ API는 없다(raw는 collector 전용 쓰기 경로) — 삭제만 수동 개입
 
 from dataclasses import asdict
 
+from src.api.errors import NotFoundError
 from src.common.repositories.raw_repository import RawRepository
 
 MAX_PAGE_SIZE = 100
 
 
-class RawItemNotFoundError(Exception):
+class RawItemNotFoundError(NotFoundError):
     def __init__(self, native_id: str):
         self.native_id = native_id
         super().__init__(f"raw item not found: {native_id}")

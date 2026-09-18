@@ -6,6 +6,7 @@ ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 �
 리포지토리를 조합하거나 캐싱/알림 등이 붙을 자리를 미리 분리해둔 것 — 라우터가 비대해지는 것을 막는다.
 """
 
+from src.api.errors import ConflictError, NotFoundError, ValidationError
 from src.common.refinement.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
 from src.common.repositories.activity_repository import ActivityRepository
 
@@ -17,21 +18,22 @@ MAX_PAGE_SIZE = 100
 ALLOWED_PUBLISH_STATUSES = {PUBLISHED, REVIEW_REQUIRED, HIDDEN}
 
 
-class ActivityNotFoundError(Exception):
+class ActivityNotFoundError(NotFoundError):
     def __init__(self, activity_id: str):
         self.activity_id = activity_id
         super().__init__(f"activity not found: {activity_id}")
 
 
-class ActivityNotMergedError(Exception):
-    """REQ-F-012 — 병합돼 있지 않은(또는 애초에 존재하지 않는) 문서를 원복하려 할 때."""
+class ActivityNotMergedError(ConflictError):
+    """REQ-F-012 — 병합돼 있지 않은(또는 애초에 존재하지 않는) 문서를 원복하려 할 때. 요청 자체는
+    유효하지만 "원복할 대상이 없다"는 현재 상태와의 충돌이므로 404가 아니라 409(ConflictError)다."""
 
     def __init__(self, activity_id: str):
         self.activity_id = activity_id
         super().__init__(f"activity is not merged, nothing to unmerge: {activity_id}")
 
 
-class InvalidPublishStatusError(Exception):
+class InvalidPublishStatusError(ValidationError):
     """REQ-F-027 — 관리자가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아닌 값을 지정했을 때."""
 
     def __init__(self, publish_status: str):
@@ -39,10 +41,10 @@ class InvalidPublishStatusError(Exception):
         super().__init__(f"invalid publish_status: {publish_status!r}")
 
 
-class InvalidCursorError(Exception):
+class InvalidCursorError(ValidationError):
     """REQ-IF-001 — `GET /activities/search`의 `cursor` 파라미터가 유효한 Mongo ObjectId 문자열이
     아닐 때(예: 클라이언트가 손으로 조작한 값, 잘못 복사한 값). `ActivityRepository.find_many_cursor()`
-    가 `ValueError`로 알리면 여기서 도메인 예외로 감싸 라우터가 400으로 변환한다."""
+    가 `ValueError`로 알리면 여기서 도메인 예외로 감싸 중앙 핸들러가 400으로 변환한다."""
 
     def __init__(self, cursor: str):
         self.cursor = cursor
