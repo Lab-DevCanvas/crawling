@@ -47,6 +47,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "cron",
     ".github",
     "README.md",
+    "AGENTS.md",
     "docker-compose.yml",
 )
 

@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-09-19
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -65,6 +65,10 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 올리지 않으므로 운영 담당자에게 받는다(`docs/secrets-and-config.md` "팀 공유 MongoDB" 절 참고).
 
 ## 표준 문서 (새 코드를 짜기 전에 먼저 읽는다)
+
+**에이전트가 먼저 읽을 문서는 [`AGENTS.md`](AGENTS.md)다** — 명령어, 계층 의존 방향, 어기면 CI가
+막는 하드 규칙, 작업을 끝내기 전 체크리스트를 한곳에 모은 진입점이다. 계층 폴더 안에서의 판단
+기준은 각 폴더의 `AGENTS.md`(`src/api/`, `src/core/`, `src/infra/`, `src/collectors/`, `src/shared/`)에 있다.
 
 전체 목차는 [`docs/README.md`](docs/README.md). 자주 찾는 문서만 아래 정리:
 
