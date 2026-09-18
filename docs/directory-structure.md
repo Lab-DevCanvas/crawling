@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.4 · 최종 갱신: 2026-09-19
+> 버전: 1.5 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -58,9 +58,10 @@
 │   │   │   ├── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
 │   │   │   ├── source_configs.py   #   /source-configs — 소스 등록·정책 승인·활성화 관리
 │   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
-│   │   │   └── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
+│   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
+│   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
 │   │   ├── presenters/             #   서비스 결과 문서 → 응답 스키마 모델 변환(순수 함수)
-│   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics 6종
+│   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics/meta 7종
 │   │   ├── responses/              #   라우터 responses=용 에러 응답 문서화 상수
 │   │   │   ├── common.py           #   ResponsesDoc 타입 + problem_response() 빌더
 │   │   │   └── <라우터명>.py        #   activities/raw/crawl_jobs/source_configs
@@ -80,6 +81,7 @@
 │   │       ├── source_config.py
 │   │       ├── dashboard.py
 │   │       ├── metrics.py
+│   │       ├── meta.py             #   HealthResponse
 │   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/

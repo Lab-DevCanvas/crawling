@@ -29,7 +29,15 @@ from src.api.errors.handlers import (
     unhandled_exception_handler,
     validation_error_handler,
 )
-from src.api.routers import activities, crawl_jobs, dashboard, raw, source_configs
+from src.api.routers import (
+    activities,
+    crawl_jobs,
+    dashboard,
+    meta,
+    metrics,
+    raw,
+    source_configs,
+)
 from src.infra.db import ensure_indexes
 from src.shared.config import get_settings
 from src.shared.errors.base import AppError
@@ -75,15 +83,5 @@ app.include_router(raw.router)
 app.include_router(crawl_jobs.router)
 app.include_router(source_configs.router)
 app.include_router(dashboard.router)
-
-
-@app.get("/health", tags=["meta"])
-def health() -> dict:
-    return {"status": "ok", "env": settings.api_env}
-
-
-# 서비스 지표(KPI) 라우터 — 다른 작업이 동시에 이 파일 상단 import 블록/include_router
-# 목록을 편집 중이라 병합 충돌을 피하기 위해 파일 맨 끝에 별도로 등록한다.
-from src.api.routers import metrics  # noqa: E402
-
 app.include_router(metrics.router)
+app.include_router(meta.router)

@@ -1993,6 +1993,27 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HealthResponse": {
+        "description": "서버 생존 확인 응답.",
+        "properties": {
+          "env": {
+            "description": "실행 환경 이름(`API_ENV` 설정값).",
+            "title": "Env",
+            "type": "string"
+          },
+          "status": {
+            "description": "서버가 요청을 처리할 수 있으면 `ok`.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "env"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
       "JobkoreaRawItem": {
         "description": "`raw_jobkorea` 문서 1건의 응답 타입 — JobkoreaRaw(src/core/types/persistence/raw/jobkorea.py) 미러.",
         "properties": {
@@ -4339,15 +4360,14 @@
     },
     "/health": {
       "get": {
+        "description": "서버가 요청을 처리할 수 있는 상태인지와 실행 환경 이름을 반환한다.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Health Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthResponse"
                 }
               }
             },

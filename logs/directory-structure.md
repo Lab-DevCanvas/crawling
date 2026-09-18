@@ -4,6 +4,14 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-19 — v1.5 `/health`를 meta 라우터로 분리
+
+`/health`는 `src/api/main.py` 안에 직접 선언돼 있었고 타입 없는 `dict`를 반환했다. 라우터 규칙
+검사기는 `src/api/routers/*.py`만 보므로 이 경로는 검사 사각지대였다. 다른 엔드포인트와 같은
+구성(`routers/meta.py` + `schemas/meta.py`의 `HealthResponse` + `presenters/meta_presenter.py`)으로
+옮겨 규칙 적용 대상 안으로 들여왔고, 트리에 세 파일을 추가했다. `main.py`에는 라우터 등록만
+남는다 — 파일 끝에 따로 등록돼 있던 metrics 라우터도 상단 import 블록으로 합쳤다.
+
 ## 2026-09-18 — v1.3 DB 연결을 `src/infra/db.py`로 이동, 배치용 Port/어댑터 3쌍 추가
 
 `src/api/core/db.py`를 `src/infra/db.py`로 옮겼다 — 배치 스크립트가 `src.api`를 import하지 않게

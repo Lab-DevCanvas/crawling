@@ -243,13 +243,13 @@ Get Crawl Job
 
 태그: meta
 
-Health
+서버가 요청을 처리할 수 있는 상태인지와 실행 환경 이름을 반환한다.
 
 **응답**
 
 | 상태 코드 | 응답 |
 |---|---|
-| 200 | `object` |
+| 200 | [`HealthResponse`](#healthresponse) |
 
 ### `GET /metrics/summary`
 
@@ -781,6 +781,13 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `detail` | array of [`ValidationError`](#validationerror) | 아니오 | - |
+
+### `HealthResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `env` | `string` | 예 | 실행 환경 이름(`API_ENV` 설정값). |
+| `status` | `string` | 예 | 서버가 요청을 처리할 수 있으면 `ok`. |
 
 ### `JobkoreaRawItem`
 
