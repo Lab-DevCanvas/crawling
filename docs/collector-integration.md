@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.3 · 최종 갱신: 2026-09-19
+> 버전: 2.4 · 최종 갱신: 2026-09-19
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -215,8 +215,8 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 `judge_period()`를 호출해 `period_status`/`period_start`/`period_end`/`period_basis`/
 `raw_period_text`를 raw에 넣고, 정규화 함수는 그 값을 복사만 한다. 세 소스가 다르게 동작한다.
 
-- `bokjiro`: 목록·상세 API 어디에도 접수기간 필드가 없어(실제 응답을 확인) 항상 `always_open`으로
-  저장하고 만료 필터 대상에서 제외한다.
+- `bokjiro`: 목록·상세 API 어디에도 접수기간 필드가 없어 항상 `always_open`으로 저장하고 만료
+  필터 대상에서 제외한다.
 - `saramin`/`jobkorea`: collector는 `start_date`/`deadline` 원문만 저장하고, 정규화 시점에
   `src/core/services/collection/schema_mapping.py`의 `_judge_job_period()`가 판정한다. `judge_period()`가 돌려주는
   5개 필드 중 `period_basis`는 다른 소스와 필드 집합을 맞추기 위해 빼고 4개만 쓴다.
@@ -236,7 +236,7 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
 1. `src/collectors/<category>/<site>/` 폴더를 만들고 `<site>.py`에 `<Site>Collector(BaseCollector)`를
    작성한다(`docs/coding-standards.md` §1·§6 네이밍/docstring 규칙 그대로). 네트워크 호출
    (`_fetch_*_raw`)과 순수 파싱(`_parse_*`)을 **반드시 분리**한다 — `_parse_*`는 원본 HTML/JSON
-   문자열만 받아 결과를 돌려주는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(9단계).
+   문자열만 받아 결과를 돌려주는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(10단계).
    HTTP는 `src/collectors/http.py`를 통해서만 부른다(§2-2).
    파일이 300줄을 넘거나 책임이 셋 이상으로 늘어나면 `<site>/` 폴더를 패키지로 바꾸고
    `client.py`(네트워크) / `parser.py`(순수 파싱) / `collector.py`(오케스트레이션 + 래퍼)로 나눈다
@@ -272,7 +272,7 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
 8. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/shared/generated/
    raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
 9. 새 환경변수가 필요하면 `Settings` 필드와 `.env.example` 키를 함께 추가한다
-   ([`secrets-and-config.md`](./secrets-and-config.md)). 실행 정책값이면 §2-1 표도 갱신한다.
+   ([`secrets-and-config.md`](./secrets-and-config.md)). 실행 정책값이면 이 문서 §2-1 표도 갱신한다.
 10. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`
     함수에 대해서는 실제 사이트에서 한 번 받아 저장한 fixture(HTML/JSON)로 회귀 테스트도 추가한다
     ([`testing.md`](./testing.md) "collector 파싱 회귀 테스트" 참고).
@@ -299,9 +299,9 @@ src/collectors/job/jobkorea/
 src/collectors/job/saramin/   # client.py / parser.py / collector.py / __main__.py
 ```
 
-**캐시는 전역 변수로 두지 않는다.** 잡코리아 직무 코드 테이블은 예전에 모듈 전역 딕셔너리에
-캐시했는데, 전역 가변 상태는 테스트끼리 캐시를 물려받아 실행 순서에 따라 결과가 달라지고 캐시를
-비울 소유자도 불분명하다. 지금은 `ClassificationTable` 인스턴스가 캐시를 갖고,
+**캐시는 전역 변수로 두지 않는다.** 전역 가변 상태는 테스트끼리 캐시를 물려받아 실행 순서에
+따라 결과가 달라지고, 캐시를 비울 소유자도 불분명하다. 잡코리아 직무 코드 테이블은
+`ClassificationTable` 인스턴스가 캐시를 갖고,
 `JobkoreaCollector`가 그 인스턴스의 수명을 소유한다(같은 collector로 여러 번 수집해도 원격 조회는
 한 번, 로딩에 실패하면 빈 표로 진행하고 다음 호출에서 다시 시도).
 

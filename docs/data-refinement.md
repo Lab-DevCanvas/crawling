@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.1 · 최종 갱신: 2026-09-19
+> 버전: 2.2 · 최종 갱신: 2026-09-19
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -142,16 +142,16 @@ age/region/education/employment/income/date 6종이다.
   비례하는 조합(현재 규모에서도 수십만 쌍)이 생겨 AI 호출로 감당할 규모가 아니다. 표준
   라이브러리 `difflib`의 결정론적 문자열 유사도를 쓴다(모듈 docstring 참고). 임계값은
   `Settings.dedup_similarity_threshold`(기본 0.85 — 다른 임계값들과 같은 "보수적으로 시작" 원칙).
-- **거짓 양성 방지(서브에이전트 검수에서 threshold=0.85만으로는 실제 오탐이 재현돼 추가한
-  방어선)**: 제목이 비슷해도 다음 중 하나라도 걸리면 후보에서 제외한다 — (1) 양쪽 다 주관기관
+- **거짓 양성 방지**: 임계값만으로는 제목이 비슷한 별개 공고를 걸러내지 못하므로 방어선을
+  하나 더 둔다 — 제목이 비슷해도 다음 중 하나라도 걸리면 후보에서 제외한다 — (1) 양쪽 다 주관기관
   정보가 있고 기관명이 다름, (2) 제목에서 읽히는 연도/계절/차수가 서로 다름(예:
   "2026 하계 인턴십" vs "2026 동계 인턴십"), (3) 제목에서 읽히는 지역이 서로 다름(예: "경기도
   일자리 박람회" vs "경상남도 일자리 박람회"). 셋 다 "양쪽 다 신호가 있는데 다를 때만" 걸러낸다 —
   한쪽에만 정보가 있으면 병합 거부 사유로 쓰지 않는다.
 - **연쇄 병합(복제본의 복제본) 방지는 `find_duplicate_candidates()`가 아니라
   `ActivityRepository.merge_documents()`가 한다** — 후보 계산 시점의 스냅샷만으로는 한 배치
-  안에서 여러 후보를 순차 적용하다 primary가 그새 다른 문서에 흡수되는 경우까지 못 막는다
-  (서브에이전트 검수에서 실제로 재현됨). `merge_documents()`가 적용 직전에 `merged_into` 체인을
+  안에서 여러 후보를 순차 적용하다 primary가 그새 다른 문서에 흡수되는 경우를 막지 못한다.
+  `merge_documents()`가 적용 직전에 `merged_into` 체인을
   끝까지 따라가 최종 root로 병합하므로, 몇 번을 순차 적용해도 항상 하나의 root로 수렴한다(한
   활동이 3개 이상 소스에 올라온 경우도 이 방식으로 자연스럽게 처리됨).
 - **병합은 필드를 합치지 않고 포인터만 남긴다**: `CommonActivity.merged_into`를
@@ -189,14 +189,14 @@ dedup_threshold=None) -> RefinementBatchSummary`가 `common_activities`의 문�
 실패(`skipped_parse_error`, REVIEW_REQUIRED 후보), **AI 호출 자체의 실패**
 (`skipped_api_error`, 레이트리밋/네트워크 등 — `extract_structured_fields()`/`classify_category()`가
 `RefinementAIError`를 잡아 이 값으로 변환한다). 수천 건을 순회하는 실제 배치에서 일시적
-API 장애 한 번으로 전체가 죽지 않는 게 핵심이라, 이 네 번째 경우가 서브에이전트 검수에서
-누락됐던 걸 발견해 추가했다.
+수천 건을 순회하는 실제 배치에서 일시적 API 장애 한 번으로 전체가 죽지 않게 하려면 이 네 번째
+경우를 따로 세어야 한다.
 
 **카테고리 분류의 실패도 구조화 추출과 독립적으로 3종(`category_skipped_no_text`/
 `category_skipped_parse_error`/`category_skipped_api_error`) 카운트된다** — 구조화 추출은
-성공했는데 카테고리 분류만 실패하는 경우(예: API 레이트리밋이 그 호출에만 걸림)가 실제로
-가능한데, 처음엔 `categorized`에 안 들어가는 것 외엔 아무 기록도 안 남아 운영 모니터링에
-사각지대가 있었다 — 통합 검증(파이프라인 전체를 실제로 실행해보는 라운드)에서 발견해 추가.
+성공했는데 카테고리 분류만 실패하는 경우(예: API 레이트리밋이 그 호출에만 걸림)가 가능한데,
+이 셋을 세지 않으면 `categorized`에 안 들어간다는 사실 외에는 아무 기록도 남지 않아 운영
+모니터링에 사각지대가 생긴다.
 
 per-document 루프가 전부 끝난 뒤, 중복 판정을 별도 단계로 돈다 — 방금 루프가 채운
 `organization` 정보를 최신 상태로 다시 읽어와 `find_duplicate_candidates()`에 넘긴다. **이
@@ -204,25 +204,23 @@ per-document 루프가 전부 끝난 뒤, 중복 판정을 별도 단계로 돈�
 작업이라, 루프에서 특정 소스만 재처리했더라도 항상 전체 문서를 대상으로 병합을 판단한다.
 
 **재추출 생략 통합**: raw `content_hash`가 안 바뀐 문서는 `skipped_unchanged`로 표시하고
-per-document 루프의 나머지(추출/분류/자격구조화)를 전부 건너뛴다 — 통합 검증에서 재실행할 때
-raw 불변 문서까지 매번 재호출하던 낭비가 실제로 확인돼(`logs/data-refinement.md` "2026-09-14"
-참고) 이번에 해소했다. 건너뛰지 않은 문서는 이번 정제 전/후 상태를 `build_signature()`로 비교해
-`refinement_version`을 올릴지 정한다.
+per-document 루프의 나머지(추출/분류/자격구조화)를 전부 건너뛴다 — 배치를 반복 실행할 때 원문이
+그대로인 문서까지 AI를 다시 호출하는 낭비를 막기 위함이다. 건너뛰지 않은 문서는 정제 전/후
+상태를 `build_signature()`로 비교해 `refinement_version`을 올릴지 정한다.
 
 **`refined_from_content_hash` 갱신은 일시적 실패(`parse_error`/`api_error`) 여부에 따라
-갈린다** — 처음 구현했을 때는 하위 작업 성공/실패와 무관하게 항상 최신 raw content_hash로
-갱신했는데, 그러면 레이트리밋 같은 일시적 오류 한 번만 나도 raw가 안 바뀌는 한
-`should_skip_refinement()`가 그 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라지는
-Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추출/자격구조화/카테고리 분류 중
+갈린다** — 하위 작업의 성공/실패와 무관하게 항상 최신 raw content_hash로 갱신하면, 레이트리밋
+같은 일시적 오류 한 번만 나도 raw가 안 바뀌는 한 `should_skip_refinement()`가 그 문서를 영원히
+건너뛰어 실패를 고칠 기회 자체가 사라진다. 그래서: 추출/자격구조화/카테고리 분류 중
 하나라도 `parse_error`/`api_error`로 실패했으면 해시 갱신을 보류(값이 바뀐 다른 작업이 있어
 버전만 올려야 하면 버전은 올리되 해시는 이전 값 유지)해 다음 배치에서 다시 시도되게 한다.
 `no_text`(원문 자체에 추출할 텍스트가 없음 — raw가 안 바뀌면 재시도해도 결과가 같음)만은
 그대로 해시를 갱신해 의미 없는 재시도를 막는다.
 
 **서명의 리스트/순서 무관성**: `tags`/`regions`/혜택 목록/자격조건 그룹·조건은 모델이 같은
-내용을 다른 순서로 반환할 수 있어(LLM 구조화 출력에서 흔함), 처음엔 원본 순서 그대로 비교해
-"의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험이 있었다(서브에이전트 검수 지적). 지금은
-순서가 의미를 갖지 않는 컬렉션은 전부 정렬(`repr()` 기준, 값 타입이 섞여도 안전) 후 비교한다.
+내용을 다른 순서로 반환할 수 있다(LLM 구조화 출력에서 흔함). 원본 순서 그대로 비교하면 "의미
+있는 변경"이 아닌데도 버전이 오르므로, 순서가 의미를 갖지 않는 컬렉션은 전부
+정렬(`repr()` 기준, 값 타입이 섞여도 안전) 후 비교한다.
 
 ## 노출 여부 판정(품질 게이트) — `quality_gate.py`
 
@@ -252,14 +250,13 @@ Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추�
 - `refinement_runner.py`가 구조화 추출 직후 이 게이트를 호출한다(성공 또는 `no_text`일
   때만 — 아래 절 참고). `GET /activities`는 관리자용 `include_unpublished` 쿼리 파라미터로
   전체를 볼 수 있다(`src/api/routers/activities.py`).
-- **기존 API 소비자 대상 동작 변경**: 정제 배치가 실행된 이후에는 일반 `GET /activities`(기본
-  `include_unpublished=false`)의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED로 판정된
-  문서만큼). 관리자는 `include_unpublished=true`로 전체를 계속 볼 수 있다.
+- **소비자가 보는 건수에 미치는 영향**: 정제 배치가 돈 문서 중 REVIEW_REQUIRED로 판정된 만큼은
+  일반 `GET /activities`(기본 `include_unpublished=false`)에서 빠진다. 관리자는
+  `include_unpublished=true`로 전체를 본다.
 
-`refinement_runner.py`가 이 게이트를 쓰기 시작하면서 `run_refinement_batch()` 자신의 활동 조회도
-`include_unpublished=True`로 바꿨다 — 안 그러면 한 번 `REVIEW_REQUIRED`로 표시된 문서가 다음
-배치의 기본 필터에 걸려 영원히 재정제 기회를 못 얻는 회귀가 생긴다(레거시 문서 하위호환과 같은
-종류의 함정 — 게이트를 만든 배치 자신이 그 필터에 걸리지 않도록 주의).
+`run_refinement_batch()` 자신의 활동 조회는 `include_unpublished=True`로 한다 — 기본 필터를
+쓰면 한 번 `REVIEW_REQUIRED`로 표시된 문서가 다음 배치에 잡히지 않아 영원히 재정제 기회를 얻지
+못한다. 게이트를 적용하는 배치 자신은 그 게이트에 걸리지 않아야 한다.
 
 ### 배치가 품질 판단을 하는 조건
 
@@ -272,21 +269,20 @@ Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추�
   `publish_status`를 그대로 둔다 — 정보가 없는데(이번 시도가 실패했을 뿐) 판단하면 안 된다는
   원칙. 다음 배치에서 성공하면 그때 판단한다.
 
-`RefinementBatchSummary`에 `published`/`review_required` 카운터를 추가해 반영 건수를 셀 수
-있게 했다 — `scripts/run_refinement.py`가 콘솔 출력에 반영한다.
+`RefinementBatchSummary`의 `published`/`review_required` 카운터가 반영 건수를 담고,
+`scripts/run_refinement.py`가 그것을 콘솔에 출력한다.
 
 ## 관리자 품질 검토 API
 
-품질 게이트가 판정만 하고 사람에게 넘기던 부분("HIDDEN은 자동으로 안 매김 — 사람 몫")을 API로
-노출한다. 관리 화면 UI 자체는 이 저장소 범위 밖(백엔드 전용)이고, 여기서는 그 화면이 호출할 두
+품질 게이트가 자동으로 매기지 않고 사람에게 넘기는 부분("HIDDEN은 사람 몫")을 API로 노출한다. 관리 화면 UI 자체는 이 저장소 범위 밖(백엔드 전용)이고, 여기서는 그 화면이 호출할 두
 엔드포인트만 다룬다(`src/api/routers/activities.py`).
 
 - **`GET /activities/review-queue`** — `publish_status == REVIEW_REQUIRED`인 문서만 모아
   보여준다(`page`/`page_size` 페이지네이션은 `GET /activities`와 동일한 규칙, `MAX_PAGE_SIZE`
   상한도 공유). 이미 있던 `include_unpublished`(REVIEW_REQUIRED/HIDDEN을 한꺼번에 노출)를
-  재사용하지 않고 `ActivityRepository.find_many()`/`find_many_typed()`에 `publish_status` 필터를
-  새로 추가했다 — REVIEW_REQUIRED만 정확히 걸러야 하는 화면 용도에는 "PUBLISHED 이외 전부"보다
-  직접 필터가 더 맞다. 이 필터를 명시적으로 지정하면 레거시 문서(`publish_status`
+  쓰지 않고 `ActivityRepository.find_many()`/`find_many_typed()`의 `publish_status` 필터를
+  쓴다 — REVIEW_REQUIRED만 정확히 걸러야 하는 화면 용도에는 "PUBLISHED 이외 전부"보다 직접
+  필터가 맞다. 이 필터를 명시적으로 지정하면 레거시 문서(`publish_status`
   필드 자체가 없는 문서) 자동 포함 규칙(`$exists: False`)은 적용하지 않는다 — "정보 없음"과
   "REVIEW_REQUIRED로 확정 판정됨"은 다른 상태라 review-queue에 레거시 문서가 섞이면 오히려
   혼란스럽다. 라우트 등록 순서 주의: `/{activity_id}`보다 먼저 등록해야 FastAPI가 "review-queue"

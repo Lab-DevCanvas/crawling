@@ -3,6 +3,12 @@
 > 대응 문서: [`../docs/architecture.md`](../docs/architecture.md). 이 파일은 로그다 — 현재
 > `core/ports/` 설계 자체는 대응 문서를 본다.
 
+## 2026-09-19 — v1.1 도메인 서비스 경로 갱신 · 작업 회차 표현 제거
+
+- 레이어 표의 `src/core/services/` 칸을 `collection/`·`refinement/` 하위 패키지 구조로 갱신했다
+  (`normalize.py`는 `collection/schema_mapping.py`다).
+- "이번에는 `Protocol`을 골랐다"를 "이 저장소는 `Protocol`을 쓴다"로 바꿨다.
+
 ## 2026-09-18 — v1.0 배치 실행기까지 Port 경유로 통일, 조립 지점 명시
 
 `src/core/services/`의 계층 위반 7건(`pymongo.database`, `src.infra.repositories.*` import)을
