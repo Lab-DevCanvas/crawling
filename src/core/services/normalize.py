@@ -11,7 +11,7 @@ Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
 정규화된 뷰"로만 존재한다.
 """
 
-from typing import Callable
+from collections.abc import Callable
 
 from src.collectors.period import judge_period, today_kst
 
@@ -104,7 +104,7 @@ def _data_go_kr(item: dict) -> dict:
     # "source_native_id를 만들 수 없는 소스" 참고), title+detail_url 조합 해시를 대체 ID로 쓴다.
     import hashlib
 
-    fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+    fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode()).hexdigest()[:16]
     return {
         "title": item.get("title"),
         "source": "data_go_kr",

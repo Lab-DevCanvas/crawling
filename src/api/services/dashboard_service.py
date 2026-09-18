@@ -6,8 +6,8 @@ DashboardService — `GET /dashboard/sources` 운영 대시보드 API의 비즈�
 소스 수가 적으므로(11개 안팎, SOURCE_REGISTRY 기준) 별도 규칙 없이 전체를 한 번에 반환한다.
 """
 
-from src.core.ports.dashboard_repository import DashboardRepositoryPort
 from src.collectors.registry import SOURCE_REGISTRY
+from src.core.ports.dashboard_repository import DashboardRepositoryPort
 
 
 class DashboardService:

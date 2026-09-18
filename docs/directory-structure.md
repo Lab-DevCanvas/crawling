@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
 >
-> **최종 갱신**: 2026-09-18(core/ports/infra/shared 분리 반영, 잔여 `common` 패키지 해체)
+> **최종 갱신**: 2026-09-18(core/ports/infra/shared 분리 반영, 잔여 `common` 패키지 해체, 도구 설정·정적 검사 파일 반영)
 
 ## 전체 트리
 
@@ -107,6 +107,10 @@ Project/crawling/
 │           └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
 ├── scripts/
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/crawl_runner.py)
+│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/저장소 밖 참조/레이어 import)
+│   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
+│   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
+│   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   └── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
@@ -120,8 +124,10 @@ Project/crawling/
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
 ├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §5 참고)
-├── requirements.txt
-├── mypy.ini                        # 정적 타입 검사(느슨한 설정) — CI가 강제
+├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
+├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
+├── pyproject.toml                  # 도구 설정 단일 파일(ruff/pytest/coverage/mypy) — docs/ci-cd.md 참고
+├── .pre-commit-config.yaml         # 커밋 전 자동 검사 훅
 ├── Dockerfile
 ├── docker-compose.yml              # 로컬 데모: API + MongoDB 동시 기동
 ├── .env / .env.example

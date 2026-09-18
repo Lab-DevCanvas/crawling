@@ -36,7 +36,7 @@ def test_parse_page_raises_on_error_result_code():
 
     try:
         YouthcenterCollector._parse_page(error_json)
-        assert False, "RuntimeError를 기대했다"
+        raise AssertionError("RuntimeError를 기대했다")
     except RuntimeError as e:
         assert "INVALID_KEY" in str(e)
 

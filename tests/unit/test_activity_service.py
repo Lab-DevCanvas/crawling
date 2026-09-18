@@ -62,7 +62,7 @@ def test_list_review_queue_enforces_max_page_size(service):
     for i in range(3):
         doc = dict(SAMPLE_ACTIVITY)
         doc["source_native_id"] = str(i)
-        activity_id = repo.upsert_one(doc)
+        repo.upsert_one(doc)
         opportunity_id = f"{doc['source']}:{doc['source_native_id']}"
         repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
 

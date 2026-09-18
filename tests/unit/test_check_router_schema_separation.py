@@ -1,35 +1,33 @@
 """
-`scripts/check_router_schema_separation.py` 자체 테스트.
+`scripts/checks/router_rules.py`(CLI 진입점: `scripts/check_router_schema_separation.py`) 자체 테스트.
 
-역할/범위: docs/layer-responsibilities.md의 하드 규칙("라우터 파일에 pydantic 모델 인라인 정의
-금지")을 강제하는 CI 정적 분석 스크립트가 (1) 위반 픽스처를 실제로 잡아내는지, (2) 현재
-`src/api/routers/`(dashboard.py/metrics.py 수정 이후)에는 위반이 없는지를 검증한다.
+역할/범위: docs/layer-responsibilities.md의 하드 규칙을 강제하는 정적 분석 검사기가 규칙마다
+(1) 위반 픽스처를 실제로 잡아내는지, (2) 규칙을 지킨 코드에는 오탐을 내지 않는지를 검증한다.
+CI가 켜둔 규칙(`DEFAULT_RULES`)에 대해서는 실제 `src/api/routers/`에 위반이 없다는 것도 함께
+확인한다 — 이 테스트가 깨지면 CI도 같이 깨진다.
 """
 
 from pathlib import Path
 
+import pytest
+
 from scripts.check_router_schema_separation import check_directory, check_file
+from scripts.checks.router_rules import DEFAULT_RULES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = REPO_ROOT / "tests" / "fixtures"
 
 
+# ---------------------------------------------------------------------------
+# 규칙: inline_model — 라우터 파일에 pydantic 모델 인라인 정의 금지
+# ---------------------------------------------------------------------------
 def test_detects_inline_basemodel_in_bad_fixture():
-    fixture = REPO_ROOT / "tests" / "fixtures" / "bad_router_inline_model.py"
+    fixture = FIXTURES / "bad_router_inline_model.py"
     violations = check_file(fixture)
 
     assert len(violations) == 1
     assert "InlineDefinedResponse" in violations[0]
     assert str(fixture) in violations[0]
-
-
-def test_real_routers_directory_has_no_violations():
-    routers_dir = REPO_ROOT / "src" / "api" / "routers"
-    violations = check_directory(routers_dir)
-
-    assert violations == [], (
-        "src/api/routers/*.py에 인라인 pydantic 모델 정의가 있다 — "
-        "src/api/schemas/<domain>.py로 옮길 것: " + "; ".join(violations)
-    )
 
 
 def test_clean_router_file_has_no_violations(tmp_path):
@@ -44,4 +42,106 @@ def test_clean_router_file_has_no_violations(tmp_path):
         encoding="utf-8",
     )
 
-    assert check_file(clean_router) == []
+    assert check_file(clean_router, rules=("inline_model",)) == []
+
+
+# ---------------------------------------------------------------------------
+# 규칙: response_construction — 핸들러 본문에서 응답 모델 직접 생성 금지
+# ---------------------------------------------------------------------------
+def test_detects_response_model_construction_in_handler():
+    fixture = FIXTURES / "bad_router_response_construction.py"
+    violations = check_file(fixture, rules=("response_construction",))
+
+    assert len(violations) == 1, violations
+    assert "get_summary" in violations[0]
+    assert "MetricsSummaryResponse" in violations[0]
+
+
+def test_response_construction_outside_handler_is_allowed(tmp_path):
+    """헬퍼 함수나 모듈 레벨에서의 생성은 이 규칙의 대상이 아니다(오탐 방지)."""
+    router_file = tmp_path / "router.py"
+    router_file.write_text(
+        "from fastapi import APIRouter\n"
+        "from src.api.presenters.activity_presenter import to_list_response\n"
+        "from src.api.schemas.activity import ActivityListResponse\n\n"
+        "router = APIRouter()\n\n"
+        "def _fallback() -> ActivityListResponse:\n"
+        "    return ActivityListResponse(total=0, items=[])\n\n"
+        "@router.get('/x')\n"
+        "def list_x() -> ActivityListResponse:\n"
+        "    return to_list_response([], total=0)\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(router_file, rules=("response_construction",)) == []
+
+
+# ---------------------------------------------------------------------------
+# 규칙: responses_doc — 라우터 안에서 `responses=` 문서화 dict 정의 금지
+# ---------------------------------------------------------------------------
+def test_detects_inline_responses_documentation():
+    fixture = FIXTURES / "bad_router_inline_responses.py"
+    violations = check_file(fixture, rules=("responses_doc",))
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "_NOT_FOUND_RESPONSE" in messages  # 모듈 상수로 정의한 경우
+    assert "responses=" in messages  # 데코레이터에 dict 리터럴을 바로 넘긴 경우
+
+
+def test_responses_doc_imported_or_merged_is_allowed(tmp_path):
+    """`src/api/responses/`에서 import한 상수를 쓰거나 `{**A, **B}`로 합치는 것은 허용된다."""
+    router_file = tmp_path / "router.py"
+    router_file.write_text(
+        "from fastapi import APIRouter\n"
+        "from src.api.responses.activities import NOT_FOUND_RESPONSE, NOT_MERGED_RESPONSE\n\n"
+        "router = APIRouter()\n\n"
+        "@router.get('/x', responses=NOT_FOUND_RESPONSE)\n"
+        "def get_x() -> dict:\n"
+        "    return {}\n\n"
+        "@router.get('/y', responses={**NOT_FOUND_RESPONSE, **NOT_MERGED_RESPONSE})\n"
+        "def get_y() -> dict:\n"
+        "    return {}\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(router_file, rules=("responses_doc",)) == []
+
+
+# ---------------------------------------------------------------------------
+# 규칙: http_exception — 라우터 안에서 `raise HTTPException` 금지
+# ---------------------------------------------------------------------------
+def test_detects_raise_http_exception():
+    fixture = FIXTURES / "bad_router_http_exception.py"
+    violations = check_file(fixture, rules=("http_exception",))
+
+    assert len(violations) == 1, violations
+    assert "HTTPException" in violations[0]
+
+
+def test_raising_domain_error_is_allowed(tmp_path):
+    router_file = tmp_path / "router.py"
+    router_file.write_text(
+        "from fastapi import APIRouter\n"
+        "from src.api.errors import ActivityNotFoundError\n\n"
+        "router = APIRouter()\n\n"
+        "@router.get('/x')\n"
+        "def get_x() -> dict:\n"
+        "    raise ActivityNotFoundError('없음')\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(router_file, rules=("http_exception",)) == []
+
+
+# ---------------------------------------------------------------------------
+# 실제 라우터 — CI가 켜둔 규칙에는 위반이 없어야 한다
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("rule", DEFAULT_RULES)
+def test_real_routers_directory_has_no_violations(rule):
+    routers_dir = REPO_ROOT / "src" / "api" / "routers"
+    violations = check_directory(routers_dir, rules=(rule,))
+
+    assert violations == [], f"src/api/routers/*.py가 `{rule}` 규칙을 위반한다: " + "; ".join(
+        violations
+    )

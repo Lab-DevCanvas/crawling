@@ -38,7 +38,10 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.api.core.db import ensure_indexes, get_db  # noqa: E402
-from src.core.services.crawl_runner import run_all, store_collector_result  # noqa: E402,F401 — store_collector_result는 tests/unit/test_run_collectors.py가 여전히 이 모듈 이름으로 import함
+from src.core.services.crawl_runner import (  # noqa: E402,F401 — store_collector_result는 tests/unit/test_run_collectors.py가 여전히 이 모듈 이름으로 import함
+    run_all,
+    store_collector_result,
+)
 
 
 def main() -> None:

@@ -4,7 +4,7 @@
 > FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
 > 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 >
-> **최종 갱신**: 2026-09-17
+> **최종 갱신**: 2026-09-18
 
 ## 무엇을 수집하나
 
@@ -29,7 +29,8 @@
 
 ```bash
 cd Project/crawling
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # 실행/테스트 의존성 + lint 도구(배포용은 requirements.txt)
+pre-commit install                    # 커밋 전 자동 검사 등록(docs/ci-cd.md 참고)
 cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 팀 노션 문서의 Atlas 접속 문자열을 복사
 
 # API 서버(로컬)
@@ -51,7 +52,8 @@ python scripts/run_refinement.py
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
 
-# 정적 타입 검사(느슨한 설정, mypy.ini 참고) — CI(.github/workflows/ci.yml)가 push/PR마다 자동 실행
+# lint + 정적 타입 검사(설정은 pyproject.toml) — push/PR마다 CI도 자동 실행(docs/ci-cd.md 참고)
+ruff check .
 mypy src/
 
 # API 스펙/문서 재생성(라우터·스키마를 고친 뒤 커밋 전에 실행 — docs/testing.md "API 문서 자동 동기화" 참고)
@@ -80,6 +82,7 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
+| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | `npm install @kang_the_conquoror/crawling-sdk` 사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
 

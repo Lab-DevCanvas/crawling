@@ -15,8 +15,8 @@ from dataclasses import is_dataclass
 
 import pytest
 
-from src.core.types.persistence.raw import RAW_DTO_MAP
 from src.collectors.registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
+from src.core.types.persistence.raw import RAW_DTO_MAP
 
 
 def test_missing_dto_raises_clear_error():

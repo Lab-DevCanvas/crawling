@@ -23,7 +23,7 @@
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -61,7 +61,7 @@ def check_health() -> None:
 
 
 def check_data_freshness(db) -> None:
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=FRESHNESS_WINDOW_HOURS)
+    cutoff = datetime.now(UTC) - timedelta(hours=FRESHNESS_WINDOW_HOURS)
     recent_count = db["common_activities"].count_documents({"last_seen_at": {"$gte": cutoff}})
     total_count = db["common_activities"].count_documents({})
     if recent_count == 0:

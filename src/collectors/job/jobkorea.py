@@ -72,7 +72,6 @@ import os
 import re
 import sys
 from datetime import date
-from typing import Optional
 
 import httpx
 from bs4 import BeautifulSoup, Tag
@@ -108,7 +107,7 @@ _JOB_ID_RE = re.compile(r"GI_Read/(\d+)")
 _ADDR_STOP_RE = re.compile(r"\d|로$|길$|대로$|번지$|호$|가$")
 
 
-def _parse_date(date_str: str) -> Optional[str]:
+def _parse_date(date_str: str) -> str | None:
     """'2026.08.13(목)' → '2026-08-13'"""
     if not date_str:
         return None
@@ -118,12 +117,12 @@ def _parse_date(date_str: str) -> Optional[str]:
     return None
 
 
-def _extract_job_id(href: str) -> Optional[str]:
+def _extract_job_id(href: str) -> str | None:
     m = _JOB_ID_RE.search(href)
     return m.group(1) if m else None
 
 
-def _extract_region(address: str) -> Optional[str]:
+def _extract_region(address: str) -> str | None:
     """
     주소에서 시/도 + 시/군/구 (최대 3단어) 추출.
 
@@ -351,7 +350,7 @@ def _fetch_detail(url: str) -> dict:
     return _parse_detail(html_text, _JOB_CLASSIFICATION)
 
 
-def _find_today_div(soup: BeautifulSoup, target_day: str) -> Optional[Tag]:
+def _find_today_div(soup: BeautifulSoup, target_day: str) -> Tag | None:
     """
     target_day 날짜 셀 div를 찾는다.
 

@@ -20,7 +20,12 @@ REQ-F-013 버전/변경 관리 — raw 원문이 안 바뀌었으면 재추출�
 
 from __future__ import annotations
 
-from src.core.types.persistence.common_activity import ApplicationInfo, BenefitItem, EligibilityRule, OrganizationInfo
+from src.core.types.persistence.common_activity import (
+    ApplicationInfo,
+    BenefitItem,
+    EligibilityRule,
+    OrganizationInfo,
+)
 
 
 def should_skip_refinement(*, refined_from_content_hash: str | None, current_content_hash: str | None) -> bool:

@@ -21,7 +21,7 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 import hashlib
 import json
 from dataclasses import fields as dataclass_fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
@@ -57,7 +57,7 @@ class RawRepository:
             return str(item[field])
         # 고유 ID 필드가 없거나(SOURCE_REGISTRY에 None으로 등록) 값이 비어 있는 경우의 폴백
         # (data_go_kr처럼 사이트가 안정적인 ID를 안 주는 경우 — docs/mongodb-schema.md 참고).
-        return hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+        return hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode()).hexdigest()[:16]
 
     @staticmethod
     def _content_hash(item: dict) -> str:
@@ -110,7 +110,7 @@ class RawRepository:
                 # 내용 동일 — last_seen_at만 갱신. 여러 프로세스가 동시에 해도 결과가 같은 값을
                 # 같은 방향으로만 쓰므로(멱등) 낙관적 잠금 없이도 안전하다.
                 self._collection.update_one(
-                    {"_id": existing["_id"]}, {"$set": {"last_seen_at": datetime.now(timezone.utc)}}
+                    {"_id": existing["_id"]}, {"$set": {"last_seen_at": datetime.now(UTC)}}
                 )
                 return native_id
 
@@ -127,7 +127,7 @@ class RawRepository:
         """이 native_id의 첫 저장(버전 1)을 시도한다. 그 사이 다른 프로세스가 먼저 만들었으면
         유니크 인덱스(`uniq_source_native_id`) 위반으로 실패하고 False를 반환한다(호출부가
         재시도)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         try:
             self._collection.insert_one(
                 {
@@ -149,7 +149,7 @@ class RawRepository:
         `content_hash`가 우리가 방금 읽은 값 그대로일 때만 성공한다(낙관적 동시성 제어). 다른
         프로세스가 그 사이 먼저 갱신했으면 이 조건이 더 이상 안 맞아 매치 0건으로 실패하고,
         False를 반환한다(호출부가 최신 상태를 다시 읽어 재시도)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         new_version = existing.get("version", 1) + 1
         claimed = self._collection.find_one_and_update(
             {"_id": existing["_id"], "content_hash": existing.get("content_hash")},
@@ -230,7 +230,7 @@ class RawRepository:
         if current is None:
             return False
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         new_version = current.get("version", 1) + 1
         restored_content = {
             k: v

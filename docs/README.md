@@ -1,11 +1,11 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
 > **이 문서의 역할/범위**: `Project/crawling` 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임,
-> MongoDB 스키마, collector 연동, 에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, SDK)의
+> MongoDB 스키마, collector 연동, 에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK)의
 > 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드
 > 예시는 각 개별 문서에 있다 — 이 문서는 "어디에 무엇이 있는지"만 안내한다.
 >
-> **최종 갱신**: 2026-09-18(architecture.md 추가)
+> **최종 갱신**: 2026-09-18(ci-cd.md 추가)
 
 ## 왜 이 문서들이 존재하는가
 
@@ -31,6 +31,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
+| [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`metrics.md`](./metrics.md) | 서비스 지표(KPI) 측정 API(`GET /metrics/summary`) — 카테고리/기간상태/출처별 건수, 정제 진행률, 중복 병합 건수 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |

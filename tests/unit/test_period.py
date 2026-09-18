@@ -8,7 +8,6 @@ from datetime import date
 
 from src.collectors.period import PeriodStatus, judge_period
 
-
 TODAY = date(2026, 8, 24)
 
 

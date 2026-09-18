@@ -17,3 +17,9 @@
 설정 계층이 `src/api/core/config.py`에서 `src/shared/config/`로 옮겨져 트리와 폴더 역할표를
 갱신했다 — `src/api/core/`에는 DB 연결·로깅·상관관계 ID만 남고, `src/shared/`에 `config/` 항목이
 생겼다. 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.
+
+## 2026-09-18 — 루트 도구 설정 파일과 정적 검사 패키지 반영
+
+트리에 `pyproject.toml`(도구 설정 단일 파일), `requirements-dev.txt`, `.pre-commit-config.yaml`,
+`scripts/checks/`와 새 검사 진입점 스크립트를 추가했다. `mypy.ini`는 설정이 `pyproject.toml`의
+`[tool.mypy]`로 옮겨지면서 삭제돼 트리에서 뺐다.

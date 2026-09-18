@@ -75,6 +75,6 @@ def test_run_raises_after_exhausting_retries(tmp_path, monkeypatch):
 
     try:
         collector.run(mode="today")
-        assert False, "예외가 발생해야 한다"
+        raise AssertionError("예외가 발생해야 한다")
     except RuntimeError as e:
         assert str(e) == "boom"

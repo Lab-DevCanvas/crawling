@@ -15,8 +15,8 @@ docs/layer-responsibilities.md 참고). 인증은 이번 라운드에 붙이지 
 from pymongo.database import Database
 
 from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
-from src.core.services.crawl_runner import build_collectors, run_all, run_source
 from src.core.ports.crawl_job_repository import CrawlJobRepositoryPort
+from src.core.services.crawl_runner import build_collectors, run_all, run_source
 
 ALL_SOURCES_TARGET = "all"
 

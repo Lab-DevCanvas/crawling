@@ -6,8 +6,8 @@ src/shared/generated/raw_source_enum.py ↔ SOURCE_REGISTRY 정합성 테스트.
 Enum이 안고 있던 "레지스트리와 따로 논다" 드리프트를 막는 안전장치).
 """
 
-from src.shared.generated.raw_source_enum import RawSource
 from src.collectors.registry import SOURCE_REGISTRY
+from src.shared.generated.raw_source_enum import RawSource
 
 
 def test_generated_enum_matches_source_registry():

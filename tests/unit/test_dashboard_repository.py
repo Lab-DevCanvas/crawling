@@ -6,7 +6,7 @@ DashboardRepository(src/infra/repositories/dashboard_repository.py) 최소 테�
 올바르게 계산하는지 확인한다.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import mongomock
 import pytest
@@ -82,7 +82,7 @@ def test_source_summary_counts_raw_and_common_and_last_collected_at(db):
 
 
 def test_source_summary_last_crawl_job_status_matches_source_or_all(db):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     db["crawl_jobs"].insert_one(
         {"source": "linkareer", "status": "completed", "created_at": now - timedelta(minutes=10)}
     )
@@ -95,7 +95,7 @@ def test_source_summary_last_crawl_job_status_matches_source_or_all(db):
 
 
 def test_source_summary_ignores_crawl_jobs_of_other_sources(db):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     db["crawl_jobs"].insert_one({"source": "youthcenter", "status": "completed", "created_at": now})
 
     summary = DashboardRepository(db).source_summary("linkareer")

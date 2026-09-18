@@ -2,11 +2,12 @@
 
 > **이 문서의 역할/범위**: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래
 > "FE 빠른 시작"), 그리고 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동
-> 배포되는지, 배포된 서버를 상시 검증하는 GitHub Actions 스케줄러가 무엇을 확인하는지를 다룬다.
-> `openapi.json` 자체의 drift 검증(코드↔스펙)은 `tests/unit/test_openapi_spec.py`(파이썬 CI,
-> `docs/testing.md` 참고)의 몫이다.
+> 배포되는지, 그리고 npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제
+> 돌고 무엇을 검사하는지는 [`ci-cd.md`](./ci-cd.md)에 모여 있다.
+> `openapi.json` 자체의 drift 검증(코드↔스펙)은 `tests/unit/test_openapi_spec.py`
+> ([`testing.md`](./testing.md) 참고)의 몫이다.
 >
-> **최종 갱신**: 2026-09-08
+> **최종 갱신**: 2026-09-18
 
 ## FE 빠른 시작
 
@@ -89,53 +90,24 @@ try {
 - `src/client.ts`의 `request()`가 네트워크 실패와 5xx에 한해 지수 백오프로 최대 2회(기본값,
   `configure({ maxRetries })`로 조정 가능) 재시도한다. 4xx는 재시도해도 결과가 같으므로 즉시 던진다.
 
-## npm 배포 자동화 (`.github/workflows/sdk-publish.yml`)
+## npm 배포 · 상시 서버 검증 워크플로
 
-- 트리거: `main`에 `openapi.json` 또는 `sdk/**` 변경이 push될 때.
-- 버전 판단: `sdk/scripts/semver-from-diff.mjs`가 `sdk/.openapi-snapshot.json`(직전 배포 시점의
-  `openapi.json` 스냅샷)과 현재 `openapi.json`을 비교해 `major`(경로/필드 제거, optional→required,
-  타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외) / `skip`(변경 없음) / `initial`(최초 배포)을
-  판단한다 — GraphNode `npm-deploy.yml`의 "항상 patch"보다 정교한 규칙.
-- 배포 방식은 **OIDC Trusted Publisher**(`id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을
-  두지 않는다. `npm ci` 전에 `npm install -g npm@11`로 npm을 올린다 — `setup-node@v4`+node 20이
-  기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않고, `npm@latest`(12.x부터)는 `engines`가
-  node `^22.22.2` 이상을 요구해 이 워크플로의 node 20 러너와 맞지 않는다. OIDC를 지원하는 첫
-  버전대(11.5+)이면서 node 20과도 호환되는 11 계열로 고정해서 쓴다.
-- **provenance(sigstore 서명)는 끈다**(`npm publish --provenance=false`) — OIDC 인증 자체는
-  비공개 저장소에서도 되지만, provenance는 npm이 공개 저장소에만 지원한다. `Lab-DevCanvas/crawling`은
-  비공개라 provenance를 켠 채로는 인증까지 통과해도 마지막 배포 단계에서 항상 거부된다. 저장소를
-  공개로 전환하면 다시 켤 수 있다 — SDK 배포 편의만으로 결정할 사안이 아니라 별도 논의 대상이다.
-- **사전 준비(사람이 1회 해야 함)**: npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이
-  저장소(`Lab-DevCanvas/crawling`)의 `sdk-publish.yml` 워크플로를 Trusted Publisher로 등록해야
-  실제 배포가 성공한다. 최초 1회는 사람이 로컬에서 `cd sdk && npm publish --access public`으로
-  수동 배포해 패키지 자체를 만든 뒤, npm 패키지 설정(Settings → Publishing access)에서 Trusted
-  Publisher를 추가하는 순서를 권장한다(npm이 아직 존재하지 않는 패키지에 대한 Trusted Publisher
-  사전 등록을 항상 지원하지는 않기 때문).
-  - **2FA 필수**: npm 계정에 2FA(또는 "Bypass 2FA" 권한이 있는 Granular Access Token)가 없으면
-    `npm publish`가 `403 E403`으로 거부된다 — 계정 Settings → Two-Factor Authentication에서
-    "Authorization and writes"를 켠 뒤 다시 시도하면 OTP 입력 후 정상 발행된다. GitHub Actions
-    쪽 자동 배포(OIDC Trusted Publisher)는 이 제약과 무관 — 최초 수동 publish 1회에만 해당.
-- 배포 성공 후 워크플로가 `sdk/.openapi-snapshot.json`과 `sdk/README.md`를 갱신해 다시 커밋한다
-  (커밋 메시지에 `[skip ci]`를 붙여 자기 자신을 재트리거하지 않음 — GraphNode `npm-deploy.yml`과
-  동일 관례).
+SDK npm 자동 배포(`.github/workflows/sdk-publish.yml`)와 배포 서버 상시 검증
+(`.github/workflows/server-verify.yml`)이 각각 언제 돌고 무엇을 검사하는지는
+[`ci-cd.md`](./ci-cd.md)에 다른 워크플로와 함께 정리돼 있다.
 
-## 상시 서버 검증 (`.github/workflows/server-verify.yml`)
+## npm 배포 사전 준비 (사람이 1회 해야 함)
 
-- 매일 UTC 10:00(= KST 19:00, 두 번째 crawling cron이 KST 18시에 끝난 뒤) GitHub Actions에서 외부로
-  실행된다 — VM 내부 cron이 아니라 외부에서 도는 이유: VM 자체가 죽으면 VM 내부 검증도 함께
-  멈추므로 외부에서 감시해야 "서버가 죽었다"는 사실 자체를 알 수 있다.
-- `scripts/verify_deployment.py`가 확인하는 것(하드 실패 — 실패 시 워크플로가 실패하고 GitHub
-  Issue가 자동 생성됨):
-  1. `GET /health` 200 확인
-  2. `common_activities`에 최근 30시간 이내 `last_seen_at`을 가진 문서가 있는지(데이터가 계속
-     쌓이는지 — cron이 멈췄으면 여기서 잡힌다)
-  3. `common_activities`와 모든 `raw_*` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
-     `ActivityRepository`/`RawRepository`의 upsert 로직과 DB 유니크 인덱스가 실제로 작동하는지 실측
-- 정보성 점검(실패시키지 않음, 로그만 남김): 제목이 같은데 `source`가 다른 문서 그룹을 찾아 보고한다.
-  **의미적 교차출처 중복(같은 실제 활동이 여러 source로 중복 노출되는 문제)의 자동 병합 로직은 이
-  저장소에 아직 구현돼 있지 않다** — `also_available_on`(`src/core/types/persistence/common_activity.py`)은
-  항상 빈 배열이며, 이번 작업 범위는 "이 사실을 검증·문서화"까지다. 병합 알고리즘 자체의 설계/구현은
-  별도 작업으로 남아 있다.
+npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의 `sdk-publish.yml`
+워크플로를 Trusted Publisher로 등록해야 실제 배포가 성공한다. 최초 1회는 사람이 로컬에서
+`cd sdk && npm publish --access public`으로 수동 배포해 패키지 자체를 만든 뒤, npm 패키지 설정
+(Settings → Publishing access)에서 Trusted Publisher를 추가하는 순서를 권장한다 — npm이 아직
+존재하지 않는 패키지에 대한 Trusted Publisher 사전 등록을 항상 지원하지는 않기 때문이다.
+
+**2FA 필수**: npm 계정에 2FA(또는 "Bypass 2FA" 권한이 있는 Granular Access Token)가 없으면
+`npm publish`가 `403 E403`으로 거부된다 — 계정 Settings → Two-Factor Authentication에서
+"Authorization and writes"를 켠 뒤 다시 시도하면 OTP 입력 후 정상 발행된다. GitHub Actions 쪽
+자동 배포(OIDC Trusted Publisher)는 이 제약과 무관하다 — 최초 수동 publish 1회에만 해당한다.
 
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 

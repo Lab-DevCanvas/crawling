@@ -1,0 +1,6 @@
+# 개발/CI 전용 의존성 — 배포 이미지(Dockerfile)에는 설치하지 않는다.
+# 실행 의존성과 테스트 의존성은 requirements.txt에 있다. 설정은 모두 pyproject.toml에 있다.
+-r requirements.txt
+
+ruff>=0.16          # lint + format, 설정은 pyproject.toml의 [tool.ruff]
+pre-commit>=4.0     # 커밋 전 검사 훅, 설정은 .pre-commit-config.yaml

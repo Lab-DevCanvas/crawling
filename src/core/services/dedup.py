@@ -20,8 +20,8 @@ import difflib
 import re
 from dataclasses import dataclass
 
-from src.core.types.persistence.common_activity import CommonActivity
 from src.core.services.normalization import normalize_regions
+from src.core.types.persistence.common_activity import CommonActivity
 
 
 def _normalize_title(title: str | None) -> str:

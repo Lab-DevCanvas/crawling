@@ -16,7 +16,6 @@ from src.collectors.job import jobkorea, saramin
 from src.collectors.job.jobkorea import JobkoreaCollector
 from src.collectors.job.saramin import SaraminCollector
 
-
 # ── 사람인 파싱 헬퍼 ──────────────────────────────────────────────
 
 def test_saramin_fmt_date_converts_yyyymmdd():
