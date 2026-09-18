@@ -59,26 +59,26 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 조회만 저장 문서를 그대로 싣는 이유(메타데이터·옛 필드 보존)도 함께 적었다. 문서 헤더를 버전
 규격(버전/최종 갱신 + 역할/범위) 두 줄로 맞추면서 본문에 흩어져 있던 갱신일 줄을 없앴다.
 
-## 2026-09-17 — REQ-IF-001(기회 검색·상세 API) — 커서 검색 엔드포인트 추가, 상세 API는 기존 필드로 충족
+## 2026-09-17 — 기회 검색·상세 API — 커서 검색 엔드포인트 추가, 상세 API는 기존 필드로 충족
 
-Phase 3 마지막 요구사항(선행 REQ-DA-001 → REQ-F-015, 둘 다 완료). REQ-F-015가 이미
+선행 작업(통합 저장 스키마 → 검색 인덱스) 둘 다 완료된 뒤 진행. 검색 인덱스가 이미
 `ActivityRepository.find_many()`에 갖춰둔 `region`/`keyword` 검색·필터 위에 공개 API 계약(커서
 페이지네이션, 404/400 표준 오류)만 얹었다 — 검색 능력 자체를 새로 구현하지 않았다.
 
 - **`GET /activities/search`(신규 엔드포인트)** — 기존 `GET /activities`(오프셋, FE SDK가 이미
   코드젠으로 소비 중)는 그대로 두고 새 경로를 추가했다. **엔지니어링 판단(트레이드오프 명시)**:
-  REQ-IF-001이 요구하는 커서 페이지네이션으로 기존 엔드포인트를 전환하면 SDK breaking
+  커서 페이지네이션으로 기존 엔드포인트를 전환하면 SDK breaking
   change이므로, 기존 계약을 안 건드리는 신규 엔드포인트를 골랐다 — API 표면이 늘어나는 비용은
-  감수. 상세 근거는 `docs/mongodb-schema.md`의 REQ-IF-001 절 "판단(엔지니어링 트레이드오프)".
+  감수. 상세 근거는 `docs/mongodb-schema.md`의 "기회 검색·상세 API" 절 "판단(엔지니어링 트레이드오프)".
 - **커서 설계**: 정렬/커서 키를 `last_seen_at`(재수집마다 갱신돼 불안정) 대신 불변 `_id`로
   고정 — `ActivityRepository.find_many_cursor()` 신규 추가. `_id` 내림차순 + `_id < cursor`
   조건으로 다음 페이지를 가져와, 순회 도중 삽입/삭제가 있어도 이미 반환한 id 집합에 중복·누락이
   생기지 않음을 설계·테스트 양쪽으로 증명(아래 테스트 항목).
 - **새 필터**: `deadline_before`/`deadline_after`(기존 `period_end` 재사용, ISO 문자열 사전순
-  비교), `eligibility`(REQ-F-011 `eligibility_rule.groups[].conditions[].field` 필터 — 판정이
-  아니라 "이 필드 유형의 구조화 조건을 가졌는지"만 거른다, REQ-F-017~019 범위와 명시적으로 분리).
+  비교), `eligibility`(자격 구조화 `eligibility_rule.groups[].conditions[].field` 필터 — 판정이
+  아니라 "이 필드 유형의 구조화 조건을 가졌는지"만 거른다 — 사용자 프로필 대조 판정과 명시적으로 분리).
 - **상세 API(`GET /activities/{activity_id}`)**: 완료조건("정규화값+출처+갱신시각+근거")을 기존
-  `ActivityRead` 필드(REQ-F-008/011/012)가 이미 만족해 새 필드를 추가하지 않았다. 404도 기존
+  `ActivityRead` 필드(구조화 추출·자격 구조화·병합 결과)가 이미 만족해 새 필드를 추가하지 않았다. 404도 기존
   `ActivityNotFoundError` 경로를 재사용.
 - **신규 코드**: `ActivityRepository.find_many_cursor()`/`_apply_keyword_clause()`,
   `ActivityService.search_activities()`/`InvalidCursorError`, 라우터
@@ -92,13 +92,13 @@ Phase 3 마지막 요구사항(선행 REQ-DA-001 → REQ-F-015, 둘 다 완료).
   API 표면 유지보수 비용 대 SDK 메이저 버전업 비용을 저울질하는 제품 판단이라 이번 라운드에서
   결정하지 않았다.
 
-## 2026-09-17 — REQ-F-015(검색 인덱스 생성·갱신) — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
+## 2026-09-17 — 검색 인덱스 생성·갱신 — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
 
-Phase 3 두 번째 요구사항(선행 REQ-DA-001). 요구사항 원문의 "IndexDocument/Indexer Worker"라는
+선행 작업은 통합 저장 스키마였다. 초기 계획에 있던 "IndexDocument/Indexer Worker"라는
 표현이 별도 검색 인프라를 전제한 것처럼 보였지만, "0원 유지" 원칙(Atlas M0/e2-micro 무료 티어를
 지켜온 이 저장소의 기존 판단 기준)에 따라 Elasticsearch 등 새 서비스를 두지 않고
 `common_activities` 위의 MongoDB 네이티브 인덱스(`$text` + 필터 필드 인덱스)로 범위를 좁혔다 —
-자세한 설계 근거는 `docs/mongodb-schema.md`의 REQ-F-015 절.
+자세한 설계 근거는 `docs/mongodb-schema.md`의 검색 인덱스 절.
 
 - `src/infra/db.py`에 `_ensure_search_indexes()` 추가(`ensure_indexes()`가 호출) — 텍스트
   인덱스(title/organization.name/summary 복합, `default_language="none"`) + category/regions/
@@ -124,21 +124,21 @@ Phase 3 두 번째 요구사항(선행 REQ-DA-001). 요구사항 원문의 "Inde
   Opportunity 건마다 임베딩 API를 호출하는 건 실비용이 드는 제품 결정이라 이번 라운드 범위 밖.
   `CommonActivity.embedding: list[float] | None = None`/`ActivityRead.embedding` 예약 필드만
   추가해 나중에 하위호환 마이그레이션 없이 채울 수 있게 해뒀다. 어떤 임베딩 API/비용/호출량인지는
-  PM이 다음 라운드에서 결정.
+  다음 라운드에서 결정.
 - `openapi.json`/`docs/api-reference.md`를 `embedding` 필드 추가 때문에 재생성. `pytest -q`
   385건(신규 14건)·`mypy src/`(95개 파일) 전부 통과.
 
-## 2026-09-17 — REQ-DA-001(Opportunity 표준 스키마·저장) 감사 + 잔여 갭 해소
+## 2026-09-17 — Opportunity 표준 스키마·저장 감사 + 잔여 갭 해소
 
 Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/OpportunitySource/OpportunityVersion"
 3-엔터티 모델은 이미 `common_activities`/`raw_<source>`/`raw_<source>_versions`(+
-`refinement_version`, REQ-F-013)로 사실상 구현돼 있었다 — 새 추상화를 만들지 않고 이름만 다른
+`refinement_version`, 버전/변경 관리)로 사실상 구현돼 있었다 — 새 추상화를 만들지 않고 이름만 다른
 기존 구조를 그대로 인정하고 잔여 갭만 메웠다:
 
 - **raw→common 조회 연결 지점 추가**: `ActivityRepository.find_by_opportunity_id()`/
   `find_by_opportunity_id_typed()` — raw 문서의 `source`+`source_native_id`로 계산한
   `opportunity_id`로 대표 공고(common)를 바로 조회할 수 있게 함(이전엔 이 방향의 조회 메서드가
-  없었음). `tests/unit/test_opportunity_traceability.py`로 raw v1→v2 전환 + 버전 이력 보존 +
+  없었음). `tests/unit/test_raw_to_common_traceability.py`로 raw v1→v2 전환 + 버전 이력 보존 +
   대표 공고 조회까지 end-to-end 왕복 검증.
 - **`schema_version`/`processing_version` 필드 추가**(`CommonActivity`, 기본값 1) — 처리 규칙 3
   "필수 저장"에 대응. `ActivityRepository.upsert_one()`이 매 upsert마다 `CURRENT_SCHEMA_VERSION`/
@@ -154,11 +154,11 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
 - **보류(PM/엔지니어링 결정 필요)**: raw+common을 묶는 실제 Mongo 멀티 도큐먼트 트랜잭션은
   구현하지 않음 — `mongomock` 테스트 스위트가 트랜잭션을 안정적으로 지원하지 않아 도입 시
   "실제 Mongo 없이 pytest만으로 전체 검증 가능"이라는 이 저장소의 핵심 테스트 원칙과 충돌한다.
-  자세한 판단 근거는 `docs/mongodb-schema.md` "REQ-DA-001" 절의 "보류" 문단.
+  자세한 판단 근거는 `docs/mongodb-schema.md` "통합 저장 스키마" 절의 "보류" 문단.
 
-## 2026-09-17 — REQ-F-028(롤백) 갭 해소: 과거 버전으로 되돌리기
+## 2026-09-17 — 롤백 갭 해소: 과거 버전으로 되돌리기
 
-요구사항정의서 4단계(운영 MVP) 갭 분석에서 "과거 시점으로 되돌려 재처리하는 기능"이 없다는 지적이
+운영 기능 갭 점검에서 "과거 시점으로 되돌려 재처리하는 기능"이 없다는 지적이
 있었다. 0단계에서 이미 구축된 `raw_<source>_versions`(원문 버전 이력) 위에 롤백을 추가했다:
 
 - `RawRepository.restore_version(native_id, version)`: 과거 버전으로 되돌린다. 데이터를 지우지
@@ -173,7 +173,7 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
   /raw/{source}/{native_id}/restore/{version}`(롤백 트리거, 204/404). `src/api/services/raw_service.py`에
   대응 서비스 메서드, `src/api/schemas/raw.py`에 `RawVersionListResponse` 추가.
 - **주의(문서화만, 코드는 이번 범위 아님)**: raw를 되돌려도 `common_activities`의 정제 결과는
-  자동 재계산되지 않는다 — content_hash가 바뀌므로 REQ-F-013의 `refined_from_content_hash` 비교
+  자동 재계산되지 않는다 — content_hash가 바뀌므로 버전/변경 관리의 `refined_from_content_hash` 비교
   로직이 다음 정제 배치 실행 시 자동으로 재추출 대상 감지.
 - 테스트: `tests/unit/test_raw_repository.py`에 `restore_version()` 회귀 테스트(존재하지 않는
   버전 복원 시 False, 정상 복원 시 이전 버전 내용이 현재가 되고 원래 최신 버전이 이력으로 들어감,
@@ -203,9 +203,9 @@ period_status/period_start/period_end/category)의 null·빈값을 소스별로 
 scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOURCE_REGISTRY 대조가 항상
 조용히 실패하던 버그도 발견해 수정했다(저장소 루트를 `sys.path`에 추가).
 
-## 2026-09-04 — Opportunity Collector 0단계(기반계약) 갭 해소: opportunity_id, content_hash 추가
+## 2026-09-04 — 기반 데이터 계약 갭 해소: opportunity_id, content_hash 추가
 
-`Opportunity_Collector_요구사항정의서_역할할당.xlsx`의 데이터 계약(`Opportunity.opportunity_id`,
+정해 둔 데이터 계약(`Opportunity.opportunity_id`,
 `RawOpportunity.content_hash`)과 현재 스키마를 갭 분석한 뒤(`logs/opportunity-collector.md`
 참고), 안전하게 추가 가능한 두 필드를 반영했다:
 
@@ -249,7 +249,7 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 전부 통과.
 
 **서브에이전트 검수(PM 페르소나 + 코드 리뷰어 페르소나)에서 발견·수정한 것**: PM 페르소나가
-`/source-configs` API를 직접 실행해 REQ-F-001 완료 조건(등록·수정·비활성화, 비승인 소스 제외)
+`/source-configs` API를 직접 실행해 수집 소스 등록·설정 완료 조건(등록·수정·비활성화, 비승인 소스 제외)
 둘 다 실제로 충족함을 재확인했고 blocking 이슈는 없었다. Should-fix 1건 발견 → 즉시 수정:
 `RawRepository.upsert_one()`의 "먼저 읽고 나중에 쓰는" 두 단계가 원자적이지 않아, 같은
 `(source, native_id)`를 두 프로세스가 동시에 재수집하면 버전 이력에 중복 항목이 생길 수 있는
@@ -262,29 +262,29 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 **Minor 3건은 낮은 우선순위로 확인만**: (1) `SourceConfigRepository`가 생성될 때마다 인덱스
 생성을 호출하는 것은 이 저장소의 다른 모든 repository(`RawRepository`/`ActivityRepository`/
 `CrawlJobRepository`)와 동일한 기존 관례라 그대로 둠. (2) `/source-configs`는 `/crawl-jobs`와
-동일하게 이번에도 인증이 없다 — 아래 "0단계 잔여 격차" 절에 명시적으로 남김(REQ-F-001 완료
-조건에는 포함 안 됐지만 PM이 인지해야 할 실제 노출 표면). (3) 이번 배포 직후 첫 재수집에서는
+동일하게 이번에도 인증이 없다 — 아래 "0단계 잔여 격차" 절에 명시적으로 남김(수집 소스 등록·설정 완료
+조건에는 포함 안 됐지만 운영상 인지해야 할 실제 노출 표면). (3) 이번 배포 직후 첫 재수집에서는
 기존 문서 전체(현재 약 1,228건)가 `content_hash` 이전 상태(null)와 비교돼 한꺼번에 버전 2로
 전환·이력화된다 — 설계상 정상 동작이지만 다음 크론 실행을 모니터링할 사람은 알아둘 필요가
 있어 기록해둔다.
 
-## 2026-09-12 — `also_available_on`/`merged_into` 절이 REQ-F-012 구현 전 상태로 방치돼 있던 것 수정
+## 2026-09-12 — `also_available_on`/`merged_into` 절이 교차 출처 중복 병합 구현 전 상태로 방치돼 있던 것 수정
 
-2단계(데이터 정제) REQ-F-012(교차 출처 자동 병합) 구현 후 정합성 점검 중 발견: 이 문서의
+2단계(데이터 정제) 교차 출처 자동 병합 구현 후 정합성 점검 중 발견: 이 문서의
 `also_available_on` 절이 "이번 라운드에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
-있었다 — REQ-F-012가 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
+있었다 — 이후 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
 지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
 예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
-0단계 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 REQ-F-010
+0단계 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 카테고리 재분류
 8종 전환 이후와 안 맞던 것을 `categorization.py`의 `CATEGORY_CHOICES`를 가리키도록 수정.
 `CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
 정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로
-겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(REQ-F-007~012 전체 이력).
+겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(텍스트 추출~교차 출처 중복 병합 전체 이력).
 
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
 컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
@@ -296,3 +296,7 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 `src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
 이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
 동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — v1.1 추적성 테스트 파일명 갱신
+
+`tests/unit/test_opportunity_traceability.py`를 저장소 도메인 용어에 맞는 `tests/unit/test_raw_to_common_traceability.py`로 개명해 참조를 갱신했다(raw → common → 버전 이력 조회 경로를 검증하는 테스트다).

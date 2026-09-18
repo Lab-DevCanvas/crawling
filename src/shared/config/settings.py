@@ -10,7 +10,7 @@
 `src/collectors`도 설정값이 필요한데, 이들이 `src/api`를 import하면 api → core/collectors 방향인
 계층 의존이 역전된다. `src/shared`는 모든 계층이 import해도 되는 최하위 계층이므로 여기에 둔다.
 
-값의 출처: 로컬 개발은 Project/crawling/.env(.env.example 템플릿 참고), 실제 배포/팀 공유는 Infisical이
+값의 출처: 로컬 개발은 저장소 루트의 .env(.env.example 템플릿 참고), 실제 배포/팀 공유는 Infisical이
 주입하는 환경변수를 그대로 읽는다 — Settings 클래스 입장에서는 둘 다 "환경변수"로 동일하게 보이므로
 코드 변경이 필요 없다.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Project/crawling 루트(.env 위치) — 이 파일 기준 4단계 상위(src/shared/config/settings.py -> crawling root)
+# 저장소 루트(.env 위치) — 이 파일 기준 4단계 상위(src/shared/config/settings.py -> 루트)
 CRAWLING_ROOT = Path(__file__).resolve().parents[3]
 
 

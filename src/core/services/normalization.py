@@ -1,17 +1,18 @@
 """
-REQ-F-009 값 정규화 확장 — 날짜 정규화는 이미 구현되어 있다(`src/collectors/period.py`의
-`judge_period()`, 0단계부터 존재). 이 모듈은 REQ-F-008이 자유 서술로 추출한 두 가지를 표준 형태로
-더 정규화한다:
+값 정규화 — `src/core/services/structured_extraction.py`가 자유 서술로 뽑은 값을 표준 형태로
+바꾼다. 날짜는 여기서 다루지 않는다(수집 단계의 `src/collectors/period.py` `judge_period()`가
+이미 `period_start`/`period_end`로 파싱한다).
 
-1. **지역**: `regions`(원문 지역 후보 문자열 배열)를 표준 코드로 변환한다. PM 결정(2단계 인터뷰
-   라운드): 행정표준코드나 ISO 3166-2 같은 외부 표준 대신, 시도 17개 + `NATIONWIDE` 고정 목록의
-   자체 코드를 쓴다 — 구/군 단위는 다루지 않고, 지금 규모(개발 단계)에서 외부 표준과 맞출 이유가
-   없다는 판단. 매칭 안 되는 후보는 표준 코드 배열의 목적(정규화된 값만 담기)에 안 맞으므로
-   버린다(정보 손실이 걱정되면 원문은 어차피 raw 문서에 그대로 남아 있다).
+1. **지역**: `regions`(원문 지역 후보 문자열 배열)를 표준 코드로 변환한다. 행정표준코드나
+   ISO 3166-2 같은 외부 표준 대신 시도 17개 + `NATIONWIDE` 고정 목록의 자체 코드를 쓴다 —
+   허용값의 유일 진실은 이 파일의 `REGION_CODES`다. 구/군 단위는 다루지 않는다. 매칭 안 되는
+   후보는 표준 코드 배열의 목적(정규화된 값만 담기)에 안 맞으므로 버린다(원문은 어차피 raw
+   문서에 그대로 남아 있다).
 2. **금액**: `BenefitItem.amount`(자유 서술, 예: "대상 100만원")에서 원(KRW) 숫자값을
    `amount_krw`로 뽑아 병기한다 — 원문 `amount`는 그대로 둔다(둘 다 유지, 하나로 대체하지 않음).
-   자격조건 정규화는 이번 라운드에 없다 — PM 결정: REQ-F-011(자격 구조화)이 `eligibility_description`을
-   `rule_json`으로 변환할 때 전부 처리하므로, REQ-F-009에서 별도로 다루지 않는다.
+
+자격조건은 이 모듈이 건드리지 않는다 — `eligibility_description`을 규칙 트리로 바꾸는 일은
+전부 `src/core/services/eligibility.py`가 맡아, 같은 값을 두 모듈이 손대지 않게 한다.
 """
 
 from __future__ import annotations

@@ -1,11 +1,10 @@
 # 설정/비밀관리 표준 — `.env` + Infisical
 
-> **이 문서의 역할/범위**: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게
-> 값을 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게 값을
+> 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
 > `docs/coding-standards.md` §8을 승계한다.
->
-> **최종 갱신**: 2026-09-18
 
 ## 원칙: 코드는 항상 "환경변수"만 안다
 
@@ -15,8 +14,8 @@
 
 ## 로컬 개발: `.env` / `.env.example`
 
-- 실제 값은 `Project/crawling/.env`(git에 올리지 않음, `.gitignore` 등록됨).
-- 키 이름만 있는 템플릿은 `Project/crawling/.env.example`(git 커밋 대상) — 새 팀원/agent가 어떤
+- 실제 값은 저장소 루트의 `.env`(git에 올리지 않음, `.gitignore` 등록됨).
+- 키 이름만 있는 템플릿은 저장소 루트의 `.env.example`(git 커밋 대상) — 새 팀원/agent가 어떤
   키가 필요한지 바로 알 수 있게 한다.
 - 새 환경변수를 쓰는 코드를 추가하면 **반드시 `.env.example`에도 키 이름을 함께 추가**한다.
   `.env.example`의 키 집합은 `Settings`의 필드 집합과 1:1로 대응한다(필드명 = 키 이름 소문자) —
@@ -26,7 +25,7 @@
 
 로컬 `mongo` 컨테이너 대신 팀이 공유하는 MongoDB Atlas 무료 클러스터를 기본값으로 쓴다. 접속
 문자열(`mongodb+srv://<user>:<password>@<cluster-host>/?appName=Cluster0`, 계정 비밀번호 포함)은
-git에 올리지 않으므로 팀 노션 문서에서 복사해 각자 로컬 `.env`의 `MONGODB_URI`에 붙여넣는다.
+git에 올리지 않으므로 운영 담당자에게 받아 각자 로컬 `.env`의 `MONGODB_URI`에 붙여넣는다.
 Atlas의 Network Access(IP 접근 허용 목록)는 전체 허용(0.0.0.0/0)으로 설정돼 있어 팀원 로컬 IP를
 따로 등록할 필요가 없다 — 데모/팀 프로젝트 규모에서 편의성을 우선한 결정이며, 운영 환경으로 갈 때는
 반드시 좁혀야 한다.
@@ -52,7 +51,7 @@ client = MongoClient(settings.mongodb_uri)
 계층 의존이 역전된다(계층 규칙은 [`layer-responsibilities.md`](./layer-responsibilities.md) 참고).
 `src/shared`는 모든 계층이 import해도 되는 최하위 계층이므로 설정 계층을 여기에 둔다.
 
-`Settings`는 `env_file`로 `Project/crawling/.env`를 직접 읽으므로, collector를 단독 스크립트
+`Settings`는 `env_file`로 저장소 루트의 `.env`를 직접 읽으므로, collector를 단독 스크립트
 (`python -m src.collectors.government_policy.bokjiro`)로 실행할 때도 `load_dotenv()` 호출이 필요 없다.
 프로세스 환경변수가 `.env` 파일 값보다 우선한다.
 

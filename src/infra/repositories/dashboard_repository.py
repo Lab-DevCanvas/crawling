@@ -1,5 +1,5 @@
 """
-DashboardRepository — REQ-F-026 운영 대시보드 API(`GET /dashboard/sources`)가 쓰는 집계 전용
+DashboardRepository — 운영 대시보드 API(`GET /dashboard/sources`)가 쓰는 집계 전용
 리포지토리.
 
 역할/범위: 이 클래스는 새 컬렉션을 소유하지 않는다 — `SourceConfigRepository`/`RawRepository`/

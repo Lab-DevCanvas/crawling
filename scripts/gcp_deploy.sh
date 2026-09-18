@@ -16,7 +16,7 @@
 #   [DATA_GO_KR_SERVICE_KEY_DECODING="..."] [YOUTHCENTER_API_KEY="..."] \
 #   ./scripts/gcp_deploy.sh <PROJECT_ID>
 #
-# MONGODB_URI는 필수(팀 노션 문서의 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
+# MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
 # (docs/secrets-and-config.md, src/core/services/crawl_runner.py의 build_collectors() 참고).
 
 set -euo pipefail
@@ -29,7 +29,7 @@ CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
 TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 
-: "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (팀 노션 문서의 Atlas 접속 문자열)}"
+: "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (운영 담당자에게 받은 Atlas 접속 문자열)}"
 
 echo "[1/6] gcloud 프로젝트 설정 확인"
 gcloud config set project "$PROJECT_ID"

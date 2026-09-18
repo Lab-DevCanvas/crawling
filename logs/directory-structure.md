@@ -70,3 +70,7 @@
 src.collectors.<category>.<site>`로 실행하게 되면서 모듈 상단의 `sys.path.insert(...)`가 전부
 제거됐기 때문이다. 절대 임포트(`src.` 접두사) 규칙 자체는 그대로다. 배경은
 [`collector-integration.md`](./collector-integration.md) 같은 날짜 항목 참고.
+
+## 2026-09-18 — v1.3 트리 루트 표기 수정
+
+전체 트리의 최상단이 상위 경로를 포함한 표기였던 것을 `<저장소 루트>/`로 바꿨다 — clone하면 저장소 루트가 곧 그 자리다.

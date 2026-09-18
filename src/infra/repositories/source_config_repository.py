@@ -6,8 +6,8 @@ docs/layer-responsibilities.md 참고). `src/infra/repositories/`에 두는 이�
 `src/core/services/crawl_runner.py`가 API 서버 없이도 이 클래스로 조회해야 하기 때문
 (RawRepository/ActivityRepository와 같은 판단 기준).
 
-키: `source_id` 하나로 문서 하나가 결정된다(유니크 인덱스). 삭제 API는 없다 — 소스 운영 이력은
-"비활성화"로 남기는 것이 감사 추적에 맞다(REQ-F-001 "소스 활성화·비활성화 이력" 요구사항).
+키: `source_id` 하나로 문서 하나가 결정된다(유니크 인덱스). 삭제 API는 없다 — 소스를 언제 켜고
+껐는지가 기록으로 남아야 하므로, 소스 운영 이력은 삭제가 아니라 "비활성화"로 남긴다.
 """
 
 from dataclasses import fields as dataclass_fields
@@ -27,7 +27,7 @@ class SourceConfigRepository:
         self._collection.create_index("source_id", unique=True, name="uniq_source_id")
 
     def upsert(self, source_id: str, fields: dict) -> dict:
-        """소스 하나를 등록하거나 기존 값을 갱신한다(REQ-F-001 "등록·수정"). `fields`는
+        """소스 하나를 등록하거나 기존 값을 갱신한다. `fields`는
         `SourceConfigCreate`(name/collection_type/base_url/schedule/rate_limit)에서 온 값만
         담고, `policy_status`/`enabled`는 별도 메서드(set_policy_status/set_enabled)로만
         바꾼다 — 정책 승인 규칙을 이 메서드 하나로 우회하지 못하게 하기 위함."""

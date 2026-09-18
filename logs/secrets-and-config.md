@@ -32,3 +32,7 @@ collector와 `crawl_runner.py`는 `Settings`를 아예 쓰지 못하고 `os.envi
 **문서**: 설정 계층 설명은 대응 문서 한 곳에만 상세히 두고, 다른 문서
 (`directory-structure.md`·`layer-responsibilities.md`·`architecture.md`·`coding-standards.md`·
 `collector-integration.md`·`data-refinement.md`)는 한 줄 + 링크로만 참조하게 정리했다.
+
+## 2026-09-18 — v1.1 `.env` 경로 표기를 저장소 루트 기준으로
+
+`.env`/`.env.example` 위치를 상위 경로가 포함된 표기로 적고 있던 것을 저장소 루트 기준 표기로 바꿨다. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 인터뷰 회차, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.

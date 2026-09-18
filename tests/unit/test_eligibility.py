@@ -1,5 +1,5 @@
 """
-REQ-F-011(자격 구조화, src/core/services/eligibility.py) 테스트 — 해피/엣지 케이스.
+자격 구조화(src/core/services/eligibility.py) 테스트 — 해피/엣지 케이스.
 ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 

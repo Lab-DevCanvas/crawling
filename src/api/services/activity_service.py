@@ -40,9 +40,9 @@ class ActivityService:
         page: int,
         page_size: int,
     ) -> tuple[list[dict], int]:
-        """`region`/`keyword`는 REQ-F-015가 `ActivityRepository`에 추가한 필터·검색 파라미터를
+        """`region`/`keyword`는 `ActivityRepository`의 필터·검색 파라미터를
         그대로 전달한다 — 실제 이 파라미터를 받는 공개 검색 API(`GET /activities/search` 등)는
-        REQ-IF-001(다음 요구사항)에서 라우터로 노출한다. 이번 라운드는 그 API가 호출할 서비스
+        `GET /activities/search` 라우터로 노출한다. 이 메서드는 그 API가 호출할 서비스
         메서드까지만 준비해둔다."""
         page_size = min(page_size, MAX_PAGE_SIZE)
         skip = max(page - 1, 0) * page_size
@@ -71,10 +71,10 @@ class ActivityService:
         cursor: str | None = None,
         limit: int = 20,
     ) -> tuple[list[dict], str | None]:
-        """REQ-IF-001 — 웹 화면/AI Agent가 공유하는 공개 검색. `list_activities()`(오프셋)와
+        """웹 화면/AI Agent가 공유하는 공개 검색. `list_activities()`(오프셋)와
         달리 커서 기반이라 순회 도중 삽입/삭제가 있어도 중복·누락이 없다(설계 근거는
         `ActivityRepository.find_many_cursor()` docstring 참고). REVIEW_REQUIRED/HIDDEN/삭제된
-        공고는 REQ-F-014의 기존 `include_unpublished` 패턴을 그대로 재사용해 기본적으로 제외한다
+        공고는 품질 게이트가 쓰는 `include_unpublished` 패턴을 그대로 재사용해 기본적으로 제외한다
         (처리 규칙 3 "검토중·삭제·비공개 공고는 일반 응답에서 제외한다") — 새 플래그를 만들지 않는다."""
         limit = min(limit, MAX_PAGE_SIZE)
         try:

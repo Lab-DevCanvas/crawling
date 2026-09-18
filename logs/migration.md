@@ -183,7 +183,7 @@ activities.py`) — 이번 라운드에서는 그대로 유지하고 `also_avail
    확정(위 "실행 이력" 참고, `cron/README.md`).
 2. **대외활동 모듈 2차 확장** — 이번엔 링커리어(대외활동/교육/동아리)·캠퍼스픽·요즘것들 3개 사이트만
    구현했다. 사전 조사에 있었던 씽유(공모전 사이트라 이번 범위에서 명시적으로 제외 — "공모전 제외"
-   원칙과 충돌), 드림스폰·더드림(장학금 — 별도 도메인이라 이번엔 제외, 사용자 확정)은 필요시 별도
+   원칙과 충돌), 드림스폰·더드림(장학금 — 별도 도메인이라 이번엔 제외)은 필요시 별도
    라운드로 착수.
 3. **Infisical 실제 프로젝트 셋업** — 이 문서 세트는 "Infisical이 있다는 가정 하의 실행법"까지만
    다룬다(`docs/secrets-and-config.md`). 계정 생성/키 등록 자체는 팀이 별도 진행.
@@ -285,12 +285,12 @@ Render+GitHub Actions 조합의 산출물(`render.yaml`, `docs/deployment-render
 DB 데이터 품질 점검은 [`mongodb-schema.md`](./mongodb-schema.md), SDK 파이프라인 점검/npm
 스코프 변경은 [`sdk.md`](./sdk.md) 로그를 본다.
 
-## 실행 이력 (2026-09-18, `src/common/` 분해 — GraphNode 팀 컨벤션(`core/ports/`)으로 재배치)
+## 실행 이력 (2026-09-18, `src/common/` 분해 — `core/ports/` 의존성 역전 구조로 재배치)
 
-sibling 프로젝트 GraphNode(Node/TS, 다른 스택이지만 같은 팀)가 이미 쓰고 있는
+다른 스택(Node/TS)의 팀 프로젝트에서 이미 검증된
 `core/services|ports|types/persistence` + `infra/repositories` + `shared` 레이어링을 이
 저장소(Python/FastAPI)에도 이식했다 — 팀이 여러 저장소를 넘나들 때 같은 멘탈 모델을 재사용하기
-위함(사용자 승인 범위). `src/common/`에 뭉쳐 있던 4개 하위 폴더를 전부 `git mv`로 이동했다(모두
+위함. `src/common/`에 뭉쳐 있던 4개 하위 폴더를 전부 `git mv`로 이동했다(모두
 `docs/directory-structure.md`가 이미 이 새 경로를 반영한 상태).
 
 | 이전 위치 | 새 위치 |
@@ -336,7 +336,7 @@ persistence 타입으로 판단, `core/types/persistence/source_config.py`로 �
 
 ## 실행 이력 (2026-09-18, 잔여 `src/common/` 해체 — 3개 파일 최종 위치로 이동)
 
-앞 절에서 `src/common/`에 남겨 뒀던 3개 파일의 최종 위치를 사용자가 확정해 `git mv`로 옮기고
+앞 절에서 `src/common/`에 남겨 뒀던 3개 파일의 최종 위치를 확정해 `git mv`로 옮기고
 `src/common/` 패키지(`__init__.py`만 남음)를 삭제했다.
 
 | 이전 위치 | 새 위치 | 근거 |

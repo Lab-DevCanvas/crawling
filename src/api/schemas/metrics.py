@@ -1,5 +1,5 @@
 """
-서비스 지표(KPI) 측정 API(REQ-F-029, `/metrics`) Pydantic 스키마.
+서비스 지표(KPI) 측정 API(`/metrics`) Pydantic 스키마.
 
 역할/범위: `GET /metrics/summary` 응답 계약만 정의한다. 필드 구성은
 `MetricsService.get_summary()`(src/api/services/metrics_service.py)가 실제로 조립하는 dict와
@@ -24,10 +24,10 @@ class MetricsSummaryResponse(BaseModel):
     refinement_coverage: dict[str, int] = Field(
         ...,
         description=(
-            "REQ-F-008~013(2단계 데이터 정제) 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, "
+            "AI 데이터 정제 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, "
             "refinement_confidence가 채워졌는지 기준으로 나눈다"
         ),
     )
     merged_duplicates: int = Field(
-        ..., description="REQ-F-012(교차 출처 자동 병합)로 다른 문서에 흡수된(merged_into가 채워진) 문서 수"
+        ..., description="교차 출처 자동 병합으로 다른 문서에 흡수된(merged_into가 채워진) 문서 수"
     )

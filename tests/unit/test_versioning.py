@@ -1,5 +1,5 @@
 """
-REQ-F-013(버전/변경 관리, src/core/services/versioning.py) 테스트 — 해피/엣지 케이스.
+버전/변경 관리(src/core/services/versioning.py) 테스트 — 해피/엣지 케이스.
 """
 
 from src.core.services.versioning import build_signature, should_skip_refinement

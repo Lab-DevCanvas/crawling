@@ -1,12 +1,11 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> **이 문서의 역할/범위**: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개
-> URL로) 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
+> 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "Quick Start", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
 > cron을 등록하는 상세 방법은 `cron/README.md`를 본다 — 이 문서는 "VM 자체를 어떻게 만들고 배포
 > 파이프라인을 어떻게 돌리는가"를 다룬다.
->
-> **최종 갱신**: 2026-09-18
 
 ## 왜 이 조합인가 (GCP Compute Engine e2-micro + OS cron)
 
@@ -45,7 +44,7 @@ VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `g
    gcloud auth login
    gcloud config set project <위에서 메모한 PROJECT_ID>
    ```
-3. **팀 공유 MongoDB 접속 문자열 준비**: 팀 노션 문서에서 Atlas 접속 문자열(`MONGODB_URI`)을
+3. **팀 공유 MongoDB 접속 문자열 준비**: 운영 담당자에게 받은 Atlas 접속 문자열(`MONGODB_URI`)을
    복사해둔다(`.env.example` 참고 형식) — 다음 단계에서 필요하다.
 
 ### 2) 그다음부터는 에이전트가 실행 (`scripts/gcp_deploy.sh`)
@@ -96,7 +95,7 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
 
 1. **`/crawl-jobs`, `/source-configs`, `POST /activities/{id}/unmerge` 인증** — 지금은 공유비밀키
    등 최소한의 보호도 없이 배포돼 있다("일단 배포, 문제 생기면 그때 추가" 원칙). `/crawl-jobs`처럼
-   반복 트리거되는 것 외에, `/unmerge`(REQ-F-012)는 데이터 상태를 바꾸는 쓰기 액션이라 URL이
+   반복 트리거되는 것 외에, `/unmerge`(병합 원복)는 데이터 상태를 바꾸는 쓰기 액션이라 URL이
    외부로 새어나가면 누구나 병합 상태를 임의로 원복할 수 있다는 노출 표면이 추가됐다 — 실사용이
    늘면 우선순위 높여 처리한다.
 2. **고정 외부 IP 예약** — 지금은 VM을 재시작하면 외부 IP가 바뀔 수 있는 임시(ephemeral) IP다.
@@ -127,7 +126,7 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
 5. **GitHub Secrets 등록**(저장소 Settings → Secrets and variables → Actions):
    - `GCP_SA_KEY`: 위에서 받은 JSON 키 파일 내용 그대로
    - `GCP_PROJECT_ID`: GCP 프로젝트 ID
-   - `MONGODB_URI`: 팀 노션 문서의 Atlas 접속 문자열
+   - `MONGODB_URI`: 운영 담당자에게 받은 Atlas 접속 문자열
    - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
 
 전부 등록되면 그다음부터 자동 배포가 실제로 시작된다 — `main`의 CI가 성공하고, 그 커밋이 서버

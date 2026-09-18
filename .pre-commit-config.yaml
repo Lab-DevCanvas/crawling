@@ -34,6 +34,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^src/
+      - id: external-refs
+        name: 저장소 밖 참조 검사 (티켓 코드 / 외부 문서 / 다른 저장소 이름 / 상위 경로 표기 금지)
+        entry: python scripts/check_external_refs.py
+        language: system
+        pass_filenames: false
+        files: ^(src/|scripts/|tests/|docs/|logs/|cron/|\.github/|README\.md$|docker-compose\.yml$)
 
       - id: openapi-drift
         name: openapi.json 드리프트 검사

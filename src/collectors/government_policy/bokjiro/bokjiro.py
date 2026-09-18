@@ -8,11 +8,11 @@ NationalWelfaredetailedV001(같은 서비스키로 접근 가능, 2026-08-19 추
 관심주제 분류, 신청방법 목록, 문의처, 관련 서식(다운로드 링크), 근거법령
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.government_policy.bokjiro
 
-필요 환경변수(Project/crawling/.env — .env.example 참고):
+필요 환경변수(저장소 루트의 .env — .env.example 참고):
     DATA_GO_KR_SERVICE_KEY_DECODING
 
 출력: src/collectors/government_policy/bokjiro/res/results_YYYY-MM-DD.json

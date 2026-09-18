@@ -127,7 +127,7 @@ def test_unknown_source_still_works_via_hash_fallback(db):
 
 def test_upsert_one_stores_content_hash(db):
     """content_hash가 저장되고, 내용이 같으면 같은 해시, 다르면 다른 해시가 나온다
-    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고).
+    (logs/opportunity-collector.md 참고).
     아직 이 해시로 "내용 동일 시 새 버전 생략" 같은 버전 관리를 하지는 않는다 — 계산·저장만 한다."""
     repo = RawRepository(db, "allcon")
     repo.upsert_one({"contest_id": 1, "title": "동일 내용"})
@@ -146,7 +146,7 @@ def test_upsert_one_stores_content_hash(db):
 def test_upsert_one_versions_on_content_change_but_not_on_reupload_of_same_content(db):
     """내용이 실제로 바뀔 때만 version이 올라가고 버전 이력이 쌓인다 — 같은 내용으로 재수집만
     해서는(하루 2회 크론이 대부분 이 경우다) 버전이 늘거나 이력이 쌓이지 않는다
-    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고)."""
+    (logs/opportunity-collector.md 참고)."""
     repo = RawRepository(db, "allcon")
 
     repo.upsert_one({"contest_id": 1, "title": "v1"})
@@ -216,7 +216,7 @@ def test_restore_version_returns_false_for_missing_version(db):
 
 
 def test_restore_version_rolls_back_content_and_archives_current_as_new_history(db):
-    """REQ-F-028 롤백 — 과거 버전으로 되돌리면: (1) 현재 문서의 내용이 과거 버전 내용이 되고,
+    """버전 롤백 — 과거 버전으로 되돌리면: (1) 현재 문서의 내용이 과거 버전 내용이 되고,
     (2) 새 버전 번호는 단조 증가(복원 전 최신+1)하며, (3) 복원 직전 최신 상태는 이력으로 보존되고,
     (4) content_hash/raw_id가 되돌아간 내용 기준으로 다시 계산된다."""
     repo = RawRepository(db, "allcon")

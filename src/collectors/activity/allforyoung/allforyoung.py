@@ -14,7 +14,7 @@
 이미 요약해서 제공하는 평문 텍스트), tags
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.activity.allforyoung
 

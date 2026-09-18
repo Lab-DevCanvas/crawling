@@ -1,11 +1,12 @@
 """
 MetricsRepository — `common_activities` 컬렉션 전체를 대상으로 한 서비스 지표(KPI) 집계.
 
-역할/범위: REQ-F-029(서비스 지표 측정) 구현. `ActivityRepository`(개별 활동 CRUD)와는 목적이
+역할/범위: 서비스 지표(KPI) 집계 전용 저장소. `ActivityRepository`(개별 활동 CRUD)와는 목적이
 다르다 — 이 클래스는 개별 문서를 다루지 않고, 컬렉션 전체를 MongoDB aggregation 파이프라인으로
 스냅샷 집계(카테고리/기간상태/출처별 건수, 정제 진행률, 병합 건수)만 계산한다. `ActivityRepository`를
 상속하거나 재사용하지 않고 `db["common_activities"]`에 직접 접근하는 독립 구현이다 — 다른 에이전트가
-`ActivityRepository`를 동시에 변경 중이라 의존하면 충돌 위험이 있기 때문(REQ-F-029 작업 지시 참고).
+`ActivityRepository`가 개별 문서 조회용 필터에 최적화돼 있어 집계 파이프라인을 섞으면 서로의
+변경이 얽히기 때문이다.
 
 집계 대상 필드는 전부 `src/core/types/persistence/common_activity.py`(CommonActivity)에 실제로 존재하는 필드다
 (category/period_status/source/refinement_confidence/merged_into) — 아직 존재하지 않는
@@ -36,11 +37,11 @@ class MetricsRepository:
         return {doc["_id"]: doc["count"] for doc in self._collection.aggregate(pipeline) if doc["_id"] is not None}
 
     def refinement_coverage(self) -> dict[str, int]:
-        """REQ-F-008~013 정제 진행률 — `refinement_confidence`가 채워졌는지(정제 완료 여부) 기준."""
+        """AI 정제 진행률 — `refinement_confidence`가 채워졌는지(정제 완료 여부) 기준."""
         refined = self._collection.count_documents({"refinement_confidence": {"$ne": None}})
         total = self.total_activities()
         return {"refined": refined, "not_yet_refined": total - refined}
 
     def merged_duplicates_count(self) -> int:
-        """REQ-F-012 — 다른 문서에 흡수된(`merged_into`가 채워진) 문서 수."""
+        """교차 출처 병합으로 다른 문서에 흡수된(`merged_into`가 채워진) 문서 수."""
         return self._collection.count_documents({"merged_into": {"$ne": None}})

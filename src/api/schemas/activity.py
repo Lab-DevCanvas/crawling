@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field
 
 class CrossSourceRef(BaseModel):
     """같은 활동을 볼 수 있는 다른 출처 하나 — `src/core/types/persistence/common_activity.py`의
-    `CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 REQ-F-012로 구현됨, 그 파일의
-    `also_available_on` 설명 참고)."""
+    `CrossSourceRef` dataclass와 동일한 필드 — 어떤 문서끼리 같은 활동으로 묶이는지는
+    `src/core/services/dedup.py`가 판정한다(그 파일의 `also_available_on` 설명 참고)."""
 
     source: str = Field(..., description="그 출처의 collector source 값(예: 'campuspick')")
     source_native_id: str = Field(..., description="그 출처 안에서의 원본 ID")
@@ -24,14 +24,16 @@ class CrossSourceRef(BaseModel):
 
 
 class OrganizationInfo(BaseModel):
-    """`src/core/types/persistence/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+    """`src/core/types/persistence/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드 —
+    `src/core/services/structured_extraction.py`의 AI 구조화 추출이 채운다."""
 
     name: str | None = Field(default=None, description="주관기관명")
     evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
 
 
 class ApplicationInfo(BaseModel):
-    """`src/core/types/persistence/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+    """`src/core/types/persistence/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드 —
+    `src/core/services/structured_extraction.py`의 AI 구조화 추출이 채운다."""
 
     start_date: str | None = Field(default=None, description="지원 시작일(ISO), 불확실하면 None")
     deadline: str | None = Field(default=None, description="지원 마감일(ISO), 불확실하면 None")
@@ -41,7 +43,8 @@ class ApplicationInfo(BaseModel):
 
 class BenefitItem(BaseModel):
     """`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드
-    (REQ-F-008 추출 + REQ-F-009가 채우는 `amount_krw`)."""
+    — `type`/`amount`/`evidence`는 `src/core/services/structured_extraction.py`가 원문에서 뽑고,
+    `amount_krw`는 `src/core/services/normalization.py`가 그 `amount` 원문에서 숫자를 뽑아 채운다."""
 
     type: str | None = Field(default=None, description="혜택 종류(예: '상금', '수료증')")
     amount: str | None = Field(default=None, description="금액/규모 원문(예: '대상 100만원')")
@@ -50,7 +53,8 @@ class BenefitItem(BaseModel):
 
 
 class EligibilityCondition(BaseModel):
-    """`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011)."""
+    """`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드 —
+    `src/core/services/eligibility.py`가 자연어 자격조건 서술을 이 형태로 구조화한다."""
 
     field: str = Field(..., description="age | region | education | employment | income | date")
     operator: str = Field(..., description="IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값)")
@@ -61,13 +65,14 @@ class EligibilityCondition(BaseModel):
 
 class EligibilityRuleGroup(BaseModel):
     """`src/core/types/persistence/common_activity.py`의 `EligibilityRuleGroup` dataclass와 동일한 필드 —
-    그룹 내부 conditions는 OR, 그룹 간은 AND(REQ-F-011)."""
+    그룹 내부 conditions는 OR, 그룹 간은 AND로 해석한다."""
 
     conditions: list[EligibilityCondition]
 
 
 class EligibilityRule(BaseModel):
-    """`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드(REQ-F-011)."""
+    """`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드 —
+    `src/core/services/eligibility.py`가 만든 자격조건 규칙 트리의 최상위."""
 
     groups: list[EligibilityRuleGroup] = Field(default_factory=list)
     manual_checks: list[str] = Field(default_factory=list, description="자동 판정 불가 조건의 원문 서술")
@@ -82,10 +87,10 @@ class ActivityBase(BaseModel):
     category: str = Field(
         ...,
         description=(
-            "대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/"
-            "scholarship/youth-policy/housing/startup-support(유일 진실은 "
-            "src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종"
-            "('government-policy' 등) 문서가 섞여 있을 수 있다."
+            "대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 "
+            "CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/"
+            "housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 "
+            "값('government-policy' 등)이 남아 있을 수 있다."
         ),
     )
     detail_url: str | None = Field(default=None, description="원본 상세 페이지 URL")
@@ -100,7 +105,7 @@ class ActivityBase(BaseModel):
     also_available_on: list[CrossSourceRef] = Field(
         default_factory=list,
         description=(
-            "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). "
+            "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). "
             "src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 "
             "판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 "
             "also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다."
@@ -130,34 +135,34 @@ class ActivityRead(ActivityBase):
     first_collected_at: datetime = Field(..., description="이 문서가 최초로 저장된 시각(UTC)")
     last_seen_at: datetime = Field(..., description="가장 최근 수집에서 이 문서가 갱신된 시각(UTC)")
 
-    # 2단계(REQ-F-008) 정제 필드 — src/core/types/persistence/common_activity.py의 CommonActivity 클래스
+    # AI 정제 배치가 채우는 필드 — src/core/types/persistence/common_activity.py의 CommonActivity 클래스
     # docstring 참고. opportunity_id와 같은 이유로 ActivityBase가 아니라 여기에만 있다.
     organization: OrganizationInfo | None = Field(default=None, description="AI가 추출한 주관기관 정보")
     application: ApplicationInfo | None = Field(default=None, description="AI가 추출한 지원 정보")
     benefits: list[BenefitItem] = Field(default_factory=list, description="AI가 추출한 혜택 목록")
-    regions: list[str] = Field(default_factory=list, description="표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE)")
+    regions: list[str] = Field(default_factory=list, description="표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)")
     tags: list[str] = Field(default_factory=list, description="AI가 추출한 검색용 태그")
     status: str | None = Field(default=None, description="OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축")
     refinement_confidence: float | None = Field(default=None, description="정제 결과 전체 신뢰도(0~1)")
     refined_at: datetime | None = Field(default=None, description="정제 결과가 마지막으로 계산된 시각(UTC)")
-    category_confidence: float | None = Field(default=None, description="AI 카테고리 재분류 신뢰도(0~1), REQ-F-010")
+    category_confidence: float | None = Field(default=None, description="AI 카테고리 재분류 신뢰도(0~1)")
     category_classified_at: datetime | None = Field(default=None, description="카테고리가 마지막으로 재분류된 시각(UTC)")
-    eligibility_rule: EligibilityRule | None = Field(default=None, description="AI가 구조화한 자격조건 규칙(REQ-F-011)")
+    eligibility_rule: EligibilityRule | None = Field(default=None, description="AI가 구조화한 자격조건 규칙")
     eligibility_confidence: float | None = Field(default=None, description="자격조건 구조화 신뢰도(0~1)")
     eligibility_classified_at: datetime | None = Field(default=None, description="자격조건이 마지막으로 구조화된 시각(UTC)")
     merged_into: str | None = Field(
-        default=None, description="이 문서가 흡수된 대상의 opportunity_id(REQ-F-012) — 있으면 이 문서는 복제본"
+        default=None, description="이 문서가 흡수된 대상의 opportunity_id — 있으면 이 문서는 복제본"
     )
     merge_confidence: float | None = Field(default=None, description="병합 판정 신뢰도(제목 유사도, 0~1)")
     merged_at: datetime | None = Field(default=None, description="병합된 시각(UTC)")
     refined_from_content_hash: str | None = Field(
-        default=None, description="이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀"
+        default=None, description="이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀"
     )
-    refinement_version: int = Field(default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013)")
+    refinement_version: int = Field(default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전")
     publish_status: str = Field(
         default="PUBLISHED",
         description=(
-            "PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 "
+            "PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 "
             "정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 "
             "— include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED."
         ),
@@ -168,23 +173,23 @@ class ActivityRead(ActivityBase):
     schema_version: int = Field(
         default=1,
         description=(
-            "이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). "
+            "이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지. "
             "src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고."
         ),
     )
     processing_version: int = Field(
         default=1,
         description=(
-            "이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전(REQ-DA-001) — "
+            "이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전 — "
             "정제 배치 결과 버전인 refinement_version과는 다른 축."
         ),
     )
     embedding: list[float] | None = Field(
         default=None,
         description=(
-            "의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 "
-            "null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 "
-            "라운드에서 채운다(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고)."
+            "의미 검색용 임베딩 벡터 — 아직 값을 채우는 코드가 없어 항상 null인 예약 필드다. "
+            "임베딩 생성은 문서마다 AI 호출 비용이 들기 때문에 별도 결정 전까지 켜지 않는다"
+            "(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고)."
         ),
     )
 
@@ -197,7 +202,7 @@ class ActivityListResponse(BaseModel):
 
 
 class ActivitySearchResponse(BaseModel):
-    """REQ-IF-001 — `GET /activities/search` 응답. `ActivityListResponse`(오프셋, `total` 포함)와
+    """`GET /activities/search` 응답. `ActivityListResponse`(오프셋, `total` 포함)와
     달리 `next_cursor`를 내려준다 — 커서 기반 페이지네이션은 전체 개수(`total`)를 매 페이지마다
     다시 세지 않는다(그 자체가 offset 방식의 비용/불안정성 원인 중 하나이므로 의도적으로 빼뒀다).
     `next_cursor`가 `None`이면 더 이상 다음 페이지가 없다는 뜻이다."""
@@ -210,11 +215,11 @@ class ActivitySearchResponse(BaseModel):
 
 
 class ActivityPublishStatusUpdate(BaseModel):
-    """REQ-F-027 — 관리자 품질 검토 화면이 `PATCH /activities/{activity_id}/publish-status`로
+    """관리자 품질 검토 화면이 `PATCH /activities/{activity_id}/publish-status`로
     보내는 요청 바디. `publish_status`는 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나여야 한다 —
     Pydantic `Literal`로 강제하지 않고(그러면 위반 시 FastAPI가 자동으로 422를 반환함) 일반
-    `str`로 받아 `ActivityService.set_publish_status()`가 직접 검증하게 한다 — REQ-F-027 요구사항이
-    "잘못된 값은 400"이라고 명시했기 때문(422가 아니라)."""
+    `str`로 받아 `ActivityService.set_publish_status()`가 직접 검증하게 한다 — 잘못된 값은 422가
+    아니라 400으로 돌려주기 위해서다."""
 
     publish_status: str = Field(
         ...,

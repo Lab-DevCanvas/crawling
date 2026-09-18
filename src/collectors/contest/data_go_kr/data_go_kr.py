@@ -5,7 +5,7 @@
 추출 필드: 공모전 제목, 모집기간, 주최기관, 상세 URL, 기간 판정 메타데이터(2026-08-19 추가)
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.contest.data_go_kr
 

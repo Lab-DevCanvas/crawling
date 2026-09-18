@@ -1,5 +1,5 @@
 """
-REQ-F-012(교차 출처 중복 제거, src/core/services/dedup.py) 테스트 — 해피/엣지 케이스.
+교차 출처 중복 제거(src/core/services/dedup.py) 테스트 — 해피/엣지 케이스.
 """
 
 from datetime import UTC, datetime

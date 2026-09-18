@@ -14,7 +14,7 @@ detail_text로 통짜 보존 — 공모주제/모집부문/응모자격/제출�
 상금 관련(prize_top/prize_total, 사이트가 0으로 채워 실제 상금 정보 없는 경우도 있음), 조회수, 등록일
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.contest.campuspick
 

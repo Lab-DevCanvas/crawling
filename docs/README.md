@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK)의 목차이자, 앞으로 문서를
 > 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -8,7 +8,7 @@
 
 ## 왜 이 문서들이 존재하는가
 
-`Project/crawling`은 원래 데이터 수집(crawling) 모듈만 있던 저장소였다가, FastAPI API 서버 +
+이 저장소는 원래 데이터 수집(crawling) 모듈만 있었다가, FastAPI API 서버 +
 MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구조가 커졌다. 팀원이나 다른 AI 에이전트가
 매번 코드를 처음부터 다시 읽고 패턴을 추측하지 않도록, "어디에 무엇을 어떤 형태로 쓰는지"를 실제
 코드 예시와 함께 여기 확정해둔다. **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게
@@ -23,7 +23,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`layer-responsibilities.md`](./layer-responsibilities.md) | FastAPI 레이어(router/service/repository/schema/presenter 등) 책임 분리 |
 | [`architecture.md`](./architecture.md) | `core/ports/` 의존성 역전 패턴(서비스가 repository 구체 클래스 대신 추상 인터페이스에 의존)와 저장소 전체 레이어 구성 |
 | [`mongodb-schema.md`](./mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키, 필드 예시 |
-| [`data-refinement.md`](./data-refinement.md) | 2단계(데이터 정제) — 텍스트 추출·AI 구조화 추출·값 정규화·카테고리화·자격조건 구조화·교차 출처 중복 병합, Claude API 공통 래퍼(REQ-SE-002 인젝션 방어 포함) |
+| [`data-refinement.md`](./data-refinement.md) | AI 데이터 정제 파이프라인 — 텍스트 추출·구조화 추출·값 정규화·카테고리 재분류·자격조건 구조화·교차 출처 중복 병합, AI 호출 공통 래퍼(프롬프트 인젝션 방어 포함) |
 | [`collector-integration.md`](./collector-integration.md) | 기존 `BaseCollector` 재사용 방식, 신규 collector 추가 절차, API/cron 연동 |
 | [`error-handling-and-logging.md`](./error-handling-and-logging.md) | collector·API 양쪽의 예외 처리 규칙, 로깅 포맷/레벨, 실패 격리 패턴, RFC 9457 에러 응답 포맷 |
 | [`exceptions.md`](./exceptions.md) | 예외 클래스 전체 카탈로그(상태코드·에러코드), `src/shared/errors/` 배치 규칙, 새 예외 추가 절차 |
@@ -96,7 +96,8 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
   규칙(§1·§4~§8은 여전히 살아있는 규칙). §2·§3(디렉토리 구조, `BaseCollector`)는 이 `docs/` 문서
   세트로 이전되어 더 구체화됐다 — 어긋나면 이 목차의 다른 문서 쪽이 최신이다.
 
-> **저장소 밖 문서를 인용하지 않는다.** `PROJECT.md` 등 `Project/crawling` 바깥(로컬 전용 작업
-> 관리 문서)에 있는 파일은 이 저장소만 clone하는 다른 개발자/에이전트가 볼 수 없다. 이 `docs/`
+> **저장소 밖 문서를 인용하지 않는다.** 이 저장소 바깥(로컬 전용 작업 관리 문서, 외부 협업
+> 도구 페이지 등)에 있는 파일은 저장소만 clone하는 다른 개발자/에이전트가 볼 수 없다. 이 `docs/`
 > 문서 세트와 `docs/coding-standards.md`는 항상 저장소 **안**의 파일만 근거로 삼는다 — 저장소
-> 밖 문서가 필요한 배경 설명이면, 그 내용을 요약해 저장소 안으로 복사해온다.
+> 밖 문서가 필요한 배경 설명이면, 그 내용을 요약해 저장소 안으로 옮겨 적는다. 이 규칙은
+> `scripts/check_external_refs.py`가 CI에서 자동으로 강제한다.

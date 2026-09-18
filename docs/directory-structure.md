@@ -8,7 +8,7 @@
 ## 전체 트리
 
 ```text
-Project/crawling/
+<저장소 루트>/
 ├── .github/workflows/ci.yml       # push/PR마다 pytest + mypy 자동 실행
 ├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차) — 항상 현재 상태만 서술
 ├── logs/                          # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)

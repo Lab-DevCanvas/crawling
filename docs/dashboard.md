@@ -1,12 +1,10 @@
 # 운영 대시보드 API (`/dashboard`)
 
-> **이 문서의 역할/범위**: REQ-F-026 "소스별 상태를 한눈에 보는 운영 대시보드"를 구현하는
-> `GET /dashboard/sources` 엔드포인트의 목적, 응답 구조, 각 필드의 계산 근거를 서술한다. 이
-> 저장소는 백엔드 전용이라(프론트엔드는 별도 프로젝트) "대시보드"는 화면이 아니라 이 집계 API를
-> 뜻한다 — 프론트가 이 응답을 받아 화면을 그린다. 라우터/서비스/레포지토리 코드 자체의 세부
-> 구현은 각 파일의 docstring을 본다.
->
-> **최종 갱신**: 2026-09-17
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: 소스별 상태를 한눈에 보여주는 `GET /dashboard/sources` 엔드포인트의 목적, 응답
+> 구조, 각 필드의 계산 근거를 서술한다. 이 저장소는 백엔드 전용이라 "대시보드"는 화면이 아니라
+> 이 집계 API를 뜻한다 — 프론트가 이 응답을 받아 화면을 그린다. 라우터/서비스/레포지토리 코드
+> 자체의 세부 구현은 각 파일의 docstring을 본다.
 
 ## 왜 필요한가
 
@@ -28,7 +26,7 @@
 | 필드 | 계산 근거 |
 |---|---|
 | `source` | `SOURCE_REGISTRY` 키 |
-| `enabled` | `SourceConfigRepository.is_enabled(source)` — `source_configs`에 레코드가 없으면 `true`(REQ-F-001 기존 원칙: 이 컬렉션 도입 이전부터 운영 중이던 소스가 갑자기 멈추면 안 됨) |
+| `enabled` | `SourceConfigRepository.is_enabled(source)` — `source_configs`에 레코드가 없으면 `true`(이 컬렉션 도입 이전부터 운영 중이던 소스가 갑자기 멈추면 안 되므로) |
 | `policy_status` | `source_configs`에 레코드가 있으면 그 `policy_status`, 없으면 `null` |
 | `raw_count` | `raw_<source>` 컬렉션 문서 수 |
 | `common_count` | `common_activities`에서 `source`가 이 소스인 문서 수(병합되어 숨겨진 복제본도 포함 — "정제 파이프라인까지 실제로 도달한 건수"를 보는 운영 지표라서 `include_merged=True`로 센다) |

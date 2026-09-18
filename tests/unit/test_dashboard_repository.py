@@ -2,7 +2,7 @@
 DashboardRepository(src/infra/repositories/dashboard_repository.py) 최소 테스트.
 
 역할/범위: SourceConfigRepository/RawRepository/ActivityRepository를 조합한 소스별 운영 상태
-집계(REQ-F-026)가 실제로 각 소스의 raw/common 건수, 마지막 수집 시각, 마지막 crawl job 상태를
+집계가 실제로 각 소스의 raw/common 건수, 마지막 수집 시각, 마지막 crawl job 상태를
 올바르게 계산하는지 확인한다.
 """
 

@@ -51,7 +51,7 @@ class RawService:
         return [{k: v for k, v in doc.items() if k != "_id"} for doc in versions]
 
     def restore_version(self, native_id: str, version: int) -> None:
-        """`native_id`를 과거 `version`으로 되돌린다(REQ-F-028 롤백). 두 가지 404 원인을 구분한다:
+        """`native_id`를 과거 `version`으로 되돌린다(롤백). 두 가지 404 원인을 구분한다:
         `native_id` 자체가 없으면 RawItemNotFoundError, `native_id`는 있지만 `version`이 그 항목의
         버전 이력에 없으면 RawItemVersionNotFoundError — 중앙 핸들러가 둘 다 404 Problem Details로
         변환하지만 `detail`/`code`가 달라 클라이언트가 원인을 구분할 수 있다(리뷰 지적사항: 이

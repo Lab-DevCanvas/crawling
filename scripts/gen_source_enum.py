@@ -3,7 +3,7 @@
 재생성한다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/gen_source_enum.py
 
 이 스크립트를 실행하지 않고 소스를 등록/삭제하면 `tests/unit/test_generated_source_enum.py`가

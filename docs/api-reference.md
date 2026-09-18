@@ -501,8 +501,8 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
-| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
@@ -530,38 +530,38 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
 | `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
-| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
+| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
-| `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1), REQ-F-010 |
+| `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `eligibility_classified_at` | `string` 또는 `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
 | `eligibility_confidence` | `number` 또는 `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |
-| `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | AI가 구조화한 자격조건 규칙(REQ-F-011) |
-| `embedding` | array of `number` 또는 `null` | 아니오 | 의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 라운드에서 채운다(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고). |
+| `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | AI가 구조화한 자격조건 규칙 |
+| `embedding` | array of `number` 또는 `null` | 아니오 | 의미 검색용 임베딩 벡터 — 아직 값을 채우는 코드가 없어 항상 null인 예약 필드다. 임베딩 생성은 문서마다 AI 호출 비용이 들기 때문에 별도 결정 전까지 켜지 않는다(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고). |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
 | `merge_confidence` | `number` 또는 `null` | 아니오 | 병합 판정 신뢰도(제목 유사도, 0~1) |
 | `merged_at` | `string` 또는 `null` | 아니오 | 병합된 시각(UTC) |
-| `merged_into` | `string` 또는 `null` | 아니오 | 이 문서가 흡수된 대상의 opportunity_id(REQ-F-012) — 있으면 이 문서는 복제본 |
+| `merged_into` | `string` 또는 `null` | 아니오 | 이 문서가 흡수된 대상의 opportunity_id — 있으면 이 문서는 복제본 |
 | `opportunity_id` | `string` | 예 | f'{source}:{source_native_id}' 형태의 소스 무관 단일 안정 식별자 — 서버가 계산해서 채운다(클라이언트가 PUT으로 값을 보내도 무시되고 항상 source+source_native_id로 재계산된다). first_collected_at/last_seen_at과 같은 이유로 ActivityBase가 아니라 여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문. |
 | `organization` | [`OrganizationInfo`](#organizationinfo) 또는 `null` | 아니오 | AI가 추출한 주관기관 정보 |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
-| `processing_version` | `integer` | 아니오 | 이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전(REQ-DA-001) — 정제 배치 결과 버전인 refinement_version과는 다른 축. |
-| `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN(REQ-F-014 품질 게이트). 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
+| `processing_version` | `integer` | 아니오 | 이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전 — 정제 배치 결과 버전인 refinement_version과는 다른 축. |
+| `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
 | `quality_issues` | array of `string` | 아니오 | publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `refined_at` | `string` 또는 `null` | 아니오 | 정제 결과가 마지막으로 계산된 시각(UTC) |
-| `refined_from_content_hash` | `string` 또는 `null` | 아니오 | 이 정제 결과를 만든 raw content_hash(REQ-F-013) — 다음 배치가 재추출 여부 판단에 씀 |
+| `refined_from_content_hash` | `string` 또는 `null` | 아니오 | 이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀 |
 | `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
-| `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013) |
-| `regions` | array of `string` | 아니오 | 표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE) |
-| `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고. |
+| `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전 |
+| `regions` | array of `string` | 아니오 | 표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE) |
+| `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지. src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고. |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
 | `status` | `string` 또는 `null` | 아니오 | OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축 |
@@ -857,8 +857,8 @@ Update Policy Status
 | `by_category` | `object` | 예 | category 값별 문서 수(null/누락 문서는 제외) — 예: {'contest': 400, 'youth-policy': 300} |
 | `by_period_status` | `object` | 예 | period_status 값별 문서 수(null/누락 문서는 제외) — 예: {'ongoing': 900, 'expired': 50} |
 | `by_source` | `object` | 예 | source 값별 문서 수(null/누락 문서는 제외) — 예: {'linkareer': 200, 'bokjiro': 100} |
-| `merged_duplicates` | `integer` | 예 | REQ-F-012(교차 출처 자동 병합)로 다른 문서에 흡수된(merged_into가 채워진) 문서 수 |
-| `refinement_coverage` | `object` | 예 | REQ-F-008~013(2단계 데이터 정제) 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, refinement_confidence가 채워졌는지 기준으로 나눈다 |
+| `merged_duplicates` | `integer` | 예 | 교차 출처 자동 병합으로 다른 문서에 흡수된(merged_into가 채워진) 문서 수 |
+| `refinement_coverage` | `object` | 예 | AI 데이터 정제 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, refinement_confidence가 채워졌는지 기준으로 나눈다 |
 | `total_activities` | `integer` | 예 | common_activities 컬렉션 전체 문서 수 |
 
 ### `OrganizationInfo`
