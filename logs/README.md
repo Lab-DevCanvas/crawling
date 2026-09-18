@@ -59,3 +59,16 @@ CI/CD 워크플로와 로컬 자동 검사 도구를 다루는 [`ci-cd.md`](../d
 ## 2026-09-18 — v1.2 저장소 밖 참조 금지 규칙을 자동 검사와 연결
 
 "저장소 밖 문서를 인용하지 않는다"는 규칙이 선언으로만 있던 것을, 이제 `scripts/check_external_refs.py`가 CI에서 강제한다는 사실과 함께 적었다. 목차 표의 `data-refinement.md` 요약도 재편된 내용에 맞춰 갱신했다.
+
+## 2026-09-19 — v1.3 목차 정합성 복구 + logs 1:1 대응의 예외 명시
+
+`docs/` 전면 정비 작업의 일환:
+
+- 목차에서 `metrics.md`·`dashboard.md` 행을 지우고 통합 문서 `operations-api.md` 한 행으로 바꿨다.
+- 신설된 `limitations.md` 행을 추가했다.
+- "이력은 `logs/`에 있다" 절이 문서:로그 1:1 대응의 예외를 정확히 두 개(`logs/migration.md`,
+  `logs/opportunity-collector.md`)로 못박도록 고쳤다 — 기존 서술은 `migration.md`만 언급해
+  `opportunity-collector.md`가 규칙 위반처럼 보였다. 반대 방향(자동 생성 문서는 대응 로그를 두지
+  않는다)도 함께 적었다.
+- "최상위 진입점" 절의 `coding-standards.md` 설명이 "§2·§3은 이전됐다"는 과거 서사로 되어 있던 것을
+  현재 구조 설명으로 바꿨다.

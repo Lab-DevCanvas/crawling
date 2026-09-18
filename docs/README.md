@@ -1,9 +1,9 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 1.2 · 최종 갱신: 2026-09-18
+> 버전: 1.3 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
-> 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK)의 목차이자, 앞으로 문서를
-> 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
+> 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
+> 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
 > 있다 — 이 문서는 "어디에 무엇이 있는지"만 안내한다.
 
 ## 왜 이 문서들이 존재하는가
@@ -33,9 +33,9 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
 | [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
-| [`metrics.md`](./metrics.md) | 서비스 지표(KPI) 측정 API(`GET /metrics/summary`) — 카테고리/기간상태/출처별 건수, 정제 진행률, 중복 병합 건수 |
+| [`operations-api.md`](./operations-api.md) | 운영 조회 API 두 개(`GET /dashboard/sources`, `GET /metrics/summary`) — 왜 필요한가와 각 필드의 계산 근거 |
+| [`limitations.md`](./limitations.md) | 지금 못 하는 것과 그 이유(API 키·정제 배치·임베딩·인증·서버 주소), 코드에서 확인하는 법 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
-| [`dashboard.md`](./dashboard.md) | 운영 대시보드 API(`GET /dashboard/sources`) — 소스별 상태 집계 응답 구조 |
 
 과거 변경 이력(무엇을 언제 왜 바꿨는지)은 이 목차에 없다 — 아래 "이력은 `logs/`에 있다" 참고.
 
@@ -86,15 +86,19 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 저장소 루트의 [`../logs/`](../logs/)는 `docs/*.md` 각 문서의 변경 이력을 문서와 1:1 대응하는
 파일명으로 보관한다(예: `docs/deployment-gcp.md`의 이력은 `logs/deployment-gcp.md`) — "이
 문서가 왜 지금 이 모습인지", "예전엔 어떤 대안을 시도했다가 왜 뒤집었는지"가 궁금하면 거기를
-본다. `docs/*.md` 본문에는 이 내용을 넣지 않는다(위 규칙 2·3). 문서와 대응하지 않는 프로젝트
-전반의 이력(디렉토리 구조 마이그레이션 등)은 [`logs/migration.md`](../logs/migration.md)에 있다.
+본다. `docs/*.md` 본문에는 이 내용을 넣지 않는다(위 규칙 2·3).
+
+`logs/` 안에서 이 1:1 대응의 예외는 둘뿐이다 — 특정 문서가 아니라 프로젝트 전반에 걸친 이력을
+담는 [`logs/migration.md`](../logs/migration.md)(디렉토리 구조 재배치)와
+[`logs/opportunity-collector.md`](../logs/opportunity-collector.md)(기능 범위 판단). 대응 문서가
+없는 로그는 이 둘 외에 만들지 않는다. 반대 방향으로는, 스크립트가 통째로 재생성하는 문서
+(`api-reference.md`)는 사람이 고치지 않으므로 대응 로그를 두지 않는다.
 
 ## 최상위 진입점
 
 - [`../README.md`](../README.md) — 저장소 최상위 README. "표준 문서" 섹션에서 이 목차로 연결된다.
-- [`coding-standards.md`](./coding-standards.md) — 이 저장소 안에 있는 네이밍/에러처리/로깅/docstring
-  규칙(§1·§4~§8은 여전히 살아있는 규칙). §2·§3(디렉토리 구조, `BaseCollector`)는 이 `docs/` 문서
-  세트로 이전되어 더 구체화됐다 — 어긋나면 이 목차의 다른 문서 쪽이 최신이다.
+- [`coding-standards.md`](./coding-standards.md) — 계층을 가리지 않는 공통 규칙(네이밍, docstring,
+  의존성, 환경변수). 주제별로 더 깊은 규칙은 그 문서 §2~5 표가 전담 문서로 안내한다.
 
 > **저장소 밖 문서를 인용하지 않는다.** 이 저장소 바깥(로컬 전용 작업 관리 문서, 외부 협업
 > 도구 페이지 등)에 있는 파일은 저장소만 clone하는 다른 개발자/에이전트가 볼 수 없다. 이 `docs/`
