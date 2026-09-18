@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 1.3 · 최종 갱신: 2026-09-19
+> 버전: 2.0 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -23,9 +23,10 @@
 
 | 스텝 | 명령 | 잡는 것 |
 |---|---|---|
-| lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 남은 `print` |
+| lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print` |
+| 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
 | 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
-| 타입 | `mypy src/` | 타입이 붙은 코드끼리의 실제 불일치 |
+| 타입 | `mypy src/ scripts/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 5종 전부) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
@@ -102,8 +103,8 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 
 | 훅 | 대응하는 CI 스텝 |
 |---|---|
-| `ruff` / `ruff-format` | `ruff check .` |
-| `mypy` | `mypy src/` |
+| `ruff` / `ruff-format` | `ruff check .` / `ruff format --check .` |
+| `mypy` | `mypy src/ scripts/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
 | `layer-imports` | 레이어 import 방향 검사 |
 | `external-refs` | 저장소 밖 참조 검사 |
@@ -117,10 +118,11 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 ```bash
 ruff check .                  # lint
 ruff check --fix .            # 안전한 자동 수정(import 정렬 등)만 적용
-ruff format <파일>            # 포매팅(저장소 전체 일괄 적용은 하지 않는다 — 아래 참고)
+ruff format .                 # 포매팅 적용
+ruff format --check .         # 포매터 결과와 커밋된 코드가 같은지만 확인
 pytest                        # 테스트(설정은 pyproject.toml의 [tool.pytest.ini_options])
 pytest --cov=src --cov-report=term-missing   # 커버리지 실측
-mypy src/                     # 타입 검사
+mypy src/ scripts/            # 타입 검사(tests/는 대상 밖 — 근거는 pyproject.toml의 [tool.mypy] 주석)
 python scripts/check_router_schema_separation.py             # 라우터 규칙(CI가 켠 규칙 = 구현된 전부)
 python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
@@ -146,26 +148,10 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 각 규칙에는 통과 케이스와 위반 픽스처 테스트가 `tests/unit/test_check_router_schema_separation.py`,
 `tests/unit/test_external_refs.py`, `tests/unit/test_layer_imports.py`에 짝으로 붙어 있다.
 
-## 보류 중인 검사 (구현은 돼 있으나 CI에 연결하지 않음)
+## 줄 길이 규칙이 두 숫자인 이유
 
-현재 코드에 위반이 남아 있어 켜면 즉시 빨간불이 되는 검사들이다. 위반을 정리한 뒤 아래 방법으로
-켠다.
-
-| 검사 | 현재 위반 | 켜는 방법 |
-|---|---|---|
-| `ruff format --check` | 86개 파일 | `ci.yml`의 lint 스텝 뒤에 `ruff format --check .`를 추가한다. 켜기 전에 `ruff format .`로 한 번 일괄 포매팅하는 커밋이 필요하다 |
-| ruff `E501`(줄 길이) | 516곳 | `pyproject.toml`의 `[tool.ruff.lint] ignore`에서 `E501`을 뺀다 |
-| ruff `B904`(`raise ... from`) | 9곳(`src/collectors/job/`) | 같은 `ignore` 목록에서 `B904`를 뺀다 |
-
-위반 개수를 지금 다시 세려면 위 "직접 실행"의 각 명령을 그대로 돌리면 된다 — 이 표의 숫자가
-아니라 명령의 출력이 항상 최신 사실이다.
-
-레이어 import 방향 검사도 여기 있었으나, `src/core/services/`의 위반 7건을 Port 경유로 바꾸고
-DB 연결을 `src/infra/db.py`로 옮겨(배치 스크립트가 `src.api`를 import하지 않게) 위반을 0으로
-만든 뒤 CI와 pre-commit에 연결했다.
-
-라우터 규칙(`response_construction`·`responses_doc`)은 여기 있었으나, 라우터 5개를
-presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤 `DEFAULT_RULES`에 추가해 켰다.
-`typed_response`(타입 없는 반환/`response_model=` 누락 금지)도 같은 순서를 밟았다 — 마지막 위반이던
-`GET /raw/{source}/{native_id}`의 `-> dict`에 판별 유니온 응답 모델을 만들어준 뒤 켰다. 이제
-`scripts/checks/router_rules.py`가 구현한 규칙 5종 전부가 CI와 pre-commit에서 돈다.
+`pyproject.toml`에 길이 값이 둘 있다. 포매터의 `line-length = 100`은 **문자 수**로 코드를 접고,
+`[tool.ruff.lint.pycodestyle] max-line-length = 120`은 **표시폭**으로 센다(한글 등 동아시아 문자
+1자 = 2칸). 두 값을 같게 두면 포매터가 이미 정리한 줄이 한글 주석·docstring이라는 이유만으로
+E501에 걸린다. 그래서 "포매터가 접는 코드는 100자, 사람이 쓰는 줄은 표시폭 120칸"이 이 저장소의
+줄 길이 규칙이고, 둘 다 CI에서 강제된다.

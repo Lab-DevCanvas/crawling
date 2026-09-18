@@ -31,7 +31,7 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
   "organization": "...",                // 주최기관명
   "detail_url": "https://...",          // 상세페이지 링크
   "view_count": 38,                     // 조회수
-  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": "2026-08-19",         // 판정된 접수 시작일(ISO, recruitStartAt 기반)
   "period_end": "2026-09-14",           // 판정된 접수 마감일(ISO, recruitCloseAt 기반) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거
@@ -91,7 +91,9 @@ class LinkareerCollector(BaseCollector):
             None,
         )
         if activities_key is None:
-            raise RuntimeError("링커리어 공모전 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                "링커리어 공모전 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         nodes = apollo["ROOT_QUERY"][activities_key]["nodes"]
 
@@ -105,7 +107,9 @@ class LinkareerCollector(BaseCollector):
                 "activity_id": activity_id,
                 "title": activity.get("title"),
                 "organization": activity.get("organizationName"),
-                "detail_url": f"https://linkareer.com/activity/{activity_id}" if activity_id else None,
+                "detail_url": f"https://linkareer.com/activity/{activity_id}"
+                if activity_id
+                else None,
                 "view_count": activity.get("viewCount"),
             }
             item.update(period)

@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-19 — v2.3 dedup 키 규칙 서술 정정, 레거시 진입점 문단 삭제
+
+`NATIVE_ID_FALLBACK_ALLOWLIST`가 "규칙을 피해 가는 허용목록"으로 읽힌다는 지적이 있었다. 실제로는
+dedup 키를 정하는 규칙의 일부라서 이름을 `CONTENT_HASH_DEDUP_SOURCES`로 바꾸고, §5-6의 서술도
+"원본에 안정적인 고유 ID가 있으면 그 필드를, 없으면 내용 해시를 쓰고 후자인 소스는 이름을 적는
+것까지가 규칙"으로 다시 썼다. 루트 `main.py`가 삭제되면서 §6의 "레거시 진입점" 문단도 지웠다.
+
 ## 2026-09-18 — v2.1 수집 적재 흐름을 Port 경유 서술로 갱신
 
 §3 적재 흐름도에서 `store_collector_result(db, ...)`를 `store_collector_result(storage, ...)`로

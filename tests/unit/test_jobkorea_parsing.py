@@ -20,6 +20,7 @@ def _load_fixture(name: str) -> str:
 
 # ── 달력 ──────────────────────────────────────────────────────────
 
+
 def test_parse_calendar_extracts_start_entries_for_target_day():
     html = _load_fixture("jobkorea_calendar.html")
     entries = parser.parse_calendar(html, "26")
@@ -83,6 +84,7 @@ def test_parse_day_raises_on_missing_schedule_list():
 
 # ── 직무 코드 테이블 ──────────────────────────────────────────────
 
+
 def test_parse_classification_table_maps_code_to_name():
     raw_json = _load_fixture("jobkorea_classification.json")
     table = parser.parse_classification_table(raw_json)
@@ -93,9 +95,12 @@ def test_parse_classification_table_maps_code_to_name():
 
 # ── 상세페이지 ────────────────────────────────────────────────────
 
+
 def test_parse_detail_extracts_all_fields():
     html = _load_fixture("jobkorea_detail.html")
-    classification = parser.parse_classification_table(_load_fixture("jobkorea_classification.json"))
+    classification = parser.parse_classification_table(
+        _load_fixture("jobkorea_classification.json")
+    )
 
     result = parser.parse_detail(html, classification)
 

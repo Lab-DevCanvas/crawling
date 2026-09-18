@@ -28,13 +28,13 @@
 - `.github/workflows/deploy-gcp.yml` — 배포 스텝이 컨테이너에 넘기는 시크릿 목록에
   `ANTHROPIC_API_KEY`가 없다. 즉 키를 발급하더라도 배포 서버에 도달하려면 이 목록에 먼저 추가해야
   한다. (`MONGODB_URI` 등 다른 키는 GitHub Secrets에 정상 등재돼 있어 이 문제와 무관하다.)
-- `src/core/services/ai_client.py` — 이 키로 Anthropic 클라이언트를 만드는 유일한 지점이다.
+- `src/core/services/refinement/ai_client.py` — 이 키로 Anthropic 클라이언트를 만드는 유일한 지점이다.
 
 ### 데이터 정제 배치
 
 - `scripts/run_refinement.py` — 배치 진입점. 사람이 필요할 때 직접 실행하는 CLI이고, 스케줄러에
   걸려 있지 않다(`cron/crontab.example`에 이 스크립트가 없다 — 등록된 것은 수집 배치뿐이다).
-- `src/core/services/refinement_runner.py` — 실제 파이프라인. 각 단계가 무엇을 채우는지는
+- `src/core/services/refinement/refinement_runner.py` — 실제 파이프라인. 각 단계가 무엇을 채우는지는
   [`data-refinement.md`](./data-refinement.md)가 소유한다.
 - 파이프라인 전 단계가 AI 호출을 거치므로, 위 API 키 없이 돌릴 수 있는 것은 모킹된 단위
   테스트(`tests/unit/test_refinement_runner.py` 등)뿐이다.

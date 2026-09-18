@@ -26,11 +26,11 @@ from scripts.checks.router_rules import (  # noqa: E402 (sys.path 조정 후에 
     check_file,
 )
 
-try:  # Windows 기본 콘솔 코드페이지(cp949/gbk 등)에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-except (AttributeError, ValueError):
-    pass
+# Windows 기본 콘솔 코드페이지(cp949/gbk 등)에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        _reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TARGET = REPO_ROOT / "src" / "api" / "routers"
@@ -57,7 +57,9 @@ def _parse_argv(argv: list[str]) -> tuple[tuple[str, ...], list[Path]]:
 
     unknown = [rule for rule in rules if rule not in ALL_RULES]
     if unknown:
-        raise SystemExit(f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(ALL_RULES)})")
+        raise SystemExit(
+            f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(ALL_RULES)})"
+        )
     return (tuple(rules) if rules else DEFAULT_RULES), (targets or [DEFAULT_TARGET])
 
 

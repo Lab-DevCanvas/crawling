@@ -1,5 +1,5 @@
 """
-품질 게이트 — 구조화 추출(`src/core/services/structured_extraction.py`) 결과를 바탕으로 이
+품질 게이트 — 구조화 추출(`src/core/services/refinement/structured_extraction.py`) 결과를 바탕으로 이
 문서를 일반 사용자에게 노출할지(`publish_status`) 결정한다.
 
 판정 규칙:
@@ -39,7 +39,9 @@ class QualityGateResult:
     quality_issues: list[str] = field(default_factory=list)
 
 
-def evaluate_quality(*, confidence: float | None, threshold: float, no_text: bool) -> QualityGateResult:
+def evaluate_quality(
+    *, confidence: float | None, threshold: float, no_text: bool
+) -> QualityGateResult:
     """정제 결과 하나에 대해 `publish_status`/`quality_issues`를 판정한다.
 
     `no_text`가 `confidence`보다 먼저 검사된다 — 원문 자체가 없으면(`skipped_reason="no_text"`)

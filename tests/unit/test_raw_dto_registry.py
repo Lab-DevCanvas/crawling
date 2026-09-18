@@ -15,7 +15,7 @@ from dataclasses import is_dataclass
 
 import pytest
 
-from src.collectors.registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
+from src.collectors.registry import CONTENT_HASH_DEDUP_SOURCES, SOURCE_REGISTRY, _build_registry
 from src.core.types.persistence.raw import RAW_DTO_MAP
 
 
@@ -34,17 +34,17 @@ def test_missing_dto_raises_clear_error():
         reg._NATIVE_ID_FIELDS.update(original)
 
 
-def test_every_source_has_native_id_or_is_on_the_fallback_allowlist():
-    """native_id_field가 None인 소스는 title+detail_url 해시로 폴백한다(의도적 설계일 수 있음).
-    하지만 신규 collector 추가 시 이 필드 등록을 깜빡한 경우도 조용히 통과해버리므로, "의도적으로
-    폴백을 쓰기로 확정한 소스"는 NATIVE_ID_FALLBACK_ALLOWLIST에 명시하게 강제한다 — 허용목록에
-    없는데 native_id_field가 비어있으면 이 테스트가 실패해 등록 누락을 드러낸다."""
+def test_every_source_declares_its_dedup_key():
+    """dedup 키 규칙: 원본에 고유 ID가 있으면 그 필드를, 없으면 내용 해시를 쓴다. 내용 해시를 쓰는
+    소스는 CONTENT_HASH_DEDUP_SOURCES에 이름이 있어야 한다 — native_id_field가 비어 있다는 사실만
+    으로는 "원본에 ID가 없다"와 "등록을 빠뜨렸다"를 구분할 수 없기 때문이다."""
     for name, spec in SOURCE_REGISTRY.items():
         if spec.native_id_field is None:
-            assert name in NATIVE_ID_FALLBACK_ALLOWLIST, (
-                f"'{name}'의 native_id_field가 비어있는데 NATIVE_ID_FALLBACK_ALLOWLIST에 없다 — "
-                f"해시 dedup 폴백을 의도한 것이라면 src/collectors/registry.py의 허용목록에 이유와 함께 "
-                f"추가하고, 등록을 깜빡한 것이라면 _NATIVE_ID_FIELDS에 실제 고유 ID 필드를 채워라."
+            assert name in CONTENT_HASH_DEDUP_SOURCES, (
+                f"'{name}'의 native_id_field가 비어있는데 CONTENT_HASH_DEDUP_SOURCES에 없다 — "
+                f"원본에 고유 ID가 없어 내용 해시로 dedup하는 소스라면 src/collectors/registry.py의 "
+                f"그 집합에 이유와 함께 추가하고, 등록을 빠뜨린 것이라면 _NATIVE_ID_FIELDS에 실제 "
+                f"고유 ID 필드를 채워라."
             )
 
 

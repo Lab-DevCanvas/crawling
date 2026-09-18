@@ -35,15 +35,14 @@
   "title": "...",                       // 공모전 제목
   "recruit_period": "2026-04-23 ~ 2026-05-24",  // 목록 카드에 표시된 모집기간 원문(시작~종료를 한 문자열로 표기)
   "host": "...",                        // 주최기관명
-  "detail_url": "https://...",          // 상세페이지 링크 — 공공데이터포털이 아니라 주최기관마다 다른 외부 사이트로 연결됨(상세 확장 보류 이유, 위 docstring 참고)
-  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고. expired인 항목은 저장에서 아예 제외되므로 실제 저장 데이터에는 나타나지 않음
+  "detail_url": "https://...",          // 상세페이지 링크 — 주최기관마다 다른 외부 사이트(보류 이유는 위 docstring)
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고(expired는 저장 제외)
   "period_start": "2026-04-23",         // recruit_period 파싱 결과 시작일(ISO)
   "period_end": "2026-05-24",           // recruit_period 파싱 결과 종료일(ISO) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거
   "raw_period_text": "2026-04-23 ~ 2026-05-24"  // 판정 근거가 된 원본 텍스트(recruit_period와 동일)
 }
 """
-
 
 from bs4 import BeautifulSoup
 
@@ -68,7 +67,9 @@ class DataGoKrCollector(BaseCollector):
         soup = BeautifulSoup(html, "html.parser")
         cards = soup.find_all("div", class_="item")
         if not cards:
-            raise RuntimeError("공공데이터포털 공모전 카드(.item)를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                "공공데이터포털 공모전 카드(.item)를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         items = []
         for card in cards:
@@ -83,10 +84,14 @@ class DataGoKrCollector(BaseCollector):
 
             host_strong = host_el.find("strong") if host_el else None
             host = host_strong.get_text(strip=True) if host_strong else None
-            recruit_period = date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
+            recruit_period = (
+                date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
+            )
 
             start, end = parse_period_range_text(recruit_period)
-            period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=recruit_period)
+            period = judge_period(
+                start=start, end=end, today=today_kst(), raw_period_text=recruit_period
+            )
 
             href = title_el.get("href") if title_el else None
 

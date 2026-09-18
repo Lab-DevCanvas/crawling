@@ -44,7 +44,9 @@ def test_upsert_rejects_invalid_collection_type(client):
 def test_update_existing_source(client):
     """완료 조건: 등록한 소스를 수정할 수 있다."""
     client.put("/source-configs/youthcenter", json=SAMPLE_API_SOURCE)
-    updated = client.put("/source-configs/youthcenter", json={**SAMPLE_API_SOURCE, "rate_limit": 2.0})
+    updated = client.put(
+        "/source-configs/youthcenter", json={**SAMPLE_API_SOURCE, "rate_limit": 2.0}
+    )
     assert updated.json()["rate_limit"] == 2.0
 
 

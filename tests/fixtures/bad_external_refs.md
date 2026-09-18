@@ -27,6 +27,6 @@ GraphNode의 워크플로와 동일한 관례를 따른다.
 
 `docs/layer-responsibilities.md`의 하드 규칙을 따른다.
 
-허용값의 유일 진실은 `src/core/services/categorization.py`의 `CATEGORY_CHOICES`다.
+허용값의 유일 진실은 `src/core/services/refinement/categorization.py`의 `CATEGORY_CHOICES`다.
 
 변경 이력은 `logs/architecture.md`에 있다.

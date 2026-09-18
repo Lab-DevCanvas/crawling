@@ -13,24 +13,29 @@ extend-exclude = [".claude", "sdk"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "T20"]
 ignore = [
-    # 한글 주석/docstring이 많아 ruff의 표시폭(동아시아 문자 2칸) 기준으로는 516곳이 걸린다.
-    # 전부 고치려면 대규모 재줄바꿈이 필요하므로 지금은 끄고, line-length=100은 포매터 기준으로만 쓴다.
-    "E501",
-    # FastAPI의 표준 패턴 `def f(db = Depends(get_db), q: str = Query(...))`가 전부 걸린다 — 의도된 사용이다.
+    # FastAPI의 표준 패턴 `def f(db = Depends(get_db), q: str = Query(...))`는 이 저장소에서
+    # 의도한 라우터 시그니처 작성법이다(docs/layer-responsibilities.md) — 규칙 대상이 아니다.
     "B008",
-    # `except` 안의 raise에 `from` 체인 누락(src/collectors/job/*.py 9곳). 예외 메시지 계약을
-    # 검증하는 테스트가 걸려 있어 일괄 수정이 위험하므로 보류한다.
-    "B904",
 ]
 
+# 줄 길이 규칙은 두 기준으로 나뉜다.
+# - 포매터(`line-length = 100`)는 **문자 수**로 코드를 접는다.
+# - E501은 **표시폭**으로 센다(한글 등 동아시아 문자 1자 = 2칸). 같은 100을 적용하면 포매터가
+#   이미 정리한 줄까지 한글 주석·docstring이라는 이유만으로 걸린다.
+# 그래서 사람이 쓰는 줄의 상한은 표시폭 120칸으로 둔다 — 포매터가 접는 코드는 100자 안이고,
+# 주석·docstring은 가로 스크롤 없이 읽히는 폭을 넘지 않는다.
+[tool.ruff.lint.pycodestyle]
+max-line-length = 120
+
+# 아래는 규칙의 적용 범위 정의다(유예가 아니다) — 해당 계층의 표준 출력 방식이 stdout이라
+# `T20`(print 금지)이 그 계층에는 성립하지 않는다.
 [tool.ruff.lint.per-file-ignores]
-# collector는 진행 상황을 print로 찍는 것이 이 저장소의 표준 로깅 방식이다(docs/error-handling-and-logging.md).
+# 수집 계층의 로깅 방식은 stdout 진행 출력이다(docs/error-handling-and-logging.md).
 "src/collectors/**" = ["T20"]
-# collector 실행 오케스트레이터 — 위와 같은 수집 진행 로깅이다.
-"src/core/services/crawl_runner.py" = ["T20"]
+# collector 실행 오케스트레이터 — 위와 같은 수집 진행 출력이다.
+"src/core/services/collection/crawl_runner.py" = ["T20"]
 # 사람이 터미널에서 직접 돌리는 실행 스크립트 — 출력 자체가 결과물이다.
 "scripts/**" = ["T20"]
-"main.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "scripts", "tests"]
@@ -72,4 +77,12 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 no_implicit_optional = true
 disallow_untyped_defs = false
-exclude = ["^tests/", "^scripts/", "^main\\.py$"]
+# `scripts/`에는 `__init__.py`가 없고 `scripts/checks/`에만 있다 — 저장소 루트를 패키지 기준점으로
+# 고정해야 `scripts/checks/*.py`가 `checks.*`와 `scripts.checks.*` 두 이름으로 잡히지 않는다.
+mypy_path = "."
+explicit_package_bases = true
+# 타입 검사 대상은 "다른 코드가 호출하는 구현"이다. `tests/`는 그 구현을 밖에서 호출해 동작을
+# 고정하는 코드라 대상이 아니다 — 픽스처가 일부러 부분 구현 더블을 넘기는 것이 정상이고, 그
+# 불일치를 타입 오류로 보고하면 테스트가 하려는 일을 방해한다. 실행·배포 검증 코드(`scripts/`)는
+# 서버에서 실제로 도는 구현이므로 대상에 포함한다.
+exclude = ["^tests/"]

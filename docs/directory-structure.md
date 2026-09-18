@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.5 · 최종 갱신: 2026-09-19
+> 버전: 1.6 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -49,9 +49,9 @@
 │   │   ├── errors/                #   예외 → HTTP 에러 응답 변환(예외 정의는 src/shared/errors/)
 │   │   │   ├── problem_details.py #     RFC 9457 Problem Details 응답 조립
 │   │   │   └── handlers.py        #     main.py에 등록하는 예외 핸들러
-│   │   ├── core/                  #   API 서버 프로세스의 기반 설비(설정은 src/shared/config, DB 연결은 src/infra/db.py)
-│   │   │   ├── logging.py         #   로깅 전역 구성
-│   │   │   └── correlation.py     #   요청 상관관계 ID 미들웨어
+│   │   ├── logging_setup.py       #   앱 기동 시 1회 호출하는 로깅 전역 구성
+│   │   ├── middleware/            #   모든 요청이 지나가는 미들웨어(main.py가 등록)
+│   │   │   └── correlation.py     #     요청 상관관계 ID 생성 + 읽기 헬퍼
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
 │   │   │   ├── activities.py       #   /activities — 목록·검색·상세·품질 검토 큐·publish_status 변경
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
@@ -91,19 +91,21 @@
 │   │   │       ├── keyword_search.py   #   키워드 검색 대상 필드·가중치(유일 진실) — 텍스트 인덱스 정의와 폴백 쿼리가 함께 읽는다
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
-│   │   ├── services/                #   수집 오케스트레이션·정규화 + 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거 등) — docs/data-refinement.md
-│   │   │   ├── crawl_runner.py      #   collector 실행+적재 오케스트레이션(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
-│   │   │   ├── normalize.py         #   collector 결과 → common_activities 공통 스키마 정규화 매핑
-│   │   │   ├── ai_client.py
-│   │   │   ├── categorization.py
-│   │   │   ├── dedup.py
-│   │   │   ├── eligibility.py
-│   │   │   ├── normalization.py
-│   │   │   ├── quality_gate.py
-│   │   │   ├── refinement_runner.py
-│   │   │   ├── structured_extraction.py
-│   │   │   ├── text_extraction.py
-│   │   │   └── versioning.py
+│   │   ├── services/                #   배치성 도메인 로직 — 성격이 다른 두 갈래를 하위 패키지로 나눈다
+│   │   │   ├── collection/          #   수집 오케스트레이션
+│   │   │   │   ├── crawl_runner.py  #     collector 실행+적재(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
+│   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
+│   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
+│   │   │       ├── text_extraction.py
+│   │   │       ├── ai_client.py
+│   │   │       ├── structured_extraction.py
+│   │   │       ├── value_normalization.py  # 추출값(지역·금액)의 표준화 — 수집 단계 매핑과 다른 일이다
+│   │   │       ├── categorization.py
+│   │   │       ├── eligibility.py
+│   │   │       ├── dedup.py
+│   │   │       ├── quality_gate.py
+│   │   │       ├── versioning.py
+│   │   │       └── refinement_runner.py
 │   │   └── ports/                   #   repository·저장 동작의 추상 인터페이스(typing.Protocol) — 상위 계층이
 │   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
 │   │       ├── activity_repository.py           # ActivityRepositoryPort
@@ -144,7 +146,7 @@
 │           ├── raw_source_enum.py  #     RawSource Enum — scripts/gen_source_enum.py
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── scripts/
-│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/crawl_runner.py)
+│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
 │   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/저장소 밖 참조/레이어 import)
@@ -167,8 +169,7 @@
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
 ├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
-├── res/                            # 루트 main.py가 남기는 날짜별 결과 JSON(레거시 출력 경로)
-├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §6 참고)
+├── res/                            # COLLECTOR_SAVE_LOCAL_JSON=1일 때 collector가 남기는 날짜별 원본 JSON
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
 ├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
 ├── pyproject.toml                  # 도구 설정 단일 파일(ruff/pytest/coverage/mypy) — docs/ci-cd.md 참고
@@ -221,7 +222,7 @@
 
 collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
 실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 `src/` 아래 어떤 모듈도
-`sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`와 루트 `main.py`처럼 `python
+`sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`처럼 `python
 <파일경로>`로 직접 실행되는 스크립트에만 있다). 실행 본문은 각 패키지의
 `__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
 ([`collector-integration.md`](./collector-integration.md) §3). API 서버도 같은 이유로 저장소 루트에서

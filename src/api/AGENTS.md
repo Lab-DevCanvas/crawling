@@ -1,6 +1,6 @@
 # `src/api/` — FastAPI 서버 계층
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 1.1 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md), 레이어별 책임의 상세 정의는
 > [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 갖는다.
@@ -11,7 +11,8 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 한다. 요청은 `routers → services → src/core/ports/의 Protocol`로 내려가고, 응답은
 `presenters → routers`로 올라온다. 구체 repository를 실제로 만드는 곳은 `deps.py` 하나뿐이고,
 서비스는 자기가 무엇에 연결됐는지 모른다. `main.py`는 앱 구성(미들웨어·라우터·예외 핸들러 등록)만
-담당한다.
+담당하고, 그때 쓰는 기반 설비는 `logging_setup.py`(기동 시 1회 로깅 구성)와 `middleware/`(모든
+요청이 지나가는 처리)에 있다.
 
 ## 이 폴더에서 절대 하지 말 것
 

@@ -38,7 +38,9 @@ def test_list_review_queue_only_returns_review_required(service):
     repo = service._repository
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
     opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
-    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+    repo.apply_publish_status(
+        opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
 
     other = dict(SAMPLE_ACTIVITY)
     other["source_native_id"] = "99999"
@@ -61,12 +63,16 @@ def test_list_review_queue_enforces_max_page_size(service):
         doc["source_native_id"] = str(i)
         repo.upsert_one(doc)
         opportunity_id = f"{doc['source']}:{doc['source_native_id']}"
-        repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+        repo.apply_publish_status(
+            opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+        )
 
     docs, total = service.list_review_queue(page=1, page_size=1000)
 
     assert total == 3
-    assert len(docs) == 3  # 문서가 100건 미만이라 상한에 걸리지 않음 — page_size 자체가 잘렸는지는 서비스 로직으로 보장
+    assert (
+        len(docs) == 3
+    )  # 문서가 100건 미만이라 상한에 걸리지 않음 — page_size 자체가 잘렸는지는 서비스 로직으로 보장
 
 
 def test_set_publish_status_updates_and_returns_document(service):

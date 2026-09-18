@@ -1,5 +1,5 @@
 """
-collector 실행 도메인 예외 — `src/core/services/crawl_runner.py`가 실행 시점에 던지고,
+collector 실행 도메인 예외 — `src/core/services/collection/crawl_runner.py`가 실행 시점에 던지고,
 `CrawlJobService.create_job()`(`src/api/services/crawl_job_service.py`)이 작업 생성 시점의 사전
 검증에서도 같은 예외를 던진다.
 

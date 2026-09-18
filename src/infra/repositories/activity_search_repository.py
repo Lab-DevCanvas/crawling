@@ -87,7 +87,9 @@ class ActivitySearchRepository:
             logger.warning("$text 검색 실패, 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e)
             regex_query = build_regex_query(base_query, keyword)
             total = self._collection.count_documents(regex_query)
-            cursor = self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
+            cursor = (
+                self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
+            )
             return list(cursor), total
 
     def find_many_cursor(
@@ -168,5 +170,7 @@ class ActivitySearchRepository:
             self._collection.find_one(text_query)  # $text 지원 여부를 가볍게 프로브
             return text_query
         except Exception as e:  # noqa: BLE001 — 오프셋 경로와 동일한 방어(미지원 드라이버 + 인덱스 부재)
-            logger.warning("$text 검색 실패(cursor 경로), 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e)
+            logger.warning(
+                "$text 검색 실패(cursor 경로), 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e
+            )
             return build_regex_query(base_query, keyword)

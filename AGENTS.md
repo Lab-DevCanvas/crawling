@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 1.1 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -12,8 +12,8 @@
 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 11개 소스에서 모아 MongoDB에 저장하고, FastAPI로
 조회 API를 제공하는 단일 저장소(모노레포)다. 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
 `src/collectors/`의 수집기가 사이트/OpenAPI에서 원본을 가져오고(collector 자신은 MongoDB를 모른다),
-`src/core/services/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
-`common_activities`에 적재하며, `src/core/services/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
+`src/core/services/collection/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
+`common_activities`에 적재하며, `src/core/services/refinement/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
 병합을 채우고, `src/api/`의 FastAPI 서버가 그 결과를 조회/운영 API로 노출한다. 수집 배치는 배포 서버
 OS cron이, 정제 배치는 사람이 수동으로 실행한다.
 
@@ -35,9 +35,10 @@ python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(�
 
 # 검증 — CI(.github/workflows/ci.yml)가 도는 것과 같은 순서
 python -m ruff check .
+python -m ruff format --check .
 python -m pytest -q
 python -m pytest -q --cov=src --cov-report=term-missing --cov-fail-under=84
-python -m mypy src/
+python -m mypy src/ scripts/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(CI가 켠 규칙)
 python scripts/check_router_schema_separation.py --all-rules # 구현된 전체 규칙
 python scripts/check_layer_imports.py                        # 레이어 import 방향

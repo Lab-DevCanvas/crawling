@@ -42,7 +42,14 @@ def main() -> None:
     ensure_indexes()  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
 
     info = db["common_activities"].index_information()
-    search_index_names = ("idx_text_search", "idx_category", "idx_regions", "idx_period_status", "idx_period_range", "idx_publish_status")
+    search_index_names = (
+        "idx_text_search",
+        "idx_category",
+        "idx_regions",
+        "idx_period_status",
+        "idx_period_range",
+        "idx_publish_status",
+    )
     print("[reindex_search] common_activities 인덱스 재생성 완료:")
     for name in search_index_names:
         status = "OK" if name in info else "MISSING"

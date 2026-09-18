@@ -1,8 +1,8 @@
 """
-값 정규화(src/core/services/normalization.py) 테스트 — 해피/엣지 케이스.
+값 정규화(src/core/services/refinement/value_normalization.py) 테스트 — 해피/엣지 케이스.
 """
 
-from src.core.services.normalization import normalize_regions, parse_krw_amount
+from src.core.services.refinement.value_normalization import normalize_regions, parse_krw_amount
 
 # ── normalize_regions ────────────────────────────────────────────────────
 
@@ -12,7 +12,7 @@ def test_exact_and_variant_names_map_to_the_same_code():
 
 
 def test_substring_matching_handles_suffixed_candidates():
-    """"경기도 일원", "서울 전역"처럼 접미사가 붙은 후보도 인식해야 한다."""
+    """ "경기도 일원", "서울 전역"처럼 접미사가 붙은 후보도 인식해야 한다."""
     assert normalize_regions(["경기도 일원", "서울 전역"]) == ["GYEONGGI", "SEOUL"]
 
 
@@ -37,7 +37,7 @@ def test_empty_input_returns_empty_list():
 
 
 def test_longer_alias_is_preferred_over_shorter_substring():
-    """"서울특별시"가 "서울"보다 먼저 매칭돼야 한다(둘 다 SEOUL로 가므로 결과는 같지만, 이 순서가
+    """ "서울특별시"가 "서울"보다 먼저 매칭돼야 한다(둘 다 SEOUL로 가므로 결과는 같지만, 이 순서가
     깨지면 예를 들어 "강원특별자치도" 같은 표기가 다른 코드로 잘못 갈 수 있다 — 회귀 방지용)."""
     assert normalize_regions(["강원특별자치도"]) == ["GANGWON"]
 

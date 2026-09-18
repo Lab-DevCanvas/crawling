@@ -22,10 +22,11 @@ import json
 import sys
 from pathlib import Path
 
-try:  # Windows 기본 콘솔 코드페이지(cp949/gbk 등)에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
-    sys.stdout.reconfigure(encoding="utf-8")
-except (AttributeError, ValueError):
-    pass
+# Windows 기본 콘솔 코드페이지(cp949/gbk 등)에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        _reconfigure(encoding="utf-8")
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
@@ -42,8 +43,12 @@ def generate_spec() -> dict:
 
 def main() -> None:
     spec = generate_spec()
-    OPENAPI_SPEC_PATH.write_text(json.dumps(spec, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"[gen_openapi_spec] {OPENAPI_SPEC_PATH} 재생성 완료 ({len(spec.get('paths', {}))}개 경로)")
+    OPENAPI_SPEC_PATH.write_text(
+        json.dumps(spec, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(
+        f"[gen_openapi_spec] {OPENAPI_SPEC_PATH} 재생성 완료 ({len(spec.get('paths', {}))}개 경로)"
+    )
 
 
 if __name__ == "__main__":

@@ -23,9 +23,23 @@ API_URL = "https://api-enricher.saramin.co.kr/calendar/recruits/schedule"
 
 # 사람인 달력 화면의 기본 필터값 — 전국 17개 시도, 산업 10종, 기업규모 기본값, 직군 기본값.
 DEFAULT_AREAS = [
-    "101000", "102000", "104000", "105000", "106000", "107000",
-    "108000", "109000", "110000", "111000", "112000", "113000",
-    "114000", "115000", "116000", "117000", "118000",
+    "101000",
+    "102000",
+    "104000",
+    "105000",
+    "106000",
+    "107000",
+    "108000",
+    "109000",
+    "110000",
+    "111000",
+    "112000",
+    "113000",
+    "114000",
+    "115000",
+    "116000",
+    "117000",
+    "118000",
 ]
 DEFAULT_INDUSTRIES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
 DEFAULT_COMPANY_TYPE = "scale001"
@@ -56,10 +70,10 @@ def fetch_calendar_raw(month_str: str) -> str:
 
     try:
         resp = collector_http.get(API_URL, source=SOURCE, params=params, headers=HEADERS)
-    except httpx.TimeoutException:
-        raise RuntimeError("요청 타임아웃")
+    except httpx.TimeoutException as e:
+        raise RuntimeError("요청 타임아웃") from e
     except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}")
+        raise RuntimeError(f"HTTP 요청 실패: {e}") from e
 
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} 응답")

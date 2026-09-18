@@ -28,7 +28,9 @@ from src.core.types.persistence.common_activity import (
 )
 
 
-def should_skip_refinement(*, refined_from_content_hash: str | None, current_content_hash: str | None) -> bool:
+def should_skip_refinement(
+    *, refined_from_content_hash: str | None, current_content_hash: str | None
+) -> bool:
     """둘 다 값이 있고 같으면(raw가 마지막 정제 이후 안 바뀌었으면) 건너뛴다. 어느 한쪽이라도
     `None`이면(최초 정제거나, raw에 아직 content_hash가 없는 경우) 항상 정제를 시도한다 —
     "모르면 하던 대로"가 안전한 기본값이다(0단계 `SourceConfigRepository.is_enabled()`와 같은
@@ -66,7 +68,10 @@ def _eligibility_signature(rule: EligibilityRule | None) -> tuple:
     # 그룹 내부 조건 순서, 그룹 자체 순서 둘 다 의미가 없다(그룹 간은 AND, 그룹 내부는 OR —
     # 둘 다 순서 불변 연산) — 안쪽부터 바깥쪽까지 전부 정렬해서 비교한다.
     groups_sig = _sorted_by_repr(
-        [_sorted_by_repr([_condition_signature(c) for c in group.conditions]) for group in rule.groups]
+        [
+            _sorted_by_repr([_condition_signature(c) for c in group.conditions])
+            for group in rule.groups
+        ]
     )
     return (groups_sig, _sorted_by_repr(list(rule.manual_checks)))
 

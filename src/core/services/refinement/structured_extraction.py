@@ -3,7 +3,7 @@ AI 구조화 필드 추출 — raw 문서에서 `text_extraction.py`가 뽑은 �
 application/eligibility(서술)/benefits/regions/tags/status를 Claude API로 구조화한다.
 
 자격조건(`eligibility_description`)은 이 단계에서는 아직 자연어 서술로만 뽑는다 — 규칙 트리
-(`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/eligibility.py`의 몫이다(그 설명
+(`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/refinement/eligibility.py`의 몫이다(그 설명
 참고). 이 모듈은 그 서술을 다음 단계에 넘길 수 있도록 `ExtractionResult.eligibility_description`에
 담아 반환하지만, `CommonActivity`에는 아직 이 필드를 영구 저장하지 않는다(`eligibility.py`가 rule_json으로
 변환해 저장할 때 함께 정리).
@@ -17,9 +17,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient
-from src.core.services.normalization import normalize_regions, parse_krw_amount
-from src.core.services.text_extraction import extract_raw_text
+from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.services.refinement.text_extraction import extract_raw_text
+from src.core.services.refinement.value_normalization import normalize_regions, parse_krw_amount
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -54,15 +54,24 @@ _INPUT_SCHEMA: dict = {
             "required": ["name", "evidence"],
             "properties": {
                 "name": {"type": ["string", "null"], "description": "주관기관명"},
-                "evidence": {"type": ["string", "null"], "description": "원문에서 이 값의 근거가 된 문장"},
+                "evidence": {
+                    "type": ["string", "null"],
+                    "description": "원문에서 이 값의 근거가 된 문장",
+                },
             },
         },
         "application": {
             "type": ["object", "null"],
             "required": ["start_date", "deadline", "url", "evidence"],
             "properties": {
-                "start_date": {"type": ["string", "null"], "description": "지원 시작일, ISO 8601(YYYY-MM-DD)"},
-                "deadline": {"type": ["string", "null"], "description": "지원 마감일, ISO 8601(YYYY-MM-DD)"},
+                "start_date": {
+                    "type": ["string", "null"],
+                    "description": "지원 시작일, ISO 8601(YYYY-MM-DD)",
+                },
+                "deadline": {
+                    "type": ["string", "null"],
+                    "description": "지원 마감일, ISO 8601(YYYY-MM-DD)",
+                },
                 "url": {"type": ["string", "null"], "description": "실제 지원 페이지 URL"},
                 "evidence": {"type": ["string", "null"]},
             },
@@ -77,14 +86,25 @@ _INPUT_SCHEMA: dict = {
                 "type": "object",
                 "required": ["type", "amount", "evidence"],
                 "properties": {
-                    "type": {"type": ["string", "null"], "description": "혜택 종류(예: '상금', '수료증')"},
+                    "type": {
+                        "type": ["string", "null"],
+                        "description": "혜택 종류(예: '상금', '수료증')",
+                    },
                     "amount": {"type": ["string", "null"], "description": "금액/규모 원문"},
                     "evidence": {"type": ["string", "null"]},
                 },
             },
         },
-        "regions": {"type": "array", "items": {"type": "string"}, "description": "정규화 전 원문 지역 후보"},
-        "tags": {"type": "array", "items": {"type": "string"}, "description": "검색용 태그(중복 제거는 호출부가 함)"},
+        "regions": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "정규화 전 원문 지역 후보",
+        },
+        "tags": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "검색용 태그(중복 제거는 호출부가 함)",
+        },
         "status": {
             "type": "string",
             "enum": ["OPEN", "CLOSED", "CANCELLED", "UNKNOWN"],
@@ -132,7 +152,7 @@ def _has_evidence(evidence: object) -> bool:
 
 
 def _evidence_completeness_cap(data: dict) -> float:
-    """"근거 없는 확정 금지" 원칙을 코드로 강제한다 — 값이 채워졌는데 evidence가 비어 있는
+    """ "근거 없는 확정 금지" 원칙을 코드로 강제한다 — 값이 채워졌는데 evidence가 비어 있는
     필드가 하나라도 있으면 전체 confidence 상한을 낮춘다(모델이 스스로 보고한 confidence를
     무조건 믿지 않는다). 값 자체가 없으면(None) 애초에 근거가 필요 없으니 감점하지 않는다.
 
@@ -143,19 +163,27 @@ def _evidence_completeness_cap(data: dict) -> float:
     강제하면 모델이 억지로 아무 문장이나 인용하게 만들 위험이 있다. `status`는 품질 게이트
     품질 게이트와 직결되는 값이라 향후 실측 정확도가 낮게 나오면 재검토 대상이다."""
     organization = data.get("organization")
-    if isinstance(organization, dict) and organization.get("name") and not _has_evidence(organization.get("evidence")):
+    if (
+        isinstance(organization, dict)
+        and organization.get("name")
+        and not _has_evidence(organization.get("evidence"))
+    ):
         return 0.4
 
     application = data.get("application")
     if isinstance(application, dict):
-        has_value = application.get("start_date") or application.get("deadline") or application.get("url")
+        has_value = (
+            application.get("start_date") or application.get("deadline") or application.get("url")
+        )
         if has_value and not _has_evidence(application.get("evidence")):
             return 0.4
 
     for benefit in data.get("benefits") or []:
         if not isinstance(benefit, dict):
             continue
-        if (benefit.get("type") or benefit.get("amount")) and not _has_evidence(benefit.get("evidence")):
+        if (benefit.get("type") or benefit.get("amount")) and not _has_evidence(
+            benefit.get("evidence")
+        ):
             return 0.4
 
     return 1.0
@@ -173,13 +201,16 @@ def _safe_application(data: dict) -> ApplicationInfo | None:
     if not isinstance(app, dict):
         return None
     return ApplicationInfo(
-        start_date=app.get("start_date"), deadline=app.get("deadline"), url=app.get("url"), evidence=app.get("evidence")
+        start_date=app.get("start_date"),
+        deadline=app.get("deadline"),
+        url=app.get("url"),
+        evidence=app.get("evidence"),
     )
 
 
 def _safe_benefits(data: dict) -> list[BenefitItem]:
     # amount_krw는 모델에게 계산시키지 않는다 — 산술은 결정론적 코드가 하는 게 안전하고 재현
-    # 가능하다(src/core/services/normalization.py 참고). amount 원문은 그대로 둔다.
+    # 가능하다(src/core/services/refinement/value_normalization.py 참고). amount 원문은 그대로 둔다.
     benefits = []
     for b in data.get("benefits") or []:
         if not isinstance(b, dict):

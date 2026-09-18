@@ -1,5 +1,5 @@
 """
-자격 구조화 — `src/core/services/structured_extraction.py`가 뽑은 `eligibility_description`
+자격 구조화 — `src/core/services/refinement/structured_extraction.py`가 뽑은 `eligibility_description`
 (자연어 서술)을 규칙 트리(`EligibilityRule`)로 구조화한다. 지원하는 조건 유형은 age/region/
 education/employment/income/date 6종이고, 그 목록의 유일 진실은 이 파일의 `_TASK_INSTRUCTIONS`와
 `src/core/types/persistence/common_activity.py`의 `EligibilityCondition.field` 설명이다.
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient
+from src.core.services.refinement.ai_client import RefinementAIClient
 from src.core.types.persistence.common_activity import (
     EligibilityCondition,
     EligibilityRule,
@@ -42,7 +42,8 @@ _TOOL_NAME = "structure_eligibility"
 
 _TASK_INSTRUCTIONS = (
     "너는 자격조건 서술을 규칙으로 구조화하는 변환기다. 조건은 6종 유형 중 하나여야 한다: "
-    + ", ".join(ELIGIBILITY_FIELDS) + ". 각 조건은 연산자(IN=허용 목록, BETWEEN=[최소,최대], "
+    + ", ".join(ELIGIBILITY_FIELDS)
+    + ". 각 조건은 연산자(IN=허용 목록, BETWEEN=[최소,최대], "
     "EQ=단일값)와 근거 문장을 가진다. 자동으로 규칙화할 수 없는 조건(예: '심사위원 재량', "
     "'추가 서류 제출 시 우대')은 규칙으로 만들지 말고 manual_checks에 원문 그대로 남겨라 — "
     "억지로 규칙을 지어내지 마라. 그룹 안의 조건들은 OR, 그룹 사이는 AND로 해석된다(이 구조는 "
@@ -108,7 +109,9 @@ def _safe_condition(raw: object) -> EligibilityCondition | None:
     evidence = raw.get("evidence")
     if not isinstance(evidence, str):
         evidence = None
-    return EligibilityCondition(field=field_name, operator=operator, value=value, negate=negate, evidence=evidence)
+    return EligibilityCondition(
+        field=field_name, operator=operator, value=value, negate=negate, evidence=evidence
+    )
 
 
 def _safe_groups(raw_groups: object) -> list[EligibilityRuleGroup]:
@@ -116,14 +119,18 @@ def _safe_groups(raw_groups: object) -> list[EligibilityRuleGroup]:
     for raw_group in raw_groups if isinstance(raw_groups, list) else []:
         if not isinstance(raw_group, dict):
             continue
-        conditions = [c for c in (_safe_condition(rc) for rc in raw_group.get("conditions") or []) if c is not None]
+        conditions = [
+            c
+            for c in (_safe_condition(rc) for rc in raw_group.get("conditions") or [])
+            if c is not None
+        ]
         if conditions:  # 조건이 하나도 안 남은 그룹은 버린다(EligibilityRuleGroup docstring 참고)
             groups.append(EligibilityRuleGroup(conditions=conditions))
     return groups
 
 
 def _evidence_completeness_cap(rule: EligibilityRule) -> float:
-    """"근거 없는 확정 금지" 원칙 — 조건이 있는데 evidence가 비어 있으면 confidence 상한을
+    """ "근거 없는 확정 금지" 원칙 — 조건이 있는데 evidence가 비어 있으면 confidence 상한을
     낮춘다(structured_extraction.py와 동일한 원칙)."""
     for group in rule.groups:
         for condition in group.conditions:

@@ -19,7 +19,7 @@ import difflib
 import re
 from dataclasses import dataclass
 
-from src.core.services.normalization import normalize_regions
+from src.core.services.refinement.value_normalization import normalize_regions
 from src.core.types.persistence.common_activity import CommonActivity
 
 
@@ -52,7 +52,9 @@ def _organizations_conflict(a: CommonActivity, b: CommonActivity) -> bool:
 # "2026 하계 인턴십" vs "2026 동계 인턴십", "2026 청년 채용" vs "2027 청년 채용"처럼 제목이
 # 거의 동일해 보여도 실제로는 다른 회차/시기의 별개 공고인 경우를 걸러낸다 — 서브에이전트 검수에서
 # threshold=0.85만으로는 이런 오탐이 실제로 재현돼(0.86~0.91 유사도) 추가한 방어선.
-_YEAR_PATTERN = re.compile(r"(?:19|20)\d{2}")  # 비캡처 그룹 — findall()이 전체 매치(예: "2026")를 돌려주게
+_YEAR_PATTERN = re.compile(
+    r"(?:19|20)\d{2}"
+)  # 비캡처 그룹 — findall()이 전체 매치(예: "2026")를 돌려주게
 _SEASON_KEYWORDS = ("봄", "여름", "가을", "겨울", "동계", "하계", "상반기", "하반기")
 _ROUND_PATTERN = re.compile(r"(\d+)\s*차")
 
@@ -131,10 +133,16 @@ def find_duplicate_candidates(
         for b in eligible[i + 1 :]:
             if a.source == b.source:
                 continue
-            if _organizations_conflict(a, b) or _temporal_conflict(a.title, b.title) or _regions_conflict(a, b):
+            if (
+                _organizations_conflict(a, b)
+                or _temporal_conflict(a.title, b.title)
+                or _regions_conflict(a, b)
+            ):
                 continue
             score = title_similarity(a.title, b.title)
             if score >= threshold:
                 primary, duplicate = sorted([a, b], key=lambda x: x.opportunity_id)
-                candidates.append(DuplicateCandidate(primary.opportunity_id, duplicate.opportunity_id, score))
+                candidates.append(
+                    DuplicateCandidate(primary.opportunity_id, duplicate.opportunity_id, score)
+                )
     return candidates

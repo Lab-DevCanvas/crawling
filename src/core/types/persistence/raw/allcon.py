@@ -26,4 +26,6 @@ class AllconRaw:
     sponsor: str | None  # (상세) 후원/협찬 기관
     target: str | None  # (상세) 응모대상
     award: str | None  # (상세) 시상내역 원문
-    extra_fields: dict = field(default_factory=dict)  # (상세, 선택) 위 라벨 외 사이트가 추가 제공하는 라벨-값 쌍 전부
+    extra_fields: dict = field(
+        default_factory=dict
+    )  # (상세, 선택) 위 라벨 외 사이트가 추가 제공하는 라벨-값 쌍 전부

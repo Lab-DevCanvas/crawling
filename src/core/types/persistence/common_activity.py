@@ -1,10 +1,11 @@
 """
 CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소스 통합 스키마).
 
-역할/범위: `src/core/types/persistence/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는 것과 같은
-목적으로, 11개 소스가 정규화(`src/core/services/normalize.py`)를 거쳐 공통으로 저장되는 `common_activities`
-문서 구조를 타입으로 명시한다. raw DTO와 달리 소스가 여러 개여도 스키마는 하나뿐이므로(모든 소스가
-같은 필드 집합으로 수렴하는 것이 정규화의 목적) 파일도 하나다.
+역할/범위: `src/core/types/persistence/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는
+것과 같은 목적으로, 11개 소스가 정규화(`src/core/services/collection/schema_mapping.py`)를 거쳐
+공통으로 저장되는 `common_activities` 문서 구조를 타입으로 명시한다. raw DTO와 달리 소스가 여러
+개여도 스키마는 하나뿐이므로(모든 소스가 같은 필드 집합으로 수렴하는 것이 정규화의 목적) 파일도
+하나다.
 
 **이 dataclass가 유일 진실(원본)이다.** `src/api/schemas/activity.py`의 pydantic 모델
 (`ActivityBase` 등)은 API 요청/응답 검증·직렬화를 담당할 뿐 필드 목록을 독립적으로 정의하지 않는다
@@ -15,7 +16,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 `f"{source}:{source_native_id}"` 형태의 파생 문자열이다 — Mongo `_id`(ObjectId, API 응답의
 `id`)와 별개로, 소스에 무관하게 항상 같은 값으로 재현되는 단일 식별자가 필요해 추가했다
-(`normalize_item()`이 정규화 직후 채운다, `src/core/services/normalize.py` 참고). `_id`는 재수집해도
+(`normalize_item()`이 정규화 직후 채운다, `src/core/services/collection/schema_mapping.py` 참고). `_id`는 재수집해도
 바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
 원본 ID라면 DB를 새로 만들어도 항상 동일하다.
 
@@ -23,25 +24,25 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 서로 다른 플랫폼(예: 링커리어·캠퍼스픽)에 같은 공모전이 각각 올라온 경우를 하나의 통합 문서로
 합칠 때, "이 활동을 어느 출처들에서도 볼 수 있는지"를 담는다. 이 필드를 채우는 매칭(중복 판정)
-알고리즘은 `src/core/services/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
+알고리즘은 `src/core/services/refinement/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
 "`merged_into`/`merge_confidence`/`merged_at`" 절, `docs/mongodb-schema.md` "교차 출처 병합" 절
-참고). 기존 11개 소스의 정규화 함수(`src/core/services/normalize.py`)는 수집 시점에는 이 필드를
+참고). 기존 11개 소스의 정규화 함수(`src/core/services/collection/schema_mapping.py`)는 수집 시점에는 이 필드를
 채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
 리스트(`[]`)다.
 
 ## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
 ## `refinement_confidence`/`refined_at`
 
-`src/core/services/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
+`src/core/services/refinement/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
 
 ## `publish_status`/`quality_issues` (품질 게이트)
 
-`src/core/services/quality_gate.py`의 `evaluate_quality()`가 구조화 추출(정제) 결과 직후 판정한
+`src/core/services/refinement/quality_gate.py`의 `evaluate_quality()`가 구조화 추출(정제) 결과 직후 판정한
 값이다. `publish_status`는 `PUBLISHED`(기본값)/`REVIEW_REQUIRED`/`HIDDEN` 3종 — 정제 신뢰도
 (`refinement_confidence`)가 `Settings.refinement_confidence_threshold`(기본 0.75) 미만이거나
 정제할 원문 텍스트 자체가 없으면(`no_text`) `REVIEW_REQUIRED`로 표시만 하고
@@ -70,7 +71,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 ## `eligibility_rule` (자격조건 규칙 트리)
 
-`src/core/services/eligibility.py`가 구조화 추출 결과의 `eligibility_description`(자연어 서술)을
+`src/core/services/refinement/eligibility.py`가 구조화 추출 결과의 `eligibility_description`(자연어 서술)을
 규칙 트리로 구조화한 결과다. seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리
 대신 2단 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
 (서울 또는 경기 거주)"처럼 얕은 depth라, 완전 재귀 트리보다 스키마/구현이 단순하면서 표현력은
@@ -79,7 +80,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 **표현력 한계**: 이 구조는 AND-of-OR(CNF)만 표현 가능하다 — "(대학생이면서 학점 3.0 이상) 또는
 (일반인이면서 경력 3년 이상)"처럼 OR로 묶인 조건 묶음(DNF)은 정확히 표현할 수 없다. 이런
 "이중 트랙" 자격조건을 실제로 얼마나 자주 만나는지, AI가 이런 경우 `manual_checks`로 잘
-떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/core/services/eligibility.py`
+떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/core/services/refinement/eligibility.py`
 모듈 docstring 참고).
 
 ## `refined_from_content_hash`/`refinement_version` (재정제 스킵 · 정제 결과 버전)
@@ -94,7 +95,7 @@ raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — �
 
 `refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다(seed 요구 "의미 있는 변경만
 새 버전으로") — evidence 문구나 confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
-`build_signature()`(`src/core/services/versioning.py`)가 비교하는 "실제 값"(기관명,
+`build_signature()`(`src/core/services/refinement/versioning.py`)가 비교하는 "실제 값"(기관명,
 지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
 올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
 
@@ -142,11 +143,16 @@ Opportunity 표준 스키마·저장 규칙의 "updated_at, schema_version, proc
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from src.core.types.persistence.schema_versions import (
+    CURRENT_PROCESSING_VERSION,
+    CURRENT_SCHEMA_VERSION,
+)
+
 
 @dataclass
 class CrossSourceRef:
     """같은 활동을 볼 수 있는 다른 출처 하나. 정제 파이프라인의 중복 판정
-    (`src/core/services/dedup.py`)이 자동으로 채우며, 손으로 채우거나 API로 등록할 수도 있다."""
+    (`src/core/services/refinement/dedup.py`)이 자동으로 채우며, 손으로 채우거나 API로 등록할 수도 있다."""
 
     source: str  # 그 출처의 collector source 값(예: "campuspick")
     source_native_id: str  # 그 출처 안에서의 원본 ID
@@ -155,7 +161,7 @@ class CrossSourceRef:
 
 @dataclass
 class OrganizationInfo:
-    """AI 구조화 추출(`src/core/services/structured_extraction.py`)이 뽑아낸 주관기관 정보.
+    """AI 구조화 추출(`src/core/services/refinement/structured_extraction.py`)이 뽑아낸 주관기관 정보.
     `evidence`는 원문에서 이 값의 근거가 된 문장(그대로
     인용) — 비어 있으면 호출부가 신뢰도를 낮춰야 한다(seed 원칙 "근거_없는_확정_금지")."""
 
@@ -178,7 +184,7 @@ class ApplicationInfo:
 @dataclass
 class BenefitItem:
     """AI 구조화 추출이 뽑아낸 혜택 항목 하나(예: {"type": "상금", "amount": "대상 100만원"}).
-    `amount_krw`는 금액 정규화(`src/core/services/normalization.py`의 `parse_krw_amount()`)가
+    `amount_krw`는 금액 정규화(`src/core/services/refinement/value_normalization.py`의 `parse_krw_amount()`)가
     `amount` 원문에서 뽑아낸 숫자값(원 단위) — 못 뽑으면 None이고,
     `amount` 원문은 대체되지 않고 그대로 남는다."""
 
@@ -192,7 +198,7 @@ class BenefitItem:
 class EligibilityCondition:
     """규칙 트리의 잎(leaf) 노드 하나 — 6종 조건 유형 중 하나에 대한 단일 판정 조건.
     `field`는 "age"|"region"|"education"|"employment"|"income"|"date" 중 하나여야 한다
-    (유일 진실은 `src/core/services/eligibility.py`의 `ELIGIBILITY_FIELDS`)."""
+    (유일 진실은 `src/core/services/refinement/eligibility.py`의 `ELIGIBILITY_FIELDS`)."""
 
     field: str
     operator: str  # "IN"(value가 허용 목록) | "BETWEEN"(value가 [min, max]) | "EQ"(value가 단일값)
@@ -211,7 +217,7 @@ class EligibilityRuleGroup:
 
 @dataclass
 class EligibilityRule:
-    """자격조건 구조화(`src/core/services/eligibility.py`)의 최종 산출물.
+    """자격조건 구조화(`src/core/services/refinement/eligibility.py`)의 최종 산출물.
     `groups`가 비어 있으면(원문에 자동 판정 가능한 조건이 전혀 없으면)
     `manual_checks`만으로 자격조건을 서술한다 — 예: "심사위원 재량 판단" 같은 원천적으로 규칙화
     불가능한 조건."""
@@ -222,12 +228,14 @@ class EligibilityRule:
 
 @dataclass
 class CommonActivity:
-    opportunity_id: str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
+    opportunity_id: (
+        str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
+    )
     title: str | None  # 활동/공고 이름
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)
     # 카테고리(2단계 AI 분류) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
-    # 8종 전체 목록/전환 배경은 src/core/services/categorization.py의 CATEGORY_CHOICES 참고
+    # 8종 전체 목록/전환 배경은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES 참고
     # (그 파일이 유일 진실 — 여기서 값 목록을 다시 나열하지 않는다). 재수집 시점 기본값은
     # normalize.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
     # 함께 ActivityRepository.apply_category()가 덮어쓴다.
@@ -240,20 +248,30 @@ class CommonActivity:
     raw_period_text: str | None  # 원본 기간 텍스트(검증용 원본 보존, 대부분 소스는 None)
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
-    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)
+    also_available_on: list[CrossSourceRef] = field(
+        default_factory=list
+    )  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)
     # 2단계(AI 구조화 추출) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
     organization: OrganizationInfo | None = None
     application: ApplicationInfo | None = None
     benefits: list[BenefitItem] = field(default_factory=list)
-    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(src/core/services/normalization.py의 REGION_CODES)
+    regions: list[str] = field(
+        default_factory=list
+    )  # 표준 지역 코드 배열(src/core/services/refinement/value_normalization.py의 REGION_CODES)
     tags: list[str] = field(default_factory=list)
-    status: str | None = None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
-    refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), 품질 게이트가 씀
-    refined_at: datetime | None = None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
+    status: str | None = (
+        None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
+    )
+    refinement_confidence: float | None = (
+        None  # 이 정제 결과 전체에 대한 신뢰도(0~1), 품질 게이트가 씀
+    )
+    refined_at: datetime | None = (
+        None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
+    )
     # 카테고리 분류 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
     # "언제, 얼마나 확신을 갖고" 분류했는지의 감사 기록 — category처럼 원문 한 문장을 인용하는 값이
     # 아니라 문서 전체를 읽는 분류 판단이라 evidence는 두지 않는다(status와 동일한 논리,
-    # src/core/services/structured_extraction.py의 _evidence_completeness_cap() 참고).
+    # src/core/services/refinement/structured_extraction.py의 _evidence_completeness_cap() 참고).
     category_confidence: float | None = None
     category_classified_at: datetime | None = None
     # 자격조건 구조화 — eligibility_rule 자체가 없으면(None) 아직 구조화되지 않았거나, 자동 판정 가능한
@@ -274,8 +292,10 @@ class CommonActivity:
     publish_status: str = "PUBLISHED"
     quality_issues: list[str] = field(default_factory=list)
     # 스키마/처리 파이프라인 버전 — 위 클래스 docstring "schema_version/processing_version" 절 참고.
-    schema_version: int = 1
-    processing_version: int = 1
+    # 기본값은 같은 폴더 `schema_versions.py`의 상수를 그대로 쓴다(리터럴을 복제하면 상수를 올릴
+    # 때 조용히 어긋난다). tests/unit/test_common_activity_dto.py가 둘의 일치를 고정한다.
+    schema_version: int = CURRENT_SCHEMA_VERSION
+    processing_version: int = CURRENT_PROCESSING_VERSION
     # 임베딩 — 위 클래스 docstring "embedding" 절 참고. 이번 라운드는 값을 채우지 않는 예약
     # 필드(항상 None) — 실제 임베딩 생성 여부/API 선택은 제품/예산 결정이 필요하다.
     embedding: list[float] | None = None

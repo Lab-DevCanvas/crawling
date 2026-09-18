@@ -1,6 +1,6 @@
 # 테스트 표준
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-09-19
 > 역할/범위: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지, 실제 MongoDB
 > 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에 반영하는지는
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
@@ -107,7 +107,7 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 타입을 붙이는 것을 기본으로 한다.
 
 ```bash
-mypy src/   # tests/, scripts/, main.py는 [tool.mypy]의 exclude에서 제외됨
+mypy src/ scripts/   # tests/는 [tool.mypy]의 exclude에서 제외됨(그 근거는 같은 설정의 주석)
 ```
 
 ## API 문서 자동 동기화 — `openapi.json` 드리프트 테스트

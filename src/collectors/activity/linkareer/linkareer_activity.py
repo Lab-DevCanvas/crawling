@@ -92,7 +92,9 @@ class LinkareerActivityCollector(BaseCollector):
         """__NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음."""
         m = _NEXT_DATA_RE.search(html)
         if not m:
-            raise RuntimeError(f"링커리어({slug}) __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                f"링커리어({slug}) __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         next_data = json.loads(m.group(1))
         apollo = next_data["props"]["pageProps"]["__APOLLO_STATE__"]
@@ -100,11 +102,17 @@ class LinkareerActivityCollector(BaseCollector):
         # activityTypeID가 filterBy의 첫 키로 오는 쿼리를 찾는다(사이트/공모전 collector와 동일 방식,
         # education 목록은 filterBy에 필드가 더 많지만 activityTypeID가 여전히 첫 키로 옴).
         activities_key = next(
-            (k for k in apollo["ROOT_QUERY"] if k.startswith('activities({"filterBy":{"activityTypeID":')),
+            (
+                k
+                for k in apollo["ROOT_QUERY"]
+                if k.startswith('activities({"filterBy":{"activityTypeID":')
+            ),
             None,
         )
         if activities_key is None:
-            raise RuntimeError(f"링커리어({slug}) 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                f"링커리어({slug}) 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         nodes = apollo["ROOT_QUERY"][activities_key]["nodes"]
 
@@ -119,7 +127,9 @@ class LinkareerActivityCollector(BaseCollector):
                 "activity_id": activity_id,
                 "title": activity.get("title"),
                 "organization": activity.get("organizationName"),
-                "detail_url": f"https://linkareer.com/activity/{activity_id}" if activity_id else None,
+                "detail_url": f"https://linkareer.com/activity/{activity_id}"
+                if activity_id
+                else None,
                 "view_count": activity.get("viewCount"),
             }
             item.update(period)

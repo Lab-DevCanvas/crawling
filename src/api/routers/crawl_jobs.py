@@ -52,6 +52,8 @@ def trigger_crawl(
     response_model=CrawlJobRead,
     responses=NOT_FOUND_RESPONSE,
 )
-def get_crawl_job(job_id: str, service: CrawlJobService = Depends(get_crawl_job_service)) -> CrawlJobRead:
+def get_crawl_job(
+    job_id: str, service: CrawlJobService = Depends(get_crawl_job_service)
+) -> CrawlJobRead:
     job = service.get_job(job_id)
     return to_crawl_job_read(job)

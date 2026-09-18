@@ -38,7 +38,7 @@ HTTP 요청 자체의 헤더·타임아웃·요청 단위 재시도·요청 간�
 `src/collectors/http.py`가 단일 출처로 관리한다. 서브클래스는 `httpx`를 직접 부르지 말고
 `src/collectors/http.py`의 `get()`/`post()`를 쓴다.
 
-저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/core/services/crawl_runner.py)를 통해
+저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/core/services/collection/crawl_runner.py)를 통해
 MongoDB(raw_<source> + common_activities)에 적재하는 것이 유일한 정식 저장 경로다. 그 외에 로컬
 디버깅용으로 `res/results_YYYY-MM-DD.json`(`{"date", "count", "items"}` 형태, 같은 디렉터리에 여러
 collector가 있으면 `result_namespace`로 `res/<namespace>/...`에 분리 저장 가능)을 남길 수 있는
@@ -116,7 +116,12 @@ class BaseCollector(ABC):
         os.makedirs(res_dir, exist_ok=True)
         output_path = os.path.join(res_dir, f"results_{today}.json")
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump({"date": str(today), "count": len(items), "items": items}, f, ensure_ascii=False, indent=2)
+            json.dump(
+                {"date": str(today), "count": len(items), "items": items},
+                f,
+                ensure_ascii=False,
+                indent=2,
+            )
         return output_path
 
     def run(self, mode: str = "today") -> list[dict]:
@@ -124,7 +129,7 @@ class BaseCollector(ABC):
 
         mode="today"(기본) → fetch_today() 호출, mode="all" → fetch_all() 호출.
         재시도를 모두 소진하면 마지막 예외를 raise한다(호출부가 잡아서 처리).
-        정식 MongoDB 저장은 여기가 아니라 호출부(`src/core/services/crawl_runner.py`의
+        정식 MongoDB 저장은 여기가 아니라 호출부(`src/core/services/collection/crawl_runner.py`의
         `store_collector_result()`)의 몫이다 — run()은 반환된 items를 넘겨줄 뿐이다.
         """
         if mode not in ("today", "all"):
@@ -145,7 +150,9 @@ class BaseCollector(ABC):
             except Exception as e:
                 last_error = e
                 if attempt < self.retry_count:
-                    print(f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})")
+                    print(
+                        f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})"
+                    )
                     time.sleep(self.retry_delay)
 
         print(f"[{self.source}] {self.retry_count}회 재시도 모두 실패")

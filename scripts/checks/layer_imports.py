@@ -8,10 +8,10 @@
 | 레이어 | 금지 import | 이유 |
 |---|---|---|
 | `src/api/routers/` | `pymongo`, `bson`, `src.infra` | 라우터는 HTTP 계약만 다룬다 — 저장소 구현을 알면 안 된다 |
-| `src/api/services/` | `pymongo`, `bson`, `fastapi`, `src.api.routers` | 서비스는 `src/core/ports/`의 추상 인터페이스에만 의존한다 |
-| `src/core/` | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` | 도메인 계층은 전달 방식(HTTP)과 저장 기술을 모른다 |
+| `src/api/services/` | `pymongo`, `bson`, `fastapi`, `src.api.routers` | `src/core/ports/` 인터페이스에만 의존한다 |
+| `src/core/` | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` | 전달 방식(HTTP)과 저장 기술을 모른다 |
 | `src/infra/` | `fastapi`, `src.api` | 구현체는 자기를 쓰는 상위 레이어를 역참조하지 않는다 |
-| `src/collectors/` | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` | 수집기는 순수 수집·파싱만 하고 저장은 호출자가 한다 |
+| `src/collectors/` | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` | 수집·파싱만 하고 저장은 호출자가 한다 |
 
 `src/api/deps.py`처럼 배선(wiring)을 담당하는 파일은 정의상 구체 구현을 알아야 하므로 어느
 레이어에도 속하지 않는다(위 표의 디렉터리 밖이라 검사 대상이 아니다). 배치 경로의 배선을

@@ -32,7 +32,9 @@ class CrawlJobRepository:
     def find_active_by_source(self, source: str) -> dict | None:
         """같은 source에 이미 진행 중(pending/running)인 job이 있으면 그 문서를 반환한다 —
         동일 source에 대한 중복 트리거를 막는 데 쓴다(crawl_job_service.py 참고)."""
-        return self._collection.find_one({"source": source, "status": {"$in": list(_ACTIVE_STATUSES)}})
+        return self._collection.find_one(
+            {"source": source, "status": {"$in": list(_ACTIVE_STATUSES)}}
+        )
 
     def create(self, target: str) -> str:
         """작업을 "pending" 상태로 생성하고 문서 id(문자열)를 반환한다. `target`은 소스명 하나 또는
@@ -67,7 +69,14 @@ class CrawlJobRepository:
         now = datetime.now(UTC)
         self._collection.update_one(
             {"_id": ObjectId(job_id)},
-            {"$set": {"status": "completed", "result": result, "finished_at": now, "updated_at": now}},
+            {
+                "$set": {
+                    "status": "completed",
+                    "result": result,
+                    "finished_at": now,
+                    "updated_at": now,
+                }
+            },
         )
 
     def mark_failed(self, job_id: str, error: str) -> None:

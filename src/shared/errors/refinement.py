@@ -1,5 +1,5 @@
 """
-데이터 정제(AI 호출) 예외 — `RefinementAIClient`(`src/core/services/ai_client.py`)가 던진다.
+데이터 정제(AI 호출) 예외 — `RefinementAIClient`(`src/core/services/refinement/ai_client.py`)가 던진다.
 """
 
 from src.shared.errors.base import AppError

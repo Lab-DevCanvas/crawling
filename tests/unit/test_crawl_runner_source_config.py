@@ -1,12 +1,12 @@
 """
-src/core/services/crawl_runner.py의 SourceConfig 연동("운영자가 비활성화한 소스는 수집 큐에
+src/core/services/collection/crawl_runner.py의 SourceConfig 연동("운영자가 비활성화한 소스는 수집 큐에
 들어가지 않는다") 최소 테스트. 실제 collector 네트워크 호출은 monkeypatch로 대체한다.
 """
 
 import mongomock
 import pytest
 
-import src.core.services.crawl_runner as crawl_runner
+import src.core.services.collection.crawl_runner as crawl_runner
 from src.infra.crawl_storage import MongoCrawlStorage
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.errors.crawl import SourceDisabledError
@@ -39,7 +39,13 @@ def test_run_source_proceeds_when_no_source_config_record_exists(db):
 def test_run_source_raises_when_explicitly_disabled(db):
     SourceConfigRepository(db).upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
     # 기본값은 enabled=False이므로 upsert만으로 이미 비활성 상태
 
@@ -51,7 +57,13 @@ def test_run_source_proceeds_when_explicitly_enabled(db):
     repo = SourceConfigRepository(db)
     repo.upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
     repo.set_enabled("youthcenter", True)
 
@@ -62,7 +74,13 @@ def test_run_source_proceeds_when_explicitly_enabled(db):
 def test_run_all_skips_disabled_sources_and_reports_them(db):
     SourceConfigRepository(db).upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
 
     summary = crawl_runner.run_all(MongoCrawlStorage(db))

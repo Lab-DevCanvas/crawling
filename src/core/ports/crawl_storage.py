@@ -1,5 +1,5 @@
 """
-CrawlStoragePort — 수집 배치(`src/core/services/crawl_runner.py`)가 실제로 필요로 하는 저장
+CrawlStoragePort — 수집 배치(`src/core/services/collection/crawl_runner.py`)가 실제로 필요로 하는 저장
 기능의 추상 인터페이스. `src/core/ports/activity_repository.py`와 동일한 목적/설계 근거
 (`docs/architecture.md` 참고).
 

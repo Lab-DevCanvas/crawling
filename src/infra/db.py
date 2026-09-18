@@ -67,7 +67,9 @@ def get_client() -> MongoClient:
     settings = get_settings()
     # serverSelectionTimeoutMS를 짧게 잡는다(기본 pymongo 값은 30초) — 로컬 데모에서 MongoDB가 아직
     # 안 떠 있을 때 앱이 30초씩 멈춘 것처럼 보이지 않고 빠르게 에러로 알 수 있게 하기 위함.
-    return MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms)
+    return MongoClient(
+        settings.mongodb_uri, serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms
+    )
 
 
 def get_db() -> Database:

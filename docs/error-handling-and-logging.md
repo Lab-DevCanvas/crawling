@@ -65,10 +65,13 @@ class ActivityNotFoundError(NotFoundError):
         self.activity_id = activity_id
         super().__init__(f"activity not found: {activity_id}")
 
+
 # src/api/routers/activities.py — try/except 없음, 서비스 호출 후 그대로 반환
 # (NOT_FOUND_RESPONSE는 src/api/responses/activities.py, to_activity_read는 src/api/presenters/activity_presenter.py)
 @router.get("/{activity_id}", response_model=ActivityRead, responses=NOT_FOUND_RESPONSE)
-def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
+def get_activity(
+    activity_id: str, service: ActivityService = Depends(get_activity_service)
+) -> ActivityRead:
     doc = service.get_activity(activity_id)
     return to_activity_read(doc)
 ```
@@ -112,7 +115,7 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 `src/api/errors/handlers.py`의 docstring이 소유한다.
 
 이 문서가 소유하는 것은 그 값들이 **어디서 생기는가**라는 경로 하나다 — `correlationId`는
-`src/api/core/correlation.py`의 `CorrelationIdMiddleware`가 요청마다 `uuid4()`를 만들어
+`src/api/middleware/correlation.py`의 `CorrelationIdMiddleware`가 요청마다 `uuid4()`를 만들어
 `request.state.correlation_id`에 저장하고, 세 핸들러가 `get_correlation_id(request)`로 꺼내 응답
 바디·응답 헤더 `X-Correlation-Id`·로그 라인(§2-3)에 함께 싣는다. 요청 헤더로 들어온 trace id를
 재사용하는 헤더 전파는 하지 않는다(서비스가 하나뿐이라 분산 트레이싱이 필요 없다).
@@ -156,10 +159,20 @@ except Exception as e:
 # src/api/errors/handlers.py
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     correlation_id = get_correlation_id(request)
-    logger.exception("unhandled error on %s %s: %s (correlationId=%s)",
-                      request.method, request.url.path, exc, correlation_id)
-    return problem_response(request=request, status_code=500, code="INTERNAL_ERROR",
-                            detail="internal server error", correlation_id=correlation_id)
+    logger.exception(
+        "unhandled error on %s %s: %s (correlationId=%s)",
+        request.method,
+        request.url.path,
+        exc,
+        correlation_id,
+    )
+    return problem_response(
+        request=request,
+        status_code=500,
+        code="INTERNAL_ERROR",
+        detail="internal server error",
+        correlation_id=correlation_id,
+    )
 ```
 
 ### 2-2-1. HTTP 응답이 없는 경로의 예외 전달 — `crawl_jobs` 백그라운드 실행
@@ -187,12 +200,13 @@ self._repository.mark_completed(job_id, result)
 ### 2-3. 로깅 — 표준 `logging` 모듈 + 앱 시작 시 1회 설정
 
 collector와 달리 API 서버는 표준 `logging` 모듈을 쓴다(요청마다 다른 컨텍스트를 다뤄야 하고,
-uvicorn 자체가 `logging`을 쓰기 때문에 맞춘다). 설정은 `src/api/core/logging.py` 한 곳에서만
+uvicorn 자체가 `logging`을 쓰기 때문에 맞춘다). 설정은 `src/api/logging_setup.py` 한 곳에서만
 한다 — 다른 모듈이 `logging.basicConfig`를 직접 호출하지 않는다.
 
 ```python
-# src/api/core/logging.py
+# src/api/logging_setup.py
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+
 
 def configure_logging(settings: Settings) -> None:
     level = logging.DEBUG if settings.api_env == "local" else logging.INFO
@@ -221,7 +235,7 @@ def configure_logging(settings: Settings) -> None:
 |---|---|---|---|---|
 | collector | `fetch_today`/`fetch_all` | `BaseCollector.run()`(재시도 후 최종 raise) | `run()` 내장(3회/180초) | `print(f"[source] ...")` |
 | scripts/run_collectors.py | collector.run() | 소스별 `try/except`(전체 중단 방지) | 없음(개별 collector의 재시도에 위임) | `print` |
-| API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/api/core/logging.py`, correlationId 포함) |
+| API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/api/logging_setup.py`, correlationId 포함) |
 | `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()`(`UnknownSourceError`/`SourceDisabledError` 포함) | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
 | API 전역(요청 검증) | FastAPI/pydantic의 `RequestValidationError` | `src/api/errors/handlers.py`의 `validation_error_handler`(`main.py`가 `RequestValidationError`에 등록) | 없음 | `logging.warning`(correlationId 포함) |
 | API 전역 | `AppError`가 아닌 나머지 모든 예외(진짜 500) | `src/api/errors/handlers.py`의 `unhandled_exception_handler`(`main.py`가 `Exception`에 등록) | 없음 | `logging.exception`(correlationId 포함) |

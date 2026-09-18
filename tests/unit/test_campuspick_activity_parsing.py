@@ -24,7 +24,9 @@ def test_parse_list_extracts_items():
     assert first["source"] == "campuspick_activity"
     assert first["activity_id"]
     assert first["title"]
-    assert first["detail_url"] == f"https://www.campuspick.com/activity/view?id={first['activity_id']}"
+    assert (
+        first["detail_url"] == f"https://www.campuspick.com/activity/view?id={first['activity_id']}"
+    )
 
 
 def test_parse_detail_extracts_fields():

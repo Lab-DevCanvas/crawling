@@ -501,8 +501,8 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
-| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
@@ -530,10 +530,10 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
 | `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
-| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
+| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
 | `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
@@ -553,14 +553,14 @@ Update Policy Status
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
 | `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
 | `processing_version` | `integer` | 아니오 | 이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전 — 정제 배치 결과 버전인 refinement_version과는 다른 축. |
-| `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
+| `publish_status` | `string` | 아니오 | PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/refinement/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED. |
 | `quality_issues` | array of `string` | 아니오 | publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `refined_at` | `string` 또는 `null` | 아니오 | 정제 결과가 마지막으로 계산된 시각(UTC) |
 | `refined_from_content_hash` | `string` 또는 `null` | 아니오 | 이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀 |
 | `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
 | `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전 |
-| `regions` | array of `string` | 아니오 | 표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE) |
+| `regions` | array of `string` | 아니오 | 표준 지역 코드 배열 — 허용값은 src/core/services/refinement/value_normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE) |
 | `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지. src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고. |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |

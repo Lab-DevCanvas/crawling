@@ -45,13 +45,13 @@ from dataclasses import dataclass, field
 
 from src.core.ports.activity_refinement_repository import ActivityRefinementRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
-from src.core.services.ai_client import RefinementAIClient
-from src.core.services.categorization import classify_category
-from src.core.services.dedup import find_duplicate_candidates
-from src.core.services.eligibility import structure_eligibility
-from src.core.services.quality_gate import PUBLISHED, evaluate_quality
-from src.core.services.structured_extraction import extract_structured_fields
-from src.core.services.versioning import build_signature, should_skip_refinement
+from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.services.refinement.categorization import classify_category
+from src.core.services.refinement.dedup import find_duplicate_candidates
+from src.core.services.refinement.eligibility import structure_eligibility
+from src.core.services.refinement.quality_gate import PUBLISHED, evaluate_quality
+from src.core.services.refinement.structured_extraction import extract_structured_fields
+from src.core.services.refinement.versioning import build_signature, should_skip_refinement
 from src.shared.config import get_settings
 
 # 현재 규모(약 1,200건, 2026-09 기준)에서는 페이지네이션 없이 한 번에 전부 처리해도 문제없다 —
@@ -64,20 +64,34 @@ class RefinementBatchSummary:
     processed: int = 0
     refined: int = 0  # 구조화 추출/정규화 결과가 실제로 반영된 문서 수
     categorized: int = 0  # 카테고리 분류 결과가 실제로 반영된 문서 수
-    eligibility_structured: int = 0  # 자격조건 구조화 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
+    # 자격조건 구조화 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는
+    # 경우도 "구조화 성공"으로 반영에 포함된다 — rule 자체가 None이면 반영하지 않는다)
+    eligibility_structured: int = 0
     merged: int = 0  # 교차 출처 중복 제거로 실제 병합된 복제본 문서 수
-    skipped_no_raw: list[str] = field(default_factory=list)  # 대응 raw 문서를 못 찾은 opportunity_id
-    skipped_no_text: list[str] = field(default_factory=list)  # 구조화 추출할 자유 서술 텍스트가 없던 opportunity_id
-    skipped_parse_error: list[str] = field(default_factory=list)  # 구조화 추출의 AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
-    skipped_api_error: list[str] = field(default_factory=list)  # 구조화 추출의 AI API 호출 자체가 실패(레이트리밋 등) — 재시도 대상
+    skipped_no_raw: list[str] = field(
+        default_factory=list
+    )  # 대응 raw 문서를 못 찾은 opportunity_id
+    skipped_no_text: list[str] = field(
+        default_factory=list
+    )  # 구조화 추출할 자유 서술 텍스트가 없던 opportunity_id
+    skipped_parse_error: list[str] = field(
+        default_factory=list
+    )  # 구조화 추출의 AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
+    skipped_api_error: list[str] = field(
+        default_factory=list
+    )  # 구조화 추출의 AI API 호출 자체가 실패(레이트리밋 등) — 재시도 대상
     # 카테고리 분류 실패 사유 — 구조화 추출 실패 카운터와 별도 리스트로 둔다. 같은 이름의
     # skipped_reason을 재사용하지만 두 단계는 독립적으로 실패할 수 있어(예: 구조화 추출은
     # 성공했는데 카테고리 분류만 레이트리밋에 걸림) 합치면 운영 모니터링에 사각지대가 생긴다.
     category_skipped_no_text: list[str] = field(default_factory=list)
     category_skipped_parse_error: list[str] = field(default_factory=list)
     category_skipped_api_error: list[str] = field(default_factory=list)
-    skipped_unchanged: list[str] = field(default_factory=list)  # raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
-    version_bumped: list[str] = field(default_factory=list)  # 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
+    skipped_unchanged: list[str] = field(
+        default_factory=list
+    )  # raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
+    version_bumped: list[str] = field(
+        default_factory=list
+    )  # 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
     published: int = 0  # 품질 게이트가 PUBLISHED로 판정해 반영한 문서 수
     review_required: int = 0  # 품질 게이트가 REVIEW_REQUIRED로 판정해 반영한 문서 수
 
@@ -97,7 +111,9 @@ def run_refinement_batch(
     `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다."""
     # include_unpublished=True — 이 배치 자신이 이미 REVIEW_REQUIRED로 표시한 문서도 다시
     # 정제 대상에 포함해야 한다(위 모듈 docstring "품질 게이트" 절 참고).
-    activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
+    activities, _ = activity_repo.find_many_typed(
+        limit=_BATCH_FETCH_LIMIT, include_unpublished=True
+    )
     # 품질 게이트 임계값을 하드코딩하지 않고 Settings의 기존 신뢰도 임계값을 그대로 재사용한다.
     confidence_threshold = get_settings().refinement_confidence_threshold
 
@@ -114,7 +130,8 @@ def run_refinement_batch(
 
         raw_content_hash = raw_doc.get("content_hash")
         if should_skip_refinement(
-            refined_from_content_hash=activity.refined_from_content_hash, current_content_hash=raw_content_hash
+            refined_from_content_hash=activity.refined_from_content_hash,
+            current_content_hash=raw_content_hash,
         ):
             summary.skipped_unchanged.append(activity.opportunity_id)
             continue
@@ -133,7 +150,11 @@ def run_refinement_batch(
         )
         # 이번 이터레이션에서 실제로 안 바뀐 값(예: 카테고리 분류만 API 에러로 실패)은 기존 값을
         # 그대로 유지한 채 서명을 만든다 — 아래 세 변수를 각 단계 결과로 갱신해나간다.
-        new_organization, new_application, new_benefits = activity.organization, activity.application, activity.benefits
+        new_organization, new_application, new_benefits = (
+            activity.organization,
+            activity.application,
+            activity.benefits,
+        )
         new_regions, new_tags, new_status = activity.regions, activity.tags, activity.status
         new_category, new_eligibility_rule = activity.category, activity.eligibility_rule
         # parse_error/api_error는 "다음에 다시 시도하면 성공할 수도 있는" 일시적 실패다(레이트리밋
@@ -150,9 +171,13 @@ def run_refinement_batch(
             summary.skipped_no_text.append(activity.opportunity_id)
             # 원문 자체가 없어도 품질 판단은 가능하다(오히려 이 경우 자체가 하나의 판단 대상):
             # confidence=None, no_text=True로 넘겨 REVIEW_REQUIRED로 표시한다.
-            gate_result = evaluate_quality(confidence=None, threshold=confidence_threshold, no_text=True)
+            gate_result = evaluate_quality(
+                confidence=None, threshold=confidence_threshold, no_text=True
+            )
             activity_repo.apply_publish_status(
-                activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
+                activity.opportunity_id,
+                publish_status=gate_result.publish_status,
+                quality_issues=gate_result.quality_issues,
             )
             if gate_result.publish_status == PUBLISHED:
                 summary.published += 1
@@ -181,12 +206,20 @@ def run_refinement_batch(
                 extraction.application,
                 extraction.benefits,
             )
-            new_regions, new_tags, new_status = extraction.regions, extraction.tags, extraction.status
+            new_regions, new_tags, new_status = (
+                extraction.regions,
+                extraction.tags,
+                extraction.status,
+            )
 
             # 구조화 추출이 성공했으니 그 신뢰도로 품질 게이트를 돌린다.
-            gate_result = evaluate_quality(confidence=extraction.confidence, threshold=confidence_threshold, no_text=False)
+            gate_result = evaluate_quality(
+                confidence=extraction.confidence, threshold=confidence_threshold, no_text=False
+            )
             activity_repo.apply_publish_status(
-                activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
+                activity.opportunity_id,
+                publish_status=gate_result.publish_status,
+                quality_issues=gate_result.quality_issues,
             )
             if gate_result.publish_status == PUBLISHED:
                 summary.published += 1
@@ -196,10 +229,14 @@ def run_refinement_batch(
             # 방금 뽑은 eligibility_description을 그 자리에서 구조화한다. 추출이 스킵된 경우
             # (no_text/parse_error/api_error)는 eligibility_description 자체가 없으므로 여기까지
             # 오지 않는다 — 굳이 시도해서 또 no_text로 낭비하지 않는다.
-            eligibility_result = structure_eligibility(extraction.eligibility_description, client=client)
+            eligibility_result = structure_eligibility(
+                extraction.eligibility_description, client=client
+            )
             if eligibility_result.skipped_reason is None:
                 activity_repo.apply_eligibility_rule(
-                    activity.opportunity_id, rule=eligibility_result.rule, confidence=eligibility_result.confidence
+                    activity.opportunity_id,
+                    rule=eligibility_result.rule,
+                    confidence=eligibility_result.confidence,
                 )
                 summary.eligibility_structured += 1
                 new_eligibility_rule = eligibility_result.rule
@@ -209,7 +246,9 @@ def run_refinement_batch(
         category_result = classify_category(activity.source, raw_doc, client=client)
         if category_result.category is not None:
             activity_repo.apply_category(
-                activity.opportunity_id, category=category_result.category, confidence=category_result.confidence
+                activity.opportunity_id,
+                category=category_result.category,
+                confidence=category_result.confidence,
             )
             summary.categorized += 1
             new_category = category_result.category
@@ -235,7 +274,11 @@ def run_refinement_batch(
             category=new_category,
             eligibility_rule=new_eligibility_rule,
         )
-        new_version = activity.refinement_version + 1 if new_signature != old_signature else activity.refinement_version
+        new_version = (
+            activity.refinement_version + 1
+            if new_signature != old_signature
+            else activity.refinement_version
+        )
         if new_version != activity.refinement_version:
             summary.version_bumped.append(activity.opportunity_id)
 
@@ -245,10 +288,14 @@ def run_refinement_batch(
         # new_version) 항상 함께 반영한다 — 성공한 하위 작업이 실제로 값을 바꿨다면 그 변경만큼은
         # 버전에 남아야 하기 때문이다.
         if not had_retryable_failure:
-            activity_repo.apply_refinement_version(activity.opportunity_id, content_hash=raw_content_hash, version=new_version)
+            activity_repo.apply_refinement_version(
+                activity.opportunity_id, content_hash=raw_content_hash, version=new_version
+            )
         elif new_version != activity.refinement_version:
             activity_repo.apply_refinement_version(
-                activity.opportunity_id, content_hash=activity.refined_from_content_hash, version=new_version
+                activity.opportunity_id,
+                content_hash=activity.refined_from_content_hash,
+                version=new_version,
             )
 
     # 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
@@ -259,11 +306,19 @@ def run_refinement_batch(
     # dedup.find_duplicate_candidates()도 내부적으로 제외하므로 다시 읽어와도 비교 대상이 안 된다.
     # include_unpublished=True — REVIEW_REQUIRED로 표시된 문서도 중복 판정 대상에서 빠지면 안 된다
     # (공개 여부와 중복 판정은 서로 다른 축).
-    threshold = dedup_threshold if dedup_threshold is not None else get_settings().dedup_similarity_threshold
-    refreshed_activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
+    threshold = (
+        dedup_threshold
+        if dedup_threshold is not None
+        else get_settings().dedup_similarity_threshold
+    )
+    refreshed_activities, _ = activity_repo.find_many_typed(
+        limit=_BATCH_FETCH_LIMIT, include_unpublished=True
+    )
     for candidate in find_duplicate_candidates(refreshed_activities, threshold=threshold):
         merged = activity_repo.merge_documents(
-            candidate.primary_opportunity_id, candidate.duplicate_opportunity_id, confidence=candidate.similarity
+            candidate.primary_opportunity_id,
+            candidate.duplicate_opportunity_id,
+            confidence=candidate.similarity,
         )
         if merged:
             summary.merged += 1

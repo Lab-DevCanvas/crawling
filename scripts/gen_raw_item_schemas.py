@@ -68,7 +68,7 @@ def _render_type(annotation: object) -> str:
     if annotation is type(None):
         return "None"
     if annotation in (str, int, float, bool, dict, list):
-        return annotation.__name__  # type: ignore[union-attr]
+        return annotation.__name__
 
     origin = typing.get_origin(annotation)
     args = typing.get_args(annotation)
@@ -98,8 +98,10 @@ def _render_model(source: str, dto: type) -> str:
     hints = typing.get_type_hints(dto)
     lines = [
         f"class {_class_name(source)}(BaseModel):\n",
-        f'    """`raw_{source}` 문서 1건의 응답 타입 — {dto.__name__}'
-        f"(src/core/types/persistence/raw/{source}.py) 미러.\"\"\"\n",
+        f'    """`raw_{source}` 문서 1건의 응답 타입.\n',
+        "\n",
+        f"    `{dto.__name__}`(src/core/types/persistence/raw/{source}.py) 미러.\n",
+        '    """\n',
         "\n",
     ]
     for field in dataclass_fields(dto):

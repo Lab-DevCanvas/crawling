@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import fields as dataclass_fields
 
-from src.core.services.quality_gate import PUBLISHED
+from src.core.services.refinement.quality_gate import PUBLISHED
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -56,7 +56,9 @@ def _eligibility_rule_from_doc(rule_doc: dict | None) -> EligibilityRule | None:
     if not rule_doc:
         return None
     groups = [
-        EligibilityRuleGroup(conditions=[EligibilityCondition(**c) for c in group.get("conditions", [])])
+        EligibilityRuleGroup(
+            conditions=[EligibilityCondition(**c) for c in group.get("conditions", [])]
+        )
         for group in rule_doc.get("groups", [])
     ]
     return EligibilityRule(groups=groups, manual_checks=list(rule_doc.get("manual_checks", [])))
@@ -70,8 +72,14 @@ def to_dto(doc: dict) -> CommonActivity:
     `src/core/types/persistence/schema_versions.py`의 상수를 그대로 참조한다(쓰기 경로인
     `ActivityRepository.upsert_one()`과 같은 출처).
     """
-    kwargs = {f.name: doc.get(f.name) for f in dataclass_fields(CommonActivity) if f.name not in _SPECIAL_FIELDS}
-    kwargs["also_available_on"] = [CrossSourceRef(**ref) for ref in (doc.get("also_available_on") or [])]
+    kwargs = {
+        f.name: doc.get(f.name)
+        for f in dataclass_fields(CommonActivity)
+        if f.name not in _SPECIAL_FIELDS
+    }
+    kwargs["also_available_on"] = [
+        CrossSourceRef(**ref) for ref in (doc.get("also_available_on") or [])
+    ]
     organization = doc.get("organization")
     kwargs["organization"] = OrganizationInfo(**organization) if organization else None
     application = doc.get("application")

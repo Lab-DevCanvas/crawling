@@ -4,7 +4,7 @@ MongoDB 구현체.
 
 역할/범위: MongoDB 핸들 하나를 들고 있다가 소스명을 받아 그 소스의 `RawRepository`를 만들어
 단건 조회만 위임하는 얇은 어댑터다. 정제 배치가 "어떤 raw 문서를 언제 읽는지"는
-`src/core/services/refinement_runner.py`가 정하고, 여기서는 소스 → 컬렉션 대응만 안다.
+`src/core/services/refinement/refinement_runner.py`가 정하고, 여기서는 소스 → 컬렉션 대응만 안다.
 """
 
 from pymongo.database import Database

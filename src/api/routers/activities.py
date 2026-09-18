@@ -130,7 +130,9 @@ def search_activities(
 
 
 @router.get("/{activity_id}", response_model=ActivityRead, responses=NOT_FOUND_RESPONSE)
-def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
+def get_activity(
+    activity_id: str, service: ActivityService = Depends(get_activity_service)
+) -> ActivityRead:
     doc = service.get_activity(activity_id)
     return to_activity_read(doc)
 
@@ -144,8 +146,12 @@ def upsert_activity(
     return to_activity_read(doc)
 
 
-@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE)
-def delete_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> None:
+@router.delete(
+    "/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE
+)
+def delete_activity(
+    activity_id: str, service: ActivityService = Depends(get_activity_service)
+) -> None:
     service.delete_activity(activity_id)
 
 
@@ -154,7 +160,9 @@ def delete_activity(activity_id: str, service: ActivityService = Depends(get_act
     response_model=ActivityRead,
     responses={**NOT_FOUND_RESPONSE, **NOT_MERGED_RESPONSE},
 )
-def unmerge_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
+def unmerge_activity(
+    activity_id: str, service: ActivityService = Depends(get_activity_service)
+) -> ActivityRead:
     """자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). 원복 후 이 문서는
     `merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다."""
     doc = service.unmerge_activity(activity_id)

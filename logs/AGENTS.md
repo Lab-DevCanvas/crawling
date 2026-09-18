@@ -6,6 +6,22 @@
 > [`src/shared`](../src/shared/AGENTS.md)). 여섯 파일이 하나의 진입점 세트라 이력도 한 파일에 모은다.
 > 이 파일은 로그다 — 현재 규범 자체는 대응 문서를 본다.
 
+## 2026-09-19 — v1.1 구조 변경과 검사 명령 반영
+
+루트 `AGENTS.md`의 검증 명령에 `ruff format --check .`를 추가하고 `mypy src/`를
+`mypy src/ scripts/`로 고쳤다. 저장소 개요의 정제 파이프라인 경로도
+`src/core/services/refinement/`로 바뀌었다.
+
+계층별 문서 셋도 같은 작업에서 갱신했다.
+
+- `src/collectors/AGENTS.md`: "lint 예외"라는 표현을 없앴다 — `T20`이 꺼진 것은 예외가 아니라
+  이 계층의 로깅 방식이 stdout 진행 출력이라는 범위 정의다. 신규 소스 추가 6단계의
+  `CONTENT_HASH_DEDUP_SOURCES` 개명도 반영했다.
+- `src/core/AGENTS.md`: `services/`가 `collection/`·`refinement/` 두 하위 패키지로 나뉜 것과,
+  새 파일을 어디에 만드는지 표의 경로를 갱신했다.
+- `src/api/AGENTS.md`: `main.py`가 쓰는 기반 설비가 `logging_setup.py`와 `middleware/`에 있다는
+  문장을 추가했다(`src/api/core/` 해체).
+
 ## 2026-09-19 — v1.0 진입점 문서 세트 신설
 
 `docs/` 전수 정비가 끝난 뒤, "저장소를 처음 여는 에이전트가 무엇을 먼저 읽어야 하는가"에 대한

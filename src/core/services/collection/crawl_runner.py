@@ -22,13 +22,15 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 
 from src.collectors.factory import build_collectors
 from src.core.ports.crawl_storage import CrawlStoragePort
-from src.core.services.normalize import normalize_item
+from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 
 __all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]
 
 
-def store_collector_result(storage: CrawlStoragePort, source: str, items: list[dict]) -> tuple[int, int]:
+def store_collector_result(
+    storage: CrawlStoragePort, source: str, items: list[dict]
+) -> tuple[int, int]:
     """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재하고
     (raw건수, common건수)를 반환한다. 네트워크 호출(collector.run()) 없이 이 저장 로직만
     테스트할 수 있게 분리해둔 것(tests/unit/test_run_collectors.py 참고)."""
@@ -77,6 +79,10 @@ def run_all(storage: CrawlStoragePort) -> dict:
             continue
 
         raw_count, common_count = store_collector_result(storage, source, items)
-        results[source] = {"item_count": len(items), "raw_count": raw_count, "common_count": common_count}
+        results[source] = {
+            "item_count": len(items),
+            "raw_count": raw_count,
+            "common_count": common_count,
+        }
 
     return {"results": results, "failures": failures, "skipped": skipped}

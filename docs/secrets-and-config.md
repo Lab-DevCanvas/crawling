@@ -42,7 +42,7 @@ collector, 도메인 서비스 어느 계층이든 `os.environ`을 직접 읽지
 ```python
 from src.shared.config import get_settings
 
-settings = get_settings()          # lru_cache로 프로세스당 1회만 생성
+settings = get_settings()  # lru_cache로 프로세스당 1회만 생성
 client = MongoClient(settings.mongodb_uri)
 ```
 

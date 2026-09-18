@@ -253,15 +253,27 @@ class ActivityRepository:
         )
 
     def apply_category(self, opportunity_id: str, *, category: str, confidence: float) -> bool:
-        return self._refinement.apply_category(opportunity_id, category=category, confidence=confidence)
+        return self._refinement.apply_category(
+            opportunity_id, category=category, confidence=confidence
+        )
 
-    def apply_eligibility_rule(self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float) -> bool:
-        return self._refinement.apply_eligibility_rule(opportunity_id, rule=rule, confidence=confidence)
+    def apply_eligibility_rule(
+        self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float
+    ) -> bool:
+        return self._refinement.apply_eligibility_rule(
+            opportunity_id, rule=rule, confidence=confidence
+        )
 
-    def apply_refinement_version(self, opportunity_id: str, *, content_hash: str | None, version: int) -> bool:
-        return self._refinement.apply_refinement_version(opportunity_id, content_hash=content_hash, version=version)
+    def apply_refinement_version(
+        self, opportunity_id: str, *, content_hash: str | None, version: int
+    ) -> bool:
+        return self._refinement.apply_refinement_version(
+            opportunity_id, content_hash=content_hash, version=version
+        )
 
-    def apply_publish_status(self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]) -> bool:
+    def apply_publish_status(
+        self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]
+    ) -> bool:
         return self._refinement.apply_publish_status(
             opportunity_id, publish_status=publish_status, quality_issues=quality_issues
         )
@@ -287,8 +299,12 @@ class ActivityRepository:
 
     # ── 병합/원복(위임) ──────────────────────────────────────────────────
 
-    def merge_documents(self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float) -> bool:
-        return self._merge.merge_documents(primary_opportunity_id, duplicate_opportunity_id, confidence=confidence)
+    def merge_documents(
+        self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float
+    ) -> bool:
+        return self._merge.merge_documents(
+            primary_opportunity_id, duplicate_opportunity_id, confidence=confidence
+        )
 
     def unmerge_document(self, duplicate_opportunity_id: str) -> bool:
         return self._merge.unmerge_document(duplicate_opportunity_id)

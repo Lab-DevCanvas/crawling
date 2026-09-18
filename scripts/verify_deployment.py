@@ -28,10 +28,11 @@ from pathlib import Path
 
 import httpx
 
-try:  # Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
-    sys.stdout.reconfigure(encoding="utf-8")
-except (AttributeError, ValueError):
-    pass
+# Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        _reconfigure(encoding="utf-8")
 
 # `python scripts/verify_deployment.py`로 직접 실행하면 sys.path[0]이 이 파일이 있는 scripts/
 # 디렉터리가 되어 `from src...` import가 실패한다(cwd와 무관하게 항상 재현됨 — GitHub Actions
@@ -69,12 +70,19 @@ def check_data_freshness(db) -> None:
             f"common_activities에 최근 {FRESHNESS_WINDOW_HOURS}시간 이내 갱신된 문서가 0건 — "
             f"크롤링 cron이 멈췄거나 실패하고 있을 가능성(전체 문서 수: {total_count})"
         )
-    print(f"[OK] common_activities 최근 {FRESHNESS_WINDOW_HOURS}시간 내 갱신 {recent_count}건 (전체 {total_count}건)")
+    print(
+        f"[OK] common_activities 최근 {FRESHNESS_WINDOW_HOURS}시간 내 갱신 {recent_count}건 (전체 {total_count}건)"
+    )
 
 
 def check_storage_duplicates(db) -> None:
     pipeline = [
-        {"$group": {"_id": {"source": "$source", "source_native_id": "$source_native_id"}, "count": {"$sum": 1}}},
+        {
+            "$group": {
+                "_id": {"source": "$source", "source_native_id": "$source_native_id"},
+                "count": {"$sum": 1},
+            }
+        },
         {"$match": {"count": {"$gt": 1}}},
     ]
     dupes = list(db["common_activities"].aggregate(pipeline))
@@ -129,7 +137,7 @@ def report_cross_source_semantic_duplicates(db) -> None:
             "교차 출처 의미적 중복 후보(자동 병합 미구현, 알려진 한계). 예시 최대 5개:"
         )
         for title, sources in list(candidates.items())[:5]:
-            print(f"       - \"{title}\" : {sorted(sources)}")
+            print(f'       - "{title}" : {sorted(sources)}')
     else:
         print("[INFO] 현재 데이터에서 제목이 동일한 교차 출처 후보는 발견되지 않음")
 
@@ -153,7 +161,7 @@ def main() -> None:
             # get_default_database()가 ConfigurationError를 던진다 —
             # Settings(src/shared/config/settings.py)의 기본값(taco_infocroll)으로 대체한다.
             # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
-            client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
+            client: MongoClient = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
             try:
                 db = client.get_default_database()
             except Exception:

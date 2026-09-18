@@ -13,13 +13,16 @@ from pydantic import BaseModel, Field
 class MetricsSummaryResponse(BaseModel):
     total_activities: int = Field(..., description="common_activities 컬렉션 전체 문서 수")
     by_category: dict[str, int] = Field(
-        ..., description="category 값별 문서 수(null/누락 문서는 제외) — 예: {'contest': 400, 'youth-policy': 300}"
+        ...,
+        description="category 값별 문서 수(null/누락 문서는 제외) — 예: {'contest': 400, 'youth-policy': 300}",
     )
     by_period_status: dict[str, int] = Field(
-        ..., description="period_status 값별 문서 수(null/누락 문서는 제외) — 예: {'ongoing': 900, 'expired': 50}"
+        ...,
+        description="period_status 값별 문서 수(null/누락 문서는 제외) — 예: {'ongoing': 900, 'expired': 50}",
     )
     by_source: dict[str, int] = Field(
-        ..., description="source 값별 문서 수(null/누락 문서는 제외) — 예: {'linkareer': 200, 'bokjiro': 100}"
+        ...,
+        description="source 값별 문서 수(null/누락 문서는 제외) — 예: {'linkareer': 200, 'bokjiro': 100}",
     )
     refinement_coverage: dict[str, int] = Field(
         ...,

@@ -7,7 +7,7 @@ ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 �
 """
 
 from src.core.ports.activity_repository import ActivityRepositoryPort
-from src.core.services.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
+from src.core.services.refinement.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
 from src.shared.errors.activity import (
     ActivityNotFoundError,
     ActivityNotMergedError,
@@ -19,7 +19,7 @@ MAX_PAGE_SIZE = 100
 
 # 관리자가 publish_status에 수동으로 지정할 수 있는 값 전체(품질 게이트가 자동으로 매기는
 # PUBLISHED/REVIEW_REQUIRED뿐 아니라, 게이트가 절대 자동으로 매기지 않는 HIDDEN도 포함 —
-# HIDDEN은 이 경로로만 지정 가능하다, src/core/services/quality_gate.py 모듈 docstring 참고).
+# HIDDEN은 이 경로로만 지정 가능하다, src/core/services/refinement/quality_gate.py 모듈 docstring 참고).
 ALLOWED_PUBLISH_STATUSES = {PUBLISHED, REVIEW_REQUIRED, HIDDEN}
 
 
@@ -132,7 +132,9 @@ class ActivityService:
         서비스 계층에서 다시 걸러내는 우회는 하지 않는다)."""
         page_size = min(page_size, MAX_PAGE_SIZE)
         skip = max(page - 1, 0) * page_size
-        return self._repository.find_many(publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size)
+        return self._repository.find_many(
+            publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size
+        )
 
     def set_publish_status(self, activity_id: str, publish_status: str) -> dict:
         """관리자가 `activity_id`(Mongo `_id`) 문서의 publish_status를 수동으로

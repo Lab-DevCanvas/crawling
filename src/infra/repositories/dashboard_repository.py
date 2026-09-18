@@ -42,7 +42,9 @@ class DashboardRepository:
         실제로 얼마나 정제 파이프라인까지 도달했는지"를 보는 운영 지표라 `include_merged=True`로
         전체를 센다)."""
         activity_repository = ActivityRepository(self._db)
-        _, total = activity_repository.find_many(source=source, include_merged=True, skip=0, limit=1)
+        _, total = activity_repository.find_many(
+            source=source, include_merged=True, skip=0, limit=1
+        )
         return total
 
     def _last_crawl_job_status(self, source: str) -> str | None:

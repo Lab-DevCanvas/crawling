@@ -8,7 +8,7 @@
 경로가 함께 따라 올라간다.
 
 - `CURRENT_SCHEMA_VERSION`: `CommonActivity`의 필드 집합이 하위호환되지 않게 바뀌면 올린다.
-- `CURRENT_PROCESSING_VERSION`: 수집·정규화 로직(`src/core/services/normalize.py`)이 바뀌어
+- `CURRENT_PROCESSING_VERSION`: 수집·정규화 로직(`src/core/services/collection/schema_mapping.py`)이 바뀌어
   "이 문서가 변경 이전/이후 어느 로직으로 만들어졌는지" 구분이 필요해지면 올린다.
 """
 

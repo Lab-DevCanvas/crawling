@@ -20,7 +20,7 @@ SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from src.core.services.normalize import SOURCE_NORMALIZERS
+from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
 from src.core.types.persistence.raw import RAW_DTO_MAP
 
 # 각 collector 원본 아이템에서 "이 사이트 안에서의 고유 ID"를 뽑아내는 필드명.
@@ -40,14 +40,17 @@ _NATIVE_ID_FIELDS: dict[str, str | None] = {
     "allforyoung": "post_id",
 }
 
-# native_id_field가 None인 소스는 title+detail_url 해시로 dedup한다(RawRepository._native_id() 폴백).
-# 이 폴백은 "그 사이트에 안정적인 고유 ID가 실제로 없어서" 의도적으로 쓰는 것과, "신규 collector
-# 추가 시 이 필드 등록을 깜빡한 것"을 코드/테스트만으로 구분할 수 없다 — 그래서 의도적으로 폴백을
-# 쓰는 소스는 여기 명시적으로 적어둔다. tests/unit/test_raw_dto_registry.py가 "허용목록에 없는데
-# native_id_field가 None인 소스"를 발견하면 실패해서, 등록 누락을 조용히 넘기지 않게 한다.
-NATIVE_ID_FALLBACK_ALLOWLIST: frozenset[str] = frozenset({
-    "data_go_kr",  # 사이트마다 상세 페이지 구조가 달라 공통 ID 필드를 아직 못 뽑음(docs 참고)
-})
+# dedup 키 규칙: 원본에 안정적인 고유 ID가 있으면 그 필드를 쓰고(`_NATIVE_ID_FIELDS`), 없는
+# 소스는 title+detail_url 내용 해시를 쓴다(RawRepository._native_id()). 내용 해시를 쓰는 소스는
+# 여기에 이름을 적는 것까지가 그 규칙의 일부다 — `native_id_field`가 비어 있다는 사실만으로는
+# "원본에 ID가 없다"와 "신규 collector를 추가하며 필드 등록을 빠뜨렸다"를 구분할 수 없기 때문이다.
+# tests/unit/test_raw_dto_registry.py가 여기 없는데 native_id_field가 비어 있는 소스를 발견하면
+# 실패해, 등록 누락이 조용히 해시 dedup으로 넘어가지 않게 한다.
+CONTENT_HASH_DEDUP_SOURCES: frozenset[str] = frozenset(
+    {
+        "data_go_kr",  # 주최기관마다 상세 페이지가 달라 원본에 공통 ID 필드가 없다
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -83,4 +86,6 @@ def _build_registry() -> dict[str, SourceSpec]:
 SOURCE_REGISTRY: dict[str, SourceSpec] = _build_registry()
 
 # 하위호환 별칭 — 기존에 이 이름을 직접 import하던 코드가 계속 동작하도록 SOURCE_REGISTRY에서 파생한다.
-RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()}
+RAW_ID_FIELDS: dict[str, str | None] = {
+    name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()
+}

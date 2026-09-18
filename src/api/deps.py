@@ -99,7 +99,9 @@ def get_metrics_repository(db: Database = Depends(get_db)) -> "MetricsRepository
     return MetricsRepository(db)
 
 
-def get_metrics_service(repository: "MetricsRepository" = Depends(get_metrics_repository)) -> "MetricsService":
+def get_metrics_service(
+    repository: "MetricsRepository" = Depends(get_metrics_repository),
+) -> "MetricsService":
     from src.api.services.metrics_service import MetricsService
 
     return MetricsService(repository)

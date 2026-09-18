@@ -31,7 +31,9 @@ class ActivityMergeRepository:
             doc = self._collection.find_one({"opportunity_id": doc["merged_into"]})
         return doc
 
-    def merge_documents(self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float) -> bool:
+    def merge_documents(
+        self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float
+    ) -> bool:
         """`duplicate_opportunity_id` 문서를 `primary_opportunity_id` 문서에 흡수시킨다:
         (1) duplicate에 `merged_into`/`merge_confidence`/`merged_at`을 채우고, (2) primary의
         `also_available_on`에 duplicate의 출처 참조를 추가한다(이미 있으면 중복 추가하지 않음).
@@ -57,7 +59,13 @@ class ActivityMergeRepository:
         now = datetime.now(UTC)
         self._collection.update_one(
             {"opportunity_id": duplicate_opportunity_id},
-            {"$set": {"merged_into": primary_opportunity_id, "merge_confidence": confidence, "merged_at": now}},
+            {
+                "$set": {
+                    "merged_into": primary_opportunity_id,
+                    "merge_confidence": confidence,
+                    "merged_at": now,
+                }
+            },
         )
         cross_ref = {
             "source": duplicate_doc["source"],
@@ -65,12 +73,14 @@ class ActivityMergeRepository:
             "detail_url": duplicate_doc.get("detail_url"),
         }
         already_linked = any(
-            ref.get("source") == cross_ref["source"] and ref.get("source_native_id") == cross_ref["source_native_id"]
+            ref.get("source") == cross_ref["source"]
+            and ref.get("source_native_id") == cross_ref["source_native_id"]
             for ref in (primary_doc.get("also_available_on") or [])
         )
         if not already_linked:
             self._collection.update_one(
-                {"opportunity_id": primary_opportunity_id}, {"$push": {"also_available_on": cross_ref}}
+                {"opportunity_id": primary_opportunity_id},
+                {"$push": {"also_available_on": cross_ref}},
             )
         return True
 

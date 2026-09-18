@@ -75,7 +75,9 @@ class ActivityRefinementWriter:
         )
         return result.matched_count == 1
 
-    def apply_eligibility_rule(self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float) -> bool:
+    def apply_eligibility_rule(
+        self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float
+    ) -> bool:
         """자격조건 구조화 결과를 얹는다. `rule`이 None이면(구조화할 자연어 서술 자체가 없었던
         경우) `eligibility_rule`을 명시적으로 null로 덮어쓴다 — 재정제 시 이전 결과가 stale하게
         남지 않도록."""
@@ -91,7 +93,9 @@ class ActivityRefinementWriter:
         )
         return result.matched_count == 1
 
-    def apply_refinement_version(self, opportunity_id: str, *, content_hash: str | None, version: int) -> bool:
+    def apply_refinement_version(
+        self, opportunity_id: str, *, content_hash: str | None, version: int
+    ) -> bool:
         """이 배치 실행이 정제에 쓴 원문 `content_hash`와 그 결과 버전을 기록한다 — 위 세
         메서드가 각자 자기 필드만 갱신하는 것과 별개로, "이번 정제 사이클이 끝났다"는 표시를 한
         곳에서 한 번에 남긴다(하위 작업이 서로 다른 시점에 끝나도 버전/해시는 일관되게 관리)."""
@@ -101,8 +105,10 @@ class ActivityRefinementWriter:
         )
         return result.matched_count == 1
 
-    def apply_publish_status(self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]) -> bool:
-        """품질 게이트(`src/core/services/quality_gate.py`)가 정제 직후 판정한 공개 상태와 판정
+    def apply_publish_status(
+        self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]
+    ) -> bool:
+        """품질 게이트(`src/core/services/refinement/quality_gate.py`)가 정제 직후 판정한 공개 상태와 판정
         사유를 얹는다.
 
         관리자가 수동으로 공개 상태를 바꾸는 경로는 이 메서드가 아니라

@@ -41,13 +41,15 @@ class Settings(BaseSettings):
     # MongoDB
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db_name: str = "taco_infocroll"
-    mongodb_server_selection_timeout_ms: int = 5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
+    mongodb_server_selection_timeout_ms: int = (
+        5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
+    )
 
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]
 
     # collector API 키 — 비어 있으면 해당 collector를 수집 대상에서 제외한다
-    # (src/core/services/crawl_runner.py의 build_collectors()).
+    # (src/core/services/collection/crawl_runner.py의 build_collectors()).
     data_go_kr_service_key_decoding: str = ""  # data.go.kr 계열 OpenAPI 공용(복지로 등)
     youthcenter_api_key: str = ""  # 온통청년 오픈API
     # collector 원본 응답을 res/results_YYYY-MM-DD.json으로도 남길지(디버깅용). "1"/"true"(대소문자
@@ -87,7 +89,7 @@ class Settings(BaseSettings):
     # 하드코딩 매직넘버가 아니라 설정값으로 둔다.
     refinement_confidence_threshold: float = 0.75
     # 교차 출처 중복 병합 시 제목 유사도(difflib) 임계값. 잘못된 병합이 잘못된 미병합보다 되돌리기
-    # 번거로우므로 같은 "보수적으로 시작" 원칙을 적용한다 — src/core/services/dedup.py 참고.
+    # 번거로우므로 같은 "보수적으로 시작" 원칙을 적용한다 — src/core/services/refinement/dedup.py 참고.
     dedup_similarity_threshold: float = 0.85
 
 

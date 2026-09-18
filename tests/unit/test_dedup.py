@@ -1,10 +1,10 @@
 """
-교차 출처 중복 제거(src/core/services/dedup.py) 테스트 — 해피/엣지 케이스.
+교차 출처 중복 제거(src/core/services/refinement/dedup.py) 테스트 — 해피/엣지 케이스.
 """
 
 from datetime import UTC, datetime
 
-from src.core.services.dedup import find_duplicate_candidates, title_similarity
+from src.core.services.refinement.dedup import find_duplicate_candidates, title_similarity
 from src.core.types.persistence.common_activity import CommonActivity, OrganizationInfo
 
 _NOW = datetime.now(UTC)
@@ -63,8 +63,12 @@ def test_empty_or_none_title_returns_zero():
 
 def test_same_title_different_sources_is_a_candidate():
     activities = [
-        _activity(opportunity_id="linkareer:1", source="linkareer", title="2026 AI 아이디어 공모전"),
-        _activity(opportunity_id="campuspick:9", source="campuspick", title="2026 AI 아이디어 공모전"),
+        _activity(
+            opportunity_id="linkareer:1", source="linkareer", title="2026 AI 아이디어 공모전"
+        ),
+        _activity(
+            opportunity_id="campuspick:9", source="campuspick", title="2026 AI 아이디어 공모전"
+        ),
     ]
 
     candidates = find_duplicate_candidates(activities, threshold=0.85)
@@ -126,7 +130,12 @@ def test_missing_organization_on_either_side_does_not_block_matching():
             title="2026 AI 아이디어 공모전",
             organization=OrganizationInfo(name="A재단", evidence="e"),
         ),
-        _activity(opportunity_id="campuspick:9", source="campuspick", title="2026 AI 아이디어 공모전", organization=None),
+        _activity(
+            opportunity_id="campuspick:9",
+            source="campuspick",
+            title="2026 AI 아이디어 공모전",
+            organization=None,
+        ),
     ]
 
     assert len(find_duplicate_candidates(activities, threshold=0.85)) == 1
@@ -136,7 +145,12 @@ def test_already_merged_documents_are_excluded_from_candidate_pool():
     """이미 다른 문서에 흡수된 복제본은 또 다른 문서와 짝지어지지 않는다(연쇄 병합 방지)."""
     activities = [
         _activity(opportunity_id="linkareer:1", source="linkareer", title="같은 제목"),
-        _activity(opportunity_id="campuspick:9", source="campuspick", title="같은 제목", merged_into="linkareer:1"),
+        _activity(
+            opportunity_id="campuspick:9",
+            source="campuspick",
+            title="같은 제목",
+            merged_into="linkareer:1",
+        ),
         _activity(opportunity_id="allcon:5", source="allcon", title="같은 제목"),
     ]
 
@@ -144,7 +158,10 @@ def test_already_merged_documents_are_excluded_from_candidate_pool():
 
     # campuspick:9는 이미 병합됐으므로 제외되고, linkareer:1 <-> allcon:5만 후보가 된다
     assert len(candidates) == 1
-    assert "campuspick:9" not in (candidates[0].primary_opportunity_id, candidates[0].duplicate_opportunity_id)
+    assert "campuspick:9" not in (
+        candidates[0].primary_opportunity_id,
+        candidates[0].duplicate_opportunity_id,
+    )
 
 
 def test_primary_is_chosen_deterministically_by_opportunity_id_sort_order():
@@ -164,14 +181,22 @@ def test_a_primary_can_absorb_multiple_duplicates_from_different_sources():
     한다(이미 한 번 흡수했다고 후보 생성에서 제외되면 안 됨)."""
     activities = [
         _activity(opportunity_id="linkareer:1", source="linkareer", title="같은 제목"),
-        _activity(opportunity_id="campuspick:1", source="campuspick", title="같은 제목", merged_into="linkareer:1"),
+        _activity(
+            opportunity_id="campuspick:1",
+            source="campuspick",
+            title="같은 제목",
+            merged_into="linkareer:1",
+        ),
         _activity(opportunity_id="allcon:1", source="allcon", title="같은 제목"),
     ]
 
     candidates = find_duplicate_candidates(activities, threshold=0.85)
 
     assert len(candidates) == 1
-    assert candidates[0].primary_opportunity_id == "allcon:1" or candidates[0].duplicate_opportunity_id == "allcon:1"
+    assert (
+        candidates[0].primary_opportunity_id == "allcon:1"
+        or candidates[0].duplicate_opportunity_id == "allcon:1"
+    )
 
 
 def test_empty_activity_list_returns_no_candidates():

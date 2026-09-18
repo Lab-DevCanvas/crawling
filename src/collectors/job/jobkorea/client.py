@@ -59,10 +59,10 @@ def fetch_calendar_raw(url: str = CALENDAR_URL) -> str:
 
     try:
         resp = collector_http.get(url, source=SOURCE, headers=HEADERS)
-    except httpx.TimeoutException:
-        raise RuntimeError("요청 타임아웃")
+    except httpx.TimeoutException as e:
+        raise RuntimeError("요청 타임아웃") from e
     except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}")
+        raise RuntimeError(f"HTTP 요청 실패: {e}") from e
 
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} 응답")
@@ -104,10 +104,10 @@ def fetch_day_raw(target_date: date) -> str:
             headers=headers,
             follow_redirects=True,
         )
-    except httpx.TimeoutException:
-        raise RuntimeError("요청 타임아웃")
+    except httpx.TimeoutException as e:
+        raise RuntimeError("요청 타임아웃") from e
     except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}")
+        raise RuntimeError(f"HTTP 요청 실패: {e}") from e
 
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} 응답")

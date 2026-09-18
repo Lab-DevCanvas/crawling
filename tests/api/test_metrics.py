@@ -35,7 +35,13 @@ def test_metrics_summary_empty_collection(client):
 
 
 def test_metrics_summary_aggregates_populated_collection(client, fake_db):
-    _seed(fake_db, opportunity_id="linkareer:1", source_native_id="1", source="linkareer", category="contest")
+    _seed(
+        fake_db,
+        opportunity_id="linkareer:1",
+        source_native_id="1",
+        source="linkareer",
+        category="contest",
+    )
     _seed(
         fake_db,
         opportunity_id="bokjiro:1",

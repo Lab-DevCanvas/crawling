@@ -77,12 +77,20 @@ def test_upsert_accepts_also_available_on(client):
     payload = {
         **SAMPLE_ACTIVITY,
         "also_available_on": [
-            {"source": "campuspick", "source_native_id": "999", "detail_url": "https://campuspick.example/999"}
+            {
+                "source": "campuspick",
+                "source_native_id": "999",
+                "detail_url": "https://campuspick.example/999",
+            }
         ],
     }
     created = client.put("/activities", json=payload).json()
     assert created["also_available_on"] == [
-        {"source": "campuspick", "source_native_id": "999", "detail_url": "https://campuspick.example/999"}
+        {
+            "source": "campuspick",
+            "source_native_id": "999",
+            "detail_url": "https://campuspick.example/999",
+        }
     ]
 
 
@@ -103,7 +111,9 @@ def test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id(clie
     500을 내지 않고 f"{source}:{source_native_id}"로 즉석 계산해 채워 응답해야 한다(서브에이전트
     검수에서 실제로 재현된 회귀 — logs/opportunity-collector.md 참고)."""
     legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
-    legacy_doc.update(first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z")
+    legacy_doc.update(
+        first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z"
+    )
     inserted_id = fake_db["common_activities"].insert_one(legacy_doc).inserted_id
 
     list_res = client.get("/activities")
@@ -140,7 +150,15 @@ def test_unmerge_endpoint_restores_visibility_and_clears_merge_fields(client, fa
     client.put("/activities", json=duplicate)
     fake_db["common_activities"].update_one(
         {"source": "linkareer", "source_native_id": "12345"},
-        {"$push": {"also_available_on": {"source": "campuspick", "source_native_id": "999", "detail_url": None}}},
+        {
+            "$push": {
+                "also_available_on": {
+                    "source": "campuspick",
+                    "source_native_id": "999",
+                    "detail_url": None,
+                }
+            }
+        },
     )
     duplicate_doc = fake_db["common_activities"].find_one_and_update(
         {"source": "campuspick", "source_native_id": "999"},
@@ -182,7 +200,9 @@ def test_upsert_defaults_publish_status_to_published(client):
     assert created["quality_issues"] == []
 
 
-def test_review_required_activity_is_hidden_by_default_and_shown_with_include_unpublished(client, fake_db):
+def test_review_required_activity_is_hidden_by_default_and_shown_with_include_unpublished(
+    client, fake_db
+):
     """기본 GET /activities는 REVIEW_REQUIRED로 표시된 문서를 숨기고,
     include_unpublished=true일 때만 보여준다(동작 변경: 정제 배치 실행 후 노출 건수가 줄어들 수
     있음, docs에 명시)."""
@@ -206,7 +226,9 @@ def test_legacy_document_missing_publish_status_field_is_visible_by_default(clie
     정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET /activities에서도 숨겨지면 안 된다 — "정보가
     없다"를 "품질이 나쁘다"로 취급하지 않는다는 원칙."""
     legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
-    legacy_doc.update(first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z")
+    legacy_doc.update(
+        first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z"
+    )
     fake_db["common_activities"].insert_one(legacy_doc)  # publish_status 필드 자체가 없음
 
     res = client.get("/activities")
@@ -252,7 +274,9 @@ def test_update_publish_status_promotes_review_required_to_published(client, fak
         {"$set": {"publish_status": "REVIEW_REQUIRED", "quality_issues": ["low_confidence"]}},
     )
 
-    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "PUBLISHED"})
+    res = client.patch(
+        f"/activities/{created['id']}/publish-status", json={"publish_status": "PUBLISHED"}
+    )
 
     assert res.status_code == 200
     body = res.json()
@@ -265,7 +289,9 @@ def test_update_publish_status_can_set_hidden(client):
     있는 통로다."""
     created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
 
-    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "HIDDEN"})
+    res = client.patch(
+        f"/activities/{created['id']}/publish-status", json={"publish_status": "HIDDEN"}
+    )
 
     assert res.status_code == 200
     assert res.json()["publish_status"] == "HIDDEN"
@@ -277,7 +303,9 @@ def test_update_publish_status_can_set_hidden(client):
 def test_update_publish_status_returns_400_for_invalid_value(client):
     created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
 
-    res = client.patch(f"/activities/{created['id']}/publish-status", json={"publish_status": "NOT_A_REAL_STATUS"})
+    res = client.patch(
+        f"/activities/{created['id']}/publish-status", json={"publish_status": "NOT_A_REAL_STATUS"}
+    )
 
     assert res.status_code == 400
 

@@ -1,19 +1,26 @@
 """
-src/core/services/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 호출 없이 `build_collectors()`를
-가짜 collector 맵으로 monkeypatch해 run_source()/run_all()의 오케스트레이션(적재 + 실패 격리)만
-검증한다.
+src/core/services/collection/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 호출 없이
+`build_collectors()`를 가짜 collector 맵으로 monkeypatch해 run_source()/run_all()의
+오케스트레이션(적재 + 실패 격리)을, 그리고 store_collector_result()의 저장 로직(raw 적재 + 정규화
++ common_activities 적재)을 mongomock으로 검증한다.
+
+store_collector_result()가 지키는 불변조건: common_activities에 upsert된 문서는 반드시
+first_collected_at/last_seen_at을 갖는다(ActivityRepository.upsert_one()이 채운다) — 이 두 필드가
+비면 ActivityRead 스키마(필수 필드)와 어긋난다.
 """
 
 import mongomock
 import pytest
 
-from src.core.services import crawl_runner
+from src.core.services.collection import crawl_runner
 from src.infra.crawl_storage import MongoCrawlStorage
 from src.shared.errors.crawl import UnknownSourceError
 
 
 class _FakeCollector:
-    def __init__(self, source: str, items: list[dict] | None = None, error: Exception | None = None):
+    def __init__(
+        self, source: str, items: list[dict] | None = None, error: Exception | None = None
+    ):
         self.source = source
         self._items = items or []
         self._error = error
@@ -72,9 +79,51 @@ def test_run_source_propagates_collector_failure(db, monkeypatch):
 def test_run_all_isolates_failures_per_source(db, monkeypatch):
     ok = _FakeCollector("linkareer", items=[_sample_item("1")])
     broken = _FakeCollector("allcon", error=RuntimeError("network down"))
-    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken})
+    monkeypatch.setattr(
+        crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken}
+    )
 
     summary = crawl_runner.run_all(MongoCrawlStorage(db))
 
     assert summary["results"]["linkareer"] == {"item_count": 1, "raw_count": 1, "common_count": 1}
     assert summary["failures"] == {"allcon": "network down"}
+
+
+def test_store_collector_result_populates_raw_and_common_with_timestamps(db):
+    items = [
+        {
+            "source": "linkareer",
+            "activity_id": "1",
+            "title": "테스트 공모전",
+            "organization": "테스트기관",
+            "detail_url": "https://example.com/1",
+            "period_status": "ongoing",
+            "period_start": None,
+            "period_end": "2026-12-31",
+            "raw_period_text": None,
+        }
+    ]
+
+    raw_count, common_count = crawl_runner.store_collector_result(
+        MongoCrawlStorage(db), "linkareer", items
+    )
+
+    assert raw_count == 1
+    assert common_count == 1
+    common_doc = db["common_activities"].find_one({"source": "linkareer", "source_native_id": "1"})
+    assert common_doc is not None
+    assert common_doc["first_collected_at"] is not None
+    assert common_doc["last_seen_at"] is not None
+    assert db["raw_linkareer"].find_one({"source_native_id": "1"}) is not None
+
+
+def test_store_collector_result_skips_common_for_unregistered_source(db):
+    items = [{"source": "data_go_kr", "title": "제목", "detail_url": "https://example.com/x"}]
+
+    raw_count, common_count = crawl_runner.store_collector_result(
+        MongoCrawlStorage(db), "unregistered_source", items
+    )
+
+    assert raw_count == 1
+    assert common_count == 0
+    assert db["common_activities"].count_documents({}) == 0

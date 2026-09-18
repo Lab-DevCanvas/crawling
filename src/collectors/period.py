@@ -84,7 +84,7 @@ def parse_date_flexible(value) -> date | None:
 
 
 def parse_period_range_text(text: str | None) -> tuple[date | None, date | None]:
-    """"2026-04-23 ~ 2026-05-24" 같은 "시작 ~ 종료" 범위 텍스트를 (시작일, 종료일)로 분리해 파싱한다."""
+    """ "2026-04-23 ~ 2026-05-24" 같은 "시작 ~ 종료" 범위 텍스트를 (시작일, 종료일)로 분리해 파싱한다."""
     if not text:
         return None, None
     parts = text.split("~")

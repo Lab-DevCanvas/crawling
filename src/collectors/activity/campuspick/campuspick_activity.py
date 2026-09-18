@@ -85,7 +85,9 @@ class CampuspickActivityCollector(BaseCollector):
         soup = BeautifulSoup(html, "html.parser")
         fallback = soup.find("div", id="seo-fallback")
         if fallback is None:
-            raise RuntimeError("캠퍼스픽(대외활동) #seo-fallback을 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                "캠퍼스픽(대외활동) #seo-fallback을 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         items = []
         for li in fallback.find_all("li"):

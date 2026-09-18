@@ -2,7 +2,7 @@
 전체 collector 일괄 실행 + MongoDB 적재 — cron이 매일 2회 호출하는 단일 진입점(OS cron으로 스케줄링
 확정, cron/README.md 참고).
 
-역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/core/services/crawl_runner.py`에 있다
+역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/core/services/collection/crawl_runner.py`에 있다
 (scripts/는 재사용 가능한 로직을 두지 않고 호출만 한다는 원칙 — docs/directory-structure.md
 "폴더별 역할" 표 참고). 이 파일은 저장 구현체(`MongoCrawlStorage`)를 조립해 `run_all()`에 넘기고
 콘솔에 소스별 결과를 출력하는 CLI 래퍼다 — 배치 경로의 조립 지점이다(API 경로의 조립 지점은
@@ -39,10 +39,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(CRAWLING_ROOT / ".env")
 
-from src.core.services.crawl_runner import (  # noqa: E402,F401 — store_collector_result는 tests/unit/test_run_collectors.py가 여전히 이 모듈 이름으로 import함
-    run_all,
-    store_collector_result,
-)
+from src.core.services.collection.crawl_runner import run_all  # noqa: E402
 from src.infra.crawl_storage import MongoCrawlStorage  # noqa: E402
 from src.infra.db import ensure_indexes, get_db  # noqa: E402
 
@@ -60,7 +57,9 @@ def main() -> None:
 
     skipped = summary.get("skipped", [])
     if skipped:
-        print(f"[run_collectors] 운영자가 비활성화(SourceConfig.enabled=False)해 건너뛴 소스: {', '.join(skipped)}")
+        print(
+            f"[run_collectors] 운영자가 비활성화(SourceConfig.enabled=False)해 건너뛴 소스: {', '.join(skipped)}"
+        )
 
     failures = summary["failures"]
     if failures:
@@ -68,7 +67,11 @@ def main() -> None:
             print(f"[run_collectors] {source} 실패(전체 재시도 소진): {error}")
         print(f"[run_collectors] 실패한 소스: {', '.join(failures)}")
     else:
-        print("[run_collectors] 전체 소스 성공(비활성화된 소스 제외)" if skipped else "[run_collectors] 전체 소스 성공")
+        print(
+            "[run_collectors] 전체 소스 성공(비활성화된 소스 제외)"
+            if skipped
+            else "[run_collectors] 전체 소스 성공"
+        )
 
 
 if __name__ == "__main__":

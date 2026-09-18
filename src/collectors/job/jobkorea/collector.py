@@ -13,7 +13,7 @@
        계속 진행한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
 
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
-`src/core/services/normalize.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
+`src/core/services/collection/schema_mapping.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
 """
 
 from __future__ import annotations
@@ -45,7 +45,9 @@ def fetch_detail(url: str, classification: ClassificationTable) -> dict:
     return parser.parse_detail(html_text, classification.as_dict())
 
 
-def crawl_jobkorea(target_date: date, classification: ClassificationTable | None = None) -> list[dict]:
+def crawl_jobkorea(
+    target_date: date, classification: ClassificationTable | None = None
+) -> list[dict]:
     """target_date에 시작하는 잡코리아 공고 목록을 반환한다(위 docstring의 3단계를 그대로 실행)."""
     table = classification if classification is not None else ClassificationTable()
 
@@ -78,19 +80,21 @@ def crawl_jobkorea(target_date: date, classification: ClassificationTable | None
                 f"경력={detail.get('experience')}"
             )
 
-        results.append({
-            "source": "jobkorea",
-            "source_job_id": entry["job_id"],
-            "company": detail.get("company") or entry["company"],
-            "title": detail.get("title"),
-            "start_date": detail.get("start_date") or target_date.strftime("%Y-%m-%d"),
-            "deadline": detail.get("deadline"),
-            "detail_url": entry["detail_url"],
-            "location": detail.get("location"),
-            "experience": detail.get("experience"),
-            "employment_type": detail.get("employment_type"),
-            "job_category": detail.get("job_category", []),
-        })
+        results.append(
+            {
+                "source": "jobkorea",
+                "source_job_id": entry["job_id"],
+                "company": detail.get("company") or entry["company"],
+                "title": detail.get("title"),
+                "start_date": detail.get("start_date") or target_date.strftime("%Y-%m-%d"),
+                "deadline": detail.get("deadline"),
+                "detail_url": entry["detail_url"],
+                "location": detail.get("location"),
+                "experience": detail.get("experience"),
+                "employment_type": detail.get("employment_type"),
+                "job_category": detail.get("job_category", []),
+            }
+        )
 
     return results
 

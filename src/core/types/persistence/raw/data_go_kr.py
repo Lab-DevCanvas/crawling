@@ -18,7 +18,9 @@ class DataGoKrRaw:
     recruit_period: str | None  # 목록 카드에 표시된 모집기간 원문("시작 ~ 종료" 한 문자열)
     host: str | None  # 주최기관명
     detail_url: str | None  # 상세페이지 링크(주최기관마다 다른 외부 사이트)
-    period_status: str  # ongoing/upcoming/always_open/unknown/expired (expired는 저장 자체에서 제외됨)
+    period_status: (
+        str  # ongoing/upcoming/always_open/unknown/expired (expired는 저장 자체에서 제외됨)
+    )
     period_start: str | None  # recruit_period 파싱 결과 시작일
     period_end: str | None  # recruit_period 파싱 결과 종료일
     period_basis: str | None

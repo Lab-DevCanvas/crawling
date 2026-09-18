@@ -1,6 +1,6 @@
 """
 텍스트 추출 — raw 문서(소스별로 이미 필드 단위 구조를 갖춘 dict)에서 AI 구조화 추출
-(`src/core/services/structured_extraction.py`)에 넘길 "정제된 원문 텍스트" 한 덩어리를 뽑는다.
+(`src/core/services/refinement/structured_extraction.py`)에 넘길 "정제된 원문 텍스트" 한 덩어리를 뽑는다.
 
 이 저장소의 raw 문서는 소스별로 이미 필드가 나뉘어 있다(예: `BokjiroRaw.target_detail`,
 `selection_criteria`) — 통짜 HTML을 그대로 저장하지 않는다(수집 단계에서 collector가
