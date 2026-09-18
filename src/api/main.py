@@ -5,7 +5,7 @@ FastAPI 앱 엔트리포인트.
 절대 여기 쓰지 않는다(routers/services/repositories로 위임 — docs/layer-responsibilities.md).
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     uvicorn src.api.main:app --reload
 
@@ -82,7 +82,7 @@ def health() -> dict:
     return {"status": "ok", "env": settings.api_env}
 
 
-# REQ-F-029(서비스 지표 측정) — 다른 에이전트가 동시에 이 파일 상단 import 블록/include_router
+# 서비스 지표(KPI) 라우터 — 다른 작업이 동시에 이 파일 상단 import 블록/include_router
 # 목록을 편집 중이라 병합 충돌을 피하기 위해 파일 맨 끝에 별도로 등록한다.
 from src.api.routers import metrics  # noqa: E402
 

@@ -1,9 +1,10 @@
 """
-REQ-F-011 자격 구조화 — REQ-F-008이 뽑은 `eligibility_description`(자연어 서술)을 규칙 트리
-(`EligibilityRule`)로 구조화한다. PM 인터뷰 결정: 6종 조건 유형(age/region/education/
-employment/income/date) 전부 한 번에 지원한다(`logs/opportunity-collector.md` 2단계 인터뷰 #5).
+자격 구조화 — `src/core/services/structured_extraction.py`가 뽑은 `eligibility_description`
+(자연어 서술)을 규칙 트리(`EligibilityRule`)로 구조화한다. 지원하는 조건 유형은 age/region/
+education/employment/income/date 6종이고, 그 목록의 유일 진실은 이 파일의 `_TASK_INSTRUCTIONS`와
+`src/core/types/persistence/common_activity.py`의 `EligibilityCondition.field` 설명이다.
 
-규칙 트리 표현: seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리 대신 2단
+규칙 트리 표현: AND/OR/NOT/BETWEEN/IN 연산자를 완전한 재귀 트리 대신 2단
 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — `src/core/types/persistence/common_activity.py`의
 `EligibilityRule`/`EligibilityRuleGroup`/`EligibilityCondition` docstring 참고. `NOT`은 개별
 조건의 `negate` 플래그로 표현한다.
@@ -135,7 +136,7 @@ def structure_eligibility(
     eligibility_description: str | None, *, client: RefinementAIClient | None = None
 ) -> EligibilityResult:
     """자연어 자격조건 서술 하나를 규칙 트리로 구조화한다. `eligibility_description`이 없으면
-    (REQ-F-008이 원문에서 자격조건 서술 자체를 못 찾은 경우) AI 호출을 생략한다."""
+    (구조화 추출이 원문에서 자격조건 서술 자체를 못 찾은 경우) AI 호출을 생략한다."""
     if not eligibility_description or not eligibility_description.strip():
         return _empty_result(skipped_reason="no_text")
 

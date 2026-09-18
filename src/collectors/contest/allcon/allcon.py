@@ -10,7 +10,7 @@
 이 패턴에 맞는 항목을 전부 일반적으로 파싱한다 — 새 라벨이 추가돼도 코드 수정 없이 자동으로 수집됨)
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.contest.allcon
 

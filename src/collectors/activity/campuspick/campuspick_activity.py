@@ -15,7 +15,7 @@
 (기존 contest/campuspick.py와 동일한 필드셋 — 상금 관련 필드는 대외활동에 해당 없어 제외)
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.activity.campuspick
 

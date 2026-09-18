@@ -2,7 +2,7 @@
 MetricsService — `/metrics/summary` API의 비즈니스 로직 계층.
 
 역할/범위: `MetricsRepository`(src/infra/repositories/metrics_repository.py)의 집계 결과를
-API 응답 dict로 조립한다. 필드 구성 자체는 REQ-F-029 작업 지시의 기준선 그대로다 — 지어낸 지표는
+API 응답 dict로 조립한다. 필드 구성의 유일 진실은 `src/api/schemas/metrics.py`다 — 지어낸 지표는
 넣지 않는다.
 """
 

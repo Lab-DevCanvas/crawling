@@ -62,8 +62,7 @@ class RawRepository:
     @staticmethod
     def _content_hash(item: dict) -> str:
         """collector가 반환한 원본 item 전체의 sha256 — 재수집 시 내용이 실제로 바뀌었는지 판별하는
-        용도(Opportunity Collector 요구사항정의서의 RawOpportunity.content_hash에 대응, 0단계
-        기반계약 정렬 작업). `json.dumps(..., sort_keys=True)`로 키 순서와 무관하게 값이 같으면
+        용도. `json.dumps(..., sort_keys=True)`로 키 순서와 무관하게 값이 같으면
         항상 같은 해시가 나오게 한다. datetime 등 JSON으로 직렬화 안 되는 값이 섞여 있어도(예: 일부
         collector가 datetime을 미리 넣는 경우) 실패하지 않도록 default=str로 문자열화한다.
 
@@ -86,8 +85,7 @@ class RawRepository:
         상태를 `raw_<source>_versions`로 옮겨 보존한 뒤 `version`을 1 증가시켜 저장한다. 내용이
         같으면(흔한 경우 — 하루 2회 재수집해도 대부분 안 바뀜) `version`은 그대로 두고
         `last_seen_at`만 갱신한다 — 매번 재수집할 때마다 동일한 버전을 계속 쌓지 않기 위함
-        (Opportunity Collector 요구사항정의서 RawOpportunity 데이터 계약, REQ-F-002 처리 규칙
-        "동일 source_id+source_item_id는 새 레코드가 아니라 새 버전으로 처리" 대응).
+        (같은 (source, source_native_id)는 새 레코드가 아니라 새 버전으로 처리한다).
 
         **동시성**: "내용이 바뀌었는지" 판단은 읽고-쓰는 두 단계라 그 자체로는 원자적이지 않지만,
         실제 버전 전환(교체 직전 상태를 이력으로 옮기고 version을 올리는 것)은
@@ -186,7 +184,7 @@ class RawRepository:
         return list(self._versions_collection.find({"source_native_id": native_id}).sort("version", 1))
 
     def list_versions(self, native_id: str) -> list[dict]:
-        """`find_versions_by_native_id()`의 얇은 별칭 — REQ-F-028(롤백) API가 "버전 이력 목록"이라는
+        """`find_versions_by_native_id()`의 얇은 별칭 — 롤백 API가 "버전 이력 목록"이라는
         의도를 코드에서 그대로 읽히게 하기 위한 이름. 과거 버전만 반환한다(현재 버전은
         `find_by_native_id()`로 별도 조회, `list_raw_items`/`get_raw_item`와 동일한 원칙)."""
         return self.find_versions_by_native_id(native_id)
@@ -196,12 +194,11 @@ class RawRepository:
         (현재 최신 버전은 이 컬렉션에 없으므로 대상에 포함되지 않음 — `restore_version()`이 되돌릴
         수 있는 대상과 동일한 범위). `RawService.restore_version()`이 "native_id 자체가 없음"과
         "native_id는 있지만 그 version이 없음"을 구분해 서로 다른 404 메시지를 내려주기 위해
-        추가했다(REQ-F-028 롤백 API 에러 메시지 정확도 개선, logs/error-handling-and-logging.md
-        참고)."""
+        추가했다(logs/error-handling-and-logging.md 참고)."""
         return self._versions_collection.find_one({"source_native_id": native_id, "version": version}) is not None
 
     def restore_version(self, native_id: str, version: int) -> bool:
-        """`native_id`를 과거 `version`의 내용으로 되돌린다(REQ-F-028 롤백).
+        """`native_id`를 과거 `version`의 내용으로 되돌린다(롤백).
 
         **가역성 원칙(이 저장소 전체에서 반복되는 설계)**: 복원은 데이터를 지우는 게 아니라
         "과거 내용으로 새 버전을 만드는" 것이다. 되돌리기 전에 현재(최신) 문서를 먼저
@@ -211,7 +208,7 @@ class RawRepository:
         되돌아간 새 버전 번호는 "복원 전 최신 버전 + 1"이다(버전 번호는 항상 단조 증가 —
         `_claim_version_transition()`과 동일한 원칙, 버전 번호만 보고도 시간 순서를 알 수 있게
         유지). `content_hash`/`raw_id`도 되돌아간 내용 기준으로 다시 계산한다 — 원문
-        content_hash가 실제로 바뀌므로, 다음 정제 배치 실행 시 REQ-F-013의
+        content_hash가 실제로 바뀌므로, 다음 정제 배치 실행 시 src/core/services/versioning.py의
         `refined_from_content_hash` 비교 로직이 재추출 대상으로 자동 감지한다(정제 결과는 이
         메서드가 직접 건드리지 않는다).
 

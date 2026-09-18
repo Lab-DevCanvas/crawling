@@ -1,5 +1,5 @@
 """
-운영 대시보드 집계 API(REQ-F-026, `/dashboard`) Pydantic 스키마.
+운영 대시보드 집계 API(`/dashboard`) Pydantic 스키마.
 
 역할/범위: `GET /dashboard/sources` 응답 계약만 정의한다. 실제 계산은
 `DashboardService`/`DashboardRepository`가 담당한다(docs/layer-responsibilities.md 참고).

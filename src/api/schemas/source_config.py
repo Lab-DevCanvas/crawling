@@ -16,7 +16,7 @@ from src.core.types.persistence.source_config import COLLECTION_TYPES, POLICY_ST
 
 class SourceConfigCreate(BaseModel):
     """PUT 요청 바디 — 등록·수정 공통. `policy_status`/`enabled`는 여기 없다: 별도 승인/활성화
-    엔드포인트로만 바꿀 수 있다(REQ-F-001 "정책 확인 상태가 APPROVED가 아니면 enabled=true로
+    엔드포인트로만 바꿀 수 있다("정책 확인 상태가 APPROVED가 아니면 enabled=true로
     변경하지 못한다" 규칙을 API 계약 수준에서 강제하기 위함 — 이 바디로는 우회할 방법이 없다)."""
 
     name: str = Field(..., description="운영자 표시명")

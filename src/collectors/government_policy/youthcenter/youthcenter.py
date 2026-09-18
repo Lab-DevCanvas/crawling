@@ -8,11 +8,11 @@
 이 목록 응답에서 얻을 수 있는 값을 최대한 그대로 저장한다(2026-08-19 확장).
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.government_policy.youthcenter
 
-필요 환경변수(Project/crawling/.env — .env.example 참고):
+필요 환경변수(저장소 루트의 .env — .env.example 참고):
     YOUTHCENTER_API_KEY
 
 출력: src/collectors/government_policy/youthcenter/res/results_YYYY-MM-DD.json

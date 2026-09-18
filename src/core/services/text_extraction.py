@@ -1,6 +1,6 @@
 """
-REQ-F-007 텍스트 추출 — raw 문서(소스별로 이미 필드 단위 구조를 갖춘 dict)에서 AI 구조화 추출
-(REQ-F-008)에 넘길 "정제된 원문 텍스트" 한 덩어리를 뽑는다.
+텍스트 추출 — raw 문서(소스별로 이미 필드 단위 구조를 갖춘 dict)에서 AI 구조화 추출
+(`src/core/services/structured_extraction.py`)에 넘길 "정제된 원문 텍스트" 한 덩어리를 뽑는다.
 
 이 저장소의 raw 문서는 소스별로 이미 필드가 나뉘어 있다(예: `BokjiroRaw.target_detail`,
 `selection_criteria`) — 통짜 HTML을 그대로 저장하지 않는다(수집 단계에서 collector가
@@ -31,7 +31,7 @@ _EXCLUDED_FIELD_NAMES = frozenset(
         "period_start",
         "period_end",
         "period_basis",
-        "raw_period_text",  # 기간 원문은 이미 period_start/end로 파싱됨(REQ-F-009 날짜 부분은 기존 구현)
+        "raw_period_text",  # 기간 원문은 수집 단계(src/collectors/period.py)에서 이미 period_start/end로 파싱됨
         "raw_dday",  # allforyoung — raw_period_text와 같은 성격(이미 파싱된 기간의 원문 D-day 표기)
         # 소스마다 이름이 달라 suffix 규칙(_id/_url/_at)으로 못 잡는 메타 날짜 필드들.
         # jobkorea/saramin은 period_status 체계 대신 이 필드로 직접 기간을 표현한다(동일하게 이미

@@ -8,7 +8,7 @@
 (benefits), 모집규모, 홈페이지 URL, 담당자명/이메일/전화, 지역
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.contest.linkareer
 

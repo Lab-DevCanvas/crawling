@@ -1,8 +1,7 @@
 """
 SourceConfig — `source_configs` 컬렉션 문서 하나의 구조.
 
-역할/범위: Opportunity Collector 요구사항정의서 REQ-F-001(수집 소스 등록·설정)의 0단계 잔여 격차를
-메우는 운영자용 소스 관리 레코드다. 기존 `SOURCE_REGISTRY`(`src/collectors/registry.py`)는
+역할/범위: 수집 소스를 운영자가 등록·설정할 수 있게 하는 관리 레코드다. 기존 `SOURCE_REGISTRY`(`src/collectors/registry.py`)는
 "이 소스를 어떻게 파싱/정규화하는지"를 코드로 고정하는 **개발자용** 등록 지점이고, 이 `SourceConfig`는
 "이 소스를 지금 실제로 수집해도 되는지"를 **운영자가 API로 켜고 끌 수 있는** 별도의 운영 제어
 레이어다 — 서로 대체 관계가 아니라 함께 쓰인다:
@@ -19,11 +18,11 @@ SourceConfig — `source_configs` 컬렉션 문서 하나의 구조.
 from dataclasses import dataclass
 from datetime import datetime
 
-# REQ-F-001 처리 규칙 1): collection_type은 이 4개 중 하나만 허용한다.
+# collection_type은 이 4개 중 하나만 허용한다 — 허용값의 유일 진실은 이 상수다.
 COLLECTION_TYPES = ("API", "STATIC_WEB", "DYNAMIC_WEB", "FILE")
 
 # 정책(robots.txt·이용정책) 확인 상태. PENDING이 기본값 — 운영자가 확인 후 APPROVED로 바꿔야
-# enabled=true로 전환할 수 있다(REQ-F-001 처리 규칙 3).
+# enabled=true로 전환할 수 있다 — 강제하는 코드는 SourceConfigService.upsert()에 있다.
 POLICY_STATUSES = ("PENDING", "APPROVED", "REJECTED")
 
 

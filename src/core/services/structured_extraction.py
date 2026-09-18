@@ -1,11 +1,11 @@
 """
-REQ-F-008 AI 구조화 필드 추출 — raw 문서(REQ-F-007이 뽑은 정제 텍스트)에서 organization/
+AI 구조화 필드 추출 — raw 문서에서 `text_extraction.py`가 뽑은 정제 텍스트를 읽어 organization/
 application/eligibility(서술)/benefits/regions/tags/status를 Claude API로 구조화한다.
 
 자격조건(`eligibility_description`)은 이 단계에서는 아직 자연어 서술로만 뽑는다 — 규칙 트리
-(`eligibility_rule.rule_json`)로 구조화하는 건 REQ-F-011의 몫이다(seed의 ontology_schema 설명
+(`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/eligibility.py`의 몫이다(그 설명
 참고). 이 모듈은 그 서술을 다음 단계에 넘길 수 있도록 `ExtractionResult.eligibility_description`에
-담아 반환하지만, `CommonActivity`에는 아직 이 필드를 영구 저장하지 않는다(REQ-F-011이 rule_json으로
+담아 반환하지만, `CommonActivity`에는 아직 이 필드를 영구 저장하지 않는다(`eligibility.py`가 rule_json으로
 변환해 저장할 때 함께 정리).
 
 신뢰도(confidence) 계산: 모델이 스스로 보고하는 `confidence`와, "근거 없는 확정 금지"(seed
@@ -140,7 +140,7 @@ def _evidence_completeness_cap(data: dict) -> float:
     질문받음 — 의도적 설계임을 명시): 이 셋은 원문의 특정 문장 하나를 "그대로 추출"한 구체값이라
     evidence 인용이 자연스럽다. 반면 `status`(OPEN/CLOSED/... 분류)와 `regions`/`tags`는 문서
     전체를 읽고 내리는 분류/요약 판단이라 "근거가 된 한 문장"을 지정하는 게 오히려 부자연스럽고
-    강제하면 모델이 억지로 아무 문장이나 인용하게 만들 위험이 있다. `status`는 REQ-F-014
+    강제하면 모델이 억지로 아무 문장이나 인용하게 만들 위험이 있다. `status`는 품질 게이트
     품질 게이트와 직결되는 값이라 향후 실측 정확도가 낮게 나오면 재검토 대상이다."""
     organization = data.get("organization")
     if isinstance(organization, dict) and organization.get("name") and not _has_evidence(organization.get("evidence")):
@@ -179,7 +179,7 @@ def _safe_application(data: dict) -> ApplicationInfo | None:
 
 def _safe_benefits(data: dict) -> list[BenefitItem]:
     # amount_krw는 모델에게 계산시키지 않는다 — 산술은 결정론적 코드가 하는 게 안전하고 재현
-    # 가능하다(REQ-F-009, src/core/services/normalization.py 참고). amount 원문은 그대로 둔다.
+    # 가능하다(src/core/services/normalization.py 참고). amount 원문은 그대로 둔다.
     benefits = []
     for b in data.get("benefits") or []:
         if not isinstance(b, dict):
@@ -206,9 +206,9 @@ def _safe_confidence(data: dict) -> float:
 def extract_structured_fields(
     source: str, raw_doc: dict, *, client: RefinementAIClient | None = None
 ) -> ExtractionResult:
-    """raw 문서 하나에서 REQ-F-008 정제 필드를 추출한다. 정제할 자유 서술 텍스트 자체가 없으면
+    """raw 문서 하나에서 구조화 정제 필드를 추출한다. 정제할 자유 서술 텍스트 자체가 없으면
     (`extract_raw_text()`가 빈 문자열을 반환하면) Claude API를 호출하지 않고 바로
-    `skipped_reason="no_text"`로 표시한다 — 호출부(REQ-F-014 품질 게이트)가 이를 REVIEW_REQUIRED로
+    `skipped_reason="no_text"`로 표시한다 — 호출부(`quality_gate.py`)가 이를 REVIEW_REQUIRED로
     처리해야 한다.
 
     응답 파싱은 전부 `.get()`/`isinstance` 기반 안전한 헬퍼(`_safe_*`)를 거친다 — `tool_choice`로
@@ -260,7 +260,7 @@ def extract_structured_fields(
         application=application,
         eligibility_description=eligibility_description,
         benefits=benefits,
-        regions=regions,  # REQ-F-009 — 표준 코드로 정규화
+        regions=regions,  # normalization.py가 표준 코드로 정규화한 값
         tags=tags,
         status=status,
         confidence=final_confidence,

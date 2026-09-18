@@ -19,7 +19,7 @@ source는 기존 공모전 collector(source="linkareer")와 겹치지 않도록 
 __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공통).
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.activity.linkareer
 
