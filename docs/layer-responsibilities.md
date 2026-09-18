@@ -5,7 +5,7 @@
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 >
-> **최종 갱신**: 2026-08-27
+> **최종 갱신**: 2026-09-18
 
 ## 레이어 흐름
 
@@ -36,7 +36,7 @@ def get_activity_service(
 
 | 레이어 | 위치 | 아는 것 | 모르는 것(= import 금지) | 실제 예시 |
 |---|---|---|---|---|
-| **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드, `HTTPException` | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
+| **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의 | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법 | `ActivityService.list_activities()`가 `MAX_PAGE_SIZE`를 강제 |
 | **repository** | `src/common/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제 | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |

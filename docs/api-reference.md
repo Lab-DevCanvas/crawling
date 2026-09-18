@@ -78,7 +78,8 @@ REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /
 전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다
 (`docs/mongodb-schema.md`의 REQ-IF-001 절 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
 먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
-매칭해버린다(`review-queue`와 동일한 이유).
+매칭해버린다(`review-queue`와 동일한 이유). `InvalidCursorError`(400)는 여기서 잡지 않는다 —
+`AppError` 서브클래스라 중앙 핸들러(src/api/errors.py)가 자동으로 변환한다.
 
 **파라미터**
 
@@ -654,7 +655,14 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `code` | `string` | 예 | 머신 판별용 에러 코드(SCREAMING_SNAKE_CASE). 예: 'NOT_FOUND', 'CONFLICT' |
+| `correlationId` | `string` | 예 | 요청별 상관관계 ID(uuid4) — 서버 로그와 대조해 원인을 추적할 때 쓴다. |
 | `detail` | `string` | 예 | 사람이 읽는 에러 메시지 |
+| `details` | `object` 또는 `null` | 아니오 | 추가 구조화된 컨텍스트(선택 — 대부분의 에러는 비어 있다) |
+| `instance` | `string` | 예 | 에러가 발생한 요청 경로(request.url.path) |
+| `status` | `integer` | 예 | HTTP 상태 코드(응답 상태 코드와 동일) |
+| `title` | `string` | 예 | code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found' |
+| `type` | `string` | 아니오 | 문제 유형 URI. 이 프로젝트는 배포된 공개 문서 도메인이 없어 RFC 9457 기본값 'about:blank'를 모든 에러에 그대로 쓴다. |
 
 ### `HTTPValidationError`
 

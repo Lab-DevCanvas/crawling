@@ -14,20 +14,21 @@ docs/layer-responsibilities.md 참고). 인증은 이번 라운드에 붙이지 
 
 from pymongo.database import Database
 
-from src.common.crawl_runner import UnknownSourceError, build_collectors, run_all, run_source
+from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
+from src.common.crawl_runner import build_collectors, run_all, run_source
 from src.common.repositories.crawl_job_repository import CrawlJobRepository
 
 ALL_SOURCES_TARGET = "all"
 
 
-class CrawlJobNotFoundError(Exception):
+class CrawlJobNotFoundError(NotFoundError):
     def __init__(self, job_id: str):
         self.job_id = job_id
         super().__init__(f"crawl job not found: {job_id}")
 
 
-class CrawlJobAlreadyRunningError(Exception):
-    """같은 source에 대해 이미 pending/running인 job이 있을 때(라우터가 409로 변환).
+class CrawlJobAlreadyRunningError(ConflictError):
+    """같은 source에 대해 이미 pending/running인 job이 있을 때(중앙 핸들러가 409로 변환).
 
     upsert가 멱등적이라 동시 실행 자체가 데이터를 손상시키진 않지만, 같은 소스를 중복으로
     크롤링하는 자원 낭비를 막기 위해 생성 시점에 막는다."""
@@ -36,6 +37,22 @@ class CrawlJobAlreadyRunningError(Exception):
         self.source = source
         self.existing_job_id = existing_job_id
         super().__init__(f"'{source}'에 이미 진행 중인 job이 있음: {existing_job_id}")
+
+
+class UnknownCrawlSourceError(UnprocessableEntityError):
+    """`create_job()`에 등록되지 않은 source명이 들어왔을 때(중앙 핸들러가 422로 변환).
+
+    `src/common/crawl_runner.py`의 `UnknownSourceError`(같은 상황에서 `run_source()`가 던지는 예외)를
+    그대로 상속하지 않는다 — `src/common/`은 `scripts/run_collectors.py`가 API 서버 없이 단독
+    실행하는 공유 모듈이라 `src/api`(따라서 `AppError`)를 몰라야 한다(docs/layer-responsibilities.md
+    "repository는 전부 src/common/repositories/에 둔다" 절과 같은 판단 기준). 그래서 API 계층
+    전용으로 이 클래스를 별도로 두고, `create_job()`이 여기서 직접 던진다(공통 계층의
+    `UnknownSourceError`는 `run_source()`/`run_all()`이 실행 시점에 던지는 용도로 그대로 남는다 —
+    `execute_job()`이 백그라운드에서 잡아 작업 상태에 기록하므로 HTTP 응답 변환이 필요 없다)."""
+
+    def __init__(self, source: str):
+        self.source = source
+        super().__init__(f"unknown collector source: {source}")
 
 
 class CrawlJobService:
@@ -47,12 +64,12 @@ class CrawlJobService:
         """작업을 "pending" 상태로 즉시 생성해 반환한다(크롤링은 아직 실행하지 않음 — 라우터가 이
         반환값으로 응답을 만든 뒤 `execute_job()`을 백그라운드로 예약한다).
 
-        `source`가 등록된 소스명도 "all"도 아니면 UnknownSourceError(라우터가 422로 변환).
+        `source`가 등록된 소스명도 "all"도 아니면 UnknownCrawlSourceError(중앙 핸들러가 422로 변환).
         같은 target(소스명 또는 "all")에 대해 이미 pending/running job이 있으면
-        CrawlJobAlreadyRunningError(라우터가 409로 변환) — 중복 크롤링으로 인한 자원 낭비를 막는다."""
+        CrawlJobAlreadyRunningError(중앙 핸들러가 409로 변환) — 중복 크롤링으로 인한 자원 낭비를 막는다."""
         target = source or ALL_SOURCES_TARGET
         if target != ALL_SOURCES_TARGET and target not in build_collectors():
-            raise UnknownSourceError(target)
+            raise UnknownCrawlSourceError(target)
 
         existing = self._repository.find_active_by_source(target)
         if existing is not None:

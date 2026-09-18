@@ -6,29 +6,30 @@ SourceConfigService — `/source-configs` 소스 운영 관리 API의 비즈니�
 CRUD만 담당하고 이 규칙들은 그 사이(서비스 계층)에 둔다(docs/layer-responsibilities.md 원칙).
 """
 
+from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
 from src.common.dto.source_config import COLLECTION_TYPES, POLICY_STATUSES
 from src.common.repositories.source_config_repository import SourceConfigRepository
 
 
-class SourceConfigNotFoundError(Exception):
+class SourceConfigNotFoundError(NotFoundError):
     def __init__(self, source_id: str):
         self.source_id = source_id
         super().__init__(f"source config not found: {source_id}")
 
 
-class InvalidCollectionTypeError(Exception):
+class InvalidCollectionTypeError(UnprocessableEntityError):
     def __init__(self, collection_type: str):
         self.collection_type = collection_type
         super().__init__(f"collection_type은 {COLLECTION_TYPES} 중 하나여야 함: {collection_type!r}")
 
 
-class InvalidPolicyStatusError(Exception):
+class InvalidPolicyStatusError(UnprocessableEntityError):
     def __init__(self, policy_status: str):
         self.policy_status = policy_status
         super().__init__(f"policy_status는 {POLICY_STATUSES} 중 하나여야 함: {policy_status!r}")
 
 
-class PolicyNotApprovedError(Exception):
+class PolicyNotApprovedError(ConflictError):
     """REQ-F-001 처리 규칙 3) — policy_status가 APPROVED가 아니면 enabled=true로 바꿀 수 없다."""
 
     def __init__(self, source_id: str, policy_status: str):
