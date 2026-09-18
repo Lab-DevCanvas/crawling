@@ -48,3 +48,7 @@
 새 검사 중 현재 위반이 남아 있는 것들(라우터 규칙 2종 11건, 저장소 밖 참조 427건, 레이어 import
 10건, `ruff format` 86개 파일, `E501` 516곳, `B904` 9곳)은 CI에 연결하지 않고 "보류 중인 검사"
 표로 남겼다 — 켜면 즉시 빨간불이 되기 때문이다. 위반을 정리한 뒤 그 표의 방법대로 켠다.
+
+## 2026-09-18 — v1.2 저장소 밖 참조 검사를 CI·pre-commit에 연결
+
+"보류 중인 검사" 표에 있던 저장소 밖 참조 검사를 실제로 켰다 — `ci.yml`의 `test` 잡에 스텝을, `.pre-commit-config.yaml`에 `external-refs` 훅을 추가했다. 검사 패턴도 보강했다(저장소 밖 결정권자 인용, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, 상위 경로 표기 추가). 검사 범위에 `logs/`·`cron/`·루트 `README.md`·`docker-compose.yml`을 포함시켰고, 패턴별 위반 픽스처를 `tests/fixtures/bad_external_refs.md`에 한 줄씩 추가해 오탐/미탐을 `tests/unit/test_external_refs.py`가 검증한다.

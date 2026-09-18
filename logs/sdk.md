@@ -7,7 +7,7 @@
 
 `sdk/`(TypeScript SDK 코드젠), `.github/workflows/sdk-publish.yml`(npm 자동 배포),
 `.github/workflows/server-verify.yml` + `scripts/verify_deployment.py`(상시 서버 검증)를
-Ouroboros interview → seed → 실행 → 서브에이전트 2회 적대적 리뷰(10개 항목 발견·수정, 이어서
+요구 정리 → 작업 계획 → 실행 → 서브에이전트 2회 적대적 리뷰(10개 항목 발견·수정, 이어서
 재검증에서 2개 항목 추가 발견·수정) 과정을 거쳐 처음 구축했다. 실제 배포 서버(34.59.75.165)와
 실제 MongoDB Atlas 대상으로 `scripts/verify_deployment.py`를 라이브 실행해 검증까지 마쳤다
 (health 200, 데이터 정상 적재, 저장 레벨 중복 0건, 교차 출처 의미적 중복 후보 다수 확인 —
@@ -40,7 +40,7 @@ npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발�
 
 ## 2026-09-08 — FE SDK 전면 검수: 배포된 패키지의 타입이 전부 깨져 있던 blocking 버그 발견·수정
 
-GraphNode `z_npm_sdk` 대비 주석/문서 상세도, 자동연동 코드젠, CI/CD, 실제 npm 배포 상태,
+주석/문서 상세도, 자동연동 코드젠, CI/CD, 실제 npm 배포 상태,
 FE 편의성 구조(단일 진입점, `.d.ts`, baseUrl 자동 기본값)를 독립 서브에이전트(무context)에게
 실측 검수시켰다. 실제로 `npm run build`를 돌리고, 배포된 tarball을 내려받아 파일 목록을 대조하고,
 빌드 산출물을 임시 프로젝트에서 import해 `tsc`로 스모크 테스트하는 방식으로 검증했다.
@@ -61,15 +61,15 @@ FE 편의성 구조(단일 진입점, `.d.ts`, baseUrl 자동 기본값)를 독�
 3. **`configure()` 없이는 항상 예외를 던짐** — "baseUrl을 안 넣으면 자동으로 현재 배포 서버로
    동작해야 한다"는 요구사항이 반영돼 있지 않았다. `sdk/src/config.ts`에 `DEFAULT_BASE_URL`
    상수(현재 배포 서버 IP)를 추가하고 `CrawlingSdkConfig.baseUrl`을 optional로 바꿔,
-   `configure()`를 아예 안 불러도 기본값으로 동작하되 언제든 override 가능하게 수정(PM 확인
-   결과: 배포 IP가 ephemeral이라 나중에 바뀌면 SDK 재배포로 갱신하는 방식을 채택 — 별도 인프라
-   디스커버리 없이 최대한 단순하게 유지하는 쪽을 우선함). `docs/sdk.md`/`sdk/scripts/gen-sdk.mjs`의
+   `configure()`를 아예 안 불러도 기본값으로 동작하되 언제든 override 가능하게 수정(배포 IP가
+   ephemeral이라 나중에 바뀌면 SDK 재배포로 갱신하는 방식을 채택 — 별도 인프라 디스커버리 없이
+   최대한 단순하게 유지하는 쪽을 우선함). `docs/sdk.md`/`sdk/scripts/gen-sdk.mjs`의
    README 템플릿 예시도 함께 갱신.
 
 **Should-fix 2건**: (1) GitHub Actions 실제 실행 이력을 이 세션에서도 확인 못함 — 저장소가
 비공개라 인증 없는 API 조회는 여전히 404, `gh` CLI도 설치돼 있지 않음(2026-09-04 로그와 동일한
-제약이 계속됨). `git ls-remote`로 저장소 자체는 정상 접근 가능함만 재확인. (2) GraphNode
-`z_npm_sdk` 대비 `client.ts`/`config.ts`의 "왜 이렇게 짰는지" 인라인 설계 근거 주석이 부족한
+제약이 계속됨). `git ls-remote`로 저장소 자체는 정상 접근 가능함만 재확인. (2)
+`client.ts`/`config.ts`의 "왜 이렇게 짰는지" 인라인 설계 근거 주석이 부족한
 지점(재시도 백오프 계수 산식, `configure`/`getConfig` 함수 JSDoc) 보강.
 
 수정 후 `npm run build`/`typecheck` 재검증 통과, 버전을 `0.2.0`으로 올림(기존 필수였던
@@ -81,8 +81,8 @@ FE 편의성 구조(단일 진입점, `.d.ts`, baseUrl 자동 기본값)를 독�
 
 사용자가 `sdk-publish.yml`을 실제로 처음 실행시켜본 결과 `npm publish --provenance`가
 provenance(sigstore) 서명까지는 성공하고 실제 레지스트리 `PUT`에서 `404 Not Found`로 실패했다.
-GraphNode `npm-deploy.yml`과 나란히 비교해 원인을 특정: GraphNode 워크플로에는 `npm ci` 직전에
-`npm install -g npm@latest`가 있는데 crawling 쪽엔 없었다. `setup-node@v4`+Node 20이 기본
+이미 npm 배포가 도는 다른 워크플로와 나란히 비교해 원인을 특정: 그쪽에는 `npm ci` 직전에
+`npm install -g npm@latest`가 있는데 이 저장소엔 없었다. `setup-node@v4`+Node 20이 기본
 번들하는 npm(10.x)은 OIDC Trusted Publisher 인증 교환(npm 11.5+에서 지원)을 모른다 — 그래서
 provenance는 GitHub Actions OIDC→Sigstore 경로로 별도로 성공하지만, 실제 npm 레지스트리 인증은
 비어 있는 채로 PUT을 보내 404가 난 것으로 판단된다. `sdk-publish.yml`에 동일한 "Upgrade npm to
@@ -99,9 +99,7 @@ latest" 단계를 추가해 수정했다.
 워크플로가 쓰는 node 20(`v20.20.2`) 러너에서는 **설치 자체가** 거부된다(`npm error notsup`).
 `npm@latest`처럼 버전을 고정하지 않고 뜨는 참조를 쓰면 npm 쪽 메이저 업그레이드로 언제든
 다시 깨질 수 있다는 걸 보여준 사례 — OIDC Trusted Publisher를 지원하는 첫 버전(11.5+)이면서
-node 20과도 호환되는 `npm@11`로 명시 고정하도록 수정. **참고**: GraphNode `npm-deploy.yml`도
-동일하게 `npm@latest`를 쓰고 있어 다음에 그쪽 워크플로가 다시 돌면 같은 문제를 겪을 가능성이
-있다 — 이번 라운드는 crawling 저장소만 고쳤고 GraphNode 쪽은 손대지 않았다(범위 밖).
+node 20과도 호환되는 `npm@11`로 명시 고정하도록 수정.
 아직 실제 GitHub Actions 재실행으로 이 수정 자체를 검증하지는 못했다 — 다음 push 결과 확인 필요.
 
 ## 2026-09-08 — 세 번째 실패: provenance는 비공개 저장소에서 지원 안 됨 → 비활성화
@@ -114,7 +112,7 @@ visibility: "private"`로 실패했다. npm 공식 문서(`docs.npmjs.com/truste
 공개 저장소에만 지원**한다(의도된 정책, 버그 아님). `Lab-DevCanvas/crawling`이 비공개인 이상
 `--provenance`를 켠 채로는 npm/node 버전을 아무리 맞춰도 항상 이 단계에서 실패할 수밖에 없었다.
 
-PM 판단: 저장소를 공개로 전환(코드/이력 전체 노출이라는 별개의 큰 결정)하는 대신, **provenance만
+결정: 저장소를 공개로 전환(코드/이력 전체 노출이라는 별개의 큰 결정)하는 대신, **provenance만
 비활성화(`npm publish --provenance=false`)하고 OIDC 인증(장기 시크릿 없음)은 그대로 유지**하는
 쪽으로 결정. `sdk-publish.yml` 수정 후 아직 실제 재실행으로 최종 성공까지는 확인 못 함(다음
 push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 실행"에서만 3가지 서로 다른 원인(OIDC
@@ -122,8 +120,8 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
-사용자가 "`@taco_tsinghua`는 (조직 공용) GraphNode 쪽 스코프이니, crawling-sdk는 본인 개인 npm
-계정(`kang_the_conquoror`)으로 발행하겠다"고 결정해, 패키지명을
+`@taco_tsinghua`는 조직 공용 스코프라서, 이 SDK는 개인 npm
+계정(`kang_the_conquoror`)으로 발행하기로 결정해, 패키지명을
 `@kang_the_conquoror/crawling-sdk`로 전면 변경했다: `sdk/package.json`, `sdk/package-lock.json`
 (`npm install`로 재생성), `.github/workflows/sdk-publish.yml` 주석, `docs/sdk.md`. 이 과정에서
 `sdk/scripts/gen-sdk.mjs`가 README 템플릿에 패키지명을 하드코딩하고 있던 것을 발견해
@@ -134,7 +132,7 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
 컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
@@ -152,3 +150,7 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 있었는데, 저장소의 워크플로 4개를 한곳에서 볼 수 있도록 [`ci-cd.md`](../docs/ci-cd.md)로 옮겼다.
 이 문서에는 링크와, 워크플로가 아니라 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish,
 Trusted Publisher 등록, 계정 2FA)만 남겼다.
+
+## 2026-09-18 — v1.1 코드젠 근거를 저장소 안 사실로 재서술
+
+"왜 완전 코드젠인가" 절이 다른 저장소의 손수 짠 SDK와 비교하는 방식으로 근거를 대고 있었다 — 비교 대상 없이 "손으로 맞추면 동기화를 빠뜨려 SDK가 조용히 서버와 어긋난다"는 문제 자체로 다시 썼다. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 인터뷰 회차, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.

@@ -72,7 +72,7 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 
 ## 2026-09-13 — "다음 단계" 인증 목록에 `/source-configs`, `/activities/{id}/unmerge` 추가
 
-2단계(데이터 정제) 서브에이전트 검수에서, REQ-F-012가 추가한 `POST /activities/{id}/unmerge`가
+데이터 정제 서브에이전트 검수에서, 교차 출처 중복 병합이 추가한 `POST /activities/{id}/unmerge`가
 데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
 `/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.
 
@@ -83,3 +83,7 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 `paths` 필터를 쓸 수 없어, 기존 paths 필터의 의도(서버 동작에 영향을 주는 변경일 때만 재배포)는
 직전 성공 배포 커밋과의 diff 판정 스텝으로 옮겼다. 문서에서는 트리거 조건 서술을
 [`ci-cd.md`](../docs/ci-cd.md) 링크로 대체하고, GCP 서비스 계정·Secrets 사전 준비만 남겼다.
+
+## 2026-09-18 — v1.1 MongoDB 접속 문자열 출처 서술 수정
+
+`MONGODB_URI`의 출처를 외부 협업 도구 페이지 이름으로 안내하던 것을 그 이름 없이 "운영 담당자에게 받는다"로 바꿨다(`scripts/gcp_deploy.sh` 주석도 동일하게 수정). 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 인터뷰 회차, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
