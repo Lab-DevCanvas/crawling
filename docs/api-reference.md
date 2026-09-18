@@ -230,8 +230,8 @@ Get Crawl Job
 
 태그: dashboard
 
-등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(REQ-F-026 "소스별 상태를 한눈에 보는
-운영 대시보드").
+등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(소스별 상태를 한눈에 보는 운영
+대시보드용).
 
 **응답**
 
@@ -330,7 +330,7 @@ Get Raw Item
 
 태그: raw
 
-REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)
+롤백 — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)
 상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.
 restore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.
 
@@ -358,7 +358,7 @@ restore_version() 설계 참고). 존재하지 않는 native_id/version 조합�
 
 태그: raw
 
-REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신
+롤백 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신
 버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를
 골라 아래 restore 엔드포인트를 호출한다.
 
@@ -413,7 +413,7 @@ Get Source Config
 
 태그: source-configs
 
-등록·수정 공통(REQ-F-001). 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —
+등록·수정 공통. 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —
 승인·활성화는 별도 엔드포인트(POST .../activate)로만 가능하다.
 
 **파라미터**
