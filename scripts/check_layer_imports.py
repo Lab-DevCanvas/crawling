@@ -2,7 +2,7 @@
 레이어 간 import 방향 검사 CLI 진입점.
 
 역할/범위: 규칙표와 구현은 `scripts/checks/layer_imports.py`에 있고, 이 파일은 종료 코드만
-담당한다. 아직 CI에 연결돼 있지 않다 — 이유와 켜는 방법은 `docs/ci-cd.md` 참고.
+담당한다. CI와 pre-commit이 매번 이 스크립트를 돌린다 — `docs/ci-cd.md` 참고.
 
 실행법:
     python scripts/check_layer_imports.py

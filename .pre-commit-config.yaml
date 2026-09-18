@@ -28,6 +28,13 @@ repos:
         pass_filenames: false
         files: ^src/api/routers/
 
+      - id: layer-imports
+        name: 레이어 import 방향 검사 (도메인 계층이 저장 기술·HTTP를 모르는지)
+        entry: python scripts/check_layer_imports.py
+        language: system
+        pass_filenames: false
+        files: ^src/
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py
