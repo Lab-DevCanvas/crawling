@@ -17,7 +17,7 @@ from functools import lru_cache
 from pymongo import MongoClient
 from pymongo.database import Database
 
-from src.api.core.config import get_settings
+from src.shared.config import get_settings
 
 logger = logging.getLogger("taco_infocroll.api")
 

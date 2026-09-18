@@ -27,8 +27,14 @@ FE SDK 검수 라운드에서 실제로 규칙 해석이 갈리는 사례를 만
 
 ## 2026-09-18 — `architecture.md` 신규 추가 반영
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
-컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
-`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세는 `logs/migration.md` 같은
-날짜 절 참고)의 일환으로, 신규 `core/ports/` 의존성 역전 패턴을 설명하는 `docs/architecture.md`를
-추가하고 목차 표(24행)에 한 줄 추가했다.
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를
+`src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·`src/shared/generated/`로
+재배치하는 대규모 아키텍처 리팩터(상세는 `logs/migration.md` 같은 날짜 절 참고)의 일환으로, 신규
+`core/ports/` 의존성 역전 패턴을 설명하는 `docs/architecture.md`를 추가하고 목차 표(24행)에 한 줄
+추가했다.
+
+## 2026-09-18 — `architecture.md` 목차 요약에서 외부 저장소 언급 제거
+
+목차 표의 `architecture.md` 요약이 저장소 밖 프로젝트와의 컨벤션 통일을 근거로 들고 있었다 —
+이 저장소만 clone한 사람이 확인할 수 없는 근거이므로 "저장소 전체 레이어 구성"으로 바꿨다
+(대응 문서 본문도 같은 기준으로 정리 — `logs/architecture.md` 같은 날짜 항목).

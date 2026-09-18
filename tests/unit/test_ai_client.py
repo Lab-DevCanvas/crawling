@@ -144,7 +144,7 @@ def test_uses_settings_default_model_and_api_key_when_not_overridden(monkeypatch
     """client/model을 안 넘기면 get_settings()의 값을 쓴다 — Infisical로 주입되든 .env로 주입되든
     Settings 계층 하나만 거치면 되므로 이 클래스는 출처를 몰라도 된다(docs/secrets-and-config.md
     원칙과 동일)."""
-    from src.api.core import config as config_module
+    from src.shared import config as config_module
 
     config_module.get_settings.cache_clear()
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-key")

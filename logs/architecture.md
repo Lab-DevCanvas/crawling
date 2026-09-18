@@ -7,8 +7,8 @@
 
 `src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 `src/core/{types/persistence,
 services,ports}/`·`src/infra/repositories/`·`src/shared/generated/`로 재배치하는 대규모
-아키텍처 리팩터(상세는 `logs/migration.md` 같은 날짜 절)의 일환으로, sibling 프로젝트
-GraphNode(Node/TS)의 `core/ports/` 레이어링을 팀 컨벤션으로 이식했다.
+아키텍처 리팩터(상세는 `logs/migration.md` 같은 날짜 절)의 일환으로, 서비스 계층이 repository
+구체 구현 대신 `core/ports/`의 추상 인터페이스에 의존하는 레이어링을 도입했다.
 
 - `src/core/ports/`(신규) — `ActivityRepositoryPort`/`RawRepositoryPort`/
   `CrawlJobRepositoryPort`/`SourceConfigRepositoryPort`/`DashboardRepositoryPort`/
@@ -27,8 +27,16 @@ GraphNode(Node/TS)의 `core/ports/` 레이어링을 팀 컨벤션으로 이식�
 ## 2026-09-18 — `core/services/` 범위 확장 반영 (잔여 `src/common/` 해체)
 
 `crawl_runner.py`(수집 오케스트레이션)와 `normalize.py`(공통 스키마 정규화)가 `src/core/services/`로
-옮겨지면서(상세는 `logs/migration.md` 같은 날짜 절) GraphNode 번역표의 `core/services/` 행에 두 모듈을
-추가했다. 또 GraphNode 원형은 "core/services는 인프라를 import하지 않는다"이지만, 이 저장소의
+옮겨지면서(상세는 `logs/migration.md` 같은 날짜 절) 레이어 표의 `core/services/` 행에 두 모듈을
+추가했다. 또 원칙상 core/services는 인프라를 import하지 않지만, 이 저장소의
 `crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의
 구체 클래스를 직접 import한다는 예외를 같은 행에 명시했다(기존 "scripts는 Port를 거치지 않는다" 절과
 같은 판단 기준).
+
+## 2026-09-18 — 레이어 표를 저장소 내부 기준으로 재작성, `shared/` 행에 설정 계층 추가
+
+설정 계층이 `src/shared/config/`로 들어오면서 `shared/` 행 설명("현재는 코드젠 산출물만")이 사실과
+달라졌다. 같이 손보면서 레이어 표를 저장소 밖 프로젝트와의 대조표 형태에서 이 저장소의 레이어
+목록으로 바꿨다 — 이 저장소만 clone한 사람이 읽을 수 없는 외부 저장소를 근거로 삼지 않기 위함
+(`docs/coding-standards.md` 헤더의 같은 원칙). 설정 계층 이동 배경은
+[`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.

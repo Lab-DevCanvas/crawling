@@ -4,7 +4,7 @@
 > `src/` 구조로 옮긴 뒤 어떻게 유지되는지, 그리고 이 collector의 결과물이 MongoDB
 > (`mongodb-schema.md`)와 어떻게 연결되는지, 신규 collector를 추가할 때 체크리스트를 정의한다.
 >
-> **최종 갱신**: 2026-09-04
+> **최종 갱신**: 2026-09-18
 
 ## 1. BaseCollector 패턴
 
@@ -21,8 +21,7 @@ class BokjiroCollector(BaseCollector):
 
 
 if __name__ == "__main__":
-    load_dotenv(...)
-    BokjiroCollector(service_key=...).run(mode="today")
+    BokjiroCollector(service_key=get_settings().data_go_kr_service_key_decoding).run(mode="today")
 ```
 
 `run()`은 fetch → transform까지만 하고 items를 반환한다 — collector 계층은 **MongoDB를 모른다.**
@@ -107,7 +106,8 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가). 이 한 곳만 등록하면
    cron(`scripts/run_collectors.py`)과 수동 트리거 API(`/crawl-jobs`) 양쪽에서 새 소스를 즉시 쓸 수
    있다.
-8. `.env.example`에 새 환경변수가 있으면 키 이름을 추가한다(`secrets-and-config.md`).
+8. 새 환경변수가 필요하면 `Settings` 필드와 `.env.example` 키를 함께 추가한다
+   ([`secrets-and-config.md`](./secrets-and-config.md)).
 9. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`
    함수에 대해서는 실제 사이트에서 한 번 받아 저장한 fixture(HTML/JSON)로 회귀 테스트도 추가한다
    (`testing.md` "collector fixture 회귀 테스트" 참고).

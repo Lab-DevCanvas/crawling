@@ -17,14 +17,13 @@ run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당�
 동일하게 한 소스의 실패가 나머지를 막지 않도록 소스별로 예외를 흡수하고 실패 목록에 모은다.
 """
 
-import os
-
 from pymongo.database import Database
 
 from src.core.services.normalize import normalize_item
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
+from src.shared.config import get_settings
 
 
 class UnknownSourceError(Exception):
@@ -76,13 +75,15 @@ def build_collectors() -> dict[str, object]:
         JobkoreaCollector(),
     ]
 
-    bokjiro_key = os.environ.get("DATA_GO_KR_SERVICE_KEY_DECODING")
+    settings = get_settings()
+
+    bokjiro_key = settings.data_go_kr_service_key_decoding
     if bokjiro_key:
         collectors.append(BokjiroCollector(service_key=bokjiro_key))
     else:
         print("[crawl_runner] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음")
 
-    youthcenter_key = os.environ.get("YOUTHCENTER_API_KEY")
+    youthcenter_key = settings.youthcenter_api_key
     if youthcenter_key:
         collectors.append(YouthcenterCollector(api_key=youthcenter_key))
     else:

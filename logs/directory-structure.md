@@ -11,3 +11,9 @@
 추가하고, 네이밍 규칙 표에 "라우터 부속 모듈은 대응 라우터와 같은 파일명"(`responses/activities.py`,
 `params/activities.py`)과 "presenter는 `<domain>_presenter.py`, 함수는 `to_<응답 모델>()`" 두 행을
 추가했다.
+
+## 2026-09-18 — `src/shared/config/` 추가, `src/api/core/config.py` 삭제
+
+설정 계층이 `src/api/core/config.py`에서 `src/shared/config/`로 옮겨져 트리와 폴더 역할표를
+갱신했다 — `src/api/core/`에는 DB 연결·로깅·상관관계 ID만 남고, `src/shared/`에 `config/` 항목이
+생겼다. 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.

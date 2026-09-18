@@ -421,3 +421,10 @@ UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 �
 `src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
 이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
 동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — 설정값 출처 서술을 링크로 축약
+
+`ai_client.py` 절의 설정값 문단이 `Settings` 구현 위치와 Infisical 동작을
+[`secrets-and-config.md`](../docs/secrets-and-config.md)와 중복 서술하고 있었다. 설정 계층이
+`src/shared/config/`로 이동한 김에(배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은
+날짜 항목) 이 문단을 "`get_settings()`로만 읽는다" 한 줄 + 링크로 줄였다.

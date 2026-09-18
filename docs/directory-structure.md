@@ -41,9 +41,10 @@ Project/crawling/
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
 │   │   ├── errors.py              #   전역 예외 핸들러
-│   │   ├── core/
-│   │   │   ├── config.py          #   Settings(pydantic-settings) — 환경변수 단일 진입점
-│   │   │   └── db.py              #   MongoClient 싱글턴 + 인덱스 생성
+│   │   ├── core/                  #   API 서버 프로세스의 기반 설비(설정은 여기가 아니라 src/shared/config)
+│   │   │   ├── db.py              #   MongoClient 싱글턴 + 인덱스 생성
+│   │   │   ├── logging.py         #   로깅 전역 구성
+│   │   │   └── correlation.py     #   요청 상관관계 ID 미들웨어
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
 │   │   │   ├── activities.py
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
@@ -98,7 +99,10 @@ Project/crawling/
 │   │       ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │       ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
 │   │       └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
-│   └── shared/                       # api·infra·collectors 여러 계층이 공유하는 cross-cutting 코드
+│   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
+│       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
+│       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
+│       │   └── settings.py         #     Settings 필드 정의 + get_settings()
 │       └── generated/
 │           └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
 ├── scripts/
@@ -134,6 +138,7 @@ Project/crawling/
 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`)·공통 스키마 정규화(`normalize.py`)와 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) — API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 서비스 계층이 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/repositories/`) |
 | `src/infra/repositories/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현(FastAPI 서비스·`scripts/` 양쪽에서 재사용) | 비즈니스 규칙(그건 `src/api/services/`) |
+| `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물(현재는 `RawSource` Enum) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |

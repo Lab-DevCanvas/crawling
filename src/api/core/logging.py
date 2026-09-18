@@ -8,7 +8,7 @@ API 서버 로깅 설정 — 표준 `logging` 모듈을 앱 시작 시 한 번�
 
 import logging
 
-from src.api.core.config import Settings
+from src.shared.config import Settings
 
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 

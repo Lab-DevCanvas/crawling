@@ -70,3 +70,9 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 `src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
 이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
 동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — core 레이어 행에서 설정(`config.py`) 책임 제거
+
+설정 계층이 `src/shared/config/`로 옮겨지면서 레이어 책임표의 **core** 행을 고쳤다 —
+`src/api/core/*.py`는 DB 연결·로깅·요청 상관관계 ID만 담당하고, 환경변수 읽기는 "모르는 것" 쪽으로
+옮겼다. 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.

@@ -8,30 +8,19 @@
 >
 > **최종 갱신**: 2026-09-18
 
-## 왜 이제 와서 인터페이스로 분리하는가
+## 왜 인터페이스로 분리하는가
 
-팀의 sibling 프로젝트 GraphNode(Node/TS, 다른 스택)는 이미 이 패턴을 쓰고 있다:
+핵심 원칙은 "서비스 계층이 구체 구현이 아니라 계약(interface)에 의존한다"는 것이다. 이 저장소는
+그 원칙을 다음 레이어 구성으로 구현한다:
 
-```text
-core/services/   도메인 로직/유스케이스, 인프라 import 없음, port 인터페이스만 앎
-core/ports/      외부 의존성(Repository 등)의 추상 인터페이스
-core/types/persistence/   DB 문서를 그대로 반영하는 도메인 엔터티 타입
-infra/repositories/       port를 구현하는 구체 클래스(Prisma/Mongoose)
-shared/          횡단 관심사: 에러, 로거, 코드젠 산출물
-```
-
-이 저장소(FastAPI/Python)도 이번 리팩터로 같은 레이어링을 채택했다 — 스택은 다르지만 "서비스가
-구체 구현이 아니라 계약(interface)에 의존한다"는 원칙 자체는 언어에 무관하고, 팀이 여러 저장소를
-넘나들 때 같은 멘탈 모델을 재사용할 수 있게 하는 것이 목적이다(팀 컨벤션 통일). 이 저장소 쪽 번역:
-
-| GraphNode | 이 저장소 |
-|---|---|
-| `core/services/` | `src/core/services/`(수집 오케스트레이션 `crawl_runner.py`, 공통 스키마 정규화 `normalize.py`, 2단계 정제 파이프라인의 도메인 로직) — 단, `crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의 구체 클래스를 직접 import한다(아래 "scripts는 Port를 거치지 않는다" 참고) |
-| `core/ports/` | `src/core/ports/`(repository 추상 인터페이스) |
-| `core/types/persistence/` | `src/core/types/persistence/`(MongoDB 문서 구조 dataclass) |
-| `infra/repositories/` | `src/infra/repositories/`(MongoDB 구체 구현) |
-| `shared/` | `src/shared/`(현재는 `generated/`만 — 코드젠 산출물) |
-| `container.ts`(DI 컨테이너) | `src/api/deps.py`(이미 존재 — 아래 "컨테이너를 새로 만들지 않는다" 참고) |
+| 레이어 | 위치 | 역할 |
+|---|---|---|
+| 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`), 공통 스키마 정규화(`normalize.py`), 2단계 정제 파이프라인의 도메인 로직 — 단, `crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의 구체 클래스를 직접 import한다(아래 "scripts는 Port를 거치지 않는다" 참고) |
+| Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) |
+| 도메인 타입 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 반영하는 dataclass |
+| 인프라 | `src/infra/repositories/` | Port를 만족하는 MongoDB 구체 구현 |
+| 공용 최하위 계층 | `src/shared/` | 모든 계층이 import해도 되는 코드 — 설정(`config/`, [`secrets-and-config.md`](./secrets-and-config.md))과 코드젠 산출물(`generated/`) |
+| DI 조립 | `src/api/deps.py` | 구체 클래스를 조립해 서비스에 주입하는 유일한 지점(아래 "컨테이너를 새로 만들지 않는다" 참고) |
 
 ## 무엇이 실제로 바뀌었는가 — 타입 힌트 레벨, 런타임 동작 아님
 
@@ -125,8 +114,7 @@ Port를 강제로 끼워 넣는 건 "스크립트도 DI를 거쳐야 한다"는,
 
 ## 컨테이너/DI 프레임워크를 새로 만들지 않는다
 
-GraphNode의 `container.ts`처럼 별도의 의존성 주입 컨테이너/레지스트리를 새로 만들지 않았다 —
-`src/api/deps.py`가 이미 그 역할(구체 클래스를 조립해 서비스에 주입)을 하고 있고, 이번 작업의
-승인 범위는 "서비스가 타입 체크 레벨에서 구체 클래스 대신 추상 인터페이스를 참조하게 한다"는
-타입 힌트 수준의 변경이지 런타임 DI 메커니즘 자체를 바꾸는 것이 아니다. `deps.py`는 여전히 구체
-`src/infra/repositories/*` 클래스를 import/생성하는 유일한 지점으로 남는다.
+별도의 의존성 주입 컨테이너/레지스트리를 두지 않는다 — `src/api/deps.py`가 이미 그 역할(구체
+클래스를 조립해 서비스에 주입)을 하고 있기 때문이다. Port 패턴은 mypy가 검사하는 타입 계약만
+바꿀 뿐 런타임 DI 메커니즘을 바꾸지 않는다. `deps.py`는 구체 `src/infra/repositories/*` 클래스를
+import/생성하는 유일한 지점으로 남는다.

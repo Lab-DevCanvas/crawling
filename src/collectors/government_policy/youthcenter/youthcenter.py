@@ -66,11 +66,11 @@ import sys
 import time
 
 import httpx
-from dotenv import load_dotenv
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors.base import BaseCollector
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
+from src.shared.config import get_settings
 
 API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
 
@@ -201,8 +201,7 @@ class YouthcenterCollector(BaseCollector):
 
 
 if __name__ == "__main__":
-    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", ".env"))
-    collector = YouthcenterCollector(api_key=os.environ["YOUTHCENTER_API_KEY"])
+    collector = YouthcenterCollector(api_key=get_settings().youthcenter_api_key)
     try:
         collector.run(mode="today")
     except Exception as e:
