@@ -5,7 +5,7 @@
 어떤 조건으로 거를지는 `activity_query_builder.py`가 정하고, 결과를 dataclass로 바꾸는 일은
 `activity_dto_mapper.py`가 한다 — 이 파일은 "어떻게 훑을 것인가"만 책임진다.
 
-키워드 검색은 MongoDB 네이티브 `$text` 인덱스(`src/api/core/db.py`의 `idx_text_search`)를 먼저
+키워드 검색은 MongoDB 네이티브 `$text` 인덱스(`src/infra/db.py`의 `idx_text_search`)를 먼저
 시도하고, 그 인덱스가 아직 없거나 드라이버가 `$text`를 지원하지 않으면(테스트가 쓰는 가짜
 드라이버) 정규식 부분 일치로 폴백한다. 폴백은 조회 한 번을 실패로 끝내지 않고 그 자리에서
 대체 경로로 계속 서비스하기 위한 것이다 — 데이터가 유실되거나 색인에서 누락되는 상황이 아니다.

@@ -28,7 +28,7 @@
 이거나 문자열이어서, 타입 불일치로 인덱스가 어긋나는 걸 막기 위함.
 
 ```python
-# src/api/core/db.py — 앱 시작 시 1회 인덱스 생성(있으면 no-op)
+# src/infra/db.py — 앱 시작 시 1회 인덱스 생성(있으면 no-op)
 def ensure_indexes() -> None:
     db = get_db()
     db["common_activities"].create_index(
@@ -464,7 +464,7 @@ class CommonActivity:
   `tests/unit/test_opportunity_traceability.py`.
 - **필수 필드가 DB 제약과 일치한다**: 기존에는 필수 필드 검증이 pydantic(API
   요청/응답 계층)에만 있었고, DB 레벨 제약은 dedup용 유니크 인덱스뿐이었다(필수 필드 자체를
-  강제하는 제약은 없었음) — 이번에 `src/api/core/db.py`의 `ensure_indexes()`가
+  강제하는 제약은 없었음) — 이번에 `src/infra/db.py`의 `ensure_indexes()`가
   `common_activities`에 MongoDB **JSON Schema validator**(`collMod`)를 걸어 `opportunity_id`/
   `source`/`source_native_id`/`category`/`period_status`/`first_collected_at`/`last_seen_at`/
   `schema_version`/`processing_version`을 필수로 강제한다(`validationLevel="moderate"` — 이미
@@ -507,7 +507,7 @@ Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아�
 `common_activities` 위의 **MongoDB 네이티브 인덱스**(`$text` 텍스트 인덱스 + 일반 필드 인덱스)로
 직접 구현했다. Atlas M0는 `$text` 인덱스와 일반 인덱스를 그대로 지원하므로 추가 비용이 없다.
 
-### 인덱스 목록(텍스트 색인 + 필터 필드) — `src/api/core/db.py`의 `_ensure_search_indexes()`
+### 인덱스 목록(텍스트 색인 + 필터 필드) — `src/infra/db.py`의 `_ensure_search_indexes()`
 
 `ensure_indexes()`가 앱 기동/`run_collectors.py` 실행마다 호출하는 기존 흐름에 그대로 얹었다
 (별도 부트스트랩 불필요):
@@ -523,7 +523,7 @@ Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아�
 
 **키워드 검색 대상 필드 목록의 단일 출처는 `src/core/types/persistence/keyword_search.py`다** —
 `KEYWORD_SEARCH_FIELD_WEIGHTS`(필드→가중치)와 거기서 파생되는 `KEYWORD_SEARCH_FIELDS`(선언 순서
-그대로의 필드 목록) 두 상수가 전부다. 위 `idx_text_search` 인덱스 정의(`src/api/core/db.py`)와
+그대로의 필드 목록) 두 상수가 전부다. 위 `idx_text_search` 인덱스 정의(`src/infra/db.py`)와
 아래 정규식 폴백 쿼리(`src/infra/repositories/activity_query_builder.py`의 `build_regex_query()`)가
 **둘 다 이 상수를 읽는다** — 양쪽이 각자 필드를 하드코딩하면 "인덱스는 세 필드를 색인하는데 폴백은
 두 필드만 본다" 같은 조용한 불일치가 생기기 때문이다(어긋남을 막는 회귀 테스트는
@@ -734,7 +734,7 @@ def find_many(self, *, source=None, category=None, period_status=None, region=No
 collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계 트래픽 규모에서 async 도입 이득이
 크지 않다고 판단해 **pymongo(동기)**로 확정했다. FastAPI는 동기 엔드포인트를 자동으로
 threadpool에서 실행하므로 이벤트 루프를 막지 않는다. 트래픽이 늘어 async 전환이 필요해지면
-`src/api/core/db.py` 한 파일만 motor로 교체하면 된다 — 다른 레이어는 `get_db()` 인터페이스만
+`src/infra/db.py` 한 파일만 motor로 교체하면 된다 — 다른 레이어는 `get_db()` 인터페이스만
 알고 있어 교체 영향이 이 파일 안에 갇힌다(`layer-responsibilities.md` 참고).
 
 ## 인덱스 생성 시점 · MongoDB가 아직 안 떠 있을 때

@@ -13,8 +13,8 @@ import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.core import db as db_module
 from src.api.main import app
+from src.infra import db as db_module
 from src.shared.config import get_settings
 
 
