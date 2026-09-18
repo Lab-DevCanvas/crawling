@@ -1,12 +1,12 @@
 """
-src/common/crawl_runner.py의 SourceConfig 연동(REQ-F-001 완료 조건 "비승인 소스가 수집 큐에
+src/core/services/crawl_runner.py의 SourceConfig 연동(REQ-F-001 완료 조건 "비승인 소스가 수집 큐에
 들어가지 않는다") 최소 테스트. 실제 collector 네트워크 호출은 monkeypatch로 대체한다.
 """
 
 import mongomock
 import pytest
 
-import src.common.crawl_runner as crawl_runner
+import src.core.services.crawl_runner as crawl_runner
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 

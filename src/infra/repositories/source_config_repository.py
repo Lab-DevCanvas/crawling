@@ -3,7 +3,7 @@ SourceConfigRepository — `source_configs` 컬렉션에 대한 유일한 데이
 
 역할/범위: MongoDB 쿼리는 이 파일 안에서만 작성한다(다른 repository와 동일한 레이어 분리 원칙,
 docs/layer-responsibilities.md 참고). `src/infra/repositories/`에 두는 이유도 동일하다 —
-`src/common/crawl_runner.py`가 API 서버 없이도 이 클래스로 조회해야 하기 때문
+`src/core/services/crawl_runner.py`가 API 서버 없이도 이 클래스로 조회해야 하기 때문
 (RawRepository/ActivityRepository와 같은 판단 기준).
 
 키: `source_id` 하나로 문서 하나가 결정된다(유니크 인덱스). 삭제 API는 없다 — 소스 운영 이력은

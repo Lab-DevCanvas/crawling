@@ -2,7 +2,7 @@
 SourceConfig — `source_configs` 컬렉션 문서 하나의 구조.
 
 역할/범위: Opportunity Collector 요구사항정의서 REQ-F-001(수집 소스 등록·설정)의 0단계 잔여 격차를
-메우는 운영자용 소스 관리 레코드다. 기존 `SOURCE_REGISTRY`(`src/common/source_registry.py`)는
+메우는 운영자용 소스 관리 레코드다. 기존 `SOURCE_REGISTRY`(`src/collectors/registry.py`)는
 "이 소스를 어떻게 파싱/정규화하는지"를 코드로 고정하는 **개발자용** 등록 지점이고, 이 `SourceConfig`는
 "이 소스를 지금 실제로 수집해도 되는지"를 **운영자가 API로 켜고 끌 수 있는** 별도의 운영 제어
 레이어다 — 서로 대체 관계가 아니라 함께 쓰인다:
@@ -10,7 +10,7 @@ SourceConfig — `source_configs` 컬렉션 문서 하나의 구조.
     SOURCE_REGISTRY (코드, 배포해야 바뀜)  →  "이 소스를 어떻게 수집/정규화하는가"
     SourceConfig    (DB, API로 바로 바뀜)  →  "이 소스를 지금 수집해도 되는가"
 
-`src/common/crawl_runner.py`의 `run_source()`/`run_all()`은 실행 직전에 `SourceConfig`를 조회해
+`src/core/services/crawl_runner.py`의 `run_source()`/`run_all()`은 실행 직전에 `SourceConfig`를 조회해
 `enabled=False`인 소스를 건너뛴다(레코드가 아예 없으면 — 기존 11개 운영 소스처럼 아직 운영자가
 따로 등록하지 않은 경우 — 기존 동작 그대로 실행한다. 갑자기 전부 멈추는 회귀를 막기 위한 안전한
 기본값이다).

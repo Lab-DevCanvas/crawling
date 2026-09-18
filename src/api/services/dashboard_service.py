@@ -7,7 +7,7 @@ DashboardService — `GET /dashboard/sources` 운영 대시보드 API의 비즈�
 """
 
 from src.core.ports.dashboard_repository import DashboardRepositoryPort
-from src.common.source_registry import SOURCE_REGISTRY
+from src.collectors.registry import SOURCE_REGISTRY
 
 
 class DashboardService:

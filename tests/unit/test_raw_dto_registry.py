@@ -1,9 +1,9 @@
 """
-src/common/source_registry.py 정합성 테스트 — "모든 수집 소스가 typed DTO를 갖는다"는 목표가
+src/collectors/registry.py 정합성 테스트 — "모든 수집 소스가 typed DTO를 갖는다"는 목표가
 코드 변경으로 깨지지 않는지 자동으로 지킨다.
 
 역할/범위:
-- DTO 등록 누락은 source_registry.py의 `_build_registry()`가 import 시점에 바로
+- DTO 등록 누락은 src/collectors/registry.py의 `_build_registry()`가 import 시점에 바로
   ValueError로 막는다(값 자체는 항상 참이라 여기서 재검증하는 대신, 그 에러 메시지가
   실제로 무엇이 빠졌는지 알려주는지를 `test_missing_dto_raises_clear_error`로 검증한다).
 - native_id_field 등록 누락은 예외가 나지 않고 해시 dedup으로 조용히 폴백하므로(의도적 설계),
@@ -16,13 +16,13 @@ from dataclasses import is_dataclass
 import pytest
 
 from src.core.types.persistence.raw import RAW_DTO_MAP
-from src.common.source_registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
+from src.collectors.registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
 
 
 def test_missing_dto_raises_clear_error():
-    """_NATIVE_ID_FIELDS/SOURCE_NORMALIZERS에만 등록하고 RAW_DTO_MAP을 빠뜨리면, source_registry.py를
+    """_NATIVE_ID_FIELDS/SOURCE_NORMALIZERS에만 등록하고 RAW_DTO_MAP을 빠뜨리면, src/collectors/registry.py를
     import하는 아무 곳에서나 나는 설명 없는 KeyError 대신 무엇이 빠졌는지 알려주는 에러가 나야 한다."""
-    import src.common.source_registry as reg
+    import src.collectors.registry as reg
 
     original = dict(reg._NATIVE_ID_FIELDS)
     reg._NATIVE_ID_FIELDS["_test_only_missing_dto_source"] = "some_id"
@@ -43,7 +43,7 @@ def test_every_source_has_native_id_or_is_on_the_fallback_allowlist():
         if spec.native_id_field is None:
             assert name in NATIVE_ID_FALLBACK_ALLOWLIST, (
                 f"'{name}'의 native_id_field가 비어있는데 NATIVE_ID_FALLBACK_ALLOWLIST에 없다 — "
-                f"해시 dedup 폴백을 의도한 것이라면 source_registry.py의 허용목록에 이유와 함께 "
+                f"해시 dedup 폴백을 의도한 것이라면 src/collectors/registry.py의 허용목록에 이유와 함께 "
                 f"추가하고, 등록을 깜빡한 것이라면 _NATIVE_ID_FIELDS에 실제 고유 ID 필드를 채워라."
             )
 

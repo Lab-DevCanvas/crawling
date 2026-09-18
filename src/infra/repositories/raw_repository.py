@@ -13,7 +13,7 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 유니크하면 된다(common_activities처럼 source까지 묶을 필요 없음 — docs/mongodb-schema.md 참고).
 
 이 클래스는 source를 문자열로 받는 범용 클래스다(등록된 소스의 upsert/find 로직 공유). 각 소스가
-실제로 어떤 필드를 저장하는지, 원본 고유 ID 필드가 무엇인지는 `src/common/source_registry.py`의
+실제로 어떤 필드를 저장하는지, 원본 고유 ID 필드가 무엇인지는 `src/collectors/registry.py`의
 `SOURCE_REGISTRY`가 명시한다 — `find_many_typed()`/`find_by_native_id_typed()`가 Mongo 문서를
 그 레지스트리가 지정한 dataclass로 복원해서 돌려준다.
 """
@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
-from src.common.source_registry import SOURCE_REGISTRY
+from src.collectors.registry import SOURCE_REGISTRY
 
 
 class RawRepository:

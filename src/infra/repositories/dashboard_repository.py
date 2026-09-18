@@ -74,5 +74,5 @@ class DashboardRepository:
 
     def all_summaries(self, sources: list[str]) -> list[dict]:
         """`sources` 순서 그대로 각 소스의 요약을 계산해 반환한다 — 정렬 기준은 호출부
-        (`src/common/source_registry.py`의 `SOURCE_REGISTRY` 순회 순서)가 정한다."""
+        (`src/collectors/registry.py`의 `SOURCE_REGISTRY` 순회 순서)가 정한다."""
         return [self.source_summary(source) for source in sources]

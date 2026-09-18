@@ -150,3 +150,10 @@ Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
 갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).
+
+## 2026-09-18 — 계층 경계 예외 설명의 위치 갱신 (잔여 `src/common/` 해체)
+
+"`src/common/`의 예외는 `AppError`를 상속하지 않는다" 단락을 `src/core/services/` 기준으로 고쳐 썼다 —
+`crawl_runner.py`가 `src/core/services/`로 옮겨졌기 때문(상세는 `logs/migration.md` 같은 날짜 절).
+규칙 자체(`UnknownSourceError`는 bare `Exception`, API 계층은 `UnknownCrawlSourceError`를 별도 정의)는
+그대로다.

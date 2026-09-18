@@ -13,7 +13,7 @@ REQ-F-010 카테고리화 — 현재 4종(`contest`/`government-policy`/`activit
 기존 4종 → 8종 매핑이 항상 1:1로 떨어지지 않는다(예: `government-policy`였던 문서가 실제로는
 청년정책/주거/창업지원 중 무엇인지는 내용을 읽어야 안다) — 그래서 규칙 기반 매핑이 아니라
 AI 분류를 쓴다. `contest`/`activity`/`job`은 이미 8종 목록에 그대로 있는 이름이라 재수집 시점
-기본값으로 유지해도 되지만(`src/common/normalize.py`), 정확한 세부 카테고리(예: `activity`
+기본값으로 유지해도 되지만(`src/core/services/normalize.py`), 정확한 세부 카테고리(예: `activity`
 안의 인턴/장학금 성격)는 이 모듈의 AI 분류가 한 번 더 정확하게 잡아준다.
 """
 

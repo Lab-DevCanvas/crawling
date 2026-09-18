@@ -12,7 +12,7 @@ OpportunityVersion에 대응) + common_activities(대표 공고, Opportunity에 
 
 import mongomock
 
-from src.common.normalize import normalize_item
+from src.core.services.normalize import normalize_item
 from src.infra.repositories.activity_repository import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from src.core.types.persistence.raw import RAW_DTO_MAP
-from src.common.normalize import SOURCE_NORMALIZERS
+from src.core.services.normalize import SOURCE_NORMALIZERS
 
 # 각 collector 원본 아이템에서 "이 사이트 안에서의 고유 ID"를 뽑아내는 필드명.
 # 필드가 없거나(None) 그 필드에 값이 없는 소스는 title+detail_url 해시로 폴백한다

@@ -22,7 +22,7 @@
 인증 없음(`/crawl-jobs`, `/source-configs`와 동일 원칙 — 데모/내부용, 추후 별도 처리 예정). 조회
 전용(GET)이라 부작용도 없다.
 
-`src/common/source_registry.py`의 `SOURCE_REGISTRY`에 등록된 전체 소스(이름순)를 순회하며, 각
+`src/collectors/registry.py`의 `SOURCE_REGISTRY`에 등록된 전체 소스(이름순)를 순회하며, 각
 소스마다 아래 필드를 계산해 반환한다.
 
 | 필드 | 계산 근거 |

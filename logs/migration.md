@@ -333,3 +333,42 @@ persistence 타입으로 판단, `core/types/persistence/source_config.py`로 �
 분리로 파일 수 증가) — `scripts/run_collectors.py`/`run_refinement.py`/`reindex_search.py`/
 `gen_openapi_spec.py`/`gen_source_enum.py`/`verify_deployment.py`/`gen_api_docs.py` 전부
 `python -c "import scripts.X"` 스모크 임포트로 정상 확인.
+
+## 실행 이력 (2026-09-18, 잔여 `src/common/` 해체 — 3개 파일 최종 위치로 이동)
+
+앞 절에서 `src/common/`에 남겨 뒀던 3개 파일의 최종 위치를 사용자가 확정해 `git mv`로 옮기고
+`src/common/` 패키지(`__init__.py`만 남음)를 삭제했다.
+
+| 이전 위치 | 새 위치 | 근거 |
+|---|---|---|
+| `src/common/crawl_runner.py` | `src/core/services/crawl_runner.py` | 수집 오케스트레이션 비즈니스 로직 — API `CrawlJobService` 백그라운드 작업과 `scripts/run_collectors.py`가 공유 |
+| `src/common/normalize.py` | `src/core/services/normalize.py` | raw → 공통 스키마(`common_activities`) 정규화 규칙 |
+| `src/common/source_registry.py` | `src/collectors/registry.py` | `SOURCE_REGISTRY`는 소스↔collector 등록 단일 지점이라 collector 옆에 둔다 |
+| `src/common/__init__.py` | (삭제) | 남은 모듈 없음 |
+
+`UnknownSourceError`/`SourceDisabledError`는 이름·정의 그대로 `crawl_runner.py`에 남겼다(서비스
+예외 재구성은 별도 작업).
+
+**import 경로 갱신**: `src/`·`scripts/`·`tests/`의 `src.common.*` import문 16곳(15개 파일) +
+docstring/주석 경로 표기를 치환 스크립트로 일괄 갱신 후 grep으로 재확인. `scripts/gen_source_enum.py`는
+import와 생성 헤더의 "Source of truth" 경로를 갱신했고, 재생성한 `src/shared/generated/raw_source_enum.py`는
+헤더 경로 주석 한 줄만 달라졌다(Enum 멤버 동일). 문자열 결합 경로(`Path(...) / "src" / "common"`)는
+이번에는 발견되지 않았다.
+
+**순환 import 점검**: `src/collectors/registry.py` → `src.core.services.normalize` →
+`src.collectors.period`, `src.infra.repositories.raw_repository` → `src.collectors.registry` 경로 모두
+`src/collectors/__init__.py`·`src/core/services/__init__.py`가 아무것도 import하지 않으므로 순환 없음.
+`import src.api.main`, `import src.collectors.registry`, `scripts/*.py` 전 모듈 로드 모두 성공.
+
+**남은 표기**: `src/api/routers/dashboard.py` 모듈 docstring 한 줄이 옛 경로
+(`src/common/source_registry.py`)를 가리킨다 — 라우터 파일은 동시 작업 중인 다른 작업 범위라
+이번에 건드리지 않았다(후속 정리 대상).
+
+**문서 갱신**: `directory-structure.md`(트리 — `collectors/registry.py`, `core/services/{crawl_runner,normalize}.py`
+추가, `common/` 항목과 폴더 역할표의 "잔여 common/" 행 제거), `architecture.md`(`core/services/` 번역표에
+두 모듈과 infra 직접 import 예외 명시), `collector-integration.md`, `layer-responsibilities.md`,
+`mongodb-schema.md`, `error-handling-and-logging.md`, `data-refinement.md`, `dashboard.md`,
+`coding-standards.md`, 루트 `README.md` 구조 트리.
+
+**검증**: `pytest -q` 404개 전부 통과(baseline과 동일), `mypy src/` 108개 파일 클린,
+`python scripts/check_router_schema_separation.py` 위반 없음.

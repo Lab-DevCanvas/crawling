@@ -111,7 +111,7 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 `/crawl-jobs`(수동 크롤링 트리거 API, `docs/collector-integration.md` §6 참고)의
 `CrawlJobService`(`src/api/services/crawl_job_service.py`)는 다른 서비스와 달리 생성자에서
 `Database` 핸들을 그대로 받아 저장해둔다. 이유: 실행할 소스가 요청 시점에야 정해지고(단일 소스
-또는 "all"), `src/common/crawl_runner.py`의 `run_source()`/`run_all()`이 소스별로
+또는 "all"), `src/core/services/crawl_runner.py`의 `run_source()`/`run_all()`이 소스별로
 RawRepository/ActivityRepository를 그때그때 동적으로 만들기 때문에 미리 특정 repository 하나를
 주입받는 기존 패턴이 맞지 않는다. `CrawlJobService`는 그 db 핸들을 `crawl_runner` 함수에 그대로
 전달만 할 뿐 직접 pymongo 쿼리를 작성하지 않으므로("쿼리는 repository에만" 원칙은 유지),

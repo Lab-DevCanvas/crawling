@@ -130,10 +130,11 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 `src/api/errors.py`에 새 서브클래스를 추가한다 — 지금은 이 저장소가 실제로 쓰는 상태코드만 만든다).
 라우터는 서비스를 호출하고 예외를 그대로 전파시키기만 하면 된다.
 
-**계층 경계를 넘는 예외 — `src/common/`의 예외는 `AppError`를 상속하지 않는다**: `src/common/`은
-`scripts/run_collectors.py`가 API 서버 없이 단독 실행하는 공유 모듈이라 `src/api`(따라서
+**계층 경계를 넘는 예외 — `src/core/services/`의 예외는 `AppError`를 상속하지 않는다**:
+`src/core/services/`(예: `crawl_runner.py`)는 `scripts/run_collectors.py`가 API 서버 없이 단독
+실행하는 공유 모듈이라 `src/api`(따라서
 `AppError`)를 몰라야 한다(§ "repository는 전부 src/infra/repositories/에 둔다"와 같은 판단 기준,
-`layer-responsibilities.md` 참고). 예: `src/common/crawl_runner.py`의 `UnknownSourceError`는
+`layer-responsibilities.md` 참고). 예: `src/core/services/crawl_runner.py`의 `UnknownSourceError`는
 그대로 bare `Exception`으로 남아 있고, `CrawlJobService.create_job()`(API 계층)이 같은 상황을
 API 전용 `UnknownCrawlSourceError(UnprocessableEntityError)`로 별도 정의해 쓴다(자세한 근거는
 `src/api/services/crawl_job_service.py`의 `UnknownCrawlSourceError` docstring 참고).

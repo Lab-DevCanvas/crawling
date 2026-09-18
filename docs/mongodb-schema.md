@@ -63,7 +63,7 @@ DB 레벨 유니크 인덱스는 애플리케이션 코드의 upsert 로직과 *
 아이템의 중복 저장을 막는다"는 목적은 만족).
 
 ```python
-# src/common/normalize.py, src/infra/repositories/raw_repository.py 공통 패턴
+# src/core/services/normalize.py, src/infra/repositories/raw_repository.py 공통 패턴
 import hashlib
 fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
 ```
@@ -104,14 +104,14 @@ class RawRepository:
 
 ## `SOURCE_REGISTRY` — 소스 하나를 등록하는 유일한 지점
 
-`src/common/source_registry.py`의 `SOURCE_REGISTRY: dict[str, SourceSpec]`가 각 소스의 원본 고유
+`src/collectors/registry.py`의 `SOURCE_REGISTRY: dict[str, SourceSpec]`가 각 소스의 원본 고유
 ID 필드, 정규화 함수, raw dataclass 세 가지를 `SourceSpec` 하나로 묶는다 — 세 조각이 한 곳에
-모여 있으므로, 신규 소스를 등록하면서 한 조각을 빠뜨리면 `source_registry.py` import 시점에
+모여 있으므로, 신규 소스를 등록하면서 한 조각을 빠뜨리면 `src/collectors/registry.py` import 시점에
 `ValueError`로 바로 드러난다(예: 정규화 함수 등록을 빠뜨리면 raw에만 적재되고
 `common_activities`에는 나타나지 않는 상태가 코드로 명시적으로 구분된다).
 
 ```python
-# src/common/source_registry.py
+# src/collectors/registry.py
 @dataclass(frozen=True)
 class SourceSpec:
     name: str
@@ -160,7 +160,7 @@ class SourceConfig:
 - **활성화/비활성화**: `POST /source-configs/{source_id}/activate`(policy_status가 APPROVED가
   아니면 409로 거부) / `POST /source-configs/{source_id}/deactivate`(승인 상태와 무관하게 항상
   허용).
-- **실제 수집 게이팅**: `src/common/crawl_runner.py`의 `run_source()`/`run_all()`이 collector 실행
+- **실제 수집 게이팅**: `src/core/services/crawl_runner.py`의 `run_source()`/`run_all()`이 collector 실행
   직전에 `SourceConfigRepository.is_enabled(source)`를 확인한다 — **레코드가 아예 없는 소스는
   안전하게 `True`(기존 동작대로 실행)** 로 취급한다. 이 컬렉션을 새로 도입했다고 해서 아직
   `source_configs`로 등록하지 않은 기존 11개 운영 소스의 수집이 갑자기 멈추면 안 되기 때문이다.
@@ -227,7 +227,7 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 과거 작업 상태를 계속 조회할 수 있다.
 
 실제 collector 실행/적재 로직은 cron(`scripts/run_collectors.py`)과 완전히 같은 코드
-(`src/common/crawl_runner.py`의 `run_source()`/`run_all()`)를 공유한다 — 수동 트리거와 cron이 서로
+(`src/core/services/crawl_runner.py`의 `run_source()`/`run_all()`)를 공유한다 — 수동 트리거와 cron이 서로
 다른 저장 로직을 타서 동작이 갈리는 일이 없다. **이번 라운드에서는 이 API에 인증을 붙이지 않는다**
 (요구사항 명시, 추후 별도 라운드에서 처리).
 
@@ -291,7 +291,7 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 
 ## `common_activities`에 통합되는 소스
 
-`normalize_item()`(`src/common/normalize.py`)에 정규화 함수가 등록된 소스만 raw 저장과 별도로
+`normalize_item()`(`src/core/services/normalize.py`)에 정규화 함수가 등록된 소스만 raw 저장과 별도로
 `common_activities`에도 upsert된다. 등록되지 않은 소스는 raw에만 남고 자동 스킵된다. 현재 11개
 소스 전부 등록돼 있다(job인 saramin/jobkorea 포함 — `category="job"`). saramin/jobkorea는
 judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadline` 원본 문자열만 raw에

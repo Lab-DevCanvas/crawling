@@ -40,3 +40,10 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 "구체 클래스는 deps.py만 안다"는 설명을 덧붙였다. 설계 근거(왜 인터페이스로 분리하는가)는 새
 `docs/architecture.md`로 분리했다 — 이 문서는 계속 "어느 레이어에 무엇을 두는가"만 다룬다.
 레이어 분리 원칙 자체나 실제 런타임 동작은 전혀 바뀌지 않았다(타입 힌트 레벨 변경).
+
+## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
+
+`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
+`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
+이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
+동작 자체는 바뀌지 않았다.

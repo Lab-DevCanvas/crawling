@@ -40,3 +40,10 @@ e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적�
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
 갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).
+
+## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
+
+`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
+`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
+이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
+동작 자체는 바뀌지 않았다.

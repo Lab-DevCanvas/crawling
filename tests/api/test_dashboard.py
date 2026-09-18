@@ -3,7 +3,7 @@
 레포지토리 전 계층을 검증한다(REQ-F-026: "소스별 상태를 한눈에 보는 운영 대시보드").
 """
 
-from src.common.source_registry import SOURCE_REGISTRY
+from src.collectors.registry import SOURCE_REGISTRY
 
 SAMPLE_SOURCE_CONFIG = {
     "name": "링커리어",

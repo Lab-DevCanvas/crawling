@@ -37,15 +37,15 @@ MongoDB에 이미 저장되는 것과 별도로 컨테이너 쓰기 레이어에
 ```text
 BaseCollector.run()
   → (COLLECTOR_SAVE_LOCAL_JSON=1일 때만) res/results_YYYY-MM-DD.json 로컬 저장
-  → src/common/crawl_runner.py의 store_collector_result(db, source, items)가
+  → src/core/services/crawl_runner.py의 store_collector_result(db, source, items)가
       → src/infra/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
         raw_<source> 컬렉션에 upsert
-      → src/common/normalize.py: source별 정규화 함수로 변환
+      → src/core/services/normalize.py: source별 정규화 함수로 변환
       → src/infra/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)로
         common_activities 컬렉션에 upsert
 ```
 
-`src/common/crawl_runner.py`가 "collector를 만들고(`build_collectors()`) 실행하고 저장하는"
+`src/core/services/crawl_runner.py`가 "collector를 만들고(`build_collectors()`) 실행하고 저장하는"
 로직 전체를 갖고 있고, 이걸 두 진입점이 공유한다:
 
 - **cron(정기 실행)**: `scripts/run_collectors.py`가 `run_all(db)`를 호출하는 얇은 CLI 래퍼(배포
@@ -58,7 +58,7 @@ BaseCollector.run()
 정규화 함수는 소스마다 필드명이 다르므로 **소스 하나당 매핑 함수 하나**를 만든다:
 
 ```python
-# src/common/normalize.py
+# src/core/services/normalize.py
 def _linkareer(item: dict) -> dict:
     return {
         "title": item.get("title"),
@@ -88,22 +88,22 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    `_parse_*`(순수 파싱 함수)를 분리해서 짠다 — `_parse_*`는 원본 HTML/JSON 문자열을 인자로 받고
    결과 리스트를 반환하는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(§5 참고).
 2. 필요하면 `src/collectors/period.py`의 `judge_period()`로 기간 판정 필드 5종을 채운다.
-3. `src/common/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
+3. `src/core/services/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
 4. `src/core/types/persistence/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고 `RAW_DTO_MAP`
    (`src/core/types/persistence/raw/__init__.py`)에 등록한다(`mongodb-schema.md` "소스별 raw DTO" 참고).
-5. `src/common/source_registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 **반드시** 등록한다.
+5. `src/collectors/registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 **반드시** 등록한다.
    이 필드가 없으면 title+detail_url 해시로 자동 폴백하는데, 예외도 테스트 실패도 없이 조용히
    일어나므로 "등록을 깜빡함"과 "그 사이트에 진짜 고유 ID가 없어서 의도적으로 해시를 씀"을 코드만
    보고는 구분할 수 없다. 그 사이트에 정말 안정적인 고유 ID가 없는 경우에만 `None`으로 두고
    **같은 파일의 `NATIVE_ID_FALLBACK_ALLOWLIST`에 이유와 함께 소스명을 추가**하라 — 추가하지
    않으면 `tests/unit/test_raw_dto_registry.py`가 실패해 등록 누락을 바로 알려준다
    (`mongodb-schema.md` "source_native_id를 만들 수 없는 소스" 참고). `SOURCE_REGISTRY`
-   (`src/common/source_registry.py`)가 native_id 필드·정규화 함수(3)·DTO(4)를 `SourceSpec` 하나로
+   (`src/collectors/registry.py`)가 native_id 필드·정규화 함수(3)·DTO(4)를 `SourceSpec` 하나로
    묶어 자동 조립하므로, 위 3~5단계만 각각 등록하면 된다. DTO 등록(4) 자체를 빠뜨리면
-   `source_registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
+   `src/collectors/registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
 6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/shared/generated/
    raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
-7. `src/common/crawl_runner.py`의 `build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
+7. `src/core/services/crawl_runner.py`의 `build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
    필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가). 이 한 곳만 등록하면
    cron(`scripts/run_collectors.py`)과 수동 트리거 API(`/crawl-jobs`) 양쪽에서 새 소스를 즉시 쓸 수
    있다.
@@ -134,7 +134,7 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
 
 `saramin`/`jobkorea`는 다른 소스와 달리 collector 단계에서 `judge_period()`를 호출하지 않고
 `start_date`/`deadline` 원본 문자열만 raw에 저장한다(달력 API 응답 구조상 그렇게 구현돼 있음).
-그래서 `src/common/normalize.py`의 `_saramin`/`_jobkorea`가 그 두 필드를 받아 정규화 시점에
+그래서 `src/core/services/normalize.py`의 `_saramin`/`_jobkorea`가 그 두 필드를 받아 정규화 시점에
 `_judge_job_period()`(내부에서 `judge_period(start=..., end=..., today=today_kst())` 호출)로
 기간 필드를 채운다. `judge_period()`가 반환하는 5개 필드 중 `period_basis`는 다른 소스와 필드
 집합을 맞추기 위해 제외하고 4개(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
@@ -149,12 +149,12 @@ collector의 `source`는 `<site>_activity`로 구분한다(`linkareer`≠`linkar
 있는 경우(요즘것들)는 그냥 사이트명을 source로 쓴다.
 
 **신규 collector 추가 시 참고**: 위 3개 collector 모두 §3의 체크리스트를 그대로 따랐고,
-`common_activities`(category="activity")에도 정규화 매핑됐다(`src/common/normalize.py`).
+`common_activities`(category="activity")에도 정규화 매핑됐다(`src/core/services/normalize.py`).
 `tests/unit/test_activity_collectors.py`, `tests/unit/test_normalize.py`에 최소 테스트가 있다
 (`docs/testing.md` 참고).
 
 **저장소 루트의 `main.py`는 레거시 진입점이다** — 실제 실행 경로는 `scripts/run_collectors.py`
-(→ `src/common/crawl_runner.py`)이고, `main.py`는 과거 출력 포맷(`res/results_YYYY-MM-DD.json`의
+(→ `src/core/services/crawl_runner.py`)이고, `main.py`는 과거 출력 포맷(`res/results_YYYY-MM-DD.json`의
 `{"jobs": {...}}` 구조)이 필요한 경우에만 쓴다. `raw_saramin`/`raw_jobkorea` MongoDB 컬렉션은
 `scripts/run_collectors.py`가 적재한다.
 
@@ -172,7 +172,7 @@ POST /crawl-jobs {"source": "linkareer"}   # 또는 {} / {"source": "all"} → �
 (백그라운드에서, 응답 전송 이후)
 CrawlJobService.execute_job(job_id)
   → status="running"으로 갱신
-  → src/common/crawl_runner.py: run_source(db, source) 또는 run_all(db) 호출
+  → src/core/services/crawl_runner.py: run_source(db, source) 또는 run_all(db) 호출
       (cron이 타는 것과 완전히 동일한 저장 로직 — §2 참고)
   → 성공: status="completed" + result(수집 건수 등)
   → 실패: status="failed" + error(마지막 예외 메시지) — 예외를 다시 던지지 않고 여기서 흡수한다
