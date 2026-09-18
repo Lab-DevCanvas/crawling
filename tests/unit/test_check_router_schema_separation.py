@@ -8,6 +8,7 @@ CI가 켜둔 규칙(`DEFAULT_RULES`)에 대해서는 실제 `src/api/routers/`�
 """
 
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 
@@ -134,6 +135,67 @@ def test_raising_domain_error_is_allowed(tmp_path):
     )
 
     assert check_file(router_file, rules=("http_exception",)) == []
+
+
+# ---------------------------------------------------------------------------
+# 규칙: typed_response — 타입 없는 반환/`response_model=` 누락 금지
+# ---------------------------------------------------------------------------
+def test_detects_untyped_response_violations():
+    fixture = FIXTURES / "bad_router_untyped_response.py"
+    violations = check_file(fixture, rules=("typed_response",))
+
+    messages = " | ".join(violations)
+    assert len(violations) == 4, violations
+    assert "get_untyped_dict" in messages  # `-> dict`
+    assert "get_untyped_dict_subscript" in messages  # `-> dict[str, Any]`
+    assert "반환 타입 애너테이션이 없음" in messages  # 애너테이션 자체가 없는 경우
+    assert "response_model" in messages  # 데코레이터에 response_model= 누락
+
+
+def test_typed_response_allows_named_model_and_none(tmp_path):
+    """named 모델 + `response_model=` 조합과, 본문이 없는 204 핸들러(`-> None`)는 허용된다."""
+    router_file = tmp_path / "router.py"
+    router_file.write_text(
+        dedent(
+            """
+            from fastapi import APIRouter
+            from src.api.schemas.activity import ActivityRead
+
+            router = APIRouter()
+
+            @router.get('/x', response_model=ActivityRead)
+            def get_x() -> ActivityRead:
+                ...
+
+            @router.delete('/x', status_code=204)
+            def delete_x() -> None:
+                ...
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    assert check_file(router_file, rules=("typed_response",)) == []
+
+
+def test_typed_response_ignores_non_handler_functions(tmp_path):
+    """라우트 데코레이터가 없는 헬퍼 함수는 이 규칙의 대상이 아니다(오탐 방지)."""
+    router_file = tmp_path / "router.py"
+    router_file.write_text(
+        dedent(
+            """
+            from fastapi import APIRouter
+
+            router = APIRouter()
+
+            def _helper() -> dict:
+                return {}
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    assert check_file(router_file, rules=("typed_response",)) == []
 
 
 # ---------------------------------------------------------------------------

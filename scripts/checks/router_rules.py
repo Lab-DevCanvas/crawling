@@ -3,7 +3,7 @@
 
 역할/범위: `docs/layer-responsibilities.md`의 하드 규칙을 정적 분석으로 강제한다. 라우터는
 "경로·HTTP 메서드·상태코드 선언 + 파라미터를 서비스에 넘기고 결과를 그대로 반환"까지만 한다.
-검사하는 규칙은 4가지다.
+검사하는 규칙은 5가지다.
 
 | 규칙 이름 | 금지하는 것 | 대신 두는 곳 |
 |---|---|---|
@@ -11,6 +11,7 @@
 | `response_construction` | 핸들러 본문에서 `*Response(...)` / `*Read(...)` 직접 생성 | `src/api/presenters/` |
 | `responses_doc` | 라우터 안에서 `responses=` 문서화 dict를 리터럴로 정의 | `src/api/responses/` |
 | `http_exception` | 라우터 안의 `raise HTTPException(...)` | 도메인 예외 + `src/api/errors/handlers.py`의 중앙 핸들러 |
+| `typed_response` | 반환 애너테이션이 없거나 `dict`/`Any`인 핸들러, `response_model=` 없는 데코레이터 | `src/api/schemas/<domain>.py`의 named 모델 |
 
 정규식이 아니라 `ast`로 파싱하는 이유: 줄바꿈·임포트 별칭 같은 포매팅이 바뀌어도 결과가 흔들리지
 않게 하기 위해서다.
@@ -41,6 +42,10 @@ _RESPONSE_TYPE_SUFFIXES = ("Response", "Read")
 # 규칙 3: `responses=` 문서화 dict임을 알아보는 모듈 상수 이름 접미사.
 _RESPONSES_DOC_SUFFIXES = ("_RESPONSE", "_RESPONSES")
 
+# 규칙 5: 반환 애너테이션으로 쓰면 안 되는(= 타입이 없는 것과 같은) 이름. 첨자 표기(`dict[str, Any]`,
+# `Dict[str, int]`)도 바깥 이름만 보고 같이 잡는다.
+_UNTYPED_RETURN_NAMES = {"dict", "Dict", "Any", "object", "Mapping", "mapping"}
+
 # 라우트 핸들러임을 알아보는 데코레이터 메서드 이름(`@router.get(...)` 등).
 _ROUTE_DECORATOR_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
@@ -49,6 +54,7 @@ ALL_RULES: tuple[str, ...] = (
     "response_construction",
     "responses_doc",
     "http_exception",
+    "typed_response",
 )
 
 # CI가 실제로 실행하는 규칙 — 현재는 구현된 규칙 전부가 켜져 있다(`ALL_RULES`와 동일한 집합을
@@ -59,6 +65,7 @@ DEFAULT_RULES: tuple[str, ...] = (
     "response_construction",
     "responses_doc",
     "http_exception",
+    "typed_response",
 )
 
 
@@ -174,11 +181,67 @@ def _find_http_exceptions(tree: ast.AST, path: Path) -> list[str]:
     return violations
 
 
+def _route_decorators(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.Call]:
+    """함수에 달린 라우트 데코레이터(`@router.get(...)` 등)의 Call 노드들."""
+    calls = []
+    for decorator in node.decorator_list:
+        if isinstance(decorator, ast.Call):
+            func = decorator.func
+            if isinstance(func, ast.Attribute) and func.attr in _ROUTE_DECORATOR_METHODS:
+                calls.append(decorator)
+    return calls
+
+
+def _is_none_annotation(annotation: ast.expr) -> bool:
+    """`-> None`(응답 본문이 없는 204 핸들러)인지."""
+    return isinstance(annotation, ast.Constant) and annotation.value is None
+
+
+def _find_untyped_responses(tree: ast.AST, path: Path) -> list[str]:
+    """반환 애너테이션이 없거나 타입이 없는 `dict`/`Any`인 핸들러, `response_model=`을 빠뜨린
+    데코레이터를 잡는다. 본문이 없는 `-> None` 핸들러(204)는 `response_model`이 필요 없다."""
+    violations = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        decorators = _route_decorators(node)
+        if not decorators:
+            continue
+
+        annotation = node.returns
+        if annotation is None:
+            violations.append(
+                f"{path}:{node.lineno}: 라우트 핸들러 `{node.name}`에 반환 타입 애너테이션이 없음 — "
+                f"src/api/schemas/<domain>.py의 named 모델(또는 본문 없는 응답이면 None)을 붙일 것"
+            )
+            continue
+        if _is_none_annotation(annotation):
+            continue
+
+        base = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+        name = _base_expr_name(base) if isinstance(base, ast.Name | ast.Attribute) else None
+        if name in _UNTYPED_RETURN_NAMES:
+            violations.append(
+                f"{path}:{node.lineno}: 라우트 핸들러 `{node.name}`이 타입 없는 `{name}`을 반환함 — "
+                f"src/api/schemas/<domain>.py의 named 모델로 선언할 것"
+            )
+            continue
+
+        for decorator in decorators:
+            if not any(keyword.arg == "response_model" for keyword in decorator.keywords):
+                violations.append(
+                    f"{path}:{decorator.lineno}: 라우트 핸들러 `{node.name}`의 데코레이터에 "
+                    f"`response_model=`이 없음 — 반환 타입과 같은 named 모델을 명시할 것"
+                )
+    return violations
+
+
 _RULE_IMPLEMENTATIONS = {
     "inline_model": _find_inline_models,
     "response_construction": _find_response_constructions,
     "responses_doc": _find_responses_docs,
     "http_exception": _find_http_exceptions,
+    "typed_response": _find_untyped_responses,
 }
 
 

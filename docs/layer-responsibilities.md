@@ -53,11 +53,22 @@ class ActivityService:
 `src/api/routers/*.py`의 모든 요청/응답 pydantic `BaseModel`은 예외 없이 `src/api/schemas/<domain>.py`에
 둔다 — 라우터 파일 안에서 `class Foo(BaseModel): ...`처럼 새로 정의하는 것은 금지다. 마찬가지로
 엔드포인트 함수가 타입이 없는 `dict`를 그대로 반환하는 것도 금지다 — `response_model`과 반환 타입
-애너테이션 모두 `src/api/schemas/`의 named 모델이어야 한다("관찰된 패턴"이 아니라 지켜야 하는
-규칙이다 — `dashboard.py`/`metrics.py`가 한동안 이 규칙에서 벗어나 있었던 경위는
-`logs/layer-responsibilities.md` 2026-09-18 항목 참고). 이 규칙은
-`scripts/check_router_schema_separation.py`(CI `test` 잡에 배선됨)가 `ast`로 파싱해 자동으로
-검사한다 — 라우터 파일에 `BaseModel` 서브클래스 정의가 있으면 CI가 실패한다.
+애너테이션 모두 `src/api/schemas/`의 named 모델이어야 한다(응답 본문이 없는 204 핸들러만 `-> None`으로
+두고 `response_model`을 생략한다). **현재 `src/api/routers/`의 모든 핸들러가 이 규칙을 지킨다** —
+이 규칙은 `scripts/check_router_schema_separation.py`(CI `test` 잡과 pre-commit에 배선됨)의
+`inline_model`·`typed_response` 규칙이 `ast`로 파싱해 자동으로 검사한다. 라우터 파일에 `BaseModel`
+서브클래스 정의가 있거나, 핸들러가 `dict`/`Any`를 반환하거나 반환 애너테이션·`response_model=`을
+빠뜨리면 CI가 실패한다.
+
+이 규칙에는 예외를 두지 않는다. "소스마다 응답 필드가 달라서 타입을 못 준다"는 사정이 있던
+`GET /raw/{source}/{native_id}`도 예외로 남기지 않고 타입을 만들어 규칙 쪽에 맞췄다 —
+`source` 필드를 discriminator로 쓰는 판별 유니온(`RawItemResponse`)이고, 유니온 멤버인 소스별
+pydantic 모델은 `src/core/types/persistence/raw/<source>.py`의 dataclass를 단일 진실로 삼아
+`python scripts/gen_raw_item_schemas.py`가 `src/shared/generated/raw_item_schemas.py`로 생성한다
+(손으로 11벌을 복제하면 dataclass와 반드시 어긋나기 때문 — 재생성을 깜빡하면
+`tests/unit/test_generated_raw_item_schemas.py`가 실패한다). 그 결과 `openapi.json`에는 빈 object가
+아니라 소스별 필드가 그대로 노출되고, FE SDK도 `source` 값으로 타입을 좁혀 쓸 수 있다. 규칙을
+지킬 수 없다고 판단되면 예외를 추가하는 대신 규칙 자체를 고친다.
 
 ## 규칙: 라우터는 응답 객체를 직접 만들지 않고, 응답 문서화 dict를 인라인으로 정의하지 않는다
 

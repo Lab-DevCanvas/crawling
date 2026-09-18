@@ -48,3 +48,10 @@ repos:
         language: system
         pass_filenames: false
         files: ^src/collectors/registry\.py$
+
+      - id: raw-item-schemas-drift
+        name: 생성 raw 응답 모델(src/shared/generated/) 드리프트 검사
+        entry: python scripts/gen_raw_item_schemas.py
+        language: system
+        pass_filenames: false
+        files: ^src/(collectors/registry\.py|core/types/persistence/raw/)

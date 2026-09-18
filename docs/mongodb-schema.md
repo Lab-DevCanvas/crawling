@@ -222,8 +222,17 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 읽기 전용 — 생성/수정은 `scripts/run_collectors.py`(또는 `/crawl-jobs` 수동 트리거)만 한다).
 `source` 경로 파라미터는 위 `RawSource` Enum이라 등록되지 않은 소스명은 라우터 진입 전에 422로
 걸러진다 — 오타 소스명으로 `raw_<오타>` 컬렉션이 실수로 생기는 일을 막는다. 응답은 소스마다 필드가
-달라 API 계층에 여러 pydantic 모델을 중복 정의하지 않고 dict 그대로 내려준다(`src/api/schemas/raw.py`)
-— 정확한 필드는 위 dataclass를 본다.
+다르지만 타입 없는 dict로 내려주지 않는다 — `source` 필드를 discriminator로 쓰는 판별 유니온
+(`RawItemResponse`, `src/api/schemas/raw.py`)이고, 유니온 멤버인 소스별 pydantic 모델은 위 dataclass를
+단일 진실로 삼아 `python scripts/gen_raw_item_schemas.py`가 `src/shared/generated/raw_item_schemas.py`로
+생성한다(`RawSource` Enum과 같은 코드젠 방식 — 재생성을 깜빡하면
+`tests/unit/test_generated_raw_item_schemas.py`가 실패한다). 정확한 필드는 여전히 위 dataclass가
+단일 출처이고, `openapi.json`·FE SDK는 거기서 생성된 소스별 스키마를 그대로 받는다.
+
+버전 이력 조회(`GET /raw/{source}/{native_id}/versions`)만은 저장 문서를 그대로 싣는다 — 이력
+문서는 소스별 필드에 더해 저장 메타데이터(`version`/`content_hash`/`raw_id`/`superseded_at`)와 그
+버전 시점에만 있던 옛 필드까지 보존하므로, 판별 유니온으로 검증하면 보존 대상이 응답에서 빠진다
+(원본 보존이라는 raw 컬렉션의 존재 이유와 충돌).
 
 **삭제(DELETE)만 예외적으로 제공한다** — `DELETE /raw/{source}/{native_id}`
 (`RawRepository.delete_by_native_id()`). 잘못 수집된 원본 항목을 수동으로 지우기 위한 용도이며,

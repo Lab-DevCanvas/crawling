@@ -288,7 +288,8 @@ List Raw Items
 
 태그: raw
 
-Get Raw Item
+`native_id`의 현재(최신) 원본 문서를 그 소스의 응답 모델로 반환한다 — 응답 스키마는
+`source` 값으로 갈라지는 판별 유니온이라 소스별 필드가 openapi에 그대로 드러난다.
 
 **파라미터**
 
@@ -301,7 +302,7 @@ Get Raw Item
 
 | 상태 코드 | 응답 |
 |---|---|
-| 200 | `object` |
+| 200 | `any` |
 | 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
@@ -575,6 +576,48 @@ Update Policy Status
 | `items` | array of [`ActivityRead`](#activityread) | 예 | - |
 | `next_cursor` | `string` 또는 `null` | 아니오 | 다음 페이지 요청 시 cursor 쿼리파라미터로 그대로 전달한다. None이면 마지막 페이지. |
 
+### `AllconRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `award` | `string` 또는 `null` | 아니오 | - |
+| `category` | `string` 또는 `null` | 아니오 | - |
+| `contest_id` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `extra_fields` | `object` 또는 `null` | 아니오 | - |
+| `host` | `string` 또는 `null` | 아니오 | - |
+| `organizer` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `sponsor` | `string` 또는 `null` | 아니오 | - |
+| `status` | `string` 또는 `null` | 아니오 | - |
+| `target` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `string` 또는 `null` | 아니오 | - |
+
+### `AllforyoungRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `apply_url` | `string` 또는 `null` | 아니오 | - |
+| `description` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `organization` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `post_id` | `string` 또는 `null` | 아니오 | - |
+| `raw_dday` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `tags` | array of `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+
 ### `ApplicationInfo`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -592,6 +635,74 @@ Update Policy Status
 | `amount_krw` | `integer` 또는 `null` | 아니오 | amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None |
 | `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 값의 근거가 된 문장 |
 | `type` | `string` 또는 `null` | 아니오 | 혜택 종류(예: '상금', '수료증') |
+
+### `BokjiroRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `apply_methods` | array of `string` 또는 `null` | 아니오 | - |
+| `contact` | `string` 또는 `null` | 아니오 | - |
+| `department` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `first_registered` | `string` 또는 `null` | 아니오 | - |
+| `forms` | array of `object` 또는 `null` | 아니오 | - |
+| `interest_theme` | `string` 또는 `null` | 아니오 | - |
+| `life_cycle` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `provision_method` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `selection_criteria` | `string` 또는 `null` | 아니오 | - |
+| `service_content` | `string` 또는 `null` | 아니오 | - |
+| `service_id` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `summary` | `string` 또는 `null` | 아니오 | - |
+| `support_cycle` | `string` 또는 `null` | 아니오 | - |
+| `target_characteristic` | `string` 또는 `null` | 아니오 | - |
+| `target_detail` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+
+### `CampuspickActivityRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `activity_id` | `string` 또는 `null` | 아니오 | - |
+| `created_at` | `string` 또는 `null` | 아니오 | - |
+| `detail_text` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `homepage_url` | `string` 또는 `null` | 아니오 | - |
+| `organization` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `integer` 또는 `null` | 아니오 | - |
+
+### `CampuspickRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `contest_id` | `string` 또는 `null` | 아니오 | - |
+| `created_at` | `string` 또는 `null` | 아니오 | - |
+| `detail_text` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `homepage_url` | `string` 또는 `null` | 아니오 | - |
+| `organization` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `prize_top` | `integer` 또는 `null` | 아니오 | - |
+| `prize_total` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `string` 또는 `null` | 아니오 | - |
 
 ### `CrawlJobCreate`
 
@@ -627,6 +738,21 @@ Update Policy Status
 |---|---|---|---|
 | `sources` | array of [`SourceDashboardSummary`](#sourcedashboardsummary) | 예 | - |
 
+### `DataGoKrRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `host` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `recruit_period` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+
 ### `EligibilityCondition`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -655,6 +781,74 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `detail` | array of [`ValidationError`](#validationerror) | 아니오 | - |
+
+### `JobkoreaRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `company` | `string` 또는 `null` | 아니오 | - |
+| `deadline` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `employment_type` | `string` 또는 `null` | 아니오 | - |
+| `experience` | `string` 또는 `null` | 아니오 | - |
+| `job_category` | array of `string` 또는 `null` | 아니오 | - |
+| `location` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `source_job_id` | `string` 또는 `null` | 아니오 | - |
+| `start_date` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+
+### `LinkareerActivityRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `activity_id` | `string` 또는 `null` | 아니오 | - |
+| `benefits` | array of `string` 또는 `null` | 아니오 | - |
+| `categories` | array of `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `homepage_url` | `string` 또는 `null` | 아니오 | - |
+| `manager_email` | `string` 또는 `null` | 아니오 | - |
+| `manager_name` | `string` 또는 `null` | 아니오 | - |
+| `manager_phone` | `string` 또는 `null` | 아니오 | - |
+| `organization` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `regions` | array of `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `sub_category` | `string` 또는 `null` | 아니오 | - |
+| `targets` | array of `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `integer` 또는 `null` | 아니오 | - |
+
+### `LinkareerRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `activity_end_at` | `string` 또는 `null` | 아니오 | - |
+| `activity_id` | `string` 또는 `null` | 아니오 | - |
+| `activity_start_at` | `string` 또는 `null` | 아니오 | - |
+| `benefits` | array of `string` 또는 `null` | 아니오 | - |
+| `categories` | array of `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `homepage_url` | `string` 또는 `null` | 아니오 | - |
+| `manager_email` | `string` 또는 `null` | 아니오 | - |
+| `manager_name` | `string` 또는 `null` | 아니오 | - |
+| `manager_phone` | `string` 또는 `null` | 아니오 | - |
+| `organization` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `recruit_scale` | `string` 또는 `null` | 아니오 | - |
+| `regions` | array of `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `targets` | array of `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `integer` 또는 `null` | 아니오 | - |
 
 ### `MetricsSummaryResponse`
 
@@ -697,7 +891,7 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `items` | array of `object` | 예 | - |
+| `items` | array of `any` | 예 | - |
 | `total` | `integer` | 예 | - |
 
 ### `RawSource`
@@ -710,6 +904,22 @@ _필드 없음_
 |---|---|---|---|
 | `native_id` | `string` | 예 | - |
 | `versions` | array of `object` | 예 | - |
+
+### `SaraminRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `company` | `string` 또는 `null` | 아니오 | - |
+| `deadline` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `employment_type` | `string` 또는 `null` | 아니오 | - |
+| `experience` | `string` 또는 `null` | 아니오 | - |
+| `job_category` | array of `string` 또는 `null` | 아니오 | - |
+| `location` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `source_job_id` | `string` 또는 `null` | 아니오 | - |
+| `start_date` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
 
 ### `SourceConfigCreate`
 
@@ -763,4 +973,36 @@ _필드 없음_
 | `loc` | array of `string` 또는 `integer` | 예 | - |
 | `msg` | `string` | 예 | - |
 | `type` | `string` | 예 | - |
+
+### `YouthcenterRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `additional_qualification` | `string` 또는 `null` | 아니오 | - |
+| `apply_method` | `string` 또는 `null` | 아니오 | - |
+| `apply_url` | `string` 또는 `null` | 아니오 | - |
+| `category_large` | `string` 또는 `null` | 아니오 | - |
+| `category_medium` | `string` 또는 `null` | 아니오 | - |
+| `description` | `string` 또는 `null` | 아니오 | - |
+| `first_registered_at` | `string` 또는 `null` | 아니오 | - |
+| `keyword` | `string` 또는 `null` | 아니오 | - |
+| `last_modified_at` | `string` 또는 `null` | 아니오 | - |
+| `operating_org` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `policy_id` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `ref_url` | `string` 또는 `null` | 아니오 | - |
+| `screening_method` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `submit_documents` | `string` 또는 `null` | 아니오 | - |
+| `supervising_org` | `string` 또는 `null` | 아니오 | - |
+| `support_content` | `string` 또는 `null` | 아니오 | - |
+| `support_scale_count` | `string` 또는 `null` | 아니오 | - |
+| `target_max_age` | `string` 또는 `null` | 아니오 | - |
+| `target_min_age` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `string` 또는 `null` | 아니오 | - |
 

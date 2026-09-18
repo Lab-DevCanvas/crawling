@@ -19,6 +19,29 @@
   상수는 부속 모듈이 아니라 `src/core/types/persistence/`에 두는 이유(인덱스 정의처럼 infra
   밖에서도 같은 값을 읽어야 한다)도 함께 적었다.
 
+## 2026-09-18 — v1.2 타입 없는 dict 응답 제거, `typed_response` 규칙을 CI로 강제
+
+"엔드포인트는 타입 없는 `dict`를 반환하지 않는다"는 하드 규칙에 마지막으로 남아 있던 예외
+(`GET /raw/{source}/{native_id}`의 `-> dict`)를 없앴다. "소스마다 필드가 달라 타입을 줄 수 없다"는
+사정을 문서에 예외로 적는 대신, 타입을 실제로 만들어 코드가 규칙을 지키게 했다 — 예외를 하나
+허용하면 그 순간부터 규칙이 아니기 때문이다.
+
+- 소스별 응답 모델은 `src/core/types/persistence/raw/<source>.py`의 dataclass를 단일 진실로 삼아
+  `scripts/gen_raw_item_schemas.py`가 `src/shared/generated/raw_item_schemas.py`로 생성한다
+  (손으로 11벌 복제하면 반드시 어긋난다 — `RawSource` Enum 코드젠과 같은 방식이고, 드리프트
+  테스트 `tests/unit/test_generated_raw_item_schemas.py`가 재생성 누락을 잡는다).
+- 그 모델들을 `source` 필드 discriminator로 묶은 판별 유니온 `RawItemResponse`를
+  `src/api/schemas/raw.py`가 재수출하고, 라우터는 그 named 모델만 참조한다. dict → 모델 변환은
+  presenter(`to_raw_item_response()`)가 `TypeAdapter`로 한다.
+- `GET /raw/{source}` 목록의 `items`도 같은 유니온으로 바꿨다. 버전 이력
+  (`GET /raw/{source}/{native_id}/versions`)만 저장 문서를 그대로 싣는다 — 저장 메타데이터와 옛
+  필드까지 보존하는 것이 raw 이력의 존재 이유라 모델로 좁히면 보존 대상이 응답에서 빠진다.
+- 응답 JSON은 바뀌지 않았다. 항목은 `asdict(dataclass)` 결과라 키 구성이 그대로이고, dataclass에
+  없는 필드는 애초에 응답에 없었다. `tests/api/test_raw.py` 계약 테스트가 그대로 통과한다.
+- `scripts/checks/router_rules.py`에 `typed_response` 규칙(반환 애너테이션 필수, `dict`/`Any` 금지,
+  `response_model=` 필수, 본문 없는 `-> None` 204는 예외)을 추가하고 위반 0을 확인한 뒤
+  `DEFAULT_RULES`에 넣어 CI·pre-commit에서 항상 돌게 했다.
+
 ## 2026-09-18 — v1.1 응답 분리 패턴을 라우터 전체로 확산, 규칙을 CI로 강제
 
 `activities.py`에만 적용돼 있던 presenter/responses/params 분리를 나머지 라우터 5개
