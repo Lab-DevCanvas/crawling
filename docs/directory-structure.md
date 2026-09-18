@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.2 · 최종 갱신: 2026-09-18
+> 버전: 1.3 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -8,7 +8,7 @@
 ## 전체 트리
 
 ```text
-Project/crawling/
+<저장소 루트>/
 ├── .github/workflows/ci.yml       # push/PR마다 pytest + mypy 자동 실행
 ├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차) — 항상 현재 상태만 서술
 ├── logs/                          # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)

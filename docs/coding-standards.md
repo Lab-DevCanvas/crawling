@@ -1,20 +1,19 @@
 # 코드 작성 규격 (TACO)
 
-> **이 문서의 역할/범위**: 네이밍, 에러 처리, 로깅, docstring, 의존성 관리, 환경변수 등 저장소 전체
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: 네이밍, 에러 처리, 로깅, docstring, 의존성 관리, 환경변수 등 저장소 전체
 > (collector 계층 + API 서버 계층)에 적용되는 기본 규칙을 정의한다. 목적: 에이전트(벤더)나 세션이
 > 바뀌어도 코드 패턴이 제각각이 되지 않도록 하기 위함. 디렉토리 구조·`BaseCollector` 인터페이스처럼
 > 더 구체화된 내용은 [`directory-structure.md`](./directory-structure.md)·
 > [`collector-integration.md`](./collector-integration.md)로 이전됐다(아래 §2~3 참고) — 이 문서와
 > 내용이 어긋나면 그쪽이 최신이다.
 >
-> **최종 갱신**: 2026-09-18
->
 > 원칙: **확장성·유지보수(공통 인터페이스로 재사용 가능한 구조)가 1순위, 빠른 구현은 2순위**다.
 > 규칙을 무한히 늘리지 않는다 — 여기 없는 것은 상식적으로 판단한다.
 >
 > 이 파일은 `docs/coding-standards.md`가 정본이다 — 저장소 루트(`CODING_STANDARDS.md`)에 남은
-> 사본이 있다면 오래된 것이고, 저장소 밖(예: `Project/crawling` 바깥) 문서는 이 저장소만 clone하는
-> 다른 개발자/에이전트가 볼 수 없으므로 근거로 삼지 않는다.
+> 사본이 있다면 오래된 것이고, 이 저장소 밖에 있는 문서는 저장소만 clone하는 다른
+> 개발자/에이전트가 볼 수 없으므로 근거로 삼지 않는다.
 
 ## 1. 네이밍 — 전부 영어로 통일
 
@@ -76,11 +75,11 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 추출 필드: 서비스명, 소관부처, 지원대상 요약, 상세 URL, 최초등록일
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     pip install -r requirements.txt
     python -m src.collectors.government_policy.bokjiro
 
-필요 환경변수(Project/crawling/.env — .env.example 참고):
+필요 환경변수(저장소 루트의 .env — .env.example 참고):
     DATA_GO_KR_SERVICE_KEY_DECODING
 
 출력: MongoDB(raw_bokjiro + common_activities, src/core/services/crawl_runner.py 경유). 로컬 확인용
@@ -112,14 +111,14 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 
 ## 7. 의존성 관리
 
-- `Project/crawling/requirements.txt`에 새 모듈에서 쓰는 패키지를 버전과 함께 등록한다.
+- 저장소 루트의 `requirements.txt`에 새 모듈에서 쓰는 패키지를 버전과 함께 등록한다.
 - 팀원이 이미 쓰고 있는 패키지도 함께 등록해 문서화한다.
 
 ## 8. 환경변수 — `.env` / `.env.example`
 
-- 실키 등 민감값은 `Project/crawling/.env`에 둔다(레포 루트 기준). **git에 올리지 않는다** —
-  `Project/crawling/.gitignore`에 `.env`를 등록한다.
-- `Project/crawling/.env.example`에는 실제 값 없이 **키 이름만** 적어 git에 커밋한다 — 새 팀원/agent가
+- 실키 등 민감값은 저장소 루트의 `.env`에 둔다. **git에 올리지 않는다** —
+  루트 `.gitignore`에 `.env`를 등록한다.
+- 루트 `.env.example`에는 실제 값 없이 **키 이름만** 적어 git에 커밋한다 — 새 팀원/agent가
   어떤 키가 필요한지 바로 알 수 있게 한다. 새 환경변수를 쓰는 모듈을 추가하면 `.env.example`에도
   키 이름을 함께 추가한다.
 - 모듈은 `os.environ`을 직접 읽지 않는다. 값은 항상 `from src.shared.config import get_settings`로

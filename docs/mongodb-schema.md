@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-18
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -461,7 +461,7 @@ class CommonActivity:
   추가해, raw 문서의 `source`+`source_native_id`로 계산한 `opportunity_id`로 바로 대표 공고를
   조회할 수 있게 했다(`_id`가 아니라 이 안정 식별자를 쓰는 이유는 `opportunity_id` 필드 설명
   참고). 전체 체인을 왕복 검증하는 회귀 테스트는
-  `tests/unit/test_opportunity_traceability.py`.
+  `tests/unit/test_raw_to_common_traceability.py`.
 - **필수 필드가 DB 제약과 일치한다**: 기존에는 필수 필드 검증이 pydantic(API
   요청/응답 계층)에만 있었고, DB 레벨 제약은 dedup용 유니크 인덱스뿐이었다(필수 필드 자체를
   강제하는 제약은 없었음) — 이번에 `src/api/core/db.py`의 `ensure_indexes()`가

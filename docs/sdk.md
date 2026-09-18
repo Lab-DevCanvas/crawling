@@ -1,13 +1,11 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> **이 문서의 역할/범위**: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래
-> "FE 빠른 시작"), 그리고 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동
-> 배포되는지, 그리고 npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제
-> 돌고 무엇을 검사하는지는 [`ci-cd.md`](./ci-cd.md)에 모여 있다.
-> `openapi.json` 자체의 drift 검증(코드↔스펙)은 `tests/unit/test_openapi_spec.py`
-> ([`testing.md`](./testing.md) 참고)의 몫이다.
->
-> **최종 갱신**: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
+> 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
+> npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
+> 검사하는지는 [`ci-cd.md`](./ci-cd.md)에 모여 있다. `openapi.json` 자체의 drift 검증(코드↔스펙)은
+> `tests/unit/test_openapi_spec.py`([`testing.md`](./testing.md) 참고)의 몫이다.
 
 ## FE 빠른 시작
 
@@ -49,11 +47,11 @@ try {
 - **버전**: `openapi.json`이 바뀌어 API가 바뀌면 SDK 버전도 자동으로 올라간다(아래 "npm 배포
   자동화" 참고) — FE는 `package.json`에서 원하는 시점에 `npm update`로 최신을 받으면 된다.
 
-## 왜 완전 코드젠인가 (GraphNode `z_npm_sdk`와의 차이)
+## 왜 완전 코드젠인가
 
-`GraphNode/z_npm_sdk`는 사람이 손으로 짠 TypeScript SDK다 — API가 바뀌면 사람(또는 에이전트)이
-`openapi.yaml`과 SDK 양쪽을 읽고 손으로 맞춰야 했다(`GraphNode/docs/guides/Daily/20260222-openapi-sdk-sync.md`에
-그 작업 기록이 남아있다). 이 저장소의 `sdk/`는 그 휴먼 개입을 없애기 위해 **처음부터 100% 코드젠**으로
+손으로 짠 TypeScript SDK는 API가 바뀔 때마다 사람(또는 에이전트)이 스펙과 SDK 양쪽을 읽고
+손으로 맞춰야 하고, 그 동기화를 빠뜨리면 SDK가 조용히 서버와 어긋난다. 이 저장소의 `sdk/`는
+그 휴먼 개입을 없애기 위해 **처음부터 100% 코드젠**으로
 만든다 — `sdk/src/generated/` 아래는 전부 스크립트 산출물이고 git에도 커밋하지 않는다
 (`sdk/.gitignore`). 사람이 유지보수하는 파일은 `sdk/src/client.ts`, `config.ts`, `errors.ts`,
 `index.ts`(코어 로직, API가 바뀐다고 바뀔 일이 거의 없는 뼈대)와 `scripts/gen-sdk.mjs`(생성 규칙 자체)뿐이다.
@@ -111,7 +109,7 @@ npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의
 
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 
-- 교차 출처 의미적 중복은 REQ-F-012로 자동 병합이 구현돼 있다(`src/core/services/dedup.py`,
+- 교차 출처 의미적 중복은 자동 병합이 구현돼 있다(`src/core/services/dedup.py`,
   `docs/mongodb-schema.md` "교차 출처 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.

@@ -1,10 +1,9 @@
 # 테스트 표준
 
-> **이 문서의 역할/범위**: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지,
-> 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
-> 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
->
-> **최종 갱신**: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지, 실제 MongoDB
+> 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에 반영하는지는
+> [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 
 ## 디렉토리 구조
 
@@ -63,7 +62,7 @@ fixture(`tests/fixtures/<source>_list.html` 등)는 실제 사이트에서 한 �
 ## 실행법
 
 ```bash
-cd Project/crawling
+cd <저장소 루트>
 pip install -r requirements.txt
 pytest -q
 ```

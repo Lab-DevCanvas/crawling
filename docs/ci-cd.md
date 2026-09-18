@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -103,6 +103,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | `ruff` / `ruff-format` | `ruff check .` |
 | `mypy` | `mypy src/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
+| `external-refs` | 저장소 밖 참조 검사 |
 | `openapi-drift` / `api-docs-drift` / `source-enum-drift` / `raw-item-schemas-drift` | 생성물 드리프트 검사 |
 
 드리프트 훅은 생성 스크립트를 다시 돌린다 — 결과 파일이 바뀌면 pre-commit이 커밋을 멈추므로,
@@ -121,7 +122,7 @@ python scripts/check_router_schema_separation.py             # 라우터 규칙(
 python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
 python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
-python scripts/check_external_refs.py                        # 저장소 밖 참조(보류 중)
+python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_layer_imports.py                        # 레이어 import 방향(보류 중)
 ```
 
@@ -136,7 +137,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 인라인 pydantic 모델 / 핸들러 안 응답 모델 생성 / 인라인 `responses=` 문서화 / `raise HTTPException` / 타입 없는 반환·`response_model=` 누락 |
-| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 스프레드시트 문서, 회차 번호가 붙은 인터뷰 참조 |
+| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`) |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(각 모듈 docstring의 규칙표가 단일 출처) |
 
 각 규칙에는 통과 케이스와 위반 픽스처 테스트가 `tests/unit/test_check_router_schema_separation.py`,
@@ -149,7 +150,6 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 
 | 검사 | 현재 위반 | 켜는 방법 |
 |---|---|---|
-| 저장소 밖 참조 | 427건 | `ci.yml`의 `test` 잡에 `python scripts/check_external_refs.py` 스텝을 추가한다 |
 | 레이어 import 방향 | 10건(`src/api/services/crawl_job_service.py`, `src/core/services/` 3개 파일) | `ci.yml`의 `test` 잡에 `python scripts/check_layer_imports.py` 스텝을 추가한다 |
 | `ruff format --check` | 86개 파일 | `ci.yml`의 lint 스텝 뒤에 `ruff format --check .`를 추가한다. 켜기 전에 `ruff format .`로 한 번 일괄 포매팅하는 커밋이 필요하다 |
 | ruff `E501`(줄 길이) | 516곳 | `pyproject.toml`의 `[tool.ruff.lint] ignore`에서 `E501`을 뺀다 |

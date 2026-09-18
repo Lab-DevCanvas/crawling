@@ -27,10 +27,10 @@
 ## 빠른 시작
 
 ```bash
-cd Project/crawling
+cd <저장소 루트>
 pip install -r requirements-dev.txt   # 실행/테스트 의존성 + lint 도구(배포용은 requirements.txt)
 pre-commit install                    # 커밋 전 자동 검사 등록(docs/ci-cd.md 참고)
-cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 팀 노션 문서의 Atlas 접속 문자열을 복사
+cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 운영 담당자에게 받은 Atlas 접속 문자열
 
 # API 서버(로컬)
 uvicorn src.api.main:app --reload
@@ -61,7 +61,7 @@ python scripts/gen_api_docs.py       # docs/api-reference.md 재생성
 ```
 
 MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — 접속 문자열(계정 비밀번호 포함)은 git에
-올리지 않으므로 팀 노션 문서에서 복사한다(`docs/secrets-and-config.md` "팀 공유 MongoDB" 절 참고).
+올리지 않으므로 운영 담당자에게 받는다(`docs/secrets-and-config.md` "팀 공유 MongoDB" 절 참고).
 
 ## 표준 문서 (새 코드를 짜기 전에 먼저 읽는다)
 

@@ -1,10 +1,9 @@
 # Docker 표준
 
-> **이 문서의 역할/범위**: `Dockerfile`과 `docker-compose.yml`이 무엇을 위한 것인지, 어떻게
-> 실행하는지, 이번 범위에 무엇이 포함되지 않는지를 정의한다. 비밀값을 컨테이너에 어떻게
-> 주입하는지는 [`secrets-and-config.md`](./secrets-and-config.md)와 함께 본다.
->
-> **최종 갱신**: 2026-08-29
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: `Dockerfile`과 `docker-compose.yml`이 무엇을 위한 것인지, 어떻게 실행하는지,
+> 무엇이 범위에 포함되지 않는지를 정의한다. 비밀값을 컨테이너에 어떻게 주입하는지는
+> [`secrets-and-config.md`](./secrets-and-config.md)와 함께 본다.
 
 ## 이 파일들의 범위
 
@@ -76,7 +75,7 @@ volumes:
 ## 실행법
 
 ```bash
-cd Project/crawling
+cd <저장소 루트>
 docker compose up --build
 # → http://localhost:8000/docs (Swagger UI)
 # → http://localhost:8000/health
