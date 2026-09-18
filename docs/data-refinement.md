@@ -5,7 +5,7 @@
 > 하위 작업은 "아직 구현되지 않음" 절에 명시한다 — 계획 자체(요구사항 매핑, 인터뷰로 해소한
 > 판단 지점)는 `logs/opportunity-collector.md` "2단계"를 본다.
 >
-> **최종 갱신**: 2026-09-17 (REQ-F-027 반영)
+> **최종 갱신**: 2026-09-18
 
 ## 왜 별도 패키지인가
 
@@ -47,8 +47,7 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
    포함시키고 품질 게이트와 연결한다(REQ-F-014, `quality_gate.py` 절 참고).
 
 설정값(`ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`/`REFINEMENT_CONFIDENCE_THRESHOLD`)은
-`src/api/core/config.py`의 `Settings`를 통해서만 읽는다(`docs/secrets-and-config.md` 원칙 —
-Infisical 전환 시에도 이 클래스는 코드 변경 없이 그대로 동작한다).
+`get_settings()`를 통해서만 읽는다([`secrets-and-config.md`](./secrets-and-config.md)가 단일 진실).
 
 ## `structured_extraction.py` — REQ-F-008 AI 구조화 필드 추출
 

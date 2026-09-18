@@ -151,7 +151,7 @@ def main() -> None:
 
             # MONGODB_URI 경로에 DB 이름이 없는 경우(팀 표준 형식, .env.example 참고)
             # get_default_database()가 ConfigurationError를 던진다 —
-            # src/api/core/config.py의 기본값(taco_infocroll)으로 대체한다.
+            # Settings(src/shared/config/settings.py)의 기본값(taco_infocroll)으로 대체한다.
             # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
             client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
             try:

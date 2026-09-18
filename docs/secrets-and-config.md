@@ -1,32 +1,26 @@
 # 설정/비밀관리 표준 — `.env` + Infisical
 
 > **이 문서의 역할/범위**: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게
-> 값을 주입하는지를 정의한다. 실제 Settings 클래스 구현은 `src/api/core/config.py`, collector
-> 계층의 `.env` 사용은 `docs/coding-standards.md` §8을 승계한다.
+> 값을 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
+> 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
+> `docs/coding-standards.md` §8을 승계한다.
 >
-> **최종 갱신**: 2026-08-26
+> **최종 갱신**: 2026-09-18
 
 ## 원칙: 코드는 항상 "환경변수"만 안다
 
-`Settings` 클래스(pydantic-settings)나 collector의 `os.environ[...]` 호출 입장에서, 값이
-`.env` 파일에서 왔는지 Infisical이 주입했는지는 구분되지 않는다 — 둘 다 프로세스 환경변수로
-보이기 때문이다. 이 원칙 덕분에 로컬 개발(.env)과 팀 공유(Infisical) 전환 시 애플리케이션
-코드를 전혀 바꿀 필요가 없다.
+`Settings` 클래스(pydantic-settings) 입장에서, 값이 `.env` 파일에서 왔는지 Infisical이
+주입했는지는 구분되지 않는다 — 둘 다 프로세스 환경변수로 보이기 때문이다. 이 원칙 덕분에 로컬
+개발(.env)과 팀 공유(Infisical) 전환 시 애플리케이션 코드를 전혀 바꿀 필요가 없다.
 
 ## 로컬 개발: `.env` / `.env.example`
 
 - 실제 값은 `Project/crawling/.env`(git에 올리지 않음, `.gitignore` 등록됨).
 - 키 이름만 있는 템플릿은 `Project/crawling/.env.example`(git 커밋 대상) — 새 팀원/agent가 어떤
   키가 필요한지 바로 알 수 있게 한다.
-- 새 환경변수를 쓰는 코드를 추가하면 **반드시 `.env.example`에도 키 이름을 함께 추가**한다
-  (`docs/coding-standards.md` §8과 동일한 원칙, API 서버 영역까지 확장 적용).
-
-```bash
-# .env.example (API 서버 영역 발췌)
-MONGODB_URI=mongodb://localhost:27017
-MONGODB_DB_NAME=taco_infocroll
-API_ENV=local
-```
+- 새 환경변수를 쓰는 코드를 추가하면 **반드시 `.env.example`에도 키 이름을 함께 추가**한다.
+  `.env.example`의 키 집합은 `Settings`의 필드 집합과 1:1로 대응한다(필드명 = 키 이름 소문자) —
+  어느 키가 있는지는 `.env.example` 자체가 목록이므로 여기에 다시 나열하지 않는다.
 
 ## 팀 공유 MongoDB: Atlas 무료 클러스터(M0)
 
@@ -40,34 +34,30 @@ Atlas의 Network Access(IP 접근 허용 목록)는 전체 허용(0.0.0.0/0)으�
 `mongodb+srv://` 스킴은 `dnspython` 패키지가 있어야 파싱된다(`requirements.txt`에 등록돼 있음 —
 설치가 안 됐다면 `pip install -r requirements.txt`를 다시 실행).
 
-## API 서버가 환경변수를 읽는 단일 진입점
+## 환경변수를 읽는 단일 진입점 — `src/shared/config`
 
-`src/api/core/config.py`의 `Settings` 클래스 하나만 환경변수를 정의한다. 다른 모듈은
-`os.environ`을 직접 읽지 않고 항상 `get_settings()`를 통해 값을 가져온다.
+`src/shared/config/settings.py`의 `Settings` 클래스 하나만 환경변수를 정의한다. API 서버,
+collector, 도메인 서비스 어느 계층이든 `os.environ`을 직접 읽지 않고 항상 `get_settings()`로
+값을 가져온다.
 
 ```python
-# src/api/core/config.py
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=str(CRAWLING_ROOT / ".env"),
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-    mongodb_uri: str = "mongodb://localhost:27017"
-    mongodb_db_name: str = "taco_infocroll"
-    api_env: str = "local"
+from src.shared.config import get_settings
 
-
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
+settings = get_settings()          # lru_cache로 프로세스당 1회만 생성
+client = MongoClient(settings.mongodb_uri)
 ```
 
-collector 계층은 기존 관례(`load_dotenv(...)` + `os.environ[...]`)를 그대로 유지한다(`bokjiro.py`,
-`youthcenter.py`) — collector는 `Settings` 클래스를 쓰지 않는다. 이유: collector는 단독 스크립트로
-실행돼야 하고(FastAPI 앱 없이) 필요한 키가 2~3개뿐이라 pydantic-settings 도입 이득이 적기 때문.
-API 서버는 필요한 설정이 늘어날 것이 예상되므로(CORS, DB, 환경 구분 등) 처음부터 Settings 클래스로
-시작한다.
+`src/api`가 아니라 `src/shared`에 두는 이유: 설정은 API 서버만의 관심사가 아니다. `src/core`와
+`src/collectors`도 설정값이 필요한데, 이들이 `src/api`를 import하면 api → core/collectors 방향인
+계층 의존이 역전된다(계층 규칙은 [`layer-responsibilities.md`](./layer-responsibilities.md) 참고).
+`src/shared`는 모든 계층이 import해도 되는 최하위 계층이므로 설정 계층을 여기에 둔다.
+
+`Settings`는 `env_file`로 `Project/crawling/.env`를 직접 읽으므로, collector를 단독 스크립트
+(`python src/collectors/.../bokjiro.py`)로 실행할 때도 `load_dotenv()` 호출이 필요 없다.
+프로세스 환경변수가 `.env` 파일 값보다 우선한다.
+
+`get_settings()`는 `lru_cache`로 싱글턴을 재사용한다 — 환경변수를 바꿔가며 검증하는 테스트는
+`get_settings.cache_clear()`를 호출한다(`tests/conftest.py`가 테스트마다 자동으로 비운다).
 
 ## 팀 공유: Infisical (실행 시 주입)
 
@@ -95,5 +85,6 @@ infisical run --env=prod -- python scripts/run_collectors.py
 1. `.env.example`에 키 이름 + 한 줄 설명 추가.
 2. 로컬 `.env`(git에 없음)에도 실제 값 채워 넣기.
 3. Infisical 프로젝트에도 같은 이름으로 등록(팀 공유 시점).
-4. `src/api/core/config.py`의 `Settings`에 필드 추가(API 서버에서 쓰는 값이라면).
+4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
+   것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).

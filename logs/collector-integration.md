@@ -47,3 +47,9 @@ e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적�
 `src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
 이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
 동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — collector 단독 실행 예시에서 `load_dotenv()` 제거
+
+`Settings`가 `.env`를 직접 읽게 되면서 collector의 `__main__` 블록에서 `load_dotenv()` 호출이
+없어졌다. §1 예시 코드와 §3 체크리스트 8번(환경변수 추가 절차)을 실제 코드에 맞게 고쳤다.
+배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.

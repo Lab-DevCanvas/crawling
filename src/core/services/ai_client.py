@@ -27,7 +27,7 @@ from typing import Any
 import anthropic
 from anthropic.types import ToolUseBlock
 
-from src.api.core.config import get_settings
+from src.shared.config import get_settings
 
 
 class RefinementAIError(Exception):

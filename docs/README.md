@@ -22,7 +22,7 @@ MongoDB 저장 계층이 같은 저장소(모노레포)에 합쳐지면서 구�
 | [`coding-standards.md`](./coding-standards.md) | 네이밍, 에러 처리·로깅·docstring 기본 원칙, 의존성/환경변수 관리 |
 | [`directory-structure.md`](./directory-structure.md) | `src/` 기반 전체 디렉토리 트리, 폴더별 역할, 네이밍 규칙 |
 | [`layer-responsibilities.md`](./layer-responsibilities.md) | FastAPI 레이어(router/service/repository/schema/presenter 등) 책임 분리 |
-| [`architecture.md`](./architecture.md) | `core/ports/` 의존성 역전 패턴(서비스가 repository 구체 클래스 대신 추상 인터페이스에 의존) — sibling GraphNode 프로젝트와의 팀 컨벤션 통일 근거 |
+| [`architecture.md`](./architecture.md) | `core/ports/` 의존성 역전 패턴(서비스가 repository 구체 클래스 대신 추상 인터페이스에 의존)와 저장소 전체 레이어 구성 |
 | [`mongodb-schema.md`](./mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키, 필드 예시 |
 | [`data-refinement.md`](./data-refinement.md) | 2단계(데이터 정제) — 텍스트 추출·AI 구조화 추출·값 정규화·카테고리화·자격조건 구조화·교차 출처 중복 병합, Claude API 공통 래퍼(REQ-SE-002 인젝션 방어 포함) |
 | [`collector-integration.md`](./collector-integration.md) | 기존 `BaseCollector` 재사용 방식, 신규 collector 추가 절차, API/cron 연동 |

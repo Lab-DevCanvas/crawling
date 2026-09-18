@@ -7,7 +7,7 @@
 > [`collector-integration.md`](./collector-integration.md)로 이전됐다(아래 §2~3 참고) — 이 문서와
 > 내용이 어긋나면 그쪽이 최신이다.
 >
-> **최종 갱신**: 2026-08-26
+> **최종 갱신**: 2026-09-18
 >
 > 원칙: **확장성·유지보수(공통 인터페이스로 재사용 가능한 구조)가 1순위, 빠른 구현은 2순위**다.
 > 규칙을 무한히 늘리지 않는다 — 여기 없는 것은 상식적으로 판단한다.
@@ -122,9 +122,10 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 - `Project/crawling/.env.example`에는 실제 값 없이 **키 이름만** 적어 git에 커밋한다 — 새 팀원/agent가
   어떤 키가 필요한지 바로 알 수 있게 한다. 새 환경변수를 쓰는 모듈을 추가하면 `.env.example`에도
   키 이름을 함께 추가한다.
-- 모듈에서 `.env`를 읽을 때는 `load_dotenv()`로 `Project/crawling/.env`를 가리킨다(모듈 파일 기준 상대
-  경로 — 기존 코드 예시 참고).
-- API 서버 계층의 설정/비밀관리 확장 규칙(Infisical 포함) → [`docs/secrets-and-config.md`](./secrets-and-config.md)
+- 모듈은 `os.environ`을 직접 읽지 않는다. 값은 항상 `from src.shared.config import get_settings`로
+  가져오고, 새 환경변수는 `Settings`에 필드로 추가한다.
+- 설정 계층의 위치·구조와 비밀관리 규칙(Infisical 포함)의 단일 진실 →
+  [`docs/secrets-and-config.md`](./secrets-and-config.md)
 
 ## 9. 이 문서의 범위
 

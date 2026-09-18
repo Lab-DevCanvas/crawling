@@ -64,11 +64,11 @@ import time
 from xml.etree import ElementTree
 
 import httpx
-from dotenv import load_dotenv
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors.base import BaseCollector
 from src.collectors.period import judge_period, today_kst
+from src.shared.config import get_settings
 
 LIST_API_URL = (
     "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
@@ -233,8 +233,7 @@ class BokjiroCollector(BaseCollector):
 
 
 if __name__ == "__main__":
-    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", ".env"))
-    collector = BokjiroCollector(service_key=os.environ["DATA_GO_KR_SERVICE_KEY_DECODING"])
+    collector = BokjiroCollector(service_key=get_settings().data_go_kr_service_key_decoding)
     try:
         collector.run(mode="today")
     except Exception as e:

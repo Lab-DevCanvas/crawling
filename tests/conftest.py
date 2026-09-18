@@ -15,6 +15,19 @@ from fastapi.testclient import TestClient
 
 from src.api.core import db as db_module
 from src.api.main import app
+from src.shared.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def reset_settings_cache():
+    """테스트마다 `get_settings()` 캐시를 비운다.
+
+    `get_settings()`는 lru_cache로 Settings 싱글턴을 재사용하므로, 캐시가 남아 있으면 테스트에서
+    `monkeypatch.setenv`로 바꾼 환경변수가 반영되지 않고 앞선 테스트의 값이 새어 나간다.
+    """
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture
