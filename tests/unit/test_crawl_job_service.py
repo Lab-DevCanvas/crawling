@@ -15,6 +15,7 @@ import mongomock
 import pytest
 
 from src.api.services.crawl_job_service import CrawlJobService
+from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.shared.errors.crawl import UnknownSourceError
 from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError
@@ -23,7 +24,7 @@ from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError
 @pytest.fixture
 def service():
     db = mongomock.MongoClient()["test_crawl_job_service"]
-    return CrawlJobService(db, CrawlJobRepository(db))
+    return CrawlJobService(MongoCrawlRunner(db), CrawlJobRepository(db))
 
 
 def test_create_job_rejects_unknown_source(service):

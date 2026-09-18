@@ -5,15 +5,13 @@ CrawlJobService — `/crawl-jobs` 수동 크롤링 트리거 API의 비즈니스
 응답을 만들기 전에 호출되고, `execute_job()`은 `BackgroundTasks.add_task()`로 응답을 보낸 뒤
 실행된다 — 오래 걸리는 크롤링이 HTTP 응답을 막지 않게 하기 위함이다.
 
-이 서비스는 `db: Database`를 직접 들고 있다 — `src/core/services/crawl_runner.py`가 실행 시점에야
-알 수 있는 소스별 repository를 동적으로 만들기 때문에, 이 서비스가 그 함수들에 db 핸들을 그대로
-전달하는 얇은 오케스트레이션 역할만 한다. 인증은 아직 붙이지 않는다.
+실제 수집/적재는 `CrawlRunnerPort`(`src/core/ports/crawl_runner.py`) 구현체에 전부 위임한다 —
+이 서비스는 MongoDB도, collector도 직접 알지 않는다(`docs/layer-responsibilities.md`).
+인증은 아직 붙이지 않는다.
 """
 
-from pymongo.database import Database
-
 from src.core.ports.crawl_job_repository import CrawlJobRepositoryPort
-from src.core.services.crawl_runner import build_collectors, run_all, run_source
+from src.core.ports.crawl_runner import CrawlRunnerPort
 from src.shared.errors.crawl import UnknownSourceError
 from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError, CrawlJobNotFoundError
 
@@ -21,8 +19,8 @@ ALL_SOURCES_TARGET = "all"
 
 
 class CrawlJobService:
-    def __init__(self, db: Database, repository: CrawlJobRepositoryPort):
-        self._db = db
+    def __init__(self, runner: CrawlRunnerPort, repository: CrawlJobRepositoryPort):
+        self._runner = runner
         self._repository = repository
 
     def create_job(self, source: str | None) -> dict:
@@ -33,7 +31,7 @@ class CrawlJobService:
         같은 target(소스명 또는 "all")에 대해 이미 pending/running job이 있으면
         CrawlJobAlreadyRunningError(중앙 핸들러가 409로 변환) — 중복 크롤링으로 인한 자원 낭비를 막는다."""
         target = source or ALL_SOURCES_TARGET
-        if target != ALL_SOURCES_TARGET and target not in build_collectors():
+        if target != ALL_SOURCES_TARGET and target not in self._runner.known_sources():
             raise UnknownSourceError(target)
 
         existing = self._repository.find_active_by_source(target)
@@ -64,9 +62,9 @@ class CrawlJobService:
         target = job["source"]
         try:
             if target == ALL_SOURCES_TARGET:
-                result = run_all(self._db)
+                result = self._runner.run_all()
             else:
-                result = run_source(self._db, target)
+                result = self._runner.run_source(target)
         except Exception as e:  # noqa: BLE001 — 백그라운드 실행 실패를 작업 상태로 남기기 위한 의도적 흡수
             self._repository.mark_failed(job_id, str(e))
             return
