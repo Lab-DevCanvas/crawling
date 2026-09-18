@@ -13,7 +13,7 @@
        계속 진행한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
 
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
-`src/core/services/normalize.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
+`src/core/services/collection/schema_mapping.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
 """
 
 from __future__ import annotations

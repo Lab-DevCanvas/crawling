@@ -1,10 +1,10 @@
 """
-교차 출처 중복 제거(src/core/services/dedup.py) 테스트 — 해피/엣지 케이스.
+교차 출처 중복 제거(src/core/services/refinement/dedup.py) 테스트 — 해피/엣지 케이스.
 """
 
 from datetime import UTC, datetime
 
-from src.core.services.dedup import find_duplicate_candidates, title_similarity
+from src.core.services.refinement.dedup import find_duplicate_candidates, title_similarity
 from src.core.types.persistence.common_activity import CommonActivity, OrganizationInfo
 
 _NOW = datetime.now(UTC)

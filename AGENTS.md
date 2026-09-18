@@ -12,7 +12,7 @@
 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 11개 소스에서 모아 MongoDB에 저장하고, FastAPI로
 조회 API를 제공하는 단일 저장소(모노레포)다. 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
 `src/collectors/`의 수집기가 사이트/OpenAPI에서 원본을 가져오고(collector 자신은 MongoDB를 모른다),
-`src/core/services/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
+`src/core/services/collection/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
 `common_activities`에 적재하며, `src/core/services/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
 병합을 채우고, `src/api/`의 FastAPI 서버가 그 결과를 조회/운영 API로 노출한다. 수집 배치는 배포 서버
 OS cron이, 정제 배치는 사람이 수동으로 실행한다.

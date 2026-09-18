@@ -35,7 +35,7 @@ def test_repository_internal_references_are_not_flagged(tmp_path):
     clean.write_text(
         "# 문서\n\n"
         "`docs/layer-responsibilities.md`와 `src/api/routers/activities.py`를 참고한다.\n"
-        "허용값의 유일 진실은 `src/core/services/categorization.py`의 `CATEGORY_CHOICES`다.\n"
+        "허용값의 유일 진실은 `src/core/services/refinement/categorization.py`의 `CATEGORY_CHOICES`다.\n"
         "변경 이력은 `logs/architecture.md`에 있다.\n"
         "`find_next_sibling()`으로 다음 형제 노드를 찾는다.\n"
         "테스트 헬퍼 `_seed()`가 fake DB에 문서를 넣는다.\n",

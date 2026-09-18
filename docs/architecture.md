@@ -38,14 +38,14 @@ def __init__(self, repository: ActivityRepositoryPort): ...
 Port가 요구하는 메서드 시그니처를 이미 다 갖추고 있으므로(아래 "Protocol을 고른 이유" 참고)
 별도 어댑터 없이 타입 체크를 통과한다.
 
-**2. 배치 실행기 — 동작 자체를 Port로 받는다.** `src/core/services/crawl_runner.py`와
+**2. 배치 실행기 — 동작 자체를 Port로 받는다.** `src/core/services/collection/crawl_runner.py`와
 `refinement_runner.py`는 소스명이 실행 시점에 정해져 raw 저장소를 소스별로 그때그때 만들어야
 한다(`raw_<source>` 컬렉션이 소스마다 다르다). "이미 만들어진 repository 하나"로는 표현되지
 않으므로, 소스를 인자로 받는 동작을 Port가 노출하고 그 뒤에서 소스별 repository를 만드는 일은
 `src/infra/`의 어댑터가 맡는다:
 
 ```python
-# src/core/services/crawl_runner.py — DB 핸들 대신 저장 Port를 받는다
+# src/core/services/collection/crawl_runner.py — DB 핸들 대신 저장 Port를 받는다
 def run_all(storage: CrawlStoragePort) -> dict: ...
 
 
@@ -69,7 +69,7 @@ class MongoCrawlStorage:
   그 전환에서도 서비스 파일의 import 문을 건드려야 한다(타입 힌트 갱신). Port를 참조하게 하면
   구체 구현이 몇 개든, 무엇으로 구현되든 서비스 코드는 전혀 바뀌지 않는다.
 - **"이 서비스가 실제로 무엇을 쓰는가"가 한 파일에 드러난다**: `src/infra/repositories/activity_repository.py`의
-  `ActivityRepository`에는 정제 배치(`src/core/services/refinement_runner.py`) 전용 메서드
+  `ActivityRepository`에는 정제 배치(`src/core/services/refinement/refinement_runner.py`) 전용 메서드
   (`apply_refinement()` 등)도 섞여 있다 — `ActivityRepositoryPort`만 보면 `ActivityService`가
   실제로 호출하는 부분집합이 정확히 무엇인지 한눈에 파악된다(아래 "Port에 무엇을 넣었는가" 참고).
 
@@ -109,7 +109,7 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
 | `DashboardRepositoryPort` | `src/core/ports/dashboard_repository.py` | `DashboardService` |
 | `MetricsRepositoryPort` | `src/core/ports/metrics_repository.py` | `MetricsService` |
 | `CrawlRunnerPort` | `src/core/ports/crawl_runner.py` | `CrawlJobService` |
-| `CrawlStoragePort` | `src/core/ports/crawl_storage.py` | 수집 배치(`core/services/crawl_runner.py`) |
+| `CrawlStoragePort` | `src/core/ports/crawl_storage.py` | 수집 배치(`core/services/collection/crawl_runner.py`) |
 | `ActivityRefinementRepositoryPort` | `src/core/ports/activity_refinement_repository.py` | 정제 배치(`core/services/refinement_runner.py`) |
 | `RawDocumentReaderPort` | `src/core/ports/raw_document_reader.py` | 정제 배치(`core/services/refinement_runner.py`) |
 

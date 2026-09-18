@@ -33,7 +33,7 @@ max-line-length = 120
 # 수집 계층의 로깅 방식은 stdout 진행 출력이다(docs/error-handling-and-logging.md).
 "src/collectors/**" = ["T20"]
 # collector 실행 오케스트레이터 — 위와 같은 수집 진행 출력이다.
-"src/core/services/crawl_runner.py" = ["T20"]
+"src/core/services/collection/crawl_runner.py" = ["T20"]
 # 사람이 터미널에서 직접 돌리는 실행 스크립트 — 출력 자체가 결과물이다.
 "scripts/**" = ["T20"]
 

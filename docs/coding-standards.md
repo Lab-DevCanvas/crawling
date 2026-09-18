@@ -62,7 +62,7 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 필요 환경변수(저장소 루트의 .env — .env.example 참고):
     DATA_GO_KR_SERVICE_KEY_DECODING
 
-출력: MongoDB(raw_bokjiro + common_activities, src/core/services/crawl_runner.py 경유). 로컬 확인용
+출력: MongoDB(raw_bokjiro + common_activities, src/core/services/collection/crawl_runner.py 경유). 로컬 확인용
       JSON은 COLLECTOR_SAVE_LOCAL_JSON=1일 때만 res/results_YYYY-MM-DD.json에 추가로 남는다.
 
 비고: (fetch_all이 fetch_today와 동일하거나 근사치인 경우, 그 이유와 한계를 여기 적는다)

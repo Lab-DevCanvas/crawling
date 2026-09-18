@@ -1,5 +1,5 @@
 """
-ActivityRefinementRepositoryPort — 정제 배치(`src/core/services/refinement_runner.py`)가 실제로
+ActivityRefinementRepositoryPort — 정제 배치(`src/core/services/refinement/refinement_runner.py`)가 실제로
 호출하는 공통 활동 저장소 메서드의 추상 인터페이스. `src/core/ports/activity_repository.py`와
 동일한 목적/설계 근거(`docs/architecture.md` 참고).
 

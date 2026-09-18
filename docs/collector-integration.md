@@ -49,7 +49,7 @@ python -m src.collectors.<category>.<site>     # 예: python -m src.collectors.c
 | `src/collectors/http.py` | 브라우저 헤더(User-Agent 정의는 이 파일에만 있다), 요청 정책(`request_policy()`), 타임아웃을 채워 주는 `get()`/`post()` | 사이트별 엔드포인트 URL(각 collector의 몫) |
 | `src/collectors/constants.py` | 운영 중 바뀌지 않는 고정 상수 — `KST`, 정부 OpenAPI의 페이지 크기·페이지 상한 | 재시도/타임아웃처럼 환경에 따라 조정할 값 |
 | `src/shared/config/settings.py` | 운영 중 조정 가능한 실행 정책(아래 표) | 외부 규격에 고정된 값 |
-| `src/collectors/factory.py` | `build_collectors()` — 소스명 → collector 인스턴스 조립, 레지스트리 정합성 검사 | 실행·적재 로직(그건 `src/core/services/crawl_runner.py`) |
+| `src/collectors/factory.py` | `build_collectors()` — 소스명 → collector 인스턴스 조립, 레지스트리 정합성 검사 | 실행·적재 로직(그건 `src/core/services/collection/crawl_runner.py`) |
 
 **고정값이냐 조정값이냐**가 `constants.py`와 `Settings`를 가르는 기준이다. 정부 OpenAPI가 1페이지
 100건으로 못박아 둔 값은 환경변수로 뺄 이유가 없고(`constants.py`), 타임아웃·재시도는 운영 중
@@ -93,17 +93,17 @@ python -m src.collectors.<category>.<site>     # 예: python -m src.collectors.c
 ```text
 src/collectors/factory.py: build_collectors()      # 소스명 → collector 인스턴스
   → BaseCollector.run()                            # fetch → transform (+ 옵션: 로컬 JSON 저장)
-  → src/core/services/crawl_runner.py: store_collector_result(storage, source, items)
+  → src/core/services/collection/crawl_runner.py: store_collector_result(storage, source, items)
       → storage.store_raw_items(source, items)   # CrawlStoragePort
           → src/infra/crawl_storage.py: RawRepository(db, source).upsert_many(items)
               → raw_<source> 컬렉션에 upsert(고유 키는 §4 표의 "고유 ID 필드")
-      → src/core/services/normalize.py: source별 정규화 함수로 공통 스키마 변환
+      → src/core/services/collection/schema_mapping.py: source별 정규화 함수로 공통 스키마 변환
       → storage.store_activities(normalized)     # CrawlStoragePort
           → src/infra/crawl_storage.py: ActivityRepository(db).upsert_many(normalized)
               → common_activities 컬렉션에 upsert
 ```
 
-`src/core/services/crawl_runner.py`가 "실행하고 저장하는" 로직을 갖고, "무엇을 만드는지"는
+`src/core/services/collection/crawl_runner.py`가 "실행하고 저장하는" 로직을 갖고, "무엇을 만드는지"는
 `src/collectors/factory.py`가 갖는다. `build_collectors()`는 호출될 때마다 자신의 빌더 목록과
 `SOURCE_REGISTRY`(`src/collectors/registry.py`)의 키 집합이 정확히 일치하는지 검사해, 어긋나면
 무엇이 빠졌는지 알려주며 즉시 실패한다 — 소스 목록이 두 벌로 갈라져 조용히 어긋나는 것을 막는
@@ -138,7 +138,7 @@ src/collectors/factory.py: build_collectors()      # 소스명 → collector 인
 정규화 함수는 소스마다 필드명이 다르므로 **소스 하나당 매핑 함수 하나**를 만든다:
 
 ```python
-# src/core/services/normalize.py
+# src/core/services/collection/schema_mapping.py
 def _linkareer(item: dict) -> dict:
     return {
         "title": item.get("title"),
@@ -191,9 +191,9 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 `src/core/types/persistence/raw/<source>.py`에 정의돼 `RAW_DTO_MAP`에 등록된 dataclass다 —
 `raw_<source>` 컬렉션의 필드 정의가 그 파일에 있다.
 
-"수집 시점 category"는 `src/core/services/normalize.py`가 소스 단위로 붙이는 **잠정값**이다. 수집
+"수집 시점 category"는 `src/core/services/collection/schema_mapping.py`가 소스 단위로 붙이는 **잠정값**이다. 수집
 시점에는 문서 내용을 읽지 않으므로 소스만 보고 정할 수 있는 값이 한계이고, 최종 카테고리는 정제
-배치의 AI 분류(`src/core/services/categorization.py`의 `CATEGORY_CHOICES` 8종이 유일 진실)가 다시
+배치의 AI 분류(`src/core/services/refinement/categorization.py`의 `CATEGORY_CHOICES` 8종이 유일 진실)가 다시
 정한다([`data-refinement.md`](./data-refinement.md)). 정부 정책 두 소스에 `youth-policy`가 붙는 것도
 그 8종 중 가장 근접한 기본값이라서이지, 그 소스의 모든 문서가 청년정책이라는 뜻이 아니다.
 
@@ -218,7 +218,7 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 - `bokjiro`: 목록·상세 API 어디에도 접수기간 필드가 없어(실제 응답을 확인) 항상 `always_open`으로
   저장하고 만료 필터 대상에서 제외한다.
 - `saramin`/`jobkorea`: collector는 `start_date`/`deadline` 원문만 저장하고, 정규화 시점에
-  `src/core/services/normalize.py`의 `_judge_job_period()`가 판정한다. `judge_period()`가 돌려주는
+  `src/core/services/collection/schema_mapping.py`의 `_judge_job_period()`가 판정한다. `judge_period()`가 돌려주는
   5개 필드 중 `period_basis`는 다른 소스와 필드 집합을 맞추기 위해 빼고 4개만 쓴다.
 
 **만료 항목 제외**: `period_status == "expired"`로 판정된 항목만 저장에서 제외한다.
@@ -251,7 +251,7 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
    ```
 
 3. 필요하면 `src/collectors/period.py`의 `judge_period()`로 기간 판정 필드 5종을 채운다.
-4. `src/core/services/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에
+4. `src/core/services/collection/schema_mapping.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에
    등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고
    `RAW_DTO_MAP`(`src/core/types/persistence/raw/__init__.py`)에 등록한다(`mongodb-schema.md`

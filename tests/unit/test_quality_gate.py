@@ -1,9 +1,14 @@
 """
-evaluate_quality()(src/core/services/quality_gate.py) 최소 단위 테스트 — 품질 게이트의
+evaluate_quality()(src/core/services/refinement/quality_gate.py) 최소 단위 테스트 — 품질 게이트의
 해피/엣지 케이스(no_text 우선순위, confidence=None 처리, 임계값 경계값)를 다룬다.
 """
 
-from src.core.services.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED, evaluate_quality
+from src.core.services.refinement.quality_gate import (
+    HIDDEN,
+    PUBLISHED,
+    REVIEW_REQUIRED,
+    evaluate_quality,
+)
 
 
 def test_no_text_is_review_required_regardless_of_confidence():

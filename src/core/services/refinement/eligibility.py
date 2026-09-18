@@ -1,5 +1,5 @@
 """
-자격 구조화 — `src/core/services/structured_extraction.py`가 뽑은 `eligibility_description`
+자격 구조화 — `src/core/services/refinement/structured_extraction.py`가 뽑은 `eligibility_description`
 (자연어 서술)을 규칙 트리(`EligibilityRule`)로 구조화한다. 지원하는 조건 유형은 age/region/
 education/employment/income/date 6종이고, 그 목록의 유일 진실은 이 파일의 `_TASK_INSTRUCTIONS`와
 `src/core/types/persistence/common_activity.py`의 `EligibilityCondition.field` 설명이다.
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient
+from src.core.services.refinement.ai_client import RefinementAIClient
 from src.core.types.persistence.common_activity import (
     EligibilityCondition,
     EligibilityRule,

@@ -95,11 +95,11 @@ benefits/regions/tags/status를 뽑는다. 정제할 자유 서술 텍스트 자
 startup-support) 중 하나로 분류한다. **이 상수가 카테고리 허용값의 유일 진실이다** — 스키마·문서·
 SDK 어디에도 목록을 복제하지 않고 이 상수를 가리킨다.
 
-- 수집 시점 정규화(`src/core/services/normalize.py`)는 소스 단위로만 값을 정하므로 세부
+- 수집 시점 정규화(`src/core/services/collection/schema_mapping.py`)는 소스 단위로만 값을 정하므로 세부
   카테고리를 알 수 없고, 이전 체계의 값(`government-policy` 등)이 남은 문서도 있다. 그런 값의
   실제 카테고리는 규칙 매핑이 아니라 내용을 읽어야 알 수 있어 AI 분류를 쓴다 — 예를 들어
   `government-policy`였던 문서가 실제로는 청년정책/주거/창업지원 중 무엇인지는 원문을 봐야 한다.
-- `src/core/services/normalize.py`의 `bokjiro`/`youthcenter` 수집 시점 기본값은
+- `src/core/services/collection/schema_mapping.py`의 `bokjiro`/`youthcenter` 수집 시점 기본값은
   `"youth-policy"`다 — 재분류 배치가 실제 내용을 보고 다시 채우기 전까지의 잠정값이다.
 - `category`는 `structured_extraction.py`의 `status`와 같은 이유로 evidence를 요구하지 않는다
   (원문 한 문장 인용이 아니라 문서 전체를 읽는 분류 판단). 대신 `category_confidence`/
@@ -115,7 +115,7 @@ age/region/education/employment/income/date 6종이다.
 - **규칙 트리 표현**: AND/OR/NOT/BETWEEN/IN을 완전한 재귀 트리 대신 2단 구조로
   표현한다 — `EligibilityRule.groups`는 서로 AND, 각 `EligibilityRuleGroup.conditions`는 서로
   OR. `NOT`은 `EligibilityCondition.negate` 플래그, `BETWEEN`/`IN`/`EQ`는 `operator`로 표현한다
-  (3종 전부 `src/core/services/eligibility.py`의 `_OPERATORS`가 유일 진실).
+  (3종 전부 `src/core/services/refinement/eligibility.py`의 `_OPERATORS`가 유일 진실).
   실제 자격조건 대부분이 이 얕은 depth로 충분히 표현되면서, 완전 재귀 트리보다 스키마/구현이
   단순하다는 엔지니어링 판단. **알려진 한계**: AND-of-OR(CNF)만 표현 가능해 "(대학생이면서
   학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은 OR-of-AND(DNF, "이중 트랙") 자격조건은 정확히

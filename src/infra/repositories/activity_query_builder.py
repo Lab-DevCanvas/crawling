@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-from src.core.services.quality_gate import PUBLISHED
+from src.core.services.refinement.quality_gate import PUBLISHED
 from src.core.types.persistence.keyword_search import KEYWORD_SEARCH_FIELDS
 
 # 구조화된 자격조건 안에서 "이 필드 유형에 대한 조건이 존재하는가"를 보는 경로. groups는 배열의
@@ -58,7 +58,7 @@ def build_filter_query(
         # 일반 조회·검색은 공개 문서만 노출한다. 단, `publish_status` 필드 자체가 없는 레거시
         # 문서(이 필드가 추가되기 전에 저장됐거나 정제 배치를 아직 한 번도 안 거친 문서)까지
         # 숨기면 안 된다 — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 원칙
-        # (`src/core/services/quality_gate.py`, `CommonActivity.publish_status`의 기본값과 동일한
+        # (`src/core/services/refinement/quality_gate.py`, `CommonActivity.publish_status`의 기본값과 동일한
         # 논리). $exists: False로 그 경우를 명시적으로 함께 포함시킨다.
         query["$or"] = [{"publish_status": PUBLISHED}, {"publish_status": {"$exists": False}}]
     return query

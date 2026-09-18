@@ -22,7 +22,7 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 
 from src.collectors.factory import build_collectors
 from src.core.ports.crawl_storage import CrawlStoragePort
-from src.core.services.normalize import normalize_item
+from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 
 __all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]

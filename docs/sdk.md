@@ -109,7 +109,7 @@ npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의
 
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 
-- 교차 출처 의미적 중복은 자동 병합이 구현돼 있다(`src/core/services/dedup.py`,
+- 교차 출처 의미적 중복은 자동 병합이 구현돼 있다(`src/core/services/refinement/dedup.py`,
   `docs/mongodb-schema.md` "교차 출처 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.

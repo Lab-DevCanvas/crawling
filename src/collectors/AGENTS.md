@@ -16,12 +16,12 @@
 
 ## 이 폴더에서 절대 하지 말 것
 
-- **MongoDB를 모른다.** `pymongo`·`bson`·`src.infra`·`src.api`·`fastapi`를 import하지 않는다. 적재는 호출자(`src/core/services/crawl_runner.py`)가 한다.
+- **MongoDB를 모른다.** `pymongo`·`bson`·`src.infra`·`src.api`·`fastapi`를 import하지 않는다. 적재는 호출자(`src/core/services/collection/crawl_runner.py`)가 한다.
 - `httpx.get`/`httpx.post`를 직접 부르지 않는다 → `http.py`의 `get()`/`post()`에 `source=`를 넘긴다(그 소스의 타임아웃이 자동으로 붙는다).
 - 새 User-Agent 문자열이나 타임아웃 리터럴을 수집기 안에 적지 않는다 → `http.py`의 헤더 상수와 `request_policy(source)`.
 - `KST`나 "오늘" 계산을 다시 정의하지 않는다 → `constants.py`의 `KST`, `period.py`의 `today_kst()`.
 - 네트워크 호출과 파싱을 한 함수에 섞지 않는다 — `_parse_*`는 원본 문자열만 받는 순수 함수여야 fixture 회귀 테스트가 가능하다.
-- 정규화(공통 스키마 변환)를 수집기 안에서 하지 않는다 → `src/core/services/normalize.py`.
+- 정규화(공통 스키마 변환)를 수집기 안에서 하지 않는다 → `src/core/services/collection/schema_mapping.py`.
 - 전역 가변 캐시를 두지 않는다 — 캐시는 인스턴스가 소유하고, 그 수명은 collector가 소유한다.
 - `os.environ`을 직접 읽지 않는다 → `from src.shared.config import get_settings`.
 - 고정 상수(외부 규격상 못 바꾸는 값)와 조정 가능한 실행 정책을 섞지 않는다 — 전자는 `constants.py`, 후자는 `Settings`.
@@ -35,7 +35,7 @@
 1. `<category>/<site>/<site>.py` — `<Site>Collector(BaseCollector)` 작성. 네트워크(`_fetch_*_raw`)와 순수 파싱(`_parse_*`)을 분리한다. 파일이 300줄을 넘거나 책임이 셋 이상이면 `client.py` / `parser.py` / `collector.py` 패키지로 나눈다.
 2. `<category>/<site>/__main__.py` — `run_source_cli("<source>")` 네 줄. 단독 실행은 `python -m src.collectors.<category>.<site>`.
 3. 기간 판정이 필요하면 `period.py`의 `judge_period()`로 기간 필드를 채운다.
-4. `src/core/services/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
+4. `src/core/services/collection/schema_mapping.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw DTO(dataclass)를 추가하고 `RAW_DTO_MAP`에 등록한다.
 6. `registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드를 등록한다 — 원본에 그런 ID가 없으면 `None`으로 두고 같은 파일의 `CONTENT_HASH_DEDUP_SOURCES`에 이유와 함께 이름을 적는다(내용 해시로 dedup한다는 선언이다).
 7. `factory.py`의 `_builders()`에 한 줄 추가한다(API 키가 필요하면 키가 없을 때 `None`을 반환하는 빌더).

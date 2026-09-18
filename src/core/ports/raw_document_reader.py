@@ -1,5 +1,5 @@
 """
-RawDocumentReaderPort — 정제 배치(`src/core/services/refinement_runner.py`)가 공통 활동 문서에
+RawDocumentReaderPort — 정제 배치(`src/core/services/refinement/refinement_runner.py`)가 공통 활동 문서에
 대응하는 원본(raw) 문서를 읽기 위한 추상 인터페이스. `src/core/ports/activity_repository.py`와
 동일한 목적/설계 근거(`docs/architecture.md` 참고).
 

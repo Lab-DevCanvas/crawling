@@ -45,13 +45,13 @@ from dataclasses import dataclass, field
 
 from src.core.ports.activity_refinement_repository import ActivityRefinementRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
-from src.core.services.ai_client import RefinementAIClient
-from src.core.services.categorization import classify_category
-from src.core.services.dedup import find_duplicate_candidates
-from src.core.services.eligibility import structure_eligibility
-from src.core.services.quality_gate import PUBLISHED, evaluate_quality
-from src.core.services.structured_extraction import extract_structured_fields
-from src.core.services.versioning import build_signature, should_skip_refinement
+from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.services.refinement.categorization import classify_category
+from src.core.services.refinement.dedup import find_duplicate_candidates
+from src.core.services.refinement.eligibility import structure_eligibility
+from src.core.services.refinement.quality_gate import PUBLISHED, evaluate_quality
+from src.core.services.refinement.structured_extraction import extract_structured_fields
+from src.core.services.refinement.versioning import build_signature, should_skip_refinement
 from src.shared.config import get_settings
 
 # 현재 규모(약 1,200건, 2026-09 기준)에서는 페이지네이션 없이 한 번에 전부 처리해도 문제없다 —

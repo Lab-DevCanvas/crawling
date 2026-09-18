@@ -1,5 +1,5 @@
 """
-2단계 정제 배치 CLI — `run_refinement_batch()`(src/core/services/refinement_runner.py)를
+2단계 정제 배치 CLI — `run_refinement_batch()`(src/core/services/refinement/refinement_runner.py)를
 호출해 콘솔에 결과를 출력하는 얇은 래퍼다(`scripts/run_collectors.py`와 동일한 원칙).
 저장소 구현체(`ActivityRepository`·`MongoRawDocumentReader`)를 조립해 넘기는 것도 이 파일의
 몫이다 — 배치 경로의 조립 지점이다(API 경로의 조립 지점은 `src/api/deps.py`).
@@ -28,7 +28,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(CRAWLING_ROOT / ".env")
 
-from src.core.services.refinement_runner import run_refinement_batch  # noqa: E402
+from src.core.services.refinement.refinement_runner import run_refinement_batch  # noqa: E402
 from src.infra.db import get_db  # noqa: E402
 from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402

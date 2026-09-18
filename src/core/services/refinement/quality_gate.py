@@ -1,5 +1,5 @@
 """
-품질 게이트 — 구조화 추출(`src/core/services/structured_extraction.py`) 결과를 바탕으로 이
+품질 게이트 — 구조화 추출(`src/core/services/refinement/structured_extraction.py`) 결과를 바탕으로 이
 문서를 일반 사용자에게 노출할지(`publish_status`) 결정한다.
 
 판정 규칙:

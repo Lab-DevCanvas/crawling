@@ -10,7 +10,7 @@
 
 import mongomock
 
-from src.core.services.normalize import normalize_item
+from src.core.services.collection.schema_mapping import normalize_item
 from src.core.types.persistence.schema_versions import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,

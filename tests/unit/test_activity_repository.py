@@ -517,7 +517,7 @@ def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db
 def test_publish_status_and_quality_issues_default_before_any_gate_evaluation(db):
     """정제 배치가 아직 한 번도 안 돈 문서는 publish_status가 기본값 PUBLISHED, quality_issues는
     빈 리스트여야 한다("정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다 —
-    src/core/services/quality_gate.py 참고)."""
+    src/core/services/refinement/quality_gate.py 참고)."""
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
 

@@ -1,12 +1,12 @@
 """
-자격 구조화(src/core/services/eligibility.py) 테스트 — 해피/엣지 케이스.
+자격 구조화(src/core/services/refinement/eligibility.py) 테스트 — 해피/엣지 케이스.
 ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.core.services.ai_client import StructuredExtractionResult
-from src.core.services.eligibility import structure_eligibility
+from src.core.services.refinement.ai_client import StructuredExtractionResult
+from src.core.services.refinement.eligibility import structure_eligibility
 from src.shared.errors.refinement import RefinementAIError
 
 

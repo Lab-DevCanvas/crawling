@@ -217,7 +217,7 @@ class RawRepository:
         되돌아간 새 버전 번호는 "복원 전 최신 버전 + 1"이다(버전 번호는 항상 단조 증가 —
         `_claim_version_transition()`과 동일한 원칙, 버전 번호만 보고도 시간 순서를 알 수 있게
         유지). `content_hash`/`raw_id`도 되돌아간 내용 기준으로 다시 계산한다 — 원문
-        content_hash가 실제로 바뀌므로, 다음 정제 배치 실행 시 src/core/services/versioning.py의
+        content_hash가 실제로 바뀌므로, 다음 정제 배치 실행 시 src/core/services/refinement/versioning.py의
         `refined_from_content_hash` 비교 로직이 재추출 대상으로 자동 감지한다(정제 결과는 이
         메서드가 직접 건드리지 않는다).
 

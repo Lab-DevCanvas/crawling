@@ -1,12 +1,12 @@
 """
-src/core/services/crawl_runner.py의 SourceConfig 연동("운영자가 비활성화한 소스는 수집 큐에
+src/core/services/collection/crawl_runner.py의 SourceConfig 연동("운영자가 비활성화한 소스는 수집 큐에
 들어가지 않는다") 최소 테스트. 실제 collector 네트워크 호출은 monkeypatch로 대체한다.
 """
 
 import mongomock
 import pytest
 
-import src.core.services.crawl_runner as crawl_runner
+import src.core.services.collection.crawl_runner as crawl_runner
 from src.infra.crawl_storage import MongoCrawlStorage
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.errors.crawl import SourceDisabledError

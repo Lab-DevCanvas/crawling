@@ -49,9 +49,9 @@
 │   │   ├── errors/                #   예외 → HTTP 에러 응답 변환(예외 정의는 src/shared/errors/)
 │   │   │   ├── problem_details.py #     RFC 9457 Problem Details 응답 조립
 │   │   │   └── handlers.py        #     main.py에 등록하는 예외 핸들러
-│   │   ├── core/                  #   API 서버 프로세스의 기반 설비(설정은 src/shared/config, DB 연결은 src/infra/db.py)
-│   │   │   ├── logging.py         #   로깅 전역 구성
-│   │   │   └── correlation.py     #   요청 상관관계 ID 미들웨어
+│   │   ├── logging_setup.py       #   앱 기동 시 1회 호출하는 로깅 전역 구성
+│   │   ├── middleware/            #   모든 요청이 지나가는 미들웨어(main.py가 등록)
+│   │   │   └── correlation.py     #     요청 상관관계 ID 생성 + 읽기 헬퍼
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
 │   │   │   ├── activities.py       #   /activities — 목록·검색·상세·품질 검토 큐·publish_status 변경
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
@@ -91,19 +91,21 @@
 │   │   │       ├── keyword_search.py   #   키워드 검색 대상 필드·가중치(유일 진실) — 텍스트 인덱스 정의와 폴백 쿼리가 함께 읽는다
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
-│   │   ├── services/                #   수집 오케스트레이션·정규화 + 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거 등) — docs/data-refinement.md
-│   │   │   ├── crawl_runner.py      #   collector 실행+적재 오케스트레이션(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
-│   │   │   ├── normalize.py         #   collector 결과 → common_activities 공통 스키마 정규화 매핑
-│   │   │   ├── ai_client.py
-│   │   │   ├── categorization.py
-│   │   │   ├── dedup.py
-│   │   │   ├── eligibility.py
-│   │   │   ├── normalization.py
-│   │   │   ├── quality_gate.py
-│   │   │   ├── refinement_runner.py
-│   │   │   ├── structured_extraction.py
-│   │   │   ├── text_extraction.py
-│   │   │   └── versioning.py
+│   │   ├── services/                #   배치성 도메인 로직 — 성격이 다른 두 갈래를 하위 패키지로 나눈다
+│   │   │   ├── collection/          #   수집 오케스트레이션
+│   │   │   │   ├── crawl_runner.py  #     collector 실행+적재(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
+│   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
+│   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
+│   │   │       ├── text_extraction.py
+│   │   │       ├── ai_client.py
+│   │   │       ├── structured_extraction.py
+│   │   │       ├── value_normalization.py  # 추출값(지역·금액)의 표준화 — 수집 단계 매핑과 다른 일이다
+│   │   │       ├── categorization.py
+│   │   │       ├── eligibility.py
+│   │   │       ├── dedup.py
+│   │   │       ├── quality_gate.py
+│   │   │       ├── versioning.py
+│   │   │       └── refinement_runner.py
 │   │   └── ports/                   #   repository·저장 동작의 추상 인터페이스(typing.Protocol) — 상위 계층이
 │   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
 │   │       ├── activity_repository.py           # ActivityRepositoryPort
@@ -144,7 +146,7 @@
 │           ├── raw_source_enum.py  #     RawSource Enum — scripts/gen_source_enum.py
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── scripts/
-│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/crawl_runner.py)
+│   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
 │   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/저장소 밖 참조/레이어 import)

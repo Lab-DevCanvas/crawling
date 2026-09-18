@@ -108,7 +108,7 @@ class ActivityRefinementWriter:
     def apply_publish_status(
         self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]
     ) -> bool:
-        """품질 게이트(`src/core/services/quality_gate.py`)가 정제 직후 판정한 공개 상태와 판정
+        """품질 게이트(`src/core/services/refinement/quality_gate.py`)가 정제 직후 판정한 공개 상태와 판정
         사유를 얹는다.
 
         관리자가 수동으로 공개 상태를 바꾸는 경로는 이 메서드가 아니라

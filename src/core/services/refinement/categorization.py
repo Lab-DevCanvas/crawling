@@ -5,7 +5,7 @@ AI 카테고리 재분류 — 수집 시점 정규화가 붙인 대략적 카테
 장학금/청년정책/주거/창업지원 8종). 다른 모듈·스키마·문서는 이 상수를 가리키기만 하고 목록을
 복제하지 않는다 — 카테고리가 바뀌면 이 파일과 사용처만 고치면 되게 하기 위해서다.
 
-수집 시점에 붙는 값(`src/core/services/normalize.py`)은 소스 단위로만 정해지므로 세부 카테고리를
+수집 시점에 붙는 값(`src/core/services/collection/schema_mapping.py`)은 소스 단위로만 정해지므로 세부 카테고리를
 알 수 없다. 이전 체계의 값(`government-policy` 등)이 남은 문서도 그대로 재분류 대상이다. 그런
 값의 실제 카테고리는 내용을 읽어야 안다(예: `government-policy`였던 문서가 실제로는
 청년정책/주거/창업지원 중 무엇인지는 내용을 읽어야 안다) — 그래서 규칙 기반 매핑이 아니라
@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient
-from src.core.services.text_extraction import extract_raw_text
+from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.services.refinement.text_extraction import extract_raw_text
 from src.shared.errors.refinement import RefinementAIError
 
 CATEGORY_CHOICES: tuple[str, ...] = (

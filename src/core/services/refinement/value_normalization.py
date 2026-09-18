@@ -1,5 +1,5 @@
 """
-값 정규화 — `src/core/services/structured_extraction.py`가 자유 서술로 뽑은 값을 표준 형태로
+값 정규화 — `src/core/services/refinement/structured_extraction.py`가 자유 서술로 뽑은 값을 표준 형태로
 바꾼다. 날짜는 여기서 다루지 않는다(수집 단계의 `src/collectors/period.py` `judge_period()`가
 이미 `period_start`/`period_end`로 파싱한다).
 
@@ -12,7 +12,7 @@
    `amount_krw`로 뽑아 병기한다 — 원문 `amount`는 그대로 둔다(둘 다 유지, 하나로 대체하지 않음).
 
 자격조건은 이 모듈이 건드리지 않는다 — `eligibility_description`을 규칙 트리로 바꾸는 일은
-전부 `src/core/services/eligibility.py`가 맡아, 같은 값을 두 모듈이 손대지 않게 한다.
+전부 `src/core/services/refinement/eligibility.py`가 맡아, 같은 값을 두 모듈이 손대지 않게 한다.
 """
 
 from __future__ import annotations

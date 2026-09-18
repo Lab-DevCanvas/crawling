@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import fields as dataclass_fields
 
-from src.core.services.quality_gate import PUBLISHED
+from src.core.services.refinement.quality_gate import PUBLISHED
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,

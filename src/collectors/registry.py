@@ -20,7 +20,7 @@ SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from src.core.services.normalize import SOURCE_NORMALIZERS
+from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
 from src.core.types.persistence.raw import RAW_DTO_MAP
 
 # 각 collector 원본 아이템에서 "이 사이트 안에서의 고유 ID"를 뽑아내는 필드명.

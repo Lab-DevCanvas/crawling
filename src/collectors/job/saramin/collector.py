@@ -5,7 +5,7 @@
 응답하므로 "그 달을 받아 그날 키만 고른다"가 수집 흐름의 전부다.
 
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
-`src/core/services/normalize.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
+`src/core/services/collection/schema_mapping.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
 """
 
 from __future__ import annotations

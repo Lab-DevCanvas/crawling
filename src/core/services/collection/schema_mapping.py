@@ -15,11 +15,13 @@ from collections.abc import Callable
 
 from src.collectors.period import judge_period, today_kst
 
-CategoryValue = str  # 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES
+CategoryValue = (
+    str  # 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES
+)
 
 # bokjiro/youthcenter는 8종 중 정확히 어디에 속하는지(청년정책/주거/창업지원 등) 내용을 읽어야
 # 알 수 있다 — 수집 시점엔 일단 "youth-policy"(가장 근접한 기본값)로 두고, categorization.py의 AI
-# 재분류 배치(src/core/services/categorization.py)가 실제 내용을 보고 정확한 카테고리로
+# 재분류 배치(src/core/services/refinement/categorization.py)가 실제 내용을 보고 정확한 카테고리로
 # 다시 채운다. 예전 값("government-policy")은 8종 목록에 없으므로 더 이상 쓰지 않는다.
 _GOVERNMENT_POLICY_DEFAULT_CATEGORY = "youth-policy"
 

@@ -1,11 +1,11 @@
 """
-src/core/services/normalize.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 + job(사람인/잡코리아) 2개
+src/core/services/collection/schema_mapping.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 + job(사람인/잡코리아) 2개
 소스의 정규화 매핑이 common_activities 고정 필드(title/source/source_native_id/category/
 detail_url/summary/period_*)를 빠짐없이 채우는지 확인한다. 기존 6개 소스(bokjiro 등)의 매핑은
 이미 API 레이어 테스트(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 다루지 않는다.
 """
 
-from src.core.services.normalize import normalize_item
+from src.core.services.collection.schema_mapping import normalize_item
 
 
 def test_linkareer_activity_maps_to_activity_category():
@@ -115,7 +115,8 @@ def test_saramin_upcoming_when_only_future_start_date():
 
 def test_saramin_jobkorea_common_fields_match_other_sources():
     """common_activities에 저장되는 필드 집합이 다른 소스와 같은지 확인한다 — judge_period()가
-    반환하는 period_basis는 다른 정규화 함수들처럼 제외돼야 한다(src/core/services/normalize.py 참고)."""
+    반환하는 period_basis는 다른 정규화 함수들처럼 제외돼야 한다
+    (src/core/services/collection/schema_mapping.py 참고)."""
     raw = {"source_job_id": "1", "title": "t", "company": "c", "start_date": None, "deadline": None}
     assert "period_basis" not in normalize_item("saramin", raw)
     assert "period_basis" not in normalize_item("jobkorea", raw)
@@ -140,7 +141,7 @@ def test_normalize_item_fills_opportunity_id_from_source_and_native_id():
 def test_bokjiro_and_youthcenter_default_to_youth_policy_not_government_policy():
     """카테고리 회귀 테스트 — "government-policy"는 CATEGORY_CHOICES에 없는 값이라
     더 이상 쓰면 안 된다. 수집 시점 기본값은 "youth-policy"이고, 실제 세부 카테고리는
-    src/core/services/categorization.py의 AI 재분류 배치가 나중에 정확히 채운다."""
+    src/core/services/refinement/categorization.py의 AI 재분류 배치가 나중에 정확히 채운다."""
     bokjiro_raw = {
         "service_id": "1",
         "title": "t",

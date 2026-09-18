@@ -3,7 +3,7 @@ AI 구조화 필드 추출 — raw 문서에서 `text_extraction.py`가 뽑은 �
 application/eligibility(서술)/benefits/regions/tags/status를 Claude API로 구조화한다.
 
 자격조건(`eligibility_description`)은 이 단계에서는 아직 자연어 서술로만 뽑는다 — 규칙 트리
-(`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/eligibility.py`의 몫이다(그 설명
+(`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/refinement/eligibility.py`의 몫이다(그 설명
 참고). 이 모듈은 그 서술을 다음 단계에 넘길 수 있도록 `ExtractionResult.eligibility_description`에
 담아 반환하지만, `CommonActivity`에는 아직 이 필드를 영구 저장하지 않는다(`eligibility.py`가 rule_json으로
 변환해 저장할 때 함께 정리).
@@ -17,9 +17,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient
-from src.core.services.normalization import normalize_regions, parse_krw_amount
-from src.core.services.text_extraction import extract_raw_text
+from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.services.refinement.text_extraction import extract_raw_text
+from src.core.services.refinement.value_normalization import normalize_regions, parse_krw_amount
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -210,7 +210,7 @@ def _safe_application(data: dict) -> ApplicationInfo | None:
 
 def _safe_benefits(data: dict) -> list[BenefitItem]:
     # amount_krw는 모델에게 계산시키지 않는다 — 산술은 결정론적 코드가 하는 게 안전하고 재현
-    # 가능하다(src/core/services/normalization.py 참고). amount 원문은 그대로 둔다.
+    # 가능하다(src/core/services/refinement/value_normalization.py 참고). amount 원문은 그대로 둔다.
     benefits = []
     for b in data.get("benefits") or []:
         if not isinstance(b, dict):

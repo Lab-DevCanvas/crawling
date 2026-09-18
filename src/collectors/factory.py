@@ -2,7 +2,7 @@
 `build_collectors()` — 소스명 → collector 인스턴스 맵을 만드는 유일한 지점.
 
 역할/범위: "어떤 소스가 실제로 수집 가능한가"를 여기서만 정한다. 예전에는 이 조립 코드가
-`src/core/services/crawl_runner.py` 안에 있어 `SOURCE_REGISTRY`(`src/collectors/registry.py`)와
+`src/core/services/collection/crawl_runner.py` 안에 있어 `SOURCE_REGISTRY`(`src/collectors/registry.py`)와
 소스 목록이 **두 벌** 존재했고, 한쪽에만 추가해도 아무 경고 없이 어긋날 수 있었다. 이 파일은
 collector 계층에 속해 레지스트리 바로 옆에 있고, `build_collectors()`가 호출될 때마다 자신의
 빌더 목록과 `SOURCE_REGISTRY`의 키 집합이 정확히 일치하는지 검사해 어긋남을 즉시 드러낸다.
