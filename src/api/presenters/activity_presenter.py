@@ -1,0 +1,38 @@
+"""
+`/activities` 응답 변환기 — `ActivityService`가 돌려준 MongoDB 문서(dict)를 HTTP 응답 모델로 바꾼다.
+
+역할/범위: 라우터(`src/api/routers/activities.py`)는 서비스 호출 결과를 여기 함수에 넘기기만 하고,
+`_id` → `id` 문자열 변환, 누락 필드 보정, 목록/검색 응답 래퍼 조립은 전부 이 모듈이 맡는다. 응답
+모델 정의 자체는 `src/api/schemas/activity.py`에 있고, 이 모듈은 문서 → 모델 매핑만 한다(비즈니스
+규칙이나 DB 조회는 하지 않는다 — 순수 함수라 FastAPI 앱 없이 단위 테스트할 수 있다).
+"""
+
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from src.api.schemas.activity import ActivityListResponse, ActivityRead, ActivitySearchResponse
+
+
+def to_activity_read(doc: Mapping[str, Any]) -> ActivityRead:
+    """MongoDB 문서 → `ActivityRead`. `_id`(ObjectId)는 문자열 `id`로 바꾸고 나머지 필드는 그대로 옮긴다.
+
+    `opportunity_id`가 없는 문서(이 필드가 생기기 전에 저장돼 아직 재수집을 거치지 않은 문서)는
+    `ActivityRepository.upsert_one()`이 저장할 때와 같은 규칙(`f"{source}:{source_native_id}"`)으로
+    즉석 계산해 채운다. 재수집이 한 번 지나가면 DB에 실제 값이 저장돼 이 보정은 쓰이지 않는다."""
+    fields = {k: v for k, v in doc.items() if k != "_id"}
+    fields.setdefault("opportunity_id", f"{fields['source']}:{fields['source_native_id']}")
+    return ActivityRead(id=str(doc["_id"]), **fields)
+
+
+def to_activity_list_response(docs: Iterable[Mapping[str, Any]], total: int) -> ActivityListResponse:
+    """오프셋 페이지네이션 목록 응답(`GET /activities`, `GET /activities/review-queue`)을 만든다.
+    `total`은 필터 조건에 맞는 전체 건수이고, `docs`는 현재 페이지 분량이다."""
+    return ActivityListResponse(total=total, items=[to_activity_read(d) for d in docs])
+
+
+def to_activity_search_response(
+    docs: Iterable[Mapping[str, Any]], next_cursor: str | None
+) -> ActivitySearchResponse:
+    """커서 페이지네이션 검색 응답(`GET /activities/search`)을 만든다. `next_cursor`가 `None`이면
+    마지막 페이지다."""
+    return ActivitySearchResponse(items=[to_activity_read(d) for d in docs], next_cursor=next_cursor)

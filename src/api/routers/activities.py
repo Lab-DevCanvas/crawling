@@ -1,22 +1,51 @@
 """
 `/activities` 라우터 — 통합 common_activities 컬렉션에 대한 기초 CRUD API + 공개 검색·상세 API.
 
-역할/범위: HTTP 계약(경로/쿼리파라미터/상태코드)만 정의한다. 비즈니스 로직은 ActivityService에,
-DB 접근은 ActivityRepository에 위임한다(docs/layer-responsibilities.md). 이 파일은 데모/1차 구현
-범위이며, 인증/권한(auth)은 아직 붙지 않았다 — 실제 운영 전환 시 별도 논의 필요(docs 마이그레이션 문서
-"다음 단계" 참고).
+역할/범위: 경로·HTTP 메서드·상태코드와 얇은 핸들러(파라미터 파싱 → 서비스 호출 → presenter로 응답
+변환)만 둔다. 비즈니스 로직은 ActivityService에, DB 접근은 ActivityRepository에 위임한다. 응답 모델
+조립은 `src/api/presenters/activity_presenter.py`, `responses=` 에러 응답 문서화 상수는
+`src/api/responses/activities.py`, 쿼리 파라미터 설명·제약은 `src/api/params/activities.py`에 있다
+(docs/layer-responsibilities.md). 인증/권한(auth)은 아직 붙지 않았다.
 
-`GET /activities/search`(REQ-IF-001)는 웹 화면/AI Agent 공용 커서 페이지네이션 검색 API다 —
-`GET /activities`(오프셋, 기존 FE SDK 계약)와 별개 경로로 뒀다(아래 함수 docstring과
-docs/mongodb-schema.md REQ-IF-001 절 참고). `GET /activities/{activity_id}`(상세 조회)는 이미
-정규화값+출처+갱신시각+근거(evidence)를 포함한 `ActivityRead`를 그대로 반환한다.
+`GET /activities/search`는 웹 화면/AI Agent 공용 커서 페이지네이션 검색 API로, `GET /activities`
+(오프셋 페이지네이션)와 별개 경로다. `GET /activities/{activity_id}`(상세 조회)는 정규화값+출처+
+갱신시각+근거(evidence)를 포함한 `ActivityRead`를 그대로 반환한다.
+
+라우트 등록 순서 주의: FastAPI는 등록 순서대로 경로를 매칭하므로 `/review-queue`와 `/search`는
+반드시 `/{activity_id}`보다 먼저 등록한다.
 """
 
-from typing import Any
-
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 
 from src.api.deps import get_activity_service
+from src.api.params.activities import (
+    CategoryQuery,
+    CursorQuery,
+    DeadlineAfterQuery,
+    DeadlineBeforeQuery,
+    EligibilityQuery,
+    IncludeMergedQuery,
+    LimitQuery,
+    ListIncludeUnpublishedQuery,
+    PageQuery,
+    PageSizeQuery,
+    PeriodStatusQuery,
+    RegionQuery,
+    SearchIncludeUnpublishedQuery,
+    SearchTextQuery,
+    SourceQuery,
+)
+from src.api.presenters.activity_presenter import (
+    to_activity_list_response,
+    to_activity_read,
+    to_activity_search_response,
+)
+from src.api.responses.activities import (
+    INVALID_CURSOR_RESPONSE,
+    INVALID_PUBLISH_STATUS_RESPONSE,
+    NOT_FOUND_RESPONSE,
+    NOT_MERGED_RESPONSE,
+)
 from src.api.schemas.activity import (
     ActivityCreate,
     ActivityListResponse,
@@ -24,80 +53,20 @@ from src.api.schemas.activity import (
     ActivityRead,
     ActivitySearchResponse,
 )
-from src.api.schemas.errors import ProblemDetail
 from src.api.services.activity_service import ActivityService
-
-_INVALID_CURSOR_RESPONSE: dict[int | str, dict[str, Any]] = {
-    status.HTTP_400_BAD_REQUEST: {
-        "model": ProblemDetail,
-        "description": "cursor가 유효한 문서 식별자 형식이 아님",
-    }
-}
-
-_NOT_MERGED_RESPONSE: dict[int | str, dict[str, Any]] = {
-    status.HTTP_409_CONFLICT: {
-        "model": ProblemDetail,
-        "description": "activity_id 문서가 다른 문서에 흡수된 상태가 아님(원복할 대상이 없음)",
-    }
-}
-
-_INVALID_PUBLISH_STATUS_RESPONSE: dict[int | str, dict[str, Any]] = {
-    status.HTTP_400_BAD_REQUEST: {
-        "model": ProblemDetail,
-        "description": "publish_status가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아님",
-    }
-}
-
-# 타입 애너테이션 명시 필수 — 없으면 mypy가 dict[int, dict[str, object]]로 추론해
-# APIRouter.get/delete의 responses= 파라미터 타입(dict[int | str, dict[str, Any]])과 안 맞는다.
-_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
-    status.HTTP_404_NOT_FOUND: {
-        "model": ProblemDetail,
-        "description": "activity_id에 해당하는 문서가 common_activities 컬렉션에 없음",
-    }
-}
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 
 
-def _to_read_model(doc: dict) -> ActivityRead:
-    """Mongo 문서 → ActivityRead. `opportunity_id`는 2026-09-04에 추가된 필드라, 그 이전에
-    저장돼 다음 재수집(하루 2회)을 아직 안 거친 기존 문서에는 없을 수 있다 — 없으면
-    `ActivityRepository.upsert_one()`과 동일한 규칙(f"{source}:{source_native_id}")으로
-    여기서도 즉석 계산해 채운다. 재수집이 한 번 지나가면 DB에도 실제로 저장되어 이 폴백은
-    더 이상 필요 없어진다(서브에이전트 리뷰에서 발견된 하위호환 문제 수정,
-    logs/opportunity-collector.md 참고)."""
-    fields = {k: v for k, v in doc.items() if k != "_id"}
-    fields.setdefault("opportunity_id", f"{fields['source']}:{fields['source_native_id']}")
-    return ActivityRead(id=str(doc["_id"]), **fields)
-
-
 @router.get("", response_model=ActivityListResponse)
 def list_activities(
-    source: str | None = Query(default=None, description="예: 'linkareer', 'bokjiro'"),
-    category: str | None = Query(default=None, description="예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)"),
-    period_status: str | None = Query(default=None, description="ongoing | upcoming | always_open | unknown"),
-    include_merged: bool = Query(
-        default=False,
-        description=(
-            "REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). "
-            "True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 "
-            "찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 "
-            "켜야만 보임)."
-        ),
-    ),
-    include_unpublished: bool = Query(
-        default=False,
-        description=(
-            "REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 "
-            "임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 "
-            "HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 "
-            "GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 "
-            "문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다."
-        ),
-    ),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    source: SourceQuery = None,
+    category: CategoryQuery = None,
+    period_status: PeriodStatusQuery = None,
+    include_merged: IncludeMergedQuery = False,
+    include_unpublished: ListIncludeUnpublishedQuery = False,
+    page: PageQuery = 1,
+    page_size: PageSizeQuery = 20,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivityListResponse:
     docs, total = service.list_activities(
@@ -109,13 +78,13 @@ def list_activities(
         page=page,
         page_size=page_size,
     )
-    return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
+    return to_activity_list_response(docs, total)
 
 
 @router.get("/review-queue", response_model=ActivityListResponse)
 def list_review_queue(
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page: PageQuery = 1,
+    page_size: PageSizeQuery = 20,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivityListResponse:
     """REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
@@ -123,34 +92,20 @@ def list_review_queue(
     문자열을 `activity_id` 경로 파라미터로 매칭해버린다(경로 순서에 의존하는 부분이라 실수로
     옮기지 않도록 주의)."""
     docs, total = service.list_review_queue(page=page, page_size=page_size)
-    return ActivityListResponse(total=total, items=[_to_read_model(d) for d in docs])
+    return to_activity_list_response(docs, total)
 
 
-@router.get("/search", response_model=ActivitySearchResponse, responses=_INVALID_CURSOR_RESPONSE)
+@router.get("/search", response_model=ActivitySearchResponse, responses=INVALID_CURSOR_RESPONSE)
 def search_activities(
-    query: str | None = Query(default=None, description="검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용)"),
-    category: str | None = Query(default=None, description="예: 'contest', 'youth-policy'(REQ-F-010 8종 체계)"),
-    region: str | None = Query(default=None, description="표준 지역 코드(REQ-F-009), 예: 'SEOUL'"),
-    deadline_before: str | None = Query(
-        default=None, description="ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만"
-    ),
-    deadline_after: str | None = Query(
-        default=None, description="ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만"
-    ),
-    eligibility: str | None = Query(
-        default=None,
-        description=(
-            "자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 "
-            "유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 "
-            "이 API의 범위가 아니다."
-        ),
-    ),
-    include_unpublished: bool = Query(
-        default=False,
-        description="REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3).",
-    ),
-    cursor: str | None = Query(default=None, description="이전 응답의 next_cursor 값. 없으면 첫 페이지."),
-    limit: int = Query(default=20, ge=1, le=100),
+    query: SearchTextQuery = None,
+    category: CategoryQuery = None,
+    region: RegionQuery = None,
+    deadline_before: DeadlineBeforeQuery = None,
+    deadline_after: DeadlineAfterQuery = None,
+    eligibility: EligibilityQuery = None,
+    include_unpublished: SearchIncludeUnpublishedQuery = False,
+    cursor: CursorQuery = None,
+    limit: LimitQuery = 20,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivitySearchResponse:
     """REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
@@ -171,13 +126,13 @@ def search_activities(
         cursor=cursor,
         limit=limit,
     )
-    return ActivitySearchResponse(items=[_to_read_model(d) for d in docs], next_cursor=next_cursor)
+    return to_activity_search_response(docs, next_cursor)
 
 
-@router.get("/{activity_id}", response_model=ActivityRead, responses=_NOT_FOUND_RESPONSE)
+@router.get("/{activity_id}", response_model=ActivityRead, responses=NOT_FOUND_RESPONSE)
 def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
     doc = service.get_activity(activity_id)
-    return _to_read_model(doc)
+    return to_activity_read(doc)
 
 
 @router.put("", response_model=ActivityRead, status_code=status.HTTP_200_OK)
@@ -186,10 +141,10 @@ def upsert_activity(
 ) -> ActivityRead:
     """생성/수정을 겸하는 upsert. (source, source_native_id)가 같으면 기존 문서를 갱신한다."""
     doc = service.create_or_update_activity(payload.model_dump(mode="json"))
-    return _to_read_model(doc)
+    return to_activity_read(doc)
 
 
-@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND_RESPONSE)
+@router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE)
 def delete_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> None:
     service.delete_activity(activity_id)
 
@@ -197,20 +152,20 @@ def delete_activity(activity_id: str, service: ActivityService = Depends(get_act
 @router.post(
     "/{activity_id}/unmerge",
     response_model=ActivityRead,
-    responses={**_NOT_FOUND_RESPONSE, **_NOT_MERGED_RESPONSE},
+    responses={**NOT_FOUND_RESPONSE, **NOT_MERGED_RESPONSE},
 )
 def unmerge_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
     """REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM
     인터뷰 결정("관리자가 병합을 분리할 수 있는 구조")을 API로 노출한 것 — 원복 후 이 문서는
     `merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다."""
     doc = service.unmerge_activity(activity_id)
-    return _to_read_model(doc)
+    return to_activity_read(doc)
 
 
 @router.patch(
     "/{activity_id}/publish-status",
     response_model=ActivityRead,
-    responses={**_NOT_FOUND_RESPONSE, **_INVALID_PUBLISH_STATUS_RESPONSE},
+    responses={**NOT_FOUND_RESPONSE, **INVALID_PUBLISH_STATUS_RESPONSE},
 )
 def update_publish_status(
     activity_id: str,
@@ -221,4 +176,4 @@ def update_publish_status(
     (REQ-F-014)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
     PUBLISHED 승인은 이 경로로만 가능하다."""
     doc = service.set_publish_status(activity_id, payload.publish_status)
-    return _to_read_model(doc)
+    return to_activity_read(doc)
