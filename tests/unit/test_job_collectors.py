@@ -7,64 +7,67 @@ job/(사람인·잡코리아) collector 최소 테스트.
    올바르게 만족하는지 — crawl_saramin/crawl_jobkorea 자체(HTTP 호출)는 monkeypatch로 대체한다.
 
 crawl_saramin()/crawl_jobkorea() 내부의 실제 HTTP 파싱 로직은 여기서 다루지 않는다(그건 각 모듈을
-`python src/collectors/job/<site>.py`로 직접 실행해 수동 검증하는 기존 방식을 유지 — docs/testing.md 원칙).
+`python -m src.collectors.job.<site>`로 직접 실행해 수동 검증하는 기존 방식을 유지 — docs/testing.md 원칙).
 """
 
 from datetime import date
 
-from src.collectors.job import jobkorea, saramin
 from src.collectors.job.jobkorea import JobkoreaCollector
+from src.collectors.job.jobkorea import collector as jobkorea_collector
+from src.collectors.job.jobkorea import parser as jobkorea_parser
 from src.collectors.job.saramin import SaraminCollector
+from src.collectors.job.saramin import collector as saramin_collector
+from src.collectors.job.saramin import parser as saramin_parser
 
 # ── 사람인 파싱 헬퍼 ──────────────────────────────────────────────
 
 def test_saramin_fmt_date_converts_yyyymmdd():
-    assert saramin._fmt_date("20260913") == "2026-09-13"
+    assert saramin_parser.fmt_date("20260913") == "2026-09-13"
 
 
 def test_saramin_fmt_date_passthrough_on_bad_input():
-    assert saramin._fmt_date("") is None
-    assert saramin._fmt_date(None) is None
+    assert saramin_parser.fmt_date("") is None
+    assert saramin_parser.fmt_date(None) is None
 
 
 def test_saramin_parse_meta_tag_splits_location_and_experience():
-    location, experience = saramin._parse_meta_tag("서울 종로구 · 신입")
+    location, experience = saramin_parser.parse_meta_tag("서울 종로구 · 신입")
     assert location == "서울 종로구"
     assert experience == "신입"
 
 
 def test_saramin_parse_meta_tag_handles_empty():
-    assert saramin._parse_meta_tag("") == (None, None)
+    assert saramin_parser.parse_meta_tag("") == (None, None)
 
 
 def test_saramin_build_detail_url():
-    url = saramin._build_detail_url(54737710)
+    url = saramin_parser.build_detail_url(54737710)
     assert "rec_idx=54737710" in url
 
 
 # ── 잡코리아 파싱 헬퍼 ─────────────────────────────────────────────
 
 def test_jobkorea_parse_date():
-    assert jobkorea._parse_date("2026.08.13(목)") == "2026-08-13"
+    assert jobkorea_parser.parse_date("2026.08.13(목)") == "2026-08-13"
 
 
 def test_jobkorea_parse_date_handles_none():
-    assert jobkorea._parse_date("") is None
+    assert jobkorea_parser.parse_date("") is None
 
 
 def test_jobkorea_extract_job_id():
-    assert jobkorea._extract_job_id("/Recruit/GI_Read/12345?Oem_Code=1") == "12345"
-    assert jobkorea._extract_job_id("/no/id/here") is None
+    assert jobkorea_parser.extract_job_id("/Recruit/GI_Read/12345?Oem_Code=1") == "12345"
+    assert jobkorea_parser.extract_job_id("/no/id/here") is None
 
 
 def test_jobkorea_extract_region_stops_before_road_name():
-    assert jobkorea._extract_region("경기 과천시 과천대로7다길 52 (갈현동) 광동과천타워") == "경기 과천시"
+    assert jobkorea_parser.extract_region("경기 과천시 과천대로7다길 52 (갈현동) 광동과천타워") == "경기 과천시"
 
 
 # ── BaseCollector 계약 (SaraminCollector / JobkoreaCollector) ────
 
 def test_saramin_collector_source_and_fetch(monkeypatch, tmp_path):
-    monkeypatch.setattr(saramin, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
+    monkeypatch.setattr(saramin_collector, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
     collector = SaraminCollector()
     assert collector.source == "saramin"
     assert collector.fetch_today() == [{"source": "saramin", "title": "t"}]
@@ -75,7 +78,7 @@ def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
     """COLLECTOR_SAVE_LOCAL_JSON=1로 켰을 때 result_namespace가 저장 경로에 반영되는지 확인한다
     (기본값에서의 저장 여부 자체는 tests/unit/test_base_collector.py가 전담)."""
     monkeypatch.setenv("COLLECTOR_SAVE_LOCAL_JSON", "1")
-    monkeypatch.setattr(saramin, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
+    monkeypatch.setattr(saramin_collector, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
     collector = SaraminCollector()
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
     items = collector.run(mode="today")
@@ -84,7 +87,11 @@ def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
 
 
 def test_jobkorea_collector_source_and_fetch(monkeypatch):
-    monkeypatch.setattr(jobkorea, "crawl_jobkorea", lambda target_date: [{"source": "jobkorea", "title": "t"}])
+    monkeypatch.setattr(
+        jobkorea_collector,
+        "crawl_jobkorea",
+        lambda target_date, classification=None: [{"source": "jobkorea", "title": "t"}],
+    )
     collector = JobkoreaCollector()
     assert collector.source == "jobkorea"
     assert collector.fetch_today() == [{"source": "jobkorea", "title": "t"}]

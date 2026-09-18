@@ -17,7 +17,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/activity/campuspick/campuspick_activity.py
+    python -m src.collectors.activity.campuspick
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -53,14 +53,11 @@ source는 기존 공모전 collector(source="campuspick")와 겹치지 않도록
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
@@ -166,10 +163,3 @@ class CampuspickActivityCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 fallback 리스트 전체를 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        CampuspickActivityCollector().run(mode="today")
-    except Exception as e:
-        print(f"[CampuspickActivity] 실패: {e}")

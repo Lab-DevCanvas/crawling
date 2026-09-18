@@ -10,7 +10,7 @@ NationalWelfaredetailedV001(같은 서비스키로 접근 가능, 2026-08-19 추
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/government_policy/bokjiro/bokjiro.py
+    python -m src.collectors.government_policy.bokjiro
 
 필요 환경변수(Project/crawling/.env — .env.example 참고):
     DATA_GO_KR_SERVICE_KEY_DECODING
@@ -58,19 +58,15 @@ period_status="always_open"으로 저장하고 만료 필터링 대상에서 제
 }
 """
 
-import os
-import sys
 import time
 from xml.etree import ElementTree
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
 from src.collectors.period import judge_period, today_kst
-from src.shared.config import get_settings
 
 LIST_API_URL = (
     "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
@@ -228,14 +224,3 @@ class BokjiroCollector(BaseCollector):
                 break
             page_no += 1
         return self._enrich(all_items)
-
-
-if __name__ == "__main__":
-    service_key = get_settings().data_go_kr_service_key_decoding
-    if not service_key:
-        raise SystemExit("DATA_GO_KR_SERVICE_KEY_DECODING이 비어 있다 — .env를 확인한다.")
-    collector = BokjiroCollector(service_key=service_key)
-    try:
-        collector.run(mode="today")
-    except Exception as e:
-        print(f"[Bokjiro] 실패: {e}")

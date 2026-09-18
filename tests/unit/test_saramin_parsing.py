@@ -8,7 +8,7 @@ tests/fixtures/saramin_calendar.json(실제 응답 저장본)을 _parse_calendar
 import json
 import os
 
-from src.collectors.job import saramin
+from src.collectors.job.saramin import parser
 
 FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "fixtures", "saramin_calendar.json")
 
@@ -20,7 +20,7 @@ def _load_fixture() -> str:
 
 def test_parse_calendar_extracts_open_jobs_for_date_key():
     raw_json = _load_fixture()
-    results = saramin._parse_calendar(raw_json, "20260801")
+    results = parser.parse_calendar(raw_json, "20260801")
 
     assert len(results) > 0
     first = results[0]
@@ -32,12 +32,12 @@ def test_parse_calendar_extracts_open_jobs_for_date_key():
     assert first["deadline"] == "2026-08-15"
     assert first["location"] == "경기 성남시 분당구"
     assert first["experience"] == "신입"
-    assert first["detail_url"] == saramin._build_detail_url(54416953)
+    assert first["detail_url"] == parser.build_detail_url(54416953)
 
 
 def test_parse_calendar_only_includes_open_schedule_type():
     raw_json = _load_fixture()
-    results = saramin._parse_calendar(raw_json, "20260801")
+    results = parser.parse_calendar(raw_json, "20260801")
 
     assert all(r["source_job_id"] for r in results)
     # rec_idx 중복 없음(달력에 CLOSE/ACCEPTANCE/APTITUDE가 섞여 있어도 OPEN만 남아야 함)
@@ -80,18 +80,18 @@ def test_parse_calendar_excludes_job_that_also_closes_on_same_day():
         },
     })
 
-    results = saramin._parse_calendar(raw_json, "20260903")
+    results = parser.parse_calendar(raw_json, "20260903")
 
     assert [result["source_job_id"] for result in results] == ["2"]
 
 
 def test_parse_calendar_returns_empty_for_unknown_date_key():
     raw_json = _load_fixture()
-    assert saramin._parse_calendar(raw_json, "19990101") == []
+    assert parser.parse_calendar(raw_json, "19990101") == []
 
 
 def test_parse_calendar_raises_on_invalid_json():
     import pytest
 
     with pytest.raises(RuntimeError):
-        saramin._parse_calendar("not json", "20260801")
+        parser.parse_calendar("not json", "20260801")

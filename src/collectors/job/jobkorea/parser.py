@@ -1,0 +1,343 @@
+"""
+잡코리아 응답의 **순수 파싱** — 네트워크 호출 없음. 입력(HTML/JSON 문자열)만으로 결과가 결정된다.
+
+역할/범위: 이 모듈의 함수는 전부 원본 문자열을 받아 dict/list를 돌려주므로, 저장해 둔 fixture만으로
+회귀 테스트할 수 있다(`tests/unit/test_jobkorea_parsing.py`). 네트워크 호출은 `client.py`,
+직무 코드 테이블 캐싱은 `classification.py`, 이 둘을 엮는 오케스트레이션은 `collector.py`가 맡는다.
+
+잡코리아 HTML 구조(파싱 근거):
+
+    달력(월간) — `table.calForm`
+        <div class="today">               ← 서버가 "오늘"에만 붙이는 클래스
+          <dt><span class="cal-day">13</span></dt>
+          <dd><span class="start-day">시작</span><a href=".../GI_Read/{id}">회사명</a></dd>
+          <dd><span class="deadline-day opacity">마감</span><a class="opacity" ...>회사명</a></dd>
+        </div>
+      시작 공고는 `span.start-day`(opacity 없음), 마감 공고는 `span.deadline-day.opacity`로 구분된다.
+
+    일간 상세 팝업 — `ul.filterList > li.AgiCntnts`
+      첫 텍스트가 "시작"인 항목만 시작 공고다. 월간 응답은 한 날짜의 앞 6건만 노출하고 나머지를
+      `+N건`으로 줄이므로, 전체를 얻으려면 이 일간 응답을 파싱해야 한다.
+
+    상세페이지
+      <h2>회사명</h2>, 내용이 있는 첫 <h1>공고제목</h1>
+      <span>시작일</span>/<span>마감일</span> → 부모의 다음 형제 div > span → "2026.08.13(목)"
+      data-sentry-component="QualificationItem" → 경력
+      data-sentry-component="RecruitmentItem"  → 근무지주소(지역부만 추출), 고용형태
+      RSC 페이로드(self.__next_f.push)의 "jobClassificationCodes" → 직무 코드 배열
+
+달력에서는 회사명/공고 ID/상세 링크만 얻을 수 있고, 제목·마감일·지역·경력·고용형태는 상세페이지를
+따로 받아야 한다 — `collector.py`가 그 순서를 관리한다.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup, Tag
+
+_DATE_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})")
+_JOB_ID_RE = re.compile(r"GI_Read/(\d+)")
+# 주소에서 지역명이 끝나는 지점 판별(숫자·도로명 접미사 등)
+_ADDR_STOP_RE = re.compile(r"\d|로$|길$|대로$|번지$|호$|가$")
+# RSC 스트리밍 청크 — 상세페이지의 React Query 캐시가 이 안에 문자열로 들어 있다.
+_RSC_CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.DOTALL)
+
+
+def parse_date(date_str: str) -> str | None:
+    """'2026.08.13(목)' → '2026-08-13'. 날짜를 못 찾으면 None."""
+    if not date_str:
+        return None
+    m = _DATE_RE.search(date_str.strip())
+    if m:
+        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    return None
+
+
+def extract_job_id(href: str) -> str | None:
+    """상세 링크에서 공고 ID를 뽑는다. '/Recruit/GI_Read/12345?...' → '12345'."""
+    m = _JOB_ID_RE.search(href)
+    return m.group(1) if m else None
+
+
+def extract_region(address: str) -> str | None:
+    """주소에서 시/도 + 시/군/구(최대 3단어)만 남긴다.
+
+    예: "경기 과천시 과천대로7다길 52 (갈현동) 광동과천타워" → "경기 과천시"
+        "서울 강남구 테헤란로 ..."                          → "서울 강남구"
+    """
+    if not address:
+        return None
+    parts = address.split()
+    region: list[str] = []
+    for part in parts:
+        if _ADDR_STOP_RE.search(part) or "(" in part:
+            break
+        region.append(part)
+        if len(region) >= 3:
+            break
+    return " ".join(region) or None
+
+
+def extract_qualification_items(soup: BeautifulSoup) -> dict:
+    """data-sentry-component="QualificationItem" 요소를 label→value 딕셔너리로 만든다.
+
+    HTML 구조:
+        <div data-sentry-component="QualificationItem">
+            <span class="min-w-[80px]">경력</span>
+            <div class="flex items-center gap-[4px]">
+                <span class="font-bold ...">신입·경력</span><span>(3년 미만)</span>
+            </div>
+        </div>
+    """
+    items = {}
+    for el in soup.find_all(None, {"data-sentry-component": "QualificationItem"}):
+        spans = el.find_all("span", recursive=False)
+        label_span = spans[0] if spans else el.find("span")
+        if not label_span:
+            continue
+        label = label_span.get_text(strip=True)
+        value_el = label_span.find_next_sibling()
+        value = value_el.get_text(strip=True) if value_el else ""
+        if label and value:
+            items[label] = value
+    return items
+
+
+def extract_recruitment_items(soup: BeautifulSoup) -> dict:
+    """data-sentry-component="RecruitmentItem" 요소를 label→value 딕셔너리로 만든다.
+
+    HTML 구조:
+        <div data-sentry-component="RecruitmentItem">
+            <span class="min-w-[80px]">고용형태</span>
+            <div class="flex flex-wrap ...">정규직</div>
+        </div>
+    """
+    items = {}
+    for el in soup.find_all(None, {"data-sentry-component": "RecruitmentItem"}):
+        children = [c for c in el.children if getattr(c, "name", None)]
+        if len(children) < 2:
+            continue
+        label = children[0].get_text(strip=True)
+        value = children[1].get_text(strip=True)
+        if label and value:
+            items[label] = value
+    return items
+
+
+def parse_classification_table(raw_json: str) -> dict:
+    """직무 코드 테이블 원본 JSON을 {코드: 직무명} 룩업 딕셔너리로 변환한다.
+
+    코드 예: "4010000128" → "경영지원"
+    """
+    raw = json.loads(raw_json)
+    return {code: entry["name"] for code, entry in raw.items() if "name" in entry}
+
+
+def extract_job_category(html_text: str, classification: dict) -> list:
+    """상세페이지 RSC 페이로드의 jobClassificationCodes를 직무명 목록으로 변환한다.
+
+    React Query 캐시 구조: "category": {"jobClassificationCodes": ["4010000128", ...], ...}
+    룩업 테이블에 없는 코드는 버린다(테이블이 비어 있으면 빈 목록).
+    """
+    codes: list = []
+    for m in _RSC_CHUNK_RE.finditer(html_text):
+        try:
+            inner = json.loads('"' + m.group(1) + '"')
+        except (ValueError, UnicodeDecodeError):
+            continue
+
+        idx = inner.find('"jobClassificationCodes"')
+        if idx == -1:
+            continue
+        arr_start = inner.find("[", idx)
+        if arr_start == -1:
+            continue
+        try:
+            codes, _ = json.JSONDecoder().raw_decode(inner, arr_start)
+            break  # 첫 번째 매칭만 사용
+        except ValueError:
+            continue
+
+    return [classification[c] for c in codes if c in classification]
+
+
+def empty_detail() -> dict:
+    """상세페이지 파싱 결과의 기본값(모든 필드가 비어 있음)."""
+    return {
+        "company": None,
+        "title": None,
+        "start_date": None,
+        "deadline": None,
+        "location": None,
+        "experience": None,
+        "employment_type": None,
+        "job_category": [],
+    }
+
+
+def parse_detail(html_text: str, classification: dict) -> dict:
+    """상세페이지 HTML에서 공고 필드 전체를 추출한다.
+
+    반환 키: company, title, start_date, deadline, location, experience, employment_type, job_category.
+    찾지 못한 필드는 `empty_detail()`의 기본값 그대로 남는다.
+    """
+    result = empty_detail()
+    soup = BeautifulSoup(html_text, "lxml")
+
+    # ── 직무 (job_category): RSC 페이로드에서 추출 ──
+    result["job_category"] = extract_job_category(html_text, classification)
+
+    # ── 회사명: 첫 번째 h2 ────────────────────────────────────
+    h2 = soup.find("h2")
+    if h2:
+        result["company"] = h2.get_text(strip=True) or None
+
+    # ── 공고 제목: 내용이 있는 첫 h1 ──────────────────────────
+    for h1 in soup.find_all("h1"):
+        txt = h1.get_text(strip=True)
+        if txt:
+            result["title"] = txt
+            break
+
+    # ── 날짜: span("시작일"/"마감일") → 다음 형제 div > span ──
+    for label, key in (("시작일", "start_date"), ("마감일", "deadline")):
+        for span in soup.find_all("span"):
+            if span.get_text(strip=True) != label:
+                continue
+            label_container = span.parent  # <div class="flex-none">
+            if label_container is None:
+                break
+            date_container = label_container.find_next_sibling("div")
+            if date_container is None:
+                break
+            date_span = date_container.find("span")
+            if date_span:
+                result[key] = parse_date(date_span.get_text(strip=True))
+            break
+
+    # ── 자격 조건 (QualificationItem) ────────────────────────
+    qual = extract_qualification_items(soup)
+    if qual.get("경력"):
+        result["experience"] = qual["경력"]
+
+    # ── 모집 요강 (RecruitmentItem) ───────────────────────────
+    recruit = extract_recruitment_items(soup)
+    if recruit.get("근무지주소"):
+        result["location"] = extract_region(recruit["근무지주소"])
+    if recruit.get("고용형태"):
+        result["employment_type"] = recruit["고용형태"]
+
+    return result
+
+
+def find_today_div(soup: BeautifulSoup, target_day: str) -> Tag | None:
+    """달력에서 target_day(일) 셀 div를 찾는다.
+
+    전략 1: `.today`(서버가 실제 오늘에만 렌더링)가 target_day와 일치할 때만 사용한다 —
+            과거/미래 날짜를 조회하면 불일치하므로 무조건 믿으면 안 된다.
+    전략 2: `.cal-day` 텍스트가 target_day인 요소의 부모 div.
+    """
+    today_div = soup.select_one(".today")
+    if today_div is not None:
+        cal_day = today_div.select_one(".cal-day")
+        if cal_day and cal_day.get_text(strip=True) == target_day:
+            return today_div
+
+    for cal_day_span in soup.select(".cal-day"):
+        if cal_day_span.get_text(strip=True) == target_day:
+            dt = cal_day_span.parent
+            if dt is None:
+                continue
+            container = dt.parent
+            if container is not None and container.name == "div":
+                return container
+
+    return None
+
+
+def parse_day(html_text: str, base_url: str) -> list[dict]:
+    """일간 상세 HTML에서 `시작` 일정만 전부 추출한다.
+
+    `base_url`은 상대 링크(href)를 절대 URL로 만들 기준이다 — 네트워크 관심사인 엔드포인트 URL을
+    이 순수 모듈에 복사해 두지 않기 위해 인자로 받는다(`client.CALENDAR_DAY_URL`).
+    """
+    try:
+        soup = BeautifulSoup(html_text, "lxml")
+    except Exception as e:
+        raise RuntimeError(f"HTML 파싱 실패: {e}")
+
+    schedule_list = soup.select_one("ul.filterList")
+    if schedule_list is None:
+        raise RuntimeError(".filterList 일간 일정 목록 없음 (HTML 구조 변경 의심)")
+
+    start_entries: list[dict] = []
+    for item in schedule_list.select("li.AgiCntnts"):
+        texts = list(item.stripped_strings)
+        if not texts or texts[0] != "시작":
+            continue
+
+        a_tag = item.select_one(".coTit a[href*='GI_Read']")
+        if a_tag is None:
+            a_tag = item.select_one("a[href*='GI_Read']")
+        if a_tag is None:
+            continue
+
+        href_attr = a_tag.get("href", "")
+        href = href_attr if isinstance(href_attr, str) else ""
+        detail_url = urljoin(base_url, href) if href else None
+        company = a_tag.get_text(strip=True)
+
+        start_entries.append({
+            "company": company or None,
+            "job_id": extract_job_id(href),
+            "detail_url": detail_url,
+        })
+
+    return start_entries
+
+
+def parse_calendar(html_text: str, target_day: str) -> list[dict]:
+    """월간 달력 HTML에서 target_day(일)에 **시작**하는 공고 목록을 추출한다.
+
+    반환 항목 키: company, job_id, detail_url. 마감 공고(`span.deadline-day.opacity`)는 제외한다.
+    `.calForm` 테이블이나 해당 날짜 셀이 없으면 HTML 구조 변경으로 보고 RuntimeError를 던진다.
+    """
+    try:
+        soup = BeautifulSoup(html_text, "lxml")
+    except Exception as e:
+        raise RuntimeError(f"HTML 파싱 실패: {e}")
+
+    if not soup.select_one(".calForm"):
+        raise RuntimeError(".calForm 테이블 없음 (HTML 구조 변경 의심)")
+
+    today_div = find_today_div(soup, target_day)
+    if today_div is None:
+        raise RuntimeError(f"{target_day}일 날짜 영역을 찾지 못했습니다")
+
+    start_entries: list[dict] = []
+    for dd in today_div.select("dd"):
+        span = dd.select_one("span")
+        a_tag = dd.select_one("a")
+        if span is None or a_tag is None:
+            continue
+
+        classes = span.get_attribute_list("class")
+        if "start-day" not in classes:
+            continue
+        if "opacity" in classes:
+            continue
+
+        href_attr = a_tag.get("href", "")
+        href = href_attr if isinstance(href_attr, str) else ""
+        company = a_tag.get_text(strip=True)
+
+        start_entries.append({
+            "company": company or None,
+            "job_id": extract_job_id(href),
+            "detail_url": href or None,
+        })
+
+    return start_entries

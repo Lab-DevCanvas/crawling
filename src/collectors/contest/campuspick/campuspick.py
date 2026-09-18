@@ -16,7 +16,7 @@ detail_text로 통짜 보존 — 공모주제/모집부문/응모자격/제출�
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/contest/campuspick/campuspick.py
+    python -m src.collectors.contest.campuspick
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -51,14 +51,11 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
@@ -167,10 +164,3 @@ class CampuspickCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 fallback 리스트 전체를 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        CampuspickCollector().run(mode="today")
-    except Exception as e:
-        print(f"[Campuspick] 실패: {e}")

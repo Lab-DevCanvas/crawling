@@ -16,7 +16,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/activity/allforyoung/allforyoung.py
+    python -m src.collectors.activity.allforyoung
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -51,13 +51,10 @@ fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여�
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
@@ -192,10 +189,3 @@ class AllforyoungCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 첫 화면만 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        AllforyoungCollector().run(mode="today")
-    except Exception as e:
-        print(f"[Allforyoung] 실패: {e}")

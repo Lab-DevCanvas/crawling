@@ -17,8 +17,15 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
         def fetch_all(self) -> list[dict]:
             ...  # 전체 데이터 조회(가능한 경우) — 불가능하면 fetch_today와 동일하게 두고 docstring에 명시
 
+단독 실행은 각 collector 패키지의 `__main__.py`가 담당한다(저장소 전체 공통 규약 —
+`python -m src.collectors.<category>.<site>`). 그 파일은 소스명만 넘기고 실행 본문은
+`src/collectors/cli.py`의 `run_source_cli()`가 공통으로 갖는다:
+
+    # src/collectors/<category>/mysite/__main__.py
+    from src.collectors.cli import run_source_cli
+
     if __name__ == "__main__":
-        MySiteCollector(...).run()             # 기본 mode="today"
+        raise SystemExit(run_source_cli("mysite"))
 
 재시도: run()이 실패 시 self.retry_count회, self.retry_delay초 간격으로 자동 재시도한다. 두 값은
 `Settings.collector_run_retry_count`/`collector_run_retry_delay_seconds`(환경변수

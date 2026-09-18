@@ -10,7 +10,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/government_policy/youthcenter/youthcenter.py
+    python -m src.collectors.government_policy.youthcenter
 
 필요 환경변수(Project/crawling/.env — .env.example 참고):
     YOUTHCENTER_API_KEY
@@ -62,18 +62,14 @@ fetch_all()은 페이지 사이에 간격을 둔다 — 간격 없이 연속 호
 """
 
 import json
-import os
-import sys
 import time
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
-from src.shared.config import get_settings
 
 API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
 
@@ -197,14 +193,3 @@ class YouthcenterCollector(BaseCollector):
                 break
             page_num += 1
         return [item for item in all_items if not is_expired(item["period_status"])]
-
-
-if __name__ == "__main__":
-    api_key = get_settings().youthcenter_api_key
-    if not api_key:
-        raise SystemExit("YOUTHCENTER_API_KEY가 비어 있다 — .env를 확인한다.")
-    collector = YouthcenterCollector(api_key=api_key)
-    try:
-        collector.run(mode="today")
-    except Exception as e:
-        print(f"[Youthcenter] 실패: {e}")

@@ -12,7 +12,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/contest/allcon/allcon.py
+    python -m src.collectors.contest.allcon
 
 필요 환경변수: 없음(공개 엔드포인트)
 
@@ -50,14 +50,11 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
@@ -205,10 +202,3 @@ class AllconCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 동작 미검증 — 현재는 fetch_today()와 동일하게 1페이지만 반환."""
         return self._fetch(data_rows=15)
-
-
-if __name__ == "__main__":
-    try:
-        AllconCollector().run(mode="today")
-    except Exception as e:
-        print(f"[Allcon] 실패: {e}")
