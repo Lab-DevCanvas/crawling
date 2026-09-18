@@ -78,7 +78,7 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/government_policy/bokjiro/bokjiro.py
+    python -m src.collectors.government_policy.bokjiro
 
 필요 환경변수(Project/crawling/.env — .env.example 참고):
     DATA_GO_KR_SERVICE_KEY_DECODING

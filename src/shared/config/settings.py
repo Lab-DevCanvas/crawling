@@ -54,6 +54,31 @@ class Settings(BaseSettings):
     # 무시)일 때만 켜지고, 그 외 값과 미설정은 모두 꺼짐이다(src/collectors/base.py의 run()).
     collector_save_local_json: str = ""
 
+    # collector 실행 정책 — 운영 중 조정할 수 있어야 하는 값만 여기 둔다(고정 상수는
+    # src/collectors/constants.py). 실제로 읽는 쪽은 src/collectors/base.py(수집 전체 재시도)와
+    # src/collectors/http.py(요청 단위 정책)다.
+    collector_run_retry_count: int = 3  # 수집 1회 전체가 실패했을 때 다시 시도할 횟수
+    collector_run_retry_delay_seconds: int = 180  # 위 재시도 사이 대기(초)
+    collector_http_timeout_seconds: float = 15.0  # HTTP 요청 1건 타임아웃(초)
+    collector_request_retry_count: int = 1  # 요청 1건이 실패했을 때 그 요청만 다시 시도할 횟수
+    collector_request_retry_delay_seconds: float = 2.0  # 위 재시도 사이 대기(초)
+    collector_request_interval_seconds: float = 0.2  # 연속 요청 사이 대기(초) — 레이트리밋 회피용
+    # 위 요청 단위 값들의 **소스별 예외**. 소스마다 실제로 필요한 값이 달라 하나로 뭉갤 수 없는
+    # 부분만 여기에 적는다(키는 위 필드명에서 `collector_` 접두어를 뺀 이름).
+    collector_source_overrides: dict[str, dict[str, float]] = {
+        # 응답이 느려 기본 타임아웃으로는 ReadTimeout이 나고, 페이지를 연속 호출하면 간헐적으로
+        # 400을 반환한다 — 간격을 넓히고 페이지 단위 재시도를 2회로 늘린다.
+        "youthcenter": {
+            "http_timeout_seconds": 30.0,
+            "request_interval_seconds": 0.5,
+            "request_retry_count": 2.0,
+            "request_retry_delay_seconds": 3.0,
+        },
+        # 달력/상세 페이지가 무거워 기본 타임아웃으로는 간헐적으로 끊긴다.
+        "jobkorea": {"http_timeout_seconds": 20.0},
+        "saramin": {"http_timeout_seconds": 20.0},
+    }
+
     # 2단계(데이터 정제) — AI 구조화 추출/카테고리 분류/자격조건 변환/중복판정/품질게이트가
     # 전부 이 키로 Claude API를 직접 호출한다.
     anthropic_api_key: str = ""

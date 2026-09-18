@@ -17,12 +17,26 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
         def fetch_all(self) -> list[dict]:
             ...  # 전체 데이터 조회(가능한 경우) — 불가능하면 fetch_today와 동일하게 두고 docstring에 명시
 
-    if __name__ == "__main__":
-        MySiteCollector(...).run()             # 기본 mode="today"
+단독 실행은 각 collector 패키지의 `__main__.py`가 담당한다(저장소 전체 공통 규약 —
+`python -m src.collectors.<category>.<site>`). 그 파일은 소스명만 넘기고 실행 본문은
+`src/collectors/cli.py`의 `run_source_cli()`가 공통으로 갖는다:
 
-재시도: run()이 실패 시 self.retry_count회, self.retry_delay초 간격으로 자동 재시도한다(기본 3회/180초,
-main.py의 기존 RETRY_COUNT/RETRY_DELAY 관례를 그대로 재사용). 재시도를 모두 소진하면 마지막 예외를
-그대로 raise한다(swallow하지 않음 — docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
+    # src/collectors/<category>/mysite/__main__.py
+    from src.collectors.cli import run_source_cli
+
+    if __name__ == "__main__":
+        raise SystemExit(run_source_cli("mysite"))
+
+재시도: run()이 실패 시 self.retry_count회, self.retry_delay초 간격으로 자동 재시도한다. 두 값은
+`Settings.collector_run_retry_count`/`collector_run_retry_delay_seconds`(환경변수
+`COLLECTOR_RUN_RETRY_COUNT`/`COLLECTOR_RUN_RETRY_DELAY_SECONDS`, 기본 3회/180초)에서 읽으므로 운영 중
+코드 수정 없이 조정할 수 있다. 서브클래스가 같은 이름의 클래스 속성을 정의하면 그 값이 우선한다.
+재시도를 모두 소진하면 마지막 예외를 그대로 raise한다(swallow하지 않음 —
+docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
+
+HTTP 요청 자체의 헤더·타임아웃·요청 단위 재시도·요청 간격은 여기가 아니라
+`src/collectors/http.py`가 단일 출처로 관리한다. 서브클래스는 `httpx`를 직접 부르지 말고
+`src/collectors/http.py`의 `get()`/`post()`를 쓴다.
 
 저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/core/services/crawl_runner.py)를 통해
 MongoDB(raw_<source> + common_activities)에 적재하는 것이 유일한 정식 저장 경로다. 그 외에 로컬
@@ -47,14 +61,10 @@ import json
 import os
 import time
 from abc import ABC, abstractmethod
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 
+from src.collectors.constants import KST
 from src.shared.config import get_settings
-
-KST = timezone(timedelta(hours=9))
-
-DEFAULT_RETRY_COUNT = 3
-DEFAULT_RETRY_DELAY = 180  # 초 (3분) — main.py의 기존 관례와 동일
 
 
 class BaseCollector(ABC):
@@ -63,8 +73,16 @@ class BaseCollector(ABC):
     source: str = "unknown"  # 서브클래스가 반드시 override (로그 라벨 + res/ 경로 계산에 사용)
     result_namespace: str | None = None  # 같은 디렉터리의 collector끼리 결과 파일을 분리할 때 사용
 
-    retry_count: int = DEFAULT_RETRY_COUNT
-    retry_delay: int = DEFAULT_RETRY_DELAY
+    @property
+    def retry_count(self) -> int:
+        """수집 전체가 실패했을 때 다시 시도할 횟수(설정값). 서브클래스가 클래스 속성으로 같은 이름을
+        정의하면 그 값이 우선한다 — 테스트에서 대기 없이 돌릴 때 쓰는 통로다."""
+        return get_settings().collector_run_retry_count
+
+    @property
+    def retry_delay(self) -> int:
+        """위 재시도 사이 대기 시간(초, 설정값). `retry_count`와 같은 방식으로 override 가능."""
+        return get_settings().collector_run_retry_delay_seconds
 
     @abstractmethod
     def fetch_today(self) -> list[dict]:

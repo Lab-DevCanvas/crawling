@@ -8,7 +8,7 @@
     # info == {"period_status": "ongoing", "period_start": None, "period_end": "2026-09-10",
     #          "period_basis": "end_date", "raw_period_text": None}
 
-판정 기준(2026-08-19 확정, Ouroboros interview — Asia/Seoul 기준 오늘 날짜와 비교):
+판정 기준(Asia/Seoul 기준 오늘 날짜와 비교):
     - 종료일이 있고 오늘보다 과거          → EXPIRED  (저장 시 제외 대상 — 유일한 제외 사유)
     - 종료일이 있고 오늘 이상(당일 포함)    → ONGOING
     - 종료일은 없지만 시작일이 미래         → UPCOMING
@@ -17,15 +17,15 @@
 
 **보수적 원칙**: EXPIRED로 명확히 판정된 경우만 제외한다. ALWAYS_OPEN/UNKNOWN은 "언제 끝나는지 모른다"는
 뜻이지 "끝났다"는 뜻이 아니므로 항상 보존한다 — 오탈락(정상 데이터를 잘못 제외)이 오히려 더 위험하다는
-판단(사용자 확정, 2026-08-19).
+판단이다.
 
 ⚠️ 정합성 유지 규칙: 판정 기준이 바뀌면 이 docstring도 함께 갱신할 것(docs/coding-standards.md §6-1).
 """
 
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 
-KST = timezone(timedelta(hours=9))
+from src.collectors.constants import KST
 
 # "기간 없이 상시 운영"임을 나타내는 흔한 표현 — 이 중 하나라도 텍스트에 포함되면 always_open 힌트로 취급
 ALWAYS_OPEN_HINTS = ("상시", "수시", "연중", "예산 소진", "예산소진", "마감시까지", "채용시")

@@ -50,3 +50,15 @@
 - `src/core/ports/crawl_runner.py`(CrawlRunnerPort)와 `src/infra/crawl_runner.py`(MongoCrawlRunner)
   추가 — `CrawlJobService`가 MongoDB 핸들을 직접 들고 있던 것을 port 뒤로 숨겼다. `src/infra/`가
   더 이상 `repositories/` 하나만 담지 않게 되어 책임표 행도 `src/infra/` 기준으로 넓혔다.
+
+## 2026-09-18 — v1.2 collector 계층 트리 갱신, `sys.path` 규칙 교체
+
+`src/collectors/`에 `http.py`(공통 헤더·요청 정책), `constants.py`(고정 상수), `factory.py`
+(collector 조립), `cli.py`(단독 실행 공통 본문)가 생겼고, `job/saramin.py`·`job/jobkorea.py`가
+소스별 패키지(client/parser/classification/collector)로 분해되면서 각 collector 폴더에
+`__main__.py`가 추가됐다. 트리를 그에 맞게 갱신했다.
+
+"`sys.path` 규칙" 절은 "임포트·단독 실행 규칙"으로 교체했다 — collector를 `python -m
+src.collectors.<category>.<site>`로 실행하게 되면서 모듈 상단의 `sys.path.insert(...)`가 전부
+제거됐기 때문이다. 절대 임포트(`src.` 접두사) 규칙 자체는 그대로다. 배경은
+[`collector-integration.md`](./collector-integration.md) 같은 날짜 항목 참고.

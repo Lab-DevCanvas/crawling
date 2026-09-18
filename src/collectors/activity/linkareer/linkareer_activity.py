@@ -21,7 +21,7 @@ __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/activity/linkareer/linkareer_activity.py
+    python -m src.collectors.activity.linkareer
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -56,18 +56,16 @@ linkareer.py와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TO
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, today_kst
 
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 # sub_category → (목록 페이지 slug, activityTypeID) — 2026-08-24 실제 페이지 조사로 확인한 값.
 LIST_TARGETS = {
@@ -86,7 +84,7 @@ class LinkareerActivityCollector(BaseCollector):
 
     def _fetch_list_raw(self, slug: str) -> str:
         url = f"https://linkareer.com/list/{slug}"
-        resp = httpx.get(url, headers=HEADERS, timeout=15)
+        resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -134,7 +132,7 @@ class LinkareerActivityCollector(BaseCollector):
     def _fetch_detail_raw(self, activity_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=activity_id)
         try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
             resp.raise_for_status()
             return resp.text
         except httpx.HTTPError as e:
@@ -206,10 +204,3 @@ class LinkareerActivityCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 각 목록의 첫 화면만 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        LinkareerActivityCollector().run(mode="today")
-    except Exception as e:
-        print(f"[LinkareerActivity] 실패: {e}")

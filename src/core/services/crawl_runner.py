@@ -2,7 +2,9 @@
 collector 실행 + MongoDB 적재 재사용 로직 — `scripts/run_collectors.py`(cron 진입점)와
 `src/api`(수동 크롤링 트리거 API, `routers/crawl_jobs.py`)가 공유하는 단일 지점.
 
-역할/범위: "소스 하나를 어떻게 만들고 실행하고 저장하는지"는 이 파일에만 둔다. `scripts/
+역할/범위: "소스를 어떻게 실행하고 저장하는지"는 이 파일에만 둔다. "소스를 어떻게 만드는지"
+(=`build_collectors()`)는 collector 계층의 `src/collectors/factory.py`가 갖고 있고 여기서는 그대로
+다시 내보내기만 한다 — 소스 목록이 레지스트리와 두 벌로 갈라지지 않게 하기 위함이다. `scripts/
 run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당하는 얇은 CLI 래퍼로 남고,
 `src/api/services/crawl_job_service.py`는 같은 함수를 백그라운드 작업(BackgroundTasks)에서
 호출한다(docs/collector-integration.md "수동 크롤링 트리거" 절 참고).
@@ -19,59 +21,14 @@ run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당�
 
 from pymongo.database import Database
 
+from src.collectors.factory import build_collectors
 from src.core.services.normalize import normalize_item
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
-from src.shared.config import get_settings
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 
-
-def build_collectors() -> dict[str, object]:
-    """API 키가 필요 없는 collector는 그대로, 필요한 collector는 존재 여부 확인 후 조건부로 포함해
-    `{source: collector 인스턴스}` 맵을 만든다. `scripts/run_collectors.py`의 기존 `_build_collectors()`를
-    그대로 옮긴 것(동작 변경 없음) — 신규 collector 추가 시 여기 하나에만 등록하면 cron과 수동 트리거
-    API 양쪽에 자동으로 반영된다."""
-    from src.collectors.activity.allforyoung.allforyoung import AllforyoungCollector
-    from src.collectors.activity.campuspick.campuspick_activity import CampuspickActivityCollector
-    from src.collectors.activity.linkareer.linkareer_activity import LinkareerActivityCollector
-    from src.collectors.contest.allcon.allcon import AllconCollector
-    from src.collectors.contest.campuspick.campuspick import CampuspickCollector
-    from src.collectors.contest.data_go_kr.data_go_kr import DataGoKrCollector
-    from src.collectors.contest.linkareer.linkareer import LinkareerCollector
-    from src.collectors.government_policy.bokjiro.bokjiro import BokjiroCollector
-    from src.collectors.government_policy.youthcenter.youthcenter import YouthcenterCollector
-    from src.collectors.job.jobkorea import JobkoreaCollector
-    from src.collectors.job.saramin import SaraminCollector
-
-    collectors: list = [
-        LinkareerCollector(),
-        AllconCollector(),
-        CampuspickCollector(),
-        DataGoKrCollector(),
-        # 대외활동(공모전 제외) — common_activities에 category="activity"로 정규화 매핑됨(src/core/services/normalize.py).
-        LinkareerActivityCollector(),
-        CampuspickActivityCollector(),
-        AllforyoungCollector(),
-        SaraminCollector(),
-        JobkoreaCollector(),
-    ]
-
-    settings = get_settings()
-
-    bokjiro_key = settings.data_go_kr_service_key_decoding
-    if bokjiro_key:
-        collectors.append(BokjiroCollector(service_key=bokjiro_key))
-    else:
-        print("[crawl_runner] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음")
-
-    youthcenter_key = settings.youthcenter_api_key
-    if youthcenter_key:
-        collectors.append(YouthcenterCollector(api_key=youthcenter_key))
-    else:
-        print("[crawl_runner] SKIP youthcenter: YOUTHCENTER_API_KEY 없음")
-
-    return {c.source: c for c in collectors}
+__all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]
 
 
 def store_collector_result(db: Database, source: str, items: list[dict]) -> tuple[int, int]:

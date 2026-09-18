@@ -10,7 +10,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/contest/linkareer/linkareer.py
+    python -m src.collectors.contest.linkareer
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -51,19 +51,17 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 """
 
 import json
-import os
 import re
-import sys
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://linkareer.com/list/contest"
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 _ACTIVITIES_KEY_PREFIX = 'activities({"filterBy":{"activityTypeID":"3"'
 _NEXT_DATA_RE = re.compile(
@@ -75,7 +73,7 @@ class LinkareerCollector(BaseCollector):
     source = "linkareer"
 
     def _fetch_list_raw(self) -> str:
-        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -119,7 +117,7 @@ class LinkareerCollector(BaseCollector):
 
     def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        resp = httpx.get(url, headers=HEADERS, timeout=15)
+        resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -183,10 +181,3 @@ class LinkareerCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 첫 화면만 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        LinkareerCollector().run(mode="today")
-    except Exception as e:
-        print(f"[Linkareer] 실패: {e}")

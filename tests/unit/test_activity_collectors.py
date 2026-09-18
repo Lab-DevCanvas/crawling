@@ -4,7 +4,7 @@
 역할/범위: 실제 사이트에 네트워크 요청을 하지 않는다 — 각 collector의 `_fetch()`(사이트별 실제
 HTTP/파싱 로직)를 monkeypatch로 대체하고, `source` 값과 `fetch_today`/`fetch_all`/`run()`이
 BaseCollector 계약대로 동작하는지만 검증한다. 실제 파싱 로직(HTML/RSC 페이로드 구조)은 각 모듈을
-`python src/collectors/activity/.../<site>.py`로 직접 실행해 수동 검증하는 기존 방식을 유지한다
+`python -m src.collectors.activity.<site>`로 직접 실행해 수동 검증하는 기존 방식을 유지한다
 (docs/testing.md 원칙).
 """
 

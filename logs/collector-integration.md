@@ -35,7 +35,7 @@ e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적�
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 팀 공통 레이어
 컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
@@ -53,3 +53,36 @@ e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적�
 `Settings`가 `.env`를 직접 읽게 되면서 collector의 `__main__` 블록에서 `load_dotenv()` 호출이
 없어졌다. §1 예시 코드와 §3 체크리스트 8번(환경변수 추가 절차)을 실제 코드에 맞게 고쳤다.
 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.
+
+## 2026-09-18 — v2.0 collector 공통 인프라·패키지 분해·소스별 수집 흐름 반영
+
+collector 계층의 중복 상수를 통합하고 대형 collector를 분해한 작업에 맞춰 문서를 재편했다(버전
+1.x → 2.0 — 절 구성과 목적이 바뀌었다).
+
+**무엇이 바뀌었나(코드)**
+- `src/collectors/http.py`(브라우저 헤더 + 요청 정책)와 `src/collectors/constants.py`(KST, OpenAPI
+  페이지 크기·상한)를 신설했다. 9개 파일에 복사돼 있던 `HEADERS`, 각 `httpx` 호출에 박혀 있던
+  타임아웃 리터럴(15/20/30), 세 곳에 흩어져 있던 재시도 상수, 소스별 요청 간격(0.2/0.5),
+  `base.py`와 `period.py` 양쪽에 있던 `KST` 정의가 모두 한 곳으로 모였다.
+- 운영 중 조정할 값(재시도·타임아웃·간격)은 `Settings` 필드 7종으로 옮겼고, 소스마다 값이 다른
+  부분은 `collector_source_overrides`에 그대로 보존했다(동작 변경 없음).
+- `src/collectors/job/{jobkorea,saramin}.py`를 각각 패키지로 나눴다(client/parser/classification/
+  collector). 잡코리아 직무 코드 테이블 캐시는 모듈 전역 변수에서 `ClassificationTable` 인스턴스로
+  옮겼다.
+- `build_collectors()`를 `src/core/services/crawl_runner.py`에서 `src/collectors/factory.py`로 옮기고,
+  호출 시마다 `SOURCE_REGISTRY`와 키 집합이 일치하는지 검사하게 했다 — 소스 목록이 두 벌로
+  갈라지던 문제를 구조적으로 막는다.
+- 단독 실행 진입점을 `python -m src.collectors.<category>.<site>`로 통일했다(패키지마다 `__main__.py`,
+  실행 본문은 `src/collectors/cli.py` 공통). 모듈 상단의 `sys.path` 조작은 전부 제거했다.
+
+**무엇이 바뀌었나(문서)**
+- §2 "collector 계층 공통 인프라"를 신설했다 — 어떤 값이 어디에 사는지(고정값 vs 조정값), 실행 정책
+  설정값 표, 수집기가 지켜야 할 규칙.
+- §4 "소스별 수집 흐름"을 신설했다 — 소스 11종의 수집 방식(HTML 크롤/OpenAPI/공개 JSON API),
+  페이징 여부, 상세 조회 여부, 고유 ID 필드, 정규화 category를 한 표로 모으고, 기간 판정 시점이
+  소스마다 다른 이유(복지로·채용 2종)를 함께 적었다. 이전에는 각 collector 파일 docstring에만 있어
+  문서만으로는 파악할 수 없던 내용이다.
+- §5 체크리스트에 `__main__.py` 추가와 `factory.py` 등록 단계를 넣고, 등록을 빠뜨렸을 때 무엇이
+  실패로 알려주는지 명시했다.
+- §6 "큰 collector를 패키지로 나누는 기준"을 신설했다(분해 기준, 전역 캐시 금지, 순수 파싱 모듈이
+  네트워크 상수를 복사하지 않는 이유).

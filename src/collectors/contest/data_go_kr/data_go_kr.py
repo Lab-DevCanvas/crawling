@@ -7,7 +7,7 @@
 실행법:
     cd Project/crawling
     pip install -r requirements.txt
-    python src/collectors/contest/data_go_kr/data_go_kr.py
+    python -m src.collectors.contest.data_go_kr
 
 필요 환경변수: 없음(공개 페이지)
 
@@ -44,25 +44,22 @@
 }
 """
 
-import os
-import sys
 
-import httpx
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, parse_period_range_text, today_kst
 
 LIST_URL = "https://www.data.go.kr/suc/preliminaryRound.do"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 
 class DataGoKrCollector(BaseCollector):
     source = "data_go_kr"
 
     def _fetch_list_raw(self) -> str:
-        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -116,10 +113,3 @@ class DataGoKrCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 첫 화면 카드 전체를 반환."""
         return self._fetch()
-
-
-if __name__ == "__main__":
-    try:
-        DataGoKrCollector().run(mode="today")
-    except Exception as e:
-        print(f"[DataGoKr] 실패: {e}")
