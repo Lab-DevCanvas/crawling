@@ -17,7 +17,7 @@ CLI로 두는 이유는 앱을 띄우거나 크롤러를 돌리지 않고도 인
 (예: 배포 직후 헬스체크, 인덱스 드롭 사고 복구) 그 목적 하나만 하는 진입점이 필요하기 때문이다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/reindex_search.py
 
     (Infisical 사용 시)

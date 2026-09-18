@@ -11,7 +11,7 @@
 "collector를 어떻게 실행/저장하는지"에 대해 항상 같은 동작을 보장한다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/run_collectors.py
 
     (Infisical 사용 시)

@@ -5,7 +5,7 @@
 몫이다 — 배치 경로의 조립 지점이다(API 경로의 조립 지점은 `src/api/deps.py`).
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/run_refinement.py [source1 source2 ...]
 
 인자 없이 실행하면 `common_activities` 전체를 대상으로 한다. `ANTHROPIC_API_KEY`가 `.env`(또는
