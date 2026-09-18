@@ -1,23 +1,21 @@
 """
-REQ-DA-001(Opportunity 표준 스키마·저장) 완료조건 회귀 테스트.
+원문(raw) → 대표 공고(common) → 버전 이력 조회 경로 회귀 테스트.
 
-요구사항정의서 완료조건: "원문(raw)→대표 공고(common)→버전 관계를 조회할 수 있다." 이 저장소는
-이미 raw_<source>(원문, OpportunitySource에 대응) + raw_<source>_versions(버전 이력,
-OpportunityVersion에 대응) + common_activities(대표 공고, Opportunity에 대응)라는 세 엔터티를
-갖추고 있었다(RawRepository/ActivityRepository, REQ-F-013/028) — 이 테스트는 그 조회 경로가
-실제로 "원문 → 대표 공고 → 버전"으로 끊김 없이 이어지는지 end-to-end로 확인한다. 이 라운드에서
-새로 추가한 `ActivityRepository.find_by_opportunity_id_typed()`(raw→common 연결 지점)와
-`schema_version`/`processing_version`(처리 규칙 3, 필수 저장) 필드도 함께 검증한다.
+이 저장소는 raw_<source>(원문) + raw_<source>_versions(버전 이력) + common_activities(대표 공고)
+세 컬렉션으로 나뉘어 있다(RawRepository/ActivityRepository) — 이 테스트는 그 조회 경로가 실제로
+"원문 → 대표 공고 → 버전"으로 끊김 없이 이어지는지 end-to-end로 확인한다.
+`ActivityRepository.find_by_opportunity_id_typed()`(raw→common 연결 지점)와 매 upsert마다 필수로
+저장되는 `schema_version`/`processing_version` 필드도 함께 검증한다.
 """
 
 import mongomock
 
 from src.core.services.normalize import normalize_item
-from src.infra.repositories.activity_repository import (
+from src.core.types.persistence.schema_versions import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,
-    ActivityRepository,
 )
+from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 
 _SOURCE = "linkareer"
@@ -76,7 +74,7 @@ def test_raw_to_common_to_version_chain_is_traceable():
     # 재수집 시 common도 최신 내용으로 갱신됐는지 확인(raw/common이 동일 사이클로 함께 갱신됨)
     assert representative.title == _ITEM_V2["title"]
 
-    # ── REQ-DA-001 처리 규칙 3: schema_version/processing_version 필수 저장 ─────────
+    # ── schema_version/processing_version 필수 저장 ────────────────────────────
     assert representative.schema_version == CURRENT_SCHEMA_VERSION
     assert representative.processing_version == CURRENT_PROCESSING_VERSION
 

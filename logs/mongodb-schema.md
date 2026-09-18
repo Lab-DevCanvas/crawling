@@ -3,6 +3,54 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-18 — v1.0 ActivityRepository 분해 반영·문서 헤더 규격 도입
+
+`src/infra/repositories/activity_repository.py`(628줄)를 책임별로 쪼갠 리팩터를 문서에 반영하고,
+같은 기회에 이 문서를 저장소 자기완결 규칙에 맞게 정리했다. 세 갈래 작업이다.
+
+**1. 새 파일 구성 반영.** `ActivityRepository`는 이제 얇은 진입점이다 — upsert와 단건 조회, 공개
+상태 수동 지정만 직접 수행하고 나머지는 `activity_query_builder.py`(필터·키워드 쿼리 dict 조립,
+DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` — 목록·키워드·커서
+조회 실행) / `activity_dto_mapper.py`(`to_dto()`) / `activity_refinement_writer.py`
+(`ActivityRefinementWriter`의 `apply_*`) / `activity_merge_repository.py`
+(`ActivityMergeRepository`)에 위임한다. 문서의 "RawRepository / ActivityRepository" 절에 이
+위임 표를 추가하고, 키워드 검색 절·커서 설계 절·병합 절·코드 발췌 주석의 파일 경로를 실제 구현
+위치로 고쳤다. **호출자가 보는 계약은 하나도 바뀌지 않았다**는 점을 각 대목에 명시했다 — 공개
+메서드 이름·시그니처와 `src/core/ports/activity_repository.py`의 Protocol이 그대로이므로, 이
+문서가 `find_many()`/`merge_documents()` 같은 이름을 쓸 때 호출 방법은 예전과 동일하고 괄호 안
+경로만 "실제 구현이 어디 있는지"를 가리킨다. 문서를 읽는 사람이 파일이 늘어난 것을 계약 변경으로
+오해하지 않게 하려는 의도다.
+
+키워드 검색 필드 목록이 `src/core/types/persistence/keyword_search.py`의 단일 출처
+(`KEYWORD_SEARCH_FIELD_WEIGHTS`/`KEYWORD_SEARCH_FIELDS`)가 된 것도 인덱스 절에 적었다 — 텍스트
+인덱스 정의(`src/api/core/db.py`)와 정규식 폴백 쿼리(`activity_query_builder.build_regex_query()`)가
+둘 다 이 상수를 읽는다. 이전에는 양쪽이 각자 필드를 하드코딩하고 있어 "인덱스는 세 필드를
+색인하는데 폴백은 두 필드만 본다"는 조용한 불일치가 언제든 생길 수 있었다. 인덱스 표에서는 읽는
+사람 편의를 위해 필드를 계속 나열하되, 그 값이 표가 아니라 상수 파일에서 온다는 것을 표와 본문에
+함께 밝혔다. 같은 맥락으로 `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION`이
+`src/core/types/persistence/schema_versions.py`로 옮겨간 것과, 읽기 경로(`to_dto()`가 값 없는
+레거시 문서를 복원할 때 쓰는 기본값)도 같은 상수를 본다는 사실을 적었다 — 종전에는 읽기 경로가
+리터럴 `or 1`을 쓰고 있어서, 버전을 올리면 쓰기 경로만 따라 올라가는 버그가 있었다(이번 리팩터에서
+수정).
+
+**2. 저장소 밖 참조 제거.** 이 문서에는 요구사항 관리 티켓 코드, 저장소 밖 요구사항 문서·스프레드
+시트, 회차 번호가 붙은 인터뷰 참조가 34건 남아 있었다. 저장소만 clone한 사람이 코드와 문서만 보고
+이해할 수 있어야 한다는 원칙에 어긋나므로 전부 걷어냈다. 다만 **지우면서 내용을 잃지 않는 것**을
+원칙으로 삼아, 티켓 코드가 있던 자리를 저장소 안의 사실(필드명, 파일 경로, 동작 설명, 다른 절
+제목)로 다시 썼다. 티켓 코드를 제목으로 쓰던 세 절은 내용을 설명하는 제목으로 바꿨다 — "검색 인덱스
+— 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현", "원문·대표 공고·버전 3계층 — 추적 가능성과
+필수 필드 제약", "공개 검색·상세 API — 새 커서 검색 엔드포인트 + 기존 상세 API 재사용". 하위 절
+제목도 마찬가지로 "처리 규칙 N"/"완료조건 충족 방식" 같은 외부 문서의 번호 체계 대신 "인덱스
+목록", "삭제·취소·비노출 변경도 색인에 동일 반영", "이 설계가 보장하는 것", "검증 방식"처럼 내용을
+드러내는 제목으로 바꾸고, 그 절을 가리키던 본문 문구도 함께 고쳤다.
+`python -c "... external_refs.check_file(...)"` 검사는 이제 빈 리스트를 반환한다.
+
+**3. 문서 헤더 규격 도입.** 제목 바로 아래를 다른 문서(`docs/exceptions.md` 등)와 같은
+`> 버전: · 최종 갱신:` + `> 역할/범위:` 두 줄 형식으로 통일했다. 기존의 "**이 문서의 역할/범위**"
+문단과 "**최종 갱신**" 줄을 이 두 줄로 흡수했고, 범위 설명에 "그 위에 어떤 인덱스·검색 경로를
+두는지"를 덧붙였다 — 문서 절반이 검색 인덱스와 검색 API를 다루는데 기존 범위 문구는 컬렉션 구조와
+중복 방지 키만 언급하고 있었기 때문이다. 이 문서는 버전을 처음 부여하므로 1.0이다.
+
 ## 2026-09-17 — REQ-IF-001(기회 검색·상세 API) — 커서 검색 엔드포인트 추가, 상세 API는 기존 필드로 충족
 
 Phase 3 마지막 요구사항(선행 REQ-DA-001 → REQ-F-015, 둘 다 완료). REQ-F-015가 이미

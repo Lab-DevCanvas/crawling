@@ -1,12 +1,12 @@
 """
-REQ-F-015(검색 인덱스 생성·갱신) 테스트.
+검색 인덱스 생성·갱신 테스트.
 
 이 저장소는 별도 검색 엔진을 두지 않고 MongoDB 네이티브 인덱스(`$text` + 필터 필드 인덱스)를
 `common_activities`에 직접 건다(`src/api/core/db.py`의 `_ensure_search_indexes()`,
-`docs/mongodb-schema.md`의 REQ-F-015 절 참고). `mongomock`(이 저장소 테스트 전체가 쓰는 가짜
+`docs/mongodb-schema.md`의 검색 인덱스 절 참고). `mongomock`(이 저장소 테스트 전체가 쓰는 가짜
 드라이버, `docs/testing.md` 참고)은 `$text` 쿼리 연산자를 지원하지 않으므로(인덱스 "생성" 자체는
-지원), `ActivityRepository._find_many_with_keyword()`가 `$text` 실패 시 자동으로 전환하는 정규식
-폴백 경로를 통해 "키워드 검색이 기대한 매칭을 반환하는지"를 검증한다 — 실제 MongoDB(Atlas)에서는
+지원), `ActivitySearchRepository._find_many_with_keyword()`가 `$text` 실패 시 자동으로 전환하는
+정규식 폴백 경로를 통해 "키워드 검색이 기대한 매칭을 반환하는지"를 검증한다 — 실제 MongoDB(Atlas)에서는
 같은 호출이 `$text` 인덱스를 타므로 매칭 결과는 동일하되 더 빠르게(그리고 관련도 정렬까지) 동작한다.
 
 색인 "갱신"이 완료조건("공고 변경 후 10분 이내 색인이 갱신된다")을 만족하는지는 별도의 시간차
@@ -19,6 +19,11 @@ import mongomock
 import pytest
 
 from src.api.core.db import _ensure_search_indexes
+from src.core.types.persistence.keyword_search import (
+    KEYWORD_SEARCH_FIELD_WEIGHTS,
+    KEYWORD_SEARCH_FIELDS,
+)
+from src.infra.repositories.activity_query_builder import build_regex_query
 from src.infra.repositories.activity_repository import ActivityRepository
 
 _BASE = {
@@ -58,6 +63,23 @@ def test_ensure_search_indexes_creates_text_and_filter_indexes(db):
     assert "idx_regions" in info
     assert "idx_period_status" in info
     assert "idx_publish_status" in info
+
+
+def test_text_index_and_regex_fallback_look_at_the_same_field_set(db):
+    """인덱스 정의와 정규식 폴백이 같은 단일 출처(KEYWORD_SEARCH_FIELDS)를 본다는 것을 고정한다.
+
+    두 곳이 각자 필드를 하드코딩하면 "인덱스는 A/B/C를 색인하는데 폴백은 B/C만 본다" 같은 조용한
+    불일치가 생긴다 — 어느 한쪽만 필드를 늘리거나 줄이면 이 테스트가 깨진다.
+    """
+    _ensure_search_indexes(db)
+
+    index_key = dict(db["common_activities"].index_information()["idx_text_search"]["key"])
+    indexed_fields = tuple(field for field, kind in index_key.items() if kind == "text")
+    fallback_fields = tuple(next(iter(clause)) for clause in build_regex_query({}, "키워드")["$or"])
+
+    assert indexed_fields == KEYWORD_SEARCH_FIELDS
+    assert fallback_fields == KEYWORD_SEARCH_FIELDS
+    assert set(KEYWORD_SEARCH_FIELD_WEIGHTS) == set(KEYWORD_SEARCH_FIELDS)
 
 
 def test_ensure_search_indexes_is_idempotent(db):
@@ -125,8 +147,8 @@ def test_keyword_search_combines_with_category_filter(repo):
 
 
 def test_keyword_search_only_matches_published_documents_by_default(repo):
-    """REQ-F-014의 include_unpublished 전례와 동일하게, 검색도 publish_status=PUBLISHED(또는
-    필드 자체가 없는 레거시 문서)만 기본으로 대상 삼는다(REQ-F-015 입력 정의)."""
+    """목록 조회의 include_unpublished 규칙과 동일하게, 검색도 publish_status=PUBLISHED(또는
+    필드 자체가 없는 레거시 문서)만 기본으로 대상 삼는다."""
     repo.upsert_one(_activity(title="AI 공모전 A", source="linkareer", source_native_id="1", summary=None))
     hidden_id = repo.upsert_one(_activity(title="AI 공모전 B", source="linkareer", source_native_id="2", summary=None))
     repo.apply_publish_status("linkareer:2", publish_status="HIDDEN", quality_issues=[])

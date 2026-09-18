@@ -4,6 +4,22 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-18 — v1.2 `common_activities` repository 분해와 문서 계약 상수 파일 추가
+
+`src/infra/repositories/activity_repository.py` 한 파일이 하던 일을 책임별 파일로 나누면서 트리에
+`activity_query_builder.py`, `activity_search_repository.py`, `activity_dto_mapper.py`,
+`activity_refinement_writer.py`, `activity_merge_repository.py` 다섯 항목을 추가했다(진입점
+`activity_repository.py`는 "아래 모듈을 조합하는 유일한 진입점"으로 설명을 고쳤다).
+
+`src/core/types/persistence/`에는 `schema_versions.py`(스키마/처리 버전)와
+`keyword_search.py`(키워드 검색 대상 필드·가중치) 두 파일이 생겨 트리와 폴더 역할표에 반영했다 —
+두 값 모두 저장 기술과 무관한 문서 계약이고, 키워드 필드는 텍스트 인덱스 정의
+(`src/api/core/db.py`)와 검색 쿼리가 함께 읽어야 하므로 infra 밖에 둬야 했다.
+
+네이밍 규칙 표에는 "repository 부속 모듈은 `<domain>_<책임>.py`, 진입점은 `<domain>_repository.py`
+그대로" 행을 추가했다. 분해 배경과 레이어 규칙은 [`layer-responsibilities.md`](./layer-responsibilities.md)
+같은 날짜 항목 참고.
+
 ## 2026-09-18 — `src/api/presenters/`, `src/api/responses/`, `src/api/params/` 추가
 
 `src/api/routers/activities.py`에서 응답 변환·에러 응답 문서화·쿼리 파라미터 선언을 분리하면서 세

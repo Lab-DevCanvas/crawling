@@ -2,7 +2,9 @@
 ActivityRepository(src/infra/repositories/activity_repository.py) typed 조회 최소 테스트.
 
 upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계약을 통해 이미 검증하므로,
-여기서는 이번에 추가된 find_many_typed()/find_by_id_typed()(CommonActivity 변환)만 다룬다.
+여기서는 find_many_typed()/find_by_id_typed()(CommonActivity 변환)와 정제·병합 쓰기 경로를 다룬다.
+호출은 전부 `ActivityRepository`를 통해서만 한다 — 내부가 책임별 모듈로 나뉘어 있어도 호출자가
+보는 계약은 이 클래스 하나라는 것을 이 테스트가 함께 고정한다.
 """
 
 import mongomock
@@ -17,6 +19,7 @@ from src.core.types.persistence.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
+from src.infra.repositories import activity_dto_mapper, activity_repository
 from src.infra.repositories.activity_repository import ActivityRepository
 
 SAMPLE_ACTIVITY = {
@@ -53,7 +56,7 @@ def test_find_many_typed_returns_common_activity_dataclass(db):
 
 def test_opportunity_id_is_derived_from_source_and_native_id(db):
     """opportunity_id는 입력에 없어도 source+source_native_id로 서버가 계산해 채운다
-    (Opportunity Collector 요구사항정의서 0단계 기반계약 정렬, logs/opportunity-collector.md 참고)."""
+    (소스 무관 단일 안정 식별자 — src/core/types/persistence/common_activity.py 참고)."""
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
 
@@ -108,7 +111,7 @@ def test_also_available_on_round_trips_as_cross_source_ref(db):
 
 
 def test_refinement_fields_default_to_unset_before_any_refinement_batch_runs(db):
-    """REQ-F-008 정제 필드는 수집 시점엔 채워지지 않는다 — typed 조회 시 예외 없이 기본값
+    """정제 필드는 수집 시점엔 채워지지 않는다 — typed 조회 시 예외 없이 기본값
     (None/빈 리스트)으로 나와야 한다."""
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
@@ -461,7 +464,7 @@ def test_category_audit_fields_default_to_none_before_reclassification(db):
 
 
 def test_refinement_version_defaults_to_one_before_any_refinement(db):
-    """REQ-F-013 — refinement_version은 다른 정제 필드와 달리 기본값이 None이 아니라 1이다
+    """refinement_version은 다른 정제 필드와 달리 기본값이 None이 아니라 1이다
     (아직 채워진 적 없는 문서라도 doc.get()이 None을 돌려주면 dataclass의 default_factory가
     아니라 default=1이 정확히 적용돼야 한다 — regions/tags에서 겪었던 것과 같은 클래스의 버그를
     미리 막기 위한 회귀 테스트)."""
@@ -493,12 +496,13 @@ def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db
     assert repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1) is False
 
 
-# ── REQ-F-014(품질 게이트, publish_status) ──────────────────────────────
+# ── 품질 게이트(publish_status) ─────────────────────────────────────────
 
 
 def test_publish_status_and_quality_issues_default_before_any_gate_evaluation(db):
     """정제 배치가 아직 한 번도 안 돈 문서는 publish_status가 기본값 PUBLISHED, quality_issues는
-    빈 리스트여야 한다(PM 인터뷰 결정 — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다)."""
+    빈 리스트여야 한다("정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다 —
+    src/core/services/quality_gate.py 참고)."""
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
 
@@ -546,8 +550,8 @@ def test_review_required_activity_is_hidden_from_default_find_many(db):
 
 
 def test_legacy_document_missing_publish_status_field_is_not_hidden(db):
-    """이번 작업의 핵심 회귀 방지 지점: publish_status 필드 자체가 없는 레거시 문서(REQ-F-014
-    추가 이전에 저장됐거나, REQ-F-008 정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET
+    """핵심 회귀 방지 지점: publish_status 필드 자체가 없는 레거시 문서(이 필드가 생기기 전에
+    저장됐거나, 정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET
     /activities(=find_many, include_unpublished=False)에서 숨겨지면 안 된다."""
     repo = ActivityRepository(db)
     legacy_doc = dict(SAMPLE_ACTIVITY)
@@ -573,7 +577,7 @@ def test_hidden_activity_is_hidden_from_default_find_many_but_visible_with_inclu
     assert items_all[0].publish_status == "HIDDEN"
 
 
-# ── REQ-F-027(관리자 품질 검토 화면 — publish_status 직접 필터/수동 지정) ──────────
+# ── 관리자 품질 검토 화면(publish_status 직접 필터/수동 지정) ──────────────────
 
 
 def test_find_many_typed_filters_by_publish_status_directly(db):
@@ -595,8 +599,7 @@ def test_find_many_typed_filters_by_publish_status_directly(db):
 
 
 def test_find_many_typed_publish_status_filter_excludes_legacy_documents(db):
-    """publish_status를 직접 지정하는 필터는(REQ-F-014의 include_unpublished=False 기본 동작과
-    달리) publish_status 필드 자체가 없는 레거시 문서를 자동으로 끼워주지 않는다 — REVIEW_REQUIRED
+    """publish_status를 직접 지정하는 필터는(include_unpublished=False 기본 동작과 달리) publish_status 필드 자체가 없는 레거시 문서를 자동으로 끼워주지 않는다 — REVIEW_REQUIRED
     만 보고 싶다는 명시적 요청에 정보 없는 문서가 섞이면 안 되기 때문."""
     repo = ActivityRepository(db)
     legacy_doc = dict(SAMPLE_ACTIVITY)
@@ -648,3 +651,38 @@ def test_set_publish_status_returns_false_when_activity_id_is_not_a_valid_object
     updated = repo.set_publish_status("not-an-object-id", publish_status="HIDDEN")
 
     assert updated is False
+
+
+# ── 스키마/처리 버전 — 읽기·쓰기 두 경로가 같은 상수를 본다 ────────────────────
+
+
+def test_typed_read_fills_missing_versions_from_the_current_constants(db, monkeypatch):
+    """버전 필드가 없는 문서를 typed로 읽으면 리터럴 1이 아니라 현재 버전 상수로 채워져야 한다.
+
+    상수를 올렸는데 읽기 경로만 옛 값에 멈춰 있으면(하드코딩된 1) "이 문서가 몇 번째 구조
+    버전인가"라는 값 자체가 조용히 틀린 값으로 복원된다 — 상수를 바꾸면 복원값도 따라 바뀌는지
+    고정한다.
+    """
+    monkeypatch.setattr(activity_dto_mapper, "CURRENT_SCHEMA_VERSION", 7)
+    monkeypatch.setattr(activity_dto_mapper, "CURRENT_PROCESSING_VERSION", 9)
+    repo = ActivityRepository(db)
+    db.common_activities.insert_one(dict(SAMPLE_ACTIVITY))  # 버전 필드 없이 직접 insert(upsert 우회)
+
+    stored_id = str(db.common_activities.find_one({})["_id"])
+    dto = repo.find_by_id_typed(stored_id)
+
+    assert dto.schema_version == 7
+    assert dto.processing_version == 9
+
+
+def test_upsert_stamps_the_current_version_constants(db, monkeypatch):
+    """쓰기 경로도 같은 상수를 본다 — 상수를 올리면 이후 upsert되는 문서에 그 값이 찍힌다."""
+    monkeypatch.setattr(activity_repository, "CURRENT_SCHEMA_VERSION", 7)
+    monkeypatch.setattr(activity_repository, "CURRENT_PROCESSING_VERSION", 9)
+    repo = ActivityRepository(db)
+
+    repo.upsert_one(dict(SAMPLE_ACTIVITY))
+
+    stored = db.common_activities.find_one({})
+    assert stored["schema_version"] == 7
+    assert stored["processing_version"] == 9

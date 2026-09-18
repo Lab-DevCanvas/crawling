@@ -3,6 +3,22 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-18 — v1.2 repository를 책임별 부속 모듈로 나누는 규칙 추가
+
+`ActivityRepository`(628줄)가 필터 쿼리 조립·키워드 검색·커서 페이지네이션·DTO 변환·정제 결과
+쓰기·병합 그래프·버전 상수 소유를 한 파일에서 모두 하고 있었다. 이 파일을 책임별로 나누면서,
+같은 상황이 다른 컬렉션에서 반복될 때 따를 규칙을 문서에 명시했다.
+
+- 책임표에 **repository 부속 모듈**(`<domain>_<책임>.py`) 행을 추가했다. 진입점
+  `<domain>_repository.py`는 "한 컬렉션에 대한 유일한 진입점"이라는 점을 함께 명시했다 —
+  부속 모듈로 나눠도 서비스·정제 배치가 보는 메서드 이름·시그니처는 바뀌지 않는다(이번 분해에서
+  `src/core/ports/activity_repository.py`의 Protocol은 한 줄도 고치지 않았다).
+- "repository가 커지면 책임별 부속 모듈로 나눈다" 절을 새로 두고, `common_activities`의 여섯
+  파일 구성을 표로 남겼다. 쿼리 조립을 따로 떼는 이유(조회 경로가 늘 때 필터 규칙이 경로마다
+  복제되면 "목록에서는 숨겨지는 문서가 검색에서는 보이는" 불일치가 생긴다)와, 문서 구조 계약
+  상수는 부속 모듈이 아니라 `src/core/types/persistence/`에 두는 이유(인덱스 정의처럼 infra
+  밖에서도 같은 값을 읽어야 한다)도 함께 적었다.
+
 ## 2026-09-18 — v1.1 응답 분리 패턴을 라우터 전체로 확산, 규칙을 CI로 강제
 
 `activities.py`에만 적용돼 있던 presenter/responses/params 분리를 나머지 라우터 5개

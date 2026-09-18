@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -92,7 +92,8 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 | **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors/handlers.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의. repository는 **`src/core/ports/*.py`의 Protocol 타입**으로만 안다(구체 MongoDB 클래스는 모른다 — `architecture.md` 참고) | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법, `src/infra/repositories/*`의 구체 클래스 | `ActivityService.__init__(self, repository: ActivityRepositoryPort)`가 `MAX_PAGE_SIZE`를 강제 |
 | **port** | `src/core/ports/*.py` | service가 실제로 호출하는 repository 메서드의 시그니처(추상, `typing.Protocol`) | 구체 구현(MongoDB 등), 비즈니스 규칙 | `ActivityRepositoryPort.find_many()` |
-| **repository** | `src/infra/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
+| **repository** | `src/infra/repositories/<domain>_repository.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 한 컬렉션에 대한 **유일한 진입점**이고, 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
+| **repository 부속 모듈** | `src/infra/repositories/<domain>_<책임>.py` | 그 컬렉션 접근의 한 가지 책임만(쿼리 조립 / 조회 실행 / DTO 변환 / 정제 쓰기 / 병합 그래프). 호출자는 진입점 repository만 알고 이 모듈들은 모른다 | 다른 부속 모듈의 내부 사정, 비즈니스 규칙, HTTP | `activity_query_builder.build_filter_query()`, `activity_dto_mapper.to_dto()` |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
 | **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
 | **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors/handlers.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
@@ -120,6 +121,31 @@ repository는 예외 없이 전부 `src/infra/repositories/`에 둔다 — `scri
 모든 도메인을 적재하는 단일 진입점이라, "API 요청 처리 중에만 쓰인다"는 조건을 만족하는
 repository가 실질적으로 없기 때문이다. API 서버 전용으로만 쓰이는 조회(예: 집계/검색 전용 뷰)가
 실제로 생기면 그때 `src/api/repositories/`를 다시 둘지 논의한다.
+
+## repository가 커지면 책임별 부속 모듈로 나눈다(진입점 하나는 그대로)
+
+한 컬렉션에 대한 접근이 쿼리 조립·조회 실행·DTO 변환·정제 쓰기·병합 같은 여러 책임으로 불어나면,
+파일을 책임별로 나누되 **호출자가 보는 진입점은 `<domain>_repository.py` 하나로 유지한다**.
+진입점은 자기 몫의 쓰기·단건 조회만 직접 하고 나머지는 부속 모듈에 위임한다 — 서비스·정제 배치가
+쓰는 메서드 이름과 시그니처(`src/core/ports/`의 Protocol 포함)가 바뀌지 않으므로, 분해는 순수한
+내부 재배치가 된다.
+
+`common_activities`가 그 예다:
+
+| 파일 | 책임 |
+|---|---|
+| `activity_repository.py` | 진입점 — upsert, 단건 조회/삭제, 공개 상태 수동 지정, typed 조회 래퍼, 위임 |
+| `activity_query_builder.py` | 필터·키워드 쿼리 dict 조립(DB에 접근하지 않는 순수 함수라 Mongo 없이 검증 가능) |
+| `activity_search_repository.py` | 목록·키워드·커서 조회 실행(`$text` 실패 시 정규식 폴백) |
+| `activity_dto_mapper.py` | 문서 → `CommonActivity` 변환(중첩 dataclass 복원) |
+| `activity_refinement_writer.py` | 정제 결과 쓰기(`apply_*` 계열) |
+| `activity_merge_repository.py` | 병합/원복 그래프(연쇄 병합·사이클 방어) |
+
+쿼리 조립을 별도 파일로 떼는 이유는 조회 경로가 늘어날수록(오프셋 목록, 키워드 검색, 커서 검색)
+같은 필터 규칙이 경로마다 복제되기 쉬운데, 그 복제가 "목록에서는 숨겨지는 문서가 검색에서는
+보이는" 종류의 불일치로 이어지기 때문이다. 문서 구조 계약에 해당하는 상수(스키마 버전, 키워드
+검색 대상 필드)는 부속 모듈이 아니라 `src/core/types/persistence/`에 둔다 — 저장 기술과 무관하고,
+인덱스 정의(`src/api/core/db.py`)처럼 infra 밖에서도 같은 값을 읽어야 하기 때문이다.
 
 ## 새 컬렉션을 만들 때는 인덱스 필요성을 그 자리에서 검토한다
 
