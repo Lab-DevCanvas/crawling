@@ -201,7 +201,10 @@ class YouthcenterCollector(BaseCollector):
 
 
 if __name__ == "__main__":
-    collector = YouthcenterCollector(api_key=get_settings().youthcenter_api_key)
+    api_key = get_settings().youthcenter_api_key
+    if not api_key:
+        raise SystemExit("YOUTHCENTER_API_KEY가 비어 있다 — .env를 확인한다.")
+    collector = YouthcenterCollector(api_key=api_key)
     try:
         collector.run(mode="today")
     except Exception as e:

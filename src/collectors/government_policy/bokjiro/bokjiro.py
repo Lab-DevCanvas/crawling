@@ -233,7 +233,10 @@ class BokjiroCollector(BaseCollector):
 
 
 if __name__ == "__main__":
-    collector = BokjiroCollector(service_key=get_settings().data_go_kr_service_key_decoding)
+    service_key = get_settings().data_go_kr_service_key_decoding
+    if not service_key:
+        raise SystemExit("DATA_GO_KR_SERVICE_KEY_DECODING이 비어 있다 — .env를 확인한다.")
+    collector = BokjiroCollector(service_key=service_key)
     try:
         collector.run(mode="today")
     except Exception as e:
