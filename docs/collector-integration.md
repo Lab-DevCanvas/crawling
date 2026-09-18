@@ -256,12 +256,12 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
 5. `src/core/types/persistence/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고
    `RAW_DTO_MAP`(`src/core/types/persistence/raw/__init__.py`)에 등록한다(`mongodb-schema.md`
    "소스별 raw DTO" 참고).
-6. `src/collectors/registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 **반드시** 등록한다.
-   이 필드가 없으면 title+detail_url 해시로 자동 폴백하는데, 예외도 테스트 실패도 없이 조용히
-   일어나므로 "등록을 깜빡함"과 "그 사이트에 진짜 고유 ID가 없어서 의도적으로 해시를 씀"을 코드만
-   보고는 구분할 수 없다. 그 사이트에 정말 안정적인 고유 ID가 없는 경우에만 `None`으로 두고
-   **같은 파일의 `NATIVE_ID_FALLBACK_ALLOWLIST`에 이유와 함께 소스명을 추가**한다 — 추가하지 않으면
-   `tests/unit/test_raw_dto_registry.py`가 실패해 등록 누락을 바로 알려준다. `SOURCE_REGISTRY`가
+6. `src/collectors/registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 등록한다. dedup 키
+   규칙은 "원본에 안정적인 고유 ID가 있으면 그 필드를, 없으면 title+detail_url 내용 해시를 쓴다"이고,
+   내용 해시를 쓰는 소스는 `None`으로 두는 것에 더해 **같은 파일의 `CONTENT_HASH_DEDUP_SOURCES`에
+   이유와 함께 소스명을 적는 것까지가 규칙**이다 — 필드가 비어 있다는 사실만으로는 "원본에 ID가
+   없다"와 "등록을 빠뜨렸다"를 구분할 수 없기 때문이다. 적지 않으면
+   `tests/unit/test_raw_dto_registry.py`가 실패해 바로 알려준다. `SOURCE_REGISTRY`가
    native_id 필드·정규화 함수(4)·DTO(5)를 `SourceSpec` 하나로 묶어 자동 조립하므로 4~6단계만 각각
    등록하면 된다. DTO 등록(5)을 빠뜨리면 `src/collectors/registry.py` import 시점에 어떤 소스가
    빠졌는지 알려주는 `ValueError`가 난다.
@@ -308,10 +308,6 @@ src/collectors/job/saramin/   # client.py / parser.py / collector.py / __main__.
 **순수 파싱 모듈은 네트워크 상수를 복사하지 않는다.** `jobkorea/parser.py`의 `parse_day()`는
 상대 링크를 절대 URL로 만들 기준을 인자(`base_url`)로 받는다 — 엔드포인트 URL의 단일 출처는
 `client.py`이기 때문이다.
-
-**저장소 루트의 `main.py`는 레거시 진입점이다** — 실제 실행 경로는 `scripts/run_collectors.py`
-(→ `src/core/services/crawl_runner.py`)이고, `main.py`는 과거 출력 포맷(`res/results_YYYY-MM-DD.json`의
-`{"jobs": {...}}` 구조)이 필요한 경우에만 쓴다.
 
 **확장 후보(아직 미구현)**: 씽유(공모전 사이트라 "공모전 제외" 원칙과 겹쳐 범위에서 제외),
 드림스폰·더드림(장학금 — 별도 도메인으로 취급해 범위에서 제외). 필요해지면 §5 절차로 추가한다.

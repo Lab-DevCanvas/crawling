@@ -167,8 +167,7 @@
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
 ├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
-├── res/                            # 루트 main.py가 남기는 날짜별 결과 JSON(레거시 출력 경로)
-├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §6 참고)
+├── res/                            # COLLECTOR_SAVE_LOCAL_JSON=1일 때 collector가 남기는 날짜별 원본 JSON
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
 ├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
 ├── pyproject.toml                  # 도구 설정 단일 파일(ruff/pytest/coverage/mypy) — docs/ci-cd.md 참고
@@ -221,7 +220,7 @@
 
 collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
 실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 `src/` 아래 어떤 모듈도
-`sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`와 루트 `main.py`처럼 `python
+`sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`처럼 `python
 <파일경로>`로 직접 실행되는 스크립트에만 있다). 실행 본문은 각 패키지의
 `__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
 ([`collector-integration.md`](./collector-integration.md) §3). API 서버도 같은 이유로 저장소 루트에서
