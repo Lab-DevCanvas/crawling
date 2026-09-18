@@ -73,7 +73,7 @@ def ensure_indexes() -> None:
     삽입까지 방어한다(docs/mongodb-schema.md 참고).
 
     raw_<source> 컬렉션의 유니크 인덱스는 여기서 만들지 않는다 — RawRepository.__init__()이
-    인스턴스화 시점에 자체적으로 만든다(src/common/repositories/raw_repository.py).
+    인스턴스화 시점에 자체적으로 만든다(src/infra/repositories/raw_repository.py).
     """
     db = get_db()
     db["common_activities"].create_index(

@@ -501,8 +501,8 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
-| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
 | `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
@@ -530,17 +530,17 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
 | `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
-| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
+| `category` | `string` | 예 | 대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/scholarship/youth-policy/housing/startup-support(유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종('government-policy' 등) 문서가 섞여 있을 수 있다. |
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
 | `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1), REQ-F-010 |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `eligibility_classified_at` | `string` 또는 `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
 | `eligibility_confidence` | `number` 또는 `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |
 | `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | AI가 구조화한 자격조건 규칙(REQ-F-011) |
-| `embedding` | array of `number` 또는 `null` | 아니오 | 의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 라운드에서 채운다(src/common/dto/common_activity.py의 'embedding' 설명 참고). |
+| `embedding` | array of `number` 또는 `null` | 아니오 | 의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 라운드에서 채운다(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고). |
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
@@ -561,7 +561,7 @@ Update Policy Status
 | `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
 | `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전(REQ-F-013) |
 | `regions` | array of `string` | 아니오 | 표준 지역 코드 배열(REQ-F-009 — 시도 17개 + NATIONWIDE) |
-| `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). src/common/dto/common_activity.py의 'schema_version/processing_version' 설명 참고. |
+| `schema_version` | `integer` | 아니오 | 이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고. |
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
 | `status` | `string` 또는 `null` | 아니오 | OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축 |

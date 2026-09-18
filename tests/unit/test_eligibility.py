@@ -1,12 +1,12 @@
 """
-REQ-F-011(자격 구조화, src/common/refinement/eligibility.py) 테스트 — 해피/엣지 케이스.
+REQ-F-011(자격 구조화, src/core/services/eligibility.py) 테스트 — 해피/엣지 케이스.
 ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.common.refinement.ai_client import RefinementAIError, StructuredExtractionResult
-from src.common.refinement.eligibility import structure_eligibility
+from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.eligibility import structure_eligibility
 
 
 def _client_returning(data: dict) -> MagicMock:

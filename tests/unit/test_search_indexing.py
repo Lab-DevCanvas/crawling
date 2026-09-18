@@ -19,7 +19,7 @@ import mongomock
 import pytest
 
 from src.api.core.db import _ensure_search_indexes
-from src.common.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.activity_repository import ActivityRepository
 
 _BASE = {
     "category": "contest",

@@ -1,5 +1,5 @@
 """
-DashboardRepository(src/common/repositories/dashboard_repository.py) 최소 테스트.
+DashboardRepository(src/infra/repositories/dashboard_repository.py) 최소 테스트.
 
 역할/범위: SourceConfigRepository/RawRepository/ActivityRepository를 조합한 소스별 운영 상태
 집계(REQ-F-026)가 실제로 각 소스의 raw/common 건수, 마지막 수집 시각, 마지막 crawl job 상태를
@@ -11,10 +11,10 @@ from datetime import datetime, timedelta, timezone
 import mongomock
 import pytest
 
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.dashboard_repository import DashboardRepository
-from src.common.repositories.raw_repository import RawRepository
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.dashboard_repository import DashboardRepository
+from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 SAMPLE_SOURCE_CONFIG_FIELDS = {
     "name": "링커리어",

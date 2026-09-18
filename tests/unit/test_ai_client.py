@@ -1,5 +1,5 @@
 """
-RefinementAIClient(src/common/refinement/ai_client.py) 테스트 — REQ-SE-002(프롬프트 인젝션
+RefinementAIClient(src/core/services/ai_client.py) 테스트 — REQ-SE-002(프롬프트 인젝션
 방어)와 REQ-F-008 등이 공유하는 공통 래퍼. 실제 Claude API 없이 anthropic 클라이언트를 모킹해
 검증한다(ANTHROPIC_API_KEY가 아직 발급 전이라도 이 테스트만으로 코드 정확성을 검증할 수 있어야
 한다는 것이 이번 라운드 PM 지시).
@@ -12,7 +12,7 @@ import anthropic
 import pytest
 from anthropic.types import TextBlock, ToolUseBlock
 
-from src.common.refinement.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient, RefinementAIError
 
 
 def _fake_tool_use_response(*, tool_input: dict, model: str = "claude-haiku-4-5-20251001", stop_reason: str = "tool_use"):

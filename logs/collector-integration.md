@@ -31,3 +31,12 @@ e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적�
 `test_job_collectors.py`)를 새 기본값에 맞게 수정했다(저장 안 됨을 검증하는 케이스 +
 `COLLECTOR_SAVE_LOCAL_JSON=1` 옵트인 케이스로 분리). `pytest -q` 129개 전부 통과, `mypy src/`
 클린으로 재검증 완료.
+
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).

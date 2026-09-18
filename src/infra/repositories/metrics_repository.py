@@ -7,7 +7,7 @@ MetricsRepository — `common_activities` 컬렉션 전체를 대상으로 한 �
 상속하거나 재사용하지 않고 `db["common_activities"]`에 직접 접근하는 독립 구현이다 — 다른 에이전트가
 `ActivityRepository`를 동시에 변경 중이라 의존하면 충돌 위험이 있기 때문(REQ-F-029 작업 지시 참고).
 
-집계 대상 필드는 전부 `src/common/dto/common_activity.py`(CommonActivity)에 실제로 존재하는 필드다
+집계 대상 필드는 전부 `src/core/types/persistence/common_activity.py`(CommonActivity)에 실제로 존재하는 필드다
 (category/period_status/source/refinement_confidence/merged_into) — 아직 존재하지 않는
 `publish_status` 등은 다루지 않는다.
 """

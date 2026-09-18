@@ -1,5 +1,5 @@
 """
-2단계 정제 배치 CLI — `run_refinement_batch()`(src/common/refinement/refinement_runner.py)를
+2단계 정제 배치 CLI — `run_refinement_batch()`(src/core/services/refinement_runner.py)를
 호출해 콘솔에 결과를 출력하는 얇은 래퍼다(`scripts/run_collectors.py`와 동일한 원칙).
 
 실행법:
@@ -29,7 +29,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.api.core.db import get_db  # noqa: E402
-from src.common.refinement.refinement_runner import run_refinement_batch  # noqa: E402
+from src.core.services.refinement_runner import run_refinement_batch  # noqa: E402
 
 
 def main() -> None:

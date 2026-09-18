@@ -1,12 +1,12 @@
 """
-REQ-F-008(AI 구조화 필드 추출, src/common/refinement/structured_extraction.py) 테스트 —
+REQ-F-008(AI 구조화 필드 추출, src/core/services/structured_extraction.py) 테스트 —
 해피/엣지 케이스. ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.common.refinement.ai_client import RefinementAIError, StructuredExtractionResult
-from src.common.refinement.structured_extraction import extract_structured_fields
+from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.structured_extraction import extract_structured_fields
 
 _BOKJIRO_RAW_DOC = {
     "source": "bokjiro",
@@ -206,7 +206,7 @@ def test_real_api_failure_is_skipped_not_crashed():
 def test_uses_default_refinement_ai_client_when_none_given(monkeypatch):
     """client를 안 넘기면 RefinementAIClient()를 새로 만든다 — 실제 호출부(정제 배치 스크립트)가
     매번 client를 직접 만들 필요가 없게."""
-    from src.common.refinement import structured_extraction as module
+    from src.core.services import structured_extraction as module
 
     fake_client_instance = _client_returning(_full_happy_data())
     fake_ctor = MagicMock(return_value=fake_client_instance)

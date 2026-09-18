@@ -11,7 +11,7 @@
 
 정보성 점검(실패시켜도 워크플로 자체를 실패로 만들지 않음 — 로그로만 남긴다):
   4. 서로 다른 source인데 제목이 흡사한 문서가 있는지(교차 출처 의미적 중복 후보) — also_available_on
-     기반 자동 병합은 아직 미구현이므로(src/common/dto/common_activity.py 참고) 여기서는 "몇 건이나
+     기반 자동 병합은 아직 미구현이므로(src/core/types/persistence/common_activity.py 참고) 여기서는 "몇 건이나
      있는지 보고"만 한다.
 
 실행법:

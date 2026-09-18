@@ -13,11 +13,11 @@
 구조화 추출 → ...)에서 가장 먼저 필요한 두 가지를 만들었다 — 이후 모든 하위 작업(REQ-F-008~014)이
 이 위에 쌓인다.
 
-- `src/common/refinement/text_extraction.py`: raw 문서에서 자유 서술 필드만 뽑아 AI 입력용
+- `src/core/services/text_extraction.py`: raw 문서에서 자유 서술 필드만 뽑아 AI 입력용
   텍스트로 만드는 `extract_raw_text()`. 소스 11개별 화이트리스트 대신 "식별자/URL/타임스탬프/
   이미 파싱된 기간 필드" 공통 제외 규칙 하나를 전 소스에 적용하기로 결정 — 신규 필드 추가 시
   등록을 깜빡해 텍스트가 누락되는 사고를 막기 위함(엔지니어링 판단, PM 판단 불필요 영역).
-- `src/common/refinement/ai_client.py`: `RefinementAIClient` — 이후 모든 Claude API 호출이
+- `src/core/services/ai_client.py`: `RefinementAIClient` — 이후 모든 Claude API 호출이
   거치는 단일 통로. REQ-SE-002(프롬프트 인젝션 방어)를 seed 제약대로 "나중에 덧붙이지 않고
   처음부터" 구현: 원문을 `<UNTRUSTED_DOCUMENT>` 델리미터로 감싸고, `tool_choice`로 출력 스키마를
   강제해 인젝션이 출력 형식을 바꾸는 걸 API 레벨에서 차단.
@@ -51,20 +51,20 @@
 `logs/opportunity-collector.md` "2단계"의 두 번째·세 번째 배치. PM 지시대로 ANTHROPIC_API_KEY
 발급 전이라도(여전히 미발급) 코드/테스트 레벨까지 최대한 진행했다.
 
-- `src/common/refinement/structured_extraction.py`(신규): organization/application/
+- `src/core/services/structured_extraction.py`(신규): organization/application/
   eligibility_description/benefits/regions/tags/status를 추출하는 `extract_structured_fields()`.
   "근거 없는 확정 금지" 원칙을 `_evidence_completeness_cap()`으로 코드에 강제(evidence 없이
   값만 채우면 confidence를 0.4로 하향).
-- `src/common/refinement/normalization.py`(신규): `normalize_regions()`(시도 17개 + NATIONWIDE
+- `src/core/services/normalization.py`(신규): `normalize_regions()`(시도 17개 + NATIONWIDE
   자체 코드 — PM이 ISO/통계청 표준 대신 선택), `parse_krw_amount()`(benefits amount 원문에서
   KRW 숫자 추출). 자격조건 정규화는 REQ-F-011에 전부 위임하기로 PM이 결정(범위 안 겹치게).
   이 세 가지 판단 지점(지역 코드 체계/금액 정규화 범위/자격조건 정규화 범위)은 Path B 방식으로
   AskUserQuestion을 통해 PM에게 직접 확인해 해소했다(Ouroboros MCP는 이번에도 연결 실패).
-- `src/common/dto/common_activity.py`: `OrganizationInfo`/`ApplicationInfo`/`BenefitItem`
+- `src/core/types/persistence/common_activity.py`: `OrganizationInfo`/`ApplicationInfo`/`BenefitItem`
   dataclass 추가, `CommonActivity`에 organization/application/benefits/regions/tags/status/
   refinement_confidence/refined_at 필드 추가(전부 기본값 있음 — 0단계 교훈대로 레거시 문서
   500 방지). `src/api/schemas/activity.py`에 대응 pydantic 모델 + `ActivityRead` 필드 추가.
-- `src/common/repositories/activity_repository.py`: `apply_refinement()` 신규 메서드(정제 결과를
+- `src/infra/repositories/activity_repository.py`: `apply_refinement()` 신규 메서드(정제 결과를
   `opportunity_id` 기준으로 `$set`), `_to_dto()`가 중첩 dataclass(organization/application/
   benefits)와 리스트 필드(regions/tags)를 안전하게 복원하도록 확장.
 - `openapi.json`/`docs/api-reference.md` 재생성.
@@ -103,16 +103,16 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 같은 라운드에서 이어서 진행. 인터뷰 결정(기존 데이터도 일괄 재분류)을 실제로 실행할 수 있는
 코드까지 만들었다.
 
-- `src/common/refinement/categorization.py`(신규): `CATEGORY_CHOICES`(8종 — 공모전/대외활동/
+- `src/core/services/categorization.py`(신규): `CATEGORY_CHOICES`(8종 — 공모전/대외활동/
   채용/인턴/장학금/청년정책/주거/창업지원, 요구사항정의서에 이미 정의돼 있던 목록)와
   `classify_category()`. 기존 4종→8종은 규칙 매핑이 아니라 AI 분류(내용을 읽어야 정확한
   세부 카테고리를 알 수 있어서). `status`와 같은 이유로 evidence는 요구하지 않음.
 - `src/common/normalize.py`: bokjiro/youthcenter 수집 시점 기본값을 8종 목록에 없는
   `"government-policy"`에서 `"youth-policy"`(잠정값)로 변경 — 재분류 배치가 실제 카테고리로
   다시 채운다.
-- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `category_confidence`/
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `category_confidence`/
   `category_classified_at` 필드 추가(감사 기록). `ActivityRepository.apply_category()` 신규.
-- `src/common/refinement/refinement_runner.py`(신규) + `scripts/run_refinement.py`(신규):
+- `src/core/services/refinement_runner.py`(신규) + `scripts/run_refinement.py`(신규):
   `common_activities` 전체(또는 `--sources` 지정)를 순회하며 REQ-F-008/009/010을 한 번에
   적용하는 배치 실행기 — `scripts/run_collectors.py`와 동일하게 한 문서 실패가 배치 전체를
   멈추지 않는다(raw 문서 없음/텍스트 없음/파싱 실패 각각 개별 카운트).
@@ -145,21 +145,21 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 같은 라운드에서 이어서 진행. PM 결정대로 6종 조건 유형(age/region/education/employment/
 income/date)을 전부 지원한다.
 
-- `src/common/dto/common_activity.py`: `EligibilityCondition`/`EligibilityRuleGroup`/
+- `src/core/types/persistence/common_activity.py`: `EligibilityCondition`/`EligibilityRuleGroup`/
   `EligibilityRule` dataclass 추가. seed가 요구하는 AND/OR/NOT/BETWEEN/IN을 완전 재귀 트리
   대신 2단 구조(그룹 간 AND, 그룹 내부 OR, NOT은 `negate` 플래그)로 표현하기로 결정 — 엔지니어링
   판단(실제 자격조건 대부분이 얕은 depth라 표현력 대비 구현 단순성이 낫다고 판단, PM 판단 불필요
   영역). `CommonActivity`에 `eligibility_rule`/`eligibility_confidence`/`eligibility_classified_at`
   추가(전부 기본값 있음).
-- `src/common/refinement/eligibility.py`(신규): `structure_eligibility()`. 자동 판정 불가
+- `src/core/services/eligibility.py`(신규): `structure_eligibility()`. 자동 판정 불가
   조건("심사위원 재량" 등)은 규칙화하지 않고 `manual_checks`에 원문 그대로 남김 — 근거 없이
   규칙을 지어내지 않는다는 원칙. organization/application/benefits와 동일한 evidence
   완전성 검사로 confidence 상한(0.4)을 강제.
 - `src/api/schemas/activity.py`: 대응 pydantic 모델(`EligibilityCondition`/`EligibilityRuleGroup`/
   `EligibilityRule`) + `ActivityRead` 필드 추가.
-- `src/common/repositories/activity_repository.py`: `apply_eligibility_rule()` 신규(패턴은
+- `src/infra/repositories/activity_repository.py`: `apply_eligibility_rule()` 신규(패턴은
   `apply_refinement()`/`apply_category()`와 동일), `_to_dto()`가 중첩 규칙 트리를 복원하도록 확장.
-- `src/common/refinement/refinement_runner.py`: REQ-F-008 실행 직후 그 결과의
+- `src/core/services/refinement_runner.py`: REQ-F-008 실행 직후 그 결과의
   `eligibility_description`을 바로 `structure_eligibility()`에 넘겨 같은 배치 안에서 처리하도록
   확장(별도 저장 후 재조회 없이 그 자리에서 이어 처리) — `RefinementBatchSummary`에
   `eligibility_structured` 카운터 추가. `scripts/run_refinement.py` 출력에도 반영.
@@ -186,7 +186,7 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 같은 라운드에서 이어서 진행. PM 인터뷰 결정대로 완전 자동(유사도 임계값 이상 자동 병합) +
 관리자 원복 가능 구조를 함께 만들었다.
 
-- `src/common/refinement/dedup.py`(신규): `find_duplicate_candidates()`. 유사도 계산에
+- `src/core/services/dedup.py`(신규): `find_duplicate_candidates()`. 유사도 계산에
   Claude API를 쓰지 않고 표준 라이브러리 `difflib`로 결정론적 제목 유사도를 계산하기로 결정 —
   이 규모(~1,200건)에서 서로 다른 소스 쌍 전수 비교는 수십만 건이라 AI 호출로 처리하면
   비현실적(seed 인터뷰 #6의 "비용 상한 없음"은 문서당 1~2회 호출을 전제한 것이지 O(n²) 페어와이즈
@@ -196,18 +196,18 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
   흡수할 수 있게 함(3개 이상 소스에 올라온 활동 대응).
 - `src/api/core/config.py`: `dedup_similarity_threshold`(기본 0.85) 추가 — 다른 임계값들과
   같은 "보수적으로 시작" 원칙.
-- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `merged_into`/
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `merged_into`/
   `merge_confidence`/`merged_at` 추가(전부 기본값 있음). 병합은 필드를 실제로 합치지 않고
   포인터만 남기는 설계 — `also_available_on`(primary 쪽)과 `merged_into`(복제본 쪽)를 각각
   지우기만 하면 항상 원복 가능하다.
-- `src/common/repositories/activity_repository.py`: `merge_documents()`/`unmerge_document()`
+- `src/infra/repositories/activity_repository.py`: `merge_documents()`/`unmerge_document()`
   신규. `find_many()`/`find_many_typed()`에 `include_merged`(기본 `False`) 추가 — 병합된
   복제본은 기본적으로 조회에서 숨김.
 - `src/api/routers/activities.py`: `GET /activities`에 `include_merged` 쿼리 파라미터 추가
   (기존 소비자 동작 불변 — 기본값 False), `POST /activities/{activity_id}/unmerge` 신규
   (PM 인터뷰 결정 "관리자가 병합을 분리할 수 있는 구조"를 API로 노출). `ActivityService`에
   `unmerge_activity()`/`ActivityNotMergedError` 추가.
-- `src/common/refinement/refinement_runner.py`: per-document 루프가 끝난 뒤 REQ-F-012를 별도
+- `src/core/services/refinement_runner.py`: per-document 루프가 끝난 뒤 REQ-F-012를 별도
   단계로 실행 — `sources` 필터는 dedup 단계에 적용하지 않음(다른 소스와 비교해야 하는 작업이라
   좁혀 돌려도 항상 전체를 대상으로 판단해야 함). `RefinementBatchSummary`에 `merged` 카운터 추가.
 - `openapi.json`/`docs/api-reference.md`/SDK 재생성(13개 경로, 17개 SDK 함수 — `gen-sdk.mjs`
@@ -276,18 +276,18 @@ REQ-F-008 산출물에 실제로 체이닝되는지, 재실행 시 idempotent한
 같은 라운드에서 이어서 진행. 직전 통합 검증에서 REQ-F-013 스코프로 명시적으로 넘긴 "재실행 시
 raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으로 풀었다.
 
-- `src/common/refinement/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
+- `src/core/services/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
   마지막 정제와 같으면 세 AI 호출 전부 건너뜀), `build_signature()`(evidence/confidence를 뺀
   "실제 값"만 비교하는 서명 — 이전과 다를 때만 버전을 올림, seed 요구 "의미 있는 변경만 새
   버전으로"). 최초 정제(무→유)도 의미 있는 변경으로 쳐서 버전이 1(정제 전 기본값)→2로 오르는
   것으로 설계 — `refinement_version` 1은 "아직 정제 안 된 원본 상태"를 뜻한다는 해석.
-- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `refined_from_content_hash`
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `refined_from_content_hash`
   (기본 None)/`refinement_version`(기본 1, `None`이 아닌 정수 기본값이라 `_to_dto()`에서
   regions/tags 때와 같은 클래스의 버그를 미리 방지해 특별 처리 추가) 필드 추가.
-- `src/common/repositories/activity_repository.py`: `apply_refinement_version()` 신규 — 세
+- `src/infra/repositories/activity_repository.py`: `apply_refinement_version()` 신규 — 세
   하위 작업(추출/분류/자격구조화)이 각각 다른 시점에 끝나는 것과 무관하게, "이번 정제 사이클이
   끝났다"는 표시(해시+버전)를 한 곳에서 한 번에 남긴다.
-- `src/common/refinement/refinement_runner.py`: raw content_hash 비교로 스킵 여부를 먼저
+- `src/core/services/refinement_runner.py`: raw content_hash 비교로 스킵 여부를 먼저
   판단하고(`skipped_unchanged` 카운터 추가), 스킵 안 한 문서는 정제 전/후 서명을 비교해
   `refinement_version` 갱신 여부를 결정(`version_bumped` 카운터 추가). 카테고리 분류만 실패해도
   "이번에 이 raw 기준으로 시도는 했다"는 사실은 남도록 `apply_refinement_version()`은 개별
@@ -318,7 +318,7 @@ ANTHROPIC_API_KEY 발급 후 별도 필요.
   흔함) "의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험 — 순서 무관 컬렉션을 전부 `repr()`
   기준 정렬 후 비교하도록 수정, 기존 오도하는 테스트(순서가 다르면 서명도 달라야 한다고 잘못
   주장하던 테스트)를 정정하고 순서 무관성 회귀 테스트 3건 추가. (2)
-  `src/common/dto/common_activity.py`가 존재하지 않는 함수명 `_refinement_signature()`를
+  `src/core/types/persistence/common_activity.py`가 존재하지 않는 함수명 `_refinement_signature()`를
   언급하던 오타를 실제 함수명 `build_signature()`로 수정.
 
 `pytest -q`가 297건 → 303건(회귀 테스트 6건 추가)으로 늘었다. `mypy src/` 전부 통과(88개 파일).
@@ -332,16 +332,16 @@ ANTHROPIC_API_KEY 발급 후 별도 필요.
 
 PM 인터뷰로 이미 확정된 결정(2단계 인터뷰 #7·#8·#9)을 그대로 구현 — 재질문 없이 진행.
 
-- `src/common/refinement/quality_gate.py`(신규): `evaluate_quality(*, confidence, threshold,
+- `src/core/services/quality_gate.py`(신규): `evaluate_quality(*, confidence, threshold,
   no_text) -> QualityGateResult`. `no_text`를 최우선으로 검사해 `REVIEW_REQUIRED`, 그다음
   `confidence is None`(정제 자체를 아직 안 함)은 `PUBLISHED`, `confidence < threshold`면
   `REVIEW_REQUIRED`. `HIDDEN`은 자동으로 매기지 않는다(관리자 수동 지정용, REQ-F-027 몫). 임계값은
   새로 만들지 않고 기존 `Settings.refinement_confidence_threshold`(기본 0.75)를 그대로 재사용.
-- `src/common/dto/common_activity.py`/`src/api/schemas/activity.py`: `publish_status`(기본값
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `publish_status`(기본값
   `"PUBLISHED"`)/`quality_issues`(기본값 `[]`) 필드 추가. `refinement_version` 때와 같은 이유로
   `publish_status`도 `_to_dto()`에서 특별 처리 필요(기본값이 `None`이 아닌 문자열이라
   `doc.get()`의 `None` 결과를 그대로 못 씀) — `_SPECIAL_FIELDS`에 둘 다 추가.
-- `src/common/repositories/activity_repository.py`: `apply_publish_status()` 신규.
+- `src/infra/repositories/activity_repository.py`: `apply_publish_status()` 신규.
   `find_many()`/`find_many_typed()`에 `include_unpublished`(기본 `False`) 파라미터 추가 —
   기본값일 때 `{"$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}]}`
   쿼리로 REVIEW_REQUIRED/HIDDEN 문서를 숨긴다. **레거시 문서(publish_status 필드 자체가 없는
@@ -352,7 +352,7 @@ PM 인터뷰로 이미 확정된 결정(2단계 인터뷰 #7·#8·#9)을 그대�
   `include_unpublished` 쿼리 파라미터 추가(`include_merged`와 같은 패턴). **기존 API 소비자
   대상 동작 변경**임을 쿼리 파라미터 설명에 명시 — 정제 배치 실행 후 기본 목록의 노출 건수가
   줄어들 수 있음.
-- `src/common/refinement/refinement_runner.py`: REQ-F-008 처리 직후 `skipped_reason`에 따라
+- `src/core/services/refinement_runner.py`: REQ-F-008 처리 직후 `skipped_reason`에 따라
   품질 판단 여부를 가른다 — `None`(성공)/`"no_text"`일 때만 `evaluate_quality()` 호출,
   `"parse_error"`/`"api_error"`(재시도 가능한 일시적 실패)는 REQ-F-013의 "재시도 가능한 실패는
   판단을 보류한다" 원칙을 그대로 적용해 기존 `publish_status`를 안 건드림. `RefinementBatchSummary`에
@@ -375,7 +375,7 @@ API 계약 3건, 그 외 openapi 스키마 회귀 방지는 재생성으로 해�
 REQ-F-014가 "HIDDEN은 자동으로 안 매김 — 관리 화면 몫"이라고 남겨둔 부분을 API로 구현. 새
 UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 엔드포인트 두 개만 만들었다.
 
-- `src/common/repositories/activity_repository.py`: `find_many()`/`find_many_typed()`에
+- `src/infra/repositories/activity_repository.py`: `find_many()`/`find_many_typed()`에
   `publish_status` 필터 파라미터 추가(지정 시 `include_unpublished` 기반 `$or`/레거시 문서
   자동 포함 로직을 타지 않고 그 값으로 직접 필터링 — "REVIEW_REQUIRED만 정확히" 요구에
   "PUBLISHED 이외 전부"를 재사용하는 대신 새 필터를 추가하는 쪽을 택함). `set_publish_status
@@ -405,3 +405,12 @@ UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 �
 
 `pytest -q`가 351건 → 369건(리포지토리 단위 6건 + 서비스 단위 6건 + API 계약 6건, 그 외 openapi
 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부 통과(95개 파일).
+
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).

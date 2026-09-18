@@ -3,7 +3,7 @@ DashboardRepository — REQ-F-026 운영 대시보드 API(`GET /dashboard/source
 리포지토리.
 
 역할/범위: 이 클래스는 새 컬렉션을 소유하지 않는다 — `SourceConfigRepository`/`RawRepository`/
-`ActivityRepository`(전부 `src/common/repositories/`에 이미 있다)를 그대로 인스턴스화해 재사용하고,
+`ActivityRepository`(전부 `src/infra/repositories/`에 이미 있다)를 그대로 인스턴스화해 재사용하고,
 그 리포지토리들이 아직 제공하지 않는 두 가지 집계(raw 최신 수집 시각, 해당 소스가 포함된 가장 최근
 crawl job 상태)만 `crawl_jobs`/`raw_<source>` 컬렉션에 가벼운 직접 쿼리로 보충한다
 (docs/layer-responsibilities.md의 repository 위치 원칙 그대로 — API 서버 밖(scripts/)에서도
@@ -17,9 +17,9 @@ from datetime import datetime
 
 from pymongo.database import Database
 
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.raw_repository import RawRepository
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 
 class DashboardRepository:

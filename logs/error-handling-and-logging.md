@@ -142,3 +142,11 @@ passed)/`mypy src/`(96 files, clean, 새 파일 추가 없음 — 기존 파일�
 Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 원래 목록은
 `details.errors`로 이동)으로 바뀌었다 — 이 422 응답의 `detail`이 배열이라고 가정하고 파싱하던
 클라이언트는 깨진다.
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).

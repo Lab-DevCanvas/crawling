@@ -1,5 +1,5 @@
 """
-run_refinement_batch()(src/common/refinement/refinement_runner.py) 테스트 — mongomock +
+run_refinement_batch()(src/core/services/refinement_runner.py) 테스트 — mongomock +
 모킹된 RefinementAIClient로 raw+common 문서 전체 순회/부분 실패 허용을 검증한다.
 """
 
@@ -8,10 +8,10 @@ from unittest.mock import MagicMock
 import mongomock
 import pytest
 
-from src.common.refinement.ai_client import RefinementAIError, StructuredExtractionResult
-from src.common.refinement.refinement_runner import run_refinement_batch
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.raw_repository import RawRepository
+from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.refinement_runner import run_refinement_batch
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.raw_repository import RawRepository
 
 
 @pytest.fixture

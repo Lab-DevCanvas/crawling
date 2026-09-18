@@ -3,9 +3,12 @@
 > **이 문서의 역할/범위**: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
-> [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
+> [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다. service가
+> repository의 **구체 클래스가 아니라 추상 인터페이스**에 의존하도록 하는 `core/ports/` 패턴의
+> 설계 근거는 [`architecture.md`](./architecture.md)를 본다(이 문서는 "어느 레이어에 무엇을
+> 두는가"만 다루고, "왜 인터페이스로 분리하는가"는 그쪽이 단일 진실이다).
 >
-> **최종 갱신**: 2026-09-18
+> **최종 갱신**: 2026-09-18(core/ports/ 의존성 역전 패턴 반영)
 
 ## 레이어 흐름
 
@@ -22,7 +25,7 @@ HTTP 요청
 조립한다:
 
 ```python
-# src/api/deps.py
+# src/api/deps.py — 여기(조립 지점)만 구체 클래스(src/infra/repositories/*)를 안다
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
     return ActivityRepository(db)
 
@@ -30,7 +33,18 @@ def get_activity_service(
     repository: ActivityRepository = Depends(get_activity_repository),
 ) -> ActivityService:
     return ActivityService(repository)
+
+# src/api/services/activity_service.py — 서비스 자신은 Port(추상 인터페이스)만 안다
+class ActivityService:
+    def __init__(self, repository: ActivityRepositoryPort):
+        self._repository = repository
 ```
+
+`deps.py`는 여전히 구체 클래스를 import/생성하는 **유일한 지점**이다 — `ActivityRepository`가
+`ActivityRepositoryPort`의 메서드 시그니처를 구조적으로 만족하므로(`typing.Protocol`, 명시적 상속
+불필요) `get_activity_service()`가 넘기는 인스턴스가 그대로 타입 체크를 통과한다. 런타임 동작은
+전혀 바뀌지 않는다 — mypy가 서비스 코드를 구체 클래스가 아니라 추상 계약에 대해 검사하게 되는
+것만 바뀐다(`architecture.md` "Port 패턴" 절 참고).
 
 ## 하드 규칙: 라우터 파일에 pydantic 모델을 인라인으로 정의하지 않는다
 
@@ -48,8 +62,9 @@ def get_activity_service(
 | 레이어 | 위치 | 아는 것 | 모르는 것(= import 금지) | 실제 예시 |
 |---|---|---|---|---|
 | **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
-| **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의 | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법 | `ActivityService.list_activities()`가 `MAX_PAGE_SIZE`를 강제 |
-| **repository** | `src/common/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제 | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
+| **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의. repository는 **`src/core/ports/*.py`의 Protocol 타입**으로만 안다(구체 MongoDB 클래스는 모른다 — `architecture.md` 참고) | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법, `src/infra/repositories/*`의 구체 클래스 | `ActivityService.__init__(self, repository: ActivityRepositoryPort)`가 `MAX_PAGE_SIZE`를 강제 |
+| **port** | `src/core/ports/*.py` | service가 실제로 호출하는 repository 메서드의 시그니처(추상, `typing.Protocol`) | 구체 구현(MongoDB 등), 비즈니스 규칙 | `ActivityRepositoryPort.find_many()` |
+| **repository** | `src/infra/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
 | **core** | `src/api/core/*.py` | 설정(`config.py`), DB 연결(`db.py`), 로깅(`logging.py`) | 특정 도메인(activity 등)의 비즈니스 로직 | `get_settings()`, `get_db()` |
 
@@ -63,14 +78,14 @@ def get_activity_service(
 - **라우터 비대화 방지**: 라우터에 `if/else` 비즈니스 로직이 쌓이기 시작하면 service로 옮긴다 —
   라우터 함수 하나가 파싱 3~5줄 + 서비스 호출 1줄 + 예외 변환 2~3줄을 넘어가면 신호로 본다.
 
-## repository는 전부 `src/common/repositories/`에 둔다(`src/api/repositories/`는 없음)
+## repository는 전부 `src/infra/repositories/`에 둔다(`src/api/repositories/`는 없음)
 
-`ActivityRepository`와 `RawRepository`는 둘 다 `src/common/repositories/`에 있다 — FastAPI 요청
+`ActivityRepository`와 `RawRepository`는 둘 다 `src/infra/repositories/`에 있다 — FastAPI 요청
 처리 중에만 쓰이는 게 아니라 `scripts/run_collectors.py`(API 서버와 무관하게 단독 실행)도 같은
 클래스로 upsert하기 때문이다. `src/api/`는 "FastAPI 서버 계층"으로 범위가 고정돼 있으므로
 (`directory-structure.md` 참고) scripts가 `src.api`를 import하면 계층 경계가 흐려진다.
 
-repository는 예외 없이 전부 `src/common/repositories/`에 둔다 — `scripts/run_collectors.py`가
+repository는 예외 없이 전부 `src/infra/repositories/`에 둔다 — `scripts/run_collectors.py`가
 모든 도메인을 적재하는 단일 진입점이라, "API 요청 처리 중에만 쓰인다"는 조건을 만족하는
 repository가 실질적으로 없기 때문이다. API 서버 전용으로만 쓰이는 조회(예: 집계/검색 전용 뷰)가
 실제로 생기면 그때 `src/api/repositories/`를 다시 둘지 논의한다.
@@ -86,7 +101,7 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 
-같은 패턴을 반복한다 — `schemas/job.py`, `src/common/repositories/job_repository.py`,
+같은 패턴을 반복한다 — `schemas/job.py`, `src/infra/repositories/job_repository.py`,
 `services/job_service.py`, `routers/jobs.py`, 그리고 `deps.py`에 provider 함수 추가. 기존
 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다).

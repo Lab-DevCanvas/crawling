@@ -42,15 +42,15 @@ from dataclasses import dataclass, field
 from pymongo.database import Database
 
 from src.api.core.config import get_settings
-from src.common.refinement.ai_client import RefinementAIClient
-from src.common.refinement.categorization import classify_category
-from src.common.refinement.dedup import find_duplicate_candidates
-from src.common.refinement.eligibility import structure_eligibility
-from src.common.refinement.quality_gate import PUBLISHED, evaluate_quality
-from src.common.refinement.structured_extraction import extract_structured_fields
-from src.common.refinement.versioning import build_signature, should_skip_refinement
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.raw_repository import RawRepository
+from src.core.services.ai_client import RefinementAIClient
+from src.core.services.categorization import classify_category
+from src.core.services.dedup import find_duplicate_candidates
+from src.core.services.eligibility import structure_eligibility
+from src.core.services.quality_gate import PUBLISHED, evaluate_quality
+from src.core.services.structured_extraction import extract_structured_fields
+from src.core.services.versioning import build_signature, should_skip_refinement
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.raw_repository import RawRepository
 
 # 현재 규모(약 1,200건, 2026-09 기준)에서는 페이지네이션 없이 한 번에 전부 처리해도 문제없다 —
 # 규모가 커지면 이 상수를 낮추고 find_many_typed()의 skip/limit로 나눠 돌리는 방식으로 바꾼다.

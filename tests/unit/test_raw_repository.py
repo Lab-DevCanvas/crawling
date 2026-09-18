@@ -1,5 +1,5 @@
 """
-RawRepository(src/common/repositories/raw_repository.py) 최소 테스트 — mongomock으로 실제 Mongo
+RawRepository(src/infra/repositories/raw_repository.py) 최소 테스트 — mongomock으로 실제 Mongo
 없이 검증한다. 역할/범위: (1) source_native_id 기준 dedup(중복 upsert 시 문서 하나만 남는지),
 (2) RAW_ID_FIELDS에 등록된 필드로 native_id를 뽑는지, (3) 등록 안 된 소스는 해시 폴백을 쓰는지.
 """
@@ -7,8 +7,8 @@ RawRepository(src/common/repositories/raw_repository.py) 최소 테스트 — mo
 import mongomock
 import pytest
 
-from src.common.dto.raw import BokjiroRaw
-from src.common.repositories.raw_repository import RawRepository
+from src.core.types.persistence.raw import BokjiroRaw
+from src.infra.repositories.raw_repository import RawRepository
 
 
 @pytest.fixture

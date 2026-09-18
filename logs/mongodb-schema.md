@@ -216,7 +216,7 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 
 2단계(데이터 정제) REQ-F-012(교차 출처 자동 병합) 구현 후 정합성 점검 중 발견: 이 문서의
 `also_available_on` 절이 "이번 라운드에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
-있었다 — REQ-F-012가 실제로 그 매칭 알고리즘(`src/common/refinement/dedup.py`)을 구현한
+있었다 — REQ-F-012가 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
 지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
 예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
 0단계 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 REQ-F-010
@@ -224,3 +224,12 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 `CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
 정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로
 겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(REQ-F-007~012 전체 이력).
+
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).

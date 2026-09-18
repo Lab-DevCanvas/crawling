@@ -11,3 +11,12 @@
 정책 상태, raw/common 건수, 마지막 수집 시각, 마지막 crawl job 상태를 한 번에 반환한다. 새 컬렉션은
 만들지 않았고(기존 컬렉션 조합), 기존 리포지토리 파일은 건드리지 않았다(`DashboardRepository`가
 그 클래스들을 인스턴스화해 재사용).
+
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).

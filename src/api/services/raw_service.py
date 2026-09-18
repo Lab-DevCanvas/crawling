@@ -1,7 +1,7 @@
 """
 RawService — `/raw/{source}` 조회·삭제 API의 비즈니스 로직 계층.
 
-역할/범위: RawRepository(src/common/repositories/raw_repository.py)의 typed 조회 결과(dataclass)를
+역할/범위: RawRepository(src/infra/repositories/raw_repository.py)의 typed 조회 결과(dataclass)를
 API 응답용 dict로 변환하고 페이지네이션 상한을 강제한다. source 값 자체의 유효성은 라우터의
 RawSource Enum 경로 파라미터가 먼저 걸러내므로(routers/raw.py) 여기서는 다루지 않는다. 생성/수정
 API는 없다(raw는 collector 전용 쓰기 경로) — 삭제만 수동 개입 지점으로 제공한다.
@@ -10,7 +10,7 @@ API는 없다(raw는 collector 전용 쓰기 경로) — 삭제만 수동 개입
 from dataclasses import asdict
 
 from src.api.errors import NotFoundError
-from src.common.repositories.raw_repository import RawRepository
+from src.core.ports.raw_repository import RawRepositoryPort
 
 MAX_PAGE_SIZE = 100
 
@@ -43,7 +43,7 @@ class RawItemVersionNotFoundError(NotFoundError):
 
 
 class RawService:
-    def __init__(self, repository: RawRepository):
+    def __init__(self, repository: RawRepositoryPort):
         self._repository = repository
 
     def list_items(self, *, page: int, page_size: int) -> tuple[list[dict], int]:

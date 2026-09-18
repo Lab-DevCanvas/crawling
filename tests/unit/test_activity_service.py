@@ -15,7 +15,7 @@ from src.api.services.activity_service import (
     ActivityService,
     InvalidPublishStatusError,
 )
-from src.common.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.activity_repository import ActivityRepository
 
 SAMPLE_ACTIVITY = {
     "title": "테스트 공모전",

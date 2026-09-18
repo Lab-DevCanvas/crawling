@@ -1,7 +1,7 @@
-# 데이터 정제 파이프라인 (2단계) — `src/common/refinement/`
+# 데이터 정제 파이프라인 (2단계) — `src/core/services/`
 
 > **이 문서의 역할/범위**: 요구사항정의서 2단계(REQ-F-007~014, REQ-SE-002)를 구현하는
-> `src/common/refinement/` 패키지가 지금 무엇을 갖추고 있는지를 다룬다. 아직 구현되지 않은
+> `src/core/services/` 패키지가 지금 무엇을 갖추고 있는지를 다룬다. 아직 구현되지 않은
 > 하위 작업은 "아직 구현되지 않음" 절에 명시한다 — 계획 자체(요구사항 매핑, 인터뷰로 해소한
 > 판단 지점)는 `logs/opportunity-collector.md` "2단계"를 본다.
 >
@@ -22,7 +22,7 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
 있으므로(`docs/collector-integration.md` — collector가 BeautifulSoup으로 이미 파싱), 여기서
 "추출"은 HTML 파싱이 아니라 다음을 뜻한다:
 
-1. `RAW_DTO_MAP`(`src/common/dto/raw/__init__.py`)에 등록된 dataclass의 필드 선언 순서를 따라
+1. `RAW_DTO_MAP`(`src/core/types/persistence/raw/__init__.py`)에 등록된 dataclass의 필드 선언 순서를 따라
    순회한다 — 등록 안 된 신규 소스는 raw 문서의 키 순서로 폴백한다.
 2. 자유 서술이 아닌 필드(식별자/URL/타임스탬프/이미 파싱된 기간 필드)는 공통 규칙 하나로
    전 소스에 동일하게 제외한다 — 소스 11개마다 개별 화이트리스트를 유지하지 않는다.
@@ -119,7 +119,7 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
 - **규칙 트리 표현**: seed가 요구하는 AND/OR/NOT/BETWEEN/IN을 완전한 재귀 트리 대신 2단 구조로
   표현한다 — `EligibilityRule.groups`는 서로 AND, 각 `EligibilityRuleGroup.conditions`는 서로
   OR. `NOT`은 `EligibilityCondition.negate` 플래그, `BETWEEN`/`IN`/`EQ`는 `operator`로 표현한다
-  (3종 전부 `src/common/refinement/eligibility.py`의 `_OPERATORS`가 유일 진실).
+  (3종 전부 `src/core/services/eligibility.py`의 `_OPERATORS`가 유일 진실).
   실제 자격조건 대부분이 이 얕은 depth로 충분히 표현되면서, 완전 재귀 트리보다 스키마/구현이
   단순하다는 엔지니어링 판단. **알려진 한계**: AND-of-OR(CNF)만 표현 가능해 "(대학생이면서
   학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은 OR-of-AND(DNF, "이중 트랙") 자격조건은 정확히
@@ -160,7 +160,7 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
   활동이 3개 이상 소스에 올라온 경우도 이 방식으로 자연스럽게 처리됨).
 - **병합은 필드를 합치지 않고 포인터만 남긴다**: `CommonActivity.merged_into`(REQ-F-012)를
   본다 — `ActivityRepository.merge_documents()`/`unmerge_document()`, 그리고
-  `src/common/dto/common_activity.py`의 "merged_into/merge_confidence/merged_at" 절 참고.
+  `src/core/types/persistence/common_activity.py`의 "merged_into/merge_confidence/merged_at" 절 참고.
 - `GET /activities`는 기본적으로 병합된(흡수된) 문서를 숨긴다 — `include_merged=true` 파라미터로
   전체를 볼 수 있다(운영자용). `POST /activities/{activity_id}/unmerge`로 병합을 원복한다.
 

@@ -39,8 +39,8 @@ cron이든 다른 방식이든, 같은 날 같은 소스를 "오늘자 데이터
 문서가 추가로 쌓이지 않는다.** 이는 스케줄러가 무엇이든 상관없이 기존 upsert 구조가 보장하는
 동작이다:
 
-- `RawRepository.upsert_one()`(`src/common/repositories/raw_repository.py`)과
-  `ActivityRepository.upsert_one()`(`src/common/repositories/activity_repository.py`)이 각각
+- `RawRepository.upsert_one()`(`src/infra/repositories/raw_repository.py`)과
+  `ActivityRepository.upsert_one()`(`src/infra/repositories/activity_repository.py`)이 각각
   `source_native_id` / `(source, source_native_id)` 키로 `find_one_and_update(..., upsert=True)`를
   수행한다 — 같은 키의 문서가 이미 있으면 그 문서를 갱신할 뿐 새 문서를 만들지 않는다(`last_seen_at`만
   최신 시각으로 갱신됨).

@@ -3,10 +3,10 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 
 역할/범위: collector가 반환한 원본 아이템을 MongoDB에 upsert/조회하는 쿼리는 이 클래스 안에서만
 작성한다. `scripts/run_collectors.py`는 메서드 시그니처(파이썬 값 in/out)만 알면 되고 pymongo
-쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/common/repositories/activity_repository.py`)와
+쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/infra/repositories/activity_repository.py`)와
 동일한 레이어 분리 원칙을 raw 저장에도 적용한다.
 
-`src/common/repositories/`에 두는 이유는 `docs/layer-responsibilities.md` "repository 위치" 절
+`src/infra/repositories/`에 두는 이유는 `docs/layer-responsibilities.md` "repository 위치" 절
 참고 — API 서버뿐 아니라 `scripts/run_collectors.py`도 쓰기 때문이다.
 
 중복 방지: 컬렉션이 이미 source별로 나뉘어 있으므로 컬렉션 안에서는 source_native_id 단일 필드만

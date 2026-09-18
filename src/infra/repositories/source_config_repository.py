@@ -2,7 +2,7 @@
 SourceConfigRepository — `source_configs` 컬렉션에 대한 유일한 데이터 접근 지점.
 
 역할/범위: MongoDB 쿼리는 이 파일 안에서만 작성한다(다른 repository와 동일한 레이어 분리 원칙,
-docs/layer-responsibilities.md 참고). `src/common/repositories/`에 두는 이유도 동일하다 —
+docs/layer-responsibilities.md 참고). `src/infra/repositories/`에 두는 이유도 동일하다 —
 `src/common/crawl_runner.py`가 API 서버 없이도 이 클래스로 조회해야 하기 때문
 (RawRepository/ActivityRepository와 같은 판단 기준).
 
@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from pymongo.database import Database
 
-from src.common.dto.source_config import SourceConfig
+from src.core.types.persistence.source_config import SourceConfig
 
 
 class SourceConfigRepository:

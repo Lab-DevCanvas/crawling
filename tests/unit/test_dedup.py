@@ -1,11 +1,11 @@
 """
-REQ-F-012(교차 출처 중복 제거, src/common/refinement/dedup.py) 테스트 — 해피/엣지 케이스.
+REQ-F-012(교차 출처 중복 제거, src/core/services/dedup.py) 테스트 — 해피/엣지 케이스.
 """
 
 from datetime import datetime, timezone
 
-from src.common.dto.common_activity import CommonActivity, OrganizationInfo
-from src.common.refinement.dedup import find_duplicate_candidates, title_similarity
+from src.core.types.persistence.common_activity import CommonActivity, OrganizationInfo
+from src.core.services.dedup import find_duplicate_candidates, title_similarity
 
 _NOW = datetime.now(timezone.utc)
 

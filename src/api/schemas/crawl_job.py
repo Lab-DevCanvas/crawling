@@ -2,7 +2,7 @@
 `/crawl-jobs` 수동 크롤링 트리거 API의 Pydantic 스키마.
 
 역할/범위: 요청/응답 바디의 유효성 검사·직렬화만 담당한다. 작업 문서 구조 자체(status 값 종류,
-result/error 형태)는 `src/common/repositories/crawl_job_repository.py`가 실제로 채우는 필드를 그대로
+result/error 형태)는 `src/infra/repositories/crawl_job_repository.py`가 실제로 채우는 필드를 그대로
 따른다 — 별도 dataclass로 이중 정의하지 않는다(작업 이력은 raw/common처럼 여러 소스가 공유하는
 장기 스키마가 아니라 API 자체의 운영 데이터라 raw DTO 패턴을 적용할 필요가 적다고 판단).
 """

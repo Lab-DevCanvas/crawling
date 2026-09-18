@@ -1,7 +1,7 @@
 # `docs/metrics.md` — 서비스 지표(KPI) 측정 API
 
 > **이 문서의 역할/범위**: REQ-F-029(서비스 지표 측정)로 추가된 `/metrics` 라우터의 목적과
-> 엔드포인트를 설명한다. 실제 구현은 `src/common/repositories/metrics_repository.py`(집계
+> 엔드포인트를 설명한다. 실제 구현은 `src/infra/repositories/metrics_repository.py`(집계
 > 쿼리) → `src/api/services/metrics_service.py`(응답 조립) → `src/api/routers/metrics.py`(HTTP
 > 계약)로 이어진다 — 레이어 분리 원칙은 `docs/layer-responsibilities.md` 참고.
 >
@@ -33,7 +33,7 @@
 ```
 
 - `by_category`/`by_period_status`/`by_source`: 각 필드 값별 문서 수(`CommonActivity`의
-  `category`/`period_status`/`source` 필드 기준, `src/common/dto/common_activity.py`). 값이
+  `category`/`period_status`/`source` 필드 기준, `src/core/types/persistence/common_activity.py`). 값이
   null인 문서는 제외한다.
 - `refinement_coverage`: REQ-F-008~013(2단계 데이터 정제) 진행률. `refinement_confidence`가
   채워진 문서(`refined`)와 아직 정제되지 않은 문서(`not_yet_refined`)로 나눈다.

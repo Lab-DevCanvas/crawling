@@ -141,7 +141,7 @@ pytest -q                            # test_openapi_spec.py가 다시 통과하�
 메커니즘과 무관하다 — `openapi.json`/`docs/api-reference.md`는 "서버를 띄우지 않고도, 그리고 git
 diff로도" 볼 수 있는 커밋된 스냅샷이라는 점이 다르다. `docs/api-reference.md`는
 `scripts/gen_api_docs.py`가 `openapi.json`만 읽어 생성하는 파일이라 손으로 고치지 않는다(파일 상단에
-"자동 생성" 경고 포함, `src/common/generated/raw_source_enum.py`와 동일한 관례).
+"자동 생성" 경고 포함, `src/shared/generated/raw_source_enum.py`와 동일한 관례).
 
 ## CI — GitHub Actions
 

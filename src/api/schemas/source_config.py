@@ -2,7 +2,7 @@
 `/source-configs` 소스 운영 관리 API의 Pydantic 스키마.
 
 역할/범위: 요청/응답 바디의 유효성 검사·직렬화만 담당한다. 문서 구조 자체의 유일 진실은
-`src/common/dto/source_config.py`의 `SourceConfig` dataclass다 — 필드를 추가/삭제할 때는
+`src/core/types/persistence/source_config.py`의 `SourceConfig` dataclass다 — 필드를 추가/삭제할 때는
 두 파일을 같은 작업에서 함께 고친다(ActivityBase/CommonActivity와 동일한 관례,
 tests/unit/test_source_config_dto.py가 필드명 집합 정합성을 자동 검증한다).
 """
@@ -11,7 +11,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from src.common.dto.source_config import COLLECTION_TYPES, POLICY_STATUSES
+from src.core.types.persistence.source_config import COLLECTION_TYPES, POLICY_STATUSES
 
 
 class SourceConfigCreate(BaseModel):

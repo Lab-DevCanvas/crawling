@@ -1,8 +1,8 @@
 """
-REQ-F-007(텍스트 추출, src/common/refinement/text_extraction.py) 테스트 — 해피/엣지 케이스.
+REQ-F-007(텍스트 추출, src/core/services/text_extraction.py) 테스트 — 해피/엣지 케이스.
 """
 
-from src.common.refinement.text_extraction import extract_raw_text
+from src.core.services.text_extraction import extract_raw_text
 
 
 def test_extracts_free_text_fields_in_dataclass_order_for_bokjiro():

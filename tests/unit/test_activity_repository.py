@@ -1,5 +1,5 @@
 """
-ActivityRepository(src/common/repositories/activity_repository.py) typed 조회 최소 테스트.
+ActivityRepository(src/infra/repositories/activity_repository.py) typed 조회 최소 테스트.
 
 upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계약을 통해 이미 검증하므로,
 여기서는 이번에 추가된 find_many_typed()/find_by_id_typed()(CommonActivity 변환)만 다룬다.
@@ -8,7 +8,7 @@ upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계�
 import mongomock
 import pytest
 
-from src.common.dto.common_activity import (
+from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
     CommonActivity,
@@ -17,7 +17,7 @@ from src.common.dto.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
-from src.common.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.activity_repository import ActivityRepository
 
 SAMPLE_ACTIVITY = {
     "title": "테스트 공모전",

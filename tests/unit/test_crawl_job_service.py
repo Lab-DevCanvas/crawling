@@ -20,7 +20,7 @@ from src.api.services.crawl_job_service import (
     CrawlJobService,
     UnknownCrawlSourceError,
 )
-from src.common.repositories.crawl_job_repository import CrawlJobRepository
+from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 
 
 @pytest.fixture

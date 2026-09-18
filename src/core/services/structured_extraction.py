@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.common.dto.common_activity import ApplicationInfo, BenefitItem, OrganizationInfo
-from src.common.refinement.ai_client import RefinementAIClient, RefinementAIError
-from src.common.refinement.normalization import normalize_regions, parse_krw_amount
-from src.common.refinement.text_extraction import extract_raw_text
+from src.core.types.persistence.common_activity import ApplicationInfo, BenefitItem, OrganizationInfo
+from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.normalization import normalize_regions, parse_krw_amount
+from src.core.services.text_extraction import extract_raw_text
 
 _TOOL_NAME = "extract_refined_fields"
 
@@ -174,7 +174,7 @@ def _safe_application(data: dict) -> ApplicationInfo | None:
 
 def _safe_benefits(data: dict) -> list[BenefitItem]:
     # amount_krw는 모델에게 계산시키지 않는다 — 산술은 결정론적 코드가 하는 게 안전하고 재현
-    # 가능하다(REQ-F-009, src/common/refinement/normalization.py 참고). amount 원문은 그대로 둔다.
+    # 가능하다(REQ-F-009, src/core/services/normalization.py 참고). amount 원문은 그대로 둔다.
     benefits = []
     for b in data.get("benefits") or []:
         if not isinstance(b, dict):

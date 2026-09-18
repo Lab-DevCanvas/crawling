@@ -1,5 +1,5 @@
 """
-CrawlJobRepository(src/common/repositories/crawl_job_repository.py) 최소 테스트 — mongomock으로
+CrawlJobRepository(src/infra/repositories/crawl_job_repository.py) 최소 테스트 — mongomock으로
 검증한다. 역할/범위: 생성 시 "pending" 상태로 시작하는지, running/completed/failed 상태 전이가
 필요한 필드(started_at/finished_at/result/error)를 올바르게 채우는지 확인한다.
 """
@@ -7,7 +7,7 @@ CrawlJobRepository(src/common/repositories/crawl_job_repository.py) 최소 테�
 import mongomock
 import pytest
 
-from src.common.repositories.crawl_job_repository import CrawlJobRepository
+from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 
 
 @pytest.fixture

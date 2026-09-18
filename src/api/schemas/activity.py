@@ -2,7 +2,7 @@
 공통 활동(Activity) Pydantic 스키마 — MongoDB `common_activities` 컬렉션의 API 계약.
 
 역할/범위: FastAPI 요청/응답 바디의 유효성 검사와 직렬화만 담당한다. `common_activities` 문서
-구조 자체의 유일 진실은 `src/common/dto/common_activity.py`의 `CommonActivity` dataclass다 —
+구조 자체의 유일 진실은 `src/core/types/persistence/common_activity.py`의 `CommonActivity` dataclass다 —
 여기 정의된 필드 목록이 그 dataclass와 어긋나지 않는지는
 `tests/unit/test_common_activity_dto.py`가 자동 검증한다. 필드를 추가/삭제할 때는 두 파일을
 같은 작업에서 함께 고친다.
@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 
 class CrossSourceRef(BaseModel):
-    """같은 활동을 볼 수 있는 다른 출처 하나 — `src/common/dto/common_activity.py`의
+    """같은 활동을 볼 수 있는 다른 출처 하나 — `src/core/types/persistence/common_activity.py`의
     `CrossSourceRef` dataclass와 동일한 필드(매칭/중복 판정 로직은 REQ-F-012로 구현됨, 그 파일의
     `also_available_on` 설명 참고)."""
 
@@ -24,14 +24,14 @@ class CrossSourceRef(BaseModel):
 
 
 class OrganizationInfo(BaseModel):
-    """`src/common/dto/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+    """`src/core/types/persistence/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008)."""
 
     name: str | None = Field(default=None, description="주관기관명")
     evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
 
 
 class ApplicationInfo(BaseModel):
-    """`src/common/dto/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008)."""
+    """`src/core/types/persistence/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드(REQ-F-008)."""
 
     start_date: str | None = Field(default=None, description="지원 시작일(ISO), 불확실하면 None")
     deadline: str | None = Field(default=None, description="지원 마감일(ISO), 불확실하면 None")
@@ -40,7 +40,7 @@ class ApplicationInfo(BaseModel):
 
 
 class BenefitItem(BaseModel):
-    """`src/common/dto/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드
+    """`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드
     (REQ-F-008 추출 + REQ-F-009가 채우는 `amount_krw`)."""
 
     type: str | None = Field(default=None, description="혜택 종류(예: '상금', '수료증')")
@@ -50,7 +50,7 @@ class BenefitItem(BaseModel):
 
 
 class EligibilityCondition(BaseModel):
-    """`src/common/dto/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011)."""
+    """`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드(REQ-F-011)."""
 
     field: str = Field(..., description="age | region | education | employment | income | date")
     operator: str = Field(..., description="IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값)")
@@ -60,14 +60,14 @@ class EligibilityCondition(BaseModel):
 
 
 class EligibilityRuleGroup(BaseModel):
-    """`src/common/dto/common_activity.py`의 `EligibilityRuleGroup` dataclass와 동일한 필드 —
+    """`src/core/types/persistence/common_activity.py`의 `EligibilityRuleGroup` dataclass와 동일한 필드 —
     그룹 내부 conditions는 OR, 그룹 간은 AND(REQ-F-011)."""
 
     conditions: list[EligibilityCondition]
 
 
 class EligibilityRule(BaseModel):
-    """`src/common/dto/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드(REQ-F-011)."""
+    """`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드(REQ-F-011)."""
 
     groups: list[EligibilityRuleGroup] = Field(default_factory=list)
     manual_checks: list[str] = Field(default_factory=list, description="자동 판정 불가 조건의 원문 서술")
@@ -84,7 +84,7 @@ class ActivityBase(BaseModel):
         description=(
             "대분류 — REQ-F-010(2단계) 8종 체계로 전환 중: contest/activity/job/internship/"
             "scholarship/youth-policy/housing/startup-support(유일 진실은 "
-            "src/common/refinement/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종"
+            "src/core/services/categorization.py의 CATEGORY_CHOICES). 과도기에는 아직 4종"
             "('government-policy' 등) 문서가 섞여 있을 수 있다."
         ),
     )
@@ -101,8 +101,8 @@ class ActivityBase(BaseModel):
         default_factory=list,
         description=(
             "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드, REQ-F-012). "
-            "src/common/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 "
-            "판정해 흡수하는 쪽(primary) 문서에 채운다 — src/common/dto/common_activity.py의 "
+            "src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 "
+            "판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 "
             "also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다."
         ),
     )
@@ -130,7 +130,7 @@ class ActivityRead(ActivityBase):
     first_collected_at: datetime = Field(..., description="이 문서가 최초로 저장된 시각(UTC)")
     last_seen_at: datetime = Field(..., description="가장 최근 수집에서 이 문서가 갱신된 시각(UTC)")
 
-    # 2단계(REQ-F-008) 정제 필드 — src/common/dto/common_activity.py의 CommonActivity 클래스
+    # 2단계(REQ-F-008) 정제 필드 — src/core/types/persistence/common_activity.py의 CommonActivity 클래스
     # docstring 참고. opportunity_id와 같은 이유로 ActivityBase가 아니라 여기에만 있다.
     organization: OrganizationInfo | None = Field(default=None, description="AI가 추출한 주관기관 정보")
     application: ApplicationInfo | None = Field(default=None, description="AI가 추출한 지원 정보")
@@ -169,7 +169,7 @@ class ActivityRead(ActivityBase):
         default=1,
         description=(
             "이 문서가 CommonActivity의 몇 번째 구조 버전으로 저장됐는지(REQ-DA-001). "
-            "src/common/dto/common_activity.py의 'schema_version/processing_version' 설명 참고."
+            "src/core/types/persistence/common_activity.py의 'schema_version/processing_version' 설명 참고."
         ),
     )
     processing_version: int = Field(
@@ -184,7 +184,7 @@ class ActivityRead(ActivityBase):
         description=(
             "의미 검색용 임베딩 벡터(REQ-F-015) — 이번 라운드는 값을 채우지 않는 예약 필드로 항상 "
             "null이다. 실제 임베딩 생성은 API 호출 비용이 드는 제품/예산 결정이라 PM 승인 후 별도 "
-            "라운드에서 채운다(src/common/dto/common_activity.py의 'embedding' 설명 참고)."
+            "라운드에서 채운다(src/core/types/persistence/common_activity.py의 'embedding' 설명 참고)."
         ),
     )
 

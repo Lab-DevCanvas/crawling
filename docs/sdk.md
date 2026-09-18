@@ -133,13 +133,13 @@ try {
      `ActivityRepository`/`RawRepository`의 upsert 로직과 DB 유니크 인덱스가 실제로 작동하는지 실측
 - 정보성 점검(실패시키지 않음, 로그만 남김): 제목이 같은데 `source`가 다른 문서 그룹을 찾아 보고한다.
   **의미적 교차출처 중복(같은 실제 활동이 여러 source로 중복 노출되는 문제)의 자동 병합 로직은 이
-  저장소에 아직 구현돼 있지 않다** — `also_available_on`(`src/common/dto/common_activity.py`)은
+  저장소에 아직 구현돼 있지 않다** — `also_available_on`(`src/core/types/persistence/common_activity.py`)은
   항상 빈 배열이며, 이번 작업 범위는 "이 사실을 검증·문서화"까지다. 병합 알고리즘 자체의 설계/구현은
   별도 작업으로 남아 있다.
 
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 
-- 교차 출처 의미적 중복은 REQ-F-012로 자동 병합이 구현돼 있다(`src/common/refinement/dedup.py`,
+- 교차 출처 의미적 중복은 REQ-F-012로 자동 병합이 구현돼 있다(`src/core/services/dedup.py`,
   `docs/mongodb-schema.md` "교차 출처 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.
