@@ -2,7 +2,8 @@
 SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 
 역할/범위: 신규 collector를 추가할 때 예전에는 `RAW_ID_FIELDS`(raw_repository.py),
-`SOURCE_NORMALIZERS`(normalize.py), `RAW_DTO_MAP`(dto/raw/__init__.py) 세 곳에 각각 등록해야 했다
+`SOURCE_NORMALIZERS`(`src/core/services/collection/schema_mapping.py`), `RAW_DTO_MAP`
+(`src/core/types/persistence/raw/__init__.py`) 세 곳에 각각 등록해야 한다
 — 한 곳을 빠뜨려도 예외 없이 조용히 기능이 누락되는 문제가 있었다(`logs/migration.md` 아키텍처
 감사 이력 참고). 이 파일이 그 세 가지(원본 고유 ID 필드, 정규화 함수, raw dataclass)를
 `SourceSpec` 하나로 묶어 `SOURCE_REGISTRY`에 등록하는 단일 지점이다.

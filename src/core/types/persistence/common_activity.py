@@ -113,10 +113,11 @@ Opportunity 표준 스키마·저장 규칙의 "updated_at, schema_version, proc
   (필드 집합이 호환되지 않게 바뀌면 이 값을 올린다 — 지금까지는 필드 추가만 있었고 항상 하위호환
   기본값을 뒀으므로 1에서 아직 오르지 않았다). 마이그레이션 스크립트가 "이 문서가 구버전 구조라
   변환이 필요한지"를 이 값 하나로 판단할 수 있게 하기 위함.
-- `processing_version`: 이 문서를 만든 **수집·정규화 파이프라인**(`normalize.py`의
-  `normalize_item()`)의 버전. `refinement_version`(정제 배치의 결과 버전)과는 다른
-  축이다 — `processing_version`은 0단계 수집·정규화 로직 자체가 바뀌었을 때(예: 정규화 매핑
-  규칙 변경) 이 문서가 그 변경 이전/이후 어느 로직으로 만들어졌는지 구분하는 용도다.
+- `processing_version`: 이 문서를 만든 **수집·정규화 파이프라인**
+  (`src/core/services/collection/schema_mapping.py`의 `normalize_item()`)의 버전.
+  `refinement_version`(정제 배치의 결과 버전)과는 다른 축이다 — 0단계 수집·정규화 로직
+  자체가 바뀌었을 때(예: 정규화 매핑 규칙 변경) 이 문서가 그 변경 이전/이후 어느 로직으로
+  만들어졌는지 구분하는 용도다.
 
 두 값의 현재 값은 같은 폴더의 `schema_versions.py`가 `CURRENT_SCHEMA_VERSION`/
 `CURRENT_PROCESSING_VERSION` 상수로 들고 있고, 쓰기 경로인
@@ -237,7 +238,7 @@ class CommonActivity:
     # 카테고리(2단계 AI 분류) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
     # 8종 전체 목록/전환 배경은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES 참고
     # (그 파일이 유일 진실 — 여기서 값 목록을 다시 나열하지 않는다). 재수집 시점 기본값은
-    # normalize.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
+    # collection/schema_mapping.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
     # 함께 ActivityRepository.apply_category()가 덮어쓴다.
     category: str
     detail_url: str | None  # 원본 상세 페이지 URL

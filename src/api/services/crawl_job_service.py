@@ -53,7 +53,7 @@ class CrawlJobService:
         """BackgroundTasks가 호출하는 실제 실행부. 백그라운드 태스크에서 발생한 예외는 호출자(HTTP
         클라이언트)에게 전달될 방법이 없으므로, 여기서는 예외를 삼키지 않는 다른 계층과 달리
         의도적으로 잡아 작업 문서에 "failed"/error로 기록한다(docs/error-handling-and-logging.md
-        "크롤링 작업(crawl_jobs) 백그라운드 실행" 절 참고)."""
+        §2-2-1 참고)."""
         job = self._repository.find_by_id(job_id)
         if job is None:
             return

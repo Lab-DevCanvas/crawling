@@ -33,7 +33,7 @@ def store_collector_result(
 ) -> tuple[int, int]:
     """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재하고
     (raw건수, common건수)를 반환한다. 네트워크 호출(collector.run()) 없이 이 저장 로직만
-    테스트할 수 있게 분리해둔 것(tests/unit/test_run_collectors.py 참고)."""
+    테스트할 수 있게 분리해둔 것(tests/unit/test_crawl_runner.py 참고)."""
     raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
     common_count = storage.store_activities(normalized)

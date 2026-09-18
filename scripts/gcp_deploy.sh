@@ -17,7 +17,7 @@
 #   ./scripts/gcp_deploy.sh <PROJECT_ID>
 #
 # MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
-# (docs/secrets-and-config.md, src/core/services/crawl_runner.py의 build_collectors() 참고).
+# (docs/secrets-and-config.md, src/collectors/factory.py의 build_collectors() 참고).
 
 set -euo pipefail
 
