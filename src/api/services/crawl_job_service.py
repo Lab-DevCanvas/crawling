@@ -36,7 +36,12 @@ class CrawlJobAlreadyRunningError(ConflictError):
     def __init__(self, source: str, existing_job_id: str):
         self.source = source
         self.existing_job_id = existing_job_id
-        super().__init__(f"'{source}'에 이미 진행 중인 job이 있음: {existing_job_id}")
+        # 중앙 핸들러 도입(AppError 리팩터) 이전에는 라우터가 이 메시지에 "완료 후 다시 시도하라"는
+        # 실행 가능한 안내까지 붙였는데(git history: b38f9af 이전 commit 9069544의
+        # `HTTPException(..., detail=f"이미 진행 중인 job이 있음(job_id={e.existing_job_id}) —
+        # 완료 후 다시 시도하라")`), 예외 클래스 자체로 옮기는 과정에서 그 문장이 빠졌다 — 여기서
+        # 복원한다(리뷰 지적사항, logs/error-handling-and-logging.md 참고).
+        super().__init__(f"'{source}'에 이미 진행 중인 job이 있음(job_id={existing_job_id}) — 완료 후 다시 시도하라")
 
 
 class UnknownCrawlSourceError(UnprocessableEntityError):

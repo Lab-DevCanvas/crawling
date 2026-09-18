@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, status
 
 from src.api.deps import get_source_config_service
-from src.api.schemas.errors import ErrorDetail
+from src.api.schemas.errors import ProblemDetail
 from src.api.schemas.source_config import (
     PolicyStatusUpdate,
     SourceConfigCreate,
@@ -33,7 +33,7 @@ router = APIRouter(prefix="/source-configs", tags=["source-configs"])
 
 _NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_404_NOT_FOUND: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음",
     }
 }
@@ -53,7 +53,7 @@ def get_source_config(
 
 _UPSERT_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "collection_type이 API/STATIC_WEB/DYNAMIC_WEB/FILE 중 하나가 아님",
     }
 }
@@ -81,11 +81,11 @@ def update_policy_status(
 
 _ACTIVATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_404_NOT_FOUND: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "source_id에 해당하는 문서가 source_configs 컬렉션에 없음",
     },
     status.HTTP_409_CONFLICT: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "policy_status가 APPROVED가 아니어서 활성화할 수 없음(REQ-F-001 처리 규칙 3)",
     },
 }

@@ -63,3 +63,82 @@ Sentry/Discord 알림, `traceparent` 헤더 전파 같은 GraphNode 고유 인�
 "detail" in res.json()나 status_code만 확인해서 대부분 그대로 통과했고, `create_job()`의 예외
 클래스 변경 하나만 테스트 갱신이 필요했다)/`mypy src/`(리팩터 전 95 files, 이번에
 `src/api/core/correlation.py`가 추가돼 96 files — 둘 다 clean).
+
+## 2026-09-18 — 독립 리뷰 지적사항 4건 후속 조치(폴리시 패스, non-blocking)
+
+바로 위 §의 `AppError`/Problem Details 리팩터가 `main`에 머지된 직후 독립 리뷰에서 나온 4건의
+"non-blocking" 지적사항을 이번에 한 번에 처리했다 — 새 기능 추가가 아니라 그 리팩터 자체의 마감
+작업이다.
+
+1. **`ErrorDetail` → `ProblemDetail` 이름 변경**: 이전 §에서 "변경 범위가 커진다"는 이유로 클래스
+   이름을 그대로 뒀었는데, 이 모델이 이제 `{detail: str}` 하나가 아니라 RFC 9457 Problem Details
+   객체 전체(`type`/`title`/`status`/`detail`/`instance`/`code`/`correlationId`/`details`)를
+   나타내므로 `ErrorDetail`이라는 이름이 실제 모양을 더 이상 정확히 설명하지 못한다는 지적을
+   반영했다. `src/api/schemas/errors.py`의 클래스 정의와, 이를 `responses={...}`에서 참조하는 4개
+   라우터(`activities.py`/`raw.py`/`crawl_jobs.py`/`source_configs.py`) 전체, 관련 docstring/주석/
+   테스트 주석/`docs/mongodb-schema.md`·`docs/error-handling-and-logging.md`의 참조를 모두
+   `ProblemDetail`로 바꿨다. `openapi.json`/`docs/api-reference.md`를 재생성했다(스키마 이름이
+   `ErrorDetail`→`ProblemDetail`로 바뀜). `sdk/.openapi-snapshot.json`(FE SDK 스냅샷)은 원래
+   리팩터와 동일하게 이번에도 범위 밖으로 남겨뒀다 — 별도 파이프라인이 관리한다.
+   `tests/unit/test_openapi_spec.py`는 스키마 이름을 하드코딩하지 않고 `openapi.json`과의 드리프트만
+   비교하므로 별도 수정이 필요 없었다.
+2. **`X-Correlation-Id` 응답 헤더 추가**: 그동안 `correlationId`가 JSON 바디에만 있어 인프라/모니터링
+   도구가 바디를 파싱해야만 상관관계 ID를 읽을 수 있었다. `src/api/errors.py`의 `_problem_response()`
+   한 곳에서 `response.headers["X-Correlation-Id"] = correlation_id`를 세팅하도록 해
+   `app_error_handler`/`unhandled_exception_handler`/`validation_error_handler`(아래 4번) 전부가
+   자동으로 헤더를 갖게 했다. `tests/api/test_error_handling.py`에 도메인 4xx(`test_domain_4xx_has_
+   correlation_id_header`)와 처리되지 않은 500(`test_unhandled_500_has_correlation_id_header`) 양쪽에
+   대한 헤더 존재 테스트를 새로 추가했다 — 500 케이스는 Starlette `ServerErrorMiddleware`가 핸들러
+   호출 후에도 항상 예외를 다시 raise하므로(자체 주석: "테스트 클라이언트가 원하면 다시 raise할 수
+   있게"), 기본 `client` fixture 대신 `TestClient(app, raise_server_exceptions=False)`를 그 테스트
+   안에서만 별도로 썼다.
+3. **AppError 중앙화 과정에서 뭉개진 구체적 메시지 2건 복원**:
+   - `CrawlJobAlreadyRunningError.detail`(`src/api/services/crawl_job_service.py`) — git history상
+     `main` 리팩터(b38f9af) 이전 커밋(9069544)의 라우터 `HTTPException`은
+     `f"이미 진행 중인 job이 있음(job_id={e.existing_job_id}) — 완료 후 다시 시도하라"`라는 실행
+     가능한 안내를 포함했는데, 예외 클래스로 옮기는 과정에서 "완료 후 다시 시도하라" 문장이
+     빠졌다(`f"'{source}'에 이미 진행 중인 job이 있음: {existing_job_id}"`로 축약됨). 문장을 그대로
+     복원했다. `tests/api/test_crawl_jobs.py::test_trigger_duplicate_source_returns_409`에 그 문구가
+     응답 `detail`에 있는지 확인하는 assertion을 추가했다.
+   - `RawItemNotFoundError`(`src/api/services/raw_service.py`) — git history상 `main` 리팩터
+     이전 커밋(16ffd2c)의 `restore_raw_item_version` 라우터는 `RawItemNotFoundError` 하나를
+     "raw item or version not found"라는 문구로 감싸 최소한으로나마 "항목 자체가 없음"과 "항목은
+     있지만 그 버전이 없음"이 둘 다 있을 수 있음을 알렸는데, 라우터의 `try/except`가 사라지면서 그
+     문구도 함께 사라지고 `RawItemNotFoundError`의 고정 메시지("raw item not found: {native_id}")만
+     남았다. `src/common/repositories/raw_repository.py`에 `has_version(native_id, version) -> bool`
+     조회 메서드를 추가하고, `RawService.restore_version()`이 이제 (1) `find_by_native_id()`로
+     항목 존재를 먼저 확인해 없으면 `RawItemNotFoundError`, (2) 있으면 `has_version()`으로 그
+     버전이 이력에 있는지 확인해 없으면 새로 만든 `RawItemVersionNotFoundError`(detail에 native_id+
+     version 명시, `details`에도 구조화된 필드 포함)를 던지도록 2단계 존재 확인으로 바꿨다. 두
+     경우 모두 여전히 404지만 `detail`/`code`가 달라 클라이언트가 원인을 구분할 수 있다.
+     `tests/api/test_raw.py`에 두 케이스를 구분하는 테스트
+     (`test_restore_raw_item_version_missing_returns_404` 갱신, `test_restore_raw_item_missing_
+     native_id_returns_404` 신설)를 추가했다.
+4. **FastAPI 자체 pydantic 검증 실패(`RequestValidationError`)도 Problem Details로 통일**: 이전
+   §의 리팩터 당시 알려진 갭으로 명시됐던 부분(`ProblemDetail`—구 `ErrorDetail`—독스트링, 각
+   라우터의 422 `responses=` 설명)을 해소했다. `src/api/errors.py`에 `validation_error_handler`를
+   추가하고 `main.py`에 `app.add_exception_handler(RequestValidationError, validation_error_handler)`
+   로 등록했다(FastAPI 기본 핸들러를 덮어씀). 응답 모양: `type: "about:blank"`, `status: 422`,
+   `code: "REQUEST_VALIDATION_FAILED"`(기존 도메인 400 `ValidationError`가 이미 쓰는
+   `"VALIDATION_FAILED"`와 값을 공유하면 머신 소비자가 `code`만으로 상태코드를 구분할 수 없게
+   되므로 별도 코드를 새로 뒀다), `detail`: FastAPI 에러 목록을 `loc: msg` 형태로 요약한 사람이
+   읽는 문자열, `details.errors`: FastAPI가 만든 구조화된 에러 목록(`jsonable_encoder`로 직렬화,
+   loc/msg/type 그대로 보존 — 정보 손실 없음), `X-Correlation-Id` 헤더 포함(위 2번과 동일 메커니즘,
+   `_problem_response()` 공용). `tests/api/test_error_handling.py::test_request_validation_error_
+   returns_problem_detail_shape`가 `POST /crawl-jobs`에 `{"source": 123}`(타입 불일치)를 보내
+   새 모양을 검증한다. 이 경로를 실제로 쓰는 기존 테스트(`test_trigger_unknown_source_returns_422`
+   등)는 상태코드만 확인했으므로 갱신이 필요 없었다 — 바디 모양을 하드코딩해 검사하던 테스트는
+   저장소 안에 없었다(검색 확인 완료).
+
+**검증**: `pytest -q`(이번 작업 시작 시점 기준 397 passed 재확인, 4개 신규 테스트 추가 후 401
+passed)/`mypy src/`(96 files, clean, 새 파일 추가 없음 — 기존 파일만 수정). `openapi.json`/
+`docs/api-reference.md`를 스키마 이름 변경(`ErrorDetail`→`ProblemDetail`) 반영해 재생성했다.
+
+**호환성(Breaking Change) — 이 API를 소비하는 쪽에 영향**: (a) OpenAPI 컴포넌트 스키마 이름이
+`ErrorDetail`→`ProblemDetail`로 바뀌었다 — 이 이름으로 코드젠하는 클라이언트(FE SDK 등)는 재생성이
+필요하다(응답 바디 모양 자체는 그대로라 런타임 동작에는 영향 없음). (b) `POST /crawl-jobs`처럼
+요청 바디 pydantic 검증에 실패하는 모든 엔드포인트의 422 응답이 FastAPI 기본 모양
+(`{"detail": [{"loc":..., "msg":..., "type":...}]}`, `Content-Type: application/json`)에서 Problem
+Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 원래 목록은
+`details.errors`로 이동)으로 바뀌었다 — 이 422 응답의 `detail`이 배열이라고 가정하고 파싱하던
+클라이언트는 깨진다.

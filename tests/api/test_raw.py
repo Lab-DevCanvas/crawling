@@ -119,6 +119,21 @@ def test_restore_raw_item_version_missing_returns_404(client, fake_db):
 
     res = client.post("/raw/saramin/999/restore/99")
     assert res.status_code == 404
+    # native_id는 존재하지만 그 버전이 없는 경우 — "항목 자체가 없음"과 구분된 메시지/코드여야 한다
+    # (리뷰 지적사항: 예전 라우터 시절의 "raw item or version not found" 문구가 AppError 중앙화
+    # 과정에서 사라졌던 것을 복원).
+    body = res.json()
+    assert "version" in body["detail"]
+    assert body["details"] == {"native_id": "999", "version": 99}
+
+
+def test_restore_raw_item_missing_native_id_returns_404(client, fake_db):
+    res = client.post("/raw/saramin/no-such-id/restore/1")
+    assert res.status_code == 404
+    # native_id 자체가 없는 경우 — 위 "버전만 없음" 케이스와 다른 메시지여야 한다.
+    body = res.json()
+    assert "raw item not found" in body["detail"]
+    assert "version" not in body["detail"]
 
 
 def test_unknown_source_returns_422_and_creates_no_collection(client, fake_db):

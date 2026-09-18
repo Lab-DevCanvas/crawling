@@ -19,13 +19,19 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.core.config import get_settings
 from src.api.core.correlation import CorrelationIdMiddleware
 from src.api.core.db import ensure_indexes
 from src.api.core.logging import configure_logging
-from src.api.errors import AppError, app_error_handler, unhandled_exception_handler
+from src.api.errors import (
+    AppError,
+    app_error_handler,
+    unhandled_exception_handler,
+    validation_error_handler,
+)
 from src.api.routers import activities, crawl_jobs, raw, source_configs
 from src.api.routers import dashboard
 
@@ -58,6 +64,11 @@ app.add_middleware(CorrelationIdMiddleware)
 # 구체적으로 일치하는 핸들러를 찾으므로, AppError 서브클래스는 항상 app_error_handler로,
 # 그 외 모든 예외는 unhandled_exception_handler(진짜 500)로 간다(src/api/errors.py 참고).
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
+# RequestValidationError는 AppError를 상속하지 않는 별개 예외라 따로 등록해야 한다 — FastAPI가
+# 라우터 함수 호출 전 pydantic 검증 단계에서 던지는 예외를, 나머지 에러 응답과 동일한 Problem
+# Details 모양으로 통일한다(2026-09-18 리뷰 지적사항 반영, src/api/errors.py의
+# validation_error_handler 독스트링 참고). FastAPI 기본 핸들러를 덮어쓴다.
+app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.include_router(activities.router)

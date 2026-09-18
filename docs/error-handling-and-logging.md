@@ -171,10 +171,10 @@ API 전용 `UnknownCrawlSourceError(UnprocessableEntityError)`로 별도 정의�
   둘 다 이 값을 응답 바디와 로그 라인(§2-3) 양쪽에 싣는다. 요청 헤더로 들어온 trace id를
   재사용하는 것 같은 헤더 전파는 하지 않는다(서비스가 하나뿐이라 분산 트레이싱이 필요 없음).
 - **`details`**: 선택적 구조화된 추가 컨텍스트(`AppError(detail, details=...)`) — 지금은 실제로
-  쓰는 예외가 없어 대부분 응답에서 생략된다(필드 자체는 `schemas/errors.py`의 `ErrorDetail`에
+  쓰는 예외가 없어 대부분 응답에서 생략된다(필드 자체는 `schemas/errors.py`의 `ProblemDetail`에
   이미 있다).
 
-`src/api/schemas/errors.py`의 `ErrorDetail` pydantic 모델이 이 모양을 그대로 옮겨, 각 라우터의
+`src/api/schemas/errors.py`의 `ProblemDetail` pydantic 모델이 이 모양을 그대로 옮겨, 각 라우터의
 `responses={...}`가 openapi.json에 정확한 에러 응답 스키마를 남기게 한다.
 
 **호환성 주의(Breaking Change)**: 이전에는 에러 응답이 `{"detail": "..."}` 하나였다. 이 값은 여전히

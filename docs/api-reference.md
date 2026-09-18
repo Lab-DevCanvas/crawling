@@ -100,7 +100,7 @@ REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`ActivitySearchResponse`](#activitysearchresponse) |
-| 400 | [`ErrorDetail`](#errordetail) |
+| 400 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /activities/{activity_id}`
@@ -120,7 +120,7 @@ Get Activity
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`ActivityRead`](#activityread) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `DELETE /activities/{activity_id}`
@@ -140,7 +140,7 @@ Delete Activity
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `PATCH /activities/{activity_id}/publish-status`
@@ -164,8 +164,8 @@ PUBLISHED 승인은 이 경로로만 가능하다.
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`ActivityRead`](#activityread) |
-| 400 | [`ErrorDetail`](#errordetail) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 400 | [`ProblemDetail`](#problemdetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /activities/{activity_id}/unmerge`
@@ -187,8 +187,8 @@ REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운�
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`ActivityRead`](#activityread) |
-| 404 | [`ErrorDetail`](#errordetail) |
-| 409 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /crawl-jobs`
@@ -204,8 +204,8 @@ Trigger Crawl
 | 상태 코드 | 응답 |
 |---|---|
 | 202 | [`CrawlJobRead`](#crawljobread) |
-| 409 | [`ErrorDetail`](#errordetail) |
-| 422 | [`ErrorDetail`](#errordetail) 또는 [`HTTPValidationError`](#httpvalidationerror) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
 
 ### `GET /crawl-jobs/{job_id}`
 
@@ -224,7 +224,7 @@ Get Crawl Job
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`CrawlJobRead`](#crawljobread) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /dashboard/sources`
@@ -303,7 +303,7 @@ Get Raw Item
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | `object` |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `DELETE /raw/{source}/{native_id}`
@@ -324,7 +324,7 @@ Get Raw Item
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /raw/{source}/{native_id}/restore/{version}`
@@ -352,7 +352,7 @@ restore_version() 설계 참고). 존재하지 않는 native_id/version 조합�
 | 상태 코드 | 응답 |
 |---|---|
 | 204 | - |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /raw/{source}/{native_id}/versions`
@@ -375,7 +375,7 @@ REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래�
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`RawVersionListResponse`](#rawversionlistresponse) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `GET /source-configs`
@@ -407,7 +407,7 @@ Get Source Config
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`SourceConfigRead`](#sourceconfigread) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `PUT /source-configs/{source_id}`
@@ -430,7 +430,7 @@ Get Source Config
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`SourceConfigRead`](#sourceconfigread) |
-| 422 | [`ErrorDetail`](#errordetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
 
 ### `POST /source-configs/{source_id}/activate`
 
@@ -449,8 +449,8 @@ Get Source Config
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`SourceConfigRead`](#sourceconfigread) |
-| 404 | [`ErrorDetail`](#errordetail) |
-| 409 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `POST /source-configs/{source_id}/deactivate`
@@ -470,7 +470,7 @@ Get Source Config
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`SourceConfigRead`](#sourceconfigread) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ### `PUT /source-configs/{source_id}/policy-status`
@@ -492,7 +492,7 @@ Update Policy Status
 | 상태 코드 | 응답 |
 |---|---|
 | 200 | [`SourceConfigRead`](#sourceconfigread) |
-| 404 | [`ErrorDetail`](#errordetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
 ## 스키마
@@ -651,19 +651,6 @@ Update Policy Status
 |---|---|---|---|
 | `conditions` | array of [`EligibilityCondition`](#eligibilitycondition) | 예 | - |
 
-### `ErrorDetail`
-
-| 필드 | 타입 | 필수 | 설명 |
-|---|---|---|---|
-| `code` | `string` | 예 | 머신 판별용 에러 코드(SCREAMING_SNAKE_CASE). 예: 'NOT_FOUND', 'CONFLICT' |
-| `correlationId` | `string` | 예 | 요청별 상관관계 ID(uuid4) — 서버 로그와 대조해 원인을 추적할 때 쓴다. |
-| `detail` | `string` | 예 | 사람이 읽는 에러 메시지 |
-| `details` | `object` 또는 `null` | 아니오 | 추가 구조화된 컨텍스트(선택 — 대부분의 에러는 비어 있다) |
-| `instance` | `string` | 예 | 에러가 발생한 요청 경로(request.url.path) |
-| `status` | `integer` | 예 | HTTP 상태 코드(응답 상태 코드와 동일) |
-| `title` | `string` | 예 | code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found' |
-| `type` | `string` | 아니오 | 문제 유형 URI. 이 프로젝트는 배포된 공개 문서 도메인이 없어 RFC 9457 기본값 'about:blank'를 모든 에러에 그대로 쓴다. |
-
 ### `HTTPValidationError`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -682,6 +669,19 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `policy_status` | `string` | 예 | PENDING | APPROVED | REJECTED 중 하나로 변경 |
+
+### `ProblemDetail`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `code` | `string` | 예 | 머신 판별용 에러 코드(SCREAMING_SNAKE_CASE). 예: 'NOT_FOUND', 'CONFLICT' |
+| `correlationId` | `string` | 예 | 요청별 상관관계 ID(uuid4) — 서버 로그와 대조해 원인을 추적할 때 쓴다. |
+| `detail` | `string` | 예 | 사람이 읽는 에러 메시지 |
+| `details` | `object` 또는 `null` | 아니오 | 추가 구조화된 컨텍스트(선택 — 대부분의 에러는 비어 있다) |
+| `instance` | `string` | 예 | 에러가 발생한 요청 경로(request.url.path) |
+| `status` | `integer` | 예 | HTTP 상태 코드(응답 상태 코드와 동일) |
+| `title` | `string` | 예 | code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found' |
+| `type` | `string` | 아니오 | 문제 유형 URI. 이 프로젝트는 배포된 공개 문서 도메인이 없어 RFC 9457 기본값 'about:blank'를 모든 에러에 그대로 쓴다. |
 
 ### `RawListResponse`
 

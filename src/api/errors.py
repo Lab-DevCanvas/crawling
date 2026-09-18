@@ -26,6 +26,11 @@ Sentry/Discord 알림 등 이 프로젝트에 없는 인프라는 가져오지 �
      "detail": "activity not found: ...", "instance": "/activities/abc123",
      "code": "NOT_FOUND", "correlationId": "<uuid4>"}
 
+`correlationId`는 바디뿐 아니라 `X-Correlation-Id` 응답 헤더로도 실린다(2026-09-18 리뷰 지적사항
+반영) — 인프라/모니터링 도구가 JSON 바디를 파싱하지 않고도 헤더만으로 상관관계 ID를 읽을 수 있게
+하기 위함이다. `_problem_response()` 한 곳에서만 헤더를 세팅하므로 `app_error_handler`/
+`unhandled_exception_handler`/`validation_error_handler` 모두 자동으로 적용받는다.
+
 설계 결정 근거:
 - `type`: 이 저장소는 GraphNode(`https://graphnode.dev/problems/<kebab>`)처럼 배포된 공개 문서
   도메인이 없다. 없는 도메인을 지어내는 대신 RFC 9457이 명시한 기본값 `"about:blank"`를 모든
@@ -43,6 +48,8 @@ import logging
 from typing import Any
 
 from fastapi import Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger("taco_infocroll.api")
@@ -127,7 +134,12 @@ def _problem_response(
     }
     if details is not None:
         content["details"] = details
-    return JSONResponse(status_code=status_code, content=content, media_type=PROBLEM_CONTENT_TYPE)
+    response = JSONResponse(status_code=status_code, content=content, media_type=PROBLEM_CONTENT_TYPE)
+    # 바디의 correlationId와 별개로 헤더에도 싣는다 — 인프라/모니터링 도구가 JSON 바디를 파싱하지
+    # 않고도(예: 로드밸런서/리버스프록시 접근 로그, curl -I) 헤더만으로 상관관계 ID를 읽을 수 있게
+    # 하기 위함(리뷰 지적사항).
+    response.headers["X-Correlation-Id"] = correlation_id
+    return response
 
 
 def _correlation_id(request: Request) -> str:
@@ -178,4 +190,48 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         code="INTERNAL_ERROR",
         detail="internal server error",
         correlation_id=correlation_id,
+    )
+
+
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI 자체 요청 검증 실패(pydantic `RequestValidationError` — 예: POST/PUT 바디 타입 불일치,
+    쿼리 파라미터 타입 불일치)를 Problem Details로 변환한다.
+
+    **이전 갭(2026-09-18 리팩터 당시 알려진 한계, 이번에 해소)**: `AppError` 계층은 도메인 예외만
+    다루므로, FastAPI가 라우터 함수를 호출하기 *전에* pydantic 검증에서 막히는 이 경로는 그 계층을
+    거치지 않고 FastAPI 기본 422 응답(`{"detail": [{"loc": ..., "msg": ..., "type": ...}, ...]}`,
+    `Content-Type: application/json`)을 그대로 내려줬다 — 이 API의 나머지 모든 에러 경로와 바디
+    모양·Content-Type이 달라 일관성이 없었다(`schemas/errors.py`의 `ProblemDetail` 독스트링이 그
+    갭을 명시하고 있었다). `main.py`가 `app.add_exception_handler(RequestValidationError,
+    validation_error_handler)`로 이 핸들러를 등록하면 Starlette가 `AppError`용 핸들러보다 이쪽을
+    먼저 매칭한다(`RequestValidationError`는 `AppError`를 상속하지 않는 별개의 예외 타입).
+
+    FastAPI가 만든 구조화된 에러 목록(각 항목의 `loc`/`msg`/`type`)은 버리지 않고 `details.errors`로
+    옮겨 담는다 — SDK/클라이언트가 필드별 원인을 여전히 볼 수 있게 하기 위함(요구사항: "구조화된
+    에러 목록을 details 확장 필드로"). `code`는 기존 도메인 400 `ValidationError`가 이미 쓰는
+    `"VALIDATION_FAILED"`를 재사용하지 않고 `"REQUEST_VALIDATION_FAILED"`라는 별도 코드를 쓴다 —
+    같은 `code` 값이 400과 422 두 상태코드에서 나오면 머신 소비자가 `code`만 보고 상태코드를
+    추측할 수 없게 되기 때문이다(둘을 구분해야 하는 이유)."""
+    correlation_id = _correlation_id(request)
+    errors = jsonable_encoder(exc.errors())
+    summary = (
+        "; ".join(
+            f"{'.'.join(str(part) for part in e.get('loc', ()))}: {e.get('msg', '')}" for e in errors
+        )
+        or "request validation failed"
+    )
+    logger.warning(
+        "request validation error on %s %s: %s (correlationId=%s)",
+        request.method,
+        request.url.path,
+        summary,
+        correlation_id,
+    )
+    return _problem_response(
+        request=request,
+        status_code=422,
+        code="REQUEST_VALIDATION_FAILED",
+        detail=f"request validation failed: {summary}",
+        correlation_id=correlation_id,
+        details={"errors": errors},
     )
