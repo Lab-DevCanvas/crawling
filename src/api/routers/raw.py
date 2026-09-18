@@ -2,9 +2,10 @@
 `/raw/{source}` 라우터 — 소스별 raw 컬렉션(raw_<source>) 조회 + 수동 삭제 API.
 
 역할/범위: HTTP 계약만 정의한다. source 값의 유효성은 `RawSource` Enum(SOURCE_REGISTRY에서 코드젠
-생성됨, src/shared/generated/raw_source_enum.py)이 자동으로 걸러 잘못된 소스명이면 422로 응답한다 — 이 덕분에 오타 소스명으로
-`raw_<오타>` 컬렉션이 실수로 생기는 일이 없다. 응답 필드 구성은 소스마다 다르며 정확한 필드는
-`src/core/types/persistence/raw/<source>.py`를 본다. 응답 모델 조립은
+생성됨, src/shared/generated/raw_source_enum.py)이 자동으로 걸러 잘못된 소스명이면 422로 응답한다 —
+이 덕분에 오타 소스명으로 `raw_<오타>` 컬렉션이 실수로 생기는 일이 없다. 응답 필드 구성은 소스마다
+다르다 — 그 소스별 필드를 타입으로 드러내는 응답 모델(`RawItemResponse`)은 `src/core/types/persistence/raw/<source>.py`의 dataclass에서
+코드젠으로 생성한다(`scripts/gen_raw_item_schemas.py`). 응답 모델 조립은
 `src/api/presenters/raw_presenter.py`, `responses=` 에러 응답 문서화 상수는
 `src/api/responses/raw.py`에 있다(docs/layer-responsibilities.md).
 
@@ -18,9 +19,13 @@
 from fastapi import APIRouter, Depends, Query, status
 
 from src.api.deps import get_raw_service
-from src.api.presenters.raw_presenter import to_raw_list_response, to_raw_version_list_response
+from src.api.presenters.raw_presenter import (
+    to_raw_item_response,
+    to_raw_list_response,
+    to_raw_version_list_response,
+)
 from src.api.responses.raw import NOT_FOUND_RESPONSE
-from src.api.schemas.raw import RawListResponse, RawVersionListResponse
+from src.api.schemas.raw import RawItemResponse, RawListResponse, RawVersionListResponse
 from src.api.services.raw_service import RawService
 from src.shared.generated.raw_source_enum import RawSource
 
@@ -38,11 +43,13 @@ def list_raw_items(
     return to_raw_list_response(items, total)
 
 
-@router.get("/{source}/{native_id}", responses=NOT_FOUND_RESPONSE)
+@router.get("/{source}/{native_id}", response_model=RawItemResponse, responses=NOT_FOUND_RESPONSE)
 def get_raw_item(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
-) -> dict:
-    return service.get_item(native_id)
+) -> RawItemResponse:
+    """`native_id`의 현재(최신) 원본 문서를 그 소스의 응답 모델로 반환한다 — 응답 스키마는
+    `source` 값으로 갈라지는 판별 유니온이라 소스별 필드가 openapi에 그대로 드러난다."""
+    return to_raw_item_response(service.get_item(native_id))
 
 
 @router.delete("/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE)
