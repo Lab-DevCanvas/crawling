@@ -37,7 +37,7 @@
 3. 기간 판정이 필요하면 `period.py`의 `judge_period()`로 기간 필드를 채운다.
 4. `src/core/services/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw DTO(dataclass)를 추가하고 `RAW_DTO_MAP`에 등록한다.
-6. `registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드를 등록한다 — 정말 없을 때만 `None`으로 두고 같은 파일의 `NATIVE_ID_FALLBACK_ALLOWLIST`에 이유와 함께 넣는다(등록 누락은 조용히 해시 폴백으로 넘어가므로).
+6. `registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드를 등록한다 — 원본에 그런 ID가 없으면 `None`으로 두고 같은 파일의 `CONTENT_HASH_DEDUP_SOURCES`에 이유와 함께 이름을 적는다(내용 해시로 dedup한다는 선언이다).
 7. `factory.py`의 `_builders()`에 한 줄 추가한다(API 키가 필요하면 키가 없을 때 `None`을 반환하는 빌더).
 8. `python scripts/gen_source_enum.py` 실행 — `RawSource` Enum 재생성.
 9. 새 환경변수가 필요하면 `Settings` 필드와 `.env.example` 키를 함께 추가한다.
@@ -57,7 +57,8 @@
 - `tests/unit/test_raw_dto_registry.py` — native_id 등록 누락, DTO 등록 누락.
 - `tests/unit/test_generated_source_enum.py` — `RawSource` 재생성 누락.
 - `tests/unit/test_<source>_parsing.py` — fixture 기반 파싱 회귀.
-- lint 예외: 이 폴더는 진행 상황을 `print`로 남기는 것이 표준이라 ruff `T20`이 꺼져 있다.
+- 이 계층의 로깅 방식은 stdout 진행 출력이다 — 그래서 ruff `T20`(print 금지)의 적용 범위 밖이고,
+  `pyproject.toml`의 `per-file-ignores`가 그 범위를 명시한다.
 
 ## 관련 문서
 
