@@ -4,6 +4,21 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-19 — v1.6 services 하위 패키지 분리, `src/api/core/` 해체, 루트 `main.py` 삭제
+
+트리에 반영한 구조 변경 셋.
+
+- `src/core/services/`에 12개 파일이 평면으로 있었고 성격이 다른 두 갈래가 섞여 있었다.
+  `collection/`(수집 오케스트레이션 — `crawl_runner.py`, `schema_mapping.py`)과
+  `refinement/`(AI 정제 파이프라인 10개)로 나눴다. `normalize.py`/`normalization.py`는 한 글자
+  차이인데 하는 일이 달라 각각 `collection/schema_mapping.py`,
+  `refinement/value_normalization.py`로 개명했다.
+- `src/api/core/`가 `src/core/`와 이름이 겹쳐 import 경로를 읽을 때 헷갈렸다. 해체해서
+  `correlation.py`는 `src/api/middleware/`로, `logging.py`는 `src/api/logging_setup.py`로 옮겼다.
+- 루트 `main.py`는 실행 경로 어디에서도 참조되지 않는 레거시라 삭제했다. `res/`는 collector의
+  `COLLECTOR_SAVE_LOCAL_JSON` 디버그 출력 경로로 계속 쓰이므로 설명만 고쳐 남겼다. `sys.path`
+  조작이 있는 곳도 `scripts/`뿐이 됐다.
+
 ## 2026-09-19 — v1.5 `/health`를 meta 라우터로 분리
 
 `/health`는 `src/api/main.py` 안에 직접 선언돼 있었고 타입 없는 `dict`를 반환했다. 라우터 규칙

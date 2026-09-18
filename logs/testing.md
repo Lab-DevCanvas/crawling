@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/testing.md`](../docs/testing.md). 이 파일은 로그다 — 현재 테스트 구조와
 > 규칙은 대응 문서를 본다.
 
+## 2026-09-19 — v1.3 mypy 실행 범위 갱신
+
+mypy 대상에 `scripts/`가 포함되고 루트 `main.py`가 사라져 명령이 `mypy src/ scripts/`가 됐다.
+제외 대상은 `tests/` 하나이며, 왜 대상이 아닌지는 `pyproject.toml`의 `[tool.mypy]` 주석이 갖는다.
+
 ## 2026-09-18 — CI 서술을 `ci-cd.md`로 이관, mypy 설정 위치 변경
 
 - "CI — GitHub Actions" 절이 `ci.yml`의 스텝 목록을 직접 갖고 있었다. lint·커버리지 게이트·생성물

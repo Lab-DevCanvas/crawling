@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.4 · 최종 갱신: 2026-09-19
+> 버전: 1.5 · 최종 갱신: 2026-09-19
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은

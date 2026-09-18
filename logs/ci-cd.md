@@ -3,6 +3,28 @@
 > 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
 > 도구는 대응 문서를 본다.
 
+## 2026-09-19 — v2.0 유예 중이던 검사를 모두 켜고 "보류 중인 검사" 절을 없앰
+
+`ruff format --check`, ruff `E501`, ruff `B904` 세 검사가 "구현은 돼 있으나 위반이 남아 CI에
+연결하지 않은" 상태로 남아 있었다. 저장소가 "규칙에 예외를 만들지 않는다"(루트 `AGENTS.md`)를
+선언하는 이상 유예 목록 자체가 규칙을 무력화하므로, 셋 다 실제로 켜고 그 절을 삭제했다.
+
+- `ruff format .`를 저장소 전체에 한 번 적용하는 단독 커밋을 만든 뒤 `ruff format --check .`를
+  `ci.yml` lint 스텝에 추가했다. pre-commit의 `ruff-format` 훅에 붙어 있던 "저장소 전체 일괄
+  재포맷은 하지 않는다"는 주석도 지웠다.
+- `E501`은 포매터와 기준이 달라서 걸리던 것이었다(포매터는 문자 수, E501은 표시폭으로 한글을
+  2칸으로 센다). `ignore`에서 빼고 `[tool.ruff.lint.pycodestyle] max-line-length = 120`으로
+  "사람이 쓰는 줄의 표시폭 상한"이라는 규칙을 명시했다. 일괄 포매팅 후 남은 위반 249건 중 120칸을
+  넘던 30여 건은 문구를 줄이거나 줄을 나눠 해소했다(6개 collector에 복제돼 있던 period_status
+  설명은 `src/collectors/period.py` 참고로 통일).
+- `B904`는 `src/collectors/job/`의 9곳에 `from e`를 붙여 해소했다. 예외 메시지는 바뀌지 않아
+  메시지 계약 테스트는 그대로 통과한다.
+- mypy 대상에 `scripts/`를 넣었다(`mypy src/ scripts/`). 배포 검증·배치 실행 코드라 검사 대상이
+  맞다. 걸린 12건은 `sys.stdout.reconfigure` 호출 형태 변경 등으로 고쳤고, `tests/`만 대상 밖으로
+  남기되 그 근거를 `pyproject.toml` 주석에 규칙으로 적었다.
+
+"보류 중인 검사" 절이 사라진 자리에는 줄 길이 값이 왜 둘인지를 설명하는 절만 남겼다.
+
 ## 2026-09-18 — v1.2 레이어 import 방향 검사를 CI·pre-commit에 연결
 
 `src/core/services/`의 위반 7건을 Port 경유로 없애고 DB 연결을 `src/infra/db.py`로 옮겨 위반을

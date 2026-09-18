@@ -3,6 +3,12 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-19 — v1.5 `src/api/core/` 행을 "기반 설비" 행으로 교체
+
+`src/api/core/`가 해체되면서 책임표의 해당 행이 가리키던 경로가 사라졌다. 로깅 전역 구성은
+`src/api/logging_setup.py`, 요청 상관관계 ID는 `src/api/middleware/correlation.py`다. 책임 자체는
+바뀌지 않았다.
+
 ## 2026-09-18 — v1.3 `CrawlJobService` 예외 서술 제거, DB 연결 위치 갱신
 
 - "예외: `CrawlJobService`는 `Database`를 직접 들고 있다" 절을 현재 사실로 교체 — 이 서비스는
