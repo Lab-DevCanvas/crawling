@@ -3,6 +3,14 @@
 > 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
 > 도구는 대응 문서를 본다.
 
+## 2026-09-18 — v1.2 레이어 import 방향 검사를 CI·pre-commit에 연결
+
+`src/core/services/`의 위반 7건을 Port 경유로 없애고 DB 연결을 `src/infra/db.py`로 옮겨 위반을
+0으로 만든 뒤, `python scripts/check_layer_imports.py`를 `ci.yml`의 `test` 잡과 pre-commit 훅
+(`layer-imports`)에 추가했다. 규칙표(`scripts/checks/layer_imports.py`의 `LAYER_RULES`)는 통과를
+위해 한 줄도 느슨하게 만들지 않았다. "보류 중인 검사" 표에서 해당 행을 삭제하고, 직접 실행 목록의
+"(보류 중)" 표기도 지웠다. `tests/unit/test_layer_imports.py`에 저장소 전체 위반 0건 테스트를 추가.
+
 ## 2026-09-18 — v1.1 `typed_response` 규칙과 raw 응답 모델 드리프트 훅 연결
 
 라우터 규칙이 4종에서 5종이 됐다 — `typed_response`(반환 애너테이션 없음 / 타입 없는 `dict`·`Any`

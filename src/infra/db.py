@@ -4,6 +4,12 @@ MongoDB 클라이언트 — pymongo(동기) 싱글턴 연결.
 역할/범위: 이 파일 하나만 MongoClient를 생성한다. 서비스/리포지토리 계층은 여기서 export하는
 `get_db()`만 통해 DB 핸들을 받고, 직접 MongoClient(...)를 새로 만들지 않는다(연결 낭비 방지).
 
+`src/api/` 안이 아니라 `src/infra/`에 있는 이유: API 서버(`src/api/deps.py`, `src/api/main.py`)와
+API 서버 없이 단독 실행되는 배치 스크립트(`scripts/run_collectors.py` 등)가 같은 연결 지점을
+써야 하는데, 스크립트가 `src.api`를 import하면 계층 방향이 뒤집힌다
+(`scripts/check_layer_imports.py`가 강제하는 규칙). 저장 기술을 아는 코드는 전부 `src/infra/`에
+둔다는 규칙(`docs/layer-responsibilities.md`)과도 일치한다.
+
 동기 드라이버(pymongo)를 선택한 이유: collector 계층이 전부 동기 코드(httpx 동기 호출)이고, 데모 단계의
 CRUD 트래픽 규모에서 async(motor) 도입 이득이 크지 않다고 판단(문서화 시점 확정, docs/mongodb-schema.md
 "드라이버 선택" 절 참고). FastAPI는 동기 엔드포인트를 자동으로 threadpool에서 실행하므로 별도 조치 없이도

@@ -2,7 +2,7 @@
 검색 인덱스 생성·갱신 테스트.
 
 이 저장소는 별도 검색 엔진을 두지 않고 MongoDB 네이티브 인덱스(`$text` + 필터 필드 인덱스)를
-`common_activities`에 직접 건다(`src/api/core/db.py`의 `_ensure_search_indexes()`,
+`common_activities`에 직접 건다(`src/infra/db.py`의 `_ensure_search_indexes()`,
 `docs/mongodb-schema.md`의 검색 인덱스 절 참고). `mongomock`(이 저장소 테스트 전체가 쓰는 가짜
 드라이버, `docs/testing.md` 참고)은 `$text` 쿼리 연산자를 지원하지 않으므로(인덱스 "생성" 자체는
 지원), `ActivitySearchRepository._find_many_with_keyword()`가 `$text` 실패 시 자동으로 전환하는
@@ -18,11 +18,11 @@
 import mongomock
 import pytest
 
-from src.api.core.db import _ensure_search_indexes
 from src.core.types.persistence.keyword_search import (
     KEYWORD_SEARCH_FIELD_WEIGHTS,
     KEYWORD_SEARCH_FIELDS,
 )
+from src.infra.db import _ensure_search_indexes
 from src.infra.repositories.activity_query_builder import build_regex_query
 from src.infra.repositories.activity_repository import ActivityRepository
 

@@ -3,6 +3,14 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-18 — v2.1 수집 적재 흐름을 Port 경유 서술로 갱신
+
+§3 적재 흐름도에서 `store_collector_result(db, ...)`를 `store_collector_result(storage, ...)`로
+바꾸고, 소스별 `RawRepository` 생성이 `src/infra/crawl_storage.py`에서 일어남을 명시했다. cron과
+`/crawl-jobs` 두 진입점 모두 `MongoCrawlStorage`를 거친다. §7의 "`CrawlJobService`가 `Database`를
+직접 들고 있다"는 서술도 `CrawlRunnerPort` 주입으로 교체했다(테스트 monkeypatch 대상 모듈 경로도
+`src.infra.crawl_runner`로 정정).
+
 ## 2026-08-24 — flat 구조에서 `src/` 구조로 이동
 
 `BaseCollector(ABC)`가 `common/base_collector.py` → `src/collectors/base.py`로 이름만 옮겨졌다

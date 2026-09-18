@@ -23,7 +23,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.core.correlation import CorrelationIdMiddleware
-from src.api.core.db import ensure_indexes
 from src.api.core.logging import configure_logging
 from src.api.errors.handlers import (
     app_error_handler,
@@ -31,6 +30,7 @@ from src.api.errors.handlers import (
     validation_error_handler,
 )
 from src.api.routers import activities, crawl_jobs, dashboard, raw, source_configs
+from src.infra.db import ensure_indexes
 from src.shared.config import get_settings
 from src.shared.errors.base import AppError
 

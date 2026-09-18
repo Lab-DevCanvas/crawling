@@ -8,6 +8,7 @@ import mongomock
 import pytest
 
 from src.core.services import crawl_runner
+from src.infra.crawl_storage import MongoCrawlStorage
 from src.shared.errors.crawl import UnknownSourceError
 
 
@@ -46,7 +47,7 @@ def test_run_source_stores_items_and_returns_summary(db, monkeypatch):
     fake = _FakeCollector("linkareer", items=[_sample_item("1")])
     monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": fake})
 
-    summary = crawl_runner.run_source(db, "linkareer")
+    summary = crawl_runner.run_source(MongoCrawlStorage(db), "linkareer")
 
     assert summary == {"item_count": 1, "raw_count": 1, "common_count": 1}
     assert db["raw_linkareer"].count_documents({}) == 1
@@ -57,7 +58,7 @@ def test_run_source_unknown_source_raises(db, monkeypatch):
     monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {})
 
     with pytest.raises(UnknownSourceError):
-        crawl_runner.run_source(db, "no-such-source")
+        crawl_runner.run_source(MongoCrawlStorage(db), "no-such-source")
 
 
 def test_run_source_propagates_collector_failure(db, monkeypatch):
@@ -65,7 +66,7 @@ def test_run_source_propagates_collector_failure(db, monkeypatch):
     monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": fake})
 
     with pytest.raises(RuntimeError, match="boom"):
-        crawl_runner.run_source(db, "linkareer")
+        crawl_runner.run_source(MongoCrawlStorage(db), "linkareer")
 
 
 def test_run_all_isolates_failures_per_source(db, monkeypatch):
@@ -73,7 +74,7 @@ def test_run_all_isolates_failures_per_source(db, monkeypatch):
     broken = _FakeCollector("allcon", error=RuntimeError("network down"))
     monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken})
 
-    summary = crawl_runner.run_all(db)
+    summary = crawl_runner.run_all(MongoCrawlStorage(db))
 
     assert summary["results"]["linkareer"] == {"item_count": 1, "raw_count": 1, "common_count": 1}
     assert summary["failures"] == {"allcon": "network down"}

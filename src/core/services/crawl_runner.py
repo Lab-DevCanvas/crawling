@@ -1,52 +1,49 @@
 """
-collector 실행 + MongoDB 적재 재사용 로직 — `scripts/run_collectors.py`(cron 진입점)와
+collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 진입점)와
 `src/api`(수동 크롤링 트리거 API, `routers/crawl_jobs.py`)가 공유하는 단일 지점.
 
-역할/범위: "소스를 어떻게 실행하고 저장하는지"는 이 파일에만 둔다. "소스를 어떻게 만드는지"
-(=`build_collectors()`)는 collector 계층의 `src/collectors/factory.py`가 갖고 있고 여기서는 그대로
-다시 내보내기만 한다 — 소스 목록이 레지스트리와 두 벌로 갈라지지 않게 하기 위함이다. `scripts/
-run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당하는 얇은 CLI 래퍼로 남고,
-`src/api/services/crawl_job_service.py`는 같은 함수를 백그라운드 작업(BackgroundTasks)에서
-호출한다(docs/collector-integration.md "수동 크롤링 트리거" 절 참고).
+역할/범위: "소스를 어떤 순서로 실행하고 무엇을 저장하는지"는 이 파일에만 둔다. "소스를 어떻게
+만드는지"(=`build_collectors()`)는 collector 계층의 `src/collectors/factory.py`가 갖고 있고
+여기서는 그대로 다시 내보내기만 한다 — 소스 목록이 레지스트리와 두 벌로 갈라지지 않게 하기
+위함이다. `scripts/run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당하는 얇은 CLI
+래퍼로 남고, `src/api/services/crawl_job_service.py`는 같은 함수를 백그라운드 작업
+(BackgroundTasks)에서 호출한다(docs/collector-integration.md "수동 크롤링 트리거" 절 참고).
 
-`src/api/`가 아니라 `src/core/services/`에 두는 이유: `scripts/run_collectors.py`가 API 서버 없이
-단독 실행되므로, API 전용 모듈(`src/api/`)을 import하면 계층 경계가 흐려진다(mongodb-schema.md
-"RawRepository / ActivityRepository" 절과 동일한 판단 기준). 이 모듈은 `src/api`를 import하지 않고,
-`src/infra/repositories/`의 구체 repository와 `src/core/services/normalize.py`만 사용한다.
+저장은 `CrawlStoragePort`(`src/core/ports/crawl_storage.py`)로만 한다 — 이 모듈은 MongoDB도,
+구체 repository도 알지 않는다(도메인 계층은 저장 기술을 모른다는 규칙,
+`scripts/check_layer_imports.py`가 강제). 구현체 조립은 `src/api/deps.py`(API 경로)와
+`scripts/run_collectors.py`(배치 경로)가 하고, 둘 다 `src/infra/crawl_storage.py`의
+`MongoCrawlStorage`를 넘긴다.
 
 실패 처리: `run_source()`(단일 소스)는 collector 실패 시 예외를 그대로 던진다(호출부가 처리 —
-`docs/coding-standards.md` §4 원칙). `run_all()`(전체 소스)은 기존 `scripts/run_collectors.py`와
-동일하게 한 소스의 실패가 나머지를 막지 않도록 소스별로 예외를 흡수하고 실패 목록에 모은다.
+`docs/coding-standards.md` §4 원칙). `run_all()`(전체 소스)은 한 소스의 실패가 나머지를 막지
+않도록 소스별로 예외를 흡수하고 실패 목록에 모은다.
 """
 
-from pymongo.database import Database
-
 from src.collectors.factory import build_collectors
+from src.core.ports.crawl_storage import CrawlStoragePort
 from src.core.services.normalize import normalize_item
-from src.infra.repositories.activity_repository import ActivityRepository
-from src.infra.repositories.raw_repository import RawRepository
-from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 
 __all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]
 
 
-def store_collector_result(db: Database, source: str, items: list[dict]) -> tuple[int, int]:
-    """collector가 반환한 items를 raw_<source> + common_activities에 적재하고 (raw건수, common건수)를
-    반환한다. 네트워크 호출(collector.run()) 없이 이 저장 로직만 mongomock으로 테스트할 수 있게
-    분리해둔 것(tests/unit/test_run_collectors.py 참고)."""
-    raw_count = RawRepository(db, source).upsert_many(items)
+def store_collector_result(storage: CrawlStoragePort, source: str, items: list[dict]) -> tuple[int, int]:
+    """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재하고
+    (raw건수, common건수)를 반환한다. 네트워크 호출(collector.run()) 없이 이 저장 로직만
+    테스트할 수 있게 분리해둔 것(tests/unit/test_run_collectors.py 참고)."""
+    raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
-    common_count = ActivityRepository(db).upsert_many(normalized)
+    common_count = storage.store_activities(normalized)
     return raw_count, common_count
 
 
-def run_source(db: Database, source: str) -> dict:
+def run_source(storage: CrawlStoragePort, source: str) -> dict:
     """단일 소스 collector를 실행하고 적재까지 완료한 뒤 요약 dict를 반환한다.
 
-    등록되지 않은 source면 `UnknownSourceError`, 운영자가 `SourceConfig`로 명시적으로
-    비활성화한 소스면 `SourceDisabledError`(SourceConfig 레코드 자체가 없으면 대상 아님 —
-    `SourceConfigRepository.is_enabled()` 참고). collector 실행이 재시도를 모두 소진하면
+    등록되지 않은 source면 `UnknownSourceError`, 운영자가 명시적으로 비활성화한 소스면
+    `SourceDisabledError`(소스 설정 레코드 자체가 없으면 대상 아님 —
+    `CrawlStoragePort.is_source_enabled()` 참고). collector 실행이 재시도를 모두 소진하면
     `BaseCollector.run()`이 던지는 원본 예외를 그대로 던진다(swallow하지 않음 — 호출부인
     `CrawlJobService.execute_job()`이 잡아 작업 상태를 "failed"로 기록한다).
     """
@@ -54,24 +51,23 @@ def run_source(db: Database, source: str) -> dict:
     collector = collectors.get(source)
     if collector is None:
         raise UnknownSourceError(source)
-    if not SourceConfigRepository(db).is_enabled(source):
+    if not storage.is_source_enabled(source):
         raise SourceDisabledError(source)
 
     items = collector.run(mode="today")  # type: ignore[attr-defined]
-    raw_count, common_count = store_collector_result(db, source, items)
+    raw_count, common_count = store_collector_result(storage, source, items)
     return {"item_count": len(items), "raw_count": raw_count, "common_count": common_count}
 
 
-def run_all(db: Database) -> dict:
-    """전체 소스를 순차 실행한다. 한 소스가 실패해도 나머지는 계속 실행하고(`scripts/run_collectors.py`
-    기존 동작과 동일), 소스별 성공 결과·실패 사유·(운영자가 비활성화해) 건너뛴 소스를 모아 반환한다."""
+def run_all(storage: CrawlStoragePort) -> dict:
+    """전체 소스를 순차 실행한다. 한 소스가 실패해도 나머지는 계속 실행하고, 소스별 성공 결과·
+    실패 사유·(운영자가 비활성화해) 건너뛴 소스를 모아 반환한다."""
     results: dict[str, dict] = {}
     failures: dict[str, str] = {}
     skipped: list[str] = []
-    source_configs = SourceConfigRepository(db)
 
     for source, collector in build_collectors().items():
-        if not source_configs.is_enabled(source):
+        if not storage.is_source_enabled(source):
             skipped.append(source)
             continue
         try:
@@ -80,7 +76,7 @@ def run_all(db: Database) -> dict:
             failures[source] = str(e)
             continue
 
-        raw_count, common_count = store_collector_result(db, source, items)
+        raw_count, common_count = store_collector_result(storage, source, items)
         results[source] = {"item_count": len(items), "raw_count": raw_count, "common_count": common_count}
 
     return {"results": results, "failures": failures, "skipped": skipped}

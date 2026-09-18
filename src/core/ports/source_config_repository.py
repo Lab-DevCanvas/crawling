@@ -3,10 +3,10 @@ SourceConfigRepositoryPort — `SourceConfigService`가 실제로 호출하는 `
 메서드의 추상 인터페이스. `src/core/ports/activity_repository.py`와 동일한 목적/설계 근거
 (`docs/architecture.md` 참고).
 
-`is_enabled()`는 여기 포함하지 않는다 — `SourceConfigService`가 아니라
-`src/core/services/crawl_runner.py`(scripts 경유로 단독 실행되는 오케스트레이션 로직)가 구체 클래스를
-직접 사용하는 지점이라, 서비스 계층 Port 계약에는 들어가지 않는다(이 파일 상단 및
-`docs/architecture.md` "Port에 넣지 않은 메서드" 절 참고).
+`is_enabled()`는 여기 포함하지 않는다 — `SourceConfigService`가 호출하지 않기 때문이다. 이
+메서드를 쓰는 곳은 수집 배치(`src/core/services/crawl_runner.py`)이고, 그쪽은 별도 Port인
+`CrawlStoragePort`(`src/core/ports/crawl_storage.py`)의 `is_source_enabled()`로 같은 기능을
+받는다 — Port는 호출자별로 실제 쓰는 메서드만 담는다는 원칙(`docs/architecture.md` 참고).
 """
 
 from typing import Protocol

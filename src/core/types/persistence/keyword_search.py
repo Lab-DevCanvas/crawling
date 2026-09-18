@@ -2,7 +2,7 @@
 키워드 검색이 대상으로 삼는 `common_activities` 텍스트 필드의 단일 출처.
 
 역할/범위: 이 목록 하나를 두 곳이 함께 본다 —
-- 인덱스 정의(`src/api/core/db.py`의 `_ensure_search_indexes()`): 복합 텍스트 인덱스의 필드와
+- 인덱스 정의(`src/infra/db.py`의 `_ensure_search_indexes()`): 복합 텍스트 인덱스의 필드와
   가중치를 여기서 읽는다.
 - 쿼리 조립(`src/infra/repositories/activity_query_builder.py`): `$text`가 안 되는 환경의
   정규식 폴백이 검사할 필드를 여기서 읽는다.

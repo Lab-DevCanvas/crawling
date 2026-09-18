@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.2 · 최종 갱신: 2026-09-18
+> 버전: 1.3 · 최종 갱신: 2026-09-18
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -109,7 +109,8 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 | **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
 | **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors/handlers.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
 | **params** | `src/api/params/<router>.py` | 쿼리 파라미터의 `Annotated[<타입>, Query(설명/제약)]` 별칭 | 파라미터 이름·기본값(핸들러 시그니처 몫), 비즈니스 규칙 | `SourceQuery`, `PageSizeQuery` |
-| **core** | `src/api/core/*.py` | API 서버 프로세스의 기반 설비 — DB 연결(`db.py`), 로깅(`logging.py`), 요청 상관관계 ID(`correlation.py`) | 특정 도메인(activity 등)의 비즈니스 로직, 환경변수 읽기(설정 계층은 `src/shared/config` — [`secrets-and-config.md`](./secrets-and-config.md)) | `get_db()`, `configure_logging()` |
+| **core** | `src/api/core/*.py` | API 서버 프로세스의 기반 설비 — 로깅(`logging.py`), 요청 상관관계 ID(`correlation.py`) | 특정 도메인(activity 등)의 비즈니스 로직, 환경변수 읽기(설정 계층은 `src/shared/config` — [`secrets-and-config.md`](./secrets-and-config.md)), DB 연결(배치 스크립트와 공유해야 하므로 `src/infra/db.py`) | `configure_logging()`, `CorrelationIdMiddleware` |
+| **infra(비-repository)** | `src/infra/*.py` | DB 연결(`db.py`)과 배치용 Port 구현체(`crawl_storage.py`, `raw_document_reader.py`, `crawl_runner.py`) — API 서버와 배치 CLI가 함께 쓴다 | HTTP, 비즈니스 규칙 | `get_db()`, `MongoCrawlStorage.store_raw_items()` |
 
 ## 레이어 분리를 지키는 이유(실용적 기준)
 
@@ -156,14 +157,14 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 같은 필터 규칙이 경로마다 복제되기 쉬운데, 그 복제가 "목록에서는 숨겨지는 문서가 검색에서는
 보이는" 종류의 불일치로 이어지기 때문이다. 문서 구조 계약에 해당하는 상수(스키마 버전, 키워드
 검색 대상 필드)는 부속 모듈이 아니라 `src/core/types/persistence/`에 둔다 — 저장 기술과 무관하고,
-인덱스 정의(`src/api/core/db.py`)처럼 infra 밖에서도 같은 값을 읽어야 하기 때문이다.
+인덱스 정의(`src/infra/db.py`)처럼 infra 밖에서도 같은 값을 읽어야 하기 때문이다.
 
 ## 새 컬렉션을 만들 때는 인덱스 필요성을 그 자리에서 검토한다
 
 새 repository가 새 MongoDB 컬렉션을 처음 만드는 시점(예: `CrawlJobRepository`의 `crawl_jobs`)에는,
 "이 컬렉션을 무엇으로 조회할 것인가"를 먼저 따져 필요한 인덱스를 `__init__`에서 바로 갖춘다
 (`RawRepository._ensure_indexes()`, `CrawlJobRepository._ensure_indexes()` 참고 — `ActivityRepository`는
-`src/api/core/db.py`의 중앙 `ensure_indexes()`에 등록하는 방식). 지금 당장 조회량이 적어도, 나중에
+`src/infra/db.py`의 중앙 `ensure_indexes()`에 등록하는 방식). 지금 당장 조회량이 적어도, 나중에
 "인덱스가 원래 없었다"는 걸 알아채기 어렵다(에러도 테스트 실패도 없이 그냥 느려질 뿐) — 컬렉션을
 만드는 시점이 가장 놓치기 쉬우면서 동시에 고치기 가장 쉬운 시점이다.
 
@@ -187,15 +188,13 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 목적이므로 창의적으로 다르게 짜지 않는다). 라우터가 이 분리를 어기면
 `scripts/check_router_schema_separation.py`가 CI에서 잡는다.
 
-## 예외: `CrawlJobService`는 `Database`를 직접 들고 있다
+## 실행 대상이 요청 시점에 정해지는 서비스 — `CrawlJobService`
 
 `/crawl-jobs`(수동 크롤링 트리거 API, `docs/collector-integration.md` §6 참고)의
-`CrawlJobService`(`src/api/services/crawl_job_service.py`)는 다른 서비스와 달리 생성자에서
-`Database` 핸들을 그대로 받아 저장해둔다. 이유: 실행할 소스가 요청 시점에야 정해지고(단일 소스
-또는 "all"), `src/core/services/crawl_runner.py`의 `run_source()`/`run_all()`이 소스별로
-RawRepository/ActivityRepository를 그때그때 동적으로 만들기 때문에 미리 특정 repository 하나를
-주입받는 기존 패턴이 맞지 않는다. `CrawlJobService`는 그 db 핸들을 `crawl_runner` 함수에 그대로
-전달만 할 뿐 직접 pymongo 쿼리를 작성하지 않으므로("쿼리는 repository에만" 원칙은 유지),
-작업 상태 자체의 CRUD는 여전히 `CrawlJobRepository`에 위임한다. 다른 신규 서비스를 만들 때 이
-예외를 기본값으로 삼지 않는다 — 실행 대상 repository가 요청 시점까지 정해지지 않는 이런 오케스트레이션
-성격의 서비스에서만 쓴다.
+`CrawlJobService`(`src/api/services/crawl_job_service.py`)는 실행할 소스가 요청 시점에야
+정해지고(단일 소스 또는 "all"), 수집 로직이 소스별 저장소를 그때그때 만들어야 한다. 그래서
+repository 하나를 주입받는 대신 `CrawlRunnerPort`(`src/core/ports/crawl_runner.py`)를 주입받는다
+— MongoDB 핸들을 들고 소스별 저장소를 만드는 일은 구현체인 `src/infra/crawl_runner.py`의
+`MongoCrawlRunner`(내부적으로 `MongoCrawlStorage` 사용)가 맡는다. 작업 상태 자체의 CRUD는 여전히
+`CrawlJobRepository`에 위임한다. 실행 대상이 요청 시점까지 정해지지 않는 오케스트레이션 성격의
+서비스는 이 패턴(동작 단위 Port + infra 어댑터)을 따른다.

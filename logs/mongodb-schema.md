@@ -23,7 +23,7 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 
 키워드 검색 필드 목록이 `src/core/types/persistence/keyword_search.py`의 단일 출처
 (`KEYWORD_SEARCH_FIELD_WEIGHTS`/`KEYWORD_SEARCH_FIELDS`)가 된 것도 인덱스 절에 적었다 — 텍스트
-인덱스 정의(`src/api/core/db.py`)와 정규식 폴백 쿼리(`activity_query_builder.build_regex_query()`)가
+인덱스 정의(`src/infra/db.py`)와 정규식 폴백 쿼리(`activity_query_builder.build_regex_query()`)가
 둘 다 이 상수를 읽는다. 이전에는 양쪽이 각자 필드를 하드코딩하고 있어 "인덱스는 세 필드를
 색인하는데 폴백은 두 필드만 본다"는 조용한 불일치가 언제든 생길 수 있었다. 인덱스 표에서는 읽는
 사람 편의를 위해 필드를 계속 나열하되, 그 값이 표가 아니라 상수 파일에서 온다는 것을 표와 본문에
@@ -100,7 +100,7 @@ Phase 3 두 번째 요구사항(선행 REQ-DA-001). 요구사항 원문의 "Inde
 `common_activities` 위의 MongoDB 네이티브 인덱스(`$text` + 필터 필드 인덱스)로 범위를 좁혔다 —
 자세한 설계 근거는 `docs/mongodb-schema.md`의 REQ-F-015 절.
 
-- `src/api/core/db.py`에 `_ensure_search_indexes()` 추가(`ensure_indexes()`가 호출) — 텍스트
+- `src/infra/db.py`에 `_ensure_search_indexes()` 추가(`ensure_indexes()`가 호출) — 텍스트
   인덱스(title/organization.name/summary 복합, `default_language="none"`) + category/regions/
   period_status/period_start+end/publish_status 단일 인덱스.
 - `ActivityRepository.find_many()`/`find_many_typed()`에 `region`(필터)/`keyword`(텍스트 검색)
@@ -144,7 +144,7 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
   "필수 저장"에 대응. `ActivityRepository.upsert_one()`이 매 upsert마다 `CURRENT_SCHEMA_VERSION`/
   `CURRENT_PROCESSING_VERSION` 상수로 덮어써 채운다. `updated_at`은 기존 `last_seen_at`이 이미
   동일 의미로 존재해 별도 필드를 추가하지 않았다(중복 개념 금지 원칙).
-- **`common_activities`에 MongoDB JSON Schema validator 추가**(`src/api/core/db.py`,
+- **`common_activities`에 MongoDB JSON Schema validator 추가**(`src/infra/db.py`,
   `_ensure_common_activity_validator()`, `validationLevel="moderate"`) — "필수 필드가 DB
   제약과 일치한다"는 완료조건을 위해, 지금까지 dedup 유니크 인덱스뿐이던 DB 레벨 제약에 필수
   필드 존재 검증을 추가했다. `mongomock`은 `collMod`를 지원하지 않아 테스트에서는 예외를 잡아

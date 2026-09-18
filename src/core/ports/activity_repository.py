@@ -9,7 +9,8 @@ Protocol을 타입 힌트로 참조하게 해서, 서비스가 "MongoDB로 구�
 
 **여기 선언된 메서드는 `ActivityService`가 실제로 호출하는 것만 담는다** — 짐작으로 일반화한
 메서드를 추가하지 않는다(`ActivityRepository`에는 이 목록에 없는 메서드도 더 있지만, 그건 정제
-배치(`src/core/services/refinement_runner.py`)나 다른 경로에서만 쓰이므로 이 Port의 계약이 아니다).
+배치에서만 쓰이므로 이 Port가 아니라 `ActivityRefinementRepositoryPort`
+(`src/core/ports/activity_refinement_repository.py`)의 계약이다).
 
 `typing.Protocol`을 쓴 이유(ABC 대신): 이 저장소는 기존에 어디서도 명시적 상속 기반 추상클래스를
 쓰지 않았고(`docs/coding-standards.md`에 관련 규정 없음), 구조적 서브타이핑(duck typing)이 이미

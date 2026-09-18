@@ -1,8 +1,8 @@
 """
-REQ-F-015 "재색인 명령" — `common_activities`의 검색용 MongoDB 네이티브 인덱스를 (재)생성한다.
+재색인 명령 — `common_activities`의 검색용 MongoDB 네이티브 인덱스를 (재)생성한다.
 
 역할/범위: 이 저장소는 별도 검색 엔진/인덱서 워커를 두지 않는다 — 검색 "인덱스"가 곧 MongoDB
-자체의 `$text` 인덱스 + 필터 필드 인덱스이므로(`src/api/core/db.py`의 `_ensure_search_indexes()`),
+자체의 `$text` 인덱스 + 필터 필드 인덱스이므로(`src/infra/db.py`의 `_ensure_search_indexes()`),
 쓰기 경로(`ActivityRepository.upsert_one()` 등)가 MongoDB에 값을 쓰는 순간 인덱스도 즉시 함께
 갱신된다. 이 스크립트가 필요한 경우는 딱 두 가지뿐이다:
 
@@ -34,12 +34,12 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(CRAWLING_ROOT / ".env")
 
-from src.api.core.db import ensure_indexes, get_db  # noqa: E402
+from src.infra.db import ensure_indexes, get_db  # noqa: E402
 
 
 def main() -> None:
     db = get_db()
-    ensure_indexes()  # dedup 유니크 인덱스 + validator + REQ-F-015 검색 인덱스 전부 포함
+    ensure_indexes()  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
 
     info = db["common_activities"].index_information()
     search_index_names = ("idx_text_search", "idx_category", "idx_regions", "idx_period_status", "idx_period_range", "idx_publish_status")

@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.0 · 최종 갱신: 2026-09-18
+> 버전: 2.1 · 최종 갱신: 2026-09-18
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -93,12 +93,14 @@ python -m src.collectors.<category>.<site>     # 예: python -m src.collectors.c
 ```text
 src/collectors/factory.py: build_collectors()      # 소스명 → collector 인스턴스
   → BaseCollector.run()                            # fetch → transform (+ 옵션: 로컬 JSON 저장)
-  → src/core/services/crawl_runner.py: store_collector_result(db, source, items)
-      → src/infra/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)
-          → raw_<source> 컬렉션에 upsert(고유 키는 §4 표의 "고유 ID 필드")
+  → src/core/services/crawl_runner.py: store_collector_result(storage, source, items)
+      → storage.store_raw_items(source, items)   # CrawlStoragePort
+          → src/infra/crawl_storage.py: RawRepository(db, source).upsert_many(items)
+              → raw_<source> 컬렉션에 upsert(고유 키는 §4 표의 "고유 ID 필드")
       → src/core/services/normalize.py: source별 정규화 함수로 공통 스키마 변환
-      → src/infra/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)
-          → common_activities 컬렉션에 upsert
+      → storage.store_activities(normalized)     # CrawlStoragePort
+          → src/infra/crawl_storage.py: ActivityRepository(db).upsert_many(normalized)
+              → common_activities 컬렉션에 upsert
 ```
 
 `src/core/services/crawl_runner.py`가 "실행하고 저장하는" 로직을 갖고, "무엇을 만드는지"는
@@ -110,10 +112,16 @@ src/collectors/factory.py: build_collectors()      # 소스명 → collector 인
 
 이 흐름을 두 진입점이 공유한다:
 
-- **cron(정기 실행)**: `scripts/run_collectors.py`가 `run_all(db)`를 호출하는 얇은 CLI 래퍼
-  (배포 서버 OS cron으로 스케줄링 — `cron/README.md` 참고).
+- **cron(정기 실행)**: `scripts/run_collectors.py`가 `MongoCrawlStorage(db)`를 만들어
+  `run_all(storage)`를 호출하는 얇은 CLI 래퍼(배포 서버 OS cron으로 스케줄링 —
+  `cron/README.md` 참고).
 - **수동 트리거(즉시 실행)**: `/crawl-jobs` API(`src/api/routers/crawl_jobs.py`)가
-  `run_source(db, source)` 또는 `run_all(db)`를 `BackgroundTasks`에서 호출한다(§7).
+  `MongoCrawlRunner`(내부적으로 같은 `MongoCrawlStorage`를 만든다)를 거쳐
+  `run_source(storage, source)` 또는 `run_all(storage)`를 `BackgroundTasks`에서 호출한다(§7).
+
+수집 배치 자신은 MongoDB를 모른다 — 저장은 `CrawlStoragePort`
+(`src/core/ports/crawl_storage.py`)로만 하고, 소스별 저장소를 만드는 일은 구현체
+`src/infra/crawl_storage.py`가 맡는다(`docs/architecture.md` 참고).
 
 두 진입점이 같은 함수를 타므로 "cron으로 돌렸을 때와 수동으로 돌렸을 때 저장 동작이 다르다"는
 종류의 드리프트가 구조적으로 생기지 않는다.
@@ -277,7 +285,8 @@ POST /crawl-jobs {"source": "linkareer"}   # 또는 {} / {"source": "all"} → �
 (백그라운드에서, 응답 전송 이후)
 CrawlJobService.execute_job(job_id)
   → status="running"으로 갱신
-  → src/core/services/crawl_runner.py: run_source(db, source) 또는 run_all(db) 호출
+  → src/infra/crawl_runner.py: MongoCrawlRunner가 run_source(storage, source) 또는
+    run_all(storage) 호출
       (cron이 타는 것과 완전히 동일한 저장 로직 — §3 참고)
   → 성공: status="completed" + result(수집 건수 등)
   → 실패: status="failed" + error(마지막 예외 메시지) — 예외를 다시 던지지 않고 여기서 흡수한다
@@ -290,11 +299,10 @@ GET /crawl-jobs/{job_id}
 ```
 
 **인증은 아직 붙이지 않았다**(데모/내부용 엔드포인트 — 추후 별도 라운드에서 처리).
-`CrawlJobService`는 다른 서비스와 달리 `Database` 핸들을 직접 들고 있다는 점에서 예외적이다 —
-`crawl_runner`가 실행 시점에야 알 수 있는 소스별로 RawRepository/ActivityRepository를 동적으로
-만들기 때문에, 이 서비스는 그 함수들에 db 핸들을 전달만 하는 얇은 오케스트레이션 역할만 한다
-(직접 pymongo 쿼리를 작성하지 않으므로 레이어 분리 원칙 자체는 유지 —
-`docs/layer-responsibilities.md` "새 도메인을 추가할 때" 절 참고). 테스트는
-`tests/api/test_crawl_jobs.py`(`src.api.services.crawl_job_service`의 `run_source`/`run_all`을
+`CrawlJobService`는 repository 하나가 아니라 `CrawlRunnerPort`
+(`src/core/ports/crawl_runner.py`)를 주입받는다 — 실행할 소스가 요청 시점에야 정해지고 소스별
+저장소를 그때그때 만들어야 하기 때문이다. MongoDB 핸들을 아는 것은 구현체
+`src/infra/crawl_runner.py`뿐이다(`docs/layer-responsibilities.md` 참고). 테스트는
+`tests/api/test_crawl_jobs.py`(`src.infra.crawl_runner`의 `run_source`/`run_all`을
 monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_crawl_runner.py`,
 `tests/unit/test_crawl_job_repository.py`를 본다.

@@ -10,6 +10,7 @@ import pytest
 
 from src.core.services.ai_client import StructuredExtractionResult
 from src.core.services.refinement_runner import run_refinement_batch
+from src.infra.raw_document_reader import MongoRawDocumentReader
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.shared.errors.refinement import RefinementAIError
@@ -104,7 +105,7 @@ def test_happy_path_applies_refinement_and_category_to_matching_document(db):
     _seed_bokjiro_activity(db, service_id="1")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.processed == 1
     assert summary.refined == 1
@@ -133,7 +134,7 @@ def test_category_classification_failures_are_tracked_independently_of_extractio
     client = MagicMock()
     client.extract_structured.side_effect = _extract_structured
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.refined == 1  # 구조화 추출은 성공
     assert summary.categorized == 0  # 카테고리 분류는 실패
@@ -152,7 +153,7 @@ def test_eligibility_description_is_structured_and_applied_in_the_same_pass(db):
         eligibility_data=_HAPPY_ELIGIBILITY,
     )
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.eligibility_structured == 1
     dto = ActivityRepository(db).find_many_typed()[0][0]
@@ -167,7 +168,7 @@ def test_no_eligibility_description_means_eligibility_rule_not_touched(db):
     _seed_bokjiro_activity(db, service_id="1")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.eligibility_structured == 0
     dto = ActivityRepository(db).find_many_typed()[0][0]
@@ -194,7 +195,7 @@ def test_document_without_matching_raw_is_skipped_not_crashed(db):
     )
     client = MagicMock()
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.processed == 1
     assert summary.skipped_no_raw == ["bokjiro:orphan"]
@@ -218,7 +219,7 @@ def test_one_document_parse_error_does_not_stop_the_rest_of_the_batch(db):
     client = MagicMock()
     client.extract_structured.side_effect = _extract_structured
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.processed == 2
     assert summary.categorized == 2  # 카테고리 분류는 두 문서 다 성공(고정 응답)
@@ -247,7 +248,7 @@ def test_sources_filter_limits_which_documents_are_processed(db):
     )
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, sources=["allcon"], client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), sources=["allcon"], client=client)
 
     assert summary.processed == 1  # bokjiro 문서는 필터링돼 제외됨
 
@@ -256,7 +257,7 @@ def test_no_text_documents_are_skipped_and_recorded(db):
     _seed_bokjiro_activity(db, service_id="1", title=None, target_detail=None)
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.skipped_no_text == ["bokjiro:1"]
     assert summary.refined == 0
@@ -273,7 +274,7 @@ def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
     client = MagicMock()
     client.extract_structured.side_effect = RefinementAIError("simulated rate limit")
 
-    summary = run_refinement_batch(db, client=client)  # 예전엔 여기서 예외가 터짐
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)  # 예전엔 여기서 예외가 터짐
 
     assert summary.processed == 1
     assert summary.skipped_api_error == ["bokjiro:1"]
@@ -288,7 +289,7 @@ def test_duplicate_activities_across_sources_are_merged_after_extraction_phase(d
     _seed_allcon_activity(db, contest_id="9", title="2026 청년 창업 지원")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client, dedup_threshold=0.85)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client, dedup_threshold=0.85)
 
     assert summary.merged == 1
     activity_repo = ActivityRepository(db)
@@ -309,7 +310,7 @@ def test_dedup_phase_ignores_sources_filter_and_still_compares_across_all_source
     _seed_allcon_activity(db, contest_id="9", title="2026 청년 창업 지원")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, sources=["bokjiro"], client=client, dedup_threshold=0.85)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), sources=["bokjiro"], client=client, dedup_threshold=0.85)
 
     assert summary.processed == 1  # allcon은 정제 루프 대상이 아님
     assert summary.merged == 1  # 그래도 dedup은 allcon까지 포함해 비교함
@@ -320,7 +321,7 @@ def test_no_merge_below_similarity_threshold(db):
     _seed_allcon_activity(db, contest_id="9", title="대학생 해외 인턴십")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client, dedup_threshold=0.85)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client, dedup_threshold=0.85)
 
     assert summary.merged == 0
 
@@ -334,12 +335,12 @@ def test_second_run_with_unchanged_raw_skips_ai_calls_entirely(db):
     _seed_bokjiro_activity(db, service_id="1")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    first = run_refinement_batch(db, client=client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
     assert first.refined == 1
     assert first.skipped_unchanged == []
     call_count_after_first = client.extract_structured.call_count
 
-    second = run_refinement_batch(db, client=client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert second.skipped_unchanged == ["bokjiro:1"]
     assert second.refined == 0
@@ -351,13 +352,13 @@ def test_changed_raw_content_triggers_reextraction_even_after_first_run(db):
     """raw 내용이 실제로 바뀌면(재수집으로 content_hash가 달라지면) 다시 정제를 시도해야 한다."""
     _seed_bokjiro_activity(db, service_id="1", target_detail="만 12세 이하")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
-    run_refinement_batch(db, client=client)
+    run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     # raw 내용이 바뀜(재수집 시나리오) — content_hash가 달라진다
     raw_repo = RawRepository(db, "bokjiro")
     raw_repo.upsert_one({"service_id": "1", "title": "제목", "target_detail": "만 15세 이하로 변경됨"})
 
-    second = run_refinement_batch(db, client=client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert second.skipped_unchanged == []
     assert second.refined == 1
@@ -371,14 +372,14 @@ def test_version_bumps_only_when_signature_actually_changes(db):
     happy_with_org = {**_HAPPY_EXTRACTION, "organization": {"name": "성평등가족부", "evidence": "e"}}
     client = _client_with_fixed_responses(extraction_data=happy_with_org, category_data=_HAPPY_CATEGORY)
 
-    first = run_refinement_batch(db, client=client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
     version_after_first = ActivityRepository(db).find_many_typed()[0][0].refinement_version
     assert first.version_bumped == ["bokjiro:1"]  # 무 -> 유는 의미 있는 변경
 
     # raw가 바뀌었지만(재수집) 정제 결과는 실질적으로 동일(같은 기관명) — 버전이 또 오르면 안 됨
     raw_repo = RawRepository(db, "bokjiro")
     raw_repo.upsert_one({"service_id": "1", "title": "제목", "target_detail": "표현만 다른 같은 내용"})
-    second = run_refinement_batch(db, client=client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert second.skipped_unchanged == []  # raw는 바뀌어서 재시도는 함
     assert second.version_bumped == []  # 하지만 결과가 같아 버전은 안 오름
@@ -395,7 +396,7 @@ def test_retryable_failure_does_not_get_permanently_skipped_on_next_run(db):
     failing_client = MagicMock()
     failing_client.extract_structured.side_effect = RefinementAIError("simulated transient failure")
 
-    first = run_refinement_batch(db, client=failing_client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=failing_client)
     assert first.skipped_api_error == ["bokjiro:1"]
     assert first.refined == 0
 
@@ -403,7 +404,7 @@ def test_retryable_failure_does_not_get_permanently_skipped_on_next_run(db):
     # 풀렸다고 가정)
     recovered_client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    second = run_refinement_batch(db, client=recovered_client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=recovered_client)
 
     assert second.skipped_unchanged == []  # 영구 스킵되지 않고 다시 시도됨
     assert second.refined == 1
@@ -422,12 +423,12 @@ def test_category_only_retryable_failure_does_not_block_next_run(db):
     failing_client = MagicMock()
     failing_client.extract_structured.side_effect = _extract_structured_failing_category
 
-    first = run_refinement_batch(db, client=failing_client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=failing_client)
     assert first.refined == 1
     assert first.category_skipped_api_error == ["bokjiro:1"]
 
     recovered_client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
-    second = run_refinement_batch(db, client=recovered_client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=recovered_client)
 
     assert second.skipped_unchanged == []  # extraction까지 통째로 다시 스킵되면 안 됨
     assert second.categorized == 1  # 카테고리 분류가 이번엔 성공함
@@ -455,7 +456,7 @@ def test_version_bumps_while_hash_stays_unset_when_a_retryable_failure_coexists_
     client = MagicMock()
     client.extract_structured.side_effect = _extract_structured
 
-    run_refinement_batch(db, client=client)
+    run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     dto = ActivityRepository(db).find_many_typed()[0][0]
     assert dto.refinement_version == 2  # organization이 None -> 값으로 바뀐 건 실제 변경
@@ -485,10 +486,10 @@ def test_no_text_failure_still_updates_hash_to_avoid_pointless_retries(db):
     )
     client = MagicMock()
 
-    first = run_refinement_batch(db, client=client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
     assert first.skipped_no_text == ["bokjiro:1"]
 
-    second = run_refinement_batch(db, client=client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert second.skipped_unchanged == ["bokjiro:1"]  # no_text는 그대로 영구 스킵(의도된 동작)
 
@@ -496,7 +497,7 @@ def test_no_text_failure_still_updates_hash_to_avoid_pointless_retries(db):
 def test_empty_database_returns_zeroed_summary(db):
     client = MagicMock()
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.processed == 0
     assert summary.refined == 0
@@ -512,7 +513,7 @@ def test_successful_extraction_with_high_confidence_is_published(db):
     high_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.95}
     client = _client_with_fixed_responses(extraction_data=high_confidence_extraction, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.published == 1
     assert summary.review_required == 0
@@ -526,7 +527,7 @@ def test_successful_extraction_with_low_confidence_is_review_required(db):
     low_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.2}
     client = _client_with_fixed_responses(extraction_data=low_confidence_extraction, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.published == 0
     assert summary.review_required == 1
@@ -541,7 +542,7 @@ def test_no_text_extraction_is_review_required(db):
     _seed_bokjiro_activity(db, service_id="1", title=None, target_detail=None)
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.review_required == 1
     dto = ActivityRepository(db).find_many_typed(include_unpublished=True)[0][0]
@@ -557,7 +558,7 @@ def test_retryable_extraction_failure_leaves_publish_status_untouched(db):
     client = MagicMock()
     client.extract_structured.side_effect = RefinementAIError("simulated rate limit")
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.published == 0
     assert summary.review_required == 0
@@ -577,7 +578,7 @@ def test_parse_error_extraction_failure_leaves_publish_status_untouched(db):
     client = MagicMock()
     client.extract_structured.side_effect = _extract_structured
 
-    summary = run_refinement_batch(db, client=client)
+    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
 
     assert summary.published == 0
     assert summary.review_required == 0
@@ -592,7 +593,7 @@ def test_review_required_document_is_reprocessed_on_next_batch_run(db):
     _seed_bokjiro_activity(db, service_id="1")
     low_confidence_extraction = {**_HAPPY_EXTRACTION, "confidence": 0.2}
     client = _client_with_fixed_responses(extraction_data=low_confidence_extraction, category_data=_HAPPY_CATEGORY)
-    first = run_refinement_batch(db, client=client)
+    first = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
     assert first.review_required == 1
 
     # raw가 바뀌어(재수집) 재정제되고, 이번엔 신뢰도가 높게 나온 상황을 재현
@@ -603,7 +604,7 @@ def test_review_required_document_is_reprocessed_on_next_batch_run(db):
         extraction_data=high_confidence_extraction, category_data=_HAPPY_CATEGORY
     )
 
-    second = run_refinement_batch(db, client=recovered_client)
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=recovered_client)
 
     assert second.processed == 1  # 여전히 정제 대상에 포함됨(include_unpublished=True로 조회했기 때문)
     assert second.published == 1

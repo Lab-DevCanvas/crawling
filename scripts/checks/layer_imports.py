@@ -14,9 +14,10 @@
 | `src/collectors/` | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` | 수집기는 순수 수집·파싱만 하고 저장은 호출자가 한다 |
 
 `src/api/deps.py`처럼 배선(wiring)을 담당하는 파일은 정의상 구체 구현을 알아야 하므로 어느
-레이어에도 속하지 않는다(위 표의 디렉터리 밖이라 검사 대상이 아니다).
+레이어에도 속하지 않는다(위 표의 디렉터리 밖이라 검사 대상이 아니다). 배치 경로의 배선을
+담당하는 `scripts/`도 같은 이유로 표에 없다.
 
-현재 위반이 남아 있어 CI에는 아직 연결하지 않는다 — 켜는 방법은 `docs/ci-cd.md` 참고.
+CI(`.github/workflows/ci.yml`)와 pre-commit 훅이 매번 이 검사를 돌린다 — `docs/ci-cd.md` 참고.
 """
 
 from __future__ import annotations

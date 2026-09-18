@@ -23,7 +23,7 @@ ActivityRepository — `common_activities` 컬렉션에 대한 유일한 데이�
 import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리포지토리는 여기에 둔다.
 
 중복 방지: `upsert_one()`이 (source, source_native_id) 복합키로 update_one(..., upsert=True)를
-수행한다. DB 레벨 유니크 인덱스(`src/api/core/db.py`의 `ensure_indexes`)와 이 upsert 로직이
+수행한다. DB 레벨 유니크 인덱스(`src/infra/db.py`의 `ensure_indexes`)와 이 upsert 로직이
 이중으로 중복을 막는다.
 """
 
