@@ -2137,7 +2137,7 @@
     },
     "/dashboard/sources": {
       "get": {
-        "description": "등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(REQ-F-026 \"소스별 상태를 한눈에 보는\n운영 대시보드\").",
+        "description": "등록된 전체 소스의 운영 상태 요약을 한 번에 반환한다(소스별 상태를 한눈에 보는 운영\n대시보드용).",
         "operationId": "get_dashboard_sources_dashboard_sources_get",
         "responses": {
           "200": {
@@ -2381,7 +2381,7 @@
     },
     "/raw/{source}/{native_id}/restore/{version}": {
       "post": {
-        "description": "REQ-F-028(롤백) — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)\n상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.\nrestore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.\n\n**주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —\n다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다\n(docs/mongodb-schema.md 참고).",
+        "description": "롤백 — `native_id`를 과거 `version`의 내용으로 되돌린다. 되돌리기 전 현재(최신)\n상태는 자동으로 버전 이력에 보관되므로 이 복원 자체도 되돌릴 수 있다(RawRepository.\nrestore_version() 설계 참고). 존재하지 않는 native_id/version 조합이면 404.\n\n**주의**: raw를 되돌려도 `common_activities`의 정제 결과는 자동으로 재계산되지 않는다 —\n다음 정제 배치 실행 시 content_hash 변경이 감지되어 자동으로 재추출된다\n(docs/mongodb-schema.md 참고).",
         "operationId": "restore_raw_item_version_raw__source___native_id__restore__version__post",
         "parameters": [
           {
@@ -2444,7 +2444,7 @@
     },
     "/raw/{source}/{native_id}/versions": {
       "get": {
-        "description": "REQ-F-028(롤백) 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신\n버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를\n골라 아래 restore 엔드포인트를 호출한다.",
+        "description": "롤백 지원 API — `native_id`의 과거 버전 이력을 오래된 순으로 반환한다(현재 최신\n버전은 `GET /raw/{source}/{native_id}`로 따로 조회). 관리자가 여기서 되돌릴 `version` 번호를\n골라 아래 restore 엔드포인트를 호출한다.",
         "operationId": "list_raw_item_versions_raw__source___native_id__versions_get",
         "parameters": [
           {
@@ -2576,7 +2576,7 @@
         ]
       },
       "put": {
-        "description": "등록·수정 공통(REQ-F-001). 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —\n승인·활성화는 별도 엔드포인트(POST .../activate)로만 가능하다.",
+        "description": "등록·수정 공통. 신규 소스면 `policy_status=PENDING`/`enabled=false`로 생성된다 —\n승인·활성화는 별도 엔드포인트(POST .../activate)로만 가능하다.",
         "operationId": "upsert_source_config_source_configs__source_id__put",
         "parameters": [
           {
@@ -2671,7 +2671,7 @@
                 }
               }
             },
-            "description": "policy_status가 APPROVED가 아니어서 활성화할 수 없음(REQ-F-001 처리 규칙 3)"
+            "description": "policy_status가 APPROVED가 아니어서 활성화할 수 없음(승인된 소스만 활성화할 수 있다)"
           },
           "422": {
             "content": {
