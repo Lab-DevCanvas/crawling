@@ -1,0 +1,75 @@
+# 저장소 전체 도구 설정 단일 파일 — ruff(lint/format), pytest, coverage, mypy.
+# 도구별 설정 파일을 따로 두지 않는다(설정이 두 곳에 존재하면 어느 쪽이 실제로 적용되는지
+# 읽는 사람이 알 수 없다). 사용법과 CI 연결 현황은 docs/ci-cd.md 참고.
+
+# ---------------------------------------------------------------------------
+# ruff — lint + format
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = [".claude", "sdk"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "T20"]
+ignore = [
+    # 한글 주석/docstring이 많아 ruff의 표시폭(동아시아 문자 2칸) 기준으로는 516곳이 걸린다.
+    # 전부 고치려면 대규모 재줄바꿈이 필요하므로 지금은 끄고, line-length=100은 포매터 기준으로만 쓴다.
+    "E501",
+    # FastAPI의 표준 패턴 `def f(db = Depends(get_db), q: str = Query(...))`가 전부 걸린다 — 의도된 사용이다.
+    "B008",
+    # `except` 안의 raise에 `from` 체인 누락(src/collectors/job/*.py 9곳). 예외 메시지 계약을
+    # 검증하는 테스트가 걸려 있어 일괄 수정이 위험하므로 보류한다.
+    "B904",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# collector는 진행 상황을 print로 찍는 것이 이 저장소의 표준 로깅 방식이다(docs/error-handling-and-logging.md).
+"src/collectors/**" = ["T20"]
+# collector 실행 오케스트레이터 — 위와 같은 수집 진행 로깅이다.
+"src/core/services/crawl_runner.py" = ["T20"]
+# 사람이 터미널에서 직접 돌리는 실행 스크립트 — 출력 자체가 결과물이다.
+"scripts/**" = ["T20"]
+"main.py" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "scripts", "tests"]
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "real_db: 실제 MongoDB가 필요한 테스트(기본 테스트는 mongomock을 쓴다 — tests/conftest.py 참고)",
+]
+
+# ---------------------------------------------------------------------------
+# coverage — 커버리지 게이트 수치는 .github/workflows/ci.yml의 --cov-fail-under에 있다
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["src"]
+omit = ["src/shared/generated/*"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
+
+# ---------------------------------------------------------------------------
+# mypy — 느슨한 설정(기존 코드에 전면 어노테이션을 강제하지 않되 타입이 있는 곳의 불일치는 잡는다)
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+disallow_untyped_defs = false
+exclude = ["^tests/", "^scripts/", "^main\\.py$"]

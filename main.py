@@ -20,12 +20,12 @@ import json
 import os
 import sys
 import time
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from src.collectors.job.saramin import crawl_saramin
 from src.collectors.job.jobkorea import crawl_jobkorea
+from src.collectors.job.saramin import crawl_saramin
 
 KST = timezone(timedelta(hours=9))
 

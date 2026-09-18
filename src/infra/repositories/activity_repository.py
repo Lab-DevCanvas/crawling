@@ -18,11 +18,12 @@ import dataclasses
 import logging
 import re
 from dataclasses import fields as dataclass_fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from bson import ObjectId
 from pymongo.database import Database
 
+from src.core.services.quality_gate import PUBLISHED
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -33,7 +34,6 @@ from src.core.types.persistence.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
-from src.core.services.quality_gate import PUBLISHED
 
 logger = logging.getLogger("taco_infocroll.api")
 
@@ -59,7 +59,7 @@ class ActivityRepository:
         신규 문서면 first_collected_at을 지금 시각으로 채우고, 기존 문서면 그대로 두고 last_seen_at만
         갱신한다 — "언제 처음 발견했는지"는 재수집돼도 덮어쓰지 않는다(감사 추적 목적).
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — normalize_item()이
         # 이미 같은 값을 채워 보내지만, PUT /activities로 클라이언트가 직접 이 값을 보내거나 다른
         # 값을 실어 보내는 경우까지 대비해 여기서 한 번 더 확정한다(src/api/schemas/activity.py의
@@ -417,7 +417,7 @@ class ActivityRepository:
                     "tags": tags,
                     "status": status,
                     "refinement_confidence": confidence,
-                    "refined_at": datetime.now(timezone.utc),
+                    "refined_at": datetime.now(UTC),
                 }
             },
         )
@@ -434,7 +434,7 @@ class ActivityRepository:
                 "$set": {
                     "category": category,
                     "category_confidence": confidence,
-                    "category_classified_at": datetime.now(timezone.utc),
+                    "category_classified_at": datetime.now(UTC),
                 }
             },
         )
@@ -453,7 +453,7 @@ class ActivityRepository:
                 "$set": {
                     "eligibility_rule": dataclasses.asdict(rule) if rule else None,
                     "eligibility_confidence": confidence,
-                    "eligibility_classified_at": datetime.now(timezone.utc),
+                    "eligibility_classified_at": datetime.now(UTC),
                 }
             },
         )
@@ -542,7 +542,7 @@ class ActivityRepository:
         primary_opportunity_id = primary_doc["opportunity_id"]
         duplicate_opportunity_id = duplicate_doc["opportunity_id"]
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self._collection.update_one(
             {"opportunity_id": duplicate_opportunity_id},
             {"$set": {"merged_into": primary_opportunity_id, "merge_confidence": confidence, "merged_at": now}},

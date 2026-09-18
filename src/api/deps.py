@@ -6,6 +6,11 @@ FastAPI 의존성 주입(Dependency Injection) 조립 지점.
 service → router. 새 도메인(예: job, policy)이 생기면 이 파일에 동일한 패턴으로 provider 함수를 추가한다.
 """
 
+# 아래 TYPE_CHECKING 블록은 REQ-F-026 운영 대시보드 / REQ-F-029 KPI 지표 provider(파일 맨 끝)의
+# 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
+# 블록을 건드리지 않기 위함, 이 파일 맨 끝 주석 참고).
+from typing import TYPE_CHECKING
+
 from fastapi import Depends
 from pymongo.database import Database
 
@@ -15,20 +20,15 @@ from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.infra.repositories.activity_repository import ActivityRepository
-from src.shared.generated.raw_source_enum import RawSource
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
-
-# 아래 TYPE_CHECKING 블록은 REQ-F-026 운영 대시보드 / REQ-F-029 KPI 지표 provider(파일 맨 끝)의
-# 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
-# 블록을 건드리지 않기 위함, 이 파일 맨 끝 주석 참고).
-from typing import TYPE_CHECKING
+from src.shared.generated.raw_source_enum import RawSource
 
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
-    from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.api.services.metrics_service import MetricsService
+    from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
 
 

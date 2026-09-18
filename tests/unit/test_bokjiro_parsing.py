@@ -40,7 +40,7 @@ def test_parse_page_raises_on_error_result_code():
 
     try:
         BokjiroCollector._parse_page(error_xml)
-        assert False, "RuntimeError를 기대했다"
+        raise AssertionError("RuntimeError를 기대했다")
     except RuntimeError as e:
         assert "INVALID_REQUEST_PARAMETER_ERROR" in str(e)
 

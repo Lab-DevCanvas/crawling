@@ -32,8 +32,7 @@ from src.api.errors import (
     unhandled_exception_handler,
     validation_error_handler,
 )
-from src.api.routers import activities, crawl_jobs, raw, source_configs
-from src.api.routers import dashboard
+from src.api.routers import activities, crawl_jobs, dashboard, raw, source_configs
 
 settings = get_settings()
 

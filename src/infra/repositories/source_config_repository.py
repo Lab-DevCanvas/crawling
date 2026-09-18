@@ -11,7 +11,7 @@ docs/layer-responsibilities.md 참고). `src/infra/repositories/`에 두는 이�
 """
 
 from dataclasses import fields as dataclass_fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pymongo.database import Database
 
@@ -31,7 +31,7 @@ class SourceConfigRepository:
         `SourceConfigCreate`(name/collection_type/base_url/schedule/rate_limit)에서 온 값만
         담고, `policy_status`/`enabled`는 별도 메서드(set_policy_status/set_enabled)로만
         바꾼다 — 정책 승인 규칙을 이 메서드 하나로 우회하지 못하게 하기 위함."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result = self._collection.find_one_and_update(
             {"source_id": source_id},
             {
@@ -55,7 +55,7 @@ class SourceConfigRepository:
         return list(self._collection.find({}).sort("source_id", 1))
 
     def set_policy_status(self, source_id: str, policy_status: str) -> dict | None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return self._collection.find_one_and_update(
             {"source_id": source_id},
             {"$set": {"policy_status": policy_status, "updated_at": now}},
@@ -63,7 +63,7 @@ class SourceConfigRepository:
         )
 
     def set_enabled(self, source_id: str, enabled: bool) -> dict | None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return self._collection.find_one_and_update(
             {"source_id": source_id},
             {"$set": {"enabled": enabled, "updated_at": now}},

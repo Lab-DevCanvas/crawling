@@ -9,11 +9,10 @@ CrawlJobRepository — `crawl_jobs` 컬렉션에 대한 유일한 데이터 접�
 (docs/layer-responsibilities.md 참고).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from bson import ObjectId
 from pymongo.database import Database
-
 
 _ACTIVE_STATUSES = ("pending", "running")
 
@@ -38,7 +37,7 @@ class CrawlJobRepository:
     def create(self, target: str) -> str:
         """작업을 "pending" 상태로 생성하고 문서 id(문자열)를 반환한다. `target`은 소스명 하나 또는
         전체 소스를 뜻하는 "all"이다."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         doc = {
             "source": target,
             "status": "pending",
@@ -58,21 +57,21 @@ class CrawlJobRepository:
         return self._collection.find_one({"_id": ObjectId(job_id)})
 
     def mark_running(self, job_id: str) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self._collection.update_one(
             {"_id": ObjectId(job_id)},
             {"$set": {"status": "running", "started_at": now, "updated_at": now}},
         )
 
     def mark_completed(self, job_id: str, result: dict) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self._collection.update_one(
             {"_id": ObjectId(job_id)},
             {"$set": {"status": "completed", "result": result, "finished_at": now, "updated_at": now}},
         )
 
     def mark_failed(self, job_id: str, error: str) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self._collection.update_one(
             {"_id": ObjectId(job_id)},
             {"$set": {"status": "failed", "error": error, "finished_at": now, "updated_at": now}},

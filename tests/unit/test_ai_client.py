@@ -94,7 +94,6 @@ def test_injection_attempt_inside_document_stays_inside_the_delimiters():
     )
 
     _, kwargs = fake_anthropic_client.messages.create.call_args
-    user_content = kwargs["messages"][0]["content"]
     # 공격 문자열이 델리미터 자체를 위조해도, 우리 쪽 감싸기 로직은 원문 전체를 그대로 한 번만
     # UNTRUSTED_DOCUMENT로 감싼다 — 모델이 문서 내부의 가짜 닫는 태그에 속아 그 뒤를 "시스템
     # 지시"로 오인할 위험은 프롬프트 엔지니어링(모델 판단)의 영역이지만, 최소한 우리 쪽 코드가

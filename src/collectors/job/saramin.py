@@ -31,18 +31,18 @@ crawl_saramin은 내부적으로 네트워크 호출(_fetch_calendar_raw)과 순
 """
 
 import json
+import os
 import re
+import sys
 from datetime import date
 
 import httpx
-import os
-import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
+
 from src.collectors.base import BaseCollector  # noqa: E402
 from src.collectors.period import today_kst  # noqa: E402
-from typing import Optional
 
 # API 엔드포인트 (JS 번들 역공학으로 발견)
 API_URL = "https://api-enricher.saramin.co.kr/calendar/recruits/schedule"
@@ -70,7 +70,7 @@ HEADERS = {
 }
 
 
-def _fmt_date(d: str) -> Optional[str]:
+def _fmt_date(d: str) -> str | None:
     """YYYYMMDD → YYYY-MM-DD"""
     if d and len(d) == 8 and d.isdigit():
         return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
@@ -97,7 +97,7 @@ def _parse_meta_tag(meta_tag: str) -> tuple:
     return location, experience
 
 
-def _build_detail_url(rec_idx) -> Optional[str]:
+def _build_detail_url(rec_idx) -> str | None:
     if not rec_idx:
         return None
     return (
