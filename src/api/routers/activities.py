@@ -114,7 +114,7 @@ def search_activities(
     (`docs/mongodb-schema.md`의 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
     먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
     매칭해버린다(`review-queue`와 동일한 이유). `InvalidCursorError`(400)는 여기서 잡지 않는다 —
-    `AppError` 서브클래스라 중앙 핸들러(src/api/errors.py)가 자동으로 변환한다."""
+    `AppError` 서브클래스라 중앙 핸들러(src/api/errors/handlers.py)가 자동으로 변환한다."""
     docs, next_cursor = service.search_activities(
         query=query,
         category=category,

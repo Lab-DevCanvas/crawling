@@ -19,6 +19,7 @@ from src.api.services.activity_service import ActivityService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
+from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -62,7 +63,7 @@ def get_crawl_job_service(
     db: Database = Depends(get_db),
     repository: CrawlJobRepository = Depends(get_crawl_job_repository),
 ) -> CrawlJobService:
-    return CrawlJobService(db, repository)
+    return CrawlJobService(MongoCrawlRunner(db), repository)
 
 
 def get_source_config_repository(db: Database = Depends(get_db)) -> SourceConfigRepository:

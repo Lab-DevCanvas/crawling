@@ -24,25 +24,7 @@ from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.config import get_settings
-
-
-class UnknownSourceError(Exception):
-    """`build_collectors()`가 모르는 source명이 요청됐을 때(오타 등)."""
-
-    def __init__(self, source: str):
-        self.source = source
-        super().__init__(f"unknown collector source: {source}")
-
-
-class SourceDisabledError(Exception):
-    """`SourceConfig.enabled=False`로 운영자가 명시적으로 비활성화한 소스가 요청됐을 때
-    (REQ-F-001 "비승인 소스가 수집 큐에 들어가지 않는다" 완료조건). `SourceConfig` 레코드 자체가
-    없는 소스(아직 운영자가 등록하지 않은 기존 11개 소스 등)는 이 예외 대상이 아니다 —
-    `SourceConfigRepository.is_enabled()` docstring 참고."""
-
-    def __init__(self, source: str):
-        self.source = source
-        super().__init__(f"source is disabled by operator: {source}")
+from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 
 
 def build_collectors() -> dict[str, object]:

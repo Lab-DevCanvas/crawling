@@ -1,10 +1,9 @@
 # 디렉토리 구조 표준
 
-> **이 문서의 역할/범위**: `Project/crawling` 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을
-> 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
-> 본다. 이 구조로 옮긴 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
->
-> **최종 갱신**: 2026-09-18(core/ports/infra/shared 분리 반영, 잔여 `common` 패키지 해체, 도구 설정·정적 검사 파일 반영)
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
+> 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
+> 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
 
 ## 전체 트리
 
@@ -40,7 +39,9 @@ Project/crawling/
 │   ├── api/                       # FastAPI 서버 계층
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
-│   │   ├── errors.py              #   전역 예외 핸들러
+│   │   ├── errors/                #   예외 → HTTP 에러 응답 변환(예외 정의는 src/shared/errors/)
+│   │   │   ├── problem_details.py #     RFC 9457 Problem Details 응답 조립
+│   │   │   └── handlers.py        #     main.py에 등록하는 예외 핸들러
 │   │   ├── core/                  #   API 서버 프로세스의 기반 설비(설정은 여기가 아니라 src/shared/config)
 │   │   │   ├── db.py              #   MongoClient 싱글턴 + 인덱스 생성
 │   │   │   ├── logging.py         #   로깅 전역 구성
@@ -90,19 +91,24 @@ Project/crawling/
 │   │       ├── crawl_job_repository.py    # CrawlJobRepositoryPort
 │   │       ├── source_config_repository.py # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py    # DashboardRepositoryPort
-│   │       └── metrics_repository.py      # MetricsRepositoryPort
+│   │       ├── metrics_repository.py      # MetricsRepositoryPort
+│   │       └── crawl_runner.py            # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
 │   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현(현재는 MongoDB뿐)
-│   │   └── repositories/
-│   │       ├── activity_repository.py     # ActivityRepository — common_activities 컬렉션 접근
-│   │       ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
-│   │       ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
-│   │       ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
-│   │       ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
-│   │       └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
+│   │   ├── repositories/
+│   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 컬렉션 접근
+│   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
+│   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
+│   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
+│   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
+│   │   │   └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
+│   │   └── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   └── settings.py         #     Settings 필드 정의 + get_settings()
+│       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
+│       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
+│       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
 │       └── generated/
 │           └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
 ├── scripts/
@@ -143,8 +149,9 @@ Project/crawling/
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`)·공통 스키마 정규화(`normalize.py`)와 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) — API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 서비스 계층이 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/repositories/`) |
-| `src/infra/repositories/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현(FastAPI 서비스·`scripts/` 양쪽에서 재사용) | 비즈니스 규칙(그건 `src/api/services/`) |
+| `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`와 `crawl_runner.py` | 비즈니스 규칙(그건 `src/api/services/`) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
+| `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물(현재는 `RawSource` Enum) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |

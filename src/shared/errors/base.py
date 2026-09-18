@@ -1,0 +1,58 @@
+"""
+`AppError` 계층 — 이 저장소의 모든 도메인 예외가 상속하는 공통 베이스와 상태코드별 구체 서브클래스.
+
+역할/범위: 예외가 스스로 "어떤 HTTP 상태코드와 머신 판별용 코드로 표현되는가"를 들고 있게 한다.
+그 값을 실제 HTTP 응답으로 조립하는 일은 `src/api/errors/problem_details.py`가 담당하고, 이 파일은
+응답 포맷을 전혀 모른다.
+
+이 파일은 순수 파이썬만 쓴다(`fastapi` import 금지) — 도메인 예외를 쓰는 쪽에는 API 서버 없이
+단독 실행되는 `scripts/`·`src/core/`도 포함되기 때문이다.
+
+`detail`은 사람이 읽는 메시지, `code`는 클라이언트가 분기에 쓰는 SCREAMING_SNAKE_CASE 문자열,
+`details`는 선택적인 구조화된 추가 컨텍스트다.
+"""
+
+from typing import Any
+
+
+class AppError(Exception):
+    """모든 도메인 예외의 공통 베이스. 이 클래스를 직접 던지지 않고, 아래 구체 서브클래스
+    (`NotFoundError` 등) 중 하나를 상속한 도메인 예외를 정의해 던진다."""
+
+    http_status: int = 500
+    code: str = "INTERNAL_ERROR"
+
+    def __init__(self, detail: str, *, details: dict[str, Any] | None = None):
+        self.detail = detail
+        self.details = details
+        super().__init__(detail)
+
+
+class NotFoundError(AppError):
+    """리소스가 존재하지 않을 때(404)."""
+
+    http_status = 404
+    code = "NOT_FOUND"
+
+
+class ValidationError(AppError):
+    """요청 값 자체는 파싱됐지만 도메인 규칙상 유효하지 않을 때(400)."""
+
+    http_status = 400
+    code = "VALIDATION_FAILED"
+
+
+class UnprocessableEntityError(AppError):
+    """값이 정해진 허용 집합(Enum 성격) 밖이거나 알 수 없는 참조일 때(422). FastAPI가 pydantic
+    검증 실패에 이미 422를 쓰므로, 그와 결이 같은 "형식은 맞지만 의미가 잘못됨" 도메인 예외도 같은
+    상태코드로 맞춘다."""
+
+    http_status = 422
+    code = "UNPROCESSABLE_ENTITY"
+
+
+class ConflictError(AppError):
+    """요청 자체는 유효하지만 현재 리소스 상태와 충돌할 때(409)."""
+
+    http_status = 409
+    code = "CONFLICT"

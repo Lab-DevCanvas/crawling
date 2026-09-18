@@ -1,36 +1,34 @@
 """
 CrawlJobService(src/api/services/crawl_job_service.py) 최소 테스트 — mongomock으로 검증한다.
 
-역할/범위: create_job()의 검증 분기(미등록 source → UnknownCrawlSourceError, 이미 진행 중인 job →
+역할/범위: create_job()의 검증 분기(미등록 source → UnknownSourceError, 이미 진행 중인 job →
 CrawlJobAlreadyRunningError)를 서비스 계층에서 직접 확인한다. `tests/api/test_crawl_jobs.py`는
 TestClient가 BackgroundTasks를 요청-응답 사이클 안에서 동기 실행해버려(docstring 참고) POST 응답
 시점에 이미 job이 "completed"로 넘어가 있다 — "아직 pending/running인 job"을 재현하려면 이렇게
 execute_job()을 호출하지 않고 create_job()만 두 번 호출하는 서비스 레벨 테스트가 필요하다.
 
-`UnknownCrawlSourceError`는 API 계층 전용 예외다(src/core/services/crawl_runner.py의 `UnknownSourceError`를
-그대로 상속하지 않는 이유는 `src/api/services/crawl_job_service.py` 모듈 docstring 참고) — 이
-파일은 `src.api.services.crawl_job_service`에서 직접 import한다.
+예외는 전부 `src/shared/errors/`가 소유한다 — "등록되지 않은 source"는 작업 관리가 아니라 collector
+실행의 문제라 `src/shared/errors/crawl.py`의 `UnknownSourceError`를 쓴다(docs/exceptions.md 참고).
 """
 
 import mongomock
 import pytest
 
-from src.api.services.crawl_job_service import (
-    CrawlJobAlreadyRunningError,
-    CrawlJobService,
-    UnknownCrawlSourceError,
-)
+from src.api.services.crawl_job_service import CrawlJobService
+from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
+from src.shared.errors.crawl import UnknownSourceError
+from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError
 
 
 @pytest.fixture
 def service():
     db = mongomock.MongoClient()["test_crawl_job_service"]
-    return CrawlJobService(db, CrawlJobRepository(db))
+    return CrawlJobService(MongoCrawlRunner(db), CrawlJobRepository(db))
 
 
 def test_create_job_rejects_unknown_source(service):
-    with pytest.raises(UnknownCrawlSourceError):
+    with pytest.raises(UnknownSourceError):
         service.create_job("no-such-source")
 
 

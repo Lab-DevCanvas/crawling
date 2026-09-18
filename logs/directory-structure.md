@@ -23,3 +23,14 @@
 트리에 `pyproject.toml`(도구 설정 단일 파일), `requirements-dev.txt`, `.pre-commit-config.yaml`,
 `scripts/checks/`와 새 검사 진입점 스크립트를 추가했다. `mypy.ini`는 설정이 `pyproject.toml`의
 `[tool.mypy]`로 옮겨지면서 삭제돼 트리에서 뺐다.
+
+## 2026-09-18 — v1.1 `src/shared/errors/`·`src/api/errors/`·`src/infra/crawl_runner.py` 반영
+
+예외 계층을 `src/shared/errors/`로 분리하면서(상세는 `logs/exceptions.md`) 트리와 폴더 책임표를
+갱신했다:
+
+- `src/api/errors.py`(단일 파일) → `src/api/errors/`(`problem_details.py` + `handlers.py`)
+- `src/shared/errors/` 행 신설 — 예외 "정의"는 여기, "HTTP 응답 변환"은 `src/api/errors/`
+- `src/core/ports/crawl_runner.py`(CrawlRunnerPort)와 `src/infra/crawl_runner.py`(MongoCrawlRunner)
+  추가 — `CrawlJobService`가 MongoDB 핸들을 직접 들고 있던 것을 port 뒤로 숨겼다. `src/infra/`가
+  더 이상 `repositories/` 하나만 담지 않게 되어 책임표 행도 `src/infra/` 기준으로 넓혔다.

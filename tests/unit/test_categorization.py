@@ -5,8 +5,9 @@ ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 
 from unittest.mock import MagicMock
 
-from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.ai_client import StructuredExtractionResult
 from src.core.services.categorization import CATEGORY_CHOICES, classify_category
+from src.shared.errors.refinement import RefinementAIError
 
 _YOUTHCENTER_RAW_DOC = {
     "source": "youthcenter",

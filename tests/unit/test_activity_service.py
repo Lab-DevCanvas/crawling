@@ -2,7 +2,7 @@
 ActivityService(src/api/services/activity_service.py) 단위 테스트.
 
 역할/범위: 라우터 없이 서비스 계층만 검증한다. 기본 CRUD/병합 흐름은 tests/api/test_activities.py가
-HTTP 계약으로 이미 커버하므로, 여기서는 REQ-F-027(관리자 품질 검토)이 추가한
+HTTP 계약으로 이미 커버하므로, 여기서는 관리자 품질 검토 흐름인
 list_review_queue()/set_publish_status()의 비즈니스 규칙(페이지네이션 상한, 값 검증 순서)만 다룬다.
 """
 
@@ -10,12 +10,9 @@ import mongomock
 import pytest
 from bson import ObjectId
 
-from src.api.services.activity_service import (
-    ActivityNotFoundError,
-    ActivityService,
-    InvalidPublishStatusError,
-)
+from src.api.services.activity_service import ActivityService
 from src.infra.repositories.activity_repository import ActivityRepository
+from src.shared.errors.activity import ActivityNotFoundError, InvalidPublishStatusError
 
 SAMPLE_ACTIVITY = {
     "title": "테스트 공모전",

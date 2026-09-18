@@ -26,12 +26,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient
 from src.core.types.persistence.common_activity import (
     EligibilityCondition,
     EligibilityRule,
     EligibilityRuleGroup,
 )
+from src.shared.errors.refinement import RefinementAIError
 
 ELIGIBILITY_FIELDS: tuple[str, ...] = ("age", "region", "education", "employment", "income", "date")
 _OPERATORS: tuple[str, ...] = ("IN", "BETWEEN", "EQ")

@@ -21,8 +21,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient
 from src.core.services.text_extraction import extract_raw_text
+from src.shared.errors.refinement import RefinementAIError
 
 CATEGORY_CHOICES: tuple[str, ...] = (
     "contest",  # 공모전

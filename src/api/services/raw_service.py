@@ -9,37 +9,10 @@ API는 없다(raw는 collector 전용 쓰기 경로) — 삭제만 수동 개입
 
 from dataclasses import asdict
 
-from src.api.errors import NotFoundError
 from src.core.ports.raw_repository import RawRepositoryPort
+from src.shared.errors.raw import RawItemNotFoundError, RawItemVersionNotFoundError
 
 MAX_PAGE_SIZE = 100
-
-
-class RawItemNotFoundError(NotFoundError):
-    def __init__(self, native_id: str):
-        self.native_id = native_id
-        super().__init__(f"raw item not found: {native_id}")
-
-
-class RawItemVersionNotFoundError(NotFoundError):
-    """`native_id` 자체는 존재하지만, 요청한 `version`이 그 항목의 버전 이력에 없을 때(예: 롤백
-    대상 버전 번호를 잘못 지정). `RawItemNotFoundError`("항목 자체가 없음")와 메시지를 구분한다.
-
-    복원 전에는(git history: b38f9af 이전 commit 16ffd2c) `restore_raw_item_version` 라우터가
-    `RawItemNotFoundError` 하나로 두 경우("항목이 아예 없음" / "항목은 있지만 그 버전이 없음")를
-    뭉뚱그리면서도, 라우터 자체 `HTTPException`에 "raw item or version not found"라는 문구를 따로
-    달아 "둘 중 하나"임을 최소한으로나마 알렸다. AppError 중앙화 이후 라우터가 더 이상
-    `try/except`로 메시지를 손보지 않게 되면서 이 구분이 `RawItemNotFoundError`의 고정 메시지("raw
-    item not found: {native_id}")에 묻혀 사라졌다 — 이 클래스를 새로 만들어 예외 자체에서 다시
-    구분한다(리뷰 지적사항)."""
-
-    def __init__(self, native_id: str, version: int):
-        self.native_id = native_id
-        self.version = version
-        super().__init__(
-            f"raw item version not found: {native_id} v{version}",
-            details={"native_id": native_id, "version": version},
-        )
 
 
 class RawService:

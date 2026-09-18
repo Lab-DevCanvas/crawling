@@ -28,14 +28,7 @@ import anthropic
 from anthropic.types import ToolUseBlock
 
 from src.shared.config import get_settings
-
-
-class RefinementAIError(Exception):
-    """Claude API 호출/응답 파싱이 실패했을 때(anthropic SDK 기본 재시도 소진 후 포함) 던진다.
-    이 클래스 자체는 별도 재시도 로직을 구현하지 않는다 — anthropic SDK의 기본 `max_retries`에
-    맡긴다. 호출부는 이 예외를 잡아
-    해당 항목을 REVIEW_REQUIRED로 표시하고 계속 진행해야 한다 — 한 항목의 실패가 배치 전체를
-    죽여서는 안 된다(REQ-F-014 품질 게이트와 연결)."""
+from src.shared.errors.refinement import RefinementAIError
 
 
 @dataclass

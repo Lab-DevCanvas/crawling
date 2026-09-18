@@ -1,0 +1,40 @@
+# `docs/exceptions.md` 변경 이력
+
+> 대응 문서: [`../docs/exceptions.md`](../docs/exceptions.md). 이 파일은 로그다 — 현재 예외
+> 카탈로그와 배치 규칙은 대응 문서를 본다.
+
+## 2026-09-18 — v1.0 예외 카탈로그 신설
+
+예외 클래스가 `src/api/errors.py`(계층)와 서비스 파일 4개(도메인 예외 13개), `src/core/services/`
+2개 파일(3개)에 흩어져 있어 "지금 어떤 예외가 있는지"를 한눈에 볼 수 있는 곳이 없었다. 예외를
+`src/shared/errors/`로 모으면서, 그 목록과 배치 규칙을 이 문서가 소유하게 했다.
+
+**옮긴 예외(정의 위치 → 새 위치, 클래스 이름과 메시지는 그대로):**
+
+| 예외 | 이전 위치 | 새 위치 |
+|---|---|---|
+| `AppError`/`NotFoundError`/`ValidationError`/`UnprocessableEntityError`/`ConflictError` | `src/api/errors.py` | `src/shared/errors/base.py` |
+| `ActivityNotFoundError`/`ActivityNotMergedError`/`InvalidPublishStatusError`/`InvalidCursorError` | `src/api/services/activity_service.py` | `src/shared/errors/activity.py` |
+| `RawItemNotFoundError`/`RawItemVersionNotFoundError` | `src/api/services/raw_service.py` | `src/shared/errors/raw.py` |
+| `CrawlJobNotFoundError`/`CrawlJobAlreadyRunningError` | `src/api/services/crawl_job_service.py` | `src/shared/errors/crawl_job.py` |
+| `SourceConfigNotFoundError`/`InvalidCollectionTypeError`/`InvalidPolicyStatusError`/`PolicyNotApprovedError` | `src/api/services/source_config_service.py` | `src/shared/errors/source_config.py` |
+| `UnknownSourceError`/`SourceDisabledError` | `src/core/services/crawl_runner.py` | `src/shared/errors/crawl.py` |
+| `RefinementAIError` | `src/core/services/ai_client.py` | `src/shared/errors/refinement.py` |
+
+원래 자리에는 호환용 re-export를 남기지 않았다 — 예외 하나의 import 경로가 둘이면 어느 쪽이
+정본인지 읽는 사람마다 달라진다.
+
+**삭제한 예외 — `UnknownCrawlSourceError`**: `src/api/services/crawl_job_service.py`에 있던 이
+클래스는 `crawl_runner.UnknownSourceError`와 같은 상황("등록되지 않은 collector source")을
+가리키면서도, 예외 계층이 `src/api`에 있어 core가 그것을 상속할 수 없다는 이유만으로 따로
+존재했다. 예외 계층이 `src/shared/`로 내려가 `UnknownSourceError`가 직접
+`UnprocessableEntityError`를 상속할 수 있게 되면서 존재 이유가 사라져 삭제했다. HTTP 응답은
+그대로다 — 상태코드 422, 코드 `UNPROCESSABLE_ENTITY`, detail `unknown collector source: {source}`.
+
+**상태코드가 새로 붙은 예외**: `SourceDisabledError`(409 `CONFLICT`), `RefinementAIError`
+(500 `INTERNAL_ERROR`). 둘 다 HTTP 요청 경로에서 발생하지 않으므로(cron 실행/백그라운드 작업/정제
+배치) 기존 응답이 바뀌지는 않는다 — 앞으로 HTTP 경로에 노출되더라도 일관된 값을 갖게 미리 정한 것이다.
+
+**메시지 생성 방식이 바뀐 예외**: `InvalidCollectionTypeError`/`InvalidPolicyStatusError`는 허용 값
+목록을 직접 import하지 않고 생성자 인자로 받는다 — `src/shared/`가 `src/core/`에 의존하지 않게
+하기 위함이며, 호출부가 같은 상수를 넘기므로 메시지 문자열은 이전과 동일하다.

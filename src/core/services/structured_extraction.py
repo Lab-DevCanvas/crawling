@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient
 from src.core.services.normalization import normalize_regions, parse_krw_amount
 from src.core.services.text_extraction import extract_raw_text
 from src.core.types.persistence.common_activity import (
@@ -25,6 +25,7 @@ from src.core.types.persistence.common_activity import (
     BenefitItem,
     OrganizationInfo,
 )
+from src.shared.errors.refinement import RefinementAIError
 
 _TOOL_NAME = "extract_refined_fields"
 

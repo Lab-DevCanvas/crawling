@@ -8,10 +8,11 @@ from unittest.mock import MagicMock
 import mongomock
 import pytest
 
-from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.ai_client import StructuredExtractionResult
 from src.core.services.refinement_runner import run_refinement_batch
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
+from src.shared.errors.refinement import RefinementAIError
 
 
 @pytest.fixture

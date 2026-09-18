@@ -5,10 +5,10 @@
 
 ## 2026-09-18 — `AppError` 계층 + 중앙 예외 핸들러 도입(RFC 9457 Problem Details), 라우터의 `try/except → HTTPException` 상용구 제거
 
-**의도적인 아키텍처 변경이다 — 버그 수정이 아니다.** 같은 팀/작성자가 관리하는 sibling 프로젝트
-`GraphNode`(Node.js/Express, `src/app/middlewares/error.ts` + `AppError` 서브클래스 계층,
-`CLAUDE.md` "에러 처리" 절)의 중앙 에러 처리 패턴을 이 저장소(FastAPI) 규모에 맞게 이식한 것이다 —
-Sentry/Discord 알림, `traceparent` 헤더 전파 같은 GraphNode 고유 인프라는 가져오지 않았다.
+**의도적인 아키텍처 변경이다 — 버그 수정이 아니다.** 라우터마다 반복되던
+`try/except DomainError: raise HTTPException(...)` 상용구를 없애고, 도메인 예외가 스스로 HTTP
+상태코드·에러코드·메시지를 갖게 하는 중앙 에러 처리 구조로 바꿨다. 외부 알림(Sentry/Discord)이나
+분산 트레이싱 헤더 전파는 이 저장소에 필요한 인프라가 아니라 포함하지 않았다.
 
 **변경 전**: 서비스가 bare `Exception` 서브클래스(`ActivityNotFoundError` 등)를 던지고, 각 라우터
 함수가 `try/except DomainError: raise HTTPException(status_code=..., detail=...)`을 반복했다. 에러
@@ -145,8 +145,8 @@ Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
-컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를
+`src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
 갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).
@@ -164,3 +164,26 @@ Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 
 `crawl_runner.py`가 `src/core/services/`로 옮겨졌기 때문(상세는 `logs/migration.md` 같은 날짜 절).
 규칙 자체(`UnknownSourceError`는 bare `Exception`, API 계층은 `UnknownCrawlSourceError`를 별도 정의)는
 그대로다.
+
+## 2026-09-18 — v1.1 예외 계층을 `src/shared/errors/`로 분리, 이 문서는 "처리 규칙"만 남김
+
+예외 계층(`AppError` + 4개 구체 서브클래스)이 `fastapi`를 import하는 `src/api/errors.py`에 있어,
+API 서버 없이 실행되는 `src/core/`·`scripts/`가 예외만 쓰려 해도 FastAPI에 묶였다. 계층 전체를
+순수 파이썬 패키지 `src/shared/errors/`로 옮기고, 서비스·실행 모듈에 흩어져 있던 도메인 예외
+정의도 전부 그쪽으로 모았다(상세는 `logs/exceptions.md`).
+
+이 문서에서는 다음을 뺐다 — 새 `docs/exceptions.md`가 소유한다:
+
+- `AppError`/`NotFoundError`/`ValidationError`/`UnprocessableEntityError`/`ConflictError` 클래스
+  정의 코드 블록과 파일 위치
+- "새 도메인 예외를 추가할 때" 절차
+- "`src/core/services/`의 예외는 `AppError`를 상속하지 않는다"는 계층 경계 단락 — 예외 계층이
+  `src/shared/`로 내려가면서 그 제약 자체가 사라졌다(`UnknownSourceError`/`SourceDisabledError`/
+  `RefinementAIError`가 이제 `AppError`를 상속한다).
+
+남긴 것은 "예외가 어떻게 응답/로그가 되는가"다: 핸들러 등록, Problem Details 필드 설계 근거,
+correlationId, 백그라운드 실행의 의도적 예외 흡수, 로깅 규칙, 계층별 요약 표.
+
+경로 참조도 갱신했다 — `src/api/errors.py`가 `src/api/errors/problem_details.py`(응답 조립) +
+`src/api/errors/handlers.py`(핸들러)로 나뉘었다. 이전 리팩터 당시의 호환성 주의(Breaking Change)
+서술은 본문에서 지웠다 — 같은 내용이 이 로그의 2026-09-18 첫 절에 이미 있다.

@@ -5,8 +5,9 @@ REQ-F-008(AI 구조화 필드 추출, src/core/services/structured_extraction.py
 
 from unittest.mock import MagicMock
 
-from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.ai_client import StructuredExtractionResult
 from src.core.services.structured_extraction import extract_structured_fields
+from src.shared.errors.refinement import RefinementAIError
 
 _BOKJIRO_RAW_DOC = {
     "source": "bokjiro",
