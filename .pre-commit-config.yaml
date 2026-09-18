@@ -39,7 +39,7 @@ repos:
         entry: python scripts/check_external_refs.py
         language: system
         pass_filenames: false
-        files: ^(src/|scripts/|tests/|docs/|logs/|cron/|\.github/|README\.md$|docker-compose\.yml$)
+        files: ^(src/|scripts/|tests/|docs/|logs/|cron/|\.github/|AGENTS\.md$|README\.md$|docker-compose\.yml$)
 
       - id: openapi-drift
         name: openapi.json 드리프트 검사
