@@ -19,56 +19,58 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
 원본 ID라면 DB를 새로 만들어도 항상 동일하다.
 
-## `also_available_on` — 교차 출처(cross-source) 목록 필드 (REQ-F-012로 자동 매칭 구현됨)
+## `also_available_on` — 교차 출처(cross-source) 목록 필드 (중복 자동 매칭으로 채워짐)
 
 서로 다른 플랫폼(예: 링커리어·캠퍼스픽)에 같은 공모전이 각각 올라온 경우를 하나의 통합 문서로
 합칠 때, "이 활동을 어느 출처들에서도 볼 수 있는지"를 담는다. 이 필드를 채우는 매칭(중복 판정)
 알고리즘은 `src/core/services/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
-"`merged_into`/`merge_confidence`/`merged_at`" 절, `mongodb-schema.md` "교차 출처 병합" 절
+"`merged_into`/`merge_confidence`/`merged_at`" 절, `docs/mongodb-schema.md` "교차 출처 병합" 절
 참고). 기존 11개 소스의 정규화 함수(`src/core/services/normalize.py`)는 수집 시점에는 이 필드를
 채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
 리스트(`[]`)다.
 
 ## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
-## `refinement_confidence`/`refined_at` (REQ-F-008)
+## `refinement_confidence`/`refined_at`
 
 `src/core/services/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
 
-## `publish_status`/`quality_issues` (REQ-F-014 품질 게이트)
+## `publish_status`/`quality_issues` (품질 게이트)
 
-`src/core/services/quality_gate.py`의 `evaluate_quality()`가 REQ-F-008 정제 결과 직후 판정한
+`src/core/services/quality_gate.py`의 `evaluate_quality()`가 구조화 추출(정제) 결과 직후 판정한
 값이다. `publish_status`는 `PUBLISHED`(기본값)/`REVIEW_REQUIRED`/`HIDDEN` 3종 — 정제 신뢰도
 (`refinement_confidence`)가 `Settings.refinement_confidence_threshold`(기본 0.75) 미만이거나
 정제할 원문 텍스트 자체가 없으면(`no_text`) `REVIEW_REQUIRED`로 표시만 하고
-`ActivityRepository.find_many()`가 기본적으로 숨긴다(사람이 검토·수정하는 관리 화면은 REQ-F-027
-몫, 이번 범위 밖). **정제 자체가 아직 한 번도 안 된 문서(`refinement_confidence is None`)는
+`ActivityRepository.find_many()`가 기본적으로 숨긴다(사람이 검토·수정하는 관리자 품질 검토
+화면 자체는 이번 범위 밖). **정제 자체가 아직 한 번도 안 된 문서(`refinement_confidence is None`)는
 `PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 엔지니어링 판단이며,
 0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는 것과 같은
-"레코드 없음 = 안전한 기본값" 원칙을 따른다(PM 인터뷰 결정, `logs/opportunity-collector.md`
-2단계 인터뷰 #7·#8·#9). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자 품질 검토 화면
-(REQ-F-027, `PATCH /activities/{activity_id}/publish-status`)이 수동으로 지정하는 용도다.
+"레코드 없음 = 안전한 기본값" 원칙을 따른다(제품 의사결정 기록은 `logs/opportunity-collector.md`
+2단계 절 참고). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자 품질 검토 화면
+(`PATCH /activities/{activity_id}/publish-status`, `src/api/routers/activities.py`)이 수동으로
+지정하는 용도다.
 `quality_issues`는 `REVIEW_REQUIRED`로 판정된 사유 목록(예: `["low_confidence"]`, `["no_text"]`)
 — `PUBLISHED`면 항상 빈 리스트다. 관리자가 `publish-status` 엔드포인트로 상태만 바꿔도
 `quality_issues`는 그대로 남는다(감사 기록, `ActivityRepository.set_publish_status()` 참고).
 
-## `merged_into`/`merge_confidence`/`merged_at` (REQ-F-012)
+## `merged_into`/`merge_confidence`/`merged_at` (교차 출처 병합)
 
 서로 다른 소스에 올라온 같은 활동을 자동으로 병합할 때, 실제로 필드를 하나로 합치지 않고
 "이 문서는 다른 문서에 흡수됐다"는 포인터만 남긴다(`merged_into` = 흡수한 쪽의
-`opportunity_id`) — PM 인터뷰 결정("관리자가 병합을 분리할 수 있는 구조"): 원본 문서 자체를
-지우거나 필드를 덮어써 합치면 나중에 되돌릴 수 없다. 흡수하는 쪽(primary) 문서는
+`opportunity_id`) — "관리자가 병합을 분리할 수 있는 구조"라는 제품 결정을 따른 것으로
+(`logs/opportunity-collector.md` 참고), 원본 문서 자체를 지우거나 필드를 덮어써 합치면 나중에
+되돌릴 수 없기 때문이다. 흡수하는 쪽(primary) 문서는
 `also_available_on`(위 설명)에 흡수된 문서의 `CrossSourceRef`를 추가해 "이 활동을 어디서도
 볼 수 있는지"를 드러낸다. 원복(`ActivityRepository.unmerge_document()`)은 이 포인터와
 `also_available_on` 항목을 각각 지우기만 하면 되므로 항상 가역적이다.
 
-## `eligibility_rule` (REQ-F-011)
+## `eligibility_rule` (자격조건 규칙 트리)
 
-`src/core/services/eligibility.py`가 REQ-F-008의 `eligibility_description`(자연어 서술)을
+`src/core/services/eligibility.py`가 구조화 추출 결과의 `eligibility_description`(자연어 서술)을
 규칙 트리로 구조화한 결과다. seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리
 대신 2단 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
 (서울 또는 경기 거주)"처럼 얕은 depth라, 완전 재귀 트리보다 스키마/구현이 단순하면서 표현력은
@@ -80,15 +82,15 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/core/services/eligibility.py`
 모듈 docstring 참고).
 
-## `refined_from_content_hash`/`refinement_version` (REQ-F-013)
+## `refined_from_content_hash`/`refinement_version` (재정제 스킵 · 정제 결과 버전)
 
 정제 배치(`refinement_runner.py`)를 반복 실행(하루 2회 등)할 때, raw 원문이 안 바뀌었으면
 구조화 추출·카테고리 분류·자격 구조화를 다시 하지 않는다 — 통합 검증에서 재실행할 때마다
 매번 전체 AI 호출을 반복하는 낭비가 실제로 확인돼(`logs/data-refinement.md` "2026-09-14"
 참고) 추가했다. `refined_from_content_hash`는 이 문서를 마지막으로 성공적으로 정제했을 때의
 raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — 다음 배치가 현재 raw의
-`content_hash`와 비교해 같으면 세 AI 호출을 전부 건너뛴다(REQ-F-008/010/011은 같은 raw 텍스트를
-입력으로 쓰므로 하나의 해시로 셋을 함께 게이팅한다).
+`content_hash`와 비교해 같으면 세 AI 호출을 전부 건너뛴다(구조화 추출·카테고리 분류·자격
+구조화는 같은 raw 텍스트를 입력으로 쓰므로 하나의 해시로 셋을 함께 게이팅한다).
 
 `refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다(seed 요구 "의미 있는 변경만
 새 버전으로") — evidence 문구나 confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
@@ -96,10 +98,10 @@ raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — �
 지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
 올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
 
-## `schema_version`/`processing_version` (REQ-DA-001)
+## `schema_version`/`processing_version`
 
-Opportunity 표준 스키마·저장 요구사항(REQ-DA-001)의 처리 규칙 3 "updated_at, schema_version,
-processing_version을 필수 저장한다"에 대응한다. `updated_at` 자체는 이 저장소에서 별도 필드를
+Opportunity 표준 스키마·저장 규칙의 "updated_at, schema_version, processing_version을 필수
+저장한다"는 요구에 대응한다. `updated_at` 자체는 이 저장소에서 별도 필드를
 새로 만들지 않는다 — `last_seen_at`이 이미 "이 문서가 가장 최근에 (재)기록된 시각"이라는 동일한
 의미로 매 upsert마다 갱신되는 필드이기 때문에(위 클래스 필드 설명 참고), 같은 개념을 두 이름으로
 중복 저장하지 않는다는 이 저장소의 원칙(`docs/mongodb-schema.md` 참고)을 따른다.
@@ -111,23 +113,26 @@ processing_version을 필수 저장한다"에 대응한다. `updated_at` 자체�
   기본값을 뒀으므로 1에서 아직 오르지 않았다). 마이그레이션 스크립트가 "이 문서가 구버전 구조라
   변환이 필요한지"를 이 값 하나로 판단할 수 있게 하기 위함.
 - `processing_version`: 이 문서를 만든 **수집·정규화 파이프라인**(`normalize.py`의
-  `normalize_item()`)의 버전. `refinement_version`(REQ-F-013, 정제 배치의 결과 버전)과는 다른
+  `normalize_item()`)의 버전. `refinement_version`(정제 배치의 결과 버전)과는 다른
   축이다 — `processing_version`은 0단계 수집·정규화 로직 자체가 바뀌었을 때(예: 정규화 매핑
   규칙 변경) 이 문서가 그 변경 이전/이후 어느 로직으로 만들어졌는지 구분하는 용도다.
 
-두 값 모두 `ActivityRepository.upsert_one()`이 `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION`
-상수로 **매 upsert마다** 덮어써 채운다(신규 저장뿐 아니라 재수집 갱신 때도) — "필수 저장"을
+두 값의 현재 값은 같은 폴더의 `schema_versions.py`가 `CURRENT_SCHEMA_VERSION`/
+`CURRENT_PROCESSING_VERSION` 상수로 들고 있고, 쓰기 경로인
+`ActivityRepository.upsert_one()`(`src/infra/repositories/activity_repository.py`)이 그 상수로
+**매 upsert마다** 덮어써 채운다(신규 저장뿐 아니라 재수집 갱신 때도) — "필수 저장"을
 문서 하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다(opportunity_id/last_seen_at과 동일한
-패턴). 기본값 1 — REQ-F-013의 `refinement_version`과 마찬가지로 아직 채워진 적 없는(레거시)
-문서를 typed 조회하면 1로 채워진다(`ActivityRepository._to_dto()`).
+패턴). 기본값 1 — `refinement_version`과 마찬가지로 아직 채워진 적 없는(레거시)
+문서를 typed 조회하면, 읽기 경로인 `to_dto()`
+(`src/infra/repositories/activity_dto_mapper.py`)가 같은 상수로 채운다.
 
-## `embedding` (REQ-F-015 — 예약 필드, 이번 라운드는 값을 채우지 않음)
+## `embedding` (예약 필드, 이번 라운드는 값을 채우지 않음)
 
-검색 인덱스 요구사항(REQ-F-015)의 "의미 검색용 임베딩" 처리 규칙에 대응하는 자리다. 이번
+검색 인덱스의 "의미 검색용 임베딩" 요구에 대응하는 자리다. 이번
 라운드에서는 **임베딩을 실제로 생성하지 않는다** — 정제된 제목+요약마다 임베딩 API(예: 이미
-REQ-F-008이 쓰는 Anthropic/Claude API류)를 호출하는 것은 건당 비용이 실제로 발생하는 제품/예산
-결정이지, 순수 엔지니어링 구현 사항이 아니기 때문이다(`docs/mongodb-schema.md`의 REQ-F-015 절
-"PM/예산 결정 필요" 항목 참고). 필드만 `list[float] | None`(기본값 `None`)으로 미리 예약해둔다
+구조화 추출이 쓰는 Anthropic/Claude API류)를 호출하는 것은 건당 비용이 실제로 발생하는 제품/예산
+결정이지, 순수 엔지니어링 구현 사항이 아니기 때문이다(`docs/mongodb-schema.md`의 임베딩 관련
+설명 참고). 필드만 `list[float] | None`(기본값 `None`)으로 미리 예약해둔다
 — 나중에 임베딩 생성이 실제로 승인되면 이 필드에 값을 채우기만 하면 되고(하위호환 마이그레이션
 불필요, 기존 문서는 계속 `None`으로 typed 조회됨, `refinement_confidence`가 처음 도입됐을 때와
 동일한 패턴), 벡터 검색 인덱스(Atlas Vector Search 등)를 붙일 때도 이 필드 이름을 그대로
@@ -140,8 +145,8 @@ from datetime import datetime
 
 @dataclass
 class CrossSourceRef:
-    """같은 활동을 볼 수 있는 다른 출처 하나. 매칭(중복 판정) 로직이 아직 없으므로 지금은 손으로
-    채우거나 API로 등록하는 용도로만 쓰인다."""
+    """같은 활동을 볼 수 있는 다른 출처 하나. 정제 파이프라인의 중복 판정
+    (`src/core/services/dedup.py`)이 자동으로 채우며, 손으로 채우거나 API로 등록할 수도 있다."""
 
     source: str  # 그 출처의 collector source 값(예: "campuspick")
     source_native_id: str  # 그 출처 안에서의 원본 ID
@@ -150,7 +155,8 @@ class CrossSourceRef:
 
 @dataclass
 class OrganizationInfo:
-    """REQ-F-008이 추출한 주관기관 정보. `evidence`는 원문에서 이 값의 근거가 된 문장(그대로
+    """AI 구조화 추출(`src/core/services/structured_extraction.py`)이 뽑아낸 주관기관 정보.
+    `evidence`는 원문에서 이 값의 근거가 된 문장(그대로
     인용) — 비어 있으면 호출부가 신뢰도를 낮춰야 한다(seed 원칙 "근거_없는_확정_금지")."""
 
     name: str | None
@@ -159,7 +165,7 @@ class OrganizationInfo:
 
 @dataclass
 class ApplicationInfo:
-    """REQ-F-008이 추출한 지원 정보. 기존 `period_start`/`period_end`(모집 상태 판정용)와는
+    """AI 구조화 추출이 뽑아낸 지원 정보. 기존 `period_start`/`period_end`(모집 상태 판정용)와는
     별개로, "실제로 어디서 어떻게 지원하는지"를 담는다 — 두 필드 체계는 당장 통합하지 않는다
     (`logs/opportunity-collector.md` 2단계 seed의 ontology_schema 설명 참고)."""
 
@@ -171,9 +177,10 @@ class ApplicationInfo:
 
 @dataclass
 class BenefitItem:
-    """REQ-F-008이 추출한 혜택 항목 하나(예: {"type": "상금", "amount": "대상 100만원"}).
-    `amount_krw`는 REQ-F-009가 `amount` 원문에서 뽑아낸 숫자값(원 단위) — 못 뽑으면 None이고,
-    `amount` 원문은 대체되지 않고 그대로 남는다(`src/core/services/normalization.py` 참고)."""
+    """AI 구조화 추출이 뽑아낸 혜택 항목 하나(예: {"type": "상금", "amount": "대상 100만원"}).
+    `amount_krw`는 금액 정규화(`src/core/services/normalization.py`의 `parse_krw_amount()`)가
+    `amount` 원문에서 뽑아낸 숫자값(원 단위) — 못 뽑으면 None이고,
+    `amount` 원문은 대체되지 않고 그대로 남는다."""
 
     type: str | None
     amount: str | None
@@ -204,7 +211,8 @@ class EligibilityRuleGroup:
 
 @dataclass
 class EligibilityRule:
-    """REQ-F-011 최종 산출물. `groups`가 비어 있으면(원문에 자동 판정 가능한 조건이 전혀 없으면)
+    """자격조건 구조화(`src/core/services/eligibility.py`)의 최종 산출물.
+    `groups`가 비어 있으면(원문에 자동 판정 가능한 조건이 전혀 없으면)
     `manual_checks`만으로 자격조건을 서술한다 — 예: "심사위원 재량 판단" 같은 원천적으로 규칙화
     불가능한 조건."""
 
@@ -218,7 +226,7 @@ class CommonActivity:
     title: str | None  # 활동/공고 이름
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)
-    # REQ-F-010(2단계) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
+    # 카테고리(2단계 AI 분류) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
     # 8종 전체 목록/전환 배경은 src/core/services/categorization.py의 CATEGORY_CHOICES 참고
     # (그 파일이 유일 진실 — 여기서 값 목록을 다시 나열하지 않는다). 재수집 시점 기본값은
     # normalize.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
@@ -232,42 +240,42 @@ class CommonActivity:
     raw_period_text: str | None  # 원본 기간 텍스트(검증용 원본 보존, 대부분 소스는 None)
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
-    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(REQ-F-012 자동 매칭으로 채워짐, 위 설명 참고)
-    # 2단계(REQ-F-008) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
+    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)
+    # 2단계(AI 구조화 추출) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
     organization: OrganizationInfo | None = None
     application: ApplicationInfo | None = None
     benefits: list[BenefitItem] = field(default_factory=list)
-    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(REQ-F-009, src/core/services/normalization.py의 REGION_CODES)
+    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(src/core/services/normalization.py의 REGION_CODES)
     tags: list[str] = field(default_factory=list)
     status: str | None = None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
-    refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), REQ-F-014 품질 게이트가 씀
+    refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), 품질 게이트가 씀
     refined_at: datetime | None = None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
-    # REQ-F-010 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
+    # 카테고리 분류 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
     # "언제, 얼마나 확신을 갖고" 분류했는지의 감사 기록 — category처럼 원문 한 문장을 인용하는 값이
     # 아니라 문서 전체를 읽는 분류 판단이라 evidence는 두지 않는다(status와 동일한 논리,
     # src/core/services/structured_extraction.py의 _evidence_completeness_cap() 참고).
     category_confidence: float | None = None
     category_classified_at: datetime | None = None
-    # REQ-F-011 — eligibility_rule 자체가 없으면(None) 아직 구조화되지 않았거나, 자동 판정 가능한
+    # 자격조건 구조화 — eligibility_rule 자체가 없으면(None) 아직 구조화되지 않았거나, 자동 판정 가능한
     # 조건이 전혀 없어서 manual_checks만 있는 상태다(둘을 구분하려면 이 필드가 None인지 vs
     # groups==[]인지를 본다). category와 동일한 이유로 confidence/classified_at을 감사 기록으로 둔다.
     eligibility_rule: EligibilityRule | None = None
     eligibility_confidence: float | None = None
     eligibility_classified_at: datetime | None = None
-    # REQ-F-012 — 위 클래스 docstring "merged_into/merge_confidence/merged_at" 절 참고.
+    # 교차 출처 병합 — 위 클래스 docstring "merged_into/merge_confidence/merged_at" 절 참고.
     # merged_into가 설정된 문서는 다른 문서(그 opportunity_id)에 흡수된 "복제본" 취급이다.
     merged_into: str | None = None
     merge_confidence: float | None = None
     merged_at: datetime | None = None
-    # REQ-F-013 — 위 클래스 docstring "refined_from_content_hash/refinement_version" 절 참고.
+    # 재정제 게이팅/버전 — 위 클래스 docstring "refined_from_content_hash/refinement_version" 절 참고.
     refined_from_content_hash: str | None = None
     refinement_version: int = 1
-    # REQ-F-014 — 위 클래스 docstring "publish_status/quality_issues" 절 참고.
+    # 품질 게이트 — 위 클래스 docstring "publish_status/quality_issues" 절 참고.
     publish_status: str = "PUBLISHED"
     quality_issues: list[str] = field(default_factory=list)
-    # REQ-DA-001 — 위 클래스 docstring "schema_version/processing_version" 절 참고.
+    # 스키마/처리 파이프라인 버전 — 위 클래스 docstring "schema_version/processing_version" 절 참고.
     schema_version: int = 1
     processing_version: int = 1
-    # REQ-F-015 — 위 클래스 docstring "embedding" 절 참고. 이번 라운드는 값을 채우지 않는 예약
-    # 필드(항상 None) — 실제 임베딩 생성 여부/API 선택은 PM/예산 결정 필요.
+    # 임베딩 — 위 클래스 docstring "embedding" 절 참고. 이번 라운드는 값을 채우지 않는 예약
+    # 필드(항상 None) — 실제 임베딩 생성 여부/API 선택은 제품/예산 결정이 필요하다.
     embedding: list[float] | None = None
