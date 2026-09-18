@@ -1,0 +1,50 @@
+# 커밋 전 로컬 검사 — CI가 잡는 것을 push 전에 먼저 잡는다.
+# 설치: pip install -r requirements-dev.txt && pre-commit install
+# 전체 파일에 한 번 돌리기: pre-commit run --all-files
+# 각 훅이 무엇을 검사하는지와 CI와의 대응 관계는 docs/ci-cd.md에 있다.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.8
+    hooks:
+      - id: ruff
+        args: [--fix]
+      # 포매터는 바뀐 파일에만 적용된다(저장소 전체 일괄 재포맷은 하지 않는다 — docs/ci-cd.md 참고).
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.19.0
+    hooks:
+      - id: mypy
+        # 설정은 pyproject.toml의 [tool.mypy]. src/ 밖은 mypy 대상이 아니다.
+        files: ^src/
+        additional_dependencies: [pydantic>=2.13, pydantic-settings>=2.15]
+
+  - repo: local
+    hooks:
+      - id: router-layer-rules
+        name: 라우터 레이어 규칙 검사 (인라인 모델 / HTTPException 금지)
+        entry: python scripts/check_router_schema_separation.py
+        language: system
+        pass_filenames: false
+        files: ^src/api/routers/
+
+      - id: openapi-drift
+        name: openapi.json 드리프트 검사
+        entry: python scripts/gen_openapi_spec.py
+        language: system
+        pass_filenames: false
+        files: ^src/api/
+
+      - id: api-docs-drift
+        name: docs/api-reference.md 드리프트 검사
+        entry: python scripts/gen_api_docs.py
+        language: system
+        pass_filenames: false
+        files: ^(openapi\.json|src/api/)
+
+      - id: source-enum-drift
+        name: 생성 Enum(src/shared/generated/) 드리프트 검사
+        entry: python scripts/gen_source_enum.py
+        language: system
+        pass_filenames: false
+        files: ^src/collectors/registry\.py$

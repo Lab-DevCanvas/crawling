@@ -15,26 +15,38 @@ jobs:
         with:
           python-version: "3.13"
           cache: "pip"
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
-      - name: 의존성 설치
-        run: pip install -r requirements.txt
+      - name: 의존성 설치 (실행 + 테스트 + lint 도구)
+        run: pip install -r requirements-dev.txt
 
-      - name: pytest (mongomock 기반, 실제 MongoDB 불필요)
-        run: pytest -q
+      - name: ruff lint (설정은 pyproject.toml의 [tool.ruff])
+        run: ruff check .
 
-      - name: mypy (느슨한 설정, mypy.ini 참고)
+      - name: pytest (mongomock 기반, 실제 MongoDB 불필요) + 커버리지 게이트
+        # --cov-fail-under 값은 현재 실측 커버리지(86%)보다 조금 낮게 잡아, 리팩터로 인한 소수점
+        # 흔들림에는 통과하되 테스트 없는 코드가 통째로 들어오면 실패하게 한다.
+        run: pytest --cov=src --cov-report=term-missing --cov-fail-under=84
+
+      - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
         run: mypy src/
 
-      - name: 라우터/스키마 레이어 분리 검사 (인라인 pydantic 모델 금지)
+      - name: 라우터 레이어 규칙 검사 (인라인 모델 / HTTPException 금지)
         run: python scripts/check_router_schema_separation.py
 
+      - name: 생성물 드리프트 검사 (docs/api-reference.md가 openapi.json과 어긋나지 않는지)
+        run: |
+          python scripts/gen_api_docs.py
+          git diff --exit-code docs/api-reference.md
+
   sdk-codegen-check:
-    # REQ-F-026/028/029, REQ-F-027이 연달아 같은 실수를 냈다: 새 엔드포인트를 추가하며
-    # sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨려도, 그걸 잡아내는
-    # sdk-publish.yml은 main에 머지된 "이후"에만 돈다 — PR 단계에서는 아무도 모른 채 통과된다.
-    # 여기서는 codegen + 타입체크만 돌려 매핑 누락/타입 불일치를 머지 전에 드러낸다(실제 배포는
-    # 하지 않으므로 npm 버전 업그레이드나 OIDC 인증 없이 `npm ci`만으로 충분하다).
+    # 새 엔드포인트를 추가하면서 sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨리는
+    # 실수가 반복됐다. 그걸 잡아내는 sdk-publish.yml은 main에 머지된 "이후"에만 돌기 때문에,
+    # PR 단계에서는 아무도 모른 채 통과된다. 여기서는 codegen + 타입체크만 돌려 매핑 누락/타입
+    # 불일치를 머지 전에 드러낸다(실제 배포는 하지 않으므로 npm 버전 업그레이드나 OIDC 인증 없이
+    # `npm ci`만으로 충분하다).
     runs-on: ubuntu-latest
     defaults:
       run:
