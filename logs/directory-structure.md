@@ -17,3 +17,14 @@
 설정 계층이 `src/api/core/config.py`에서 `src/shared/config/`로 옮겨져 트리와 폴더 역할표를
 갱신했다 — `src/api/core/`에는 DB 연결·로깅·상관관계 ID만 남고, `src/shared/`에 `config/` 항목이
 생겼다. 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.
+
+## 2026-09-18 — v1.1 `src/shared/errors/`·`src/api/errors/`·`src/infra/crawl_runner.py` 반영
+
+예외 계층을 `src/shared/errors/`로 분리하면서(상세는 `logs/exceptions.md`) 트리와 폴더 책임표를
+갱신했다:
+
+- `src/api/errors.py`(단일 파일) → `src/api/errors/`(`problem_details.py` + `handlers.py`)
+- `src/shared/errors/` 행 신설 — 예외 "정의"는 여기, "HTTP 응답 변환"은 `src/api/errors/`
+- `src/core/ports/crawl_runner.py`(CrawlRunnerPort)와 `src/infra/crawl_runner.py`(MongoCrawlRunner)
+  추가 — `CrawlJobService`가 MongoDB 핸들을 직접 들고 있던 것을 port 뒤로 숨겼다. `src/infra/`가
+  더 이상 `repositories/` 하나만 담지 않게 되어 책임표 행도 `src/infra/` 기준으로 넓혔다.

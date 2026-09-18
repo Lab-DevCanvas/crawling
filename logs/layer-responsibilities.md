@@ -32,8 +32,7 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 ## 2026-09-18 — repository 경로를 `src/common/repositories/` → `src/infra/repositories/`로 이동,
 ## service가 구체 클래스 대신 `core/ports/` Protocol에 의존하도록 변경
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
-컨벤션에 맞춰 재배치하는 대규모 아키텍처 리팩터(`logs/migration.md` 같은 날짜 절 참고)의
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 재배치하는 대규모 아키텍처 리팩터(`logs/migration.md` 같은 날짜 절 참고)의
 일환으로: (1) repository 경로 표기를 전부 새 위치(`src/infra/repositories/`)로 갱신, (2)
 새 "port" 레이어 행을 책임표에 추가, (3) service 행에 "repository는 core/ports/의 Protocol
 타입으로만 안다"는 제약을 명시, (4) `deps.py` 코드 예시에 서비스 쪽 Port 타입 힌트를 추가하고
@@ -46,8 +45,7 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 `src/api/routers/activities.py`(224줄)는 라우트 선언 외에 응답 모양을 다루는 코드가 섞여 길어져
 있었다: Mongo 문서 → `ActivityRead` 변환(`_to_read_model()`, `opportunity_id` 누락 보정 포함)과
 목록/검색 응답 래퍼 조립, `responses=`용 에러 응답 문서화 dict 4개, 여러 줄짜리 설명을 가진 인라인
-`Query(...)` 선언. sibling 프로젝트 `GraphNode`의 `src/app/presenters/`(도메인 객체 → HTTP 응답 DTO
-변환을 controller에서 분리) 아이디어를 가져와 세 레이어로 나눴다:
+`Query(...)` 선언. 도메인 객체 → HTTP 응답 DTO 변환을 라우터에서 떼어내는 방향으로 세 레이어로 나눴다:
 
 - `src/api/presenters/activity_presenter.py` — `to_activity_read()`/`to_activity_list_response()`/
   `to_activity_search_response()`(순수 함수, `tests/unit/test_activity_presenter.py`로 단위 테스트).
@@ -76,3 +74,10 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 설정 계층이 `src/shared/config/`로 옮겨지면서 레이어 책임표의 **core** 행을 고쳤다 —
 `src/api/core/*.py`는 DB 연결·로깅·요청 상관관계 ID만 담당하고, 환경변수 읽기는 "모르는 것" 쪽으로
 옮겼다. 배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은 날짜 항목 참고.
+
+## 2026-09-18 — v1.0 헤더 규격 적용과 중앙 핸들러 경로 갱신
+
+`docs/README.md` 규칙 4가 버전이 있는 헤더 규격으로 바뀌어(`logs/README.md` 같은 날짜 절) 이
+문서에도 버전 `1.0`을 부여했다. 책임표의 중앙 핸들러 경로도 `src/api/errors.py`에서
+`src/api/errors/handlers.py`로 갱신했다(`logs/exceptions.md` 참고) — 레이어 책임 서술 자체는
+바뀌지 않았다.

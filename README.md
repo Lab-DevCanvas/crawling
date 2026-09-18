@@ -1,10 +1,9 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에 저장하고,
-> FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)다. 데이터 수집(collector) 계층, API 서버
-> 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
->
-> **최종 갱신**: 2026-09-17
+> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
+> 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
+> 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
 
 ## 무엇을 수집하나
 
@@ -74,7 +73,8 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [MongoDB 스키마](docs/mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키 |
 | [데이터 정제(2단계)](docs/data-refinement.md) | AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트(`src/core/services/`) |
 | [Collector 연동](docs/collector-integration.md) | `BaseCollector` 재사용, 신규 collector 추가 절차 |
-| [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙 |
+| [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙, RFC 9457 에러 응답 포맷 |
+| [예외 카탈로그](docs/exceptions.md) | 예외 클래스 전체 목록(상태코드·에러코드), `src/shared/errors/` 배치 규칙 |
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |

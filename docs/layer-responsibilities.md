@@ -1,14 +1,13 @@
 # FastAPI 레이어 책임 분리 표준
 
-> **이 문서의 역할/범위**: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
+> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다. service가
 > repository의 **구체 클래스가 아니라 추상 인터페이스**에 의존하도록 하는 `core/ports/` 패턴의
 > 설계 근거는 [`architecture.md`](./architecture.md)를 본다(이 문서는 "어느 레이어에 무엇을
 > 두는가"만 다루고, "왜 인터페이스로 분리하는가"는 그쪽이 단일 진실이다).
->
-> **최종 갱신**: 2026-09-18(core/ports/ 의존성 역전 패턴 반영)
 
 ## 레이어 흐름
 
@@ -84,13 +83,13 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 
 | 레이어 | 위치 | 아는 것 | 모르는 것(= import 금지) | 실제 예시 |
 |---|---|---|---|---|
-| **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
+| **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors/handlers.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의. repository는 **`src/core/ports/*.py`의 Protocol 타입**으로만 안다(구체 MongoDB 클래스는 모른다 — `architecture.md` 참고) | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법, `src/infra/repositories/*`의 구체 클래스 | `ActivityService.__init__(self, repository: ActivityRepositoryPort)`가 `MAX_PAGE_SIZE`를 강제 |
 | **port** | `src/core/ports/*.py` | service가 실제로 호출하는 repository 메서드의 시그니처(추상, `typing.Protocol`) | 구체 구현(MongoDB 등), 비즈니스 규칙 | `ActivityRepositoryPort.find_many()` |
 | **repository** | `src/infra/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
 | **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
-| **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
+| **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors/handlers.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
 | **params** | `src/api/params/<router>.py` | 쿼리 파라미터의 `Annotated[<타입>, Query(설명/제약)]` 별칭 | 파라미터 이름·기본값(핸들러 시그니처 몫), 비즈니스 규칙 | `SourceQuery`, `PageSizeQuery` |
 | **core** | `src/api/core/*.py` | API 서버 프로세스의 기반 설비 — DB 연결(`db.py`), 로깅(`logging.py`), 요청 상관관계 ID(`correlation.py`) | 특정 도메인(activity 등)의 비즈니스 로직, 환경변수 읽기(설정 계층은 `src/shared/config` — [`secrets-and-config.md`](./secrets-and-config.md)) | `get_db()`, `configure_logging()` |
 
