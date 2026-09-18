@@ -75,3 +75,11 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 2단계(데이터 정제) 서브에이전트 검수에서, REQ-F-012가 추가한 `POST /activities/{id}/unmerge`가
 데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
 `/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.
+
+## 2026-09-18 — 배포를 CI 성공에 연결
+
+`deploy-gcp.yml`이 `main` push만 보고 돌아, 테스트가 깨진 커밋도 그대로 배포됐다. CI가 성공한
+커밋에서만 배포되도록 `workflow_run` + `conclusion == 'success'`로 바꿨다. `workflow_run`에는
+`paths` 필터를 쓸 수 없어, 기존 paths 필터의 의도(서버 동작에 영향을 주는 변경일 때만 재배포)는
+직전 성공 배포 커밋과의 diff 판정 스텝으로 옮겼다. 문서에서는 트리거 조건 서술을
+[`ci-cd.md`](../docs/ci-cd.md) 링크로 대체하고, GCP 서비스 계정·Secrets 사전 준비만 남겼다.

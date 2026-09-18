@@ -4,7 +4,7 @@
 > 실제 MongoDB 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에
 > 반영하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 >
-> **최종 갱신**: 2026-08-27
+> **최종 갱신**: 2026-09-18
 
 ## 디렉토리 구조
 
@@ -115,13 +115,13 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 
 ## 정적 타입 검사(mypy) — 느슨한 설정
 
-`mypy.ini`(저장소 루트)가 설정을 정의한다. `disallow_untyped_defs = False`로 기존 코드에 전부
+`pyproject.toml`의 `[tool.mypy]`가 설정을 정의한다. `disallow_untyped_defs = False`로 기존 코드에 전부
 타입 어노테이션을 강제하지는 않지만, `check_untyped_defs = True`라 타입이 있는 코드끼리는 실제
 불일치(예: `None`이 될 수 있는 값을 그대로 인덱싱)를 잡는다. 새 코드를 작성할 때는 함수 시그니처에
 타입을 붙이는 것을 기본으로 한다.
 
 ```bash
-mypy src/   # tests/, scripts/, main.py는 mypy.ini에서 제외됨
+mypy src/   # tests/, scripts/, main.py는 [tool.mypy]의 exclude에서 제외됨
 ```
 
 ## API 문서 자동 동기화 — `openapi.json` 드리프트 테스트
@@ -143,11 +143,11 @@ diff로도" 볼 수 있는 커밋된 스냅샷이라는 점이 다르다. `docs/
 `scripts/gen_api_docs.py`가 `openapi.json`만 읽어 생성하는 파일이라 손으로 고치지 않는다(파일 상단에
 "자동 생성" 경고 포함, `src/shared/generated/raw_source_enum.py`와 동일한 관례).
 
-## CI — GitHub Actions
+## CI
 
-`.github/workflows/ci.yml`이 push/PR마다 `pytest -q`와 `mypy src/`를 실행한다. 로컬에서
-`pytest -q`/`mypy src/`가 통과해도 CI가 별도로 다시 검증한다 — 사람이 로컬 실행을 깜빡해도
-브랜치 병합 전에 걸러진다.
+여기 적힌 테스트·타입 검사는 push/PR마다 CI에서도 다시 돌아간다 — 사람이 로컬 실행을 깜빡해도
+브랜치 병합 전에 걸러진다. 어떤 워크플로가 무엇을 언제 검사하는지, lint·커버리지 게이트·생성물
+드리프트 검사까지 포함한 전체 목록은 [`ci-cd.md`](./ci-cd.md)에 있다.
 
 ## 신규 기능 추가 시 최소 기준
 

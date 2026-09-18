@@ -32,3 +32,9 @@ FE SDK 검수 라운드에서 실제로 규칙 해석이 갈리는 사례를 만
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세는 `logs/migration.md` 같은
 날짜 절 참고)의 일환으로, 신규 `core/ports/` 의존성 역전 패턴을 설명하는 `docs/architecture.md`를
 추가하고 목차 표(24행)에 한 줄 추가했다.
+
+## 2026-09-18 — 목차에 `ci-cd.md` 추가
+
+CI/CD 워크플로와 로컬 자동 검사 도구를 다루는 [`ci-cd.md`](../docs/ci-cd.md)를 신설해 목차에
+넣었다. 그전까지 CI 서술은 `testing.md`/`sdk.md`/`deployment-gcp.md`에 흩어져 있었다(문서 작성
+원칙 6 "문서는 항목별로 분리한다"에 맞춰 분리).

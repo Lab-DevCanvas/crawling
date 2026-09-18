@@ -145,3 +145,10 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 `/activities` 라우터의 에러 응답 문서화 상수가 `src/api/responses/activities.py`로 옮겨져 본문의
 예시 참조(`_NOT_FOUND_RESPONSE` → `NOT_FOUND_RESPONSE`)를 고쳤다. openapi.json의 에러 응답 설명
 자체는 그대로다.
+
+## 2026-09-18 — 워크플로 서술을 `ci-cd.md`로 이관
+
+`sdk-publish.yml`·`server-verify.yml`이 언제 돌고 무엇을 검사하는지를 이 문서가 직접 갖고
+있었는데, 저장소의 워크플로 4개를 한곳에서 볼 수 있도록 [`ci-cd.md`](../docs/ci-cd.md)로 옮겼다.
+이 문서에는 링크와, 워크플로가 아니라 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish,
+Trusted Publisher 등록, 계정 2FA)만 남겼다.

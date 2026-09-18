@@ -1,0 +1,29 @@
+# `docs/ci-cd.md` 변경 이력
+
+> 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
+> 도구는 대응 문서를 본다.
+
+## 2026-09-18 — 문서 신설: CI/CD·자동 검사 목차를 한곳으로
+
+그전까지 CI 서술이 세 문서에 흩어져 있었다 — `docs/testing.md`가 `ci.yml`을, `docs/sdk.md`가
+`sdk-publish.yml`·`server-verify.yml`을, `docs/deployment-gcp.md`가 `deploy-gcp.yml`을 각각
+따로 설명했다. 그래서 "무엇이 자동으로 검사되는가"를 알려면 세 곳을 다 읽어야 했고, 트리거 조건
+같은 같은 사실이 여러 곳에 중복돼 있었다. 워크플로 4개 + 로컬 검사 도구를 `docs/ci-cd.md` 한
+문서로 모으고, 나머지 세 문서의 해당 서술은 링크로 대체했다.
+
+같은 라운드에서 도입한 툴링도 이 문서에 반영했다:
+
+- `pyproject.toml` 신설(ruff/pytest/coverage/mypy 설정 통합, `mypy.ini` 삭제)
+- `ci.yml`에 `ruff check`, 커버리지 게이트(`--cov-fail-under=84`, 실측 86%), `docs/api-reference.md`
+  생성물 드리프트 검사 추가
+- `deploy-gcp.yml`을 main push가 아니라 CI 성공(`workflow_run`)에 연결 — 그전에는 테스트가
+  깨진 커밋도 그대로 배포됐다. `workflow_run`에는 `paths` 필터를 못 쓰므로, 기존 paths 필터의
+  의도(서버 영향 변경일 때만 재배포)는 직전 성공 배포 커밋과의 diff 판정으로 옮겼다.
+- `.pre-commit-config.yaml` 신설, `requirements-dev.txt` 분리
+- 정적 검사기를 `scripts/checks/` 패키지로 나누고 규칙 3종(응답 모델 직접 생성 / 인라인
+  `responses=` 문서화 / `raise HTTPException`)과 검사기 2종(저장소 밖 참조, 레이어 import 방향)
+  추가
+
+새 검사 중 현재 위반이 남아 있는 것들(라우터 규칙 2종 11건, 저장소 밖 참조 427건, 레이어 import
+10건, `ruff format` 86개 파일, `E501` 516곳, `B904` 9곳)은 CI에 연결하지 않고 "보류 중인 검사"
+표로 남겼다 — 켜면 즉시 빨간불이 되기 때문이다. 위반을 정리한 뒤 그 표의 방법대로 켠다.

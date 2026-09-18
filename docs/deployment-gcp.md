@@ -6,7 +6,7 @@
 > cron을 등록하는 상세 방법은 `cron/README.md`를 본다 — 이 문서는 "VM 자체를 어떻게 만들고 배포
 > 파이프라인을 어떻게 돌리는가"를 다룬다.
 >
-> **최종 갱신**: 2026-09-13
+> **최종 갱신**: 2026-09-18
 
 ## 왜 이 조합인가 (GCP Compute Engine e2-micro + OS cron)
 
@@ -103,11 +103,11 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
    팀원에게 URL을 계속 공유해야 하면 GCP에서 고정(static) 외부 IP를 예약하는 게 좋다(Always Free
    한도 안에서는 "사용 중인" 고정 IP는 무료, "생성만 하고 안 붙인" 고정 IP는 과금 대상이라는 점만
    주의).
-3. **배포 자동화(CD)** — `.github/workflows/deploy-gcp.yml`로 구현됨(`src/`/`scripts/`/
-   `requirements.txt`/`Dockerfile`/`cron/` 변경이 `main`에 push되면 기존 `scripts/gcp_deploy.sh`를
-   그대로 재사용해 자동 재배포). **다만 아직 실제로 동작하지 않는다** — 사람이 1회 해야 하는
-   사전 준비가 남아 있다(아래 "CD 활성화에 필요한 사전 준비" 참고). 그 전까지는 지금처럼
-   `scripts/gcp_deploy.sh`를 사람이(또는 에이전트에게 요청해) 직접 실행해야 한다.
+3. **배포 자동화(CD)** — `.github/workflows/deploy-gcp.yml`로 구현됨(트리거 조건과 배포 대상
+   판정 방식은 [`ci-cd.md`](./ci-cd.md) 참고 — 기존 `scripts/gcp_deploy.sh`를 그대로 재사용한다).
+   **다만 아직 실제로 동작하지 않는다** — 사람이 1회 해야 하는 사전 준비가 남아 있다(아래
+   "CD 활성화에 필요한 사전 준비" 참고). 그 전까지는 지금처럼 `scripts/gcp_deploy.sh`를
+   사람이(또는 에이전트에게 요청해) 직접 실행해야 한다.
 
 ## CD 활성화에 필요한 사전 준비 (사람이 1회 해야 함, 아직 안 되어 있음)
 
@@ -130,5 +130,6 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
    - `MONGODB_URI`: 팀 노션 문서의 Atlas 접속 문자열
    - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
 
-전부 등록되면 다음 `main` push(위 경로 중 하나라도 바뀔 때)부터 자동 배포가 실제로 시작된다.
-GitHub Actions 탭에서 `Deploy API server to GCP` 워크플로 실행 결과로 성공 여부를 확인한다.
+전부 등록되면 그다음부터 자동 배포가 실제로 시작된다 — `main`의 CI가 성공하고, 그 커밋이 서버
+동작에 영향을 주는 변경을 담고 있을 때 돈다([`ci-cd.md`](./ci-cd.md) 참고). GitHub Actions 탭에서
+`Deploy API server to GCP` 워크플로 실행 결과로 성공 여부를 확인한다.
