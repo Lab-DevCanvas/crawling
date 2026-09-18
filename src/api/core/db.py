@@ -17,14 +17,18 @@ from functools import lru_cache
 from pymongo import MongoClient
 from pymongo.database import Database
 
+from src.core.types.persistence.keyword_search import (
+    KEYWORD_SEARCH_FIELD_WEIGHTS,
+    KEYWORD_SEARCH_FIELDS,
+)
 from src.shared.config import get_settings
 
 logger = logging.getLogger("taco_infocroll.api")
 
-# REQ-DA-001 완료조건 "데이터 계약의 필수 필드가 DB 제약과 일치한다" — 지금까지 이 저장소의 필수
-# 필드 검증은 pydantic(API 요청/응답 계층)에만 있었고 DB 레벨 제약은 유니크 인덱스뿐이었다(필수
-# 필드 자체를 강제하는 제약은 없었음). MongoDB JSON Schema validator로 그 갭을 메운다 —
-# `docs/mongodb-schema.md` "REQ-DA-001" 절 참고.
+# 데이터 계약의 필수 필드를 DB 제약과 일치시킨다 — 필수 필드 검증이 pydantic(API 요청/응답
+# 계층)에만 있고 DB 레벨 제약은 유니크 인덱스뿐이면 API를 거치지 않는 쓰기 경로(수집 배치 등)에서
+# 필드 누락을 잡을 수 없다. MongoDB JSON Schema validator로 그 갭을 메운다 —
+# `docs/mongodb-schema.md`의 필수 필드 절 참고.
 _COMMON_ACTIVITY_VALIDATOR = {
     "$jsonSchema": {
         "bsonType": "object",
@@ -86,48 +90,50 @@ def ensure_indexes() -> None:
 
 
 def _ensure_search_indexes(db: Database) -> None:
-    """REQ-F-015 — 키워드·필터 검색을 위한 네이티브 MongoDB 인덱스. 별도 검색 엔진(Elasticsearch
-    등)을 두지 않고 이 컬렉션 위에 직접 인덱스를 건다 — Atlas M0(무료 티어)도 `$text` 인덱스와
-    일반 인덱스를 그대로 지원하므로 추가 비용 없이 처리 규칙 1("제목·기관·본문 요약은 텍스트
-    색인, 날짜·지역·카테고리는 필터 필드로 저장한다")을 충족한다(`docs/mongodb-schema.md`의
-    REQ-F-015 절 참고). 인덱스 생성은 이미 있는 문서를 건드리지 않고 멱등적이라(같은 이름으로
+    """키워드·필터 검색을 위한 네이티브 MongoDB 인덱스. 별도 검색 엔진(Elasticsearch 등)을 두지
+    않고 이 컬렉션 위에 직접 인덱스를 건다 — Atlas M0(무료 티어)도 `$text` 인덱스와 일반 인덱스를
+    그대로 지원하므로 추가 비용 없이 "제목·기관·요약은 텍스트 색인, 날짜·지역·카테고리는 필터
+    필드"라는 검색 설계를 충족한다(`docs/mongodb-schema.md`의 검색 인덱스 절 참고).
+    인덱스 생성은 이미 있는 문서를 건드리지 않고 멱등적이라(같은 이름으로
     재호출해도 no-op) 매 앱 기동/매 collector 실행마다 호출해도 안전하다 — 별도의 "인덱서
     워커"가 색인 상태를 동기화할 필요가 없다(쓰기 자체가 인덱스도 함께 갱신하는 MongoDB의
     기본 동작).
 
-    텍스트 인덱스는 컬렉션당 하나만 만들 수 있어 title/organization.name/summary 세 필드를
-    하나의 복합 텍스트 인덱스로 묶는다. `default_language="none"`을 쓰는 이유: MongoDB의 언어별
+    텍스트 인덱스는 컬렉션당 하나만 만들 수 있어 키워드 검색 대상 필드를 하나의 복합 텍스트
+    인덱스로 묶는다. 그 필드 목록과 가중치는 여기서 다시 나열하지 않고
+    `src/core/types/persistence/keyword_search.py`의 단일 출처를 읽는다 — 쿼리 쪽 정규식 폴백이
+    보는 필드 집합과 어긋나지 않게 하기 위함이다. `default_language="none"`을 쓰는 이유: MongoDB의 언어별
     스테밍/불용어 제거 목록에 한국어가 없어 지원되지 않는 language 문자열을 넘기면 에러가 나고,
     "none"은 모든 언어에 안전하게 적용되면서 스테밍 없이 공백/구두점 기준 토큰화만 수행해 한국어
     텍스트에도 (완벽하진 않지만) 합리적으로 동작한다."""
     col = db["common_activities"]
     col.create_index(
-        [("title", "text"), ("organization.name", "text"), ("summary", "text")],
+        [(field, "text") for field in KEYWORD_SEARCH_FIELDS],
         name="idx_text_search",
         default_language="none",
-        weights={"title": 10, "organization.name": 5, "summary": 1},
+        weights=dict(KEYWORD_SEARCH_FIELD_WEIGHTS),
     )
-    # 처리 규칙 1 "날짜·지역·카테고리는 필터 필드로 저장한다" — 각각 단일 필드 인덱스로 충분하다
-    # (조합 필터는 REQ-IF-001 검색 API가 실제로 어떤 조합을 자주 쓰는지 관찰한 뒤 복합 인덱스로
-    # 최적화해도 늦지 않다 — 지금은 각 필드가 독립적으로도 자주 걸릴 후보라 단일 인덱스부터).
+    # 날짜·지역·카테고리 필터는 각각 단일 필드 인덱스로 충분하다(조합 필터는 검색 API가 실제로
+    # 어떤 조합을 자주 쓰는지 관찰한 뒤 복합 인덱스로 최적화해도 늦지 않다 — 지금은 각 필드가
+    # 독립적으로도 자주 걸릴 후보라 단일 인덱스부터).
     col.create_index("category", name="idx_category")
     col.create_index("regions", name="idx_regions")
     col.create_index("period_status", name="idx_period_status")
     col.create_index([("period_start", 1), ("period_end", 1)], name="idx_period_range")
-    # publish_status — 처리 규칙 3(비노출/삭제/취소 반영)이 실제로 걸어야 하는 기본 필터. 검색은
+    # publish_status — 비노출/삭제/취소를 검색 결과에 반영하는 기본 필터. 검색은
     # 항상 publish_status=PUBLISHED만 대상으로 하므로(예외: 관리자 include_unpublished) 이 인덱스가
     # find_many()/search 경로 대부분에서 쓰인다.
     col.create_index("publish_status", name="idx_publish_status")
 
 
 def _ensure_common_activity_validator(db: Database) -> None:
-    """REQ-DA-001 — `common_activities`에 필수 필드 JSON Schema validator를 건다(collMod).
+    """`common_activities`에 필수 필드 JSON Schema validator를 건다(collMod).
 
     `validationLevel="moderate"`를 쓴다 — 이미 이 필드 집합을 만족하는 문서(대부분의 문서,
     `ActivityRepository.upsert_one()`을 거친 것)에 대한 이후 쓰기만 검증하고, 아직 이 검증기가
     생기기 전에 저장된 레거시 문서(있다면)는 다시 upsert되기 전까지 그대로 둔다 — 이 저장소
     전반의 "레코드 없음/구버전 문서 = 즉시 깨뜨리지 않는다" 원칙과 동일하다
-    (`docs/mongodb-schema.md` "REQ-DA-001" 절, `CommonActivity.publish_status` 기본값 설계와
+    (`docs/mongodb-schema.md`의 필수 필드 절, `CommonActivity.publish_status` 기본값 설계와
     같은 논리).
 
     `db.command("collMod", ...)`는 실제 MongoDB(Atlas 포함)에서만 지원된다 — 테스트에서 쓰는
