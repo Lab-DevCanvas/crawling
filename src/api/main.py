@@ -22,13 +22,13 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api.core.correlation import CorrelationIdMiddleware
-from src.api.core.logging import configure_logging
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
     validation_error_handler,
 )
+from src.api.logging_setup import configure_logging
+from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.routers import (
     activities,
     crawl_jobs,

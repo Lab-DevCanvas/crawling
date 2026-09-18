@@ -17,8 +17,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from src.api.core.correlation import get_correlation_id
 from src.api.errors.problem_details import problem_response
+from src.api.middleware.correlation import get_correlation_id
 from src.shared.errors.base import AppError
 
 logger = logging.getLogger("taco_infocroll.api")

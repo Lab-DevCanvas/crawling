@@ -109,7 +109,7 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 | **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
 | **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors/handlers.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
 | **params** | `src/api/params/<router>.py` | 쿼리 파라미터의 `Annotated[<타입>, Query(설명/제약)]` 별칭 | 파라미터 이름·기본값(핸들러 시그니처 몫), 비즈니스 규칙 | `SourceQuery`, `PageSizeQuery` |
-| **core** | `src/api/core/*.py` | API 서버 프로세스의 기반 설비 — 로깅(`logging.py`), 요청 상관관계 ID(`correlation.py`) | 특정 도메인(activity 등)의 비즈니스 로직, 환경변수 읽기(설정 계층은 `src/shared/config` — [`secrets-and-config.md`](./secrets-and-config.md)), DB 연결(배치 스크립트와 공유해야 하므로 `src/infra/db.py`) | `configure_logging()`, `CorrelationIdMiddleware` |
+| **기반 설비** | `src/api/logging_setup.py`, `src/api/middleware/*.py` | API 서버 프로세스의 기반 설비 — 로깅 전역 구성(`logging_setup.py`), 요청 상관관계 ID 미들웨어(`middleware/correlation.py`) | 특정 도메인(activity 등)의 비즈니스 로직, 환경변수 읽기(설정 계층은 `src/shared/config` — [`secrets-and-config.md`](./secrets-and-config.md)), DB 연결(배치 스크립트와 공유해야 하므로 `src/infra/db.py`) | `configure_logging()`, `CorrelationIdMiddleware` |
 | **infra(비-repository)** | `src/infra/*.py` | DB 연결(`db.py`)과 배치용 Port 구현체(`crawl_storage.py`, `raw_document_reader.py`, `crawl_runner.py`) — API 서버와 배치 CLI가 함께 쓴다 | HTTP, 비즈니스 규칙 | `get_db()`, `MongoCrawlStorage.store_raw_items()` |
 
 ## 레이어 분리를 지키는 이유(실용적 기준)
