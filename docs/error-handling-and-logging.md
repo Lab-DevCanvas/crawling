@@ -1,14 +1,14 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다.
 
 ## 1. collector 계층 (`src/collectors/`)
 
-기존 `docs/coding-standards.md` §4·§5의 규칙을 그대로 승계한다 — 새로 바뀐 것은 없고, 여기서는 API
-계층과 대비해서 다시 정리한다.
+collector 계층의 예외·로깅 규칙은 이 절이 단일 진실이다
+([`coding-standards.md`](./coding-standards.md)는 여기로 링크만 한다).
 
 - **예외를 삼키지 않는다.** `fetch_today()`/`fetch_all()`은 네트워크·파싱 실패 시 예외를 그대로
   던진다. 내부에서 `try/except: pass`로 조용히 넘어가지 않는다.
@@ -104,26 +104,18 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 }
 ```
 
-필드 설계 결정:
+필드별 의미와 예시 값은 `src/api/schemas/errors.py`의 `ProblemDetail` 필드 설명이 소유한다 — 그
+설명이 그대로 `openapi.json`과 [`api-reference.md`](./api-reference.md)에 실리므로 여기에 다시 적으면
+두 벌이 된다. 각 필드를 왜 그렇게 정했는지(`type`을 `about:blank`로 고정한 근거, `title`을 `code`에서
+파생시키는 근거, 상관관계 ID를 바디와 헤더 양쪽에 싣는 근거, 요청 검증 실패에 `VALIDATION_FAILED`가
+아니라 `REQUEST_VALIDATION_FAILED`를 쓰는 근거)는 `src/api/errors/problem_details.py`와
+`src/api/errors/handlers.py`의 docstring이 소유한다.
 
-- **`type`**: 이 저장소는 문제 유형별로 참고할 수 있는 공개 문서 도메인이 없다. 없는 도메인을
-  지어내는 대신 RFC 9457이 명시한 기본값 `"about:blank"`를 모든 에러에 그대로 쓴다 — 문제 유형별
-  문서 페이지가 실제로 생기면 그때 실제 URI로 바꾼다.
-- **`title`**: `code`에서 파생한다(`NOT_FOUND` → `"Not Found"`, `_title_from_code()`). 클래스마다
-  title을 따로 하드코딩하지 않는다 — code 하나만 정의하면 title은 결정론적으로 계산되어 둘이
-  어긋날 일이 없다.
-- **`instance`**: `request.url.path`(실제 요청 경로).
-- **`code`**: 머신 판별용 SCREAMING_SNAKE_CASE 코드. RFC 9457 표준 필드는 아니지만, RFC가 허용하는
-  확장 멤버 방식으로 추가했다.
-- **`correlationId`**: `src/api/core/correlation.py`의 `CorrelationIdMiddleware`가 요청마다
-  `uuid4()`를 생성해 `request.state.correlation_id`에 저장하고, 세 핸들러 모두 그 값을 응답
-  바디와 로그 라인(§2-3) 양쪽에 싣는다. 응답 헤더 `X-Correlation-Id`로도 함께 나간다 —
-  인프라/모니터링 도구가 JSON 바디를 파싱하지 않고도 읽을 수 있게 하기 위함이다. 요청 헤더로
-  들어온 trace id를 재사용하는 헤더 전파는 하지 않는다(서비스가 하나뿐이라 분산 트레이싱이 필요 없음).
-- **`details`**: 선택적 구조화된 추가 컨텍스트(`AppError(detail, details=...)`). FastAPI 자체 요청
-  검증 실패(`RequestValidationError`)는 필드별 에러 목록을 `details.errors`에 담아 내려준다 —
-  `validation_error_handler`가 담당하며, 이 경로의 `code`는 도메인 400과 구분하기 위해
-  `REQUEST_VALIDATION_FAILED`를 쓴다.
+이 문서가 소유하는 것은 그 값들이 **어디서 생기는가**라는 경로 하나다 — `correlationId`는
+`src/api/core/correlation.py`의 `CorrelationIdMiddleware`가 요청마다 `uuid4()`를 만들어
+`request.state.correlation_id`에 저장하고, 세 핸들러가 `get_correlation_id(request)`로 꺼내 응답
+바디·응답 헤더 `X-Correlation-Id`·로그 라인(§2-3)에 함께 싣는다. 요청 헤더로 들어온 trace id를
+재사용하는 헤더 전파는 하지 않는다(서비스가 하나뿐이라 분산 트레이싱이 필요 없다).
 
 `src/api/schemas/errors.py`의 `ProblemDetail` pydantic 모델이 이 모양을 그대로 옮겨, 각 라우터의
 `responses={...}`가 openapi.json에 정확한 에러 응답 스키마를 남기게 한다.
@@ -158,37 +150,35 @@ except Exception as e:
 ("internal server error")로 응답한다 — §2-1의 `AppError` 응답과 동일한 RFC 9457 Problem Details
 포맷(`type: "about:blank"`, `code: "INTERNAL_ERROR"`, `status: 500`, `correlationId` 포함)이며,
 실제 예외 메시지는 클라이언트 응답이 아니라 `logger.exception`(correlationId 포함)으로만 남는다
-(정보 노출 방지 원칙 — 이 부분은 이번 리팩터 전과 동일하게 유지했다). `main.py`가 `AppError`용
-핸들러와 별개로 등록한다:
+(정보 노출 방지 원칙).
 
 ```python
 # src/api/errors/handlers.py
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    correlation_id = _correlation_id(request)
+    correlation_id = get_correlation_id(request)
     logger.exception("unhandled error on %s %s: %s (correlationId=%s)",
                       request.method, request.url.path, exc, correlation_id)
     return problem_response(request=request, status_code=500, code="INTERNAL_ERROR",
                             detail="internal server error", correlation_id=correlation_id)
-
-# src/api/main.py
-app.add_exception_handler(AppError, app_error_handler)
-app.add_exception_handler(Exception, unhandled_exception_handler)
 ```
 
-### 2-2-1. 예외적으로 예외를 삼키는 경우 — `crawl_jobs` 백그라운드 실행
+### 2-2-1. HTTP 응답이 없는 경로의 예외 전달 — `crawl_jobs` 백그라운드 실행
+
+"예외를 삼키지 않는다"는 "예외를 버리지 않는다"는 뜻이지 "항상 위로 다시 던진다"는 뜻이 아니다.
+**예외는 반드시 호출자가 읽을 수 있는 경로 하나로 전달되어야 한다** — 그 경로가 HTTP 응답일 수도,
+저장소에 남는 작업 상태일 수도 있다.
 
 `CrawlJobService.execute_job()`(`src/api/services/crawl_job_service.py`, `/crawl-jobs` 수동 크롤링
-트리거 API — `docs/collector-integration.md` §6)은 위 "예외를 삼키지 않는다" 원칙의 의도적 예외다.
-`BackgroundTasks`로 실행되는 함수라 예외가 발생해도 HTTP 클라이언트에 전달할 방법이 없으므로(응답은
-이미 보내진 뒤다), 여기서는 예외를 잡아 작업 문서(`crawl_jobs` 컬렉션)에 `status="failed"` +
-`error`(예외 메시지)로 기록한다 — 예외를 버리는 것이 아니라 "HTTP 응답 대신 저장소에 기록하는"
-형태로 전달 경로만 바꾼 것이다. 클라이언트는 `GET /crawl-jobs/{job_id}`로 실패 사유를 조회한다.
+트리거 API — [`collector-integration.md`](./collector-integration.md) §7)이 후자다. `BackgroundTasks`로
+실행되는 함수라 예외가 발생한 시점에는 응답이 이미 나간 뒤여서 HTTP로 알릴 방법이 없다. 그래서
+예외를 잡아 작업 문서(`crawl_jobs` 컬렉션)에 `status="failed"` + `error`(예외 메시지)로 기록하고,
+클라이언트는 `GET /crawl-jobs/{job_id}`로 실패 사유를 읽는다.
 
 ```python
 # src/api/services/crawl_job_service.py 발췌
 try:
     result = self._runner.run_all() if target == "all" else self._runner.run_source(target)
-except Exception as e:  # noqa: BLE001 — 백그라운드 실행 실패를 작업 상태로 남기기 위한 의도적 흡수
+except Exception as e:  # noqa: BLE001 — 실패를 작업 상태로 전달하기 위해 여기서 받는다
     self._repository.mark_failed(job_id, str(e))
     return
 self._repository.mark_completed(job_id, result)
@@ -207,7 +197,11 @@ LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 def configure_logging(settings: Settings) -> None:
     level = logging.DEBUG if settings.api_env == "local" else logging.INFO
     logging.basicConfig(level=level, format=LOG_FORMAT)
+    logging.getLogger("uvicorn.error").setLevel(level)
 ```
+
+마지막 줄은 uvicorn이 자기 로거를 따로 들고 있기 때문이다 — `basicConfig`만으로는 uvicorn 쪽
+레벨이 바뀌지 않아 애플리케이션 로그와 서버 로그의 상세도가 갈린다.
 
 `main.py`의 `lifespan`이 앱 시작 시 `configure_logging(settings)`을 딱 한 번 호출한다. 각 모듈은
 `logging.getLogger("taco_infocroll.api.<모듈>")`로 자신의 로거만 얻어 쓴다(예:
@@ -229,8 +223,8 @@ def configure_logging(settings: Settings) -> None:
 | scripts/run_collectors.py | collector.run() | 소스별 `try/except`(전체 중단 방지) | 없음(개별 collector의 재시도에 위임) | `print` |
 | API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/api/core/logging.py`, correlationId 포함) |
 | `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()`(`UnknownSourceError`/`SourceDisabledError` 포함) | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
+| API 전역(요청 검증) | FastAPI/pydantic의 `RequestValidationError` | `src/api/errors/handlers.py`의 `validation_error_handler`(`main.py`가 `RequestValidationError`에 등록) | 없음 | `logging.warning`(correlationId 포함) |
 | API 전역 | `AppError`가 아닌 나머지 모든 예외(진짜 500) | `src/api/errors/handlers.py`의 `unhandled_exception_handler`(`main.py`가 `Exception`에 등록) | 없음 | `logging.exception`(correlationId 포함) |
-
 | 정제 배치(`scripts/run_refinement.py`) | `RefinementAIClient`(`RefinementAIError`) | 항목별 호출부(해당 항목만 REVIEW_REQUIRED로 넘기고 배치는 계속) | anthropic SDK의 `max_retries` | `print` |
 
 세 핸들러 모두 §2-1의 RFC 9457 Problem Details 포맷으로 응답한다(`Content-Type:

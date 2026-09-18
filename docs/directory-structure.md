@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.3 · 최종 갱신: 2026-09-18
+> 버전: 1.4 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -9,7 +9,7 @@
 
 ```text
 <저장소 루트>/
-├── .github/workflows/ci.yml       # push/PR마다 pytest + mypy 자동 실행
+├── .github/workflows/            # GitHub Actions 4종(ci/deploy-gcp/sdk-publish/server-verify) — docs/ci-cd.md
 ├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차) — 항상 현재 상태만 서술
 ├── logs/                          # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
 ├── src/
@@ -53,24 +53,34 @@
 │   │   │   ├── logging.py         #   로깅 전역 구성
 │   │   │   └── correlation.py     #   요청 상관관계 ID 미들웨어
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
-│   │   │   ├── activities.py
+│   │   │   ├── activities.py       #   /activities — 목록·검색·상세·품질 검토 큐·publish_status 변경
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
-│   │   │   └── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
+│   │   │   ├── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
+│   │   │   ├── source_configs.py   #   /source-configs — 소스 등록·정책 승인·활성화 관리
+│   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
+│   │   │   └── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
 │   │   ├── presenters/             #   서비스 결과 문서 → 응답 스키마 모델 변환(순수 함수)
-│   │   │   └── activity_presenter.py
+│   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics 6종
 │   │   ├── responses/              #   라우터 responses=용 에러 응답 문서화 상수
 │   │   │   ├── common.py           #   ResponsesDoc 타입 + problem_response() 빌더
-│   │   │   └── activities.py
+│   │   │   └── <라우터명>.py        #   activities/raw/crawl_jobs/source_configs
 │   │   ├── params/                 #   쿼리 파라미터 Annotated[..., Query(...)] 별칭
 │   │   │   └── activities.py
-│   │   ├── services/                #   비즈니스 로직
+│   │   ├── services/                #   비즈니스 로직 — 라우터 1개당 1개
 │   │   │   ├── activity_service.py
 │   │   │   ├── raw_service.py
-│   │   │   └── crawl_job_service.py    #   작업 생성(즉시) + execute_job()(BackgroundTasks가 호출)
+│   │   │   ├── crawl_job_service.py    #   작업 생성(즉시) + execute_job()(BackgroundTasks가 호출)
+│   │   │   ├── source_config_service.py
+│   │   │   ├── dashboard_service.py
+│   │   │   └── metrics_service.py
 │   │   └── schemas/                #   pydantic 요청/응답 모델
 │   │       ├── activity.py
 │   │       ├── raw.py
-│   │       └── crawl_job.py
+│   │       ├── crawl_job.py
+│   │       ├── source_config.py
+│   │       ├── dashboard.py
+│   │       ├── metrics.py
+│   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
@@ -92,18 +102,18 @@
 │   │   │   ├── structured_extraction.py
 │   │   │   ├── text_extraction.py
 │   │   │   └── versioning.py
-│   │   └── ports/                   #   NEW — repository 추상 인터페이스(typing.Protocol). src/api/services/*.py가
-│   │       │                         #   구체 클래스 대신 이 Protocol을 타입 힌트로 참조한다(docs/architecture.md 참고)
-│   │       ├── activity_repository.py     # ActivityRepositoryPort
-│   │       ├── raw_repository.py          # RawRepositoryPort
-│   │       ├── crawl_job_repository.py    # CrawlJobRepositoryPort
-│   │       ├── source_config_repository.py # SourceConfigRepositoryPort
-│   │       ├── dashboard_repository.py    # DashboardRepositoryPort
-│   │       ├── metrics_repository.py      # MetricsRepositoryPort
-│   │       ├── crawl_runner.py            # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
-│       ├── crawl_storage.py           # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
-│       ├── activity_refinement_repository.py # ActivityRefinementRepositoryPort — 정제 배치가 쓰는 공통 활동 저장소 계약
-│       └── raw_document_reader.py     # RawDocumentReaderPort — 정제 배치가 소스별 raw 문서를 읽는 계약
+│   │   └── ports/                   #   repository·저장 동작의 추상 인터페이스(typing.Protocol) — 상위 계층이
+│   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
+│   │       ├── activity_repository.py           # ActivityRepositoryPort
+│   │       ├── activity_refinement_repository.py # ActivityRefinementRepositoryPort — 정제 배치가 쓰는 공통 활동 저장소 계약
+│   │       ├── raw_repository.py                # RawRepositoryPort
+│   │       ├── raw_document_reader.py           # RawDocumentReaderPort — 정제 배치가 소스별 raw 문서를 읽는 계약
+│   │       ├── crawl_job_repository.py          # CrawlJobRepositoryPort
+│   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
+│   │       ├── dashboard_repository.py          # DashboardRepositoryPort
+│   │       ├── metrics_repository.py            # MetricsRepositoryPort
+│   │       ├── crawl_runner.py                  # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
+│   │       └── crawl_storage.py                 # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
 │   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현(현재는 MongoDB뿐)
 │   │   ├── repositories/
 │   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)
@@ -128,17 +138,23 @@
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
-│       └── generated/
-│           └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
+│       └── generated/             #   코드젠 산출물(손으로 안 고침)
+│           ├── raw_source_enum.py  #     RawSource Enum — scripts/gen_source_enum.py
+│           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── scripts/
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/crawl_runner.py)
+│   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
+│   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
 │   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/저장소 밖 참조/레이어 import)
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
+│   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
-│   └── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
 ├── cron/                           # 배포 서버 OS cron 스케줄링(확정, cron/README.md 참고)
 │   ├── README.md
@@ -148,6 +164,8 @@
 │   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
+├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
+├── res/                            # 루트 main.py가 남기는 날짜별 결과 JSON(레거시 출력 경로)
 ├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §6 참고)
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
 ├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
@@ -173,6 +191,9 @@
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물(현재는 `RawSource` Enum) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
+| `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)) | 손으로 쓴 클라이언트 로직(생성물이라 덮어써짐) |
+| `cron/` | 배포 서버 OS cron 스케줄 정의([`../cron/README.md`](../cron/README.md)) | 실행 로직(그건 `scripts/run_collectors.py`) |
+| `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 
 ## 네이밍 규칙 (기존 `docs/coding-standards.md` §1 승계 + 확장)
@@ -197,8 +218,9 @@
 임포트**를 쓴다(상대 임포트 금지).
 
 collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
-실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 모듈 상단에서 `sys.path`를
-조작할 필요가 없다 — 예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다. 실행 본문은 각 패키지의
+실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 `src/` 아래 어떤 모듈도
+`sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`와 루트 `main.py`처럼 `python
+<파일경로>`로 직접 실행되는 스크립트에만 있다). 실행 본문은 각 패키지의
 `__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
 ([`collector-integration.md`](./collector-integration.md) §3). API 서버도 같은 이유로 저장소 루트에서
 `uvicorn src.api.main:app`으로 띄운다.

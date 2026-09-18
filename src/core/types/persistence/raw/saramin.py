@@ -1,7 +1,7 @@
 """
 saramin(사람인, 채용달력) raw 데이터 타입 — `raw_saramin` 컬렉션 문서 하나의 구조.
 
-역할/범위: `src/collectors/job/saramin.py`의 `crawl_saramin()`이 반환하는 dict의 필드/의미를
+역할/범위: `src/collectors/job/saramin/`의 `crawl_saramin()`이 반환하는 dict의 필드/의미를
 타입으로 명시한다. jobkorea 버전(`JobkoreaRaw`)과 필드셋이 동일하다(둘 다 채용 달력 도메인) —
 그래도 소스가 다르면 DTO도 분리한다는 원칙을 그대로 지켜 별도 파일로 둔다.
 """

@@ -94,3 +94,23 @@ collector 계층의 중복 상수를 통합하고 대형 collector를 분해한 
   실패로 알려주는지 명시했다.
 - §6 "큰 collector를 패키지로 나누는 기준"을 신설했다(분해 기준, 전역 캐시 금지, 순수 파싱 모듈이
   네트워크 상수를 복사하지 않는 이유).
+
+## 2026-09-19 — v2.2 잘못된 카테고리 값 정정, raw DTO 열 추가, cron 실행 로직 수록
+
+- §4 표의 `bokjiro`/`youthcenter` "정규화 category"가 `government_policy`로 적혀 있었다. 실제
+  `src/core/services/normalize.py`가 넣는 값은 `youth-policy`다 — `government_policy`는
+  `CATEGORY_CHOICES` 8종에 없는 값이라 어느 문서에도 저장되지 않는다. 값을 고치고, 열 이름을
+  "수집 시점 category"로 바꾼 뒤 이 값이 AI 분류로 다시 정해지는 잠정값이라는 설명을 붙였다.
+- §4 표에 "raw DTO" 열을 추가했다. 소스별 raw dataclass 이름이 표 어디에도 없어서, §5 체크리스트가
+  요구하는 `RAW_DTO_MAP` 등록 대상을 표만 보고는 알 수 없었다.
+- §3-1 "cron 정기 수집이 실제로 도는 순서"를 신설했다 — 무엇이 어떤 순서로 돌고, 실패가 요청 1건 /
+  수집 1회 / 소스 하나 세 층에서 각각 어떻게 처리되며, 실패해도 종료 코드가 0이라는 사실까지.
+  기존에는 이 내용이 어느 문서에도 없었다.
+- §3에 `is_source_enabled()` 확인 동작(`run_all()`의 `skipped`, `run_source()`의
+  `SourceDisabledError`)을 추가했다 — 실제 코드에 있으나 문서화되지 않았던 분기다.
+- §3의 저장 흐름 설명에 `RawRepository`의 `content_hash` 기반 버전 보존이 `ActivityRepository`의
+  단순 upsert와 다르다는 점과 그 소유 문서를 명시했다.
+- §7에 `CrawlJobAlreadyRunningError`(409)를 추가하고, 백그라운드 실패 처리를 "원칙의 의도적 예외"가
+  아니라 전달 경로 차이로 다시 썼다.
+- §3에서 "예전에는 조립 코드가 crawl_runner.py 안에 있었다"는 변경 서사를 삭제했다.
+- 무인증 서술을 `docs/limitations.md` 링크로 바꿨다.

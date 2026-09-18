@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.1 · 최종 갱신: 2026-09-18
+> 버전: 2.2 · 최종 갱신: 2026-09-19
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -104,20 +104,29 @@ src/collectors/factory.py: build_collectors()      # 소스명 → collector 인
 ```
 
 `src/core/services/crawl_runner.py`가 "실행하고 저장하는" 로직을 갖고, "무엇을 만드는지"는
-`src/collectors/factory.py`가 갖는다. 예전에는 조립 코드가 `crawl_runner.py` 안에 있어
-`SOURCE_REGISTRY`(`src/collectors/registry.py`)와 소스 목록이 두 벌 존재했고, 한쪽에만 추가해도
-조용히 어긋날 수 있었다. 지금은 `build_collectors()`가 호출될 때마다 자신의 빌더 목록과
-`SOURCE_REGISTRY`의 키 집합이 정확히 일치하는지 검사해 어긋나면 무엇이 빠졌는지 알려주며
-즉시 실패한다(`tests/unit/test_collector_factory.py`가 이를 고정한다).
+`src/collectors/factory.py`가 갖는다. `build_collectors()`는 호출될 때마다 자신의 빌더 목록과
+`SOURCE_REGISTRY`(`src/collectors/registry.py`)의 키 집합이 정확히 일치하는지 검사해, 어긋나면
+무엇이 빠졌는지 알려주며 즉시 실패한다 — 소스 목록이 두 벌로 갈라져 조용히 어긋나는 것을 막는
+장치다(`tests/unit/test_collector_factory.py`가 이를 고정한다).
+
+`upsert`의 실제 동작은 raw와 common이 다르다. `ActivityRepository.upsert_one()`은
+`(source, source_native_id)` 키로 `find_one_and_update(..., upsert=True)` 한 번이지만,
+`RawRepository.upsert_one()`(`src/infra/repositories/raw_repository.py`)은 `content_hash`를 비교해
+원문이 바뀌었을 때만 갱신하고 교체 직전 문서를 `raw_<source>_versions`에 보존한다 — 자세한 내용은
+[`mongodb-schema.md`](./mongodb-schema.md)가 소유한다.
 
 이 흐름을 두 진입점이 공유한다:
 
 - **cron(정기 실행)**: `scripts/run_collectors.py`가 `MongoCrawlStorage(db)`를 만들어
-  `run_all(storage)`를 호출하는 얇은 CLI 래퍼(배포 서버 OS cron으로 스케줄링 —
-  `cron/README.md` 참고).
+  `run_all(storage)`를 호출하는 얇은 CLI 래퍼(§3-1).
 - **수동 트리거(즉시 실행)**: `/crawl-jobs` API(`src/api/routers/crawl_jobs.py`)가
   `MongoCrawlRunner`(내부적으로 같은 `MongoCrawlStorage`를 만든다)를 거쳐
   `run_source(storage, source)` 또는 `run_all(storage)`를 `BackgroundTasks`에서 호출한다(§7).
+
+**소스 활성화 확인은 두 경로가 공유한다.** `run_source()`/`run_all()`은 collector를 돌리기 전에
+`storage.is_source_enabled(source)`를 먼저 본다 — `source_configs`에 그 소스의 레코드가 있고
+`enabled=False`면 수집하지 않는다(레코드 자체가 없으면 활성으로 본다). `run_all()`은 그런 소스를
+반환값의 `skipped` 목록에 담고 넘어가고, `run_source()`는 `SourceDisabledError`(409)를 던진다.
 
 수집 배치 자신은 MongoDB를 모른다 — 저장은 `CrawlStoragePort`
 (`src/core/ports/crawl_storage.py`)로만 하고, 소스별 저장소를 만드는 일은 구현체
@@ -147,28 +156,64 @@ def _linkareer(item: dict) -> dict:
 SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer, ...}
 ```
 
+### 3-1. cron 정기 수집이 실제로 도는 순서
+
+스케줄은 `cron/crontab.example`이 단일 출처다(등록 방법과 타임존 근거는 [`cron/README.md`](../cron/README.md)).
+등록된 한 줄이 배포 서버에서 하는 일은 "이미 떠 있는 API 컨테이너 안에서
+`python scripts/run_collectors.py`를 실행하고 그 표준출력/표준에러를 VM 홈 디렉터리의 로그 파일에
+덧붙이는 것"이 전부다. 실행되면 아래 순서로 진행된다.
+
+1. `scripts/run_collectors.py`가 `.env`를 로드하고 `get_db()` → `ensure_indexes()`로 인덱스를
+   보장한 뒤 `MongoCrawlStorage(db)`를 만들어 `run_all(storage)`에 넘긴다.
+2. `run_all()`이 `build_collectors()`가 돌려준 소스 순서대로 **순차** 실행한다(동시 실행 없음 —
+   상대 사이트에 동시 부하를 주지 않고, e2-micro 1GB RAM 안에서 돌기 위해서다).
+3. 소스마다: 활성화 확인 → `collector.run(mode="today")`(=`fetch_today()` + 재시도) →
+   `store_collector_result()`로 raw·common 적재.
+4. 끝나면 소스별 적재 건수, 비활성화로 건너뛴 소스, 실패한 소스를 콘솔에 출력한다.
+
+**실패하면 어떻게 되는가**는 세 층으로 나뉜다.
+
+| 실패 층위 | 담당 | 동작 |
+|---|---|---|
+| HTTP 요청 1건 | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
+| 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
+| 소스 하나 | `run_all()` | 위 예외를 소스 단위로 흡수해 `failures[source]`에 담고 **다음 소스로 넘어간다** — 한 소스 실패가 나머지 수집을 막지 않는다 |
+
+`scripts/run_collectors.py`는 실패가 있어도 종료 코드 0으로 끝난다 — 실패는 로그 출력으로만
+드러난다. cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 소스를 다시 수집하고,
+그 사이 즉시 다시 돌리고 싶으면 §7의 `/crawl-jobs`를 쓴다). 배포된 서버가 실제로 수집을 하고
+있는지는 별도로 `.github/workflows/server-verify.yml`이 매일 확인한다([`ci-cd.md`](./ci-cd.md)).
+
 ## 4. 소스별 수집 흐름
 
 11개 소스 전체. "상세 조회"는 목록 1건마다 추가 HTTP 요청이 발생하는지를 뜻하고, "고유 ID 필드"는
-`SOURCE_REGISTRY`에 등록된 raw dedup 키다(비어 있으면 title+detail_url 해시로 폴백).
+`SOURCE_REGISTRY`에 등록된 raw dedup 키다(비어 있으면 title+detail_url 해시로 폴백). "raw DTO"는
+`src/core/types/persistence/raw/<source>.py`에 정의돼 `RAW_DTO_MAP`에 등록된 dataclass다 —
+`raw_<source>` 컬렉션의 필드 정의가 그 파일에 있다.
 
-| source | 수집 방식 | 페이징 | 상세 조회 | 고유 ID 필드 | 정규화 category |
-|---|---|---|---|---|---|
-| `bokjiro` | 정부 OpenAPI(XML) — 목록 `NationalWelfarelistV001`, 상세 `NationalWelfaredetailedV001` | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totalCount까지 순회 | 있음(항목마다 상세 API 1건) | `service_id` | `government_policy` |
-| `youthcenter` | 정부 OpenAPI(JSON) — `getPlcy` 목록 | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totCount까지 순회 | 없음(목록 응답 자체가 상세 수준) | `policy_id` | `government_policy` |
-| `linkareer` | HTML 크롤 — `/list/contest`의 `__NEXT_DATA__`(Apollo 캐시) | 없음(목록 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `contest` |
-| `allcon` | AJAX 엔드포인트 POST(`ajax.contest_list.php`) + 상세 HTML | 없음(1페이지만 — 응답의 totalPage가 광고 조인 때문에 검증되지 않음) | 조건부(목록 상태 텍스트로 "마감"이면 상세를 건너뛰고 제외) | `contest_id` | `contest` |
-| `campuspick` | HTML 크롤 — `/contest`의 SSR fallback(`#seo-fallback`) | 없음(fallback에 담긴 항목만) | 있음(목록에 기간 정보가 전혀 없어 필수) | `contest_id` | `contest` |
-| `data_go_kr` | HTML 크롤 — 공공데이터포털 예선전 목록의 `.item` 카드 | 없음(카드가 1페이지에 모두 나옴) | 없음(상세 링크가 기관별 사이트로 흩어져 일반 파서 불가) | 없음(해시 폴백, 허용목록 등재) | `contest` |
-| `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(`activityTypeID` 필터만 다름) | 없음(목록별 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `activity` |
-| `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `activity` |
-| `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `activity` |
-| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 없음 | `source_job_id` | `job` |
-| `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `job` |
+"수집 시점 category"는 `src/core/services/normalize.py`가 소스 단위로 붙이는 **잠정값**이다. 수집
+시점에는 문서 내용을 읽지 않으므로 소스만 보고 정할 수 있는 값이 한계이고, 최종 카테고리는 정제
+배치의 AI 분류(`src/core/services/categorization.py`의 `CATEGORY_CHOICES` 8종이 유일 진실)가 다시
+정한다([`data-refinement.md`](./data-refinement.md)). 정부 정책 두 소스에 `youth-policy`가 붙는 것도
+그 8종 중 가장 근접한 기본값이라서이지, 그 소스의 모든 문서가 청년정책이라는 뜻이 아니다.
+
+| source | 수집 방식 | 페이징 | 상세 조회 | 고유 ID 필드 | raw DTO | 수집 시점 category |
+|---|---|---|---|---|---|---|
+| `bokjiro` | 정부 OpenAPI(XML) — 목록 `NationalWelfarelistV001`, 상세 `NationalWelfaredetailedV001` | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totalCount까지 순회 | 있음(항목마다 상세 API 1건) | `service_id` | `BokjiroRaw` | `youth-policy` |
+| `youthcenter` | 정부 OpenAPI(JSON) — `getPlcy` 목록 | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totCount까지 순회 | 없음(목록 응답 자체가 상세 수준) | `policy_id` | `YouthcenterRaw` | `youth-policy` |
+| `linkareer` | HTML 크롤 — `/list/contest`의 `__NEXT_DATA__`(Apollo 캐시) | 없음(목록 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerContestRaw` | `contest` |
+| `allcon` | AJAX 엔드포인트 POST(`ajax.contest_list.php`) + 상세 HTML | 없음(1페이지만 — 응답의 totalPage가 광고 조인 때문에 검증되지 않음) | 조건부(목록 상태 텍스트로 "마감"이면 상세를 건너뛰고 제외) | `contest_id` | `AllconRaw` | `contest` |
+| `campuspick` | HTML 크롤 — `/contest`의 SSR fallback(`#seo-fallback`) | 없음(fallback에 담긴 항목만) | 있음(목록에 기간 정보가 전혀 없어 필수) | `contest_id` | `CampuspickContestRaw` | `contest` |
+| `data_go_kr` | HTML 크롤 — 공공데이터포털 예선전 목록의 `.item` 카드 | 없음(카드가 1페이지에 모두 나옴) | 없음(상세 링크가 기관별 사이트로 흩어져 일반 파서 불가) | 없음(해시 폴백, 허용목록 등재) | `DataGoKrRaw` | `contest` |
+| `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(`activityTypeID` 필터만 다름) | 없음(목록별 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
+| `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `CampuspickActivityRaw` | `activity` |
+| `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
+| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 없음 | `source_job_id` | `SaraminRaw` | `job` |
+| `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `JobkoreaRaw` | `job` |
 
 **기간 판정 시점의 차이**: 대부분의 소스는 collector 단계에서 `src/collectors/period.py`의
 `judge_period()`를 호출해 `period_status`/`period_start`/`period_end`/`period_basis`/
-`raw_period_text`를 raw에 넣고, 정규화 함수는 그 값을 복사만 한다. 예외가 셋이다.
+`raw_period_text`를 raw에 넣고, 정규화 함수는 그 값을 복사만 한다. 세 소스가 다르게 동작한다.
 
 - `bokjiro`: 목록·상세 API 어디에도 접수기간 필드가 없어(실제 응답을 확인) 항상 `always_open`으로
   저장하고 만료 필터 대상에서 제외한다.
@@ -230,7 +275,7 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
    ([`secrets-and-config.md`](./secrets-and-config.md)). 실행 정책값이면 §2-1 표도 갱신한다.
 10. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`
     함수에 대해서는 실제 사이트에서 한 번 받아 저장한 fixture(HTML/JSON)로 회귀 테스트도 추가한다
-    (`testing.md` "collector fixture 회귀 테스트" 참고).
+    ([`testing.md`](./testing.md) "collector 파싱 회귀 테스트" 참고).
 11. §4의 소스별 수집 흐름 표에 새 행을 추가한다.
 
 이 순서를 지키면 API 서버 코드(`src/api/`)는 전혀 건드리지 않고도 새 소스가 `/activities`에서
@@ -289,16 +334,22 @@ CrawlJobService.execute_job(job_id)
     run_all(storage) 호출
       (cron이 타는 것과 완전히 동일한 저장 로직 — §3 참고)
   → 성공: status="completed" + result(수집 건수 등)
-  → 실패: status="failed" + error(마지막 예외 메시지) — 예외를 다시 던지지 않고 여기서 흡수한다
-    (백그라운드 태스크의 예외는 어차피 HTTP 클라이언트에 전달되지 않으므로, "예외를 삼키지 않는다"는
-    coding-standards.md 원칙의 의도적 예외 — docs/error-handling-and-logging.md 참고)
+  → 실패: status="failed" + error(마지막 예외 메시지) — 응답이 이미 나간 뒤라 HTTP로 알릴 수 없으므로
+    실패를 작업 문서에 기록해 전달한다(docs/error-handling-and-logging.md §2-2-1)
 
 GET /crawl-jobs/{job_id}
   → status(pending|running|completed|failed)와 result/error 조회. MongoDB에 저장되므로 API 서버가
     재시작돼도 과거 작업 이력이 남아있다.
 ```
 
-**인증은 아직 붙이지 않았다**(데모/내부용 엔드포인트 — 추후 별도 라운드에서 처리).
+작업 생성 단계(`CrawlJobService.create_job()`)에서 나갈 수 있는 에러는 둘이다 —
+등록되지 않은 소스면 `UnknownSourceError`(422), 같은 대상(`source` 또는 `"all"`)의 작업이 이미
+`pending`/`running`이면 `CrawlJobAlreadyRunningError`(409)다. 후자는 같은 수집을 중복으로 돌려
+상대 사이트에 두 배 요청을 보내는 것을 막는다. 백그라운드 실행 단계에서 소스가 비활성이면
+`SourceDisabledError`(409)가 나고 작업은 `failed`로 기록된다. 각 예외의 상태코드·에러코드는
+[`exceptions.md`](./exceptions.md)가 소유한다.
+
+**인증은 아직 붙이지 않았다** — 이유와 해소 조건은 [`limitations.md`](./limitations.md)가 소유한다.
 `CrawlJobService`는 repository 하나가 아니라 `CrawlRunnerPort`
 (`src/core/ports/crawl_runner.py`)를 주입받는다 — 실행할 소스가 요청 시점에야 정해지고 소스별
 저장소를 그때그때 만들어야 하기 때문이다. MongoDB 핸들을 아는 것은 구현체
