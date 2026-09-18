@@ -18,8 +18,11 @@ from pydantic import BaseModel, Field
 
 
 class ErrorDetail(BaseModel):
-    """이 API의 모든 에러 응답(AppError 서브클래스가 던지는 4xx, 그리고 처리되지 않은 500 모두)이
-    실제로 내려주는 RFC 9457 Problem Details 바디 모양."""
+    """`AppError` 서브클래스가 던지는 4xx와 처리되지 않은 500이 내려주는 RFC 9457 Problem Details
+    바디 모양. **예외**: FastAPI 자체 요청 검증 실패(pydantic `RequestValidationError`, 예: POST/PUT
+    바디 타입 불일치)는 이 계층을 거치지 않고 FastAPI 기본 422 응답(`{"detail": [...]}`,
+    `Content-Type: application/json`)을 그대로 내려준다 — 이 저장소는 아직 그 경로까지 Problem
+    Details로 통일하지 않았다(각 라우터의 422 `responses=` 설명에 개별 명시)."""
 
     type: str = Field(
         default="about:blank",
