@@ -1,6 +1,6 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
 > 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
 > npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
@@ -19,11 +19,11 @@ npm install @kang_the_conquoror/crawling-sdk
 ```ts
 import { listActivities, getActivity, ApiNotFoundError } from "@kang_the_conquoror/crawling-sdk";
 
-// configure()는 선택이다 — 안 부르면 SDK에 내장된 기본값(현재 배포 서버, docs/deployment-gcp.md
-// "팀원 접속 정보" 참고)으로 바로 동작한다. 다른 서버(로컬 개발/스테이징 등)를 쓰려면 앱 시작 시
-// 한 번만 override:
+// configure()는 선택이다 — 안 부르면 sdk/src/config.ts의 DEFAULT_BASE_URL(현재 배포 서버 주소,
+// docs/deployment-gcp.md "배포 상태와 접속 정보" 표가 단일 출처)로 바로 동작한다. 다른 서버
+// (로컬 개발/스테이징 등)를 쓰려면 앱 시작 시 한 번만 override:
 // import { configure } from "@kang_the_conquoror/crawling-sdk";
-// configure({ baseUrl: "http://34.59.75.165:8000" });
+// configure({ baseUrl: "http://localhost:8000" });
 
 const { total, items } = await listActivities({ source: "linkareer", page: 1 });
 
@@ -82,10 +82,10 @@ try {
 
 ## 에러 처리 · 재시도 (합의된 설계)
 
-- `src/errors.ts`: `ApiNotFoundError`(404) / `ApiValidationError`(422) / `ApiConflictError`(409) /
+- `sdk/src/errors.ts`: `ApiNotFoundError`(404) / `ApiValidationError`(422) / `ApiConflictError`(409) /
   `ApiBadRequestError`(400) / `ApiServerError`(5xx) / `ApiNetworkError`(fetch 자체 실패) — 전부
   `ApiError` 베이스를 상속해 `instanceof`로 분기 가능.
-- `src/client.ts`의 `request()`가 네트워크 실패와 5xx에 한해 지수 백오프로 최대 2회(기본값,
+- `sdk/src/client.ts`의 `request()`가 네트워크 실패와 5xx에 한해 지수 백오프로 최대 2회(기본값,
   `configure({ maxRetries })`로 조정 가능) 재시도한다. 4xx는 재시도해도 결과가 같으므로 즉시 던진다.
 
 ## npm 배포 · 상시 서버 검증 워크플로

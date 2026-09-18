@@ -1,19 +1,13 @@
 # 코드 작성 규격 (TACO)
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
-> 역할/범위: 네이밍, 에러 처리, 로깅, docstring, 의존성 관리, 환경변수 등 저장소 전체
-> (collector 계층 + API 서버 계층)에 적용되는 기본 규칙을 정의한다. 목적: 에이전트(벤더)나 세션이
-> 바뀌어도 코드 패턴이 제각각이 되지 않도록 하기 위함. 디렉토리 구조·`BaseCollector` 인터페이스처럼
-> 더 구체화된 내용은 [`directory-structure.md`](./directory-structure.md)·
-> [`collector-integration.md`](./collector-integration.md)로 이전됐다(아래 §2~3 참고) — 이 문서와
-> 내용이 어긋나면 그쪽이 최신이다.
+> 버전: 2.0 · 최종 갱신: 2026-09-19
+> 역할/범위: 어느 계층에서 코드를 짜든 공통으로 적용되는 기본 규칙 — 네이밍, docstring, 의존성
+> 관리, 환경변수 사용 — 을 정의한다. 목적: 에이전트나 세션이 바뀌어도 코드 패턴이 제각각이 되지
+> 않게 하기 위함이다. 주제별로 더 깊이 들어간 규칙은 각 전담 문서가 단일 진실이고, 이 문서는
+> 그쪽으로 링크만 한다(§2~5).
 >
 > 원칙: **확장성·유지보수(공통 인터페이스로 재사용 가능한 구조)가 1순위, 빠른 구현은 2순위**다.
 > 규칙을 무한히 늘리지 않는다 — 여기 없는 것은 상식적으로 판단한다.
->
-> 이 파일은 `docs/coding-standards.md`가 정본이다 — 저장소 루트(`CODING_STANDARDS.md`)에 남은
-> 사본이 있다면 오래된 것이고, 이 저장소 밖에 있는 문서는 저장소만 clone하는 다른
-> 개발자/에이전트가 볼 수 없으므로 근거로 삼지 않는다.
 
 ## 1. 네이밍 — 전부 영어로 통일
 
@@ -32,35 +26,21 @@
 API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./directory-structure.md)
 "네이밍 규칙" 절에서 이 표를 승계·확장한다(라우터/서비스/레포지토리/스키마 클래스명 등).
 
-## 2~3. 디렉토리 구조 · `BaseCollector` 인터페이스 — 아래 문서 참고
+## 2~5. 주제별 규칙은 전담 문서가 단일 진실이다
 
-디렉토리 구조와 `BaseCollector` 인터페이스 설명은 이 파일에 두지 않는다(두 곳에 같은 내용이 있으면
-어긋날 위험이 크기 때문) — 아래 문서가 정본이다:
+같은 규칙이 두 문서에 있으면 한쪽만 고쳐졌을 때 어느 쪽이 맞는지 알 수 없다. 그래서 아래 주제는
+이 문서에 본문을 두지 않고 전담 문서 하나가 소유한다.
 
-- 디렉토리 구조 전체 트리, 네이밍 규칙 확장판 → [`docs/directory-structure.md`](./directory-structure.md)
-- `BaseCollector` 사용법, 신규 collector 추가 절차, MongoDB 연동 → [`docs/collector-integration.md`](./collector-integration.md)
-- 기간 판정(`judge_period`) 규칙 → [`docs/collector-integration.md`](./collector-integration.md) §2,
-  원본 함수는 `src/collectors/period.py`
-
-## 4. 에러 처리
-
-- `fetch_today()`/`fetch_all()`는 네트워크/파싱 실패 시 **예외를 그대로 던진다** — 내부에서 조용히
-  삼키지 않는다.
-- 재시도는 모듈이 아니라 `BaseCollector.run()`이 처리한다. 재시도를 모두 소진하면 `run()`이 마지막
-  예외를 다시 던진다.
-- 호출부(`if __name__ == "__main__":` 블록)는 `run()` 호출을 `try/except`로 감싸서 실패 메시지를 출력하고
-  종료한다 — 이 부분만은 모듈마다 반복되는 상용구(boilerplate)로 남긴다(진입점이라 공통화의 이득이 적음).
-- API 서버 계층의 에러 처리(도메인 예외 → HTTP 응답 매핑, 전역 예외 핸들러)는 이 규칙을 그대로
-  승계하되 API 특성에 맞게 확장했다 → [`docs/error-handling-and-logging.md`](./error-handling-and-logging.md)
-
-## 5. 로깅
-
-- collector 계층은 표준 `logging` 모듈을 새로 도입하지 않는다 — 팀원 기존 코드와 동일하게
-  `print(f"[Label] message")` 패턴을 그대로 쓴다. `BaseCollector.run()`이 수집 건수/저장 경로/재시도
-  로그를 이미 통일된 형태로 출력하므로, 서브클래스에서 별도로 찍을 필요는 없다.
-- `Label`은 `source`(사이트명, 예: `bokjiro`, `youthcenter`, `linkareer`)로 통일한다.
-- API 서버 계층은 표준 `logging` 모듈을 쓴다(계층별 차이의 이유 포함) →
-  [`docs/error-handling-and-logging.md`](./error-handling-and-logging.md)
+| 주제 | 단일 진실 문서 |
+|---|---|
+| 디렉토리 트리, 폴더별 역할, 네이밍 규칙 확장판(라우터/서비스/레포지토리/스키마 클래스명) | [`directory-structure.md`](./directory-structure.md) |
+| `BaseCollector` 인터페이스, 단독 실행 규약, 기간 판정(`judge_period`), 신규 collector 추가 절차 | [`collector-integration.md`](./collector-integration.md) |
+| 에러 처리 — 어디서 잡고 무엇으로 바꾸는지(collector 계층·API 계층 양쪽) | [`error-handling-and-logging.md`](./error-handling-and-logging.md) |
+| 로깅 — 계층별 도구(`print` vs `logging`), 레벨, 무엇을 남기고 무엇을 남기지 않는지 | [`error-handling-and-logging.md`](./error-handling-and-logging.md) |
+| 예외 클래스 카탈로그와 배치 규칙 | [`exceptions.md`](./exceptions.md) |
+| `src/api/` 안의 레이어 책임 분리 | [`layer-responsibilities.md`](./layer-responsibilities.md) |
+| 설정·비밀값 주입(§8의 `.env` 규칙을 포함한 전체 그림) | [`secrets-and-config.md`](./secrets-and-config.md) |
+| 테스트를 어디에 어떻게 두는지 | [`testing.md`](./testing.md) |
 
 ## 6. Docstring — 실행법을 포함해 의무화
 
@@ -128,19 +108,15 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 
 ## 9. 이 문서의 범위
 
-- collector 계층(`src/collectors/`) 전체와, API 서버 계층 중 이 문서에서 명시적으로 승계한다고 밝힌
-  부분(§1 네이밍, §4 에러 처리 원칙, §6 docstring 정합성)에 적용된다.
-- API 서버 고유 영역(레이어 분리, MongoDB 스키마, 테스트, Docker 등)은 `docs/` 문서 세트
-  (`docs/README.md`가 목차)에서 다룬다 — 이 문서와 `docs/`가 서로 다른 얘기를 하면 `docs/` 쪽이
-  더 최신/구체적이다.
-- 테스트 프레임워크(pytest), CI, 타입체커(mypy 등) 도입 여부는 API 서버 쪽은 `docs/testing.md`에서
-  다루기 시작했다 — collector 계층 자체의 자동 테스트는 여전히 이번 범위 밖.
+이 문서의 §1·§6~§8은 저장소의 **모든** 파이썬 코드(collector·API·도메인 서비스·스크립트)에
+적용된다. 그 밖의 주제는 §2~5 표의 전담 문서가 갖는다.
 
-## 10. 문서(`docs/*.md`) 작성 규칙 — 현재 상태만, 이력은 `logs/`로
+자동 검사 대상도 계층을 가리지 않는다 — lint·타입 검사·테스트·커버리지·정적 규격 검사가
+`src/` 전체와 `tests/` 전체에 걸쳐 돌고, collector 계층도 파싱 회귀 테스트와 `BaseCollector` 계약
+테스트를 갖는다([`testing.md`](./testing.md), [`ci-cd.md`](./ci-cd.md)).
 
-이 저장소의 모든 `docs/*.md`(이 문서 포함)와 최상위 `README.md`는 **"현재 상태"만 결정론적으로
-서술**한다 — 날짜별 변경 서사나 실행 이력을 본문에 넣지 않고, 코드/설계가 바뀌면 문서를 새 현재
-상태로 덮어쓴다. 무엇이 왜 바뀌었는지는 저장소 루트 `logs/` 아래 그 문서와 같은 파일명으로 남긴다
-(예: `docs/deployment-gcp.md`의 이력은 `logs/deployment-gcp.md`). 문서 헤더는 "최종 갱신"일만
-간결히 남기고 작성일·버전 번호는 두지 않는다. 전체 규칙과 근거는 `docs/README.md` "문서 작성
-원칙"·"이력은 `logs/`에 있다" 절이 단일 진실 공급원이다 — 여기서는 중복 서술하지 않는다.
+## 10. 문서(`docs/*.md`) 작성 규칙
+
+문서 작성 규칙 전체(헤더 규격, 버전 부여 기준, "현재 상태만 서술", 이력을 `logs/`로 보내는 규칙)는
+[`README.md`](./README.md) "문서 작성 원칙" 절이 단일 진실이다 — 여기서 중복 서술하지 않는다.
+코드를 고치면 관련 문서도 같은 작업에서 함께 고친다는 원칙은 §6-1의 4번과 같은 규칙이다.

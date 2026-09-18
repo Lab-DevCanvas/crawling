@@ -87,3 +87,17 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 ## 2026-09-18 — v1.1 MongoDB 접속 문자열 출처 서술 수정
 
 `MONGODB_URI`의 출처를 외부 협업 도구 페이지 이름으로 안내하던 것을 그 이름 없이 "운영 담당자에게 받는다"로 바꿨다(`scripts/gcp_deploy.sh` 주석도 동일하게 수정). 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 인터뷰 회차, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
+
+## 2026-09-19 — v1.2 배포 주소 단일화, 계획 목록을 `limitations.md`로 이관
+
+- 배포 주소가 이 문서 안에서만 6곳에 하드코딩돼 있었다. "배포 상태와 접속 정보" 표 한 곳을 단일
+  출처로 삼고 나머지는 `<BASE_URL>`로 바꿨으며, 같은 값을 들고 있는 코드 3곳
+  (`sdk/src/config.ts`, `.github/workflows/server-verify.yml`, `scripts/verify_deployment.py`)을
+  명시해 IP가 바뀔 때 함께 고칠 곳을 한 번에 알 수 있게 했다.
+- crontab 표현식을 본문에 다시 적던 것을 지우고 `cron/crontab.example`을 가리키게 했다.
+- "다음 단계(이번 라운드 범위 밖)" 절을 삭제했다 — 계획 목록은 현재 상태 서술이 아니다. 그중
+  인증과 고정 IP는 `docs/limitations.md`가 제약으로 소유하고, CD는 "1회 설정" 절차로 남겼다.
+- "CD 활성화에 필요한 사전 준비(아직 안 되어 있음)"에서 완료 여부 단정을 뺐다 — 저장소 안에서
+  확인할 수 없는 사실이다. 대신 GitHub Actions 탭에서 확인하는 법을 적었다.
+- "이 컴퓨터에는 Google Cloud SDK가 이미 설치돼 있다(에이전트가 준비함)"처럼 특정 실행 환경에만
+  성립하는 서술을 일반 절차로 바꿨다.

@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.3 · 최종 갱신: 2026-09-18
+> 버전: 1.4 · 최종 갱신: 2026-09-19
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -42,11 +42,9 @@ class ActivityService:
         self._repository = repository
 ```
 
-`deps.py`는 여전히 구체 클래스를 import/생성하는 **유일한 지점**이다 — `ActivityRepository`가
-`ActivityRepositoryPort`의 메서드 시그니처를 구조적으로 만족하므로(`typing.Protocol`, 명시적 상속
-불필요) `get_activity_service()`가 넘기는 인스턴스가 그대로 타입 체크를 통과한다. 런타임 동작은
-전혀 바뀌지 않는다 — mypy가 서비스 코드를 구체 클래스가 아니라 추상 계약에 대해 검사하게 되는
-것만 바뀐다(`architecture.md` "Port 패턴" 절 참고).
+`deps.py`는 구체 클래스를 import/생성하는 **유일한 지점**이다 — 서비스는 Port만 보고, 무엇을
+주입할지는 여기서만 정해진다. 왜 이렇게 나누는지, 그리고 상속 없이도 타입 체크가 통과하는
+이유(`typing.Protocol`의 구조적 서브타이핑)는 [`architecture.md`](./architecture.md)가 소유한다.
 
 ## 하드 규칙: 라우터 파일에 pydantic 모델을 인라인으로 정의하지 않는다
 
@@ -147,11 +145,14 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 | 파일 | 책임 |
 |---|---|
 | `activity_repository.py` | 진입점 — upsert, 단건 조회/삭제, 공개 상태 수동 지정, typed 조회 래퍼, 위임 |
-| `activity_query_builder.py` | 필터·키워드 쿼리 dict 조립(DB에 접근하지 않는 순수 함수라 Mongo 없이 검증 가능) |
-| `activity_search_repository.py` | 목록·키워드·커서 조회 실행(`$text` 실패 시 정규식 폴백) |
-| `activity_dto_mapper.py` | 문서 → `CommonActivity` 변환(중첩 dataclass 복원) |
-| `activity_refinement_writer.py` | 정제 결과 쓰기(`apply_*` 계열) |
-| `activity_merge_repository.py` | 병합/원복 그래프(연쇄 병합·사이클 방어) |
+| `activity_query_builder.py` | 필터·키워드 쿼리 dict 조립(`build_filter_query()`/`build_deadline_clause()`/`build_text_query()`/`build_regex_query()`/`ELIGIBILITY_FIELD_PATH`) — DB에 접근하지 않는 순수 함수라 Mongo 없이 검증 가능 |
+| `activity_search_repository.py` | `ActivitySearchRepository` — 목록(`find_many()`)·키워드(`_find_many_with_keyword()`)·커서(`find_many_cursor()`) 조회 실행(`$text` 실패 시 정규식 폴백) |
+| `activity_dto_mapper.py` | `to_dto()` — 문서 → `CommonActivity` 변환(중첩 dataclass 복원) |
+| `activity_refinement_writer.py` | `ActivityRefinementWriter` — 정제 결과 쓰기(`apply_refinement()`/`apply_category()`/`apply_eligibility_rule()`/`apply_refinement_version()`/`apply_publish_status()`) |
+| `activity_merge_repository.py` | `ActivityMergeRepository` — 병합/원복 그래프(`merge_documents()`/`unmerge_document()`, 연쇄 병합·사이클 방어) |
+
+부속 모듈로 나뉘어도 서비스·라우터·정제 배치가 보는 계약은 `ActivityRepository` 하나이고, 공개
+메서드 이름과 시그니처(`src/core/ports/activity_repository.py`의 Protocol 포함)는 그대로다.
 
 쿼리 조립을 별도 파일로 떼는 이유는 조회 경로가 늘어날수록(오프셋 목록, 키워드 검색, 커서 검색)
 같은 필터 규칙이 경로마다 복제되기 쉬운데, 그 복제가 "목록에서는 숨겨지는 문서가 검색에서는
