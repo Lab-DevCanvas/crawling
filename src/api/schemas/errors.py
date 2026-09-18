@@ -7,8 +7,9 @@
 `responses={...}`가 openapi.json에서 참조할 수 있게 한다(라우터 함수 시그니처만 보고는 200 외의
 상태코드/바디 모양을 알 수 없음 — FE SDK 코드젠이 참고할 정보가 없다는 뜻).
 
-`type`/`title`/`instance`/`code`/`correlationId` 필드 설계 근거는 `docs/error-handling-and-logging.md`
-§2-1을 본다(이 파일은 스키마 모양만 고정하고, 왜 이런 모양인지는 그쪽이 정본).
+각 필드의 의미는 아래 `Field(description=...)`이 정본이다 — 그대로 `openapi.json`과 FE SDK 문서에
+실린다. 그 값을 왜 그렇게 정했는지는 `src/api/errors/problem_details.py`의 docstring이,
+요청마다 어디서 생겨나는지는 `docs/error-handling-and-logging.md` §2-1이 갖는다.
 """
 
 from typing import Any

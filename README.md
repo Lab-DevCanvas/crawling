@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -45,7 +45,8 @@ docker compose up --build
 python scripts/run_collectors.py
 
 # 2단계 데이터 정제 배치(AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트,
-# ANTHROPIC_API_KEY 필요 — docs/data-refinement.md 참고). 사람이 필요할 때 수동 실행한다.
+# docs/data-refinement.md 참고). 사람이 필요할 때 수동 실행한다.
+# ANTHROPIC_API_KEY가 있어야 실제로 돌며, 지금은 그 키가 없다 — docs/limitations.md 참고.
 python scripts/run_refinement.py
 
 # 테스트(mongomock, 실제 MongoDB 불필요)
@@ -72,6 +73,7 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [코드 작성 규격](docs/coding-standards.md) | 네이밍, docstring, 의존성/환경변수 관리 기본 원칙 |
 | [디렉토리 구조](docs/directory-structure.md) | `src/` 전체 트리, 폴더별 역할, 네이밍 규칙 |
 | [레이어 책임](docs/layer-responsibilities.md) | FastAPI router/service/repository/schema 분리 |
+| [아키텍처(`core/ports/`)](docs/architecture.md) | 서비스가 구체 repository 대신 추상 인터페이스에 의존하는 이유와 규칙 |
 | [MongoDB 스키마](docs/mongodb-schema.md) | raw 컬렉션 vs 통합 common 컬렉션, 중복 방지 키 |
 | [데이터 정제(2단계)](docs/data-refinement.md) | AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트(`src/core/services/`) |
 | [Collector 연동](docs/collector-integration.md) | `BaseCollector` 재사용, 신규 collector 추가 절차 |
@@ -80,6 +82,8 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
+| [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
+| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 유동 IP |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
@@ -103,8 +107,9 @@ src/core/services/       # 수집 오케스트레이션(crawl_runner)·공통 �
 src/core/ports/          # repository 추상 인터페이스(typing.Protocol) — docs/architecture.md 참고
 src/infra/repositories/  # core/ports/의 Protocol을 구현하는 MongoDB 구체 클래스
 src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안 고침)
-scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행 등)
+scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)
 cron/                    # 배포 서버 OS cron 스케줄링(확정)
+sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)
 docs/                    # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술
 logs/                    # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)

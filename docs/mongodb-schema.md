@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -76,21 +76,13 @@ fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encod
 로 각각 호출한다.
 
 `ActivityRepository`는 **호출자가 보는 단일 진입점**이고, 파일 자체는 얇다 — 쓰기(upsert)와 단건
-조회, 공개 상태 수동 지정만 직접 수행하고 나머지는 책임별 컴포넌트에 위임한다:
+조회, 공개 상태 수동 지정만 직접 수행하고 나머지(쿼리 조립, 조회 실행, DTO 변환, 정제 쓰기, 병합)는
+같은 폴더의 책임별 부속 모듈에 위임한다. 어느 파일이 무엇을 맡는지와 그렇게 나누는 규칙은
+[`layer-responsibilities.md`](./layer-responsibilities.md) "repository가 커지면 책임별 부속 모듈로
+나눈다" 절이 소유한다.
 
-| 파일 | 책임 |
-|---|---|
-| `src/infra/repositories/activity_query_builder.py` | 필터·키워드 쿼리 dict 조립(`build_filter_query()`/`build_deadline_clause()`/`build_text_query()`/`build_regex_query()`/`ELIGIBILITY_FIELD_PATH`). DB 접근 없음 |
-| `src/infra/repositories/activity_search_repository.py` | `ActivitySearchRepository` — 목록(`find_many()`)·키워드(`_find_many_with_keyword()`)·커서(`find_many_cursor()`) 조회 실행 |
-| `src/infra/repositories/activity_dto_mapper.py` | `to_dto()` — 문서(dict) → `CommonActivity` 변환 |
-| `src/infra/repositories/activity_refinement_writer.py` | `ActivityRefinementWriter` — 정제 결과 쓰기(`apply_refinement()`/`apply_category()`/`apply_eligibility_rule()`/`apply_refinement_version()`/`apply_publish_status()`) |
-| `src/infra/repositories/activity_merge_repository.py` | `ActivityMergeRepository` — 병합/원복 그래프(`merge_documents()`/`unmerge_document()`) |
-
-**이 분해로 호출자가 보는 계약은 전혀 바뀌지 않았다** — 서비스·라우터·정제 배치는 여전히
-`ActivityRepository` 인스턴스 하나만 쓰고, 공개 메서드 이름과 시그니처
-(`src/core/ports/activity_repository.py`의 Protocol 포함)는 그대로다. 아래 절들이 `find_many()`나
-`merge_documents()` 같은 이름을 쓸 때도 호출 방법은 동일하며, 괄호 안의 파일 경로만 실제 구현이
-어디 있는지를 가리킨다.
+아래 절들이 `find_many()`나 `merge_documents()` 같은 이름을 쓸 때 호출 방법은 언제나
+`ActivityRepository` 인스턴스 하나를 통하는 것이고, 구현이 어느 파일에 있는지는 그 절을 본다.
 
 `src/infra/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리 중에만 쓰이는 게 아니라 API 서버와
 무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은 클래스로 upsert하기 때문이다. `src/api/`는
@@ -604,23 +596,16 @@ def find_many(self, *, source=None, category=None, period_status=None, region=No
 정의 자체가 바뀌어 재생성이 필요한 경우) 앱/크롤러를 띄우지 않고 인덱스 상태만 즉시
 확인·재생성하는 독립 CLI다.
 
-### 보류(코드로 구현하지 않음, 제품/예산 결정 필요): 의미 검색(임베딩) 생성
+### 의미 검색(임베딩)을 위한 예약 필드
 
-"의미 검색용 임베딩을 정제된 제목+요약에서 생성한다"는 **아직 구현하지
-않았다.** 정제된 제목+요약마다 임베딩 API(예: 이미 정제 파이프라인이 쓰는 Claude API류, 또는
-별도 임베딩 전용 API)를 호출하는 것은 신규/변경 문서 건마다 실제 비용이 발생하는 제품·예산
-결정이지, 순수 엔지니어링 구현 사항이 아니다(위 필수 필드 절의 Mongo 트랜잭션 도입을 "실측 후 다음
-라운드 결정"으로 미룬 것과 같은 종류의 판단). 대신:
+이 저장소의 검색은 전부 위의 MongoDB 네이티브 텍스트 인덱스 기반이고, 의미 검색용 임베딩은
+만들지 않는다 — 그 이유와 해소 조건은 [`limitations.md`](./limitations.md)가 소유한다.
 
-- `CommonActivity.embedding: list[float] | None = None`(`src/core/types/persistence/common_activity.py`)과
-  `ActivityRead.embedding`(`src/api/schemas/activity.py`)에 예약 필드만 추가했다 — 기본값이
-  `None`이라 기존 문서/API 응답과 하위호환이 깨지지 않는다. 나중에 임베딩 생성이 승인되면 이
-  필드에 값을 채우는 배치만 추가하면 되고, Atlas Vector Search 등 벡터 인덱스를 붙일 때도 이
-  필드를 그대로 가리키면 된다.
-- **제품·예산 결정이 필요한 항목(명시)**: (1) 어떤 임베딩 API를 쓸지(Anthropic/OpenAI/오픈소스 자체
-  호스팅 등), (2) 호출당 비용, (3) 예상 호출량(신규/변경 문서 건수 × 재정제 시 재생성
-  여부) — 이 세 가지가 정해지지 않으면 "0원 유지" 원칙과 충돌하는지조차 판단할 수 없어 구현을
-  보류한다.
+스키마 쪽에는 자리만 잡아 뒀다. `CommonActivity.embedding: list[float] | None = None`
+(`src/core/types/persistence/common_activity.py`)과 `ActivityRead.embedding`
+(`src/api/schemas/activity.py`)은 기본값이 `None`이라 기존 문서·API 응답의 하위호환을 깨지 않으며,
+나중에 임베딩 생성을 시작하면 이 필드를 채우는 배치만 추가하면 된다. 벡터 인덱스를 붙일 때도 같은
+필드를 가리키면 된다.
 
 ## 공개 검색·상세 API — 새 커서 검색 엔드포인트 + 기존 상세 API 재사용
 

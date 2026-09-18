@@ -4,7 +4,7 @@
 역할/범위: `GET /metrics/summary` 응답 계약만 정의한다. 필드 구성은
 `MetricsService.get_summary()`(src/api/services/metrics_service.py)가 실제로 조립하는 dict와
 `MetricsRepository`(src/infra/repositories/metrics_repository.py)의 반환 타입을 그대로 따른다 —
-지어낸 지표는 넣지 않는다. `docs/metrics.md`에 응답 예시와 각 필드의 의미가 설명돼 있다.
+지어낸 지표는 넣지 않는다. 각 필드의 계산 근거는 `docs/operations-api.md`에 있다.
 """
 
 from pydantic import BaseModel, Field

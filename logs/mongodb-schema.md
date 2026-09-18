@@ -300,3 +300,12 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 ## 2026-09-18 — v1.1 추적성 테스트 파일명 갱신
 
 `tests/unit/test_opportunity_traceability.py`를 저장소 도메인 용어에 맞는 `tests/unit/test_raw_to_common_traceability.py`로 개명해 참조를 갱신했다(raw → common → 버전 이력 조회 경로를 검증하는 테스트다).
+
+## 2026-09-19 — v1.2 repository 분해 표 중복 제거, 임베딩 보류 사유 이관
+
+- `ActivityRepository`의 책임별 부속 모듈 표가 이 문서와 `docs/layer-responsibilities.md` 양쪽에
+  있었다. 분해 규칙 자체는 레이어 규칙이므로 `layer-responsibilities.md`가 소유하게 하고, 이 문서에만
+  있던 메서드 이름 정보는 그쪽 표로 옮긴 뒤 여기서는 한 문단 + 링크로 줄였다. 함께 있던 "이 분해로
+  계약은 전혀 바뀌지 않았다"는 변경 서사도 지웠다.
+- "보류(제품/예산 결정 필요): 의미 검색(임베딩) 생성" 절에서 왜 보류인지를 설명하던 부분을
+  `docs/limitations.md`로 넘기고, 여기에는 스키마에 예약 필드를 둔 사실만 남겼다.

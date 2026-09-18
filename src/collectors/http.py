@@ -16,7 +16,7 @@ collector 계층의 공통 HTTP 지점 — 브라우저 헤더와 요청 정책(
 
 `get()`/`post()`는 `httpx`를 얇게 감싸 타임아웃만 정책에서 채워 넣는다. 예외를 잡거나 재시도하지
 않는다 — 실패를 어떻게 다룰지(무시하고 빈 값, 재시도, 그대로 전파)는 소스마다 다르므로 호출부의
-몫이다(`docs/coding-standards.md` §4 원칙).
+몫이다(`docs/error-handling-and-logging.md` §1 원칙).
 """
 
 from __future__ import annotations

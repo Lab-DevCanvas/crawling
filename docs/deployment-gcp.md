@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "Quick Start", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -18,11 +18,11 @@
   의존할 필요가 없다(상세 등록 방법은 `cron/README.md`).
 - **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
   (`secrets-and-config.md` "팀 공유 MongoDB" 절).
-- **`/crawl-jobs`는 인증을 붙이지 않는다** — 실제 공개 URL이 되면 그 주소를 아는 누구나 임의로
-  크롤링을 반복 트리거할 수 있다는 위험을 인지한 상태에서, "일단 돌아가는 것 확보"를 우선한
-  현재 상태다. **다음 단계**(아래 참고)로 남겨둔다.
 
-이 결정에 이르기까지의 검토 과정(Render 조합을 먼저 시도했다가 되돌린 이력 등)은
+배포된 API에 인증이 없다는 점(운영자용 엔드포인트 포함)은 이 배포 구성이 아니라 저장소 차원의
+제약이다 — [`limitations.md`](./limitations.md)가 소유한다.
+
+이 조합을 고르기까지 검토한 다른 후보와 그 결과는
 [`../logs/deployment-gcp.md`](../logs/deployment-gcp.md)에 있다.
 
 ## 역할 분담 — 사람이 직접 할 일 vs 에이전트가 대신 할 일
@@ -37,9 +37,9 @@ VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `g
    에서 (기존 구글 계정으로) 로그인 → 새 프로젝트 생성(프로젝트 ID를 메모해둔다, 예:
    `taco-infocroll-123456`) → 결제 계정 연결(카드는 본인 확인용, Always Free 한도 안에서는
    과금되지 않는다).
-2. **로컬 gcloud CLI 로그인**: 이 컴퓨터에는 Google Cloud SDK가 이미 설치돼 있다(에이전트가 준비함,
-   `gcloud --version`으로 확인 가능). 터미널에서 아래 두 명령을 **직접** 실행한다(브라우저 로그인
-   창이 뜬다 — 에이전트는 본인 대신 로그인할 수 없다):
+2. **로컬 gcloud CLI 로그인**: Google Cloud SDK를 설치하고(`gcloud --version`으로 확인) 터미널에서
+   아래 두 명령을 **직접** 실행한다(브라우저 로그인 창이 뜬다 — 에이전트는 본인 대신 로그인할 수
+   없다):
    ```bash
    gcloud auth login
    gcloud config set project <위에서 메모한 PROJECT_ID>
@@ -60,58 +60,55 @@ MONGODB_URI="<Atlas 접속 문자열>" ./scripts/gcp_deploy.sh <PROJECT_ID>
 ```
 
 스크립트 내용과 각 단계 설명은 `scripts/gcp_deploy.sh`의 헤더 주석 참고. 완료되면 VM의 외부 IP와
-API URL(`http://34.59.75.165:8000`)을 콘솔에 출력한다.
+API URL을 콘솔에 출력한다.
 
-## 배포 상태
+## 배포 상태와 접속 정보
 
-VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임시/ephemeral IP —
-재시작 시 바뀔 수 있음, "다음 단계" §2 참고). 실제 VM(Debian 12 기본 이미지)의 타임존은 **UTC**다
-(Asia/Seoul 아님) — 크론 실행 시각 관련 상세는 `cron/README.md` "설치 방법" 절 참고. 배포
-과정에서 있었던 스크립트 버그 수정 이력은 [`../logs/deployment-gcp.md`](../logs/deployment-gcp.md)에
-있다.
+| 항목 | 값 |
+|---|---|
+| VM 이름 / zone / 머신 타입 | `taco-crawling-vm` / `us-central1-a` / `e2-micro` (`scripts/gcp_deploy.sh`) |
+| OS / 타임존 | Debian 12 기본 이미지 / **UTC**(Asia/Seoul 아님 — 크론 시각 계산은 [`../cron/README.md`](../cron/README.md)) |
+| 컨테이너 이름 | `taco-api` |
+| API 베이스 URL | `http://34.59.75.165:8000` |
+
+**이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다. 코드 쪽에서
+같은 주소를 들고 있는 곳은 `sdk/src/config.ts`의 `DEFAULT_BASE_URL`,
+`.github/workflows/server-verify.yml`과 `scripts/verify_deployment.py`의 `API_BASE_URL` 셋이다.
+이 IP는 고정 IP가 아니어서 VM을 재시작하면 바뀔 수 있고, 그때는 위 세 곳과 이 표를 함께 고쳐야
+한다 — 왜 고정 IP·도메인이 없는지는 [`limitations.md`](./limitations.md)가 소유한다.
 
 ## 동작 확인
 
-- `curl http://34.59.75.165:8000/health` → `{"status": "ok"}`류 응답 확인.
-- 브라우저로 `http://34.59.75.165:8000/docs` 접속 → Swagger UI로 전체 API 확인.
+배포 직후, 그리고 IP가 바뀌었을 때 확인하는 것(아래 `<BASE_URL>`은 위 표의 값):
+
+- `curl <BASE_URL>/health` → `{"status": "ok"}`류 응답 확인.
+- 브라우저로 `<BASE_URL>/docs` 접속 → Swagger UI로 전체 API 확인.
 - VM에 SSH로 접속해 `crontab -l`로 크론이 등록됐는지, `docker ps`로 `taco-api` 컨테이너가 떠 있는지
   확인한다(`gcloud compute ssh taco-crawling-vm --zone=us-central1-a`).
 
-## 팀원 접속 정보 (그대로 복사해 공유)
+배포된 서버가 계속 살아 있고 실제로 수집하고 있는지는 `.github/workflows/server-verify.yml`이 매일
+자동으로 확인한다([`ci-cd.md`](./ci-cd.md)).
 
-- **API 베이스 URL**: `http://34.59.75.165:8000` (배포 완료 시 출력된 값 — IP는 고정 IP를 예약하지
-  않는 한 VM을 재시작하면 바뀔 수 있다, 아래 "다음 단계" 참고)
-- **API 문서(Swagger UI)**: `http://34.59.75.165:8000/docs` — 로그인 없이 바로 보이고, 여기서 직접
-  요청도 날려볼 수 있다.
-- **데이터 조회**: `GET /activities`(통합 스키마), `GET /raw/{source}`(소스별 원본) — 둘 다 인증
-  없이 조회 가능.
-- **수동 재크롤링이 필요할 때**: `POST /crawl-jobs`에 `{"source": "linkareer"}`(특정 소스) 또는
-  `{}`(전체 소스)를 보내면 202와 함께 `job_id`가 오고, `GET /crawl-jobs/{job_id}`로 진행 상태를
-  볼 수 있다(`mongodb-schema.md` "/crawl-jobs" 절 참고). 매일 KST 12시와 18시(VM 타임존이 UTC라
-  crontab은 `0 3,9 * * *`로 등록됨, `cron/README.md` 참고) 자동으로도 돌지만 즉시 필요하면 이걸 쓴다.
-- **주의**: 위 API들은 아직 인증이 없다 — URL 자체를 외부에 공개하지 않는다(다음 단계에서 보호 예정).
+## 팀원에게 공유할 내용
 
-## 다음 단계 (이번 라운드 범위 밖)
+- **API 베이스 URL / Swagger UI**: 위 표의 주소와 그 `/docs` 경로. 로그인 없이 바로 보이고 거기서
+  직접 요청도 날려볼 수 있다.
+- **데이터 조회**: `GET /activities`(통합 스키마), `GET /raw/{source}`(소스별 원본).
+- **수동 재크롤링**: `POST /crawl-jobs`에 `{"source": "linkareer"}`(특정 소스) 또는 `{}`(전체
+  소스)를 보내면 202와 함께 `job_id`가 오고, `GET /crawl-jobs/{job_id}`로 진행 상태를 본다
+  ([`collector-integration.md`](./collector-integration.md) §7). 정기 수집은 `cron/crontab.example`의
+  스케줄대로 자동으로 돌지만, 즉시 필요하면 이걸 쓴다.
+- **주의**: 전 API가 무인증이고 CORS도 전체 허용이므로 URL 자체를 외부에 공개하지 않는다. 쓰기
+  액션(`POST /crawl-jobs`, `/source-configs`의 활성화, `POST /activities/{id}/unmerge`)도 주소를
+  아는 사람이면 누구나 호출할 수 있다 — 배경은 [`limitations.md`](./limitations.md).
 
-1. **`/crawl-jobs`, `/source-configs`, `POST /activities/{id}/unmerge` 인증** — 지금은 공유비밀키
-   등 최소한의 보호도 없이 배포돼 있다("일단 배포, 문제 생기면 그때 추가" 원칙). `/crawl-jobs`처럼
-   반복 트리거되는 것 외에, `/unmerge`(병합 원복)는 데이터 상태를 바꾸는 쓰기 액션이라 URL이
-   외부로 새어나가면 누구나 병합 상태를 임의로 원복할 수 있다는 노출 표면이 추가됐다 — 실사용이
-   늘면 우선순위 높여 처리한다.
-2. **고정 외부 IP 예약** — 지금은 VM을 재시작하면 외부 IP가 바뀔 수 있는 임시(ephemeral) IP다.
-   팀원에게 URL을 계속 공유해야 하면 GCP에서 고정(static) 외부 IP를 예약하는 게 좋다(Always Free
-   한도 안에서는 "사용 중인" 고정 IP는 무료, "생성만 하고 안 붙인" 고정 IP는 과금 대상이라는 점만
-   주의).
-3. **배포 자동화(CD)** — `.github/workflows/deploy-gcp.yml`로 구현됨(트리거 조건과 배포 대상
-   판정 방식은 [`ci-cd.md`](./ci-cd.md) 참고 — 기존 `scripts/gcp_deploy.sh`를 그대로 재사용한다).
-   **다만 아직 실제로 동작하지 않는다** — 사람이 1회 해야 하는 사전 준비가 남아 있다(아래
-   "CD 활성화에 필요한 사전 준비" 참고). 그 전까지는 지금처럼 `scripts/gcp_deploy.sh`를
-   사람이(또는 에이전트에게 요청해) 직접 실행해야 한다.
+## CD(자동 배포)에 필요한 1회 설정
 
-## CD 활성화에 필요한 사전 준비 (사람이 1회 해야 함, 아직 안 되어 있음)
-
-`.github/workflows/deploy-gcp.yml`이 실제로 동작하려면 GCP 콘솔/`gcloud`에서 아래를 한 번
-설정해야 한다 — 계정 생성·브라우저 인증이 섞여 있어 에이전트가 대신 할 수 없다:
+`.github/workflows/deploy-gcp.yml`은 `main`의 CI가 성공하고 그 커밋이 서버 동작에 영향을 주는
+변경을 담고 있을 때 `scripts/gcp_deploy.sh`를 그대로 재사용해 재배포한다(트리거 판정 방식은
+[`ci-cd.md`](./ci-cd.md)). 그러려면 GCP 콘솔/`gcloud`에서 아래가 한 번 설정돼 있어야 한다 —
+계정 생성·브라우저 인증이 섞여 있어 에이전트가 대신 할 수 없다. 설정이 끝났는지는 GitHub Actions
+탭의 `Deploy API server to GCP` 워크플로 실행 결과로 확인한다(설정 전에는 인증 단계에서 실패한다).
 
 1. **서비스 계정 생성**: GCP 콘솔 → IAM 및 관리자 → 서비스 계정 → 새로 만들기. 역할은
    `Compute Instance Admin (v1)` + `Service Account User` 부여.
@@ -129,6 +126,5 @@ VM 이름 `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`(임
    - `MONGODB_URI`: 운영 담당자에게 받은 Atlas 접속 문자열
    - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
 
-전부 등록되면 그다음부터 자동 배포가 실제로 시작된다 — `main`의 CI가 성공하고, 그 커밋이 서버
-동작에 영향을 주는 변경을 담고 있을 때 돈다([`ci-cd.md`](./ci-cd.md) 참고). GitHub Actions 탭에서
-`Deploy API server to GCP` 워크플로 실행 결과로 성공 여부를 확인한다.
+이 목록은 `.github/workflows/deploy-gcp.yml`의 배포 스텝이 실제로 읽는 시크릿과 1:1이다 — 새
+환경변수를 배포 서버에 도달시키려면 워크플로의 `env` 목록에도 함께 추가해야 한다.

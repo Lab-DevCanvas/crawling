@@ -11,7 +11,10 @@ RFC 9457 Problem Details 응답 조립 — 모든 에러 응답이 같은 바디
      "detail": "activity not found: ...", "instance": "/activities/abc123",
      "code": "NOT_FOUND", "correlationId": "<uuid4>"}
 
-필드 설계 근거는 `docs/error-handling-and-logging.md` §2-1에 있다.
+각 필드가 왜 이 값인지(`type`을 `about:blank`로 고정하는 근거, `title`을 `code`에서 파생시키는 근거,
+상관관계 ID를 바디와 응답 헤더 양쪽에 싣는 근거)는 이 파일의 상수·함수 docstring이 정본이다.
+필드별 의미 서술은 `src/api/schemas/errors.py`의 `ProblemDetail`이, 이 값들이 요청마다 어디서
+생겨나는지는 `docs/error-handling-and-logging.md` §2-1이 갖는다.
 """
 
 from typing import Any

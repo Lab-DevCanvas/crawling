@@ -8,9 +8,10 @@ MetricsRepository — `common_activities` 컬렉션 전체를 대상으로 한 �
 `ActivityRepository`가 개별 문서 조회용 필터에 최적화돼 있어 집계 파이프라인을 섞으면 서로의
 변경이 얽히기 때문이다.
 
-집계 대상 필드는 전부 `src/core/types/persistence/common_activity.py`(CommonActivity)에 실제로 존재하는 필드다
-(category/period_status/source/refinement_confidence/merged_into) — 아직 존재하지 않는
-`publish_status` 등은 다루지 않는다.
+집계 대상 필드(category/period_status/source/refinement_confidence/merged_into)는 전부
+`src/core/types/persistence/common_activity.py`(CommonActivity)의 필드다. 품질 게이트 판정값
+`publish_status`도 같은 dataclass에 있지만 여기서는 집계하지 않는다 — 어떤 필드를 왜 넣고 빼는지는
+`docs/operations-api.md`가 소유한다.
 """
 
 from typing import Any

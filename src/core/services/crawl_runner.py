@@ -16,7 +16,7 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 `MongoCrawlStorage`를 넘긴다.
 
 실패 처리: `run_source()`(단일 소스)는 collector 실패 시 예외를 그대로 던진다(호출부가 처리 —
-`docs/coding-standards.md` §4 원칙). `run_all()`(전체 소스)은 한 소스의 실패가 나머지를 막지
+`docs/error-handling-and-logging.md` §1 원칙). `run_all()`(전체 소스)은 한 소스의 실패가 나머지를 막지
 않도록 소스별로 예외를 흡수하고 실패 목록에 모은다.
 """
 

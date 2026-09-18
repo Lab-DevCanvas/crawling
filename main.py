@@ -4,7 +4,7 @@
 2026-08-24 갱신: job/(사람인·잡코리아)도 `SaraminCollector`/`JobkoreaCollector`(BaseCollector 계열,
 crawl_saramin/crawl_jobkorea 로직 자체는 변경 없음)로 리팩토링되어 `scripts/run_collectors.py`에
 통합됐다 — 이제 res/ 파일 저장뿐 아니라 MongoDB `raw_saramin`/`raw_jobkorea` 컬렉션 적재까지 그
-스크립트 하나로 된다(`docs/collector-integration.md`, `docs/migration.md` 참고). 이 파일(`main.py`)은
+스크립트 하나로 된다(`docs/collector-integration.md`, `logs/migration.md` 참고). 이 파일(`main.py`)은
 과거 출력 포맷(`res/results_YYYY-MM-DD.json`에 `{"date","jobs":{"count","items"}}`)이 필요할 때만
 쓰고, 신규 자동화(cron 등)는 `scripts/run_collectors.py`를 쓴다.
 

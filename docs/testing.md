@@ -1,47 +1,34 @@
 # 테스트 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지, 실제 MongoDB
 > 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에 반영하는지는
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
 
-## 디렉토리 구조
+## 무엇을 어디에 두는가
 
-```text
-tests/
-├── conftest.py          # 공용 fixture: fake_db(mongomock), client(TestClient + fake_db 주입)
-├── unit/                 # 외부 의존성(DB/네트워크) 없는 순수 로직
-│   ├── test_period.py               # judge_period() 5개 상태 분기
-│   ├── test_base_collector.py       # BaseCollector 재시도/저장 계약
-│   ├── test_job_collectors.py       # 사람인/잡코리아 파싱 헬퍼 + BaseCollector 계약
-│   ├── test_activity_collectors.py  # 대외활동 collector 3종 BaseCollector 계약
-│   ├── test_normalize.py            # collector 결과 → common_activities 정규화 매핑
-│   ├── test_raw_repository.py       # RawRepository dedup/native_id 폴백/타입 조회(mongomock)
-│   ├── test_raw_dto_registry.py     # RAW_DTO_MAP ↔ RAW_ID_FIELDS 키 정합성
-│   ├── test_run_collectors.py       # scripts/run_collectors.py의 저장 로직(store_collector_result, mongomock)
-│   ├── test_activity_repository.py  # ActivityRepository 타입 조회(find_many_typed 등, mongomock)
-│   ├── test_common_activity_dto.py  # CommonActivity ↔ ActivityRead 필드명 집합 정합성
-│   ├── test_generated_source_enum.py  # RawSource(생성된 Enum) ↔ SOURCE_REGISTRY 정합성
-│   ├── test_crawl_runner.py         # build_collectors()를 가짜 collector로 치환해 run_source/run_all의 적재·실패 격리 검증
-│   ├── test_crawl_job_repository.py # CrawlJobRepository 상태 전이(pending→running→completed/failed, mongomock)
-│   ├── test_openapi_spec.py         # openapi.json ↔ 실제 app.openapi() 드리프트 검증
-│   └── test_<source>_parsing.py     # 소스별 collector 파싱 회귀 테스트(fixture 기반, 아래 참고)
-├── api/                   # FastAPI 라우터 + 전체 레이어(TestClient + mongomock)
-│   ├── test_activities.py
-│   ├── test_raw.py                  # /raw/{source} 라우터: Enum 검증, 목록/단건 조회, 삭제
-│   └── test_crawl_jobs.py           # /crawl-jobs 라우터: 트리거→상태 조회, run_source/run_all monkeypatch로 네트워크 없이 검증
-└── fixtures/               # collector가 실제로 받은 응답 원문(HTML/JSON)을 저장해둔 파일
-```
+폴더 트리 자체는 [`directory-structure.md`](./directory-structure.md)가 소유한다. 여기서는 새 테스트를
+어느 폴더에 둘지 정하는 기준만 정의한다 — 개별 테스트 파일 목록은 적지 않는다(파일이 늘 때마다 두
+곳을 고쳐야 하고, 실제 목록은 `tests/` 자체가 언제나 정확하다).
 
-- **unit/**: 네트워크·DB 없이 밀리초 단위로 도는 테스트.
-- **api/**: 라우터부터 레포지토리까지 전 계층을 `TestClient`로 검증하되, 실제 MongoDB 대신
-  `mongomock`을 쓴다 — 팀원이 로컬에 Mongo를 설치하지 않아도 `pytest`만으로 API를 검증할 수 있게
-  하기 위함(데모/온보딩 속도 우선).
+| 폴더 | 무엇을 두나 | 외부 의존성 |
+|---|---|---|
+| `tests/conftest.py` | 공용 fixture — `fake_db`(mongomock), `client`(TestClient + `fake_db` 주입) | — |
+| `tests/unit/` | 순수 로직: 기간 판정·정규화·정제 파이프라인 각 단계·파싱 헬퍼·presenter·레지스트리/생성물 정합성, 그리고 mongomock만 쓰는 repository/service 테스트 | 없음(네트워크·실제 DB 모두 없음) |
+| `tests/api/` | 라우터부터 repository까지 전 계층을 `TestClient`로 통과시키는 테스트 — 라우터 1개당 1파일 | mongomock |
+| `tests/fixtures/` | collector가 실제로 받은 응답 원문(HTML/JSON/XML)과, 정적 검사 스크립트가 "이건 위반으로 잡혀야 한다"를 확인할 때 쓰는 의도적 위반 샘플 | — |
+
+`tests/api/`가 실제 MongoDB 대신 `mongomock`을 쓰는 이유는 팀원이 로컬에 Mongo를 설치하지 않아도
+`pytest` 하나로 API 전체를 검증할 수 있게 하기 위해서다.
+
+정적 규격 검사 스크립트(`scripts/check_*.py`)도 `tests/unit/`에 대응 테스트가 있다 — 검사기 자체가
+고장나면 규칙이 조용히 꺼지기 때문에, `tests/fixtures/`의 의도적 위반 파일을 넣었을 때 실제로
+위반으로 잡히는지까지 확인한다. 각 검사기가 언제 도는지는 [`ci-cd.md`](./ci-cd.md)를 본다.
 
 ## collector 파싱 회귀 테스트 (fixture 기반)
 
 각 collector는 "네트워크 호출"(`_fetch_*_raw`)과 "파싱"(`_parse_*`, 순수 함수)을 분리한다
-(`docs/collector-integration.md` §3 체크리스트 1번). `_parse_*`는 raw HTML/JSON 문자열을 인자로
+([`collector-integration.md`](./collector-integration.md) §5 체크리스트 1번). `_parse_*`는 raw HTML/JSON 문자열을 인자로
 받아 파싱 결과를 반환할 뿐 네트워크 호출이 없으므로, 실제 사이트를 다시 호출하지 않고도 회귀
 테스트가 가능하다.
 

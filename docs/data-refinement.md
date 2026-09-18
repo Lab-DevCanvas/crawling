@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.0 · 최종 갱신: 2026-09-18
+> 버전: 2.1 · 최종 갱신: 2026-09-19
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -312,8 +312,8 @@ Blocking 버그가 서브에이전트 검수에서 재현됐다. 지금은: 추�
 - `eligibility_description`(구조화 추출이 뽑는 자연어 서술) 자체는 여전히 `CommonActivity`에
   영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
   `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).
-- `scripts/run_refinement.py`는 아직 실제 운영 데이터에 한 번도 실행되지 않았다 —
-  `ANTHROPIC_API_KEY`가 여전히 미발급 상태(코드/테스트 레벨까지만 검증됨).
+- `scripts/run_refinement.py`는 아직 실제 운영 데이터에 한 번도 실행되지 않았다(코드/테스트
+  레벨까지만 검증됨). 무엇에 막혀 있는지는 [`limitations.md`](./limitations.md)가 소유한다.
 - 관리 화면 UI 자체(REVIEW_REQUIRED 문서를 사람이 보고 고치는 실제 프론트엔드 화면)는 이
   저장소 범위 밖이다 — 여기 있는 것은 그 화면이 호출할 백엔드 API 두 개
   (`GET /activities/review-queue`, `PATCH /activities/{activity_id}/publish-status`)뿐이다.

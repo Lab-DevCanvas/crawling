@@ -60,3 +60,9 @@
 ## 2026-09-18 — v1.2 저장소 밖 참조 검사를 CI·pre-commit에 연결
 
 "보류 중인 검사" 표에 있던 저장소 밖 참조 검사를 실제로 켰다 — `ci.yml`의 `test` 잡에 스텝을, `.pre-commit-config.yaml`에 `external-refs` 훅을 추가했다. 검사 패턴도 보강했다(저장소 밖 결정권자 인용, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, 상위 경로 표기 추가). 검사 범위에 `logs/`·`cron/`·루트 `README.md`·`docker-compose.yml`을 포함시켰고, 패턴별 위반 픽스처를 `tests/fixtures/bad_external_refs.md`에 한 줄씩 추가해 오탐/미탐을 `tests/unit/test_external_refs.py`가 검증한다.
+
+## 2026-09-19 — v1.3 `ci.yml` 스텝 표에서 빠져 있던 검사 1개 보완
+
+`ci.yml`의 `test` 잡은 7개 스텝을 도는데 표에는 6행뿐이었다 — `python scripts/check_external_refs.py`
+행이 없었다. 같은 문서의 "정적 검사 스크립트" 절과 pre-commit 훅 표에는 이미 들어 있어 문서 내부가
+서로 어긋나 있던 상태다.

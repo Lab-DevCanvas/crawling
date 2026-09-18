@@ -1,7 +1,7 @@
 """
 jobkorea(잡코리아, 신입공채 달력) raw 데이터 타입 — `raw_jobkorea` 컬렉션 문서 하나의 구조.
 
-역할/범위: `src/collectors/job/jobkorea.py`의 `crawl_jobkorea()`가 반환하는 dict의 필드/의미를
+역할/범위: `src/collectors/job/jobkorea/`의 `crawl_jobkorea()`가 반환하는 dict의 필드/의미를
 타입으로 명시한다.
 """
 

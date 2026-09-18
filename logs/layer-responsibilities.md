@@ -148,3 +148,11 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 문서에도 버전 `1.0`을 부여했다. 책임표의 중앙 핸들러 경로도 `src/api/errors.py`에서
 `src/api/errors/handlers.py`로 갱신했다(`logs/exceptions.md` 참고) — 레이어 책임 서술 자체는
 바뀌지 않았다.
+
+## 2026-09-19 — v1.4 Port 설계 근거 서술 중복 제거, 분해 표 보강
+
+- "레이어 흐름" 절 끝에서 `typing.Protocol`의 구조적 서브타이핑과 mypy 검사 대상 변화를 설명하던
+  문단이 `docs/architecture.md`가 소유한 내용을 다시 서술하고 있었다 — 링크로 줄였다. 이 문서는
+  "조립은 `deps.py`에서만 한다"는 배치 규칙만 갖는다.
+- `docs/mongodb-schema.md`에서 옮겨온 부속 모듈별 메서드 이름을 분해 표에 반영해, 이 표 하나로
+  어느 파일이 어떤 공개 동작을 갖는지 알 수 있게 했다.

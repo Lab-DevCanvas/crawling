@@ -32,7 +32,7 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
 `COLLECTOR_RUN_RETRY_COUNT`/`COLLECTOR_RUN_RETRY_DELAY_SECONDS`, 기본 3회/180초)에서 읽으므로 운영 중
 코드 수정 없이 조정할 수 있다. 서브클래스가 같은 이름의 클래스 속성을 정의하면 그 값이 우선한다.
 재시도를 모두 소진하면 마지막 예외를 그대로 raise한다(swallow하지 않음 —
-docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
+docs/error-handling-and-logging.md §1 원칙 유지, 호출부가 최종 처리).
 
 HTTP 요청 자체의 헤더·타임아웃·요청 단위 재시도·요청 간격은 여기가 아니라
 `src/collectors/http.py`가 단일 출처로 관리한다. 서브클래스는 `httpx`를 직접 부르지 말고
