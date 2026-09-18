@@ -61,12 +61,13 @@ import httpx
 from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://www.campuspick.com/activity"
 DETAIL_URL_TMPL = "https://www.campuspick.com/activity/view?id={id}"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 _INITIAL_STATE_RE = re.compile(
     r'<script id="__INITIAL_STATE__" type="application/json">(.*?)</script>', re.S
@@ -78,7 +79,7 @@ class CampuspickActivityCollector(BaseCollector):
     source = "campuspick_activity"
 
     def _fetch_list_raw(self) -> str:
-        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -116,7 +117,7 @@ class CampuspickActivityCollector(BaseCollector):
     def _fetch_detail_raw(self, activity_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=activity_id)
         try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
             resp.raise_for_status()
             return resp.text
         except httpx.HTTPError as e:

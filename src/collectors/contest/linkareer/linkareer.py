@@ -58,12 +58,13 @@ import sys
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://linkareer.com/list/contest"
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 _ACTIVITIES_KEY_PREFIX = 'activities({"filterBy":{"activityTypeID":"3"'
 _NEXT_DATA_RE = re.compile(
@@ -75,7 +76,7 @@ class LinkareerCollector(BaseCollector):
     source = "linkareer"
 
     def _fetch_list_raw(self) -> str:
-        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -119,7 +120,7 @@ class LinkareerCollector(BaseCollector):
 
     def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        resp = httpx.get(url, headers=HEADERS, timeout=15)
+        resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 

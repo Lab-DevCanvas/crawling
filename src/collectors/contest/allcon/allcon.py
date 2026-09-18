@@ -58,15 +58,15 @@ import httpx
 from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import PeriodStatus, is_expired, judge_period, today_kst
 
 AJAX_URL = "https://www.all-con.co.kr/page/ajax.contest_list.php"
 DETAIL_URL_TMPL = "https://www.all-con.co.kr/view/contest/{id}"
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "X-Requested-With": "XMLHttpRequest",
-}
+# 목록이 AJAX 엔드포인트라 공통 브라우저 헤더에 XHR 표시를 더한다.
+HEADERS = {**DEFAULT_HEADERS, "X-Requested-With": "XMLHttpRequest"}
 
 
 def _strip_tags(html: str) -> str:
@@ -108,7 +108,7 @@ class AllconCollector(BaseCollector):
         # all-con.co.kr는 서버가 중간(intermediate) 인증서를 전송하지 않아 기본 인증서 검증이 실패한다
         # (브라우저/curl은 AIA로 보완하지만 httpx/OpenSSL은 안 함 — 서버 측 TLS 설정 문제, 우리 코드 문제 아님).
         # 다른 정부기관 사이트와 달리 이 한 곳만 검증을 끈다.
-        resp = httpx.post(AJAX_URL, data=payload, headers=HEADERS, timeout=15, verify=False)
+        resp = collector_http.post(AJAX_URL, source=self.source, data=payload, headers=HEADERS, verify=False)
         resp.raise_for_status()
         return resp.text
 
@@ -141,7 +141,7 @@ class AllconCollector(BaseCollector):
 
     def _fetch_detail_raw(self, contest_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=contest_id)
-        resp = httpx.get(url, headers=HEADERS, timeout=15, verify=False, follow_redirects=True)
+        resp = collector_http.get(url, source=self.source, headers=HEADERS, verify=False, follow_redirects=True)
         resp.raise_for_status()
         return resp.text
 

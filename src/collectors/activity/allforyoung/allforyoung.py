@@ -58,12 +58,13 @@ import sys
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
 
 LIST_URL = "https://www.allforyoung.com/posts/activity"
 DETAIL_URL_TMPL = "https://www.allforyoung.com/posts/{id}"
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 _RSC_CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.DOTALL)
 
@@ -94,7 +95,7 @@ class AllforyoungCollector(BaseCollector):
     source = "allforyoung"
 
     def _fetch_list_raw(self) -> str:
-        resp = httpx.get(LIST_URL, headers=HEADERS, timeout=15)
+        resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
@@ -143,7 +144,7 @@ class AllforyoungCollector(BaseCollector):
     def _fetch_detail_raw(self, post_id: str) -> str | None:
         url = DETAIL_URL_TMPL.format(id=post_id)
         try:
-            resp = httpx.get(url, headers=HEADERS, timeout=15)
+            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
             resp.raise_for_status()
             return resp.text
         except httpx.HTTPError as e:

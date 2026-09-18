@@ -25,10 +25,10 @@ fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCount까지 �
 교육비 지원 등)라 애초에 "접수 마감"이라는 개념이 없는 것으로 보인다. 그래서 복지로 항목은 항상
 period_status="always_open"으로 저장하고 만료 필터링 대상에서 제외한다(제외할 근거 데이터 자체가 없음).
 
-상세 조회는 항목 수만큼 추가 HTTP 요청이 발생해 실행 시간이 늘어난다(사용자 확인·승인됨, 2026-08-19).
-100건 연속 조회 시 데이터포털 상세 API가 간헐적으로 429 Too Many Requests를 반환하는 것을 테스트 중
-확인했다 — 요청 사이에 짧은 간격(DETAIL_REQUEST_INTERVAL)과 429 재시도(DETAIL_RETRY)를 추가했다.
-그래도 실패하면 해당 항목은 목록 필드만 저장하고 상세 필드는 비워둔다(전체 수집을 막지 않음).
+상세 조회는 항목 수만큼 추가 HTTP 요청이 발생해 실행 시간이 늘어난다. 100건 연속 조회 시 데이터포털
+상세 API가 간헐적으로 429 Too Many Requests를 반환하는 것을 테스트 중 확인했다 — 요청 사이 간격과
+요청 단위 재시도는 `src/collectors/http.py`의 `request_policy("bokjiro")`가 준다(설정값이라 운영 중
+조정 가능). 그래도 실패하면 해당 항목은 목록 필드만 저장하고 상세 필드는 비워둔다(전체 수집을 막지 않음).
 
 출력 데이터 구조 예시(필드별 의미 포함, 2026-08-20 추가 — 실제 데이터를 보지 않아도 구조 파악 가능):
 {
@@ -66,7 +66,9 @@ from xml.etree import ElementTree
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
 from src.collectors.period import judge_period, today_kst
 from src.shared.config import get_settings
 
@@ -78,12 +80,6 @@ DETAIL_API_URL = (
     "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
     "NationalWelfaredetailedV001"
 )
-
-PAGE_SIZE = 100
-MAX_PAGES = 50  # 안전장치 — 무한 루프 방지
-DETAIL_REQUEST_INTERVAL = 0.2  # 초 — 상세 API 연속 호출 간 레이트리밋(429) 회피용
-DETAIL_RETRY = 1  # 429 발생 시 재시도 횟수
-DETAIL_RETRY_DELAY = 2  # 초
 
 
 class BokjiroCollector(BaseCollector):
@@ -101,7 +97,7 @@ class BokjiroCollector(BaseCollector):
             "numOfRows": num_of_rows,
             "srchKeyCode": "003",
         }
-        resp = httpx.get(LIST_API_URL, params=params, timeout=15)
+        resp = collector_http.get(LIST_API_URL, source=self.source, params=params)
         resp.raise_for_status()
         return resp.text
 
@@ -135,19 +131,20 @@ class BokjiroCollector(BaseCollector):
 
     def _fetch_detail_raw(self, service_id: str) -> str | None:
         """상세 API에 네트워크 요청을 보내 raw XML 응답 문자열을 받는다(파싱 없음). 429 등 실패 시
-        DETAIL_RETRY회 재시도하고, 그래도 실패하면 None을 반환한다(상세는 보강 정보이지 필수 정보가
-        아니므로 — 목록 필드는 이미 확보돼 있음)."""
+        요청 정책(`request_policy`)의 재시도 횟수만큼 다시 시도하고, 그래도 실패하면 None을 반환한다
+        (상세는 보강 정보이지 필수 정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
         params = {"serviceKey": self.service_key, "callTp": "D", "servId": service_id}
+        policy = collector_http.request_policy(self.source)
         last_error: Exception | None = None
-        for attempt in range(DETAIL_RETRY + 1):
+        for attempt in range(policy.retry_count + 1):
             try:
-                resp = httpx.get(DETAIL_API_URL, params=params, timeout=15)
+                resp = collector_http.get(DETAIL_API_URL, source=self.source, params=params)
                 resp.raise_for_status()
                 return resp.text
             except httpx.HTTPError as e:
                 last_error = e
-                if attempt < DETAIL_RETRY:
-                    time.sleep(DETAIL_RETRY_DELAY)
+                if attempt < policy.retry_count:
+                    time.sleep(policy.retry_delay_seconds)
         print(f"  [Bokjiro] WARN: 상세 조회 실패({service_id}): {last_error}")
         return None
 
@@ -199,10 +196,11 @@ class BokjiroCollector(BaseCollector):
 
     def _enrich(self, items: list[dict]) -> list[dict]:
         """목록 항목에 기간 판정(항상 always_open — 위 docstring 참고) + 상세 API 부가 필드를 채운다."""
+        request_interval = collector_http.request_policy(self.source).interval_seconds
         enriched = []
         for idx, item in enumerate(items):
             if idx > 0:
-                time.sleep(DETAIL_REQUEST_INTERVAL)
+                time.sleep(request_interval)
             # 목록·상세 API 어디에도 접수기간 필드 자체가 없음(위 docstring 조사 결과) → 항상 always_open
             period = judge_period(
                 today=today_kst(),
@@ -215,16 +213,16 @@ class BokjiroCollector(BaseCollector):
         return enriched
 
     def fetch_today(self) -> list[dict]:
-        """최근 목록 1페이지(최대 PAGE_SIZE건)를 조회하고, 각 항목의 상세 정보를 보강한다."""
-        items, _ = self._fetch_page(page_no=1, num_of_rows=PAGE_SIZE)
+        """최근 목록 1페이지(최대 OPEN_API_PAGE_SIZE건)를 조회하고, 각 항목의 상세 정보를 보강한다."""
+        items, _ = self._fetch_page(page_no=1, num_of_rows=OPEN_API_PAGE_SIZE)
         return self._enrich(items)
 
     def fetch_all(self) -> list[dict]:
         """totalCount에 도달할 때까지 페이지네이션해 전체 목록을 조회하고, 각 항목의 상세 정보를 보강한다."""
         all_items: list[dict] = []
         page_no = 1
-        while page_no <= MAX_PAGES:
-            items, total_count = self._fetch_page(page_no=page_no, num_of_rows=PAGE_SIZE)
+        while page_no <= OPEN_API_MAX_PAGES:
+            items, total_count = self._fetch_page(page_no=page_no, num_of_rows=OPEN_API_PAGE_SIZE)
             all_items.extend(items)
             if not items or len(all_items) >= total_count:
                 break

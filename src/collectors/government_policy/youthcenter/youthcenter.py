@@ -19,8 +19,9 @@
 
 비고: 이 API도 "당일 신규분" 구분이 없다(전체 정책 목록을 페이지 단위로 내려줌).
 fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCnt까지 페이지네이션해 전체를 가져온다.
-fetch_all()은 페이지 사이에 0.5초 간격을 둔다 — 간격 없이 연속 호출하면 간헐적으로 400 Bad Request가
-발생하는 것을 테스트 중 확인했다(레이트리밋으로 추정).
+fetch_all()은 페이지 사이에 간격을 둔다 — 간격 없이 연속 호출하면 간헐적으로 400 Bad Request가
+발생하는 것을 테스트 중 확인했다(레이트리밋으로 추정). 간격·타임아웃·페이지 재시도 값은
+`src/collectors/http.py`의 `request_policy("youthcenter")`가 설정값에서 만들어 준다.
 
 기간 판정(2026-08-19 확장, src/collectors/period.py 공용 로직):
     bizPrdBgngYmd/bizPrdEndYmd(사업기간)로 판정한다. 값이 공백/빈 문자열인 경우가 많은데(API가 그대로
@@ -68,17 +69,13 @@ import time
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
 from src.shared.config import get_settings
 
 API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
-
-PAGE_SIZE = 100
-MAX_PAGES = 50  # 안전장치 — 무한 루프 방지
-REQUEST_INTERVAL = 0.5  # 초 — 연속 요청 간 레이트리밋 회피용 (fetch_all에서만 사용)
-PAGE_RETRY = 2  # fetch_all 중 한 페이지가 실패했을 때 그 페이지만 재시도할 횟수
-PAGE_RETRY_DELAY = 3  # 초
 
 
 class YouthcenterCollector(BaseCollector):
@@ -95,7 +92,7 @@ class YouthcenterCollector(BaseCollector):
             "pageSize": page_size,
             "rtnType": "json",
         }
-        resp = httpx.get(API_URL, params=params, timeout=30)
+        resp = collector_http.get(API_URL, source=self.source, params=params)
         resp.raise_for_status()
         return resp.text
 
@@ -161,35 +158,37 @@ class YouthcenterCollector(BaseCollector):
         return item
 
     def fetch_today(self) -> list[dict]:
-        """최근 목록 1페이지(최대 PAGE_SIZE건)를 조회하고, 이미 종료된(expired) 항목은 제외한다."""
-        items, _ = self._fetch_page(page_num=1, page_size=PAGE_SIZE)
+        """최근 목록 1페이지(최대 OPEN_API_PAGE_SIZE건)를 조회하고, 이미 종료된(expired) 항목은 제외한다."""
+        items, _ = self._fetch_page(page_num=1, page_size=OPEN_API_PAGE_SIZE)
         return [item for item in items if not is_expired(item["period_status"])]
 
     def fetch_all(self) -> list[dict]:
         """totalCnt에 도달할 때까지 페이지네이션해 전체 목록을 조회하고, 이미 종료된(expired) 항목은
         제외한다.
 
-        페이지 사이에 짧은 간격(REQUEST_INTERVAL)을 둔다. 그래도 30페이지 안팎을 연속 호출하면
-        간헐적으로 400 Bad Request / ReadTimeout이 발생하는 것을 테스트 중 확인했다(서버 레이트리밋
-        또는 부하로 추정 — 매번 재현되지는 않음). 그래서 페이지 단위로 PAGE_RETRY회까지 재시도한다
-        (BaseCollector.run()의 전체-재시도와는 별개로, 여기서 실패한 그 페이지만 다시 시도).
+        페이지 사이에 짧은 간격을 둔다. 그래도 30페이지 안팎을 연속 호출하면 간헐적으로
+        400 Bad Request / ReadTimeout이 발생하는 것을 테스트 중 확인했다(서버 레이트리밋 또는 부하로
+        추정 — 매번 재현되지는 않음). 그래서 페이지 단위로도 재시도한다(BaseCollector.run()의
+        전체-재시도와는 별개로, 여기서 실패한 그 페이지만 다시 시도). 간격·재시도 횟수·대기는 모두
+        `src/collectors/http.py`의 `request_policy("youthcenter")`가 주는 설정값이다.
         """
+        policy = collector_http.request_policy(self.source)
         all_items: list[dict] = []
         page_num = 1
-        while page_num <= MAX_PAGES:
+        while page_num <= OPEN_API_MAX_PAGES:
             if page_num > 1:
-                time.sleep(REQUEST_INTERVAL)
+                time.sleep(policy.interval_seconds)
 
             page_error: Exception | None = None
-            for page_attempt in range(PAGE_RETRY + 1):
+            for page_attempt in range(policy.retry_count + 1):
                 try:
-                    items, total_count = self._fetch_page(page_num=page_num, page_size=PAGE_SIZE)
+                    items, total_count = self._fetch_page(page_num=page_num, page_size=OPEN_API_PAGE_SIZE)
                     page_error = None
                     break
                 except (httpx.HTTPStatusError, httpx.TransportError) as e:
                     page_error = e
-                    if page_attempt < PAGE_RETRY:
-                        time.sleep(PAGE_RETRY_DELAY)
+                    if page_attempt < policy.retry_count:
+                        time.sleep(policy.retry_delay_seconds)
             if page_error is not None:
                 raise page_error
 
