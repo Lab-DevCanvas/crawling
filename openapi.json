@@ -5,7 +5,7 @@
         "description": "수집 파이프라인(scripts/run_collectors.py)이 upsert할 때 사용하는 입력 스키마.",
         "properties": {
           "also_available_on": {
-            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다.",
+            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다.",
             "items": {
               "$ref": "#/components/schemas/CrossSourceRef"
             },
@@ -13,7 +13,7 @@
             "type": "array"
           },
           "category": {
-            "description": "대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다.",
+            "description": "대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다.",
             "title": "Category",
             "type": "string"
           },
@@ -150,7 +150,7 @@
         "description": "API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 함께 내려준다.",
         "properties": {
           "also_available_on": {
-            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다.",
+            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다.",
             "items": {
               "$ref": "#/components/schemas/CrossSourceRef"
             },
@@ -177,7 +177,7 @@
             "type": "array"
           },
           "category": {
-            "description": "대분류 — 허용값의 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다.",
+            "description": "대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다.",
             "title": "Category",
             "type": "string"
           },
@@ -378,7 +378,7 @@
           },
           "publish_status": {
             "default": "PUBLISHED",
-            "description": "PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED.",
+            "description": "PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/refinement/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 — include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED.",
             "title": "Publish Status",
             "type": "string"
           },
@@ -446,7 +446,7 @@
             "type": "integer"
           },
           "regions": {
-            "description": "표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)",
+            "description": "표준 지역 코드 배열 — 허용값은 src/core/services/refinement/value_normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)",
             "items": {
               "type": "string"
             },
@@ -915,7 +915,7 @@
         "type": "object"
       },
       "ApplicationInfo": {
-        "description": "`src/core/types/persistence/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드 —\n`src/core/services/structured_extraction.py`의 AI 구조화 추출이 채운다.",
+        "description": "`src/core/types/persistence/common_activity.py`의 `ApplicationInfo` dataclass와 동일한 필드 —\n`src/core/services/refinement/structured_extraction.py`의 AI 구조화 추출이 채운다.",
         "properties": {
           "deadline": {
             "anyOf": [
@@ -970,7 +970,7 @@
         "type": "object"
       },
       "BenefitItem": {
-        "description": "`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드\n— `type`/`amount`/`evidence`는 `src/core/services/structured_extraction.py`가 원문에서 뽑고,\n`amount_krw`는 `src/core/services/normalization.py`가 그 `amount` 원문에서 숫자를 뽑아 채운다.",
+        "description": "`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드\n— `type`/`amount`/`evidence`는 `src/core/services/refinement/structured_extraction.py`가 원문에서 뽑고,\n`amount_krw`는 `src/core/services/refinement/value_normalization.py`가 그 `amount` 원문에서 숫자를 뽑아 채운다.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -1733,7 +1733,7 @@
         "type": "object"
       },
       "CrossSourceRef": {
-        "description": "같은 활동을 볼 수 있는 다른 출처 하나 — `src/core/types/persistence/common_activity.py`의\n`CrossSourceRef` dataclass와 동일한 필드 — 어떤 문서끼리 같은 활동으로 묶이는지는\n`src/core/services/dedup.py`가 판정한다(그 파일의 `also_available_on` 설명 참고).",
+        "description": "같은 활동을 볼 수 있는 다른 출처 하나 — `src/core/types/persistence/common_activity.py`의\n`CrossSourceRef` dataclass와 동일한 필드 — 어떤 문서끼리 같은 활동으로 묶이는지는\n`src/core/services/refinement/dedup.py`가 판정한다(그 파일의 `also_available_on` 설명 참고).",
         "properties": {
           "detail_url": {
             "anyOf": [
@@ -1896,7 +1896,7 @@
         "type": "object"
       },
       "EligibilityCondition": {
-        "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드 —\n`src/core/services/eligibility.py`가 자연어 자격조건 서술을 이 형태로 구조화한다.",
+        "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드 —\n`src/core/services/refinement/eligibility.py`가 자연어 자격조건 서술을 이 형태로 구조화한다.",
         "properties": {
           "evidence": {
             "anyOf": [
@@ -1942,7 +1942,7 @@
         "type": "object"
       },
       "EligibilityRule": {
-        "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드 —\n`src/core/services/eligibility.py`가 만든 자격조건 규칙 트리의 최상위.",
+        "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드 —\n`src/core/services/refinement/eligibility.py`가 만든 자격조건 규칙 트리의 최상위.",
         "properties": {
           "groups": {
             "items": {
@@ -2693,7 +2693,7 @@
         "type": "object"
       },
       "OrganizationInfo": {
-        "description": "`src/core/types/persistence/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드 —\n`src/core/services/structured_extraction.py`의 AI 구조화 추출이 채운다.",
+        "description": "`src/core/types/persistence/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드 —\n`src/core/services/refinement/structured_extraction.py`의 AI 구조화 추출이 채운다.",
         "properties": {
           "evidence": {
             "anyOf": [
