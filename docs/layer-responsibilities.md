@@ -1,7 +1,7 @@
 # FastAPI 레이어 책임 분리 표준
 
 > **이 문서의 역할/범위**: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
-> core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
+> presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 >
@@ -11,10 +11,13 @@
 
 ```text
 HTTP 요청
-  → router      (경로/쿼리파라미터 파싱, 상태코드 결정)
+  → router      (경로/쿼리파라미터 파싱, 상태코드 결정 — 파라미터 선언은 params, 에러 응답 문서화는 responses에서 import)
   → service     (비즈니스 규칙, 여러 repository 조합)
   → repository  (MongoDB 쿼리)
   → MongoDB
+  ← service가 돌려준 문서(dict)
+  ← presenter   (문서 → 응답 스키마 모델 변환)
+  ← router      (presenter 결과를 그대로 반환)
 ```
 
 의존 방향은 항상 위에서 아래로만 간다 — repository가 service를 알거나, service가 router(FastAPI
@@ -43,6 +46,26 @@ def get_activity_service(
 `scripts/check_router_schema_separation.py`(CI `test` 잡에 배선됨)가 `ast`로 파싱해 자동으로
 검사한다 — 라우터 파일에 `BaseModel` 서브클래스 정의가 있으면 CI가 실패한다.
 
+## 규칙: 라우터는 응답 객체를 직접 만들지 않고, 응답 문서화 dict를 인라인으로 정의하지 않는다
+
+라우터 파일에는 라우트 데코레이터(경로·메서드·`response_model`·`status_code`·`responses=`)와 얇은
+핸들러(파라미터 파싱 → 서비스 호출 → presenter에 결과 전달 → 반환), 엔드포인트 동작을 설명하는
+docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 뺀다:
+
+- 서비스가 돌려준 문서를 응답 스키마 모델로 바꾸는 코드(`_id` → `id` 변환, 누락 필드 보정, 목록/검색
+  래퍼 조립)는 `src/api/presenters/`의 함수를 호출한다 — 핸들러 안에서 `XxxListResponse(...)`를 직접
+  조립하지 않는다.
+- `responses=`에 넘기는 에러 응답 문서화 dict는 `src/api/responses/<router>.py`에 상수로 두고
+  import한다(`src/api/responses/common.py`의 `problem_response()`로 만든다).
+- 설명·제약이 긴 쿼리 파라미터는 `src/api/params/<router>.py`에 `Annotated[<타입>, Query(...)]` 별칭으로
+  정의하고, 핸들러 시그니처에는 `name: Alias = <기본값>`만 쓴다(FastAPI가 `Annotated` 안 `Query()`의
+  기본값을 금지하므로 기본값은 시그니처에 남는다). 파라미터 이름·설명·기본값·제약이 그대로라 생성되는
+  openapi.json은 인라인 `Query(...)`와 같다.
+
+현재 이 구조로 옮겨진 라우터는 `activities.py`다 — 나머지 라우터는 아직 `_to_read_model()`이나
+`_NOT_FOUND_RESPONSE` 같은 모듈 내부 정의를 쓰고 있으며, 해당 라우터를 고칠 때 같은 구조로 옮긴다.
+이 규칙은 아직 CI로 자동 검사하지 않는다.
+
 ## 레이어별 책임표
 
 | 레이어 | 위치 | 아는 것 | 모르는 것(= import 금지) | 실제 예시 |
@@ -51,6 +74,9 @@ def get_activity_service(
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의 | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법 | `ActivityService.list_activities()`가 `MAX_PAGE_SIZE`를 강제 |
 | **repository** | `src/common/repositories/*.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제 | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
+| **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
+| **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
+| **params** | `src/api/params/<router>.py` | 쿼리 파라미터의 `Annotated[<타입>, Query(설명/제약)]` 별칭 | 파라미터 이름·기본값(핸들러 시그니처 몫), 비즈니스 규칙 | `SourceQuery`, `PageSizeQuery` |
 | **core** | `src/api/core/*.py` | 설정(`config.py`), DB 연결(`db.py`), 로깅(`logging.py`) | 특정 도메인(activity 등)의 비즈니스 로직 | `get_settings()`, `get_db()` |
 
 ## 레이어 분리를 지키는 이유(실용적 기준)
@@ -87,7 +113,8 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 
 같은 패턴을 반복한다 — `schemas/job.py`, `src/common/repositories/job_repository.py`,
-`services/job_service.py`, `routers/jobs.py`, 그리고 `deps.py`에 provider 함수 추가. 기존
+`services/job_service.py`, `routers/jobs.py`, `presenters/job_presenter.py`, `responses/jobs.py`,
+(쿼리 파라미터가 있으면) `params/jobs.py`, 그리고 `deps.py`에 provider 함수 추가. 기존
 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다).
 

@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
 >
-> **최종 갱신**: 2026-08-27
+> **최종 갱신**: 2026-09-18
 
 ## 전체 트리
 
@@ -43,10 +43,17 @@ Project/crawling/
 │   │   ├── core/
 │   │   │   ├── config.py          #   Settings(pydantic-settings) — 환경변수 단일 진입점
 │   │   │   └── db.py              #   MongoClient 싱글턴 + 인덱스 생성
-│   │   ├── routers/                #   HTTP 계약(경로/상태코드)만
+│   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
 │   │   │   ├── activities.py
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
 │   │   │   └── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
+│   │   ├── presenters/             #   서비스 결과 문서 → 응답 스키마 모델 변환(순수 함수)
+│   │   │   └── activity_presenter.py
+│   │   ├── responses/              #   라우터 responses=용 에러 응답 문서화 상수
+│   │   │   ├── common.py           #   ResponsesDoc 타입 + problem_response() 빌더
+│   │   │   └── activities.py
+│   │   ├── params/                 #   쿼리 파라미터 Annotated[..., Query(...)] 별칭
+│   │   │   └── activities.py
 │   │   ├── services/                #   비즈니스 로직
 │   │   │   ├── activity_service.py
 │   │   │   ├── raw_service.py
@@ -109,6 +116,8 @@ Project/crawling/
 | 사이트별 하위 폴더(collector) | 사이트 영문명(소문자) | `bokjiro/`, `linkareer/` |
 | 파이썬 파일 | snake_case | `activity_repository.py` |
 | FastAPI 라우터 파일 | 리소스명 복수형 snake_case | `routers/activities.py` |
+| 라우터 부속 모듈(응답 문서화/쿼리 파라미터) | 대응 라우터와 같은 파일명 | `responses/activities.py`, `params/activities.py` |
+| presenter 파일 | `<domain>_presenter.py`, 함수는 `to_<응답 모델 snake_case>()` | `presenters/activity_presenter.py`, `to_activity_read()` |
 | 클래스(collector) | PascalCase, `<Site>Collector` | `BokjiroCollector` |
 | 클래스(서비스/레포지토리) | PascalCase, `<Domain>Service`/`<Domain>Repository` | `ActivityService`, `ActivityRepository` |
 | pydantic 스키마 클래스 | PascalCase, `<Domain><Base/Create/Read>` | `ActivityRead` |

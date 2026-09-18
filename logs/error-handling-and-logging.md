@@ -142,3 +142,10 @@ passed)/`mypy src/`(96 files, clean, 새 파일 추가 없음 — 기존 파일�
 Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 원래 목록은
 `details.errors`로 이동)으로 바뀌었다 — 이 422 응답의 `detail`이 배열이라고 가정하고 파싱하던
 클라이언트는 깨진다.
+
+## 2026-09-18 — 예시 코드의 라우터 내부 이름 갱신
+
+`src/api/routers/activities.py`의 응답 변환 함수와 `responses=` 상수가 `src/api/presenters/`·
+`src/api/responses/`로 옮겨져(`logs/layer-responsibilities.md` 같은 날짜 항목), 본문 예시 코드의
+`_NOT_FOUND_RESPONSE`/`_to_read_model()`을 `NOT_FOUND_RESPONSE`/`to_activity_read()`로 고쳤다. 에러
+처리 계약 자체는 변경 없음.

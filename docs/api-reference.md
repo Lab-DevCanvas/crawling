@@ -17,10 +17,10 @@ List Activities
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
 | `source` | query | 아니오 | `string` 또는 `null` | 예: 'linkareer', 'bokjiro' |
-| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
+| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(8종 카테고리 체계) |
 | `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
-| `include_merged` | query | 아니오 | `boolean` | REQ-F-012 — 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임). |
-| `include_unpublished` | query | 아니오 | `boolean` | REQ-F-014 — 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다. |
+| `include_merged` | query | 아니오 | `boolean` | 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임). |
+| `include_unpublished` | query | 아니오 | `boolean` | 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다. |
 | `page` | query | 아니오 | `integer` | - |
 | `page_size` | query | 아니오 | `integer` | - |
 
@@ -50,7 +50,7 @@ List Activities
 
 태그: activities
 
-REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
+publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
 라우트는 `/{activity_id}`보다 먼저 등록해야 한다 — 안 그러면 FastAPI가 "review-queue"
 문자열을 `activity_id` 경로 파라미터로 매칭해버린다(경로 순서에 의존하는 부분이라 실수로
 옮기지 않도록 주의).
@@ -73,10 +73,10 @@ REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 �
 
 태그: activities
 
-REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
+웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
 페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로
 전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다
-(`docs/mongodb-schema.md`의 REQ-IF-001 절 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
+(`docs/mongodb-schema.md`의 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
 먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
 매칭해버린다(`review-queue`와 동일한 이유). `InvalidCursorError`(400)는 여기서 잡지 않는다 —
 `AppError` 서브클래스라 중앙 핸들러(src/api/errors.py)가 자동으로 변환한다.
@@ -85,13 +85,13 @@ REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| `query` | query | 아니오 | `string` 또는 `null` | 검색어 — 제목/기관명/요약 대상(REQ-F-015 텍스트 색인 재사용) |
-| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(REQ-F-010 8종 체계) |
-| `region` | query | 아니오 | `string` 또는 `null` | 표준 지역 코드(REQ-F-009), 예: 'SEOUL' |
+| `query` | query | 아니오 | `string` 또는 `null` | 검색어 — 제목/기관명/요약 대상(검색용 텍스트 색인 사용) |
+| `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(8종 카테고리 체계) |
+| `region` | query | 아니오 | `string` 또는 `null` | 표준 지역 코드, 예: 'SEOUL' |
 | `deadline_before` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만 |
 | `deadline_after` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만 |
-| `eligibility` | query | 아니오 | `string` 또는 `null` | 자격조건 필드 유형(age|region|education|employment|income|date, REQ-F-011) — 해당 유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정(REQ-F-017~019)은 이 API의 범위가 아니다. |
-| `include_unpublished` | query | 아니오 | `boolean` | REQ-F-014 — 기본값 False는 PUBLISHED만 노출한다(관리자 전용, 처리 규칙 3). |
+| `eligibility` | query | 아니오 | `string` 또는 `null` | 자격조건 필드 유형(age|region|education|employment|income|date) — 해당 유형의 구조화된 조건을 가진 공고만 걸러낸다. 실제 자격 충족 여부 판정은 이 API의 범위가 아니다. |
+| `include_unpublished` | query | 아니오 | `boolean` | 기본값 False는 PUBLISHED만 노출한다. True(미게시 문서 포함)는 관리자 전용. |
 | `cursor` | query | 아니오 | `string` 또는 `null` | 이전 응답의 next_cursor 값. 없으면 첫 페이지. |
 | `limit` | query | 아니오 | `integer` | - |
 
@@ -147,8 +147,8 @@ Delete Activity
 
 태그: activities
 
-REQ-F-027 — 관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
-(REQ-F-014)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
+관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
+(정제 배치)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
 PUBLISHED 승인은 이 경로로만 가능하다.
 
 **파라미터**
@@ -172,8 +172,7 @@ PUBLISHED 승인은 이 경로로만 가능하다.
 
 태그: activities
 
-REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM
-인터뷰 결정("관리자가 병합을 분리할 수 있는 구조")을 API로 노출한 것 — 원복 후 이 문서는
+자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). 원복 후 이 문서는
 `merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다.
 
 **파라미터**

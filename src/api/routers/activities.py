@@ -87,7 +87,7 @@ def list_review_queue(
     page_size: PageSizeQuery = 20,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivityListResponse:
-    """REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
+    """publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 큐. 이
     라우트는 `/{activity_id}`보다 먼저 등록해야 한다 — 안 그러면 FastAPI가 "review-queue"
     문자열을 `activity_id` 경로 파라미터로 매칭해버린다(경로 순서에 의존하는 부분이라 실수로
     옮기지 않도록 주의)."""
@@ -108,10 +108,10 @@ def search_activities(
     limit: LimitQuery = 20,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivitySearchResponse:
-    """REQ-IF-001 — 웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
+    """웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
     페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로
     전환하면 기존 `page`/`page_size` 계약이 깨지므로, 새 검색 전용 경로로 추가했다
-    (`docs/mongodb-schema.md`의 REQ-IF-001 절 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
+    (`docs/mongodb-schema.md`의 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
     먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
     매칭해버린다(`review-queue`와 동일한 이유). `InvalidCursorError`(400)는 여기서 잡지 않는다 —
     `AppError` 서브클래스라 중앙 핸들러(src/api/errors.py)가 자동으로 변환한다."""
@@ -155,8 +155,7 @@ def delete_activity(activity_id: str, service: ActivityService = Depends(get_act
     responses={**NOT_FOUND_RESPONSE, **NOT_MERGED_RESPONSE},
 )
 def unmerge_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
-    """REQ-F-012 — 자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). PM
-    인터뷰 결정("관리자가 병합을 분리할 수 있는 구조")을 API로 노출한 것 — 원복 후 이 문서는
+    """자동 병합(다른 문서에 흡수됨)이 잘못됐을 때 운영자가 분리한다(원복). 원복 후 이 문서는
     `merged_into`가 사라져 일반 `GET /activities`(기본값)에도 다시 나타난다."""
     doc = service.unmerge_activity(activity_id)
     return to_activity_read(doc)
@@ -172,8 +171,8 @@ def update_publish_status(
     payload: ActivityPublishStatusUpdate,
     service: ActivityService = Depends(get_activity_service),
 ) -> ActivityRead:
-    """REQ-F-027 — 관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
-    (REQ-F-014)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
+    """관리자가 품질 검토 화면에서 publish_status를 수동으로 지정한다. 품질 게이트
+    (정제 배치)는 PUBLISHED/REVIEW_REQUIRED만 자동으로 매기므로, HIDDEN 지정과 REVIEW_REQUIRED ->
     PUBLISHED 승인은 이 경로로만 가능하다."""
     doc = service.set_publish_status(activity_id, payload.publish_status)
     return to_activity_read(doc)

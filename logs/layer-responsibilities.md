@@ -28,3 +28,26 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 갱신했다(도메인 예외를 그대로 전파시키고 중앙 핸들러가 변환한다는 내용으로 수정). 레이어 분리
 원칙 자체(서비스/리포지토리는 `fastapi` 모름)는 변경 없음 — `AppError`는 순수 파이썬 `Exception`
 서브클래스라 이 원칙과 충돌하지 않는다.
+
+## 2026-09-18 — presenter / responses / params 레이어 추가, `activities.py`부터 적용
+
+`src/api/routers/activities.py`(224줄)는 라우트 선언 외에 응답 모양을 다루는 코드가 섞여 길어져
+있었다: Mongo 문서 → `ActivityRead` 변환(`_to_read_model()`, `opportunity_id` 누락 보정 포함)과
+목록/검색 응답 래퍼 조립, `responses=`용 에러 응답 문서화 dict 4개, 여러 줄짜리 설명을 가진 인라인
+`Query(...)` 선언. sibling 프로젝트 `GraphNode`의 `src/app/presenters/`(도메인 객체 → HTTP 응답 DTO
+변환을 controller에서 분리) 아이디어를 가져와 세 레이어로 나눴다:
+
+- `src/api/presenters/activity_presenter.py` — `to_activity_read()`/`to_activity_list_response()`/
+  `to_activity_search_response()`(순수 함수, `tests/unit/test_activity_presenter.py`로 단위 테스트).
+- `src/api/responses/common.py`(`ResponsesDoc` 타입 별칭 + `problem_response()` 빌더) +
+  `src/api/responses/activities.py`(`NOT_FOUND_RESPONSE` 등 상수).
+- `src/api/params/activities.py` — 쿼리 파라미터 `Annotated[<타입>, Query(...)]` 별칭. 의존성 클래스
+  (`Depends()`로 받는 dataclass) 방식도 검토했지만, 핸들러가 다시 필드를 하나씩 풀어 서비스에 넘겨야 해
+  줄 수가 줄지 않고 파라미터 목록이 시그니처에서 보이지 않게 돼 `Annotated` 별칭을 택했다.
+
+구조 변경 단계에서 생성된 openapi.json은 기존과 완전히 같았다(경로 순서·파라미터 이름/순서/기본값/
+제약 포함). 같은 작업에서 옮기거나 다시 쓴 docstring·쿼리 파라미터 설명의 요구사항 코드/인터뷰 참조를
+지웠기 때문에 `/activities*`의 `description` 문자열만 바뀌었다. `raw.py`/`crawl_jobs.py`/
+`source_configs.py`는 아직 옮기지 않았다(본문 "규칙" 절 참고). 이 규칙은 아직 CI로 검사하지 않는다.
+`docs/error-handling-and-logging.md`와 `docs/sdk.md`의 예시 코드/참조도 새 위치(`NOT_FOUND_RESPONSE`,
+`to_activity_read()`)로 함께 고쳤다.
