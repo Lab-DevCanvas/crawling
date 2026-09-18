@@ -262,7 +262,7 @@ Get Metrics Summary
 
 | 상태 코드 | 응답 |
 |---|---|
-| 200 | `object` |
+| 200 | [`MetricsSummaryResponse`](#metricssummaryresponse) |
 
 ### `GET /raw/{source}`
 
@@ -669,6 +669,17 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `detail` | array of [`ValidationError`](#validationerror) | 아니오 | - |
+
+### `MetricsSummaryResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `by_category` | `object` | 예 | category 값별 문서 수(null/누락 문서는 제외) — 예: {'contest': 400, 'youth-policy': 300} |
+| `by_period_status` | `object` | 예 | period_status 값별 문서 수(null/누락 문서는 제외) — 예: {'ongoing': 900, 'expired': 50} |
+| `by_source` | `object` | 예 | source 값별 문서 수(null/누락 문서는 제외) — 예: {'linkareer': 200, 'bokjiro': 100} |
+| `merged_duplicates` | `integer` | 예 | REQ-F-012(교차 출처 자동 병합)로 다른 문서에 흡수된(merged_into가 채워진) 문서 수 |
+| `refinement_coverage` | `object` | 예 | REQ-F-008~013(2단계 데이터 정제) 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, refinement_confidence가 채워졌는지 기준으로 나눈다 |
+| `total_activities` | `integer` | 예 | common_activities 컬렉션 전체 문서 수 |
 
 ### `OrganizationInfo`
 

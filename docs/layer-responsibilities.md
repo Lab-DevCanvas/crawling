@@ -32,6 +32,17 @@ def get_activity_service(
     return ActivityService(repository)
 ```
 
+## 하드 규칙: 라우터 파일에 pydantic 모델을 인라인으로 정의하지 않는다
+
+`src/api/routers/*.py`의 모든 요청/응답 pydantic `BaseModel`은 예외 없이 `src/api/schemas/<domain>.py`에
+둔다 — 라우터 파일 안에서 `class Foo(BaseModel): ...`처럼 새로 정의하는 것은 금지다. 마찬가지로
+엔드포인트 함수가 타입이 없는 `dict`를 그대로 반환하는 것도 금지다 — `response_model`과 반환 타입
+애너테이션 모두 `src/api/schemas/`의 named 모델이어야 한다("관찰된 패턴"이 아니라 지켜야 하는
+규칙이다 — `dashboard.py`/`metrics.py`가 한동안 이 규칙에서 벗어나 있었던 경위는
+`logs/layer-responsibilities.md` 2026-09-18 항목 참고). 이 규칙은
+`scripts/check_router_schema_separation.py`(CI `test` 잡에 배선됨)가 `ast`로 파싱해 자동으로
+검사한다 — 라우터 파일에 `BaseModel` 서브클래스 정의가 있으면 CI가 실패한다.
+
 ## 레이어별 책임표
 
 | 레이어 | 위치 | 아는 것 | 모르는 것(= import 금지) | 실제 예시 |
