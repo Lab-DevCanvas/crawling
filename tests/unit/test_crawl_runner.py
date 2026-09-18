@@ -8,6 +8,7 @@ import mongomock
 import pytest
 
 from src.core.services import crawl_runner
+from src.shared.errors.crawl import UnknownSourceError
 
 
 class _FakeCollector:
@@ -55,7 +56,7 @@ def test_run_source_stores_items_and_returns_summary(db, monkeypatch):
 def test_run_source_unknown_source_raises(db, monkeypatch):
     monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {})
 
-    with pytest.raises(crawl_runner.UnknownSourceError):
+    with pytest.raises(UnknownSourceError):
         crawl_runner.run_source(db, "no-such-source")
 
 

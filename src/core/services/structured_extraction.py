@@ -18,7 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from src.core.types.persistence.common_activity import ApplicationInfo, BenefitItem, OrganizationInfo
-from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient
+from src.shared.errors.refinement import RefinementAIError
 from src.core.services.normalization import normalize_regions, parse_krw_amount
 from src.core.services.text_extraction import extract_raw_text
 

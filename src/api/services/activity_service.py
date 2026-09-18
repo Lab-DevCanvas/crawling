@@ -6,49 +6,21 @@ ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 �
 리포지토리를 조합하거나 캐싱/알림 등이 붙을 자리를 미리 분리해둔 것 — 라우터가 비대해지는 것을 막는다.
 """
 
-from src.api.errors import ConflictError, NotFoundError, ValidationError
 from src.core.ports.activity_repository import ActivityRepositoryPort
 from src.core.services.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
+from src.shared.errors.activity import (
+    ActivityNotFoundError,
+    ActivityNotMergedError,
+    InvalidCursorError,
+    InvalidPublishStatusError,
+)
 
 MAX_PAGE_SIZE = 100
 
-# REQ-F-027 — 관리자가 publish_status에 수동으로 지정할 수 있는 값 전체(품질 게이트가 자동으로
-# 매기는 PUBLISHED/REVIEW_REQUIRED뿐 아니라, 게이트가 절대 자동으로 매기지 않는 HIDDEN도 포함 —
+# 관리자가 publish_status에 수동으로 지정할 수 있는 값 전체(품질 게이트가 자동으로 매기는
+# PUBLISHED/REVIEW_REQUIRED뿐 아니라, 게이트가 절대 자동으로 매기지 않는 HIDDEN도 포함 —
 # HIDDEN은 이 경로로만 지정 가능하다, src/core/services/quality_gate.py 모듈 docstring 참고).
 ALLOWED_PUBLISH_STATUSES = {PUBLISHED, REVIEW_REQUIRED, HIDDEN}
-
-
-class ActivityNotFoundError(NotFoundError):
-    def __init__(self, activity_id: str):
-        self.activity_id = activity_id
-        super().__init__(f"activity not found: {activity_id}")
-
-
-class ActivityNotMergedError(ConflictError):
-    """REQ-F-012 — 병합돼 있지 않은(또는 애초에 존재하지 않는) 문서를 원복하려 할 때. 요청 자체는
-    유효하지만 "원복할 대상이 없다"는 현재 상태와의 충돌이므로 404가 아니라 409(ConflictError)다."""
-
-    def __init__(self, activity_id: str):
-        self.activity_id = activity_id
-        super().__init__(f"activity is not merged, nothing to unmerge: {activity_id}")
-
-
-class InvalidPublishStatusError(ValidationError):
-    """REQ-F-027 — 관리자가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아닌 값을 지정했을 때."""
-
-    def __init__(self, publish_status: str):
-        self.publish_status = publish_status
-        super().__init__(f"invalid publish_status: {publish_status!r}")
-
-
-class InvalidCursorError(ValidationError):
-    """REQ-IF-001 — `GET /activities/search`의 `cursor` 파라미터가 유효한 Mongo ObjectId 문자열이
-    아닐 때(예: 클라이언트가 손으로 조작한 값, 잘못 복사한 값). `ActivityRepository.find_many_cursor()`
-    가 `ValueError`로 알리면 여기서 도메인 예외로 감싸 중앙 핸들러가 400으로 변환한다."""
-
-    def __init__(self, cursor: str):
-        self.cursor = cursor
-        super().__init__(f"invalid cursor: {cursor!r}")
 
 
 class ActivityService:
@@ -139,7 +111,7 @@ class ActivityService:
             raise ActivityNotFoundError(activity_id)
 
     def unmerge_activity(self, activity_id: str) -> dict:
-        """REQ-F-012 — `activity_id`(Mongo `_id`)로 지정한, 다른 문서에 흡수된 복제본을
+        """`activity_id`(Mongo `_id`)로 지정한, 다른 문서에 흡수된 복제본을
         원복한다. 원복된 문서 자신을 반환한다(원복 후에는 `merged_into`가 `None`이라
         `GET /activities`에도 다시 나타난다)."""
         doc = self._repository.find_by_id(activity_id)
@@ -153,7 +125,7 @@ class ActivityService:
         return refreshed
 
     def list_review_queue(self, *, page: int, page_size: int) -> tuple[list[dict], int]:
-        """REQ-F-027 — publish_status가 REVIEW_REQUIRED인 문서만 모아 관리자 품질 검토 화면에
+        """publish_status가 REVIEW_REQUIRED인 문서만 모아 관리자 품질 검토 화면에
         보여준다. `list_activities()`와 페이지네이션 규칙(MAX_PAGE_SIZE 상한)을 그대로 공유하되,
         `ActivityRepository.find_many()`의 `publish_status` 필터를 직접 지정해 REVIEW_REQUIRED
         하나만 정확히 조회한다(include_unpublished=True로 "PUBLISHED 이외 전부"를 받아온 뒤
@@ -163,10 +135,10 @@ class ActivityService:
         return self._repository.find_many(publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size)
 
     def set_publish_status(self, activity_id: str, publish_status: str) -> dict:
-        """REQ-F-027 — 관리자가 `activity_id`(Mongo `_id`) 문서의 publish_status를 수동으로
+        """관리자가 `activity_id`(Mongo `_id`) 문서의 publish_status를 수동으로
         지정한다. `publish_status`가 `ALLOWED_PUBLISH_STATUSES` 밖이면 대상 존재 여부를 확인하기
-        전에 `InvalidPublishStatusError`를 던진다(입력 형식 자체가 잘못됐으므로 404보다 우선—
-        라우터가 이를 400으로 변환한다)."""
+        전에 `InvalidPublishStatusError`를 던진다(입력 형식 자체가 잘못됐으므로 404보다 우선 —
+        중앙 핸들러가 이를 400으로 변환한다)."""
         if publish_status not in ALLOWED_PUBLISH_STATUSES:
             raise InvalidPublishStatusError(publish_status)
         updated = self._repository.set_publish_status(activity_id, publish_status=publish_status)

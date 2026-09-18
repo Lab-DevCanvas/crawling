@@ -11,7 +11,7 @@
 
 이 파일의 서비스 계층이 던지는 `SourceConfigNotFoundError`(404)/`InvalidCollectionTypeError`(422)/
 `InvalidPolicyStatusError`(422)/`PolicyNotApprovedError`(409)는 모두 `AppError` 서브클래스라 여기서
-`try/except`로 잡지 않는다 — 중앙 핸들러(src/api/errors.py)가 자동으로 Problem Details 응답으로
+`try/except`로 잡지 않는다 — 중앙 핸들러(src/api/errors/handlers.py)가 자동으로 Problem Details 응답으로
 변환한다.
 """
 

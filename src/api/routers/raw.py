@@ -10,7 +10,7 @@
 잘못 수집된 항목을 손으로 지울 수 있도록 삭제(DELETE)만 예외적으로 제공한다.
 
 `RawItemNotFoundError`는 `AppError`(NotFoundError) 서브클래스라 여기서 `try/except`로 잡지 않는다 —
-중앙 핸들러(src/api/errors.py)가 자동으로 404 Problem Details 응답으로 변환한다.
+중앙 핸들러(src/api/errors/handlers.py)가 자동으로 404 Problem Details 응답으로 변환한다.
 """
 
 from typing import Any

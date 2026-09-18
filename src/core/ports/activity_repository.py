@@ -5,7 +5,7 @@ ActivityRepositoryPort — `ActivityService`가 실제로 호출하는 `Activity
 역할/범위: `src/api/services/activity_service.py`가 구체 클래스
 `src/infra/repositories/activity_repository.py`의 `ActivityRepository`를 직접 import하는 대신 이
 Protocol을 타입 힌트로 참조하게 해서, 서비스가 "MongoDB로 구현됐다"는 사실을 몰라도 되게 한다
-(sibling 프로젝트 GraphNode의 `core/ports/` 패턴을 팀 컨벤션으로 이식 — `docs/architecture.md` 참고).
+(의존성 역전 패턴 — `docs/architecture.md` 참고).
 
 **여기 선언된 메서드는 `ActivityService`가 실제로 호출하는 것만 담는다** — 짐작으로 일반화한
 메서드를 추가하지 않는다(`ActivityRepository`에는 이 목록에 없는 메서드도 더 있지만, 그건 정제

@@ -9,9 +9,9 @@ GET `/crawl-jobs/{job_id}`에서 조회한다. 작업 이력은 MongoDB(`crawl_j
 
 인증은 이번 라운드에 붙이지 않는다(요구사항 명시, 추후 별도 처리 예정) — 데모/내부용 엔드포인트다.
 
-`CrawlJobService.create_job()`이 던지는 `UnknownCrawlSourceError`(422)/`CrawlJobAlreadyRunningError`
+`CrawlJobService.create_job()`이 던지는 `UnknownSourceError`(422)/`CrawlJobAlreadyRunningError`
 (409), `get_job()`이 던지는 `CrawlJobNotFoundError`(404)는 모두 `AppError` 서브클래스라 여기서
-`try/except`로 잡지 않는다 — 중앙 핸들러(src/api/errors.py)가 자동으로 Problem Details 응답으로
+`try/except`로 잡지 않는다 — 중앙 핸들러(src/api/errors/handlers.py)가 자동으로 Problem Details 응답으로
 변환한다.
 """
 
@@ -33,12 +33,10 @@ def _to_read_model(doc: dict) -> CrawlJobRead:
 
 # 이 엔드포인트의 422는 두 가지 다른 원인으로 발생할 수 있지만, 둘 다 이제 같은 ProblemDetail
 # 바디 모양이다:
-#   (1) payload.source가 SOURCE_REGISTRY에 없는 값 -> UnknownCrawlSourceError(AppError 서브클래스,
+#   (1) payload.source가 등록된 collector source가 아님 -> UnknownSourceError(AppError 서브클래스,
 #       app_error_handler가 변환)
 #   (2) payload 자체가 CrawlJobCreate 스키마와 안 맞음(예: source가 문자열이 아님) -> FastAPI가
-#       던지는 RequestValidationError, validation_error_handler(src/api/errors.py)가 변환
-# (2026-09-18 이전에는 (2)가 FastAPI 기본 HTTPValidationError({"detail": [...]}) 모양을 그대로 내려줘
-# (1)과 바디 모양이 달랐다 — validation_error_handler 도입으로 통일됐다, logs/error-handling-and-logging.md 참고).
+#       던지는 RequestValidationError, validation_error_handler(src/api/errors/handlers.py)가 변환
 _TRIGGER_CRAWL_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "model": ProblemDetail,

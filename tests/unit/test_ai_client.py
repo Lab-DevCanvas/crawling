@@ -12,7 +12,8 @@ import anthropic
 import pytest
 from anthropic.types import TextBlock, ToolUseBlock
 
-from src.core.services.ai_client import RefinementAIClient, RefinementAIError
+from src.core.services.ai_client import RefinementAIClient
+from src.shared.errors.refinement import RefinementAIError
 
 
 def _fake_tool_use_response(*, tool_input: dict, model: str = "claude-haiku-4-5-20251001", stop_reason: str = "tool_use"):

@@ -4,7 +4,7 @@
 역할/범위: 에러 응답 바디는 항상 `ProblemDetail`(`src/api/schemas/errors.py`) 모양이므로, 도메인별
 응답 문서화 모듈(`src/api/responses/<router>.py`)은 상태코드와 설명 문자열만 정하면 된다. 이 모듈은
 그 반복 구조(`{status: {"model": ProblemDetail, "description": ...}}`)를 한 곳에서 만든다. 실제 에러
-응답 변환은 여기서 하지 않는다 — `AppError` 계층과 중앙 예외 핸들러(`src/api/errors.py`)가 담당하고,
+응답 변환은 여기서 하지 않는다 — `AppError` 계층(`src/shared/errors/`)과 중앙 예외 핸들러(`src/api/errors/handlers.py`)가 담당하고,
 이 모듈은 openapi.json에 남는 응답 계약 메타데이터만 만든다.
 
 여러 dict를 한 엔드포인트에 붙일 때는 `{**A, **B}`로 합친다(같은 상태코드가 겹치면 뒤쪽이 이긴다).

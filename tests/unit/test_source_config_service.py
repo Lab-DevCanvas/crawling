@@ -1,18 +1,18 @@
 """
 SourceConfigService(src/api/services/source_config_service.py) 최소 테스트.
 
-역할/범위: REQ-F-001 처리 규칙(collection_type 검증, "policy_status가 APPROVED가 아니면
+역할/범위: 소스 운영 규칙(collection_type 검증, "policy_status가 APPROVED가 아니면
 enabled=true로 못 바꾼다")이 서비스 계층에서 실제로 지켜지는지 확인한다.
 """
 
 import mongomock
 import pytest
 
-from src.api.services.source_config_service import (
+from src.api.services.source_config_service import SourceConfigService
+from src.shared.errors.source_config import (
     InvalidCollectionTypeError,
     PolicyNotApprovedError,
     SourceConfigNotFoundError,
-    SourceConfigService,
 )
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 

@@ -78,7 +78,7 @@ def test_trigger_duplicate_source_returns_409(client, monkeypatch):
     monkeypatch해 "생성 직후 아직 pending" 상태를 직접 흉내낸다(서비스 레벨 상세 검증은
     tests/unit/test_crawl_job_service.py 참고, 이 테스트는 라우터의 409 변환만 확인)."""
     import src.api.services.crawl_job_service as crawl_job_service_module
-    from src.api.services.crawl_job_service import CrawlJobAlreadyRunningError
+    from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError
 
     def _reject(self, source):
         raise CrawlJobAlreadyRunningError(source or "all", "000000000000000000000000")
@@ -87,8 +87,7 @@ def test_trigger_duplicate_source_returns_409(client, monkeypatch):
 
     res = client.post("/crawl-jobs", json={"source": "linkareer"})
     assert res.status_code == 409
-    # 리뷰 지적사항: AppError 중앙화 과정에서 빠졌던 실행 가능한 안내("완료 후 다시 시도하라")를
-    # 예외 자체의 detail에 복원했다(git history: commit 9069544의 원래 HTTPException.detail 문구).
+    # 예외 detail은 상태만 알리지 않고 다음 행동("완료 후 다시 시도하라")까지 담는다.
     assert "완료 후 다시 시도하라" in res.json()["detail"]
 
 
