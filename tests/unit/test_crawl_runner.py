@@ -1,5 +1,5 @@
 """
-src/common/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 호출 없이 `build_collectors()`를
+src/core/services/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 호출 없이 `build_collectors()`를
 가짜 collector 맵으로 monkeypatch해 run_source()/run_all()의 오케스트레이션(적재 + 실패 격리)만
 검증한다.
 """
@@ -7,7 +7,7 @@ src/common/crawl_runner.py 최소 테스트 — 실제 collector 네트워크 �
 import mongomock
 import pytest
 
-from src.common import crawl_runner
+from src.core.services import crawl_runner
 
 
 class _FakeCollector:

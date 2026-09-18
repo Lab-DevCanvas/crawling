@@ -23,3 +23,12 @@ GraphNode(Node/TS)의 `core/ports/` 레이어링을 팀 컨벤션으로 이식�
 
 `pytest -q` 397개 전부 통과(테스트 추가 없음 — 순수 타입 힌트 변경이라 기존 테스트가 이미 이
 계약을 충분히 검증), `mypy src/` 107개 소스 파일 전부 통과(에러 0건).
+
+## 2026-09-18 — `core/services/` 범위 확장 반영 (잔여 `src/common/` 해체)
+
+`crawl_runner.py`(수집 오케스트레이션)와 `normalize.py`(공통 스키마 정규화)가 `src/core/services/`로
+옮겨지면서(상세는 `logs/migration.md` 같은 날짜 절) GraphNode 번역표의 `core/services/` 행에 두 모듈을
+추가했다. 또 GraphNode 원형은 "core/services는 인프라를 import하지 않는다"이지만, 이 저장소의
+`crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의
+구체 클래스를 직접 import한다는 예외를 같은 행에 명시했다(기존 "scripts는 Port를 거치지 않는다" 절과
+같은 판단 기준).

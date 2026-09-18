@@ -63,3 +63,10 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 `source_configs.py`는 아직 옮기지 않았다(본문 "규칙" 절 참고). 이 규칙은 아직 CI로 검사하지 않는다.
 `docs/error-handling-and-logging.md`와 `docs/sdk.md`의 예시 코드/참조도 새 위치(`NOT_FOUND_RESPONSE`,
 `to_activity_read()`)로 함께 고쳤다.
+
+## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
+
+`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
+`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
+이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
+동작 자체는 바뀌지 않았다.

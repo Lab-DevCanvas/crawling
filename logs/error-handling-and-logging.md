@@ -157,3 +157,10 @@ Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 
 `src/api/responses/`로 옮겨져(`logs/layer-responsibilities.md` 같은 날짜 항목), 본문 예시 코드의
 `_NOT_FOUND_RESPONSE`/`_to_read_model()`을 `NOT_FOUND_RESPONSE`/`to_activity_read()`로 고쳤다. 에러
 처리 계약 자체는 변경 없음.
+
+## 2026-09-18 — 계층 경계 예외 설명의 위치 갱신 (잔여 `src/common/` 해체)
+
+"`src/common/`의 예외는 `AppError`를 상속하지 않는다" 단락을 `src/core/services/` 기준으로 고쳐 썼다 —
+`crawl_runner.py`가 `src/core/services/`로 옮겨졌기 때문(상세는 `logs/migration.md` 같은 날짜 절).
+규칙 자체(`UnknownSourceError`는 bare `Exception`, API 계층은 `UnknownCrawlSourceError`를 별도 정의)는
+그대로다.

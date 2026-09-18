@@ -24,7 +24,7 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
 main.py의 기존 RETRY_COUNT/RETRY_DELAY 관례를 그대로 재사용). 재시도를 모두 소진하면 마지막 예외를
 그대로 raise한다(swallow하지 않음 — docs/coding-standards.md §4 원칙 유지, 호출부가 최종 처리).
 
-저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/common/crawl_runner.py)를 통해
+저장: run()이 fetch → transform 뒤 `store_collector_result()`(src/core/services/crawl_runner.py)를 통해
 MongoDB(raw_<source> + common_activities)에 적재하는 것이 유일한 정식 저장 경로다. 그 외에 로컬
 디버깅용으로 `res/results_YYYY-MM-DD.json`(`{"date", "count", "items"}` 형태, 같은 디렉터리에 여러
 collector가 있으면 `result_namespace`로 `res/<namespace>/...`에 분리 저장 가능)을 남길 수 있는
@@ -103,7 +103,7 @@ class BaseCollector(ABC):
 
         mode="today"(기본) → fetch_today() 호출, mode="all" → fetch_all() 호출.
         재시도를 모두 소진하면 마지막 예외를 raise한다(호출부가 잡아서 처리).
-        정식 MongoDB 저장은 여기가 아니라 호출부(`src/common/crawl_runner.py`의
+        정식 MongoDB 저장은 여기가 아니라 호출부(`src/core/services/crawl_runner.py`의
         `store_collector_result()`)의 몫이다 — run()은 반환된 items를 넘겨줄 뿐이다.
         """
         if mode not in ("today", "all"):

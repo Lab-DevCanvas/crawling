@@ -13,7 +13,7 @@ collector(`src/collectors/`)는 "수집"만 하고 MongoDB를 모른다(`docs/co
 API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibilities.md`). 정제
 파이프라인은 이미 저장된 raw/common 문서를 다시 읽어 AI로 가공하는 배치성 로직이라 어느 쪽에도
 속하지 않는다 — repository와 마찬가지로 API 서버·`scripts/` 양쪽에서 재사용해야 하므로
-`src/common/`에 둔다.
+`src/core/services/`에 둔다.
 
 ## `text_extraction.py` — REQ-F-007
 
@@ -102,7 +102,7 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
   무엇인지는 내용을 읽어야 안다. `contest`/`activity`/`job`은 8종 목록에 이미 있는 이름이라
   재수집 시점 기본값으로 그대로 쓰지만, 정확한 세부 카테고리는 이 모듈의 AI 분류가 한 번 더
   정확하게 잡아준다.
-- `src/common/normalize.py`의 `bokjiro`/`youthcenter` 수집 시점 기본값은 더 이상
+- `src/core/services/normalize.py`의 `bokjiro`/`youthcenter` 수집 시점 기본값은 더 이상
   `"government-policy"`(8종 목록에 없음)가 아니라 `"youth-policy"`다 — 재분류 배치가 실제
   내용을 보고 다시 채우기 전까지의 잠정값이다.
 - `category`는 `structured_extraction.py`의 `status`와 같은 이유로 evidence를 요구하지 않는다

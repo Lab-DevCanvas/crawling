@@ -6,7 +6,7 @@ CrawlJobService — `/crawl-jobs` 수동 크롤링 트리거 API의 비즈니스
 보낸 뒤 실행된다 — 오래 걸리는 크롤링이 HTTP 응답을 막지 않게 하기 위함(요구사항).
 
 이 서비스는 `db: Database`를 직접 들고 있다는 점에서 다른 서비스(ActivityService 등)와 다르다 —
-`src/common/crawl_runner.py`가 실행 시점에야 알 수 있는 소스별로 RawRepository/ActivityRepository를
+`src/core/services/crawl_runner.py`가 실행 시점에야 알 수 있는 소스별로 RawRepository/ActivityRepository를
 동적으로 만들기 때문에, 이 서비스가 그 함수들에 db 핸들을 그대로 전달하는 얇은 오케스트레이션
 역할만 한다(직접 pymongo 쿼리를 작성하지 않으므로 레이어 분리 원칙은 유지된다 —
 docs/layer-responsibilities.md 참고). 인증은 이번 라운드에 붙이지 않는다(요구사항, 추후 별도 처리).
@@ -15,7 +15,7 @@ docs/layer-responsibilities.md 참고). 인증은 이번 라운드에 붙이지 
 from pymongo.database import Database
 
 from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
-from src.common.crawl_runner import build_collectors, run_all, run_source
+from src.core.services.crawl_runner import build_collectors, run_all, run_source
 from src.core.ports.crawl_job_repository import CrawlJobRepositoryPort
 
 ALL_SOURCES_TARGET = "all"
@@ -47,8 +47,8 @@ class CrawlJobAlreadyRunningError(ConflictError):
 class UnknownCrawlSourceError(UnprocessableEntityError):
     """`create_job()`에 등록되지 않은 source명이 들어왔을 때(중앙 핸들러가 422로 변환).
 
-    `src/common/crawl_runner.py`의 `UnknownSourceError`(같은 상황에서 `run_source()`가 던지는 예외)를
-    그대로 상속하지 않는다 — `src/common/`은 `scripts/run_collectors.py`가 API 서버 없이 단독
+    `src/core/services/crawl_runner.py`의 `UnknownSourceError`(같은 상황에서 `run_source()`가 던지는 예외)를
+    그대로 상속하지 않는다 — `crawl_runner`는 `scripts/run_collectors.py`가 API 서버 없이 단독
     실행하는 공유 모듈이라 `src/api`(따라서 `AppError`)를 몰라야 한다(docs/layer-responsibilities.md
     "repository는 전부 src/infra/repositories/에 둔다" 절과 같은 판단 기준). 그래서 API 계층
     전용으로 이 클래스를 별도로 두고, `create_job()`이 여기서 직접 던진다(공통 계층의

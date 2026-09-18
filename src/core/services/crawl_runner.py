@@ -7,9 +7,10 @@ run_collectors.py`는 이 파일의 함수를 호출해 콘솔 출력만 담당�
 `src/api/services/crawl_job_service.py`는 같은 함수를 백그라운드 작업(BackgroundTasks)에서
 호출한다(docs/collector-integration.md "수동 크롤링 트리거" 절 참고).
 
-`src/api/`가 아니라 `src/common/`에 두는 이유: `scripts/run_collectors.py`가 API 서버 없이 단독
-실행되므로, API 전용 모듈(`src/api/`)을 import하면 계층 경계가 흐려진다(mongodb-schema.md
-"RawRepository / ActivityRepository" 절과 동일한 판단 기준).
+`src/api/`가 아니라 `src/core/services/`에 두는 이유: `scripts/run_collectors.py`가 API 서버 없이
+단독 실행되므로, API 전용 모듈(`src/api/`)을 import하면 계층 경계가 흐려진다(mongodb-schema.md
+"RawRepository / ActivityRepository" 절과 동일한 판단 기준). 이 모듈은 `src/api`를 import하지 않고,
+`src/infra/repositories/`의 구체 repository와 `src/core/services/normalize.py`만 사용한다.
 
 실패 처리: `run_source()`(단일 소스)는 collector 실패 시 예외를 그대로 던진다(호출부가 처리 —
 `docs/coding-standards.md` §4 원칙). `run_all()`(전체 소스)은 기존 `scripts/run_collectors.py`와
@@ -20,7 +21,7 @@ import os
 
 from pymongo.database import Database
 
-from src.common.normalize import normalize_item
+from src.core.services.normalize import normalize_item
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
@@ -67,7 +68,7 @@ def build_collectors() -> dict[str, object]:
         AllconCollector(),
         CampuspickCollector(),
         DataGoKrCollector(),
-        # 대외활동(공모전 제외) — common_activities에 category="activity"로 정규화 매핑됨(src/common/normalize.py).
+        # 대외활동(공모전 제외) — common_activities에 category="activity"로 정규화 매핑됨(src/core/services/normalize.py).
         LinkareerActivityCollector(),
         CampuspickActivityCollector(),
         AllforyoungCollector(),

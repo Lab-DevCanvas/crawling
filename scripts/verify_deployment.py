@@ -91,7 +91,7 @@ def check_storage_duplicates(db) -> None:
     # 정보성 — SOURCE_REGISTRY에 등록된 소스인데 raw_<source> 컬렉션이 아예 없으면(오타/마이그레이션
     # 누락 가능성) 로그로만 알려준다. 이름 패턴만으로 스캔하면 이런 누락은 조용히 지나칠 수 있다.
     try:
-        from src.common.source_registry import SOURCE_REGISTRY
+        from src.collectors.registry import SOURCE_REGISTRY
 
         expected = {f"raw_{source}" for source in SOURCE_REGISTRY}
         missing = sorted(expected - set(raw_collections))

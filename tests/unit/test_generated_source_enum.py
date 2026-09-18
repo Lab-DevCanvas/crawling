@@ -7,7 +7,7 @@ Enum이 안고 있던 "레지스트리와 따로 논다" 드리프트를 막는 
 """
 
 from src.shared.generated.raw_source_enum import RawSource
-from src.common.source_registry import SOURCE_REGISTRY
+from src.collectors.registry import SOURCE_REGISTRY
 
 
 def test_generated_enum_matches_source_registry():

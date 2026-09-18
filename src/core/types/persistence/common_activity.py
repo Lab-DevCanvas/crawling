@@ -2,7 +2,7 @@
 CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소스 통합 스키마).
 
 역할/범위: `src/core/types/persistence/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는 것과 같은
-목적으로, 11개 소스가 정규화(`src/common/normalize.py`)를 거쳐 공통으로 저장되는 `common_activities`
+목적으로, 11개 소스가 정규화(`src/core/services/normalize.py`)를 거쳐 공통으로 저장되는 `common_activities`
 문서 구조를 타입으로 명시한다. raw DTO와 달리 소스가 여러 개여도 스키마는 하나뿐이므로(모든 소스가
 같은 필드 집합으로 수렴하는 것이 정규화의 목적) 파일도 하나다.
 
@@ -15,7 +15,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 `f"{source}:{source_native_id}"` 형태의 파생 문자열이다 — Mongo `_id`(ObjectId, API 응답의
 `id`)와 별개로, 소스에 무관하게 항상 같은 값으로 재현되는 단일 식별자가 필요해 추가했다
-(`normalize_item()`이 정규화 직후 채운다, `src/common/normalize.py` 참고). `_id`는 재수집해도
+(`normalize_item()`이 정규화 직후 채운다, `src/core/services/normalize.py` 참고). `_id`는 재수집해도
 바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
 원본 ID라면 DB를 새로 만들어도 항상 동일하다.
 
@@ -27,7 +27,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
 "`merged_into`/`merge_confidence`/`merged_at`" 절, `mongodb-schema.md` "교차 출처 병합" 절
-참고). 기존 11개 소스의 정규화 함수(`src/common/normalize.py`)는 수집 시점에는 이 필드를
+참고). 기존 11개 소스의 정규화 함수(`src/core/services/normalize.py`)는 수집 시점에는 이 필드를
 채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
 리스트(`[]`)다.
 

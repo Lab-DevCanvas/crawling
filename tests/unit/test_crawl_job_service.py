@@ -7,7 +7,7 @@ TestClient가 BackgroundTasks를 요청-응답 사이클 안에서 동기 실행
 시점에 이미 job이 "completed"로 넘어가 있다 — "아직 pending/running인 job"을 재현하려면 이렇게
 execute_job()을 호출하지 않고 create_job()만 두 번 호출하는 서비스 레벨 테스트가 필요하다.
 
-`UnknownCrawlSourceError`는 API 계층 전용 예외다(src/common/crawl_runner.py의 `UnknownSourceError`를
+`UnknownCrawlSourceError`는 API 계층 전용 예외다(src/core/services/crawl_runner.py의 `UnknownSourceError`를
 그대로 상속하지 않는 이유는 `src/api/services/crawl_job_service.py` 모듈 docstring 참고) — 이
 파일은 `src.api.services.crawl_job_service`에서 직접 import한다.
 """

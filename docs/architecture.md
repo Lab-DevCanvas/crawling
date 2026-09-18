@@ -26,7 +26,7 @@ shared/          횡단 관심사: 에러, 로거, 코드젠 산출물
 
 | GraphNode | 이 저장소 |
 |---|---|
-| `core/services/` | `src/core/services/`(2단계 정제 파이프라인의 도메인 로직) |
+| `core/services/` | `src/core/services/`(수집 오케스트레이션 `crawl_runner.py`, 공통 스키마 정규화 `normalize.py`, 2단계 정제 파이프라인의 도메인 로직) — 단, `crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의 구체 클래스를 직접 import한다(아래 "scripts는 Port를 거치지 않는다" 참고) |
 | `core/ports/` | `src/core/ports/`(repository 추상 인터페이스) |
 | `core/types/persistence/` | `src/core/types/persistence/`(MongoDB 문서 구조 dataclass) |
 | `infra/repositories/` | `src/infra/repositories/`(MongoDB 구체 구현) |
@@ -105,7 +105,7 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
 | `MetricsRepositoryPort` | `src/core/ports/metrics_repository.py` | `MetricsService` |
 
 **`SourceConfigRepositoryPort`에 `is_enabled()`를 넣지 않은 이유**: `SourceConfigService`가 아니라
-`src/common/crawl_runner.py`(scripts 경유로 API 서버 없이도 단독 실행되는 오케스트레이션 로직)가
+`src/core/services/crawl_runner.py`(scripts 경유로 API 서버 없이도 단독 실행되는 오케스트레이션 로직)가
 `SourceConfigRepository`를 직접 생성해 이 메서드를 호출한다 — 서비스 계층을 거치지 않는 경로라
 서비스용 Port 계약에 넣지 않았다.
 
@@ -113,7 +113,7 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
 
 `scripts/run_collectors.py`, `scripts/run_refinement.py`, `scripts/reindex_search.py`,
 `scripts/gen_openapi_spec.py`는 모두 FastAPI `Depends()` 체인 밖에서 API 서버 없이 단독 실행되는
-CLI 엔트리포인트다 — `src/infra/repositories/*`(또는 `src/common/crawl_runner.py`/
+CLI 엔트리포인트다 — `src/infra/repositories/*`(또는 `src/core/services/crawl_runner.py`/
 `src/core/services/refinement_runner.py`)의 구체 클래스/함수를 직접 import해서 쓰고, 이 흐름은
 이번 작업으로 전혀 바뀌지 않았다.
 
