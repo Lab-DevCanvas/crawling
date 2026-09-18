@@ -126,7 +126,13 @@ def test_normalize_item_fills_opportunity_id_from_source_and_native_id():
     채우는지 확인한다 — 11개 정규화 함수 각각이 아니라 normalize_item() 한 곳에서만 처리하므로
     아무 소스로나 대표 검증한다(logs/opportunity-collector.md 참고,
     logs/opportunity-collector.md 참고)."""
-    raw = {"source_job_id": "42", "title": "t", "company": "c", "start_date": None, "deadline": None}
+    raw = {
+        "source_job_id": "42",
+        "title": "t",
+        "company": "c",
+        "start_date": None,
+        "deadline": None,
+    }
     result = normalize_item("saramin", raw)
     assert result["opportunity_id"] == "saramin:42"
 
@@ -135,7 +141,12 @@ def test_bokjiro_and_youthcenter_default_to_youth_policy_not_government_policy()
     """카테고리 회귀 테스트 — "government-policy"는 CATEGORY_CHOICES에 없는 값이라
     더 이상 쓰면 안 된다. 수집 시점 기본값은 "youth-policy"이고, 실제 세부 카테고리는
     src/core/services/categorization.py의 AI 재분류 배치가 나중에 정확히 채운다."""
-    bokjiro_raw = {"service_id": "1", "title": "t", "target_detail": None, "selection_criteria": None}
+    bokjiro_raw = {
+        "service_id": "1",
+        "title": "t",
+        "target_detail": None,
+        "selection_criteria": None,
+    }
     youthcenter_raw = {"policy_id": "1", "title": "t", "description": None, "support_content": None}
 
     assert normalize_item("bokjiro", bokjiro_raw)["category"] == "youth-policy"

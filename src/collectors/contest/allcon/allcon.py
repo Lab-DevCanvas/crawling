@@ -105,7 +105,9 @@ class AllconCollector(BaseCollector):
         # all-con.co.kr는 서버가 중간(intermediate) 인증서를 전송하지 않아 기본 인증서 검증이 실패한다
         # (브라우저/curl은 AIA로 보완하지만 httpx/OpenSSL은 안 함 — 서버 측 TLS 설정 문제, 우리 코드 문제 아님).
         # 다른 정부기관 사이트와 달리 이 한 곳만 검증을 끈다.
-        resp = collector_http.post(AJAX_URL, source=self.source, data=payload, headers=HEADERS, verify=False)
+        resp = collector_http.post(
+            AJAX_URL, source=self.source, data=payload, headers=HEADERS, verify=False
+        )
         resp.raise_for_status()
         return resp.text
 
@@ -138,7 +140,9 @@ class AllconCollector(BaseCollector):
 
     def _fetch_detail_raw(self, contest_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=contest_id)
-        resp = collector_http.get(url, source=self.source, headers=HEADERS, verify=False, follow_redirects=True)
+        resp = collector_http.get(
+            url, source=self.source, headers=HEADERS, verify=False, follow_redirects=True
+        )
         resp.raise_for_status()
         return resp.text
 
@@ -151,7 +155,7 @@ class AllconCollector(BaseCollector):
             # get_attribute_list()는 class처럼 다중값 속성이든 아니든 항상 list[str]로 반환한다
             # (th.get("class", ...)는 반환 타입이 str|list|None으로 갈려 인덱싱이 안전하지 않음).
             class_names = th.get_attribute_list("class") or ["title_"]
-            key = class_names[0][len("title_"):]
+            key = class_names[0][len("title_") :]
             td = th.find_next_sibling("td")
             if td is not None:
                 fields[key] = td.get_text(strip=True)

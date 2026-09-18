@@ -35,7 +35,11 @@ class MetricsRepository:
             {"$match": {field: {"$ne": None}}},
             {"$group": {"_id": f"${field}", "count": {"$sum": 1}}},
         ]
-        return {doc["_id"]: doc["count"] for doc in self._collection.aggregate(pipeline) if doc["_id"] is not None}
+        return {
+            doc["_id"]: doc["count"]
+            for doc in self._collection.aggregate(pipeline)
+            if doc["_id"] is not None
+        }
 
     def refinement_coverage(self) -> dict[str, int]:
         """AI 정제 진행률 — `refinement_confidence`가 채워졌는지(정제 완료 여부) 기준."""

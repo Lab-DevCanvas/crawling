@@ -99,7 +99,7 @@ def _render_model(source: str, dto: type) -> str:
     lines = [
         f"class {_class_name(source)}(BaseModel):\n",
         f'    """`raw_{source}` 문서 1건의 응답 타입 — {dto.__name__}'
-        f"(src/core/types/persistence/raw/{source}.py) 미러.\"\"\"\n",
+        f'(src/core/types/persistence/raw/{source}.py) 미러."""\n',
         "\n",
     ]
     for field in dataclass_fields(dto):

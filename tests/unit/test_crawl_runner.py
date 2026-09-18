@@ -13,7 +13,9 @@ from src.shared.errors.crawl import UnknownSourceError
 
 
 class _FakeCollector:
-    def __init__(self, source: str, items: list[dict] | None = None, error: Exception | None = None):
+    def __init__(
+        self, source: str, items: list[dict] | None = None, error: Exception | None = None
+    ):
         self.source = source
         self._items = items or []
         self._error = error
@@ -72,7 +74,9 @@ def test_run_source_propagates_collector_failure(db, monkeypatch):
 def test_run_all_isolates_failures_per_source(db, monkeypatch):
     ok = _FakeCollector("linkareer", items=[_sample_item("1")])
     broken = _FakeCollector("allcon", error=RuntimeError("network down"))
-    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken})
+    monkeypatch.setattr(
+        crawl_runner, "build_collectors", lambda: {"linkareer": ok, "allcon": broken}
+    )
 
     summary = crawl_runner.run_all(MongoCrawlStorage(db))
 

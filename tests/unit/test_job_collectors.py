@@ -21,6 +21,7 @@ from src.collectors.job.saramin import parser as saramin_parser
 
 # ── 사람인 파싱 헬퍼 ──────────────────────────────────────────────
 
+
 def test_saramin_fmt_date_converts_yyyymmdd():
     assert saramin_parser.fmt_date("20260913") == "2026-09-13"
 
@@ -47,6 +48,7 @@ def test_saramin_build_detail_url():
 
 # ── 잡코리아 파싱 헬퍼 ─────────────────────────────────────────────
 
+
 def test_jobkorea_parse_date():
     assert jobkorea_parser.parse_date("2026.08.13(목)") == "2026-08-13"
 
@@ -61,13 +63,21 @@ def test_jobkorea_extract_job_id():
 
 
 def test_jobkorea_extract_region_stops_before_road_name():
-    assert jobkorea_parser.extract_region("경기 과천시 과천대로7다길 52 (갈현동) 광동과천타워") == "경기 과천시"
+    assert (
+        jobkorea_parser.extract_region("경기 과천시 과천대로7다길 52 (갈현동) 광동과천타워")
+        == "경기 과천시"
+    )
 
 
 # ── BaseCollector 계약 (SaraminCollector / JobkoreaCollector) ────
 
+
 def test_saramin_collector_source_and_fetch(monkeypatch, tmp_path):
-    monkeypatch.setattr(saramin_collector, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
+    monkeypatch.setattr(
+        saramin_collector,
+        "crawl_saramin",
+        lambda target_date: [{"source": "saramin", "title": "t"}],
+    )
     collector = SaraminCollector()
     assert collector.source == "saramin"
     assert collector.fetch_today() == [{"source": "saramin", "title": "t"}]
@@ -78,7 +88,11 @@ def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
     """COLLECTOR_SAVE_LOCAL_JSON=1로 켰을 때 result_namespace가 저장 경로에 반영되는지 확인한다
     (기본값에서의 저장 여부 자체는 tests/unit/test_base_collector.py가 전담)."""
     monkeypatch.setenv("COLLECTOR_SAVE_LOCAL_JSON", "1")
-    monkeypatch.setattr(saramin_collector, "crawl_saramin", lambda target_date: [{"source": "saramin", "title": "t"}])
+    monkeypatch.setattr(
+        saramin_collector,
+        "crawl_saramin",
+        lambda target_date: [{"source": "saramin", "title": "t"}],
+    )
     collector = SaraminCollector()
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
     items = collector.run(mode="today")

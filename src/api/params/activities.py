@@ -90,6 +90,8 @@ SearchIncludeUnpublishedQuery = Annotated[
     Query(description="기본값 False는 PUBLISHED만 노출한다. True(미게시 문서 포함)는 관리자 전용."),
 ]
 
-CursorQuery = Annotated[str | None, Query(description="이전 응답의 next_cursor 값. 없으면 첫 페이지.")]
+CursorQuery = Annotated[
+    str | None, Query(description="이전 응답의 next_cursor 값. 없으면 첫 페이지.")
+]
 
 LimitQuery = Annotated[int, Query(ge=1, le=100)]

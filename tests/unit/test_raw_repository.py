@@ -62,7 +62,9 @@ def test_find_many_typed_returns_registered_dataclass(db):
     """RAW_DTO_MAP에 등록된 소스는 find_many_typed()가 dict가 아니라 실제 dataclass 인스턴스를
     반환해야 한다 — 이게 "코드/타입만 보고 raw 구조를 알 수 있다"는 요구사항의 핵심 검증 지점."""
     repo = RawRepository(db, "bokjiro")
-    repo.upsert_one({"service_id": "WLF001", "title": "아이돌봄서비스", "department": "성평등가족부"})
+    repo.upsert_one(
+        {"service_id": "WLF001", "title": "아이돌봄서비스", "department": "성평등가족부"}
+    )
 
     items, total = repo.find_many_typed()
     assert total == 1

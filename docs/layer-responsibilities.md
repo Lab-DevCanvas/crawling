@@ -31,10 +31,12 @@ HTTP 요청
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
     return ActivityRepository(db)
 
+
 def get_activity_service(
     repository: ActivityRepository = Depends(get_activity_repository),
 ) -> ActivityService:
     return ActivityService(repository)
+
 
 # src/api/services/activity_service.py — 서비스 자신은 Port(추상 인터페이스)만 안다
 class ActivityService:

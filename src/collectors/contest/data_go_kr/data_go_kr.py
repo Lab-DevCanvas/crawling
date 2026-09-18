@@ -44,7 +44,6 @@
 }
 """
 
-
 from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
@@ -68,7 +67,9 @@ class DataGoKrCollector(BaseCollector):
         soup = BeautifulSoup(html, "html.parser")
         cards = soup.find_all("div", class_="item")
         if not cards:
-            raise RuntimeError("공공데이터포털 공모전 카드(.item)를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                "공공데이터포털 공모전 카드(.item)를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         items = []
         for card in cards:
@@ -83,10 +84,14 @@ class DataGoKrCollector(BaseCollector):
 
             host_strong = host_el.find("strong") if host_el else None
             host = host_strong.get_text(strip=True) if host_strong else None
-            recruit_period = date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
+            recruit_period = (
+                date_el.get_text(strip=True).replace("모집기간", "").strip() if date_el else None
+            )
 
             start, end = parse_period_range_text(recruit_period)
-            period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=recruit_period)
+            period = judge_period(
+                start=start, end=end, today=today_kst(), raw_period_text=recruit_period
+            )
 
             href = title_el.get("href") if title_el else None
 

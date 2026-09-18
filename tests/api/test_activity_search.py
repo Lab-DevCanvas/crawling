@@ -44,7 +44,15 @@ def test_search_response_shape_matches_contract(client):
     item = body["items"][0]
     # SearchResult가 OpportunityDetail과 동일한 정규화 필드 집합(ActivityRead)을 쓴다 — 최소한 아래
     # 핵심 필드는 항상 있어야 한다(검색 결과에서 바로 카드 UI를 그릴 수 있어야 하므로).
-    for field in ("id", "opportunity_id", "title", "source", "category", "period_status", "last_seen_at"):
+    for field in (
+        "id",
+        "opportunity_id",
+        "title",
+        "source",
+        "category",
+        "period_status",
+        "last_seen_at",
+    ):
         assert field in item
 
 
@@ -76,7 +84,9 @@ def test_search_excludes_review_required_hidden_and_deleted_by_default(client, f
 
 
 def test_search_by_keyword_filters_title(client):
-    client.put("/activities", json=_activity(source_native_id="1", title="2026 인공지능 아이디어 공모전"))
+    client.put(
+        "/activities", json=_activity(source_native_id="1", title="2026 인공지능 아이디어 공모전")
+    )
     client.put("/activities", json=_activity(source_native_id="2", title="지역 청년 요리 대회"))
 
     res = client.get("/activities/search", params={"query": "인공지능"})
@@ -88,9 +98,13 @@ def test_search_by_keyword_filters_title(client):
 
 def test_search_by_category_and_region(client, fake_db):
     client.put("/activities", json=_activity(source_native_id="1", category="contest"))
-    fake_db["common_activities"].update_one({"source_native_id": "1"}, {"$set": {"regions": ["SEOUL"]}})
+    fake_db["common_activities"].update_one(
+        {"source_native_id": "1"}, {"$set": {"regions": ["SEOUL"]}}
+    )
     client.put("/activities", json=_activity(source_native_id="2", category="job"))
-    fake_db["common_activities"].update_one({"source_native_id": "2"}, {"$set": {"regions": ["BUSAN"]}})
+    fake_db["common_activities"].update_one(
+        {"source_native_id": "2"}, {"$set": {"regions": ["BUSAN"]}}
+    )
 
     res = client.get("/activities/search", params={"category": "contest", "region": "SEOUL"})
 
@@ -127,7 +141,13 @@ def test_search_by_eligibility_field_filters_structured_condition_type(client, f
                     "groups": [
                         {
                             "conditions": [
-                                {"field": "age", "operator": "BETWEEN", "value": [19, 39], "negate": False, "evidence": "만 19~39세"}
+                                {
+                                    "field": "age",
+                                    "operator": "BETWEEN",
+                                    "value": [19, 39],
+                                    "negate": False,
+                                    "evidence": "만 19~39세",
+                                }
                             ]
                         }
                     ],
@@ -162,7 +182,12 @@ def test_detail_endpoint_returns_source_last_seen_and_evidence(client, fake_db):
         {
             "$set": {
                 "organization": {"name": "OO재단", "evidence": "주관: OO재단"},
-                "application": {"start_date": "2026-09-01", "deadline": "2026-12-31", "url": "https://apply.example", "evidence": "지원 기간: 2026-09-01~12-31"},
+                "application": {
+                    "start_date": "2026-09-01",
+                    "deadline": "2026-12-31",
+                    "url": "https://apply.example",
+                    "evidence": "지원 기간: 2026-09-01~12-31",
+                },
             }
         },
     )
@@ -227,10 +252,14 @@ def test_cursor_pagination_survives_inserts_between_page_fetches(client):
     # 순회 도중 새 문서 삽입(예: 다른 사용자가 방금 새 공고를 올린 상황) — 페이지1을 이미 받은 뒤.
     client.put("/activities", json=_activity(source_native_id="inserted-during-traversal"))
 
-    page2 = client.get("/activities/search", params={"limit": 2, "cursor": page1["next_cursor"]}).json()
+    page2 = client.get(
+        "/activities/search", params={"limit": 2, "cursor": page1["next_cursor"]}
+    ).json()
     seen_ids.extend(item["id"] for item in page2["items"])
 
-    page3 = client.get("/activities/search", params={"limit": 2, "cursor": page2["next_cursor"]}).json()
+    page3 = client.get(
+        "/activities/search", params={"limit": 2, "cursor": page2["next_cursor"]}
+    ).json()
     seen_ids.extend(item["id"] for item in page3["items"])
 
     # 남은 페이지까지 마저 순회

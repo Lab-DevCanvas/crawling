@@ -57,7 +57,9 @@ class RawRepository:
             return str(item[field])
         # 고유 ID 필드가 없거나(SOURCE_REGISTRY에 None으로 등록) 값이 비어 있는 경우의 폴백
         # (data_go_kr처럼 사이트가 안정적인 ID를 안 주는 경우 — docs/mongodb-schema.md 참고).
-        return hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode()).hexdigest()[:16]
+        return hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode()).hexdigest()[
+            :16
+        ]
 
     @staticmethod
     def _content_hash(item: dict) -> str:
@@ -142,7 +144,9 @@ class RawRepository:
         except DuplicateKeyError:
             return False
 
-    def _claim_version_transition(self, item: dict, existing: dict, native_id: str, content_hash: str) -> bool:
+    def _claim_version_transition(
+        self, item: dict, existing: dict, native_id: str, content_hash: str
+    ) -> bool:
         """내용이 바뀐 것으로 보이는 `existing`을 다음 버전으로 교체하는 시도 — `_id`와
         `content_hash`가 우리가 방금 읽은 값 그대로일 때만 성공한다(낙관적 동시성 제어). 다른
         프로세스가 그 사이 먼저 갱신했으면 이 조건이 더 이상 안 맞아 매치 0건으로 실패하고,
@@ -181,7 +185,9 @@ class RawRepository:
     def find_versions_by_native_id(self, native_id: str) -> list[dict]:
         """`native_id` 하나의 과거(교체된) 버전 전체를 오래된 순으로 반환한다 — 현재 최신 버전은
         여기 없다(`find_by_native_id()`로 따로 조회, 위 `_archive_version()` 설계 참고)."""
-        return list(self._versions_collection.find({"source_native_id": native_id}).sort("version", 1))
+        return list(
+            self._versions_collection.find({"source_native_id": native_id}).sort("version", 1)
+        )
 
     def list_versions(self, native_id: str) -> list[dict]:
         """`find_versions_by_native_id()`의 얇은 별칭 — 롤백 API가 "버전 이력 목록"이라는
@@ -195,7 +201,10 @@ class RawRepository:
         수 있는 대상과 동일한 범위). `RawService.restore_version()`이 "native_id 자체가 없음"과
         "native_id는 있지만 그 version이 없음"을 구분해 서로 다른 404 메시지를 내려주기 위해
         추가했다(logs/error-handling-and-logging.md 참고)."""
-        return self._versions_collection.find_one({"source_native_id": native_id, "version": version}) is not None
+        return (
+            self._versions_collection.find_one({"source_native_id": native_id, "version": version})
+            is not None
+        )
 
     def restore_version(self, native_id: str, version: int) -> bool:
         """`native_id`를 과거 `version`의 내용으로 되돌린다(롤백).
@@ -219,7 +228,9 @@ class RawRepository:
 
         `version`에 해당하는 과거 버전이 없으면(예: 존재하지 않는 native_id, 또는 그 native_id에
         없는 버전 번호) False를 반환한다."""
-        target = self._versions_collection.find_one({"source_native_id": native_id, "version": version})
+        target = self._versions_collection.find_one(
+            {"source_native_id": native_id, "version": version}
+        )
         if target is None:
             return False
 

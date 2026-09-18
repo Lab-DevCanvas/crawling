@@ -79,7 +79,8 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     errors = jsonable_encoder(exc.errors())
     summary = (
         "; ".join(
-            f"{'.'.join(str(part) for part in e.get('loc', ()))}: {e.get('msg', '')}" for e in errors
+            f"{'.'.join(str(part) for part in e.get('loc', ()))}: {e.get('msg', '')}"
+            for e in errors
         )
         or "request validation failed"
     )

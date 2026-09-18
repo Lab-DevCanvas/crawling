@@ -69,12 +69,10 @@ from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
 from src.collectors.period import judge_period, today_kst
 
 LIST_API_URL = (
-    "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
-    "NationalWelfarelistV001"
+    "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/NationalWelfarelistV001"
 )
 DETAIL_API_URL = (
-    "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/"
-    "NationalWelfaredetailedV001"
+    "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/NationalWelfaredetailedV001"
 )
 
 

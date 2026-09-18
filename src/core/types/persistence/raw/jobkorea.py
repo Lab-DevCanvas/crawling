@@ -20,4 +20,6 @@ class JobkoreaRaw:
     location: str | None  # 근무 지역(상세페이지 RecruitmentItem "근무지주소"에서 지역만 추출)
     experience: str | None  # 경력 조건(상세페이지 QualificationItem "경력")
     employment_type: str | None  # 고용형태(상세페이지 RecruitmentItem "고용형태")
-    job_category: list[str]  # 직무 분류(상세페이지 RSC 페이로드의 jobClassificationCodes → CDN 룩업)
+    job_category: list[
+        str
+    ]  # 직무 분류(상세페이지 RSC 페이로드의 jobClassificationCodes → CDN 룩업)

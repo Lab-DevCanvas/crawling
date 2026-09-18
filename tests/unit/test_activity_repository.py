@@ -97,7 +97,11 @@ def test_also_available_on_round_trips_as_cross_source_ref(db):
     with_cross_source = {
         **SAMPLE_ACTIVITY,
         "also_available_on": [
-            {"source": "campuspick", "source_native_id": "999", "detail_url": "https://campuspick.example/999"}
+            {
+                "source": "campuspick",
+                "source_native_id": "999",
+                "detail_url": "https://campuspick.example/999",
+            }
         ],
     }
     activity_id = repo.upsert_one(with_cross_source)
@@ -135,7 +139,9 @@ def test_apply_refinement_sets_nested_fields_and_round_trips_as_dataclasses(db):
     updated = repo.apply_refinement(
         opportunity_id,
         organization=OrganizationInfo(name="주최기관", evidence="organization: 주최기관"),
-        application=ApplicationInfo(start_date="2026-01-01", deadline="2026-02-01", url="https://x", evidence="e"),
+        application=ApplicationInfo(
+            start_date="2026-01-01", deadline="2026-02-01", url="https://x", evidence="e"
+        ),
         benefits=[BenefitItem(type="상금", amount="100만원", evidence="award: 100만원")],
         regions=["서울", "경기"],
         tags=["IT", "대학생"],
@@ -235,7 +241,9 @@ def test_apply_eligibility_rule_round_trips_nested_groups_and_conditions(db):
         groups=[
             EligibilityRuleGroup(
                 conditions=[
-                    EligibilityCondition(field="age", operator="BETWEEN", value=[19, 39], negate=False, evidence="e1")
+                    EligibilityCondition(
+                        field="age", operator="BETWEEN", value=[19, 39], negate=False, evidence="e1"
+                    )
                 ]
             )
         ],
@@ -357,7 +365,9 @@ def test_merge_documents_is_idempotent_does_not_duplicate_cross_source_ref(db):
     repo.upsert_one(dict(_CAMPUSPICK_ACTIVITY))
 
     repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.9)
-    repo.merge_documents("linkareer:111", "campuspick:222", confidence=0.92)  # 재실행(배치 재실행 시나리오)
+    repo.merge_documents(
+        "linkareer:111", "campuspick:222", confidence=0.92
+    )  # 재실행(배치 재실행 시나리오)
 
     primary = repo.find_by_id_typed(primary_id)
     assert len(primary.also_available_on) == 1  # 중복 추가 안 됨
@@ -374,7 +384,9 @@ def test_merge_documents_does_not_create_a_chain_when_primary_was_already_absorb
     repo.upsert_one(third)
 
     repo.merge_documents("linkareer:aaa", "campuspick:bbb", confidence=0.9)  # a <- b
-    merged = repo.merge_documents("campuspick:bbb", "allcon:ccc", confidence=0.9)  # b(이미 흡수됨) <- c
+    merged = repo.merge_documents(
+        "campuspick:bbb", "allcon:ccc", confidence=0.9
+    )  # b(이미 흡수됨) <- c
 
     assert merged is True
     all_docs, _ = repo.find_many_typed(include_merged=True)
@@ -493,7 +505,10 @@ def test_apply_refinement_version_updates_hash_and_version(db):
 def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db):
     repo = ActivityRepository(db)
 
-    assert repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1) is False
+    assert (
+        repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1)
+        is False
+    )
 
 
 # ── 품질 게이트(publish_status) ─────────────────────────────────────────
@@ -530,7 +545,9 @@ def test_apply_publish_status_updates_fields(db):
 def test_apply_publish_status_returns_false_when_opportunity_id_not_found(db):
     repo = ActivityRepository(db)
 
-    updated = repo.apply_publish_status("linkareer:no-such-id", publish_status="REVIEW_REQUIRED", quality_issues=[])
+    updated = repo.apply_publish_status(
+        "linkareer:no-such-id", publish_status="REVIEW_REQUIRED", quality_issues=[]
+    )
 
     assert updated is False
 
@@ -539,7 +556,9 @@ def test_review_required_activity_is_hidden_from_default_find_many(db):
     repo = ActivityRepository(db)
     repo.upsert_one(dict(SAMPLE_ACTIVITY))
     opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
-    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+    repo.apply_publish_status(
+        opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
 
     items, total = repo.find_many_typed()
     assert total == 0
@@ -555,7 +574,9 @@ def test_legacy_document_missing_publish_status_field_is_not_hidden(db):
     /activities(=find_many, include_unpublished=False)에서 숨겨지면 안 된다."""
     repo = ActivityRepository(db)
     legacy_doc = dict(SAMPLE_ACTIVITY)
-    db.common_activities.insert_one(legacy_doc)  # publish_status 필드 자체가 없음(직접 insert, upsert_one 우회)
+    db.common_activities.insert_one(
+        legacy_doc
+    )  # publish_status 필드 자체가 없음(직접 insert, upsert_one 우회)
 
     items, total = repo.find_many_typed()
 
@@ -586,7 +607,9 @@ def test_find_many_typed_filters_by_publish_status_directly(db):
     repo = ActivityRepository(db)
     repo.upsert_one(dict(SAMPLE_ACTIVITY))
     opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
-    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+    repo.apply_publish_status(
+        opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
 
     other = dict(SAMPLE_ACTIVITY)
     other["source_native_id"] = "99999"
@@ -628,7 +651,9 @@ def test_set_publish_status_does_not_touch_quality_issues(db):
     repo = ActivityRepository(db)
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
     opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
-    repo.apply_publish_status(opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+    repo.apply_publish_status(
+        opportunity_id, publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
 
     repo.set_publish_status(activity_id, publish_status="PUBLISHED")
 
@@ -666,7 +691,9 @@ def test_typed_read_fills_missing_versions_from_the_current_constants(db, monkey
     monkeypatch.setattr(activity_dto_mapper, "CURRENT_SCHEMA_VERSION", 7)
     monkeypatch.setattr(activity_dto_mapper, "CURRENT_PROCESSING_VERSION", 9)
     repo = ActivityRepository(db)
-    db.common_activities.insert_one(dict(SAMPLE_ACTIVITY))  # 버전 필드 없이 직접 insert(upsert 우회)
+    db.common_activities.insert_one(
+        dict(SAMPLE_ACTIVITY)
+    )  # 버전 필드 없이 직접 insert(upsert 우회)
 
     stored_id = str(db.common_activities.find_one({})["_id"])
     dto = repo.find_by_id_typed(stored_id)

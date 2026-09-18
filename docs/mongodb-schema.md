@@ -64,7 +64,10 @@ DB 레벨 유니크 인덱스는 애플리케이션 코드의 upsert 로직과 *
 ```python
 # src/core/services/normalize.py, src/infra/repositories/raw_repository.py 공통 패턴
 import hashlib
-fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
+
+fallback_id = hashlib.sha1(
+    f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")
+).hexdigest()[:16]
 ```
 
 ## RawRepository / ActivityRepository — 둘 다 `src/infra/repositories/`
@@ -100,7 +103,7 @@ class RawRepository:
         self._native_id_field = spec.native_id_field if spec else None
         self._ensure_indexes()
 
-    def upsert_one(self, item: dict) -> str: ...   # 반환값: source_native_id
+    def upsert_one(self, item: dict) -> str: ...  # 반환값: source_native_id
     def upsert_many(self, items: list[dict]) -> int: ...
     def find_many(self, *, skip=0, limit=50) -> tuple[list[dict], int]: ...
     def find_by_native_id(self, native_id: str) -> dict | None: ...
@@ -127,10 +130,13 @@ class SourceSpec:
     dto: type
     normalizer: Callable[[dict], dict] | None
 
+
 SOURCE_REGISTRY: dict[str, SourceSpec] = {...}  # _build_registry()가 세 조각을 조립
 
 # 하위호환 별칭 — 기존 이름을 그대로 import하는 코드도 계속 동작한다
-RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()}
+RAW_ID_FIELDS: dict[str, str | None] = {
+    name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()
+}
 ```
 
 신규 collector를 추가할 때 실제로 등록해야 하는 곳은 여전히 3곳(정규화 함수 본문 작성, DTO 작성,
@@ -155,8 +161,8 @@ class SourceConfig:
     base_url: str
     schedule: str
     rate_limit: float
-    policy_status: str    # "PENDING" | "APPROVED" | "REJECTED"
-    enabled: bool          # true면 크롤링 대상 — policy_status가 APPROVED일 때만 true로 전환 가능
+    policy_status: str  # "PENDING" | "APPROVED" | "REJECTED"
+    enabled: bool  # true면 크롤링 대상 — policy_status가 APPROVED일 때만 true로 전환 가능
     created_at: datetime
     updated_at: datetime
 ```
@@ -550,9 +556,21 @@ Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아�
 
 ```python
 # src/infra/repositories/activity_repository.py 발췌 — 진입점은 그대로, 실행만 위임한다
-def find_many(self, *, source=None, category=None, period_status=None, region=None,
-              keyword=None, publish_status=None, include_merged=False,
-              include_unpublished=False, skip=0, limit=50): ...
+def find_many(
+    self,
+    *,
+    source=None,
+    category=None,
+    period_status=None,
+    region=None,
+    keyword=None,
+    publish_status=None,
+    include_merged=False,
+    include_unpublished=False,
+    skip=0,
+    limit=50,
+):
+    ...
     # ActivitySearchRepository.find_many()로 위임.
     # keyword가 있으면 그 안에서 _find_many_with_keyword()로, 없으면 기존 경로 그대로.
 ```

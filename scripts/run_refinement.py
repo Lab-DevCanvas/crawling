@@ -38,7 +38,9 @@ def main() -> None:
     sources = sys.argv[1:] or None
     db = get_db()
 
-    summary = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), sources=sources)
+    summary = run_refinement_batch(
+        ActivityRepository(db), MongoRawDocumentReader(db), sources=sources
+    )
 
     print(
         f"[run_refinement] 처리 {summary.processed}건 — 구조화 추출/정규화 {summary.refined}건, "
@@ -54,9 +56,13 @@ def main() -> None:
     if summary.skipped_no_text:
         print(f"[run_refinement] 정제할 텍스트가 없어 건너뜀: {len(summary.skipped_no_text)}건")
     if summary.skipped_parse_error:
-        print(f"[run_refinement] AI 응답 파싱 실패로 건너뜀(REVIEW_REQUIRED 후보): {len(summary.skipped_parse_error)}건")
+        print(
+            f"[run_refinement] AI 응답 파싱 실패로 건너뜀(REVIEW_REQUIRED 후보): {len(summary.skipped_parse_error)}건"
+        )
     if summary.skipped_api_error:
-        print(f"[run_refinement] AI API 호출 자체가 실패해 건너뜀(재시도 대상): {len(summary.skipped_api_error)}건")
+        print(
+            f"[run_refinement] AI API 호출 자체가 실패해 건너뜀(재시도 대상): {len(summary.skipped_api_error)}건"
+        )
     category_failures = (
         len(summary.category_skipped_no_text)
         + len(summary.category_skipped_parse_error)
@@ -69,9 +75,7 @@ def main() -> None:
             f"API실패 {len(summary.category_skipped_api_error)})"
         )
     if summary.skipped_unchanged:
-        print(
-            f"[run_refinement] raw가 안 바뀌어 재추출 생략: {len(summary.skipped_unchanged)}건"
-        )
+        print(f"[run_refinement] raw가 안 바뀌어 재추출 생략: {len(summary.skipped_unchanged)}건")
     if summary.version_bumped:
         print(
             f"[run_refinement] 정제 결과가 의미 있게 바뀌어 버전이 오름: {len(summary.version_bumped)}건"

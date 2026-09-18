@@ -42,8 +42,12 @@ def generate_spec() -> dict:
 
 def main() -> None:
     spec = generate_spec()
-    OPENAPI_SPEC_PATH.write_text(json.dumps(spec, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"[gen_openapi_spec] {OPENAPI_SPEC_PATH} 재생성 완료 ({len(spec.get('paths', {}))}개 경로)")
+    OPENAPI_SPEC_PATH.write_text(
+        json.dumps(spec, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(
+        f"[gen_openapi_spec] {OPENAPI_SPEC_PATH} 재생성 완료 ({len(spec.get('paths', {}))}개 경로)"
+    )
 
 
 if __name__ == "__main__":

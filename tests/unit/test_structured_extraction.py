@@ -54,7 +54,13 @@ def _full_happy_data(**overrides) -> dict:
             "evidence": "target_detail: 만 12세 이하 아동",
         },
         "eligibility_description": "만 12세 이하 아동을 둔 가정",
-        "benefits": [{"type": "돌봄 지원", "amount": "월 20만원", "evidence": "service_content: 월 20만원 지원"}],
+        "benefits": [
+            {
+                "type": "돌봄 지원",
+                "amount": "월 20만원",
+                "evidence": "service_content: 월 20만원 지원",
+            }
+        ],
         "regions": ["전국"],
         "tags": ["아동", "돌봄"],
         "status": "OPEN",
@@ -84,7 +90,13 @@ def test_happy_path_returns_fully_populated_extraction_result():
 def test_skips_ai_call_entirely_when_raw_text_is_empty():
     """모든 필드가 None/제외 대상이면 extract_raw_text()가 빈 문자열을 반환하고, AI 호출
     자체를 생략해야 한다(비용 낭비 방지 + REVIEW_REQUIRED 신호)."""
-    empty_doc = {**_BOKJIRO_RAW_DOC, "title": None, "department": None, "summary": None, "target_detail": None}
+    empty_doc = {
+        **_BOKJIRO_RAW_DOC,
+        "title": None,
+        "department": None,
+        "summary": None,
+        "target_detail": None,
+    }
     client = MagicMock()
 
     result = extract_structured_fields("bokjiro", empty_doc, client=client)
@@ -97,7 +109,7 @@ def test_skips_ai_call_entirely_when_raw_text_is_empty():
 
 
 def test_missing_evidence_caps_confidence_even_if_model_reports_high_confidence():
-    """"근거 없는 확정 금지" 원칙 — organization.name은 채워졌는데 evidence가 비어 있으면,
+    """ "근거 없는 확정 금지" 원칙 — organization.name은 채워졌는데 evidence가 비어 있으면,
     모델이 confidence=0.95라고 보고해도 최종 confidence는 낮춰야 한다."""
     data = _full_happy_data(
         organization={"name": "성평등가족부", "evidence": None},
@@ -141,7 +153,9 @@ def test_missing_required_evidence_key_does_not_crash_the_batch():
     evidence 키를 통째로 빠뜨린 응답을 보내면(모델의 실제 hallucination 가능성), 예전 코드는
     OrganizationInfo(**org)에서 TypeError로 죽었다. 이제는 REVIEW_REQUIRED(skipped_reason)로
     안전하게 처리해야 한다."""
-    data = _full_happy_data(organization={"name": "누락된 evidence 케이스"})  # evidence 키 자체가 없음
+    data = _full_happy_data(
+        organization={"name": "누락된 evidence 케이스"}
+    )  # evidence 키 자체가 없음
     client = _client_returning(data)
 
     result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
@@ -182,7 +196,9 @@ def test_non_dict_top_level_response_is_review_required():
     방어적으로)도 skipped_reason="parse_error"로 처리한다."""
     client = MagicMock()
     client.extract_structured.return_value = StructuredExtractionResult(
-        data=None, model="claude-haiku-4-5-20251001", stop_reason="tool_use"  # type: ignore[arg-type]
+        data=None,
+        model="claude-haiku-4-5-20251001",
+        stop_reason="tool_use",  # type: ignore[arg-type]
     )
 
     result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)

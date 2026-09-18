@@ -222,7 +222,9 @@ class EligibilityRule:
 
 @dataclass
 class CommonActivity:
-    opportunity_id: str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
+    opportunity_id: (
+        str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
+    )
     title: str | None  # 활동/공고 이름
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)
@@ -240,16 +242,26 @@ class CommonActivity:
     raw_period_text: str | None  # 원본 기간 텍스트(검증용 원본 보존, 대부분 소스는 None)
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
-    also_available_on: list[CrossSourceRef] = field(default_factory=list)  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)
+    also_available_on: list[CrossSourceRef] = field(
+        default_factory=list
+    )  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)
     # 2단계(AI 구조화 추출) — 위 클래스 docstring 참고. 정제 전 문서는 전부 기본값 그대로다.
     organization: OrganizationInfo | None = None
     application: ApplicationInfo | None = None
     benefits: list[BenefitItem] = field(default_factory=list)
-    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(src/core/services/normalization.py의 REGION_CODES)
+    regions: list[str] = field(
+        default_factory=list
+    )  # 표준 지역 코드 배열(src/core/services/normalization.py의 REGION_CODES)
     tags: list[str] = field(default_factory=list)
-    status: str | None = None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
-    refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), 품질 게이트가 씀
-    refined_at: datetime | None = None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
+    status: str | None = (
+        None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
+    )
+    refinement_confidence: float | None = (
+        None  # 이 정제 결과 전체에 대한 신뢰도(0~1), 품질 게이트가 씀
+    )
+    refined_at: datetime | None = (
+        None  # 정제 결과가 마지막으로 계산된 시각(UTC), 아직 정제 안 됐으면 None
+    )
     # 카테고리 분류 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
     # "언제, 얼마나 확신을 갖고" 분류했는지의 감사 기록 — category처럼 원문 한 문장을 인용하는 값이
     # 아니라 문서 전체를 읽는 분류 판단이라 evidence는 두지 않는다(status와 동일한 논리,

@@ -40,7 +40,9 @@ router = APIRouter(prefix="/source-configs", tags=["source-configs"])
 
 
 @router.get("", response_model=SourceConfigListResponse)
-def list_source_configs(service: SourceConfigService = Depends(get_source_config_service)) -> SourceConfigListResponse:
+def list_source_configs(
+    service: SourceConfigService = Depends(get_source_config_service),
+) -> SourceConfigListResponse:
     return to_source_config_list_response(service.list_sources())
 
 
@@ -51,7 +53,9 @@ def get_source_config(
     return to_source_config_read(service.get_source(source_id))
 
 
-@router.put("/{source_id}", response_model=SourceConfigRead, responses=INVALID_COLLECTION_TYPE_RESPONSE)
+@router.put(
+    "/{source_id}", response_model=SourceConfigRead, responses=INVALID_COLLECTION_TYPE_RESPONSE
+)
 def upsert_source_config(
     source_id: str,
     payload: SourceConfigCreate,
@@ -62,7 +66,9 @@ def upsert_source_config(
     return to_source_config_read(service.upsert_source(source_id, payload.model_dump()))
 
 
-@router.put("/{source_id}/policy-status", response_model=SourceConfigRead, responses=NOT_FOUND_RESPONSE)
+@router.put(
+    "/{source_id}/policy-status", response_model=SourceConfigRead, responses=NOT_FOUND_RESPONSE
+)
 def update_policy_status(
     source_id: str,
     payload: PolicyStatusUpdate,
@@ -83,7 +89,9 @@ def activate_source(
     return to_source_config_read(service.activate(source_id))
 
 
-@router.post("/{source_id}/deactivate", response_model=SourceConfigRead, responses=NOT_FOUND_RESPONSE)
+@router.post(
+    "/{source_id}/deactivate", response_model=SourceConfigRead, responses=NOT_FOUND_RESPONSE
+)
 def deactivate_source(
     source_id: str, service: SourceConfigService = Depends(get_source_config_service)
 ) -> SourceConfigRead:

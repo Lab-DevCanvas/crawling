@@ -48,6 +48,7 @@ Port가 요구하는 메서드 시그니처를 이미 다 갖추고 있으므로
 # src/core/services/crawl_runner.py — DB 핸들 대신 저장 Port를 받는다
 def run_all(storage: CrawlStoragePort) -> dict: ...
 
+
 # src/infra/crawl_storage.py — 소스별 repository를 만드는 유일한 곳
 class MongoCrawlStorage:
     def store_raw_items(self, source: str, items: list[dict]) -> int:

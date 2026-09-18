@@ -18,5 +18,7 @@ router = APIRouter(prefix="/metrics", tags=["metrics"])
 
 
 @router.get("/summary", response_model=MetricsSummaryResponse)
-def get_metrics_summary(service: MetricsService = Depends(get_metrics_service)) -> MetricsSummaryResponse:
+def get_metrics_summary(
+    service: MetricsService = Depends(get_metrics_service),
+) -> MetricsSummaryResponse:
     return to_metrics_summary_response(service.get_summary())

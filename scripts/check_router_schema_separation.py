@@ -57,7 +57,9 @@ def _parse_argv(argv: list[str]) -> tuple[tuple[str, ...], list[Path]]:
 
     unknown = [rule for rule in rules if rule not in ALL_RULES]
     if unknown:
-        raise SystemExit(f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(ALL_RULES)})")
+        raise SystemExit(
+            f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(ALL_RULES)})"
+        )
     return (tuple(rules) if rules else DEFAULT_RULES), (targets or [DEFAULT_TARGET])
 
 

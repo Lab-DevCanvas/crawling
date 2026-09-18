@@ -45,9 +45,11 @@ _NATIVE_ID_FIELDS: dict[str, str | None] = {
 # 추가 시 이 필드 등록을 깜빡한 것"을 코드/테스트만으로 구분할 수 없다 — 그래서 의도적으로 폴백을
 # 쓰는 소스는 여기 명시적으로 적어둔다. tests/unit/test_raw_dto_registry.py가 "허용목록에 없는데
 # native_id_field가 None인 소스"를 발견하면 실패해서, 등록 누락을 조용히 넘기지 않게 한다.
-NATIVE_ID_FALLBACK_ALLOWLIST: frozenset[str] = frozenset({
-    "data_go_kr",  # 사이트마다 상세 페이지 구조가 달라 공통 ID 필드를 아직 못 뽑음(docs 참고)
-})
+NATIVE_ID_FALLBACK_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "data_go_kr",  # 사이트마다 상세 페이지 구조가 달라 공통 ID 필드를 아직 못 뽑음(docs 참고)
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -83,4 +85,6 @@ def _build_registry() -> dict[str, SourceSpec]:
 SOURCE_REGISTRY: dict[str, SourceSpec] = _build_registry()
 
 # 하위호환 별칭 — 기존에 이 이름을 직접 import하던 코드가 계속 동작하도록 SOURCE_REGISTRY에서 파생한다.
-RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()}
+RAW_ID_FIELDS: dict[str, str | None] = {
+    name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()
+}

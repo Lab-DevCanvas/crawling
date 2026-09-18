@@ -68,7 +68,9 @@ def _empty_result(*, skipped_reason: str) -> CategoryResult:
     return CategoryResult(category=None, confidence=0.0, skipped_reason=skipped_reason)
 
 
-def classify_category(source: str, raw_doc: dict, *, client: RefinementAIClient | None = None) -> CategoryResult:
+def classify_category(
+    source: str, raw_doc: dict, *, client: RefinementAIClient | None = None
+) -> CategoryResult:
     """raw 문서 하나를 8종 카테고리 중 하나로 분류한다. `structured_extraction.py`와 동일한
     안전 원칙을 따른다: 정제할 텍스트가 없으면 AI 호출을 생략하고, 응답이 기대와 다른 형태여도
     예외를 던지지 않고 `skipped_reason`으로 표시해 배치 전체가 죽지 않게 한다."""

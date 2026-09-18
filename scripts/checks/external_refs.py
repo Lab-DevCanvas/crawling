@@ -29,7 +29,10 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile("요구사항" + "정의서"), "저장소 밖 요구사항 문서"),
     (re.compile(r"\.xlsx\b"), "저장소 밖 스프레드시트 파일"),
     (re.compile("PM 인터뷰|인터뷰 #|인터뷰 라운드|seed 인터뷰"), "회차 번호가 붙은 인터뷰 참조"),
-    (re.compile("PM 결정|PM 판단|PM 확인|PM 승인|PM이 결정|사용자 확정|사용자가 확정"), "저장소 밖 결정권자 인용"),
+    (
+        re.compile("PM 결정|PM 판단|PM 확인|PM 승인|PM이 결정|사용자 확정|사용자가 확정"),
+        "저장소 밖 결정권자 인용",
+    ),
     (re.compile(_FOREIGN_PROJECTS), "다른 저장소·프로젝트 이름"),
     (re.compile("팀 노션|노션 문서|Notion 문서|Notion 페이지"), "외부 협업 도구 페이지"),
     # clone하면 저장소 루트가 곧 여기이므로 상위 경로 표기는 성립하지 않는다.

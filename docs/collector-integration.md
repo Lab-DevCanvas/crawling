@@ -16,7 +16,7 @@
 
 ```python
 class BokjiroCollector(BaseCollector):
-    source = "bokjiro"                 # 로그 라벨 + raw_<source> 컬렉션명 + 레지스트리 키
+    source = "bokjiro"  # 로그 라벨 + raw_<source> 컬렉션명 + 레지스트리 키
 
     def fetch_today(self) -> list[dict]: ...
     def fetch_all(self) -> list[dict]: ...

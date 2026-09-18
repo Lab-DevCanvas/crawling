@@ -104,7 +104,9 @@ def _data_go_kr(item: dict) -> dict:
     # "source_native_id를 만들 수 없는 소스" 참고), title+detail_url 조합 해시를 대체 ID로 쓴다.
     import hashlib
 
-    fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode()).hexdigest()[:16]
+    fallback_id = hashlib.sha1(
+        f"{item.get('title')}|{item.get('detail_url')}".encode()
+    ).hexdigest()[:16]
     return {
         "title": item.get("title"),
         "source": "data_go_kr",

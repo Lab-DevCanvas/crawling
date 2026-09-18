@@ -49,7 +49,9 @@ class BenefitItem(BaseModel):
     type: str | None = Field(default=None, description="혜택 종류(예: '상금', '수료증')")
     amount: str | None = Field(default=None, description="금액/규모 원문(예: '대상 100만원')")
     evidence: str | None = Field(default=None, description="원문에서 이 값의 근거가 된 문장")
-    amount_krw: int | None = Field(default=None, description="amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None")
+    amount_krw: int | None = Field(
+        default=None, description="amount 원문에서 뽑은 원(KRW) 숫자값, 못 뽑으면 None"
+    )
 
 
 class EligibilityCondition(BaseModel):
@@ -75,14 +77,18 @@ class EligibilityRule(BaseModel):
     `src/core/services/eligibility.py`가 만든 자격조건 규칙 트리의 최상위."""
 
     groups: list[EligibilityRuleGroup] = Field(default_factory=list)
-    manual_checks: list[str] = Field(default_factory=list, description="자동 판정 불가 조건의 원문 서술")
+    manual_checks: list[str] = Field(
+        default_factory=list, description="자동 판정 불가 조건의 원문 서술"
+    )
 
 
 class ActivityBase(BaseModel):
     """공모전/정책/대외활동 등 모든 소스가 공유하는 정규화된 필드."""
 
     title: str = Field(..., description="활동/공고 이름")
-    source: str = Field(..., description="데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')")
+    source: str = Field(
+        ..., description="데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')"
+    )
     source_native_id: str = Field(..., description="출처 사이트 원본 ID(문자열로 통일 보관)")
     category: str = Field(
         ...,
@@ -94,13 +100,19 @@ class ActivityBase(BaseModel):
         ),
     )
     detail_url: str | None = Field(default=None, description="원본 상세 페이지 URL")
-    summary: str | None = Field(default=None, description="내용 요약(각 소스의 설명/요약 필드에서 매핑)")
+    summary: str | None = Field(
+        default=None, description="내용 요약(각 소스의 설명/요약 필드에서 매핑)"
+    )
 
     # 시간(기간) — src/collectors/period.py(judge_period) 산출 필드를 그대로 재사용
-    period_status: str = Field(..., description="ongoing | upcoming | always_open | unknown | expired")
+    period_status: str = Field(
+        ..., description="ongoing | upcoming | always_open | unknown | expired"
+    )
     period_start: date | None = Field(default=None, description="시작일(ISO), 없으면 None")
     period_end: date | None = Field(default=None, description="종료일(ISO), 없으면 None")
-    raw_period_text: str | None = Field(default=None, description="원본 기간 텍스트(검증용 원본 보존)")
+    raw_period_text: str | None = Field(
+        default=None, description="원본 기간 텍스트(검증용 원본 보존)"
+    )
 
     also_available_on: list[CrossSourceRef] = Field(
         default_factory=list,
@@ -137,28 +149,54 @@ class ActivityRead(ActivityBase):
 
     # AI 정제 배치가 채우는 필드 — src/core/types/persistence/common_activity.py의 CommonActivity 클래스
     # docstring 참고. opportunity_id와 같은 이유로 ActivityBase가 아니라 여기에만 있다.
-    organization: OrganizationInfo | None = Field(default=None, description="AI가 추출한 주관기관 정보")
+    organization: OrganizationInfo | None = Field(
+        default=None, description="AI가 추출한 주관기관 정보"
+    )
     application: ApplicationInfo | None = Field(default=None, description="AI가 추출한 지원 정보")
     benefits: list[BenefitItem] = Field(default_factory=list, description="AI가 추출한 혜택 목록")
-    regions: list[str] = Field(default_factory=list, description="표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)")
+    regions: list[str] = Field(
+        default_factory=list,
+        description="표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)",
+    )
     tags: list[str] = Field(default_factory=list, description="AI가 추출한 검색용 태그")
-    status: str | None = Field(default=None, description="OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축")
-    refinement_confidence: float | None = Field(default=None, description="정제 결과 전체 신뢰도(0~1)")
-    refined_at: datetime | None = Field(default=None, description="정제 결과가 마지막으로 계산된 시각(UTC)")
-    category_confidence: float | None = Field(default=None, description="AI 카테고리 재분류 신뢰도(0~1)")
-    category_classified_at: datetime | None = Field(default=None, description="카테고리가 마지막으로 재분류된 시각(UTC)")
-    eligibility_rule: EligibilityRule | None = Field(default=None, description="AI가 구조화한 자격조건 규칙")
-    eligibility_confidence: float | None = Field(default=None, description="자격조건 구조화 신뢰도(0~1)")
-    eligibility_classified_at: datetime | None = Field(default=None, description="자격조건이 마지막으로 구조화된 시각(UTC)")
+    status: str | None = Field(
+        default=None, description="OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축"
+    )
+    refinement_confidence: float | None = Field(
+        default=None, description="정제 결과 전체 신뢰도(0~1)"
+    )
+    refined_at: datetime | None = Field(
+        default=None, description="정제 결과가 마지막으로 계산된 시각(UTC)"
+    )
+    category_confidence: float | None = Field(
+        default=None, description="AI 카테고리 재분류 신뢰도(0~1)"
+    )
+    category_classified_at: datetime | None = Field(
+        default=None, description="카테고리가 마지막으로 재분류된 시각(UTC)"
+    )
+    eligibility_rule: EligibilityRule | None = Field(
+        default=None, description="AI가 구조화한 자격조건 규칙"
+    )
+    eligibility_confidence: float | None = Field(
+        default=None, description="자격조건 구조화 신뢰도(0~1)"
+    )
+    eligibility_classified_at: datetime | None = Field(
+        default=None, description="자격조건이 마지막으로 구조화된 시각(UTC)"
+    )
     merged_into: str | None = Field(
         default=None, description="이 문서가 흡수된 대상의 opportunity_id — 있으면 이 문서는 복제본"
     )
-    merge_confidence: float | None = Field(default=None, description="병합 판정 신뢰도(제목 유사도, 0~1)")
+    merge_confidence: float | None = Field(
+        default=None, description="병합 판정 신뢰도(제목 유사도, 0~1)"
+    )
     merged_at: datetime | None = Field(default=None, description="병합된 시각(UTC)")
     refined_from_content_hash: str | None = Field(
-        default=None, description="이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀"
+        default=None,
+        description="이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀",
     )
-    refinement_version: int = Field(default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전")
+    refinement_version: int = Field(
+        default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전"
+    )
     publish_status: str = Field(
         default="PUBLISHED",
         description=(
@@ -168,7 +206,8 @@ class ActivityRead(ActivityBase):
         ),
     )
     quality_issues: list[str] = Field(
-        default_factory=list, description="publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text)"
+        default_factory=list,
+        description="publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text)",
     )
     schema_version: int = Field(
         default=1,

@@ -52,7 +52,9 @@ def _wrap_untrusted_document(raw_text: str) -> str:
 
 
 class RefinementAIClient:
-    def __init__(self, client: anthropic.Anthropic | None = None, *, model: str | None = None) -> None:
+    def __init__(
+        self, client: anthropic.Anthropic | None = None, *, model: str | None = None
+    ) -> None:
         settings = get_settings()
         self._client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key)
         self._model = model or settings.anthropic_model
@@ -81,7 +83,13 @@ class RefinementAIClient:
                 max_tokens=max_tokens,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_message}],
-                tools=[{"name": tool_name, "description": task_instructions, "input_schema": input_schema}],
+                tools=[
+                    {
+                        "name": tool_name,
+                        "description": task_instructions,
+                        "input_schema": input_schema,
+                    }
+                ],
                 tool_choice={"type": "tool", "name": tool_name},
             )
         except anthropic.APIError as cause:

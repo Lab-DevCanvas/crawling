@@ -52,7 +52,9 @@ def get_raw_item(
     return to_raw_item_response(service.get_item(native_id))
 
 
-@router.delete("/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE)
+@router.delete(
+    "/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE
+)
 def delete_raw_item(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
 ) -> None:
@@ -61,7 +63,9 @@ def delete_raw_item(
 
 
 @router.get(
-    "/{source}/{native_id}/versions", response_model=RawVersionListResponse, responses=NOT_FOUND_RESPONSE
+    "/{source}/{native_id}/versions",
+    response_model=RawVersionListResponse,
+    responses=NOT_FOUND_RESPONSE,
 )
 def list_raw_item_versions(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)

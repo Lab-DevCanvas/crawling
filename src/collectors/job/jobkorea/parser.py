@@ -290,11 +290,13 @@ def parse_day(html_text: str, base_url: str) -> list[dict]:
         detail_url = urljoin(base_url, href) if href else None
         company = a_tag.get_text(strip=True)
 
-        start_entries.append({
-            "company": company or None,
-            "job_id": extract_job_id(href),
-            "detail_url": detail_url,
-        })
+        start_entries.append(
+            {
+                "company": company or None,
+                "job_id": extract_job_id(href),
+                "detail_url": detail_url,
+            }
+        )
 
     return start_entries
 
@@ -334,10 +336,12 @@ def parse_calendar(html_text: str, target_day: str) -> list[dict]:
         href = href_attr if isinstance(href_attr, str) else ""
         company = a_tag.get_text(strip=True)
 
-        start_entries.append({
-            "company": company or None,
-            "job_id": extract_job_id(href),
-            "detail_url": href or None,
-        })
+        start_entries.append(
+            {
+                "company": company or None,
+                "job_id": extract_job_id(href),
+                "detail_url": href or None,
+            }
+        )
 
     return start_entries

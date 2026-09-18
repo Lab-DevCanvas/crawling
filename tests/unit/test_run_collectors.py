@@ -39,7 +39,9 @@ def test_store_collector_result_populates_raw_and_common_with_timestamps():
         }
     ]
 
-    raw_count, common_count = run_collectors.store_collector_result(MongoCrawlStorage(db), "linkareer", items)
+    raw_count, common_count = run_collectors.store_collector_result(
+        MongoCrawlStorage(db), "linkareer", items
+    )
 
     assert raw_count == 1
     assert common_count == 1
@@ -54,7 +56,9 @@ def test_store_collector_result_skips_common_for_unregistered_source():
     db = mongomock.MongoClient()["taco_infocroll_test"]
     items = [{"source": "data_go_kr", "title": "제목", "detail_url": "https://example.com/x"}]
 
-    raw_count, common_count = run_collectors.store_collector_result(MongoCrawlStorage(db), "unregistered_source", items)
+    raw_count, common_count = run_collectors.store_collector_result(
+        MongoCrawlStorage(db), "unregistered_source", items
+    )
 
     assert raw_count == 1
     assert common_count == 0

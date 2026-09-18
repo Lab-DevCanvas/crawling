@@ -65,10 +65,13 @@ class ActivityNotFoundError(NotFoundError):
         self.activity_id = activity_id
         super().__init__(f"activity not found: {activity_id}")
 
+
 # src/api/routers/activities.py — try/except 없음, 서비스 호출 후 그대로 반환
 # (NOT_FOUND_RESPONSE는 src/api/responses/activities.py, to_activity_read는 src/api/presenters/activity_presenter.py)
 @router.get("/{activity_id}", response_model=ActivityRead, responses=NOT_FOUND_RESPONSE)
-def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
+def get_activity(
+    activity_id: str, service: ActivityService = Depends(get_activity_service)
+) -> ActivityRead:
     doc = service.get_activity(activity_id)
     return to_activity_read(doc)
 ```
@@ -156,10 +159,20 @@ except Exception as e:
 # src/api/errors/handlers.py
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     correlation_id = get_correlation_id(request)
-    logger.exception("unhandled error on %s %s: %s (correlationId=%s)",
-                      request.method, request.url.path, exc, correlation_id)
-    return problem_response(request=request, status_code=500, code="INTERNAL_ERROR",
-                            detail="internal server error", correlation_id=correlation_id)
+    logger.exception(
+        "unhandled error on %s %s: %s (correlationId=%s)",
+        request.method,
+        request.url.path,
+        exc,
+        correlation_id,
+    )
+    return problem_response(
+        request=request,
+        status_code=500,
+        code="INTERNAL_ERROR",
+        detail="internal server error",
+        correlation_id=correlation_id,
+    )
 ```
 
 ### 2-2-1. HTTP 응답이 없는 경로의 예외 전달 — `crawl_jobs` 백그라운드 실행
@@ -193,6 +206,7 @@ uvicorn 자체가 `logging`을 쓰기 때문에 맞춘다). 설정은 `src/api/c
 ```python
 # src/api/core/logging.py
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+
 
 def configure_logging(settings: Settings) -> None:
     level = logging.DEBUG if settings.api_env == "local" else logging.INFO

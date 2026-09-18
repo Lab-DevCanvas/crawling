@@ -132,7 +132,9 @@ class ActivityService:
         서비스 계층에서 다시 걸러내는 우회는 하지 않는다)."""
         page_size = min(page_size, MAX_PAGE_SIZE)
         skip = max(page - 1, 0) * page_size
-        return self._repository.find_many(publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size)
+        return self._repository.find_many(
+            publish_status=REVIEW_REQUIRED, skip=skip, limit=page_size
+        )
 
     def set_publish_status(self, activity_id: str, publish_status: str) -> dict:
         """관리자가 `activity_id`(Mongo `_id`) 문서의 publish_status를 수동으로

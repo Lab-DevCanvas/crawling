@@ -16,11 +16,15 @@ from src.core.services.ai_client import RefinementAIClient
 from src.shared.errors.refinement import RefinementAIError
 
 
-def _fake_tool_use_response(*, tool_input: dict, model: str = "claude-haiku-4-5-20251001", stop_reason: str = "tool_use"):
+def _fake_tool_use_response(
+    *, tool_input: dict, model: str = "claude-haiku-4-5-20251001", stop_reason: str = "tool_use"
+):
     # 실제 anthropic.types.ToolUseBlock으로 만든다 — ai_client.py가 isinstance(block, ToolUseBlock)로
     # 판별하므로(mypy의 union-attr 정확성을 위해 duck-typing 대신 isinstance를 쓰기로 함), 흉내만 낸
     # SimpleNamespace로는 이 분기를 통과하지 못한다.
-    tool_use_block = ToolUseBlock(id="toolu_test", input=tool_input, name="extract_title", type="tool_use")
+    tool_use_block = ToolUseBlock(
+        id="toolu_test", input=tool_input, name="extract_title", type="tool_use"
+    )
     return SimpleNamespace(content=[tool_use_block], model=model, stop_reason=stop_reason)
 
 
@@ -63,7 +67,10 @@ def test_forces_tool_choice_and_wraps_document_in_untrusted_delimiters():
     _, kwargs = fake_anthropic_client.messages.create.call_args
     assert kwargs["tool_choice"] == {"type": "tool", "name": "extract_title"}
     assert kwargs["tools"][0]["name"] == "extract_title"
-    assert kwargs["tools"][0]["input_schema"] == {"type": "object", "properties": {"title": {"type": "string"}}}
+    assert kwargs["tools"][0]["input_schema"] == {
+        "type": "object",
+        "properties": {"title": {"type": "string"}},
+    }
     user_content = kwargs["messages"][0]["content"]
     assert user_content.startswith("<UNTRUSTED_DOCUMENT>\n")
     assert user_content.endswith("\n</UNTRUSTED_DOCUMENT>")
@@ -156,7 +163,9 @@ def test_uses_settings_default_model_and_api_key_when_not_overridden(monkeypatch
         def __init__(self, *, api_key):
             captured["api_key"] = api_key
             self.messages = MagicMock()
-            self.messages.create.return_value = _fake_tool_use_response(tool_input={}, model="claude-opus-test")
+            self.messages.create.return_value = _fake_tool_use_response(
+                tool_input={}, model="claude-opus-test"
+            )
 
     monkeypatch.setattr(anthropic, "Anthropic", _FakeAnthropicCtor)
 

@@ -24,7 +24,9 @@ def to_activity_read(doc: Mapping[str, Any]) -> ActivityRead:
     return ActivityRead(id=str(doc["_id"]), **fields)
 
 
-def to_activity_list_response(docs: Iterable[Mapping[str, Any]], total: int) -> ActivityListResponse:
+def to_activity_list_response(
+    docs: Iterable[Mapping[str, Any]], total: int
+) -> ActivityListResponse:
     """오프셋 페이지네이션 목록 응답(`GET /activities`, `GET /activities/review-queue`)을 만든다.
     `total`은 필터 조건에 맞는 전체 건수이고, `docs`는 현재 페이지 분량이다."""
     return ActivityListResponse(total=total, items=[to_activity_read(d) for d in docs])
@@ -35,4 +37,6 @@ def to_activity_search_response(
 ) -> ActivitySearchResponse:
     """커서 페이지네이션 검색 응답(`GET /activities/search`)을 만든다. `next_cursor`가 `None`이면
     마지막 페이지다."""
-    return ActivitySearchResponse(items=[to_activity_read(d) for d in docs], next_cursor=next_cursor)
+    return ActivitySearchResponse(
+        items=[to_activity_read(d) for d in docs], next_cursor=next_cursor
+    )

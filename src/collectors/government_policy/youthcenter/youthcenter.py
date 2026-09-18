@@ -178,7 +178,9 @@ class YouthcenterCollector(BaseCollector):
             page_error: Exception | None = None
             for page_attempt in range(policy.retry_count + 1):
                 try:
-                    items, total_count = self._fetch_page(page_num=page_num, page_size=OPEN_API_PAGE_SIZE)
+                    items, total_count = self._fetch_page(
+                        page_num=page_num, page_size=OPEN_API_PAGE_SIZE
+                    )
                     page_error = None
                     break
                 except (httpx.HTTPStatusError, httpx.TransportError) as e:

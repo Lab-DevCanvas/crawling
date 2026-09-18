@@ -91,7 +91,9 @@ class LinkareerCollector(BaseCollector):
             None,
         )
         if activities_key is None:
-            raise RuntimeError("링커리어 공모전 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+            raise RuntimeError(
+                "링커리어 공모전 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+            )
 
         nodes = apollo["ROOT_QUERY"][activities_key]["nodes"]
 
@@ -105,7 +107,9 @@ class LinkareerCollector(BaseCollector):
                 "activity_id": activity_id,
                 "title": activity.get("title"),
                 "organization": activity.get("organizationName"),
-                "detail_url": f"https://linkareer.com/activity/{activity_id}" if activity_id else None,
+                "detail_url": f"https://linkareer.com/activity/{activity_id}"
+                if activity_id
+                else None,
                 "view_count": activity.get("viewCount"),
             }
             item.update(period)

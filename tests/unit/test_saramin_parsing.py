@@ -46,39 +46,41 @@ def test_parse_calendar_only_includes_open_schedule_type():
 
 
 def test_parse_calendar_excludes_job_that_also_closes_on_same_day():
-    raw_json = json.dumps({
-        "success": True,
-        "data": {
-            "list": {
-                "20260903": [
-                    {
-                        "rec_idx": 1,
-                        "schedule_type": "OPEN",
-                        "opening_date": "20260903",
-                        "closing_date": "20260903",
-                        "company_nm": "당일 마감 회사",
-                        "title": "당일 시작·마감 공고",
-                    },
-                    {
-                        "rec_idx": 1,
-                        "schedule_type": "CLOSE",
-                        "opening_date": "20260903",
-                        "closing_date": "20260903",
-                        "company_nm": "당일 마감 회사",
-                        "title": "당일 시작·마감 공고",
-                    },
-                    {
-                        "rec_idx": 2,
-                        "schedule_type": "OPEN",
-                        "opening_date": "20260903",
-                        "closing_date": "20260910",
-                        "company_nm": "정상 회사",
-                        "title": "정상 시작 공고",
-                    },
-                ]
-            }
-        },
-    })
+    raw_json = json.dumps(
+        {
+            "success": True,
+            "data": {
+                "list": {
+                    "20260903": [
+                        {
+                            "rec_idx": 1,
+                            "schedule_type": "OPEN",
+                            "opening_date": "20260903",
+                            "closing_date": "20260903",
+                            "company_nm": "당일 마감 회사",
+                            "title": "당일 시작·마감 공고",
+                        },
+                        {
+                            "rec_idx": 1,
+                            "schedule_type": "CLOSE",
+                            "opening_date": "20260903",
+                            "closing_date": "20260903",
+                            "company_nm": "당일 마감 회사",
+                            "title": "당일 시작·마감 공고",
+                        },
+                        {
+                            "rec_idx": 2,
+                            "schedule_type": "OPEN",
+                            "opening_date": "20260903",
+                            "closing_date": "20260910",
+                            "company_nm": "정상 회사",
+                            "title": "정상 시작 공고",
+                        },
+                    ]
+                }
+            },
+        }
+    )
 
     results = parser.parse_calendar(raw_json, "20260903")
 

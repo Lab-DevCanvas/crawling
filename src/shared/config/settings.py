@@ -41,7 +41,9 @@ class Settings(BaseSettings):
     # MongoDB
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db_name: str = "taco_infocroll"
-    mongodb_server_selection_timeout_ms: int = 5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
+    mongodb_server_selection_timeout_ms: int = (
+        5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
+    )
 
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]

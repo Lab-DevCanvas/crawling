@@ -116,7 +116,12 @@ class BaseCollector(ABC):
         os.makedirs(res_dir, exist_ok=True)
         output_path = os.path.join(res_dir, f"results_{today}.json")
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump({"date": str(today), "count": len(items), "items": items}, f, ensure_ascii=False, indent=2)
+            json.dump(
+                {"date": str(today), "count": len(items), "items": items},
+                f,
+                ensure_ascii=False,
+                indent=2,
+            )
         return output_path
 
     def run(self, mode: str = "today") -> list[dict]:
@@ -145,7 +150,9 @@ class BaseCollector(ABC):
             except Exception as e:
                 last_error = e
                 if attempt < self.retry_count:
-                    print(f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})")
+                    print(
+                        f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})"
+                    )
                     time.sleep(self.retry_delay)
 
         print(f"[{self.source}] {self.retry_count}회 재시도 모두 실패")

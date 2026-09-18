@@ -61,6 +61,8 @@ def problem_response(
     }
     if details is not None:
         content["details"] = details
-    response = JSONResponse(status_code=status_code, content=content, media_type=PROBLEM_CONTENT_TYPE)
+    response = JSONResponse(
+        status_code=status_code, content=content, media_type=PROBLEM_CONTENT_TYPE
+    )
     response.headers["X-Correlation-Id"] = correlation_id
     return response

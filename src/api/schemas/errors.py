@@ -28,11 +28,15 @@ class ProblemDetail(BaseModel):
         description="문제 유형 URI. 이 프로젝트는 배포된 공개 문서 도메인이 없어 RFC 9457 기본값"
         " 'about:blank'를 모든 에러에 그대로 쓴다.",
     )
-    title: str = Field(..., description="code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found'")
+    title: str = Field(
+        ..., description="code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found'"
+    )
     status: int = Field(..., description="HTTP 상태 코드(응답 상태 코드와 동일)")
     detail: str = Field(..., description="사람이 읽는 에러 메시지")
     instance: str = Field(..., description="에러가 발생한 요청 경로(request.url.path)")
-    code: str = Field(..., description="머신 판별용 에러 코드(SCREAMING_SNAKE_CASE). 예: 'NOT_FOUND', 'CONFLICT'")
+    code: str = Field(
+        ..., description="머신 판별용 에러 코드(SCREAMING_SNAKE_CASE). 예: 'NOT_FOUND', 'CONFLICT'"
+    )
     correlationId: str = Field(
         ..., description="요청별 상관관계 ID(uuid4) — 서버 로그와 대조해 원인을 추적할 때 쓴다."
     )

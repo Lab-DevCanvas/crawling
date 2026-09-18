@@ -94,8 +94,19 @@ def test_ensure_search_indexes_is_idempotent(db):
 
 
 def test_keyword_search_returns_matching_title(repo):
-    repo.upsert_one(_activity(title="2026 인공지능 아이디어 공모전", source="linkareer", source_native_id="1", summary=None))
-    repo.upsert_one(_activity(title="지역 청년 요리 대회", source="linkareer", source_native_id="2", summary=None))
+    repo.upsert_one(
+        _activity(
+            title="2026 인공지능 아이디어 공모전",
+            source="linkareer",
+            source_native_id="1",
+            summary=None,
+        )
+    )
+    repo.upsert_one(
+        _activity(
+            title="지역 청년 요리 대회", source="linkareer", source_native_id="2", summary=None
+        )
+    )
 
     items, total = repo.find_many_typed(keyword="인공지능")
 
@@ -105,9 +116,18 @@ def test_keyword_search_returns_matching_title(repo):
 
 def test_keyword_search_matches_summary_field_too(repo):
     repo.upsert_one(
-        _activity(title="대학생 창업 캠프", source="linkareer", source_native_id="1", summary="스타트업 창업 지원 프로그램")
+        _activity(
+            title="대학생 창업 캠프",
+            source="linkareer",
+            source_native_id="1",
+            summary="스타트업 창업 지원 프로그램",
+        )
     )
-    repo.upsert_one(_activity(title="사진 공모전", source="linkareer", source_native_id="2", summary="풍경 사진 대회"))
+    repo.upsert_one(
+        _activity(
+            title="사진 공모전", source="linkareer", source_native_id="2", summary="풍경 사진 대회"
+        )
+    )
 
     items, total = repo.find_many_typed(keyword="스타트업")
 
@@ -116,7 +136,11 @@ def test_keyword_search_matches_summary_field_too(repo):
 
 
 def test_keyword_search_is_case_insensitive(repo):
-    repo.upsert_one(_activity(title="Python Coding Contest", source="linkareer", source_native_id="1", summary=None))
+    repo.upsert_one(
+        _activity(
+            title="Python Coding Contest", source="linkareer", source_native_id="1", summary=None
+        )
+    )
 
     items, total = repo.find_many_typed(keyword="python")
 
@@ -124,7 +148,9 @@ def test_keyword_search_is_case_insensitive(repo):
 
 
 def test_keyword_search_returns_no_match_when_keyword_absent(repo):
-    repo.upsert_one(_activity(title="사진 공모전", source="linkareer", source_native_id="1", summary=None))
+    repo.upsert_one(
+        _activity(title="사진 공모전", source="linkareer", source_native_id="1", summary=None)
+    )
 
     items, total = repo.find_many_typed(keyword="없는키워드")
 
@@ -134,10 +160,18 @@ def test_keyword_search_returns_no_match_when_keyword_absent(repo):
 
 def test_keyword_search_combines_with_category_filter(repo):
     repo.upsert_one(
-        _activity(title="AI 공모전", source="linkareer", source_native_id="1", summary=None, category="contest")
+        _activity(
+            title="AI 공모전",
+            source="linkareer",
+            source_native_id="1",
+            summary=None,
+            category="contest",
+        )
     )
     repo.upsert_one(
-        _activity(title="AI 채용", source="saramin", source_native_id="2", summary=None, category="job")
+        _activity(
+            title="AI 채용", source="saramin", source_native_id="2", summary=None, category="job"
+        )
     )
 
     items, total = repo.find_many_typed(keyword="AI", category="contest")
@@ -149,8 +183,12 @@ def test_keyword_search_combines_with_category_filter(repo):
 def test_keyword_search_only_matches_published_documents_by_default(repo):
     """목록 조회의 include_unpublished 규칙과 동일하게, 검색도 publish_status=PUBLISHED(또는
     필드 자체가 없는 레거시 문서)만 기본으로 대상 삼는다."""
-    repo.upsert_one(_activity(title="AI 공모전 A", source="linkareer", source_native_id="1", summary=None))
-    hidden_id = repo.upsert_one(_activity(title="AI 공모전 B", source="linkareer", source_native_id="2", summary=None))
+    repo.upsert_one(
+        _activity(title="AI 공모전 A", source="linkareer", source_native_id="1", summary=None)
+    )
+    hidden_id = repo.upsert_one(
+        _activity(title="AI 공모전 B", source="linkareer", source_native_id="2", summary=None)
+    )
     repo.apply_publish_status("linkareer:2", publish_status="HIDDEN", quality_issues=[])
 
     items, total = repo.find_many_typed(keyword="AI")
@@ -165,8 +203,12 @@ def test_keyword_search_only_matches_published_documents_by_default(repo):
 
 
 def test_review_required_document_is_excluded_from_keyword_search_by_default(repo):
-    repo.upsert_one(_activity(title="AI 공모전", source="linkareer", source_native_id="1", summary=None))
-    repo.apply_publish_status("linkareer:1", publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"])
+    repo.upsert_one(
+        _activity(title="AI 공모전", source="linkareer", source_native_id="1", summary=None)
+    )
+    repo.apply_publish_status(
+        "linkareer:1", publish_status="REVIEW_REQUIRED", quality_issues=["low_confidence"]
+    )
 
     items, total = repo.find_many_typed(keyword="AI")
 
@@ -177,7 +219,9 @@ def test_review_required_document_is_excluded_from_keyword_search_by_default(rep
 
 
 def test_region_filter_matches_documents_whose_regions_array_contains_value(repo):
-    repo.upsert_one(_activity(title="서울 공모전", source="linkareer", source_native_id="1", summary=None))
+    repo.upsert_one(
+        _activity(title="서울 공모전", source="linkareer", source_native_id="1", summary=None)
+    )
     repo.apply_refinement(
         "linkareer:1",
         organization=None,
@@ -188,7 +232,9 @@ def test_region_filter_matches_documents_whose_regions_array_contains_value(repo
         status=None,
         confidence=0.9,
     )
-    repo.upsert_one(_activity(title="부산 공모전", source="linkareer", source_native_id="2", summary=None))
+    repo.upsert_one(
+        _activity(title="부산 공모전", source="linkareer", source_native_id="2", summary=None)
+    )
     repo.apply_refinement(
         "linkareer:2",
         organization=None,
@@ -209,8 +255,14 @@ def test_region_filter_matches_documents_whose_regions_array_contains_value(repo
 def test_category_filter_still_works_unchanged(repo):
     """기존 find_many()의 category 필터가 keyword/region 파라미터 추가로 인해 깨지지 않았는지
     회귀 확인."""
-    repo.upsert_one(_activity(title="A", source="linkareer", source_native_id="1", summary=None, category="contest"))
-    repo.upsert_one(_activity(title="B", source="saramin", source_native_id="2", summary=None, category="job"))
+    repo.upsert_one(
+        _activity(
+            title="A", source="linkareer", source_native_id="1", summary=None, category="contest"
+        )
+    )
+    repo.upsert_one(
+        _activity(title="B", source="saramin", source_native_id="2", summary=None, category="job")
+    )
 
     items, total = repo.find_many_typed(category="job")
 
@@ -220,10 +272,22 @@ def test_category_filter_still_works_unchanged(repo):
 
 def test_period_status_filter_still_works_unchanged(repo):
     repo.upsert_one(
-        _activity(title="A", source="linkareer", source_native_id="1", summary=None, period_status="ongoing")
+        _activity(
+            title="A",
+            source="linkareer",
+            source_native_id="1",
+            summary=None,
+            period_status="ongoing",
+        )
     )
     repo.upsert_one(
-        _activity(title="B", source="linkareer", source_native_id="2", summary=None, period_status="expired")
+        _activity(
+            title="B",
+            source="linkareer",
+            source_native_id="2",
+            summary=None,
+            period_status="expired",
+        )
     )
 
     items, total = repo.find_many_typed(period_status="expired")
@@ -239,18 +303,24 @@ def test_index_staleness_is_effectively_zero_after_publish_status_change(repo):
     """공개 상태 변경 직후(별도의 재처리/대기 없이) 바로 조회해도 검색 결과에 즉시 반영돼야
     한다 — 색인이 곧 MongoDB 자체이므로 별도 "색인 갱신 지연"이 존재하지 않는다는 설계 판단의
     회귀 테스트."""
-    repo.upsert_one(_activity(title="AI 공모전", source="linkareer", source_native_id="1", summary=None))
+    repo.upsert_one(
+        _activity(title="AI 공모전", source="linkareer", source_native_id="1", summary=None)
+    )
     assert repo.find_many_typed(keyword="AI")[1] == 1
 
     repo.apply_publish_status("linkareer:1", publish_status="HIDDEN", quality_issues=[])
     assert repo.find_many_typed(keyword="AI")[1] == 0  # 변경 직후 즉시 검색 결과에서 사라짐
 
-    repo.set_publish_status(repo.find_by_opportunity_id("linkareer:1")["_id"].__str__(), publish_status="PUBLISHED")
+    repo.set_publish_status(
+        repo.find_by_opportunity_id("linkareer:1")["_id"].__str__(), publish_status="PUBLISHED"
+    )
     assert repo.find_many_typed(keyword="AI")[1] == 1  # 다시 공개하면 즉시 검색 결과에 복귀
 
 
 def test_index_staleness_is_effectively_zero_after_delete(repo):
-    activity_id = repo.upsert_one(_activity(title="삭제될 공모전", source="linkareer", source_native_id="1", summary=None))
+    activity_id = repo.upsert_one(
+        _activity(title="삭제될 공모전", source="linkareer", source_native_id="1", summary=None)
+    )
     assert repo.find_many_typed(keyword="삭제될")[1] == 1
 
     repo.delete_by_id(activity_id)

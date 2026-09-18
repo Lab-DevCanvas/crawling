@@ -89,7 +89,9 @@ def test_category_outside_the_fixed_choices_is_treated_as_parse_error():
 def test_non_dict_response_is_treated_as_parse_error():
     client = MagicMock()
     client.extract_structured.return_value = StructuredExtractionResult(
-        data=None, model="claude-haiku-4-5-20251001", stop_reason="tool_use"  # type: ignore[arg-type]
+        data=None,
+        model="claude-haiku-4-5-20251001",
+        stop_reason="tool_use",  # type: ignore[arg-type]
     )
 
     result = classify_category("youthcenter", _YOUTHCENTER_RAW_DOC, client=client)

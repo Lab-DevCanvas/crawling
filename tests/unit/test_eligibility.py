@@ -24,12 +24,24 @@ def test_happy_path_builds_and_of_or_groups():
         "groups": [
             {
                 "conditions": [
-                    {"field": "age", "operator": "BETWEEN", "value": [19, 39], "negate": False, "evidence": "만 19~39세"}
+                    {
+                        "field": "age",
+                        "operator": "BETWEEN",
+                        "value": [19, 39],
+                        "negate": False,
+                        "evidence": "만 19~39세",
+                    }
                 ]
             },
             {
                 "conditions": [
-                    {"field": "region", "operator": "IN", "value": ["서울", "경기"], "negate": False, "evidence": "서울/경기 거주자"}
+                    {
+                        "field": "region",
+                        "operator": "IN",
+                        "value": ["서울", "경기"],
+                        "negate": False,
+                        "evidence": "서울/경기 거주자",
+                    }
                 ]
             },
         ],
@@ -110,7 +122,13 @@ def test_condition_with_invalid_field_is_dropped_not_crashed():
         "groups": [
             {
                 "conditions": [
-                    {"field": "존재하지-않는-필드", "operator": "IN", "value": ["x"], "negate": False, "evidence": "e"}
+                    {
+                        "field": "존재하지-않는-필드",
+                        "operator": "IN",
+                        "value": ["x"],
+                        "negate": False,
+                        "evidence": "e",
+                    }
                 ]
             }
         ],
@@ -144,7 +162,9 @@ def test_condition_missing_required_keys_does_not_crash():
 def test_non_dict_response_is_treated_as_parse_error():
     client = MagicMock()
     client.extract_structured.return_value = StructuredExtractionResult(
-        data=None, model="m", stop_reason="tool_use"  # type: ignore[arg-type]
+        data=None,
+        model="m",
+        stop_reason="tool_use",  # type: ignore[arg-type]
     )
 
     result = structure_eligibility("텍스트", client=client)
@@ -164,7 +184,17 @@ def test_real_api_failure_is_skipped_not_crashed():
 def test_missing_evidence_caps_confidence():
     data = {
         "groups": [
-            {"conditions": [{"field": "age", "operator": "BETWEEN", "value": [19, 39], "negate": False, "evidence": None}]}
+            {
+                "conditions": [
+                    {
+                        "field": "age",
+                        "operator": "BETWEEN",
+                        "value": [19, 39],
+                        "negate": False,
+                        "evidence": None,
+                    }
+                ]
+            }
         ],
         "manual_checks": [],
         "confidence": 0.95,

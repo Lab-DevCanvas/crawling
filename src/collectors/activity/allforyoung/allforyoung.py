@@ -133,7 +133,9 @@ class AllforyoungCollector(BaseCollector):
                 items.append(item)
             return items
 
-        raise RuntimeError("요즘것들 목록 RSC 페이로드를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음")
+        raise RuntimeError(
+            "요즘것들 목록 RSC 페이로드를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
+        )
 
     def _fetch_list(self) -> list[dict]:
         return self._parse_list(self._fetch_list_raw())

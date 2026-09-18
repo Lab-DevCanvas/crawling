@@ -39,7 +39,13 @@ def test_run_source_proceeds_when_no_source_config_record_exists(db):
 def test_run_source_raises_when_explicitly_disabled(db):
     SourceConfigRepository(db).upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
     # 기본값은 enabled=False이므로 upsert만으로 이미 비활성 상태
 
@@ -51,7 +57,13 @@ def test_run_source_proceeds_when_explicitly_enabled(db):
     repo = SourceConfigRepository(db)
     repo.upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
     repo.set_enabled("youthcenter", True)
 
@@ -62,7 +74,13 @@ def test_run_source_proceeds_when_explicitly_enabled(db):
 def test_run_all_skips_disabled_sources_and_reports_them(db):
     SourceConfigRepository(db).upsert(
         "youthcenter",
-        {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
+        {
+            "name": "n",
+            "collection_type": "API",
+            "base_url": "https://x",
+            "schedule": "s",
+            "rate_limit": 1.0,
+        },
     )
 
     summary = crawl_runner.run_all(MongoCrawlStorage(db))
