@@ -26,6 +26,9 @@ jobs:
       - name: mypy (느슨한 설정, mypy.ini 참고)
         run: mypy src/
 
+      - name: 라우터/스키마 레이어 분리 검사 (인라인 pydantic 모델 금지)
+        run: python scripts/check_router_schema_separation.py
+
   sdk-codegen-check:
     # REQ-F-026/028/029, REQ-F-027이 연달아 같은 실수를 냈다: 새 엔드포인트를 추가하며
     # sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨려도, 그걸 잡아내는

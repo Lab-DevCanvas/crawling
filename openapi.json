@@ -977,6 +977,62 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MetricsSummaryResponse": {
+        "properties": {
+          "by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "category 값별 문서 수(null/누락 문서는 제외) — 예: {'contest': 400, 'youth-policy': 300}",
+            "title": "By Category",
+            "type": "object"
+          },
+          "by_period_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "period_status 값별 문서 수(null/누락 문서는 제외) — 예: {'ongoing': 900, 'expired': 50}",
+            "title": "By Period Status",
+            "type": "object"
+          },
+          "by_source": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "source 값별 문서 수(null/누락 문서는 제외) — 예: {'linkareer': 200, 'bokjiro': 100}",
+            "title": "By Source",
+            "type": "object"
+          },
+          "merged_duplicates": {
+            "description": "REQ-F-012(교차 출처 자동 병합)로 다른 문서에 흡수된(merged_into가 채워진) 문서 수",
+            "title": "Merged Duplicates",
+            "type": "integer"
+          },
+          "refinement_coverage": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "REQ-F-008~013(2단계 데이터 정제) 진행률 — {'refined': N, 'not_yet_refined': N} 형태로, refinement_confidence가 채워졌는지 기준으로 나눈다",
+            "title": "Refinement Coverage",
+            "type": "object"
+          },
+          "total_activities": {
+            "description": "common_activities 컬렉션 전체 문서 수",
+            "title": "Total Activities",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_activities",
+          "by_category",
+          "by_period_status",
+          "by_source",
+          "refinement_coverage",
+          "merged_duplicates"
+        ],
+        "title": "MetricsSummaryResponse",
+        "type": "object"
+      },
       "OrganizationInfo": {
         "description": "`src/common/dto/common_activity.py`의 `OrganizationInfo` dataclass와 동일한 필드(REQ-F-008).",
         "properties": {
@@ -2139,9 +2195,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Metrics Summary Metrics Summary Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MetricsSummaryResponse"
                 }
               }
             },

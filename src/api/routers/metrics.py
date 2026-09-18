@@ -10,11 +10,12 @@
 from fastapi import APIRouter, Depends
 
 from src.api.deps import get_metrics_service
+from src.api.schemas.metrics import MetricsSummaryResponse
 from src.api.services.metrics_service import MetricsService
 
 router = APIRouter(prefix="/metrics", tags=["metrics"])
 
 
-@router.get("/summary")
-def get_metrics_summary(service: MetricsService = Depends(get_metrics_service)) -> dict:
-    return service.get_summary()
+@router.get("/summary", response_model=MetricsSummaryResponse)
+def get_metrics_summary(service: MetricsService = Depends(get_metrics_service)) -> MetricsSummaryResponse:
+    return MetricsSummaryResponse(**service.get_summary())
