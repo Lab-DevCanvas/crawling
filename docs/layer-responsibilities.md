@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-18
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -75,9 +75,15 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
   기본값을 금지하므로 기본값은 시그니처에 남는다). 파라미터 이름·설명·기본값·제약이 그대로라 생성되는
   openapi.json은 인라인 `Query(...)`와 같다.
 
-현재 이 구조로 옮겨진 라우터는 `activities.py`다 — 나머지 라우터는 아직 `_to_read_model()`이나
-`_NOT_FOUND_RESPONSE` 같은 모듈 내부 정의를 쓰고 있으며, 해당 라우터를 고칠 때 같은 구조로 옮긴다.
-이 규칙은 아직 CI로 자동 검사하지 않는다.
+`src/api/routers/`의 라우터 전부(`activities`, `crawl_jobs`, `source_configs`, `raw`, `dashboard`,
+`metrics`)가 이 구조를 따른다 — 라우터 파일 안에 `_to_read_model()`이나 `_NOT_FOUND_RESPONSE` 같은
+모듈 내부 정의를 두지 않는다. 이 규칙은 `scripts/check_router_schema_separation.py`의
+`response_construction`·`responses_doc` 규칙이 CI와 pre-commit에서 자동으로 검사한다(검사 현황은
+[`ci-cd.md`](./ci-cd.md)가 단일 출처다).
+
+`params/<router>.py`는 설명·제약이 길어 시그니처에서 빼낼 값이 있는 라우터에만 둔다 — 지금은
+`activities.py` 하나다(`raw.py`의 `Query(default=1, ge=1)`처럼 설명 없는 짧은 제약은 옮겨도 읽기가
+나아지지 않으므로 시그니처에 그대로 둔다). 빈 모듈이나 별칭 하나짜리 모듈은 만들지 않는다.
 
 ## 레이어별 책임표
 
@@ -126,11 +132,23 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 
-같은 패턴을 반복한다 — `schemas/job.py`, `src/infra/repositories/job_repository.py`,
-`services/job_service.py`, `routers/jobs.py`, `presenters/job_presenter.py`, `responses/jobs.py`,
-(쿼리 파라미터가 있으면) `params/jobs.py`, 그리고 `deps.py`에 provider 함수 추가. 기존
-`activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
-목적이므로 창의적으로 다르게 짜지 않는다).
+같은 패턴을 반복한다 — 새 도메인 하나는 아래 파일 묶음으로 이뤄진다.
+
+| 파일 | 필수 여부 |
+|---|---|
+| `src/api/schemas/job.py` | 필수 |
+| `src/infra/repositories/job_repository.py` + `src/core/ports/job_repository.py` | 필수 |
+| `src/api/services/job_service.py` | 필수 |
+| `src/api/routers/jobs.py` | 필수 |
+| `src/api/presenters/job_presenter.py` | 필수(응답 모델을 만드는 코드는 예외 없이 여기) |
+| `src/api/responses/jobs.py` | 200 외 상태코드를 문서화하는 엔드포인트가 하나라도 있으면 |
+| `src/api/params/jobs.py` | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 있으면 |
+| `src/api/deps.py`에 provider 함수 추가 | 필수 |
+| `tests/unit/test_job_presenter.py` | 필수(presenter는 순수 함수라 앱 없이 검증한다) |
+
+기존 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
+목적이므로 창의적으로 다르게 짜지 않는다). 라우터가 이 분리를 어기면
+`scripts/check_router_schema_separation.py`가 CI에서 잡는다.
 
 ## 예외: `CrawlJobService`는 `Database`를 직접 들고 있다
 

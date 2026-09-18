@@ -23,7 +23,9 @@ FIXTURES = REPO_ROOT / "tests" / "fixtures"
 # ---------------------------------------------------------------------------
 def test_detects_inline_basemodel_in_bad_fixture():
     fixture = FIXTURES / "bad_router_inline_model.py"
-    violations = check_file(fixture)
+    # 규칙을 명시한다 — 이 픽스처는 핸들러 안에서 응답 모델도 직접 만들기 때문에, 기본 규칙 집합
+    # 으로 검사하면 response_construction 위반까지 함께 잡힌다(다른 규칙별 테스트와 같은 방식).
+    violations = check_file(fixture, rules=("inline_model",))
 
     assert len(violations) == 1
     assert "InlineDefinedResponse" in violations[0]

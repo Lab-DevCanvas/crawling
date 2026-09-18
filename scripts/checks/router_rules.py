@@ -10,13 +10,14 @@
 | `inline_model` | 라우터 파일 안의 `class Foo(BaseModel)` 정의 | `src/api/schemas/<domain>.py` |
 | `response_construction` | 핸들러 본문에서 `*Response(...)` / `*Read(...)` 직접 생성 | `src/api/presenters/` |
 | `responses_doc` | 라우터 안에서 `responses=` 문서화 dict를 리터럴로 정의 | `src/api/responses/` |
-| `http_exception` | 라우터 안의 `raise HTTPException(...)` | 도메인 예외 + `src/api/errors.py`의 중앙 핸들러 |
+| `http_exception` | 라우터 안의 `raise HTTPException(...)` | 도메인 예외 + `src/api/errors/handlers.py`의 중앙 핸들러 |
 
 정규식이 아니라 `ast`로 파싱하는 이유: 줄바꿈·임포트 별칭 같은 포매팅이 바뀌어도 결과가 흔들리지
 않게 하기 위해서다.
 
-`DEFAULT_RULES`는 CI가 실행하는 규칙 집합이고, `ALL_RULES`는 구현된 전체 규칙이다. 둘이 다른
-이유와 나머지 규칙을 켜는 방법은 `docs/ci-cd.md`에 있다.
+`DEFAULT_RULES`는 CI·pre-commit이 실행하는 규칙 집합이고, `ALL_RULES`는 구현된 전체 규칙이다.
+현재는 두 집합이 같다 — 새 규칙을 구현했지만 기존 코드에 위반이 남아 있는 동안에는 `ALL_RULES`에만
+넣고 `DEFAULT_RULES`에서는 빼둔다(검사 연결 현황은 `docs/ci-cd.md`가 단일 출처다).
 """
 
 from __future__ import annotations
@@ -50,9 +51,15 @@ ALL_RULES: tuple[str, ...] = (
     "http_exception",
 )
 
-# CI가 실제로 실행하는 규칙. 나머지 두 규칙은 현재 코드에 위반이 남아 있어 아직 연결하지 않는다
-# (docs/ci-cd.md "보류 중인 검사" 참고).
-DEFAULT_RULES: tuple[str, ...] = ("inline_model", "http_exception")
+# CI가 실제로 실행하는 규칙 — 현재는 구현된 규칙 전부가 켜져 있다(`ALL_RULES`와 동일한 집합을
+# 의도적으로 따로 적는다: 새 규칙을 구현했는데 아직 위반이 남아 있는 동안에는 `ALL_RULES`에만
+# 넣고 여기서는 빼둘 수 있어야 하기 때문이다 — docs/ci-cd.md 참고).
+DEFAULT_RULES: tuple[str, ...] = (
+    "inline_model",
+    "response_construction",
+    "responses_doc",
+    "http_exception",
+)
 
 
 def _base_expr_name(base: ast.expr) -> str | None:
@@ -162,7 +169,7 @@ def _find_http_exceptions(tree: ast.AST, path: Path) -> list[str]:
         if name == "HTTPException":
             violations.append(
                 f"{path}:{node.lineno}: 라우터에서 `raise HTTPException` — 도메인 예외(AppError "
-                f"서브클래스)를 올리고 src/api/errors.py의 중앙 핸들러가 변환하게 할 것"
+                f"서브클래스)를 올리고 src/api/errors/handlers.py의 중앙 핸들러가 변환하게 할 것"
             )
     return violations
 

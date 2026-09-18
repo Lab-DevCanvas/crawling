@@ -3,6 +3,26 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-18 — v1.1 응답 분리 패턴을 라우터 전체로 확산, 규칙을 CI로 강제
+
+`activities.py`에만 적용돼 있던 presenter/responses/params 분리를 나머지 라우터 5개
+(`crawl_jobs`, `source_configs`, `raw`, `dashboard`, `metrics`)에 그대로 적용했다. 각 라우터가
+갖고 있던 `_to_read_model()`·`_NOT_FOUND_RESPONSE` 같은 모듈 내부 정의는
+`src/api/presenters/<도메인>_presenter.py`와 `src/api/responses/<라우터>.py`로 옮겼고, 에러 응답
+문서화는 전부 기존 `responses/common.py`의 `problem_response()`를 재사용한다. 이 과정에서
+`source_configs`/`dashboard`가 쓰던 `# type: ignore` 4곳이 presenter의 명시적 변환으로 사라졌다.
+
+`params/`는 확산 대상에서 조건부다 — 설명·제약이 길어 시그니처에서 빼낼 값이 있는 라우터에만
+둔다는 기준을 문서에 명시했다(`raw.py`의 `Query(default=1, ge=1)`은 옮겨도 읽기가 나아지지 않아
+그대로 뒀다). 빈 모듈이나 별칭 하나짜리 모듈은 만들지 않는다.
+
+위반이 0이 된 뒤 `scripts/checks/router_rules.py`의 `DEFAULT_RULES`에 `response_construction`과
+`responses_doc`을 추가해, 이 규칙이 CI·pre-commit에서 항상 검사되도록 했다(그 전까지는 구현만
+돼 있고 꺼져 있었다). 신규 도메인을 추가할 때 만들 파일 목록도 "필수/조건부"를 구분한 표로
+바꿨다. 라우터별 presenter에는 `tests/unit/test_<도메인>_presenter.py` 단위 테스트가 짝으로
+붙는다(22건 추가). openapi.json의 경로·파라미터·응답 스키마 구조는 바뀌지 않았다 — 티켓 코드를
+저장소 내부 근거로 바꿔 쓴 description 문자열 5곳만 달라졌다.
+
 ## 2026-09-18 — "라우터에 pydantic 모델 인라인 정의 금지"를 하드 규칙으로 명문화
 
 `activities.py`/`raw.py`/`crawl_jobs.py`/`source_configs.py` 4개 라우터는 처음부터 요청/응답
