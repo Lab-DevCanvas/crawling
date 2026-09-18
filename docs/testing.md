@@ -107,7 +107,7 @@ def test_upsert_is_idempotent_on_source_and_native_id(client):
 타입을 붙이는 것을 기본으로 한다.
 
 ```bash
-mypy src/   # tests/, scripts/, main.py는 [tool.mypy]의 exclude에서 제외됨
+mypy src/ scripts/   # tests/는 [tool.mypy]의 exclude에서 제외됨(그 근거는 같은 설정의 주석)
 ```
 
 ## API 문서 자동 동기화 — `openapi.json` 드리프트 테스트

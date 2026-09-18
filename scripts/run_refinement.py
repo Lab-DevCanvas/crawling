@@ -71,7 +71,8 @@ def main() -> None:
     if category_failures:
         print(
             f"[run_refinement] 카테고리 분류 실패로 건너뜀: {category_failures}건 "
-            f"(텍스트없음 {len(summary.category_skipped_no_text)}, 파싱실패 {len(summary.category_skipped_parse_error)}, "
+            f"(텍스트없음 {len(summary.category_skipped_no_text)}, "
+            f"파싱실패 {len(summary.category_skipped_parse_error)}, "
             f"API실패 {len(summary.category_skipped_api_error)})"
         )
     if summary.skipped_unchanged:

@@ -25,13 +25,16 @@ jobs:
       - name: ruff lint (설정은 pyproject.toml의 [tool.ruff])
         run: ruff check .
 
+      - name: ruff format 검사 (커밋된 코드가 포매터 결과와 같은지)
+        run: ruff format --check .
+
       - name: pytest (mongomock 기반, 실제 MongoDB 불필요) + 커버리지 게이트
         # --cov-fail-under 값은 현재 실측 커버리지(86%)보다 조금 낮게 잡아, 리팩터로 인한 소수점
         # 흔들림에는 통과하되 테스트 없는 코드가 통째로 들어오면 실패하게 한다.
         run: pytest --cov=src --cov-report=term-missing --cov-fail-under=84
 
       - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
-        run: mypy src/
+        run: mypy src/ scripts/
 
       - name: 라우터 레이어 규칙 검사 (인라인 모델 / HTTPException 금지)
         run: python scripts/check_router_schema_separation.py

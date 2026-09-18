@@ -3,7 +3,8 @@
 
 역할/범위: 이 API가 실제로 내려주는 에러 응답 바디는 RFC 9457 "Problem Details for HTTP APIs"
 포맷이다(`Content-Type: application/problem+json`) — `src/shared/errors/`의 `AppError` 계층과
-중앙 예외 핸들러(`src/api/errors/handlers.py`)가 모든 에러 응답을 이 모양으로 통일해서 만든다. 이 파일은 그 모양을 pydantic 모델(`ProblemDetail`)로 한 번 정의해, 각 라우터의
+중앙 예외 핸들러(`src/api/errors/handlers.py`)가 모든 에러 응답을 이 모양으로 통일해서 만든다.
+이 파일은 그 모양을 pydantic 모델(`ProblemDetail`)로 한 번 정의해, 각 라우터의
 `responses={...}`가 openapi.json에서 참조할 수 있게 한다(라우터 함수 시그니처만 보고는 200 외의
 상태코드/바디 모양을 알 수 없음 — FE SDK 코드젠이 참고할 정보가 없다는 뜻).
 

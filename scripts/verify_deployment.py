@@ -28,10 +28,11 @@ from pathlib import Path
 
 import httpx
 
-try:  # Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
-    sys.stdout.reconfigure(encoding="utf-8")
-except (AttributeError, ValueError):
-    pass
+# Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        _reconfigure(encoding="utf-8")
 
 # `python scripts/verify_deployment.py`로 직접 실행하면 sys.path[0]이 이 파일이 있는 scripts/
 # 디렉터리가 되어 `from src...` import가 실패한다(cwd와 무관하게 항상 재현됨 — GitHub Actions
@@ -160,7 +161,7 @@ def main() -> None:
             # get_default_database()가 ConfigurationError를 던진다 —
             # Settings(src/shared/config/settings.py)의 기본값(taco_infocroll)으로 대체한다.
             # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
-            client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
+            client: MongoClient = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
             try:
                 db = client.get_default_database()
             except Exception:

@@ -64,7 +64,9 @@ class RefinementBatchSummary:
     processed: int = 0
     refined: int = 0  # 구조화 추출/정규화 결과가 실제로 반영된 문서 수
     categorized: int = 0  # 카테고리 분류 결과가 실제로 반영된 문서 수
-    eligibility_structured: int = 0  # 자격조건 구조화 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
+    # 자격조건 구조화 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는
+    # 경우도 "구조화 성공"으로 반영에 포함된다 — rule 자체가 None이면 반영하지 않는다)
+    eligibility_structured: int = 0
     merged: int = 0  # 교차 출처 중복 제거로 실제 병합된 복제본 문서 수
     skipped_no_raw: list[str] = field(
         default_factory=list

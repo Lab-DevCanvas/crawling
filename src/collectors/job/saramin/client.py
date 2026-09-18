@@ -70,10 +70,10 @@ def fetch_calendar_raw(month_str: str) -> str:
 
     try:
         resp = collector_http.get(API_URL, source=SOURCE, params=params, headers=HEADERS)
-    except httpx.TimeoutException:
-        raise RuntimeError("요청 타임아웃")
+    except httpx.TimeoutException as e:
+        raise RuntimeError("요청 타임아웃") from e
     except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}")
+        raise RuntimeError(f"HTTP 요청 실패: {e}") from e
 
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} 응답")

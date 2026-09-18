@@ -74,7 +74,7 @@ def _load_day_jobs(raw_json: str, date_key: str) -> list[dict]:
     try:
         data = json.loads(raw_json)
     except Exception as e:
-        raise RuntimeError(f"JSON 파싱 실패: {e}")
+        raise RuntimeError(f"JSON 파싱 실패: {e}") from e
 
     if not data.get("success"):
         err_msg = (data.get("error") or {}).get("message", "알 수 없는 오류")

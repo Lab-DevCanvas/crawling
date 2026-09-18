@@ -15,7 +15,10 @@ from pydantic import BaseModel, Field
 
 
 class AllconRawItem(BaseModel):
-    """`raw_allcon` 문서 1건의 응답 타입 — AllconRaw(src/core/types/persistence/raw/allcon.py) 미러."""
+    """`raw_allcon` 문서 1건의 응답 타입.
+
+    `AllconRaw`(src/core/types/persistence/raw/allcon.py) 미러.
+    """
 
     source: Literal["allcon"]
     contest_id: str | None = None
@@ -38,7 +41,10 @@ class AllconRawItem(BaseModel):
 
 
 class AllforyoungRawItem(BaseModel):
-    """`raw_allforyoung` 문서 1건의 응답 타입 — AllforyoungRaw(src/core/types/persistence/raw/allforyoung.py) 미러."""
+    """`raw_allforyoung` 문서 1건의 응답 타입.
+
+    `AllforyoungRaw`(src/core/types/persistence/raw/allforyoung.py) 미러.
+    """
 
     source: Literal["allforyoung"]
     post_id: str | None = None
@@ -57,7 +63,10 @@ class AllforyoungRawItem(BaseModel):
 
 
 class BokjiroRawItem(BaseModel):
-    """`raw_bokjiro` 문서 1건의 응답 타입 — BokjiroRaw(src/core/types/persistence/raw/bokjiro.py) 미러."""
+    """`raw_bokjiro` 문서 1건의 응답 타입.
+
+    `BokjiroRaw`(src/core/types/persistence/raw/bokjiro.py) 미러.
+    """
 
     source: Literal["bokjiro"]
     service_id: str | None = None
@@ -85,7 +94,10 @@ class BokjiroRawItem(BaseModel):
 
 
 class CampuspickRawItem(BaseModel):
-    """`raw_campuspick` 문서 1건의 응답 타입 — CampuspickContestRaw(src/core/types/persistence/raw/campuspick.py) 미러."""
+    """`raw_campuspick` 문서 1건의 응답 타입.
+
+    `CampuspickContestRaw`(src/core/types/persistence/raw/campuspick.py) 미러.
+    """
 
     source: Literal["campuspick"]
     contest_id: str | None = None
@@ -106,7 +118,10 @@ class CampuspickRawItem(BaseModel):
 
 
 class CampuspickActivityRawItem(BaseModel):
-    """`raw_campuspick_activity` 문서 1건의 응답 타입 — CampuspickActivityRaw(src/core/types/persistence/raw/campuspick_activity.py) 미러."""
+    """`raw_campuspick_activity` 문서 1건의 응답 타입.
+
+    `CampuspickActivityRaw`(src/core/types/persistence/raw/campuspick_activity.py) 미러.
+    """
 
     source: Literal["campuspick_activity"]
     activity_id: str | None = None
@@ -125,7 +140,10 @@ class CampuspickActivityRawItem(BaseModel):
 
 
 class DataGoKrRawItem(BaseModel):
-    """`raw_data_go_kr` 문서 1건의 응답 타입 — DataGoKrRaw(src/core/types/persistence/raw/data_go_kr.py) 미러."""
+    """`raw_data_go_kr` 문서 1건의 응답 타입.
+
+    `DataGoKrRaw`(src/core/types/persistence/raw/data_go_kr.py) 미러.
+    """
 
     source: Literal["data_go_kr"]
     title: str | None = None
@@ -140,7 +158,10 @@ class DataGoKrRawItem(BaseModel):
 
 
 class JobkoreaRawItem(BaseModel):
-    """`raw_jobkorea` 문서 1건의 응답 타입 — JobkoreaRaw(src/core/types/persistence/raw/jobkorea.py) 미러."""
+    """`raw_jobkorea` 문서 1건의 응답 타입.
+
+    `JobkoreaRaw`(src/core/types/persistence/raw/jobkorea.py) 미러.
+    """
 
     source: Literal["jobkorea"]
     source_job_id: str | None = None
@@ -156,7 +177,10 @@ class JobkoreaRawItem(BaseModel):
 
 
 class LinkareerRawItem(BaseModel):
-    """`raw_linkareer` 문서 1건의 응답 타입 — LinkareerContestRaw(src/core/types/persistence/raw/linkareer.py) 미러."""
+    """`raw_linkareer` 문서 1건의 응답 타입.
+
+    `LinkareerContestRaw`(src/core/types/persistence/raw/linkareer.py) 미러.
+    """
 
     source: Literal["linkareer"]
     activity_id: str | None = None
@@ -183,7 +207,10 @@ class LinkareerRawItem(BaseModel):
 
 
 class LinkareerActivityRawItem(BaseModel):
-    """`raw_linkareer_activity` 문서 1건의 응답 타입 — LinkareerActivityRaw(src/core/types/persistence/raw/linkareer_activity.py) 미러."""
+    """`raw_linkareer_activity` 문서 1건의 응답 타입.
+
+    `LinkareerActivityRaw`(src/core/types/persistence/raw/linkareer_activity.py) 미러.
+    """
 
     source: Literal["linkareer_activity"]
     sub_category: str | None = None
@@ -208,7 +235,10 @@ class LinkareerActivityRawItem(BaseModel):
 
 
 class SaraminRawItem(BaseModel):
-    """`raw_saramin` 문서 1건의 응답 타입 — SaraminRaw(src/core/types/persistence/raw/saramin.py) 미러."""
+    """`raw_saramin` 문서 1건의 응답 타입.
+
+    `SaraminRaw`(src/core/types/persistence/raw/saramin.py) 미러.
+    """
 
     source: Literal["saramin"]
     source_job_id: str | None = None
@@ -224,7 +254,10 @@ class SaraminRawItem(BaseModel):
 
 
 class YouthcenterRawItem(BaseModel):
-    """`raw_youthcenter` 문서 1건의 응답 타입 — YouthcenterRaw(src/core/types/persistence/raw/youthcenter.py) 미러."""
+    """`raw_youthcenter` 문서 1건의 응답 타입.
+
+    `YouthcenterRaw`(src/core/types/persistence/raw/youthcenter.py) 미러.
+    """
 
     source: Literal["youthcenter"]
     policy_id: str | None = None

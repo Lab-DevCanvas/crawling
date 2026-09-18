@@ -35,8 +35,8 @@
   "title": "...",                       // 공모전 제목
   "recruit_period": "2026-04-23 ~ 2026-05-24",  // 목록 카드에 표시된 모집기간 원문(시작~종료를 한 문자열로 표기)
   "host": "...",                        // 주최기관명
-  "detail_url": "https://...",          // 상세페이지 링크 — 공공데이터포털이 아니라 주최기관마다 다른 외부 사이트로 연결됨(상세 확장 보류 이유, 위 docstring 참고)
-  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고. expired인 항목은 저장에서 아예 제외되므로 실제 저장 데이터에는 나타나지 않음
+  "detail_url": "https://...",          // 상세페이지 링크 — 주최기관마다 다른 외부 사이트(보류 이유는 위 docstring)
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고(expired는 저장 제외)
   "period_start": "2026-04-23",         // recruit_period 파싱 결과 시작일(ISO)
   "period_end": "2026-05-24",           // recruit_period 파싱 결과 종료일(ISO) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거

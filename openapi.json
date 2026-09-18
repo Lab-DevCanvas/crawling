@@ -551,7 +551,7 @@
         "type": "object"
       },
       "AllconRawItem": {
-        "description": "`raw_allcon` 문서 1건의 응답 타입 — AllconRaw(src/core/types/persistence/raw/allcon.py) 미러.",
+        "description": "`raw_allcon` 문서 1건의 응답 타입.\n\n`AllconRaw`(src/core/types/persistence/raw/allcon.py) 미러.",
         "properties": {
           "award": {
             "anyOf": [
@@ -754,7 +754,7 @@
         "type": "object"
       },
       "AllforyoungRawItem": {
-        "description": "`raw_allforyoung` 문서 1건의 응답 타입 — AllforyoungRaw(src/core/types/persistence/raw/allforyoung.py) 미러.",
+        "description": "`raw_allforyoung` 문서 1건의 응답 타입.\n\n`AllforyoungRaw`(src/core/types/persistence/raw/allforyoung.py) 미러.",
         "properties": {
           "apply_url": {
             "anyOf": [
@@ -1025,7 +1025,7 @@
         "type": "object"
       },
       "BokjiroRawItem": {
-        "description": "`raw_bokjiro` 문서 1건의 응답 타입 — BokjiroRaw(src/core/types/persistence/raw/bokjiro.py) 미러.",
+        "description": "`raw_bokjiro` 문서 1건의 응답 타입.\n\n`BokjiroRaw`(src/core/types/persistence/raw/bokjiro.py) 미러.",
         "properties": {
           "apply_methods": {
             "anyOf": [
@@ -1289,7 +1289,7 @@
         "type": "object"
       },
       "CampuspickActivityRawItem": {
-        "description": "`raw_campuspick_activity` 문서 1건의 응답 타입 — CampuspickActivityRaw(src/core/types/persistence/raw/campuspick_activity.py) 미러.",
+        "description": "`raw_campuspick_activity` 문서 1건의 응답 타입.\n\n`CampuspickActivityRaw`(src/core/types/persistence/raw/campuspick_activity.py) 미러.",
         "properties": {
           "activity_id": {
             "anyOf": [
@@ -1447,7 +1447,7 @@
         "type": "object"
       },
       "CampuspickRawItem": {
-        "description": "`raw_campuspick` 문서 1건의 응답 타입 — CampuspickContestRaw(src/core/types/persistence/raw/campuspick.py) 미러.",
+        "description": "`raw_campuspick` 문서 1건의 응답 타입.\n\n`CampuspickContestRaw`(src/core/types/persistence/raw/campuspick.py) 미러.",
         "properties": {
           "contest_id": {
             "anyOf": [
@@ -1782,7 +1782,7 @@
         "type": "object"
       },
       "DataGoKrRawItem": {
-        "description": "`raw_data_go_kr` 문서 1건의 응답 타입 — DataGoKrRaw(src/core/types/persistence/raw/data_go_kr.py) 미러.",
+        "description": "`raw_data_go_kr` 문서 1건의 응답 타입.\n\n`DataGoKrRaw`(src/core/types/persistence/raw/data_go_kr.py) 미러.",
         "properties": {
           "detail_url": {
             "anyOf": [
@@ -2015,7 +2015,7 @@
         "type": "object"
       },
       "JobkoreaRawItem": {
-        "description": "`raw_jobkorea` 문서 1건의 응답 타입 — JobkoreaRaw(src/core/types/persistence/raw/jobkorea.py) 미러.",
+        "description": "`raw_jobkorea` 문서 1건의 응답 타입.\n\n`JobkoreaRaw`(src/core/types/persistence/raw/jobkorea.py) 미러.",
         "properties": {
           "company": {
             "anyOf": [
@@ -2143,7 +2143,7 @@
         "type": "object"
       },
       "LinkareerActivityRawItem": {
-        "description": "`raw_linkareer_activity` 문서 1건의 응답 타입 — LinkareerActivityRaw(src/core/types/persistence/raw/linkareer_activity.py) 미러.",
+        "description": "`raw_linkareer_activity` 문서 1건의 응답 타입.\n\n`LinkareerActivityRaw`(src/core/types/persistence/raw/linkareer_activity.py) 미러.",
         "properties": {
           "activity_id": {
             "anyOf": [
@@ -2379,7 +2379,7 @@
         "type": "object"
       },
       "LinkareerRawItem": {
-        "description": "`raw_linkareer` 문서 1건의 응답 타입 — LinkareerContestRaw(src/core/types/persistence/raw/linkareer.py) 미러.",
+        "description": "`raw_linkareer` 문서 1건의 응답 타입.\n\n`LinkareerContestRaw`(src/core/types/persistence/raw/linkareer.py) 미러.",
         "properties": {
           "activity_end_at": {
             "anyOf": [
@@ -2913,7 +2913,7 @@
         "type": "object"
       },
       "SaraminRawItem": {
-        "description": "`raw_saramin` 문서 1건의 응답 타입 — SaraminRaw(src/core/types/persistence/raw/saramin.py) 미러.",
+        "description": "`raw_saramin` 문서 1건의 응답 타입.\n\n`SaraminRaw`(src/core/types/persistence/raw/saramin.py) 미러.",
         "properties": {
           "company": {
             "anyOf": [
@@ -3269,7 +3269,7 @@
         "type": "object"
       },
       "YouthcenterRawItem": {
-        "description": "`raw_youthcenter` 문서 1건의 응답 타입 — YouthcenterRaw(src/core/types/persistence/raw/youthcenter.py) 미러.",
+        "description": "`raw_youthcenter` 문서 1건의 응답 타입.\n\n`YouthcenterRaw`(src/core/types/persistence/raw/youthcenter.py) 미러.",
         "properties": {
           "additional_qualification": {
             "anyOf": [

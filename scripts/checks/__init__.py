@@ -7,7 +7,7 @@
 
 | 모듈 | 규칙 | CLI 진입점 |
 |---|---|---|
-| `router_rules.py` | 라우터 파일의 레이어 위반(인라인 모델/응답 조립/응답 문서화/HTTPException) | `scripts/check_router_schema_separation.py` |
+| `router_rules.py` | 라우터 파일의 레이어 위반 5종 | `scripts/check_router_schema_separation.py` |
 | `external_refs.py` | 저장소 바깥 자료(티켓 코드·외부 문서) 참조 | `scripts/check_external_refs.py` |
 | `layer_imports.py` | 레이어 간 import 방향 | `scripts/check_layer_imports.py` |
 

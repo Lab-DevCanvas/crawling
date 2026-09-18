@@ -39,11 +39,12 @@ period_status="always_open"으로 저장하고 만료 필터링 대상에서 제
   "summary": "...",                     // 서비스 한 줄 요약(목록 API 제공)
   "detail_url": "https://...",          // 복지로 웹사이트 상세페이지 링크(사람이 열람용)
   "first_registered": "20210903",       // 복지로에 최초 등록된 일자(YYYYMMDD) — 신청기간 아님, 주의
-  "period_status": "always_open",       // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired 중 하나) — src/collectors/period.py 참고
+  "period_status": "always_open",       // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": null,                 // 판정된 시작일(ISO, 있으면) — 복지로는 접수기간 필드 자체가 없어 항상 null
   "period_end": null,                   // 판정된 종료일(ISO, 있으면) — 복지로는 항상 null
   "period_basis": "always_open_hint",   // 위 판정을 내린 근거(어떤 원본 필드/로직으로 판정했는지)
-  "raw_period_text": "복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지 서비스로 판단",  // 판정 근거가 된 원본 텍스트(사람이 재검증할 때 참고)
+  // 판정 근거가 된 원본 텍스트(사람이 재검증할 때 참고)
+  "raw_period_text": "복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지 서비스로 판단",
   "target_detail": "...",               // (상세 API) 지원대상 상세조건 서술
   "selection_criteria": "...",          // (상세 API) 선정기준 서술
   "service_content": "...",             // (상세 API) 실제 제공되는 서비스 내용 서술
@@ -54,7 +55,7 @@ period_status="always_open"으로 저장하고 만료 필터링 대상에서 제
   "interest_theme": "보호·돌봄, 보육",    // (상세 API) 관심주제 분류(콤마 구분 원문 그대로)
   "apply_methods": ["..."],             // (상세 API) 신청방법 설명 목록(리스트, 항목 없으면 null)
   "contact": "1577-8136",               // (상세 API) 문의처 연락처
-  "forms": [{"name": "...", "url": "..."}]  // (상세 API) 관련 서식 목록 — 파일 링크만 저장, 실제 파일 내용은 다운로드하지 않음(범위 밖)
+  "forms": [{"name": "...", "url": "..."}]  // (상세 API) 관련 서식 목록 — 링크만 저장(파일 내용은 범위 밖)
 }
 """
 

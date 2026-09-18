@@ -4,7 +4,8 @@
 역할/범위: HTTP 계약만 정의한다. source 값의 유효성은 `RawSource` Enum(SOURCE_REGISTRY에서 코드젠
 생성됨, src/shared/generated/raw_source_enum.py)이 자동으로 걸러 잘못된 소스명이면 422로 응답한다 —
 이 덕분에 오타 소스명으로 `raw_<오타>` 컬렉션이 실수로 생기는 일이 없다. 응답 필드 구성은 소스마다
-다르다 — 그 소스별 필드를 타입으로 드러내는 응답 모델(`RawItemResponse`)은 `src/core/types/persistence/raw/<source>.py`의 dataclass에서
+다르다 — 그 소스별 필드를 타입으로 드러내는 응답 모델(`RawItemResponse`)은
+`src/core/types/persistence/raw/<source>.py`의 dataclass에서
 코드젠으로 생성한다(`scripts/gen_raw_item_schemas.py`). 응답 모델 조립은
 `src/api/presenters/raw_presenter.py`, `responses=` 에러 응답 문서화 상수는
 `src/api/responses/raw.py`에 있다(docs/layer-responsibilities.md).

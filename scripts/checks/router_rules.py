@@ -11,7 +11,7 @@
 | `response_construction` | 핸들러 본문에서 `*Response(...)` / `*Read(...)` 직접 생성 | `src/api/presenters/` |
 | `responses_doc` | 라우터 안에서 `responses=` 문서화 dict를 리터럴로 정의 | `src/api/responses/` |
 | `http_exception` | 라우터 안의 `raise HTTPException(...)` | 도메인 예외 + `src/api/errors/handlers.py`의 중앙 핸들러 |
-| `typed_response` | 반환 애너테이션이 없거나 `dict`/`Any`인 핸들러, `response_model=` 없는 데코레이터 | `src/api/schemas/<domain>.py`의 named 모델 |
+| `typed_response` | 반환 애너테이션이 없거나 `dict`/`Any`, `response_model=` 누락 | `src/api/schemas/`의 named 모델 |
 
 정규식이 아니라 `ast`로 파싱하는 이유: 줄바꿈·임포트 별칭 같은 포매팅이 바뀌어도 결과가 흔들리지
 않게 하기 위해서다.
@@ -149,12 +149,14 @@ def _find_responses_docs(tree: ast.AST, path: Path) -> list[str]:
                         f"리터럴로 정의함 — src/api/responses/<router>.py로 옮길 것"
                     )
         # (2) 라우터 파일 안에 문서화 dict를 모듈 상수로 정의하는 경우
-        targets: list[ast.expr] = []
-        value: ast.expr | None = None
+        targets: list[ast.expr]
+        value: ast.expr | None
         if isinstance(node, ast.Assign):
             targets, value = list(node.targets), node.value
         elif isinstance(node, ast.AnnAssign):
             targets, value = [node.target], node.value
+        else:
+            continue
         if not _is_responses_doc_literal(value):
             continue
         for target in targets:

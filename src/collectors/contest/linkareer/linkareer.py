@@ -31,7 +31,7 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
   "organization": "...",                // 주최기관명
   "detail_url": "https://...",          // 상세페이지 링크
   "view_count": 38,                     // 조회수
-  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": "2026-08-19",         // 판정된 접수 시작일(ISO, recruitStartAt 기반)
   "period_end": "2026-09-14",           // 판정된 접수 마감일(ISO, recruitCloseAt 기반) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거

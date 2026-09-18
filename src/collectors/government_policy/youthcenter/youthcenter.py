@@ -53,9 +53,9 @@ fetch_all()은 페이지 사이에 간격을 둔다 — 간격 없이 연속 호
   "view_count": "30",                   // 조회수
   "first_registered_at": "2026-08-18 09:25:57",  // 정책 최초 등록 일시
   "last_modified_at": "...",            // 정책 최종 수정 일시(없으면 null)
-  "period_status": "always_open",       // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고
+  "period_status": "always_open",       // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": null,                 // 판정된 사업 시작일(ISO, bizPrdBgngYmd 기반, 있으면)
-  "period_end": null,                   // 판정된 사업 종료일(ISO, bizPrdEndYmd 기반, 있으면) — 이 값이 오늘 이전이면 expired로 제외됨
+  "period_end": null,                   // 판정된 사업 종료일(ISO, bizPrdEndYmd 기반) — 오늘 이전이면 제외
   "period_basis": "always_open_hint",   // 위 판정을 내린 근거
   "raw_period_text": "연중"              // 판정 근거가 된 원본 텍스트(bizPrdEtcCn 등)
 }

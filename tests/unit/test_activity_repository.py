@@ -622,7 +622,8 @@ def test_find_many_typed_filters_by_publish_status_directly(db):
 
 
 def test_find_many_typed_publish_status_filter_excludes_legacy_documents(db):
-    """publish_status를 직접 지정하는 필터는(include_unpublished=False 기본 동작과 달리) publish_status 필드 자체가 없는 레거시 문서를 자동으로 끼워주지 않는다 — REVIEW_REQUIRED
+    """publish_status를 직접 지정하는 필터는(include_unpublished=False 기본 동작과 달리)
+    publish_status 필드 자체가 없는 레거시 문서를 자동으로 끼워주지 않는다 — REVIEW_REQUIRED
     만 보고 싶다는 명시적 요청에 정보 없는 문서가 섞이면 안 되기 때문."""
     repo = ActivityRepository(db)
     legacy_doc = dict(SAMPLE_ACTIVITY)

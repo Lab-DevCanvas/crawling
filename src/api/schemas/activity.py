@@ -156,7 +156,10 @@ class ActivityRead(ActivityBase):
     benefits: list[BenefitItem] = Field(default_factory=list, description="AI가 추출한 혜택 목록")
     regions: list[str] = Field(
         default_factory=list,
-        description="표준 지역 코드 배열 — 허용값은 src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)",
+        description=(
+            "표준 지역 코드 배열 — 허용값은 "
+            "src/core/services/normalization.py의 REGION_CODES(시도 17개 + NATIONWIDE)"
+        ),
     )
     tags: list[str] = Field(default_factory=list, description="AI가 추출한 검색용 태그")
     status: str | None = Field(
@@ -200,7 +203,8 @@ class ActivityRead(ActivityBase):
     publish_status: str = Field(
         default="PUBLISHED",
         description=(
-            "PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. 정제 신뢰도가 임계값 미만이거나 "
+            "PUBLISHED | REVIEW_REQUIRED | HIDDEN — src/core/services/quality_gate.py가 판정한다. "
+            "정제 신뢰도가 임계값 미만이거나 "
             "정제할 원문 텍스트 자체가 없으면 REVIEW_REQUIRED로 표시되고 일반 GET /activities에서 숨겨진다 "
             "— include_unpublished=true로만 볼 수 있다. 정제가 아직 한 번도 안 된 문서는 기본값 PUBLISHED."
         ),

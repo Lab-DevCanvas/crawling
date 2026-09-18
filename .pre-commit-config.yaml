@@ -8,15 +8,14 @@ repos:
     hooks:
       - id: ruff
         args: [--fix]
-      # 포매터는 바뀐 파일에만 적용된다(저장소 전체 일괄 재포맷은 하지 않는다 — docs/ci-cd.md 참고).
       - id: ruff-format
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.19.0
     hooks:
       - id: mypy
-        # 설정은 pyproject.toml의 [tool.mypy]. src/ 밖은 mypy 대상이 아니다.
-        files: ^src/
+        # 설정은 pyproject.toml의 [tool.mypy] — 검사 대상은 src/와 scripts/다.
+        files: ^(src/|scripts/)
         additional_dependencies: [pydantic>=2.13, pydantic-settings>=2.15]
 
   - repo: local

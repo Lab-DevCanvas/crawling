@@ -32,10 +32,10 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
   "contest_id": "541185",               // 올콘 내부 공모전 ID(cl_srl)
   "title": "...",                       // 공모전 제목
   "category": "과학·공학·학술",           // 분야
-  "status": "접수중D-98",                 // 목록 화면의 진행상태 원문(D-day 포함, 참고용 원문 — 정확한 날짜는 period_* 필드 사용)
+  "status": "접수중D-98",                 // 목록 화면의 진행상태 원문(D-day 포함 — 정확한 날짜는 period_* 필드)
   "view_count": "1691",                 // 조회수
   "detail_url": "https://...",          // 상세페이지 링크
-  "period_status": "ongoing",           // 기간 판정 결과(ongoing/upcoming/always_open/unknown/expired) — src/collectors/period.py 참고
+  "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
   "period_start": "2026-08-11",         // 판정된 접수 시작일(ISO, 상세페이지 접수기간 기반)
   "period_end": "2026-11-25",           // 판정된 접수 마감일(ISO) — 오늘 이전이면 expired로 제외됨
   "period_basis": "end_date",           // 위 판정을 내린 근거
@@ -45,7 +45,9 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
   "sponsor": "...",                     // (상세) 후원/협찬 기관(없으면 null)
   "target": "제한없음",                   // (상세) 응모대상
   "award": "총 상금 1,300만원(11개 팀 선발)", // (상세) 시상내역 원문
-  "extra_fields": {"...": "..."}        // (상세, 선택) 위 5개 이름표 외에 상세페이지가 추가로 제공하는 라벨-값 쌍 전부(사이트가 새 항목을 추가해도 코드 수정 없이 자동 수집됨). 추가 항목이 없으면 이 키 자체가 생략됨
+  // (상세, 선택) 위 5개 외의 라벨-값 쌍 전부. 사이트가 새 항목을 추가해도 코드 수정 없이
+  // 자동 수집되고, 추가 항목이 없으면 이 키 자체가 생략된다.
+  "extra_fields": {"...": "..."}
 }
 """
 
