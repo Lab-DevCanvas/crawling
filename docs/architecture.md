@@ -1,6 +1,6 @@
 # 아키텍처 — `core/ports/` 의존성 역전 패턴
 
-> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-19
 > 역할/범위: 상위 계층(`src/api/services/*.py`와 `src/core/services/`의 배치 실행기)이
 > `src/infra/`의 구체 구현을 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만
 > 의존하는 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는
@@ -15,7 +15,7 @@
 
 | 레이어 | 위치 | 역할 |
 |---|---|---|
-| 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`), 공통 스키마 정규화(`normalize.py`), 2단계 정제 파이프라인(`refinement_runner.py`)의 도메인 로직 — 저장은 전부 Port를 통해서만 한다 |
+| 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`collection/crawl_runner.py`), 공통 스키마 정규화(`collection/schema_mapping.py`), 2단계 정제 파이프라인(`refinement/refinement_runner.py`)의 도메인 로직 — 저장은 전부 Port를 통해서만 한다 |
 | Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) |
 | 도메인 타입 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 반영하는 dataclass |
 | 인프라 | `src/infra/repositories/` | Port를 만족하는 MongoDB 구체 구현 |
@@ -76,7 +76,7 @@ class MongoCrawlStorage:
 ## Protocol을 고른 이유(ABC 대신)
 
 Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조적 서브타이핑/덕 타이핑) 둘 다로
-표현할 수 있다. 이번에는 `Protocol`을 골랐다:
+표현할 수 있다. 이 저장소는 `Protocol`을 쓴다:
 
 1. **`docs/coding-standards.md`에 이 저장소가 명시적 상속 기반 추상클래스를 쓴다는 기존 규정이
    없다** — 반대로 `src/collectors/base.py`의 `BaseCollector(ABC)`는 "collector가 반드시 구현해야

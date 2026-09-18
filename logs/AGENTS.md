@@ -6,6 +6,21 @@
 > [`src/shared`](../src/shared/AGENTS.md)). 여섯 파일이 하나의 진입점 세트라 이력도 한 파일에 모은다.
 > 이 파일은 로그다 — 현재 규범 자체는 대응 문서를 본다.
 
+## 2026-09-19 — v1.2 저장소 안 경로 검사 배선 · `--all-rules` 안내 정정 · 신규 절차 링크
+
+루트 `AGENTS.md`(v1.2), `README.md`(v1.4), `src/core/AGENTS.md`(v1.2).
+
+- 루트 `AGENTS.md`: `--all-rules`를 "구현된 전체 규칙"이라 안내해 기본값보다 넓은 것처럼 보였으나
+  실제로 `DEFAULT_RULES`와 `ALL_RULES`는 같은 집합이라 두 명령의 출력이 같다 —
+  `docs/ci-cd.md`의 올바른 서술("CI가 켠 규칙 = 구현된 전부")에 맞추고, 대신 실제로 쓸모 있는
+  `--rule <이름>`(규칙 하나만 돌리기)을 안내한다. 명령어 목록과 하드 규칙 표에
+  `scripts/check_repo_paths.py`를 추가했다.
+- `README.md`: 신규 API 도메인 추가를 "4개 파일(schema/repository/service/router)"이라 적었으나
+  실제 규격은 `docs/layer-responsibilities.md`의 9개 산출물이다 — 개수를 적지 않고 그 표로
+  링크하게 바꿨다. `common_activities` 필드 추가 절차 링크도 함께 넣었다.
+- `src/core/AGENTS.md`: "새 파일을 어디에 만드는가" 표에 `common_activities` 필드 추가 행을 넣고
+  절차 본문은 `docs/mongodb-schema.md`가 소유하게 했다(상세는 문서, 진입 안내는 AGENTS).
+
 ## 2026-09-19 — v1.1 구조 변경과 검사 명령 반영
 
 루트 `AGENTS.md`의 검증 명령에 `ruff format --check .`를 추가하고 `mypy src/`를

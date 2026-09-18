@@ -1,6 +1,6 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-09-19
 > 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
 > 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
 > npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
@@ -76,7 +76,7 @@ try {
 `npm run build`(= `codegen` + `tsc` + `scripts/copy-schema-dts.mjs`)가 전체 파이프라인을 한 번에
 돈다 — 마지막 `copy-schema-dts.mjs`는 tsc가 컴파일 대상으로 보지 않는 `src/generated/schema.d.ts`
 (이미 `.d.ts`라 tsc가 "생성"하지 않고 outDir로도 복사하지 않는다)를 `dist/generated/`로 직접 복사해,
-`index.ts`/`endpoints/*.ts`가 참조하는 타입이 SDK 소비자 쪽에서 깨지지 않게 한다(2026-09-08 발견).
+`index.ts`/`endpoints/*.ts`가 참조하는 타입이 SDK 소비자 쪽에서 깨지지 않게 한다.
 `sdk/README.md`는 git에 커밋한다(`openapi.json`/`docs/api-reference.md`와 같은 "생성되지만
 커밋하는" 관례).
 

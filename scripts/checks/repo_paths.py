@@ -1,0 +1,175 @@
+r"""
+문서·주석이 인용한 **저장소 안 경로**가 실제로 존재하는지 검사한다.
+
+역할/범위: `external_refs.py`가 "저장소 밖을 가리키는 참조"를 막는다면, 이 검사기는 그 반대쪽
+실패를 막는다 — 저장소 안을 가리키는 것처럼 보이지만 실은 그 파일이 없는 인용이다. 구조를
+재배치하면 코드는 import 에러로 즉시 드러나지만 문서·주석의 경로 문자열은 조용히 낡아, 문서를
+따라간 사람이 존재하지 않는 파일을 찾게 된다. 검출 대상은 두 가지다.
+
+- 최상위 폴더명으로 시작하는 경로 표기(예: `src/core/services/collection/crawl_runner.py`)
+- 마크다운 상대 링크(예: `[제목](./collector-integration.md)`) — 링크가 있는 파일 기준으로 해석한다
+
+**검사 대상에서 빼는 것과 그 이유**:
+
+- `logs/`: 변경 이력 문서라 "그때는 있었지만 지금은 없는" 경로를 인용하는 것이 정상이다.
+- `sdk/`: TypeScript SDK는 별도 하위 프로젝트라, 그것을 설명하는 글은 경로를 `sdk/` 기준으로
+  적는다(예: `src/client.ts` = `sdk/src/client.ts`). 그래서 루트에서 못 찾은 경로는 `sdk/`
+  아래에서 한 번 더 찾아본 뒤에 판정한다.
+- 정규식 안의 경로: pre-commit `files:`나 워크플로의 `grep -E` 패턴은 `\.`처럼 이스케이프가 섞여
+  경로 문자열로 성립하지 않는다 — 같은 줄에 `\.`가 있으면 그 줄은 보지 않는다.
+- 자리표시자(`<source>`, `{job_id}`, `YYYY-MM-DD`, 비ASCII 예시명): 실제 경로가 아니라 형식을
+  보여주는 표기다.
+- `KNOWN_ABSENT`: "이 경로는 없다"는 사실 자체를 서술하려고 경로를 적는 자리와, 신규 도메인
+  추가 절차가 보여주는 가상의 예시 파일 묶음. 목록의 각 항목은 이유를 함께 적고,
+  `tests/unit/test_repo_paths.py`가 "정말로 아직 없는지"를 검증해 목록이 낡는 것을 막는다.
+
+CI 연결은 `.github/workflows/ci.yml`과 `.pre-commit-config.yaml`에 있다 — 검사 목록 전체는
+`docs/ci-cd.md` 참고.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+# 저장소 루트의 최상위 폴더 — 경로 표기의 시작으로 인정하는 이름들.
+TOP_LEVEL_DIRS: tuple[str, ...] = (
+    "src",
+    "scripts",
+    "tests",
+    "docs",
+    "logs",
+    "cron",
+    "res",
+    ".github",
+)
+
+# `src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기.
+BARE_PATH = re.compile(
+    r"(?:{})(?:/[A-Za-z0-9_.<>{{}}*-]+)+/?".format("|".join(re.escape(d) for d in TOP_LEVEL_DIRS))
+)
+
+# 마크다운 상대 링크 `](./x.md)` / `](../x/y.md)` — 앵커(`#...`)는 떼고 본다.
+RELATIVE_LINK = re.compile(r"\]\((\.{1,2}/[^)\s#]+)")
+
+# 실제 경로가 아니라 형식을 보여주는 자리표시자의 표식.
+PLACEHOLDER_MARKERS: tuple[str, ...] = ("<", ">", "{", "}", "*", "YYYY", "MM-DD")
+
+# 검사 대상 디렉터리·파일. `logs/`와 `sdk/`는 모듈 docstring의 이유로 뺀다.
+DEFAULT_ROOTS: tuple[str, ...] = (
+    "src",
+    "scripts",
+    "tests",
+    "docs",
+    "cron",
+    ".github",
+    "README.md",
+    "AGENTS.md",
+    "requirements.txt",
+    "requirements-dev.txt",
+    ".pre-commit-config.yaml",
+    "docker-compose.yml",
+)
+
+TEXT_SUFFIXES: frozenset[str] = frozenset({".py", ".md", ".yml", ".yaml", ".toml", ".sh", ".txt"})
+
+# 루트에서 못 찾은 경로를 한 번 더 찾아보는 하위 프로젝트(모듈 docstring의 `sdk/` 설명 참고).
+SUBPROJECT_ROOTS: tuple[str, ...] = ("sdk",)
+
+# 일부러 "없는 경로"를 적는 자리 — 경로 → 그렇게 적는 이유.
+KNOWN_ABSENT: dict[str, str] = {
+    # sdk 코드젠 산출물 폴더 — git에 커밋하지 않는다(`sdk/.gitignore`, `docs/sdk.md` 참고).
+    "src/generated/": "sdk 코드젠 산출물이라 git에 없다",
+    "src/generated/schema.d.ts": "sdk 코드젠 산출물이라 git에 없다",
+    # 문서가 "이 폴더는 두지 않는다"는 결정 자체를 서술하려고 이름을 적는다.
+    "src/api/repositories/": "repository를 전부 src/infra/repositories/에 두기로 한 결정을 서술하는 이름",
+    # 신규 API 도메인 추가 절차가 보여주는 가상의 `job` 도메인 예시 파일 묶음.
+    "src/api/schemas/job.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/infra/repositories/job_repository.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/core/ports/job_repository.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/api/services/job_service.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/api/routers/jobs.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/api/presenters/job_presenter.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/api/responses/jobs.py": "신규 도메인 추가 절차의 가상 예시",
+    "src/api/params/jobs.py": "신규 도메인 추가 절차의 가상 예시",
+    "tests/unit/test_job_presenter.py": "신규 도메인 추가 절차의 가상 예시",
+}
+
+# 검출 대상 문자열 자체를 담아야 하는 파일 — 검사에서 제외한다.
+SELF_EXEMPT: frozenset[str] = frozenset(
+    {
+        "scripts/checks/repo_paths.py",
+        "scripts/check_repo_paths.py",
+        "tests/unit/test_repo_paths.py",
+        "tests/fixtures/bad_repo_paths.md",
+    }
+)
+
+
+def _is_placeholder(candidate: str) -> bool:
+    """자리표시자(형식 예시)인지 — 실제 경로로 볼 수 없는 표기인지 판단한다."""
+    if any(marker in candidate for marker in PLACEHOLDER_MARKERS):
+        return True
+    # 저장소 안 경로는 전부 ASCII다 — 한글 등이 섞이면 `./파일명.md` 같은 설명용 표기다.
+    return not candidate.isascii()
+
+
+def _candidates(text: str) -> list[tuple[int, str, bool]]:
+    """(줄 번호, 경로 문자열, 상대링크 여부) 목록을 뽑는다."""
+    found: list[tuple[int, str, bool]] = []
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        if r"\." in line:  # 정규식 패턴 줄 — 경로 문자열로 성립하지 않는다
+            continue
+        for match in BARE_PATH.finditer(line):
+            found.append((lineno, match.group(0), False))
+        for match in RELATIVE_LINK.finditer(line):
+            found.append((lineno, match.group(1), True))
+    return found
+
+
+def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[str]:
+    """파일 하나에서 실재하지 않는 저장소 안 경로 인용을 찾아 위반 메시지 목록을 반환한다."""
+    label = display or str(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return []
+
+    violations = []
+    for lineno, raw, is_link in _candidates(text):
+        cited = raw.rstrip(".,)'\"`;:")
+        if _is_placeholder(cited) or cited in KNOWN_ABSENT:
+            continue
+        if is_link:
+            if (path.parent / cited).exists():
+                continue
+        elif (repo_root / cited).exists() or any(
+            (repo_root / sub / cited).exists() for sub in SUBPROJECT_ROOTS
+        ):
+            continue
+        violations.append(
+            f"{label}:{lineno}: 저장소 안 경로 `{cited}`가 실재하지 않는다 — "
+            f"현재 경로로 고치거나 인용을 지울 것"
+        )
+    return violations
+
+
+def check_repo(repo_root: Path, roots: tuple[str, ...] = DEFAULT_ROOTS) -> list[str]:
+    """`roots` 아래의 텍스트 파일 전체를 검사해 위반 메시지 목록을 반환한다.
+
+    `roots` 항목은 디렉터리와 개별 파일(예: 루트 `README.md`) 둘 다 될 수 있다.
+    """
+    violations: list[str] = []
+    for root in roots:
+        base = repo_root / root
+        if not base.exists():
+            continue
+        candidates = [base] if base.is_file() else sorted(base.rglob("*"))
+        for path in candidates:
+            if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
+                continue
+            relative = path.relative_to(repo_root).as_posix()
+            if relative in SELF_EXEMPT or "__pycache__" in relative:
+                continue
+            violations.extend(check_file(repo_root, path, display=relative))
+    return violations

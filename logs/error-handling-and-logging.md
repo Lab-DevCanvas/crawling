@@ -3,6 +3,18 @@
 > 대응 문서: [`../docs/error-handling-and-logging.md`](../docs/error-handling-and-logging.md). 이
 > 파일은 로그다 — 현재 API 계약은 대응 문서를 본다.
 
+## 2026-09-19 — v1.3 존재하지 않는 코드 발췌 제거 · 실패 격리 소유권 정리
+
+- §1의 "`scripts/run_collectors.py` 발췌" 코드 블록을 지웠다. 그 블록은 실제 파일에 없는
+  `_build_collectors()`를 호출하고 `failures`를 list로 다뤘으나, 실제 실패 격리는
+  `src/core/services/collection/crawl_runner.py`의 `run_all()`에 있고 `failures`는 dict다.
+- 소스 단위 실패 격리라는 사실의 소유를 `collector-integration.md` §3-1(세 층 실패 표)로 넘기고
+  여기서는 원칙과 링크만 남겼다 — 같은 사실을 두 문서가 각각 서술해 서로 어긋나 있었다.
+- §3 요약 표의 `scripts/run_collectors.py` 행을 "전체 소스 일괄 수집"으로 고쳐 실제 예외를 잡는
+  주체가 `run_all()`임을 드러냈다.
+- `CrawlJobService.execute_job()` 발췌를 실제 파일의 본문 그대로로 교체했다(이전에는 삼항
+  연산자로 손으로 압축한 의사코드였다).
+
 ## 2026-09-18 — `AppError` 계층 + 중앙 예외 핸들러 도입(RFC 9457 Problem Details), 라우터의 `try/except → HTTPException` 상용구 제거
 
 **의도적인 아키텍처 변경이다 — 버그 수정이 아니다.** 라우터마다 반복되던

@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.0 · 최종 갱신: 2026-09-19
+> 버전: 2.1 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -30,13 +30,16 @@
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 5종 전부) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
+| 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
 추가하면서 SDK 매핑 등록을 빠뜨린 것을 머지 전에 드러낸다(실제 npm 배포는 하지 않는다).
 
-커버리지 임계값 `84`는 현재 실측치(`src/` 기준 86%)보다 조금 낮게 잡은 값이다 — 리팩터로 인한
-소수점 흔들림에는 통과하되, 테스트 없는 코드가 통째로 들어오면 실패한다.
+커버리지 임계값 `84`는 실측치보다 조금 낮게 잡은 값이다 — 리팩터로 인한 소수점 흔들림에는
+통과하되, 테스트 없는 코드가 통째로 들어오면 실패한다. **현재 실측치는 문서에 적지 않는다**
+(적는 순간 다음 커밋부터 낡는다) — `pytest --cov=src --cov-report=term-missing`의 출력이 최신
+사실이다.
 
 ### `deploy-gcp.yml` — 배포 게이트
 
@@ -47,7 +50,7 @@
 `workflow_run` 트리거에는 `paths` 필터를 쓸 수 없으므로, "서버 동작에 영향을 주는 변경일 때만
 배포한다"는 조건은 워크플로 안의 판정 스텝이 대신한다 — 직전에 성공한 배포 커밋과 diff해서
 `src/`·`scripts/`·`cron/`·`requirements.txt`·`Dockerfile`·이 워크플로 자신이 바뀌었을 때만
-배포하고, 그 외(docs/logs/sdk 전용 변경)는 건너뛴다. 판단 기준이 될 직전 배포 기록이 없으면
+배포하고, 그 외(`docs/`·`logs/`·`sdk/`만 바뀐 변경)는 건너뛴다. 판단 기준이 될 직전 배포 기록이 없으면
 건너뛰지 않고 배포한다 — 서버가 낡은 채로 남는 쪽이 불필요한 재시작보다 위험하기 때문이다.
 
 실제 배포 동작에 필요한 GCP 서비스 계정·GitHub Secrets 사전 준비는
@@ -108,6 +111,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
 | `layer-imports` | 레이어 import 방향 검사 |
 | `external-refs` | 저장소 밖 참조 검사 |
+| `repo-paths` | 저장소 안 경로 실재 검사 |
 | `openapi-drift` / `api-docs-drift` / `source-enum-drift` / `raw-item-schemas-drift` | 생성물 드리프트 검사 |
 
 드리프트 훅은 생성 스크립트를 다시 돌린다 — 결과 파일이 바뀌면 pre-commit이 커밋을 멈추므로,
@@ -128,6 +132,7 @@ python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 �
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
 python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
 python scripts/check_external_refs.py                        # 저장소 밖 참조
+python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 ```
 
@@ -143,10 +148,12 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 인라인 pydantic 모델 / 핸들러 안 응답 모델 생성 / 인라인 `responses=` 문서화 / `raise HTTPException` / 타입 없는 반환·`response_model=` 누락 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`) |
+| 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크)가 실재하는지. 검사 범위와 제외 사유(`logs/`, `sdk/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(각 모듈 docstring의 규칙표가 단일 출처) |
 
 각 규칙에는 통과 케이스와 위반 픽스처 테스트가 `tests/unit/test_check_router_schema_separation.py`,
-`tests/unit/test_external_refs.py`, `tests/unit/test_layer_imports.py`에 짝으로 붙어 있다.
+`tests/unit/test_external_refs.py`, `tests/unit/test_repo_paths.py`,
+`tests/unit/test_layer_imports.py`에 짝으로 붙어 있다.
 
 ## 줄 길이 규칙이 두 숫자인 이유
 

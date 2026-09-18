@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/data-refinement.md`](../docs/data-refinement.md). 이 파일은 로그다 —
 > 현재 2단계 파이프라인 구조는 대응 문서를 본다.
 
+## 2026-09-19 — v2.2 본문의 변경 서사·실행 이력 제거
+
+- "서브에이전트 검수에서 재현됐다/지적", "통합 검증에서 발견해 추가", "처음엔 …였는데",
+  "이번에 해소했다", "`logs/data-refinement.md` \"2026-09-14\" 참고" 같은 실행 이력·인라인 날짜를
+  본문에서 걷어내고, 같은 내용을 "지금 왜 이렇게 동작하는가"의 현재형 근거로 다시 썼다. 판단의
+  근거는 남기고 그 판단에 이르게 된 경위만 뺐다.
+
 ## 2026-09-18 — `run_refinement_batch()` 시그니처 갱신 (Port 주입)
 
 정제 배치가 `Database` 핸들 대신 `ActivityRefinementRepositoryPort`와 `RawDocumentReaderPort`를

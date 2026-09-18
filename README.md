@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.3 · 최종 갱신: 2026-09-19
+> 버전: 1.4 · 최종 갱신: 2026-09-19
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -125,7 +125,10 @@ logs/                    # docs/*.md 각 문서와 1:1 대응하는 변경 이�
 
 1. 신규 collector: [`docs/collector-integration.md`](docs/collector-integration.md)의 "신규
    collector 추가 체크리스트"를 그대로 따른다.
-2. 신규 API 도메인: [`docs/layer-responsibilities.md`](docs/layer-responsibilities.md)의
-   기존 `activity` 4개 파일(schema/repository/service/router)을 복제해 이름만 바꾼다.
-3. 코드를 추가·수정했으면 관련 `docs/*.md`도 같은 작업에서 함께 갱신한다(코드와 문서가 어긋나면
+2. 신규 API 도메인: [`docs/layer-responsibilities.md`](docs/layer-responsibilities.md)의 "신규
+   도메인을 추가할 때" 표가 필요한 산출물 목록(필수/조건부)을 소유한다 — 기존 `activity` 관련
+   파일을 그대로 복제해 이름만 바꾼다.
+3. `common_activities`에 필드 추가: [`docs/mongodb-schema.md`](docs/mongodb-schema.md)의
+   "`common_activities`에 필드를 하나 추가하는 절차"를 그대로 따른다.
+4. 코드를 추가·수정했으면 관련 `docs/*.md`도 같은 작업에서 함께 갱신한다(코드와 문서가 어긋나면
    다음에 이 저장소를 여는 사람이 잘못된 전제로 작업하게 된다).

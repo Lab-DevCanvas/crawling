@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-09-19
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다.
@@ -30,19 +30,13 @@ collector 계층의 예외·로깅 규칙은 이 절이 단일 진실이다
 - **로깅은 표준 `logging` 모듈을 쓰지 않는다.** 팀원 기존 관례를 그대로 따라 `print(f"[{source}]
   message")` 패턴을 쓴다. `BaseCollector.run()`이 수집 건수/저장 경로/재시도 로그를 이미 통일된
   형태로 출력하므로 서브클래스에서 추가로 찍을 필요가 없다.
-- **여러 collector를 한 번에 돌릴 때(`scripts/run_collectors.py`)는 한 소스의 실패가 전체를 막지
-  않는다** — 소스마다 `try/except`로 감싸고, 실패한 소스 이름만 모아 마지막에 요약 출력한다.
-  ```python
-  # scripts/run_collectors.py 발췌
-  for collector in _build_collectors():
-      try:
-          items = collector.run(mode="today")
-      except Exception as e:
-          print(f"[run_collectors] {source} 실패(전체 재시도 소진): {e}")
-          failures.append(source)
-          continue
-      ...
-  ```
+- **여러 collector를 한 번에 돌릴 때는 한 소스의 실패가 전체를 막지 않는다** — 소스 단위 실패
+  격리는 `src/core/services/collection/crawl_runner.py`의 `run_all()`이 수행한다(collector를 만드는
+  것도 실행하는 것도 이 함수이고, `scripts/run_collectors.py`는 그 반환값을 콘솔에 출력하는 얇은
+  CLI 래퍼다). `run_all()`은 소스별 예외를 흡수해 `failures[소스] = 예외 메시지` 형태의 dict에
+  모으고 다음 소스로 넘어간다. **요청 1건 / 수집 1회 / 소스 하나**라는 세 층의 실패 처리가 각각
+  어디에서 일어나는지는 [`collector-integration.md`](./collector-integration.md) §3-1의 표가
+  소유한다 — 여기서는 "예외를 버리지 않고 소스 단위로 격리한다"는 원칙만 둔다.
 
 ## 2. API 계층 (`src/api/`)
 
@@ -189,12 +183,16 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 ```python
 # src/api/services/crawl_job_service.py 발췌
-try:
-    result = self._runner.run_all() if target == "all" else self._runner.run_source(target)
-except Exception as e:  # noqa: BLE001 — 실패를 작업 상태로 전달하기 위해 여기서 받는다
-    self._repository.mark_failed(job_id, str(e))
-    return
-self._repository.mark_completed(job_id, result)
+        try:
+            if target == ALL_SOURCES_TARGET:
+                result = self._runner.run_all()
+            else:
+                result = self._runner.run_source(target)
+        except Exception as e:  # noqa: BLE001 — 백그라운드 실행 실패를 작업 상태로 남기기 위한 의도적 흡수
+            self._repository.mark_failed(job_id, str(e))
+            return
+
+        self._repository.mark_completed(job_id, result)
 ```
 
 ### 2-3. 로깅 — 표준 `logging` 모듈 + 앱 시작 시 1회 설정
@@ -234,7 +232,7 @@ def configure_logging(settings: Settings) -> None:
 | 계층 | 예외를 던지는 곳 | 예외를 잡는 곳 | 재시도 | 로깅 도구 |
 |---|---|---|---|---|
 | collector | `fetch_today`/`fetch_all` | `BaseCollector.run()`(재시도 후 최종 raise) | `run()` 내장(3회/180초) | `print(f"[source] ...")` |
-| scripts/run_collectors.py | collector.run() | 소스별 `try/except`(전체 중단 방지) | 없음(개별 collector의 재시도에 위임) | `print` |
+| 전체 소스 일괄 수집 | `collector.run()` | `crawl_runner.run_all()`의 소스별 `try/except`(실패를 `failures` dict에 모으고 다음 소스로 진행 — `collector-integration.md` §3-1) | 없음(개별 collector의 재시도에 위임) | `print`(`scripts/run_collectors.py`가 요약 출력) |
 | API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/api/logging_setup.py`, correlationId 포함) |
 | `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()`(`UnknownSourceError`/`SourceDisabledError` 포함) | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
 | API 전역(요청 검증) | FastAPI/pydantic의 `RequestValidationError` | `src/api/errors/handlers.py`의 `validation_error_handler`(`main.py`가 `RequestValidationError`에 등록) | 없음 | `logging.warning`(correlationId 포함) |

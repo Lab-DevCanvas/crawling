@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 2.0 · 최종 갱신: 2026-09-19
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -12,9 +12,9 @@
    없이 그대로 저장한다. 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
    linkareer의 `benefits`) 그대로 둔다.
 2. **`common_activities` 컬렉션** — 전체 소스를 통합 조회/처리하기 위한 정규화된 뷰. 공통 필드
-   (이름/시간/내용/출처 — 사용자 원 요청)만 담는다.
+   (이름/시간/내용/출처)만 담는다.
 
-**두 컬렉션은 절대 하나로 합치지 않는다**(사용자 명시 제약) — raw는 "원본 보존", common은
+**두 컬렉션은 절대 하나로 합치지 않는다** — raw는 "원본 보존", common은
 "조회/필터링 최적화"라는 서로 다른 목적을 갖기 때문이다.
 
 ## 중복 방지 키(dedup key)
@@ -176,11 +176,12 @@ class SourceConfig:
   허용).
 - **실제 수집 게이팅**: `src/core/services/collection/crawl_runner.py`의 `run_source()`/`run_all()`이 collector 실행
   직전에 `SourceConfigRepository.is_enabled(source)`를 확인한다 — **레코드가 아예 없는 소스는
-  안전하게 `True`(기존 동작대로 실행)** 로 취급한다. 이 컬렉션을 새로 도입했다고 해서 아직
-  `source_configs`로 등록하지 않은 기존 11개 운영 소스의 수집이 갑자기 멈추면 안 되기 때문이다.
+  안전하게 `True`(등록 여부와 무관하게 실행)** 로 취급한다. `source_configs`에 아직 등록하지
+  않은 소스의 수집이 등록 누락만으로 멈추면 안 되기 때문이다.
   명시적으로 등록됐는데 `enabled=false`인 소스만 건너뛴다(`run_all()`의 응답 `skipped` 목록에
   나타남).
-- 인증은 이번에도 붙이지 않는다(`/crawl-jobs`와 동일한 원칙, 데모/내부용).
+- 인증은 붙어 있지 않다 — 이유와 해소 조건은 [`limitations.md`](./limitations.md)가 소유한다
+  (`/crawl-jobs`와 동일한 원칙).
 
 ## 소스별 raw DTO — `src/core/types/persistence/raw/`
 
@@ -251,8 +252,9 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 
 실제 collector 실행/적재 로직은 cron(`scripts/run_collectors.py`)과 완전히 같은 코드
 (`src/core/services/collection/crawl_runner.py`의 `run_source()`/`run_all()`)를 공유한다 — 수동 트리거와 cron이 서로
-다른 저장 로직을 타서 동작이 갈리는 일이 없다. **이 API에는 아직 인증을 붙이지 않았다**
-(`/source-configs`와 동일한 데모/내부용 원칙 — 공개 노출 시 인증 도입이 선행되어야 한다).
+다른 저장 로직을 타서 동작이 갈리는 일이 없다. **이 API에는 인증이 붙어 있지 않다** —
+`/source-configs`와 동일한 원칙이고, 이유와 해소 조건은 [`limitations.md`](./limitations.md)가
+소유한다.
 
 **중복 트리거 가드**: 같은 소스(또는 "all")에 이미 `pending`/`running` job이 있는 상태에서 또
 `POST /crawl-jobs`를 호출하면 409를 반환한다(`CrawlJobRepository.find_active_by_source()`,
@@ -345,8 +347,7 @@ dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을
 # src/core/types/persistence/common_activity.py — 기반계약 단계의 핵심 필드만 발췌. 데이터 정제
 # 단계가 추가한 organization/application/benefits/regions/tags/status/category_*/
 # eligibility_rule/merged_into 등은 여기 다시 나열하지 않는다 — `docs/data-refinement.md`가
-# 그 필드들의 유일한 설명 지점이다(중복 나열하면 한쪽만 갱신되고 어긋나는 사고가 나서 이번에
-# 실제로 발견돼 정리함).
+# 그 필드들의 유일한 설명 지점이다(두 곳에 나열하면 한쪽만 갱신돼 어긋난다).
 @dataclass
 class CommonActivity:
     opportunity_id: str
@@ -363,6 +364,78 @@ class CommonActivity:
     first_collected_at: datetime
     last_seen_at: datetime
 ```
+
+## `common_activities`에 필드를 하나 추가하는 절차
+
+신규 collector 추가(`collector-integration.md` §5)와 같은 수준의 순서다. 1~4는 항상 하고, 5~10은
+해당될 때만 한다. 이 절차가 이 필드 추가의 단일 진실이고, `src/core/AGENTS.md`는 여기로 안내만 한다.
+
+1. **`src/core/types/persistence/common_activity.py`의 `CommonActivity`에 필드를 추가한다.** 이
+   dataclass가 문서 구조의 유일 진실이다. 기존 문서에는 그 필드가 없으므로 **기본값을 반드시
+   준다**(`None`, 또는 컬렉션이면 `field(default_factory=...)`). 필드의 의미·채워지는 시점은
+   클래스 docstring에 절을 하나 늘려 적는다.
+2. **값이 "일반 복원"으로 되살아나는지 판단해, 아니면 `src/infra/repositories/activity_dto_mapper.py`에
+   등록한다.** `to_dto()`는 기본적으로 `doc.get(필드명)`으로 채우므로, **기본값이 `None`인 단순
+   스칼라 필드는 1번만으로 끝난다.** 아래 셋 중 하나라도 해당하면 `_SPECIAL_FIELDS`에 필드명을
+   넣고 `to_dto()`에 복원 한 줄을 직접 추가해야 한다 — 하지 않으면 값이 있는 문서를 typed
+   조회할 때 조용히 `None`이 되거나 dataclass가 아닌 raw dict가 들어간다.
+   - 리스트/딕셔너리 계열(문서에 키가 없을 때 `None`이 아니라 빈 컬렉션이어야 한다 — kwargs에
+     `None`을 명시적으로 넘기면 `default_factory`가 적용되지 않는다)
+   - 중첩 dataclass(예: `OrganizationInfo`)라 `dict`를 그 타입으로 감싸야 하는 경우
+   - 기본값이 `None`이 아닌 경우(예: `publish_status`, `schema_version` — `doc.get()`의 `None`
+     결과를 그대로 쓰면 안 된다)
+3. **`src/api/schemas/activity.py`에 같은 필드를 추가한다.** 응답에 노출하려면 이 파일을 고쳐야
+   한다 — 클라이언트가 직접 보내는 값이면 `ActivityBase`에, 서버(수집·정제 파이프라인)가 계산해
+   채우는 값이면 `ActivityRead`에 둔다. 빠뜨릴 수 없다:
+   `tests/unit/test_common_activity_dto.py`가 `CommonActivity`와 `ActivityRead`의 필드명 집합이
+   정확히 같은지(차이는 API 전용 `id` 하나뿐) 비교해 실패시킨다.
+4. **누가 채우는지를 정하고 그 쓰기 경로에 반영한다.** 판단 기준은 "그 값을 계산하는 데 문서
+   내용을 읽어야 하는가"다.
+   - **수집 시점**(`src/core/services/collection/schema_mapping.py`의 소스별 `_<site>()` 함수):
+     원본 응답의 필드를 옮기거나 그것만으로 계산되는 값. 소스마다 필드명이 다르므로 **소스 11종의
+     매핑 함수를 모두** 손대야 전 소스에서 채워진다.
+   - **정제 시점**(`src/core/services/refinement/`): 문서 본문을 읽어야 하거나(AI 구조화 추출·분류),
+     여러 문서를 함께 봐야 하는 값(중복 병합). 이 경우 쓰기는
+     `src/infra/repositories/activity_refinement_writer.py`에 `apply_*()` 메서드를 늘리고, 그
+     시그니처를 `src/core/ports/activity_refinement_repository.py`의 Protocol에도 추가한다
+     (도메인 계층은 구체 repository를 모르므로 Port를 거치지 않으면 정제 코드가 호출할 수 없다).
+   - **매 upsert마다 서버가 재확정하는 값**이면(예: `opportunity_id`) 위 둘 대신
+     `ActivityRepository.upsert_one()`의 `$set`에 넣는다.
+5. **필수 필드로 만들 거라면 `src/infra/db.py`의 `_COMMON_ACTIVITY_VALIDATOR`에도 넣는다.**
+   `required` 목록과 `properties` 타입 양쪽이다 — pydantic만으로는 API를 거치지 않는 쓰기 경로
+   (수집 배치)의 누락을 잡지 못한다. 이미 저장된 문서에는 그 필드가 없으므로, 필수로 만들려면
+   먼저 전 문서를 채우는 경로가 있어야 한다(위 "필수 필드를 DB가 직접 강제한다" 절).
+6. **필터·정렬에 쓸 필드면 인덱스를 그 자리에서 검토한다** — `src/infra/db.py`의
+   `_ensure_search_indexes()`에 인덱스를, `src/infra/repositories/activity_query_builder.py`에
+   조건 조립을 추가한다. 키워드 검색 대상으로 삼으려면 필드 목록의 단일 출처인
+   `src/core/types/persistence/keyword_search.py`의 `KEYWORD_SEARCH_FIELD_WEIGHTS`에 넣는다
+   (인덱스 정의와 정규식 폴백이 둘 다 이 상수를 읽는다).
+7. **`CURRENT_SCHEMA_VERSION`을 올릴지 판단한다**(`src/core/types/persistence/schema_versions.py`).
+   기준은 **하위호환 여부** 하나다 — 1번에서 기본값을 준 필드 추가는 옛 문서를 그대로 읽을 수
+   있으므로 **올리지 않는다.** 필드를 지우거나 이름·의미·타입을 바꿔서 옛 문서를 변환 없이 읽을
+   수 없게 될 때만 올린다(이 값은 마이그레이션 스크립트가 "이 문서가 구버전 구조인가"를 판단하는
+   유일한 근거다). 함께 있는 `CURRENT_PROCESSING_VERSION`은 별개 축이다 — 4번을 수집 시점
+   (`schema_mapping.py`)으로 정해서 정규화 로직 자체가 바뀌었고, "이 문서가 그 변경 전후 어느
+   로직으로 만들어졌는지" 구분이 필요할 때 올린다.
+8. **코드젠 4종 중 둘만 다시 돌린다.** 3번에서 `src/api/schemas/activity.py`가 바뀌었으므로
+   API 스펙 계열 둘이 대상이다:
+
+   ```bash
+   python scripts/gen_openapi_spec.py   # openapi.json
+   python scripts/gen_api_docs.py       # docs/api-reference.md
+   ```
+
+   재생성 전까지는 `tests/unit/test_openapi_spec.py`의 드리프트 검사가 실패한다(3단계까지 끝낸
+   시점에 전체 테스트를 돌리면 이 하나만 빨간불이다 — 그게 8단계를 아직 안 했다는 신호다).
+   `gen_source_enum.py`와 `gen_raw_item_schemas.py`는 `SOURCE_REGISTRY`와 소스별 **raw** dataclass만
+   보므로 `common_activities` 필드 추가와 무관하다 — 다시 돌릴 필요가 없다. FE SDK는
+   `openapi.json`에서 코드젠되므로 `cd sdk && npm run codegen`으로 확인한다(`docs/sdk.md`).
+9. **테스트를 추가한다.** 필드를 채우는 순수 함수(정규화 매핑, 정제 단계)는 `tests/unit/`에,
+   응답 노출은 `tests/api/`에 둔다. 2번에서 특수 복원을 추가했으면 "값이 있는 문서"와 "필드가
+   아예 없는 문서" 양쪽을 typed 조회하는 테스트를 함께 둔다.
+10. **문서를 갱신한다.** 정제 단계가 채우는 필드면 [`data-refinement.md`](./data-refinement.md)가
+    그 필드 설명의 유일한 지점이고, 수집 시점에 채우는 공통 필드면 이 문서의 아래 "필드 예시"에
+    추가한다 — 같은 필드를 두 문서에 나열하지 않는다.
 
 ## `common_activities` 필드 예시
 
@@ -440,8 +513,8 @@ class CommonActivity:
 
 ## 원문·대표 공고·버전 3계층 — 추적 가능성과 필수 필드 제약
 
-"기회(Opportunity) 하나 · 그 원문(Source) · 그 버전(Version)"이라는 3계층 모델은 이 저장소의 기존
-컬렉션 구조에 이미 대응 관계가 있다 — 이름만 다를 뿐 별도 모델을 새로 만들지 않았다:
+"기회(Opportunity) 하나 · 그 원문(Source) · 그 버전(Version)"이라는 3계층 모델은 별도 컬렉션이
+아니라 아래 대응 관계로 표현된다 — 이름만 다를 뿐 이미 있는 컬렉션이 그 역할을 한다:
 
 | 개념 | 이 저장소의 실제 구현 |
 |---|---|
@@ -449,58 +522,52 @@ class CommonActivity:
 | 원문 관계 | `raw_<source>` 컬렉션 — `source_native_id`로 common 문서와 연결(`opportunity_id = f"{source}:{source_native_id}"`) |
 | 버전 | `raw_<source>_versions`(원문 버전 이력, 위 절) + `CommonActivity.refinement_version`(정제 결과 버전) |
 
-그 위에서 다음 두 가지를 확인/보강했다:
+이 3계층이 실제로 보장하는 것은 셋이다.
 
-- **"원문(raw)→대표 공고(common)→버전 관계를 조회할 수 있다"**: 이미 가능했다 —
-  `RawRepository.find_by_native_id()`/`find_versions_by_native_id()`(raw + 버전 이력)와
-  `ActivityRepository`의 `(source, source_native_id)` upsert(대표 공고)가 같은 `source_native_id`로
-  연결돼 있었다. 다만 raw 쪽에서 common 쪽으로 넘어갈 때 쓸 수 있는 명시적 조회 메서드가 없었다 —
-  이번에 `ActivityRepository.find_by_opportunity_id()`/`find_by_opportunity_id_typed()`를
-  추가해, raw 문서의 `source`+`source_native_id`로 계산한 `opportunity_id`로 바로 대표 공고를
-  조회할 수 있게 했다(`_id`가 아니라 이 안정 식별자를 쓰는 이유는 `opportunity_id` 필드 설명
-  참고). 전체 체인을 왕복 검증하는 회귀 테스트는
-  `tests/unit/test_raw_to_common_traceability.py`.
-- **필수 필드가 DB 제약과 일치한다**: 기존에는 필수 필드 검증이 pydantic(API
-  요청/응답 계층)에만 있었고, DB 레벨 제약은 dedup용 유니크 인덱스뿐이었다(필수 필드 자체를
-  강제하는 제약은 없었음) — 이번에 `src/infra/db.py`의 `ensure_indexes()`가
+- **원문(raw)→대표 공고(common)→버전을 서로 조회할 수 있다.** 세 방향 모두 `source_native_id`
+  하나로 이어진다 — `RawRepository.find_by_native_id()`/`find_versions_by_native_id()`가 원문과
+  그 버전 이력을, `ActivityRepository.find_by_opportunity_id()`/`find_by_opportunity_id_typed()`가
+  raw 문서의 `source`+`source_native_id`로 계산한 `opportunity_id`로 대표 공고를 돌려준다.
+  `_id`가 아니라 이 안정 식별자를 쓰는 이유는 위 `opportunity_id` 설명을 본다. 전체 체인을
+  왕복 검증하는 회귀 테스트는 `tests/unit/test_raw_to_common_traceability.py`.
+- **필수 필드를 DB가 직접 강제한다.** `src/infra/db.py`의 `ensure_indexes()`가
   `common_activities`에 MongoDB **JSON Schema validator**(`collMod`)를 걸어 `opportunity_id`/
   `source`/`source_native_id`/`category`/`period_status`/`first_collected_at`/`last_seen_at`/
-  `schema_version`/`processing_version`을 필수로 강제한다(`validationLevel="moderate"` — 이미
-  이 필드를 갖춘 문서에 대한 이후 쓰기만 검증하고, 검증기가 생기기 전 레거시 문서는 다시
-  upsert되기 전까지 막지 않는다). `mongomock`(테스트)은 `collMod`를 지원하지 않으므로 실패를
-  잡아 경고 로그만 남기고 계속 진행한다 — 실제 MongoDB(Atlas 포함)에서만 실제로 적용된다.
-- **`updated_at`/`schema_version`/`processing_version`의 필수 저장**: `updated_at`은
-  이미 `last_seen_at`이 동일한 의미(매 upsert마다 갱신되는 최근 기록 시각)로 존재해 별도 필드를
-  추가하지 않았다(같은 개념을 두 이름으로 중복 저장하지 않는다는 원칙). `schema_version`/
-  `processing_version`은 이 저장소에 없던 개념이라 `CommonActivity`에 추가했다(기본값 1) —
-  `ActivityRepository.upsert_one()`이 매 upsert(신규/재수집 모두)마다
-  `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION` 상수로 덮어써 "필수 저장"을 쓰기 경로
-  자체가 보장한다. 두 상수는 `src/core/types/persistence/schema_versions.py`가 단일 출처이고,
-  읽기 경로(`activity_dto_mapper.to_dto()`가 값 없는 레거시 문서를 복원할 때 쓰는 기본값)도 같은
-  상수를 본다 — 저장 기술과 무관한 도메인 계약이라 리포지토리 파일이 아니라 타입 폴더에 둔다.
-  필드 자체의 의미는 `src/core/types/persistence/common_activity.py`의
+  `schema_version`/`processing_version`을 필수로 요구한다 — pydantic(API 요청/응답 계층)의 검증과
+  이중 방어를 이룬다. `validationLevel="moderate"`이므로 이미 이 필드를 갖춘 문서에 대한 이후
+  쓰기만 검증하고, 검증기가 생기기 전에 저장된 문서는 다시 upsert되기 전까지 막지 않는다.
+  `mongomock`(테스트)은 `collMod`를 지원하지 않으므로 실패를 잡아 경고 로그만 남기고 계속
+  진행한다 — 실제 MongoDB(Atlas 포함)에서만 적용된다.
+- **기록 시각과 버전이 매 쓰기마다 채워진다.** "마지막으로 기록된 시각"은 `last_seen_at`
+  하나가 담당한다 — 매 upsert마다 갱신되므로 같은 의미의 `updated_at`을 따로 두지 않는다(같은
+  개념을 두 이름으로 중복 저장하지 않는다는 원칙). `schema_version`/`processing_version`은
+  `ActivityRepository.upsert_one()`이 매 upsert(신규 저장·재수집 갱신 모두)마다
+  `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION` 상수로 덮어쓴다 — "필수 저장"을 문서
+  하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다. 두 상수는
+  `src/core/types/persistence/schema_versions.py`가 단일 출처이고, 읽기 경로
+  (`activity_dto_mapper.to_dto()`가 값 없는 문서를 복원할 때 쓰는 기본값)도 같은 상수를 본다 —
+  저장 기술과 무관한 도메인 계약이라 리포지토리 파일이 아니라 타입 폴더에 둔다. 필드 자체의
+  의미는 `src/core/types/persistence/common_activity.py`의
   "schema_version/processing_version" 절.
 
-**보류(코드로 구현하지 않음, 제품/엔지니어링 판단 필요)**: "raw+common+버전 쓰기를 한 트랜잭션으로
-묶고, 스키마 검증이 실패하면 부분 저장 없이 전체 작업을 실패 처리한다"를 Mongo 멀티 도큐먼트 트랜잭션
-(`session.with_transaction()`)으로 raw+common+버전 3개 쓰기를 한 트랜잭션으로 묶는 것은 이번에
-구현하지 않았다. 이유: (1) 팀 공유 MongoDB는 Atlas M0(`docs/deployment-gcp.md`)로 리플리카셋
-자체는 트랜잭션을 지원하지만, (2) 이 저장소의 전체 테스트 스위트가 `mongomock`(이 판단
-시점 버전 4.3.0)을 쓰는데 `mongomock`은 멀티 도큐먼트 트랜잭션(`session.start_transaction()`)을
-안정적으로 지원하지 않아 트랜잭션을 도입하면 현재 371개 테스트 전체가 실제 MongoDB 없이는 검증
-불가능해진다(`docs/testing.md` "mongomock 기반 fixture" 절이 명시한 "실제 Mongo 없이 pytest만으로
-검증"이라는 이 저장소의 핵심 설계 원칙과 정면으로 충돌). 현재는 `RawRepository`의 낙관적 동시성
-제어(`_claim_version_transition()`)로 원문 버전 전환의 원자성만 보장하고, raw→common upsert는
-`crawl_runner.py`의 `store_collector_result()`가 순차 실행한다(하나가 실패해도 나머지 소스는
-계속 처리 — 소스 하나 실패가 전체를 막지 않는다는 기존 원칙). 실제로 이 트랜잭션 도입이 필요한지
-(운영 중 raw는 저장됐는데 common은 실패하는 사례가 실측되는지)는 다음 라운드에서 PM/엔지니어링이
-결정한다.
+**raw+common+버전 쓰기는 하나의 트랜잭션으로 묶지 않는다.** Mongo 멀티 도큐먼트 트랜잭션
+(`session.with_transaction()`)을 쓰지 않는 이유는 테스트 전략과 충돌하기 때문이다 — 팀 공유
+MongoDB는 Atlas M0(`docs/deployment-gcp.md`)라 리플리카셋 자체는 트랜잭션을 지원하지만, 이
+저장소의 전체 테스트 스위트가 쓰는 `mongomock`은 멀티 도큐먼트 트랜잭션
+(`session.start_transaction()`)을 안정적으로 지원하지 않는다. 트랜잭션을 도입하면 "실제 Mongo
+없이 pytest만으로 검증한다"는 이 저장소의 핵심 설계 원칙(`docs/testing.md` "mongomock 기반
+fixture" 절)이 깨진다. 대신 원자성이 실제로 필요한 지점만 좁혀서 보장한다 — 원문 버전 전환은
+`RawRepository`의 낙관적 동시성 제어(`_claim_version_transition()`)가 맡고, raw→common upsert는
+`crawl_runner.py`의 `store_collector_result()`가 순차 실행한다(한 소스가 실패해도 나머지 소스는
+계속 처리 — 소스 하나 실패가 전체를 막지 않는다는 원칙). 이 선택의 관측 가능한 결과는 "raw는
+저장됐는데 common 쓰기가 실패한 문서"가 남을 수 있다는 것이고, 그런 문서는 다음 수집에서 같은
+raw를 다시 정규화해 복구된다.
 
 ## 검색 인덱스 — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
 
 "색인 문서 스키마 / 인덱서 워커 / 재색인 명령"이라는 구성은 보통 별도
-검색 인프라(Elasticsearch, Algolia 등)를 전제로 한 용어다. 이 저장소는 그 인프라를 새로 두지
-**않았다** — `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙(MongoDB
+검색 인프라(Elasticsearch, Algolia 등)를 전제로 한 용어다. 이 저장소에는 그런 별도 인프라가
+**없다** — `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙(MongoDB
 Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아래, 검색 "인덱스"를
 `common_activities` 위의 **MongoDB 네이티브 인덱스**(`$text` 텍스트 인덱스 + 일반 필드 인덱스)로
 직접 구현했다. Atlas M0는 `$text` 인덱스와 일반 인덱스를 그대로 지원하므로 추가 비용이 없다.
@@ -591,7 +658,7 @@ def find_many(
 - **DB와 검색 인덱스의 공개 문서 수가 항상 일치한다**: 인덱스가 별도 저장소가 아니라 같은 컬렉션이므로
   이 조건은 설계상 항상 참이다(불일치가 발생할 여지 자체가 없음 — 두 "저장소"가 사실 하나).
 - **공고 변경 후 색인 갱신 지연이 사실상 0이다**: 쓰기와 색인 갱신이 동기적으로 같은 연산이므로
-  실질 지연은 0에 가깝다 — 10분이라는 기준을 여유 있게 만족한다.
+  실질 지연은 0에 가깝다.
   `tests/unit/test_search_indexing.py`의 `test_index_staleness_is_effectively_zero_*` 테스트가
   "쓰기 직후 바로 조회하면 반영돼 있다"를 회귀 검증한다.
 
@@ -627,28 +694,18 @@ def find_many(
 
 ## 공개 검색·상세 API — 새 커서 검색 엔드포인트 + 기존 상세 API 재사용
 
-위 검색 인덱스 절이 `ActivityRepository.find_many()`에 `region`/`keyword` 필터·검색을 이미 갖춰뒀으므로,
-공개 검색 API는 그 위에 **API 계약**(커서 페이지네이션, 정렬 기준, 404 표준화)을 얹는 작업이었다
-— 검색 능력 자체는 새로 만들지 않았다.
+공개 검색 API는 위 검색 인덱스 절의 `ActivityRepository.find_many()`(`region`/`keyword` 필터·검색)
+위에 **API 계약**(커서 페이지네이션, 정렬 기준, 오류 표준화)을 얹은 것이다.
 
-### `GET /activities/search` — 새 엔드포인트(기존 `GET /activities`는 그대로 둠)
+### `GET /activities/search` — `GET /activities`와 별개의 엔드포인트
 
-**판단(엔지니어링 트레이드오프, 명시적으로 남김)**: 공개 검색 API에는 커서 페이지네이션이
-필요한데, 기존 `GET /activities`는 `page`/`page_size` 오프셋 방식이고 FE SDK(`docs/sdk.md`)가
-이미 코드젠으로 이 계약을 소비 중이다. 오프셋 방식을 그대로 커서로 바꾸면 쿼리 파라미터 자체가
-바뀌는 breaking change라 SDK 메이저 버전을 올려야 한다. 두 선택지를 저울질했다:
+"검색·필터 조회"는 API 표면에 두 갈래로 존재한다 — 관리자용 CRUD인 오프셋 방식 `/activities`
+(`page`/`page_size`)와, 공개 소비자(웹 화면·AI Agent)용 커서 방식 `/activities/search`다.
 
-- **A. `/activities`를 커서로 전환** — API 표면이 하나로 유지되지만, 기존 소비자(FE, 이미 배포된
-  SDK 버전)가 즉시 깨진다. 되돌릴 수 없는 breaking change.
-- **B. `/activities/search`를 새로 추가**(채택) — 기존 계약을 전혀 건드리지 않는다. 대신
-  "검색·필터 조회"가 API 표면에 두 갈래(오프셋 `/activities`, 커서 `/activities/search`)로
-  남는다.
-
-**B를 골랐다** — 이 엔드포인트 자체가 "웹 화면과 AI Agent가 동일한 공개 데이터에 접근"하는
-새로운 소비자를 상정한 것이라, 기존 관리자용 CRUD API(`/activities`)의 계약을 굳이 깨면서
-전환할 이유가 약하다고 판단했다. 다만 이건 완전히 일방적인 정답은 아니다 — API 표면이 늘어나는
-비용(두 페이지네이션 방식을 유지보수)과 SDK 메이저 버전을 올리는 비용을 저울질하는 제품 판단의
-여지가 있어, 팀이 다시 논의하면 A로 갈 수도 있다는 점을 남겨둔다.
+**둘을 하나로 합치지 않는 이유**: 커서 페이지네이션은 아래 "커서 설계" 절의 이유로 공개 조회에
+필수인데, `/activities`를 커서로 전환하면 쿼리 파라미터 자체가 바뀌어 이미 코드젠으로 이 계약을
+소비 중인 FE SDK(`docs/sdk.md`)가 즉시 깨진다. 두 페이지네이션 방식을 유지보수하는 비용이,
+배포된 소비자를 깨는 비용보다 작다고 보고 표면을 둘로 둔다.
 
 ### 커서 설계 — `last_seen_at`이 아니라 불변 `_id`를 정렬/커서 키로 고정
 
@@ -675,8 +732,8 @@ def find_many(
 
 오프셋 페이지네이션(`skip`/`limit`)이 정확히 이 지점에서 깨진다 — `skip`이 "몇 번째부터"라는
 **상대** 위치라서, 그 앞에 문서가 삽입/삭제되면 같이 밀려 중복·누락이 생긴다. `/activities`가
-계속 오프셋을 쓰는 이유(위 판단 근거)와 `/activities/search`가 새 메서드가 필요했던 이유가
-여기서 만난다.
+계속 오프셋을 쓰는 이유(위 "`GET /activities/search`" 절)와 `/activities/search`가 별도 조회
+메서드를 쓰는 이유가 여기서 만난다.
 
 `keyword`가 있어도 정렬은 관련도(textScore)가 아니라 `_id`를 그대로 쓴다 — 검색어별 관련도
 점수는 매 요청마다 달라지는 값이라 안정적인 커서 키가 될 수 없기 때문이다(관련도 정렬이 필요한
@@ -690,7 +747,8 @@ def find_many(
 
 - **`deadline_before`/`deadline_after`**: 정규화가 이미 채워둔 `period_end`(ISO 날짜 문자열
   `YYYY-MM-DD`)를 그대로 재사용한다 — ISO 8601 날짜 형식은 사전순 비교가 곧 날짜순 비교와
-  같으므로 별도 파싱 없이 `$lte`/`$gte`로 비교한다. 새 필드를 추가하지 않았다. 조건 조립은
+  같으므로 별도 파싱 없이 `$lte`/`$gte`로 비교한다 — 이 필터를 위한 별도 필드는 두지 않는다.
+  조건 조립은
   `activity_query_builder.py`의 `build_deadline_clause()`.
 - **`eligibility`**: 정제 단계가 만든 `eligibility_rule.groups[].conditions[].field`(값:
   `age`/`region`/`education`/`employment`/`income`/`date`, `docs/data-refinement.md` 참고) 중 하나를
@@ -701,23 +759,25 @@ def find_many(
   값 평가)은 별도의 자격조건 판정 엔진이 할 일이고 이 API의 범위 밖이다 — 이 엔드포인트는
   "필터"이지 "판정"이 아니다.
 
-### 상세 API(`GET /activities/{activity_id}`) — 이미 충족, 새 필드 추가 안 함
+### 상세 API(`GET /activities/{activity_id}`)가 돌려주는 것
 
-"정규화값과 출처·갱신 시각·근거를 반환한다"는 요건은 기존 `ActivityRead`가 이미 만족한다 —
-새로 만들지 않았다:
+`ActivityRead` 하나로 정규화값·출처·갱신 시각·근거가 모두 나간다 — 이 엔드포인트 전용 필드는
+따로 두지 않는다:
 
-| 요구 | 기존 필드 |
+| 무엇 | 필드 |
 |---|---|
 | 정규화값 | `title`/`category`/`period_status`/`regions`/`benefits`/`eligibility_rule` 등(정제 필드, `docs/data-refinement.md`) |
 | 출처 | `source`/`source_native_id`/`detail_url`/`also_available_on`(위 교차 출처 병합 절) |
 | 갱신 시각 | `last_seen_at`/`first_collected_at` |
 | 근거 | `organization.evidence`/`application.evidence`/`benefits[].evidence`/`eligibility_rule` 각 조건의 `evidence`(전부 정제 단계가 원문에서 인용한 근거 문장) |
 
-404 처리도 기존 `ActivityNotFoundError` → `HTTPException(404)` 경로(초기 구현)를
-그대로 재사용한다 — 새 예외 타입을 만들지 않았다. `GET /activities/search`의 잘못된 `cursor`도
-같은 표준 오류 바디(`ProblemDetail`, `{"detail": "..."}`)로 400을 반환한다
-(`ActivityService.InvalidCursorError` → 라우터가 400으로 변환, 기존 도메인 예외 → HTTP 매핑
-패턴 그대로).
+404는 `ActivityNotFoundError`, `GET /activities/search`의 잘못된 `cursor`는
+`InvalidCursorError`가 낸다 — 이 엔드포인트를 위한 전용 예외 타입은 따로 두지 않는다. 두 경우
+모두 라우터는 예외를 잡지 않고 그대로 전파시키고, 중앙 핸들러가 RFC 9457 Problem Details
+(`ProblemDetail`) 바디로 바꾼다. 라우터에서 `HTTPException`을 직접 raise하는 것은 이 저장소의
+하드 규칙이 금지한다(`scripts/check_router_schema_separation.py`의 `http_exception` 규칙).
+예외별 상태코드·에러코드의 단일 진실은 [`exceptions.md`](./exceptions.md)이고, 그 예외가 응답이
+되는 경로는 [`error-handling-and-logging.md`](./error-handling-and-logging.md) §2-1이 소유한다.
 
 ### 검증 방식
 

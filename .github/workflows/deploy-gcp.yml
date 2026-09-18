@@ -3,7 +3,7 @@ name: Deploy API server to GCP
 # main의 CI가 성공했을 때만 돈다 — 테스트/lint가 깨진 커밋이 배포 서버에 올라가지 않게 하기
 # 위함이다. workflow_run 트리거에는 paths 필터를 쓸 수 없으므로, "서버 동작에 영향을 주는 변경일
 # 때만 배포한다"는 조건은 아래 `서버에 영향 있는 변경인지 판정` 스텝이 대신 판정한다
-# (docs/logs/sdk 전용 변경으로 컨테이너 재시작을 반복하지 않기 위함). 기존 scripts/gcp_deploy.sh를
+# (docs/·logs/·sdk/만 바뀐 변경으로 컨테이너 재시작을 반복하지 않기 위함). 기존 scripts/gcp_deploy.sh를
 # 그대로 재사용한다 — VM/방화벽 생성 단계는 이미 있으면 건너뛰므로(스크립트 자체가 idempotent),
 # 실제로는 "코드 전송 → 이미지 재빌드 → 컨테이너 재시작"만 매번 수행된다.
 on:
