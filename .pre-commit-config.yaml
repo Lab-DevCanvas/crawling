@@ -22,7 +22,7 @@ repos:
   - repo: local
     hooks:
       - id: router-layer-rules
-        name: 라우터 레이어 규칙 검사 (인라인 모델 / HTTPException 금지)
+        name: 라우터 레이어 규칙 검사 (인라인 모델 / 응답 모델 생성 / 인라인 responses= / HTTPException 금지)
         entry: python scripts/check_router_schema_separation.py
         language: system
         pass_filenames: false
