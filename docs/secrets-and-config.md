@@ -53,7 +53,7 @@ client = MongoClient(settings.mongodb_uri)
 `src/shared`는 모든 계층이 import해도 되는 최하위 계층이므로 설정 계층을 여기에 둔다.
 
 `Settings`는 `env_file`로 `Project/crawling/.env`를 직접 읽으므로, collector를 단독 스크립트
-(`python src/collectors/.../bokjiro.py`)로 실행할 때도 `load_dotenv()` 호출이 필요 없다.
+(`python -m src.collectors.government_policy.bokjiro`)로 실행할 때도 `load_dotenv()` 호출이 필요 없다.
 프로세스 환경변수가 `.env` 파일 값보다 우선한다.
 
 `get_settings()`는 `lru_cache`로 싱글턴을 재사용한다 — 환경변수를 바꿔가며 검증하는 테스트는

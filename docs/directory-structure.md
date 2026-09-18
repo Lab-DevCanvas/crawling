@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -15,27 +15,34 @@ Project/crawling/
 ├── src/
 │   ├── collectors/                # 데이터 수집 계층 — 사이트별 크롤러/OpenAPI 클라이언트
 │   │   ├── base.py                #   BaseCollector(ABC) — 모든 collector가 상속
+│   │   ├── http.py                #   공통 브라우저 헤더 + 요청 정책(타임아웃/재시도/간격)의 단일 출처
+│   │   ├── constants.py           #   고정 상수(KST, OpenAPI 페이지 크기·페이지 상한)
 │   │   ├── period.py              #   기간 판정 공통 유틸(judge_period 등)
 │   │   ├── registry.py            #   SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점(native_id 필드·정규화 함수·raw DTO)
+│   │   ├── factory.py             #   build_collectors() — 소스명→collector 인스턴스 조립(레지스트리와 정합성 검사)
+│   │   ├── cli.py                 #   run_source_cli() — 각 패키지 __main__.py가 공유하는 단독 실행 본문
 │   │   ├── government_policy/
 │   │   │   ├── bokjiro/
 │   │   │   │   ├── bokjiro.py     #   BokjiroCollector(BaseCollector)
+│   │   │   │   ├── __main__.py    #   python -m src.collectors.government_policy.bokjiro
 │   │   │   │   └── res/           #   날짜별 원본 결과 JSON (백업 겸 로컬 확인용)
 │   │   │   └── youthcenter/
 │   │   │       ├── youthcenter.py
+│   │   │       ├── __main__.py
 │   │   │       └── res/
-│   │   ├── contest/
-│   │   │   ├── linkareer/{linkareer.py, res/}
-│   │   │   ├── allcon/{allcon.py, res/}
-│   │   │   ├── campuspick/{campuspick.py, res/}
-│   │   │   └── data_go_kr/{data_go_kr.py, res/}
-│   │   ├── activity/               #   대외활동(공모전 제외) — collector-integration.md §4
-│   │   │   ├── linkareer/{linkareer_activity.py, res/}   # 대외활동+교육+동아리 3목록 통합
-│   │   │   ├── campuspick/{campuspick_activity.py, res/}
-│   │   │   └── allforyoung/{allforyoung.py, res/}
-│   │   └── job/                   #   SaraminCollector/JobkoreaCollector(BaseCollector, common_activities에도 통합)
-│   │       ├── saramin.py
-│   │       └── jobkorea.py
+│   │   ├── contest/               #   각 사이트 폴더는 {<site>.py, __main__.py, res/} 구성
+│   │   │   ├── linkareer/
+│   │   │   ├── allcon/
+│   │   │   ├── campuspick/
+│   │   │   └── data_go_kr/
+│   │   ├── activity/              #   대외활동(공모전 제외) — collector-integration.md §4
+│   │   │   ├── linkareer/         #   linkareer_activity.py — 대외활동+교육+동아리 3목록 통합
+│   │   │   ├── campuspick/        #   campuspick_activity.py
+│   │   │   └── allforyoung/       #   allforyoung.py
+│   │   └── job/                   #   채용(common_activities에도 통합) — 소스당 패키지로 분해돼 있다
+│   │       ├── saramin/           #   client.py / parser.py / collector.py / __main__.py
+│   │       ├── jobkorea/          #   client.py / parser.py / classification.py / collector.py / __main__.py
+│   │       └── res/               #   소스별 하위 폴더(saramin/, jobkorea/)로 분리 저장
 │   ├── api/                       # FastAPI 서버 계층
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
@@ -72,7 +79,7 @@ Project/crawling/
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │   │   ├── services/                #   수집 오케스트레이션·정규화 + 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거 등) — docs/data-refinement.md
-│   │   │   ├── crawl_runner.py      #   collector 실행+적재 오케스트레이션(cron과 /crawl-jobs API가 공유) — infra/repositories를 직접 사용
+│   │   │   ├── crawl_runner.py      #   collector 실행+적재 오케스트레이션(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
 │   │   │   ├── normalize.py         #   collector 결과 → common_activities 공통 스키마 정규화 매핑
 │   │   │   ├── ai_client.py
 │   │   │   ├── categorization.py
@@ -129,7 +136,7 @@ Project/crawling/
 │   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
-├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §5 참고)
+├── main.py                         # job/(사람인·잡코리아) 전용 레거시 실행 파일(collector-integration.md §6 참고)
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
 ├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
 ├── pyproject.toml                  # 도구 설정 단일 파일(ruff/pytest/coverage/mypy) — docs/ci-cd.md 참고
@@ -144,7 +151,7 @@ Project/crawling/
 
 | 폴더 | 역할 | 이 폴더에 넣지 않는 것 |
 |---|---|---|
-| `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다. 소스 등록 단일 지점(`registry.py`의 `SOURCE_REGISTRY`)도 여기 둔다 | MongoDB 쿼리, FastAPI 관련 코드 |
+| `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다. 소스 등록 단일 지점(`registry.py`의 `SOURCE_REGISTRY`), 인스턴스 조립(`factory.py`), 공통 HTTP 정책(`http.py`)도 여기 둔다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`)·공통 스키마 정규화(`normalize.py`)와 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) — API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
@@ -171,10 +178,14 @@ Project/crawling/
 | pydantic 스키마 클래스 | PascalCase, `<Domain><Base/Create/Read>` | `ActivityRead` |
 | MongoDB 컬렉션명 | snake_case, raw는 `raw_<source>`, 통합은 `common_<domain>` | `raw_bokjiro`, `common_activities` |
 
-## `sys.path` 규칙
+## 임포트·단독 실행 규칙
 
-collector 모듈은 각자 단독 스크립트로도 실행 가능해야 한다(`python src/collectors/.../x.py`). 이를 위해
-각 사이트 모듈 최상단에서 저장소 루트를 `sys.path`에 추가한 뒤 `from src.collectors.base import
-BaseCollector`처럼 **항상 `src.` 접두사가 붙은 절대 임포트**를 쓴다(상대 임포트 금지 — 단독 실행이
-깨진다). API 서버는 항상 저장소 루트에서 `uvicorn src.api.main:app`으로 띄우므로 별도 `sys.path` 조작이
-필요 없다.
+모든 모듈은 `from src.collectors.base import BaseCollector`처럼 **항상 `src.` 접두사가 붙은 절대
+임포트**를 쓴다(상대 임포트 금지).
+
+collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
+실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 모듈 상단에서 `sys.path`를
+조작할 필요가 없다 — 예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다. 실행 본문은 각 패키지의
+`__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
+([`collector-integration.md`](./collector-integration.md) §3). API 서버도 같은 이유로 저장소 루트에서
+`uvicorn src.api.main:app`으로 띄운다.
