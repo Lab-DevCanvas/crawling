@@ -1,37 +1,41 @@
 """
-2단계 정제 배치 실행기 — REQ-F-008(구조화 추출)/REQ-F-009(정규화, structured_extraction.py에
-포함)/REQ-F-010(카테고리화)을 이미 저장된 raw+common 문서 전체에 적용한다.
-`scripts/run_refinement.py`가 이 함수를 호출하는 얇은 CLI 래퍼다(`scripts/run_collectors.py`와
-동일한 원칙 — 재사용 가능한 로직은 `src/`에 두고 scripts/는 호출만 한다,
-`docs/directory-structure.md` "폴더별 역할" 표 참고).
+2단계 정제 배치 실행기 — 구조화 추출·정규화(`structured_extraction.py`에 포함)·카테고리 분류를
+이미 저장된 raw+common 문서 전체에 적용한다. `scripts/run_refinement.py`가 이 함수를 호출하는
+얇은 CLI 래퍼다(`scripts/run_collectors.py`와 동일한 원칙 — 재사용 가능한 로직은 `src/`에 두고
+scripts/는 호출만 한다, `docs/directory-structure.md` "폴더별 역할" 표 참고).
 
-이제 REQ-F-011(자격 구조화)도 같은 배치 안에서 처리한다 — REQ-F-008이 뽑은
-`eligibility_description`(자연어 서술)을 그 자리에서 바로 `structure_eligibility()`에 넘긴다.
-별도로 저장해뒀다가 다음 배치에서 다시 읽는 방식을 쓰지 않는 이유: `eligibility_description`
-자체는 `CommonActivity`에 영구 저장되지 않으므로(정제 중간 산출물, `docs/data-refinement.md`
-참고), 한 문서를 처리하는 김에 그대로 이어서 구조화하는 편이 단순하다.
+저장소 접근은 Port로만 한다 — 공통 활동 문서는 `ActivityRefinementRepositoryPort`
+(`src/core/ports/activity_refinement_repository.py`), 대응 raw 문서는 `RawDocumentReaderPort`
+(`src/core/ports/raw_document_reader.py`). 이 모듈은 MongoDB도 구체 repository도 알지 않는다
+(도메인 계층은 저장 기술을 모른다 — `scripts/check_layer_imports.py`가 강제). 구현체 조립은
+`scripts/run_refinement.py`가 한다.
+
+자격조건 구조화도 같은 배치 안에서 처리한다 — 구조화 추출이 뽑은 `eligibility_description`
+(자연어 서술)을 그 자리에서 바로 `structure_eligibility()`에 넘긴다. 별도로 저장해뒀다가 다음
+배치에서 다시 읽는 방식을 쓰지 않는 이유: `eligibility_description` 자체는 `CommonActivity`에
+영구 저장되지 않으므로(정제 중간 산출물, `docs/data-refinement.md` 참고), 한 문서를 처리하는
+김에 그대로 이어서 구조화하는 편이 단순하다.
 
 한 문서 처리가 실패해도(raw 문서 없음, AI 응답 파싱 실패, API 호출 자체 실패 등) 배치 전체를
 멈추지 않는다 — `crawl_runner.run_all()`과 동일한 "부분 실패 허용" 원칙.
 
-REQ-F-012(교차 출처 중복 제거)는 위 per-document 루프가 전부 끝난 뒤 별도 단계로 돈다 — 다른
-문서와 비교해야 하는 작업이라 한 문서씩 처리하는 위 루프 구조에 안 맞고, 방금 루프가 채운
+교차 출처 중복 제거는 위 per-document 루프가 전부 끝난 뒤 별도 단계로 돈다 — 다른 문서와
+비교해야 하는 작업이라 한 문서씩 처리하는 위 루프 구조에 안 맞고, 방금 루프가 채운
 `organization` 정보(병합 판정에 쓰임)를 최신 상태로 다시 읽어와야 하기 때문이다.
 
-REQ-F-013(버전/변경 관리) — raw `content_hash`가 마지막 정제 시점과 같으면(재수집했지만 내용은
-안 바뀐 흔한 경우, 하루 2회 수집 기준 대부분) 세 AI 호출(추출/분류/자격구조화)을 전부 건너뛴다
+버전/변경 관리 — raw `content_hash`가 마지막 정제 시점과 같으면(재수집했지만 내용은 안 바뀐
+흔한 경우, 하루 2회 수집 기준 대부분) 세 AI 호출(추출/분류/자격구조화)을 전부 건너뛴다
 (`versioning.should_skip_refinement()`). 안 바뀌었으면 건너뛰고, 바뀌었으면 다시 돌린 뒤
 `versioning.build_signature()`로 이전 상태와 비교해 "실제 값"이 하나라도 달라졌을 때만
 `refinement_version`을 올린다 — evidence 문구나 confidence 숫자만 흔들린 건 새 버전으로 안 친다.
 
-REQ-F-014(품질 게이트) — REQ-F-008(구조화 추출)이 성공(`skipped_reason is None`)했거나 원문이
-없어서(`skipped_reason == "no_text"`) 애초에 품질 판단이 가능한 경우에만
+품질 게이트 — 구조화 추출이 성공(`skipped_reason is None`)했거나 원문이 없어서
+(`skipped_reason == "no_text"`) 애초에 품질 판단이 가능한 경우에만
 `quality_gate.evaluate_quality()`를 호출해 `publish_status`/`quality_issues`를 적용한다.
-`parse_error`/`api_error`(일시적 실패, REQ-F-013에서 이미 확립된 "재시도 가능한 실패는 판단을
-보류한다" 원칙 — `had_retryable_failure` 처리와 동일)일 때는 품질 판단 자체를 하지 않고 기존
-`publish_status`를 그대로 둔다(정보가 없는데 판단하면 안 됨). **이 배치가 스스로 조회할 때는
-항상 `include_unpublished=True`를 쓴다** — 안 그러면 한 번 `REVIEW_REQUIRED`로 표시된 문서가
-`ActivityRepository.find_many_typed()`의 기본 필터에 걸려 다음 배치부터 영원히 안 보이는(그래서
+`parse_error`/`api_error`(일시적 실패)일 때는 품질 판단 자체를 하지 않고 기존 `publish_status`를
+그대로 둔다(정보가 없는데 판단하면 안 됨 — 아래 `had_retryable_failure`와 같은 원칙).
+**이 배치가 스스로 조회할 때는 항상 `include_unpublished=True`를 쓴다** — 안 그러면 한 번
+`REVIEW_REQUIRED`로 표시된 문서가 기본 조회 필터에 걸려 다음 배치부터 영원히 안 보이는(그래서
 재정제로 품질이 좋아져도 다시 PUBLISHED로 못 돌아오는) 회귀가 생긴다.
 """
 
@@ -39,8 +43,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from pymongo.database import Database
-
+from src.core.ports.activity_refinement_repository import ActivityRefinementRepositoryPort
+from src.core.ports.raw_document_reader import RawDocumentReaderPort
 from src.core.services.ai_client import RefinementAIClient
 from src.core.services.categorization import classify_category
 from src.core.services.dedup import find_duplicate_candidates
@@ -48,8 +52,6 @@ from src.core.services.eligibility import structure_eligibility
 from src.core.services.quality_gate import PUBLISHED, evaluate_quality
 from src.core.services.structured_extraction import extract_structured_fields
 from src.core.services.versioning import build_signature, should_skip_refinement
-from src.infra.repositories.activity_repository import ActivityRepository
-from src.infra.repositories.raw_repository import RawRepository
 from src.shared.config import get_settings
 
 # 현재 규모(약 1,200건, 2026-09 기준)에서는 페이지네이션 없이 한 번에 전부 처리해도 문제없다 —
@@ -60,44 +62,43 @@ _BATCH_FETCH_LIMIT = 10_000
 @dataclass
 class RefinementBatchSummary:
     processed: int = 0
-    refined: int = 0  # REQ-F-008/009 결과가 실제로 반영된 문서 수
-    categorized: int = 0  # REQ-F-010 결과가 실제로 반영된 문서 수
-    eligibility_structured: int = 0  # REQ-F-011 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
-    merged: int = 0  # REQ-F-012 결과가 실제로 반영된(병합된) 복제본 문서 수
+    refined: int = 0  # 구조화 추출/정규화 결과가 실제로 반영된 문서 수
+    categorized: int = 0  # 카테고리 분류 결과가 실제로 반영된 문서 수
+    eligibility_structured: int = 0  # 자격조건 구조화 결과가 실제로 반영된 문서 수(groups가 비어 있고 manual_checks만 있는 경우도 "구조화 성공"으로 반영에 포함됨 — rule 자체가 None인 경우는 애초에 반영하지 않음)
+    merged: int = 0  # 교차 출처 중복 제거로 실제 병합된 복제본 문서 수
     skipped_no_raw: list[str] = field(default_factory=list)  # 대응 raw 문서를 못 찾은 opportunity_id
-    skipped_no_text: list[str] = field(default_factory=list)  # 정제할 자유 서술 텍스트가 없던 opportunity_id(REQ-F-008)
-    skipped_parse_error: list[str] = field(default_factory=list)  # AI 응답 파싱 실패(REQ-F-008, REVIEW_REQUIRED 대상)
-    skipped_api_error: list[str] = field(default_factory=list)  # Claude API 호출 자체가 실패(REQ-F-008, 레이트리밋 등) — 재시도 대상
-    # REQ-F-010(카테고리 분류) 실패 사유 — 통합 검증에서 이 셋이 위 REQ-F-008 실패 카운터와
-    # 달리 전혀 집계되지 않아 운영 모니터링에 사각지대가 있음을 지적받아 추가(같은 이름의
-    # skipped_reason을 재사용하지만 REQ-F-008/010은 독립적으로 실패할 수 있어 별도 리스트로 둠 —
-    # 예: 구조화 추출은 성공했는데 카테고리 분류만 레이트리밋에 걸릴 수 있음).
+    skipped_no_text: list[str] = field(default_factory=list)  # 구조화 추출할 자유 서술 텍스트가 없던 opportunity_id
+    skipped_parse_error: list[str] = field(default_factory=list)  # 구조화 추출의 AI 응답 파싱 실패(REVIEW_REQUIRED 대상)
+    skipped_api_error: list[str] = field(default_factory=list)  # 구조화 추출의 AI API 호출 자체가 실패(레이트리밋 등) — 재시도 대상
+    # 카테고리 분류 실패 사유 — 구조화 추출 실패 카운터와 별도 리스트로 둔다. 같은 이름의
+    # skipped_reason을 재사용하지만 두 단계는 독립적으로 실패할 수 있어(예: 구조화 추출은
+    # 성공했는데 카테고리 분류만 레이트리밋에 걸림) 합치면 운영 모니터링에 사각지대가 생긴다.
     category_skipped_no_text: list[str] = field(default_factory=list)
     category_skipped_parse_error: list[str] = field(default_factory=list)
     category_skipped_api_error: list[str] = field(default_factory=list)
-    skipped_unchanged: list[str] = field(default_factory=list)  # REQ-F-013 — raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
-    version_bumped: list[str] = field(default_factory=list)  # REQ-F-013 — 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
-    published: int = 0  # REQ-F-014 — 품질 게이트가 PUBLISHED로 판정해 반영한 문서 수
-    review_required: int = 0  # REQ-F-014 — 품질 게이트가 REVIEW_REQUIRED로 판정해 반영한 문서 수
+    skipped_unchanged: list[str] = field(default_factory=list)  # raw content_hash가 마지막 정제와 같아 재추출 자체를 건너뜀
+    version_bumped: list[str] = field(default_factory=list)  # 정제 결과가 "의미 있게" 바뀌어 refinement_version이 오른 opportunity_id
+    published: int = 0  # 품질 게이트가 PUBLISHED로 판정해 반영한 문서 수
+    review_required: int = 0  # 품질 게이트가 REVIEW_REQUIRED로 판정해 반영한 문서 수
 
 
 def run_refinement_batch(
-    db: Database,
+    activity_repo: ActivityRefinementRepositoryPort,
+    raw_documents: RawDocumentReaderPort,
     *,
     sources: list[str] | None = None,
     client: RefinementAIClient | None = None,
     dedup_threshold: float | None = None,
 ) -> RefinementBatchSummary:
-    """`common_activities`의 모든 문서(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw
-    문서를 찾아 REQ-F-008/009/010/011을 적용한 뒤, 마지막으로 REQ-F-012(교차 출처 중복 제거)를
-    돌린다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를 공유한다(테스트에서 모킹 주입,
-    운영에서는 Claude API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
+    """공통 활동 문서 전체(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw 문서를 찾아
+    구조화 추출·정규화·카테고리 분류·자격조건 구조화를 적용한 뒤, 마지막으로 교차 출처 중복
+    제거를 돌린다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를 공유한다(테스트에서 모킹
+    주입, 운영에서는 AI API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
     `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다."""
-    activity_repo = ActivityRepository(db)
     # include_unpublished=True — 이 배치 자신이 이미 REVIEW_REQUIRED로 표시한 문서도 다시
-    # 정제 대상에 포함해야 한다(위 모듈 docstring "REQ-F-014" 절 참고).
+    # 정제 대상에 포함해야 한다(위 모듈 docstring "품질 게이트" 절 참고).
     activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
-    # REQ-F-014 — 하드코딩하지 않고 Settings의 기존 임계값을 그대로 재사용(PM 인터뷰 결정 #8).
+    # 품질 게이트 임계값을 하드코딩하지 않고 Settings의 기존 신뢰도 임계값을 그대로 재사용한다.
     confidence_threshold = get_settings().refinement_confidence_threshold
 
     summary = RefinementBatchSummary()
@@ -106,8 +107,7 @@ def run_refinement_batch(
             continue
         summary.processed += 1
 
-        raw_repo = RawRepository(db, activity.source)
-        raw_doc = raw_repo.find_by_native_id(activity.source_native_id)
+        raw_doc = raw_documents.find_raw_document(activity.source, activity.source_native_id)
         if raw_doc is None:
             summary.skipped_no_raw.append(activity.opportunity_id)
             continue
@@ -119,8 +119,8 @@ def run_refinement_batch(
             summary.skipped_unchanged.append(activity.opportunity_id)
             continue
 
-        # REQ-F-013 — 이번 정제 전 상태를 먼저 서명해둔다. 아래에서 계산할 "새 상태"와 비교해
-        # 버전을 올릴지 판단한다(둘 다 계산이 끝난 뒤 마지막에 한 번 비교).
+        # 이번 정제 전 상태를 먼저 서명해둔다. 아래에서 계산할 "새 상태"와 비교해 버전을 올릴지
+        # 판단한다(둘 다 계산이 끝난 뒤 마지막에 한 번 비교).
         old_signature = build_signature(
             organization=activity.organization,
             application=activity.application,
@@ -136,20 +136,20 @@ def run_refinement_batch(
         new_organization, new_application, new_benefits = activity.organization, activity.application, activity.benefits
         new_regions, new_tags, new_status = activity.regions, activity.tags, activity.status
         new_category, new_eligibility_rule = activity.category, activity.eligibility_rule
-        # REQ-F-013 서브에이전트 검수에서 발견한 회귀(Blocking) — parse_error/api_error는
-        # "다음에 다시 시도하면 성공할 수도 있는" 일시적 실패다(레이트리밋 해소, 모델 응답 안정화
-        # 등). 이런 실패가 하나라도 있었으면 아래에서 refined_from_content_hash를 갱신하지
-        # 않는다 — 갱신해버리면 raw가 그대로인 한 다음 배치의 should_skip_refinement()가 이
-        # 문서를 영원히 건너뛰어 실패가 고쳐질 기회 자체가 사라진다. no_text는 다르다 — 원문
-        # 자체에 추출할 텍스트가 없다는 뜻이라 raw가 안 바뀌면 재시도해도 결과가 같으므로,
-        # no_text만 있는 경우는 그대로 해시를 갱신해 불필요한 재시도를 막는다(기존 동작 유지).
+        # parse_error/api_error는 "다음에 다시 시도하면 성공할 수도 있는" 일시적 실패다(레이트리밋
+        # 해소, 모델 응답 안정화 등). 이런 실패가 하나라도 있었으면 아래에서
+        # refined_from_content_hash를 갱신하지 않는다 — 갱신해버리면 raw가 그대로인 한 다음
+        # 배치의 should_skip_refinement()가 이 문서를 영원히 건너뛰어 실패가 고쳐질 기회 자체가
+        # 사라진다. no_text는 다르다 — 원문 자체에 추출할 텍스트가 없다는 뜻이라 raw가 안 바뀌면
+        # 재시도해도 결과가 같으므로, no_text만 있는 경우는 그대로 해시를 갱신해 불필요한 재시도를
+        # 막는다.
         had_retryable_failure = False
 
         extraction = extract_structured_fields(activity.source, raw_doc, client=client)
         if extraction.skipped_reason == "no_text":
             summary.skipped_no_text.append(activity.opportunity_id)
-            # REQ-F-014 — 원문 자체가 없어도 품질 판단은 가능하다(오히려 이 경우 자체가 하나의
-            # 판단 대상): confidence=None, no_text=True로 넘겨 REVIEW_REQUIRED로 표시한다.
+            # 원문 자체가 없어도 품질 판단은 가능하다(오히려 이 경우 자체가 하나의 판단 대상):
+            # confidence=None, no_text=True로 넘겨 REVIEW_REQUIRED로 표시한다.
             gate_result = evaluate_quality(confidence=None, threshold=confidence_threshold, no_text=True)
             activity_repo.apply_publish_status(
                 activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
@@ -183,7 +183,7 @@ def run_refinement_batch(
             )
             new_regions, new_tags, new_status = extraction.regions, extraction.tags, extraction.status
 
-            # REQ-F-014 — 구조화 추출이 성공했으니 그 신뢰도로 품질 게이트를 돌린다.
+            # 구조화 추출이 성공했으니 그 신뢰도로 품질 게이트를 돌린다.
             gate_result = evaluate_quality(confidence=extraction.confidence, threshold=confidence_threshold, no_text=False)
             activity_repo.apply_publish_status(
                 activity.opportunity_id, publish_status=gate_result.publish_status, quality_issues=gate_result.quality_issues
@@ -193,9 +193,9 @@ def run_refinement_batch(
             else:
                 summary.review_required += 1
 
-            # REQ-F-011 — REQ-F-008이 방금 뽑은 eligibility_description을 그 자리에서 구조화한다.
-            # extraction이 스킵된 경우(no_text/parse_error/api_error)는 eligibility_description
-            # 자체가 없으므로 여기까지 오지 않는다 — 굳이 시도해서 또 no_text로 낭비하지 않는다.
+            # 방금 뽑은 eligibility_description을 그 자리에서 구조화한다. 추출이 스킵된 경우
+            # (no_text/parse_error/api_error)는 eligibility_description 자체가 없으므로 여기까지
+            # 오지 않는다 — 굳이 시도해서 또 no_text로 낭비하지 않는다.
             eligibility_result = structure_eligibility(extraction.eligibility_description, client=client)
             if eligibility_result.skipped_reason is None:
                 activity_repo.apply_eligibility_rule(
@@ -222,9 +222,9 @@ def run_refinement_batch(
             summary.category_skipped_api_error.append(activity.opportunity_id)
             had_retryable_failure = True
 
-        # REQ-F-013 — 새 상태를 서명해 이전과 비교. 값이 하나라도 달라졌으면 버전을 올리고,
-        # 그대로면 버전은 유지한다. 버전 갱신은 실제로 반영된 값 기준으로 항상 최신 판단을
-        # 반영해야 하므로 had_retryable_failure와 무관하게 수행한다.
+        # 새 상태를 서명해 이전과 비교. 값이 하나라도 달라졌으면 버전을 올리고, 그대로면 버전은
+        # 유지한다. 버전 갱신은 실제로 반영된 값 기준으로 항상 최신 판단을 반영해야 하므로
+        # had_retryable_failure와 무관하게 수행한다.
         new_signature = build_signature(
             organization=new_organization,
             application=new_application,
@@ -240,10 +240,10 @@ def run_refinement_batch(
             summary.version_bumped.append(activity.opportunity_id)
 
         # `refined_from_content_hash`는 had_retryable_failure가 없을 때만 최신 raw content_hash로
-        # 갱신한다(서브에이전트 검수에서 발견한 Blocking 수정) — 일시적 실패(parse_error/
-        # api_error)가 하나라도 있었으면 해시를 그대로 두어, raw가 안 바뀐 채로도 다음 배치에서
-        # 다시 시도되게 한다. 버전 자체는(위에서 계산한 new_version) 항상 함께 반영한다 —
-        # 성공한 하위 작업이 실제로 값을 바꿨다면 그 변경만큼은 버전에 남아야 하기 때문이다.
+        # 갱신한다 — 일시적 실패(parse_error/api_error)가 하나라도 있었으면 해시를 그대로 두어,
+        # raw가 안 바뀐 채로도 다음 배치에서 다시 시도되게 한다. 버전 자체는(위에서 계산한
+        # new_version) 항상 함께 반영한다 — 성공한 하위 작업이 실제로 값을 바꿨다면 그 변경만큼은
+        # 버전에 남아야 하기 때문이다.
         if not had_retryable_failure:
             activity_repo.apply_refinement_version(activity.opportunity_id, content_hash=raw_content_hash, version=new_version)
         elif new_version != activity.refinement_version:
@@ -251,14 +251,14 @@ def run_refinement_batch(
                 activity.opportunity_id, content_hash=activity.refined_from_content_hash, version=new_version
             )
 
-    # REQ-F-012 — 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
+    # 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
     # `sources` 필터는 여기 적용하지 않는다 — dedup은 정의상 서로 다른 소스를 비교해야 하는
     # 작업이라, 위 루프에서 특정 소스만 재처리했더라도 병합 판단 자체는 항상 전체 문서를 대상으로
     # 해야 한다(그렇지 않으면 sources=["allcon"]처럼 좁혀 돌릴 때 다른 소스와의 중복을 영영 못 찾음).
     # find_many_typed()의 기본값(include_merged=False)을 그대로 쓴다 — 이미 병합된 문서는 어차피
     # dedup.find_duplicate_candidates()도 내부적으로 제외하므로 다시 읽어와도 비교 대상이 안 된다.
-    # include_unpublished=True — REQ-F-014로 REVIEW_REQUIRED 표시된 문서도 중복 판정 대상에서
-    # 빠지면 안 된다(공개 여부와 중복 판정은 서로 다른 축).
+    # include_unpublished=True — REVIEW_REQUIRED로 표시된 문서도 중복 판정 대상에서 빠지면 안 된다
+    # (공개 여부와 중복 판정은 서로 다른 축).
     threshold = dedup_threshold if dedup_threshold is not None else get_settings().dedup_similarity_threshold
     refreshed_activities, _ = activity_repo.find_many_typed(limit=_BATCH_FETCH_LIMIT, include_unpublished=True)
     for candidate in find_duplicate_candidates(refreshed_activities, threshold=threshold):
