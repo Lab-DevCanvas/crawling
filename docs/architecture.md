@@ -1,12 +1,12 @@
 # 아키텍처 — `core/ports/` 의존성 역전 패턴
 
-> **이 문서의 역할/범위**: `src/api/services/*.py`(서비스 계층)가 `src/infra/repositories/*.py`
-> (MongoDB 구체 구현)를 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만 의존하는
-> 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는 [`layer-responsibilities.md`](./layer-responsibilities.md),
-> 폴더 트리 전체는 [`directory-structure.md`](./directory-structure.md)를 본다 — 이 문서는 그
-> 트리 중 `core/ports/`가 "왜 존재하는가" 하나만 다룬다.
->
-> **최종 갱신**: 2026-09-18
+> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 역할/범위: 상위 계층(`src/api/services/*.py`와 `src/core/services/`의 배치 실행기)이
+> `src/infra/`의 구체 구현을 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만
+> 의존하는 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는
+> [`layer-responsibilities.md`](./layer-responsibilities.md), 폴더 트리 전체는
+> [`directory-structure.md`](./directory-structure.md)를 본다 — 이 문서는 그 트리 중
+> `core/ports/`가 "왜 존재하는가" 하나만 다룬다.
 
 ## 왜 인터페이스로 분리하는가
 
@@ -15,31 +15,47 @@
 
 | 레이어 | 위치 | 역할 |
 |---|---|---|
-| 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`), 공통 스키마 정규화(`normalize.py`), 2단계 정제 파이프라인의 도메인 로직 — 단, `crawl_runner.py`/`refinement_runner.py`는 scripts 경유 단독 실행 경로라 `src/infra/repositories/`의 구체 클래스를 직접 import한다(아래 "scripts는 Port를 거치지 않는다" 참고) |
+| 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`), 공통 스키마 정규화(`normalize.py`), 2단계 정제 파이프라인(`refinement_runner.py`)의 도메인 로직 — 저장은 전부 Port를 통해서만 한다 |
 | Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) |
 | 도메인 타입 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 반영하는 dataclass |
 | 인프라 | `src/infra/repositories/` | Port를 만족하는 MongoDB 구체 구현 |
 | 공용 최하위 계층 | `src/shared/` | 모든 계층이 import해도 되는 코드 — 설정(`config/`, [`secrets-and-config.md`](./secrets-and-config.md))과 코드젠 산출물(`generated/`) |
-| DI 조립 | `src/api/deps.py` | 구체 클래스를 조립해 서비스에 주입하는 유일한 지점(아래 "컨테이너를 새로 만들지 않는다" 참고) |
+| 인프라(저장소 밖 구현) | `src/infra/` | DB 연결(`db.py`)과 배치용 Port 구현체(`crawl_storage.py`, `raw_document_reader.py`, `crawl_runner.py`) |
+| DI 조립 | `src/api/deps.py`(API 경로) · `scripts/`(배치 경로) | 구체 클래스를 조립해 주입하는 지점(아래 "조립은 두 곳에서만 한다" 참고) |
 
-## 무엇이 실제로 바뀌었는가 — 타입 힌트 레벨, 런타임 동작 아님
+## Port를 주입받는 두 가지 형태
 
-**이번 작업은 mypy가 검사하는 타입 계약만 바꾼다 — 런타임에 일어나는 일은 이전과 완전히 같다.**
-`src/api/services/*.py`의 생성자 파라미터/저장 속성 타입을 구체 클래스(`ActivityRepository` 등)
-에서 그 클래스가 실제로 만족하는 `Protocol`(`ActivityRepositoryPort` 등)로 바꿨을 뿐이다:
+**1. API 서비스 — 타입 힌트만 Port다.** `src/api/services/*.py`의 생성자 파라미터/저장 속성
+타입이 구체 클래스(`ActivityRepository` 등)가 아니라 그 클래스가 실제로 만족하는 `Protocol`
+(`ActivityRepositoryPort` 등)이다:
 
 ```python
-# src/api/services/activity_service.py — 이렇게 있던 것을
-def __init__(self, repository: ActivityRepository): ...
-
-# 이렇게 바꿨다
+# src/api/services/activity_service.py
 def __init__(self, repository: ActivityRepositoryPort): ...
 ```
 
-`src/api/deps.py`는 그대로 `ActivityRepository(db)`를 만들어 넘긴다 — `ActivityRepository`가
-`ActivityRepositoryPort`가 요구하는 메서드 시그니처를 이미 다 갖추고 있으므로(아래 "Protocol을
-고른 이유" 참고) 타입 체크를 그대로 통과한다. 서비스 코드 본문(`self._repository.find_many(...)`
-호출 등)도 한 글자도 바뀌지 않았다.
+`src/api/deps.py`는 `ActivityRepository(db)`를 그대로 만들어 넘긴다 — `ActivityRepository`가
+Port가 요구하는 메서드 시그니처를 이미 다 갖추고 있으므로(아래 "Protocol을 고른 이유" 참고)
+별도 어댑터 없이 타입 체크를 통과한다.
+
+**2. 배치 실행기 — 동작 자체를 Port로 받는다.** `src/core/services/crawl_runner.py`와
+`refinement_runner.py`는 소스명이 실행 시점에 정해져 raw 저장소를 소스별로 그때그때 만들어야
+한다(`raw_<source>` 컬렉션이 소스마다 다르다). "이미 만들어진 repository 하나"로는 표현되지
+않으므로, 소스를 인자로 받는 동작을 Port가 노출하고 그 뒤에서 소스별 repository를 만드는 일은
+`src/infra/`의 어댑터가 맡는다:
+
+```python
+# src/core/services/crawl_runner.py — DB 핸들 대신 저장 Port를 받는다
+def run_all(storage: CrawlStoragePort) -> dict: ...
+
+# src/infra/crawl_storage.py — 소스별 repository를 만드는 유일한 곳
+class MongoCrawlStorage:
+    def store_raw_items(self, source: str, items: list[dict]) -> int:
+        return RawRepository(self._db, source).upsert_many(items)
+```
+
+덕분에 `src/core/` 어디에도 `pymongo`나 `src.infra` import가 없다 —
+`scripts/check_layer_imports.py`가 이를 매 CI에서 강제한다.
 
 ## 왜 하는가 — 실용적 이유
 
@@ -67,24 +83,23 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
    패턴과 혼동하지 않는다 — `BaseCollector`는 여러 하위 클래스가 공통 인터페이스를 **구현**하는
    경우이고, `ActivityRepositoryPort`는 이미 존재하는 **단일** 구현(`ActivityRepository`)에
    사후적으로 계약을 명시하는 경우라 성격이 다르다.
-2. **기존 클래스를 건드리지 않는다** — `Protocol`은 구조적 타이핑이라 `ActivityRepository`가
-   `ActivityRepositoryPort`를 상속한다고 선언할 필요가 없다. `src/infra/repositories/*.py`는 이번
-   작업에서 단 한 줄도 바뀌지 않았다(메서드 시그니처가 이미 Port의 계약과 일치하므로 자동으로
-   호환된다) — "타입 힌트만 바꾸고 런타임 동작은 그대로"라는 이번 작업 범위와 정확히 맞는다.
+2. **구현체가 Port를 알 필요가 없다** — `Protocol`은 구조적 타이핑이라 `ActivityRepository`가
+   `ActivityRepositoryPort`를 상속한다고 선언하지 않는다. 메서드 시그니처가 Port의 계약과
+   일치하기만 하면 자동으로 호환되므로, `src/infra/repositories/*.py`는 Port 쪽 사정을 전혀
+   모르는 채로 남는다(의존 방향이 한 방향으로만 흐른다).
 3. 이 저장소는 이미 `abc.ABC`를 다른 목적으로 쓰고 있어(위 1번) `Protocol`이 그것과 구별되는
    새로운 도구로 자연스럽게 들어온다 — 같은 도구(ABC)를 두 가지 다른 의도로 쓰면 나중에
    "이 ABC는 강제 인터페이스인가, 사후 계약 문서화인가"를 매번 다시 판단해야 한다.
 
 ## Port에 무엇을 넣었는가 — "짐작으로 일반화하지 않는다"
 
-각 `src/core/ports/*.py`는 대응하는 `src/api/services/*.py` 파일이 **실제로 호출하는** 메서드만
-선언한다 — 구체 클래스에는 있지만 서비스가 안 쓰는 메서드(예: 정제 배치 전용
-`ActivityRepository.apply_refinement()`/`apply_category()`/`apply_eligibility_rule()`/
-`apply_refinement_version()`/`apply_publish_status()`/`merge_documents()`/`find_by_opportunity_id()`
-등)는 Port에 없다 — 그 메서드들은 `src/core/services/refinement_runner.py`가 구체 클래스를 직접
-쓰는 경로라 서비스 계층의 Port 계약과 무관하다.
+각 `src/core/ports/*.py`는 **그 Port를 쓰는 호출자가 실제로 호출하는** 메서드만 선언한다. 같은
+구체 클래스라도 호출자가 다르면 Port를 나눈다 — 예를 들어 `ActivityRepository`의 정제 결과 쓰기
+메서드(`apply_refinement()`/`apply_category()`/`apply_eligibility_rule()`/
+`apply_refinement_version()`/`apply_publish_status()`/`merge_documents()`)는 API 서비스가 쓰지
+않으므로 `ActivityRepositoryPort`가 아니라 `ActivityRefinementRepositoryPort`에 있다.
 
-| Port | 파일 | 대응 서비스 |
+| Port | 파일 | 호출자 |
 |---|---|---|
 | `ActivityRepositoryPort` | `src/core/ports/activity_repository.py` | `ActivityService` |
 | `RawRepositoryPort` | `src/core/ports/raw_repository.py` | `RawService` |
@@ -92,29 +107,40 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
 | `SourceConfigRepositoryPort` | `src/core/ports/source_config_repository.py` | `SourceConfigService` |
 | `DashboardRepositoryPort` | `src/core/ports/dashboard_repository.py` | `DashboardService` |
 | `MetricsRepositoryPort` | `src/core/ports/metrics_repository.py` | `MetricsService` |
+| `CrawlRunnerPort` | `src/core/ports/crawl_runner.py` | `CrawlJobService` |
+| `CrawlStoragePort` | `src/core/ports/crawl_storage.py` | 수집 배치(`core/services/crawl_runner.py`) |
+| `ActivityRefinementRepositoryPort` | `src/core/ports/activity_refinement_repository.py` | 정제 배치(`core/services/refinement_runner.py`) |
+| `RawDocumentReaderPort` | `src/core/ports/raw_document_reader.py` | 정제 배치(`core/services/refinement_runner.py`) |
 
-**`SourceConfigRepositoryPort`에 `is_enabled()`를 넣지 않은 이유**: `SourceConfigService`가 아니라
-`src/core/services/crawl_runner.py`(scripts 경유로 API 서버 없이도 단독 실행되는 오케스트레이션 로직)가
-`SourceConfigRepository`를 직접 생성해 이 메서드를 호출한다 — 서비스 계층을 거치지 않는 경로라
-서비스용 Port 계약에 넣지 않았다.
+어댑터가 필요한 Port와 아닌 Port가 갈리는 기준도 같다: 구체 repository가 Port의 시그니처를 이미
+만족하면(`ActivityRepository` → `ActivityRepositoryPort`/`ActivityRefinementRepositoryPort`)
+그대로 주입하고, 소스별 repository 생성처럼 구체 클래스가 혼자 해줄 수 없는 일이 있으면
+`src/infra/`에 얇은 어댑터를 둔다(`MongoCrawlStorage`, `MongoRawDocumentReader`,
+`MongoCrawlRunner`).
 
-## scripts는 Port를 거치지 않는다 — 구체 클래스를 그대로 쓴다
+**`SourceConfigRepositoryPort`에 `is_enabled()`를 넣지 않은 이유**: `SourceConfigService`가 그
+메서드를 호출하지 않기 때문이다. 이 기능이 필요한 곳은 수집 배치이고, 그쪽은
+`CrawlStoragePort.is_source_enabled()`로 같은 기능을 받는다.
 
-`scripts/run_collectors.py`, `scripts/run_refinement.py`, `scripts/reindex_search.py`,
-`scripts/gen_openapi_spec.py`는 모두 FastAPI `Depends()` 체인 밖에서 API 서버 없이 단독 실행되는
-CLI 엔트리포인트다 — `src/infra/repositories/*`(또는 `src/core/services/crawl_runner.py`/
-`src/core/services/refinement_runner.py`)의 구체 클래스/함수를 직접 import해서 쓰고, 이 흐름은
-이번 작업으로 전혀 바뀌지 않았다.
+## 조립은 두 곳에서만 한다 — `deps.py`와 `scripts/`
 
-**Port를 scripts에도 강제하지 않은 이유**: Port(`core/ports/`)가 존재하는 목적은 "서비스 계층이
-구체 구현으로부터 격리되는 것"이다 — scripts는 애초에 서비스 계층(`src/api/services/`)을 거치지
-않고 repository/정제 로직을 직접 호출하는 별도 경로이므로, 격리할 서비스 코드 자체가 없다. scripts에
-Port를 강제로 끼워 넣는 건 "스크립트도 DI를 거쳐야 한다"는, 이번에 승인되지 않은 범위(컨테이너/DI
-프레임워크 도입)로 이어지므로 하지 않았다.
+구체 클래스를 실제로 생성하는 지점은 둘뿐이다:
+
+| 실행 경로 | 조립 지점 | 무엇을 만드는가 |
+|---|---|---|
+| API 서버 | `src/api/deps.py` | repository 구현체, `MongoCrawlRunner` |
+| 배치 CLI | `scripts/run_collectors.py`, `scripts/run_refinement.py` | `MongoCrawlStorage`, `ActivityRepository`, `MongoRawDocumentReader` |
+
+두 경로 모두 `src/infra/db.py`의 `get_db()`에서 같은 방식으로 DB 핸들을 얻는다 — 배치 스크립트가
+`src/api`를 import하면 계층 방향이 뒤집히므로 DB 연결 자체가 `src/infra/`에 있다.
+
+`scripts/reindex_search.py`는 인덱스만 (재)생성하므로 Port를 거치지 않고 `src/infra/db.py`의
+`ensure_indexes()`를 직접 호출한다. `scripts/gen_openapi_spec.py`는 FastAPI 앱 자체를 직렬화하는
+코드젠 도구라 `src/api/main.py`를 import한다 — 실행 계층이 아니라 API 계층을 대상으로 삼는
+도구다.
 
 ## 컨테이너/DI 프레임워크를 새로 만들지 않는다
 
-별도의 의존성 주입 컨테이너/레지스트리를 두지 않는다 — `src/api/deps.py`가 이미 그 역할(구체
-클래스를 조립해 서비스에 주입)을 하고 있기 때문이다. Port 패턴은 mypy가 검사하는 타입 계약만
-바꿀 뿐 런타임 DI 메커니즘을 바꾸지 않는다. `deps.py`는 구체 `src/infra/repositories/*` 클래스를
-import/생성하는 유일한 지점으로 남는다.
+별도의 의존성 주입 컨테이너/레지스트리를 두지 않는다 — 위 두 조립 지점이 이미 그 역할(구체
+클래스를 조립해 주입)을 하고 있기 때문이다. Port 패턴은 무엇을 어떤 타입으로 주고받는지만
+정의할 뿐 런타임 DI 메커니즘을 따로 두지 않는다.

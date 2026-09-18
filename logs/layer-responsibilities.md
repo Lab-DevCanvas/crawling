@@ -3,6 +3,14 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-18 — v1.3 `CrawlJobService` 예외 서술 제거, DB 연결 위치 갱신
+
+- "예외: `CrawlJobService`는 `Database`를 직접 들고 있다" 절을 현재 사실로 교체 — 이 서비스는
+  `CrawlRunnerPort`를 주입받고, MongoDB 핸들은 구현체(`src/infra/crawl_runner.py`)만 안다.
+- `core` 행에서 DB 연결(`db.py`)을 뺐다 — 배치 스크립트가 `src.api`를 import하지 않도록
+  `src/infra/db.py`로 옮겼기 때문이다. 대신 "infra(비-repository)" 행을 추가해 `db.py`와 배치용
+  Port 구현체(`crawl_storage.py`, `raw_document_reader.py`, `crawl_runner.py`)의 위치를 명시했다.
+
 ## 2026-09-18 — v1.2 repository를 책임별 부속 모듈로 나누는 규칙 추가
 
 `ActivityRepository`(628줄)가 필터 쿼리 조립·키워드 검색·커서 페이지네이션·DTO 변환·정제 결과

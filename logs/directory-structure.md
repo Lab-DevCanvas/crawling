@@ -4,6 +4,14 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-18 — v1.3 DB 연결을 `src/infra/db.py`로 이동, 배치용 Port/어댑터 3쌍 추가
+
+`src/api/core/db.py`를 `src/infra/db.py`로 옮겼다 — 배치 스크립트가 `src.api`를 import하지 않게
+하기 위함이다. 트리와 폴더별 역할 표에 `core/ports/`의 `crawl_storage.py`·
+`activity_refinement_repository.py`·`raw_document_reader.py`와 그 구현체(`src/infra/crawl_storage.py`,
+`raw_document_reader.py`)를 추가했다. `src/core/` 행의 "예외: crawl_runner·refinement_runner" 문구도
+삭제했다 — 이제 예외가 없다.
+
 ## 2026-09-18 — v1.2 `common_activities` repository 분해와 문서 계약 상수 파일 추가
 
 `src/infra/repositories/activity_repository.py` 한 파일이 하던 일을 책임별 파일로 나누면서 트리에
@@ -14,7 +22,7 @@
 `src/core/types/persistence/`에는 `schema_versions.py`(스키마/처리 버전)와
 `keyword_search.py`(키워드 검색 대상 필드·가중치) 두 파일이 생겨 트리와 폴더 역할표에 반영했다 —
 두 값 모두 저장 기술과 무관한 문서 계약이고, 키워드 필드는 텍스트 인덱스 정의
-(`src/api/core/db.py`)와 검색 쿼리가 함께 읽어야 하므로 infra 밖에 둬야 했다.
+(`src/infra/db.py`)와 검색 쿼리가 함께 읽어야 하므로 infra 밖에 둬야 했다.
 
 네이밍 규칙 표에는 "repository 부속 모듈은 `<domain>_<책임>.py`, 진입점은 `<domain>_repository.py`
 그대로" 행을 추가했다. 분해 배경과 레이어 규칙은 [`layer-responsibilities.md`](./layer-responsibilities.md)

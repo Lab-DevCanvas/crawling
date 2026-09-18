@@ -3,6 +3,22 @@
 > 대응 문서: [`../docs/architecture.md`](../docs/architecture.md). 이 파일은 로그다 — 현재
 > `core/ports/` 설계 자체는 대응 문서를 본다.
 
+## 2026-09-18 — v1.0 배치 실행기까지 Port 경유로 통일, 조립 지점 명시
+
+`src/core/services/`의 계층 위반 7건(`pymongo.database`, `src.infra.repositories.*` import)을
+없애면서 문서의 예외 서술을 전부 걷어냈다. 이제 `core/`에는 저장 기술 import가 하나도 없다.
+
+- "도메인 서비스 행이 `src/infra/repositories/`를 직접 import한다"는 예외 서술 삭제 — 수집
+  배치는 `CrawlStoragePort`, 정제 배치는 `ActivityRefinementRepositoryPort` +
+  `RawDocumentReaderPort`를 주입받는다.
+- "무엇이 실제로 바뀌었는가 — 타입 힌트 레벨" 절을 "Port를 주입받는 두 가지 형태"로 교체 —
+  repository 인스턴스를 그대로 주입하는 API 서비스와, 소스가 실행 시점에 정해져 동작 단위 Port를
+  받는 배치 실행기를 구분해 서술한다.
+- "scripts는 Port를 거치지 않는다" 절을 "조립은 두 곳에서만 한다 — `deps.py`와 `scripts/`"로 교체.
+  DB 연결이 `src/api/core/db.py`에서 `src/infra/db.py`로 옮겨져 두 경로가 같은 곳에서 핸들을 얻는다.
+- Port 표에 `CrawlRunnerPort`·`CrawlStoragePort`·`ActivityRefinementRepositoryPort`·
+  `RawDocumentReaderPort` 4행 추가, 열 제목을 "대응 서비스"에서 "호출자"로 변경.
+
 ## 2026-09-18 — 문서 신규 생성 (`core/ports/` 의존성 역전 패턴 도입)
 
 `src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 `src/core/{types/persistence,

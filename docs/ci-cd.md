@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -26,7 +26,8 @@
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 남은 `print` |
 | 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/` | 타입이 붙은 코드끼리의 실제 불일치 |
-| 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 5종 전부) |
+| 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 5종 전부) |
+| 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
@@ -103,6 +104,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | `ruff` / `ruff-format` | `ruff check .` |
 | `mypy` | `mypy src/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
+| `layer-imports` | 레이어 import 방향 검사 |
 | `openapi-drift` / `api-docs-drift` / `source-enum-drift` / `raw-item-schemas-drift` | 생성물 드리프트 검사 |
 
 드리프트 훅은 생성 스크립트를 다시 돌린다 — 결과 파일이 바뀌면 pre-commit이 커밋을 멈추므로,
@@ -122,7 +124,7 @@ python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 �
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
 python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
 python scripts/check_external_refs.py                        # 저장소 밖 참조(보류 중)
-python scripts/check_layer_imports.py                        # 레이어 import 방향(보류 중)
+python scripts/check_layer_imports.py                        # 레이어 import 방향
 ```
 
 모든 도구 설정은 [`pyproject.toml`](../pyproject.toml) 한 파일에 있다(`[tool.ruff]`,
@@ -150,13 +152,16 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 | 검사 | 현재 위반 | 켜는 방법 |
 |---|---|---|
 | 저장소 밖 참조 | 427건 | `ci.yml`의 `test` 잡에 `python scripts/check_external_refs.py` 스텝을 추가한다 |
-| 레이어 import 방향 | 10건(`src/api/services/crawl_job_service.py`, `src/core/services/` 3개 파일) | `ci.yml`의 `test` 잡에 `python scripts/check_layer_imports.py` 스텝을 추가한다 |
 | `ruff format --check` | 86개 파일 | `ci.yml`의 lint 스텝 뒤에 `ruff format --check .`를 추가한다. 켜기 전에 `ruff format .`로 한 번 일괄 포매팅하는 커밋이 필요하다 |
 | ruff `E501`(줄 길이) | 516곳 | `pyproject.toml`의 `[tool.ruff.lint] ignore`에서 `E501`을 뺀다 |
 | ruff `B904`(`raise ... from`) | 9곳(`src/collectors/job/`) | 같은 `ignore` 목록에서 `B904`를 뺀다 |
 
 위반 개수를 지금 다시 세려면 위 "직접 실행"의 각 명령을 그대로 돌리면 된다 — 이 표의 숫자가
 아니라 명령의 출력이 항상 최신 사실이다.
+
+레이어 import 방향 검사도 여기 있었으나, `src/core/services/`의 위반 7건을 Port 경유로 바꾸고
+DB 연결을 `src/infra/db.py`로 옮겨(배치 스크립트가 `src.api`를 import하지 않게) 위반을 0으로
+만든 뒤 CI와 pre-commit에 연결했다.
 
 라우터 규칙(`response_construction`·`responses_doc`)은 여기 있었으나, 라우터 5개를
 presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤 `DEFAULT_RULES`에 추가해 켰다.

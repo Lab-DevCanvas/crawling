@@ -180,9 +180,12 @@ PM에게 최종 확정은 아니라는 점을 인지하고 진행 중이다(`log
 
 ## `refinement_runner.py` — REQ-F-008/009/010/011/012/013 배치 실행
 
-`run_refinement_batch(db, sources=None, client=None, dedup_threshold=None) -> RefinementBatchSummary`가
-`common_activities`의 문서를 순회하며 대응 raw 문서를 찾아 구조화 추출·정규화·카테고리화·자격
-구조화를 한 번에 적용한다. `scripts/run_refinement.py`가 이걸 호출하는 CLI 래퍼다
+`run_refinement_batch(activity_repo, raw_documents, sources=None, client=None,
+dedup_threshold=None) -> RefinementBatchSummary`가 `common_activities`의 문서를 순회하며 대응 raw
+문서를 찾아 구조화 추출·정규화·카테고리화·자격 구조화를 한 번에 적용한다. 앞의 두 인자는 Port
+(`ActivityRefinementRepositoryPort`, `RawDocumentReaderPort`)이고, MongoDB 구현체를 조립해 넘기는
+것은 `scripts/run_refinement.py`다 — 이 모듈 자체는 저장 기술을 모른다
+(`docs/architecture.md` 참고). `scripts/run_refinement.py`가 이걸 호출하는 CLI 래퍼다
 (`scripts/run_collectors.py`와 동일한 패턴 — 재사용 로직은 `src/`, 호출만 `scripts/`). 다음 네
 가지 중 어느 것이 발생해도 그 문서만 건너뛰고(각각 별도 카운트) 배치 전체는 계속 진행한다 —
 대응 raw 문서가 없음(`skipped_no_raw`), 정제할 텍스트가 없음(`skipped_no_text`), AI 응답 파싱

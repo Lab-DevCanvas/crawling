@@ -3,6 +3,12 @@
 > 대응 문서: [`../docs/data-refinement.md`](../docs/data-refinement.md). 이 파일은 로그다 —
 > 현재 2단계 파이프라인 구조는 대응 문서를 본다.
 
+## 2026-09-18 — `run_refinement_batch()` 시그니처 갱신 (Port 주입)
+
+정제 배치가 `Database` 핸들 대신 `ActivityRefinementRepositoryPort`와 `RawDocumentReaderPort`를
+받도록 바뀌어, `refinement_runner.py` 절의 호출 시그니처 서술을 그에 맞게 고쳤다. 구현체 조립은
+`scripts/run_refinement.py`가 한다.
+
 ## 2026-09-12 — 2단계 착수: 텍스트 추출(REQ-F-007) + Claude API 공통 래퍼(REQ-SE-002) 구축
 
 > 이 항목부터 REQ-F-010까지(아래 세 항목)는 별도 작업 라운드로 진행됐지만 실제로는 커밋
