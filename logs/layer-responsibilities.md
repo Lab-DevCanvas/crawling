@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-19 — v1.6 `/crawl-jobs` 절 번호 인용 정정
+
+- `CrawlJobService` 절이 `/crawl-jobs`를 `collector-integration.md` §6이라 인용하던 것을 실제
+  절인 §7로 고쳤다(§6은 큰 collector를 패키지로 나누는 기준이다).
+
 ## 2026-09-19 — v1.5 `src/api/core/` 행을 "기반 설비" 행으로 교체
 
 `src/api/core/`가 해체되면서 책임표의 해당 행이 가리키던 경로가 사라졌다. 로깅 전역 구성은

@@ -4,6 +4,12 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-19 — v1.7 `src/core/services/` 책임표 갱신
+
+- 폴더별 역할 표의 `src/core/services/` 칸이 `crawl_runner.py`/`normalize.py`를 평면 배치로
+  적고 있어, `collection/`(수집 오케스트레이션·공통 스키마 매핑)과 `refinement/`(AI 정제
+  파이프라인) 두 하위 패키지 구조로 고쳤다.
+
 ## 2026-09-19 — v1.6 services 하위 패키지 분리, `src/api/core/` 해체, 루트 `main.py` 삭제
 
 트리에 반영한 구조 변경 셋.

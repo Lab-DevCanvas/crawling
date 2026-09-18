@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.6 · 최종 갱신: 2026-09-19
+> 버전: 1.7 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -187,7 +187,7 @@
 | `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다. 소스 등록 단일 지점(`registry.py`의 `SOURCE_REGISTRY`), 인스턴스 조립(`factory.py`), 공통 HTTP 정책(`http.py`)도 여기 둔다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
-| `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`)·공통 스키마 정규화(`normalize.py`)와 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) — API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
+| `src/core/services/` | 성격이 다른 두 갈래를 하위 패키지로 나눠 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 공통 스키마 정규화(`schema_mapping.py`), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository·저장 동작의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
 | `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현과 DB 연결(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py` | 비즈니스 규칙(그건 `src/api/services/`) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |

@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.5 · 최종 갱신: 2026-09-19
+> 버전: 1.6 · 최종 갱신: 2026-09-19
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -193,7 +193,7 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 
 ## 실행 대상이 요청 시점에 정해지는 서비스 — `CrawlJobService`
 
-`/crawl-jobs`(수동 크롤링 트리거 API, `docs/collector-integration.md` §6 참고)의
+`/crawl-jobs`(수동 크롤링 트리거 API, `docs/collector-integration.md` §7 참고)의
 `CrawlJobService`(`src/api/services/crawl_job_service.py`)는 실행할 소스가 요청 시점에야
 정해지고(단일 소스 또는 "all"), 수집 로직이 소스별 저장소를 그때그때 만들어야 한다. 그래서
 repository 하나를 주입받는 대신 `CrawlRunnerPort`(`src/core/ports/crawl_runner.py`)를 주입받는다

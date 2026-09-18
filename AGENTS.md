@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.1 · 최종 갱신: 2026-09-19
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -39,10 +39,11 @@ python -m ruff format --check .
 python -m pytest -q
 python -m pytest -q --cov=src --cov-report=term-missing --cov-fail-under=84
 python -m mypy src/ scripts/
-python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(CI가 켠 규칙)
-python scripts/check_router_schema_separation.py --all-rules # 구현된 전체 규칙
+python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(CI가 켠 규칙 = 구현된 전부)
+python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
+python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 
 # 생성물 재생성(손으로 고치지 않는다 — 재생성을 잊으면 테스트·CI가 실패한다)
 python scripts/gen_openapi_spec.py      # openapi.json
@@ -83,6 +84,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 타입 없는 반환 금지 — 반환 애너테이션과 `response_model=` 모두 named 모델이어야 한다(204만 예외 없이 `-> None`) | 같은 검사 `typed_response` | [layer-responsibilities](docs/layer-responsibilities.md) |
 | 레이어 import 방향을 뒤집지 않는다(도메인 계층은 저장 기술·HTTP를 모른다) | `check_layer_imports.py` | [architecture](docs/architecture.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 티켓 코드, 회차 인터뷰) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
+| 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ` 직접 읽기 금지), 필드와 `.env.example` 키는 1:1 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
