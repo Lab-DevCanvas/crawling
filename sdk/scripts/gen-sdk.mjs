@@ -86,6 +86,19 @@ function refToTsType(refName) {
   return `components["schemas"]["${refName}"]`;
 }
 
+// 응답 스키마 → TS 타입. `$ref` 하나인 보통의 경우 외에, 판별 유니온(`oneOf` + `discriminator`,
+// 예: /raw/{source}/{native_id}의 소스별 응답)도 멤버 타입의 합집합으로 풀어준다 — 이걸 놓치면
+// 소스별 필드가 openapi에 다 있는데도 SDK 쪽에서만 unknown으로 떨어진다.
+function responseTsType(schema) {
+  if (!schema) return null;
+  if (schema.$ref) return refToTsType(schemaRefName(schema));
+  if (Array.isArray(schema.oneOf)) {
+    const names = schema.oneOf.map((member) => schemaRefName(member));
+    if (names.length > 0 && names.every(Boolean)) return names.map(refToTsType).join(" | ");
+  }
+  return null;
+}
+
 function paramTsType(param) {
   const schema = param.schema ?? {};
   // enum 파라미터(예: /raw/{source}의 source)는 $ref로 다른 스키마(RawSource 등)를 가리킨다 —
@@ -125,10 +138,11 @@ function genOperation(pathStr, method, op) {
     ? schemaRefName(op.requestBody.content?.["application/json"]?.schema)
     : null;
   const successResponse = op.responses?.["200"] ?? op.responses?.["201"] ?? op.responses?.["202"];
-  const successRef = successResponse ? schemaRefName(successResponse.content?.["application/json"]?.schema) : null;
+  const successSchema = successResponse?.content?.["application/json"]?.schema ?? null;
+  const successType = responseTsType(successSchema);
   const isNoContent = "204" in (op.responses ?? {});
 
-  const returnType = isNoContent ? "void" : successRef ? refToTsType(successRef) : "unknown";
+  const returnType = isNoContent ? "void" : (successType ?? "unknown");
 
   // --- TSDoc ---
   const docParts = [];
