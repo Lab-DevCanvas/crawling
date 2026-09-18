@@ -1,0 +1,74 @@
+"""
+`scripts/checks/repo_paths.py`(CLI 진입점: `scripts/check_repo_paths.py`) 자체 테스트.
+
+역할/범위: "문서·주석이 인용한 저장소 안 경로는 실재해야 한다"는 규칙을 강제하는 검사기가
+위반 픽스처를 잡아내고, 자리표시자·`sdk/` 기준 경로·의도적으로 없는 경로에는 오탐을 내지
+않는지 검증한다. "저장소 전체에 위반 0건" 자체는 여기가 아니라 CI 스텝
+(`.github/workflows/ci.yml`의 `python scripts/check_repo_paths.py`)과 pre-commit 훅이 강제한다 —
+검사 범위(`DEFAULT_ROOTS`)를 한 곳에서만 정의하기 위해서다.
+"""
+
+from pathlib import Path
+
+from scripts.checks.repo_paths import KNOWN_ABSENT, SELF_EXEMPT, check_file, check_repo
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BAD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "bad_repo_paths.md"
+
+
+def test_detects_missing_paths_in_bad_fixture():
+    """픽스처의 "위반" 줄 셋만 정확히 잡아야 한다."""
+    violations = check_file(REPO_ROOT, BAD_FIXTURE)
+
+    messages = " | ".join(violations)
+    assert len(violations) == 3, violations
+    for fragment in (
+        "src/core/services/normalize.py",
+        "tests/unit/test_run_collectors.py",
+        "docs/migration.md",
+    ):
+        assert fragment in messages, (fragment, messages)
+
+
+def test_existing_paths_and_placeholders_are_not_flagged(tmp_path):
+    clean = tmp_path / "clean.md"
+    clean.write_text(
+        "# 문서\n\n"
+        "실패 격리는 `src/core/services/collection/crawl_runner.py`의 `run_all()`에 있다.\n"
+        "예외 카탈로그는 `docs/exceptions.md`가 소유한다.\n"
+        "수집기는 `src/collectors/<category>/<site>/__main__.py`로 단독 실행한다.\n"
+        "로컬 저장 경로는 `res/results_YYYY-MM-DD.json`이다.\n"
+        "삭제는 `DELETE /raw/{source}/{native_id}`다.\n"
+        "SDK 코어는 `src/client.ts`(경로는 `sdk/` 기준)다.\n"
+        "훅 대상은 `^src/collectors/registry\\.py$` 정규식으로 적는다.\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(REPO_ROOT, clean) == []
+
+
+def test_relative_links_resolve_against_the_citing_file():
+    """마크다운 상대 링크는 저장소 루트가 아니라 그 링크가 있는 파일 기준으로 해석한다."""
+    violations = check_file(REPO_ROOT, REPO_ROOT / "docs" / "README.md")
+
+    assert violations == []
+
+
+def test_known_absent_entries_are_really_absent():
+    """`KNOWN_ABSENT`가 낡지 않게 — 여기 적힌 경로가 생겼으면 목록에서 빼야 한다."""
+    now_existing = [
+        cited
+        for cited in KNOWN_ABSENT
+        if (REPO_ROOT / cited).exists() or (REPO_ROOT / "sdk" / cited).exists()
+    ]
+
+    assert now_existing == [], now_existing
+
+
+def test_bad_fixture_is_exempt_from_repository_scan():
+    """픽스처는 없는 경로를 담고 있어야 하므로 저장소 전체 스캔에서는 제외된다."""
+    assert "tests/fixtures/bad_repo_paths.md" in SELF_EXEMPT
+
+    violations = check_repo(REPO_ROOT, roots=("tests",))
+
+    assert all("bad_repo_paths.md" not in violation for violation in violations)

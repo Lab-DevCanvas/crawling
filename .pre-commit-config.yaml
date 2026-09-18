@@ -40,6 +40,13 @@ repos:
         pass_filenames: false
         files: ^(src/|scripts/|tests/|docs/|logs/|cron/|\.github/|AGENTS\.md$|README\.md$|docker-compose\.yml$)
 
+      - id: repo-paths
+        name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
+        entry: python scripts/check_repo_paths.py
+        language: system
+        pass_filenames: false
+        files: ^(src/|scripts/|tests/|docs/|cron/|\.github/|AGENTS\.md$|README\.md$|requirements.*\.txt$|docker-compose\.yml$)
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py
