@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -69,6 +69,8 @@ Project/crawling/
 │   │   ├── types/
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
 │   │   │       ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
+│   │   │       ├── schema_versions.py  #   CURRENT_SCHEMA_VERSION/CURRENT_PROCESSING_VERSION — 쓰기·읽기 경로가 공유하는 버전 계약
+│   │   │       ├── keyword_search.py   #   키워드 검색 대상 필드·가중치(유일 진실) — 텍스트 인덱스 정의와 폴백 쿼리가 함께 읽는다
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │   │   ├── services/                #   수집 오케스트레이션·정규화 + 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거 등) — docs/data-refinement.md
@@ -95,7 +97,12 @@ Project/crawling/
 │   │       └── crawl_runner.py            # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
 │   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현(현재는 MongoDB뿐)
 │   │   ├── repositories/
-│   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 컬렉션 접근
+│   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)
+│   │   │   ├── activity_query_builder.py  #   필터·키워드 쿼리 dict 조립(DB 접근 없는 순수 함수)
+│   │   │   ├── activity_search_repository.py # 목록/키워드/커서 조회 실행($text 실패 시 정규식 폴백)
+│   │   │   ├── activity_dto_mapper.py     #   문서 → CommonActivity 변환(중첩 dataclass 복원)
+│   │   │   ├── activity_refinement_writer.py # 정제 결과 쓰기(apply_* 계열)
+│   │   │   ├── activity_merge_repository.py  # 병합/원복 그래프(연쇄 병합·사이클 방어)
 │   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
 │   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
@@ -146,7 +153,7 @@ Project/crawling/
 |---|---|---|
 | `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다. 소스 등록 단일 지점(`registry.py`의 `SOURCE_REGISTRY`)도 여기 둔다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
-| `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
+| `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 수집 오케스트레이션(`crawl_runner.py`)·공통 스키마 정규화(`normalize.py`)와 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) — API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 서비스 계층이 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/repositories/`) |
 | `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`와 `crawl_runner.py` | 비즈니스 규칙(그건 `src/api/services/`) |
@@ -166,6 +173,7 @@ Project/crawling/
 | FastAPI 라우터 파일 | 리소스명 복수형 snake_case | `routers/activities.py` |
 | 라우터 부속 모듈(응답 문서화/쿼리 파라미터) | 대응 라우터와 같은 파일명 | `responses/activities.py`, `params/activities.py` |
 | presenter 파일 | `<domain>_presenter.py`, 함수는 `to_<응답 모델 snake_case>()` | `presenters/activity_presenter.py`, `to_activity_read()` |
+| repository 부속 모듈(한 컬렉션의 책임을 나눈 파일) | `<domain>_<책임>.py` — 진입점은 `<domain>_repository.py` 그대로 | `activity_query_builder.py`, `activity_dto_mapper.py`, `activity_refinement_writer.py` |
 | 클래스(collector) | PascalCase, `<Site>Collector` | `BokjiroCollector` |
 | 클래스(서비스/레포지토리) | PascalCase, `<Domain>Service`/`<Domain>Repository` | `ActivityService`, `ActivityRepository` |
 | pydantic 스키마 클래스 | PascalCase, `<Domain><Base/Create/Read>` | `ActivityRead` |
