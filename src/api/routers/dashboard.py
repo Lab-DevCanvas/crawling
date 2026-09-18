@@ -3,7 +3,7 @@
 
 역할/범위: 이 저장소는 백엔드 전용이라(프론트엔드는 별도 프로젝트) "대시보드"는 화면이 아니라
 집계 API를 뜻한다 — 프론트가 이 응답을 받아 화면을 그린다. `GET /dashboard/sources` 하나만
-제공하며, 등록된 전체 소스(`src/common/source_registry.py`의 `SOURCE_REGISTRY`) 각각에 대해
+제공하며, 등록된 전체 소스(`src/collectors/registry.py`의 `SOURCE_REGISTRY`) 각각에 대해
 운영 상태(활성화 여부, 정책 상태, raw/common 건수, 마지막 수집 시각, 마지막 크롤 작업 상태)를
 한 번에 반환한다. 실제 계산은 `DashboardService`/`DashboardRepository`에 위임하고, 이 파일은
 HTTP 계약만 정의한다(docs/layer-responsibilities.md 참고).
