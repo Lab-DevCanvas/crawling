@@ -104,10 +104,11 @@ class ActivityNotFoundError(NotFoundError):
         super().__init__(f"activity not found: {activity_id}")
 
 # src/api/routers/activities.py — try/except 없음, 서비스 호출 후 그대로 반환
-@router.get("/{activity_id}", response_model=ActivityRead, responses=_NOT_FOUND_RESPONSE)
+# (NOT_FOUND_RESPONSE는 src/api/responses/activities.py, to_activity_read는 src/api/presenters/activity_presenter.py)
+@router.get("/{activity_id}", response_model=ActivityRead, responses=NOT_FOUND_RESPONSE)
 def get_activity(activity_id: str, service: ActivityService = Depends(get_activity_service)) -> ActivityRead:
     doc = service.get_activity(activity_id)
-    return _to_read_model(doc)
+    return to_activity_read(doc)
 ```
 
 `main.py`가 `AppError` 베이스 클래스 하나에만 핸들러를 등록해두면, Starlette가 예외 타입의 MRO를

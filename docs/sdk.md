@@ -64,7 +64,7 @@ try {
 2. **`npm run codegen:endpoints`** (`sdk/scripts/gen-sdk.mjs`, 자체 제작) — 같은 `openapi.json`의
    `paths`를 순회하며 `src/generated/endpoints/<tag>.ts`를 만든다. 각 함수의 TSDoc에는
    `summary`/`description`과 **상태코드별 `responses[].description`**이 그대로 옮겨진다 — 이 설명은
-   백엔드 라우터의 FastAPI `responses=`(예: `src/api/routers/activities.py`의 `_NOT_FOUND_RESPONSE`)에서
+   백엔드 라우터의 FastAPI `responses=`(예: `src/api/responses/activities.py`의 `NOT_FOUND_RESPONSE`)에서
    나온다. 즉 "이 엔드포인트가 왜 404를 던지는지"는 백엔드 코드 한 곳에만 적으면 SDK 문서까지
    자동으로 따라간다.
    - `operationId` → 함수명 매핑은 `gen-sdk.mjs`의 `OPERATION_NAMES`에 명시적으로 등록해야 한다.

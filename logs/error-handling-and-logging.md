@@ -150,3 +150,10 @@ Details 모양(`Content-Type: application/problem+json`, `detail`이 문자열, 
 `src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
 날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
 갱신했다 — 여기서 서술하는 동작 자체는 바뀌지 않았다(순수 경로 이동).
+
+## 2026-09-18 — 예시 코드의 라우터 내부 이름 갱신
+
+`src/api/routers/activities.py`의 응답 변환 함수와 `responses=` 상수가 `src/api/presenters/`·
+`src/api/responses/`로 옮겨져(`logs/layer-responsibilities.md` 같은 날짜 항목), 본문 예시 코드의
+`_NOT_FOUND_RESPONSE`/`_to_read_model()`을 `NOT_FOUND_RESPONSE`/`to_activity_read()`로 고쳤다. 에러
+처리 계약 자체는 변경 없음.
