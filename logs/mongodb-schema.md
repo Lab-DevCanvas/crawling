@@ -3,6 +3,22 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-19 — v2.0 필드 추가 절차 신설 · 예외 서술 정정 · 저장소 밖 전제 제거
+
+- **"`common_activities`에 필드를 하나 추가하는 절차" 10단계를 신설했다.** 가장 자주 하는 작업인데
+  절차를 소유한 문서가 없어, `activity_dto_mapper.py`의 특수 필드 등록·`src/api/schemas/activity.py`
+  노출·수집/정제 중 어느 시점에 채울지·`CURRENT_SCHEMA_VERSION`을 올릴지·코드젠 4종 중 무엇을 다시
+  돌릴지가 전부 코드 주석에만 있었다. `src/core/AGENTS.md`는 이 절차로 링크만 한다.
+- 공개 검색 API 절의 404 서술을 정정했다. `ActivityNotFoundError → HTTPException(404)`,
+  오류 바디 `{"detail": "..."}`로 적혀 있었으나 코드에 `HTTPException`은 없고 바디는 RFC 9457
+  `ProblemDetail`이다. `HTTPException` 직접 raise는 CI가 막는 하드 규칙이라 그대로 따라 짜면
+  검사에 걸렸다. 예외·상태코드의 단일 진실인 `exceptions.md`로 링크만 하도록 바꿨다.
+- 저장소 밖 요구사항 문서·프로세스를 전제한 서술을 저장소 안 사실로 다시 썼다 — "사용자 원 요청",
+  "사용자 명시 제약", "그 위에서 다음 두 가지를 확인/보강했다", "다음 라운드에서 PM/엔지니어링이
+  결정한다", "10분이라는 기준", "요건은 기존 `ActivityRead`가 이미 만족한다".
+- "이번에 추가했다", "기존에는 … 이번에", "실제로 발견돼 정리함", "두 선택지를 저울질했다/B를
+  골랐다"류의 변경 서사를 현재 상태 서술로 바꿨다.
+
 ## 2026-09-18 — v1.0 ActivityRepository 분해 반영·문서 헤더 규격 도입
 
 `src/infra/repositories/activity_repository.py`(628줄)를 책임별로 쪼갠 리팩터를 문서에 반영하고,

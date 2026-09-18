@@ -1,6 +1,6 @@
 # `src/core/` — 도메인 계층
 
-> 버전: 1.1 · 최종 갱신: 2026-09-19
+> 버전: 1.2 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
@@ -33,6 +33,7 @@
 | 실행·저장 등 동작 단위 계약 | `ports/<동작>.py` (예: `crawl_storage.py`) | `src/infra/`에 어댑터 구현 |
 | 새 정제 단계 | `services/refinement/<단계>.py` | `services/refinement/refinement_runner.py`에 연결 + [`docs/data-refinement.md`](../../docs/data-refinement.md) 갱신 |
 | 새 소스의 공통 스키마 매핑 | `services/collection/schema_mapping.py`에 `_<site>()` 추가 | `SOURCE_NORMALIZERS`에 등록 |
+| `common_activities`에 필드 하나 추가 | `types/persistence/common_activity.py`의 `CommonActivity` | 절차 전체(복원 등록·응답 노출·채우는 시점·버전 상수·코드젠)는 [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) "`common_activities`에 필드를 하나 추가하는 절차"가 소유한다 — 그대로 따른다 |
 
 새 순수 함수에는 분기당 최소 1개의 단위 테스트를 `tests/unit/`에 함께 둔다.
 
