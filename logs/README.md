@@ -24,3 +24,11 @@ FE SDK 검수 라운드에서 실제로 규칙 해석이 갈리는 사례를 만
 표(26행)의 `data-refinement.md` 한 줄 요약이 REQ-F-007/SE-002 시점(텍스트 추출, Claude API
 공통 래퍼)에 머물러 있고 그 뒤에 추가된 REQ-F-008~011(구조화 추출/정규화/카테고리화/자격조건
 구조화)이 전혀 반영 안 된 걸 발견 — 요약 문구를 현재 범위로 갱신.
+
+## 2026-09-18 — `architecture.md` 신규 추가 반영
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세는 `logs/migration.md` 같은
+날짜 절 참고)의 일환으로, 신규 `core/ports/` 의존성 역전 패턴을 설명하는 `docs/architecture.md`를
+추가하고 목차 표(24행)에 한 줄 추가했다.

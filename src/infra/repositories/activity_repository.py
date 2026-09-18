@@ -5,10 +5,10 @@ ActivityRepository — `common_activities` 컬렉션에 대한 유일한 데이�
 pymongo 문법을 몰라도 되고, 이 클래스의 메서드 시그니처(파이썬 값 in/out)만 알면 된다 — DB를 바꾸거나
 쿼리를 최적화해도 이 파일만 고치면 되는 것이 레이어 분리의 목적(docs/layer-responsibilities.md 참고).
 
-`src/api/repositories/`가 아니라 `src/common/repositories/`에 두는 이유: FastAPI 서비스뿐 아니라
+`src/api/repositories/`가 아니라 `src/infra/repositories/`에 두는 이유: FastAPI 서비스뿐 아니라
 `scripts/run_collectors.py`도 이 클래스로 upsert한다(RawRepository와 동일한 이유 —
 docs/mongodb-schema.md "RawRepository" 절 참고). `scripts/run_collectors.py`가 `src.api`를 import하면
-계층 경계가 흐려지므로, API 외부에서도 쓰이는 리포지토리는 `src/common/repositories/`에 둔다.
+계층 경계가 흐려지므로, API 외부에서도 쓰이는 리포지토리는 `src/infra/repositories/`에 둔다.
 
 중복 방지: upsert_one()이 (source, source_native_id) 복합키로 update_one(..., upsert=True)를 수행한다.
 DB 레벨 유니크 인덱스(src/api/core/db.py의 ensure_indexes)와 이 upsert 로직이 이중으로 중복을 막는다.
@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from pymongo.database import Database
 
-from src.common.dto.common_activity import (
+from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
     CommonActivity,
@@ -33,7 +33,7 @@ from src.common.dto.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
-from src.common.refinement.quality_gate import PUBLISHED
+from src.core.services.quality_gate import PUBLISHED
 
 logger = logging.getLogger("taco_infocroll.api")
 
@@ -42,7 +42,7 @@ logger = logging.getLogger("taco_infocroll.api")
 # B/C만 본다" 같은 조용한 불일치가 생긴다).
 _KEYWORD_REGEX_FIELDS = ("title", "organization.name", "summary")
 
-# REQ-DA-001 — CommonActivity.schema_version/processing_version(src/common/dto/common_activity.py
+# REQ-DA-001 — CommonActivity.schema_version/processing_version(src/core/types/persistence/common_activity.py
 # 클래스 docstring 참고)의 현재값. upsert_one()이 매 upsert마다 이 상수로 덮어써 "필수 저장"을
 # 쓰기 경로 자체가 보장한다. 스키마/파이프라인이 하위호환되지 않게 바뀌면 여기 값을 올린다.
 CURRENT_SCHEMA_VERSION = 1
@@ -74,7 +74,7 @@ class ActivityRepository:
                     "last_seen_at": now,
                     # REQ-DA-001 처리 규칙 3 "schema_version/processing_version을 필수 저장한다" —
                     # 신규/재수집 upsert 모두 항상 현재 버전으로 덮어쓴다(opportunity_id와 동일한
-                    # "서버가 매번 재확정" 패턴, src/common/dto/common_activity.py 참고).
+                    # "서버가 매번 재확정" 패턴, src/core/types/persistence/common_activity.py 참고).
                     "schema_version": CURRENT_SCHEMA_VERSION,
                     "processing_version": CURRENT_PROCESSING_VERSION,
                 },
@@ -140,7 +140,7 @@ class ActivityRepository:
             # 레거시 문서(이 필드가 추가되기 전에 저장됐거나, 아직 REQ-F-008 정제 배치를 한 번도
             # 안 거친 문서)까지 숨기면 안 된다 — CommonActivity.publish_status의 기본값이
             # "PUBLISHED"인 것과 같은 이유("정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다,
-            # src/common/refinement/quality_gate.py 참고). $exists: False로 그 경우를 명시적으로
+            # src/core/services/quality_gate.py 참고). $exists: False로 그 경우를 명시적으로
             # 함께 포함시킨다.
             query["$or"] = [{"publish_status": PUBLISHED}, {"publish_status": {"$exists": False}}]
         return query
@@ -472,7 +472,7 @@ class ActivityRepository:
         return result.matched_count == 1
 
     def apply_publish_status(self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]) -> bool:
-        """REQ-F-014 품질 게이트(`src/common/refinement/quality_gate.py`)가 REQ-F-008 정제 직후
+        """REQ-F-014 품질 게이트(`src/core/services/quality_gate.py`)가 REQ-F-008 정제 직후
         판정한 `publish_status`/`quality_issues`를 기존 문서에 얹는다 — `apply_refinement()`/
         `apply_category()`/`apply_eligibility_rule()`과 같은 패턴(별개 경로, opportunity_id로
         대상 조회). 대상 문서가 없으면 False를 반환하고 아무것도 하지 않는다.

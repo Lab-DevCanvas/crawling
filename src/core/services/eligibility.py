@@ -4,7 +4,7 @@ REQ-F-011 자격 구조화 — REQ-F-008이 뽑은 `eligibility_description`(자
 employment/income/date) 전부 한 번에 지원한다(`logs/opportunity-collector.md` 2단계 인터뷰 #5).
 
 규칙 트리 표현: seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리 대신 2단
-구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — `src/common/dto/common_activity.py`의
+구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — `src/core/types/persistence/common_activity.py`의
 `EligibilityRule`/`EligibilityRuleGroup`/`EligibilityCondition` docstring 참고. `NOT`은 개별
 조건의 `negate` 플래그로 표현한다.
 
@@ -26,8 +26,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.common.dto.common_activity import EligibilityCondition, EligibilityRule, EligibilityRuleGroup
-from src.common.refinement.ai_client import RefinementAIClient, RefinementAIError
+from src.core.types.persistence.common_activity import EligibilityCondition, EligibilityRule, EligibilityRuleGroup
+from src.core.services.ai_client import RefinementAIClient, RefinementAIError
 
 ELIGIBILITY_FIELDS: tuple[str, ...] = ("age", "region", "education", "employment", "income", "date")
 _OPERATORS: tuple[str, ...] = ("IN", "BETWEEN", "EQ")

@@ -40,7 +40,7 @@ def ensure_indexes() -> None:
 ```
 
 ```python
-# src/common/repositories/raw_repository.py — raw_<source> 컬렉션은 컬렉션마다 자체 인덱스를 만듦
+# src/infra/repositories/raw_repository.py — raw_<source> 컬렉션은 컬렉션마다 자체 인덱스를 만듦
 # (RawRepository 인스턴스 생성 시 자동 실행, ActivityRepository와 동일한 클래스 기반 패턴)
 class RawRepository:
     def __init__(self, db: Database, source: str):
@@ -63,27 +63,27 @@ DB 레벨 유니크 인덱스는 애플리케이션 코드의 upsert 로직과 *
 아이템의 중복 저장을 막는다"는 목적은 만족).
 
 ```python
-# src/common/normalize.py, src/common/repositories/raw_repository.py 공통 패턴
+# src/common/normalize.py, src/infra/repositories/raw_repository.py 공통 패턴
 import hashlib
 fallback_id = hashlib.sha1(f"{item.get('title')}|{item.get('detail_url')}".encode("utf-8")).hexdigest()[:16]
 ```
 
-## RawRepository / ActivityRepository — 둘 다 `src/common/repositories/`
+## RawRepository / ActivityRepository — 둘 다 `src/infra/repositories/`
 
-`RawRepository`(`src/common/repositories/raw_repository.py`)가 raw 저장을, `ActivityRepository`
-(`src/common/repositories/activity_repository.py`)가 `common_activities` 저장을 전담한다. 메서드
+`RawRepository`(`src/infra/repositories/raw_repository.py`)가 raw 저장을, `ActivityRepository`
+(`src/infra/repositories/activity_repository.py`)가 `common_activities` 저장을 전담한다. 메서드
 이름 패턴(`upsert_one`/`upsert_many`/`find_many`)을 서로 맞췄다. `scripts/run_collectors.py`는
 `RawRepository(db, source).upsert_many(items)`와 `ActivityRepository(db).upsert_many(normalized)`
 로 각각 호출한다.
 
-`src/common/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리 중에만 쓰이는 게 아니라 API 서버와
+`src/infra/repositories/`에 두는 이유: 둘 다 FastAPI 요청 처리 중에만 쓰이는 게 아니라 API 서버와
 무관하게 단독 실행되는 `scripts/run_collectors.py`도 같은 클래스로 upsert하기 때문이다. `src/api/`는
 "FastAPI 서버 계층"으로 범위가 고정돼 있어(`directory-structure.md` 참고) collector/scripts가
 `src.api`를 import하면 계층 경계가 흐려진다 — 이 판단 기준에 따라 API 전용 리포지토리를 위한
 `src/api/repositories/`는 아예 없앴다(`docs/layer-responsibilities.md` 참고).
 
 ```python
-# src/common/repositories/raw_repository.py
+# src/infra/repositories/raw_repository.py
 class RawRepository:
     def __init__(self, db: Database, source: str):
         self._source = source
@@ -132,13 +132,13 @@ RAW_ID_FIELDS: dict[str, str | None] = {name: spec.native_id_field for name, spe
 ## `source_configs` — 소스 운영 관리(`SOURCE_REGISTRY`와는 다른 층위)
 
 `SOURCE_REGISTRY`가 "이 소스를 어떻게 파싱/정규화하는가"를 코드로 고정하는 **개발자용** 등록
-지점이라면, `source_configs` 컬렉션(`src/common/dto/source_config.py`의 `SourceConfig`)은 "이
+지점이라면, `source_configs` 컬렉션(`src/core/types/persistence/source_config.py`의 `SourceConfig`)은 "이
 소스를 지금 실제로 수집해도 되는가"를 **운영자가 `/source-configs` API로 즉시 켜고 끌 수 있는**
 운영 제어 레이어다. 둘은 대체 관계가 아니라 함께 쓰인다 — collector 코드는 여전히
 `SOURCE_REGISTRY`가 결정하고, "지금 그 collector를 돌려도 되는가"만 `source_configs`가 결정한다.
 
 ```python
-# src/common/dto/source_config.py
+# src/core/types/persistence/source_config.py
 @dataclass
 class SourceConfig:
     source_id: str
@@ -168,15 +168,15 @@ class SourceConfig:
   나타남).
 - 인증은 이번에도 붙이지 않는다(`/crawl-jobs`와 동일한 원칙, 데모/내부용).
 
-## 소스별 raw DTO — `src/common/dto/raw/`
+## 소스별 raw DTO — `src/core/types/persistence/raw/`
 
-각 소스가 `raw_<source>`에 실제로 어떤 필드를 저장하는지는 `src/common/dto/raw/<source>.py`의
+각 소스가 `raw_<source>`에 실제로 어떤 필드를 저장하는지는 `src/core/types/persistence/raw/<source>.py`의
 dataclass가 코드/타입으로 명시한다(예: `BokjiroRaw`, `AllforyoungRaw`). collector는 여전히 dict를
 반환/저장한다(사이트 필드가 늘거나 빠져도 저장이 깨지지 않아야 하는 raw 보존 원칙) — dataclass는
 **읽을 때** 쓰는 타입이다.
 
 ```python
-# src/common/dto/raw/bokjiro.py
+# src/core/types/persistence/raw/bokjiro.py
 @dataclass
 class BokjiroRaw:
     source: str
@@ -187,13 +187,13 @@ class BokjiroRaw:
 ```
 
 `RawRepository.find_many_typed()` / `find_by_native_id_typed()`가 저장된 dict를 이 dataclass로
-복원해 반환한다(`SOURCE_REGISTRY[source].dto`를 통해). `RAW_DTO_MAP`(`src/common/dto/raw/
+복원해 반환한다(`SOURCE_REGISTRY[source].dto`를 통해). `RAW_DTO_MAP`(`src/core/types/persistence/raw/
 __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 키 집합이 항상 일치해야
 한다(`tests/unit/test_raw_dto_registry.py`가 자동 검증).
 
 ## `RawSource` — 코드젠으로 생성되는 API 경로 파라미터 Enum
 
-`src/common/generated/raw_source_enum.py`의 `RawSource`는 `python scripts/gen_source_enum.py`가
+`src/shared/generated/raw_source_enum.py`의 `RawSource`는 `python scripts/gen_source_enum.py`가
 `SOURCE_REGISTRY` 키에서 생성하는 파일이다(직접 손으로 고치지 않음, 파일 상단에 AUTO-GENERATED
 경고 포함). `RawSource`를 딕셔너리에서 런타임에 동적으로 만드는 대신 실제 `.py` 파일로 생성하는
 이유: IDE 자동완성/정적 분석이 `RawSource.bokjiro` 같은 멤버를 코드만 보고 알 수 있게 하면서도,
@@ -263,7 +263,7 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 자세한 매칭 로직/판단 근거는 `docs/data-refinement.md`의 `dedup.py` 절을 본다, 여기서는 저장
 형태만 다룬다.
 
-- `also_available_on: list[CrossSourceRef]`(`src/common/dto/common_activity.py`,
+- `also_available_on: list[CrossSourceRef]`(`src/core/types/persistence/common_activity.py`,
   `src/api/schemas/activity.py`의 pydantic `CrossSourceRef`도 동일 필드) — 흡수하는 쪽(primary)
   문서에 채워진다. 각 원소는 `{"source": "...", "source_native_id": "...", "detail_url": "..."}`.
 - `merged_into: str | None` — 흡수된 쪽(복제본) 문서에 채워진다. 흡수한 쪽의 `opportunity_id`.
@@ -281,7 +281,7 @@ __init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 �
 "merged_at": "2026-09-12T10:00:00Z"
 ```
 
-매칭(중복 판정)은 `src/common/refinement/dedup.py`의 `find_duplicate_candidates()`가 제목
+매칭(중복 판정)은 `src/core/services/dedup.py`의 `find_duplicate_candidates()`가 제목
 유사도(`difflib`) + 주관기관 정보 기반으로 자동 수행하고,
 `ActivityRepository.merge_documents()`가 실제로 위 필드들을 채운다. 관리자는
 `POST /activities/{activity_id}/unmerge`로 병합을 원복할 수 있다 — 필드를 실제로 합치지 않고
@@ -302,7 +302,7 @@ judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadl
 
 ## 소스별 raw DTO와 마찬가지로, common_activities도 `CommonActivity` 타입이 유일 진실이다
 
-`src/common/dto/common_activity.py`의 `CommonActivity` dataclass가 `common_activities` 문서
+`src/core/types/persistence/common_activity.py`의 `CommonActivity` dataclass가 `common_activities` 문서
 구조의 유일 진실이다 — `src/api/schemas/activity.py`의 pydantic 모델(`ActivityBase` 등)은 이
 dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을 독립적으로 정의하지 않는다. 두 정의가
 어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로 자동 검증한다
@@ -311,7 +311,7 @@ dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을
 복원해 반환한다(`RawRepository.find_many_typed()`와 동일한 패턴).
 
 ```python
-# src/common/dto/common_activity.py — 0단계(기반계약) 핵심 필드만 발췌. 2단계(데이터 정제,
+# src/core/types/persistence/common_activity.py — 0단계(기반계약) 핵심 필드만 발췌. 2단계(데이터 정제,
 # REQ-F-008~012)가 추가한 organization/application/benefits/regions/tags/status/category_*/
 # eligibility_rule/merged_into 등은 여기 다시 나열하지 않는다 — `docs/data-refinement.md`가
 # 그 필드들의 유일한 설명 지점이다(중복 나열하면 한쪽만 갱신되고 어긋나는 사고가 나서 이번에
@@ -342,7 +342,7 @@ class CommonActivity:
   "title": "2026 대학생 아이디어 공모전",     // 활동/공고 이름 (공통 필드 ①)
   "source": "linkareer",                       // 데이터 출처 (공통 필드 ④)
   "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
-  "category": "contest",                        // 8종 체계로 전환 중(REQ-F-010) — 유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES
+  "category": "contest",                        // 8종 체계로 전환 중(REQ-F-010) — 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES
   "detail_url": "https://www.linkareer.com/activity/912345",
   "summary": "OO대학교",                        // 내용 요약 (공통 필드 ③)
   "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
@@ -443,7 +443,7 @@ class CommonActivity:
   `processing_version`은 이 저장소에 없던 개념이라 `CommonActivity`에 추가했다(기본값 1) —
   `ActivityRepository.upsert_one()`이 매 upsert(신규/재수집 모두)마다
   `CURRENT_SCHEMA_VERSION`/`CURRENT_PROCESSING_VERSION` 상수로 덮어써 "필수 저장"을 쓰기 경로
-  자체가 보장한다. 자세한 설명은 `src/common/dto/common_activity.py`의
+  자체가 보장한다. 자세한 설명은 `src/core/types/persistence/common_activity.py`의
   "schema_version/processing_version" 절.
 
 **보류(코드로 구현하지 않음, PM/엔지니어링 판단 필요)**: 요구사항의 "트랜잭션 저장 결과"/"스키마
@@ -505,7 +505,7 @@ Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아�
 — `REQ-DA-001`의 `collMod` validator를 mongomock에서 잡아넘기는 것과 같은 방어적 패턴이다.
 
 ```python
-# src/common/repositories/activity_repository.py 발췌
+# src/infra/repositories/activity_repository.py 발췌
 def find_many(self, *, source=None, category=None, period_status=None, region=None,
               keyword=None, publish_status=None, include_merged=False,
               include_unpublished=False, skip=0, limit=50): ...
@@ -558,7 +558,7 @@ def find_many(self, *, source=None, category=None, period_status=None, region=No
 결정이지, 순수 엔지니어링 구현 사항이 아니다(REQ-DA-001의 Mongo 트랜잭션 도입을 "실측 후 다음
 라운드 결정"으로 미룬 것과 같은 종류의 판단). 대신:
 
-- `CommonActivity.embedding: list[float] | None = None`(`src/common/dto/common_activity.py`)과
+- `CommonActivity.embedding: list[float] | None = None`(`src/core/types/persistence/common_activity.py`)과
   `ActivityRead.embedding`(`src/api/schemas/activity.py`)에 예약 필드만 추가했다 — 기본값이
   `None`이라 기존 문서/API 응답과 하위호환이 깨지지 않는다. 나중에 임베딩 생성이 승인되면 이
   필드에 값을 채우는 배치만 추가하면 되고, Atlas Vector Search 등 벡터 인덱스를 붙일 때도 이
@@ -595,7 +595,7 @@ REQ-IF-001은 그 위에 **공개 API 계약**(커서 페이지네이션, 정렬
 
 ### 커서 설계 — `last_seen_at`이 아니라 불변 `_id`를 정렬/커서 키로 고정
 
-`ActivityRepository.find_many_cursor()`(`src/common/repositories/activity_repository.py`)가
+`ActivityRepository.find_many_cursor()`(`src/infra/repositories/activity_repository.py`)가
 `_id`(Mongo ObjectId) 내림차순 정렬 + `_id < cursor` 조건으로 다음 페이지를 가져온다. `_id`를
 고른 이유:
 

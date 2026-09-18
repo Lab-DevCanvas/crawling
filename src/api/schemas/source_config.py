@@ -11,7 +11,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from src.common.dto.source_config import COLLECTION_TYPES, POLICY_STATUSES
+from src.core.types.persistence.source_config import COLLECTION_TYPES, POLICY_STATUSES
 
 
 class SourceConfigCreate(BaseModel):

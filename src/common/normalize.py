@@ -15,11 +15,11 @@ from typing import Callable
 
 from src.collectors.period import judge_period, today_kst
 
-CategoryValue = str  # REQ-F-010(2단계) 8종 체계 — 유일 진실은 src/common/refinement/categorization.py의 CATEGORY_CHOICES
+CategoryValue = str  # REQ-F-010(2단계) 8종 체계 — 유일 진실은 src/core/services/categorization.py의 CATEGORY_CHOICES
 
 # bokjiro/youthcenter는 8종 중 정확히 어디에 속하는지(청년정책/주거/창업지원 등) 내용을 읽어야
 # 알 수 있다 — 수집 시점엔 일단 "youth-policy"(가장 근접한 기본값)로 두고, REQ-F-010의 AI
-# 재분류 배치(src/common/refinement/categorization.py)가 실제 내용을 보고 정확한 카테고리로
+# 재분류 배치(src/core/services/categorization.py)가 실제 내용을 보고 정확한 카테고리로
 # 다시 채운다. 예전 값("government-policy")은 8종 목록에 없으므로 더 이상 쓰지 않는다.
 _GOVERNMENT_POLICY_DEFAULT_CATEGORY = "youth-policy"
 
@@ -166,7 +166,7 @@ def _allforyoung(item: dict) -> dict:
 
 def _judge_job_period(item: dict) -> dict:
     """saramin/jobkorea 전용 기간 판정. 이 두 소스는 collector 단계에서 judge_period()를 호출하지
-    않고 start_date/deadline 원본 문자열만 raw에 저장하므로(src/common/dto/raw/saramin.py 참고)
+    않고 start_date/deadline 원본 문자열만 raw에 저장하므로(src/core/types/persistence/raw/saramin.py 참고)
     여기서 그 값을 기준으로 판정한다. always_open_hint를 넘기지 않으므로(달력 API 응답에 "상시" 류
     텍스트가 없음) 이 두 소스는 구조적으로 always_open 상태에 도달하지 않는다. 다른 정규화 함수와
     반환 필드 집합을 맞추기 위해 judge_period()의 period_basis는 제외한다."""
@@ -218,7 +218,7 @@ def normalize_item(source: str, item: dict) -> dict | None:
 
     정규화 함수가 채운 source_native_id를 이용해 opportunity_id(f"{source}:{source_native_id}")를
     여기서 중앙으로 한 번만 붙인다 — 11개 정규화 함수 각각에 반복해서 넣지 않기 위함
-    (`src/common/dto/common_activity.py`의 `opportunity_id` 설명 참고).
+    (`src/core/types/persistence/common_activity.py`의 `opportunity_id` 설명 참고).
     """
     normalizer = SOURCE_NORMALIZERS.get(source)
     if normalizer is None:

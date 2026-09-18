@@ -14,7 +14,7 @@ from src.api.services.source_config_service import (
     SourceConfigNotFoundError,
     SourceConfigService,
 )
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 SAMPLE_FIELDS = {
     "name": "서울청년정책",

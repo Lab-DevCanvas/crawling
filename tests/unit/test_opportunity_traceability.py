@@ -13,12 +13,12 @@ OpportunityVersion에 대응) + common_activities(대표 공고, Opportunity에 
 import mongomock
 
 from src.common.normalize import normalize_item
-from src.common.repositories.activity_repository import (
+from src.infra.repositories.activity_repository import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,
     ActivityRepository,
 )
-from src.common.repositories.raw_repository import RawRepository
+from src.infra.repositories.raw_repository import RawRepository
 
 _SOURCE = "linkareer"
 _ITEM_V1 = {

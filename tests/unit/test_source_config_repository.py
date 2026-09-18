@@ -1,5 +1,5 @@
 """
-SourceConfigRepository(src/common/repositories/source_config_repository.py) 최소 테스트.
+SourceConfigRepository(src/infra/repositories/source_config_repository.py) 최소 테스트.
 
 역할/범위: 등록/수정(upsert)의 기본값(policy_status=PENDING, enabled=False)과 정책승인/활성화
 전용 메서드, 그리고 crawl_runner가 실제로 쓰는 is_enabled()의 "레코드 없으면 True" 안전 기본값
@@ -9,8 +9,8 @@ SourceConfigRepository(src/common/repositories/source_config_repository.py) 최�
 import mongomock
 import pytest
 
-from src.common.dto.source_config import SourceConfig
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.core.types.persistence.source_config import SourceConfig
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 SAMPLE_FIELDS = {
     "name": "서울청년정책",

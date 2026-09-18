@@ -16,7 +16,7 @@ from pymongo.database import Database
 
 from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
 from src.common.crawl_runner import build_collectors, run_all, run_source
-from src.common.repositories.crawl_job_repository import CrawlJobRepository
+from src.core.ports.crawl_job_repository import CrawlJobRepositoryPort
 
 ALL_SOURCES_TARGET = "all"
 
@@ -45,7 +45,7 @@ class UnknownCrawlSourceError(UnprocessableEntityError):
     `src/common/crawl_runner.py`의 `UnknownSourceError`(같은 상황에서 `run_source()`가 던지는 예외)를
     그대로 상속하지 않는다 — `src/common/`은 `scripts/run_collectors.py`가 API 서버 없이 단독
     실행하는 공유 모듈이라 `src/api`(따라서 `AppError`)를 몰라야 한다(docs/layer-responsibilities.md
-    "repository는 전부 src/common/repositories/에 둔다" 절과 같은 판단 기준). 그래서 API 계층
+    "repository는 전부 src/infra/repositories/에 둔다" 절과 같은 판단 기준). 그래서 API 계층
     전용으로 이 클래스를 별도로 두고, `create_job()`이 여기서 직접 던진다(공통 계층의
     `UnknownSourceError`는 `run_source()`/`run_all()`이 실행 시점에 던지는 용도로 그대로 남는다 —
     `execute_job()`이 백그라운드에서 잡아 작업 상태에 기록하므로 HTTP 응답 변환이 필요 없다)."""
@@ -56,7 +56,7 @@ class UnknownCrawlSourceError(UnprocessableEntityError):
 
 
 class CrawlJobService:
-    def __init__(self, db: Database, repository: CrawlJobRepository):
+    def __init__(self, db: Database, repository: CrawlJobRepositoryPort):
         self._db = db
         self._repository = repository
 

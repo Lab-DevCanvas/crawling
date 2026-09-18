@@ -38,10 +38,10 @@ MongoDB에 이미 저장되는 것과 별도로 컨테이너 쓰기 레이어에
 BaseCollector.run()
   → (COLLECTOR_SAVE_LOCAL_JSON=1일 때만) res/results_YYYY-MM-DD.json 로컬 저장
   → src/common/crawl_runner.py의 store_collector_result(db, source, items)가
-      → src/common/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
+      → src/infra/repositories/raw_repository.py: RawRepository(db, source).upsert_many(items)로
         raw_<source> 컬렉션에 upsert
       → src/common/normalize.py: source별 정규화 함수로 변환
-      → src/common/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)로
+      → src/infra/repositories/activity_repository.py: ActivityRepository(db).upsert_many(normalized)로
         common_activities 컬렉션에 upsert
 ```
 
@@ -89,8 +89,8 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    결과 리스트를 반환하는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(§5 참고).
 2. 필요하면 `src/collectors/period.py`의 `judge_period()`로 기간 판정 필드 5종을 채운다.
 3. `src/common/normalize.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
-4. `src/common/dto/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고 `RAW_DTO_MAP`
-   (`src/common/dto/raw/__init__.py`)에 등록한다(`mongodb-schema.md` "소스별 raw DTO" 참고).
+4. `src/core/types/persistence/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고 `RAW_DTO_MAP`
+   (`src/core/types/persistence/raw/__init__.py`)에 등록한다(`mongodb-schema.md` "소스별 raw DTO" 참고).
 5. `src/common/source_registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드명을 **반드시** 등록한다.
    이 필드가 없으면 title+detail_url 해시로 자동 폴백하는데, 예외도 테스트 실패도 없이 조용히
    일어나므로 "등록을 깜빡함"과 "그 사이트에 진짜 고유 ID가 없어서 의도적으로 해시를 씀"을 코드만
@@ -101,7 +101,7 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
    (`src/common/source_registry.py`)가 native_id 필드·정규화 함수(3)·DTO(4)를 `SourceSpec` 하나로
    묶어 자동 조립하므로, 위 3~5단계만 각각 등록하면 된다. DTO 등록(4) 자체를 빠뜨리면
    `source_registry.py` import 시점에 바로 어떤 소스가 빠졌는지 알려주는 `ValueError`가 난다.
-6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/common/generated/
+6. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/shared/generated/
    raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
 7. `src/common/crawl_runner.py`의 `build_collectors()`에 인스턴스 생성 코드를 추가한다(API 키가
    필요하면 bokjiro/youthcenter 예시처럼 존재 여부를 확인 후 조건부로 추가). 이 한 곳만 등록하면

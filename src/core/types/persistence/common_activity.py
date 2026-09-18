@@ -1,7 +1,7 @@
 """
 CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소스 통합 스키마).
 
-역할/범위: `src/common/dto/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는 것과 같은
+역할/범위: `src/core/types/persistence/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는 것과 같은
 목적으로, 11개 소스가 정규화(`src/common/normalize.py`)를 거쳐 공통으로 저장되는 `common_activities`
 문서 구조를 타입으로 명시한다. raw DTO와 달리 소스가 여러 개여도 스키마는 하나뿐이므로(모든 소스가
 같은 필드 집합으로 수렴하는 것이 정규화의 목적) 파일도 하나다.
@@ -23,7 +23,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 서로 다른 플랫폼(예: 링커리어·캠퍼스픽)에 같은 공모전이 각각 올라온 경우를 하나의 통합 문서로
 합칠 때, "이 활동을 어느 출처들에서도 볼 수 있는지"를 담는다. 이 필드를 채우는 매칭(중복 판정)
-알고리즘은 `src/common/refinement/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
+알고리즘은 `src/core/services/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
 "`merged_into`/`merge_confidence`/`merged_at`" 절, `mongodb-schema.md` "교차 출처 병합" 절
@@ -34,14 +34,14 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 ## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
 ## `refinement_confidence`/`refined_at` (REQ-F-008)
 
-`src/common/refinement/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
+`src/core/services/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
 
 ## `publish_status`/`quality_issues` (REQ-F-014 품질 게이트)
 
-`src/common/refinement/quality_gate.py`의 `evaluate_quality()`가 REQ-F-008 정제 결과 직후 판정한
+`src/core/services/quality_gate.py`의 `evaluate_quality()`가 REQ-F-008 정제 결과 직후 판정한
 값이다. `publish_status`는 `PUBLISHED`(기본값)/`REVIEW_REQUIRED`/`HIDDEN` 3종 — 정제 신뢰도
 (`refinement_confidence`)가 `Settings.refinement_confidence_threshold`(기본 0.75) 미만이거나
 정제할 원문 텍스트 자체가 없으면(`no_text`) `REVIEW_REQUIRED`로 표시만 하고
@@ -68,7 +68,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 ## `eligibility_rule` (REQ-F-011)
 
-`src/common/refinement/eligibility.py`가 REQ-F-008의 `eligibility_description`(자연어 서술)을
+`src/core/services/eligibility.py`가 REQ-F-008의 `eligibility_description`(자연어 서술)을
 규칙 트리로 구조화한 결과다. seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리
 대신 2단 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
 (서울 또는 경기 거주)"처럼 얕은 depth라, 완전 재귀 트리보다 스키마/구현이 단순하면서 표현력은
@@ -77,7 +77,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 **표현력 한계**: 이 구조는 AND-of-OR(CNF)만 표현 가능하다 — "(대학생이면서 학점 3.0 이상) 또는
 (일반인이면서 경력 3년 이상)"처럼 OR로 묶인 조건 묶음(DNF)은 정확히 표현할 수 없다. 이런
 "이중 트랙" 자격조건을 실제로 얼마나 자주 만나는지, AI가 이런 경우 `manual_checks`로 잘
-떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/common/refinement/eligibility.py`
+떨어뜨리는지는 `ANTHROPIC_API_KEY` 발급 후 실측 관찰이 필요하다(`src/core/services/eligibility.py`
 모듈 docstring 참고).
 
 ## `refined_from_content_hash`/`refinement_version` (REQ-F-013)
@@ -92,7 +92,7 @@ raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — �
 
 `refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다(seed 요구 "의미 있는 변경만
 새 버전으로") — evidence 문구나 confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
-`build_signature()`(`src/common/refinement/versioning.py`)가 비교하는 "실제 값"(기관명,
+`build_signature()`(`src/core/services/versioning.py`)가 비교하는 "실제 값"(기관명,
 지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
 올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
 
@@ -173,7 +173,7 @@ class ApplicationInfo:
 class BenefitItem:
     """REQ-F-008이 추출한 혜택 항목 하나(예: {"type": "상금", "amount": "대상 100만원"}).
     `amount_krw`는 REQ-F-009가 `amount` 원문에서 뽑아낸 숫자값(원 단위) — 못 뽑으면 None이고,
-    `amount` 원문은 대체되지 않고 그대로 남는다(`src/common/refinement/normalization.py` 참고)."""
+    `amount` 원문은 대체되지 않고 그대로 남는다(`src/core/services/normalization.py` 참고)."""
 
     type: str | None
     amount: str | None
@@ -185,7 +185,7 @@ class BenefitItem:
 class EligibilityCondition:
     """규칙 트리의 잎(leaf) 노드 하나 — 6종 조건 유형 중 하나에 대한 단일 판정 조건.
     `field`는 "age"|"region"|"education"|"employment"|"income"|"date" 중 하나여야 한다
-    (유일 진실은 `src/common/refinement/eligibility.py`의 `ELIGIBILITY_FIELDS`)."""
+    (유일 진실은 `src/core/services/eligibility.py`의 `ELIGIBILITY_FIELDS`)."""
 
     field: str
     operator: str  # "IN"(value가 허용 목록) | "BETWEEN"(value가 [min, max]) | "EQ"(value가 단일값)
@@ -219,7 +219,7 @@ class CommonActivity:
     source: str  # 데이터 출처(collector의 source 값, 예: "linkareer", "bokjiro")
     source_native_id: str  # 출처 사이트 원본 ID(문자열로 통일 보관)
     # REQ-F-010(2단계) — 4종("contest"/"government-policy"/"activity"/"job")에서 8종으로 전환 중.
-    # 8종 전체 목록/전환 배경은 src/common/refinement/categorization.py의 CATEGORY_CHOICES 참고
+    # 8종 전체 목록/전환 배경은 src/core/services/categorization.py의 CATEGORY_CHOICES 참고
     # (그 파일이 유일 진실 — 여기서 값 목록을 다시 나열하지 않는다). 재수집 시점 기본값은
     # normalize.py가 채우고, AI 재분류 결과는 category_confidence/category_classified_at과
     # 함께 ActivityRepository.apply_category()가 덮어쓴다.
@@ -237,7 +237,7 @@ class CommonActivity:
     organization: OrganizationInfo | None = None
     application: ApplicationInfo | None = None
     benefits: list[BenefitItem] = field(default_factory=list)
-    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(REQ-F-009, src/common/refinement/normalization.py의 REGION_CODES)
+    regions: list[str] = field(default_factory=list)  # 표준 지역 코드 배열(REQ-F-009, src/core/services/normalization.py의 REGION_CODES)
     tags: list[str] = field(default_factory=list)
     status: str | None = None  # OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축(모집 상태 자체)
     refinement_confidence: float | None = None  # 이 정제 결과 전체에 대한 신뢰도(0~1), REQ-F-014 품질 게이트가 씀
@@ -245,7 +245,7 @@ class CommonActivity:
     # REQ-F-010 — category 값 자체는 위에 이미 있다(재분류 시 그 필드를 직접 덮어씀). 아래 둘은
     # "언제, 얼마나 확신을 갖고" 분류했는지의 감사 기록 — category처럼 원문 한 문장을 인용하는 값이
     # 아니라 문서 전체를 읽는 분류 판단이라 evidence는 두지 않는다(status와 동일한 논리,
-    # src/common/refinement/structured_extraction.py의 _evidence_completeness_cap() 참고).
+    # src/core/services/structured_extraction.py의 _evidence_completeness_cap() 참고).
     category_confidence: float | None = None
     category_classified_at: datetime | None = None
     # REQ-F-011 — eligibility_rule 자체가 없으면(None) 아직 구조화되지 않았거나, 자동 판정 가능한

@@ -23,7 +23,7 @@
 | `job/saramin.py`, `job/jobkorea.py` | `src/collectors/job/*.py` | `main.py`도 새 경로로 import 수정, `SaraminCollector`/`JobkoreaCollector`로 리팩토링 |
 | (신규) | `src/api/`, `src/common/`, `scripts/`, `tests/`, `cron/`, `docs/` | 이번에 새로 생성 |
 | (신규, 2026-08-24) | `src/collectors/activity/{linkareer,campuspick,allforyoung}/` | 대외활동(공모전 제외) collector 3종 신규 |
-| (신규, 2026-08-24) | `src/common/repositories/raw_repository.py` | 함수형이던 `raw_store.py`를 `RawRepository` 클래스로 격상, `raw_store.py` 삭제 |
+| (신규, 2026-08-24) | `src/infra/repositories/raw_repository.py` | 함수형이던 `raw_store.py`를 `RawRepository` 클래스로 격상, `raw_store.py` 삭제 |
 
 각 사이트 모듈의 `sys.path.insert(...)` 깊이와 `.env` 상대경로(`load_dotenv(...)`)는 폴더 depth가
 2단계 늘어난 만큼(`government-policy/bokjiro/` → `src/collectors/government_policy/bokjiro/`)
@@ -42,7 +42,7 @@ src/collectors/.../<site>.py`로 실행해 정상 수집·저장(res/ 생성)됨
   `routers/{activities,raw}.py`, `services/{activity_service,raw_service}.py`,
   `schemas/{activity,raw}.py`).
 - **`src/common/normalize.py`**: collector 결과 → MongoDB `common_activities` 정규화 매핑.
-- **`src/common/repositories/`**: `RawRepository`(raw 컬렉션) + `ActivityRepository`(common_activities)
+- **`src/infra/repositories/`**: `RawRepository`(raw 컬렉션) + `ActivityRepository`(common_activities)
   — 둘 다 API 서버뿐 아니라 `scripts/run_collectors.py`도 쓰기 때문에 `src/api/` 밖에 둔다
   (`mongodb-schema.md` "RawRepository / ActivityRepository" 절 참고).
 - **`src/collectors/activity/`**: 대외활동(공모전 제외, 2026-08-24 신규) — `linkareer_activity`,
@@ -78,7 +78,7 @@ BaseCollector 계약)도 추가됐다.
 
 | 변경 | 내용 |
 |---|---|
-| `src/api/repositories/activity_repository.py` → `src/common/repositories/activity_repository.py` | `scripts/run_collectors.py`도 이 클래스로 upsert해야 해서 `RawRepository`와 같은 위치로 이동(`layer-responsibilities.md` "repository를 src/common/repositories/에 두는 경우" 참고) |
+| `src/api/repositories/activity_repository.py` → `src/infra/repositories/activity_repository.py` | `scripts/run_collectors.py`도 이 클래스로 upsert해야 해서 `RawRepository`와 같은 위치로 이동(`layer-responsibilities.md` "repository를 src/infra/repositories/에 두는 경우" 참고) |
 | `scripts/run_collectors.py`의 common_activities 적재 방식 변경 | 직접 `find_one_and_update()`로 upsert하던 것을 `ActivityRepository.upsert_many()` 호출로 교체 — 기존 방식은 `first_collected_at`/`last_seen_at`을 채우지 않아 `ActivityRead` 스키마와 어긋나는 버그였음(이번에 발견·수정) |
 | `src/api/routers/raw.py`, `services/raw_service.py`, `schemas/raw.py` (신규) | `/raw/{source}` 읽기 전용 조회 API 추가(`mongodb-schema.md` "/raw/{source}" 절 참고) |
 | MongoDB 호스팅 | 로컬 데모용 `docker-compose.yml` mongo 컨테이너 외에, 팀 공유 기본값으로 MongoDB Atlas 무료 클러스터(M0) 연결 확정(`secrets-and-config.md` "팀 공유 MongoDB" 절) |
@@ -105,7 +105,7 @@ BaseCollector 계약)도 추가됐다.
 `pytest -q` 52개 테스트 전부 통과.
 
 **추가 작업**: `common_activities` 스키마도 raw DTO와 동일한 패턴으로 타입화했다 —
-`src/common/dto/common_activity.py`의 `CommonActivity` dataclass를 유일 진실로 삼고,
+`src/core/types/persistence/common_activity.py`의 `CommonActivity` dataclass를 유일 진실로 삼고,
 `src/api/schemas/activity.py`의 pydantic 모델은 그것을 참조해 검증만 담당하도록 역할을
 분리했다(`mongodb-schema.md` "common_activities도 CommonActivity 타입이 유일 진실이다" 참고).
 `ActivityRepository`에 `find_many_typed()`/`find_by_id_typed()`를 추가했고,
@@ -120,7 +120,7 @@ BaseCollector 계약)도 추가됐다.
 | 변경 | 내용 |
 |---|---|
 | `src/common/source_registry.py` (신규) | `RAW_ID_FIELDS`/`SOURCE_NORMALIZERS`/`RAW_DTO_MAP` 세 곳에 흩어져 있던 소스 등록을 `SOURCE_REGISTRY: dict[str, SourceSpec]` 하나로 통합. 기존 이름은 하위호환 별칭으로 유지 |
-| `src/common/generated/raw_source_enum.py` (신규, 코드젠) | `RawSource` Enum을 `scripts/gen_source_enum.py`로 `SOURCE_REGISTRY`에서 생성 — 동적 파생(DRY)과 IDE 가시성을 동시에 만족. `tests/unit/test_generated_source_enum.py`가 드리프트 검증 |
+| `src/shared/generated/raw_source_enum.py` (신규, 코드젠) | `RawSource` Enum을 `scripts/gen_source_enum.py`로 `SOURCE_REGISTRY`에서 생성 — 동적 파생(DRY)과 IDE 가시성을 동시에 만족. `tests/unit/test_generated_source_enum.py`가 드리프트 검증 |
 | `src/api/repositories/` 제거 | 판단 기준("API 밖에서도 쓰이면 common")을 예외 없이 적용하면 이 폴더가 항상 비므로 폐지(`layer-responsibilities.md`) |
 | `mypy.ini` (신규) | 느슨한 설정으로 도입. 기존 코드 23건 정리(대부분 bs4 반환 타입 좁히기), `# type: ignore`는 동적 dict→dataclass 변환 한 곳에만 사용 |
 | `.github/workflows/ci.yml` (신규) | push/PR마다 `pytest -q` + `mypy src/` 자동 실행 |
@@ -141,7 +141,7 @@ BaseCollector 계약)도 추가됐다.
 
 ## 완료된 항목 (원래 "다음 단계"였던 것 — 갱신 이력)
 
-- ~~raw 데이터 구조를 타입으로 명시~~ — `src/common/dto/raw/<source>.py`에 소스별 dataclass 추가,
+- ~~raw 데이터 구조를 타입으로 명시~~ — `src/core/types/persistence/raw/<source>.py`에 소스별 dataclass 추가,
   `RawRepository.find_many_typed()`로 읽기(`mongodb-schema.md` "소스별 raw DTO" 참고).
 
 - ~~job/ collector를 BaseCollector 패턴으로 통합~~ — 2026-08-24 완료(`SaraminCollector`/
@@ -164,7 +164,7 @@ BaseCollector 계약)도 추가됐다.
 |---|---|
 | 스케줄러를 배포 서버 OS cron으로 확정 | `cron/README.md`를 "임시"에서 "확정"으로 갱신 — GitHub Actions는 채택하지 않음(아래 "다음 단계" 1번 해소). 중복 방지는 기존 upsert 구조가 이미 보장하고 있어 추가 구현은 필요 없었다(같은 문서 "중복 저장 방지" 절 참고) |
 | `src/common/crawl_runner.py` (신규) | `scripts/run_collectors.py`의 `_build_collectors()`/저장 로직을 재사용 가능한 함수(`build_collectors()`, `run_source()`, `run_all()`, `store_collector_result()`)로 이전 — cron과 신규 수동 트리거 API가 같은 코드를 공유하게 함. `scripts/run_collectors.py`는 이 모듈을 호출하는 얇은 CLI 래퍼로 축소됨(동작 변경 없음) |
-| `src/common/dto/common_activity.py`의 `also_available_on` (신규 필드) | 서로 다른 플랫폼의 동일 활동을 향후 하나의 통합 문서로 병합할 수 있도록 "이 활동을 볼 수 있는 다른 출처 목록"을 담는 `CrossSourceRef` 리스트 필드 추가. **매칭(중복 판정) 알고리즘은 이번 라운드 범위 밖** — 스키마/API 계약만 준비, 기본값은 빈 리스트(`mongodb-schema.md` "also_available_on" 절 참고) |
+| `src/core/types/persistence/common_activity.py`의 `also_available_on` (신규 필드) | 서로 다른 플랫폼의 동일 활동을 향후 하나의 통합 문서로 병합할 수 있도록 "이 활동을 볼 수 있는 다른 출처 목록"을 담는 `CrossSourceRef` 리스트 필드 추가. **매칭(중복 판정) 알고리즘은 이번 라운드 범위 밖** — 스키마/API 계약만 준비, 기본값은 빈 리스트(`mongodb-schema.md` "also_available_on" 절 참고) |
 | `/raw/{source}/{native_id}` DELETE (신규) | 잘못 수집된 raw 원본 항목을 수동으로 삭제하는 API. 생성/수정 API는 추가하지 않음(raw는 collector 전용 쓰기 경로 원칙 유지) |
 | `/crawl-jobs` POST/GET (신규) | 특정 소스 하나 또는 전체 소스를 수동으로 즉시 트리거하는 API. 작업 id를 즉시 반환하고 실제 크롤링은 `BackgroundTasks`로 비동기 실행, 진행 상태(pending/running/completed/failed)와 결과는 MongoDB `crawl_jobs` 컬렉션에 남아 서버 재시작에도 유지됨. 이번 라운드에서는 인증을 붙이지 않음(요구사항 명시) |
 | `openapi.json`(저장소 루트, 신규) + `tests/unit/test_openapi_spec.py` | OpenAPI 스펙을 커밋해두고, 코드가 실제로 생성하는 스펙과 어긋나면 테스트가 실패하게 함 |
@@ -284,3 +284,52 @@ Render+GitHub Actions 조합의 산출물(`render.yaml`, `docs/deployment-render
 같은 라운드에서 함께 진행한 "이중 서버 저장" 점검·수정은 [`collector-integration.md`](./collector-integration.md),
 DB 데이터 품질 점검은 [`mongodb-schema.md`](./mongodb-schema.md), SDK 파이프라인 점검/npm
 스코프 변경은 [`sdk.md`](./sdk.md) 로그를 본다.
+
+## 실행 이력 (2026-09-18, `src/common/` 분해 — GraphNode 팀 컨벤션(`core/ports/`)으로 재배치)
+
+sibling 프로젝트 GraphNode(Node/TS, 다른 스택이지만 같은 팀)가 이미 쓰고 있는
+`core/services|ports|types/persistence` + `infra/repositories` + `shared` 레이어링을 이
+저장소(Python/FastAPI)에도 이식했다 — 팀이 여러 저장소를 넘나들 때 같은 멘탈 모델을 재사용하기
+위함(사용자 승인 범위). `src/common/`에 뭉쳐 있던 4개 하위 폴더를 전부 `git mv`로 이동했다(모두
+`docs/directory-structure.md`가 이미 이 새 경로를 반영한 상태).
+
+| 이전 위치 | 새 위치 |
+|---|---|
+| `src/common/dto/common_activity.py` | `src/core/types/persistence/common_activity.py` |
+| `src/common/dto/source_config.py` | `src/core/types/persistence/source_config.py` |
+| `src/common/dto/raw/*.py`(11개 소스 + `__init__.py`) | `src/core/types/persistence/raw/*.py` |
+| `src/common/refinement/*.py`(10개 파일 + `__init__.py`) | `src/core/services/*.py` |
+| `src/common/repositories/*.py`(6개 리포지토리 + `__init__.py`) | `src/infra/repositories/*.py` |
+| `src/common/generated/raw_source_enum.py` | `src/shared/generated/raw_source_enum.py` |
+| (신규) | `src/core/ports/*.py` — `ActivityRepositoryPort`/`RawRepositoryPort`/`CrawlJobRepositoryPort`/`SourceConfigRepositoryPort`/`DashboardRepositoryPort`/`MetricsRepositoryPort`(`typing.Protocol`) |
+
+`src/common/normalize.py`/`source_registry.py`/`crawl_runner.py`/`__init__.py`는 **옮기지
+않고 그대로 `src/common/`에 남겼다** — 사용자가 승인한 목표 구조(`docs/directory-structure.md`)가
+`dto`/`repositories`/`refinement`/`generated` 4개만 명시적으로 재배치 대상으로 지정했고, 이 세
+파일은 domain type/service/port/repository/코드젠 산출물 어느 범주에도 깔끔히 들어맞지 않는
+"collector·api·scripts가 공유하는 그 외 유틸"이라 재배치 범위 밖으로 판단했다(추가 이동이
+필요하다고 판단되면 별도 라운드에서 논의).
+
+`src/api/services/*.py` 6개 파일의 repository 타입 힌트를 구체 클래스에서 대응 Port로 변경(런타임
+동작 변경 없음, `src/api/deps.py`는 그대로 구체 클래스를 생성). 설계 근거는 신규
+[`architecture.md`](./architecture.md)에, 레이어 책임표 갱신은 [`layer-responsibilities.md`](./layer-responsibilities.md)에 남겼다.
+
+**`src/common/dto/`가 전부 persistence 타입인지 검증**: `common_activity.py`(공식 docstring:
+"`common_activities` 컬렉션 문서 하나의 구조")와 `raw/*.py`(각 소스의 raw 컬렉션 문서 구조) 둘 다
+명백한 MongoDB 문서 타입이라 `core/types/persistence/`로 이동했다. `source_config.py`도 같은
+검증을 거쳤다 — docstring이 "`source_configs` 컬렉션 문서 하나의 구조"라고 명시하고 있어 이것도
+persistence 타입으로 판단, `core/types/persistence/source_config.py`로 함께 옮겼다(비-persistence
+값 객체/enum은 이 폴더에 없었다 — 판단 근거는 `dto/__init__.py`가 비어 있고 세 파일 모두 위
+검증을 통과했다는 점).
+
+**검증**: 이동 전 baseline `pytest -q` 397개 전부 통과/`mypy src/` 96개 파일 클린 확인 →
+`git mv`로 전체 이동 → `src.common.{dto,repositories,refinement,generated}` 임포트를 코드/문서
+전체(스크립트로 자동 치환 후 수동 grep 재확인)에서 갱신 → `scripts/gen_source_enum.py`의
+`Path(...) / "src" / "common" / "generated" / ...`처럼 문자열 결합이라 정규식이 못 잡은 하드코딩
+경로 1건 발견해 별도 수정 → `openapi.json`/`docs/api-reference.md`/`raw_source_enum.py`
+재생성(코드젠 산출물이라 경로 변경 후 반드시 재생성해야 함) → 이동 후 `pytest -q` 397개 전부
+통과(테스트 추가/삭제 없음, 실제 로직 변경이 없는 순수 이동이므로 baseline과 동일한 397건이
+그대로 유지됨), `mypy src/` 107개 파일 클린(신규 `core/ports/` 6개 + 확장된 `core/types/persistence/raw/`
+분리로 파일 수 증가) — `scripts/run_collectors.py`/`run_refinement.py`/`reindex_search.py`/
+`gen_openapi_spec.py`/`gen_source_enum.py`/`verify_deployment.py`/`gen_api_docs.py` 전부
+`python -c "import scripts.X"` 스모크 임포트로 정상 확인.

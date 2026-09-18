@@ -20,7 +20,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from src.common.dto.raw import RAW_DTO_MAP
+from src.core.types.persistence.raw import RAW_DTO_MAP
 
 # 자유 서술(정제 텍스트로 볼 가치가 있는) 필드가 아니라고 판단하는 기준 — 식별자/링크/타임스탬프/
 # 이미 별도 파이프라인(기간 파싱)이 처리하는 필드는 AI 구조화 추출 입력에서 뺀다.

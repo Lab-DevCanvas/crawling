@@ -14,11 +14,11 @@ from src.api.services.activity_service import ActivityService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.generated.raw_source_enum import RawSource
-from src.common.repositories.crawl_job_repository import CrawlJobRepository
-from src.common.repositories.raw_repository import RawRepository
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.shared.generated.raw_source_enum import RawSource
+from src.infra.repositories.crawl_job_repository import CrawlJobRepository
+from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 # 아래 TYPE_CHECKING 블록은 REQ-F-026 운영 대시보드 / REQ-F-029 KPI 지표 provider(파일 맨 끝)의
 # 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
@@ -27,9 +27,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
-    from src.common.repositories.dashboard_repository import DashboardRepository
+    from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.api.services.metrics_service import MetricsService
-    from src.common.repositories.metrics_repository import MetricsRepository
+    from src.infra.repositories.metrics_repository import MetricsRepository
 
 
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
@@ -79,7 +79,7 @@ def get_source_config_service(
 # 다른 provider들과 달리 import를 파일 상단에 합치지 않고 함수 안에 두는 이유: 이 파일은 여러
 # 에이전트가 동시에 provider를 추가하는 지점이라, 상단 import 블록을 건드리면 충돌 가능성이 커진다.
 def get_dashboard_repository(db: Database = Depends(get_db)) -> "DashboardRepository":
-    from src.common.repositories.dashboard_repository import DashboardRepository
+    from src.infra.repositories.dashboard_repository import DashboardRepository
 
     return DashboardRepository(db)
 
@@ -93,7 +93,7 @@ def get_dashboard_service(
 
 
 def get_metrics_repository(db: Database = Depends(get_db)) -> "MetricsRepository":
-    from src.common.repositories.metrics_repository import MetricsRepository
+    from src.infra.repositories.metrics_repository import MetricsRepository
 
     return MetricsRepository(db)
 

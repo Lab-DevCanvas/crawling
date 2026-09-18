@@ -1,8 +1,8 @@
 """
-REQ-F-009(값 정규화 확장, src/common/refinement/normalization.py) 테스트 — 해피/엣지 케이스.
+REQ-F-009(값 정규화 확장, src/core/services/normalization.py) 테스트 — 해피/엣지 케이스.
 """
 
-from src.common.refinement.normalization import normalize_regions, parse_krw_amount
+from src.core.services.normalization import normalize_regions, parse_krw_amount
 
 # ── normalize_regions ────────────────────────────────────────────────────
 

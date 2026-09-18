@@ -4,7 +4,7 @@
 > 정의한다. 레이어 "안에서" 무엇을 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를
 > 본다. 이 구조로 옮긴 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
 >
-> **최종 갱신**: 2026-08-27
+> **최종 갱신**: 2026-09-18(core/ports/infra/shared 분리 반영)
 
 ## 전체 트리
 
@@ -55,22 +55,50 @@ Project/crawling/
 │   │       ├── activity.py
 │   │       ├── raw.py
 │   │       └── crawl_job.py
-│   └── common/                     # collector·api·scripts 셋 다 같이 쓰는 순수 유틸
+│   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만
+│   │   ├── types/
+│   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
+│   │   │       ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
+│   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
+│   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
+│   │   ├── services/                #   2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거 등) — docs/data-refinement.md
+│   │   │   ├── ai_client.py
+│   │   │   ├── categorization.py
+│   │   │   ├── dedup.py
+│   │   │   ├── eligibility.py
+│   │   │   ├── normalization.py
+│   │   │   ├── quality_gate.py
+│   │   │   ├── refinement_runner.py
+│   │   │   ├── structured_extraction.py
+│   │   │   ├── text_extraction.py
+│   │   │   └── versioning.py
+│   │   └── ports/                   #   NEW — repository 추상 인터페이스(typing.Protocol). src/api/services/*.py가
+│   │       │                         #   구체 클래스 대신 이 Protocol을 타입 힌트로 참조한다(docs/architecture.md 참고)
+│   │       ├── activity_repository.py     # ActivityRepositoryPort
+│   │       ├── raw_repository.py          # RawRepositoryPort
+│   │       ├── crawl_job_repository.py    # CrawlJobRepositoryPort
+│   │       ├── source_config_repository.py # SourceConfigRepositoryPort
+│   │       ├── dashboard_repository.py    # DashboardRepositoryPort
+│   │       └── metrics_repository.py      # MetricsRepositoryPort
+│   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현(현재는 MongoDB뿐)
+│   │   └── repositories/
+│   │       ├── activity_repository.py     # ActivityRepository — common_activities 컬렉션 접근
+│   │       ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
+│   │       ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
+│   │       ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
+│   │       ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
+│   │       └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
+│   ├── shared/                       # api·infra·collectors 여러 계층이 공유하는 cross-cutting 코드
+│   │   └── generated/
+│   │       └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
+│   └── common/                      # collector·api·scripts 셋 다 같이 쓰는 나머지 순수 유틸(위 core/infra/shared로
+│       │                             # 옮기지 않은 것들 — 도메인 타입/서비스/repository/코드젠 산출물이 아닌 것)
 │       ├── normalize.py            #   collector 결과 → common_activities 정규화 매핑
 │       ├── source_registry.py      #   SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점
-│       ├── crawl_runner.py         #   collector 실행+적재 재사용 로직(cron과 /crawl-jobs API가 공유)
-│       ├── generated/
-│       │   └── raw_source_enum.py  #   RawSource Enum(코드젠, 손으로 안 고침) — scripts/gen_source_enum.py
-│       ├── dto/
-│       │   ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
-│       │   └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
-│       └── repositories/
-│           ├── activity_repository.py  # ActivityRepository — common_activities 컬렉션 접근
-│           ├── raw_repository.py       # RawRepository — raw_<source> 컬렉션 접근
-│           └── crawl_job_repository.py # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
+│       └── crawl_runner.py         #   collector 실행+적재 재사용 로직(cron과 /crawl-jobs API가 공유)
 ├── scripts/
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/common/crawl_runner.py)
-│   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/common/generated/raw_source_enum.py 재생성
+│   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   └── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
@@ -97,7 +125,12 @@ Project/crawling/
 |---|---|---|
 | `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
-| `src/common/` | collector·api·scripts 여러 곳이 같이 참조하는 로직(정규화 함수 같은 순수 함수뿐 아니라, `repositories/`처럼 API 서버 밖에서도 쓰이는 MongoDB 접근 클래스도 포함) | 한 계층에서만 쓰는 로직(그건 해당 계층 안에 둔다) |
+| `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
+| `src/core/services/` | 2단계 데이터 정제 파이프라인의 도메인 로직(AI 구조화 추출/분류/자격구조화/중복제거) | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
+| `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 서비스 계층이 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/repositories/`) |
+| `src/infra/repositories/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현(FastAPI 서비스·`scripts/` 양쪽에서 재사용) | 비즈니스 규칙(그건 `src/api/services/`) |
+| `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물(현재는 `RawSource` Enum) | 손으로 고치는 코드(재생성되면 덮어써짐) |
+| `src/common/` | 위 core/infra/shared로 분류되지 않는, collector·api·scripts가 여전히 같이 쓰는 나머지 순수 유틸(정규화 매핑, 소스 레지스트리, 크롤 실행기) | 한 계층에서만 쓰는 로직(그건 해당 계층 안에 둔다) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 

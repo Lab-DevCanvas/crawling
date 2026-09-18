@@ -1,12 +1,12 @@
 """
-REQ-F-010(카테고리화, src/common/refinement/categorization.py) 테스트 — 해피/엣지 케이스.
+REQ-F-010(카테고리화, src/core/services/categorization.py) 테스트 — 해피/엣지 케이스.
 ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.common.refinement.ai_client import RefinementAIError, StructuredExtractionResult
-from src.common.refinement.categorization import CATEGORY_CHOICES, classify_category
+from src.core.services.ai_client import RefinementAIError, StructuredExtractionResult
+from src.core.services.categorization import CATEGORY_CHOICES, classify_category
 
 _YOUTHCENTER_RAW_DOC = {
     "source": "youthcenter",

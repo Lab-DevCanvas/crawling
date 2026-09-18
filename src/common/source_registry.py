@@ -11,7 +11,7 @@ SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 제공한다 — 기존 코드/문서가 그 이름을 참조해도 깨지지 않는다.
 
 `RawSource`(FastAPI 경로 파라미터 Enum)는 이 레지스트리 키에서 코드젠으로 생성한다
-(`scripts/gen_source_enum.py` → `src/common/generated/raw_source_enum.py`) — 동적으로
+(`scripts/gen_source_enum.py` → `src/shared/generated/raw_source_enum.py`) — 동적으로
 파생하면서도 IDE/타입체커가 읽을 수 있게 실제 파일로 명시한다. 레지스트리를 고치면
 `python scripts/gen_source_enum.py`로 다시 생성해야 하며, 재생성을 깜빡하면
 `tests/unit/test_generated_source_enum.py`가 실패한다.
@@ -20,7 +20,7 @@ SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 from dataclasses import dataclass
 from typing import Callable
 
-from src.common.dto.raw import RAW_DTO_MAP
+from src.core.types.persistence.raw import RAW_DTO_MAP
 from src.common.normalize import SOURCE_NORMALIZERS
 
 # 각 collector 원본 아이템에서 "이 사이트 안에서의 고유 ID"를 뽑아내는 필드명.
@@ -54,7 +54,7 @@ NATIVE_ID_FALLBACK_ALLOWLIST: frozenset[str] = frozenset({
 class SourceSpec:
     name: str
     native_id_field: str | None  # RawRepository dedup 키(없으면 해시 폴백)
-    dto: type  # src/common/dto/raw/<source>.py의 dataclass
+    dto: type  # src/core/types/persistence/raw/<source>.py의 dataclass
     normalizer: Callable[[dict], dict] | None  # common_activities 매핑 함수(없으면 raw에만 적재)
 
 
@@ -68,8 +68,8 @@ def _build_registry() -> dict[str, SourceSpec]:
             # 설명 없는 KeyError로 터지는 대신 "무엇이 빠졌는지"를 바로 알 수 있게 한다.
             raise ValueError(
                 f"'{name}'이(가) _NATIVE_ID_FIELDS 또는 SOURCE_NORMALIZERS에는 등록됐지만 "
-                f"RAW_DTO_MAP(src/common/dto/raw/__init__.py)에는 없다 — "
-                f"src/common/dto/raw/{name}.py의 DTO를 RAW_DTO_MAP에 등록했는지 확인하라."
+                f"RAW_DTO_MAP(src/core/types/persistence/raw/__init__.py)에는 없다 — "
+                f"src/core/types/persistence/raw/{name}.py의 DTO를 RAW_DTO_MAP에 등록했는지 확인하라."
             )
         registry[name] = SourceSpec(
             name=name,

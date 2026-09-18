@@ -7,7 +7,7 @@ import mongomock
 import pytest
 
 import src.common.crawl_runner as crawl_runner
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 
 class _FakeCollector:

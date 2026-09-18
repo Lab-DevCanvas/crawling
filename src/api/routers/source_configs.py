@@ -3,7 +3,7 @@
 
 역할/범위: HTTP 계약만 정의한다. Opportunity Collector 요구사항정의서 REQ-F-001(수집 소스
 등록·설정)의 0단계 잔여 격차를 메운다 — 기존 `SOURCE_REGISTRY`(코드)와의 관계는
-`src/common/dto/source_config.py` 상단 docstring 참고.
+`src/core/types/persistence/source_config.py` 상단 docstring 참고.
 
 인증은 이번 라운드에도 붙이지 않는다(`/crawl-jobs`와 동일한 원칙 — 데모/내부용, 추후 별도 처리
 예정). 삭제(DELETE) API는 없다 — 소스 활성화/비활성화 이력을 남기는 게 목적이라 "비활성화"로

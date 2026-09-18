@@ -12,7 +12,7 @@
     python scripts/gen_api_docs.py       # 그 파일로부터 docs/api-reference.md 재생성
 
 출력: <repo root>/docs/api-reference.md — 생성 파일 상단에 "AUTO-GENERATED, 손으로 고치지 않음"
-경고를 포함한다(src/common/generated/raw_source_enum.py와 동일한 관례).
+경고를 포함한다(src/shared/generated/raw_source_enum.py와 동일한 관례).
 """
 
 import json

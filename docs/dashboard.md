@@ -64,7 +64,7 @@
 
 ## 구현 위치
 
-- `src/common/repositories/dashboard_repository.py` — 집계 계산(`SourceConfigRepository`/
+- `src/infra/repositories/dashboard_repository.py` — 집계 계산(`SourceConfigRepository`/
   `RawRepository`/`ActivityRepository`를 조합하고, 두 리포지토리가 아직 안 주는 값(raw 최신
   수집 시각, 소스별 최근 crawl job 상태)만 `crawl_jobs`/`raw_<source>`에 가볍게 직접 쿼리한다).
 - `src/api/services/dashboard_service.py` — `SOURCE_REGISTRY` 순회 순서 결정.

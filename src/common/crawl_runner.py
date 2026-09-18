@@ -21,9 +21,9 @@ import os
 from pymongo.database import Database
 
 from src.common.normalize import normalize_item
-from src.common.repositories.activity_repository import ActivityRepository
-from src.common.repositories.raw_repository import RawRepository
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.source_config_repository import SourceConfigRepository
 
 
 class UnknownSourceError(Exception):

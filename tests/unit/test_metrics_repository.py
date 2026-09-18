@@ -1,5 +1,5 @@
 """
-MetricsRepository(src/common/repositories/metrics_repository.py) 최소 테스트 — mongomock으로 검증.
+MetricsRepository(src/infra/repositories/metrics_repository.py) 최소 테스트 — mongomock으로 검증.
 
 역할/범위: (1) 컬렉션이 비어 있을 때 0을 반환하는지, (2) category/period_status/source별 건수
 집계가 맞는지, (3) refinement_coverage가 refinement_confidence 유무로 정확히 나뉘는지,
@@ -9,7 +9,7 @@ MetricsRepository(src/common/repositories/metrics_repository.py) 최소 테스�
 import mongomock
 import pytest
 
-from src.common.repositories.metrics_repository import MetricsRepository
+from src.infra.repositories.metrics_repository import MetricsRepository
 
 
 @pytest.fixture

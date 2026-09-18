@@ -4,8 +4,8 @@ CrawlJobRepository — `crawl_jobs` 컬렉션에 대한 유일한 데이터 접�
 역할/범위: 수동 크롤링 트리거 API(`/crawl-jobs`, `src/api/routers/crawl_jobs.py`)가 만드는 비동기
 작업의 상태(대기/실행중/완료/실패)와 결과를 MongoDB에 저장한다 — 서버가 재시작돼도 작업 이력이
 남아있어야 하기 때문에(요구사항) 인메모리 대신 MongoDB에 둔다. `ActivityRepository`/`RawRepository`와
-동일하게 `src/common/repositories/`에 둔다 — 지금은 API 서버만 쓰지만, 다른 리포지토리와 위치를
-통일해 "repository는 예외 없이 전부 src/common/repositories/에 둔다"는 판단 기준을 유지한다
+동일하게 `src/infra/repositories/`에 둔다 — 지금은 API 서버만 쓰지만, 다른 리포지토리와 위치를
+통일해 "repository는 예외 없이 전부 src/infra/repositories/에 둔다"는 판단 기준을 유지한다
 (docs/layer-responsibilities.md 참고).
 """
 

@@ -15,7 +15,7 @@ from dataclasses import is_dataclass
 
 import pytest
 
-from src.common.dto.raw import RAW_DTO_MAP
+from src.core.types.persistence.raw import RAW_DTO_MAP
 from src.common.source_registry import NATIVE_ID_FALLBACK_ALLOWLIST, SOURCE_REGISTRY, _build_registry
 
 

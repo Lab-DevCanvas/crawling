@@ -68,7 +68,7 @@ def test_delete_activity(client):
 
 def test_upsert_defaults_also_available_on_to_empty_list(client):
     """cross_source_refs(also_available_on) 필드는 아직 매칭 로직이 없으므로 클라이언트가 안 보내면
-    빈 리스트로 기본값이 채워져야 한다(src/common/dto/common_activity.py 참고)."""
+    빈 리스트로 기본값이 채워져야 한다(src/core/types/persistence/common_activity.py 참고)."""
     created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
     assert created["also_available_on"] == []
 

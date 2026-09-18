@@ -1,0 +1,25 @@
+# `docs/architecture.md` 변경 이력
+
+> 대응 문서: [`../docs/architecture.md`](../docs/architecture.md). 이 파일은 로그다 — 현재
+> `core/ports/` 설계 자체는 대응 문서를 본다.
+
+## 2026-09-18 — 문서 신규 생성 (`core/ports/` 의존성 역전 패턴 도입)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 `src/core/{types/persistence,
+services,ports}/`·`src/infra/repositories/`·`src/shared/generated/`로 재배치하는 대규모
+아키텍처 리팩터(상세는 `logs/migration.md` 같은 날짜 절)의 일환으로, sibling 프로젝트
+GraphNode(Node/TS)의 `core/ports/` 레이어링을 팀 컨벤션으로 이식했다.
+
+- `src/core/ports/`(신규) — `ActivityRepositoryPort`/`RawRepositoryPort`/
+  `CrawlJobRepositoryPort`/`SourceConfigRepositoryPort`/`DashboardRepositoryPort`/
+  `MetricsRepositoryPort` 6개를 `typing.Protocol`로 정의. 각 Port는 대응 서비스
+  (`src/api/services/*.py`)가 실제로 호출하는 메서드만 담는다 — 짐작으로 일반화하지 않음.
+- `src/api/services/*.py` 6개 파일의 생성자 파라미터/저장 속성 타입을 구체 클래스에서 Port로
+  변경(런타임 동작 변경 없음 — `src/api/deps.py`는 여전히 구체 클래스를 그대로 생성해 넘기고,
+  `Protocol`의 구조적 타이핑으로 타입 체크를 통과한다).
+- ABC 대신 `Protocol`을 고른 이유, `SourceConfigRepositoryPort`에 `is_enabled()`를 넣지 않은
+  이유, scripts가 Port를 거치지 않는 이유, 컨테이너/DI 프레임워크를 새로 만들지 않은 이유를
+  문서에 명시 — 전부 판단 근거를 남겨야 다음 세션이 "왜 이렇게 했는지" 재추론하지 않아도 된다.
+
+`pytest -q` 397개 전부 통과(테스트 추가 없음 — 순수 타입 힌트 변경이라 기존 테스트가 이미 이
+계약을 충분히 검증), `mypy src/` 107개 소스 파일 전부 통과(에러 0건).

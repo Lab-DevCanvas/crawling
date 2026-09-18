@@ -130,3 +130,12 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 `package.json`의 `name`을 실행 시점에 읽어 쓰도록 고쳤다(다음에 또 스코프가 바뀌어도 코드 수정
 없이 README가 따라감). `npm run build`로 재생성된 `sdk/README.md`에 새 이름이 정확히 반영됨을
 확인, `pytest -q`/`mypy src/`/SDK `npm run build`/`tsc --noEmit` 전부 재검증 통과.
+
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 GraphNode(sibling 프로젝트) 팀
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).

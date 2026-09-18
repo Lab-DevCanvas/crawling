@@ -22,7 +22,7 @@ SAMPLE_SARAMIN_ITEM = {
 
 
 def _seed_raw_saramin(fake_db):
-    from src.common.repositories.raw_repository import RawRepository
+    from src.infra.repositories.raw_repository import RawRepository
 
     RawRepository(fake_db, "saramin").upsert_one(SAMPLE_SARAMIN_ITEM)
 
@@ -73,7 +73,7 @@ def test_delete_missing_raw_item_returns_404(client, fake_db):
 
 
 def test_list_raw_item_versions_returns_only_past_versions(client, fake_db):
-    from src.common.repositories.raw_repository import RawRepository
+    from src.infra.repositories.raw_repository import RawRepository
 
     repo = RawRepository(fake_db, "saramin")
     repo.upsert_one(SAMPLE_SARAMIN_ITEM)
@@ -97,7 +97,7 @@ def test_list_raw_item_versions_missing_native_id_returns_404(client, fake_db):
 
 
 def test_restore_raw_item_version_rolls_back_content(client, fake_db):
-    from src.common.repositories.raw_repository import RawRepository
+    from src.infra.repositories.raw_repository import RawRepository
 
     repo = RawRepository(fake_db, "saramin")
     repo.upsert_one(SAMPLE_SARAMIN_ITEM)

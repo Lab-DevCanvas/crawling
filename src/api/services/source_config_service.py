@@ -7,8 +7,8 @@ CRUD만 담당하고 이 규칙들은 그 사이(서비스 계층)에 둔다(doc
 """
 
 from src.api.errors import ConflictError, NotFoundError, UnprocessableEntityError
-from src.common.dto.source_config import COLLECTION_TYPES, POLICY_STATUSES
-from src.common.repositories.source_config_repository import SourceConfigRepository
+from src.core.ports.source_config_repository import SourceConfigRepositoryPort
+from src.core.types.persistence.source_config import COLLECTION_TYPES, POLICY_STATUSES
 
 
 class SourceConfigNotFoundError(NotFoundError):
@@ -41,7 +41,7 @@ class PolicyNotApprovedError(ConflictError):
 
 
 class SourceConfigService:
-    def __init__(self, repository: SourceConfigRepository):
+    def __init__(self, repository: SourceConfigRepositoryPort):
         self._repository = repository
 
     def list_sources(self) -> list[dict]:
