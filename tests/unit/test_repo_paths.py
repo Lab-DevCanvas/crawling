@@ -8,6 +8,7 @@
 검사 범위(`DEFAULT_ROOTS`)를 한 곳에서만 정의하기 위해서다.
 """
 
+import subprocess
 from pathlib import Path
 
 from scripts.checks.repo_paths import KNOWN_ABSENT, SELF_EXEMPT, check_file, check_repo
@@ -55,12 +56,33 @@ def test_relative_links_resolve_against_the_citing_file():
 
 
 def test_known_absent_entries_are_really_absent():
-    """`KNOWN_ABSENT`가 낡지 않게 — 여기 적힌 경로가 생겼으면 목록에서 빼야 한다."""
-    now_existing = [
-        cited
-        for cited in KNOWN_ABSENT
-        if (REPO_ROOT / cited).exists() or (REPO_ROOT / "sdk" / cited).exists()
-    ]
+    """`KNOWN_ABSENT`가 낡지 않게 — 여기 적힌 경로가 생겼으면 목록에서 빼야 한다.
+
+    판정 기준은 "디스크에 있는가"가 아니라 "저장소에 커밋돼 있는가"다. 코드젠 산출물은
+    로컬에서 생성 스크립트를 돌리면 디스크에 생기지만 커밋되지 않으므로, clone만 한 사람에게는
+    여전히 없는 경로다 — 문서가 그 이름을 인용해도 되는지는 커밋된 상태로 판단해야 한다.
+    """
+    tracked = {
+        line.strip()
+        for line in subprocess.run(
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        if line.strip()
+    }
+
+    def is_committed(cited: str) -> bool:
+        candidates = (cited.rstrip("/"), f"sdk/{cited.rstrip('/')}")
+        return any(
+            path == candidate or path.startswith(f"{candidate}/")
+            for candidate in candidates
+            for path in tracked
+        )
+
+    now_existing = [cited for cited in KNOWN_ABSENT if is_committed(cited)]
 
     assert now_existing == [], now_existing
 
