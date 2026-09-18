@@ -2,11 +2,11 @@
 FastAPI 의존성 주입(Dependency Injection) 조립 지점.
 
 역할/범위: 라우터가 `Depends(get_activity_service)`처럼 이 파일의 함수만 참조하도록 해서, DB 연결 방식이나
-레포지토리 구현이 바뀌어도 라우터 코드는 건드리지 않는다. 계층 조립 순서: db(core/db.py) → repository →
+레포지토리 구현이 바뀌어도 라우터 코드는 건드리지 않는다. 계층 조립 순서: db(`src/infra/db.py`) → repository →
 service → router. 새 도메인(예: job, policy)이 생기면 이 파일에 동일한 패턴으로 provider 함수를 추가한다.
 """
 
-# 아래 TYPE_CHECKING 블록은 REQ-F-026 운영 대시보드 / REQ-F-029 KPI 지표 provider(파일 맨 끝)의
+# 아래 TYPE_CHECKING 블록은 운영 대시보드 / KPI 지표 provider(파일 맨 끝)의
 # 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
 # 블록을 건드리지 않기 위함, 이 파일 맨 끝 주석 참고).
 from typing import TYPE_CHECKING
@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING
 from fastapi import Depends
 from pymongo.database import Database
 
-from src.api.core.db import get_db
 from src.api.services.activity_service import ActivityService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.infra.crawl_runner import MongoCrawlRunner
+from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -76,7 +76,7 @@ def get_source_config_service(
     return SourceConfigService(repository)
 
 
-# 아래 provider들은 이 파일 맨 끝에 추가한다(REQ-F-026 운영 대시보드 / REQ-F-029 KPI 지표 API) —
+# 아래 provider들은 이 파일 맨 끝에 추가한다(운영 대시보드 / KPI 지표 API) —
 # 다른 provider들과 달리 import를 파일 상단에 합치지 않고 함수 안에 두는 이유: 이 파일은 여러
 # 에이전트가 동시에 provider를 추가하는 지점이라, 상단 import 블록을 건드리면 충돌 가능성이 커진다.
 def get_dashboard_repository(db: Database = Depends(get_db)) -> "DashboardRepository":

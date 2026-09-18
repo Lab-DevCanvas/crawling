@@ -7,6 +7,7 @@ import mongomock
 import pytest
 
 import src.core.services.crawl_runner as crawl_runner
+from src.infra.crawl_storage import MongoCrawlStorage
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.errors.crawl import SourceDisabledError
 
@@ -31,7 +32,7 @@ def fake_collectors(monkeypatch):
 def test_run_source_proceeds_when_no_source_config_record_exists(db):
     """레코드가 아예 없으면(기존 11개 운영 소스처럼) 기존 동작대로 실행돼야 한다 — SourceConfig
     도입이 기존 크롤링을 조용히 멈추면 안 됨(0단계 안전 조건)."""
-    result = crawl_runner.run_source(db, "youthcenter")
+    result = crawl_runner.run_source(MongoCrawlStorage(db), "youthcenter")
     assert result["item_count"] == 1
 
 
@@ -43,7 +44,7 @@ def test_run_source_raises_when_explicitly_disabled(db):
     # 기본값은 enabled=False이므로 upsert만으로 이미 비활성 상태
 
     with pytest.raises(SourceDisabledError):
-        crawl_runner.run_source(db, "youthcenter")
+        crawl_runner.run_source(MongoCrawlStorage(db), "youthcenter")
 
 
 def test_run_source_proceeds_when_explicitly_enabled(db):
@@ -54,7 +55,7 @@ def test_run_source_proceeds_when_explicitly_enabled(db):
     )
     repo.set_enabled("youthcenter", True)
 
-    result = crawl_runner.run_source(db, "youthcenter")
+    result = crawl_runner.run_source(MongoCrawlStorage(db), "youthcenter")
     assert result["item_count"] == 1
 
 
@@ -64,7 +65,7 @@ def test_run_all_skips_disabled_sources_and_reports_them(db):
         {"name": "n", "collection_type": "API", "base_url": "https://x", "schedule": "s", "rate_limit": 1.0},
     )
 
-    summary = crawl_runner.run_all(db)
+    summary = crawl_runner.run_all(MongoCrawlStorage(db))
 
     assert summary["skipped"] == ["youthcenter"]
     assert summary["results"] == {}
