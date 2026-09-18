@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-18
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -26,7 +26,7 @@
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 남은 `print` |
 | 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/` | 타입이 붙은 코드끼리의 실제 불일치 |
-| 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 4종 전부) |
+| 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 5종 전부) |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
@@ -103,7 +103,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | `ruff` / `ruff-format` | `ruff check .` |
 | `mypy` | `mypy src/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
-| `openapi-drift` / `api-docs-drift` / `source-enum-drift` | 생성물 드리프트 검사 |
+| `openapi-drift` / `api-docs-drift` / `source-enum-drift` / `raw-item-schemas-drift` | 생성물 드리프트 검사 |
 
 드리프트 훅은 생성 스크립트를 다시 돌린다 — 결과 파일이 바뀌면 pre-commit이 커밋을 멈추므로,
 바뀐 생성물을 그대로 `git add` 해서 다시 커밋하면 된다.
@@ -119,6 +119,8 @@ pytest --cov=src --cov-report=term-missing   # 커버리지 실측
 mypy src/                     # 타입 검사
 python scripts/check_router_schema_separation.py             # 라우터 규칙(CI가 켠 규칙 = 구현된 전부)
 python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
+python scripts/gen_source_enum.py                            # 생성 Enum 재생성
+python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
 python scripts/check_external_refs.py                        # 저장소 밖 참조(보류 중)
 python scripts/check_layer_imports.py                        # 레이어 import 방향(보류 중)
 ```
@@ -133,7 +135,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
-| 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 인라인 pydantic 모델 / 핸들러 안 응답 모델 생성 / 인라인 `responses=` 문서화 / `raise HTTPException` |
+| 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 인라인 pydantic 모델 / 핸들러 안 응답 모델 생성 / 인라인 `responses=` 문서화 / `raise HTTPException` / 타입 없는 반환·`response_model=` 누락 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 스프레드시트 문서, 회차 번호가 붙은 인터뷰 참조 |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(각 모듈 docstring의 규칙표가 단일 출처) |
 
@@ -157,5 +159,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 아니라 명령의 출력이 항상 최신 사실이다.
 
 라우터 규칙(`response_construction`·`responses_doc`)은 여기 있었으나, 라우터 5개를
-presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤 `DEFAULT_RULES`에 추가해 켰다 — 이제
-`scripts/checks/router_rules.py`가 구현한 규칙 4종 전부가 CI와 pre-commit에서 돈다.
+presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤 `DEFAULT_RULES`에 추가해 켰다.
+`typed_response`(타입 없는 반환/`response_model=` 누락 금지)도 같은 순서를 밟았다 — 마지막 위반이던
+`GET /raw/{source}/{native_id}`의 `-> dict`에 판별 유니온 응답 모델을 만들어준 뒤 켰다. 이제
+`scripts/checks/router_rules.py`가 구현한 규칙 5종 전부가 CI와 pre-commit에서 돈다.

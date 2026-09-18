@@ -3,6 +3,15 @@
 > 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
 > 도구는 대응 문서를 본다.
 
+## 2026-09-18 — v1.1 `typed_response` 규칙과 raw 응답 모델 드리프트 훅 연결
+
+라우터 규칙이 4종에서 5종이 됐다 — `typed_response`(반환 애너테이션 없음 / 타입 없는 `dict`·`Any`
+반환 / `response_model=` 누락 금지). 앞선 두 규칙과 같은 순서를 밟았다: 마지막 위반이던
+`GET /raw/{source}/{native_id}`의 `-> dict`를 판별 유니온 응답 모델로 바꿔 위반을 0으로 만든 뒤
+`DEFAULT_RULES`에 넣었다. pre-commit에는 생성물 드리프트 훅 `raw-item-schemas-drift`를 추가해,
+소스별 raw dataclass를 고치고 `scripts/gen_raw_item_schemas.py` 재생성을 잊은 채 커밋하는 것을
+막는다(같은 누락은 CI에서도 `tests/unit/test_generated_raw_item_schemas.py`가 잡는다).
+
 ## 2026-09-18 — v1.0 라우터 규칙 2종을 CI에 연결, 문서 헤더를 버전 규격으로 정리
 
 "보류 중인 검사" 표의 첫 줄(라우터 `response_construction`·`responses_doc`, 위반 11건)을 없앴다 —
