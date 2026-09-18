@@ -21,6 +21,27 @@ class RawItemNotFoundError(NotFoundError):
         super().__init__(f"raw item not found: {native_id}")
 
 
+class RawItemVersionNotFoundError(NotFoundError):
+    """`native_id` 자체는 존재하지만, 요청한 `version`이 그 항목의 버전 이력에 없을 때(예: 롤백
+    대상 버전 번호를 잘못 지정). `RawItemNotFoundError`("항목 자체가 없음")와 메시지를 구분한다.
+
+    복원 전에는(git history: b38f9af 이전 commit 16ffd2c) `restore_raw_item_version` 라우터가
+    `RawItemNotFoundError` 하나로 두 경우("항목이 아예 없음" / "항목은 있지만 그 버전이 없음")를
+    뭉뚱그리면서도, 라우터 자체 `HTTPException`에 "raw item or version not found"라는 문구를 따로
+    달아 "둘 중 하나"임을 최소한으로나마 알렸다. AppError 중앙화 이후 라우터가 더 이상
+    `try/except`로 메시지를 손보지 않게 되면서 이 구분이 `RawItemNotFoundError`의 고정 메시지("raw
+    item not found: {native_id}")에 묻혀 사라졌다 — 이 클래스를 새로 만들어 예외 자체에서 다시
+    구분한다(리뷰 지적사항)."""
+
+    def __init__(self, native_id: str, version: int):
+        self.native_id = native_id
+        self.version = version
+        super().__init__(
+            f"raw item version not found: {native_id} v{version}",
+            details={"native_id": native_id, "version": version},
+        )
+
+
 class RawService:
     def __init__(self, repository: RawRepository):
         self._repository = repository
@@ -57,8 +78,22 @@ class RawService:
         return [{k: v for k, v in doc.items() if k != "_id"} for doc in versions]
 
     def restore_version(self, native_id: str, version: int) -> None:
-        """`native_id`를 과거 `version`으로 되돌린다(REQ-F-028 롤백). 존재하지 않는 native_id/version
-        조합이면 RawItemNotFoundError — 라우터가 404로 변환한다."""
+        """`native_id`를 과거 `version`으로 되돌린다(REQ-F-028 롤백). 두 가지 404 원인을 구분한다:
+        `native_id` 자체가 없으면 RawItemNotFoundError, `native_id`는 있지만 `version`이 그 항목의
+        버전 이력에 없으면 RawItemVersionNotFoundError — 중앙 핸들러가 둘 다 404 Problem Details로
+        변환하지만 `detail`/`code`가 달라 클라이언트가 원인을 구분할 수 있다(리뷰 지적사항: 이
+        구분이 라우터 중심 시절에는 존재했다가 AppError 중앙화 과정에서 한 메시지로 뭉개졌었다).
+
+        존재 확인을 먼저 하는 2단계 방식이라 `restore_version()` 자체의 원자적 조건부 갱신
+        (`RawRepository.restore_version()`의 낙관적 잠금)과 사이에 미세한 시간차가 있을 수 있지만
+        (그 사이 다른 프로세스가 지워버리는 등), 이 API는 사람이 관리자 화면에서 드물게 트리거하는
+        액션이라(모듈 docstring 참고) 그 정도 경합은 무시 가능한 수준이다 — 그런 극단적 경합이
+        실제로 발생하면 최종 `restore_version()` 호출이 False를 반환해 여전히 RawItemNotFoundError로
+        안전하게 처리된다."""
+        if self._repository.find_by_native_id(native_id) is None:
+            raise RawItemNotFoundError(native_id)
+        if not self._repository.has_version(native_id, version):
+            raise RawItemVersionNotFoundError(native_id, version)
         restored = self._repository.restore_version(native_id, version)
         if not restored:
             raise RawItemNotFoundError(native_id)

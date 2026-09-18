@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, status
 
 from src.api.deps import get_raw_service
-from src.api.schemas.errors import ErrorDetail
+from src.api.schemas.errors import ProblemDetail
 from src.api.schemas.raw import RawListResponse, RawVersionListResponse
 from src.api.services.raw_service import RawService
 from src.common.generated.raw_source_enum import RawSource
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/raw", tags=["raw"])
 # 타입 애너테이션 명시 필수 — src/api/routers/activities.py의 _NOT_FOUND_RESPONSE와 동일한 이유.
 _NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_404_NOT_FOUND: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "native_id에 해당하는 원본 항목이 raw_<source> 컬렉션에 없음",
     }
 }

@@ -653,7 +653,7 @@ REQ-F-015의 것을 그대로 재사용한다(`_apply_keyword_clause()`가 `_fin
 
 404 처리도 기존 `ActivityNotFoundError` → `HTTPException(404)` 경로(REQ-F-000대 초기 구현)를
 그대로 재사용한다 — 새 예외 타입을 만들지 않았다. `GET /activities/search`의 잘못된 `cursor`도
-같은 표준 오류 바디(`ErrorDetail`, `{"detail": "..."}`)로 400을 반환한다
+같은 표준 오류 바디(`ProblemDetail`, `{"detail": "..."}`)로 400을 반환한다
 (`ActivityService.InvalidCursorError` → 라우터가 400으로 변환, 기존 도메인 예외 → HTTP 매핑
 패턴 그대로).
 

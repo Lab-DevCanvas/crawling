@@ -149,7 +149,7 @@ def test_search_invalid_cursor_returns_400_with_standard_error_shape(client):
     res = client.get("/activities/search", params={"cursor": "not-a-valid-object-id"})
 
     assert res.status_code == 400
-    assert "detail" in res.json()  # ErrorDetail 표준 형태
+    assert "detail" in res.json()  # ProblemDetail 표준 형태
 
 
 # ── 상세 API — 정규화값·출처·갱신시각·근거 ─────────────────────────────────

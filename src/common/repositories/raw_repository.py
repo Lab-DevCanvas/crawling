@@ -191,6 +191,15 @@ class RawRepository:
         `find_by_native_id()`로 별도 조회, `list_raw_items`/`get_raw_item`와 동일한 원칙)."""
         return self.find_versions_by_native_id(native_id)
 
+    def has_version(self, native_id: str, version: int) -> bool:
+        """`native_id`의 과거 버전 이력(`raw_<source>_versions`)에 `version`이 존재하는지 확인한다
+        (현재 최신 버전은 이 컬렉션에 없으므로 대상에 포함되지 않음 — `restore_version()`이 되돌릴
+        수 있는 대상과 동일한 범위). `RawService.restore_version()`이 "native_id 자체가 없음"과
+        "native_id는 있지만 그 version이 없음"을 구분해 서로 다른 404 메시지를 내려주기 위해
+        추가했다(REQ-F-028 롤백 API 에러 메시지 정확도 개선, logs/error-handling-and-logging.md
+        참고)."""
+        return self._versions_collection.find_one({"source_native_id": native_id, "version": version}) is not None
+
     def restore_version(self, native_id: str, version: int) -> bool:
         """`native_id`를 과거 `version`의 내용으로 되돌린다(REQ-F-028 롤백).
 

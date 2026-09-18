@@ -87,6 +87,9 @@ def test_trigger_duplicate_source_returns_409(client, monkeypatch):
 
     res = client.post("/crawl-jobs", json={"source": "linkareer"})
     assert res.status_code == 409
+    # 리뷰 지적사항: AppError 중앙화 과정에서 빠졌던 실행 가능한 안내("완료 후 다시 시도하라")를
+    # 예외 자체의 detail에 복원했다(git history: commit 9069544의 원래 HTTPException.detail 문구).
+    assert "완료 후 다시 시도하라" in res.json()["detail"]
 
 
 def test_get_missing_job_returns_404(client):

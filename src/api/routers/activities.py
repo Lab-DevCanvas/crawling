@@ -24,26 +24,26 @@ from src.api.schemas.activity import (
     ActivityRead,
     ActivitySearchResponse,
 )
-from src.api.schemas.errors import ErrorDetail
+from src.api.schemas.errors import ProblemDetail
 from src.api.services.activity_service import ActivityService
 
 _INVALID_CURSOR_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_400_BAD_REQUEST: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "cursor가 유효한 문서 식별자 형식이 아님",
     }
 }
 
 _NOT_MERGED_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_409_CONFLICT: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "activity_id 문서가 다른 문서에 흡수된 상태가 아님(원복할 대상이 없음)",
     }
 }
 
 _INVALID_PUBLISH_STATUS_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_400_BAD_REQUEST: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "publish_status가 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나가 아님",
     }
 }
@@ -52,7 +52,7 @@ _INVALID_PUBLISH_STATUS_RESPONSE: dict[int | str, dict[str, Any]] = {
 # APIRouter.get/delete의 responses= 파라미터 타입(dict[int | str, dict[str, Any]])과 안 맞는다.
 _NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     status.HTTP_404_NOT_FOUND: {
-        "model": ErrorDetail,
+        "model": ProblemDetail,
         "description": "activity_id에 해당하는 문서가 common_activities 컬렉션에 없음",
     }
 }
