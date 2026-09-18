@@ -3,6 +3,18 @@
 > 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
 > 도구는 대응 문서를 본다.
 
+## 2026-09-18 — v1.0 라우터 규칙 2종을 CI에 연결, 문서 헤더를 버전 규격으로 정리
+
+"보류 중인 검사" 표의 첫 줄(라우터 `response_construction`·`responses_doc`, 위반 11건)을 없앴다 —
+라우터 5개를 presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤(`logs/layer-responsibilities.md`
+같은 날짜 절 참고) `scripts/checks/router_rules.py`의 `DEFAULT_RULES`에 두 규칙을 추가했다. 이제
+구현된 규칙 4종 전부가 CI `test` 잡과 pre-commit 훅에서 돈다 — pre-commit 훅 이름도 실제 검사
+범위에 맞게 고쳤다. 남은 보류 검사(저장소 밖 참조, 레이어 import 방향, `ruff format --check`,
+`E501`, `B904`)는 그대로다.
+
+문서 머리말도 다른 표준 문서와 같은 `버전 · 최종 갱신` + `역할/범위` 두 줄 규격으로 맞추고, 이
+문서에 처음으로 버전 `1.0`을 부여했다(서술 내용은 동일 — `docs/README.md`의 문서 작성 규칙 4).
+
 ## 2026-09-18 — 문서 신설: CI/CD·자동 검사 목차를 한곳으로
 
 그전까지 CI 서술이 세 문서에 흩어져 있었다 — `docs/testing.md`가 `ci.yml`을, `docs/sdk.md`가

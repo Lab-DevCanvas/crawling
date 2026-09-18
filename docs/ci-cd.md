@@ -1,13 +1,12 @@
 # CI/CD · 자동 검사 도구
 
-> **이 문서의 역할/범위**: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지,
-> 그리고 같은 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지
-> 설정)을 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
+> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
+> 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
+> 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
 > **규칙 자체**는 여기서 정의하지 않는다 — 규칙 본문은 [`layer-responsibilities.md`](./layer-responsibilities.md),
 > [`coding-standards.md`](./coding-standards.md), [`testing.md`](./testing.md)에 있고 이 문서는
 > "그것을 무엇이 언제 검사하는가"만 다룬다.
->
-> **최종 갱신**: 2026-09-18
 
 ## 워크플로 4개
 
@@ -27,7 +26,7 @@
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 남은 `print` |
 | 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/` | 타입이 붙은 코드끼리의 실제 불일치 |
-| 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것 |
+| 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 4종 전부) |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
@@ -118,8 +117,8 @@ ruff format <파일>            # 포매팅(저장소 전체 일괄 적용은 �
 pytest                        # 테스트(설정은 pyproject.toml의 [tool.pytest.ini_options])
 pytest --cov=src --cov-report=term-missing   # 커버리지 실측
 mypy src/                     # 타입 검사
-python scripts/check_router_schema_separation.py             # CI가 켠 라우터 규칙
-python scripts/check_router_schema_separation.py --all-rules # 보류 중인 규칙까지 전부
+python scripts/check_router_schema_separation.py             # 라우터 규칙(CI가 켠 규칙 = 구현된 전부)
+python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
 python scripts/check_external_refs.py                        # 저장소 밖 참조(보류 중)
 python scripts/check_layer_imports.py                        # 레이어 import 방향(보류 중)
 ```
@@ -148,7 +147,6 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 
 | 검사 | 현재 위반 | 켜는 방법 |
 |---|---|---|
-| 라우터 `response_construction`·`responses_doc` | 11건(`raw.py`, `source_configs.py`, `crawl_jobs.py`, `dashboard.py`, `metrics.py`) | `scripts/checks/router_rules.py`의 `DEFAULT_RULES`에 규칙 이름을 추가한다(그러면 CI와 pre-commit이 함께 켜진다) |
 | 저장소 밖 참조 | 427건 | `ci.yml`의 `test` 잡에 `python scripts/check_external_refs.py` 스텝을 추가한다 |
 | 레이어 import 방향 | 10건(`src/api/services/crawl_job_service.py`, `src/core/services/` 3개 파일) | `ci.yml`의 `test` 잡에 `python scripts/check_layer_imports.py` 스텝을 추가한다 |
 | `ruff format --check` | 86개 파일 | `ci.yml`의 lint 스텝 뒤에 `ruff format --check .`를 추가한다. 켜기 전에 `ruff format .`로 한 번 일괄 포매팅하는 커밋이 필요하다 |
@@ -157,3 +155,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 
 위반 개수를 지금 다시 세려면 위 "직접 실행"의 각 명령을 그대로 돌리면 된다 — 이 표의 숫자가
 아니라 명령의 출력이 항상 최신 사실이다.
+
+라우터 규칙(`response_construction`·`responses_doc`)은 여기 있었으나, 라우터 5개를
+presenter/responses 모듈로 옮겨 위반을 0으로 만든 뒤 `DEFAULT_RULES`에 추가해 켰다 — 이제
+`scripts/checks/router_rules.py`가 구현한 규칙 4종 전부가 CI와 pre-commit에서 돈다.
