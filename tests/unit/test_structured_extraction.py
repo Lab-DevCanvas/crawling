@@ -1,5 +1,5 @@
 """
-REQ-F-008(AI 구조화 필드 추출, src/core/services/structured_extraction.py) 테스트 —
+AI 구조화 필드 추출(src/core/services/structured_extraction.py) 테스트 —
 해피/엣지 케이스. ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 
@@ -74,8 +74,8 @@ def test_happy_path_returns_fully_populated_extraction_result():
     assert result.application is not None and result.application.deadline == "2026-12-31"
     assert result.eligibility_description == "만 12세 이하 아동을 둔 가정"
     assert len(result.benefits) == 1 and result.benefits[0].type == "돌봄 지원"
-    assert result.benefits[0].amount_krw == 200_000  # "월 20만원"에서 REQ-F-009가 뽑은 값
-    assert result.regions == ["NATIONWIDE"]  # REQ-F-009가 "전국"을 표준 코드로 정규화
+    assert result.benefits[0].amount_krw == 200_000  # "월 20만원"에서 normalization.py가 뽑은 값
+    assert result.regions == ["NATIONWIDE"]  # normalization.py가 "전국"을 표준 코드로 정규화
     assert result.tags == ["아동", "돌봄"]
     assert result.status == "OPEN"
     assert result.confidence == 0.92  # 근거가 전부 있으므로 모델이 보고한 값 그대로

@@ -1,5 +1,5 @@
 """
-REQ-F-009(값 정규화 확장, src/core/services/normalization.py) 테스트 — 해피/엣지 케이스.
+값 정규화(src/core/services/normalization.py) 테스트 — 해피/엣지 케이스.
 """
 
 from src.core.services.normalization import normalize_regions, parse_krw_amount

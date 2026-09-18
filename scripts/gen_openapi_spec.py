@@ -8,7 +8,7 @@ FastAPI 앱의 OpenAPI 스펙을 `openapi.json`(저장소 루트)에 재생성�
 기본 제공하므로 이 스크립트와 무관하다 — 이 파일은 "저장소에 커밋해두고 드리프트를 감지하는 용도"다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/gen_openapi_spec.py
 
 라우터/요청/응답 스키마를 바꿨다면 커밋 전에 반드시 이 스크립트를 다시 실행해 `openapi.json`을

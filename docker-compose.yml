@@ -4,7 +4,7 @@
 # (docs/docker.md "이 파일의 범위" 참고).
 #
 # 실행:
-#   cd Project/crawling
+#   cd <저장소 루트>
 #   docker compose up --build
 #   → http://localhost:8000/docs
 

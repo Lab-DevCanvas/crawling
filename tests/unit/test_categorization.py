@@ -1,5 +1,5 @@
 """
-REQ-F-010(카테고리화, src/core/services/categorization.py) 테스트 — 해피/엣지 케이스.
+카테고리 재분류(src/core/services/categorization.py) 테스트 — 해피/엣지 케이스.
 ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
 """
 

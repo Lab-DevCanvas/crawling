@@ -7,7 +7,7 @@
 스크립트는 항상 "커밋된 스펙 파일 기준"으로 문서를 만드는 역할만 한다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/gen_openapi_spec.py   # openapi.json을 먼저 최신화
     python scripts/gen_api_docs.py       # 그 파일로부터 docs/api-reference.md 재생성
 

@@ -1,8 +1,8 @@
 """
-REQ-IF-001(기회 검색·상세 API) 계약 테스트.
+기회 검색·상세 API(`GET /activities/search`, `GET /activities/{id}`) 계약 테스트.
 
 역할/범위: `GET /activities/search`(신규 커서 검색 API)와 `GET /activities/{activity_id}`(기존
-상세 API, REQ-IF-001이 요구하는 정규화값+출처+갱신시각+근거를 이미 만족하는지)를 검증한다.
+상세 API가 정규화값+출처+갱신시각+근거를 함께 내려주는지)를 검증한다.
 완료조건 두 가지를 그대로 테스트로 옮긴다:
   1) API 명세 기반 계약 테스트 — 응답 모양(스키마)이 기대한 필드를 갖는지.
   2) 페이지 이동 중 동일 ID 중복·누락이 없다 — 순회 도중 삽입/삭제가 있어도 커서 순회 결과의
@@ -116,7 +116,7 @@ def test_search_by_deadline_range(client):
 
 
 def test_search_by_eligibility_field_filters_structured_condition_type(client, fake_db):
-    """eligibility 필터는 판정(REQ-F-017~019)이 아니라 "이 필드 유형의 구조화 조건이 있는지"만
+    """eligibility 필터는 사용자 프로필 대조 판정이 아니라 "이 필드 유형의 구조화 조건이 있는지"만
     본다 — 실제 나이/지역 값을 평가하지 않는다."""
     with_age_rule = client.put("/activities", json=_activity(source_native_id="1")).json()
     fake_db["common_activities"].update_one(
@@ -176,7 +176,7 @@ def test_detail_endpoint_returns_source_last_seen_and_evidence(client, fake_db):
     assert body["detail_url"] == SAMPLE_ACTIVITY["detail_url"]
     # 갱신 시각
     assert "last_seen_at" in body and body["last_seen_at"] is not None
-    # 근거(evidence) — REQ-F-008 추출 필드에 이미 포함돼 있다
+    # 근거(evidence) — 구조화 추출 필드에 이미 포함돼 있다
     assert body["organization"]["evidence"] == "주관: OO재단"
     assert body["application"]["evidence"] == "지원 기간: 2026-09-01~12-31"
 

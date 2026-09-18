@@ -1,6 +1,6 @@
 """
-RefinementAIClient(src/core/services/ai_client.py) 테스트 — REQ-SE-002(프롬프트 인젝션
-방어)와 REQ-F-008 등이 공유하는 공통 래퍼. 실제 Claude API 없이 anthropic 클라이언트를 모킹해
+RefinementAIClient(src/core/services/ai_client.py) 테스트 — 정제 모듈 전체가 공유하는 AI 호출
+공통 래퍼이자 프롬프트 인젝션 방어 지점. 실제 AI 호출 없이 anthropic 클라이언트를 모킹해
 검증한다(ANTHROPIC_API_KEY가 아직 발급 전이라도 이 테스트만으로 코드 정확성을 검증할 수 있어야
 한다는 것이 이번 라운드 PM 지시).
 """
@@ -48,7 +48,7 @@ def test_extract_structured_returns_tool_use_input_on_happy_path():
 
 
 def test_forces_tool_choice_and_wraps_document_in_untrusted_delimiters():
-    """REQ-SE-002 방어 1·2번이 실제로 API 호출 인자에 반영되는지 확인 — tool_choice로 스키마를
+    """프롬프트 인젝션 방어 1·2번이 실제로 API 호출 인자에 반영되는지 확인 — tool_choice로 스키마를
     강제하고, 원문은 항상 델리미터로 감싸 system 프롬프트와 분리한다."""
     response = _fake_tool_use_response(tool_input={"title": "안전"})
     client, fake_anthropic_client = _client_with_fake_anthropic(response)

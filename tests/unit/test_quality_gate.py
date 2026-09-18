@@ -1,5 +1,5 @@
 """
-evaluate_quality()(src/core/services/quality_gate.py) 최소 단위 테스트 — REQ-F-014 품질 게이트의
+evaluate_quality()(src/core/services/quality_gate.py) 최소 단위 테스트 — 품질 게이트의
 해피/엣지 케이스(no_text 우선순위, confidence=None 처리, 임계값 경계값)를 다룬다.
 """
 
@@ -7,7 +7,7 @@ from src.core.services.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED, e
 
 
 def test_no_text_is_review_required_regardless_of_confidence():
-    """정제할 원문 텍스트 자체가 없으면(REQ-F-008 skipped_reason="no_text") confidence 값과
+    """정제할 원문 텍스트 자체가 없으면(구조화 추출의 skipped_reason="no_text") confidence 값과
     무관하게 REVIEW_REQUIRED다."""
     result = evaluate_quality(confidence=None, threshold=0.75, no_text=True)
 
@@ -17,7 +17,7 @@ def test_no_text_is_review_required_regardless_of_confidence():
 
 def test_confidence_none_without_no_text_is_published():
     """아직 정제 자체를 한 번도 안 한 문서(confidence=None, no_text=False)는 PUBLISHED —
-    "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 PM 인터뷰 결정(#7~#9)."""
+    "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 품질 게이트의 기본 원칙."""
     result = evaluate_quality(confidence=None, threshold=0.75, no_text=False)
 
     assert result.publish_status == PUBLISHED
@@ -58,7 +58,7 @@ def test_published_result_never_carries_quality_issues():
 
 def test_hidden_is_not_automatically_assigned():
     """HIDDEN은 이번 라운드에서 evaluate_quality()가 자동으로 매기지 않는다 — 관리자 수동 지정용
-    (REQ-F-027 몫). 어떤 입력을 줘도 HIDDEN이 나오면 안 된다."""
+    (PATCH /activities/{activity_id}/publish-status 몫). 어떤 입력을 줘도 HIDDEN이 나오면 안 된다."""
     for confidence in (None, 0.0, 0.5, 0.75, 1.0):
         for no_text in (True, False):
             result = evaluate_quality(confidence=confidence, threshold=0.75, no_text=no_text)

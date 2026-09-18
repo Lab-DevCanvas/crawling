@@ -119,8 +119,8 @@ def test_happy_path_applies_refinement_and_category_to_matching_document(db):
 
 
 def test_category_classification_failures_are_tracked_independently_of_extraction(db):
-    """통합 검증에서 발견한 회귀 — REQ-F-008(구조화 추출)은 실패 사유가 4종 카운터로 상세히
-    추적되는데, REQ-F-010(카테고리 분류)은 실패해도 "categorized에 안 들어감"으로만 나타나고
+    """통합 검증에서 발견한 회귀 — 구조화 추출은 실패 사유가 4종 카운터로 상세히
+    추적되는데, 카테고리 분류는 실패해도 "categorized에 안 들어감"으로만 나타나고
     사유별 집계가 없었다. 구조화 추출은 성공하고 카테고리 분류만 API 에러로 실패하는 경우를
     재현해 각 실패 사유가 독립적으로 정확히 집계되는지 확인한다."""
     _seed_bokjiro_activity(db, service_id="1")
@@ -143,7 +143,7 @@ def test_category_classification_failures_are_tracked_independently_of_extractio
 
 
 def test_eligibility_description_is_structured_and_applied_in_the_same_pass(db):
-    """REQ-F-011 — REQ-F-008이 뽑은 eligibility_description을 같은 배치에서 바로 구조화해
+    """구조화 추출이 뽑은 eligibility_description을 같은 배치에서 바로 규칙 트리로 구조화해
     eligibility_rule에 반영해야 한다."""
     _seed_bokjiro_activity(db, service_id="1")
     client = _client_with_fixed_responses(
@@ -162,7 +162,7 @@ def test_eligibility_description_is_structured_and_applied_in_the_same_pass(db):
 
 
 def test_no_eligibility_description_means_eligibility_rule_not_touched(db):
-    """eligibility_description이 없으면(REQ-F-008이 못 찾음) 구조화 자체를 시도하지 않고,
+    """eligibility_description이 없으면(구조화 추출이 못 찾음) 자격 구조화를 시도하지 않고,
     eligibility_structured 카운트도 늘지 않아야 한다(불필요한 AI 호출 방지)."""
     _seed_bokjiro_activity(db, service_id="1")
     client = _client_with_fixed_responses(extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY)
@@ -282,7 +282,7 @@ def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
 
 
 def test_duplicate_activities_across_sources_are_merged_after_extraction_phase(db):
-    """REQ-F-012 — 서로 다른 소스에 같은 제목으로 올라온 활동은 정제 루프가 끝난 뒤 자동으로
+    """서로 다른 소스에 같은 제목으로 올라온 활동은 정제 루프가 끝난 뒤 자동으로
     병합돼야 한다."""
     _seed_bokjiro_activity(db, service_id="1", title="2026 청년 창업 지원")
     _seed_allcon_activity(db, contest_id="9", title="2026 청년 창업 지원")
@@ -302,7 +302,7 @@ def test_duplicate_activities_across_sources_are_merged_after_extraction_phase(d
 
 
 def test_dedup_phase_ignores_sources_filter_and_still_compares_across_all_sources(db):
-    """`sources`로 정제 루프를 특정 소스로 좁혀도, 병합 판단(REQ-F-012)은 항상 전체 문서를
+    """`sources`로 정제 루프를 특정 소스로 좁혀도, 교차 출처 병합 판단은 항상 전체 문서를
     대상으로 해야 한다 — 안 그러면 sources=["bokjiro"]처럼 좁혀 돌릴 때 다른 소스와의 중복을
     영영 못 찾는다."""
     _seed_bokjiro_activity(db, service_id="1", title="2026 청년 창업 지원")
@@ -325,7 +325,7 @@ def test_no_merge_below_similarity_threshold(db):
     assert summary.merged == 0
 
 
-# ── REQ-F-013(버전/변경 관리) ─────────────────────────────────────────────
+# ── 버전/변경 관리(재추출 생략과 버전 증가) ───────────────────────────────
 
 
 def test_second_run_with_unchanged_raw_skips_ai_calls_entirely(db):
@@ -504,7 +504,7 @@ def test_empty_database_returns_zeroed_summary(db):
     client.extract_structured.assert_not_called()
 
 
-# ── REQ-F-014(품질 게이트) 통합 ──────────────────────────────────────────
+# ── 품질 게이트 통합 ─────────────────────────────────────────────────────
 
 
 def test_successful_extraction_with_high_confidence_is_published(db):
@@ -551,7 +551,7 @@ def test_no_text_extraction_is_review_required(db):
 
 def test_retryable_extraction_failure_leaves_publish_status_untouched(db):
     """parse_error/api_error(재시도 가능한 일시적 실패)일 때는 품질 판단 자체를 하지 않고 기존
-    publish_status를 그대로 둬야 한다 — REQ-F-013의 "재시도 가능한 실패는 판단을 보류한다" 원칙과
+    publish_status를 그대로 둬야 한다 — "재시도 가능한 실패는 판단을 보류한다" 원칙과
     동일하게 적용."""
     _seed_bokjiro_activity(db, service_id="1")
     client = MagicMock()

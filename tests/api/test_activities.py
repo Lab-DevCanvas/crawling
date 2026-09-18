@@ -116,7 +116,7 @@ def test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id(clie
 
 
 def test_merged_activity_is_hidden_by_default_and_shown_with_include_merged(client, fake_db):
-    """REQ-F-012 — 기본 GET /activities는 다른 문서에 흡수된 복제본을 숨기고,
+    """기본 GET /activities는 다른 문서에 흡수된(merged_into가 채워진) 복제본을 숨기고,
     include_merged=true일 때만 보여준다."""
     client.put("/activities", json=SAMPLE_ACTIVITY)
     duplicate = {**SAMPLE_ACTIVITY, "source": "campuspick", "source_native_id": "999"}
@@ -172,7 +172,7 @@ def test_unmerge_endpoint_returns_404_when_activity_id_not_found(client):
     assert res.status_code == 404
 
 
-# ── REQ-F-014(품질 게이트, publish_status) ──────────────────────────────
+# ── 품질 게이트(publish_status) ─────────────────────────────────────────
 
 
 def test_upsert_defaults_publish_status_to_published(client):
@@ -183,7 +183,7 @@ def test_upsert_defaults_publish_status_to_published(client):
 
 
 def test_review_required_activity_is_hidden_by_default_and_shown_with_include_unpublished(client, fake_db):
-    """REQ-F-014 — 기본 GET /activities는 REVIEW_REQUIRED로 표시된 문서를 숨기고,
+    """기본 GET /activities는 REVIEW_REQUIRED로 표시된 문서를 숨기고,
     include_unpublished=true일 때만 보여준다(동작 변경: 정제 배치 실행 후 노출 건수가 줄어들 수
     있음, docs에 명시)."""
     client.put("/activities", json=SAMPLE_ACTIVITY)
@@ -202,7 +202,7 @@ def test_review_required_activity_is_hidden_by_default_and_shown_with_include_un
 
 
 def test_legacy_document_missing_publish_status_field_is_visible_by_default(client, fake_db):
-    """publish_status 필드 자체가 없는 레거시 문서(이 필드가 추가되기 전에 저장됐거나 REQ-F-008
+    """publish_status 필드 자체가 없는 레거시 문서(이 필드가 추가되기 전에 저장됐거나 정제
     정제 배치를 아직 한 번도 안 거친 문서)는 기본 GET /activities에서도 숨겨지면 안 된다 — "정보가
     없다"를 "품질이 나쁘다"로 취급하지 않는다는 원칙."""
     legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
@@ -215,7 +215,7 @@ def test_legacy_document_missing_publish_status_field_is_visible_by_default(clie
     assert res.json()["items"][0]["publish_status"] == "PUBLISHED"
 
 
-# ── REQ-F-027(관리자 품질 검토 화면) ────────────────────────────────────
+# ── 관리자 품질 검토 경로(review-queue / publish-status) ─────────────────
 
 
 def test_review_queue_returns_only_review_required_activities(client, fake_db):

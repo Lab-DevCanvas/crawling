@@ -15,7 +15,7 @@
      있는지 보고"만 한다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/verify_deployment.py
 필요 환경변수: API_BASE_URL(기본 http://34.59.75.165:8000), MONGODB_URI(항목 2/3/4에 필요)
 """

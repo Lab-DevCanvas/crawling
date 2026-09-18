@@ -1,6 +1,6 @@
 """
 `/dashboard/sources` 운영 대시보드 API 최소 테스트 — mongomock + TestClient로 라우터~서비스~
-레포지토리 전 계층을 검증한다(REQ-F-026: "소스별 상태를 한눈에 보는 운영 대시보드").
+레포지토리 전 계층을 검증한다(소스별 상태를 한눈에 보는 운영 대시보드).
 """
 
 from src.collectors.registry import SOURCE_REGISTRY

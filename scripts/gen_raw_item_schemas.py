@@ -3,7 +3,7 @@
 (`src/core/types/persistence/raw/<source>.py`)에서 재생성한다.
 
 실행법:
-    cd Project/crawling
+    cd <저장소 루트>
     python scripts/gen_raw_item_schemas.py
 
 왜 코드젠인가: `GET /raw/{source}/{native_id}` 응답은 소스마다 필드가 다르다. 그렇다고 API 응답을
