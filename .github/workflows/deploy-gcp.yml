@@ -46,4 +46,4 @@ jobs:
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           DATA_GO_KR_SERVICE_KEY_DECODING: ${{ secrets.DATA_GO_KR_SERVICE_KEY_DECODING }}
           YOUTHCENTER_API_KEY: ${{ secrets.YOUTHCENTER_API_KEY }}
-        run: ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
+        run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
