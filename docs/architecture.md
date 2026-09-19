@@ -1,6 +1,6 @@
 # 아키텍처 — `core/ports/` 의존성 역전 패턴
 
-> 버전: 1.1 · 최종 갱신: 2026-09-19
+> 버전: 1.2 · 최종 갱신: 2026-09-20
 > 역할/범위: 상위 계층(`src/api/services/*.py`와 `src/core/services/`의 배치 실행기)이
 > `src/infra/`의 구체 구현을 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만
 > 의존하는 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는
@@ -109,9 +109,9 @@ Python은 추상화를 `abc.ABC`(명시적 상속)와 `typing.Protocol`(구조�
 | `DashboardRepositoryPort` | `src/core/ports/dashboard_repository.py` | `DashboardService` |
 | `MetricsRepositoryPort` | `src/core/ports/metrics_repository.py` | `MetricsService` |
 | `CrawlRunnerPort` | `src/core/ports/crawl_runner.py` | `CrawlJobService` |
-| `CrawlStoragePort` | `src/core/ports/crawl_storage.py` | 수집 배치(`core/services/collection/crawl_runner.py`) |
-| `ActivityRefinementRepositoryPort` | `src/core/ports/activity_refinement_repository.py` | 정제 배치(`core/services/refinement_runner.py`) |
-| `RawDocumentReaderPort` | `src/core/ports/raw_document_reader.py` | 정제 배치(`core/services/refinement_runner.py`) |
+| `CrawlStoragePort` | `src/core/ports/crawl_storage.py` | 수집 배치(`src/core/services/collection/crawl_runner.py`) |
+| `ActivityRefinementRepositoryPort` | `src/core/ports/activity_refinement_repository.py` | 정제 배치(`src/core/services/refinement/refinement_runner.py`) |
+| `RawDocumentReaderPort` | `src/core/ports/raw_document_reader.py` | 정제 배치(`src/core/services/refinement/refinement_runner.py`) |
 
 어댑터가 필요한 Port와 아닌 Port가 갈리는 기준도 같다: 구체 repository가 Port의 시그니처를 이미
 만족하면(`ActivityRepository` → `ActivityRepositoryPort`/`ActivityRefinementRepositoryPort`)
