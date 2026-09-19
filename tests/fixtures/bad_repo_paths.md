@@ -12,7 +12,13 @@
 
 버전 고정 근거는 docs/migration.md 참고.
 
+정제 배치는 core/services/refinement_runner.py가 돈다(최상위 폴더를 뗀 표기인데 그런 파일이 없다).
+
 아래 줄들은 위반이 아니다 — 실재하는 경로이거나, 경로가 아닌 표기다.
+
+예외 베이스는 `errors/base.py`다 — 최상위 폴더를 뗐지만 끝이 같은 파일이 저장소에 있다.
+
+응답 타입은 `application/json`이고, 콘솔 로그는 `res/results_2026-01-01.json`에 남는다.
 
 실패 격리는 `src/core/services/collection/crawl_runner.py`의 `run_all()`에 있다.
 

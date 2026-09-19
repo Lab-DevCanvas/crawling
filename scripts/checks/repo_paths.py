@@ -4,11 +4,17 @@ r"""
 역할/범위: `external_refs.py`가 "저장소 밖을 가리키는 참조"를 막는다면, 이 검사기는 그 반대쪽
 실패를 막는다 — 저장소 안을 가리키는 것처럼 보이지만 실은 그 파일이 없는 인용이다. 구조를
 재배치하면 코드는 import 에러로 즉시 드러나지만 문서·주석의 경로 문자열은 조용히 낡아, 문서를
-따라간 사람이 존재하지 않는 파일을 찾게 된다. 검출 대상은 두 가지다.
+따라간 사람이 존재하지 않는 파일을 찾게 된다. 검출 대상은 세 가지다.
 
 - 최상위 폴더명으로 시작하는 경로 표기(예: `src/core/services/collection/crawl_runner.py`) —
   인정하는 최상위 폴더 이름은 손으로 적지 않고 `top_level_dirs()`가 저장소에서 직접 읽는다
 - 마크다운 상대 링크(예: `[제목](./collector-integration.md)`) — 링크가 있는 파일 기준으로 해석한다
+- 최상위 폴더를 **뗀** 경로 표기(예: `core/services/x.py`, `errors/base.py`) — 앞을 생략해도
+  저장소 안의 파일을 가리키는 인용이므로 낡으면 똑같이 사람을 헤매게 한다. 여기서는 루트 기준
+  표기와 달리 "끝이 같은 파일이 저장소에 있는가"로 판정한다(`_matches_tracked_tail()`).
+  저장소에 없는 폴더 이름으로 시작하는 표기(`res/results_2026-01-01.json` 같은 로컬 산출물,
+  `dist/...` 같은 빌드 결과)는 저장소의 내용이 아니므로 판정 대상이 아니다
+  (`tracked_dir_names()`).
 
 **검사 대상에서 빼는 것과 그 이유**:
 
@@ -25,10 +31,11 @@ r"""
 기준으로 적는데(예: `src/client.ts` = `sdk/src/client.ts`), 그것은 판정에서 흡수한다 — 루트에서
 못 찾은 경로는 `SUBPROJECT_ROOTS` 아래에서 한 번 더 찾아본 뒤에 판정한다.
 
-루트 설정 파일(`Dockerfile`, `pyproject.toml`, `.env.example` 등)도 대상이다 — 특히
-`pyproject.toml`의 per-file-ignore는 실제 파일 경로를 적으므로, 그 파일이 옮겨지면 ignore가
-조용히 꺼지는데 이 검사만이 그것을 드러낸다. 순회 규칙(확장자 없는 루트 파일 처리, 커밋되지 않는
-경로 제외)은 `scripts/checks/scope.py`가 소유한다.
+루트 설정 파일(`Dockerfile`, `pyproject.toml`, `.env.example`, `.gitignore`, `.dockerignore` 등)도
+대상이다 — 특히 `pyproject.toml`의 per-file-ignore와 `.gitignore`/`.dockerignore`의 무시 규칙은 실제
+저장소 경로를 적으므로, 그 경로가 옮겨지면 ignore가 조용히 꺼지는데 이 검사만이 그것을 드러낸다.
+순회 규칙(확장자 없는 루트 파일 처리, 커밋되지 않는 경로 제외)은 `scripts/checks/scope.py`가
+소유한다.
 
 CI 연결은 `.github/workflows/ci.yml`과 `.pre-commit-config.yaml`에 있다 — 검사 목록 전체는
 `docs/ci-cd.md` 참고.
@@ -64,6 +71,30 @@ def top_level_dirs(repo_root: Path) -> tuple[str, ...]:
 
 
 @cache
+def tracked_files(repo_root: Path) -> tuple[str, ...]:
+    """저장소에 커밋된 파일 경로 전부 — 최상위 폴더를 뗀 표기를 대조할 때 쓴다."""
+    tracked = subprocess.run(
+        ["git", "ls-files"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return tuple(line for line in tracked.splitlines() if line)
+
+
+@cache
+def tracked_dir_names(repo_root: Path) -> frozenset[str]:
+    """저장소에 실재하는 폴더 이름 전부(깊이 무관) — 최상위 폴더를 뗀 표기의 판정 기준이다.
+
+    `core/services/x.py`처럼 앞을 생략한 표기가 저장소 안 경로인지 아닌지는 첫 조각으로 가른다.
+    `res/results_2026-01-01.json`(collector가 로컬에 남기는 디버그 산출물)이나 `dist/...`(빌드
+    결과)처럼 저장소에 없는 폴더 이름으로 시작하면 저장소의 내용이 아니므로 판정 대상이 아니다.
+    """
+    return frozenset(part for path in tracked_files(repo_root) for part in path.split("/")[:-1])
+
+
+@cache
 def bare_path_pattern(repo_root: Path) -> re.Pattern[str]:
     """`src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기를 찾는 정규식."""
     names = "|".join(re.escape(name) for name in top_level_dirs(repo_root))
@@ -72,6 +103,17 @@ def bare_path_pattern(repo_root: Path) -> re.Pattern[str]:
 
 # 마크다운 상대 링크 `](./x.md)` / `](../x/y.md)` — 앵커(`#...`)는 떼고 본다.
 RELATIVE_LINK = re.compile(r"\]\((\.{1,2}/[^)\s#]+)")
+
+# "파일처럼 보이는데 최상위 폴더로 시작하지 않는 표기"(예: `core/services/x.py`, `errors/base.py`)를
+# 찾는 정규식. 확장자를 요구해 오탐을 막는다 — 슬래시가 들어가는 일반 표기(`application/json` 같은
+# 미디어 타입, `GET /activities` 같은 엔드포인트, `시작/마감` 같은 우리말 대비)에는 파일 확장자가
+# 없다. 앞에 경로 문자가 붙은 경우(`https://…/a/b.json`, `~/app/docker-compose.yml`)는 저장소 밖
+# 주소·경로라 뒤돌아보기로 걸러낸다.
+PATH_SUFFIXES = "py|md|json|ya?ml|toml|ts|mjs|sh|txt|html|xml|css|cfg|ini|example"
+NON_ROOT_PATH = re.compile(
+    r"(?<![\w./\\~-])([A-Za-z_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)+\.(?:" + PATH_SUFFIXES + r"))"
+    r"(?![A-Za-z0-9_/])"
+)
 
 # 실제 경로가 아니라 형식을 보여주는 자리표시자의 표식.
 PLACEHOLDER_MARKERS: tuple[str, ...] = ("<", ">", "{", "}", "*", "YYYY", "MM-DD")
@@ -94,6 +136,8 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "Dockerfile",
     "pyproject.toml",
     ".env.example",
+    ".gitignore",
+    ".dockerignore",
 )
 
 TEXT_SUFFIXES: frozenset[str] = frozenset(
@@ -110,6 +154,8 @@ KNOWN_ABSENT: dict[str, str] = {
     "src/generated/schema.d.ts": "sdk 코드젠 산출물이라 git에 없다",
     "src/generated/endpoints/": "sdk 코드젠 산출물이라 git에 없다",
     "sdk/src/generated/": "sdk 코드젠 산출물이라 git에 없다(저장소 루트 기준 표기)",
+    # 무시 규칙은 "커밋되지 않는 것"의 이름을 적는 것이 목적이라, 그 경로는 clone에 없는 것이 정상이다.
+    ".claude/worktrees/": "커밋되지 않는 에이전트 로컬 산출물이라 clone에는 없다(.gitignore가 그 이름을 적는다)",
     # 문서가 "이 폴더는 두지 않는다"는 결정 자체를 서술하려고 이름을 적는다.
     "src/api/repositories/": "repository를 전부 src/infra/repositories/에 두기로 한 결정을 서술하는 이름",
     # 신규 API 도메인 추가 절차가 보여주는 가상의 `job` 도메인 예시 파일 묶음.
@@ -145,16 +191,31 @@ def _is_placeholder(candidate: str) -> bool:
     return not candidate.isascii()
 
 
-def _candidates(text: str, bare_path: re.Pattern[str]) -> list[tuple[int, str, bool]]:
-    """(줄 번호, 경로 문자열, 상대링크 여부) 목록을 뽑는다."""
-    found: list[tuple[int, str, bool]] = []
+def _matches_tracked_tail(candidate: str, tracked: tuple[str, ...]) -> bool:
+    """최상위 폴더를 뗀 표기(`errors/base.py`)가 실재하는 파일의 꼬리와 일치하는지 본다."""
+    return any(path == candidate or path.endswith("/" + candidate) for path in tracked)
+
+
+def _candidates(
+    text: str, bare_path: re.Pattern[str], top_level: tuple[str, ...], dir_names: frozenset[str]
+) -> list[tuple[int, str, str]]:
+    """(줄 번호, 경로 문자열, 종류) 목록을 뽑는다. 종류는 `bare`/`link`/`non_root` 중 하나다."""
+    found: list[tuple[int, str, str]] = []
     for lineno, line in enumerate(text.splitlines(), start=1):
         if r"\." in line:  # 정규식 패턴 줄 — 경로 문자열로 성립하지 않는다
             continue
         for match in bare_path.finditer(line):
-            found.append((lineno, match.group(0), False))
+            found.append((lineno, match.group(0), "bare"))
         for match in RELATIVE_LINK.finditer(line):
-            found.append((lineno, match.group(1), True))
+            found.append((lineno, match.group(1), "link"))
+        for match in NON_ROOT_PATH.finditer(line):
+            candidate = match.group(1)
+            head = candidate.split("/", 1)[0]
+            if head in top_level:
+                continue  # 루트 기준 표기 — 위의 `bare`가 이미 실재 여부를 본다
+            if head not in dir_names:
+                continue  # 저장소에 없는 폴더 이름으로 시작 — 저장소 안 경로 표기가 아니다
+            found.append((lineno, candidate, "non_root"))
     return found
 
 
@@ -167,11 +228,22 @@ def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[
         return []
 
     violations = []
-    for lineno, raw, is_link in _candidates(text, bare_path_pattern(repo_root)):
+    top_level = top_level_dirs(repo_root)
+    for lineno, raw, kind in _candidates(
+        text, bare_path_pattern(repo_root), top_level, tracked_dir_names(repo_root)
+    ):
         cited = raw.rstrip(".,)'\"`;:")
         if _is_placeholder(cited) or cited in KNOWN_ABSENT:
             continue
-        if is_link:
+        if kind == "non_root":
+            if _matches_tracked_tail(cited, tracked_files(repo_root)):
+                continue
+            violations.append(
+                f"{label}:{lineno}: 저장소 안 경로 `{cited}`와 끝이 같은 파일이 저장소에 없다 — "
+                f"현재 경로로 고치거나(최상위 폴더부터 쓰면 가장 분명하다) 인용을 지울 것"
+            )
+            continue
+        if kind == "link":
             if (path.parent / cited).exists():
                 continue
         elif (repo_root / cited).exists() or any(
