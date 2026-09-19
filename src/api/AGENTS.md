@@ -1,6 +1,6 @@
 # `src/api/` — FastAPI 서버 계층
 
-> 버전: 1.1 · 최종 갱신: 2026-09-19
+> 버전: 1.2 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md), 레이어별 책임의 상세 정의는
 > [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 갖는다.
@@ -30,24 +30,16 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 
 ## 새 엔드포인트를 추가할 때 무엇을 만드는가
 
-기존 `activity` 묶음을 복제해 이름만 바꾸는 것이 표준이다(패턴 통일이 목적이므로 다르게 짜지 않는다).
+만들어야 할 산출물의 전체 목록(필수/조건부)은
+[`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)의 "신규 도메인(예: `job`,
+`government-policy` 전용 API)을 추가할 때" 표가 소유한다 — 여기서 다시 나열하지 않는다. 그 표를
+그대로 따르고, 기존 `activity` 묶음을 복제해 이름만 바꾼다(패턴 통일이 목적이므로 다르게 짜지
+않는다).
 
-| 파일 | 필수 여부 |
-|---|---|
-| `schemas/<domain>.py` — 요청/응답 pydantic 모델 | 필수 |
-| `src/core/ports/<domain>_repository.py` + `src/infra/repositories/<domain>_repository.py` | 필수 |
-| `services/<domain>_service.py` — Port를 주입받는다 | 필수 |
-| `presenters/<domain>_presenter.py` — 문서 → 응답 모델 변환(순수 함수) | 필수 |
-| `routers/<리소스 복수형>.py` — 데코레이터 + 얇은 핸들러 + docstring | 필수 |
-| `deps.py`에 provider 함수 추가 | 필수 |
-| `responses/<라우터명>.py` | 200 외 상태코드를 문서화하는 엔드포인트가 하나라도 있으면 |
-| `params/<라우터명>.py` | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 있으면 |
-| `src/shared/errors/<도메인>.py`에 예외 추가 | 새 실패 상황이 생기면 |
-| `tests/api/test_<리소스>.py`(happy-path 1 + 실패 1) + `tests/unit/test_<domain>_presenter.py` | 필수 |
-
-그리고 **반드시** `python scripts/gen_openapi_spec.py`와 `python scripts/gen_api_docs.py`를 돌려
-생성물을 함께 커밋한다. 새 엔드포인트는 `sdk/scripts/gen-sdk.mjs`의 매핑 등록도 필요하다
-([`docs/sdk.md`](../../docs/sdk.md)).
+이 폴더에서 특히 놓치기 쉬운 한 줄만 여기서도 짚는다 — **새 라우터는 `main.py`의 import 목록과
+`app.include_router(...)`에 반드시 등록한다.** 등록하지 않으면 엔드포인트가 앱에 아예 없고,
+앱에 없으니 `openapi.json`도 그대로라 드리프트 검사가 조용히 통과한다(그 근거와 대처는 위 링크한
+표 바로 아래 경고가 소유한다).
 
 ## 이 폴더에 적용되는 검사
 

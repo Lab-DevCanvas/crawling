@@ -3,6 +3,16 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-20 — v1.7 신규 도메인 산출물 표를 단일 진실로 통합하고 `include_router` 등록을 필수 단계로 추가
+
+- "신규 도메인을 추가할 때" 표가 같은 목록을 가진 `src/api/AGENTS.md` 쪽 표보다 좁아, 그쪽에만
+  있던 항목(`tests/api/...`·`tests/unit/...` 테스트, `src/shared/errors/<domain>.py`, 코드젠 재실행,
+  `sdk/scripts/gen-sdk.mjs` 매핑 등록)을 여기로 합쳤다. `src/api/AGENTS.md`는 이 표로 링크만 한다.
+- 어느 체크리스트에도 없던 `src/api/main.py`의 `app.include_router(...)` 등록을 필수 행으로 넣고,
+  이 한 줄이 자동 검사로 보증되지 않는 이유(라우터를 앱에 붙이지 않으면 `openapi.json`이 그대로라
+  드리프트 검사가 통과한다)를 표 아래 경고로 적었다.
+- 도메인 예시가 `job`으로 고정돼 있던 파일명을 `<domain>`/`<리소스>` 자리표시자로 바꿨다.
+
 ## 2026-09-19 — v1.6 `/crawl-jobs` 절 번호 인용 정정
 
 - `CrawlJobService` 절이 `/crawl-jobs`를 `collector-integration.md` §6이라 인용하던 것을 실제
