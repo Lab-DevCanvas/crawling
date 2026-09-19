@@ -147,7 +147,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
-| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`) |
+| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). `logs/`도 검사 범위다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크)가 실재하는지. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, `sdk/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`) |
 
