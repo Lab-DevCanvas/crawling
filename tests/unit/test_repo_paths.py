@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 from scripts.checks.repo_paths import (
+    DEFAULT_ROOTS,
     KNOWN_ABSENT,
     SELF_EXEMPT,
     check_file,
@@ -133,3 +134,41 @@ def test_path_under_an_unknown_top_level_name_is_not_flagged(tmp_path):
     doc.write_text("로컬 저장 경로는 res/results_2026-01-01.json이다.", encoding="utf-8")
 
     assert check_file(REPO_ROOT, doc) == []
+
+
+def test_typescript_sdk_sources_are_checked():
+    """`sdk/`의 `.ts`/`.mjs`도 경로 인용을 담으므로 검사 대상이다 — 저장소 전체에 위반이 없다."""
+    assert "sdk" in DEFAULT_ROOTS
+    assert check_repo(REPO_ROOT, roots=("sdk",)) == []
+
+
+def test_stale_sdk_relative_path_is_flagged(tmp_path):
+    """`sdk/` 기준 경로는 인정하되, 그 기준으로도 없는 경로는 잡는다."""
+    source = tmp_path / "errors.ts"
+    source.write_text("// 설명은 src/generated/gone.ts에 있다\n", encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, source)
+
+    assert len(violations) == 1, violations
+    assert "src/generated/gone.ts" in violations[0]
+
+
+def test_root_config_files_are_checked():
+    """루트 설정 파일도 실제 경로를 인용한다 — 특히 pyproject.toml의 per-file-ignore."""
+    for root in ("pyproject.toml", "Dockerfile", ".env.example"):
+        assert root in DEFAULT_ROOTS, root
+    assert check_repo(REPO_ROOT, roots=("pyproject.toml", "Dockerfile", ".env.example")) == []
+
+
+def test_stale_per_file_ignore_path_is_flagged(tmp_path):
+    """per-file-ignore가 가리키는 파일이 옮겨지면 ignore가 조용히 꺼진다 — 그것을 잡는다."""
+    config = tmp_path / "pyproject.toml"
+    config.write_text(
+        '[tool.ruff.lint.per-file-ignores]\n"src/core/gone/runner.py" = ["T20"]\n',
+        encoding="utf-8",
+    )
+
+    violations = check_file(REPO_ROOT, config)
+
+    assert len(violations) == 1, violations
+    assert "src/core/gone/runner.py" in violations[0]

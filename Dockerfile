@@ -1,4 +1,4 @@
-# Project/crawling — FastAPI API 서버 이미지.
+# FastAPI API 서버 이미지.
 # 역할/범위: API 서버(src/api)만 실행하는 이미지. collector 일괄 실행(scripts/run_collectors.py)은
 # 같은 이미지로 `docker run <image> python scripts/run_collectors.py`처럼 커맨드만 바꿔 재사용한다
 # (별도 이미지를 만들지 않는다 — 의존성이 동일하므로 이미지 하나로 충분, docs/docker.md 참고).

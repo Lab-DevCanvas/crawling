@@ -3,7 +3,7 @@
  *
  * 역할/범위: 이 파일은 손으로 유지보수하는 "에러 형태" 뼈대만 정의한다(코드젠 대상 아님 — 상태코드
  * 4xx/5xx 그룹은 HTTP 표준으로 고정돼 있어 API가 바뀐다고 이 파일이 바뀔 일이 없다). 각 엔드포인트가
- * "왜" 그 상태코드를 던지는지에 대한 구체적 설명은 `src/generated/endpoints.ts`의 함수별 TSDoc에
+ * "왜" 그 상태코드를 던지는지에 대한 구체적 설명은 `src/generated/endpoints/*.ts`의 함수별 TSDoc에
  * openapi.json의 `responses[].description`이 그대로 코드젠되어 있다 — 이 클래스들은 그 설명을
  * 배포하는 그릇일 뿐이다.
  */
