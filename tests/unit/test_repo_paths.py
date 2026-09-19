@@ -25,15 +25,16 @@ BAD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "bad_repo_paths.md"
 
 
 def test_detects_missing_paths_in_bad_fixture():
-    """픽스처의 "위반" 줄 셋만 정확히 잡아야 한다."""
+    """픽스처의 "위반" 줄 넷만 정확히 잡아야 한다."""
     violations = check_file(REPO_ROOT, BAD_FIXTURE)
 
     messages = " | ".join(violations)
-    assert len(violations) == 3, violations
+    assert len(violations) == 4, violations
     for fragment in (
         "src/core/services/normalize.py",
         "tests/unit/test_run_collectors.py",
         "docs/migration.md",
+        "core/services/refinement_runner.py",
     ):
         assert fragment in messages, (fragment, messages)
 
@@ -124,6 +125,30 @@ def test_missing_path_under_a_real_top_level_dir_is_flagged(tmp_path):
     assert "docs/does-not-exist.md" in violations[0]
 
 
+def test_stale_path_without_the_top_level_folder_is_flagged(tmp_path):
+    """최상위 폴더를 뗀 표기도 인용이다 — 끝이 같은 파일이 저장소에 없으면 잡는다."""
+    doc = tmp_path / "doc.md"
+    doc.write_text("정제 배치는 `core/services/refinement_runner.py`가 돈다.", encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, doc)
+
+    assert len(violations) == 1, violations
+    assert "core/services/refinement_runner.py" in violations[0]
+
+
+def test_path_without_the_top_level_folder_that_exists_is_not_flagged(tmp_path):
+    """같은 표기라도 끝이 같은 파일이 실재하면 위반이 아니다(오탐 방지)."""
+    doc = tmp_path / "doc.md"
+    doc.write_text(
+        "예외 베이스는 `errors/base.py`이고, 정제 배치는 "
+        "`services/refinement/refinement_runner.py`가 돈다.\n"
+        "응답 타입은 `application/json`이다.\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(REPO_ROOT, doc) == []
+
+
 def test_path_under_an_unknown_top_level_name_is_not_flagged(tmp_path):
     """최상위 폴더가 아닌 이름으로 시작하는 표기는 저장소 루트 기준 경로가 아니다.
 
@@ -154,10 +179,11 @@ def test_stale_sdk_relative_path_is_flagged(tmp_path):
 
 
 def test_root_config_files_are_checked():
-    """루트 설정 파일도 실제 경로를 인용한다 — 특히 pyproject.toml의 per-file-ignore."""
-    for root in ("pyproject.toml", "Dockerfile", ".env.example"):
+    """루트 설정 파일도 실제 경로를 인용한다 — per-file-ignore와 무시 규칙이 대표적이다."""
+    roots = ("pyproject.toml", "Dockerfile", ".env.example", ".gitignore", ".dockerignore")
+    for root in roots:
         assert root in DEFAULT_ROOTS, root
-    assert check_repo(REPO_ROOT, roots=("pyproject.toml", "Dockerfile", ".env.example")) == []
+    assert check_repo(REPO_ROOT, roots=roots) == []
 
 
 def test_stale_per_file_ignore_path_is_flagged(tmp_path):

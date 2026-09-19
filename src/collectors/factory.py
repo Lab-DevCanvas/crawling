@@ -27,7 +27,7 @@ CollectorBuilder = Callable[[Settings], object | None]
 
 def _builders() -> dict[str, CollectorBuilder]:
     """소스명 → 빌더 함수. 신규 collector는 여기 한 줄만 추가하면 cron과 수동 트리거 API 양쪽에
-    즉시 반영된다(`docs/collector-integration.md` §3 체크리스트)."""
+    즉시 반영된다(`docs/collector-integration.md` §5 체크리스트)."""
     from src.collectors.activity.allforyoung.allforyoung import AllforyoungCollector
     from src.collectors.activity.campuspick.campuspick_activity import CampuspickActivityCollector
     from src.collectors.activity.linkareer.linkareer_activity import LinkareerActivityCollector

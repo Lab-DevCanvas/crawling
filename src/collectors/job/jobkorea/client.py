@@ -21,10 +21,9 @@ from src.collectors.http import CALENDAR_HTML_HEADERS
 
 SOURCE = "jobkorea"
 
-# 월간 달력 페이지(사람이 보는 화면과 같은 응답).
-CALENDAR_URL = "https://www.jobkorea.co.kr/Starter/calendar/sub/month"
-# 일간 상세 팝업. 월간 응답은 하루치 앞 6건만 노출하고 나머지를 `+N건`으로 줄이므로,
-# 시작 공고 전체를 얻으려면 화면이 "더보기"에 쓰는 이 엔드포인트를 호출해야 한다.
+# 일간 상세 팝업 — 수집이 실제로 쓰는 달력 엔드포인트다. 월간 달력 페이지는 하루치 앞 6건만
+# 노출하고 나머지를 `+N건`으로 줄이므로, 시작 공고 전체를 얻으려면 화면이 "더보기"에 쓰는 이
+# 엔드포인트를 호출해야 한다.
 CALENDAR_DAY_URL = "https://www.jobkorea.co.kr/starter/calendar/day"
 # 직무 코드→이름 룩업 테이블(CDN 정적 JSON).
 CLASSIFICATION_URL = (
@@ -50,23 +49,6 @@ def fetch_detail_raw(url: str) -> str:
     resp = collector_http.get(url, source=SOURCE, headers=HEADERS, follow_redirects=True)
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code}")
-    return resp.text
-
-
-def fetch_calendar_raw(url: str = CALENDAR_URL) -> str:
-    """월간 달력 페이지 HTML 원본을 가져온다(숨겨진 `+N건`은 포함되지 않음 — 위 주석 참고)."""
-    print(f"[JobKorea] 달력 요청: {url}")
-
-    try:
-        resp = collector_http.get(url, source=SOURCE, headers=HEADERS)
-    except httpx.TimeoutException as e:
-        raise RuntimeError("요청 타임아웃") from e
-    except httpx.RequestError as e:
-        raise RuntimeError(f"HTTP 요청 실패: {e}") from e
-
-    if resp.status_code != 200:
-        raise RuntimeError(f"HTTP {resp.status_code} 응답")
-
     return resp.text
 
 

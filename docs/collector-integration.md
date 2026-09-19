@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.6 · 최종 갱신: 2026-09-20
+> 버전: 2.7 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -294,7 +294,8 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
      들어가므로 **소스 추가는 `openapi.json`까지 바꾼다** — `RawSource`에 값 하나, 스키마에
      `<Site>RawItem` 하나가 늘어난다. 그래서 `gen_openapi_spec.py`와, 그 산출물에서 다시
      생성되는 `gen_api_docs.py`까지 돌려야 한다. 빠뜨리면
-     `tests/unit/test_openapi_spec.py`의 드리프트 검사가 실패한다.
+     `tests/unit/test_openapi_spec.py`(스펙)와 `tests/unit/test_api_reference_docs.py`(문서)의
+     드리프트 검사가 실패한다.
 
    FE SDK는 `openapi.json`에서 코드젠되므로 `cd sdk && npm run codegen`으로 확인한다
    ([`sdk.md`](./sdk.md)). 새 엔드포인트를 만든 것이 아니라 기존 엔드포인트의 스키마만 넓어진

@@ -3,6 +3,14 @@
 > 대응 문서: [`../docs/architecture.md`](../docs/architecture.md). 이 파일은 로그다 — 현재
 > `core/ports/` 설계 자체는 대응 문서를 본다.
 
+## 2026-09-20 — v1.2 Port 표의 배치 경로 인용을 실제 경로로
+
+Port 표의 두 행이 정제 배치를 `core/services/refinement_runner.py`로 적고 있었으나 실제 파일은
+`src/core/services/refinement/refinement_runner.py`다(같은 문서 다른 줄은 올바르게 적고 있었다).
+수집 배치 행도 저장소 루트 기준 표기로 맞췄다. 최상위 폴더를 뗀 경로 표기는 그때까지
+`scripts/check_repo_paths.py`의 검사 밖이라 낡아도 드러나지 않았다 — 그 틈도 같은 작업에서
+메웠다(`logs/ci-cd.md`).
+
 ## 2026-09-19 — v1.1 도메인 서비스 경로 갱신 · 작업 회차 표현 제거
 
 - 레이어 표의 `src/core/services/` 칸을 `collection/`·`refinement/` 하위 패키지 구조로 갱신했다

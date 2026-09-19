@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.5 · 최종 갱신: 2026-09-20
+> 버전: 2.6 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -32,7 +32,7 @@
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
-| 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
+| 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
 추가하면서 SDK 매핑 등록을 빠뜨린 것을 머지 전에 드러낸다(실제 npm 배포는 하지 않는다).
@@ -151,7 +151,7 @@ python scripts/check_env_access.py                           # 환경변수 직�
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 `DEFAULT_ROOTS`가 소유한다 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
-| 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크)가 실재하는지. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
+| 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크, 최상위 폴더를 뗀 표기)가 실재하는지. 뗀 표기는 "끝이 같은 파일이 저장소에 있는가"로 본다. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`). `src/` 아래에 규칙도 없고 비대상 등록(`UNRULED_FILES`)도 없는 파일이 있으면 그것도 위반이다 — 새 폴더가 조용히 검사 밖에 놓이지 않는다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
 
@@ -166,7 +166,9 @@ python scripts/check_env_access.py                           # 환경변수 직�
 
 대상은 이 저장소가 만드는 것 — 코드(`src/`·`scripts/`·`sdk/`·`tests/`), 그것을 설명하는 문서
 (`docs/`·`logs/`·루트 `README.md`·`AGENTS.md`·`cron/`), 그 둘을 돌리는 설정(`.github/`과
-`Dockerfile`·`pyproject.toml`·`.env.example` 같은 루트 설정 파일)이다.
+`Dockerfile`·`pyproject.toml`·`.env.example`·`.gitignore`·`.dockerignore` 같은 루트 설정 파일)이다.
+무시 규칙 파일(`.gitignore`·`.dockerignore`)도 저장소 경로를 적으므로 같이 본다 — 폴더를 옮기면
+그 규칙이 조용히 낡아 커밋하지 말아야 할 것이 커밋되기 때문이다.
 
 대상이 아닌 것과 그 이유:
 

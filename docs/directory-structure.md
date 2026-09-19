@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.10 · 최종 갱신: 2026-09-20
+> 버전: 1.11 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -232,5 +232,5 @@ collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m
 `sys.path`를 조작하지 않는다(`sys.path.insert(...)`는 `scripts/`처럼 `python
 <파일경로>`로 직접 실행되는 스크립트에만 있다). 실행 본문은 각 패키지의
 `__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
-([`collector-integration.md`](./collector-integration.md) §3). API 서버도 같은 이유로 저장소 루트에서
+([`collector-integration.md`](./collector-integration.md) §1). API 서버도 같은 이유로 저장소 루트에서
 `uvicorn src.api.main:app`으로 띄운다.

@@ -154,7 +154,8 @@ class LinkareerActivityCollector(BaseCollector):
     def _parse_detail(self, html: str) -> dict:
         """상세페이지 __NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 파싱 실패해도 예외를
         삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음). 기존
-        contest/linkareer.py의 동일 로직과 같다(같은 사이트, 같은 Activity 상세 스키마)."""
+        `src/collectors/contest/linkareer/linkareer.py`의 동일 로직과 같다(같은 사이트, 같은
+        Activity 상세 스키마)."""
         try:
             m = _NEXT_DATA_RE.search(html)
             if not m:

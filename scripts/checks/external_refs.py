@@ -12,7 +12,7 @@
 `scripts/checks/scope.py`). `logs/`도 예외가 아니다 — 과거 기록이라도 저장소 밖 이름을 남기면
 clone한 사람이 확인할 수 없다. 그래서 기록해야 할 사실은 남기고, 그것을 가리키던 저장소 밖 용어만
 저장소 안의 말로 바꿔 쓴다. TypeScript SDK(`sdk/`)와 루트 설정 파일(`Dockerfile`,
-`pyproject.toml`, `.env.example` 등)도 같은 이유로 대상이다.
+`pyproject.toml`, `.env.example`, `.gitignore`, `.dockerignore` 등)도 같은 이유로 대상이다.
 
 `ast`가 아니라 정규식으로 검사하는 이유: 대상이 코드 구조가 아니라 주석·문서 텍스트이고,
 `.md`/`.yml`처럼 파이썬이 아닌 파일도 함께 봐야 하기 때문이다.
@@ -37,7 +37,11 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"REQ-[A-Z]+-[0-9]+"), "요구사항 관리 티켓 코드"),
     (re.compile("요구사항" + "정의서"), "저장소 밖 요구사항 문서"),
     (re.compile(r"\.xlsx\b"), "저장소 밖 스프레드시트 파일"),
-    (re.compile("PM 인터뷰|인터뷰 #|인터뷰 라운드|seed 인터뷰"), "회차 번호가 붙은 인터뷰 참조"),
+    # `회차`는 이 저장소의 도메인에서도 쓰이는 말이라(공고의 모집 회차 등) 인터뷰와 붙은 표기만 잡는다.
+    (
+        re.compile("PM 인터뷰|인터뷰 #|인터뷰 라운드|seed 인터뷰|회차 인터뷰|인터뷰 회차"),
+        "회차 번호가 붙은 인터뷰 참조",
+    ),
     (
         re.compile("PM 결정|PM 판단|PM 확인|PM 승인|PM 지시|PM이 결정|사용자 확정|사용자가 확정"),
         "저장소 밖 결정권자 인용",
@@ -84,6 +88,8 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "requirements-dev.txt",
     ".env.example",
     ".pre-commit-config.yaml",
+    ".gitignore",
+    ".dockerignore",
 )
 
 # 검사 대상 확장자(바이너리·수집 픽스처 원문은 보지 않는다). TypeScript SDK의 `.ts`/`.mjs`와
