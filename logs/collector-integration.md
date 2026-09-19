@@ -3,6 +3,24 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-20 — v2.5 신규 collector 8단계를 코드젠 4종 전체로 확장
+
+- 8단계가 `gen_source_enum.py` 하나만 시키고 있었다. 소스를 추가하면 `RawSource` Enum과 소스별
+  `<Site>RawItem` 스키마가 함께 늘어 `openapi.json`·`docs/api-reference.md`까지 바뀌므로,
+  네 생성물을 무엇을 왜 돌리는지와 함께 적고 각각을 빠뜨렸을 때 실패하는 테스트를 명시했다
+  (`mongodb-schema.md`의 필드 추가 절차 8단계와 같은 형식).
+- 가상의 소스를 하나 등록해 절차를 실제로 따라가 확인한 결과다 —
+  `gen_source_enum.py`만 돌린 시점에 `tests/unit/test_generated_raw_item_schemas.py`(3건)와
+  `tests/unit/test_openapi_spec.py`(1건)가 남아서 실패했고, 나머지 셋을 돌리자 전부 통과했다.
+- `src/shared/config/settings.py`의 주석이 `build_collectors()`의 정의 위치를
+  `src/core/services/collection/crawl_runner.py`로 지목하던 것을 실제 정의 위치인
+  `src/collectors/factory.py`로 고쳤다(crawl_runner는 이 함수를 import해 쓰는 쪽이다).
+- `src/collectors/contest/campuspick/campuspick.py`의 모듈 docstring에 있던 정정 경위를 코드에서
+  뺐다(`coding-standards.md` §6-1 개정). 그 정정 사실은 이렇다 — 이 소스는 최초 조사 때
+  "JS 렌더링 전용이라 정적 파싱 불가"로 판단했으나, 상세페이지의 `__INITIAL_STATE__` 스크립트
+  태그에 초기 상태 데이터가 그대로 들어 있는 것이 확인돼 헤드리스 브라우저 없이 수집 가능한
+  것으로 뒤집혔다. 현재 docstring에는 그 결과 구조만 남는다.
+
 ## 2026-09-19 — v2.4 변경 서사 제거 · 교차 인용 번호 정정
 
 - §6의 "예전에 모듈 전역 딕셔너리에 캐시했는데"를 "왜 전역 캐시를 두지 않는가"라는 현재형 근거로

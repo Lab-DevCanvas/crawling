@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     cors_allow_origins: list[str] = ["*"]
 
     # collector API 키 — 비어 있으면 해당 collector를 수집 대상에서 제외한다
-    # (src/core/services/collection/crawl_runner.py의 build_collectors()).
+    # (src/collectors/factory.py의 build_collectors()).
     data_go_kr_service_key_decoding: str = ""  # data.go.kr 계열 OpenAPI 공용(복지로 등)
     youthcenter_api_key: str = ""  # 온통청년 오픈API
     # collector 원본 응답을 res/results_YYYY-MM-DD.json으로도 남길지(디버깅용). "1"/"true"(대소문자
