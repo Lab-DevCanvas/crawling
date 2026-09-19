@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.3 · 최종 갱신: 2026-09-20
+> 버전: 1.4 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -102,6 +102,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 1. 바꾼 코드의 동작·구조를 서술하는 문서가 지금도 맞는가? (모듈 docstring 포함)
 2. 구조가 바뀌었다면 [`docs/directory-structure.md`](docs/directory-structure.md)의 트리와 책임표가 맞는가?
 3. 엔드포인트·스키마가 바뀌었다면 생성물(`openapi.json`, `docs/api-reference.md`, SDK)을 재생성했는가?
+   라우터를 새로 만들었다면 `src/api/main.py`에 `app.include_router(...)`로 등록했는가? — 등록을
+   빠뜨리면 엔드포인트가 앱에 없고, 그러면 생성물도 바뀌지 않아 드리프트 검사가 조용히 통과한다.
 4. [`docs/limitations.md`](docs/limitations.md)의 제약 중 **해소된 것이 있는가?** 있으면 표에서 지우고
    해당 기능 문서를 갱신한다.
 5. 새로 생긴 제약·미결정 사항이 있는가? 있으면 [`docs/limitations.md`](docs/limitations.md)에 추가한다.

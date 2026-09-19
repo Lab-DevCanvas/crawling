@@ -21,7 +21,9 @@
 
 필요 환경변수: 없음(공개 페이지)
 
-출력: src/collectors/activity/campuspick/res/results_YYYY-MM-DD.json
+출력: 수집 결과는 호출자(`src/core/services/collection/crawl_runner.py`)가 MongoDB에 적재한다.
+      `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
+      src/collectors/activity/campuspick/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
 비고: #seo-fallback 리스트에 담긴 항목만 조회한다(페이지네이션 파라미터는 미조사, 기존 contest
 collector와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여지.

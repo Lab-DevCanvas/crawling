@@ -11,7 +11,9 @@
 
 필요 환경변수: 없음(공개 페이지)
 
-출력: src/collectors/contest/data_go_kr/res/results_YYYY-MM-DD.json
+출력: 수집 결과는 호출자(`src/core/services/collection/crawl_runner.py`)가 MongoDB에 적재한다.
+      `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
+      src/collectors/contest/data_go_kr/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
 비고: 목록 페이지 첫 화면의 .item 카드만 조회한다(페이지네이션 파라미터는 미조사, 지금까지는 카드가
 1페이지에 다 나와 별도 페이지네이션이 필요했던 적 없음). fetch_all()은 현재 fetch_today()와 동일.

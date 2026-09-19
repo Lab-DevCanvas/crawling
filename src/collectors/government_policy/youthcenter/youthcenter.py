@@ -15,7 +15,9 @@
 필요 환경변수(저장소 루트의 .env — .env.example 참고):
     YOUTHCENTER_API_KEY
 
-출력: src/collectors/government_policy/youthcenter/res/results_YYYY-MM-DD.json
+출력: 수집 결과는 호출자(`src/core/services/collection/crawl_runner.py`)가 MongoDB에 적재한다.
+      `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
+      src/collectors/government_policy/youthcenter/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
 비고: 이 API도 "당일 신규분" 구분이 없다(전체 정책 목록을 페이지 단위로 내려줌).
 fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCnt까지 페이지네이션해 전체를 가져온다.

@@ -16,7 +16,9 @@
 
 필요 환경변수: 없음(공개 엔드포인트)
 
-출력: src/collectors/contest/allcon/res/results_YYYY-MM-DD.json
+출력: 수집 결과는 호출자(`src/core/services/collection/crawl_runner.py`)가 MongoDB에 적재한다.
+      `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
+      src/collectors/contest/allcon/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
 비고: 응답에 totalPage/totalCount가 있으나, 이 엔드포인트가 광고 슬롯(ad_code='BOT') 조인 쿼리를 쓰는
 것으로 보여 페이지를 늘려도 실제 항목이 선형으로 늘어나는지 검증되지 않았다(추가 조사 필요).

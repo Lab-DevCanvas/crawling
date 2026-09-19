@@ -25,7 +25,9 @@ __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공
 
 필요 환경변수: 없음(공개 페이지)
 
-출력: src/collectors/activity/linkareer/res/results_YYYY-MM-DD.json
+출력: 수집 결과는 호출자(`src/core/services/collection/crawl_runner.py`)가 MongoDB에 적재한다.
+      `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
+      src/collectors/activity/linkareer/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
 비고: 각 목록 페이지 첫 화면(SSR)에 담긴 항목만 조회한다(페이지네이션 파라미터는 미조사, 기존
 linkareer.py와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여지.

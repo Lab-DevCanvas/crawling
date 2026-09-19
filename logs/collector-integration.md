@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-20 — 수집기 모듈 docstring의 "출력" 서술 정정
+
+수집기 9개의 모듈 docstring이 `res/results_YYYY-MM-DD.json`을 주 출력처럼 적고 있었다. 실제
+주 출력은 MongoDB이고(적재는 호출자인 `src/core/services/collection/crawl_runner.py`가 한다),
+`res/`는 `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 남는 디버그 산출물이라 커밋하지도 않는다. 단독
+실행 진입점만 보고 "이 파일이 결과물"이라고 오해할 수 있어 둘의 관계를 명시했다.
+
 ## 2026-09-20 — v2.5 신규 collector 8단계를 코드젠 4종 전체로 확장
 
 - 8단계가 `gen_source_enum.py` 하나만 시키고 있었다. 소스를 추가하면 `RawSource` Enum과 소스별
