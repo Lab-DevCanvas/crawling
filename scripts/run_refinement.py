@@ -8,9 +8,9 @@
     cd <저장소 루트>
     python scripts/run_refinement.py [source1 source2 ...]
 
-인자 없이 실행하면 `common_activities` 전체를 대상으로 한다. `ANTHROPIC_API_KEY`가 `.env`(또는
-Infisical)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient` 생성 시점이 아니라 실제 AI API
-호출 시점에 인증 에러가 난다.
+인자 없이 실행하면 `common_activities` 전체를 대상으로 한다. `ANTHROPIC_API_KEY`가 저장소 루트의
+`.env`(배포 서버에서는 컨테이너 환경변수)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient`
+생성 시점이 아니라 실제 AI API 호출 시점에 인증 에러가 난다.
 
 cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다. 버전/변경 관리 덕분에 raw가 안
 바뀐 문서는 재실행해도 AI를 다시 호출하지 않고(비용 낭비 방지), 품질 게이트가 구조화 추출 직후

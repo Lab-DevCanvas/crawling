@@ -9,8 +9,8 @@ FastAPI 앱 엔트리포인트.
     pip install -r requirements.txt
     uvicorn src.api.main:app --reload
 
-    (Infisical로 비밀을 주입하는 경우)
-    infisical run --env=dev -- uvicorn src.api.main:app --reload
+    설정값은 저장소 루트의 .env에서 읽는다(.env.example 참고). 배포 서버에서는 배포 워크플로가
+    GitHub Secrets의 값을 컨테이너 환경변수로 넣어 준다 — docs/secrets-and-config.md.
 
 접속: http://localhost:8000/docs (Swagger UI 자동 생성)
 """
