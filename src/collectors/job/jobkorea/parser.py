@@ -7,17 +7,9 @@
 
 잡코리아 HTML 구조(파싱 근거):
 
-    달력(월간) — `table.calForm`
-        <div class="today">               ← 서버가 "오늘"에만 붙이는 클래스
-          <dt><span class="cal-day">13</span></dt>
-          <dd><span class="start-day">시작</span><a href=".../GI_Read/{id}">회사명</a></dd>
-          <dd><span class="deadline-day opacity">마감</span><a class="opacity" ...>회사명</a></dd>
-        </div>
-      시작 공고는 `span.start-day`(opacity 없음), 마감 공고는 `span.deadline-day.opacity`로 구분된다.
-
     일간 상세 팝업 — `ul.filterList > li.AgiCntnts`
-      첫 텍스트가 "시작"인 항목만 시작 공고다. 월간 응답은 한 날짜의 앞 6건만 노출하고 나머지를
-      `+N건`으로 줄이므로, 전체를 얻으려면 이 일간 응답을 파싱해야 한다.
+      첫 텍스트가 "시작"인 항목만 시작 공고다. 월간 달력 응답은 한 날짜의 앞 6건만 노출하고
+      나머지를 `+N건`으로 줄이므로, 전체를 얻으려면 이 일간 응답을 파싱해야 한다.
 
     상세페이지
       <h2>회사명</h2>, 내용이 있는 첫 <h1>공고제목</h1>
@@ -26,8 +18,8 @@
       data-sentry-component="RecruitmentItem"  → 근무지주소(지역부만 추출), 고용형태
       RSC 페이로드(self.__next_f.push)의 "jobClassificationCodes" → 직무 코드 배열
 
-달력에서는 회사명/공고 ID/상세 링크만 얻을 수 있고, 제목·마감일·지역·경력·고용형태는 상세페이지를
-따로 받아야 한다 — `collector.py`가 그 순서를 관리한다.
+일간 일정에서는 회사명/공고 ID/상세 링크만 얻을 수 있고, 제목·마감일·지역·경력·고용형태는
+상세페이지를 따로 받아야 한다 — `collector.py`가 그 순서를 관리한다.
 """
 
 from __future__ import annotations
@@ -36,7 +28,7 @@ import json
 import re
 from urllib.parse import urljoin
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 
 _DATE_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})")
 _JOB_ID_RE = re.compile(r"GI_Read/(\d+)")
@@ -233,31 +225,6 @@ def parse_detail(html_text: str, classification: dict) -> dict:
     return result
 
 
-def find_today_div(soup: BeautifulSoup, target_day: str) -> Tag | None:
-    """달력에서 target_day(일) 셀 div를 찾는다.
-
-    전략 1: `.today`(서버가 실제 오늘에만 렌더링)가 target_day와 일치할 때만 사용한다 —
-            과거/미래 날짜를 조회하면 불일치하므로 무조건 믿으면 안 된다.
-    전략 2: `.cal-day` 텍스트가 target_day인 요소의 부모 div.
-    """
-    today_div = soup.select_one(".today")
-    if today_div is not None:
-        cal_day = today_div.select_one(".cal-day")
-        if cal_day and cal_day.get_text(strip=True) == target_day:
-            return today_div
-
-    for cal_day_span in soup.select(".cal-day"):
-        if cal_day_span.get_text(strip=True) == target_day:
-            dt = cal_day_span.parent
-            if dt is None:
-                continue
-            container = dt.parent
-            if container is not None and container.name == "div":
-                return container
-
-    return None
-
-
 def parse_day(html_text: str, base_url: str) -> list[dict]:
     """일간 상세 HTML에서 `시작` 일정만 전부 추출한다.
 
@@ -295,52 +262,6 @@ def parse_day(html_text: str, base_url: str) -> list[dict]:
                 "company": company or None,
                 "job_id": extract_job_id(href),
                 "detail_url": detail_url,
-            }
-        )
-
-    return start_entries
-
-
-def parse_calendar(html_text: str, target_day: str) -> list[dict]:
-    """월간 달력 HTML에서 target_day(일)에 **시작**하는 공고 목록을 추출한다.
-
-    반환 항목 키: company, job_id, detail_url. 마감 공고(`span.deadline-day.opacity`)는 제외한다.
-    `.calForm` 테이블이나 해당 날짜 셀이 없으면 HTML 구조 변경으로 보고 RuntimeError를 던진다.
-    """
-    try:
-        soup = BeautifulSoup(html_text, "lxml")
-    except Exception as e:
-        raise RuntimeError(f"HTML 파싱 실패: {e}") from e
-
-    if not soup.select_one(".calForm"):
-        raise RuntimeError(".calForm 테이블 없음 (HTML 구조 변경 의심)")
-
-    today_div = find_today_div(soup, target_day)
-    if today_div is None:
-        raise RuntimeError(f"{target_day}일 날짜 영역을 찾지 못했습니다")
-
-    start_entries: list[dict] = []
-    for dd in today_div.select("dd"):
-        span = dd.select_one("span")
-        a_tag = dd.select_one("a")
-        if span is None or a_tag is None:
-            continue
-
-        classes = span.get_attribute_list("class")
-        if "start-day" not in classes:
-            continue
-        if "opacity" in classes:
-            continue
-
-        href_attr = a_tag.get("href", "")
-        href = href_attr if isinstance(href_attr, str) else ""
-        company = a_tag.get_text(strip=True)
-
-        start_entries.append(
-            {
-                "company": company or None,
-                "job_id": extract_job_id(href),
-                "detail_url": href or None,
             }
         )
 

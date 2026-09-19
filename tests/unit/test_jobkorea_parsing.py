@@ -1,9 +1,9 @@
 """
-잡코리아 달력/상세페이지/직무 코드 테이블 파싱 회귀 테스트.
+잡코리아 일간 일정/상세페이지/직무 코드 테이블 파싱 회귀 테스트.
 
-tests/fixtures/jobkorea_calendar.html, jobkorea_detail.html, jobkorea_classification.json
-(모두 실제 응답 저장본)을 각 _parse_*()에 넣어 검증한다. 네트워크 호출 없음(_fetch_*_raw는
-다루지 않음 — docs/testing.md unit 원칙).
+tests/fixtures/jobkorea_detail.html, jobkorea_classification.json(실제 응답 저장본)과 일간 일정
+HTML 조각을 각 parse_*()에 넣어 검증한다. 네트워크 호출 없음(fetch_*_raw는 다루지 않음 —
+docs/testing.md unit 원칙).
 """
 
 import os
@@ -18,33 +18,7 @@ def _load_fixture(name: str) -> str:
         return f.read()
 
 
-# ── 달력 ──────────────────────────────────────────────────────────
-
-
-def test_parse_calendar_extracts_start_entries_for_target_day():
-    html = _load_fixture("jobkorea_calendar.html")
-    entries = parser.parse_calendar(html, "26")
-
-    assert len(entries) > 0
-    assert all(e["detail_url"] for e in entries)
-    assert any(e["company"] == "삼지전자㈜" for e in entries)
-    first = entries[0]
-    assert first["job_id"] == parser.extract_job_id(first["detail_url"])
-
-
-def test_parse_calendar_raises_when_target_day_not_found():
-    import pytest
-
-    html = _load_fixture("jobkorea_calendar.html")
-    with pytest.raises(RuntimeError):
-        parser.parse_calendar(html, "99")
-
-
-def test_parse_calendar_raises_on_missing_calform():
-    import pytest
-
-    with pytest.raises(RuntimeError):
-        parser.parse_calendar("<html><body>no table here</body></html>", "26")
+# ── 일간 일정 ─────────────────────────────────────────────────────
 
 
 def test_parse_day_extracts_all_start_entries_and_excludes_deadlines():
