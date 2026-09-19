@@ -111,7 +111,8 @@ def search_activities(
     """웹 화면과 AI Agent가 함께 쓰는 공개 검색 API. `GET /activities`(오프셋
     페이지네이션, FE SDK가 이미 코드젠으로 소비 중)와 별개 엔드포인트다 — 커서 페이지네이션으로
     전환하면 기존 `page`/`page_size` 계약이 깨지므로 검색 전용 경로를 따로 둔다
-    (`docs/mongodb-schema.md`의 "커서 vs 오프셋" 판단 근거 참고). `/{activity_id}`보다
+    (`docs/mongodb-schema.md`의 "`GET /activities/search` — `GET /activities`와 별개의
+    엔드포인트" 절 참고). `/{activity_id}`보다
     먼저 등록해야 한다 — 안 그러면 FastAPI가 "search" 문자열을 activity_id 경로 파라미터로
     매칭해버린다(`review-queue`와 동일한 이유). `InvalidCursorError`(400)는 여기서 잡지 않는다 —
     `AppError` 서브클래스라 중앙 핸들러(src/api/errors/handlers.py)가 자동으로 변환한다."""

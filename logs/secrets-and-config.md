@@ -3,6 +3,17 @@
 > 대응 문서: [`../docs/secrets-and-config.md`](../docs/secrets-and-config.md). 이 파일은 로그다 —
 > 현재 설정/비밀관리 규칙 자체는 대응 문서를 본다.
 
+## 2026-09-20 — v1.2 배포 경로 사실 정정, 미결정 사항의 소유권을 limitations로
+
+`src/shared/config/settings.py`의 모듈 docstring이 "실제 배포/팀 공유는 Infisical이 주입하는
+환경변수를 읽는다"고 단정하고 있었다. 저장소에는 Infisical 배선이 없고, 실제 배포 경로는 GitHub
+Secrets → 배포 워크플로 → 컨테이너 환경변수다. docstring을 실제 경로로 고치고, 도구 선택이 아직
+정해지지 않았다는 사실은 `docs/limitations.md`를 가리키게 했다.
+
+이 문서 쪽에서도 "CI/배포에서 Infisical을 쓸지 클라우드 시크릿 매니저를 쓸지 미정"이라는 서술을
+지우고, 지금 동작하는 주입 경로를 적은 뒤 미결정 사항은 `limitations.md` §1이 소유한다고 링크만
+남겼다.
+
 ## 2026-09-18 — 설정 계층을 `src/api/core/config.py`에서 `src/shared/config/`로 이동
 
 **문제**: `Settings`/`get_settings()`가 `src/api/core/config.py`에 있어서, 설정값이 필요한

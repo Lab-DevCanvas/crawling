@@ -1,6 +1,6 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> 버전: 1.3 · 최종 갱신: 2026-09-19
+> 버전: 1.4 · 최종 갱신: 2026-09-20
 > 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
 > 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
 > npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
@@ -39,8 +39,9 @@ try {
 - **전체 함수 목록·상태코드별 에러 의미·알려진 한계**: 패키지에 포함된 `README.md`
   (`sdk/README.md`, npm 패키지 페이지에도 그대로 표시됨)가 항상 최신 소스다 — 새 API 엔드포인트가
   추가되면 이 README도 코드젠으로 자동 갱신되므로, 함수 시그니처 목록은 여기서 다시 나열하지 않는다.
-- **인증**: 이 API는 인증이 없다(`docs/deployment-gcp.md` "다음 단계" 참고) — `configure()`에
-  토큰/쿠키 옵션이 없다. 인증이 추가되면 이 절과 `configure()` 시그니처가 함께 갱신된다.
+- **인증**: 이 API는 인증이 없다([`limitations.md`](./limitations.md) §1 "인증·권한"이 그 이유를
+  소유한다) — `configure()`에 토큰/쿠키 옵션이 없다. 인증이 추가되면 이 절과 `configure()`
+  시그니처가 함께 갱신된다.
 - **baseUrl 기본값**: `configure()`를 호출하지 않아도 SDK 소스에 내장된 현재 배포 서버 주소로
   동작한다(`sdk/src/config.ts`의 `DEFAULT_BASE_URL`). 이 값은 배포 서버 IP가 바뀌면(ephemeral IP —
   `docs/deployment-gcp.md` 참고) SDK를 다시 배포해야 갱신된다.
@@ -110,8 +111,8 @@ npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의
 ## 알려진 한계 (SDK/문서에도 동일하게 명시됨)
 
 - 교차 출처 의미적 중복은 자동 병합이 구현돼 있다(`src/core/services/refinement/dedup.py`,
-  `docs/mongodb-schema.md` "교차 출처 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
+  `docs/mongodb-schema.md` "교차 출처(cross-source) 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.
-- 이 API는 인증이 없다 — SDK도 토큰/쿠키 설정이 없다(`docs/deployment-gcp.md` "다음 단계"의
-  `/crawl-jobs` 인증 항목 참고). 인증이 추가되면 SDK의 `configure()`에 인증 옵션을 추가해야 한다.
+- 이 API는 인증이 없다 — SDK도 토큰/쿠키 설정이 없다([`limitations.md`](./limitations.md) §1
+  "인증·권한" 참고). 인증이 추가되면 SDK의 `configure()`에 인증 옵션을 추가해야 한다.

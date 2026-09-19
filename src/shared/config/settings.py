@@ -10,9 +10,10 @@
 `src/collectors`도 설정값이 필요한데, 이들이 `src/api`를 import하면 api → core/collectors 방향인
 계층 의존이 역전된다. `src/shared`는 모든 계층이 import해도 되는 최하위 계층이므로 여기에 둔다.
 
-값의 출처: 로컬 개발은 저장소 루트의 .env(.env.example 템플릿 참고), 실제 배포/팀 공유는 Infisical이
-주입하는 환경변수를 그대로 읽는다 — Settings 클래스 입장에서는 둘 다 "환경변수"로 동일하게 보이므로
-코드 변경이 필요 없다.
+값의 출처: 로컬 개발은 저장소 루트의 .env(.env.example 템플릿 참고), 배포 서버는 GitHub Secrets에
+등록된 값이 배포 워크플로를 거쳐 컨테이너 환경변수로 들어온다 — Settings 클래스 입장에서는 어느
+쪽이든 "환경변수"로 동일하게 보이므로 코드 변경이 필요 없다. 팀 공유·CI 단계에서 별도 비밀관리
+도구를 쓸지는 아직 정해지지 않았다(docs/limitations.md).
 
 새 환경변수를 추가할 때는 이 클래스의 필드와 `.env.example`의 키를 함께 갱신한다
 (docs/secrets-and-config.md "새 환경변수를 추가할 때 체크리스트").

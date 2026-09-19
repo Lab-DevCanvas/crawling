@@ -3,6 +3,18 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-20 — v2.1 존재하지 않는 절·원칙 이름 인용 정정
+
+"검색 인덱스" 절이 `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙을
+근거로 들고 있었는데, 두 문서 어디에도 그런 이름의 원칙이 없다. 실제로 그 판단을 담고 있는 절
+두 개(무료 티어 VM 선택 근거, Atlas M0 선택)를 이름 그대로 가리키게 고쳤다.
+
+같은 작업에서 이 문서의 절 이름을 인용하던 코드 두 곳도 실제 제목과 맞췄다 —
+`src/api/routers/activities.py`(없는 "커서 vs 오프셋" 절 → `GET /activities/search` 절)와
+`src/core/types/persistence/common_activity.py`("교차 출처 병합" → "교차 출처(cross-source)
+병합"). 라우터 docstring은 `openapi.json`·`docs/api-reference.md`에 그대로 들어가므로 생성물도 함께
+재생성했다.
+
 ## 2026-09-19 — v2.0 필드 추가 절차 신설 · 예외 서술 정정 · 저장소 밖 전제 제거
 
 - **"`common_activities`에 필드를 하나 추가하는 절차" 10단계를 신설했다.** 가장 자주 하는 작업인데
