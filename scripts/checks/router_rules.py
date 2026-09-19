@@ -1,5 +1,6 @@
 """
-`src/api/routers/*.py`가 라우터 레이어의 책임 범위를 벗어나지 않았는지 `ast`로 검사한다.
+`src/api/routers/` 아래의 모든 `.py`(하위 폴더 포함)가 라우터 레이어의 책임 범위를
+벗어나지 않았는지 `ast`로 검사한다.
 
 역할/범위: `docs/layer-responsibilities.md`의 하드 규칙을 정적 분석으로 강제한다. 라우터는
 "경로·HTTP 메서드·상태코드 선언 + 파라미터를 서비스에 넘기고 결과를 그대로 반환"까지만 한다.
@@ -256,7 +257,10 @@ def check_directory(directory: Path, rules: tuple[str, ...] = RULES) -> list[str
     violations: list[str] = []
     if not directory.exists():
         return violations
-    for path in sorted(directory.glob("*.py")):
+    # 하위 폴더까지 재귀한다 — 라우터를 폴더로 묶으면 규칙이 통째로 꺼지는 구멍을 만들지 않는다.
+    for path in sorted(directory.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
         if path.name == "__init__.py":
             continue
         violations.extend(check_file(path, rules=rules))
