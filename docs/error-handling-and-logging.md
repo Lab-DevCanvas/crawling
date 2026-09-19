@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.3 · 최종 갱신: 2026-09-19
+> 버전: 1.4 · 최종 갱신: 2026-09-20
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다.
@@ -220,7 +220,7 @@ def configure_logging(settings: Settings) -> None:
 `src/api/errors/handlers.py`의 `logger = logging.getLogger("taco_infocroll.api")`).
 
 - **로그 레벨 기준**: `api_env=local`이면 `DEBUG`, 그 외(dev/prod)는 `INFO`. `api_env` 값은
-  `.env`/Infisical에서 주입한다(`secrets-and-config.md` 참고).
+  `.env`(배포 서버에서는 컨테이너 환경변수)에서 주입한다(`secrets-and-config.md` 참고).
 - **무엇을 로그로 남기나**: 처리되지 않은 예외(`logger.exception`, 스택트레이스 포함), 앱
   시작/종료, 컬렉션 인덱스 생성 여부. 정상 요청 하나하나를 access-log 수준으로 남기는 건
   uvicorn 기본 access log에 맡기고 애플리케이션 코드에서 중복으로 찍지 않는다.

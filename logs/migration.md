@@ -1,6 +1,6 @@
 # 프로젝트 전반 이력 로그
 
-> **이 문서의 역할/범위**: `docs/*.md` 어느 한 문서에 딱 대응되지 않는, 프로젝트 전반의 날짜순
+> 대응 문서: 없음 — `docs/*.md` 어느 한 문서에 딱 대응되지 않는, 프로젝트 전반의 날짜순
 > 실행 이력 — 특히 기존 flat 구조(`common/`, `government-policy/`, `contest/`, `job/`, `main.py`)
 > 에서 지금의 `src/` 기반 구조로 옮긴 이력을 담는다. **이 파일은 로그다 — "현재 어떤 구조인지"는
 > [`../docs/directory-structure.md`](../docs/directory-structure.md)를 본다.** 개별 문서에 대응하는

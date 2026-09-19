@@ -20,8 +20,8 @@ CLI로 두는 이유는 앱을 띄우거나 크롤러를 돌리지 않고도 인
     cd <저장소 루트>
     python scripts/reindex_search.py
 
-    (Infisical 사용 시)
-    infisical run --env=dev -- python scripts/reindex_search.py
+    설정값(MONGODB_URI 등)은 저장소 루트의 .env에서 읽는다(.env.example 참고). 배포 서버에서는
+    컨테이너 환경변수로 주입된 값을 쓴다 — docs/secrets-and-config.md.
 """
 
 import sys

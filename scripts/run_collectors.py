@@ -14,8 +14,8 @@
     cd <저장소 루트>
     python scripts/run_collectors.py
 
-    (Infisical 사용 시)
-    infisical run --env=dev -- python scripts/run_collectors.py
+    설정값은 저장소 루트의 .env에서 읽는다(.env.example 참고). 배포 서버의 cron은 컨테이너
+    환경변수로 주입된 값을 쓴다 — docs/secrets-and-config.md.
 
 cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 KST
 12:00/18:00에 실행한다.

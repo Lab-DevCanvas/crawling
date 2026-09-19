@@ -1,6 +1,6 @@
 # 코드 작성 규격 (TACO)
 
-> 버전: 2.2 · 최종 갱신: 2026-09-20
+> 버전: 2.3 · 최종 갱신: 2026-09-20
 > 역할/범위: 어느 계층에서 코드를 짜든 공통으로 적용되는 기본 규칙 — 네이밍, docstring, 의존성
 > 관리, 환경변수 사용 — 을 정의한다. 목적: 에이전트나 세션이 바뀌어도 코드 패턴이 제각각이 되지
 > 않게 하기 위함이다. 주제별로 더 깊이 들어간 규칙은 각 전담 문서가 단일 진실이고, 이 문서는
@@ -51,10 +51,14 @@ API 서버 계층(`src/api/`)의 네이밍은 [`docs/directory-structure.md`](./
 |---|---|---|
 | **A. 수집 소스 진입 모듈** | 소스 하나를 대표하는 파일 — 단일 파일 collector의 `src/collectors/<category>/<site>/<source>.py`, 패키지로 쪼갠 collector의 `src/collectors/<category>/<site>/__init__.py` | §6-A의 6항목 전부 |
 | **B. 실행 진입점** | `scripts/*.py`, collector 패키지의 `__main__.py` | §6-B |
-| **C. 그 밖의 모든 모듈** | `src/api/`, `src/core/`, `src/infra/`, `src/shared/`, `src/collectors/`의 공통 모듈과 패키지 내부 모듈(`client.py`/`parser.py`/`collector.py` 등) | §6-C |
+| **C. 그 밖의 모든 모듈** | `src/api/`, `src/core/`, `src/infra/`, `src/shared/`, `src/collectors/`의 공통 모듈과 패키지 내부 모듈(`client.py`/`parser.py`/`collector.py` 등), `scripts/checks/`의 규칙 구현, `tests/`의 테스트 모듈 | §6-C |
 
 패키지 마커 역할만 하는 빈 `__init__.py`에는 설명할 코드가 없으므로 docstring을 두지 않는다.
 re-export나 패키지 설명을 담게 되면 그 패키지의 서식(A 또는 C)을 따른다.
+
+`tests/`도 서식 C다 — 테스트 모듈에는 "출처"도 "실행법"도 없고(실행법은 `pytest` 하나뿐이라
+파일마다 적을 사실이 아니다), 필요한 것은 "이 파일이 무엇의 어떤 동작을 고정하는가, 그리고 무엇은
+고정하지 않는가"다. 그것이 곧 §6-C가 요구하는 역할과 경계다.
 
 ### 6-A. 수집 소스 진입 모듈 — 6항목
 
@@ -160,7 +164,7 @@ re-export나 패키지 설명을 담게 되면 그 패키지의 서식(A 또는 
   키 이름을 함께 추가한다.
 - 모듈은 `os.environ`을 직접 읽지 않는다. 값은 항상 `from src.shared.config import get_settings`로
   가져오고, 새 환경변수는 `Settings`에 필드로 추가한다.
-- 설정 계층의 위치·구조와 비밀관리 규칙(Infisical 포함)의 단일 진실 →
+- 설정 계층의 위치·구조와 비밀값 주입 규칙의 단일 진실 →
   [`docs/secrets-and-config.md`](./secrets-and-config.md)
 
 ## 9. 이 문서의 범위

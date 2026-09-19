@@ -1,6 +1,6 @@
-# 설정/비밀관리 표준 — `.env` + Infisical
+# 설정/비밀관리 표준 — `.env` + GitHub Secrets
 
-> 버전: 1.2 · 최종 갱신: 2026-09-20
+> 버전: 1.3 · 최종 갱신: 2026-09-20
 > 역할/범위: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -8,9 +8,9 @@
 
 ## 원칙: 코드는 항상 "환경변수"만 안다
 
-`Settings` 클래스(pydantic-settings) 입장에서, 값이 `.env` 파일에서 왔는지 Infisical이
-주입했는지는 구분되지 않는다 — 둘 다 프로세스 환경변수로 보이기 때문이다. 이 원칙 덕분에 로컬
-개발(.env)과 팀 공유(Infisical) 전환 시 애플리케이션 코드를 전혀 바꿀 필요가 없다.
+`Settings` 클래스(pydantic-settings) 입장에서, 값이 로컬 `.env` 파일에서 왔는지 배포 워크플로가
+컨테이너에 넣어 준 것인지는 구분되지 않는다 — 둘 다 프로세스 환경변수로 보이기 때문이다. 이
+원칙 덕분에 주입 경로를 바꿔도 애플리케이션 코드는 그대로다.
 
 ## 로컬 개발: `.env` / `.env.example`
 
@@ -58,34 +58,32 @@ client = MongoClient(settings.mongodb_uri)
 `get_settings()`는 `lru_cache`로 싱글턴을 재사용한다 — 환경변수를 바꿔가며 검증하는 테스트는
 `get_settings.cache_clear()`를 호출한다(`tests/conftest.py`가 테스트마다 자동으로 비운다).
 
-## 팀 공유: Infisical (실행 시 주입)
+## 배포·CI: GitHub Secrets → 워크플로 → 컨테이너 환경변수
 
-Infisical 프로젝트 자체의 계정 생성/설정은 이 문서의 범위가 아니다(이 표준 문서 세트는 코드/문서
-작업이며, 외부 서비스 계정 생성은 팀이 별도로 진행). 이 문서는 **Infisical이 이미 설정돼 있다는
-전제 하에, 어떻게 실행하는지**만 규정한다.
+지금 실제로 동작하는 주입 경로는 이것 하나다. 저장소에 배선이 있는 것도 이것뿐이다.
 
-```bash
-# API 서버
-infisical run --env=dev -- uvicorn src.api.main:app --reload
+1. 값을 GitHub 저장소 Secrets에 등록한다(등록해야 하는 목록과 GCP 쪽 사전 준비는
+   [`deployment-gcp.md`](./deployment-gcp.md)가 소유한다).
+2. 워크플로가 그 시크릿을 스텝의 `env:`로 꺼낸다 — `.github/workflows/deploy-gcp.yml`(배포),
+   `.github/workflows/server-verify.yml`(상시 검증).
+3. 배포 스크립트(`scripts/gcp_deploy.sh`)가 그 값으로 VM 위에 `.env`를 만들고, 컨테이너를
+   `docker run --env-file .env`로 띄워 프로세스 환경변수로 넣는다. 이미지 안에는 `.env`가 들어
+   있지 않다(`.dockerignore`) — 비밀값은 이미지가 아니라 실행 시점에만 존재한다.
 
-# collector 일괄 실행(cron에서도 동일 패턴)
-infisical run --env=prod -- python scripts/run_collectors.py
-```
+키 이름은 세 단계에서 모두 `.env.example`과 **같은 이름**을 쓴다 — 코드가 변수명을 그대로
+참조하므로 어느 한 단계에서 이름이 어긋나면 값이 조용히 기본값으로 떨어진다.
 
-- Infisical 프로젝트에는 `.env.example`에 있는 키 이름과 **동일한 이름**으로 값을 등록한다(코드가
-  변수명을 그대로 참조하므로 이름이 어긋나면 인식되지 않음).
-- 로컬 `.env`는 Infisical 없이도 바로 개발 가능한 폴백으로 계속 유지한다 — Infisical 계정이 아직
-  없는 팀원도 `.env`만 채우면 동일하게 개발할 수 있어야 한다.
-- 배포·CI 환경의 비밀값은 지금 GitHub Secrets에 등록된 값이 배포 워크플로를 거쳐 컨테이너
-  환경변수로 들어온다. 여기에 비밀관리 도구를 물릴지는 아직 정해지지 않았고, 그 미결정 사항은
-  [`limitations.md`](./limitations.md) §1 "배포·CI의 비밀값 주입 도구"가 소유한다 — 확정되면
-  이 절에 주입 절차를 적는다.
+팀이 공유하는 별도 비밀관리 도구(시크릿 매니저 등)를 여기에 물릴지는 아직 정해지지 않았다 —
+그 미결정 사항은 [`limitations.md`](./limitations.md) §1 "배포·CI의 비밀값 주입 도구"가 소유한다.
+정해지면 그때 이 절에 주입 절차를 적는다. 정해지기 전까지 이 문서는 도구 이름이나 실행 명령을
+싣지 않는다 — 저장소에 배선이 없는 명령을 실행법으로 적으면 따라 한 사람이 실행할 수 없다.
 
 ## 새 환경변수를 추가할 때 체크리스트
 
 1. `.env.example`에 키 이름 + 한 줄 설명 추가.
 2. 로컬 `.env`(git에 없음)에도 실제 값 채워 넣기.
-3. Infisical 프로젝트에도 같은 이름으로 등록(팀 공유 시점).
+3. 배포에도 그 값이 필요하면 GitHub Secrets에 같은 이름으로 등록하고, 워크플로의 `env:`에도
+   추가한다(위 "배포·CI" 절).
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).

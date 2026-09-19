@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.5 · 최종 갱신: 2026-09-20
+> 버전: 1.6 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -42,6 +42,7 @@ python scripts/check_router_schema_separation.py             # 라우터 레이�
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
+python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
 python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
@@ -88,7 +89,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 티켓 코드, 회차 인터뷰, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
-| 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ` 직접 읽기 금지), 필드와 `.env.example` 키는 1:1 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
+| 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지) | `check_env_access.py` | [secrets-and-config](docs/secrets-and-config.md) |
+| `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
 | 모듈 docstring은 파일 성격에 맞는 서식(수집 소스 진입 모듈=6항목 / 실행 진입점=실행법·로직 위치 / 그 밖=역할과 경계)을 따르고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
@@ -108,20 +110,25 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 4. [`docs/limitations.md`](docs/limitations.md)의 제약 중 **해소된 것이 있는가?** 있으면 표에서 지우고
    해당 기능 문서를 갱신한다.
 5. 새로 생긴 제약·미결정 사항이 있는가? 있으면 [`docs/limitations.md`](docs/limitations.md)에 추가한다.
-6. 바꾼 문서의 버전(`MAJOR.MINOR`)과 최종 갱신일을 올리고 `logs/<같은 파일명>.md`에 이력을 남겼는가?
+6. 바꾼 문서의 버전(`MAJOR.MINOR`)과 최종 갱신일을 올리고 대응 이력 로그에 항목을 남겼는가?
+   로그 파일명은 대응 문서의 파일명을 따르되, 이름이 겹치거나 여러 문서를 한 세트로 묶을 때는
+   문서군을 가리키는 이름을 쓴다(`logs/AGENTS.md`, `logs/cron.md`) — 규칙은
+   [`docs/README.md`](docs/README.md) "로그 파일의 형식"이 소유한다.
 7. 저장소 밖 참조나 중복 서술을 새로 만들지 않았는가?
 
 ## 문서 규칙
 
-- **현재 상태 문서**(`docs/*.md`, 루트 `README.md`, 이 파일과 계층별 `AGENTS.md`, `cron/README.md`,
-  `.claude/README.md`)는 `> 버전: <MAJOR>.<MINOR> · 최종 갱신: <YYYY-MM-DD>`와 `> 역할/범위: ...`
-  두 줄로 시작한다.
+- **현재 상태 문서**(`docs/*.md`, 루트 `README.md`, 이 파일과 계층별 `AGENTS.md`, `cron/README.md`)는
+  `> 버전: <MAJOR>.<MINOR> · 최종 갱신: <YYYY-MM-DD>`와 `> 역할/범위: ...` 두 줄로 시작한다.
 - 서술이 실질적으로 바뀌면 MINOR, 문서의 목적·구조가 재편되면 MAJOR를 올린다. 오타·표현 정리는 올리지 않는다.
 - 본문은 **현재 상태만** 서술한다. 변경 서사·실행 이력은 `logs/<같은 파일명>.md`로 보낸다.
 - **이력 로그**(`logs/*.md`)는 누적 문서라 버전·갱신일 두 줄 대신 `> 대응 문서: ...` 인용 블록으로
   시작하고, `## <날짜> — v<버전> <제목>` 항목을 최신순으로 쌓는다.
 - **자동 생성 문서**(`docs/api-reference.md`, `sdk/README.md`)는 손으로 고치지 않고 재생성한다.
 - 한 사실의 소유 문서는 하나다 — 다른 문서에서는 링크만 건다.
+- **`.claude/`는 이 규칙들의 적용 범위 밖이다.** 저장소를 여는 개발 도구가 자기 동작을 설정하는
+  파일 묶음이라 이 저장소가 만드는 제품(코드와 그것을 설명하는 문서)이 아니다 — 헤더 규격도,
+  이력 로그 대응도, 자동 검사도 적용되지 않는다(`scripts/checks/scope.py`의 `AGENT_LOCAL_PATHS`).
 - 전체 원칙과 근거의 단일 진실: [`docs/README.md`](docs/README.md) "문서 작성 원칙".
 
 ## 커밋 규칙

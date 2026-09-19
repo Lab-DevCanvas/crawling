@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.1 · 최종 갱신: 2026-09-20
+> 버전: 2.2 · 최종 갱신: 2026-09-20
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -132,12 +132,11 @@ class SourceSpec:
 
 
 SOURCE_REGISTRY: dict[str, SourceSpec] = {...}  # _build_registry()가 세 조각을 조립
-
-# 하위호환 별칭 — 기존 이름을 그대로 import하는 코드도 계속 동작한다
-RAW_ID_FIELDS: dict[str, str | None] = {
-    name: spec.native_id_field for name, spec in SOURCE_REGISTRY.items()
-}
 ```
+
+읽는 쪽은 언제나 `SOURCE_REGISTRY` 하나만 본다 — 조각별 목록(고유 ID 필드만 모은 dict 등)을
+따로 재노출하지 않는다. 두 이름으로 같은 사실을 제공하면 어느 쪽이 최신인지 읽는 사람이 판단해야
+하기 때문이다.
 
 신규 collector를 추가할 때 실제로 등록해야 하는 곳은 여전히 3곳(정규화 함수 본문 작성, DTO 작성,
 `_NATIVE_ID_FIELDS`)이지만, 그 세 조각이 `SOURCE_REGISTRY`로 자동 조립되므로 "등록은 했는데 다른
@@ -203,7 +202,7 @@ class BokjiroRaw:
 
 `RawRepository.find_many_typed()` / `find_by_native_id_typed()`가 저장된 dict를 이 dataclass로
 복원해 반환한다(`SOURCE_REGISTRY[source].dto`를 통해). `RAW_DTO_MAP`(`src/core/types/persistence/raw/
-__init__.py`, `SOURCE_REGISTRY`가 그대로 재노출)이 `RAW_ID_FIELDS`와 키 집합이 항상 일치해야
+__init__.py`)과 `_NATIVE_ID_FIELDS`(`src/collectors/registry.py`)의 키 집합은 항상 일치해야
 한다(`tests/unit/test_raw_dto_registry.py`가 자동 검증).
 
 ## `RawSource` — 코드젠으로 생성되는 API 경로 파라미터 Enum
@@ -334,7 +333,7 @@ judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadl
 구조의 유일 진실이다 — `src/api/schemas/activity.py`의 pydantic 모델(`ActivityBase` 등)은 이
 dataclass를 참조해 API 요청/응답 검증만 담당하고 필드 목록을 독립적으로 정의하지 않는다. 두 정의가
 어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로 자동 검증한다
-(raw DTO와 `RAW_DTO_MAP`/`RAW_ID_FIELDS`의 관계를 `test_raw_dto_registry.py`가 검증하는 것과 동일한
+(raw DTO와 `SOURCE_REGISTRY`의 관계를 `test_raw_dto_registry.py`가 검증하는 것과 동일한
 패턴). `ActivityRepository.find_many_typed()`/`find_by_id_typed()`가 저장된 dict를 이 dataclass로
 복원해 반환한다(변환 자체는 `src/infra/repositories/activity_dto_mapper.py`의 `to_dto()`가 담당 —
 `RawRepository.find_many_typed()`와 동일한 패턴). 문서에 `schema_version`/`processing_version`이

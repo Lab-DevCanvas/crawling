@@ -13,6 +13,13 @@
 - `UNCOMMITTED_PATHS` 아래는 보지 않는다. 검사가 보장하려는 것은 "clone한 사람이 보는 저장소"이고,
   코드젠·빌드 산출물과 내려받은 의존성은 clone에 들어 있지 않다. 유예가 아니라 적용 범위다 —
   이 경로들은 저장소의 내용이 아니므로 규칙이 말을 걸 대상 자체가 아니다.
+- `AGENT_LOCAL_PATHS` 아래도 보지 않는다. 이 검사들이 지키려는 것은 **이 저장소가 만드는 제품**,
+  즉 코드(`src/`·`scripts/`·`sdk/`·`tests/`)와 그것을 설명하는 문서(`docs/`·`logs/`·루트 `README.md`·
+  `AGENTS.md`·`cron/`)와 그 둘을 돌리는 설정(`.github/`·루트 설정 파일)이다. 여기 적힌 경로는 그중
+  어느 것도 아니다 — 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일이라, 도구를 바꾸면 통째로
+  사라지고 제품의 동작에는 관여하지 않는다. 그래서 유예가 아니라 적용 범위 밖이다. 다만
+  "목록에 없어서 안 걸린다"와 "대상이 아니라고 정했다"를 구분할 수 있게, 빠져 있는 것이 아니라
+  여기서 명시적으로 걸러낸다.
 """
 
 from __future__ import annotations
@@ -29,11 +36,20 @@ UNCOMMITTED_PATHS: tuple[str, ...] = (
 )
 
 
-def _is_uncommitted(relative: str) -> bool:
+# 저장소를 여는 개발 도구가 자기 동작을 설정하는 경로 — 이 저장소가 만드는 제품이 아니다.
+AGENT_LOCAL_PATHS: tuple[str, ...] = (".claude",)
+
+
+def _matches(relative: str, paths: tuple[str, ...]) -> bool:
     return any(
         relative == path or relative.startswith(path + "/") or f"/{path}/" in f"/{relative}"
-        for path in UNCOMMITTED_PATHS
+        for path in paths
     )
+
+
+def out_of_scope(relative: str) -> bool:
+    """검사 대상이 아닌 경로인지 — 커밋되지 않는 산출물이거나 에이전트 로컬 도구 설정이면 참."""
+    return _matches(relative, UNCOMMITTED_PATHS) or _matches(relative, AGENT_LOCAL_PATHS)
 
 
 def iter_files(
@@ -60,6 +76,6 @@ def iter_files(
             if filter_by_suffix and path.suffix not in suffixes:
                 continue
             relative = path.relative_to(repo_root).as_posix()
-            if relative in exempt or _is_uncommitted(relative):
+            if relative in exempt or out_of_scope(relative):
                 continue
             yield path, relative

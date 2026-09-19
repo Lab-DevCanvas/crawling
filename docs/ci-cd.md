@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.4 · 최종 갱신: 2026-09-20
+> 버전: 2.5 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -31,6 +31,7 @@
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
+| 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
@@ -112,6 +113,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | `layer-imports` | 레이어 import 방향 검사 |
 | `external-refs` | 저장소 밖 참조 검사 |
 | `repo-paths` | 저장소 안 경로 실재 검사 |
+| `env-access` | 환경변수 직접 읽기 검사 |
 | `openapi-drift` / `api-docs-drift` / `source-enum-drift` / `raw-item-schemas-drift` | 생성물 드리프트 검사 |
 
 드리프트 훅은 생성 스크립트를 다시 돌린다 — 결과 파일이 바뀌면 pre-commit이 커밋을 멈추므로,
@@ -134,6 +136,7 @@ python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_layer_imports.py                        # 레이어 import 방향
+python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 ```
 
 모든 도구 설정은 [`pyproject.toml`](../pyproject.toml) 한 파일에 있다(`[tool.ruff]`,
@@ -147,20 +150,43 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
-| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 커밋되는 텍스트 전부 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
+| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 `DEFAULT_ROOTS`가 소유한다 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크)가 실재하는지. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`). `src/` 아래에 규칙도 없고 비대상 등록(`UNRULED_FILES`)도 없는 파일이 있으면 그것도 위반이다 — 새 폴더가 조용히 검사 밖에 놓이지 않는다 |
+| 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
 
-두 텍스트 검사기가 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드
-산출물과 의존성 제외)는 `scripts/checks/scope.py`가 단일 출처다 — 순회 코드를 두 벌 두면 한쪽만
-넓힐 때 다른 쪽에 구멍이 남기 때문이다.
+검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과
+의존성 제외, 에이전트 로컬 도구 설정 제외)는 `scripts/checks/scope.py`가 단일 출처다 — 순회
+코드를 여러 벌 두면 한쪽만 넓힐 때 다른 쪽에 구멍이 남기 때문이다.
+
+### 검사 범위 — 무엇이 대상이고 무엇이 대상이 아닌가
+
+**검사가 통과했다고 저장소의 모든 파일이 규칙을 지킨다는 뜻은 아니다.** 각 검사기의 범위는 자기
+`DEFAULT_ROOTS`가 소유하고, 전체를 관통하는 경계는 다음과 같다.
+
+대상은 이 저장소가 만드는 것 — 코드(`src/`·`scripts/`·`sdk/`·`tests/`), 그것을 설명하는 문서
+(`docs/`·`logs/`·루트 `README.md`·`AGENTS.md`·`cron/`), 그 둘을 돌리는 설정(`.github/`과
+`Dockerfile`·`pyproject.toml`·`.env.example` 같은 루트 설정 파일)이다.
+
+대상이 아닌 것과 그 이유:
+
+| 대상 밖 | 이유 |
+|---|---|
+| `.claude/` | 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 묶음이다 — 이 저장소가 만드는 제품이 아니고, 도구를 바꾸면 통째로 사라지며 제품의 동작에 관여하지 않는다. 문서 헤더 규격과 이력 로그 대응도 같은 이유로 적용되지 않는다(`docs/README.md`). 목록에서 빠뜨린 것과 구분되게 `scripts/checks/scope.py`의 `AGENT_LOCAL_PATHS`가 명시적으로 걸러낸다 |
+| 코드젠·빌드 산출물과 내려받은 의존성(SDK의 코드젠 결과·빌드 결과·npm 패키지, 파이썬 바이트코드 캐시) | clone한 사람이 보는 저장소에 들어 있지 않다 — 저장소의 내용이 아니므로 규칙이 말을 걸 대상 자체가 아니다. 경로 목록의 단일 출처는 `scripts/checks/scope.py`의 `UNCOMMITTED_PATHS` |
+| 커밋되지 않는 로컬 파일(`.env`, `res/`) | 위와 같은 이유다 |
+| 바이너리와 수집 픽스처 원문(`tests/fixtures/`의 HTML/JSON/XML) | 사람이 쓴 글이 아니라 사이트가 돌려준 응답 원문이다 — 검사 대상 확장자(`TEXT_SUFFIXES`)에서 빠진다 |
+
+이 경계는 유예가 아니라 적용 범위 정의다. 규칙을 지킬 수 없는 파일을 예외로 빼는 것이 아니라,
+규칙이 애초에 무엇에 대해 말하는지를 정하는 것이다.
 
 상대 임포트 금지는 별도 스크립트가 아니라 ruff `TID252`(`pyproject.toml`의
 `[tool.ruff.lint.flake8-tidy-imports] ban-relative-imports = "all"`)가 lint 스텝에서 강제한다.
 
 각 규칙에는 통과 케이스와 위반 픽스처 테스트가 `tests/unit/test_check_router_schema_separation.py`,
 `tests/unit/test_external_refs.py`, `tests/unit/test_repo_paths.py`,
-`tests/unit/test_layer_imports.py`, `tests/unit/test_absolute_imports.py`에 짝으로 붙어 있다.
+`tests/unit/test_layer_imports.py`, `tests/unit/test_env_access.py`,
+`tests/unit/test_absolute_imports.py`에 짝으로 붙어 있다.
 
 ## 줄 길이 규칙이 두 숫자인 이유
 

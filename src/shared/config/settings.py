@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # 앱 메타
     app_name: str = "taco-infocroll-api"
     api_env: str = "local"  # local | dev | prod — 로그/에러 응답 상세도 조절에 사용
+    # 배포된 서버의 베이스 URL — 외부 검증 스크립트(scripts/verify_deployment.py)가 이 주소로
+    # /health를 호출한다. 기본값은 지금 배포돼 있는 서버 주소다(docs/deployment-gcp.md).
+    api_base_url: str = "http://34.59.75.165:8000"
 
     # MongoDB
     mongodb_uri: str = "mongodb://localhost:27017"

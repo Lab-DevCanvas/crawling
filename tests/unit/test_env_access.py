@@ -1,0 +1,81 @@
+"""
+`scripts/checks/env_access.py`(CLI 진입점: `scripts/check_env_access.py`) 자체 테스트.
+
+역할/범위: "설정은 `Settings` 단일 진입점으로만 읽는다"는 규칙을 강제하는 검사기가 위반
+픽스처를 잡아내고, 환경변수를 `get_settings()`로 읽는 정상 코드에는 오탐을 내지 않는지 검증한다.
+"저장소 전체에 위반 0건" 자체는 여기가 아니라 CI 스텝(`.github/workflows/ci.yml`의
+`python scripts/check_env_access.py`)과 pre-commit 훅이 강제한다 — 검사 범위(`DEFAULT_ROOTS`)를
+한 곳에서만 정의하기 위해서다.
+"""
+
+from pathlib import Path
+
+from scripts.checks.env_access import (
+    DEFAULT_ROOTS,
+    EXEMPT,
+    check_file,
+    check_repo,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BAD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "bad_env_access.py"
+
+
+def test_detects_every_direct_access_form_in_bad_fixture():
+    """픽스처가 담은 세 가지 접근 형태(`os.environ`, `os.getenv`, `from os import getenv`)를 모두 잡는다."""
+    violations = check_file(BAD_FIXTURE)
+
+    messages = " | ".join(violations)
+    assert len(violations) == 3, violations
+    for fragment in ("os.environ", "os.getenv", "from os import getenv"):
+        assert fragment in messages, (fragment, messages)
+
+
+def test_settings_entry_point_usage_is_not_flagged(tmp_path):
+    """`get_settings()`로 읽는 정상 코드와, `os`의 다른 기능은 위반이 아니다."""
+    clean = tmp_path / "clean.py"
+    clean.write_text(
+        "import os\n"
+        "from src.shared.config import get_settings\n"
+        "\n"
+        "settings = get_settings()\n"
+        "uri = settings.mongodb_uri\n"
+        "name = os.path.basename(__file__)\n"
+        "sep = os.sep\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(clean) == []
+
+
+def test_docstring_mention_is_not_a_violation(tmp_path):
+    """문자열로만 `os.environ`을 언급하는 docstring·주석은 위반이 아니다(코드가 아니라 설명이다)."""
+    mention = tmp_path / "mention.py"
+    mention.write_text(
+        '"""다른 모듈은 os.environ을 직접 읽지 않고 get_settings()로 가져온다."""\n'
+        "# os.getenv 대신 Settings를 쓴다.\n"
+        'KEY = "os.environ"\n',
+        encoding="utf-8",
+    )
+
+    assert check_file(mention) == []
+
+
+def test_settings_module_itself_is_the_single_entry_point():
+    """규칙이 지목하는 단일 진입점은 규칙의 정의상 대상이 아니다 — 어딘가 한 곳은 환경을 읽어야 한다."""
+    assert "src/shared/config/settings.py" in EXEMPT
+
+
+def test_default_roots_cover_the_python_code():
+    """검사 범위가 조용히 좁아지지 않게 — 저장소의 파이썬 코드 전부가 들어 있어야 한다."""
+    for root in ("src", "scripts", "tests"):
+        assert root in DEFAULT_ROOTS, root
+
+
+def test_bad_fixture_is_exempt_from_repository_scan():
+    """픽스처는 위반 코드를 담고 있어야 하므로 저장소 전체 스캔에서는 제외된다."""
+    assert "tests/fixtures/bad_env_access.py" in EXEMPT
+
+    violations = check_repo(REPO_ROOT, roots=("tests",))
+
+    assert violations == []

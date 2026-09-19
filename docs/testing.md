@@ -1,6 +1,6 @@
 # 테스트 표준
 
-> 버전: 1.3 · 최종 갱신: 2026-09-19
+> 버전: 1.4 · 최종 갱신: 2026-09-20
 > 역할/범위: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지, 실제 MongoDB
 > 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에 반영하는지는
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
@@ -41,10 +41,32 @@ def test_parse_list_extracts_expected_fields():
     assert items[0]["period_status"] in {"ongoing", "upcoming", "always_open", "unknown", "expired"}
 ```
 
-fixture(`tests/fixtures/<source>_list.html` 등)는 실제 사이트에서 한 번 받아 저장해둔 원본이다 —
-사이트 구조가 바뀌어 새로 받아야 하면, 해당 collector를 직접 실행해 새 응답을 저장하고 fixture를
-교체한다. 사이트 구조 변경 자체를 감지하는 용도는 아니다(그건 여전히 사람이 주기적으로 직접
+fixture(`tests/fixtures/<source>_list.html` 등)는 실제 사이트에서 한 번 받아 저장해둔 **응답
+원문**이다. 사이트 구조 변경 자체를 감지하는 용도는 아니다(그건 여전히 사람이 주기적으로 직접
 실행해 확인한다) — 이 테스트가 잡는 것은 "파싱 로직 리팩터링이 기존 동작을 깨뜨렸는지"다.
+
+### fixture를 새로 받아 교체하는 절차
+
+collector를 그냥 실행하면 원문은 남지 않는다 — `BaseCollector.save()`가 남기는 것은 파싱이 끝난
+items이고, 파싱 테스트가 먹는 것은 원문 문자열이다. 그래서 원문 덤프는 전용 진입점
+`scripts/dump_fixture.py`가 한다(받아서 그대로 쓰기만 하고 파싱도 적재도 하지 않는다).
+
+1. 그 소스가 실제로 호출하는 URL을 확인한다 — 패키지로 쪼갠 collector는 `client.py`, 단일 파일
+   collector는 `<source>.py`의 `_fetch_*_raw`가 엔드포인트의 단일 출처다.
+2. 그 URL을 collector와 같은 헤더·타임아웃으로 받아 fixture 자리에 덮어쓴다.
+
+   ```bash
+   cd <저장소 루트>
+   python scripts/dump_fixture.py "<1번에서 확인한 URL>" tests/fixtures/<source>_list.html        --source <소스명> --headers <default | calendar-html | calendar-json>
+   ```
+
+   `--headers`는 `src/collectors/http.py`의 헤더 상수에 대응한다 — 헤더가 다르면 사이트가 다른
+   HTML을 돌려주므로, collector가 실제로 보내는 것과 같은 프리셋을 골라야 저장한 원문이
+   collector가 보는 것과 같아진다.
+3. `pytest tests/unit/test_<source>_parsing.py`를 돌려 파싱 결과를 확인하고, 새 구조에 맞게
+   `_parse_*`를 고친다. fixture 교체와 파서 수정은 같은 작업에서 함께 커밋한다.
+4. 인증키가 URL 쿼리에 들어가는 OpenAPI 소스는 커밋 전에 받은 원문에 키 문자열이 남아 있지
+   않은지 확인한다.
 
 ## 실행법
 

@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.9 · 최종 갱신: 2026-09-20
+> 버전: 1.10 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -9,6 +9,7 @@
 
 ```text
 <저장소 루트>/
+├── .claude/                       # 에이전트 로컬 도구 설정 — 이 문서 세트의 규칙 적용 범위 밖(docs/ci-cd.md "검사 범위")
 ├── .github/workflows/            # GitHub Actions 4종(ci/deploy-gcp/sdk-publish/server-verify) — docs/ci-cd.md
 ├── docs/                          # 이 표준 문서 세트 (docs/README.md가 목차) — 항상 현재 상태만 서술
 ├── logs/                          # docs/*.md 각 문서와 1:1 대응하는 변경 이력(날짜순)
@@ -149,11 +150,13 @@
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
-│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재)
+│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재/환경변수 직접 읽기)
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_repo_paths.py         # 저장소 안 경로 인용의 실재 여부 검사 진입점(docs/ci-cd.md 참고)
+│   ├── check_env_access.py         # 환경변수를 Settings 밖에서 직접 읽는지 검사 진입점(docs/ci-cd.md 참고)
+│   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
@@ -198,6 +201,7 @@
 | `cron/` | 배포 서버 OS cron 스케줄 정의([`../cron/README.md`](../cron/README.md)) | 실행 로직(그건 `scripts/run_collectors.py`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
+| `.claude/` | 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 — 이 저장소가 만드는 제품이 아니므로 이 문서 세트의 규칙(문서 헤더, 이력 로그, 자동 검사)이 적용되지 않는다([`ci-cd.md`](./ci-cd.md) "검사 범위") | 제품 코드·문서·설정(그건 위 폴더들) |
 
 ## 네이밍 규칙 (기존 `docs/coding-standards.md` §1 승계 + 확장)
 

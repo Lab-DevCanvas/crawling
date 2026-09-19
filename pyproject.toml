@@ -8,6 +8,10 @@
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+# 아래는 규칙의 적용 범위 정의다(유예가 아니다) — 둘 다 파이썬 lint가 말을 걸 대상이 아니다.
+# `.claude/`는 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 묶음이라 이 저장소가 만드는
+# 제품(코드·문서)이 아니고(같은 근거는 scripts/checks/scope.py의 `AGENT_LOCAL_PATHS`),
+# `sdk/`는 TypeScript 하위 프로젝트라 파이썬 파일이 없다(그쪽 검사는 `tsc --noEmit` — docs/sdk.md).
 extend-exclude = [".claude", "sdk"]
 
 [tool.ruff.lint]

@@ -6,6 +6,26 @@
 > [`src/shared`](../src/shared/AGENTS.md)). 여섯 파일이 하나의 진입점 세트라 이력도 한 파일에 모은다.
 > 이 파일은 로그다 — 현재 규범 자체는 대응 문서를 본다.
 
+## 2026-09-20 — 루트 AGENTS.md v1.6
+
+세 가지를 고쳤다.
+
+**`os.environ` 규칙의 검사기가 틀려 있었다.** 하드 규칙 표가 "설정은 `Settings` 단일 진입점으로만
+읽는다(`os.environ` 직접 읽기 금지)"의 검사기로 `tests/unit/test_env_example_alignment.py`를
+지목했지만, 그 테스트는 `.env.example` 키 집합과 `Settings.model_fields`를 비교할 뿐 `os.environ`
+사용은 전혀 보지 않는다. 그래서 규칙이 참이 아니었고 실제 위반(`scripts/verify_deployment.py`)이
+남아 있었다. 규칙을 참으로 만드는 쪽을 택해 `scripts/check_env_access.py`를 새로 만들고, 표를 두
+줄로 나눠 각 줄이 실제로 그것을 막는 검사기를 가리키게 했다.
+
+**`.claude/`를 현재 상태 문서 목록에서 뺐다.** 저장소를 여는 개발 도구가 자기 동작을 설정하는
+파일 묶음이라 이 저장소가 만드는 제품이 아니다 — 그런데 목록에 들어 있어서 문서 헤더 규격이
+적용되는 것처럼 읽혔고, 동시에 어떤 자동 검사의 범위에도 없어 규칙과 검사가 어긋나 있었다.
+예외를 적는 대신 적용 범위를 이유와 함께 명문화하는 쪽으로 정리했다(`docs/README.md`가 소유).
+
+**이력 로그 체크리스트가 결정 불가였다.** "바꾼 문서마다 `logs/<같은 파일명>.md`"를 글자 그대로
+따르면 `cron/README.md`의 로그는 `logs/README.md`인데 그 이름은 이미 `docs/README.md`의
+로그다. 파일명 규칙을 `docs/README.md`가 소유하게 하고 체크리스트는 그쪽으로 넘겼다.
+
 ## 2026-09-20 — 루트 AGENTS.md v1.5 · `src/api` v1.3 · `src/collectors` v1.2
 
 세 파일이 각각 다른 규칙 개정을 따라간 갱신이다.

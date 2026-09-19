@@ -4,7 +4,7 @@ CommonActivity(src/core/types/persistence/common_activity.py) ↔ ActivityRead(s
 
 CommonActivity가 common_activities 스키마의 유일 진실이고 pydantic 모델은 그걸 참조해 검증만
 담당한다는 원칙(src/core/types/persistence/common_activity.py 참고)이 실제로 지켜지는지, 즉 두 정의가
-어긋나지 않는지를 자동으로 검증한다 — RAW_DTO_MAP과 RAW_ID_FIELDS의 정합성을 검증하는
+어긋나지 않는지를 자동으로 검증한다 — RAW_DTO_MAP과 SOURCE_REGISTRY의 정합성을 검증하는
 tests/unit/test_raw_dto_registry.py와 같은 목적의 테스트다.
 """
 
