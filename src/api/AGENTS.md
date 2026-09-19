@@ -51,8 +51,8 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 
 ## 이 폴더에 적용되는 검사
 
-- `python scripts/check_router_schema_separation.py --all-rules` — `routers/`의 5개 규칙 전부.
-- `python scripts/check_layer_imports.py` — `routers/`·`services/`의 금지 import.
+- `python scripts/check_router_schema_separation.py` — `routers/`의 레이어 규칙 전부.
+- `python scripts/check_layer_imports.py` — `routers/`·`services/`·`presenters/`·`schemas/`의 금지 import.
 - `tests/unit/test_openapi_spec.py` — 코드와 `openapi.json`의 드리프트.
 - pre-commit `openapi-drift` / `api-docs-drift` 훅이 `src/api/` 변경 시 자동으로 돈다.
 

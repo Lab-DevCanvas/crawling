@@ -21,20 +21,20 @@ repos:
   - repo: local
     hooks:
       - id: router-layer-rules
-        name: 라우터 레이어 규칙 검사 (인라인 모델 / 응답 모델 생성 / 인라인 responses= / HTTPException 금지)
+        name: 라우터 레이어 규칙 검사 (규칙 목록의 단일 출처는 scripts/checks/router_rules.py)
         entry: python scripts/check_router_schema_separation.py
         language: system
         pass_filenames: false
         files: ^src/api/routers/
 
       - id: layer-imports
-        name: 레이어 import 방향 검사 (도메인 계층이 저장 기술·HTTP를 모르는지)
+        name: 레이어 import 방향 검사 (규칙표의 단일 출처는 scripts/checks/layer_imports.py)
         entry: python scripts/check_layer_imports.py
         language: system
         pass_filenames: false
         files: ^src/
       - id: external-refs
-        name: 저장소 밖 참조 검사 (티켓 코드 / 외부 문서 / 다른 저장소 이름 / 상위 경로 표기 금지)
+        name: 저장소 밖 참조 검사 (패턴 목록의 단일 출처는 scripts/checks/external_refs.py)
         entry: python scripts/check_external_refs.py
         language: system
         pass_filenames: false

@@ -6,9 +6,10 @@
 CI 연결 현황은 `docs/ci-cd.md`를 본다.
 
 실행법:
-    python scripts/check_router_schema_separation.py [--rule <이름>]... [--all-rules] [디렉터리...]
+    python scripts/check_router_schema_separation.py [--rule <이름>]... [디렉터리...]
 
-`--rule`/`--all-rules`를 생략하면 `router_rules.DEFAULT_RULES`(CI가 켠 규칙)만 검사한다.
+`--rule`을 생략하면 `router_rules.RULES`(구현된 규칙 전부 = CI가 도는 것)를 검사한다. `--rule`은
+디버깅용으로 한 규칙만 따로 돌려보는 수단일 뿐, 검사 범위를 줄여둔 채로 쓰라고 있는 것이 아니다.
 디렉터리를 생략하면 `src/api/routers/`를 검사한다. 위반이 있으면 stderr에 출력하고 1로 종료한다.
 """
 
@@ -20,8 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.checks.router_rules import (  # noqa: E402 (sys.path 조정 후에 import해야 한다)
-    ALL_RULES,
-    DEFAULT_RULES,
+    RULES,
     check_directory,
     check_file,
 )
@@ -35,7 +35,7 @@ for _stream in (sys.stdout, sys.stderr):
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TARGET = REPO_ROOT / "src" / "api" / "routers"
 
-__all__ = ["ALL_RULES", "DEFAULT_RULES", "check_directory", "check_file", "main"]
+__all__ = ["RULES", "check_directory", "check_file", "main"]
 
 
 def _parse_argv(argv: list[str]) -> tuple[tuple[str, ...], list[Path]]:
@@ -44,9 +44,7 @@ def _parse_argv(argv: list[str]) -> tuple[tuple[str, ...], list[Path]]:
     index = 0
     while index < len(argv):
         arg = argv[index]
-        if arg == "--all-rules":
-            rules = list(ALL_RULES)
-        elif arg == "--rule":
+        if arg == "--rule":
             index += 1
             rules.append(argv[index])
         elif arg.startswith("--rule="):
@@ -55,12 +53,10 @@ def _parse_argv(argv: list[str]) -> tuple[tuple[str, ...], list[Path]]:
             targets.append(Path(arg))
         index += 1
 
-    unknown = [rule for rule in rules if rule not in ALL_RULES]
+    unknown = [rule for rule in rules if rule not in RULES]
     if unknown:
-        raise SystemExit(
-            f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(ALL_RULES)})"
-        )
-    return (tuple(rules) if rules else DEFAULT_RULES), (targets or [DEFAULT_TARGET])
+        raise SystemExit(f"알 수 없는 규칙: {', '.join(unknown)} (가능한 값: {', '.join(RULES)})")
+    return (tuple(rules) if rules else RULES), (targets or [DEFAULT_TARGET])
 
 
 def main(argv: list[str]) -> int:

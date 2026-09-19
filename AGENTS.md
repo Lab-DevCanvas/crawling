@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -33,17 +33,18 @@ python scripts/run_refinement.py           # 데이터 정제 배치(ANTHROPIC_A
 python scripts/reindex_search.py           # 검색 인덱스 재생성
 python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(적재 없음, 원본 확인용)
 
-# 검증 — CI(.github/workflows/ci.yml)가 도는 것과 같은 순서
+# 검증 — CI(.github/workflows/ci.yml)의 test 잡이 도는 것과 같은 순서·같은 명령
 python -m ruff check .
 python -m ruff format --check .
-python -m pytest -q
-python -m pytest -q --cov=src --cov-report=term-missing --cov-fail-under=84
+python -m pytest --cov=src --cov-report=term-missing --cov-fail-under=84  # 커버리지 게이트가 정식 관문이다
 python -m mypy src/ scripts/
-python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(CI가 켠 규칙 = 구현된 전부)
-python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
+python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
+
+# 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
+python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 하나만 돌려보기
 
 # 생성물 재생성(손으로 고치지 않는다 — 재생성을 잊으면 테스트·CI가 실패한다)
 python scripts/gen_openapi_spec.py      # openapi.json
@@ -68,7 +69,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 도메인(core) | `src/core/` | 도메인 타입·로직·추상 인터페이스 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
 | infra | `src/infra/` | MongoDB 쿼리·연결, Port 구현 | `fastapi`, `src.api` |
 | collectors | `src/collectors/` | 수집·파싱(저장은 호출자 몫) | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
-| shared | `src/shared/` | 전 계층이 쓰는 설정·예외·코드젠 산출물 | 다른 계층 전부 |
+| shared | `src/shared/` | 전 계층이 쓰는 설정·예외·코드젠 산출물 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.core`, `src.infra`, `src.collectors` |
 
 조립(구체 클래스를 실제로 만드는 지점)은 두 곳뿐이다 — API는 `src/api/deps.py`, 배치는 각
 `scripts/*.py`. 근거는 [`docs/architecture.md`](docs/architecture.md).

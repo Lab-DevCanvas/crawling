@@ -6,7 +6,8 @@ r"""
 재배치하면 코드는 import 에러로 즉시 드러나지만 문서·주석의 경로 문자열은 조용히 낡아, 문서를
 따라간 사람이 존재하지 않는 파일을 찾게 된다. 검출 대상은 두 가지다.
 
-- 최상위 폴더명으로 시작하는 경로 표기(예: `src/core/services/collection/crawl_runner.py`)
+- 최상위 폴더명으로 시작하는 경로 표기(예: `src/core/services/collection/crawl_runner.py`) —
+  인정하는 최상위 폴더 이름은 손으로 적지 않고 `top_level_dirs()`가 저장소에서 직접 읽는다
 - 마크다운 상대 링크(예: `[제목](./collector-integration.md)`) — 링크가 있는 파일 기준으로 해석한다
 
 **검사 대상에서 빼는 것과 그 이유**:
@@ -30,24 +31,36 @@ CI 연결은 `.github/workflows/ci.yml`과 `.pre-commit-config.yaml`에 있다 �
 from __future__ import annotations
 
 import re
+import subprocess
+from functools import cache
 from pathlib import Path
 
-# 저장소 루트의 최상위 폴더 — 경로 표기의 시작으로 인정하는 이름들.
-TOP_LEVEL_DIRS: tuple[str, ...] = (
-    "src",
-    "scripts",
-    "tests",
-    "docs",
-    "logs",
-    "cron",
-    "res",
-    ".github",
-)
 
-# `src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기.
-BARE_PATH = re.compile(
-    r"(?:{})(?:/[A-Za-z0-9_.<>{{}}*-]+)+/?".format("|".join(re.escape(d) for d in TOP_LEVEL_DIRS))
-)
+@cache
+def top_level_dirs(repo_root: Path) -> tuple[str, ...]:
+    """경로 표기의 시작으로 인정하는 최상위 폴더 이름 — 저장소에서 직접 읽는다.
+
+    손으로 적은 목록은 폴더가 사라져도 남아 낡는다(없어진 이름이 계속 유효해 보이고, 새로 생긴
+    폴더로 시작하는 잘못된 경로 표기는 아예 검사되지 않는다). 판정 기준은 "디스크에 무엇이
+    있는가"가 아니라 "저장소에 무엇이 커밋돼 있는가"다 — clone한 사람이 보는 것이 그것이고,
+    가상환경·캐시 같은 로컬 폴더는 저장소의 내용이 아니기 때문이다.
+    """
+    tracked = subprocess.run(
+        ["git", "ls-files"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return tuple(sorted({line.split("/", 1)[0] for line in tracked.splitlines() if "/" in line}))
+
+
+@cache
+def bare_path_pattern(repo_root: Path) -> re.Pattern[str]:
+    """`src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기를 찾는 정규식."""
+    names = "|".join(re.escape(name) for name in top_level_dirs(repo_root))
+    return re.compile(rf"(?:{names})(?:/[A-Za-z0-9_.<>{{}}*-]+)+/?")
+
 
 # 마크다운 상대 링크 `](./x.md)` / `](../x/y.md)` — 앵커(`#...`)는 떼고 본다.
 RELATIVE_LINK = re.compile(r"\]\((\.{1,2}/[^)\s#]+)")
@@ -81,6 +94,7 @@ KNOWN_ABSENT: dict[str, str] = {
     # sdk 코드젠 산출물 폴더 — git에 커밋하지 않는다(`sdk/.gitignore`, `docs/sdk.md` 참고).
     "src/generated/": "sdk 코드젠 산출물이라 git에 없다",
     "src/generated/schema.d.ts": "sdk 코드젠 산출물이라 git에 없다",
+    "sdk/src/generated/": "sdk 코드젠 산출물이라 git에 없다(저장소 루트 기준 표기)",
     # 문서가 "이 폴더는 두지 않는다"는 결정 자체를 서술하려고 이름을 적는다.
     "src/api/repositories/": "repository를 전부 src/infra/repositories/에 두기로 한 결정을 서술하는 이름",
     # 신규 API 도메인 추가 절차가 보여주는 가상의 `job` 도메인 예시 파일 묶음.
@@ -114,13 +128,13 @@ def _is_placeholder(candidate: str) -> bool:
     return not candidate.isascii()
 
 
-def _candidates(text: str) -> list[tuple[int, str, bool]]:
+def _candidates(text: str, bare_path: re.Pattern[str]) -> list[tuple[int, str, bool]]:
     """(줄 번호, 경로 문자열, 상대링크 여부) 목록을 뽑는다."""
     found: list[tuple[int, str, bool]] = []
     for lineno, line in enumerate(text.splitlines(), start=1):
         if r"\." in line:  # 정규식 패턴 줄 — 경로 문자열로 성립하지 않는다
             continue
-        for match in BARE_PATH.finditer(line):
+        for match in bare_path.finditer(line):
             found.append((lineno, match.group(0), False))
         for match in RELATIVE_LINK.finditer(line):
             found.append((lineno, match.group(1), True))
@@ -136,7 +150,7 @@ def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[
         return []
 
     violations = []
-    for lineno, raw, is_link in _candidates(text):
+    for lineno, raw, is_link in _candidates(text, bare_path_pattern(repo_root)):
         cited = raw.rstrip(".,)'\"`;:")
         if _is_placeholder(cited) or cited in KNOWN_ABSENT:
             continue

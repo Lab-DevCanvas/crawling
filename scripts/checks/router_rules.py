@@ -16,9 +16,10 @@
 정규식이 아니라 `ast`로 파싱하는 이유: 줄바꿈·임포트 별칭 같은 포매팅이 바뀌어도 결과가 흔들리지
 않게 하기 위해서다.
 
-`DEFAULT_RULES`는 CI·pre-commit이 실행하는 규칙 집합이고, `ALL_RULES`는 구현된 전체 규칙이다.
-현재는 두 집합이 같다 — 새 규칙을 구현했지만 기존 코드에 위반이 남아 있는 동안에는 `ALL_RULES`에만
-넣고 `DEFAULT_RULES`에서는 빼둔다(검사 연결 현황은 `docs/ci-cd.md`가 단일 출처다).
+규칙 집합은 `RULES` 하나뿐이다 — 구현된 규칙은 곧 CI·pre-commit이 실행하는 규칙이다. 규칙을
+"당분간 꺼두는" 장치는 두지 않는다: 새 규칙을 켤 수 없다면 위반한 코드를 고치거나 규칙 자체를
+고친다. `--rule <이름>`은 디버깅용으로 한 규칙만 따로 돌려보는 수단이고, 검사 범위를 줄이는
+설정이 아니다(검사 연결 현황은 `docs/ci-cd.md`가 단일 출처다).
 """
 
 from __future__ import annotations
@@ -49,18 +50,8 @@ _UNTYPED_RETURN_NAMES = {"dict", "Dict", "Any", "object", "Mapping", "mapping"}
 # 라우트 핸들러임을 알아보는 데코레이터 메서드 이름(`@router.get(...)` 등).
 _ROUTE_DECORATOR_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
-ALL_RULES: tuple[str, ...] = (
-    "inline_model",
-    "response_construction",
-    "responses_doc",
-    "http_exception",
-    "typed_response",
-)
-
-# CI가 실제로 실행하는 규칙 — 현재는 구현된 규칙 전부가 켜져 있다(`ALL_RULES`와 동일한 집합을
-# 의도적으로 따로 적는다: 새 규칙을 구현했는데 아직 위반이 남아 있는 동안에는 `ALL_RULES`에만
-# 넣고 여기서는 빼둘 수 있어야 하기 때문이다 — docs/ci-cd.md 참고).
-DEFAULT_RULES: tuple[str, ...] = (
+# 구현된 규칙 전체이자 CI·pre-commit이 실행하는 규칙 전체 — 집합은 이것 하나뿐이다.
+RULES: tuple[str, ...] = (
     "inline_model",
     "response_construction",
     "responses_doc",
@@ -247,7 +238,7 @@ _RULE_IMPLEMENTATIONS = {
 }
 
 
-def check_file(path: Path, rules: tuple[str, ...] = DEFAULT_RULES) -> list[str]:
+def check_file(path: Path, rules: tuple[str, ...] = RULES) -> list[str]:
     """라우터 파일 하나를 파싱해 `rules`에 해당하는 위반 메시지 목록을 반환한다."""
     source = path.read_text(encoding="utf-8")
     try:
@@ -261,7 +252,7 @@ def check_file(path: Path, rules: tuple[str, ...] = DEFAULT_RULES) -> list[str]:
     return violations
 
 
-def check_directory(directory: Path, rules: tuple[str, ...] = DEFAULT_RULES) -> list[str]:
+def check_directory(directory: Path, rules: tuple[str, ...] = RULES) -> list[str]:
     violations: list[str] = []
     if not directory.exists():
         return violations
