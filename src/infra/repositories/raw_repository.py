@@ -36,10 +36,9 @@ class RawRepository:
         self._source = source
         self._collection = db[f"raw_{source}"]
         # 버전 이력 전용 컬렉션 — "교체되기 직전 상태"만 여기로 옮겨 보존한다(현재 버전은 여전히
-        # 위 self._collection에 있다). 별도 컬렉션으로 둔 이유는 upsert_one()이 그동안 그래왔듯
-        # `find_by_native_id()`/`find_many()` 등 기존 읽기 경로가 항상 "최신 문서 1건"만 보게
-        # 하기 위함 — raw_<source> 컬렉션 자체의 구조(문서당 1건)를 바꾸지 않는다(0단계 잔여 격차
-        # 해소, logs/opportunity-collector.md 참고).
+        # 위 self._collection에 있다). 별도 컬렉션으로 둔 이유는 `find_by_native_id()`/
+        # `find_many()` 등 읽기 경로가 항상 "최신 문서 1건"만 보게 하기 위함 — raw_<source>
+        # 컬렉션 자체의 구조(문서당 1건)를 바꾸지 않는다.
         self._versions_collection = db[f"raw_{source}_versions"]
         spec = SOURCE_REGISTRY.get(source)
         self._native_id_field = spec.native_id_field if spec else None
@@ -93,8 +92,7 @@ class RawRepository:
         실제 버전 전환(교체 직전 상태를 이력으로 옮기고 version을 올리는 것)은
         `_claim_version_transition()`이 낙관적 동시성 제어(직전에 읽은 `_id`+`content_hash`가
         그 사이 안 바뀌었을 때만 갱신 성공)로 수행한다 — 두 프로세스가 동시에 같은 항목을 재수집해도
-        버전 이력에 중복 항목이 생기지 않는다(서브에이전트 검수에서 지적된 경쟁 상태 수정,
-        logs/opportunity-collector.md 참고)."""
+        버전 이력에 중복 항목이 생기지 않는다."""
         native_id = self._native_id(item)
         content_hash = self._content_hash(item)
 
@@ -199,8 +197,8 @@ class RawRepository:
         """`native_id`의 과거 버전 이력(`raw_<source>_versions`)에 `version`이 존재하는지 확인한다
         (현재 최신 버전은 이 컬렉션에 없으므로 대상에 포함되지 않음 — `restore_version()`이 되돌릴
         수 있는 대상과 동일한 범위). `RawService.restore_version()`이 "native_id 자체가 없음"과
-        "native_id는 있지만 그 version이 없음"을 구분해 서로 다른 404 메시지를 내려주기 위해
-        추가했다(logs/error-handling-and-logging.md 참고)."""
+        "native_id는 있지만 그 version이 없음"을 구분해 서로 다른 404 메시지를 내려줄 수 있게
+        하기 위한 조회다."""
         return (
             self._versions_collection.find_one({"source_native_id": native_id, "version": version})
             is not None

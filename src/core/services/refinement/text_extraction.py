@@ -41,7 +41,7 @@ _EXCLUDED_FIELD_NAMES = frozenset(
         "deadline",
         # 진짜 "메타 카운터"만 여기 이름으로 명시한다 — `_count` 접미사를 통째로 제외하면
         # youthcenter의 support_scale_count("지원 규모: 100명 내외" 같은 실제 콘텐츠)까지
-        # 오삭제되는 걸 실제로 겪었다(서브에이전트 검수, logs/data-refinement.md 참고).
+        # 오삭제된다.
         "view_count",
     }
 )

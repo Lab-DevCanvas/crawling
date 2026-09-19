@@ -67,7 +67,7 @@ from src.collectors.period import is_expired, judge_period, today_kst
 
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
 
-# sub_category → (목록 페이지 slug, activityTypeID) — 2026-08-24 실제 페이지 조사로 확인한 값.
+# sub_category → (목록 페이지 slug, activityTypeID) — 실제 목록 페이지에서 확인한 값.
 LIST_TARGETS = {
     "activity": "activity",
     "education": "education",

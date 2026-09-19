@@ -1,16 +1,16 @@
 """
 버전/변경 관리 — raw 원문이 안 바뀌었으면 재추출을 건너뛰고, 정제 결과가 "의미 있게"
-바뀔 때만 버전을 올린다. 통합 검증에서 재실행 시 매번 전체 AI 호출을 반복하는 낭비가 확인돼
-추가했다(`logs/data-refinement.md` "2026-09-14" 참고).
+바뀔 때만 버전을 올린다 — 내용이 그대로인 문서에 매번 전체 AI 호출을 반복하는 것은 순수한
+낭비이기 때문이다.
 
 두 가지 독립된 판단을 담당한다:
 1. `should_skip_refinement()`: raw `content_hash`(`RawRepository._content_hash()`)가 마지막
    정제 시점과 같으면 구조화 추출/카테고리 분류/자격 구조화 전부를 건너뛴다.
 2. `build_signature()`: "실제 값"만 비교하는 서명을 만든다 — evidence 문구나 confidence 숫자
-   같은 부수 정보는 제외한다. 두 시점의 서명이 다를 때만 `refinement_version`을 올린다(seed
-   요구 "의미 있는 변경만 새 버전으로").
+   같은 부수 정보는 제외한다. 두 시점의 서명이 다를 때만 `refinement_version`을 올린다
+   ("의미 있는 변경만 새 버전으로").
 
-**순서 무관 비교(서브에이전트 검수에서 지적)**: `tags`/`regions`/혜택 목록/자격조건 그룹·조건은
+**순서 무관 비교**: `tags`/`regions`/혜택 목록/자격조건 그룹·조건은
 같은 내용이라도 Claude가 매 호출마다 다른 순서로 반환할 수 있다(LLM 구조화 출력에서 흔한
 현상) — 원본 리스트 순서를 그대로 비교하면 "의미 있는 변경"이 아닌데도 순서만 바뀌어 버전이
 오르는 오탐이 생긴다. 그래서 순서가 의미를 갖지 않는 컬렉션은 전부 정렬한 뒤 비교한다
@@ -33,8 +33,8 @@ def should_skip_refinement(
 ) -> bool:
     """둘 다 값이 있고 같으면(raw가 마지막 정제 이후 안 바뀌었으면) 건너뛴다. 어느 한쪽이라도
     `None`이면(최초 정제거나, raw에 아직 content_hash가 없는 경우) 항상 정제를 시도한다 —
-    "모르면 하던 대로"가 안전한 기본값이다(0단계 `SourceConfigRepository.is_enabled()`와 같은
-    원칙)."""
+    "모르면 하던 대로"가 안전한 기본값이다(`SourceConfigRepository.is_enabled()`가 미등록
+    소스에 `True`를 돌려주는 것과 같은 "모르면 안전한 쪽" 원칙)."""
     if refined_from_content_hash is None or current_content_hash is None:
         return False
     return refined_from_content_hash == current_content_hash

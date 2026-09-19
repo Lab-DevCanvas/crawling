@@ -1,15 +1,13 @@
 """
 SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점.
 
-역할/범위: 신규 collector를 추가할 때 예전에는 `RAW_ID_FIELDS`(raw_repository.py),
-`SOURCE_NORMALIZERS`(`src/core/services/collection/schema_mapping.py`), `RAW_DTO_MAP`
-(`src/core/types/persistence/raw/__init__.py`) 세 곳에 각각 등록해야 한다
-— 한 곳을 빠뜨려도 예외 없이 조용히 기능이 누락되는 문제가 있었다(`logs/migration.md` 아키텍처
-감사 이력 참고). 이 파일이 그 세 가지(원본 고유 ID 필드, 정규화 함수, raw dataclass)를
-`SourceSpec` 하나로 묶어 `SOURCE_REGISTRY`에 등록하는 단일 지점이다.
+역할/범위: 소스 하나를 쓰려면 원본 고유 ID 필드, 정규화 함수, raw dataclass 세 가지가 모두
+필요하다. 이들을 등록처 세 곳(`RAW_ID_FIELDS`, `SOURCE_NORMALIZERS`, `RAW_DTO_MAP`)에
+따로 적으면 한 곳을 빠뜨려도 예외 없이 조용히 기능이 누락되므로, 이 파일이 셋을 `SourceSpec`
+하나로 묶어 `SOURCE_REGISTRY`에 등록하는 단일 지점이 된다.
 
-기존 이름(`RAW_ID_FIELDS`, `RAW_DTO_MAP`)은 이 레지스트리에서 파생된 하위호환 별칭으로 계속
-제공한다 — 기존 코드/문서가 그 이름을 참조해도 깨지지 않는다.
+`RAW_ID_FIELDS`/`RAW_DTO_MAP`은 이 레지스트리에서 파생된 하위호환 별칭으로 계속 제공한다
+— 그 이름을 참조하는 코드/문서가 깨지지 않게 하기 위함이다.
 
 `RawSource`(FastAPI 경로 파라미터 Enum)는 이 레지스트리 키에서 코드젠으로 생성한다
 (`scripts/gen_source_enum.py` → `src/shared/generated/raw_source_enum.py`) — 동적으로
