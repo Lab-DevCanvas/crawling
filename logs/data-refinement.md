@@ -37,7 +37,7 @@
 - `src/api/core/config.py`에 `anthropic_api_key`/`anthropic_model`/
   `refinement_confidence_threshold`(품질 게이트 임계값 — 보수적으로 시작 후 조정 가능한 설정값,
   인터뷰 결정 #8) 추가. `.env.example`/`requirements.txt`(`anthropic` SDK)도 갱신.
-- **ANTHROPIC_API_KEY는 아직 미발급 상태** — PM 지시에 따라 실제 키 없이도 코드 정확성을 검증할
+- **ANTHROPIC_API_KEY는 아직 미발급 상태** — 실제 키 없이도 코드 정확성을 검증할
   수 있도록 `anthropic.Anthropic` 클라이언트를 모킹한 유닛테스트로 해피/엣지 케이스(정상 추출,
   tool_choice/델리미터 강제 확인, 인젝션 시도 문자열이 system 프롬프트로 새지 않는지, 응답에
   tool_use가 없을 때, API 에러 래핑, Settings 기본값 사용)를 전부 커버했다. 키가 발급되면 실제
@@ -61,7 +61,7 @@
 
 ## 2026-09-12 — AI 구조화 추출 + 값 정규화 확장 구축
 
-`logs/opportunity-collector.md` "2단계"의 두 번째·세 번째 배치. PM 지시대로 ANTHROPIC_API_KEY
+`logs/opportunity-collector.md` "2단계"의 두 번째·세 번째 배치. ANTHROPIC_API_KEY
 발급 전이라도(여전히 미발급) 코드/테스트 레벨까지 최대한 진행했다.
 
 - `src/core/services/structured_extraction.py`(신규): organization/application/
