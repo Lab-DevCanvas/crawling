@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 1.4 · 최종 갱신: 2026-09-20
+> 버전: 1.5 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -84,13 +84,14 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | `HTTPException`을 직접 raise하지 않는다 — 도메인 예외를 그대로 전파시키고 중앙 핸들러가 변환한다 | 같은 검사 `http_exception` | [error-handling-and-logging](docs/error-handling-and-logging.md) |
 | 타입 없는 반환 금지 — 반환 애너테이션과 `response_model=` 모두 named 모델이어야 한다(204만 예외 없이 `-> None`) | 같은 검사 `typed_response` | [layer-responsibilities](docs/layer-responsibilities.md) |
 | 레이어 import 방향을 뒤집지 않는다(도메인 계층은 저장 기술·HTTP를 모른다) | `check_layer_imports.py` | [architecture](docs/architecture.md) |
+| 임포트는 항상 `src.` 접두사가 붙은 절대 임포트다(상대 임포트 금지) | `ruff check .`의 TID252(`ban-relative-imports = "all"`) | [directory-structure](docs/directory-structure.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 티켓 코드, 회차 인터뷰, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ` 직접 읽기 금지), 필드와 `.env.example` 키는 1:1 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
-| 모듈 docstring은 출처·방식·추출 필드·실행법·환경변수·출력 경로를 담고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
+| 모듈 docstring은 파일 성격에 맞는 서식(수집 소스 진입 모듈=6항목 / 실행 진입점=실행법·로직 위치 / 그 밖=역할과 경계)을 따르고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
 
 **규칙에는 예외를 만들지 않는다.** 규칙을 지킬 수 없다고 판단되면 예외를 문서에 적는 대신, 코드가
 규칙을 지키게 바꾸거나 규칙 자체를 고친다.
@@ -112,9 +113,14 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 
 ## 문서 규칙
 
-- 모든 수기 문서는 `> 버전: <MAJOR>.<MINOR> · 최종 갱신: <YYYY-MM-DD>`와 `> 역할/범위: ...` 두 줄로 시작한다.
+- **현재 상태 문서**(`docs/*.md`, 루트 `README.md`, 이 파일과 계층별 `AGENTS.md`, `cron/README.md`,
+  `.claude/README.md`)는 `> 버전: <MAJOR>.<MINOR> · 최종 갱신: <YYYY-MM-DD>`와 `> 역할/범위: ...`
+  두 줄로 시작한다.
 - 서술이 실질적으로 바뀌면 MINOR, 문서의 목적·구조가 재편되면 MAJOR를 올린다. 오타·표현 정리는 올리지 않는다.
 - 본문은 **현재 상태만** 서술한다. 변경 서사·실행 이력은 `logs/<같은 파일명>.md`로 보낸다.
+- **이력 로그**(`logs/*.md`)는 누적 문서라 버전·갱신일 두 줄 대신 `> 대응 문서: ...` 인용 블록으로
+  시작하고, `## <날짜> — v<버전> <제목>` 항목을 최신순으로 쌓는다.
+- **자동 생성 문서**(`docs/api-reference.md`, `sdk/README.md`)는 손으로 고치지 않고 재생성한다.
 - 한 사실의 소유 문서는 하나다 — 다른 문서에서는 링크만 건다.
 - 전체 원칙과 근거의 단일 진실: [`docs/README.md`](docs/README.md) "문서 작성 원칙".
 
@@ -137,7 +143,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 
 | 알고 싶은 것 | 문서 |
 |---|---|
-| 네이밍, docstring 의무 항목, 의존성·환경변수 기본 원칙 | [coding-standards.md](docs/coding-standards.md) |
+| 네이밍, 파일 성격별 docstring 서식, 의존성·환경변수 기본 원칙 | [coding-standards.md](docs/coding-standards.md) |
 | 전체 디렉토리 트리, 폴더별 역할, 파일 네이밍 | [directory-structure.md](docs/directory-structure.md) |
 | `src/api/` 안에서 코드를 어느 레이어에 둘지 | [layer-responsibilities.md](docs/layer-responsibilities.md) |
 | 왜 Port(추상 인터페이스)로 분리하는지, 조립 지점이 어디인지 | [architecture.md](docs/architecture.md) |
