@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.4 · 최종 갱신: 2026-09-19
+> 버전: 1.5 · 최종 갱신: 2026-09-20
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -87,7 +87,7 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [설정/비밀관리](docs/secrets-and-config.md) | `.env` / Infisical 규칙 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
-| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 유동 IP |
+| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 유동 IP)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |

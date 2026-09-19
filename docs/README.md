@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 1.6 · 최종 갱신: 2026-09-19
+> 버전: 1.7 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -33,7 +33,7 @@
 | [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`operations-api.md`](./operations-api.md) | 운영 조회 API 두 개(`GET /dashboard/sources`, `GET /metrics/summary`) — 왜 필요한가와 각 필드의 계산 근거 |
-| [`limitations.md`](./limitations.md) | 지금 못 하는 것과 그 이유(API 키·정제 배치·임베딩·인증·서버 주소), 코드에서 확인하는 법 |
+| [`limitations.md`](./limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(API 키·정제 배치·임베딩·인증·서버 주소)과 아직 구현하지 않은 것(collector `fetch_all()` 등), 코드에서 확인하는 법 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 
 과거 변경 이력(무엇을 언제 왜 바꿨는지)은 이 목차에 없다 — 아래 "이력은 `logs/`에 있다" 참고.
