@@ -4,6 +4,18 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-09-20 — v1.8 `res/` 위치·정적 검사기 목록·`generated/` 설명 정정
+
+- 루트 항목 목록에 있던 `res/` 행을 지웠다. 같은 문서의 트리가 적은 대로 `res/`는 collector
+  패키지 안(`<모듈 디렉터리>/res/`)에만 생긴다 — `src/collectors/base.py`가 서브클래스가 정의된
+  파일의 디렉터리를 기준으로 경로를 만든다. 한 문서가 같은 사실을 두 위치로 적고 있었다.
+- collector 트리의 `res/` 설명도 실제 동작(`COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 남고 커밋하지
+  않는 디버그 산출물)에 맞췄다.
+- `scripts/` 트리에 `check_repo_paths.py`가 빠져 정적 검사기가 3종만 보였다. 한 줄을 채우고
+  `checks/` 폴더 설명도 4종을 모두 적도록 고쳤다.
+- 폴더 역할표의 `src/shared/generated/` 행이 "현재는 `RawSource` Enum"이라 적고 있었으나 같은
+  문서 트리가 이미 두 파일을 나열한다 — `raw_item_schemas.py`를 함께 적었다.
+
 ## 2026-09-19 — v1.7 `src/core/services/` 책임표 갱신
 
 - 폴더별 역할 표의 `src/core/services/` 칸이 `crawl_runner.py`/`normalize.py`를 평면 배치로

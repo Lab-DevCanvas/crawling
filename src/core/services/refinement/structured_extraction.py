@@ -291,7 +291,7 @@ def extract_structured_fields(
         application=application,
         eligibility_description=eligibility_description,
         benefits=benefits,
-        regions=regions,  # normalization.py가 표준 코드로 정규화한 값
+        regions=regions,  # value_normalization.py가 표준 코드로 정규화한 값
         tags=tags,
         status=status,
         confidence=final_confidence,

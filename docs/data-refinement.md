@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.2 · 최종 갱신: 2026-09-19
+> 버전: 2.3 · 최종 갱신: 2026-09-20
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -70,7 +70,7 @@ benefits/regions/tags/status를 뽑는다. 정제할 자유 서술 텍스트 자
 - `eligibility_description`(자연어 서술)은 아직 `CommonActivity`에 영구 저장되지 않는다 —
   `eligibility.py`가 `rule_json`으로 구조화해 저장할 때 함께 정리된다.
 
-## 지역 코드·금액 값 정규화 — `normalization.py`
+## 지역 코드·금액 값 정규화 — `value_normalization.py`
 
 날짜는 이 모듈이 다루지 않는다(수집 단계의 `src/collectors/period.py` `judge_period()`가 이미
 `period_start`/`period_end`로 파싱한다). 여기서는 구조화 추출이 자유 서술로 뽑은 두 가지를
