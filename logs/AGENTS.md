@@ -6,6 +6,15 @@
 > [`src/shared`](../src/shared/AGENTS.md)). 여섯 파일이 하나의 진입점 세트라 이력도 한 파일에 모은다.
 > 이 파일은 로그다 — 현재 규범 자체는 대응 문서를 본다.
 
+## 2026-09-20 — `src/api/AGENTS.md` v1.2 산출물 표 중복 제거
+
+- "새 엔드포인트를 추가할 때 무엇을 만드는가"의 표를 지우고
+  [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md)의 "신규 도메인 …을
+  추가할 때" 표로 링크만 하도록 바꿨다 — 같은 목록이 두 곳에 서로 다른 내용으로 있었고, 루트
+  `README.md`가 소유 문서로 지목하는 쪽은 그 문서다.
+- 그 표에 새로 들어간 `app.include_router(...)` 등록만 이 폴더에서도 한 문단으로 짚는다(등록
+  누락은 드리프트 검사가 잡지 못하는 종류의 실패라서다).
+
 ## 2026-09-19 — v1.2 저장소 안 경로 검사 배선 · `--all-rules` 안내 정정 · 신규 절차 링크
 
 루트 `AGENTS.md`(v1.2), `README.md`(v1.4), `src/core/AGENTS.md`(v1.2).

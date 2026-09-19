@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/data-refinement.md`](../docs/data-refinement.md). 이 파일은 로그다 —
 > 현재 2단계 파이프라인 구조는 대응 문서를 본다.
 
+## 2026-09-20 — v2.3 값 정규화 절 제목의 파일명 정정
+
+- "지역 코드·금액 값 정규화" 절 제목이 `normalization.py`를 가리키고 있었으나 실제 파일은
+  `src/core/services/refinement/value_normalization.py`다. 제목을 실제 파일명으로 고쳤다.
+- 같은 오기가 있던 `src/core/services/refinement/structured_extraction.py`의 인라인 주석도
+  함께 고쳤다.
+
 ## 2026-09-19 — v2.2 본문의 변경 서사·실행 이력 제거
 
 - "서브에이전트 검수에서 재현됐다/지적", "통합 검증에서 발견해 추가", "처음엔 …였는데",

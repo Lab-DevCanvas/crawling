@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.4 · 최종 갱신: 2026-09-19
+> 버전: 2.5 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -270,8 +270,30 @@ collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트�
    예시처럼 키가 없을 때 `None`을 반환하는 빌더 함수를 쓴다). 이 한 곳만 등록하면 cron과 수동 트리거
    API 양쪽에서 새 소스를 즉시 쓸 수 있다. 6단계를 하고 여기를 빠뜨리면(또는 그 반대면)
    `build_collectors()`가 즉시 `ValueError`로 알려준다.
-8. `python scripts/gen_source_enum.py`를 실행해 `RawSource` Enum(`src/shared/generated/
-   raw_source_enum.py`)을 재생성한다 — 잊으면 `tests/unit/test_generated_source_enum.py`가 실패한다.
+8. **코드젠 4종을 전부 다시 돌린다.** 소스를 하나 추가하면 레지스트리·raw DTO·API 스펙이 모두
+   달라지므로 네 생성물이 연쇄로 바뀐다:
+
+   ```bash
+   python scripts/gen_source_enum.py       # src/shared/generated/raw_source_enum.py
+   python scripts/gen_raw_item_schemas.py  # src/shared/generated/raw_item_schemas.py
+   python scripts/gen_openapi_spec.py      # openapi.json
+   python scripts/gen_api_docs.py          # docs/api-reference.md
+   ```
+
+   - `gen_source_enum.py`는 `SOURCE_REGISTRY` 키에서 `RawSource` Enum을 만든다(6·7단계로 키가
+     늘었다). 빠뜨리면 `tests/unit/test_generated_source_enum.py`가 실패한다.
+   - `gen_raw_item_schemas.py`는 소스별 raw dataclass(5단계)에서 `RawItemResponse` 판별 유니온의
+     멤버 모델 `<Site>RawItem`을 만든다. 빠뜨리면
+     `tests/unit/test_generated_raw_item_schemas.py`가 실패한다.
+   - 위 둘의 결과가 `GET /raw/{source}` 계열의 경로 파라미터 Enum과 응답 유니온에 그대로
+     들어가므로 **소스 추가는 `openapi.json`까지 바꾼다** — `RawSource`에 값 하나, 스키마에
+     `<Site>RawItem` 하나가 늘어난다. 그래서 `gen_openapi_spec.py`와, 그 산출물에서 다시
+     생성되는 `gen_api_docs.py`까지 돌려야 한다. 빠뜨리면
+     `tests/unit/test_openapi_spec.py`의 드리프트 검사가 실패한다.
+
+   FE SDK는 `openapi.json`에서 코드젠되므로 `cd sdk && npm run codegen`으로 확인한다
+   ([`sdk.md`](./sdk.md)). 새 엔드포인트를 만든 것이 아니라 기존 엔드포인트의 스키마만 넓어진
+   것이므로 `sdk/scripts/gen-sdk.mjs`의 오퍼레이션 매핑은 손대지 않는다.
 9. 새 환경변수가 필요하면 `Settings` 필드와 `.env.example` 키를 함께 추가한다
    ([`secrets-and-config.md`](./secrets-and-config.md)). 실행 정책값이면 이 문서 §2-1 표도 갱신한다.
 10. `tests/unit/`에 정규화 함수(또는 기간 판정 등 순수 로직) 최소 테스트를 추가한다. `_parse_*`

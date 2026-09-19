@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.6 · 최종 갱신: 2026-09-19
+> 버전: 1.7 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -173,19 +173,35 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 
 ## 신규 도메인(예: `job`, `government-policy` 전용 API)을 추가할 때
 
-같은 패턴을 반복한다 — 새 도메인 하나는 아래 파일 묶음으로 이뤄진다.
+같은 패턴을 반복한다 — 새 도메인 하나는 아래 파일 묶음으로 이뤄진다. **이 표가 신규 API 도메인
+산출물 목록의 단일 진실이다** — `src/api/AGENTS.md`는 여기로 링크만 하고 같은 목록을 다시 적지
+않는다. 아래에서 `<domain>`은 단수형 도메인명(`job`), `<리소스>`는 복수형 리소스명(`jobs`)이다.
 
-| 파일 | 필수 여부 |
+| 산출물 | 필수 여부 |
 |---|---|
-| `src/api/schemas/job.py` | 필수 |
-| `src/infra/repositories/job_repository.py` + `src/core/ports/job_repository.py` | 필수 |
-| `src/api/services/job_service.py` | 필수 |
-| `src/api/routers/jobs.py` | 필수 |
-| `src/api/presenters/job_presenter.py` | 필수(응답 모델을 만드는 코드는 예외 없이 여기) |
-| `src/api/responses/jobs.py` | 200 외 상태코드를 문서화하는 엔드포인트가 하나라도 있으면 |
-| `src/api/params/jobs.py` | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 있으면 |
+| `src/api/schemas/<domain>.py` — 요청/응답 pydantic 모델 | 필수 |
+| `src/core/ports/<domain>_repository.py` + `src/infra/repositories/<domain>_repository.py` | 필수 |
+| `src/api/services/<domain>_service.py` — Port를 주입받는다 | 필수 |
+| `src/api/presenters/<domain>_presenter.py` — 문서 → 응답 모델 변환(순수 함수) | 필수(응답 모델을 만드는 코드는 예외 없이 여기) |
+| `src/api/routers/<리소스>.py` — 데코레이터 + 얇은 핸들러 + docstring | 필수 |
+| `src/api/main.py`에 `app.include_router(<리소스>.router)` 한 줄 추가(+ 같은 파일의 라우터 import 목록에 모듈 추가) | 필수 — 아래 경고 참고 |
 | `src/api/deps.py`에 provider 함수 추가 | 필수 |
-| `tests/unit/test_job_presenter.py` | 필수(presenter는 순수 함수라 앱 없이 검증한다) |
+| `tests/api/test_<리소스>.py`(happy-path 1 + 실패 1) + `tests/unit/test_<domain>_presenter.py` | 필수(presenter는 순수 함수라 앱 없이 검증한다) |
+| `python scripts/gen_openapi_spec.py` + `python scripts/gen_api_docs.py` 재생성물 커밋 | 필수 |
+| `sdk/scripts/gen-sdk.mjs`의 오퍼레이션 매핑에 새 엔드포인트 등록([`sdk.md`](./sdk.md)) | 필수 |
+| `src/api/responses/<리소스>.py` | 200 외 상태코드를 문서화하는 엔드포인트가 하나라도 있으면 |
+| `src/api/params/<리소스>.py` | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 있으면 |
+| `src/shared/errors/<domain>.py`에 예외 추가 | 새 실패 상황이 생기면 |
+
+**`app.include_router()` 등록은 자동 검사가 잡아 주지 않는다.** 라우터 파일만 만들고
+`src/api/main.py`에 등록하지 않으면 그 엔드포인트는 앱에 존재하지 않고, 앱에 없으므로
+`openapi.json`도 그대로다 — `tests/unit/test_openapi_spec.py`의 드리프트 검사와
+`scripts/gen_api_docs.py` 재생성이 **아무 차이 없이 통과한다.** 라우터 규칙 검사
+(`scripts/check_router_schema_separation.py`)도 라우터 파일 자체만 보므로 등록 누락을 모른다.
+그래서 이 한 줄은 검사로 보증되지 않고 이 체크리스트로만 보증된다 — 새 라우터를 만든 직후
+`src/api/main.py`를 열어 import 한 줄과 `app.include_router(...)` 한 줄을 함께 넣는다.
+실제로 등록됐는지는 `tests/api/test_<리소스>.py`가 그 경로를 호출해 확인한다(등록을 빠뜨리면
+404가 나므로, 이 테스트가 등록 누락을 잡는 유일한 장치다).
 
 기존 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다). 라우터가 이 분리를 어기면

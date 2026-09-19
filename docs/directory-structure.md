@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.7 · 최종 갱신: 2026-09-19
+> 버전: 1.8 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -25,7 +25,7 @@
 │   │   │   ├── bokjiro/
 │   │   │   │   ├── bokjiro.py     #   BokjiroCollector(BaseCollector)
 │   │   │   │   ├── __main__.py    #   python -m src.collectors.government_policy.bokjiro
-│   │   │   │   └── res/           #   날짜별 원본 결과 JSON (백업 겸 로컬 확인용)
+│   │   │   │   └── res/           #   COLLECTOR_SAVE_LOCAL_JSON=1일 때만 남는 날짜별 원본 JSON(커밋 안 함)
 │   │   │   └── youthcenter/
 │   │   │       ├── youthcenter.py
 │   │   │       ├── __main__.py
@@ -149,10 +149,11 @@
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
-│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/저장소 밖 참조/레이어 import)
+│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재)
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
+│   ├── check_repo_paths.py         # 저장소 안 경로 인용의 실재 여부 검사 진입점(docs/ci-cd.md 참고)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
@@ -169,7 +170,6 @@
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
 │   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
 ├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
-├── res/                            # COLLECTOR_SAVE_LOCAL_JSON=1일 때 collector가 남기는 날짜별 원본 JSON
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
 ├── requirements-dev.txt            # 위 + lint/커밋훅 도구(로컬 개발·CI용)
 ├── pyproject.toml                  # 도구 설정 단일 파일(ruff/pytest/coverage/mypy) — docs/ci-cd.md 참고
@@ -192,7 +192,7 @@
 | `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현과 DB 연결(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py` | 비즈니스 규칙(그건 `src/api/services/`) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
-| `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물(현재는 `RawSource` Enum) | 손으로 고치는 코드(재생성되면 덮어써짐) |
+| `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)) | 손으로 쓴 클라이언트 로직(생성물이라 덮어써짐) |
 | `cron/` | 배포 서버 OS cron 스케줄 정의([`../cron/README.md`](../cron/README.md)) | 실행 로직(그건 `scripts/run_collectors.py`) |
