@@ -203,7 +203,7 @@ def test_empty_activity_list_returns_no_candidates():
     assert find_duplicate_candidates([], threshold=0.85) == []
 
 
-# ── 서브에이전트 검수(B2)에서 재현된 오탐 사례 — 회귀 테스트 ───────────────────────
+# ── 제목 유사도만으로는 걸러지지 않는 오탐 사례 — 회귀 테스트 ───────────────────────
 
 
 def test_different_years_in_title_disqualify_even_above_threshold():

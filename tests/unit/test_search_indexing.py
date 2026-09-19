@@ -9,8 +9,8 @@
 정규식 폴백 경로를 통해 "키워드 검색이 기대한 매칭을 반환하는지"를 검증한다 — 실제 MongoDB(Atlas)에서는
 같은 호출이 `$text` 인덱스를 타므로 매칭 결과는 동일하되 더 빠르게(그리고 관련도 정렬까지) 동작한다.
 
-색인 "갱신"이 완료조건("공고 변경 후 10분 이내 색인이 갱신된다")을 만족하는지는 별도의 시간차
-테스트가 필요 없다 — 이 설계에서는 색인이 곧 MongoDB 자체이므로 쓰기(upsert/publish_status 변경)와
+색인 "갱신"에 지연이 있는지는 별도의 시간차 테스트가 필요 없다 — 이 설계에서는 색인이 곧
+MongoDB 자체이므로 쓰기(upsert/publish_status 변경)와
 색인 갱신이 같은 트랜잭션 경로 안에서 동기적으로 일어난다. 그래서 여기서는 "쓰기 직후 바로 조회하면
 반영돼 있다"는 것만 확인해도 충분하다(아래 `test_index_staleness_is_effectively_zero_*`).
 """
@@ -296,7 +296,7 @@ def test_period_status_filter_still_works_unchanged(repo):
     assert items[0].source_native_id == "2"
 
 
-# ── 색인 갱신(쓰기와 동기) — "10분 이내" 완료조건을 트리비얼하게 만족함을 보이는 테스트 ──
+# ── 색인 갱신(쓰기와 동기) — 갱신 지연이 사실상 0임을 보이는 테스트 ──
 
 
 def test_index_staleness_is_effectively_zero_after_publish_status_change(repo):

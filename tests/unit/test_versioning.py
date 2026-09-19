@@ -124,7 +124,7 @@ def test_benefit_amount_krw_change_changes_signature_but_amount_krw_none_vs_same
 
 
 def test_regions_and_tags_order_does_not_affect_signature():
-    """서브에이전트 검수에서 지적된 회귀 — Claude가 같은 지역/태그를 다른 순서로 반환해도
+    """회귀 방지 — Claude가 같은 지역/태그를 다른 순서로 반환해도
     "의미 있는 변경"이 아니므로 서명이 같아야 한다(재현: 같은 raw를 두 번 호출해 LLM이 순서만
     다르게 응답하는 상황을 흉내)."""
     kwargs_a = {**_BASE_KWARGS, "regions": ["SEOUL", "GYEONGGI"], "tags": ["청년", "지원"]}

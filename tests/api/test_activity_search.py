@@ -3,7 +3,7 @@
 
 역할/범위: `GET /activities/search`(신규 커서 검색 API)와 `GET /activities/{activity_id}`(기존
 상세 API가 정규화값+출처+갱신시각+근거를 함께 내려주는지)를 검증한다.
-완료조건 두 가지를 그대로 테스트로 옮긴다:
+두 가지를 확인한다:
   1) API 명세 기반 계약 테스트 — 응답 모양(스키마)이 기대한 필드를 갖는지.
   2) 페이지 이동 중 동일 ID 중복·누락이 없다 — 순회 도중 삽입/삭제가 있어도 커서 순회 결과의
      id 집합이 어긋나지 않는지(`ActivityRepository.find_many_cursor()` docstring의 설계 근거를
@@ -213,7 +213,7 @@ def test_detail_endpoint_returns_404_for_missing_id_with_standard_error_shape(cl
     assert "detail" in res.json()
 
 
-# ── 페이지네이션 순회 정합성(완료조건 2) ────────────────────────────────────
+# ── 페이지네이션 순회 정합성 ────────────────────────────────────
 
 
 def test_cursor_pagination_has_no_duplicate_or_missing_ids_across_pages(client):

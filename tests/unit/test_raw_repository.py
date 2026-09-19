@@ -60,7 +60,7 @@ def test_upsert_many_returns_count(db):
 
 def test_find_many_typed_returns_registered_dataclass(db):
     """RAW_DTO_MAP에 등록된 소스는 find_many_typed()가 dict가 아니라 실제 dataclass 인스턴스를
-    반환해야 한다 — 이게 "코드/타입만 보고 raw 구조를 알 수 있다"는 요구사항의 핵심 검증 지점."""
+    반환해야 한다 — "코드/타입만 보고 raw 구조를 알 수 있다"를 보장하는 검증 지점이다."""
     repo = RawRepository(db, "bokjiro")
     repo.upsert_one(
         {"service_id": "WLF001", "title": "아이돌봄서비스", "department": "성평등가족부"}
@@ -184,7 +184,7 @@ def test_claim_version_transition_fails_and_upsert_one_retries_on_stale_read(db)
     뒤, "직전에 읽은 상태"(stale)를 손에 쥔 채로 실제 DB는 다른 프로세스가 이미 v2로 바꿔놓은
     상태를 만든다. 그 stale 상태로 버전 전환을 시도하면 실패해야 하고(중복 버전 방지), 공개
     API인 upsert_one()은 실패를 삼키지 않고 최신 상태를 다시 읽어 재시도해 결국 성공해야 한다
-    (서브에이전트 검수에서 지적된 경쟁 상태 수정, logs/opportunity-collector.md 참고)."""
+    (동시 재수집에서도 버전 이력에 중복 항목이 생기지 않아야 한다)."""
     repo = RawRepository(db, "allcon")
     repo.upsert_one({"contest_id": 1, "title": "v1"})
     stale_existing = repo.find_by_native_id("1")  # 아직 v1일 때의 스냅샷("직전에 읽었다"고 가정)

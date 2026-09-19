@@ -37,8 +37,7 @@ def test_run_retries_then_succeeds(tmp_path, monkeypatch):
     assert collector.attempts == 2
 
     # 기본값(COLLECTOR_SAVE_LOCAL_JSON 미설정)으로는 로컬 JSON을 남기지 않는다 — MongoDB 저장과
-    # 별개로 컨테이너 디스크에 원본을 중복 적재하지 않기 위한 설계(src/collectors/base.py 참고,
-    # 2026-09-04 "2중 저장" 점검에서 확정).
+    # 별개로 컨테이너 디스크에 원본을 중복 적재하지 않기 위한 설계(src/collectors/base.py 참고).
     saved_file = tmp_path / "res" / f"results_{__import__('datetime').date.today()}.json"
     assert not saved_file.exists()
 
