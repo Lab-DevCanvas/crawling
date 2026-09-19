@@ -1,7 +1,7 @@
 """
 RawRepository(src/infra/repositories/raw_repository.py) 최소 테스트 — mongomock으로 실제 Mongo
 없이 검증한다. 역할/범위: (1) source_native_id 기준 dedup(중복 upsert 시 문서 하나만 남는지),
-(2) RAW_ID_FIELDS에 등록된 필드로 native_id를 뽑는지, (3) 등록 안 된 소스는 해시 폴백을 쓰는지.
+(2) SOURCE_REGISTRY에 등록된 고유 ID 필드로 native_id를 뽑는지, (3) 등록 안 된 소스는 해시 폴백을 쓰는지.
 """
 
 import mongomock
@@ -17,7 +17,9 @@ def db():
 
 
 def test_upsert_one_uses_configured_id_field(db):
-    repo = RawRepository(db, "linkareer")  # RAW_ID_FIELDS["linkareer"] == "activity_id"
+    repo = RawRepository(
+        db, "linkareer"
+    )  # SOURCE_REGISTRY["linkareer"].native_id_field == "activity_id"
     native_id = repo.upsert_one({"activity_id": 12345, "title": "t"})
     assert native_id == "12345"
 
@@ -26,7 +28,7 @@ def test_upsert_one_uses_configured_id_field(db):
 
 
 def test_upsert_one_is_idempotent(db):
-    repo = RawRepository(db, "allcon")  # RAW_ID_FIELDS["allcon"] == "contest_id"
+    repo = RawRepository(db, "allcon")  # SOURCE_REGISTRY["allcon"].native_id_field == "contest_id"
     repo.upsert_one({"contest_id": 1, "title": "first"})
     repo.upsert_one({"contest_id": 1, "title": "second"})
 
@@ -36,7 +38,7 @@ def test_upsert_one_is_idempotent(db):
 
 
 def test_upsert_falls_back_to_hash_when_source_has_no_id_field(db):
-    repo = RawRepository(db, "data_go_kr")  # RAW_ID_FIELDS["data_go_kr"] is None
+    repo = RawRepository(db, "data_go_kr")  # SOURCE_REGISTRY["data_go_kr"].native_id_field is None
     native_id = repo.upsert_one({"title": "공모전", "detail_url": "https://x.example/1"})
     assert len(native_id) == 16  # sha1 해시 앞 16자
 
@@ -120,8 +122,8 @@ def test_delete_by_native_id_returns_false_when_missing(db):
 
 
 def test_unknown_source_still_works_via_hash_fallback(db):
-    """RAW_ID_FIELDS에 아예 등록되지 않은 신규 source도 해시 폴백으로 동작해야 한다
-    (신규 collector 추가 시 RAW_ID_FIELDS 등록을 깜빡해도 완전히 죽지는 않는다는 안전망)."""
+    """SOURCE_REGISTRY에 아예 등록되지 않은 신규 source도 해시 폴백으로 동작해야 한다
+    (신규 collector 추가 시 레지스트리 등록을 깜빡해도 완전히 죽지는 않는다는 안전망)."""
     repo = RawRepository(db, "totally_new_source")
     native_id = repo.upsert_one({"title": "x", "detail_url": "https://y.example"})
     assert native_id
