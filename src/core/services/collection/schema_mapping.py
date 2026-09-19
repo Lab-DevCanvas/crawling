@@ -102,8 +102,8 @@ def _campuspick(item: dict) -> dict:
 
 
 def _data_go_kr(item: dict) -> dict:
-    # data_go_kr 목록은 사이트가 부여하는 고유 ID를 따로 내려주지 않으므로(§docs/mongodb-schema.md
-    # "source_native_id를 만들 수 없는 소스" 참고), title+detail_url 조합 해시를 대체 ID로 쓴다.
+    # data_go_kr 목록은 사이트가 부여하는 고유 ID를 따로 내려주지 않으므로(docs/mongodb-schema.md의
+    # "source_native_id를 만들 수 없는 소스" 절 참고), title+detail_url 조합 해시를 대체 ID로 쓴다.
     import hashlib
 
     fallback_id = hashlib.sha1(

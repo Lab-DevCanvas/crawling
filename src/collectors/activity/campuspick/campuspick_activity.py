@@ -12,7 +12,8 @@
 
 추출 필드(목록): 활동 제목, 주최기관, 상세 URL
 추출 필드(상세): 시작일/종료일, 홈페이지 링크, 본문 설명(detail_text), 조회수, 등록일
-(기존 contest/campuspick.py와 동일한 필드셋 — 상금 관련 필드는 대외활동에 해당 없어 제외)
+(기존 `src/collectors/contest/campuspick/campuspick.py`와 동일한 필드셋 — 상금 관련 필드는
+대외활동에 해당 없어 제외)
 
 실행법:
     cd <저장소 루트>
@@ -30,7 +31,7 @@ collector와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TODO:
 
 기간 판정 및 상세 조회: 목록(#seo-fallback)에는 기간 정보가 전혀 없어 1차 필터링이 불가능하다 —
 그래서 목록에 있는 항목 전부를 상세페이지까지 조회한 뒤, 그 결과(start_date/end_date)로 기간을
-판정하고 expired만 제외한다(기존 contest/campuspick.py와 동일한 제약).
+판정하고 expired만 제외한다(기존 `src/collectors/contest/campuspick/campuspick.py`와 동일한 제약).
 
 source는 기존 공모전 collector(source="campuspick")와 겹치지 않도록 "campuspick_activity"로
 구분한다(같은 사이트라도 도메인이 다른 별도 raw 컬렉션으로 취급 — docs/mongodb-schema.md 참고).

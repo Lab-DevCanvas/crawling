@@ -56,7 +56,7 @@ def test_trigger_records_failure_when_collector_raises(client, monkeypatch):
 
     monkeypatch.setattr(crawl_runner_module, "run_source", _boom)
 
-    # bokjiro/youthcenter는 API 키가 있어야 build_collectors()에 등록되므로(§ 없으면 SKIP 로그를
+    # bokjiro/youthcenter는 API 키가 있어야 build_collectors()에 등록되므로(키가 없으면 SKIP 로그를
     # 남기고 빠짐) .env/시크릿이 없는 환경(CI 등)에서 이 소스를 쓰면 create_job()이 "미등록 소스"로
     # 422를 반환해버려 테스트가 깨진다 — API 키가 필요 없는 소스(campuspick)로 고정한다.
     res = client.post("/crawl-jobs", json={"source": "campuspick"})
