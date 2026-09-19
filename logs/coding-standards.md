@@ -3,6 +3,16 @@
 > 대응 문서: [`../docs/coding-standards.md`](../docs/coding-standards.md). 이 파일은 로그다 —
 > 현재 코드 작성 규격 자체는 대응 문서를 본다.
 
+## 2026-09-20 — v2.1 §6-1에 "정정 경위는 `logs/`로" 조항 추가
+
+- §6-1의 정합성 유지 규칙이 정정 경위를 코드 쪽에 남기는 근거로 쓰이면서, 변경 서사를 본문·주석에
+  두지 말고 `logs/`로 보내라는 문서 규칙(`docs/README.md` "문서 작성 원칙" 2·3)과 충돌했다.
+  규칙에 예외를 두는 대신 조항을 개정해 **정정 기록도 `logs/`로 보낸다**로 통일하고, docstring과
+  주석에는 현재 구조와 그 구조를 고르는 근거만 남기도록 5번 항목을 추가했다.
+- 이 조항을 근거로 코드에 남아 있던 정정 경위 주석(`src/collectors/contest/campuspick/campuspick.py`)을
+  현재 구조 서술로 바꿨고, 정정 사실 자체는 [`collector-integration.md`](./collector-integration.md)의
+  같은 날짜 항목으로 옮겼다.
+
 ## 2026-09-18 — §8 환경변수 규칙을 `get_settings()` 기준으로 교체
 
 설정 계층이 `src/shared/config/`로 옮겨지면서, "모듈에서 `.env`를 읽을 때는 `load_dotenv()`로
