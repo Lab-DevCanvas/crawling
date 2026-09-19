@@ -1,6 +1,6 @@
 # `src/collectors/` — 수집 계층
 
-> 버전: 1.1 · 최종 갱신: 2026-09-19
+> 버전: 1.2 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준과, 새 수집 소스를 추가할 때 밟는
 > 단계 목록만 담는다. 각 단계의 상세와 소스 11종의 수집 방식은
 > [`docs/collector-integration.md`](../../docs/collector-integration.md)가 소유한다. 저장소 전체
@@ -32,14 +32,14 @@
 각 단계의 근거·코드 예시·주의점은 [`docs/collector-integration.md`](../../docs/collector-integration.md)
 §5가 소유한다. 여기서는 순서와 손댈 위치만 적는다.
 
-1. `<category>/<site>/<site>.py` — `<Site>Collector(BaseCollector)` 작성. 네트워크(`_fetch_*_raw`)와 순수 파싱(`_parse_*`)을 분리한다. 파일이 300줄을 넘거나 책임이 셋 이상이면 `client.py` / `parser.py` / `collector.py` 패키지로 나눈다.
+1. `<category>/<site>/<source>.py`(파일명은 아래 **source 네이밍**으로 정한 source명과 같다) — `<Site>Collector(BaseCollector)` 작성. 네트워크(`_fetch_*_raw`)와 순수 파싱(`_parse_*`)을 분리한다. 파일이 300줄을 넘거나 책임이 셋 이상이면 `client.py` / `parser.py` / `collector.py` 패키지로 나눈다.
 2. `<category>/<site>/__main__.py` — `run_source_cli("<source>")` 네 줄. 단독 실행은 `python -m src.collectors.<category>.<site>`.
 3. 기간 판정이 필요하면 `period.py`의 `judge_period()`로 기간 필드를 채운다.
 4. `src/core/services/collection/schema_mapping.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw DTO(dataclass)를 추가하고 `RAW_DTO_MAP`에 등록한다.
 6. `registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드를 등록한다 — 원본에 그런 ID가 없으면 `None`으로 두고 같은 파일의 `CONTENT_HASH_DEDUP_SOURCES`에 이유와 함께 이름을 적는다(내용 해시로 dedup한다는 선언이다).
 7. `factory.py`의 `_builders()`에 한 줄 추가한다(API 키가 필요하면 키가 없을 때 `None`을 반환하는 빌더).
-8. `python scripts/gen_source_enum.py` 실행 — `RawSource` Enum 재생성.
+8. 코드젠 4종을 전부 다시 돌린다 — `scripts/gen_source_enum.py` / `scripts/gen_raw_item_schemas.py` / `scripts/gen_openapi_spec.py` / `scripts/gen_api_docs.py`. 소스 하나가 늘면 `RawSource` Enum과 raw 응답 유니온이 바뀌고, 그 둘이 `openapi.json`·`docs/api-reference.md`까지 연쇄로 바꾼다(빠뜨리면 어느 검사가 잡는지는 `docs/collector-integration.md` §5의 8단계에 있다).
 9. 새 환경변수가 필요하면 `Settings` 필드와 `.env.example` 키를 함께 추가한다.
 10. `tests/unit/`에 정규화·순수 로직 테스트와 `_parse_*`의 fixture 회귀 테스트(`tests/fixtures/`에 저장한 실제 응답 기반)를 추가한다.
 11. `docs/collector-integration.md` §4의 소스별 수집 흐름 표에 새 행을 추가한다.
@@ -47,8 +47,9 @@
 이 순서를 지키면 `src/api/`는 전혀 건드리지 않고도 새 소스가 `/activities`에서 바로 조회된다 —
 `common_activities`가 이미 소스 불문 공통 스키마이기 때문이다.
 
-**source 네이밍**: 같은 사이트에 이미 다른 카테고리 수집기가 있으면 `<site>_activity`처럼 접미사로
-구분한다(raw 컬렉션과 dedup 공간을 분리하기 위함). 새 사이트면 사이트명을 그대로 쓴다.
+**source 네이밍**: 그 사이트의 첫 수집기는 사이트명을 그대로 쓰고(`linkareer`), 같은 사이트에 다른
+카테고리 수집기를 덧붙일 때는 `<site>_<category>`로 구분한다(`linkareer_activity`) — raw 컬렉션과
+dedup 공간을 분리하기 위함이다. 모듈 파일명은 이 source명과 같다(`linkareer_activity.py`).
 
 ## 이 폴더에 적용되는 검사
 

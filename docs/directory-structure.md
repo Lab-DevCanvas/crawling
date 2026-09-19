@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.8 · 최종 갱신: 2026-09-20
+> 버전: 1.9 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -30,7 +30,7 @@
 │   │   │       ├── youthcenter.py
 │   │   │       ├── __main__.py
 │   │   │       └── res/
-│   │   ├── contest/               #   각 사이트 폴더는 {<site>.py, __main__.py, res/} 구성
+│   │   ├── contest/               #   각 사이트 폴더는 {<source>.py, __main__.py, res/} 구성
 │   │   │   ├── linkareer/
 │   │   │   ├── allcon/
 │   │   │   ├── campuspick/
@@ -42,7 +42,7 @@
 │   │   └── job/                   #   채용(common_activities에도 통합) — 소스당 패키지로 분해돼 있다
 │   │       ├── saramin/           #   client.py / parser.py / collector.py / __main__.py
 │   │       ├── jobkorea/          #   client.py / parser.py / classification.py / collector.py / __main__.py
-│   │       └── res/               #   소스별 하위 폴더(saramin/, jobkorea/)로 분리 저장
+│   │       └── res/               #   소스별 하위 폴더(saramin/, jobkorea/)로 분리 저장(커밋 안 함)
 │   ├── api/                       # FastAPI 서버 계층
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
@@ -206,6 +206,8 @@
 | 패키지/모듈 폴더 | snake_case | `government_policy/`, `data_go_kr/` |
 | 사이트별 하위 폴더(collector) | 사이트 영문명(소문자) | `bokjiro/`, `linkareer/` |
 | 파이썬 파일 | snake_case | `activity_repository.py` |
+| collector 모듈 파일(파일 하나로 된 수집기) | 그 수집기의 `source`명과 같게 — `<source>.py` (source 네이밍 규칙은 [`collector-integration.md`](./collector-integration.md) §4가 소유한다) | `bokjiro.py`(source `bokjiro`), `linkareer_activity.py`(source `linkareer_activity`) |
+| collector 패키지 내부 모듈(수집기를 책임별로 쪼갠 경우) | 책임 이름 고정 — `client.py`(네트워크) / `parser.py`(순수 파싱) / `collector.py`(오케스트레이션 + `BaseCollector` 래퍼). 그 셋에 안 들어가는 책임만 이름을 새로 짓는다 | `job/jobkorea/client.py`, `job/jobkorea/classification.py` |
 | FastAPI 라우터 파일 | 리소스명 복수형 snake_case | `routers/activities.py` |
 | 라우터 부속 모듈(응답 문서화/쿼리 파라미터) | 대응 라우터와 같은 파일명 | `responses/activities.py`, `params/activities.py` |
 | presenter 파일 | `<domain>_presenter.py`, 함수는 `to_<응답 모델 snake_case>()` | `presenters/activity_presenter.py`, `to_activity_read()` |
@@ -218,7 +220,8 @@
 ## 임포트·단독 실행 규칙
 
 모든 모듈은 `from src.collectors.base import BaseCollector`처럼 **항상 `src.` 접두사가 붙은 절대
-임포트**를 쓴다(상대 임포트 금지).
+임포트**를 쓴다(상대 임포트 금지). 이 규칙은 ruff의 `TID252`(`ban-relative-imports = "all"`)가
+강제한다 — 상대 임포트를 쓰면 `ruff check .`가 실패한다.
 
 collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
 실행한다. 이 방식이면 저장소 루트가 자동으로 `sys.path`에 들어가므로 `src/` 아래 어떤 모듈도

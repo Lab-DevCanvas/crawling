@@ -3,6 +3,17 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-20 — v2.6 source·파일명 네이밍 일반화, §5 1단계 경로를 실제와 일치
+
+§5의 1단계가 새 수집기 파일 경로를 `<category>/<site>/<site>.py`로 못박고 있었는데, 실제 파일명은
+source명 기준이다(`activity/linkareer/linkareer_activity.py`). 1단계 경로를 `<source>.py`로 고치고
+파일명 규칙의 단일 진실(`docs/directory-structure.md` 네이밍 규칙표)로 링크했다.
+
+§4의 source 네이밍 규칙은 "대외활동이면 `<site>_activity`"라고 카테고리 하나에 고정돼 있어 다른
+카테고리를 덧붙일 때 답을 주지 못했다 — "첫 수집기는 사이트명, 같은 사이트의 두 번째 이후는
+`<site>_<category>`"로 일반화했다. 1단계에는 패키지로 쪼갤 때 6항목 docstring이 `__init__.py`로
+옮겨간다는 사실도 덧붙였다(`docs/coding-standards.md` §6 개정 반영).
+
 ## 2026-09-20 — 수집기 모듈 docstring의 "출력" 서술 정정
 
 수집기 9개의 모듈 docstring이 `res/results_YYYY-MM-DD.json`을 주 출력처럼 적고 있었다. 실제
