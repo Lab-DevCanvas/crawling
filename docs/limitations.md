@@ -1,6 +1,6 @@
 # 지금 못 하는 것 — 제약과 그 이유
 
-> 버전: 2.2 · 최종 갱신: 2026-09-20
+> 버전: 2.3 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소가 **지금** 하지 못하는 것을 종류를 가리지 않고 한곳에 모은다 — 코드는
 > 있는데 실행 조건이 없어 막힌 것(§1)과, 코드 자체가 아직 없는 것(§2) 둘 다다. 계획표가 아니라
 > 현재 사실의 목록이다 — "언제 할 것인가"는 적지 않고, "무엇이 채워지면 풀리는가"만 적는다. 각
@@ -114,6 +114,19 @@
 - 확장할 때의 절차는 신규 collector 추가와 같은 파일만 건드린다 — `fetch_all()` 본문을 채우고,
   `collector-integration.md` §4 표의 "페이징" 칸과 그 collector의 docstring을 같은 작업에서
   갱신한다. 새 소스를 추가하는 것이 아니므로 코드젠 재실행은 필요 없다.
+
+### `eligibility_description` — 자연어 자격 서술은 저장하지 않는다
+
+정제 파이프라인의 구조화 추출은 자격조건을 자연어 서술(`eligibility_description`)로 한 번 뽑지만,
+그 문자열은 `CommonActivity`에 남지 않는다. 같은 배치 안에서 규칙 트리(`eligibility_rule`)로
+바꿔 소비하고, 판단 근거는 각 `EligibilityCondition.evidence`에 남기기 때문이다 — 같은 사실을 두
+벌로 저장하면 어느 쪽이 최신인지 코드가 보장하지 못한다.
+
+- `src/core/types/persistence/common_activity.py` — `eligibility_rule`은 있고
+  `eligibility_description` 필드는 없다.
+- `src/core/services/refinement/refinement_runner.py` — 추출 결과를 받아 규칙 트리 변환에만 쓴다.
+- 풀리는 조건: 원문 서술 자체를 화면에 그대로 보여줘야 한다는 요구가 생기면 필드를 추가한다.
+  각 단계가 무엇을 채우는지는 [`data-refinement.md`](./data-refinement.md)가 소유한다.
 
 ### 그 밖의 미구현 항목을 찾는 법
 

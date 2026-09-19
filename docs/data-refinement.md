@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.3 · 최종 갱신: 2026-09-20
+> 버전: 2.4 · 최종 갱신: 2026-09-20
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -67,8 +67,9 @@ benefits/regions/tags/status를 뽑는다. 정제할 자유 서술 텍스트 자
   그대로 인용하는 값이 아니라 문서 전체를 읽고 내리는 분류/요약 판단이라 evidence 인용을
   강제하지 않기로 했다(의도적 설계, `structured_extraction.py`의 `_evidence_completeness_cap()`
   docstring 참고).
-- `eligibility_description`(자연어 서술)은 아직 `CommonActivity`에 영구 저장되지 않는다 —
-  `eligibility.py`가 `rule_json`으로 구조화해 저장할 때 함께 정리된다.
+- `eligibility_description`(자연어 서술)은 `CommonActivity`에 영구 저장되지 않는다. 바로
+  `eligibility.py`가 규칙 트리로 구조화해 그것만 저장한다 — 저장하지 않는 이유는
+  [`limitations.md`](./limitations.md)가 소유한다.
 
 ## 지역 코드·금액 값 정규화 — `value_normalization.py`
 
@@ -305,11 +306,14 @@ per-document 루프의 나머지(추출/분류/자격구조화)를 전부 건너
 
 ## 아직 구현되지 않음
 
-- `eligibility_description`(구조화 추출이 뽑는 자연어 서술) 자체는 여전히 `CommonActivity`에
-  영구 저장되지 않는다 — `refinement_runner.py`가 같은 배치 안에서 바로 소비해 구조화된
-  `eligibility_rule`만 저장한다(원문 근거는 각 `EligibilityCondition.evidence`에 남는다).
+- `eligibility_description`(구조화 추출이 뽑는 자연어 서술)은 `CommonActivity`에 영구 저장되지
+  않는다 — 저장하지 않는 이유는 [`limitations.md`](./limitations.md)가 소유한다.
 - `scripts/run_refinement.py`는 아직 실제 운영 데이터에 한 번도 실행되지 않았다(코드/테스트
   레벨까지만 검증됨). 무엇에 막혀 있는지는 [`limitations.md`](./limitations.md)가 소유한다.
-- 관리 화면 UI 자체(REVIEW_REQUIRED 문서를 사람이 보고 고치는 실제 프론트엔드 화면)는 이
-  저장소 범위 밖이다 — 여기 있는 것은 그 화면이 호출할 백엔드 API 두 개
-  (`GET /activities/review-queue`, `PATCH /activities/{activity_id}/publish-status`)뿐이다.
+
+## 이 문서의 범위 밖 — 관리 화면 UI
+
+REVIEW_REQUIRED 문서를 사람이 보고 고치는 실제 프론트엔드 화면은 미구현이 아니라 **이 저장소의
+범위 밖**이다. 여기 있는 것은 그 화면이 호출할 백엔드 API 두 개
+(`GET /activities/review-queue`, `PATCH /activities/{activity_id}/publish-status`)뿐이고, 그 둘의
+동작은 위 "관리자 품질 검토 API" 절이 소유한다.

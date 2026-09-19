@@ -13,7 +13,7 @@ scripts/는 호출만 한다, `docs/directory-structure.md` "폴더별 역할" �
 자격조건 구조화도 같은 배치 안에서 처리한다 — 구조화 추출이 뽑은 `eligibility_description`
 (자연어 서술)을 그 자리에서 바로 `structure_eligibility()`에 넘긴다. 별도로 저장해뒀다가 다음
 배치에서 다시 읽는 방식을 쓰지 않는 이유: `eligibility_description` 자체는 `CommonActivity`에
-영구 저장되지 않으므로(정제 중간 산출물, `docs/data-refinement.md` 참고), 한 문서를 처리하는
+영구 저장되지 않으므로(정제 중간 산출물 — 저장하지 않는 이유는 `docs/limitations.md`), 한 문서를 처리하는
 김에 그대로 이어서 구조화하는 편이 단순하다.
 
 한 문서 처리가 실패해도(raw 문서 없음, AI 응답 파싱 실패, API 호출 자체 실패 등) 배치 전체를
