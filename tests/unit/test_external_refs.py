@@ -58,6 +58,30 @@ def test_repository_internal_references_are_not_flagged(tmp_path):
     assert check_file(clean) == []
 
 
+def test_interview_round_references_are_flagged(tmp_path):
+    """`N회차 인터뷰`처럼 회차를 붙인 인터뷰 인용도 저장소 밖 참조다."""
+    doc = tmp_path / "doc.md"
+    doc.write_text(
+        "회차 인터뷰에서 나온 기준이다.\n3회차 인터뷰에서 결정했다.\n인터뷰 회차마다 정리한다.\n",
+        encoding="utf-8",
+    )
+
+    violations = check_file(doc)
+
+    assert len(violations) == 3, violations
+
+
+def test_round_numbers_in_the_domain_are_not_flagged(tmp_path):
+    """`회차`는 공고 도메인의 정상 용법이기도 하다 — 인터뷰와 붙지 않으면 잡지 않는다."""
+    clean = tmp_path / "clean.md"
+    clean.write_text(
+        "같은 공고의 다른 회차/시기는 별개 문서로 본다.\n제목이 `3회차 모집`이어도 같은 규칙이다.\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(clean) == []
+
+
 def test_typescript_sdk_is_inside_the_checked_scope(tmp_path):
     """`sdk/`의 `.ts`/`.mjs`/`.json`도 저장소에 커밋되므로 같은 규칙을 받는다."""
     (tmp_path / "sdk" / "scripts").mkdir(parents=True)
@@ -103,7 +127,14 @@ def test_default_roots_cover_the_committed_tree():
     """검사 범위가 조용히 좁아지지 않게 — 커밋되는 상위 항목이 전부 들어 있어야 한다."""
     for root in ("src", "scripts", "sdk", "tests", "docs", "logs", "cron", ".github"):
         assert root in DEFAULT_ROOTS, root
-    for root in ("Dockerfile", "pyproject.toml", ".env.example", ".pre-commit-config.yaml"):
+    for root in (
+        "Dockerfile",
+        "pyproject.toml",
+        ".env.example",
+        ".pre-commit-config.yaml",
+        ".gitignore",
+        ".dockerignore",
+    ):
         assert root in DEFAULT_ROOTS, root
 
 
