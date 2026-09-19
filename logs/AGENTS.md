@@ -6,6 +6,22 @@
 > [`src/shared`](../src/shared/AGENTS.md)). 여섯 파일이 하나의 진입점 세트라 이력도 한 파일에 모은다.
 > 이 파일은 로그다 — 현재 규범 자체는 대응 문서를 본다.
 
+## 2026-09-20 — 루트 AGENTS.md v1.5 · `src/api` v1.3 · `src/collectors` v1.2
+
+세 파일이 각각 다른 규칙 개정을 따라간 갱신이다.
+
+- 루트 `AGENTS.md`: 하드 규칙 표의 docstring 행을 파일 성격별 세 서식으로 바꿨다
+  (`docs/coding-standards.md` §6 개정 반영). 문서 규칙 절은 헤더 두 줄이 어느 문서에 적용되는지를
+  나열하고, 이력 로그와 자동 생성 문서의 형식을 각각 한 줄로 덧붙였다. 상대 임포트 금지도 하드
+  규칙 표에 한 행으로 올렸다 — ruff `TID252`가 이미 강제하고 있는데 표에 없었다.
+- `src/api/AGENTS.md`: 산출물 목록 링크가 "신규 도메인" 표만 가리키고 있어, 기존 라우터에
+  엔드포인트 하나만 붙이는 경우의 표(`docs/layer-responsibilities.md`)도 함께 가리키게 했다.
+  레이어 import 검사 범위 서술도 네 폴더에서 `src/api/` 전 계층으로 넓혔다(검사기 쪽 변경 반영).
+- `src/collectors/AGENTS.md`: 1단계 파일 경로를 `<site>.py`에서 `<source>.py`로 고치고(실제
+  파일명은 source명 기준이다), source 네이밍을 `<site>_<category>`로 일반화했다. 8단계는
+  `gen_source_enum.py` 하나만 적고 있었는데 실제로는 코드젠 4종이 전부 연쇄로 바뀌므로 넷을 모두
+  적었다.
+
 ## 2026-09-20 — 루트 AGENTS.md v1.4 체크리스트에 라우터 등록 추가
 
 작업 종료 전 체크리스트 3항목에 "라우터를 새로 만들었다면 `src/api/main.py`에 등록했는가"를

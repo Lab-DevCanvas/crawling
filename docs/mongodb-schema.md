@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.0 · 최종 갱신: 2026-09-19
+> 버전: 2.1 · 최종 갱신: 2026-09-20
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -567,8 +567,9 @@ raw를 다시 정규화해 복구된다.
 
 "색인 문서 스키마 / 인덱서 워커 / 재색인 명령"이라는 구성은 보통 별도
 검색 인프라(Elasticsearch, Algolia 등)를 전제로 한 용어다. 이 저장소에는 그런 별도 인프라가
-**없다** — `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙(MongoDB
-Atlas M0 무료 티어를 계속 쓰기로 한 것과 같은 판단 기준) 아래, 검색 "인덱스"를
+**없다** — 무료 티어만으로 운영한다는 기준(`docs/deployment-gcp.md` "왜 이 조합인가 (GCP
+Compute Engine e2-micro + OS cron)", `docs/secrets-and-config.md` "팀 공유 MongoDB: Atlas 무료
+클러스터(M0)") 아래, 검색 "인덱스"를
 `common_activities` 위의 **MongoDB 네이티브 인덱스**(`$text` 텍스트 인덱스 + 일반 필드 인덱스)로
 직접 구현했다. Atlas M0는 `$text` 인덱스와 일반 인덱스를 그대로 지원하므로 추가 비용이 없다.
 

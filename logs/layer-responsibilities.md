@@ -3,6 +3,25 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-09-20 — v1.8 기존 라우터에 엔드포인트 하나만 추가할 때의 최소 산출물 표 추가
+
+산출물 표가 "신규 도메인" 기준 하나뿐이라, 이미 있는 라우터에 경로 하나를 덧붙일 때 무엇이 필수인지를
+문서가 직접 답하지 못했다. 새 문서를 만들지 않고 이 문서(산출물 표의 소유 문서)에 절을 하나 더 뒀다.
+
+절차를 실제로 밟아 확인한 결과(`GET /activities/ping-experiment`를 붙였다가 원복):
+
+- 반환 애너테이션 없이 dict를 돌려주면 `check_router_schema_separation.py`의 `typed_response`
+  규칙이 막는다 → 스키마가 필수다.
+- 핸들러 안에서 응답 모델을 조립하면 같은 검사의 `response_construction` 규칙이 막는다 →
+  presenter가 필수다.
+- 재생성을 빠뜨리면 `tests/unit/test_openapi_spec.py`가 실패한다.
+- `sdk/scripts/gen-sdk.mjs`의 `OPERATION_NAMES`에 등록하지 않으면 `npm run codegen`이 그
+  operationId를 지목하며 실패한다.
+- `deps.py`·`main.py`는 건드릴 필요가 없었다 — 라우터가 이미 등록돼 있고 서비스도 이미 주입된다.
+
+같은 작업에서 `src/infra/repositories/raw_repository.py`가 이 문서의 없는 절 이름("repository
+위치")을 인용하던 것을 실제 절 제목으로 고쳤다.
+
 ## 2026-09-20 — v1.7 신규 도메인 산출물 표를 단일 진실로 통합하고 `include_router` 등록을 필수 단계로 추가
 
 - "신규 도메인을 추가할 때" 표가 같은 목록을 가진 `src/api/AGENTS.md` 쪽 표보다 좁아, 그쪽에만

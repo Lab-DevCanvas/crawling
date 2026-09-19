@@ -27,7 +27,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 알고리즘은 `src/core/services/refinement/dedup.py`의 `find_duplicate_candidates()`(제목 유사도
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
-"`merged_into`/`merge_confidence`/`merged_at`" 절, `docs/mongodb-schema.md` "교차 출처 병합" 절
+"`merged_into`/`merge_confidence`/`merged_at`" 절, `docs/mongodb-schema.md` "교차 출처(cross-source) 병합" 절
 참고). 기존 11개 소스의 정규화 함수(`src/core/services/collection/schema_mapping.py`)는 수집 시점에는 이 필드를
 채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
 리스트(`[]`)다.

@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.5 · 최종 갱신: 2026-09-20
+> 버전: 2.6 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -226,22 +226,27 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 `always_open`/`unknown`은 "언제 끝나는지 모른다"는 뜻이지 "끝났다"는 뜻이 아니므로 보존한다
 (`src/collectors/period.py` docstring의 보수적 원칙).
 
-**source 네이밍 규칙**: 같은 사이트에 이미 공모전 collector가 있으면(링커리어·캠퍼스픽) 대외활동
-collector의 `source`는 `<site>_activity`로 구분한다 — 같은 사이트라도 raw 컬렉션과 dedup 공간을
-완전히 분리하기 위함(`mongodb-schema.md` 참고). 새 사이트만 있으면(요즘것들) 사이트명을 그대로 쓴다.
+**source 네이밍 규칙**: 한 사이트의 **첫 collector**는 `source`를 사이트명 그대로 쓴다(`linkareer`,
+`allforyoung`). 같은 사이트에 **다른 카테고리 collector를 덧붙일 때**는 `<site>_<category>`로
+구분한다 — 지금 그 경우인 대외활동 collector가 `linkareer_activity`·`campuspick_activity`다.
+같은 사이트라도 raw 컬렉션과 dedup 공간을 완전히 분리하기 위함이다(`mongodb-schema.md` 참고).
+모듈 파일명은 이 `source`명과 같다(`linkareer_activity.py`) — 파일명 규칙의 단일 진실은
+[`directory-structure.md`](./directory-structure.md) "네이밍 규칙" 표다.
 
 ## 5. 신규 collector 추가 체크리스트
 
 새 사이트를 추가할 때 순서:
 
-1. `src/collectors/<category>/<site>/` 폴더를 만들고 `<site>.py`에 `<Site>Collector(BaseCollector)`를
-   작성한다(`docs/coding-standards.md` §1·§6 네이밍/docstring 규칙 그대로). 네트워크 호출
+1. `src/collectors/<category>/<site>/` 폴더를 만들고 `<source>.py`(파일명은 §4의 source 네이밍
+   규칙으로 정한 `source`명과 같다)에 `<Site>Collector(BaseCollector)`를 작성한다
+   (`docs/coding-standards.md` §1 네이밍, 같은 문서 §6-A의 docstring 서식 그대로). 네트워크 호출
    (`_fetch_*_raw`)과 순수 파싱(`_parse_*`)을 **반드시 분리**한다 — `_parse_*`는 원본 HTML/JSON
    문자열만 받아 결과를 돌려주는 순수 함수여야 fixture 기반 회귀 테스트가 가능하다(10단계).
    HTTP는 `src/collectors/http.py`를 통해서만 부른다(§2-2).
    파일이 300줄을 넘거나 책임이 셋 이상으로 늘어나면 `<site>/` 폴더를 패키지로 바꾸고
    `client.py`(네트워크) / `parser.py`(순수 파싱) / `collector.py`(오케스트레이션 + 래퍼)로 나눈다
-   (§6의 `job/jobkorea`, `job/saramin`이 그 형태다).
+   (§6의 `job/jobkorea`, `job/saramin`이 그 형태다). 이때 `docs/coding-standards.md` §6-A의 6항목
+   docstring은 그 패키지의 `__init__.py`로 옮기고, 쪼갠 각 모듈은 같은 문서 §6-C 서식을 쓴다.
 2. 같은 폴더에 `__main__.py`를 만들어 단독 실행 진입점을 붙인다 — 내용은 네 줄이다.
 
    ```python

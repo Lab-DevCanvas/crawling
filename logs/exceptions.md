@@ -3,6 +3,23 @@
 > 대응 문서: [`../docs/exceptions.md`](../docs/exceptions.md). 이 파일은 로그다 — 현재 예외
 > 카탈로그와 배치 규칙은 대응 문서를 본다.
 
+## 2026-09-20 — v1.1 새 예외 추가 절차에 응답 문서화·재생성 두 단계 추가
+
+§3의 절차가 7단계(이 문서 §2 표에 한 줄 추가)에서 끝나고 있었다. 그대로 따르면 HTTP 경로에서 나는
+예외를 추가했을 때 CI에서 처음 막힌다 — 상태코드를 `src/api/responses/<라우터>.py`의 문서화 상수로
+노출하는 단계와, 그 결과로 바뀌는 `openapi.json`·`docs/api-reference.md`를 재생성하는 단계가 빠져
+있었기 때문이다. 8·9단계로 추가했다.
+
+절차를 실제로 밟아 확인한 결과(가상의 422 예외 하나를 `PATCH /activities/{activity_id}/publish-status`에
+붙였다가 원복):
+
+- 예외 클래스만 추가하고 멈추면 어떤 검사도 걸리지 않는다 — 7단계까지는 리뷰로만 보증된다.
+- 라우터에 `responses=` dict를 인라인으로 쓰면 `scripts/check_router_schema_separation.py`의
+  `responses_doc` 규칙이 그 줄 번호를 지목하며 실패한다(8단계의 근거).
+- 문서화 상수로 옮기면 그 검사는 통과하지만, 재생성을 빠뜨리면
+  `tests/unit/test_openapi_spec.py`가 실패한다. 재생성하면 `openapi.json`과
+  `docs/api-reference.md`가 함께 바뀐다(9단계의 근거).
+
 ## 2026-09-18 — v1.0 예외 카탈로그 신설
 
 예외 클래스가 `src/api/errors.py`(계층)와 서비스 파일 4개(도메인 예외 13개), `src/core/services/`

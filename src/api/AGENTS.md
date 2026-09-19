@@ -1,6 +1,6 @@
 # `src/api/` — FastAPI 서버 계층
 
-> 버전: 1.2 · 최종 갱신: 2026-09-20
+> 버전: 1.3 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md), 레이어별 책임의 상세 정의는
 > [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 갖는다.
@@ -31,10 +31,11 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 ## 새 엔드포인트를 추가할 때 무엇을 만드는가
 
 만들어야 할 산출물의 전체 목록(필수/조건부)은
-[`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)의 "신규 도메인(예: `job`,
-`government-policy` 전용 API)을 추가할 때" 표가 소유한다 — 여기서 다시 나열하지 않는다. 그 표를
-그대로 따르고, 기존 `activity` 묶음을 복제해 이름만 바꾼다(패턴 통일이 목적이므로 다르게 짜지
-않는다).
+[`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 소유한다 — 여기서 다시
+나열하지 않는다. 도메인을 통째로 새로 만들면 "신규 도메인(예: `job`, `government-policy` 전용
+API)을 추가할 때" 표를, 이미 있는 라우터에 경로 하나를 덧붙이면 "기존 라우터에 엔드포인트 하나만
+추가할 때" 표를 본다. 그 표를 그대로 따르고, 기존 `activity` 묶음을 복제해 이름만 바꾼다(패턴
+통일이 목적이므로 다르게 짜지 않는다).
 
 이 폴더에서 특히 놓치기 쉬운 한 줄만 여기서도 짚는다 — **새 라우터는 `main.py`의 import 목록과
 `app.include_router(...)`에 반드시 등록한다.** 등록하지 않으면 엔드포인트가 앱에 아예 없고,
@@ -44,7 +45,7 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 ## 이 폴더에 적용되는 검사
 
 - `python scripts/check_router_schema_separation.py` — `routers/`의 레이어 규칙 전부.
-- `python scripts/check_layer_imports.py` — `routers/`·`services/`·`presenters/`·`schemas/`의 금지 import.
+- `python scripts/check_layer_imports.py` — `src/api/` **전 계층**(`routers/`·`services/`·`presenters/`·`schemas/`·`responses/`·`params/`·`errors/`·`middleware/`·`logging_setup.py`)의 금지 import. 대상이 아닌 것은 `main.py`와 `deps.py` 둘뿐이다 — 각각 앱 조립 지점과 의존성 배선 지점이라 구체 구현을 알아야 하고, 그래서 "무엇을 모르는가"로 규정할 대상이 없다(그 이유는 검사기 자신이 적고 있다). `src/` 아래에 규칙도 비대상 등록도 없는 `.py`가 생기면 그 자체가 위반으로 보고되므로, 새 폴더를 만들었다면 그 폴더의 규칙을 정하기 전까지 이 검사가 실패한다.
 - `tests/unit/test_openapi_spec.py` — 코드와 `openapi.json`의 드리프트.
 - pre-commit `openapi-drift` / `api-docs-drift` 훅이 `src/api/` 변경 시 자동으로 돈다.
 
