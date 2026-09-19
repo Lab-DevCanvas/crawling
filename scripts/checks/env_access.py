@@ -1,0 +1,95 @@
+"""
+환경변수를 `Settings` 밖에서 직접 읽는 코드가 있는지 검사한다.
+
+역할/범위: 이 저장소에서 환경변수의 이름·기본값을 정하는 곳은 `src/shared/config/settings.py`의
+`Settings` 하나다(docs/secrets-and-config.md). 다른 파일이 `os.environ`/`os.getenv`로 값을 직접
+읽으면 그 키는 `Settings`에도 `.env.example`에도 없이 존재할 수 있고, 그러면 저장소를 clone한
+사람이 "무엇을 채워야 하는가"를 `.env.example`만 보고는 알 수 없게 된다 — `.env.example`과
+`Settings`의 1:1 정렬을 검증하는 `tests/unit/test_env_example_alignment.py`는 두 목록을 비교할 뿐
+목록 **밖**에서 읽히는 키는 볼 수 없으므로, 그 구멍을 이 검사가 막는다.
+
+검사 대상은 저장소의 파이썬 코드 전부(`src/`, `scripts/`, `tests/`)다. 테스트도 대상이다 —
+테스트가 환경변수를 바꿔야 하면 `os.environ`을 건드리지 않고 pytest의 `monkeypatch.setenv()`를
+쓴다(격리되지 않은 환경변수 변경은 다른 테스트로 새어 나간다).
+
+**검사 대상에서 빼는 것과 그 이유**: `EXEMPT`의 `src/shared/config/settings.py`는 규칙이 말하는
+"단일 진입점" 그 자체다 — 어딘가 한 곳은 실제로 프로세스 환경을 읽어야 하고, 이 규칙은 그 한 곳을
+여기로 고정하는 규칙이지 환경변수 읽기를 없애는 규칙이 아니다. 유예가 아니라 규칙의 정의다.
+그 밖은 검출 대상 코드를 담고 있어야 하는 이 검사기 자신·테스트·위반 픽스처다.
+
+`ast`로 검사한다 — 대상이 문서 텍스트가 아니라 파이썬 코드의 실제 호출이기 때문이다. 문자열로만
+`os.environ`을 언급하는 docstring·주석(예: `Settings`의 모듈 docstring)은 위반이 아니다.
+
+CI 연결은 `.github/workflows/ci.yml`과 `.pre-commit-config.yaml`에 있다 — 검사 목록 전체는
+`docs/ci-cd.md` 참고.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from scripts.checks.scope import iter_files
+
+# `os.<name>` 형태로 프로세스 환경을 직접 건드리는 이름.
+OS_ENV_ATTRS: frozenset[str] = frozenset({"environ", "getenv", "putenv", "unsetenv"})
+
+DEFAULT_ROOTS: tuple[str, ...] = ("src", "scripts", "tests")
+
+PY_SUFFIXES: frozenset[str] = frozenset({".py"})
+
+# 규칙이 지목하는 단일 진입점 자신과, 검출 대상 코드를 담아야 하는 파일들.
+EXEMPT: frozenset[str] = frozenset(
+    {
+        "src/shared/config/settings.py",
+        "scripts/checks/env_access.py",
+        "scripts/check_env_access.py",
+        "tests/unit/test_env_access.py",
+        "tests/fixtures/bad_env_access.py",
+    }
+)
+
+
+def _violation(label: str, lineno: int, expression: str) -> str:
+    return (
+        f"{label}:{lineno}: 환경변수를 직접 읽는다(`{expression}`) — "
+        f"`src/shared/config`의 `get_settings()`로 읽고, 새 키는 `Settings` 필드와 "
+        f"`.env.example`에 함께 추가할 것"
+    )
+
+
+def check_file(path: Path, display: str | None = None) -> list[str]:
+    """파일 하나에서 `Settings` 밖의 환경변수 직접 접근을 찾아 위반 메시지 목록을 반환한다."""
+    label = display or str(path)
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, OSError, SyntaxError):
+        return []
+
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in OS_ENV_ATTRS
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "os"
+        ):
+            violations.append(_violation(label, node.lineno, f"os.{node.attr}"))
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            for alias in node.names:
+                if alias.name in OS_ENV_ATTRS:
+                    violations.append(
+                        _violation(label, node.lineno, f"from os import {alias.name}")
+                    )
+    return sorted(set(violations))
+
+
+def check_repo(repo_root: Path, roots: tuple[str, ...] = DEFAULT_ROOTS) -> list[str]:
+    """`roots` 아래의 파이썬 파일 전체를 검사해 위반 메시지 목록을 반환한다.
+
+    순회 규칙(커밋되지 않는 경로·에이전트 로컬 도구 설정 제외)은 `scripts/checks/scope.py`가 소유한다.
+    """
+    violations: list[str] = []
+    for path, relative in iter_files(repo_root, roots, PY_SUFFIXES, EXEMPT):
+        violations.extend(check_file(path, display=relative))
+    return violations
