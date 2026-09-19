@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.7 · 최종 갱신: 2026-09-20
+> 버전: 1.8 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -175,7 +175,8 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 
 같은 패턴을 반복한다 — 새 도메인 하나는 아래 파일 묶음으로 이뤄진다. **이 표가 신규 API 도메인
 산출물 목록의 단일 진실이다** — `src/api/AGENTS.md`는 여기로 링크만 하고 같은 목록을 다시 적지
-않는다. 아래에서 `<domain>`은 단수형 도메인명(`job`), `<리소스>`는 복수형 리소스명(`jobs`)이다.
+않는다. 이미 있는 라우터에 엔드포인트 하나만 붙이는 경우는 바로 아래 "기존 라우터에 엔드포인트
+하나만 추가할 때"가 갖는다. 아래에서 `<domain>`은 단수형 도메인명(`job`), `<리소스>`는 복수형 리소스명(`jobs`)이다.
 
 | 산출물 | 필수 여부 |
 |---|---|
@@ -206,6 +207,30 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 기존 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다). 라우터가 이 분리를 어기면
 `scripts/check_router_schema_separation.py`가 CI에서 잡는다.
+
+## 기존 라우터에 엔드포인트 하나만 추가할 때
+
+위 표는 도메인을 통째로 새로 만들 때의 목록이라, 이미 있는 라우터에 경로 하나를 덧붙이는 경우에는
+대부분이 이미 존재한다. 그때의 최소 산출물은 아래와 같다 — 조립(`deps.py`)과 등록
+(`main.py`)이 빠지는 것이 신규 도메인과의 차이다.
+
+| 산출물 | 필수 여부 |
+|---|---|
+| `src/api/schemas/<domain>.py`에 요청/응답 모델 | 필수 — 기존 모델을 그대로 쓸 수 있으면 추가하지 않는다. 반환 애너테이션과 `response_model=`이 모두 named 모델이어야 하고(204만 `-> None`), 아니면 `typed_response` 규칙이 막는다 |
+| `src/api/presenters/<domain>_presenter.py`에 변환 함수 | 응답 본문이 있으면 필수 — 핸들러 안에서 응답 모델을 조립하면 `response_construction` 규칙이 막는다. 기존 변환 함수로 충분하면 추가하지 않는다 |
+| `src/api/services/<domain>_service.py`에 메서드 | 필수 — 라우터는 repository를 모른다(`check_layer_imports.py`) |
+| `src/core/ports/<domain>_repository.py` + `src/infra/repositories/<domain>_repository.py`에 메서드 | 새로운 조회·쓰기가 필요하면. Port와 구현을 같은 작업에서 함께 넓힌다 |
+| `src/api/responses/<리소스>.py`에 문서화 상수 | 200 외 상태코드를 문서화하면 필수 — 라우터에 인라인 dict를 쓰면 `responses_doc` 규칙이 막는다([`exceptions.md`](./exceptions.md) §3의 8단계와 같은 단계다) |
+| `src/api/params/<리소스>.py`에 파라미터 별칭 | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 생기면 |
+| `src/shared/errors/<domain>.py`에 예외 | 새 실패 상황이 생기면([`exceptions.md`](./exceptions.md) §3) |
+| `tests/api/test_<리소스>.py`에 happy-path 1 + 실패 1 | 필수 |
+| `python scripts/gen_openapi_spec.py` + `python scripts/gen_api_docs.py` 재생성물 커밋 | 필수 — 빠뜨리면 `tests/unit/test_openapi_spec.py`가 실패한다 |
+| `sdk/scripts/gen-sdk.mjs`의 `OPERATION_NAMES`에 새 operationId 등록 | 필수 — 등록하지 않으면 `cd sdk && npm run codegen`이 그 operationId를 지목하며 실패한다 |
+| `src/api/deps.py` provider, `src/api/main.py`의 `include_router` | 불필요 — 그 라우터는 이미 등록돼 있고 핸들러가 쓰는 서비스도 이미 주입된다. 그 엔드포인트만 쓰는 **새 의존성**이 필요할 때만 `deps.py`에 provider를 더한다 |
+
+경로를 어디에 쓰는지도 함께 본다 — 고정 경로(`/search` 같은)는 반드시 `/{<id>}` 경로보다 **위에**
+등록한다. FastAPI가 등록 순서대로 매칭하므로 아래에 두면 고정 경로가 id로 먹힌다(이 규칙은 검사가
+아니라 라우터 파일 docstring과 이 문장이 보증한다).
 
 ## 실행 대상이 요청 시점에 정해지는 서비스 — `CrawlJobService`
 

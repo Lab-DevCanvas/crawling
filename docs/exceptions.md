@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.0 · 최종 갱신: 2026-09-18
+> 버전: 1.1 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -102,3 +102,21 @@ src/shared/errors/
    값은 에러 응답 바디의 `details` 필드로 그대로 나간다.
 6. **`src/shared/errors/` 밖에서 정의하지 않는다.** 서비스·라우터·실행 모듈은 import해서 던지기만 한다.
 7. **이 문서의 §2 표에 한 줄 추가한다.** 표에 없는 예외는 없는 것과 같다.
+8. **그 예외를 던지는 엔드포인트가 있으면, 상태코드를 그 라우터의 `responses=`에 문서화한다.**
+   문서화 상수는 `src/api/responses/<라우터>.py`에 `problem_response(<상태코드>, "<발생 조건>")`로
+   만들고 라우터가 import해서 `responses={**A, **B}`로 붙인다. 라우터 파일에 dict를 인라인으로
+   쓰면 `scripts/check_router_schema_separation.py`의 `responses_doc` 규칙이 CI에서 막는다. 그
+   엔드포인트에 같은 상태코드가 이미 문서화돼 있으면 설명 문자열이 새 예외까지 포함하는지만
+   확인한다. 요청 경로 밖(cron·백그라운드 작업·정제 배치)에서만 나는 예외는 노출할 엔드포인트가
+   없으므로 7단계에서 끝난다.
+9. **`responses=`를 건드렸으면 생성물을 재생성해 함께 커밋한다.**
+
+   ```bash
+   python scripts/gen_openapi_spec.py   # openapi.json
+   python scripts/gen_api_docs.py       # docs/api-reference.md
+   ```
+
+   상태코드 하나가 늘어도 `openapi.json`의 해당 오퍼레이션과 그 산출물에서 생성되는
+   `docs/api-reference.md`가 함께 바뀐다 — 빠뜨리면 `tests/unit/test_openapi_spec.py`의 드리프트
+   검사가 실패한다. 새 엔드포인트를 만든 것이 아니므로 `sdk/scripts/gen-sdk.mjs`의 오퍼레이션
+   매핑은 손대지 않는다(FE SDK 타입은 `openapi.json`에서 다시 생성된다).

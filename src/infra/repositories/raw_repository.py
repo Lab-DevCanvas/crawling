@@ -6,8 +6,9 @@ RawRepository — 사이트별 raw 컬렉션(raw_<source>)에 대한 유일한 �
 쿼리 문법을 몰라도 된다 — `ActivityRepository`(`src/infra/repositories/activity_repository.py`)와
 동일한 레이어 분리 원칙을 raw 저장에도 적용한다.
 
-`src/infra/repositories/`에 두는 이유는 `docs/layer-responsibilities.md` "repository 위치" 절
-참고 — API 서버뿐 아니라 `scripts/run_collectors.py`도 쓰기 때문이다.
+`src/infra/repositories/`에 두는 이유는 `docs/layer-responsibilities.md`
+"repository는 전부 `src/infra/repositories/`에 둔다" 절 참고 — API 서버뿐 아니라
+`scripts/run_collectors.py`도 쓰기 때문이다.
 
 중복 방지: 컬렉션이 이미 source별로 나뉘어 있으므로 컬렉션 안에서는 source_native_id 단일 필드만
 유니크하면 된다(common_activities처럼 source까지 묶을 필요 없음 — docs/mongodb-schema.md 참고).
