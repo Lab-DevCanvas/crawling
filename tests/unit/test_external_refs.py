@@ -27,6 +27,11 @@ def test_detects_every_pattern_in_bad_fixture():
         "GraphNode",
         "Project/crawling",
         "seed가",
+        "서브에이전트",
+        "라운드",
+        "검수",
+        "완료조건",
+        "0단계",
     ):
         assert fragment in messages, (fragment, messages)
 

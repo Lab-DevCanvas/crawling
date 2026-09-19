@@ -11,7 +11,13 @@
 import subprocess
 from pathlib import Path
 
-from scripts.checks.repo_paths import KNOWN_ABSENT, SELF_EXEMPT, check_file, check_repo
+from scripts.checks.repo_paths import (
+    KNOWN_ABSENT,
+    SELF_EXEMPT,
+    check_file,
+    check_repo,
+    top_level_dirs,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BAD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "bad_repo_paths.md"
@@ -94,3 +100,36 @@ def test_bad_fixture_is_exempt_from_repository_scan():
     violations = check_repo(REPO_ROOT, roots=("tests",))
 
     assert all("bad_repo_paths.md" not in violation for violation in violations)
+
+
+def test_top_level_dirs_are_read_from_the_repository():
+    """최상위 폴더 목록은 손으로 적지 않는다 — 읽어온 이름이 전부 실제 폴더여야 한다."""
+    names = top_level_dirs(REPO_ROOT)
+
+    assert names, "최상위 폴더를 하나도 못 읽었다"
+    for name in names:
+        assert (REPO_ROOT / name).is_dir(), name
+    assert {"src", "scripts", "tests", "docs", "logs", ".github"} <= set(names)
+
+
+def test_missing_path_under_a_real_top_level_dir_is_flagged(tmp_path):
+    """실재하는 최상위 폴더로 시작하지만 그 아래 파일이 없으면 잡는다."""
+    doc = tmp_path / "doc.md"
+    doc.write_text("자세한 내용은 docs/does-not-exist.md 참고.", encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, doc)
+
+    assert len(violations) == 1, violations
+    assert "docs/does-not-exist.md" in violations[0]
+
+
+def test_path_under_an_unknown_top_level_name_is_not_flagged(tmp_path):
+    """최상위 폴더가 아닌 이름으로 시작하는 표기는 저장소 루트 기준 경로가 아니다.
+
+    수집기의 로컬 저장 경로처럼 모듈 디렉터리 기준으로 적는 상대 표기를 루트 경로로 오해하지
+    않아야 한다.
+    """
+    doc = tmp_path / "doc.md"
+    doc.write_text("로컬 저장 경로는 res/results_2026-01-01.json이다.", encoding="utf-8")
+
+    assert check_file(REPO_ROOT, doc) == []

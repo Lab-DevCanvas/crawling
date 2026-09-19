@@ -15,6 +15,11 @@ FIXTURES = REPO_ROOT / "tests" / "fixtures"
 _CORE_FORBIDDEN = ("fastapi", "pymongo", "bson", "src.api", "src.infra")
 
 
+def _forbidden_for(layer: str) -> tuple[str, ...]:
+    """규칙표에서 레이어 하나의 금지 목록을 꺼낸다 — 테스트가 목록을 따로 베껴 쓰지 않게."""
+    return next(forbidden for name, forbidden, _ in LAYER_RULES if name == layer)
+
+
 def test_detects_forbidden_imports_in_bad_fixture():
     violations = check_file(FIXTURES / "bad_layer_import.py", _CORE_FORBIDDEN, "테스트 이유")
 
@@ -50,10 +55,84 @@ def test_layer_rules_cover_expected_layers():
     assert layers == {
         "src/api/routers",
         "src/api/services",
+        "src/api/presenters",
+        "src/api/schemas",
         "src/core",
         "src/infra",
         "src/collectors",
+        "src/shared",
     }
     for _layer, forbidden, reason in LAYER_RULES:
         assert forbidden, "금지 목록이 빈 규칙은 의미가 없다"
         assert reason, "규칙에는 이유가 붙어 있어야 한다"
+
+
+def test_shared_rule_detects_other_layer_imports():
+    """`src/shared/`는 다른 계층을 하나도 모른다 — 픽스처의 두 import를 모두 잡아야 한다."""
+    violations = check_file(
+        FIXTURES / "bad_shared_layer_import.py", _forbidden_for("src/shared"), "테스트 이유"
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "fastapi" in messages
+    assert "src.core.types.persistence.source_config" in messages
+
+
+def test_shared_rule_allows_intra_layer_and_third_party_imports(tmp_path):
+    """shared 자신·표준 라이브러리·pydantic은 막지 않는다(오탐 방지)."""
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from enum import Enum\n"
+        "from pydantic import BaseModel\n"
+        "from src.shared.errors.base import AppError\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/shared"), "테스트 이유") == []
+
+
+def test_presenter_rule_detects_transport_and_service_imports():
+    violations = check_file(
+        FIXTURES / "bad_presenter_layer_import.py",
+        _forbidden_for("src/api/presenters"),
+        "테스트 이유",
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "fastapi" in messages
+    assert "src.api.services.activity_service" in messages
+
+
+def test_presenter_rule_allows_schema_and_domain_type_imports(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from src.api.schemas.activity import ActivityRead\n"
+        "from src.core.types.persistence.source_config import COLLECTION_TYPES\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/presenters"), "테스트 이유") == []
+
+
+def test_schema_rule_detects_storage_imports():
+    violations = check_file(
+        FIXTURES / "bad_schema_layer_import.py", _forbidden_for("src/api/schemas"), "테스트 이유"
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "bson" in messages
+    assert "src.infra.repositories.raw_repository" in messages
+
+
+def test_schema_rule_allows_pydantic_and_generated_models(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from pydantic import BaseModel, Field\n"
+        "from src.shared.generated.raw_item_schemas import RAW_ITEM_MODELS\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/schemas"), "테스트 이유") == []

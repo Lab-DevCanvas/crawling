@@ -14,7 +14,7 @@
   `ProblemDetail`이다. `HTTPException` 직접 raise는 CI가 막는 하드 규칙이라 그대로 따라 짜면
   검사에 걸렸다. 예외·상태코드의 단일 진실인 `exceptions.md`로 링크만 하도록 바꿨다.
 - 저장소 밖 요구사항 문서·프로세스를 전제한 서술을 저장소 안 사실로 다시 썼다 — "사용자 원 요청",
-  "사용자 명시 제약", "그 위에서 다음 두 가지를 확인/보강했다", "다음 라운드에서 PM/엔지니어링이
+  "사용자 명시 제약", "그 위에서 다음 두 가지를 확인/보강했다", "다음 작업에서 PM/엔지니어링이
   결정한다", "10분이라는 기준", "요건은 기존 `ActivityRead`가 이미 만족한다".
 - "이번에 추가했다", "기존에는 … 이번에", "실제로 발견돼 정리함", "두 선택지를 저울질했다/B를
   골랐다"류의 변경 서사를 현재 상태 서술로 바꿨다.
@@ -56,7 +56,7 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 제목)로 다시 썼다. 티켓 코드를 제목으로 쓰던 세 절은 내용을 설명하는 제목으로 바꿨다 — "검색 인덱스
 — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현", "원문·대표 공고·버전 3계층 — 추적 가능성과
 필수 필드 제약", "공개 검색·상세 API — 새 커서 검색 엔드포인트 + 기존 상세 API 재사용". 하위 절
-제목도 마찬가지로 "처리 규칙 N"/"완료조건 충족 방식" 같은 외부 문서의 번호 체계 대신 "인덱스
+제목도 마찬가지로 번호를 그대로 옮긴 이름 대신 "인덱스
 목록", "삭제·취소·비노출 변경도 색인에 동일 반영", "이 설계가 보장하는 것", "검증 방식"처럼 내용을
 드러내는 제목으로 바꾸고, 그 절을 가리키던 본문 문구도 함께 고쳤다.
 `python -c "... external_refs.check_file(...)"` 검사는 이제 빈 리스트를 반환한다.
@@ -93,7 +93,7 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 - **새 필터**: `deadline_before`/`deadline_after`(기존 `period_end` 재사용, ISO 문자열 사전순
   비교), `eligibility`(자격 구조화 `eligibility_rule.groups[].conditions[].field` 필터 — 판정이
   아니라 "이 필드 유형의 구조화 조건을 가졌는지"만 거른다 — 사용자 프로필 대조 판정과 명시적으로 분리).
-- **상세 API(`GET /activities/{activity_id}`)**: 완료조건("정규화값+출처+갱신시각+근거")을 기존
+- **상세 API(`GET /activities/{activity_id}`)**: 요구("정규화값+출처+갱신시각+근거")를 기존
   `ActivityRead` 필드(구조화 추출·자격 구조화·병합 결과)가 이미 만족해 새 필드를 추가하지 않았다. 404도 기존
   `ActivityNotFoundError` 경로를 재사용.
 - **신규 코드**: `ActivityRepository.find_many_cursor()`/`_apply_keyword_clause()`,
@@ -105,7 +105,7 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
   `gen_api_docs.py` 재생성(20개 경로). `pytest -q` 397건(기존 385 + 신규 12) · `mypy src/`
   95개 파일 전부 통과.
 - **범위 밖(제품 판단 필요)**: `/activities`를 커서로 전환할지(위 트레이드오프의 반대 선택지 A)는
-  API 표면 유지보수 비용 대 SDK 메이저 버전업 비용을 저울질하는 제품 판단이라 이번 라운드에서
+  API 표면 유지보수 비용 대 SDK 메이저 버전업 비용을 저울질하는 제품 판단이라 이번 작업에서
   결정하지 않았다.
 
 ## 2026-09-17 — 검색 인덱스 생성·갱신 — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
@@ -128,7 +128,7 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
   없이도 키워드 매칭 동작 자체를 pytest로 검증할 수 있다.
 - **처리 규칙 3(삭제·비노출도 색인에 반영)**: 인덱스가 `common_activities`와 별개 저장소가
   아니라 그 컬렉션 자체의 속성이라, 쓰기(publish_status 변경/삭제)와 색인 갱신이 원천적으로
-  같은 연산이다 — 완료조건 "10분 이내 색인 갱신"을 동기적 설계로 트리비얼하게 만족(실측
+  같은 연산이다 — "10분 이내 색인 갱신" 요구를 동기적 설계로 트리비얼하게 만족(실측
   지연 0에 수렴). "DB와 검색 인덱스의 공개 문서 수가 일치한다"는 두 "저장소"가 사실 하나이므로
   항상 참.
 - **예외 처리 조항("색인 실패 시 재처리 큐") 미구현**: 이 설계에서는 "DB 쓰기는 성공했는데
@@ -137,10 +137,10 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 - **재색인 명령**: `scripts/reindex_search.py` — 최초 배포/인덱스 드롭 사고 복구용 독립 CLI
   (평상시엔 `ensure_indexes()`가 앱 기동/`run_collectors.py`마다 자동 보장).
 - **보류(PM/예산 결정 필요)**: 처리 규칙 2 "의미 검색용 임베딩 생성"은 구현하지 않았다 —
-  Opportunity 건마다 임베딩 API를 호출하는 건 실비용이 드는 제품 결정이라 이번 라운드 범위 밖.
+  Opportunity 건마다 임베딩 API를 호출하는 건 실비용이 드는 제품 결정이라 이번 작업 범위 밖.
   `CommonActivity.embedding: list[float] | None = None`/`ActivityRead.embedding` 예약 필드만
   추가해 나중에 하위호환 마이그레이션 없이 채울 수 있게 해뒀다. 어떤 임베딩 API/비용/호출량인지는
-  다음 라운드에서 결정.
+  다음 작업에서 결정.
 - `openapi.json`/`docs/api-reference.md`를 `embedding` 필드 추가 때문에 재생성. `pytest -q`
   385건(신규 14건)·`mypy src/`(95개 파일) 전부 통과.
 
@@ -162,7 +162,7 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
   동일 의미로 존재해 별도 필드를 추가하지 않았다(중복 개념 금지 원칙).
 - **`common_activities`에 MongoDB JSON Schema validator 추가**(`src/infra/db.py`,
   `_ensure_common_activity_validator()`, `validationLevel="moderate"`) — "필수 필드가 DB
-  제약과 일치한다"는 완료조건을 위해, 지금까지 dedup 유니크 인덱스뿐이던 DB 레벨 제약에 필수
+  제약과 일치한다"를 만족시키려고, 지금까지 dedup 유니크 인덱스뿐이던 DB 레벨 제약에 필수
   필드 존재 검증을 추가했다. `mongomock`은 `collMod`를 지원하지 않아 테스트에서는 예외를 잡아
   경고만 남기고 통과한다(`docs/testing.md` mongomock 기반 검증 원칙 유지).
 - `ActivityRead`(API 스키마)에 두 필드를 함께 추가하고 `openapi.json`/`docs/api-reference.md`
@@ -175,7 +175,7 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
 ## 2026-09-17 — 롤백 갭 해소: 과거 버전으로 되돌리기
 
 운영 기능 갭 점검에서 "과거 시점으로 되돌려 재처리하는 기능"이 없다는 지적이
-있었다. 0단계에서 이미 구축된 `raw_<source>_versions`(원문 버전 이력) 위에 롤백을 추가했다:
+있었다. 수집·저장 기반을 만들 때 이미 구축된 `raw_<source>_versions`(원문 버전 이력) 위에 롤백을 추가했다:
 
 - `RawRepository.restore_version(native_id, version)`: 과거 버전으로 되돌린다. 데이터를 지우지
   않는 가역적 설계 — 되돌리기 전에 **현재(최신) 문서를 먼저 이력으로 보관**한 뒤(기존
@@ -232,19 +232,19 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
   `last_seen_at`과 같은 위치)에 추가. **주의**: 이 필드가 실제 DB 문서에 저장되는 건 이 값이
   배포된 이후 upsert되는 문서부터다 — 배포 시점에 이미 있던 기존 문서(예: 운영 Atlas의 기존
   1,228건)에는 다음 재수집 전까지 없다. `GET /activities`/`GET /activities/{id}`가 그런 기존
-  문서에서 500을 내던 회귀를 서브에이전트 검수가 발견해, 라우터 조회 경로(`_to_read_model()`)에서
-  없으면 같은 규칙으로 즉석 계산하는 폴백을 추가해 수정했다(아래 "서브에이전트 검수" 절 참고).
+  문서에서 500을 내던 회귀를 재검토에서 발견해, 라우터 조회 경로(`_to_read_model()`)에서
+  없으면 같은 규칙으로 즉석 계산하는 폴백을 추가해 수정했다(아래 "독립 재검토" 절 참고).
 - `raw_<source>.content_hash`: collector가 반환한 item 전체의 sha256(`RawRepository._content_hash()`).
   지금은 계산·저장만 한다 — "내용이 같으면 새 버전을 안 만든다"는 완전한 버전 관리(raw 문서 자체의
-  이력 보존)는 여전히 없다(upsert가 매번 덮어씀). 그 부분은 아키텍처 변경이 필요해 별도 라운드로
+  이력 보존)는 여전히 없다(upsert가 매번 덮어씀). 그 부분은 아키텍처 변경이 필요해 별도 작업으로
   남겨뒀다.
 
 `openapi.json`/`docs/api-reference.md` 재생성, SDK `npm run build`/`tsc --noEmit` 재빌드,
 `pytest -q`(133건, opportunity_id/content_hash 신규 테스트 4건 포함)·`mypy src/` 전부 통과 확인.
 
-## 2026-09-04 — 0단계 잔여 격차 해소: raw 버전 이력, source_configs 소스 운영 관리
+## 2026-09-04 — 수집·저장 기반 잔여 격차 해소: raw 버전 이력, source_configs 소스 운영 관리
 
-`logs/opportunity-collector.md`가 "0단계 핵심 격차"로 남겨뒀던 두 가지를 마저 반영했다:
+`logs/opportunity-collector.md`가 수집·저장 기반의 핵심 격차로 남겨뒀던 두 가지를 마저 반영했다:
 
 1. **raw 원문 버전 이력**: `RawRepository.upsert_one()`이 재수집 시 `content_hash`가 바뀐 경우에만
    교체되기 직전 상태를 신규 컬렉션 `raw_<source>_versions`로 옮겨 보존하고 `version`을 1 올린다.
@@ -264,7 +264,7 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 매핑 추가 후 `npm run build`/`tsc --noEmit` 재빌드, `pytest -q`(159건, 신규 26건)·`mypy src/`
 전부 통과.
 
-**서브에이전트 검수(PM 페르소나 + 코드 리뷰어 페르소나)에서 발견·수정한 것**: PM 페르소나가
+**재검토(제품 관점 + 코드 리뷰 관점)에서 발견·수정한 것**: 제품 관점에서
 `/source-configs` API를 직접 실행해 수집 소스 등록·설정 완료 조건(등록·수정·비활성화, 비승인 소스 제외)
 둘 다 실제로 충족함을 재확인했고 blocking 이슈는 없었다. Should-fix 1건 발견 → 즉시 수정:
 `RawRepository.upsert_one()`의 "먼저 읽고 나중에 쓰는" 두 단계가 원자적이지 않아, 같은
@@ -278,7 +278,7 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 **Minor 3건은 낮은 우선순위로 확인만**: (1) `SourceConfigRepository`가 생성될 때마다 인덱스
 생성을 호출하는 것은 이 저장소의 다른 모든 repository(`RawRepository`/`ActivityRepository`/
 `CrawlJobRepository`)와 동일한 기존 관례라 그대로 둠. (2) `/source-configs`는 `/crawl-jobs`와
-동일하게 이번에도 인증이 없다 — 아래 "0단계 잔여 격차" 절에 명시적으로 남김(수집 소스 등록·설정 완료
+동일하게 이번에도 인증이 없다 — 아래 "수집·저장 기반 잔여 격차 해소" 절에 명시적으로 남김(수집 소스 등록·설정 완료
 조건에는 포함 안 됐지만 운영상 인지해야 할 실제 노출 표면). (3) 이번 배포 직후 첫 재수집에서는
 기존 문서 전체(현재 약 1,228건)가 `content_hash` 이전 상태(null)와 비교돼 한꺼번에 버전 2로
 전환·이력화된다 — 설계상 정상 동작이지만 다음 크론 실행을 모니터링할 사람은 알아둘 필요가
@@ -287,11 +287,11 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 ## 2026-09-12 — `also_available_on`/`merged_into` 절이 교차 출처 중복 병합 구현 전 상태로 방치돼 있던 것 수정
 
 2단계(데이터 정제) 교차 출처 자동 병합 구현 후 정합성 점검 중 발견: 이 문서의
-`also_available_on` 절이 "이번 라운드에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
+`also_available_on` 절이 "이번 작업에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
 있었다 — 이후 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
 지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
 예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
-0단계 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 카테고리 재분류
+수집 초기의 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 카테고리 재분류
 8종 전환 이후와 안 맞던 것을 `categorization.py`의 `CATEGORY_CHOICES`를 가리키도록 수정.
 `CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
 정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로

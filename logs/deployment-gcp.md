@@ -72,7 +72,7 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 
 ## 2026-09-13 — "다음 단계" 인증 목록에 `/source-configs`, `/activities/{id}/unmerge` 추가
 
-데이터 정제 서브에이전트 검수에서, 교차 출처 중복 병합이 추가한 `POST /activities/{id}/unmerge`가
+데이터 정제 재검토에서, 교차 출처 중복 병합이 추가한 `POST /activities/{id}/unmerge`가
 데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
 `/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.
 
@@ -95,7 +95,7 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
   (`sdk/src/config.ts`, `.github/workflows/server-verify.yml`, `scripts/verify_deployment.py`)을
   명시해 IP가 바뀔 때 함께 고칠 곳을 한 번에 알 수 있게 했다.
 - crontab 표현식을 본문에 다시 적던 것을 지우고 `cron/crontab.example`을 가리키게 했다.
-- "다음 단계(이번 라운드 범위 밖)" 절을 삭제했다 — 계획 목록은 현재 상태 서술이 아니다. 그중
+- "다음 단계(이번 작업 범위 밖)" 절을 삭제했다 — 계획 목록은 현재 상태 서술이 아니다. 그중
   인증과 고정 IP는 `docs/limitations.md`가 제약으로 소유하고, CD는 "1회 설정" 절차로 남겼다.
 - "CD 활성화에 필요한 사전 준비(아직 안 되어 있음)"에서 완료 여부 단정을 뺐다 — 저장소 안에서
   확인할 수 없는 사실이다. 대신 GitHub Actions 탭에서 확인하는 법을 적었다.

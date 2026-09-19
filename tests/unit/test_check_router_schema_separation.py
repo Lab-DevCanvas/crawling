@@ -3,7 +3,7 @@
 
 역할/범위: docs/layer-responsibilities.md의 하드 규칙을 강제하는 정적 분석 검사기가 규칙마다
 (1) 위반 픽스처를 실제로 잡아내는지, (2) 규칙을 지킨 코드에는 오탐을 내지 않는지를 검증한다.
-CI가 켜둔 규칙(`DEFAULT_RULES`)에 대해서는 실제 `src/api/routers/`에 위반이 없다는 것도 함께
+규칙 집합(`RULES`) 전체에 대해 실제 `src/api/routers/`에 위반이 없다는 것도 함께
 확인한다 — 이 테스트가 깨지면 CI도 같이 깨진다.
 """
 
@@ -13,7 +13,7 @@ from textwrap import dedent
 import pytest
 
 from scripts.check_router_schema_separation import check_directory, check_file
-from scripts.checks.router_rules import DEFAULT_RULES
+from scripts.checks.router_rules import _RULE_IMPLEMENTATIONS, RULES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
@@ -199,9 +199,9 @@ def test_typed_response_ignores_non_handler_functions(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 실제 라우터 — CI가 켜둔 규칙에는 위반이 없어야 한다
+# 실제 라우터 — 규칙 전체에 위반이 없어야 한다
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("rule", DEFAULT_RULES)
+@pytest.mark.parametrize("rule", RULES)
 def test_real_routers_directory_has_no_violations(rule):
     routers_dir = REPO_ROOT / "src" / "api" / "routers"
     violations = check_directory(routers_dir, rules=(rule,))
@@ -209,3 +209,8 @@ def test_real_routers_directory_has_no_violations(rule):
     assert violations == [], f"src/api/routers/*.py가 `{rule}` 규칙을 위반한다: " + "; ".join(
         violations
     )
+
+
+def test_rule_set_is_single_and_complete():
+    """규칙 집합은 하나뿐이다 — 구현된 규칙과 실행되는 규칙이 어긋날 여지를 두지 않는다."""
+    assert tuple(_RULE_IMPLEMENTATIONS) == RULES
