@@ -3,6 +3,29 @@
 > 대응 문서: [`../docs/secrets-and-config.md`](../docs/secrets-and-config.md). 이 파일은 로그다 —
 > 현재 설정/비밀관리 규칙 자체는 대응 문서를 본다.
 
+## 2026-09-20 — v1.3 저장소에 배선이 없는 외부 도구 서술 제거
+
+이 문서가 특정 외부 비밀관리 SaaS를 "팀 공유 실행법"으로 규정하고 실행 명령까지 싣고 있었는데,
+저장소 전체에 그 도구의 배선이 하나도 없었다(`requirements.txt`·`Dockerfile`·`docker-compose.yml`·
+`cron/`·`.github/workflows/` 어디에도). 동시에 `limitations.md`는 그 도구를 쓸지 "정해지지
+않았다"고 적어, 같은 저장소가 같은 사실을 두 가지로 말하고 있었다.
+
+현재 사실로 통일했다. 지금 실제로 동작하는 주입 경로(로컬 `.env`, 배포는 GitHub Secrets →
+워크플로 → 컨테이너 환경변수) 하나만 이 문서가 소유하고, "팀 공유 비밀관리 도구 미정"은
+`limitations.md`가 소유한다. 실행할 수 없는 명령 예시는 뺐다 — 저장소에 배선이 없는 명령을
+실행법으로 적으면 따라 한 사람이 실행할 수 없다.
+
+같은 이유로 `.env.example`의 안내 주석, 모듈 docstring 4곳(`src/api/main.py`,
+`scripts/run_collectors.py`, `scripts/reindex_search.py`, `scripts/run_refinement.py`),
+루트 `README.md`와 `docs/README.md`의 목차 설명도 실제 주입 경로로 고쳤다.
+
+`API_BASE_URL` 설정 승격도 이 문서의 범위다. `scripts/verify_deployment.py`가 `os.environ`으로
+직접 읽던 키라 `Settings`에도 `.env.example`에도 없었다 — `Settings.api_base_url` 필드로 올리고
+`.env.example`에 같은 이름의 선택 항목을 추가해 1:1 대응을 회복했다. 그 스크립트는 이제
+`get_settings()`로 두 값을 읽는다. MongoDB 연결 실패를 건너뛰던 분기도 없앴다 — `Settings`에
+기본값이 있어 "설정되지 않음" 상태 자체가 없고, 배포 검증에서 DB를 못 보는 상태를 조용히
+넘기면 "통과"가 아무것도 보장하지 않기 때문이다.
+
 ## 2026-09-20 — v1.2 배포 경로 사실 정정, 미결정 사항의 소유권을 limitations로
 
 `src/shared/config/settings.py`의 모듈 docstring이 "실제 배포/팀 공유는 Infisical이 주입하는
