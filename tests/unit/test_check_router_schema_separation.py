@@ -211,6 +211,45 @@ def test_real_routers_directory_has_no_violations(rule):
     )
 
 
+def test_check_directory_recurses_into_subfolders(tmp_path):
+    """라우터를 하위 폴더로 묶어도 규칙이 꺼지지 않는다 — 폴더가 검사 구멍이 되면 안 된다."""
+    nested = tmp_path / "admin"
+    nested.mkdir()
+    (nested / "audit.py").write_text(
+        dedent(
+            """
+            from fastapi import APIRouter, HTTPException
+
+            router = APIRouter()
+
+            @router.get("/audit")
+            def read_audit() -> dict:
+                raise HTTPException(status_code=404)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    violations = check_directory(tmp_path)
+
+    messages = " | ".join(violations)
+    assert "admin" in messages, violations
+    assert "HTTPException" in messages
+    assert "read_audit" in messages
+
+
+def test_check_directory_skips_package_markers_in_subfolders(tmp_path):
+    """하위 폴더의 `__init__.py`도 평평한 경우와 똑같이 건너뛴다."""
+    nested = tmp_path / "admin"
+    nested.mkdir()
+    (nested / "__init__.py").write_text(
+        "from pydantic import BaseModel\n\n\nclass Leaked(BaseModel):\n    pass\n",
+        encoding="utf-8",
+    )
+
+    assert check_directory(tmp_path) == []
+
+
 def test_rule_set_is_single_and_complete():
     """규칙 집합은 하나뿐이다 — 구현된 규칙과 실행되는 규칙이 어긋날 여지를 두지 않는다."""
     assert tuple(_RULE_IMPLEMENTATIONS) == RULES

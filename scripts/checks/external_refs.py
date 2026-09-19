@@ -8,8 +8,11 @@
 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지
 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어).
 
-`logs/`도 검사 대상이다 — 과거 기록이라도 저장소 밖 이름을 남기면 clone한 사람이 확인할 수 없다.
-그래서 기록해야 할 사실은 남기고, 그것을 가리키던 저장소 밖 용어만 저장소 안의 말로 바꿔 쓴다.
+검사 범위는 "저장소에 커밋되는 텍스트 전부"다(`DEFAULT_ROOTS`·`TEXT_SUFFIXES`, 순회 규칙은
+`scripts/checks/scope.py`). `logs/`도 예외가 아니다 — 과거 기록이라도 저장소 밖 이름을 남기면
+clone한 사람이 확인할 수 없다. 그래서 기록해야 할 사실은 남기고, 그것을 가리키던 저장소 밖 용어만
+저장소 안의 말로 바꿔 쓴다. TypeScript SDK(`sdk/`)와 루트 설정 파일(`Dockerfile`,
+`pyproject.toml`, `.env.example` 등)도 같은 이유로 대상이다.
 
 `ast`가 아니라 정규식으로 검사하는 이유: 대상이 코드 구조가 아니라 주석·문서 텍스트이고,
 `.md`/`.yml`처럼 파이썬이 아닌 파일도 함께 봐야 하기 때문이다.
@@ -23,6 +26,8 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+
+from scripts.checks.scope import iter_files
 
 # 다른 저장소/프로젝트 이름 — 이 저장소만 clone한 사람은 존재 자체를 알 수 없다.
 _FOREIGN_PROJECTS = "GraphNode|z_npm_sdk|sibling 프로젝트"
@@ -58,11 +63,13 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile("(?<![0-9])0단계"), "저장소 밖 로드맵 단계 번호"),
 )
 
-# 기본 검사 대상 디렉터리·파일. `logs/`도 예외가 아니다 — 과거 이력 문서라도 저장소 밖 이름을
-# 남기면 clone한 사람이 확인할 수 없다.
+# 기본 검사 대상 디렉터리·파일 — 저장소에 커밋되는 텍스트 전부다. `logs/`도 예외가 아니다(과거
+# 이력 문서라도 저장소 밖 이름을 남기면 clone한 사람이 확인할 수 없다). `sdk/`도 예외가 아니다 —
+# 같은 저장소에 커밋되는 하위 프로젝트라 clone한 사람이 그대로 읽는다.
 DEFAULT_ROOTS: tuple[str, ...] = (
     "src",
     "scripts",
+    "sdk",
     "tests",
     "docs",
     "logs",
@@ -71,10 +78,19 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "README.md",
     "AGENTS.md",
     "docker-compose.yml",
+    "Dockerfile",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-dev.txt",
+    ".env.example",
+    ".pre-commit-config.yaml",
 )
 
-# 검사 대상 확장자(바이너리·수집 픽스처 원문은 보지 않는다).
-TEXT_SUFFIXES: frozenset[str] = frozenset({".py", ".md", ".yml", ".yaml", ".toml", ".sh"})
+# 검사 대상 확장자(바이너리·수집 픽스처 원문은 보지 않는다). TypeScript SDK의 `.ts`/`.mjs`와
+# 그 설정 `.json`도 사람이 읽는 텍스트라 포함한다.
+TEXT_SUFFIXES: frozenset[str] = frozenset(
+    {".py", ".md", ".yml", ".yaml", ".toml", ".sh", ".ts", ".mjs", ".json"}
+)
 
 # 검출 패턴 자체를 담고 있어야 하는 파일들 — 검사에서 제외한다.
 SELF_EXEMPT: frozenset[str] = frozenset(
@@ -110,19 +126,10 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
 def check_repo(repo_root: Path, roots: tuple[str, ...] = DEFAULT_ROOTS) -> list[str]:
     """`roots` 아래의 텍스트 파일 전체를 검사해 위반 메시지 목록을 반환한다.
 
-    `roots` 항목은 디렉터리와 개별 파일(예: 루트 `README.md`) 둘 다 될 수 있다.
+    `roots` 항목은 디렉터리와 개별 파일(예: 루트 `README.md`) 둘 다 될 수 있다 — 순회 규칙은
+    `scripts/checks/scope.py`가 소유한다.
     """
     violations: list[str] = []
-    for root in roots:
-        base = repo_root / root
-        if not base.exists():
-            continue
-        candidates = [base] if base.is_file() else sorted(base.rglob("*"))
-        for path in candidates:
-            if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
-                continue
-            relative = path.relative_to(repo_root).as_posix()
-            if relative in SELF_EXEMPT or "__pycache__" in relative:
-                continue
-            violations.extend(check_file(path, display=relative))
+    for path, relative in iter_files(repo_root, roots, TEXT_SUFFIXES, SELF_EXEMPT):
+        violations.extend(check_file(path, display=relative))
     return violations

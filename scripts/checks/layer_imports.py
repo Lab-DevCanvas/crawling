@@ -3,17 +3,21 @@
 
 역할/범위: `docs/layer-responsibilities.md`·`docs/architecture.md`가 정한 의존 방향
 (`routers → services → core/ports(추상) → infra(구현)`)을 정적으로 강제한다. 규칙의 단일 출처는
-아래 `LAYER_RULES`다 — 각 레이어 디렉터리마다 **import하면 안 되는** 모듈 접두사와 그 이유를
-튜플 하나로 정의한다(같은 목록을 docstring에 한 번 더 적지 않는다 — 두 벌이 되면 어긋난다).
+아래 `LAYER_RULES`다 — 각 대상(디렉터리 또는 파일 하나)마다 **import하면 안 되는** 모듈 접두사와
+그 이유를 튜플 하나로 정의한다(같은 목록을 docstring에 한 번 더 적지 않는다 — 두 벌이 되면
+어긋난다). 한 파일은 자기를 가장 구체적으로 덮는 규칙 하나에만 걸린다(예: `src/api/routers/`의
+파일은 `src/api/`를 덮는 다른 규칙이 생기더라도 자기 규칙으로만 판정한다).
 
-검사 대상 레이어는 `src/api/routers`, `src/api/services`, `src/api/presenters`,
-`src/api/schemas`, `src/core`, `src/infra`, `src/collectors`, `src/shared` 여덟 곳이다. 한 파일은
-자기를 가장 구체적으로 덮는 규칙 하나에만 걸린다(예: `src/api/routers/`의 파일은 `src/api/`를
-덮는 다른 규칙이 생기더라도 자기 규칙으로만 판정한다).
+`src/` 아래의 모든 `.py`는 규칙이 있거나 `UNRULED_FILES`에 이유와 함께 등록돼 있어야 한다 —
+둘 다 아닌 파일은 위반으로 보고한다. "규칙이 없는 것이 의도인지 누락인지 알 수 없는" 상태를
+남기지 않기 위한 장치이고, 새 폴더를 만들면 규칙을 정하기 전까지 검사가 실패한다.
 
-`src/api/deps.py`처럼 배선(wiring)을 담당하는 파일은 정의상 구체 구현을 알아야 하므로 어느
-레이어에도 속하지 않는다(`LAYER_RULES`의 디렉터리 밖이라 검사 대상이 아니다). 배치 경로의
-배선을 담당하는 `scripts/`도 같은 이유로 규칙이 없다.
+`UNRULED_FILES`는 유예 목록이 아니라 **규칙이 성립하지 않는 자리의 목록**이다: 조립 지점은 정의상
+모든 레이어를 알아야 하므로 "무엇을 모르는가"로 규정할 대상 자체가 없다. 각 항목의 이유는 그
+자리에 붙어 있고, `tests/unit/test_layer_imports.py`가 목록이 실재하는 파일만 담는지 검증한다.
+
+`src/` 밖은 이 검사의 범위가 아니다 — `scripts/`는 배치 경로의 배선 지점이고, `tests/`는 레이어를
+밖에서 호출해 동작을 고정하는 코드라 레이어에 속하지 않는다.
 
 CI(`.github/workflows/ci.yml`)와 pre-commit 훅이 매번 이 검사를 돌린다 — `docs/ci-cd.md` 참고.
 """
@@ -23,7 +27,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-# (레이어 디렉터리, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
+# (대상 경로, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
+# 대상 경로는 디렉터리(그 아래 전체) 또는 파일 하나다.
 LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "src/api/routers",
@@ -44,6 +49,73 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/schemas",
         ("pymongo", "bson", "src.infra", "src.api.routers", "src.api.services"),
         "요청/응답 모델은 DB 저장 형식과 별개로 정의한다",
+    ),
+    (
+        # `fastapi`는 금지하지 않는다 — 문서화 상수의 키가 `fastapi.status`의 상태코드 상수다.
+        "src/api/responses",
+        (
+            "pymongo",
+            "bson",
+            "src.infra",
+            "src.api.routers",
+            "src.api.services",
+            "src.api.presenters",
+            "src.api.errors",
+        ),
+        "responses는 에러 응답 문서화 상수만 둔다 — 실제 예외 변환도 조회도 모른다",
+    ),
+    (
+        # `fastapi`는 금지하지 않는다 — 별칭의 알맹이가 `fastapi.Query(...)`다.
+        "src/api/params",
+        (
+            "pymongo",
+            "bson",
+            "src.infra",
+            "src.api.routers",
+            "src.api.services",
+            "src.api.presenters",
+            "src.api.responses",
+        ),
+        "params는 쿼리 파라미터 별칭만 정의한다 — 비즈니스 규칙도 응답 조립도 모른다",
+    ),
+    (
+        "src/api/errors",
+        (
+            "pymongo",
+            "bson",
+            "src.infra",
+            "src.api.routers",
+            "src.api.services",
+            "src.api.presenters",
+            "src.api.params",
+            "src.collectors",
+        ),
+        "에러 핸들러는 예외를 Problem Details 응답으로 바꾸기만 한다 — 조회도 비즈니스 규칙도 모른다",
+    ),
+    (
+        "src/api/middleware",
+        (
+            "pymongo",
+            "bson",
+            "src.infra",
+            "src.api",
+            "src.core",
+            "src.collectors",
+        ),
+        "미들웨어는 모든 요청이 지나가는 기반 설비다 — 특정 도메인도 DB 연결도 모른다",
+    ),
+    (
+        "src/api/logging_setup.py",
+        (
+            "fastapi",
+            "pymongo",
+            "bson",
+            "src.infra",
+            "src.api",
+            "src.core",
+            "src.collectors",
+        ),
+        "로깅 구성은 기반 설비다 — 특정 도메인도 DB 연결도 전달 방식도 모른다",
     ),
     (
         "src/core",
@@ -67,9 +139,30 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
 )
 
+# 레이어 규칙이 성립하지 않는 파일 — 경로 → 그 이유.
+UNRULED_FILES: dict[str, str] = {
+    "src/api/main.py": (
+        "앱 조립 지점 — 라우터·미들웨어·에러 핸들러·DB 인덱스를 모두 알아야 앱을 만들 수 있어서, "
+        "'무엇을 모르는가'로 규정할 대상이 없다"
+    ),
+    "src/api/deps.py": (
+        "의존성 배선 지점 — 주입할 구체 구현(src/infra/repositories/*)을 아는 유일한 자리라서, "
+        "구현을 모른다는 규칙을 세울 수 없다"
+    ),
+    "src/__init__.py": "내용 없는 패키지 표지 파일 — import 자체가 없다",
+    "src/api/__init__.py": "내용 없는 패키지 표지 파일 — import 자체가 없다",
+}
+
+# 규칙 유무를 따지는 범위. `scripts/`(배치 배선)와 `tests/`(레이어를 밖에서 호출)는 대상이 아니다.
+RULED_ROOT = "src"
+
 
 def _imported_modules(tree: ast.AST) -> list[tuple[str, int]]:
-    """파일이 import하는 모듈 경로를 `(점 표기 모듈명, 줄번호)`로 모은다."""
+    """파일이 import하는 모듈 경로를 `(점 표기 모듈명, 줄번호)`로 모은다.
+
+    상대 import(`from . import x`)는 여기서 모듈 경로를 확정할 수 없어 빠지지만, 그 대신 저장소
+    전체에서 상대 import 자체를 금지하고 ruff `TID252`가 강제한다(`pyproject.toml` 참고).
+    """
     modules: list[tuple[str, int]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -99,23 +192,55 @@ def check_file(path: Path, forbidden: tuple[str, ...], reason: str) -> list[str]
     return violations
 
 
-def check_repo(repo_root: Path) -> list[str]:
-    """`LAYER_RULES` 전체를 저장소에 적용해 위반 메시지 목록을 반환한다."""
+def _owner(relative: str) -> str | None:
+    """경로를 가장 구체적으로 덮는 규칙 대상 이름 — 덮는 규칙이 없으면 None."""
+    owners = [
+        target
+        for target, _, _ in LAYER_RULES
+        if relative == target or relative.startswith(target + "/")
+    ]
+    return max(owners, key=len) if owners else None
+
+
+def unruled_files(repo_root: Path) -> list[str]:
+    """`src/` 아래에서 규칙도 없고 `UNRULED_FILES`에도 없는 파일의 위반 메시지."""
     violations: list[str] = []
-    for layer, forbidden, reason in LAYER_RULES:
-        layer_dir = repo_root / layer
-        if not layer_dir.exists():
+    root = repo_root / RULED_ROOT
+    if not root.exists():
+        return violations
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(repo_root).as_posix()
+        if "__pycache__" in relative:
             continue
-        for path in sorted(layer_dir.rglob("*.py")):
-            # 하위 레이어가 상위 규칙에 중복으로 걸리지 않도록, 더 구체적인 규칙이 있는
-            # 디렉터리는 그 규칙에서만 검사한다(예: src/api/routers는 src/api 규칙 대상이 아니다).
+        if _owner(relative) is not None or relative in UNRULED_FILES:
+            continue
+        violations.append(
+            f"{relative}: 레이어 import 규칙이 없다 — scripts/checks/layer_imports.py의 "
+            f"LAYER_RULES에 규칙을 추가하거나, 규칙이 성립하지 않는 자리라면 UNRULED_FILES에 "
+            f"이유와 함께 등록할 것"
+        )
+    return violations
+
+
+def check_repo(repo_root: Path) -> list[str]:
+    """`LAYER_RULES` 전체를 저장소에 적용해 위반 메시지 목록을 반환한다.
+
+    규칙 위반과 함께, 규칙이 배정되지 않은 `src/` 아래 파일도 위반으로 보고한다.
+    """
+    violations: list[str] = []
+    for target, forbidden, reason in LAYER_RULES:
+        base = repo_root / target
+        if not base.exists():
+            continue
+        paths = [base] if base.is_file() else sorted(base.rglob("*.py"))
+        for path in paths:
             relative = path.relative_to(repo_root).as_posix()
-            owner = max(
-                (other for other, _, _ in LAYER_RULES if relative.startswith(other + "/")),
-                key=len,
-                default=layer,
-            )
-            if owner != layer:
+            if "__pycache__" in relative:
+                continue
+            # 하위 레이어가 상위 규칙에 중복으로 걸리지 않도록, 더 구체적인 규칙이 있는
+            # 자리는 그 규칙에서만 검사한다(예: src/api/routers는 src/api 규칙 대상이 아니다).
+            if _owner(relative) != target:
                 continue
             violations.extend(check_file(path, forbidden, reason))
+    violations.extend(unruled_files(repo_root))
     return violations

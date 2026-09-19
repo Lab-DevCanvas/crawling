@@ -11,7 +11,7 @@ target-version = "py313"
 extend-exclude = [".claude", "sdk"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "T20"]
+select = ["E", "F", "I", "UP", "B", "T20", "TID"]
 ignore = [
     # FastAPI의 표준 패턴 `def f(db = Depends(get_db), q: str = Query(...))`는 이 저장소에서
     # 의도한 라우터 시그니처 작성법이다(docs/layer-responsibilities.md) — 규칙 대상이 아니다.
@@ -39,6 +39,13 @@ max-line-length = 120
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "scripts", "tests"]
+
+# 상대 임포트 금지(TID252) — 임포트는 항상 `src.`/`scripts.`/`tests.` 접두사가 붙은 절대 경로로
+# 쓴다(docs/directory-structure.md). 형제 모듈을 가리키는 `.`도 포함해 전부 막는다: 같은 모듈이
+# 파일마다 다른 이름으로 보이면 레이어 import 검사가 모듈 경로로 판정할 수 없고, 파일을 옮길 때
+# 의미가 조용히 바뀐다.
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 # ---------------------------------------------------------------------------
 # pytest

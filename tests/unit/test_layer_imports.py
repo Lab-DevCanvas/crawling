@@ -8,7 +8,13 @@
 
 from pathlib import Path
 
-from scripts.checks.layer_imports import LAYER_RULES, check_file, check_repo
+from scripts.checks.layer_imports import (
+    LAYER_RULES,
+    UNRULED_FILES,
+    check_file,
+    check_repo,
+    unruled_files,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
@@ -57,6 +63,11 @@ def test_layer_rules_cover_expected_layers():
         "src/api/services",
         "src/api/presenters",
         "src/api/schemas",
+        "src/api/responses",
+        "src/api/params",
+        "src/api/errors",
+        "src/api/middleware",
+        "src/api/logging_setup.py",
         "src/core",
         "src/infra",
         "src/collectors",
@@ -136,3 +147,154 @@ def test_schema_rule_allows_pydantic_and_generated_models(tmp_path):
     )
 
     assert check_file(module, _forbidden_for("src/api/schemas"), "테스트 이유") == []
+
+
+def test_responses_rule_detects_service_and_handler_imports():
+    """`src/api/responses/`는 문서화 상수만 둔다 — 서비스·에러 핸들러 import를 잡아야 한다."""
+    violations = check_file(
+        FIXTURES / "bad_responses_layer_import.py",
+        _forbidden_for("src/api/responses"),
+        "테스트 이유",
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "src.api.services.activity_service" in messages
+    assert "src.api.errors.problem_details" in messages
+    assert "fastapi" not in messages, "상태코드 상수를 쓰는 fastapi import는 정당하다"
+
+
+def test_responses_rule_allows_status_and_schema_imports(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from fastapi import status\n"
+        "from src.api.schemas.errors import ProblemDetail\n"
+        "from src.api.responses.common import problem_response\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/responses"), "테스트 이유") == []
+
+
+def test_params_rule_detects_repository_and_presenter_imports():
+    violations = check_file(
+        FIXTURES / "bad_params_layer_import.py", _forbidden_for("src/api/params"), "테스트 이유"
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "src.infra.repositories.activity_repository" in messages
+    assert "src.api.presenters.activity_presenter" in messages
+    assert "fastapi" not in messages, "별칭의 알맹이인 fastapi.Query import는 정당하다"
+
+
+def test_params_rule_allows_query_alias_ingredients(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from typing import Annotated\n"
+        "from fastapi import Query\n"
+        "from src.shared.generated.raw_source_enum import RawSource\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/params"), "테스트 이유") == []
+
+
+def test_errors_rule_detects_storage_and_service_imports():
+    violations = check_file(
+        FIXTURES / "bad_errors_layer_import.py", _forbidden_for("src/api/errors"), "테스트 이유"
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "bson" in messages
+    assert "src.api.services.raw_service" in messages
+
+
+def test_errors_rule_allows_transport_and_exception_imports(tmp_path):
+    """핸들러는 예외를 HTTP 응답으로 바꾸는 자리라 fastapi와 예외 정의는 정당하다."""
+    module = tmp_path / "module.py"
+    module.write_text(
+        "from fastapi.responses import JSONResponse\n"
+        "from src.api.middleware.correlation import get_correlation_id\n"
+        "from src.shared.errors.base import AppError\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/errors"), "테스트 이유") == []
+
+
+def test_middleware_rule_detects_api_layer_and_db_imports():
+    violations = check_file(
+        FIXTURES / "bad_middleware_layer_import.py",
+        _forbidden_for("src/api/middleware"),
+        "테스트 이유",
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "src.api.schemas.activity" in messages
+    assert "src.infra.db" in messages
+
+
+def test_middleware_rule_allows_asgi_primitives(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text(
+        "import uuid\n"
+        "from starlette.middleware.base import BaseHTTPMiddleware\n"
+        "from starlette.requests import Request\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/middleware"), "테스트 이유") == []
+
+
+def test_logging_setup_rule_detects_transport_and_db_imports():
+    violations = check_file(
+        FIXTURES / "bad_logging_setup_layer_import.py",
+        _forbidden_for("src/api/logging_setup.py"),
+        "테스트 이유",
+    )
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "fastapi" in messages
+    assert "src.infra.db" in messages
+
+
+def test_logging_setup_rule_allows_settings_type(tmp_path):
+    """로깅 구성은 `Settings`를 인자로 받는다 — 설정 타입 import는 막지 않는다."""
+    module = tmp_path / "module.py"
+    module.write_text(
+        "import logging\nfrom src.shared.config import Settings\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(module, _forbidden_for("src/api/logging_setup.py"), "테스트 이유") == []
+
+
+def test_rule_target_can_be_a_single_file():
+    """규칙 대상은 디렉터리뿐 아니라 파일 하나일 수도 있다 — 실제 파일에 적용되는지 확인한다."""
+    forbidden = _forbidden_for("src/api/logging_setup.py")
+    logging_setup = REPO_ROOT / "src" / "api" / "logging_setup.py"
+
+    assert check_file(logging_setup, forbidden, "테스트 이유") == []
+
+
+def test_file_under_src_without_rule_is_reported(tmp_path):
+    """`src/` 아래에 규칙도 등록도 없는 파일이 생기면 위반으로 보고한다."""
+    (tmp_path / "src" / "newlayer").mkdir(parents=True)
+    (tmp_path / "src" / "newlayer" / "thing.py").write_text("x = 1\n", encoding="utf-8")
+
+    violations = unruled_files(tmp_path)
+
+    assert len(violations) == 1, violations
+    assert "newlayer/thing.py" in violations[0]
+    assert "UNRULED_FILES" in violations[0]
+
+
+def test_unruled_files_entries_exist_and_have_reasons():
+    """비대상 목록이 낡지 않게 — 적힌 파일이 실재하고 이유가 붙어 있어야 한다."""
+    for relative, reason in UNRULED_FILES.items():
+        assert (REPO_ROOT / relative).is_file(), relative
+        assert reason, relative

@@ -9,7 +9,13 @@ pre-commit 훅이 강제한다 — 검사 범위(`DEFAULT_ROOTS`)를 한 곳에�
 
 from pathlib import Path
 
-from scripts.checks.external_refs import PATTERNS, SELF_EXEMPT, check_file, check_repo
+from scripts.checks.external_refs import (
+    DEFAULT_ROOTS,
+    PATTERNS,
+    SELF_EXEMPT,
+    check_file,
+    check_repo,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BAD_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "bad_external_refs.md"
@@ -50,6 +56,55 @@ def test_repository_internal_references_are_not_flagged(tmp_path):
     )
 
     assert check_file(clean) == []
+
+
+def test_typescript_sdk_is_inside_the_checked_scope(tmp_path):
+    """`sdk/`의 `.ts`/`.mjs`/`.json`도 저장소에 커밋되므로 같은 규칙을 받는다."""
+    (tmp_path / "sdk" / "scripts").mkdir(parents=True)
+    (tmp_path / "sdk" / "scripts" / "gen.mjs").write_text(
+        "// 이 스크립트는 검수 후에 돌린다.\n", encoding="utf-8"
+    )
+    (tmp_path / "sdk" / "src").mkdir()
+    (tmp_path / "sdk" / "src" / "client.ts").write_text(
+        "// GraphNode 저장소의 클라이언트와 같은 모양이다.\n", encoding="utf-8"
+    )
+
+    violations = check_repo(tmp_path, roots=("sdk",))
+
+    messages = " | ".join(violations)
+    assert len(violations) == 2, violations
+    assert "gen.mjs" in messages
+    assert "client.ts" in messages
+
+
+def test_codegen_and_dependency_output_is_outside_the_scope(tmp_path):
+    """코드젠·빌드 산출물과 내려받은 의존성은 clone에 없으므로 규칙의 적용 대상이 아니다."""
+    generated = tmp_path / "sdk" / "src" / "generated"
+    generated.mkdir(parents=True)
+    (generated / "endpoints.ts").write_text("// 검수 대상\n", encoding="utf-8")
+    modules = tmp_path / "sdk" / "node_modules" / "pkg"
+    modules.mkdir(parents=True)
+    (modules / "index.mjs").write_text("// 검수 대상\n", encoding="utf-8")
+
+    assert check_repo(tmp_path, roots=("sdk",)) == []
+
+
+def test_root_file_without_a_text_suffix_is_checked(tmp_path):
+    """`Dockerfile`처럼 확장자가 없는 루트 파일도 이름으로 지목하면 검사한다."""
+    (tmp_path / "Dockerfile").write_text("# GraphNode용 이미지\n", encoding="utf-8")
+
+    violations = check_repo(tmp_path, roots=("Dockerfile",))
+
+    assert len(violations) == 1, violations
+    assert "Dockerfile:1" in violations[0]
+
+
+def test_default_roots_cover_the_committed_tree():
+    """검사 범위가 조용히 좁아지지 않게 — 커밋되는 상위 항목이 전부 들어 있어야 한다."""
+    for root in ("src", "scripts", "sdk", "tests", "docs", "logs", "cron", ".github"):
+        assert root in DEFAULT_ROOTS, root
+    for root in ("Dockerfile", "pyproject.toml", ".env.example", ".pre-commit-config.yaml"):
+        assert root in DEFAULT_ROOTS, root
 
 
 def test_bad_fixture_is_exempt_from_repository_scan():
