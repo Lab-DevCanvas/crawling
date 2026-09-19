@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-09-20 — v2.2 죽은 하위호환 별칭 서술 제거
+
+`src/collectors/registry.py`가 "하위호환 별칭"으로 제공하던 `RAW_ID_FIELDS`를 import하는 코드가
+저장소에 하나도 없었다. 유지할 대상이 없는 별칭이라 심볼 자체를 없앴고, 그것을 코드 예시로 싣던
+이 문서의 블록과 본문 인용 두 곳을 `SOURCE_REGISTRY` 기준으로 고쳤다. 대신 "읽는 쪽은 언제나
+`SOURCE_REGISTRY` 하나만 본다 — 조각별 목록을 따로 재노출하지 않는다"는 현재 원칙을 적었다.
+
 ## 2026-09-20 — v2.1 존재하지 않는 절·원칙 이름 인용 정정
 
 "검색 인덱스" 절이 `docs/secrets-and-config.md`/`docs/deployment-gcp.md`의 "0원 유지" 원칙을
