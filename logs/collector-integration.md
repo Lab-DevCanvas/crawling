@@ -3,6 +3,12 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-20 — v2.7 코드젠 누락을 잡는 테스트 목록 보강
+
+§5 8단계가 `docs/api-reference.md` 재생성을 빠뜨렸을 때 `tests/unit/test_openapi_spec.py`가
+실패한다고 적었으나 그 테스트는 스펙 파일만 본다. 문서 쪽 드리프트를 새로 잡는
+`tests/unit/test_api_reference_docs.py`를 함께 적었다.
+
 ## 2026-09-20 — v2.6 source·파일명 네이밍 일반화, §5 1단계 경로를 실제와 일치
 
 §5의 1단계가 새 수집기 파일 경로를 `<category>/<site>/<site>.py`로 못박고 있었는데, 실제 파일명은
