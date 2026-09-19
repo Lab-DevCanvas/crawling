@@ -17,10 +17,11 @@
 실행법:
     cd <저장소 루트>
     python scripts/verify_deployment.py
-필요 환경변수: API_BASE_URL(기본 http://34.59.75.165:8000), MONGODB_URI(항목 2/3/4에 필요)
+필요 환경변수: API_BASE_URL(검증 대상 서버 — 기본값은 지금 배포된 주소), MONGODB_URI(항목 2/3/4).
+둘 다 `Settings`(src/shared/config/settings.py)가 읽는 키이고 기본값이 있으므로, 다른 서버나
+다른 DB를 보려면 그 두 키만 환경변수로 덮어쓴다(.env.example 참고).
 """
 
-import os
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -42,8 +43,13 @@ for _stream in (sys.stdout, sys.stderr):
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
 
-API_BASE_URL = os.environ.get("API_BASE_URL", "http://34.59.75.165:8000")
-MONGODB_URI = os.environ.get("MONGODB_URI")
+# 설정은 Settings 단일 진입점으로만 읽는다(AGENTS.md 하드 규칙, scripts/check_env_access.py가
+# 강제). sys.path에 저장소 루트를 넣은 뒤라야 import할 수 있어 여기서 읽는다.
+from src.shared.config import get_settings  # noqa: E402 (sys.path 조정 후에 import해야 한다)
+
+_settings = get_settings()
+API_BASE_URL = _settings.api_base_url
+MONGODB_URI = _settings.mongodb_uri
 
 # 크롤링은 KST 12:00/18:00(UTC 03:00/09:00)에 실행된다(cron/README.md). 외부 검증은 두 번째
 # 실행 이후인 KST 19:00에 돌며, 스케줄 지연/재시도 여유를 감안해 "최근 30시간 이내 갱신"을 본다.
@@ -151,46 +157,45 @@ def main() -> None:
         failures.append(str(e))
         print(f"[FAIL] {e}")
 
-    if not MONGODB_URI:
-        print("[WARN] MONGODB_URI가 설정되지 않아 데이터적재/중복방지 검증을 건너뜀")
-    else:
+    # MONGODB_URI는 Settings가 기본값(로컬 Mongo)을 갖고 있어 "설정되지 않음" 상태가 없다.
+    # 연결에 실패하면 그것 자체가 하드 실패다 — 배포 검증에서 DB를 못 보는 상태를 조용히 건너뛰면
+    # "통과했다"는 결과가 아무것도 보장하지 않게 된다.
+    try:
+        from pymongo import MongoClient
+
+        # MONGODB_URI 경로에 DB 이름이 없는 경우(팀 표준 형식, .env.example 참고)
+        # get_default_database()가 ConfigurationError를 던진다 — Settings의 기본 DB 이름으로 대체한다.
+        # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
+        client: MongoClient = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
         try:
-            from pymongo import MongoClient
+            db = client.get_default_database()
+        except Exception:
+            db = client[_settings.mongodb_db_name]
+        client.admin.command("ping")  # 연결 자체를 여기서 확정적으로 검증
+    except Exception as e:
+        failures.append(f"MongoDB 연결 실패: {e}")
+        print(f"[FAIL] MongoDB 연결 실패: {e}")
+        db = None
 
-            # MONGODB_URI 경로에 DB 이름이 없는 경우(팀 표준 형식, .env.example 참고)
-            # get_default_database()가 ConfigurationError를 던진다 —
-            # Settings(src/shared/config/settings.py)의 기본값(taco_infocroll)으로 대체한다.
-            # serverSelectionTimeoutMS를 짧게 줘서 Mongo가 죽어있을 때 기본 30초 대기 없이 바로 실패한다.
-            client: MongoClient = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=8000)
+    if db is not None:
+        # VerificationFailure(우리가 던지는 하드 실패)뿐 아니라 pymongo가 던질 수 있는 다른
+        # 예외(타임아웃, 인증 실패 등)도 잡아 "[FAIL] ..."로 명시적으로 보고한다 — 처리되지 않은
+        # traceback으로 죽으면 report_cross_source_semantic_duplicates의 방어적 설계와
+        # 일관성이 깨진다.
+        for check in (check_data_freshness, check_storage_duplicates):
             try:
-                db = client.get_default_database()
-            except Exception:
-                db = client["taco_infocroll"]
-            client.admin.command("ping")  # 연결 자체를 여기서 확정적으로 검증
-        except Exception as e:
-            failures.append(f"MongoDB 연결 실패: {e}")
-            print(f"[FAIL] MongoDB 연결 실패: {e}")
-            db = None
+                check(db)
+            except VerificationFailure as e:
+                failures.append(str(e))
+                print(f"[FAIL] {e}")
+            except Exception as e:
+                failures.append(f"{check.__name__} 실행 중 예상치 못한 오류: {e}")
+                print(f"[FAIL] {check.__name__} 실행 중 예상치 못한 오류: {e}")
 
-        if db is not None:
-            # VerificationFailure(우리가 던지는 하드 실패)뿐 아니라 pymongo가 던질 수 있는 다른
-            # 예외(타임아웃, 인증 실패 등)도 잡아 "[FAIL] ..."로 명시적으로 보고한다 — 처리되지 않은
-            # traceback으로 죽으면 report_cross_source_semantic_duplicates의 방어적 설계와
-            # 일관성이 깨진다.
-            for check in (check_data_freshness, check_storage_duplicates):
-                try:
-                    check(db)
-                except VerificationFailure as e:
-                    failures.append(str(e))
-                    print(f"[FAIL] {e}")
-                except Exception as e:
-                    failures.append(f"{check.__name__} 실행 중 예상치 못한 오류: {e}")
-                    print(f"[FAIL] {check.__name__} 실행 중 예상치 못한 오류: {e}")
-
-            try:
-                report_cross_source_semantic_duplicates(db)
-            except Exception as e:  # 정보성 점검은 절대 하드 실패로 번지면 안 됨
-                print(f"[WARN] 정보성 점검 중 오류(무시): {e}")
+        try:
+            report_cross_source_semantic_duplicates(db)
+        except Exception as e:  # 정보성 점검은 절대 하드 실패로 번지면 안 됨
+            print(f"[WARN] 정보성 점검 중 오류(무시): {e}")
 
     if failures:
         print(f"\n{len(failures)}개 항목 실패:")
