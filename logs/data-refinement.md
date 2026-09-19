@@ -5,7 +5,7 @@
 
 ## 2026-09-19 — v2.2 본문의 변경 서사·실행 이력 제거
 
-- "서브에이전트 검수에서 재현됐다/지적", "통합 검증에서 발견해 추가", "처음엔 …였는데",
+- "재검토에서 재현됐다/지적", "통합 검증에서 발견해 추가", "처음엔 …였는데",
   "이번에 해소했다", "`logs/data-refinement.md` \"2026-09-14\" 참고" 같은 실행 이력·인라인 날짜를
   본문에서 걷어내고, 같은 내용을 "지금 왜 이렇게 동작하는가"의 현재형 근거로 다시 썼다. 판단의
   근거는 남기고 그 판단에 이르게 된 경위만 뺐다.
@@ -18,9 +18,9 @@
 
 ## 2026-09-12 — 데이터 정제 착수: 텍스트 추출 + AI 호출 공통 래퍼(프롬프트 인젝션 방어) 구축
 
-> 이 항목부터 카테고리 재분류까지(아래 세 항목)는 별도 작업 라운드로 진행됐지만 실제로는 커밋
+> 이 항목부터 카테고리 재분류까지(아래 세 항목)는 별도 작업으로 진행됐지만 실제로는 커밋
 > `d7b78e2` 하나로 함께 들어갔다(`git log` 기준 실제 커밋 일시 2026-09-12) — 날짜는 실제
-> 커밋 이력에 맞춰 정정했다(정합성 검수에서 지적).
+> 커밋 이력에 맞춰 정정했다(정합성 재검토에서 지적).
 
 `logs/opportunity-collector.md` "데이터 정제" 계획의 첫 배치. 데이터 의존성 순서(텍스트 추출 →
 구조화 추출 → ...)에서 가장 먼저 필요한 두 가지를 만들었다 — 이후 모든 하위 작업(구조화 추출~품질 게이트)이
@@ -47,7 +47,7 @@
 
 `pytest -q` 기존 160건 → 173건(신규 13건 추가, 기존 160건은 그대로 통과) / `mypy src/` 전부 통과.
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 2건 — (1) `_EXCLUDED_FIELD_NAMES`에
+**재검토에서 발견·수정한 것**: Blocking 2건 — (1) `_EXCLUDED_FIELD_NAMES`에
 `period_start`/`period_end` 자체가 빠져 있어 이미 파싱된 기간값이 그대로 AI 입력에 섞여 들어가는
 버그(11개 소스 중 9개에서 재현, jobkorea/saramin은 필드명이 달라 우연히 영향 없었음) — 목록에
 추가해 수정. (2) `_count` 접미사를 통째로 제외하는 규칙이 `youthcenter.support_scale_count`
@@ -75,14 +75,14 @@
   AskUserQuestion을 통해 PM에게 직접 확인해 해소했다(Ouroboros MCP는 이번에도 연결 실패).
 - `src/core/types/persistence/common_activity.py`: `OrganizationInfo`/`ApplicationInfo`/`BenefitItem`
   dataclass 추가, `CommonActivity`에 organization/application/benefits/regions/tags/status/
-  refinement_confidence/refined_at 필드 추가(전부 기본값 있음 — 0단계 교훈대로 레거시 문서
+  refinement_confidence/refined_at 필드 추가(전부 기본값 있음 — 수집·저장 기반을 만들 때의 교훈대로 레거시 문서
   500 방지). `src/api/schemas/activity.py`에 대응 pydantic 모델 + `ActivityRead` 필드 추가.
 - `src/infra/repositories/activity_repository.py`: `apply_refinement()` 신규 메서드(정제 결과를
   `opportunity_id` 기준으로 `$set`), `_to_dto()`가 중첩 dataclass(organization/application/
   benefits)와 리스트 필드(regions/tags)를 안전하게 복원하도록 확장.
 - `openapi.json`/`docs/api-reference.md` 재생성.
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 1건(B1) — `extract_structured_fields()`가
+**재검토에서 발견·수정한 것**: Blocking 1건(B1) — `extract_structured_fields()`가
 Claude 응답의 중첩 객체를 `OrganizationInfo(**dict)` 식으로 무방비 언패킹해, 모델이 필수 키를
 빠뜨리거나(예: `evidence` 생략) 스키마 밖 키를 덧붙이면 `TypeError`가 그대로 전파돼 배치 전체가
 죽는 문제를 발견 — `.get()`/`isinstance` 기반 안전 헬퍼(`_safe_organization`/`_safe_application`/
@@ -98,7 +98,7 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 수정 후 `pytest -q`가 185건(구조화 추출 배치, 회귀 검증 포함) → 204건(값 정규화 테스트
 15건 + B1 회귀 테스트 4건 추가)으로 늘었다. `mypy src/` 전부 통과.
 
-**2차 재검수(같은 라운드)에서 발견·수정**: Should-fix 2건. (1) `parse_krw_amount()`가 억/만
+**2차 재검토(같은 작업)에서 발견·수정**: Should-fix 2건. (1) `parse_krw_amount()`가 억/만
 등 서로 다른 패턴 타입이 한 텍스트에 섞이면(예: "3000만원 상당의 1억원") 텍스트상 먼저 나온
 금액이 아니라 우선순위가 높은 패턴 타입(억)을 반환하던 버그 — docstring이 주장하는 "처음
 매치되는 것 하나만 반환"과 실제 동작이 달랐다. 억/만/원 세 정규식을 우선순위 순서대로 따로
@@ -113,7 +113,7 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 
 ## 2026-09-12(계속) — 카테고리 8종 전환 + 배치 실행기 구축
 
-같은 라운드에서 이어서 진행. 인터뷰 결정(기존 데이터도 일괄 재분류)을 실제로 실행할 수 있는
+같은 작업에서 이어서 진행. 인터뷰 결정(기존 데이터도 일괄 재분류)을 실제로 실행할 수 있는
 코드까지 만들었다.
 
 - `src/core/services/categorization.py`(신규): `CATEGORY_CHOICES`(8종 — 공모전/대외활동/
@@ -139,7 +139,7 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 자체가 PM에게 최종 확정된 건 아니라는 점(`logs/opportunity-collector.md` 참고)도 남아 있는
 전제다.
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 1건 — `RefinementAIClient.extract_structured()`
+**재검토에서 발견·수정한 것**: Blocking 1건 — `RefinementAIClient.extract_structured()`
 가 실제 API 호출 실패(레이트리밋/네트워크/응답에 tool_use 없음)로 `RefinementAIError`를 던지면,
 `extract_structured_fields()`/`classify_category()`/`run_refinement_batch()` 어디서도 이걸
 잡지 않아 배치 전체가 죽는 문제 — "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙이 파싱
@@ -151,11 +151,11 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 `refinement_runner.py` 설명에서 이 네 번째 건너뛰기 사유가 빠져 있던 것도 함께 보완(Should-fix).
 
 수정 후 `pytest -q`가 221건 → 224건(회귀 테스트 3건 추가)으로 늘었다. `mypy src/` 전부 통과
-(85개 파일). 이걸로 자격조건 구조화 착수 전 검수를 통과했다.
+(85개 파일). 이걸로 자격조건 구조화 착수 전 재검토를 통과했다.
 
 ## 2026-09-12(계속) — 자격 구조화 구축
 
-같은 라운드에서 이어서 진행. 확정된 범위대로 6종 조건 유형(age/region/education/employment/
+같은 작업에서 이어서 진행. 확정된 범위대로 6종 조건 유형(age/region/education/employment/
 income/date)을 전부 지원한다.
 
 - `src/core/types/persistence/common_activity.py`: `EligibilityCondition`/`EligibilityRuleGroup`/
@@ -184,7 +184,7 @@ income/date)을 전부 지원한다.
 발급 후 별도 필요. 중복 제거/버전 관리/품질 게이트는 아직
 착수 전.
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 없음. Should-fix 2건 — (1) 규칙 트리
+**재검토에서 발견·수정한 것**: Blocking 없음. Should-fix 2건 — (1) 규칙 트리
 구조(2단 AND-of-OR)가 "(대학생이면서 학점 3.0↑) 또는 (일반인이면서 경력 3년↑)" 같은
 OR-of-AND("이중 트랙") 자격조건은 표현할 수 없다는 한계가 문서화돼 있지 않았음 —
 `eligibility.py`/`common_activity.py` docstring과 이 문서에 명시하고, 모델이 이런 경우
@@ -195,7 +195,7 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 
 ## 2026-09-12(계속) — 교차 출처 중복 제거 구축
 
-같은 라운드에서 이어서 진행. 확정된 방침대로 완전 자동(유사도 임계값 이상 자동 병합) +
+같은 작업에서 이어서 진행. 확정된 방침대로 완전 자동(유사도 임계값 이상 자동 병합) +
 관리자 원복 가능 구조를 함께 만들었다.
 
 - `src/core/services/dedup.py`(신규): `find_duplicate_candidates()`. 유사도 계산에
@@ -230,10 +230,10 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
   관련 내용이 자격 구조화 절 끝에 붙어 있던 것)도 이번에 바로잡음.
 
 `pytest -q`가 241건 → 269건으로 늘었다(신규/확장된 4개 테스트 파일 합산 — 정확한 파일별 내역은
-`git diff` 참고, 이전 버전 문구가 산술이 안 맞는다는 걸 서브에이전트 검수(S3)가 지적해 이번에
+`git diff` 참고, 이전 버전 문구가 산술이 안 맞는다는 걸 세 번째 재검토가 지적해 이번에
 빼고 검증 가능한 총량만 남김). `mypy src/` 전부 통과(87개 파일).
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 2건. (1) 연쇄 병합(chain-merge) 버그 —
+**재검토에서 발견·수정한 것**: Blocking 2건. (1) 연쇄 병합(chain-merge) 버그 —
 `find_duplicate_candidates()`가 한 스냅샷 기준으로 후보를 계산한 뒤 `refinement_runner.py`가
 그걸 순차 적용하는데, `merge_documents()`가 primary 자신이 그새 다른 문서에 흡수된 상태인지
 확인하지 않아 "복제본의 복제본"이 실제로 생김을 3개 소스 시나리오로 재현 — `merge_documents()`
@@ -255,8 +255,8 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 
 ## 2026-09-14 — 버전/변경 관리 착수 전 통합 검증 + Should-fix 1건 수정
 
-텍스트 추출부터 교차 출처 중복 병합까지가 각각 배치별로는 검수됐지만, "전체 파이프라인이 하나로 이어져 실제로 동작하는가"
-를 통합 관점에서 마지막으로 점검했다(서브에이전트, mongomock + 모킹 클라이언트로 다중 소스
+텍스트 추출부터 교차 출처 중복 병합까지가 각각 배치별로는 재검토됐지만, "전체 파이프라인이 하나로 이어져 실제로 동작하는가"
+를 통합 관점에서 마지막으로 점검했다(mongomock + 모킹 클라이언트로 다중 소스
 8건을 직접 구성해 `run_refinement_batch()`를 실제로 두 번 연속 실행).
 
 **Blocking 없음** — 구조화 추출의 organization이 교차 출처 중복 병합 기관충돌검사에 실제로 쓰이는지,
@@ -280,12 +280,12 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 
 `pytest -q`가 276건 → 277건으로 늘었다. `mypy src/` 전부 통과(87개 파일).
 
-**종합**: 버전/변경 관리 착수 가능 판단(서브에이전트). Should-fix #1은 그대로 버전/변경 관리의 요구사항
+**종합**: 버전/변경 관리 착수 가능 판단. Should-fix #1은 그대로 버전/변경 관리의 요구사항
 목록에 반영해 진행한다.
 
 ## 2026-09-14(계속) — 버전/변경 관리 구축
 
-같은 라운드에서 이어서 진행. 직전 통합 검증에서 버전/변경 관리 스코프로 명시적으로 넘긴 "재실행 시
+같은 작업에서 이어서 진행. 직전 통합 검증에서 버전/변경 관리 스코프로 명시적으로 넘긴 "재실행 시
 raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으로 풀었다.
 
 - `src/core/services/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
@@ -314,7 +314,7 @@ raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으�
 (프롬프트 인젝션 방어 포함) 코드/테스트 레벨 구현이 전부 끝난다. 여전히 실제 raw 데이터 기준 실측 검증은
 ANTHROPIC_API_KEY 발급 후 별도 필요.
 
-**서브에이전트 검수에서 발견·수정한 것**: Blocking 1건, Should-fix 2건.
+**재검토에서 발견·수정한 것**: Blocking 1건, Should-fix 2건.
 
 - **Blocking**: `apply_refinement_version()`을 하위 작업(추출/분류/자격구조화)의 성공·실패와
   무관하게 항상 호출해, `parse_error`/`api_error` 같은 일시적 실패가 있어도
@@ -335,7 +335,7 @@ ANTHROPIC_API_KEY 발급 후 별도 필요.
 
 `pytest -q`가 297건 → 303건(회귀 테스트 6건 추가)으로 늘었다. `mypy src/` 전부 통과(88개 파일).
 
-**재검수(같은 라운드)**: Blocking/Should-fix 전부 재현·확인 완료, 문제없음. 커버리지 보강
+**재검토(같은 작업)**: Blocking/Should-fix 전부 재현·확인 완료, 문제없음. 커버리지 보강
 권고 1건(버전 상승과 해시 갱신 보류가 같은 이터레이션에 동시에 일어나는 조합 — 실제 값이
 바뀐 하위 작업과 재시도 가능한 실패가 함께 있는 경우) 반영: 회귀 테스트 1건 추가.
 `pytest -q` 303건 → 304건. 이걸로 버전/변경 관리 최종 완료.
@@ -358,7 +358,7 @@ ANTHROPIC_API_KEY 발급 후 별도 필요.
   기본값일 때 `{"$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}]}`
   쿼리로 REVIEW_REQUIRED/HIDDEN 문서를 숨긴다. **레거시 문서(publish_status 필드 자체가 없는
   문서) 하위호환을 재현 테스트로 직접 확인** — `$exists: False`를 안 넣으면 구조화 추출 배치를
-  아직 안 거친 기존 문서까지 전부 숨겨지는 회귀가 났을 것(0단계 `opportunity_id` 레거시 문서
+  아직 안 거친 기존 문서까지 전부 숨겨지는 회귀가 났을 것(수집·저장 기반을 만들 때 겪은 `opportunity_id` 레거시 문서
   500 에러와 같은 종류의 함정).
 - `src/api/services/activity_service.py`/`src/api/routers/activities.py`: `GET /activities`에
   `include_unpublished` 쿼리 파라미터 추가(`include_merged`와 같은 패턴). **기존 API 소비자
@@ -413,7 +413,7 @@ UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 �
 
 인증(auth)은 이번에도 붙이지 않았다 — `docs/deployment-gcp.md` "다음 단계"에 이미 명시된 대로
 전체 API가 아직 인증 없이 동작하는 데모/1차 구현 범위라, `HIDDEN` 지정처럼 파급력이 큰 조작도
-당장은 별도 권한 검사 없이 호출 가능하다(추후 auth 도입 시 함께 다룰 사안 — 이번 라운드 범위 밖).
+당장은 별도 권한 검사 없이 호출 가능하다(추후 auth 도입 시 함께 다룰 사안 — 이번 작업 범위 밖).
 
 `pytest -q`가 351건 → 369건(리포지토리 단위 6건 + 서비스 단위 6건 + API 계약 6건, 그 외 openapi
 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부 통과(95개 파일).

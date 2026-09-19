@@ -90,7 +90,7 @@ BaseCollector 계약)도 추가됐다.
 잘못된 source로도 `raw_<오타>` 컬렉션이 실제 생성되는 문제를 실제 클러스터에서 재현·확인하고
 의존성 함수도 Enum 타입으로 맞춰 수정했다.
 
-**서브에이전트 리뷰 2회를 거쳐 발견·수정한 항목**:
+**두 차례 재검토를 거쳐 발견·수정한 항목**:
 - `raw_repository.py` docstring이 `ActivityRepository`의 옛 경로(`src/api/repositories/`)를
   참조하던 것을 새 위치로 수정.
 - `_saramin`/`_jobkorea`가 다른 9개 정규화 함수와 달리 `period_basis`까지 `common_activities`에
@@ -112,9 +112,9 @@ BaseCollector 계약)도 추가됐다.
 `tests/unit/test_common_activity_dto.py`가 두 정의(dataclass ↔ pydantic)의 필드명 집합이
 어긋나지 않는지 자동 검증한다. `pytest -q` 56개 테스트 전부 통과.
 
-## 실행 이력 (2026-08-26, 아키텍처 재설계 라운드)
+## 실행 이력 (2026-08-26, 아키텍처 재설계 작업)
 
-서브에이전트 2회 적대적 아키텍처 리뷰(문제 20건 발견)를 근거로 Ouroboros interview로 7개 판단
+두 차례 적대적 아키텍처 재검토(문제 20건 발견)를 근거로 Ouroboros interview로 7개 판단
 지점을 좁혀 다음을 실행했다:
 
 | 변경 | 내용 |
@@ -127,16 +127,16 @@ BaseCollector 계약)도 추가됐다.
 | 11개 collector 전체 | `_fetch_*_raw()`(네트워크)와 `_parse_*()`(순수 파싱) 분리 + `tests/fixtures/`의 실제 응답 원문으로 회귀 테스트 추가(`docs/testing.md` "collector 파싱 회귀 테스트" 참고) |
 
 `common_activities`의 `summary` 필드 등 의도적으로 유지하기로 한 항목(§"다음 단계" 참고)은 이번
-라운드에서 손대지 않았다.
+작업에서 손대지 않았다.
 
 `pytest -q` 95개 테스트 전부 통과(11개 collector의 fixture 기반 파싱 회귀 테스트 38건 신규 포함),
 `mypy src/` 67개 소스 파일 전부 통과(에러 0건).
 
-**재검증 라운드(적대적 리뷰 서브에이전트, 위 실행 이력 직후)**: MEDIUM 2건 발견 후 즉시 수정 —
+**재검증(적대적 관점 재검토, 위 실행 이력 직후)**: MEDIUM 2건 발견 후 즉시 수정 —
 (1) `source_registry.py`의 DTO 등록 누락이 설명 없는 `KeyError`로 터지던 것을 `ValueError`로
 바꿔 어떤 소스가 빠졌는지 알려주게 함, (2) `native_id_field` 미등록이 조용히 해시 dedup으로
 폴백하던 것을 `NATIVE_ID_FALLBACK_ALLOWLIST`로 명시하지 않으면 테스트가 실패하게 강제함
-(`tests/unit/test_raw_dto_registry.py`). HIGH 등급 이슈는 없었음 — 전체 리포트는 이번 라운드
+(`tests/unit/test_raw_dto_registry.py`). HIGH 등급 이슈는 없었음 — 전체 리포트는 이번 작업
 커밋 기록 참고.
 
 ## 완료된 항목 (원래 "다음 단계"였던 것 — 갱신 이력)
@@ -158,22 +158,22 @@ BaseCollector 계약)도 추가됐다.
 - ~~common_activities 스키마 타입화~~ — 2026-08-26 완료(`CommonActivity` dataclass, 위 "추가 작업"
   참고).
 
-## 실행 이력 (2026-08-27, 운영 API 확장 라운드)
+## 실행 이력 (2026-08-27, 운영 API 확장 작업)
 
 | 변경 | 내용 |
 |---|---|
 | 스케줄러를 배포 서버 OS cron으로 확정 | `cron/README.md`를 "임시"에서 "확정"으로 갱신 — GitHub Actions는 채택하지 않음(아래 "다음 단계" 1번 해소). 중복 방지는 기존 upsert 구조가 이미 보장하고 있어 추가 구현은 필요 없었다(같은 문서 "중복 저장 방지" 절 참고) |
 | `src/common/crawl_runner.py` (신규) | `scripts/run_collectors.py`의 `_build_collectors()`/저장 로직을 재사용 가능한 함수(`build_collectors()`, `run_source()`, `run_all()`, `store_collector_result()`)로 이전 — cron과 신규 수동 트리거 API가 같은 코드를 공유하게 함. `scripts/run_collectors.py`는 이 모듈을 호출하는 얇은 CLI 래퍼로 축소됨(동작 변경 없음) |
-| `src/core/types/persistence/common_activity.py`의 `also_available_on` (신규 필드) | 서로 다른 플랫폼의 동일 활동을 향후 하나의 통합 문서로 병합할 수 있도록 "이 활동을 볼 수 있는 다른 출처 목록"을 담는 `CrossSourceRef` 리스트 필드 추가. **매칭(중복 판정) 알고리즘은 이번 라운드 범위 밖** — 스키마/API 계약만 준비, 기본값은 빈 리스트(`mongodb-schema.md` "also_available_on" 절 참고) |
+| `src/core/types/persistence/common_activity.py`의 `also_available_on` (신규 필드) | 서로 다른 플랫폼의 동일 활동을 향후 하나의 통합 문서로 병합할 수 있도록 "이 활동을 볼 수 있는 다른 출처 목록"을 담는 `CrossSourceRef` 리스트 필드 추가. **매칭(중복 판정) 알고리즘은 이번 작업 범위 밖** — 스키마/API 계약만 준비, 기본값은 빈 리스트(`mongodb-schema.md` "also_available_on" 절 참고) |
 | `/raw/{source}/{native_id}` DELETE (신규) | 잘못 수집된 raw 원본 항목을 수동으로 삭제하는 API. 생성/수정 API는 추가하지 않음(raw는 collector 전용 쓰기 경로 원칙 유지) |
-| `/crawl-jobs` POST/GET (신규) | 특정 소스 하나 또는 전체 소스를 수동으로 즉시 트리거하는 API. 작업 id를 즉시 반환하고 실제 크롤링은 `BackgroundTasks`로 비동기 실행, 진행 상태(pending/running/completed/failed)와 결과는 MongoDB `crawl_jobs` 컬렉션에 남아 서버 재시작에도 유지됨. 이번 라운드에서는 인증을 붙이지 않음(요구사항 명시) |
+| `/crawl-jobs` POST/GET (신규) | 특정 소스 하나 또는 전체 소스를 수동으로 즉시 트리거하는 API. 작업 id를 즉시 반환하고 실제 크롤링은 `BackgroundTasks`로 비동기 실행, 진행 상태(pending/running/completed/failed)와 결과는 MongoDB `crawl_jobs` 컬렉션에 남아 서버 재시작에도 유지됨. 이번 작업에서는 인증을 붙이지 않음(요구사항 명시) |
 | `openapi.json`(저장소 루트, 신규) + `tests/unit/test_openapi_spec.py` | OpenAPI 스펙을 커밋해두고, 코드가 실제로 생성하는 스펙과 어긋나면 테스트가 실패하게 함 |
 | `scripts/gen_openapi_spec.py`, `scripts/gen_api_docs.py` (신규) | 전자는 `app.openapi()` → `openapi.json` 재생성, 후자는 `openapi.json` → `docs/api-reference.md`(사람이 읽는 API 문서) 재생성 |
 
-`/activities` CRUD(조회/생성/수정/삭제)는 이미 이전 라운드에 전부 갖춰져 있었다(`routers/
-activities.py`) — 이번 라운드에서는 그대로 유지하고 `also_available_on` 필드만 추가했다.
+`/activities` CRUD(조회/생성/수정/삭제)는 이미 이전 작업에 전부 갖춰져 있었다(`routers/
+activities.py`) — 이번 작업에서는 그대로 유지하고 `also_available_on` 필드만 추가했다.
 
-`pytest -q` 117개 테스트 전부 통과, `mypy src/` 72개 소스 파일 전부 통과(에러 0건). 이번 라운드에서
+`pytest -q` 117개 테스트 전부 통과, `mypy src/` 72개 소스 파일 전부 통과(에러 0건). 이번 작업에서
 실제 사이트로 네트워크 요청을 보내는 크롤링 스크립트는 실행하지 않았다(요구사항) — 모든 신규
 테스트는 mongomock과 monkeypatch로 collector 실행을 대체했다.
 
@@ -184,14 +184,14 @@ activities.py`) — 이번 라운드에서는 그대로 유지하고 `also_avail
 2. **대외활동 모듈 2차 확장** — 이번엔 링커리어(대외활동/교육/동아리)·캠퍼스픽·요즘것들 3개 사이트만
    구현했다. 사전 조사에 있었던 씽유(공모전 사이트라 이번 범위에서 명시적으로 제외 — "공모전 제외"
    원칙과 충돌), 드림스폰·더드림(장학금 — 별도 도메인이라 이번엔 제외)은 필요시 별도
-   라운드로 착수.
+   별도 작업으로 착수.
 3. **Infisical 실제 프로젝트 셋업** — 이 문서 세트는 "Infisical이 있다는 가정 하의 실행법"까지만
    다룬다(`docs/secrets-and-config.md`). 계정 생성/키 등록 자체는 팀이 별도 진행.
 4. **교차 출처 매칭(중복 판정) 알고리즘** — `also_available_on` 필드는 스키마만 준비됐고, 서로 다른
    플랫폼의 동일 활동을 실제로 매칭해 이 필드를 채우는 로직(제목 유사도, 기관명, 기간 등을 이용한
-   판정 규칙과 그 실행 지점 — cron 적재 시점인지 별도 배치인지)은 다음 라운드 작업이다.
-5. **`/crawl-jobs` 인증/권한** — 이번 라운드에서는 명시적으로 인증을 붙이지 않았다(데모/내부용).
-   실제 운영 전환 시 별도 라운드로 인증을 추가한다.
+   판정 규칙과 그 실행 지점 — cron 적재 시점인지 별도 배치인지)은 다음 작업이다.
+5. **`/crawl-jobs` 인증/권한** — 이번 작업에서는 명시적으로 인증을 붙이지 않았다(데모/내부용).
+   실제 운영 전환 시 별도 작업으로 인증을 추가한다.
 6. **데이터 관리(운영) API 추가 확장**: 페이지네이션 커서 방식, 검색(텍스트 인덱스) 등은 실제
    사용처가 생기면 확장한다.
 
@@ -281,7 +281,7 @@ Render+GitHub Actions 조합의 산출물(`render.yaml`, `docs/deployment-render
   사람인은 당일 OPEN/CLOSE 동시 발생 공고에서 CLOSE 우선 제외 로직이 실제 응답에서도 정상
   동작함을 확인했다. **결론: 정상 동작, 별도 수정 불필요.**
 
-같은 라운드에서 함께 진행한 "이중 서버 저장" 점검·수정은 [`collector-integration.md`](./collector-integration.md),
+같은 작업에서 함께 진행한 "이중 서버 저장" 점검·수정은 [`collector-integration.md`](./collector-integration.md),
 DB 데이터 품질 점검은 [`mongodb-schema.md`](./mongodb-schema.md), SDK 파이프라인 점검/npm
 스코프 변경은 [`sdk.md`](./sdk.md) 로그를 본다.
 
@@ -308,7 +308,7 @@ DB 데이터 품질 점검은 [`mongodb-schema.md`](./mongodb-schema.md), SDK �
 `dto`/`repositories`/`refinement`/`generated` 4개만 명시적으로 재배치 대상으로 지정했고, 이 세
 파일은 domain type/service/port/repository/코드젠 산출물 어느 범주에도 깔끔히 들어맞지 않는
 "collector·api·scripts가 공유하는 그 외 유틸"이라 재배치 범위 밖으로 판단했다(추가 이동이
-필요하다고 판단되면 별도 라운드에서 논의).
+필요하다고 판단되면 별도 작업에서 논의).
 
 `src/api/services/*.py` 6개 파일의 repository 타입 힌트를 구체 클래스에서 대응 Port로 변경(런타임
 동작 변경 없음, `src/api/deps.py`는 그대로 구체 클래스를 생성). 설계 근거는 신규
