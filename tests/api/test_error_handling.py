@@ -3,10 +3,10 @@
 
 역할/범위: 개별 라우터의 404/409/422 분기는 각 라우터 테스트 파일(`tests/api/test_raw.py` 등)이
 이미 상태코드 단위로 검증한다 — 이 파일은 "모든 에러 응답이 공통으로 지켜야 하는 것"만 다룬다.
-1. `X-Correlation-Id` 응답 헤더가 도메인 4xx와 처리되지 않은 500 둘 다에서 나온다(리뷰 지적사항).
-2. FastAPI 자체 pydantic 검증 실패(`RequestValidationError`)도 Problem Details 모양으로 통일됐다
-   (이전에는 FastAPI 기본 `{"detail": [...]}` 모양을 그대로 내려줘 이 API의 나머지 에러 경로와
-   달랐다 — `schemas/errors.py`의 `ProblemDetail` 독스트링이 명시하던 갭, 이번에 해소).
+1. `X-Correlation-Id` 응답 헤더가 도메인 4xx와 처리되지 않은 500 둘 다에서 나온다.
+2. FastAPI 자체 pydantic 검증 실패(`RequestValidationError`)도 Problem Details 모양으로
+   통일된다 — FastAPI 기본 `{"detail": [...]}` 모양을 그대로 내려주면 이 API의 나머지 에러
+   경로와 어긋난다(`schemas/errors.py`의 `ProblemDetail` 독스트링 참고).
 """
 
 from fastapi.testclient import TestClient

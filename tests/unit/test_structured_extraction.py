@@ -149,10 +149,9 @@ def test_null_organization_and_application_do_not_trigger_evidence_penalty():
 
 
 def test_missing_required_evidence_key_does_not_crash_the_batch():
-    """서브에이전트 검수에서 발견한 회귀(B1) — 모델이 tool_choice로 강제한 스키마인데도
-    evidence 키를 통째로 빠뜨린 응답을 보내면(모델의 실제 hallucination 가능성), 예전 코드는
-    OrganizationInfo(**org)에서 TypeError로 죽었다. 이제는 REVIEW_REQUIRED(skipped_reason)로
-    안전하게 처리해야 한다."""
+    """회귀 방지 — 모델이 tool_choice로 강제한 스키마인데도 evidence 키를 통째로 빠뜨린
+    응답을 보낼 수 있다(모델의 실제 hallucination 가능성). 그 응답으로 OrganizationInfo(**org)가
+    TypeError로 죽으면 안 되고, REVIEW_REQUIRED(skipped_reason)로 안전하게 처리해야 한다."""
     data = _full_happy_data(
         organization={"name": "누락된 evidence 케이스"}
     )  # evidence 키 자체가 없음
@@ -207,7 +206,7 @@ def test_non_dict_top_level_response_is_review_required():
 
 
 def test_real_api_failure_is_skipped_not_crashed():
-    """서브에이전트 검수에서 발견한 회귀 — RefinementAIClient가 실제 API 호출 실패(레이트리밋/
+    """회귀 방지 — RefinementAIClient가 실제 API 호출 실패(레이트리밋/
     네트워크 등)로 RefinementAIError를 던지면, 그 예외가 배치까지 그대로 전파되던 문제. 이제는
     skipped_reason="api_error"로 안전하게 처리해야 한다."""
     client = MagicMock()

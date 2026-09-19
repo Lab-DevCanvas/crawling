@@ -15,7 +15,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 ## `opportunity_id`
 
 `f"{source}:{source_native_id}"` 형태의 파생 문자열이다 — Mongo `_id`(ObjectId, API 응답의
-`id`)와 별개로, 소스에 무관하게 항상 같은 값으로 재현되는 단일 식별자가 필요해 추가했다
+`id`)와 별개로, 소스에 무관하게 항상 같은 값으로 재현되는 단일 식별자를 제공한다
 (`normalize_item()`이 정규화 직후 채운다, `src/core/services/collection/schema_mapping.py` 참고). `_id`는 재수집해도
 바뀌지 않지만 문서를 재생성하면 값이 달라질 수 있는 반면, `opportunity_id`는 같은 소스·같은
 원본 ID라면 DB를 새로 만들어도 항상 동일하다.
@@ -46,12 +46,13 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 값이다. `publish_status`는 `PUBLISHED`(기본값)/`REVIEW_REQUIRED`/`HIDDEN` 3종 — 정제 신뢰도
 (`refinement_confidence`)가 `Settings.refinement_confidence_threshold`(기본 0.75) 미만이거나
 정제할 원문 텍스트 자체가 없으면(`no_text`) `REVIEW_REQUIRED`로 표시만 하고
-`ActivityRepository.find_many()`가 기본적으로 숨긴다(사람이 검토·수정하는 관리자 품질 검토
-화면 자체는 이번 범위 밖). **정제 자체가 아직 한 번도 안 된 문서(`refinement_confidence is None`)는
-`PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 엔지니어링 판단이며,
-0단계 `SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는 것과 같은
-"레코드 없음 = 안전한 기본값" 원칙을 따른다(제품 의사결정 기록은 `logs/opportunity-collector.md`
-2단계 절 참고). `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 — 관리자 품질 검토 화면
+`ActivityRepository.find_many()`가 기본적으로 숨긴다(사람이 검토·수정하는 관리자 화면은 이
+저장소 범위 밖이다 — 이 저장소는 상태를 바꾸는 API만 제공한다). **정제 자체가 아직 한 번도 안 된
+문서(`refinement_confidence is None`)는 `PUBLISHED`로 둔다** — "정보가 없다"를 "품질이 나쁘다"로
+취급하지 않는다는 엔지니어링 판단이며,
+`SourceConfigRepository.is_enabled()`가 소스 미등록 시 `True`를 반환하는 것과 같은
+"레코드 없음 = 안전한 기본값" 원칙을 따른다. `HIDDEN`은 이 게이트가 자동으로 매기지 않는다 —
+관리자 품질 검토 화면
 (`PATCH /activities/{activity_id}/publish-status`, `src/api/routers/activities.py`)이 수동으로
 지정하는 용도다.
 `quality_issues`는 `REVIEW_REQUIRED`로 판정된 사유 목록(예: `["low_confidence"]`, `["no_text"]`)
@@ -62,9 +63,8 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 
 서로 다른 소스에 올라온 같은 활동을 자동으로 병합할 때, 실제로 필드를 하나로 합치지 않고
 "이 문서는 다른 문서에 흡수됐다"는 포인터만 남긴다(`merged_into` = 흡수한 쪽의
-`opportunity_id`) — "관리자가 병합을 분리할 수 있는 구조"라는 제품 결정을 따른 것으로
-(`logs/opportunity-collector.md` 참고), 원본 문서 자체를 지우거나 필드를 덮어써 합치면 나중에
-되돌릴 수 없기 때문이다. 흡수하는 쪽(primary) 문서는
+`opportunity_id`) — 원본 문서 자체를 지우거나 필드를 덮어써 합치면 나중에 되돌릴 수 없는
+반면, 포인터만 남기면 잘못된 병합을 언제든 분리할 수 있기 때문이다. 흡수하는 쪽(primary) 문서는
 `also_available_on`(위 설명)에 흡수된 문서의 `CrossSourceRef`를 추가해 "이 활동을 어디서도
 볼 수 있는지"를 드러낸다. 원복(`ActivityRepository.unmerge_document()`)은 이 포인터와
 `also_available_on` 항목을 각각 지우기만 하면 되므로 항상 가역적이다.
@@ -72,8 +72,8 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 ## `eligibility_rule` (자격조건 규칙 트리)
 
 `src/core/services/refinement/eligibility.py`가 구조화 추출 결과의 `eligibility_description`(자연어 서술)을
-규칙 트리로 구조화한 결과다. seed가 요구하는 "AND/OR/NOT/BETWEEN/IN 연산자"를 완전한 재귀 트리
-대신 2단 구조(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
+규칙 트리로 구조화한 결과다. AND/OR/NOT/BETWEEN/IN 연산자를 완전한 재귀 트리 대신 2단 구조
+(그룹 간 AND, 그룹 내부 OR)로 표현한다 — 실제 자격조건은 대부분 "(만 19~39세) AND
 (서울 또는 경기 거주)"처럼 얕은 depth라, 완전 재귀 트리보다 스키마/구현이 단순하면서 표현력은
 충분하다. `NOT`은 개별 조건의 `negate` 플래그로, `BETWEEN`/`IN`은 `operator`로 표현한다.
 
@@ -86,58 +86,57 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 ## `refined_from_content_hash`/`refinement_version` (재정제 스킵 · 정제 결과 버전)
 
 정제 배치(`refinement_runner.py`)를 반복 실행(하루 2회 등)할 때, raw 원문이 안 바뀌었으면
-구조화 추출·카테고리 분류·자격 구조화를 다시 하지 않는다 — 통합 검증에서 재실행할 때마다
-매번 전체 AI 호출을 반복하는 낭비가 실제로 확인돼(`logs/data-refinement.md` "2026-09-14"
-참고) 추가했다. `refined_from_content_hash`는 이 문서를 마지막으로 성공적으로 정제했을 때의
+구조화 추출·카테고리 분류·자격 구조화를 다시 하지 않는다 — 내용이 그대로인 문서에 매번 전체
+AI 호출을 반복하는 것은 순수한 비용 낭비이기 때문이다. `refined_from_content_hash`는 이 문서를
+마지막으로 성공적으로 정제했을 때의
 raw 문서 `content_hash`(`RawRepository._content_hash()`)를 기록한다 — 다음 배치가 현재 raw의
 `content_hash`와 비교해 같으면 세 AI 호출을 전부 건너뛴다(구조화 추출·카테고리 분류·자격
 구조화는 같은 raw 텍스트를 입력으로 쓰므로 하나의 해시로 셋을 함께 게이팅한다).
 
-`refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다(seed 요구 "의미 있는 변경만
-새 버전으로") — evidence 문구나 confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
+`refinement_version`은 정제 결과가 **의미 있게** 바뀔 때만 올라간다 — evidence 문구나
+confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
 `build_signature()`(`src/core/services/refinement/versioning.py`)가 비교하는 "실제 값"(기관명,
 지원 URL, 혜택 종류/금액, 지역/태그, 상태, 카테고리, 자격조건 규칙)이 하나라도 달라졌을 때만
 올린다. 기본값 1(최초 정제 = 버전 1) — 재정제해도 값이 그대로면 버전은 그대로다.
 
 ## `schema_version`/`processing_version`
 
-Opportunity 표준 스키마·저장 규칙의 "updated_at, schema_version, processing_version을 필수
-저장한다"는 요구에 대응한다. `updated_at` 자체는 이 저장소에서 별도 필드를
-새로 만들지 않는다 — `last_seen_at`이 이미 "이 문서가 가장 최근에 (재)기록된 시각"이라는 동일한
+저장된 문서마다 "어떤 구조로, 어떤 파이프라인 버전이 만들었는지"를 남긴다. `updated_at`에
+해당하는 별도 필드는 두지 않는다 — `last_seen_at`이 이미 "이 문서가 가장 최근에 (재)기록된 시각"이라는 동일한
 의미로 매 upsert마다 갱신되는 필드이기 때문에(위 클래스 필드 설명 참고), 같은 개념을 두 이름으로
 중복 저장하지 않는다는 이 저장소의 원칙(`docs/mongodb-schema.md` 참고)을 따른다.
 
-`schema_version`/`processing_version`은 반대로 이 저장소에 없던 개념이라 새로 추가했다:
+두 값이 뜻하는 바는 각각 다음과 같다:
 
 - `schema_version`: 이 문서가 `CommonActivity` dataclass의 **몇 번째 구조 버전**으로 저장됐는지
-  (필드 집합이 호환되지 않게 바뀌면 이 값을 올린다 — 지금까지는 필드 추가만 있었고 항상 하위호환
-  기본값을 뒀으므로 1에서 아직 오르지 않았다). 마이그레이션 스크립트가 "이 문서가 구버전 구조라
+  (필드 집합이 호환되지 않게 바뀌면 이 값을 올린다 — 하위호환 기본값을 둔 필드 추가만으로는
+  올리지 않으므로 현재 값은 1이다). 마이그레이션 스크립트가 "이 문서가 구버전 구조라
   변환이 필요한지"를 이 값 하나로 판단할 수 있게 하기 위함.
 - `processing_version`: 이 문서를 만든 **수집·정규화 파이프라인**
   (`src/core/services/collection/schema_mapping.py`의 `normalize_item()`)의 버전.
-  `refinement_version`(정제 배치의 결과 버전)과는 다른 축이다 — 0단계 수집·정규화 로직
+  `refinement_version`(정제 배치의 결과 버전)과는 다른 축이다 — 수집·정규화 로직
   자체가 바뀌었을 때(예: 정규화 매핑 규칙 변경) 이 문서가 그 변경 이전/이후 어느 로직으로
   만들어졌는지 구분하는 용도다.
 
 두 값의 현재 값은 같은 폴더의 `schema_versions.py`가 `CURRENT_SCHEMA_VERSION`/
 `CURRENT_PROCESSING_VERSION` 상수로 들고 있고, 쓰기 경로인
 `ActivityRepository.upsert_one()`(`src/infra/repositories/activity_repository.py`)이 그 상수로
-**매 upsert마다** 덮어써 채운다(신규 저장뿐 아니라 재수집 갱신 때도) — "필수 저장"을
-문서 하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다(opportunity_id/last_seen_at과 동일한
+**매 upsert마다** 덮어써 채운다(신규 저장뿐 아니라 재수집 갱신 때도) — 두 값이 항상 채워져
+있음을 문서 하나하나가 아니라 쓰기 경로 자체가 보장하는 구조다(opportunity_id/last_seen_at과 동일한
 패턴). 기본값 1 — `refinement_version`과 마찬가지로 아직 채워진 적 없는(레거시)
 문서를 typed 조회하면, 읽기 경로인 `to_dto()`
 (`src/infra/repositories/activity_dto_mapper.py`)가 같은 상수로 채운다.
 
-## `embedding` (예약 필드, 이번 라운드는 값을 채우지 않음)
+## `embedding` (예약 필드, 값을 채우지 않음)
 
-검색 인덱스의 "의미 검색용 임베딩" 요구에 대응하는 자리다. 이번
-라운드에서는 **임베딩을 실제로 생성하지 않는다** — 정제된 제목+요약마다 임베딩 API(예: 이미
-구조화 추출이 쓰는 Anthropic/Claude API류)를 호출하는 것은 건당 비용이 실제로 발생하는 제품/예산
-결정이지, 순수 엔지니어링 구현 사항이 아니기 때문이다(`docs/mongodb-schema.md`의 임베딩 관련
-설명 참고). 필드만 `list[float] | None`(기본값 `None`)으로 미리 예약해둔다
-— 나중에 임베딩 생성이 실제로 승인되면 이 필드에 값을 채우기만 하면 되고(하위호환 마이그레이션
-불필요, 기존 문서는 계속 `None`으로 typed 조회됨, `refinement_confidence`가 처음 도입됐을 때와
-동일한 패턴), 벡터 검색 인덱스(Atlas Vector Search 등)를 붙일 때도 이 필드 이름을 그대로
+검색 인덱스의 의미 검색용 임베딩을 담을 자리다. 이 파이프라인은
+**임베딩을 실제로 생성하지 않는다** — 정제된 제목+요약마다 임베딩 API(예: 이미
+구조화 추출이 쓰는 Anthropic/Claude API류)를 호출하면 건당 비용이 실제로 발생하므로, 도입
+여부는 별도로 판단해야 하기 때문이다(`docs/mongodb-schema.md`의 임베딩 관련 설명 참고). 필드만
+`list[float] | None`(기본값 `None`)으로 미리 예약해둔다
+— 나중에 임베딩 생성을 도입하면 이 필드에 값을 채우기만 하면 되고(하위호환 마이그레이션
+불필요, 기존 문서는 계속 `None`으로 typed 조회됨), 벡터 검색 인덱스(Atlas Vector Search 등)를
+붙일 때도 이 필드 이름을 그대로
 가리키면 된다.
 """
 
@@ -164,7 +163,7 @@ class CrossSourceRef:
 class OrganizationInfo:
     """AI 구조화 추출(`src/core/services/refinement/structured_extraction.py`)이 뽑아낸 주관기관 정보.
     `evidence`는 원문에서 이 값의 근거가 된 문장(그대로
-    인용) — 비어 있으면 호출부가 신뢰도를 낮춰야 한다(seed 원칙 "근거_없는_확정_금지")."""
+    인용) — 비어 있으면 호출부가 신뢰도를 낮춰야 한다("근거 없는 확정 금지" 원칙)."""
 
     name: str | None
     evidence: str | None
@@ -172,9 +171,9 @@ class OrganizationInfo:
 
 @dataclass
 class ApplicationInfo:
-    """AI 구조화 추출이 뽑아낸 지원 정보. 기존 `period_start`/`period_end`(모집 상태 판정용)와는
-    별개로, "실제로 어디서 어떻게 지원하는지"를 담는다 — 두 필드 체계는 당장 통합하지 않는다
-    (`logs/opportunity-collector.md` 2단계 seed의 ontology_schema 설명 참고)."""
+    """AI 구조화 추출이 뽑아낸 지원 정보. `period_start`/`period_end`(모집 상태 판정용)와는
+    별개로, "실제로 어디서 어떻게 지원하는지"를 담는다 — 두 필드 체계는 통합하지 않는다(모집
+    기간과 지원 창구는 서로 다른 축이라 한쪽이 비어도 다른 쪽은 유효하다)."""
 
     start_date: str | None  # ISO 8601(YYYY-MM-DD), 원문에 없거나 불확실하면 None
     deadline: str | None
@@ -204,13 +203,13 @@ class EligibilityCondition:
     field: str
     operator: str  # "IN"(value가 허용 목록) | "BETWEEN"(value가 [min, max]) | "EQ"(value가 단일값)
     value: list  # 위 operator에 따라 해석 — 항상 리스트로 통일 보관(EQ도 [단일값])
-    negate: bool  # True면 NOT(이 조건을 만족하면 오히려 부적격) — seed의 NOT 연산자 대응
+    negate: bool  # True면 NOT(이 조건을 만족하면 오히려 부적격)
     evidence: str | None  # 원문에서 이 조건의 근거가 된 문장
 
 
 @dataclass
 class EligibilityRuleGroup:
-    """AND로 묶이는 그룹 하나 — 그룹 내부의 `conditions`는 OR로 묶인다(seed의 AND/OR 대응).
+    """AND로 묶이는 그룹 하나 — 그룹 내부의 `conditions`는 OR로 묶인다.
     빈 리스트는 있을 수 없다(적어도 조건 하나는 있어야 그룹으로서 의미가 있음)."""
 
     conditions: list[EligibilityCondition]
@@ -297,6 +296,6 @@ class CommonActivity:
     # 때 조용히 어긋난다). tests/unit/test_common_activity_dto.py가 둘의 일치를 고정한다.
     schema_version: int = CURRENT_SCHEMA_VERSION
     processing_version: int = CURRENT_PROCESSING_VERSION
-    # 임베딩 — 위 클래스 docstring "embedding" 절 참고. 이번 라운드는 값을 채우지 않는 예약
-    # 필드(항상 None) — 실제 임베딩 생성 여부/API 선택은 제품/예산 결정이 필요하다.
+    # 임베딩 — 위 클래스 docstring "embedding" 절 참고. 현재는 값을 채우지 않는 예약
+    # 필드(항상 None) — 임베딩 생성은 건당 비용이 들어 도입 여부를 별도로 판단해야 한다.
     embedding: list[float] | None = None

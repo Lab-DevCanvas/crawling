@@ -2,8 +2,8 @@
 `openapi.json`(저장소 루트) ↔ 실제 코드가 생성하는 OpenAPI 스펙 정합성 테스트.
 
 역할/범위: 라우터/스키마를 고치고 `scripts/gen_openapi_spec.py` 재생성을 깜빡하면 이 테스트가
-실패한다 — "코드가 바뀔 때 API 문서가 어긋나면 바로 알 수 있게" 하려는 요구사항의 핵심 검증
-지점이다(`RawSource` Enum ↔ `SOURCE_REGISTRY` 정합성을 검증하는
+실패한다 — 코드가 바뀔 때 API 문서가 어긋나면 바로 드러나게 하는 검증 지점이다
+(`RawSource` Enum ↔ `SOURCE_REGISTRY` 정합성을 검증하는
 `tests/unit/test_generated_source_enum.py`와 같은 목적의 드리프트 테스트).
 
 어긋나면: `python scripts/gen_openapi_spec.py`를 실행해 `openapi.json`을 재생성하고, 사람이 읽는

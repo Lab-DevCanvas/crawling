@@ -83,8 +83,8 @@ def test_find_by_id_typed_returns_none_for_missing_id(db):
 
 def test_also_available_on_defaults_to_empty_list_when_not_stored(db):
     """정규화 함수가 아직 also_available_on을 채우지 않는 소스(현재 11개 전부)의 문서를 typed로
-    읽어도 예외 없이 빈 리스트로 채워져야 한다 — 매칭 로직은 다음 라운드 작업(CommonActivity
-    docstring 참고)."""
+    읽어도 예외 없이 빈 리스트로 채워져야 한다 — 이 필드는 정제 배치의 중복 병합만 채운다
+    (CommonActivity docstring 참고)."""
     repo = ActivityRepository(db)
     repo.upsert_one(dict(SAMPLE_ACTIVITY))
 
@@ -374,9 +374,9 @@ def test_merge_documents_is_idempotent_does_not_duplicate_cross_source_ref(db):
 
 
 def test_merge_documents_does_not_create_a_chain_when_primary_was_already_absorbed(db):
-    """서브에이전트 검수에서 재현된 회귀(B1) — (a,b) 병합 후 (b,c) 후보를 나중에 적용하면
-    예전엔 c가 b에 흡수돼 "복제본의 복제본"이라는 연쇄가 생겼다. 이제는 b가 이미 a에 흡수된
-    상태를 감지해 c를 a에 직접 흡수시켜야 한다(체인 없이 항상 root 하나로 수렴)."""
+    """회귀 방지 — (a,b) 병합 후 (b,c) 후보를 나중에 적용할 때 c가 b에 흡수되면 "복제본의
+    복제본"이라는 연쇄가 생긴다. b가 이미 a에 흡수된 상태를 감지해 c를 a에 직접 흡수시켜야
+    한다(체인 없이 항상 root 하나로 수렴)."""
     repo = ActivityRepository(db)
     a_id = repo.upsert_one({**dict(_LINKAREER_ACTIVITY), "source_native_id": "aaa"})
     repo.upsert_one({**dict(_CAMPUSPICK_ACTIVITY), "source_native_id": "bbb"})

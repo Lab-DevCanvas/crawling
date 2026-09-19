@@ -26,7 +26,8 @@ class BokjiroCollector(BaseCollector):
 MongoDB 적재는 collector 바깥(§3)에서 일어난다. `res/results_YYYY-MM-DD.json` 로컬 저장은
 `COLLECTOR_SAVE_LOCAL_JSON=1`을 켰을 때만 추가로 남는 디버깅용 옵션이다(기본 꺼짐 — MongoDB에 이미
 저장되는 것과 별도로 컨테이너 쓰기 레이어에 원본을 무한정 중복 적재하지 않기 위함,
-`src/collectors/base.py` docstring 참고).
+`src/collectors/base.py` docstring 참고). 이렇게 남은 파일은 디버그 산출물이라 저장소에 커밋하지
+않는다 — `.gitignore`가 `res/`를 무시한다.
 
 **단독 실행 규약(저장소 전체 공통)**: 수집기 하나를 손으로 돌릴 때는 저장소 루트에서
 

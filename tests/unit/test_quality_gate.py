@@ -62,7 +62,7 @@ def test_published_result_never_carries_quality_issues():
 
 
 def test_hidden_is_not_automatically_assigned():
-    """HIDDEN은 이번 라운드에서 evaluate_quality()가 자동으로 매기지 않는다 — 관리자 수동 지정용
+    """HIDDEN은 evaluate_quality()가 자동으로 매기지 않는다 — 관리자 수동 지정용
     (PATCH /activities/{activity_id}/publish-status 몫). 어떤 입력을 줘도 HIDDEN이 나오면 안 된다."""
     for confidence in (None, 0.0, 0.5, 0.75, 1.0):
         for no_text in (True, False):

@@ -311,9 +311,8 @@ def test_no_text_documents_are_skipped_and_recorded(db):
 
 
 def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
-    """서브에이전트 검수에서 실제로 재현한 회귀 — RefinementAIClient가 실제 API 호출 실패
-    (레이트리밋 등)로 RefinementAIError를 던지면 예전엔 배치 전체가 죽었다. ~1,200건짜리 실제
-    배치에서 일시적 장애 한 번으로 전체가 멈추면 안 되므로, 이제는 그 문서만
+    """회귀 방지 — RefinementAIClient가 실제 API 호출 실패(레이트리밋 등)로 RefinementAIError를
+    던져도, ~1,200건짜리 실제 배치가 일시적 장애 한 번으로 멈추면 안 된다. 그 문서만
     skipped_api_error로 건너뛰고 나머지는 계속 처리돼야 한다."""
     _seed_bokjiro_activity(db, service_id="1")
     client = MagicMock()
@@ -321,7 +320,7 @@ def test_real_api_failure_on_one_document_does_not_abort_the_whole_batch(db):
 
     summary = run_refinement_batch(
         ActivityRepository(db), MongoRawDocumentReader(db), client=client
-    )  # 예전엔 여기서 예외가 터짐
+    )  # 여기서 예외가 밖으로 나오면 안 된다
 
     assert summary.processed == 1
     assert summary.skipped_api_error == ["bokjiro:1"]
@@ -466,7 +465,7 @@ def test_version_bumps_only_when_signature_actually_changes(db):
 
 
 def test_retryable_failure_does_not_get_permanently_skipped_on_next_run(db):
-    """서브에이전트 검수에서 재현된 회귀(Blocking) — parse_error/api_error 같은 일시적 실패가
+    """회귀 방지 — parse_error/api_error 같은 일시적 실패가
     있어도 refined_from_content_hash를 최신으로 갱신해버리면, raw가 그대로인 한
     should_skip_refinement()가 이 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라졌다.
     이제는 raw가 안 바뀐 채로도 다음 배치에서 다시 시도돼야 한다."""
@@ -527,7 +526,7 @@ def test_category_only_retryable_failure_does_not_block_next_run(db):
 def test_version_bumps_while_hash_stays_unset_when_a_retryable_failure_coexists_with_a_real_change(
     db,
 ):
-    """재검수에서 커버리지 보강으로 권고된 시나리오 — 같은 이터레이션 안에서 (1) 실제 값이
+    """같은 이터레이션 안에서 (1) 실제 값이
     바뀌어 refinement_version이 올라야 하는 하위 작업과 (2) api_error로 실패해 재시도가
     필요한 다른 하위 작업이 동시에 있을 때, 두 개념(버전 상승 vs 해시 갱신 보류)이 서로
     간섭하지 않고 독립적으로 정확히 적용되는지 확인한다."""

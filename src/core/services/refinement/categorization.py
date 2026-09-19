@@ -87,7 +87,7 @@ def classify_category(
             input_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
-        # structured_extraction.py와 동일한 이유(서브에이전트 검수에서 발견) — 실제 API 호출
+        # structured_extraction.py와 동일한 이유 — 실제 API 호출
         # 실패 한 번으로 ~1,200건짜리 배치 전체가 죽으면 안 된다.
         return _empty_result(skipped_reason="api_error")
 

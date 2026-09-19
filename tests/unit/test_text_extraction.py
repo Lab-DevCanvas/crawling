@@ -145,7 +145,7 @@ def test_unregistered_source_falls_back_to_raw_doc_key_order():
 
 
 def test_already_parsed_period_fields_are_excluded_even_with_real_values():
-    """서브에이전트 검수에서 발견한 회귀 — period_start/period_end 자체가 제외 목록에 없어서
+    """회귀 방지 — period_start/period_end 자체가 제외 목록에 없어서
     이미 파싱된 기간값이 그대로 AI 입력 텍스트에 섞여 들어가던 버그의 재현 테스트."""
     raw_doc = {
         "source": "bokjiro",
@@ -179,7 +179,7 @@ def test_already_parsed_period_fields_are_excluded_even_with_real_values():
 
 
 def test_support_scale_count_is_kept_despite_count_suffix():
-    """서브에이전트 검수에서 발견한 회귀 — `_count` 접미사를 통째로 제외하면
+    """회귀 방지 — `_count` 접미사를 통째로 제외하면
     youthcenter.support_scale_count 같은 실제 콘텐츠 필드까지 지워지던 버그의 재현 테스트.
     반대로 진짜 메타 카운터인 view_count는 여전히 제외돼야 한다."""
     raw_doc = {

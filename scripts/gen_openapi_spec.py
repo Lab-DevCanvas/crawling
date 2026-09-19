@@ -3,8 +3,8 @@ FastAPI 앱의 OpenAPI 스펙을 `openapi.json`(저장소 루트)에 재생성�
 
 역할/범위: `src/api/main.py`의 `app.openapi()`가 만드는 스펙을 파일로 저장해 git에 커밋해둔다.
 `tests/unit/test_openapi_spec.py`가 이 파일과 실제 코드가 생성하는 스펙을 비교해, 라우터/스키마를
-고치고 이 파일 재생성을 깜빡하면 테스트가 실패하게 한다(요구사항: "코드가 바뀔 때 API 문서가
-어긋나면 바로 알 수 있게"). 브라우저에서 보는 Swagger/Redoc(`/docs`, `/redoc`)은 FastAPI가 이미
+고치고 이 파일 재생성을 깜빡하면 테스트가 실패하게 한다 — 코드가 바뀔 때 API 문서가
+어긋나면 바로 드러나게 하기 위함이다. 브라우저에서 보는 Swagger/Redoc(`/docs`, `/redoc`)은 FastAPI가 이미
 기본 제공하므로 이 스크립트와 무관하다 — 이 파일은 "저장소에 커밋해두고 드리프트를 감지하는 용도"다.
 
 실행법:

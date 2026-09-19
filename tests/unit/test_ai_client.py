@@ -1,8 +1,7 @@
 """
 RefinementAIClient(src/core/services/refinement/ai_client.py) 테스트 — 정제 모듈 전체가 공유하는 AI 호출
 공통 래퍼이자 프롬프트 인젝션 방어 지점. 실제 AI 호출 없이 anthropic 클라이언트를 모킹해
-검증한다(ANTHROPIC_API_KEY가 아직 발급 전이라도 이 테스트만으로 코드 정확성을 검증할 수 있어야
-한다는 것이 이번 라운드 PM 지시).
+검증한다 — ANTHROPIC_API_KEY 없이도 이 테스트만으로 코드 정확성을 확인할 수 있어야 한다.
 """
 
 from types import SimpleNamespace

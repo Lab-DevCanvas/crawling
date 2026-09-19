@@ -8,8 +8,8 @@ application/eligibility(서술)/benefits/regions/tags/status를 Claude API로 �
 담아 반환하지만, `CommonActivity`에는 아직 이 필드를 영구 저장하지 않는다(`eligibility.py`가 rule_json으로
 변환해 저장할 때 함께 정리).
 
-신뢰도(confidence) 계산: 모델이 스스로 보고하는 `confidence`와, "근거 없는 확정 금지"(seed
-evaluation_principles) 원칙에 따른 evidence 완전성 검사 중 더 낮은 쪽을 최종값으로 쓴다 — 모델이
+신뢰도(confidence) 계산: 모델이 스스로 보고하는 `confidence`와, "근거 없는 확정 금지" 원칙에
+따른 evidence 완전성 검사 중 더 낮은 쪽을 최종값으로 쓴다 — 모델이
 근거 없이 값을 채우고도 confidence를 높게 보고하는 경우까지 이 모듈 선에서 한 번 더 걸러낸다.
 """
 
@@ -156,12 +156,12 @@ def _evidence_completeness_cap(data: dict) -> float:
     필드가 하나라도 있으면 전체 confidence 상한을 낮춘다(모델이 스스로 보고한 confidence를
     무조건 믿지 않는다). 값 자체가 없으면(None) 애초에 근거가 필요 없으니 감점하지 않는다.
 
-    organization/application/benefits만 검사하는 이유(서브에이전트 검수에서 의도적 설계인지
-    질문받음 — 의도적 설계임을 명시): 이 셋은 원문의 특정 문장 하나를 "그대로 추출"한 구체값이라
+    organization/application/benefits만 검사하는 이유: 이 셋은 원문의 특정 문장 하나를 "그대로
+    추출"한 구체값이라
     evidence 인용이 자연스럽다. 반면 `status`(OPEN/CLOSED/... 분류)와 `regions`/`tags`는 문서
     전체를 읽고 내리는 분류/요약 판단이라 "근거가 된 한 문장"을 지정하는 게 오히려 부자연스럽고
-    강제하면 모델이 억지로 아무 문장이나 인용하게 만들 위험이 있다. `status`는 품질 게이트
-    품질 게이트와 직결되는 값이라 향후 실측 정확도가 낮게 나오면 재검토 대상이다."""
+    강제하면 모델이 억지로 아무 문장이나 인용하게 만들 위험이 있다. `status`는 품질 게이트와
+    직결되는 값이라 실측 정확도가 낮게 나오면 재검토 대상이다."""
     organization = data.get("organization")
     if (
         isinstance(organization, dict)
@@ -245,8 +245,8 @@ def extract_structured_fields(
     응답 파싱은 전부 `.get()`/`isinstance` 기반 안전한 헬퍼(`_safe_*`)를 거친다 — `tool_choice`로
     스키마를 강제해도 모델이 필수 키를 빠뜨리거나(예: `evidence` 생략) 스키마 밖 키를 덧붙이는
     경우가 실제로 있을 수 있는데, 그런 응답 하나 때문에 `TypeError`가 그대로 터져 배치 전체가
-    죽으면 안 된다(`ai_client.py`의 "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙과 동일 —
-    서브에이전트 검수에서 이 크래시 경로가 실제로 없었음이 발견돼 추가함)."""
+    죽으면 안 된다(`ai_client.py`의 "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙과
+    동일)."""
     raw_text = extract_raw_text(source, raw_doc)
     if not raw_text.strip():
         return _empty_result(skipped_reason="no_text")
@@ -260,9 +260,9 @@ def extract_structured_fields(
             input_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
-        # 실제 API 호출 실패(레이트리밋/네트워크/응답에 tool_use 없음) — 서브에이전트 검수에서
-        # 발견: 이걸 안 잡으면 ~1,200건을 순회하는 배치 중간에 일시적 장애 한 번으로 배치 전체가
-        # 죽는다. "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙을 여기서도 지킨다.
+        # 실제 API 호출 실패(레이트리밋/네트워크/응답에 tool_use 없음) — 이걸 안 잡으면
+        # ~1,200건을 순회하는 배치 중간에 일시적 장애 한 번으로 배치 전체가 죽는다.
+        # "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙을 여기서도 지킨다.
         return _empty_result(skipped_reason="api_error")
 
     data = result.data

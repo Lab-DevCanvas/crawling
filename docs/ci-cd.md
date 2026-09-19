@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.1 · 최종 갱신: 2026-09-19
+> 버전: 2.2 · 최종 갱신: 2026-09-19
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -147,7 +147,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 인라인 pydantic 모델 / 핸들러 안 응답 모델 생성 / 인라인 `responses=` 문서화 / `raise HTTPException` / 타입 없는 반환·`response_model=` 누락 |
-| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`) |
+| 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`) |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크)가 실재하는지. 검사 범위와 제외 사유(`logs/`, `sdk/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(각 모듈 docstring의 규칙표가 단일 출처) |
 

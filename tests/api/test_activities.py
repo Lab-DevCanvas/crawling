@@ -106,10 +106,9 @@ def test_list_filters_by_period_status(client):
 
 
 def test_list_and_get_do_not_500_on_legacy_documents_missing_opportunity_id(client, fake_db):
-    """`opportunity_id`는 2026-09-04에 추가된 필드라, 그 이전에 저장돼 아직 재수집을 안 거친
-    기존 문서에는 없을 수 있다. 그런 문서가 있어도 GET /activities·GET /activities/{id}가
-    500을 내지 않고 f"{source}:{source_native_id}"로 즉석 계산해 채워 응답해야 한다(서브에이전트
-    검수에서 실제로 재현된 회귀 — logs/opportunity-collector.md 참고)."""
+    """`opportunity_id`는 나중에 생긴 필드라, 저장된 뒤 아직 재수집을 안 거친 문서에는 없을
+    수 있다. 그런 문서가 있어도 GET /activities·GET /activities/{id}가
+    500을 내지 않고 f"{source}:{source_native_id}"로 즉석 계산해 채워 응답해야 한다."""
     legacy_doc = {k: v for k, v in SAMPLE_ACTIVITY.items()}
     legacy_doc.update(
         first_collected_at="2026-08-01T00:00:00Z", last_seen_at="2026-08-01T00:00:00Z"

@@ -9,7 +9,7 @@ education/employment/income/date 6종이고, 그 목록의 유일 진실은 이 
 `EligibilityRule`/`EligibilityRuleGroup`/`EligibilityCondition` docstring 참고. `NOT`은 개별
 조건의 `negate` 플래그로 표현한다.
 
-**알려진 표현력 한계(서브에이전트 검수에서 지적)**: 이 구조는 AND-of-OR(그룹 간 AND, 그룹 내부
+**알려진 표현력 한계**: 이 구조는 AND-of-OR(그룹 간 AND, 그룹 내부
 OR — 논리학의 CNF에 해당)만 표현할 수 있다. "(대학생이면서 학점 3.0 이상) 또는 (일반인이면서
 경력 3년 이상)"처럼 OR로 묶인 두 조건 묶음(DNF, OR-of-AND)이 자격조건에 나오면 이 구조로는
 정확히 표현할 수 없다 — 억지로 CNF로 전개(De Morgan)하면 조건이 중복·왜곡된다. 이런 "이중
@@ -20,7 +20,7 @@ confidence를 낮게 보고하도록 `_TASK_INSTRUCTIONS`가 유도하지만, �
 
 자동 판정이 안 되는 조건(예: "심사위원 재량 판단")은 억지로 규칙화하지 않고 `manual_checks`에
 원문 서술 그대로 남긴다 — 근거 없이 규칙을 지어내는 것보다 "사람이 봐야 한다"고 정직하게
-표시하는 쪽이 seed의 "근거_없는_확정_금지" 원칙에 부합한다.
+표시하는 쪽이 "근거 없는 확정 금지" 원칙에 부합한다(`docs/data-refinement.md` 참고).
 """
 
 from __future__ import annotations
