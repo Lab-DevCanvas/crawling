@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.4 · 최종 갱신: 2026-09-20
+> 버전: 2.5 · 최종 갱신: 2026-09-20
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -190,7 +190,7 @@ dedup_threshold=None) -> RefinementBatchSummary`가 `common_activities`의 문�
 실패(`skipped_parse_error`, REVIEW_REQUIRED 후보), **AI 호출 자체의 실패**
 (`skipped_api_error`, 레이트리밋/네트워크 등 — `extract_structured_fields()`/`classify_category()`가
 `RefinementAIError`를 잡아 이 값으로 변환한다). 수천 건을 순회하는 실제 배치에서 일시적
-수천 건을 순회하는 실제 배치에서 일시적 API 장애 한 번으로 전체가 죽지 않게 하려면 이 네 번째
+API 장애 한 번으로 전체가 죽지 않게 하려면 이 네 번째
 경우를 따로 세어야 한다.
 
 **카테고리 분류의 실패도 구조화 추출과 독립적으로 3종(`category_skipped_no_text`/

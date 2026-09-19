@@ -5,9 +5,10 @@ collector 계층의 공통 HTTP 지점 — 브라우저 헤더와 요청 정책(
 타임아웃을 인라인 리터럴로 박아 두면, 운영에서 "전체 타임아웃을 늘려라" 같은 조정을 코드 수정 없이는
 할 수 없다. 이 모듈이 그 두 가지를 모두 여기로 모은다:
 
-1. **헤더**: `DEFAULT_HEADERS`(정적 HTML 사이트용)와 `CALENDAR_HTML_HEADERS`(채용 달력용). 사이트가
-   User-Agent에 따라 다른 응답을 주므로 UA 문자열 자체는 두 종류를 유지하되, 정의는 이 파일 하나에만
-   둔다. 사이트별로 헤더를 더 얹어야 하면 `{**DEFAULT_HEADERS, "X-Requested-With": ...}`처럼 조합한다.
+1. **헤더**: `DEFAULT_HEADERS`(정적 HTML 사이트용), `CALENDAR_HTML_HEADERS`(채용 달력 HTML용),
+   `CALENDAR_JSON_HEADERS`(채용 달력 JSON용). 사이트가 User-Agent에 따라 다른 응답을 주므로 UA
+   문자열 자체는 두 종류를 유지하되, 정의는 이 파일 하나에만 둔다. 사이트별로 헤더를 더 얹어야
+   하면 `{**DEFAULT_HEADERS, "X-Requested-With": ...}`처럼 조합한다.
 2. **요청 정책**: `request_policy(source)`가 `Settings`에서 소스별 정책을 만들어 준다. 기본값은
    `Settings.collector_http_timeout_seconds` 등 공통 필드이고, 소스별로 값이 다른 경우
    (예: 온통청년은 응답이 느려 타임아웃 30초, 페이지 간 0.5초)만

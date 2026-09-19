@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.11 · 최종 갱신: 2026-09-20
+> 버전: 1.12 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -223,8 +223,9 @@
 
 ## 임포트·단독 실행 규칙
 
-모든 모듈은 `from src.collectors.base import BaseCollector`처럼 **항상 `src.` 접두사가 붙은 절대
-임포트**를 쓴다(상대 임포트 금지). 이 규칙은 ruff의 `TID252`(`ban-relative-imports = "all"`)가
+모든 모듈은 `from src.collectors.base import BaseCollector`처럼 **최상위 패키지 이름부터 적는 절대
+임포트**를 쓴다(상대 임포트 금지). 접두사는 그 모듈이 사는 최상위 패키지를 따른다 — `src.`,
+`scripts.`, `tests.`. 이 규칙은 ruff의 `TID252`(`ban-relative-imports = "all"`)가
 강제한다 — 상대 임포트를 쓰면 `ruff check .`가 실패한다.
 
 collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m src.collectors.<category>.<site>`로
