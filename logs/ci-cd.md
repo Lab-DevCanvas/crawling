@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/ci-cd.md`](../docs/ci-cd.md). 이 파일은 로그다 — 현재 CI/CD 구성과 검사
 > 도구는 대응 문서를 본다.
 
+## 2026-09-20 — v2.8 `deploy-gcp.yml`에 `permissions` 명시
+
+"직전 성공 배포 커밋 조회" 스텝이 `Resource not accessible by integration (HTTP 403)`으로 실패했다.
+이 워크플로만 `permissions` 블록이 없어 저장소 기본 권한(읽기 전용)을 받았는데, 그 스텝이 쓰는
+Actions API는 `actions: read`를 요구한다. 토큰은 자동 발급이라 등록할 비밀값이 없고, 필요한 두
+권한(`contents: read`, `actions: read`)만 명시해 최소 권한을 유지한다.
+
 ## 2026-09-20 — v2.7 lint에 `DTZ`(시간대 없는 날짜·시각 금지) 추가
 
 시간대 없는 `date.today()`/`datetime.now()`를 lint에서 막는다. 개발 PC(KST)와 CI runner·배포

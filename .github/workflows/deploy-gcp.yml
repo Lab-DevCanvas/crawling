@@ -12,6 +12,13 @@ on:
     types: [completed]
     branches: [main]
 
+# `GITHUB_TOKEN`은 GitHub가 실행마다 자동 발급하므로 등록할 비밀값이 없다. 다만 권한 블록을
+# 적지 않으면 저장소 기본 권한(읽기 전용)만 받는데, 아래 "직전 성공 배포 커밋 조회"가 쓰는
+# Actions API는 `actions: read`를 요구해 403으로 실패한다 — 필요한 두 가지만 명시한다.
+permissions:
+  contents: read
+  actions: read
+
 # 겹치는 두 push가 동시에 배포를 시도하면 컨테이너 재시작이 경쟁할 수 있다 — 항상 직렬로.
 concurrency:
   group: deploy-gcp
