@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.3 · 최종 갱신: 2026-09-20
+> 버전: 1.4 · 최종 갱신: 2026-09-20
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -11,10 +11,11 @@
 
 - **컴퓨트 = GCP Compute Engine e2-micro (Always Free 티어).** us-west1/us-central1/us-east1
   리전 중 하나에서 e2-micro 인스턴스 1대는 매달 항상 무료다(과금 없음, 카드는 본인 확인용으로만
-  등록). 실제 11개 소스 전체 크롤링의 피크 메모리(~124MB)는 e2-micro의 1GB RAM에 여유 있게
-  들어간다 — 코드 수정 없이 그대로 올릴 수 있다.
+  등록). RAM 1GB는 이 워크로드에 넉넉하지 않다 — 상한 없이 돌리다 수집이 VM 전체 메모리를 먹고
+  호스트가 멈춘 사고가 실제로 있었다([`../cron/README.md`](../cron/README.md) "사고 이력"). 그래서
+  API 컨테이너와 수집 컨테이너 양쪽에 메모리 상한을 걸고, 수집은 소스마다 컨테이너를 끊어 돌린다.
 - **스케줄링 = 실제 OS cron.** e2-micro는 SSH로 접속 가능한 진짜 리눅스 서버이므로, 서버 자체의
-  crontab에 `scripts/run_collectors.py`를 등록한다 — GitHub Actions나 다른 외부 스케줄러에
+  crontab에 `cron/collect_all.sh`를 등록한다 — GitHub Actions나 다른 외부 스케줄러에
   의존할 필요가 없다(상세 등록 방법은 `cron/README.md`).
 - **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
   (`secrets-and-config.md` "팀 공유 MongoDB" 절).

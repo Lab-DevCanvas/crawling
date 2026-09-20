@@ -1,21 +1,33 @@
 """
-전체 collector 일괄 실행 + MongoDB 적재 — cron이 매일 2회 호출하는 단일 진입점(OS cron으로 스케줄링
+collector 실행 + MongoDB 적재 CLI — cron이 매일 2회 호출하는 단일 진입점(OS cron으로 스케줄링
 확정, cron/README.md 참고).
 
 역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/core/services/collection/crawl_runner.py`에 있다
 (scripts/는 재사용 가능한 로직을 두지 않고 호출만 한다는 원칙 — docs/directory-structure.md
-"폴더별 역할" 표 참고). 이 파일은 저장 구현체(`MongoCrawlStorage`)를 조립해 `run_all()`에 넘기고
-콘솔에 소스별 결과를 출력하는 CLI 래퍼다 — 배치 경로의 조립 지점이다(API 경로의 조립 지점은
+"폴더별 역할" 표 참고). 이 파일은 저장 구현체(`MongoCrawlStorage`)를 조립해 `run_all()`/`run_source()`에
+넘기고 콘솔에 결과를 출력하는 CLI 래퍼다 — 배치 경로의 조립 지점이다(API 경로의 조립 지점은
 `src/api/deps.py`).
 `src/api/routers/crawl_jobs.py`(수동 크롤링 트리거 API)도 같은 `crawl_runner`를 호출해 cron과 API가
 "collector를 어떻게 실행/저장하는지"에 대해 항상 같은 동작을 보장한다.
 
 실행법:
     cd <저장소 루트>
-    python scripts/run_collectors.py
+    python scripts/run_collectors.py             # 전체 소스를 한 프로세스에서 순차 실행
+    python scripts/run_collectors.py <source>    # 소스 하나만 실행
+    python scripts/run_collectors.py --list      # 실행 가능한 소스 이름만 한 줄에 하나씩 출력
 
     설정값은 저장소 루트의 .env에서 읽는다(.env.example 참고). 배포 서버의 cron은 컨테이너
     환경변수로 주입된 값을 쓴다 — docs/secrets-and-config.md.
+
+소스 하나만 받는 형태가 있는 이유: 배포 서버(e2-micro, RAM 1GB)의 cron은 전체를 한 프로세스에서
+돌리지 않고 `cron/collect_all.sh`가 소스마다 **별도 컨테이너**를 띄워 순차 실행한다. 한 소스가
+쓴 메모리가 프로세스에 남아 다음 소스로 누적되는 것을 막기 위함이다 — 근거와 사고 이력은
+cron/README.md 참고. `--list`는 그 루프가 소스 목록을 얻는 통로이고, 목록의 단일 출처는 여전히
+`build_collectors()`다(셸 스크립트에 소스 이름을 적어두지 않는다).
+
+종료 코드: 실패한 소스가 하나라도 있으면 1, 없으면 0. 등록되지 않은 소스 이름을 넘기면 2.
+운영자가 비활성화(`SourceConfig.enabled=False`)한 소스는 실패가 아니므로 0이다 — cron 로그에서
+"꺼둔 소스"와 "깨진 소스"가 구분돼야 하기 때문이다.
 
 cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 KST
 12:00/18:00에 실행한다.
@@ -25,8 +37,9 @@ cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서�
 "오늘자 데이터만" 재수집해도 내용이 같으면 중복 저장되지 않는다(DB 유니크 인덱스로 이중 방어 —
 docs/mongodb-schema.md "중복 방지 키" 참고).
 
-실패 처리: 한 collector가 실패해도(예: bokjiro 429) 나머지 collector는 계속 실행한다 — 전체가 한 소스
-실패로 멈추면 안 되기 때문. 실패한 소스는 콘솔에 요약으로 남긴다.
+실패 처리: 전체 실행에서는 한 collector가 실패해도(예: bokjiro 429) 나머지 collector는 계속
+실행한다 — 전체가 한 소스 실패로 멈추면 안 되기 때문. 실패한 소스는 콘솔에 요약으로 남긴다.
+소스 하나만 실행할 때는 그 소스의 실패가 곧 이 프로세스의 실패다.
 """
 
 import sys
@@ -39,15 +52,55 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(CRAWLING_ROOT / ".env")
 
-from src.core.services.collection.crawl_runner import run_all  # noqa: E402
+from src.core.services.collection.crawl_runner import (  # noqa: E402
+    build_collectors,
+    run_all,
+    run_source,
+)
 from src.infra.crawl_storage import MongoCrawlStorage  # noqa: E402
 from src.infra.db import ensure_indexes, get_db  # noqa: E402
+from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError  # noqa: E402
+
+USAGE = "사용법: python scripts/run_collectors.py [<source> | --list]"
 
 
-def main() -> None:
+def _print_sources() -> int:
+    """실행 가능한 소스 이름을 한 줄에 하나씩 출력한다(cron/collect_all.sh의 루프 입력).
+
+    DB에 연결하지 않는다 — 목록만 필요한 호출에서 MongoDB가 없다는 이유로 실패하면 안 된다.
+    """
+    for source in build_collectors():
+        print(source)
+    return 0
+
+
+def _run_one(source: str) -> int:
     db = get_db()
     ensure_indexes()
+    try:
+        result = run_source(MongoCrawlStorage(db), source)
+    except UnknownSourceError:
+        print(f"[run_collectors] 등록되지 않은 소스: {source}", file=sys.stderr)
+        print(f"[run_collectors] {USAGE} — 이름 목록은 --list", file=sys.stderr)
+        return 2
+    except SourceDisabledError:
+        # 운영자가 의도적으로 끈 상태다 — 고장이 아니므로 성공으로 끝낸다.
+        print(f"[run_collectors] {source}: 운영자가 비활성화해 건너뜀")
+        return 0
+    except Exception as e:  # noqa: BLE001 — cron 로그에 사유를 남기고 종료 코드로만 알린다
+        print(f"[run_collectors] {source} 실패(전체 재시도 소진): {e}", file=sys.stderr)
+        return 1
 
+    print(
+        f"[run_collectors] {source}: raw {result['raw_count']}건, "
+        f"common {result['common_count']}건 적재 완료"
+    )
+    return 0
+
+
+def _run_all() -> int:
+    db = get_db()
+    ensure_indexes()
     summary = run_all(MongoCrawlStorage(db))
 
     for source, result in summary["results"].items():
@@ -66,13 +119,30 @@ def main() -> None:
         for source, error in failures.items():
             print(f"[run_collectors] {source} 실패(전체 재시도 소진): {error}")
         print(f"[run_collectors] 실패한 소스: {', '.join(failures)}")
-    else:
-        print(
-            "[run_collectors] 전체 소스 성공(비활성화된 소스 제외)"
-            if skipped
-            else "[run_collectors] 전체 소스 성공"
-        )
+        return 1
+
+    print(
+        "[run_collectors] 전체 소스 성공(비활성화된 소스 제외)"
+        if skipped
+        else "[run_collectors] 전체 소스 성공"
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) > 1:
+        print(f"[run_collectors] 인자가 너무 많다. {USAGE}", file=sys.stderr)
+        return 2
+    if not args:
+        return _run_all()
+    if args[0] == "--list":
+        return _print_sources()
+    if args[0].startswith("-"):
+        print(f"[run_collectors] 알 수 없는 옵션: {args[0]}. {USAGE}", file=sys.stderr)
+        return 2
+    return _run_one(args[0])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

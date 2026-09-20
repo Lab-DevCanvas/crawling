@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.12 · 최종 갱신: 2026-09-20
+> 버전: 1.13 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -166,6 +166,7 @@
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
 ├── cron/                           # 배포 서버 OS cron 스케줄링(확정, cron/README.md 참고)
 │   ├── README.md
+│   ├── collect_all.sh              # cron이 부르는 수집 루프 — 소스마다 메모리 상한 건 별도 컨테이너를 순차 실행
 │   └── crontab.example
 ├── tests/
 │   ├── conftest.py                 # 공용 fixture(mongomock, TestClient)
@@ -198,7 +199,7 @@
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)) | 손으로 쓴 클라이언트 로직(생성물이라 덮어써짐) |
-| `cron/` | 배포 서버 OS cron 스케줄 정의([`../cron/README.md`](../cron/README.md)) | 실행 로직(그건 `scripts/run_collectors.py`) |
+| `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)) | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 | `.claude/` | 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 — 이 저장소가 만드는 제품이 아니므로 이 문서 세트의 규칙(문서 헤더, 이력 로그, 자동 검사)이 적용되지 않는다([`ci-cd.md`](./ci-cd.md) "검사 범위") | 제품 코드·문서·설정(그건 위 폴더들) |

@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.7 · 최종 갱신: 2026-09-20
+> 버전: 2.8 · 최종 갱신: 2026-09-20
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -160,17 +160,26 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 ### 3-1. cron 정기 수집이 실제로 도는 순서
 
 스케줄은 `cron/crontab.example`이 단일 출처다(등록 방법과 타임존 근거는 [`cron/README.md`](../cron/README.md)).
-등록된 한 줄이 배포 서버에서 하는 일은 "이미 떠 있는 API 컨테이너 안에서
-`python scripts/run_collectors.py`를 실행하고 그 표준출력/표준에러를 VM 홈 디렉터리의 로그 파일에
-덧붙이는 것"이 전부다. 실행되면 아래 순서로 진행된다.
+등록된 한 줄이 배포 서버에서 하는 일은 "`cron/collect_all.sh`를 실행하고 그 표준출력/표준에러를
+VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행되면 아래 순서로 진행된다.
 
-1. `scripts/run_collectors.py`가 `.env`를 로드하고 `get_db()` → `ensure_indexes()`로 인덱스를
-   보장한 뒤 `MongoCrawlStorage(db)`를 만들어 `run_all(storage)`에 넘긴다.
-2. `run_all()`이 `build_collectors()`가 돌려준 소스 순서대로 **순차** 실행한다(동시 실행 없음 —
-   상대 사이트에 동시 부하를 주지 않고, e2-micro 1GB RAM 안에서 돌기 위해서다).
-3. 소스마다: 활성화 확인 → `collector.run(mode="today")`(=`fetch_today()` + 재시도) →
-   `store_collector_result()`로 raw·common 적재.
-4. 끝나면 소스별 적재 건수, 비활성화로 건너뛴 소스, 실패한 소스를 콘솔에 출력한다.
+1. `cron/collect_all.sh`가 `run_collectors.py --list`로 실행 대상 소스 목록을 얻는다(목록의 단일
+   출처는 `build_collectors()`다 — 셸 스크립트에 소스 이름을 적어두지 않는다).
+2. 소스마다 **별도 컨테이너**를 띄워 `python scripts/run_collectors.py <source>`를 실행한다.
+   컨테이너는 메모리 상한이 걸린 채 뜨고 소스가 끝나면 사라진다. 소스끼리 **순차** 실행이며
+   동시 실행은 없다 — 상대 사이트에 동시 부하를 주지 않고, e2-micro 1GB RAM 안에서 돌기
+   위해서다. 프로세스를 소스마다 끊는 이유는 [`cron/README.md`](../cron/README.md)
+   "왜 소스마다 별도 컨테이너인가"가 소유한다.
+3. 각 컨테이너 안에서 `scripts/run_collectors.py`가 `.env`를 로드하고 `get_db()` →
+   `ensure_indexes()`로 인덱스를 보장한 뒤 `MongoCrawlStorage(db)`를 만들어 `run_source()`에
+   넘긴다. 활성화 확인 → `collector.run(mode="today")`(=`fetch_today()` + 재시도) →
+   `store_collector_result()`로 raw·common 적재 순이다.
+4. 소스마다 적재 건수(또는 실패 사유)를 콘솔에 출력하고, 마지막에 루프가 실패한 소스를 모아
+   한 줄로 요약한다.
+
+`python scripts/run_collectors.py`를 인자 없이 부르면 예전처럼 전체 소스를 **한 프로세스에서**
+순차 실행한다(`run_all()`). 개발 중 한 번에 돌려보는 용도로 남아 있는 형태이고, 배포 서버의
+정기 수집 경로는 위의 소스별 컨테이너다.
 
 **실패하면 어떻게 되는가**는 세 층으로 나뉜다.
 
@@ -178,10 +187,13 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {"linkareer": _linkareer
 |---|---|---|
 | HTTP 요청 1건 | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
 | 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
-| 소스 하나 | `run_all()` | 위 예외를 소스 단위로 흡수해 `failures[source]`에 담고 **다음 소스로 넘어간다** — 한 소스 실패가 나머지 수집을 막지 않는다 |
+| 소스 하나 | `cron/collect_all.sh`의 루프(전체 실행 시에는 `run_all()`) | 그 소스의 컨테이너가 0이 아닌 코드로 끝나면 실패로 기록하고 **다음 소스로 넘어간다** — 한 소스 실패가 나머지 수집을 막지 않는다 |
+| VM 전체 | 메모리 상한(`--memory`) | 수집이 상한을 넘으면 커널이 그 컨테이너만 종료한다(종료 코드 137). API 컨테이너와 호스트는 영향을 받지 않는다 — [`cron/README.md`](../cron/README.md) "사고 이력" |
 
-`scripts/run_collectors.py`는 실패가 있어도 종료 코드 0으로 끝난다 — 실패는 로그 출력으로만
-드러난다. cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 소스를 다시 수집하고,
+`scripts/run_collectors.py`는 실패한 소스가 있으면 종료 코드 1로 끝나고(등록되지 않은 소스 이름을
+받으면 2), `cron/collect_all.sh`도 실패가 하나라도 있으면 1로 끝난다 — cron 로그에서 성공 실행과
+실패 실행이 종료 코드로 구분된다. 운영자가 비활성화한 소스는 고장이 아니므로 실패로 세지 않는다.
+cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 소스를 다시 수집하고,
 그 사이 즉시 다시 돌리고 싶으면 §7의 `/crawl-jobs`를 쓴다). 배포된 서버가 실제로 수집을 하고
 있는지는 별도로 `.github/workflows/server-verify.yml`이 매일 확인한다([`ci-cd.md`](./ci-cd.md)).
 

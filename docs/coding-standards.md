@@ -176,8 +176,8 @@ re-export나 패키지 설명을 담게 되면 그 패키지의 서식(A 또는 
 from datetime import datetime
 from src.collectors.constants import KST
 
-today = datetime.now(KST).date()   # O
-today = date.today()               # X — 실행 환경의 로컬 시간대를 따른다
+today = datetime.now(KST).date()  # O
+today = date.today()  # X — 실행 환경의 로컬 시간대를 따른다
 ```
 
 `date.today()`/`datetime.now()`는 프로세스가 도는 기계의 시간대를 쓴다. 개발 PC(KST)에서는

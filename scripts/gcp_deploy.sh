@@ -29,6 +29,14 @@ CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
 TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 
+# API 컨테이너 메모리 상한. VM(e2-micro)의 총 RAM은 1GB이고 호스트(Debian + dockerd)가 약 250MB를
+# 쓴다. 남는 약 750MB를 API(상시)와 수집(하루 2회, cron/collect_all.sh에서 400MB 상한)이 나눠
+# 쓰도록 API에 300MB를 준다. 상한을 거는 목적은 "컨테이너를 죽이는 것"이 아니라 **호스트가 죽지
+# 않게** 하는 것이다 — 상한이 없으면 컨테이너 하나가 VM 전체 메모리를 먹고 dockerd까지 멈춰
+# SSH조차 받지 않는 상태가 된다(2026-09-19 실제 사고, cron/README.md "사고 이력" 참고).
+# 상한 안에서 죽으면 아래 `--restart unless-stopped`가 컨테이너를 되살린다.
+API_MEMORY_LIMIT="${API_MEMORY_LIMIT:-300m}"
+
 : "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (운영 담당자에게 받은 Atlas 접속 문자열)}"
 
 echo "[1/6] gcloud 프로젝트 설정 확인"
@@ -93,9 +101,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo docker build -t $IMAGE_NAME .
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
+    --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
     -p 8000:8000 --env-file .env $IMAGE_NAME
-  ( crontab -l 2>/dev/null | grep -v run_collectors.py || true ; \
-    echo \"0 3,9 * * * sudo docker exec $CONTAINER_NAME python scripts/run_collectors.py >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
+  # 수집은 API 컨테이너 안에서(docker exec) 돌리지 않는다 — 소스마다 별도 컨테이너를 띄우는
+  # cron/collect_all.sh를 부른다(근거는 그 파일과 cron/README.md). 예전 docker exec 방식으로
+  # 등록돼 있던 줄도 함께 지운다.
+  ( crontab -l 2>/dev/null | grep -v -e run_collectors.py -e collect_all.sh || true ; \
+    echo \"0 3,9 * * * cd /home/\$(whoami)/crawling && sudo bash cron/collect_all.sh >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
   ) | crontab -
 "
 

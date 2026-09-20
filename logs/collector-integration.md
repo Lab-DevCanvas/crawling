@@ -3,6 +3,13 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-09-20 — v2.8 §3-1 cron 실행 순서를 소스별 컨테이너 방식으로 갱신
+
+cron이 부르는 대상이 `docker exec ... run_collectors.py`에서 `cron/collect_all.sh`로 바뀌어
+실행 순서 서술을 실제 동작에 맞췄다. 실패 층위 표에 "VM 전체 / 메모리 상한" 행을 더했고,
+종료 코드 서술도 고쳤다 — 예전에는 실패가 있어도 0으로 끝났지만 이제 실패 시 1(등록되지 않은
+소스 이름은 2)이다. cron 로그에서 성공 실행과 실패 실행이 구분돼야 하기 때문이다.
+
 ## 2026-09-20 — v2.7 코드젠 누락을 잡는 테스트 목록 보강
 
 §5 8단계가 `docs/api-reference.md` 재생성을 빠뜨렸을 때 `tests/unit/test_openapi_spec.py`가
