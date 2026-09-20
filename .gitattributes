@@ -1,0 +1,10 @@
+# 줄바꿈 규칙 — 배포 서버(리눅스)에서 실행되는 파일이 CRLF로 커밋되는 것을 막는다.
+#
+# 셸 스크립트에 CRLF가 섞이면 리눅스에서 shebang 줄이 `/usr/bin/env bash\r`로 읽혀
+# "bad interpreter" 오류로 실행 자체가 실패한다. Windows에서 작업하는 경우 git의
+# core.autocrlf 설정에 따라 작업본이 CRLF가 되는데, 그 설정은 사람마다 다르므로
+# 저장소가 직접 못 박는다 — 설정에 기대지 않고 커밋되는 내용을 항상 LF로 고정한다.
+*.sh text eol=lf
+
+# cron 파일도 리눅스가 읽는다. crontab은 CRLF가 있으면 명령 끝에 \r이 붙어 조용히 실패한다.
+crontab.example text eol=lf
