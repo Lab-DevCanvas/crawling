@@ -10,8 +10,9 @@ crawl_saramin()/crawl_jobkorea() 내부의 실제 HTTP 파싱 로직은 여기�
 `python -m src.collectors.job.<site>`로 직접 실행해 수동 검증하는 기존 방식을 유지 — docs/testing.md 원칙).
 """
 
-from datetime import date
+from datetime import datetime
 
+from src.collectors.constants import KST
 from src.collectors.job.jobkorea import JobkoreaCollector
 from src.collectors.job.jobkorea import collector as jobkorea_collector
 from src.collectors.job.jobkorea import parser as jobkorea_parser
@@ -97,7 +98,10 @@ def test_saramin_collector_run_saves_via_base_collector(monkeypatch, tmp_path):
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
     items = collector.run(mode="today")
     assert items == [{"source": "saramin", "title": "t"}]
-    assert (tmp_path / "res" / "saramin" / f"results_{date.today()}.json").exists()
+    # 저장 파일명의 날짜는 KST 기준이다(src/collectors/base.py의 run()). 실행 환경의 로컬
+    # 시간대(CI는 UTC)로 계산하면 KST와 날짜가 갈리는 시간대에 테스트가 실패한다.
+    saved_date = datetime.now(KST).date()
+    assert (tmp_path / "res" / "saramin" / f"results_{saved_date}.json").exists()
 
 
 def test_jobkorea_collector_source_and_fetch(monkeypatch):

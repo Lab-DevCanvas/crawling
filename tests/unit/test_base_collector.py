@@ -6,8 +6,17 @@ src/collectors/base.py(BaseCollector)의 재시도/저장 계약 최소 테스�
 """
 
 import json
+from datetime import datetime
 
 from src.collectors.base import BaseCollector
+from src.collectors.constants import KST
+
+
+def _saved_date():
+    """save()가 파일명에 쓰는 날짜. run()이 KST로 계산하므로(src/collectors/base.py) 테스트도
+    같은 기준을 써야 한다 — 실행 환경의 로컬 시간대(CI는 UTC)로 계산하면 KST와 날짜가 갈리는
+    시간대(UTC 15:00~24:00)에만 실패하는 테스트가 된다."""
+    return datetime.now(KST).date()
 
 
 class _FlakyCollector(BaseCollector):
@@ -38,7 +47,7 @@ def test_run_retries_then_succeeds(tmp_path, monkeypatch):
 
     # 기본값(COLLECTOR_SAVE_LOCAL_JSON 미설정)으로는 로컬 JSON을 남기지 않는다 — MongoDB 저장과
     # 별개로 컨테이너 디스크에 원본을 중복 적재하지 않기 위한 설계(src/collectors/base.py 참고).
-    saved_file = tmp_path / "res" / f"results_{__import__('datetime').date.today()}.json"
+    saved_file = tmp_path / "res" / f"results_{_saved_date()}.json"
     assert not saved_file.exists()
 
 
@@ -51,7 +60,7 @@ def test_run_saves_local_json_when_opted_in(tmp_path, monkeypatch):
     items = collector.run(mode="today")
 
     assert items == [{"id": 1}]
-    saved_file = tmp_path / "res" / f"results_{__import__('datetime').date.today()}.json"
+    saved_file = tmp_path / "res" / f"results_{_saved_date()}.json"
     assert saved_file.exists()
     saved = json.loads(saved_file.read_text(encoding="utf-8"))
     assert saved["count"] == 1

@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.6 · 최종 갱신: 2026-09-20
+> 버전: 2.7 · 최종 갱신: 2026-09-20
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -23,7 +23,7 @@
 
 | 스텝 | 명령 | 잡는 것 |
 |---|---|---|
-| lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트 |
+| lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
 | 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/ scripts/` | 타입이 붙은 코드끼리의 실제 불일치 |
@@ -184,6 +184,12 @@ python scripts/check_env_access.py                           # 환경변수 직�
 
 상대 임포트 금지는 별도 스크립트가 아니라 ruff `TID252`(`pyproject.toml`의
 `[tool.ruff.lint.flake8-tidy-imports] ban-relative-imports = "all"`)가 lint 스텝에서 강제한다.
+
+시간대 없는 `date.today()`/`datetime.now()` 금지도 마찬가지로 별도 스크립트가 아니라 ruff
+`DTZ`(`pyproject.toml`의 `[tool.ruff.lint] select`)가 강제한다 — 규칙 본문은
+[`coding-standards.md` §8-1](./coding-standards.md)에 있다. CI runner와 배포 서버는 UTC로 돌고
+개발 PC는 KST라, 이 규칙이 없으면 로컬에서만 통과하고 CI에서 하루 중 특정 시간대에만 깨지는
+코드가 들어온다.
 
 각 규칙에는 통과 케이스와 위반 픽스처 테스트가 `tests/unit/test_check_router_schema_separation.py`,
 `tests/unit/test_external_refs.py`, `tests/unit/test_repo_paths.py`,
