@@ -415,6 +415,18 @@
             "description": "정제 결과가 마지막으로 계산된 시각(UTC)",
             "title": "Refined At"
           },
+          "refined_by_pipeline_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "이 문서를 마지막으로 정제했을 때의 처리 파이프라인 버전. null이면 아직 정제되지 않았거나 이 필드가 생기기 전에 정제된 문서다. 수집마다 갱신되는 processing_version과 다른 축이다.",
+            "title": "Refined By Pipeline Version"
+          },
           "refined_from_content_hash": {
             "anyOf": [
               {
