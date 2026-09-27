@@ -52,6 +52,7 @@ from src.core.services.refinement.eligibility import structure_eligibility
 from src.core.services.refinement.quality_gate import PUBLISHED, evaluate_quality
 from src.core.services.refinement.structured_extraction import extract_structured_fields
 from src.core.services.refinement.versioning import build_signature, should_skip_refinement
+from src.core.types.persistence.schema_versions import CURRENT_PROCESSING_VERSION
 from src.shared.config import get_settings
 
 # 현재 규모(약 1,200건, 2026-09 기준)에서는 페이지네이션 없이 한 번에 전부 처리해도 문제없다 —
@@ -103,12 +104,17 @@ def run_refinement_batch(
     sources: list[str] | None = None,
     client: RefinementAIClient | None = None,
     dedup_threshold: float | None = None,
+    force: bool = False,
 ) -> RefinementBatchSummary:
     """공통 활동 문서 전체(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw 문서를 찾아
     구조화 추출·정규화·카테고리 분류·자격조건 구조화를 적용한 뒤, 마지막으로 교차 출처 중복
     제거를 돌린다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를 공유한다(테스트에서 모킹
     주입, 운영에서는 AI API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
-    `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다."""
+    `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다.
+
+    `force=True`면 스킵 판정을 통째로 건너뛰고 대상 문서를 전부 다시 정제한다 — 원문도 파이프라인
+    버전도 그대로인데 결과만 다시 만들고 싶을 때(예: AI 응답이 부실해 다시 뽑고 싶을 때) 쓰는
+    운영자 통로다. 정제 단계가 전부 AI 호출이라 건당 비용이 들므로 기본값은 꺼짐이다."""
     # include_unpublished=True — 이 배치 자신이 이미 REVIEW_REQUIRED로 표시한 문서도 다시
     # 정제 대상에 포함해야 한다(위 모듈 docstring "품질 게이트" 절 참고).
     activities, _ = activity_repo.find_many_typed(
@@ -129,9 +135,11 @@ def run_refinement_batch(
             continue
 
         raw_content_hash = raw_doc.get("content_hash")
-        if should_skip_refinement(
+        if not force and should_skip_refinement(
             refined_from_content_hash=activity.refined_from_content_hash,
             current_content_hash=raw_content_hash,
+            refined_by_pipeline_version=activity.refined_by_pipeline_version,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
         ):
             summary.skipped_unchanged.append(activity.opportunity_id)
             continue
@@ -289,13 +297,20 @@ def run_refinement_batch(
         # 버전에 남아야 하기 때문이다.
         if not had_retryable_failure:
             activity_repo.apply_refinement_version(
-                activity.opportunity_id, content_hash=raw_content_hash, version=new_version
+                activity.opportunity_id,
+                content_hash=raw_content_hash,
+                version=new_version,
+                pipeline_version=CURRENT_PROCESSING_VERSION,
             )
         elif new_version != activity.refinement_version:
+            # 일시적 실패가 있었으면 파이프라인 버전도 갱신하지 않는다 — 갱신해버리면 "현재
+            # 파이프라인으로 정제 완료"로 기록돼, 해시까지 같아지는 순간 실패한 문서가 스킵
+            # 대상이 된다. 해시를 그대로 두는 것과 같은 이유다.
             activity_repo.apply_refinement_version(
                 activity.opportunity_id,
                 content_hash=activity.refined_from_content_hash,
                 version=new_version,
+                pipeline_version=activity.refined_by_pipeline_version,
             )
 
     # 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.

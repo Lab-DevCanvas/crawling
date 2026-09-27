@@ -11,23 +11,58 @@ from src.core.types.persistence.common_activity import (
     EligibilityRuleGroup,
     OrganizationInfo,
 )
+from src.core.types.persistence.schema_versions import CURRENT_PROCESSING_VERSION
 
 # ── should_skip_refinement ───────────────────────────────────────────────
 
 
-def test_same_hash_means_skip():
+def test_same_hash_and_same_pipeline_version_means_skip():
     assert (
         should_skip_refinement(
-            refined_from_content_hash="sha256:abc", current_content_hash="sha256:abc"
+            refined_from_content_hash="sha256:abc",
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
         )
         is True
+    )
+
+
+def test_same_hash_but_older_pipeline_version_does_not_skip():
+    """정제 로직이 바뀌면(파이프라인 버전이 오르면) 원문이 그대로여도 다시 정제해야 한다 —
+    이 한 줄이 "새 정제 필드가 기존 문서에 영원히 안 채워진다"를 막는다."""
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash="sha256:abc",
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION - 1,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is False
+    )
+
+
+def test_unknown_pipeline_version_does_not_skip():
+    """이 필드가 생기기 전에 정제된 문서는 어느 파이프라인으로 정제됐는지 알 수 없다 —
+    "모르면 하던 대로"가 아니라 "모르면 다시 한다"가 안전한 쪽이다(빠뜨리는 것보다 낫다)."""
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash="sha256:abc",
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=None,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is False
     )
 
 
 def test_different_hash_means_do_not_skip():
     assert (
         should_skip_refinement(
-            refined_from_content_hash="sha256:abc", current_content_hash="sha256:xyz"
+            refined_from_content_hash="sha256:abc",
+            current_content_hash="sha256:xyz",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
         )
         is False
     )
@@ -36,7 +71,12 @@ def test_different_hash_means_do_not_skip():
 def test_no_previous_hash_means_do_not_skip():
     """최초 정제(아직 refined_from_content_hash가 없음)는 항상 시도해야 한다."""
     assert (
-        should_skip_refinement(refined_from_content_hash=None, current_content_hash="sha256:abc")
+        should_skip_refinement(
+            refined_from_content_hash=None,
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
         is False
     )
 
@@ -45,7 +85,12 @@ def test_raw_without_content_hash_means_do_not_skip():
     """raw 문서에 content_hash 자체가 없는 극단적 경우(방어적 기본값)도 항상 시도한다 —
     "모르면 하던 대로"가 안전하다."""
     assert (
-        should_skip_refinement(refined_from_content_hash="sha256:abc", current_content_hash=None)
+        should_skip_refinement(
+            refined_from_content_hash="sha256:abc",
+            current_content_hash=None,
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
         is False
     )
 

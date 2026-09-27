@@ -27,35 +27,40 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+# 저장 기술 드라이버 — "이 계층은 저장 기술을 모른다"는 규칙이 가리키는 대상의 단일 출처.
+# 새 저장소를 도입하면 그 드라이버 이름을 **여기에만** 더한다(규칙 항목마다 되풀이 적지 않는다).
+# 관계형 저장소를 함께 쓰기로 했으므로(docs/schema-redesign-plan.md) 그 드라이버도 여기 있다 —
+# 구조화 데이터를 관계형 저장소에 두더라도 도메인 계층이 그 사실을 알아서는 안 된다.
+STORAGE_DRIVERS: tuple[str, ...] = ("pymongo", "bson", "sqlalchemy", "psycopg", "alembic")
+
 # (대상 경로, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
 # 대상 경로는 디렉터리(그 아래 전체) 또는 파일 하나다.
 LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "src/api/routers",
-        ("pymongo", "bson", "src.infra"),
+        (*STORAGE_DRIVERS, "src.infra"),
         "라우터는 HTTP 계약만 다룬다 — 저장소 구현을 알면 안 된다",
     ),
     (
         "src/api/services",
-        ("pymongo", "bson", "fastapi", "src.api.routers"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api.routers"),
         "서비스는 src/core/ports/의 추상 인터페이스에만 의존한다",
     ),
     (
         "src/api/presenters",
-        ("fastapi", "pymongo", "bson", "src.api.routers", "src.api.services", "src.infra"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api.routers", "src.api.services", "src.infra"),
         "presenter는 문서(dict)를 응답 스키마로 바꾸는 순수 함수다 — 전달 방식도 조회도 모른다",
     ),
     (
         "src/api/schemas",
-        ("pymongo", "bson", "src.infra", "src.api.routers", "src.api.services"),
+        (*STORAGE_DRIVERS, "src.infra", "src.api.routers", "src.api.services"),
         "요청/응답 모델은 DB 저장 형식과 별개로 정의한다",
     ),
     (
         # `fastapi`는 금지하지 않는다 — 문서화 상수의 키가 `fastapi.status`의 상태코드 상수다.
         "src/api/responses",
         (
-            "pymongo",
-            "bson",
+            *STORAGE_DRIVERS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -68,8 +73,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         # `fastapi`는 금지하지 않는다 — 별칭의 알맹이가 `fastapi.Query(...)`다.
         "src/api/params",
         (
-            "pymongo",
-            "bson",
+            *STORAGE_DRIVERS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -81,8 +85,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "src/api/errors",
         (
-            "pymongo",
-            "bson",
+            *STORAGE_DRIVERS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -95,8 +98,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "src/api/middleware",
         (
-            "pymongo",
-            "bson",
+            *STORAGE_DRIVERS,
             "src.infra",
             "src.api",
             "src.core",
@@ -108,8 +110,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/logging_setup.py",
         (
             "fastapi",
-            "pymongo",
-            "bson",
+            *STORAGE_DRIVERS,
             "src.infra",
             "src.api",
             "src.core",
@@ -119,7 +120,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/core",
-        ("fastapi", "pymongo", "bson", "src.api", "src.infra"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.infra"),
         "도메인 계층은 전달 방식(HTTP)과 저장 기술을 모른다",
     ),
     (
@@ -129,12 +130,12 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/collectors",
-        ("fastapi", "pymongo", "bson", "src.api", "src.infra"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.infra"),
         "수집기는 순수 수집·파싱만 하고 저장은 호출자가 한다",
     ),
     (
         "src/shared",
-        ("fastapi", "pymongo", "bson", "src.api", "src.core", "src.infra", "src.collectors"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.core", "src.infra", "src.collectors"),
         "shared는 전 계층이 함께 쓰는 바닥이라 다른 계층을 하나도 모른다",
     ),
 )

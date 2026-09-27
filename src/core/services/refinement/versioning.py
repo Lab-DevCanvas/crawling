@@ -5,7 +5,10 @@
 
 두 가지 독립된 판단을 담당한다:
 1. `should_skip_refinement()`: raw `content_hash`(`RawRepository._content_hash()`)가 마지막
-   정제 시점과 같으면 구조화 추출/카테고리 분류/자격 구조화 전부를 건너뛴다.
+   정제 시점과 같고 **그때의 처리 파이프라인 버전도 지금과 같으면** 구조화 추출/카테고리 분류/
+   자격 구조화 전부를 건너뛴다. 파이프라인 버전을 함께 보는 이유: 원문이 그대로여도 정제 로직이
+   바뀌었으면(예: 정제 결과에 새 필드가 생겼으면) 다시 돌려야 한다 — 원문 해시만 보면 이미 정제된
+   문서는 영원히 건너뛰어져 새 필드가 **절대** 채워지지 않는다.
 2. `build_signature()`: "실제 값"만 비교하는 서명을 만든다 — evidence 문구나 confidence 숫자
    같은 부수 정보는 제외한다. 두 시점의 서명이 다를 때만 `refinement_version`을 올린다
    ("의미 있는 변경만 새 버전으로").
@@ -29,13 +32,33 @@ from src.core.types.persistence.common_activity import (
 
 
 def should_skip_refinement(
-    *, refined_from_content_hash: str | None, current_content_hash: str | None
+    *,
+    refined_from_content_hash: str | None,
+    current_content_hash: str | None,
+    refined_by_pipeline_version: int | None,
+    current_pipeline_version: int,
 ) -> bool:
-    """둘 다 값이 있고 같으면(raw가 마지막 정제 이후 안 바뀌었으면) 건너뛴다. 어느 한쪽이라도
-    `None`이면(최초 정제거나, raw에 아직 content_hash가 없는 경우) 항상 정제를 시도한다 —
-    "모르면 하던 대로"가 안전한 기본값이다(`SourceConfigRepository.is_enabled()`가 미등록
-    소스에 `True`를 돌려주는 것과 같은 "모르면 안전한 쪽" 원칙)."""
+    """원문과 파이프라인 **둘 다** 그대로일 때만 건너뛴다.
+
+    - 원문 해시 어느 한쪽이라도 `None`이면(최초 정제거나, raw에 아직 content_hash가 없는 경우)
+      항상 정제를 시도한다 — "모르면 하던 대로"가 안전한 기본값이다
+      (`SourceConfigRepository.is_enabled()`가 미등록 소스에 `True`를 돌려주는 것과 같은
+      "모르면 안전한 쪽" 원칙).
+    - `refined_by_pipeline_version`이 `None`이면 이 필드가 생기기 전에 정제된 문서다 — 그때의
+      파이프라인 버전을 알 수 없으므로 같은 원칙으로 정제를 시도한다.
+    - 두 버전이 다르면 원문이 그대로여도 정제한다. 이 한 줄이 "정제 로직을 바꿨는데 기존 문서에는
+      새 필드가 안 채워진다"를 구조적으로 막는다 — 로직을 바꾼 사람은
+      `CURRENT_PROCESSING_VERSION`을 올리기만 하면 된다.
+
+    현재 파이프라인 버전을 **인자로 받는다**(모듈 상수를 직접 읽지 않는다). 기본 인자로 두면 그
+    값이 import 시점에 한 번 평가돼, 상수를 올려도 이 함수는 옛 값을 계속 쓴다 — 단일 출처가
+    조용히 끊기는 형태다. 값의 출처는 호출부(`refinement_runner`)가 갖는다.
+    """
     if refined_from_content_hash is None or current_content_hash is None:
+        return False
+    if refined_by_pipeline_version is None:
+        return False
+    if refined_by_pipeline_version != current_pipeline_version:
         return False
     return refined_from_content_hash == current_content_hash
 

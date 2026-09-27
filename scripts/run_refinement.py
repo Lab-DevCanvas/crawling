@@ -6,9 +6,14 @@
 
 실행법:
     cd <저장소 루트>
-    python scripts/run_refinement.py [source1 source2 ...]
+    python scripts/run_refinement.py [--force] [source1 source2 ...]
 
-인자 없이 실행하면 `common_activities` 전체를 대상으로 한다. `ANTHROPIC_API_KEY`가 저장소 루트의
+인자 없이 실행하면 `common_activities` 전체를 대상으로 한다.
+
+`--force`는 스킵 판정을 건너뛰고 대상 문서를 전부 다시 정제한다. 평상시엔 필요 없다 — 원문이
+바뀌거나 처리 파이프라인 버전(`CURRENT_PROCESSING_VERSION`)이 오르면 스킵 판정이 알아서 다시
+돌린다. 원문도 파이프라인도 그대로인데 결과만 다시 만들고 싶을 때(예: AI 응답이 부실했을 때)만
+쓴다. 모든 정제 단계가 AI 호출이라 건당 비용이 드는 점을 유의한다. `ANTHROPIC_API_KEY`가 저장소 루트의
 `.env`(배포 서버에서는 컨테이너 환경변수)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient`
 생성 시점이 아니라 실제 AI API 호출 시점에 인증 에러가 난다.
 
@@ -35,11 +40,27 @@ from src.infra.repositories.activity_repository import ActivityRepository  # noq
 
 
 def main() -> None:
-    sources = sys.argv[1:] or None
+    args = sys.argv[1:]
+    force = "--force" in args
+    sources = [a for a in args if a != "--force"] or None
+    unknown = [a for a in (sources or []) if a.startswith("-")]
+    if unknown:
+        print(
+            f"[run_refinement] 알 수 없는 옵션: {', '.join(unknown)} — "
+            "사용법: python scripts/run_refinement.py [--force] [source1 ...]",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
     db = get_db()
 
+    if force:
+        print(
+            "[run_refinement] --force: 스킵 판정을 건너뛰고 전부 다시 정제한다(AI 호출 비용 발생)"
+        )
+
     summary = run_refinement_batch(
-        ActivityRepository(db), MongoRawDocumentReader(db), sources=sources
+        ActivityRepository(db), MongoRawDocumentReader(db), sources=sources, force=force
     )
 
     print(

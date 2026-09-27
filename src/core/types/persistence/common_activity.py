@@ -287,6 +287,13 @@ class CommonActivity:
     merged_at: datetime | None = None
     # 재정제 게이팅/버전 — 위 클래스 docstring "refined_from_content_hash/refinement_version" 절 참고.
     refined_from_content_hash: str | None = None
+    # 이 문서를 마지막으로 정제했을 때의 처리 파이프라인 버전(`CURRENT_PROCESSING_VERSION`).
+    # `processing_version`과 다른 필드다 — 그쪽은 수집(upsert)마다 현재 값으로 덮어써지므로
+    # "언제 정제했는가"를 담지 못한다. 이 필드가 `None`이면 이 필드가 생기기 전에 정제된
+    # 문서이거나 아직 정제되지 않은 문서다. 스킵 판정이 이 값을 보므로, 정제 로직을 바꾼 사람이
+    # `CURRENT_PROCESSING_VERSION`을 올리면 기존 문서가 자동으로 다시 정제된다
+    # (`src/core/services/refinement/versioning.py`의 `should_skip_refinement()`).
+    refined_by_pipeline_version: int | None = None
     refinement_version: int = 1
     # 품질 게이트 — 위 클래스 docstring "publish_status/quality_issues" 절 참고.
     publish_status: str = "PUBLISHED"

@@ -48,7 +48,12 @@ class ActivityRefinementRepositoryPort(Protocol):
     ) -> bool: ...
 
     def apply_refinement_version(
-        self, opportunity_id: str, *, content_hash: str | None, version: int
+        self,
+        opportunity_id: str,
+        *,
+        content_hash: str | None,
+        version: int,
+        pipeline_version: int | None,
     ) -> bool: ...
 
     def apply_publish_status(

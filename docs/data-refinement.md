@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.5 · 최종 갱신: 2026-09-20
+> 버전: 2.6 · 최종 갱신: 2026-09-27
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -166,10 +166,24 @@ age/region/education/employment/income/date 6종이다.
 두 가지를 담당한다:
 
 - **`should_skip_refinement()`**: raw `content_hash`(`RawRepository._content_hash()`)가 마지막
-  정제 시점과 같으면 그 문서의 구조화 추출/카테고리 분류/자격 구조화를 전부 건너뛴다 — 셋 다
-  같은 raw 텍스트를 입력으로 쓰므로 하나의 해시로 함께 게이팅한다. 어느 한쪽이라도 값이
-  없으면(최초 정제, 또는 raw에 아직 content_hash가 없는 경우) 항상 시도한다 — "모르면 하던
-  대로"가 안전한 기본값(`SourceConfigRepository.is_enabled()`와 같은 원칙).
+  정제 시점과 같고 **그때의 처리 파이프라인 버전(`CommonActivity.refined_by_pipeline_version`)도
+  지금(`CURRENT_PROCESSING_VERSION`)과 같으면** 그 문서의 구조화 추출/카테고리 분류/자격 구조화를
+  전부 건너뛴다 — 셋 다 같은 raw 텍스트를 입력으로 쓰므로 하나의 해시로 함께 게이팅한다. 값이
+  없으면(최초 정제, raw에 아직 content_hash가 없는 경우, 파이프라인 버전을 기록하기 전에 정제된
+  문서) 항상 시도한다 — "모르면 하던 대로"가 안전한 기본값
+  (`SourceConfigRepository.is_enabled()`와 같은 원칙).
+
+  **파이프라인 버전을 함께 보는 이유**: 원문이 그대로여도 정제 로직이 바뀌면 다시 돌려야 한다.
+  해시만 보면 이미 정제된 문서는 영원히 건너뛰어져, 정제 결과에 새 필드를 추가해도 그 필드가
+  **절대** 채워지지 않는다. 정제 로직을 바꾼 사람은 `CURRENT_PROCESSING_VERSION`을 올리기만
+  하면 기존 문서가 자동으로 다시 정제된다 — 별도 백필 스크립트가 필요 없다.
+
+  `refined_by_pipeline_version`은 `processing_version`과 다른 필드다. 그쪽은 수집(upsert)마다
+  현재 값으로 덮어써지므로 "언제 정제했는가"를 담지 못한다.
+
+  원문도 파이프라인 버전도 그대로인데 결과만 다시 만들고 싶으면(예: AI 응답이 부실했을 때)
+  `python scripts/run_refinement.py --force`를 쓴다 — 스킵 판정을 통째로 건너뛴다. 모든 정제
+  단계가 AI 호출이라 건당 비용이 드는 점을 유의한다.
 - **`build_signature()`**: 정제 결과의 "실제 값"만 담은 비교용 서명 — evidence 문구/confidence
   숫자/타임스탬프는 뺀다. 이전 서명과 다를 때만 `CommonActivity.refinement_version`을 올린다
   (의미 있는 변경만 새 버전으로 남긴다). **최초 정제(무→유)도 "의미 있는 변경"으로 쳐서

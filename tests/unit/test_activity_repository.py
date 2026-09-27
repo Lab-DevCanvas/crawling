@@ -494,19 +494,26 @@ def test_apply_refinement_version_updates_hash_and_version(db):
     activity_id = repo.upsert_one(dict(SAMPLE_ACTIVITY))
     opportunity_id = f"{SAMPLE_ACTIVITY['source']}:{SAMPLE_ACTIVITY['source_native_id']}"
 
-    updated = repo.apply_refinement_version(opportunity_id, content_hash="sha256:abc", version=2)
+    updated = repo.apply_refinement_version(
+        opportunity_id, content_hash="sha256:abc", version=2, pipeline_version=3
+    )
 
     assert updated is True
     dto = repo.find_by_id_typed(activity_id)
     assert dto.refined_from_content_hash == "sha256:abc"
     assert dto.refinement_version == 2
+    # 다음 배치의 스킵 판정이 이 값을 보므로 함께 기록돼야 한다
+    # (src/core/services/refinement/versioning.py의 should_skip_refinement()).
+    assert dto.refined_by_pipeline_version == 3
 
 
 def test_apply_refinement_version_returns_false_when_opportunity_id_not_found(db):
     repo = ActivityRepository(db)
 
     assert (
-        repo.apply_refinement_version("linkareer:no-such-id", content_hash="sha256:abc", version=1)
+        repo.apply_refinement_version(
+            "linkareer:no-such-id", content_hash="sha256:abc", version=1, pipeline_version=1
+        )
         is False
     )
 

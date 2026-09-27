@@ -10,6 +10,7 @@ from pathlib import Path
 
 from scripts.checks.layer_imports import (
     LAYER_RULES,
+    STORAGE_DRIVERS,
     UNRULED_FILES,
     check_file,
     check_repo,
@@ -18,7 +19,6 @@ from scripts.checks.layer_imports import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
-_CORE_FORBIDDEN = ("fastapi", "pymongo", "bson", "src.api", "src.infra")
 
 
 def _forbidden_for(layer: str) -> tuple[str, ...]:
@@ -27,17 +27,34 @@ def _forbidden_for(layer: str) -> tuple[str, ...]:
 
 
 def test_detects_forbidden_imports_in_bad_fixture():
-    violations = check_file(FIXTURES / "bad_layer_import.py", _CORE_FORBIDDEN, "테스트 이유")
+    violations = check_file(
+        FIXTURES / "bad_layer_import.py", _forbidden_for("src/core"), "테스트 이유"
+    )
 
     messages = " | ".join(violations)
-    assert len(violations) == 2, violations
+    assert len(violations) == 3, violations
     assert "pymongo" in messages
+    # 관계형 저장소를 함께 쓰기로 했으므로 그 드라이버도 도메인 계층에서 금지된다
+    # (STORAGE_DRIVERS가 두 저장 기술의 단일 출처다).
+    assert "sqlalchemy" in messages
     assert "src.infra.repositories.raw_repository" in messages
     assert "테스트 이유" in messages
 
 
+def test_every_layer_but_infra_forbids_all_storage_drivers():
+    """저장 기술 드라이버 목록이 늘었을 때 어느 계층이 조용히 빠지는 것을 막는다 — 구현체를 두는
+    `src/infra`만 저장 기술을 알아도 된다."""
+    for layer, forbidden, _ in LAYER_RULES:
+        if layer == "src/infra":
+            continue
+        missing = [d for d in STORAGE_DRIVERS if d not in forbidden]
+        assert missing == [], f"{layer}가 금지하지 않는 저장 드라이버: {missing}"
+
+
 def test_allowed_imports_are_not_flagged():
-    violations = check_file(FIXTURES / "good_layer_import.py", _CORE_FORBIDDEN, "테스트 이유")
+    violations = check_file(
+        FIXTURES / "good_layer_import.py", _forbidden_for("src/core"), "테스트 이유"
+    )
 
     assert violations == []
 

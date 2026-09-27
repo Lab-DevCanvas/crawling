@@ -94,14 +94,29 @@ class ActivityRefinementWriter:
         return result.matched_count == 1
 
     def apply_refinement_version(
-        self, opportunity_id: str, *, content_hash: str | None, version: int
+        self,
+        opportunity_id: str,
+        *,
+        content_hash: str | None,
+        version: int,
+        pipeline_version: int | None,
     ) -> bool:
-        """이 배치 실행이 정제에 쓴 원문 `content_hash`와 그 결과 버전을 기록한다 — 위 세
-        메서드가 각자 자기 필드만 갱신하는 것과 별개로, "이번 정제 사이클이 끝났다"는 표시를 한
-        곳에서 한 번에 남긴다(하위 작업이 서로 다른 시점에 끝나도 버전/해시는 일관되게 관리)."""
+        """이 배치 실행이 정제에 쓴 원문 `content_hash`, 그 결과 버전, 그리고 **이번 정제를 수행한
+        처리 파이프라인 버전**을 기록한다 — 위 세 메서드가 각자 자기 필드만 갱신하는 것과 별개로,
+        "이번 정제 사이클이 끝났다"는 표시를 한 곳에서 한 번에 남긴다(하위 작업이 서로 다른 시점에
+        끝나도 버전/해시는 일관되게 관리).
+
+        `pipeline_version`을 함께 남기는 이유는 다음 배치의 스킵 판정이 그 값을 보기 때문이다 —
+        `src/core/services/refinement/versioning.py`의 `should_skip_refinement()` 참고."""
         result = self._collection.update_one(
             {"opportunity_id": opportunity_id},
-            {"$set": {"refined_from_content_hash": content_hash, "refinement_version": version}},
+            {
+                "$set": {
+                    "refined_from_content_hash": content_hash,
+                    "refinement_version": version,
+                    "refined_by_pipeline_version": pipeline_version,
+                }
+            },
         )
         return result.matched_count == 1
 

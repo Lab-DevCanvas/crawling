@@ -8,8 +8,10 @@ from unittest.mock import MagicMock
 import mongomock
 import pytest
 
+from src.core.services.refinement import refinement_runner
 from src.core.services.refinement.ai_client import StructuredExtractionResult
 from src.core.services.refinement.refinement_runner import run_refinement_batch
+from src.core.types.persistence.schema_versions import CURRENT_PROCESSING_VERSION
 from src.infra.raw_document_reader import MongoRawDocumentReader
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -391,6 +393,55 @@ def test_no_merge_below_similarity_threshold(db):
 
 
 # ── 버전/변경 관리(재추출 생략과 버전 증가) ───────────────────────────────
+
+
+def test_force_reprocesses_even_when_nothing_changed(db):
+    """`force=True`면 원문도 파이프라인 버전도 그대로여도 다시 정제한다 — AI 응답이 부실했을 때
+    쓰는 운영자 통로다(scripts/run_refinement.py의 `--force`)."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(
+        extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY
+    )
+
+    run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
+    calls_after_first = client.extract_structured.call_count
+
+    forced = run_refinement_batch(
+        ActivityRepository(db), MongoRawDocumentReader(db), client=client, force=True
+    )
+
+    assert forced.skipped_unchanged == []
+    assert forced.refined == 1
+    assert client.extract_structured.call_count > calls_after_first
+
+
+def test_pipeline_version_bump_reprocesses_unchanged_documents(db, monkeypatch):
+    """처리 파이프라인 버전이 오르면 원문이 그대로여도 다시 정제한다.
+
+    이것이 없으면 정제 결과에 새 필드를 추가해도 이미 정제된 문서에는 **영구히** 채워지지 않는다 —
+    스킵 판정이 원문 해시만 보기 때문이다. 스키마 개편이 정제 필드를 건드리므로 그 전에 이 경로가
+    열려 있어야 한다(docs/schema-redesign-plan.md의 준비 단계)."""
+    _seed_bokjiro_activity(db, service_id="1")
+    client = _client_with_fixed_responses(
+        extraction_data=_HAPPY_EXTRACTION, category_data=_HAPPY_CATEGORY
+    )
+
+    run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
+    calls_after_first = client.extract_structured.call_count
+
+    # 두 번째 실행은 그대로면 건너뛴다(위 회귀 테스트가 고정하는 동작).
+    second = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
+    assert second.skipped_unchanged == ["bokjiro:1"]
+
+    # 파이프라인 버전을 올리면 같은 문서를 다시 정제한다.
+    monkeypatch.setattr(
+        refinement_runner, "CURRENT_PROCESSING_VERSION", CURRENT_PROCESSING_VERSION + 1
+    )
+    third = run_refinement_batch(ActivityRepository(db), MongoRawDocumentReader(db), client=client)
+
+    assert third.skipped_unchanged == []
+    assert third.refined == 1
+    assert client.extract_structured.call_count > calls_after_first
 
 
 def test_second_run_with_unchanged_raw_skips_ai_calls_entirely(db):

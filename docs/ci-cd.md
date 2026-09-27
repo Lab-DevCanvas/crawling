@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.8 · 최종 갱신: 2026-09-20
+> 버전: 2.9 · 최종 갱신: 2026-09-27
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -188,6 +188,12 @@ python scripts/check_env_access.py                           # 환경변수 직�
 
 상대 임포트 금지는 별도 스크립트가 아니라 ruff `TID252`(`pyproject.toml`의
 `[tool.ruff.lint.flake8-tidy-imports] ban-relative-imports = "all"`)가 lint 스텝에서 강제한다.
+
+레이어 import 검사가 말하는 "저장 기술"의 단일 출처는 `scripts/checks/layer_imports.py`의
+`STORAGE_DRIVERS`다 — 문서 저장소와 관계형 저장소 드라이버가 함께 들어 있고, 새 저장소를
+도입하면 그 이름을 여기에만 더한다. 계층마다 되풀이 적지 않으므로 한 계층이 조용히 빠지는 일이
+없고, `tests/unit/test_layer_imports.py`가 "구현체를 두는 `src/infra` 말고 모든 계층이 드라이버
+전부를 금지하는가"를 따로 검증한다.
 
 시간대 없는 `date.today()`/`datetime.now()` 금지도 마찬가지로 별도 스크립트가 아니라 ruff
 `DTZ`(`pyproject.toml`의 `[tool.ruff.lint] select`)가 강제한다 — 규칙 본문은

@@ -558,6 +558,7 @@ Update Policy Status
 | `quality_issues` | array of `string` | 아니오 | publish_status가 REVIEW_REQUIRED로 판정된 사유 목록(예: low_confidence, no_text) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
 | `refined_at` | `string` 또는 `null` | 아니오 | 정제 결과가 마지막으로 계산된 시각(UTC) |
+| `refined_by_pipeline_version` | `integer` 또는 `null` | 아니오 | 이 문서를 마지막으로 정제했을 때의 처리 파이프라인 버전. null이면 아직 정제되지 않았거나 이 필드가 생기기 전에 정제된 문서다. 수집마다 갱신되는 processing_version과 다른 축이다. |
 | `refined_from_content_hash` | `string` 또는 `null` | 아니오 | 이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀 |
 | `refinement_confidence` | `number` 또는 `null` | 아니오 | 정제 결과 전체 신뢰도(0~1) |
 | `refinement_version` | `integer` | 아니오 | 정제 결과가 의미 있게 바뀔 때만 오르는 버전 |

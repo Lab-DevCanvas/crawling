@@ -202,6 +202,14 @@ class ActivityRead(ActivityBase):
         default=None,
         description="이 정제 결과를 만든 raw content_hash — 다음 배치가 재추출 여부 판단에 씀",
     )
+    refined_by_pipeline_version: int | None = Field(
+        default=None,
+        description=(
+            "이 문서를 마지막으로 정제했을 때의 처리 파이프라인 버전. null이면 아직 정제되지 "
+            "않았거나 이 필드가 생기기 전에 정제된 문서다. 수집마다 갱신되는 "
+            "processing_version과 다른 축이다."
+        ),
+    )
     refinement_version: int = Field(
         default=1, description="정제 결과가 의미 있게 바뀔 때만 오르는 버전"
     )

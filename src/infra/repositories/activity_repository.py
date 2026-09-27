@@ -265,10 +265,18 @@ class ActivityRepository:
         )
 
     def apply_refinement_version(
-        self, opportunity_id: str, *, content_hash: str | None, version: int
+        self,
+        opportunity_id: str,
+        *,
+        content_hash: str | None,
+        version: int,
+        pipeline_version: int | None,
     ) -> bool:
         return self._refinement.apply_refinement_version(
-            opportunity_id, content_hash=content_hash, version=version
+            opportunity_id,
+            content_hash=content_hash,
+            version=version,
+            pipeline_version=pipeline_version,
         )
 
     def apply_publish_status(
