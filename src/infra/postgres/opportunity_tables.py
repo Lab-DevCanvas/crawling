@@ -33,6 +33,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -59,6 +60,7 @@ from src.core.types.opportunity.enums import (
     EducationLevel,
     EmploymentStatus,
     EmploymentType,
+    ExperienceType,
     OpportunityType,
     OrganizationRole,
     PeriodType,
@@ -66,6 +68,10 @@ from src.core.types.opportunity.enums import (
     RegionType,
     SummarySource,
     TargetGroup,
+)
+from src.core.types.persistence.schema_versions import (
+    CURRENT_PROCESSING_VERSION,
+    CURRENT_SCHEMA_VERSION,
 )
 
 
@@ -114,12 +120,16 @@ class OpportunityRow(Base):
     raw_period_text: Mapped[str | None] = mapped_column(Text, default=None)
 
     activity_mode: Mapped[ActivityMode] = mapped_column(
-        _enum_column(ActivityMode, "activity_mode"), default=ActivityMode.UNKNOWN
+        _enum_column(ActivityMode, "activity_mode"),
+        default=ActivityMode.UNKNOWN,
+        server_default=ActivityMode.UNKNOWN.value,
     )
 
     # 지원 창구 — 모집 기간과 다른 축이라 한쪽이 비어도 다른 쪽은 유효하다.
     apply_method: Mapped[ApplyMethod] = mapped_column(
-        _enum_column(ApplyMethod, "apply_method"), default=ApplyMethod.UNKNOWN
+        _enum_column(ApplyMethod, "apply_method"),
+        default=ApplyMethod.UNKNOWN,
+        server_default=ApplyMethod.UNKNOWN.value,
     )
     apply_url: Mapped[str | None] = mapped_column(Text, default=None)
     official_url: Mapped[str | None] = mapped_column(Text, default=None)
@@ -132,18 +142,35 @@ class OpportunityRow(Base):
 
     # 품질 게이트 판정 — 조회 기본 필터라 칼럼으로 둔다.
     publish_status: Mapped[PublishStatus] = mapped_column(
-        _enum_column(PublishStatus, "publish_status"), default=PublishStatus.PUBLISHED
+        _enum_column(PublishStatus, "publish_status"),
+        default=PublishStatus.PUBLISHED,
+        server_default=PublishStatus.PUBLISHED.value,
     )
     extraction_confidence: Mapped[float | None] = mapped_column(Float, default=None)
     # 공개를 막은 사유 코드. 거르는 값이 아니라 보여주는 값이라 JSON으로 둔다.
-    quality_issues: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    quality_issues: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
 
     # 원본 사이트의 분류 문자열. 우리 분류가 틀렸을 때 되짚을 근거이지 거르는 값이 아니다.
-    raw_categories: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    raw_categories: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+
+    # 원본 사이트가 표시한 조회수. 사이트마다 세는 기준이 달라 출처별로 더하지 않는다.
+    view_count: Mapped[int | None] = mapped_column(Integer, default=None)
 
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # 마지막으로 **의미가** 바뀐 시각. 재수집만으로는 갱신하지 않는다.
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+    # 이 행을 마지막으로 정제한 처리 파이프라인 버전. 정제 로직을 바꾼 사람이 상수를 올리면
+    # 기존 행이 자동으로 다시 정제된다 — 그 판정이 이 값을 본다. 이 칼럼이 없으면 "버전을
+    # 올리면 알아서 다시 들어온다"는 전제가 성립하지 않는다.
+    refined_by_pipeline_version: Mapped[int | None] = mapped_column(Integer, default=None)
+    # 이 행이 어느 구조로 쓰였는가 — 구조를 바꿨을 때 옛 행을 가려내는 유일한 근거다.
+    schema_version: Mapped[int] = mapped_column(
+        Integer, default=CURRENT_SCHEMA_VERSION, server_default=str(CURRENT_SCHEMA_VERSION)
+    )
+    processing_version: Mapped[int] = mapped_column(
+        Integer, default=CURRENT_PROCESSING_VERSION, server_default=str(CURRENT_PROCESSING_VERSION)
+    )
 
     sources: Mapped[list["OpportunitySourceRow"]] = relationship(
         back_populates="opportunity", cascade="all, delete-orphan"
@@ -181,6 +208,12 @@ class OpportunityRow(Base):
             name="ck_opportunities_application_period_order",
         ),
         CheckConstraint(
+            "activity_start_date IS NULL"
+            " OR activity_end_date IS NULL"
+            " OR activity_start_date <= activity_end_date",
+            name="ck_opportunities_activity_period_order",
+        ),
+        CheckConstraint(
             "extraction_confidence IS NULL OR (extraction_confidence BETWEEN 0 AND 1)",
             name="ck_opportunities_extraction_confidence_range",
         ),
@@ -210,6 +243,9 @@ class OpportunitySourceRow(Base):
     )
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     deduplication_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    # 이 출처의 원문을 마지막으로 정제했을 때의 내용 해시. 출처마다 원문이 따로 바뀌므로
+    # 기회 전체가 아니라 출처마다 들고 있어야 한다.
+    refined_from_content_hash: Mapped[str | None] = mapped_column(String(100), default=None)
 
     opportunity: Mapped[OpportunityRow] = relationship(back_populates="sources")
 
@@ -272,14 +308,22 @@ class OpportunityRegionRow(Base):
         ForeignKey("opportunities.id", ondelete="CASCADE"), index=True
     )
     type: Mapped[RegionType] = mapped_column(_enum_column(RegionType, "region_type"))
-    country: Mapped[str] = mapped_column(String(2), default="KR")
+    country: Mapped[str] = mapped_column(String(2), default="KR", server_default="KR")
     sido: Mapped[str | None] = mapped_column(String(30), default=None)
     # 시군구는 수가 많고 행정구역 개편으로 바뀌어서 목록으로 고정하지 않는다.
     sigungu: Mapped[str | None] = mapped_column(String(50), default=None)
 
     __table_args__ = (
+        # 기본 UNIQUE는 NULL을 서로 다른 값으로 취급해서, sido/sigungu가 비어 있는
+        # "전국 대상" 행이 몇 번이든 중복 삽입된다. `NULLS NOT DISTINCT`로 NULL도 같은 값으로
+        # 보게 해야 중복이 실제로 막힌다.
         UniqueConstraint(
-            "opportunity_id", "type", "sido", "sigungu", name="uq_opportunity_regions_unique"
+            "opportunity_id",
+            "type",
+            "sido",
+            "sigungu",
+            name="uq_opportunity_regions_unique",
+            postgresql_nulls_not_distinct=True,
         ),
     )
 
@@ -298,16 +342,21 @@ class OpportunityEligibilityRow(Base):
     age_restriction_type: Mapped[AgeRestrictionType] = mapped_column(
         _enum_column(AgeRestrictionType, "age_restriction_type"),
         default=AgeRestrictionType.UNKNOWN,
+        server_default=AgeRestrictionType.UNKNOWN.value,
     )
     min_age: Mapped[int | None] = mapped_column(Integer, default=None)
     max_age: Mapped[int | None] = mapped_column(Integer, default=None)
     # 경력은 자격조건에만 둔다 — 채용 상세에 두면 두 값이 어긋날 때 어느 쪽이 맞는지 모른다.
-    experience_type: Mapped[str | None] = mapped_column(String(30), default=None)
+    experience_type: Mapped[ExperienceType | None] = mapped_column(
+        _enum_column(ExperienceType, "experience_type"), default=None
+    )
     min_experience_years: Mapped[int | None] = mapped_column(Integer, default=None)
     income_median_ratio_max: Mapped[int | None] = mapped_column(Integer, default=None)
     income_description: Mapped[str | None] = mapped_column(Text, default=None)
     # 규격화할 수 없는 조건을 버리지 않고 원문 그대로 담는다. 거르는 값이 아니라 JSON으로 둔다.
-    additional_conditions: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    additional_conditions: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
     # 판정 엔진이 평가하는 규칙 트리. 구조가 재귀적이라 관계로 펴면 조회가 오히려 어려워진다.
     rules: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
 
@@ -322,6 +371,14 @@ class OpportunityEligibilityRow(Base):
         CheckConstraint(
             "min_age IS NULL OR max_age IS NULL OR min_age <= max_age",
             name="ck_opportunity_eligibility_age_order",
+        ),
+        CheckConstraint(
+            "min_age IS NULL OR min_age >= 0",
+            name="ck_opportunity_eligibility_min_age_non_negative",
+        ),
+        CheckConstraint(
+            "min_experience_years IS NULL OR min_experience_years >= 0",
+            name="ck_opportunity_eligibility_experience_non_negative",
         ),
     )
 
@@ -362,9 +419,9 @@ class OpportunityBenefitsRow(Base):
     )
     # 금액을 뽑아내지 못해도 원문 문구는 반드시 남긴다.
     benefit_text: Mapped[str | None] = mapped_column(Text, default=None)
-    top_prize_amount: Mapped[int | None] = mapped_column(Integer, default=None)
-    total_prize_amount: Mapped[int | None] = mapped_column(Integer, default=None)
-    currency: Mapped[str] = mapped_column(String(3), default="KRW")
+    top_prize_amount: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    total_prize_amount: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    currency: Mapped[str] = mapped_column(String(3), default="KRW", server_default="KRW")
 
     benefit_types: Mapped[list["OpportunityBenefitTypeRow"]] = relationship(
         cascade="all, delete-orphan"
@@ -417,9 +474,9 @@ class OpportunityJobDetailsRow(Base):
         ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
     )
     # 직무명은 표준 목록으로 고정하기엔 너무 다양하고 사이트마다 표기가 다르다.
-    job_roles: Mapped[list[str]] = mapped_column(JSONB, default=list)
-    salary_min: Mapped[int | None] = mapped_column(Integer, default=None)
-    salary_max: Mapped[int | None] = mapped_column(Integer, default=None)
+    job_roles: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    salary_min: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    salary_max: Mapped[int | None] = mapped_column(BigInteger, default=None)
     salary_type: Mapped[str | None] = mapped_column(String(20), default=None)
 
     employment_types: Mapped[list["OpportunityEmploymentTypeRow"]] = relationship(

@@ -1,16 +1,45 @@
-# `src/infra/` — MongoDB 구현 계층
+# `src/infra/` — 저장소 구현 계층
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 2.0 · 최종 갱신: 2026-09-29
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
 ## 이 폴더의 책임
 
-`src/core/ports/`의 Protocol을 실제 MongoDB로 만족시키는 구현체와 DB 연결을 갖는다. MongoDB 쿼리
-문법이 저장소에서 유일하게 등장해도 되는 곳이고, 한 컬렉션에 대한 접근 진입점은 그 컬렉션의
-`<domain>_repository.py` 하나다. API 서버와 배치 스크립트가 같은 클래스를 공유한다 — 그래서
+`src/core/ports/`의 Protocol을 실제 저장 기술로 만족시키는 구현체와 연결을 갖는다. **저장 기술의
+문법이 저장소에서 유일하게 등장해도 되는 곳**이다 — 문서 저장소 쿼리도, 관계형 테이블 정의도
+여기 말고 다른 계층에 나타나면 레이어 검사기가 막는다(루트 `AGENTS.md`의 계층표).
+
+저장소가 둘이라 폴더가 갈린다.
+
+| 폴더 | 담는 것 |
+|---|---|
+| `repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py` | 문서 저장소 — 원본과 그 버전 이력, 수집 단계 결과 |
+| `postgres/` | 관계형 저장소 — 정제가 끝난 구조화 Opportunity |
+
+두 저장소는 서로를 모른다. 무엇을 어느 쪽에 두는지와 그 근거는
+[`docs/schema-redesign-plan.md`](../../docs/schema-redesign-plan.md)가 소유한다.
+
+한 컬렉션에 대한 접근 진입점은 그 컬렉션의 `<domain>_repository.py` 하나다. API 서버와 배치 스크립트가 같은 클래스를 공유한다 — 그래서
 repository는 `src/api/`가 아니라 여기에 있다. `db.py`는 `MongoClient` 싱글턴과 중앙 인덱스 생성을,
 `crawl_runner.py`/`crawl_storage.py`/`raw_document_reader.py`는 배치 경로의 Port 어댑터를 담당한다.
+
+## 관계형 저장소에 무언가를 더할 때
+
+| 무엇을 | 어디에 | 함께 해야 할 것 |
+|---|---|---|
+| 새 테이블 | `postgres/opportunity_tables.py` | 마이그레이션 리비전 생성(아래) + `tests/unit/test_postgres_schema.py`가 요구하는 대조 통과 |
+| 기존 테이블에 칼럼 | 같은 파일 | 도메인 구조(`src/core/types/opportunity/models.py`)에도 대응 필드가 있어야 한다 — `tests/unit/test_opportunity_storage_contract.py`가 양방향으로 막는다 |
+| 어휘(ENUM)에 값 | `src/core/types/opportunity/enums.py` | **마이그레이션에 `ALTER TYPE ... ADD VALUE` 리비전을 따로 만든다.** 자동 생성은 이 변화를 잡지 못한다 |
+
+마이그레이션은 `DATABASE_URL`이 있을 때만 만들 수 있다.
+
+```bash
+python -m alembic revision --autogenerate -m "<무엇을 바꿨는지>"
+python -m alembic upgrade head
+```
+
+접속 문자열이 없으면 위 명령은 무엇을 채워야 하는지 적으며 실패한다 — 조용히 넘어가지 않는다.
 
 ## 이 폴더에서 절대 하지 말 것
 

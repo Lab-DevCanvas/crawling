@@ -7,8 +7,8 @@
 확인하는 것: 모델이 PostgreSQL DDL로 실제 렌더링되는가, 마이그레이션이 그 DDL을 빠짐없이
 담고 있는가, 값 목록이 DB 제약으로도 새겨졌는가, 설정이 없을 때의 동작이 규칙대로인가.
 
-실제 접속이 필요한 검증(마이그레이션 적용, 모델과 DB의 차이)은 접속 문자열이 있을 때만 도는
-CI 단계가 맡는다 — `docs/ci-cd.md` 참고.
+실제 접속이 필요한 검증(마이그레이션을 적용해 보는 것, 모델과 실제 DB의 차이)은 접속 문자열이
+있을 때만 도는 CI 단계가 맡는다 — 그 단계는 `docs/ci-cd.md`가 소유한다.
 """
 
 import re
@@ -104,11 +104,27 @@ def test_stored_enum_values_are_values_not_member_names():
 
 
 def test_no_stored_status_column():
-    """모집 상태는 기간에서 계산한다. 칼럼으로 두면 어제 모집중이던 공고가 오늘도 모집중이다."""
-    columns = set(Base.metadata.tables["opportunities"].columns.keys())
+    """모집 상태는 기간에서 계산한다. 칼럼으로 두면 어제 모집중이던 공고가 오늘도 모집중이다.
+
+    이름 규약(`_status` 접미사)만 보면 `cached_state` 같은 다른 이름으로 같은 값을 저장하는 것을
+    놓친다. 그래서 **값 목록으로도** 본다 — 계산 결과가 될 수 있는 어휘를 담는 칼럼이 있으면
+    이름이 무엇이든 실패한다.
+    """
+    table = Base.metadata.tables["opportunities"]
+    columns = set(table.columns.keys())
     assert "status" not in columns
     # 품질 게이트 판정은 계산값이 아니라 저장값이므로 대상이 아니다.
     assert {c for c in columns if c.endswith("_status")} == {"publish_status"}
+
+    # 값이 겹치는 것만으로는 판정할 수 없다 — 기간 종류와 모집 상태는 "상시 모집" 철자를
+    # 일부러 같게 두었다(그래야 상태를 계산할 때 문자열을 변환하지 않는다). 그래서 어휘가
+    # 무엇인지로 본다.
+    for column in table.columns:
+        if isinstance(column.type, SaEnum):
+            assert column.type.enum_class is not opportunity_enums.OpportunityStatus, (
+                f"{column.name}: 계산으로 얻는 모집 상태를 담는 칼럼이다 — "
+                "저장하지 않고 compute_status()로 구한다"
+            )
 
 
 # ── 마이그레이션이 모델을 빠짐없이 담았는가 ──────────────────────────────
@@ -130,6 +146,34 @@ def test_initial_migration_creates_every_table_and_enum():
     }
     for name in enum_names:
         assert f"CREATE TYPE {name} AS ENUM" in ddl, name
+
+
+def test_initial_migration_enum_values_match_the_python_enums():
+    """ENUM에 값을 더하고 마이그레이션을 고치지 않으면 여기서 실패한다.
+
+    이 축은 **Alembic의 자동 생성이 원래 잡지 못한다** — 기존 타입에 값이 추가된 것을 차이로
+    보지 않기 때문이다. 그래서 접속 문자열이 생긴 뒤에도 자동으로 해소되지 않고, 값을 쓰는
+    순간 실행 시점에 거부당한다. 기계가 미리 잡아야 하는 이유가 여기 있다.
+    """
+    migration = _load_initial_migration()
+    ddl = " ".join(migration._UPGRADE_STATEMENTS)
+
+    for table in Base.metadata.sorted_tables:
+        for column in table.columns:
+            if not isinstance(column.type, SaEnum) or not column.type.name:
+                continue
+            match = re.search(
+                rf"CREATE TYPE {re.escape(column.type.name)} AS ENUM \(([^)]*)\)", ddl
+            )
+            assert match, f"{column.type.name}: 마이그레이션에 타입 생성문이 없다"
+            in_migration = {value.strip().strip("'") for value in match.group(1).split(",")}
+            in_python = set(column.type.enums)
+            assert in_migration == in_python, (
+                f"{column.type.name}: 마이그레이션과 어휘가 다르다. "
+                f"마이그레이션에만 {sorted(in_migration - in_python)}, "
+                f"어휘에만 {sorted(in_python - in_migration)} — "
+                "값을 더했다면 새 리비전에 ALTER TYPE ... ADD VALUE를 넣을 것"
+            )
 
 
 def test_initial_migration_indexes_match_the_model():

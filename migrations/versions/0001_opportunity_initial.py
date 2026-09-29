@@ -48,6 +48,7 @@ _UPGRADE_STATEMENTS = (
         "'STUDENT', 'ANY')"
     ),
     "CREATE TYPE employment_type AS ENUM ('FULL_TIME', 'CONTRACT', 'INTERN', 'PART_TIME', 'FREELANCE', 'OTHER')",
+    "CREATE TYPE experience_type AS ENUM ('ENTRY', 'EXPERIENCED', 'ENTRY_OR_EXPERIENCED', 'NONE', 'UNKNOWN')",
     (
         "CREATE TYPE opportunity_type AS ENUM ('JOB', 'INTERNSHIP', 'CONTEST', 'EXTRACURRICULAR', "
         "'SCHOLARSHIP', 'EDUCATION', 'YOUTH_POLICY', 'HOUSING_SUPPORT', 'FINANCIAL_SUPPORT', "
@@ -70,23 +71,29 @@ _UPGRADE_STATEMENTS = (
         "CREATE TABLE opportunities ( id VARCHAR(36) NOT NULL, type opportunity_type NOT NULL, title "
         "VARCHAR(500) NOT NULL, summary TEXT, summary_source summary_source, description TEXT, period_type "
         "period_type NOT NULL, application_start_date DATE, application_end_date DATE, activity_start_date "
-        "DATE, activity_end_date DATE, raw_period_text TEXT, activity_mode activity_mode NOT NULL, "
-        "apply_method apply_method NOT NULL, apply_url TEXT, official_url TEXT, contact_department "
-        "VARCHAR(200), contact_person_name VARCHAR(100), contact_phone VARCHAR(50), contact_email "
-        "VARCHAR(320), publish_status publish_status NOT NULL, extraction_confidence FLOAT, quality_issues "
-        "JSONB NOT NULL, raw_categories JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE, updated_at "
-        "TIMESTAMP WITH TIME ZONE, PRIMARY KEY (id), CONSTRAINT ck_opportunities_application_period_order "
-        "CHECK (application_start_date IS NULL OR application_end_date IS NULL OR application_start_date <= "
-        "application_end_date), CONSTRAINT ck_opportunities_extraction_confidence_range CHECK "
-        "(extraction_confidence IS NULL OR (extraction_confidence BETWEEN 0 AND 1)) )"
+        "DATE, activity_end_date DATE, raw_period_text TEXT, activity_mode activity_mode DEFAULT 'UNKNOWN' "
+        "NOT NULL, apply_method apply_method DEFAULT 'UNKNOWN' NOT NULL, apply_url TEXT, official_url TEXT, "
+        "contact_department VARCHAR(200), contact_person_name VARCHAR(100), contact_phone VARCHAR(50), "
+        "contact_email VARCHAR(320), publish_status publish_status DEFAULT 'PUBLISHED' NOT NULL, "
+        "extraction_confidence FLOAT, quality_issues JSONB DEFAULT '[]' NOT NULL, raw_categories JSONB "
+        "DEFAULT '[]' NOT NULL, view_count INTEGER, created_at TIMESTAMP WITH TIME ZONE, updated_at TIMESTAMP "
+        "WITH TIME ZONE, refined_by_pipeline_version INTEGER, schema_version INTEGER DEFAULT '1' NOT NULL, "
+        "processing_version INTEGER DEFAULT '1' NOT NULL, PRIMARY KEY (id), CONSTRAINT "
+        "ck_opportunities_application_period_order CHECK (application_start_date IS NULL OR "
+        "application_end_date IS NULL OR application_start_date <= application_end_date), CONSTRAINT "
+        "ck_opportunities_activity_period_order CHECK (activity_start_date IS NULL OR activity_end_date IS "
+        "NULL OR activity_start_date <= activity_end_date), CONSTRAINT "
+        "ck_opportunities_extraction_confidence_range CHECK (extraction_confidence IS NULL OR "
+        "(extraction_confidence BETWEEN 0 AND 1)) )"
     ),
     (
         "CREATE TABLE opportunity_benefits ( opportunity_id VARCHAR(36) NOT NULL, benefit_text TEXT, "
-        "top_prize_amount INTEGER, total_prize_amount INTEGER, currency VARCHAR(3) NOT NULL, PRIMARY KEY "
-        "(opportunity_id), CONSTRAINT ck_opportunity_benefits_top_prize_non_negative CHECK (top_prize_amount "
-        "IS NULL OR top_prize_amount >= 0), CONSTRAINT ck_opportunity_benefits_total_prize_non_negative CHECK "
-        "(total_prize_amount IS NULL OR total_prize_amount >= 0), FOREIGN KEY(opportunity_id) REFERENCES "
-        "opportunities (id) ON DELETE CASCADE )"
+        "top_prize_amount BIGINT, total_prize_amount BIGINT, currency VARCHAR(3) DEFAULT 'KRW' NOT NULL, "
+        "PRIMARY KEY (opportunity_id), CONSTRAINT ck_opportunity_benefits_top_prize_non_negative CHECK "
+        "(top_prize_amount IS NULL OR top_prize_amount >= 0), CONSTRAINT "
+        "ck_opportunity_benefits_total_prize_non_negative CHECK (total_prize_amount IS NULL OR "
+        "total_prize_amount >= 0), FOREIGN KEY(opportunity_id) REFERENCES opportunities (id) ON DELETE "
+        "CASCADE )"
     ),
     (
         "CREATE TABLE opportunity_categories ( opportunity_id VARCHAR(36) NOT NULL, category category NOT "
@@ -100,11 +107,14 @@ _UPGRADE_STATEMENTS = (
     ),
     (
         "CREATE TABLE opportunity_eligibility ( opportunity_id VARCHAR(36) NOT NULL, age_restriction_type "
-        "age_restriction_type NOT NULL, min_age INTEGER, max_age INTEGER, experience_type VARCHAR(30), "
-        "min_experience_years INTEGER, income_median_ratio_max INTEGER, income_description TEXT, "
-        "additional_conditions JSONB NOT NULL, rules JSONB, PRIMARY KEY (opportunity_id), CONSTRAINT "
-        "ck_opportunity_eligibility_age_order CHECK (min_age IS NULL OR max_age IS NULL OR min_age <= "
-        "max_age), FOREIGN KEY(opportunity_id) REFERENCES opportunities (id) ON DELETE CASCADE )"
+        "age_restriction_type DEFAULT 'UNKNOWN' NOT NULL, min_age INTEGER, max_age INTEGER, experience_type "
+        "experience_type, min_experience_years INTEGER, income_median_ratio_max INTEGER, income_description "
+        "TEXT, additional_conditions JSONB DEFAULT '[]' NOT NULL, rules JSONB, PRIMARY KEY (opportunity_id), "
+        "CONSTRAINT ck_opportunity_eligibility_age_order CHECK (min_age IS NULL OR max_age IS NULL OR min_age "
+        "<= max_age), CONSTRAINT ck_opportunity_eligibility_min_age_non_negative CHECK (min_age IS NULL OR "
+        "min_age >= 0), CONSTRAINT ck_opportunity_eligibility_experience_non_negative CHECK "
+        "(min_experience_years IS NULL OR min_experience_years >= 0), FOREIGN KEY(opportunity_id) REFERENCES "
+        "opportunities (id) ON DELETE CASCADE )"
     ),
     (
         "CREATE TABLE opportunity_evidence ( id SERIAL NOT NULL, opportunity_id VARCHAR(36) NOT NULL, "
@@ -112,11 +122,11 @@ _UPGRADE_STATEMENTS = (
         "REFERENCES opportunities (id) ON DELETE CASCADE )"
     ),
     (
-        "CREATE TABLE opportunity_job_details ( opportunity_id VARCHAR(36) NOT NULL, job_roles JSONB NOT "
-        "NULL, salary_min INTEGER, salary_max INTEGER, salary_type VARCHAR(20), PRIMARY KEY (opportunity_id), "
-        "CONSTRAINT ck_opportunity_job_details_salary_order CHECK (salary_min IS NULL OR salary_max IS NULL "
-        "OR salary_min <= salary_max), FOREIGN KEY(opportunity_id) REFERENCES opportunities (id) ON DELETE "
-        "CASCADE )"
+        "CREATE TABLE opportunity_job_details ( opportunity_id VARCHAR(36) NOT NULL, job_roles JSONB DEFAULT "
+        "'[]' NOT NULL, salary_min BIGINT, salary_max BIGINT, salary_type VARCHAR(20), PRIMARY KEY "
+        "(opportunity_id), CONSTRAINT ck_opportunity_job_details_salary_order CHECK (salary_min IS NULL OR "
+        "salary_max IS NULL OR salary_min <= salary_max), FOREIGN KEY(opportunity_id) REFERENCES "
+        "opportunities (id) ON DELETE CASCADE )"
     ),
     (
         "CREATE TABLE opportunity_organizations ( id SERIAL NOT NULL, opportunity_id VARCHAR(36) NOT NULL, "
@@ -125,18 +135,20 @@ _UPGRADE_STATEMENTS = (
     ),
     (
         "CREATE TABLE opportunity_regions ( id SERIAL NOT NULL, opportunity_id VARCHAR(36) NOT NULL, type "
-        "region_type NOT NULL, country VARCHAR(2) NOT NULL, sido VARCHAR(30), sigungu VARCHAR(50), PRIMARY "
-        "KEY (id), CONSTRAINT uq_opportunity_regions_unique UNIQUE (opportunity_id, type, sido, sigungu), "
-        "FOREIGN KEY(opportunity_id) REFERENCES opportunities (id) ON DELETE CASCADE )"
+        "region_type NOT NULL, country VARCHAR(2) DEFAULT 'KR' NOT NULL, sido VARCHAR(30), sigungu "
+        "VARCHAR(50), PRIMARY KEY (id), CONSTRAINT uq_opportunity_regions_unique UNIQUE NULLS NOT DISTINCT "
+        "(opportunity_id, type, sido, sigungu), FOREIGN KEY(opportunity_id) REFERENCES opportunities (id) ON "
+        "DELETE CASCADE )"
     ),
     (
         "CREATE TABLE opportunity_sources ( id SERIAL NOT NULL, opportunity_id VARCHAR(36) NOT NULL, source "
         "VARCHAR(50) NOT NULL, source_native_id VARCHAR(200) NOT NULL, source_url TEXT, raw_ref VARCHAR(300), "
         "first_collected_at TIMESTAMP WITH TIME ZONE, last_seen_at TIMESTAMP WITH TIME ZONE, "
-        "deduplication_confidence FLOAT, PRIMARY KEY (id), CONSTRAINT uq_opportunity_sources_native UNIQUE "
-        "(source, source_native_id), CONSTRAINT ck_opportunity_sources_dedup_confidence_range CHECK "
-        "(deduplication_confidence IS NULL OR (deduplication_confidence BETWEEN 0 AND 1)), FOREIGN "
-        "KEY(opportunity_id) REFERENCES opportunities (id) ON DELETE CASCADE )"
+        "deduplication_confidence FLOAT, refined_from_content_hash VARCHAR(100), PRIMARY KEY (id), CONSTRAINT "
+        "uq_opportunity_sources_native UNIQUE (source, source_native_id), CONSTRAINT "
+        "ck_opportunity_sources_dedup_confidence_range CHECK (deduplication_confidence IS NULL OR "
+        "(deduplication_confidence BETWEEN 0 AND 1)), FOREIGN KEY(opportunity_id) REFERENCES opportunities "
+        "(id) ON DELETE CASCADE )"
     ),
     (
         "CREATE TABLE opportunity_target_groups ( opportunity_id VARCHAR(36) NOT NULL, target_group "
@@ -197,6 +209,7 @@ _DOWNGRADE_STATEMENTS = (
     "DROP TYPE IF EXISTS education_level",
     "DROP TYPE IF EXISTS employment_status",
     "DROP TYPE IF EXISTS employment_type",
+    "DROP TYPE IF EXISTS experience_type",
     "DROP TYPE IF EXISTS opportunity_type",
     "DROP TYPE IF EXISTS org_role",
     "DROP TYPE IF EXISTS period_type",

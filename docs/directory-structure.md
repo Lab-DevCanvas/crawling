@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.13 · 최종 갱신: 2026-09-20
+> 버전: 1.14 · 최종 갱신: 2026-09-29
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -86,6 +86,7 @@
 │   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
+│   │   │   ├── opportunity/        # 개편 후 canonical Opportunity — enums.py(어휘) + models.py(필드 구조)
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
 │   │   │       ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
 │   │   │       ├── schema_versions.py  #   CURRENT_SCHEMA_VERSION/CURRENT_PROCESSING_VERSION — 쓰기·읽기 경로가 공유하는 버전 계약
@@ -119,7 +120,10 @@
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
 │   │       ├── crawl_runner.py                  # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
 │   │       └── crawl_storage.py                 # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
-│   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현(현재는 MongoDB뿐)
+│   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현 — 저장소 두 곳(문서/관계형)
+│   │   ├── postgres/                # 관계형 저장소 어댑터 — 구조화된 Opportunity만 담는다(원본은 문서 저장소에 남는다)
+│   │   │   ├── opportunity_tables.py #   테이블 정의(ORM) — 마이그레이션이 이 모델에서 만들어진다
+│   │   │   └── engine.py            #   접속 — DATABASE_URL이 없으면 이 경로가 꺼진 것으로 본다
 │   │   ├── repositories/
 │   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)
 │   │   │   ├── activity_query_builder.py  #   필터·키워드 쿼리 dict 조립(DB 접근 없는 순수 함수)
@@ -163,6 +167,10 @@
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
+├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
+├── migrations/                     # 관계형 저장소 스키마 마이그레이션 — 빈 DB에 테이블을 만드는 절차(데이터 이관이 아니다)
+│   ├── env.py
+│   └── versions/
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
 ├── cron/                           # 배포 서버 OS cron 스케줄링(확정, cron/README.md 참고)
 │   ├── README.md
@@ -193,7 +201,8 @@
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 성격이 다른 두 갈래를 하위 패키지로 나눠 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 공통 스키마 정규화(`schema_mapping.py`), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository·저장 동작의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
-| `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현과 DB 연결(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py` | 비즈니스 규칙(그건 `src/api/services/`) |
+| `src/infra/` | `core/ports/`의 Protocol을 만족하는 저장소 구체 구현 — 문서 저장소 쪽(`repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py`)과 관계형 저장소 쪽(`postgres/`). **저장 기술 이름이 저장소에서 등장해도 되는 유일한 폴더다** | 비즈니스 규칙(그건 `src/api/services/`) |
+| `migrations/` | 관계형 저장소의 스키마를 어떤 순서로 만들고 바꾸는가 — 빈 DB에 테이블을 만드는 절차다 | 데이터를 옮기는 코드(그런 경로는 두지 않는다 — 원본이 문서 저장소에 남아 언제든 다시 만들 수 있다) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |

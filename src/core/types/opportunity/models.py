@@ -51,6 +51,10 @@ from src.core.types.opportunity.enums import (
     SummarySource,
     TargetGroup,
 )
+from src.core.types.persistence.schema_versions import (
+    CURRENT_PROCESSING_VERSION,
+    CURRENT_SCHEMA_VERSION,
+)
 
 
 @dataclass
@@ -225,6 +229,10 @@ class OpportunitySource:
     source_native_id: str  # 그 사이트 안에서의 원본 ID
     source_url: str | None = None  # 그 사이트의 상세 페이지
     raw_ref: str | None = None  # 원문 식별자("<source>:<native_id>:v<n>")
+    # 이 출처의 원문을 마지막으로 정제했을 때의 내용 해시. 출처마다 원문이 따로 바뀌므로
+    # 기회 전체가 아니라 **출처마다** 들고 있어야 한다 — 한 출처만 바뀌었는데 전부 다시
+    # 정제하거나, 반대로 바뀐 출처를 건너뛰는 일을 막는다.
+    refined_from_content_hash: str | None = None
     first_collected_at: datetime | None = None
     last_seen_at: datetime | None = None
     # 이 출처를 대표 공고와 같은 것으로 묶을 때의 확신도(0~1). 자동 중복 판정이 채운다.
@@ -292,8 +300,21 @@ class Opportunity:
     quality: Quality = field(default_factory=Quality)
     evidence: list[FieldEvidence] = field(default_factory=list)
 
+    # 원본 사이트가 표시한 조회수. 여러 출처에 같은 공고가 있으면 합치지 않고 대표 출처의 값을
+    # 쓴다 — 사이트마다 세는 기준이 달라 더한 값은 뜻을 갖지 않는다. 수집 단계에서 이미 뽑고 있다.
+    view_count: int | None = None
+
     created_at: datetime | None = None
     updated_at: datetime | None = None  # 마지막으로 **의미가** 바뀐 시각
+
+    # 이 기회를 마지막으로 정제한 처리 파이프라인 버전. 정제 로직을 바꾼 사람이
+    # `CURRENT_PROCESSING_VERSION`을 올리면 기존 문서가 자동으로 다시 정제된다 —
+    # 그 판정이 이 값을 본다(`src/core/services/refinement/versioning.py`).
+    # 이 필드가 없으면 "버전을 올리면 알아서 다시 들어온다"는 전제 자체가 성립하지 않는다.
+    refined_by_pipeline_version: int | None = None
+    # 이 행이 어느 구조로 쓰였는가. 구조를 바꿨을 때 옛 행을 가려내는 유일한 근거다.
+    schema_version: int = CURRENT_SCHEMA_VERSION
+    processing_version: int = CURRENT_PROCESSING_VERSION
 
     # 의미 검색용 벡터. 생성에 건당 비용이 들어 지금은 채우지 않는다.
     embedding: list[float] | None = None
