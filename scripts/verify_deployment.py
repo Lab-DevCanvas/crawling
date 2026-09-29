@@ -81,6 +81,29 @@ def check_data_freshness(db) -> None:
     )
 
 
+# 버전 이력 컬렉션 이름의 접미사 — `RawRepository.__init__()`이 `raw_{source}_versions`로 만든다.
+_VERSION_SUFFIX = "_versions"
+
+
+def partition_raw_collections(names: list[str]) -> tuple[list[str], list[str]]:
+    """컬렉션 이름 목록을 (최신본 `raw_<source>`, 버전 이력 `raw_<source>_versions`)로 가른다.
+
+    두 종류는 **불변식이 서로 다르다** — 최신본은 `source_native_id`가 유일해야 하지만, 이력은
+    같은 `source_native_id`로 여러 건이 쌓이는 것이 정상이다. 이름 앞자리(`raw_`)만 보고 한꺼번에
+    훑으면 이력 컬렉션까지 유일성 검사에 걸려, 정상 동작이 매일 실패로 보고된다(실제로 그랬다).
+
+    순수 함수로 떼어 둔 이유는 이 분류가 실제 DB 없이 검증돼야 하기 때문이다 —
+    `tests/unit/test_verify_deployment.py`가 고정한다.
+    """
+    raw: list[str] = []
+    versions: list[str] = []
+    for name in sorted(names):
+        if not name.startswith("raw_"):
+            continue
+        (versions if name.endswith(_VERSION_SUFFIX) else raw).append(name)
+    return raw, versions
+
+
 def check_storage_duplicates(db) -> None:
     pipeline = [
         {
@@ -100,7 +123,7 @@ def check_storage_duplicates(db) -> None:
         )
     print("[OK] common_activities에 저장 레벨(source, source_native_id) 중복 없음")
 
-    raw_collections = [name for name in db.list_collection_names() if name.startswith("raw_")]
+    raw_collections, version_collections = partition_raw_collections(db.list_collection_names())
 
     # 정보성 — SOURCE_REGISTRY에 등록된 소스인데 raw_<source> 컬렉션이 아예 없으면(오타/마이그레이션
     # 누락 가능성) 로그로만 알려준다. 이름 패턴만으로 스캔하면 이런 누락은 조용히 지나칠 수 있다.
@@ -124,7 +147,34 @@ def check_storage_duplicates(db) -> None:
             raise VerificationFailure(
                 f"{coll_name}에 source_native_id 중복 {len(dupes)}건 발견: {dupes[:5]}"
             )
-    print(f"[OK] raw_* 컬렉션({len(raw_collections)}개) 모두 source_native_id 중복 없음")
+    print(f"[OK] raw_<source> 컬렉션({len(raw_collections)}개) 모두 source_native_id 중복 없음")
+
+    # 버전 이력 컬렉션은 **같은 native_id로 여러 건이 쌓이는 것이 정상**이다(그것이 이력의
+    # 존재 이유다 — `RawRepository._ensure_indexes()`가 이 컬렉션에만 유니크가 아닌 인덱스를
+    # 만드는 것과 같은 사실). 그래서 여기서 검사하는 불변식은 "native_id가 유일한가"가 아니라
+    # **"같은 native_id 안에서 version이 겹치지 않는가"**다 — 겹치면 롤백이 어느 버전을 복원할지
+    # 결정할 수 없게 된다.
+    for coll_name in version_collections:
+        pipeline = [
+            {
+                "$group": {
+                    "_id": {"native_id": "$source_native_id", "version": "$version"},
+                    "count": {"$sum": 1},
+                }
+            },
+            {"$match": {"count": {"$gt": 1}}},
+        ]
+        dupes = list(db[coll_name].aggregate(pipeline))
+        if dupes:
+            raise VerificationFailure(
+                f"{coll_name}에 (source_native_id, version) 중복 {len(dupes)}건 발견 — "
+                f"같은 항목의 같은 버전이 두 번 보존됐다는 뜻이라 롤백이 어느 쪽을 복원할지 "
+                f"결정할 수 없다: {dupes[:5]}"
+            )
+    print(
+        f"[OK] raw_<source>_versions 컬렉션({len(version_collections)}개) 모두 "
+        "(source_native_id, version) 중복 없음"
+    )
 
 
 def report_cross_source_semantic_duplicates(db) -> None:

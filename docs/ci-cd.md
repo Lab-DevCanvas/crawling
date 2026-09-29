@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.9 · 최종 갱신: 2026-09-27
+> 버전: 3.0 · 최종 갱신: 2026-09-29
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -93,8 +93,11 @@ Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 
   1. `GET /health` 200 확인
   2. `common_activities`에 최근 30시간 이내 `last_seen_at`을 가진 문서가 있는지(데이터가 계속
      쌓이는지 — cron이 멈췄으면 여기서 잡힌다)
-  3. `common_activities`와 모든 `raw_*` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
+  3. `common_activities`와 `raw_<source>` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
      `ActivityRepository`/`RawRepository`의 upsert 로직과 DB 유니크 인덱스가 실제로 작동하는지 실측
+  4. `raw_<source>_versions`(버전 이력) 컬렉션에 `(source_native_id, version)` 중복이 없는지 —
+     이력은 **같은 `source_native_id`로 여러 건이 쌓이는 것이 정상**이므로 3번과 불변식이 다르다.
+     같은 항목의 같은 버전이 두 번 보존되면 롤백이 어느 쪽을 복원할지 결정할 수 없게 된다
 - 정보성 점검(실패시키지 않음, 로그만 남김): 제목이 같은데 `source`가 다른 문서 그룹을 찾아 보고한다.
 
 ## 로컬에서 먼저 돌리기
