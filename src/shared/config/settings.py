@@ -49,6 +49,13 @@ class Settings(BaseSettings):
         5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
     )
 
+    # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
+    # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는
+    # 테스트와 CI 단계는 실패가 아니라 **건너뛴다**. 값을 주입하면 그대로 동작한다.
+    # 비워 둘 수 있게 한 것은 "설정이 없으면 조용히 틀린 결과"를 허용한다는 뜻이 아니다 —
+    # 이 값을 요구하는 코드는 값이 없을 때 명확히 실패한다(src/infra/postgres/engine.py).
+    database_url: str = ""
+
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]
 

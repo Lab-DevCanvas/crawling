@@ -19,6 +19,13 @@ pymongo>=4.8
 dnspython>=2.0  # mongodb+srv:// 접속 문자열(Atlas 등) 파싱에 필요
 anthropic>=0.40  # 2단계 AI 구조화 추출/카테고리 분류/자격조건 변환/중복판정/품질게이트(Claude API 직접 호출)
 
+# 구조화 데이터 저장 계층 (PostgreSQL). 원본은 문서 저장소에 그대로 두고 구조화된 Opportunity만
+# 이쪽에 둔다 — 두 저장소를 나눈 근거는 docs/schema-redesign-plan.md가 소유한다.
+# psycopg[binary]는 드라이버를 미리 빌드된 바이너리로 받는다(빌드 도구 없는 배포 이미지 대응).
+sqlalchemy>=2.0
+alembic>=1.13
+psycopg[binary]>=3.2
+
 # 테스트
 pytest>=8.2
 pytest-cov>=5.0
