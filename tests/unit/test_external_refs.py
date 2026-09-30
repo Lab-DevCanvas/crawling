@@ -123,19 +123,14 @@ def test_root_file_without_a_text_suffix_is_checked(tmp_path):
     assert "Dockerfile:1" in violations[0]
 
 
-def test_default_roots_cover_the_committed_tree():
-    """검사 범위가 조용히 좁아지지 않게 — 커밋되는 상위 항목이 전부 들어 있어야 한다."""
-    for root in ("src", "scripts", "sdk", "tests", "docs", "logs", "cron", ".github"):
-        assert root in DEFAULT_ROOTS, root
-    for root in (
-        "Dockerfile",
-        "pyproject.toml",
-        ".env.example",
-        ".pre-commit-config.yaml",
-        ".gitignore",
-        ".dockerignore",
-    ):
-        assert root in DEFAULT_ROOTS, root
+def test_default_roots_are_not_empty():
+    """범위가 통째로 비면 이 파일의 다른 검사들이 전부 공회전한다.
+
+    "커밋된 항목이 전부 범위에 있는가"는 손으로 적은 목록으로 확인할 수 없다 — 목록 자체가
+    낡기 때문이다. 그 검증은 저장소에서 직접 읽어 견주는 `tests/unit/test_checker_scope.py`가
+    소유한다.
+    """
+    assert len(DEFAULT_ROOTS) >= 10
 
 
 def test_bad_fixture_is_exempt_from_repository_scan():

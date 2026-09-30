@@ -182,6 +182,6 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 
 - [`src/api/AGENTS.md`](src/api/AGENTS.md) — FastAPI 서버 계층
 - [`src/core/AGENTS.md`](src/core/AGENTS.md) — 도메인 계층(타입·도메인 서비스·Port)
-- [`src/infra/AGENTS.md`](src/infra/AGENTS.md) — MongoDB 구현 계층
+- [`src/infra/AGENTS.md`](src/infra/AGENTS.md) — 저장소 구현 계층(문서 저장소 + 관계형 저장소)
 - [`src/collectors/AGENTS.md`](src/collectors/AGENTS.md) — 수집 계층(신규 수집 소스 추가 절차 포함)
 - [`src/shared/AGENTS.md`](src/shared/AGENTS.md) — 전 계층 공용(설정·예외·코드젠 산출물)
