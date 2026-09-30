@@ -45,11 +45,208 @@ AI 호출 실패 집계를 설명하는 문단에서 한 줄이 통째로 중복
   본문에서 걷어내고, 같은 내용을 "지금 왜 이렇게 동작하는가"의 현재형 근거로 다시 썼다. 판단의
   근거는 남기고 그 판단에 이르게 된 경위만 뺐다.
 
+## 2026-09-19 — v2.1 미실행 사유를 `limitations.md`로 이관
+
+"아직 구현되지 않음" 절에서 `scripts/run_refinement.py`가 운영 데이터에 실행되지 않은 이유를
+`ANTHROPIC_API_KEY` 미발급이라고 직접 서술하던 것을, 사실만 남기고 사유는
+`docs/limitations.md` 링크로 바꿨다 — 같은 사유가 여러 문서에 흩어지지 않게 하기 위해서다.
 ## 2026-09-18 — `run_refinement_batch()` 시그니처 갱신 (Port 주입)
 
 정제 배치가 `Database` 핸들 대신 `ActivityRefinementRepositoryPort`와 `RawDocumentReaderPort`를
 받도록 바뀌어, `refinement_runner.py` 절의 호출 시그니처 서술을 그에 맞게 고쳤다. 구현체 조립은
 `scripts/run_refinement.py`가 한다.
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
+
+## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
+
+`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
+`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
+이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
+동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — 설정값 출처 서술을 링크로 축약
+
+`ai_client.py` 절의 설정값 문단이 `Settings` 구현 위치와 Infisical 동작을
+[`secrets-and-config.md`](../docs/secrets-and-config.md)와 중복 서술하고 있었다. 설정 계층이
+`src/shared/config/`로 이동한 김에(배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은
+날짜 항목) 이 문단을 "`get_settings()`로만 읽는다" 한 줄 + 링크로 줄였다.
+
+## 2026-09-18 — v2.0 티켓 단위 목차를 기능 단위로 재편
+
+절 제목이 전부 요구사항 티켓 코드였던 목차를 "무엇을 하는 모듈인가"로 바꿨다(예: "`normalization.py` — 값 정규화 확장"). 카테고리 8종·지역 코드·자격 조건 유형처럼 근거가 저장소 밖 문서였던 목록은 저장소 안의 단일 진실(`CATEGORY_CHOICES`, `REGION_CODES`, `_OPERATORS`)을 지목하도록 고쳤고, "누가 이렇게 결정했다"는 서술은 결정 내용만 현재형으로 남겼다. 목차 구조가 바뀌었으므로 MAJOR. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
+
+## 2026-09-17 — 품질 게이트 `publish_status` 구축, 2단계 코드 레벨 구현 완료
+
+착수 전에 이미 확정된 품질 게이트 정책을 그대로 구현했다.
+
+- `src/core/services/quality_gate.py`(신규): `evaluate_quality(*, confidence, threshold,
+  no_text) -> QualityGateResult`. `no_text`를 최우선으로 검사해 `REVIEW_REQUIRED`, 그다음
+  `confidence is None`(정제 자체를 아직 안 함)은 `PUBLISHED`, `confidence < threshold`면
+  `REVIEW_REQUIRED`. `HIDDEN`은 자동으로 매기지 않는다(관리자 수동 지정용, 관리자 품질 검토 API 몫). 임계값은
+  새로 만들지 않고 기존 `Settings.refinement_confidence_threshold`(기본 0.75)를 그대로 재사용.
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `publish_status`(기본값
+  `"PUBLISHED"`)/`quality_issues`(기본값 `[]`) 필드 추가. `refinement_version` 때와 같은 이유로
+  `publish_status`도 `_to_dto()`에서 특별 처리 필요(기본값이 `None`이 아닌 문자열이라
+  `doc.get()`의 `None` 결과를 그대로 못 씀) — `_SPECIAL_FIELDS`에 둘 다 추가.
+- `src/infra/repositories/activity_repository.py`: `apply_publish_status()` 신규.
+  `find_many()`/`find_many_typed()`에 `include_unpublished`(기본 `False`) 파라미터 추가 —
+  기본값일 때 `{"$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}]}`
+  쿼리로 REVIEW_REQUIRED/HIDDEN 문서를 숨긴다. **레거시 문서(publish_status 필드 자체가 없는
+  문서) 하위호환을 재현 테스트로 직접 확인** — `$exists: False`를 안 넣으면 구조화 추출 배치를
+  아직 안 거친 기존 문서까지 전부 숨겨지는 회귀가 났을 것(수집·저장 기반을 만들 때 겪은 `opportunity_id` 레거시 문서
+  500 에러와 같은 종류의 함정).
+- `src/api/services/activity_service.py`/`src/api/routers/activities.py`: `GET /activities`에
+  `include_unpublished` 쿼리 파라미터 추가(`include_merged`와 같은 패턴). **기존 API 소비자
+  대상 동작 변경**임을 쿼리 파라미터 설명에 명시 — 정제 배치 실행 후 기본 목록의 노출 건수가
+  줄어들 수 있음.
+- `src/core/services/refinement_runner.py`: 구조화 추출 처리 직후 `skipped_reason`에 따라
+  품질 판단 여부를 가른다 — `None`(성공)/`"no_text"`일 때만 `evaluate_quality()` 호출,
+  `"parse_error"`/`"api_error"`(재시도 가능한 일시적 실패)는 버전/변경 관리의 "재시도 가능한 실패는
+  판단을 보류한다" 원칙을 그대로 적용해 기존 `publish_status`를 안 건드림. `RefinementBatchSummary`에
+  `published`/`review_required` 카운터 추가. **이 배치 자신의 활동 조회도
+  `include_unpublished=True`로 바꿈** — 안 그러면 한 번 REVIEW_REQUIRED로 표시된 문서가 다음
+  배치의 기본 필터에 걸려 영원히 재정제 기회를 못 얻는 회귀가 생김(설계 중 스스로 발견해 선제
+  수정 — 버전/변경 관리의 "일시적 실패로 영구 스킵되면 안 된다" 회귀와 같은 계열의 함정).
+- `scripts/run_refinement.py`: `published`/`review_required` 카운터를 콘솔 출력에 반영.
+- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 13개 그대로, 스키마에 필드만 추가).
+
+이걸로 데이터 정제 파이프라인(프롬프트 인젝션 방어 포함) 코드/테스트 레벨 구현이 전부 끝났다. 실제 raw 데이터
+기준 실측 검증(정확도/비용 관찰, 임계값 조정)은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다.
+
+`pytest -q`가 304건 → 327건(품질 게이트 단위 8건 + 리포지토리 5건 + 배치 실행기 통합 6건 +
+API 계약 3건, 그 외 openapi 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부
+통과(90개 파일).
+
+## 2026-09-17 — 관리자 품질 검토 화면 백엔드 구축
+
+품질 게이트가 "HIDDEN은 자동으로 안 매김 — 관리 화면 몫"이라고 남겨둔 부분을 API로 구현. 새
+UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 엔드포인트 두 개만 만들었다.
+
+- `src/infra/repositories/activity_repository.py`: `find_many()`/`find_many_typed()`에
+  `publish_status` 필터 파라미터 추가(지정 시 `include_unpublished` 기반 `$or`/레거시 문서
+  자동 포함 로직을 타지 않고 그 값으로 직접 필터링 — "REVIEW_REQUIRED만 정확히" 요구에
+  "PUBLISHED 이외 전부"를 재사용하는 대신 새 필터를 추가하는 쪽을 택함). `set_publish_status
+  (activity_id, *, publish_status)` 신규 — Mongo `_id` 기준, 기존 `apply_publish_status()`
+  (opportunity_id 기준, 정제 배치 전용)와 별개 경로다. `quality_issues`는 건드리지 않는다(감사
+  기록 보존 — 관리자가 상태만 바꿔도 게이트가 남긴 판정 사유는 지워지지 않아야 한다는 엔지니어링
+  판단으로 결정).
+- `src/api/services/activity_service.py`: `list_review_queue(page, page_size)`(REVIEW_REQUIRED
+  고정 필터 + 기존과 동일한 MAX_PAGE_SIZE 상한), `set_publish_status(activity_id, publish_status)`
+  (`ALLOWED_PUBLISH_STATUSES` = {PUBLISHED, REVIEW_REQUIRED, HIDDEN} 검증 → `InvalidPublishStatusError`,
+  값 검증이 대상 존재 확인보다 먼저라 404보다 400이 우선) 추가.
+- `src/api/schemas/activity.py`: `ActivityPublishStatusUpdate` 신규(`publish_status: str`).
+  `Literal`로 강제하지 않은 이유: 그러면 위반 시 FastAPI가 자동으로 422를 반환하는데, 요구사항이
+  "잘못된 값은 400"이라 서비스 계층에서 직접 검증해 400으로 변환하는 경로가 필요했음.
+- `src/api/routers/activities.py`: `GET /activities/review-queue`(신규, `/{activity_id}`보다
+  먼저 등록 — 안 그러면 FastAPI가 "review-queue" 문자열을 activity_id 경로 파라미터로 매칭해버림),
+  `PATCH /activities/{activity_id}/publish-status`(신규, `InvalidPublishStatusError`→400,
+  `ActivityNotFoundError`→404).
+- `docs/data-refinement.md`에 "관리자 품질 검토 API" 절 추가, "아직 구현되지
+  않음"에서 그 항목을 "백엔드는 끝났고 UI만 남음"으로 갱신.
+- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 17개 → 19개: `GET /activities/review-queue`,
+  `PATCH /activities/{activity_id}/publish-status`).
+
+인증(auth)은 이번에도 붙이지 않았다 — `docs/deployment-gcp.md` "다음 단계"에 이미 명시된 대로
+전체 API가 아직 인증 없이 동작하는 데모/1차 구현 범위라, `HIDDEN` 지정처럼 파급력이 큰 조작도
+당장은 별도 권한 검사 없이 호출 가능하다(추후 auth 도입 시 함께 다룰 사안 — 이번 작업 범위 밖).
+
+`pytest -q`가 351건 → 369건(리포지토리 단위 6건 + 서비스 단위 6건 + API 계약 6건, 그 외 openapi
+스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부 통과(95개 파일).
+
+
+## 2026-09-14 — 버전/변경 관리 착수 전 통합 검증 + Should-fix 1건 수정
+
+텍스트 추출부터 교차 출처 중복 병합까지가 각각 배치별로는 재검토됐지만, "전체 파이프라인이 하나로 이어져 실제로 동작하는가"
+를 통합 관점에서 마지막으로 점검했다(mongomock + 모킹 클라이언트로 다중 소스
+8건을 직접 구성해 `run_refinement_batch()`를 실제로 두 번 연속 실행).
+
+**Blocking 없음** — 구조화 추출의 organization이 교차 출처 중복 병합 기관충돌검사에 실제로 쓰이는지,
+구조화 추출의 eligibility_description이 자격 구조화에 실제로 전달되는지, 값 정규화의 금액 정규화가
+구조화 추출 산출물에 실제로 체이닝되는지, 재실행 시 idempotent한지, 부분 실패 카운터 합이
+실제 처리 결과와 정확히 맞아떨어지는지 전부 실행으로 확인됨.
+
+**Should-fix 2건 발견**:
+1. **재실행 시 이미 정제된 문서도 raw 변경 여부와 무관하게 매번 전체 AI 호출을 다시 한다** —
+   `refined_at`/`category_classified_at`/`eligibility_classified_at`가 이미 있는데도 러너가
+   전혀 참조하지 않음(직접 재현: 병합돼 숨겨진 문서만 재처리를 피하고 나머지 대다수는 매번
+   재호출됨). **수정하지 않고 버전/변경 diff 엔진 스코프로 명시적으로 넘김** —
+   "raw content_hash가 안 바뀌었으면 재추출 생략"이 정확히 버전/변경 관리가 풀어야 할 문제이기
+   때문(대응 문서에 한계로 기록해둠).
+2. **카테고리 분류 실패가 전혀 집계되지 않음** — `classify_category()`도
+   `no_text`/`parse_error`/`api_error`를 반환하지만 러너는 `categorized`에 안 들어가는 것 외엔
+   기록을 안 남겼다(구조화 추출 실패는 4종 카운터로 상세 추적되는 것과 비대칭). **즉시 수정**:
+   `RefinementBatchSummary`에 `category_skipped_no_text`/`category_skipped_parse_error`/
+   `category_skipped_api_error` 3종 추가, `scripts/run_refinement.py` 출력에도 반영. 재현
+   회귀 테스트 1건 추가(구조화 추출은 성공, 카테고리 분류만 API 에러로 실패하는 시나리오).
+
+`pytest -q`가 276건 → 277건으로 늘었다. `mypy src/` 전부 통과(87개 파일).
+
+**종합**: 버전/변경 관리 착수 가능 판단. Should-fix #1은 그대로 버전/변경 관리의 요구사항
+목록에 반영해 진행한다.
+
+## 2026-09-14 — 버전/변경 관리 구축
+
+같은 작업에서 이어서 진행. 직전 통합 검증에서 버전/변경 관리 스코프로 명시적으로 넘긴 "재실행 시
+raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으로 풀었다.
+
+- `src/core/services/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
+  마지막 정제와 같으면 세 AI 호출 전부 건너뜀), `build_signature()`(evidence/confidence를 뺀
+  "실제 값"만 비교하는 서명 — 이전과 다를 때만 버전을 올림("의미 있는 변경만 새
+  버전으로"). 최초 정제(무→유)도 의미 있는 변경으로 쳐서 버전이 1(정제 전 기본값)→2로 오르는
+  것으로 설계 — `refinement_version` 1은 "아직 정제 안 된 원본 상태"를 뜻한다는 해석.
+- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `refined_from_content_hash`
+  (기본 None)/`refinement_version`(기본 1, `None`이 아닌 정수 기본값이라 `_to_dto()`에서
+  regions/tags 때와 같은 클래스의 버그를 미리 방지해 특별 처리 추가) 필드 추가.
+- `src/infra/repositories/activity_repository.py`: `apply_refinement_version()` 신규 — 세
+  하위 작업(추출/분류/자격구조화)이 각각 다른 시점에 끝나는 것과 무관하게, "이번 정제 사이클이
+  끝났다"는 표시(해시+버전)를 한 곳에서 한 번에 남긴다.
+- `src/core/services/refinement_runner.py`: raw content_hash 비교로 스킵 여부를 먼저
+  판단하고(`skipped_unchanged` 카운터 추가), 스킵 안 한 문서는 정제 전/후 서명을 비교해
+  `refinement_version` 갱신 여부를 결정(`version_bumped` 카운터 추가). 카테고리 분류만 실패해도
+  "이번에 이 raw 기준으로 시도는 했다"는 사실은 남도록 `apply_refinement_version()`은 개별
+  하위 작업의 성공/실패와 무관하게 항상 호출.
+- `openapi.json`/`docs/api-reference.md`/SDK 재생성(13개 경로 유지, SDK 0.5.0 — 스키마에 필드만
+  추가돼 엔드포인트 수는 그대로).
+
+`pytest -q`가 277건 → 297건(versioning 14건 + repository 3건 + 배치 실행기 통합 3건)으로
+늘었다. `mypy src/` 전부 통과(88개 파일).
+
+**아직 남은 것**: 품질 게이트 `publish_status`만 남았다 — 이걸로 데이터 정제 파이프라인
+(프롬프트 인젝션 방어 포함) 코드/테스트 레벨 구현이 전부 끝난다. 여전히 실제 raw 데이터 기준 실측 검증은
+ANTHROPIC_API_KEY 발급 후 별도 필요.
+
+**재검토에서 발견·수정한 것**: Blocking 1건, Should-fix 2건.
+
+- **Blocking**: `apply_refinement_version()`을 하위 작업(추출/분류/자격구조화)의 성공·실패와
+  무관하게 항상 호출해, `parse_error`/`api_error` 같은 일시적 실패가 있어도
+  `refined_from_content_hash`가 최신 raw 해시로 갱신돼버리는 문제 — raw가 그대로인 한
+  `should_skip_refinement()`가 그 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라짐을
+  재현(레이트리밋 실패 → raw 불변 → 재실행해도 영구 스킵). **수정**: 추출/자격구조화/카테고리
+  분류 중 하나라도 `parse_error`/`api_error`였으면 해시 갱신을 보류하고(값이 바뀐 다른 작업이
+  있으면 버전만 올림) 다음 배치에서 다시 시도되게 함. `no_text`(재시도해도 결과가 같음)만 기존
+  동작(해시 갱신) 유지. 재현 회귀 테스트 3건 추가(추출 자체 실패 후 복구, 카테고리만 실패 후
+  복구, no_text는 여전히 영구 스킵됨을 확인하는 대조군).
+- **Should-fix**: (1) `build_signature()`가 `tags`/`regions`/혜택 목록/자격조건 그룹·조건의
+  리스트 순서를 그대로 비교해, Claude가 같은 내용을 다른 순서로 반환하면(LLM 구조화 출력에서
+  흔함) "의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험 — 순서 무관 컬렉션을 전부 `repr()`
+  기준 정렬 후 비교하도록 수정, 기존 오도하는 테스트(순서가 다르면 서명도 달라야 한다고 잘못
+  주장하던 테스트)를 정정하고 순서 무관성 회귀 테스트 3건 추가. (2)
+  `src/core/types/persistence/common_activity.py`가 존재하지 않는 함수명 `_refinement_signature()`를
+  언급하던 오타를 실제 함수명 `build_signature()`로 수정.
+
+`pytest -q`가 297건 → 303건(회귀 테스트 6건 추가)으로 늘었다. `mypy src/` 전부 통과(88개 파일).
+
+**재검토(같은 작업)**: Blocking/Should-fix 전부 재현·확인 완료, 문제없음. 커버리지 보강
+권고 1건(버전 상승과 해시 갱신 보류가 같은 이터레이션에 동시에 일어나는 조합 — 실제 값이
+바뀐 하위 작업과 재시도 가능한 실패가 함께 있는 경우) 반영: 회귀 테스트 1건 추가.
+`pytest -q` 303건 → 304건. 이걸로 버전/변경 관리 최종 완료.
 
 ## 2026-09-12 — 데이터 정제 착수: 텍스트 추출 + AI 호출 공통 래퍼(프롬프트 인젝션 방어) 구축
 
@@ -146,7 +343,7 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 없다(코드/테스트 레벨에서만 검증됨). ANTHROPIC_API_KEY가 여전히 미발급이라 실제 Claude API
 호출 기준 실측 검증은 키 발급 후 별도로 필요.
 
-## 2026-09-12(계속) — 카테고리 8종 전환 + 배치 실행기 구축
+## 2026-09-12 — 카테고리 8종 전환 + 배치 실행기 구축
 
 같은 작업에서 이어서 진행. 인터뷰 결정(기존 데이터도 일괄 재분류)을 실제로 실행할 수 있는
 코드까지 만들었다.
@@ -188,7 +385,7 @@ docstring에 명시해 해소(원문 한 문장 인용이 아니라 문서 전�
 수정 후 `pytest -q`가 221건 → 224건(회귀 테스트 3건 추가)으로 늘었다. `mypy src/` 전부 통과
 (85개 파일). 이걸로 자격조건 구조화 착수 전 재검토를 통과했다.
 
-## 2026-09-12(계속) — 자격 구조화 구축
+## 2026-09-12 — 자격 구조화 구축
 
 같은 작업에서 이어서 진행. 확정된 범위대로 6종 조건 유형(age/region/education/employment/
 income/date)을 전부 지원한다.
@@ -228,7 +425,7 @@ OR-of-AND("이중 트랙") 자격조건은 표현할 수 없다는 한계가 문
 부정확했던 것("rule이 None이어도 반영으로 침" → 실제로는 rule이 None이면 애초에 반영 안 됨,
 groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 
-## 2026-09-12(계속) — 교차 출처 중복 제거 구축
+## 2026-09-12 — 교차 출처 중복 제거 구축
 
 같은 작업에서 이어서 진행. 확정된 방침대로 완전 자동(유사도 임계값 이상 자동 병합) +
 관리자 원복 가능 구조를 함께 만들었다.
@@ -288,200 +485,3 @@ groups가 빈 배열이고 manual_checks만 있는 경우를 말한 것) 수정.
 발급 후 별도 필요(단, dedup 자체는 결정론적 로직이라 API 키 없이도 실제 raw 데이터로 검증
 가능 — 아직 실행 안 함). 버전 관리/품질 게이트는 아직 착수 전.
 
-## 2026-09-14 — 버전/변경 관리 착수 전 통합 검증 + Should-fix 1건 수정
-
-텍스트 추출부터 교차 출처 중복 병합까지가 각각 배치별로는 재검토됐지만, "전체 파이프라인이 하나로 이어져 실제로 동작하는가"
-를 통합 관점에서 마지막으로 점검했다(mongomock + 모킹 클라이언트로 다중 소스
-8건을 직접 구성해 `run_refinement_batch()`를 실제로 두 번 연속 실행).
-
-**Blocking 없음** — 구조화 추출의 organization이 교차 출처 중복 병합 기관충돌검사에 실제로 쓰이는지,
-구조화 추출의 eligibility_description이 자격 구조화에 실제로 전달되는지, 값 정규화의 금액 정규화가
-구조화 추출 산출물에 실제로 체이닝되는지, 재실행 시 idempotent한지, 부분 실패 카운터 합이
-실제 처리 결과와 정확히 맞아떨어지는지 전부 실행으로 확인됨.
-
-**Should-fix 2건 발견**:
-1. **재실행 시 이미 정제된 문서도 raw 변경 여부와 무관하게 매번 전체 AI 호출을 다시 한다** —
-   `refined_at`/`category_classified_at`/`eligibility_classified_at`가 이미 있는데도 러너가
-   전혀 참조하지 않음(직접 재현: 병합돼 숨겨진 문서만 재처리를 피하고 나머지 대다수는 매번
-   재호출됨). **수정하지 않고 버전/변경 diff 엔진 스코프로 명시적으로 넘김** —
-   "raw content_hash가 안 바뀌었으면 재추출 생략"이 정확히 버전/변경 관리가 풀어야 할 문제이기
-   때문(대응 문서에 한계로 기록해둠).
-2. **카테고리 분류 실패가 전혀 집계되지 않음** — `classify_category()`도
-   `no_text`/`parse_error`/`api_error`를 반환하지만 러너는 `categorized`에 안 들어가는 것 외엔
-   기록을 안 남겼다(구조화 추출 실패는 4종 카운터로 상세 추적되는 것과 비대칭). **즉시 수정**:
-   `RefinementBatchSummary`에 `category_skipped_no_text`/`category_skipped_parse_error`/
-   `category_skipped_api_error` 3종 추가, `scripts/run_refinement.py` 출력에도 반영. 재현
-   회귀 테스트 1건 추가(구조화 추출은 성공, 카테고리 분류만 API 에러로 실패하는 시나리오).
-
-`pytest -q`가 276건 → 277건으로 늘었다. `mypy src/` 전부 통과(87개 파일).
-
-**종합**: 버전/변경 관리 착수 가능 판단. Should-fix #1은 그대로 버전/변경 관리의 요구사항
-목록에 반영해 진행한다.
-
-## 2026-09-14(계속) — 버전/변경 관리 구축
-
-같은 작업에서 이어서 진행. 직전 통합 검증에서 버전/변경 관리 스코프로 명시적으로 넘긴 "재실행 시
-raw 불변 문서도 매번 재추출" 문제를 정확히 이 요구사항으로 풀었다.
-
-- `src/core/services/versioning.py`(신규): `should_skip_refinement()`(raw content_hash가
-  마지막 정제와 같으면 세 AI 호출 전부 건너뜀), `build_signature()`(evidence/confidence를 뺀
-  "실제 값"만 비교하는 서명 — 이전과 다를 때만 버전을 올림("의미 있는 변경만 새
-  버전으로"). 최초 정제(무→유)도 의미 있는 변경으로 쳐서 버전이 1(정제 전 기본값)→2로 오르는
-  것으로 설계 — `refinement_version` 1은 "아직 정제 안 된 원본 상태"를 뜻한다는 해석.
-- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `refined_from_content_hash`
-  (기본 None)/`refinement_version`(기본 1, `None`이 아닌 정수 기본값이라 `_to_dto()`에서
-  regions/tags 때와 같은 클래스의 버그를 미리 방지해 특별 처리 추가) 필드 추가.
-- `src/infra/repositories/activity_repository.py`: `apply_refinement_version()` 신규 — 세
-  하위 작업(추출/분류/자격구조화)이 각각 다른 시점에 끝나는 것과 무관하게, "이번 정제 사이클이
-  끝났다"는 표시(해시+버전)를 한 곳에서 한 번에 남긴다.
-- `src/core/services/refinement_runner.py`: raw content_hash 비교로 스킵 여부를 먼저
-  판단하고(`skipped_unchanged` 카운터 추가), 스킵 안 한 문서는 정제 전/후 서명을 비교해
-  `refinement_version` 갱신 여부를 결정(`version_bumped` 카운터 추가). 카테고리 분류만 실패해도
-  "이번에 이 raw 기준으로 시도는 했다"는 사실은 남도록 `apply_refinement_version()`은 개별
-  하위 작업의 성공/실패와 무관하게 항상 호출.
-- `openapi.json`/`docs/api-reference.md`/SDK 재생성(13개 경로 유지, SDK 0.5.0 — 스키마에 필드만
-  추가돼 엔드포인트 수는 그대로).
-
-`pytest -q`가 277건 → 297건(versioning 14건 + repository 3건 + 배치 실행기 통합 3건)으로
-늘었다. `mypy src/` 전부 통과(88개 파일).
-
-**아직 남은 것**: 품질 게이트 `publish_status`만 남았다 — 이걸로 데이터 정제 파이프라인
-(프롬프트 인젝션 방어 포함) 코드/테스트 레벨 구현이 전부 끝난다. 여전히 실제 raw 데이터 기준 실측 검증은
-ANTHROPIC_API_KEY 발급 후 별도 필요.
-
-**재검토에서 발견·수정한 것**: Blocking 1건, Should-fix 2건.
-
-- **Blocking**: `apply_refinement_version()`을 하위 작업(추출/분류/자격구조화)의 성공·실패와
-  무관하게 항상 호출해, `parse_error`/`api_error` 같은 일시적 실패가 있어도
-  `refined_from_content_hash`가 최신 raw 해시로 갱신돼버리는 문제 — raw가 그대로인 한
-  `should_skip_refinement()`가 그 문서를 영원히 건너뛰어 실패를 고칠 기회 자체가 사라짐을
-  재현(레이트리밋 실패 → raw 불변 → 재실행해도 영구 스킵). **수정**: 추출/자격구조화/카테고리
-  분류 중 하나라도 `parse_error`/`api_error`였으면 해시 갱신을 보류하고(값이 바뀐 다른 작업이
-  있으면 버전만 올림) 다음 배치에서 다시 시도되게 함. `no_text`(재시도해도 결과가 같음)만 기존
-  동작(해시 갱신) 유지. 재현 회귀 테스트 3건 추가(추출 자체 실패 후 복구, 카테고리만 실패 후
-  복구, no_text는 여전히 영구 스킵됨을 확인하는 대조군).
-- **Should-fix**: (1) `build_signature()`가 `tags`/`regions`/혜택 목록/자격조건 그룹·조건의
-  리스트 순서를 그대로 비교해, Claude가 같은 내용을 다른 순서로 반환하면(LLM 구조화 출력에서
-  흔함) "의미 있는 변경"이 아닌데도 버전이 오르는 오탐 위험 — 순서 무관 컬렉션을 전부 `repr()`
-  기준 정렬 후 비교하도록 수정, 기존 오도하는 테스트(순서가 다르면 서명도 달라야 한다고 잘못
-  주장하던 테스트)를 정정하고 순서 무관성 회귀 테스트 3건 추가. (2)
-  `src/core/types/persistence/common_activity.py`가 존재하지 않는 함수명 `_refinement_signature()`를
-  언급하던 오타를 실제 함수명 `build_signature()`로 수정.
-
-`pytest -q`가 297건 → 303건(회귀 테스트 6건 추가)으로 늘었다. `mypy src/` 전부 통과(88개 파일).
-
-**재검토(같은 작업)**: Blocking/Should-fix 전부 재현·확인 완료, 문제없음. 커버리지 보강
-권고 1건(버전 상승과 해시 갱신 보류가 같은 이터레이션에 동시에 일어나는 조합 — 실제 값이
-바뀐 하위 작업과 재시도 가능한 실패가 함께 있는 경우) 반영: 회귀 테스트 1건 추가.
-`pytest -q` 303건 → 304건. 이걸로 버전/변경 관리 최종 완료.
-
-## 2026-09-17 — 품질 게이트 `publish_status` 구축, 2단계 코드 레벨 구현 완료
-
-착수 전에 이미 확정된 품질 게이트 정책을 그대로 구현했다.
-
-- `src/core/services/quality_gate.py`(신규): `evaluate_quality(*, confidence, threshold,
-  no_text) -> QualityGateResult`. `no_text`를 최우선으로 검사해 `REVIEW_REQUIRED`, 그다음
-  `confidence is None`(정제 자체를 아직 안 함)은 `PUBLISHED`, `confidence < threshold`면
-  `REVIEW_REQUIRED`. `HIDDEN`은 자동으로 매기지 않는다(관리자 수동 지정용, 관리자 품질 검토 API 몫). 임계값은
-  새로 만들지 않고 기존 `Settings.refinement_confidence_threshold`(기본 0.75)를 그대로 재사용.
-- `src/core/types/persistence/common_activity.py`/`src/api/schemas/activity.py`: `publish_status`(기본값
-  `"PUBLISHED"`)/`quality_issues`(기본값 `[]`) 필드 추가. `refinement_version` 때와 같은 이유로
-  `publish_status`도 `_to_dto()`에서 특별 처리 필요(기본값이 `None`이 아닌 문자열이라
-  `doc.get()`의 `None` 결과를 그대로 못 씀) — `_SPECIAL_FIELDS`에 둘 다 추가.
-- `src/infra/repositories/activity_repository.py`: `apply_publish_status()` 신규.
-  `find_many()`/`find_many_typed()`에 `include_unpublished`(기본 `False`) 파라미터 추가 —
-  기본값일 때 `{"$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}]}`
-  쿼리로 REVIEW_REQUIRED/HIDDEN 문서를 숨긴다. **레거시 문서(publish_status 필드 자체가 없는
-  문서) 하위호환을 재현 테스트로 직접 확인** — `$exists: False`를 안 넣으면 구조화 추출 배치를
-  아직 안 거친 기존 문서까지 전부 숨겨지는 회귀가 났을 것(수집·저장 기반을 만들 때 겪은 `opportunity_id` 레거시 문서
-  500 에러와 같은 종류의 함정).
-- `src/api/services/activity_service.py`/`src/api/routers/activities.py`: `GET /activities`에
-  `include_unpublished` 쿼리 파라미터 추가(`include_merged`와 같은 패턴). **기존 API 소비자
-  대상 동작 변경**임을 쿼리 파라미터 설명에 명시 — 정제 배치 실행 후 기본 목록의 노출 건수가
-  줄어들 수 있음.
-- `src/core/services/refinement_runner.py`: 구조화 추출 처리 직후 `skipped_reason`에 따라
-  품질 판단 여부를 가른다 — `None`(성공)/`"no_text"`일 때만 `evaluate_quality()` 호출,
-  `"parse_error"`/`"api_error"`(재시도 가능한 일시적 실패)는 버전/변경 관리의 "재시도 가능한 실패는
-  판단을 보류한다" 원칙을 그대로 적용해 기존 `publish_status`를 안 건드림. `RefinementBatchSummary`에
-  `published`/`review_required` 카운터 추가. **이 배치 자신의 활동 조회도
-  `include_unpublished=True`로 바꿈** — 안 그러면 한 번 REVIEW_REQUIRED로 표시된 문서가 다음
-  배치의 기본 필터에 걸려 영원히 재정제 기회를 못 얻는 회귀가 생김(설계 중 스스로 발견해 선제
-  수정 — 버전/변경 관리의 "일시적 실패로 영구 스킵되면 안 된다" 회귀와 같은 계열의 함정).
-- `scripts/run_refinement.py`: `published`/`review_required` 카운터를 콘솔 출력에 반영.
-- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 13개 그대로, 스키마에 필드만 추가).
-
-이걸로 데이터 정제 파이프라인(프롬프트 인젝션 방어 포함) 코드/테스트 레벨 구현이 전부 끝났다. 실제 raw 데이터
-기준 실측 검증(정확도/비용 관찰, 임계값 조정)은 `ANTHROPIC_API_KEY` 발급 후 별도로 필요하다.
-
-`pytest -q`가 304건 → 327건(품질 게이트 단위 8건 + 리포지토리 5건 + 배치 실행기 통합 6건 +
-API 계약 3건, 그 외 openapi 스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부
-통과(90개 파일).
-
-## 2026-09-17 — 관리자 품질 검토 화면 백엔드 구축
-
-품질 게이트가 "HIDDEN은 자동으로 안 매김 — 관리 화면 몫"이라고 남겨둔 부분을 API로 구현. 새
-UI(프론트엔드) 자체는 범위 밖 — 그 화면이 호출할 백엔드 엔드포인트 두 개만 만들었다.
-
-- `src/infra/repositories/activity_repository.py`: `find_many()`/`find_many_typed()`에
-  `publish_status` 필터 파라미터 추가(지정 시 `include_unpublished` 기반 `$or`/레거시 문서
-  자동 포함 로직을 타지 않고 그 값으로 직접 필터링 — "REVIEW_REQUIRED만 정확히" 요구에
-  "PUBLISHED 이외 전부"를 재사용하는 대신 새 필터를 추가하는 쪽을 택함). `set_publish_status
-  (activity_id, *, publish_status)` 신규 — Mongo `_id` 기준, 기존 `apply_publish_status()`
-  (opportunity_id 기준, 정제 배치 전용)와 별개 경로다. `quality_issues`는 건드리지 않는다(감사
-  기록 보존 — 관리자가 상태만 바꿔도 게이트가 남긴 판정 사유는 지워지지 않아야 한다는 엔지니어링
-  판단으로 결정).
-- `src/api/services/activity_service.py`: `list_review_queue(page, page_size)`(REVIEW_REQUIRED
-  고정 필터 + 기존과 동일한 MAX_PAGE_SIZE 상한), `set_publish_status(activity_id, publish_status)`
-  (`ALLOWED_PUBLISH_STATUSES` = {PUBLISHED, REVIEW_REQUIRED, HIDDEN} 검증 → `InvalidPublishStatusError`,
-  값 검증이 대상 존재 확인보다 먼저라 404보다 400이 우선) 추가.
-- `src/api/schemas/activity.py`: `ActivityPublishStatusUpdate` 신규(`publish_status: str`).
-  `Literal`로 강제하지 않은 이유: 그러면 위반 시 FastAPI가 자동으로 422를 반환하는데, 요구사항이
-  "잘못된 값은 400"이라 서비스 계층에서 직접 검증해 400으로 변환하는 경로가 필요했음.
-- `src/api/routers/activities.py`: `GET /activities/review-queue`(신규, `/{activity_id}`보다
-  먼저 등록 — 안 그러면 FastAPI가 "review-queue" 문자열을 activity_id 경로 파라미터로 매칭해버림),
-  `PATCH /activities/{activity_id}/publish-status`(신규, `InvalidPublishStatusError`→400,
-  `ActivityNotFoundError`→404).
-- `docs/data-refinement.md`에 "관리자 품질 검토 API" 절 추가, "아직 구현되지
-  않음"에서 그 항목을 "백엔드는 끝났고 UI만 남음"으로 갱신.
-- `openapi.json`/`docs/api-reference.md` 재생성(경로 수 17개 → 19개: `GET /activities/review-queue`,
-  `PATCH /activities/{activity_id}/publish-status`).
-
-인증(auth)은 이번에도 붙이지 않았다 — `docs/deployment-gcp.md` "다음 단계"에 이미 명시된 대로
-전체 API가 아직 인증 없이 동작하는 데모/1차 구현 범위라, `HIDDEN` 지정처럼 파급력이 큰 조작도
-당장은 별도 권한 검사 없이 호출 가능하다(추후 auth 도입 시 함께 다룰 사안 — 이번 작업 범위 밖).
-
-`pytest -q`가 351건 → 369건(리포지토리 단위 6건 + 서비스 단위 6건 + API 계약 6건, 그 외 openapi
-스키마 회귀 방지는 재생성으로 해결)으로 늘었다. `mypy src/` 전부 통과(95개 파일).
-
-
-## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
-
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
-컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
-`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
-날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
-갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
-
-## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
-
-`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
-`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
-이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
-동작 자체는 바뀌지 않았다.
-
-## 2026-09-18 — 설정값 출처 서술을 링크로 축약
-
-`ai_client.py` 절의 설정값 문단이 `Settings` 구현 위치와 Infisical 동작을
-[`secrets-and-config.md`](../docs/secrets-and-config.md)와 중복 서술하고 있었다. 설정 계층이
-`src/shared/config/`로 이동한 김에(배경은 [`secrets-and-config.md`](./secrets-and-config.md) 같은
-날짜 항목) 이 문단을 "`get_settings()`로만 읽는다" 한 줄 + 링크로 줄였다.
-
-## 2026-09-18 — v2.0 티켓 단위 목차를 기능 단위로 재편
-
-절 제목이 전부 요구사항 티켓 코드였던 목차를 "무엇을 하는 모듈인가"로 바꿨다(예: "`normalization.py` — 값 정규화 확장"). 카테고리 8종·지역 코드·자격 조건 유형처럼 근거가 저장소 밖 문서였던 목록은 저장소 안의 단일 진실(`CATEGORY_CHOICES`, `REGION_CODES`, `_OPERATORS`)을 지목하도록 고쳤고, "누가 이렇게 결정했다"는 서술은 결정 내용만 현재형으로 남겼다. 목차 구조가 바뀌었으므로 MAJOR. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
-
-## 2026-09-19 — v2.1 미실행 사유를 `limitations.md`로 이관
-
-"아직 구현되지 않음" 절에서 `scripts/run_refinement.py`가 운영 데이터에 실행되지 않은 이유를
-`ANTHROPIC_API_KEY` 미발급이라고 직접 서술하던 것을, 사실만 남기고 사유는
-`docs/limitations.md` 링크로 바꿨다 — 같은 사유가 여러 문서에 흩어지지 않게 하기 위해서다.

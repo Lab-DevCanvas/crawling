@@ -38,6 +38,14 @@
 - "이번에 추가했다", "기존에는 … 이번에", "실제로 발견돼 정리함", "두 선택지를 저울질했다/B를
   골랐다"류의 변경 서사를 현재 상태 서술로 바꿨다.
 
+## 2026-09-19 — v1.2 repository 분해 표 중복 제거, 임베딩 보류 사유 이관
+
+- `ActivityRepository`의 책임별 부속 모듈 표가 이 문서와 `docs/layer-responsibilities.md` 양쪽에
+  있었다. 분해 규칙 자체는 레이어 규칙이므로 `layer-responsibilities.md`가 소유하게 하고, 이 문서에만
+  있던 메서드 이름 정보는 그쪽 표로 옮긴 뒤 여기서는 한 문단 + 링크로 줄였다. 함께 있던 "이 분해로
+  계약은 전혀 바뀌지 않았다"는 변경 서사도 지웠다.
+- "보류(제품/예산 결정 필요): 의미 검색(임베딩) 생성" 절에서 왜 보류인지를 설명하던 부분을
+  `docs/limitations.md`로 넘기고, 여기에는 스키마에 예약 필드를 둔 사실만 남겼다.
 ## 2026-09-18 — v1.0 ActivityRepository 분해 반영·문서 헤더 규격 도입
 
 `src/infra/repositories/activity_repository.py`(628줄)를 책임별로 쪼갠 리팩터를 문서에 반영하고,
@@ -93,6 +101,25 @@ DB 접근 없음) / `activity_search_repository.py`(`ActivitySearchRepository` �
 유니온 멤버는 소스별 raw dataclass에서 `scripts/gen_raw_item_schemas.py`가 생성한다. 버전 이력
 조회만 저장 문서를 그대로 싣는 이유(메타데이터·옛 필드 보존)도 함께 적었다. 문서 헤더를 버전
 규격(버전/최종 갱신 + 역할/범위) 두 줄로 맞추면서 본문에 흩어져 있던 갱신일 줄을 없앴다.
+
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
+
+## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
+
+`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
+`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
+이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
+동작 자체는 바뀌지 않았다.
+
+## 2026-09-18 — v1.1 추적성 테스트 파일명 갱신
+
+`tests/unit/test_opportunity_traceability.py`를 저장소 도메인 용어에 맞는 `tests/unit/test_raw_to_common_traceability.py`로 개명해 참조를 갱신했다(raw → common → 버전 이력 조회 경로를 검증하는 테스트다).
 
 ## 2026-09-17 — 기회 검색·상세 API — 커서 검색 엔드포인트 추가, 상세 API는 기존 필드로 충족
 
@@ -214,6 +241,20 @@ Phase 3(저장·검색)의 첫 요구사항. 감사 결과 "Opportunity/Opportun
   버전 복원 시 False, 정상 복원 시 이전 버전 내용이 현재가 되고 원래 최신 버전이 이력으로 들어감,
   복원 후 재복원 가능), `tests/api/test_raw.py`에 두 엔드포인트 API 계약 테스트 추가.
 
+## 2026-09-12 — `also_available_on`/`merged_into` 절이 교차 출처 중복 병합 구현 전 상태로 방치돼 있던 것 수정
+
+2단계(데이터 정제) 교차 출처 자동 병합 구현 후 정합성 점검 중 발견: 이 문서의
+`also_available_on` 절이 "이번 작업에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
+있었다 — 이후 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
+지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
+예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
+수집 초기의 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 카테고리 재분류
+8종 전환 이후와 안 맞던 것을 `categorization.py`의 `CATEGORY_CHOICES`를 가리키도록 수정.
+`CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
+정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로
+겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(텍스트 추출~교차 출처 중복 병합 전체 이력).
+
+
 ## 2026-09-04 — 실제 Atlas 운영 DB 데이터 품질 점검
 
 `common_activities` 1,228건(11개 소스) 전체를 스캔해 핵심 필드(title/detail_url/summary/
@@ -303,44 +344,3 @@ scripts/verify_deployment.py`)대로 직접 실행하면 sys.path 문제로 SOUR
 전환·이력화된다 — 설계상 정상 동작이지만 다음 크론 실행을 모니터링할 사람은 알아둘 필요가
 있어 기록해둔다.
 
-## 2026-09-12 — `also_available_on`/`merged_into` 절이 교차 출처 중복 병합 구현 전 상태로 방치돼 있던 것 수정
-
-2단계(데이터 정제) 교차 출처 자동 병합 구현 후 정합성 점검 중 발견: 이 문서의
-`also_available_on` 절이 "이번 작업에서는 매칭 알고리즘을 구현하지 않는다"고 여전히 서술하고
-있었다 — 이후 실제로 그 매칭 알고리즘(`src/core/services/dedup.py`)을 구현한
-지금은 사실과 반대되는 서술이었다. `also_available_on`/`merged_into` 절로 다시 쓰고, 저장 형태
-예시에 `merged_into`/`merge_confidence`/`merged_at`을 추가. `category` 필드 주석도 여전히
-수집 초기의 4종 체계("contest"|"government-policy"|"job"|"activity")를 나열하고 있어 카테고리 재분류
-8종 전환 이후와 안 맞던 것을 `categorization.py`의 `CATEGORY_CHOICES`를 가리키도록 수정.
-`CommonActivity` 코드 예시도 2단계 필드를 나열하지 않고 `docs/data-refinement.md`를 가리키게
-정리 — 두 문서에 같은 필드 목록을 중복 유지하다 한쪽만 갱신되는 사고를 막기 위함(이번에 실제로
-겪은 문제). 상세 내역은 `logs/data-refinement.md` 참고(텍스트 추출~교차 출처 중복 병합 전체 이력).
-
-
-## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
-
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
-컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
-`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
-날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
-갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
-
-## 2026-09-18 — 경로 표기 갱신 (잔여 `src/common/` 해체)
-
-`src/common/crawl_runner.py` → `src/core/services/crawl_runner.py`, `src/common/normalize.py` →
-`src/core/services/normalize.py`, `src/common/source_registry.py` → `src/collectors/registry.py`
-이동(상세 이력은 `logs/migration.md` 같은 날짜 절)에 맞춰 이 문서의 경로 참조를 갱신했다 — 서술하는
-동작 자체는 바뀌지 않았다.
-
-## 2026-09-18 — v1.1 추적성 테스트 파일명 갱신
-
-`tests/unit/test_opportunity_traceability.py`를 저장소 도메인 용어에 맞는 `tests/unit/test_raw_to_common_traceability.py`로 개명해 참조를 갱신했다(raw → common → 버전 이력 조회 경로를 검증하는 테스트다).
-
-## 2026-09-19 — v1.2 repository 분해 표 중복 제거, 임베딩 보류 사유 이관
-
-- `ActivityRepository`의 책임별 부속 모듈 표가 이 문서와 `docs/layer-responsibilities.md` 양쪽에
-  있었다. 분해 규칙 자체는 레이어 규칙이므로 `layer-responsibilities.md`가 소유하게 하고, 이 문서에만
-  있던 메서드 이름 정보는 그쪽 표로 옮긴 뒤 여기서는 한 문단 + 링크로 줄였다. 함께 있던 "이 분해로
-  계약은 전혀 바뀌지 않았다"는 변경 서사도 지웠다.
-- "보류(제품/예산 결정 필요): 의미 검색(임베딩) 생성" 절에서 왜 보류인지를 설명하던 부분을
-  `docs/limitations.md`로 넘기고, 여기에는 스키마에 예약 필드를 둔 사실만 남겼다.

@@ -51,6 +51,9 @@ jobs:
       - name: 환경변수 직접 읽기 검사 (설정은 Settings 단일 진입점으로만 읽는지)
         run: python scripts/check_env_access.py
 
+      - name: 문서 헤더·이력 로그 서식 검사
+        run: python scripts/check_doc_format.py
+
       - name: 생성물 드리프트 검사 (docs/api-reference.md가 openapi.json과 어긋나지 않는지)
         run: |
           python scripts/gen_api_docs.py

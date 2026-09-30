@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.1 · 최종 갱신: 2026-09-29
+> 버전: 2.2 · 최종 갱신: 2026-09-30
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -45,6 +45,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
+python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
@@ -92,6 +93,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
+| 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지) | `check_env_access.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |

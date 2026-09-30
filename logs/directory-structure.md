@@ -85,6 +85,23 @@ clone한 사람이 빠진 폴더로 읽을 수 있었다 — 같은 단서를 �
 옮겨 규칙 적용 대상 안으로 들여왔고, 트리에 세 파일을 추가했다. `main.py`에는 라우터 등록만
 남는다 — 파일 끝에 따로 등록돼 있던 metrics 라우터도 상단 import 블록으로 합쳤다.
 
+## 2026-09-19 — v1.4 트리를 실제 구조와 재대조
+
+최근 분해·추가된 것들이 트리에 반영되지 않아 전수 대조했다.
+
+- `src/api/` 하위 6개 폴더가 dashboard·metrics·source_config 세 도메인을 통째로 빠뜨리고 있었다 —
+  routers 3→6, presenters 1→6, responses 2→5, services 3→6, schemas 3→7로 채웠다(`schemas/errors.py`
+  포함).
+- `scripts/`에 `run_refinement.py`, `reindex_search.py`, `gen_raw_item_schemas.py`, `gcp_deploy.sh`,
+  `verify_deployment.py` 5개가 빠져 있어 추가했다.
+- `src/core/ports/` 하위 3개 항목의 트리 들여쓰기가 한 단계 어긋나 `src/` 직하로 보이던 것을 고치고,
+  `NEW —` 표시를 지웠다.
+- `src/shared/generated/`에 `raw_item_schemas.py`를, 루트에 `sdk/`와 `res/`를 추가했다.
+- `.github/workflows/ci.yml` 한 줄이 "pytest + mypy"만 한다고 서술하던 것을, 워크플로 4종을 가리키는
+  줄로 바꿨다(실제 검사 목록은 `docs/ci-cd.md`가 소유한다).
+- 폴더별 역할 표에 `sdk/`·`cron/`·`tests/` 행을 추가했다.
+- "예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다"는 변경 서사를, 지금 어디에 그 줄이
+  있고 없는지를 서술하는 현재형 문장으로 바꿨다(`scripts/`와 루트 `main.py`에는 있다).
 ## 2026-09-18 — v1.3 DB 연결을 `src/infra/db.py`로 이동, 배치용 Port/어댑터 3쌍 추가
 
 `src/api/core/db.py`를 `src/infra/db.py`로 옮겼다 — 배치 스크립트가 `src.api`를 import하지 않게
@@ -156,20 +173,3 @@ src.collectors.<category>.<site>`로 실행하게 되면서 모듈 상단의 `sy
 
 전체 트리의 최상단이 상위 경로를 포함한 표기였던 것을 `<저장소 루트>/`로 바꿨다 — clone하면 저장소 루트가 곧 그 자리다.
 
-## 2026-09-19 — v1.4 트리를 실제 구조와 재대조
-
-최근 분해·추가된 것들이 트리에 반영되지 않아 전수 대조했다.
-
-- `src/api/` 하위 6개 폴더가 dashboard·metrics·source_config 세 도메인을 통째로 빠뜨리고 있었다 —
-  routers 3→6, presenters 1→6, responses 2→5, services 3→6, schemas 3→7로 채웠다(`schemas/errors.py`
-  포함).
-- `scripts/`에 `run_refinement.py`, `reindex_search.py`, `gen_raw_item_schemas.py`, `gcp_deploy.sh`,
-  `verify_deployment.py` 5개가 빠져 있어 추가했다.
-- `src/core/ports/` 하위 3개 항목의 트리 들여쓰기가 한 단계 어긋나 `src/` 직하로 보이던 것을 고치고,
-  `NEW —` 표시를 지웠다.
-- `src/shared/generated/`에 `raw_item_schemas.py`를, 루트에 `sdk/`와 `res/`를 추가했다.
-- `.github/workflows/ci.yml` 한 줄이 "pytest + mypy"만 한다고 서술하던 것을, 워크플로 4종을 가리키는
-  줄로 바꿨다(실제 검사 목록은 `docs/ci-cd.md`가 소유한다).
-- 폴더별 역할 표에 `sdk/`·`cron/`·`tests/` 행을 추가했다.
-- "예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다"는 변경 서사를, 지금 어디에 그 줄이
-  있고 없는지를 서술하는 현재형 문장으로 바꿨다(`scripts/`와 루트 `main.py`에는 있다).

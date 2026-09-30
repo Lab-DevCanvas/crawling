@@ -59,6 +59,14 @@ repos:
         # 범위의 단일 출처는 scripts/checks/env_access.py의 DEFAULT_ROOTS — 위와 같은 이유로
         # `files:` 필터를 두지 않는다.
 
+      - id: doc-format
+        name: 문서 헤더·이력 로그 서식 검사
+        entry: python scripts/check_doc_format.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/doc_format.py — 위와 같은 이유로 `files:` 필터를
+        # 두지 않는다(검사기가 커밋된 문서 전체를 스스로 고른다).
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py

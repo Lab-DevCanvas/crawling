@@ -43,6 +43,13 @@
 `src/api/logging_setup.py`, 요청 상관관계 ID는 `src/api/middleware/correlation.py`다. 책임 자체는
 바뀌지 않았다.
 
+## 2026-09-19 — v1.4 Port 설계 근거 서술 중복 제거, 분해 표 보강
+
+- "레이어 흐름" 절 끝에서 `typing.Protocol`의 구조적 서브타이핑과 mypy 검사 대상 변화를 설명하던
+  문단이 `docs/architecture.md`가 소유한 내용을 다시 서술하고 있었다 — 링크로 줄였다. 이 문서는
+  "조립은 `deps.py`에서만 한다"는 배치 규칙만 갖는다.
+- `docs/mongodb-schema.md`에서 옮겨온 부속 모듈별 메서드 이름을 분해 표에 반영해, 이 표 하나로
+  어느 파일이 어떤 공개 동작을 갖는지 알 수 있게 했다.
 ## 2026-09-18 — v1.3 `CrawlJobService` 예외 서술 제거, DB 연결 위치 갱신
 
 - "예외: `CrawlJobService`는 `Database`를 직접 들고 있다" 절을 현재 사실로 교체 — 이 서비스는
@@ -136,8 +143,7 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 원칙 자체(서비스/리포지토리는 `fastapi` 모름)는 변경 없음 — `AppError`는 순수 파이썬 `Exception`
 서브클래스라 이 원칙과 충돌하지 않는다.
 
-## 2026-09-18 — repository 경로를 `src/common/repositories/` → `src/infra/repositories/`로 이동,
-## service가 구체 클래스 대신 `core/ports/` Protocol에 의존하도록 변경
+## 2026-09-18 — repository 경로를 `src/infra/repositories/`로 이동하고 service가 Protocol에 의존하게 변경
 
 `src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 재배치하는 대규모 아키텍처 리팩터(`logs/migration.md` 같은 날짜 절 참고)의
 일환으로: (1) repository 경로 표기를 전부 새 위치(`src/infra/repositories/`)로 갱신, (2)
@@ -189,10 +195,3 @@ pydantic 모델을 각각 `src/api/schemas/<domain>.py`에 두는 패턴을 지�
 `src/api/errors/handlers.py`로 갱신했다(`logs/exceptions.md` 참고) — 레이어 책임 서술 자체는
 바뀌지 않았다.
 
-## 2026-09-19 — v1.4 Port 설계 근거 서술 중복 제거, 분해 표 보강
-
-- "레이어 흐름" 절 끝에서 `typing.Protocol`의 구조적 서브타이핑과 mypy 검사 대상 변화를 설명하던
-  문단이 `docs/architecture.md`가 소유한 내용을 다시 서술하고 있었다 — 링크로 줄였다. 이 문서는
-  "조립은 `deps.py`에서만 한다"는 배치 규칙만 갖는다.
-- `docs/mongodb-schema.md`에서 옮겨온 부속 모듈별 메서드 이름을 분해 표에 반영해, 이 표 하나로
-  어느 파일이 어떤 공개 동작을 갖는지 알 수 있게 했다.

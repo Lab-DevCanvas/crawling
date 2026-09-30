@@ -67,6 +67,25 @@ dedup 키를 정하는 규칙의 일부라서 이름을 `CONTENT_HASH_DEDUP_SOUR
 "원본에 안정적인 고유 ID가 있으면 그 필드를, 없으면 내용 해시를 쓰고 후자인 소스는 이름을 적는
 것까지가 규칙"으로 다시 썼다. 루트 `main.py`가 삭제되면서 §6의 "레거시 진입점" 문단도 지웠다.
 
+## 2026-09-19 — v2.2 잘못된 카테고리 값 정정, raw DTO 열 추가, cron 실행 로직 수록
+
+- §4 표의 `bokjiro`/`youthcenter` "정규화 category"가 `government_policy`로 적혀 있었다. 실제
+  `src/core/services/normalize.py`가 넣는 값은 `youth-policy`다 — `government_policy`는
+  `CATEGORY_CHOICES` 8종에 없는 값이라 어느 문서에도 저장되지 않는다. 값을 고치고, 열 이름을
+  "수집 시점 category"로 바꾼 뒤 이 값이 AI 분류로 다시 정해지는 잠정값이라는 설명을 붙였다.
+- §4 표에 "raw DTO" 열을 추가했다. 소스별 raw dataclass 이름이 표 어디에도 없어서, §5 체크리스트가
+  요구하는 `RAW_DTO_MAP` 등록 대상을 표만 보고는 알 수 없었다.
+- §3-1 "cron 정기 수집이 실제로 도는 순서"를 신설했다 — 무엇이 어떤 순서로 돌고, 실패가 요청 1건 /
+  수집 1회 / 소스 하나 세 층에서 각각 어떻게 처리되며, 실패해도 종료 코드가 0이라는 사실까지.
+  기존에는 이 내용이 어느 문서에도 없었다.
+- §3에 `is_source_enabled()` 확인 동작(`run_all()`의 `skipped`, `run_source()`의
+  `SourceDisabledError`)을 추가했다 — 실제 코드에 있으나 문서화되지 않았던 분기다.
+- §3의 저장 흐름 설명에 `RawRepository`의 `content_hash` 기반 버전 보존이 `ActivityRepository`의
+  단순 upsert와 다르다는 점과 그 소유 문서를 명시했다.
+- §7에 `CrawlJobAlreadyRunningError`(409)를 추가하고, 백그라운드 실패 처리를 "원칙의 의도적 예외"가
+  아니라 전달 경로 차이로 다시 썼다.
+- §3에서 "예전에는 조립 코드가 crawl_runner.py 안에 있었다"는 변경 서사를 삭제했다.
+- 무인증 서술을 `docs/limitations.md` 링크로 바꿨다.
 ## 2026-09-18 — v2.1 수집 적재 흐름을 Port 경유 서술로 갱신
 
 §3 적재 흐름도에서 `store_collector_result(db, ...)`를 `store_collector_result(storage, ...)`로
@@ -74,36 +93,6 @@ dedup 키를 정하는 규칙의 일부라서 이름을 `CONTENT_HASH_DEDUP_SOUR
 `/crawl-jobs` 두 진입점 모두 `MongoCrawlStorage`를 거친다. §7의 "`CrawlJobService`가 `Database`를
 직접 들고 있다"는 서술도 `CrawlRunnerPort` 주입으로 교체했다(테스트 monkeypatch 대상 모듈 경로도
 `src.infra.crawl_runner`로 정정).
-
-## 2026-08-24 — flat 구조에서 `src/` 구조로 이동
-
-`BaseCollector(ABC)`가 `common/base_collector.py` → `src/collectors/base.py`로 이름만 옮겨졌다
-(동작 변경 없음). 기존 6개 collector(`bokjiro`, `youthcenter`, `linkareer`, `allcon`,
-`campuspick`, `data_go_kr`)는 `import` 경로만 `from src.collectors.base import BaseCollector`로
-바뀌었다. 상세 마이그레이션 전체 이력은 [`migration.md`](./migration.md) 참고.
-
-같은 날, 공모전 제외 대외활동 수집 모듈 3종(`linkareer_activity`, `campuspick_activity`,
-`allforyoung`)을 신규 추가하면서, 사전 조사에 있었던 씽유(공모전 사이트라 "공모전 제외" 원칙과
-충돌해 제외)와 드림스폰·더드림(장학금 — 별도 도메인이라 이번 범위에서 제외)을 사용자가 명시적으로
-범위에서 뺐다 — 필요해지면 별도 작업으로 착수하기로 함(대응 문서 "확장 후보" 절 참고).
-
-## 2026-09-04 — "이중 서버 저장" 점검 후 로컬 JSON 저장을 옵트인으로 변경
-
-`BaseCollector.run()`이 fetch한 결과를 로컬 `res/results_YYYY-MM-DD.json`(디버깅용, MongoDB
-연동 이전부터 있던 관례)에 무조건 저장한 뒤, `src/common/crawl_runner.py`의
-`store_collector_result()`가 같은 items를 MongoDB(`raw_<source>` + `common_activities`)에도
-저장하고 있어 같은 데이터가 (a) 배포 서버(GCP e2-micro VM) 컨테이너의 쓰기 가능 레이어와
-(b) MongoDB Atlas 두 곳에 매일 2회(11개 소스 × 2회) 중복 적재되는 구조였다는 것을 사용자 요청으로
-점검해 확인했다. 로컬 JSON은 어디서도 다시 읽지 않는(write-only) 순수 디버깅 산출물이었고,
-e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적은 실제 위험이었다.
-
-**수정**: `run()`의 로컬 JSON 저장을 환경변수 `COLLECTOR_SAVE_LOCAL_JSON`(기본 꺼짐)으로 감쌌다
-(현재 동작은 대응 문서 참고). `.env.example`/`docs/coding-standards.md`도 함께 갱신했고, 이 동작에
-의존하던 테스트 3개(`test_base_collector.py`, `test_activity_collectors.py`,
-`test_job_collectors.py`)를 새 기본값에 맞게 수정했다(저장 안 됨을 검증하는 케이스 +
-`COLLECTOR_SAVE_LOCAL_JSON=1` 옵트인 케이스로 분리). `pytest -q` 129개 전부 통과, `mypy src/`
-클린으로 재검증 완료.
-
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
@@ -159,22 +148,33 @@ collector 계층의 중복 상수를 통합하고 대형 collector를 분해한 
 - §6 "큰 collector를 패키지로 나누는 기준"을 신설했다(분해 기준, 전역 캐시 금지, 순수 파싱 모듈이
   네트워크 상수를 복사하지 않는 이유).
 
-## 2026-09-19 — v2.2 잘못된 카테고리 값 정정, raw DTO 열 추가, cron 실행 로직 수록
+## 2026-09-04 — "이중 서버 저장" 점검 후 로컬 JSON 저장을 옵트인으로 변경
 
-- §4 표의 `bokjiro`/`youthcenter` "정규화 category"가 `government_policy`로 적혀 있었다. 실제
-  `src/core/services/normalize.py`가 넣는 값은 `youth-policy`다 — `government_policy`는
-  `CATEGORY_CHOICES` 8종에 없는 값이라 어느 문서에도 저장되지 않는다. 값을 고치고, 열 이름을
-  "수집 시점 category"로 바꾼 뒤 이 값이 AI 분류로 다시 정해지는 잠정값이라는 설명을 붙였다.
-- §4 표에 "raw DTO" 열을 추가했다. 소스별 raw dataclass 이름이 표 어디에도 없어서, §5 체크리스트가
-  요구하는 `RAW_DTO_MAP` 등록 대상을 표만 보고는 알 수 없었다.
-- §3-1 "cron 정기 수집이 실제로 도는 순서"를 신설했다 — 무엇이 어떤 순서로 돌고, 실패가 요청 1건 /
-  수집 1회 / 소스 하나 세 층에서 각각 어떻게 처리되며, 실패해도 종료 코드가 0이라는 사실까지.
-  기존에는 이 내용이 어느 문서에도 없었다.
-- §3에 `is_source_enabled()` 확인 동작(`run_all()`의 `skipped`, `run_source()`의
-  `SourceDisabledError`)을 추가했다 — 실제 코드에 있으나 문서화되지 않았던 분기다.
-- §3의 저장 흐름 설명에 `RawRepository`의 `content_hash` 기반 버전 보존이 `ActivityRepository`의
-  단순 upsert와 다르다는 점과 그 소유 문서를 명시했다.
-- §7에 `CrawlJobAlreadyRunningError`(409)를 추가하고, 백그라운드 실패 처리를 "원칙의 의도적 예외"가
-  아니라 전달 경로 차이로 다시 썼다.
-- §3에서 "예전에는 조립 코드가 crawl_runner.py 안에 있었다"는 변경 서사를 삭제했다.
-- 무인증 서술을 `docs/limitations.md` 링크로 바꿨다.
+`BaseCollector.run()`이 fetch한 결과를 로컬 `res/results_YYYY-MM-DD.json`(디버깅용, MongoDB
+연동 이전부터 있던 관례)에 무조건 저장한 뒤, `src/common/crawl_runner.py`의
+`store_collector_result()`가 같은 items를 MongoDB(`raw_<source>` + `common_activities`)에도
+저장하고 있어 같은 데이터가 (a) 배포 서버(GCP e2-micro VM) 컨테이너의 쓰기 가능 레이어와
+(b) MongoDB Atlas 두 곳에 매일 2회(11개 소스 × 2회) 중복 적재되는 구조였다는 것을 사용자 요청으로
+점검해 확인했다. 로컬 JSON은 어디서도 다시 읽지 않는(write-only) 순수 디버깅 산출물이었고,
+e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적은 실제 위험이었다.
+
+**수정**: `run()`의 로컬 JSON 저장을 환경변수 `COLLECTOR_SAVE_LOCAL_JSON`(기본 꺼짐)으로 감쌌다
+(현재 동작은 대응 문서 참고). `.env.example`/`docs/coding-standards.md`도 함께 갱신했고, 이 동작에
+의존하던 테스트 3개(`test_base_collector.py`, `test_activity_collectors.py`,
+`test_job_collectors.py`)를 새 기본값에 맞게 수정했다(저장 안 됨을 검증하는 케이스 +
+`COLLECTOR_SAVE_LOCAL_JSON=1` 옵트인 케이스로 분리). `pytest -q` 129개 전부 통과, `mypy src/`
+클린으로 재검증 완료.
+
+
+## 2026-08-24 — flat 구조에서 `src/` 구조로 이동
+
+`BaseCollector(ABC)`가 `common/base_collector.py` → `src/collectors/base.py`로 이름만 옮겨졌다
+(동작 변경 없음). 기존 6개 collector(`bokjiro`, `youthcenter`, `linkareer`, `allcon`,
+`campuspick`, `data_go_kr`)는 `import` 경로만 `from src.collectors.base import BaseCollector`로
+바뀌었다. 상세 마이그레이션 전체 이력은 [`migration.md`](./migration.md) 참고.
+
+같은 날, 공모전 제외 대외활동 수집 모듈 3종(`linkareer_activity`, `campuspick_activity`,
+`allforyoung`)을 신규 추가하면서, 사전 조사에 있었던 씽유(공모전 사이트라 "공모전 제외" 원칙과
+충돌해 제외)와 드림스폰·더드림(장학금 — 별도 도메인이라 이번 범위에서 제외)을 사용자가 명시적으로
+범위에서 뺐다 — 필요해지면 별도 작업으로 착수하기로 함(대응 문서 "확장 후보" 절 참고).
+

@@ -15,10 +15,78 @@ crontab 등록 대상도 `scripts/run_collectors.py`에서 `cron/collect_all.sh`
 헤더의 역할/범위가 로컬 실행법을 `README.md` "Quick Start"로 안내했는데 그 문서의 절 제목은
 "빠른 시작"이다 — 실제 제목으로 고쳤다.
 
-## 2026-08-27 — 최초 계획: 배포 서버 자신의 OS cron
+## 2026-09-19 — v1.2 배포 주소 단일화, 계획 목록을 `limitations.md`로 이관
 
-"진짜 0원 유지" + "기존에 원했던 실제 OS cron 방식을 되도록 살린다"는 제약으로 배포 서버 자체의
-crontab에 `scripts/run_collectors.py`를 등록하는 방식을 최초 계획으로 세웠다.
+- 배포 주소가 이 문서 안에서만 6곳에 하드코딩돼 있었다. "배포 상태와 접속 정보" 표 한 곳을 단일
+  출처로 삼고 나머지는 `<BASE_URL>`로 바꿨으며, 같은 값을 들고 있는 코드 3곳
+  (`sdk/src/config.ts`, `.github/workflows/server-verify.yml`, `scripts/verify_deployment.py`)을
+  명시해 IP가 바뀔 때 함께 고칠 곳을 한 번에 알 수 있게 했다.
+- crontab 표현식을 본문에 다시 적던 것을 지우고 `cron/crontab.example`을 가리키게 했다.
+- "다음 단계(이번 작업 범위 밖)" 절을 삭제했다 — 계획 목록은 현재 상태 서술이 아니다. 그중
+  인증과 고정 IP는 `docs/limitations.md`가 제약으로 소유하고, CD는 "1회 설정" 절차로 남겼다.
+- "CD 활성화에 필요한 사전 준비(아직 안 되어 있음)"에서 완료 여부 단정을 뺐다 — 저장소 안에서
+  확인할 수 없는 사실이다. 대신 GitHub Actions 탭에서 확인하는 법을 적었다.
+- "이 컴퓨터에는 Google Cloud SDK가 이미 설치돼 있다(에이전트가 준비함)"처럼 특정 실행 환경에만
+  성립하는 서술을 일반 절차로 바꿨다.
+## 2026-09-18 — 배포를 CI 성공에 연결
+
+`deploy-gcp.yml`이 `main` push만 보고 돌아, 테스트가 깨진 커밋도 그대로 배포됐다. CI가 성공한
+커밋에서만 배포되도록 `workflow_run` + `conclusion == 'success'`로 바꿨다. `workflow_run`에는
+`paths` 필터를 쓸 수 없어, 기존 paths 필터의 의도(서버 동작에 영향을 주는 변경일 때만 재배포)는
+직전 성공 배포 커밋과의 diff 판정 스텝으로 옮겼다. 문서에서는 트리거 조건 서술을
+[`ci-cd.md`](../docs/ci-cd.md) 링크로 대체하고, GCP 서비스 계정·Secrets 사전 준비만 남겼다.
+
+## 2026-09-18 — v1.1 MongoDB 접속 문자열 출처 서술 수정
+
+`MONGODB_URI`의 출처를 외부 협업 도구 페이지 이름으로 안내하던 것을 그 이름 없이 "운영 담당자에게 받는다"로 바꿨다(`scripts/gcp_deploy.sh` 주석도 동일하게 수정). 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
+
+## 2026-09-17 — 배포 자동화(CD) 워크플로 추가
+
+`main` push 시 자동 배포가 안 되고 있다는 점을 사용자가 지적해 확인한 결과: CD 워크플로 자체가
+존재하지 않았고(`ci.yml`/`sdk-publish.yml`/`server-verify.yml`만 있음), 실제 운영 서버
+(`34.59.75.165:8000`)에 curl로 `/openapi.json`을 직접 조회해 저장소 현재 `openapi.json`과
+경로를 diff한 결과 13개 중 6개 경로(`/source-configs*` 전체, `/activities/{id}/unmerge`)가
+없는, 이번 세션 작업 이전 시점의 낡은 빌드가 떠 있는 상태임을 확인했다.
+
+`.github/workflows/deploy-gcp.yml`을 신규 추가 — `src/`/`scripts/`/`requirements.txt`/
+`Dockerfile`/`cron/` 변경이 `main`에 push되면 기존 `scripts/gcp_deploy.sh`를 그대로 재사용해
+재배포(스크립트 자체가 idempotent라 VM/방화벽 생성 단계는 건너뛰고 실제로는 코드 전송·이미지
+재빌드·컨테이너 재시작만 수행). `scripts/gcp_deploy.sh`의 `gcloud compute scp`/`ssh` 3곳에
+`--quiet`를 추가 — 비대화형 CI 러너에서 최초 SSH 키 생성 등 대화형 프롬프트로 멈추는 것을 방지.
+
+다만 GCP 서비스 계정 생성·JSON 키 발급·GitHub Secrets 등록·OS Login 활성화는 브라우저
+로그인/계정 관리가 섞여 있어 에이전트가 대신 할 수 없다 — 사람이 1회 준비해야 활성화된다
+(`docs/deployment-gcp.md` "CD 활성화에 필요한 사전 준비" 절 참고). 그 전까지는 지금처럼
+`scripts/gcp_deploy.sh`를 수동 실행해야 한다.
+
+## 2026-09-13 — "다음 단계" 인증 목록에 `/source-configs`, `/activities/{id}/unmerge` 추가
+
+데이터 정제 재검토에서, 교차 출처 중복 병합이 추가한 `POST /activities/{id}/unmerge`가
+데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
+`/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.
+
+## 2026-09-03 — 크롤링 하루 2회(KST 12시/18시)로 확장
+
+기존 하루 1회(KST 12시)에서 하루 2회(KST 12시/18시)로 크론·검증 스케줄을 함께 확장했다.
+
+## 2026-08-29 — 실제 배포 및 스크립트 버그 2건 수정
+
+`gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로
+실제 배포 완료. VM `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`. `/health`,
+`/activities` 응답 확인 완료(MongoDB Atlas 연동 정상).
+
+배포 중 Windows 환경에서 스크립트 버그 2건을 발견해 `scripts/gcp_deploy.sh`에서 수정했다:
+
+1. **파일 전송**: Windows의 `gcloud compute scp`는 내부적으로 `pscp`를 쓰는데, `pscp`는 OpenSSH
+   전용 플래그(`--scp-flag="-o StrictHostKeyChecking=no"`)와 원격 경로의 `~` 확장을 지원하지
+   않아 전송이 조용히 실패했다(에러를 `|| echo`로 삼켜서 눈에 안 띔). `tar`로 저장소를 묶어 절대
+   경로로 전송한 뒤 VM에서 풀어내는 방식으로 교체 — OS 무관하게 동작한다.
+2. **crontab 등록**: `set -euo pipefail` 상태에서 `crontab -l 2>/dev/null | grep -v ...`가
+   (기존 crontab이 없어 `grep -v`가 매칭 없음 → exit 1) 실패하면서 파이프 앞부분이 중단돼, 뒤에
+   이어지는 `echo`가 실행되지 않고 빈 내용이 `crontab -`으로 들어가 크론이 등록되지 않는 문제가
+   있었다. `|| true`를 추가해 해결.
+
+또한 실제 VM(Debian 12 기본 이미지)의 타임존이 UTC로 확인됐다(Asia/Seoul 아님).
 
 ## 2026-08-28 — 1차 결정: Render 무료 + GitHub Actions (이후 같은 날 저녁 번복)
 
@@ -40,76 +108,8 @@ Compute Engine e2-micro(Always Free) + OS cron으로 재결정했다 — 2026-08
 생성·방화벽·배포·crontab 등록은 전부 에이전트가 `scripts/gcp_deploy.sh`로 대신 실행 — Render
 때(콘솔 클릭만 가능)와 다른 점.
 
-## 2026-09-17 — 배포 자동화(CD) 워크플로 추가
+## 2026-08-27 — 최초 계획: 배포 서버 자신의 OS cron
 
-`main` push 시 자동 배포가 안 되고 있다는 점을 사용자가 지적해 확인한 결과: CD 워크플로 자체가
-존재하지 않았고(`ci.yml`/`sdk-publish.yml`/`server-verify.yml`만 있음), 실제 운영 서버
-(`34.59.75.165:8000`)에 curl로 `/openapi.json`을 직접 조회해 저장소 현재 `openapi.json`과
-경로를 diff한 결과 13개 중 6개 경로(`/source-configs*` 전체, `/activities/{id}/unmerge`)가
-없는, 이번 세션 작업 이전 시점의 낡은 빌드가 떠 있는 상태임을 확인했다.
+"진짜 0원 유지" + "기존에 원했던 실제 OS cron 방식을 되도록 살린다"는 제약으로 배포 서버 자체의
+crontab에 `scripts/run_collectors.py`를 등록하는 방식을 최초 계획으로 세웠다.
 
-`.github/workflows/deploy-gcp.yml`을 신규 추가 — `src/`/`scripts/`/`requirements.txt`/
-`Dockerfile`/`cron/` 변경이 `main`에 push되면 기존 `scripts/gcp_deploy.sh`를 그대로 재사용해
-재배포(스크립트 자체가 idempotent라 VM/방화벽 생성 단계는 건너뛰고 실제로는 코드 전송·이미지
-재빌드·컨테이너 재시작만 수행). `scripts/gcp_deploy.sh`의 `gcloud compute scp`/`ssh` 3곳에
-`--quiet`를 추가 — 비대화형 CI 러너에서 최초 SSH 키 생성 등 대화형 프롬프트로 멈추는 것을 방지.
-
-다만 GCP 서비스 계정 생성·JSON 키 발급·GitHub Secrets 등록·OS Login 활성화는 브라우저
-로그인/계정 관리가 섞여 있어 에이전트가 대신 할 수 없다 — 사람이 1회 준비해야 활성화된다
-(`docs/deployment-gcp.md` "CD 활성화에 필요한 사전 준비" 절 참고). 그 전까지는 지금처럼
-`scripts/gcp_deploy.sh`를 수동 실행해야 한다.
-
-## 2026-08-29 — 실제 배포 및 스크립트 버그 2건 수정
-
-`gcloud auth login` + GCP 결제 계정 연결 완료 후 `scripts/gcp_deploy.sh taco-infocrawling` 실행으로
-실제 배포 완료. VM `taco-crawling-vm`(zone `us-central1-a`), 외부 IP `34.59.75.165`. `/health`,
-`/activities` 응답 확인 완료(MongoDB Atlas 연동 정상).
-
-배포 중 Windows 환경에서 스크립트 버그 2건을 발견해 `scripts/gcp_deploy.sh`에서 수정했다:
-
-1. **파일 전송**: Windows의 `gcloud compute scp`는 내부적으로 `pscp`를 쓰는데, `pscp`는 OpenSSH
-   전용 플래그(`--scp-flag="-o StrictHostKeyChecking=no"`)와 원격 경로의 `~` 확장을 지원하지
-   않아 전송이 조용히 실패했다(에러를 `|| echo`로 삼켜서 눈에 안 띔). `tar`로 저장소를 묶어 절대
-   경로로 전송한 뒤 VM에서 풀어내는 방식으로 교체 — OS 무관하게 동작한다.
-2. **crontab 등록**: `set -euo pipefail` 상태에서 `crontab -l 2>/dev/null | grep -v ...`가
-   (기존 crontab이 없어 `grep -v`가 매칭 없음 → exit 1) 실패하면서 파이프 앞부분이 중단돼, 뒤에
-   이어지는 `echo`가 실행되지 않고 빈 내용이 `crontab -`으로 들어가 크론이 등록되지 않는 문제가
-   있었다. `|| true`를 추가해 해결.
-
-또한 실제 VM(Debian 12 기본 이미지)의 타임존이 UTC로 확인됐다(Asia/Seoul 아님).
-
-## 2026-09-03 — 크롤링 하루 2회(KST 12시/18시)로 확장
-
-기존 하루 1회(KST 12시)에서 하루 2회(KST 12시/18시)로 크론·검증 스케줄을 함께 확장했다.
-
-## 2026-09-13 — "다음 단계" 인증 목록에 `/source-configs`, `/activities/{id}/unmerge` 추가
-
-데이터 정제 재검토에서, 교차 출처 중복 병합이 추가한 `POST /activities/{id}/unmerge`가
-데이터 상태(병합 여부)를 바꾸는 쓰기 액션인데 인증 미비 목록에 반영이 안 돼 있던 걸 발견 —
-`/crawl-jobs`와 나란히 명시. 같은 사각지대였던 `/source-configs`도 함께 추가.
-
-## 2026-09-18 — 배포를 CI 성공에 연결
-
-`deploy-gcp.yml`이 `main` push만 보고 돌아, 테스트가 깨진 커밋도 그대로 배포됐다. CI가 성공한
-커밋에서만 배포되도록 `workflow_run` + `conclusion == 'success'`로 바꿨다. `workflow_run`에는
-`paths` 필터를 쓸 수 없어, 기존 paths 필터의 의도(서버 동작에 영향을 주는 변경일 때만 재배포)는
-직전 성공 배포 커밋과의 diff 판정 스텝으로 옮겼다. 문서에서는 트리거 조건 서술을
-[`ci-cd.md`](../docs/ci-cd.md) 링크로 대체하고, GCP 서비스 계정·Secrets 사전 준비만 남겼다.
-
-## 2026-09-18 — v1.1 MongoDB 접속 문자열 출처 서술 수정
-
-`MONGODB_URI`의 출처를 외부 협업 도구 페이지 이름으로 안내하던 것을 그 이름 없이 "운영 담당자에게 받는다"로 바꿨다(`scripts/gcp_deploy.sh` 주석도 동일하게 수정). 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
-
-## 2026-09-19 — v1.2 배포 주소 단일화, 계획 목록을 `limitations.md`로 이관
-
-- 배포 주소가 이 문서 안에서만 6곳에 하드코딩돼 있었다. "배포 상태와 접속 정보" 표 한 곳을 단일
-  출처로 삼고 나머지는 `<BASE_URL>`로 바꿨으며, 같은 값을 들고 있는 코드 3곳
-  (`sdk/src/config.ts`, `.github/workflows/server-verify.yml`, `scripts/verify_deployment.py`)을
-  명시해 IP가 바뀔 때 함께 고칠 곳을 한 번에 알 수 있게 했다.
-- crontab 표현식을 본문에 다시 적던 것을 지우고 `cron/crontab.example`을 가리키게 했다.
-- "다음 단계(이번 작업 범위 밖)" 절을 삭제했다 — 계획 목록은 현재 상태 서술이 아니다. 그중
-  인증과 고정 IP는 `docs/limitations.md`가 제약으로 소유하고, CD는 "1회 설정" 절차로 남겼다.
-- "CD 활성화에 필요한 사전 준비(아직 안 되어 있음)"에서 완료 여부 단정을 뺐다 — 저장소 안에서
-  확인할 수 없는 사실이다. 대신 GitHub Actions 탭에서 확인하는 법을 적었다.
-- "이 컴퓨터에는 Google Cloud SDK가 이미 설치돼 있다(에이전트가 준비함)"처럼 특정 실행 환경에만
-  성립하는 서술을 일반 절차로 바꿨다.
