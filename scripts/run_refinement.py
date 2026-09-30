@@ -35,6 +35,10 @@ load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.core.services.refinement.refinement_runner import run_refinement_batch  # noqa: E402
 from src.infra.db import get_db  # noqa: E402
+from src.infra.postgres import engine as pg_engine  # noqa: E402
+from src.infra.postgres.opportunity_repository import (  # noqa: E402
+    PostgresOpportunityRepository,
+)
 from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 
@@ -59,15 +63,32 @@ def main() -> None:
             "[run_refinement] --force: 스킵 판정을 건너뛰고 전부 다시 정제한다(AI 호출 비용 발생)"
         )
 
-    summary = run_refinement_batch(
-        ActivityRepository(db), MongoRawDocumentReader(db), sources=sources, force=force
-    )
+    # 구조화 저장소는 접속 문자열이 있을 때만 켠다. 없으면 정제는 그대로 돌고 그 경로만 꺼진다 —
+    # 쓰지 않는 경로 때문에 배치 전체가 멈추지 않게 하기 위함이다.
+    if pg_engine.is_configured():
+        with pg_engine.session_scope() as session:
+            summary = run_refinement_batch(
+                ActivityRepository(db),
+                MongoRawDocumentReader(db),
+                sources=sources,
+                force=force,
+                opportunity_repo=PostgresOpportunityRepository(session),
+            )
+    else:
+        print(
+            "[run_refinement] DATABASE_URL이 없어 구조화 저장소 기록을 건너뛴다 "
+            "— 정제 자체는 그대로 진행한다."
+        )
+        summary = run_refinement_batch(
+            ActivityRepository(db), MongoRawDocumentReader(db), sources=sources, force=force
+        )
 
     print(
         f"[run_refinement] 처리 {summary.processed}건 — 구조화 추출/정규화 {summary.refined}건, "
         f"카테고리 분류 {summary.categorized}건, 자격조건 구조화 {summary.eligibility_structured}건, "
         f"중복 병합 {summary.merged}건 반영"
     )
+    print(f"[run_refinement] 구조화 저장소 기록 {summary.opportunities_written}건")
     print(
         f"[run_refinement] 품질 게이트 — PUBLISHED {summary.published}건, "
         f"REVIEW_REQUIRED {summary.review_required}건"
