@@ -32,7 +32,17 @@ jobs:
         # --cov-fail-under 값은 실측 커버리지보다 조금 낮게 잡아, 리팩터로 인한 소수점 흔들림에는
         # 통과하되 테스트 없는 코드가 통째로 들어오면 실패하게 한다(실측치는 이 명령의 출력이
         # 최신 사실이라 주석에 적지 않는다 — docs/ci-cd.md 참고).
-        run: pytest --cov=src --cov-report=term-missing --cov-fail-under=84
+        run: pytest --cov --cov-report=term-missing
+
+      # 두 폴더의 하한을 따로 판정한다 — 하나로 합치면 평균이 되어 한쪽이 나빠지는 것을
+      # 다른 쪽이 가린다. 대상 폴더는 pyproject.toml의 `[tool.coverage.run] source`가 소유한다.
+      - name: 커버리지 하한 — src/
+        run: coverage report --include='src/*' --fail-under=84
+
+      # scripts/는 아직 src/보다 낮다. 지금 실측을 방어선으로 고정해 더 내려가는 것만 막고,
+      # 테스트를 더할 때마다 이 숫자를 함께 올린다.
+      - name: 커버리지 하한 — scripts/
+        run: coverage report --include='scripts/*' --fail-under=55
 
       - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
         run: mypy src/ scripts/
@@ -84,3 +94,10 @@ jobs:
 
       - name: Typecheck
         run: npx tsc -p tsconfig.json --noEmit
+
+      # README는 코드젠 산출물이면서 커밋 대상이다(`sdk/README.md` 자신이 그렇게 적는다).
+      # 위 codegen이 이미 재생성했으므로 여기서 차이만 본다 — 이것이 없으면 재생성을 빠뜨린
+      # README가 PR을 통과하고, main 머지 후 배포 워크플로가 다시 써넣을 때까지 낡은 채 남는다.
+      # 경로를 README로 한정하는 이유: 같은 codegen이 쓰는 `src/generated/`는 커밋 대상이 아니다.
+      - name: 생성물 드리프트 검사 (sdk/README.md)
+        run: git diff --exit-code README.md

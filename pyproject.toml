@@ -66,11 +66,25 @@ markers = [
 ]
 
 # ---------------------------------------------------------------------------
-# coverage — 커버리지 게이트 수치는 .github/workflows/ci.yml의 --cov-fail-under에 있다
+# coverage — 게이트 수치는 .github/workflows/ci.yml의 `--fail-under`에 있다.
+#
+# `scripts/`도 대상이다. 서버에서 실제로 도는 코드이므로 mypy는 진작부터 검사하는데 커버리지는
+# 보지 않아 저장소 자신의 판단과 어긋나 있었다 — 그래서 배포 검증 스크립트가 테스트 0개로
+# 들어와 한 달간 거짓 경보를 울릴 수 있었다(logs/ci-cd.md).
+#
+# 두 폴더는 **하한이 다르다**. 하나로 합치면 평균이 되어 한쪽이 나빠지는 것을 다른 쪽이 가린다.
+# 그래서 ci.yml이 `coverage report --include=...`로 각각 따로 판정한다.
 # ---------------------------------------------------------------------------
 [tool.coverage.run]
-source = ["src"]
-omit = ["src/shared/generated/*"]
+source = ["src", "scripts"]
+omit = [
+    "src/shared/generated/*",
+    # 사람이 원본 응답을 눈으로 확인할 때만 손으로 돌리는 도구다. 하는 일이 "받아서 파일로
+    # 쓴다"뿐이라 고정할 동작이 없고, 검증 대상은 그 결과물(픽스처)이지 이 도구가 아니다.
+    # 유예가 아니라 적용 범위 정의다 — 테스트할 사실이 없는 코드를 하한에 넣으면 하한이
+    # 의미를 잃는다.
+    "scripts/dump_fixture.py",
+]
 
 [tool.coverage.report]
 show_missing = true
