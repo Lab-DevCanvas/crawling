@@ -75,6 +75,35 @@ export class ApiNetworkError extends ApiError {
   }
 }
 
+/**
+ * 요청이 서버에 닿기 전에, 또는 응답이 약속된 모양이 아니어서 실패함.
+ *
+ * 망 문제(`ApiNetworkError`)와 구분한다 — 이쪽은 **다시 보내도 같은 결과**다(설정이 틀렸거나,
+ * 바디를 직렬화할 수 없거나, 2xx인데 JSON이 아니거나). 하나로 묶으면 FE가 "재시도하면 될 일"과
+ * "고쳐야 할 일"을 가릴 수 없다.
+ */
+export class ApiRequestError extends ApiError {
+  constructor(path: string, reason: string, cause?: unknown) {
+    super(0, path, null, `Request to ${path} failed: ${reason}`);
+    this.name = "ApiRequestError";
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+/**
+ * 호출자가 취소했거나 타임아웃으로 중단됨.
+ *
+ * 망 실패와 섞지 않는다 — 사용자가 화면을 떠나 취소한 것을 "네트워크 오류"로 보여주면 안 된다.
+ * 이 에러는 재시도하지 않는다(이미 그만두기로 한 요청이다).
+ */
+export class ApiAbortError extends ApiError {
+  constructor(path: string, cause: unknown) {
+    super(0, path, null, `Request to ${path} was aborted: ${String(cause)}`);
+    this.name = "ApiAbortError";
+    this.cause = cause;
+  }
+}
+
 /** 상태코드 -> 타입 에러 클래스 매핑. `src/client.ts`가 non-2xx 응답마다 호출한다. */
 export function errorForStatus(status: number, path: string, body: unknown): ApiError {
   switch (status) {
