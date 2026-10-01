@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.14 · 최종 갱신: 2026-09-29
+> 버전: 1.15 · 최종 갱신: 2026-10-01
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -107,6 +107,7 @@
 │   │   │       ├── dedup.py
 │   │   │       ├── quality_gate.py
 │   │   │       ├── versioning.py
+│   │   │       ├── opportunity_builder.py  # 정제 결과 → 개편 후 Opportunity 변환(저장 기술을 모른다)
 │   │   │       └── refinement_runner.py
 │   │   └── ports/                   #   repository·저장 동작의 추상 인터페이스(typing.Protocol) — 상위 계층이
 │   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
@@ -119,10 +120,13 @@
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
 │   │       ├── crawl_runner.py                  # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
-│   │       └── crawl_storage.py                 # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
+│   │       ├── crawl_storage.py                 # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
+│   │       └── opportunity_repository.py        # OpportunityRepositoryPort — 정제 결과를 관계형 저장소에 쓰는 계약
 │   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현 — 저장소 두 곳(문서/관계형)
 │   │   ├── postgres/                # 관계형 저장소 어댑터 — 구조화된 Opportunity만 담는다(원본은 문서 저장소에 남는다)
 │   │   │   ├── opportunity_tables.py #   테이블 정의(ORM) — 마이그레이션이 이 모델에서 만들어진다
+│   │   │   ├── opportunity_mapper.py #   도메인 ↔ 행 변환만 — 무엇을 어떤 순서로 쓰는지는 모른다
+│   │   │   ├── opportunity_repository.py # Port 구현 — 찾기·갱신·자식 행 교체의 순서를 갖는다
 │   │   │   └── engine.py            #   접속 — DATABASE_URL이 없으면 이 경로가 꺼진 것으로 본다
 │   │   ├── repositories/
 │   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)

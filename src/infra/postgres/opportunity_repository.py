@@ -17,8 +17,9 @@
 지울지 계산하는 것보다 전부 지우고 새로 넣는 것이 단순하고 틀릴 여지가 적다. 기회 하나에 달리는
 자식 행이 수십 개 수준이라 비용도 문제가 되지 않는다.
 
-`delete-orphan`을 켜 둔 관계에서 목록을 새 객체로 **갈아끼우면** 옛 행이 함께 지워진다 — 그래서
-지우는 코드를 따로 쓰지 않는다.
+`delete-orphan`을 켜 둔 관계라 목록을 비우면 옛 행이 실제로 지워진다. 다만 **비우는 것과 새로
+넣는 것을 한 번에 하면 안 된다** — 삭제보다 삽입이 먼저 나가 유일 제약을 위반한다. 그래서
+`upsert()`는 비우고 반영한 뒤에 넣는다(아래 주석 참고).
 """
 
 from __future__ import annotations
@@ -30,7 +31,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from src.core.types.opportunity.models import Opportunity
-from src.infra.postgres.opportunity_mapper import to_domain, to_row
+from src.infra.postgres.opportunity_mapper import (
+    CHILD_COLLECTIONS,
+    CHILD_SINGLETONS,
+    apply_to_row,
+    to_domain,
+)
 from src.infra.postgres.opportunity_tables import (
     OpportunityEligibilityRow,
     OpportunityRow,
@@ -74,20 +80,36 @@ class PostgresOpportunityRepository:
 
     def upsert(self, opportunity: Opportunity) -> str:
         existing = self._find_row_by_any_source(opportunity)
-        incoming = to_row(opportunity)
+        now = datetime.now(UTC)
 
         if existing is None:
-            if not incoming.id:
-                incoming.id = str(uuid.uuid4())
-            incoming.created_at = incoming.created_at or datetime.now(UTC)
-            incoming.updated_at = incoming.updated_at or incoming.created_at
-            self._session.add(incoming)
+            row = OpportunityRow()
+            apply_to_row(opportunity, row)
+            row.id = opportunity.opportunity_id or str(uuid.uuid4())
+            row.created_at = opportunity.created_at or now
+            row.updated_at = opportunity.updated_at or row.created_at
+            self._session.add(row)
             self._session.flush()
-            return incoming.id
+            return row.id
 
-        # 식별자와 최초 생성 시각은 기존 것을 지킨다 — 재수집이 이 두 값을 바꾸면 그 기회를
-        # 가리키던 외부 참조가 끊기고, "언제 처음 봤는가"가 매번 지금으로 덮어써진다.
-        self._overwrite(existing, incoming)
+        # 자식 행을 **먼저 비우고 반영한 뒤** 새로 넣는다. 한 번에 갈아끼우면 삭제보다 삽입이 먼저
+        # 나가 유일 제약을 위반한다((소스, 원본 ID) 쌍이 그렇게 걸렸다) — 실제 데이터베이스에서만
+        # 드러나는 순서 문제다.
+        for name in CHILD_COLLECTIONS:
+            setattr(existing, name, [])
+        for name in CHILD_SINGLETONS:
+            setattr(existing, name, None)
+        self._session.flush()
+
+        # 기존 행에 **직접** 값을 적용한다. 두 번째 ORM 객체를 만들어 값을 옮기면, 자식 행의 부모
+        # 참조를 통해 그 객체까지 세션에 끌려 들어가 같은 기본키로 다시 INSERT된다 — 실제
+        # 데이터베이스에서 기본키 중복으로 드러난 결함이다.
+        #
+        # 식별자와 최초 생성 시각은 건드리지 않는다(`apply_to_row()`가 그 둘을 옮기지 않는다):
+        # 재수집이 그 둘을 바꾸면 그 기회를 가리키던 참조가 끊기고 "언제 처음 봤는가"가 매번
+        # 지금으로 덮어써진다.
+        apply_to_row(opportunity, existing)
+        existing.updated_at = opportunity.updated_at or now
         self._session.flush()
         return existing.id
 
@@ -125,54 +147,3 @@ class PostgresOpportunityRepository:
             if row is not None:
                 return row
         return None
-
-    @staticmethod
-    def _overwrite(target: OpportunityRow, incoming: OpportunityRow) -> None:
-        """기존 행에 새 내용을 덮어쓴다(식별자·최초 생성 시각은 지킨다).
-
-        스칼라 칼럼은 값을 옮기고, 자식 목록은 갈아끼운다 — `delete-orphan` 덕에 옛 행은 함께
-        지워진다.
-        """
-        scalar_columns = (
-            "type",
-            "title",
-            "summary",
-            "summary_source",
-            "description",
-            "period_type",
-            "application_start_date",
-            "application_end_date",
-            "activity_start_date",
-            "activity_end_date",
-            "raw_period_text",
-            "activity_mode",
-            "apply_method",
-            "apply_url",
-            "official_url",
-            "contact_department",
-            "contact_person_name",
-            "contact_phone",
-            "contact_email",
-            "publish_status",
-            "extraction_confidence",
-            "quality_issues",
-            "raw_categories",
-            "view_count",
-            "refined_by_pipeline_version",
-            "schema_version",
-            "processing_version",
-        )
-        for column in scalar_columns:
-            setattr(target, column, getattr(incoming, column))
-        target.updated_at = incoming.updated_at or datetime.now(UTC)
-
-        target.sources = incoming.sources
-        target.organizations = incoming.organizations
-        target.categories = incoming.categories
-        target.target_groups = incoming.target_groups
-        target.regions = incoming.regions
-        target.documents = incoming.documents
-        target.evidence = incoming.evidence
-        target.eligibility = incoming.eligibility
-        target.benefits = incoming.benefits
-        target.job_details = incoming.job_details

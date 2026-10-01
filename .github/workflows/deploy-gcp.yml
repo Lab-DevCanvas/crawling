@@ -92,4 +92,6 @@ jobs:
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           DATA_GO_KR_SERVICE_KEY_DECODING: ${{ secrets.DATA_GO_KR_SERVICE_KEY_DECODING }}
           YOUTHCENTER_API_KEY: ${{ secrets.YOUTHCENTER_API_KEY }}
+          # 없으면 정제 결과를 관계형 저장소에 쓰는 경로만 꺼진다 — 배포는 그대로 성공한다.
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"

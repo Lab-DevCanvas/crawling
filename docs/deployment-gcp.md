@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.4 · 최종 갱신: 2026-09-20
+> 버전: 1.5 · 최종 갱신: 2026-10-01
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -56,7 +56,7 @@ e2-micro VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미�
 
 ```bash
 MONGODB_URI="<Atlas 접속 문자열>" ./scripts/gcp_deploy.sh <PROJECT_ID>
-# 선택: DATA_GO_KR_SERVICE_KEY_DECODING=... YOUTHCENTER_API_KEY=... 도 같이 넘기면
+# 선택: DATA_GO_KR_SERVICE_KEY_DECODING=... YOUTHCENTER_API_KEY=... DATABASE_URL=... 도 같이 넘기면
 #       복지로/온통청년 collector도 함께 동작한다(없어도 배포는 되고 그 두 소스만 스킵됨)
 ```
 
@@ -126,6 +126,10 @@ API URL을 콘솔에 출력한다.
    - `GCP_PROJECT_ID`: GCP 프로젝트 ID
    - `MONGODB_URI`: 운영 담당자에게 받은 Atlas 접속 문자열
    - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
+   - `DATABASE_URL`: 선택 — 넣으면 정제 결과가 관계형 저장소에 쌓이고, 없으면 그 경로만 꺼진다
+     (수집과 정제 자체는 그대로 돈다). 테이블을 만드는 마이그레이션은 아직 배포가 자동으로
+     돌리지 않는다 — 접속 문자열을 처음 넣을 때 `python -m alembic upgrade head`를 한 번
+     직접 돌려야 한다.
 
 이 목록은 `.github/workflows/deploy-gcp.yml`의 배포 스텝이 실제로 읽는 시크릿과 1:1이다 — 새
 환경변수를 배포 서버에 도달시키려면 워크플로의 `env` 목록에도 함께 추가해야 한다.

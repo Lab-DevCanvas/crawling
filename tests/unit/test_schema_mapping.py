@@ -5,7 +5,21 @@ detail_url/summary/period_*)를 빠짐없이 채우는지 확인한다. 기존 6
 이미 API 레이어 테스트(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 다루지 않는다.
 """
 
+from datetime import date, datetime, timedelta
+
+from src.collectors.constants import KST
 from src.core.services.collection.schema_mapping import normalize_item
+
+# 기간 판정은 "오늘"에 달렸으므로 **오늘을 기준으로** 날짜를 만든다. 고정 날짜를 쓰면 그 날이
+# 지나는 순간 판정이 뒤집혀 테스트가 깨진다(실제로 마감일이 지나 깨졌다). 오늘의 기준은 KST다 —
+# 수집기가 그 기준으로 판정하므로 테스트도 같은 기준을 써야 한다.
+_TODAY = datetime.now(KST).date()
+_YESTERDAY = _TODAY - timedelta(days=1)
+_NEXT_MONTH = _TODAY + timedelta(days=30)
+
+
+def _iso(day: date) -> str:
+    return day.isoformat()
 
 
 def test_linkareer_activity_maps_to_activity_category():
@@ -70,8 +84,8 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates():
         "source_job_id": "12345",
         "company": "테스트기업",
         "title": "백엔드 개발자 채용",
-        "start_date": "2026-08-01",
-        "deadline": "2026-09-30",
+        "start_date": _iso(_YESTERDAY),
+        "deadline": _iso(_NEXT_MONTH),
         "detail_url": "https://saramin.co.kr/12345",
     }
     result = normalize_item("saramin", raw)
@@ -79,7 +93,7 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates():
     assert result["source_native_id"] == "12345"
     assert result["summary"] == "테스트기업"
     assert result["period_status"] == "ongoing"
-    assert result["period_end"] == "2026-09-30"
+    assert result["period_end"] == _iso(_NEXT_MONTH)
 
 
 def test_jobkorea_maps_to_job_category():

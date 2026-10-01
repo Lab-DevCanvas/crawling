@@ -4,6 +4,13 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+
+## 2026-10-01 — v1.15 관계형 쓰기 경로의 새 파일 넷 반영
+
+`opportunity_builder.py`(변환), `opportunity_repository.py`(계약), `opportunity_mapper.py`와
+`opportunity_repository.py`(구현)가 트리에 없었다. 파일이 들어간 날 트리를 갱신하지 않으면 다음
+세션이 "이 폴더에 무엇이 있는가"를 코드에서 다시 읽어야 한다.
+
 ## 2026-09-20 — v1.13 `cron/collect_all.sh` 트리 등재, `cron/` 역할 재정의
 
 `cron/`의 역할을 "스케줄 정의"에서 "스케줄 정의 + 수집을 어떤 프로세스 경계에서 돌리는가"로

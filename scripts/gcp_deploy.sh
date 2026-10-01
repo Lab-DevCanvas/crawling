@@ -16,7 +16,9 @@
 #   [DATA_GO_KR_SERVICE_KEY_DECODING="..."] [YOUTHCENTER_API_KEY="..."] \
 #   ./scripts/gcp_deploy.sh <PROJECT_ID>
 #
-# MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
+# MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 키는 없으면 그 기능만 꺼진다 —
+# 두 API 키가 없으면 해당 소스만 건너뛰고, DATABASE_URL이 없으면 정제 결과를 관계형 저장소에 쓰는
+# 경로만 꺼진다(수집과 정제 자체는 그대로 돈다).
 # (docs/secrets-and-config.md, src/collectors/factory.py의 build_collectors() 참고).
 
 set -euo pipefail
@@ -91,6 +93,7 @@ MONGODB_DB_NAME=taco_infocroll
 API_ENV=production
 DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}
 YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}
+DATABASE_URL=${DATABASE_URL:-}
 EOF
 "
 

@@ -79,6 +79,19 @@ from src.infra.postgres.opportunity_tables import (
     OpportunityTargetGroupRow,
 )
 
+# 기회에 달리는 자식 관계의 이름 — 갱신할 때 "먼저 비우고 다시 넣는" 순서를 리포지터리가
+# 밟으려면 그 목록이 필요하다. 목록을 두 곳에 적지 않도록 여기서 내보낸다.
+CHILD_COLLECTIONS: tuple[str, ...] = (
+    "sources",
+    "organizations",
+    "categories",
+    "target_groups",
+    "regions",
+    "documents",
+    "evidence",
+)
+CHILD_SINGLETONS: tuple[str, ...] = ("eligibility", "benefits", "job_details")
+
 
 def _rules_to_json(rules: EligibilityRuleSet | None) -> dict[str, Any] | None:
     """판정 규칙 트리를 JSON으로. 재귀 구조라 관계로 펴지 않는다(테이블 정의 docstring 참고)."""
@@ -103,44 +116,70 @@ def _rules_from_json(payload: dict[str, Any] | None) -> EligibilityRuleSet | Non
 
 
 def to_row(opportunity: Opportunity) -> OpportunityRow:
-    """도메인 기회를 행 묶음으로 옮긴다(자식 행까지 붙인 상태로 돌려준다)."""
+    """도메인 기회를 **새 행 묶음**으로 옮긴다(자식 행까지 붙인 상태로 돌려준다).
+
+    이미 저장된 행을 갱신할 때는 이것을 쓰지 않는다 — `apply_to_row()`를 쓴다. 두 객체를 만들어
+    값을 옮기면, 자식 행의 부모 참조를 통해 **쓰지 않으려던 객체까지 세션에 끌려 들어가** 같은
+    기본키로 다시 INSERT된다(실제 데이터베이스에서 기본키 중복으로 드러났다).
+    """
+    row = OpportunityRow()
+    apply_to_row(opportunity, row)
+    # 식별자와 시각은 `apply_to_row()`가 건드리지 않는다(이미 저장된 행의 것을 지켜야 하므로).
+    # 새 행을 만드는 이 함수는 그 셋까지 채워 완전한 행을 돌려준다 — 비어 있는 식별자를 대신
+    # 발급하는 것은 리포지터리의 몫이다(저장 시점에만 필요한 판단이라서다).
+    row.id = opportunity.opportunity_id
+    row.created_at = opportunity.created_at
+    row.updated_at = opportunity.updated_at
+    return row
+
+
+def apply_to_row(opportunity: Opportunity, row: OpportunityRow) -> None:
+    """도메인 기회의 값을 **주어진 행에** 적용한다(새 행이든 이미 저장된 행이든).
+
+    자식 목록은 갈아끼운다 — `delete-orphan` 덕에 옛 행은 함께 지워진다. 식별자와 최초 생성
+    시각은 **건드리지 않는다**: 재수집이 그 둘을 바꾸면 그 기회를 가리키던 참조가 끊기고 "언제
+    처음 봤는가"가 매번 지금으로 덮어써진다. 그 둘의 관리는 호출부(리포지터리)가 한다.
+    """
     period = opportunity.period
     benefits = opportunity.benefits
     contact = opportunity.contact
     quality = opportunity.quality
 
-    row = OpportunityRow(
-        id=opportunity.opportunity_id,
-        type=opportunity.type,
-        title=opportunity.title,
-        summary=opportunity.summary,
-        summary_source=opportunity.summary_source,
-        description=opportunity.description,
-        period_type=period.period_type,
-        application_start_date=period.application_start_date,
-        application_end_date=period.application_end_date,
-        activity_start_date=period.activity_start_date,
-        activity_end_date=period.activity_end_date,
-        raw_period_text=period.raw_period_text,
-        activity_mode=opportunity.activity_mode,
-        apply_method=opportunity.application.apply_method,
-        apply_url=opportunity.application.apply_url,
-        official_url=opportunity.application.official_url,
-        contact_department=contact.department,
-        contact_person_name=contact.person_name,
-        contact_phone=contact.phone,
-        contact_email=contact.email,
-        publish_status=quality.publish_status,
-        extraction_confidence=quality.extraction_confidence,
-        quality_issues=list(quality.quality_issues),
-        raw_categories=list(opportunity.raw_categories),
-        view_count=opportunity.view_count,
-        created_at=opportunity.created_at,
-        updated_at=opportunity.updated_at,
-        refined_by_pipeline_version=opportunity.refined_by_pipeline_version,
-        schema_version=opportunity.schema_version,
-        processing_version=opportunity.processing_version,
-    )
+    # 스칼라 칼럼을 한 자리에서 옮긴다. 이름을 짝지어 두면 칼럼을 더할 때 한 줄만 늘어나고,
+    # 생성자 호출이 아니라 대입이라 이미 저장된 행에도 그대로 쓸 수 있다.
+    scalars = {
+        "type": opportunity.type,
+        "title": opportunity.title,
+        "summary": opportunity.summary,
+        "summary_source": opportunity.summary_source,
+        "description": opportunity.description,
+        "period_type": period.period_type,
+        "application_start_date": period.application_start_date,
+        "application_end_date": period.application_end_date,
+        "activity_start_date": period.activity_start_date,
+        "activity_end_date": period.activity_end_date,
+        "raw_period_text": period.raw_period_text,
+        "activity_mode": opportunity.activity_mode,
+        "apply_method": opportunity.application.apply_method,
+        "apply_url": opportunity.application.apply_url,
+        "official_url": opportunity.application.official_url,
+        "contact_department": contact.department,
+        "contact_person_name": contact.person_name,
+        "contact_phone": contact.phone,
+        "contact_email": contact.email,
+        "publish_status": quality.publish_status,
+        "extraction_confidence": quality.extraction_confidence,
+        "quality_issues": list(quality.quality_issues),
+        "raw_categories": list(opportunity.raw_categories),
+        "view_count": opportunity.view_count,
+        # 생성·수정 시각은 여기서 옮기지 않는다 — 갱신 때 최초 생성 시각이 덮어써진다.
+        # 새 행은 `to_row()`가, 갱신은 리포지터리가 각자 정한다.
+        "refined_by_pipeline_version": opportunity.refined_by_pipeline_version,
+        "schema_version": opportunity.schema_version,
+        "processing_version": opportunity.processing_version,
+    }
+    for column, value in scalars.items():
+        setattr(row, column, value)
 
     row.sources = [
         OpportunitySourceRow(
@@ -231,8 +270,10 @@ def to_row(opportunity: Opportunity) -> OpportunityRow:
             for employment_type in job.employment_types
         ]
         row.job_details = job_row
-
-    return row
+    else:
+        # 채용이 아닌 기회로 바뀌었으면 옛 채용 상세를 지운다 — 남겨 두면 "해당 없음"과
+        # "정보 없음"이 구분되지 않는다. `delete-orphan`이 실제 행을 지운다.
+        row.job_details = None
 
 
 def to_domain(row: OpportunityRow) -> Opportunity:
