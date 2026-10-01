@@ -16,6 +16,10 @@ from pathlib import Path
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
 
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
 from src.collectors.registry import SOURCE_REGISTRY  # noqa: E402
 
 OUTPUT_PATH = CRAWLING_ROOT / "src" / "shared" / "generated" / "raw_source_enum.py"

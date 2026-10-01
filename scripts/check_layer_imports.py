@@ -17,13 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.checks.layer_imports import check_repo  # noqa: E402 (sys.path 조정 후 import)
+from scripts.console import force_utf8_output  # noqa: E402
 
-# Windows 기본 콘솔 코드페이지에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
-for _stream in (sys.stdout, sys.stderr):
-    _reconfigure = getattr(_stream, "reconfigure", None)
-    if _reconfigure is not None:
-        _reconfigure(encoding="utf-8")
+force_utf8_output()
+
+from scripts.checks.layer_imports import check_repo  # noqa: E402 (sys.path 조정 후 import)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

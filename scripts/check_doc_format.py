@@ -18,6 +18,10 @@ from pathlib import Path
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
 
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
 from scripts.checks.doc_format import check_repo  # noqa: E402 (sys.path 조정 후에 import)
 
 

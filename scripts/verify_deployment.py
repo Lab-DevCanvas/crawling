@@ -29,12 +29,6 @@ from pathlib import Path
 
 import httpx
 
-# Windows 콘솔 인코딩 대응 (다른 scripts/*.py와 동일한 관례)
-for _stream in (sys.stdout, sys.stderr):
-    _reconfigure = getattr(_stream, "reconfigure", None)
-    if _reconfigure is not None:
-        _reconfigure(encoding="utf-8")
-
 # `python scripts/verify_deployment.py`로 직접 실행하면 sys.path[0]이 이 파일이 있는 scripts/
 # 디렉터리가 되어 `from src...` import가 실패한다(cwd와 무관하게 항상 재현됨 — GitHub Actions
 # 워크플로가 실제로 이렇게 호출한다). scripts/run_collectors.py 등 다른 스크립트와 동일한 관례로
@@ -42,6 +36,10 @@ for _stream in (sys.stdout, sys.stderr):
 # SOURCE_REGISTRY 대조가 조용히 실패한다.
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
+
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
 
 # 설정은 Settings 단일 진입점으로만 읽는다(AGENTS.md 하드 규칙, scripts/check_env_access.py가
 # 강제). sys.path에 저장소 루트를 넣은 뒤라야 import할 수 있어 여기서 읽는다.

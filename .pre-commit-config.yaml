@@ -10,16 +10,23 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.19.0
-    hooks:
-      - id: mypy
-        # 설정은 pyproject.toml의 [tool.mypy] — 검사 대상은 src/와 scripts/다.
-        files: ^(src/|scripts/)
-        additional_dependencies: [pydantic>=2.13, pydantic-settings>=2.15]
-
   - repo: local
     hooks:
+      # mypy를 **이 저장소의 환경에서** 돌린다(`language: system`). 격리된 환경에 몇 개 패키지만
+      # 넣어 돌리면 나머지 의존성의 타입이 전부 `Any`로 풀려, 실제로는 맞는 코드에 없는 오류가
+      # 나고(`"object" has no attribute "__name__"`, 쓸모없는 `type: ignore` 등) **항상 빨간불인
+      # 훅**이 된다. 그 상태가 오래되면 사람이 훅 자체를 건너뛰기 시작하고, 그러면 같은 설정
+      # 파일의 진짜 검사들까지 함께 우회된다.
+      #
+      # 의존성 목록을 여기 또 적는 방법도 있지만, 그러면 requirements와 두 벌이 되어 어긋난다.
+      # CI가 돌리는 명령과 같은 것을 돌리는 쪽이 로컬·CI 결과가 갈라지지 않는다.
+      - id: mypy
+        name: 타입 검사 (설정의 단일 출처는 pyproject.toml [tool.mypy])
+        entry: python -m mypy src scripts
+        language: system
+        pass_filenames: false
+        files: ^(src/|scripts/)
+
       - id: router-layer-rules
         name: 라우터 레이어 규칙 검사 (규칙 목록의 단일 출처는 scripts/checks/router_rules.py)
         entry: python scripts/check_router_schema_separation.py
@@ -67,19 +74,31 @@ repos:
         # 범위의 단일 출처는 scripts/checks/doc_format.py — 위와 같은 이유로 `files:` 필터를
         # 두지 않는다(검사기가 커밋된 문서 전체를 스스로 고른다).
 
+      - id: console-encoding
+        name: 콘솔 출력 인코딩 가드 검사
+        entry: python scripts/check_console_encoding.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/console_encoding.py — `files:` 필터를 두지 않는다.
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py
         language: system
         pass_filenames: false
-        files: ^src/api/
+        # `files:` 필터를 두지 않는다. openapi.json은 `src/api/`만의 산물이 아니다 —
+        # `src/core/types/persistence/raw/`의 구조와 `src/shared/generated/`가 응답 모델로
+        # 흘러들어가므로, 그 밖만 고친 커밋에서도 스펙이 실제로 드리프트한다. 좁은 필터는
+        # 그런 커밋에서 훅을 건너뛰어 "로컬은 깨끗한데 CI만 빨간불"을 만든다.
+        # 의존 범위의 단일 출처는 생성기 자신이다.
 
       - id: api-docs-drift
         name: docs/api-reference.md 드리프트 검사
         entry: python scripts/gen_api_docs.py
         language: system
         pass_filenames: false
-        files: ^(openapi\.json|src/api/)
+        # 위와 같은 이유로 필터를 두지 않는다 — 이 문서는 openapi.json에서 생성되고,
+        # openapi.json의 의존 범위가 `src/api/`보다 넓다.
 
       - id: source-enum-drift
         name: 생성 Enum(src/shared/generated/) 드리프트 검사
