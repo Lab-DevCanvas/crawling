@@ -147,5 +147,10 @@ npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의
   `docs/mongodb-schema.md` "교차 출처(cross-source) 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.
+- **`sdk/src/generated/` 아래를 손으로 고치면 경고 없이 사라진다.** 그 폴더는 git이 추적하지 않고
+  모든 검사가 코드젠을 먼저 돌려 증거를 지우므로, 고친 사람은 아무 메시지 없이 수정이 없어진 것을
+  겪는다. CI와 배포는 생성물이 없는 상태에서 코드젠하므로 **손-수정이 패키지로 흘러갈 길은 없다** —
+  로컬 작업의 함정일 뿐이다. 고쳐야 할 것이 있으면 `sdk/scripts/gen-sdk.mjs`(생성 규칙)나
+  `sdk/src/`의 손-작성 파일을 고친다.
 - 이 API는 인증이 없다 — SDK도 토큰/쿠키 설정이 없다([`limitations.md`](./limitations.md) §1
   "인증·권한" 참고). 인증이 추가되면 SDK의 `configure()`에 인증 옵션을 추가해야 한다.
