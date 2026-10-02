@@ -36,6 +36,24 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * 경로에 끼울 파라미터 하나를 안전한 조각으로 만든다. 코드젠된 엔드포인트 함수가 쓴다.
+ *
+ * 두 가지를 막는다:
+ *   - **경로 탈출** — 값에 `/`나 `..`가 있으면 경로 구분자로 읽혀 다른 엔드포인트로 요청이 나간다.
+ *     원본 사이트가 준 식별자를 그대로 넣는 호출에서는 실제로 그런 값이 들어올 수 있다.
+ *   - **빈 값** — 빈 문자열은 조각 자체를 사라지게 해 단건 경로가 목록 경로가 된다. 서버는 404가
+ *     아니라 **목록을 돌려주므로**, FE는 단건을 받은 줄 알고 쓰다가 엉뚱한 자리에서 터진다.
+ *     보내기 전에 막는 쪽이 원인에서 가깝다.
+ */
+export function pathParam(name: string, value: string | number): string {
+  const text = String(value);
+  if (text === "") {
+    throw new ApiRequestError("", `경로 파라미터 ${name}이 비어 있다`);
+  }
+  return encodeURIComponent(text);
+}
+
 export interface RequestOptions {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;

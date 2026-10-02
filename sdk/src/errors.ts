@@ -8,14 +8,41 @@
  * 배포하는 그릇일 뿐이다.
  */
 
+import type { components } from "./generated/schema.js";
+
+/**
+ * 서버가 보내는 에러 바디의 모양. 생성된 스펙 타입을 그대로 쓴다 — 서버가 필드를 바꾸면 여기도
+ * 함께 바뀌고, 손으로 베껴 적은 모양이 낡는 일이 생기지 않는다.
+ */
+export type ProblemDetail = components["schemas"]["ProblemDetail"];
+
+/**
+ * 받은 바디가 서버의 에러 형식인지 판정한다.
+ *
+ * **항상 그 형식인 것은 아니다.** 경로가 아예 매칭되지 않은 404나 405는 프레임워크가 직접
+ * 응답하므로 `code`가 없고, 중간의 프록시는 HTML을 보낼 수도 있다. 그래서 `code`를 읽기 전에
+ * 이 판정을 거치게 하고, 없을 수 있다는 사실을 타입으로 드러낸다.
+ */
+function isProblemDetail(body: unknown): body is ProblemDetail {
+  return typeof body === "object" && body !== null && typeof (body as ProblemDetail).code === "string";
+}
+
 /** 서버가 non-2xx를 응답했을 때 SDK가 던지는 에러의 공통 베이스. `instanceof`로 좁혀 쓴다. */
 export class ApiError extends Error {
   /** 실패한 요청의 HTTP 상태코드. */
   readonly status: number;
-  /** 응답 바디를 파싱한 값(대개 `{ detail: string }`, 파싱 실패 시 원본 텍스트). */
+  /** 응답 바디를 파싱한 값. 서버의 에러 형식이면 `problem`이 같은 값을 타입과 함께 준다. */
   readonly body: unknown;
   /** 실패한 요청의 경로(예: `/activities/123`). */
   readonly path: string;
+  /**
+   * 바디가 서버의 에러 형식일 때 그 값, 아니면 `undefined`.
+   *
+   * 이것이 있으면 `problem.code`로 분기할 수 있다 — 상태코드만으로는 같은 400 안의 여러 사유를
+   * 가릴 수 없다. `undefined`인 경우(경로 미매칭 404, 프록시의 HTML 등)를 타입이 강제로
+   * 생각하게 만든다.
+   */
+  readonly problem?: ProblemDetail;
 
   constructor(status: number, path: string, body: unknown, message?: string) {
     super(message ?? `API request to ${path} failed with status ${status}`);
@@ -23,6 +50,17 @@ export class ApiError extends Error {
     this.status = status;
     this.path = path;
     this.body = body;
+    if (isProblemDetail(body)) this.problem = body;
+  }
+
+  /** 서버가 준 에러 코드(없으면 `undefined`). `problem?.code`의 줄임이다. */
+  get code(): string | undefined {
+    return this.problem?.code;
+  }
+
+  /** 서버 로그와 맞춰 보기 위한 추적 식별자(없으면 `undefined`). */
+  get correlationId(): string | undefined {
+    return this.problem?.correlationId;
   }
 }
 
@@ -84,7 +122,9 @@ export class ApiNetworkError extends ApiError {
  */
 export class ApiRequestError extends ApiError {
   constructor(path: string, reason: string, cause?: unknown) {
-    super(0, path, null, `Request to ${path} failed: ${reason}`);
+    // 경로를 알 수 없는 자리(경로 파라미터를 만들다 실패한 경우)에서는 경로를 빼고 적는다 —
+    // "Request to  failed"처럼 빈 칸이 남으면 읽는 사람이 무언가 잘렸다고 의심한다.
+    super(0, path, null, path ? `Request to ${path} failed: ${reason}` : `Request failed: ${reason}`);
     this.name = "ApiRequestError";
     if (cause !== undefined) this.cause = cause;
   }

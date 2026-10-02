@@ -179,7 +179,11 @@ function genOperation(pathStr, method, op) {
   }
   if (requestBodyRef) args.push(`body: ${refToTsType(requestBodyRef)}`);
 
-  let urlExpr = `\`${pathStr.replace(/{([a-zA-Z_]+)}/g, (_, n) => `\${${toCamelParam(n)}}`)}\``;
+  // 경로 파라미터는 **반드시 인코딩한다.** 그대로 끼우면 값에 들어온 `/`나 `..`가 경로 구분자로
+  // 읽혀 다른 엔드포인트로 요청이 나간다 — 예컨대 활동 ID 자리에 `../metrics/summary`가 오면
+  // 메트릭 응답을 받고, 빈 문자열이 오면 목록 응답을 받는다(404가 아니다). 원본 사이트가 준
+  // 식별자를 그대로 넣는 호출(raw 계열)에서는 실제로 슬래시가 들어올 수 있다.
+  let urlExpr = `\`${pathStr.replace(/{([a-zA-Z_]+)}/g, (_, n) => `\${pathParam(\"${n}\", ${toCamelParam(n)})}`)}\``;
 
   const queryObj =
     queryParams.length > 0
@@ -218,10 +222,15 @@ function main() {
   for (const [group, functions] of groups.entries()) {
     const fileName = group.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
     groupFileNames.push({ group, fileName });
+    const body = functions.join("\n")
+    // 경로 파라미터가 있는 그룹만 `pathParam`을 가져온다 — 쓰지 않는 import는 lint가 잡는다.
+    const imports = body.includes("pathParam(")
+      ? 'import { pathParam, request } from "../../client.js";'
+      : 'import { request } from "../../client.js";';
     const content =
       GENERATED_WARNING +
-      `import { request } from "../../client.js";\nimport type { components } from "../schema.js";\n\n` +
-      functions.join("\n");
+      `${imports}\nimport type { components } from "../schema.js";\n\n` +
+      body;
     writeFileSync(path.join(outDir, `${fileName}.ts`), content, "utf-8");
   }
 
@@ -263,7 +272,7 @@ import { listActivities, getActivity, ApiNotFoundError } from "${PACKAGE_NAME}";
 // configure()는 선택이다 — 안 부르면 현재 배포 서버(DEFAULT_BASE_URL)로 바로 동작한다.
 // 다른 서버(로컬/스테이징 등)를 쓰려면 앱 시작 시 한 번만 override:
 // import { configure } from "${PACKAGE_NAME}";
-// configure({ baseUrl: "http://34.59.75.165:8000" });
+// configure({ baseUrl: "http://localhost:8000" });
 
 const { total, items } = await listActivities({ source: "linkareer", page: 1 });
 
@@ -278,10 +287,40 @@ try {
 
 ## 에러 처리
 
-모든 non-2xx 응답은 \`src/errors.ts\`의 타입 에러 클래스(\`ApiNotFoundError\`, \`ApiValidationError\`,
-\`ApiConflictError\`, \`ApiServerError\`, \`ApiNetworkError\`)로 던져진다. 각 함수의 TSDoc \`@throws\`가
-어떤 상태코드에서 어떤 에러가 왜 나는지 설명한다(백엔드 FastAPI \`responses=\`에서 그대로 옮겨옴).
-네트워크 실패와 5xx는 SDK 내부에서 최대 2회까지 지수 백오프로 자동 재시도한 뒤에만 에러를 던진다.
+모든 non-2xx 응답은 타입 에러 클래스로 던져진다 — \`ApiBadRequestError\`(400),
+\`ApiNotFoundError\`(404), \`ApiConflictError\`(409), \`ApiValidationError\`(422),
+\`ApiServerError\`(5xx). 그 밖에 \`ApiNetworkError\`(응답을 아예 못 받음),
+\`ApiAbortError\`(취소·타임아웃), \`ApiRequestError\`(보내기 전에 실패했거나 응답이 약속된 모양이
+아님)가 있다. 전부 \`ApiError\`를 상속하므로 \`instanceof ApiError\`로 한 번에 걸러도 된다.
+각 함수의 TSDoc \`@throws\`가 어떤 상태코드에서 어떤 에러가 왜 나는지 설명한다.
+
+### 상태코드보다 세밀하게 가르려면 \`code\`를 본다
+
+같은 400 안에도 사유가 여럿이다. 서버는 에러 바디에 \`code\`와 \`correlationId\`를 담고, SDK는
+그것을 \`e.code\` / \`e.correlationId\`로 바로 꺼내 준다.
+
+\`\`\`ts
+try {
+  await searchActivities({ cursor });
+} catch (e) {
+  if (e instanceof ApiError && e.code === "INVALID_CURSOR") {
+    // 커서를 버리고 처음부터 다시 읽는다
+  }
+}
+\`\`\`
+
+**\`code\`가 없을 수 있다.** 경로가 아예 매칭되지 않은 404·405나 중간 프록시의 오류 응답에는
+그 형식이 담기지 않는다 — \`e.code\`가 \`undefined\`인 경우를 함께 처리해야 한다.
+
+### 재시도와 타임아웃
+
+- **읽기 요청만** 재시도한다(네트워크 실패와 5xx, 기본 최대 2회, 지수 백오프).
+  쓰기 요청(POST/PUT/PATCH/DELETE)은 재시도하지 않는다 — 서버가 일을 처리한 뒤 응답만 유실돼도
+  재시도는 그 일을 한 번 더 시킨다.
+- 기본 타임아웃은 15초다. \`configure({ timeoutMs })\`로 바꾸고, 0이면 끈다(끄면 응답이 없을 때
+  영구히 기다린다). 타임아웃과 취소는 \`ApiAbortError\`로 던져지고 재시도하지 않는다.
+- \`configure({ fetchOptions })\`의 \`headers\`는 SDK의 것과 합쳐진다(같은 이름이면 이쪽이 이긴다).
+  \`method\`와 \`body\`는 덮어쓸 수 없다.
 
 ## 알려진 한계
 

@@ -70,6 +70,9 @@ jobs:
       - name: 콘솔 출력 인코딩 가드 검사
         run: python scripts/check_console_encoding.py
 
+      - name: 배포 서버 주소 단일 출처 검사
+        run: python scripts/check_server_address.py
+
       # 접속 문자열이 있을 때만 도는 검증. 없으면 건너뛴다 — 그 경로를 아직 쓰지 않는 상태가
       # 정상이고, 실패로 만들면 쓰지 않는 저장소 때문에 전체 CI가 막힌다.
       #

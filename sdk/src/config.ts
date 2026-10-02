@@ -8,7 +8,7 @@
  * `configure({ baseUrl: ... })`를 호출해 override하는 쪽을 권장한다.
  */
 
-/** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "팀원 접속 정보"). */
+/** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "배포 상태와 접속 정보"). */
 const DEFAULT_BASE_URL = "http://34.59.75.165:8000";
 
 export interface CrawlingSdkConfig {

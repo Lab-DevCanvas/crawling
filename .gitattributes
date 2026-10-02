@@ -8,3 +8,7 @@
 
 # cron 파일도 리눅스가 읽는다. crontab은 CRLF가 있으면 명령 끝에 \r이 붙어 조용히 실패한다.
 crontab.example text eol=lf
+
+# 코드젠 산출물도 LF로 고정한다. 생성 스크립트는 LF로 쓰는데 작업본이 CRLF가 되면, 아무것도
+# 고치지 않았는데 코드젠을 돌릴 때마다 "변경됨"으로 보인다 — 그 소음이 진짜 드리프트를 가린다.
+sdk/README.md text eol=lf

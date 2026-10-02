@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.4 · 최종 갱신: 2026-09-30
+> 버전: 3.5 · 최종 갱신: 2026-10-02
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -14,7 +14,7 @@
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | 모든 브랜치 push, PR | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
 | [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
-| [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`에 `openapi.json`/`sdk/**` push | TypeScript SDK 버전 판단 + npm 배포 |
+| [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
 | [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00 | 배포된 서버를 외부에서 상시 검증 |
 
 ### `ci.yml` — 머지 전 관문
@@ -32,10 +32,18 @@
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
+| 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
+| 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
 
-`sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
-추가하면서 SDK 매핑 등록을 빠뜨린 것을 머지 전에 드러낸다(실제 npm 배포는 하지 않는다).
+`sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌리고, 이어서
+`git diff --exit-code README.md`로 **코드젠된 README가 커밋된 것과 같은지**까지 본다. 새 엔드포인트를
+추가하면서 SDK 매핑 등록을 빠뜨린 것과, 스펙이 바뀌었는데 README를 재생성하지 않은 것을 머지 전에
+드러낸다(실제 npm 배포는 하지 않는다).
+
+`openapi.json` 자체가 현재 코드와 어긋났는지는 이 잡이 아니라 `tests/unit/test_openapi_spec.py`가
+본다 — 이 잡은 **커밋된 `openapi.json`을 입력으로 쓰므로** 그 파일이 낡았다는 사실 자체는 구조적으로
+알 수 없다. 두 게이트의 책임이 그렇게 갈려 있다.
 
 커버리지 게이트는 **`src/`와 `scripts/`를 따로 판정한다.** 하나로 합치면 평균이 되어 한쪽이
 나빠지는 것을 다른 쪽이 가린다. 대상 폴더의 단일 출처는 `pyproject.toml`의
@@ -74,11 +82,22 @@
 
 ### `sdk-publish.yml` — SDK npm 배포
 
-- 트리거: `main`에 `openapi.json` 또는 `sdk/**` 변경이 push될 때.
-- 버전 판단: `sdk/scripts/semver-from-diff.mjs`가 `sdk/.openapi-snapshot.json`(직전 배포 시점의
-  `openapi.json` 스냅샷)과 현재 `openapi.json`을 비교해 `major`(경로/필드 제거, optional→required,
-  타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외) / `skip`(변경 없음) / `initial`(최초 배포)을
-  판단한다.
+- 트리거: **`main`의 CI가 성공했을 때**(`workflow_run`). 이전에는 push에 직접 걸려 있어서, 테스트가
+  깨지는 커밋이 main에 들어가도 그와 무관하게 SDK가 배포됐다 — 한번 올라간 패키지 버전은 되돌리기가
+  어렵고 그걸 설치한 FE로 곧장 번지므로, 배포 서버 쪽과 같은 방식으로 CI 뒤에 세웠다. CI가 검증한
+  바로 그 커밋(`workflow_run.head_sha`)을 체크아웃한다.
+- `workflow_run`에는 경로 필터를 쓸 수 없지만 필요가 없다 — 아래 버전 판단이 "직전 배포 이후 실제로
+  바뀐 것이 있는가"를 스냅샷으로 보고 없으면 `skip`한다. 경로 필터보다 정확한 기준이다.
+- 버전 판단: `sdk/scripts/semver-from-diff.mjs`가 두 스냅샷을 본다.
+  - `sdk/.openapi-snapshot.json`(직전 배포 시점의 `openapi.json`)과 현재 스펙을 비교해
+    `major`(경로/필드 제거, optional→required, 타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외)를
+    판단한다. 참조(`$ref`)가 가리키는 스키마까지 따라 들어가 비교한다.
+  - 스펙이 같아도 `sdk/.sources-snapshot.json`과 **손으로 쓴 SDK 소스의 해시**가 다르면 `patch`다.
+    이전에는 스펙 차이만 봤기 때문에 재시도·타임아웃·에러 변환처럼 FE 동작을 바꾸는 수정이
+    **영원히 배포되지 않았다.** 해시 대상은 `sdk/scripts/sources-hash.mjs`가 소유한다 —
+    `package.json`은 빠진다(배포가 버전을 올리며 스스로 고치므로 넣으면 배포가 배포를 부른다).
+  - 둘 다 같으면 `skip`, 스펙 스냅샷이 아직 없으면 `initial`(현재 `package.json` 버전 그대로 배포,
+    `npm version`을 돌리지 않는다).
 - 배포 방식은 **OIDC Trusted Publisher**(`id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을
   두지 않는다. `npm ci` 전에 `npm install -g npm@11`로 npm을 올린다 — `setup-node@v4`+node 20이
   기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않고, `npm@latest`(12.x부터)는 `engines`가
@@ -88,8 +107,12 @@
   비공개 저장소에서도 되지만, provenance는 npm이 공개 저장소에만 지원한다. 이 저장소는 비공개라
   provenance를 켠 채로는 인증까지 통과해도 마지막 배포 단계에서 항상 거부된다. 저장소를 공개로
   전환하면 다시 켤 수 있다 — SDK 배포 편의만으로 결정할 사안이 아니라 별도 논의 대상이다.
-- 배포 성공 후 워크플로가 `sdk/.openapi-snapshot.json`과 `sdk/README.md`를 갱신해 다시 커밋한다
-  (커밋 메시지에 `[skip ci]`를 붙여 자기 자신을 재트리거하지 않는다).
+- 버전을 올릴 때는 `npm version`이 **버전 커밋과 태그**를 만든다(`bump`가 `skip`·`initial`이 아닐 때만).
+- 배포 성공 후 워크플로가 두 스냅샷과 `sdk/README.md`·`package.json`·`package-lock.json`을 갱신해
+  다시 커밋하고, 태그까지 함께(`--follow-tags`) `main`에 올린다. 체크아웃이 특정 커밋을 가리키는
+  상태이므로 `HEAD:main`으로 명시해 올리며, 그 사이 `main`이 더 나갔으면 **덮어쓰지 않고 실패한다.**
+  커밋 메시지에 `[skip ci]`를 붙여 CI가 돌지 않게 하고, CI 성공이 이 워크플로의 트리거이므로 결과적으로
+  자기 자신을 재트리거하지 않는다.
 
 배포가 실제로 성공하려면 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish, Trusted
 Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 사전 준비" 절 참고.

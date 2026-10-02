@@ -74,6 +74,13 @@ repos:
         # 범위의 단일 출처는 scripts/checks/doc_format.py — 위와 같은 이유로 `files:` 필터를
         # 두지 않는다(검사기가 커밋된 문서 전체를 스스로 고른다).
 
+      - id: server-address
+        name: 배포 서버 주소 단일 출처 검사
+        entry: python scripts/check_server_address.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/server_address.py — `files:` 필터를 두지 않는다.
+
       - id: console-encoding
         name: 콘솔 출력 인코딩 가드 검사
         entry: python scripts/check_console_encoding.py

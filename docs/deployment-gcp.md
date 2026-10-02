@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.5 · 최종 갱신: 2026-10-01
+> 버전: 1.6 · 최종 갱신: 2026-10-02
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -72,11 +72,15 @@ API URL을 콘솔에 출력한다.
 | 컨테이너 이름 | `taco-api` |
 | API 베이스 URL | `http://34.59.75.165:8000` |
 
-**이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다. 코드 쪽에서
-같은 주소를 들고 있는 곳은 `sdk/src/config.ts`의 `DEFAULT_BASE_URL`,
-`.github/workflows/server-verify.yml`과 `scripts/verify_deployment.py`의 `API_BASE_URL` 셋이다.
-이 IP는 고정 IP가 아니어서 VM을 재시작하면 바뀔 수 있고, 그때는 위 세 곳과 이 표를 함께 고쳐야
-한다 — 왜 고정 IP·도메인이 없는지는 [`limitations.md`](./limitations.md)가 소유한다.
+**이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다.
+
+이 IP는 고정이 아니어서 VM을 정지했다 켜면 바뀐다. 그때 같은 주소를 든 자리를 함께 고쳐야 하는데,
+**그 목록을 사람이 세지 않는다** — `scripts/checks/server_address.py`가 자리 목록과 "전부 같은
+값인가"를 소유하고 CI가 검사한다. 한 곳을 빠뜨리면 거기서 실패하므로 이 문단이 목록을 또 적지
+않는다(실제로 예전에 적어 둔 목록이 실제와 달라져 있었다).
+
+빠뜨렸을 때 가장 늦게 드러나는 자리는 패키지로 배포되는 SDK의 기본 주소다 — FE가 설치한 뒤에
+알게 된다. 왜 고정 IP·도메인이 없는지는 [`limitations.md`](./limitations.md)가 소유한다.
 
 ## 동작 확인
 
