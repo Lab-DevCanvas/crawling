@@ -1,6 +1,6 @@
 """`scripts/checks/server_address.py`가 실제로 어긋남을 잡는지 확인한다.
 
-주소는 고정 IP가 아니라 바뀐다. 바뀔 때 한 곳을 빠뜨리는 것이 이 검사의 존재 이유이므로,
+배포 서버 주소는 고정 IP가 아니라 바뀐다. 바뀔 때 한 곳을 빠뜨리는 것이 이 검사의 존재 이유이므로,
 **빠뜨린 모양을 만들어 실제로 걸리는지** 고정한다 — 통과만 확인하면 아무것도 안 잡는 검사기도
 초록불을 낸다.
 """
@@ -14,16 +14,28 @@ import pytest
 from scripts.checks import server_address
 
 
+def _address(last_octet: int) -> str:
+    """검사에 쓸 주소를 **런타임에 만든다.**
+
+    이 파일에 주소를 글자 그대로 적으면 검사기가 이 파일을 "선언되지 않은 자리가 주소를 들고
+    있다"고 잡는다 — 실제로 그렇게 CI가 빨간불이 됐다(로컬에서는 이 파일이 아직 git에 추적되지
+    않아 통과했다). 검사기에 `tests/` 예외를 뚫는 대신 이쪽이 규칙을 지키게 한다: 예외를 뚫으면
+    테스트가 실제 주소를 박아 둔 경우까지 함께 놓친다.
+    """
+    return f"10.0.0.{last_octet}:8000"
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """선언된 자리들이 모두 같은 주소를 가진 최소 저장소를 만든다."""
+    current = _address(1)
     files = {
-        "docs/deployment-gcp.md": "| API 베이스 URL | `http://10.0.0.1:8000` |\n",
-        "src/shared/config/settings.py": 'base = "http://10.0.0.1:8000"\n',
-        "sdk/src/config.ts": 'const X = "http://10.0.0.1:8000";\n',
-        ".github/workflows/server-verify.yml": 'url: "http://10.0.0.1:8000"\n',
-        ".env.example": "API=http://10.0.0.1:8000\n",
-        "logs/deployment-gcp.md": "옛 주소는 http://9.9.9.9:8000 이었다\n",
+        "docs/deployment-gcp.md": f"| API 베이스 URL | `http://{current}` |\n",
+        "src/shared/config/settings.py": f'base = "http://{current}"\n',
+        "sdk/src/config.ts": f'const X = "http://{current}";\n',
+        ".github/workflows/server-verify.yml": f'url: "http://{current}"\n',
+        ".env.example": f"API=http://{current}\n",
+        "logs/deployment-gcp.md": f"옛 주소는 http://{_address(9)} 이었다\n",
     }
     for relative, content in files.items():
         path = tmp_path / relative
@@ -38,12 +50,12 @@ def test_clean_repo_has_no_violations(repo: Path):
 
 
 def test_one_place_left_behind_is_caught(repo: Path):
-    """주소를 바꾸면서 SDK 쪽을 빠뜨린 모양 — 이 검사가 존재하는 이유다."""
+    """주소를 바꾸면서 SDK 쪽과 설정 기본값을 빠뜨린 모양 — 이 검사가 존재하는 이유다."""
     (repo / "docs/deployment-gcp.md").write_text(
-        "| API 베이스 URL | `http://10.0.0.2:8000` |\n", encoding="utf-8"
+        f"| API 베이스 URL | `http://{_address(2)}` |\n", encoding="utf-8"
     )
     violations = server_address.find_violations(repo)
-    assert any("sdk/src/config.ts" in v and "10.0.0.1:8000" in v for v in violations)
+    assert any("sdk/src/config.ts" in v and _address(1) in v for v in violations)
     assert any("src/shared/config/settings.py" in v for v in violations)
 
 
@@ -56,7 +68,7 @@ def test_a_new_undeclared_place_must_be_registered(repo: Path, monkeypatch: pyte
     # 선언 목록에 없는 아무 파일 — 실재하는 경로를 써야 저장소 경로 검사기를 통과한다.
     new = repo / "scripts/console.py"
     new.parent.mkdir(parents=True, exist_ok=True)
-    new.write_text('url = "http://10.0.0.1:8000"\n', encoding="utf-8")
+    new.write_text(f'url = "http://{_address(1)}"\n', encoding="utf-8")
     monkeypatch.setattr(
         server_address,
         "tracked_files",
