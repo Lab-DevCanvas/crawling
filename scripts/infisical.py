@@ -27,6 +27,28 @@ class InfisicalError(RuntimeError):
     """Infisical 호출이 실패했다. 메시지는 사람이 바로 고칠 수 있는 말로 적는다."""
 
 
+#: 응답 본문에 이 조각이 있으면 원인을 집어 알려준다.
+#:
+#: 자격증명 발급 화면에는 **사용 횟수 제한**이 있다. 작게 잡으면 몇 번 쓰고 조용히 죽는데, 그때
+#: 돌아오는 말은 "접근 거부"라서 자격증명이 틀린 것으로 읽힌다 — 실제로 그렇게 한 번 헤맸다.
+#: CI는 푸시마다, 배포는 배포마다 한 번씩 쓰므로 제한을 두면 반드시 소진된다.
+_HINTS: dict[str, str] = {
+    "usage limit": (
+        "자격증명의 **사용 횟수 제한이 소진됐다.** 새 Client Secret을 만들 때 사용 횟수를 "
+        "제한 없음으로 두어야 한다 — CI는 푸시마다, 배포는 배포마다 한 번씩 쓴다."
+    ),
+    "Unauthorized": "자격증명이 거부됐다 — 프로젝트 권한과 Client ID/Secret 짝이 맞는지 확인할 것.",
+}
+
+
+def explain_failure(message: str, body: str) -> str:
+    """실패 메시지에 원인 추정을 덧붙인다. 해당 없으면 원문 그대로."""
+    for fragment, hint in _HINTS.items():
+        if fragment.lower() in body.lower():
+            return f"{message}\n    짚어 보면: {hint}"
+    return message
+
+
 @dataclass(frozen=True)
 class Credentials:
     """부트스트랩 자격증명. 셋 중 하나라도 비면 Infisical 경로가 꺼진 것으로 본다."""
@@ -50,7 +72,9 @@ def _request(url: str, *, data: bytes | None = None, token: str | None = None) -
             return json.load(response)
     except urllib.error.HTTPError as error:
         body = error.read()[:300].decode("utf-8", "replace")
-        raise InfisicalError(f"Infisical이 HTTP {error.code}로 거부했다: {body}") from error
+        raise InfisicalError(
+            explain_failure(f"Infisical이 HTTP {error.code}로 거부했다: {body}", body)
+        ) from error
     except OSError as error:  # 네트워크 자체가 안 되는 경우
         raise InfisicalError(f"Infisical에 접속할 수 없다: {error}") from error
 

@@ -12,7 +12,14 @@ from pathlib import Path
 import pytest
 
 from scripts.checks.infisical_parity import DECLARED_ABSENT, expected_keys
-from scripts.infisical import Credentials, env_file_lines, mask_lines, missing_keys
+from scripts.infisical import (
+    _HINTS,
+    Credentials,
+    env_file_lines,
+    explain_failure,
+    mask_lines,
+    missing_keys,
+)
 
 
 def test_credentials_need_all_three():
@@ -82,3 +89,21 @@ def test_declared_absent_entries_carry_a_real_reason(reason: str):
 def test_the_real_env_example_has_expected_keys():
     """실제 템플릿에서 키가 하나도 안 읽히면 검사가 늘 통과해 버린다."""
     assert expected_keys(Path(__file__).resolve().parents[2])
+
+
+def test_usage_limit_failure_names_the_real_cause():
+    """제한이 소진되면 "접근 거부"로만 돌아와 자격증명이 틀린 것으로 읽힌다 — 실제로 그렇게 헤맸다."""
+    explained = explain_failure(
+        "거부됐다", '{"message":"Access denied due to client secret usage limit reached"}'
+    )
+    assert "사용 횟수 제한" in explained
+
+
+def test_unrelated_failure_is_left_alone():
+    """짚을 것이 없으면 원문을 그대로 둔다 — 틀린 추정을 붙이면 엉뚱한 곳을 고치게 된다."""
+    assert explain_failure("거부됐다", '{"message":"something else"}') == "거부됐다"
+
+
+@pytest.mark.parametrize("hint", _HINTS.values())
+def test_every_hint_tells_the_reader_what_to_do(hint: str):
+    assert len(hint) > 30
