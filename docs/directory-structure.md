@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.18 · 최종 갱신: 2026-10-03
+> 버전: 1.19 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -173,6 +173,7 @@
 │   ├── check_console_encoding.py   # 한국어를 출력하는 스크립트가 출력 인코딩을 고정했는지 검사 진입점
 │   ├── check_server_address.py     # 배포 서버 주소를 든 자리가 전부 같은 값인지 검사 진입점
 │   ├── check_infisical_parity.py   # 저장소가 요구하는 비밀값 키가 Infisical에 다 있는지 검사 진입점
+│   ├── check_workflow_secrets.py   # 워크플로가 저장소 비밀값을 직접 꺼내 쓰는지 검사 진입점
 │   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성

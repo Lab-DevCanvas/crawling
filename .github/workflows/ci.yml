@@ -73,6 +73,11 @@ jobs:
       - name: 배포 서버 주소 단일 출처 검사
         run: python scripts/check_server_address.py
 
+      # 비밀값을 워크플로가 직접 꺼내 쓰면 같은 값이 두 곳에 살게 되고, 어긋났을 때 어느 쪽이
+      # 쓰였는지 추적할 수 없다. 새 워크플로는 기존 것을 복사해 시작하므로 문서로는 막히지 않는다.
+      - name: 워크플로의 저장소 비밀값 직접 사용 검사
+        run: python scripts/check_workflow_secrets.py
+
       # 비밀값의 단일 출처가 Infisical이 되면서, **키 하나가 빠져도 아무것도 터지지 않는다** —
       # 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 그 침묵을 기계가 깬다.
       # 자격증명이 없는 실행(포크 PR 등)에서는 건너뛴다.
@@ -89,9 +94,16 @@ jobs:
       # 여기서만 확인할 수 있는 것: 마이그레이션이 **실제로 적용되는가**(문법·의존 순서·제약이
       # 진짜 DB에서 성립하는가)와, 적용 결과가 **모델과 일치하는가**(`alembic check`). 모델만
       # 보는 테스트로는 둘 다 알 수 없다.
-      - name: 관계형 저장소 스키마 검증 (DATABASE_URL이 있을 때만)
+      # 비밀값은 Infisical에서 받는다(단일 출처). 자격증명이 없는 실행에서는 아무것도 내보내지
+      # 않으므로 아래 검증이 "접속 문자열 없음"으로 건너뛴다 — 포크 PR에서도 CI가 돈다.
+      - name: Infisical에서 검증용 비밀값 받기
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/export_infisical_env.py --environment dev --env-file "$GITHUB_ENV"
+
+      - name: 관계형 저장소 스키마 검증 (DATABASE_URL이 있을 때만)
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "DATABASE_URL이 없어 건너뛴다 — 관계형 저장소를 아직 쓰지 않는 상태다."
