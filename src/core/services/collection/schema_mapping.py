@@ -25,6 +25,10 @@ CategoryValue = (
 # 다시 채운다. 예전 값("government-policy")은 8종 목록에 없으므로 더 이상 쓰지 않는다.
 _GOVERNMENT_POLICY_DEFAULT_CATEGORY = "youth-policy"
 
+# 주택청약 두 소스는 소스만 봐도 주거 공고임이 확실하므로 수집 시점에 바로 "housing"을 붙인다.
+# 분양인지 임대인지, 어느 유형인지는 raw의 원문 필드가 들고 있고 그 어휘 매핑은 정제 단계의 몫이다.
+_HOUSING_CATEGORY = "housing"
+
 
 def _bokjiro(item: dict) -> dict:
     return {
@@ -168,6 +172,42 @@ def _allforyoung(item: dict) -> dict:
     }
 
 
+def _applyhome(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "applyhome",
+        "source_native_id": str(item.get("pblanc_no")),
+        "category": _HOUSING_CATEGORY,
+        "detail_url": item.get("detail_url"),
+        "summary": " ".join(
+            part
+            for part in (item.get("region"), item.get("supply_type"), item.get("constructor"))
+            if part
+        )
+        or None,
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
+def _lh_apply(item: dict) -> dict:
+    return {
+        "title": item.get("title"),
+        "source": "lh_apply",
+        "source_native_id": str(item.get("pan_id")),
+        "category": _HOUSING_CATEGORY,
+        "detail_url": item.get("detail_url"),
+        "summary": " ".join(part for part in (item.get("region"), item.get("notice_type")) if part)
+        or None,
+        "period_status": item.get("period_status", "unknown"),
+        "period_start": item.get("period_start"),
+        "period_end": item.get("period_end"),
+        "raw_period_text": item.get("raw_period_text"),
+    }
+
+
 def _judge_job_period(item: dict) -> dict:
     """saramin/jobkorea 전용 기간 판정. 이 두 소스는 collector 단계에서 judge_period()를 호출하지
     않고 start_date/deadline 원본 문자열만 raw에 저장하므로(src/core/types/persistence/raw/saramin.py 참고)
@@ -214,6 +254,8 @@ SOURCE_NORMALIZERS: dict[str, Callable[[dict], dict]] = {
     "allforyoung": _allforyoung,
     "saramin": _saramin,
     "jobkorea": _jobkorea,
+    "applyhome": _applyhome,
+    "lh_apply": _lh_apply,
 }
 
 
@@ -221,7 +263,7 @@ def normalize_item(source: str, item: dict) -> dict | None:
     """source에 등록된 정규화 함수를 적용한다. 등록되지 않은 source면 None(스킵).
 
     정규화 함수가 채운 source_native_id를 이용해 opportunity_id(f"{source}:{source_native_id}")를
-    여기서 중앙으로 한 번만 붙인다 — 11개 정규화 함수 각각에 반복해서 넣지 않기 위함
+    여기서 중앙으로 한 번만 붙인다 — 소스별 정규화 함수 각각에 반복해서 넣지 않기 위함
     (`src/core/types/persistence/common_activity.py`의 `opportunity_id` 설명 참고).
     """
     normalizer = SOURCE_NORMALIZERS.get(source)

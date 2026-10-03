@@ -73,6 +73,16 @@ jobs:
       - name: 배포 서버 주소 단일 출처 검사
         run: python scripts/check_server_address.py
 
+      # 비밀값의 단일 출처가 Infisical이 되면서, **키 하나가 빠져도 아무것도 터지지 않는다** —
+      # 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 그 침묵을 기계가 깬다.
+      # 자격증명이 없는 실행(포크 PR 등)에서는 건너뛴다.
+      - name: Infisical 비밀값 키 정합 검사
+        env:
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/check_infisical_parity.py
+
       # 접속 문자열이 있을 때만 도는 검증. 없으면 건너뛴다 — 그 경로를 아직 쓰지 않는 상태가
       # 정상이고, 실패로 만들면 쓰지 않는 저장소 때문에 전체 CI가 막힌다.
       #

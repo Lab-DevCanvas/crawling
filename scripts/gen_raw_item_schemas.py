@@ -9,7 +9,7 @@
 왜 코드젠인가: `GET /raw/{source}/{native_id}` 응답은 소스마다 필드가 다르다. 그렇다고 API 응답을
 타입 없는 `dict`로 내리면 openapi에 빈 object만 노출돼 FE SDK가 아무 타입도 받지 못하고,
 `docs/layer-responsibilities.md`의 하드 규칙("엔드포인트는 타입 없는 dict를 반환하지 않는다")도
-지킬 수 없다. 반대로 11개 소스의 pydantic 모델을 손으로 복제하면 dataclass와 API 모델이 두 벌이
+지킬 수 없다. 반대로 소스별 pydantic 모델을 손으로 복제하면 dataclass와 API 모델이 두 벌이
 되어 반드시 어긋난다. 그래서 dataclass를 단일 진실로 두고 pydantic 모델을 여기서 생성한다
 (`scripts/gen_source_enum.py`가 SOURCE_REGISTRY에서 `RawSource` Enum을 생성하는 것과 같은 방식).
 

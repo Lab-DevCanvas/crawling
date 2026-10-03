@@ -1,7 +1,7 @@
-# 설정/비밀관리 표준 — `.env` + GitHub Secrets
+# 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 1.3 · 최종 갱신: 2026-09-20
-> 역할/범위: 환경변수를 어디서 읽고, 로컬 개발과 팀 공유 환경에서 각각 어떻게 값을
+> 버전: 2.0 · 최종 갱신: 2026-10-03
+> 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
 > `docs/coding-standards.md` §8을 승계한다.
@@ -58,32 +58,92 @@ client = MongoClient(settings.mongodb_uri)
 `get_settings()`는 `lru_cache`로 싱글턴을 재사용한다 — 환경변수를 바꿔가며 검증하는 테스트는
 `get_settings.cache_clear()`를 호출한다(`tests/conftest.py`가 테스트마다 자동으로 비운다).
 
-## 배포·CI: GitHub Secrets → 워크플로 → 컨테이너 환경변수
+## 비밀값의 단일 출처는 Infisical이다
 
-지금 실제로 동작하는 주입 경로는 이것 하나다. 저장소에 배선이 있는 것도 이것뿐이다.
+**값이 사는 곳은 Infisical 한 곳이다.** 저장소 비밀값(GitHub Secrets)에는 Infisical에 접속하기
+위한 **부트스트랩 자격증명 셋**과 배포에 필요한 클라우드 자격증명만 남는다.
 
-1. 값을 GitHub 저장소 Secrets에 등록한다(등록해야 하는 목록과 GCP 쪽 사전 준비는
-   [`deployment-gcp.md`](./deployment-gcp.md)가 소유한다).
-2. 워크플로가 그 시크릿을 스텝의 `env:`로 꺼낸다 — `.github/workflows/deploy-gcp.yml`(배포),
-   `.github/workflows/server-verify.yml`(상시 검증).
-3. 배포 스크립트(`scripts/gcp_deploy.sh`)가 그 값으로 VM 위에 `.env`를 만들고, 컨테이너를
-   `docker run --env-file .env`로 띄워 프로세스 환경변수로 넣는다. 이미지 안에는 `.env`가 들어
-   있지 않다(`.dockerignore`) — 비밀값은 이미지가 아니라 실행 시점에만 존재한다.
+예전에는 같은 값이 Infisical 없이 저장소 비밀값에 직접 등록돼 있었다. 그 상태를 그대로 두지 않은
+이유: **같은 값이 두 곳에 살면 어긋날 수 있고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다.**
+한쪽만 고치고 배포하면 "고쳤는데 안 바뀌는" 현상이 생기는데, 그 원인은 로그에 드러나지 않는다.
 
-키 이름은 세 단계에서 모두 `.env.example`과 **같은 이름**을 쓴다 — 코드가 변수명을 그대로
-참조하므로 어느 한 단계에서 이름이 어긋나면 값이 조용히 기본값으로 떨어진다.
+| 어디에 | 무엇이 | 왜 거기인가 |
+|---|---|---|
+| Infisical | 접속 문자열·API 키 등 **실제 비밀값** | 한 곳에서 고치면 로컬·CI·서버가 함께 바뀐다 |
+| GitHub Secrets | `INFISICAL_PROJECT_ID` · `INFISICAL_CLIENT_ID` · `INFISICAL_CLIENT_SECRET` | 이 셋은 Infisical에서 받을 수 없다 — 받으려면 이것이 먼저 필요하다 |
+| GitHub Secrets | 배포용 클라우드 자격증명 | 비밀값 저장소와 무관한 배포 수단이다 |
 
-팀이 공유하는 별도 비밀관리 도구(시크릿 매니저 등)를 여기에 물릴지는 아직 정해지지 않았다 —
-그 미결정 사항은 [`limitations.md`](./limitations.md) §1 "배포·CI의 비밀값 주입 도구"가 소유한다.
-정해지면 그때 이 절에 주입 절차를 적는다. 정해지기 전까지 이 문서는 도구 이름이나 실행 명령을
-싣지 않는다 — 저장소에 배선이 없는 명령을 실행법으로 적으면 따라 한 사람이 실행할 수 없다.
+**비밀값이 0개가 되지는 않는다.** 여러 개를 관리하던 것이 **자격증명 하나로 줄어드는** 것이다.
+그 하나는 여전히 GitHub Secrets와 로컬 `.env`에 있어야 한다.
+
+### 꺼져 있어도 돌아간다
+
+부트스트랩 자격증명 셋 중 **하나라도 비어 있으면 Infisical 경로가 꺼진 것으로 본다.** 그때는
+환경변수와 `.env`의 값이 그대로 쓰인다. 이 저장소의 다른 선택 설정과 같은 규칙이다 — 주입하면
+켜지고, 없으면 그 경로만 꺼진 채 나머지가 돈다.
+
+그래서 Infisical을 쓰지 않는 사람도 `.env`만으로 지금처럼 개발할 수 있고, 포크에서 보낸 PR도
+CI가 돈다(포크에는 자격증명이 전달되지 않는다).
+
+### 로컬에서 쓰는 방법
+
+둘 중 아무 쪽이나 쓴다. 섞어 써도 된다 — `.env`가 있으면 그 값이 쓰이고, 없는 키만 Infisical에서
+받는 식이 아니라 **둘은 독립된 경로**다(아래 "어느 값이 이기는가" 참고).
+
+```bash
+# 방법 1 — Infisical CLI가 값을 환경변수로 주입해 명령을 실행한다. .env 파일이 필요 없다.
+infisical login                      # 처음 한 번(사람 계정)
+infisical run --env=dev -- uvicorn src.api.main:app --reload
+infisical run --env=dev -- python scripts/run_collectors.py
+
+# 방법 2 — .env에 직접 값을 둔다(지금까지의 방식, 그대로 유효하다)
+cp .env.example .env                 # 그리고 값을 채운다
+uvicorn src.api.main:app --reload
+```
+
+### 어느 값이 이기는가
+
+**실행 환경의 환경변수가 `.env`보다 이긴다.** `Settings`가 그렇게 동작한다(`pydantic-settings`의
+기본 우선순위). 그래서 `infisical run`으로 주입한 값은 `.env`에 같은 키가 있어도 그쪽이 쓰인다 —
+"로컬 `.env`가 낡았는데 왜 서버 값으로 도나" 같은 혼동이 생기는 자리이므로 적어 둔다.
+
+### 배포·CI에서의 흐름
+
+1. 워크플로가 `scripts/export_infisical_env.py`로 Infisical의 `prod` 비밀값을 받아 **실행 환경에
+   내보낸다.** 내보내기 전에 값을 로그에서 가리라고 먼저 지시한다 — Infisical에서 받은 값은 CI가
+   등록된 비밀값으로 알지 못해 자동으로 가려지지 않는다.
+2. 그다음 단계부터는 그 값이 **평범한 환경변수**다. 그래서 배포 스크립트(`scripts/gcp_deploy.sh`)는
+   Infisical을 전혀 모른다 — 비밀값을 어디서 받는지가 바뀌어도 배포 절차는 그대로여야 하기 때문이다.
+3. 배포 스크립트가 그 값으로 VM 위에 `.env`를 만들고, 컨테이너를 `docker run --env-file .env`로
+   띄운다. 정기 수집(cron)도 같은 파일을 읽는다. 이미지 안에는 `.env`가 들어 있지 않다
+   (`.dockerignore`) — 비밀값은 이미지가 아니라 실행 시점에만 존재한다.
+
+**서버는 Infisical에 직접 접속하지 않는다.** 배포 때 받아 `.env`로 떨어뜨리는 쪽을 골랐다 —
+서버가 실행마다 Infisical을 부르면 Infisical이 내려갈 때 정기 수집이 함께 멈추고, 자격증명이 VM에
+상주해야 하며, 1GB 머신에 프로세스가 하나 더 붙는다. 대신 **값을 바꾸면 재배포가 한 번 필요하다.**
+
+### 키가 빠진 것을 기계가 잡는다
+
+단일 출처가 되면서 생긴 위험: **키 하나가 빠져도 아무것도 터지지 않는다.** 그 키를 쓰는 기능만
+조용히 꺼진 채 배포가 성공한다 — 수집 소스 하나가 빠지거나, 정제 배치가 돌지 않거나, 관계형 저장소
+쓰기가 멈춘 상태로.
+
+`scripts/check_infisical_parity.py`가 CI에서 그 침묵을 깬다. `.env.example`이 요구하는 키가
+Infisical의 각 환경에 다 있는지 본다. 판정 기준과 "비어 있는 것이 지금은 정상인 키" 목록은
+`scripts/checks/infisical_parity.py`가 소유한다 — 그 목록은 **이유를 함께 적게** 되어 있다.
+이유 없이 등록하면 임시 예외가 영구히 남고, 그러면 진짜로 빠진 키도 함께 묻힌다.
+
+키 이름은 모든 단계에서 `.env.example`과 **같은 이름**을 쓴다 — 코드가 변수명을 그대로 참조하므로
+한 단계에서 이름이 어긋나면 값이 조용히 기본값으로 떨어진다.
 
 ## 새 환경변수를 추가할 때 체크리스트
 
 1. `.env.example`에 키 이름 + 한 줄 설명 추가.
 2. 로컬 `.env`(git에 없음)에도 실제 값 채워 넣기.
-3. 배포에도 그 값이 필요하면 GitHub Secrets에 같은 이름으로 등록하고, 워크플로의 `env:`에도
-   추가한다(위 "배포·CI" 절).
+3. 배포에도 그 값이 필요하면 **Infisical의 `dev`와 `prod` 양쪽에** 같은 이름으로 넣는다.
+   저장소 비밀값에는 넣지 않는다 — 값이 두 곳에 살면 어긋난다(위 "비밀값의 단일 출처" 절).
+   넣는 것을 잊으면 CI의 정합 검사가 잡는다. 값을 아직 구할 수 없으면
+   `scripts/checks/infisical_parity.py`의 `DECLARED_ABSENT`에 **이유와 함께** 등록한다.
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).

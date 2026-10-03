@@ -82,7 +82,7 @@ def test_find_by_id_typed_returns_none_for_missing_id(db):
 
 
 def test_also_available_on_defaults_to_empty_list_when_not_stored(db):
-    """정규화 함수가 아직 also_available_on을 채우지 않는 소스(현재 11개 전부)의 문서를 typed로
+    """정규화 함수가 아직 also_available_on을 채우지 않는 소스(현재 등록된 전부)의 문서를 typed로
     읽어도 예외 없이 빈 리스트로 채워져야 한다 — 이 필드는 정제 배치의 중복 병합만 채운다
     (CommonActivity docstring 참고)."""
     repo = ActivityRepository(db)

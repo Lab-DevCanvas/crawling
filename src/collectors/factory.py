@@ -35,6 +35,8 @@ def _builders() -> dict[str, CollectorBuilder]:
     from src.collectors.contest.campuspick.campuspick import CampuspickCollector
     from src.collectors.contest.data_go_kr.data_go_kr import DataGoKrCollector
     from src.collectors.contest.linkareer.linkareer import LinkareerCollector
+    from src.collectors.housing.applyhome.applyhome import ApplyhomeCollector
+    from src.collectors.housing.lh_apply import LhApplyCollector
     from src.collectors.job.jobkorea import JobkoreaCollector
     from src.collectors.job.saramin import SaraminCollector
 
@@ -48,6 +50,9 @@ def _builders() -> dict[str, CollectorBuilder]:
         "linkareer_activity": lambda _s: LinkareerActivityCollector(),
         "campuspick_activity": lambda _s: CampuspickActivityCollector(),
         "allforyoung": lambda _s: AllforyoungCollector(),
+        # 주택청약 — raw에는 원본의 분양/임대 구분과 유형명을 원문 그대로 보존한다.
+        "applyhome": lambda _s: ApplyhomeCollector(),
+        "lh_apply": lambda _s: LhApplyCollector(),
         # 채용
         "saramin": lambda _s: SaraminCollector(),
         "jobkorea": lambda _s: JobkoreaCollector(),

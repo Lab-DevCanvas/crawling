@@ -5,6 +5,18 @@
 > [`migration.md`](./migration.md)에 있다.
 
 
+## 2026-10-03 — v1.18 비밀값 저장소 연동 파일 넷 반영
+
+`infisical.py`(로직), `export_infisical_env.py`·`check_infisical_parity.py`(진입점),
+`checks/infisical_parity.py`(판정 규칙)가 트리에 없었다. 파일이 들어간 날 트리를 갱신하지 않으면
+다음 세션이 "이 폴더에 무엇이 있는가"를 코드에서 다시 읽어야 한다.
+
+## 2026-10-03 — v1.17 주택청약 수집 계층(`src/collectors/housing/`)을 트리에 반영
+
+소스 둘이 들어오면서 `collectors/` 아래 다섯 번째 카테고리 폴더가 생겼다. 청약홈은 목록만 파싱해
+단일 파일이고, LH는 목록·상세·중첩 표 파싱에 오케스트레이션까지 책임이 셋을 넘어
+`client.py`/`parser.py`/`collector.py` 패키지로 나눴다 — 채용 두 소스와 같은 기준이다.
+
 ## 2026-10-01 — v1.15 관계형 쓰기 경로의 새 파일 넷 반영
 
 `opportunity_builder.py`(변환), `opportunity_repository.py`(계약), `opportunity_mapper.py`와

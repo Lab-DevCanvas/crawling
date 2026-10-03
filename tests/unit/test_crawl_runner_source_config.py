@@ -30,7 +30,7 @@ def fake_collectors(monkeypatch):
 
 
 def test_run_source_proceeds_when_no_source_config_record_exists(db):
-    """레코드가 아예 없으면(기존 11개 운영 소스처럼) 기존 동작대로 실행돼야 한다 — SourceConfig
+    """레코드가 아예 없으면(기존 운영 소스처럼) 기존 동작대로 실행돼야 한다 — SourceConfig
     도입이 기존 크롤링을 조용히 멈추면 안 됨."""
     result = crawl_runner.run_source(MongoCrawlStorage(db), "youthcenter")
     assert result["item_count"] == 1

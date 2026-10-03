@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.16 · 최종 갱신: 2026-10-02
+> 버전: 1.18 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -40,10 +40,13 @@
 │   │   │   ├── linkareer/         #   linkareer_activity.py — 대외활동+교육+동아리 3목록 통합
 │   │   │   ├── campuspick/        #   campuspick_activity.py
 │   │   │   └── allforyoung/       #   allforyoung.py
-│   │   └── job/                   #   채용(common_activities에도 통합) — 소스당 패키지로 분해돼 있다
-│   │       ├── saramin/           #   client.py / parser.py / collector.py / __main__.py
-│   │       ├── jobkorea/          #   client.py / parser.py / classification.py / collector.py / __main__.py
-│   │       └── res/               #   소스별 하위 폴더(saramin/, jobkorea/)로 분리 저장(커밋 안 함)
+│   │   ├── job/                   #   채용(common_activities에도 통합) — 소스당 패키지로 분해돼 있다
+│   │   │   ├── saramin/           #   client.py / parser.py / collector.py / __main__.py
+│   │   │   ├── jobkorea/          #   client.py / parser.py / classification.py / collector.py / __main__.py
+│   │   │   └── res/               #   소스별 하위 폴더(saramin/, jobkorea/)로 분리 저장(커밋 안 함)
+│   │   └── housing/               #   주택청약(분양·임대) — collector-integration.md §4·§5-1
+│   │       ├── applyhome/         #   applyhome.py — 청약홈 목록만(상세 주소가 HTML에 없다)
+│   │       └── lh_apply/          #   client.py / parser.py / collector.py / __main__.py — LH, 목록+상세
 │   ├── api/                       # FastAPI 서버 계층
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
@@ -159,7 +162,9 @@
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
 │   ├── console.py                  # 콘솔 출력 인코딩 고정 — 한국어를 출력하는 진입점이 전부 이것을 부른다
-│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재/환경변수 직접 읽기/문서 서식/콘솔 인코딩/서버 주소 단일 출처)
+│   ├── infisical.py                # 비밀값 저장소에서 값을 받아오는 로직(로그인·조회 + 마스킹·환경파일 형식)
+│   ├── export_infisical_env.py     # 배포가 쓸 비밀값을 실행 환경으로 내보내는 진입점 — 자격증명 없으면 건너뛴다
+│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재/환경변수 직접 읽기/문서 서식/콘솔 인코딩/서버 주소 단일 출처/비밀값 키 정합)
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
@@ -167,6 +172,7 @@
 │   ├── check_env_access.py         # 환경변수를 Settings 밖에서 직접 읽는지 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_console_encoding.py   # 한국어를 출력하는 스크립트가 출력 인코딩을 고정했는지 검사 진입점
 │   ├── check_server_address.py     # 배포 서버 주소를 든 자리가 전부 같은 값인지 검사 진입점
+│   ├── check_infisical_parity.py   # 저장소가 요구하는 비밀값 키가 Infisical에 다 있는지 검사 진입점
 │   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성

@@ -629,6 +629,28 @@ Update Policy Status
 | `start_date` | `string` 또는 `null` | 아니오 | 지원 시작일(ISO), 불확실하면 None |
 | `url` | `string` 또는 `null` | 아니오 | 실제 지원 페이지 URL |
 
+### `ApplyhomeRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `application_period` | `string` 또는 `null` | 아니오 | - |
+| `constructor` | `string` 또는 `null` | 아니오 | - |
+| `contact` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `house_kind` | `string` 또는 `null` | 아니오 | - |
+| `notice_date` | `string` 또는 `null` | 아니오 | - |
+| `pblanc_no` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `region` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `supply_type` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `winner_announce_date` | `string` 또는 `null` | 아니오 | - |
+
 ### `BenefitItem`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -806,6 +828,30 @@ Update Policy Status
 | `source_job_id` | `string` 또는 `null` | 아니오 | - |
 | `start_date` | `string` 또는 `null` | 아니오 | - |
 | `title` | `string` 또는 `null` | 아니오 | - |
+
+### `LhApplyRawItem`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `attachments` | array of `object` 또는 `null` | 아니오 | - |
+| `deadline` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `house_types` | array of `object` 또는 `null` | 아니오 | - |
+| `menu_id` | `string` 또는 `null` | 아니오 | - |
+| `notice_board` | `string` 또는 `null` | 아니오 | - |
+| `notice_type` | `string` 또는 `null` | 아니오 | - |
+| `pan_id` | `string` 또는 `null` | 아니오 | - |
+| `period_basis` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | - |
+| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `posted_date` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `region` | `string` 또는 `null` | 아니오 | - |
+| `source` | `string` | 예 | - |
+| `status` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | - |
+| `view_count` | `string` 또는 `null` | 아니오 | - |
 
 ### `LinkareerActivityRawItem`
 

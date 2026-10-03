@@ -11,11 +11,13 @@ from enum import Enum
 class RawSource(Enum):
     allcon = "allcon"
     allforyoung = "allforyoung"
+    applyhome = "applyhome"
     bokjiro = "bokjiro"
     campuspick = "campuspick"
     campuspick_activity = "campuspick_activity"
     data_go_kr = "data_go_kr"
     jobkorea = "jobkorea"
+    lh_apply = "lh_apply"
     linkareer = "linkareer"
     linkareer_activity = "linkareer_activity"
     saramin = "saramin"

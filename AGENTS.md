@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.3 · 최종 갱신: 2026-09-30
+> 버전: 2.4 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -9,7 +9,7 @@
 
 ## 이 저장소는 무엇인가
 
-대학생 대상 공모전·정부 정책·대외활동·채용 정보를 11개 소스에서 모아 MongoDB에 저장하고, FastAPI로
+대학생 대상 공모전·정부 정책·대외활동·채용·주택청약 정보를 13개 소스에서 모아 MongoDB에 저장하고, FastAPI로
 조회 API를 제공하는 단일 저장소(모노레포)다. 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
 `src/collectors/`의 수집기가 사이트/OpenAPI에서 원본을 가져오고(collector 자신은 MongoDB를 모른다),
 `src/core/services/collection/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
@@ -164,7 +164,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 왜 Port(추상 인터페이스)로 분리하는지, 조립 지점이 어디인지 | [architecture.md](docs/architecture.md) |
 | raw/common 컬렉션 구조, dedup 키, 인덱스, 검색 설계 | [mongodb-schema.md](docs/mongodb-schema.md) |
 | AI 데이터 정제 파이프라인 각 단계가 무엇을 채우는지 | [data-refinement.md](docs/data-refinement.md) |
-| `BaseCollector` 뼈대, 소스 11종의 수집 방식, 신규 소스 추가 절차 | [collector-integration.md](docs/collector-integration.md) |
+| `BaseCollector` 뼈대, 소스 13종의 수집 방식, 신규 소스 추가 절차 | [collector-integration.md](docs/collector-integration.md) |
 | 어디서 예외를 잡고 무엇으로 바꾸는지, 로그 포맷·레벨, RFC 9457 응답 | [error-handling-and-logging.md](docs/error-handling-and-logging.md) |
 | 예외 클래스 전체 목록(상태코드·에러코드)과 새 예외 추가 절차 | [exceptions.md](docs/exceptions.md) |
 | 테스트를 어디에 어떤 모양으로 두는지, mongomock fixture | [testing.md](docs/testing.md) |

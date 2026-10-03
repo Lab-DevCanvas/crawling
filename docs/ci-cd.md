@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.5 · 최종 갱신: 2026-10-02
+> 버전: 3.6 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -34,6 +34,7 @@
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
 | 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
 | 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
+| Infisical 비밀값 키 정합 | `python scripts/check_infisical_parity.py` | 저장소가 요구하는 비밀값 키가 Infisical에 없는 것. 비밀값의 단일 출처가 Infisical이 되면서 **키 하나가 빠져도 아무것도 터지지 않게** 됐다 — 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 자격증명이 없는 실행(포크 PR)에서는 건너뛴다 |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌리고, 이어서
@@ -76,6 +77,14 @@
 직전 배포 커밋을 조회하려면 Actions API를 읽어야 하므로 이 워크플로는 `permissions`에
 `actions: read`를 명시한다. `GITHUB_TOKEN` 자체는 GitHub가 실행마다 자동 발급해 등록할 비밀값이
 없지만, `permissions` 블록이 없으면 저장소 기본 권한(읽기 전용)만 받아 그 조회가 403으로 실패한다.
+
+배포 스텝 앞에 **비밀값을 Infisical에서 받아 실행 환경으로 내보내는 단계**가 있다
+(`scripts/export_infisical_env.py --environment prod`). 내보내기 전에 값을 로그에서 가리라고 먼저
+지시한다 — Infisical에서 받은 값은 등록된 저장소 비밀값이 아니어서 자동으로 가려지지 않는다.
+
+그다음부터 그 값은 평범한 환경변수이므로 **배포 스크립트는 Infisical을 모른다.** 자격증명이 없으면
+그 단계는 아무것도 하지 않고 통과하고, 배포는 환경에 이미 있는 값으로 돈다. 어떤 값이 어디에
+사는지는 [`secrets-and-config.md`](./secrets-and-config.md)가 소유한다.
 
 실제 배포 동작에 필요한 GCP 서비스 계정·GitHub Secrets 사전 준비는
 [`deployment-gcp.md`](./deployment-gcp.md)에 있다.

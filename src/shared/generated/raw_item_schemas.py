@@ -62,6 +62,31 @@ class AllforyoungRawItem(BaseModel):
     raw_period_text: str | None = None
 
 
+class ApplyhomeRawItem(BaseModel):
+    """`raw_applyhome` 문서 1건의 응답 타입.
+
+    `ApplyhomeRaw`(src/core/types/persistence/raw/applyhome.py) 미러.
+    """
+
+    source: Literal["applyhome"]
+    pblanc_no: str | None = None
+    region: str | None = None
+    house_kind: str | None = None
+    supply_type: str | None = None
+    title: str | None = None
+    constructor: str | None = None
+    contact: str | None = None
+    notice_date: str | None = None
+    application_period: str | None = None
+    winner_announce_date: str | None = None
+    detail_url: str | None = None
+    period_status: str | None = None
+    period_start: str | None = None
+    period_end: str | None = None
+    period_basis: str | None = None
+    raw_period_text: str | None = None
+
+
 class BokjiroRawItem(BaseModel):
     """`raw_bokjiro` 문서 1건의 응답 타입.
 
@@ -174,6 +199,33 @@ class JobkoreaRawItem(BaseModel):
     experience: str | None = None
     employment_type: str | None = None
     job_category: list[str] | None = None
+
+
+class LhApplyRawItem(BaseModel):
+    """`raw_lh_apply` 문서 1건의 응답 타입.
+
+    `LhApplyRaw`(src/core/types/persistence/raw/lh_apply.py) 미러.
+    """
+
+    source: Literal["lh_apply"]
+    pan_id: str | None = None
+    menu_id: str | None = None
+    notice_board: str | None = None
+    notice_type: str | None = None
+    title: str | None = None
+    region: str | None = None
+    posted_date: str | None = None
+    deadline: str | None = None
+    status: str | None = None
+    view_count: str | None = None
+    detail_url: str | None = None
+    house_types: list[dict[str, str | None]] | None = None
+    attachments: list[dict[str, str | None]] | None = None
+    period_status: str | None = None
+    period_start: str | None = None
+    period_end: str | None = None
+    period_basis: str | None = None
+    raw_period_text: str | None = None
 
 
 class LinkareerRawItem(BaseModel):
@@ -292,11 +344,13 @@ class YouthcenterRawItem(BaseModel):
 RawItemResponse = Annotated[
     AllconRawItem
     | AllforyoungRawItem
+    | ApplyhomeRawItem
     | BokjiroRawItem
     | CampuspickRawItem
     | CampuspickActivityRawItem
     | DataGoKrRawItem
     | JobkoreaRawItem
+    | LhApplyRawItem
     | LinkareerRawItem
     | LinkareerActivityRawItem
     | SaraminRawItem
@@ -309,11 +363,13 @@ RawItemResponse = Annotated[
 RAW_ITEM_MODELS: dict[str, type[BaseModel]] = {
     "allcon": AllconRawItem,
     "allforyoung": AllforyoungRawItem,
+    "applyhome": ApplyhomeRawItem,
     "bokjiro": BokjiroRawItem,
     "campuspick": CampuspickRawItem,
     "campuspick_activity": CampuspickActivityRawItem,
     "data_go_kr": DataGoKrRawItem,
     "jobkorea": JobkoreaRawItem,
+    "lh_apply": LhApplyRawItem,
     "linkareer": LinkareerRawItem,
     "linkareer_activity": LinkareerActivityRawItem,
     "saramin": SaraminRawItem,

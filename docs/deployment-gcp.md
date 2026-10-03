@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.6 · 최종 갱신: 2026-10-02
+> 버전: 1.7 · 최종 갱신: 2026-10-03
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -128,12 +128,15 @@ API URL을 콘솔에 출력한다.
 5. **GitHub Secrets 등록**(저장소 Settings → Secrets and variables → Actions):
    - `GCP_SA_KEY`: 위에서 받은 JSON 키 파일 내용 그대로
    - `GCP_PROJECT_ID`: GCP 프로젝트 ID
-   - `MONGODB_URI`: 운영 담당자에게 받은 Atlas 접속 문자열
-   - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
-   - `DATABASE_URL`: 선택 — 넣으면 정제 결과가 관계형 저장소에 쌓이고, 없으면 그 경로만 꺼진다
-     (수집과 정제 자체는 그대로 돈다). 테이블을 만드는 마이그레이션은 아직 배포가 자동으로
-     돌리지 않는다 — 접속 문자열을 처음 넣을 때 `python -m alembic upgrade head`를 한 번
-     직접 돌려야 한다.
+   - `INFISICAL_PROJECT_ID` · `INFISICAL_CLIENT_ID` · `INFISICAL_CLIENT_SECRET`: 비밀값 저장소
+     접속용 **부트스트랩 자격증명 셋**
 
-이 목록은 `.github/workflows/deploy-gcp.yml`의 배포 스텝이 실제로 읽는 시크릿과 1:1이다 — 새
-환경변수를 배포 서버에 도달시키려면 워크플로의 `env` 목록에도 함께 추가해야 한다.
+   **접속 문자열과 API 키는 여기 등록하지 않는다** — 그 값들은 Infisical에 있고, 배포가 거기서
+   받아 간다. 왜 두 곳에 두지 않는지는 [`secrets-and-config.md`](./secrets-and-config.md)가
+   소유한다. 어떤 키를 Infisical에 넣어야 하는지도 같은 문서에 있다.
+
+새 환경변수를 배포 서버에 도달시키려면 **Infisical의 `prod`에 넣으면 된다** — 워크플로를
+고치지 않아도 배포가 그 값을 함께 받아 간다. 넣는 것을 잊으면 CI의 정합 검사가 잡는다.
+
+관계형 저장소를 처음 붙일 때만 사람이 한 번 할 일이 있다: 테이블을 만드는 마이그레이션은 배포가
+자동으로 돌리지 않으므로 `python -m alembic upgrade head`를 한 번 직접 돌려야 한다.
