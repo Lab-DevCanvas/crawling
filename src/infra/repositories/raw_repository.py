@@ -33,7 +33,7 @@ from src.collectors.registry import SOURCE_REGISTRY
 class RawRepository:
     """`raw_<source>` 컬렉션 하나를 다루는 리포지토리. source마다 인스턴스를 하나씩 만든다."""
 
-    def __init__(self, db: Database, source: str):
+    def __init__(self, db: Database, source: str, *, ensure_indexes: bool = True):
         self._source = source
         self._collection = db[f"raw_{source}"]
         # 버전 이력 전용 컬렉션 — "교체되기 직전 상태"만 여기로 옮겨 보존한다(현재 버전은 여전히
@@ -43,7 +43,8 @@ class RawRepository:
         self._versions_collection = db[f"raw_{source}_versions"]
         spec = SOURCE_REGISTRY.get(source)
         self._native_id_field = spec.native_id_field if spec else None
-        self._ensure_indexes()
+        if ensure_indexes:
+            self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:
         self._collection.create_index("source_native_id", unique=True, name="uniq_source_native_id")
@@ -283,8 +284,8 @@ class RawRepository:
         cursor = self._collection.find({}).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
 
-    def find_by_native_id(self, native_id: str) -> dict | None:
-        return self._collection.find_one({"source_native_id": native_id})
+    def find_by_native_id(self, native_id: str, *, session=None) -> dict | None:
+        return self._collection.find_one({"source_native_id": native_id}, session=session)
 
     def delete_by_native_id(self, native_id: str) -> bool:
         """잘못 수집된 원본 항목을 수동으로 삭제한다(`/raw/{source}/{native_id}` DELETE). 생성/수정

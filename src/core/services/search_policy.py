@@ -1,0 +1,311 @@
+"""검색 조건·자격·순위·인용을 결정론적으로 검증하는 순수 도메인 함수."""
+
+import calendar
+import copy
+import hashlib
+import json
+import re
+from dataclasses import asdict
+from datetime import date, timedelta
+
+from src.core.services.refinement.value_normalization import normalize_regions
+from src.core.types.ai_search import (
+    Comparison,
+    EligibilityStatus,
+    GeneratedAnswer,
+    GroundedClaim,
+    PlanStep,
+    Recommendation,
+    RelevanceSelection,
+    SearchCandidate,
+    SearchCommand,
+    SearchIntent,
+    SearchProfile,
+)
+from src.shared.errors.ai_search import AIProviderError
+
+
+def document_version(document: dict) -> str:
+    """조회 메타 시각을 제외한 원장 내용의 서명. 공개/병합/정제 변경도 포함한다."""
+    content = {
+        k: v for k, v in document.items() if k not in {"_id", "last_seen_at", "_search_score"}
+    }
+    return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def parse_date(value: object) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def followup_intent(command: SearchCommand) -> SearchIntent | None:
+    """추가 조건 없는 직전 카드 비교·계획만 해석한다. 나머지 질문은 모델에 맡긴다."""
+    match = re.fullmatch(
+        r"\s*(?P<target>(?:\d+\s*번?\s*(?:과|와|하고|및|[,·])?\s*)+|"
+        r"이\s*공고들?|그\s*공고들?|추천한\s*공고들?|이것들|그것들)"
+        r"\s*(?:공고)?\s*(?:들)?\s*(?:을|를|의|로)?\s*"
+        r"(?P<action>비교|지원\s*계획)\s*(?:를|을)?\s*"
+        r"(?:해\s*줘|해\s*주세요|짜\s*줘|짜\s*주세요|세워\s*줘|세워\s*주세요)?[.!?]*\s*",
+        command.message,
+    )
+    if not match:
+        return None
+    indices = list(dict.fromkeys(int(n) for n in re.findall(r"\d+", match["target"])))
+    intent = SearchIntent(
+        command.message,
+        mode="compare" if match["action"] == "비교" else "plan",
+        reference_indices=indices,
+        use_previous_results=True,
+    )
+    # 이미 선택한 공고의 검토 요청은 마감 여부로 조용히 대상을 바꾸지 않는다.
+    intent.filters.include_expired = True
+    return intent
+
+
+def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) -> SearchIntent:
+    """모델 조건의 허용 범위와 UI 조건 충돌 검사. 상대 날짜는 서버에서 계산한다."""
+    intent = copy.deepcopy(intent)
+    intent.keywords = [k.strip()[:80] for k in intent.keywords[:6] if k.strip()]
+    intent.semantic_query = intent.semantic_query[:2000]
+    for key, value in asdict(command.filters).items():
+        if value is None or value is False:
+            continue
+        extracted = getattr(intent.filters, key)
+        if extracted not in (None, False, value):
+            intent.unresolved_conditions.append(f"{key}: 화면 조건과 질문 조건이 다릅니다.")
+        setattr(intent.filters, key, value)
+    if intent.date_expression != "none":
+        end = (
+            today + timedelta(days=6 - today.weekday())
+            if intent.date_expression == "this_week"
+            else today.replace(day=calendar.monthrange(today.year, today.month)[1])
+        )
+        intent.filters.deadline_after = today.isoformat()
+        if intent.date_type == "deadline":
+            intent.filters.deadline_before = end.isoformat()
+    for value in (intent.filters.deadline_after, intent.filters.deadline_before):
+        if value and parse_date(value) is None:
+            intent.unresolved_conditions.append("날짜를 YYYY-MM-DD로 지정해주세요.")
+    f = intent.filters
+    if f.deadline_before and f.deadline_after and f.deadline_before < f.deadline_after:
+        intent.unresolved_conditions.append("시작일보다 종료일이 빠릅니다.")
+    if f.min_benefit is not None and f.max_benefit is not None and f.min_benefit > f.max_benefit:
+        intent.unresolved_conditions.append("최소 혜택이 최대 혜택보다 큽니다.")
+    if f.category and f.category not in {
+        "contest",
+        "activity",
+        "job",
+        "internship",
+        "scholarship",
+        "youth-policy",
+        "government-policy",
+        "housing",
+        "startup-support",
+    }:
+        intent.unresolved_conditions.append("지원하지 않는 공고 유형입니다.")
+    if len(intent.reference_indices) > 5 or any(
+        i < 1 or i > len(command.previous_result_ids) for i in intent.reference_indices
+    ):
+        intent.unresolved_conditions.append("비교하거나 확인할 공고를 다시 선택해주세요.")
+    return intent
+
+
+def merged_profile(command: SearchCommand, intent: SearchIntent) -> SearchProfile:
+    values = asdict(command.profile or SearchProfile())
+    values.update({k: v for k, v in asdict(intent.profile).items() if v is not None})
+    return SearchProfile(**values)
+
+
+def _condition(condition: dict, profile: dict) -> bool | None:
+    actual = profile.get(condition.get("field"))
+    values = condition.get("value")
+    if (
+        actual is None
+        or not condition.get("evidence")
+        or not isinstance(values, list)
+        or not values
+    ):
+        return None
+    operator = condition.get("operator")
+    try:
+        if operator == "BETWEEN" and len(values) == 2:
+            match = (values[0] is None or actual >= values[0]) and (
+                values[1] is None or actual <= values[1]
+            )
+        elif operator == "EQ" and len(values) == 1:
+            match = actual == values[0]
+        elif operator == "IN":
+            match = actual in values
+        else:
+            return None
+    except TypeError:
+        return None
+    return not match if condition.get("negate") else match
+
+
+def eligibility(document: dict, profile: SearchProfile) -> EligibilityStatus:
+    rule = document.get("eligibility_rule") or {}
+    groups = rule.get("groups") or []
+    if not groups or (document.get("eligibility_confidence") or 0) < 0.75:
+        return "unknown"
+    unknown = bool(rule.get("manual_checks"))
+    for group in groups:
+        values = [_condition(c, asdict(profile)) for c in group.get("conditions", [])]
+        if True in values:
+            continue
+        if values and all(v is False for v in values):
+            return "ineligible"
+        unknown = True
+    return "unknown" if unknown else "eligible"
+
+
+def matches(document: dict, intent: SearchIntent, today: date) -> bool:
+    """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
+    if document.get("publish_status", "PUBLISHED") != "PUBLISHED" or document.get("merged_into"):
+        return False
+    f = intent.filters
+    if f.category == "internship":
+        if document.get("category") not in {"internship", "job", "activity"}:
+            return False
+        if not re.search(r"인턴|\bintern(?:ship)?\b", document.get("title") or "", re.I):
+            return False
+    elif f.category and document.get("category") != f.category:
+        return False
+    if (
+        f.region
+        and f.region not in document.get("regions", [])
+        and "NATIONWIDE" not in document.get("regions", [])
+    ):
+        return False
+    start, end = parse_date(document.get("period_start")), parse_date(document.get("period_end"))
+    if not f.include_expired:
+        if document.get("status") in ("CLOSED", "CANCELLED") or (end and end < today):
+            return False
+        if not end and document.get("period_status") == "expired":
+            return False
+    if (
+        intent.date_type == "available"
+        and (intent.date_expression != "none")
+        and start
+        and start > today
+    ):
+        return False
+    if f.deadline_before and (not end or end > date.fromisoformat(f.deadline_before)):
+        return False
+    if f.deadline_after:
+        always = document.get("period_status") == "always_open" and intent.date_type == "available"
+        if not always and (not end or end < date.fromisoformat(f.deadline_after)):
+            return False
+    amounts = [
+        b["amount_krw"]
+        for b in document.get("benefits", [])
+        if isinstance(b.get("amount_krw"), (int, float))
+    ]
+    if f.min_benefit is not None and (not amounts or max(amounts) < f.min_benefit):
+        return False
+    return not (f.max_benefit is not None and (not amounts or max(amounts) > f.max_benefit))
+
+
+def fuse(rankings: list[list[SearchCandidate]], limit: int = 30) -> list[SearchCandidate]:
+    """RRF를 공고 ID 단위로 합산한다. 한 검색기의 중복 청크는 한 번만 센다."""
+    scores: dict[str, float] = {}
+    candidates: dict[str, SearchCandidate] = {}
+    for ranking in rankings:
+        seen = set()
+        for rank, candidate in enumerate(ranking, 1):
+            key = candidate.detail_id
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.setdefault(key, candidate)
+            scores[key] = scores.get(key, 0) + 1 / (60 + rank)
+    return [candidates[key] for key in sorted(scores, key=lambda k: (-scores[k], k))[:limit]]
+
+
+def validate_generated(
+    answer: GeneratedAnswer, candidates: list[SearchCandidate], today: date, mode: str
+) -> None:
+    """허용 근거·대상 ID·계획 날짜 검사. 의미적 사실성은 별도 실데이터 평가 대상이다."""
+    by_id = {c.detail_id: c for c in candidates}
+    evidence = {e.evidence_id: e for c in candidates for e in c.evidence}
+    if not answer.claims or (mode == "recommend" and not answer.recommendations):
+        raise AIProviderError("생성 결과에 근거 설명이 없습니다.")
+    if mode == "compare" and len(answer.comparisons) < 2:
+        raise AIProviderError("비교 결과가 부족합니다.")
+    if mode == "plan" and not answer.plan:
+        raise AIProviderError("지원 계획이 없습니다.")
+    entries: list[GroundedClaim | Recommendation | Comparison | PlanStep] = [
+        *answer.claims,
+        *answer.recommendations,
+        *answer.comparisons,
+        *answer.plan,
+    ]
+    for entry in entries:
+        if not entry.citation_ids or any(i not in evidence for i in entry.citation_ids):
+            raise AIProviderError("생성된 인용이 근거 목록과 일치하지 않습니다.")
+        detail_id = getattr(entry, "detail_id", None)
+        if detail_id is not None and (
+            detail_id not in by_id
+            or any(evidence[i].opportunity_id != detail_id for i in entry.citation_ids)
+        ):
+            raise AIProviderError("공고와 인용의 대상이 다릅니다.")
+    for group_entries in (answer.recommendations, answer.comparisons):
+        if len({x.detail_id for x in group_entries}) != len(group_entries):
+            raise AIProviderError("공고 설명이 중복되었습니다.")
+    for step in answer.plan:
+        if step.suggested_date:
+            planned = parse_date(step.suggested_date)
+            end = parse_date(by_id[step.detail_id].document.get("period_end"))
+            if planned is None or planned < today or end is None or planned > end:
+                raise AIProviderError("지원 계획 날짜가 공고 기간을 벗어났습니다.")
+
+
+def clear_invalid_plan_dates(
+    answer: GeneratedAnswer, candidates: list[SearchCandidate], today: date
+) -> bool:
+    """확인할 수 없는 제안 날짜만 제거한다. 대상·근거 검증은 호출자가 계속 수행한다."""
+    by_id = {c.detail_id: c for c in candidates}
+    changed = False
+    for step in answer.plan:
+        if step.suggested_date and step.detail_id in by_id:
+            planned = parse_date(step.suggested_date)
+            end = parse_date(by_id[step.detail_id].document.get("period_end"))
+            if planned is None or planned < today or end is None or planned > end:
+                step.suggested_date = None
+                changed = True
+    return changed
+
+
+def candidate_matches(candidate: SearchCandidate, intent: SearchIntent, today: date) -> bool:
+    """구조화 지역이 없으면 원문의 명시적 지역 필드만 읽는다. 기관명·제목은 추정하지 않는다."""
+    document = candidate.document
+    if intent.filters.region and not document.get("regions"):
+        values = []
+        for evidence in candidate.evidence:
+            if evidence.kind == "source_text":
+                values.extend(
+                    re.findall(
+                        r"(?m)^\s*(?:region|지역|활동지역|근무지역|근무지|개최장소)\s*[:：]\s*([^\n]+)",
+                        evidence.original_quote,
+                    )
+                )
+        document = {**document, "regions": normalize_regions(values)}
+    return matches(document, intent, today)
+
+
+def relevant_candidates(
+    selection: RelevanceSelection, candidates: list[SearchCandidate]
+) -> list[SearchCandidate]:
+    """관련성 선택의 ID와 근거 소유를 검증하고 원래 검색 순서를 보존한다."""
+    by_id = {c.detail_id: c for c in candidates}
+    selected = set()
+    for item in selection.selected:
+        if item.detail_id not in by_id or item.detail_id in selected or not item.reason.strip():
+            raise AIProviderError("관련성 판정 대상이 올바르지 않습니다.")
+        evidence_ids = {e.evidence_id for e in by_id[item.detail_id].evidence}
+        if not item.citation_ids or any(i not in evidence_ids for i in item.citation_ids):
+            raise AIProviderError("관련성 판정의 근거가 올바르지 않습니다.")
+        selected.add(item.detail_id)
+    return [c for c in candidates if c.detail_id in selected]

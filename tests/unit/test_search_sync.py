@@ -1,0 +1,188 @@
+"""원장 outbox와 증분 워커의 재시도·버전 경합·비공개 제거 계약."""
+
+import asyncio
+import copy
+from contextlib import contextmanager
+
+import pytest
+
+from src.core.services.search_sync import sync_once
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.search_event_repository import SearchEventRepository
+from src.shared.errors.ai_search import AISearchLimitError
+from tests.unit.test_ai_search import candidate
+
+
+@pytest.fixture
+def transactional_db(fake_db, monkeypatch):
+    class Session:
+        def with_transaction(self, callback):
+            snapshot = {n: list(fake_db[n].find()) for n in fake_db.list_collection_names()}
+            try:
+                return callback(None)
+            except Exception:
+                for n in fake_db.list_collection_names():
+                    fake_db[n].delete_many({})
+                    if snapshot.get(n):
+                        fake_db[n].insert_many(snapshot[n])
+                raise
+
+    @contextmanager
+    def session():
+        yield Session()
+
+    monkeypatch.setattr(fake_db.client, "start_session", session)
+    monkeypatch.setenv("AI_INDEX_EVENTS_ENABLED", "true")
+    return fake_db
+
+
+def test_outbox_atomicity_dedup_raw_changes_hide_delete(transactional_db, monkeypatch):
+    db = transactional_db
+    events = SearchEventRepository(db)
+    events.initialize()
+    repo = ActivityRepository(db)
+    data = candidate().document
+    detail = repo.upsert_one(data)
+    first = events.after(0, 100)
+    assert len(first) == 1
+    repo.upsert_one(data)  # last_seen_at 변화만 있으면 큐를 늘리지 않음
+    assert events.after(0, 100) == first
+    db.raw_campuspick.insert_one({"source_native_id": "a", "content_hash": "changed", "data": {}})
+    repo.upsert_one(data)
+    assert events.after(first[0]["revision"], 100)[0]["revision"] > first[0]["revision"]
+    repo.set_publish_status(detail, publish_status="HIDDEN")
+    hidden = events.after(0, 100)[0]
+    assert repo.find_by_id(detail)["publish_status"] == "HIDDEN"
+    before = copy.deepcopy(repo.find_by_id(detail))
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("outbox failed")
+
+    with monkeypatch.context() as m:
+        m.setattr(SearchEventRepository, "emit", fail)
+        with pytest.raises(RuntimeError):
+            repo.upsert_one({**data, "title": "must rollback"})
+    assert repo.find_by_id(detail) == before
+    assert events.after(0, 100) == [hidden]
+    assert repo.delete_by_id(detail)
+    assert events.after(0, 100)[0]["fingerprint"] == "deleted"
+    assert not repo.delete_by_id(detail)
+
+
+class Store:
+    def __init__(self):
+        self.offset = 0
+        self.jobs = {}
+        self.cache = {}
+        self.records = {}
+        self.failed = []
+        self.deferred = []
+
+    def cursor(self):
+        return self.offset
+
+    def ingest(self, events):
+        for e in events:
+            self.jobs[e["detail_id"]] = e
+            self.offset = max(self.offset, e["revision"])
+
+    def pending(self, limit):
+        return list(self.jobs.values())[:limit]
+
+    def cached_embeddings(self):
+        return self.cache
+
+    def checkpoint(self, key, vector):
+        self.cache[key] = vector
+
+    def finish(self, job, records):
+        self.records[job["detail_id"]] = records
+        del self.jobs[job["detail_id"]]
+
+    def fail(self, job, reason):
+        self.failed.append(reason)
+
+    def defer(self, job):
+        self.deferred.append(job)
+
+
+class Events:
+    def after(self, revision, limit):
+        return [{"detail_id": "a", "revision": 1}] if revision == 0 else []
+
+
+class Reader:
+    document = candidate()
+
+    async def reload(self, ids):
+        return [self.document] if self.document else []
+
+
+class Embed:
+    fail = False
+
+    async def embed(self, text, *, document=False):
+        if self.fail:
+            raise RuntimeError("provider failure")
+        return [1.0, 0.0]
+
+
+def test_worker_reuse_updates_deletion_and_retry():
+    store, reader, embed = Store(), Reader(), Embed()
+    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    assert result["done"] == 1 and result["embedded"] == 1
+    store.jobs["a"] = {"detail_id": "a", "revision": 2}
+    embed.fail = True
+    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    assert result["reused"] == 1 and result["done"] == 1
+    reader.document = copy.deepcopy(candidate())
+    reader.document.evidence[0].original_quote = "changed"
+    store.jobs["a"] = {"detail_id": "a", "revision": 3}
+    original = store.records["a"]
+    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    assert result["failed"] == 1 and store.records["a"] == original
+    embed.fail = False
+    assert asyncio.run(sync_once(Events(), store, reader, embed))["done"] == 1
+    reader.document = None
+    store.jobs["a"] = {"detail_id": "a", "revision": 4}
+    assert asyncio.run(sync_once(Events(), store, reader, embed))["done"] == 1
+    assert store.records["a"] == []
+
+
+def test_worker_rechecks_source_and_defers_budget():
+    store = Store()
+
+    class Changing:
+        count = 0
+
+        async def reload(self, ids):
+            self.count += 1
+            return [candidate()] if self.count == 1 else []
+
+    result = asyncio.run(sync_once(Events(), store, Changing(), Embed()))
+    assert result["failed"] == 1 and not store.records
+
+    class Budget:
+        async def embed(self, *args, **kwargs):
+            raise AISearchLimitError()
+
+    store.cache = {}
+    result = asyncio.run(sync_once(Events(), store, Reader(), Budget()))
+    assert result["failed"] == 0 and store.deferred and store.jobs
+
+
+def test_refinement_merge_and_unmerge_emit_events(transactional_db):
+    repo = ActivityRepository(transactional_db)
+    events = SearchEventRepository(transactional_db)
+    a = repo.upsert_one(candidate("a").document)
+    b = repo.upsert_one(candidate("b").document)
+    before = max(e["revision"] for e in events.after(0, 100))
+    assert repo.apply_category("campuspick:a", category="activity", confidence=0.9)
+    assert events.after(before, 100)[0]["detail_id"] == a
+    assert not repo.apply_category("missing", category="activity", confidence=0.9)
+    before = max(e["revision"] for e in events.after(0, 100))
+    assert repo.merge_documents("campuspick:a", "campuspick:b", confidence=0.9)
+    assert {e["detail_id"] for e in events.after(before, 100)} == {a, b}
+    before = max(e["revision"] for e in events.after(0, 100))
+    assert repo.unmerge_document("campuspick:b")
+    assert {e["detail_id"] for e in events.after(before, 100)} == {a, b}

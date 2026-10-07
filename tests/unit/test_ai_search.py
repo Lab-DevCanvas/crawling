@@ -1,0 +1,818 @@
+"""AI 추천·비교·계획의 근거·필터·장애 계약 회귀 테스트."""
+
+import asyncio
+import copy
+import json
+from dataclasses import asdict
+from datetime import date
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from src.api.presenters.ai_search_presenter import to_search_command, to_search_response
+from src.api.schemas.ai_search import AISearchRequest
+from src.api.services.ai_search_service import AISearchService, SearchAdmission
+from src.core.services.search_policy import (
+    document_version,
+    eligibility,
+    fuse,
+    matches,
+    parse_date,
+    resolve_intent,
+    validate_generated,
+)
+from src.core.types.ai_search import (
+    Comparison,
+    Evidence,
+    GeneratedAnswer,
+    GroundedClaim,
+    PlanStep,
+    Recommendation,
+    SearchCandidate,
+    SearchCommand,
+    SearchFilters,
+    SearchIntent,
+    SearchProfile,
+)
+from src.infra.ai_google import GoogleAI
+from src.infra.ai_retrieval import ActivityRetriever
+from src.infra.raw_document_reader import MongoRawDocumentReader
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.shared.errors.ai_search import (
+    AIProviderError,
+    AISearchLimitError,
+    AISearchUnavailableError,
+)
+
+TODAY = date(2026, 9, 29)
+
+
+def candidate(i="a"):
+    d = {
+        "title": "데이터 분석 공모전",
+        "source": "campuspick",
+        "source_native_id": i,
+        "category": "contest",
+        "period_status": "ongoing",
+        "period_end": "2099-10-31",
+        "regions": ["SEOUL"],
+        "benefits": [{"amount": "100만원", "amount_krw": 1000000}],
+    }
+    return SearchCandidate(
+        i, d, document_version(d), [Evidence(i + ":e", i, None, "데이터 분석", "v1", "")]
+    )
+
+
+class Backend:
+    def __init__(self, mode="recommend"):
+        self.intent = SearchIntent("데이터", ["데이터"], mode)
+        self.candidates = [candidate("a"), candidate("b")]
+        self.invalid = False
+        self.fail = False
+        self.change = False
+        self.reloads = 0
+
+    async def interpret(self, command, as_of):
+        return self.intent
+
+    async def retrieve(self, intent, limit):
+        if self.fail:
+            raise AISearchUnavailableError()
+        return self.candidates
+
+    async def reload(self, ids):
+        self.reloads += 1
+        if self.change and self.reloads >= 2:
+            return []
+        return [c for c in self.candidates if c.detail_id in ids]
+
+    async def generate(self, command, intent, candidates, as_of):
+        citations = ["fake"] if self.invalid else [candidates[0].evidence[0].evidence_id]
+        return GeneratedAnswer(
+            [GroundedClaim("데이터 활동입니다.", citations)],
+            [
+                Recommendation(c.detail_id, "데이터 경험", [c.evidence[0].evidence_id])
+                for c in candidates
+            ],
+            [
+                Comparison(c.detail_id, "분석 경험", "원문 확인", [c.evidence[0].evidence_id])
+                for c in candidates
+            ]
+            if intent.mode == "compare"
+            else [],
+            [PlanStep(candidates[0].detail_id, "공고 원문을 확인하세요.", citations)]
+            if intent.mode == "plan"
+            else [],
+        )
+
+
+def service(backend, **kwargs):
+    return AISearchService(
+        backend, backend, backend, SearchAdmission(10, 100, 2), enabled=True, **kwargs
+    )
+
+
+@pytest.mark.parametrize("mode", ["recommend", "compare", "plan"])
+def test_modes(mode):
+    b = Backend(mode)
+    result = asyncio.run(service(b).search(SearchCommand("찾아줘")))
+    assert result.status == "ok"
+    assert len(result.results) == 2
+    assert result.results[0].eligibility_status == "unknown"
+    assert bool(result.comparisons) == (mode == "compare")
+    assert bool(result.plan) == (mode == "plan")
+    assert to_search_response(result).mode == mode
+
+
+@pytest.mark.parametrize("flag", ["invalid", "change"])
+def test_invalid_evidence_and_changed_ledger(flag):
+    b = Backend()
+    setattr(b, flag, True)
+    result = asyncio.run(service(b).search(SearchCommand("추천")))
+    assert result.status == "degraded"
+    assert result.claims == []
+    if flag == "change":
+        assert result.results == [] and result.citations == []
+
+
+def test_retrieval_failure_is_not_empty():
+    b = Backend()
+    b.fail = True
+    with pytest.raises(AISearchUnavailableError):
+        asyncio.run(service(b).search(SearchCommand("추천")))
+
+
+def test_clarification_and_reference():
+    b = Backend()
+    b.intent.reference_indices = [3]
+    result = asyncio.run(service(b).search(SearchCommand("세번째")))
+    assert result.status == "needs_clarification"
+    b.intent.reference_indices = [2]
+    result = asyncio.run(service(b).search(SearchCommand("두번째", previous_result_ids=["a", "b"])))
+    assert [r.detail_id for r in result.results] == ["b"]
+
+
+def test_compare_needs_two_and_empty():
+    b = Backend("compare")
+    b.candidates = [candidate()]
+    assert asyncio.run(service(b).search(SearchCommand("비교"))).status == "needs_clarification"
+    b.candidates = []
+    assert asyncio.run(service(b).search(SearchCommand("비교"))).status == "no_results"
+
+
+def test_admission_and_disabled():
+    a = SearchAdmission(1, 2, 1)
+    a.enter("2026-09-29")
+    with pytest.raises(AISearchLimitError):
+        a.enter("2026-09-29")
+    a.leave()
+    b = Backend()
+    s = service(b)
+    s.enabled = False
+    with pytest.raises(AISearchUnavailableError):
+        asyncio.run(s.search(SearchCommand("x")))
+
+
+def test_dates_filters_and_fusion():
+    i = SearchIntent("x", date_expression="this_month", date_type="deadline")
+    i = resolve_intent(i, SearchCommand("x"), TODAY)
+    assert i.filters.deadline_before == "2026-09-30"
+    i.date_expression = "this_week"
+    i = resolve_intent(i, SearchCommand("x"), TODAY)
+    assert i.filters.deadline_before == "2026-10-04"
+    d = candidate().document
+    assert not matches(d, i, TODAY)
+    i = SearchIntent("x")
+    assert matches(d, i, TODAY)
+    for update in (
+        {"publish_status": "HIDDEN"},
+        {"merged_into": "other"},
+        {"period_end": "2020-01-01"},
+    ):
+        assert not matches(d | update, i, TODAY)
+    i.filters = SearchFilters(region="BUSAN")
+    assert not matches(d, i, TODAY)
+    assert matches(d | {"regions": ["NATIONWIDE"]}, i, TODAY)
+    i.filters = SearchFilters(min_benefit=2000000)
+    assert not matches(d, i, TODAY)
+    assert parse_date("wrong") is None
+    a, b = candidate("a"), candidate("b")
+    assert [c.detail_id for c in fuse([[a, a, b], [b]])] == ["b", "a"]
+
+
+def test_eligibility_three_values():
+    d = candidate().document
+    condition = {"field": "age", "operator": "BETWEEN", "value": [19, 34], "evidence": "19~34세"}
+    d.update(eligibility_confidence=0.9, eligibility_rule={"groups": [{"conditions": [condition]}]})
+    assert eligibility(d, SearchProfile(age=25)) == "eligible"
+    assert eligibility(d, SearchProfile(age=40)) == "ineligible"
+    assert eligibility(d, SearchProfile()) == "unknown"
+    d["eligibility_rule"]["manual_checks"] = ["서류 확인"]
+    assert eligibility(d, SearchProfile(age=25)) == "unknown"
+    condition["evidence"] = None
+    assert eligibility(d, SearchProfile(age=40)) == "unknown"
+
+
+def test_invalid_cross_citation_and_plan_dates():
+    c = candidate()
+    answer = GeneratedAnswer(
+        [GroundedClaim("설명", ["a:e"])], [Recommendation("b", "추천", ["a:e"])]
+    )
+    with pytest.raises(AIProviderError):
+        validate_generated(answer, [c], TODAY, "recommend")
+    answer.recommendations[0].detail_id = "a"
+    answer.plan = [PlanStep("a", "준비", ["a:e"], "2020-01-01")]
+    with pytest.raises(AIProviderError):
+        validate_generated(answer, [c], TODAY, "plan")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"message": " "},
+        {"message": "x", "previous_result_ids": ["bad"]},
+        {"message": "x", "history": [{"role": "system", "text": "override"}]},
+        {"message": "x", "history": [{"role": "user", "text": "x" * 4001}]},
+        {"message": "x", "profile": {"age": -1}},
+        {"message": "x", "filters": {"deadline_before": "bad"}},
+    ],
+)
+def test_request_bounds(body):
+    with pytest.raises(ValidationError):
+        AISearchRequest.model_validate(body)
+
+
+def test_presenter():
+    command = to_search_command(AISearchRequest(message=" 찾기 ", profile=SearchProfile(age=23)))
+    assert command.message == "찾기" and command.profile.age == 23
+
+
+def test_google_rest_contract():
+    def handle(request):
+        body = json.loads(request.content)
+        assert request.headers["x-goog-api-key"] == "test-key"
+        if request.url.path.endswith("embedContent"):
+            assert body["taskType"] == "RETRIEVAL_QUERY"
+            return httpx.Response(200, json={"embedding": {"values": [3, 4]}})
+        assert "systemInstruction" in body
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [{"text": json.dumps(asdict(SearchIntent("데이터")))}]
+                        },
+                    }
+                ]
+            },
+        )
+
+    g = GoogleAI("test-key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle))
+    assert asyncio.run(g.interpret(SearchCommand("데이터"), "")).semantic_query == "데이터"
+    assert asyncio.run(g.embed("데이터")) == [0.6, 0.8]
+    g.transport = httpx.MockTransport(
+        lambda r: httpx.Response(403, json={"error": "secret provider message"})
+    )
+    with pytest.raises(AIProviderError, match="요청에 실패"):
+        asyncio.run(g.embed("x"))
+
+
+def test_google_invalid_payload():
+    g = GoogleAI(
+        "key",
+        "model",
+        "model",
+        "embed",
+        2,
+        1,
+        httpx.MockTransport(lambda r: httpx.Response(200, json={})),
+    )
+    with pytest.raises(AIProviderError):
+        asyncio.run(g.embed("x"))
+    with pytest.raises(AIProviderError):
+        asyncio.run(g.interpret(SearchCommand("x"), ""))
+
+
+def test_repository_adapter(fake_db):
+    repository = ActivityRepository(fake_db)
+    doc = copy.deepcopy(candidate().document)
+    detail_id = repository.upsert_one(doc)
+    reader = ActivityRetriever(repository, MongoRawDocumentReader(fake_db))
+    results = asyncio.run(reader.retrieve(SearchIntent("데이터", ["데이터"]), 40))
+    assert results[0].detail_id == detail_id
+    assert results[0].evidence[0].kind == "structured_field"
+    fake_db.common_activities.update_one(
+        {"source_native_id": "a"}, {"$set": {"publish_status": "HIDDEN"}}
+    )
+    assert asyncio.run(reader.reload([detail_id])) == []
+
+
+def test_compare_and_plan_need_not_repeat_recommendations():
+    a, b = candidate("a"), candidate("b")
+    answer = GeneratedAnswer(
+        [GroundedClaim("비교", ["a:e", "b:e"])],
+        [],
+        [Comparison(c.detail_id, "장점", "주의", [c.detail_id + ":e"]) for c in (a, b)],
+    )
+    validate_generated(answer, [a, b], TODAY, "compare")
+    answer.comparisons = []
+    answer.plan = [PlanStep("a", "원문 확인", ["a:e"], "2026-10-01")]
+    validate_generated(answer, [a, b], TODAY, "plan")
+
+
+def test_google_const_is_sent_as_enum():
+    from pydantic import TypeAdapter
+
+    from src.infra.ai_google import _google_schema
+
+    schema = _google_schema(TypeAdapter(GeneratedAnswer).json_schema())
+    assert schema["$defs"]["PlanStep"]["properties"]["kind"]["enum"] == ["suggestion"]
+    assert "const" not in schema["$defs"]["PlanStep"]["properties"]["kind"]
+
+
+def test_index_reuses_and_never_replaces_on_partial_failure():
+    from src.core.services.search_indexing import index_candidates
+
+    class Store:
+        def __init__(self):
+            self.records = []
+            self.pending = {}
+
+        def checkpoint(self, chunk_id, vector):
+            self.pending[chunk_id] = vector
+
+        def cached_embeddings(self):
+            return {**{key: vector for key, _, vector in self.records}, **self.pending}
+
+        def replace(self, records):
+            self.records = records
+
+    class Embedding:
+        fail = False
+
+        async def embed(self, text, *, document=False):
+            assert document
+            if self.fail:
+                raise AIProviderError()
+            return [1.0, 0.0]
+
+    store, embedding = Store(), Embedding()
+    first = asyncio.run(index_candidates([candidate()], embedding, store))
+    assert first.embedded == 1
+    second = asyncio.run(index_candidates([candidate()], embedding, store))
+    assert second.reused == 1 and second.embedded == 0
+    original = store.records
+    embedding.fail = True
+    with pytest.raises(AIProviderError):
+        asyncio.run(index_candidates([candidate("b")], embedding, store))
+    assert store.records == original
+
+
+def test_vector_and_rerank_fallbacks():
+    class Vector:
+        async def embed(self, text, *, document=False):
+            return [1.0]
+
+        async def search(self, vector, limit):
+            raise AISearchUnavailableError()
+
+        async def rerank(self, query, candidates, limit):
+            raise AIProviderError()
+
+    b, vector = Backend(), Vector()
+    result = asyncio.run(
+        service(b, embedding=vector, vector=vector, reranker=vector).search(SearchCommand("추천"))
+    )
+    assert result.status == "degraded"
+    assert len(result.results) == 2 and result.retrieval_mode == "keyword"
+    assert len(result.warnings) == 2
+
+
+def test_index_resumes_checkpoint_and_bounds_retry(monkeypatch):
+    from src.core.services.search_indexing import index_candidates
+
+    class Store:
+        pending = {}
+        active = None
+
+        def cached_embeddings(self):
+            return dict(self.pending)
+
+        def checkpoint(self, key, vector):
+            self.pending[key] = vector
+
+        def replace(self, records):
+            self.active = records
+
+    class Embedding:
+        calls = 0
+        fail_after = 1
+
+        async def embed(self, text, *, document=False):
+            self.calls += 1
+            if self.calls > self.fail_after:
+                raise AIProviderError(status_code=429)
+            return [1.0, 0.0]
+
+    sleeps = []
+
+    async def sleep(delay):
+        sleeps.append(delay)
+
+    monkeypatch.setattr("src.core.services.search_indexing.asyncio.sleep", sleep)
+    store, embedding = Store(), Embedding()
+    with pytest.raises(AIProviderError):
+        asyncio.run(
+            index_candidates(
+                [candidate("a"), candidate("b")],
+                embedding,
+                store,
+                interval_seconds=6,
+                max_retries=2,
+            )
+        )
+    assert store.active is None and len(store.pending) == 1
+    assert sleeps == [6, 30, 60]
+    embedding.calls = 0
+    embedding.fail_after = 100
+    summary = asyncio.run(index_candidates([candidate("a"), candidate("b")], embedding, store))
+    assert summary.reused == 1 and summary.embedded == 1 and embedding.calls == 1
+    assert len(store.active) == 2
+    changed = candidate("a")
+    changed.evidence[0].original_quote = "변경된 내용"
+    summary = asyncio.run(index_candidates([changed], embedding, store))
+    assert summary.embedded == 1 and summary.reused == 0
+
+
+def test_index_does_not_retry_permanent_errors(monkeypatch):
+    from src.core.services.search_indexing import index_candidates
+
+    class Store:
+        def cached_embeddings(self):
+            return {}
+
+    class Embedding:
+        calls = 0
+
+        async def embed(self, text, *, document=False):
+            self.calls += 1
+            raise AIProviderError(status_code=400)
+
+    embedding = Embedding()
+    with pytest.raises(AIProviderError):
+        asyncio.run(index_candidates([candidate()], embedding, Store(), max_retries=3))
+    assert embedding.calls == 1
+    with pytest.raises(ValueError):
+        asyncio.run(index_candidates([candidate()], embedding, Store(), max_retries=6))
+
+
+@pytest.mark.parametrize(
+    "mode,group,minimum",
+    [("recommend", "recommendations", 1), ("compare", "comparisons", 2), ("plan", "plan", 1)],
+)
+def test_google_generation_constrains_citations_per_request(mode, group, minimum):
+    from pydantic import TypeAdapter
+
+    seen = []
+
+    def handle(request):
+        body = json.loads(request.content)
+        schema = body["generationConfig"]["responseJsonSchema"]
+        seen.append(schema)
+        assert schema["properties"]["claims"]["minItems"] == 1
+        assert schema["properties"]["claims"]["maxItems"] == 2
+        assert schema["properties"]["plan"]["maxItems"] == 4
+        assert schema["properties"][group]["minItems"] == minimum
+        for definition in schema["$defs"].values():
+            props = definition.get("properties", {})
+            if "citation_ids" in props:
+                assert props["citation_ids"]["minItems"] == 1
+                assert props["citation_ids"]["items"]["enum"] == ["a:e", "b:e"]
+            if "detail_id" in props:
+                assert props["detail_id"]["enum"] == ["a", "b"]
+        payload = GeneratedAnswer(
+            [GroundedClaim("근거 설명", ["a:e"])], [Recommendation("a", "설명", ["a:e"])]
+        )
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {"parts": [{"text": json.dumps(asdict(payload))}]},
+                    }
+                ]
+            },
+        )
+
+    google = GoogleAI("key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle))
+    asyncio.run(
+        google.generate(
+            SearchCommand("질문"),
+            SearchIntent("질문", mode=mode),
+            [candidate("a"), candidate("b")],
+            "2026-10-05",
+        )
+    )
+    assert seen
+    # Dynamic provider schema must not change the public API contract.
+    assert (
+        "enum"
+        not in TypeAdapter(GeneratedAnswer).json_schema()["$defs"]["GroundedClaim"]["properties"][
+            "citation_ids"
+        ]["items"]
+    )
+
+
+def test_generation_schema_rejects_no_evidence_and_does_not_leak_ids():
+    from src.infra.ai_google import _generation_schema
+
+    with pytest.raises(AIProviderError):
+        _generation_schema([], "recommend")
+    a = candidate("a")
+    a.evidence = []
+    with pytest.raises(AIProviderError):
+        _generation_schema([a], "recommend")
+    first = _generation_schema([candidate("a")], "recommend")
+    second = _generation_schema([candidate("b")], "recommend")
+    assert first["$defs"]["GroundedClaim"]["properties"]["citation_ids"]["items"]["enum"] == ["a:e"]
+    assert second["$defs"]["GroundedClaim"]["properties"]["citation_ids"]["items"]["enum"] == [
+        "b:e"
+    ]
+
+
+@pytest.mark.parametrize("citations", [[], ["unknown:e"], ["b:e"]])
+def test_grounding_remains_strict_after_provider_constraints(citations):
+    answer = GeneratedAnswer(
+        [GroundedClaim("설명", ["a:e"])], [Recommendation("a", "설명", citations)]
+    )
+    with pytest.raises(AIProviderError):
+        validate_generated(answer, [candidate("a"), candidate("b")], TODAY, "recommend")
+
+
+def test_google_timeout_has_safe_diagnostic():
+    def handle(request):
+        raise httpx.ReadTimeout("sensitive-provider-message", request=request)
+
+    google = GoogleAI("key", "model", "model", "embed", 2, 1, httpx.MockTransport(handle))
+    with pytest.raises(AIProviderError, match="응답 대기 시간이 초과") as error:
+        asyncio.run(google.embed("x"))
+    assert "sensitive-provider-message" not in str(error.value)
+
+
+def test_full_scan_uses_cursor_and_excludes_hidden_merged(fake_db):
+    repo = ActivityRepository(fake_db)
+    ids = [repo.upsert_one(candidate(str(i)).document) for i in range(7)]
+    fake_db.common_activities.update_one(
+        {"source_native_id": "0"}, {"$set": {"publish_status": "HIDDEN"}}
+    )
+    fake_db.common_activities.update_one(
+        {"source_native_id": "1"}, {"$set": {"merged_into": "other"}}
+    )
+    reader = ActivityRetriever(repo, MongoRawDocumentReader(fake_db))
+    before = list(fake_db.common_activities.find())
+    results = asyncio.run(reader.scan(page_size=2))
+    assert {c.detail_id for c in results} == set(ids[2:])
+    assert len(results) == 5
+    assert list(fake_db.common_activities.find()) == before
+    with pytest.raises(ValueError):
+        asyncio.run(reader.scan(page_size=0))
+
+
+def test_full_scan_failure_does_not_return_partial_snapshot(fake_db, monkeypatch):
+    repo = ActivityRepository(fake_db)
+    for i in range(3):
+        repo.upsert_one(candidate(str(i)).document)
+    original = repo.find_many_cursor
+
+    def read(**kwargs):
+        if kwargs.get("cursor"):
+            raise RuntimeError("read failed")
+        return original(**kwargs)
+
+    monkeypatch.setattr(repo, "find_many_cursor", read)
+    with pytest.raises(RuntimeError):
+        asyncio.run(ActivityRetriever(repo, MongoRawDocumentReader(fake_db)).scan(page_size=1))
+
+
+def test_chunk_preflight_matches_reuse_and_removes_missing_documents():
+    from src.core.services.search_indexing import index_candidates, prepare_chunks
+
+    class Store:
+        records = []
+        cache = {}
+
+        def cached_embeddings(self):
+            return self.cache
+
+        def checkpoint(self, key, vector):
+            self.cache[key] = vector
+
+        def replace(self, records):
+            self.records = records
+
+    class Embed:
+        calls = 0
+
+        async def embed(self, text, *, document=False):
+            self.calls += 1
+            return [1.0, 0.0]
+
+    a, b = candidate("a"), candidate("b")
+    a.evidence[0].original_quote = "가" * 1400 + "나" * 1400 + "다" * 200
+    store, embed = Store(), Embed()
+    chunks = prepare_chunks([a, a, b])
+    assert len(chunks) == 4
+    first = asyncio.run(index_candidates([a, a, b], embed, store))
+    assert first.chunks == len(chunks) == embed.calls
+    second = asyncio.run(index_candidates([a], embed, store))
+    assert second.embedded == 0 and second.reused == 3
+    assert all(c.detail_id == "a" for _, c, _ in store.records)
+
+
+@pytest.mark.parametrize("dry_run,max_new,expect_error", [(True, 0, False), (False, 0, True)])
+def test_index_cli_preflight_never_calls_provider(
+    fake_db, monkeypatch, dry_run, max_new, expect_error
+):
+    from scripts import index_ai_search
+
+    repo = ActivityRepository(fake_db)
+    repo.upsert_one(candidate().document)
+
+    class Store:
+        def __init__(self, *args):
+            pass
+
+        def initialize(self):
+            pass
+
+        def cached_embeddings(self):
+            return {}
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("provider must not be called")
+
+    monkeypatch.setattr(index_ai_search, "SearchIndexRepository", Store)
+    monkeypatch.setattr(index_ai_search, "get_db", lambda: fake_db)
+    monkeypatch.setattr(index_ai_search, "index_candidates", forbidden)
+    call = index_ai_search.run(100, all_documents=True, dry_run=dry_run, max_new_chunks=max_new)
+    if expect_error:
+        with pytest.raises(ValueError, match="상한"):
+            asyncio.run(call)
+    else:
+        asyncio.run(call)
+
+
+def test_raw_reader_does_not_create_indexes(fake_db, monkeypatch):
+    from src.infra.repositories.raw_repository import RawRepository
+
+    fake_db.raw_campuspick.insert_one({"source_native_id": "a", "data": {"title": "원문"}})
+
+    def forbidden(*args):
+        pytest.fail("read path must not create indexes")
+
+    monkeypatch.setattr(RawRepository, "_ensure_indexes", forbidden)
+    doc = MongoRawDocumentReader(fake_db).find_raw_document("campuspick", "a")
+    assert doc["data"]["title"] == "원문"
+
+
+@pytest.mark.parametrize(
+    "message,indices,mode",
+    [
+        ("1번과 2번 공고를 비교해줘", [1, 2], "compare"),
+        ("1·2번 공고의 지원 계획을 짜줘", [1, 2], "plan"),
+        ("이 공고들로 지원 계획을 짜줘", [], "plan"),
+        ("그 공고들을 비교해주세요", [], "compare"),
+    ],
+)
+def test_explicit_followup(message, indices, mode):
+    from src.core.services.search_policy import followup_intent
+
+    intent = followup_intent(SearchCommand(message))
+    assert intent is not None
+    assert intent.reference_indices == indices
+    assert intent.mode == mode
+    assert intent.filters.include_expired
+
+
+@pytest.mark.parametrize(
+    "message", ["서울 공고 추천", "1번 말고 2번 비교해줘", "1번과 2번 중 서울만 비교해줘"]
+)
+def test_followup_extra_conditions_use_interpreter(message):
+    from src.core.services.search_policy import followup_intent
+
+    assert followup_intent(SearchCommand(message)) is None
+
+
+def test_followup_bypasses_ambiguous_model_and_checks_bounds():
+    b = Backend()
+    b.intent.unresolved_conditions = ["대상이 무엇인가요?"]
+    result = asyncio.run(
+        service(b).search(
+            SearchCommand("1번과 2번 공고를 비교해줘", previous_result_ids=["a", "b"])
+        )
+    )
+    assert result.mode == "compare"
+    assert len(result.comparisons) == 2
+    result = asyncio.run(
+        service(b).search(SearchCommand("3번 지원 계획을 짜줘", previous_result_ids=["a", "b"]))
+    )
+    assert result.status == "needs_clarification"
+    result = asyncio.run(service(b).search(SearchCommand("이 공고들 비교해줘")))
+    assert result.status == "needs_clarification"
+
+
+@pytest.mark.parametrize(
+    "suggested,end,expected",
+    [
+        ("2026-01-01", "2026-10-31", None),
+        ("2026-11-01", "2026-10-31", None),
+        ("2026-10-10", None, None),
+        ("2026-10-10", "2026-10-31", "2026-10-10"),
+    ],
+)
+def test_clear_invalid_plan_dates(suggested, end, expected):
+    from src.core.services.search_policy import clear_invalid_plan_dates
+    from src.core.types.ai_search import GeneratedAnswer, PlanStep
+
+    c = candidate()
+    c.document["period_end"] = end
+    answer = GeneratedAnswer(
+        claims=[], recommendations=[], plan=[PlanStep(c.detail_id, "공식 공고 확인", [], suggested)]
+    )
+    clear_invalid_plan_dates(answer, [c], date(2026, 10, 6))
+    assert answer.plan[0].suggested_date == expected
+
+
+@pytest.mark.parametrize(
+    "category,title,expected",
+    [
+        ("job", "디자인 인턴 모집", True),
+        ("activity", "디자인 internship", True),
+        ("contest", "인턴 공모전", False),
+        ("job", "디자이너 정규직", False),
+    ],
+)
+def test_internship_matches_existing_categories(category, title, expected):
+    c = candidate()
+    c.document.update(category=category, title=title)
+    intent = SearchIntent("디자인 인턴")
+    intent.filters.category = "internship"
+    assert matches(c.document, intent, TODAY) is expected
+
+
+@pytest.mark.parametrize(
+    "text,kind,expected",
+    [
+        ("근무지: 서울특별시 강남구", "source_text", True),
+        ("region: 부산광역시", "source_text", False),
+        ("주최기관: 서울시\n활동지역: 부산", "source_text", False),
+        ("서울에서 만든 공고", "source_text", False),
+        ("region: 서울", "structured_field", False),
+    ],
+)
+def test_region_fallback_requires_explicit_source_field(text, kind, expected):
+    from src.core.services.search_policy import candidate_matches
+
+    c = candidate()
+    c.document["regions"] = []
+    c.evidence[0].original_quote = text
+    c.evidence[0].kind = kind
+    intent = SearchIntent("서울")
+    intent.filters.region = "SEOUL"
+    assert candidate_matches(c, intent, TODAY) is expected
+    assert c.document["regions"] == []
+
+
+def test_relevance_gate_removes_irrelevant_cards_and_fails_closed():
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            return self.answer
+
+    b = Backend()
+    judge = Judge()
+    judge.answer = RelevanceSelection([RelevantCandidate("b", ["b:e"], "직접 관련")])
+    result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
+    assert [c.detail_id for c in result.results] == ["b"]
+    judge.answer = RelevanceSelection([])
+    result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
+    assert result.status == "no_results"
+    judge.answer = RelevanceSelection([RelevantCandidate("a", ["b:e"], "틀린 근거")])
+    result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
+    assert result.status == "degraded"
+    assert not result.results
+
+
+@pytest.mark.parametrize("ids,reason", [(["z"], "관련"), (["a", "a"], "관련"), (["a"], "")])
+def test_relevance_rejects_unknown_duplicate_or_unexplained(ids, reason):
+    from src.core.services.search_policy import relevant_candidates
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    selection = RelevanceSelection([RelevantCandidate(i, [i + ":e"], reason) for i in ids])
+    with pytest.raises(AIProviderError):
+        relevant_candidates(selection, [candidate()])

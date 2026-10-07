@@ -18,17 +18,21 @@ from pymongo.collection import Collection
 
 
 class ActivityMergeRepository:
-    def __init__(self, collection: Collection):
+    def __init__(self, collection: Collection, *, session=None):
         self._collection = collection
+        self._session = session
+        self.changed: list[str] = []
 
     def _resolve_merge_root(self, opportunity_id: str) -> dict | None:
         """`merged_into` 체인을 따라가 더 이상 흡수된 곳이 없는 최종(root) 문서를 반환한다.
         `seen`으로 순환 참조(데이터 오류로 생길 수 있는 사이클)도 방어한다."""
-        doc = self._collection.find_one({"opportunity_id": opportunity_id})
+        doc = self._collection.find_one({"opportunity_id": opportunity_id}, session=self._session)
         seen: set[str] = set()
         while doc is not None and doc.get("merged_into") and doc["opportunity_id"] not in seen:
             seen.add(doc["opportunity_id"])
-            doc = self._collection.find_one({"opportunity_id": doc["merged_into"]})
+            doc = self._collection.find_one(
+                {"opportunity_id": doc["merged_into"]}, session=self._session
+            )
         return doc
 
     def merge_documents(
@@ -66,6 +70,7 @@ class ActivityMergeRepository:
                     "merged_at": now,
                 }
             },
+            session=self._session,
         )
         cross_ref = {
             "source": duplicate_doc["source"],
@@ -81,13 +86,17 @@ class ActivityMergeRepository:
             self._collection.update_one(
                 {"opportunity_id": primary_opportunity_id},
                 {"$push": {"also_available_on": cross_ref}},
+                session=self._session,
             )
+        self.changed = [primary_opportunity_id, duplicate_opportunity_id]
         return True
 
     def unmerge_document(self, duplicate_opportunity_id: str) -> bool:
         """`merge_documents()`의 역연산(관리자용 원복). 대상 문서가 실제로 병합돼 있지 않으면
         (`merged_into`가 없으면) False를 반환한다."""
-        duplicate_doc = self._collection.find_one({"opportunity_id": duplicate_opportunity_id})
+        duplicate_doc = self._collection.find_one(
+            {"opportunity_id": duplicate_opportunity_id}, session=self._session
+        )
         if duplicate_doc is None or not duplicate_doc.get("merged_into"):
             return False
 
@@ -102,9 +111,12 @@ class ActivityMergeRepository:
                     }
                 }
             },
+            session=self._session,
         )
         self._collection.update_one(
             {"opportunity_id": duplicate_opportunity_id},
             {"$set": {"merged_into": None, "merge_confidence": None, "merged_at": None}},
+            session=self._session,
         )
+        self.changed = [primary_opportunity_id, duplicate_opportunity_id]
         return True

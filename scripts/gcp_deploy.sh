@@ -88,6 +88,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   cat > ~/crawling/.env <<'EOF'
 MONGODB_URI=${MONGODB_URI}
 MONGODB_DB_NAME=taco_infocroll
+AI_INDEX_EVENTS_ENABLED=true
 API_ENV=production
 DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}
 YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}

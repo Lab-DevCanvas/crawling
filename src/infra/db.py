@@ -95,6 +95,10 @@ def ensure_indexes() -> None:
     )
     _ensure_common_activity_validator(db)
     _ensure_search_indexes(db)
+    if get_settings().ai_index_events_enabled:
+        from src.infra.repositories.search_event_repository import SearchEventRepository
+
+        SearchEventRepository(db).initialize()
 
 
 def _ensure_search_indexes(db: Database) -> None:

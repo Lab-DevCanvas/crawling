@@ -31,6 +31,7 @@ from src.api.logging_setup import configure_logging
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.routers import (
     activities,
+    ai,
     crawl_jobs,
     dashboard,
     meta,
@@ -79,6 +80,7 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)  # t
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.include_router(activities.router)
+app.include_router(ai.router)
 app.include_router(raw.router)
 app.include_router(crawl_jobs.router)
 app.include_router(source_configs.router)

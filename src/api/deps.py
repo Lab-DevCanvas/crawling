@@ -105,3 +105,65 @@ def get_metrics_service(
     from src.api.services.metrics_service import MetricsService
 
     return MetricsService(repository)
+
+
+def get_ai_admission():
+    """로컬 단일 worker 제한 인스턴스는 설정별로 재사용한다."""
+    from src.shared.config import get_settings
+
+    s = get_settings()
+    return _ai_admission(s.ai_search_per_minute, s.ai_search_per_day, s.ai_search_concurrency)
+
+
+from functools import lru_cache  # noqa: E402
+
+from src.api.services.ai_search_service import AISearchService, SearchAdmission  # noqa: E402
+
+
+@lru_cache
+def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmission:
+    return SearchAdmission(per_minute, per_day, concurrency)
+
+
+def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
+    from src.infra.ai_google import GoogleAI
+    from src.infra.ai_ranking import GoogleReranker
+    from src.infra.ai_retrieval import ActivityRetriever
+    from src.infra.raw_document_reader import MongoRawDocumentReader
+    from src.infra.repositories.search_index_repository import SearchIndexRepository
+    from src.shared.config import get_settings
+
+    s = get_settings()
+    google = GoogleAI(
+        s.google_ai_studio_api_key,
+        s.ai_query_model,
+        s.ai_generation_model,
+        s.embedding_model,
+        s.embedding_dimension,
+        s.ai_provider_timeout_seconds,
+    )
+    retriever = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
+    vector = (
+        SearchIndexRepository(
+            s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+        )
+        if s.ai_vector_enabled
+        else None
+    )
+    reranker = (
+        GoogleReranker(s.google_cloud_project, s.rerank_model, s.ai_provider_timeout_seconds)
+        if s.ai_rerank_enabled
+        else None
+    )
+    return AISearchService(
+        google,
+        retriever,
+        google,
+        get_ai_admission(),
+        enabled=s.ai_search_enabled,
+        timeout=s.ai_search_timeout_seconds,
+        embedding=google if vector else None,
+        vector=vector,
+        reranker=reranker,
+        relevance=google,
+    )

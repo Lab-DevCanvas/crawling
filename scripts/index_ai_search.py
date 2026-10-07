@@ -1,0 +1,109 @@
+"""RAG 색인 배치 진입점. 검색/저장은 infra 어댑터에 위임한다.
+
+실행: python scripts/index_ai_search.py --limit 100
+범위: 완료 벡터를 보존해 재개하고 설정된 검색 세대를 표본 최대 limit건으로 교체한다.
+--all은 운영 원장을 직접 전수 조회한다. --dry-run은 외부 임베딩 호출 없이 청크 수를 점검한다.
+429/일시적 서버 오류만 제한적으로 재시도하며 MongoDB 쓰기나 인덱스 생성은 하지 않는다.
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.core.services.search_indexing import index_candidates, prepare_chunks  # noqa: E402
+from src.core.types.ai_search import SearchIntent  # noqa: E402
+from src.infra.ai_google import GoogleAI  # noqa: E402
+from src.infra.ai_retrieval import ActivityRetriever  # noqa: E402
+from src.infra.db import get_db  # noqa: E402
+from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
+from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
+from src.infra.repositories.search_index_repository import SearchIndexRepository  # noqa: E402
+from src.shared.config import get_settings  # noqa: E402
+
+
+async def run(
+    limit: int,
+    interval_seconds: float = 6,
+    max_retries: int = 3,
+    *,
+    all_documents: bool = False,
+    dry_run: bool = False,
+    max_new_chunks: int = 10000,
+) -> None:
+    s = get_settings()
+    repository = SearchIndexRepository(
+        s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+    )
+    repository.initialize()
+    google = GoogleAI(
+        s.google_ai_studio_api_key,
+        s.ai_query_model,
+        s.ai_generation_model,
+        s.embedding_model,
+        s.embedding_dimension,
+        s.ai_provider_timeout_seconds,
+    )
+    db = get_db()
+    reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
+    candidates = (
+        await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)
+    )
+    chunks = prepare_chunks(candidates)
+    cached = repository.cached_embeddings()
+    new = {key: value for key, value in chunks.items() if key not in cached}
+    print(
+        json.dumps(
+            {
+                "documents": len(candidates),
+                "chunks": len(chunks),
+                "new_chunks": len(new),
+                "reused_chunks": len(chunks) - len(new),
+                "new_utf8_bytes": sum(len(text.encode()) for _, text in new.values()),
+                "generation": s.search_index_generation,
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    if dry_run:
+        return
+    if len(new) > max_new_chunks:
+        raise ValueError(
+            "신규 청크가 max-new-chunks 상한을 초과했습니다. dry-run 결과를 확인하세요."
+        )
+    print(f"대상 공고 {len(candidates)}건. 완료 벡터를 저장하며 재실행 시 이어갑니다.", flush=True)
+    summary = await index_candidates(
+        candidates, google, repository, interval_seconds=interval_seconds, max_retries=max_retries
+    )
+    print(f"색인 완료: generation={s.search_index_generation}, {summary}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all", action="store_true", dest="all_documents")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--max-new-chunks", type=int, default=10000)
+    parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--interval-seconds", type=float, default=6)
+    parser.add_argument("--max-retries", type=int, default=3)
+    args = parser.parse_args()
+    if not 1 <= args.limit <= 1000:
+        parser.error("limit은 1~1000입니다.")
+    if not 0 <= args.interval_seconds <= 60 or not 0 <= args.max_retries <= 5:
+        parser.error("interval-seconds는 0~60, max-retries는 0~5입니다.")
+    if args.max_new_chunks < 0:
+        parser.error("max-new-chunks는 0 이상입니다.")
+    asyncio.run(
+        run(
+            args.limit,
+            args.interval_seconds,
+            args.max_retries,
+            all_documents=args.all_documents,
+            dry_run=args.dry_run,
+            max_new_chunks=args.max_new_chunks,
+        )
+    )

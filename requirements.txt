@@ -30,3 +30,7 @@ mypy>=1.11
 
 # lint/format(ruff)과 커밋 전 훅(pre-commit)은 배포 이미지에 필요 없으므로 requirements-dev.txt에 있다.
 # 로컬 개발/CI는 `pip install -r requirements-dev.txt`를 쓴다(docs/ci-cd.md 참고).
+
+# 로컬 RAG 벡터 검색 및 선택적 Google Ranking API 인증
+psycopg[binary]>=3.2,<4
+google-auth[requests]>=2.0,<3

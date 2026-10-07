@@ -27,8 +27,9 @@ from src.core.types.persistence.common_activity import (
 
 
 class ActivityRefinementWriter:
-    def __init__(self, collection: Collection):
+    def __init__(self, collection: Collection, *, session=None):
         self._collection = collection
+        self._session = session
 
     def apply_refinement(
         self,
@@ -57,6 +58,7 @@ class ActivityRefinementWriter:
                     "refined_at": datetime.now(UTC),
                 }
             },
+            session=self._session,
         )
         return result.matched_count == 1
 
@@ -72,6 +74,7 @@ class ActivityRefinementWriter:
                     "category_classified_at": datetime.now(UTC),
                 }
             },
+            session=self._session,
         )
         return result.matched_count == 1
 
@@ -90,6 +93,7 @@ class ActivityRefinementWriter:
                     "eligibility_classified_at": datetime.now(UTC),
                 }
             },
+            session=self._session,
         )
         return result.matched_count == 1
 
@@ -117,6 +121,7 @@ class ActivityRefinementWriter:
                     "refined_by_pipeline_version": pipeline_version,
                 }
             },
+            session=self._session,
         )
         return result.matched_count == 1
 
@@ -132,5 +137,6 @@ class ActivityRefinementWriter:
         result = self._collection.update_one(
             {"opportunity_id": opportunity_id},
             {"$set": {"publish_status": publish_status, "quality_issues": quality_issues}},
+            session=self._session,
         )
         return result.matched_count == 1

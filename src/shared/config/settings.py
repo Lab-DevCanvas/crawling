@@ -22,6 +22,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 저장소 루트(.env 위치) — 이 파일 기준 4단계 상위(src/shared/config/settings.py -> 루트)
@@ -35,6 +36,25 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # AI 검색 — 키 값은 모델/로그/응답에 노출하지 않는다.
+    google_ai_studio_api_key: str = ""
+    ai_search_enabled: bool = False
+    ai_query_model: str = "gemini-2.5-flash"
+    ai_generation_model: str = "gemini-2.5-flash"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimension: int = Field(default=768, ge=1, le=3072)
+    ai_search_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    ai_provider_timeout_seconds: float = Field(default=12.0, gt=0, le=60)
+    ai_search_per_minute: int = Field(default=10, ge=1, le=1000)
+    ai_search_per_day: int = Field(default=100, ge=1, le=100000)
+    ai_search_concurrency: int = Field(default=2, ge=1, le=100)
+    ai_vector_enabled: bool = False
+    ai_postgres_dsn: str = ""
+    search_index_generation: str = "local-v1"
+    ai_rerank_enabled: bool = False
+    google_cloud_project: str = ""
+    rerank_model: str = "semantic-ranker-default-004"
+
     # 앱 메타
     app_name: str = "taco-infocroll-api"
     api_env: str = "local"  # local | dev | prod — 로그/에러 응답 상세도 조절에 사용
@@ -43,6 +63,8 @@ class Settings(BaseSettings):
     api_base_url: str = "http://34.59.75.165:8000"
 
     # MongoDB
+    ai_index_events_enabled: bool = False
+
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db_name: str = "taco_infocroll"
     mongodb_server_selection_timeout_ms: int = (

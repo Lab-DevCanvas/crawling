@@ -56,3 +56,17 @@ class ConflictError(AppError):
 
     http_status = 409
     code = "CONFLICT"
+
+
+class ServiceUnavailableError(AppError):
+    """외부 의존성 또는 기능이 준비되지 않았을 때(503)."""
+
+    http_status = 503
+    code = "SERVICE_UNAVAILABLE"
+
+
+class TooManyRequestsError(AppError):
+    """서버가 정한 요청 용량을 초과했을 때(429)."""
+
+    http_status = 429
+    code = "TOO_MANY_REQUESTS"

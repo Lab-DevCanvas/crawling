@@ -1,6 +1,9 @@
 """
 ActivityRepository — `common_activities` 컬렉션에 대한 유일한 데이터 접근 지점.
 
+AI_INDEX_EVENTS_ENABLED이면 공고 쓰기·정제·공개 상태·병합·삭제와 검색 변경 outbox를
+같은 MongoDB 트랜잭션으로 기록한다. 복제 세트가 필요하며 임베딩 API는 여기서 호출하지 않는다.
+
 역할/범위: 서비스 계층과 라우터, 정제 배치는 pymongo 문법을 몰라도 되고 이 클래스의 메서드
 시그니처(파이썬 값 in/out)만 알면 된다. 이 파일 자체는 얇은 진입점이다 — 쓰기(upsert/단건 조회/
 공개 상태 수동 지정)만 직접 수행하고, 나머지는 책임별 컴포넌트에 위임한다:
@@ -32,6 +35,7 @@ from datetime import UTC, datetime
 from bson import ObjectId
 from pymongo.database import Database
 
+from src.core.services.search_policy import document_version
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -47,10 +51,14 @@ from src.infra.repositories.activity_dto_mapper import to_dto
 from src.infra.repositories.activity_merge_repository import ActivityMergeRepository
 from src.infra.repositories.activity_refinement_writer import ActivityRefinementWriter
 from src.infra.repositories.activity_search_repository import ActivitySearchRepository
+from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.search_event_repository import SearchEventRepository
+from src.shared.config import get_settings
 
 
 class ActivityRepository:
     def __init__(self, db: Database):
+        self._db = db
         self._collection = db["common_activities"]
         self._search = ActivitySearchRepository(self._collection)
         self._refinement = ActivityRefinementWriter(self._collection)
@@ -64,6 +72,19 @@ class ActivityRepository:
         신규 문서면 first_collected_at을 지금 시각으로 채우고, 기존 문서면 그대로 두고 last_seen_at만
         갱신한다 — "언제 처음 발견했는지"는 재수집돼도 덮어쓰지 않는다(감사 추적 목적).
         """
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(lambda tx: self._upsert_one(activity, session=tx))
+        return self._upsert_one(activity)
+
+    def _emit_search_event(self, document: dict, *, session=None) -> None:
+        raw = RawRepository(self._db, document["source"], ensure_indexes=False).find_by_native_id(
+            document["source_native_id"], session=session
+        )
+        fingerprint = document_version(document) + ":" + str((raw or {}).get("content_hash", ""))
+        SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
+
+    def _upsert_one(self, activity: dict, *, session=None) -> str:
         now = datetime.now(UTC)
         # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — 정규화 단계가 이미
         # 같은 값을 채워 보내지만, 클라이언트가 직접 이 값을 실어 보내는 경우까지 대비해 여기서
@@ -86,8 +107,11 @@ class ActivityRepository:
             },
             upsert=True,
             return_document=True,
+            session=session,
         )
         assert result is not None  # upsert=True + return_document=True는 항상 문서를 반환한다
+        if get_settings().ai_index_events_enabled:
+            self._emit_search_event(result, session=session)
         return str(result["_id"])
 
     def upsert_many(self, activities: list[dict]) -> int:
@@ -181,8 +205,17 @@ class ActivityRepository:
     def delete_by_id(self, activity_id: str) -> bool:
         if not ObjectId.is_valid(activity_id):
             return False
-        result = self._collection.delete_one({"_id": ObjectId(activity_id)})
-        return result.deleted_count == 1
+
+        def delete(session=None):
+            result = self._collection.delete_one({"_id": ObjectId(activity_id)}, session=session)
+            if result.deleted_count and get_settings().ai_index_events_enabled:
+                SearchEventRepository(self._db).emit(activity_id, "deleted", session=session)
+            return result.deleted_count == 1
+
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(delete)
+        return delete()
 
     # ── 타입 조회(read-side typed access) ────────────────────────────────
     # RawRepository.find_many_typed()와 동일한 패턴 — 변환 규칙 자체는 activity_dto_mapper.py.
@@ -227,6 +260,22 @@ class ActivityRepository:
             return None
         return to_dto(doc)
 
+    def _refine(self, method: str, opportunity_id: str, **kwargs) -> bool:
+        if not get_settings().ai_index_events_enabled:
+            return bool(getattr(self._refinement, method)(opportunity_id, **kwargs))
+
+        def update(session):
+            writer = ActivityRefinementWriter(self._collection, session=session)
+            result = getattr(writer, method)(opportunity_id, **kwargs)
+            if result:
+                doc = self._collection.find_one({"opportunity_id": opportunity_id}, session=session)
+                assert doc is not None
+                self._emit_search_event(doc, session=session)
+            return bool(result)
+
+        with self._db.client.start_session() as session:
+            return session.with_transaction(update)
+
     # ── 정제 결과 쓰기(위임) ─────────────────────────────────────────────
 
     def apply_refinement(
@@ -241,7 +290,8 @@ class ActivityRepository:
         status: str | None,
         confidence: float,
     ) -> bool:
-        return self._refinement.apply_refinement(
+        return self._refine(
+            "apply_refinement",
             opportunity_id,
             organization=organization,
             application=application,
@@ -253,15 +303,15 @@ class ActivityRepository:
         )
 
     def apply_category(self, opportunity_id: str, *, category: str, confidence: float) -> bool:
-        return self._refinement.apply_category(
-            opportunity_id, category=category, confidence=confidence
+        return self._refine(
+            "apply_category", opportunity_id, category=category, confidence=confidence
         )
 
     def apply_eligibility_rule(
         self, opportunity_id: str, *, rule: EligibilityRule | None, confidence: float
     ) -> bool:
-        return self._refinement.apply_eligibility_rule(
-            opportunity_id, rule=rule, confidence=confidence
+        return self._refine(
+            "apply_eligibility_rule", opportunity_id, rule=rule, confidence=confidence
         )
 
     def apply_refinement_version(
@@ -272,7 +322,8 @@ class ActivityRepository:
         version: int,
         pipeline_version: int | None,
     ) -> bool:
-        return self._refinement.apply_refinement_version(
+        return self._refine(
+            "apply_refinement_version",
             opportunity_id,
             content_hash=content_hash,
             version=version,
@@ -282,8 +333,11 @@ class ActivityRepository:
     def apply_publish_status(
         self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]
     ) -> bool:
-        return self._refinement.apply_publish_status(
-            opportunity_id, publish_status=publish_status, quality_issues=quality_issues
+        return self._refine(
+            "apply_publish_status",
+            opportunity_id,
+            publish_status=publish_status,
+            quality_issues=quality_issues,
         )
 
     def set_publish_status(self, activity_id: str, *, publish_status: str) -> bool:
@@ -299,20 +353,51 @@ class ActivityRepository:
         반환하고 아무것도 하지 않는다."""
         if not ObjectId.is_valid(activity_id):
             return False
-        result = self._collection.update_one(
-            {"_id": ObjectId(activity_id)},
-            {"$set": {"publish_status": publish_status}},
-        )
-        return result.matched_count == 1
+
+        def update(session=None):
+            doc = self._collection.find_one_and_update(
+                {"_id": ObjectId(activity_id)},
+                {"$set": {"publish_status": publish_status}},
+                return_document=True,
+                session=session,
+            )
+            if doc and get_settings().ai_index_events_enabled:
+                assert doc is not None
+                self._emit_search_event(doc, session=session)
+            return doc is not None
+
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(update)
+        return update()
+
+    def _merge_change(self, method: str, *args, **kwargs) -> bool:
+        if not get_settings().ai_index_events_enabled:
+            return bool(getattr(self._merge, method)(*args, **kwargs))
+
+        def update(session):
+            merger = ActivityMergeRepository(self._collection, session=session)
+            result = getattr(merger, method)(*args, **kwargs)
+            for opportunity_id in merger.changed:
+                doc = self._collection.find_one({"opportunity_id": opportunity_id}, session=session)
+                if doc:
+                    self._emit_search_event(doc, session=session)
+            return bool(result)
+
+        with self._db.client.start_session() as session:
+            return session.with_transaction(update)
 
     # ── 병합/원복(위임) ──────────────────────────────────────────────────
 
     def merge_documents(
         self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float
     ) -> bool:
-        return self._merge.merge_documents(
-            primary_opportunity_id, duplicate_opportunity_id, confidence=confidence
+        return self._merge_change(
+            "merge_documents",
+            primary_opportunity_id,
+            duplicate_opportunity_id,
+            confidence=confidence,
         )
 
     def unmerge_document(self, duplicate_opportunity_id: str) -> bool:
-        return self._merge.unmerge_document(duplicate_opportunity_id)
+        return self._merge_change("unmerge_document", duplicate_opportunity_id)

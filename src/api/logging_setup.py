@@ -20,3 +20,6 @@ def configure_logging(settings: Settings) -> None:
 
     # uvicorn 자체 로거는 uvicorn이 이미 포맷을 설정하므로 레벨만 맞춘다(중복 설정 방지).
     logging.getLogger("uvicorn.error").setLevel(level)
+
+    # DB 드라이버의 DEBUG에는 검색어·원문 응답이 포함될 수 있어 로컬에서도 억제한다.
+    logging.getLogger("pymongo").setLevel(logging.WARNING)

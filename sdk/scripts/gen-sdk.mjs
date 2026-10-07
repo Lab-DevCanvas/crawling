@@ -31,6 +31,7 @@ const GENERATED_WARNING = `/**
 
 /** operationId -> { name, group } 명시적 매핑. 새 엔드포인트 추가 시 여기 등록 필수. */
 const OPERATION_NAMES = {
+  search_ai_ai_search_post: { name: "searchAI", group: "ai" },
   health_health_get: { name: "getHealth", group: "health" },
   list_activities_activities_get: { name: "listActivities", group: "activities" },
   search_activities_activities_search_get: { name: "searchActivities", group: "activities" },

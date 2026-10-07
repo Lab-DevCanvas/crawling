@@ -84,7 +84,7 @@ class ActivitySearchRepository:
             return list(cursor), total
         except Exception as e:  # noqa: BLE001 — $text 미지원 드라이버와 텍스트 인덱스가 아직 없는
             # 실제 Mongo를 함께 방어한다(어느 쪽이든 폴백 결과는 동일하다).
-            logger.warning("$text 검색 실패, 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e)
+            logger.warning("$text 검색 실패, 정규식 폴백으로 대체함: %s", type(e).__name__)
             regex_query = build_regex_query(base_query, keyword)
             total = self._collection.count_documents(regex_query)
             cursor = (
@@ -171,6 +171,6 @@ class ActivitySearchRepository:
             return text_query
         except Exception as e:  # noqa: BLE001 — 오프셋 경로와 동일한 방어(미지원 드라이버 + 인덱스 부재)
             logger.warning(
-                "$text 검색 실패(cursor 경로), 정규식 폴백으로 대체함(keyword=%r): %s", keyword, e
+                "$text 검색 실패(cursor 경로), 정규식 폴백으로 대체함: %s", type(e).__name__
             )
             return build_regex_query(base_query, keyword)

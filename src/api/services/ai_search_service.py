@@ -1,0 +1,296 @@
+"""추천·비교·지원 계획의 검색/생성 조정. 모든 외부 동작은 주입된 Port를 사용한다."""
+
+import asyncio
+import logging
+import time
+from collections import deque
+from datetime import datetime
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from src.core.ports.ai_search import (
+    EmbeddingPort,
+    GeneratorPort,
+    KeywordRetrieverPort,
+    QueryInterpreterPort,
+    RelevancePort,
+    RerankerPort,
+    VectorRetrieverPort,
+)
+from src.core.services.search_policy import (
+    candidate_matches,
+    clear_invalid_plan_dates,
+    eligibility,
+    followup_intent,
+    fuse,
+    merged_profile,
+    relevant_candidates,
+    resolve_intent,
+    validate_generated,
+)
+from src.core.types.ai_search import SearchCandidate, SearchCard, SearchCommand, SearchResult
+from src.shared.errors.ai_search import (
+    AIProviderError,
+    AISearchLimitError,
+    AISearchUnavailableError,
+)
+
+logger = logging.getLogger("taco_infocroll.api")
+
+
+class SearchAdmission:
+    """단일 프로세스 로컬 파일럿 한도. 다중 worker 배포에는 공유 한도 저장소가 필요하다."""
+
+    def __init__(self, per_minute: int, per_day: int, concurrency: int):
+        self.per_minute, self.per_day, self.concurrency = per_minute, per_day, concurrency
+        self.recent: deque[float] = deque()
+        self.day = ""
+        self.used = 0
+        self.active = 0
+
+    def enter(self, day: str) -> None:
+        now = time.monotonic()
+        while self.recent and self.recent[0] <= now - 60:
+            self.recent.popleft()
+        if day != self.day:
+            self.day, self.used = day, 0
+        if (
+            len(self.recent) >= self.per_minute
+            or self.used >= self.per_day
+            or self.active >= self.concurrency
+        ):
+            raise AISearchLimitError()
+        self.recent.append(now)
+        self.used += 1
+        self.active += 1
+
+    def leave(self) -> None:
+        self.active -= 1
+
+
+class AISearchService:
+    def __init__(
+        self,
+        interpreter: QueryInterpreterPort,
+        keyword: KeywordRetrieverPort,
+        generator: GeneratorPort,
+        admission: SearchAdmission,
+        *,
+        enabled: bool,
+        timeout: float = 15,
+        embedding: EmbeddingPort | None = None,
+        vector: VectorRetrieverPort | None = None,
+        reranker: RerankerPort | None = None,
+        relevance: RelevancePort | None = None,
+    ):
+        self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
+        self.admission, self.enabled, self.timeout = admission, enabled, timeout
+        self.embedding, self.vector, self.reranker = embedding, vector, reranker
+        self.relevance = relevance
+
+    async def search(self, command: SearchCommand) -> SearchResult:
+        if not self.enabled:
+            raise AISearchUnavailableError("AI_SEARCH_ENABLED 설정을 켜주세요.")
+        now = datetime.now(ZoneInfo("Asia/Seoul"))
+        self.admission.enter(now.date().isoformat())
+        start = time.monotonic()
+        request_id = str(uuid4())
+        try:
+            async with asyncio.timeout(self.timeout):
+                result = await self._search(command, now, request_id)
+            logger.info(
+                "ai_search request_id=%s mode=%s status=%s count=%d total_ms=%.0f",
+                request_id,
+                result.retrieval_mode,
+                result.status,
+                len(result.results),
+                (time.monotonic() - start) * 1000,
+            )
+            return result
+        except TimeoutError:
+            raise AISearchUnavailableError("검색 처리 시간이 초과되었습니다.") from None
+        finally:
+            self.admission.leave()
+
+    async def _search(self, command: SearchCommand, now: datetime, request_id: str) -> SearchResult:
+        intent = resolve_intent(
+            followup_intent(command) or await self.interpreter.interpret(command, now.isoformat()),
+            command,
+            now.date(),
+        )
+        result = SearchResult(
+            request_id, now.isoformat(), "ok", "", intent.filters, mode=intent.mode
+        )
+        if intent.unresolved_conditions:
+            result.status = "needs_clarification"
+            result.clarifying_question = " ".join(intent.unresolved_conditions)
+            result.answer = result.clarifying_question
+            return result
+        references = intent.use_previous_results or bool(intent.reference_indices)
+        if references:
+            ids = (
+                [command.previous_result_ids[i - 1] for i in intent.reference_indices]
+                if intent.reference_indices
+                else command.previous_result_ids
+            )
+            if not ids:
+                result.status = "needs_clarification"
+                result.answer = result.clarifying_question = (
+                    "대상 공고를 먼저 검색하거나 선택해주세요."
+                )
+                return result
+            candidates = await self.keyword.reload(ids)
+        else:
+            candidates = await self._retrieve(intent, result)
+        # Vector index only supplies IDs/versions; current ledger is the authority for all content.
+        fresh = {
+            c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
+        }
+        candidates = [
+            fresh[c.detail_id]
+            for c in candidates
+            if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
+        ]
+        profile = merged_profile(command, intent)
+        candidates = [
+            c
+            for c in candidates
+            if candidate_matches(c, intent, now.date())
+            and (not intent.require_eligible or eligibility(c.document, profile) == "eligible")
+        ]
+        if self.relevance and candidates and not references:
+            try:
+                pool = candidates[:10]
+                selected = await self.relevance.select_relevant(command, intent, pool)
+                candidates = relevant_candidates(selected, pool)
+            except AIProviderError:
+                candidates = []
+                result.warnings.append(
+                    "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
+                )
+        if self.reranker and candidates and not references:
+            try:
+                ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
+                allowed = {c.detail_id: c for c in candidates}
+                if (
+                    not ranked
+                    or len({c.detail_id for c in ranked}) != len(ranked)
+                    or any(c.detail_id not in allowed for c in ranked)
+                ):
+                    raise AIProviderError()
+                candidates = [allowed[c.detail_id] for c in ranked]
+                if result.retrieval_mode == "hybrid":
+                    result.retrieval_mode = "hybrid_rerank"
+            except AIProviderError:
+                result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
+        if intent.sort == "deadline":
+            candidates.sort(key=lambda c: str(c.document.get("period_end") or "9999"))
+        elif intent.sort == "benefit":
+            candidates.sort(
+                key=lambda c: max(
+                    [b.get("amount_krw") or 0 for b in c.document.get("benefits", [])] or [0]
+                ),
+                reverse=True,
+            )
+        candidates = candidates[: command.limit]
+        if not candidates:
+            result.status = "degraded" if result.warnings else "no_results"
+            result.answer = "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다."
+            return result
+        if intent.mode == "compare" and len(candidates) < 2:
+            result.status = "needs_clarification"
+            result.answer = result.clarifying_question = (
+                "비교하려면 확인 가능한 공고가 두 개 이상 필요합니다."
+            )
+            return result
+        try:
+            # Leave time for final ledger recheck and a deterministic fallback.
+            async with asyncio.timeout(max(1, self.timeout / 2)):
+                generated = await self.generator.generate(
+                    command, intent, candidates, now.isoformat()
+                )
+            if clear_invalid_plan_dates(generated, candidates, now.date()):
+                result.warnings.append("공고 기간으로 확인할 수 없는 제안 날짜를 제외했습니다.")
+            validate_generated(generated, candidates, now.date(), intent.mode)
+        except (AIProviderError, TimeoutError) as exc:
+            logger.warning(
+                "ai_generation request_id=%s error=%s reason=%s",
+                request_id,
+                type(exc).__name__,
+                str(exc),
+            )
+            generated = None
+            result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
+        final = {
+            c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
+        }
+        unchanged = [
+            c
+            for c in candidates
+            if c.detail_id in final
+            and c.source_version == final[c.detail_id].source_version
+            and candidate_matches(final[c.detail_id], intent, now.date())
+        ]
+        if len(unchanged) != len(candidates):
+            generated = None
+            result.warnings.append("처리 중 변경된 공고를 제외했습니다. 다시 검색해주세요.")
+        candidates = unchanged
+        reasons = {r.detail_id: r for r in generated.recommendations} if generated else {}
+        for c in candidates:
+            d = c.document
+            reason = reasons.get(c.detail_id)
+            result.results.append(
+                SearchCard(
+                    c.detail_id,
+                    d.get("title", ""),
+                    (d.get("organization") or {}).get("name"),
+                    [b.get("amount") or b.get("type") or "" for b in d.get("benefits", [])],
+                    d.get("period_start"),
+                    d.get("period_end"),
+                    d.get("detail_url"),
+                    reason.reason
+                    if reason
+                    else "검색 조건으로 찾은 공고입니다. 세부 자격은 원문에서 확인해주세요.",
+                    eligibility(d, profile),
+                    reason.citation_ids if reason else [e.evidence_id for e in c.evidence],
+                )
+            )
+        result.citations = [e for c in candidates for e in c.evidence]
+        if generated:
+            result.claims = generated.claims
+            result.comparisons, result.plan = generated.comparisons, generated.plan
+            result.answer = "\n".join(c.text for c in generated.claims)
+        else:
+            result.answer = f"현재 확인 가능한 공고 {len(candidates)}건을 표시합니다. 생성 설명은 제공하지 못했습니다."
+        if result.warnings:
+            result.status = "degraded"
+        return result
+
+    async def _retrieve(self, intent, result: SearchResult) -> list[SearchCandidate]:
+        async def vector_search():
+            assert self.embedding is not None and self.vector is not None
+            vector = await self.embedding.embed(intent.semantic_query)
+            return await self.vector.search(vector, 40)
+
+        tasks = [self.keyword.retrieve(intent, 40)]
+        if self.embedding and self.vector:
+            tasks.append(vector_search())
+        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+        rankings = []
+        for index, outcome in enumerate(outcomes):
+            if isinstance(outcome, BaseException):
+                result.warnings.append(
+                    "키워드 검색 실패"
+                    if index == 0
+                    else "의미 검색 실패로 키워드 검색을 사용합니다."
+                )
+            else:
+                rankings.append(outcome)
+        if not rankings:
+            raise AISearchUnavailableError()
+        # A vector-only fallback would need an explicit vector-only public mode; fail closed instead.
+        if isinstance(outcomes[0], BaseException):
+            raise AISearchUnavailableError("키워드 검색을 사용할 수 없습니다.")
+        if len(outcomes) == 2 and not isinstance(outcomes[1], BaseException):
+            result.retrieval_mode = "hybrid"
+        return fuse(rankings)

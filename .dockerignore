@@ -4,3 +4,17 @@ __pycache__/
 .git
 .pytest_cache
 **/res/
+
+.venv/
+venv/
+**/node_modules/
+.env.*
+!.env.example
+.codex/
+.claude/
+.agents/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.pem
+*.key

@@ -64,7 +64,12 @@ def test_allforyoung_maps_to_activity_category():
     assert result["summary"] == "설명"
 
 
-def test_saramin_maps_to_job_category_and_judges_period_from_dates():
+def test_saramin_maps_to_job_category_and_judges_period_from_dates(monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr(
+        "src.core.services.collection.schema_mapping.today_kst", lambda: date(2026, 9, 15)
+    )
     raw = {
         "source": "saramin",
         "source_job_id": "12345",

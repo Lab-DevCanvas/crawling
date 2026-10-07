@@ -1,0 +1,127 @@
+"""기존 공고 저장소 Port를 AI 후보와 근거로 변환하는 어댑터. Mongo 쿼리를 복제하지 않는다."""
+
+import asyncio
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from src.core.ports.activity_repository import ActivityRepositoryPort
+from src.core.ports.raw_document_reader import RawDocumentReaderPort
+from src.core.services.refinement.text_extraction import extract_raw_text
+from src.core.services.search_policy import document_version, fuse
+from src.core.types.ai_search import Evidence, SearchCandidate, SearchIntent
+from src.shared.errors.ai_search import AISearchUnavailableError
+
+
+class ActivityRetriever:
+    def __init__(self, repository: ActivityRepositoryPort, raw: RawDocumentReaderPort):
+        self.repository = repository
+        self.raw = raw
+
+    def _candidate(self, document: dict) -> SearchCandidate:
+        detail_id = str(document["_id"])
+        # JSON roundtrip makes storage-specific IDs and dates portable without leaking them to core.
+        doc = json.loads(json.dumps(document, default=str))
+        raw = self.raw.find_raw_document(doc["source"], doc["source_native_id"])
+        source_text = extract_raw_text(doc["source"], raw.get("data", raw)) if raw else ""
+        raw_version = str((raw or {}).get("content_hash", ""))
+        version = document_version(doc) + ":" + raw_version
+        now = datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
+        fields = {
+            k: doc.get(k)
+            for k in (
+                "title",
+                "organization",
+                "summary",
+                "benefits",
+                "period_start",
+                "period_end",
+                "period_status",
+                "application",
+                "regions",
+            )
+        }
+        evidence = [
+            Evidence(
+                f"{detail_id}:fields",
+                detail_id,
+                doc.get("detail_url"),
+                json.dumps(fields, ensure_ascii=False),
+                version,
+                now,
+            )
+        ]
+        if source_text:
+            # Bound online context. Full source chunking belongs to the indexing batch.
+            evidence.append(
+                Evidence(
+                    f"{detail_id}:source",
+                    detail_id,
+                    doc.get("detail_url"),
+                    source_text[:6000],
+                    version,
+                    now,
+                    "source_text",
+                )
+            )
+        return SearchCandidate(detail_id, doc, version, evidence)
+
+    def _candidates(self, documents: list[dict]) -> list[SearchCandidate]:
+        """원격 원문 읽기를 최대 8개로 제한하고 입력 순서를 보존한다."""
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            return list(pool.map(self._candidate, documents))
+
+    async def retrieve(self, intent: SearchIntent, limit: int) -> list[SearchCandidate]:
+        def read():
+            rankings = []
+            keywords: list[str | None] = list(intent.keywords) or [None]
+            for keyword in keywords:
+                docs, _ = self.repository.find_many(
+                    keyword=keyword,
+                    category=None
+                    if intent.filters.category == "internship"
+                    else intent.filters.category,
+                    limit=limit,
+                )
+                rankings.append([SearchCandidate(str(d["_id"]), d, "") for d in docs])
+            return self._candidates([c.document for c in fuse(rankings, limit)])
+
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            raise AISearchUnavailableError("공고 검색 저장소를 조회할 수 없습니다.") from None
+
+    async def scan(self, page_size: int = 100) -> list[SearchCandidate]:
+        """공개·미병합 원장을 불변 ID 커서로 전수 조회한다. MongoDB에는 쓰지 않는다."""
+        if not 1 <= page_size <= 1000:
+            raise ValueError("page_size must be 1..1000")
+
+        candidates: list[SearchCandidate] = []
+        cursor = None
+        while True:
+            docs, cursor = await asyncio.to_thread(
+                self.repository.find_many_cursor, cursor=cursor, limit=page_size
+            )
+            candidates.extend(await asyncio.to_thread(self._candidates, docs))
+            if cursor is None:
+                return candidates
+
+    async def reload(self, ids: list[str]) -> list[SearchCandidate]:
+        def read():
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                docs = list(pool.map(self.repository.find_by_id, dict.fromkeys(ids)))
+            return self._candidates(
+                [
+                    d
+                    for d in docs
+                    if d is not None
+                    and d.get("publish_status", "PUBLISHED") == "PUBLISHED"
+                    and not d.get("merged_into")
+                ]
+            )
+
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            raise AISearchUnavailableError("공고 최신 상태를 확인할 수 없습니다.") from None

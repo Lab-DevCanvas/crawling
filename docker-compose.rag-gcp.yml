@@ -1,0 +1,92 @@
+# 격리된 GCP RAG 파일럿. 기존 API 및 수집 cron과 별개 프로젝트로 실행한다.
+# 실행: docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    mem_limit: 384m
+    command: [mongod, --wiredTigerCacheSizeGB, "0.25"]
+    volumes:
+      - rag_mongodata:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_DB: rag
+      POSTGRES_PASSWORD: ${RAG_POSTGRES_PASSWORD:?RAG_POSTGRES_PASSWORD required}
+    volumes:
+      - rag_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U rag -d rag"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=30]
+
+  api:
+    image: taco-rag-pilot:local
+    build: .
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:8001:8000"
+    env_file: [.env.rag-gcp]
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
+      SEARCH_INDEX_GENERATION: ${SEARCH_INDEX_GENERATION:-real-local-v1}
+      API_ENV: prod
+      AI_SEARCH_ENABLED: "true"
+      AI_VECTOR_ENABLED: "true"
+      AI_RERANK_ENABLED: "false"
+      AI_SEARCH_CONCURRENCY: "1"
+      AI_SEARCH_PER_MINUTE: "5"
+      AI_SEARCH_PER_DAY: "100"
+      AI_POSTGRES_DSN: postgresql://rag:${RAG_POSTGRES_PASSWORD:?RAG_POSTGRES_PASSWORD required}@postgres:5432/rag
+    depends_on:
+      mongo:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  indexer:
+    image: taco-rag-pilot:local
+    profiles: [batch]
+    mem_limit: 1g
+    env_file: [.env.rag-gcp]
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
+      SEARCH_INDEX_GENERATION: ${SEARCH_INDEX_GENERATION:-real-local-v1}
+      AI_POSTGRES_DSN: postgresql://rag:${RAG_POSTGRES_PASSWORD:?RAG_POSTGRES_PASSWORD required}@postgres:5432/rag
+    command: [python, scripts/index_ai_search.py, --limit, "100", --interval-seconds, "6", --max-retries, "3"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  sync-worker:
+    image: taco-rag-pilot:local
+    profiles: [sync]
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file: [.env.rag-gcp, .env.rag-source-runtime]
+    environment:
+      AI_INDEX_EVENTS_ENABLED: "false"
+    command: [python, scripts/run_search_sync.py, --poll-seconds, "10", --max-new-per-day, "500"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  rag_mongodata:
+  rag_pgdata:
