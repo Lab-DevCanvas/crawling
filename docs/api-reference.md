@@ -191,6 +191,23 @@ PUBLISHED 승인은 이 경로로만 가능하다.
 | 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `POST /ai/search`
+
+태그: ai
+
+공개 공고를 검색하여 근거 있는 추천·비교·지원 계획을 반환한다.
+
+**요청 바디**: [`AISearchRequest`](#aisearchrequest)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`AISearchResponse`](#aisearchresponse) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 429 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `POST /crawl-jobs`
 
 태그: crawl-jobs
@@ -498,6 +515,36 @@ Update Policy Status
 
 ## 스키마
 
+### `AISearchRequest`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `filters` | [`SearchFilters`](#searchfilters) | 아니오 | - |
+| `history` | array of [`SearchHistory`](#searchhistory) | 아니오 | - |
+| `limit` | `integer` | 아니오 | - |
+| `message` | `string` | 예 | - |
+| `previous_result_ids` | array of `string` | 아니오 | - |
+| `profile` | [`SearchProfile`](#searchprofile) 또는 `null` | 아니오 | - |
+
+### `AISearchResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `answer` | `string` | 예 | - |
+| `as_of` | `string` | 예 | - |
+| `citations` | array of [`Evidence`](#evidence) | 예 | - |
+| `claims` | array of [`GroundedClaim`](#groundedclaim) | 예 | - |
+| `clarifying_question` | `string` 또는 `null` | 예 | - |
+| `comparisons` | array of [`Comparison`](#comparison) | 예 | - |
+| `interpreted_filters` | [`SearchFilters`](#searchfilters) | 예 | - |
+| `mode` | `string` | 예 | - |
+| `plan` | array of [`PlanStep`](#planstep) | 예 | - |
+| `request_id` | `string` | 예 | - |
+| `results` | array of [`SearchCard`](#searchcard) | 예 | - |
+| `retrieval_mode` | `string` | 예 | - |
+| `status` | `string` | 예 | - |
+| `warnings` | array of `string` | 예 | - |
+
 ### `ActivityCreate`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -706,6 +753,15 @@ Update Policy Status
 | `title` | `string` 또는 `null` | 아니오 | - |
 | `view_count` | `string` 또는 `null` | 아니오 | - |
 
+### `Comparison`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `advantages` | `string` | 예 | - |
+| `cautions` | `string` | 예 | - |
+| `citation_ids` | array of `string` | 예 | - |
+| `detail_id` | `string` | 예 | - |
+
 ### `CrawlJobCreate`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -777,6 +833,25 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `conditions` | array of [`EligibilityCondition`](#eligibilitycondition) | 예 | - |
+
+### `Evidence`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `evidence_id` | `string` | 예 | - |
+| `kind` | `string` | 아니오 | - |
+| `opportunity_id` | `string` | 예 | - |
+| `original_quote` | `string` | 예 | - |
+| `source_url` | `string` 또는 `null` | 예 | - |
+| `source_version` | `string` | 예 | - |
+| `verified_at` | `string` | 예 | - |
+
+### `GroundedClaim`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `citation_ids` | array of `string` | 예 | - |
+| `text` | `string` | 예 | - |
 
 ### `HTTPValidationError`
 
@@ -877,6 +952,16 @@ Update Policy Status
 | `evidence` | `string` 또는 `null` | 아니오 | 원문에서 이 값의 근거가 된 문장 |
 | `name` | `string` 또는 `null` | 아니오 | 주관기관명 |
 
+### `PlanStep`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `action` | `string` | 예 | - |
+| `citation_ids` | array of `string` | 예 | - |
+| `detail_id` | `string` | 예 | - |
+| `kind` | `string` | 아니오 | - |
+| `suggested_date` | `string` 또는 `null` | 아니오 | - |
+
 ### `PolicyStatusUpdate`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -929,6 +1014,50 @@ _필드 없음_
 | `source_job_id` | `string` 또는 `null` | 아니오 | - |
 | `start_date` | `string` 또는 `null` | 아니오 | - |
 | `title` | `string` 또는 `null` | 아니오 | - |
+
+### `SearchCard`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `benefits` | array of `string` | 예 | - |
+| `citation_ids` | array of `string` | 아니오 | - |
+| `detail_id` | `string` | 예 | - |
+| `eligibility_status` | `string` | 예 | - |
+| `organization` | `string` 또는 `null` | 예 | - |
+| `period_end` | `string` 또는 `null` | 예 | - |
+| `period_start` | `string` 또는 `null` | 예 | - |
+| `recommendation_reason` | `string` | 예 | - |
+| `source_url` | `string` 또는 `null` | 예 | - |
+| `title` | `string` | 예 | - |
+
+### `SearchFilters`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `category` | `string` 또는 `null` | 아니오 | - |
+| `deadline_after` | `string` 또는 `null` | 아니오 | - |
+| `deadline_before` | `string` 또는 `null` | 아니오 | - |
+| `include_expired` | `boolean` | 아니오 | - |
+| `max_benefit` | `integer` 또는 `null` | 아니오 | - |
+| `min_benefit` | `integer` 또는 `null` | 아니오 | - |
+| `region` | `string` 또는 `null` | 아니오 | - |
+
+### `SearchHistory`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `role` | `string` | 예 | - |
+| `text` | `string` | 예 | - |
+
+### `SearchProfile`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `age` | `integer` 또는 `null` | 아니오 | - |
+| `education` | `string` 또는 `null` | 아니오 | - |
+| `employment` | `string` 또는 `null` | 아니오 | - |
+| `income` | `number` 또는 `null` | 아니오 | - |
+| `region` | `string` 또는 `null` | 아니오 | - |
 
 ### `SourceConfigCreate`
 

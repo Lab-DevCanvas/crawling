@@ -58,6 +58,7 @@ try {
 | `GET /activities/{activity_id}` | `getActivity()` | Get Activity | 404, 422 |
 | `PATCH /activities/{activity_id}/publish-status` | `updateActivityPublishStatus()` | Update Publish Status | 400, 404, 422 |
 | `POST /activities/{activity_id}/unmerge` | `unmergeActivity()` | Unmerge Activity | 404, 409, 422 |
+| `POST /ai/search` | `searchAI()` | Search Ai | 422, 429, 503 |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
 | `GET /dashboard/sources` | `getDashboardSources()` | Get Dashboard Sources | - |

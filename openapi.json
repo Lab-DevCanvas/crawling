@@ -1,6 +1,176 @@
 {
   "components": {
     "schemas": {
+      "AISearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHistory"
+            },
+            "maxItems": 6,
+            "title": "History",
+            "type": "array"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "previous_result_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Previous Result Ids",
+            "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "AISearchRequest",
+        "type": "object"
+      },
+      "AISearchResponse": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/GroundedClaim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "clarifying_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarifying Question"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "interpreted_filters": {
+            "$ref": "#/components/schemas/SearchFilters"
+          },
+          "mode": {
+            "enum": [
+              "recommend",
+              "compare",
+              "plan"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCard"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "retrieval_mode": {
+            "enum": [
+              "keyword",
+              "hybrid",
+              "hybrid_rerank"
+            ],
+            "title": "Retrieval Mode",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_clarification",
+              "no_results",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "request_id",
+          "as_of",
+          "status",
+          "answer",
+          "mode",
+          "interpreted_filters",
+          "results",
+          "claims",
+          "citations",
+          "comparisons",
+          "plan",
+          "retrieval_mode",
+          "warnings",
+          "clarifying_question"
+        ],
+        "title": "AISearchResponse",
+        "type": "object"
+      },
       "ActivityCreate": {
         "description": "수집 파이프라인(scripts/run_collectors.py)이 upsert할 때 사용하는 입력 스키마.",
         "properties": {
@@ -1638,6 +1808,37 @@
         "title": "CampuspickRawItem",
         "type": "object"
       },
+      "Comparison": {
+        "properties": {
+          "advantages": {
+            "title": "Advantages",
+            "type": "string"
+          },
+          "cautions": {
+            "title": "Cautions",
+            "type": "string"
+          },
+          "citation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "detail_id": {
+            "title": "Detail Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail_id",
+          "advantages",
+          "cautions",
+          "citation_ids"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
       "CrawlJobCreate": {
         "description": "POST 요청 바디. `source`를 생략하거나 \"all\"로 보내면 전체 소스를 실행한다.",
         "properties": {
@@ -1990,6 +2191,81 @@
           "conditions"
         ],
         "title": "EligibilityRuleGroup",
+        "type": "object"
+      },
+      "Evidence": {
+        "properties": {
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "structured_field",
+            "enum": [
+              "source_text",
+              "structured_field"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "opportunity_id": {
+            "title": "Opportunity Id",
+            "type": "string"
+          },
+          "original_quote": {
+            "title": "Original Quote",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "string"
+          },
+          "verified_at": {
+            "title": "Verified At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "opportunity_id",
+          "source_url",
+          "original_quote",
+          "source_version",
+          "verified_at"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
+      "GroundedClaim": {
+        "properties": {
+          "citation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "citation_ids"
+        ],
+        "title": "GroundedClaim",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2735,6 +3011,49 @@
         "title": "OrganizationInfo",
         "type": "object"
       },
+      "PlanStep": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "citation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "detail_id": {
+            "title": "Detail Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "suggestion",
+            "default": "suggestion",
+            "title": "Kind",
+            "type": "string"
+          },
+          "suggested_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Date"
+          }
+        },
+        "required": [
+          "detail_id",
+          "action",
+          "citation_ids"
+        ],
+        "title": "PlanStep",
+        "type": "object"
+      },
       "PolicyStatusUpdate": {
         "properties": {
           "policy_status": {
@@ -3050,6 +3369,262 @@
           "source"
         ],
         "title": "SaraminRawItem",
+        "type": "object"
+      },
+      "SearchCard": {
+        "properties": {
+          "benefits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Benefits",
+            "type": "array"
+          },
+          "citation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Citation Ids",
+            "type": "array"
+          },
+          "detail_id": {
+            "title": "Detail Id",
+            "type": "string"
+          },
+          "eligibility_status": {
+            "enum": [
+              "eligible",
+              "ineligible",
+              "unknown"
+            ],
+            "title": "Eligibility Status",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "recommendation_reason": {
+            "title": "Recommendation Reason",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail_id",
+          "title",
+          "organization",
+          "benefits",
+          "period_start",
+          "period_end",
+          "source_url",
+          "recommendation_reason",
+          "eligibility_status"
+        ],
+        "title": "SearchCard",
+        "type": "object"
+      },
+      "SearchFilters": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "deadline_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline After"
+          },
+          "deadline_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Before"
+          },
+          "include_expired": {
+            "default": false,
+            "title": "Include Expired",
+            "type": "boolean"
+          },
+          "max_benefit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Benefit"
+          },
+          "min_benefit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Benefit"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          }
+        },
+        "title": "SearchFilters",
+        "type": "object"
+      },
+      "SearchHistory": {
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "SearchHistory",
+        "type": "object"
+      },
+      "SearchProfile": {
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "education": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Education"
+          },
+          "employment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment"
+          },
+          "income": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          }
+        },
+        "title": "SearchProfile",
         "type": "object"
       },
       "SourceConfigCreate": {
@@ -4242,6 +4817,68 @@
         "summary": "Unmerge Activity",
         "tags": [
           "activities"
+        ]
+      }
+    },
+    "/ai/search": {
+      "post": {
+        "description": "공개 공고를 검색하여 근거 있는 추천·비교·지원 계획을 반환한다.",
+        "operationId": "search_ai_ai_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AISearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "입력 길이·대화·공고 참조 형식 오류"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "로컬 파일럿 호출/동시성 한도 초과"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "기능 비활성·공급자/검색 장애·시간 초과"
+          }
+        },
+        "summary": "Search Ai",
+        "tags": [
+          "ai"
         ]
       }
     },
