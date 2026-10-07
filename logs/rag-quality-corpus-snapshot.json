@@ -1,0 +1,14 @@
+{
+  "date": "2026-10-07",
+  "scope": "All common_activities documents; includes records excluded from search; live read-only aggregation",
+  "total": 5056,
+  "nonempty_regions": 0,
+  "categories": {
+    "housing": 83,
+    "government-policy": 91,
+    "contest": 992,
+    "job": 595,
+    "activity": 2783,
+    "youth-policy": 512
+  }
+}

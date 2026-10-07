@@ -1,0 +1,61 @@
+{
+  "generation": "production-source-v1",
+  "documents": 4791,
+  "chunks": 5483,
+  "dimension": 768,
+  "new_embeddings": 5483,
+  "batch_exit_code": 0,
+  "source_role": {
+    "role": "read",
+    "db": "taco_infocroll"
+  },
+  "flow": [
+    {
+      "at": "2026-10-06T15:49:05.807993+09:00",
+      "http": 200,
+      "mode": "recommend",
+      "status": "ok",
+      "retrieval": "hybrid",
+      "cards": 3,
+      "claims": 3,
+      "comparisons": 0,
+      "plan": 0,
+      "warnings": []
+    },
+    {
+      "at": "2026-10-06T15:49:24.763618+09:00",
+      "http": 200,
+      "mode": "compare",
+      "status": "ok",
+      "retrieval": "keyword",
+      "cards": 3,
+      "claims": 3,
+      "comparisons": 3,
+      "plan": 0,
+      "warnings": []
+    },
+    {
+      "at": "2026-10-06T15:49:36.022087+09:00",
+      "http": 200,
+      "mode": "plan",
+      "status": "needs_clarification",
+      "retrieval": "keyword",
+      "cards": 0,
+      "claims": 0,
+      "comparisons": 0,
+      "plan": 0,
+      "warnings": []
+    }
+  ],
+  "explicit_plan": {
+    "http": 200,
+    "mode": "plan",
+    "status": "ok",
+    "cards": 3,
+    "plan": 6,
+    "warnings": [],
+    "clarifying_question": null,
+    "citations_verified": true
+  },
+  "note": "일반 후속 계획은 확인 질문으로 전환. 대상 1·2·3을 명시한 계획 6단계와 인용 검증 통과. 실제 청구 금액 미측정."
+}

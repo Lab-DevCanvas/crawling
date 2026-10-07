@@ -1,6 +1,6 @@
 # `src/core/` — 도메인 계층
 
-> 버전: 1.2 · 최종 갱신: 2026-09-19
+> 버전: 1.3 · 최종 갱신: 2026-10-01
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
@@ -50,3 +50,6 @@
 - [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) — 컬렉션 구조와 dedup 키
 - [`docs/data-refinement.md`](../../docs/data-refinement.md) — 정제 파이프라인 각 단계
 - [`docs/collector-integration.md`](../../docs/collector-integration.md) — 수집 결과가 적재되는 흐름
+
+AI 검색 타입은 `src/core/types/ai_search.py`, 정책·표본 색인 로직은 `src/core/services/search_policy.py`와
+`src/core/services/search_indexing.py`, 외부 동작 계약은 `src/core/ports/ai_search.py`가 맡는다.

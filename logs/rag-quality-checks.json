@@ -1,0 +1,139 @@
+{
+  "summary": {
+    "completed": 30,
+    "http": {
+      "200": 30
+    },
+    "statuses": {
+      "ok": 19,
+      "no_results": 7,
+      "needs_clarification": 3,
+      "degraded": 1
+    },
+    "median_seconds": 8.11,
+    "max_seconds": 14.07,
+    "structural_violations": 0
+  },
+  "checks": [
+    {
+      "id": "Q01",
+      "structural_violations": []
+    },
+    {
+      "id": "Q02",
+      "structural_violations": []
+    },
+    {
+      "id": "Q03",
+      "structural_violations": []
+    },
+    {
+      "id": "Q04",
+      "structural_violations": []
+    },
+    {
+      "id": "Q05",
+      "structural_violations": []
+    },
+    {
+      "id": "Q06",
+      "structural_violations": []
+    },
+    {
+      "id": "Q07",
+      "structural_violations": []
+    },
+    {
+      "id": "Q08",
+      "structural_violations": []
+    },
+    {
+      "id": "Q09",
+      "structural_violations": []
+    },
+    {
+      "id": "Q10",
+      "structural_violations": []
+    },
+    {
+      "id": "Q11",
+      "structural_violations": []
+    },
+    {
+      "id": "Q12",
+      "structural_violations": []
+    },
+    {
+      "id": "Q13",
+      "structural_violations": []
+    },
+    {
+      "id": "Q14",
+      "structural_violations": []
+    },
+    {
+      "id": "Q15",
+      "structural_violations": []
+    },
+    {
+      "id": "Q16",
+      "structural_violations": []
+    },
+    {
+      "id": "Q17",
+      "structural_violations": []
+    },
+    {
+      "id": "Q18",
+      "structural_violations": []
+    },
+    {
+      "id": "Q19",
+      "structural_violations": []
+    },
+    {
+      "id": "Q20",
+      "structural_violations": []
+    },
+    {
+      "id": "Q21",
+      "structural_violations": []
+    },
+    {
+      "id": "Q22",
+      "structural_violations": []
+    },
+    {
+      "id": "Q23",
+      "structural_violations": []
+    },
+    {
+      "id": "Q24",
+      "structural_violations": []
+    },
+    {
+      "id": "Q25",
+      "structural_violations": []
+    },
+    {
+      "id": "Q26",
+      "structural_violations": []
+    },
+    {
+      "id": "Q27",
+      "structural_violations": []
+    },
+    {
+      "id": "Q28",
+      "structural_violations": []
+    },
+    {
+      "id": "Q29",
+      "structural_violations": []
+    },
+    {
+      "id": "Q30",
+      "structural_violations": []
+    }
+  ]
+}

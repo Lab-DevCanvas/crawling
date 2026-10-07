@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.8 · 최종 갱신: 2026-09-20
+> 버전: 2.9 · 최종 갱신: 2026-10-06
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 11종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -394,3 +394,9 @@ GET /crawl-jobs/{job_id}
 `tests/api/test_crawl_jobs.py`(`src.infra.crawl_runner`의 `run_source`/`run_all`을
 monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_crawl_runner.py`,
 `tests/unit/test_crawl_job_repository.py`를 본다.
+
+## 크롤링 후 검색 색인 갱신
+
+공고 저장 시 변경 작업을 원장과 함께 커밋하고 별도 RAG 워커가 처리할 수 있다.
+크롤링 프로세스에서는 임베딩 API를 호출하지 않는다. 활성화 조건·재시도·원장 읽기 권한은
+[AI 검색 문서](./ai-search.md)의 크롤링 연동 증분 색인이 소유한다.

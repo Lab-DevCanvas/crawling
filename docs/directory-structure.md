@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.13 · 최종 갱신: 2026-09-20
+> 버전: 1.17 · 최종 갱신: 2026-10-07
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -54,6 +54,7 @@
 │   │   ├── middleware/            #   모든 요청이 지나가는 미들웨어(main.py가 등록)
 │   │   │   └── correlation.py     #     요청 상관관계 ID 생성 + 읽기 헬퍼
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
+│   │   │   ├── ai.py               #   AI 추천·비교·지원 계획
 │   │   │   ├── activities.py       #   /activities — 목록·검색·상세·품질 검토 큐·publish_status 변경
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
 │   │   │   ├── crawl_jobs.py       #   /crawl-jobs — 수동 크롤링 트리거(단일 소스/전체, 백그라운드 실행)
@@ -62,13 +63,14 @@
 │   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
 │   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
 │   │   ├── presenters/             #   서비스 결과 문서 → 응답 스키마 모델 변환(순수 함수)
-│   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics/meta 7종
+│   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics/meta/ai_search
 │   │   ├── responses/              #   라우터 responses=용 에러 응답 문서화 상수
 │   │   │   ├── common.py           #   ResponsesDoc 타입 + problem_response() 빌더
 │   │   │   └── <라우터명>.py        #   activities/raw/crawl_jobs/source_configs
 │   │   ├── params/                 #   쿼리 파라미터 Annotated[..., Query(...)] 별칭
 │   │   │   └── activities.py
 │   │   ├── services/                #   비즈니스 로직 — 라우터 1개당 1개
+│   │   │   ├── ai_search_service.py  #   AI 요청 조정·로컬 사용량 제한
 │   │   │   ├── activity_service.py
 │   │   │   ├── raw_service.py
 │   │   │   ├── crawl_job_service.py    #   작업 생성(즉시) + execute_job()(BackgroundTasks가 호출)
@@ -76,6 +78,7 @@
 │   │   │   ├── dashboard_service.py
 │   │   │   └── metrics_service.py
 │   │   └── schemas/                #   pydantic 요청/응답 모델
+│   │       ├── ai_search.py         #   AI 검색 요청/응답 계약
 │   │       ├── activity.py
 │   │       ├── raw.py
 │   │       ├── crawl_job.py
@@ -86,13 +89,18 @@
 │   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
+│   │   │   ├── ai_search.py         #   공급자 독립 검색·근거·계획 타입
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
 │   │   │       ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
 │   │   │       ├── schema_versions.py  #   CURRENT_SCHEMA_VERSION/CURRENT_PROCESSING_VERSION — 쓰기·읽기 경로가 공유하는 버전 계약
 │   │   │       ├── keyword_search.py   #   키워드 검색 대상 필드·가중치(유일 진실) — 텍스트 인덱스 정의와 폴백 쿼리가 함께 읽는다
+│   │   │       ├── search_sync_event.py # 변경 outbox 문서 계약
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
-│   │   ├── services/                #   배치성 도메인 로직 — 성격이 다른 두 갈래를 하위 패키지로 나눈다
+│   │   ├── services/                #   도메인 로직
+│   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
+│   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
+│   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
 │   │   │   ├── collection/          #   수집 오케스트레이션
 │   │   │   │   ├── crawl_runner.py  #     collector 실행+적재(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
 │   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
@@ -127,11 +135,16 @@
 │   │   │   ├── activity_dto_mapper.py     #   문서 → CommonActivity 변환(중첩 dataclass 복원)
 │   │   │   ├── activity_refinement_writer.py # 정제 결과 쓰기(apply_* 계열)
 │   │   │   ├── activity_merge_repository.py  # 병합/원복 그래프(연쇄 병합·사이클 방어)
+│   │   │   ├── search_event_repository.py # MongoDB 변경 outbox
+│   │   │   ├── search_index_repository.py # pgvector 세대·청크 저장소
 │   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
 │   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
 │   │   │   └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
+│   │   ├── ai_google.py             #   Gemini 해석·생성·임베딩
+│   │   ├── ai_ranking.py            #   Google Ranking API
+│   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)
@@ -146,7 +159,13 @@
 │       └── generated/             #   코드젠 산출물(손으로 안 고침)
 │           ├── raw_source_enum.py  #     RawSource Enum — scripts/gen_source_enum.py
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
+├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
+├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
 ├── scripts/
+│   ├── run_search_sync.py           # 변경 큐 소비 워커
+│   ├── index_ai_search.py           # 표본 벡터 색인 배치
+│   ├── seed_ai_demo.py              # 로컬 전용 합성 공고
+│   ├── verify_ai_local.py           # 실제 API 3턴 로컬 검증
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
@@ -191,7 +210,7 @@
 | `src/collectors/` | 외부 사이트/API에서 원본 데이터를 가져온다. 소스 등록 단일 지점(`registry.py`의 `SOURCE_REGISTRY`), 인스턴스 조립(`factory.py`), 공통 HTTP 정책(`http.py`)도 여기 둔다 | MongoDB 쿼리, FastAPI 관련 코드 |
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
-| `src/core/services/` | 성격이 다른 두 갈래를 하위 패키지로 나눠 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 공통 스키마 정규화(`schema_mapping.py`), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
+| `src/core/services/` | 검색 정책·표본 색인 로직과 두 배치 하위 패키지를 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 공통 스키마 정규화(`schema_mapping.py`), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | repository·저장 동작의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
 | `src/infra/` | `core/ports/`의 Protocol을 만족하는 MongoDB 구체 구현과 DB 연결(FastAPI 서비스·`scripts/` 양쪽에서 재사용) — `repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py` | 비즈니스 규칙(그건 `src/api/services/`) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
@@ -236,3 +255,11 @@ collector를 하나만 손으로 돌릴 때는 저장소 루트에서 `python -m
 `__main__.py`가 `src/collectors/cli.py`의 `run_source_cli()`를 호출하는 형태로 통일돼 있다
 ([`collector-integration.md`](./collector-integration.md) §1). API 서버도 같은 이유로 저장소 루트에서
 `uvicorn src.api.main:app`으로 띄운다.
+
+AI 검색의 타입·Port·정책·어댑터 구조는 [ai-search.md](./ai-search.md)를 따른다.
+
+검색 변경 Port는 `src/core/ports/search_sync.py`가 소유한다.
+
+검색 필드 정제 파일럿은 `scripts/preview_search_facts.py`가 조립하며,
+`src/core/types/search_facts.py`가 제안 계약을, `src/core/services/search_fact_validation.py`가
+인용·금액 범위 검증을 소유한다. [정제 문서](./data-refinement.md)를 따른다.

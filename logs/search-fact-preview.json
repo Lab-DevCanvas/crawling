@@ -1,0 +1,472 @@
+[
+  {
+    "detail_id": "6ac0ef878a5b60b8c4d77b16",
+    "source_version": "6c7f0984a7304659a1c3c8a3637632236ffa2d801cc83eb18ca802fec79b291a:sha256:02d217c2579cb7933f98e2125aa0541db85acf58bf536c18caaa4776f2f0575f",
+    "proposal": {
+      "regions": [
+        {
+          "value": "제주",
+          "role": "coverage",
+          "quote": "[제주지역본부-제주시] 청년 매입임대주택 예비입주자 모집 공고"
+        }
+      ],
+      "eligibility": [],
+      "benefits": []
+    },
+    "validated": {
+      "regions": [
+        {
+          "value": "제주",
+          "role": "coverage",
+          "quote": "[제주지역본부-제주시] 청년 매입임대주택 예비입주자 모집 공고",
+          "codes": [
+            "JEJU"
+          ]
+        }
+      ],
+      "eligibility": [],
+      "benefits": [],
+      "rejected": [],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  },
+  {
+    "detail_id": "6a9791909c27c55a40a68bfb",
+    "source_version": "75044525d80c6a5a16bc29178746ccea5e5dde10c81669c632a067f296d14606:",
+    "proposal": {
+      "regions": [],
+      "eligibility": [
+        {
+          "description": "데이터 분석 및 활용에 관심있는 누구나 개인 또는 5인 이내의 참가자로 구성된 팀",
+          "quote": "데이터 분석 및 활용에 관심있는 누구나 ※ 개인 또는 5인 이내의 참가자로 구성된 팀"
+        },
+        {
+          "description": "미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분",
+          "quote": "미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분"
+        },
+        {
+          "description": "총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분",
+          "quote": "총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분"
+        },
+        {
+          "description": "채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분",
+          "quote": "채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분"
+        },
+        {
+          "description": "2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상",
+          "quote": "2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상"
+        }
+      ],
+      "benefits": [
+        {
+          "description": "총 상금",
+          "amount_text": "2,750만원",
+          "scope": "total",
+          "quote": "총 상금 2,750만원 (총 20점 시상)"
+        },
+        {
+          "description": "부총리 겸 과학기술정보통신부장관상 및 상금",
+          "amount_text": "300만원",
+          "scope": "individual",
+          "quote": "대상 (1점): 부총리 겸 과학기술정보통신부장관상 / 상금 300만원"
+        },
+        {
+          "description": "주관 및 참여기관장상 및 상금",
+          "amount_text": "각 200만원",
+          "scope": "individual",
+          "quote": "최우수상 (9점): 주관 및 참여기관장상 / 상금 각 200만원"
+        },
+        {
+          "description": "후원기관장상, 후원기업대표이사상 및 상금",
+          "amount_text": "각 100만원",
+          "scope": "individual",
+          "quote": "우수상 (5점): 후원기관장상, 후원기업대표이사상 / 상금 각 100만원"
+        },
+        {
+          "description": "주관기관장상 및 상품",
+          "amount_text": "30만원 상당 상품",
+          "scope": "individual",
+          "quote": "특별상 (5점): 주관기관장상 / 30만원 상당 상품"
+        },
+        {
+          "description": "수상자 채용 특전 (우수상 이상) NICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "수상자 채용 특전 (우수상 이상) NICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제"
+        }
+      ]
+    },
+    "validated": {
+      "regions": [],
+      "eligibility": [
+        {
+          "description": "데이터 분석 및 활용에 관심있는 누구나 개인 또는 5인 이내의 참가자로 구성된 팀",
+          "quote": "데이터 분석 및 활용에 관심있는 누구나 ※ 개인 또는 5인 이내의 참가자로 구성된 팀",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분",
+          "quote": "미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분",
+          "quote": "총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분",
+          "quote": "채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상",
+          "quote": "2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상",
+          "usable_as_eligibility_rule": false
+        }
+      ],
+      "benefits": [
+        {
+          "description": "총 상금",
+          "amount_text": "2,750만원",
+          "scope": "total",
+          "quote": "총 상금 2,750만원 (총 20점 시상)",
+          "amount_krw": 27500000,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "부총리 겸 과학기술정보통신부장관상 및 상금",
+          "amount_text": "300만원",
+          "scope": "individual",
+          "quote": "대상 (1점): 부총리 겸 과학기술정보통신부장관상 / 상금 300만원",
+          "amount_krw": 3000000,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "주관 및 참여기관장상 및 상금",
+          "amount_text": "각 200만원",
+          "scope": "individual",
+          "quote": "최우수상 (9점): 주관 및 참여기관장상 / 상금 각 200만원",
+          "amount_krw": 2000000,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "후원기관장상, 후원기업대표이사상 및 상금",
+          "amount_text": "각 100만원",
+          "scope": "individual",
+          "quote": "우수상 (5점): 후원기관장상, 후원기업대표이사상 / 상금 각 100만원",
+          "amount_krw": 1000000,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "주관기관장상 및 상품",
+          "amount_text": "30만원 상당 상품",
+          "scope": "individual",
+          "quote": "특별상 (5점): 주관기관장상 / 30만원 상당 상품",
+          "amount_krw": 300000,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "수상자 채용 특전 (우수상 이상) NICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "수상자 채용 특전 (우수상 이상) NICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        }
+      ],
+      "rejected": [],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  },
+  {
+    "detail_id": "6aabd4d2e1c0ec5ee70f1fca",
+    "source_version": "4fb68fdea38fedaaf7ff20667b7f7158de3f5b586a4d0e053adf233ef41564da:",
+    "proposal": {
+      "regions": [
+        {
+          "value": "서울시청 역 인근",
+          "role": "activity",
+          "quote": "장소: 서울시청 역 인근 회의장"
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "바이오에 관심 있는 대학교 재학생(총 10명)",
+          "quote": "바이오에 관심 있는 대학교 재학생(총 10명)"
+        },
+        {
+          "description": "포럼 현장 참여는 필수이며, 행사 당일 참석이 가능한 분만 지원해 주세요.",
+          "quote": "포럼 현장 참여는 필수이며, 행사 당일 참석이 가능한 분만 지원해 주세요."
+        }
+      ],
+      "benefits": [
+        {
+          "description": "서포터즈 수료증(활동증명서) 발급",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "서포터즈 수료증(활동증명서) 발급"
+        },
+        {
+          "description": "소정의 활동비 지급",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "소정의 활동비 지급"
+        },
+        {
+          "description": "우수 활동 서포터즈 상금 제공",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "우수 활동 서포터즈 상금 제공"
+        },
+        {
+          "description": "점심 도시락 제공",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "점심 도시락 제공"
+        }
+      ]
+    },
+    "validated": {
+      "regions": [
+        {
+          "value": "서울시청 역 인근",
+          "role": "activity",
+          "quote": "장소: 서울시청 역 인근 회의장",
+          "codes": [
+            "SEOUL"
+          ]
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "바이오에 관심 있는 대학교 재학생(총 10명)",
+          "quote": "바이오에 관심 있는 대학교 재학생(총 10명)",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "포럼 현장 참여는 필수이며, 행사 당일 참석이 가능한 분만 지원해 주세요.",
+          "quote": "포럼 현장 참여는 필수이며, 행사 당일 참석이 가능한 분만 지원해 주세요.",
+          "usable_as_eligibility_rule": false
+        }
+      ],
+      "benefits": [
+        {
+          "description": "서포터즈 수료증(활동증명서) 발급",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "서포터즈 수료증(활동증명서) 발급",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "소정의 활동비 지급",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "소정의 활동비 지급",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "우수 활동 서포터즈 상금 제공",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "우수 활동 서포터즈 상금 제공",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "점심 도시락 제공",
+          "amount_text": null,
+          "scope": "individual",
+          "quote": "점심 도시락 제공",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        }
+      ],
+      "rejected": [],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  },
+  {
+    "detail_id": "6ab341e1e1c0ec5ee72820c5",
+    "source_version": "0292aad331d7efe18844141aab33b4d2e56db9ff587300dfcd6e1441fcc8b1ca:sha256:69f0169174d416daa23b0bf9263c4926f19ee58e543d4a0ca891c38a58dedbce",
+    "proposal": {
+      "regions": [
+        {
+          "value": "서울 강남구",
+          "role": "work",
+          "quote": "location: 서울 강남구"
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "신입",
+          "quote": "experience: 신입"
+        }
+      ],
+      "benefits": []
+    },
+    "validated": {
+      "regions": [
+        {
+          "value": "서울 강남구",
+          "role": "work",
+          "quote": "location: 서울 강남구",
+          "codes": [
+            "SEOUL"
+          ]
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "신입",
+          "quote": "experience: 신입",
+          "usable_as_eligibility_rule": false
+        }
+      ],
+      "benefits": [],
+      "rejected": [],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  },
+  {
+    "detail_id": "6abe24a38a5b60b8c4d071a7",
+    "source_version": "289896459a4b1377abae077c836b8e0d545cf06172fe9a156184f11a4bf2e5ba:sha256:346134d8cfd1b6652a839fc02836772c8626c4aae6a786284c3cdb74e8240803",
+    "proposal": {
+      "regions": [
+        {
+          "value": "세종특별자치시",
+          "role": "coverage",
+          "quote": "supervising_org: 세종특별자치시"
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "청년 구직자",
+          "quote": "description: 청년 구직자의 역량 강화를 위한 맞춤형 교육 프로그램 및 관내 기업탐방 프로그램 운영을 통하여 청년 취업 성공률 제고"
+        },
+        {
+          "description": "장기미취업청년",
+          "quote": "keyword: 교육지원,장기미취업청년"
+        },
+        {
+          "description": "19세 이상 39세 이하",
+          "quote": "target_min_age: 19\ntarget_max_age: 39"
+        }
+      ],
+      "benefits": [
+        {
+          "description": "취업특강 교육",
+          "amount_text": null,
+          "scope": "unknown",
+          "quote": "support_content: 취업특강 교육, 기업탐방 프로그램 운영"
+        },
+        {
+          "description": "기업탐방 프로그램 운영",
+          "amount_text": null,
+          "scope": "unknown",
+          "quote": "support_content: 취업특강 교육, 기업탐방 프로그램 운영"
+        }
+      ]
+    },
+    "validated": {
+      "regions": [],
+      "eligibility": [
+        {
+          "description": "청년 구직자",
+          "quote": "description: 청년 구직자의 역량 강화를 위한 맞춤형 교육 프로그램 및 관내 기업탐방 프로그램 운영을 통하여 청년 취업 성공률 제고",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "장기미취업청년",
+          "quote": "keyword: 교육지원,장기미취업청년",
+          "usable_as_eligibility_rule": false
+        },
+        {
+          "description": "19세 이상 39세 이하",
+          "quote": "target_min_age: 19\ntarget_max_age: 39",
+          "usable_as_eligibility_rule": false
+        }
+      ],
+      "benefits": [
+        {
+          "description": "취업특강 교육",
+          "amount_text": null,
+          "scope": "unknown",
+          "quote": "support_content: 취업특강 교육, 기업탐방 프로그램 운영",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        },
+        {
+          "description": "기업탐방 프로그램 운영",
+          "amount_text": null,
+          "scope": "unknown",
+          "quote": "support_content: 취업특강 교육, 기업탐방 프로그램 운영",
+          "amount_krw": null,
+          "individual_amount_krw": null
+        }
+      ],
+      "rejected": [
+        {
+          "group": "regions",
+          "reason": "organization_is_not_region"
+        }
+      ],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  },
+  {
+    "detail_id": "6aa76409e1c0ec5ee70366d1",
+    "source_version": "6884d71c04fb2ddcd883f81ce46d00cfd4c3dcf955cdf2f3fc65cfad4d9136e1:",
+    "proposal": {
+      "regions": [
+        {
+          "value": "뉴욕 유엔본부",
+          "role": "activity",
+          "quote": "2027년 1월 뉴욕 유엔본부에서 활동할 한국 대학생 대표단 19기 참가자를 모집합니다!"
+        },
+        {
+          "value": "한국",
+          "role": "residence",
+          "quote": "2027년 1월 뉴욕 유엔본부에서 활동할 한국 대학생 대표단 19기 참가자를 모집합니다!"
+        }
+      ],
+      "eligibility": [
+        {
+          "description": "한국 대학생 대표단 19기 참가자",
+          "quote": "2027년 1월 뉴욕 유엔본부에서 활동할 한국 대학생 대표단 19기 참가자를 모집합니다!"
+        }
+      ],
+      "benefits": []
+    },
+    "validated": {
+      "regions": [],
+      "eligibility": [
+        {
+          "description": "한국 대학생 대표단 19기 참가자",
+          "quote": "2027년 1월 뉴욕 유엔본부에서 활동할 한국 대학생 대표단 19기 참가자를 모집합니다!",
+          "usable_as_eligibility_rule": false
+        }
+      ],
+      "benefits": [],
+      "rejected": [
+        {
+          "group": "regions",
+          "reason": "region_not_in_quote"
+        },
+        {
+          "group": "regions",
+          "reason": "region_not_in_quote"
+        }
+      ],
+      "requires_semantic_review": true
+    },
+    "status": "preview_only"
+  }
+]

@@ -1,0 +1,29 @@
+{
+  "date": "2026-10-07",
+  "image": "taco-rag-pilot:followup-final",
+  "comparison": {
+    "status": "ok",
+    "cards": 2,
+    "comparisons": 2,
+    "verified_on": "2026-10-06"
+  },
+  "plan": {
+    "status": "degraded",
+    "cards": 3,
+    "steps": 5,
+    "warnings": [
+      "공고 기간으로 확인할 수 없는 제안 날짜를 제외했습니다."
+    ],
+    "citation_ownership_verified": true
+  },
+  "tests": {
+    "backend_passed": 620,
+    "backend_skipped": 2,
+    "coverage_percent": 85.79,
+    "frontend_passed": 212
+  },
+  "limitations": [
+    "Compound follow-up requests still rely on model interpretation.",
+    "Invalid suggested dates are omitted with a warning; prose factual accuracy still needs evaluation."
+  ]
+}

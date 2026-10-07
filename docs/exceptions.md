@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.1 · 최종 갱신: 2026-09-20
+> 버전: 1.2 · 최종 갱신: 2026-10-01
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -120,3 +120,15 @@ src/shared/errors/
    `docs/api-reference.md`가 함께 바뀐다 — 빠뜨리면 `tests/unit/test_openapi_spec.py`의 드리프트
    검사가 실패한다. 새 엔드포인트를 만든 것이 아니므로 `sdk/scripts/gen-sdk.mjs`의 오퍼레이션
    매핑은 손대지 않는다(FE SDK 타입은 `openapi.json`에서 다시 생성된다).
+
+## AI 검색 예외
+
+| 클래스 | 모듈 | HTTP / 코드 | 의미 |
+|---|---|---|---|
+| `ServiceUnavailableError` | `src/shared/errors/base.py` | 503 / SERVICE_UNAVAILABLE | 기능·외부 의존성 사용 불가 베이스 |
+| `TooManyRequestsError` | `src/shared/errors/base.py` | 429 / TOO_MANY_REQUESTS | 용량 제한 베이스 |
+| `AISearchUnavailableError` | `src/shared/errors/ai_search.py` | 503 / AI_SEARCH_UNAVAILABLE | 검색 비활성·저장소·시간 초과 |
+| `AIProviderError` | `src/shared/errors/ai_search.py` | 503 / AI_PROVIDER_UNAVAILABLE | 모델 호출/출력 검증 실패 |
+| `AISearchLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_LIMIT | 로컬 호출·동시성 한도 |
+
+생성 단계의 공급자 오류는 서비스가 카드 대체 응답으로 변환할 수 있다. 동작은 [ai-search.md](./ai-search.md)를 본다.

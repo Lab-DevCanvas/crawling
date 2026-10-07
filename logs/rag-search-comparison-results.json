@@ -1,0 +1,3338 @@
+{
+  "as_of": "2026-10-03T20:17:34.898504+09:00",
+  "generation": "real-local-v1",
+  "embedding_model": "gemini-embedding-001",
+  "query_model": "gemini-2.5-flash",
+  "dimension": 768,
+  "chunks": 104,
+  "corpus": [
+    {
+      "id": "6ab0f289e1c0ec5ee71dbc9c",
+      "title": "K-아이웨어 숏폼 영상 공모전",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36235",
+      "period_end": "2026-10-16",
+      "summary_length": 3586
+    },
+    {
+      "id": "6ab0f289e1c0ec5ee71dbc9d",
+      "title": "WFK 해외봉사단 커리어개발 우수사례 공모전",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36232",
+      "period_end": "2026-10-18",
+      "summary_length": 775
+    },
+    {
+      "id": "6ab24408e1c0ec5ee7248aa4",
+      "title": "명지대학교 영자신문사 31th English Essay Contest",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36245",
+      "period_end": "2026-10-22",
+      "summary_length": 231
+    },
+    {
+      "id": "6ab24408e1c0ec5ee7248aa5",
+      "title": "제2회 K-슈즈 메이킹 챌린지 모집 공고",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36244",
+      "period_end": "2026-10-30",
+      "summary_length": 910
+    },
+    {
+      "id": "6ab24408e1c0ec5ee7248aa6",
+      "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36243",
+      "period_end": "2026-10-12",
+      "summary_length": 2393
+    },
+    {
+      "id": "6ab39587e1c0ec5ee72828ff",
+      "title": "AI-EDU Next Class  전국예비교원 AI 융합 수업설계 해커톤",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36285",
+      "period_end": "2026-10-06",
+      "summary_length": 1344
+    },
+    {
+      "id": "6ab39587e1c0ec5ee7282900",
+      "title": "블로그페이로 팔아볼래?👀 재미있게 쇼츠·릴스 만들고, 리워드 받자!",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36280",
+      "period_end": "2026-10-31",
+      "summary_length": 2052
+    },
+    {
+      "id": "6ab39588e1c0ec5ee7282901",
+      "title": "2027 전국 대학생 자작 미래자동차 경진대회",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36279",
+      "period_end": "2026-10-28",
+      "summary_length": 698
+    },
+    {
+      "id": "6ab39588e1c0ec5ee7282902",
+      "title": "무안군 굿즈 디자인 경진대회(연장)",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36277",
+      "period_end": "2026-10-08",
+      "summary_length": 655
+    },
+    {
+      "id": "6ab39588e1c0ec5ee7282903",
+      "title": "국가유산 유유자적 사진 공모",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36276",
+      "period_end": "2026-10-16",
+      "summary_length": 731
+    },
+    {
+      "id": "6aba2d18e1c0ec5ee739bf92",
+      "title": "[BytePlus x AI-Kive] Seedance2.5 AI 시리즈",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36312",
+      "period_end": "2026-10-30",
+      "summary_length": 2375
+    },
+    {
+      "id": "6aba2d18e1c0ec5ee739bf93",
+      "title": "2026 한국관광 콘텐츠랩 활용 우수사례 어워즈",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36311",
+      "period_end": "2026-11-06",
+      "summary_length": 654
+    },
+    {
+      "id": "6aba2d18e1c0ec5ee739bf94",
+      "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36306",
+      "period_end": "2026-10-30",
+      "summary_length": 1991
+    },
+    {
+      "id": "6aba2d19e1c0ec5ee739bf95",
+      "title": "양식 수산물 요리대회",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36302",
+      "period_end": "2026-10-12",
+      "summary_length": 527
+    },
+    {
+      "id": "6aba2d19e1c0ec5ee739bf96",
+      "title": "2026 대한상공회의소 자격증 활용 우수사례 공모전",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36301",
+      "period_end": "2026-10-30",
+      "summary_length": 620
+    },
+    {
+      "id": "6aba2db8e1c0ec5ee739bfcf",
+      "title": "[문체부X아르떼] 청년예술인문캠프 참여자 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36310",
+      "period_end": "2026-10-14",
+      "summary_length": 1071
+    },
+    {
+      "id": "6aba2db8e1c0ec5ee739bfd0",
+      "title": "[타라티피에스] 툴디 서포터즈 14기 모집(~26/10/11)",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36309",
+      "period_end": "2026-10-11",
+      "summary_length": 1009
+    },
+    {
+      "id": "6aba2db8e1c0ec5ee739bfd1",
+      "title": "품앗이공연예술축제 자원활동가",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36300",
+      "period_end": "2026-10-05",
+      "summary_length": 341
+    },
+    {
+      "id": "6aba2db8e1c0ec5ee739bfd2",
+      "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36299",
+      "period_end": "2026-10-11",
+      "summary_length": 937
+    },
+    {
+      "id": "6aba2db9e1c0ec5ee739bfd3",
+      "title": "[청년포트폴리오학교] 특강 기획 프로젝트",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36298",
+      "period_end": "2026-10-16",
+      "summary_length": 202
+    },
+    {
+      "id": "6aba2db9e1c0ec5ee739bfd4",
+      "title": "조선일보 주최 2026 아트조선포커스 ACF ART CREW 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36297",
+      "period_end": "2026-10-26",
+      "summary_length": 1255
+    },
+    {
+      "id": "6abb7e868a5b60b8c4c94e84",
+      "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36327",
+      "period_end": "2026-10-25",
+      "summary_length": 1322
+    },
+    {
+      "id": "6abb7e878a5b60b8c4c94e85",
+      "title": "2026 SNU X Croche AI 앱 해커톤",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36319",
+      "period_end": "2026-10-10",
+      "summary_length": 1733
+    },
+    {
+      "id": "6abb7e888a5b60b8c4c94e86",
+      "title": "그림심어, 굿즈난다 굿즈 공모전",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36317",
+      "period_end": "2026-10-20",
+      "summary_length": 1432
+    },
+    {
+      "id": "6abb7e898a5b60b8c4c94e87",
+      "title": "고대신문 문예현상 공모",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36316",
+      "period_end": "2026-10-18",
+      "summary_length": 627
+    },
+    {
+      "id": "6abb7e898a5b60b8c4c94e88",
+      "title": "통합 라디오 애플리케이션 대국민 아이디어 공모",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36315",
+      "period_end": "2026-10-09",
+      "summary_length": 470
+    },
+    {
+      "id": "6abb7e898a5b60b8c4c94e89",
+      "title": "2027 UN 청소년 대표단 선발 스피치 대회 ‘로드 투 UN’ 모집",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36314",
+      "period_end": "2026-10-12",
+      "summary_length": 1109
+    },
+    {
+      "id": "6abb7f1e8a5b60b8c4c94ebc",
+      "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36330",
+      "period_end": "2026-10-22",
+      "summary_length": 843
+    },
+    {
+      "id": "6abb7f1e8a5b60b8c4c94ebd",
+      "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36324",
+      "period_end": "2026-10-11",
+      "summary_length": 1019
+    },
+    {
+      "id": "6abb7f1e8a5b60b8c4c94ebe",
+      "title": "✨푸른어머니학교 자원교사 모집✨",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36322",
+      "period_end": "2026-12-28",
+      "summary_length": 502
+    },
+    {
+      "id": "6abb7f1e8a5b60b8c4c94ebf",
+      "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36321",
+      "period_end": "2026-10-06",
+      "summary_length": 970
+    },
+    {
+      "id": "6abb7f1e8a5b60b8c4c94ec0",
+      "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36318",
+      "period_end": "2026-10-28",
+      "summary_length": 879
+    },
+    {
+      "id": "6abb7f1f8a5b60b8c4c94ec1",
+      "title": "<부산대 자율상권 청년 상권 소통 LAB> 청년연구팀 모집",
+      "category": "activity",
+      "url": "https://www.campuspick.com/activity/view?id=36313",
+      "period_end": "2026-10-07",
+      "summary_length": 743
+    },
+    {
+      "id": "6abc7c718a5b60b8c4ccd841",
+      "title": "[수원시미디어센터] 수미C의 성덕일지 '크리에이터 숏-전' 10월 강연",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88234",
+      "period_end": "2026-10-29",
+      "summary_length": 157
+    },
+    {
+      "id": "6abc7c718a5b60b8c4ccd842",
+      "title": "책길따라 성북동길 4회차",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88229",
+      "period_end": "2026-10-08",
+      "summary_length": 161
+    },
+    {
+      "id": "6abc7c718a5b60b8c4ccd843",
+      "title": "[용인청년LAB] 2026년 10월 청년 프로그램 참여자 모집",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88228",
+      "period_end": "2026-10-19",
+      "summary_length": 152
+    },
+    {
+      "id": "6abc7c718a5b60b8c4ccd844",
+      "title": "2026 성남 기후테크 행사 공식 서포터즈 <기특크루> 모집",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88227",
+      "period_end": "2026-10-10",
+      "summary_length": 159
+    },
+    {
+      "id": "6abc7c958a5b60b8c4ccd856",
+      "title": "2026년도 하반기 전국 농·축협 신규직원 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50060705?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-07",
+      "summary_length": 6
+    },
+    {
+      "id": "6abc7c958a5b60b8c4ccd857",
+      "title": "[이랜드파크] 26년 하반기 서비스인턴십 31기 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50068852?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-23",
+      "summary_length": 6
+    },
+    {
+      "id": "6abc7c958a5b60b8c4ccd858",
+      "title": "2026 대보그룹 신입사원 공개채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50011817?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-11",
+      "summary_length": 4
+    },
+    {
+      "id": "6abc7c968a5b60b8c4ccd859",
+      "title": "2026년도 하반기 신규직원 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50061058?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-07",
+      "summary_length": 9
+    },
+    {
+      "id": "6abccfe68a5b60b8c4ccddea",
+      "title": "2026 전국 대학생 SW 창업아이디어톤N새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543112?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-11-01",
+      "summary_length": 10
+    },
+    {
+      "id": "6abcd00d8a5b60b8c4ccddf1",
+      "title": "5극3특 AI 미래영상 공모전",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36354",
+      "period_end": "2026-10-30",
+      "summary_length": 1313
+    },
+    {
+      "id": "6abcd00d8a5b60b8c4ccddf2",
+      "title": "제28회 말 사진·AI 이미지 공모전 「찰나의 말, 영원한 이야기」",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36345",
+      "period_end": "2026-10-31",
+      "summary_length": 2405
+    },
+    {
+      "id": "6abcd00d8a5b60b8c4ccddf3",
+      "title": "2026 우연한식탁 MVP 개발 해커톤",
+      "category": "contest",
+      "url": "https://www.campuspick.com/contest/view?id=36341",
+      "period_end": "2026-10-13",
+      "summary_length": 1910
+    },
+    {
+      "id": "6abcd0b18a5b60b8c4ccde32",
+      "title": "[인천서부노인보호전문기관] 상담원(정규직) 채용 공고",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88258",
+      "period_end": "2026-10-13",
+      "summary_length": 158
+    },
+    {
+      "id": "6abcd0b18a5b60b8c4ccde33",
+      "title": "[어쿠스틱 기타 동아리 ‘Acoustic Note’ 부원 모집!]",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88252",
+      "period_end": "2026-10-07",
+      "summary_length": 162
+    },
+    {
+      "id": "6abcd0b18a5b60b8c4ccde34",
+      "title": "한국보건복지인재원 국제협력세미나(아카데미)",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88248",
+      "period_end": "2026-10-20",
+      "summary_length": 161
+    },
+    {
+      "id": "6abcd0b18a5b60b8c4ccde35",
+      "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88247",
+      "period_end": "2026-10-04",
+      "summary_length": 156
+    },
+    {
+      "id": "6abcd0b28a5b60b8c4ccde36",
+      "title": "[청년문화진흥원] 연신내 보이는 라디오 '연보라'  10월 3일, 연신내가 보이는 라디오로 켜집니다. ON AIR",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88238",
+      "period_end": "2026-10-03",
+      "summary_length": 157
+    },
+    {
+      "id": "6abcd0b28a5b60b8c4ccde37",
+      "title": "「2026 블록체인 진흥주간」 취업 컨설팅 참가자 모집 (~10.30)",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88237",
+      "period_end": "2026-10-30",
+      "summary_length": 161
+    },
+    {
+      "id": "6abcd0b28a5b60b8c4ccde38",
+      "title": "대구경북청년교육인재개발원[무료 특강] 이윤규 변호사 「멈추지 않고 끝까지 가는 사람들의 비밀」 (10.7 수 19:00, 북구)",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88235",
+      "period_end": "2026-10-06",
+      "summary_length": 162
+    },
+    {
+      "id": "6abcd0f38a5b60b8c4ccde47",
+      "title": "2026년 S-OIL 사무직 신입사원 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50074005?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-14",
+      "summary_length": 5
+    },
+    {
+      "id": "6abcd0f38a5b60b8c4ccde48",
+      "title": "2026년 하반기 고졸 신입사원 모집 공고",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50071655?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-14",
+      "summary_length": 7
+    },
+    {
+      "id": "6abcd0f38a5b60b8c4ccde49",
+      "title": "2026년 하반기 대졸 신입사원 모집 공고",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50071653?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-14",
+      "summary_length": 7
+    },
+    {
+      "id": "6abcd0f38a5b60b8c4ccde4a",
+      "title": "2026년도 별정직 신입사원 모집 공고",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50071650?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-14",
+      "summary_length": 7
+    },
+    {
+      "id": "6abcd0f48a5b60b8c4ccde4b",
+      "title": "2026년 4분기 현대오토에버 신입사원 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50079305?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-12",
+      "summary_length": 7
+    },
+    {
+      "id": "6abcd0f48a5b60b8c4ccde4c",
+      "title": "[그랜드 하얏트 서울] 호텔 부문별 신입 및 경력 모집",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50074981?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-30",
+      "summary_length": 10
+    },
+    {
+      "id": "6abdcd138a5b60b8c4d06b5d",
+      "title": "2027 UN 청소년 대표단 선발 스피치 대회 로드 투 UNN새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543137?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-10-12",
+      "summary_length": 27
+    },
+    {
+      "id": "6abdcd138a5b60b8c4d06b5e",
+      "title": "제11회 3대3 길거리농구대회N새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543132?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-10-21",
+      "summary_length": 9
+    },
+    {
+      "id": "6abdcd138a5b60b8c4d06b5f",
+      "title": "기후에너지환경부 제13회 대학생 물환경 정책·기술 공모전 참가자 모집N새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543124?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-10-25",
+      "summary_length": 12
+    },
+    {
+      "id": "6abdcd138a5b60b8c4d06b60",
+      "title": "제1회 AMT AI 작곡대회 챌린지N새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543119?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-10-12",
+      "summary_length": 9
+    },
+    {
+      "id": "6abdcd138a5b60b8c4d06b61",
+      "title": "2026 대한민국 청목캘리그라피 공모전N새글",
+      "category": "contest",
+      "url": "https://www.all-con.co.kr/view/contest/543113?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+      "period_end": "2026-11-10",
+      "summary_length": 34
+    },
+    {
+      "id": "6abdd0618a5b60b8c4d06ba6",
+      "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88283",
+      "period_end": "2026-10-12",
+      "summary_length": 162
+    },
+    {
+      "id": "6abdd0618a5b60b8c4d06ba7",
+      "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)  대학생 대외활동 공모전 채용 사이트 링커리어 https:/",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88282",
+      "period_end": "2026-10-12",
+      "summary_length": 160
+    },
+    {
+      "id": "6abdd0618a5b60b8c4d06ba8",
+      "title": "[농림부/농어촌공사] 봉사도 여행도! 곡성 2박3일 농촌일손여행 청년 모집",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88272",
+      "period_end": "2026-10-20",
+      "summary_length": 159
+    },
+    {
+      "id": "6abdd0618a5b60b8c4d06ba9",
+      "title": "Non-Moon Writing (논문작성)연구소 참가자 모집",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88264",
+      "period_end": "2027-01-01",
+      "summary_length": 155
+    },
+    {
+      "id": "6abdd0618a5b60b8c4d06baa",
+      "title": "성동청소년문화의집 <MZ마음상담소> 금융경제교육 '금융 지식 빌드업 클래스' 참가자 모집",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88262",
+      "period_end": "2026-10-28",
+      "summary_length": 157
+    },
+    {
+      "id": "6abdd0628a5b60b8c4d06bab",
+      "title": "[참가비 무료🎁｜밀박스·경품 제공] 2026 코라시아포럼 「세계 안보질서 재편과 K-방산의 미래」",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88261",
+      "period_end": "2026-10-06",
+      "summary_length": 162
+    },
+    {
+      "id": "6abdd0628a5b60b8c4d06bac",
+      "title": "「2026년 진천상공회의소 미래내일 일경험사업」 청년인턴 7기 모집 공고",
+      "category": "activity",
+      "url": "https://www.allforyoung.com/posts/88260",
+      "period_end": "2026-10-12",
+      "summary_length": 160
+    },
+    {
+      "id": "6abdd0718a5b60b8c4d06bad",
+      "title": "[신세계센트럴] F&B 전문직(서비스/조리) 채용 (서울/부산)",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55158552&t_category=public_calendar",
+      "period_end": "2026-10-31",
+      "summary_length": 11
+    },
+    {
+      "id": "6abdd0718a5b60b8c4d06bae",
+      "title": "[신입] 인사팀 (인사지원) 정규직 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55164878&t_category=public_calendar",
+      "period_end": "2026-10-11",
+      "summary_length": 13
+    },
+    {
+      "id": "6abdd0718a5b60b8c4d06baf",
+      "title": "[본사] 안전유리 수주/판촉 직무 신입 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=54970885&t_category=public_calendar",
+      "period_end": "2026-10-15",
+      "summary_length": 10
+    },
+    {
+      "id": "6abdd0718a5b60b8c4d06bb0",
+      "title": "㈜한진 2027 신입사원 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55104316&t_category=public_calendar",
+      "period_end": "2026-10-21",
+      "summary_length": 5
+    },
+    {
+      "id": "6abdd0718a5b60b8c4d06bb1",
+      "title": "각 부문 신입/경력 정규직 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55171082&t_category=public_calendar",
+      "period_end": "2026-10-31",
+      "summary_length": 3
+    },
+    {
+      "id": "6abdd0728a5b60b8c4d06bb2",
+      "title": "[GS리테일 자회사]후레쉬서브 생산관리 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55170768&t_category=public_calendar",
+      "period_end": "2026-10-14",
+      "summary_length": 6
+    },
+    {
+      "id": "6abdd0728a5b60b8c4d06bb3",
+      "title": "[고메드갤러리아] 신입 영양사/조리사 공개 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55171766&t_category=public_calendar",
+      "period_end": "2026-10-19",
+      "summary_length": 10
+    },
+    {
+      "id": "6abdd0728a5b60b8c4d06bb4",
+      "title": "구매부 인재 모집",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55170477&t_category=public_calendar",
+      "period_end": "2026-10-21",
+      "summary_length": 13
+    },
+    {
+      "id": "6abdd0728a5b60b8c4d06bb5",
+      "title": "자동화 설비 유지보수 엔지니어 신입·경력 채용 (전국)",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55163973&t_category=public_calendar",
+      "period_end": "2026-10-15",
+      "summary_length": 12
+    },
+    {
+      "id": "6abdd0728a5b60b8c4d06bb6",
+      "title": "[태극제약] 세종 물류팀 채용(신입/경력)",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55170907&t_category=public_calendar",
+      "period_end": "2026-10-31",
+      "summary_length": 7
+    },
+    {
+      "id": "6abdd0738a5b60b8c4d06bb7",
+      "title": "QA Manager",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=54170492&t_category=public_calendar",
+      "period_end": "2026-10-15",
+      "summary_length": 7
+    },
+    {
+      "id": "6abdd0738a5b60b8c4d06bb8",
+      "title": "[GS그룹] 파르나스 호텔 제주 부문별 신입/경력사원 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=54909412&t_category=public_calendar",
+      "period_end": "2026-10-14",
+      "summary_length": 9
+    },
+    {
+      "id": "6abdd0738a5b60b8c4d06bb9",
+      "title": "한덕철광산업(주) 광산 안전관리자&안전계원  경력(신입) 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55172867&t_category=public_calendar",
+      "period_end": "2026-10-31",
+      "summary_length": 9
+    },
+    {
+      "id": "6abdd0738a5b60b8c4d06bba",
+      "title": "[해비치호텔앤드리조트 제주] 조리팀 신입/경력 채용",
+      "category": "job",
+      "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55158810&t_category=public_calendar",
+      "period_end": "2026-10-31",
+      "summary_length": 13
+    },
+    {
+      "id": "6abdd0868a5b60b8c4d06bbc",
+      "title": "메타넷사스 2025 신입 인턴 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50085935?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-31",
+      "summary_length": 5
+    },
+    {
+      "id": "6abdd0868a5b60b8c4d06bbd",
+      "title": "㈜솔탑 2026년도 위성/항공/경영 분야 신입/경력 채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50073512?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-30",
+      "summary_length": 2
+    },
+    {
+      "id": "6abdd0868a5b60b8c4d06bbe",
+      "title": "2027 슈어소프트테크 신입사원 공개채용",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50065015?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-20",
+      "summary_length": 8
+    },
+    {
+      "id": "6abdd0868a5b60b8c4d06bbf",
+      "title": "[제일약품 그룹] 부문별 인재모집",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50083102?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-11",
+      "summary_length": 5
+    },
+    {
+      "id": "6abdd0868a5b60b8c4d06bc0",
+      "title": "비상교육 인재 상시 영입",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50077035?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-11",
+      "summary_length": 5
+    },
+    {
+      "id": "6abdd0878a5b60b8c4d06bc1",
+      "title": "2026년 하반기 각 부문별 신입/경력 채용공고",
+      "category": "job",
+      "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50082655?Oem_Code=C1&PageGbn=ST&sc=419",
+      "period_end": "2026-10-31",
+      "summary_length": 4
+    }
+  ],
+  "corpus_sha256": "4c504eccfe46ad95a0a40812966563830df7752e5066d6df3e00070481e2e71d",
+  "mongo_indexes": [
+    {
+      "v": 2,
+      "key": {
+        "_id": 1
+      },
+      "name": "_id_"
+    },
+    {
+      "v": 2,
+      "key": {
+        "source": 1,
+        "source_native_id": 1
+      },
+      "name": "uniq_source_source_native_id",
+      "unique": true
+    },
+    {
+      "v": 2,
+      "key": {
+        "_fts": "text",
+        "_ftsx": 1
+      },
+      "name": "idx_text_search",
+      "weights": {
+        "organization.name": 5,
+        "summary": 1,
+        "title": 10
+      },
+      "default_language": "none",
+      "language_override": "language",
+      "textIndexVersion": 3
+    },
+    {
+      "v": 2,
+      "key": {
+        "category": 1
+      },
+      "name": "idx_category"
+    },
+    {
+      "v": 2,
+      "key": {
+        "regions": 1
+      },
+      "name": "idx_regions"
+    },
+    {
+      "v": 2,
+      "key": {
+        "period_status": 1
+      },
+      "name": "idx_period_status"
+    },
+    {
+      "v": 2,
+      "key": {
+        "period_start": 1,
+        "period_end": 1
+      },
+      "name": "idx_period_range"
+    },
+    {
+      "v": 2,
+      "key": {
+        "publish_status": 1
+      },
+      "name": "idx_publish_status"
+    }
+  ],
+  "cases": [
+    {
+      "id": "Q01",
+      "kind": "정확명",
+      "query": "K-아이웨어 숏폼 영상 공모전을 찾아줘",
+      "target_ids": [
+        "6ab0f289e1c0ec5ee71dbc9c"
+      ],
+      "interpret_ms": 1791.9795409979997,
+      "intent": {
+        "semantic_query": "K-아이웨어 숏폼 영상 공모전",
+        "keywords": [
+          "K-아이웨어",
+          "숏폼",
+          "영상",
+          "공모전"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "deadline",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 1039.0380419994472,
+      "results": {
+        "keyword": [
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": true
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf92",
+            "title": "[BytePlus x AI-Kive] Seedance2.5 AI 시리즈",
+            "url": "https://www.campuspick.com/contest/view?id=36312",
+            "target": false
+          },
+          {
+            "id": "6aba2d19e1c0ec5ee739bf95",
+            "title": "양식 수산물 요리대회",
+            "url": "https://www.campuspick.com/contest/view?id=36302",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": true
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf92",
+            "title": "[BytePlus x AI-Kive] Seedance2.5 AI 시리즈",
+            "url": "https://www.campuspick.com/contest/view?id=36312",
+            "target": false
+          },
+          {
+            "id": "6ab39587e1c0ec5ee7282900",
+            "title": "블로그페이로 팔아볼래?👀 재미있게 쇼츠·릴스 만들고, 리워드 받자!",
+            "url": "https://www.campuspick.com/contest/view?id=36280",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": true
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf92",
+            "title": "[BytePlus x AI-Kive] Seedance2.5 AI 시리즈",
+            "url": "https://www.campuspick.com/contest/view?id=36312",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          },
+          {
+            "id": "6ab39587e1c0ec5ee7282900",
+            "title": "블로그페이로 팔아볼래?👀 재미있게 쇼츠·릴스 만들고, 리워드 받자!",
+            "url": "https://www.campuspick.com/contest/view?id=36280",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          45.28812499847845,
+          37.04749999815249,
+          37.2800000004645
+        ],
+        "vector": [
+          97.92712499984191,
+          90.85154099739157,
+          94.5640829995682
+        ],
+        "hybrid": [
+          127.0766250017914,
+          104.77870800241362,
+          103.78954100087867
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q02",
+      "kind": "정확명",
+      "query": "현대오토에버 신입 채용을 찾아줘",
+      "target_ids": [
+        "6abcd0f48a5b60b8c4ccde4b"
+      ],
+      "interpret_ms": 1497.3020840006939,
+      "intent": {
+        "semantic_query": "현대오토에버 신입 채용",
+        "keywords": [
+          "현대오토에버",
+          "신입",
+          "채용"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "job",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 549.1290840000147,
+      "results": {
+        "keyword": [
+          {
+            "id": "6abdd0718a5b60b8c4d06bae",
+            "title": "[신입] 인사팀 (인사지원) 정규직 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55164878&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bbc",
+            "title": "메타넷사스 2025 신입 인턴 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50085935?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4b",
+            "title": "2026년 4분기 현대오토에버 신입사원 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50079305?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": true
+          },
+          {
+            "id": "6abdd0728a5b60b8c4d06bb6",
+            "title": "[태극제약] 세종 물류팀 채용(신입/경력)",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55170907&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0738a5b60b8c4d06bba",
+            "title": "[해비치호텔앤드리조트 제주] 조리팀 신입/경력 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55158810&t_category=public_calendar",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4b",
+            "title": "2026년 4분기 현대오토에버 신입사원 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50079305?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": true
+          },
+          {
+            "id": "6abc7c958a5b60b8c4ccd858",
+            "title": "2026 대보그룹 신입사원 공개채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50011817?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bb0",
+            "title": "㈜한진 2027 신입사원 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55104316&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0728a5b60b8c4d06bb5",
+            "title": "자동화 설비 유지보수 엔지니어 신입·경력 채용 (전국)",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55163973&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abcd0f38a5b60b8c4ccde49",
+            "title": "2026년 하반기 대졸 신입사원 모집 공고",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50071653?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4b",
+            "title": "2026년 4분기 현대오토에버 신입사원 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50079305?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": true
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bb0",
+            "title": "㈜한진 2027 신입사원 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55104316&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bae",
+            "title": "[신입] 인사팀 (인사지원) 정규직 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55164878&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bb1",
+            "title": "각 부문 신입/경력 정규직 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55171082&t_category=public_calendar",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bbd",
+            "title": "㈜솔탑 2026년도 위성/항공/경영 분야 신입/경력 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50073512?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          89.57270799874095,
+          47.77112499868963,
+          49.86312500113854
+        ],
+        "vector": [
+          94.42541699900175,
+          89.64099999866448,
+          95.07149999990361
+        ],
+        "hybrid": [
+          103.20345899890526,
+          107.80187500131433,
+          121.65445899881888
+        ]
+      },
+      "stable": {
+        "keyword": false,
+        "vector": true,
+        "hybrid": false
+      }
+    },
+    {
+      "id": "Q03",
+      "kind": "상황",
+      "query": "태양광 발전량을 데이터로 예측하는 경진대회에 나가고 싶어",
+      "target_ids": [
+        "6aba2d18e1c0ec5ee739bf94"
+      ],
+      "interpret_ms": 1486.3522910018219,
+      "intent": {
+        "semantic_query": "태양광 발전량 예측 경진대회",
+        "keywords": [
+          "태양광",
+          "발전량",
+          "예측",
+          "경진대회"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 504.03670800005784,
+      "results": {
+        "keyword": [
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": true
+          },
+          {
+            "id": "6ab39588e1c0ec5ee7282901",
+            "title": "2027 전국 대학생 자작 미래자동차 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36279",
+            "target": false
+          },
+          {
+            "id": "6ab39588e1c0ec5ee7282902",
+            "title": "무안군 굿즈 디자인 경진대회(연장)",
+            "url": "https://www.campuspick.com/contest/view?id=36277",
+            "target": false
+          },
+          {
+            "id": "6ab24408e1c0ec5ee7248aa6",
+            "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+            "url": "https://www.campuspick.com/contest/view?id=36243",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": true
+          },
+          {
+            "id": "6abdcd138a5b60b8c4d06b60",
+            "title": "제1회 AMT AI 작곡대회 챌린지N새글",
+            "url": "https://www.all-con.co.kr/view/contest/543119?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": true
+          },
+          {
+            "id": "6ab39588e1c0ec5ee7282901",
+            "title": "2027 전국 대학생 자작 미래자동차 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36279",
+            "target": false
+          },
+          {
+            "id": "6ab24408e1c0ec5ee7248aa6",
+            "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+            "url": "https://www.campuspick.com/contest/view?id=36243",
+            "target": false
+          },
+          {
+            "id": "6ab39588e1c0ec5ee7282902",
+            "title": "무안군 굿즈 디자인 경진대회(연장)",
+            "url": "https://www.campuspick.com/contest/view?id=36277",
+            "target": false
+          },
+          {
+            "id": "6abdcd138a5b60b8c4d06b60",
+            "title": "제1회 AMT AI 작곡대회 챌린지N새글",
+            "url": "https://www.all-con.co.kr/view/contest/543119?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          35.35212499991758,
+          18.66537499881815,
+          12.329083001532126
+        ],
+        "vector": [
+          109.02329199961969,
+          100.68958299962105,
+          94.85724999831291
+        ],
+        "hybrid": [
+          106.44058300022152,
+          95.4747080031666,
+          113.41458400056581
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q04",
+      "kind": "상황",
+      "query": "실제로 운영되는 서비스의 앱을 직접 구현하고 배포해보는 해커톤을 찾고 있어",
+      "target_ids": [
+        "6abcd00d8a5b60b8c4ccddf3"
+      ],
+      "interpret_ms": 1521.798707999551,
+      "intent": {
+        "semantic_query": "실제로 운영되는 서비스의 앱을 직접 구현하고 배포해보는 해커톤",
+        "keywords": [
+          "앱",
+          "구현",
+          "배포",
+          "해커톤"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 608.1633329995384,
+      "results": {
+        "keyword": [
+          {
+            "id": "6abb7e878a5b60b8c4c94e85",
+            "title": "2026 SNU X Croche AI 앱 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36319",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf3",
+            "title": "2026 우연한식탁 MVP 개발 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36341",
+            "target": true
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": false
+          },
+          {
+            "id": "6ab39587e1c0ec5ee72828ff",
+            "title": "AI-EDU Next Class  전국예비교원 AI 융합 수업설계 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36285",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf3",
+            "title": "2026 우연한식탁 MVP 개발 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36341",
+            "target": true
+          },
+          {
+            "id": "6abb7e878a5b60b8c4c94e85",
+            "title": "2026 SNU X Croche AI 앱 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36319",
+            "target": false
+          },
+          {
+            "id": "6ab39587e1c0ec5ee72828ff",
+            "title": "AI-EDU Next Class  전국예비교원 AI 융합 수업설계 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36285",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          },
+          {
+            "id": "6abccfe68a5b60b8c4ccddea",
+            "title": "2026 전국 대학생 SW 창업아이디어톤N새글",
+            "url": "https://www.all-con.co.kr/view/contest/543112?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abb7e878a5b60b8c4c94e85",
+            "title": "2026 SNU X Croche AI 앱 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36319",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf3",
+            "title": "2026 우연한식탁 MVP 개발 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36341",
+            "target": true
+          },
+          {
+            "id": "6ab39587e1c0ec5ee72828ff",
+            "title": "AI-EDU Next Class  전국예비교원 AI 융합 수업설계 해커톤",
+            "url": "https://www.campuspick.com/contest/view?id=36285",
+            "target": false
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          30.25241700015613,
+          13.974082998174708,
+          16.533416997845052
+        ],
+        "vector": [
+          102.90891700060456,
+          94.02366600261303,
+          92.95887500047684
+        ],
+        "hybrid": [
+          93.48491699711303,
+          90.223708000849,
+          96.57741699993494
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q05",
+      "kind": "상황",
+      "query": "농촌에서 일손을 돕고 여행도 할 수 있는 청년 활동을 찾고 있어",
+      "target_ids": [
+        "6abdd0618a5b60b8c4d06ba8"
+      ],
+      "interpret_ms": 1419.557375000295,
+      "intent": {
+        "semantic_query": "농촌 일손 돕기 및 여행 청년 활동",
+        "keywords": [
+          "농촌",
+          "일손",
+          "여행",
+          "청년",
+          "활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": [
+          "청년"
+        ]
+      },
+      "skipped": "needs_clarification"
+    },
+    {
+      "id": "Q06",
+      "kind": "상황",
+      "query": "주식이나 금융상품을 잘 몰라서 기초 금융 지식을 배울 수 있는 교육을 찾고 있어",
+      "target_ids": [
+        "6abdd0618a5b60b8c4d06baa"
+      ],
+      "interpret_ms": 1644.9316660000477,
+      "intent": {
+        "semantic_query": "주식이나 금융상품을 잘 몰라서 기초 금융 지식을 배울 수 있는 교육을 찾고 있어",
+        "keywords": [
+          "기초 금융 지식",
+          "교육",
+          "주식",
+          "금융상품"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 474.2340830016474,
+      "results": {
+        "keyword": [
+          {
+            "id": "6abdd0618a5b60b8c4d06baa",
+            "title": "성동청소년문화의집 <MZ마음상담소> 금융경제교육 '금융 지식 빌드업 클래스' 참가자 모집",
+            "url": "https://www.allforyoung.com/posts/88262",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6abb7f1f8a5b60b8c4c94ec1",
+            "title": "<부산대 자율상권 청년 상권 소통 LAB> 청년연구팀 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36313",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36299",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abdd0618a5b60b8c4d06baa",
+            "title": "성동청소년문화의집 <MZ마음상담소> 금융경제교육 '금융 지식 빌드업 클래스' 참가자 모집",
+            "url": "https://www.allforyoung.com/posts/88262",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde34",
+            "title": "한국보건복지인재원 국제협력세미나(아카데미)",
+            "url": "https://www.allforyoung.com/posts/88248",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36299",
+            "target": false
+          },
+          {
+            "id": "6abcd0b28a5b60b8c4ccde37",
+            "title": "「2026 블록체인 진흥주간」 취업 컨설팅 참가자 모집 (~10.30)",
+            "url": "https://www.allforyoung.com/posts/88237",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abdd0618a5b60b8c4d06baa",
+            "title": "성동청소년문화의집 <MZ마음상담소> 금융경제교육 '금융 지식 빌드업 클래스' 참가자 모집",
+            "url": "https://www.allforyoung.com/posts/88262",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36299",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6abb7f1f8a5b60b8c4c94ec1",
+            "title": "<부산대 자율상권 청년 상권 소통 LAB> 청년연구팀 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36313",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          28.194665999762947,
+          15.537749997747596,
+          13.634999999339925
+        ],
+        "vector": [
+          97.48808299991651,
+          102.6938329996483,
+          90.93762499833247
+        ],
+        "hybrid": [
+          98.20287500042468,
+          93.74129099887796,
+          93.25370800070232
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q07",
+      "kind": "상황",
+      "query": "배움이 필요한 성인을 가르치는 자원교사 활동을 하고 싶어",
+      "target_ids": [
+        "6abb7f1e8a5b60b8c4c94ebe"
+      ],
+      "interpret_ms": 1542.4682500015479,
+      "intent": {
+        "semantic_query": "배움이 필요한 성인을 가르치는 자원교사 활동",
+        "keywords": [
+          "성인",
+          "자원교사",
+          "활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 496.1992500029737,
+      "results": {
+        "keyword": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebe",
+            "title": "✨푸른어머니학교 자원교사 모집✨",
+            "url": "https://www.campuspick.com/activity/view?id=36322",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36330",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36324",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd0",
+            "title": "[타라티피에스] 툴디 서포터즈 14기 모집(~26/10/11)",
+            "url": "https://www.campuspick.com/activity/view?id=36309",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebe",
+            "title": "✨푸른어머니학교 자원교사 모집✨",
+            "url": "https://www.campuspick.com/activity/view?id=36322",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd1",
+            "title": "품앗이공연예술축제 자원활동가",
+            "url": "https://www.campuspick.com/activity/view?id=36300",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36330",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36324",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebe",
+            "title": "✨푸른어머니학교 자원교사 모집✨",
+            "url": "https://www.campuspick.com/activity/view?id=36322",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36330",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36324",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd1",
+            "title": "품앗이공연예술축제 자원활동가",
+            "url": "https://www.campuspick.com/activity/view?id=36300",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          26.567958000669023,
+          18.666541000129655,
+          19.356832999619655
+        ],
+        "vector": [
+          92.83366699673934,
+          96.91083399957279,
+          95.37929200087092
+        ],
+        "hybrid": [
+          95.67216700088466,
+          94.01679100119509,
+          90.36262500012526
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q09",
+      "kind": "직무",
+      "query": "제주 호텔에서 조리 업무로 일할 수 있는 채용을 찾고 있어",
+      "target_ids": [
+        "6abdd0738a5b60b8c4d06bba"
+      ],
+      "interpret_ms": 1475.6250840000575,
+      "intent": {
+        "semantic_query": "제주 호텔 조리 채용",
+        "keywords": [
+          "제주",
+          "호텔",
+          "조리",
+          "채용"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "job",
+          "region": "JEJU",
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 523.3932080009254,
+      "results": {
+        "keyword": [],
+        "vector": [],
+        "hybrid": []
+      },
+      "local_ms": {
+        "keyword": [
+          69.28058400080772,
+          43.571249996603,
+          48.91870899882633
+        ],
+        "vector": [
+          92.03970799717354,
+          93.37929200046347,
+          99.98604199790861
+        ],
+        "hybrid": [
+          103.62333299781312,
+          106.64620800162083,
+          114.71541699938825
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q10",
+      "kind": "주제",
+      "query": "대학생이 물환경 문제를 정책이나 기술로 해결하는 공모전을 찾고 있어",
+      "target_ids": [
+        "6abb7e868a5b60b8c4c94e84",
+        "6abdcd138a5b60b8c4d06b5f"
+      ],
+      "interpret_ms": 5320.844207999471,
+      "intent": {
+        "semantic_query": "대학생이 물환경 문제를 정책이나 기술로 해결하는 공모전을 찾고 있어",
+        "keywords": [
+          "물환경",
+          "정책",
+          "기술",
+          "해결",
+          "공모전"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": "대학생",
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": [
+          "물환경 문제 해결"
+        ]
+      },
+      "skipped": "needs_clarification"
+    },
+    {
+      "id": "Q11",
+      "kind": "상황",
+      "query": "해외 어학연수를 하면서 유튜브 영상을 만드는 대학생 활동을 찾고 있어",
+      "target_ids": [
+        "6aba2db8e1c0ec5ee739bfd2"
+      ],
+      "interpret_ms": 1812.2138750004524,
+      "intent": {
+        "semantic_query": "해외 어학연수를 하면서 유튜브 영상을 만드는 대학생 활동",
+        "keywords": [
+          "해외 어학연수",
+          "유튜브 영상",
+          "대학생 활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": "대학생",
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": [
+          "해외 어학연수 병행",
+          "유튜브 영상 제작"
+        ]
+      },
+      "skipped": "needs_clarification"
+    },
+    {
+      "id": "Q12",
+      "kind": "상황",
+      "query": "UX/UI 실무를 경험할 수 있는 인턴 프로그램을 찾고 있어",
+      "target_ids": [
+        "6abcd0b18a5b60b8c4ccde35"
+      ],
+      "interpret_ms": 2256.4210839991574,
+      "intent": {
+        "semantic_query": "UX/UI 실무 경험 인턴 프로그램",
+        "keywords": [
+          "UX/UI",
+          "실무",
+          "인턴",
+          "프로그램"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "internship",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 494.4684580004832,
+      "results": {
+        "keyword": [],
+        "vector": [],
+        "hybrid": []
+      },
+      "local_ms": {
+        "keyword": [
+          9.11633299983805,
+          3.6074579984415323,
+          2.880291998735629
+        ],
+        "vector": [
+          101.94629200123018,
+          91.38358299969696,
+          95.08070800075075
+        ],
+        "hybrid": [
+          89.803667000524,
+          93.1563339981949,
+          92.29441600109567
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q13",
+      "kind": "정답없음",
+      "query": "양자컴퓨터 오류 정정을 연구하는 공모전을 찾고 있어",
+      "target_ids": [],
+      "interpret_ms": 1497.2851669990632,
+      "intent": {
+        "semantic_query": "양자컴퓨터 오류 정정 연구 공모전",
+        "keywords": [
+          "양자컴퓨터",
+          "오류 정정",
+          "연구",
+          "공모전"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 536.1329580009624,
+      "results": {
+        "keyword": [
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf2",
+            "title": "제28회 말 사진·AI 이미지 공모전 「찰나의 말, 영원한 이야기」",
+            "url": "https://www.campuspick.com/contest/view?id=36345",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6ab24408e1c0ec5ee7248aa6",
+            "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+            "url": "https://www.campuspick.com/contest/view?id=36243",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          },
+          {
+            "id": "6aba2d18e1c0ec5ee739bf94",
+            "title": "2026 POSTECH OIBC 빅데이터 경진대회",
+            "url": "https://www.campuspick.com/contest/view?id=36306",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36354",
+            "target": false
+          },
+          {
+            "id": "6abb7e888a5b60b8c4c94e86",
+            "title": "그림심어, 굿즈난다 굿즈 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36317",
+            "target": false
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "url": "https://www.campuspick.com/contest/view?id=36235",
+            "target": false
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "url": "https://www.campuspick.com/contest/view?id=36327",
+            "target": false
+          },
+          {
+            "id": "6ab24408e1c0ec5ee7248aa6",
+            "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+            "url": "https://www.campuspick.com/contest/view?id=36243",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          58.14304100204026,
+          38.53683400302543,
+          31.716249999590218
+        ],
+        "vector": [
+          110.45558299883851,
+          96.93958400021074,
+          98.91891700317501
+        ],
+        "hybrid": [
+          107.47850000188919,
+          122.75354200028232,
+          100.65516699978616
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q14",
+      "kind": "정답없음",
+      "query": "심해 잠수 자격증을 취득할 수 있는 교육 활동을 찾고 있어",
+      "target_ids": [],
+      "interpret_ms": 1512.647791998461,
+      "intent": {
+        "semantic_query": "심해 잠수 자격증 취득 교육 활동",
+        "keywords": [
+          "심해",
+          "잠수",
+          "자격증",
+          "교육",
+          "활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 471.5020419971552,
+      "results": {
+        "keyword": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36330",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36324",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd0",
+            "title": "[타라티피에스] 툴디 서포터즈 14기 모집(~26/10/11)",
+            "url": "https://www.campuspick.com/activity/view?id=36309",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde34",
+            "title": "한국보건복지인재원 국제협력세미나(아카데미)",
+            "url": "https://www.allforyoung.com/posts/88248",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36299",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfcf",
+            "title": "[문체부X아르떼] 청년예술인문캠프 참여자 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36310",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "url": "https://www.campuspick.com/activity/view?id=36321",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "url": "https://www.campuspick.com/activity/view?id=36318",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36330",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "url": "https://www.campuspick.com/activity/view?id=36299",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebe",
+            "title": "✨푸른어머니학교 자원교사 모집✨",
+            "url": "https://www.campuspick.com/activity/view?id=36322",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          57.29691699889372,
+          26.12595800019335,
+          28.144333999080118
+        ],
+        "vector": [
+          99.79141599978902,
+          87.45462500155554,
+          88.0241249979008
+        ],
+        "hybrid": [
+          102.51583399804076,
+          97.68879100010963,
+          98.18375000031665
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    },
+    {
+      "id": "Q08",
+      "kind": "상황",
+      "query": "자기소개서와 면접 준비에 도움받을 수 있는 취업 컨설팅을 찾고 있어",
+      "target_ids": [
+        "6abcd0b28a5b60b8c4ccde37"
+      ],
+      "interpret_ms": 1850.9818330021517,
+      "intent": {
+        "semantic_query": "자기소개서와 면접 준비에 도움받을 수 있는 취업 컨설팅을 찾고 있어",
+        "keywords": [
+          "자기소개서",
+          "면접",
+          "취업 컨설팅"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "job",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "embedding_ms": 455.6206250017567,
+      "results": {
+        "keyword": [],
+        "vector": [
+          {
+            "id": "6abdd0868a5b60b8c4d06bbd",
+            "title": "㈜솔탑 2026년도 위성/항공/경영 분야 신입/경력 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50073512?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bc0",
+            "title": "비상교육 인재 상시 영입",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50077035?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bbc",
+            "title": "메타넷사스 2025 신입 인턴 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50085935?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abc7c958a5b60b8c4ccd858",
+            "title": "2026 대보그룹 신입사원 공개채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50011817?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06baf",
+            "title": "[본사] 안전유리 수주/판촉 직무 신입 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=54970885&t_category=public_calendar",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abdd0868a5b60b8c4d06bbd",
+            "title": "㈜솔탑 2026년도 위성/항공/경영 분야 신입/경력 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50073512?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bc0",
+            "title": "비상교육 인재 상시 영입",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50077035?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0868a5b60b8c4d06bbc",
+            "title": "메타넷사스 2025 신입 인턴 채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50085935?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abc7c958a5b60b8c4ccd858",
+            "title": "2026 대보그룹 신입사원 공개채용",
+            "url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50011817?Oem_Code=C1&PageGbn=ST&sc=419",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06baf",
+            "title": "[본사] 안전유리 수주/판촉 직무 신입 채용",
+            "url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=54970885&t_category=public_calendar",
+            "target": false
+          }
+        ]
+      },
+      "local_ms": {
+        "keyword": [
+          9.25666599869146,
+          2.2574159993382636,
+          2.3832089973438997
+        ],
+        "vector": [
+          103.0293330004497,
+          89.65804199760896,
+          96.1678750027204
+        ],
+        "hybrid": [
+          91.92170899768826,
+          89.99916600077995,
+          95.40004199880059
+        ]
+      },
+      "stable": {
+        "keyword": true,
+        "vector": true,
+        "hybrid": true
+      }
+    }
+  ],
+  "predeclared_cases": [
+    {
+      "id": "Q01",
+      "kind": "정확명",
+      "query": "K-아이웨어 숏폼 영상 공모전을 찾아줘",
+      "target_ids": [
+        "6ab0f289e1c0ec5ee71dbc9c"
+      ]
+    },
+    {
+      "id": "Q02",
+      "kind": "정확명",
+      "query": "현대오토에버 신입 채용을 찾아줘",
+      "target_ids": [
+        "6abcd0f48a5b60b8c4ccde4b"
+      ]
+    },
+    {
+      "id": "Q03",
+      "kind": "상황",
+      "query": "태양광 발전량을 데이터로 예측하는 경진대회에 나가고 싶어",
+      "target_ids": [
+        "6aba2d18e1c0ec5ee739bf94"
+      ]
+    },
+    {
+      "id": "Q04",
+      "kind": "상황",
+      "query": "실제로 운영되는 서비스의 앱을 직접 구현하고 배포해보는 해커톤을 찾고 있어",
+      "target_ids": [
+        "6abcd00d8a5b60b8c4ccddf3"
+      ]
+    },
+    {
+      "id": "Q05",
+      "kind": "상황",
+      "query": "농촌에서 일손을 돕고 여행도 할 수 있는 청년 활동을 찾고 있어",
+      "target_ids": [
+        "6abdd0618a5b60b8c4d06ba8"
+      ]
+    },
+    {
+      "id": "Q06",
+      "kind": "상황",
+      "query": "주식이나 금융상품을 잘 몰라서 기초 금융 지식을 배울 수 있는 교육을 찾고 있어",
+      "target_ids": [
+        "6abdd0618a5b60b8c4d06baa"
+      ]
+    },
+    {
+      "id": "Q07",
+      "kind": "상황",
+      "query": "배움이 필요한 성인을 가르치는 자원교사 활동을 하고 싶어",
+      "target_ids": [
+        "6abb7f1e8a5b60b8c4c94ebe"
+      ]
+    },
+    {
+      "id": "Q08",
+      "kind": "상황",
+      "query": "자기소개서와 면접 준비에 도움받을 수 있는 취업 컨설팅을 찾고 있어",
+      "target_ids": [
+        "6abcd0b28a5b60b8c4ccde37"
+      ]
+    },
+    {
+      "id": "Q09",
+      "kind": "직무",
+      "query": "제주 호텔에서 조리 업무로 일할 수 있는 채용을 찾고 있어",
+      "target_ids": [
+        "6abdd0738a5b60b8c4d06bba"
+      ]
+    },
+    {
+      "id": "Q10",
+      "kind": "주제",
+      "query": "대학생이 물환경 문제를 정책이나 기술로 해결하는 공모전을 찾고 있어",
+      "target_ids": [
+        "6abb7e868a5b60b8c4c94e84",
+        "6abdcd138a5b60b8c4d06b5f"
+      ]
+    },
+    {
+      "id": "Q11",
+      "kind": "상황",
+      "query": "해외 어학연수를 하면서 유튜브 영상을 만드는 대학생 활동을 찾고 있어",
+      "target_ids": [
+        "6aba2db8e1c0ec5ee739bfd2"
+      ]
+    },
+    {
+      "id": "Q12",
+      "kind": "상황",
+      "query": "UX/UI 실무를 경험할 수 있는 인턴 프로그램을 찾고 있어",
+      "target_ids": [
+        "6abcd0b18a5b60b8c4ccde35"
+      ]
+    },
+    {
+      "id": "Q13",
+      "kind": "정답없음",
+      "query": "양자컴퓨터 오류 정정을 연구하는 공모전을 찾고 있어",
+      "target_ids": []
+    },
+    {
+      "id": "Q14",
+      "kind": "정답없음",
+      "query": "심해 잠수 자격증을 취득할 수 있는 교육 활동을 찾고 있어",
+      "target_ids": []
+    }
+  ],
+  "failed_attempts": [
+    {
+      "id": "Q08",
+      "kind": "상황",
+      "query": "자기소개서와 면접 준비에 도움받을 수 있는 취업 컨설팅을 찾고 있어",
+      "target_ids": [
+        "6abcd0b28a5b60b8c4ccde37"
+      ],
+      "error": "AIProviderError: Google AI HTTP 429 요청에 실패했습니다."
+    }
+  ],
+  "diagnostics": [
+    {
+      "id": "Q05",
+      "change": "확인 질문만 무시하고 오프라인 검색 강제 실행",
+      "intent": {
+        "semantic_query": "농촌 일손 돕기 및 여행 청년 활동",
+        "keywords": [
+          "농촌",
+          "일손",
+          "여행",
+          "청년",
+          "활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "target": false
+          },
+          {
+            "id": "6abc7c718a5b60b8c4ccd843",
+            "title": "[용인청년LAB] 2026년 10월 청년 프로그램 참여자 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1f8a5b60b8c4c94ec1",
+            "title": "<부산대 자율상권 청년 상권 소통 LAB> 청년연구팀 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd0",
+            "title": "[타라티피에스] 툴디 서포터즈 14기 모집(~26/10/11)",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abdd0618a5b60b8c4d06ba8",
+            "title": "[농림부/농어촌공사] 봉사도 여행도! 곡성 2박3일 농촌일손여행 청년 모집",
+            "target": true
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfcf",
+            "title": "[문체부X아르떼] 청년예술인문캠프 참여자 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba6",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+            "target": false
+          },
+          {
+            "id": "6abdd0628a5b60b8c4d06bac",
+            "title": "「2026년 진천상공회의소 미래내일 일경험사업」 청년인턴 7기 모집 공고",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abdd0618a5b60b8c4d06ba8",
+            "title": "[농림부/농어촌공사] 봉사도 여행도! 곡성 2박3일 농촌일손여행 청년 모집",
+            "target": true
+          },
+          {
+            "id": "6abc7c718a5b60b8c4ccd843",
+            "title": "[용인청년LAB] 2026년 10월 청년 프로그램 참여자 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebc",
+            "title": "2026년 용산특강 제39강 일일 서포터즈 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          },
+          {
+            "id": "6abb7f1f8a5b60b8c4c94ec1",
+            "title": "<부산대 자율상권 청년 상권 소통 LAB> 청년연구팀 모집",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "Q09",
+      "change": "region 필터만 해제(지역 자격 검증 아님)",
+      "intent": {
+        "semantic_query": "제주 호텔 조리 채용",
+        "keywords": [
+          "제주",
+          "호텔",
+          "조리",
+          "채용"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "job",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6abdd0738a5b60b8c4d06bb8",
+            "title": "[GS그룹] 파르나스 호텔 제주 부문별 신입/경력사원 채용",
+            "target": false
+          },
+          {
+            "id": "6abdd0738a5b60b8c4d06bba",
+            "title": "[해비치호텔앤드리조트 제주] 조리팀 신입/경력 채용",
+            "target": true
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bad",
+            "title": "[신세계센트럴] F&B 전문직(서비스/조리) 채용 (서울/부산)",
+            "target": false
+          },
+          {
+            "id": "6abc7c968a5b60b8c4ccd859",
+            "title": "2026년도 하반기 신규직원 채용",
+            "target": false
+          },
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4c",
+            "title": "[그랜드 하얏트 서울] 호텔 부문별 신입 및 경력 모집",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abdd0738a5b60b8c4d06bba",
+            "title": "[해비치호텔앤드리조트 제주] 조리팀 신입/경력 채용",
+            "target": true
+          },
+          {
+            "id": "6abdd0738a5b60b8c4d06bb8",
+            "title": "[GS그룹] 파르나스 호텔 제주 부문별 신입/경력사원 채용",
+            "target": false
+          },
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4c",
+            "title": "[그랜드 하얏트 서울] 호텔 부문별 신입 및 경력 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0728a5b60b8c4d06bb3",
+            "title": "[고메드갤러리아] 신입 영양사/조리사 공개 채용",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bad",
+            "title": "[신세계센트럴] F&B 전문직(서비스/조리) 채용 (서울/부산)",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abdd0738a5b60b8c4d06bb8",
+            "title": "[GS그룹] 파르나스 호텔 제주 부문별 신입/경력사원 채용",
+            "target": false
+          },
+          {
+            "id": "6abdd0738a5b60b8c4d06bba",
+            "title": "[해비치호텔앤드리조트 제주] 조리팀 신입/경력 채용",
+            "target": true
+          },
+          {
+            "id": "6abcd0f48a5b60b8c4ccde4c",
+            "title": "[그랜드 하얏트 서울] 호텔 부문별 신입 및 경력 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0718a5b60b8c4d06bad",
+            "title": "[신세계센트럴] F&B 전문직(서비스/조리) 채용 (서울/부산)",
+            "target": false
+          },
+          {
+            "id": "6abdd0728a5b60b8c4d06bb2",
+            "title": "[GS리테일 자회사]후레쉬서브 생산관리 채용",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "Q10",
+      "change": "확인 질문만 무시하고 오프라인 검색 강제 실행",
+      "intent": {
+        "semantic_query": "대학생이 물환경 문제를 정책이나 기술로 해결하는 공모전을 찾고 있어",
+        "keywords": [
+          "물환경",
+          "정책",
+          "기술",
+          "해결",
+          "공모전"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": "대학생",
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "target": true
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "target": false
+          },
+          {
+            "id": "6abdcd138a5b60b8c4d06b5f",
+            "title": "기후에너지환경부 제13회 대학생 물환경 정책·기술 공모전 참가자 모집N새글",
+            "target": true
+          },
+          {
+            "id": "6ab24408e1c0ec5ee7248aa6",
+            "title": "[방송미디어통신위원회] 생성형 AI 위험성 찾기 이벤트 시즌3",
+            "target": false
+          },
+          {
+            "id": "6ab39587e1c0ec5ee72828ff",
+            "title": "AI-EDU Next Class  전국예비교원 AI 융합 수업설계 해커톤",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "target": true
+          },
+          {
+            "id": "6abdcd138a5b60b8c4d06b5f",
+            "title": "기후에너지환경부 제13회 대학생 물환경 정책·기술 공모전 참가자 모집N새글",
+            "target": true
+          },
+          {
+            "id": "6ab39588e1c0ec5ee7282901",
+            "title": "2027 전국 대학생 자작 미래자동차 경진대회",
+            "target": false
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "target": false
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9d",
+            "title": "WFK 해외봉사단 커리어개발 우수사례 공모전",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자",
+            "target": true
+          },
+          {
+            "id": "6abdcd138a5b60b8c4d06b5f",
+            "title": "기후에너지환경부 제13회 대학생 물환경 정책·기술 공모전 참가자 모집N새글",
+            "target": true
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "title": "5극3특 AI 미래영상 공모전",
+            "target": false
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9c",
+            "title": "K-아이웨어 숏폼 영상 공모전",
+            "target": false
+          },
+          {
+            "id": "6ab0f289e1c0ec5ee71dbc9d",
+            "title": "WFK 해외봉사단 커리어개발 우수사례 공모전",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "Q11",
+      "change": "확인 질문만 무시하고 오프라인 검색 강제 실행",
+      "intent": {
+        "semantic_query": "해외 어학연수를 하면서 유튜브 영상을 만드는 대학생 활동",
+        "keywords": [
+          "해외 어학연수",
+          "유튜브 영상",
+          "대학생 활동"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": "대학생",
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "target": true
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd0",
+            "title": "[타라티피에스] 툴디 서포터즈 14기 모집(~26/10/11)",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)  대학생 대외활동 공모전 채용 사이트 링커리어 https:/",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba6",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba6",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfcf",
+            "title": "[문체부X아르떼] 청년예술인문캠프 참여자 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6aba2db8e1c0ec5ee739bfd2",
+            "title": "[EF Korea] 2026 EF 어학연수 대학생 유튜브 크리에이터 모집",
+            "target": true
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba6",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebd",
+            "title": "아트부산 DEFINE SEOUL 글로벌 SNS 운영 서포터즈 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)  대학생 대외활동 공모전 채용 사이트 링커리어 https:/",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "Q12",
+      "change": "category를 activity로 교정",
+      "intent": {
+        "semantic_query": "UX/UI 실무 경험 인턴 프로그램",
+        "keywords": [
+          "UX/UI",
+          "실무",
+          "인턴",
+          "프로그램"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6abcd0b18a5b60b8c4ccde35",
+            "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          },
+          {
+            "id": "6abc7c718a5b60b8c4ccd843",
+            "title": "[용인청년LAB] 2026년 10월 청년 프로그램 참여자 모집",
+            "target": false
+          },
+          {
+            "id": "6aba2db9e1c0ec5ee739bfd4",
+            "title": "조선일보 주최 2026 아트조선포커스 ACF ART CREW 모집",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abcd0b18a5b60b8c4ccde35",
+            "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+            "target": true
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba6",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 국취연계형 참여자 모집 (인천관광공사, 인천도시공사 외 4개)  대학생 대외활동 공모전 채",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)  대학생 대외활동 공모전 채용 사이트 링커리어 https:/",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abcd0b18a5b60b8c4ccde35",
+            "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          },
+          {
+            "id": "6aba2db9e1c0ec5ee739bfd4",
+            "title": "조선일보 주최 2026 아트조선포커스 ACF ART CREW 모집",
+            "target": false
+          },
+          {
+            "id": "6aba2db8e1c0ec5ee739bfcf",
+            "title": "[문체부X아르떼] 청년예술인문캠프 참여자 모집",
+            "target": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "Q08",
+      "change": "category를 activity로 교정",
+      "intent": {
+        "semantic_query": "자기소개서와 면접 준비에 도움받을 수 있는 취업 컨설팅을 찾고 있어",
+        "keywords": [
+          "자기소개서",
+          "면접",
+          "취업 컨설팅"
+        ],
+        "mode": "recommend",
+        "filters": {
+          "category": "activity",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "date_expression": "none",
+        "date_type": "available",
+        "reference_indices": [],
+        "use_previous_results": false,
+        "profile": {
+          "age": null,
+          "region": null,
+          "education": null,
+          "employment": null,
+          "income": null
+        },
+        "require_eligible": false,
+        "sort": "relevance",
+        "unresolved_conditions": []
+      },
+      "results": {
+        "keyword": [
+          {
+            "id": "6abcd0b28a5b60b8c4ccde37",
+            "title": "「2026 블록체인 진흥주간」 취업 컨설팅 참가자 모집 (~10.30)",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde34",
+            "title": "한국보건복지인재원 국제협력세미나(아카데미)",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde35",
+            "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+            "target": false
+          }
+        ],
+        "vector": [
+          {
+            "id": "6abcd0b28a5b60b8c4ccde37",
+            "title": "「2026 블록체인 진흥주간」 취업 컨설팅 참가자 모집 (~10.30)",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba9",
+            "title": "Non-Moon Writing (논문작성)연구소 참가자 모집",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)  대학생 대외활동 공모전 채용 사이트 링커리어 https:/",
+            "target": false
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ebf",
+            "title": "[대한민국청소년의회] 교육운영국 청소년 심리학자 멘토 (자원봉사형 인턴)",
+            "target": false
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "6abcd0b28a5b60b8c4ccde37",
+            "title": "「2026 블록체인 진흥주간」 취업 컨설팅 참가자 모집 (~10.30)",
+            "target": true
+          },
+          {
+            "id": "6abb7f1e8a5b60b8c4c94ec0",
+            "title": "부트캠프 지원해서 지원금 받고 심리 회복도 할 사람 여기 모여라~!",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde35",
+            "title": "[미래내일일경험] 12주 실무 경험하고 지원금 받는 경영사무& UX/UI 인턴",
+            "target": false
+          },
+          {
+            "id": "6abcd0b18a5b60b8c4ccde34",
+            "title": "한국보건복지인재원 국제협력세미나(아카데미)",
+            "target": false
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba9",
+            "title": "Non-Moon Writing (논문작성)연구소 참가자 모집",
+            "target": false
+          }
+        ]
+      }
+    }
+  ]
+}

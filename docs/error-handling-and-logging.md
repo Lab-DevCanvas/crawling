@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.4 · 최종 갱신: 2026-09-20
+> 버전: 1.5 · 최종 갱신: 2026-10-01
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다.
@@ -242,3 +242,7 @@ def configure_logging(settings: Settings) -> None:
 세 핸들러 모두 §2-1의 RFC 9457 Problem Details 포맷으로 응답한다(`Content-Type:
 application/problem+json`) — 상태코드/코드/detail만 다르고 바디 모양은 동일하다. 어떤 예외가 어떤
 상태코드로 나가는지는 [`exceptions.md`](./exceptions.md) §2 표에 있다.
+
+## AI 검색 로그
+
+AI 검색은 요청 식별자·처리 결과·소요 시간만 기록하고 사용자 질문과 공고 원문은 기록하지 않는다. API 로깅 설정은 로컬에서도 `pymongo` 로거를 WARNING으로 제한해 드라이버의 쿼리·응답 디버그 로그를 억제한다. 검색 저장소의 실패 로그에는 검색어와 예외 본문 대신 예외 유형만 남긴다.

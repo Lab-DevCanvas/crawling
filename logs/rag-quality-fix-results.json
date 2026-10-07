@@ -1,0 +1,723 @@
+[
+  {
+    "id": "Q02",
+    "message": "데이터 분석 공모전을 추천해줘",
+    "http": 200,
+    "response": {
+      "request_id": "8da27fbf-12f0-49e0-8817-fe4eb93bfd26",
+      "as_of": "2026-10-07T14:59:27.634315+09:00",
+      "status": "ok",
+      "answer": "2026 데이터+AI 혁신챌린지 '데이터안심구역 경진대회'는 데이터안심구역 내 미개방데이터를 활용하여 창의적인 아이디어를 발굴하고 데이터 분석 역량을 발휘할 수 있는 기회를 제공합니다.\n2026 DATA·AI 분석 경진대회는 총 상금 1,300만원이 걸려 있으며 11개 팀을 선발합니다.\n2026년 제천시 AI 활용 데이터 분석 아이디어 공모전은 충청북도 제천시에서 주최하며 대상 제한 없이 참여 가능합니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "contest",
+        "region": null,
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [
+        {
+          "detail_id": "6a9791909c27c55a40a68bfb",
+          "title": "2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-09-01",
+          "period_end": "2026-10-22",
+          "source_url": "https://www.campuspick.com/contest/view?id=35921",
+          "recommendation_reason": "미개방 데이터를 활용한 실전 데이터 분석 및 아이디어 기획 경험을 쌓고, 총 상금 2,750만원과 장관상 등 우수 수상 이력을 통해 취업 경쟁력을 높이고 싶은 분에게 추천합니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6a9791909c27c55a40a68bfb:source"
+          ]
+        },
+        {
+          "detail_id": "6a8ed6c32707da0ea078bc54",
+          "title": "2026 DATA·AI 분석 경진대회",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-08-11",
+          "period_end": "2026-11-25",
+          "source_url": "https://www.all-con.co.kr/hit/contest/4435?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "recommendation_reason": "총 상금 1,300만원이 걸려 있으며 11개 팀을 선발하는 데이터·AI 분석 경진대회에 관심 있는 분에게 추천합니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6a8ed6c32707da0ea078bc54:source"
+          ]
+        },
+        {
+          "detail_id": "6abb29e78a5b60b8c4c93eec",
+          "title": "2026년 제천시 AI 활용 데이터 분석 아이디어 공모전",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-09-28",
+          "period_end": "2026-11-01",
+          "source_url": "https://linkareer.com/activity/353386",
+          "recommendation_reason": "충청북도 제천시에서 주최하는 AI 활용 데이터 분석 아이디어 공모전으로, 대상 제한 없이 참여 가능하며 상장이 수여됩니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abb29e78a5b60b8c4c93eec:source"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "text": "2026 데이터+AI 혁신챌린지 '데이터안심구역 경진대회'는 데이터안심구역 내 미개방데이터를 활용하여 창의적인 아이디어를 발굴하고 데이터 분석 역량을 발휘할 수 있는 기회를 제공합니다.",
+          "citation_ids": [
+            "6a9791909c27c55a40a68bfb:source"
+          ]
+        },
+        {
+          "text": "2026 DATA·AI 분석 경진대회는 총 상금 1,300만원이 걸려 있으며 11개 팀을 선발합니다.",
+          "citation_ids": [
+            "6a8ed6c32707da0ea078bc54:source"
+          ]
+        },
+        {
+          "text": "2026년 제천시 AI 활용 데이터 분석 아이디어 공모전은 충청북도 제천시에서 주최하며 대상 제한 없이 참여 가능합니다.",
+          "citation_ids": [
+            "6abb29e78a5b60b8c4c93eec:source"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "6a9791909c27c55a40a68bfb:fields",
+          "opportunity_id": "6a9791909c27c55a40a68bfb",
+          "source_url": "https://www.campuspick.com/contest/view?id=35921",
+          "original_quote": "{\"title\": \"2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집\", \"organization\": null, \"summary\": \"안녕하세요.\\n과학기술정보통신부가 주최하고 한국데이터산업진흥원이 주관하는 '2026 데이터+AI 혁신챌린지: 데이터안심구역 경진대회'를 안내드립니다.\\n이번 경진대회는 데이터안심구역 내 미개방데이터를 활용하여 창의적인 아이디어를 발굴하고 데이터 분석 역량을 발휘할 수 있는 기회입니다. \\n데이터 분석 및 활용에 관심 있는 분들의 많은 참여 바랍니다.\\n\\n\\n[대회 개요]\\n대회명: 2026 데이터+AI 혁신챌린지 데이터안심구역 경진대회\\n대회 주제: 데이터안심구역 내 미개방데이터를 분석·활용한 아이디어 발굴 경진대회\\n참가 대상: 데이터 분석 및 활용에 관심있는 누구나\\n※ 개인 또는 5인 이내의 참가자로 구성된 팀\\n\\n\\n[이런 분께 추천합니다]\\n미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분\\n총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분\\n채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분\\n\\n\\n[대회 일정]\\n참가 신청 및 아이디어 제안서 제출: 9.1(화) ~ 10.22(목), 18:00\\n예선(서면 및 기술평가): 10.28(수) ~ 10.29(목)\\n본선(발표평가): 11.18(수) ~ 11.19(목)\\n결과 발표: 11.25(수)\\n시상식 및 성과발표회: 12월 중\\n※ 상기 일정은 대회 상황에 따라 변경될 수 있습니다.\\n\\n[시상 내역 및 참가 혜택]\\n총 상금 2,750만원 (총 20점 시상)\\n대상 (1점): 부총리 겸 과학기술정보통신부장관상 / 상금 300만원\\n최우수상 (9점): 주관 및 참여기관장상 / 상금 각 200만원\\n우수상 (5점): 후원기관장상, 후원기업대표이사상 / 상금 각 100만원\\n특별상 (5점): 주관기관장상 / 30만원 상당 상품 (2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상)\\n\\n* 수상자 채용 특전 (우수상 이상)\\nNICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제\\n\\n[신청 및 접수 방법]\\n접수 방법: 데이터안심구역 경진대회 홈페이지를 통한 온라인 접수\\n접수처: https://dsz.kdata.or.kr/contest/introduce/main.do\\n모집 기간: 2026년 9월 1일(화) ~ 10월 22일(목) 18:00\\n\\n[대회 문의]\\n데이터안심구역 경진대회 운영사무국\\n전화번호: 02-752-8078\\n이메일: dszcontest2026@gmail.com\\n카카오톡 플러스친구: @2026_dszcontest\\n\\n\\n여러분들의 많은 관심과 참여를 기다립니다!\\n감사합니다.\", \"benefits\": null, \"period_start\": \"2026-09-01\", \"period_end\": \"2026-10-22\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "75044525d80c6a5a16bc29178746ccea5e5dde10c81669c632a067f296d14606:",
+          "verified_at": "2026-10-07T14:59:35.485937+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6a9791909c27c55a40a68bfb:source",
+          "opportunity_id": "6a9791909c27c55a40a68bfb",
+          "source_url": "https://www.campuspick.com/contest/view?id=35921",
+          "original_quote": "title: 2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집\norganization: 과학기술정보통신부\ndetail_text: 안녕하세요. 과학기술정보통신부가 주최하고 한국데이터산업진흥원이 주관하는 '2026 데이터+AI 혁신챌린지: 데이터안심구역 경진대회'를 안내드립니다. 이번 경진대회는 데이터안심구역 내 미개방데이터를 활용하여 창의적인 아이디어를 발굴하고 데이터 분석 역량을 발휘할 수 있는 기회입니다. 데이터 분석 및 활용에 관심 있는 분들의 많은 참여 바랍니다. [대회 개요] 대회명: 2026 데이터+AI 혁신챌린지 데이터안심구역 경진대회 대회 주제: 데이터안심구역 내 미개방데이터를 분석·활용한 아이디어 발굴 경진대회 참가 대상: 데이터 분석 및 활용에 관심있는 누구나 ※ 개인 또는 5인 이내의 참가자로 구성된 팀 [이런 분께 추천합니다] 미개방 데이터를 활용해 실전 데이터 분석 및 아이디어를 기획해보고 싶은 분 총 상금 2,750만 원 및 장관상 등 우수 수상 이력을 쌓고 싶은 분 채용 특전을 통해 관련 분야 취업 경쟁력을 높이고 싶은 분 [대회 일정] 참가 신청 및 아이디어 제안서 제출: 9.1(화) ~ 10.22(목), 18:00 예선(서면 및 기술평가): 10.28(수) ~ 10.29(목) 본선(발표평가): 11.18(수) ~ 11.19(목) 결과 발표: 11.25(수) 시상식 및 성과발표회: 12월 중 ※ 상기 일정은 대회 상황에 따라 변경될 수 있습니다. [시상 내역 및 참가 혜택] 총 상금 2,750만원 (총 20점 시상) 대상 (1점): 부총리 겸 과학기술정보통신부장관상 / 상금 300만원 최우수상 (9점): 주관 및 참여기관장상 / 상금 각 200만원 우수상 (5점): 후원기관장상, 후원기업대표이사상 / 상금 각 100만원 특별상 (5점): 주관기관장상 / 30만원 상당 상품 (2008년 1월 1일 이후 출생 인원으로 구성된 참가팀 대상) * 수상자 채용 특전 (우수상 이상) NICE지니데이터(주) 27년도 신입사원 채용 시 서류전형 면제 [신청 및 접수 방법] 접수 방법: 데이터안심구역 경진대회 홈페이지를 통한 온라인 접수 접수처: https://dsz.kdata.or.kr/contest/introduce/main.do 모집 기간: 2026년 9월 1일(화) ~ 10월 22일(목) 18:00 [대회 문의] 데이터안심구역 경진대회 운영사무국 전화번호: 02-752-8078 이메일: dszcontest2026@gmail.com 카카오톡 플러스친구: @2026_dszcontest 여러분들의 많은 관심과 참여를 기다립니다! 감사합니다.\nprize_top: 3000000\nprize_total: 3",
+          "source_version": "75044525d80c6a5a16bc29178746ccea5e5dde10c81669c632a067f296d14606:",
+          "verified_at": "2026-10-07T14:59:35.485937+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6a8ed6c32707da0ea078bc54:fields",
+          "opportunity_id": "6a8ed6c32707da0ea078bc54",
+          "source_url": "https://www.all-con.co.kr/hit/contest/4435?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "original_quote": "{\"title\": \"2026 DATA·AI 분석 경진대회\", \"organization\": null, \"summary\": \"총 상금 1,300만원(11개 팀 선발)\", \"benefits\": null, \"period_start\": \"2026-08-11\", \"period_end\": \"2026-11-25\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "66cb48cb1a4c01ded67fa7f86448fc8fceb6c24729777eecd7de48530bca6f77:sha256:ea89454e9e4165678dc74c219926eac48ef8d11acde02a6601794c64c48bad95",
+          "verified_at": "2026-10-07T14:59:35.494496+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6a8ed6c32707da0ea078bc54:source",
+          "opportunity_id": "6a8ed6c32707da0ea078bc54",
+          "source_url": "https://www.all-con.co.kr/hit/contest/4435?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "original_quote": "title: 2026 DATA·AI 분석 경진대회\ncategory: 과학·공학·학술제한없음\nstatus: 접수중D-49\nhost: 과학기술정보통신부, 국가과학기술연구회, 국회도서관, 대전광역시, 해양경찰청, 한국수자원공사, 대전중구청\norganizer: KISTI\nsponsor: 한국콘텐츠학회\ntarget: 제한없음\naward: 총 상금 1,300만원(11개 팀 선발)\nextra_fields: cate: 과학·공학·학술",
+          "source_version": "66cb48cb1a4c01ded67fa7f86448fc8fceb6c24729777eecd7de48530bca6f77:sha256:ea89454e9e4165678dc74c219926eac48ef8d11acde02a6601794c64c48bad95",
+          "verified_at": "2026-10-07T14:59:35.494496+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6abb29e78a5b60b8c4c93eec:fields",
+          "opportunity_id": "6abb29e78a5b60b8c4c93eec",
+          "source_url": "https://linkareer.com/activity/353386",
+          "original_quote": "{\"title\": \"2026년 제천시 AI 활용 데이터 분석 아이디어 공모전\", \"organization\": null, \"summary\": \"충청북도 제천시\", \"benefits\": null, \"period_start\": \"2026-09-28\", \"period_end\": \"2026-11-01\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "64c39cdddbff294861741bcfb04dc73753acea650f6ca0d359d6599ff84fa604:sha256:a9ac7565ab63d0a142f21edef976b619b08d7ff702682daaeec1d7637478ac26",
+          "verified_at": "2026-10-07T14:59:35.499854+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abb29e78a5b60b8c4c93eec:source",
+          "opportunity_id": "6abb29e78a5b60b8c4c93eec",
+          "source_url": "https://linkareer.com/activity/353386",
+          "original_quote": "title: 2026년 제천시 AI 활용 데이터 분석 아이디어 공모전\norganization: 충청북도 제천시\ncategories: 기획/아이디어\ntargets: 대상 제한 없음\nbenefits: 상장 수여\nrecruit_scale: 0\nmanager_name: 링커리어",
+          "source_version": "64c39cdddbff294861741bcfb04dc73753acea650f6ca0d359d6599ff84fa604:sha256:a9ac7565ab63d0a142f21edef976b619b08d7ff702682daaeec1d7637478ac26",
+          "verified_at": "2026-10-07T14:59:35.499854+09:00",
+          "kind": "source_text"
+        }
+      ],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 18.03
+  },
+  {
+    "id": "Q06",
+    "message": "앱 개발 공모전을 추천해줘",
+    "http": 200,
+    "response": {
+      "request_id": "21e6f23b-aa98-4635-81cb-8fb41c8635fe",
+      "as_of": "2026-10-07T14:59:58.463059+09:00",
+      "status": "ok",
+      "answer": "2026 SNU X Croche AI 앱 해커톤은 서울대학교 창업지원단과 하이어에이아이가 공동 주최하며, 총상금 1,000만 원과 입상팀 후속 홍보 기회를 제공합니다.\n2026 우연한식탁 MVP 개발 해커톤은 실제 소셜다이닝 서비스의 운영 문제를 해결하는 앱을 구현하는 실전형 해커톤으로, 수상자에게는 상장 및 완주 인증서와 함께 우연한 식탁 CTO 합류 기회를 제공합니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "contest",
+        "region": null,
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [
+        {
+          "detail_id": "6abb7e878a5b60b8c4c94e85",
+          "title": "2026 SNU X Croche AI 앱 해커톤",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-09-09",
+          "period_end": "2026-10-10",
+          "source_url": "https://www.campuspick.com/contest/view?id=36319",
+          "recommendation_reason": "이 공모전은 AI 앱 개발에 관심 있는 대학생 및 대학원생에게 Croche SDK와 기술 지원을 활용하여 아이디어를 실제 앱으로 구현하고, 총상금 1,000만 원과 후속 홍보 기회를 얻을 수 있는 좋은 기회입니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abb7e878a5b60b8c4c94e85:fields",
+            "6abb7e878a5b60b8c4c94e85:source"
+          ]
+        },
+        {
+          "detail_id": "6abcd00d8a5b60b8c4ccddf3",
+          "title": "2026 우연한식탁 MVP 개발 해커톤",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-09-30",
+          "period_end": "2026-10-13",
+          "source_url": "https://www.campuspick.com/contest/view?id=36341",
+          "recommendation_reason": "이 해커톤은 실제 서비스의 문제를 해결하며 제품을 만들고 싶은 분들에게 적합하며, 수상자에게는 CTO 합류 기회까지 제공하여 창업이나 사이드 프로젝트를 시작하려는 분들에게 좋은 경험이 될 것입니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abcd00d8a5b60b8c4ccddf3:fields",
+            "6abcd00d8a5b60b8c4ccddf3:source"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "text": "2026 SNU X Croche AI 앱 해커톤은 서울대학교 창업지원단과 하이어에이아이가 공동 주최하며, 총상금 1,000만 원과 입상팀 후속 홍보 기회를 제공합니다.",
+          "citation_ids": [
+            "6abb7e878a5b60b8c4c94e85:fields",
+            "6abb7e878a5b60b8c4c94e85:source"
+          ]
+        },
+        {
+          "text": "2026 우연한식탁 MVP 개발 해커톤은 실제 소셜다이닝 서비스의 운영 문제를 해결하는 앱을 구현하는 실전형 해커톤으로, 수상자에게는 상장 및 완주 인증서와 함께 우연한 식탁 CTO 합류 기회를 제공합니다.",
+          "citation_ids": [
+            "6abcd00d8a5b60b8c4ccddf3:fields",
+            "6abcd00d8a5b60b8c4ccddf3:source"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "6abb7e878a5b60b8c4c94e85:fields",
+          "opportunity_id": "6abb7e878a5b60b8c4c94e85",
+          "source_url": "https://www.campuspick.com/contest/view?id=36319",
+          "original_quote": "{\"title\": \"2026 SNU X Croche AI 앱 해커톤\", \"organization\": null, \"summary\": \"# 2026 SNU X Croche AI 앱 해커톤\\n\\n## 머릿속 AI 서비스 아이디어를 실제 앱으로 만들어보세요\\n\\n서울대학교 창업지원단과 하이어에이아이가 함께하는 AI 앱 개발 해커톤에 참가할 대학생과 대학원생을 모집합니다.\\n\\n평소 만들고 싶었던 AI 서비스가 있나요? Croche SDK와 개발 예제, 기술 지원을 활용해 아이디어를 직접 구현해보세요. 3일간 온라인으로 앱을 개발하고, 서울대학교에서 결과물을 발표하고 시연합니다.\\n\\n**총상금 1,000만 원과 입상팀의 후속 홍보 기회까지. 아이디어를 실제 서비스와 창업으로 발전시키고 싶은 여러분의 도전을 기다립니다.**\\n\\n## 신청할 때 완성된 앱이나 코드는 필요하지 않습니다\\n\\n어떤 서비스를 만들고 싶은지, 사용자가 왜 필요로 하는지, Croche를 어떻게 활용할지를 중심으로 지원해주세요.\\n\\n캐릭터 AI, 교육 및 학습, 인터랙티브 게임, 생산성 서비스 등 다양한 분야의 아이디어로 참여할 수 있습니다. 개발뿐 아니라 서비스 기획과 디자인에 관심 있는 학생들도 함께 팀을 구성해 도전해보세요.\\n\\n선발된 본선 진출팀은 Croche를 활용해 실제로 동작하는 AI 앱을 개발하고 발표합니다.\\n\\n## 참가 대상 및 모집 규모\\n\\n**참가 대상:** 전국 대학생 및 대학원생, 휴학생 포함\\n\\n**팀 구성:** 1~3인 팀\\n\\n**본선 선발:** 20팀\\n\\n**참가비:** 무료\\n\\n## 참가 혜택\\n\\n**1. 총상금 1,000만 원**\\n\\n1등 500만 원  \\n2등 300만 원  \\n3등 200만 원\\n\\n**2. 아이디어 구현을 위한 개발 지원**\\n\\n본선 진출팀당 100달러 상당의 Croche 크레딧을 제공합니다. Croche SDK와 개발 예제, Croche 관련 기술 지원을 활용해 AI 기능을 앱에 연결하고 서비스를 완성해보세요.\\n\\n**3. 입상팀 후속 홍보 기회**\\n\\n입상팀에는 과학기술정보통신부가 개최하는 전국민 AI 챔피언 대회 결선 현장에서 Croche 팀과 함께 개발한 서비스를 부스에 소개할 기회를 제공합니다. 직접 만든 서비스를 관람객과 관계자에게 선보이고 현장 반응을 확인할 수 있습니다.\\n\\n## 대회 일정\\n\\n**참가 신청 마감**  \\n2026년 10월 10일(토) 13:00\\n\\n**본선 진출팀 발표**  \\n2026년 10월 12일(월) 17:00\\n\\n**오리엔테이션**  \\n2026년 10월 14일(수) 15:00\\n\\n**온라인 앱 개발**  \\n2026년 10월 14일(수) 오리엔테이션 종료 후부터 10월 16일(금)까지\\n\\n**오프라인 발표 및 시상**  \\n2026년 10월 17일(토) 10:00~18:00  \\n서울대학교 관악캠퍼스 32-1동 해동학술문화관 4층\\n\\n## 심사위원\\n\\n곽노준 서울대학교 교수  \\n심규홍 성균관대학교 교수  \\n이준태 퀄컴 수석연구원  \\n장시명 하이어에이아이 대표\\n\\n심사위원은 추후 변경될 수 있습니다.\\n\\n## 신청 방법\\n\\n아래 참가 신청 링크에서 서비스 아이디어와 Croche 활용 계획을 작성해주세요. 신청 단계에서는 완성된 앱이나 코드를 제출하지 않아도 됩니다.\\n\\n**참가 신청**  \\nhttps://forms.gle/HUHyVztUV9pmvVZJ7\\n\\n**상세 안내**  \\nhttps://app.notion.com/p/2026-SNU-Croche-AI-3e1fbb01ebbb815ca8f6eab806ecbfcc\\n\\n**신청 마감: 2026년 10월 10일(토) 13:00**\\n\\n## 주최 및 문의\\n\\n**공동주최:** 서울대학교 창업지원단, 하이어에이아이\\n\\n**행사 문의:** hackathon@h1r.ai\", \"benefits\": null, \"period_start\": \"2026-09-09\", \"period_end\": \"2026-10-10\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "dd6942564a02e20e805791cf96d0b715b01d0368f7479050d1110753c753b5f6:sha256:150bb051d099418f9c2b3e845e10affcd7b2220e13de55e9845fe6c038fa62b4",
+          "verified_at": "2026-10-07T15:00:02.366045+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abb7e878a5b60b8c4c94e85:source",
+          "opportunity_id": "6abb7e878a5b60b8c4c94e85",
+          "source_url": "https://www.campuspick.com/contest/view?id=36319",
+          "original_quote": "title: 2026 SNU X Croche AI 앱 해커톤\norganization: 하이어에이아이\ndetail_text: # 2026 SNU X Croche AI 앱 해커톤 ## 머릿속 AI 서비스 아이디어를 실제 앱으로 만들어보세요 서울대학교 창업지원단과 하이어에이아이가 함께하는 AI 앱 개발 해커톤에 참가할 대학생과 대학원생을 모집합니다. 평소 만들고 싶었던 AI 서비스가 있나요? Croche SDK와 개발 예제, 기술 지원을 활용해 아이디어를 직접 구현해보세요. 3일간 온라인으로 앱을 개발하고, 서울대학교에서 결과물을 발표하고 시연합니다. **총상금 1,000만 원과 입상팀의 후속 홍보 기회까지. 아이디어를 실제 서비스와 창업으로 발전시키고 싶은 여러분의 도전을 기다립니다.** ## 신청할 때 완성된 앱이나 코드는 필요하지 않습니다 어떤 서비스를 만들고 싶은지, 사용자가 왜 필요로 하는지, Croche를 어떻게 활용할지를 중심으로 지원해주세요. 캐릭터 AI, 교육 및 학습, 인터랙티브 게임, 생산성 서비스 등 다양한 분야의 아이디어로 참여할 수 있습니다. 개발뿐 아니라 서비스 기획과 디자인에 관심 있는 학생들도 함께 팀을 구성해 도전해보세요. 선발된 본선 진출팀은 Croche를 활용해 실제로 동작하는 AI 앱을 개발하고 발표합니다. ## 참가 대상 및 모집 규모 **참가 대상:** 전국 대학생 및 대학원생, 휴학생 포함 **팀 구성:** 1~3인 팀 **본선 선발:** 20팀 **참가비:** 무료 ## 참가 혜택 **1. 총상금 1,000만 원** 1등 500만 원 2등 300만 원 3등 200만 원 **2. 아이디어 구현을 위한 개발 지원** 본선 진출팀당 100달러 상당의 Croche 크레딧을 제공합니다. Croche SDK와 개발 예제, Croche 관련 기술 지원을 활용해 AI 기능을 앱에 연결하고 서비스를 완성해보세요. **3. 입상팀 후속 홍보 기회** 입상팀에는 과학기술정보통신부가 개최하는 전국민 AI 챔피언 대회 결선 현장에서 Croche 팀과 함께 개발한 서비스를 부스에 소개할 기회를 제공합니다. 직접 만든 서비스를 관람객과 관계자에게 선보이고 현장 반응을 확인할 수 있습니다. ## 대회 일정 **참가 신청 마감** 2026년 10월 10일(토) 13:00 **본선 진출팀 발표** 2026년 10월 12일(월) 17:00 **오리엔테이션** 2026년 10월 14일(수) 15:00 **온라인 앱 개발** 2026년 10월 14일(수) 오리엔테이션 종료 후부터 10월 16일(금)까지 **오프라인 발표 및 시상** 2026년 10월 17일(토) 10:00~18:00 서울대학교 관악캠퍼스 32-1동 해동학술문화관 4층 ## 심사위원 곽노준 서울대학교 교수 심규홍 성균관대학교 교수 이준태 퀄컴 수석연구원 장시명 하이어에이아이 대표 심사위원은 추후 변경될 수 있습니다. ## 신청 방법 아래 참가 신청 링크에서 서비스 아이디어와 Croche 활용 계획을 작성해주세요. 신청 단계에서는 완성된 앱이나 코드를 제출하지 않아도 됩니다. **참가 신청** https://forms.gle/HUHyVztUV9pmvVZJ7 **상세 안내** https://app.notion.com/p/2026-SNU-Croche-AI-3e1fbb01ebbb815ca8f6eab806ecbfcc **신청 마감: 2026년 10월 10일(토) 13:00** ## 주최 및 문의 **공동주최:** 서울대학교 창업지원단, 하이어에이아이 **행사 문의:** hackathon@h1r.ai\nprize_top: 5000000\nprize_total: 4",
+          "source_version": "dd6942564a02e20e805791cf96d0b715b01d0368f7479050d1110753c753b5f6:sha256:150bb051d099418f9c2b3e845e10affcd7b2220e13de55e9845fe6c038fa62b4",
+          "verified_at": "2026-10-07T15:00:02.366045+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6abcd00d8a5b60b8c4ccddf3:fields",
+          "opportunity_id": "6abcd00d8a5b60b8c4ccddf3",
+          "source_url": "https://www.campuspick.com/contest/view?id=36341",
+          "original_quote": "{\"title\": \"2026 우연한식탁 MVP 개발 해커톤\", \"organization\": null, \"summary\": \"2026 우연한식탁 MVP 개발 해커톤\\n\\n실제 서비스의 문제를 직접 해결해볼 빌더를 찾습니다!\\n\\n2026 우연한 식탁 MVP 개발 해커톤은 실제 소셜다이닝 서비스의 운영 문제를 바탕으로\\n앱을 구현하고 서비스에 필요한 기능을 직접 만들어보는 실전형 해커톤입니다.\\n\\n7일 동안 실제 서비스의 문제를 직접 해결해보세요!\\n\\n\\n📌행사 정보\\n- 모집 기간: 2026년 9월 30일(수) ~ 10월 13일(화)\\n- 온라인 킥오프: 2026년 10월 14일(수) 20:00\\n- MVP 개발: 2026년 10월 15일(목) ~ 10월 21일(수)\\n- 수상자 발표: 2026년 10월 29일(목)\\n- 컬처핏 면접: 2026년 10월 30일(금)\\n\\n🙋참가 대상\\n실제 서비스의 문제를 해결하고 제품을 만들어보고 싶은 누구나\\n\\n- 창업이나 사이드 프로젝트를 시작하고 싶었지만, 아이디어 단계에서 멈춰있던 분\\n- 실제 서비스의 문제를 직접 해결하며 제품을 만들고 싶은 분\\n- AI를 활용해 직접 서비스를 구현하고 배포할 수 있는 분\\n- 초기 스타트업에서 제품을 처음부터 직접 만들어보고 싶은 분\\n\\n* 개인 참가\\n* 참가비 무료\\n\\n\\n🍽️ 주제\\n우연한 식탁은 서로 모르는 4~6명이 한 테이블에 모여\\n함께 식사할 수 있도록 연결하는 소셜다이닝 서비스입니다.\\n참가자의 지역, 날짜, 나이, MBTI, 관심사와 성향 등을 바탕으로 함께할 사람을 매칭하고,\\n식당 예약부터 참여자 안내, 단체 채팅, 대화 콘텐츠까지 모임에 필요한 과정을 운영하고 있습니다.\\n\\n2025년 4월부터 150회 이상의 모임을 진행했고, 지금까지 약 1,600명이 우연한 식탁을 경험했습니다.\\n하지만 아직 신청부터 매칭, 식당 예약, 안내, 피드백까지 많은 과정이 수작업으로 이루어지고 있습니다.\\n\\n이번 해커톤에서는 이러한 운영 문제를 해결하는 앱을 직접 구현합니다.\\n\\n[주요 과제]\\n- 참가자 조건을 반영한 테이블 자동 매칭\\n- 신청부터 매칭, 모임 안내, 피드백까지 이어지는 참가자용 앱\\n\\n※ 구체적인 과제와 PRD는 10월 14일 킥오프에서 공개합니다.\\n\\n\\n✨참가 혜택\\n- 대상 1명 / 최우수상 1명 / 우수상 1명 시상\\n- 수상자 상장 및 완주자 완주 인증서 제공\\n- 와썹하우스 대표가 제출한 결과물을 직접 검토\\n- 수상자 전원 컬처핏 면접 기회 제공\\n- 우연한 식탁 CTO로 합류할 기회\\n- 수상자가 아니더라도 대표가 함께 일해보고 싶은 참가자에게 별도 면접 제안 가능\\n\\n※ CTO 최종 합류 시 보상은 지분 중심으로 협의하며, 구체적인 비율과 조건은 면접 과정에서 개별 협의합니다.\\n※ 면접 기회가 최종 합류를 보장하는 것은 아닙니다.\\n\\n\\n📢문의처\\n- 카카오톡채널 https://pf.kakao.com/_BFxgNG\\n\\n🙋FAQ\\n1. 어떤 서비스를 만드는 해커톤인가요?\\n- 실제 운영 중인 소셜다이닝 서비스 '우연한 식탁'의 운영 문제를 바탕으로 앱을 구현합니다. 구체적인 PRD는 10/14(수) 킥오프에서 공개합니다.\\n\\n2. 오프라인으로 모이는 날이 있나요?\\n- 킥오프, 개발, 결과물 제출, 결과 발표까지 전 과정을 온라인으로 진행합니다. 파이널데이나 별도의 오프라인 행사는 없으며, 개발은 각자 편한 환경에서 개인으로 진행합니다.\\n\\n3. 팀으로 참가할 수 있나요?\\n- 이번 해커톤은 개인 참가로 진행됩니다.\\n\\n4. AI를 사용해도 되나요?\\n- 네. 자유롭게 사용할 수 있습니다.\\n\\n5. 어디까지 구현해야 하나요?\\n-실제 배포까지 진행하여 모든 기능을 직접 테스트할 수 있도록 구현합니다.\\n\\n6. 수상하면 어떤 혜택이 있나요?\\n- 수상자 전원에게 대표와의 컬처핏 면접 기회를 제공합니다. 수상자가 아니더라도 대표가 함께 일해보고 싶은 참가자에게는 별도로 면접을 제안할 수 있습니다.\\n\\n7. 면접을 보면 CTO로 합류하게 되나요?\\n- 면접이 최종 합류를 보장하는 것은 아닙니다. 해커톤 결과물과 면접을 바탕으로 최종 합류 여부와 조건을 개별적으로 협의합니다.\", \"benefits\": null, \"period_start\": \"2026-09-30\", \"period_end\": \"2026-10-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "9c93dd13140cda02eeda49d29651bc48175a3a1bf12e7f174012c3aefde8ae7d:sha256:6f00b0ac6d38f6af753171604d182342fcfe9fe2381ce9a7b1026045cd0432c3",
+          "verified_at": "2026-10-07T15:00:02.539830+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abcd00d8a5b60b8c4ccddf3:source",
+          "opportunity_id": "6abcd00d8a5b60b8c4ccddf3",
+          "source_url": "https://www.campuspick.com/contest/view?id=36341",
+          "original_quote": "title: 2026 우연한식탁 MVP 개발 해커톤\norganization: 어치브모먼트\ndetail_text: 2026 우연한식탁 MVP 개발 해커톤 실제 서비스의 문제를 직접 해결해볼 빌더를 찾습니다! 2026 우연한 식탁 MVP 개발 해커톤은 실제 소셜다이닝 서비스의 운영 문제를 바탕으로 앱을 구현하고 서비스에 필요한 기능을 직접 만들어보는 실전형 해커톤입니다. 7일 동안 실제 서비스의 문제를 직접 해결해보세요! 📌행사 정보 - 모집 기간: 2026년 9월 30일(수) ~ 10월 13일(화) - 온라인 킥오프: 2026년 10월 14일(수) 20:00 - MVP 개발: 2026년 10월 15일(목) ~ 10월 21일(수) - 수상자 발표: 2026년 10월 29일(목) - 컬처핏 면접: 2026년 10월 30일(금) 🙋참가 대상 실제 서비스의 문제를 해결하고 제품을 만들어보고 싶은 누구나 - 창업이나 사이드 프로젝트를 시작하고 싶었지만, 아이디어 단계에서 멈춰있던 분 - 실제 서비스의 문제를 직접 해결하며 제품을 만들고 싶은 분 - AI를 활용해 직접 서비스를 구현하고 배포할 수 있는 분 - 초기 스타트업에서 제품을 처음부터 직접 만들어보고 싶은 분 * 개인 참가 * 참가비 무료 🍽️ 주제 우연한 식탁은 서로 모르는 4~6명이 한 테이블에 모여 함께 식사할 수 있도록 연결하는 소셜다이닝 서비스입니다. 참가자의 지역, 날짜, 나이, MBTI, 관심사와 성향 등을 바탕으로 함께할 사람을 매칭하고, 식당 예약부터 참여자 안내, 단체 채팅, 대화 콘텐츠까지 모임에 필요한 과정을 운영하고 있습니다. 2025년 4월부터 150회 이상의 모임을 진행했고, 지금까지 약 1,600명이 우연한 식탁을 경험했습니다. 하지만 아직 신청부터 매칭, 식당 예약, 안내, 피드백까지 많은 과정이 수작업으로 이루어지고 있습니다. 이번 해커톤에서는 이러한 운영 문제를 해결하는 앱을 직접 구현합니다. [주요 과제] - 참가자 조건을 반영한 테이블 자동 매칭 - 신청부터 매칭, 모임 안내, 피드백까지 이어지는 참가자용 앱 ※ 구체적인 과제와 PRD는 10월 14일 킥오프에서 공개합니다. ✨참가 혜택 - 대상 1명 / 최우수상 1명 / 우수상 1명 시상 - 수상자 상장 및 완주자 완주 인증서 제공 - 와썹하우스 대표가 제출한 결과물을 직접 검토 - 수상자 전원 컬처핏 면접 기회 제공 - 우연한 식탁 CTO로 합류할 기회 - 수상자가 아니더라도 대표가 함께 일해보고 싶은 참가자에게 별도 면접 제안 가능 ※ CTO 최종 합류 시 보상은 지분 중심으로 협의하며, 구체적인 비율과 조건은 면접 과정에서 개별 협의합니다. ※ 면접 기회가 최종 합류를 보장하는 것은 아닙니다. 📢문의처 - 카카오톡채널 https://pf.kakao.com/_BFxgNG 🙋FAQ 1. 어떤 서비스를 만드는 해커톤인가요? - 실제 운영 중인 소셜다이닝 서비스 '우연한 식탁'의 운영 문제를 바탕으로 앱을 구현합니다. 구체적인 PRD는 10/14(수) 킥오프에서 공개합니다. 2. 오프라인으로 모이는 날이 있나요? - 킥오프, 개발, 결과물 제출, 결과 발표까지 전 과정을 온라인으로 진행합니다. 파이널데이나 별도의 오프라인 행사는 없으며, 개발은 각자 편한 환경에서 개인으로 진행합니다. 3. 팀으로 참가할 수 있나요? - 이번 해커톤은 개인 참가로 진행됩니다. 4. AI를 사용해도 되나요? - 네. 자유롭게 사용할 수 있습니다. 5. 어디까지 구현해야 하나요? -실제 배포까지 진행하여 모든 기능을 직접 테스트할 수 있도록 구현합니다. 6. 수상하면 어떤 혜택이 있나요? - 수상자 전원에게 대표와의 컬처핏 면접 기회를 제공합니다. 수상자가 아니더라도 대표가 함께 일해보고 싶은 참가자에게는 별도로 면접을 제안할 수 있습니다. 7. 면접을 보면 CTO로 합류하게 되나요? - 면접이 최종 합류를 보장하는 것은 아닙니다. 해커톤 결과물과 면접을 바탕으로 최종 합류 여부와 조건을 개별적으로 협의합니다.",
+          "source_version": "9c93dd13140cda02eeda49d29651bc48175a3a1bf12e7f174012c3aefde8ae7d:sha256:6f00b0ac6d38f6af753171604d182342fcfe9fe2381ce9a7b1026045cd0432c3",
+          "verified_at": "2026-10-07T15:00:02.539830+09:00",
+          "kind": "source_text"
+        }
+      ],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 11.32
+  },
+  {
+    "id": "Q11",
+    "message": "디자인 인턴 공고를 추천해줘",
+    "http": 200,
+    "response": {
+      "request_id": "20f548cb-6dc2-4827-ba73-609ccda8b85c",
+      "as_of": "2026-10-07T15:00:22.835281+09:00",
+      "status": "ok",
+      "answer": "대학내일에서 콘텐츠크리에이티브3팀 디자이너 체험형 인턴을 모집합니다.\n인사이드아웃에서 영상디자인 인턴형 프로그램 1기 모집을 진행하며, 만 18세~34세 청년 중 영상 디자이너 취업을 희망하는 취준생을 대상으로 합니다.\n시립청소년드림센터에서 디자이너 인턴십에 참여할 청소년을 모집하며, 자신만의 브랜드를 만들어 상품을 제작하는 프로그램입니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "internship",
+        "region": null,
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [
+        {
+          "detail_id": "6abf73d18a5b60b8c4d3fa18",
+          "title": "[대학내일] 디자이너_콘텐츠크리에이티브3팀_인턴(체험형)",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-02",
+          "period_end": "2026-10-12",
+          "source_url": "https://www.allforyoung.com/posts/88391",
+          "recommendation_reason": "대학내일의 디자이너 인턴십은 콘텐츠 디자인 분야의 실무 경험을 쌓을 수 있는 기회를 제공합니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abf73d18a5b60b8c4d3fa18:source"
+          ]
+        },
+        {
+          "detail_id": "6ac5b7a2827b29db3a749185",
+          "title": "[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-07",
+          "period_end": "2026-10-13",
+          "source_url": "https://www.allforyoung.com/posts/88544",
+          "recommendation_reason": "인사이드아웃의 영상디자인 인턴형 프로그램은 영상 디자이너를 희망하는 취준생에게 10주간의 출근 경험과 취업 포트폴리오 강화를 지원합니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6ac5b7a2827b29db3a749185:source"
+          ]
+        },
+        {
+          "detail_id": "6abe225a8a5b60b8c4d0718d",
+          "title": "시립청소년드림센터 디자이너인턴십 참여 청소년 모집!",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-01",
+          "period_end": "2026-11-10",
+          "source_url": "https://www.allforyoung.com/posts/88310",
+          "recommendation_reason": "시립청소년드림센터의 디자이너 인턴십은 자신만의 브랜드를 만들고 실제 상품을 제작하는 경험을 통해 실질적인 디자인 역량을 키울 수 있습니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abe225a8a5b60b8c4d0718d:source"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "text": "대학내일에서 콘텐츠크리에이티브3팀 디자이너 체험형 인턴을 모집합니다.",
+          "citation_ids": [
+            "6abf73d18a5b60b8c4d3fa18:source"
+          ]
+        },
+        {
+          "text": "인사이드아웃에서 영상디자인 인턴형 프로그램 1기 모집을 진행하며, 만 18세~34세 청년 중 영상 디자이너 취업을 희망하는 취준생을 대상으로 합니다.",
+          "citation_ids": [
+            "6ac5b7a2827b29db3a749185:source"
+          ]
+        },
+        {
+          "text": "시립청소년드림센터에서 디자이너 인턴십에 참여할 청소년을 모집하며, 자신만의 브랜드를 만들어 상품을 제작하는 프로그램입니다.",
+          "citation_ids": [
+            "6abe225a8a5b60b8c4d0718d:source"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "6abf73d18a5b60b8c4d3fa18:fields",
+          "opportunity_id": "6abf73d18a5b60b8c4d3fa18",
+          "source_url": "https://www.allforyoung.com/posts/88391",
+          "original_quote": "{\"title\": \"[대학내일] 디자이너_콘텐츠크리에이티브3팀_인턴(체험형)\", \"organization\": null, \"summary\": \"지원 전에 확인해주세요!채용직무 :&nbsp;디자이너(Design)채용분류 : 인턴근무형태&nbsp;: 인턴(체험형)채용일정서류전형 : ~10/12(월) 15:00 (*합불 여부와 관계 없이 지원해주신 모든 분들께 메일 및 마이페이지를 통해 결과를 안내 드립니다.)면접전형 :...\", \"benefits\": null, \"period_start\": \"2026-10-02\", \"period_end\": \"2026-10-12\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "1a350fbe911a0a5cc0c2b2ef72ce4352c8469bb416e23136571fcf0de262d520:sha256:21078d0b1ecc8209d55ff75a8e59517631624ba94b1e2f9a7b6e046dbaa8fdd8",
+          "verified_at": "2026-10-07T15:00:27.877629+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abf73d18a5b60b8c4d3fa18:source",
+          "opportunity_id": "6abf73d18a5b60b8c4d3fa18",
+          "source_url": "https://www.allforyoung.com/posts/88391",
+          "original_quote": "title: [대학내일] 디자이너_콘텐츠크리에이티브3팀_인턴(체험형)\norganization: 대학내일\ndescription: 지원 전에 확인해주세요!채용직무 :&nbsp;디자이너(Design)채용분류 : 인턴근무형태&nbsp;: 인턴(체험형)채용일정서류전형 : ~10/12(월) 15:00 (*합불 여부와 관계 없이 지원해주신 모든 분들께 메일 및 마이페이지를 통해 결과를 안내 드립니다.)면접전형 :...\ntags: 취업/창업/인턴",
+          "source_version": "1a350fbe911a0a5cc0c2b2ef72ce4352c8469bb416e23136571fcf0de262d520:sha256:21078d0b1ecc8209d55ff75a8e59517631624ba94b1e2f9a7b6e046dbaa8fdd8",
+          "verified_at": "2026-10-07T15:00:27.877629+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6ac5b7a2827b29db3a749185:fields",
+          "opportunity_id": "6ac5b7a2827b29db3a749185",
+          "source_url": "https://www.allforyoung.com/posts/88544",
+          "original_quote": "{\"title\": \"[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)\", \"organization\": null, \"summary\": \"[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)영상디자인 1기 모집 OPEN🔥영상 디자이너 10주 출근하고,취업 포트폴리오 LEVEL UP🚀🧑‍💼 모집대상 (30명)🌱 만 18세 ~ 34세 청년🎬 영상 디자이너 취업을 희망하는 취준생👔 인턴형 프로그램을 통해...\", \"benefits\": null, \"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "2fdf9e966d031bbf281877bb81d59dca423cf1570da341c2b1206885d9a33a71:sha256:200bd054c1ee96d5dec3de77b19f5bc281aeab2e82a5f856916df47a86f9d59d",
+          "verified_at": "2026-10-07T15:00:28.047107+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6ac5b7a2827b29db3a749185:source",
+          "opportunity_id": "6ac5b7a2827b29db3a749185",
+          "source_url": "https://www.allforyoung.com/posts/88544",
+          "original_quote": "title: [인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)\norganization: 인사이드아웃 X 고용노동부\ndescription: [인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)영상디자인 1기 모집 OPEN🔥영상 디자이너 10주 출근하고,취업 포트폴리오 LEVEL UP🚀🧑‍💼 모집대상 (30명)🌱 만 18세 ~ 34세 청년🎬 영상 디자이너 취업을 희망하는 취준생👔 인턴형 프로그램을 통해...\ntags: 취업/창업/인턴, 강연/멘토링/세미나",
+          "source_version": "2fdf9e966d031bbf281877bb81d59dca423cf1570da341c2b1206885d9a33a71:sha256:200bd054c1ee96d5dec3de77b19f5bc281aeab2e82a5f856916df47a86f9d59d",
+          "verified_at": "2026-10-07T15:00:28.047107+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6abe225a8a5b60b8c4d0718d:fields",
+          "opportunity_id": "6abe225a8a5b60b8c4d0718d",
+          "source_url": "https://www.allforyoung.com/posts/88310",
+          "original_quote": "{\"title\": \"시립청소년드림센터 디자이너인턴십 참여 청소년 모집!\", \"organization\": null, \"summary\": \"내가 만든 브랜드가 진짜 상품이 된다!내가 상상한 브랜드와 상품을 실제로 제작할 수 있는 프로그램!나만의 브랜드를 만들어 텀블러, 머그컵, 키링 등 상품을 제작해볼 수 있는 시립청소년드림센터 디자이너인턴십에 많은 신청 바랍니다.&lt;프로그램 상세 안내&gt;장소: 시립청소년드림센터...\", \"benefits\": null, \"period_start\": \"2026-10-01\", \"period_end\": \"2026-11-10\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "58f2a3e9ad209ba1c5a4b232f08dae75a089ceb54b862b62178506457816875d:sha256:5a72548fc86e3018615160793f90e8dbf3b2838fafea9a54a02b1d3ef92a757e",
+          "verified_at": "2026-10-07T15:00:28.239522+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abe225a8a5b60b8c4d0718d:source",
+          "opportunity_id": "6abe225a8a5b60b8c4d0718d",
+          "source_url": "https://www.allforyoung.com/posts/88310",
+          "original_quote": "title: 시립청소년드림센터 디자이너인턴십 참여 청소년 모집!\norganization: 시립청소년드림센터\ndescription: 내가 만든 브랜드가 진짜 상품이 된다!내가 상상한 브랜드와 상품을 실제로 제작할 수 있는 프로그램!나만의 브랜드를 만들어 텀블러, 머그컵, 키링 등 상품을 제작해볼 수 있는 시립청소년드림센터 디자이너인턴십에 많은 신청 바랍니다.&lt;프로그램 상세 안내&gt;장소: 시립청소년드림센터...\ntags: 취업/창업/인턴, 강연/멘토링/세미나",
+          "source_version": "58f2a3e9ad209ba1c5a4b232f08dae75a089ceb54b862b62178506457816875d:sha256:5a72548fc86e3018615160793f90e8dbf3b2838fafea9a54a02b1d3ef92a757e",
+          "verified_at": "2026-10-07T15:00:28.239522+09:00",
+          "kind": "source_text"
+        }
+      ],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 13.27
+  },
+  {
+    "id": "Q14",
+    "message": "서울에서 참여할 수 있는 공모전을 추천해줘",
+    "http": 200,
+    "response": {
+      "request_id": "0a201d88-9f4d-4332-b390-c981cf34193d",
+      "as_of": "2026-10-07T15:00:49.030400+09:00",
+      "status": "no_results",
+      "answer": "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "contest",
+        "region": "SEOUL",
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [],
+      "claims": [],
+      "citations": [],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 4.74
+  },
+  {
+    "id": "Q15",
+    "message": "부산에서 할 수 있는 대외활동을 찾아줘",
+    "http": 200,
+    "response": {
+      "request_id": "d2b0288e-bf15-4a93-8435-1fe6861e589f",
+      "as_of": "2026-10-07T15:01:06.779803+09:00",
+      "status": "no_results",
+      "answer": "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "activity",
+        "region": "BUSAN",
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [],
+      "claims": [],
+      "citations": [],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 11.57
+  },
+  {
+    "id": "Q22",
+    "message": "양자 오류 정정 알고리즘 공모전을 추천해줘",
+    "http": 200,
+    "response": {
+      "request_id": "9eb28fc9-e097-47a8-b532-72bd28d0a0cc",
+      "as_of": "2026-10-07T15:01:31.446332+09:00",
+      "status": "ok",
+      "answer": "2026년 양자내성암호 전환 경진대회·해커톤은 과학기술정보통신부와 한국인터넷진흥원이 주최하며 총 상금 1,200만원이 지급됩니다.\n이 경진대회는 대학생, 대학원생, 기업·기관 재직자, 박사후 연구원 등 다양한 대상에게 열려 있습니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "contest",
+        "region": null,
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [
+        {
+          "detail_id": "6ac0701a8a5b60b8c4d77a29",
+          "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-01",
+          "period_end": "2026-10-30",
+          "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "recommendation_reason": "이 공모전은 양자내성암호 전환 경진대회로, 양자 오류 정정 알고리즘과 관련된 주제를 다룰 수 있으며 총 상금 1,200만원이 지급됩니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6ac0701a8a5b60b8c4d77a29:source",
+            "6ac0701a8a5b60b8c4d77a29:fields"
+          ]
+        },
+        {
+          "detail_id": "6abe21428a5b60b8c4d0713f",
+          "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-01",
+          "period_end": "2026-10-30",
+          "source_url": "https://linkareer.com/activity/354272",
+          "recommendation_reason": "과학기술정보통신부와 한국인터넷진흥원이 주최하는 이 경진대회는 양자내성암호 전환을 주제로 하며, 상장이 수여됩니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abe21428a5b60b8c4d0713f:source",
+            "6abe21428a5b60b8c4d0713f:fields"
+          ]
+        },
+        {
+          "detail_id": "6abf1e678a5b60b8c4d3f4b8",
+          "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-01",
+          "period_end": "2026-10-30",
+          "source_url": "https://linkareer.com/activity/354289",
+          "recommendation_reason": "이 경진대회는 양자내성암호 전환을 주제로 하며, 대학생 및 직장인/일반인 등 다양한 참여 대상에게 상장이 수여됩니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6abf1e678a5b60b8c4d3f4b8:source",
+            "6abf1e678a5b60b8c4d3f4b8:fields"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "text": "2026년 양자내성암호 전환 경진대회·해커톤은 과학기술정보통신부와 한국인터넷진흥원이 주최하며 총 상금 1,200만원이 지급됩니다.",
+          "citation_ids": [
+            "6ac0701a8a5b60b8c4d77a29:source",
+            "6ac0701a8a5b60b8c4d77a29:fields",
+            "6abe21428a5b60b8c4d0713f:source",
+            "6abe21428a5b60b8c4d0713f:fields"
+          ]
+        },
+        {
+          "text": "이 경진대회는 대학생, 대학원생, 기업·기관 재직자, 박사후 연구원 등 다양한 대상에게 열려 있습니다.",
+          "citation_ids": [
+            "6ac0701a8a5b60b8c4d77a29:source",
+            "6abf1e678a5b60b8c4d3f4b8:source"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "6ac0701a8a5b60b8c4d77a29:fields",
+          "opportunity_id": "6ac0701a8a5b60b8c4d77a29",
+          "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": null, \"summary\": \"총 상금 1,200만원\", \"benefits\": null, \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "81b11ba9fcf8f3cf4d87a94f9e12d58c74944fbe478c8dc622cbcc8d8734523d:sha256:d170993cde68384a76aab9551a6a8bd0c69939e3d6636b6f83e6152382e824f3",
+          "verified_at": "2026-10-07T15:01:37.032201+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6ac0701a8a5b60b8c4d77a29:source",
+          "opportunity_id": "6ac0701a8a5b60b8c4d77a29",
+          "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+          "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\ncategory: 아이디어·창업·마케팅·네이밍과학·공학·학술대학생대학원생기타\nstatus: 접수중D-23\nhost: 과학기술정보통신부\norganizer: 한국인터넷진흥원\ntarget: 대학생, 대학원생, 기타 (기업·기관 재직자, 박사후 연구원 등)\naward: 총 상금 1,200만원\nextra_fields: cate: 아이디어·창업·마케팅·네이밍, 과학·공학·학술",
+          "source_version": "81b11ba9fcf8f3cf4d87a94f9e12d58c74944fbe478c8dc622cbcc8d8734523d:sha256:d170993cde68384a76aab9551a6a8bd0c69939e3d6636b6f83e6152382e824f3",
+          "verified_at": "2026-10-07T15:01:37.032201+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6abe21428a5b60b8c4d0713f:fields",
+          "opportunity_id": "6abe21428a5b60b8c4d0713f",
+          "source_url": "https://linkareer.com/activity/354272",
+          "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": null, \"summary\": \"과학기술정보통신부/한국인터넷진흥원\", \"benefits\": null, \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "a3291c26101f1742c563b80ed069e2b0eb6e5ada3a9c68bf2ab441c364d469db:sha256:3b5744b3a43afbe4687c5ca5c5c6a7a9f31137481615e4d810a60062bd4e4e0c",
+          "verified_at": "2026-10-07T15:01:37.033942+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abe21428a5b60b8c4d0713f:source",
+          "opportunity_id": "6abe21428a5b60b8c4d0713f",
+          "source_url": "https://linkareer.com/activity/354272",
+          "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\norganization: 과학기술정보통신부/한국인터넷진흥원\ncategories: 기획/아이디어\ntargets: 대상 제한 없음\nbenefits: 상장 수여\nrecruit_scale: 0\nmanager_name: 과학기술정보통신부/한국인터넷진흥원",
+          "source_version": "a3291c26101f1742c563b80ed069e2b0eb6e5ada3a9c68bf2ab441c364d469db:sha256:3b5744b3a43afbe4687c5ca5c5c6a7a9f31137481615e4d810a60062bd4e4e0c",
+          "verified_at": "2026-10-07T15:01:37.033942+09:00",
+          "kind": "source_text"
+        },
+        {
+          "evidence_id": "6abf1e678a5b60b8c4d3f4b8:fields",
+          "opportunity_id": "6abf1e678a5b60b8c4d3f4b8",
+          "source_url": "https://linkareer.com/activity/354289",
+          "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": null, \"summary\": \"(주)컬처메이커스\", \"benefits\": null, \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "f49e0737720de71482caca15ff409c727f87e7d696ea5062b209bcec64161f04:sha256:57654301bd60e4366f8c004a90259aa30eda1ceb2e38474c83a312a5286d33f6",
+          "verified_at": "2026-10-07T15:01:37.033281+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6abf1e678a5b60b8c4d3f4b8:source",
+          "opportunity_id": "6abf1e678a5b60b8c4d3f4b8",
+          "source_url": "https://linkareer.com/activity/354289",
+          "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\norganization: (주)컬처메이커스\ncategories: 기획/아이디어, 기타\ntargets: 대학생, 직장인/일반인\nbenefits: 상장 수여\nrecruit_scale: 0\nmanager_name: 서주원",
+          "source_version": "f49e0737720de71482caca15ff409c727f87e7d696ea5062b209bcec64161f04:sha256:57654301bd60e4366f8c004a90259aa30eda1ceb2e38474c83a312a5286d33f6",
+          "verified_at": "2026-10-07T15:01:37.033281+09:00",
+          "kind": "source_text"
+        }
+      ],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 12.87
+  },
+  {
+    "id": "Q23",
+    "message": "심해 잠수 자격증 취득 교육을 찾아줘",
+    "http": 200,
+    "response": {
+      "request_id": "7a6271a3-85ba-4054-a1db-e08b3c6a33b0",
+      "as_of": "2026-10-07T15:01:57.247890+09:00",
+      "status": "no_results",
+      "answer": "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": null,
+        "region": null,
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [],
+      "claims": [],
+      "citations": [],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 6.52
+  },
+  {
+    "id": "D01",
+    "message": "제주 청년 주거 지원 정책을 찾아줘",
+    "http": 200,
+    "response": {
+      "request_id": "58e7bd89-2f4f-456d-95b5-ff35a64ff528",
+      "as_of": "2026-10-07T15:02:16.807286+09:00",
+      "status": "ok",
+      "answer": "제주특별자치도에서 청년 매입임대주택 예비입주자를 모집하고 있습니다.",
+      "mode": "recommend",
+      "interpreted_filters": {
+        "category": "housing",
+        "region": "JEJU",
+        "deadline_after": null,
+        "deadline_before": null,
+        "include_expired": false,
+        "min_benefit": null,
+        "max_benefit": null
+      },
+      "results": [
+        {
+          "detail_id": "6ac0ef878a5b60b8c4d77b16",
+          "title": "[제주지역본부-제주시] 청년 매입임대주택 예비입주자 모집 공고",
+          "organization": null,
+          "benefits": [],
+          "period_start": "2026-10-02",
+          "period_end": "2026-10-15",
+          "source_url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?mi=1026&panId=2015122300020842&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26",
+          "recommendation_reason": "이 공고는 제주지역본부에서 진행하는 청년 매입임대주택 예비입주자 모집으로, 제주 청년 주거 지원 정책을 찾는 질문에 부합합니다.",
+          "eligibility_status": "unknown",
+          "citation_ids": [
+            "6ac0ef878a5b60b8c4d77b16:fields",
+            "6ac0ef878a5b60b8c4d77b16:source"
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "text": "제주특별자치도에서 청년 매입임대주택 예비입주자를 모집하고 있습니다.",
+          "citation_ids": [
+            "6ac0ef878a5b60b8c4d77b16:fields",
+            "6ac0ef878a5b60b8c4d77b16:source"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "6ac0ef878a5b60b8c4d77b16:fields",
+          "opportunity_id": "6ac0ef878a5b60b8c4d77b16",
+          "source_url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?mi=1026&panId=2015122300020842&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26",
+          "original_quote": "{\"title\": \"[제주지역본부-제주시] 청년 매입임대주택 예비입주자 모집 공고\", \"organization\": null, \"summary\": \"제주특별자치도 매입임대\", \"benefits\": null, \"period_start\": \"2026-10-02\", \"period_end\": \"2026-10-15\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null}",
+          "source_version": "6c7f0984a7304659a1c3c8a3637632236ffa2d801cc83eb18ca802fec79b291a:sha256:02d217c2579cb7933f98e2125aa0541db85acf58bf536c18caaa4776f2f0575f",
+          "verified_at": "2026-10-07T15:02:23.023385+09:00",
+          "kind": "structured_field"
+        },
+        {
+          "evidence_id": "6ac0ef878a5b60b8c4d77b16:source",
+          "opportunity_id": "6ac0ef878a5b60b8c4d77b16",
+          "source_url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?mi=1026&panId=2015122300020842&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26",
+          "original_quote": "notice_board: 임대주택 공고\ntitle: [제주지역본부-제주시] 청년 매입임대주택 예비입주자 모집 공고\nnotice_type: 매입임대\nregion: 제주특별자치도\nposted_date: 2026.10.02\nstatus: 공고중\nattachments:\nfile_name: 20260930(제주지역본부-제주시)청년매입임대주택예비입주자모집공고문_MyMy서비스_260918(제주시-23호).hwpx\nurl: https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68837442, file_name: 20260930(제주지역본부-제주시)청년매입임대주택예비입주자모집공고문_MyMy서비스_260918(제주시-23호).pdf\nurl: https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68837443, file_name: 20260930청년매입임대주택QnA260918(제주시-23호).hwpx\nurl: https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68837444, file_name: [첨부 파일명 생략]\nurl: https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68837445\ncontent_hash: sha256:02d217c2579cb7933f98e2125aa0541db85acf58bf536c18caaa4776f2f0575f\nversion: 9",
+          "source_version": "6c7f0984a7304659a1c3c8a3637632236ffa2d801cc83eb18ca802fec79b291a:sha256:02d217c2579cb7933f98e2125aa0541db85acf58bf536c18caaa4776f2f0575f",
+          "verified_at": "2026-10-07T15:02:23.023385+09:00",
+          "kind": "source_text"
+        }
+      ],
+      "comparisons": [],
+      "plan": [],
+      "retrieval_mode": "hybrid",
+      "warnings": [],
+      "clarifying_question": null
+    },
+    "seconds": 11.51,
+    "artifact_redactions": [
+      "공개 첨부 파일명만 생략; ID와 판정 값 유지"
+    ]
+  }
+]

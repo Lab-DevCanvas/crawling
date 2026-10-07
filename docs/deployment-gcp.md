@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.4 · 최종 갱신: 2026-09-20
+> 버전: 1.14 · 최종 갱신: 2026-10-07
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -129,3 +129,130 @@ API URL을 콘솔에 출력한다.
 
 이 목록은 `.github/workflows/deploy-gcp.yml`의 배포 스텝이 실제로 읽는 시크릿과 1:1이다 — 새
 환경변수를 배포 서버에 도달시키려면 워크플로의 `env` 목록에도 함께 추가해야 한다.
+
+## 별도 RAG 파일럿 VM
+
+기존 조회·수집 VM과 분리된 유료 테스트 VM을 사용한다. 기존 `scripts/gcp_deploy.sh`와 CD는
+기존 서버용이며, 파일럿은 `docker-compose.rag-gcp.yml`을 별도 프로젝트로 실행한다.
+
+| 항목 | 값 |
+|---|---|
+| GCP 프로젝트 | `taco-infocrawling` |
+| VM / zone | `taco-rag-pilot-vm` / `us-central1-a` |
+| 사양 | `e2-medium`, RAM 4GB, 표준 영구 디스크 20GB, Ubuntu 24.04 |
+| Compose 프로젝트 | `taco-rag-pilot` |
+| 구성 | 격리 MongoDB + pgvector + API, 수동 색인 배치 |
+| API 접근 | VM의 loopback 8001, SSH 터널로만 테스트 |
+| 동작 상태 | 운영 공고 4,791건·벡터 5,483개 색인 완료, 운영 읽기 원장으로 API 전환 |
+
+4GB 사양은 기존 1GB 서버의 API·수집과 메모리를 경쟁하지 않고 DB·API·배치를 시험하기 위한
+선택이다. 기존 VM의 무료 티어와 달리 이 별도 VM은 과금 대상이다. 기본 Compute 서비스 계정을
+연결하지 않으며 PostgreSQL·MongoDB 포트도 외부에 노출하지 않는다.
+
+배포 디렉토리에 권한 600의 `.env.rag-gcp` 파일을 준비한다. 필수 값은
+`GOOGLE_AI_STUDIO_API_KEY`, `RAG_POSTGRES_PASSWORD`(URL 안전한 난수),
+`SEARCH_INDEX_GENERATION=real-local-v1`, `EMBEDDING_MODEL=gemini-embedding-001`,
+`EMBEDDING_DIMENSION=768`이다. `RAG_POSTGRES_PASSWORD`는 Compose 전용 변수이고 앱 Settings
+필드가 아니다. 이미지는 `.env.*`와 가상환경·개인 도구 설정을 제외한다.
+
+```bash
+sudo docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d --build
+sudo docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot run --rm indexer python scripts/index_ai_search.py --limit 90
+```
+
+기존 90개 표본과 104개 벡터는 별도 세대로 보존한다. 운영 원장 직접 색인 상태는 아래 절을
+따른다. 변경 공고는 아래 증분 워커가 처리한다. PostgreSQL과 MongoDB는 각각 독립된 Docker named volume을 사용한다.
+`down -v`는 테스트 데이터를 삭제하므로 일반 중지에는 사용하지 않는다.
+
+로컬에서 다음 SSH 터널을 유지한다. 접속 URL은 `http://127.0.0.1:18001/docs`다.
+
+```bash
+gcloud compute ssh taco-rag-pilot-vm --project=taco-infocrawling --zone=us-central1-a -- -N -L 18001:127.0.0.1:8001
+```
+
+프론트 서버의 `CRAWLING_API_URL`을 터널 주소로 지정하면 서버 파일럿을 테스트할 수 있다.
+생성 요청에 실제 인용 ID·필수 인용·응답 길이 제약을 반영한 이미지가 배포되어 있다.
+실제 공고 표본으로 GCP 추천·비교·지원 계획 3턴 검증을 통과했다. 추천 카드 3개·비교 3개·계획
+6단계를 반환했고 인용 ID와 공고별 인용 소유 관계를 확인했다. 이는 특정 시나리오의 기능 검증이며
+모든 질문의 성공을 보장하지 않는다. 동일 시나리오에서도 계획이 확인 질문으로 전환된 실행이 있어
+대화 해석의 일관성은 추가 평가가 필요하다. 검증 결과는 [원시 기록](../logs/rag-gcp-validation.json)을 본다.
+한도 초과는 질문 해석 단계에서 503, 답변 생성 단계에서는 카드만 포함한 degraded 응답으로
+나타날 수 있다. VM 가동 상태와 LLM 사용 가능 상태는 별개다.
+공개 노출·실서비스 전환 전에는 인증, 공유 사용량 제한, 생성 인용 검증과 검색 비교 보고서의
+미해결 항목을 검증해야 한다. 테스트 VM만 중지하려면 다음 명령을 쓴다. 중지해도 디스크 등
+일부 리소스 비용은 남을 수 있다.
+
+```bash
+gcloud compute instances stop taco-rag-pilot-vm --project=taco-infocrawling --zone=us-central1-a
+```
+
+### 운영 원장 연결 상태
+
+RAG VM의 `rag_reader` 계정은 운영 `taco_infocroll` DB에 대한 `read` 역할만 갖는다.
+접속정보와 실행 환경은 서버의 권한 600 설정 파일로 보관한다. 운영 관리자 계정은 이전하지 않았다.
+이미지 `taco-rag-pilot:full-source`에 직접 전수 조회와 읽기 전용 원문 조회 수정이 반영되어 있다.
+
+전수 조회 사전 점검 결과는 공개·미병합 공고 4,791건, 신규 청크 5,483개,
+입력 텍스트 6,010,654 UTF-8 바이트다. 대상 세대는 `production-source-v1`이다.
+사용자의 Gemini 외부 전송 승인 후 전체 임베딩을 완료했다. 25개 청크씩 요청하고
+5,483개 새 벡터를 체크포인트에 저장한 뒤 재사용해 검색 세대를 완성했다. DB에서 문서 수와
+청크 수, 768차원을 검증했고 테스트 API는 운영 읽기 원장과 새 세대로 전환했다.
+운영 조회·수집 서버에는 아래 변경 이벤트 기록 기능을 적용했다. 실제 청구 금액은 확인하지 않았다.
+
+`docker-compose.rag-gcp.yml`은 `MONGODB_URI`, `MONGODB_DB_NAME`, `SEARCH_INDEX_GENERATION`으로
+직접 조회 원장과 세대를 선택할 수 있다. 미설정 시 기존 표본 구성을 유지한다. 색인 배치의 메모리
+상한은 1GB다. 현재 원장 연결을 유지하려면 서버의 두 env 파일을 모두 지정한다.
+
+```bash
+sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d --no-deps api
+```
+
+온라인 원문·공고 재조회는 최대 8개씩 병렬 처리한다. 원장 계정은 읽기 전용이므로 API 시작의
+공통 인덱스 생성 요청은 권한 오류 경고를 남기고 기동은 계속된다. 원장 쓰기 엔드포인트를
+파일럿에서 사용하지 않으며 DB 권한으로도 차단된다.
+
+전체 원장 전환 후 하이브리드 추천 3건·공고 비교 3건을 확인했다. 일반 후속 계획은 확인 질문으로
+전환됐지만 대상 1·2·3번을 명시한 요청은 계획 6단계와 인용 검증을 통과했다.
+실행 결과는 [검증 기록](../logs/rag-production-index-validation.json)을 본다.
+
+### 크롤링 연동 증분 색인 운영
+
+운영 API와 수집 이미지에 `AI_INDEX_EVENTS_ENABLED=true`를 적용했다. 기존 수집 cron은 유지하며
+전체 재색인 cron을 추가하지 않는다. 변경 기록과 재시도 방식은 [AI 검색](./ai-search.md)의
+“크롤링 연동 증분 색인”을 따른다.
+
+RAG VM의 `taco-rag-pilot-sync-worker-1`은 읽기 전용 원장 계정으로 변경 기록을 10초마다 확인한다.
+이미지는 `taco-rag-pilot:sync`이며 `:local` 태그도 같은 이미지다. 새 임베딩 요청은 KST 하루
+500개로 제한하고 상태와 재시도 정보는 PostgreSQL에 저장한다. 실행 명령은 다음과 같다.
+
+```bash
+sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync up -d --no-deps sync-worker
+```
+
+수동 전수 색인 전에는 같은 Compose 명령의 `stop sync-worker`로 워커를 중지하고 완료 후 다시
+시작한다. 전수 배치와 워커 사이에는 공통 잠금이 없다.
+
+운영 API 이미지는 `taco-infocroll-api:rag-sync`이며 기본 태그에도 적용했다. 이전 컨테이너
+`taco-api-before-rag-sync-20261006`와 이미지 `taco-infocroll-api:before-rag-sync`는 복구용으로
+보존한다. 장애 시 새 API를 중지하고 이전 컨테이너를 시작하며, 기본 이미지 태그도 이전 이미지로
+복구한다. 수집 환경의 이벤트 플래그를 끄면 이후 변경 기록이 중단되므로 재활성화 시 누락분을
+수동 색인해야 한다. 워커 중지만으로는 원장의 변경 기록이 사라지지 않는다.
+
+운영 API health 정상, 이벤트 플래그 활성화, 워커 실행 상태를 확인했다. 실제 원장 변경 기록
+1건을 처리했고 기존 벡터 1개를 재사용하여 추가 임베딩 호출은 없었다.
+검증 범위와 결과는 [증분 색인 검증 기록](../logs/rag-search-sync-validation.json)을 본다.
+
+### 후속 비교·지원 계획 검증
+
+RAG API는 `taco-rag-pilot:followup-final` 이미지로 실행한다. 단순 후속 질문 처리와 제안 날짜
+검증 동작은 [AI 검색](./ai-search.md)을 따른다. 번호 지정 비교는 2건을 반환했고,
+직전 공고들을 대상으로 한 지원 계획은 5단계를 반환했다. 기간으로 검증할 수 없는 날짜가
+제거되어 계획 응답은 경고를 포함한 `degraded` 상태다. 계획별 인용 소유 관계를 확인했다.
+[검증 기록](../logs/rag-followup-validation.json)에 자동 테스트와 실호출 범위를 남긴다.
+
+### 검색 품질 보완 배포
+
+RAG API 이미지는 `taco-rag-pilot:quality-question`이다. 원 질문을 포함한 관련성 판정과
+지역 원문 필드·인턴 분류 연결을 적용했다. 이전 `taco-rag-pilot:followup-final` 이미지는
+보존한다. 워커와 운영 수집 API는 변경하지 않았다. 동작과 제한은 [AI 검색](./ai-search.md),
+실호출 결과는 [품질 진단](./rag-quality-evaluation.md)의 후속 검증을 따른다.

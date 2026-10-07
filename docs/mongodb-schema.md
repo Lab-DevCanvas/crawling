@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.2 · 최종 갱신: 2026-09-20
+> 버전: 2.3 · 최종 갱신: 2026-10-06
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -811,3 +811,17 @@ DB가 필요한 `/activities`만 500으로 응답). `pymongo`의 기본 서버 �
 `MONGODB_SERVER_SELECTION_TIMEOUT_MS`(기본 5000ms, `.env.example` 참고)로 줄여, DB 요청이 실패할 때
 30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 자세한 예외/로깅 처리는
 [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
+
+## 검색 변경 outbox — search_sync_events
+
+문서 계약은 `src/core/types/persistence/search_sync_event.py`, 접근은
+`src/infra/repositories/search_event_repository.py`가 소유한다. `_id=detail_id`인 작업은
+`detail_id`, `fingerprint`, `revision`, `kind=event`를 저장한다. fingerprint는 공고 내용 서명과
+원문 content_hash의 조합이며 삭제는 `deleted`다. `_id=__revision__`인 카운터 문서는 전역
+`revision`만 갖는다. `_id` 기본 인덱스와 `idx_search_revision` 인덱스를 사용한다.
+
+활성화된 원장 쓰기는 공고 변경·카운터 증가·최신 작업 교체를 같은 트랜잭션에서 수행한다.
+동일 내용은 새 순번을 만들지 않고, 같은 공고의 여러 변경은 최신 작업으로 합친다. 소비자는
+순번 이후 작업을 읽기만 하며 수신 커서와 완료 상태는 PostgreSQL에 둔다. 임의로 카운터/작업
+컬렉션을 초기화하면 기존 소비 커서와 불일치하므로 삭제하지 않는다. 실행 정책은
+[AI 검색 문서](./ai-search.md)의 크롤링 연동 증분 색인을 따른다.

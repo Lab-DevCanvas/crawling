@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-06",
+  "tests": {
+    "passed": 610,
+    "coverage_percent": 87.54,
+    "postgres_integration": true
+  },
+  "production": {
+    "health": "ok",
+    "event_producer_enabled": true,
+    "transaction_rollback_verified": true,
+    "unchanged_event_dedup_verified": true
+  },
+  "worker": {
+    "status": "running",
+    "received": 1,
+    "done": 1,
+    "failed": 0,
+    "embedded": 0,
+    "reused": 1,
+    "poll_seconds": 10,
+    "max_new_per_day": 500
+  },
+  "scope": "One live source event; unchanged content reused its existing vector. New-vector behavior covered by automated tests."
+}

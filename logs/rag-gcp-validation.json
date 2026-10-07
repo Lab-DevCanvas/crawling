@@ -1,0 +1,44 @@
+{
+  "scope": "실제 공고 표본 90건에 대한 추천·비교·지원 계획 3턴. 독립 품질 평가가 아님.",
+  "runs": [
+    {
+      "at": "2026-10-06T09:27:30.492882+09:00",
+      "http": 200,
+      "mode": "recommend",
+      "status": "ok",
+      "retrieval": "hybrid",
+      "cards": 3,
+      "claims": 3,
+      "comparisons": 0,
+      "plan": 0,
+      "warnings": []
+    },
+    {
+      "at": "2026-10-06T09:27:47.914442+09:00",
+      "http": 200,
+      "mode": "compare",
+      "status": "ok",
+      "retrieval": "keyword",
+      "cards": 3,
+      "claims": 3,
+      "comparisons": 3,
+      "plan": 0,
+      "warnings": []
+    },
+    {
+      "at": "2026-10-06T09:28:04.671608+09:00",
+      "http": 200,
+      "mode": "plan",
+      "status": "ok",
+      "retrieval": "keyword",
+      "cards": 3,
+      "claims": 3,
+      "comparisons": 0,
+      "plan": 6,
+      "warnings": []
+    }
+  ],
+  "citation_ownership_verified": true,
+  "earlier_attempt": "동일 3턴 시나리오의 첫 실행은 plan needs_clarification; 두 번째 실행은 세 모드 모두 ok.",
+  "billing": "사용자 충전 후 실행. 청구액과 잔액은 직접 조회하지 않음."
+}

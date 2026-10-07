@@ -1,12 +1,12 @@
-# `src/infra/` — MongoDB 구현 계층
+# `src/infra/` — 저장소·외부 API 구현 계층
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 1.1 · 최종 갱신: 2026-10-01
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
 ## 이 폴더의 책임
 
-`src/core/ports/`의 Protocol을 실제 MongoDB로 만족시키는 구현체와 DB 연결을 갖는다. MongoDB 쿼리
+`src/core/ports/`의 Protocol을 실제 MongoDB·PostgreSQL·Google API로 만족시키는 구현체와 DB 연결을 갖는다. MongoDB 쿼리
 문법이 저장소에서 유일하게 등장해도 되는 곳이고, 한 컬렉션에 대한 접근 진입점은 그 컬렉션의
 `<domain>_repository.py` 하나다. API 서버와 배치 스크립트가 같은 클래스를 공유한다 — 그래서
 repository는 `src/api/`가 아니라 여기에 있다. `db.py`는 `MongoClient` 싱글턴과 중앙 인덱스 생성을,
@@ -45,3 +45,5 @@ repository는 `src/api/`가 아니라 여기에 있다. `db.py`는 `MongoClient`
 - [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md) — repository 위치 규칙과 부속 모듈 분해 기준
 - [`docs/architecture.md`](../../docs/architecture.md) — Port 구현과 조립 지점
 - [`docs/testing.md`](../../docs/testing.md) — mongomock fixture
+
+AI 검색 어댑터와 pgvector 저장소의 현재 구조는 [AI 검색](../../docs/ai-search.md)을 따른다.

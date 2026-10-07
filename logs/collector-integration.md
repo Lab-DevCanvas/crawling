@@ -3,6 +3,10 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-10-06 — v2.9 크롤링 연동 증분 색인
+
+원장 트랜잭션 outbox와 읽기 전용 소비자, 공고별 색인 교체·삭제 및 재시도 정책을 반영했다.
+
 ## 2026-09-20 — v2.8 §3-1 cron 실행 순서를 소스별 컨테이너 방식으로 갱신
 
 cron이 부르는 대상이 `docker exec ... run_collectors.py`에서 `cron/collect_all.sh`로 바뀌어

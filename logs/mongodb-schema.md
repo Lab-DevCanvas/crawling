@@ -3,6 +3,10 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-10-06 — v2.3 크롤링 연동 증분 색인
+
+원장 트랜잭션 outbox와 읽기 전용 소비자, 공고별 색인 교체·삭제 및 재시도 정책을 반영했다.
+
 ## 2026-09-20 — v2.2 죽은 하위호환 별칭 서술 제거
 
 `src/collectors/registry.py`가 "하위호환 별칭"으로 제공하던 `RAW_ID_FIELDS`를 import하는 코드가

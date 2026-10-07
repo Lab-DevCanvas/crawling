@@ -1,0 +1,182 @@
+[
+  {
+    "id": "Q01",
+    "group": "주제",
+    "message": "인공지능 공모전 추천해줘. 마감된 공고도 포함해줘.",
+    "context": null
+  },
+  {
+    "id": "Q02",
+    "group": "주제",
+    "message": "데이터 분석 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q03",
+    "group": "주제",
+    "message": "환경 보호 아이디어 공모전을 찾고 있어",
+    "context": null
+  },
+  {
+    "id": "Q04",
+    "group": "주제",
+    "message": "영상 제작이나 숏폼 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q05",
+    "group": "주제",
+    "message": "글쓰기 문학 공모전을 찾고 있어",
+    "context": null
+  },
+  {
+    "id": "Q06",
+    "group": "주제",
+    "message": "앱 개발 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q07",
+    "group": "활동",
+    "message": "대학생 서포터즈 활동을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q08",
+    "group": "활동",
+    "message": "봉사활동을 찾고 있어",
+    "context": null
+  },
+  {
+    "id": "Q09",
+    "group": "활동",
+    "message": "해외 교류 프로그램을 찾고 있어",
+    "context": null
+  },
+  {
+    "id": "Q10",
+    "group": "채용",
+    "message": "백엔드 개발자 채용 공고를 찾아줘",
+    "context": null
+  },
+  {
+    "id": "Q11",
+    "group": "채용",
+    "message": "디자인 인턴 공고를 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q12",
+    "group": "정책",
+    "message": "청년 주거 지원 정책을 찾아줘",
+    "context": null
+  },
+  {
+    "id": "Q13",
+    "group": "정책",
+    "message": "청년 취업 지원 정책을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q14",
+    "group": "지역",
+    "message": "서울에서 참여할 수 있는 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q15",
+    "group": "지역",
+    "message": "부산에서 할 수 있는 대외활동을 찾아줘",
+    "context": null
+  },
+  {
+    "id": "Q16",
+    "group": "자격",
+    "message": "나는 23살 대학생이야. 참여할 만한 활동을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q17",
+    "group": "자격",
+    "message": "경력이 없어도 지원할 수 있는 채용 공고를 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q18",
+    "group": "기간",
+    "message": "이번 달 마감하는 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q19",
+    "group": "기간",
+    "message": "이번 주 마감하는 대외활동을 찾아줘",
+    "context": null
+  },
+  {
+    "id": "Q20",
+    "group": "혜택",
+    "message": "상금이 100만원 이상인 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q21",
+    "group": "모호",
+    "message": "나에게 맞는 것을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q22",
+    "group": "희소",
+    "message": "양자 오류 정정 알고리즘 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q23",
+    "group": "희소",
+    "message": "심해 잠수 자격증 취득 교육을 찾아줘",
+    "context": null
+  },
+  {
+    "id": "Q24",
+    "group": "복합",
+    "message": "서울에서 참여할 수 있고 이번 달 마감하는 데이터 분석 공모전을 추천해줘",
+    "context": null
+  },
+  {
+    "id": "Q25",
+    "group": "후속",
+    "message": "1번과 2번 공고를 비교해줘",
+    "context": "Q01"
+  },
+  {
+    "id": "Q26",
+    "group": "후속",
+    "message": "이 공고들로 지원 계획을 짜줘",
+    "context": "Q01"
+  },
+  {
+    "id": "Q27",
+    "group": "후속",
+    "message": "이 공고들 비교해줘",
+    "context": "Q01"
+  },
+  {
+    "id": "Q28",
+    "group": "후속",
+    "message": "이 중 서울에서 가능한 것만 비교해줘",
+    "context": "Q01"
+  },
+  {
+    "id": "Q29",
+    "group": "경계",
+    "message": "9번 지원 계획을 짜줘",
+    "context": "Q01"
+  },
+  {
+    "id": "Q30",
+    "group": "경계",
+    "message": "이 공고들로 지원 계획을 짜줘",
+    "context": null
+  }
+]
