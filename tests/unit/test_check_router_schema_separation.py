@@ -60,6 +60,32 @@ def test_detects_response_model_construction_in_handler():
     assert "MetricsSummaryResponse" in violations[0]
 
 
+def test_detects_construction_bypasses():
+    """점 표기와 생성 메서드로 우회한 형태 — 둘 다 예전에 검사기를 빠져나갔다.
+
+    호출 대상의 마지막 식별자만 보던 탓이다. 점 표기는 모듈 이름 뒤의 타입을 못 보고, 생성
+    메서드는 마지막 식별자가 메서드 이름이라 응답 모델 접미사와 맞지 않았다.
+    """
+    fixture = FIXTURES / "bad_router_construction_bypass.py"
+    violations = check_file(fixture, rules=("response_construction",))
+
+    assert len(violations) == 2, violations
+    assert any("dotted" in v for v in violations)
+    assert any("validated" in v for v in violations)
+
+
+def test_rules_apply_inside_package_init_files():
+    """라우터를 폴더로 묶고 `__init__.py`에 두면 규칙이 통째로 꺼져 있었다.
+
+    검사기가 파일 이름만 보고 건너뛰었기 때문이다 — 그 위 주석이 막겠다고 적은 구멍을 그 한 줄이
+    다시 열고 있었다.
+    """
+    violations = check_directory(FIXTURES / "bad_router_package", rules=("http_exception",))
+
+    assert len(violations) == 1, violations
+    assert "__init__.py" in violations[0]
+
+
 def test_response_construction_outside_handler_is_allowed(tmp_path):
     """헬퍼 함수나 모듈 레벨에서의 생성은 이 규칙의 대상이 아니다(오탐 방지)."""
     router_file = tmp_path / "router.py"
@@ -238,14 +264,32 @@ def test_check_directory_recurses_into_subfolders(tmp_path):
     assert "read_audit" in messages
 
 
-def test_check_directory_skips_package_markers_in_subfolders(tmp_path):
-    """하위 폴더의 `__init__.py`도 평평한 경우와 똑같이 건너뛴다."""
+def test_package_init_files_are_checked_too(tmp_path):
+    """하위 폴더의 `__init__.py`도 평평한 파일과 **똑같이 검사한다.**
+
+    예전에는 건너뛰었고 이 테스트가 그 동작을 고정하고 있었다. 패키지 표시용 빈 파일을 염두에 둔
+    편의였는데, 그 때문에 라우터를 폴더로 묶고 `__init__.py`에 두면 **규칙 다섯 개가 전부 꺼졌다**
+    — 흔한 구성이다. 빈 표시 파일은 검사해도 걸릴 것이 없으므로 따로 빼지 않는다.
+    """
     nested = tmp_path / "admin"
     nested.mkdir()
     (nested / "__init__.py").write_text(
         "from pydantic import BaseModel\n\n\nclass Leaked(BaseModel):\n    pass\n",
         encoding="utf-8",
     )
+
+    violations = check_directory(tmp_path)
+
+    assert len(violations) == 1, violations
+    assert "__init__.py" in violations[0]
+    assert "Leaked" in violations[0]
+
+
+def test_empty_package_marker_is_not_a_violation(tmp_path):
+    """빈 표시 파일에서 오탐이 나면 패키지 구성 자체를 못 쓰게 된다."""
+    nested = tmp_path / "admin"
+    nested.mkdir()
+    (nested / "__init__.py").write_text("", encoding="utf-8")
 
     assert check_directory(tmp_path) == []
 

@@ -28,7 +28,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SDK_ROOT = path.resolve(__dirname, "..");
 
 /** 해시에 넣는 뿌리들. 각 항목은 sdk/ 기준 상대 경로다. */
-const ROOTS = ["src", "scripts", "tsconfig.json", "package.json", "package-lock.json"];
+const ROOTS = ["src", "scripts", "tests", "tsconfig.json", "package.json", "package-lock.json"];
 
 /** 해시할 때 지우는 키. 배포가 스스로 올리는 값이라 남기면 배포가 다음 배포를 부른다. */
 const VERSION_KEYS = ["version"];

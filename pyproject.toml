@@ -88,6 +88,9 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
+# 소수점 한 자리까지 보고 비교한다. 기본값(0자리)이면 하한을 반올림한 값과 견주므로 실효 하한이
+# 0.5p 더 낮아진다 — 하한 84가 실제로는 83.5로 동작했다. 그만큼이 테스트 없는 코드의 여유가 된다.
+precision = 1
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",

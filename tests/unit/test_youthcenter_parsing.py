@@ -2,14 +2,31 @@
 YouthcenterCollector._parse_page/_parse_policy 회귀 테스트.
 
 fixture(tests/fixtures/youthcenter_list.json)만 사용한다 — 네트워크 호출 없음.
+
+기간 판정을 단언하는 테스트는 **"오늘"을 픽스처 기준일로 고정**한다. 저장된 응답의 종료일은
+고정값이라, 그 날이 지나면 같은 입력에 다른 판정이 나와 아무도 건드리지 않은 테스트가 깨진다
+(이 저장소에서 실제로 그렇게 깨진 적이 있다). 다른 수집기 테스트도 같은 방식을 쓴다.
 """
 
+import datetime
 import json
 import os
 
+import pytest
+
+from src.collectors.government_policy.youthcenter import youthcenter as youthcenter_module
 from src.collectors.government_policy.youthcenter.youthcenter import YouthcenterCollector
 
 _FIXTURES = os.path.join(os.path.dirname(__file__), "..", "fixtures")
+
+#: 픽스처를 저장한 시점 근처의 날짜. 저장된 공고의 종료일(2026-11-16)보다 앞이라 "진행 중"이다.
+_BASELINE = datetime.date(2026, 8, 26)
+
+
+@pytest.fixture
+def frozen_today(monkeypatch):
+    """기간 판정이 보는 "오늘"을 픽스처 기준일로 고정한다."""
+    monkeypatch.setattr(youthcenter_module, "today_kst", lambda: _BASELINE)
 
 
 def _read_fixture(name: str) -> str:
@@ -41,7 +58,7 @@ def test_parse_page_raises_on_error_result_code():
         assert "INVALID_KEY" in str(e)
 
 
-def test_parse_policy_judges_ongoing_period_from_biz_prd_dates():
+def test_parse_policy_judges_ongoing_period_from_biz_prd_dates(frozen_today):
     raw_json = _read_fixture("youthcenter_list.json")
     items, _ = YouthcenterCollector._parse_page(raw_json)
 

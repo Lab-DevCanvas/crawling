@@ -39,8 +39,8 @@ python -m alembic upgrade head   # 관계형 저장소 스키마 적용(DATABASE
 python -m ruff check .
 python -m ruff format --check .
 python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다
-python -m coverage report --include='src/*' --fail-under=84       # 폴더별로 따로 판정한다
-python -m coverage report --include='scripts/*' --fail-under=55   # scripts/는 하한이 낮다(docs/ci-cd.md)
+python -m coverage report --include='src/*' --fail-under=88       # 폴더별로 따로 판정한다
+python -m coverage report --include='scripts/*' --fail-under=59   # scripts/는 하한이 낮다(docs/ci-cd.md)
 python -m mypy src/ scripts/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향

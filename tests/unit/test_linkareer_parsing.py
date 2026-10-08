@@ -5,9 +5,23 @@
 `tests/fixtures/linkareer_detail.html`(2026-08-26 실제 응답 저장)을 읽어 파싱 결과만 검증한다.
 """
 
+import datetime
 from pathlib import Path
 
+import pytest
+
+import src.collectors.contest.linkareer.linkareer as collector_module
 from src.collectors.contest.linkareer.linkareer import LinkareerCollector
+
+#: 픽스처를 저장한 시점. 기간 판정은 "오늘"에 달렸으므로 그 날로 고정한다 — 고정하지 않으면
+#: 저장된 공고의 마감일이 지나는 순간 아무도 건드리지 않은 테스트가 깨진다.
+_BASELINE = datetime.date(2026, 8, 26)
+
+
+@pytest.fixture(autouse=True)
+def frozen_today(monkeypatch):
+    monkeypatch.setattr(collector_module, "today_kst", lambda: _BASELINE)
+
 
 _FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 
@@ -22,7 +36,8 @@ def test_parse_list_extracts_items():
     assert first["activity_id"]
     assert first["title"]
     assert first["detail_url"] == f"https://linkareer.com/activity/{first['activity_id']}"
-    assert first["period_status"] in {"ongoing", "upcoming", "always_open", "unknown", "expired"}
+    assert first["period_status"] == "ongoing"
+    assert first["period_end"] == "2026-09-20"
 
 
 def test_parse_detail_extracts_fields():

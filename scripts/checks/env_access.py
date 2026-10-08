@@ -34,7 +34,10 @@ from scripts.checks.scope import iter_files
 # `os.<name>` 형태로 프로세스 환경을 직접 건드리는 이름.
 OS_ENV_ATTRS: frozenset[str] = frozenset({"environ", "getenv", "putenv", "unsetenv"})
 
-DEFAULT_ROOTS: tuple[str, ...] = ("src", "scripts", "tests")
+# `migrations`를 넣는 이유: 그 폴더의 실행 환경 파일은 접속 문자열을 다루는 **가장 전형적인
+# 자리**이고, 그 파일 자신이 "이 저장소는 환경변수를 Settings 밖에서 읽는 것을 검사기로 막는다"고
+# 적는다 — 정작 그 검사를 받지 않고 있었다.
+DEFAULT_ROOTS: tuple[str, ...] = ("src", "scripts", "tests", "migrations")
 
 PY_SUFFIXES: frozenset[str] = frozenset({".py"})
 
@@ -66,13 +69,22 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
     except (UnicodeDecodeError, OSError, SyntaxError):
         return []
 
+    # `import os as _o` 같은 별칭을 먼저 모은다. 이름을 `"os"`로 고정해 두면 별칭 한 줄로 검사가
+    # 꺼진다 — 실제로 그 한 줄이 통째로 구멍이었다.
+    os_names = {"os"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "os" and alias.asname:
+                    os_names.add(alias.asname)
+
     violations: list[str] = []
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Attribute)
             and node.attr in OS_ENV_ATTRS
             and isinstance(node.value, ast.Name)
-            and node.value.id == "os"
+            and node.value.id in os_names
         ):
             violations.append(_violation(label, node.lineno, f"os.{node.attr}"))
         elif isinstance(node, ast.ImportFrom) and node.module == "os":

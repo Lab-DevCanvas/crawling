@@ -72,3 +72,21 @@ def test_every_allowed_entry_carries_a_real_reason(reason: str):
 
 def test_the_real_repository_is_clean():
     assert workflow_secrets.find_violations(Path(__file__).resolve().parents[2]) == []
+
+
+def test_lowercase_secret_names_are_caught(repo: Path):
+    """저장소 비밀값 이름은 대문자가 강제되지 않는다 — 대문자만 보면 소문자 이름이 빠져나간다."""
+    _workflow(repo, "lower.yml", "on: push\nenv:\n  T: ${{ secrets.myToken }}\n")
+    violations = workflow_secrets.find_violations(repo)
+    assert any("myToken" in v for v in violations)
+
+
+def test_file_names_containing_the_word_are_not_violations(repo: Path):
+    """`secrets.` 뒤를 아무 데서나 집으면 파일 이름까지 비밀값으로 읽는다 — 실제로 오탐이 났다."""
+    _workflow(
+        repo,
+        "runs.yml",
+        "on: push\njobs:\n  a:\n    steps:\n"
+        "      - run: python scripts/check_workflow_secrets.py\n",
+    )
+    assert workflow_secrets.find_violations(repo) == []

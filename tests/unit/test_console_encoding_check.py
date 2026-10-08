@@ -60,3 +60,18 @@ def test_no_violation_when_the_script_calls_the_guard(tmp_path: Path):
 def test_the_real_scripts_directory_is_clean():
     """저장소의 실제 스크립트가 지금 규칙을 만족하는지 — 새 스크립트를 더할 때 여기서 걸린다."""
     assert find_violations(Path(__file__).resolve().parents[2] / "scripts") == []
+
+
+def test_subdirectories_are_checked_too(tmp_path: Path):
+    """하위 폴더만 보지 않으면 `scripts/checks/`의 출력이 빠진다.
+
+    윈도우 콘솔에서 죽는 조건은 **무엇이 출력되는가**이고, 파일이 어느 깊이에 있는지와 무관하다.
+    """
+    nested = tmp_path / "checks"
+    nested.mkdir()
+    (nested / "noisy.py").write_text('print("완료")\n', encoding="utf-8")
+
+    violations = find_violations(tmp_path)
+
+    assert len(violations) == 1, violations
+    assert "noisy.py" in violations[0]

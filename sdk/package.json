@@ -24,7 +24,7 @@
     "build": "npm run codegen && tsc -p tsconfig.json && node scripts/copy-schema-dts.mjs",
     "typecheck": "npm run codegen && tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "node --test \"tests/*.test.mjs\""
+    "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "engines": {
     "node": ">=18"

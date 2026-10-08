@@ -79,3 +79,31 @@ def test_bad_fixture_is_exempt_from_repository_scan():
     violations = check_repo(REPO_ROOT, roots=("tests",))
 
     assert violations == []
+
+
+def test_aliased_os_import_is_caught(tmp_path: Path):
+    """`import os as _o` 한 줄로 검사가 꺼지고 있었다 — 이름을 `"os"`로 고정했기 때문이다."""
+    target = tmp_path / "sneaky.py"
+    target.write_text('import os as _o\n\nX = _o.environ.get("ZZ")\n', encoding="utf-8")
+
+    violations = check_file(target)
+
+    assert len(violations) == 1, violations
+    assert "environ" in violations[0]
+
+
+def test_unrelated_module_named_like_os_is_not_flagged(tmp_path: Path):
+    """별칭을 추적하면서 오탐이 늘면 안 된다 — 다른 모듈의 같은 이름 속성은 대상이 아니다."""
+    target = tmp_path / "fine.py"
+    target.write_text('import mylib as _o\n\nX = _o.environ.get("ZZ")\n', encoding="utf-8")
+
+    assert check_file(target) == []
+
+
+def test_migration_environment_is_in_scope():
+    """마이그레이션 실행 환경은 접속 문자열을 다루는 가장 전형적인 자리인데 범위 밖이었다.
+
+    그 파일 자신이 "이 저장소는 `Settings` 밖 읽기를 검사기로 막는다"고 적으면서 정작 그 검사를
+    받지 않고 있었다.
+    """
+    assert "migrations" in DEFAULT_ROOTS
