@@ -1,20 +1,18 @@
 """
 자격 구조화(src/core/services/refinement/eligibility.py) 테스트 — 해피/엣지 케이스.
-ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
+ANTHROPIC_API_KEY 없이 AI 공급자를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.core.services.refinement.ai_client import StructuredExtractionResult
+from src.core.ports.refinement_ai import ExtractionResult
 from src.core.services.refinement.eligibility import structure_eligibility
 from src.shared.errors.refinement import RefinementAIError
 
 
 def _client_returning(data: dict) -> MagicMock:
     client = MagicMock()
-    client.extract_structured.return_value = StructuredExtractionResult(
-        data=data, model="claude-haiku-4-5-20251001", stop_reason="tool_use"
-    )
+    client.extract.return_value = ExtractionResult(data=data)
     return client
 
 
@@ -50,7 +48,7 @@ def test_happy_path_builds_and_of_or_groups():
     }
     client = _client_returning(data)
 
-    result = structure_eligibility("만 19~39세, 서울/경기 거주자", client=client)
+    result = structure_eligibility("만 19~39세, 서울/경기 거주자", extractor=client)
 
     assert result.skipped_reason is None
     assert result.rule is not None
@@ -81,7 +79,7 @@ def test_not_operator_represented_as_negate_flag():
     }
     client = _client_returning(data)
 
-    result = structure_eligibility("재직 중인 자는 제외", client=client)
+    result = structure_eligibility("재직 중인 자는 제외", extractor=client)
 
     assert result.rule is not None
     assert result.rule.groups[0].conditions[0].negate is True
@@ -91,7 +89,7 @@ def test_unstructurable_condition_goes_to_manual_checks_not_forced_into_a_rule()
     data = {"groups": [], "manual_checks": ["심사위원 재량으로 추가 선발 가능"], "confidence": 0.8}
     client = _client_returning(data)
 
-    result = structure_eligibility("심사위원 재량으로 추가 선발 가능", client=client)
+    result = structure_eligibility("심사위원 재량으로 추가 선발 가능", extractor=client)
 
     assert result.rule is not None
     assert result.rule.groups == []
@@ -101,9 +99,9 @@ def test_unstructurable_condition_goes_to_manual_checks_not_forced_into_a_rule()
 def test_skips_ai_call_when_description_is_none():
     client = MagicMock()
 
-    result = structure_eligibility(None, client=client)
+    result = structure_eligibility(None, extractor=client)
 
-    client.extract_structured.assert_not_called()
+    client.extract.assert_not_called()
     assert result.skipped_reason == "no_text"
     assert result.rule is None
 
@@ -111,9 +109,9 @@ def test_skips_ai_call_when_description_is_none():
 def test_skips_ai_call_when_description_is_blank():
     client = MagicMock()
 
-    result = structure_eligibility("   ", client=client)
+    result = structure_eligibility("   ", extractor=client)
 
-    client.extract_structured.assert_not_called()
+    client.extract.assert_not_called()
     assert result.skipped_reason == "no_text"
 
 
@@ -137,7 +135,7 @@ def test_condition_with_invalid_field_is_dropped_not_crashed():
     }
     client = _client_returning(data)
 
-    result = structure_eligibility("이상한 응답", client=client)
+    result = structure_eligibility("이상한 응답", extractor=client)
 
     # 조건이 하나도 안 남은 그룹은 버려진다 — groups가 빈 리스트가 됨
     assert result.rule is not None
@@ -152,7 +150,7 @@ def test_condition_missing_required_keys_does_not_crash():
     }
     client = _client_returning(data)
 
-    result = structure_eligibility("불완전한 응답", client=client)
+    result = structure_eligibility("불완전한 응답", extractor=client)
 
     assert result.skipped_reason is None
     assert result.rule is not None
@@ -161,22 +159,20 @@ def test_condition_missing_required_keys_does_not_crash():
 
 def test_non_dict_response_is_treated_as_parse_error():
     client = MagicMock()
-    client.extract_structured.return_value = StructuredExtractionResult(
-        data=None,
-        model="m",
-        stop_reason="tool_use",  # type: ignore[arg-type]
+    client.extract.return_value = ExtractionResult(
+        data=None,  # type: ignore[arg-type]
     )
 
-    result = structure_eligibility("텍스트", client=client)
+    result = structure_eligibility("텍스트", extractor=client)
 
     assert result.skipped_reason == "parse_error"
 
 
 def test_real_api_failure_is_skipped_not_crashed():
     client = MagicMock()
-    client.extract_structured.side_effect = RefinementAIError("simulated failure")
+    client.extract.side_effect = RefinementAIError("simulated failure")
 
-    result = structure_eligibility("텍스트", client=client)
+    result = structure_eligibility("텍스트", extractor=client)
 
     assert result.skipped_reason == "api_error"
 
@@ -201,7 +197,7 @@ def test_missing_evidence_caps_confidence():
     }
     client = _client_returning(data)
 
-    result = structure_eligibility("만 19~39세", client=client)
+    result = structure_eligibility("만 19~39세", extractor=client)
 
     assert result.confidence == 0.4
 
@@ -211,6 +207,6 @@ def test_manual_checks_only_does_not_trigger_evidence_penalty():
     data = {"groups": [], "manual_checks": ["재량 판단"], "confidence": 0.75}
     client = _client_returning(data)
 
-    result = structure_eligibility("재량 판단", client=client)
+    result = structure_eligibility("재량 판단", extractor=client)
 
     assert result.confidence == 0.75

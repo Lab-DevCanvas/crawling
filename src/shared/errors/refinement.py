@@ -1,5 +1,6 @@
 """
-데이터 정제(AI 호출) 예외 — `RefinementAIClient`(`src/core/services/refinement/ai_client.py`)가 던진다.
+데이터 정제(AI 호출) 예외 — AI 공급자 어댑터(`src/infra/ai_anthropic.py`)가 던진다.
+공급자를 바꿔도 호출부가 보는 예외는 이것이다 — 벤더 예외 타입이 도메인으로 새지 않는다.
 """
 
 from src.shared.errors.base import AppError

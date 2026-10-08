@@ -237,7 +237,7 @@ def configure_logging(settings: Settings) -> None:
 | `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()`(`UnknownSourceError`/`SourceDisabledError` 포함) | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
 | API 전역(요청 검증) | FastAPI/pydantic의 `RequestValidationError` | `src/api/errors/handlers.py`의 `validation_error_handler`(`main.py`가 `RequestValidationError`에 등록) | 없음 | `logging.warning`(correlationId 포함) |
 | API 전역 | `AppError`가 아닌 나머지 모든 예외(진짜 500) | `src/api/errors/handlers.py`의 `unhandled_exception_handler`(`main.py`가 `Exception`에 등록) | 없음 | `logging.exception`(correlationId 포함) |
-| 정제 배치(`scripts/run_refinement.py`) | `RefinementAIClient`(`RefinementAIError`) | 항목별 호출부(해당 항목만 REVIEW_REQUIRED로 넘기고 배치는 계속) | anthropic SDK의 `max_retries` | `print` |
+| 정제 배치(`scripts/run_refinement.py`) | AI 공급자 어댑터(`RefinementAIError`) | 항목별 호출부(해당 항목만 REVIEW_REQUIRED로 넘기고 배치는 계속) | anthropic SDK의 `max_retries` | `print` |
 
 세 핸들러 모두 §2-1의 RFC 9457 Problem Details 포맷으로 응답한다(`Content-Type:
 application/problem+json`) — 상태코드/코드/detail만 다르고 바디 모양은 동일하다. 어떤 예외가 어떤

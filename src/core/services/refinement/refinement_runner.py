@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from src.core.ports.activity_refinement_repository import ActivityRefinementRepositoryPort
 from src.core.ports.opportunity_repository import OpportunityRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
-from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.ports.refinement_ai import StructuredExtractorPort
 from src.core.services.refinement.categorization import classify_category
 from src.core.services.refinement.dedup import find_duplicate_candidates
 from src.core.services.refinement.eligibility import structure_eligibility
@@ -107,14 +107,15 @@ def run_refinement_batch(
     raw_documents: RawDocumentReaderPort,
     *,
     sources: list[str] | None = None,
-    client: RefinementAIClient | None = None,
+    extractor: StructuredExtractorPort,
     dedup_threshold: float | None = None,
     force: bool = False,
     opportunity_repo: OpportunityRepositoryPort | None = None,
 ) -> RefinementBatchSummary:
     """공통 활동 문서 전체(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw 문서를 찾아
     구조화 추출·정규화·카테고리 분류·자격조건 구조화를 적용한 뒤, 마지막으로 교차 출처 중복
-    제거를 돌린다. `client`를 넘기면 모든 하위 호출이 그 인스턴스를 공유한다(테스트에서 모킹
+    제거를 돌린다. `extractor`는 조립 지점에서 받는다 — 도메인이 공급자를 직접 만들지 않는다. 모든 하위 호출이
+    그 하나를 공유한다(테스트에서 모킹
     주입, 운영에서는 AI API 호출을 재사용해 세션 오버헤드를 줄이는 부수 효과도 있다).
     `dedup_threshold`를 안 넘기면 `Settings.dedup_similarity_threshold`를 쓴다.
 
@@ -189,7 +190,7 @@ def run_refinement_batch(
         # 막는다.
         had_retryable_failure = False
 
-        extraction = extract_structured_fields(activity.source, raw_doc, client=client)
+        extraction = extract_structured_fields(activity.source, raw_doc, extractor=extractor)
         if extraction.skipped_reason == "no_text":
             summary.skipped_no_text.append(activity.opportunity_id)
             # 원문 자체가 없어도 품질 판단은 가능하다(오히려 이 경우 자체가 하나의 판단 대상):
@@ -253,7 +254,7 @@ def run_refinement_batch(
             # (no_text/parse_error/api_error)는 eligibility_description 자체가 없으므로 여기까지
             # 오지 않는다 — 굳이 시도해서 또 no_text로 낭비하지 않는다.
             eligibility_result = structure_eligibility(
-                extraction.eligibility_description, client=client
+                extraction.eligibility_description, extractor=extractor
             )
             if eligibility_result.skipped_reason is None:
                 activity_repo.apply_eligibility_rule(
@@ -266,7 +267,7 @@ def run_refinement_batch(
             elif eligibility_result.skipped_reason in ("parse_error", "api_error"):
                 had_retryable_failure = True
 
-        category_result = classify_category(activity.source, raw_doc, client=client)
+        category_result = classify_category(activity.source, raw_doc, extractor=extractor)
         if category_result.category is not None:
             activity_repo.apply_category(
                 activity.opportunity_id,

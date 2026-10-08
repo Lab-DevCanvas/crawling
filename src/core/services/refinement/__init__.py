@@ -3,7 +3,8 @@ AI 데이터 정제 파이프라인 — 이미 저장된 raw+common 문서를 �
 (`docs/data-refinement.md`).
 
 - `text_extraction.py`: raw 문서에서 AI에 넘길 정제 텍스트를 뽑는다.
-- `ai_client.py`: AI 호출 공통 래퍼 — 원문을 지시문이 아닌 데이터로 감싸는 프롬프트 인젝션 방어.
+- `structured_extractor.py`: 프롬프트 인젝션 방어를 소유하는 도메인 서비스 — 원문을 지시문이
+  아닌 데이터로 감싼다. 실제 호출은 공급자 Port에 넘기므로 어느 공급자든 같은 방어를 받는다.
 - `structured_extraction.py`: organization/application/eligibility_description/benefits/regions/
   tags/status를 구조화 추출한다.
 - `value_normalization.py`: 추출된 지역 후보를 표준 코드로, 혜택 금액에서 KRW 숫자값을 뽑는다.

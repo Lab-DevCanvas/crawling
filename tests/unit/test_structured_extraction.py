@@ -1,11 +1,13 @@
 """
 AI 구조화 필드 추출(src/core/services/refinement/structured_extraction.py) 테스트 —
-해피/엣지 케이스. ANTHROPIC_API_KEY 없이 RefinementAIClient를 모킹해 검증한다.
+해피/엣지 케이스. ANTHROPIC_API_KEY 없이 AI 공급자를 모킹해 검증한다.
 """
 
 from unittest.mock import MagicMock
 
-from src.core.services.refinement.ai_client import StructuredExtractionResult
+import pytest
+
+from src.core.ports.refinement_ai import ExtractionResult
 from src.core.services.refinement.structured_extraction import extract_structured_fields
 from src.shared.errors.refinement import RefinementAIError
 
@@ -38,9 +40,7 @@ _BOKJIRO_RAW_DOC = {
 
 def _client_returning(data: dict) -> MagicMock:
     client = MagicMock()
-    client.extract_structured.return_value = StructuredExtractionResult(
-        data=data, model="claude-haiku-4-5-20251001", stop_reason="tool_use"
-    )
+    client.extract.return_value = ExtractionResult(data=data)
     return client
 
 
@@ -73,7 +73,7 @@ def _full_happy_data(**overrides) -> dict:
 def test_happy_path_returns_fully_populated_extraction_result():
     client = _client_returning(_full_happy_data())
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason is None
     assert result.organization is not None and result.organization.name == "성평등가족부"
@@ -99,9 +99,9 @@ def test_skips_ai_call_entirely_when_raw_text_is_empty():
     }
     client = MagicMock()
 
-    result = extract_structured_fields("bokjiro", empty_doc, client=client)
+    result = extract_structured_fields("bokjiro", empty_doc, extractor=client)
 
-    client.extract_structured.assert_not_called()
+    client.extract.assert_not_called()
     assert result.skipped_reason == "no_text"
     assert result.confidence == 0.0
     assert result.organization is None
@@ -117,7 +117,7 @@ def test_missing_evidence_caps_confidence_even_if_model_reports_high_confidence(
     )
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.confidence < 0.95
     assert result.confidence == 0.4
@@ -130,7 +130,7 @@ def test_missing_evidence_on_benefit_item_also_caps_confidence():
     )
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.confidence == 0.4
 
@@ -141,7 +141,7 @@ def test_null_organization_and_application_do_not_trigger_evidence_penalty():
     data = _full_happy_data(organization=None, application=None, benefits=[], confidence=0.7)
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.organization is None
     assert result.application is None
@@ -157,7 +157,7 @@ def test_missing_required_evidence_key_does_not_crash_the_batch():
     )  # evidence 키 자체가 없음
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason is None  # .get()이라 키가 없어도 None으로 채워질 뿐 죽지 않는다
     assert result.organization is not None
@@ -172,7 +172,7 @@ def test_unexpected_extra_key_from_model_does_not_crash_the_batch():
     )
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason is None
     assert result.organization is not None and result.organization.name == "기관"
@@ -184,7 +184,7 @@ def test_organization_as_wrong_type_is_treated_as_review_required_not_a_crash():
     data = _full_happy_data(organization="이것은 object가 아니라 문자열이다")
     client = _client_returning(data)
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason is None
     assert result.organization is None
@@ -194,41 +194,40 @@ def test_non_dict_top_level_response_is_review_required():
     """`result.data` 자체가 dict가 아닌 극단적인 경우(정상적으로는 tool_use.input이 항상 dict지만
     방어적으로)도 skipped_reason="parse_error"로 처리한다."""
     client = MagicMock()
-    client.extract_structured.return_value = StructuredExtractionResult(
-        data=None,
-        model="claude-haiku-4-5-20251001",
-        stop_reason="tool_use",  # type: ignore[arg-type]
+    client.extract.return_value = ExtractionResult(
+        data=None,  # type: ignore[arg-type]
     )
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason == "parse_error"
 
 
 def test_real_api_failure_is_skipped_not_crashed():
-    """회귀 방지 — RefinementAIClient가 실제 API 호출 실패(레이트리밋/
+    """회귀 방지 — StructuredExtractorPort가 실제 API 호출 실패(레이트리밋/
     네트워크 등)로 RefinementAIError를 던지면, 그 예외가 배치까지 그대로 전파되던 문제. 이제는
     skipped_reason="api_error"로 안전하게 처리해야 한다."""
     client = MagicMock()
-    client.extract_structured.side_effect = RefinementAIError("simulated rate limit")
+    client.extract.side_effect = RefinementAIError("simulated rate limit")
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, client=client)
+    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC, extractor=client)
 
     assert result.skipped_reason == "api_error"
     assert result.organization is None
     assert result.confidence == 0.0
 
 
-def test_uses_default_refinement_ai_client_when_none_given(monkeypatch):
-    """client를 안 넘기면 RefinementAIClient()를 새로 만든다 — 실제 호출부(정제 배치 스크립트)가
-    매번 client를 직접 만들 필요가 없게."""
-    from src.core.services.refinement import structured_extraction as module
+def test_an_ai_provider_must_be_supplied_explicitly():
+    """공급자를 안 넘기면 **호출 자체가 성립하지 않는다.**
 
-    fake_client_instance = _client_returning(_full_happy_data())
-    fake_ctor = MagicMock(return_value=fake_client_instance)
-    monkeypatch.setattr(module, "RefinementAIClient", fake_ctor)
+    예전에는 안 넘기면 정제 모듈이 벤더 클라이언트를 직접 만들었고, 이 테스트가 그 동작을
+    고정하고 있었다. 호출부가 매번 만들지 않아도 되게 한 편의였는데, 그 때문에 도메인이 어느
+    공급자를 쓰는지 **코드에 박혀 있었다** — 공급자를 바꾸려면 도메인을 고쳐야 했고, 설정을 읽는
+    곳도 도메인 안이라 테스트가 환경에 따라 달라졌다.
 
-    result = extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC)
-
-    fake_ctor.assert_called_once_with()
-    assert result.skipped_reason is None
+    지금은 조립 지점(`scripts/run_refinement.py`)이 공급자를 만들어 넘긴다. 빠뜨리면 조용히
+    기본 공급자로 넘어가는 대신 그 자리에서 실패해야 한다 — 조용한 기본값은 "어느 모델이
+    돌았는지 아무도 모르는" 상태를 만든다.
+    """
+    with pytest.raises(TypeError):
+        extract_structured_fields("bokjiro", _BOKJIRO_RAW_DOC)  # type: ignore[call-arg]

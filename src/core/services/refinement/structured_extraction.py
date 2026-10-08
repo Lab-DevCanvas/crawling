@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.ports.refinement_ai import StructuredExtractorPort
 from src.core.services.refinement.text_extraction import extract_raw_text
 from src.core.services.refinement.value_normalization import normalize_regions, parse_krw_amount
 from src.core.types.persistence.common_activity import (
@@ -235,7 +235,7 @@ def _safe_confidence(data: dict) -> float:
 
 
 def extract_structured_fields(
-    source: str, raw_doc: dict, *, client: RefinementAIClient | None = None
+    source: str, raw_doc: dict, *, extractor: StructuredExtractorPort
 ) -> ExtractionResult:
     """raw 문서 하나에서 구조화 정제 필드를 추출한다. 정제할 자유 서술 텍스트 자체가 없으면
     (`extract_raw_text()`가 빈 문자열을 반환하면) Claude API를 호출하지 않고 바로
@@ -245,19 +245,18 @@ def extract_structured_fields(
     응답 파싱은 전부 `.get()`/`isinstance` 기반 안전한 헬퍼(`_safe_*`)를 거친다 — `tool_choice`로
     스키마를 강제해도 모델이 필수 키를 빠뜨리거나(예: `evidence` 생략) 스키마 밖 키를 덧붙이는
     경우가 실제로 있을 수 있는데, 그런 응답 하나 때문에 `TypeError`가 그대로 터져 배치 전체가
-    죽으면 안 된다(`ai_client.py`의 "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙과
+    죽으면 안 된다("한 항목의 실패가 배치 전체를 죽여서는 안 된다"는 원칙과
     동일)."""
     raw_text = extract_raw_text(source, raw_doc)
     if not raw_text.strip():
         return _empty_result(skipped_reason="no_text")
 
-    ai_client = client or RefinementAIClient()
     try:
-        result = ai_client.extract_structured(
+        result = extractor.extract(
             task_instructions=_TASK_INSTRUCTIONS,
             untrusted_document=raw_text,
-            tool_name=_TOOL_NAME,
-            input_schema=_INPUT_SCHEMA,
+            task_name=_TOOL_NAME,
+            output_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
         # 실제 API 호출 실패(레이트리밋/네트워크/응답에 tool_use 없음) — 이걸 안 잡으면

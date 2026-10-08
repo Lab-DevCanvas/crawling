@@ -34,7 +34,7 @@
 - `.github/workflows/deploy-gcp.yml` — 배포 스텝이 컨테이너에 넘기는 시크릿 목록에
   `ANTHROPIC_API_KEY`가 없다. 즉 키를 발급하더라도 배포 서버에 도달하려면 이 목록에 먼저 추가해야
   한다. (`MONGODB_URI` 등 다른 키는 GitHub Secrets에 정상 등재돼 있어 이 문제와 무관하다.)
-- `src/core/services/refinement/ai_client.py` — 이 키로 Anthropic 클라이언트를 만드는 유일한 지점이다.
+- `src/infra/ai_anthropic.py` — 이 키로 Anthropic 클라이언트를 만드는 유일한 지점이다.
 
 #### 데이터 정제 배치
 

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.ports.refinement_ai import StructuredExtractorPort
 from src.core.types.persistence.common_activity import (
     EligibilityCondition,
     EligibilityRule,
@@ -140,20 +140,19 @@ def _evidence_completeness_cap(rule: EligibilityRule) -> float:
 
 
 def structure_eligibility(
-    eligibility_description: str | None, *, client: RefinementAIClient | None = None
+    eligibility_description: str | None, *, extractor: StructuredExtractorPort
 ) -> EligibilityResult:
     """자연어 자격조건 서술 하나를 규칙 트리로 구조화한다. `eligibility_description`이 없으면
     (구조화 추출이 원문에서 자격조건 서술 자체를 못 찾은 경우) AI 호출을 생략한다."""
     if not eligibility_description or not eligibility_description.strip():
         return _empty_result(skipped_reason="no_text")
 
-    ai_client = client or RefinementAIClient()
     try:
-        result = ai_client.extract_structured(
+        result = extractor.extract(
             task_instructions=_TASK_INSTRUCTIONS,
             untrusted_document=eligibility_description,
-            tool_name=_TOOL_NAME,
-            input_schema=_INPUT_SCHEMA,
+            task_name=_TOOL_NAME,
+            output_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
         return _empty_result(skipped_reason="api_error")

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.core.services.refinement.ai_client import RefinementAIClient
+from src.core.ports.refinement_ai import StructuredExtractorPort
 from src.core.services.refinement.text_extraction import extract_raw_text
 from src.shared.errors.refinement import RefinementAIError
 
@@ -69,7 +69,7 @@ def _empty_result(*, skipped_reason: str) -> CategoryResult:
 
 
 def classify_category(
-    source: str, raw_doc: dict, *, client: RefinementAIClient | None = None
+    source: str, raw_doc: dict, *, extractor: StructuredExtractorPort
 ) -> CategoryResult:
     """raw 문서 하나를 8종 카테고리 중 하나로 분류한다. `structured_extraction.py`와 동일한
     안전 원칙을 따른다: 정제할 텍스트가 없으면 AI 호출을 생략하고, 응답이 기대와 다른 형태여도
@@ -78,13 +78,12 @@ def classify_category(
     if not raw_text.strip():
         return _empty_result(skipped_reason="no_text")
 
-    ai_client = client or RefinementAIClient()
     try:
-        result = ai_client.extract_structured(
+        result = extractor.extract(
             task_instructions=_TASK_INSTRUCTIONS,
             untrusted_document=raw_text,
-            tool_name=_TOOL_NAME,
-            input_schema=_INPUT_SCHEMA,
+            task_name=_TOOL_NAME,
+            output_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
         # structured_extraction.py와 동일한 이유 — 실제 API 호출

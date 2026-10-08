@@ -14,7 +14,7 @@
 바뀌거나 처리 파이프라인 버전(`CURRENT_PROCESSING_VERSION`)이 오르면 스킵 판정이 알아서 다시
 돌린다. 원문도 파이프라인도 그대로인데 결과만 다시 만들고 싶을 때(예: AI 응답이 부실했을 때)만
 쓴다. 모든 정제 단계가 AI 호출이라 건당 비용이 드는 점을 유의한다. `ANTHROPIC_API_KEY`가 저장소 루트의
-`.env`(배포 서버에서는 컨테이너 환경변수)에 설정돼 있어야 한다 — 없으면 `RefinementAIClient`
+`.env`(배포 서버에서는 컨테이너 환경변수)에 설정돼 있어야 한다 — 없으면 AI 공급자
 생성 시점이 아니라 실제 AI API 호출 시점에 인증 에러가 난다.
 
 cron 연동은 아직 없다 — 사람이 필요할 때 수동 실행하는 배치다. 버전/변경 관리 덕분에 raw가 안
@@ -38,6 +38,8 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(CRAWLING_ROOT / ".env")
 
 from src.core.services.refinement.refinement_runner import run_refinement_batch  # noqa: E402
+from src.core.services.refinement.structured_extractor import StructuredExtractor  # noqa: E402
+from src.infra.ai_anthropic import AnthropicSchemaGuidedText  # noqa: E402
 from src.infra.db import get_db  # noqa: E402
 from src.infra.postgres import engine as pg_engine  # noqa: E402
 from src.infra.postgres.opportunity_repository import (  # noqa: E402
@@ -45,6 +47,7 @@ from src.infra.postgres.opportunity_repository import (  # noqa: E402
 )
 from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
+from src.shared.config import get_settings  # noqa: E402
 
 
 def main() -> None:
@@ -69,6 +72,13 @@ def main() -> None:
 
     # 구조화 저장소는 접속 문자열이 있을 때만 켠다. 없으면 정제는 그대로 돌고 그 경로만 꺼진다 —
     # 쓰지 않는 경로 때문에 배치 전체가 멈추지 않게 하기 위함이다.
+    # AI 공급자를 여기서 만들어 넘긴다 — 도메인은 어느 공급자인지 모른다. 공급자를 바꾸거나
+    # 단계 구성(싼 모델로 먼저 걸러내고 남은 것만 비싼 모델로)을 넣는 자리도 여기다.
+    settings = get_settings()
+    extractor = StructuredExtractor(
+        AnthropicSchemaGuidedText(settings.anthropic_api_key, settings.anthropic_model)
+    )
+
     if pg_engine.is_configured():
         with pg_engine.session_scope() as session:
             summary = run_refinement_batch(
@@ -76,6 +86,7 @@ def main() -> None:
                 MongoRawDocumentReader(db),
                 sources=sources,
                 force=force,
+                extractor=extractor,
                 opportunity_repo=PostgresOpportunityRepository(session),
             )
     else:
@@ -84,7 +95,11 @@ def main() -> None:
             "— 정제 자체는 그대로 진행한다."
         )
         summary = run_refinement_batch(
-            ActivityRepository(db), MongoRawDocumentReader(db), sources=sources, force=force
+            ActivityRepository(db),
+            MongoRawDocumentReader(db),
+            sources=sources,
+            force=force,
+            extractor=extractor,
         )
 
     print(

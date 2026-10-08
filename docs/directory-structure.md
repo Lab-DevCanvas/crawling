@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.22 · 최종 갱신: 2026-10-09
+> 버전: 1.23 · 최종 갱신: 2026-10-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -111,7 +111,7 @@
 │   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
-│   │   │       ├── ai_client.py
+│   │   │       ├── structured_extractor.py  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
 │   │   │       ├── structured_extraction.py
 │   │   │       ├── value_normalization.py  # 추출값(지역·금액)의 표준화 — 수집 단계 매핑과 다른 일이다
 │   │   │       ├── categorization.py
@@ -154,8 +154,10 @@
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
 │   │   │   └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
-│   │   ├── ai_google.py             #   Gemini 해석·생성·임베딩
-│   │   ├── ai_ranking.py            #   Google Ranking API
+│   │   ├── ai_anthropic.py            # Anthropic 어댑터 — 이 저장소에서 anthropic SDK를 쓰는 유일한 곳
+│   ├── ai_google.py             #   Gemini 해석·생성·임베딩
+│   │   ├── ai_endpoints.py            # AI 공급자 공통 전송 — 주소·인증·실패 변환
+│   ├── ai_ranking.py            #   Google Ranking API
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
