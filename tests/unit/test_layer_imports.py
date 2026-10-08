@@ -9,6 +9,7 @@
 from pathlib import Path
 
 from scripts.checks.layer_imports import (
+    AI_PROVIDER_SDKS,
     LAYER_RULES,
     STORAGE_DRIVERS,
     UNRULED_FILES,
@@ -315,3 +316,42 @@ def test_unruled_files_entries_exist_and_have_reasons():
     for relative, reason in UNRULED_FILES.items():
         assert (REPO_ROOT / relative).is_file(), relative
         assert reason, relative
+
+
+# ---------------------------------------------------------------------------
+# AI 공급자 SDK — 도메인은 어느 AI를 쓰는지 모른다
+# ---------------------------------------------------------------------------
+def test_domain_cannot_import_an_ai_provider_sdk(tmp_path):
+    """정제 모듈이 벤더 SDK를 직접 import하고 있었고, 그래서 어느 모델이 도는지 코드만 보고는
+    알 수 없었다. 같은 일이 다시 생기면 검사가 막는다.
+
+    import 형태를 네 가지로 확인한다 — 한 형태만 막으면 다른 형태로 빠져나간다.
+    """
+    for statement in (
+        "import anthropic",
+        "from anthropic import Anthropic",
+        "import openai",
+        "from google.auth import default",
+    ):
+        source = tmp_path / "leaky.py"
+        source.write_text(f"{statement}\n", encoding="utf-8")
+
+        violations = check_file(source, AI_PROVIDER_SDKS, "도메인은 어느 AI 공급자인지 모른다")
+
+        assert violations, f"`{statement}`를 잡지 못한다"
+
+
+def test_the_domain_rule_actually_lists_the_provider_sdks():
+    """규칙에 목록이 빠져 있으면 위의 테스트가 통과해도 **실제 검사는 꺼져 있다.**"""
+    domain_rule = next(rule for rule in LAYER_RULES if rule[0] == "src/core")
+
+    for sdk in AI_PROVIDER_SDKS:
+        assert sdk in domain_rule[1], f"도메인 규칙에 `{sdk}`가 없다"
+
+
+def test_the_infra_layer_may_use_provider_sdks():
+    """구현 계층이 SDK를 못 쓰면 어디서도 쓸 수 없다 — 규칙이 일을 막아서는 안 된다."""
+    infra_rule = next(rule for rule in LAYER_RULES if rule[0] == "src/infra")
+
+    for sdk in AI_PROVIDER_SDKS:
+        assert sdk not in infra_rule[1]

@@ -33,6 +33,18 @@ from pathlib import Path
 # 구조화 데이터를 관계형 저장소에 두더라도 도메인 계층이 그 사실을 알아서는 안 된다.
 STORAGE_DRIVERS: tuple[str, ...] = ("pymongo", "bson", "sqlalchemy", "psycopg", "alembic")
 
+# AI 공급자 SDK — "이 계층은 어느 AI를 쓰는지 모른다"는 규칙이 가리키는 대상의 단일 출처.
+# 공급자를 더하면 그 SDK 이름을 **여기에만** 더한다.
+#
+# 저장 기술과 따로 둔 이유: 금지의 근거가 다르다. 저장 기술은 데이터를 어디에 두는지의 문제이고,
+# AI 공급자는 **같은 일을 여러 공급자가 할 수 있다**는 문제다 — 도메인에 공급자가 박히면 공급자를
+# 바꾸거나 여러 공급자를 엮는 구성(싼 분류로 먼저 걸러내고 남은 것만 비싼 모델로)을 넣을 때
+# 도메인을 고쳐야 한다. 실제로 정제 모듈이 벤더 SDK를 직접 import하고 있었고, 그래서 어느 모델이
+# 도는지 코드만 보고는 알 수 없었다.
+#
+# 구현은 `src/infra/`에만 두고 도메인은 `src/core/ports/`의 계약만 본다.
+AI_PROVIDER_SDKS: tuple[str, ...] = ("anthropic", "openai", "google.generativeai", "google.auth")
+
 # (대상 경로, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
 # 대상 경로는 디렉터리(그 아래 전체) 또는 파일 하나다.
 LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
@@ -120,8 +132,8 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/core",
-        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.infra"),
-        "도메인 계층은 전달 방식(HTTP)과 저장 기술을 모른다",
+        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "fastapi", "src.api", "src.infra"),
+        "도메인 계층은 전달 방식(HTTP)·저장 기술·어느 AI 공급자인지를 모른다",
     ),
     (
         "src/infra",
