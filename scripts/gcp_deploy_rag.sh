@@ -2,7 +2,7 @@
 # CI가 검증한 커밋을 기존 RAG VM에 배포한다. 비밀 설정과 DB 볼륨은 서버에 유지한다.
 # 실행: bash scripts/gcp_deploy_rag.sh <project> [commit]
 set -euo pipefail
-PROJECT_ID="${1:?project required}"
+PROJECT_ID="$(printf '%s' "${1:?project required}" | tr -d '[:space:]')"
 REVISION="$(git rev-parse "${2:-HEAD}^{commit}")"
 ZONE="${ZONE:-us-central1-a}"
 VM_NAME="${RAG_VM_NAME:-taco-rag-pilot-vm}"
