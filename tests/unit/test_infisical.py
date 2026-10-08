@@ -1,12 +1,18 @@
-"""Infisical 연동의 순수 로직을 고정한다.
+"""Infisical 연동을 고정한다.
 
-네트워크가 필요한 부분(로그인·조회)은 여기서 다루지 않는다. 대신 **틀렸을 때 실제 사고가 되는
-세 가지**를 고정한다 — 값 마스킹 누락(로그 유출), 환경 파일 형식(값 안의 줄바꿈이 뒤를 망가뜨림),
-키 비교(빠진 비밀값을 눈감아 줌).
+**틀렸을 때 실제 사고가 되는 것**을 고른다 — 값 마스킹 누락(로그 유출), 환경 파일 형식(값 안의
+줄바꿈이 뒤를 망가뜨림), 키 비교(빠진 비밀값을 눈감아 줌), 그리고 로그인 실패의 원인 설명.
+
+로그인·조회는 네트워크를 타므로 `urlopen`을 바꿔 끼운다. 실제 접속 없이 **무엇을 보내고 실패를
+어떻게 설명하는지**를 본다 — 자격증명이 없는 환경에서도 이 테스트만으로 정확성을 확인할 수
+있어야 한다.
 """
 
 from __future__ import annotations
 
+import io
+import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -15,11 +21,16 @@ from scripts.checks.infisical_parity import DECLARED_ABSENT, expected_keys
 from scripts.infisical import (
     _HINTS,
     Credentials,
+    InfisicalError,
     env_file_lines,
     explain_failure,
+    fetch_secrets,
+    login,
     mask_lines,
     missing_keys,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_credentials_need_all_three():
@@ -107,3 +118,172 @@ def test_unrelated_failure_is_left_alone():
 @pytest.mark.parametrize("hint", _HINTS.values())
 def test_every_hint_tells_the_reader_what_to_do(hint: str):
     assert len(hint) > 30
+
+
+# ---------------------------------------------------------------------------
+# 네트워크 경로 — urlopen을 바꿔 끼워 실제 접속 없이 본다
+# ---------------------------------------------------------------------------
+class _FakeResponse(io.BytesIO):
+    """`urlopen`이 돌려주는 것처럼 컨텍스트 매니저로 쓰이는 응답."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        return None
+
+
+def _patch_urlopen(monkeypatch, handler):
+    """요청을 받아 응답(또는 예외)을 돌려주는 가짜를 끼운다."""
+    import scripts.infisical as module
+
+    def _urlopen(request, timeout=None):
+        return handler(request)
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", _urlopen)
+
+
+_CREDENTIALS = Credentials(project_id="p", client_id="c", client_secret="s")
+
+
+def test_login_returns_the_access_token(monkeypatch):
+    seen: dict[str, object] = {}
+
+    def handler(request):
+        seen["url"] = request.full_url
+        seen["body"] = json.loads(request.data)
+        return _FakeResponse(json.dumps({"accessToken": "tok"}).encode())
+
+    _patch_urlopen(monkeypatch, handler)
+
+    assert login(_CREDENTIALS) == "tok"
+    assert seen["url"].endswith("/v1/auth/universal-auth/login")
+    assert seen["body"] == {"clientId": "c", "clientSecret": "s"}
+
+
+def test_a_login_response_without_a_token_is_an_error(monkeypatch):
+    """토큰이 없는 응답을 통과시키면 그 뒤 조회가 인증 없이 나가 원인이 흐려진다."""
+    _patch_urlopen(monkeypatch, lambda request: _FakeResponse(json.dumps({}).encode()))
+
+    with pytest.raises(InfisicalError, match="접근 토큰이 없다"):
+        login(_CREDENTIALS)
+
+
+def test_a_usage_limit_rejection_explains_what_to_do(monkeypatch):
+    """실제로 겪은 실패다 — 사용 횟수를 제한한 자격증명이 소진돼 거부됐다.
+
+    상태코드만 전하면 자격증명이 틀린 것으로 오해해 새로 발급하게 된다. 본문의 문구를 보고
+    무엇을 해야 하는지 함께 알려야 한다.
+    """
+    body = b'{"message":"Access denied due to client secret usage limit reached"}'
+
+    def handler(request):
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(body))
+
+    _patch_urlopen(monkeypatch, handler)
+
+    with pytest.raises(InfisicalError) as caught:
+        login(_CREDENTIALS)
+
+    assert "사용 횟수" in str(caught.value)
+
+
+def test_a_network_failure_is_reported_as_unreachable(monkeypatch):
+    def handler(request):
+        raise OSError("이름을 찾을 수 없다")
+
+    _patch_urlopen(monkeypatch, handler)
+
+    with pytest.raises(InfisicalError, match="접속할 수 없다"):
+        login(_CREDENTIALS)
+
+
+def test_fetch_secrets_maps_names_to_values_and_sends_the_token(monkeypatch):
+    seen: dict[str, object] = {}
+
+    def handler(request):
+        seen["url"] = request.full_url
+        seen["auth"] = request.headers.get("Authorization")
+        payload = {
+            "secrets": [
+                {"secretKey": "A", "secretValue": "1"},
+                {"secretKey": "B", "secretValue": "2"},
+            ]
+        }
+        return _FakeResponse(json.dumps(payload).encode())
+
+    _patch_urlopen(monkeypatch, handler)
+
+    assert fetch_secrets("tok", "proj", "prod") == {"A": "1", "B": "2"}
+    assert seen["auth"] == "Bearer tok"
+    assert "workspaceId=proj" in seen["url"]
+    assert "environment=prod" in seen["url"]
+
+
+def test_an_environment_with_no_secrets_is_an_empty_mapping(monkeypatch):
+    """빈 환경과 실패를 같은 모양으로 돌려주면 "값이 없다"와 "못 받았다"를 구분할 수 없다."""
+    _patch_urlopen(monkeypatch, lambda request: _FakeResponse(json.dumps({}).encode()))
+
+    assert fetch_secrets("tok", "proj", "dev") == {}
+
+
+# ---------------------------------------------------------------------------
+# 정합 판정 — 양쪽 방향을 다 보는지
+# ---------------------------------------------------------------------------
+def _patch_parity(monkeypatch, secrets_by_environment: dict[str, dict[str, str]]):
+    """로그인·조회를 가짜로 바꿔 네트워크 없이 판정만 본다."""
+    import scripts.checks.infisical_parity as module
+
+    monkeypatch.setattr(module, "login", lambda credentials: "tok")
+    monkeypatch.setattr(
+        module,
+        "fetch_secrets",
+        lambda token, project_id, environment: secrets_by_environment.get(environment, {}),
+    )
+    return module
+
+
+def test_a_key_the_code_does_not_know_is_reported(monkeypatch):
+    """이름을 바꾸거나 기능을 지운 뒤 저장소에 남은 값 — 쓰이지 않는 비밀값은 노출 면적이다."""
+    module = _patch_parity(monkeypatch, {"dev": {"OLD_RENAMED_KEY": "v"}, "prod": {}})
+
+    violations = module.find_violations(REPO_ROOT, Credentials("p", "c", "s"))
+
+    assert any("OLD_RENAMED_KEY" in v and "코드가 모른다" in v for v in violations)
+
+
+def test_a_known_settings_field_is_not_reported_as_unknown(monkeypatch):
+    """설정에 있는 키를 "모른다"고 보고하면 보고가 소음이 되어 아무도 읽지 않는다."""
+    module = _patch_parity(monkeypatch, {"dev": {"MONGODB_URI": "v"}, "prod": {}})
+
+    violations = module.find_violations(REPO_ROOT, Credentials("p", "c", "s"))
+
+    assert not any("MONGODB_URI" in v and "코드가 모른다" in v for v in violations)
+
+
+def test_a_declared_absent_key_is_not_reported_as_missing(monkeypatch):
+    """비어 있는 것이 정상이라고 이유와 함께 등록한 키는 실패로 보지 않는다."""
+    module = _patch_parity(monkeypatch, {"dev": {}, "prod": {}})
+
+    violations = module.find_violations(REPO_ROOT, Credentials("p", "c", "s"))
+    declared = next(iter(DECLARED_ABSENT))
+
+    assert not any(f"`{declared}`가 없다" in v for v in violations)
+
+
+def test_every_checked_environment_appears_in_the_report(monkeypatch):
+    """한 환경만 보고 넘어가면 다른 환경의 누락을 영원히 못 본다."""
+    module = _patch_parity(
+        monkeypatch, {name: {"UNKNOWN_X": "v"} for name in module_environments()}
+    )
+
+    violations = module.find_violations(REPO_ROOT, Credentials("p", "c", "s"))
+
+    for environment in module_environments():
+        assert any(f"'{environment}'" in v for v in violations), environment
+
+
+def module_environments() -> tuple[str, ...]:
+    from scripts.checks.infisical_parity import CHECKED_ENVIRONMENTS
+
+    return tuple(CHECKED_ENVIRONMENTS)
