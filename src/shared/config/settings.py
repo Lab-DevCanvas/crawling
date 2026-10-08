@@ -59,6 +59,15 @@ class Settings(BaseSettings):
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"
 
+    # AI 공급자 주소. 코드가 아니라 설정이 갖는 이유: 공급자를 바꾸거나 사내 프록시를 끼울 때
+    # 코드를 고치지 않아도 되고, 고칠 자리를 찾아다니다 하나를 빠뜨리는 일이 없다. 공개 주소라
+    # 비밀값이 아니므로 기본값을 둔다 — 없으면 설정을 넣지 않은 환경에서 "주소가 없다"는 실패가
+    # 먼저 나 원인 파악이 늦어진다.
+    #
+    # 두 주소는 **서로 다른 서비스**다. 생성·임베딩과 재정렬은 호스트도 인증 방식도 다르다.
+    google_generative_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    google_ranking_base_url: str = "https://discoveryengine.googleapis.com/v1"
+
     # 앱 메타
     app_name: str = "taco-infocroll-api"
     api_env: str = "local"  # local | dev | prod — 로그/에러 응답 상세도 조절에 사용

@@ -16,8 +16,12 @@ class GoogleReranker:
         model: str,
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        # 주소는 반드시 받는다 — 기본값의 자리는 설정이다. 생성 계열과 다른 호스트를 쓴다.
+        base_url: str,
     ):
         self.project, self.model, self.timeout = project, model, timeout
+        self.base_url = base_url
         # 전송을 주입할 수 있게 둔다 — 네트워크 없이 "무엇을 보내는가"를 테스트로 고정하기
         # 위함이다. 같은 계층의 생성 어댑터도 같은 방식을 쓴다. 주입하지 않으면 기본 전송이다.
         self.transport = transport
@@ -39,7 +43,7 @@ class GoogleReranker:
             async with asyncio.timeout(self.timeout):
                 access_token = await asyncio.to_thread(token)
                 result = await post_json(
-                    ranking_url(self.project),
+                    ranking_url(self.base_url, self.project),
                     {
                         "model": self.model,
                         "query": query,

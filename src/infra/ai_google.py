@@ -141,8 +141,13 @@ class GoogleAI:
         dimension: int,
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        # 주소는 반드시 받는다. 기본값을 두면 설정을 갈아도 기본값을 쓰는 경로가 남아 조용히
+        # 옛 주소로 나간다. 기본값의 자리는 설정이다.
+        base_url: str,
     ):
         self.key = key
+        self.base_url = base_url
         self.query_model = query_model
         self.generation_model = generation_model
         self.embedding_model = embedding_model
@@ -154,7 +159,7 @@ class GoogleAI:
         if not self.key:
             raise AIProviderError("Google AI Studio 키가 설정되지 않았습니다.")
         return await post_json(
-            generative_url(model, operation),
+            generative_url(self.base_url, model, operation),
             payload,
             headers={"x-goog-api-key": self.key},
             timeout=self.timeout,

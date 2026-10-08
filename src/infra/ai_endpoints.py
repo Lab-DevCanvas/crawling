@@ -15,11 +15,12 @@
 능력·역할 Port만 알고, 그 구현들이 요청을 실제로 띄울 때 이것을 쓴다. Port로 올리면 도메인이
 "HTTP로 보낸다"는 사실을 알게 되어 분리의 뜻이 사라진다.
 
-## 기본 주소를 코드에 둔 이유
+## 주소를 여기 두지 않는다
 
-설정이 비어 있을 때 쓰는 기본값으로만 둔다. 공급자의 공개 주소는 비밀이 아니고, 기본값이 없으면
-설정을 넣지 않은 환경에서 "주소가 없다"는 실패가 먼저 나 원인 파악이 늦어진다. 바꿀 때는 설정만
-넣으면 되고 코드를 고치지 않는다.
+주소는 **반드시 인자로 받는다**. 기본값을 두면 호출부가 그것을 쓰는지 아닌지 보이지 않고, 설정을
+갈아도 기본값을 쓰는 경로가 남아 조용히 옛 주소로 나간다. 기본값의 자리는 설정이다
+(`src/shared/config/settings.py`) — 그러면 주소를 아는 곳이 한 군데이고, 설정 계층이 구현 계층을
+모르는 방향도 지켜진다.
 """
 
 from __future__ import annotations
@@ -30,25 +31,19 @@ import httpx
 
 from src.shared.errors.ai_search import AIProviderError
 
-#: 생성·임베딩 계열의 기본 주소. 설정으로 덮어쓸 수 있다.
-GENERATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-
-#: 재정렬 계열의 기본 주소. 생성 계열과 **다른 호스트이고 인증 방식도 다르다**.
-RANKING_BASE_URL = "https://discoveryengine.googleapis.com/v1"
-
 #: 모델 이름에 허용하는 문자. 설정에서 온 값이 주소 경로로 들어가므로, 경로를 벗어나게 만드는
 #: 문자가 섞이면 엉뚱한 엔드포인트로 요청이 나간다 — 보내기 전에 거절한다.
 _MODEL_ALLOWED = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._")
 
 
-def generative_url(model: str, operation: str, *, base_url: str = GENERATIVE_BASE_URL) -> str:
+def generative_url(base_url: str, model: str, operation: str) -> str:
     """생성·임베딩 요청 주소. 모델 이름이 경로에 들어가므로 먼저 검사한다."""
     if not model or any(character not in _MODEL_ALLOWED for character in model):
         raise AIProviderError("모델 설정이 올바르지 않습니다.")
     return f"{base_url}/models/{model}:{operation}"
 
 
-def ranking_url(project: str, *, base_url: str = RANKING_BASE_URL) -> str:
+def ranking_url(base_url: str, project: str) -> str:
     """재정렬 요청 주소. 프로젝트 식별자가 경로에 들어간다."""
     return (
         f"{base_url}/projects/{project}/locations/global/rankingConfigs/default_ranking_config:rank"

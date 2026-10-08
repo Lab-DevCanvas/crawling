@@ -141,6 +141,7 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
         s.embedding_model,
         s.embedding_dimension,
         s.ai_provider_timeout_seconds,
+        base_url=s.google_generative_base_url,
     )
     retriever = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
     vector = (
@@ -151,7 +152,12 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
         else None
     )
     reranker = (
-        GoogleReranker(s.google_cloud_project, s.rerank_model, s.ai_provider_timeout_seconds)
+        GoogleReranker(
+            s.google_cloud_project,
+            s.rerank_model,
+            s.ai_provider_timeout_seconds,
+            base_url=s.google_ranking_base_url,
+        )
         if s.ai_rerank_enabled
         else None
     )

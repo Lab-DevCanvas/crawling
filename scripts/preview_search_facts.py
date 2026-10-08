@@ -27,6 +27,7 @@ async def main(input_path: Path, output_path: Path, limit: int) -> None:
         settings.embedding_model,
         settings.embedding_dimension,
         settings.ai_provider_timeout_seconds,
+        base_url=settings.google_generative_base_url,
     )
     samples = json.loads(input_path.read_text())[:limit]
     rows = []

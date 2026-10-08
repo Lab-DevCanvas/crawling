@@ -46,6 +46,7 @@ async def run(
         s.embedding_model,
         s.embedding_dimension,
         s.ai_provider_timeout_seconds,
+        base_url=s.google_generative_base_url,
     )
     db = get_db()
     reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))

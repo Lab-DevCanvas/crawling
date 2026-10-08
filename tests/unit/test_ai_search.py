@@ -39,11 +39,16 @@ from src.infra.ai_google import GoogleAI
 from src.infra.ai_retrieval import ActivityRetriever
 from src.infra.raw_document_reader import MongoRawDocumentReader
 from src.infra.repositories.activity_repository import ActivityRepository
+from src.shared.config import Settings
 from src.shared.errors.ai_search import (
     AIProviderError,
     AISearchLimitError,
     AISearchUnavailableError,
 )
+
+# 주소는 설정 기본값을 그대로 쓴다 — 가짜 주소를 넣으면 이 테스트가 "실제로 어디로 보내는가"를
+# 더 이상 확인하지 않는다.
+_BASE_URL = Settings(_env_file=None).google_generative_base_url
 
 TODAY = date(2026, 9, 29)
 
@@ -270,7 +275,16 @@ def test_google_rest_contract():
             },
         )
 
-    g = GoogleAI("test-key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle))
+    g = GoogleAI(
+        "test-key",
+        "model",
+        "model",
+        "embedding",
+        2,
+        1,
+        httpx.MockTransport(handle),
+        base_url=_BASE_URL,
+    )
     assert asyncio.run(g.interpret(SearchCommand("데이터"), "")).semantic_query == "데이터"
     assert asyncio.run(g.embed("데이터")) == [0.6, 0.8]
     g.transport = httpx.MockTransport(
@@ -289,6 +303,7 @@ def test_google_invalid_payload():
         2,
         1,
         httpx.MockTransport(lambda r: httpx.Response(200, json={})),
+        base_url=_BASE_URL,
     )
     with pytest.raises(AIProviderError):
         asyncio.run(g.embed("x"))
@@ -498,7 +513,9 @@ def test_google_generation_constrains_citations_per_request(mode):
             },
         )
 
-    google = GoogleAI("key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle))
+    google = GoogleAI(
+        "key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle), base_url=_BASE_URL
+    )
     answer = asyncio.run(
         google.generate(
             SearchCommand("질문"),
@@ -561,7 +578,7 @@ def test_google_rejects_invalid_card_output(bad):
             },
         )
     )
-    google = GoogleAI("key", "model", "model", "embedding", 2, 1, transport)
+    google = GoogleAI("key", "model", "model", "embedding", 2, 1, transport, base_url=_BASE_URL)
     with pytest.raises(AIProviderError):
         asyncio.run(
             google.generate(
@@ -610,7 +627,9 @@ def test_google_timeout_has_safe_diagnostic():
     def handle(request):
         raise httpx.ReadTimeout("sensitive-provider-message", request=request)
 
-    google = GoogleAI("key", "model", "model", "embed", 2, 1, httpx.MockTransport(handle))
+    google = GoogleAI(
+        "key", "model", "model", "embed", 2, 1, httpx.MockTransport(handle), base_url=_BASE_URL
+    )
     with pytest.raises(AIProviderError, match="응답 대기 시간이 초과") as error:
         asyncio.run(google.embed("x"))
     assert "sensitive-provider-message" not in str(error.value)

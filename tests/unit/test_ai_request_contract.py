@@ -35,6 +35,15 @@ from src.core.services.refinement.ai_client import RefinementAIClient
 from src.core.types.ai_search import Evidence, SearchCandidate, SearchCommand, SearchIntent
 from src.infra.ai_google import GoogleAI
 from src.infra.ai_ranking import GoogleReranker
+from src.shared.config import Settings
+from src.shared.errors.ai_search import AIProviderError
+
+# 주소는 설정 기본값을 그대로 쓴다 — 테스트용 가짜 주소를 넣으면 골든이 "실제로 어디로
+# 보내는가"를 더 이상 증명하지 않는다.
+_SETTINGS = Settings(_env_file=None)
+_BASE_URL = _SETTINGS.google_generative_base_url
+# 재정렬은 **다른 호스트**를 쓴다 — 같은 주소를 넣으면 그 차이가 골든에서 사라진다.
+_RANKING_BASE_URL = _SETTINGS.google_ranking_base_url
 
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "ai_contract"
 
@@ -130,6 +139,7 @@ def _capture_http(handler_response: httpx.Response) -> tuple[GoogleAI, list[dict
         2,
         12.0,
         httpx.MockTransport(handle),
+        base_url=_BASE_URL,
     )
     return client, captured
 
@@ -202,7 +212,11 @@ async def test_rerank_request_is_unchanged(monkeypatch):
     )
 
     reranker = GoogleReranker(
-        "my-project", "semantic-ranker-default-004", 12.0, httpx.MockTransport(handle)
+        "my-project",
+        "semantic-ranker-default-004",
+        12.0,
+        httpx.MockTransport(handle),
+        base_url=_RANKING_BASE_URL,
     )
     candidates = [
         SearchCandidate(
@@ -236,3 +250,53 @@ class _AsyncReturn:
 
     async def __call__(self, *_args, **_kwargs) -> str:
         return self._value
+
+
+# ---------------------------------------------------------------------------
+# 주소가 정말 설정에서 오는가 — 디커플링이 말뿐인지 확인한다
+# ---------------------------------------------------------------------------
+@pytest.mark.anyio
+async def test_generative_base_url_comes_from_configuration():
+    """설정의 주소를 바꾸면 요청이 거기로 간다.
+
+    이것이 통하지 않으면 주소를 설정으로 옮긴 일이 장식에 그친다 — 사내 프록시를 끼우거나
+    공급자를 바꿀 때 코드를 다시 고쳐야 하고, 고칠 자리를 또 찾아다녀야 한다.
+    """
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, json={"embedding": {"values": [0.6, 0.8]}})
+
+    client = GoogleAI(
+        "key",
+        "model",
+        "model",
+        "embedding",
+        2,
+        1,
+        httpx.MockTransport(handle),
+        base_url="https://proxy.example.test/v9",
+    )
+
+    await client.embed("문장")
+
+    assert seen == ["https://proxy.example.test/v9/models/embedding:embedContent"]
+
+
+def test_a_model_name_cannot_escape_the_url_path():
+    """모델 이름은 주소 경로에 들어간다 — 경로를 벗어나게 하는 값은 보내기 전에 거절한다.
+
+    설정에서 온 값이라 사용자 입력은 아니지만, 잘못 들어가면 요청이 **엉뚱한 엔드포인트로**
+    나간다. 그 실패는 추적하기 어렵다.
+    """
+    from src.infra.ai_endpoints import generative_url
+
+    for bad in ["../../other", "model/../x", "", "mo del"]:
+        with pytest.raises(AIProviderError):
+            generative_url("https://example.test/v1", bad, "generateContent")
+
+    assert (
+        generative_url("https://example.test/v1", "gemini-2.5-flash", "generateContent")
+        == "https://example.test/v1/models/gemini-2.5-flash:generateContent"
+    )

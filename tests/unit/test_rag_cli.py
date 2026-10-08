@@ -25,7 +25,7 @@ def test_preview_limit_and_no_write_to_source(tmp_path, monkeypatch):
         pass
 
     monkeypatch.setattr(preview_search_facts, "get_settings", MagicMock())
-    monkeypatch.setattr(preview_search_facts, "GoogleAI", lambda *args: Model())
+    monkeypatch.setattr(preview_search_facts, "GoogleAI", lambda *args, **kwargs: Model())
     monkeypatch.setattr(preview_search_facts.asyncio, "sleep", no_wait)
     asyncio.run(preview_search_facts.main(input_path, output_path, 1))
     rows = json.loads(output_path.read_text())

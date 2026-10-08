@@ -42,6 +42,7 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         s.embedding_model,
         s.embedding_dimension,
         s.ai_provider_timeout_seconds,
+        base_url=s.google_generative_base_url,
     )
 
     class BudgetedEmbedding:
