@@ -90,7 +90,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | `responses=`에 넘기는 에러 문서화 dict를 라우터에 인라인 정의하지 않는다(`src/api/responses/`) | 같은 검사 `responses_doc` | [layer-responsibilities](docs/layer-responsibilities.md) |
 | `HTTPException`을 직접 raise하지 않는다 — 도메인 예외를 그대로 전파시키고 중앙 핸들러가 변환한다 | 같은 검사 `http_exception` | [error-handling-and-logging](docs/error-handling-and-logging.md) |
 | 타입 없는 반환 금지 — 반환 애너테이션과 `response_model=` 모두 named 모델이어야 한다(204만 예외 없이 `-> None`) | 같은 검사 `typed_response` | [layer-responsibilities](docs/layer-responsibilities.md) |
-| 레이어 import 방향을 뒤집지 않는다(도메인 계층은 저장 기술·HTTP를 모른다) | `check_layer_imports.py` | [architecture](docs/architecture.md) |
+| 레이어 import 방향을 뒤집지 않는다(도메인 계층은 저장 기술·HTTP·어느 AI 공급자인지를 모른다) | `check_layer_imports.py` | [architecture](docs/architecture.md) |
+| 교체 가능한 외부 의존(AI 공급자·저장 기술·외부 API)은 도메인이 Port로만 보고, 구현은 `src/infra/`에 둔다 — 벤더 SDK·엔드포인트·인증을 도메인에 두지 않는다 | `check_layer_imports.py`(`AI_PROVIDER_SDKS`, `STORAGE_DRIVERS`) | [architecture](docs/architecture.md) |
 | 임포트는 항상 `src.`/`scripts.`/`tests.` 접두사가 붙은 절대 임포트다(상대 임포트 금지) | `ruff check .`의 TID252(`ban-relative-imports = "all"`) | [directory-structure](docs/directory-structure.md) |
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
@@ -107,6 +108,52 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 규칙을 지키게 바꾸거나 규칙 자체를 고친다.
 
 검사가 언제 어디서 도는지(CI 워크플로 4개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
+
+## 교체 가능한 외부 의존을 더할 때
+
+AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로도 할 수 있는** 의존은 아래 순서로
+넣는다. 한 곳이라도 건너뛰면 그 의존이 도메인에 박히고, 바꿀 때 도메인을 고쳐야 한다.
+
+1. **계약을 먼저 쓴다** — `src/core/ports/`에 Port를 둔다. 도메인은 이것만 본다.
+2. **구현은 `src/infra/`에 둔다** — 벤더 SDK를 import하는 곳, 엔드포인트와 인증을 만드는 곳은
+   여기뿐이다. 주소 같은 값은 코드가 아니라 `Settings`에서 받는다.
+3. **조립은 `src/api/deps.py`(API)와 각 배치 스크립트에서만 한다** — 도메인이 구현을 직접 만들면
+   어느 공급자가 도는지 코드만 보고는 알 수 없다.
+4. **빠뜨리면 그 자리에서 실패하게 한다** — "안 넘기면 알아서 기본값을 쓰는" 편의를 두지 않는다.
+   조용한 기본값은 무엇이 돌았는지 아무도 모르는 상태를 만든다.
+5. **금지 목록에 등록한다** — `scripts/checks/layer_imports.py`의 단일 출처
+   (`AI_PROVIDER_SDKS`, `STORAGE_DRIVERS`)에 SDK 이름을 더한다. 등록하지 않으면 그 의존은
+   규칙 **밖**에 있고, 도메인에 박혀도 검사가 통과한다.
+6. **검사가 실제로 잡는지 확인한다** — 위반이 0임을 확인한 뒤 결함을 주입해 본다. import 형태가
+   여러 가지이므로(`import x`, `from x import y`, 점 표기) 한 형태만 막히면 다른 형태로
+   빠져나간다.
+
+### 계약을 두 겹으로 나누는 경우
+
+정책(프롬프트, 인젝션 방어, 품질 기준)이 끼는 의존은 **작업 Port**(도메인이 요구하는 일)와
+**능력 Port**(공급자가 할 수 있는 일)로 나눈다. 한 겹만 두면 그 정책이 공급자 구현으로 들어가고,
+공급자를 더할 때마다 다시 구현해야 하며 **한 번 빠뜨리면 그 경로의 정책만 조용히 사라진다.**
+나누면 정책은 도메인 한 곳에 남는다. 정제 AI가 그 예다
+([data-refinement](docs/data-refinement.md)).
+
+이 구분이 **여러 공급자를 엮는 자리**도 만든다 — 싸고 빠른 공급자로 먼저 걸러내고 모자랄 때만
+비싼 쪽으로 올리는 구성을 조립 지점에서 꽂을 수 있고, 도메인은 그 변화를 모른다
+(`src/core/services/refinement/staged_extractor.py`).
+
+### 동기/비동기는 경로의 사정에 맞춘다
+
+요청을 받아 응답하는 경로는 비동기, 배치 경로는 동기로 둔다. 한쪽에 맞추려고 다른 쪽을 바꾸지
+않는다 — 이득 없이 호출부와 테스트 전체를 함께 바꾸게 되고, 동작이 같다는 것을 보장해야 하는
+상황에서 위험만 늘린다.
+
+### 동작이 같다는 것을 어떻게 보이는가
+
+외부 호출을 감싸는 구조를 바꿀 때는, **보내는 요청을 골든으로 고정한 뒤** 리팩터한다. 모델
+응답은 호출마다 달라 비교 기준이 못 되지만 요청은 결정적이라 바이트 단위로 견줄 수 있다
+(`tests/unit/test_ai_request_contract.py`, `tests/fixtures/ai_contract/`).
+
+골든을 자동 재생성하는 수단은 두지 않는다 — 한 번의 재생성으로 증명력이 통째로 사라진다.
+골든이 없으면 통과가 아니라 실패시킨다.
 
 ## 작업을 끝내기 전 체크리스트
 
