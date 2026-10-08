@@ -72,8 +72,12 @@ def main() -> None:
 
     # 구조화 저장소는 접속 문자열이 있을 때만 켠다. 없으면 정제는 그대로 돌고 그 경로만 꺼진다 —
     # 쓰지 않는 경로 때문에 배치 전체가 멈추지 않게 하기 위함이다.
-    # AI 공급자를 여기서 만들어 넘긴다 — 도메인은 어느 공급자인지 모른다. 공급자를 바꾸거나
-    # 단계 구성(싼 모델로 먼저 걸러내고 남은 것만 비싼 모델로)을 넣는 자리도 여기다.
+    # AI 공급자를 여기서 만들어 넘긴다 — 도메인은 어느 공급자인지 모른다.
+    #
+    # 단계 구성을 넣는 자리도 여기다. 싸고 빠른 공급자에게 먼저 묻고 모자랄 때만 비싼 쪽으로
+    # 올리려면, 아래를 `StagedExtractor([싼쪽, 비싼쪽], 판정)`으로 바꾸면 된다
+    # (`src/core/services/refinement/staged_extractor.py`). 정제 모듈은 그 변화를 모른다 —
+    # 작업 Port만 보기 때문이다. 지금은 공급자가 하나라 단계를 두지 않는다.
     settings = get_settings()
     extractor = StructuredExtractor(
         AnthropicSchemaGuidedText(settings.anthropic_api_key, settings.anthropic_model)
