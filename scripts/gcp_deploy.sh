@@ -16,7 +16,9 @@
 #   [DATA_GO_KR_SERVICE_KEY_DECODING="..."] [YOUTHCENTER_API_KEY="..."] \
 #   ./scripts/gcp_deploy.sh <PROJECT_ID>
 #
-# MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 두 키는 없으면 해당 소스만 스킵된다
+# MONGODB_URI는 필수(운영 담당자에게 받은 Atlas 접속 문자열). 나머지 키는 없으면 그 기능만 꺼진다 —
+# 두 API 키가 없으면 해당 소스만 건너뛰고, DATABASE_URL이 없으면 정제 결과를 관계형 저장소에 쓰는
+# 경로만 꺼진다(수집과 정제 자체는 그대로 돈다).
 # (docs/secrets-and-config.md, src/collectors/factory.py의 build_collectors() 참고).
 
 set -euo pipefail
@@ -75,35 +77,58 @@ echo "[5/6] 저장소 파일 전송 (.env, .git 등 제외) + .env는 VM에서 �
 # 참고: Windows의 gcloud는 scp 백엔드로 pscp를 쓰는데, pscp는 OpenSSH scp 플래그
 # (-o StrictHostKeyChecking=no 등)와 원격 경로의 "~" 확장을 지원하지 않는다 — 그래서 저장소를
 # tar로 묶어 절대경로로 전송한 뒤 VM에서 풀어내는 방식을 쓴다(OS 무관하게 동작).
-tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
-    --exclude='.pytest_cache' --exclude='.mypy_cache' --exclude='.env' \
-    -czf "$TARBALL" -C "$(dirname "$0")/.." .
+REVISION="$(git rev-parse HEAD)"
+git archive --format=tar.gz --output="$TARBALL" "$REVISION"
 gcloud compute scp --quiet "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
 rm -f "$TARBALL"
 
+ENV_TRANSFER="$(mktemp /tmp/taco-env.XXXXXX)"
+chmod 600 "$ENV_TRANSFER"
+trap 'rm -f "$ENV_TRANSFER"' EXIT
+printf '%s\n' "MONGODB_URI=${MONGODB_URI}" "MONGODB_DB_NAME=taco_infocroll" \
+  "AI_INDEX_EVENTS_ENABLED=true" "API_ENV=production" \
+  "DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}" \
+  "YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}" "DATABASE_URL=${DATABASE_URL:-}" > "$ENV_TRANSFER"
+gcloud compute scp --quiet "$ENV_TRANSFER" "$VM_NAME:/tmp/taco-deploy-$REVISION.env" --zone="$ZONE"
+rm -f "$ENV_TRANSFER"
+
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   mkdir -p ~/crawling
-  tar -xzf ~/taco_crawling_deploy.tar.gz -C ~/crawling
+  mkdir -p ~/crawling/releases/$REVISION
+  tar -xzf ~/taco_crawling_deploy.tar.gz -C ~/crawling/releases/$REVISION
+  cp -R ~/crawling/releases/$REVISION/cron ~/crawling/
+  umask 077
   rm -f ~/taco_crawling_deploy.tar.gz
-  cat > ~/crawling/.env <<'EOF'
-MONGODB_URI=${MONGODB_URI}
-MONGODB_DB_NAME=taco_infocroll
-AI_INDEX_EVENTS_ENABLED=true
-API_ENV=production
-DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}
-YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}
-EOF
+  mv /tmp/taco-deploy-$REVISION.env ~/crawling/.env
+  chmod 600 ~/crawling/.env
 "
 
 echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   set -e
   cd ~/crawling
-  sudo docker build -t $IMAGE_NAME .
+  sudo docker build --build-arg BUILD_REVISION=$REVISION -t $IMAGE_NAME:$REVISION releases/$REVISION
+  if sudo docker image inspect $IMAGE_NAME >/dev/null 2>&1; then
+    sudo docker tag $IMAGE_NAME $IMAGE_NAME:previous-release
+  fi
+  sudo docker tag $IMAGE_NAME:$REVISION $IMAGE_NAME
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
     --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
     -p 8000:8000 --env-file .env $IMAGE_NAME
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -fsS http://localhost:8000/health >/dev/null; then break; fi
+    sleep 3
+  done
+  if ! curl -fsS http://localhost:8000/health >/dev/null; then
+    sudo docker rm -f $CONTAINER_NAME || true
+    sudo docker tag $IMAGE_NAME:previous-release $IMAGE_NAME
+    sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
+      --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
+      -p 8000:8000 --env-file .env $IMAGE_NAME
+    exit 1
+  fi
+  printf '%s\\n' '$REVISION' > deployed-revision
   # 수집은 API 컨테이너 안에서(docker exec) 돌리지 않는다 — 소스마다 별도 컨테이너를 띄우는
   # cron/collect_all.sh를 부른다(근거는 그 파일과 cron/README.md). 예전 docker exec 방식으로
   # 등록돼 있던 줄도 함께 지운다.

@@ -27,11 +27,19 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # 비밀값은 Infisical에서 받는다(단일 출처) — 같은 값을 저장소 비밀값에도 두면 어긋날 수
+      # 있고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다.
+      - name: Infisical에서 검증용 비밀값 받기
+        env:
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/export_infisical_env.py --environment prod --env-file "$GITHUB_ENV"
+
       - name: Run verification
         id: verify
         env:
           API_BASE_URL: "http://34.59.75.165:8000"
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
         run: python scripts/verify_deployment.py
 
       - name: Create issue on failure

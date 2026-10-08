@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 2.9 · 최종 갱신: 2026-09-27
+> 버전: 3.7 · 최종 갱신: 2026-10-08
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -14,7 +14,7 @@
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | 모든 브랜치 push, PR | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
 | [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
-| [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`에 `openapi.json`/`sdk/**` push | TypeScript SDK 버전 판단 + npm 배포 |
+| [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
 | [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00 | 배포된 서버를 외부에서 상시 검증 |
 
 ### `ci.yml` — 머지 전 관문
@@ -25,22 +25,43 @@
 |---|---|---|
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
-| 테스트 + 커버리지 | `pytest --cov=src --cov-fail-under=84` | 기능 회귀, 테스트 없는 코드 유입 |
+| 테스트 + 커버리지 | `pytest --cov` 후 `coverage report --include=... --fail-under=...`를 폴더별로 | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/ scripts/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
+| 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
+| 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
+| 워크플로의 비밀값 직접 사용 | `python scripts/check_workflow_secrets.py` | 워크플로가 `secrets.<이름>`으로 비밀값을 직접 꺼내 쓰는 것. 그러면 같은 값이 두 곳에 살고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다. 허용되는 것은 비밀값 저장소 접속용 부트스트랩과 배포 수단 자격증명뿐이다 |
+| Infisical 비밀값 키 정합 | `python scripts/check_infisical_parity.py` | 저장소가 요구하는 비밀값 키가 Infisical에 없는 것. 비밀값의 단일 출처가 Infisical이 되면서 **키 하나가 빠져도 아무것도 터지지 않게** 됐다 — 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 자격증명이 없는 실행(포크 PR)에서는 건너뛴다 |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
 
-`sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌려, 새 엔드포인트를
-추가하면서 SDK 매핑 등록을 빠뜨린 것을 머지 전에 드러낸다(실제 npm 배포는 하지 않는다).
+`sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit`을 돌리고, 이어서
+`git diff --exit-code README.md`로 **코드젠된 README가 커밋된 것과 같은지**까지 본다. 새 엔드포인트를
+추가하면서 SDK 매핑 등록을 빠뜨린 것과, 스펙이 바뀌었는데 README를 재생성하지 않은 것을 머지 전에
+드러낸다(실제 npm 배포는 하지 않는다).
 
-커버리지 임계값 `84`는 실측치보다 조금 낮게 잡은 값이다 — 리팩터로 인한 소수점 흔들림에는
-통과하되, 테스트 없는 코드가 통째로 들어오면 실패한다. **현재 실측치는 문서에 적지 않는다**
-(적는 순간 다음 커밋부터 낡는다) — `pytest --cov=src --cov-report=term-missing`의 출력이 최신
-사실이다.
+`openapi.json` 자체가 현재 코드와 어긋났는지는 이 잡이 아니라 `tests/unit/test_openapi_spec.py`가
+본다 — 이 잡은 **커밋된 `openapi.json`을 입력으로 쓰므로** 그 파일이 낡았다는 사실 자체는 구조적으로
+알 수 없다. 두 게이트의 책임이 그렇게 갈려 있다.
+
+커버리지 게이트는 **`src/`와 `scripts/`를 따로 판정한다.** 하나로 합치면 평균이 되어 한쪽이
+나빠지는 것을 다른 쪽이 가린다. 대상 폴더의 단일 출처는 `pyproject.toml`의
+`[tool.coverage.run] source`이고, 하한 수치는 `.github/workflows/ci.yml`의 `--fail-under`에 있다.
+
+`src/` 하한은 실측치보다 조금 낮게 잡은 값이다 — 리팩터로 인한 소수점 흔들림에는 통과하되,
+테스트 없는 코드가 통째로 들어오면 실패한다.
+
+`scripts/`는 아직 `src/`보다 낮아서 하한도 낮다. **지금 실측을 방어선으로 고정해 더 내려가는
+것만 막고, 테스트를 더할 때마다 하한을 함께 올린다.** `scripts/`를 대상에 넣은 이유: 서버에서
+실제로 도는 코드이므로 타입 검사는 진작부터 대상이었는데 커버리지만 보지 않아 저장소 자신의
+판단과 어긋나 있었고, 그 결과 배포 검증 스크립트가 테스트 0개로 들어와 한 달간 거짓 경보를
+울릴 수 있었다.
+
+**현재 실측치는 문서에 적지 않는다**(적는 순간 다음 커밋부터 낡는다) — `pytest --cov`의 출력이
+최신 사실이다.
 
 ### `deploy-gcp.yml` — 배포 게이트
 
@@ -58,16 +79,35 @@
 `actions: read`를 명시한다. `GITHUB_TOKEN` 자체는 GitHub가 실행마다 자동 발급해 등록할 비밀값이
 없지만, `permissions` 블록이 없으면 저장소 기본 권한(읽기 전용)만 받아 그 조회가 403으로 실패한다.
 
+배포 스텝 앞에 **비밀값을 Infisical에서 받아 실행 환경으로 내보내는 단계**가 있다
+(`scripts/export_infisical_env.py --environment prod`). 내보내기 전에 값을 로그에서 가리라고 먼저
+지시한다 — Infisical에서 받은 값은 등록된 저장소 비밀값이 아니어서 자동으로 가려지지 않는다.
+
+그다음부터 그 값은 평범한 환경변수이므로 **배포 스크립트는 Infisical을 모른다.** 자격증명이 없으면
+그 단계는 아무것도 하지 않고 통과하고, 배포는 환경에 이미 있는 값으로 돈다. 어떤 값이 어디에
+사는지는 [`secrets-and-config.md`](./secrets-and-config.md)가 소유한다.
+
 실제 배포 동작에 필요한 GCP 서비스 계정·GitHub Secrets 사전 준비는
 [`deployment-gcp.md`](./deployment-gcp.md)에 있다.
 
 ### `sdk-publish.yml` — SDK npm 배포
 
-- 트리거: `main`에 `openapi.json` 또는 `sdk/**` 변경이 push될 때.
-- 버전 판단: `sdk/scripts/semver-from-diff.mjs`가 `sdk/.openapi-snapshot.json`(직전 배포 시점의
-  `openapi.json` 스냅샷)과 현재 `openapi.json`을 비교해 `major`(경로/필드 제거, optional→required,
-  타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외) / `skip`(변경 없음) / `initial`(최초 배포)을
-  판단한다.
+- 트리거: **`main`의 CI가 성공했을 때**(`workflow_run`). 이전에는 push에 직접 걸려 있어서, 테스트가
+  깨지는 커밋이 main에 들어가도 그와 무관하게 SDK가 배포됐다 — 한번 올라간 패키지 버전은 되돌리기가
+  어렵고 그걸 설치한 FE로 곧장 번지므로, 배포 서버 쪽과 같은 방식으로 CI 뒤에 세웠다. CI가 검증한
+  바로 그 커밋(`workflow_run.head_sha`)을 체크아웃한다.
+- `workflow_run`에는 경로 필터를 쓸 수 없지만 필요가 없다 — 아래 버전 판단이 "직전 배포 이후 실제로
+  바뀐 것이 있는가"를 스냅샷으로 보고 없으면 `skip`한다. 경로 필터보다 정확한 기준이다.
+- 버전 판단: `sdk/scripts/semver-from-diff.mjs`가 두 스냅샷을 본다.
+  - `sdk/.openapi-snapshot.json`(직전 배포 시점의 `openapi.json`)과 현재 스펙을 비교해
+    `major`(경로/필드 제거, optional→required, 타입 변경) / `minor`(경로·필드 추가) / `patch`(그 외)를
+    판단한다. 참조(`$ref`)가 가리키는 스키마까지 따라 들어가 비교한다.
+  - 스펙이 같아도 `sdk/.sources-snapshot.json`과 **손으로 쓴 SDK 소스의 해시**가 다르면 `patch`다.
+    이전에는 스펙 차이만 봤기 때문에 재시도·타임아웃·에러 변환처럼 FE 동작을 바꾸는 수정이
+    **영원히 배포되지 않았다.** 해시 대상은 `sdk/scripts/sources-hash.mjs`가 소유한다 —
+    `package.json`은 빠진다(배포가 버전을 올리며 스스로 고치므로 넣으면 배포가 배포를 부른다).
+  - 둘 다 같으면 `skip`, 스펙 스냅샷이 아직 없으면 `initial`(현재 `package.json` 버전 그대로 배포,
+    `npm version`을 돌리지 않는다).
 - 배포 방식은 **OIDC Trusted Publisher**(`id-token: write` 권한) — `NPM_TOKEN` 같은 장기 시크릿을
   두지 않는다. `npm ci` 전에 `npm install -g npm@11`로 npm을 올린다 — `setup-node@v4`+node 20이
   기본 번들하는 npm(10.x)은 OIDC 인증 교환을 지원하지 않고, `npm@latest`(12.x부터)는 `engines`가
@@ -77,8 +117,12 @@
   비공개 저장소에서도 되지만, provenance는 npm이 공개 저장소에만 지원한다. 이 저장소는 비공개라
   provenance를 켠 채로는 인증까지 통과해도 마지막 배포 단계에서 항상 거부된다. 저장소를 공개로
   전환하면 다시 켤 수 있다 — SDK 배포 편의만으로 결정할 사안이 아니라 별도 논의 대상이다.
-- 배포 성공 후 워크플로가 `sdk/.openapi-snapshot.json`과 `sdk/README.md`를 갱신해 다시 커밋한다
-  (커밋 메시지에 `[skip ci]`를 붙여 자기 자신을 재트리거하지 않는다).
+- 버전을 올릴 때는 `npm version`이 **버전 커밋과 태그**를 만든다(`bump`가 `skip`·`initial`이 아닐 때만).
+- 배포 성공 후 워크플로가 두 스냅샷과 `sdk/README.md`·`package.json`·`package-lock.json`을 갱신해
+  다시 커밋하고, 태그까지 함께(`--follow-tags`) `main`에 올린다. 체크아웃이 특정 커밋을 가리키는
+  상태이므로 `HEAD:main`으로 명시해 올리며, 그 사이 `main`이 더 나갔으면 **덮어쓰지 않고 실패한다.**
+  커밋 메시지에 `[skip ci]`를 붙여 CI가 돌지 않게 하고, CI 성공이 이 워크플로의 트리거이므로 결과적으로
+  자기 자신을 재트리거하지 않는다.
 
 배포가 실제로 성공하려면 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish, Trusted
 Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 사전 준비" 절 참고.
@@ -93,8 +137,11 @@ Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 
   1. `GET /health` 200 확인
   2. `common_activities`에 최근 30시간 이내 `last_seen_at`을 가진 문서가 있는지(데이터가 계속
      쌓이는지 — cron이 멈췄으면 여기서 잡힌다)
-  3. `common_activities`와 모든 `raw_*` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
+  3. `common_activities`와 `raw_<source>` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
      `ActivityRepository`/`RawRepository`의 upsert 로직과 DB 유니크 인덱스가 실제로 작동하는지 실측
+  4. `raw_<source>_versions`(버전 이력) 컬렉션에 `(source_native_id, version)` 중복이 없는지 —
+     이력은 **같은 `source_native_id`로 여러 건이 쌓이는 것이 정상**이므로 3번과 불변식이 다르다.
+     같은 항목의 같은 버전이 두 번 보존되면 롤백이 어느 쪽을 복원할지 결정할 수 없게 된다
 - 정보성 점검(실패시키지 않음, 로그만 남김): 제목이 같은데 `source`가 다른 문서 그룹을 찾아 보고한다.
 
 ## 로컬에서 먼저 돌리기
@@ -155,6 +202,8 @@ python scripts/check_env_access.py                           # 환경변수 직�
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 `DEFAULT_ROOTS`가 소유한다 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
+| 관계형 저장소 스키마 | `alembic upgrade head` → `alembic check` → 되돌리기·재적용 | **`DATABASE_URL`이 있을 때만 돈다**(없으면 건너뛴다 — 그 경로를 아직 쓰지 않는 상태가 정상이다). 모델만 보는 테스트로는 알 수 없는 것을 본다: 마이그레이션이 실제 DB에서 적용되는가(문법·의존 순서·제약), 적용 결과가 모델과 일치하는가, 그리고 되돌릴 수 있는가 |
+| 문서 헤더·이력 로그 서식 | `scripts/check_doc_format.py` | 현재 상태 문서가 버전·갱신일과 역할/범위 두 줄로 시작하는지, 이력 로그가 대응 문서 인용 블록으로 시작하고 항목 제목 서식과 날짜 역순을 지키는지. 규칙 본문은 `docs/README.md`가 소유하고 이 검사기는 그것을 기계가 확인할 수 있는 형태로만 옮긴다. 자동 생성 문서와 작업 서사 로그는 대상이 아니며 그 판정 근거는 `scripts/checks/doc_format.py`에 있다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크, 최상위 폴더를 뗀 표기)가 실재하는지. 뗀 표기는 "끝이 같은 파일이 저장소에 있는가"로 본다. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`). `src/` 아래에 규칙도 없고 비대상 등록(`UNRULED_FILES`)도 없는 파일이 있으면 그것도 위반이다 — 새 폴더가 조용히 검사 밖에 놓이지 않는다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
@@ -186,6 +235,13 @@ python scripts/check_env_access.py                           # 환경변수 직�
 이 경계는 유예가 아니라 적용 범위 정의다. 규칙을 지킬 수 없는 파일을 예외로 빼는 것이 아니라,
 규칙이 애초에 무엇에 대해 말하는지를 정하는 것이다.
 
+**범위가 조용히 좁아지는 것은 따로 막는다.** 위 목록을 손으로만 관리하면 새 최상위 항목이
+생겨도 아무도 알려주지 않는다 — 검사기는 초록불인데 그 폴더는 애초에 보지 않는 상태가 된다.
+"통과했다"와 "보지 않았다"를 구분할 수 없으면 검사기가 있다는 사실이 잘못된 안심을 준다.
+그래서 `tests/unit/test_checker_scope.py`가 커밋된 최상위 항목을 저장소에서 직접 읽어, 각 항목이
+**검사 범위에 있거나 대상이 아닌 이유가 적혀 있거나** 둘 중 하나임을 요구한다. 이유가 부실하면
+그것도 실패한다 — 그 목록이 결정의 기록이 아니라 도피처가 되지 않게 하기 위해서다.
+
 상대 임포트 금지는 별도 스크립트가 아니라 ruff `TID252`(`pyproject.toml`의
 `[tool.ruff.lint.flake8-tidy-imports] ban-relative-imports = "all"`)가 lint 스텝에서 강제한다.
 
@@ -213,3 +269,7 @@ python scripts/check_env_access.py                           # 환경변수 직�
 1자 = 2칸). 두 값을 같게 두면 포매터가 이미 정리한 줄이 한글 주석·docstring이라는 이유만으로
 E501에 걸린다. 그래서 "포매터가 접는 코드는 100자, 사람이 쓰는 줄은 표시폭 120칸"이 이 저장소의
 줄 길이 규칙이고, 둘 다 CI에서 강제된다.
+
+배포 워크플로는 검증된 커밋을 운영 API와 RAG API·워커에 함께 배포한다. 실제 구성과
+복구·버전 확인 방식은 [배포 문서](./deployment-gcp.md)를 따른다. 주소 검사는 배포 호스트를
+대상으로 하며 loopback 테스트 터널과 unspecified 바인딩 주소는 배포 호스트로 보지 않는다.

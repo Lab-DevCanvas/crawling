@@ -3,9 +3,65 @@
 > 대응 문서: [`../docs/collector-integration.md`](../docs/collector-integration.md). 이 파일은
 > 로그다 — 현재 규칙/구조는 대응 문서를 본다.
 
+## 2026-10-07 — v2.12 원격 main과 RAG 문서 통합
+
+신규 수집기·관계형 저장소·비밀값 중앙 관리와 RAG 구현 문서를 함께 보존했다.
+
 ## 2026-10-06 — v2.9 크롤링 연동 증분 색인
 
 원장 트랜잭션 outbox와 읽기 전용 소비자, 공고별 색인 교체·삭제 및 재시도 정책을 반영했다.
+
+## 2026-10-03 — v2.11 주택청약 두 소스를 구현해 §4에 올리고 §5-1을 "구현됨"으로 고쳤다
+
+앞 항목에서 "지금 가능"으로 조사만 해 둔 두 곳(청약홈·LH 청약플러스)을 실제 수집기로 만들었다.
+소스 표가 11종에서 13종이 됐고, §5-1의 "착수했으나 사람의 조치를 기다리는 소스"는 공식 API만
+남은 상태를 가리키도록 제목과 판정 열을 고쳤다.
+
+조사 단계의 기록 중 **두 가지를 고쳤다** — 실제로 받아 보니 달랐다.
+
+- 청약홈에 "원본 고유 ID가 없다"고 적어 뒀던 것은 사실이 아니었다. 목록의 각 행이
+  `data-pbno`(공고번호)를 들고 있다. 앞 조사가 본 것은 제목 셀의 마크업뿐이어서 행 속성을
+  놓쳤다. 내용 해시 dedup 대상에 넣지 않고 `pblanc_no`를 dedup 키로 등록했다 — 청약홈은
+  `detail_url`이 없어 해시가 사실상 제목만으로 계산되므로, 제목이 한 글자 바뀌면 같은 공고가
+  새 문서가 되고 이름이 같은 다른 회차와는 충돌한다.
+- LH 상세에 "주택형별 표가 서버 렌더링으로 들어 있다"는 서술은 유형에 따라 참·거짓이 갈린다.
+  상세 페이지는 유형별 표 묶음을 한 번에 모두 렌더링하고 화면에서 하나만 보여 주는 구조라,
+  매입임대·전세임대처럼 주택형별 표가 아예 없는 유형이 있다(실제 수집 67건 중 44건만 있었다).
+  그래서 표를 순서로 집지 않고 헤더 이름으로 찾는다는 사실을 §5-1 표에 적었다.
+
+유형 코드 → 이름 대응표는 코드에 넣지 않았다. 코드는 상세 URL을 조립할 때만 필요하고 이름은
+목록 표에 원문으로 이미 있어서, 표를 두면 같은 사실이 두 벌이 되고 LH가 유형을 늘릴 때마다
+어긋난다.
+
+## 2026-10-02 — 주택청약을 인증키 없이 받을 수 있는지 조사했다(결론: 두 곳 가능, 한 곳 제외)
+
+앞 항목에서 "공식 API를 기다린다"로 적었던 것을 **고친다.** 사이트 직접 수집의 허용 여부를
+실제로 확인하지 않고 미확인으로 남겨 뒀는데, 확인해 보니 **사이트마다 답이 달랐다.**
+
+- **LH 청약플러스**: robots.txt가 로그인·파일 경로만 막는다. 공고 목록·상세는 서버 렌더링이고
+  GET으로 열린다. 쪽 넘김이 `currPage`로 동작하는 것까지 확인했다(두 쪽 겹침 0건).
+- **청약홈**: robots.txt가 없고 금지 문구도 없다. 목록 표에 민영 분양까지 아홉 개 필드가 들어 있다.
+- **SH**: robots.txt가 AI 크롤러 여러 종과 일반 HTTP 클라이언트 식별자까지 지목해 전체를 막는다.
+  **수집 대상에서 뺀다** — 다른 식별자로 우회하면 금지를 기술적으로만 비켜가는 셈이다.
+
+공식 API 쪽은 `401 등록되지 않은 인증키`의 원인을 가렸다 — 같은 키로 이미 쓰는 복지 API가 정상
+응답하므로 키 문제가 아니라 그 API만 활용신청이 안 된 상태다. 이 구분이 없으면 키를 의심해 엉뚱한
+곳을 고친다.
+
+아직 코드는 쓰지 않았다. 다음 작업은 실제 응답을 픽스처로 저장하고 그 위에서 파서를 만드는 것이다.
+
+## 2026-10-02 — 주택청약 소스는 활용신청을 기다린다(코드 미작성)
+
+공식 공개 API로 가는 것이 맞다고 판단했다 — 사이트 직접 수집은 자동수집 허용 여부를 확인하지
+못했고, 공식 경로가 있는데 그 위험을 질 이유가 없다.
+
+호출해 보니 `401 등록되지 않은 인증키`였다. **키 문제가 아니다** — 같은 키로 이미 쓰는 복지 API는
+정상 응답하므로, 이 API만 활용신청이 안 된 상태다. 두 호출을 대조해 가린 것이고, 이 구분이 없으면
+"키가 잘못됐다"로 엉뚱한 곳을 고치게 된다.
+
+**코드를 미리 쓰지 않았다.** 응답 필드명을 확인할 수 없고 공개 규격에서도 이 서비스의 오퍼레이션
+목록이 일부만 나왔다. 짐작으로 변환을 짜면 통과하는 테스트와 함께 "완성"으로 보이지만 첫 실제
+실행에서 깨진다 — 신청이 끝난 뒤 실제 응답을 픽스처로 받고 그 위에서 만든다.
 
 ## 2026-09-20 — v2.8 §3-1 cron 실행 순서를 소스별 컨테이너 방식으로 갱신
 
@@ -71,6 +127,25 @@ dedup 키를 정하는 규칙의 일부라서 이름을 `CONTENT_HASH_DEDUP_SOUR
 "원본에 안정적인 고유 ID가 있으면 그 필드를, 없으면 내용 해시를 쓰고 후자인 소스는 이름을 적는
 것까지가 규칙"으로 다시 썼다. 루트 `main.py`가 삭제되면서 §6의 "레거시 진입점" 문단도 지웠다.
 
+## 2026-09-19 — v2.2 잘못된 카테고리 값 정정, raw DTO 열 추가, cron 실행 로직 수록
+
+- §4 표의 `bokjiro`/`youthcenter` "정규화 category"가 `government_policy`로 적혀 있었다. 실제
+  `src/core/services/normalize.py`가 넣는 값은 `youth-policy`다 — `government_policy`는
+  `CATEGORY_CHOICES` 8종에 없는 값이라 어느 문서에도 저장되지 않는다. 값을 고치고, 열 이름을
+  "수집 시점 category"로 바꾼 뒤 이 값이 AI 분류로 다시 정해지는 잠정값이라는 설명을 붙였다.
+- §4 표에 "raw DTO" 열을 추가했다. 소스별 raw dataclass 이름이 표 어디에도 없어서, §5 체크리스트가
+  요구하는 `RAW_DTO_MAP` 등록 대상을 표만 보고는 알 수 없었다.
+- §3-1 "cron 정기 수집이 실제로 도는 순서"를 신설했다 — 무엇이 어떤 순서로 돌고, 실패가 요청 1건 /
+  수집 1회 / 소스 하나 세 층에서 각각 어떻게 처리되며, 실패해도 종료 코드가 0이라는 사실까지.
+  기존에는 이 내용이 어느 문서에도 없었다.
+- §3에 `is_source_enabled()` 확인 동작(`run_all()`의 `skipped`, `run_source()`의
+  `SourceDisabledError`)을 추가했다 — 실제 코드에 있으나 문서화되지 않았던 분기다.
+- §3의 저장 흐름 설명에 `RawRepository`의 `content_hash` 기반 버전 보존이 `ActivityRepository`의
+  단순 upsert와 다르다는 점과 그 소유 문서를 명시했다.
+- §7에 `CrawlJobAlreadyRunningError`(409)를 추가하고, 백그라운드 실패 처리를 "원칙의 의도적 예외"가
+  아니라 전달 경로 차이로 다시 썼다.
+- §3에서 "예전에는 조립 코드가 crawl_runner.py 안에 있었다"는 변경 서사를 삭제했다.
+- 무인증 서술을 `docs/limitations.md` 링크로 바꿨다.
 ## 2026-09-18 — v2.1 수집 적재 흐름을 Port 경유 서술로 갱신
 
 §3 적재 흐름도에서 `store_collector_result(db, ...)`를 `store_collector_result(storage, ...)`로
@@ -78,36 +153,6 @@ dedup 키를 정하는 규칙의 일부라서 이름을 `CONTENT_HASH_DEDUP_SOUR
 `/crawl-jobs` 두 진입점 모두 `MongoCrawlStorage`를 거친다. §7의 "`CrawlJobService`가 `Database`를
 직접 들고 있다"는 서술도 `CrawlRunnerPort` 주입으로 교체했다(테스트 monkeypatch 대상 모듈 경로도
 `src.infra.crawl_runner`로 정정).
-
-## 2026-08-24 — flat 구조에서 `src/` 구조로 이동
-
-`BaseCollector(ABC)`가 `common/base_collector.py` → `src/collectors/base.py`로 이름만 옮겨졌다
-(동작 변경 없음). 기존 6개 collector(`bokjiro`, `youthcenter`, `linkareer`, `allcon`,
-`campuspick`, `data_go_kr`)는 `import` 경로만 `from src.collectors.base import BaseCollector`로
-바뀌었다. 상세 마이그레이션 전체 이력은 [`migration.md`](./migration.md) 참고.
-
-같은 날, 공모전 제외 대외활동 수집 모듈 3종(`linkareer_activity`, `campuspick_activity`,
-`allforyoung`)을 신규 추가하면서, 사전 조사에 있었던 씽유(공모전 사이트라 "공모전 제외" 원칙과
-충돌해 제외)와 드림스폰·더드림(장학금 — 별도 도메인이라 이번 범위에서 제외)을 사용자가 명시적으로
-범위에서 뺐다 — 필요해지면 별도 작업으로 착수하기로 함(대응 문서 "확장 후보" 절 참고).
-
-## 2026-09-04 — "이중 서버 저장" 점검 후 로컬 JSON 저장을 옵트인으로 변경
-
-`BaseCollector.run()`이 fetch한 결과를 로컬 `res/results_YYYY-MM-DD.json`(디버깅용, MongoDB
-연동 이전부터 있던 관례)에 무조건 저장한 뒤, `src/common/crawl_runner.py`의
-`store_collector_result()`가 같은 items를 MongoDB(`raw_<source>` + `common_activities`)에도
-저장하고 있어 같은 데이터가 (a) 배포 서버(GCP e2-micro VM) 컨테이너의 쓰기 가능 레이어와
-(b) MongoDB Atlas 두 곳에 매일 2회(11개 소스 × 2회) 중복 적재되는 구조였다는 것을 사용자 요청으로
-점검해 확인했다. 로컬 JSON은 어디서도 다시 읽지 않는(write-only) 순수 디버깅 산출물이었고,
-e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적은 실제 위험이었다.
-
-**수정**: `run()`의 로컬 JSON 저장을 환경변수 `COLLECTOR_SAVE_LOCAL_JSON`(기본 꺼짐)으로 감쌌다
-(현재 동작은 대응 문서 참고). `.env.example`/`docs/coding-standards.md`도 함께 갱신했고, 이 동작에
-의존하던 테스트 3개(`test_base_collector.py`, `test_activity_collectors.py`,
-`test_job_collectors.py`)를 새 기본값에 맞게 수정했다(저장 안 됨을 검증하는 케이스 +
-`COLLECTOR_SAVE_LOCAL_JSON=1` 옵트인 케이스로 분리). `pytest -q` 129개 전부 통과, `mypy src/`
-클린으로 재검증 완료.
-
 
 ## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
@@ -163,22 +208,33 @@ collector 계층의 중복 상수를 통합하고 대형 collector를 분해한 
 - §6 "큰 collector를 패키지로 나누는 기준"을 신설했다(분해 기준, 전역 캐시 금지, 순수 파싱 모듈이
   네트워크 상수를 복사하지 않는 이유).
 
-## 2026-09-19 — v2.2 잘못된 카테고리 값 정정, raw DTO 열 추가, cron 실행 로직 수록
+## 2026-09-04 — "이중 서버 저장" 점검 후 로컬 JSON 저장을 옵트인으로 변경
 
-- §4 표의 `bokjiro`/`youthcenter` "정규화 category"가 `government_policy`로 적혀 있었다. 실제
-  `src/core/services/normalize.py`가 넣는 값은 `youth-policy`다 — `government_policy`는
-  `CATEGORY_CHOICES` 8종에 없는 값이라 어느 문서에도 저장되지 않는다. 값을 고치고, 열 이름을
-  "수집 시점 category"로 바꾼 뒤 이 값이 AI 분류로 다시 정해지는 잠정값이라는 설명을 붙였다.
-- §4 표에 "raw DTO" 열을 추가했다. 소스별 raw dataclass 이름이 표 어디에도 없어서, §5 체크리스트가
-  요구하는 `RAW_DTO_MAP` 등록 대상을 표만 보고는 알 수 없었다.
-- §3-1 "cron 정기 수집이 실제로 도는 순서"를 신설했다 — 무엇이 어떤 순서로 돌고, 실패가 요청 1건 /
-  수집 1회 / 소스 하나 세 층에서 각각 어떻게 처리되며, 실패해도 종료 코드가 0이라는 사실까지.
-  기존에는 이 내용이 어느 문서에도 없었다.
-- §3에 `is_source_enabled()` 확인 동작(`run_all()`의 `skipped`, `run_source()`의
-  `SourceDisabledError`)을 추가했다 — 실제 코드에 있으나 문서화되지 않았던 분기다.
-- §3의 저장 흐름 설명에 `RawRepository`의 `content_hash` 기반 버전 보존이 `ActivityRepository`의
-  단순 upsert와 다르다는 점과 그 소유 문서를 명시했다.
-- §7에 `CrawlJobAlreadyRunningError`(409)를 추가하고, 백그라운드 실패 처리를 "원칙의 의도적 예외"가
-  아니라 전달 경로 차이로 다시 썼다.
-- §3에서 "예전에는 조립 코드가 crawl_runner.py 안에 있었다"는 변경 서사를 삭제했다.
-- 무인증 서술을 `docs/limitations.md` 링크로 바꿨다.
+`BaseCollector.run()`이 fetch한 결과를 로컬 `res/results_YYYY-MM-DD.json`(디버깅용, MongoDB
+연동 이전부터 있던 관례)에 무조건 저장한 뒤, `src/common/crawl_runner.py`의
+`store_collector_result()`가 같은 items를 MongoDB(`raw_<source>` + `common_activities`)에도
+저장하고 있어 같은 데이터가 (a) 배포 서버(GCP e2-micro VM) 컨테이너의 쓰기 가능 레이어와
+(b) MongoDB Atlas 두 곳에 매일 2회(11개 소스 × 2회) 중복 적재되는 구조였다는 것을 사용자 요청으로
+점검해 확인했다. 로컬 JSON은 어디서도 다시 읽지 않는(write-only) 순수 디버깅 산출물이었고,
+e2-micro는 디스크 여유가 크지 않은 무료 티어라 무기한 누적은 실제 위험이었다.
+
+**수정**: `run()`의 로컬 JSON 저장을 환경변수 `COLLECTOR_SAVE_LOCAL_JSON`(기본 꺼짐)으로 감쌌다
+(현재 동작은 대응 문서 참고). `.env.example`/`docs/coding-standards.md`도 함께 갱신했고, 이 동작에
+의존하던 테스트 3개(`test_base_collector.py`, `test_activity_collectors.py`,
+`test_job_collectors.py`)를 새 기본값에 맞게 수정했다(저장 안 됨을 검증하는 케이스 +
+`COLLECTOR_SAVE_LOCAL_JSON=1` 옵트인 케이스로 분리). `pytest -q` 129개 전부 통과, `mypy src/`
+클린으로 재검증 완료.
+
+
+## 2026-08-24 — flat 구조에서 `src/` 구조로 이동
+
+`BaseCollector(ABC)`가 `common/base_collector.py` → `src/collectors/base.py`로 이름만 옮겨졌다
+(동작 변경 없음). 기존 6개 collector(`bokjiro`, `youthcenter`, `linkareer`, `allcon`,
+`campuspick`, `data_go_kr`)는 `import` 경로만 `from src.collectors.base import BaseCollector`로
+바뀌었다. 상세 마이그레이션 전체 이력은 [`migration.md`](./migration.md) 참고.
+
+같은 날, 공모전 제외 대외활동 수집 모듈 3종(`linkareer_activity`, `campuspick_activity`,
+`allforyoung`)을 신규 추가하면서, 사전 조사에 있었던 씽유(공모전 사이트라 "공모전 제외" 원칙과
+충돌해 제외)와 드림스폰·더드림(장학금 — 별도 도메인이라 이번 범위에서 제외)을 사용자가 명시적으로
+범위에서 뺐다 — 필요해지면 별도 작업으로 착수하기로 함(대응 문서 "확장 후보" 절 참고).
+

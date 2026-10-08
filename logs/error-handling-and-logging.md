@@ -25,6 +25,28 @@
 - `CrawlJobService.execute_job()` 발췌를 실제 파일의 본문 그대로로 교체했다(이전에는 삼항
   연산자로 손으로 압축한 의사코드였다).
 
+## 2026-09-19 — v1.2 규칙의 "예외" 제거, 잘못된 함수명 정정, Problem Details 소유권 정리
+
+- §2-2-1이 `CrawlJobService.execute_job()`을 "예외를 삼키지 않는다" 원칙의 **의도적 예외**로
+  서술하던 것을 없앴다. 규칙 자체를 정확하게 고쳐 쓰는 방향을 택했다 — "예외를 삼키지 않는다"는
+  "항상 위로 다시 던진다"가 아니라 "예외는 반드시 호출자가 읽을 수 있는 경로 하나로 전달된다"는
+  뜻이고, 백그라운드 실행은 그 경로가 HTTP 응답이 아니라 작업 문서일 뿐이다. 코드는 그대로이고
+  규칙 서술만 바뀌었다.
+- §2-2 코드 발췌의 `_correlation_id(request)`가 실제로 존재하지 않는 이름이었다 —
+  `src/api/errors/handlers.py`의 실제 호출인 `get_correlation_id(request)`로 고쳤다.
+- 같은 발췌에 딸려 있던 `main.py` 등록 코드 블록이 핸들러 2개만 보여줘 §2-1의 3개 서술과 어긋나
+  보이던 것을 삭제했다(§2-1에 정확한 3줄이 이미 있다).
+- §2-1의 "필드 설계 결정" 6개 항목을 삭제했다. 필드별 의미는 `src/api/schemas/errors.py`의
+  `ProblemDetail` 필드 설명이(그대로 `openapi.json`에 실린다), 각 결정의 근거는
+  `src/api/errors/problem_details.py`·`handlers.py`의 docstring이 소유하고, 이 문서는 그 값이 어디서
+  생기는지(상관관계 ID 생성·전파 경로)만 갖는다.
+- §1이 `coding-standards.md` §4·§5를 "승계한다"고 서술하던 것을 지우고, 이 문서가 collector 계층
+  에러·로깅 규칙의 단일 진실임을 명시했다.
+- §3 요약 표 아래에 표 헤더 없이 떠 있던 정제 배치 행을 표 안으로 합치고, 빠져 있던
+  `validation_error_handler` 행을 추가했다.
+- §2-3의 `configure_logging()` 발췌에 실제 코드에 있으나 문서에 없던 `uvicorn.error` 로거 레벨 동기화
+  줄과 그 이유를 추가했다.
+- 정보 노출 방지 서술에 붙어 있던 "이번 리팩터 전과 동일하게 유지했다"는 변경 서사를 삭제했다.
 ## 2026-09-18 — `AppError` 계층 + 중앙 예외 핸들러 도입(RFC 9457 Problem Details), 라우터의 `try/except → HTTPException` 상용구 제거
 
 **의도적인 아키텍처 변경이다 — 버그 수정이 아니다.** 라우터마다 반복되던
@@ -210,25 +232,3 @@ correlationId, 백그라운드 실행의 의도적 예외 흡수, 로깅 규칙,
 `src/api/errors/handlers.py`(핸들러)로 나뉘었다. 이전 리팩터 당시의 호환성 주의(Breaking Change)
 서술은 본문에서 지웠다 — 같은 내용이 이 로그의 2026-09-18 첫 절에 이미 있다.
 
-## 2026-09-19 — v1.2 규칙의 "예외" 제거, 잘못된 함수명 정정, Problem Details 소유권 정리
-
-- §2-2-1이 `CrawlJobService.execute_job()`을 "예외를 삼키지 않는다" 원칙의 **의도적 예외**로
-  서술하던 것을 없앴다. 규칙 자체를 정확하게 고쳐 쓰는 방향을 택했다 — "예외를 삼키지 않는다"는
-  "항상 위로 다시 던진다"가 아니라 "예외는 반드시 호출자가 읽을 수 있는 경로 하나로 전달된다"는
-  뜻이고, 백그라운드 실행은 그 경로가 HTTP 응답이 아니라 작업 문서일 뿐이다. 코드는 그대로이고
-  규칙 서술만 바뀌었다.
-- §2-2 코드 발췌의 `_correlation_id(request)`가 실제로 존재하지 않는 이름이었다 —
-  `src/api/errors/handlers.py`의 실제 호출인 `get_correlation_id(request)`로 고쳤다.
-- 같은 발췌에 딸려 있던 `main.py` 등록 코드 블록이 핸들러 2개만 보여줘 §2-1의 3개 서술과 어긋나
-  보이던 것을 삭제했다(§2-1에 정확한 3줄이 이미 있다).
-- §2-1의 "필드 설계 결정" 6개 항목을 삭제했다. 필드별 의미는 `src/api/schemas/errors.py`의
-  `ProblemDetail` 필드 설명이(그대로 `openapi.json`에 실린다), 각 결정의 근거는
-  `src/api/errors/problem_details.py`·`handlers.py`의 docstring이 소유하고, 이 문서는 그 값이 어디서
-  생기는지(상관관계 ID 생성·전파 경로)만 갖는다.
-- §1이 `coding-standards.md` §4·§5를 "승계한다"고 서술하던 것을 지우고, 이 문서가 collector 계층
-  에러·로깅 규칙의 단일 진실임을 명시했다.
-- §3 요약 표 아래에 표 헤더 없이 떠 있던 정제 배치 행을 표 안으로 합치고, 빠져 있던
-  `validation_error_handler` 행을 추가했다.
-- §2-3의 `configure_logging()` 발췌에 실제 코드에 있으나 문서에 없던 `uvicorn.error` 로거 레벨 동기화
-  줄과 그 이유를 추가했다.
-- 정보 노출 방지 서술에 붙어 있던 "이번 리팩터 전과 동일하게 유지했다"는 변경 서사를 삭제했다.

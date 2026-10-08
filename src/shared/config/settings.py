@@ -71,6 +71,25 @@ class Settings(BaseSettings):
         5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
     )
 
+    # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
+    # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는
+    # 테스트와 CI 단계는 실패가 아니라 **건너뛴다**. 값을 주입하면 그대로 동작한다.
+    # 비워 둘 수 있게 한 것은 "설정이 없으면 조용히 틀린 결과"를 허용한다는 뜻이 아니다 —
+    # 이 값을 요구하는 코드는 값이 없을 때 명확히 실패한다(src/infra/postgres/engine.py).
+    database_url: str = ""
+
+    # Infisical — 나머지 비밀값을 중앙에서 받아오기 위한 **부트스트랩 자격증명**이다.
+    #
+    # 다른 비밀값과 성격이 다르다: 이 셋 자체는 Infisical에서 받을 수 없다(그걸 받으려면 이 셋이
+    # 필요하므로). 그래서 환경변수나 .env로 직접 주입되는 유일한 비밀값으로 남는다 — 비밀값이
+    # 0개가 되는 것이 아니라 **여러 개가 하나로 줄어드는** 것이다.
+    #
+    # 비어 있으면 Infisical 경로가 꺼진 것으로 본다 — 그때는 환경변수와 .env의 값이 그대로 쓰인다.
+    # 켜고 끄는 조건과 두 경로가 공존하는 이유는 docs/secrets-and-config.md가 소유한다.
+    infisical_project_id: str = ""
+    infisical_client_id: str = ""
+    infisical_client_secret: str = ""
+
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]
 

@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.0 · 최종 갱신: 2026-09-27
+> 버전: 2.4 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -9,7 +9,7 @@
 
 ## 이 저장소는 무엇인가
 
-대학생 대상 공모전·정부 정책·대외활동·채용 정보를 11개 소스에서 모아 MongoDB에 저장하고, FastAPI로
+대학생 대상 공모전·정부 정책·대외활동·채용·주택청약 정보를 13개 소스에서 모아 MongoDB에 저장하고, FastAPI로
 조회 API를 제공하는 단일 저장소(모노레포)다. 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
 `src/collectors/`의 수집기가 사이트/OpenAPI에서 원본을 가져오고(collector 자신은 MongoDB를 모른다),
 `src/core/services/collection/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
@@ -35,15 +35,19 @@ python scripts/reindex_search.py           # 검색 인덱스 재생성
 python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(적재 없음, 원본 확인용)
 
 # 검증 — CI(.github/workflows/ci.yml)의 test 잡이 도는 것과 같은 순서·같은 명령
+python -m alembic upgrade head   # 관계형 저장소 스키마 적용(DATABASE_URL이 있을 때만)
 python -m ruff check .
 python -m ruff format --check .
-python -m pytest --cov=src --cov-report=term-missing --cov-fail-under=84  # 커버리지 게이트가 정식 관문이다
+python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다
+python -m coverage report --include='src/*' --fail-under=84       # 폴더별로 따로 판정한다
+python -m coverage report --include='scripts/*' --fail-under=55   # scripts/는 하한이 낮다(docs/ci-cd.md)
 python -m mypy src/ scripts/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
+python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
@@ -70,7 +74,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | router | `src/api/routers/` | HTTP 경로·파라미터·상태코드 | `pymongo`, `bson`, `src.infra` |
 | service | `src/api/services/` | 비즈니스 규칙, `src/core/ports/`의 Protocol | `pymongo`, `bson`, `fastapi`, `src.api.routers` |
 | 도메인(core) | `src/core/` | 도메인 타입·로직·추상 인터페이스 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
-| infra | `src/infra/` | MongoDB 쿼리·연결, Port 구현 | `fastapi`, `src.api` |
+| infra | `src/infra/` | 저장 기술(문서·관계형) 쿼리·연결, Port 구현 | `fastapi`, `src.api` |
 | collectors | `src/collectors/` | 수집·파싱(저장은 호출자 몫) | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
 | shared | `src/shared/` | 전 계층이 쓰는 설정·예외·코드젠 산출물 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.core`, `src.infra`, `src.collectors` |
 
@@ -91,6 +95,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
+| 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지) | `check_env_access.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
@@ -159,7 +164,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 왜 Port(추상 인터페이스)로 분리하는지, 조립 지점이 어디인지 | [architecture.md](docs/architecture.md) |
 | raw/common 컬렉션 구조, dedup 키, 인덱스, 검색 설계 | [mongodb-schema.md](docs/mongodb-schema.md) |
 | AI 데이터 정제 파이프라인 각 단계가 무엇을 채우는지 | [data-refinement.md](docs/data-refinement.md) |
-| `BaseCollector` 뼈대, 소스 11종의 수집 방식, 신규 소스 추가 절차 | [collector-integration.md](docs/collector-integration.md) |
+| `BaseCollector` 뼈대, 소스 13종의 수집 방식, 신규 소스 추가 절차 | [collector-integration.md](docs/collector-integration.md) |
 | 어디서 예외를 잡고 무엇으로 바꾸는지, 로그 포맷·레벨, RFC 9457 응답 | [error-handling-and-logging.md](docs/error-handling-and-logging.md) |
 | 예외 클래스 전체 목록(상태코드·에러코드)과 새 예외 추가 절차 | [exceptions.md](docs/exceptions.md) |
 | 테스트를 어디에 어떤 모양으로 두는지, mongomock fixture | [testing.md](docs/testing.md) |
@@ -181,6 +186,6 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 
 - [`src/api/AGENTS.md`](src/api/AGENTS.md) — FastAPI 서버 계층
 - [`src/core/AGENTS.md`](src/core/AGENTS.md) — 도메인 계층(타입·도메인 서비스·Port)
-- [`src/infra/AGENTS.md`](src/infra/AGENTS.md) — MongoDB 구현 계층
+- [`src/infra/AGENTS.md`](src/infra/AGENTS.md) — 저장소 구현 계층(문서 저장소 + 관계형 저장소)
 - [`src/collectors/AGENTS.md`](src/collectors/AGENTS.md) — 수집 계층(신규 수집 소스 추가 절차 포함)
 - [`src/shared/AGENTS.md`](src/shared/AGENTS.md) — 전 계층 공용(설정·예외·코드젠 산출물)

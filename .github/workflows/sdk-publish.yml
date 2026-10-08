@@ -1,15 +1,19 @@
 name: Publish crawling SDK to npm
 
-# openapi.json 또는 sdk/ 변경이 main에 반영될 때만 돈다. sdk/.openapi-snapshot.json 갱신 커밋은
-# "[skip ci]"로 커밋 메시지에 표시해 이 워크플로가 자기 자신의 커밋으로 재트리거되지 않게 한다.
+# **main의 CI가 성공했을 때만 돈다.** 이전에는 push에 직접 걸려 있어서, 테스트가 깨지는 커밋이
+# main에 들어가도 그와 무관하게 SDK가 npm에 배포됐다 — 한번 올라간 패키지 버전은 되돌리기가
+# 어렵고, 그걸 설치한 FE 쪽으로 곧장 번진다. 배포 서버 쪽(deploy-gcp.yml)이 쓰는 것과 같은 방식.
+#
+# `workflow_run`에는 paths 필터를 쓸 수 없지만 필요가 없다 — 아래 버전 판정이 "직전 배포 이후
+# 실제로 바뀐 것이 있는가"를 스냅샷으로 보고, 없으면 skip한다. 경로 필터보다 정확한 기준이다.
+#
+# 스냅샷 갱신 커밋은 메시지에 "[skip ci]"가 있어 CI가 돌지 않으므로, 이 워크플로를 다시
+# 트리거하지 않는다(CI 성공이 트리거이기 때문이다).
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "openapi.json"
-      - "sdk/**"
-      - ".github/workflows/sdk-publish.yml"
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: write
@@ -23,6 +27,8 @@ concurrency:
 
 jobs:
   publish:
+    # CI가 실패/취소된 커밋은 여기서 걸러진다.
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,6 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # CI가 검증한 바로 그 커밋을 배포한다(그 사이 main이 더 나갔더라도).
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -96,8 +104,11 @@ jobs:
         if: steps.bump.outputs.bump != 'skip'
         run: |
           cp ../openapi.json .openapi-snapshot.json
+          node scripts/write-sources-snapshot.mjs
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add .openapi-snapshot.json README.md package.json package-lock.json
-          git diff --cached --quiet || git commit -m "chore(sdk): update openapi snapshot + README after publish [skip ci]"
-          git push origin main --follow-tags
+          git add .openapi-snapshot.json .sources-snapshot.json README.md package.json package-lock.json
+          git diff --cached --quiet || git commit -m "chore(sdk): update snapshots + README after publish [skip ci]"
+          # 체크아웃이 detached HEAD(위의 head_sha)이므로 명시적으로 main에 올린다. 그 사이 main이
+          # 더 나갔으면 이 push는 거부된다 — 덮어쓰지 않고 실패하는 쪽이 맞다.
+          git push origin HEAD:main --follow-tags

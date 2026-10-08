@@ -8,15 +8,30 @@
  * `configure({ baseUrl: ... })`를 호출해 override하는 쪽을 권장한다.
  */
 
-/** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "팀원 접속 정보"). */
+/** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "배포 상태와 접속 정보"). */
 const DEFAULT_BASE_URL = "http://34.59.75.165:8000";
 
 export interface CrawlingSdkConfig {
   /** 예: "http://34.59.75.165:8000". 끝의 슬래시는 있어도 없어도 된다. 생략 시 DEFAULT_BASE_URL. */
   baseUrl?: string;
-  /** 재시도 없이 즉시 실패로 처리하고 싶으면 0으로 설정(기본값 2). */
+  /**
+   * 읽기 요청의 재시도 횟수(기본값 2). 0이면 재시도하지 않는다.
+   *
+   * 쓰기 요청(POST/PUT/PATCH/DELETE)은 이 값과 무관하게 재시도하지 않는다 — 이유는
+   * `client.ts`의 설명 참고.
+   */
   maxRetries?: number;
-  /** fetch에 넘길 추가 옵션(신호 취소 등). */
+  /**
+   * 응답을 기다리는 한계(밀리초, 기본 15000). 0이면 끈다 — 끄면 응답이 없을 때 영구히 기다린다.
+   */
+  timeoutMs?: number;
+  /**
+   * fetch에 넘길 추가 옵션.
+   *
+   * SDK가 정하는 `method`·`body`는 덮어쓰지 못하고, `headers`는 SDK의 것과 **합쳐진다**(같은
+   * 이름이면 이쪽이 이긴다). 여기 `signal`을 주면 타임아웃 신호와 함께 묶인다 — 다만 이 설정은
+   * 프로세스 전역이라 요청마다 다른 신호를 주는 용도로는 쓸 수 없다.
+   */
   fetchOptions?: RequestInit;
 }
 

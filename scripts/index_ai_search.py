@@ -82,6 +82,10 @@ async def run(
     print(f"색인 완료: generation={s.search_index_generation}, {summary}")
 
 
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", dest="all_documents")

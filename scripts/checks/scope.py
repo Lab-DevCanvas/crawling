@@ -40,6 +40,19 @@ UNCOMMITTED_PATHS: tuple[str, ...] = (
 AGENT_LOCAL_PATHS: tuple[str, ...] = (".claude",)
 
 
+# 커밋되지만 **텍스트 검사의 대상이 아닌** 최상위 항목 — 이름 → 대상이 아닌 이유.
+#
+# 범위를 손으로 적은 목록으로만 두면 새 최상위 항목이 조용히 빠진다(실제로 관계형 저장소 관련
+# 파일들이 그렇게 빠져 있었다). 그래서 `tests/unit/test_checker_scope.py`가 커밋된 최상위 항목을
+# 직접 읽어 **`roots`에 있거나 여기 적혀 있거나** 둘 중 하나임을 요구한다. 여기 적는 행위가
+# "대상이 아니라고 정했다"는 결정의 기록이고, 그래서 빠뜨림과 구분된다.
+TEXT_CHECK_OUT_OF_SCOPE: dict[str, str] = {
+    ".claude": "저장소를 여는 개발 도구의 자기 설정 — 이 저장소가 만드는 제품이 아니다",
+    ".gitattributes": "줄바꿈 규칙만 적는 파일 — 경로도 문장도 인용하지 않는다",
+    "openapi.json": "코드젠 산출물 — 손으로 고치지 않으며 드리프트 검사가 따로 지킨다",
+}
+
+
 def _matches(relative: str, paths: tuple[str, ...]) -> bool:
     return any(
         relative == path or relative.startswith(path + "/") or f"/{path}/" in f"/{relative}"

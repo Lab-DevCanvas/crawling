@@ -1151,6 +1151,197 @@
         "title": "ApplicationInfo",
         "type": "object"
       },
+      "ApplyhomeRawItem": {
+        "description": "`raw_applyhome` 문서 1건의 응답 타입.\n\n`ApplyhomeRaw`(src/core/types/persistence/raw/applyhome.py) 미러.",
+        "properties": {
+          "application_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Period"
+          },
+          "constructor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constructor"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact"
+          },
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail Url"
+          },
+          "house_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "House Kind"
+          },
+          "notice_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Date"
+          },
+          "pblanc_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pblanc No"
+          },
+          "period_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Basis"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Status"
+          },
+          "raw_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Period Text"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "source": {
+            "const": "applyhome",
+            "title": "Source",
+            "type": "string"
+          },
+          "supply_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Type"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "winner_announce_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner Announce Date"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "ApplyhomeRawItem",
+        "type": "object"
+      },
       "BenefitItem": {
         "description": "`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드\n— `type`/`amount`/`evidence`는 `src/core/services/refinement/structured_extraction.py`가 원문에서 뽑고,\n`amount_krw`는 `src/core/services/refinement/value_normalization.py`가 그 `amount` 원문에서 숫자를 뽑아 채운다.",
         "properties": {
@@ -2430,6 +2621,245 @@
         "title": "JobkoreaRawItem",
         "type": "object"
       },
+      "LhApplyRawItem": {
+        "description": "`raw_lh_apply` 문서 1건의 응답 타입.\n\n`LhApplyRaw`(src/core/types/persistence/raw/lh_apply.py) 미러.",
+        "properties": {
+          "attachments": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachments"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail Url"
+          },
+          "house_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "House Types"
+          },
+          "menu_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Id"
+          },
+          "notice_board": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Board"
+          },
+          "notice_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Type"
+          },
+          "pan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan Id"
+          },
+          "period_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Basis"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Status"
+          },
+          "posted_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted Date"
+          },
+          "raw_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Period Text"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "source": {
+            "const": "lh_apply",
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "view_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View Count"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "LhApplyRawItem",
+        "type": "object"
+      },
       "LinkareerActivityRawItem": {
         "description": "`raw_linkareer_activity` 문서 1건의 응답 타입.\n\n`LinkareerActivityRaw`(src/core/types/persistence/raw/linkareer_activity.py) 미러.",
         "properties": {
@@ -3140,11 +3570,13 @@
                 "mapping": {
                   "allcon": "#/components/schemas/AllconRawItem",
                   "allforyoung": "#/components/schemas/AllforyoungRawItem",
+                  "applyhome": "#/components/schemas/ApplyhomeRawItem",
                   "bokjiro": "#/components/schemas/BokjiroRawItem",
                   "campuspick": "#/components/schemas/CampuspickRawItem",
                   "campuspick_activity": "#/components/schemas/CampuspickActivityRawItem",
                   "data_go_kr": "#/components/schemas/DataGoKrRawItem",
                   "jobkorea": "#/components/schemas/JobkoreaRawItem",
+                  "lh_apply": "#/components/schemas/LhApplyRawItem",
                   "linkareer": "#/components/schemas/LinkareerRawItem",
                   "linkareer_activity": "#/components/schemas/LinkareerActivityRawItem",
                   "saramin": "#/components/schemas/SaraminRawItem",
@@ -3160,6 +3592,9 @@
                   "$ref": "#/components/schemas/AllforyoungRawItem"
                 },
                 {
+                  "$ref": "#/components/schemas/ApplyhomeRawItem"
+                },
+                {
                   "$ref": "#/components/schemas/BokjiroRawItem"
                 },
                 {
@@ -3173,6 +3608,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/JobkoreaRawItem"
+                },
+                {
+                  "$ref": "#/components/schemas/LhApplyRawItem"
                 },
                 {
                   "$ref": "#/components/schemas/LinkareerRawItem"
@@ -3207,11 +3645,13 @@
         "enum": [
           "allcon",
           "allforyoung",
+          "applyhome",
           "bokjiro",
           "campuspick",
           "campuspick_activity",
           "data_go_kr",
           "jobkorea",
+          "lh_apply",
           "linkareer",
           "linkareer_activity",
           "saramin",
@@ -5198,11 +5638,13 @@
                     "mapping": {
                       "allcon": "#/components/schemas/AllconRawItem",
                       "allforyoung": "#/components/schemas/AllforyoungRawItem",
+                      "applyhome": "#/components/schemas/ApplyhomeRawItem",
                       "bokjiro": "#/components/schemas/BokjiroRawItem",
                       "campuspick": "#/components/schemas/CampuspickRawItem",
                       "campuspick_activity": "#/components/schemas/CampuspickActivityRawItem",
                       "data_go_kr": "#/components/schemas/DataGoKrRawItem",
                       "jobkorea": "#/components/schemas/JobkoreaRawItem",
+                      "lh_apply": "#/components/schemas/LhApplyRawItem",
                       "linkareer": "#/components/schemas/LinkareerRawItem",
                       "linkareer_activity": "#/components/schemas/LinkareerActivityRawItem",
                       "saramin": "#/components/schemas/SaraminRawItem",
@@ -5218,6 +5660,9 @@
                       "$ref": "#/components/schemas/AllforyoungRawItem"
                     },
                     {
+                      "$ref": "#/components/schemas/ApplyhomeRawItem"
+                    },
+                    {
                       "$ref": "#/components/schemas/BokjiroRawItem"
                     },
                     {
@@ -5231,6 +5676,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/JobkoreaRawItem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LhApplyRawItem"
                     },
                     {
                       "$ref": "#/components/schemas/LinkareerRawItem"

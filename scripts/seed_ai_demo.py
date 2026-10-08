@@ -51,5 +51,9 @@ def main() -> None:
     print("합성 테스트 공고 3건 적재 완료(taco_rag_demo).")
 
 
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
 if __name__ == "__main__":
     main()

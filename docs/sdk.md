@@ -1,6 +1,6 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> 버전: 1.4 · 최종 갱신: 2026-09-20
+> 버전: 1.5 · 최종 갱신: 2026-10-02
 > 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
 > 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
 > npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
@@ -54,8 +54,15 @@ try {
 손으로 맞춰야 하고, 그 동기화를 빠뜨리면 SDK가 조용히 서버와 어긋난다. 이 저장소의 `sdk/`는
 그 휴먼 개입을 없애기 위해 **처음부터 100% 코드젠**으로
 만든다 — `sdk/src/generated/` 아래는 전부 스크립트 산출물이고 git에도 커밋하지 않는다
-(`sdk/.gitignore`). 사람이 유지보수하는 파일은 `sdk/src/client.ts`, `config.ts`, `errors.ts`,
-`index.ts`(코어 로직, API가 바뀐다고 바뀔 일이 거의 없는 뼈대)와 `scripts/gen-sdk.mjs`(생성 규칙 자체)뿐이다.
+(`sdk/.gitignore`). 사람이 유지보수하는 파일은 두 갈래다 — `sdk/src/`의 `client.ts`, `config.ts`,
+`errors.ts`, `index.ts`(요청 실행·재시도·타임아웃·에러 변환의 뼈대. API가 바뀐다고 바뀌지 않지만
+**FE 동작에 가장 직접 영향을 주는 쪽**이다)와 `sdk/scripts/`의 빌드·배포 스크립트들
+(`gen-sdk.mjs` 생성 규칙, `copy-schema-dts.mjs`, `semver-from-diff.mjs` 버전 판정,
+`sources-hash.mjs`·`write-sources-snapshot.mjs` 소스 스냅샷). 여기에 `tsconfig.json`과
+`package.json`이 더해진다.
+
+그 목록을 손으로 세지 않아도 되게 `sources-hash.mjs`가 **같은 기준으로 파일을 모아** 해시한다 —
+배포 여부 판정이 그 해시를 쓰므로, 손-작성 파일이 늘어나면 자동으로 포함된다.
 
 ## 코드젠 파이프라인
 
@@ -84,10 +91,36 @@ try {
 ## 에러 처리 · 재시도 (합의된 설계)
 
 - `sdk/src/errors.ts`: `ApiNotFoundError`(404) / `ApiValidationError`(422) / `ApiConflictError`(409) /
-  `ApiBadRequestError`(400) / `ApiServerError`(5xx) / `ApiNetworkError`(fetch 자체 실패) — 전부
-  `ApiError` 베이스를 상속해 `instanceof`로 분기 가능.
-- `sdk/src/client.ts`의 `request()`가 네트워크 실패와 5xx에 한해 지수 백오프로 최대 2회(기본값,
-  `configure({ maxRetries })`로 조정 가능) 재시도한다. 4xx는 재시도해도 결과가 같으므로 즉시 던진다.
+  `ApiBadRequestError`(400) / `ApiServerError`(5xx), 그리고 응답을 받지 못한 경우를 가르는
+  `ApiNetworkError`(망 실패) / `ApiAbortError`(취소·타임아웃) / `ApiRequestError`(보내기 전 실패
+  또는 응답이 약속된 모양이 아님) — 전부 `ApiError`를 상속해 `instanceof`로 분기 가능.
+  **뒤의 셋을 가른 이유**: 재시도하면 될 일(망)과 고쳐야 할 일(설정·직렬화·형식 위반)과 이미
+  그만두기로 한 일(취소)은 FE가 다르게 다뤄야 한다.
+- `ApiError`는 서버가 준 에러 코드를 `code`와 `correlationId`로 바로 꺼내 준다(바디 전체는
+  `problem`). 상태코드만으로는 같은 400 안의 여러 사유를 가를 수 없어서다. **없을 수 있다** —
+  경로가 매칭되지 않은 404·405나 프록시의 오류 응답에는 그 형식이 담기지 않는다.
+
+### 재시도는 읽기 요청만
+
+`request()`는 네트워크 실패와 5xx에 한해 지수 백오프로 최대 2회(기본값,
+`configure({ maxRetries })`로 조정) 재시도한다. 4xx는 결과가 같으므로 즉시 던진다.
+
+**쓰기 요청(POST/PUT/PATCH/DELETE)은 재시도하지 않는다.** 서버가 요청을 처리한 뒤 응답만 유실돼도
+재시도는 그 일을 한 번 더 시킨다 — 작업이 중복 생성되거나, 1차가 성공했는데 2차가 받은 409/404가
+사용자에게 "실패"로 보고된다. 둘 다 재시도가 없을 때보다 나쁘다.
+
+### 타임아웃은 기본 15초
+
+없으면 응답이 오지 않을 때 Promise가 영구히 pending 상태로 남아 그 화면이 복구되지 않는다.
+`configure({ timeoutMs })`로 바꾸고 0이면 끈다. 타임아웃·취소는 `ApiAbortError`이고 재시도하지
+않는다(이미 그만두기로 한 요청이다).
+
+### 경로 파라미터는 인코딩하고 빈 값을 막는다
+
+`client.ts`의 `pathParam()`을 코드젠된 함수들이 쓴다. 값에 `/`나 `..`가 들어오면 경로 구분자로
+읽혀 **다른 엔드포인트로 요청이 나가고**, 빈 문자열이면 단건 경로가 목록 경로가 되어 서버가 404가
+아니라 목록을 돌려준다 — FE는 단건을 받은 줄 알고 쓰다가 엉뚱한 자리에서 터진다. 원본 사이트가
+준 식별자를 그대로 넣는 호출에서는 실제로 그런 값이 들어올 수 있다.
 
 ## npm 배포 · 상시 서버 검증 워크플로
 
@@ -114,5 +147,10 @@ npmjs.com에서 `@kang_the_conquoror/crawling-sdk` 패키지에 이 저장소의
   `docs/mongodb-schema.md` "교차 출처(cross-source) 병합" 절 참고) — `also_available_on`은 병합된 활동에서만
   채워지고, `GET /activities`는 기본적으로 흡수된 문서를 숨긴다(`include_merged=true`로 전체
   조회 가능). `sdk/README.md`의 "알려진 한계" 절에도 동일하게 적혀 있다.
+- **`sdk/src/generated/` 아래를 손으로 고치면 경고 없이 사라진다.** 그 폴더는 git이 추적하지 않고
+  모든 검사가 코드젠을 먼저 돌려 증거를 지우므로, 고친 사람은 아무 메시지 없이 수정이 없어진 것을
+  겪는다. CI와 배포는 생성물이 없는 상태에서 코드젠하므로 **손-수정이 패키지로 흘러갈 길은 없다** —
+  로컬 작업의 함정일 뿐이다. 고쳐야 할 것이 있으면 `sdk/scripts/gen-sdk.mjs`(생성 규칙)나
+  `sdk/src/`의 손-작성 파일을 고친다.
 - 이 API는 인증이 없다 — SDK도 토큰/쿠키 설정이 없다([`limitations.md`](./limitations.md) §1
   "인증·권한" 참고). 인증이 추가되면 SDK의 `configure()`에 인증 옵션을 추가해야 한다.

@@ -5,6 +5,9 @@
 
 FROM python:3.13-slim
 
+ARG BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$BUILD_REVISION
+
 WORKDIR /app
 
 # 시스템 의존성 캐시를 레이어로 분리 — requirements.txt만 바뀌지 않으면 재빌드 시 pip install을 건너뛴다.

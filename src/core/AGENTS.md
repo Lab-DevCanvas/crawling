@@ -1,6 +1,6 @@
 # `src/core/` — 도메인 계층
 
-> 버전: 1.3 · 최종 갱신: 2026-10-01
+> 버전: 1.4 · 최종 갱신: 2026-10-07
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
@@ -27,6 +27,8 @@
 
 | 만들려는 것 | 위치 | 함께 해야 할 것 |
 |---|---|---|
+| canonical Opportunity에 필드 추가 | `types/opportunity/models.py` | 관계형 저장 모델(`src/infra/postgres/opportunity_tables.py`)에 저장할 자리 + 마이그레이션. 자리를 두지 않기로 했다면 `tests/unit/test_opportunity_storage_contract.py`의 목록에 **이유를 적는다** |
+| canonical Opportunity의 어휘에 값 추가 | `types/opportunity/enums.py` | 마이그레이션에 `ALTER TYPE ... ADD VALUE` 리비전(자동 생성이 못 잡는 변화다) |
 | 새 컬렉션의 문서 구조 정의 | `types/persistence/<name>.py` (dataclass) | [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) 갱신 |
 | 새 소스의 raw 문서 구조 | `types/persistence/raw/<source>.py` | `raw/__init__.py`의 `RAW_DTO_MAP` 등록 + `python scripts/gen_raw_item_schemas.py` |
 | 새 저장소 계약 | `ports/<name>_repository.py` (Protocol) | `src/infra/repositories/`에 구현, `src/api/deps.py`에 배선 |

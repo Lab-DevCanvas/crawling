@@ -9,22 +9,28 @@
  *          필드 타입/enum/배열 아이템/$ref 대상 변경, 기존 오퍼레이션에 새 required 파라미터 추가,
  *          기존 파라미터가 optional -> required로 바뀜, 기존 파라미터 제거
  *   minor: 새 경로/오퍼레이션 추가, 새 옵셔널 필드/파라미터 추가, 새 응답 상태코드 추가
- *   patch: 그 외 변경(설명 텍스트 등)
- *   none:  스냅샷이 없음(최초 배포) — package.json의 현재 버전을 그대로 쓴다
+ *   patch: 그 외 변경(설명 텍스트 등), 또는 **스펙은 같은데 손으로 쓴 SDK 소스가 바뀐 경우**
+ *
+ * 스펙이 그대로여도 손으로 쓴 소스(`sdk/src/` 중 생성물 아닌 것, `sdk/scripts/`,
+ * `tsconfig.json`)가 바뀌면 patch로 배포한다 — 재시도·타임아웃·에러 변환처럼 FE 동작을
+ * 바꾸는 코드가 거기 있고, 스펙만 보던 이전 규칙에서는 그 수정이 npm에 영원히 나가지 않았다.
  *
  * 표준 출력(한 단어만 stdout에 출력, CI가 그대로 캡처):
  *   "initial" — 스냅샷이 아직 없음(최초 배포) — package.json의 현재 버전 그대로 배포
- *   "skip"    — 스냅샷과 완전히 동일함 — 배포하지 않음
+ *   "skip"    — 스펙도 손으로 쓴 소스도 직전 배포와 동일함 — 배포하지 않음
  *   "major" | "minor" | "patch" — 위 규칙대로 버전을 올리고 배포
  */
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { handWrittenSourcesHash } from "./sources-hash.mjs";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SDK_ROOT = path.resolve(__dirname, "..");
 const CURRENT_PATH = path.resolve(SDK_ROOT, "..", "openapi.json");
 const SNAPSHOT_PATH = path.join(SDK_ROOT, ".openapi-snapshot.json");
+const SOURCES_SNAPSHOT_PATH = path.join(SDK_ROOT, ".sources-snapshot.json");
 
 function loadJson(p) {
   return JSON.parse(readFileSync(p, "utf-8"));
@@ -150,6 +156,17 @@ function compareParameters(prevOps, curOps, prevSchemas, curSchemas) {
   return { major, minor };
 }
 
+/**
+ * 손으로 쓴 소스가 직전 배포 이후 바뀌었는가.
+ *
+ * 스냅샷 파일이 없으면 **바뀌지 않은 것으로 본다** — 없다는 사실만으로 배포를 일으키면, 그
+ * 파일을 처음 들이는 순간 뜻 없는 배포가 한 번 나간다. 파일은 배포할 때 함께 갱신된다.
+ */
+function handWrittenSourcesChanged() {
+  if (!existsSync(SOURCES_SNAPSHOT_PATH)) return false;
+  return loadJson(SOURCES_SNAPSHOT_PATH).hash !== handWrittenSourcesHash();
+}
+
 function main() {
   if (!existsSync(SNAPSHOT_PATH)) {
     process.stdout.write("initial\n");
@@ -181,7 +198,8 @@ function main() {
   minor = minor || schemaDiff.minor;
 
   if (JSON.stringify(prev) === JSON.stringify(cur)) {
-    process.stdout.write("skip\n");
+    // 스펙이 같아도 손으로 쓴 소스가 바뀌었으면 그 수정을 내보내야 한다.
+    process.stdout.write(handWrittenSourcesChanged() ? "patch\n" : "skip\n");
   } else if (major) {
     process.stdout.write("major\n");
   } else if (minor) {

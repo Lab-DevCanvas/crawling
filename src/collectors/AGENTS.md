@@ -1,8 +1,8 @@
 # `src/collectors/` — 수집 계층
 
-> 버전: 1.2 · 최종 갱신: 2026-09-20
+> 버전: 1.3 · 최종 갱신: 2026-10-03
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준과, 새 수집 소스를 추가할 때 밟는
-> 단계 목록만 담는다. 각 단계의 상세와 소스 11종의 수집 방식은
+> 단계 목록만 담는다. 각 단계의 상세와 소스 13종의 수집 방식은
 > [`docs/collector-integration.md`](../../docs/collector-integration.md)가 소유한다. 저장소 전체
 > 규칙·명령어·체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
@@ -63,7 +63,7 @@ dedup 공간을 분리하기 위함이다. 모듈 파일명은 이 source명과 
 
 ## 관련 문서
 
-- [`docs/collector-integration.md`](../../docs/collector-integration.md) — 공통 인프라, 소스 11종의 수집 흐름, 추가 절차의 상세
+- [`docs/collector-integration.md`](../../docs/collector-integration.md) — 공통 인프라, 소스 13종의 수집 흐름, 추가 절차의 상세
 - [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) — raw 컬렉션 구조와 dedup 키
 - [`docs/error-handling-and-logging.md`](../../docs/error-handling-and-logging.md) — 수집 계층의 실패 격리와 로깅
 - [`docs/testing.md`](../../docs/testing.md) — fixture 기반 파싱 회귀 테스트

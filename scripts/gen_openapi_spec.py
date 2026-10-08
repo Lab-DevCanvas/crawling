@@ -22,14 +22,12 @@ import json
 import sys
 from pathlib import Path
 
-# Windows 기본 콘솔 코드페이지(cp949/gbk 등)에서 한글 print가 UnicodeEncodeError로 죽는 것을 방지
-for _stream in (sys.stdout, sys.stderr):
-    _reconfigure = getattr(_stream, "reconfigure", None)
-    if _reconfigure is not None:
-        _reconfigure(encoding="utf-8")
-
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
+
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
 
 from src.api.main import app  # noqa: E402
 

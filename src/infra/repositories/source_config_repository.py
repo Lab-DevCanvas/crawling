@@ -75,7 +75,7 @@ class SourceConfigRepository:
 
         레코드가 아예 없으면(운영자가 아직 SourceConfig로 관리하지 않는 소스) 기존 동작을
         보존하기 위해 True를 반환한다 — 이 컬렉션에 등록되지 않았다는 이유만으로 이미 운영
-        중인 11개 소스의 수집이 갑자기 전부 멈추면 안 된다.
+        중인 소스의 수집이 갑자기 전부 멈추면 안 된다.
         """
         doc = self.find_by_id(source_id)
         if doc is None:

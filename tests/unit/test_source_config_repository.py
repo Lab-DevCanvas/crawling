@@ -48,7 +48,7 @@ def test_upsert_twice_updates_fields_without_resetting_policy(db):
 
 
 def test_is_enabled_defaults_true_when_no_record(db):
-    """레코드가 아예 없는 소스(운영자가 아직 관리 시작 안 함)는 True — 기존 11개 운영 소스가
+    """레코드가 아예 없는 소스(운영자가 아직 관리 시작 안 함)는 True — 기존 운영 소스가
     이 컬렉션 도입만으로 갑자기 멈추면 안 된다."""
     repo = SourceConfigRepository(db)
     assert repo.is_enabled("linkareer") is True

@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.14 · 최종 갱신: 2026-10-07
+> 버전: 1.16 · 최종 갱신: 2026-10-08
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -56,7 +56,7 @@ e2-micro VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미�
 
 ```bash
 MONGODB_URI="<Atlas 접속 문자열>" ./scripts/gcp_deploy.sh <PROJECT_ID>
-# 선택: DATA_GO_KR_SERVICE_KEY_DECODING=... YOUTHCENTER_API_KEY=... 도 같이 넘기면
+# 선택: DATA_GO_KR_SERVICE_KEY_DECODING=... YOUTHCENTER_API_KEY=... DATABASE_URL=... 도 같이 넘기면
 #       복지로/온통청년 collector도 함께 동작한다(없어도 배포는 되고 그 두 소스만 스킵됨)
 ```
 
@@ -72,11 +72,15 @@ API URL을 콘솔에 출력한다.
 | 컨테이너 이름 | `taco-api` |
 | API 베이스 URL | `http://34.59.75.165:8000` |
 
-**이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다. 코드 쪽에서
-같은 주소를 들고 있는 곳은 `sdk/src/config.ts`의 `DEFAULT_BASE_URL`,
-`.github/workflows/server-verify.yml`과 `scripts/verify_deployment.py`의 `API_BASE_URL` 셋이다.
-이 IP는 고정 IP가 아니어서 VM을 재시작하면 바뀔 수 있고, 그때는 위 세 곳과 이 표를 함께 고쳐야
-한다 — 왜 고정 IP·도메인이 없는지는 [`limitations.md`](./limitations.md)가 소유한다.
+**이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다.
+
+이 IP는 고정이 아니어서 VM을 정지했다 켜면 바뀐다. 그때 같은 주소를 든 자리를 함께 고쳐야 하는데,
+**그 목록을 사람이 세지 않는다** — `scripts/checks/server_address.py`가 자리 목록과 "전부 같은
+값인가"를 소유하고 CI가 검사한다. 한 곳을 빠뜨리면 거기서 실패하므로 이 문단이 목록을 또 적지
+않는다(실제로 예전에 적어 둔 목록이 실제와 달라져 있었다).
+
+빠뜨렸을 때 가장 늦게 드러나는 자리는 패키지로 배포되는 SDK의 기본 주소다 — FE가 설치한 뒤에
+알게 된다. 왜 고정 IP·도메인이 없는지는 [`limitations.md`](./limitations.md)가 소유한다.
 
 ## 동작 확인
 
@@ -124,11 +128,18 @@ API URL을 콘솔에 출력한다.
 5. **GitHub Secrets 등록**(저장소 Settings → Secrets and variables → Actions):
    - `GCP_SA_KEY`: 위에서 받은 JSON 키 파일 내용 그대로
    - `GCP_PROJECT_ID`: GCP 프로젝트 ID
-   - `MONGODB_URI`: 운영 담당자에게 받은 Atlas 접속 문자열
-   - `DATA_GO_KR_SERVICE_KEY_DECODING`, `YOUTHCENTER_API_KEY`: 선택(없으면 그 두 소스만 스킵)
+   - `INFISICAL_PROJECT_ID` · `INFISICAL_CLIENT_ID` · `INFISICAL_CLIENT_SECRET`: 비밀값 저장소
+     접속용 **부트스트랩 자격증명 셋**
 
-이 목록은 `.github/workflows/deploy-gcp.yml`의 배포 스텝이 실제로 읽는 시크릿과 1:1이다 — 새
-환경변수를 배포 서버에 도달시키려면 워크플로의 `env` 목록에도 함께 추가해야 한다.
+   **접속 문자열과 API 키는 여기 등록하지 않는다** — 그 값들은 Infisical에 있고, 배포가 거기서
+   받아 간다. 왜 두 곳에 두지 않는지는 [`secrets-and-config.md`](./secrets-and-config.md)가
+   소유한다. 어떤 키를 Infisical에 넣어야 하는지도 같은 문서에 있다.
+
+새 환경변수를 배포 서버에 도달시키려면 **Infisical의 `prod`에 넣으면 된다** — 워크플로를
+고치지 않아도 배포가 그 값을 함께 받아 간다. 넣는 것을 잊으면 CI의 정합 검사가 잡는다.
+
+관계형 저장소를 처음 붙일 때만 사람이 한 번 할 일이 있다: 테이블을 만드는 마이그레이션은 배포가
+자동으로 돌리지 않으므로 `python -m alembic upgrade head`를 한 번 직접 돌려야 한다.
 
 ## 별도 RAG 파일럿 VM
 
@@ -256,3 +267,18 @@ RAG API 이미지는 `taco-rag-pilot:quality-question`이다. 원 질문을 포�
 지역 원문 필드·인턴 분류 연결을 적용했다. 이전 `taco-rag-pilot:followup-final` 이미지는
 보존한다. 워커와 운영 수집 API는 변경하지 않았다. 동작과 제한은 [AI 검색](./ai-search.md),
 실호출 결과는 [품질 진단](./rag-quality-evaluation.md)의 후속 검증을 따른다.
+
+## 커밋 기준 배포
+
+배포 워크플로는 CI를 통과한 head_sha를 체크아웃하고 운영 API와 RAG API·색인 워커에 같은
+커밋을 배포한다. `scripts/gcp_deploy.sh`와 `scripts/gcp_deploy_rag.sh`는 git archive로 커밋 파일만
+전송하고 서버의 releases/커밋 디렉토리에서 완전한 이미지를 빌드한다. 작업 폴더의 미추적 파일이나
+로컬 비밀값은 배포에 포함되지 않는다. 이미지의 org.opencontainers.image.revision 라벨과 서버의
+deployed-revision 파일로 실행 버전을 확인한다. health 실패 시 이전 이미지로 복구한다.
+
+RAG 스크립트는 기존 VM·서버 설정 파일이 준비된 환경을 대상으로 하며, 비밀 설정과 데이터 볼륨을
+보존한다. 생산 API 설정은 Infisical에서 받은 값을 권한 제한 임시 파일로 전송한다. RAG 전용
+설정은 기존 권한 600 파일을 유지하며 그 환경의 비밀값 중앙 관리 이전은 별도 작업이다.
+
+기존 수동 패치 이미지 이름은 이력 식별용으로 보존하지만, 이후 현재 배포 버전의 기준은 커밋
+라벨이다. 이 절의 작업은 구현·테스트 기준을 서술하며 실제 배포 성공 기록은 배포 로그에 남긴다.

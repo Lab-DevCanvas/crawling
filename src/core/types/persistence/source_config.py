@@ -11,7 +11,7 @@ SourceConfig — `source_configs` 컬렉션 문서 하나의 구조.
     SourceConfig    (DB, API로 바로 바뀜)  →  "이 소스를 지금 수집해도 되는가"
 
 `src/core/services/collection/crawl_runner.py`의 `run_source()`/`run_all()`은 실행 직전에 `SourceConfig`를 조회해
-`enabled=False`인 소스를 건너뛴다(레코드가 아예 없으면 — 기존 11개 운영 소스처럼 아직 운영자가
+`enabled=False`인 소스를 건너뛴다(레코드가 아예 없으면 — 기존 운영 소스처럼 아직 운영자가
 따로 등록하지 않은 경우 — 기존 동작 그대로 실행한다. 갑자기 전부 멈추는 회귀를 막기 위한 안전한
 기본값이다).
 """

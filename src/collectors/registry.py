@@ -35,6 +35,8 @@ _NATIVE_ID_FIELDS: dict[str, str | None] = {
     "linkareer_activity": "activity_id",
     "campuspick_activity": "activity_id",
     "allforyoung": "post_id",
+    "applyhome": "pblanc_no",
+    "lh_apply": "pan_id",
 }
 
 # dedup 키 규칙: 원본에 안정적인 고유 ID가 있으면 그 필드를 쓰고(`_NATIVE_ID_FIELDS`), 없는

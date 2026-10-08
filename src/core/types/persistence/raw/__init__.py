@@ -12,11 +12,13 @@ docstring의 JSON 예시(사람이 읽기 좋음)와 이 dataclass(IDE/타입체
 
 from src.core.types.persistence.raw.allcon import AllconRaw
 from src.core.types.persistence.raw.allforyoung import AllforyoungRaw
+from src.core.types.persistence.raw.applyhome import ApplyhomeRaw
 from src.core.types.persistence.raw.bokjiro import BokjiroRaw
 from src.core.types.persistence.raw.campuspick import CampuspickContestRaw
 from src.core.types.persistence.raw.campuspick_activity import CampuspickActivityRaw
 from src.core.types.persistence.raw.data_go_kr import DataGoKrRaw
 from src.core.types.persistence.raw.jobkorea import JobkoreaRaw
+from src.core.types.persistence.raw.lh_apply import LhApplyRaw
 from src.core.types.persistence.raw.linkareer import LinkareerContestRaw
 from src.core.types.persistence.raw.linkareer_activity import LinkareerActivityRaw
 from src.core.types.persistence.raw.saramin import SaraminRaw
@@ -34,17 +36,21 @@ RAW_DTO_MAP: dict[str, type] = {
     "linkareer_activity": LinkareerActivityRaw,
     "campuspick_activity": CampuspickActivityRaw,
     "allforyoung": AllforyoungRaw,
+    "applyhome": ApplyhomeRaw,
+    "lh_apply": LhApplyRaw,
 }
 
 __all__ = [
     "RAW_DTO_MAP",
     "AllconRaw",
     "AllforyoungRaw",
+    "ApplyhomeRaw",
     "BokjiroRaw",
     "CampuspickContestRaw",
     "CampuspickActivityRaw",
     "DataGoKrRaw",
     "JobkoreaRaw",
+    "LhApplyRaw",
     "LinkareerContestRaw",
     "LinkareerActivityRaw",
     "SaraminRaw",

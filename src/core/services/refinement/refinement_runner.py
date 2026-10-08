@@ -44,11 +44,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from src.core.ports.activity_refinement_repository import ActivityRefinementRepositoryPort
+from src.core.ports.opportunity_repository import OpportunityRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
 from src.core.services.refinement.ai_client import RefinementAIClient
 from src.core.services.refinement.categorization import classify_category
 from src.core.services.refinement.dedup import find_duplicate_candidates
 from src.core.services.refinement.eligibility import structure_eligibility
+from src.core.services.refinement.opportunity_builder import build_opportunity
 from src.core.services.refinement.quality_gate import PUBLISHED, evaluate_quality
 from src.core.services.refinement.structured_extraction import extract_structured_fields
 from src.core.services.refinement.versioning import build_signature, should_skip_refinement
@@ -69,6 +71,9 @@ class RefinementBatchSummary:
     # 경우도 "구조화 성공"으로 반영에 포함된다 — rule 자체가 None이면 반영하지 않는다)
     eligibility_structured: int = 0
     merged: int = 0  # 교차 출처 중복 제거로 실제 병합된 복제본 문서 수
+    # 구조화 저장소에 기록한 기회 수. 접속 문자열이 없으면 그 경로가 꺼진 것이므로 항상 0이다
+    # — 0이 고장을 뜻하지 않는다(docs/schema-redesign-plan.md).
+    opportunities_written: int = 0
     skipped_no_raw: list[str] = field(
         default_factory=list
     )  # 대응 raw 문서를 못 찾은 opportunity_id
@@ -105,6 +110,7 @@ def run_refinement_batch(
     client: RefinementAIClient | None = None,
     dedup_threshold: float | None = None,
     force: bool = False,
+    opportunity_repo: OpportunityRepositoryPort | None = None,
 ) -> RefinementBatchSummary:
     """공통 활동 문서 전체(또는 `sources`로 지정한 소스만)를 순회하며 대응 raw 문서를 찾아
     구조화 추출·정규화·카테고리 분류·자격조건 구조화를 적용한 뒤, 마지막으로 교차 출처 중복
@@ -114,7 +120,12 @@ def run_refinement_batch(
 
     `force=True`면 스킵 판정을 통째로 건너뛰고 대상 문서를 전부 다시 정제한다 — 원문도 파이프라인
     버전도 그대로인데 결과만 다시 만들고 싶을 때(예: AI 응답이 부실해 다시 뽑고 싶을 때) 쓰는
-    운영자 통로다. 정제 단계가 전부 AI 호출이라 건당 비용이 들므로 기본값은 꺼짐이다."""
+    운영자 통로다. 정제 단계가 전부 AI 호출이라 건당 비용이 들므로 기본값은 꺼짐이다.
+
+    `opportunity_repo`를 넘기면 정제가 끝난 문서를 canonical 구조로 옮겨 구조화 저장소에도
+    기록한다. 안 넘기면 그 경로가 꺼진 것으로 보고 건너뛴다 — 접속 문자열이 없는 상태가 정상이고,
+    그때 실패시키면 쓰지 않는 경로 때문에 정제 배치 전체가 멈춘다. 조립은 호출부가 한다
+    (`scripts/run_refinement.py`)."""
     # include_unpublished=True — 이 배치 자신이 이미 REVIEW_REQUIRED로 표시한 문서도 다시
     # 정제 대상에 포함해야 한다(위 모듈 docstring "품질 게이트" 절 참고).
     activities, _ = activity_repo.find_many_typed(
@@ -124,6 +135,10 @@ def run_refinement_batch(
     confidence_threshold = get_settings().refinement_confidence_threshold
 
     summary = RefinementBatchSummary()
+    # 구조화 저장소에 쓸 대상 — 일시적 실패가 없던 문서만 담는다. 실제 쓰기는 중복 제거가 끝난
+    # 뒤에 한 번에 한다(병합 결과가 기회의 출처 목록에 들어가야 한다).
+    fully_refined_ids: set[str] = set()
+    content_hash_by_id: dict[str, str | None] = {}
     for activity in activities:
         if sources is not None and activity.source not in sources:
             continue
@@ -313,6 +328,17 @@ def run_refinement_batch(
                 pipeline_version=activity.refined_by_pipeline_version,
             )
 
+        # 구조화 저장소에 쓸 대상으로 표시해 둔다. 실제 쓰기는 중복 제거가 끝난 뒤에 한 번에
+        # 한다(아래) — 병합 결과가 기회의 출처 목록에 들어가야 하기 때문이다. 루프 안에서 쓰면
+        # 병합 전 상태가 먼저 저장되고, 병합 뒤에 다시 써야 한다.
+        #
+        # 일시적 실패가 있었던 문서는 대상에서 뺀다 — 반쯤 정제된 상태를 "정제 완료본"으로
+        # 저장하면, 다음 배치가 성공해 덮어쓰기 전까지 그 값이 사용자에게 나간다. 문서 저장소
+        # 쪽은 값을 덧칠하는 모델이라 부분 반영이 뜻을 갖지만, 이쪽은 "정제가 끝난 기회"만 담는다.
+        if not had_retryable_failure:
+            fully_refined_ids.add(activity.opportunity_id)
+            content_hash_by_id[activity.opportunity_id] = raw_content_hash
+
     # 위 루프가 채운 organization 등 최신 상태를 다시 읽어와 교차 출처 중복을 찾는다.
     # `sources` 필터는 여기 적용하지 않는다 — dedup은 정의상 서로 다른 소스를 비교해야 하는
     # 작업이라, 위 루프에서 특정 소스만 재처리했더라도 병합 판단 자체는 항상 전체 문서를 대상으로
@@ -337,5 +363,24 @@ def run_refinement_batch(
         )
         if merged:
             summary.merged += 1
+
+    # 구조화 저장소에 기록한다. 포트가 없으면 그 경로가 꺼진 것이므로 건너뛴다 — 접속 문자열이
+    # 없는 상태가 정상이고, 그때 실패시키면 쓰지 않는 경로 때문에 정제 배치 전체가 멈춘다.
+    #
+    # 병합이 끝난 뒤에 쓰는 이유: 기회의 출처 목록에 병합 결과가 들어가야 한다. 루프 안에서 쓰면
+    # 병합 전 상태를 먼저 저장하고 병합 뒤에 다시 써야 한다.
+    if opportunity_repo is not None and fully_refined_ids:
+        final_activities, _ = activity_repo.find_many_typed(
+            limit=_BATCH_FETCH_LIMIT, include_unpublished=True
+        )
+        for activity in final_activities:
+            if activity.opportunity_id not in fully_refined_ids:
+                continue
+            opportunity_repo.upsert(
+                build_opportunity(
+                    activity, content_hash=content_hash_by_id.get(activity.opportunity_id)
+                )
+            )
+            summary.opportunities_written += 1
 
     return summary

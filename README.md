@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.6 · 최종 갱신: 2026-09-20
+> 버전: 1.8 · 최종 갱신: 2026-10-03
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -19,9 +19,11 @@
 | 대외활동(공모전 제외) | 링커리어(대외활동/교육/동아리) | 크롤링 | ✅ 구현 완료(`LinkareerActivityCollector`) |
 | 대외활동(공모전 제외) | 캠퍼스픽(에브리커리어) | 크롤링 | ✅ 구현 완료(`CampuspickActivityCollector`) |
 | 대외활동(공모전 제외) | 요즘것들 | 크롤링 | ✅ 구현 완료(`AllforyoungCollector`) |
+| 주택청약(분양·임대) | 청약홈 | 크롤링 | ✅ 구현 완료(`ApplyhomeCollector`) |
+| 주택청약(분양·임대) | LH 청약플러스 | 크롤링 | ✅ 구현 완료(`LhApplyCollector`) |
 
-총 11개 collector가 `scripts/run_collectors.py`에 통합되어 있다(정부정책 2 + 공모전 4 + 대외활동 3 +
-채용 2). 각 소스가 실제로 반환하는 필드 구조는 소스 파일 docstring의 "출력 데이터 구조 예시"를
+총 13개 collector가 `scripts/run_collectors.py`에 통합되어 있다(정부정책 2 + 공모전 4 + 대외활동 3 +
+채용 2 + 주택청약 2). 각 소스가 실제로 반환하는 필드 구조는 소스 파일 docstring의 "출력 데이터 구조 예시"를
 참고한다(예: `src/collectors/government_policy/bokjiro/bokjiro.py`).
 
 ## 빠른 시작
@@ -30,7 +32,8 @@
 cd <저장소 루트>
 pip install -r requirements-dev.txt   # 실행/테스트 의존성 + lint 도구(배포용은 requirements.txt)
 pre-commit install                    # 커밋 전 자동 검사 등록(docs/ci-cd.md 참고)
-cp .env.example .env   # 실제 키 값 채워넣기 — MONGODB_URI는 운영 담당자에게 받은 Atlas 접속 문자열
+# 비밀값 — 아래 "비밀값은 Infisical에 있다" 절에서 두 방법 중 하나를 고른다
+cp .env.example .env                  # 방법 B를 쓸 때만. 값은 직접 채운다
 
 # API 서버(로컬)
 uvicorn src.api.main:app --reload
@@ -61,8 +64,35 @@ python scripts/gen_openapi_spec.py   # openapi.json 재생성
 python scripts/gen_api_docs.py       # docs/api-reference.md 재생성
 ```
 
-MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — 접속 문자열(계정 비밀번호 포함)은 git에
-올리지 않으므로 운영 담당자에게 받는다(`docs/secrets-and-config.md` "팀 공유 MongoDB" 절 참고).
+## 비밀값은 Infisical에 있다
+
+접속 문자열과 API 키는 **Infisical 한 곳**에 산다. 저장소에도, 이 문서에도, 사람끼리 주고받는
+메시지에도 값이 돌아다니지 않는다. 규칙과 그 이유는 [설정/비밀관리](docs/secrets-and-config.md)가
+소유한다 — 아래는 그 문서가 정한 것을 실행하는 방법만 적는다.
+
+**방법 A — Infisical에서 받아 쓴다(권장).** `.env` 파일을 만들지 않는다.
+
+```bash
+infisical login                      # 처음 한 번
+infisical run --env=dev -- uvicorn src.api.main:app --reload
+infisical run --env=dev -- python scripts/run_collectors.py
+```
+
+접근 권한은 팀 조직에 초대받으면 생긴다. 초대를 못 받았으면 운영 담당자에게 요청한다.
+
+**방법 B — `.env`에 직접 둔다.** Infisical 접근이 없을 때, 또는 값을 손으로 바꿔 가며 시험할 때.
+`cp .env.example .env` 후 값을 채운다. `.env`는 git에 올라가지 않는다.
+
+> **환경변수가 `.env`보다 이긴다.** 방법 A로 주입한 값은 `.env`에 같은 키가 있어도 그쪽이
+> 쓰인다 — "로컬 `.env`를 고쳤는데 왜 안 바뀌나" 하는 혼동이 생기는 자리다.
+
+**어느 쪽도 쓰지 않아도 저장소는 돈다.** 비밀값이 없으면 그것을 요구하는 기능만 꺼진 채
+나머지가 동작한다(수집 소스 일부, 정제 배치, 관계형 저장소 쓰기). 테스트는 비밀값 없이 전부 돈다.
+
+**배포는 사람 손을 타지 않는다.** 배포 워크플로가 Infisical에서 값을 받아 서버에 넣는다. 값을
+바꾸려면 Infisical에서 고치고 재배포하면 된다 — 서버에 직접 들어가 파일을 고치지 않는다. 키를
+새로 추가할 때의 절차와, 넣는 것을 잊었을 때 CI가 어떻게 잡는지는
+[설정/비밀관리](docs/secrets-and-config.md)와 [CI·배포](docs/ci-cd.md)에 있다.
 
 ## 표준 문서 (새 코드를 짜기 전에 먼저 읽는다)
 
@@ -84,14 +114,14 @@ MongoDB는 팀 공유 Atlas 무료 클러스터를 기본값으로 쓴다 — �
 | [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙, RFC 9457 에러 응답 포맷 |
 | [예외 카탈로그](docs/exceptions.md) | 예외 클래스 전체 목록(상태코드·에러코드), `src/shared/errors/` 배치 규칙 |
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
-| [설정/비밀관리](docs/secrets-and-config.md) | `.env`와 배포 비밀값 주입 규칙, `Settings` 단일 진입점 |
+| [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 유동 IP)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
-| [FE SDK · 상시 검증](docs/sdk.md) | `npm install @kang_the_conquoror/crawling-sdk` 사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
+| [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고

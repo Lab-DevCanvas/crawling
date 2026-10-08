@@ -1,11 +1,26 @@
 """
-src/core/services/collection/schema_mapping.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 + job(사람인/잡코리아) 2개
-소스의 정규화 매핑이 common_activities 고정 필드(title/source/source_native_id/category/
-detail_url/summary/period_*)를 빠짐없이 채우는지 확인한다. 기존 6개 소스(bokjiro 등)의 매핑은
-이미 API 레이어 테스트(tests/api/test_activities.py)에서 간접 검증되므로 여기서는 다루지 않는다.
+src/core/services/collection/schema_mapping.py 최소 테스트 — 대외활동(공모전 제외) 3개 소스 +
+job(사람인/잡코리아) 2개 소스 + 주택청약(청약홈/LH) 2개 소스의 정규화 매핑이 common_activities
+고정 필드(title/source/source_native_id/category/detail_url/summary/period_*)를 빠짐없이 채우는지
+확인한다. 공모전·정부정책 소스의 매핑은 이미 API 레이어 테스트(tests/api/test_activities.py)에서
+간접 검증되므로 여기서는 다루지 않는다.
 """
 
+from datetime import date, datetime, timedelta
+
+from src.collectors.constants import KST
 from src.core.services.collection.schema_mapping import normalize_item
+
+# 기간 판정은 "오늘"에 달렸으므로 **오늘을 기준으로** 날짜를 만든다. 고정 날짜를 쓰면 그 날이
+# 지나는 순간 판정이 뒤집혀 테스트가 깨진다(실제로 마감일이 지나 깨졌다). 오늘의 기준은 KST다 —
+# 수집기가 그 기준으로 판정하므로 테스트도 같은 기준을 써야 한다.
+_TODAY = datetime.now(KST).date()
+_YESTERDAY = _TODAY - timedelta(days=1)
+_NEXT_MONTH = _TODAY + timedelta(days=30)
+
+
+def _iso(day: date) -> str:
+    return day.isoformat()
 
 
 def test_linkareer_activity_maps_to_activity_category():
@@ -75,8 +90,8 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates(monkeypatch):
         "source_job_id": "12345",
         "company": "테스트기업",
         "title": "백엔드 개발자 채용",
-        "start_date": "2026-08-01",
-        "deadline": "2026-09-30",
+        "start_date": _iso(_YESTERDAY),
+        "deadline": _iso(_NEXT_MONTH),
         "detail_url": "https://saramin.co.kr/12345",
     }
     result = normalize_item("saramin", raw)
@@ -84,7 +99,7 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates(monkeypatch):
     assert result["source_native_id"] == "12345"
     assert result["summary"] == "테스트기업"
     assert result["period_status"] == "ongoing"
-    assert result["period_end"] == "2026-09-30"
+    assert result["period_end"] == _iso(_NEXT_MONTH)
 
 
 def test_jobkorea_maps_to_job_category():
@@ -129,7 +144,7 @@ def test_saramin_jobkorea_common_fields_match_other_sources():
 
 def test_normalize_item_fills_opportunity_id_from_source_and_native_id():
     """normalize_item()이 모든 소스에 공통으로 opportunity_id(f"{source}:{source_native_id}")를
-    채우는지 확인한다 — 11개 정규화 함수 각각이 아니라 normalize_item() 한 곳에서만 처리하므로
+    채우는지 확인한다 — 소스별 정규화 함수 각각이 아니라 normalize_item() 한 곳에서만 처리하므로
     아무 소스로나 대표 검증한다(logs/opportunity-collector.md 참고,
     logs/opportunity-collector.md 참고)."""
     raw = {
@@ -157,3 +172,57 @@ def test_bokjiro_and_youthcenter_default_to_youth_policy_not_government_policy()
 
     assert normalize_item("bokjiro", bokjiro_raw)["category"] == "youth-policy"
     assert normalize_item("youthcenter", youthcenter_raw)["category"] == "youth-policy"
+
+
+def test_applyhome_maps_to_housing_category():
+    raw = {
+        "source": "applyhome",
+        "pblanc_no": "2026000498",
+        "title": "천안 아이파크 시티 2단지(2회차)",
+        "region": "충남",
+        "house_kind": "민영",
+        "supply_type": "분양주택",
+        "constructor": "아이파크현대산업개발 주식회사",
+        "detail_url": None,
+        "period_status": "ongoing",
+        "period_start": _iso(_TODAY),
+        "period_end": _iso(_NEXT_MONTH),
+        "raw_period_text": f"{_iso(_TODAY)} ~ {_iso(_NEXT_MONTH)}",
+    }
+    result = normalize_item("applyhome", raw)
+    assert result["category"] == "housing"
+    assert result["source_native_id"] == "2026000498"
+    assert result["opportunity_id"] == "applyhome:2026000498"
+    assert result["detail_url"] is None
+    assert result["summary"] == "충남 분양주택 아이파크현대산업개발 주식회사"
+    assert "period_basis" not in result
+
+
+def test_lh_apply_maps_to_housing_category_and_keeps_the_original_type_wording():
+    """유형은 원문(국민임대 등)을 그대로 요약에 싣는다 — 분양/임대 어휘로 번역하지 않는다."""
+    raw = {
+        "source": "lh_apply",
+        "pan_id": "2015122300020581",
+        "title": "삼척도계·정선신동 국민임대주택 예비입주자 입주자격완화 공고",
+        "region": "강원특별자치도",
+        "notice_type": "국민임대",
+        "detail_url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?mi=1026",
+        "period_status": "ongoing",
+        "period_start": _iso(_YESTERDAY),
+        "period_end": _iso(_NEXT_MONTH),
+        "raw_period_text": None,
+    }
+    result = normalize_item("lh_apply", raw)
+    assert result["category"] == "housing"
+    assert result["source_native_id"] == "2015122300020581"
+    assert result["opportunity_id"] == "lh_apply:2015122300020581"
+    assert result["summary"] == "강원특별자치도 국민임대"
+    assert "period_basis" not in result
+
+
+def test_housing_sources_fill_the_same_common_fields_as_other_sources():
+    applyhome = normalize_item("applyhome", {"pblanc_no": "1", "title": "t"})
+    lh_apply = normalize_item("lh_apply", {"pan_id": "1", "title": "t"})
+    assert applyhome is not None and lh_apply is not None
+    assert set(applyhome) == set(lh_apply)
+    assert applyhome["period_status"] == "unknown"

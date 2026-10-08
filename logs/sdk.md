@@ -3,6 +3,37 @@
 > 대응 문서: [`../docs/sdk.md`](../docs/sdk.md). 이 파일은 로그다 — 현재 파이프라인 구조/설계는
 > 대응 문서를 본다.
 
+## 2026-10-02 — v1.5 FE를 깨뜨리는 클라이언트 결함 다섯과 배포 경로의 구멍을 고쳤다
+
+SDK를 세 방향으로 검증했다 — 코드젠 체인에 **일부러 결함을 심어** 게이트가 실제로 잡는지,
+문서의 주장이 실제 패키지와 맞는지, 손으로 쓴 부분이 실제로 올바르게 도는지.
+
+**코드젠 체인 자체는 튼튼했다.** 라우트 24개가 스펙·SDK 함수와 정확히 일치하고, 스펙을 한 글자
+고치거나 엔드포인트를 추가하고 재생성을 빠뜨린 결함은 둘 다 잡혔다. 문서의 핵심 사실관계(함수명
+24개, 재시도 서술, 코드젠 파이프라인)도 실제와 일치했고 예시는 전부 컴파일됐다.
+
+**구멍은 손으로 쓴 쪽에 있었다.** 전부 실제로 재현해 확인한 것이다.
+
+| 무엇이 | FE에서 어떻게 보이나 |
+|---|---|
+| 쓰기 요청도 재시도했다 | 서버가 처리한 뒤 응답만 유실돼도 같은 일을 세 번 시켰다. 1차가 성공했는데 2차가 받은 409를 "이미 실행 중"이라는 실패로 보여주면서 작업은 돌고 있었다 |
+| 타임아웃이 없었다 | 응답이 오지 않으면 Promise가 영구히 pending — 그 화면은 복구되지 않는다 |
+| `fetchOptions`가 SDK 설정보다 뒤에 펼쳐졌다 | 추적 헤더 하나를 넣으면 Content-Type이 사라져 **모든 쓰기 요청이 원인 불명의 422로 전멸**했다. 읽기는 멀쩡해서 원인 추적이 어렵다 |
+| 2xx인데 JSON이 아닌 응답을 그대로 돌려줬다 | 프록시가 200에 HTML을 끼얹으면 문자열을 응답 객체라고 반환 — 한참 뒤 엉뚱한 자리에서 터진다 |
+| 경로 파라미터를 인코딩하지 않았다 | 값에 `/`나 `..`가 있으면 **다른 엔드포인트로** 요청이 나갔다. 빈 문자열이면 단건 경로가 목록 경로가 되어 404가 아니라 목록이 돌아왔다 |
+
+에러 종류를 둘 더해 "다시 보내면 될 일"(망)과 "고쳐야 할 일"(설정·직렬화·형식 위반)과 "이미
+그만두기로 한 일"(취소·타임아웃)을 갈랐다. 서버가 주는 에러 코드도 `code`로 바로 꺼내 준다 —
+상태코드만으로는 같은 400 안의 여러 사유를 가를 수 없다. **없을 수 있다는 사실도 타입에 담았다**:
+경로가 매칭되지 않은 404에는 그 형식이 담기지 않는다.
+
+### 배포 경로에서 드러난 둘
+
+- **npm 배포가 CI 성공과 무관하게 돌고 있었다.** 테스트가 깨진 커밋의 SDK가 그대로 배포될 수 있었고,
+  한번 올라간 버전은 설치한 FE로 곧장 번진다. 배포 서버 쪽과 같은 방식으로 CI 뒤에 세웠다.
+- **버전 판정이 스펙 차이만 봤다.** 그래서 위에 적은 수정들처럼 손으로 쓴 코드를 고쳐도 `skip`이
+  나와 **영원히 배포되지 않았다.** 소스 해시 스냅샷을 더해 그 변경도 patch로 나가게 했다.
+
 ## 2026-09-20 — v1.4 인증 한계의 근거를 소유 문서로 돌림
 
 두 곳(FE 빠른 시작, 알려진 한계)이 인증이 없다는 사실의 근거로 `docs/deployment-gcp.md`의
@@ -14,40 +45,36 @@
 
 - `copy-schema-dts.mjs` 설명에 남아 있던 "(2026-09-08 발견)"을 뺐다 — 본문은 현재 상태만 서술한다.
 
-## 2026-09-01 ~ 2026-09-03 — SDK 코드젠·npm 자동배포·상시 서버 검증 파이프라인 구축
+## 2026-09-19 — v1.2 배포 주소 하드코딩 제거
 
-`sdk/`(TypeScript SDK 코드젠), `.github/workflows/sdk-publish.yml`(npm 자동 배포),
-`.github/workflows/server-verify.yml` + `scripts/verify_deployment.py`(상시 서버 검증)를
-요구 정리 → 작업 계획 → 실행 → 두 차례 적대적 재검토(10개 항목 발견·수정, 이어서
-재검증에서 2개 항목 추가 발견·수정) 과정을 거쳐 처음 구축했다. 실제 배포 서버(34.59.75.165)와
-실제 MongoDB Atlas 대상으로 `scripts/verify_deployment.py`를 라이브 실행해 검증까지 마쳤다
-(health 200, 데이터 정상 적재, 저장 레벨 중복 0건, 교차 출처 의미적 중복 후보 다수 확인 —
-이 결과의 최신 실측치는 [`mongodb-schema.md`](./mongodb-schema.md) 로그 참고).
+`configure()` 예시의 override 값에 배포 서버 IP가 그대로 박혀 있었다(주소를 바꿀 때 고쳐야 할 곳이
+하나 늘어난다). 기본값의 출처가 `sdk/src/config.ts`의 `DEFAULT_BASE_URL`이라는 점과 주소의 단일
+출처가 `docs/deployment-gcp.md`라는 점을 명시하고, override 예시는 로컬 주소로 바꿨다. "에러 처리"
+절에서 `src/errors.ts`/`src/client.ts`로 적혀 있던 경로도 저장소 루트 기준(`sdk/src/...`)으로 고쳤다.
+## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
 
-## 2026-09-04 — 파이프라인 실전 가동 상태 점검
+`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
+컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
+`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
+날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
+갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
 
-코드/워크플로 자체는 위 작업에서 빌드·타입체크·독립 재검토까지 마쳤지만, **파이프라인이
-실제로 한 번도 안 돌려진(또는 최종 성공하지 못했을) 상태**임을 점검을 통해 확인했다:
+## 2026-09-18 — `responses=` 설명의 출처 경로 갱신
 
-- npm 패키지가 아직 npm 레지스트리에 존재하지 않았다(`registry.npmjs.org` 조회 결과 404) — 최초
-  수동 publish + Trusted Publisher 등록(사람이 해야 하는 사전조건, `docs/sdk.md` 참고)이 아직
-  수행되지 않은 상태였다.
-- GitHub Actions 실제 실행 결과를 이 세션에서 직접 확인하지 못했다 — 저장소가 비공개라 인증
-  없는 조회(`api.github.com`, 저장소 페이지)가 모두 404였고, 당시 이 환경에는 `gh` CLI가 설치돼
-  있지 않았다. 이후 사용자가 `gh` CLI를 설치·인증하는 절차를 안내받아 진행 중.
+`/activities` 라우터의 에러 응답 문서화 상수가 `src/api/responses/activities.py`로 옮겨져 본문의
+예시 참조(`_NOT_FOUND_RESPONSE` → `NOT_FOUND_RESPONSE`)를 고쳤다. openapi.json의 에러 응답 설명
+자체는 그대로다.
 
-## 2026-09-04 — 최초 수동 publish 시도: 403 (2FA 필요)
+## 2026-09-18 — 워크플로 서술을 `ci-cd.md`로 이관
 
-사용자가 최초 수동 `npm publish`를 시도하다 `403 E403`을 만났다: npm이 계정에 2FA(또는
-"Bypass 2FA" 권한의 Granular Access Token)를 요구하는 정책 때문이었다(스코프/계정과 무관한
-npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발급)을 대응 문서에 추가했다.
+`sdk-publish.yml`·`server-verify.yml`이 언제 돌고 무엇을 검사하는지를 이 문서가 직접 갖고
+있었는데, 저장소의 워크플로 4개를 한곳에서 볼 수 있도록 [`ci-cd.md`](../docs/ci-cd.md)로 옮겼다.
+이 문서에는 링크와, 워크플로가 아니라 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish,
+Trusted Publisher 등록, 계정 2FA)만 남겼다.
 
-## 2026-09-04 — FE 빠른 시작 절 추가
+## 2026-09-18 — v1.1 코드젠 근거를 저장소 안 사실로 재서술
 
-`docs/sdk.md`가 그동안 파이프라인 내부(코드젠·npm 자동배포·서버검증) 위주였고 FE가 바로 설치해
-쓰는 방법이 없어서, npm publish가 실제로 완료된 시점에 맞춰 "FE 빠른 시작" 절을 추가했다(설치
-명령·기본 사용 예시·npm 패키지 링크). 함수 목록/상태코드는 자동 생성되는 `sdk/README.md`를
-유일 진실로 유지하기 위해 여기서 다시 나열하지 않고 그쪽을 가리키게 했다.
+"왜 완전 코드젠인가" 절이 다른 저장소의 손수 짠 SDK와 비교하는 방식으로 근거를 대고 있었다 — 비교 대상 없이 "손으로 맞추면 동기화를 빠뜨려 SDK가 조용히 서버와 어긋난다"는 문제 자체로 다시 썼다. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
 
 ## 2026-09-08 — FE SDK 전면 재검토: 배포된 패키지의 타입이 전부 깨져 있던 blocking 버그 발견·수정
 
@@ -129,6 +156,31 @@ visibility: "private"`로 실패했다. npm 공식 문서(`docs.npmjs.com/truste
 push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 실행"에서만 3가지 서로 다른 원인(OIDC
 미지원 npm 버전 → npm@latest의 EBADENGINE → provenance 비공개 저장소 제약)이 순차로 나온 것.
 
+## 2026-09-04 — 파이프라인 실전 가동 상태 점검
+
+코드/워크플로 자체는 위 작업에서 빌드·타입체크·독립 재검토까지 마쳤지만, **파이프라인이
+실제로 한 번도 안 돌려진(또는 최종 성공하지 못했을) 상태**임을 점검을 통해 확인했다:
+
+- npm 패키지가 아직 npm 레지스트리에 존재하지 않았다(`registry.npmjs.org` 조회 결과 404) — 최초
+  수동 publish + Trusted Publisher 등록(사람이 해야 하는 사전조건, `docs/sdk.md` 참고)이 아직
+  수행되지 않은 상태였다.
+- GitHub Actions 실제 실행 결과를 이 세션에서 직접 확인하지 못했다 — 저장소가 비공개라 인증
+  없는 조회(`api.github.com`, 저장소 페이지)가 모두 404였고, 당시 이 환경에는 `gh` CLI가 설치돼
+  있지 않았다. 이후 사용자가 `gh` CLI를 설치·인증하는 절차를 안내받아 진행 중.
+
+## 2026-09-04 — 최초 수동 publish 시도: 403 (2FA 필요)
+
+사용자가 최초 수동 `npm publish`를 시도하다 `403 E403`을 만났다: npm이 계정에 2FA(또는
+"Bypass 2FA" 권한의 Granular Access Token)를 요구하는 정책 때문이었다(스코프/계정과 무관한
+npm 공통 정책) — 해결법(2FA 활성화 또는 Granular Access Token 발급)을 대응 문서에 추가했다.
+
+## 2026-09-04 — FE 빠른 시작 절 추가
+
+`docs/sdk.md`가 그동안 파이프라인 내부(코드젠·npm 자동배포·서버검증) 위주였고 FE가 바로 설치해
+쓰는 방법이 없어서, npm publish가 실제로 완료된 시점에 맞춰 "FE 빠른 시작" 절을 추가했다(설치
+명령·기본 사용 예시·npm 패키지 링크). 함수 목록/상태코드는 자동 생성되는 `sdk/README.md`를
+유일 진실로 유지하기 위해 여기서 다시 나열하지 않고 그쪽을 가리키게 했다.
+
 ## 2026-09-04 — npm 스코프를 `@taco_tsinghua` → `@kang_the_conquoror`로 변경
 
 `@taco_tsinghua`는 조직 공용 스코프라서, 이 SDK는 개인 npm
@@ -141,34 +193,13 @@ push에서 확인 필요) — 지금까지 이 파이프라인의 "첫 실전 �
 확인, `pytest -q`/`mypy src/`/SDK `npm run build`/`tsc --noEmit` 전부 재검증 통과.
 
 
-## 2026-09-18 — 경로 표기 갱신 (src/common/{dto,repositories,refinement,generated} 재배치)
+## 2026-09-01 ~ 2026-09-03 — SDK 코드젠·npm 자동배포·상시 서버 검증 파이프라인 구축
 
-`src/common/dto/`·`repositories/`·`refinement/`·`generated/`를 헥사고날 아키텍처
-컨벤션에 맞춰 `src/core/{types/persistence,services,ports}/`·`src/infra/repositories/`·
-`src/shared/generated/`로 재배치하는 대규모 아키텍처 리팩터(상세 이력은 `logs/migration.md` 같은
-날짜 절, 설계 근거는 신규 `docs/architecture.md` 참고)의 일환으로 이 문서의 경로 참조를 전부
-갱신했다 — 여기서 서술하는 스키마/동작 자체는 바뀌지 않았다(순수 경로 이동).
+`sdk/`(TypeScript SDK 코드젠), `.github/workflows/sdk-publish.yml`(npm 자동 배포),
+`.github/workflows/server-verify.yml` + `scripts/verify_deployment.py`(상시 서버 검증)를
+요구 정리 → 작업 계획 → 실행 → 두 차례 적대적 재검토(10개 항목 발견·수정, 이어서
+재검증에서 2개 항목 추가 발견·수정) 과정을 거쳐 처음 구축했다. 실제 배포 서버(34.59.75.165)와
+실제 MongoDB Atlas 대상으로 `scripts/verify_deployment.py`를 라이브 실행해 검증까지 마쳤다
+(health 200, 데이터 정상 적재, 저장 레벨 중복 0건, 교차 출처 의미적 중복 후보 다수 확인 —
+이 결과의 최신 실측치는 [`mongodb-schema.md`](./mongodb-schema.md) 로그 참고).
 
-## 2026-09-18 — `responses=` 설명의 출처 경로 갱신
-
-`/activities` 라우터의 에러 응답 문서화 상수가 `src/api/responses/activities.py`로 옮겨져 본문의
-예시 참조(`_NOT_FOUND_RESPONSE` → `NOT_FOUND_RESPONSE`)를 고쳤다. openapi.json의 에러 응답 설명
-자체는 그대로다.
-
-## 2026-09-18 — 워크플로 서술을 `ci-cd.md`로 이관
-
-`sdk-publish.yml`·`server-verify.yml`이 언제 돌고 무엇을 검사하는지를 이 문서가 직접 갖고
-있었는데, 저장소의 워크플로 4개를 한곳에서 볼 수 있도록 [`ci-cd.md`](../docs/ci-cd.md)로 옮겼다.
-이 문서에는 링크와, 워크플로가 아니라 사람이 1회 해야 하는 npm 쪽 사전 준비(최초 수동 publish,
-Trusted Publisher 등록, 계정 2FA)만 남겼다.
-
-## 2026-09-18 — v1.1 코드젠 근거를 저장소 안 사실로 재서술
-
-"왜 완전 코드젠인가" 절이 다른 저장소의 손수 짠 SDK와 비교하는 방식으로 근거를 대고 있었다 — 비교 대상 없이 "손으로 맞추면 동기화를 빠뜨려 SDK가 조용히 서버와 어긋난다"는 문제 자체로 다시 썼다. 저장소 밖 자료를 가리키는 서술(요구사항 관리 티켓 코드, 저장소 밖 문서, 저장소 밖 인터뷰 기록, 다른 저장소 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기)을 전부 저장소 안의 사실로 다시 썼다. 같은 종류의 참조가 다시 들어오면 `scripts/check_external_refs.py`가 CI와 pre-commit에서 막는다.
-
-## 2026-09-19 — v1.2 배포 주소 하드코딩 제거
-
-`configure()` 예시의 override 값에 배포 서버 IP가 그대로 박혀 있었다(주소를 바꿀 때 고쳐야 할 곳이
-하나 늘어난다). 기본값의 출처가 `sdk/src/config.ts`의 `DEFAULT_BASE_URL`이라는 점과 주소의 단일
-출처가 `docs/deployment-gcp.md`라는 점을 명시하고, override 예시는 로컬 주소로 바꿨다. "에러 처리"
-절에서 `src/errors.ts`/`src/client.ts`로 적혀 있던 경로도 저장소 루트 기준(`sdk/src/...`)으로 고쳤다.

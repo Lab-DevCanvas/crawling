@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.3 · 최종 갱신: 2026-10-06
+> 버전: 2.4 · 최종 갱신: 2026-10-07
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -189,6 +189,12 @@ dataclass가 코드/타입으로 명시한다(예: `BokjiroRaw`, `AllforyoungRaw
 반환/저장한다(사이트 필드가 늘거나 빠져도 저장이 깨지지 않아야 하는 raw 보존 원칙) — dataclass는
 **읽을 때** 쓰는 타입이다.
 
+필드는 대개 평평한 문자열이지만 **중첩 목록을 담는 소스도 있다.** `raw_lh_apply`의 `house_types`가
+그 경우다 — 보증금·월임대료·전용면적이 공고가 아니라 주택형 단위로 정해져서, 공고 단위 필드로
+눌러 담으면 어느 주택형의 값인지가 사라진다. 그래서 `list[dict[str, str | None]]`로 보존한다
+(`attachments`도 같은 모양이다). `content_hash` 계산과 `_to_dto()` 복원은 중첩 값을 그대로 다루므로
+추가 처리가 필요하지 않다.
+
 ```python
 # src/core/types/persistence/raw/bokjiro.py
 @dataclass
@@ -319,12 +325,13 @@ __init__.py`)과 `_NATIVE_ID_FIELDS`(`src/collectors/registry.py`)의 키 집합
 ## `common_activities`에 통합되는 소스
 
 `normalize_item()`(`src/core/services/collection/schema_mapping.py`)에 정규화 함수가 등록된 소스만 raw 저장과 별도로
-`common_activities`에도 upsert된다. 등록되지 않은 소스는 raw에만 남고 자동 스킵된다. 현재 11개
-소스 전부 등록돼 있다(job인 saramin/jobkorea 포함 — `category="job"`). saramin/jobkorea는
+`common_activities`에도 upsert된다. 등록되지 않은 소스는 raw에만 남고 자동 스킵된다. 현재
+`SOURCE_REGISTRY`에 등록된 소스 전부가 정규화 함수를 갖는다(job인 saramin/jobkorea 포함 —
+`category="job"`, 주택청약인 applyhome/lh_apply는 `category="housing"`). saramin/jobkorea는
 judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadline` 원본 문자열만 raw에
 저장하므로, `normalize_item()`이 그 값을 받아 기간을 판정한다. `common_activities`에는
 `period_basis`를 제외한 4개 필드(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
-채운다 — 다른 9개 소스도 이 4개만 복사하므로 소스 전체가 같은 필드 집합을 유지한다
+채운다 — 나머지 소스도 이 4개만 복사하므로 소스 전체가 같은 필드 집합을 유지한다
 (`period_basis`는 raw 컬렉션에만 남는 판정 근거 메모).
 
 ## 소스별 raw DTO와 마찬가지로, common_activities도 `CommonActivity` 타입이 유일 진실이다
@@ -391,7 +398,7 @@ class CommonActivity:
 4. **누가 채우는지를 정하고 그 쓰기 경로에 반영한다.** 판단 기준은 "그 값을 계산하는 데 문서
    내용을 읽어야 하는가"다.
    - **수집 시점**(`src/core/services/collection/schema_mapping.py`의 소스별 `_<site>()` 함수):
-     원본 응답의 필드를 옮기거나 그것만으로 계산되는 값. 소스마다 필드명이 다르므로 **소스 11종의
+     원본 응답의 필드를 옮기거나 그것만으로 계산되는 값. 소스마다 필드명이 다르므로 **소스별
      매핑 함수를 모두** 손대야 전 소스에서 채워진다.
    - **정제 시점**(`src/core/services/refinement/`): 문서 본문을 읽어야 하거나(AI 구조화 추출·분류),
      여러 문서를 함께 봐야 하는 값(중복 병합). 이 경우 쓰기는

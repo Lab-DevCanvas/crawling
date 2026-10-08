@@ -14,6 +14,81 @@ from src.core.types.persistence.common_activity import (
 from src.core.types.persistence.schema_versions import CURRENT_PROCESSING_VERSION
 
 # ── should_skip_refinement ───────────────────────────────────────────────
+#
+# 아래 세 테스트는 뮤테이션 실험에서 **아무 테스트도 덮지 않던 분기**를 메운 것이다. 라인
+# 커버리지는 100%였는데도 `or`를 `and`로, `!=`를 `<`로, `==`를 `is`로 바꿔도 전부 통과했다 —
+# 커버리지는 "그 줄이 실행됐는가"만 보고 "그 판단이 옳은지 확인됐는가"는 보지 않는다.
+
+
+def test_only_one_hash_missing_still_means_do_not_skip():
+    """두 해시 중 **하나만** 없는 경우 — 이 모듈이 "모르면 하던 대로"라고 명시한 분기다.
+
+    이 입력은 뮤테이션 실험에서 조건을 `or`에서 `and`로 바꿔도 결과가 같았다. 한쪽만 `None`이면
+    바뀐 조건에서는 그 검사를 통과하지만 마지막 비교(`None == 해시`)가 거짓이라 반환값이 같기
+    때문이다 — 즉 그 변형은 **동작이 같은 변형**이고 결함이 아니다. 그래도 이 테스트를 두는
+    이유는, 조건의 **의도**가 "둘 다 없을 때"가 아니라 "하나라도 없을 때"라는 사실을 고정해야
+    나중에 마지막 비교가 바뀔 때 이 분기가 함께 검토되기 때문이다.
+    """
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash=None,
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is False
+    )
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash="sha256:abc",
+            current_content_hash=None,
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is False
+    )
+
+
+def test_newer_pipeline_version_than_current_also_does_not_skip():
+    """기록된 버전이 현재보다 **큰** 경우 — 파이프라인을 되돌린 뒤에 생긴다.
+
+    "작다"만 확인하면 비교를 `<`로 바꿔도 통과하고, 그러면 되돌린 파이프라인으로 정제된 문서를
+    건너뛴다. 같지 않으면 다시 한다가 이 판정의 뜻이다.
+    """
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash="sha256:abc",
+            current_content_hash="sha256:abc",
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION + 1,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is False
+    )
+
+
+def test_hashes_are_compared_by_value_not_identity():
+    """해시는 값으로 비교해야 한다 — 저장소에서 읽어온 문자열은 같은 값이어도 다른 객체다.
+
+    테스트가 같은 리터럴을 두 인자에 넘기면 `==`와 `is`가 구별되지 않아, 비교를 `is`로 바꿔도
+    통과한다. 그 상태로 운영에 나가면 항상 "바뀌었다"로 판정해 매번 다시 정제한다 — 비용이
+    조용히 새는 형태다.
+    """
+    # 리터럴을 이어 붙이면 컴파일 시점에 접혀 같은 객체가 된다 — 그러면 `is`와 `==`가 구별되지
+    # 않아 이 테스트가 아무것도 검사하지 않는다. 실행 시점에 만들어 서로 다른 객체로 만든다.
+    stored = "".join(["sha256:", "a" * 8])
+    current = "".join(["sha256:", "a" * 8])
+    assert stored == current
+    assert stored is not current  # 값은 같고 객체는 다른 상황을 실제로 만든다
+
+    assert (
+        should_skip_refinement(
+            refined_from_content_hash=stored,
+            current_content_hash=current,
+            refined_by_pipeline_version=CURRENT_PROCESSING_VERSION,
+            current_pipeline_version=CURRENT_PROCESSING_VERSION,
+        )
+        is True
+    )
 
 
 def test_same_hash_and_same_pipeline_version_means_skip():

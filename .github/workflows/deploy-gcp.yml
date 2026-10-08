@@ -63,7 +63,7 @@ jobs:
           fi
           files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
           echo "$files"
-          if echo "$files" | grep -Eq '^(src/|scripts/|cron/|requirements\.txt$|Dockerfile$|\.github/workflows/deploy-gcp\.yml$)'; then
+          if echo "$files" | grep -Eq '^(src/|scripts/|cron/|requirements\.txt$|Dockerfile$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)'; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "서버 동작에 영향 없는 변경만 있음 — 배포를 건너뛴다"
@@ -86,10 +86,36 @@ jobs:
         if: steps.changed.outputs.deploy == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: 배포 (scripts/gcp_deploy.sh 재사용)
+      # 비밀값은 **Infisical 한 곳**에서 받는다. 예전에는 같은 값이 저장소 비밀값으로도 등록돼
+      # 있었는데, 두 곳에 사는 값은 어긋날 수 있고 어긋났을 때 어느 쪽이 쓰였는지 추적이 어렵다.
+      # 내보낸 값은 다음 단계에서 평범한 환경변수로 읽히므로, 배포 스크립트는 Infisical을 모른다.
+      #
+      # 자격증명이 없으면 이 단계는 아무것도 하지 않고 통과한다 — 그때는 아래 배포가 환경에 이미
+      # 있는 값으로 돈다(값이 없으면 배포 스크립트가 거기서 명확히 멈춘다).
+      # 비밀값을 받는 스크립트가 설정 단일 진입점(`Settings`)을 통해 자격증명을 읽으므로 그
+      # 의존성만 필요하다. 배포 잡에 전체 의존성을 깔지 않는 이유: 이 잡은 코드를 실행하지 않고
+      # VM에 넘기기만 하므로, 깔면 매 배포에 쓸모없는 시간이 붙는다.
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.deploy == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: 비밀값 조회에 필요한 의존성만 설치
+        if: steps.changed.outputs.deploy == 'true'
+        run: pip install "pydantic>=2.13" "pydantic-settings>=2.15"
+
+      - name: Infisical에서 배포용 비밀값 받기
         if: steps.changed.outputs.deploy == 'true'
         env:
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
-          DATA_GO_KR_SERVICE_KEY_DECODING: ${{ secrets.DATA_GO_KR_SERVICE_KEY_DECODING }}
-          YOUTHCENTER_API_KEY: ${{ secrets.YOUTHCENTER_API_KEY }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/export_infisical_env.py --environment prod --env-file "$GITHUB_ENV"
+
+      - name: 배포 (scripts/gcp_deploy.sh 재사용)
+        if: steps.changed.outputs.deploy == 'true'
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
+
+      - name: 같은 커밋을 RAG API와 색인 워커에 배포
+        if: steps.changed.outputs.deploy == 'true'
+        run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"

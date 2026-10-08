@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-10-07 — v1.20 원격 main과 RAG 문서 통합
+
+신규 수집기·관계형 저장소·비밀값 중앙 관리와 RAG 구현 문서를 함께 보존했다.
+
 ## 2026-10-07 — v1.17 검색 정제 제안 경로 추가
 
 검색 필드 정제 파일럿의 CLI·계약·검증 모듈을 구조 문서에 등록했다.
@@ -16,9 +20,28 @@
 
 별도 파일럿 VM에 쓰는 Compose 파일의 위치와 역할을 추가했다.
 
+## 2026-10-03 — v1.18 비밀값 저장소 연동 파일 넷 반영
+
+`infisical.py`(로직), `export_infisical_env.py`·`check_infisical_parity.py`(진입점),
+`checks/infisical_parity.py`(판정 규칙)가 트리에 없었다. 파일이 들어간 날 트리를 갱신하지 않으면
+다음 세션이 "이 폴더에 무엇이 있는가"를 코드에서 다시 읽어야 한다.
+
+## 2026-10-03 — v1.17 주택청약 수집 계층(`src/collectors/housing/`)을 트리에 반영
+
+소스 둘이 들어오면서 `collectors/` 아래 다섯 번째 카테고리 폴더가 생겼다. 청약홈은 목록만 파싱해
+단일 파일이고, LH는 목록·상세·중첩 표 파싱에 오케스트레이션까지 책임이 셋을 넘어
+`client.py`/`parser.py`/`collector.py` 패키지로 나눴다 — 채용 두 소스와 같은 기준이다.
+
 ## 2026-10-01 — v1.14 AI 검색 로컬 구현 반영
 
 AI 검색 구성과 책임·검증 경로를 현재 구현에 맞추었다.
+
+
+## 2026-10-01 — v1.15 관계형 쓰기 경로의 새 파일 넷 반영
+
+`opportunity_builder.py`(변환), `opportunity_repository.py`(계약), `opportunity_mapper.py`와
+`opportunity_repository.py`(구현)가 트리에 없었다. 파일이 들어간 날 트리를 갱신하지 않으면 다음
+세션이 "이 폴더에 무엇이 있는가"를 코드에서 다시 읽어야 한다.
 
 ## 2026-09-20 — v1.13 `cron/collect_all.sh` 트리 등재, `cron/` 역할 재정의
 
@@ -101,6 +124,23 @@ clone한 사람이 빠진 폴더로 읽을 수 있었다 — 같은 단서를 �
 옮겨 규칙 적용 대상 안으로 들여왔고, 트리에 세 파일을 추가했다. `main.py`에는 라우터 등록만
 남는다 — 파일 끝에 따로 등록돼 있던 metrics 라우터도 상단 import 블록으로 합쳤다.
 
+## 2026-09-19 — v1.4 트리를 실제 구조와 재대조
+
+최근 분해·추가된 것들이 트리에 반영되지 않아 전수 대조했다.
+
+- `src/api/` 하위 6개 폴더가 dashboard·metrics·source_config 세 도메인을 통째로 빠뜨리고 있었다 —
+  routers 3→6, presenters 1→6, responses 2→5, services 3→6, schemas 3→7로 채웠다(`schemas/errors.py`
+  포함).
+- `scripts/`에 `run_refinement.py`, `reindex_search.py`, `gen_raw_item_schemas.py`, `gcp_deploy.sh`,
+  `verify_deployment.py` 5개가 빠져 있어 추가했다.
+- `src/core/ports/` 하위 3개 항목의 트리 들여쓰기가 한 단계 어긋나 `src/` 직하로 보이던 것을 고치고,
+  `NEW —` 표시를 지웠다.
+- `src/shared/generated/`에 `raw_item_schemas.py`를, 루트에 `sdk/`와 `res/`를 추가했다.
+- `.github/workflows/ci.yml` 한 줄이 "pytest + mypy"만 한다고 서술하던 것을, 워크플로 4종을 가리키는
+  줄로 바꿨다(실제 검사 목록은 `docs/ci-cd.md`가 소유한다).
+- 폴더별 역할 표에 `sdk/`·`cron/`·`tests/` 행을 추가했다.
+- "예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다"는 변경 서사를, 지금 어디에 그 줄이
+  있고 없는지를 서술하는 현재형 문장으로 바꿨다(`scripts/`와 루트 `main.py`에는 있다).
 ## 2026-09-18 — v1.3 DB 연결을 `src/infra/db.py`로 이동, 배치용 Port/어댑터 3쌍 추가
 
 `src/api/core/db.py`를 `src/infra/db.py`로 옮겼다 — 배치 스크립트가 `src.api`를 import하지 않게
@@ -172,20 +212,3 @@ src.collectors.<category>.<site>`로 실행하게 되면서 모듈 상단의 `sy
 
 전체 트리의 최상단이 상위 경로를 포함한 표기였던 것을 `<저장소 루트>/`로 바꿨다 — clone하면 저장소 루트가 곧 그 자리다.
 
-## 2026-09-19 — v1.4 트리를 실제 구조와 재대조
-
-최근 분해·추가된 것들이 트리에 반영되지 않아 전수 대조했다.
-
-- `src/api/` 하위 6개 폴더가 dashboard·metrics·source_config 세 도메인을 통째로 빠뜨리고 있었다 —
-  routers 3→6, presenters 1→6, responses 2→5, services 3→6, schemas 3→7로 채웠다(`schemas/errors.py`
-  포함).
-- `scripts/`에 `run_refinement.py`, `reindex_search.py`, `gen_raw_item_schemas.py`, `gcp_deploy.sh`,
-  `verify_deployment.py` 5개가 빠져 있어 추가했다.
-- `src/core/ports/` 하위 3개 항목의 트리 들여쓰기가 한 단계 어긋나 `src/` 직하로 보이던 것을 고치고,
-  `NEW —` 표시를 지웠다.
-- `src/shared/generated/`에 `raw_item_schemas.py`를, 루트에 `sdk/`와 `res/`를 추가했다.
-- `.github/workflows/ci.yml` 한 줄이 "pytest + mypy"만 한다고 서술하던 것을, 워크플로 4종을 가리키는
-  줄로 바꿨다(실제 검사 목록은 `docs/ci-cd.md`가 소유한다).
-- 폴더별 역할 표에 `sdk/`·`cron/`·`tests/` 행을 추가했다.
-- "예전에 있던 `sys.path.insert(...)` 줄은 전부 제거했다"는 변경 서사를, 지금 어디에 그 줄이
-  있고 없는지를 서술하는 현재형 문장으로 바꿨다(`scripts/`와 루트 `main.py`에는 있다).

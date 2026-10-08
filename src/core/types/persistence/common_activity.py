@@ -2,7 +2,7 @@
 CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소스 통합 스키마).
 
 역할/범위: `src/core/types/persistence/raw/<source>.py`가 소스별 raw 문서 구조를 타입으로 명시하는
-것과 같은 목적으로, 11개 소스가 정규화(`src/core/services/collection/schema_mapping.py`)를 거쳐
+것과 같은 목적으로, 각 소스가 정규화(`src/core/services/collection/schema_mapping.py`)를 거쳐
 공통으로 저장되는 `common_activities` 문서 구조를 타입으로 명시한다. raw DTO와 달리 소스가 여러
 개여도 스키마는 하나뿐이므로(모든 소스가 같은 필드 집합으로 수렴하는 것이 정규화의 목적) 파일도
 하나다.
@@ -28,7 +28,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 `difflib` + 기관명/연도·계절·차수/지역 충돌 검사)가 정제 파이프라인(`refinement_runner.py`)
 실행 시 자동 수행하고, `ActivityRepository.merge_documents()`가 실제로 이 필드를 채운다(아래
 "`merged_into`/`merge_confidence`/`merged_at`" 절, `docs/mongodb-schema.md` "교차 출처(cross-source) 병합" 절
-참고). 기존 11개 소스의 정규화 함수(`src/core/services/collection/schema_mapping.py`)는 수집 시점에는 이 필드를
+참고). 각 소스의 정규화 함수(`src/core/services/collection/schema_mapping.py`)는 수집 시점에는 이 필드를
 채우지 않는다 — 항상 정제 배치가 별도로 채운다. 아직 병합된 적 없는 활동은 기본값인 빈
 리스트(`[]`)다.
 

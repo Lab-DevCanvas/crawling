@@ -54,6 +54,10 @@ def main(url: str) -> None:
     print("로컬 3턴 검증 통과. 실제 공고 검색 품질 평가는 별도입니다.")
 
 
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")

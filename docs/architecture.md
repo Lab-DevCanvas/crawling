@@ -1,6 +1,6 @@
 # 아키텍처 — `core/ports/` 의존성 역전 패턴
 
-> 버전: 1.2 · 최종 갱신: 2026-09-20
+> 버전: 1.3 · 최종 갱신: 2026-10-02
 > 역할/범위: 상위 계층(`src/api/services/*.py`와 `src/core/services/`의 배치 실행기)이
 > `src/infra/`의 구체 구현을 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만
 > 의존하는 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는
@@ -16,12 +16,22 @@
 | 레이어 | 위치 | 역할 |
 |---|---|---|
 | 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`collection/crawl_runner.py`), 공통 스키마 정규화(`collection/schema_mapping.py`), 2단계 정제 파이프라인(`refinement/refinement_runner.py`)의 도메인 로직 — 저장은 전부 Port를 통해서만 한다 |
-| Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) |
+| Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 문서 저장소 쪽과 관계형 저장소 쪽(`opportunity_repository.py`) 양쪽 |
 | 도메인 타입 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 반영하는 dataclass |
-| 인프라 | `src/infra/repositories/` | Port를 만족하는 MongoDB 구체 구현 |
+| 인프라 | `src/infra/repositories/` | Port를 만족하는 문서 저장소 구체 구현 |
+| 인프라(관계형) | `src/infra/postgres/` | 구조화된 Opportunity의 테이블·변환·Port 구현 |
 | 공용 최하위 계층 | `src/shared/` | 모든 계층이 import해도 되는 코드 — 설정(`config/`, [`secrets-and-config.md`](./secrets-and-config.md))과 코드젠 산출물(`generated/`) |
 | 인프라(저장소 밖 구현) | `src/infra/` | DB 연결(`db.py`)과 배치용 Port 구현체(`crawl_storage.py`, `raw_document_reader.py`, `crawl_runner.py`) |
 | DI 조립 | `src/api/deps.py`(API 경로) · `scripts/`(배치 경로) | 구체 클래스를 조립해 주입하는 지점(아래 "조립은 두 곳에서만 한다" 참고) |
+
+## 저장소가 둘일 때의 조립
+
+정제 배치는 Port 둘을 받는다 — 문서 저장소 쪽과 관계형 저장소 쪽. **후자는 없어도 된다.** 접속
+문자열이 없으면 조립 지점이 그 Port를 넘기지 않고, 배치는 그 경로만 건너뛴 채 나머지를 그대로 돈다.
+
+켜고 끄는 판단을 **조립 지점에 둔 이유**: 배치 실행기가 "저장소가 설정돼 있는가"를 묻기 시작하면
+저장 기술을 모른다는 전제가 깨진다. 실행기는 "Port를 받았는가"만 알고, 설정을 읽는 일은 조립이
+한다. 그래서 실행기 테스트에 접속 문자열이 필요 없다.
 
 ## Port를 주입받는 두 가지 형태
 
