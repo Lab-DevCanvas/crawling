@@ -11,7 +11,7 @@ ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
 trap 'rm -f "$ARCHIVE"' EXIT
 git archive --format=tar.gz --output="$ARCHIVE" "$REVISION"
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$ARCHIVE" "$VM_NAME:/tmp/rag-release-$REVISION.tgz"
-gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" --command="
+gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" --command="sudo bash <<'RAG_DEPLOY'
   set -eu
   sudo mkdir -p '$RAG_DIR/releases/$REVISION'
   sudo tar -xzf '/tmp/rag-release-$REVISION.tgz' -C '$RAG_DIR/releases/$REVISION'
@@ -34,4 +34,5 @@ gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" --c
   fi
   printf '%s\\n' '$REVISION' | sudo tee deployed-revision >/dev/null
   sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format '{{.Name}} {{index .Config.Labels \"org.opencontainers.image.revision\"}} {{.State.Status}}'
+RAG_DEPLOY
 "
