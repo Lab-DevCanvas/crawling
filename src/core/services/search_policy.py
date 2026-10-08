@@ -262,6 +262,23 @@ def validate_generated(
                 raise AIProviderError("지원 계획 날짜가 공고 기간을 벗어났습니다.")
 
 
+def schedule_plan_dates(
+    answer: GeneratedAnswer, candidates: list[SearchCandidate], today: date
+) -> None:
+    """준비 행동을 오늘부터 하루 간격으로 제안한다. 미래 마감 당일은 준비일로 쓰지 않는다."""
+    by_id = {c.detail_id: c for c in candidates}
+    counts: dict[str, int] = {}
+    for step in answer.plan:
+        candidate = by_id.get(step.detail_id)
+        end = parse_date(candidate.document.get("period_end")) if candidate else None
+        step.suggested_date = None
+        if end is not None and end >= today:
+            offset = counts.get(step.detail_id, 0)
+            latest = max(today, end - timedelta(days=1))
+            step.suggested_date = min(today + timedelta(days=offset), latest).isoformat()
+            counts[step.detail_id] = offset + 1
+
+
 def clear_invalid_plan_dates(
     answer: GeneratedAnswer, candidates: list[SearchCandidate], today: date
 ) -> bool:

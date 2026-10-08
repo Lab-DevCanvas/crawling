@@ -26,6 +26,7 @@ from src.core.services.search_policy import (
     merged_profile,
     relevant_candidates,
     resolve_intent,
+    schedule_plan_dates,
     validate_generated,
 )
 from src.core.types.ai_search import SearchCandidate, SearchCard, SearchCommand, SearchResult
@@ -209,6 +210,8 @@ class AISearchService:
                 generated = await self.generator.generate(
                     command, intent, candidates, now.isoformat()
                 )
+            if intent.mode == "plan":
+                schedule_plan_dates(generated, candidates, now.date())
             if clear_invalid_plan_dates(generated, candidates, now.date()):
                 result.warnings.append("공고 기간으로 확인할 수 없는 제안 날짜를 제외했습니다.")
             validate_generated(generated, candidates, now.date(), intent.mode)

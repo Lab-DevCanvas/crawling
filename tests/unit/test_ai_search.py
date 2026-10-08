@@ -469,79 +469,132 @@ def test_index_does_not_retry_permanent_errors(monkeypatch):
         asyncio.run(index_candidates([candidate()], embedding, Store(), max_retries=6))
 
 
-@pytest.mark.parametrize(
-    "mode,group,minimum",
-    [("recommend", "recommendations", 1), ("compare", "comparisons", 2), ("plan", "plan", 1)],
-)
-def test_google_generation_constrains_citations_per_request(mode, group, minimum):
-    from pydantic import TypeAdapter
-
-    seen = []
-
+@pytest.mark.parametrize("mode", ["recommend", "compare", "plan"])
+def test_google_generation_constrains_citations_per_request(mode):
     def handle(request):
         body = json.loads(request.content)
         schema = body["generationConfig"]["responseJsonSchema"]
-        seen.append(schema)
-        assert schema["properties"]["claims"]["minItems"] == 1
-        assert schema["properties"]["claims"]["maxItems"] == 2
-        assert schema["properties"]["plan"]["maxItems"] == 4
-        assert schema["properties"][group]["minItems"] == minimum
-        for definition in schema["$defs"].values():
-            props = definition.get("properties", {})
-            if "citation_ids" in props:
-                assert props["citation_ids"]["minItems"] == 1
-                assert props["citation_ids"]["items"]["enum"] == ["a:e", "b:e"]
-            if "detail_id" in props:
-                assert props["detail_id"]["enum"] == ["a", "b"]
-        payload = GeneratedAnswer(
-            [GroundedClaim("근거 설명", ["a:e"])], [Recommendation("a", "설명", ["a:e"])]
-        )
+        assert schema["required"] == ["c0", "c1"]
+        payload = {}
+        for i in range(2):
+            props = schema["properties"][f"c{i}"]["properties"]
+            assert props["citation_ids"]["items"]["enum"] == [f"c{i}e0"]
+            payload[f"c{i}"] = {
+                "claims": [{"text": "설명", "citation_ids": [f"c{i}e0"]}],
+                "reason": "이유",
+                "citation_ids": [f"c{i}e0"],
+                "advantages": "장점",
+                "cautions": "자격 확인 필요",
+                "plan": [
+                    {"detail_id": f"c{i}", "action": "원문 확인", "citation_ids": [f"c{i}e0"]}
+                ],
+            }
         return httpx.Response(
             200,
             json={
                 "candidates": [
-                    {
-                        "finishReason": "STOP",
-                        "content": {"parts": [{"text": json.dumps(asdict(payload))}]},
-                    }
+                    {"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(payload)}]}}
                 ]
             },
         )
 
     google = GoogleAI("key", "model", "model", "embedding", 2, 1, httpx.MockTransport(handle))
-    asyncio.run(
+    answer = asyncio.run(
         google.generate(
             SearchCommand("질문"),
             SearchIntent("질문", mode=mode),
             [candidate("a"), candidate("b")],
-            "2026-10-05",
+            "2026-10-08",
         )
     )
-    assert seen
-    # Dynamic provider schema must not change the public API contract.
-    assert (
-        "enum"
-        not in TypeAdapter(GeneratedAnswer).json_schema()["$defs"]["GroundedClaim"]["properties"][
-            "citation_ids"
-        ]["items"]
-    )
+    validate_generated(answer, [candidate("a"), candidate("b")], TODAY, mode)
+    assert answer.recommendations[1].citation_ids == ["b:e"]
+    assert answer.recommendations[1].detail_id == "b"
 
 
-def test_generation_schema_rejects_no_evidence_and_does_not_leak_ids():
-    from src.infra.ai_google import _generation_schema
+def test_generation_schema_rejects_no_evidence_and_is_bounded():
+    from src.infra.ai_google import _card_generation_schema
 
     with pytest.raises(AIProviderError):
-        _generation_schema([], "recommend")
+        _card_generation_schema([], "recommend")
     a = candidate("a")
     a.evidence = []
     with pytest.raises(AIProviderError):
-        _generation_schema([a], "recommend")
-    first = _generation_schema([candidate("a")], "recommend")
-    second = _generation_schema([candidate("b")], "recommend")
-    assert first["$defs"]["GroundedClaim"]["properties"]["citation_ids"]["items"]["enum"] == ["a:e"]
-    assert second["$defs"]["GroundedClaim"]["properties"]["citation_ids"]["items"]["enum"] == [
-        "b:e"
-    ]
+        _card_generation_schema([a], "recommend")
+    schema = _card_generation_schema([candidate(str(i) * 24) for i in range(5)], "recommend")
+    assert len(schema["properties"]) == 5
+    assert "000000000000000000000000" not in json.dumps(schema)
+
+
+@pytest.mark.parametrize(
+    "bad", ["foreign_citation", "missing_card", "wrong_plan", "empty_comparison"]
+)
+def test_google_rejects_invalid_card_output(bad):
+    payload = {
+        "c0": {
+            "claims": [{"text": "설명", "citation_ids": ["c0e0"]}],
+            "reason": "이유",
+            "citation_ids": ["c0e0"],
+            "advantages": "장점",
+            "cautions": "주의",
+            "plan": [{"detail_id": "c0", "action": "확인", "citation_ids": ["c0e0"]}],
+        }
+    }
+    mode = "recommend"
+    if bad == "foreign_citation":
+        payload["c0"]["citation_ids"] = ["c1e0"]
+    if bad == "missing_card":
+        payload = {}
+    if bad == "wrong_plan":
+        mode = "plan"
+        payload["c0"]["plan"][0]["detail_id"] = "c1"
+    if bad == "empty_comparison":
+        mode = "compare"
+        payload["c0"]["advantages"] = ""
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(payload)}]}}
+                ]
+            },
+        )
+    )
+    google = GoogleAI("key", "model", "model", "embedding", 2, 1, transport)
+    with pytest.raises(AIProviderError):
+        asyncio.run(
+            google.generate(
+                SearchCommand("질문"),
+                SearchIntent("질문", mode=mode),
+                [candidate("a")],
+                "2026-10-08",
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "end,expected",
+    [
+        ("2026-11-25", ["2026-10-08", "2026-10-09"]),
+        ("2026-10-09", ["2026-10-08", "2026-10-08"]),
+        ("2026-10-08", ["2026-10-08", "2026-10-08"]),
+        ("2026-10-07", [None, None]),
+        (None, [None, None]),
+    ],
+)
+def test_plan_dates_start_now_instead_of_deadline(end, expected):
+    from src.core.services.search_policy import schedule_plan_dates
+
+    c = candidate()
+    c.document["period_end"] = end
+    answer = GeneratedAnswer(
+        [],
+        [],
+        plan=[PlanStep("a", "원문 확인", ["a:e"], end), PlanStep("a", "서류 준비", ["a:e"], end)],
+    )
+    schedule_plan_dates(answer, [c], date(2026, 10, 8))
+    assert [step.suggested_date for step in answer.plan] == expected
 
 
 @pytest.mark.parametrize("citations", [[], ["unknown:e"], ["b:e"]])
