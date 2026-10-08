@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.23 · 최종 갱신: 2026-10-09
+> 버전: 1.24 · 최종 갱신: 2026-10-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -111,7 +111,8 @@
 │   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
-│   │   │       ├── structured_extractor.py  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
+│   │   │       ├── structured_extractor.py
+│   │   │       ├── staged_extractor.py     # 여러 공급자를 순서대로 엮는 구성(싼 쪽 먼저, 모자라면 비싼 쪽)  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
 │   │   │       ├── structured_extraction.py
 │   │   │       ├── value_normalization.py  # 추출값(지역·금액)의 표준화 — 수집 단계 매핑과 다른 일이다
 │   │   │       ├── categorization.py

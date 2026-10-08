@@ -72,6 +72,9 @@ class AnthropicSchemaGuidedText:
             )
 
         data = blocks[0].input
+        # SDK가 이 값을 매핑으로 검증하므로 실제로는 객체가 아닐 수 없다. 그래도 가드를 두는
+        # 이유는 SDK 타입이 이것을 `object`로 선언해 타입 검사가 좁히기를 요구하기 때문이다 —
+        # 실제 타입으로는 도달할 수 없어 테스트로 덮지 않는다.
         if not isinstance(data, dict):
             raise RefinementAIError("Claude 응답의 tool_use 입력이 객체가 아니다.")
         return data

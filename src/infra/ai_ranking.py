@@ -64,5 +64,12 @@ class GoogleReranker:
                 )
                 by_id = {c.detail_id: c for c in candidates}
                 return [by_id[r["id"]] for r in result["records"]]
+        except AIProviderError:
+            # 공통 전송이 이미 상태코드까지 담아 만든 예외다 — 다시 감싸면 그 정보가 사라진다.
+            # 호출부는 이 예외의 **타입만** 보고 기존 순위로 되돌아가므로 통과시켜도 동작은 같다.
+            raise
         except Exception:
+            # 그 밖의 실패(자격증명 획득 실패, 응답 모양이 예상과 다름 등)는 하나로 묶는다.
+            # 재정렬은 없어도 검색이 되는 경로이므로, 원인별로 나누기보다 "쓸 수 없다"로 알리고
+            # 기존 순위를 쓰게 하는 것이 낫다.
             raise AIProviderError("Google Ranking API를 사용할 수 없습니다.") from None

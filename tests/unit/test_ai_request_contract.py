@@ -303,3 +303,61 @@ def test_a_model_name_cannot_escape_the_url_path():
         generative_url("https://example.test/v1", "gemini-2.5-flash", "generateContent")
         == "https://example.test/v1/models/gemini-2.5-flash:generateContent"
     )
+
+
+@pytest.mark.anyio
+async def test_rerank_truncates_long_evidence_at_a_fixed_length(monkeypatch):
+    """근거가 길면 정해진 길이에서 자른다.
+
+    골든만으로는 이 경계가 덮이지 않는다 — 골든의 근거 문장이 짧아 자르기 전후가 같기 때문이다.
+    실제로 자르는 길이를 바꿔 넣어 봤더니 골든이 통과했다. 그래서 경계를 따로 고정한다.
+
+    이 길이는 공급자에게 보내는 요청의 크기를 정한다. 조용히 늘어나면 비용과 지연이 함께 늘고,
+    조용히 줄면 근거가 잘려 답의 품질이 떨어진다.
+    """
+    captured: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(200, json={"records": [{"id": "a"}]})
+
+    import src.infra.ai_ranking as ranking_module
+
+    monkeypatch.setattr(
+        ranking_module.asyncio, "to_thread", _AsyncReturn("test-token"), raising=True
+    )
+
+    long_quote = "근" * 4000
+    reranker = GoogleReranker(
+        "my-project",
+        "semantic-ranker-default-004",
+        12.0,
+        httpx.MockTransport(handle),
+        base_url=_RANKING_BASE_URL,
+    )
+
+    await reranker.rerank(
+        "질의",
+        [
+            SearchCandidate(
+                detail_id="a",
+                document={"title": "제목"},
+                source_version="v1",
+                evidence=[
+                    Evidence(
+                        evidence_id="e1",
+                        opportunity_id="o1",
+                        source_url=None,
+                        original_quote=long_quote,
+                        source_version="v1",
+                        verified_at="2026-01-01",
+                    )
+                ],
+            )
+        ],
+        5,
+    )
+
+    content = captured[0]["records"][0]["content"]
+    assert len(content) == 3000
+    assert long_quote.startswith(content)

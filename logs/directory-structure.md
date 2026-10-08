@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-10-09 — v1.24 AI 계층 분리 결과 반영
+
+작업 Port/능력 Port 구현과 단계 구성, 공급자 공통 전송이 트리에 없었다.
+
 ## 2026-10-09 — v1.22 기능 준비 상태 모듈 반영
 
 `src/shared/config/readiness.py`(기능↔필요 값 선언)와 `scripts/check_env_readiness.py`(진입점),
