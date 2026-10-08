@@ -156,6 +156,17 @@ EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
   --format='get(networkInterfaces[0].accessConfigs[0].natIP)')
 
 echo ""
+# 배포된 이미지로 어느 기능이 켜지는지 기록을 남긴다. 값이 없으면 예외가 아니라 그 기능만
+# 조용히 꺼지므로, 한 번 찍어 두지 않으면 꺼진 것을 알아채려면 그 기능을 직접 호출해 봐야 한다.
+# 꺼지므로, 배포 로그에 한 번 찍어 두지 않으면 꺼진 것을 알아채려면 그 기능을 직접 호출해 봐야 한다.
+# 꺼진 기능이 있어도 배포를 멈추지 않는다 — 일부러 끈 것과 빠뜨린 것을 여기서 가릴 수 없다.
+echo "[확인] 전달한 값으로 켜지는 기능 확인(배포를 멈추지는 않는다)"
+gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
+  cd ~/crawling
+  sudo docker run --rm --env-file .env $IMAGE_NAME python scripts/check_env_readiness.py || true
+" || true
+
+
 echo "=== 배포 완료 ==="
 echo "API 베이스 URL: http://${EXTERNAL_IP}:8000"
 echo "Swagger UI:    http://${EXTERNAL_IP}:8000/docs"

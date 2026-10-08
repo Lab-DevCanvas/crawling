@@ -16,6 +16,8 @@ import re
 from pathlib import Path
 
 from scripts.infisical import Credentials, fetch_secrets, login, missing_keys
+from src.shared.config import Settings
+from src.shared.config.readiness import declared_env_keys
 
 #: 검사하는 환경. 로컬 개발과 배포 서버가 쓰는 둘만 본다 — 쓰지 않는 환경이 비어 있는 것은
 #: 문제가 아니고, 그것까지 위반으로 보면 검사가 늘 빨간불이 된다.
@@ -26,6 +28,27 @@ CHECKED_ENVIRONMENTS: tuple[str, ...] = ("dev", "prod")
 #: 이유를 함께 적게 한 것은 "임시로 넣어 둔 예외"가 영구히 남는 것을 막기 위함이다. 값을 구하면
 #: Infisical에 넣고 여기서 지운다 — 지우지 않으면 그 키가 빠진 것을 검사가 영원히 눈감아 준다.
 DECLARED_ABSENT: dict[str, str] = {
+    # --- AI 검색 계열: 그 기능을 꺼두기로 했으므로 비어 있는 것이 **현재의 정상**이다 ---
+    #
+    # 켜기로 결정하면 값을 넣고 여기서 지운다. 지우지 않으면 "켰다고 생각했는데 값이 없는" 상태를
+    # 검사가 영원히 눈감아 준다 — 실제로 그렇게 서버에서 꺼진 채 돌고 있었다.
+    # 어느 값이 어느 기능을 켜는지는 src/shared/config/readiness.py가 소유한다.
+    "AI_SEARCH_ENABLED": (
+        "AI 검색을 꺼두기로 했다. 켜려면 이 값과 GOOGLE_AI_STUDIO_API_KEY를 함께 넣고 "
+        "두 항목을 여기서 지울 것"
+    ),
+    "GOOGLE_AI_STUDIO_API_KEY": (
+        "AI 검색을 꺼둔 상태라 호출 수단이 필요하지 않다. 비용이 드는 값이므로 켜기로 "
+        "결정할 때 함께 넣는다"
+    ),
+    "AI_VECTOR_ENABLED": "벡터 검색을 꺼두기로 했다. AI 검색을 켠 뒤에 판단할 항목이다",
+    "AI_POSTGRES_DSN": "벡터 저장소를 아직 쓰지 않는다. 벡터 검색을 켤 때 함께 넣는다",
+    "AI_RERANK_ENABLED": "재정렬을 꺼두기로 했다. AI 검색을 켠 뒤에 판단할 항목이다",
+    "GOOGLE_CLOUD_PROJECT": "재정렬을 꺼둔 상태라 필요하지 않다. 그 기능을 켤 때 함께 넣는다",
+    "AI_INDEX_EVENTS_ENABLED": (
+        "색인 전달은 배포가 서버에서 켠다 — 저장소에 값을 두지 않아도 동작한다. "
+        "저장소로 옮기려면 값을 넣고 배포 스크립트의 고정 설정을 지울 것"
+    ),
     "ANTHROPIC_API_KEY": (
         "AI 호출 수단을 아직 구하지 못했다. 비어 있으면 정제 배치가 꺼진 채로 수집만 돈다 — "
         "값을 구하면 Infisical에 넣고 이 항목을 지울 것"
@@ -45,12 +68,32 @@ def expected_keys(repo_root: Path) -> set[str]:
     return {key for key in _ACTIVE_KEY.findall(text) if not key.startswith(_BOOTSTRAP_PREFIX)}
 
 
+def unknown_keys(present: set[str], known: set[str]) -> list[str]:
+    """비밀값 저장소에 있는데 **코드가 모르는** 키.
+
+    한 방향만 보면(저장소가 요구하는 키가 거기 있는가) 반대쪽을 놓친다 — 이름을 바꾸거나 기능을
+    지운 뒤 저장소에 남은 값은 아무도 쓰지 않는데 계속 거기 있다. 쓰이지 않는 비밀값은 그 자체가
+    노출 면적이고, "이 값이 왜 있는지" 아는 사람이 없어지면 지우지도 못한다.
+    """
+    return sorted(present - known)
+
+
 def find_violations(repo_root: Path, credentials: Credentials) -> list[str]:
     expected = expected_keys(repo_root)
+    # 기능 선언이 요구하는 키도 함께 본다. `.env.example`은 "이 저장소가 아는 키"를 말할 뿐
+    # "어느 기능이 그 값을 필요로 하는가"는 말하지 않는다 — 그쪽은 기능 선언이 소유한다.
+    expected |= declared_env_keys()
+    known = {name.upper() for name in Settings.model_fields}
     token = login(credentials)
     violations: list[str] = []
     for environment in CHECKED_ENVIRONMENTS:
         present = set(fetch_secrets(token, credentials.project_id, environment))
+        for key in unknown_keys(present, known):
+            violations.append(
+                f"환경 '{environment}'의 `{key}`를 코드가 모른다 — "
+                f"이름을 바꿨거나 기능을 지운 뒤 남은 값이면 저장소에서 지우고, "
+                f"쓸 값이면 Settings에 필드를 더할 것"
+            )
         for key in missing_keys(expected, present, DECLARED_ABSENT):
             violations.append(
                 f"환경 '{environment}'에 `{key}`가 없다 — "
