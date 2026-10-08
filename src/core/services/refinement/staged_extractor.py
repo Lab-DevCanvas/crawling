@@ -27,7 +27,11 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from src.core.ports.refinement_ai import ExtractionResult, SchemaGuidedTextPort
+from src.core.ports.refinement_ai import (
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    ExtractionResult,
+    SchemaGuidedTextPort,
+)
 from src.core.services.refinement.structured_extractor import (
     build_system_prompt,
     wrap_untrusted_document,
@@ -69,7 +73,7 @@ class StagedExtractor:
         task_instructions: str,
         untrusted_document: str,
         output_schema: dict[str, Any],
-        max_output_tokens: int = 4096,
+        max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     ) -> ExtractionResult:
         system = build_system_prompt(task_instructions)
         user = wrap_untrusted_document(untrusted_document)

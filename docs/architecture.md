@@ -1,6 +1,6 @@
 # 아키텍처 — `core/ports/` 의존성 역전 패턴
 
-> 버전: 1.4 · 최종 갱신: 2026-10-09
+> 버전: 1.5 · 최종 갱신: 2026-10-09
 > 역할/범위: 상위 계층(`src/api/services/*.py`와 `src/core/services/`의 배치 실행기)이
 > `src/infra/`의 구체 구현을 직접 참조하지 않고 `src/core/ports/*.py`(추상 인터페이스)에만
 > 의존하는 이유와 규칙을 정의한다. 각 레이어에 "무엇을 두는가"는
@@ -16,7 +16,7 @@
 | 레이어 | 위치 | 역할 |
 |---|---|---|
 | 도메인 서비스 | `src/core/services/` | 수집 오케스트레이션(`collection/crawl_runner.py`), 공통 스키마 정규화(`collection/schema_mapping.py`), 2단계 정제 파이프라인(`refinement/refinement_runner.py`)의 도메인 로직 — 저장은 전부 Port를 통해서만 한다 |
-| Port | `src/core/ports/` | repository 추상 인터페이스(`typing.Protocol`) — 문서 저장소 쪽과 관계형 저장소 쪽(`opportunity_repository.py`) 양쪽 |
+| Port | `src/core/ports/` | 교체 가능한 의존의 추상 인터페이스(`typing.Protocol`) — 문서·관계형 저장소(`opportunity_repository.py`)와 AI 공급자(`refinement_ai.py`, `ai_search.py`) |
 | 도메인 타입 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 반영하는 dataclass |
 | 인프라 | `src/infra/repositories/` | Port를 만족하는 문서 저장소 구체 구현 |
 | 인프라(관계형) | `src/infra/postgres/` | 구조화된 Opportunity의 테이블·변환·Port 구현 |
@@ -173,6 +173,16 @@ Port 하나로 충분한 의존이 대부분이다. 저장소는 "넣고 꺼낸�
 때만 비싼 쪽으로 올리는 구성을, 작업 Port를 똑같이 만족시키는 다른 구현으로 끼울 수 있다
 (`src/core/services/refinement/staged_extractor.py`). 도메인 모듈은 그것이 몇 단계인지,
 어느 공급자가 답했는지 모른다.
+
+### 쓰지 않는 Port는 두지 않는다
+
+Port는 **지금 누군가 의존하는 계약**일 때만 뜻이 있다. 나중에 쓸 것 같아서 미리 만든 Port는
+구현도 호출부도 테스트도 없어서 틀렸는지 알 수 없고, 다음 사람은 그것이 실제 구조인 줄 알고
+맞춰 짜다가 어긋난다. 실제로 그렇게 만든 모델 호출 Port를 지웠다 — 단계 구성은 결국 정제 쪽
+능력 Port 위에 지어졌고, 미리 만든 쪽은 아무것도 가리키지 않았다.
+
+새 공급자 종류(예: 확률만 돌려주는 분류기)가 실제로 필요해지면 그때 그 공급자의 실제 모양을 보고
+계약을 정한다 — 짐작으로 일반화하지 않는다.
 
 ### 벤더에 묶인 것은 구현에만 둔다
 

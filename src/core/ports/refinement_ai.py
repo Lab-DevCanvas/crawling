@@ -30,6 +30,12 @@
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+#: 한 번의 추출에 허용하는 출력 길이의 기본값.
+#:
+#: 한 곳에 둔다 — 같은 기본값이 계약과 구현 여러 곳에 흩어져 있으면 한쪽만 바뀌어도
+#: 아무 검사도 걸리지 않고, 경로에 따라 다른 한도로 요청이 나간다.
+DEFAULT_MAX_OUTPUT_TOKENS = 4096
+
 
 @dataclass
 class ExtractionResult:
@@ -82,5 +88,5 @@ class StructuredExtractorPort(Protocol):
         task_instructions: str,
         untrusted_document: str,
         output_schema: dict[str, Any],
-        max_output_tokens: int = 4096,
+        max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     ) -> ExtractionResult: ...

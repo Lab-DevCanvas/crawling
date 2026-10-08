@@ -73,8 +73,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 |---|---|---|---|
 | router | `src/api/routers/` | HTTP 경로·파라미터·상태코드 | `pymongo`, `bson`, `src.infra` |
 | service | `src/api/services/` | 비즈니스 규칙, `src/core/ports/`의 Protocol | `pymongo`, `bson`, `fastapi`, `src.api.routers` |
-| 도메인(core) | `src/core/` | 도메인 타입·로직·추상 인터페이스 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
-| infra | `src/infra/` | 저장 기술(문서·관계형) 쿼리·연결, Port 구현 | `fastapi`, `src.api` |
+| 도메인(core) | `src/core/` | 도메인 타입·로직·추상 인터페이스 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra`, AI 공급자 SDK(`anthropic`·`openai` 등) |
+| infra | `src/infra/` | 저장 기술(문서·관계형) 쿼리·연결, AI 공급자 SDK·엔드포인트, Port 구현 | `fastapi`, `src.api` |
 | collectors | `src/collectors/` | 수집·파싱(저장은 호출자 몫) | `fastapi`, `pymongo`, `bson`, `src.api`, `src.infra` |
 | shared | `src/shared/` | 전 계층이 쓰는 설정·예외·코드젠 산출물 | `fastapi`, `pymongo`, `bson`, `src.api`, `src.core`, `src.infra`, `src.collectors` |
 
@@ -91,7 +91,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | `HTTPException`을 직접 raise하지 않는다 — 도메인 예외를 그대로 전파시키고 중앙 핸들러가 변환한다 | 같은 검사 `http_exception` | [error-handling-and-logging](docs/error-handling-and-logging.md) |
 | 타입 없는 반환 금지 — 반환 애너테이션과 `response_model=` 모두 named 모델이어야 한다(204만 예외 없이 `-> None`) | 같은 검사 `typed_response` | [layer-responsibilities](docs/layer-responsibilities.md) |
 | 레이어 import 방향을 뒤집지 않는다(도메인 계층은 저장 기술·HTTP·어느 AI 공급자인지를 모른다) | `check_layer_imports.py` | [architecture](docs/architecture.md) |
-| 교체 가능한 외부 의존(AI 공급자·저장 기술·외부 API)은 도메인이 Port로만 보고, 구현은 `src/infra/`에 둔다 — 벤더 SDK·엔드포인트·인증을 도메인에 두지 않는다 | `check_layer_imports.py`(`AI_PROVIDER_SDKS`, `STORAGE_DRIVERS`) | [architecture](docs/architecture.md) |
+| 도메인 계층은 벤더 SDK를 import하지 않는다(구현은 `src/infra/`에 둔다) | `check_layer_imports.py`(`AI_PROVIDER_SDKS`, `STORAGE_DRIVERS`) | [architecture](docs/architecture.md) |
+| 엔드포인트 주소·인증을 도메인에 두지 않고, 주소의 기본값은 `Settings`가 갖는다 | 리뷰 — 검사기는 SDK import만 막는다 | [architecture](docs/architecture.md) |
 | 임포트는 항상 `src.`/`scripts.`/`tests.` 접두사가 붙은 절대 임포트다(상대 임포트 금지) | `ruff check .`의 TID252(`ban-relative-imports = "all"`) | [directory-structure](docs/directory-structure.md) |
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |

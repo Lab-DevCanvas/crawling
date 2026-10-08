@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.8 · 최종 갱신: 2026-09-20
+> 버전: 1.9 · 최종 갱신: 2026-10-09
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -44,7 +44,7 @@ class ActivityService:
         self._repository = repository
 ```
 
-`deps.py`는 구체 클래스를 import/생성하는 **유일한 지점**이다 — 서비스는 Port만 보고, 무엇을
+`deps.py`는 API 경로에서 구체 클래스를 import/생성하는 **유일한 지점**이다(배치 경로는 각 스크립트가 같은 일을 한다) — 서비스는 Port만 보고, 무엇을
 주입할지는 여기서만 정해진다. 왜 이렇게 나누는지, 그리고 상속 없이도 타입 체크가 통과하는
 이유(`typing.Protocol`의 구조적 서브타이핑)는 [`architecture.md`](./architecture.md)가 소유한다.
 
@@ -102,7 +102,7 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 |---|---|---|---|---|
 | **router** | `src/api/routers/*.py` | HTTP 경로, 쿼리/바디 파싱, 상태코드. 도메인 예외(`AppError` 서브클래스)는 잡지 않고 그대로 전파시킨다 — 중앙 핸들러(`src/api/errors/handlers.py`, `docs/error-handling-and-logging.md` §2-1)가 변환한다 | MongoDB 쿼리 문법 | `activities.py`의 `list_activities()` |
 | **service** | `src/api/services/*.py` | 비즈니스 규칙(페이지 크기 상한 등), 도메인 예외 정의. repository는 **`src/core/ports/*.py`의 Protocol 타입**으로만 안다(구체 MongoDB 클래스는 모른다 — `architecture.md` 참고) | `fastapi`(HTTPException/Request/Response 등), pymongo 쿼리 문법, `src/infra/repositories/*`의 구체 클래스 | `ActivityService.__init__(self, repository: ActivityRepositoryPort)`가 `MAX_PAGE_SIZE`를 강제 |
-| **port** | `src/core/ports/*.py` | service가 실제로 호출하는 repository 메서드의 시그니처(추상, `typing.Protocol`) | 구체 구현(MongoDB 등), 비즈니스 규칙 | `ActivityRepositoryPort.find_many()` |
+| **port** | `src/core/ports/*.py` | service·도메인 모듈이 실제로 호출하는 메서드(저장소와 AI 등 교체 가능한 의존)의 시그니처(추상, `typing.Protocol`) | 구체 구현(MongoDB 등), 비즈니스 규칙 | `ActivityRepositoryPort.find_many()` |
 | **repository** | `src/infra/repositories/<domain>_repository.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 한 컬렉션에 대한 **유일한 진입점**이고, 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **repository 부속 모듈** | `src/infra/repositories/<domain>_<책임>.py` | 그 컬렉션 접근의 한 가지 책임만(쿼리 조립 / 조회 실행 / DTO 변환 / 정제 쓰기 / 병합 그래프). 호출자는 진입점 repository만 알고 이 모듈들은 모른다 | 다른 부속 모듈의 내부 사정, 비즈니스 규칙, HTTP | `activity_query_builder.build_filter_query()`, `activity_dto_mapper.to_dto()` |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |

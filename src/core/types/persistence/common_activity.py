@@ -35,7 +35,7 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 ## 2단계(데이터 정제) 필드 — `organization`/`application`/`benefits`/`regions`/`tags`/`status`/
 ## `refinement_confidence`/`refined_at`
 
-`src/core/services/refinement/structured_extraction.py`가 raw 문서를 Claude API로 구조화 추출한 결과를
+`src/core/services/refinement/structured_extraction.py`가 raw 문서를 AI로 구조화 추출한 결과를
 담는 필드들이다. 수집 시점에는 채워지지 않고(그래서 전부 기본값 `None`/빈 컬렉션) 정제 배치가
 따로 실행돼야 채워진다 — `opportunity_id`와 마찬가지로 서버(정제 파이프라인)가 계산해서 채우는
 값이므로 `ActivityBase`가 아니라 `ActivityRead`에만 있다(`src/api/schemas/activity.py`).
@@ -131,7 +131,7 @@ confidence 숫자가 미세하게 달라지는 것만으로는 올리지 않고,
 
 검색 인덱스의 의미 검색용 임베딩을 담을 자리다. 이 파이프라인은
 **임베딩을 실제로 생성하지 않는다** — 정제된 제목+요약마다 임베딩 API(예: 이미
-구조화 추출이 쓰는 Anthropic/Claude API류)를 호출하면 건당 비용이 실제로 발생하므로, 도입
+구조화 추출이 쓰는 생성 모델류)를 호출하면 건당 비용이 실제로 발생하므로, 도입
 여부는 별도로 판단해야 하기 때문이다(`docs/mongodb-schema.md`의 임베딩 관련 설명 참고). 필드만
 `list[float] | None`(기본값 `None`)으로 미리 예약해둔다
 — 나중에 임베딩 생성을 도입하면 이 필드에 값을 채우기만 하면 되고(하위호환 마이그레이션

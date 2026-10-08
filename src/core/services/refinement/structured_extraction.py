@@ -1,6 +1,6 @@
 """
 AI 구조화 필드 추출 — raw 문서에서 `text_extraction.py`가 뽑은 정제 텍스트를 읽어 organization/
-application/eligibility(서술)/benefits/regions/tags/status를 Claude API로 구조화한다.
+application/eligibility(서술)/benefits/regions/tags/status를 AI로 구조화한다.
 
 자격조건(`eligibility_description`)은 이 단계에서는 아직 자연어 서술로만 뽑는다 — 규칙 트리
 (`eligibility_rule.rule_json`)로 구조화하는 건 `src/core/services/refinement/eligibility.py`의 몫이다(그 설명
@@ -238,11 +238,11 @@ def extract_structured_fields(
     source: str, raw_doc: dict, *, extractor: StructuredExtractorPort
 ) -> ExtractionResult:
     """raw 문서 하나에서 구조화 정제 필드를 추출한다. 정제할 자유 서술 텍스트 자체가 없으면
-    (`extract_raw_text()`가 빈 문자열을 반환하면) Claude API를 호출하지 않고 바로
+    (`extract_raw_text()`가 빈 문자열을 반환하면) AI를 호출하지 않고 바로
     `skipped_reason="no_text"`로 표시한다 — 호출부(`quality_gate.py`)가 이를 REVIEW_REQUIRED로
     처리해야 한다.
 
-    응답 파싱은 전부 `.get()`/`isinstance` 기반 안전한 헬퍼(`_safe_*`)를 거친다 — `tool_choice`로
+    응답 파싱은 전부 `.get()`/`isinstance` 기반 안전한 헬퍼(`_safe_*`)를 거친다 — 스키마 강제로
     스키마를 강제해도 모델이 필수 키를 빠뜨리거나(예: `evidence` 생략) 스키마 밖 키를 덧붙이는
     경우가 실제로 있을 수 있는데, 그런 응답 하나 때문에 `TypeError`가 그대로 터져 배치 전체가
     죽으면 안 된다("한 항목의 실패가 배치 전체를 죽여서는 안 된다"는 원칙과
@@ -259,7 +259,7 @@ def extract_structured_fields(
             output_schema=_INPUT_SCHEMA,
         )
     except RefinementAIError:
-        # 실제 API 호출 실패(레이트리밋/네트워크/응답에 tool_use 없음) — 이걸 안 잡으면
+        # 실제 API 호출 실패(레이트리밋/네트워크/응답이 스키마를 지키지 않음) — 이걸 안 잡으면
         # ~1,200건을 순회하는 배치 중간에 일시적 장애 한 번으로 배치 전체가 죽는다.
         # "한 항목의 실패가 배치 전체를 죽여서는 안 된다" 원칙을 여기서도 지킨다.
         return _empty_result(skipped_reason="api_error")

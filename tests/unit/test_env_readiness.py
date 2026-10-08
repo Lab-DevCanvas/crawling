@@ -113,3 +113,78 @@ def test_feature_names_are_unique():
     """이름이 겹치면 보고에서 한쪽이 가려진다."""
     names = [f.name for f in FEATURES]
     assert len(names) == len(set(names))
+
+
+# ---------------------------------------------------------------------------
+# 상위 기능에 막힌 경우 — 값만 보면 "켜짐"으로 잘못 보고했다
+# ---------------------------------------------------------------------------
+def test_a_feature_is_not_ready_when_the_feature_it_needs_is_off():
+    """AI 검색이 꺼져 있으면 재정렬·벡터 검색은 **한 번도 돌지 않는다.**
+
+    자기 설정만 보고 "켜짐"이라고 하면, 이 모듈이 막으려던 "조용히 꺼짐"이 보고 안에 생긴다 —
+    보고를 믿고 켜졌다고 판단하는 쪽이 더 위험하다.
+    """
+    statuses = {
+        s.feature.name: s
+        for s in describe(
+            _settings(
+                ai_search_enabled=False,
+                ai_rerank_enabled=True,
+                google_cloud_project="p",
+                ai_vector_enabled=True,
+                ai_postgres_dsn="dsn",
+            )
+        )
+    }
+
+    assert statuses["검색 결과 재정렬"].state is FeatureState.BLOCKED_BY_FEATURE
+    assert statuses["벡터 검색"].state is FeatureState.BLOCKED_BY_FEATURE
+    assert not statuses["검색 결과 재정렬"].ready
+    assert not statuses["벡터 검색"].ready
+
+
+def test_a_dependent_feature_is_ready_once_its_requirement_is_on():
+    """막힘 판정이 너무 세면, 제대로 켠 기능까지 꺼졌다고 보고해 보고를 못 믿게 된다."""
+    statuses = {
+        s.feature.name: s
+        for s in describe(
+            _settings(
+                ai_search_enabled=True,
+                google_ai_studio_api_key="k",
+                ai_rerank_enabled=True,
+                google_cloud_project="p",
+            )
+        )
+    }
+
+    assert statuses["AI 검색"].ready
+    assert statuses["검색 결과 재정렬"].ready
+
+
+def test_being_blocked_is_not_counted_as_a_missing_value():
+    """막힌 것은 값을 빠뜨린 것이 아니다 — 섞으면 값을 채워 넣으라고 잘못 안내한다."""
+    statuses = {
+        s.feature.name: s
+        for s in describe(_settings(ai_search_enabled=False, ai_rerank_enabled=True))
+    }
+
+    assert statuses["검색 결과 재정렬"].missing == ()
+
+
+def test_every_required_feature_name_exists():
+    """이름이 틀리면 판정이 조회 실패로 터지거나, 조용히 막힘을 건너뛴다."""
+    names = {feature.name for feature in FEATURES}
+
+    for feature in FEATURES:
+        if feature.requires_feature:
+            assert feature.requires_feature in names, feature.name
+
+
+def test_a_required_feature_is_declared_before_the_feature_that_needs_it():
+    """판정이 선언 순서대로 돌므로, 뒤에 선언된 기능에 의존하면 아직 판정되지 않은 것을 본다."""
+    seen: set[str] = set()
+
+    for feature in FEATURES:
+        if feature.requires_feature:
+            assert feature.requires_feature in seen, feature.name
+        seen.add(feature.name)

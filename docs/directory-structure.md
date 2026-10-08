@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.24 · 최종 갱신: 2026-10-09
+> 버전: 1.25 · 최종 갱신: 2026-10-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -92,7 +92,8 @@
 │   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
-│   │   │   ├── ai_search.py         #   공급자 독립 검색·근거·계획 타입
+│   │   │   ├── ai_search.py
+│   │   ├── refinement_ai.py        # 정제 AI의 작업·능력 Port         #   공급자 독립 검색·근거·계획 타입
 
 │   │   │   ├── opportunity/        # 개편 후 canonical Opportunity — enums.py(어휘) + models.py(필드 구조)
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
@@ -111,8 +112,8 @@
 │   │   │   │   └── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
-│   │   │       ├── structured_extractor.py
-│   │   │       ├── staged_extractor.py     # 여러 공급자를 순서대로 엮는 구성(싼 쪽 먼저, 모자라면 비싼 쪽)  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
+│   │   │       ├── structured_extractor.py  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
+│   │   │       ├── staged_extractor.py     # 여러 공급자를 순서대로 엮는 구성(싼 쪽 먼저, 모자라면 비싼 쪽)
 │   │   │       ├── structured_extraction.py
 │   │   │       ├── value_normalization.py  # 추출값(지역·금액)의 표준화 — 수집 단계 매핑과 다른 일이다
 │   │   │       ├── categorization.py
@@ -122,7 +123,7 @@
 │   │   │       ├── versioning.py
 │   │   │       ├── opportunity_builder.py  # 정제 결과 → 개편 후 Opportunity 변환(저장 기술을 모른다)
 │   │   │       └── refinement_runner.py
-│   │   └── ports/                   #   repository·저장 동작의 추상 인터페이스(typing.Protocol) — 상위 계층이
+│   │   └── ports/                   #   저장·AI 등 교체 가능한 의존의 추상 인터페이스(typing.Protocol) — 상위 계층이
 │   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
 │   │       ├── activity_repository.py           # ActivityRepositoryPort
 │   │       ├── activity_refinement_repository.py # ActivityRefinementRepositoryPort — 정제 배치가 쓰는 공통 활동 저장소 계약
@@ -155,10 +156,10 @@
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
 │   │   │   └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
-│   │   ├── ai_anthropic.py            # Anthropic 어댑터 — 이 저장소에서 anthropic SDK를 쓰는 유일한 곳
-│   ├── ai_google.py             #   Gemini 해석·생성·임베딩
-│   │   ├── ai_endpoints.py            # AI 공급자 공통 전송 — 주소·인증·실패 변환
-│   ├── ai_ranking.py            #   Google Ranking API
+│   │   ├── ai_anthropic.py          # Anthropic 어댑터 — src/ 안에서 anthropic SDK를 쓰는 유일한 곳
+│   │   ├── ai_google.py             # Gemini 해석·생성·임베딩
+│   │   ├── ai_endpoints.py          # AI 공급자 공통 전송 — 주소 조립·요청 송신·실패 변환
+│   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
@@ -239,7 +240,7 @@
 | `src/api/` | HTTP로 데이터를 조회/등록/수정/삭제한다 | 크롤링/HTTP 스크래핑 로직 |
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 검색 정책·표본 색인 로직과 두 배치 하위 패키지를 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 공통 스키마 정규화(`schema_mapping.py`), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
-| `src/core/ports/` | repository·저장 동작의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
+| `src/core/ports/` | 저장·AI 등 교체 가능한 의존의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
 | `src/infra/` | `core/ports/`의 Protocol을 만족하는 저장소 구체 구현 — 문서 저장소 쪽(`repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py`)과 관계형 저장소 쪽(`postgres/`). **저장 기술 이름이 저장소에서 등장해도 되는 유일한 폴더다** | 비즈니스 규칙(그건 `src/api/services/`) |
 | `migrations/` | 관계형 저장소의 스키마를 어떤 순서로 만들고 바꾸는가 — 빈 DB에 테이블을 만드는 절차다 | 데이터를 옮기는 코드(그런 경로는 두지 않는다 — 원본이 문서 저장소에 남아 언제든 다시 만들 수 있다) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |

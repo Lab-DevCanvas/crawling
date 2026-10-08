@@ -138,7 +138,7 @@ src/core/types/persistence/  # MongoDB 문서 구조를 그대로 반영하는 d
 src/core/services/       # 수집 오케스트레이션(crawl_runner)·공통 스키마 정규화(normalize) +
                           # 2단계 데이터 정제 파이프라인(AI 구조화 추출·카테고리화·자격구조화·
                           # 중복병합·버전관리·품질게이트, docs/data-refinement.md 참고)
-src/core/ports/          # repository 추상 인터페이스(typing.Protocol) — docs/architecture.md 참고
+src/core/ports/          # 교체 가능한 의존의 추상 인터페이스(typing.Protocol) — docs/architecture.md 참고
 src/infra/repositories/  # core/ports/의 Protocol을 구현하는 MongoDB 구체 클래스
 src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안 고침)
 scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)

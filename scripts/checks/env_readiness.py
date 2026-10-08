@@ -17,6 +17,7 @@ _MARK: dict[FeatureState, str] = {
     FeatureState.READY: "켜짐",
     FeatureState.OFF_BY_SWITCH: "꺼짐(스위치)",
     FeatureState.MISSING_VALUES: "꺼짐(값 없음)",
+    FeatureState.BLOCKED_BY_FEATURE: "꺼짐(상위 기능 꺼짐)",
 }
 
 

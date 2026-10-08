@@ -34,6 +34,7 @@ class FeatureState(StrEnum):
     READY = "READY"  # 필요한 값이 다 있다
     OFF_BY_SWITCH = "OFF_BY_SWITCH"  # 값은 있으나 스위치가 꺼져 있다(의도된 꺼짐)
     MISSING_VALUES = "MISSING_VALUES"  # 스위치는 켜려 하는데 값이 비어 있다
+    BLOCKED_BY_FEATURE = "BLOCKED_BY_FEATURE"  # 자기 설정은 다 됐지만 상위 기능이 꺼져 있다
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,11 @@ class Feature:
     switch: str | None = None
     #: 값이 없을 때 실제로 무엇이 일어나는가. 사람이 판단할 수 있게 적는다.
     when_absent: str = ""
+    #: 이 기능이 돌기 위해 **먼저 켜져 있어야 하는** 기능의 이름.
+    #:
+    #: 없으면 "자기 설정이 다 됐으니 켜짐"이라고 보고하는데, 상위 기능이 거부하면 실제로는 한
+    #: 번도 돌지 않는다 — 이 모듈이 막으려던 바로 그 "조용히 꺼짐"이 보고 안에 생긴다.
+    requires_feature: str | None = None
 
 
 #: 이 저장소가 가진 기능과 그것을 켜는 조건.
@@ -88,6 +94,7 @@ FEATURES: tuple[Feature, ...] = (
         purpose="의미 기반으로 후보를 찾는다.",
         switch="ai_vector_enabled",
         required=("ai_postgres_dsn",),
+        requires_feature="AI 검색",
         when_absent="키워드 검색만 쓴다. AI 검색 자체는 동작한다.",
     ),
     Feature(
@@ -95,6 +102,7 @@ FEATURES: tuple[Feature, ...] = (
         purpose="후보 순서를 모델로 다시 매긴다.",
         switch="ai_rerank_enabled",
         required=("google_cloud_project",),
+        requires_feature="AI 검색",
         when_absent="재정렬 없이 검색 점수 순서를 쓴다.",
     ),
     Feature(
@@ -144,16 +152,31 @@ def _is_blank(value: object) -> bool:
 def describe(settings: Settings) -> list[FeatureStatus]:
     """모든 기능의 현재 상태. 네트워크를 타지 않는 순수 판정이다."""
     statuses: list[FeatureStatus] = []
+    by_name: dict[str, FeatureStatus] = {}
     for feature in FEATURES:
+        # 상위 기능이 돌지 않으면 이 기능도 돌지 않는다. 값만 보고 "켜짐"이라고 하면, 실제로는
+        # 한 번도 실행되지 않는 기능을 켜졌다고 보고하게 된다 — 선언 순서상 상위 기능이 먼저
+        # 나오므로 이미 판정된 결과를 본다.
+        required_feature = feature.requires_feature
+        if required_feature is not None and not by_name[required_feature].ready:
+            status = FeatureStatus(feature=feature, state=FeatureState.BLOCKED_BY_FEATURE)
+            statuses.append(status)
+            by_name[feature.name] = status
+            continue
+
         if feature.switch is not None and not getattr(settings, feature.switch):
             # 스위치가 꺼져 있으면 값은 보지 않는다. 끌 작정인 기능의 빈 값까지 함께 보고하면
             # "꺼짐(스위치)"인데 채워야 할 값이 있다는 뜻으로 읽혀 혼동을 준다.
-            statuses.append(FeatureStatus(feature=feature, state=FeatureState.OFF_BY_SWITCH))
+            status = FeatureStatus(feature=feature, state=FeatureState.OFF_BY_SWITCH)
+            statuses.append(status)
+            by_name[feature.name] = status
             continue
 
         missing = tuple(field for field in feature.required if _is_blank(getattr(settings, field)))
         state = FeatureState.MISSING_VALUES if missing else FeatureState.READY
-        statuses.append(FeatureStatus(feature=feature, state=state, missing=missing))
+        status = FeatureStatus(feature=feature, state=state, missing=missing)
+        statuses.append(status)
+        by_name[feature.name] = status
     return statuses
 
 

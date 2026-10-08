@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.10 · 최종 갱신: 2026-10-09
+> 버전: 2.11 · 최종 갱신: 2026-10-09
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -35,6 +35,10 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
 
 ## AI 호출 통로와 프롬프트 인젝션 방어
 
+`extractor`는 **반드시 넘겨야 한다** — 기본값이 없다. 안 넘기면 알아서 공급자를 만드는 편의를
+두지 않는 이유: 그러면 도메인에 공급자가 박히고, 어느 모델이 돌았는지 코드만 보고는 알 수 없다.
+조립은 `scripts/run_refinement.py`가 한다.
+
 정제의 하위 작업(구조화 추출/카테고리 분류/자격조건 변환)은 모두 작업 Port
 (`src/core/ports/refinement_ai.py`)를 통해서만 AI를 부른다 — **어느 공급자인지 모른 채** 부른다.
 공급자 구현은 `src/infra/`에 있고, 조립은 `scripts/run_refinement.py`에서만 한다.
@@ -59,15 +63,15 @@ API 레이어(`src/api/`)는 HTTP 요청/응답만 안다(`docs/layer-responsibi
 
 ## 기관·지원·혜택·자격 서술 구조화 추출 — `structured_extraction.py`
 
-`extract_structured_fields(source, raw_doc, client=None) -> ExtractionResult`가 `text_extraction.py`
-+ `ai_client.py` 위에서 실제로 organization/application/eligibility_description(자연어 서술)/
+`extract_structured_fields(source, raw_doc, *, extractor) -> ExtractionResult`가
+`text_extraction.py`와 작업 Port 위에서 실제로 organization/application/eligibility_description(자연어 서술)/
 benefits/regions/tags/status를 뽑는다. 정제할 자유 서술 텍스트 자체가 없으면(`extract_raw_text()`가
 빈 문자열) AI 호출 자체를 생략하고 `skipped_reason="no_text"`를 반환한다.
 
 - **응답 파싱은 전부 `.get()`/`isinstance` 기반 안전 헬퍼를 거친다** — `tool_choice`로 스키마를
   강제해도 모델이 필수 키를 빠뜨리거나 스키마 밖 키를 덧붙이는 응답을 완전히 배제할 수 없어서다.
   이상 응답이면 예외를 전파시키지 않고 `skipped_reason="parse_error"`로 표시한다 — 한 문서의
-  파싱 실패가 배치 전체를 죽이면 안 된다는 원칙(`ai_client.py`와 동일).
+  파싱 실패가 배치 전체를 죽이면 안 된다는 원칙은 모든 하위 작업에 같이 적용된다.
 - **신뢰도 계산**: 모델이 보고하는 `confidence`와, "근거 없는 확정 금지" 원칙에 따른 evidence
   완전성 검사(`_evidence_completeness_cap()`) 중 더 낮은 값을 최종값으로 쓴다 —
   organization/application/benefits는 값이 채워졌는데 evidence가 비어 있으면 confidence 상한을
@@ -99,7 +103,7 @@ benefits/regions/tags/status를 뽑는다. 정제할 자유 서술 텍스트 자
 
 ## 카테고리 재분류 — `categorization.py`
 
-`classify_category(source, raw_doc, client=None) -> CategoryResult`가 raw 문서를
+`classify_category(source, raw_doc, *, extractor) -> CategoryResult`가 raw 문서를
 `CATEGORY_CHOICES`(contest/activity/job/internship/scholarship/youth-policy/housing/
 startup-support) 중 하나로 분류한다. **이 상수가 카테고리 허용값의 유일 진실이다** — 스키마·문서·
 SDK 어디에도 목록을 복제하지 않고 이 상수를 가리킨다.
@@ -117,7 +121,7 @@ SDK 어디에도 목록을 복제하지 않고 이 상수를 가리킨다.
 
 ## 자연어 자격조건을 규칙 트리로 — `eligibility.py`
 
-`structure_eligibility(eligibility_description, client=None) -> EligibilityResult`가 구조화 추출이
+`structure_eligibility(eligibility_description, *, extractor) -> EligibilityResult`가 구조화 추출이
 뽑은 자연어 자격조건 서술을 규칙 트리(`EligibilityRule`)로 구조화한다. 지원하는 조건 유형은
 age/region/education/employment/income/date 6종이다.
 
@@ -200,7 +204,7 @@ age/region/education/employment/income/date 6종이다.
 
 ## 전체를 한 번에 도는 배치 실행기 — `refinement_runner.py`
 
-`run_refinement_batch(activity_repo, raw_documents, sources=None, client=None,
+`run_refinement_batch(activity_repo, raw_documents, sources=None, extractor,
 dedup_threshold=None) -> RefinementBatchSummary`가 `common_activities`의 문서를 순회하며 대응 raw
 문서를 찾아 구조화 추출·정규화·카테고리화·자격 구조화를 한 번에 적용한다. 앞의 두 인자는 Port
 (`ActivityRefinementRepositoryPort`, `RawDocumentReaderPort`)이고, MongoDB 구현체를 조립해 넘기는

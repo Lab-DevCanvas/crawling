@@ -96,7 +96,7 @@ def classify_category(
 
     category = data.get("category")
     if category not in CATEGORY_CHOICES:
-        # tool_choice의 enum 제약이 있어도 방어적으로 한 번 더 확인한다(structured_extraction.py의
+        # 스키마의 enum 제약이 있어도 방어적으로 한 번 더 확인한다(structured_extraction.py의
         # B1 교훈 — 모델 응답을 무조건 신뢰하지 않는다).
         return _empty_result(skipped_reason="parse_error")
 

@@ -1,6 +1,6 @@
 # 테스트 표준
 
-> 버전: 1.5 · 최종 갱신: 2026-09-20
+> 버전: 1.6 · 최종 갱신: 2026-10-09
 > 역할/범위: `tests/` 디렉토리 구조, 무엇을 어떤 수준(unit/api)으로 테스트하는지, 실제 MongoDB
 > 없이 API를 검증하는 방법(mongomock)을 정의한다. 예외 시나리오를 어떻게 테스트에 반영하는지는
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)와 함께 본다.
@@ -16,7 +16,7 @@
 | `tests/conftest.py` | 공용 fixture — `fake_db`(mongomock), `client`(TestClient + `fake_db` 주입) | — |
 | `tests/unit/` | 순수 로직: 기간 판정·정규화·정제 파이프라인 각 단계·파싱 헬퍼·presenter·레지스트리/생성물 정합성, 그리고 mongomock만 쓰는 repository/service 테스트 | 없음(네트워크·실제 DB 모두 없음) |
 | `tests/api/` | 라우터부터 repository까지 전 계층을 `TestClient`로 통과시키는 테스트 — 라우터 1개당 1파일 | mongomock |
-| `tests/fixtures/` | collector가 실제로 받은 응답 원문(HTML/JSON/XML)과, 정적 검사 스크립트가 "이건 위반으로 잡혀야 한다"를 확인할 때 쓰는 의도적 위반 샘플 | — |
+| `tests/fixtures/` | collector가 실제로 받은 응답 원문(HTML/JSON/XML)과, 정적 검사 스크립트가 "이건 위반으로 잡혀야 한다"를 확인할 때 쓰는 의도적 위반 샘플, 그리고 AI 공급자에게 보내는 요청의 골든(`ai_contract/`) | — |
 
 `tests/api/`가 실제 MongoDB 대신 `mongomock`을 쓰는 이유는 팀원이 로컬에 Mongo를 설치하지 않아도
 `pytest` 하나로 API 전체를 검증할 수 있게 하기 위해서다.
