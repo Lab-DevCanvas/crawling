@@ -20,6 +20,7 @@ from src.core.types.ai_search import (
     SearchIntent,
 )
 from src.core.types.search_facts import SearchFacts
+from src.infra.ai_endpoints import generative_url, post_json
 from src.shared.errors.ai_search import AIProviderError
 
 T = TypeVar("T")
@@ -152,32 +153,14 @@ class GoogleAI:
     async def _post(self, model: str, operation: str, payload: dict) -> dict:
         if not self.key:
             raise AIProviderError("Google AI Studio 키가 설정되지 않았습니다.")
-        if not model or any(
-            c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._"
-            for c in model
-        ):
-            raise AIProviderError("모델 설정이 올바르지 않습니다.")
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
-                response = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:{operation}",
-                    headers={"x-goog-api-key": self.key},
-                    json=payload,
-                )
-                response.raise_for_status()
-                result = response.json()
-                if not isinstance(result, dict):
-                    raise ValueError("object required")
-                return result
-        except httpx.HTTPStatusError as exc:
-            raise AIProviderError(
-                f"Google AI HTTP {exc.response.status_code} 요청에 실패했습니다.",
-                status_code=exc.response.status_code,
-            ) from None
-        except httpx.TimeoutException:
-            raise AIProviderError("Google AI 응답 대기 시간이 초과되었습니다.") from None
-        except (httpx.HTTPError, ValueError):
-            raise AIProviderError("Google AI 요청에 실패했습니다.") from None
+        return await post_json(
+            generative_url(model, operation),
+            payload,
+            headers={"x-goog-api-key": self.key},
+            timeout=self.timeout,
+            transport=self.transport,
+            provider="Google AI",
+        )
 
     async def _structured(
         self, model: str, system: str, data: dict, contract: type[T], *, schema: dict | None = None

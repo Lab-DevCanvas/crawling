@@ -32,8 +32,9 @@ import pytest
 from anthropic.types import ToolUseBlock
 
 from src.core.services.refinement.ai_client import RefinementAIClient
-from src.core.types.ai_search import SearchCommand, SearchIntent
+from src.core.types.ai_search import Evidence, SearchCandidate, SearchCommand, SearchIntent
 from src.infra.ai_google import GoogleAI
+from src.infra.ai_ranking import GoogleReranker
 
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "ai_contract"
 
@@ -167,3 +168,71 @@ async def test_search_embedding_request_is_unchanged():
     assert len(captured) == 2
     _assert_matches_golden("search_embed_query", captured[0])
     _assert_matches_golden("search_embed_document", captured[1])
+
+
+# ---------------------------------------------------------------------------
+# 재정렬 경로 — 다른 호스트, 다른 인증 방식(토큰)을 쓴다
+# ---------------------------------------------------------------------------
+@pytest.mark.anyio
+async def test_rerank_request_is_unchanged(monkeypatch):
+    """재정렬이 보내는 것 — 생성·임베딩과 **다른 호스트**이고 인증도 토큰 방식이다.
+
+    이 경로는 기능 스위치가 꺼져 있어 운영에서 돌지 않지만, 그래서 더더욱 테스트가 필요하다 —
+    돌지 않는 코드는 깨져도 아무도 모른다.
+    """
+    captured: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        captured.append(
+            {
+                "method": request.method,
+                "url": str(request.url),
+                "authorization": request.headers.get("authorization"),
+                "body": json.loads(request.content),
+            }
+        )
+        return httpx.Response(200, json={"records": [{"id": "a"}]})
+
+    # 인증은 외부 자격증명을 타므로 토큰 획득만 고정값으로 바꾼다 — 보내는 요청을 보는 것이
+    # 목적이고, 자격증명 획득 자체는 이 테스트의 관심사가 아니다.
+    import src.infra.ai_ranking as ranking_module
+
+    monkeypatch.setattr(
+        ranking_module.asyncio, "to_thread", _AsyncReturn("test-token"), raising=True
+    )
+
+    reranker = GoogleReranker(
+        "my-project", "semantic-ranker-default-004", 12.0, httpx.MockTransport(handle)
+    )
+    candidates = [
+        SearchCandidate(
+            detail_id="a",
+            document={"title": "제목"},
+            source_version="v1",
+            evidence=[
+                Evidence(
+                    evidence_id="e1",
+                    opportunity_id="o1",
+                    source_url=None,
+                    original_quote="근거 문장",
+                    source_version="v1",
+                    verified_at="2026-01-01",
+                )
+            ],
+        )
+    ]
+
+    await reranker.rerank("청년 지원", candidates, 5)
+
+    assert len(captured) == 1
+    _assert_matches_golden("rerank", captured[0])
+
+
+class _AsyncReturn:
+    """`asyncio.to_thread(fn)` 자리를 대신해 정해진 값을 돌려준다."""
+
+    def __init__(self, value: str) -> None:
+        self._value = value
+
+    async def __call__(self, *_args, **_kwargs) -> str:
+        return self._value

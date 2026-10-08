@@ -1,0 +1,17 @@
+{
+  "authorization": "Bearer test-token",
+  "body": {
+    "model": "semantic-ranker-default-004",
+    "query": "청년 지원",
+    "records": [
+      {
+        "content": "근거 문장",
+        "id": "a",
+        "title": "제목"
+      }
+    ],
+    "topN": 5
+  },
+  "method": "POST",
+  "url": "https://discoveryengine.googleapis.com/v1/projects/my-project/locations/global/rankingConfigs/default_ranking_config:rank"
+}
