@@ -1,0 +1,17 @@
+{
+  "api_key_header": "test-key",
+  "body": {
+    "content": {
+      "parts": [
+        {
+          "text": "청년 지원"
+        }
+      ]
+    },
+    "model": "models/gemini-embedding-001",
+    "outputDimensionality": 2,
+    "taskType": "RETRIEVAL_QUERY"
+  },
+  "method": "POST",
+  "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"
+}
