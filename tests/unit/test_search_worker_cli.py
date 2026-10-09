@@ -1,0 +1,60 @@
+"""증분 색인 워커의 한도 적용·단일 실행 잠금·한 번 실행 모드를 검증한다."""
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from scripts import run_search_sync
+from src.shared.errors.ai_search import AISearchLimitError
+
+
+@pytest.mark.parametrize("locked,budget", [(True, True), (True, False), (False, True)])
+def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
+    settings = SimpleNamespace(
+        ai_postgres_dsn="unused",
+        search_index_generation="g",
+        embedding_model="m",
+        embedding_dimension=2,
+        google_ai_studio_api_key="test",
+        ai_query_model="q",
+        ai_generation_model="a",
+        ai_provider_timeout_seconds=1,
+    )
+    monkeypatch.setattr(run_search_sync, "get_settings", lambda: settings)
+    store = MagicMock()
+    connection = store._connect.return_value.__enter__.return_value
+    connection.execute.return_value.fetchone.return_value = (locked,)
+    store.reserve.return_value = budget
+    monkeypatch.setattr(run_search_sync, "SearchIndexRepository", lambda *args: store)
+    monkeypatch.setattr(run_search_sync, "get_db", lambda: object())
+    for name in (
+        "SearchEventRepository",
+        "ActivityRepository",
+        "MongoRawDocumentReader",
+        "ActivityRetriever",
+    ):
+        monkeypatch.setattr(run_search_sync, name, lambda *args: object())
+    google = MagicMock(embed=AsyncMock(return_value=[1, 0]))
+    monkeypatch.setattr(run_search_sync, "GoogleAI", lambda *args: google)
+
+    async def sync(events, passed_store, reader, embedding):
+        assert passed_store is store
+        if budget:
+            assert await embedding.embed("public source", document=True) == [1, 0]
+        else:
+            with pytest.raises(AISearchLimitError):
+                await embedding.embed("public source", document=True)
+        return {"done": 1}
+
+    monkeypatch.setattr(run_search_sync, "sync_once", sync)
+    if locked:
+        asyncio.run(run_search_sync.run(True, 10, 5))
+        assert '"done": 1' in capsys.readouterr().out
+        assert store.reserve.call_args.args[1] == 5
+        assert google.embed.await_count == int(budget)
+    else:
+        with pytest.raises(RuntimeError, match="already running"):
+            asyncio.run(run_search_sync.run(True, 10, 5))
+        google.embed.assert_not_awaited()
