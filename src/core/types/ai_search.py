@@ -80,6 +80,13 @@ class SearchCandidate:
 
 
 @dataclass
+class DuplicateSource:
+    detail_id: str
+    source: str
+    source_url: str | None
+
+
+@dataclass
 class SearchCard:
     detail_id: str
     title: str
@@ -91,6 +98,10 @@ class SearchCard:
     recommendation_reason: str
     eligibility_status: EligibilityStatus
     citation_ids: list[str] = field(default_factory=list)
+
+    regions: list[str] = field(default_factory=list)
+    eligibility_description: str | None = None
+    duplicate_sources: list[DuplicateSource] = field(default_factory=list)
 
 
 @dataclass

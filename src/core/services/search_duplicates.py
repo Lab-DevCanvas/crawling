@@ -1,0 +1,69 @@
+"""검색 후보의 확실한 교차 출처 중복만 묶는다. 원장 병합 및 근거 혼합은 하지 않는다."""
+
+import re
+import unicodedata
+from urllib.parse import urlsplit
+
+from src.core.types.ai_search import SearchCandidate
+
+
+def _title(value: str) -> str:
+    title = unicodedata.normalize("NFKC", value).lower().strip()
+    title = re.sub(r"^\[\s*총\s*상금[^\]]+\]\s*", "", title)
+    title = re.sub(r"\s*(?:참가자\s*모집|참여자\s*모집)\s*$", "", title)
+    return re.sub(r"[^가-힣a-z0-9]", "", title)
+
+
+def _specific_official_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        url = urlsplit(value)
+        if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password:
+            return None
+        if len([part for part in url.path.split("/") if part]) < 2:
+            return None
+        return f"{url.hostname.lower()}{url.path.rstrip('/')}?{url.query}"
+    except ValueError:
+        return None
+
+
+def group_search_duplicates(
+    candidates: list[SearchCandidate],
+) -> tuple[list[SearchCandidate], dict[str, list[SearchCandidate]]]:
+    """긴 정규 제목·카테고리·마감일이 같고 기관 충돌이 없는 다른 출처를 첫 후보에 묶는다."""
+    retained: list[SearchCandidate] = []
+    groups: dict[str, list[SearchCandidate]] = {}
+    for candidate in candidates:
+        doc = candidate.document
+        title = _title(doc.get("title") or "")
+        duplicate_of = None
+        for primary in retained:
+            other = primary.document
+            if (
+                not doc.get("source")
+                or not other.get("source")
+                or doc.get("source") == other.get("source")
+            ):
+                continue
+            if len(title) < 16 or title != _title(other.get("title") or ""):
+                continue
+            if not doc.get("period_end") or doc["period_end"] != other.get("period_end"):
+                continue
+            if not doc.get("category") or doc.get("category") != other.get("category"):
+                continue
+            org = (doc.get("organization") or {}).get("name")
+            other_org = (other.get("organization") or {}).get("name")
+            official = _specific_official_url(doc.get("search_official_url"))
+            same_official = official and official == _specific_official_url(
+                other.get("search_official_url")
+            )
+            if org and other_org and _title(org) != _title(other_org) and not same_official:
+                continue
+            duplicate_of = primary.detail_id
+            break
+        if duplicate_of:
+            groups.setdefault(duplicate_of, []).append(candidate)
+        else:
+            retained.append(candidate)
+    return retained, groups

@@ -17,6 +17,7 @@ from src.core.ports.ai_search import (
     RerankerPort,
     VectorRetrieverPort,
 )
+from src.core.services.search_duplicates import group_search_duplicates
 from src.core.services.search_policy import (
     candidate_matches,
     clear_invalid_plan_dates,
@@ -29,7 +30,13 @@ from src.core.services.search_policy import (
     schedule_plan_dates,
     validate_generated,
 )
-from src.core.types.ai_search import SearchCandidate, SearchCard, SearchCommand, SearchResult
+from src.core.types.ai_search import (
+    DuplicateSource,
+    SearchCandidate,
+    SearchCard,
+    SearchCommand,
+    SearchResult,
+)
 from src.shared.errors.ai_search import (
     AIProviderError,
     AISearchLimitError,
@@ -159,6 +166,11 @@ class AISearchService:
             if candidate_matches(c, intent, now.date())
             and (not intent.require_eligible or eligibility(c.document, profile) == "eligible")
         ]
+        if not references and intent.profile.age is not None:
+            candidates = [c for c in candidates if eligibility(c.document, profile) != "ineligible"]
+        duplicate_groups: dict[str, list[SearchCandidate]] = {}
+        if not references:
+            candidates, duplicate_groups = group_search_duplicates(candidates)
         if self.relevance and candidates and not references:
             try:
                 pool = candidates[:10]
@@ -224,9 +236,11 @@ class AISearchService:
             )
             generated = None
             result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
-        final = {
-            c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
-        }
+        final_ids = [c.detail_id for c in candidates]
+        final_ids.extend(
+            d.detail_id for c in candidates for d in duplicate_groups.get(c.detail_id, [])
+        )
+        final = {c.detail_id: c for c in await self.keyword.reload(final_ids)}
         unchanged = [
             c
             for c in candidates
@@ -256,6 +270,18 @@ class AISearchService:
                     else "검색 조건으로 찾은 공고입니다. 세부 자격은 원문에서 확인해주세요.",
                     eligibility(d, profile),
                     reason.citation_ids if reason else [e.evidence_id for e in c.evidence],
+                    regions=d.get("regions") or [],
+                    eligibility_description=d.get("eligibility_description"),
+                    duplicate_sources=[
+                        DuplicateSource(
+                            duplicate.detail_id,
+                            duplicate.document.get("source", ""),
+                            duplicate.document.get("detail_url"),
+                        )
+                        for duplicate in duplicate_groups.get(c.detail_id, [])
+                        if duplicate.detail_id in final
+                        and duplicate.source_version == final[duplicate.detail_id].source_version
+                    ],
                 )
             )
         result.citations = [e for c in candidates for e in c.evidence]
