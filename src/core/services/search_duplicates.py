@@ -10,7 +10,7 @@ from src.core.types.ai_search import SearchCandidate
 def _title(value: str) -> str:
     title = unicodedata.normalize("NFKC", value).lower().strip()
     title = re.sub(r"^\[\s*총\s*상금[^\]]+\]\s*", "", title)
-    title = re.sub(r"\s*(?:참가자\s*모집|참여자\s*모집)\s*$", "", title)
+    title = re.sub(r"\s*(?:참가자\s*모집|참여자\s*모집)(?:\s*안내)?\s*$", "", title)
     return re.sub(r"[^가-힣a-z0-9]", "", title)
 
 

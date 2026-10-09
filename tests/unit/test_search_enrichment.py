@@ -120,9 +120,12 @@ def candidate(identifier, title, source, **overrides):
     )
 
 
-def test_duplicate_promotional_title_is_collapsed_and_source_provenance_retained():
+@pytest.mark.parametrize("suffix", ["", " 안내"])
+def test_duplicate_promotional_title_is_collapsed_and_source_provenance_retained(suffix):
     first = candidate(
-        "a", "2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집", "campuspick"
+        "a",
+        "2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집" + suffix,
+        "campuspick",
     )
     second = candidate(
         "b", "[총상금 2,750만원] 2026 데이터+AI 혁신챌린지 데이터안심구역 경진대회", "allcon"
