@@ -2299,6 +2299,36 @@
         "title": "DataGoKrRawItem",
         "type": "object"
       },
+      "DuplicateSource": {
+        "properties": {
+          "detail_id": {
+            "title": "Detail Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "detail_id",
+          "source",
+          "source_url"
+        ],
+        "title": "DuplicateSource",
+        "type": "object"
+      },
       "EligibilityCondition": {
         "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드 —\n`src/core/services/refinement/eligibility.py`가 자연어 자격조건 서술을 이 형태로 구조화한다.",
         "properties": {
@@ -3831,6 +3861,24 @@
             "title": "Detail Id",
             "type": "string"
           },
+          "duplicate_sources": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateSource"
+            },
+            "title": "Duplicate Sources",
+            "type": "array"
+          },
+          "eligibility_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Description"
+          },
           "eligibility_status": {
             "enum": [
               "eligible",
@@ -3876,6 +3924,13 @@
           "recommendation_reason": {
             "title": "Recommendation Reason",
             "type": "string"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
           },
           "source_url": {
             "anyOf": [
