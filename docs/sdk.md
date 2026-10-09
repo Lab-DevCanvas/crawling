@@ -1,6 +1,6 @@
 # FE SDK — 사용법 + 코드젠·배포 파이프라인 + 상시 서버 검증
 
-> 버전: 1.5 · 최종 갱신: 2026-10-02
+> 버전: 1.6 · 최종 갱신: 2026-10-06
 > 역할/범위: FE가 `sdk/` 패키지(TypeScript SDK)를 설치해서 실제로 쓰는 방법(아래 "FE 빠른
 > 시작"), 그 패키지가 `openapi.json`으로부터 어떻게 코드젠되고 npm에 자동 배포되는지, 그리고
 > npm 배포에 필요한 사람 쪽 사전 준비를 다룬다. 배포/검증 워크플로가 언제 돌고 무엇을
@@ -58,8 +58,13 @@ try {
 `errors.ts`, `index.ts`(요청 실행·재시도·타임아웃·에러 변환의 뼈대. API가 바뀐다고 바뀌지 않지만
 **FE 동작에 가장 직접 영향을 주는 쪽**이다)와 `sdk/scripts/`의 빌드·배포 스크립트들
 (`gen-sdk.mjs` 생성 규칙, `copy-schema-dts.mjs`, `semver-from-diff.mjs` 버전 판정,
-`sources-hash.mjs`·`write-sources-snapshot.mjs` 소스 스냅샷). 여기에 `tsconfig.json`과
-`package.json`이 더해진다.
+`sources-hash.mjs`·`write-sources-snapshot.mjs` 소스 스냅샷)와 `sdk/tests/`의 판정 테스트.
+여기에 `tsconfig.json`과 `package.json`이 더해진다.
+
+`sdk/tests/`는 **배포 판정만** 고정한다 — 버전 증가 폭과 해시 대상이다. 그 판정이 틀리면 파괴적
+변경이 안전한 버전으로 나가거나 FE 동작을 바꾸는 수정이 영원히 배포되지 않는데, 둘 다 조용히
+일어나서 사람이 알아채지 못한다. `node --test`로 돌아 새 의존성이 없고, npm 패키지에는 실리지
+않는다(`package.json`의 `files`가 `dist`·`src`·`README.md`만 싣는다).
 
 그 목록을 손으로 세지 않아도 되게 `sources-hash.mjs`가 **같은 기준으로 파일을 모아** 해시한다 —
 배포 여부 판정이 그 해시를 쓰므로, 손-작성 파일이 늘어나면 자동으로 포함된다.

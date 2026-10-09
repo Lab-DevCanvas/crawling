@@ -51,6 +51,13 @@ export function pathParam(name: string, value: string | number): string {
   if (text === "") {
     throw new ApiRequestError("", `경로 파라미터 ${name}이 비어 있다`);
   }
+  // `.`과 `..`는 **인코딩해도 그대로 남는다**(둘 다 예약되지 않은 문자다). 그래서 인코딩만으로는
+  // 상위 경로 참조를 막지 못하고, 조각이 통째로 `..`이면 한 단계 위로 올라가 다른 엔드포인트로
+  // 요청이 나간다. 보내기 전에 거절한다 — 서버가 404를 주는 것이 아니라 **엉뚱한 응답을 주는**
+  // 쪽이라 받은 자리에서는 잘못을 알 수 없다.
+  if (text === "." || text === "..") {
+    throw new ApiRequestError("", `경로 파라미터 ${name}이 상위 경로 참조(${text})다`);
+  }
   return encodeURIComponent(text);
 }
 

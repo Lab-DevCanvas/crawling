@@ -82,15 +82,30 @@ git archive --format=tar.gz --output="$TARBALL" "$REVISION"
 gcloud compute scp --quiet "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
 rm -f "$TARBALL"
 
+# 컨테이너에 넘길 환경변수를 **`.env.example`이 선언한 키에서 뽑아** 만든다. 키를 이 자리에
+# 손으로 적어 두면, 새 환경변수를 비밀값 저장소에 넣어도 **서버에는 도달하지 않는다** — 목록에
+# 추가하는 것을 빠뜨리면 그 기능만 조용히 꺼진 채 배포가 성공한다. 키 집합의 단일 출처는
+# `.env.example`이고 그 파일은 `Settings` 필드와 1:1로 맞춰져 있다.
+#
+# 부트스트랩 자격증명(`INFISICAL_*`)은 넘기지 않는다 — 서버는 비밀값 저장소에 직접 접속하지
+# 않고, 넘기면 그 자격증명이 VM 디스크에 남는다.
+#
+# 파일로 만들어 전송하는 이유: 표준 입력으로 흘려보내면 값에 따라 셸이 해석을 바꿀 수 있다.
+# 권한을 먼저 좁힌 뒤 쓰고, 끝나면 지운다.
 ENV_TRANSFER="$(mktemp /tmp/taco-env.XXXXXX)"
 chmod 600 "$ENV_TRANSFER"
 trap 'rm -f "$ENV_TRANSFER"' EXIT
-printf '%s\n' "MONGODB_URI=${MONGODB_URI}" "MONGODB_DB_NAME=taco_infocroll" \
-  "AI_INDEX_EVENTS_ENABLED=true" "API_ENV=production" \
-  "DATA_GO_KR_SERVICE_KEY_DECODING=${DATA_GO_KR_SERVICE_KEY_DECODING:-}" \
-  "YOUTHCENTER_API_KEY=${YOUTHCENTER_API_KEY:-}" "DATABASE_URL=${DATABASE_URL:-}" > "$ENV_TRANSFER"
+
+while IFS= read -r key; do
+  case "$key" in
+    INFISICAL_*) continue ;;
+  esac
+  printf '%s=%s
+' "$key" "${!key-}" >> "$ENV_TRANSFER"
+done < <(grep -oE '^[A-Z][A-Z0-9_]*=' "$(dirname "$0")/../.env.example" | tr -d '=')
+
+echo "[5-1/6] 컨테이너 환경변수 $(wc -l < "$ENV_TRANSFER")개 전달 (값은 출력하지 않는다)"
 gcloud compute scp --quiet "$ENV_TRANSFER" "$VM_NAME:/tmp/taco-deploy-$REVISION.env" --zone="$ZONE"
-rm -f "$ENV_TRANSFER"
 
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   mkdir -p ~/crawling

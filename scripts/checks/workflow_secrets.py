@@ -33,7 +33,12 @@ ALLOWED: dict[str, str] = {
 #: GitHub이 실행마다 자동 발급하는 값. 사람이 등록하는 비밀값이 아니다.
 _BUILT_IN = frozenset({"GITHUB_TOKEN"})
 
-_REFERENCE = re.compile(r"secrets\.([A-Z][A-Z0-9_]*)")
+# **템플릿 표현식 안에서만** 찾는다. `secrets.` 뒤를 아무 데서나 집으면 파일 이름
+# (`check_workflow_secrets.py`)까지 비밀값으로 읽는다 — 실제로 그렇게 오탐이 났다.
+#
+# 이름을 대문자로만 보지 않는 이유: 저장소 비밀값 이름은 대문자가 강제되지 않으므로,
+# 소문자나 혼합 이름으로 등록하면 검사를 빠져나간다.
+_REFERENCE = re.compile(r"\$\{\{[^}]*?secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 _WORKFLOW_DIR = Path(".github") / "workflows"
 
 

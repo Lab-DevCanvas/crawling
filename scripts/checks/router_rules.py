@@ -71,6 +71,22 @@ def _base_expr_name(base: ast.expr) -> str | None:
     return None
 
 
+#: 모델을 만드는 다른 방법들. 생성자 호출만 보면 이 형태로 전부 빠져나간다.
+_CONSTRUCTION_METHODS = frozenset({"model_validate", "model_construct", "parse_obj", "from_orm"})
+
+
+def _constructed_type_name(func: ast.expr) -> str | None:
+    """호출식이 **어떤 타입을 만들고 있는가**를 이름으로 돌려준다.
+
+    세 가지 모양을 같은 기준으로 본다 — `Response(...)`, `module.Response(...)`,
+    그리고 `Response.model_validate(...)`. 마지막 형태는 마지막 식별자가 메서드 이름이어서,
+    그것만 보면 응답 모델 조립인데도 접미사 검사를 빠져나간다.
+    """
+    if isinstance(func, ast.Attribute) and func.attr in _CONSTRUCTION_METHODS:
+        return _base_expr_name(func.value)
+    return _base_expr_name(func)
+
+
 def _is_model_base(base: ast.expr) -> bool:
     name = _base_expr_name(base)
     if name is None:
@@ -111,7 +127,10 @@ def _find_response_constructions(tree: ast.AST, path: Path) -> list[str]:
             if not isinstance(inner, ast.Call):
                 continue
             func = inner.func
-            name = func.id if isinstance(func, ast.Name) else None
+            # 호출 대상이 `meta.HealthResponse(...)`처럼 점 표기면 `ast.Name`이 아니다. 이름만
+            # 보고 포기하면 그 형태와 `HealthResponse.model_validate(...)`가 모두 빠져나간다 —
+            # 둘 다 리팩터 중에 자연히 나오는 모양이다. 밑바탕 이름을 끌어내 같은 기준으로 본다.
+            name = _constructed_type_name(func)
             if name is None or not name.endswith(_RESPONSE_TYPE_SUFFIXES):
                 continue
             violations.append(
@@ -261,7 +280,9 @@ def check_directory(directory: Path, rules: tuple[str, ...] = RULES) -> list[str
     for path in sorted(directory.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
-        if path.name == "__init__.py":
-            continue
+        # 패키지 표시용 빈 `__init__.py`는 검사해도 걸릴 것이 없으므로 따로 빼지 않는다.
+        # 예전에는 이름만 보고 통째로 건너뛰었는데, 그러면 `routers/<도메인>/__init__.py`에 라우터를
+        # 두는 흔한 구성에서 **규칙 다섯 개가 전부 꺼졌다**. 바로 위 주석이 막겠다고 적은 구멍을
+        # 그 한 줄이 다시 열고 있었다.
         violations.extend(check_file(path, rules=rules))
     return violations

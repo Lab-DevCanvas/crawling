@@ -7,7 +7,9 @@
  * 판정 규칙(보수적으로 잡는다 — 애매하면 더 큰 bump 쪽으로):
  *   major: 기존 경로/오퍼레이션 제거, 기존 스키마 필드 제거, 옵셔널이던 필드가 required로 바뀜,
  *          필드 타입/enum/배열 아이템/$ref 대상 변경, 기존 오퍼레이션에 새 required 파라미터 추가,
- *          기존 파라미터가 optional -> required로 바뀜, 기존 파라미터 제거
+ *          기존 파라미터가 optional -> required로 바뀜, 기존 파라미터 제거,
+ *          **새 required 필드 추가**(기존 호출부가 채울 수 없다),
+ *          **기존 응답 상태코드 제거 또는 그 본문 스키마 변경**
  *   minor: 새 경로/오퍼레이션 추가, 새 옵셔널 필드/파라미터 추가, 새 응답 상태코드 추가
  *   patch: 그 외 변경(설명 텍스트 등), 또는 **스펙은 같은데 손으로 쓴 SDK 소스가 바뀐 경우**
  *
@@ -110,13 +112,79 @@ function compareSchemas(prevSchemas, curSchemas) {
       }
     }
     for (const field of Object.keys(curProps)) {
-      if (!(field in prevProps)) minor = true; // 새 옵셔널/필수 필드 추가
+      if (field in prevProps) continue;
+      if (curRequired.has(field)) {
+        // 기존 호출부가 절대 채울 수 없는 새 필수 필드 — 쿼리 파라미터 쪽과 같은 기준이다.
+        // 예전에는 required 여부를 보지 않고 전부 minor로 찍어, 모든 호출부가 컴파일 에러가
+        // 되는 변경이 안전한 버전으로 배포됐다.
+        major = true;
+      } else {
+        minor = true;
+      }
     }
   }
   for (const name of Object.keys(curSchemas ?? {})) {
     if (!(name in (prevSchemas ?? {}))) minor = true; // 새 스키마 추가
   }
   return { major, minor };
+}
+
+/**
+ * 같은 오퍼레이션의 **응답**이 어떻게 바뀌었는지 비교한다.
+ *
+ * 예전에는 응답을 전혀 보지 않았다. 그래서 성공 응답의 스키마를 바꾸거나 통째로 갈아치우는
+ * 변경이 `patch`로 배포됐다 — 버전만 보면 안전한 패치인데 호출부의 반환 타입이 다른 것으로
+ * 바뀐다. 응답은 FE가 가장 직접 쓰는 부분이라 이 구멍이 가장 아팠다.
+ *
+ * 판정:
+ *   major — 기존 상태코드가 사라짐, 또는 남은 상태코드의 본문 스키마 모양이 바뀜
+ *   minor — 새 상태코드가 생김(기존 호출부는 그대로 동작한다)
+ */
+function compareResponses(prevOps, curOps, prevSchemas, curSchemas) {
+  let major = false;
+  let minor = false;
+
+  for (const [key, prevOp] of prevOps.entries()) {
+    const curOp = curOps.get(key);
+    if (!curOp) continue; // 오퍼레이션 제거는 상위 비교가 major로 잡는다
+
+    const prevResponses = prevOp.responses ?? {};
+    const curResponses = curOp.responses ?? {};
+
+    for (const status of Object.keys(prevResponses)) {
+      if (!(status in curResponses)) {
+        major = true; // 그 상태코드를 분기하던 호출부가 깨진다
+        continue;
+      }
+      if (
+        bodySignature(prevSchemas, prevResponses[status]) !==
+        bodySignature(curSchemas, curResponses[status])
+      ) {
+        major = true; // 같은 상태코드인데 본문 모양이 달라졌다
+      }
+    }
+    for (const status of Object.keys(curResponses)) {
+      if (!(status in prevResponses)) minor = true;
+    }
+  }
+  return { major, minor };
+}
+
+/**
+ * 응답/요청 본문 하나의 "모양"을 비교 가능한 값으로 만든다.
+ *
+ * 미디어타입별로 스키마를 따로 본다 — 같은 상태코드에서 미디어타입이 바뀌는 것도 호출부에
+ * 영향을 주기 때문이다. 본문이 없는 응답(204 등)은 `null`이고, 본문이 생기거나 사라지는 것도
+ * 모양 변경으로 잡힌다.
+ */
+function bodySignature(schemasMap, body) {
+  const content = body?.content;
+  if (!content) return null;
+  return JSON.stringify(
+    Object.keys(content)
+      .sort()
+      .map((mediaType) => [mediaType, fieldSignature(schemasMap, content[mediaType]?.schema)])
+  );
 }
 
 /** 같은 오퍼레이션(경로+메서드)에 남아있는 파라미터 목록의 변화를 비교한다. */
@@ -167,15 +235,14 @@ function handWrittenSourcesChanged() {
   return loadJson(SOURCES_SNAPSHOT_PATH).hash !== handWrittenSourcesHash();
 }
 
-function main() {
-  if (!existsSync(SNAPSHOT_PATH)) {
-    process.stdout.write("initial\n");
-    return;
-  }
-
-  const prev = loadJson(SNAPSHOT_PATH);
-  const cur = loadJson(CURRENT_PATH);
-
+/**
+ * 두 스펙과 "손으로 쓴 소스가 바뀌었는가"로 버전 증가 폭을 정한다.
+ *
+ * 파일을 읽지 않는 **순수 함수**로 분리한 이유: 이 판정이 틀리면 파괴적 변경이 안전한 버전으로
+ * 배포되는데, 파일 경로에 묶여 있으면 그 판정을 테스트로 고정할 수 없다. 실제로 응답 비교가
+ * 빠져 있던 것을 오래 몰랐다.
+ */
+export function decideBump(prev, cur, { handWrittenSourcesChanged = false } = {}) {
   const prevOps = operationMap(prev);
   const curOps = operationMap(cur);
 
@@ -189,24 +256,36 @@ function main() {
     if (!prevOps.has(op)) minor = true; // 새 엔드포인트 추가
   }
 
-  const paramDiff = compareParameters(prevOps, curOps, prev.components?.schemas, cur.components?.schemas);
-  major = major || paramDiff.major;
-  minor = minor || paramDiff.minor;
-
-  const schemaDiff = compareSchemas(prev.components?.schemas, cur.components?.schemas);
-  major = major || schemaDiff.major;
-  minor = minor || schemaDiff.minor;
+  for (const diff of [
+    compareParameters(prevOps, curOps, prev.components?.schemas, cur.components?.schemas),
+    compareResponses(prevOps, curOps, prev.components?.schemas, cur.components?.schemas),
+    compareSchemas(prev.components?.schemas, cur.components?.schemas),
+  ]) {
+    major = major || diff.major;
+    minor = minor || diff.minor;
+  }
 
   if (JSON.stringify(prev) === JSON.stringify(cur)) {
     // 스펙이 같아도 손으로 쓴 소스가 바뀌었으면 그 수정을 내보내야 한다.
-    process.stdout.write(handWrittenSourcesChanged() ? "patch\n" : "skip\n");
-  } else if (major) {
-    process.stdout.write("major\n");
-  } else if (minor) {
-    process.stdout.write("minor\n");
-  } else {
-    process.stdout.write("patch\n");
+    return handWrittenSourcesChanged ? "patch" : "skip";
   }
+  if (major) return "major";
+  if (minor) return "minor";
+  return "patch";
 }
 
-main();
+function main() {
+  if (!existsSync(SNAPSHOT_PATH)) {
+    process.stdout.write("initial\n");
+    return;
+  }
+  const bump = decideBump(loadJson(SNAPSHOT_PATH), loadJson(CURRENT_PATH), {
+    handWrittenSourcesChanged: handWrittenSourcesChanged(),
+  });
+  process.stdout.write(`${bump}\n`);
+}
+
+// 테스트가 이 파일을 import할 때는 CLI를 돌리지 않는다.
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  main();
+}

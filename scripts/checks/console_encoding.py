@@ -71,7 +71,11 @@ def calls_guard(source: str) -> bool:
 
 def find_violations(scripts_dir: Path) -> list[str]:
     violations: list[str] = []
-    for path in sorted(scripts_dir.glob("*.py")):
+    # 하위 디렉터리까지 본다. 최상위만 보면 `scripts/checks/` 같은 폴더의 출력이 빠지는데,
+    # 윈도우 콘솔에서 죽는 조건은 **무엇이 출력되는가**이지 파일이 어느 깊이에 있는가가 아니다.
+    for path in sorted(scripts_dir.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
         if path.name in EXEMPT:
             continue
         source = path.read_text(encoding="utf-8")

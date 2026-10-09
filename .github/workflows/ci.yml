@@ -29,7 +29,10 @@ jobs:
         run: ruff format --check .
 
       - name: pytest (mongomock 기반, 실제 MongoDB 불필요) + 커버리지 게이트
-        # --cov-fail-under 값은 실측 커버리지보다 조금 낮게 잡아, 리팩터로 인한 소수점 흔들림에는
+        # 하한은 실측보다 **조금만** 낮게 잡는다. 느슨하게 두면 그 차이만큼 테스트 없는 코드가
+        # 그대로 통과한다 — 하한 84(실측 89)이던 동안 약 250문장 규모가 들어올 수 있었다.
+        # 소수점 비교는 pyproject.toml의 `precision`이 정한다(기본값이면 반올림으로 0.5p가 더 샌다).
+        # 아래 값은 실측 커버리지보다 조금 낮게 잡아, 리팩터로 인한 소수점 흔들림에는
         # 통과하되 테스트 없는 코드가 통째로 들어오면 실패하게 한다(실측치는 이 명령의 출력이
         # 최신 사실이라 주석에 적지 않는다 — docs/ci-cd.md 참고).
         run: pytest --cov --cov-report=term-missing
@@ -37,12 +40,12 @@ jobs:
       # 두 폴더의 하한을 따로 판정한다 — 하나로 합치면 평균이 되어 한쪽이 나빠지는 것을
       # 다른 쪽이 가린다. 대상 폴더는 pyproject.toml의 `[tool.coverage.run] source`가 소유한다.
       - name: 커버리지 하한 — src/
-        run: coverage report --include='src/*' --fail-under=84
+        run: coverage report --include='src/*' --fail-under=88
 
       # scripts/는 아직 src/보다 낮다. 지금 실측을 방어선으로 고정해 더 내려가는 것만 막고,
       # 테스트를 더할 때마다 이 숫자를 함께 올린다.
       - name: 커버리지 하한 — scripts/
-        run: coverage report --include='scripts/*' --fail-under=55
+        run: coverage report --include='scripts/*' --fail-under=59
 
       - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
         run: mypy src/ scripts/
@@ -146,6 +149,12 @@ jobs:
 
       - name: Typecheck
         run: npx tsc -p tsconfig.json --noEmit
+
+      # 버전 판정과 해시 대상을 고정하는 테스트. 이 판정이 틀리면 **파괴적 변경이 안전한 버전으로
+      # 배포되거나**, FE 동작을 바꾸는 수정이 영원히 배포되지 않는다. 둘 다 조용히 일어난다.
+      # 새 의존성 없이 Node 내장 러너로 돈다.
+      - name: SDK 배포 판정 테스트
+        run: npm test
 
       # README는 코드젠 산출물이면서 커밋 대상이다(`sdk/README.md` 자신이 그렇게 적는다).
       # 위 codegen이 이미 재생성했으므로 여기서 차이만 본다 — 이것이 없으면 재생성을 빠뜨린
