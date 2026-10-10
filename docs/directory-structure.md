@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.29 · 최종 갱신: 2026-10-10
+> 버전: 1.30 · 최종 갱신: 2026-10-11
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -50,6 +50,9 @@
 │   ├── api/                       # FastAPI 서버 계층
 │   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
+│   │   ├── auth/                  #   토큰 추출과 호출자·역할 판정(정책은 src/core/services/account/)
+│   │   │   ├── transport.py       #     토큰이 요청의 어디에 실려 오는가 — 이것을 아는 유일한 자리
+│   │   │   └── dependencies.py    #     인증 요구(항상)와 역할 요구(기능 스위치 뒤)
 │   │   ├── errors/                #   예외 → HTTP 에러 응답 변환(예외 정의는 src/shared/errors/)
 │   │   │   ├── problem_details.py #     RFC 9457 Problem Details 응답 조립
 │   │   │   └── handlers.py        #     main.py에 등록하는 예외 핸들러
@@ -57,6 +60,8 @@
 │   │   ├── middleware/            #   모든 요청이 지나가는 미들웨어(main.py가 등록)
 │   │   │   └── correlation.py     #     요청 상관관계 ID 생성 + 읽기 헬퍼
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
+│   │   │   ├── auth.py             #   /auth — 제공자 로그인·토큰 갱신·로그아웃
+│   │   │   ├── accounts.py         #   /accounts/me — 지금 로그인한 계정과 그 프로필
 │   │   │   ├── ai.py               #   AI 추천·비교·지원 계획
 │   │   │   ├── activities.py       #   /activities — 목록·검색·상세·품질 검토 큐·publish_status 변경
 │   │   │   ├── raw.py              #   /raw/{source} — raw_<source> 조회 + 수동 삭제(생성/수정 없음)
@@ -73,6 +78,7 @@
 │   │   ├── params/                 #   쿼리 파라미터 Annotated[..., Query(...)] 별칭
 │   │   │   └── activities.py
 │   │   ├── services/                #   비즈니스 로직 — 라우터 1개당 1개
+│   │   │   ├── account_service.py    #   계정 조회 — "없음"을 404로 가르는 자리
 │   │   │   ├── ai_search_service.py  #   AI 요청 조정·로컬 사용량 제한
 │   │   │   ├── activity_service.py
 │   │   │   ├── raw_service.py
@@ -81,6 +87,8 @@
 │   │   │   ├── dashboard_service.py
 │   │   │   └── metrics_service.py
 │   │   └── schemas/                #   pydantic 요청/응답 모델
+│   │       ├── auth.py              #   로그인·갱신 요청/토큰 응답 + 경로에 쓰는 제공자 이름
+│   │       ├── account.py           #   계정·프로필 조회/저장 모델(받지 않는 값은 자리가 없다)
 │   │       ├── ai_search.py         #   AI 검색 요청/응답 계약
 │   │       ├── activity.py
 │   │       ├── raw.py
@@ -92,9 +100,8 @@
 │   │       └── errors.py           #   ProblemDetail — 모든 에러 응답의 공통 바디 스키마
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
-│   │   │   ├── ai_search.py
-│   │   ├── refinement_ai.py        # 정제 AI의 작업·능력 Port         #   공급자 독립 검색·근거·계획 타입
-
+│   │   │   ├── ai_search.py        #   공급자 독립 검색·근거·계획 타입
+│   │   │   ├── account/            #   계정·세션·프로필 — enums.py(어휘) + models.py(필드 구조)
 │   │   │   ├── opportunity/        # 개편 후 canonical Opportunity — enums.py(어휘) + models.py(필드 구조)
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
 │   │   │       ├── common_activity.py  #   CommonActivity — common_activities 컬렉션 필드 정의(유일 진실)
@@ -109,6 +116,9 @@
 │   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
+│   │   │   ├── account/            #   계정 정책 — 세션 수명·역할 판정·프로필 검증 규칙
+│   │   │   │   ├── login.py        #     로그인·갱신·로그아웃과 첫 운영자 지정
+│   │   │   │   └── profile.py      #     받지 않는 값의 거절·완성도·판정 스냅샷
 │   │   │   ├── collection/          #   수집 오케스트레이션
 │   │   │   │   ├── crawl_runner.py  #     collector 실행+적재(cron과 /crawl-jobs API가 공유) — collector 조립은 src/collectors/factory.py
 │   │   │   │   ├── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
@@ -139,6 +149,11 @@
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
 │   │       ├── crawl_runner.py                  # CrawlRunnerPort — collector 실행(MongoDB 핸들을 서비스에서 숨긴다)
 │   │       ├── crawl_storage.py                 # CrawlStoragePort — 수집 배치의 저장(소스별 raw + 공통 활동 + 소스 활성 여부)
+│   │       ├── refinement_ai.py                 # 정제 AI의 작업 Port와 능력 Port(공급자를 모른다)
+│   │       ├── identity_provider.py             # IdentityProviderPort — 제공자 증명을 외부 식별자로 바꾸는 계약
+│   │       ├── token_codec.py                   # TokenCodecPort — 토큰 서명·검증(수명은 도메인이 정한다)
+│   │       ├── session_store.py                 # SessionStorePort — 세션 생성·유효 확인·폐기(즉시 무효화의 지점)
+│   │       ├── account_repository.py            # AccountRepositoryPort — 계정·프로필·스냅샷 저장 계약
 │   │       └── opportunity_repository.py        # OpportunityRepositoryPort — 정제 결과를 관계형 저장소에 쓰는 계약
 │   ├── infra/                       # core/ports/의 Protocol을 만족하는 구체 구현 — 저장소 두 곳(문서/관계형)
 │   │   ├── postgres/                # 관계형 저장소 어댑터 — 구조화된 Opportunity만 담는다(원본은 문서 저장소에 남는다)
@@ -146,6 +161,11 @@
 │   │   │   ├── opportunity_mapper.py #   도메인 ↔ 행 변환만 — 무엇을 어떤 순서로 쓰는지는 모른다
 │   │   │   ├── opportunity_repository.py # Port 구현 — 찾기·갱신·자식 행 교체의 순서를 갖는다
 │   │   │   └── engine.py            #   접속 — DATABASE_URL이 없으면 이 경로가 꺼진 것으로 본다
+│   │   ├── auth/                    # 인증 어댑터 — 서명 방식과 제공자 규격을 아는 유일한 자리
+│   │   │   ├── jwt_codec.py         #   토큰 서명·검증(알고리즘을 목록으로 고정한다)
+│   │   │   ├── oidc_identity.py     #   제공자 ID 토큰 검증 — 제공자별로 나누지 않은 하나의 검증기
+│   │   │   ├── provider_configs.py  #   제공자 고유 상수(발급자)와 설정값 → 검증기 설정 조립
+│   │   │   └── session_store_mongo.py # 세션 저장(TTL 인덱스로 만료를 저장소가 지운다)
 │   │   ├── repositories/
 │   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)
 │   │   │   ├── activity_query_builder.py  #   필터·키워드 쿼리 dict 조립(DB 접근 없는 순수 함수)
@@ -208,6 +228,7 @@
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)

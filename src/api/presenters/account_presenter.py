@@ -43,7 +43,7 @@ def to_logout_response(revoked_sessions: int) -> LogoutResponse:
 
     한 줄짜리인데도 여기 두는 이유: 응답 모델 조립이 라우터로 새면 라우터가 조금씩 응답 모양을
     알게 되고, 그 경계는 한 번 무너지면 되돌리기 어렵다. 이 저장소는 그 경계를 검사기로
-    강제한다(`scripts/checks/router_schema_separation.py`).
+    강제한다(`scripts/check_router_schema_separation.py`).
     """
     return LogoutResponse(revoked_sessions=revoked_sessions)
 
