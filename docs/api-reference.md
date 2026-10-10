@@ -6,6 +6,72 @@
 
 ## 엔드포인트
 
+### `GET /accounts/me`
+
+태그: accounts
+
+지금 로그인한 계정. 역할도 여기서 읽는다.
+
+토큰에 역할을 싣지 않는 이유: 싣으면 권한을 뺏어도 만료까지 그 토큰이 운영자로 남는다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`AccountRead`](#accountread) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /accounts/me/profile`
+
+태그: accounts
+
+프로필을 읽는다. 아직 만들지 않았으면 **빈 프로필**이 나온다(없음도 정상 상태다).
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ProfileRead`](#profileread) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `PUT /accounts/me/profile`
+
+태그: accounts
+
+프로필을 **통째로** 바꾼다.
+
+부분 수정이 아닌 이유: 부분 수정은 "비운 것"과 "안 보낸 것"을 가릴 수 없고, 그러면 사용자가
+지운 값이 남는다. 보내지 않은 묶음은 빈 값으로 저장된다.
+
+**요청 바디**: [`ProfileUpdate`](#profileupdate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ProfileRead`](#profileread) |
+| 400 | [`ProblemDetail`](#problemdetail) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `DELETE /accounts/me/profile`
+
+태그: accounts
+
+프로필만 지운다 — 계정과 세션은 남는다(탈퇴는 아직 범위 밖이다).
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ProfileDeleteResponse`](#profiledeleteresponse) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `GET /activities`
 
 태그: activities
@@ -206,6 +272,83 @@ PUBLISHED 승인은 이 경로로만 가능하다.
 | 200 | [`AISearchResponse`](#aisearchresponse) |
 | 422 | [`ProblemDetail`](#problemdetail) |
 | 429 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `POST /auth/logout`
+
+태그: auth
+
+이 기기의 로그인만 끊는다. 다른 기기는 그대로 남는다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`LogoutResponse`](#logoutresponse) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `POST /auth/logout-all`
+
+태그: auth
+
+모든 기기의 로그인을 끊는다 — 토큰이 샜다고 판단했을 때 쓰는 통로다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`LogoutResponse`](#logoutresponse) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `POST /auth/refresh`
+
+태그: auth
+
+Refresh 토큰으로 새 토큰 두 개를 받는다.
+
+갱신을 별도 엔드포인트로 둔 이유: 요청 처리 중에 토큰을 응답에 끼워 주면 **모든 응답이**
+토큰을 실을 수 있게 되어 생성되는 클라이언트 타입이 지저분해지고, 브라우저가 매 응답마다
+토큰이 왔는지 확인해야 한다.
+
+Refresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access 토큰 자리이고, 둘을 같은
+자리로 받으면 이 엔드포인트만 그 의미가 달라져 추출 지점이 둘로 갈린다.
+
+**요청 바디**: [`RefreshRequest`](#refreshrequest)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`TokenPairResponse`](#tokenpairresponse) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `POST /auth/{provider}/login`
+
+태그: auth
+
+제공자가 발급한 증명을 검증해 계정을 열고 토큰 두 개를 발급한다.
+
+계정이 없으면 이 요청에서 만들어진다 — 회원가입은 별도 절차가 아니다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `provider` | path | 예 | [`ProviderPath`](#providerpath) | - |
+
+**요청 바디**: [`LoginRequest`](#loginrequest)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`TokenPairResponse`](#tokenpairresponse) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
 ### `POST /crawl-jobs`
@@ -545,6 +688,17 @@ Update Policy Status
 | `status` | `string` | 예 | - |
 | `warnings` | array of `string` | 예 | - |
 
+### `AccountRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `account_id` | `string` | 예 | - |
+| `created_at` | `string` | 예 | - |
+| `email` | `string` 또는 `null` | 예 | - |
+| `last_login_at` | `string` 또는 `null` | 예 | - |
+| `provider` | [`IdentityProvider`](#identityprovider) | 예 | - |
+| `role` | [`Role`](#role) | 예 | - |
+
 ### `ActivityCreate`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -567,6 +721,10 @@ Update Policy Status
 |---|---|---|---|
 | `items` | array of [`ActivityRead`](#activityread) | 예 | - |
 | `total` | `integer` | 예 | - |
+
+### `ActivityMode`
+
+_필드 없음_
 
 ### `ActivityPublishStatusUpdate`
 
@@ -624,6 +782,10 @@ Update Policy Status
 |---|---|---|---|
 | `items` | array of [`ActivityRead`](#activityread) | 예 | - |
 | `next_cursor` | `string` 또는 `null` | 아니오 | 다음 페이지 요청 시 cursor 쿼리파라미터로 그대로 전달한다. None이면 마지막 페이지. |
+
+### `AgeBand`
+
+_필드 없음_
 
 ### `AllconRawItem`
 
@@ -841,6 +1003,10 @@ Update Policy Status
 | `source` | `string` | 예 | - |
 | `source_url` | `string` 또는 `null` | 예 | - |
 
+### `EducationStage`
+
+_필드 없음_
+
 ### `EligibilityCondition`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -850,6 +1016,17 @@ Update Policy Status
 | `negate` | `boolean` | 예 | True면 NOT — 이 조건을 만족하면 오히려 부적격 |
 | `operator` | `string` | 예 | IN(허용 목록) | BETWEEN([min,max]) | EQ(단일값) |
 | `value` | array of - | 예 | operator에 따라 해석되는 값 목록 |
+
+### `EligibilityFactsModel`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `activity_regions` | array of `string` | 아니오 | 활동 가능 지역의 행정구역 코드. 거주 요건과 구분해 따로 받는다. |
+| `age_band` | [`AgeBand`](#ageband) 또는 `null` | 아니오 | - |
+| `education_stage` | [`EducationStage`](#educationstage) 또는 `null` | 아니오 | - |
+| `employment_status` | [`EmploymentStatus`](#employmentstatus) 또는 `null` | 아니오 | - |
+| `income_band` | [`IncomeBand`](#incomeband) 또는 `null` | 아니오 | - |
+| `residence_regions` | array of `string` | 아니오 | 거주 지역의 행정구역 코드. 상세 주소는 받지 않는다. |
 
 ### `EligibilityRule`
 
@@ -863,6 +1040,10 @@ Update Policy Status
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `conditions` | array of [`EligibilityCondition`](#eligibilitycondition) | 예 | - |
+
+### `EmploymentStatus`
+
+_필드 없음_
 
 ### `Evidence`
 
@@ -895,6 +1076,14 @@ Update Policy Status
 |---|---|---|---|
 | `env` | `string` | 예 | 실행 환경 이름(`API_ENV` 설정값). |
 | `status` | `string` | 예 | 서버가 요청을 처리할 수 있으면 `ok`. |
+
+### `IdentityProvider`
+
+_필드 없음_
+
+### `IncomeBand`
+
+_필드 없음_
 
 ### `JobkoreaRawItem`
 
@@ -988,6 +1177,19 @@ Update Policy Status
 | `title` | `string` 또는 `null` | 아니오 | - |
 | `view_count` | `integer` 또는 `null` | 아니오 | - |
 
+### `LoginRequest`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `client_label` | `string` 또는 `null` | 아니오 | 사용자가 '어느 기기에서 로그인했는지' 보기 위한 설명. 식별이 목적이 아니므로 정밀하게 받지 않는다. |
+| `credential` | `string` | 예 | 제공자가 발급한 ID 토큰. 서버가 제공자의 공개 키로 직접 검증한다. |
+
+### `LogoutResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `revoked_sessions` | `integer` | 예 | - |
+
 ### `MetricsSummaryResponse`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1022,6 +1224,14 @@ Update Policy Status
 |---|---|---|---|
 | `policy_status` | `string` | 예 | PENDING | APPROVED | REJECTED 중 하나로 변경 |
 
+### `PreferencesModel`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `activity_mode` | [`ActivityMode`](#activitymode) 또는 `null` | 아니오 | - |
+| `interest_categories` | array of `string` | 아니오 | - |
+| `interest_regions` | array of `string` | 아니오 | - |
+
 ### `ProblemDetail`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1034,6 +1244,43 @@ Update Policy Status
 | `status` | `integer` | 예 | HTTP 상태 코드(응답 상태 코드와 동일) |
 | `title` | `string` | 예 | code에서 파생된 사람이 읽는 제목. 예: 'NOT_FOUND' -> 'Not Found' |
 | `type` | `string` | 아니오 | 문제 유형 URI. 이 프로젝트는 배포된 공개 문서 도메인이 없어 RFC 9457 기본값 'about:blank'를 모든 에러에 그대로 쓴다. |
+
+### `ProfileCompletenessModel`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `filled` | `integer` | 예 | - |
+| `missing` | array of `string` | 예 | - |
+| `ratio` | `number` | 예 | - |
+| `total` | `integer` | 예 | - |
+
+### `ProfileDeleteResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `deleted` | `boolean` | 예 | - |
+
+### `ProfileRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `account_id` | `string` | 예 | - |
+| `completeness` | [`ProfileCompletenessModel`](#profilecompletenessmodel) | 예 | - |
+| `eligibility_facts` | [`EligibilityFactsModel`](#eligibilityfactsmodel) | 예 | - |
+| `preferences` | [`PreferencesModel`](#preferencesmodel) | 예 | - |
+| `profile_id` | `string` | 예 | - |
+| `updated_at` | `string` | 예 | - |
+
+### `ProfileUpdate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `eligibility_facts` | [`EligibilityFactsModel`](#eligibilityfactsmodel) | 아니오 | - |
+| `preferences` | [`PreferencesModel`](#preferencesmodel) | 아니오 | - |
+
+### `ProviderPath`
+
+_필드 없음_
 
 ### `RawListResponse`
 
@@ -1052,6 +1299,16 @@ _필드 없음_
 |---|---|---|---|
 | `native_id` | `string` | 예 | - |
 | `versions` | array of `object` | 예 | - |
+
+### `RefreshRequest`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `refresh_token` | `string` | 예 | - |
+
+### `Role`
+
+_필드 없음_
 
 ### `SaraminRawItem`
 
@@ -1158,6 +1415,15 @@ _필드 없음_
 | `policy_status` | `string` 또는 `null` | 아니오 | SourceConfig가 있으면 그 policy_status, 없으면 null |
 | `raw_count` | `integer` | 예 | raw_<source> 컬렉션 문서 수 |
 | `source` | `string` | 예 | 소스명(SOURCE_REGISTRY 키, 예: 'linkareer') |
+
+### `TokenPairResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `access_expires_at` | `string` | 예 | - |
+| `access_token` | `string` | 예 | - |
+| `refresh_expires_at` | `string` | 예 | - |
+| `refresh_token` | `string` | 예 | - |
 
 ### `ValidationError`
 

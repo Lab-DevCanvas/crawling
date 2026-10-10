@@ -19,6 +19,7 @@
 
 from fastapi import APIRouter, Depends, Query, status
 
+from src.api.auth.dependencies import require_operator
 from src.api.deps import get_raw_service
 from src.api.presenters.raw_presenter import (
     to_raw_item_response,
@@ -31,6 +32,14 @@ from src.api.services.raw_service import RawService
 from src.shared.generated.raw_source_enum import RawSource
 
 router = APIRouter(prefix="/raw", tags=["raw"])
+
+# 운영자만 쓸 수 있어야 하는 경로에는 `OPERATOR_ONLY`를 붙인다. **기능 스위치가 꺼져 있으면
+# 아무것도 확인하지 않고 통과시킨다**(지금의 의도된 상태 — docs/accounts-and-auth.md).
+#
+# 라우터 전체가 운영자용인 경우는 `src/api/main.py`가 한 자리에서 붙인다. 이 라우터는 조회가
+# 공개이고 변경만 운영자용이라 **경로별로** 붙인다 — "이 메서드만"이라는 정보는 경로 옆에 있어야
+# 읽힌다. 어느 경로가 어느 분류인지는 `tests/unit/test_operator_switch.py`가 전부 맞춰 본다.
+OPERATOR_ONLY = [Depends(require_operator)]
 
 
 @router.get("/{source}", response_model=RawListResponse)
@@ -54,7 +63,10 @@ def get_raw_item(
 
 
 @router.delete(
-    "/{source}/{native_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE
+    "/{source}/{native_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=NOT_FOUND_RESPONSE,
+    dependencies=OPERATOR_ONLY,
 )
 def delete_raw_item(
     source: RawSource, native_id: str, service: RawService = Depends(get_raw_service)
@@ -82,6 +94,7 @@ def list_raw_item_versions(
     "/{source}/{native_id}/restore/{version}",
     status_code=status.HTTP_204_NO_CONTENT,
     responses=NOT_FOUND_RESPONSE,
+    dependencies=OPERATOR_ONLY,
 )
 def restore_raw_item_version(
     source: RawSource, native_id: str, version: int, service: RawService = Depends(get_raw_service)

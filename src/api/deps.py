@@ -173,3 +173,126 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
         reranker=reranker,
         relevance=google,
     )
+
+
+# --- 계정·인증·인가 (docs/accounts-and-auth.md) ---
+#
+# 위의 provider들과 같은 이유로 import를 함수 안에 둔다(여러 에이전트가 동시에 이 파일에
+# provider를 더하는 지점이라 상단 블록을 건드리면 충돌이 커진다).
+#
+# 시각과 식별자 생성을 여기서 주입하는 이유: 도메인 서비스가 그것을 직접 부르면 "같은 입력에 같은
+# 결과"가 성립하지 않아 발급 내용을 테스트로 고정할 수 없다. 무엇을 쓸지는 조립의 결정이다.
+def _now():
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
+
+
+def _new_id() -> str:
+    from uuid import uuid4
+
+    return uuid4().hex
+
+
+def get_token_codec():
+    """토큰 서명·검증 구현. 비밀값이 없으면 그 경로를 503으로 거부한다.
+
+    기본 비밀값을 두지 않는 이유: 두면 그 값을 아는 누구나 우리 토큰을 만들 수 있고, 설정을
+    빠뜨린 배포가 **성공한 것처럼** 돌아간다.
+    """
+    from src.infra.auth.jwt_codec import JwtCodec
+    from src.shared.config import get_settings
+    from src.shared.errors.account import AuthSetupMissingError
+
+    secret = get_settings().jwt_secret.strip()
+    if not secret:
+        raise AuthSetupMissingError("JWT_SECRET 설정을 넣어주세요.")
+    return JwtCodec(secret)
+
+
+def get_session_store(db: Database = Depends(get_db)):
+    """세션 저장 구현(문서 저장소 TTL)."""
+    from src.infra.auth.session_store_mongo import MongoSessionStore
+
+    return MongoSessionStore(db, clock=_now)
+
+
+def get_account_repository():
+    """계정·프로필 저장 구현. 관계형 저장소 설정이 없으면 `None`을 돌려준다.
+
+    예외를 던지지 않는 이유: 이 provider는 **보호가 꺼진 요청 경로에서도** 해석된다(FastAPI가
+    하위 의존성을 먼저 만든다). 설정이 없다고 여기서 터지면 계정과 무관한 기존 엔드포인트까지
+    500이 된다. `None`을 받은 쪽이 자기 사정에 맞게(503 또는 보호 거부) 판단한다.
+
+    세션을 열어도 질의 전까지 접속하지 않으므로(SQLAlchemy의 지연 연결) 쓰지 않는 요청에
+    접속 비용이 붙지 않는다.
+    """
+    from src.infra.postgres.account_repository import PostgresAccountRepository
+    from src.infra.postgres.engine import is_configured, session_scope
+
+    if not is_configured():
+        yield None
+        return
+    with session_scope() as session:
+        yield PostgresAccountRepository(session)
+
+
+def _accounts_or_unavailable(accounts):
+    """계정 저장소가 없으면 무엇을 채워야 하는지 적어 거부한다."""
+    from src.shared.errors.account import AuthSetupMissingError
+
+    if accounts is None:
+        raise AuthSetupMissingError("DATABASE_URL 설정을 넣어주세요.")
+    return accounts
+
+
+def get_login_service(
+    accounts=Depends(get_account_repository),
+    sessions=Depends(get_session_store),
+    tokens=Depends(get_token_codec),
+):
+    """로그인·갱신·로그아웃 정책에 구현을 끼운다.
+
+    제공자가 하나도 설정되지 않으면 거부한다 — 그대로 조립하면 도메인 서비스가 조립 시점에
+    터지고, 그러면 "설정 누락"이 "구현 누락"으로 보인다.
+    """
+    from src.core.services.account.login import LoginService
+    from src.infra.auth.oidc_identity import OidcIdentityProvider
+    from src.infra.auth.provider_configs import provider_configs
+    from src.shared.config import get_settings
+    from src.shared.errors.account import AuthSetupMissingError
+
+    s = get_settings()
+    configs = provider_configs(
+        google_client_id=s.google_oauth_client_id,
+        google_jwks_url=s.google_oauth_jwks_url,
+        apple_client_id=s.apple_oauth_client_id,
+        apple_jwks_url=s.apple_oauth_jwks_url,
+    )
+    if not configs:
+        raise AuthSetupMissingError(
+            "GOOGLE_OAUTH_CLIENT_ID 또는 APPLE_OAUTH_CLIENT_ID 설정을 넣어주세요."
+        )
+    return LoginService(
+        providers=[OidcIdentityProvider(config) for config in configs],
+        accounts=_accounts_or_unavailable(accounts),
+        sessions=sessions,
+        tokens=tokens,
+        now=_now,
+        new_id=_new_id,
+        operator_emails=s.operator_emails.split(","),
+    )
+
+
+def get_profile_service(accounts=Depends(get_account_repository)):
+    """프로필 정책에 저장 구현을 끼운다."""
+    from src.core.services.account.profile import ProfileService
+
+    return ProfileService(accounts=_accounts_or_unavailable(accounts), now=_now, new_id=_new_id)
+
+
+def get_account_service(accounts=Depends(get_account_repository)):
+    """계정 조회 서비스. 저장소 설정이 없으면 그 경로를 503으로 거부한다."""
+    from src.api.services.account_service import AccountService
+
+    return AccountService(_accounts_or_unavailable(accounts))

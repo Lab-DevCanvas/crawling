@@ -80,6 +80,10 @@ try {
 
 | HTTP | 함수 | 설명 | non-2xx 상태코드 |
 | --- | --- | --- | --- |
+| `GET /accounts/me` | `getMyAccount()` | Get My Account | 401, 404, 503 |
+| `DELETE /accounts/me/profile` | `deleteMyProfile()` | Delete My Profile | 401, 503 |
+| `GET /accounts/me/profile` | `getMyProfile()` | Get My Profile | 401, 503 |
+| `PUT /accounts/me/profile` | `saveMyProfile()` | Save My Profile | 400, 401, 422, 503 |
 | `GET /activities` | `listActivities()` | List Activities | 422 |
 | `PUT /activities` | `upsertActivity()` | Upsert Activity | 422 |
 | `GET /activities/review-queue` | `listReviewQueueActivities()` | List Review Queue | 422 |
@@ -89,6 +93,10 @@ try {
 | `PATCH /activities/{activity_id}/publish-status` | `updateActivityPublishStatus()` | Update Publish Status | 400, 404, 422 |
 | `POST /activities/{activity_id}/unmerge` | `unmergeActivity()` | Unmerge Activity | 404, 409, 422 |
 | `POST /ai/search` | `searchAI()` | Search Ai | 422, 429, 503 |
+| `POST /auth/logout` | `logOut()` | Log Out | 401, 503 |
+| `POST /auth/logout-all` | `logOutEverywhere()` | Log Out Everywhere | 401, 503 |
+| `POST /auth/refresh` | `refreshTokens()` | Refresh Tokens | 401, 422, 503 |
+| `POST /auth/{provider}/login` | `logIn()` | Log In | 401, 422, 503 |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
 | `GET /dashboard/sources` | `getDashboardSources()` | Get Dashboard Sources | - |

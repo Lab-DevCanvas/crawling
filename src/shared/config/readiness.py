@@ -113,6 +113,37 @@ FEATURES: tuple[Feature, ...] = (
         when_absent="색인이 수집 변경을 따라가지 않아 검색 결과가 낡는다.",
     ),
     Feature(
+        name="계정 로그인",
+        purpose="외부 제공자로 로그인해 계정을 만들고 토큰을 발급한다.",
+        required=("jwt_secret",),
+        when_absent="로그인·갱신·프로필 경로가 503으로 거부한다. 나머지 조회는 그대로 동작한다.",
+    ),
+    Feature(
+        name="Google 로그인",
+        purpose="Google 계정으로 로그인받는다.",
+        required=("google_oauth_client_id",),
+        requires_feature="계정 로그인",
+        when_absent="그 제공자만 로그인 대상에서 빠진다. 다른 제공자는 그대로다.",
+    ),
+    Feature(
+        name="Apple 로그인",
+        purpose="Apple 계정으로 로그인받는다.",
+        required=("apple_oauth_client_id",),
+        requires_feature="계정 로그인",
+        when_absent="그 제공자만 로그인 대상에서 빠진다.",
+    ),
+    Feature(
+        name="운영자 엔드포인트 보호",
+        purpose="운영자용 엔드포인트를 역할로 막는다.",
+        switch="auth_enforcement_enabled",
+        required=(),
+        requires_feature="계정 로그인",
+        when_absent=(
+            "운영자용 엔드포인트가 누구에게나 열려 있다. 개발 단계의 의도된 상태이지만, "
+            "실제 사용자를 받기 전에 켜야 한다."
+        ),
+    ),
+    Feature(
         name="공공데이터 계열 수집",
         purpose="정부 공개 API에서 정책·복지 정보를 받는다.",
         required=("data_go_kr_service_key_decoding",),

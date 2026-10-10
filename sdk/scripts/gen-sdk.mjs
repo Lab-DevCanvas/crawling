@@ -31,6 +31,16 @@ const GENERATED_WARNING = `/**
 
 /** operationId -> { name, group } 명시적 매핑. 새 엔드포인트 추가 시 여기 등록 필수. */
 const OPERATION_NAMES = {
+  // 계정·인증 — 토큰 보관·갱신·재시도는 생성물이 아니라 손으로 쓰는 클라이언트 계층이 맡는다
+  // (docs/accounts-and-auth.md). 여기서 만드는 것은 "그 엔드포인트를 부르는 함수"까지다.
+  log_in_auth__provider__login_post: { name: "logIn", group: "auth" },
+  refresh_tokens_auth_refresh_post: { name: "refreshTokens", group: "auth" },
+  log_out_auth_logout_post: { name: "logOut", group: "auth" },
+  log_out_everywhere_auth_logout_all_post: { name: "logOutEverywhere", group: "auth" },
+  get_my_account_accounts_me_get: { name: "getMyAccount", group: "accounts" },
+  get_my_profile_accounts_me_profile_get: { name: "getMyProfile", group: "accounts" },
+  save_my_profile_accounts_me_profile_put: { name: "saveMyProfile", group: "accounts" },
+  delete_my_profile_accounts_me_profile_delete: { name: "deleteMyProfile", group: "accounts" },
   search_ai_ai_search_post: { name: "searchAI", group: "ai" },
   health_health_get: { name: "getHealth", group: "health" },
   list_activities_activities_get: { name: "listActivities", group: "activities" },

@@ -17,6 +17,7 @@
 
 from fastapi import APIRouter, Depends, status
 
+from src.api.auth.dependencies import require_operator
 from src.api.deps import get_activity_service
 from src.api.params.activities import (
     CategoryQuery,
@@ -57,6 +58,14 @@ from src.api.services.activity_service import ActivityService
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 
+# 운영자만 쓸 수 있어야 하는 경로에는 `OPERATOR_ONLY`를 붙인다. **기능 스위치가 꺼져 있으면
+# 아무것도 확인하지 않고 통과시킨다**(지금의 의도된 상태 — docs/accounts-and-auth.md).
+#
+# 라우터 전체가 운영자용인 경우는 `src/api/main.py`가 한 자리에서 붙인다. 이 라우터는 조회가
+# 공개이고 변경만 운영자용이라 **경로별로** 붙인다 — "이 메서드만"이라는 정보는 경로 옆에 있어야
+# 읽힌다. 어느 경로가 어느 분류인지는 `tests/unit/test_operator_switch.py`가 전부 맞춰 본다.
+OPERATOR_ONLY = [Depends(require_operator)]
+
 
 @router.get("", response_model=ActivityListResponse)
 def list_activities(
@@ -81,7 +90,7 @@ def list_activities(
     return to_activity_list_response(docs, total)
 
 
-@router.get("/review-queue", response_model=ActivityListResponse)
+@router.get("/review-queue", response_model=ActivityListResponse, dependencies=OPERATOR_ONLY)
 def list_review_queue(
     page: PageQuery = 1,
     page_size: PageSizeQuery = 20,
@@ -138,7 +147,12 @@ def get_activity(
     return to_activity_read(doc)
 
 
-@router.put("", response_model=ActivityRead, status_code=status.HTTP_200_OK)
+@router.put(
+    "",
+    response_model=ActivityRead,
+    status_code=status.HTTP_200_OK,
+    dependencies=OPERATOR_ONLY,
+)
 def upsert_activity(
     payload: ActivityCreate, service: ActivityService = Depends(get_activity_service)
 ) -> ActivityRead:
@@ -148,7 +162,10 @@ def upsert_activity(
 
 
 @router.delete(
-    "/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND_RESPONSE
+    "/{activity_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=NOT_FOUND_RESPONSE,
+    dependencies=OPERATOR_ONLY,
 )
 def delete_activity(
     activity_id: str, service: ActivityService = Depends(get_activity_service)
@@ -160,6 +177,7 @@ def delete_activity(
     "/{activity_id}/unmerge",
     response_model=ActivityRead,
     responses={**NOT_FOUND_RESPONSE, **NOT_MERGED_RESPONSE},
+    dependencies=OPERATOR_ONLY,
 )
 def unmerge_activity(
     activity_id: str, service: ActivityService = Depends(get_activity_service)
@@ -174,6 +192,7 @@ def unmerge_activity(
     "/{activity_id}/publish-status",
     response_model=ActivityRead,
     responses={**NOT_FOUND_RESPONSE, **INVALID_PUBLISH_STATUS_RESPONSE},
+    dependencies=OPERATOR_ONLY,
 )
 def update_publish_status(
     activity_id: str,

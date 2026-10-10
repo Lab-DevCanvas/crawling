@@ -23,7 +23,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -33,6 +33,7 @@ from src.core.ports.session_store import SessionStorePort
 from src.core.ports.token_codec import TokenClaims, TokenCodecPort
 from src.core.types.account.enums import IdentityProvider, Role
 from src.core.types.account.models import Account, ProviderIdentity, Session
+from src.shared.errors.base import UnauthenticatedError, UnprocessableEntityError
 
 
 @dataclass(frozen=True)
@@ -60,11 +61,15 @@ class IssuedTokens:
     refresh_expires_at: datetime
 
 
-class UnknownProvider(Exception):
-    """조립 지점이 그 제공자의 구현을 넣지 않았다."""
+class UnknownProvider(UnprocessableEntityError):
+    """조립 지점이 그 제공자의 구현을 넣지 않았다.
+
+    상태코드를 예외가 들고 있는 이유: 라우터가 도메인 예외를 일일이 잡아 변환하면, 새 경로가
+    그 변환을 빠뜨렸을 때 같은 실패가 그 경로에서만 500으로 나간다(src/shared/errors/base.py).
+    """
 
 
-class SessionNotActive(Exception):
+class SessionNotActive(UnauthenticatedError):
     """서명은 맞지만 세션이 끊겼다 — 재로그인이 필요하다."""
 
 
@@ -84,7 +89,7 @@ class LoginService:
         tokens: TokenCodecPort,
         now: Callable[[], datetime],
         new_id: Callable[[], str],
-        operator_emails: frozenset[str] = frozenset(),
+        operator_emails: Iterable[str] = (),
         lifetimes: SessionLifetimes = SessionLifetimes(),
     ) -> None:
         if not providers:
@@ -98,6 +103,10 @@ class LoginService:
         self._now = now
         self._new_id = new_id
         # 비교는 소문자로 한다 — 제공자가 주는 대문자 표기 때문에 운영자 지정이 빗나가지 않게.
+        #
+        # 목록이 아니라 `Iterable`로 받는 이유: 설정은 쉼표로 구분한 한 줄이라 조립 지점이
+        # 쪼갠 결과를 그대로 넘긴다. 빈 항목 제거와 소문자화를 여기서 한 번만 하면, 쪼개는 쪽이
+        # 바뀌어도(설정 형식을 고치더라도) 운영자 판정 규칙은 한 자리에 남는다.
         self._operator_emails = frozenset(
             email.strip().lower() for email in operator_emails if email.strip()
         )

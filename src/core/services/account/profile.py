@@ -37,6 +37,7 @@ from src.core.types.account.models import (
     ProfileSnapshot,
     UserProfile,
 )
+from src.shared.errors.base import ValidationError
 
 #: 입력에 섞여 와도 **절대 저장하지 않는** 이름.
 #:
@@ -63,8 +64,12 @@ FORBIDDEN_INPUT_FRAGMENTS: tuple[str, ...] = (
 _COUNTED_FACTS: tuple[str, ...] = tuple(field.name for field in fields(EligibilityFacts))
 
 
-class ForbiddenProfileField(Exception):
-    """받지 않기로 한 값이 입력에 섞여 있다."""
+class ForbiddenProfileField(ValidationError):
+    """받지 않기로 한 값이 입력에 섞여 있다.
+
+    400인 이유: 모양은 맞고 값도 읽을 수 있으나 **받지 않기로 한 것**이다. 422(허용 집합 밖)와
+    가르는 편이 클라이언트에 유용하다 — 전자는 그 칸을 빼야 하고 후자는 값을 고쳐야 한다.
+    """
 
 
 @dataclass

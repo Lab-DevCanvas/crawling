@@ -119,6 +119,21 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "미들웨어는 모든 요청이 지나가는 기반 설비다 — 특정 도메인도 DB 연결도 모른다",
     ),
     (
+        # `src.api.deps`는 금지하지 않는다 — 인가 의존성은 주입받을 구현을 **조립 지점에서**
+        # 받아야 하고, 그 지점이 `deps.py`다. `src.infra`를 직접 금지하는 것으로 "구현을 고르지
+        # 않는다"는 규칙은 지켜진다: 고르는 일은 `deps.py`가 하고 여기는 받기만 한다.
+        "src/api/auth",
+        (
+            *STORAGE_DRIVERS,
+            "src.infra",
+            "src.api.routers",
+            "src.api.services",
+            "src.api.presenters",
+            "src.collectors",
+        ),
+        "인증·인가는 토큰을 꺼내 호출자를 판정하기만 한다 — 저장 기술도 구현 선택도 모른다",
+    ),
+    (
         "src/api/logging_setup.py",
         (
             "fastapi",

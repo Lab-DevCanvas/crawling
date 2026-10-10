@@ -103,6 +103,39 @@ class Settings(BaseSettings):
     infisical_client_id: str = ""
     infisical_client_secret: str = ""
 
+    # --- 계정·인증·인가 ---
+    #
+    # 토큰 서명 비밀값. 비어 있으면 로그인·갱신 경로 전체가 꺼진 것으로 본다(readiness.py) —
+    # 비밀값 없이 서명하면 누구나 토큰을 만들 수 있으므로 기본값을 둘 수 없다.
+    jwt_secret: str = ""
+
+    # 운영자 엔드포인트를 **보호할지**. 기본이 꺼짐인 이유: 켜는 순간 팀원의 기존 호출과 생성된
+    # 클라이언트 호출이 함께 깨진다. 지금은 개발 단계라 끈 채로 둔다.
+    #
+    # 이 스위치는 **기존 엔드포인트의 보호**만 켜고 끈다. 새로 생긴 계정·프로필 엔드포인트는
+    # 스위치와 무관하게 항상 인증을 요구한다 — 그쪽은 "누구의 프로필인가"가 없으면 애초에
+    # 동작할 수 없다. 둘을 한 스위치로 묶으면 끈 상태에서 프로필이 익명으로 저장된다.
+    auth_enforcement_enabled: bool = False
+
+    # 제공자 앱 식별자(ID 토큰의 `aud`). 비어 있으면 그 제공자 로그인만 꺼진다.
+    # 비밀값이 아니지만(브라우저에 노출된다) 환경마다 다르므로 설정이 갖는다.
+    google_oauth_client_id: str = ""
+    apple_oauth_client_id: str = ""
+
+    # 제공자 공개 키 주소. AI 공급자 주소와 같은 이유로 **설정이 갖는다** — 구현에 기본값을 두면
+    # 설정을 갈아도 기본값을 쓰는 경로가 남는다. 공개 주소라 비밀값은 아니다.
+    google_oauth_jwks_url: str = "https://www.googleapis.com/oauth2/v3/certs"
+    apple_oauth_jwks_url: str = "https://appleid.apple.com/auth/keys"
+
+    # 첫 운영자가 될 이메일 — **쉼표로 구분**한다. 이 주소가 처음 로그인할 때 운영자 역할을 받아
+    # 저장되고, 그 뒤로는 저장소의 역할이 진실이다.
+    #
+    # `cors_allow_origins`처럼 `list[str]`로 두지 않은 이유: 그 형식은 `.env` 한 줄에 JSON을
+    # 적어야 해서(`["a@b.com"]`) 손으로 고치는 값에는 함정이다. 쉼표 목록은 사람이 보고 바로
+    # 고칠 수 있고, 빈 값은 "운영자 없음"으로 읽힌다. 공백 제거와 소문자화는 이 값을 받는
+    # 도메인 서비스가 이미 한다 — 여기서 또 하면 두 곳이 된다.
+    operator_emails: str = ""
+
     # CORS (데모 단계에서는 느슨하게, 운영 전환 시 명시 목록으로 좁힐 것)
     cors_allow_origins: list[str] = ["*"]
 

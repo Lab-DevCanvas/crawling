@@ -12,11 +12,21 @@
 
 갱신 흐름이 "만료됐다"와 "위조됐다"를 다르게 다뤄야 한다. 만료는 갱신으로 이어지고 위조는
 거부로 이어진다. 둘을 같은 실패로 묶으면 정상적인 만료에도 재로그인을 요구하게 된다.
+
+## 두 예외가 `AppError` 계열인 이유
+
+이 저장소의 모든 도메인 예외는 자기가 어떤 상태코드로 표현되는지를 들고 있고, 중앙 핸들러가
+그것을 응답으로 바꾼다(`src/shared/errors/base.py`). 그래서 토큰 검증이 **어느 경로에서
+불리든** 401이 된다 — 갱신 엔드포인트처럼 인증 의존성을 거치지 않고 직접 검증하는 자리를
+포함해서다. 경로마다 변환을 적어 두면 새 경로가 그것을 빠뜨렸을 때 같은 실패가 그 경로에서만
+500으로 나가고, 그 사실은 그 경로를 실제로 틀린 토큰으로 불러 보기 전까지 드러나지 않는다.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
+
+from src.shared.errors.base import UnauthenticatedError
 
 
 @dataclass
@@ -31,11 +41,11 @@ class TokenClaims:
     session_id: str
 
 
-class TokenExpired(Exception):
+class TokenExpired(UnauthenticatedError):
     """수명이 지난 토큰 — 갱신으로 이어진다."""
 
 
-class TokenInvalid(Exception):
+class TokenInvalid(UnauthenticatedError):
     """서명이 맞지 않거나 구조가 깨진 토큰 — 거부로 이어진다."""
 
 

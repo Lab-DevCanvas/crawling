@@ -18,10 +18,11 @@ FastAPI 앱 엔트리포인트.
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.auth.dependencies import require_operator
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
@@ -30,8 +31,10 @@ from src.api.errors.handlers import (
 from src.api.logging_setup import configure_logging
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.routers import (
+    accounts,
     activities,
     ai,
+    auth,
     crawl_jobs,
     dashboard,
     meta,
@@ -79,11 +82,22 @@ app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
+# 운영자 역할을 요구하는 의존성. **기능 스위치가 꺼져 있으면 아무것도 확인하지 않고 통과시킨다**
+# (지금의 의도된 상태 — src/api/auth/dependencies.py, docs/accounts-and-auth.md).
+#
+# 라우터 단위의 보호를 **여기에 모은** 이유: 어느 엔드포인트가 보호 대상인지가 한 화면에
+# 보여야 한다. 라우터 파일마다 흩어져 있으면 새 라우터를 더할 때 빠뜨린 것이 드러나지 않는다.
+# 일부 메서드만 보호하는 라우터(조회는 공개, 변경은 운영자)는 그 라우터 파일에서 경로별로
+# 붙인다 — 그쪽은 "이 메서드만"이라는 정보가 경로 옆에 있어야 읽힌다.
+_OPERATOR_ONLY = [Depends(require_operator)]
+
+app.include_router(auth.router)
+app.include_router(accounts.router)
 app.include_router(activities.router)
 app.include_router(ai.router)
 app.include_router(raw.router)
-app.include_router(crawl_jobs.router)
-app.include_router(source_configs.router)
-app.include_router(dashboard.router)
-app.include_router(metrics.router)
+app.include_router(crawl_jobs.router, dependencies=_OPERATOR_ONLY)
+app.include_router(source_configs.router, dependencies=_OPERATOR_ONLY)
+app.include_router(dashboard.router, dependencies=_OPERATOR_ONLY)
+app.include_router(metrics.router, dependencies=_OPERATOR_ONLY)
 app.include_router(meta.router)

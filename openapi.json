@@ -171,6 +171,59 @@
         "title": "AISearchResponse",
         "type": "object"
       },
+      "AccountRead": {
+        "description": "지금 로그인한 계정.\n\n제공자 식별자(`subject`)를 내보내지 않는다 — 클라이언트가 쓸 일이 없고, 내보내면 제공자\n계정을 특정할 수 있는 값이 하나 더 돌아다닌다.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/IdentityProvider"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "account_id",
+          "provider",
+          "email",
+          "role",
+          "created_at",
+          "last_login_at"
+        ],
+        "title": "AccountRead",
+        "type": "object"
+      },
       "ActivityCreate": {
         "description": "수집 파이프라인(scripts/run_collectors.py)이 upsert할 때 사용하는 입력 스키마.",
         "properties": {
@@ -300,6 +353,17 @@
         ],
         "title": "ActivityListResponse",
         "type": "object"
+      },
+      "ActivityMode": {
+        "description": "선호하는 활동 방식 — 추천 순서에만 쓰고 자격 판정에는 쓰지 않는다.",
+        "enum": [
+          "ONLINE",
+          "OFFLINE",
+          "HYBRID",
+          "NO_PREFERENCE"
+        ],
+        "title": "ActivityMode",
+        "type": "string"
       },
       "ActivityPublishStatusUpdate": {
         "description": "관리자 품질 검토 화면이 `PATCH /activities/{activity_id}/publish-status`로\n보내는 요청 바디. `publish_status`는 PUBLISHED/REVIEW_REQUIRED/HIDDEN 중 하나여야 한다 —\nPydantic `Literal`로 강제하지 않고(그러면 위반 시 FastAPI가 자동으로 422를 반환함) 일반\n`str`로 받아 `ActivityService.set_publish_status()`가 직접 검증하게 한다 — 잘못된 값은 422가\n아니라 400으로 돌려주기 위해서다.",
@@ -731,6 +795,19 @@
         ],
         "title": "ActivitySearchResponse",
         "type": "object"
+      },
+      "AgeBand": {
+        "description": "연령대 — 생년월일을 받지 않는다.",
+        "enum": [
+          "UNDER_19",
+          "AGE_19_24",
+          "AGE_25_29",
+          "AGE_30_34",
+          "AGE_35_39",
+          "OVER_39"
+        ],
+        "title": "AgeBand",
+        "type": "string"
       },
       "AllconRawItem": {
         "description": "`raw_allcon` 문서 1건의 응답 타입.\n\n`AllconRaw`(src/core/types/persistence/raw/allcon.py) 미러.",
@@ -2329,6 +2406,19 @@
         "title": "DuplicateSource",
         "type": "object"
       },
+      "EducationStage": {
+        "description": "학력·재학 상태 — 학교 이름이나 전공을 받지 않는다.",
+        "enum": [
+          "HIGH_SCHOOL_OR_BELOW",
+          "ENROLLED_UNDERGRADUATE",
+          "LEAVE_OF_ABSENCE",
+          "UNDERGRADUATE_GRADUATED",
+          "ENROLLED_GRADUATE",
+          "GRADUATE_GRADUATED"
+        ],
+        "title": "EducationStage",
+        "type": "string"
+      },
       "EligibilityCondition": {
         "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityCondition` dataclass와 동일한 필드 —\n`src/core/services/refinement/eligibility.py`가 자연어 자격조건 서술을 이 형태로 구조화한다.",
         "properties": {
@@ -2375,6 +2465,76 @@
         "title": "EligibilityCondition",
         "type": "object"
       },
+      "EligibilityFactsModel": {
+        "additionalProperties": false,
+        "description": "자격 판정의 입력이 되는 사실. 전부 선택이다 — 최소 프로필로도 판정이 돌아야 한다.",
+        "properties": {
+          "activity_regions": {
+            "description": "활동 가능 지역의 행정구역 코드. 거주 요건과 구분해 따로 받는다.",
+            "items": {
+              "maxLength": 10,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Activity Regions",
+            "type": "array"
+          },
+          "age_band": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgeBand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "education_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EducationStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmploymentStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "income_band": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncomeBand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residence_regions": {
+            "description": "거주 지역의 행정구역 코드. 상세 주소는 받지 않는다.",
+            "items": {
+              "maxLength": 10,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Residence Regions",
+            "type": "array"
+          }
+        },
+        "title": "EligibilityFactsModel",
+        "type": "object"
+      },
       "EligibilityRule": {
         "description": "`src/core/types/persistence/common_activity.py`의 `EligibilityRule` dataclass와 동일한 필드 —\n`src/core/services/refinement/eligibility.py`가 만든 자격조건 규칙 트리의 최상위.",
         "properties": {
@@ -2413,6 +2573,18 @@
         ],
         "title": "EligibilityRuleGroup",
         "type": "object"
+      },
+      "EmploymentStatus": {
+        "description": "고용 상태 — 회사 이름이나 직책을 받지 않는다.",
+        "enum": [
+          "STUDENT",
+          "UNEMPLOYED",
+          "EMPLOYED",
+          "SELF_EMPLOYED",
+          "PREPARING"
+        ],
+        "title": "EmploymentStatus",
+        "type": "string"
       },
       "Evidence": {
         "properties": {
@@ -2522,6 +2694,28 @@
         ],
         "title": "HealthResponse",
         "type": "object"
+      },
+      "IdentityProvider": {
+        "description": "로그인을 확인해 준 외부 제공자.",
+        "enum": [
+          "GOOGLE",
+          "APPLE"
+        ],
+        "title": "IdentityProvider",
+        "type": "string"
+      },
+      "IncomeBand": {
+        "description": "소득구간 — 금액을 받지 않는다. 자격 조건이 구간으로 쓰이기 때문이다.",
+        "enum": [
+          "NONE",
+          "UNDER_MEDIAN_60",
+          "UNDER_MEDIAN_100",
+          "UNDER_MEDIAN_150",
+          "OVER_MEDIAN_150",
+          "UNDISCLOSED"
+        ],
+        "title": "IncomeBand",
+        "type": "string"
       },
       "JobkoreaRawItem": {
         "description": "`raw_jobkorea` 문서 1건의 응답 타입.\n\n`JobkoreaRaw`(src/core/types/persistence/raw/jobkorea.py) 미러.",
@@ -3384,6 +3578,49 @@
         "title": "LinkareerRawItem",
         "type": "object"
       },
+      "LoginRequest": {
+        "description": "제공자가 발급한 증명으로 로그인한다.",
+        "properties": {
+          "client_label": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "사용자가 '어느 기기에서 로그인했는지' 보기 위한 설명. 식별이 목적이 아니므로 정밀하게 받지 않는다.",
+            "title": "Client Label"
+          },
+          "credential": {
+            "description": "제공자가 발급한 ID 토큰. 서버가 제공자의 공개 키로 직접 검증한다.",
+            "minLength": 1,
+            "title": "Credential",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "LogoutResponse": {
+        "description": "끊은 로그인 수. 한 기기만 끊으면 1이고, 전체 로그아웃이면 그 계정의 세션 수다.",
+        "properties": {
+          "revoked_sessions": {
+            "title": "Revoked Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked_sessions"
+        ],
+        "title": "LogoutResponse",
+        "type": "object"
+      },
       "MetricsSummaryResponse": {
         "properties": {
           "by_category": {
@@ -3528,6 +3765,42 @@
         "title": "PolicyStatusUpdate",
         "type": "object"
       },
+      "PreferencesModel": {
+        "additionalProperties": false,
+        "description": "추천 순서에만 쓰는 선호. 자격 판정에 넣지 않는다.",
+        "properties": {
+          "activity_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interest_categories": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Interest Categories",
+            "type": "array"
+          },
+          "interest_regions": {
+            "items": {
+              "maxLength": 10,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Interest Regions",
+            "type": "array"
+          }
+        },
+        "title": "PreferencesModel",
+        "type": "object"
+      },
       "ProblemDetail": {
         "description": "`AppError` 서브클래스가 던지는 4xx와 처리되지 않은 500이 내려주는 RFC 9457 Problem Details\n바디 모양. FastAPI 자체 요청 검증 실패(pydantic `RequestValidationError`, 예: POST/PUT 바디\n타입 불일치)도 `validation_error_handler`(`src/api/errors/handlers.py`)가 같은 모양으로 변환해\n내려준다.",
         "properties": {
@@ -3591,6 +3864,112 @@
         ],
         "title": "ProblemDetail",
         "type": "object"
+      },
+      "ProfileCompletenessModel": {
+        "description": "얼마나 찼는지와 **무엇이** 비었는지.\n\n비율만 주지 않는 이유: \"60%\"는 무엇을 더 채워야 판정이 또렷해지는지 말해주지 않는다.",
+        "properties": {
+          "filled": {
+            "title": "Filled",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filled",
+          "total",
+          "ratio",
+          "missing"
+        ],
+        "title": "ProfileCompletenessModel",
+        "type": "object"
+      },
+      "ProfileDeleteResponse": {
+        "description": "지울 프로필이 있었는지. 계정은 남는다.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "ProfileDeleteResponse",
+        "type": "object"
+      },
+      "ProfileRead": {
+        "description": "한 계정의 현재 프로필. 프로필이 없으면 빈 프로필을 돌려준다(없음도 정상 상태다).",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "completeness": {
+            "$ref": "#/components/schemas/ProfileCompletenessModel"
+          },
+          "eligibility_facts": {
+            "$ref": "#/components/schemas/EligibilityFactsModel"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesModel"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id",
+          "account_id",
+          "eligibility_facts",
+          "preferences",
+          "completeness",
+          "updated_at"
+        ],
+        "title": "ProfileRead",
+        "type": "object"
+      },
+      "ProfileUpdate": {
+        "additionalProperties": false,
+        "description": "프로필을 **통째로** 바꾼다.\n\n부분 수정이 아닌 이유: 부분 수정은 \"비운 것\"과 \"안 보낸 것\"을 가릴 수 없고, 그러면 사용자가\n지운 값이 남는다.",
+        "properties": {
+          "eligibility_facts": {
+            "$ref": "#/components/schemas/EligibilityFactsModel"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesModel"
+          }
+        },
+        "title": "ProfileUpdate",
+        "type": "object"
+      },
+      "ProviderPath": {
+        "description": "경로에 쓰는 제공자 이름 — **소문자**다.\n\n저장되는 어휘(`IdentityProvider`)와 값이 다른 이유: 주소는 소문자가 관례이고, 저장 값은\n대문자 상수로 이미 쓰이고 있다(마이그레이션과 레코드가 그 값을 담고 있어 바꿀 수 없다).\n\n그래서 목록이 두 벌이 된다 — 제공자를 하나 더할 때 한쪽만 고치면 그 제공자는 경로가 없거나\n경로가 어느 값으로도 변환되지 않는다. 그 어긋남은 `tests/unit/test_auth_api.py`가 두 목록의\n멤버 이름을 맞춰 보며 막는다. 값을 `IdentityProvider`에서 자동으로 만들지 않은 이유: 동적으로\n만든 Enum은 생성되는 클라이언트 타입에서 무엇이 허용되는지 읽히지 않는다.",
+        "enum": [
+          "google",
+          "apple"
+        ],
+        "title": "ProviderPath",
+        "type": "string"
       },
       "RawListResponse": {
         "properties": {
@@ -3712,6 +4091,30 @@
         ],
         "title": "RawVersionListResponse",
         "type": "object"
+      },
+      "RefreshRequest": {
+        "description": "Refresh 토큰으로 새 토큰 두 개를 받는다.",
+        "properties": {
+          "refresh_token": {
+            "minLength": 1,
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshRequest",
+        "type": "object"
+      },
+      "Role": {
+        "description": "계정이 무엇을 할 수 있는가.\n\n둘뿐이다. 쓰지 않는 역할을 미리 만들면 그것이 맞는지 확인할 방법이 없다. 늘려야 할 이유가\n생기면 여기에 값을 더하고, 판정하는 쪽은 한 곳이라 함께 고치면 된다.",
+        "enum": [
+          "USER",
+          "OPERATOR"
+        ],
+        "title": "Role",
+        "type": "string"
       },
       "SaraminRawItem": {
         "description": "`raw_saramin` 문서 1건의 응답 타입.\n\n`SaraminRaw`(src/core/types/persistence/raw/saramin.py) 미러.",
@@ -4310,6 +4713,37 @@
         "title": "SourceDashboardSummary",
         "type": "object"
       },
+      "TokenPairResponse": {
+        "description": "발급된 토큰 두 개와 각각의 만료 시각.\n\n만료 시각을 함께 주는 이유: 클라이언트가 토큰을 열어 보지 않고도 갱신 시점을 정할 수 있다.\n토큰을 열어 보게 하면 그 구조가 클라이언트의 의존 대상이 된다.",
+        "properties": {
+          "access_expires_at": {
+            "format": "date-time",
+            "title": "Access Expires At",
+            "type": "string"
+          },
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "refresh_expires_at": {
+            "format": "date-time",
+            "title": "Refresh Expires At",
+            "type": "string"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "access_expires_at",
+          "refresh_expires_at"
+        ],
+        "title": "TokenPairResponse",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4659,6 +5093,210 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/accounts/me": {
+      "get": {
+        "description": "지금 로그인한 계정. 역할도 여기서 읽는다.\n\n토큰에 역할을 싣지 않는 이유: 싣으면 권한을 뺏어도 만료까지 그 토큰이 운영자로 남는다.",
+        "operationId": "get_my_account_accounts_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "세션은 살아 있으나 계정 레코드가 없음"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get My Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/accounts/me/profile": {
+      "delete": {
+        "description": "프로필만 지운다 — 계정과 세션은 남는다(탈퇴는 아직 범위 밖이다).",
+        "operationId": "delete_my_profile_accounts_me_profile_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Delete My Profile",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "get": {
+        "description": "프로필을 읽는다. 아직 만들지 않았으면 **빈 프로필**이 나온다(없음도 정상 상태다).",
+        "operationId": "get_my_profile_accounts_me_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get My Profile",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "put": {
+        "description": "프로필을 **통째로** 바꾼다.\n\n부분 수정이 아닌 이유: 부분 수정은 \"비운 것\"과 \"안 보낸 것\"을 가릴 수 없고, 그러면 사용자가\n지운 값이 남는다. 보내지 않은 묶음은 빈 값으로 저장된다.",
+        "operationId": "save_my_profile_accounts_me_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "받지 않는 값이 입력에 섞여 있음"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "허용 값 밖이거나 모양이 맞지 않음"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Save My Profile",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/activities": {
       "get": {
         "operationId": "list_activities_activities_get",
@@ -5374,6 +6012,224 @@
         "summary": "Search Ai",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "description": "이 기기의 로그인만 끊는다. 다른 기기는 그대로 남는다.",
+        "operationId": "log_out_auth_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 이미 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Log Out",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout-all": {
+      "post": {
+        "description": "모든 기기의 로그인을 끊는다 — 토큰이 샜다고 판단했을 때 쓰는 통로다.",
+        "operationId": "log_out_everywhere_auth_logout_all_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 이미 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Log Out Everywhere",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "description": "Refresh 토큰으로 새 토큰 두 개를 받는다.\n\n갱신을 별도 엔드포인트로 둔 이유: 요청 처리 중에 토큰을 응답에 끼워 주면 **모든 응답이**\n토큰을 실을 수 있게 되어 생성되는 클라이언트 타입이 지저분해지고, 브라우저가 매 응답마다\n토큰이 왔는지 확인해야 한다.\n\nRefresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access 토큰 자리이고, 둘을 같은\n자리로 받으면 이 엔드포인트만 그 의미가 달라져 추출 지점이 둘로 갈린다.",
+        "operationId": "refresh_tokens_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "토큰이 만료·위조되었거나 세션이 끊김 — 다시 로그인해야 한다"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·제공자 식별자·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Refresh Tokens",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/{provider}/login": {
+      "post": {
+        "description": "제공자가 발급한 증명을 검증해 계정을 열고 토큰 두 개를 발급한다.\n\n계정이 없으면 이 요청에서 만들어진다 — 회원가입은 별도 절차가 아니다.",
+        "operationId": "log_in_auth__provider__login_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderPath"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "제공자 증명을 신뢰할 수 없음"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "요청하지 않은 제공자이거나 증명 형식 오류"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·제공자 식별자·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Log In",
+        "tags": [
+          "auth"
         ]
       }
     },

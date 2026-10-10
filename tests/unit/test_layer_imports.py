@@ -83,6 +83,7 @@ def test_layer_rules_cover_expected_layers():
         "src/api/schemas",
         "src/api/responses",
         "src/api/params",
+        "src/api/auth",
         "src/api/errors",
         "src/api/middleware",
         "src/api/logging_setup.py",

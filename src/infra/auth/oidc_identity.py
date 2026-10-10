@@ -40,6 +40,7 @@ import jwt
 
 from src.core.types.account.enums import IdentityProvider
 from src.core.types.account.models import ProviderIdentity
+from src.shared.errors.base import UnauthenticatedError
 
 #: 받아들이는 서명 방식. 제공자가 쓰는 것만 둔다.
 #:
@@ -53,7 +54,7 @@ _ALLOWED_ALGORITHMS: tuple[str, ...] = ("RS256",)
 _REFETCH_INTERVAL_SECONDS = 60.0
 
 
-class IdentityVerificationFailed(Exception):
+class IdentityVerificationFailed(UnauthenticatedError):
     """제공자 증명을 신뢰할 수 없다.
 
     이유를 메시지에 자세히 담지 않는다 — 어느 검사에서 걸렸는지 알려주면 어디를 고쳐야 통과하는지

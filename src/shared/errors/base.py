@@ -70,3 +70,25 @@ class TooManyRequestsError(AppError):
 
     http_status = 429
     code = "TOO_MANY_REQUESTS"
+
+
+class UnauthenticatedError(AppError):
+    """요청자가 누구인지 확인할 수 없을 때(401).
+
+    "증명이 없다"와 "증명이 틀렸다"를 같은 상태코드·같은 코드로 돌려준다 — 둘을 가려 주면 어느
+    쪽을 고치면 통과하는지 알려주는 것과 같다. 어디서 걸렸는지는 로그에만 남는다.
+    """
+
+    http_status = 401
+    code = "UNAUTHENTICATED"
+
+
+class ForbiddenError(AppError):
+    """누구인지는 확인됐지만 그 일을 할 권한이 없을 때(403).
+
+    401과 나누는 이유: 401은 "다시 로그인하면 될 수 있다"이고 403은 "다시 로그인해도 안 된다"다.
+    섞으면 클라이언트가 갱신을 무한히 시도한다.
+    """
+
+    http_status = 403
+    code = "FORBIDDEN"

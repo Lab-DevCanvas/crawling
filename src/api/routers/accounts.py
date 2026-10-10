@@ -1,0 +1,136 @@
+"""
+`/accounts` 라우터 — 지금 로그인한 계정과 그 프로필.
+
+역할/범위: HTTP 계약만 정의한다. 무엇이 자격 판정에 쓰이는지, 받지 않는 값이 무엇인지,
+완성도를 어떻게 세는지는 `src/core/services/account/profile.py`가 갖는다. 설계 전체는
+`docs/accounts-and-auth.md`.
+
+## 경로에 계정 식별자를 두지 않는다
+
+`/accounts/{account_id}/profile`로 두면 "남의 식별자를 넣으면 어떻게 되는가"를 모든 경로에서
+확인해야 하고, 한 곳을 빠뜨리면 그 경로로 남의 프로필이 읽힌다. `me`로 고정하면 대상은 항상
+토큰이 말하는 계정이고 그 검사가 아예 필요 없다. 운영자가 남의 프로필을 봐야 할 요구가 생기면
+그때 별도 경로를 두고 그 자리에서만 역할을 확인한다.
+
+## 인증은 기능 스위치와 무관하다
+
+이 라우터는 스위치가 꺼져 있어도 인증을 요구한다 — "누구의 프로필인가"가 없으면 애초에 동작할
+수 없기 때문이다. 스위치는 **기존 엔드포인트의 보호**만 켜고 끈다
+(`src/api/auth/dependencies.py`).
+"""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+
+from src.api.auth.dependencies import AuthenticatedCaller, require_caller
+from src.api.deps import get_account_service, get_profile_service
+from src.api.presenters.account_presenter import (
+    to_account_read,
+    to_eligibility_facts,
+    to_preferences,
+    to_profile_delete_response,
+    to_profile_read,
+)
+from src.api.responses.accounts import (
+    ACCOUNT_RESPONSES,
+    PROFILE_RESPONSES,
+    PROFILE_WRITE_RESPONSES,
+)
+from src.api.schemas.account import (
+    AccountRead,
+    ProfileDeleteResponse,
+    ProfileRead,
+    ProfileUpdate,
+)
+from src.api.services.account_service import AccountService
+from src.core.services.account.profile import ProfileService, reject_forbidden_fields
+
+router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+
+async def reject_forbidden_profile_input(request: Request) -> None:
+    """받지 않기로 한 이름이 섞여 있으면 **검증 전에** 거절한다(400).
+
+    스키마의 `extra="forbid"`만으로도 저장은 막힌다. 그런데 그 경로의 응답은 "알 수 없는 필드"
+    (422)이고, 그러면 보낸 쪽은 **이름을 고치면 되는 줄로 읽는다.** 받지 않기로 한 값은 이름을
+    고쳐도 받지 않으므로 다른 말로 거절해야 한다.
+
+    의존성으로 둔 이유: FastAPI가 바디를 검증하기 전에 돌아야 이 응답이 나온다. 라우터 함수
+    안에 두면 422가 먼저 나가 이 검사가 한 번도 실행되지 않는다(그 상태는 테스트가 통과하는
+    동안에도 유지된다).
+
+    중첩된 묶음까지 본다 — 자격 사실과 선호가 각자 객체이므로 윗단만 보면 그 안에 섞인 이름이
+    그대로 통과한다.
+    """
+    try:
+        body = await request.json()
+    except ValueError:
+        # 바디가 JSON이 아니면 그 실패는 FastAPI의 검증이 말하게 둔다 — 여기서 먼저 거절하면
+        # 같은 실패에 두 가지 응답이 생긴다.
+        return
+    _reject_recursively(body)
+
+
+def _reject_recursively(value: Any) -> None:
+    if isinstance(value, dict):
+        reject_forbidden_fields(value)
+        for nested in value.values():
+            _reject_recursively(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            _reject_recursively(nested)
+
+
+@router.get("/me", response_model=AccountRead, responses=ACCOUNT_RESPONSES)
+async def get_my_account(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: AccountService = Depends(get_account_service),
+) -> AccountRead:
+    """지금 로그인한 계정. 역할도 여기서 읽는다.
+
+    토큰에 역할을 싣지 않는 이유: 싣으면 권한을 뺏어도 만료까지 그 토큰이 운영자로 남는다.
+    """
+    return to_account_read(await service.get_account(caller.account_id))
+
+
+@router.get("/me/profile", response_model=ProfileRead, responses=PROFILE_RESPONSES)
+async def get_my_profile(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: ProfileService = Depends(get_profile_service),
+) -> ProfileRead:
+    """프로필을 읽는다. 아직 만들지 않았으면 **빈 프로필**이 나온다(없음도 정상 상태다)."""
+    return to_profile_read(await service.get(caller.account_id))
+
+
+@router.put(
+    "/me/profile",
+    response_model=ProfileRead,
+    responses=PROFILE_WRITE_RESPONSES,
+    dependencies=[Depends(reject_forbidden_profile_input)],
+)
+async def save_my_profile(
+    payload: ProfileUpdate,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: ProfileService = Depends(get_profile_service),
+) -> ProfileRead:
+    """프로필을 **통째로** 바꾼다.
+
+    부분 수정이 아닌 이유: 부분 수정은 "비운 것"과 "안 보낸 것"을 가릴 수 없고, 그러면 사용자가
+    지운 값이 남는다. 보내지 않은 묶음은 빈 값으로 저장된다.
+    """
+    profile = await service.save(
+        caller.account_id,
+        eligibility_facts=to_eligibility_facts(payload.eligibility_facts),
+        preferences=to_preferences(payload.preferences),
+    )
+    return to_profile_read(profile)
+
+
+@router.delete("/me/profile", response_model=ProfileDeleteResponse, responses=PROFILE_RESPONSES)
+async def delete_my_profile(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: ProfileService = Depends(get_profile_service),
+) -> ProfileDeleteResponse:
+    """프로필만 지운다 — 계정과 세션은 남는다(탈퇴는 아직 범위 밖이다)."""
+    return to_profile_delete_response(await service.delete(caller.account_id))
