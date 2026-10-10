@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.25 · 최종 갱신: 2026-10-09
+> 버전: 1.27 · 최종 갱신: 2026-10-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -104,6 +104,8 @@
 │   │   │       ├── source_config.py    #   SourceConfig — source_configs 컬렉션 필드 정의
 │   │   │       └── raw/                #   소스별 typed dataclass(raw 컬렉션 필드 정의) — 소스당 1파일
 │   │   ├── services/                #   도메인 로직
+│   │   │   ├── search_enrichment.py #   명시적 원문 필드의 검색 뷰 보완
+│   │   │   ├── search_duplicates.py #   추천 후보 교차 출처 중복 그룹
 │   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체

@@ -149,6 +149,9 @@ def eligibility(document: dict, profile: SearchProfile) -> EligibilityStatus:
     rule = document.get("eligibility_rule") or {}
     groups = rule.get("groups") or []
     if not groups or (document.get("eligibility_confidence") or 0) < 0.75:
+        bounds = document.get("search_age_bounds")
+        if bounds and profile.age is not None and not bounds[0] <= profile.age <= bounds[1]:
+            return "ineligible"
         return "unknown"
     unknown = bool(rule.get("manual_checks"))
     for group in groups:

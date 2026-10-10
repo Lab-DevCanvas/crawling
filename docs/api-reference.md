@@ -833,6 +833,14 @@ Update Policy Status
 | `source` | `string` | 예 | - |
 | `title` | `string` 또는 `null` | 아니오 | - |
 
+### `DuplicateSource`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `detail_id` | `string` | 예 | - |
+| `source` | `string` | 예 | - |
+| `source_url` | `string` 또는 `null` | 예 | - |
+
 ### `EligibilityCondition`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1068,11 +1076,14 @@ _필드 없음_
 | `benefits` | array of `string` | 예 | - |
 | `citation_ids` | array of `string` | 아니오 | - |
 | `detail_id` | `string` | 예 | - |
+| `duplicate_sources` | array of [`DuplicateSource`](#duplicatesource) | 아니오 | - |
+| `eligibility_description` | `string` 또는 `null` | 아니오 | - |
 | `eligibility_status` | `string` | 예 | - |
 | `organization` | `string` 또는 `null` | 예 | - |
 | `period_end` | `string` 또는 `null` | 예 | - |
 | `period_start` | `string` 또는 `null` | 예 | - |
 | `recommendation_reason` | `string` | 예 | - |
+| `regions` | array of `string` | 아니오 | - |
 | `source_url` | `string` 또는 `null` | 예 | - |
 | `title` | `string` | 예 | - |
 

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from src.core.ports.activity_repository import ActivityRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
 from src.core.services.refinement.text_extraction import extract_raw_text
+from src.core.services.search_enrichment import enrich_search_document
 from src.core.services.search_policy import document_version, fuse
 from src.core.types.ai_search import Evidence, SearchCandidate, SearchIntent
 from src.shared.errors.ai_search import AISearchUnavailableError
@@ -27,6 +28,7 @@ class ActivityRetriever:
         source_text = extract_raw_text(doc["source"], raw.get("data", raw)) if raw else ""
         raw_version = str((raw or {}).get("content_hash", ""))
         version = document_version(doc) + ":" + raw_version
+        doc = enrich_search_document(doc, raw.get("data", raw) if raw else {})
         now = datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
         fields = {
             k: doc.get(k)
@@ -40,6 +42,8 @@ class ActivityRetriever:
                 "period_status",
                 "application",
                 "regions",
+                "eligibility_description",
+                "search_age_bounds",
             )
         }
         evidence = [

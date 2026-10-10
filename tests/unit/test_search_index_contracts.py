@@ -1,0 +1,128 @@
+"""색인 저장소의 세대 격리·최신 작업 보호·공고 단위 교체를 DB 경계에서 검증한다."""
+
+import asyncio
+from dataclasses import asdict
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.core.types.ai_search import SearchCandidate
+from src.infra.repositories.search_index_repository import SearchIndexRepository
+from src.shared.errors.ai_search import AISearchUnavailableError
+
+
+def repository(monkeypatch, rows):
+    repo = SearchIndexRepository("unused", "generation", "model", 2)
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    cursor = MagicMock()
+    cursor.__enter__.return_value = cursor
+    connection.cursor.return_value = cursor
+    connection.execute.side_effect = [
+        MagicMock(**{"fetchone.return_value": one, "fetchall.return_value": many})
+        for one, many in rows
+    ]
+    monkeypatch.setattr(repo, "_connect", lambda: connection)
+    return repo, connection
+
+
+def test_cache_combines_checkpoint_and_completed_vectors_and_blocks_other_models(monkeypatch):
+    repo, connection = repository(
+        monkeypatch, [(("model", 2), []), (None, [("a", "[1, 0]")]), (None, [("b", "[0, 1]")])]
+    )
+    assert repo.cached_embeddings() == {"a": [1, 0], "b": [0, 1]}
+    assert connection.execute.call_args_list[-1].args[1] == ("generation", "model", 2)
+    repo, connection = repository(monkeypatch, [(("other", 2), [])])
+    with pytest.raises(ValueError):
+        repo.cached_embeddings()
+    assert connection.execute.call_count == 1
+
+
+def test_replace_validates_before_deleting_and_serializes_candidate(monkeypatch):
+    candidate = SearchCandidate("id", {"title": "공고"}, "version")
+    repo, connection = repository(monkeypatch, [(("model", 2), []), (None, []), (None, [])])
+    with pytest.raises(ValueError):
+        repo.replace([("chunk", candidate, [0, 0])])
+    connection.execute.assert_not_called()
+    repo.replace([("chunk", candidate, [1, 0])])
+    stored = connection.cursor.return_value.executemany.call_args.args[1][0]
+    assert stored[:3] == ("generation", "chunk", "id")
+    assert '"version"' in stored[3]
+    assert connection.__exit__.call_args.args == (None, None, None)
+
+
+def test_search_collapses_chunks_and_enforces_active_generation(monkeypatch):
+    a = SearchCandidate("a", {}, "v")
+    b = SearchCandidate("b", {}, "v")
+    repo, connection = repository(
+        monkeypatch, [(("model", 2), []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])]
+    )
+    assert asyncio.run(repo.search([1, 0], 2)) == [a, b]
+    assert connection.execute.call_args.args[1] == ("generation", "[1, 0]", 8)
+    repo, connection = repository(monkeypatch, [(("wrong", 2), [])])
+    with pytest.raises(AISearchUnavailableError):
+        asyncio.run(repo.search([1, 0], 2))
+    assert connection.execute.call_count == 1
+
+
+@pytest.mark.parametrize("revision", [None, (1,), (2,)])
+def test_finish_never_overwrites_a_newer_job(monkeypatch, revision):
+    repo, connection = repository(
+        monkeypatch, [(("model", 2), []), (revision, []), (None, []), (None, []), (None, [])]
+    )
+    candidate = SearchCandidate("a", {}, "v")
+    repo.finish({"detail_id": "a", "revision": 1}, [("chunk", candidate, [1, 0])])
+    writes = [
+        call.args[0]
+        for call in connection.execute.call_args_list
+        if not call.args[0].startswith("SELECT")
+    ]
+    assert bool(writes) is (revision == (1,))
+    if writes:
+        assert writes[0].startswith("DELETE FROM rag_chunks")
+        assert "state='done'" in writes[-1]
+
+
+def test_finish_rejects_cross_document_and_wrong_generation(monkeypatch):
+    repo, connection = repository(monkeypatch, [(("wrong", 2), [])])
+    with pytest.raises(ValueError):
+        repo.finish(
+            {"detail_id": "a", "revision": 1}, [("x", SearchCandidate("b", {}, "v"), [1, 0])]
+        )
+    connection.execute.assert_not_called()
+    with pytest.raises(ValueError):
+        repo.finish({"detail_id": "a", "revision": 1}, [])
+
+
+def test_ingest_uses_max_cursor_and_generation_scoped_jobs(monkeypatch):
+    repo, connection = repository(monkeypatch, [(None, [])] * 3)
+    repo.ingest([])
+    connection.execute.assert_not_called()
+    repo.ingest([{"detail_id": "b", "revision": 7}, {"detail_id": "a", "revision": 4}])
+    assert connection.execute.call_args.args[1] == ("generation", 7)
+    assert "GREATEST" in connection.execute.call_args.args[0]
+    assert "revision < excluded.revision" in connection.execute.call_args_list[0].args[0]
+
+
+def test_pending_budget_and_cursor_contracts(monkeypatch):
+    repo, connection = repository(
+        monkeypatch, [(None, []), ((8,), []), (None, [("a", 9)]), ((1,), []), (None, [])]
+    )
+    assert repo.cursor() == 0
+    assert repo.cursor() == 8
+    assert repo.pending(5) == [{"detail_id": "a", "revision": 9}]
+    assert not repo.reserve("2026-10-09", 0)
+    assert repo.reserve("2026-10-09", 2)
+    assert not repo.reserve("2026-10-09", 2)
+    assert connection.execute.call_args.args[1] == ("generation", "2026-10-09", 2)
+
+
+def test_retry_and_defer_target_only_the_current_revision(monkeypatch):
+    repo, connection = repository(monkeypatch, [(None, []), (None, []), (None, [])])
+    job = {"detail_id": "a", "revision": 7}
+    repo.fail(job, "x" * 200)
+    assert connection.execute.call_args.args[1] == ("x" * 100, "generation", "a", 7)
+    repo.defer(job)
+    assert connection.execute.call_args.args[1] == ("generation", "a", 7)
+    repo.checkpoint("chunk", [1, 0])
+    assert connection.execute.call_args.args[1] == ("generation", "model", 2, "chunk", "[1, 0]")

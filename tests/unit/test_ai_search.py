@@ -888,3 +888,59 @@ def test_relevance_rejects_unknown_duplicate_or_unexplained(ids, reason):
     selection = RelevanceSelection([RelevantCandidate(i, [i + ":e"], reason) for i in ids])
     with pytest.raises(AIProviderError):
         relevant_candidates(selection, [candidate()])
+
+
+def test_recommendation_collapses_cross_source_duplicates_and_keeps_card_fields():
+    backend = Backend()
+    first, second = backend.candidates
+    title = "2026 데이터 분석 혁신 공모전 대학생 참가자 모집"
+    for index, item in enumerate(backend.candidates):
+        item.document.update(
+            title=title,
+            source=["allcon", "linkareer"][index],
+            organization={"name": "기관"},
+            eligibility_description="대학생",
+            regions=["SEOUL"],
+        )
+    response = asyncio.run(service(backend).search(SearchCommand("데이터 분석 추천")))
+    assert len(response.results) == 1
+    card = response.results[0]
+    assert card.organization == "기관"
+    assert card.eligibility_description == "대학생"
+    assert card.regions == ["SEOUL"]
+    assert card.duplicate_sources[0].detail_id == second.detail_id
+    assert all(c.opportunity_id == first.detail_id for c in response.citations)
+    # 이미 선택한 공고의 명시적 비교는 순서·개수를 조용히 바꾸지 않는다.
+    response = asyncio.run(
+        service(backend).search(
+            SearchCommand("1번과 2번 공고를 비교해줘", previous_result_ids=["a", "b"])
+        )
+    )
+    assert len(response.results) == 2
+
+
+def test_explicit_age_excludes_known_mismatch_without_marking_others_eligible():
+    backend = Backend()
+    backend.intent.profile = SearchProfile(age=35)
+    backend.candidates[0].document["search_age_bounds"] = [19, 34]
+    response = asyncio.run(service(backend).search(SearchCommand("35살 데이터 분석 추천")))
+    assert [c.detail_id for c in response.results] == ["b"]
+    assert response.results[0].eligibility_status == "unknown"
+
+
+def test_reader_enriches_fields_with_raw_evidence_and_preserves_ledger_version():
+    class Raw:
+        def find_raw_document(self, source, source_native_id):
+            return {
+                "content_hash": "v1",
+                "data": {"host": "기관", "target": "대학생", "award": "총 상금 100만원"},
+            }
+
+    reader = ActivityRetriever(None, Raw())
+    original = {"_id": "a", "title": "공모전", "source": "allcon", "source_native_id": "1"}
+    item = reader._candidate(original)
+    assert item.source_version == document_version(original) + ":v1"
+    assert item.document["organization"]["name"] == "기관"
+    assert "host: 기관" in item.evidence[-1].original_quote
+    assert "eligibility_description" in item.evidence[0].original_quote
+    assert "organization" not in original
