@@ -27,6 +27,7 @@
 | [`error-handling-and-logging.md`](./error-handling-and-logging.md) | collector·API 양쪽의 예외 처리 규칙, 로깅 포맷/레벨, 실패 격리 패턴, RFC 9457 에러 응답 포맷 |
 | [`exceptions.md`](./exceptions.md) | 예외 클래스 전체 카탈로그(상태코드·에러코드), `src/shared/errors/` 배치 규칙, 새 예외 추가 절차 |
 | [`testing.md`](./testing.md) | 테스트 디렉토리 구조, mongomock 기반 최소 테스트 케이스 |
+| [`accounts-and-auth.md`](./accounts-and-auth.md) | 계정 생성·토큰·세션·인가·프로필 설계 — 계정 계층의 단일 진실 |
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env`와 배포 비밀값 주입 규칙, `Settings` 단일 진입점 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |

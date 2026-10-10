@@ -1,0 +1,59 @@
+"""계정과 프로필을 두는 Port.
+
+역할/범위: 도메인은 "외부 신원으로 계정을 찾거나 만들고, 프로필을 읽고 쓴다"만 알고 어느
+저장소인지 모른다. 구현은 `src/infra/`에 둔다.
+
+## 왜 이메일로 찾지 않는가
+
+이메일은 바뀔 수 있고, 제공자가 가린 주소를 줄 수도 있다. 그 경우 이메일로 찾으면 같은 사람이
+새 계정을 받는다. 제공자가 주는 변하지 않는 식별자로 찾는다.
+
+## 프로필을 같은 Port에 둔 이유
+
+계정과 프로필은 수명이 달라 **타입은 나눴지만**, 둘을 쓰는 쪽이 같고 한 트랜잭션에서 함께
+다뤄야 하는 경우(첫 로그인에 빈 프로필을 만드는 등)가 있다. Port를 나누면 그 경계가 저장소
+밖으로 새어 호출부가 트랜잭션을 조립하게 된다.
+"""
+
+from typing import Protocol
+
+from src.core.types.account.models import (
+    Account,
+    ProfileSnapshot,
+    ProviderIdentity,
+    UserProfile,
+)
+
+
+class AccountRepositoryPort(Protocol):
+    """계정·프로필·스냅샷의 저장과 조회."""
+
+    async def find_by_identity(self, identity: ProviderIdentity) -> Account | None: ...
+
+    async def find_by_id(self, account_id: str) -> Account | None:
+        """매 요청의 역할 판정이 이것을 쓴다 — 토큰에 역할을 담지 않기 때문이다."""
+        ...
+
+    async def create(self, account: Account) -> None: ...
+
+    async def record_login(self, account_id: str, *, at: object) -> None:
+        """마지막 로그인 시각을 남긴다. 실패해도 로그인 자체를 막지 않아야 하는 기록이다."""
+        ...
+
+    async def get_profile(self, account_id: str) -> UserProfile | None: ...
+
+    async def save_profile(self, profile: UserProfile) -> None: ...
+
+    async def delete_profile(self, account_id: str) -> bool:
+        """프로필만 지운다(계정은 남는다). 지울 것이 없었으면 거짓을 돌려준다.
+
+        계정과 따로 지울 수 있어야 하는 이유: 사용자가 "자격 정보만 지우고 계정은 유지"를
+        요구할 수 있고, 그것이 최소수집 원칙에 맞다.
+        """
+        ...
+
+    async def save_snapshot(self, snapshot: ProfileSnapshot) -> None: ...
+
+    async def get_snapshot(self, snapshot_id: str) -> ProfileSnapshot | None:
+        """과거 판정의 근거를 되살릴 때 쓴다."""
+        ...
