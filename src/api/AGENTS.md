@@ -22,6 +22,7 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 - `raise HTTPException(...)` 금지. 도메인 예외(`src/shared/errors/`)를 그대로 전파시키고 중앙 핸들러(`errors/handlers.py`)가 변환한다. 라우터에 `try/except`를 두지 않는다.
 - 타입 없는 반환 금지. 반환 애너테이션과 `response_model=` 둘 다 named 모델이어야 한다(응답 본문이 없는 204 핸들러만 `-> None` + `response_model` 생략).
 - `services/`에서 `fastapi`·`pymongo`·`bson`·`src.infra`·`src.api.routers`를 import하지 않는다. 서비스는 Port만 안다.
+- `services/`에서 AI 공급자 SDK(`anthropic`·`openai` 등)를 import하거나 공급자 주소를 적지 않는다. AI가 필요하면 `src/core/ports/`의 Port를 주입받는다 — 어느 공급자인지 몰라야 공급자를 바꿀 때 이 폴더를 고치지 않는다. 구현은 `src/infra/`에 두고 조립은 `deps.py`가 한다([`docs/architecture.md`](../../docs/architecture.md) "정책이 끼는 의존은 계약을 두 겹으로 나눈다").
 - `routers/`에서 `pymongo`·`bson`·`src.infra`를 import하지 않는다.
 - `os.environ`을 직접 읽지 않는다 → `from src.shared.config import get_settings`.
 - 예외 클래스를 서비스 파일 안에서 새로 정의하지 않는다 → `src/shared/errors/<도메인>.py`.

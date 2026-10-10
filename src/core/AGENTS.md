@@ -10,12 +10,14 @@
 `types/persistence/`는 MongoDB 문서 구조를 그대로 명시하는 dataclass와 저장 기술과 무관한 문서 계약
 상수(스키마/처리 버전, 키워드 검색 대상 필드)를 갖는 **유일 진실**이고, `services/`는 성격이
 다른 두 갈래를 하위 패키지로 나눠 갖고(`collection/` — 수집 오케스트레이션과 공통 스키마 매핑,
-`refinement/` — AI 데이터 정제 파이프라인), `ports/`는 저장·실행 동작의 추상 인터페이스
+`refinement/` — AI 데이터 정제 파이프라인), `ports/`는 교체 가능한 의존(저장·실행·AI 공급자)의 추상 인터페이스
 (`typing.Protocol`)를 갖는다. API 서버와 배치 스크립트가 이 폴더를 함께 쓴다.
 
 ## 이 폴더에서 절대 하지 말 것
 
 - `fastapi`·`pymongo`·`bson`·`src.api`·`src.infra`를 import하지 않는다. 저장이 필요하면 `ports/`의 Protocol을 인자로 받는다.
+- **AI 공급자 SDK(`anthropic`·`openai` 등)를 import하지 않는다.** AI가 필요하면 `ports/`의 Protocol을 인자로 받는다 — 어느 공급자인지 몰라야 공급자를 바꾸거나 여러 공급자를 엮을 때 이 폴더를 고치지 않는다. `scripts/check_layer_imports.py`가 막는다.
+- 공급자 이름이나 공급자 전용 어휘(모델명, 그 공급자의 도구·응답 개념)를 주석과 docstring에도 적지 않는다 — 공급자를 모르는 계층이 특정 공급자를 설명하면 다음 사람이 그것에 맞춰 짠다.
 - MongoDB 핸들(`Database`/`Collection`)을 인자로 받지 않는다 — 받는 순간 저장 기술이 도메인으로 새어 들어온다. 동작 단위 Port를 받는다.
 - 구체 구현 클래스를 import하거나 생성하지 않는다. 조립은 `src/api/deps.py`와 `scripts/`에서만 한다.
 - `os.environ`을 직접 읽지 않는다 → `from src.shared.config import get_settings`.
@@ -33,6 +35,8 @@
 | 새 소스의 raw 문서 구조 | `types/persistence/raw/<source>.py` | `raw/__init__.py`의 `RAW_DTO_MAP` 등록 + `python scripts/gen_raw_item_schemas.py` |
 | 새 저장소 계약 | `ports/<name>_repository.py` (Protocol) | `src/infra/repositories/`에 구현, `src/api/deps.py`에 배선 |
 | 실행·저장 등 동작 단위 계약 | `ports/<동작>.py` (예: `crawl_storage.py`) | `src/infra/`에 어댑터 구현 |
+| AI를 쓰는 새 기능 | `ports/<용도>_ai.py`에 **작업 Port**(도메인이 요구하는 일) + **능력 Port**(공급자가 할 수 있는 일) | 정책(프롬프트·인젝션 방어·품질 기준)은 `services/`의 도메인 서비스가 갖고, 공급자 구현은 `src/infra/`에 둔다. 두 겹으로 나누는 이유는 [`docs/architecture.md`](../../docs/architecture.md) "정책이 끼는 의존"이 갖는다 |
+| 여러 AI 공급자를 엮는 구성 | 작업 Port를 똑같이 만족시키는 다른 구현 (예: `services/refinement/staged_extractor.py`) | 조립 지점에서 꽂는다 — 호출하는 도메인 모듈은 몇 단계인지 모른다 |
 | 새 정제 단계 | `services/refinement/<단계>.py` | `services/refinement/refinement_runner.py`에 연결 + [`docs/data-refinement.md`](../../docs/data-refinement.md) 갱신 |
 | 새 소스의 공통 스키마 매핑 | `services/collection/schema_mapping.py`에 `_<site>()` 추가 | `SOURCE_NORMALIZERS`에 등록 |
 | `common_activities`에 필드 하나 추가 | `types/persistence/common_activity.py`의 `CommonActivity` | 절차 전체(복원 등록·응답 노출·채우는 시점·버전 상수·코드젠)는 [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) "`common_activities`에 필드를 하나 추가하는 절차"가 소유한다 — 그대로 따른다 |

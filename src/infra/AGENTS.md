@@ -58,6 +58,8 @@ python -m alembic upgrade head
 | 새 컬렉션 접근 | `repositories/<domain>_repository.py` | `src/core/ports/<domain>_repository.py`에 Protocol, `__init__`에서 인덱스 보장 |
 | 커진 repository의 책임 분리 | `repositories/<domain>_<책임>.py` | 진입점 repository가 위임만 한다(공개 계약 불변) |
 | 배치가 쓰는 동작 어댑터 | `<동작>.py` (예: `crawl_storage.py`) | `src/core/ports/<동작>.py`의 Protocol 충족 |
+| 새 AI 공급자 어댑터 | `ai_<공급자>.py` | `src/core/ports/`의 능력 Port 충족. **벤더 SDK를 import하는 곳은 여기뿐이다.** 주소는 `ai_endpoints.py`로 조립하고 기본값은 `Settings`에서 받는다(구현에 기본값을 두면 설정을 갈아도 옛 주소를 쓰는 경로가 남는다). 키·모델도 받는다 — 여기서 설정을 직접 읽지 않는다. SDK 이름을 `scripts/checks/layer_imports.py`의 `AI_PROVIDER_SDKS`에 등록해야 도메인 쪽 금지가 실제로 걸린다 |
+| 프롬프트·인젝션 방어 변경 | 여기가 아니다 — `src/core/services/`의 도메인 서비스 | 공급자 구현에 두면 공급자를 더할 때마다 다시 구현해야 하고, 한 번 빠뜨리면 그 경로의 방어만 조용히 사라진다 |
 | 중앙 인덱스 추가 | `db.py`의 `ensure_indexes()` | [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) 인덱스 목록 갱신 |
 
 테스트는 `tests/unit/test_<domain>_repository.py`에 mongomock으로 둔다(실제 MongoDB 불필요).

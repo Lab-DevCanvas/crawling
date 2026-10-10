@@ -1,6 +1,6 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.9 · 최종 갱신: 2026-10-09
+> 버전: 1.10 · 최종 갱신: 2026-10-10
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
 > presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
@@ -193,6 +193,7 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 | `src/api/responses/<리소스>.py` | 200 외 상태코드를 문서화하는 엔드포인트가 하나라도 있으면 |
 | `src/api/params/<리소스>.py` | 설명·제약이 길어 시그니처에서 빼낼 쿼리 파라미터가 있으면 |
 | `src/shared/errors/<domain>.py`에 예외 추가 | 새 실패 상황이 생기면 |
+| `src/core/ports/<domain>_ai.py`에 작업 Port + 능력 Port, 구현은 `src/infra/ai_<공급자>.py` | 그 도메인이 AI를 쓰면 — 절차와 이유는 [`architecture.md`](./architecture.md) "정책이 끼는 의존은 계약을 두 겹으로 나눈다"가 갖는다 |
 
 **`app.include_router()` 등록은 자동 검사가 잡아 주지 않는다.** 라우터 파일만 만들고
 `src/api/main.py`에 등록하지 않으면 그 엔드포인트는 앱에 존재하지 않고, 앱에 없으므로
@@ -203,6 +204,8 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 `src/api/main.py`를 열어 import 한 줄과 `app.include_router(...)` 한 줄을 함께 넣는다.
 실제로 등록됐는지는 `tests/api/test_<리소스>.py`가 그 경로를 호출해 확인한다(등록을 빠뜨리면
 404가 나므로, 이 테스트가 등록 누락을 잡는 유일한 장치다).
+
+AI를 쓰는 도메인이면 위 표의 마지막 줄이 함께 필요하다 — 벤더 SDK를 도메인에 두면 `scripts/check_layer_imports.py`가 CI에서 막는다.
 
 기존 `activity` 관련 파일을 그대로 복제해 이름만 바꾸는 것이 가장 빠르고 실수가 적다(패턴 통일이
 목적이므로 창의적으로 다르게 짜지 않는다). 라우터가 이 분리를 어기면
