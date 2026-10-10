@@ -1,0 +1,188 @@
+"""
+로그인과 세션 발급의 **정책**.
+
+역할/범위: 외부 제공자가 확인해 준 신원을 받아 계정을 찾거나 만들고, 세션을 열고 토큰 두 개를
+만든다. 어느 제공자인지, 어떤 서명 방식인지, 어느 저장소인지는 모른다 — 전부 Port 뒤에 있다.
+
+## 회원가입을 따로 두지 않는다
+
+첫 로그인에서 계정이 없으면 그 자리에서 만든다. 가입 화면을 따로 두면 제공자가 이미 확인해 준
+정보를 사용자에게 다시 묻게 된다.
+
+## 세션 하나가 기기 하나다
+
+로그인마다 세션을 새로 만들고, 갱신은 그 세션의 수명만 늘린다. 갱신마다 새 세션을 만들면
+"이 기기의 로그인"이 갱신마다 다른 것이 되어 사용자가 보는 기기 목록이 계속 바뀐다.
+
+## 첫 운영자
+
+설정에 둔 이메일 목록에 있는 주소가 **처음 로그인할 때** 운영자 역할을 받아 저장된다. 그 뒤로는
+저장소의 역할이 진실이다 — 목록을 매 요청 참조하면 역할이 설정에 사는 것과 같아져, 역할을
+저장소에 두기로 한 결정이 무의미해진다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from src.core.ports.account_repository import AccountRepositoryPort
+from src.core.ports.identity_provider import IdentityProviderPort
+from src.core.ports.session_store import SessionStorePort
+from src.core.ports.token_codec import TokenClaims, TokenCodecPort
+from src.core.types.account.enums import IdentityProvider, Role
+from src.core.types.account.models import Account, ProviderIdentity, Session
+
+
+@dataclass(frozen=True)
+class SessionLifetimes:
+    """토큰과 세션의 수명 — 정책이므로 도메인이 갖는다.
+
+    Access가 짧은 이유: 토큰이 브라우저에 있고 평문 경로로 흐르는 동안 탈취될 수 있다. 짧게 두면
+    탈취가 쓸모 있는 시간이 줄고, 서버측 세션 폐기와 합쳐 피해 창을 제한한다.
+
+    세션 수명이 Refresh와 같은 이유: 둘이 다르면 "토큰은 유효한데 세션이 없다" 또는 그 반대가
+    생기고, 그때 무엇이 맞는지 판단할 근거가 없다.
+    """
+
+    access: timedelta = timedelta(minutes=15)
+    refresh: timedelta = timedelta(days=14)
+
+
+@dataclass
+class IssuedTokens:
+    """로그인·갱신이 돌려주는 것."""
+
+    access_token: str
+    refresh_token: str
+    access_expires_at: datetime
+    refresh_expires_at: datetime
+
+
+class UnknownProvider(Exception):
+    """조립 지점이 그 제공자의 구현을 넣지 않았다."""
+
+
+class SessionNotActive(Exception):
+    """서명은 맞지만 세션이 끊겼다 — 재로그인이 필요하다."""
+
+
+class LoginService:
+    """로그인·갱신·로그아웃의 정책.
+
+    `now`와 `new_id`를 주입받는 이유: 시간과 식별자 생성은 테스트에서 고정해야 하는 외부 효과다.
+    안에서 직접 부르면 "같은 입력에 같은 결과"가 성립하지 않아 발급 내용을 테스트로 고정할 수 없다.
+    """
+
+    def __init__(
+        self,
+        *,
+        providers: Sequence[IdentityProviderPort],
+        accounts: AccountRepositoryPort,
+        sessions: SessionStorePort,
+        tokens: TokenCodecPort,
+        now: Callable[[], datetime],
+        new_id: Callable[[], str],
+        operator_emails: frozenset[str] = frozenset(),
+        lifetimes: SessionLifetimes = SessionLifetimes(),
+    ) -> None:
+        if not providers:
+            # 제공자가 없으면 로그인이 성립하지 않는다. 호출 시점에 "알 수 없는 제공자"로
+            # 나타나면 설정 누락인지 구현 누락인지 가릴 수 없으므로 조립 시점에 막는다.
+            raise ValueError("로그인에는 제공자 구현이 하나 이상 필요하다")
+        self._providers = {provider.provider: provider for provider in providers}
+        self._accounts = accounts
+        self._sessions = sessions
+        self._tokens = tokens
+        self._now = now
+        self._new_id = new_id
+        # 비교는 소문자로 한다 — 제공자가 주는 대문자 표기 때문에 운영자 지정이 빗나가지 않게.
+        self._operator_emails = frozenset(
+            email.strip().lower() for email in operator_emails if email.strip()
+        )
+        self._lifetimes = lifetimes
+
+    async def log_in(
+        self, provider: IdentityProvider, credential: str, *, client_label: str | None = None
+    ) -> IssuedTokens:
+        """제공자 증명을 검증해 계정을 열고 토큰을 발급한다."""
+        adapter = self._providers.get(provider)
+        if adapter is None:
+            raise UnknownProvider(f"{provider} 제공자 구현이 조립되지 않았다")
+
+        identity = await adapter.verify(credential)
+        account = await self._accounts.find_by_identity(identity)
+        if account is None:
+            account = await self._create_account(identity)
+
+        await self._accounts.record_login(account.account_id, at=self._now())
+        return await self._open_session(account.account_id, client_label=client_label)
+
+    async def refresh(self, refresh_token: str) -> IssuedTokens:
+        """Refresh 토큰으로 새 토큰 두 개를 발급한다.
+
+        쓰인 Refresh 토큰은 그 자리에서 쓸모가 없어진다 — 새 토큰을 발급하면서 세션 수명을
+        갱신하므로, 같은 토큰을 다시 내도 서명은 맞지만 그 사이 로그아웃되면 통과하지 못한다.
+        """
+        claims = self._tokens.verify(refresh_token)
+        if not await self._sessions.is_active(claims.account_id, claims.session_id):
+            # 세션이 끊긴 뒤의 갱신 — 서명은 맞지만 거부한다. 이것이 즉시 무효화의 실제 지점이다.
+            raise SessionNotActive("세션이 유효하지 않다 — 다시 로그인해야 한다")
+
+        now = self._now()
+        refresh_expires_at = now + self._lifetimes.refresh
+        await self._sessions.touch(
+            claims.account_id, claims.session_id, expires_at=refresh_expires_at
+        )
+        return self._sign(claims.account_id, claims.session_id, now)
+
+    async def log_out(self, account_id: str, session_id: str) -> None:
+        """이 기기의 로그인만 끊는다."""
+        await self._sessions.revoke(account_id, session_id)
+
+    async def log_out_everywhere(self, account_id: str) -> int:
+        """모든 기기의 로그인을 끊고 끊은 수를 돌려준다."""
+        return await self._sessions.revoke_all(account_id)
+
+    async def _create_account(self, identity: ProviderIdentity) -> Account:
+        account = Account(
+            account_id=self._new_id(),
+            identity=identity,
+            role=self._initial_role(identity),
+            created_at=self._now(),
+        )
+        await self._accounts.create(account)
+        return account
+
+    def _initial_role(self, identity: ProviderIdentity) -> Role:
+        # 빈 값을 따로 막지 않는 이유: 생성자가 목록에서 빈 항목을 이미 걸러내므로, 이메일이
+        # 없는 계정의 빈 문자열은 어느 항목과도 맞지 않는다. 같은 일을 두 곳에서 막으면 한 곳을
+        # 지워도 테스트가 통과해 어느 쪽이 실제로 막고 있는지 알 수 없다.
+        email = (identity.email or "").strip().lower()
+        if email in self._operator_emails:
+            return Role.OPERATOR
+        return Role.USER
+
+    async def _open_session(self, account_id: str, *, client_label: str | None) -> IssuedTokens:
+        now = self._now()
+        session = Session(
+            session_id=self._new_id(),
+            account_id=account_id,
+            issued_at=now,
+            expires_at=now + self._lifetimes.refresh,
+            client_label=client_label,
+        )
+        await self._sessions.create(session)
+        return self._sign(account_id, session.session_id, now)
+
+    def _sign(self, account_id: str, session_id: str, now: datetime) -> IssuedTokens:
+        claims = TokenClaims(account_id=account_id, session_id=session_id)
+        access_expires_at = now + self._lifetimes.access
+        refresh_expires_at = now + self._lifetimes.refresh
+        return IssuedTokens(
+            access_token=self._tokens.sign(claims, expires_at=access_expires_at),
+            refresh_token=self._tokens.sign(claims, expires_at=refresh_expires_at),
+            access_expires_at=access_expires_at,
+            refresh_expires_at=refresh_expires_at,
+        )
