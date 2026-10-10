@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.4 · 최종 갱신: 2026-10-03
+> 버전: 2.5 · 최종 갱신: 2026-10-10
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -40,7 +40,7 @@ python -m ruff check .
 python -m ruff format --check .
 python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다
 python -m coverage report --include='src/*' --fail-under=88       # 폴더별로 따로 판정한다
-python -m coverage report --include='scripts/*' --fail-under=59   # scripts/는 하한이 낮다(docs/ci-cd.md)
+python -m coverage report --include='scripts/*' --fail-under=84   # scripts/는 하한이 낮다(docs/ci-cd.md)
 python -m mypy src/ scripts/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향
