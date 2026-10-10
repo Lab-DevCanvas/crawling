@@ -114,6 +114,8 @@ jobs:
 
       - name: 배포 (scripts/gcp_deploy.sh 재사용)
         if: steps.changed.outputs.deploy == 'true'
+        env:
+          AI_INDEX_EVENTS_ENABLED: "true"
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
 
       - name: 같은 커밋을 RAG API와 색인 워커에 배포

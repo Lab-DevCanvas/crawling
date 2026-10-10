@@ -96,13 +96,7 @@ ENV_TRANSFER="$(mktemp /tmp/taco-env.XXXXXX)"
 chmod 600 "$ENV_TRANSFER"
 trap 'rm -f "$ENV_TRANSFER"' EXIT
 
-while IFS= read -r key; do
-  case "$key" in
-    INFISICAL_*) continue ;;
-  esac
-  printf '%s=%s
-' "$key" "${!key-}" >> "$ENV_TRANSFER"
-done < <(grep -oE '^[A-Z][A-Z0-9_]*=' "$(dirname "$0")/../.env.example" | tr -d '=')
+bash "$(dirname "$0")/render_deploy_env.sh" "$(dirname "$0")/../.env.example" > "$ENV_TRANSFER"
 
 echo "[5-1/6] 컨테이너 환경변수 $(wc -l < "$ENV_TRANSFER")개 전달 (값은 출력하지 않는다)"
 gcloud compute scp --quiet "$ENV_TRANSFER" "$VM_NAME:/tmp/taco-deploy-$REVISION.env" --zone="$ZONE"
