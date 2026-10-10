@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.5 · 최종 갱신: 2026-10-07
+> 버전: 2.6 · 최종 갱신: 2026-10-09
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -34,6 +34,8 @@
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`operations-api.md`](./operations-api.md) | 운영 조회 API 두 개(`GET /dashboard/sources`, `GET /metrics/summary`) — 왜 필요한가와 각 필드의 계산 근거 |
 | [`schema-redesign-plan.md`](./schema-redesign-plan.md) | 데이터 스키마 개편 계획 — 기획 요구사항의 검증 결과(채택·교정·보류)와 단계별 작업 순서. 개편이 끝나면 삭제되는 한시 문서 |
+| [`rag-overview.md`](./rag-overview.md) | RAG 전체 문서 진입점과 누적 작업 기록 안내 |
+| [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |
