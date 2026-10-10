@@ -1,6 +1,6 @@
 # `src/core/` — 도메인 계층
 
-> 버전: 1.4 · 최종 갱신: 2026-10-07
+> 버전: 1.5 · 최종 갱신: 2026-10-10
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
@@ -9,7 +9,7 @@
 저장 기술(MongoDB)과 전달 방식(HTTP)을 **모르는** 순수 도메인 계층이다. 세 갈래로 나뉜다 —
 `types/persistence/`는 MongoDB 문서 구조를 그대로 명시하는 dataclass와 저장 기술과 무관한 문서 계약
 상수(스키마/처리 버전, 키워드 검색 대상 필드)를 갖는 **유일 진실**이고, `services/`는 성격이
-다른 두 갈래를 하위 패키지로 나눠 갖고(`collection/` — 수집 오케스트레이션과 공통 스키마 매핑,
+다른 두 갈래를 하위 패키지로 나눠 갖고(`collection/` — 수집 오케스트레이션과 규칙 정규화,
 `refinement/` — AI 데이터 정제 파이프라인), `ports/`는 교체 가능한 의존(저장·실행·AI 공급자)의 추상 인터페이스
 (`typing.Protocol`)를 갖는다. API 서버와 배치 스크립트가 이 폴더를 함께 쓴다.
 
@@ -39,6 +39,8 @@
 | 여러 AI 공급자를 엮는 구성 | 작업 Port를 똑같이 만족시키는 다른 구현 (예: `services/refinement/staged_extractor.py`) | 조립 지점에서 꽂는다 — 호출하는 도메인 모듈은 몇 단계인지 모른다 |
 | 새 정제 단계 | `services/refinement/<단계>.py` | `services/refinement/refinement_runner.py`에 연결 + [`docs/data-refinement.md`](../../docs/data-refinement.md) 갱신 |
 | 새 소스의 공통 스키마 매핑 | `services/collection/schema_mapping.py`에 `_<site>()` 추가 | `SOURCE_NORMALIZERS`에 등록 |
+| 새 소스의 canonical 변환 | `services/collection/canonical_mapping.py`에 `_<site>()` 추가 | `CANONICAL_MAPPERS`에 등록 + `canonical_coverage.py`의 `COVERAGE`에 그 출처가 채우는 필드 경로와 행 설명을 적는다(둘이 어긋나면 테스트가 실패한다) |
+| canonical 구조에 필드 추가 | `types/opportunity/models.py` | 저장 자리 외에, 어느 출처가 그것을 채우는지 또는 **왜 아무도 못 채우는지**를 `canonical_coverage.py`에 적는다 — 둘 다 없으면 테스트가 실패한다 |
 | `common_activities`에 필드 하나 추가 | `types/persistence/common_activity.py`의 `CommonActivity` | 절차 전체(복원 등록·응답 노출·채우는 시점·버전 상수·코드젠)는 [`docs/mongodb-schema.md`](../../docs/mongodb-schema.md) "`common_activities`에 필드를 하나 추가하는 절차"가 소유한다 — 그대로 따른다 |
 
 새 순수 함수에는 분기당 최소 1개의 단위 테스트를 `tests/unit/`에 함께 둔다.
