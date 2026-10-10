@@ -43,9 +43,11 @@ jobs:
         run: coverage report --include='src/*' --fail-under=88
 
       # scripts/는 아직 src/보다 낮다. 지금 실측을 방어선으로 고정해 더 내려가는 것만 막고,
-      # 테스트를 더할 때마다 이 숫자를 함께 올린다.
+      # 테스트를 더할 때마다 이 숫자를 함께 올린다. 측정 대상은 "판정·실행 로직"이다 —
+      # 검사기 CLI 껍데기는 제외되고(pyproject.toml의 `omit`), 그 계약은 커버리지가 아니라
+      # tests/unit/test_checker_cli_contract.py가 지킨다.
       - name: 커버리지 하한 — scripts/
-        run: coverage report --include='scripts/*' --fail-under=59
+        run: coverage report --include='scripts/*' --fail-under=84
 
       - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
         run: mypy src/ scripts/
