@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.0 · 최종 갱신: 2026-10-03
+> 버전: 2.1 · 최종 갱신: 2026-10-10
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -157,3 +157,12 @@ Infisical의 각 환경에 다 있는지 본다. 판정 기준과 "비어 있는
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).
+
+## 배포 시 선택 설정 전달
+
+`scripts/render_deploy_env.sh`는 템플릿의 필수 키와 실행 환경에 명시적으로 주입된 주석 형태의
+선택 키를 렌더링한다. 지정되지 않은 선택 키는 생략해 Settings 기본값을 유지하고, 명시된
+false·빈 문자열은 보존한다. 템플릿 밖의 키와 Infisical 부트스트랩 자격증명은 전달하지 않는다.
+비밀값을 출력하는 렌더러의 stdout은 권한 600 임시 파일로만 리다이렉트한다.
+운영 배포 워크플로는 비밀값이 아닌 정책 설정 `AI_INDEX_EVENTS_ENABLED=true`를 명시해
+수집 변경 이벤트를 유지한다. 일반 조회 API의 AI 검색 활성화와는 별개의 설정이다.
