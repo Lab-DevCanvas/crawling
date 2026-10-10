@@ -29,6 +29,7 @@ repository는 `src/api/`가 아니라 여기에 있다. `db.py`는 `MongoClient`
 | 무엇을 | 어디에 | 함께 해야 할 것 |
 |---|---|---|
 | 새 테이블 | `postgres/opportunity_tables.py` | 마이그레이션 리비전 생성(아래) + `tests/unit/test_postgres_schema.py`가 요구하는 대조 통과 |
+| 계정 계층의 새 테이블 | `postgres/account_tables.py` | 같은 절차. **메타데이터가 따로다** — 기존 검사 둘이 개편 메타데이터 전체를 돌며 개편 리비전·canonical 구조와 대조하므로, 같은 메타데이터에 얹으면 그 검사들이 계정 테이블을 개편 대상으로 오해한다. 새 메타데이터를 만들면 `migrations/env.py`의 목록에 더해야 한다(빠뜨리면 `alembic check`가 실제 차이가 아닌 것을 차이로 보고한다) |
 | 기존 테이블에 칼럼 | 같은 파일 | 도메인 구조(`src/core/types/opportunity/models.py`)에도 대응 필드가 있어야 한다 — `tests/unit/test_opportunity_storage_contract.py`가 양방향으로 막는다 |
 | 어휘(ENUM)에 값 | `src/core/types/opportunity/enums.py` | **마이그레이션에 `ALTER TYPE ... ADD VALUE` 리비전을 따로 만든다.** 자동 생성은 이 변화를 잡지 못한다 |
 
@@ -57,6 +58,7 @@ python -m alembic upgrade head
 |---|---|---|
 | 새 컬렉션 접근 | `repositories/<domain>_repository.py` | `src/core/ports/<domain>_repository.py`에 Protocol, `__init__`에서 인덱스 보장 |
 | 커진 repository의 책임 분리 | `repositories/<domain>_<책임>.py` | 진입점 repository가 위임만 한다(공개 계약 불변) |
+| 계정·인증 어댑터 | `auth/<무엇>.py` | `src/core/ports/`의 계정 Port 충족. 토큰 서명·세션 저장·제공자 검증이 각각 따로 있다. 정책(수명·역할 판정·프로필 규칙)은 여기 두지 않는다 — `src/core/services/account/`가 갖는다 |
 | 배치가 쓰는 동작 어댑터 | `<동작>.py` (예: `crawl_storage.py`) | `src/core/ports/<동작>.py`의 Protocol 충족 |
 | 새 AI 공급자 어댑터 | `ai_<공급자>.py` | `src/core/ports/`의 능력 Port 충족. **벤더 SDK를 import하는 곳은 여기뿐이다.** 주소는 `ai_endpoints.py`로 조립하고 기본값은 `Settings`에서 받는다(구현에 기본값을 두면 설정을 갈아도 옛 주소를 쓰는 경로가 남는다). 키·모델도 받는다 — 여기서 설정을 직접 읽지 않는다. SDK 이름을 `scripts/checks/layer_imports.py`의 `AI_PROVIDER_SDKS`에 등록해야 도메인 쪽 금지가 실제로 걸린다 |
 | 프롬프트·인젝션 방어 변경 | 여기가 아니다 — `src/core/services/`의 도메인 서비스 | 공급자 구현에 두면 공급자를 더할 때마다 다시 구현해야 하고, 한 번 빠뜨리면 그 경로의 방어만 조용히 사라진다 |

@@ -15,6 +15,7 @@
 밖으로 새어 호출부가 트랜잭션을 조립하게 된다.
 """
 
+from datetime import datetime
 from typing import Protocol
 
 from src.core.types.account.models import (
@@ -36,8 +37,13 @@ class AccountRepositoryPort(Protocol):
 
     async def create(self, account: Account) -> None: ...
 
-    async def record_login(self, account_id: str, *, at: object) -> None:
-        """마지막 로그인 시각을 남긴다. 실패해도 로그인 자체를 막지 않아야 하는 기록이다."""
+    async def record_login(self, account_id: str, *, at: datetime) -> None:
+        """마지막 로그인 시각을 남긴다. 실패해도 로그인 자체를 막지 않아야 하는 기록이다.
+
+        타입을 `datetime`으로 좁혀 둔다 — 느슨하게 두면 구현이 그것을 더 좁힐 수 없다(Protocol의
+        인자 타입은 좁히는 방향으로 바꿀 수 없다). 그 결과 구현마다 런타임 검사를 따로 넣게 되고,
+        계약이 말해야 할 것을 구현이 말하게 된다.
+        """
         ...
 
     async def get_profile(self, account_id: str) -> UserProfile | None: ...

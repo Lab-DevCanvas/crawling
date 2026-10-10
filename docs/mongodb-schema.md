@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.4 · 최종 갱신: 2026-10-07
+> 버전: 2.5 · 최종 갱신: 2026-10-10
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -22,6 +22,7 @@
 | 컬렉션 | 유니크 인덱스 | 이유 |
 |---|---|---|
 | `common_activities` | `(source, source_native_id)` 복합 유니크 | 여러 소스가 같은 필드명을 쓸 수 있으므로 source로 먼저 구분해야 함 |
+| `auth_sessions` | 세션 식별자를 `_id`로 둔다 | 조회가 항상 식별자 단건이라 별도 유니크 인덱스가 필요하지 않다. 만료는 TTL 인덱스가 치운다 — TTL 감시는 분 단위로 돌아 즉시 지워지지 않으므로, 유효성 판정은 저장된 만료 시각과 현재 시각을 함께 본다 |
 | `raw_<source>` | `source_native_id` 단일 유니크 | 컬렉션 자체가 이미 source별로 나뉘어 있어 source를 또 묶을 필요 없음 |
 
 `source_native_id`는 **항상 문자열**로 저장한다 — 사이트마다 원본 ID가 숫자(`activity_id: 12345`)

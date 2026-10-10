@@ -38,5 +38,11 @@ mypy>=1.11
 # lint/format(ruff)과 커밋 전 훅(pre-commit)은 배포 이미지에 필요 없으므로 requirements-dev.txt에 있다.
 # 로컬 개발/CI는 `pip install -r requirements-dev.txt`를 쓴다(docs/ci-cd.md 참고).
 
+# 계정·인증 계층. 토큰 서명·검증과 외부 제공자 ID 토큰(RS256) 검증에 쓴다.
+# **전이 의존에 기대지 않고 명시한다** — 둘 다 지금은 google-auth가 끌고 와서 설치돼 있지만,
+# 그쪽 extra 구성이 바뀌면 아무 코드 변경 없이 사라진다. 우리가 직접 import하는 것은 우리가 적는다.
+pyjwt>=2.9
+cryptography>=42.0
+
 # 로컬 RAG 벡터 검색 및 선택적 Google Ranking API 인증
 google-auth[requests]>=2.0,<3
