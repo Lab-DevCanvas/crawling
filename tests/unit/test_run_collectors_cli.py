@@ -109,3 +109,22 @@ def test_run_all_returns_zero_when_all_succeeded(cli, monkeypatch):
 @pytest.mark.parametrize("argv", [["--nope"], ["a", "b"]])
 def test_bad_usage_returns_two(cli, argv):
     assert cli.main(argv) == 2
+
+
+def test_disabled_sources_are_listed_separately_from_failures(cli, monkeypatch, capsys):
+    """끈 소스를 성공 목록에 섞으면 cron 로그만 보고는 "왜 안 돌았는지"를 알 수 없다."""
+    monkeypatch.setattr(
+        cli,
+        "run_all",
+        lambda storage: {
+            "results": {"saramin": {"raw_count": 1, "common_count": 1}},
+            "failures": {},
+            "skipped": ["bokjiro", "applyhome"],
+        },
+    )
+
+    assert cli.main([]) == 0
+    out = capsys.readouterr().out
+
+    assert "건너뛴 소스: bokjiro, applyhome" in out
+    assert "전체 소스 성공(비활성화된 소스 제외)" in out
