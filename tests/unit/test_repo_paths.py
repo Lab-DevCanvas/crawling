@@ -198,3 +198,14 @@ def test_stale_per_file_ignore_path_is_flagged(tmp_path):
 
     assert len(violations) == 1, violations
     assert "src/core/gone/runner.py" in violations[0]
+
+
+def test_external_url_path_is_not_local_but_adjacent_local_path_is_checked(tmp_path):
+    doc = tmp_path / "doc.md"
+    doc.write_text(
+        "[공식 문서](https://example.org/billing/docs/how-to/budgets) docs/does-not-exist.md",
+        encoding="utf-8",
+    )
+    violations = check_file(REPO_ROOT, doc)
+    assert len(violations) == 1
+    assert "docs/does-not-exist.md" in violations[0]

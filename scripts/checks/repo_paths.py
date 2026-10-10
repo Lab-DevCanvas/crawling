@@ -208,6 +208,8 @@ def _candidates(
     for lineno, line in enumerate(text.splitlines(), start=1):
         if r"\." in line:  # 정규식 패턴 줄 — 경로 문자열로 성립하지 않는다
             continue
+        # 외부 HTTP URL 안의 경로는 저장소 경로가 아니다. 같은 줄의 로컬 인용은 유지한다.
+        line = re.sub(r"https?://[^\s<>\"\x27)]+", "", line)
         for match in bare_path.finditer(line):
             found.append((lineno, match.group(0), "bare"))
         for match in RELATIVE_LINK.finditer(line):
