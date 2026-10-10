@@ -76,6 +76,32 @@ def _delegate_names(module) -> list[str]:
     return names
 
 
+#: 위반 값을 출력에 **그대로** 싣는 검사기 — 그것만 "내용이 stderr에 있는지"를 볼 수 있다.
+#:
+#: 기본값을 "본다"로 두는 이유: 검사기를 새로 만들면 여기 적지 않아도 검사 대상에 들어오고,
+#: 출력 모양이 다르면 그 자리에서 실패해 사람이 판단하게 된다. 반대로 두면 빠뜨린 검사기가
+#: 조용히 검사 밖에 남는다.
+_VIOLATION_NOT_PRINTED_VERBATIM = frozenset({"check_env_readiness.py"})
+_VIOLATION_IS_PRINTED = frozenset(SHELLS) - _VIOLATION_NOT_PRINTED_VERBATIM
+
+
+def _violation_marker(name: str) -> str | None:
+    """그 검사기의 위반 값 안에서 출력에 그대로 실리는 문자열.
+
+    출력 모양이 검사기마다 달라 한 문자열로 못 정하는 경우가 있어, 찾을 수 없으면 `None`을
+    돌려주고 그 검사기는 이 검사를 건너뛴다 — 틀린 문자열로 비교하면 통과도 실패도 뜻이 없다.
+    """
+    # 준비 상태 보고는 꺼진 기능의 **개수**만 stderr에 찍고 이름은 찍지 않는다 — 이름은 위쪽
+    # 목록에 이미 있다. 값과 출력이 1:1이 아니므로 이 검사의 대상이 아니다.
+    if name not in _VIOLATION_IS_PRINTED:
+        return None
+    violating = RETURNS.get(name, DEFAULT_RETURNS)[1]
+    items = violating[1] if isinstance(violating, tuple) else violating
+    if isinstance(items, list) and items and isinstance(items[0], str):
+        return items[0]
+    return None
+
+
 def _run(name: str, monkeypatch: pytest.MonkeyPatch, *, violating: bool) -> int:
     module = _load(name)
     value = RETURNS.get(name, DEFAULT_RETURNS)[1 if violating else 0]
@@ -119,3 +145,10 @@ def test_violation_exits_one_and_writes_to_stderr(name: str, monkeypatch, capsys
     assert code == 1, name
     # stdout에만 찍으면 CI 로그에서 정상 출력에 묻힌다.
     assert captured.err.strip(), name
+    # "stderr에 뭐라도 있다"로는 **일부만 새는 것**을 못 잡는다 — 머리글만 stderr로 가고 위반
+    # 내용은 stdout으로 가면 위 검사를 통과한다. 실제로 그 상태를 만들어 봤더니 통과했다.
+    # 그래서 위반 내용 자체가 stderr에 있고 stdout에는 없는지를 본다.
+    marker = _violation_marker(name)
+    if marker is not None:
+        assert marker in captured.err, f"{name}: 위반 내용이 stderr에 없다"
+        assert marker not in captured.out, f"{name}: 위반 내용이 stdout으로 샜다"
