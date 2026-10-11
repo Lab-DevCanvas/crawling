@@ -925,3 +925,35 @@ def test_reader_enriches_fields_with_raw_evidence_and_preserves_ledger_version()
     assert "host: 기관" in item.evidence[-1].original_quote
     assert "eligibility_description" in item.evidence[0].original_quote
     assert "organization" not in original
+
+
+def test_topic_keywords_do_not_mix_broad_opportunity_types():
+    intent = SearchIntent("IT 취업 준비 공모전 정책", ["IT", "공모전", "정책", "취업"])
+    resolved = resolve_intent(intent, SearchCommand(intent.semantic_query), TODAY)
+    assert resolved.keywords == ["IT"]
+    assert resolved.semantic_query == intent.semantic_query
+    assert resolved.filters.category is None
+    assert intent.keywords == ["IT", "공모전", "정책", "취업"]
+
+
+def test_broad_career_query_keeps_its_only_keyword():
+    intent = SearchIntent("취업 지원", ["취업"])
+    assert resolve_intent(intent, SearchCommand("취업 지원"), TODAY).keywords == ["취업"]
+
+
+def test_valid_candidate_below_first_thirty_survives_expiry_filter():
+    backend = Backend()
+    backend.candidates = [candidate(f"{i:02}") for i in range(40)]
+    for item in backend.candidates[:35]:
+        item.document["period_end"] = "2020-01-01"
+    result = asyncio.run(service(backend).search(SearchCommand("IT 공모전 찾아줘")))
+    assert result.status == "ok"
+    assert [card.detail_id for card in result.results] == [f"{i:02}" for i in range(35, 40)]
+
+
+def test_candidate_stage_log_has_counts_without_question(caplog):
+    backend = Backend()
+    with caplog.at_level("INFO", logger="taco_infocroll.api"):
+        asyncio.run(service(backend).search(SearchCommand("private user question")))
+    assert "retrieved=2 fresh=2 matched=2 relevant=2" in caplog.text
+    assert "private user question" not in caplog.text

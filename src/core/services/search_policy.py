@@ -68,6 +68,14 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
     """모델 조건의 허용 범위와 UI 조건 충돌 검사. 상대 날짜는 서버에서 계산한다."""
     intent = copy.deepcopy(intent)
     intent.keywords = [k.strip()[:80] for k in intent.keywords[:6] if k.strip()]
+    # 넓은 유형 단어의 독립 OR 검색이 명시된 전문 분야 후보를 밀어내지 않게 한다.
+    topic_keywords = [
+        k
+        for k in intent.keywords
+        if k not in {"공모전", "정책", "취업", "채용", "추천", "공고", "지원"}
+    ]
+    if topic_keywords:
+        intent.keywords = topic_keywords
     intent.semantic_query = intent.semantic_query[:2000]
     for key, value in asdict(command.filters).items():
         if value is None or value is False:
