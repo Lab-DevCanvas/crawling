@@ -37,9 +37,10 @@ systemctl reload nginx
 sed "s/__RAG_IP__/$RAG_IP/g" "$DEPLOY_FILES/api.conf.template" > /etc/nginx/conf.d/rag-api.conf
 nginx -t
 systemctl reload nginx
-install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
-printf '%s\n' '#!/bin/sh' 'nginx -t && systemctl reload nginx' > /etc/letsencrypt/renewal-hooks/deploy/rag-nginx
-chmod 755 /etc/letsencrypt/renewal-hooks/deploy/rag-nginx
+RENEW_HOOK_DIR=/etc/letsencrypt/renewal-hooks/deploy
+install -d -m 755 "$RENEW_HOOK_DIR"
+printf '%s\n' '#!/bin/sh' 'nginx -t && systemctl reload nginx' > "$RENEW_HOOK_DIR/rag-nginx"
+chmod 755 "$RENEW_HOOK_DIR/rag-nginx"
 install -m 644 "$DEPLOY_FILES/rag-cert-renew.service" /etc/systemd/system/
 install -m 644 "$DEPLOY_FILES/rag-cert-renew.timer" /etc/systemd/system/
 systemctl daemon-reload

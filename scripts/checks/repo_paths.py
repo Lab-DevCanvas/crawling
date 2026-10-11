@@ -126,6 +126,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "tests",
     "docs",
     "cron",
+    "deploy",
     "migrations",
     "alembic.ini",
     ".github",
@@ -145,7 +146,22 @@ DEFAULT_ROOTS: tuple[str, ...] = (
 )
 
 TEXT_SUFFIXES: frozenset[str] = frozenset(
-    {".py", ".md", ".yml", ".yaml", ".toml", ".sh", ".txt", ".ts", ".mjs", ".json"}
+    {
+        ".py",
+        ".md",
+        ".yml",
+        ".yaml",
+        ".toml",
+        ".sh",
+        ".txt",
+        ".ts",
+        ".mjs",
+        ".json",
+        ".conf",
+        ".template",
+        ".service",
+        ".timer",
+    }
 )
 
 # 루트에서 못 찾은 경로를 한 번 더 찾아보는 하위 프로젝트(모듈 docstring의 `sdk/` 설명 참고).
