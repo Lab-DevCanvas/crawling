@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.18 · 최종 갱신: 2026-10-10
+> 버전: 1.19 · 최종 갱신: 2026-10-11
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -157,7 +157,7 @@ API URL을 콘솔에 출력한다.
 | 사양 | `e2-medium`, RAM 4GB, 표준 영구 디스크 20GB, Ubuntu 24.04 |
 | Compose 프로젝트 | `taco-rag-pilot` |
 | 구성 | 격리 MongoDB + pgvector + API, 수동 색인 배치 |
-| API 접근 | VM의 loopback 8001, SSH 터널로만 테스트 |
+| API 접근 | loopback 8001; 외부 검색은 고정 IP HTTPS + 서버 토큰 |
 | 동작 상태 | 운영 공고 4,791건·벡터 5,483개 색인 완료, 운영 읽기 원장으로 API 전환 |
 
 4GB 사양은 기존 1GB 서버의 API·수집과 메모리를 경쟁하지 않고 DB·API·배치를 시험하기 위한
@@ -185,7 +185,7 @@ sudo docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p tac
 gcloud compute ssh taco-rag-pilot-vm --project=taco-infocrawling --zone=us-central1-a -- -N -L 18001:127.0.0.1:8001
 ```
 
-프론트 서버의 `CRAWLING_API_URL`을 터널 주소로 지정하면 서버 파일럿을 테스트할 수 있다.
+로컬 프론트 서버의 `RAG_API_URL`을 터널 주소로 지정하면 서버 파일럿을 테스트할 수 있다.
 생성 요청에 실제 인용 ID·필수 인용·응답 길이 제약을 반영한 이미지가 배포되어 있다.
 실제 공고 표본으로 GCP 추천·비교·지원 계획 3턴 검증을 통과했다. 추천 카드 3개·비교 3개·계획
 6단계를 반환했고 인용 ID와 공고별 인용 소유 관계를 확인했다. 이는 특정 시나리오의 기능 검증이며
@@ -295,3 +295,35 @@ RAG 스크립트는 기존 VM·서버 설정 파일이 준비된 환경을 대�
 [설정 관리](./secrets-and-config.md#배포-시-선택-설정-전달)를 따른다.
 Vercel 같은 외부 클라이언트 서버는 로컬 SSH 터널에 연결할 수 없다. 외부 접근을 제공하려면
 인증된 HTTPS 경로가 필요하며, 일반 API의 기능 플래그를 켜는 것으로 RAG 연결을 대신하지 않는다.
+
+
+### RAG 고정 IP HTTPS
+
+RAG VM의 기존 외부 IP `136.64.15.200`을 `taco-rag-static-ip` 예약 주소로 고정했다.
+`https://136.64.15.200/ai/search`는 nginx가 서버 간 Bearer 인증 후 loopback API로 전달한다.
+도메인 없이 Let's Encrypt IP 인증서를 사용한다. 사용자 로그인 인증과는 별개다.
+방화벽 `taco-rag-https`는 같은 태그가 붙은 VM에 TCP 80·443만 허용한다. 80은 ACME 검증
+경로만 제공한다. 443은 인증된 POST 검색만 제공하고 docs·운영 경로는 404다. DB와 API의
+컨테이너 포트를 추가 공개하지 않는다. 인증 토큰과 요청 본문은 nginx 접근 로그에 남기지 않는다.
+
+초기 구성 또는 프록시 구성 변경은 저장소를 VM에 전달한 다음 실행한다. 일반 이미지 배포는
+호스트의 nginx·인증서 설정을 유지한다. 프록시 설정 변경은 아래 명령으로 별도 적용해야 한다.
+
+```bash
+sudo bash scripts/setup_rag_https.sh 136.64.15.200
+sudo /opt/taco-certbot/bin/certbot renew --cert-name rag-ip --dry-run --run-deploy-hooks --no-random-sleep-on-renew
+sudo systemctl status rag-cert-renew.timer
+```
+
+구성 원본은 `deploy/rag-https/`에 있다. Certbot 5.8.0은 `/opt/taco-certbot`에 설치한다.
+6일 수명의 인증서는 `rag-cert-renew.timer`가 4시간 간격(최대 10분 지연)으로 갱신 여부를
+확인하고, 실제 갱신 후 nginx 설정 검사·reload를 수행한다. 실패는 systemd journal에서
+확인한다. 별도 외부 장애 알림은 아직 없다.
+
+서버 토큰은 `/etc/taco-rag/service-token`, 인증 매핑은 `/etc/taco-rag/auth-map.conf`에
+root 전용 600 권한으로 저장한다. 설치 재실행은 토큰을 유지한다. 토큰을 교체할 때는 서버 파일을
+교체하고 설치 명령을 다시 실행한 후 호출 측 비밀 환경변수도 갱신해야 한다.
+외부 프론트 서버의 `RAG_API_URL`에는 HTTPS 기본 주소를, `RAG_API_TOKEN`에는 이 토큰을
+설정하고 재배포한다. 토큰은 브라우저 환경변수에 넣지 않는다. 기존 공고 API 설정은 별도로 유지한다.
+nginx는 전체 인증 요청에 분당 10건·순간 여유 2건을 적용한다. 앱의 자체 요청 제한도 적용되며,
+사용자별 인증·분산 비용 한도는 [현재 제약](./limitations.md)을 따른다.

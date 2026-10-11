@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.23 · 최종 갱신: 2026-10-10
+> 버전: 1.24 · 최종 갱신: 2026-10-11
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -175,6 +175,7 @@
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
+├── deploy/rag-https/              # nginx IP HTTPS·인증·인증서 갱신 서비스 설정
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
 │   ├── index_ai_search.py           # 표본 벡터 색인 배치
@@ -291,3 +292,6 @@ AI 검색의 타입·Port·정책·어댑터 구조는 [ai-search.md](./ai-searc
 검색 필드 정제 파일럿은 `scripts/preview_search_facts.py`가 조립하며,
 `src/core/types/search_facts.py`가 제안 계약을, `src/core/services/search_fact_validation.py`가
 인용·금액 범위 검증을 소유한다. [정제 문서](./data-refinement.md)를 따른다.
+
+RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호스트 설정 원본은
+`deploy/rag-https/`에 둔다. 실행·인증서 운영은 [배포 문서](./deployment-gcp.md#rag-고정-ip-https)를 따른다.
