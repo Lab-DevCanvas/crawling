@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew short-lived RAG IP TLS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/taco-certbot/bin/certbot renew --cert-name rag-ip --quiet
+TimeoutStartSec=900
