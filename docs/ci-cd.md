@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.9 · 최종 갱신: 2026-10-10
+> 버전: 3.10 · 최종 갱신: 2026-10-11
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -234,7 +234,7 @@ python scripts/check_env_access.py                           # 환경변수 직�
 `DEFAULT_ROOTS`가 소유하고, 전체를 관통하는 경계는 다음과 같다.
 
 대상은 이 저장소가 만드는 것 — 코드(`src/`·`scripts/`·`sdk/`·`tests/`), 그것을 설명하는 문서
-(`docs/`·`logs/`·루트 `README.md`·`AGENTS.md`·`cron/`), 그 둘을 돌리는 설정(`.github/`과
+(`docs/`·`logs/`·루트 `README.md`·`AGENTS.md`·`cron/`), 그 둘을 돌리는 설정(`deploy/`·`.github/`과
 `Dockerfile`·`pyproject.toml`·`.env.example`·`.gitignore`·`.dockerignore` 같은 루트 설정 파일)이다.
 무시 규칙 파일(`.gitignore`·`.dockerignore`)도 저장소 경로를 적으므로 같이 본다 — 폴더를 옮기면
 그 규칙이 조용히 낡아 커밋하지 말아야 할 것이 커밋되기 때문이다.
