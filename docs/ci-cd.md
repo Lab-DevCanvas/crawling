@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.11 · 최종 갱신: 2026-10-12
+> 버전: 3.12 · 최종 갱신: 2026-10-12
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -32,6 +32,8 @@
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다) |
+| 토큰 추출 단일 지점 | `python scripts/check_token_transport.py` | `src/api/` 안에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 **지금 토큰을 어떻게 꺼내는가**를 보지 못한다 — 추출이 흩어진 상태는 TLS가 생겨 쿠키로 옮기려 할 때 비로소 드러나고, 그때 한 곳을 빠뜨리면 그 경로만 옛 방식으로 남는다 |
+| 프로필 최소수집 | `python scripts/check_profile_minimization.py` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)의 이름이 계정 계열 **선언**에 들어온 것. 입력 거절은 들어온 이름을 보는 것이고 애초에 그런 자리를 만드는 것은 막지 못한다 — 자리가 생기면 값을 넣는 경로도 곧 생긴다. 금지 이름 목록은 도메인이 소유하고 검사기는 그것을 읽는다 |
 | 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
 | 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
 | 워크플로의 비밀값 직접 사용 | `python scripts/check_workflow_secrets.py` | 워크플로가 `secrets.<이름>`으로 비밀값을 직접 꺼내 쓰는 것. 그러면 같은 값이 두 곳에 살고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다. 허용되는 것은 비밀값 저장소 접속용 부트스트랩과 배포 수단 자격증명뿐이다 |
@@ -217,6 +219,8 @@ python scripts/check_external_refs.py                        # 저장소 밖 참
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
+python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
+python scripts/check_profile_minimization.py                 # 프로필 최소수집
 ```
 
 모든 도구 설정은 [`pyproject.toml`](../pyproject.toml) 한 파일에 있다(`[tool.ruff]`,
@@ -235,6 +239,8 @@ python scripts/check_env_access.py                           # 환경변수 직�
 | 문서 헤더·이력 로그 서식 | `scripts/check_doc_format.py` | 현재 상태 문서가 버전·갱신일과 역할/범위 두 줄로 시작하는지, 이력 로그가 대응 문서 인용 블록으로 시작하고 항목 제목 서식과 날짜 역순을 지키는지. 규칙 본문은 `docs/README.md`가 소유하고 이 검사기는 그것을 기계가 확인할 수 있는 형태로만 옮긴다. 자동 생성 문서와 작업 서사 로그는 대상이 아니며 그 판정 근거는 `scripts/checks/doc_format.py`에 있다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크, 최상위 폴더를 뗀 표기)가 실재하는지. 뗀 표기는 "끝이 같은 파일이 저장소에 있는가"로 본다. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`). `src/` 아래에 규칙도 없고 비대상 등록(`UNRULED_FILES`)도 없는 파일이 있으면 그것도 위반이다 — 새 폴더가 조용히 검사 밖에 놓이지 않는다 |
+| 토큰 추출 단일 지점 | `scripts/check_token_transport.py` | `src/api/` 안에서 `request.headers`를 읽거나 `Authorization` 헤더 이름을 쓰는 것. 응답 헤더에 값을 **싣는** 것은 대상이 아니고(상관관계 ID가 그렇게 들어간다), `src/infra/`도 아니다(거기서 그 헤더는 외부 공급자에게 보내는 것이라 방향이 반대다). docstring 언급은 위반이 아니다 — 설계 근거를 적을 자리가 사라지면 안 된다. 제외되는 한 자리와 그 이유의 단일 출처는 `scripts/checks/token_transport.py` |
+| 프로필 최소수집 | `scripts/check_profile_minimization.py` | 계정 어휘·요청 모델·관계형 테이블 선언에 금지 이름이 들어온 것(부분 일치로 본다 — 완전 일치로만 보면 이름을 조금 바꿔 빠져나간다). 금지 목록을 읽지 못하면 **통과시키지 않고 실패한다** — 조용히 통과하면 이름이 바뀐 순간 아무것도 검사하지 않는 상태로 영원히 초록불이 된다. 마이그레이션은 훑지 않는다: 그것은 테이블 선언에서 생성되고 두 쪽의 일치를 관계형 스키마 검증이 확인한다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과

@@ -1,6 +1,6 @@
 # `src/api/` — FastAPI 서버 계층
 
-> 버전: 1.4 · 최종 갱신: 2026-10-10
+> 버전: 1.5 · 최종 갱신: 2026-10-12
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md), 레이어별 책임의 상세 정의는
 > [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 갖는다.
@@ -24,7 +24,7 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 |---|---|---|
 | 로그인한 사람만 쓰게 한다 | 경로에 `Depends(require_caller)` | 기능 스위치와 **무관하게** 항상 막힌다 |
 | 운영자만 쓰게 한다 | 라우터 전체면 `main.py`, 일부 메서드면 그 라우터의 `OPERATOR_ONLY` | 스위치가 꺼져 있으면 통과한다(지금의 의도된 상태) |
-| 토큰을 꺼낸다 | **직접 꺼내지 않는다** | `auth/transport.py` 하나만 헤더를 본다 |
+| 토큰을 꺼낸다 | **직접 꺼내지 않는다** | `auth/transport.py` 하나만 헤더를 본다 — 검사기가 강제한다 |
 | 새 엔드포인트를 더한다 | 위 둘 중 하나로 분류한다 | 분류하지 않으면 `tests/unit/test_operator_switch.py`가 실패한다 |
 
 **새 엔드포인트를 분류하지 않으면 스위치를 켜도 보호되지 않는다.** 그 사실은 누가 그 경로를
@@ -70,6 +70,8 @@ API)을 추가할 때" 표를, 이미 있는 라우터에 경로 하나를 덧�
 - `python scripts/check_layer_imports.py` — `src/api/` **전 계층**(`routers/`·`services/`·`presenters/`·`schemas/`·`responses/`·`params/`·`errors/`·`middleware/`·`logging_setup.py`)의 금지 import. 대상이 아닌 것은 `main.py`와 `deps.py` 둘뿐이다 — 각각 앱 조립 지점과 의존성 배선 지점이라 구체 구현을 알아야 하고, 그래서 "무엇을 모르는가"로 규정할 대상이 없다(그 이유는 검사기 자신이 적고 있다). `src/` 아래에 규칙도 비대상 등록도 없는 `.py`가 생기면 그 자체가 위반으로 보고되므로, 새 폴더를 만들었다면 그 폴더의 규칙을 정하기 전까지 이 검사가 실패한다.
 - `tests/unit/test_openapi_spec.py` — 코드와 `openapi.json`의 드리프트.
 - `tests/unit/test_operator_switch.py` — 모든 엔드포인트가 운영자용·로그인 필요·공개 중 하나로 분류돼 있는지(양방향)와 스위치의 켬/끔 동작.
+- `python scripts/check_token_transport.py` — 이 폴더에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 "지금 토큰을 어떻게 꺼내는가"를 보지 못한다.
+- `python scripts/check_profile_minimization.py` — 요청 모델에 받지 않기로 한 값의 자리가 생기는 것(도메인 타입·관계형 테이블과 함께 본다).
 - pre-commit `openapi-drift` / `api-docs-drift` 훅이 `src/api/` 변경 시 자동으로 돈다.
 
 ## 관련 문서

@@ -78,6 +78,12 @@ jobs:
       - name: 환경변수 직접 읽기 검사 (설정은 Settings 단일 진입점으로만 읽는지)
         run: python scripts/check_env_access.py
 
+      - name: 토큰 추출 단일 지점 검사 (요청 헤더를 아는 자리가 하나인지)
+        run: python scripts/check_token_transport.py
+
+      - name: 프로필 최소수집 검사 (받지 않기로 한 값이 어느 계층에도 자리를 얻지 않는지)
+        run: python scripts/check_profile_minimization.py
+
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 

@@ -41,6 +41,22 @@ repos:
         pass_filenames: false
         # 규칙 대상 범위(`src/`)는 scripts/checks/layer_imports.py의 RULED_ROOT가 소유한다 —
         # 여기에 다시 적지 않는다.
+      - id: token-transport
+        name: 토큰 추출 단일 지점 검사 (요청 헤더를 아는 자리가 하나인지)
+        entry: python scripts/check_token_transport.py
+        language: system
+        pass_filenames: false
+        # 검사 범위는 scripts/checks/token_transport.py의 DEFAULT_ROOTS가 소유한다.
+        files: ^src/api/
+
+      - id: profile-minimization
+        name: 프로필 최소수집 검사 (받지 않기로 한 값이 어느 계층에도 자리를 얻지 않는지)
+        entry: python scripts/check_profile_minimization.py
+        language: system
+        pass_filenames: false
+        # 금지 이름 목록이 사는 파일이 바뀌어도 돌아야 하므로 그 파일도 대상에 넣는다.
+        files: ^(src/core/types/account/|src/api/schemas/account\.py|src/infra/postgres/account_tables\.py|src/core/services/account/profile\.py)
+
       - id: external-refs
         name: 저장소 밖 참조 검사 (패턴 목록의 단일 출처는 scripts/checks/external_refs.py)
         entry: python scripts/check_external_refs.py

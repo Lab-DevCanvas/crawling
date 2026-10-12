@@ -374,3 +374,97 @@ def test_only_the_asymmetric_algorithm_is_accepted():
     from src.infra.auth.oidc_identity import _ALLOWED_ALGORITHMS
 
     assert _ALLOWED_ALGORITHMS == ("RS256",)
+
+
+# ---------------------------------------------------------------------------
+# 제공자가 준 공개 키 문서가 망가진 경우
+# ---------------------------------------------------------------------------
+def _document_transport(document: Any) -> httpx.MockTransport:
+    """공개 키 문서를 그대로 돌려주는 전송 — 망가진 모양을 넣어 보기 위한 통로."""
+    return httpx.MockTransport(lambda request: httpx.Response(200, json=document))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {},
+        {"keys": "not-a-list"},
+        {"keys": None},
+        [],
+        "not-an-object",
+    ],
+    ids=["no-keys", "keys-is-string", "keys-is-null", "top-level-list", "top-level-string"],
+)
+def test_a_malformed_key_document_is_a_verification_failure(document: Any):
+    """모양이 다른 문서를 받으면 거부한다.
+
+    조용히 빈 목록으로 넘기면 **그 다음 검증이 "모르는 키"로 실패**하는데, 그러면 원인이 제공자
+    응답이 아니라 토큰인 것으로 읽힌다. 프록시나 로그인 월이 끼어 엉뚱한 본문을 주는 경우가
+    실제로 있다.
+    """
+    private, public = _key_pair("kid-1")
+    provider = _provider(_document_transport(document))
+
+    with pytest.raises(IdentityVerificationFailed):
+        asyncio.run(provider.verify(_token(private, kid=public["kid"])))
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["not-a-dict", 42, None, {"kty": "RSA"}, {"kid": ""}, {"kid": 123}],
+    ids=["string", "number", "null", "no-kid", "empty-kid", "non-string-kid"],
+)
+def test_an_entry_without_a_usable_identifier_is_skipped(entry: Any):
+    """쓸 수 없는 항목은 건너뛴다 — 하나 때문에 나머지 키를 못 쓰게 되면 안 된다.
+
+    여기서는 그 항목이 유일하므로 결과적으로 쓸 키가 없어 거부된다. 다른 항목이 함께 있을 때
+    나머지가 살아남는지는 아래 테스트가 본다.
+    """
+    private, public = _key_pair("kid-1")
+    provider = _provider(_document_transport({"keys": [entry]}))
+
+    with pytest.raises(IdentityVerificationFailed):
+        asyncio.run(provider.verify(_token(private, kid=public["kid"])))
+
+
+def test_a_skipped_entry_does_not_hide_the_usable_one():
+    """건너뛰기가 **나머지를 살려 두는지**를 본다 — 제공자가 키를 회전할 때 섞여 들어온다."""
+    private, public = _key_pair("kid-1")
+    provider = _provider(_document_transport({"keys": ["garbage", {"kid": ""}, public]}))
+
+    identity = asyncio.run(provider.verify(_token(private, kid=public["kid"])))
+
+    assert identity.subject == "provider-subject-1"
+
+
+def test_a_document_with_no_usable_key_is_a_verification_failure():
+    """항목은 있는데 하나도 못 읽은 경우 — "키를 받았다"고 보고 넘어가면 캐시가 빈 채로 굳는다."""
+    private, public = _key_pair("kid-1")
+    provider = _provider(_document_transport({"keys": [{"kid": "k", "kty": "RSA"}]}))
+
+    with pytest.raises(IdentityVerificationFailed):
+        asyncio.run(provider.verify(_token(private, kid=public["kid"])))
+
+
+def test_a_non_string_subject_is_refused():
+    """외부 식별자는 계정을 가리키는 값이다.
+
+    필수 클레임 검사는 `sub`가 **있는지**만 본다 — 숫자로 온 경우는 통과한다. 그것을 그대로
+    쓰면 계정 식별이 제공자의 직렬화 방식에 묶이고, 표기가 바뀌는 순간 같은 사람이 새 계정을 받는다.
+    """
+    private, public = _key_pair("kid-1")
+    provider = _provider(_jwks_transport(public))
+    token = jwt.encode(
+        {
+            "iss": _ISSUER,
+            "aud": _AUDIENCE,
+            "sub": 12345,
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        private,
+        algorithm="RS256",
+        headers={"kid": public["kid"]},
+    )
+
+    with pytest.raises(IdentityVerificationFailed):
+        asyncio.run(provider.verify(token))
