@@ -1,6 +1,6 @@
 # 계정·인증·인가 설계
 
-> 버전: 1.5 · 최종 갱신: 2026-10-12
+> 버전: 1.6 · 최종 갱신: 2026-10-12
 > 역할/범위: 계정이 어떻게 만들어지고, 요청이 어떻게 인증되고, 운영자 권한이 어디서 판정되며,
 > 프로필이 무엇을 담는지를 정의한다 — 이 저장소의 계정 계층에 대한 단일 진실 문서다. 레이어
 > 경계 자체의 원칙은 [`layer-responsibilities.md`](./layer-responsibilities.md)와
@@ -257,5 +257,5 @@ Port는 "이 토큰이 진짜인지 확인하고 외부 식별자와 이메일�
 | 2 | 도메인 서비스(정책) | 완료 — `src/core/services/account/` |
 | 3 | 구현(제공자·JWT·저장소) | 완료 — `src/infra/auth/`, `src/infra/postgres/account_*` |
 | 4 | API 표면과 인가 스위치 | 완료 — `src/api/auth/`, `src/api/routers/auth.py`·`accounts.py` |
-| 5 | FE SDK 인증 계층 | 예정 |
+| 5 | FE SDK 인증 계층 | 완료 — `sdk/src/auth.ts`, `auth-state.ts`, `client.ts` |
 | 6 | 검증·검사기 | 예정 |

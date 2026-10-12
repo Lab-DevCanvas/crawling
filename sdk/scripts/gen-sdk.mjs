@@ -29,12 +29,21 @@ const GENERATED_WARNING = `/**
  * 다시 만들려면: npm run codegen:endpoints
  */\n\n`;
 
-/** operationId -> { name, group } 명시적 매핑. 새 엔드포인트 추가 시 여기 등록 필수. */
+/**
+ * operationId -> { name, group } 명시적 매핑. 새 엔드포인트 추가 시 여기 등록 필수.
+ *
+ * `withoutAuth: true`는 "이 요청에는 토큰을 붙이지 않고 401에 갱신도 걸지 않는다"는 뜻이다.
+ * 토큰을 받기 **전에** 부르는 경로에만 붙인다 — 갱신 요청이 그 처리를 타면 401을 받았을 때
+ * 자기를 다시 부르고, 그 재귀는 콜스택이 아니라 네트워크에서 돈다. 로그인도 같은 이유다:
+ * 증명이 틀려 401이 났을 때 갱신을 시도하면 "로그인 실패"가 "세션 만료"로 둔갑한다.
+ *
+ * 로그아웃은 **붙이지 않는다** — 어느 세션을 끊을지 서버가 토큰으로 판단한다.
+ */
 const OPERATION_NAMES = {
   // 계정·인증 — 토큰 보관·갱신·재시도는 생성물이 아니라 손으로 쓰는 클라이언트 계층이 맡는다
   // (docs/accounts-and-auth.md). 여기서 만드는 것은 "그 엔드포인트를 부르는 함수"까지다.
-  log_in_auth__provider__login_post: { name: "logIn", group: "auth" },
-  refresh_tokens_auth_refresh_post: { name: "refreshTokens", group: "auth" },
+  log_in_auth__provider__login_post: { name: "logIn", group: "auth", withoutAuth: true },
+  refresh_tokens_auth_refresh_post: { name: "refreshTokens", group: "auth", withoutAuth: true },
   log_out_auth_logout_post: { name: "logOut", group: "auth" },
   log_out_everywhere_auth_logout_all_post: { name: "logOutEverywhere", group: "auth" },
   get_my_account_accounts_me_get: { name: "getMyAccount", group: "accounts" },
@@ -206,6 +215,7 @@ function genOperation(pathStr, method, op) {
     `path: ${urlExpr}`,
     queryObj ? `query: ${queryObj}` : null,
     requestBodyRef ? `body` : null,
+    mapping.withoutAuth ? `withoutAuth: true` : null,
   ]
     .filter(Boolean)
     .join(",\n    ");
@@ -296,11 +306,76 @@ try {
 }
 \`\`\`
 
+## 인증 — 로그인한 사용자로 호출하기
+
+**인증 계층을 켜지 않으면 지금까지와 똑같이 동작한다.** 공개 조회만 쓰는 앱은 아래를 읽지 않아도
+된다. 보호된 경로(\`/accounts/me\` 계열, 그리고 운영자 보호 스위치가 켜졌을 때의 운영 경로)를
+부르려면 켠다.
+
+\`\`\`ts
+import {
+  installAuth, restoreSession, signIn, signOut, isSignedIn, ApiUnauthenticatedError,
+} from "${PACKAGE_NAME}";
+
+// 1) 앱이 뜰 때 한 번. 갱신이 최종 실패하면 onSignedOut이 불린다.
+installAuth({ onSignedOut: () => location.assign("/login") });
+
+// 2) 새로고침 직후 지난 로그인을 되살린다. Access 토큰은 메모리에만 두므로 반드시 필요하다.
+await restoreSession();
+
+// 3) 제공자(Google/Apple)가 브라우저에 준 ID 토큰을 그대로 넘긴다.
+await signIn("google", googleIdToken);
+
+// 4) 이후 호출은 그냥 부른다 — 토큰 부착과 만료 갱신은 SDK가 한다.
+const profile = await getMyProfile();
+
+await signOut();
+\`\`\`
+
+### 토큰이 어디에 사는가
+
+| 토큰 | 어디 | 왜 |
+| --- | --- | --- |
+| Access | 메모리 | 짧게 살고 새로 받을 수 있다 — 디스크에 남기면 유출 면적만 는다 |
+| Refresh | \`localStorage\` | 탭을 닫았다 열어도 로그인이 유지되어야 한다 |
+
+쿠키를 쓰지 않는다. 이 API는 FE와 **다른 출처**이고 서버에 TLS가 없다 — 크로스사이트 쿠키는
+\`SameSite=None\`+\`Secure\`를 요구하고 \`Secure\`는 TLS를 요구하며, 시크릿 모드는 서드파티 쿠키를
+기본 차단한다.
+
+\`localStorage\`를 쓸 수 없는 환경(차단된 사이트 데이터, 서버 사이드 렌더링)에서는 **메모리로
+떨어진다** — 그 탭에서는 로그인이 동작하고 탭을 닫으면 사라진다. 예외는 새지 않는다.
+다른 곳에 두려면 \`installAuth({ storage })\`에 \`TokenStorage\`를 넘긴다.
+
+### 401을 받으면 무엇이 일어나는가
+
+갱신을 **한 번** 시도하고 원래 요청을 **한 번** 다시 보낸다. 그래도 401이면 \`ApiUnauthenticatedError\`가
+호출자에게 올라온다 — 갱신도 실패했다는 뜻이므로 재로그인으로 보내야 한다.
+
+- **쓰기 요청도 다시 보낸다.** 401은 서버가 요청을 거부한 것이므로 그 일은 일어나지 않았다
+  (네트워크 실패·5xx 재시도를 쓰기에서 금지한 이유가 여기에는 없다).
+- **동시에 401을 받은 요청들은 갱신을 공유한다.** 각자 갱신하면 Refresh 토큰이 여러 번 교체를
+  시도하고, 서버가 쓰인 토큰을 그 자리에서 무효로 만들기 때문에 뒤의 것들이 실패한다.
+- **403에는 갱신하지 않는다.** 토큰을 새로 받아도 역할은 그대로다(\`ApiForbiddenError\`).
+- **망 장애로 갱신이 실패하면 로그아웃시키지 않는다.** 토큰을 남겨 다음 시도에서 되살아나게
+  한다 — 잠깐의 장애가 로그인 상실이 되면 사용자는 그 이유를 알 수 없다.
+
+### 손으로 쓴 부분과 생성된 부분
+
+| 무엇 | 어디 | 고치는 법 |
+| --- | --- | --- |
+| 엔드포인트를 **부르는** 코드 | \`src/generated/endpoints/\` | 고치지 않는다 — openapi에서 다시 만들어진다 |
+| 토큰을 **언제** 받고 어디에 두는가 | \`src/auth.ts\`, \`src/auth-state.ts\` | 손으로 고친다 |
+| 요청에 토큰을 붙이고 401을 다루는 자리 | \`src/client.ts\` | 손으로 고친다 |
+
+openapi 문서에는 "401이면 갱신하고 다시 보낸다" 같은 **정책**이 없으므로 그 부분은 생성하지
+않는다. 생성기에 넣으면 openapi가 바뀔 때마다 정책이 함께 흔들린다.
+
 ## 에러 처리
 
 모든 non-2xx 응답은 타입 에러 클래스로 던져진다 — \`ApiBadRequestError\`(400),
-\`ApiNotFoundError\`(404), \`ApiConflictError\`(409), \`ApiValidationError\`(422),
-\`ApiServerError\`(5xx). 그 밖에 \`ApiNetworkError\`(응답을 아예 못 받음),
+\`ApiUnauthenticatedError\`(401), \`ApiForbiddenError\`(403), \`ApiNotFoundError\`(404),
+\`ApiConflictError\`(409), \`ApiValidationError\`(422), \`ApiServerError\`(5xx). 그 밖에 \`ApiNetworkError\`(응답을 아예 못 받음),
 \`ApiAbortError\`(취소·타임아웃), \`ApiRequestError\`(보내기 전에 실패했거나 응답이 약속된 모양이
 아님)가 있다. 전부 \`ApiError\`를 상속하므로 \`instanceof ApiError\`로 한 번에 걸러도 된다.
 각 함수의 TSDoc \`@throws\`가 어떤 상태코드에서 어떤 에러가 왜 나는지 설명한다.

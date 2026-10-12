@@ -21,8 +21,29 @@
  *
  * 호출자가 취소한 것과 망이 끊긴 것은 다른 사건이므로 섞지 않는다 — 취소는 `ApiAbortError`로
  * 던지고 재시도하지 않는다. 재시도하면 이미 취소된 요청을 백오프까지 기다리며 또 보낸다.
+ *
+ * ## 인증
+ *
+ * Access 토큰이 있으면 `Authorization` 헤더로 붙인다. 토큰이 없으면 아무것도 붙이지 않으므로
+ * **로그인하지 않은 호출은 지금까지와 똑같이 동작한다** — 인증을 들이면서 기존 FE 호출이
+ * 깨지지 않아야 하기 때문이다.
+ *
+ * 401을 받으면 **갱신을 한 번** 시도하고 원래 요청을 **한 번** 다시 보낸다. 갱신 수단이
+ * 등록되지 않았거나(인증 계층을 쓰지 않는 앱) 갱신이 실패하면 401을 그대로 던진다.
+ *
+ * ### 401 재시도는 쓰기 요청에도 한다
+ *
+ * 위 재시도 규칙(읽기만)과 다른 이유: 401은 서버가 요청을 **거부한** 것이므로 그 일은 일어나지
+ * 않았다. 네트워크 실패나 5xx는 "했는데 응답만 유실됐을 수 있다"라서 재시도가 같은 일을 두 번
+ * 시킬 수 있지만, 401에는 그 위험이 없다.
+ *
+ * ### 한 번만, 그리고 갱신 자체는 재시도하지 않는다
+ *
+ * 두 번 이상 시도하면 만료가 아닌 401(위조·세션 종료)에서 갱신→401→갱신이 끝없이 돈다. 갱신
+ * 요청 자체를 이 경로에 태우지 않는 이유도 같다 — 갱신이 401을 받으면 자기를 다시 부른다.
  */
 
+import { accessToken, refresher } from "./auth-state.js";
 import { getConfig } from "./config.js";
 import { ApiAbortError, ApiNetworkError, ApiRequestError, errorForStatus } from "./errors.js";
 
@@ -61,11 +82,31 @@ export function pathParam(name: string, value: string | number): string {
   return encodeURIComponent(text);
 }
 
+/**
+ * 이 요청에 붙일 인증 헤더. 토큰이 없거나 인증을 뺀 요청이면 아무것도 붙이지 않는다.
+ *
+ * 토큰이 없을 때 빈 헤더를 붙이지 않는 이유: `Authorization: Bearer `처럼 값이 빈 헤더를 보내면
+ * 서버는 **모양이 틀린 증명**으로 보고 401을 주는데, 로그인하지 않은 공개 조회는 그대로 성공해야
+ * 한다.
+ */
+function authHeader(options: RequestOptions): Record<string, string> {
+  if (options.withoutAuth) return {};
+  const token = accessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export interface RequestOptions {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
+  /**
+   * 이 요청에는 토큰을 붙이지 않고 401에 갱신도 걸지 않는다.
+   *
+   * 갱신·로그인 요청에 쓴다. 갱신 요청이 이 경로를 타면 401을 받았을 때 자기를 다시 부르고,
+   * 그 재귀는 콜스택이 아니라 네트워크에서 돈다 — 즉 무한히 외부 호출을 만든다.
+   */
+  withoutAuth?: boolean;
 }
 
 function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]): string {
@@ -168,6 +209,11 @@ export async function request<T>(options: RequestOptions): Promise<T> {
   const { fetchOptions, ...rest } = config;
   void rest;
 
+  // 401을 받고 갱신에 성공했을 때 **한 번만** 다시 보낸다. 이 깃발이 왜 필요한가: 갱신 직후에도
+  // 401이 오는 경우(위조된 토큰, 서버가 세션을 끊은 경우)가 있고, 그때 또 갱신하면 갱신→401→갱신이
+  // 끝없이 돈다 — 그 반복은 콜스택이 아니라 네트워크에서 돌아 외부 호출을 무한히 만든다.
+  let refreshed = false;
+
   let attempt = 0;
   for (;;) {
     const { signal, cancel } = resolveSignal(timeoutMs, fetchOptions?.signal);
@@ -180,6 +226,10 @@ export async function request<T>(options: RequestOptions): Promise<T> {
         method: options.method,
         headers: {
           ...(serializedBody !== undefined ? { "Content-Type": "application/json" } : {}),
+          // 토큰을 **매 시도마다 다시 읽는다.** 루프 밖에서 한 번 읽으면 갱신 후 재시도가 방금
+          // 버린 토큰을 그대로 들고 나가 또 401을 받는다.
+          ...authHeader(options),
+          // 호출자 헤더를 뒤에 둔다 — 같은 이름이면 호출자가 이긴다는 기존 약속을 지킨다.
           ...fetchOptions?.headers,
         },
         body: serializedBody,
@@ -206,6 +256,21 @@ export async function request<T>(options: RequestOptions): Promise<T> {
       await sleep(300 * 3 ** attempt);
       attempt += 1;
       continue;
+    }
+
+    // 401은 서버가 요청을 **거부한** 것이므로 그 일은 일어나지 않았다. 그래서 위 재시도 규칙
+    // (읽기만)과 달리 쓰기 요청도 다시 보낸다 — 같은 일을 두 번 시킬 위험이 없다.
+    if (response.status === 401 && !refreshed && !options.withoutAuth) {
+      const refresh = refresher();
+      if (refresh) {
+        // 바디를 읽어 버린다. 읽지 않고 버리면 일부 런타임에서 연결이 반환되지 않는다.
+        await parseErrorBody(response);
+        refreshed = true;
+        if (await refresh()) continue;
+        // 갱신이 실패했으면 아래로 내려가 401을 그대로 던진다 — 갱신 실패를 다른 에러로 바꾸면
+        // 호출자는 "무엇이 실패했는지"가 아니라 "마지막에 무엇이 터졌는지"만 보게 된다.
+        throw errorForStatus(401, options.path, null);
+      }
     }
 
     throw errorForStatus(response.status, options.path, await parseErrorBody(response));

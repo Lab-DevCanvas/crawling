@@ -72,6 +72,37 @@ export class ApiBadRequestError extends ApiError {
   }
 }
 
+/**
+ * 401 — 요청자가 누구인지 확인할 수 없음(토큰이 없거나 만료·위조됐거나 세션이 끊김).
+ *
+ * 403과 **가르는 이유**: 401은 "다시 로그인하면 될 수 있다"이고 403은 "다시 로그인해도 안
+ * 된다"다. 섞으면 클라이언트가 갱신을 무한히 시도한다.
+ *
+ * 인증 계층(`auth.ts`)을 켜 두면 이 에러가 **호출자에게 닿기 전에** 갱신 1회와 재시도가
+ * 일어난다. 그래도 받았다면 갱신도 실패했다는 뜻이므로 재로그인으로 보내야 한다.
+ *
+ * 서버는 왜 실패했는지(없음·만료·위조·세션 종료)를 가려 주지 않는다 — 가려 주면 무엇을 고치면
+ * 통과하는지 알려주는 것과 같다.
+ */
+export class ApiUnauthenticatedError extends ApiError {
+  constructor(path: string, body: unknown) {
+    super(401, path, body);
+    this.name = "ApiUnauthenticatedError";
+  }
+}
+
+/**
+ * 403 — 누구인지는 확인됐지만 그 일을 할 권한이 없음(운영자 전용 경로를 사용자 역할로 호출).
+ *
+ * 이 에러에는 **갱신을 시도하지 않는다.** 토큰을 새로 받아도 역할은 그대로다.
+ */
+export class ApiForbiddenError extends ApiError {
+  constructor(path: string, body: unknown) {
+    super(403, path, body);
+    this.name = "ApiForbiddenError";
+  }
+}
+
 /** 404 — 요청한 리소스(activity/crawl job/raw item)가 존재하지 않음. */
 export class ApiNotFoundError extends ApiError {
   constructor(path: string, body: unknown) {
@@ -149,6 +180,10 @@ export function errorForStatus(status: number, path: string, body: unknown): Api
   switch (status) {
     case 400:
       return new ApiBadRequestError(path, body);
+    case 401:
+      return new ApiUnauthenticatedError(path, body);
+    case 403:
+      return new ApiForbiddenError(path, body);
     case 404:
       return new ApiNotFoundError(path, body);
     case 409:

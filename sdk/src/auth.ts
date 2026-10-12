@@ -1,0 +1,205 @@
+/**
+ * 로그인·갱신·로그아웃을 FE가 쓰는 모양으로 묶은 계층 — **이 파일만 손으로 쓴다.**
+ *
+ * 역할/범위: 토큰을 언제 받고 어디에 두고 언제 버리는지를 정한다. 엔드포인트를 **부르는 일**은
+ * `sdk/scripts/gen-sdk.mjs`가 만든 `auth` 그룹 함수가 하고(생성물은 git에 커밋하지 않는다),
+ * 토큰을 요청에 붙이는 일은 `client.ts`가 한다. 이 파일은 그 사이의 순서만 갖는다.
+ *
+ * ## 왜 생성하지 않고 손으로 쓰는가
+ *
+ * 생성기는 openapi 문서가 말하는 것만 만든다 — 그 문서에는 "401을 받으면 갱신하고 다시
+ * 보낸다", "Refresh는 저장소에 두고 Access는 메모리에 둔다" 같은 **정책**이 없다. 생성기에
+ * 그것을 넣으면 openapi가 바뀔 때마다 정책이 함께 흔들린다.
+ *
+ * 그래서 경계가 이렇다: **엔드포인트를 부르는 코드는 생성, 언제 부를지는 손으로.**
+ *
+ * ## 쓰는 순서
+ *
+ * ```ts
+ * import { installAuth, restoreSession, signIn, signOut } from "@scope/crawling-sdk";
+ *
+ * // 1. 앱이 뜰 때 한 번. 저장소와 "로그아웃됐다"는 알림을 정한다.
+ * installAuth({ onSignedOut: () => router.push("/login") });
+ *
+ * // 2. 지난 로그인을 되살린다. Access는 메모리에만 있으므로 새로고침하면 반드시 필요하다.
+ * await restoreSession();
+ *
+ * // 3. 제공자 로그인 결과를 넘긴다.
+ * await signIn("google", googleIdToken);
+ *
+ * // 4. 이후 모든 호출은 그냥 부른다 — 토큰은 SDK가 붙이고 만료되면 알아서 갱신한다.
+ * const profile = await getMyProfile();
+ * ```
+ *
+ * ## 되살리기를 따로 두는 이유
+ *
+ * Access 토큰을 저장소에 두지 않기로 했으므로(유출 면적을 늘리지 않는다) 새로고침하면 메모리의
+ * 토큰이 사라진다. 그 상태에서 보호된 호출을 하면 토큰 없이 나가 401을 받고, 그러면 **갱신이
+ * 일어나 결과적으로는 성공한다.** 그래도 `restoreSession()`을 두는 이유는, 그 경로가 모든 첫
+ * 호출에 왕복 한 번을 더 얹고 FE가 "로그인 상태인가"를 렌더 전에 알 수 없기 때문이다.
+ *
+ * ## 갱신은 동시에 여러 번 일어나지 않는다
+ *
+ * 화면 하나가 보호된 호출 다섯 개를 동시에 보내면 401이 다섯 개 온다. 각자 갱신하면 Refresh
+ * 토큰이 다섯 번 교체를 시도하고, 서버가 **쓰인 토큰을 그 자리에서 무효로 만들기 때문에** 뒤의
+ * 넷은 실패한다 — 사용자는 아무 잘못 없이 로그아웃된다. 그래서 갱신을 하나로 묶는다.
+ */
+
+import {
+  type TokenStorage,
+  accessToken,
+  browserStorage,
+  clearTokens,
+  notifySignedOut,
+  refreshToken,
+  resetForTests,
+  setRefresher,
+  setSignedOutHandler,
+  setTokens,
+  useStorage,
+} from "./auth-state.js";
+import { ApiUnauthenticatedError } from "./errors.js";
+import {
+  logIn,
+  logOut,
+  logOutEverywhere,
+  refreshTokens,
+} from "./generated/endpoints/auth.js";
+import type { components } from "./generated/schema.js";
+
+/** 경로에 쓰는 제공자 이름. 서버의 허용 값에서 생성된 타입이므로 두 벌이 되지 않는다. */
+export type AuthProvider = components["schemas"]["ProviderPath"];
+
+export interface InstallAuthOptions {
+  /**
+   * Refresh 토큰을 어디에 둘지. 생략하면 브라우저 저장소를 쓰고, **쓸 수 없는 환경에서는
+   * 메모리로 떨어진다**(차단된 사이트 데이터, 서버 사이드 렌더링).
+   */
+  storage?: TokenStorage;
+  /**
+   * 갱신이 최종 실패해 로그인이 끝났을 때 불린다 — 재로그인 화면으로 보내는 용도다.
+   *
+   * 망이 끊긴 것만으로는 불리지 않는다. 그때 로그아웃시키면 잠깐의 장애가 로그인 상실로 바뀐다.
+   */
+  onSignedOut?: () => void;
+}
+
+/** 진행 중인 갱신. 동시에 들어온 갱신 요청은 모두 이 하나를 기다린다. */
+let inFlightRefresh: Promise<string | null> | null = null;
+
+/**
+ * 인증 계층을 켠다. 앱이 뜰 때 한 번 부른다.
+ *
+ * 부르지 않으면 토큰도 갱신도 없다 — **로그인하지 않는 앱은 지금까지와 똑같이 동작한다.**
+ */
+export function installAuth(options: InstallAuthOptions = {}): void {
+  useStorage(options.storage ?? browserStorage());
+  setSignedOutHandler(options.onSignedOut ?? null);
+  setRefresher(refreshOnce);
+}
+
+/** 인증 계층을 끈다 — 토큰을 버리고 갱신 수단을 떼어낸다. */
+export function uninstallAuth(): void {
+  inFlightRefresh = null;
+  resetForTests();
+}
+
+/** 지금 Access 토큰을 들고 있는가. 되살리기 전에는 거짓이다. */
+export function isSignedIn(): boolean {
+  return accessToken() !== null;
+}
+
+/** 저장소에 지난 로그인이 남아 있는가 — 되살릴 수 있는지 렌더 전에 판단하는 용도. */
+export function hasStoredSession(): boolean {
+  return refreshToken() !== null;
+}
+
+/**
+ * 제공자 증명으로 로그인하고 토큰을 보관한다.
+ *
+ * `credential`은 제공자(Google/Apple)가 브라우저에 준 ID 토큰이다. 서버가 제공자의 공개 키로
+ * 직접 검증하므로 이 SDK는 그 내용을 열어 보지 않는다.
+ */
+export async function signIn(
+  provider: AuthProvider,
+  credential: string,
+  clientLabel?: string
+): Promise<void> {
+  const tokens = await logIn(provider, {
+    credential,
+    client_label: clientLabel ?? null,
+  });
+  setTokens(tokens.access_token, tokens.refresh_token);
+}
+
+/**
+ * 저장된 Refresh 토큰으로 Access 토큰을 다시 받는다. 새로고침 직후에 부른다.
+ *
+ * 되살릴 것이 없으면 아무것도 하지 않고 `false`를 돌려준다 — 예외를 던지지 않는 이유는, 로그인
+ * 하지 않은 첫 방문이 **정상 상태**이고 그것을 예외로 다루면 모든 앱이 try/catch로 감싸게 된다.
+ */
+export async function restoreSession(): Promise<boolean> {
+  if (!refreshToken()) return false;
+  return (await refreshOnce()) !== null;
+}
+
+/**
+ * 이 기기의 로그인을 끊는다.
+ *
+ * 서버 호출이 실패해도 **로컬 토큰은 반드시 버린다.** 사용자가 로그아웃을 눌렀는데 망이 끊겼다는
+ * 이유로 화면이 로그인 상태로 남으면, 그 기기를 넘겨준 사람에게는 로그아웃이 되지 않은 것이다.
+ * 서버 쪽 세션은 수명이 지나면 사라진다.
+ */
+export async function signOut(): Promise<void> {
+  try {
+    await logOut();
+  } catch {
+    // 아래에서 로컬 토큰을 버리는 것이 이 함수의 약속이다.
+  } finally {
+    inFlightRefresh = null;
+    clearTokens();
+  }
+}
+
+/** 모든 기기의 로그인을 끊는다 — 토큰이 샜다고 판단했을 때 쓰는 통로다. */
+export async function signOutEverywhere(): Promise<number> {
+  try {
+    const result = await logOutEverywhere();
+    return result.revoked_sessions;
+  } finally {
+    inFlightRefresh = null;
+    clearTokens();
+  }
+}
+
+/** 갱신을 하나로 묶는다. 이미 진행 중이면 그것을 기다린다(모듈 docstring 참고). */
+function refreshOnce(): Promise<string | null> {
+  if (inFlightRefresh) return inFlightRefresh;
+  inFlightRefresh = runRefresh().finally(() => {
+    // 성공이든 실패든 비운다. 비우지 않으면 한 번 실패한 결과가 이후 모든 갱신의 답이 된다.
+    inFlightRefresh = null;
+  });
+  return inFlightRefresh;
+}
+
+async function runRefresh(): Promise<string | null> {
+  const stored = refreshToken();
+  if (!stored) return null;
+
+  try {
+    const tokens = await refreshTokens({ refresh_token: stored });
+    setTokens(tokens.access_token, tokens.refresh_token);
+    return tokens.access_token;
+  } catch (error) {
+    if (error instanceof ApiUnauthenticatedError) {
+      // 서버가 거부했다 — 만료됐거나 로그아웃됐거나 다른 기기에서 세션이 끊겼다. 되살릴 방법이
+      // 없으므로 버리고 알린다.
+      clearTokens();
+      notifySignedOut();
+      return null;
+    }
+    // 망·서버 장애는 **버리지 않는다.** 잠깐의 장애로 로그인을 잃게 하면, 사용자는 다시
+    // 로그인해야 하는 이유를 알 수 없다. 토큰을 남기면 다음 시도에서 되살아난다.
+    return null;
+  }
+}
