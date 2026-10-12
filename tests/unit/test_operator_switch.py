@@ -19,6 +19,7 @@ import pytest
 from src.api.main import app
 from src.api.schemas.auth import ProviderPath
 from src.core.types.account.enums import IdentityProvider, Role
+from src.shared.config import get_settings
 from tests.unit.conftest import OPERATOR_EMAIL, bearer, log_in
 
 # ---------------------------------------------------------------------------
@@ -152,8 +153,14 @@ def test_the_switch_being_off_does_not_open_the_account_endpoints(client, monkey
 
     비밀값이 있는 상태로 본다 — 없으면 이 경로는 (의도대로) 503이고, 그러면 이 테스트가 보려는
     "인증을 요구한다"가 아니라 "설정이 없다"를 보게 된다.
+
+    환경변수를 넣은 **뒤에 캐시를 비운다.** `client` fixture가 앱을 띄우는 동안 이미 설정을 한 번
+    읽어 캐시에 담기므로, 비우지 않으면 그때의 값(비어 있는 비밀값)이 그대로 쓰여 503이 난다 —
+    `.env`가 없는 CI에서만 드러나는 순서 의존이었다.
     """
     monkeypatch.setenv("JWT_SECRET", "test-secret-for-switch-test")
+    get_settings.cache_clear()
+
     assert client.get("/accounts/me").status_code == 401
     assert client.get("/accounts/me/profile").status_code == 401
     assert client.put("/accounts/me/profile", json={}).status_code == 401
