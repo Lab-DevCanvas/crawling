@@ -1,0 +1,86 @@
+{
+  "checks": [
+    {
+      "id": "R01",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 15.68,
+      "issues": []
+    },
+    {
+      "id": "R02",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 18.28,
+      "issues": []
+    },
+    {
+      "id": "R03",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 21.35,
+      "issues": []
+    },
+    {
+      "id": "R04",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 17.56,
+      "issues": []
+    },
+    {
+      "id": "R05",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 17.17,
+      "issues": []
+    },
+    {
+      "id": "R06",
+      "http": 200,
+      "status": "degraded",
+      "count": 0,
+      "seconds": 8.29,
+      "issues": []
+    },
+    {
+      "id": "R07",
+      "http": 200,
+      "status": "ok",
+      "count": 3,
+      "seconds": 9.77,
+      "issues": []
+    },
+    {
+      "id": "R08",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "seconds": 20.24,
+      "issues": []
+    }
+  ],
+  "median_seconds": 17.37,
+  "max_seconds": 21.35,
+  "note": "Structural citation ownership and dates only; semantic judgments are in the report.",
+  "repeat_same_ids_and_order": true,
+  "server_stage_counts": {
+    "R01": {
+      "retrieved": 73,
+      "fresh": 73,
+      "matched": 42,
+      "relevant": 7
+    },
+    "R06": {
+      "retrieved": 40,
+      "fresh": 40,
+      "matched": 7,
+      "relevant": 0
+    }
+  }
+}
