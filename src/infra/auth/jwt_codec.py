@@ -52,8 +52,11 @@ class JwtCodec:
         # 서명이 맞아도 값이 문자열이 아니면 도메인이 기대한 식별자가 아니므로 KeyError 대신 거부한다.
         if not isinstance(account_id, str) or not isinstance(session_id, str):
             raise TokenInvalid("account_id 또는 session_id가 없거나 문자열이 아니다")
+        raw_kind = payload.get("kind")
+        if not isinstance(raw_kind, str):
+            raise TokenInvalid("kind가 없거나 아는 종류가 아니다")
         try:
-            kind = TokenKind(payload.get("kind"))
+            kind = TokenKind(raw_kind)
         except ValueError:
             # 모르는 종류를 Access로 가정하지 않는다 — 가정하면 종류를 가른 의미가 사라진다.
             raise TokenInvalid("kind가 없거나 아는 종류가 아니다") from None

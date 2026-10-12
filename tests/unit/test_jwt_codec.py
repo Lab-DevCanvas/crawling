@@ -129,3 +129,11 @@ def test_an_unknown_kind_is_refused() -> None:
         JwtCodec(SECRET).verify(
             _raw({"account_id": "a", "session_id": "s", "kind": "admin", "exp": _future()})
         )
+
+
+@pytest.mark.parametrize("kind", [None, 1, [], {}])
+def test_non_string_token_kind_is_refused(kind) -> None:
+    with pytest.raises(TokenInvalid):
+        JwtCodec(SECRET).verify(
+            _raw({"account_id": "a", "session_id": "s", "kind": kind, "exp": _future()})
+        )
