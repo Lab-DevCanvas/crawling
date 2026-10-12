@@ -849,7 +849,7 @@ def test_relevance_gate_removes_irrelevant_cards_and_fails_closed():
 
     b = Backend()
     judge = Judge()
-    judge.answer = RelevanceSelection([RelevantCandidate("b", ["b:e"], "직접 관련")])
+    judge.answer = RelevanceSelection([RelevantCandidate("b", ["b:e"], "직접 관련", "데이터 분석")])
     result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
     assert [c.detail_id for c in result.results] == ["b"]
     judge.answer = RelevanceSelection([])
@@ -866,7 +866,9 @@ def test_relevance_rejects_unknown_duplicate_or_unexplained(ids, reason):
     from src.core.services.search_policy import relevant_candidates
     from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
 
-    selection = RelevanceSelection([RelevantCandidate(i, [i + ":e"], reason) for i in ids])
+    selection = RelevanceSelection(
+        [RelevantCandidate(i, [i + ":e"], reason, "데이터 분석") for i in ids]
+    )
     with pytest.raises(AIProviderError):
         relevant_candidates(selection, [candidate()])
 
@@ -957,3 +959,73 @@ def test_candidate_stage_log_has_counts_without_question(caplog):
         asyncio.run(service(backend).search(SearchCommand("private user question")))
     assert "retrieved=2 fresh=2 matched=2 relevant=2" in caplog.text
     assert "private user question" not in caplog.text
+
+
+@pytest.mark.parametrize("quote", ["", "원문에 없는 데이터 분석 설명"])
+def test_relevance_requires_verbatim_evidence(quote):
+    from src.core.services.search_policy import relevant_candidates
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    selection = RelevanceSelection([RelevantCandidate("a", ["a:e"], "관련", quote)])
+    with pytest.raises(AIProviderError, match="인용 구절"):
+        relevant_candidates(selection, [candidate()], "데이터 분석")
+
+
+@pytest.mark.parametrize(
+    "question,text,expected",
+    [
+        ("양자 오류 정정 알고리즘 공모전", "양자내성암호 전환 경진대회", False),
+        ("양자 오류 정정 알고리즘 공모전", "양자 오류 정정 알고리즘 개발", True),
+        ("양자 오류 정정 공모전", "Quantum error correction challenge", True),
+        ("양자내성암호 공모전", "양자 오류 정정 연구", False),
+        ("양자내성암호 공모전", "양자내성암호 전환 경진대회", True),
+        ("IT 공모전", "AI 실무 프로젝트 공모전", True),
+    ],
+)
+def test_explicit_quantum_topic_is_grounded_in_selected_quote(question, text, expected):
+    from src.core.services.search_policy import relevant_candidates
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    item = candidate()
+    item.evidence[0].original_quote = text
+    selected = RelevanceSelection([RelevantCandidate("a", ["a:e"], "직접 관련", text)])
+    assert bool(relevant_candidates(selected, [item], question)) is expected
+
+
+@pytest.mark.parametrize(
+    "org,end,source,expected_count",
+    [
+        ("주식회사 이네이블테크", "2099-10-31", "allcon", 1),
+        ("(주)이네이블테크", "2099-10-31", "campuspick", 1),
+        ("다른기관", "2099-10-31", "allcon", 2),
+        ("이네이블테크", "2099-11-01", "allcon", 2),
+        ("", "2099-10-31", "allcon", 2),
+    ],
+)
+def test_duplicate_event_identity_preserves_distinct_hosts_and_deadlines(
+    org, end, source, expected_count
+):
+    from src.core.services.search_duplicates import group_search_duplicates
+
+    first, second = candidate("a"), candidate("b")
+    for item in (first, second):
+        item.document.update(
+            title="탑승머니 광고 디자인 공모전", organization={"name": "이네이블테크"}
+        )
+    second.document.update(organization={"name": org}, period_end=end, source=source)
+    retained, groups = group_search_duplicates([first, second])
+    assert len(retained) == expected_count
+    if expected_count == 1:
+        assert groups["a"] == [second]
+        assert first.evidence[0].opportunity_id == "a"
+
+
+def test_relevance_failure_is_not_described_as_no_matching_announcements():
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            raise AIProviderError("관련성 판정 대상이 올바르지 않습니다.")
+
+    result = asyncio.run(service(Backend(), relevance=Judge()).search(SearchCommand("백엔드 채용")))
+    assert result.status == "degraded"
+    assert "문제가 발생" in result.answer
+    assert "조건에 맞는 결과" not in result.answer

@@ -1,4 +1,4 @@
-"""검색 후보의 확실한 교차 출처 중복만 묶는다. 원장 병합 및 근거 혼합은 하지 않는다."""
+"""검색 후보의 확실한 행사 중복만 묶는다. 원장 병합 및 근거 혼합은 하지 않는다."""
 
 import re
 import unicodedata
@@ -28,10 +28,17 @@ def _specific_official_url(value: object) -> str | None:
         return None
 
 
+def _organization(value: str) -> str:
+    """기관 식별자를 보존하며 법인 표기만 제거한다."""
+    value = unicodedata.normalize("NFKC", value).lower()
+    value = re.sub(r"주식회사|\(주\)|㈜|\(사\)|사단법인", "", value)
+    return _title(value)
+
+
 def group_search_duplicates(
     candidates: list[SearchCandidate],
 ) -> tuple[list[SearchCandidate], dict[str, list[SearchCandidate]]]:
-    """긴 정규 제목·카테고리·마감일이 같고 기관 충돌이 없는 다른 출처를 첫 후보에 묶는다."""
+    """정규 제목·카테고리·마감일이 같고 기관 충돌이 없는 후보를 첫 후보에 묶는다."""
     retained: list[SearchCandidate] = []
     groups: dict[str, list[SearchCandidate]] = {}
     for candidate in candidates:
@@ -40,13 +47,9 @@ def group_search_duplicates(
         duplicate_of = None
         for primary in retained:
             other = primary.document
-            if (
-                not doc.get("source")
-                or not other.get("source")
-                or doc.get("source") == other.get("source")
-            ):
+            if not doc.get("source") or not other.get("source"):
                 continue
-            if len(title) < 16 or title != _title(other.get("title") or ""):
+            if len(title) < 12 or title != _title(other.get("title") or ""):
                 continue
             if not doc.get("period_end") or doc["period_end"] != other.get("period_end"):
                 continue
@@ -58,7 +61,15 @@ def group_search_duplicates(
             same_official = official and official == _specific_official_url(
                 other.get("search_official_url")
             )
-            if org and other_org and _title(org) != _title(other_org) and not same_official:
+            if not org or not other_org:
+                if not same_official:
+                    continue
+            if (
+                org
+                and other_org
+                and _organization(org) != _organization(other_org)
+                and not same_official
+            ):
                 continue
             duplicate_of = primary.detail_id
             break

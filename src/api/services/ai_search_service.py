@@ -178,8 +178,9 @@ class AISearchService:
             try:
                 pool = candidates[:10]
                 selected = await self.relevance.select_relevant(command, intent, pool)
-                candidates = relevant_candidates(selected, pool)
-            except AIProviderError:
+                candidates = relevant_candidates(selected, pool, command.message)
+            except AIProviderError as exc:
+                logger.warning("ai_relevance request_id=%s error=%s", request_id, str(exc))
                 candidates = []
                 result.warnings.append(
                     "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
@@ -219,7 +220,11 @@ class AISearchService:
         candidates = candidates[: command.limit]
         if not candidates:
             result.status = "degraded" if result.warnings else "no_results"
-            result.answer = "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다."
+            result.answer = (
+                "검색 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+                if result.warnings
+                else "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다."
+            )
             return result
         if intent.mode == "compare" and len(candidates) < 2:
             result.status = "needs_clarification"
