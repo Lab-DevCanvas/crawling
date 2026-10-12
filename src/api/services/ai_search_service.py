@@ -150,6 +150,7 @@ class AISearchService:
             candidates = await self.keyword.reload(ids)
         else:
             candidates = await self._retrieve(intent, result)
+        retrieved_count = len(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         fresh = {
             c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
@@ -159,6 +160,7 @@ class AISearchService:
             for c in candidates
             if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
         ]
+        fresh_count = len(candidates)
         profile = merged_profile(command, intent)
         candidates = [
             c
@@ -168,6 +170,7 @@ class AISearchService:
         ]
         if not references and intent.profile.age is not None:
             candidates = [c for c in candidates if eligibility(c.document, profile) != "ineligible"]
+        matched_count = len(candidates)
         duplicate_groups: dict[str, list[SearchCandidate]] = {}
         if not references:
             candidates, duplicate_groups = group_search_duplicates(candidates)
@@ -181,6 +184,14 @@ class AISearchService:
                 result.warnings.append(
                     "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
                 )
+        logger.info(
+            "ai_search_candidates request_id=%s retrieved=%d fresh=%d matched=%d relevant=%d",
+            request_id,
+            retrieved_count,
+            fresh_count,
+            matched_count,
+            len(candidates),
+        )
         if self.reranker and candidates and not references:
             try:
                 ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
@@ -322,4 +333,6 @@ class AISearchService:
             raise AISearchUnavailableError("키워드 검색을 사용할 수 없습니다.")
         if len(outcomes) == 2 and not isinstance(outcomes[1], BaseException):
             result.retrieval_mode = "hybrid"
-        return fuse(rankings)
+        # 최신성·마감·명시 조건을 검사하기 전에 후보를 30개로 잘라 버리지 않는다.
+        # 각 검색기는 최대 40건이므로 합집합도 최대 80건으로 제한된다.
+        return fuse(rankings, limit=sum(len(ranking) for ranking in rankings))

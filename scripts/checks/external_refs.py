@@ -78,6 +78,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "docs",
     "logs",
     "cron",
+    "deploy",
     "migrations",
     "alembic.ini",
     ".github",
@@ -99,7 +100,21 @@ DEFAULT_ROOTS: tuple[str, ...] = (
 # 검사 대상 확장자(바이너리·수집 픽스처 원문은 보지 않는다). TypeScript SDK의 `.ts`/`.mjs`와
 # 그 설정 `.json`도 사람이 읽는 텍스트라 포함한다.
 TEXT_SUFFIXES: frozenset[str] = frozenset(
-    {".py", ".md", ".yml", ".yaml", ".toml", ".sh", ".ts", ".mjs", ".json"}
+    {
+        ".py",
+        ".md",
+        ".yml",
+        ".yaml",
+        ".toml",
+        ".sh",
+        ".ts",
+        ".mjs",
+        ".json",
+        ".conf",
+        ".template",
+        ".service",
+        ".timer",
+    }
 )
 
 # 검출 패턴 자체를 담고 있어야 하는 파일들 — 검사에서 제외한다.
