@@ -40,9 +40,13 @@
  *
  * ## 갱신은 동시에 여러 번 일어나지 않는다
  *
- * 화면 하나가 보호된 호출 다섯 개를 동시에 보내면 401이 다섯 개 온다. 각자 갱신하면 Refresh
- * 토큰이 다섯 번 교체를 시도하고, 서버가 **쓰인 토큰을 그 자리에서 무효로 만들기 때문에** 뒤의
- * 넷은 실패한다 — 사용자는 아무 잘못 없이 로그아웃된다. 그래서 갱신을 하나로 묶는다.
+ * 화면 하나가 보호된 호출 다섯 개를 동시에 보내면 401이 다섯 개 온다. 각자 갱신하면 같은 일을
+ * 다섯 번 하고, 마지막에 도착한 응답의 토큰만 남아 그 사이 다른 넷이 받은 토큰은 버려진다 —
+ * 외부 호출 네 번이 그냥 낭비다. 그래서 갱신을 하나로 묶는다.
+ *
+ * 서버가 **쓰인 Refresh 토큰을 아직 폐기하지 않으므로** 지금은 그 다섯이 모두 성공한다. 그
+ * 동작이 바뀌면(폐기하게 되면) 묶지 않은 쪽은 뒤의 넷이 실패해 사용자가 아무 잘못 없이
+ * 로그아웃되므로, 그때를 대비해 묶어 둔다.
  */
 
 import {
@@ -50,12 +54,14 @@ import {
   accessToken,
   browserStorage,
   clearTokens,
+  epoch,
   notifySignedOut,
   refreshToken,
   resetForTests,
   setRefresher,
   setSignedOutHandler,
   setTokens,
+  setTokensIfCurrent,
   useStorage,
 } from "./auth-state.js";
 import { ApiUnauthenticatedError } from "./errors.js";
@@ -185,10 +191,14 @@ function refreshOnce(): Promise<string | null> {
 async function runRefresh(): Promise<string | null> {
   const stored = refreshToken();
   if (!stored) return null;
+  // 시작 시점의 세대를 들고 간다 — 사이에 로그아웃이 있었으면 결과를 버린다.
+  const startedAt = epoch();
 
   try {
     const tokens = await refreshTokens({ refresh_token: stored });
-    setTokens(tokens.access_token, tokens.refresh_token);
+    if (!setTokensIfCurrent(tokens.access_token, tokens.refresh_token, startedAt)) {
+      return null;
+    }
     return tokens.access_token;
   } catch (error) {
     if (error instanceof ApiUnauthenticatedError) {

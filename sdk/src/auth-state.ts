@@ -101,6 +101,8 @@ interface AuthState {
   refresher: (() => Promise<string | null>) | null;
   /** 갱신이 최종 실패했을 때 FE에 알리는 통로(재로그인 화면으로 보내는 용도). */
   onSignedOut: (() => void) | null;
+  /** 로그아웃·토큰 폐기마다 올라가는 번호. 뒤늦게 끝난 갱신을 가려내는 데 쓴다. */
+  epoch: number;
 }
 
 const state: AuthState = {
@@ -109,12 +111,28 @@ const state: AuthState = {
   storage: memoryStorage(),
   refresher: null,
   onSignedOut: null,
+  epoch: 0,
 };
+
+/**
+ * 저장소 접근 한 번을 감싼다. 실패하면 `fallback`을 돌려준다.
+ *
+ * 내장 저장소 안에서만 감싸던 것을 여기로 올린 이유: `installAuth({ storage })`로 **직접 넘긴**
+ * 저장소가 던지면 그 예외가 그대로 새어 나가 로그인과 무관한 첫 렌더가 깨진다. "모든 접근을
+ * 감싼다"는 약속이 내장 저장소에만 적용되고 있었다.
+ */
+function guarded<T>(work: () => T, fallback: T): T {
+  try {
+    return work();
+  } catch {
+    return fallback;
+  }
+}
 
 /** 저장소를 정한다. 정하는 순간 거기 있던 Refresh 토큰을 읽어 들인다. */
 export function useStorage(storage: TokenStorage): void {
   state.storage = storage;
-  state.refreshToken = storage.read();
+  state.refreshToken = guarded(() => storage.read(), null);
 }
 
 export function accessToken(): string | null {
@@ -128,13 +146,33 @@ export function refreshToken(): string | null {
 export function setTokens(access: string, refresh: string): void {
   state.accessToken = access;
   state.refreshToken = refresh;
-  state.storage.write(refresh);
+  guarded(() => state.storage.write(refresh), undefined);
 }
 
 export function clearTokens(): void {
   state.accessToken = null;
   state.refreshToken = null;
-  state.storage.clear();
+  // 세대를 올린다 — 이미 날아간 갱신 요청이 뒤늦게 응답해도 그 토큰을 되살리지 못하게 한다.
+  state.epoch += 1;
+  guarded(() => state.storage.clear(), undefined);
+}
+
+/** 지금 세대. 갱신을 시작한 쪽이 이 값을 들고 있다가 반영 직전에 다시 확인한다. */
+export function epoch(): number {
+  return state.epoch;
+}
+
+/**
+ * 그 세대의 토큰을 반영한다. 사이에 로그아웃이 있었으면 **버린다.**
+ *
+ * 없으면 이런 일이 생긴다: 다른 요청이 띄운 갱신이 날아간 상태에서 사용자가 로그아웃을 누르고,
+ * 그 갱신이 뒤늦게 성공해 새 Refresh 토큰을 저장소에 다시 쓴다 — 명시적으로 로그아웃했는데
+ * 로그인 상태로 남는다.
+ */
+export function setTokensIfCurrent(access: string, refresh: string, at: number): boolean {
+  if (at !== state.epoch) return false;
+  setTokens(access, refresh);
+  return true;
 }
 
 export function setRefresher(refresher: (() => Promise<string | null>) | null): void {
@@ -160,10 +198,15 @@ export function notifySignedOut(): void {
   }
 }
 
-/** 테스트와 로그아웃이 쓰는 초기화. 저장소 선택은 유지한다. */
+/**
+ * 인증 계층을 끈 상태로 되돌린다.
+ *
+ * **저장소를 먼저 비운다.** 비우지 않고 메모리 저장소로 갈아치우면 디스크의 Refresh 토큰이 그대로
+ * 남아, 다음 `installAuth()`가 그것을 읽어 들여 **버렸다고 생각한 로그인이 되살아난다** —
+ * 공용 브라우저에서는 그 토큰이 계속 남아 있는다.
+ */
 export function resetForTests(): void {
-  state.accessToken = null;
-  state.refreshToken = null;
+  clearTokens();
   state.storage = memoryStorage();
   state.refresher = null;
   state.onSignedOut = null;

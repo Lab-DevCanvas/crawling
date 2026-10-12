@@ -37,7 +37,7 @@ from src.core.types.account.models import (
     ProfileSnapshot,
     UserProfile,
 )
-from src.shared.errors.base import ValidationError
+from src.shared.errors.account import ForbiddenProfileField
 
 #: 입력에 섞여 와도 **절대 저장하지 않는** 이름.
 #:
@@ -60,16 +60,11 @@ FORBIDDEN_INPUT_FRAGMENTS: tuple[str, ...] = (
     "address",  # 상세 주소 — 지역 코드만 받는다
 )
 
+#: 아직 저장되지 않은 프로필의 식별자. 비어 있다는 사실 자체가 "저장된 행이 없다"를 뜻한다.
+UNSAVED_PROFILE_ID = ""
+
 #: 완성도가 세는 자격 사실 항목 — 판정의 입력이 되는 것만.
 _COUNTED_FACTS: tuple[str, ...] = tuple(field.name for field in fields(EligibilityFacts))
-
-
-class ForbiddenProfileField(ValidationError):
-    """받지 않기로 한 값이 입력에 섞여 있다.
-
-    400인 이유: 모양은 맞고 값도 읽을 수 있으나 **받지 않기로 한 것**이다. 422(허용 집합 밖)와
-    가르는 편이 클라이언트에 유용하다 — 전자는 그 칸을 빼야 하고 후자는 값을 고쳐야 한다.
-    """
 
 
 @dataclass
@@ -146,7 +141,10 @@ class ProfileService:
         if existing is not None:
             return existing
         return UserProfile(
-            profile_id=self._new_id(),
+            # 저장되지 않은 프로필에는 식별자가 **없다**. 읽을 때마다 새로 만들면 같은 사용자가
+            # 조회할 때마다 다른 값을 받고, 그 값은 어느 행도 가리키지 않는다 — 그것을 키로 쓰는
+            # 화면은 매 조회마다 다른 리소스를 본 것으로 다룬다.
+            profile_id=UNSAVED_PROFILE_ID,
             account_id=account_id,
             eligibility_facts=EligibilityFacts(),
             preferences=Preferences(),

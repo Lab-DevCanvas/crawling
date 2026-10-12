@@ -30,10 +30,10 @@ from datetime import datetime, timedelta
 from src.core.ports.account_repository import AccountRepositoryPort
 from src.core.ports.identity_provider import IdentityProviderPort
 from src.core.ports.session_store import SessionStorePort
-from src.core.ports.token_codec import TokenClaims, TokenCodecPort
+from src.core.ports.token_codec import TokenClaims, TokenCodecPort, TokenKind
 from src.core.types.account.enums import IdentityProvider, Role
 from src.core.types.account.models import Account, ProviderIdentity, Session
-from src.shared.errors.base import UnauthenticatedError, UnprocessableEntityError
+from src.shared.errors.account import SessionNotActive, TokenInvalid, UnknownProvider
 
 
 @dataclass(frozen=True)
@@ -59,18 +59,6 @@ class IssuedTokens:
     refresh_token: str
     access_expires_at: datetime
     refresh_expires_at: datetime
-
-
-class UnknownProvider(UnprocessableEntityError):
-    """조립 지점이 그 제공자의 구현을 넣지 않았다.
-
-    상태코드를 예외가 들고 있는 이유: 라우터가 도메인 예외를 일일이 잡아 변환하면, 새 경로가
-    그 변환을 빠뜨렸을 때 같은 실패가 그 경로에서만 500으로 나간다(src/shared/errors/base.py).
-    """
-
-
-class SessionNotActive(UnauthenticatedError):
-    """서명은 맞지만 세션이 끊겼다 — 재로그인이 필요하다."""
 
 
 class LoginService:
@@ -131,10 +119,20 @@ class LoginService:
     async def refresh(self, refresh_token: str) -> IssuedTokens:
         """Refresh 토큰으로 새 토큰 두 개를 발급한다.
 
-        쓰인 Refresh 토큰은 그 자리에서 쓸모가 없어진다 — 새 토큰을 발급하면서 세션 수명을
-        갱신하므로, 같은 토큰을 다시 내도 서명은 맞지만 그 사이 로그아웃되면 통과하지 못한다.
+        **쓰인 Refresh 토큰은 아직 폐기되지 않는다.** 세션 수명만 늘리므로, 같은 토큰을 그 수명
+        안에 다시 내면 또 통과한다 — 유출된 토큰이 로그아웃 전까지 반복해 쓰일 수 있고, 그
+        반복이 세션 수명을 계속 늘린다. 즉시 무효화는 로그아웃(세션 폐기)으로만 된다.
+
+        그대로 두고 적는 이유: 폐기하려면 세션에 "지금 유효한 Refresh"를 기록하고 토큰에 그
+        표식을 실어야 한다(Port·코덱·저장소가 함께 바뀐다). 범위를 나눠 다음 작업으로 두고,
+        무엇이 열려 있는지를 설계 문서의 "지금 없는 것"에 적었다 — 적어 두지 않으면 폐기된다고
+        믿는 코드가 그 위에 쌓인다.
         """
         claims = self._tokens.verify(refresh_token)
+        if claims.kind is not TokenKind.REFRESH:
+            # Access 토큰으로 갱신받을 수 있으면 짧은 수명이 무의미해진다 — 탈취한 15분짜리로
+            # 14일짜리 한 쌍을 받아 가게 된다.
+            raise TokenInvalid("갱신에는 Refresh 토큰만 쓸 수 있다")
         if not await self._sessions.is_active(claims.account_id, claims.session_id):
             # 세션이 끊긴 뒤의 갱신 — 서명은 맞지만 거부한다. 이것이 즉시 무효화의 실제 지점이다.
             raise SessionNotActive("세션이 유효하지 않다 — 다시 로그인해야 한다")
@@ -186,12 +184,17 @@ class LoginService:
         return self._sign(account_id, session.session_id, now)
 
     def _sign(self, account_id: str, session_id: str, now: datetime) -> IssuedTokens:
-        claims = TokenClaims(account_id=account_id, session_id=session_id)
         access_expires_at = now + self._lifetimes.access
         refresh_expires_at = now + self._lifetimes.refresh
         return IssuedTokens(
-            access_token=self._tokens.sign(claims, expires_at=access_expires_at),
-            refresh_token=self._tokens.sign(claims, expires_at=refresh_expires_at),
+            access_token=self._tokens.sign(
+                TokenClaims(account_id=account_id, session_id=session_id, kind=TokenKind.ACCESS),
+                expires_at=access_expires_at,
+            ),
+            refresh_token=self._tokens.sign(
+                TokenClaims(account_id=account_id, session_id=session_id, kind=TokenKind.REFRESH),
+                expires_at=refresh_expires_at,
+            ),
             access_expires_at=access_expires_at,
             refresh_expires_at=refresh_expires_at,
         )

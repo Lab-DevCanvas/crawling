@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from src.core.ports.token_codec import TokenClaims
+from src.core.ports.token_codec import TokenClaims, TokenKind
 from src.core.services.account.login import (
     LoginService,
     SessionLifetimes,
@@ -124,7 +124,7 @@ class _Codec:
 
     def verify(self, token: str) -> TokenClaims:
         account_id, session_id, _ = token.split("|", 2)
-        return TokenClaims(account_id=account_id, session_id=session_id)
+        return TokenClaims(account_id=account_id, session_id=session_id, kind=TokenKind.REFRESH)
 
 
 def _ids() -> Any:
@@ -361,6 +361,7 @@ def test_token_claims_do_not_carry_the_role():
     assert {field.name for field in dataclass_fields(TokenClaims)} == {
         "account_id",
         "session_id",
+        "kind",
     }
 
 

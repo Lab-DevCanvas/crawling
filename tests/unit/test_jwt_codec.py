@@ -5,11 +5,11 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 
-from src.core.ports.token_codec import TokenClaims, TokenExpired, TokenInvalid
+from src.core.ports.token_codec import TokenClaims, TokenExpired, TokenInvalid, TokenKind
 from src.infra.auth.jwt_codec import JwtCodec
 
 SECRET = "test-secret-key-that-is-long-enough-for-hs256"
-CLAIMS = TokenClaims(account_id="acc-1", session_id="sess-1")
+CLAIMS = TokenClaims(account_id="acc-1", session_id="sess-1", kind=TokenKind.ACCESS)
 
 
 def _future() -> datetime:
@@ -66,6 +66,7 @@ def test_missing_required_claim_raises_token_invalid(missing: str) -> None:
     payload: dict[str, object] = {
         "account_id": "acc-1",
         "session_id": "sess-1",
+        "kind": "access",
         "exp": _future(),
     }
     del payload[missing]
@@ -80,14 +81,14 @@ def test_non_string_claim_raises_token_invalid() -> None:
 
 
 def test_token_signed_with_different_algorithm_is_rejected() -> None:
-    payload = {"account_id": "acc-1", "session_id": "sess-1", "exp": _future()}
+    payload = {"account_id": "acc-1", "session_id": "sess-1", "kind": "access", "exp": _future()}
     token = _raw(payload, algorithm="HS512")
     with pytest.raises(TokenInvalid):
         JwtCodec(SECRET, "HS256").verify(token)
 
 
 def test_unsigned_none_algorithm_token_is_rejected() -> None:
-    payload = {"account_id": "acc-1", "session_id": "sess-1", "exp": _future()}
+    payload = {"account_id": "acc-1", "session_id": "sess-1", "kind": "access", "exp": _future()}
     token = jwt.encode(payload, None, algorithm="none")
     with pytest.raises(TokenInvalid):
         JwtCodec(SECRET).verify(token)
@@ -100,7 +101,31 @@ def test_exp_claim_matches_expires_at_to_the_second() -> None:
     assert decoded["exp"] == int(expires_at.timestamp())
 
 
-def test_payload_contains_only_identifiers_and_exp() -> None:
+def test_payload_contains_only_identifiers_kind_and_exp() -> None:
     token = JwtCodec(SECRET).sign(CLAIMS, expires_at=_future())
     decoded = jwt.decode(token, SECRET, algorithms=["HS256"])
-    assert set(decoded) == {"account_id", "session_id", "exp"}
+    assert set(decoded) == {"account_id", "session_id", "kind", "exp"}
+
+
+# ---------------------------------------------------------------------------
+# 토큰 종류
+# ---------------------------------------------------------------------------
+def test_the_kind_survives_a_round_trip() -> None:
+    codec = JwtCodec(SECRET)
+    refresh = TokenClaims(account_id="acc-1", session_id="sess-1", kind=TokenKind.REFRESH)
+
+    assert codec.verify(codec.sign(refresh, expires_at=_future())).kind is TokenKind.REFRESH
+
+
+def test_a_token_without_a_kind_is_refused() -> None:
+    """종류를 싣지 않은 토큰을 Access로 가정하면 종류를 가른 의미가 사라진다 — 옛 토큰이
+    그대로 통하면 그 틈으로 Refresh가 헤더에 실린다."""
+    with pytest.raises(TokenInvalid):
+        JwtCodec(SECRET).verify(_raw({"account_id": "a", "session_id": "s", "exp": _future()}))
+
+
+def test_an_unknown_kind_is_refused() -> None:
+    with pytest.raises(TokenInvalid):
+        JwtCodec(SECRET).verify(
+            _raw({"account_id": "a", "session_id": "s", "kind": "admin", "exp": _future()})
+        )

@@ -9,9 +9,9 @@ from datetime import datetime
 
 import jwt
 
-from src.core.ports.token_codec import TokenClaims, TokenExpired, TokenInvalid
+from src.core.ports.token_codec import TokenClaims, TokenExpired, TokenInvalid, TokenKind
 
-_REQUIRED_CLAIMS = ["exp", "account_id", "session_id"]
+_REQUIRED_CLAIMS = ["exp", "account_id", "session_id", "kind"]
 
 
 class JwtCodec:
@@ -26,6 +26,8 @@ class JwtCodec:
         payload = {
             "account_id": claims.account_id,
             "session_id": claims.session_id,
+            # 종류를 싣지 않으면 Access와 Refresh가 서로 통용된다(TokenKind docstring 참고).
+            "kind": claims.kind.value,
             "exp": expires_at,
         }
         return jwt.encode(payload, self._secret, algorithm=self._algorithm)
@@ -50,4 +52,9 @@ class JwtCodec:
         # 서명이 맞아도 값이 문자열이 아니면 도메인이 기대한 식별자가 아니므로 KeyError 대신 거부한다.
         if not isinstance(account_id, str) or not isinstance(session_id, str):
             raise TokenInvalid("account_id 또는 session_id가 없거나 문자열이 아니다")
-        return TokenClaims(account_id=account_id, session_id=session_id)
+        try:
+            kind = TokenKind(payload.get("kind"))
+        except ValueError:
+            # 모르는 종류를 Access로 가정하지 않는다 — 가정하면 종류를 가른 의미가 사라진다.
+            raise TokenInvalid("kind가 없거나 아는 종류가 아니다") from None
+        return TokenClaims(account_id=account_id, session_id=session_id, kind=kind)

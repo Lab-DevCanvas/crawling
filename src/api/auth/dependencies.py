@@ -39,7 +39,7 @@ from src.api.auth.transport import extract_access_token
 from src.api.deps import get_account_repository, get_session_store, get_token_codec
 from src.core.ports.account_repository import AccountRepositoryPort
 from src.core.ports.session_store import SessionStorePort
-from src.core.ports.token_codec import TokenCodecPort
+from src.core.ports.token_codec import TokenCodecPort, TokenKind
 from src.core.types.account.enums import Role
 from src.shared.config import get_settings
 from src.shared.errors.account import AuthSetupMissingError, OperatorRequiredError
@@ -69,6 +69,9 @@ async def require_caller(
     # 변환한다(`src/core/ports/token_codec.py`). 여기서 한 번 더 바꾸면 같은 일을 두 곳에서
     # 하게 되어, 어느 쪽이 실제로 막고 있는지 한쪽을 지워 봐도 알 수 없다.
     claims = tokens.verify(token)
+    if claims.kind is not TokenKind.ACCESS:
+        # Refresh 토큰을 헤더에 실어도 통하면, 그 긴 수명 동안 모든 보호 경로가 열린다.
+        raise UnauthenticatedError("인증이 필요합니다.")
 
     if not await sessions.is_active(claims.account_id, claims.session_id):
         raise UnauthenticatedError("인증이 필요합니다.")
@@ -77,7 +80,6 @@ async def require_caller(
 
 async def require_operator(
     request: Request,
-    tokens: TokenCodecPort = Depends(get_token_codec),
     sessions: SessionStorePort = Depends(get_session_store),
     accounts: AccountRepositoryPort | None = Depends(get_account_repository),
 ) -> AuthenticatedCaller | None:
@@ -85,11 +87,17 @@ async def require_operator(
 
     꺼져 있으면 아무것도 확인하지 않고 통과시킨다(지금의 의도된 상태). 그 사실은 기능 준비 상태
     보고에 드러난다.
+
+    토큰 코덱을 `Depends`로 받지 않고 **스위치를 본 뒤에 만든다.** FastAPI가 하위 의존성을 먼저
+    해석하기 때문에, 받아 두면 서명 비밀값이 없는 환경에서 그 provider가 먼저 503을 던진다 —
+    스위치가 꺼져 있어 아무 검사도 하지 않을 요청까지 그렇게 거부된다. 스위치를 끈 목적이
+    **깨질 기존 호출을 지키는 것**이므로 그것이 깨지면 스위치가 뜻을 잃는다(비밀값이 비어 있는
+    배포와 CI에서 실제로 운영자용 엔드포인트 17개가 전부 503이 됐다).
     """
     if not get_settings().auth_enforcement_enabled:
         return None
 
-    caller = await require_caller(request, tokens, sessions)
+    caller = await require_caller(request, get_token_codec(), sessions)
     if accounts is None:
         raise AuthSetupMissingError(
             "운영자 보호가 켜져 있으나 계정 저장소가 설정되지 않아 역할을 확인할 수 없습니다. "

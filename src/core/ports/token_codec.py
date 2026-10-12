@@ -24,29 +24,42 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
-from src.shared.errors.base import UnauthenticatedError
+from src.shared.errors.account import TokenExpired, TokenInvalid
+
+
+class TokenKind(StrEnum):
+    """무엇에 쓰는 토큰인가.
+
+    **종류를 싣지 않으면 둘이 서로 통용된다.** 수명 말고는 담은 내용이 같아서, 탈취한 15분짜리
+    Access 토큰을 갱신 엔드포인트에 내면 14일짜리 한 쌍을 받고, 반대로 Refresh 토큰을 헤더에
+    실으면 14일 동안 모든 보호 경로가 열린다. 그러면 Access를 짧게 둔 이유가 사라진다.
+    """
+
+    ACCESS = "access"
+    REFRESH = "refresh"
 
 
 @dataclass
 class TokenClaims:
     """토큰이 담는 것.
 
-    계정 식별자와 **세션 식별자**만 담는다. 역할을 담지 않는 이유: 담으면 운영자 권한을 뺏어도
-    그 토큰이 만료될 때까지 운영자로 남는다. 역할은 매 요청에 저장소에서 읽는다.
+    계정 식별자와 **세션 식별자**, 그리고 **종류**만 담는다. 역할을 담지 않는 이유: 담으면
+    운영자 권한을 뺏어도 그 토큰이 만료될 때까지 운영자로 남는다. 역할은 매 요청에 저장소에서
+    읽는다.
     """
 
     account_id: str
     session_id: str
+    kind: TokenKind
 
 
-class TokenExpired(UnauthenticatedError):
-    """수명이 지난 토큰 — 갱신으로 이어진다."""
-
-
-class TokenInvalid(UnauthenticatedError):
-    """서명이 맞지 않거나 구조가 깨진 토큰 — 거부로 이어진다."""
+#: 이 Port의 실패는 `src/shared/errors/account.py`가 정의한다 — 예외를 한 폴더에 모으는
+#: 저장소 규칙이다. 여기서 다시 노출하는 이유: 이 Port를 쓰는 쪽이 계약과 실패를 한
+#: 자리에서 읽어야 하고, 그러려면 이름이 이 모듈에서 보여야 한다.
+__all__ = ["TokenClaims", "TokenCodecPort", "TokenExpired", "TokenInvalid", "TokenKind"]
 
 
 class TokenCodecPort(Protocol):

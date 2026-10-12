@@ -16,12 +16,23 @@ from src.core.types.account.models import Session
 COLLECTION_NAME = "auth_sessions"
 
 
+def ensure_session_indexes(db: Database) -> None:
+    """만료 문서를 저장소가 스스로 지우게 한다(배치를 따로 두지 않는다).
+
+    생성자에서 하지 않는 이유: 이 어댑터는 **요청마다** 만들어진다. 생성자에서 인덱스를 만들면
+    인증이 걸린 모든 요청이 `createIndexes` 왕복을 한 번씩 더 하고, 그 호출은 동기라 이벤트
+    루프를 막는다 — 이 파일이 `is_active`를 굳이 워커 스레드로 보낸 이유를 그 앞단에서 무너뜨린다.
+    권한이 없는 계정으로 접속한 경우에는 세션과 무관한 요청까지 함께 실패한다.
+
+    그래서 앱 기동 때 한 번 부르는 자리로 옮겼다(`src/infra/db.py`의 `ensure_indexes`).
+    """
+    db[COLLECTION_NAME].create_index("expires_at", expireAfterSeconds=0, name="ttl_expires_at")
+
+
 class MongoSessionStore:
     def __init__(self, db: Database, *, clock: Callable[[], datetime]):
         self._collection = db[COLLECTION_NAME]
         self._clock = clock
-        # 만료 문서를 저장소가 스스로 지우게 한다(배치를 따로 두지 않는다).
-        self._collection.create_index("expires_at", expireAfterSeconds=0, name="ttl_expires_at")
 
     # 아래 메서드는 동기 드라이버 호출을 워커 스레드로 보낸다. is_active는 모든 요청마다 돌기 때문에
     # 여기서 이벤트 루프를 막으면 검색 한 번당 한 번 막는 것과 달리 전체 처리량이 직접 깎인다.

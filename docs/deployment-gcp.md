@@ -20,7 +20,7 @@
 - **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
   (`secrets-and-config.md` "팀 공유 MongoDB" 절).
 
-배포된 API에 인증이 없다는 점(운영자용 엔드포인트 포함)은 이 배포 구성이 아니라 저장소 차원의
+배포된 API의 **운영자용 엔드포인트가 보호되지 않는** 점(인증 코드는 있으나 기능 스위치가 꺼져 있고 제공자 식별자가 주입되지 않았다)은 이 배포 구성이 아니라 저장소 차원의
 제약이다 — [`limitations.md`](./limitations.md)가 소유한다.
 
 이 조합을 고르기까지 검토한 다른 후보와 그 결과는
@@ -103,7 +103,7 @@ API URL을 콘솔에 출력한다.
   소스)를 보내면 202와 함께 `job_id`가 오고, `GET /crawl-jobs/{job_id}`로 진행 상태를 본다
   ([`collector-integration.md`](./collector-integration.md) §7). 정기 수집은 `cron/crontab.example`의
   스케줄대로 자동으로 돌지만, 즉시 필요하면 이걸 쓴다.
-- **주의**: 전 API가 무인증이고 CORS도 전체 허용이므로 URL 자체를 외부에 공개하지 않는다. 쓰기
+- **주의**: 운영자용 엔드포인트가 아직 보호되지 않고(기능 스위치 꺼짐) CORS도 전체 허용이므로 URL 자체를 외부에 공개하지 않는다. 쓰기
   액션(`POST /crawl-jobs`, `/source-configs`의 활성화, `POST /activities/{id}/unmerge`)도 주소를
   아는 사람이면 누구나 호출할 수 있다 — 배경은 [`limitations.md`](./limitations.md).
 

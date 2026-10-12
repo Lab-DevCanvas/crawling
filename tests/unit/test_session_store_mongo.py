@@ -7,7 +7,11 @@ import mongomock
 import pytest
 
 from src.core.types.account.models import Session
-from src.infra.auth.session_store_mongo import COLLECTION_NAME, MongoSessionStore
+from src.infra.auth.session_store_mongo import (
+    COLLECTION_NAME,
+    MongoSessionStore,
+    ensure_session_indexes,
+)
 
 # mongomock은 TTL 인덱스를 실제 시각 기준으로 직접 지우므로, 고정 시각은 실제 시각보다 먼 미래여야
 # "문서는 남아 있는데 시계만 만료를 지났다"는 상황을 재현할 수 있다.
@@ -111,7 +115,14 @@ def test_touch_with_other_account_does_not_extend(store: MongoSessionStore, cloc
     assert asyncio.run(store.is_active("a1", "s1")) is False
 
 
-def test_ttl_index_exists_on_expiry_field(store: MongoSessionStore, db: mongomock.Database) -> None:
+def test_ttl_index_exists_on_expiry_field(db: mongomock.Database) -> None:
+    """인덱스는 **기동 때 한 번** 만든다.
+
+    생성자에서 만들지 않는 이유: 이 어댑터는 요청마다 만들어지므로 인증이 걸린 모든 요청이
+    인덱스 생성 왕복을 한 번씩 더 하고, 그 호출은 동기라 이벤트 루프를 막는다.
+    """
+    ensure_session_indexes(db)
+
     indexes = db[COLLECTION_NAME].index_information()
     ttl = [i for i in indexes.values() if i["key"] == [("expires_at", 1)]]
     assert len(ttl) == 1

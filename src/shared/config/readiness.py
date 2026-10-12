@@ -136,7 +136,10 @@ FEATURES: tuple[Feature, ...] = (
         name="운영자 엔드포인트 보호",
         purpose="운영자용 엔드포인트를 역할로 막는다.",
         switch="auth_enforcement_enabled",
-        required=(),
+        # 역할은 관계형 저장소의 계정 레코드에 산다. 그 값이 없는 채로 스위치를 켜면 역할을
+        # 확인할 방법이 없어 운영자 요청이 전부 503이 된다 — 선언에서 빠뜨렸을 때는 보고가
+        # "켜짐"이라고 말하면서 실제로는 아무 요청도 통과하지 않는 상태가 된다.
+        required=("database_url",),
         requires_feature="계정 로그인",
         when_absent=(
             "운영자용 엔드포인트가 누구에게나 열려 있다. 개발 단계의 의도된 상태이지만, "

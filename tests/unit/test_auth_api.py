@@ -10,7 +10,13 @@ import pytest
 
 from src.core.types.account.enums import Role
 from src.infra.auth.jwt_codec import JwtCodec
-from tests.unit.conftest import CREDENTIAL_PREFIX, OPERATOR_EMAIL, bearer, log_in
+from tests.unit.conftest import (
+    CREDENTIAL_PREFIX,
+    JWT_SECRET,
+    OPERATOR_EMAIL,
+    bearer,
+    log_in,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -119,20 +125,33 @@ def test_a_forged_token_is_401(auth_client):
 
 
 def test_a_refresh_token_signed_with_another_secret_is_401(auth_client):
-    """다른 비밀값으로 만든 토큰이 통과하면 서명 검증이 무의미하다."""
+    """다른 비밀값으로 만든 토큰이 통과하면 서명 검증이 무의미하다.
+
+    **살아 있는 세션**을 가리키는 토큰으로 본다. 없는 세션을 가리키면 서명 검증을 통째로 꺼도
+    "세션이 없다"로 401이 나와 이 테스트가 통과한다 — 그러면 서명을 보는지 알 수 없다.
+    """
     from datetime import UTC, datetime, timedelta
 
-    from src.core.ports.token_codec import TokenClaims
+    from src.core.ports.token_codec import TokenClaims, TokenKind
 
-    outsider = JwtCodec("another-secret")
-    token = outsider.sign(
-        TokenClaims(account_id="a", session_id="s"),
+    real = log_in(auth_client)
+    claims = JwtCodec(JWT_SECRET).verify(real["refresh_token"])
+
+    forged = JwtCodec("another-secret").sign(
+        TokenClaims(
+            account_id=claims.account_id, session_id=claims.session_id, kind=TokenKind.REFRESH
+        ),
         expires_at=datetime.now(UTC) + timedelta(days=1),
     )
 
-    response = auth_client.post("/auth/refresh", json={"refresh_token": token})
+    # 같은 토큰을 우리 비밀값으로 서명하면 통과한다는 것을 먼저 보여, 거부 사유가 세션이 아니라
+    # 서명임을 못박는다.
+    assert (
+        auth_client.post("/auth/refresh", json={"refresh_token": real["refresh_token"]}).status_code
+        == 200
+    )
 
-    assert response.status_code == 401
+    assert auth_client.post("/auth/refresh", json={"refresh_token": forged}).status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -389,3 +408,48 @@ def test_logging_out_everywhere_blocks_every_device(auth_client):
 
 def test_logging_out_without_a_token_is_401(auth_client):
     assert auth_client.post("/auth/logout").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# 토큰 종류
+# ---------------------------------------------------------------------------
+def test_an_access_token_cannot_be_used_to_refresh(auth_client):
+    """통하면 Access를 짧게 둔 이유가 사라진다 — 탈취한 15분짜리로 14일짜리 한 쌍을 받아 간다."""
+    tokens = log_in(auth_client)
+
+    response = auth_client.post("/auth/refresh", json={"refresh_token": tokens["access_token"]})
+
+    assert response.status_code == 401
+
+
+def test_a_refresh_token_cannot_be_used_as_a_bearer(auth_client):
+    """통하면 그 긴 수명 동안 모든 보호 경로가 열린다."""
+    tokens = log_in(auth_client)
+
+    response = auth_client.get(
+        "/accounts/me", headers={"Authorization": f"Bearer {tokens['refresh_token']}"}
+    )
+
+    assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# 저장되지 않은 프로필
+# ---------------------------------------------------------------------------
+def test_an_unsaved_profile_has_no_identifier(auth_client):
+    """읽을 때마다 새 식별자를 만들면 어느 행도 가리키지 않는 값이 조회마다 달라진다."""
+    tokens = log_in(auth_client)
+
+    first = auth_client.get("/accounts/me/profile", headers=bearer(tokens)).json()
+    second = auth_client.get("/accounts/me/profile", headers=bearer(tokens)).json()
+
+    assert first["profile_id"] == ""
+    assert first["profile_id"] == second["profile_id"]
+
+
+def test_saving_gives_the_profile_an_identifier(auth_client):
+    tokens = log_in(auth_client)
+
+    saved = auth_client.put("/accounts/me/profile", json={}, headers=bearer(tokens)).json()
+
+    assert saved["profile_id"] != ""

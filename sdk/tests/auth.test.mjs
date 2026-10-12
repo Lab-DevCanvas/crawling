@@ -180,13 +180,18 @@ test("401을 받으면 갱신하고 원래 요청을 다시 보낸다", async ()
 });
 
 test("갱신 요청에는 토큰을 붙이지 않는다", async () => {
-  installAuth({ storage: fakeStorage("refresh-old") });
+  // **로그인한 상태**에서 본다. 토큰이 없는 상태로 보면 붙일 토큰 자체가 없어 자동으로
+  // 통과하고, 그러면 생성기의 `withoutAuth` 표시를 지워도 이 테스트가 잡지 못한다.
+  installAuth({ storage: fakeStorage() });
+  routes["/auth/google/login"] = () => json(200, tokenPair("1"));
+  await signIn("google", "t");
   routes["/auth/refresh"] = () => json(200, tokenPair("new"));
 
   await restoreSession();
 
-  assert.equal(calls[0].path, "/auth/refresh");
-  assert.equal(calls[0].authorization, null);
+  const refresh = calls.find((call) => call.path === "/auth/refresh");
+  assert.ok(refresh, "갱신 요청이 나가지 않았다");
+  assert.equal(refresh.authorization, null);
 });
 
 test("쓰기 요청도 401에는 다시 보낸다", async () => {
@@ -373,7 +378,10 @@ test("로그아웃 요청에는 토큰을 붙인다", async () => {
 // ---------------------------------------------------------------------------
 // 저장소를 쓸 수 없는 환경
 // ---------------------------------------------------------------------------
-test("저장소가 던지는 환경에서도 설치와 로그인이 동작한다", async () => {
+test("던지는 저장소를 그대로 넘겨도 설치와 로그인이 동작한다", async () => {
+  // 감싸지 않고 **그대로** 넘긴다. 테스트가 미리 감싸면 SDK의 가드가 한 번도 돌지 않고,
+  // 그 가드를 전부 지워도 이 테스트가 통과한다(실제로 그 상태였다).
+  //
   // `localStorage`는 읽기만 해도 던진다 — 사이트 데이터가 차단된 브라우저, 일부 시크릿 모드,
   // 서버 사이드 렌더링. 그 예외가 새면 로그인과 무관한 첫 렌더가 통째로 깨진다.
   const hostile = {
@@ -387,30 +395,8 @@ test("저장소가 던지는 환경에서도 설치와 로그인이 동작한다
       throw new Error("blocked");
     },
   };
-  const guarded = {
-    read: () => {
-      try {
-        return hostile.read();
-      } catch {
-        return null;
-      }
-    },
-    write: () => {
-      try {
-        hostile.write();
-      } catch {
-        /* 이 탭에서만 유지된다 */
-      }
-    },
-    clear: () => {
-      try {
-        hostile.clear();
-      } catch {
-        /* 메모리 사본은 비워진다 */
-      }
-    },
-  };
-  installAuth({ storage: guarded });
+
+  installAuth({ storage: hostile });
   routes["/auth/google/login"] = () => json(200, tokenPair("1"));
   routes["/accounts/me/profile"] = () => json(200, { profile_id: "p" });
 
@@ -421,4 +407,72 @@ test("저장소가 던지는 환경에서도 설치와 로그인이 동작한다
   assert.equal(isSignedIn(), true);
   assert.equal(hasStoredSession(), true);
   assert.equal(calls.at(-1).authorization, "Bearer access-1");
+});
+
+test("내장 저장소는 쓸 수 없는 환경에서 메모리로 떨어진다", () => {
+  // `browserStorage()`가 실제로 돌아야 확인되는 자리다 — 위 테스트는 주입한 저장소를 쓴다.
+  const original = globalThis.localStorage;
+  globalThis.localStorage = {
+    setItem() {
+      throw new Error("blocked");
+    },
+    getItem() {
+      throw new Error("blocked");
+    },
+    removeItem() {
+      throw new Error("blocked");
+    },
+  };
+  try {
+    installAuth();
+    assert.equal(hasStoredSession(), false);
+    assert.equal(isSignedIn(), false);
+  } finally {
+    if (original === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = original;
+  }
+});
+
+test("인증 계층을 끄면 저장소의 Refresh 토큰도 지운다", async () => {
+  // 메모리 저장소로 갈아치우기만 하면 디스크의 토큰이 남아, 다음 설치가 그것을 읽어 들여
+  // 버렸다고 생각한 로그인이 되살아난다.
+  const storage = fakeStorage();
+  installAuth({ storage });
+  routes["/auth/google/login"] = () => json(200, tokenPair("1"));
+  await signIn("google", "t");
+  assert.equal(storage.value, "refresh-1");
+
+  uninstallAuth();
+
+  assert.equal(storage.value, null);
+  installAuth({ storage });
+  assert.equal(hasStoredSession(), false);
+});
+
+test("로그아웃 뒤에 끝난 갱신은 토큰을 되살리지 않는다", async () => {
+  // 없으면 명시적으로 로그아웃했는데 로그인 상태로 남는다.
+  const storage = fakeStorage();
+  installAuth({ storage });
+  routes["/auth/google/login"] = () => json(200, tokenPair("1"));
+  await signIn("google", "t");
+
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  routes["/auth/refresh"] = async () => {
+    await gate;
+    return json(200, tokenPair("late"));
+  };
+  routes["/accounts/me/profile"] = () => json(401, {});
+  routes["/auth/logout"] = () => json(200, { revoked_sessions: 1 });
+
+  const pending = getMyProfile().catch(() => null);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await signOut();
+  release();
+  await pending;
+
+  assert.equal(isSignedIn(), false);
+  assert.equal(storage.value, null);
 });

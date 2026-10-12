@@ -86,8 +86,14 @@ def ensure_indexes() -> None:
 
     raw_<source> 컬렉션의 유니크 인덱스는 여기서 만들지 않는다 — RawRepository.__init__()이
     인스턴스화 시점에 자체적으로 만든다(src/infra/repositories/raw_repository.py).
+
+    세션 컬렉션의 TTL 인덱스는 **여기서** 만든다. 그 어댑터는 요청마다 만들어지므로 생성자에서
+    만들면 인증이 걸린 모든 요청이 인덱스 생성 왕복을 한 번씩 더 한다.
     """
+    from src.infra.auth.session_store_mongo import ensure_session_indexes
+
     db = get_db()
+    ensure_session_indexes(db)
     db["common_activities"].create_index(
         [("source", 1), ("source_native_id", 1)],
         unique=True,

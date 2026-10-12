@@ -34,6 +34,7 @@ from src.core.types.account.models import (
 )
 from src.infra.postgres.account_repository import PostgresAccountRepository
 from src.infra.postgres.account_tables import AccountBase
+from src.shared.errors.account import ConcurrentAccountWrite
 
 _TABLES = AccountBase.metadata.tables
 _NOW = datetime(2026, 10, 10, 9, 0, tzinfo=UTC)
@@ -332,16 +333,23 @@ def test_account_is_found_by_provider_and_subject_not_by_email(session):
     assert not_found is None
 
 
-def test_creating_the_same_identity_twice_is_rejected(session):
-    from sqlalchemy.exc import IntegrityError
+def test_creating_the_same_identity_twice_raises_a_domain_conflict(session):
+    """저장 기술 예외가 그대로 올라가면 500이 된다.
 
+    실제로 일어나는 경로는 탭 두 개에서 동시에 첫 로그인하는 것이고, 그때 사용자가 받아야 할
+    답은 "서버 고장"이 아니라 "다시 시도하면 된다"다. 도메인 계층은 저장 기술을 모르므로
+    `IntegrityError`를 잡을 수도 없다 — 바꿔 올리는 책임이 이 어댑터에 있다.
+
+    프로필 저장도 **같은 헬퍼**(`_flush_or_conflict`)를 거치므로 따로 고정하지 않는다. 두 곳을
+    각각 고정하면 한쪽을 지워도 다른 쪽이 통과해, 어느 쪽이 실제로 막고 있는지 알 수 없다.
+    """
     repo = PostgresAccountRepository(session)
 
     async def scenario():
         await repo.create(_account("acc-1"))
         await repo.create(_account("acc-2"))
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(ConcurrentAccountWrite):
         asyncio.run(scenario())
 
 

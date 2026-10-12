@@ -257,24 +257,22 @@ def get_login_service(
     터지고, 그러면 "설정 누락"이 "구현 누락"으로 보인다.
     """
     from src.core.services.account.login import LoginService
-    from src.infra.auth.oidc_identity import OidcIdentityProvider
-    from src.infra.auth.provider_configs import provider_configs
     from src.shared.config import get_settings
     from src.shared.errors.account import AuthSetupMissingError
 
     s = get_settings()
-    configs = provider_configs(
-        google_client_id=s.google_oauth_client_id,
-        google_jwks_url=s.google_oauth_jwks_url,
-        apple_client_id=s.apple_oauth_client_id,
-        apple_jwks_url=s.apple_oauth_jwks_url,
+    providers = _identity_providers(
+        s.google_oauth_client_id,
+        s.google_oauth_jwks_url,
+        s.apple_oauth_client_id,
+        s.apple_oauth_jwks_url,
     )
-    if not configs:
+    if not providers:
         raise AuthSetupMissingError(
             "GOOGLE_OAUTH_CLIENT_ID 또는 APPLE_OAUTH_CLIENT_ID 설정을 넣어주세요."
         )
     return LoginService(
-        providers=[OidcIdentityProvider(config) for config in configs],
+        providers=list(providers),
         accounts=_accounts_or_unavailable(accounts),
         sessions=sessions,
         tokens=tokens,
@@ -282,6 +280,29 @@ def get_login_service(
         new_id=_new_id,
         operator_emails=s.operator_emails.split(","),
     )
+
+
+@lru_cache
+def _identity_providers(
+    google_client_id: str, google_jwks_url: str, apple_client_id: str, apple_jwks_url: str
+) -> tuple:
+    """제공자 검증기를 설정별로 **재사용한다.**
+
+    요청마다 새로 만들면 그 안의 공개 키 캐시가 매번 비어 있어 **로그인마다 제공자에게 키를 받고**,
+    "모르는 키가 와도 바로 다시 받지 않는다"는 보호가 한 번도 작동하지 않는다 — 모르는 키를 담은
+    요청을 반복해 보내면 그 수만큼 외부 호출이 나간다. 캐시는 인스턴스에 살기 때문에 인스턴스를
+    오래 두는 것이 그 설계의 전제다.
+    """
+    from src.infra.auth.oidc_identity import OidcIdentityProvider
+    from src.infra.auth.provider_configs import provider_configs
+
+    configs = provider_configs(
+        google_client_id=google_client_id,
+        google_jwks_url=google_jwks_url,
+        apple_client_id=apple_client_id,
+        apple_jwks_url=apple_jwks_url,
+    )
+    return tuple(OidcIdentityProvider(config) for config in configs)
 
 
 def get_profile_service(accounts=Depends(get_account_repository)):

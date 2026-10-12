@@ -186,7 +186,11 @@ class OidcIdentityProvider:
         if not keys:
             raise IdentityVerificationFailed("제공자 증명을 확인할 수 없습니다.")
 
-        self._cache = _KeyCache(keys=keys, fetched_at=self._monotonic())
+        # 알던 키에 **더한다.** 갈아치우면 회전 중에 제공자가 새 키만 내보내는 순간 아직 유효한
+        # 옛 키로 서명된 토큰이 전부 거부되고, 다시 받기 간격 때문에 그 상태가 한동안 유지된다.
+        merged = dict(self._cache.keys)
+        merged.update(keys)
+        self._cache = _KeyCache(keys=merged, fetched_at=self._monotonic())
 
     def _decode(self, credential: str, key: object) -> dict[str, object]:
         try:

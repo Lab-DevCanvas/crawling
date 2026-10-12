@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.core.types.account.models import (
@@ -40,6 +41,7 @@ from src.infra.postgres.account_tables import (
     ProfileSnapshotRow,
     UserProfileRow,
 )
+from src.shared.errors.account import ConcurrentAccountWrite
 
 
 def _account_to_domain(row: AccountRow) -> Account:
@@ -123,11 +125,18 @@ class PostgresAccountRepository:
                     last_login_at=account.last_login_at,
                 )
             )
-            # 같은 신원이 이미 있으면 유일 제약 위반이 여기서 바로 드러나게 한다. 삼키지 않는다 —
-            # 호출부가 "동시에 첫 로그인"을 알아채고 다시 찾아야 한다.
-            self._session.flush()
+            # 같은 신원이 이미 있으면 유일 제약 위반이 여기서 드러난다. 그것을 도메인이 아는
+            # 결과로 바꿔 올린다 — 저장 기술 예외를 그대로 올리면 500이 되고, 도메인 계층은
+            # 그 예외 타입을 알 수 없어(저장 기술을 모른다) 잡을 수도 없다.
+            self._flush_or_conflict("같은 계정이 동시에 만들어졌습니다. 다시 시도해주세요.")
 
         await self._run(write)
+
+    def _flush_or_conflict(self, message: str) -> None:
+        try:
+            self._session.flush()
+        except IntegrityError as error:
+            raise ConcurrentAccountWrite(message) from error
 
     async def record_login(self, account_id: str, *, at: datetime) -> None:
         moment = at
@@ -177,7 +186,7 @@ class PostgresAccountRepository:
             row.interest_regions = list(profile.preferences.interest_regions)
             row.activity_mode = profile.preferences.activity_mode
             row.updated_at = profile.updated_at
-            self._session.flush()
+            self._flush_or_conflict("프로필이 동시에 저장됐습니다. 다시 시도해주세요.")
 
         await self._run(write)
 

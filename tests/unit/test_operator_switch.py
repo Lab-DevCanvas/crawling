@@ -130,15 +130,30 @@ def test_the_switch_is_off_by_default():
     "method,path",
     [("GET", "/source-configs"), ("GET", "/dashboard/sources"), ("GET", "/metrics/summary")],
 )
-def test_operator_endpoints_are_open_while_the_switch_is_off(client, method, path):
-    """끈 상태에서 401·403이 나오면 스위치가 "끈다"는 뜻을 지키지 못하는 것이다."""
+def test_operator_endpoints_are_open_while_the_switch_is_off(client, method, path, monkeypatch):
+    """끈 상태에서는 **정상 응답**이어야 한다.
+
+    401·403만 보지 않는 이유: 그 단언은 **503도 통과한다.** 실제로 서명 비밀값이 비어 있는
+    환경에서 인가 의존성이 하위 provider 때문에 503을 던지고 있었고, 이 테스트는 초록불이었다 —
+    스위치를 끈 목적이 깨질 기존 호출을 지키는 것이므로 그 상태는 스위치가 뜻을 잃은 것이다.
+
+    비밀값을 **비운 채로** 돈다. 로컬 `.env`의 값을 쓰면 그 값이 있는 기계에서만 통과한다.
+    """
+    monkeypatch.setenv("JWT_SECRET", "")
+    monkeypatch.setenv("DATABASE_URL", "")
+
     response = client.request(method, path)
 
-    assert response.status_code not in (401, 403), response.text
+    assert response.status_code == 200, response.text
 
 
-def test_the_switch_being_off_does_not_open_the_account_endpoints(client):
-    """스위치는 **기존 엔드포인트의 보호**만 끈다. 이쪽까지 열리면 프로필이 익명으로 저장된다."""
+def test_the_switch_being_off_does_not_open_the_account_endpoints(client, monkeypatch):
+    """스위치는 **기존 엔드포인트의 보호**만 끈다. 이쪽까지 열리면 프로필이 익명으로 저장된다.
+
+    비밀값이 있는 상태로 본다 — 없으면 이 경로는 (의도대로) 503이고, 그러면 이 테스트가 보려는
+    "인증을 요구한다"가 아니라 "설정이 없다"를 보게 된다.
+    """
+    monkeypatch.setenv("JWT_SECRET", "test-secret-for-switch-test")
     assert client.get("/accounts/me").status_code == 401
     assert client.get("/accounts/me/profile").status_code == 401
     assert client.put("/accounts/me/profile", json={}).status_code == 401
