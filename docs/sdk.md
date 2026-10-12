@@ -101,7 +101,7 @@ try {
 
 | 무엇 | 어디 | 생성되는가 |
 |---|---|---|
-| 인증 엔드포인트를 **부르는** 함수 | `sdk/src/generated/endpoints/auth.ts`·`accounts.ts` | 생성된다 |
+| 인증 엔드포인트를 **부르는** 함수 | `sdk/src/generated/endpoints/`의 `auth.ts`·`accounts.ts` | 생성된다 |
 | 토큰을 **언제** 받고 어디에 두고 언제 버리는가 | `sdk/src/auth.ts` | 손으로 쓴다 |
 | 토큰이 사는 자리와 저장소 교체 지점 | `sdk/src/auth-state.ts` | 손으로 쓴다 |
 | 요청에 토큰을 붙이고 401을 다루는 자리 | `sdk/src/client.ts` | 손으로 쓴다 |
