@@ -324,9 +324,9 @@ def candidate_matches(candidate: SearchCandidate, intent: SearchIntent, today: d
 
 
 def relevant_candidates(
-    selection: RelevanceSelection, candidates: list[SearchCandidate]
+    selection: RelevanceSelection, candidates: list[SearchCandidate], question: str = ""
 ) -> list[SearchCandidate]:
-    """관련성 선택의 ID와 근거 소유를 검증하고 원래 검색 순서를 보존한다."""
+    """선택 ID·근거 소유·실재 인용을 검사하고 명시적 전문 주제 혼동을 제외한다."""
     by_id = {c.detail_id: c for c in candidates}
     selected = set()
     for item in selection.selected:
@@ -335,5 +335,26 @@ def relevant_candidates(
         evidence_ids = {e.evidence_id for e in by_id[item.detail_id].evidence}
         if not item.citation_ids or any(i not in evidence_ids for i in item.citation_ids):
             raise AIProviderError("관련성 판정의 근거가 올바르지 않습니다.")
+        quote = item.evidence_quote.strip()
+        cited = [
+            e.original_quote
+            for e in by_id[item.detail_id].evidence
+            if e.evidence_id in item.citation_ids
+        ]
+        if not quote or not any(quote in text for text in cited):
+            raise AIProviderError("관련성 판정의 인용 구절이 근거에 없습니다.")
+        # 알려진 전문 주제 혼동은 모델의 설명 대신 원문의 명시적 용어로 방어한다.
+        compact_question = re.sub(r"\s+", "", question).casefold()
+        compact_quote = re.sub(r"\s+", "", quote).casefold()
+        concepts = (
+            ("양자오류정정", "quantumerrorcorrection"),
+            ("양자내성암호", "postquantumcryptography"),
+        )
+        if any(
+            any(term in compact_question for term in aliases)
+            and not any(term in compact_quote for term in aliases)
+            for aliases in concepts
+        ):
+            continue
         selected.add(item.detail_id)
     return [c for c in candidates if c.detail_id in selected]

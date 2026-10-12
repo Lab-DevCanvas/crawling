@@ -126,9 +126,13 @@ def test_duplicate_promotional_title_is_collapsed_and_source_provenance_retained
         "a",
         "2026 데이터+AI 혁신챌린지 ‘데이터안심구역 경진대회’ 참가자 모집" + suffix,
         "campuspick",
+        organization={"name": "기관"},
     )
     second = candidate(
-        "b", "[총상금 2,750만원] 2026 데이터+AI 혁신챌린지 데이터안심구역 경진대회", "allcon"
+        "b",
+        "[총상금 2,750만원] 2026 데이터+AI 혁신챌린지 데이터안심구역 경진대회",
+        "allcon",
+        organization={"name": "기관"},
     )
     unique, groups = group_search_duplicates([first, second])
     assert unique == [first]
@@ -144,7 +148,7 @@ def test_duplicate_promotional_title_is_collapsed_and_source_provenance_retained
         {"period_end": "2026-11-22"},
         {"period_end": None},
         {"category": "activity"},
-        {"source": "allcon"},
+        {"organization": None},
         {"organization": {"name": "다른 기관"}},
     ],
 )
