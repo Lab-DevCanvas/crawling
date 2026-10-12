@@ -1048,3 +1048,17 @@ def test_relevance_failure_is_not_described_as_no_matching_announcements():
     assert result.status == "degraded"
     assert "문제가 발생" in result.answer
     assert "조건에 맞는 결과" not in result.answer
+
+
+def test_invalid_quote_does_not_discard_other_verified_candidates():
+    from src.core.services.search_policy import relevant_candidates
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    first, second = candidate("a"), candidate("b")
+    selection = RelevanceSelection(
+        [
+            RelevantCandidate("a", ["a:e"], "설명", "근거에 없는 구절"),
+            RelevantCandidate("b", ["b:e"], "설명", "데이터 분석"),
+        ]
+    )
+    assert relevant_candidates(selection, [first, second], "데이터 분석") == [second]

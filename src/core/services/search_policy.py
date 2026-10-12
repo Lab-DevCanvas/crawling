@@ -329,6 +329,7 @@ def relevant_candidates(
     """선택 ID·근거 소유·실재 인용을 검사하고 명시적 전문 주제 혼동을 제외한다."""
     by_id = {c.detail_id: c for c in candidates}
     selected = set()
+    invalid_quotes = 0
     for item in selection.selected:
         if item.detail_id not in by_id or item.detail_id in selected or not item.reason.strip():
             raise AIProviderError("관련성 판정 대상이 올바르지 않습니다.")
@@ -342,7 +343,8 @@ def relevant_candidates(
             if e.evidence_id in item.citation_ids
         ]
         if not quote or not any(quote in text for text in cited):
-            raise AIProviderError("관련성 판정의 인용 구절이 근거에 없습니다.")
+            invalid_quotes += 1
+            continue
         # 알려진 전문 주제 혼동은 모델의 설명 대신 원문의 명시적 용어로 방어한다.
         compact_question = re.sub(r"\s+", "", question).casefold()
         compact_quote = re.sub(r"\s+", "", quote).casefold()
@@ -357,4 +359,6 @@ def relevant_candidates(
         ):
             continue
         selected.add(item.detail_id)
+    if invalid_quotes and not selected:
+        raise AIProviderError("관련성 판정의 인용 구절이 근거에 없습니다.")
     return [c for c in candidates if c.detail_id in selected]
