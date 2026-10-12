@@ -1,0 +1,1801 @@
+{
+  "executed_at": "2026-10-12T22:38:15.788823+09:00",
+  "endpoint": "https://integrated-information-portal.vercel.app/api/ai/search",
+  "method": "Fixed independent questions; R08 repeats R01. No retries. No DB writes.",
+  "cases": [
+    {
+      "id": "R01",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 15.68,
+      "response": {
+        "request_id": "1f227799-449f-4a6c-944d-e95c51a2f105",
+        "as_of": "2026-10-12T22:38:17.086239+09:00",
+        "status": "ok",
+        "answer": "2026년 청년 IT 자격증 취득지원 프로그램은 19세부터 39세까지의 청년을 대상으로 AI 창업 아카데미 및 AI 콘텐츠 크리에이터 양성 교육을 무료로 제공하여 취업 경쟁력을 높이는 데 도움을 줍니다.\nIT국비지원부트캠프에서 진행하는 '고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?'는 프론트엔드, 백엔드, 모바일 앱 개발 등 다양한 IT 분야의 교육을 제공합니다.\n주식회사 레디앤스타트의 '[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!'는 문과생도 IT 대기업에 합격할 수 있도록 전략/사업개발 직무에 대한 가이드를 제공합니다.\nIT국비지원부트캠프의 'IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기'는 20대와 30대의 취업 고민을 해결하기 위해 백엔드 개발, 프론트엔드 개발, 데이터 분석 등 다양한 IT 직업 교육을 정부 지원으로 제공합니다.\n제주관광공사의 'IT 일경험 프로그램-4차'는 데이터 분석 및 데이터 사이언스 분야의 일 경험을 제공합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": null,
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6a8ed7822707da0ea078bec7",
+            "title": "2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집",
+            "organization": "전남광주통합특별시",
+            "benefits": [
+              "○ AI시대 새로운 기회 창업 아카데미\r\n· AI 창업트렌드\r\n· 노코드 기반 시제품 개발\r\n· AI활용 비즈니스 모델\r\n· AI 발표자료 제작\r\n· 정부지원사업 로드맵\r\n· 수·목요일 저녁 6시~9시, 10회차\r\n\r\n○ AI콘텐츠 크리에이터 양성교육\r\n· AI 이미지 제작 &amp; 3D 에셋 추출\r\n· 포토그래메트리 3D 생성 &amp; 가공\r\n· AI 시나리오 &amp; 영상제작 테크닉\r\n· 수요일·금요일 14:00~17:00, 10회차\r\n· 수강료 무료"
+            ],
+            "period_start": "2026-09-01",
+            "period_end": "2026-10-16",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "recommendation_reason": "이 프로그램은 AI 관련 교육을 무료로 제공하여 IT 분야 취업을 희망하는 청년의 역량 강화에 직접적으로 기여합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec7:fields",
+              "6a8ed7822707da0ea078bec7:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 19~39세",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aa1c40de1c0ec5ee7f4bced",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-09",
+            "period_end": "2026-12-08",
+            "source_url": "https://linkareer.com/activity/349463",
+            "recommendation_reason": "이 교육은 고졸 학력자도 IT 분야로 취업할 수 있도록 다양한 개발 직무 교육을 제공하여 취업 준비에 실질적인 도움을 줍니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf73928a5b60b8c4d3f9f6",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!",
+            "organization": "주식회사 레디앤스타트",
+            "benefits": [],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-29",
+            "source_url": "https://linkareer.com/activity/354597",
+            "recommendation_reason": "이 프로그램은 문과생도 IT 대기업 취업을 목표로 할 수 있도록 전략/사업개발 직무에 대한 구체적인 가이드를 제공하여 취업 준비에 유용합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abcd06e8a5b60b8c4ccde01",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-30",
+            "period_end": "2026-11-07",
+            "source_url": "https://linkareer.com/activity/353932",
+            "recommendation_reason": "이 부트캠프는 20대와 30대를 대상으로 정부 지원을 통해 다양한 IT 직무 교육을 제공하여 IT 분야 취업을 희망하는 분들에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차",
+            "organization": "제주관광공사",
+            "benefits": [],
+            "period_start": "2026-09-28",
+            "period_end": "2026-10-18",
+            "source_url": "https://linkareer.com/activity/353730",
+            "recommendation_reason": "이 프로그램은 IT 분야, 특히 데이터 분석 및 데이터 사이언스 직무에 대한 실질적인 일 경험을 제공하여 취업 경쟁력을 높이는 데 도움이 됩니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "2026년 청년 IT 자격증 취득지원 프로그램은 19세부터 39세까지의 청년을 대상으로 AI 창업 아카데미 및 AI 콘텐츠 크리에이터 양성 교육을 무료로 제공하여 취업 경쟁력을 높이는 데 도움을 줍니다.",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec7:fields",
+              "6a8ed7822707da0ea078bec7:source"
+            ]
+          },
+          {
+            "text": "IT국비지원부트캠프에서 진행하는 '고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?'는 프론트엔드, 백엔드, 모바일 앱 개발 등 다양한 IT 분야의 교육을 제공합니다.",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ]
+          },
+          {
+            "text": "주식회사 레디앤스타트의 '[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!'는 문과생도 IT 대기업에 합격할 수 있도록 전략/사업개발 직무에 대한 가이드를 제공합니다.",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ]
+          },
+          {
+            "text": "IT국비지원부트캠프의 'IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기'는 20대와 30대의 취업 고민을 해결하기 위해 백엔드 개발, 프론트엔드 개발, 데이터 분석 등 다양한 IT 직업 교육을 정부 지원으로 제공합니다.",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ]
+          },
+          {
+            "text": "제주관광공사의 'IT 일경험 프로그램-4차'는 데이터 분석 및 데이터 사이언스 분야의 일 경험을 제공합니다.",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec7:fields",
+            "opportunity_id": "6a8ed7822707da0ea078bec7",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "{\"title\": \"2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집\", \"organization\": {\"name\": \"전남광주통합특별시\"}, \"summary\": \"2026년 9월 2일부터 10월 16일까지 청년들의 역량 제고 및 취업경쟁력 향상을 위해 청년IT자격증 취득지원 프로그램을 운영하오니 많은 관심과 참여 바랍니다.\", \"benefits\": [{\"amount\": \"○ AI시대 새로운 기회 창업 아카데미\\r\\n· AI 창업트렌드\\r\\n· 노코드 기반 시제품 개발\\r\\n· AI활용 비즈니스 모델\\r\\n· AI 발표자료 제작\\r\\n· 정부지원사업 로드맵\\r\\n· 수·목요일 저녁 6시~9시, 10회차\\r\\n\\r\\n○ AI콘텐츠 크리에이터 양성교육\\r\\n· AI 이미지 제작 &amp; 3D 에셋 추출\\r\\n· 포토그래메트리 3D 생성 &amp; 가공\\r\\n· AI 시나리오 &amp; 영상제작 테크닉\\r\\n· 수요일·금요일 14:00~17:00, 10회차\\r\\n· 수강료 무료\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-01\", \"period_end\": \"2026-10-16\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 19~39세\", \"search_age_bounds\": [19, 39]}",
+            "source_version": "3737ffac6bfa75233d389bf1ba96f131b4e96080040419ca020c09e812d1cac9:",
+            "verified_at": "2026-10-12T22:38:21.967365+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec7:source",
+            "opportunity_id": "6a8ed7822707da0ea078bec7",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "title: 2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집\nkeyword: 인턴\ncategory_large: 일자리\ncategory_medium: 창업\ndescription: 2026년 9월 2일부터 10월 16일까지 청년들의 역량 제고 및 취업경쟁력 향상을 위해 청년IT자격증 취득지원 프로그램을 운영하오니 많은 관심과 참여 바랍니다.\nsupport_content: ○ AI시대 새로운 기회 창업 아카데미 · AI 창업트렌드 · 노코드 기반 시제품 개발 · AI활용 비즈니스 모델 · AI 발표자료 제작 · 정부지원사업 로드맵 · 수·목요일 저녁 6시~9시, 10회차 ○ AI콘텐츠 크리에이터 양성교육 · AI 이미지 제작 &amp; 3D 에셋 추출 · 포토그래메트리 3D 생성 &amp; 가공 · AI 시나리오 &amp; 영상제작 테크닉 · 수요일·금요일 14:00~17:00, 10회차 · 수강료 무료\napply_method: ○ 신청방법 · QR신청 또는 문의처로 연락 · 방문접수: 남구청 일자리정책과 청년정책팀 · 이메일접수: dbswl0980@korea.kr\nsupervising_org: 전남광주통합특별시\noperating_org: 전남광주통합특별시\nsupport_scale_count: 20\ntarget_min_age: 19\ntarget_max_age: 39",
+            "source_version": "3737ffac6bfa75233d389bf1ba96f131b4e96080040419ca020c09e812d1cac9:",
+            "verified_at": "2026-10-12T22:38:21.967365+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:fields",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "{\"title\": \"고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-09\", \"period_end\": \"2026-12-08\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-12T22:38:21.977862+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:source",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "sub_category: education\ntitle: 고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\norganization: IT국비지원부트캠프\ncategories: 프론트엔드 개발, 백엔드 개발, 모바일 앱 개발, 블록체인 개발, 컴퓨터 공학/SW 엔지니어링, 안드로이드, 데이터분석, 머신러닝, AI/ML, 데이터엔지니어링, 딥러닝, 컴퓨터비전, ChatGPT, 자연어처리, 로보틱스, IoT, 임베디드, 반도체, 클라우드, 인프라, 데브옵스, 보안, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 주광호\nmanager_email: kgithong3@naver.com",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-12T22:38:21.977862+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:fields",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "{\"title\": \"[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\", \"organization\": {\"name\": \"주식회사 레디앤스타트\"}, \"summary\": \"주식회사 레디앤스타트\", \"benefits\": [], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-29\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-12T22:38:21.977099+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:source",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "sub_category: education\ntitle: [IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\norganization: 주식회사 레디앤스타트\ncategories: 기타, PM/PO/기획, 퍼포먼스마케팅, CRM마케팅, 브랜드마케팅, 콘텐츠마케팅, 디지털마케팅, 경영/부업/창업, 자격증, 취업/이직, 커뮤니케이션/리더십, 기타, 기획 · 마케팅, 비즈니스\nregions: 지역 제한없음\nmanager_name: 성정민",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-12T22:38:21.977099+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:fields",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "{\"title\": \"IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-30\", \"period_end\": \"2026-11-07\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-12T22:38:21.978911+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:source",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "sub_category: education\ntitle: IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\norganization: IT국비지원부트캠프\ncategories: 백엔드 개발, 프론트엔드 개발, 컴퓨터 공학/SW 엔지니어링, 데이터분석, 머신러닝, AI/ML, 딥러닝, 컴퓨터비전, ChatGPT, 로보틱스, 임베디드, 반도체, 클라우드, 데브옵스, 보안, 인프라, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 신율기",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-12T22:38:21.978911+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:fields",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "{\"title\": \"[제주관광공사] IT 일경험 프로그램-4차\", \"organization\": {\"name\": \"제주관광공사\"}, \"summary\": \"제주관광공사\", \"benefits\": [], \"period_start\": \"2026-09-28\", \"period_end\": \"2026-10-18\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-12T22:38:22.156785+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:source",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "sub_category: education\ntitle: [제주관광공사] IT 일경험 프로그램-4차\norganization: 제주관광공사\ncategories: 데이터분석, 데이터사이언스\nmanager_name: 제주관광공사\nmanager_phone: 07045669735",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-12T22:38:22.156785+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R02",
+      "request": {
+        "message": "IT 관련 공모전을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 18.28,
+      "response": {
+        "request_id": "ead32778-7f6a-4b23-b9ee-a70b7c039159",
+        "as_of": "2026-10-12T22:38:47.768218+09:00",
+        "status": "ok",
+        "answer": "한국프로세스혁신협회에서 주최하는 AI/IT 실무 프로젝트 공모전은 대학생, 직장인, 일반인을 대상으로 하며, 인턴/정규직 채용 및 상장 수여 혜택이 있습니다.\n영남대학교에서 주최하는 2027 전국 대학생 자작 미래자동차 경진대회는 국내 재학 중인 학부생을 대상으로 하며, 이공계/IT/과학/자동차/기술계열 분야의 미래자동차를 주제로 합니다.\n산업통상자원부와 한국산업기술진흥원에서 주최하는 2026 KoMaP AI 경진대회는 소재 데이터를 활용한 AI 모델 개발이 주제이며, 국내외 거주 내국인 개인 또는 팀이 참여할 수 있습니다.\n직스테크놀로지에서 주최하는 제2회 ZYXCAD AX 경진대회는 AI와 CAD 융합을 통해 아이디어를 구현하는 설계·콘텐츠 공모전으로, 전국 고등학생 및 대학생이 참여할 수 있습니다.\n농림축산식품부와 aT 한국농수산식품유통공사에서 주최하는 2026 KAMIS 활용사례 공모전은 KAMIS 데이터를 활용한 서비스·프로그램 개발, 연구·분석 등의 사례를 모집하며, KAMIS를 이용해 본 누구나 참여 가능합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6ab340e4e1c0ec5ee728208a",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)",
+            "organization": "한국프로세스혁신협회",
+            "benefits": [
+              "인턴/정규직채용",
+              "상장 수여"
+            ],
+            "period_start": "2026-09-23",
+            "period_end": "2026-10-30",
+            "source_url": "https://linkareer.com/activity/352790",
+            "recommendation_reason": "AI/IT 실무 프로젝트 공모전으로, IT 관련 경험을 쌓고 채용 기회까지 얻을 수 있어 관련 분야에 관심 있는 분에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ab340e4e1c0ec5ee728208a:fields",
+              "6ab340e4e1c0ec5ee728208a:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생 / 직장인/일반인",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6ab39588e1c0ec5ee7282901",
+            "title": "2027 전국 대학생 자작 미래자동차 경진대회",
+            "organization": "영남대학교",
+            "benefits": [],
+            "period_start": "2026-09-23",
+            "period_end": "2026-10-28",
+            "source_url": "https://www.campuspick.com/contest/view?id=36279",
+            "recommendation_reason": "IT 분야와 연관된 미래자동차 기술 경진대회로, 자동차 및 기술 분야에 관심 있는 대학생에게 좋은 기회가 될 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ab39588e1c0ec5ee7282901:fields",
+              "6ab39588e1c0ec5ee7282901:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aaa068ce1c0ec5ee70a8735",
+            "title": "2026 KoMaP AI 경진대회",
+            "organization": "산업통상자원부, 한국산업기술진흥원",
+            "benefits": [],
+            "period_start": "2026-09-03",
+            "period_end": "2026-10-15",
+            "source_url": "https://www.campuspick.com/contest/view?id=36134",
+            "recommendation_reason": "AI 모델 개발에 초점을 맞춘 경진대회로, AI 및 데이터 활용 능력 향상에 관심 있는 분에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aaa068ce1c0ec5ee70a8735:fields",
+              "6aaa068ce1c0ec5ee70a8735:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf73118a5b60b8c4d3f9cf",
+            "title": "제2회 ZYXCAD AX 경진대회 (CAD / 영상 / AI)",
+            "organization": "직스테크놀로지",
+            "benefits": [],
+            "period_start": "2026-08-31",
+            "period_end": "2026-10-18",
+            "source_url": "https://www.campuspick.com/contest/view?id=36386",
+            "recommendation_reason": "AI와 CAD 기술을 활용한 설계 및 영상 제작 공모전으로, 창의적인 아이디어를 시각적으로 구현하는 데 관심 있는 분에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf73118a5b60b8c4d3f9cf:fields",
+              "6abf73118a5b60b8c4d3f9cf:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aa4c088e1c0ec5ee7fc63d7",
+            "title": "[aT KAMIS] 2026 KAMIS 활용사례 공모전 안내",
+            "organization": "농림축산식품부, aT 한국농수산식품유통공사",
+            "benefits": [],
+            "period_start": "2026-09-08",
+            "period_end": "2026-10-30",
+            "source_url": "https://www.campuspick.com/contest/view?id=36083",
+            "recommendation_reason": "데이터 활용 및 서비스 개발에 중점을 둔 공모전으로, 실제 데이터를 이용한 IT 프로젝트 경험을 쌓고 싶은 분에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa4c088e1c0ec5ee7fc63d7:fields",
+              "6aa4c088e1c0ec5ee7fc63d7:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "한국프로세스혁신협회에서 주최하는 AI/IT 실무 프로젝트 공모전은 대학생, 직장인, 일반인을 대상으로 하며, 인턴/정규직 채용 및 상장 수여 혜택이 있습니다.",
+            "citation_ids": [
+              "6ab340e4e1c0ec5ee728208a:fields",
+              "6ab340e4e1c0ec5ee728208a:source"
+            ]
+          },
+          {
+            "text": "영남대학교에서 주최하는 2027 전국 대학생 자작 미래자동차 경진대회는 국내 재학 중인 학부생을 대상으로 하며, 이공계/IT/과학/자동차/기술계열 분야의 미래자동차를 주제로 합니다.",
+            "citation_ids": [
+              "6ab39588e1c0ec5ee7282901:fields",
+              "6ab39588e1c0ec5ee7282901:source"
+            ]
+          },
+          {
+            "text": "산업통상자원부와 한국산업기술진흥원에서 주최하는 2026 KoMaP AI 경진대회는 소재 데이터를 활용한 AI 모델 개발이 주제이며, 국내외 거주 내국인 개인 또는 팀이 참여할 수 있습니다.",
+            "citation_ids": [
+              "6aaa068ce1c0ec5ee70a8735:fields",
+              "6aaa068ce1c0ec5ee70a8735:source"
+            ]
+          },
+          {
+            "text": "직스테크놀로지에서 주최하는 제2회 ZYXCAD AX 경진대회는 AI와 CAD 융합을 통해 아이디어를 구현하는 설계·콘텐츠 공모전으로, 전국 고등학생 및 대학생이 참여할 수 있습니다.",
+            "citation_ids": [
+              "6abf73118a5b60b8c4d3f9cf:fields",
+              "6abf73118a5b60b8c4d3f9cf:source"
+            ]
+          },
+          {
+            "text": "농림축산식품부와 aT 한국농수산식품유통공사에서 주최하는 2026 KAMIS 활용사례 공모전은 KAMIS 데이터를 활용한 서비스·프로그램 개발, 연구·분석 등의 사례를 모집하며, KAMIS를 이용해 본 누구나 참여 가능합니다.",
+            "citation_ids": [
+              "6aa4c088e1c0ec5ee7fc63d7:fields",
+              "6aa4c088e1c0ec5ee7fc63d7:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6ab340e4e1c0ec5ee728208a:fields",
+            "opportunity_id": "6ab340e4e1c0ec5ee728208a",
+            "source_url": "https://linkareer.com/activity/352790",
+            "original_quote": "{\"title\": \"[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)\", \"organization\": {\"name\": \"한국프로세스혁신협회\"}, \"summary\": \"한국프로세스혁신협회\", \"benefits\": [{\"amount\": \"인턴/정규직채용\", \"scope\": \"unknown\", \"amount_krw\": null}, {\"amount\": \"상장 수여\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-23\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": \"대학생 / 직장인/일반인\", \"search_age_bounds\": null}",
+            "source_version": "c514004d26379996d608869fc6aa39d5e89869eb32e1527c6e02cef5514c826b:sha256:ac35e58bd6414d597e10aff9d88d06d0675d4823e8d17cf25cfea61f2edac5fe",
+            "verified_at": "2026-10-12T22:38:54.603896+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ab340e4e1c0ec5ee728208a:source",
+            "opportunity_id": "6ab340e4e1c0ec5ee728208a",
+            "source_url": "https://linkareer.com/activity/352790",
+            "original_quote": "title: [KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)\norganization: 한국프로세스혁신협회\ncategories: 기획/아이디어, 과학/공학\ntargets: 대학생, 직장인/일반인\nbenefits: 인턴/정규직채용, 상장 수여\nrecruit_scale: 0\nmanager_name: 강승원\nmanager_email: ai@kpii.or.kr\nmanager_phone: 01053326579",
+            "source_version": "c514004d26379996d608869fc6aa39d5e89869eb32e1527c6e02cef5514c826b:sha256:ac35e58bd6414d597e10aff9d88d06d0675d4823e8d17cf25cfea61f2edac5fe",
+            "verified_at": "2026-10-12T22:38:54.603896+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ab39588e1c0ec5ee7282901:fields",
+            "opportunity_id": "6ab39588e1c0ec5ee7282901",
+            "source_url": "https://www.campuspick.com/contest/view?id=36279",
+            "original_quote": "{\"title\": \"2027 전국 대학생 자작 미래자동차 경진대회\", \"organization\": {\"name\": \"영남대학교\"}, \"summary\": \"○ 공고명\\n\\n- 2027 전국 대학생 대상 자작미래자동차 경진대회\\n\\n○ 주최사/주관\\n\\n- 주최 : 영남대학교\\n\\n- 주관 : 주식회사 엘라인\\n\\n○ 공모전명\\n\\n- 2027 전국 대학생 대상 자작미래자동차 경진대회\\n\\n○ 응모 자격\\n\\n- 국내 재학중인 학부생 대상, 타 대학과 팀원 구성 가능\\n\\n○ 분야/주제\\n\\n- 이공계/IT/과학/자동차/기술계열\\n\\n○ 시상 내역\\n\\n- 1등 : 영남대학교 총장상 / 상장 및 100만원 상당의 상품\\n\\n- 2등 : 영남대학교 디지털융합대학장상 / 상장 및 50만원 상당의 상품\\n\\n- 3등 : 영남대학교 미래자동차공학과장상 / 상장 및 20만원 상당의 상품\\n\\n-특별시상 : 미래 자동차 기술상 / 특별상\\n\\n○ 응모 일정\\n\\n- 참가자 접수 : 26.10.28.(수) 17시까지\\n\\n- 1차 서류 심사 : 26.11.4.(수) 17시까지\\n\\n- 선발팀 발표 : 26.11.09.(월) 17시\\n\\n- 부품배송 : 2026.11.11.(수) 발송\\n\\n- 중간보고 : 27.01.04(수) 17시\\n\\n- 사전교육 : 27.11.20(금) 14시\\n\\n○ 제출 방법\\n\\n- 링크 접수 후 참가신청서 제출 : fmc.lline-edu.co.kr\\n\\n○ URL\\n\\n- fmc.lline-edu.co.kr\\n\\n○ 기타\\n\\n- 문의사항 : LLINE.EDU.CO.KR/270201QNA\\n\\n*평일 9:00~17:00, 주말 및 공휴일에는 답변이 늦어질 수 있습니다.\", \"benefits\": [], \"period_start\": \"2026-09-23\", \"period_end\": \"2026-10-28\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "7dcfd8b7bb1684ad39205459190a07ca20556629ebd781833ff18a9c679fed17:sha256:889f7a8e2b63fbb2dbe88a1c879419a30a6b7773f50e3ecce61d333a0a94aca3",
+            "verified_at": "2026-10-12T22:38:54.614068+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ab39588e1c0ec5ee7282901:source",
+            "opportunity_id": "6ab39588e1c0ec5ee7282901",
+            "source_url": "https://www.campuspick.com/contest/view?id=36279",
+            "original_quote": "title: 2027 전국 대학생 자작 미래자동차 경진대회\norganization: 영남대학교\ndetail_text: ○ 공고명 - 2027 전국 대학생 대상 자작미래자동차 경진대회 ○ 주최사/주관 - 주최 : 영남대학교 - 주관 : 주식회사 엘라인 ○ 공모전명 - 2027 전국 대학생 대상 자작미래자동차 경진대회 ○ 응모 자격 - 국내 재학중인 학부생 대상, 타 대학과 팀원 구성 가능 ○ 분야/주제 - 이공계/IT/과학/자동차/기술계열 ○ 시상 내역 - 1등 : 영남대학교 총장상 / 상장 및 100만원 상당의 상품 - 2등 : 영남대학교 디지털융합대학장상 / 상장 및 50만원 상당의 상품 - 3등 : 영남대학교 미래자동차공학과장상 / 상장 및 20만원 상당의 상품 -특별시상 : 미래 자동차 기술상 / 특별상 ○ 응모 일정 - 참가자 접수 : 26.10.28.(수) 17시까지 - 1차 서류 심사 : 26.11.4.(수) 17시까지 - 선발팀 발표 : 26.11.09.(월) 17시 - 부품배송 : 2026.11.11.(수) 발송 - 중간보고 : 27.01.04(수) 17시 - 사전교육 : 27.11.20(금) 14시 ○ 제출 방법 - 링크 접수 후 참가신청서 제출 : fmc.lline-edu.co.kr ○ URL - fmc.lline-edu.co.kr ○ 기타 - 문의사항 : LLINE.EDU.CO.KR/270201QNA *평일 9:00~17:00, 주말 및 공휴일에는 답변이 늦어질 수 있습니다.",
+            "source_version": "7dcfd8b7bb1684ad39205459190a07ca20556629ebd781833ff18a9c679fed17:sha256:889f7a8e2b63fbb2dbe88a1c879419a30a6b7773f50e3ecce61d333a0a94aca3",
+            "verified_at": "2026-10-12T22:38:54.614068+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aaa068ce1c0ec5ee70a8735:fields",
+            "opportunity_id": "6aaa068ce1c0ec5ee70a8735",
+            "source_url": "https://www.campuspick.com/contest/view?id=36134",
+            "original_quote": "{\"title\": \"2026 KoMaP AI 경진대회\", \"organization\": {\"name\": \"산업통상자원부, 한국산업기술진흥원\"}, \"summary\": \"2026 KoMaP AI 경진대회\\n\\n○ 공모개요\\n   - 소재데이터를 활용하는 디지털데이터플랫폼(KoMaP)기반 AI 모델 개발 경진대회\\n\\n○ 공모주제\\n   - 고탄성 알루미늄합금 이미지 상 분할 인공지능 모델 개발\\n\\n○ 기간 및 일정\\n   - 접수/제출 : 9월3일 0시 ~10월 15일 24시\\n   - 예선결과 발표 : 10월 22일 KoMaP 홈페이지\\n   - 본선 : 10월 29일 일산 킨텍스\\n\\n○ 지원자격\\n   - 국내외 거주 내국인으로 1~4인 개인 또는 팀\\n   - 본선 당일 발표 평가 및 시상식 참가 가능한 자\\n\\n○ 접수방법\\n   - 온라인 제출(https://komap.ai)\\n\\n○ 제출서류\\n   - 모델링 결과서(홈페이지에서 다운로드) 및 모델링 소스\\n\\n○ 시상내역\\n   - 산업통상자원부장관상 : 500만원,\\n   - 한국전자통신연구원장상,한국재료연구원장상 : 2팀 각200만원,\\n   - 한국빅데이터서비스학회장상, 한국사물인터넷학회장상, 한국인공지능학회장상, 한국정보과학회장상 : 4팀 각100만\\n\\n○ 문의\\n   - 홈페이지(http://komap.ai)  > 경진대회 > 멘토링신청 - 멘토링 신청 버튼 클릭\\n   - ☏ 인터로이드 02)563-2244\\n   - jwkim@interroid.com\", \"benefits\": [], \"period_start\": \"2026-09-03\", \"period_end\": \"2026-10-15\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "3098dec86c3f79733167ffbbaa99e45dd0dc4716fb2f69b5465f007798898dc6:sha256:36147d9e6f15642b38b74e30cca39e194b25e4669be0753570886ab50123f2d6",
+            "verified_at": "2026-10-12T22:38:54.611631+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aaa068ce1c0ec5ee70a8735:source",
+            "opportunity_id": "6aaa068ce1c0ec5ee70a8735",
+            "source_url": "https://www.campuspick.com/contest/view?id=36134",
+            "original_quote": "title: 2026 KoMaP AI 경진대회\norganization: 산업통상자원부, 한국산업기술진흥원\ndetail_text: 2026 KoMaP AI 경진대회 ○ 공모개요 - 소재데이터를 활용하는 디지털데이터플랫폼(KoMaP)기반 AI 모델 개발 경진대회 ○ 공모주제 - 고탄성 알루미늄합금 이미지 상 분할 인공지능 모델 개발 ○ 기간 및 일정 - 접수/제출 : 9월3일 0시 ~10월 15일 24시 - 예선결과 발표 : 10월 22일 KoMaP 홈페이지 - 본선 : 10월 29일 일산 킨텍스 ○ 지원자격 - 국내외 거주 내국인으로 1~4인 개인 또는 팀 - 본선 당일 발표 평가 및 시상식 참가 가능한 자 ○ 접수방법 - 온라인 제출(https://komap.ai) ○ 제출서류 - 모델링 결과서(홈페이지에서 다운로드) 및 모델링 소스 ○ 시상내역 - 산업통상자원부장관상 : 500만원, - 한국전자통신연구원장상,한국재료연구원장상 : 2팀 각200만원, - 한국빅데이터서비스학회장상, 한국사물인터넷학회장상, 한국인공지능학회장상, 한국정보과학회장상 : 4팀 각100만 ○ 문의 - 홈페이지(http://komap.ai) > 경진대회 > 멘토링신청 - 멘토링 신청 버튼 클릭 - ☏ 인터로이드 02)563-2244 - jwkim@interroid.com\nprize_top: 5000000\nprize_total: 3",
+            "source_version": "3098dec86c3f79733167ffbbaa99e45dd0dc4716fb2f69b5465f007798898dc6:sha256:36147d9e6f15642b38b74e30cca39e194b25e4669be0753570886ab50123f2d6",
+            "verified_at": "2026-10-12T22:38:54.611631+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf73118a5b60b8c4d3f9cf:fields",
+            "opportunity_id": "6abf73118a5b60b8c4d3f9cf",
+            "source_url": "https://www.campuspick.com/contest/view?id=36386",
+            "original_quote": "{\"title\": \"제2회 ZYXCAD AX 경진대회 (CAD / 영상 / AI)\", \"organization\": {\"name\": \"직스테크놀로지\"}, \"summary\": \"○ 공모개요\\n   - AI와 CAD의 융합으로 상상 속 아이디어를 현실로 구현하는 설계·콘텐츠 공모전입니다.\\n\\n     이번 경진대회에서 가장 중요한 것은 AI 툴을 적극적으로 활용해 \\n     여러분만의 창의적인 상상을 구체적인 스토리와 결과물로 표현하는 것입니다.\\n\\n     AI 기술을 접목해 설계의 새로운 가능성을 열어가는 CAD 플랫폼인 직스캐드AX와 함께\\n     여러분이 상상하는 2035년의 미래를 마음껏 디자인해 보세요.\\n\\n○ 공모주제\\n   [설계 부문 (주제 택 1)]\\n    1. 미래 공간 설계\\n     : 내가 살고 싶은 미래형 주택 · 모듈러 주택 등 미래지향적인 건축물과 공간을 설계합니다.\\n\\n    2. 미래 로봇 · 기계 설계\\n     : 현재 삶을 편리하게 만들어주는 기계, 가까운 미래 사회에\\n       도움이 될 로봇 또는 로봇 부품을 설계합니다.\\n\\n    3. 미래 제품 설계\\n     : 건강한 삶, 편리한 생활을 위한 스마트 헬스케어/홈과 관련된 제품을 설계합니다.\\n\\n   [영상 부문 (ZYXCAD AX 와 관련된 3분 이상 자유형식 영상)]\\n    주제 예시 : ZYXCAD AX 활용 노하우 영상,\\n                      V-Log 형식의 소개 영상, 회사 소개 · ZYXCADAX 광고 영상 등\\n\\n○ 기간 및 일정\\n   - 참가 접수 및 작품 제출 : 08.31 ~ 10.18\\n\\n   - 출품작 심사 기간 : 10.19 ~ 11.16\\n\\n   - 출품작 SNS 인기투표 : 11.17 ~ 11.27\\n\\n   - 시상식 : 11.27\\n\\n○ 지원자격\\n   - 전공 무관\\n   - 전국 고등학생 / 대학생\\n   - 참가형태: 개인 or 팀 (최대 4명)\\n\\n○ 접수방법\\n   - 아래의 링크에 작품 업로드\\n      https://zyx.co.kr/zyxawards/submit\\n\\n○ 제출서류\\n   [설계 부문]\\n   - ZYXCAD AX로 설계한 도면 파일 1가지와 작품 소개서 제출\\n\\n   - 도면 파일: DWG/DXF\\n   - 작품 소개서: Notion/PDF \\n\\n   [영상 부문]\\n   - 3분 이상의 동영상 원본(해상도 1920*1080 FHD 권장)과 기획안/작품소개서 제출\\n\\n   - 영상 파일: MP4\\n   - 작품소개서: Notion, PDF\\n\\n○ 심사기준\\n   - ZYXCAD AX로 작업한 도면에 AI 툴을 활용해 '혁식성'을 보여주면 최대 가산점 부여!\\n\\n○ 시상내역\\n   - 대상(직스테크놀로지상) 상금 100만원 (부문 별 1팀)\\n   - 최우수상                         상금   80만원 (부문 별 2팀)\\n   - 우수상                             상금  60만원 (부문 별 3팀)\\n   - SNS 인기상                     상금  30만원 (부문 별 1팀)\\n\\n○ 유의사항\\n   - 상금에 대한 제세공과금은 수상자 부담입니다.\\n   - 모든 자료는 압축파일로 묶어 제출하셔야 합니다.\\n   - 자료 제출 후 수정은 불가합니다. 누락된 자료가 있는 경우 아래 담당자에게 별도 문의해주세요.\\n   - 출품 후 자료가 정상적으로 확인되지 않는 경우 수상 자격이 박탈될 수 있습니다.\\n\\n○ 문의\\n   - 직스테크놀로지 마케팅팀: shyun@zyx.co.kr\", \"benefits\": [], \"period_start\": \"2026-08-31\", \"period_end\": \"2026-10-18\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "d4a38bbd005ea1a1bc0264a480e8580737e23dbb7e5f50c5a1e47d8f637ff017:sha256:2b85e5098b38b7f9b514b1181612a47c097e1450f5d2fd1a38d390c3b6af06ae",
+            "verified_at": "2026-10-12T22:38:54.615195+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf73118a5b60b8c4d3f9cf:source",
+            "opportunity_id": "6abf73118a5b60b8c4d3f9cf",
+            "source_url": "https://www.campuspick.com/contest/view?id=36386",
+            "original_quote": "title: 제2회 ZYXCAD AX 경진대회 (CAD / 영상 / AI)\norganization: 직스테크놀로지\ndetail_text: ○ 공모개요 - AI와 CAD의 융합으로 상상 속 아이디어를 현실로 구현하는 설계·콘텐츠 공모전입니다. 이번 경진대회에서 가장 중요한 것은 AI 툴을 적극적으로 활용해 여러분만의 창의적인 상상을 구체적인 스토리와 결과물로 표현하는 것입니다. AI 기술을 접목해 설계의 새로운 가능성을 열어가는 CAD 플랫폼인 직스캐드AX와 함께 여러분이 상상하는 2035년의 미래를 마음껏 디자인해 보세요. ○ 공모주제 [설계 부문 (주제 택 1)] 1. 미래 공간 설계 : 내가 살고 싶은 미래형 주택 · 모듈러 주택 등 미래지향적인 건축물과 공간을 설계합니다. 2. 미래 로봇 · 기계 설계 : 현재 삶을 편리하게 만들어주는 기계, 가까운 미래 사회에 도움이 될 로봇 또는 로봇 부품을 설계합니다. 3. 미래 제품 설계 : 건강한 삶, 편리한 생활을 위한 스마트 헬스케어/홈과 관련된 제품을 설계합니다. [영상 부문 (ZYXCAD AX 와 관련된 3분 이상 자유형식 영상)] 주제 예시 : ZYXCAD AX 활용 노하우 영상, V-Log 형식의 소개 영상, 회사 소개 · ZYXCADAX 광고 영상 등 ○ 기간 및 일정 - 참가 접수 및 작품 제출 : 08.31 ~ 10.18 - 출품작 심사 기간 : 10.19 ~ 11.16 - 출품작 SNS 인기투표 : 11.17 ~ 11.27 - 시상식 : 11.27 ○ 지원자격 - 전공 무관 - 전국 고등학생 / 대학생 - 참가형태: 개인 or 팀 (최대 4명) ○ 접수방법 - 아래의 링크에 작품 업로드 https://zyx.co.kr/zyxawards/submit ○ 제출서류 [설계 부문] - ZYXCAD AX로 설계한 도면 파일 1가지와 작품 소개서 제출 - 도면 파일: DWG/DXF - 작품 소개서: Notion/PDF [영상 부문] - 3분 이상의 동영상 원본(해상도 1920*1080 FHD 권장)과 기획안/작품소개서 제출 - 영상 파일: MP4 - 작품소개서: Notion, PDF ○ 심사기준 - ZYXCAD AX로 작업한 도면에 AI 툴을 활용해 '혁식성'을 보여주면 최대 가산점 부여! ○ 시상내역 - 대상(직스테크놀로지상) 상금 100만원 (부문 별 1팀) - 최우수상 상금 80만원 (부문 별 2팀) - 우수상 상금 60만원 (부문 별 3팀) - SNS 인기상 상금 30만원 (부문 별 1팀) ○ 유의사항 - 상금에 대한 제세공과금은 수상자 부담입니다. - 모든 자료는 압축파일로 묶어 제출하셔야 합니다. - 자료 제출 후 수정은 불가합니다. 누락된 자료가 있는 경우 아래 담당자에게 별도 문의해주세요. - 출품 후 자료가 정상적으로 확인되지 않는 경우 수상 자격이 박탈될 수 있습니다. ○ 문의 - 직스테크놀로지 마케팅팀: shyun@zyx.co.kr\nprize_top: 10000000\nprize_total: 4",
+            "source_version": "d4a38bbd005ea1a1bc0264a480e8580737e23dbb7e5f50c5a1e47d8f637ff017:sha256:2b85e5098b38b7f9b514b1181612a47c097e1450f5d2fd1a38d390c3b6af06ae",
+            "verified_at": "2026-10-12T22:38:54.615195+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa4c088e1c0ec5ee7fc63d7:fields",
+            "opportunity_id": "6aa4c088e1c0ec5ee7fc63d7",
+            "source_url": "https://www.campuspick.com/contest/view?id=36083",
+            "original_quote": "{\"title\": \"[aT KAMIS] 2026 KAMIS 활용사례 공모전 안내\", \"organization\": {\"name\": \"농림축산식품부, aT 한국농수산식품유통공사\"}, \"summary\": \"[aT KAMIS] 2026 KAMIS 활용사례 공모전 안내 \\n\\n2026 KAMIS 활용사례 공모전 안내 드립니다.\\n\\n안녕하세요,\\nKAMIS 데이터로 서비스나 프로그램을 만들어 보셨나요? \\n그 경험이 곧 공모전 출품작입니다. \\n\\n■ 공모 주제 : KAMIS 활용사례   (Open API 활용 서비스·프로그램 개발, 연구·분석, 업무자료, 가격 비교 등) \\n\\n■ 접수 기간 : 2026. 9. 8.(화) ~ 10. 30.(금) 18:00 \\n\\n■ 참가 자격 : KAMIS를 이용해 본 누구나 (개인 또는 3인 이내 팀) \\n\\n■ 시상 내역 : 대상 100만원(1팀) / 우수상 각 50만원(2팀) /  장려상 각 20만원(5팀) / 참가상 각 5만원(50팀) \\n\\n■ 결과 발표 : 2026년 11월 3주차 \\n\\n■ 신청 방법 : https://seolmoon.com/?6005\\n\\n■ 문의 : shchoi@globalri.co.kr / 02-3456-1861\\n\\n거창한 서비스가 아니어도 괜찮습니다. \\nAPI를 붙여 만든 작은 도구, 가격 자동 수집 스크립트, 대시보드도 훌륭한 활용 사례입니다.\\n\\n본 공모전에 많은 참여 부탁드립니다.\", \"benefits\": [], \"period_start\": \"2026-09-08\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "7d67e93274347a34026b6cb9b0368acdce385793be45b36625e901def5417a5e:sha256:0dcc741b55f75c1601c5dd2a03f020774f49714ebe36d2cc77a790fc03f55e86",
+            "verified_at": "2026-10-12T22:38:54.781070+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa4c088e1c0ec5ee7fc63d7:source",
+            "opportunity_id": "6aa4c088e1c0ec5ee7fc63d7",
+            "source_url": "https://www.campuspick.com/contest/view?id=36083",
+            "original_quote": "title: [aT KAMIS] 2026 KAMIS 활용사례 공모전 안내\norganization: 농림축산식품부, aT 한국농수산식품유통공사\ndetail_text: [aT KAMIS] 2026 KAMIS 활용사례 공모전 안내 2026 KAMIS 활용사례 공모전 안내 드립니다. 안녕하세요, KAMIS 데이터로 서비스나 프로그램을 만들어 보셨나요? 그 경험이 곧 공모전 출품작입니다. ■ 공모 주제 : KAMIS 활용사례 (Open API 활용 서비스·프로그램 개발, 연구·분석, 업무자료, 가격 비교 등) ■ 접수 기간 : 2026. 9. 8.(화) ~ 10. 30.(금) 18:00 ■ 참가 자격 : KAMIS를 이용해 본 누구나 (개인 또는 3인 이내 팀) ■ 시상 내역 : 대상 100만원(1팀) / 우수상 각 50만원(2팀) / 장려상 각 20만원(5팀) / 참가상 각 5만원(50팀) ■ 결과 발표 : 2026년 11월 3주차 ■ 신청 방법 : https://seolmoon.com/?6005 ■ 문의 : shchoi@globalri.co.kr / 02-3456-1861 거창한 서비스가 아니어도 괜찮습니다. API를 붙여 만든 작은 도구, 가격 자동 수집 스크립트, 대시보드도 훌륭한 활용 사례입니다. 본 공모전에 많은 참여 부탁드립니다.\nprize_top: 1000000\nprize_total: 4",
+            "source_version": "7d67e93274347a34026b6cb9b0368acdce385793be45b36625e901def5417a5e:sha256:0dcc741b55f75c1601c5dd2a03f020774f49714ebe36d2cc77a790fc03f55e86",
+            "verified_at": "2026-10-12T22:38:54.781070+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R03",
+      "request": {
+        "message": "디자인 분야 취업을 준비하고 있어. 공모전이나 교육, 채용 정보를 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 21.35,
+      "response": {
+        "request_id": "1403fc31-19c7-4a4a-baf5-3aac2b76dce2",
+        "as_of": "2026-10-12T22:39:22.263645+09:00",
+        "status": "ok",
+        "answer": "AI 활용 옥외광고 간판 디자인 공모전은 한국지방재정공제회 한국옥외광고센터에서 주최하며, AI를 활용한 간판 디자인 시안을 제출하는 공모전입니다.\n디자인 잇 어워드 챌린지 2026N새글은 (사)한국디자인산업연합회에서 주최하며, 대학생을 대상으로 하는 디자인 공모전입니다.\n[현대엘앤씨] 디자인 실무 일경험 프로그램(11-1)은 현대엘앤씨에서 주최하는 디자인 실무 경험 프로그램입니다.\n[인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집은 고용노동부에서 주최하며, 만 18세~34세 청년을 대상으로 콘텐츠 디자이너 취업을 희망하는 취준생에게 실무 교육과 기업 연계 인턴형 프로그램을 제공합니다.\n[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집은 고용노동부에서 주최하며, 만 18세~34세 청년을 대상으로 영상 디자이너 취업을 희망하는 취준생에게 실무 교육과 기업 연계 인턴형 프로그램을 제공합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": null,
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "title": "AI 활용 옥외광고 간판 디자인 공모전",
+            "organization": "한국지방재정공제회 한국옥외광고센터",
+            "benefits": [
+              "총 상금 1,500만원"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-11-13",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "recommendation_reason": "AI 활용 디자인 공모전으로, 디자인 분야 취업 준비에 필요한 포트폴리오를 쌓고 실무 경험을 간접적으로 얻을 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": [
+              {
+                "detail_id": "6aa76362e1c0ec5ee703664d",
+                "source": "linkareer",
+                "source_url": "https://linkareer.com/activity/350361"
+              }
+            ]
+          },
+          {
+            "detail_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "title": "디자인 잇 어워드 챌린지 2026N새글",
+            "organization": "(사)한국디자인산업연합회",
+            "benefits": [
+              "특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-10-30",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "대학생을 대상으로 하는 디자인 공모전으로, 디자인 분야 취업 준비에 필요한 포트폴리오를 쌓고 수상 경력을 얻을 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6ac70880827b29db3a781f46",
+            "title": "[현대엘앤씨] 디자인 실무 일경험 프로그램(11-1)",
+            "organization": "현대엘앤씨",
+            "benefits": [],
+            "period_start": "2026-10-07",
+            "period_end": "2026-10-25",
+            "source_url": "https://linkareer.com/activity/355520",
+            "recommendation_reason": "디자인 실무 경험을 쌓을 수 있는 프로그램으로, 디자인 분야 취업 준비에 실질적인 도움이 될 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac70880827b29db3a781f46:fields",
+              "6ac70880827b29db3a781f46:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6ac75d34827b29db3a78262c",
+            "title": "[인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집(~10/13",
+            "organization": "고용노동부",
+            "benefits": [],
+            "period_start": "2026-10-07",
+            "period_end": "2026-10-13",
+            "source_url": "https://www.campuspick.com/activity/view?id=36453",
+            "recommendation_reason": "콘텐츠 디자인 실무 교육과 기업 연계 인턴형 프로그램을 통해 포트폴리오를 강화하고 취업 준비에 필요한 경험을 쌓을 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac75d34827b29db3a78262c:fields",
+              "6ac75d34827b29db3a78262c:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": [
+              {
+                "detail_id": "6ac60bca827b29db3a749b25",
+                "source": "allforyoung",
+                "source_url": "https://www.allforyoung.com/posts/88577"
+              }
+            ]
+          },
+          {
+            "detail_id": "6acca32f827b29db3a86304b",
+            "title": "[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)",
+            "organization": "고용노동부",
+            "benefits": [],
+            "period_start": "2026-10-07",
+            "period_end": "2026-10-13",
+            "source_url": "https://www.campuspick.com/activity/view?id=36486",
+            "recommendation_reason": "영상 디자인 실무 교육과 기업 연계 인턴형 프로그램을 통해 포트폴리오를 강화하고 취업 준비에 필요한 경험을 쌓을 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6acca32f827b29db3a86304b:fields",
+              "6acca32f827b29db3a86304b:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": [
+              {
+                "detail_id": "6ac5b7a2827b29db3a749185",
+                "source": "allforyoung",
+                "source_url": "https://www.allforyoung.com/posts/88544"
+              }
+            ]
+          }
+        ],
+        "claims": [
+          {
+            "text": "AI 활용 옥외광고 간판 디자인 공모전은 한국지방재정공제회 한국옥외광고센터에서 주최하며, AI를 활용한 간판 디자인 시안을 제출하는 공모전입니다.",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ]
+          },
+          {
+            "text": "디자인 잇 어워드 챌린지 2026N새글은 (사)한국디자인산업연합회에서 주최하며, 대학생을 대상으로 하는 디자인 공모전입니다.",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ]
+          },
+          {
+            "text": "[현대엘앤씨] 디자인 실무 일경험 프로그램(11-1)은 현대엘앤씨에서 주최하는 디자인 실무 경험 프로그램입니다.",
+            "citation_ids": [
+              "6ac70880827b29db3a781f46:fields",
+              "6ac70880827b29db3a781f46:source"
+            ]
+          },
+          {
+            "text": "[인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집은 고용노동부에서 주최하며, 만 18세~34세 청년을 대상으로 콘텐츠 디자이너 취업을 희망하는 취준생에게 실무 교육과 기업 연계 인턴형 프로그램을 제공합니다.",
+            "citation_ids": [
+              "6ac75d34827b29db3a78262c:fields",
+              "6ac75d34827b29db3a78262c:source"
+            ]
+          },
+          {
+            "text": "[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집은 고용노동부에서 주최하며, 만 18세~34세 청년을 대상으로 영상 디자이너 취업을 희망하는 취준생에게 실무 교육과 기업 연계 인턴형 프로그램을 제공합니다.",
+            "citation_ids": [
+              "6acca32f827b29db3a86304b:fields",
+              "6acca32f827b29db3a86304b:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:fields",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "{\"title\": \"AI 활용 옥외광고 간판 디자인 공모전\", \"organization\": {\"name\": \"한국지방재정공제회 한국옥외광고센터\"}, \"summary\": \"■ 공모주제\\nAI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인)\\n\\n■ 참가대상\\n신기술 활용에 관심 있는 모든 국민(개인/팀)\\n※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가\\n\\n■ 공모기간\\n2026.9.14.(월) ~ 2026.11.13.(금)\\n※ 추진 사정에 따라 변동 가능\\n\\n■ 접수방법\\n공모전 전용 홈페이지를 통한 온라인 접수\\nai간판디자인공모전.com\\n\\n■ 제출자료\\n간판 디자인 시안을 포함한 총 5종의 자료 접수\\n\\n① 공모신청서\\n- 응모자 개인정보(성명, 연락처, 이메일 등)\\n- 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술\\n- AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부\\n- 한글 및 PDF 파일 일괄 제출\\n \\n② 간판 디자인 시안\\n- 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택\\n- 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장\\n- 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등)\\n- 300dpi 이상의 PDF 파일로 제출\\n \\n③ AI 활용 프로세스 소개 동영상\\n- 수상후보작에 한해 추가 제출\\n- 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관\\n \\n④~⑥ 동의서 및 서약서\\n④ 개인정보 수집·이용제공 동의서\\n⑤ 저작재산권 독점적 이용 허락 동의서\\n⑥ 청렴 서약서\\n\\n■ 시상내역\\n한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원\\n\\n· 대상 : 1명(팀), 상금 500만원\\n· 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원\\n· 우수상 : 3명(팀), 각 상금 100만원, 총 300만원\\n· 장려상 : 6명(팀), 각 상금 50만원, 총 300만원\\n※ 상금은 제세공과금 공제 후 계좌 입금\\n※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급\\n\\n■ 참고사항\\n- 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함\\n- 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등)\\n- 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출\\n- 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함.\\n※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다.\\n\\n■ AI 활용 프로세스 소개 동영상 제출 기준\\n· 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정\\n· 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상\\n· 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능\\n· 제출방식 : 5분 이내의 영상파일 1개 제출\\n· 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성\\n· 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지\\n· 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지\\n※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음\\n※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨\\n※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정\\n※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함\\n\\n■ 결과발표 및 시상식\\n- 결과발표 : 2026년 11월 중 \\n- 시상식 : 2026년 12월 중\\n※ 추진 상황에 따라 변동 가능\\n\\n■ 문의\\n- 공모전 홈페이지 Q&A\\n- 공모전 운영사무국 02-2233-3925\", \"benefits\": [{\"amount\": \"총 상금 1,500만원\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-11-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-12T22:39:32.057642+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:source",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "title: AI 활용 옥외광고 간판 디자인 공모전\norganization: 한국지방재정공제회 한국옥외광고센터\ndetail_text: ■ 공모주제 AI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인) ■ 참가대상 신기술 활용에 관심 있는 모든 국민(개인/팀) ※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가 ■ 공모기간 2026.9.14.(월) ~ 2026.11.13.(금) ※ 추진 사정에 따라 변동 가능 ■ 접수방법 공모전 전용 홈페이지를 통한 온라인 접수 ai간판디자인공모전.com ■ 제출자료 간판 디자인 시안을 포함한 총 5종의 자료 접수 ① 공모신청서 - 응모자 개인정보(성명, 연락처, 이메일 등) - 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술 - AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부 - 한글 및 PDF 파일 일괄 제출 ② 간판 디자인 시안 - 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택 - 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장 - 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등) - 300dpi 이상의 PDF 파일로 제출 ③ AI 활용 프로세스 소개 동영상 - 수상후보작에 한해 추가 제출 - 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관 ④~⑥ 동의서 및 서약서 ④ 개인정보 수집·이용제공 동의서 ⑤ 저작재산권 독점적 이용 허락 동의서 ⑥ 청렴 서약서 ■ 시상내역 한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원 · 대상 : 1명(팀), 상금 500만원 · 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원 · 우수상 : 3명(팀), 각 상금 100만원, 총 300만원 · 장려상 : 6명(팀), 각 상금 50만원, 총 300만원 ※ 상금은 제세공과금 공제 후 계좌 입금 ※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급 ■ 참고사항 - 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함 - 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등) - 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출 - 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함. ※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다. ■ AI 활용 프로세스 소개 동영상 제출 기준 · 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정 · 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상 · 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능 · 제출방식 : 5분 이내의 영상파일 1개 제출 · 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성 · 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지 · 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지 ※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음 ※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨 ※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정 ※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함 ■ 결과발표 및 시상식 - 결과발표 : 2026년 11월 중 - 시상식 : 2026년 12월 중 ※ 추진 상황에 따라 변동 가능 ■ 문의 - 공모전 홈페이지 Q&A - 공모전 운영사무국 02-2233-3925\nprize_top: 5000000\nprize_total: 3",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-12T22:39:32.057642+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:fields",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"디자인 잇 어워드 챌린지 2026N새글\", \"organization\": {\"name\": \"(사)한국디자인산업연합회\"}, \"summary\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"benefits\": [{\"amount\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"대학생\", \"search_age_bounds\": null}",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-12T22:39:32.061214+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:source",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 디자인 잇 어워드 챌린지 2026N새글\ncategory: 디자인·그림·웹툰대학생\nstatus: 접수중D-45\nhost: (사)한국디자인산업연합회\norganizer: (사)한국디자인산업연합회\nsponsor: 한국디자인진흥원, 한솔제지 인스퍼\ntarget: 대학생\naward: 특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\nextra_fields: cate: 디자인·그림·웹툰",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-12T22:39:32.061214+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ac70880827b29db3a781f46:fields",
+            "opportunity_id": "6ac70880827b29db3a781f46",
+            "source_url": "https://linkareer.com/activity/355520",
+            "original_quote": "{\"title\": \"[현대엘앤씨] 디자인 실무 일경험 프로그램(11-1)\", \"organization\": {\"name\": \"현대엘앤씨\"}, \"summary\": \"현대엘앤씨\", \"benefits\": [], \"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-25\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "646c5f10fa0a1588c16459fdead4cdc5a55dad55dc06217ce5ca0e5371f3c514:sha256:01b2d56b46e6dd69feea62ebbe7a13a9a62081a553282b2374cb76d3c963d9bd",
+            "verified_at": "2026-10-12T22:39:32.228658+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac70880827b29db3a781f46:source",
+            "opportunity_id": "6ac70880827b29db3a781f46",
+            "source_url": "https://linkareer.com/activity/355520",
+            "original_quote": "sub_category: education\ntitle: [현대엘앤씨] 디자인 실무 일경험 프로그램(11-1)\norganization: 현대엘앤씨\ncategories: 2D/그래픽/브랜딩, 디자인\nmanager_name: 이스트소프트\nmanager_phone: 025834620",
+            "source_version": "646c5f10fa0a1588c16459fdead4cdc5a55dad55dc06217ce5ca0e5371f3c514:sha256:01b2d56b46e6dd69feea62ebbe7a13a9a62081a553282b2374cb76d3c963d9bd",
+            "verified_at": "2026-10-12T22:39:32.228658+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ac75d34827b29db3a78262c:fields",
+            "opportunity_id": "6ac75d34827b29db3a78262c",
+            "source_url": "https://www.campuspick.com/activity/view?id=36453",
+            "original_quote": "{\"title\": \"[인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집(~10/13\", \"organization\": {\"name\": \"고용노동부\"}, \"summary\": \"[인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집(~10/13)\\n\\n콘텐츠디자인 7기 모집 OPEN🔥\\n\\n디자이너 10주 출근하고,\\n취업 포트폴리오 LEVEL UP🚀\\n\\n🧑‍💼 모집대상 (50명)\\n🌱 만 18세 ~ 34세 청년\\n🎨 콘텐츠 디자이너 취업을 희망하는 취준생\\n👔 인턴형 프로그램을 통해 포트폴리오를 쌓고 싶은 분\\n⛳️ 프로그램 기간동안 성실하게 참여할 수 있는 분\\n\\n⭐️ 교육 혜택\\n콘텐츠디자인 실무 교육\\n교육비 전액 무료 (내일배움카드X)\\n기업 연계 인턴형 프로그램\\n참가 청년 수당 최대 377만원 지급\\n참여기업 수료증 발급\\n\\n📆 교육 & 인턴형 프로그램 일정 (총 10주)\\n📌 사전직무교육(2일)\\n26.10.22(목) ~ 26.10.23(금)\\n(1일차 09:00 ~ 17:00, 2일차 09:00 ~ 18:00)\\n※ 비수도권 거주자 온라인(ZOOM) 참여 가능\\n\\n📌 인턴형 프로그램(10주)\\n26.10.26(월) ~ 27.01.01(금)\\n(1일 5시간, 주 25시간, 각 회사 근무지로 출근)\\n\\n📍 교육 장소\\n서울특별시 강서구 마곡중앙로 59-5, 4층 F강의장\\n\\n📢 모집 일정\\n모집 기간 : 26.10.07(수) ~ 26.10.13(화)\\n서류 발표 : 26.10.15(목) 17:00 이후\\n면접 기간 : 26.10.16(금) ~ 26.10.20(화) 중 지정\\n최종 선발 : 26.10.21(수) 14:00 이후\\n\\n🔗 지원 방법\\n인사이드아웃 홈페이지를 통해 접수\\nhttps://buly.kr/EI6bObw\\n\\n📞 문의사항\\n채널톡 문의 : 인사이드아웃 홈페이지\\n전화 문의 : 02-6342-1836\\n\\n※ 자세한 내용은 인사이드아웃 홈페이지에서 확인바랍니다.\\n※ 모집 마감일에는 신청이 몰릴 수 있으므로, 여유있게 신청 바랍니다.\", \"benefits\": [], \"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "80a643c7b5e9d38b2e0c268a5071d36448ec648616cf5201adff1e1216652f77:sha256:6b7de25cd2671230e10152608ac6cb5660473dc374fd7b3a43ea4720e16af563",
+            "verified_at": "2026-10-12T22:39:32.232252+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac75d34827b29db3a78262c:source",
+            "opportunity_id": "6ac75d34827b29db3a78262c",
+            "source_url": "https://www.campuspick.com/activity/view?id=36453",
+            "original_quote": "title: [인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집(~10/13\norganization: 고용노동부\ndetail_text: [인사이드아웃] 콘텐츠디자인 인턴형 프로그램 과정 7기 모집(~10/13) 콘텐츠디자인 7기 모집 OPEN🔥 디자이너 10주 출근하고, 취업 포트폴리오 LEVEL UP🚀 🧑‍💼 모집대상 (50명) 🌱 만 18세 ~ 34세 청년 🎨 콘텐츠 디자이너 취업을 희망하는 취준생 👔 인턴형 프로그램을 통해 포트폴리오를 쌓고 싶은 분 ⛳️ 프로그램 기간동안 성실하게 참여할 수 있는 분 ⭐️ 교육 혜택 콘텐츠디자인 실무 교육 교육비 전액 무료 (내일배움카드X) 기업 연계 인턴형 프로그램 참가 청년 수당 최대 377만원 지급 참여기업 수료증 발급 📆 교육 & 인턴형 프로그램 일정 (총 10주) 📌 사전직무교육(2일) 26.10.22(목) ~ 26.10.23(금) (1일차 09:00 ~ 17:00, 2일차 09:00 ~ 18:00) ※ 비수도권 거주자 온라인(ZOOM) 참여 가능 📌 인턴형 프로그램(10주) 26.10.26(월) ~ 27.01.01(금) (1일 5시간, 주 25시간, 각 회사 근무지로 출근) 📍 교육 장소 서울특별시 강서구 마곡중앙로 59-5, 4층 F강의장 📢 모집 일정 모집 기간 : 26.10.07(수) ~ 26.10.13(화) 서류 발표 : 26.10.15(목) 17:00 이후 면접 기간 : 26.10.16(금) ~ 26.10.20(화) 중 지정 최종 선발 : 26.10.21(수) 14:00 이후 🔗 지원 방법 인사이드아웃 홈페이지를 통해 접수 https://buly.kr/EI6bObw 📞 문의사항 채널톡 문의 : 인사이드아웃 홈페이지 전화 문의 : 02-6342-1836 ※ 자세한 내용은 인사이드아웃 홈페이지에서 확인바랍니다. ※ 모집 마감일에는 신청이 몰릴 수 있으므로, 여유있게 신청 바랍니다.",
+            "source_version": "80a643c7b5e9d38b2e0c268a5071d36448ec648616cf5201adff1e1216652f77:sha256:6b7de25cd2671230e10152608ac6cb5660473dc374fd7b3a43ea4720e16af563",
+            "verified_at": "2026-10-12T22:39:32.232252+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6acca32f827b29db3a86304b:fields",
+            "opportunity_id": "6acca32f827b29db3a86304b",
+            "source_url": "https://www.campuspick.com/activity/view?id=36486",
+            "original_quote": "{\"title\": \"[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)\", \"organization\": {\"name\": \"고용노동부\"}, \"summary\": \"[인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)\\n\\n영상디자인 1기 모집 OPEN🔥\\n\\n영상 디자이너 10주 출근하고,\\n취업 포트폴리오 LEVEL UP🚀\\n\\n🧑‍💼 모집대상 (30명)\\n🌱 만 18세 ~ 34세 청년\\n🎬 영상 디자이너 취업을 희망하는 취준생\\n👔 인턴형 프로그램을 통해 포트폴리오를 쌓고 싶은 분\\n⛳️ 프로그램 기간동안 성실하게 참여할 수 있는 분\\n\\n⭐️ 교육 혜택\\n영상디자인 실무 교육\\n교육비 전액 무료 (내일배움카드X)\\n기업 연계 인턴형 프로그램\\n참가 청년 수당 최대 377만원 지급\\n참여기업 수료증 발급\\n\\n📆 교육 & 인턴형 프로그램 일정 (총 10주)\\n📌 사전직무교육(2일)\\n26.10.22(목) ~ 26.10.23(금)\\n(1일차 09:00 ~ 17:00, 2일차 09:00 ~ 18:00)\\n※ 비수도권 거주자 온라인(ZOOM) 참여 가능\\n\\n📌 인턴형 프로그램(10주)\\n26.10.26(월) ~ 27.01.01(금)\\n(1일 5시간, 주 25시간, 각 회사 근무지로 출근)\\n\\n📍 교육 장소\\n1일차(10/22) : 서울특별시 강서구 마곡중앙로 59-5, 4층 S강의장\\n2일차(10/23) : 서울특별시 강서구 개화동로21길 52 방화2동 주민센터 5층 다목적실\\n\\n📢 모집 일정\\n모집 기간 : 26.10.07(수) ~ 26.10.13(화)\\n서류 발표 : 26.10.15(목) 17:00 이후\\n면접 기간 : 26.10.16(금) ~ 26.10.20(화) 중 지정\\n최종 선발 : 26.10.21(수) 14:00 이후\\n\\n🔗 지원 방법\\n인사이드아웃 홈페이지를 통해 접수\\nhttps://buly.kr/GkvD8yP\\n\\n📞 문의사항\\n채널톡 문의 : 인사이드아웃 홈페이지\\n전화 문의 : 02-6342-1836\\n\\n※ 자세한 내용은 인사이드아웃 홈페이지에서 확인바랍니다.\\n※ 모집 마감일에는 신청이 몰릴 수 있으므로, 여유있게 신청 바랍니다.\", \"benefits\": [], \"period_start\": \"2026-10-07\", \"period_end\": \"2026-10-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "0e49a463252238d06b56b468367468f5463df24a4a9f4cef82158450f8664fd3:sha256:7dbb3b73fca82b504c68c4965f49f834ce19afbe3bc0f3469f6e8ceb29da0932",
+            "verified_at": "2026-10-12T22:39:32.233454+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6acca32f827b29db3a86304b:source",
+            "opportunity_id": "6acca32f827b29db3a86304b",
+            "source_url": "https://www.campuspick.com/activity/view?id=36486",
+            "original_quote": "title: [인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13)\norganization: 고용노동부\ndetail_text: [인사이드아웃] 영상디자인 인턴형 프로그램 과정 1기 모집(~10/13) 영상디자인 1기 모집 OPEN🔥 영상 디자이너 10주 출근하고, 취업 포트폴리오 LEVEL UP🚀 🧑‍💼 모집대상 (30명) 🌱 만 18세 ~ 34세 청년 🎬 영상 디자이너 취업을 희망하는 취준생 👔 인턴형 프로그램을 통해 포트폴리오를 쌓고 싶은 분 ⛳️ 프로그램 기간동안 성실하게 참여할 수 있는 분 ⭐️ 교육 혜택 영상디자인 실무 교육 교육비 전액 무료 (내일배움카드X) 기업 연계 인턴형 프로그램 참가 청년 수당 최대 377만원 지급 참여기업 수료증 발급 📆 교육 & 인턴형 프로그램 일정 (총 10주) 📌 사전직무교육(2일) 26.10.22(목) ~ 26.10.23(금) (1일차 09:00 ~ 17:00, 2일차 09:00 ~ 18:00) ※ 비수도권 거주자 온라인(ZOOM) 참여 가능 📌 인턴형 프로그램(10주) 26.10.26(월) ~ 27.01.01(금) (1일 5시간, 주 25시간, 각 회사 근무지로 출근) 📍 교육 장소 1일차(10/22) : 서울특별시 강서구 마곡중앙로 59-5, 4층 S강의장 2일차(10/23) : 서울특별시 강서구 개화동로21길 52 방화2동 주민센터 5층 다목적실 📢 모집 일정 모집 기간 : 26.10.07(수) ~ 26.10.13(화) 서류 발표 : 26.10.15(목) 17:00 이후 면접 기간 : 26.10.16(금) ~ 26.10.20(화) 중 지정 최종 선발 : 26.10.21(수) 14:00 이후 🔗 지원 방법 인사이드아웃 홈페이지를 통해 접수 https://buly.kr/GkvD8yP 📞 문의사항 채널톡 문의 : 인사이드아웃 홈페이지 전화 문의 : 02-6342-1836 ※ 자세한 내용은 인사이드아웃 홈페이지에서 확인바랍니다. ※ 모집 마감일에는 신청이 몰릴 수 있으므로, 여유있게 신청 바랍니다.",
+            "source_version": "0e49a463252238d06b56b468367468f5463df24a4a9f4cef82158450f8664fd3:sha256:7dbb3b73fca82b504c68c4965f49f834ce19afbe3bc0f3469f6e8ceb29da0932",
+            "verified_at": "2026-10-12T22:39:32.233454+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R04",
+      "request": {
+        "message": "디자인 공모전을 추천해줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 17.56,
+      "response": {
+        "request_id": "7cd82814-b5e3-43a3-9934-53b69a423034",
+        "as_of": "2026-10-12T22:39:59.380240+09:00",
+        "status": "ok",
+        "answer": "AI 활용 옥외광고 간판 디자인 공모전은 한국지방재정공제회 한국옥외광고센터에서 주최하며, AI를 활용한 간판 디자인을 주제로 총 상금 1,500만원이 지급됩니다.\n탑승머니 광고 디자인 공모전은 이네이블테크에서 주최하며, 대상에게 현금 100만원을 포함하여 총 190만원의 상금과 부문별 상품권 및 광고 혜택을 제공합니다.\n디자인 잇 어워드 챌린지 2026N새글은 (사)한국디자인산업연합회에서 주최하며, 대학생을 대상으로 특별상(한국디자인진흥원장상)과 대상(한국디자인산업연합회장상) 등을 시상합니다.\n탑승머니 광고 디자인 공모전은 주식회사 이네이블테크에서 주최하며, 지하철 탑승 보상 앱 '탑승머니'의 앱 배너 광고 디자인을 공모하여 대상에게 현금 100만원을 지급하고, 선정작이 유료 광고에 사용될 경우 디자인 사용료를 지급합니다.\n2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글은 (사)한국일러스트레이션학회에서 주최하며, 상패/상장 및 상금/부상을 제공합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "title": "AI 활용 옥외광고 간판 디자인 공모전",
+            "organization": "한국지방재정공제회 한국옥외광고센터",
+            "benefits": [
+              "총 상금 1,500만원"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-11-13",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "recommendation_reason": "AI 기술을 활용한 옥외광고 간판 디자인이라는 구체적인 주제를 다루며, 총 1,500만원의 상금이 제공되어 디자인 분야에 관심 있는 분들에게 매력적인 기회입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": [
+              {
+                "detail_id": "6aa76362e1c0ec5ee703664d",
+                "source": "linkareer",
+                "source_url": "https://linkareer.com/activity/350361"
+              }
+            ]
+          },
+          {
+            "detail_id": "6ac0701a8a5b60b8c4d77a27",
+            "title": "탑승머니 광고 디자인 공모전",
+            "organization": "이네이블테크",
+            "benefits": [
+              "대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外"
+            ],
+            "period_start": "2026-09-17",
+            "period_end": "2026-10-31",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "광고 디자인 분야에 특화된 공모전으로, 현금 상금 외에도 앱 광고 혜택이 있어 실질적인 경험과 보상을 얻을 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a27:fields",
+              "6ac0701a8a5b60b8c4d77a27:source"
+            ],
+            "regions": [],
+            "eligibility_description": "제한없음",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "title": "디자인 잇 어워드 챌린지 2026N새글",
+            "organization": "(사)한국디자인산업연합회",
+            "benefits": [
+              "특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-10-30",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "대학생을 위한 디자인 공모전으로, 한국디자인진흥원장상과 한국디자인산업연합회장상 등 권위 있는 상을 받을 기회가 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf73128a5b60b8c4d3f9d0",
+            "title": "탑승머니 광고 디자인 공모전",
+            "organization": "주식회사 이네이블테크",
+            "benefits": [],
+            "period_start": "2026-09-17",
+            "period_end": "2026-10-31",
+            "source_url": "https://www.campuspick.com/contest/view?id=36383",
+            "recommendation_reason": "실제 앱 서비스에 적용될 광고 디자인을 공모하며, 현금 상금 외에도 디자인 사용료 지급을 통해 지속적인 수익 창출 기회를 제공합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf73128a5b60b8c4d3f9d0:fields",
+              "6abf73128a5b60b8c4d3f9d0:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a9e2904777463c826f92096",
+            "title": "2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글",
+            "organization": "(사)한국일러스트레이션학회",
+            "benefits": [
+              "상패/상장 및 상금/부상"
+            ],
+            "period_start": "2026-11-02",
+            "period_end": "2026-11-06",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "국제적인 규모의 디자인 및 일러스트레이션 공모전으로, 다양한 분야의 디자인 역량을 선보일 수 있는 기회입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a9e2904777463c826f92096:fields",
+              "6a9e2904777463c826f92096:source"
+            ],
+            "regions": [],
+            "eligibility_description": "제한없음",
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "AI 활용 옥외광고 간판 디자인 공모전은 한국지방재정공제회 한국옥외광고센터에서 주최하며, AI를 활용한 간판 디자인을 주제로 총 상금 1,500만원이 지급됩니다.",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ]
+          },
+          {
+            "text": "탑승머니 광고 디자인 공모전은 이네이블테크에서 주최하며, 대상에게 현금 100만원을 포함하여 총 190만원의 상금과 부문별 상품권 및 광고 혜택을 제공합니다.",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a27:fields",
+              "6ac0701a8a5b60b8c4d77a27:source"
+            ]
+          },
+          {
+            "text": "디자인 잇 어워드 챌린지 2026N새글은 (사)한국디자인산업연합회에서 주최하며, 대학생을 대상으로 특별상(한국디자인진흥원장상)과 대상(한국디자인산업연합회장상) 등을 시상합니다.",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ]
+          },
+          {
+            "text": "탑승머니 광고 디자인 공모전은 주식회사 이네이블테크에서 주최하며, 지하철 탑승 보상 앱 '탑승머니'의 앱 배너 광고 디자인을 공모하여 대상에게 현금 100만원을 지급하고, 선정작이 유료 광고에 사용될 경우 디자인 사용료를 지급합니다.",
+            "citation_ids": [
+              "6abf73128a5b60b8c4d3f9d0:fields",
+              "6abf73128a5b60b8c4d3f9d0:source"
+            ]
+          },
+          {
+            "text": "2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글은 (사)한국일러스트레이션학회에서 주최하며, 상패/상장 및 상금/부상을 제공합니다.",
+            "citation_ids": [
+              "6a9e2904777463c826f92096:fields",
+              "6a9e2904777463c826f92096:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:fields",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "{\"title\": \"AI 활용 옥외광고 간판 디자인 공모전\", \"organization\": {\"name\": \"한국지방재정공제회 한국옥외광고센터\"}, \"summary\": \"■ 공모주제\\nAI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인)\\n\\n■ 참가대상\\n신기술 활용에 관심 있는 모든 국민(개인/팀)\\n※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가\\n\\n■ 공모기간\\n2026.9.14.(월) ~ 2026.11.13.(금)\\n※ 추진 사정에 따라 변동 가능\\n\\n■ 접수방법\\n공모전 전용 홈페이지를 통한 온라인 접수\\nai간판디자인공모전.com\\n\\n■ 제출자료\\n간판 디자인 시안을 포함한 총 5종의 자료 접수\\n\\n① 공모신청서\\n- 응모자 개인정보(성명, 연락처, 이메일 등)\\n- 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술\\n- AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부\\n- 한글 및 PDF 파일 일괄 제출\\n \\n② 간판 디자인 시안\\n- 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택\\n- 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장\\n- 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등)\\n- 300dpi 이상의 PDF 파일로 제출\\n \\n③ AI 활용 프로세스 소개 동영상\\n- 수상후보작에 한해 추가 제출\\n- 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관\\n \\n④~⑥ 동의서 및 서약서\\n④ 개인정보 수집·이용제공 동의서\\n⑤ 저작재산권 독점적 이용 허락 동의서\\n⑥ 청렴 서약서\\n\\n■ 시상내역\\n한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원\\n\\n· 대상 : 1명(팀), 상금 500만원\\n· 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원\\n· 우수상 : 3명(팀), 각 상금 100만원, 총 300만원\\n· 장려상 : 6명(팀), 각 상금 50만원, 총 300만원\\n※ 상금은 제세공과금 공제 후 계좌 입금\\n※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급\\n\\n■ 참고사항\\n- 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함\\n- 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등)\\n- 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출\\n- 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함.\\n※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다.\\n\\n■ AI 활용 프로세스 소개 동영상 제출 기준\\n· 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정\\n· 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상\\n· 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능\\n· 제출방식 : 5분 이내의 영상파일 1개 제출\\n· 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성\\n· 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지\\n· 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지\\n※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음\\n※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨\\n※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정\\n※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함\\n\\n■ 결과발표 및 시상식\\n- 결과발표 : 2026년 11월 중 \\n- 시상식 : 2026년 12월 중\\n※ 추진 상황에 따라 변동 가능\\n\\n■ 문의\\n- 공모전 홈페이지 Q&A\\n- 공모전 운영사무국 02-2233-3925\", \"benefits\": [{\"amount\": \"총 상금 1,500만원\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-11-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-12T22:40:03.593062+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:source",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "title: AI 활용 옥외광고 간판 디자인 공모전\norganization: 한국지방재정공제회 한국옥외광고센터\ndetail_text: ■ 공모주제 AI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인) ■ 참가대상 신기술 활용에 관심 있는 모든 국민(개인/팀) ※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가 ■ 공모기간 2026.9.14.(월) ~ 2026.11.13.(금) ※ 추진 사정에 따라 변동 가능 ■ 접수방법 공모전 전용 홈페이지를 통한 온라인 접수 ai간판디자인공모전.com ■ 제출자료 간판 디자인 시안을 포함한 총 5종의 자료 접수 ① 공모신청서 - 응모자 개인정보(성명, 연락처, 이메일 등) - 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술 - AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부 - 한글 및 PDF 파일 일괄 제출 ② 간판 디자인 시안 - 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택 - 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장 - 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등) - 300dpi 이상의 PDF 파일로 제출 ③ AI 활용 프로세스 소개 동영상 - 수상후보작에 한해 추가 제출 - 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관 ④~⑥ 동의서 및 서약서 ④ 개인정보 수집·이용제공 동의서 ⑤ 저작재산권 독점적 이용 허락 동의서 ⑥ 청렴 서약서 ■ 시상내역 한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원 · 대상 : 1명(팀), 상금 500만원 · 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원 · 우수상 : 3명(팀), 각 상금 100만원, 총 300만원 · 장려상 : 6명(팀), 각 상금 50만원, 총 300만원 ※ 상금은 제세공과금 공제 후 계좌 입금 ※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급 ■ 참고사항 - 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함 - 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등) - 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출 - 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함. ※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다. ■ AI 활용 프로세스 소개 동영상 제출 기준 · 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정 · 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상 · 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능 · 제출방식 : 5분 이내의 영상파일 1개 제출 · 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성 · 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지 · 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지 ※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음 ※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨 ※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정 ※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함 ■ 결과발표 및 시상식 - 결과발표 : 2026년 11월 중 - 시상식 : 2026년 12월 중 ※ 추진 상황에 따라 변동 가능 ■ 문의 - 공모전 홈페이지 Q&A - 공모전 운영사무국 02-2233-3925\nprize_top: 5000000\nprize_total: 3",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-12T22:40:03.593062+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a27:fields",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a27",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"탑승머니 광고 디자인 공모전\", \"organization\": {\"name\": \"이네이블테크\"}, \"summary\": \"대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\", \"benefits\": [{\"amount\": \"대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-09-17\", \"period_end\": \"2026-10-31\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"제한없음\", \"search_age_bounds\": null}",
+            "source_version": "50f629cc52392339c896f9d1fda107c66ab266cd39e890868490f68eb708f244:sha256:2a970a0ae88e117753a2f0711402c782aef302955ea4762b18a9a9b358c2c912",
+            "verified_at": "2026-10-12T22:40:03.591173+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a27:source",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a27",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 탑승머니 광고 디자인 공모전\ncategory: 디자인·그림·웹툰제한없음\nstatus: 접수중D-19\nhost: 이네이블테크\norganizer: 이네이블테크\ntarget: 제한없음\naward: 대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\nextra_fields: cate: 디자인·그림·웹툰",
+            "source_version": "50f629cc52392339c896f9d1fda107c66ab266cd39e890868490f68eb708f244:sha256:2a970a0ae88e117753a2f0711402c782aef302955ea4762b18a9a9b358c2c912",
+            "verified_at": "2026-10-12T22:40:03.591173+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:fields",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"디자인 잇 어워드 챌린지 2026N새글\", \"organization\": {\"name\": \"(사)한국디자인산업연합회\"}, \"summary\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"benefits\": [{\"amount\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"대학생\", \"search_age_bounds\": null}",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-12T22:40:03.588266+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:source",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 디자인 잇 어워드 챌린지 2026N새글\ncategory: 디자인·그림·웹툰대학생\nstatus: 접수중D-45\nhost: (사)한국디자인산업연합회\norganizer: (사)한국디자인산업연합회\nsponsor: 한국디자인진흥원, 한솔제지 인스퍼\ntarget: 대학생\naward: 특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\nextra_fields: cate: 디자인·그림·웹툰",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-12T22:40:03.588266+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf73128a5b60b8c4d3f9d0:fields",
+            "opportunity_id": "6abf73128a5b60b8c4d3f9d0",
+            "source_url": "https://www.campuspick.com/contest/view?id=36383",
+            "original_quote": "{\"title\": \"탑승머니 광고 디자인 공모전\", \"organization\": {\"name\": \"주식회사 이네이블테크\"}, \"summary\": \"탑승머니는 지하철 탑승 보상과 역별 배너광고를 연결하는 앱입니다.\\n\\n공모 부문\\n- 실광고 부문: 실제 업장을 위한 앱 배너광고\\n- 업종별 템플릿 부문: 여러 업장이 활용하는 업종별 광고 템플릿\\n- 두 부문 모두 참여 가능, 작품 수 제한 없음\\n\\n시상 및 혜택\\n- 대상 1작: 현금 100만원\\n- 부문별 인기상: 실광고·업종별 템플릿 각 1작, 현금 각 30만원\\n- 수도권 각 노선별 대표광고: 노선별 1작, 희망 모바일상품권 5만원과 앱 광고 90일\\n- 업종별 대표템플릿: 업종별 1작, 희망 모바일상품권 5만원\\n- 유효 참가자 확정 순 선착순 500명: 메가MGC커피 HOT 아메리카노 1잔\\n- 실광고 참여 업주: 역 지정 광고 상품권 30일\\n\\n디자인 사용료\\n- 두 부문 선정작이 유료 광고에 사용되면 게시 1일마다 100P(100원)를 제작자에게 지급\\n- 무료 게시기간 제외\\n\\n일정\\n- 접수: 26.09.17 (목) 09:00 ~ 26.10.31 (토) 23:59\\n- 공개투표: 26.11.02 (월) 09:00 ~ 26.11.15 (일) 23:59\\n- 발표: 26.11.23 (월) 14:00\\n\\n제출\\n- 3:1 비율 PNG 또는 WebP, 8MB 이하\\n- 접수: https://contest.ridemoney.org/c/ai-ad-design-2026?utm_source=everycareer&utm_medium=contest_listing&utm_campaign=ad_design_2026\\n- 공식 요강: https://contest.ridemoney.org/c/ai-ad-design-2026/rules\\n- 문의: enables.tech@gmail.com\\n\\n평가\\n- 독립 블라인드 기준평가 70점과 부문별 공개투표 30점\", \"benefits\": [], \"period_start\": \"2026-09-17\", \"period_end\": \"2026-10-31\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "68bcd66a2bfdfbb33d680c5c3606a5df00940c688f9283fd9f5536c86eb0f414:sha256:9cbda2c3e362c8b8a19fe71ee0a044c96752d419905465edc03c1d54c594b0cf",
+            "verified_at": "2026-10-12T22:40:03.590201+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf73128a5b60b8c4d3f9d0:source",
+            "opportunity_id": "6abf73128a5b60b8c4d3f9d0",
+            "source_url": "https://www.campuspick.com/contest/view?id=36383",
+            "original_quote": "title: 탑승머니 광고 디자인 공모전\norganization: 주식회사 이네이블테크\ndetail_text: 탑승머니는 지하철 탑승 보상과 역별 배너광고를 연결하는 앱입니다. 공모 부문 - 실광고 부문: 실제 업장을 위한 앱 배너광고 - 업종별 템플릿 부문: 여러 업장이 활용하는 업종별 광고 템플릿 - 두 부문 모두 참여 가능, 작품 수 제한 없음 시상 및 혜택 - 대상 1작: 현금 100만원 - 부문별 인기상: 실광고·업종별 템플릿 각 1작, 현금 각 30만원 - 수도권 각 노선별 대표광고: 노선별 1작, 희망 모바일상품권 5만원과 앱 광고 90일 - 업종별 대표템플릿: 업종별 1작, 희망 모바일상품권 5만원 - 유효 참가자 확정 순 선착순 500명: 메가MGC커피 HOT 아메리카노 1잔 - 실광고 참여 업주: 역 지정 광고 상품권 30일 디자인 사용료 - 두 부문 선정작이 유료 광고에 사용되면 게시 1일마다 100P(100원)를 제작자에게 지급 - 무료 게시기간 제외 일정 - 접수: 26.09.17 (목) 09:00 ~ 26.10.31 (토) 23:59 - 공개투표: 26.11.02 (월) 09:00 ~ 26.11.15 (일) 23:59 - 발표: 26.11.23 (월) 14:00 제출 - 3:1 비율 PNG 또는 WebP, 8MB 이하 - 접수: https://contest.ridemoney.org/c/ai-ad-design-2026?utm_source=everycareer&utm_medium=contest_listing&utm_campaign=ad_design_2026 - 공식 요강: https://contest.ridemoney.org/c/ai-ad-design-2026/rules - 문의: enables.tech@gmail.com 평가 - 독립 블라인드 기준평가 70점과 부문별 공개투표 30점\nprize_top: 1000000\nprize_total: 4",
+            "source_version": "68bcd66a2bfdfbb33d680c5c3606a5df00940c688f9283fd9f5536c86eb0f414:sha256:9cbda2c3e362c8b8a19fe71ee0a044c96752d419905465edc03c1d54c594b0cf",
+            "verified_at": "2026-10-12T22:40:03.590201+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a9e2904777463c826f92096:fields",
+            "opportunity_id": "6a9e2904777463c826f92096",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글\", \"organization\": {\"name\": \"(사)한국일러스트레이션학회\"}, \"summary\": \"상패/상장 및 상금/부상\", \"benefits\": [{\"amount\": \"상패/상장 및 상금/부상\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-11-02\", \"period_end\": \"2026-11-06\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"제한없음\", \"search_age_bounds\": null}",
+            "source_version": "22f6c73911904547eea3cb2c9021641b502ea4dd9adde519e431930490c8ff61:",
+            "verified_at": "2026-10-12T22:40:03.584379+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a9e2904777463c826f92096:source",
+            "opportunity_id": "6a9e2904777463c826f92096",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글\ncategory: 사진·영상디자인·그림·웹툰제한없음\nstatus: 접수예정D-60\nhost: (사)한국일러스트레이션학회\norganizer: (사)한국일러스트레이션학회\nsponsor: 한국디자인진흥원, 강원디자인진흥원, (사)한국디자인단체총연합회, 삼원장학재단, 삼원페이퍼\ntarget: 제한없음\naward: 상패/상장 및 상금/부상\nextra_fields: cate: 사진·영상, 디자인·그림·웹툰",
+            "source_version": "22f6c73911904547eea3cb2c9021641b502ea4dd9adde519e431930490c8ff61:",
+            "verified_at": "2026-10-12T22:40:03.584379+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R05",
+      "request": {
+        "message": "청년 취업 지원 정책을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 17.17,
+      "response": {
+        "request_id": "e819ecde-0ebd-42af-b38b-825cce6b5efb",
+        "as_of": "2026-10-12T22:40:32.938492+09:00",
+        "status": "ok",
+        "answer": "국민취업지원제도는 15세부터 69세까지의 저소득 구직자, 청년, 중장년층 등 취업취약계층에게 취업지원 서비스와 소득 지원을 제공하는 제도입니다.\n청년도약 인재양성 부트캠프는 19세부터 34세 이하의 청년(비재학생)을 대상으로 대학과 기업이 협력하여 수준별 단기 집중 교육을 제공하고, 첨단 분야 또는 직무 중심의 AI 전환 교육과정을 지원합니다.\n2026년 서구 청년 플러스 데이는 19세부터 39세까지의 청년을 대상으로 취업 지원 관련 정책 상담 및 현장 연계, 서구 청년 정책 및 현장 체험 프로그램을 제공합니다.\n청년일자리도약장려금은 기업의 청년 고용 확대를 지원하고, 15세부터 34세 청년의 취업을 촉진하여 청년 고용 활성화를 목적으로 합니다.\n사회연대경제 청년 일경험사업 시범사업(3차)은 19세부터 39세까지의 미취업 청년에게 사회연대경제 분야 일경험 기회를 제공하고, 노동시장 진입 기반 마련 및 직무역량 강화를 지원합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "government-policy",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6a8ed7862707da0ea078bf02",
+            "title": "국민취업지원제도",
+            "organization": "고용노동부",
+            "benefits": [
+              "ㅇ소득·재산·취업경험에 따라 취업지원서비스와 구직촉진수당을 지원하는 Ⅰ유형, 취업지원서비스와 취업활동비용을 지원하는 Ⅱ유형으로 구분\n(공통) 심층상담, 직업훈련, 일자리정보 제공 등 취업지원서비스\n(Ⅰ유형) 구직촉진수당 : 취업활동계획에 따른 구직활동 이행시 월 60~100만원*, 6개월 지원\n   *부양가족(18세이하, 70세 이상, 중증장애인)1인당 10만원씩 추가\n(Ⅱ유형) 참여수당 : 취업활동비용 최대 35만원 지원\n(취업성공수당) 중위소득 60%이하인 자 및 특정계층 참여자, 최대 150만원 지원"
+            ],
+            "period_start": null,
+            "period_end": null,
+            "source_url": "https://www.work24.go.kr/cm/main.do",
+            "recommendation_reason": "이 정책은 취업 취약 계층을 대상으로 취업 지원 서비스와 소득 지원을 동시에 제공하여 청년 취업을 돕습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7862707da0ea078bf02:fields",
+              "6a8ed7862707da0ea078bf02:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 15~69세 / ∙ I유형\n-(요건심사형) 15세~69세 구직자 중 중위소득 60% 이하, 재산 4억 이하(15~34세 청년은 재산 5억원 이하)이면서, 최근 2년 이내 100일 또는 800시간 이상의 취업경험이 있는 분\n-(선발형) 15세~69세 구직자 중 요건심사형 중 취업경험 요건을 충족하지 못한 분( 15~34세 청년은 중위소득 120% 이하, 재산 5억원 이하, 취업경험은 선발시 고려)\n\n∙ II유형: 15세~69세 구직자 중 I유형에 해당하지 않는 가구단위 중위소득 100% 이하(청년은 소득 무관)",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a8ed7852707da0ea078beff",
+            "title": "청년도약 인재양성 부트캠프",
+            "organization": "교육부",
+            "benefits": [
+              "청년도약 인재양성 부트캠프는 대학의 우수한 교육 체계와 교내 기반 시설(인프라)을 활용하여 청년들에게 재도약 기회를 제공하는 프로그램이며,\n <첨단인재형> 은 AI, 반도체, 이차전지, 항공우주 등 첨단분야 중심의 교육을, \n <실전인재형> 은 인문,사회,예슬, 서비스 등의 분야에서 직무 중심의 AI전환 교육과정을 지원합니다. \n* 자세한 사항은 한국산업기술진흥원(https://www.nais.or.kr) 참조"
+            ],
+            "period_start": "2026-09-01",
+            "period_end": "2028-02-29",
+            "source_url": "https://www.nais.or.kr/member/login",
+            "recommendation_reason": "이 정책은 청년들에게 첨단 산업 분야 또는 직무 중심의 AI 전환 교육을 제공하여 역량 강화 및 사회 참여 기회를 제공합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7852707da0ea078beff:fields",
+              "6a8ed7852707da0ea078beff:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 19~34세 / 첨단산업 분야 취·창업을 희망하는 청년(만19세 ~ 34세 이하 청년)",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a8ed7822707da0ea078bebc",
+            "title": "2026년 서구 청년 플러스 데이",
+            "organization": "전남광주통합특별시",
+            "benefits": [
+              "○ 취업 지원 관련 정책 (국민취업지원제도, 구직등록 등) 상담 및 현장 연계\n○ 서구 청년 정책 및 현장 체험 프로그램(취업타로, 과일샌드위치 만들기) 참여\n○ 부스 참여 및 사전 예약(네이버폼) 이벤트"
+            ],
+            "period_start": null,
+            "period_end": null,
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1429&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "recommendation_reason": "이 정책은 청년들에게 취업 지원 정책 상담과 현장 연계, 그리고 다양한 체험 프로그램을 제공하여 취업 준비를 돕습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bebc:fields",
+              "6a8ed7822707da0ea078bebc:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 19~39세",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a8ed7852707da0ea078befe",
+            "title": "청년일자리도약장려금",
+            "organization": "고용노동부",
+            "benefits": [
+              "□ 「청년일자리도약장려금」은 사업주와 근로자를 지원하여 청년의 신규 일자리 창출을 통한 청년고용 활성화를 위한 사업으로,\n- (유형 Ⅰ ) 취업애로청년의 취업을 촉진하고,\n- (유형 Ⅱ ) 제조업 등 빈 일자리 업종의 인력난 완화와 청년에게는 신규 일자리 창출 및 장기근속 지원을 목적으로 함(6개월 이상 근속시 청년장기근속인센티브 신청 가능)\n\n□ (청년 요건) 채용일 기준 만 15세~34세 청년으로 기업요건을 만족한 기업에 정규직으로 6개월 이상 근속\n□ (채용 요건) 주 소정근로시간 28시간 이상, 최저임금법 준수, 월 평균 급여 450만원 이하인 자 등\n\n*자세한 요건은 2026년도 사업운영 지침 및 2026년도 운영기관을 통해 문의하실 수 있습니다. \nhttps://www.work24.go.kr/wk/k/a/1430/operOrgList.do"
+            ],
+            "period_start": null,
+            "period_end": null,
+            "source_url": "https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?currentPageNo=1&recordCountPerPage=9&upprSystClId=&systClId=SC00000117&systId=SI00000318",
+            "recommendation_reason": "이 정책은 기업이 청년을 고용하도록 지원하고, 취업 애로 청년의 취업을 촉진하여 청년 고용 활성화에 기여합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7852707da0ea078befe:fields",
+              "6a8ed7852707da0ea078befe:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 15~34세",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a8ed7822707da0ea078bec8",
+            "title": "사회연대경제 청년 일경험사업 시범사업(3차)",
+            "organization": "전남광주통합특별시",
+            "benefits": [
+              "○ 직무교육\r\n· 교육시간: 총 20시간(1일 최대 8시간 편성)\r\n· 교육내용: 사회연대경제 이해 및 직무 기초역량 강화, 참여청년 직무 분야별 실무교육, 진로 연계 등\r\n· 수료기준: 교육시간의 90% 이상 출석\r\n\r\n○ 일경험 프로그램\r\n· 근로기간: 2026. 8. 24. ~ 2027. 1. 23.\r\n· 근로시간: 주 5일(주 40시간), 1일 8시간(9:00~18:00)\r\n· 휴게시간: 12:00~13:00(1시간)\r\n· 임금수준: 월 234만원(유급주휴 포함, 세전)\r\n· 급여공제: 근로소득세, 지방소득세, 근로자 부담 4대 보험료 등\r\n\r\n○ 청년밀착형 프로그램\r\n· 상시상담: 현장적응 지원, 고충 상담, 진로탐색, 심리･정서적 안정 지원\r\n\r\n○ 멘토링 프로그램\r\n· 진로탐색: 직무수행, 진로탐색 등을 지원하기 위한 1:1 멘토 지정"
+            ],
+            "period_start": "2026-08-24",
+            "period_end": "2027-01-23",
+            "source_url": "https://m.site.naver.com/29ZAK",
+            "recommendation_reason": "이 정책은 미취업 청년에게 사회연대경제 분야의 일경험 기회를 제공하여 노동시장 진입과 직무 역량 강화를 돕습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec8:fields",
+              "6a8ed7822707da0ea078bec8:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 19~39세",
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "국민취업지원제도는 15세부터 69세까지의 저소득 구직자, 청년, 중장년층 등 취업취약계층에게 취업지원 서비스와 소득 지원을 제공하는 제도입니다.",
+            "citation_ids": [
+              "6a8ed7862707da0ea078bf02:fields",
+              "6a8ed7862707da0ea078bf02:source"
+            ]
+          },
+          {
+            "text": "청년도약 인재양성 부트캠프는 19세부터 34세 이하의 청년(비재학생)을 대상으로 대학과 기업이 협력하여 수준별 단기 집중 교육을 제공하고, 첨단 분야 또는 직무 중심의 AI 전환 교육과정을 지원합니다.",
+            "citation_ids": [
+              "6a8ed7852707da0ea078beff:fields",
+              "6a8ed7852707da0ea078beff:source"
+            ]
+          },
+          {
+            "text": "2026년 서구 청년 플러스 데이는 19세부터 39세까지의 청년을 대상으로 취업 지원 관련 정책 상담 및 현장 연계, 서구 청년 정책 및 현장 체험 프로그램을 제공합니다.",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bebc:fields",
+              "6a8ed7822707da0ea078bebc:source"
+            ]
+          },
+          {
+            "text": "청년일자리도약장려금은 기업의 청년 고용 확대를 지원하고, 15세부터 34세 청년의 취업을 촉진하여 청년 고용 활성화를 목적으로 합니다.",
+            "citation_ids": [
+              "6a8ed7852707da0ea078befe:fields",
+              "6a8ed7852707da0ea078befe:source"
+            ]
+          },
+          {
+            "text": "사회연대경제 청년 일경험사업 시범사업(3차)은 19세부터 39세까지의 미취업 청년에게 사회연대경제 분야 일경험 기회를 제공하고, 노동시장 진입 기반 마련 및 직무역량 강화를 지원합니다.",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec8:fields",
+              "6a8ed7822707da0ea078bec8:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6a8ed7862707da0ea078bf02:fields",
+            "opportunity_id": "6a8ed7862707da0ea078bf02",
+            "source_url": "https://www.work24.go.kr/cm/main.do",
+            "original_quote": "{\"title\": \"국민취업지원제도\", \"organization\": {\"name\": \"고용노동부\"}, \"summary\": \" 15~69세 이하 저소득 구직자, 청년, 중장년층 등 취업취약계층을 대상으로 취업지원서비스와 소득지원을 함께 제공하는 ‘한국형 실업부조’ 제도\", \"benefits\": [{\"amount\": \"ㅇ소득·재산·취업경험에 따라 취업지원서비스와 구직촉진수당을 지원하는 Ⅰ유형, 취업지원서비스와 취업활동비용을 지원하는 Ⅱ유형으로 구분\\n(공통) 심층상담, 직업훈련, 일자리정보 제공 등 취업지원서비스\\n(Ⅰ유형) 구직촉진수당 : 취업활동계획에 따른 구직활동 이행시 월 60~100만원*, 6개월 지원\\n   *부양가족(18세이하, 70세 이상, 중증장애인)1인당 10만원씩 추가\\n(Ⅱ유형) 참여수당 : 취업활동비용 최대 35만원 지원\\n(취업성공수당) 중위소득 60%이하인 자 및 특정계층 참여자, 최대 150만원 지원\", \"scope\": \"individual\", \"amount_krw\": null}], \"period_start\": null, \"period_end\": null, \"period_status\": \"always_open\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 15~69세 / ∙ I유형\\n-(요건심사형) 15세~69세 구직자 중 중위소득 60% 이하, 재산 4억 이하(15~34세 청년은 재산 5억원 이하)이면서, 최근 2년 이내 100일 또는 800시간 이상의 취업경험이 있는 분\\n-(선발형) 15세~69세 구직자 중 요건심사형 중 취업경험 요건을 충족하지 못한 분( 15~34세 청년은 중위소득 120% 이하, 재산 5억원 이하, 취업경험은 선발시 고려)\\n\\n∙ II유형: 15세~69세 구직자 중 I유형에 해당하지 않는 가구단위 중위소득 100% 이하(청년은 소득 무관)\", \"search_age_bounds\": null}",
+            "source_version": "d07ba1fd81cd9a0f8e45bfa7967b0675846073836389ba05d2f3ac8f1624cf16:",
+            "verified_at": "2026-10-12T22:40:39.901712+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7862707da0ea078bf02:source",
+            "opportunity_id": "6a8ed7862707da0ea078bf02",
+            "source_url": "https://www.work24.go.kr/cm/main.do",
+            "original_quote": "title: 국민취업지원제도\nkeyword: 장기미취업청년,맞춤형상담서비스\ncategory_large: 일자리\ncategory_medium: 취업\ndescription: 15~69세 이하 저소득 구직자, 청년, 중장년층 등 취업취약계층을 대상으로 취업지원서비스와 소득지원을 함께 제공하는 ‘한국형 실업부조’ 제도\nsupport_content: ㅇ소득·재산·취업경험에 따라 취업지원서비스와 구직촉진수당을 지원하는 Ⅰ유형, 취업지원서비스와 취업활동비용을 지원하는 Ⅱ유형으로 구분 (공통) 심층상담, 직업훈련, 일자리정보 제공 등 취업지원서비스 (Ⅰ유형) 구직촉진수당 : 취업활동계획에 따른 구직활동 이행시 월 60~100만원*, 6개월 지원 *부양가족(18세이하, 70세 이상, 중증장애인)1인당 10만원씩 추가 (Ⅱ유형) 참여수당 : 취업활동비용 최대 35만원 지원 (취업성공수당) 중위소득 60%이하인 자 및 특정계층 참여자, 최대 150만원 지원\napply_method: ㅇ (오프라인) 주소지 관할 고용센터 방문 ㅇ (온라인) 고용24홈페이지-취업지원-국민취업지원제도-취업지원신청\nsupervising_org: 고용노동부\nsupport_scale_count: 0\ntarget_min_age: 15\ntarget_max_age: 69\nadditional_qualification: ∙ I유형 -(요건심사형) 15세~69세 구직자 중 중위소득 60% 이하, 재산 4억 이하(15~34세 청년은 재산 5억원 이하)이면서, 최근 2년 이내 100일 또는 800시간 이상의 취업경험이 있는 분 -(선발형) 15세~69세 구직자 중 요건심사형 중 취업경험 요건을 충족하지 못한 분( 15~34세 청년은 중위소득 120% 이하, 재산 5억원 이하, 취업경험은 선발시 고려) ∙ II유형: 15세~69세 구직자 중 I유형에 해당하지 않는 가구단위 중위소득 100% 이하(청년은 소득 무관)",
+            "source_version": "d07ba1fd81cd9a0f8e45bfa7967b0675846073836389ba05d2f3ac8f1624cf16:",
+            "verified_at": "2026-10-12T22:40:39.901712+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a8ed7852707da0ea078beff:fields",
+            "opportunity_id": "6a8ed7852707da0ea078beff",
+            "source_url": "https://www.nais.or.kr/member/login",
+            "original_quote": "{\"title\": \"청년도약 인재양성 부트캠프\", \"organization\": {\"name\": \"교육부\"}, \"summary\": \"청년(비재학생) 대상으로 대학-기업이 함께 수준별 단기 집중교육을 제공하여 역량 제고 및 사회참여 기회 제공\", \"benefits\": [{\"amount\": \"청년도약 인재양성 부트캠프는 대학의 우수한 교육 체계와 교내 기반 시설(인프라)을 활용하여 청년들에게 재도약 기회를 제공하는 프로그램이며,\\n <첨단인재형> 은 AI, 반도체, 이차전지, 항공우주 등 첨단분야 중심의 교육을, \\n <실전인재형> 은 인문,사회,예슬, 서비스 등의 분야에서 직무 중심의 AI전환 교육과정을 지원합니다. \\n* 자세한 사항은 한국산업기술진흥원(https://www.nais.or.kr) 참조\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-01\", \"period_end\": \"2028-02-29\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 19~34세 / 첨단산업 분야 취·창업을 희망하는 청년(만19세 ~ 34세 이하 청년)\", \"search_age_bounds\": null}",
+            "source_version": "2d83e64299c253419fa0febb607d75322f8aa101aa8f3f32e195027ccc827f39:",
+            "verified_at": "2026-10-12T22:40:39.899052+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7852707da0ea078beff:source",
+            "opportunity_id": "6a8ed7852707da0ea078beff",
+            "source_url": "https://www.nais.or.kr/member/login",
+            "original_quote": "title: 청년도약 인재양성 부트캠프\nkeyword: 교육지원\ncategory_large: 교육･직업훈련\ncategory_medium: 미래역량강화\ndescription: 청년(비재학생) 대상으로 대학-기업이 함께 수준별 단기 집중교육을 제공하여 역량 제고 및 사회참여 기회 제공\nsupport_content: 청년도약 인재양성 부트캠프는 대학의 우수한 교육 체계와 교내 기반 시설(인프라)을 활용하여 청년들에게 재도약 기회를 제공하는 프로그램이며, <첨단인재형> 은 AI, 반도체, 이차전지, 항공우주 등 첨단분야 중심의 교육을, <실전인재형> 은 인문,사회,예슬, 서비스 등의 분야에서 직무 중심의 AI전환 교육과정을 지원합니다. * 자세한 사항은 한국산업기술진흥원(https://www.nais.or.kr) 참조\napply_method: (온라인신청)https://www.nais.or.kr/ 청년도약 부트캠프 ->교육프로그램 신청 -> 회원가입 및 로그인 -> 대학별 교육프로그램 확인 및 하단의 신청하기 버튼 클릭 -> 정보 입력 후 제출 * 신청기간은 각 대학별로 상이함.\nsupervising_org: 교육부\noperating_org: 한국산업기술진흥원\nsupport_scale_count: 2000\ntarget_min_age: 19\ntarget_max_age: 34\nadditional_qualification: 첨단산업 분야 취·창업을 희망하는 청년(만19세 ~ 34세 이하 청년)",
+            "source_version": "2d83e64299c253419fa0febb607d75322f8aa101aa8f3f32e195027ccc827f39:",
+            "verified_at": "2026-10-12T22:40:39.899052+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bebc:fields",
+            "opportunity_id": "6a8ed7822707da0ea078bebc",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1429&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "{\"title\": \"2026년 서구 청년 플러스 데이\", \"organization\": {\"name\": \"전남광주통합특별시\"}, \"summary\": \"○ 취업 지원 관련 정책 (국민취업지원제도, 구직등록 등) 상담 및 현장 연계\\n○ 서구 청년 정책 및 현장 체험 프로그램(취업타로, 과일샌드위치 만들기) 참여\\n\", \"benefits\": [{\"amount\": \"○ 취업 지원 관련 정책 (국민취업지원제도, 구직등록 등) 상담 및 현장 연계\\n○ 서구 청년 정책 및 현장 체험 프로그램(취업타로, 과일샌드위치 만들기) 참여\\n○ 부스 참여 및 사전 예약(네이버폼) 이벤트\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": null, \"period_end\": null, \"period_status\": \"always_open\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 19~39세\", \"search_age_bounds\": [19, 39]}",
+            "source_version": "2c1d8e35b3caa7e7fc218dbd120bc08da397f716b93df2bf17aab37b62b93de3:",
+            "verified_at": "2026-10-12T22:40:40.092515+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bebc:source",
+            "opportunity_id": "6a8ed7822707da0ea078bebc",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1429&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "title: 2026년 서구 청년 플러스 데이\nkeyword: 인턴\ncategory_large: 일자리\ncategory_medium: 취업\ndescription: ○ 취업 지원 관련 정책 (국민취업지원제도, 구직등록 등) 상담 및 현장 연계 ○ 서구 청년 정책 및 현장 체험 프로그램(취업타로, 과일샌드위치 만들기) 참여\nsupport_content: ○ 취업 지원 관련 정책 (국민취업지원제도, 구직등록 등) 상담 및 현장 연계 ○ 서구 청년 정책 및 현장 체험 프로그램(취업타로, 과일샌드위치 만들기) 참여 ○ 부스 참여 및 사전 예약(네이버폼) 이벤트\napply_method: 신청 - 안내 문자 수령 - 행사 참여\nsupervising_org: 전남광주통합특별시\noperating_org: 전남광주통합특별시\nsupport_scale_count: 0\ntarget_min_age: 19\ntarget_max_age: 39",
+            "source_version": "2c1d8e35b3caa7e7fc218dbd120bc08da397f716b93df2bf17aab37b62b93de3:",
+            "verified_at": "2026-10-12T22:40:40.092515+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a8ed7852707da0ea078befe:fields",
+            "opportunity_id": "6a8ed7852707da0ea078befe",
+            "source_url": "https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?currentPageNo=1&recordCountPerPage=9&upprSystClId=&systClId=SC00000117&systId=SI00000318",
+            "original_quote": "{\"title\": \"청년일자리도약장려금\", \"organization\": {\"name\": \"고용노동부\"}, \"summary\": \"기업의 청년고용 확대를 지원하고, 취업애로청년의 취업을 촉진함으로써 청년고용 활성화를 목적으로 함\", \"benefits\": [{\"amount\": \"□ 「청년일자리도약장려금」은 사업주와 근로자를 지원하여 청년의 신규 일자리 창출을 통한 청년고용 활성화를 위한 사업으로,\\n- (유형 Ⅰ ) 취업애로청년의 취업을 촉진하고,\\n- (유형 Ⅱ ) 제조업 등 빈 일자리 업종의 인력난 완화와 청년에게는 신규 일자리 창출 및 장기근속 지원을 목적으로 함(6개월 이상 근속시 청년장기근속인센티브 신청 가능)\\n\\n□ (청년 요건) 채용일 기준 만 15세~34세 청년으로 기업요건을 만족한 기업에 정규직으로 6개월 이상 근속\\n□ (채용 요건) 주 소정근로시간 28시간 이상, 최저임금법 준수, 월 평균 급여 450만원 이하인 자 등\\n\\n*자세한 요건은 2026년도 사업운영 지침 및 2026년도 운영기관을 통해 문의하실 수 있습니다. \\nhttps://www.work24.go.kr/wk/k/a/1430/operOrgList.do\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": null, \"period_end\": null, \"period_status\": \"always_open\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 15~34세\", \"search_age_bounds\": [15, 34]}",
+            "source_version": "585a34aed33373078c415871e6554f8e2ce2525f05d880492de4f89961463822:",
+            "verified_at": "2026-10-12T22:40:40.088289+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7852707da0ea078befe:source",
+            "opportunity_id": "6a8ed7852707da0ea078befe",
+            "source_url": "https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?currentPageNo=1&recordCountPerPage=9&upprSystClId=&systClId=SC00000117&systId=SI00000318",
+            "original_quote": "title: 청년일자리도약장려금\nkeyword: 보조금\ncategory_large: 일자리\ncategory_medium: 취업\ndescription: 기업의 청년고용 확대를 지원하고, 취업애로청년의 취업을 촉진함으로써 청년고용 활성화를 목적으로 함\nsupport_content: □ 「청년일자리도약장려금」은 사업주와 근로자를 지원하여 청년의 신규 일자리 창출을 통한 청년고용 활성화를 위한 사업으로, - (유형 Ⅰ ) 취업애로청년의 취업을 촉진하고, - (유형 Ⅱ ) 제조업 등 빈 일자리 업종의 인력난 완화와 청년에게는 신규 일자리 창출 및 장기근속 지원을 목적으로 함(6개월 이상 근속시 청년장기근속인센티브 신청 가능) □ (청년 요건) 채용일 기준 만 15세~34세 청년으로 기업요건을 만족한 기업에 정규직으로 6개월 이상 근속 □ (채용 요건) 주 소정근로시간 28시간 이상, 최저임금법 준수, 월 평균 급여 450만원 이하인 자 등 *자세한 요건은 2026년도 사업운영 지침 및 2026년도 운영기관을 통해 문의하실 수 있습니다. https://www.work24.go.kr/wk/k/a/1430/operOrgList.do\napply_method: ○ 온라인 신청 - 고용24(www.work24.go.kr) 에서 사업장 소재지 관할 운영기관 선택 후 사업참여 신청 - \"고용24\" 상단의 \"기업 탭\"에서 \"도약장려금 운영기관\" 검색 후, 사업장 주소지의 운영기관 선택\nsupervising_org: 고용노동부\nsupport_scale_count: 0\ntarget_min_age: 15\ntarget_max_age: 34",
+            "source_version": "585a34aed33373078c415871e6554f8e2ce2525f05d880492de4f89961463822:",
+            "verified_at": "2026-10-12T22:40:40.088289+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec8:fields",
+            "opportunity_id": "6a8ed7822707da0ea078bec8",
+            "source_url": "https://m.site.naver.com/29ZAK",
+            "original_quote": "{\"title\": \"사회연대경제 청년 일경험사업 시범사업(3차)\", \"organization\": {\"name\": \"전남광주통합특별시\"}, \"summary\": \"○ 사회연대경제 청년 일경험 시범사업 참여청년 3차 모집\\r\\n· 미취업 청년에게 사회연대경제 분야 일경험 기회 제공\\r\\n· 노동시장 진입 기반 마련\\r\\n· 진로탐색 및 직무역량 강화 지원\", \"benefits\": [{\"amount\": \"○ 직무교육\\r\\n· 교육시간: 총 20시간(1일 최대 8시간 편성)\\r\\n· 교육내용: 사회연대경제 이해 및 직무 기초역량 강화, 참여청년 직무 분야별 실무교육, 진로 연계 등\\r\\n· 수료기준: 교육시간의 90% 이상 출석\\r\\n\\r\\n○ 일경험 프로그램\\r\\n· 근로기간: 2026. 8. 24. ~ 2027. 1. 23.\\r\\n· 근로시간: 주 5일(주 40시간), 1일 8시간(9:00~18:00)\\r\\n· 휴게시간: 12:00~13:00(1시간)\\r\\n· 임금수준: 월 234만원(유급주휴 포함, 세전)\\r\\n· 급여공제: 근로소득세, 지방소득세, 근로자 부담 4대 보험료 등\\r\\n\\r\\n○ 청년밀착형 프로그램\\r\\n· 상시상담: 현장적응 지원, 고충 상담, 진로탐색, 심리･정서적 안정 지원\\r\\n\\r\\n○ 멘토링 프로그램\\r\\n· 진로탐색: 직무수행, 진로탐색 등을 지원하기 위한 1:1 멘토 지정\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-08-24\", \"period_end\": \"2027-01-23\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 19~39세\", \"search_age_bounds\": [19, 39]}",
+            "source_version": "2e24a5b44ad9cb2769f4f2f0ee70ca185cf33d3c362d6bc11647235ca788971d:",
+            "verified_at": "2026-10-12T22:40:40.094211+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec8:source",
+            "opportunity_id": "6a8ed7822707da0ea078bec8",
+            "source_url": "https://m.site.naver.com/29ZAK",
+            "original_quote": "title: 사회연대경제 청년 일경험사업 시범사업(3차)\nkeyword: 인턴\ncategory_large: 일자리\ncategory_medium: 취업\ndescription: ○ 사회연대경제 청년 일경험 시범사업 참여청년 3차 모집 · 미취업 청년에게 사회연대경제 분야 일경험 기회 제공 · 노동시장 진입 기반 마련 · 진로탐색 및 직무역량 강화 지원\nsupport_content: ○ 직무교육 · 교육시간: 총 20시간(1일 최대 8시간 편성) · 교육내용: 사회연대경제 이해 및 직무 기초역량 강화, 참여청년 직무 분야별 실무교육, 진로 연계 등 · 수료기준: 교육시간의 90% 이상 출석 ○ 일경험 프로그램 · 근로기간: 2026. 8. 24. ~ 2027. 1. 23. · 근로시간: 주 5일(주 40시간), 1일 8시간(9:00~18:00) · 휴게시간: 12:00~13:00(1시간) · 임금수준: 월 234만원(유급주휴 포함, 세전) · 급여공제: 근로소득세, 지방소득세, 근로자 부담 4대 보험료 등 ○ 청년밀착형 프로그램 · 상시상담: 현장적응 지원, 고충 상담, 진로탐색, 심리･정서적 안정 지원 ○ 멘토링 프로그램 · 진로탐색: 직무수행, 진로탐색 등을 지원하기 위한 1:1 멘토 지정\napply_method: ○ 신청방법 · 고용24 온라인신청 · https://m.site.naver.com/29ZAK\nsubmit_documents: ☞ 자세한 내용은 붙임파일을 확인해주시기 바랍니다\nsupervising_org: 전남광주통합특별시\noperating_org: 전남광주통합특별시\nsupport_scale_count: 0\ntarget_min_age: 19\ntarget_max_age: 39",
+            "source_version": "2e24a5b44ad9cb2769f4f2f0ee70ca185cf33d3c362d6bc11647235ca788971d:",
+            "verified_at": "2026-10-12T22:40:40.094211+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R06",
+      "request": {
+        "message": "백엔드 개발자 채용 공고를 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 8.29,
+      "response": {
+        "request_id": "4cc5a7d9-0f23-4fbd-a717-8875c04b1416",
+        "as_of": "2026-10-12T22:41:06.113574+09:00",
+        "status": "degraded",
+        "answer": "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "job",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [],
+        "claims": [],
+        "citations": [],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [
+          "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
+        ],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R07",
+      "request": {
+        "message": "양자 오류 정정 알고리즘 공모전을 추천해줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 9.77,
+      "response": {
+        "request_id": "4696cb85-c4c3-42c0-a2a9-32a3e3b4f5dc",
+        "as_of": "2026-10-12T22:41:30.445662+09:00",
+        "status": "ok",
+        "answer": "과학기술정보통신부에서 주최하고 한국인터넷진흥원에서 주관하는 2026년 양자내성암호 전환 경진대회·해커톤은 총 상금 1,200만원이 걸려있습니다.\n과학기술정보통신부와 한국인터넷진흥원이 주최하는 2026년 양자내성암호 전환 경진대회·해커톤은 상장 수여 혜택이 있으며, 대상 제한 없이 참여 가능합니다.\n(주)컬처메이커스에서 주최하는 2026년 양자내성암호 전환 경진대회·해커톤은 대학생, 직장인/일반인을 대상으로 상장을 수여합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6ac0701a8a5b60b8c4d77a29",
+            "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+            "organization": "과학기술정보통신부",
+            "benefits": [
+              "총 상금 1,200만원"
+            ],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-30",
+            "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "이 공모전은 양자내성암호 전환을 주제로 하며, 대학생, 대학원생, 기업·기관 재직자, 박사후 연구원 등 다양한 대상에게 열려 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a29:fields",
+              "6ac0701a8a5b60b8c4d77a29:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생, 대학원생, 기타 (기업·기관 재직자, 박사후 연구원 등)",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abe21428a5b60b8c4d0713f",
+            "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+            "organization": "과학기술정보통신부/한국인터넷진흥원",
+            "benefits": [
+              "상장 수여"
+            ],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-30",
+            "source_url": "https://linkareer.com/activity/354272",
+            "recommendation_reason": "이 공모전은 양자내성암호 전환을 주제로 하며, 대상 제한 없이 참여할 수 있어 접근성이 높습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abe21428a5b60b8c4d0713f:fields",
+              "6abe21428a5b60b8c4d0713f:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대상 제한 없음",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf1e678a5b60b8c4d3f4b8",
+            "title": "2026년 양자내성암호 전환 경진대회·해커톤",
+            "organization": "(주)컬처메이커스",
+            "benefits": [
+              "상장 수여"
+            ],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-30",
+            "source_url": "https://linkareer.com/activity/354289",
+            "recommendation_reason": "이 공모전은 양자내성암호 전환을 주제로 하며, 대학생 및 직장인/일반인도 참여할 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf1e678a5b60b8c4d3f4b8:fields",
+              "6abf1e678a5b60b8c4d3f4b8:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생 / 직장인/일반인",
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "과학기술정보통신부에서 주최하고 한국인터넷진흥원에서 주관하는 2026년 양자내성암호 전환 경진대회·해커톤은 총 상금 1,200만원이 걸려있습니다.",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a29:fields",
+              "6ac0701a8a5b60b8c4d77a29:source"
+            ]
+          },
+          {
+            "text": "과학기술정보통신부와 한국인터넷진흥원이 주최하는 2026년 양자내성암호 전환 경진대회·해커톤은 상장 수여 혜택이 있으며, 대상 제한 없이 참여 가능합니다.",
+            "citation_ids": [
+              "6abe21428a5b60b8c4d0713f:fields",
+              "6abe21428a5b60b8c4d0713f:source"
+            ]
+          },
+          {
+            "text": "(주)컬처메이커스에서 주최하는 2026년 양자내성암호 전환 경진대회·해커톤은 대학생, 직장인/일반인을 대상으로 상장을 수여합니다.",
+            "citation_ids": [
+              "6abf1e678a5b60b8c4d3f4b8:fields",
+              "6abf1e678a5b60b8c4d3f4b8:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a29:fields",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a29",
+            "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": {\"name\": \"과학기술정보통신부\"}, \"summary\": \"총 상금 1,200만원\", \"benefits\": [{\"amount\": \"총 상금 1,200만원\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"대학생, 대학원생, 기타 (기업·기관 재직자, 박사후 연구원 등)\", \"search_age_bounds\": null}",
+            "source_version": "81b11ba9fcf8f3cf4d87a94f9e12d58c74944fbe478c8dc622cbcc8d8734523d:sha256:5b48b923c993f6bd9aad3c45a2bff7d117b3fd506f6d10d7d859e02c61074d02",
+            "verified_at": "2026-10-12T22:41:33.748206+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a29:source",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a29",
+            "source_url": "https://www.all-con.co.kr/view/contest/543271?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\ncategory: 아이디어·창업·마케팅·네이밍과학·공학·학술대학생대학원생기타\nstatus: 접수중D-18\nhost: 과학기술정보통신부\norganizer: 한국인터넷진흥원\ntarget: 대학생, 대학원생, 기타 (기업·기관 재직자, 박사후 연구원 등)\naward: 총 상금 1,200만원\nextra_fields: cate: 아이디어·창업·마케팅·네이밍, 과학·공학·학술",
+            "source_version": "81b11ba9fcf8f3cf4d87a94f9e12d58c74944fbe478c8dc622cbcc8d8734523d:sha256:5b48b923c993f6bd9aad3c45a2bff7d117b3fd506f6d10d7d859e02c61074d02",
+            "verified_at": "2026-10-12T22:41:33.748206+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abe21428a5b60b8c4d0713f:fields",
+            "opportunity_id": "6abe21428a5b60b8c4d0713f",
+            "source_url": "https://linkareer.com/activity/354272",
+            "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": {\"name\": \"과학기술정보통신부/한국인터넷진흥원\"}, \"summary\": \"과학기술정보통신부/한국인터넷진흥원\", \"benefits\": [{\"amount\": \"상장 수여\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": \"대상 제한 없음\", \"search_age_bounds\": null}",
+            "source_version": "a3291c26101f1742c563b80ed069e2b0eb6e5ada3a9c68bf2ab441c364d469db:sha256:3b5744b3a43afbe4687c5ca5c5c6a7a9f31137481615e4d810a60062bd4e4e0c",
+            "verified_at": "2026-10-12T22:41:33.751702+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abe21428a5b60b8c4d0713f:source",
+            "opportunity_id": "6abe21428a5b60b8c4d0713f",
+            "source_url": "https://linkareer.com/activity/354272",
+            "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\norganization: 과학기술정보통신부/한국인터넷진흥원\ncategories: 기획/아이디어\ntargets: 대상 제한 없음\nbenefits: 상장 수여\nrecruit_scale: 0\nmanager_name: 과학기술정보통신부/한국인터넷진흥원",
+            "source_version": "a3291c26101f1742c563b80ed069e2b0eb6e5ada3a9c68bf2ab441c364d469db:sha256:3b5744b3a43afbe4687c5ca5c5c6a7a9f31137481615e4d810a60062bd4e4e0c",
+            "verified_at": "2026-10-12T22:41:33.751702+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf1e678a5b60b8c4d3f4b8:fields",
+            "opportunity_id": "6abf1e678a5b60b8c4d3f4b8",
+            "source_url": "https://linkareer.com/activity/354289",
+            "original_quote": "{\"title\": \"2026년 양자내성암호 전환 경진대회·해커톤\", \"organization\": {\"name\": \"(주)컬처메이커스\"}, \"summary\": \"(주)컬처메이커스\", \"benefits\": [{\"amount\": \"상장 수여\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": \"대학생 / 직장인/일반인\", \"search_age_bounds\": null}",
+            "source_version": "f49e0737720de71482caca15ff409c727f87e7d696ea5062b209bcec64161f04:sha256:57654301bd60e4366f8c004a90259aa30eda1ceb2e38474c83a312a5286d33f6",
+            "verified_at": "2026-10-12T22:41:33.753335+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf1e678a5b60b8c4d3f4b8:source",
+            "opportunity_id": "6abf1e678a5b60b8c4d3f4b8",
+            "source_url": "https://linkareer.com/activity/354289",
+            "original_quote": "title: 2026년 양자내성암호 전환 경진대회·해커톤\norganization: (주)컬처메이커스\ncategories: 기획/아이디어, 기타\ntargets: 대학생, 직장인/일반인\nbenefits: 상장 수여\nrecruit_scale: 0\nmanager_name: 서주원",
+            "source_version": "f49e0737720de71482caca15ff409c727f87e7d696ea5062b209bcec64161f04:sha256:57654301bd60e4366f8c004a90259aa30eda1ceb2e38474c83a312a5286d33f6",
+            "verified_at": "2026-10-12T22:41:33.753335+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "R08",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 20.24,
+      "response": {
+        "request_id": "eb5ce6fa-42ef-4fe4-b646-6fce2e0aee6d",
+        "as_of": "2026-10-12T22:41:56.181706+09:00",
+        "status": "ok",
+        "answer": "2026년 청년 IT 자격증 취득지원 프로그램은 청년들의 역량 강화 및 취업 경쟁력 향상을 위해 AI 창업 아카데미와 AI 콘텐츠 크리에이터 양성 교육을 무료로 제공합니다.\nIT국비지원부트캠프에서 제공하는 '고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?'는 프론트엔드, 백엔드 개발, 데이터 분석 등 다양한 IT 분야의 교육을 제공합니다.\n주식회사 레디앤스타트의 '[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!'는 IT 대기업 전략/사업개발 직무에 대한 가이드를 제공합니다.\nIT국비지원부트캠프의 'IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기'는 20대, 30대의 IT 취업 고민 해결을 위한 정부 교육을 제공합니다.\n제주관광공사의 'IT 일경험 프로그램-4차'는 데이터 분석 및 데이터 사이언스 분야의 일 경험을 제공합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": null,
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6a8ed7822707da0ea078bec7",
+            "title": "2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집",
+            "organization": "전남광주통합특별시",
+            "benefits": [
+              "○ AI시대 새로운 기회 창업 아카데미\r\n· AI 창업트렌드\r\n· 노코드 기반 시제품 개발\r\n· AI활용 비즈니스 모델\r\n· AI 발표자료 제작\r\n· 정부지원사업 로드맵\r\n· 수·목요일 저녁 6시~9시, 10회차\r\n\r\n○ AI콘텐츠 크리에이터 양성교육\r\n· AI 이미지 제작 &amp; 3D 에셋 추출\r\n· 포토그래메트리 3D 생성 &amp; 가공\r\n· AI 시나리오 &amp; 영상제작 테크닉\r\n· 수요일·금요일 14:00~17:00, 10회차\r\n· 수강료 무료"
+            ],
+            "period_start": "2026-09-01",
+            "period_end": "2026-10-16",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "recommendation_reason": "이 프로그램은 IT 자격증 취득을 지원하여 취업 경쟁력을 높이는 데 도움이 될 것입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec7:fields",
+              "6a8ed7822707da0ea078bec7:source"
+            ],
+            "regions": [],
+            "eligibility_description": "연령 19~39세",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aa1c40de1c0ec5ee7f4bced",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-09",
+            "period_end": "2026-12-08",
+            "source_url": "https://linkareer.com/activity/349463",
+            "recommendation_reason": "이 교육은 고졸자도 IT 분야로 취업할 수 있도록 다양한 IT 직무 교육을 제공하여 취업 준비에 도움이 될 것입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf73928a5b60b8c4d3f9f6",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!",
+            "organization": "주식회사 레디앤스타트",
+            "benefits": [],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-29",
+            "source_url": "https://linkareer.com/activity/354597",
+            "recommendation_reason": "이 가이드는 문과생도 IT 대기업에 합격할 수 있는 전략/사업개발 직무 정보를 제공하여 IT 취업에 도움이 될 것입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abcd06e8a5b60b8c4ccde01",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-30",
+            "period_end": "2026-11-07",
+            "source_url": "https://linkareer.com/activity/353932",
+            "recommendation_reason": "이 부트캠프는 20대, 30대를 대상으로 IT 직업을 가질 수 있도록 정부 교육을 제공하여 취업 고민 해결에 도움이 될 것입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차",
+            "organization": "제주관광공사",
+            "benefits": [],
+            "period_start": "2026-09-28",
+            "period_end": "2026-10-18",
+            "source_url": "https://linkareer.com/activity/353730",
+            "recommendation_reason": "이 프로그램은 IT 분야의 일 경험을 제공하여 관련 직무 역량을 강화하고 취업에 도움이 될 것입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "2026년 청년 IT 자격증 취득지원 프로그램은 청년들의 역량 강화 및 취업 경쟁력 향상을 위해 AI 창업 아카데미와 AI 콘텐츠 크리에이터 양성 교육을 무료로 제공합니다.",
+            "citation_ids": [
+              "6a8ed7822707da0ea078bec7:fields",
+              "6a8ed7822707da0ea078bec7:source"
+            ]
+          },
+          {
+            "text": "IT국비지원부트캠프에서 제공하는 '고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?'는 프론트엔드, 백엔드 개발, 데이터 분석 등 다양한 IT 분야의 교육을 제공합니다.",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ]
+          },
+          {
+            "text": "주식회사 레디앤스타트의 '[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!'는 IT 대기업 전략/사업개발 직무에 대한 가이드를 제공합니다.",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ]
+          },
+          {
+            "text": "IT국비지원부트캠프의 'IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기'는 20대, 30대의 IT 취업 고민 해결을 위한 정부 교육을 제공합니다.",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ]
+          },
+          {
+            "text": "제주관광공사의 'IT 일경험 프로그램-4차'는 데이터 분석 및 데이터 사이언스 분야의 일 경험을 제공합니다.",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec7:fields",
+            "opportunity_id": "6a8ed7822707da0ea078bec7",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "{\"title\": \"2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집\", \"organization\": {\"name\": \"전남광주통합특별시\"}, \"summary\": \"2026년 9월 2일부터 10월 16일까지 청년들의 역량 제고 및 취업경쟁력 향상을 위해 청년IT자격증 취득지원 프로그램을 운영하오니 많은 관심과 참여 바랍니다.\", \"benefits\": [{\"amount\": \"○ AI시대 새로운 기회 창업 아카데미\\r\\n· AI 창업트렌드\\r\\n· 노코드 기반 시제품 개발\\r\\n· AI활용 비즈니스 모델\\r\\n· AI 발표자료 제작\\r\\n· 정부지원사업 로드맵\\r\\n· 수·목요일 저녁 6시~9시, 10회차\\r\\n\\r\\n○ AI콘텐츠 크리에이터 양성교육\\r\\n· AI 이미지 제작 &amp; 3D 에셋 추출\\r\\n· 포토그래메트리 3D 생성 &amp; 가공\\r\\n· AI 시나리오 &amp; 영상제작 테크닉\\r\\n· 수요일·금요일 14:00~17:00, 10회차\\r\\n· 수강료 무료\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-01\", \"period_end\": \"2026-10-16\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"연령 19~39세\", \"search_age_bounds\": [19, 39]}",
+            "source_version": "3737ffac6bfa75233d389bf1ba96f131b4e96080040419ca020c09e812d1cac9:",
+            "verified_at": "2026-10-12T22:42:04.207882+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a8ed7822707da0ea078bec7:source",
+            "opportunity_id": "6a8ed7822707da0ea078bec7",
+            "source_url": "https://youth.gwangju.go.kr/www/50?siteId=www&policyId=1420&url=%2Fwww%2Fpolicy%2FgjYgPolicyView",
+            "original_quote": "title: 2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집\nkeyword: 인턴\ncategory_large: 일자리\ncategory_medium: 창업\ndescription: 2026년 9월 2일부터 10월 16일까지 청년들의 역량 제고 및 취업경쟁력 향상을 위해 청년IT자격증 취득지원 프로그램을 운영하오니 많은 관심과 참여 바랍니다.\nsupport_content: ○ AI시대 새로운 기회 창업 아카데미 · AI 창업트렌드 · 노코드 기반 시제품 개발 · AI활용 비즈니스 모델 · AI 발표자료 제작 · 정부지원사업 로드맵 · 수·목요일 저녁 6시~9시, 10회차 ○ AI콘텐츠 크리에이터 양성교육 · AI 이미지 제작 &amp; 3D 에셋 추출 · 포토그래메트리 3D 생성 &amp; 가공 · AI 시나리오 &amp; 영상제작 테크닉 · 수요일·금요일 14:00~17:00, 10회차 · 수강료 무료\napply_method: ○ 신청방법 · QR신청 또는 문의처로 연락 · 방문접수: 남구청 일자리정책과 청년정책팀 · 이메일접수: dbswl0980@korea.kr\nsupervising_org: 전남광주통합특별시\noperating_org: 전남광주통합특별시\nsupport_scale_count: 20\ntarget_min_age: 19\ntarget_max_age: 39",
+            "source_version": "3737ffac6bfa75233d389bf1ba96f131b4e96080040419ca020c09e812d1cac9:",
+            "verified_at": "2026-10-12T22:42:04.207882+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:fields",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "{\"title\": \"고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-09\", \"period_end\": \"2026-12-08\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-12T22:42:04.218586+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:source",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "sub_category: education\ntitle: 고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\norganization: IT국비지원부트캠프\ncategories: 프론트엔드 개발, 백엔드 개발, 모바일 앱 개발, 블록체인 개발, 컴퓨터 공학/SW 엔지니어링, 안드로이드, 데이터분석, 머신러닝, AI/ML, 데이터엔지니어링, 딥러닝, 컴퓨터비전, ChatGPT, 자연어처리, 로보틱스, IoT, 임베디드, 반도체, 클라우드, 인프라, 데브옵스, 보안, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 주광호\nmanager_email: kgithong3@naver.com",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-12T22:42:04.218586+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:fields",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "{\"title\": \"[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\", \"organization\": {\"name\": \"주식회사 레디앤스타트\"}, \"summary\": \"주식회사 레디앤스타트\", \"benefits\": [], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-29\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-12T22:42:04.216292+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:source",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "sub_category: education\ntitle: [IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\norganization: 주식회사 레디앤스타트\ncategories: 기타, PM/PO/기획, 퍼포먼스마케팅, CRM마케팅, 브랜드마케팅, 콘텐츠마케팅, 디지털마케팅, 경영/부업/창업, 자격증, 취업/이직, 커뮤니케이션/리더십, 기타, 기획 · 마케팅, 비즈니스\nregions: 지역 제한없음\nmanager_name: 성정민",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-12T22:42:04.216292+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:fields",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "{\"title\": \"IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-30\", \"period_end\": \"2026-11-07\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-12T22:42:04.212705+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:source",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "sub_category: education\ntitle: IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\norganization: IT국비지원부트캠프\ncategories: 백엔드 개발, 프론트엔드 개발, 컴퓨터 공학/SW 엔지니어링, 데이터분석, 머신러닝, AI/ML, 딥러닝, 컴퓨터비전, ChatGPT, 로보틱스, 임베디드, 반도체, 클라우드, 데브옵스, 보안, 인프라, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 신율기",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-12T22:42:04.212705+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:fields",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "{\"title\": \"[제주관광공사] IT 일경험 프로그램-4차\", \"organization\": {\"name\": \"제주관광공사\"}, \"summary\": \"제주관광공사\", \"benefits\": [], \"period_start\": \"2026-09-28\", \"period_end\": \"2026-10-18\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-12T22:42:04.386755+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:source",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "sub_category: education\ntitle: [제주관광공사] IT 일경험 프로그램-4차\norganization: 제주관광공사\ncategories: 데이터분석, 데이터사이언스\nmanager_name: 제주관광공사\nmanager_phone: 07045669735",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-12T22:42:04.386755+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    }
+  ],
+  "backend_revision": "dbae0af84be0ed5a9fe7e0d284583fdda79f218b"
+}
