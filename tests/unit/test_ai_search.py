@@ -855,7 +855,7 @@ def test_relevance_gate_removes_irrelevant_cards_and_fails_closed():
     judge.answer = RelevanceSelection([])
     result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
     assert result.status == "no_results"
-    judge.answer = RelevanceSelection([RelevantCandidate("a", ["b:e"], "틀린 근거")])
+    judge.answer = RelevanceSelection([RelevantCandidate("a", ["b:e"], "틀린 근거", "데이터 분석")])
     result = asyncio.run(service(b, relevance=judge).search(SearchCommand("추천")))
     assert result.status == "degraded"
     assert not result.results

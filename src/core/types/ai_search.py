@@ -165,7 +165,7 @@ class RelevantCandidate:
     detail_id: str
     citation_ids: list[str]
     reason: str
-    evidence_quote: str = ""
+    evidence_quote: str
 
 
 @dataclass
