@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.3 · 최종 갱신: 2026-10-13
+> 버전: 1.4 · 최종 갱신: 2026-10-13
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -18,7 +18,9 @@ src/shared/errors/
 ├── crawl_job.py       # 수동 크롤링 작업(crawl_jobs)
 ├── source_config.py   # 소스 운영 설정(source_configs)
 ├── crawl.py           # collector 실행
-└── refinement.py      # 데이터 정제(AI 호출)
+├── refinement.py      # 데이터 정제(AI 호출)
+├── ai_search.py       # AI 검색(제한·공급자)
+└── account.py         # 계정·인증·인가
 ```
 
 이 배치를 고른 이유는 두 가지다.
@@ -52,10 +54,15 @@ src/shared/errors/
 | `ValidationError` | 400 | `VALIDATION_FAILED` | 값은 파싱됐지만 도메인 규칙상 유효하지 않음 |
 | `UnprocessableEntityError` | 422 | `UNPROCESSABLE_ENTITY` | 값이 허용 집합(Enum 성격) 밖이거나 알 수 없는 참조 |
 | `ConflictError` | 409 | `CONFLICT` | 요청은 유효하지만 현재 리소스 상태와 충돌 |
+| `UnauthenticatedError` | 401 | `UNAUTHENTICATED` | 요청자가 누구인지 확인할 수 없음 |
+| `ForbiddenError` | 403 | `FORBIDDEN` | 누구인지는 확인됐으나 그 일을 할 권한이 없음 |
 
 `ValidationError`(400)와 `UnprocessableEntityError`(422)를 나눈 기준: FastAPI가 pydantic 검증
 실패에 이미 422를 쓰므로, 그와 결이 같은 "형식은 맞지만 의미가 잘못됨"은 422로, 그 외 도메인 규칙
 위반은 400으로 보낸다.
+
+`UnauthenticatedError`(401)와 `ForbiddenError`(403)를 나눈 기준: 401은 "다시 로그인하면 될 수
+있다"이고 403은 "다시 로그인해도 안 된다"다. 섞으면 클라이언트가 갱신을 무한히 시도한다.
 
 ### 2-2. 도메인 예외
 
@@ -120,6 +127,32 @@ src/shared/errors/
    `docs/api-reference.md`가 함께 바뀐다 — 빠뜨리면 `tests/unit/test_openapi_spec.py`의 드리프트
    검사가 실패한다. 새 엔드포인트를 만든 것이 아니므로 `sdk/scripts/gen-sdk.mjs`의 오퍼레이션
    매핑은 손대지 않는다(FE SDK 타입은 `openapi.json`에서 다시 생성된다).
+
+## 계정·인증·인가 예외
+
+설계와 각 결정의 근거는 [계정·인증·인가](./accounts-and-auth.md)가 소유한다.
+
+| 예외 | 정의 위치 | HTTP / 코드 | 언제 발생하는가 |
+|---|---|---|---|
+| `TokenExpired` | `errors/account.py` | 401 / `UNAUTHENTICATED` | 수명이 지난 토큰 — 갱신으로 이어진다 |
+| `TokenInvalid` | `errors/account.py` | 401 / `UNAUTHENTICATED` | 서명 불일치·구조 손상·종류 불명, 또는 갱신에 Access 토큰을 냈을 때 |
+| `SessionNotActive` | `errors/account.py` | 401 / `UNAUTHENTICATED` | 서명은 맞지만 세션이 끊겼다(로그아웃·다른 기기 차단) |
+| `UnknownProvider` | `errors/account.py` | 422 / `UNPROCESSABLE_ENTITY` | 조립 지점이 그 제공자 구현을 넣지 않았다 |
+| `ForbiddenProfileField` | `errors/account.py` | 400 / `VALIDATION_FAILED` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)이 입력에 섞여 있다 |
+| `AccountNotFoundError` | `errors/account.py` | 404 / `NOT_FOUND` | 세션은 살아 있으나 계정 레코드가 없다 |
+| `OperatorRequiredError` | `errors/account.py` | 403 / `FORBIDDEN` | 운영자 전용 경로를 사용자 역할로 호출했다 |
+| `ConcurrentAccountWrite` | `errors/account.py` | 409 / `CONFLICT` | 같은 계정·프로필을 동시에 처음 만들려 해 하나가 밀렸다 — 다시 보내면 성공한다 |
+| `AuthSetupMissingError` | `errors/account.py` | 503 / `SERVICE_UNAVAILABLE` | 서명 비밀값·제공자 식별자·계정 저장소 설정이 없어 그 경로를 돌릴 수 없다 |
+| `IdentityVerificationFailed` | `src/infra/auth/oidc_identity.py` | 401 / `UNAUTHENTICATED` | 제공자 증명을 신뢰할 수 없다 |
+
+**`IdentityVerificationFailed`만 `errors/` 밖에 있다.** 제공자 토큰 검증 어댑터가 그 실패의
+유일한 발생 지점이고, 그 어댑터 밖에서는 잡을 이유가 없기 때문이다 — 다른 계층은 이 예외를
+이름으로 참조하지 않고 401로만 다룬다.
+
+**실패 이유를 메시지에 나누어 담지 않는다.** 토큰이 없는 것·만료된 것·위조된 것·세션이 끊긴 것이
+모두 같은 문장을 돌려준다. 어느 검사에서 걸렸는지 알려주면 무엇을 고치면 통과하는지 알려주는
+것과 같다. 다만 `AuthSetupMissingError`는 **무엇을 채워야 하는지** 적는다 — 그것은 공격자에게
+쓸모가 없고 고치는 사람에게는 유일하게 필요한 정보다.
 
 ## AI 검색 예외
 
