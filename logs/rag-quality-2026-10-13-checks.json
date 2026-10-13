@@ -1,0 +1,68 @@
+{
+  "checks": [
+    {
+      "file": "rag-quality-2026-10-13-fix-results.json",
+      "id": "F01",
+      "http": 200,
+      "status": "no_results",
+      "count": 0,
+      "issues": [],
+      "checked": true
+    },
+    {
+      "file": "rag-quality-2026-10-13-fix-results.json",
+      "id": "F02",
+      "http": 200,
+      "status": "degraded",
+      "count": 0,
+      "issues": [],
+      "checked": true
+    },
+    {
+      "file": "rag-quality-2026-10-13-fix-results.json",
+      "id": "F03",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "issues": [],
+      "checked": true
+    },
+    {
+      "file": "rag-quality-2026-10-13-fix-results.json",
+      "id": "F04",
+      "http": 200,
+      "status": "degraded",
+      "count": 0,
+      "issues": [],
+      "checked": true
+    },
+    {
+      "file": "rag-quality-2026-10-13-final-results.json",
+      "id": "G02",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "issues": [],
+      "checked": true
+    },
+    {
+      "file": "rag-quality-2026-10-13-final-results.json",
+      "id": "G04",
+      "http": 429,
+      "status": 429,
+      "count": 0,
+      "issues": [],
+      "checked": false
+    },
+    {
+      "file": "rag-quality-2026-10-13-retry-results.json",
+      "id": "G04",
+      "http": 200,
+      "status": "ok",
+      "count": 5,
+      "issues": [],
+      "checked": true
+    }
+  ],
+  "scope": "Citation existence and ownership, duplicate card IDs, expired dates only. HTTP 429 is retained but not checked for result structure; semantics are assessed in the report."
+}

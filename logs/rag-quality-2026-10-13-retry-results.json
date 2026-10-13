@@ -1,0 +1,267 @@
+{
+  "executed_at": "2026-10-13T20:47:48.529410+09:00",
+  "backend_revision": "c475de9487a74c7f11d7ba485040f561df4e4627",
+  "cases": [
+    {
+      "id": "G04",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 23.45,
+      "response": {
+        "request_id": "698be56d-2d97-4dc4-bd47-e00c5186dbb9",
+        "as_of": "2026-10-13T20:47:48.778198+09:00",
+        "status": "ok",
+        "answer": "IT국비지원부트캠프에서 고졸도 IT 취업을 준비할 수 있는 교육 프로그램을 제공합니다.\n주식회사 레디앤스타트에서 문과생도 IT 대기업에 합격할 수 있는 전략/사업개발 직무 가이드를 제공합니다.\nIT국비지원부트캠프에서 20대, 30대의 IT 취업 고민을 해결하고 정부 교육을 통해 IT 직업을 가질 수 있도록 돕는 프로그램을 운영합니다.\n에스씨지솔루션즈(주)에서 IT 재무관리/자금 신입 직원을 모집합니다.\n제주관광공사에서 IT 일경험 프로그램 4차를 운영합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": null,
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6aa1c40de1c0ec5ee7f4bced",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-09",
+            "period_end": "2026-12-08",
+            "source_url": "https://linkareer.com/activity/349463",
+            "recommendation_reason": "IT 취업을 희망하는 고졸 지원자에게 적합한 교육 프로그램입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abf73928a5b60b8c4d3f9f6",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!",
+            "organization": "주식회사 레디앤스타트",
+            "benefits": [],
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-29",
+            "source_url": "https://linkareer.com/activity/354597",
+            "recommendation_reason": "IT 분야 취업을 희망하는 문과생에게 유용한 직무 가이드입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abcd06e8a5b60b8c4ccde01",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기",
+            "organization": "IT국비지원부트캠프",
+            "benefits": [],
+            "period_start": "2026-09-30",
+            "period_end": "2026-11-07",
+            "source_url": "https://linkareer.com/activity/353932",
+            "recommendation_reason": "20대, 30대 IT 취업 희망자에게 정부 교육을 통한 직업 전환 기회를 제공합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ],
+            "regions": [
+              "NATIONWIDE"
+            ],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6acda24e827b29db3a89b42f",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입",
+            "organization": "에스씨지솔루션즈(주)",
+            "benefits": [],
+            "period_start": "2026-10-13",
+            "period_end": "2026-11-17",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55264201&t_category=public_calendar",
+            "recommendation_reason": "IT 분야의 재무관리 직무 신입 채용 공고입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6acda24e827b29db3a89b42f:fields",
+              "6acda24e827b29db3a89b42f:source"
+            ],
+            "regions": [
+              "SEOUL"
+            ],
+            "eligibility_description": "신입",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차",
+            "organization": "제주관광공사",
+            "benefits": [],
+            "period_start": "2026-09-28",
+            "period_end": "2026-10-18",
+            "source_url": "https://linkareer.com/activity/353730",
+            "recommendation_reason": "IT 분야의 실무 경험을 쌓을 수 있는 프로그램입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "IT국비지원부트캠프에서 고졸도 IT 취업을 준비할 수 있는 교육 프로그램을 제공합니다.",
+            "citation_ids": [
+              "6aa1c40de1c0ec5ee7f4bced:fields",
+              "6aa1c40de1c0ec5ee7f4bced:source"
+            ]
+          },
+          {
+            "text": "주식회사 레디앤스타트에서 문과생도 IT 대기업에 합격할 수 있는 전략/사업개발 직무 가이드를 제공합니다.",
+            "citation_ids": [
+              "6abf73928a5b60b8c4d3f9f6:fields",
+              "6abf73928a5b60b8c4d3f9f6:source"
+            ]
+          },
+          {
+            "text": "IT국비지원부트캠프에서 20대, 30대의 IT 취업 고민을 해결하고 정부 교육을 통해 IT 직업을 가질 수 있도록 돕는 프로그램을 운영합니다.",
+            "citation_ids": [
+              "6abcd06e8a5b60b8c4ccde01:fields",
+              "6abcd06e8a5b60b8c4ccde01:source"
+            ]
+          },
+          {
+            "text": "에스씨지솔루션즈(주)에서 IT 재무관리/자금 신입 직원을 모집합니다.",
+            "citation_ids": [
+              "6acda24e827b29db3a89b42f:fields",
+              "6acda24e827b29db3a89b42f:source"
+            ]
+          },
+          {
+            "text": "제주관광공사에서 IT 일경험 프로그램 4차를 운영합니다.",
+            "citation_ids": [
+              "6abc7c2d8a5b60b8c4ccd83f:fields",
+              "6abc7c2d8a5b60b8c4ccd83f:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:fields",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "{\"title\": \"고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-09\", \"period_end\": \"2026-12-08\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-13T20:48:00.782648+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa1c40de1c0ec5ee7f4bced:source",
+            "opportunity_id": "6aa1c40de1c0ec5ee7f4bced",
+            "source_url": "https://linkareer.com/activity/349463",
+            "original_quote": "sub_category: education\ntitle: 고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?\norganization: IT국비지원부트캠프\ncategories: 프론트엔드 개발, 백엔드 개발, 모바일 앱 개발, 블록체인 개발, 컴퓨터 공학/SW 엔지니어링, 안드로이드, 데이터분석, 머신러닝, AI/ML, 데이터엔지니어링, 딥러닝, 컴퓨터비전, ChatGPT, 자연어처리, 로보틱스, IoT, 임베디드, 반도체, 클라우드, 인프라, 데브옵스, 보안, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 주광호\nmanager_email: kgithong3@naver.com",
+            "source_version": "f146bd16c280f27eebdc8318d2787cfe21ddb3da3aaca8fe40c6d913e8bb8a61:",
+            "verified_at": "2026-10-13T20:48:00.782648+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:fields",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "{\"title\": \"[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\", \"organization\": {\"name\": \"주식회사 레디앤스타트\"}, \"summary\": \"주식회사 레디앤스타트\", \"benefits\": [], \"period_start\": \"2026-10-01\", \"period_end\": \"2026-10-29\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-13T20:48:00.781549+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abf73928a5b60b8c4d3f9f6:source",
+            "opportunity_id": "6abf73928a5b60b8c4d3f9f6",
+            "source_url": "https://linkareer.com/activity/354597",
+            "original_quote": "sub_category: education\ntitle: [IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!\norganization: 주식회사 레디앤스타트\ncategories: 기타, PM/PO/기획, 퍼포먼스마케팅, CRM마케팅, 브랜드마케팅, 콘텐츠마케팅, 디지털마케팅, 경영/부업/창업, 자격증, 취업/이직, 커뮤니케이션/리더십, 기타, 기획 · 마케팅, 비즈니스\nregions: 지역 제한없음\nmanager_name: 성정민",
+            "source_version": "b2fa446c1eea62ad04c2ff046a4c89d574c1a7eeb8fffccede231977cf065a61:sha256:85910feefc97b67500c804788d89f1e244073532f5d0b1d9a6b3b244348e979e",
+            "verified_at": "2026-10-13T20:48:00.781549+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:fields",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "{\"title\": \"IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\", \"organization\": {\"name\": \"IT국비지원부트캠프\"}, \"summary\": \"IT국비지원부트캠프\", \"benefits\": [], \"period_start\": \"2026-09-30\", \"period_end\": \"2026-11-07\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"NATIONWIDE\"], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-13T20:48:00.785519+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abcd06e8a5b60b8c4ccde01:source",
+            "opportunity_id": "6abcd06e8a5b60b8c4ccde01",
+            "source_url": "https://linkareer.com/activity/353932",
+            "original_quote": "sub_category: education\ntitle: IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기\norganization: IT국비지원부트캠프\ncategories: 백엔드 개발, 프론트엔드 개발, 컴퓨터 공학/SW 엔지니어링, 데이터분석, 머신러닝, AI/ML, 딥러닝, 컴퓨터비전, ChatGPT, 로보틱스, 임베디드, 반도체, 클라우드, 데브옵스, 보안, 인프라, 프로그래밍, 데이터사이언스, 인공지능, IoT · 임베디드 · 반도체, 클라우드 · 보안\nregions: 지역 제한없음\nmanager_name: 신율기",
+            "source_version": "b4f968059fff9f986e3deccd7de46a7ba585a6100917e491134f12f9a2f86071:sha256:3cbb67940ebbd146254a6c01c89afeeae5145c81a804265369ad543f5f251226",
+            "verified_at": "2026-10-13T20:48:00.785519+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6acda24e827b29db3a89b42f:fields",
+            "opportunity_id": "6acda24e827b29db3a89b42f",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55264201&t_category=public_calendar",
+            "original_quote": "{\"title\": \"[SCG솔루션즈] IT 재무관리 / 자금 신입\", \"organization\": {\"name\": \"에스씨지솔루션즈(주)\"}, \"summary\": \"에스씨지솔루션즈(주)\", \"benefits\": [], \"period_start\": \"2026-10-13\", \"period_end\": \"2026-11-17\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"SEOUL\"], \"eligibility_description\": \"신입\", \"search_age_bounds\": null}",
+            "source_version": "fa7c2294d922287b5fa82740471a1f3bad21e9df1386d5599332ad08a024ac78:sha256:f3753464f3ab9cc7bf7ba17ed108e8074760fff5efa690aeae5808407ee7400a",
+            "verified_at": "2026-10-13T20:48:00.957595+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6acda24e827b29db3a89b42f:source",
+            "opportunity_id": "6acda24e827b29db3a89b42f",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55264201&t_category=public_calendar",
+            "original_quote": "company: 에스씨지솔루션즈(주)\ntitle: [SCG솔루션즈] IT 재무관리 / 자금 신입\nlocation: 서울 송파구\nexperience: 신입",
+            "source_version": "fa7c2294d922287b5fa82740471a1f3bad21e9df1386d5599332ad08a024ac78:sha256:f3753464f3ab9cc7bf7ba17ed108e8074760fff5efa690aeae5808407ee7400a",
+            "verified_at": "2026-10-13T20:48:00.957595+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:fields",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "{\"title\": \"[제주관광공사] IT 일경험 프로그램-4차\", \"organization\": {\"name\": \"제주관광공사\"}, \"summary\": \"제주관광공사\", \"benefits\": [], \"period_start\": \"2026-09-28\", \"period_end\": \"2026-10-18\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [], \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-13T20:48:00.965360+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abc7c2d8a5b60b8c4ccd83f:source",
+            "opportunity_id": "6abc7c2d8a5b60b8c4ccd83f",
+            "source_url": "https://linkareer.com/activity/353730",
+            "original_quote": "sub_category: education\ntitle: [제주관광공사] IT 일경험 프로그램-4차\norganization: 제주관광공사\ncategories: 데이터분석, 데이터사이언스\nmanager_name: 제주관광공사\nmanager_phone: 07045669735",
+            "source_version": "804cd07f88691bda83c2bacb935f8d02bcdf1127a8f5adfc9e3f20c2fdc2c900:sha256:ae8bcd8333f2fb5237c942b9d7cf2d4bae23dc330aaa2317cebbb081de7f0397",
+            "verified_at": "2026-10-13T20:48:00.965360+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    }
+  ]
+}
