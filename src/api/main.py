@@ -42,7 +42,8 @@ from src.api.routers import (
     raw,
     source_configs,
 )
-from src.infra.db import ensure_indexes
+from src.infra.auth.session_store_mongo import ensure_session_indexes
+from src.infra.db import ensure_indexes, get_db
 from src.shared.config import get_settings
 from src.shared.errors.base import AppError
 
@@ -54,6 +55,10 @@ async def lifespan(_app: FastAPI):
     configure_logging(settings)
     try:
         ensure_indexes()
+        # 세션 TTL 인덱스는 **API 기동 경로에서만** 만든다. 공용 `ensure_indexes()`에 넣으면
+        # 그것을 예외 없이 부르는 수집 cron까지 인증 인덱스 생성에 묶인다. 어댑터 생성자에서
+        # 만들지 않는 이유는 반대쪽이다 — 그 어댑터는 요청마다 만들어진다.
+        ensure_session_indexes(get_db())
     except Exception as e:  # noqa: BLE001 — MongoDB가 아직 안 떠 있어도 앱 자체는 뜨게 한다
         logging.getLogger("taco_infocroll.api").warning(
             "MongoDB 인덱스 생성 실패(서버는 계속 기동함, DB 연결 필요한 요청만 실패함): %s", e
