@@ -1,0 +1,378 @@
+{
+  "executed_at": "2026-10-13T06:24:25.068223+09:00",
+  "backend_revision": "ea1a26c891f2d1bd8949c41ff43d5b450ed11e00",
+  "cases": [
+    {
+      "id": "F01",
+      "request": {
+        "message": "양자 오류 정정 알고리즘 공모전을 추천해줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 9.63,
+      "response": {
+        "request_id": "07069457-45f3-46f8-ab72-f470c1d396c6",
+        "as_of": "2026-10-13T06:24:26.715496+09:00",
+        "status": "no_results",
+        "answer": "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [],
+        "claims": [],
+        "citations": [],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "F02",
+      "request": {
+        "message": "디자인 공모전을 추천해줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 11.91,
+      "response": {
+        "request_id": "1ac7516b-a9ff-4869-83f4-19897b19d98c",
+        "as_of": "2026-10-13T06:24:51.002341+09:00",
+        "status": "degraded",
+        "answer": "검색 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [],
+        "claims": [],
+        "citations": [],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [
+          "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
+        ],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "F03",
+      "request": {
+        "message": "백엔드 개발자 채용 공고를 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 13.39,
+      "response": {
+        "request_id": "8fe8a04e-9eed-4a22-8844-0fff349ef6fe",
+        "as_of": "2026-10-13T06:25:18.874900+09:00",
+        "status": "ok",
+        "answer": "(주)드림어스컴퍼니에서 신입 백엔드 개발자를 채용 중이며, 서울 강남구에서 근무하게 됩니다.\n(주)카카오페이에서 데이터 플랫폼 서버 개발자를 신입으로 채용하며, 경기 성남시 분당구에서 근무하게 됩니다.\n이지케어텍㈜에서 2026년 하반기 대졸 신입 개발자를 채용연계형 인턴십으로 모집하며, 백엔드 개발 직무가 포함되어 있고 서울 중구에서 근무합니다.\n㈜KT DS에서 2026년 신입사원 공개채용을 진행하며, 백엔드 개발 직무가 포함되어 있고 서울 서초구에서 근무합니다.\n슈어소프트테크㈜에서 2026년 하반기 신입/경력 채용을 진행하며, 백엔드 개발 직무가 포함되어 있고 경기도 화성시에서 근무합니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "job",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6ab341e1e1c0ec5ee72820c5",
+            "title": "콘텐츠 플랫폼 백엔드 개발(신입)",
+            "organization": "(주)드림어스컴퍼니",
+            "benefits": [],
+            "period_start": "2026-09-23",
+            "period_end": "2026-10-22",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55090664&t_category=public_calendar",
+            "recommendation_reason": "이 공고는 신입 백엔드 개발자 채용이며, 귀하의 조건에 부합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ab341e1e1c0ec5ee72820c5:fields",
+              "6ab341e1e1c0ec5ee72820c5:source"
+            ],
+            "regions": [
+              "SEOUL"
+            ],
+            "eligibility_description": "신입",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6abb7f638a5b60b8c4c94ecc",
+            "title": "서버 개발자 - 데이터 플랫폼",
+            "organization": "(주)카카오페이",
+            "benefits": [],
+            "period_start": "2026-09-29",
+            "period_end": "2026-10-15",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55144102&t_category=public_calendar",
+            "recommendation_reason": "이 공고는 신입 서버 개발자 채용이며, 귀하의 조건에 부합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6abb7f638a5b60b8c4c94ecc:fields",
+              "6abb7f638a5b60b8c4c94ecc:source"
+            ],
+            "regions": [
+              "GYEONGGI"
+            ],
+            "eligibility_description": "신입",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6acc50cd827b29db3a862986",
+            "title": "2026년 하반기 이지케어텍 대졸 신입 개발자 채용 (채용연계형 인턴십)",
+            "organization": "이지케어텍㈜",
+            "benefits": [],
+            "period_start": "2026-10-12",
+            "period_end": "2026-10-25",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/49984909?Oem_Code=C1&PageGbn=ST&sc=419",
+            "recommendation_reason": "이 공고는 신입 백엔드 개발자 채용연계형 인턴십이며, 귀하의 조건에 부합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6acc50cd827b29db3a862986:fields",
+              "6acc50cd827b29db3a862986:source"
+            ],
+            "regions": [
+              "SEOUL"
+            ],
+            "eligibility_description": "신입",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6ac75f63827b29db3a782654",
+            "title": "[kt ds] 2026년 신입사원 공개채용",
+            "organization": "㈜KT DS",
+            "benefits": [],
+            "period_start": "2026-10-08",
+            "period_end": "2026-10-22",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50134365?Oem_Code=C1&PageGbn=ST&sc=419",
+            "recommendation_reason": "이 공고는 신입 백엔드 개발자 채용이며, 귀하의 조건에 부합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac75f63827b29db3a782654:fields",
+              "6ac75f63827b29db3a782654:source"
+            ],
+            "regions": [
+              "SEOUL"
+            ],
+            "eligibility_description": "신입",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6ab0f362e1c0ec5ee71dbd12",
+            "title": "[슈어소프트테크] 2026년 하반기 신입/경력 채용",
+            "organization": "슈어소프트테크㈜",
+            "benefits": [],
+            "period_start": "2026-09-21",
+            "period_end": "2026-10-22",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50030359?Oem_Code=C1&PageGbn=ST&sc=419",
+            "recommendation_reason": "이 공고는 신입 백엔드 개발자 채용이며, 귀하의 조건에 부합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ab0f362e1c0ec5ee71dbd12:fields",
+              "6ab0f362e1c0ec5ee71dbd12:source"
+            ],
+            "regions": [
+              "GYEONGGI"
+            ],
+            "eligibility_description": "신입·경력(직무별 상이)",
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "(주)드림어스컴퍼니에서 신입 백엔드 개발자를 채용 중이며, 서울 강남구에서 근무하게 됩니다.",
+            "citation_ids": [
+              "6ab341e1e1c0ec5ee72820c5:fields",
+              "6ab341e1e1c0ec5ee72820c5:source"
+            ]
+          },
+          {
+            "text": "(주)카카오페이에서 데이터 플랫폼 서버 개발자를 신입으로 채용하며, 경기 성남시 분당구에서 근무하게 됩니다.",
+            "citation_ids": [
+              "6abb7f638a5b60b8c4c94ecc:fields",
+              "6abb7f638a5b60b8c4c94ecc:source"
+            ]
+          },
+          {
+            "text": "이지케어텍㈜에서 2026년 하반기 대졸 신입 개발자를 채용연계형 인턴십으로 모집하며, 백엔드 개발 직무가 포함되어 있고 서울 중구에서 근무합니다.",
+            "citation_ids": [
+              "6acc50cd827b29db3a862986:fields",
+              "6acc50cd827b29db3a862986:source"
+            ]
+          },
+          {
+            "text": "㈜KT DS에서 2026년 신입사원 공개채용을 진행하며, 백엔드 개발 직무가 포함되어 있고 서울 서초구에서 근무합니다.",
+            "citation_ids": [
+              "6ac75f63827b29db3a782654:fields",
+              "6ac75f63827b29db3a782654:source"
+            ]
+          },
+          {
+            "text": "슈어소프트테크㈜에서 2026년 하반기 신입/경력 채용을 진행하며, 백엔드 개발 직무가 포함되어 있고 경기도 화성시에서 근무합니다.",
+            "citation_ids": [
+              "6ab0f362e1c0ec5ee71dbd12:fields",
+              "6ab0f362e1c0ec5ee71dbd12:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6ab341e1e1c0ec5ee72820c5:fields",
+            "opportunity_id": "6ab341e1e1c0ec5ee72820c5",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55090664&t_category=public_calendar",
+            "original_quote": "{\"title\": \"콘텐츠 플랫폼 백엔드 개발(신입)\", \"organization\": {\"name\": \"(주)드림어스컴퍼니\"}, \"summary\": \"(주)드림어스컴퍼니\", \"benefits\": [], \"period_start\": \"2026-09-23\", \"period_end\": \"2026-10-22\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"SEOUL\"], \"eligibility_description\": \"신입\", \"search_age_bounds\": null}",
+            "source_version": "0292aad331d7efe18844141aab33b4d2e56db9ff587300dfcd6e1441fcc8b1ca:sha256:69f0169174d416daa23b0bf9263c4926f19ee58e543d4a0ca891c38a58dedbce",
+            "verified_at": "2026-10-13T06:25:23.188052+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ab341e1e1c0ec5ee72820c5:source",
+            "opportunity_id": "6ab341e1e1c0ec5ee72820c5",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55090664&t_category=public_calendar",
+            "original_quote": "company: (주)드림어스컴퍼니\ntitle: 콘텐츠 플랫폼 백엔드 개발(신입)\nlocation: 서울 강남구\nexperience: 신입",
+            "source_version": "0292aad331d7efe18844141aab33b4d2e56db9ff587300dfcd6e1441fcc8b1ca:sha256:69f0169174d416daa23b0bf9263c4926f19ee58e543d4a0ca891c38a58dedbce",
+            "verified_at": "2026-10-13T06:25:23.188052+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6abb7f638a5b60b8c4c94ecc:fields",
+            "opportunity_id": "6abb7f638a5b60b8c4c94ecc",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55144102&t_category=public_calendar",
+            "original_quote": "{\"title\": \"서버 개발자 - 데이터 플랫폼\", \"organization\": {\"name\": \"(주)카카오페이\"}, \"summary\": \"(주)카카오페이\", \"benefits\": [], \"period_start\": \"2026-09-29\", \"period_end\": \"2026-10-15\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"GYEONGGI\"], \"eligibility_description\": \"신입\", \"search_age_bounds\": null}",
+            "source_version": "c5c2f03a034435ffc305edf49f71c4ba146a4f69a19377843620e8a9a77dabe6:sha256:4b2db0bb83227fef6924769fcf566fdf462ebff2b397057844b9a83da5b52e22",
+            "verified_at": "2026-10-13T06:25:23.189371+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6abb7f638a5b60b8c4c94ecc:source",
+            "opportunity_id": "6abb7f638a5b60b8c4c94ecc",
+            "source_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55144102&t_category=public_calendar",
+            "original_quote": "company: (주)카카오페이\ntitle: 서버 개발자 - 데이터 플랫폼\nlocation: 경기 성남시 분당구\nexperience: 신입",
+            "source_version": "c5c2f03a034435ffc305edf49f71c4ba146a4f69a19377843620e8a9a77dabe6:sha256:4b2db0bb83227fef6924769fcf566fdf462ebff2b397057844b9a83da5b52e22",
+            "verified_at": "2026-10-13T06:25:23.189371+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6acc50cd827b29db3a862986:fields",
+            "opportunity_id": "6acc50cd827b29db3a862986",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/49984909?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "{\"title\": \"2026년 하반기 이지케어텍 대졸 신입 개발자 채용 (채용연계형 인턴십)\", \"organization\": {\"name\": \"이지케어텍㈜\"}, \"summary\": \"이지케어텍㈜\", \"benefits\": [], \"period_start\": \"2026-10-12\", \"period_end\": \"2026-10-25\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"SEOUL\"], \"eligibility_description\": \"신입\", \"search_age_bounds\": null}",
+            "source_version": "f5acbc52fe807f732021b21b2ab06b5b4cf05ae8448fbf7b84dd9668ee78cb62:sha256:964908ff61d7e429157a7aedd578bde80e36da83ab5756a588ce93192c4706ba",
+            "verified_at": "2026-10-13T06:25:23.192419+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6acc50cd827b29db3a862986:source",
+            "opportunity_id": "6acc50cd827b29db3a862986",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/49984909?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "company: 이지케어텍㈜\ntitle: 2026년 하반기 이지케어텍 대졸 신입 개발자 채용 (채용연계형 인턴십)\nlocation: 서울 중구\nexperience: 신입\nemployment_type: 인턴(근무기간 3개월, 정규직 전환 가능, 상세요강 참고)\njob_category: 백엔드개발자, 프론트엔드개발자, 소프트웨어개발자, AI/ML엔지니어",
+            "source_version": "f5acbc52fe807f732021b21b2ab06b5b4cf05ae8448fbf7b84dd9668ee78cb62:sha256:964908ff61d7e429157a7aedd578bde80e36da83ab5756a588ce93192c4706ba",
+            "verified_at": "2026-10-13T06:25:23.192419+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ac75f63827b29db3a782654:fields",
+            "opportunity_id": "6ac75f63827b29db3a782654",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50134365?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "{\"title\": \"[kt ds] 2026년 신입사원 공개채용\", \"organization\": {\"name\": \"㈜KT DS\"}, \"summary\": \"㈜KT DS\", \"benefits\": [], \"period_start\": \"2026-10-08\", \"period_end\": \"2026-10-22\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"SEOUL\"], \"eligibility_description\": \"신입\", \"search_age_bounds\": null}",
+            "source_version": "17608a5a09118ac799dc6741ff6e6ca080270677cb1eafc9096d0f364522ab64:sha256:72c7ba84030576e1166aff5ecb3d9edc61f8a0b677345aef387a9b4dfe06a930",
+            "verified_at": "2026-10-13T06:25:23.194940+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac75f63827b29db3a782654:source",
+            "opportunity_id": "6ac75f63827b29db3a782654",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50134365?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "company: ㈜KT DS\ntitle: [kt ds] 2026년 신입사원 공개채용\nlocation: 서울 서초구\nexperience: 신입\nemployment_type: 정규직\njob_category: 백엔드개발자, 보안엔지니어, 소프트웨어개발자, AI/ML엔지니어, 클라우드엔지니어, IT컨설팅",
+            "source_version": "17608a5a09118ac799dc6741ff6e6ca080270677cb1eafc9096d0f364522ab64:sha256:72c7ba84030576e1166aff5ecb3d9edc61f8a0b677345aef387a9b4dfe06a930",
+            "verified_at": "2026-10-13T06:25:23.194940+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ab0f362e1c0ec5ee71dbd12:fields",
+            "opportunity_id": "6ab0f362e1c0ec5ee71dbd12",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50030359?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "{\"title\": \"[슈어소프트테크] 2026년 하반기 신입/경력 채용\", \"organization\": {\"name\": \"슈어소프트테크㈜\"}, \"summary\": \"슈어소프트테크㈜\", \"benefits\": [], \"period_start\": \"2026-09-21\", \"period_end\": \"2026-10-22\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": [\"GYEONGGI\"], \"eligibility_description\": \"신입·경력(직무별 상이)\", \"search_age_bounds\": null}",
+            "source_version": "d84970f118c5dd0235f9ffa446786759f717e1afb83123190c9e73ac2e611094:sha256:e5be0f5ae6a832e79a79f18546f6e7e8810fae7d55670361f098468dd25b36b9",
+            "verified_at": "2026-10-13T06:25:23.368324+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ab0f362e1c0ec5ee71dbd12:source",
+            "opportunity_id": "6ab0f362e1c0ec5ee71dbd12",
+            "source_url": "https://www.jobkorea.co.kr/Recruit/GI_Read/50030359?Oem_Code=C1&PageGbn=ST&sc=419",
+            "original_quote": "company: 슈어소프트테크㈜\ntitle: [슈어소프트테크] 2026년 하반기 신입/경력 채용\nlocation: 경기도 화성시 만세구\nexperience: 신입·경력(직무별 상이)\nemployment_type: 정규직,계약직(근무기간 6개월)\njob_category: 백엔드개발자, 프론트엔드개발자, 시스템엔지니어, DBA, 보안엔지니어, 소프트웨어개발자, 하드웨어개발자, QA, IT·기술영업, 전기·전자엔지니어, 설비엔지니어, 반도체엔지니어, 하드웨어엔지니어, 통신엔지니어, R&D·연구원, 품질관리자",
+            "source_version": "d84970f118c5dd0235f9ffa446786759f717e1afb83123190c9e73ac2e611094:sha256:e5be0f5ae6a832e79a79f18546f6e7e8810fae7d55670361f098468dd25b36b9",
+            "verified_at": "2026-10-13T06:25:23.368324+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "F04",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 13.98,
+      "response": {
+        "request_id": "40b47c47-a5b8-4f0c-bc59-66ffafeb2f46",
+        "as_of": "2026-10-13T06:25:48.258657+09:00",
+        "status": "degraded",
+        "answer": "검색 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": null,
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [],
+        "claims": [],
+        "citations": [],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [
+          "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
+        ],
+        "clarifying_question": null
+      }
+    }
+  ]
+}

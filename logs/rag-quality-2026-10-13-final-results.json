@@ -1,0 +1,304 @@
+{
+  "executed_at": "2026-10-13T20:46:34.680432+09:00",
+  "backend_revision": "c475de9487a74c7f11d7ba485040f561df4e4627",
+  "cases": [
+    {
+      "id": "G02",
+      "request": {
+        "message": "디자인 공모전을 추천해줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 15.41,
+      "response": {
+        "request_id": "1cdc83e1-c5c7-442f-8e90-2fe1b79e7710",
+        "as_of": "2026-10-13T20:46:34.982752+09:00",
+        "status": "ok",
+        "answer": "AI 활용 옥외광고 간판 디자인 공모전은 AI를 활용한 간판 디자인을 주제로 하며, 총 상금 1,500만원이 지급됩니다.\n탑승머니 광고 디자인 공모전은 제한 없이 누구나 참여 가능하며, 대상에게 현금 100만원을 포함한 총 190만원의 상금과 부문별 상품권 및 광고 혜택이 제공됩니다.\n디자인 잇 어워드 챌린지 2026N새글은 대학생을 대상으로 하며, 특별상으로 한국디자인진흥원장상, 대상으로는 한국디자인산업연합회장상이 수여됩니다.\n2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글은 참가 대상에 제한이 없으며, 상패, 상장, 상금 및 부상이 지급됩니다.\n2026 제1회 KIBE 융합디자인 공모전은 조경, 건축, 도시계획, 산림, 디자인 등 관련 대학(원)생을 대상으로 하며, 대상에게 상금 1,000만원이 지급됩니다.",
+        "mode": "recommend",
+        "interpreted_filters": {
+          "category": "contest",
+          "region": null,
+          "deadline_after": null,
+          "deadline_before": null,
+          "include_expired": false,
+          "min_benefit": null,
+          "max_benefit": null
+        },
+        "results": [
+          {
+            "detail_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "title": "AI 활용 옥외광고 간판 디자인 공모전",
+            "organization": "한국지방재정공제회 한국옥외광고센터",
+            "benefits": [
+              "총 상금 1,500만원"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-11-13",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "recommendation_reason": "AI 기술을 활용한 디자인 공모전으로, 새로운 기술을 접목한 디자인에 관심 있는 분들에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": [
+              {
+                "detail_id": "6aa76362e1c0ec5ee703664d",
+                "source": "linkareer",
+                "source_url": "https://linkareer.com/activity/350361"
+              }
+            ]
+          },
+          {
+            "detail_id": "6ac0701a8a5b60b8c4d77a27",
+            "title": "탑승머니 광고 디자인 공모전",
+            "organization": "이네이블테크",
+            "benefits": [
+              "대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外"
+            ],
+            "period_start": "2026-09-17",
+            "period_end": "2026-10-31",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "참가 대상에 제한이 없어 누구나 지원할 수 있으며, 광고 디자인 분야에 관심 있는 분들에게 좋은 기회입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a27:fields",
+              "6ac0701a8a5b60b8c4d77a27:source"
+            ],
+            "regions": [],
+            "eligibility_description": "제한없음",
+            "duplicate_sources": [
+              {
+                "detail_id": "6abf73128a5b60b8c4d3f9d0",
+                "source": "campuspick",
+                "source_url": "https://www.campuspick.com/contest/view?id=36383"
+              },
+              {
+                "detail_id": "6abf1e678a5b60b8c4d3f4b7",
+                "source": "linkareer",
+                "source_url": "https://linkareer.com/activity/354322"
+              }
+            ]
+          },
+          {
+            "detail_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "title": "디자인 잇 어워드 챌린지 2026N새글",
+            "organization": "(사)한국디자인산업연합회",
+            "benefits": [
+              "특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外"
+            ],
+            "period_start": "2026-09-14",
+            "period_end": "2026-10-30",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "대학생을 위한 디자인 공모전으로, 디자인 분야에서 권위 있는 기관의 상을 받을 수 있는 기회입니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ],
+            "regions": [],
+            "eligibility_description": "대학생",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6a9e2904777463c826f92096",
+            "title": "2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글",
+            "organization": "(사)한국일러스트레이션학회",
+            "benefits": [
+              "상패/상장 및 상금/부상"
+            ],
+            "period_start": "2026-11-02",
+            "period_end": "2026-11-06",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "recommendation_reason": "국제적인 디자인 및 일러스트레이션 공모전으로, 다양한 분야의 디자인 경험을 쌓고 싶은 분들에게 적합합니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6a9e2904777463c826f92096:fields",
+              "6a9e2904777463c826f92096:source"
+            ],
+            "regions": [],
+            "eligibility_description": "제한없음",
+            "duplicate_sources": []
+          },
+          {
+            "detail_id": "6aa0cc0fe1c0ec5ee7f129e5",
+            "title": "2026 제1회 KIBE 융합디자인 공모전",
+            "organization": "(사)한국녹색플랜연구원",
+            "benefits": [],
+            "period_start": "2026-12-28",
+            "period_end": "2026-12-31",
+            "source_url": "https://www.campuspick.com/contest/view?id=36030",
+            "recommendation_reason": "융합 디자인에 관심 있는 관련 전공 대학(원)생에게 적합하며, 높은 상금과 함께 다양한 분야의 전문가들에게 작품을 선보일 수 있습니다.",
+            "eligibility_status": "unknown",
+            "citation_ids": [
+              "6aa0cc0fe1c0ec5ee7f129e5:fields",
+              "6aa0cc0fe1c0ec5ee7f129e5:source"
+            ],
+            "regions": [],
+            "eligibility_description": null,
+            "duplicate_sources": []
+          }
+        ],
+        "claims": [
+          {
+            "text": "AI 활용 옥외광고 간판 디자인 공모전은 AI를 활용한 간판 디자인을 주제로 하며, 총 상금 1,500만원이 지급됩니다.",
+            "citation_ids": [
+              "6aa8b50ee1c0ec5ee706f1b6:fields",
+              "6aa8b50ee1c0ec5ee706f1b6:source"
+            ]
+          },
+          {
+            "text": "탑승머니 광고 디자인 공모전은 제한 없이 누구나 참여 가능하며, 대상에게 현금 100만원을 포함한 총 190만원의 상금과 부문별 상품권 및 광고 혜택이 제공됩니다.",
+            "citation_ids": [
+              "6ac0701a8a5b60b8c4d77a27:fields",
+              "6ac0701a8a5b60b8c4d77a27:source"
+            ]
+          },
+          {
+            "text": "디자인 잇 어워드 챌린지 2026N새글은 대학생을 대상으로 하며, 특별상으로 한국디자인진흥원장상, 대상으로는 한국디자인산업연합회장상이 수여됩니다.",
+            "citation_ids": [
+              "6aa8b4fbe1c0ec5ee706f1b0:fields",
+              "6aa8b4fbe1c0ec5ee706f1b0:source"
+            ]
+          },
+          {
+            "text": "2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글은 참가 대상에 제한이 없으며, 상패, 상장, 상금 및 부상이 지급됩니다.",
+            "citation_ids": [
+              "6a9e2904777463c826f92096:fields",
+              "6a9e2904777463c826f92096:source"
+            ]
+          },
+          {
+            "text": "2026 제1회 KIBE 융합디자인 공모전은 조경, 건축, 도시계획, 산림, 디자인 등 관련 대학(원)생을 대상으로 하며, 대상에게 상금 1,000만원이 지급됩니다.",
+            "citation_ids": [
+              "6aa0cc0fe1c0ec5ee7f129e5:fields",
+              "6aa0cc0fe1c0ec5ee7f129e5:source"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:fields",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "{\"title\": \"AI 활용 옥외광고 간판 디자인 공모전\", \"organization\": {\"name\": \"한국지방재정공제회 한국옥외광고센터\"}, \"summary\": \"■ 공모주제\\nAI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인)\\n\\n■ 참가대상\\n신기술 활용에 관심 있는 모든 국민(개인/팀)\\n※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가\\n\\n■ 공모기간\\n2026.9.14.(월) ~ 2026.11.13.(금)\\n※ 추진 사정에 따라 변동 가능\\n\\n■ 접수방법\\n공모전 전용 홈페이지를 통한 온라인 접수\\nai간판디자인공모전.com\\n\\n■ 제출자료\\n간판 디자인 시안을 포함한 총 5종의 자료 접수\\n\\n① 공모신청서\\n- 응모자 개인정보(성명, 연락처, 이메일 등)\\n- 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술\\n- AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부\\n- 한글 및 PDF 파일 일괄 제출\\n \\n② 간판 디자인 시안\\n- 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택\\n- 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장\\n- 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등)\\n- 300dpi 이상의 PDF 파일로 제출\\n \\n③ AI 활용 프로세스 소개 동영상\\n- 수상후보작에 한해 추가 제출\\n- 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관\\n \\n④~⑥ 동의서 및 서약서\\n④ 개인정보 수집·이용제공 동의서\\n⑤ 저작재산권 독점적 이용 허락 동의서\\n⑥ 청렴 서약서\\n\\n■ 시상내역\\n한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원\\n\\n· 대상 : 1명(팀), 상금 500만원\\n· 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원\\n· 우수상 : 3명(팀), 각 상금 100만원, 총 300만원\\n· 장려상 : 6명(팀), 각 상금 50만원, 총 300만원\\n※ 상금은 제세공과금 공제 후 계좌 입금\\n※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급\\n\\n■ 참고사항\\n- 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함\\n- 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등)\\n- 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출\\n- 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함.\\n※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다.\\n\\n■ AI 활용 프로세스 소개 동영상 제출 기준\\n· 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정\\n· 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상\\n· 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능\\n· 제출방식 : 5분 이내의 영상파일 1개 제출\\n· 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성\\n· 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지\\n· 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지\\n※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음\\n※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨\\n※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정\\n※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함\\n\\n■ 결과발표 및 시상식\\n- 결과발표 : 2026년 11월 중 \\n- 시상식 : 2026년 12월 중\\n※ 추진 상황에 따라 변동 가능\\n\\n■ 문의\\n- 공모전 홈페이지 Q&A\\n- 공모전 운영사무국 02-2233-3925\", \"benefits\": [{\"amount\": \"총 상금 1,500만원\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-11-13\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-13T20:46:39.039335+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b50ee1c0ec5ee706f1b6:source",
+            "opportunity_id": "6aa8b50ee1c0ec5ee706f1b6",
+            "source_url": "https://www.campuspick.com/contest/view?id=36114",
+            "original_quote": "title: AI 활용 옥외광고 간판 디자인 공모전\norganization: 한국지방재정공제회 한국옥외광고센터\ndetail_text: ■ 공모주제 AI와 함께 그리는 내일의 거리(실무에 바로 쓰는 간판 디자인) ■ 참가대상 신기술 활용에 관심 있는 모든 국민(개인/팀) ※ 국내 거주자 한정, 팀 구성은 최대 3인, 개인 참여자의 팀 중복참여 불가 ■ 공모기간 2026.9.14.(월) ~ 2026.11.13.(금) ※ 추진 사정에 따라 변동 가능 ■ 접수방법 공모전 전용 홈페이지를 통한 온라인 접수 ai간판디자인공모전.com ■ 제출자료 간판 디자인 시안을 포함한 총 5종의 자료 접수 ① 공모신청서 - 응모자 개인정보(성명, 연락처, 이메일 등) - 디자인 기획 의도(상황/목적), 디자인 시안 설명 기술 - AI 활용 간판 디자인 프로세스별 프롬프트 기술, 이미지 첨부 - 한글 및 PDF 파일 일괄 제출 ② 간판 디자인 시안 - 벽면 이용 간판, 돌출 간판, 지주 이용 간판 중 1종 선택 - 간판의 정면·측면이 포함된 도면 1장 및 주·야간 시뮬레이션 1장 - 도면 내 필수사항 기입(색채, 소재, 조명 및 특이사항 등) - 300dpi 이상의 PDF 파일로 제출 ③ AI 활용 프로세스 소개 동영상 - 수상후보작에 한해 추가 제출 - 주요 AI 활용 및 디자인 작업 과정 화면 녹화하여 보관 ④~⑥ 동의서 및 서약서 ④ 개인정보 수집·이용제공 동의서 ⑤ 저작재산권 독점적 이용 허락 동의서 ⑥ 청렴 서약서 ■ 시상내역 한국지방재정공제회 이사장상 총 12명(팀), 총 상금 1,500만원 · 대상 : 1명(팀), 상금 500만원 · 최우수상 : 2명(팀), 각 상금 200만원, 총 400만원 · 우수상 : 3명(팀), 각 상금 100만원, 총 300만원 · 장려상 : 6명(팀), 각 상금 50만원, 총 300만원 ※ 상금은 제세공과금 공제 후 계좌 입금 ※ 팀(단체)으로 응모할 경우 대표자 1인에게 상금 지급 ■ 참고사항 - 최종 간판 디자인 시안 및 디자인 프로세스별 프롬프트 결과 도출된 이미지 모두 제출하여야 함 - 제출한 이미지는 리터칭 및 업스케일링 과정을 거쳐 출력시 픽셀이 깨지지 않아야 하며, 작업 원본 파일도 필수 제출(ai 또는 psd 파일 등) - 개인정보 수집 이용 제공 동의서, 저작재산권 독점적 이용 허락 동의서, 청렴 서약서는 팀으로 참여하더라도 참가자 개인별로 자필 서명하여 PDF 스캔본 제출 - 1차 심사 결과 선정된 수상후보작(24점 이내)은 결과 발표 후 5일 이내 AI 활용 디자인 프로세스 소개 동영상을 추가 제출하여야 함. ※ 이에 따라 참가자는 작품제작 단계부터 실제 AI 활용 및 디자인 작업 과정을 화면 녹화하여 보관하시기 바랍니다. ■ AI 활용 프로세스 소개 동영상 제출 기준 · 주요내용 : AI 도구 활용, 프롬프트 입력 및 결과 도출, 이미지 수정, 시뮬레이션 등 최종 디자인 완성 과정 · 분량/형식 : 5분 이내, MP4 형식 권장, Full HD 이상 · 영상규격 : 가로형 16:9(1920×1080) 권장, 세로형 9:16(1080×1920) 가능 · 제출방식 : 5분 이내의 영상파일 1개 제출 · 촬영방식 : 별도 발표나 인터뷰 촬영이 아닌 실제 AI 활용 및 디자인 작업 화면으로 구성 · 유의사항 : 추후 숏폼 등 콘텐츠 제작을 위해 BGM, 효과음, 별도 인트로·아웃트로, 워터마크 및 과도한 자막·전환효과 삽입 금지 · 개인정보 : 성명, 소속, 얼굴, 연락처, 이메일 등 개인을 식별할 수 있는 정보 노출 금지 ※ 1차 선정자는 정해진 기한 내에 소개 동영상을 제출해야 하며, 미제출 시 최종 수상 대상에서 제외(탈락처리) 될 수 있음 ※ 제출된 영상은 수상 후보작 검증 및 홈페이지 공개 검증 용도로 활용됨 ※ 수상작에 한하여, 제출한 간판 디자인 시안, 공모신청서는 대중에게 공개되며 추후 책자 발행 및 숏폼 제작 예정 ※ 제출서류상 허위내용 기재 사실이 확인되는 경우, 선정 취소 및 상금 환수 등 조치함 ■ 결과발표 및 시상식 - 결과발표 : 2026년 11월 중 - 시상식 : 2026년 12월 중 ※ 추진 상황에 따라 변동 가능 ■ 문의 - 공모전 홈페이지 Q&A - 공모전 운영사무국 02-2233-3925\nprize_top: 5000000\nprize_total: 3",
+            "source_version": "21eca25a4c56967919961f1562153a9f7a9e9e23304580183b95052f1058d355:sha256:31f52ac20c44fe8b2f676f5dd44c81dc147655312695aaf2f479e254ea80d78d",
+            "verified_at": "2026-10-13T20:46:39.039335+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a27:fields",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a27",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"탑승머니 광고 디자인 공모전\", \"organization\": {\"name\": \"이네이블테크\"}, \"summary\": \"대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\", \"benefits\": [{\"amount\": \"대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\", \"scope\": \"total\", \"amount_krw\": null}], \"period_start\": \"2026-09-17\", \"period_end\": \"2026-10-31\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"제한없음\", \"search_age_bounds\": null}",
+            "source_version": "50f629cc52392339c896f9d1fda107c66ab266cd39e890868490f68eb708f244:sha256:2a970a0ae88e117753a2f0711402c782aef302955ea4762b18a9a9b358c2c912",
+            "verified_at": "2026-10-13T20:46:39.041320+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6ac0701a8a5b60b8c4d77a27:source",
+            "opportunity_id": "6ac0701a8a5b60b8c4d77a27",
+            "source_url": "https://www.all-con.co.kr/view/contest/543282?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 탑승머니 광고 디자인 공모전\ncategory: 디자인·그림·웹툰제한없음\nstatus: 접수중D-19\nhost: 이네이블테크\norganizer: 이네이블테크\ntarget: 제한없음\naward: 대상 현금 100만원 외 총 190만원 및 부문별 상품권·광고 혜택 外\nextra_fields: cate: 디자인·그림·웹툰",
+            "source_version": "50f629cc52392339c896f9d1fda107c66ab266cd39e890868490f68eb708f244:sha256:2a970a0ae88e117753a2f0711402c782aef302955ea4762b18a9a9b358c2c912",
+            "verified_at": "2026-10-13T20:46:39.041320+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:fields",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"디자인 잇 어워드 챌린지 2026N새글\", \"organization\": {\"name\": \"(사)한국디자인산업연합회\"}, \"summary\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"benefits\": [{\"amount\": \"특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-09-14\", \"period_end\": \"2026-10-30\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"대학생\", \"search_age_bounds\": null}",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-13T20:46:39.036710+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa8b4fbe1c0ec5ee706f1b0:source",
+            "opportunity_id": "6aa8b4fbe1c0ec5ee706f1b0",
+            "source_url": "https://www.all-con.co.kr/view/contest/542563?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 디자인 잇 어워드 챌린지 2026N새글\ncategory: 디자인·그림·웹툰대학생\nstatus: 접수중D-45\nhost: (사)한국디자인산업연합회\norganizer: (사)한국디자인산업연합회\nsponsor: 한국디자인진흥원, 한솔제지 인스퍼\ntarget: 대학생\naward: 특별상(한국디자인진흥원장상) 1점 / 대상(한국디자인산업연합회장상) 1점 外\nextra_fields: cate: 디자인·그림·웹툰",
+            "source_version": "e508c06c852a9c0677cbdd40979df394ffdf630d1b377e1defc34559d1dff6a8:",
+            "verified_at": "2026-10-13T20:46:39.036710+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6a9e2904777463c826f92096:fields",
+            "opportunity_id": "6a9e2904777463c826f92096",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "{\"title\": \"2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글\", \"organization\": {\"name\": \"(사)한국일러스트레이션학회\"}, \"summary\": \"상패/상장 및 상금/부상\", \"benefits\": [{\"amount\": \"상패/상장 및 상금/부상\", \"scope\": \"unknown\", \"amount_krw\": null}], \"period_start\": \"2026-11-02\", \"period_end\": \"2026-11-06\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": \"제한없음\", \"search_age_bounds\": null}",
+            "source_version": "22f6c73911904547eea3cb2c9021641b502ea4dd9adde519e431930490c8ff61:",
+            "verified_at": "2026-10-13T20:46:39.035647+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6a9e2904777463c826f92096:source",
+            "opportunity_id": "6a9e2904777463c826f92096",
+            "source_url": "https://www.all-con.co.kr/view/contest/542105?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc=&tg=",
+            "original_quote": "title: 2026년 제41회 디자인 & 일러스트레이션 국제공모전N새글\ncategory: 사진·영상디자인·그림·웹툰제한없음\nstatus: 접수예정D-60\nhost: (사)한국일러스트레이션학회\norganizer: (사)한국일러스트레이션학회\nsponsor: 한국디자인진흥원, 강원디자인진흥원, (사)한국디자인단체총연합회, 삼원장학재단, 삼원페이퍼\ntarget: 제한없음\naward: 상패/상장 및 상금/부상\nextra_fields: cate: 사진·영상, 디자인·그림·웹툰",
+            "source_version": "22f6c73911904547eea3cb2c9021641b502ea4dd9adde519e431930490c8ff61:",
+            "verified_at": "2026-10-13T20:46:39.035647+09:00",
+            "kind": "source_text"
+          },
+          {
+            "evidence_id": "6aa0cc0fe1c0ec5ee7f129e5:fields",
+            "opportunity_id": "6aa0cc0fe1c0ec5ee7f129e5",
+            "source_url": "https://www.campuspick.com/contest/view?id=36030",
+            "original_quote": "{\"title\": \"2026 제1회 KIBE 융합디자인 공모전\", \"organization\": {\"name\": \"(사)한국녹색플랜연구원\"}, \"summary\": \"2026 제1회 KIBE 융합디자인 공모전\\n융합적 시선: 공간이 시작되는 순간, 새로운 진입부를 상상하라\\n\\n\\n&lt;공모전 주제문>\\n건축물의 진입부는 단순한 출입구가 아니다. 사람이 도시에서 건물로 들어서며 처음 공간을 경험하는 시작점이며, 머무름과 만남, 자연과 감성이 함께 연결되는 장소이다.\\n\\n이번 공모전은 건축·도시·조경·디자인·예술이 융합된 새로운 시선으로 미래의 진입 공간을 제안하는 것을 목표로 한다. 참가자는 이용자의 경험, 장소의 특징, 친환경적 요소, 휴식, 미디어아트, 상징성 등을 자유롭게 해석하여 단순한 ‘입구’를 넘어 새로운 관계와 경험이 시작되는 진입부를 상상해 주기 바란다.\\n\\n\\n&lt;본문>\\n오늘날의 공간은 하나의 분야만으로 완성되지 않는다. 건축, 도시, 조경, 디자인, 예술은 서로 연결되며 사람들의 경험을 함께 만들어낸다. 그중에서도 건축물의 진입부는 이러한 다양한 요소가 가장 먼저 만나고 드러나는 공간이다.\\n\\n우리는 흔히 진입부를 건물 안으로 들어가기 위한 단순한 출입구로 생각해 왔다. 그러나 앞으로의 진입부는 단순히 지나가는 공간이 아니라, 사람을 머물게 하고, 자연을 경험하게 하며, 도시와 건축을 연결하고, 새로운 감각과 관계를 만들어내는 공간으로 변화할 수 있다.\\n예를 들어 진입부는 작은 정원과 쉼의 공간이 될 수도 있고, 빛과 영상이 결합된 미디어아트 공간이 될 수도 있으며, 지역의 문화와 장소성을 담아내는 상징적인 공간이 될 수도 있다. 또한 친환경적 디자인과 사용자 중심의 경험이 결합된 새로운 도시 공간으로 확장될 수도 있다.\\n\\n본 공모전은 이러한 관점에서 ‘진입부’를 새롭게 해석하고자 한다. 참가자는 건축·도시·조경·디자인·예술의 경계를 자유롭게 넘나들며, 미래 시대에 어울리는 새로운 진입 공간을 제안하기 바란다. 대상지와 건물의 규모는 자유롭게 설정할 수 있으며, 이용자의 경험, 장소의 특징, 자연과의 관계, 상징성, 친환경성, 편의성 등을 종합적으로 고려한 창의적인 제안을 기대한다.\\n\\n\\n&lt;공모 일정>\\n신청 및 접수: 2026년 12월 28일 오전 9시~2026년 12월 31일 오후 5시\\n심사결과 발표: 추후 개별 공지 \\n시상 및 전시: 심사결과 발표 후 개별 공지\\n\\n\\n&lt;참가 신청 및 작품 접수방법>\\n메일 제출: landkibe@naver.com\\n작품과 함께 작품출품서, 작품설명서 제출 필수\\n(양식은 하단 파일 참고)\\n\\n\\n&lt;공모 자격>\\n조경, 건축, 도시계획, 산림, 디자인 등 관련 대학(원)생 개인 및 팀\\n다양한 전공의 학생이 모여 함께 참여하는 것을 권장하나, 하나의 전공분야 팀도 가능\\n팀은 5명 이하로 구성, 팀별 대표자 반드시 명기\\n(단, 2개 이상의 작품에 중복 등재 불가)\\n\\n\\n&lt;시상내역>\\n대상 (1점): 상금 1,000만원/ (사)한국녹색플랜연구원장 상장\\n우수상 (3점): 상금 100만원/ (사)한국조경학회장 상장/ (사)한국커뮤니케이션디자인협회장 상장/ (사)한국도시설계학회장 상장\\n입선 (다수): (사)한국녹색플랜연구원장 상장\\n\\n\\n&lt;심사위원>\\n김남주 / 서울시립대학교 건축학과 교수\\n문현정 / 명지전문대학교 커뮤니케이션디자인과 교수\\n박지영 / (사)한국녹색플랜연구원 연구부원장\\n및 다수\", \"benefits\": [], \"period_start\": \"2026-12-28\", \"period_end\": \"2026-12-31\", \"period_status\": \"ongoing\", \"application\": null, \"regions\": null, \"eligibility_description\": null, \"search_age_bounds\": null}",
+            "source_version": "80507b5bea700ddfe9b9c26e0a3efd3bdab3d07103ad315dacce27de25bc2ccb:",
+            "verified_at": "2026-10-13T20:46:39.211019+09:00",
+            "kind": "structured_field"
+          },
+          {
+            "evidence_id": "6aa0cc0fe1c0ec5ee7f129e5:source",
+            "opportunity_id": "6aa0cc0fe1c0ec5ee7f129e5",
+            "source_url": "https://www.campuspick.com/contest/view?id=36030",
+            "original_quote": "title: 2026 제1회 KIBE 융합디자인 공모전\norganization: (사)한국녹색플랜연구원\ndetail_text: 2026 제1회 KIBE 융합디자인 공모전 융합적 시선: 공간이 시작되는 순간, 새로운 진입부를 상상하라 &lt;공모전 주제문> 건축물의 진입부는 단순한 출입구가 아니다. 사람이 도시에서 건물로 들어서며 처음 공간을 경험하는 시작점이며, 머무름과 만남, 자연과 감성이 함께 연결되는 장소이다. 이번 공모전은 건축·도시·조경·디자인·예술이 융합된 새로운 시선으로 미래의 진입 공간을 제안하는 것을 목표로 한다. 참가자는 이용자의 경험, 장소의 특징, 친환경적 요소, 휴식, 미디어아트, 상징성 등을 자유롭게 해석하여 단순한 ‘입구’를 넘어 새로운 관계와 경험이 시작되는 진입부를 상상해 주기 바란다. &lt;본문> 오늘날의 공간은 하나의 분야만으로 완성되지 않는다. 건축, 도시, 조경, 디자인, 예술은 서로 연결되며 사람들의 경험을 함께 만들어낸다. 그중에서도 건축물의 진입부는 이러한 다양한 요소가 가장 먼저 만나고 드러나는 공간이다. 우리는 흔히 진입부를 건물 안으로 들어가기 위한 단순한 출입구로 생각해 왔다. 그러나 앞으로의 진입부는 단순히 지나가는 공간이 아니라, 사람을 머물게 하고, 자연을 경험하게 하며, 도시와 건축을 연결하고, 새로운 감각과 관계를 만들어내는 공간으로 변화할 수 있다. 예를 들어 진입부는 작은 정원과 쉼의 공간이 될 수도 있고, 빛과 영상이 결합된 미디어아트 공간이 될 수도 있으며, 지역의 문화와 장소성을 담아내는 상징적인 공간이 될 수도 있다. 또한 친환경적 디자인과 사용자 중심의 경험이 결합된 새로운 도시 공간으로 확장될 수도 있다. 본 공모전은 이러한 관점에서 ‘진입부’를 새롭게 해석하고자 한다. 참가자는 건축·도시·조경·디자인·예술의 경계를 자유롭게 넘나들며, 미래 시대에 어울리는 새로운 진입 공간을 제안하기 바란다. 대상지와 건물의 규모는 자유롭게 설정할 수 있으며, 이용자의 경험, 장소의 특징, 자연과의 관계, 상징성, 친환경성, 편의성 등을 종합적으로 고려한 창의적인 제안을 기대한다. &lt;공모 일정> 신청 및 접수: 2026년 12월 28일 오전 9시~2026년 12월 31일 오후 5시 심사결과 발표: 추후 개별 공지 시상 및 전시: 심사결과 발표 후 개별 공지 &lt;참가 신청 및 작품 접수방법> 메일 제출: landkibe@naver.com 작품과 함께 작품출품서, 작품설명서 제출 필수 (양식은 하단 파일 참고) &lt;공모 자격> 조경, 건축, 도시계획, 산림, 디자인 등 관련 대학(원)생 개인 및 팀 다양한 전공의 학생이 모여 함께 참여하는 것을 권장하나, 하나의 전공분야 팀도 가능 팀은 5명 이하로 구성, 팀별 대표자 반드시 명기 (단, 2개 이상의 작품에 중복 등재 불가) &lt;시상내역> 대상 (1점): 상금 1,000만원/ (사)한국녹색플랜연구원장 상장 우수상 (3점): 상금 100만원/ (사)한국조경학회장 상장/ (사)한국커뮤니케이션디자인협회장 상장/ (사)한국도시설계학회장 상장 입선 (다수): (사)한국녹색플랜연구원장 상장 &lt;심사위원> 김남주 / 서울시립대학교 건축학과 교수 문현정 / 명지전문대학교 커뮤니케이션디자인과 교수 박지영 / (사)한국녹색플랜연구원 연구부원장 및 다수\nprize_top: 10000000\nprize_total: 3",
+            "source_version": "80507b5bea700ddfe9b9c26e0a3efd3bdab3d07103ad315dacce27de25bc2ccb:",
+            "verified_at": "2026-10-13T20:46:39.211019+09:00",
+            "kind": "source_text"
+          }
+        ],
+        "comparisons": [],
+        "plan": [],
+        "retrieval_mode": "hybrid",
+        "warnings": [],
+        "clarifying_question": null
+      }
+    },
+    {
+      "id": "G04",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 429,
+      "seconds": 0.36,
+      "response": {
+        "type": "about:blank",
+        "title": "Ai Search Limit",
+        "status": 429,
+        "detail": "AI 검색 사용량 한도에 도달했습니다. 잠시 후 다시 시도해주세요.",
+        "instance": "/ai/search",
+        "code": "AI_SEARCH_LIMIT",
+        "correlationId": "183ed590-82a2-409a-b487-d13ec23d8a9c"
+      }
+    }
+  ]
+}
