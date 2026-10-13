@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.2 · 최종 갱신: 2026-10-01
+> 버전: 1.3 · 최종 갱신: 2026-10-13
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -129,6 +129,15 @@ src/shared/errors/
 | `TooManyRequestsError` | `src/shared/errors/base.py` | 429 / TOO_MANY_REQUESTS | 용량 제한 베이스 |
 | `AISearchUnavailableError` | `src/shared/errors/ai_search.py` | 503 / AI_SEARCH_UNAVAILABLE | 검색 비활성·저장소·시간 초과 |
 | `AIProviderError` | `src/shared/errors/ai_search.py` | 503 / AI_PROVIDER_UNAVAILABLE | 모델 호출/출력 검증 실패 |
-| `AISearchLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_LIMIT | 로컬 호출·동시성 한도 |
+| `AISearchLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_LIMIT | 검색 제한의 공통 기반 |
 
 생성 단계의 공급자 오류는 서비스가 카드 대체 응답으로 변환할 수 있다. 동작은 [ai-search.md](./ai-search.md)를 본다.
+
+검색 제한의 세부 예외는 다음과 같다. 응답·처리 규칙은 [AI 검색](./ai-search.md#검색-제한-오류-계약)을 따른다.
+
+| 예외 | 위치 | HTTP / 코드 | 원인 |
+|---|---|---|---|
+| `AISearchBusyError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_BUSY | 서버 동시 처리 슬롯 소진 |
+| `AISearchRateLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_RATE_LIMIT | 공용 분당 한도 |
+| `AISearchDailyLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_DAILY_LIMIT | 공용 일일 한도 |
+| `AIProviderLimitError` | `src/shared/errors/ai_search.py` | 503 / AI_PROVIDER_LIMIT | 공급자 HTTP 429 |
