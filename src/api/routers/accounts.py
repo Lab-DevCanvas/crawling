@@ -49,7 +49,13 @@ from src.core.services.account.profile import ProfileService, reject_forbidden_f
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
-async def reject_forbidden_profile_input(request: Request) -> None:
+async def reject_forbidden_profile_input(
+    request: Request,
+    # **인증을 하위 의존성으로 받는다.** 라우트의 `dependencies=[...]`는 함수 시그니처의
+    # 의존성보다 **먼저** 해석되므로, 이것 없이는 인증 없는 요청이 바디 검사에 먼저 닿아 401이
+    # 아니라 400을 받는다 — 익명 호출자가 받지 않는 값의 목록을 알게 된다(실제로 그랬다).
+    _caller: AuthenticatedCaller = Depends(require_caller),
+) -> None:
     """받지 않기로 한 이름이 섞여 있으면 **검증 전에** 거절한다(400).
 
     스키마의 `extra="forbid"`만으로도 저장은 막힌다. 그런데 그 경로의 응답은 "알 수 없는 필드"

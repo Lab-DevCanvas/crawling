@@ -94,6 +94,11 @@ class FakeAccounts:
     async def create(self, account: Account) -> None:
         self.accounts[account.account_id] = account
 
+    async def update_email(self, account_id: str, email: str | None) -> None:
+        account = self.accounts.get(account_id)
+        if account is not None:
+            account.identity.email = email
+
     async def record_login(self, account_id: str, *, at: datetime) -> None:
         account = self.accounts.get(account_id)
         if account is not None:

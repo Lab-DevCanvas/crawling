@@ -81,7 +81,7 @@ async def require_caller(
 async def require_operator(
     request: Request,
     sessions: SessionStorePort = Depends(get_session_store),
-    accounts: AccountRepositoryPort | None = Depends(get_account_repository),
+    accounts: AccountRepositoryPort | None = Depends(get_account_repository, scope="function"),
 ) -> AuthenticatedCaller | None:
     """운영자 역할을 요구한다 — **기능 스위치가 켜졌을 때만.**
 

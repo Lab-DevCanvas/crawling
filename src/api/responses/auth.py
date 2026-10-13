@@ -11,6 +11,9 @@ from src.api.responses.common import problem_response
 #: 무엇을 고치면 통과하는지 알려주는 것과 같다.
 LOGIN_RESPONSES = {
     **problem_response(401, "제공자 증명을 신뢰할 수 없음"),
+    **problem_response(
+        409, "같은 계정이 동시에 만들어져 하나가 밀림 — 다시 보내면 성공한다(재시도 가능)"
+    ),
     **problem_response(422, "요청하지 않은 제공자이거나 증명 형식 오류"),
     **problem_response(503, "서명 비밀값·제공자 식별자·계정 저장소 설정이 없음"),
 }

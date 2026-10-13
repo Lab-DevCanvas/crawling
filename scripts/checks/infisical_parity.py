@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts.infisical import Credentials, fetch_secrets, login, missing_keys
+from scripts.infisical import Credentials, empty_keys, fetch_secrets, login, missing_keys
 from src.shared.config import Settings
 from src.shared.config.readiness import declared_env_keys
 
@@ -48,33 +48,18 @@ DECLARED_ABSENT: dict[str, str] = {
     "AI_INDEX_EVENTS_ENABLED": (
         "AI 검색을 꺼둔 상태라 색인을 따라가게 할 대상이 없다. AI 검색을 켤 때 함께 판단한다"
     ),
-    # --- 계정·인증·인가: 값의 출처가 저장소 밖(제공자 콘솔)이거나 환경마다 달라야 하는 값 ---
+    # --- 계정·인증·인가 ---
     #
-    # 이 넷은 "아직 안 넣었다"가 아니라 **지금 넣을 수 없다**: 제공자 앱 등록이 선행되어야 하고,
-    # 서명 비밀값은 환경마다 달라야 한다. 값이 생기면 Infisical에 넣고 여기서 지운다.
-    "JWT_SECRET": (
-        "환경마다 **다른 값**이어야 한다. prod 값을 정해 Infisical에 넣을 때 이 항목을 지울 것 — "
-        "비어 있으면 배포된 서버의 로그인·갱신·프로필 경로가 503으로 거부한다"
-    ),
-    "GOOGLE_OAUTH_CLIENT_ID": (
-        "Google 제공자 앱 등록이 아직 없다. 발급받아 넣을 때 이 항목을 지울 것 — "
-        "비어 있으면 Google 로그인만 꺼진다"
-    ),
-    "APPLE_OAUTH_CLIENT_ID": (
-        "Apple 제공자 앱 등록이 아직 없다(개발자 계정이 필요하다). 발급받아 넣을 때 이 항목을 "
-        "지울 것 — 비어 있으면 Apple 로그인만 꺼진다"
-    ),
+    # 서명 비밀값·제공자 식별자·인가 스위치는 **2026-10-13에 dev·prod 양쪽에 들어갔다**(그래서
+    # 여기서 지웠다). 남은 것은 첫 운영자 이메일 하나다.
     "OPERATOR_EMAILS": (
         "배포 환경의 첫 운영자를 아직 정하지 않았다. 정해서 넣을 때 이 항목을 지울 것 — "
-        "비어 있으면 그 환경에는 운영자가 하나도 생기지 않는다"
+        "비어 있으면 그 환경에는 운영자가 하나도 생기지 않고, 인가 스위치를 켜면 운영자용 "
+        "엔드포인트를 **아무도** 쓸 수 없다(역할을 받을 사람이 없다)"
     ),
     # 운영자 보호 스위치는 **끈 것이 지금의 정상**이다(docs/accounts-and-auth.md). 켜기로
     # 결정하면 값을 넣고 여기서 지운다 — 지우지 않으면 "켰다고 생각했는데 꺼진" 상태를 검사가
     # 영원히 눈감아 준다.
-    "AUTH_ENFORCEMENT_ENABLED": (
-        "운영자 엔드포인트 보호를 꺼두기로 했다(개발 단계). 켜려면 이 값을 넣고 위의 "
-        "JWT_SECRET·제공자 식별자와 함께 여기서 지울 것"
-    ),
     "ANTHROPIC_API_KEY": (
         "AI 호출 수단을 아직 구하지 못했다. 비어 있으면 정제 배치가 꺼진 채로 수집만 돈다 — "
         "값을 구하면 Infisical에 넣고 이 항목을 지울 것"
@@ -113,7 +98,8 @@ def find_violations(repo_root: Path, credentials: Credentials) -> list[str]:
     token = login(credentials)
     violations: list[str] = []
     for environment in CHECKED_ENVIRONMENTS:
-        present = set(fetch_secrets(token, credentials.project_id, environment))
+        secrets = fetch_secrets(token, credentials.project_id, environment)
+        present = set(secrets)
         for key in unknown_keys(present, known):
             violations.append(
                 f"환경 '{environment}'의 `{key}`를 코드가 모른다 — "
@@ -125,5 +111,11 @@ def find_violations(repo_root: Path, credentials: Credentials) -> list[str]:
                 f"환경 '{environment}'에 `{key}`가 없다 — "
                 f".env.example이 요구하는 키다. Infisical에 넣거나, 비어 있는 것이 정상이면 "
                 f"scripts/checks/infisical_parity.py의 DECLARED_ABSENT에 이유와 함께 등록할 것"
+            )
+        for key in empty_keys(expected, secrets, DECLARED_ABSENT):
+            violations.append(
+                f"환경 '{environment}'의 `{key}`가 비어 있다 — 키는 있으나 값이 없어 그 기능만 "
+                f"조용히 꺼진 채 배포가 성공한다. 값을 넣거나, 비어 있는 것이 정상이면 "
+                f"DECLARED_ABSENT에 이유와 함께 등록할 것"
             )
     return violations

@@ -24,6 +24,7 @@ import {
   restoreSession,
   signIn,
   signOut,
+  signOutEverywhere,
   uninstallAuth,
   upsertActivity,
 } from "../dist/index.js";
@@ -472,6 +473,39 @@ test("로그아웃 뒤에 끝난 갱신은 토큰을 되살리지 않는다", as
   await signOut();
   release();
   await pending;
+
+  assert.equal(isSignedIn(), false);
+  assert.equal(storage.value, null);
+});
+
+
+test("전체 로그아웃도 로컬 토큰을 버린다", async () => {
+  // 테스트에 import조차 되어 있지 않아, 이 함수에서 토큰 폐기를 지워도 전체 스위트가 통과했다.
+  // 그 상태에서는 "모든 기기에서 로그아웃"을 누른 뒤에도 이 탭이 로그인 상태로 남는다.
+  const storage = fakeStorage();
+  installAuth({ storage });
+  routes["/auth/google/login"] = () => json(200, tokenPair("1"));
+  await signIn("google", "t");
+  routes["/auth/logout-all"] = () => json(200, { revoked_sessions: 3 });
+
+  const revoked = await signOutEverywhere();
+
+  assert.equal(revoked, 3);
+  assert.equal(isSignedIn(), false);
+  assert.equal(storage.value, null);
+});
+
+test("전체 로그아웃이 실패해도 로컬 토큰을 버린다", async () => {
+  // 단일 로그아웃과 같은 약속이어야 한다 — 기기를 넘겨준 사람에게는 실패한 쪽이 더 위험하다.
+  const storage = fakeStorage();
+  installAuth({ storage });
+  routes["/auth/google/login"] = () => json(200, tokenPair("1"));
+  await signIn("google", "t");
+  routes["/auth/logout-all"] = () => {
+    throw new TypeError("network down");
+  };
+
+  await assert.rejects(signOutEverywhere());
 
   assert.equal(isSignedIn(), false);
   assert.equal(storage.value, null);

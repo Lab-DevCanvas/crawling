@@ -138,6 +138,15 @@ class PostgresAccountRepository:
         except IntegrityError as error:
             raise ConcurrentAccountWrite(message) from error
 
+    async def update_email(self, account_id: str, email: str | None) -> None:
+        def write() -> None:
+            self._session.execute(
+                update(AccountRow).where(AccountRow.id == account_id).values(email=email)
+            )
+            self._session.flush()
+
+        await self._run(write)
+
     async def record_login(self, account_id: str, *, at: datetime) -> None:
         moment = at
 

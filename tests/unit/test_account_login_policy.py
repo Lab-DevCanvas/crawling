@@ -22,6 +22,7 @@ from src.core.services.account.login import (
 )
 from src.core.types.account.enums import IdentityProvider, Role
 from src.core.types.account.models import Account, ProviderIdentity, Session
+from src.shared.errors.account import AuthSetupMissingError
 
 _NOW = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 
@@ -50,6 +51,7 @@ class _Accounts:
         self.by_subject: dict[tuple[str, str], Account] = {}
         self.by_id: dict[str, Account] = {}
         self.logins: list[str] = []
+        self.email_updates: list[tuple[str, str | None]] = []
         if existing is not None:
             self._put(existing)
 
@@ -66,6 +68,12 @@ class _Accounts:
 
     async def create(self, account: Account) -> None:
         self._put(account)
+
+    async def update_email(self, account_id: str, email: str | None) -> None:
+        self.email_updates.append((account_id, email))
+        account = self.by_id.get(account_id)
+        if account is not None:
+            account.identity.email = email
 
     async def record_login(self, account_id: str, *, at: object) -> None:
         self.logins.append(account_id)
@@ -395,14 +403,135 @@ def test_an_unassembled_provider_is_refused():
         asyncio.run(service.log_in(IdentityProvider.APPLE, "credential"))
 
 
-def test_assembling_without_any_provider_is_refused():
-    """호출 시점에 알 수 없는 제공자로 나타나면 설정 누락인지 구현 누락인지 가릴 수 없다."""
-    with pytest.raises(ValueError, match="하나 이상"):
-        LoginService(
-            providers=[],
-            accounts=_Accounts(),
-            sessions=_Sessions(),
-            tokens=_Codec(),
-            now=lambda: _NOW,
-            new_id=_ids(),
+def test_assembling_without_any_provider_is_allowed():
+    """제공자가 없어도 조립을 막지 않는다.
+
+    막으면 **로그아웃과 갱신까지 함께 막힌다** — 그 둘은 제공자를 쓰지 않는데도 같은 서비스에
+    있고, 제공자 식별자를 비운 환경에서 기존 세션을 끊을 수단이 사라진다(유출 토큰을 막는 유일한
+    수단이다). 설정 누락은 로그인 시점에 503으로 가른다(아래 테스트).
+    """
+    LoginService(
+        providers=[],
+        accounts=_Accounts(),
+        sessions=_Sessions(),
+        tokens=_Codec(),
+        now=lambda: _NOW,
+        new_id=_ids(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 이메일 동기화
+# ---------------------------------------------------------------------------
+def test_a_changed_provider_email_is_written_back():
+    """계정은 변하지 않는 외부 식별자로 찾으므로 이메일이 바뀌어도 로그인은 성공한다 — 맞춰
+    주지 않으면 저장된 주소가 조용히 낡는다. 그 값은 유일한 연락 수단이고 첫 운영자 지정의
+    기준이기도 하다."""
+    identity = ProviderIdentity(
+        provider=IdentityProvider.GOOGLE, subject="subject-1", email="old@example.com"
+    )
+    existing = Account(
+        account_id="acc-1",
+        identity=identity,
+        role=Role.USER,
+        created_at=_NOW,
+    )
+    accounts = _Accounts(existing)
+    service, _, _sessions, _codec = _service(
+        accounts=accounts,
+        identity=ProviderIdentity(
+            provider=IdentityProvider.GOOGLE, subject="subject-1", email="new@example.com"
+        ),
+    )
+
+    asyncio.run(service.log_in(IdentityProvider.GOOGLE, "credential"))
+
+    assert accounts.email_updates == [("acc-1", "new@example.com")]
+
+
+def test_an_unchanged_email_is_not_written():
+    """바뀌지 않았는데 쓰면 로그인마다 쓰기가 한 번 늘고, 그 쓰기는 아무것도 바꾸지 않는다."""
+    identity = ProviderIdentity(
+        provider=IdentityProvider.GOOGLE, subject="subject-1", email="same@example.com"
+    )
+    accounts = _Accounts(
+        Account(account_id="acc-1", identity=identity, role=Role.USER, created_at=_NOW)
+    )
+    service, _, _sessions, _codec = _service(
+        accounts=accounts,
+        identity=ProviderIdentity(
+            provider=IdentityProvider.GOOGLE, subject="subject-1", email="same@example.com"
+        ),
+    )
+
+    asyncio.run(service.log_in(IdentityProvider.GOOGLE, "credential"))
+
+    assert accounts.email_updates == []
+
+
+def test_a_missing_provider_email_does_not_erase_the_stored_one():
+    """제공자가 주지 않았을 때 덮으면 이전에 확인된 주소가 공백으로 바뀌어 가진 정보가 줄어든다."""
+    accounts = _Accounts(
+        Account(
+            account_id="acc-1",
+            identity=ProviderIdentity(
+                provider=IdentityProvider.GOOGLE, subject="subject-1", email="kept@example.com"
+            ),
+            role=Role.USER,
+            created_at=_NOW,
         )
+    )
+    service, _, _sessions, _codec = _service(
+        accounts=accounts,
+        identity=ProviderIdentity(
+            provider=IdentityProvider.GOOGLE, subject="subject-1", email=None
+        ),
+    )
+
+    asyncio.run(service.log_in(IdentityProvider.GOOGLE, "credential"))
+
+    assert accounts.email_updates == []
+    assert accounts.by_id["acc-1"].identity.email == "kept@example.com"
+
+
+# ---------------------------------------------------------------------------
+# 제공자가 하나도 없을 때
+# ---------------------------------------------------------------------------
+def test_logging_out_works_without_any_provider():
+    """로그아웃은 제공자를 쓰지 않는다. 조립을 막으면 제공자 식별자를 비운 환경에서 기존 세션을
+    끊을 수단이 사라진다 — 유출 토큰을 막는 유일한 수단이다."""
+    sessions = _Sessions()
+    sessions.live[("acc-1", "sess-1")] = Session(
+        session_id="sess-1",
+        account_id="acc-1",
+        issued_at=_NOW,
+        expires_at=_NOW + timedelta(days=14),
+    )
+    service = LoginService(
+        providers=[],
+        accounts=_Accounts(),
+        sessions=sessions,
+        tokens=_Codec(),
+        now=lambda: _NOW,
+        new_id=_ids(),
+    )
+
+    asyncio.run(service.log_out("acc-1", "sess-1"))
+
+    assert sessions.live == {}
+
+
+def test_logging_in_without_any_provider_is_a_setup_failure():
+    """설정 누락(503)과 받을 수 없는 제공자(422)를 가른다 — 같은 응답으로 묶으면 고치는 사람이
+    어디를 봐야 하는지 알 수 없다."""
+    service = LoginService(
+        providers=[],
+        accounts=_Accounts(),
+        sessions=_Sessions(),
+        tokens=_Codec(),
+        now=lambda: _NOW,
+        new_id=_ids(),
+    )
+
+    with pytest.raises(AuthSetupMissingError):
+        asyncio.run(service.log_in(IdentityProvider.GOOGLE, "credential"))

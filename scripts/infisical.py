@@ -127,6 +127,24 @@ def env_file_lines(secrets: dict[str, str]) -> list[str]:
     return lines
 
 
+def empty_keys(
+    expected: set[str], secrets: dict[str, str], declared_absent: dict[str, str]
+) -> list[str]:
+    """저장소에 **있지만 값이 빈** 키.
+
+    키 존재만 보던 것으로는 이 상태를 볼 수 없었다. 그런데 빈 값은 "없음"과 결과가 같다 — 그 키를
+    쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 오히려 더 나쁘다: 키가 보이니 **넣었다고 믿게**
+    된다.
+
+    `declared_absent`에 등록된 키는 비어 있는 것이 정상이므로 보지 않는다.
+    """
+    return sorted(
+        key
+        for key in expected & set(secrets)
+        if key not in declared_absent and not secrets[key].strip()
+    )
+
+
 def missing_keys(
     expected: set[str], present: set[str], declared_absent: dict[str, str]
 ) -> list[str]:

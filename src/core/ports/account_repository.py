@@ -37,6 +37,17 @@ class AccountRepositoryPort(Protocol):
 
     async def create(self, account: Account) -> None: ...
 
+    async def update_email(self, account_id: str, email: str | None) -> None:
+        """제공자가 준 이메일을 저장된 값과 맞춘다.
+
+        왜 필요한가: 계정은 변하지 않는 외부 식별자로 찾으므로 이메일이 바뀌어도 로그인은
+        계속 성공한다 — 그래서 **저장된 이메일이 조용히 낡는다.** 그 값은 우리가 가진 유일한
+        연락 수단이고, 첫 운영자 지정도 이메일로 하므로 낡은 값이 남으면 둘 다 틀어진다.
+
+        제공자가 이메일을 주지 않거나 확인되지 않은 주소면 `None`이 온다. 그때 **지우지 않고
+        그대로 둔다** — 이전에 확인된 주소를 확인되지 않은 공백으로 덮으면 가진 정보가 줄어든다.
+        """
+
     async def record_login(self, account_id: str, *, at: datetime) -> None:
         """마지막 로그인 시각을 남긴다. 실패해도 로그인 자체를 막지 않아야 하는 기록이다.
 

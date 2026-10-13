@@ -22,6 +22,7 @@ from scripts.infisical import (
     _HINTS,
     Credentials,
     InfisicalError,
+    empty_keys,
     env_file_lines,
     explain_failure,
     fetch_secrets,
@@ -70,6 +71,32 @@ def test_missing_keys_reports_what_is_absent():
 
 def test_declared_absent_keys_are_not_reported():
     assert missing_keys({"A", "B"}, {"A"}, {"B": "아직 구하지 못했다"}) == []
+
+
+def test_an_empty_value_is_reported():
+    """키 존재만 보면 이 상태가 보이지 않는다.
+
+    빈 값은 "없음"과 결과가 같다 — 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 오히려 더
+    나쁘다: 키가 보이니 넣었다고 믿게 된다.
+    """
+    assert empty_keys({"A", "B"}, {"A": "value", "B": ""}, {}) == ["B"]
+
+
+def test_a_whitespace_only_value_is_empty():
+    """공백만 있는 값은 설정으로 쓸 수 없다 — 그것을 "들어 있다"로 보면 같은 침묵이 생긴다."""
+    assert empty_keys({"A"}, {"A": "   "}, {}) == ["A"]
+
+
+def test_a_declared_absent_key_may_be_empty():
+    """비어 있는 것이 정상이라고 등록한 키까지 보고하면 늘 빨간불이 되고, 그러면 사람이 이 보고를
+    읽지 않게 된다 — 그때 진짜로 빠진 키도 함께 묻힌다."""
+    assert empty_keys({"A"}, {"A": ""}, {"A": "아직 구하지 못했다"}) == []
+
+
+def test_keys_the_code_does_not_expect_are_not_checked_for_emptiness():
+    """코드가 모르는 키의 빈 값은 다른 규칙(unknown_keys)이 다룬다 — 한 사실을 두 곳에서 보고하면
+    같은 문제가 두 번 나온다."""
+    assert empty_keys({"A"}, {"A": "v", "Z": ""}, {}) == []
 
 
 def test_extra_keys_in_the_store_are_not_violations():

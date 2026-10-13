@@ -55,6 +55,7 @@
 | 200 | [`ProfileRead`](#profileread) |
 | 400 | [`ProblemDetail`](#problemdetail) |
 | 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
@@ -348,6 +349,7 @@ Refresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access �
 |---|---|
 | 200 | [`TokenPairResponse`](#tokenpairresponse) |
 | 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 

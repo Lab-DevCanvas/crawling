@@ -19,5 +19,8 @@ PROFILE_RESPONSES = {
 PROFILE_WRITE_RESPONSES = {
     **PROFILE_RESPONSES,
     **problem_response(400, "받지 않는 값이 입력에 섞여 있음"),
+    **problem_response(
+        409, "프로필이 동시에 저장되어 하나가 밀림 — 다시 보내면 성공한다(재시도 가능)"
+    ),
     **problem_response(422, "허용 값 밖이거나 모양이 맞지 않음"),
 }

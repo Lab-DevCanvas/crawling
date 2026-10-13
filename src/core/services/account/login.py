@@ -33,7 +33,12 @@ from src.core.ports.session_store import SessionStorePort
 from src.core.ports.token_codec import TokenClaims, TokenCodecPort, TokenKind
 from src.core.types.account.enums import IdentityProvider, Role
 from src.core.types.account.models import Account, ProviderIdentity, Session
-from src.shared.errors.account import SessionNotActive, TokenInvalid, UnknownProvider
+from src.shared.errors.account import (
+    AuthSetupMissingError,
+    SessionNotActive,
+    TokenInvalid,
+    UnknownProvider,
+)
 
 
 @dataclass(frozen=True)
@@ -80,10 +85,13 @@ class LoginService:
         operator_emails: Iterable[str] = (),
         lifetimes: SessionLifetimes = SessionLifetimes(),
     ) -> None:
-        if not providers:
-            # 제공자가 없으면 로그인이 성립하지 않는다. 호출 시점에 "알 수 없는 제공자"로
-            # 나타나면 설정 누락인지 구현 누락인지 가릴 수 없으므로 조립 시점에 막는다.
-            raise ValueError("로그인에는 제공자 구현이 하나 이상 필요하다")
+        # 제공자가 없어도 조립을 막지 않는다. 막으면 **로그아웃과 갱신까지 함께 막힌다** —
+        # 그 둘은 제공자를 쓰지 않는데도 같은 서비스에 있고, 제공자 식별자를 비운 환경에서
+        # 기존 세션을 끊을 수단이 사라진다(유출 토큰을 막는 유일한 수단이다).
+        #
+        # 대신 로그인 시점에 가른다: 하나도 없으면 설정 누락(503), 있는데 그 제공자가 아니면
+        # 받을 수 없는 값(422)이다. 둘을 같은 응답으로 묶으면 고치는 사람이 어디를 봐야 하는지
+        # 알 수 없다.
         self._providers = {provider.provider: provider for provider in providers}
         self._accounts = accounts
         self._sessions = sessions
@@ -104,6 +112,8 @@ class LoginService:
         self, provider: IdentityProvider, credential: str, *, client_label: str | None = None
     ) -> IssuedTokens:
         """제공자 증명을 검증해 계정을 열고 토큰을 발급한다."""
+        if not self._providers:
+            raise AuthSetupMissingError("제공자 식별자 설정이 없어 로그인을 처리할 수 없습니다.")
         adapter = self._providers.get(provider)
         if adapter is None:
             raise UnknownProvider(f"{provider} 제공자 구현이 조립되지 않았다")
@@ -112,6 +122,11 @@ class LoginService:
         account = await self._accounts.find_by_identity(identity)
         if account is None:
             account = await self._create_account(identity)
+        elif identity.email is not None and identity.email != account.identity.email:
+            # 계정은 변하지 않는 외부 식별자로 찾으므로 이메일이 바뀌어도 로그인은 성공한다 —
+            # 맞춰 주지 않으면 저장된 주소가 조용히 낡는다. 제공자가 주지 않았을 때(None)는
+            # 덮지 않는다: 이전에 확인된 주소를 공백으로 바꾸면 가진 정보가 줄어든다.
+            await self._accounts.update_email(account.account_id, identity.email)
 
         await self._accounts.record_login(account.account_id, at=self._now())
         return await self._open_session(account.account_id, client_label=client_label)

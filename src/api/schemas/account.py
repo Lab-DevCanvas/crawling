@@ -37,6 +37,10 @@ from src.core.types.account.enums import (
 #: 막혀야 한다 — 긴 문자열이 들어오는 것은 코드가 아니라 주소를 넣으려는 것이다.
 RegionCode = Annotated[str, StringConstraints(min_length=1, max_length=10)]
 
+#: 관심 분야 한 개. 개수만 묶고 길이를 묶지 않으면 한 프로필이 저장소를 임의로 늘릴 수 있다 —
+#: 개수 상한을 둔 이유가 그것인데 절반만 구현돼 있었다.
+InterestTag = Annotated[str, StringConstraints(min_length=1, max_length=40)]
+
 #: 지역·관심 분야 목록의 최대 개수. 상한이 없으면 한 프로필이 저장소를 임의로 늘릴 수 있다.
 _LIST_MAX_ITEMS = 30
 
@@ -82,7 +86,7 @@ class PreferencesModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    interest_categories: list[str] = Field(default_factory=list, max_length=_LIST_MAX_ITEMS)
+    interest_categories: list[InterestTag] = Field(default_factory=list, max_length=_LIST_MAX_ITEMS)
     interest_regions: list[RegionCode] = Field(default_factory=list, max_length=_LIST_MAX_ITEMS)
     activity_mode: ActivityMode | None = None
 

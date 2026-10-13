@@ -74,7 +74,10 @@ FEATURES: tuple[Feature, ...] = (
         name="관계형 저장소 쓰기",
         purpose="정제가 끝난 기회를 구조화해 담는다.",
         required=("database_url",),
-        when_absent="정제는 돌지만 구조화 결과를 쓰지 않는다. 수집과 원문 보존은 그대로다.",
+        when_absent=(
+            "정제가 구조화 결과를 쓰지 않고, **계정·프로필 경로 전체가 503으로 거부한다**"
+            "(인가를 켜면 운영자용 엔드포인트도 함께). 수집과 원문 보존은 그대로다."
+        ),
     ),
     Feature(
         name="데이터 정제 배치",
@@ -115,7 +118,9 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         name="계정 로그인",
         purpose="외부 제공자로 로그인해 계정을 만들고 토큰을 발급한다.",
-        required=("jwt_secret",),
+        # 계정·프로필은 관계형 저장소에 산다. 둘 중 하나만 있어도 그 경로는 503이므로 함께 본다 —
+        # 하나만 선언하면 보고가 "켜짐"이라고 말하면서 실제로는 전부 거부되는 상태가 생긴다.
+        required=("jwt_secret", "database_url"),
         when_absent="로그인·갱신·프로필 경로가 503으로 거부한다. 나머지 조회는 그대로 동작한다.",
     ),
     Feature(

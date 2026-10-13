@@ -226,6 +226,11 @@ def get_account_repository():
 
     세션을 열어도 질의 전까지 접속하지 않으므로(SQLAlchemy의 지연 연결) 쓰지 않는 요청에
     접속 비용이 붙지 않는다.
+
+    **쓰는 쪽은 반드시 `scope="function"`으로 받아야 한다.** 기본 scope의 yield 의존성은 정리가
+    **응답을 보낸 뒤에** 돌고, 커밋을 소유하는 자리가 그 정리다 — 커밋이 실패해도 클라이언트는
+    이미 200과 토큰을 받은 상태가 된다(로그인은 성공했는데 계정 행이 없는 상태). 실제로 그렇게
+    동작하는 것을 확인했다.
     """
     from src.infra.postgres.account_repository import PostgresAccountRepository
     from src.infra.postgres.engine import is_configured, session_scope
@@ -247,7 +252,8 @@ def _accounts_or_unavailable(accounts):
 
 
 def get_login_service(
-    accounts=Depends(get_account_repository),
+    # 쓰기 경로다 — 커밋 실패가 응답보다 먼저 드러나야 한다(위 docstring).
+    accounts=Depends(get_account_repository, scope="function"),
     sessions=Depends(get_session_store),
     tokens=Depends(get_token_codec),
 ):
@@ -258,7 +264,6 @@ def get_login_service(
     """
     from src.core.services.account.login import LoginService
     from src.shared.config import get_settings
-    from src.shared.errors.account import AuthSetupMissingError
 
     s = get_settings()
     providers = _identity_providers(
@@ -267,10 +272,8 @@ def get_login_service(
         s.apple_oauth_client_id,
         s.apple_oauth_jwks_url,
     )
-    if not providers:
-        raise AuthSetupMissingError(
-            "GOOGLE_OAUTH_CLIENT_ID 또는 APPLE_OAUTH_CLIENT_ID 설정을 넣어주세요."
-        )
+    # 제공자가 없어도 조립한다 — 로그아웃·갱신은 제공자를 쓰지 않는다. 로그인 시점에 도메인이
+    # 503으로 거부한다(src/core/services/account/login.py).
     return LoginService(
         providers=list(providers),
         accounts=_accounts_or_unavailable(accounts),
@@ -305,14 +308,14 @@ def _identity_providers(
     return tuple(OidcIdentityProvider(config) for config in configs)
 
 
-def get_profile_service(accounts=Depends(get_account_repository)):
+def get_profile_service(accounts=Depends(get_account_repository, scope="function")):
     """프로필 정책에 저장 구현을 끼운다."""
     from src.core.services.account.profile import ProfileService
 
     return ProfileService(accounts=_accounts_or_unavailable(accounts), now=_now, new_id=_new_id)
 
 
-def get_account_service(accounts=Depends(get_account_repository)):
+def get_account_service(accounts=Depends(get_account_repository, scope="function")):
     """계정 조회 서비스. 저장소 설정이 없으면 그 경로를 503으로 거부한다."""
     from src.api.services.account_service import AccountService
 

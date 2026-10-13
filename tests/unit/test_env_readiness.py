@@ -188,3 +188,35 @@ def test_a_required_feature_is_declared_before_the_feature_that_needs_it():
         if feature.requires_feature:
             assert feature.requires_feature in seen, feature.name
         seen.add(feature.name)
+
+
+def test_a_feature_that_needs_values_must_declare_them():
+    """선언이 비면 보고가 "켜짐"이라고 말하면서 실제로는 전부 거부되는 상태가 생긴다.
+
+    모든 기능에 요구값을 강요하지는 않는다 — 스위치만으로 켜고 끄는 기능이 실제로 있다. 대신
+    **값 없이는 동작할 수 없다고 이 저장소가 아는 기능**만 지목해 그 선언이 비지 않았는지 본다.
+    그 목록이 늘면 여기에 한 줄을 더한다.
+    """
+    needs_values = {
+        "문서 저장소",
+        "관계형 저장소 쓰기",
+        "데이터 정제 배치",
+        "AI 검색",
+        "계정 로그인",
+        "Google 로그인",
+        "Apple 로그인",
+    }
+    by_name = {feature.name: feature for feature in FEATURES}
+    missing = sorted(needs_values - set(by_name))
+    assert missing == [], f"목록에 있으나 선언에 없는 기능: {missing}"
+
+    for name in sorted(needs_values):
+        assert by_name[name].required, f"{name}의 required가 비어 있다"
+
+
+def test_the_account_feature_requires_both_values_it_actually_needs():
+    """서명 비밀값만 선언하고 있었다 — 관계형 저장소 설정이 없으면 그 경로 전체가 503인데
+    보고는 READY라고 말했다."""
+    account = next(feature for feature in FEATURES if feature.name == "계정 로그인")
+
+    assert set(account.required) == {"jwt_secret", "database_url"}
