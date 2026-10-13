@@ -39,7 +39,10 @@ from src.core.types.ai_search import (
 )
 from src.shared.errors.ai_search import (
     AIProviderError,
-    AISearchLimitError,
+    AIProviderLimitError,
+    AISearchBusyError,
+    AISearchDailyLimitError,
+    AISearchRateLimitError,
     AISearchUnavailableError,
 )
 
@@ -62,12 +65,12 @@ class SearchAdmission:
             self.recent.popleft()
         if day != self.day:
             self.day, self.used = day, 0
-        if (
-            len(self.recent) >= self.per_minute
-            or self.used >= self.per_day
-            or self.active >= self.concurrency
-        ):
-            raise AISearchLimitError()
+        if self.used >= self.per_day:
+            raise AISearchDailyLimitError()
+        if self.active >= self.concurrency:
+            raise AISearchBusyError()
+        if len(self.recent) >= self.per_minute:
+            raise AISearchRateLimitError()
         self.recent.append(now)
         self.used += 1
         self.active += 1
@@ -115,6 +118,10 @@ class AISearchService:
                 (time.monotonic() - start) * 1000,
             )
             return result
+        except AIProviderError as exc:
+            if exc.status_code == 429:
+                raise AIProviderLimitError() from None
+            raise
         except TimeoutError:
             raise AISearchUnavailableError("검색 처리 시간이 초과되었습니다.") from None
         finally:
@@ -180,6 +187,8 @@ class AISearchService:
                 selected = await self.relevance.select_relevant(command, intent, pool)
                 candidates = relevant_candidates(selected, pool, command.message)
             except AIProviderError as exc:
+                if exc.status_code == 429:
+                    raise
                 logger.warning("ai_relevance request_id=%s error=%s", request_id, str(exc))
                 candidates = []
                 result.warnings.append(
@@ -206,7 +215,9 @@ class AISearchService:
                 candidates = [allowed[c.detail_id] for c in ranked]
                 if result.retrieval_mode == "hybrid":
                     result.retrieval_mode = "hybrid_rerank"
-            except AIProviderError:
+            except AIProviderError as exc:
+                if exc.status_code == 429:
+                    raise
                 result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
         if intent.sort == "deadline":
             candidates.sort(key=lambda c: str(c.document.get("period_end") or "9999"))
@@ -244,6 +255,8 @@ class AISearchService:
                 result.warnings.append("공고 기간으로 확인할 수 없는 제안 날짜를 제외했습니다.")
             validate_generated(generated, candidates, now.date(), intent.mode)
         except (AIProviderError, TimeoutError) as exc:
+            if isinstance(exc, AIProviderError) and exc.status_code == 429:
+                raise
             logger.warning(
                 "ai_generation request_id=%s error=%s reason=%s",
                 request_id,
@@ -323,6 +336,8 @@ class AISearchService:
         outcomes = await asyncio.gather(*tasks, return_exceptions=True)
         rankings = []
         for index, outcome in enumerate(outcomes):
+            if isinstance(outcome, AIProviderError) and outcome.status_code == 429:
+                raise outcome
             if isinstance(outcome, BaseException):
                 result.warnings.append(
                     "키워드 검색 실패"

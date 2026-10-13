@@ -47,8 +47,8 @@ services:
       AI_SEARCH_ENABLED: "true"
       AI_VECTOR_ENABLED: "true"
       AI_RERANK_ENABLED: "false"
-      AI_SEARCH_CONCURRENCY: "1"
-      AI_SEARCH_PER_MINUTE: "5"
+      AI_SEARCH_CONCURRENCY: "10"
+      AI_SEARCH_PER_MINUTE: "10"
       AI_SEARCH_PER_DAY: "100"
       AI_POSTGRES_DSN: postgresql://rag:${RAG_POSTGRES_PASSWORD:?RAG_POSTGRES_PASSWORD required}@postgres:5432/rag
     depends_on:
