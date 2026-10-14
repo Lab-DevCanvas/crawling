@@ -5,7 +5,15 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.conftest import posix_shell_runs
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/should_deploy.sh"
+
+# 이 파일의 모든 테스트가 셸 스크립트를 직접 돌린다 — 돌릴 수 없는 환경에서는 스크립트가
+# 멀쩡해도 전부 빨간불이 되므로, 판정 근거를 한 자리에 두고 모듈 단위로 건너뛴다.
+pytestmark = pytest.mark.skipif(
+    not posix_shell_runs(), reason="이 환경에서는 bash로 POSIX 스크립트를 실행할 수 없다"
+)
 
 
 def git(repo, *args):

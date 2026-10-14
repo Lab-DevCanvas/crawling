@@ -170,3 +170,23 @@ def log_in(client: TestClient, email: str = "user@example.com") -> dict:
 
 def bearer(tokens: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+def posix_shell_runs() -> bool:
+    """`bash`로 POSIX 셸 스크립트를 실제로 돌릴 수 있는 환경인가.
+
+    검사 대상이 아니라 **환경**을 본다. Windows에서는 `bash`가 WSL의 것으로 잡혀 Windows 경로의
+    스크립트를 열지 못하는 일이 있고(`execvpe(/bin/bash) failed`), 그러면 스크립트가 멀쩡해도 그
+    테스트만 빨간불이 된다 — 그 빨간불이 상주하면 사람이 전체 결과를 읽지 않게 된다.
+
+    단언을 느슨하게 하지 않고 **돌릴 수 없는 환경에서만** 건너뛴다. 배포가 도는 CI는 POSIX라
+    거기서는 항상 실행된다. 여기 둔 이유는 두 테스트 파일이 같은 판정을 쓰기 때문이다 — 양쪽에
+    베껴 두면 한쪽만 고쳐져 두 파일이 서로 다른 조건으로 건너뛰게 된다.
+    """
+    import subprocess
+
+    try:
+        probe = subprocess.run(["bash", "-c", "printf ok"], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe.returncode == 0 and probe.stdout.strip() == b"ok"
