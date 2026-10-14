@@ -6,9 +6,9 @@
 대가로 **조립 코드가 한 번도 실행되지 않는다.** 그 결과 아래 네 가지는 한 줄만 고쳐도 전체
 스위트가 통과했다:
 
-- 서명 비밀값이 비었을 때의 거부 — 지우면 `JwtCodec("")`가 **정상 동작한다**(HMAC은 빈 키를
-  받는다). 즉 비밀값을 넣지 않은 배포가 "돌아가는" 인증을 제공하고, 거기서는 누구나 아무
-  계정 식별자로 유효한 토큰을 만들 수 있다.
+- 서명 비밀값이 비었을 때의 거부 — 지우면 설치된 라이브러리 버전에 따라 **빈 키로 서명이
+  성립하거나**(누구나 아무 계정의 토큰을 만들 수 있다) **원인을 말하지 않는 500이 난다.**
+  둘 다 받아들일 수 없다.
 - 운영자 이메일 전달 — 끊으면 운영자를 만드는 **유일한 수단**이 조용히 멈춘다.
 - 제공자 검증기 재사용 — 끊으면 요청마다 새로 만들어져 공개 키 캐시가 늘 비고, "모르는 키에
   바로 다시 받지 않는다"는 보호가 한 번도 작동하지 않는다.
@@ -50,9 +50,16 @@ def _settings(monkeypatch, **values: str):
 # 서명 비밀값
 # ---------------------------------------------------------------------------
 def test_a_blank_signing_secret_is_refused(monkeypatch):
-    """빈 비밀값으로 서명을 허용하면 **누구나 아무 계정의 토큰을 만들 수 있다.**
+    """빈 비밀값을 받으면 안 된다.
 
-    라이브러리가 막아 주지 않는다 — 그 사실을 아래에서 함께 못박는다.
+    **라이브러리의 동작에 기대지 않는다.** 빈 HMAC 키를 PyJWT 2.10은 그대로 받아들이고 2.15는
+    거부한다 — 이 저장소는 `pyjwt>=2.9`로 범위를 열어 두므로 어느 쪽이 설치될지 정해져 있지 않다.
+    둘 다 받아들일 수 없는 결과다: 받아들이는 버전에서는 **누구나 아무 계정의 토큰을 만들 수
+    있고**, 거부하는 버전에서는 원인을 말하지 않는 500이 난다. 그래서 우리가 먼저 막고 무엇을
+    채워야 하는지 적은 503을 돌려준다.
+
+    (처음에는 "라이브러리가 막아 주지 않는다"를 테스트로 단언했는데, 그것이 버전에 따라 달라
+    CI에서 깨졌다. 제3자의 동작을 단언하지 않는다.)
     """
     _settings(monkeypatch, jwt_secret="")
 
@@ -67,23 +74,6 @@ def test_whitespace_is_not_a_secret(monkeypatch, blank):
 
     with pytest.raises(AuthSetupMissingError):
         deps.get_token_codec()
-
-
-def test_an_empty_secret_would_otherwise_sign_and_verify():
-    """위 거부가 왜 필요한지 보여 준다 — 빈 키로도 서명과 검증이 성립한다.
-
-    이 테스트가 깨지면(라이브러리가 빈 키를 거부하게 되면) 위 가드의 근거가 달라지므로 그때
-    다시 판단해야 한다. 가드를 지울 근거가 되지는 않는다 — 우리 계약이 아니라 그쪽 구현이다.
-    """
-    from datetime import UTC, datetime, timedelta
-
-    from src.core.ports.token_codec import TokenClaims, TokenKind
-
-    codec = JwtCodec("")
-    claims = TokenClaims(account_id="anyone", session_id="s", kind=TokenKind.ACCESS)
-    token = codec.sign(claims, expires_at=datetime.now(UTC) + timedelta(minutes=5))
-
-    assert codec.verify(token).account_id == "anyone"
 
 
 def test_a_configured_secret_builds_a_working_codec(monkeypatch):
