@@ -86,6 +86,9 @@ def test_workflow_reads_remote_labels_and_verifies_all_three(history, tmp_path):
         "gcloud": """#!/usr/bin/env bash
 set -eu
 for arg in "$@"; do
+  case "$arg" in --project=*) test "$arg" = '--project=test-project';; esac
+done
+for arg in "$@"; do
   case "$arg" in --command=*) exec bash -c "${arg#--command=}";; esac
 done
 exit 1
@@ -114,7 +117,7 @@ done
     env = {
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "HEAD_SHA": target,
-        "PROJECT_ID": "test-project",
+        "PROJECT_ID": " test-project\n",
         "RUNNING_SHA": base,
         "GITHUB_OUTPUT": str(output),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
