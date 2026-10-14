@@ -3781,6 +3781,8 @@
           },
           "interest_categories": {
             "items": {
+              "maxLength": 40,
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 30,
@@ -5270,6 +5272,16 @@
             },
             "description": "인증이 없거나 세션이 끊김"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "프로필이 동시에 저장되어 하나가 밀림 — 다시 보내면 성공한다(재시도 가능)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6205,6 +6217,16 @@
               }
             },
             "description": "제공자 증명을 신뢰할 수 없음"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "같은 계정이 동시에 만들어져 하나가 밀림 — 다시 보내면 성공한다(재시도 가능)"
           },
           "422": {
             "content": {
