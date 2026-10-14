@@ -44,13 +44,15 @@ def fake_db():
 def client(fake_db, monkeypatch):
     """fake_db를 주입한 TestClient.
 
-    두 군데를 함께 패치해야 한다:
+    세 군데를 함께 패치해야 한다:
     1. `app.dependency_overrides` — 라우터가 `Depends(get_db)`로 받는 요청별 DB 핸들.
     2. `db_module.get_db` 자체 — `on_startup`의 `ensure_indexes()`가 Depends를 거치지 않고 직접
        `get_db()`를 호출하기 때문에, 이것도 fake_db를 보도록 바꿔야 실제 Mongo 접속을 시도하지 않는다.
+    3. `src.api.main.get_db` — 기동 시 세션 인덱스가 쓰는 직접 임포트도 같은 fake_db를 본다.
     """
     original_get_db = db_module.get_db
     monkeypatch.setattr(db_module, "get_db", lambda: fake_db)
+    monkeypatch.setattr("src.api.main.get_db", lambda: fake_db)
     app.dependency_overrides[original_get_db] = lambda: fake_db
     with TestClient(app) as test_client:
         yield test_client

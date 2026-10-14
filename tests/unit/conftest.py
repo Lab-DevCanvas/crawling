@@ -137,6 +137,7 @@ def auth_client(fake_db, accounts, monkeypatch):
     monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", GOOGLE_CLIENT_ID)
     monkeypatch.setattr(db_module, "get_db", lambda: fake_db)
+    monkeypatch.setattr("src.api.main.get_db", lambda: fake_db)
 
     def login_service() -> LoginService:
         return LoginService(

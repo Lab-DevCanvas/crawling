@@ -76,6 +76,18 @@ def test_whitespace_is_not_a_secret(monkeypatch, blank):
         deps.get_token_codec()
 
 
+def test_blank_secret_is_rejected_before_codec_construction(monkeypatch):
+    """공급자 버전의 빈 키 처리에 의존하지 않고 조립 경계에서 차단한다."""
+    _settings(monkeypatch, jwt_secret="")
+
+    def unexpected_codec(*args, **kwargs):
+        pytest.fail("빈 키로 코덱을 생성하면 안 된다")
+
+    monkeypatch.setattr("src.infra.auth.jwt_codec.JwtCodec", unexpected_codec)
+    with pytest.raises(AuthSetupMissingError):
+        deps.get_token_codec()
+
+
 def test_a_configured_secret_builds_a_working_codec(monkeypatch):
     _settings(monkeypatch, jwt_secret="assembled-secret")
 
