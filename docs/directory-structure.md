@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.31 · 최종 갱신: 2026-10-12
+> 버전: 1.32 · 최종 갱신: 2026-10-14
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -231,6 +231,7 @@
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
 ├── migrations/                     # 관계형 저장소 스키마 마이그레이션 — 빈 DB에 테이블을 만드는 절차(데이터 이관이 아니다)
