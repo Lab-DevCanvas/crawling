@@ -1,0 +1,129 @@
+"""실제 배포 커밋 기준의 누적 변경·문서 전용·과거 CI 판정을 Git 저장소로 검증한다."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/should_deploy.sh"
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+@pytest.fixture
+def history(tmp_path):
+    git(tmp_path, "init")
+    git(tmp_path, "config", "user.email", "test@example.test")
+    git(tmp_path, "config", "user.name", "Test")
+    revisions = []
+    for path, content in [
+        ("app.txt", "base"),
+        ("src/api/main.py", "change"),
+        ("docs/README.md", "one"),
+        ("docs/README.md", "two"),
+    ]:
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content)
+        git(tmp_path, "add", ".")
+        git(tmp_path, "commit", "-m", "fixture")
+        revisions.append(git(tmp_path, "rev-parse", "HEAD"))
+    return tmp_path, revisions
+
+
+def decide(repo, target, *running):
+    return subprocess.run(
+        ["bash", str(SCRIPT), target, *running], cwd=repo, text=True, capture_output=True
+    )
+
+
+def test_doc_only_success_does_not_hide_undeployed_code(history):
+    repo, (base, code, _, docs) = history
+    assert decide(repo, docs, base, code, code).stdout == "deploy=true\n"
+    assert decide(repo, docs, code, code, code).stdout == "deploy=false\n"
+
+
+def test_each_container_and_unknown_revision_are_checked(history):
+    repo, (base, code, _, docs) = history
+    assert decide(repo, docs, code, code, base).stdout == "deploy=true\n"
+    assert decide(repo, docs, code, "", code).stdout == "deploy=true\n"
+    assert decide(repo, docs, "a" * 40).stdout == "deploy=true\n"
+    assert decide(repo, docs, docs).stdout == "deploy=false\n"
+
+
+def test_old_ci_cannot_roll_back_newer_running_revision(history):
+    repo, (base, code, _, docs) = history
+    assert decide(repo, code, base, docs, code).stdout == "deploy=false\n"
+
+
+def test_divergent_history_fails_closed(history):
+    repo, (base, _, _, docs) = history
+    git(repo, "checkout", "--detach", base)
+    (repo / "branch.txt").write_text("branch")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "divergent")
+    assert decide(repo, docs, git(repo, "rev-parse", "HEAD")).returncode != 0
+
+
+def test_bad_target_is_not_treated_as_document_only(history):
+    repo, revisions = history
+    assert decide(repo, "invalid", revisions[0]).returncode != 0
+    assert decide(repo, "f" * 40, revisions[0]).returncode != 0
+
+
+def test_workflow_reads_remote_labels_and_verifies_all_three(history, tmp_path):
+    import yaml
+
+    repo, (base, _, _, target) = history
+    script_dir = repo / "scripts"
+    script_dir.mkdir()
+    (script_dir / "should_deploy.sh").write_text(SCRIPT.read_text())
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    mocks = {
+        "gcloud": """#!/usr/bin/env bash
+set -eu
+for arg in "$@"; do
+  case "$arg" in --command=*) exec bash -c "${arg#--command=}";; esac
+done
+exit 1
+""",
+        "sudo": '#!/usr/bin/env bash\nexec "$@"\n',
+        "curl": "#!/usr/bin/env bash\nexit 0\n",
+        "docker": """#!/usr/bin/env bash
+set -eu
+expected='{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+if [ "${@: -1}" != "$expected" ]; then exit 2; fi
+for arg in "$@"; do
+  case "$arg" in taco-api|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1) printf 'true %s\\n' "$RUNNING_SHA";; esac
+done
+""",
+    }
+    for name, source in mocks.items():
+        file = bin_dir / name
+        file.write_text(source)
+        file.chmod(0o755)
+    steps = yaml.safe_load((SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml").read_text())[
+        "jobs"
+    ]["deploy"]["steps"]
+    decision = next(s["run"] for s in steps if s.get("id") == "changed")
+    verify = steps[-1]["run"]
+    output = tmp_path / "output"
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HEAD_SHA": target,
+        "PROJECT_ID": "test-project",
+        "RUNNING_SHA": base,
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    subprocess.run(["bash", "-c", decision], cwd=repo, env=env, check=True)
+    assert output.read_text() == "deploy=true\n"
+    assert subprocess.run(["bash", "-c", verify], cwd=repo, env=env).returncode != 0
+    env["RUNNING_SHA"] = target
+    subprocess.run(["bash", "-c", verify], cwd=repo, env=env, check=True)
+    output.unlink()
+    subprocess.run(["bash", "-c", decision], cwd=repo, env=env, check=True)
+    assert output.read_text() == "deploy=false\n"

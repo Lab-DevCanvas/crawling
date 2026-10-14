@@ -12,12 +12,9 @@ on:
     types: [completed]
     branches: [main]
 
-# `GITHUB_TOKEN`은 GitHub가 실행마다 자동 발급하므로 등록할 비밀값이 없다. 다만 권한 블록을
-# 적지 않으면 저장소 기본 권한(읽기 전용)만 받는데, 아래 "직전 성공 배포 커밋 조회"가 쓰는
-# Actions API는 `actions: read`를 요구해 403으로 실패한다 — 필요한 두 가지만 명시한다.
+# 코드를 읽는 권한만 필요하다. 배포 기준은 Actions 실행 기록이 아니라 서버 컨테이너다.
 permissions:
   contents: read
-  actions: read
 
 # 겹치는 두 push가 동시에 배포를 시도하면 컨테이너 재시작이 경쟁할 수 있다 — 항상 직렬로.
 concurrency:
@@ -37,54 +34,31 @@ jobs:
           # 아래 경로 판정이 직전 배포 커밋까지 거슬러 diff해야 하므로 전체 이력이 필요하다.
           fetch-depth: 0
 
-      - name: 직전 성공 배포 커밋 조회
-        id: last_deploy
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sha=$(gh api \
-            "repos/${{ github.repository }}/actions/workflows/deploy-gcp.yml/runs?status=success&branch=main&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""')
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "직전 성공 배포 커밋: ${sha:-없음}"
-
-      - name: 서버에 영향 있는 변경인지 판정
-        id: changed
-        env:
-          BASE_SHA: ${{ steps.last_deploy.outputs.sha }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          # 직전 배포 기록이 없거나 그 커밋이 이 클론에 없으면(force push 등) 판단을 포기하고 배포한다
-          # — 배포를 건너뛰어 서버가 낡은 채로 남는 쪽이 불필요한 재시작보다 위험하기 때문이다.
-          if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            echo "기준 커밋 없음 — 배포한다"
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          echo "$files"
-          if echo "$files" | grep -Eq '^(src/|scripts/|cron/|requirements\.txt$|Dockerfile$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)'; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "서버 동작에 영향 없는 변경만 있음 — 배포를 건너뛴다"
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # 사전 준비(사람이 1회 해야 함, docs/deployment-gcp.md "배포 자동화(CD)" 절 참고):
-      # GCP 서비스 계정을 만들고(Compute Instance Admin(v1) + Service Account User 역할),
-      # JSON 키를 발급해 GitHub Secrets에 GCP_SA_KEY로 등록. VM SSH가 되려면 그 서비스 계정에
-      # OS Login 역할(roles/compute.osAdminLogin)도 필요하고, 프로젝트/VM에 OS Login이 켜져
-      # 있어야 한다(`gcloud compute instances add-metadata taco-crawling-vm --zone=us-central1-a
-      # --metadata enable-oslogin=TRUE`).
       - name: GCP 서비스 계정 인증
-        if: steps.changed.outputs.deploy == 'true'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: gcloud CLI 설치
-        if: steps.changed.outputs.deploy == 'true'
         uses: google-github-actions/setup-gcloud@v2
+
+      - name: 실제 실행 커밋으로 배포 여부 판정
+        id: changed
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          revisions=()
+          while IFS= read -r state; do
+            if [[ "$state" != 'true '* ]]; then echo '실행 중이 아닌 컨테이너가 있습니다.'; exit 1; fi
+            revisions+=("${state#true }")
+          done <<< "$main_state
+          $rag_state"
+          if [ "${#revisions[@]}" -ne 3 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
+          bash scripts/should_deploy.sh "$HEAD_SHA" "${revisions[@]}" >> "$GITHUB_OUTPUT"
 
       # 비밀값은 **Infisical 한 곳**에서 받는다. 예전에는 같은 값이 저장소 비밀값으로도 등록돼
       # 있었는데, 두 곳에 사는 값은 어긋날 수 있고 어긋났을 때 어느 쪽이 쓰였는지 추적이 어렵다.
@@ -121,3 +95,16 @@ jobs:
       - name: 같은 커밋을 RAG API와 색인 워커에 배포
         if: steps.changed.outputs.deploy == 'true'
         run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"
+
+      - name: 배포된 세 컨테이너 리비전과 health 검증
+        if: steps.changed.outputs.deploy == 'true'
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
+          test "$main_state" = "true $HEAD_SHA"
+          test "$rag_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
+          echo "세 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
