@@ -49,6 +49,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
           main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
           rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
           revisions=()
@@ -103,6 +104,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
           main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null')
           rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
           test "$main_state" = "true $HEAD_SHA"
