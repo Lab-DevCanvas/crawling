@@ -93,6 +93,7 @@ def test_workflow_reads_remote_labels_and_verifies_all_three(history, tmp_path):
     mocks = {
         "gcloud": """#!/usr/bin/env bash
 set -eu
+printf "Generating public/private key pair.\nSSH bootstrap output\n"
 for arg in "$@"; do
   case "$arg" in --project=*) test "$arg" = '--project=test-project';; esac
 done
@@ -105,10 +106,11 @@ exit 1
         "curl": "#!/usr/bin/env bash\nexit 0\n",
         "docker": """#!/usr/bin/env bash
 set -eu
-expected='{{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+expected='DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
 if [ "${@: -1}" != "$expected" ]; then exit 2; fi
 for arg in "$@"; do
-  case "$arg" in taco-api|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1) printf 'true %s\\n' "$RUNNING_SHA";; esac
+  case "$arg" in
+  taco-api|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1) printf 'DEPLOY_REVISION true %s\\n' "$RUNNING_SHA";; esac
 done
 """,
     }

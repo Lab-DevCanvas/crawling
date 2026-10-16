@@ -50,8 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
-          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
-          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
+          rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
           revisions=()
           while IFS= read -r state; do
             if [[ "$state" != 'true '* ]]; then echo '실행 중이 아닌 컨테이너가 있습니다.'; exit 1; fi
@@ -105,8 +107,10 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
-          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null')
-          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "{{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
+          main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
+          rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
           test "$main_state" = "true $HEAD_SHA"
           test "$rag_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
           echo "세 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
