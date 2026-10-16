@@ -1,0 +1,177 @@
+"""
+검색 변형 선언을 읽는다 — `pipelines/variants.toml`의 유일한 해석 지점.
+
+역할/범위: **파일을 읽어 값으로 바꾸는 것만** 한다. 어떤 구현을 실제로 만들지는 조립
+(`src/api/deps.py`)이 정하고, 그 구현을 쓸지 말지는 설정의 기능 스위치가 거부할 수 있다.
+여기서 구현을 import하지 않는 이유는 그것이 레이어 규칙이기도 하지만, 그래야 이 파서를
+공급자 없이 테스트할 수 있기 때문이다.
+
+## 왜 TOML인가
+
+표준 라이브러리로 읽을 수 있다(`tomllib`, 3.11+). 운영 이미지는 `requirements.txt`만 설치하므로
+선언을 읽기 위해 의존성을 더하면 **로컬에서는 되고 운영에서 import가 실패하는** 상태가 만들어진다.
+이 저장소는 그 부류의 실패를 이미 겪었다. 주석을 쓸 수 있는 것도 이유다 — 사람이 손으로 고치는
+파일이라 "이 변형이 무엇인지"가 파일 안에 있어야 한다.
+
+## 모르는 이름을 조용히 넘기지 않는다
+
+단계 이름이나 구현 이름이 틀렸을 때 기본값으로 떨어지면, 평가가 **같은 조합을 두 번 돌리고
+"차이 없음"을 말한다.** 정상으로 보이면서 틀린 결론을 내놓는 상태라서, 읽는 시점에 거절한다.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from src.shared.config.settings import CRAWLING_ROOT
+
+#: 선언 파일의 기본 위치. 테스트는 다른 경로를 넘긴다.
+DEFAULT_VARIANTS_PATH: Final = CRAWLING_ROOT / "pipelines" / "variants.toml"
+
+#: 선언에 적을 수 있는 단계 이름 — `src/core/ports/ai_search.py`의 Port와 하나씩 대응한다.
+#:
+#: 이 목록을 손으로 적어 두는 이유: Port 모듈을 import해서 자동으로 만들면 이 파서가 도메인
+#: 계층을 알게 되고(레이어 규칙 위반), 선언 파일만 검사하려는 도구도 그 import를 끌고 가야 한다.
+#: 대신 목록이 Port와 어긋나는 것은 테스트가 막는다.
+STAGE_NAMES: Final = frozenset(
+    {
+        "query_interpreter",
+        "keyword_retriever",
+        "embedding",
+        "vector_retriever",
+        "relevance",
+        "reranker",
+        "generator",
+    }
+)
+
+#: "이 단계를 쓰지 않는다"를 뜻하는 구현 이름. 빠뜨린 것과 일부러 끈 것을 가르기 위해 쓴다.
+NONE_IMPLEMENTATION: Final = "none"
+
+
+class VariantDeclarationError(Exception):
+    """선언을 읽을 수 없거나 말이 되지 않는다.
+
+    `AppError`를 쓰지 않는 이유: 이것은 요청 처리 중의 실패가 아니라 **기동·조립 시점의
+    설정 오류**다. HTTP 상태로 번역할 대상이 아니고, 무엇을 고쳐야 하는지만 말하면 된다.
+    """
+
+
+@dataclass(frozen=True)
+class SearchVariant:
+    """변형 하나 — 단계마다 어떤 구현 이름이 적혀 있는가."""
+
+    name: str
+    description: str
+    stages: dict[str, str]
+
+    def implementation(self, stage: str) -> str:
+        """그 단계에 적힌 구현 이름. 선언에 없는 단계를 물으면 거절한다."""
+        if stage not in self.stages:
+            raise VariantDeclarationError(
+                f"변형 '{self.name}'에 단계 '{stage}'가 적혀 있지 않다 — "
+                f"pipelines/variants.toml에 모든 단계를 적을 것"
+            )
+        return self.stages[stage]
+
+    def uses(self, stage: str) -> bool:
+        """그 단계를 쓰는가. `none`이 적혀 있으면 쓰지 않는다."""
+        return self.implementation(stage) != NONE_IMPLEMENTATION
+
+
+@dataclass(frozen=True)
+class VariantCatalog:
+    """선언 파일 하나의 내용 전부."""
+
+    default: str
+    variants: dict[str, SearchVariant]
+
+    def get(self, name: str) -> SearchVariant:
+        """이름으로 변형을 찾는다. 없으면 **거절한다** — 기본값으로 떨어지지 않는다.
+
+        떨어지게 두면 "개발 환경에서 다른 조합을 띄웠다고 생각했는데 운영과 같은 것이
+        돌고 있었다"가 되고, 그 상태는 어떤 오류도 내지 않는다.
+        """
+        if name not in self.variants:
+            known = ", ".join(sorted(self.variants)) or "(없음)"
+            raise VariantDeclarationError(
+                f"변형 '{name}'이 선언에 없다 — 적혀 있는 것: {known}"
+            )
+        return self.variants[name]
+
+
+def load_catalog(path: Path | None = None) -> VariantCatalog:
+    """선언 파일을 읽는다.
+
+    읽는 시점에 전부 검사한다 — 변형을 꺼내 쓰는 시점에 검사하면, 쓰지 않는 변형의 오타가
+    남아 있다가 나중에 그 변형을 고른 사람에게서 처음 드러난다.
+    """
+    source = path or DEFAULT_VARIANTS_PATH
+    try:
+        raw = tomllib.loads(source.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise VariantDeclarationError(f"선언 파일이 없다: {source}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise VariantDeclarationError(f"선언 파일을 읽을 수 없다({source}): {exc}") from exc
+
+    return _parse(raw, source)
+
+
+def _parse(raw: dict[str, object], source: Path) -> VariantCatalog:
+    default = raw.get("default")
+    if not isinstance(default, str) or not default.strip():
+        raise VariantDeclarationError(f"{source}에 기본 변형 이름(`default`)이 없다")
+
+    declared = raw.get("variants")
+    if not isinstance(declared, dict) or not declared:
+        raise VariantDeclarationError(f"{source}에 변형이 하나도 없다")
+
+    variants = {name: _parse_variant(name, body, source) for name, body in declared.items()}
+
+    if default not in variants:
+        known = ", ".join(sorted(variants))
+        raise VariantDeclarationError(
+            f"{source}의 기본 변형 '{default}'이 선언에 없다 — 적혀 있는 것: {known}"
+        )
+    return VariantCatalog(default=default, variants=variants)
+
+
+def _parse_variant(name: str, body: object, source: Path) -> SearchVariant:
+    if not isinstance(body, dict):
+        raise VariantDeclarationError(f"{source}의 변형 '{name}'이 표 형태가 아니다")
+
+    stages = body.get("stages")
+    if not isinstance(stages, dict):
+        raise VariantDeclarationError(f"{source}의 변형 '{name}'에 `stages`가 없다")
+
+    unknown = sorted(set(stages) - STAGE_NAMES)
+    if unknown:
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'에 모르는 단계가 있다: {', '.join(unknown)} — "
+            f"쓸 수 있는 단계: {', '.join(sorted(STAGE_NAMES))}"
+        )
+
+    missing = sorted(STAGE_NAMES - set(stages))
+    if missing:
+        # 빠뜨린 단계를 기본값으로 채우지 않는다 — 그러면 선언이 조합 전체를 말하지 않게 되고,
+        # 읽는 사람이 파일만 보고 무엇이 도는지 알 수 없다.
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'에 적히지 않은 단계가 있다: {', '.join(missing)} — "
+            f"쓰지 않는 단계는 '{NONE_IMPLEMENTATION}'으로 적을 것"
+        )
+
+    for stage, implementation in stages.items():
+        if not isinstance(implementation, str) or not implementation.strip():
+            raise VariantDeclarationError(
+                f"{source}의 변형 '{name}' 단계 '{stage}'에 구현 이름이 비어 있다"
+            )
+
+    description = body.get("description")
+    return SearchVariant(
+        name=name,
+        description=description.strip() if isinstance(description, str) else "",
+        stages=dict(stages),
+    )

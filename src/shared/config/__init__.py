@@ -4,5 +4,23 @@
 """
 
 from src.shared.config.settings import CRAWLING_ROOT, Settings, get_settings
+from src.shared.config.variants import (
+    NONE_IMPLEMENTATION,
+    STAGE_NAMES,
+    SearchVariant,
+    VariantCatalog,
+    VariantDeclarationError,
+    load_catalog,
+)
 
-__all__ = ["CRAWLING_ROOT", "Settings", "get_settings"]
+__all__ = [
+    "CRAWLING_ROOT",
+    "NONE_IMPLEMENTATION",
+    "STAGE_NAMES",
+    "SearchVariant",
+    "Settings",
+    "VariantCatalog",
+    "VariantDeclarationError",
+    "get_settings",
+    "load_catalog",
+]

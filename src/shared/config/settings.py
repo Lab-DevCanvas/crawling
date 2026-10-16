@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     ai_search_per_minute: int = Field(default=10, ge=1, le=1000)
     ai_search_per_day: int = Field(default=100, ge=1, le=100000)
     ai_search_concurrency: int = Field(default=2, ge=1, le=100)
+    # 지금 쓸 검색 변형의 이름. 비우면 `pipelines/variants.toml`의 기본값을 쓴다.
+    # 개발 환경만 다른 조합으로 띄우는 수단이다 — 선언 파일을 고치지 않고 환경에서 고른다.
+    search_variant: str = ""
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
     search_index_generation: str = "local-v1"
