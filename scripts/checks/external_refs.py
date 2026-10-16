@@ -73,6 +73,7 @@ PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 DEFAULT_ROOTS: tuple[str, ...] = (
     "src",
     "scripts",
+    "dags",
     "sdk",
     "tests",
     "docs",
@@ -80,6 +81,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "cron",
     "deploy",
     "migrations",
+    "pipelines",
     "alembic.ini",
     ".github",
     "README.md",

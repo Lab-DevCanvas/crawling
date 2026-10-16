@@ -1,0 +1,200 @@
+"""
+수집을 소스마다 컨테이너 하나로 돌린다 — 지금 `cron/collect_all.sh`가 하는 것과 같은 모양.
+
+## 왜 컨테이너를 소스마다 따로 띄우는가
+
+셸 스크립트가 세 가지 이유를 적어 두었고 그것을 그대로 지킨다:
+
+1. **환경 격리** — 소스 하나가 남긴 상태가 다음 소스에 영향을 주지 않는다.
+2. **API 보호** — 돌고 있는 API 컨테이너 안에서 수집을 돌리면 수집이 그 컨테이너의 메모리를
+   먹고 API가 함께 죽는다.
+3. **호스트 보호** — 상한이 없으면 수집이 기계 전체 메모리를 먹는다. 실제로 그렇게 기계가
+   통째로 응답 불능이 된 일이 한 번 있었고, 지금 상한은 그 사고의 결과다.
+
+같은 프로세스 안에서 수집을 돌리면 세 가지가 전부 깨진다. 그래서 이 모듈은 수집을 직접 하지
+않고 **컨테이너를 띄우는 명령만 만든다.**
+
+## 값을 환경에서 읽지 않는다
+
+이미지 이름·메모리 상한·환경파일 경로를 전부 인자로 받는다. 읽는 쪽을 두면 "오케스트레이터가
+아는 값"과 "이 저장소가 아는 값"이 둘로 갈려, 어느 쪽이 쓰였는지 모르게 된다. 기본값은 배선
+지점이 한 곳에서 선언한다.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Final
+
+#: 컨테이너가 메모리 상한에 걸려 커널에 종료될 때의 종료 코드(128 + SIGKILL).
+#:
+#: 다른 실패와 구별해 남기는 이유: 원인이 다르고 손을 쓸 곳이 다르다. 상한 초과는 상한이나
+#: 수집 방식을 고쳐야 하고, 나머지는 대상 사이트나 코드를 봐야 한다. 섞어 두면 "수집이 실패함"
+#: 하나로 뭉쳐져 어느 쪽인지 사람이 로그를 열어 봐야 한다.
+OOM_EXIT_CODE: Final = 137
+
+#: 컨테이너 안에서 수집을 실행하는 진입점.
+COLLECTOR_ENTRYPOINT: Final = ("python", "scripts/run_collectors.py")
+
+#: 소스 목록을 달라는 인자. 이 호출은 저장소에 연결하지 않는다.
+LIST_FLAG: Final = "--list"
+
+
+@dataclass(frozen=True)
+class ContainerSpec:
+    """컨테이너를 띄울 때 쓰는 값."""
+
+    image: str
+    memory_limit: str
+    env_file: str
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """실행 결과 — 종료 코드와 표준 출력."""
+
+    exit_code: int
+    stdout: str
+
+
+@dataclass(frozen=True)
+class SourceOutcome:
+    """소스 하나의 수집 결과."""
+
+    source: str
+    exit_code: int
+
+    @property
+    def ok(self) -> bool:
+        return self.exit_code == 0
+
+    @property
+    def out_of_memory(self) -> bool:
+        """메모리 상한에 걸려 종료됐는가."""
+        return self.exit_code == OOM_EXIT_CODE
+
+    def as_record(self) -> dict[str, object]:
+        """기록으로 남길 모양."""
+        return {
+            "source": self.source,
+            "exit_code": self.exit_code,
+            "ok": self.ok,
+            "out_of_memory": self.out_of_memory,
+        }
+
+
+#: 명령을 실제로 돌리는 함수. 테스트는 다른 것을 넘긴다.
+Runner = Callable[[Sequence[str]], CommandResult]
+
+
+def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
+    """컨테이너를 띄우는 명령을 만든다.
+
+    `--memory-swap`을 `--memory`와 같게 두는 이유: 스왑을 쓰지 못하게 막는다. 스왑이 켜진
+    기계에서는 상한에 걸린 수집이 스왑으로 흘러들어가 디스크를 때리며 기계를 느리게 만드는데,
+    그 증상이 과거 사고에서 실제로 나타났다. 상한에 걸리면 **그 컨테이너만 죽는 쪽**이 낫다.
+    """
+    return [
+        "docker",
+        "run",
+        "--rm",
+        f"--memory={spec.memory_limit}",
+        f"--memory-swap={spec.memory_limit}",
+        "--env-file",
+        spec.env_file,
+        spec.image,
+        *arguments,
+    ]
+
+
+def run_subprocess(command: Sequence[str]) -> CommandResult:
+    """기본 실행기 — 표준 출력을 모아 돌려준다.
+
+    종료 코드로 예외를 던지지 않는다(`check=False`). 수집 실패는 **기록할 결과**이고, 예외로
+    바꾸면 소스 하나의 실패가 나머지 소스의 결과까지 가져간다.
+
+    해독 방식을 명시하는 이유: `text=True`만 쓰면 파이썬이 **그 기계의 로케일**로 해독한다.
+    컨테이너가 내보내는 글은 UTF-8이고 이 저장소의 로그는 한국어라, 로케일이 UTF-8이 아닌
+    기계에서는 출력이 깨지거나 해독 자체가 터진다. 같은 명령이 기계에 따라 다르게 동작하는
+    상태이고, 이 저장소가 반복해 당한 부류다. `errors`를 둔 이유도 같다 — 글자 하나 때문에
+    수집 결과를 잃는 쪽보다, 그 글자만 대체 문자로 남는 쪽이 낫다.
+    """
+    completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘기므로 셸을 거치지 않는다
+        list(command),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return CommandResult(exit_code=completed.returncode, stdout=completed.stdout or "")
+
+
+def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
+    """수집할 수 있는 소스 이름.
+
+    목록을 이 저장소에서 직접 읽지 않고 컨테이너에 묻는 이유: 목록의 단일 출처가 이미지 안의
+    코드이고, 오케스트레이터 환경에는 그 코드를 불러올 의존성이 없다. 양쪽에서 각자 읽으면
+    목록이 갈라질 수 있다.
+
+    빈 목록은 **실패로 본다.** 소스가 하나도 없는 수집은 성공한 수집이 아니라 이미지나 환경파일이
+    잘못됐다는 신호이고, 성공으로 넘기면 그날 수집이 통째로 비어도 아무 소리가 나지 않는다.
+    """
+    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, LIST_FLAG))
+    if result.exit_code != 0:
+        raise RuntimeError(
+            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — 이미지와 환경파일을 확인할 것"
+        )
+    sources = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not sources:
+        raise RuntimeError("수집할 수 있는 소스가 없다 — 이미지나 환경파일을 확인할 것")
+    return sources
+
+
+def collect_source(
+    spec: ContainerSpec, source: str, *, runner: Runner = run_subprocess
+) -> SourceOutcome:
+    """소스 하나를 컨테이너 하나로 수집한다.
+
+    실패해도 예외를 던지지 않고 결과로 돌려준다 — 부르는 쪽이 소스별로 성공·실패를 가려 기록할
+    수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
+    """
+    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
+    return SourceOutcome(source=source, exit_code=result.exit_code)
+
+
+def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
+    """실행 전체의 요약 — 기록으로 남길 모양.
+
+    실패한 소스 이름을 따로 담는다. 숫자만 남기면 "셋 중 하나가 실패"는 보이지만 **어느 것이**
+    실패했는지 보이지 않아, 다시 돌릴 대상을 사람이 찾아야 한다.
+    """
+    failed = [outcome.source for outcome in outcomes if not outcome.ok]
+    out_of_memory = [outcome.source for outcome in outcomes if outcome.out_of_memory]
+    return {
+        "sources": [outcome.as_record() for outcome in outcomes],
+        "total": len(outcomes),
+        "succeeded": len(outcomes) - len(failed),
+        "failed_sources": failed,
+        "out_of_memory_sources": out_of_memory,
+    }
+
+
+def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
+    """기록된 모양을 결과로 되돌린다.
+
+    작업 사이로 넘어온 값은 타입이 지워진 채 온다. 여기서 확인하지 않고 그냥 변환하면 모양이
+    어긋났을 때 **요약이 조용히 틀린 숫자를 말한다** — 예를 들어 종료 코드가 글자로 오면 실패가
+    성공으로 세어질 수 있다.
+    """
+    source = record.get("source")
+    exit_code = record.get("exit_code")
+    if not isinstance(source, str) or not isinstance(exit_code, int) or isinstance(exit_code, bool):
+        raise ValueError(f"수집 결과의 모양이 맞지 않다: {record!r}")
+    return SourceOutcome(source=source, exit_code=exit_code)
+
+
+def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """기록된 결과들을 요약으로 바꾼다 — 배선이 직접 변환하지 않게 하는 자리."""
+    return summarize([outcome_from_record(record) for record in records])

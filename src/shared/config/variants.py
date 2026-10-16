@@ -97,9 +97,7 @@ class VariantCatalog:
         """
         if name not in self.variants:
             known = ", ".join(sorted(self.variants)) or "(없음)"
-            raise VariantDeclarationError(
-                f"변형 '{name}'이 선언에 없다 — 적혀 있는 것: {known}"
-            )
+            raise VariantDeclarationError(f"변형 '{name}'이 선언에 없다 — 적혀 있는 것: {known}")
         return self.variants[name]
 
 

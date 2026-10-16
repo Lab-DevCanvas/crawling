@@ -1,0 +1,281 @@
+"""
+수집을 컨테이너로 돌리는 배선을 고정한다 — 오케스트레이터 없이 전부 확인한다.
+
+**왜 여기서 다 보는가**: DAG 파일에는 배선만 있고 실제로 하는 일은 이 모듈에 있다. 그래서
+오케스트레이터를 설치하지 않은 환경에서도 "소스마다 따로 돌리는가", "메모리 상한이 걸려 있는가",
+"상한 초과를 다른 실패와 구별하는가"를 확인할 수 있다.
+
+이 셋이 빠지면 조용히 나빠진다 — 수집은 계속 도는 것처럼 보이면서, 상한 없이 돌아 기계를 멈추거나
+실패 원인을 가릴 수 없게 된다.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from scripts.orchestration.containers import (
+    COLLECTOR_ENTRYPOINT,
+    LIST_FLAG,
+    OOM_EXIT_CODE,
+    CommandResult,
+    ContainerSpec,
+    SourceOutcome,
+    build_command,
+    collect_source,
+    list_sources,
+    summarize,
+)
+
+SPEC = ContainerSpec(image="테스트이미지", memory_limit="400m", env_file=".env.test")
+
+
+def _runner(result: CommandResult, calls: list[list[str]] | None = None):
+    """정해진 결과를 돌려주고, 받은 명령을 기록하는 실행기."""
+
+    def run(command):
+        if calls is not None:
+            calls.append(list(command))
+        return result
+
+    return run
+
+
+# ---------------------------------------------------------------------------
+# 명령의 모양 — 이 단언들이 메모리 보호를 지킨다
+# ---------------------------------------------------------------------------
+def test_the_command_carries_a_memory_limit():
+    """상한이 빠지면 수집이 기계 전체 메모리를 먹는다 — 실제로 그렇게 기계가 멈춘 적이 있다."""
+    command = build_command(SPEC, "python", "x.py")
+
+    assert "--memory=400m" in command
+
+
+def test_the_command_forbids_swap():
+    """상한만 걸고 스왑을 열어 두면, 상한에 걸린 수집이 스왑으로 흘러 디스크를 때리며 기계를
+    느리게 만든다 — 과거 사고의 증상이 정확히 그것이었다."""
+    command = build_command(SPEC, "python", "x.py")
+
+    assert "--memory-swap=400m" in command
+
+
+def test_the_container_is_removed_after_the_run():
+    """남겨 두면 실행마다 컨테이너가 쌓여 디스크를 채운다."""
+    assert "--rm" in build_command(SPEC, "python", "x.py")
+
+
+def test_the_command_passes_the_environment_file_and_image():
+    command = build_command(SPEC, "python", "x.py")
+
+    assert command[:2] == ["docker", "run"]
+    assert "--env-file" in command
+    assert command[command.index("--env-file") + 1] == ".env.test"
+    assert "테스트이미지" in command
+
+
+def test_arguments_come_after_the_image():
+    """이미지보다 앞에 두면 docker가 그것을 자기 옵션으로 읽는다."""
+    command = build_command(SPEC, "python", "x.py", "--flag")
+
+    assert command[command.index("테스트이미지") + 1 :] == ["python", "x.py", "--flag"]
+
+
+# ---------------------------------------------------------------------------
+# 소스 목록
+# ---------------------------------------------------------------------------
+def test_the_source_list_comes_from_the_container():
+    """목록의 단일 출처가 이미지 안의 코드다 — 양쪽에서 각자 읽으면 목록이 갈라질 수 있다."""
+    calls: list[list[str]] = []
+    runner = _runner(CommandResult(0, "alpha\nbeta\n"), calls)
+
+    assert list_sources(SPEC, runner=runner) == ["alpha", "beta"]
+    assert calls[0][-len(COLLECTOR_ENTRYPOINT) - 1 :] == [*COLLECTOR_ENTRYPOINT, LIST_FLAG]
+
+
+def test_blank_lines_in_the_list_are_ignored():
+    runner = _runner(CommandResult(0, "alpha\n\n  \nbeta\n"))
+
+    assert list_sources(SPEC, runner=runner) == ["alpha", "beta"]
+
+
+def test_an_empty_source_list_is_a_failure():
+    """성공으로 넘기면 그날 수집이 통째로 비어도 아무 소리가 나지 않는다."""
+    runner = _runner(CommandResult(0, "\n"))
+
+    with pytest.raises(RuntimeError, match="소스가 없다"):
+        list_sources(SPEC, runner=runner)
+
+
+def test_a_failing_list_command_is_a_failure():
+    runner = _runner(CommandResult(1, ""))
+
+    with pytest.raises(RuntimeError, match="목록을 얻지 못했다"):
+        list_sources(SPEC, runner=runner)
+
+
+# ---------------------------------------------------------------------------
+# 소스 하나
+# ---------------------------------------------------------------------------
+def test_each_source_runs_in_its_own_container():
+    """소스 이름이 명령에 들어가고, 한 번에 하나만 돈다."""
+    calls: list[list[str]] = []
+    collect_source(SPEC, "alpha", runner=_runner(CommandResult(0, ""), calls))
+
+    assert calls[0][-1] == "alpha"
+    assert len(calls) == 1
+
+
+def test_a_failing_source_is_returned_not_raised():
+    """예외로 바꾸면 한 소스의 실패가 나머지 소스의 결과까지 가져간다."""
+    outcome = collect_source(SPEC, "alpha", runner=_runner(CommandResult(1, "")))
+
+    assert outcome.ok is False
+    assert outcome.out_of_memory is False
+
+
+def test_the_memory_kill_code_is_the_one_the_kernel_actually_uses():
+    """값 자체를 고정한다.
+
+    다른 테스트는 이 상수를 **가져다 쓰므로**, 값이 바뀌어도 함께 바뀌어 통과한다(실제로 값을
+    바꿔 보니 전부 통과했다). 그러면 컨테이너가 상한에 걸려 죽어도 평범한 실패로 분류되고,
+    "메모리를 더 줘야 하는 상황"이 로그 어디에도 나타나지 않는다.
+
+    137은 128 + SIGKILL(9)이다 — 커널이 컨테이너를 죽일 때 셸이 보고하는 값이고, 지금 셸
+    스크립트도 같은 값으로 판정한다.
+    """
+    assert OOM_EXIT_CODE == 137
+
+
+def test_a_memory_kill_is_distinguished_from_other_failures():
+    """원인이 다르고 손 쓸 곳이 다르다 — 섞어 두면 사람이 로그를 열어 봐야 한다."""
+    outcome = collect_source(SPEC, "alpha", runner=_runner(CommandResult(OOM_EXIT_CODE, "")))
+
+    assert outcome.ok is False
+    assert outcome.out_of_memory is True
+
+
+def test_a_successful_source_is_marked_ok():
+    outcome = collect_source(SPEC, "alpha", runner=_runner(CommandResult(0, "")))
+
+    assert outcome.ok is True
+    assert outcome.as_record() == {
+        "source": "alpha",
+        "exit_code": 0,
+        "ok": True,
+        "out_of_memory": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 요약
+# ---------------------------------------------------------------------------
+def test_the_summary_names_the_failed_sources():
+    """숫자만 남기면 어느 것이 실패했는지 보이지 않아, 다시 돌릴 대상을 사람이 찾아야 한다."""
+    summary = summarize(
+        [
+            SourceOutcome("alpha", 0),
+            SourceOutcome("beta", 1),
+            SourceOutcome("gamma", OOM_EXIT_CODE),
+        ]
+    )
+
+    assert summary["total"] == 3
+    assert summary["succeeded"] == 1
+    assert summary["failed_sources"] == ["beta", "gamma"]
+    assert summary["out_of_memory_sources"] == ["gamma"]
+
+
+def test_a_fully_successful_run_has_no_failed_sources():
+    summary = summarize([SourceOutcome("alpha", 0), SourceOutcome("beta", 0)])
+
+    assert summary["failed_sources"] == []
+    assert summary["succeeded"] == 2
+
+
+def test_the_summary_keeps_every_source():
+    """일부만 담으면 "돌지 않은 소스"와 "성공한 소스"를 가릴 수 없다."""
+    summary = summarize([SourceOutcome("alpha", 0), SourceOutcome("beta", 1)])
+
+    assert [row["source"] for row in summary["sources"]] == ["alpha", "beta"]  # type: ignore[index]
+
+
+# ---------------------------------------------------------------------------
+# 실제 실행기
+# ---------------------------------------------------------------------------
+def test_the_real_runner_does_not_raise_on_a_failing_command():
+    """종료 코드로 예외를 던지면 수집 실패가 기록될 기회를 잃는다."""
+    from scripts.orchestration.containers import run_subprocess
+
+    # 자식이 **바이트를 직접** 쓴다. `print`로 쓰면 자식이 자기 로케일로 부호화하므로 이 테스트가
+    # 기계에 따라 다른 것을 검증하게 된다 — 여기서 보려는 것은 우리 쪽 해독이다.
+    result = run_subprocess(
+        ["python", "-c", "import sys; sys.stdout.buffer.write('나왔다'.encode()); sys.exit(3)"]
+    )
+
+    assert result.exit_code == 3
+    assert "나왔다" in result.stdout
+
+
+def test_the_real_runner_survives_undecodable_output():
+    """글자 하나 때문에 수집 결과를 잃는 것보다, 그 글자만 대체 문자로 남는 쪽이 낫다.
+
+    로케일이 UTF-8이 아닌 기계에서 해독이 터지면 **수집은 끝났는데 결과를 읽지 못하는** 상태가
+    된다. 그 상태를 만들지 않는 것을 고정한다.
+    """
+    from scripts.orchestration.containers import run_subprocess
+
+    result = run_subprocess(
+        ["python", "-c", r"import sys; sys.stdout.buffer.write(b'\xff\xfe'); sys.exit(0)"]
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout  # 터지지 않고 무언가로 해독됐다
+
+
+# ---------------------------------------------------------------------------
+# 작업 사이로 넘어온 값 되돌리기
+#
+# 작업 경계를 넘으면 타입이 지워진다. 확인 없이 변환하면 모양이 어긋났을 때 요약이 조용히 틀린
+# 숫자를 말한다 — 종료 코드가 글자로 오면 실패가 성공으로 세어질 수 있다.
+# ---------------------------------------------------------------------------
+def test_a_record_round_trips_back_into_an_outcome():
+    from scripts.orchestration.containers import outcome_from_record
+
+    original = SourceOutcome("alpha", OOM_EXIT_CODE)
+
+    assert outcome_from_record(original.as_record()) == original
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"source": "alpha"},
+        {"exit_code": 0},
+        {"source": 1, "exit_code": 0},
+        {"source": "alpha", "exit_code": "0"},
+        {"source": "alpha", "exit_code": None},
+    ],
+)
+def test_a_malformed_record_is_refused(record):
+    from scripts.orchestration.containers import outcome_from_record
+
+    with pytest.raises(ValueError, match="모양이 맞지 않다"):
+        outcome_from_record(record)
+
+
+def test_a_boolean_is_not_an_exit_code():
+    """파이썬에서 참·거짓은 정수이기도 하다 — 걸러내지 않으면 `True`가 종료 코드 1이 된다."""
+    from scripts.orchestration.containers import outcome_from_record
+
+    with pytest.raises(ValueError, match="모양이 맞지 않다"):
+        outcome_from_record({"source": "alpha", "exit_code": True})
+
+
+def test_records_summarize_without_the_caller_converting():
+    """배선이 직접 변환하면 그 변환은 테스트도 타입 검사도 받지 못한다."""
+    from scripts.orchestration.containers import summarize_records
+
+    summary = summarize_records(
+        [SourceOutcome("alpha", 0).as_record(), SourceOutcome("beta", 1).as_record()]
+    )
+
+    assert summary["failed_sources"] == ["beta"]

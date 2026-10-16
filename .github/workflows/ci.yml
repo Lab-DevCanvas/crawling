@@ -129,6 +129,38 @@ jobs:
           python scripts/gen_api_docs.py
           git diff --exit-code docs/api-reference.md
 
+  dag-parsing:
+    # DAG가 실제로 올라가는지 확인한다. 파싱 실패는 **배포 뒤에야** 드러나는 종류라, 머지 전에
+    # 드러내지 않으면 수집이 멈춘 것을 다음 수집 시각에야 알게 된다.
+    #
+    # 왜 별도 작업인가: 오케스트레이터를 설치하면 `fastapi`가 requirements.txt가 고정한 버전보다
+    # 낮아진다. 그 버전은 생성되는 API 스펙에 직접 영향을 주므로, 위 test 작업과 같은 환경에
+    # 넣으면 아무 코드 변경 없이 생성물이 달라진다. 그래서 환경을 갈라 둔다.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # 오케스트레이터만 설치한다 — 이 저장소의 requirements.txt는 **설치하지 않는다**(위 주석).
+      # DAG 작업은 어차피 `src.*`를 불러오지 않고 컨테이너로 일을 시키므로, 파싱에는 이것으로
+      # 충분하다. 그 성질이 깨지면 여기서 import 오류로 드러난다.
+      - name: 오케스트레이터 설치 (격리된 환경)
+        run: pip install -r requirements-airflow.txt pytest
+
+      # 이 한 줄이 없으면 관문이 가짜가 된다. 파싱 테스트는 오케스트레이터가 없으면 통째로
+      # 건너뛰도록 돼 있는데(평소 환경에는 없다), 설치가 실패해도 똑같이 건너뛰며 **초록으로
+      # 통과한다.** 여기서 먼저 불러와 설치 실패를 실패로 드러낸다.
+      - name: 오케스트레이터가 실제로 올라왔는지 확인
+        run: python -c "import airflow.sdk; print(airflow.sdk.__name__)"
+
+      - name: DAG 파싱 검사
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest tests/dags -q
+
   sdk-codegen-check:
     # 새 엔드포인트를 추가하면서 sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨리는
     # 실수가 반복됐다. 그걸 잡아내는 sdk-publish.yml은 main에 머지된 "이후"에만 돌기 때문에,

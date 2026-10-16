@@ -1,0 +1,90 @@
+"""
+DAG 파일에 로직이 새지 않는 것을 고정한다 — **오케스트레이터 없이** 확인한다.
+
+## 왜 이 확인이 필요한가
+
+`dags/`는 레이어 검사기(`src/`만 본다)에도 걸리지 않고, 평소 테스트 환경에는 오케스트레이터가
+없어 그 파일들이 실행되지도 않는다. 그래서 로직을 거기 두면 **어느 검사도 닿지 않는 코드**가
+생긴다. 이 저장소는 그 모양으로 이미 한 번 다쳤다 — 조립 계층이 테스트에서 통째로 가짜로 바뀌어
+한 번도 실행되지 않았던 일이다.
+
+## 왜 파싱 테스트와 떼어 두는가
+
+파싱 확인은 오케스트레이터가 설치된 환경에서만 돈다. 얇기 확인을 거기 함께 두면 평소에는 통째로
+건너뛰어져, 로직이 새는 동안 아무도 모른다. 여기 있는 확인은 글자만 보므로 **항상 돈다.**
+"""
+
+from __future__ import annotations
+
+import ast
+
+import pytest
+
+from src.shared.config import CRAWLING_ROOT
+
+DAGS_DIR = CRAWLING_ROOT / "dags"
+
+#: DAG 파일이 직접 다루면 안 되는 것 — 전부 "오케스트레이터 환경에 그 의존성이 필요해지는" 것이다.
+#:
+#: 오케스트레이터는 이 저장소와 환경을 공유할 수 없다(`requirements-airflow.txt` 참고). 여기
+#: 적힌 것을 DAG가 직접 불러오면 그 환경에서 import가 실패하고, 그 실패는 작업이 처음 도는
+#: 순간에 드러난다.
+FORBIDDEN_IMPORT_ROOTS = ("src", "pymongo", "sqlalchemy", "psycopg", "bs4", "httpx", "anthropic")
+
+#: 배선 한 파일이 가질 수 있는 문장 수의 상한.
+#:
+#: 정확한 숫자에 의미가 있는 것은 아니다 — **늘어나는 것을 눈에 띄게 하는 것**이 목적이다.
+#: 넘겼다면 로직이 새고 있을 가능성이 높으니, 상한을 올리기 전에 옮길 곳이 없는지 먼저 본다.
+MAX_STATEMENTS = 60
+
+
+def _dag_files():
+    files = sorted(DAGS_DIR.glob("*.py"))
+    assert files, "DAG 파일이 하나도 없다 — 이 확인이 아무것도 보지 않고 통과하고 있다"
+    return files
+
+
+def test_the_dags_directory_exists():
+    assert DAGS_DIR.is_dir()
+
+
+@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+def test_a_dag_file_imports_no_repository_code(path):
+    """DAG가 저장소 코드나 저장 기술을 직접 불러오면 오케스트레이터 환경에서 뜨지 않는다."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            imported.add(node.module.split(".")[0])
+
+    offending = sorted(imported & set(FORBIDDEN_IMPORT_ROOTS))
+    assert not offending, f"{path.name}이 직접 불러오면 안 되는 것을 불러온다: {offending}"
+
+
+@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+def test_a_dag_file_stays_small(path):
+    """배선만 두는 규칙이 지켜지는지를 크기로 거칠게 본다."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    statements = sum(isinstance(node, ast.stmt) for node in ast.walk(tree))
+
+    assert statements <= MAX_STATEMENTS, (
+        f"{path.name}의 문장이 {statements}개다 — 로직이 샜는지 보고, 아니라면 상한을 올린다"
+    )
+
+
+@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+def test_a_dag_file_defines_no_business_rule(path):
+    """조건·반복이 쌓이면 그것이 로직이다.
+
+    배선에도 최소한의 흐름은 있으므로 0을 요구하지 않는다. 다만 늘어나는 것을 드러낸다 — 판단이
+    DAG로 옮겨 오면 그 판단은 테스트도 타입 검사도 받지 못한다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    branches = sum(
+        isinstance(node, (ast.If, ast.For, ast.While, ast.Try)) for node in ast.walk(tree)
+    )
+
+    assert branches <= 2, f"{path.name}에 분기·반복이 {branches}개다 — 판단을 다른 모듈로 옮길 것"

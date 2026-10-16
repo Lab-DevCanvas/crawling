@@ -1,0 +1,82 @@
+"""
+DAG가 실제로 올라가는지 확인한다 — 파싱 실패는 **배포 뒤에야** 드러나는 종류다.
+
+## 왜 이 파일만 따로 건너뛰는가
+
+오케스트레이터는 이 저장소와 환경을 공유할 수 없다(`requirements-airflow.txt` 참고). 그래서
+평소 테스트 환경에는 오케스트레이터가 없고, 여기 있는 확인은 **그것이 설치된 환경에서만** 돈다.
+
+단언을 느슨하게 하지 않고 **돌릴 수 없는 환경에서만** 건너뛴다. 전용 환경을 만들어 돌리는 것이
+CI의 별도 작업이고, 그 작업이 이 관문을 지킨다 — 건너뛰기만 남으면 "파싱 테스트가 있다"는 말이
+사실이 아니게 된다.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+airflow_sdk = pytest.importorskip(
+    "airflow.sdk",
+    reason="오케스트레이터가 이 환경에 없다 — requirements-airflow.txt로 만든 환경에서 돈다",
+)
+
+DAGS_DIR = Path(__file__).resolve().parents[2] / "dags"
+
+
+@pytest.fixture(scope="module")
+def dagbag():
+    """DAG 디렉터리를 오케스트레이터가 읽는 방식 그대로 읽는다."""
+    from airflow.models.dagbag import DagBag
+
+    return DagBag(dag_folder=str(DAGS_DIR), include_examples=False)
+
+
+def test_every_dag_file_parses(dagbag):
+    """불러오기 오류가 하나라도 있으면 그 DAG는 화면에 올라오지 않는다."""
+    assert dagbag.import_errors == {}, f"불러오지 못한 DAG가 있다: {dagbag.import_errors}"
+
+
+def test_the_collection_dag_is_registered(dagbag):
+    assert "collect_sources" in dagbag.dags
+
+
+def test_the_collection_dag_runs_on_utc(dagbag):
+    """기계의 시간대가 UTC이고 지금 cron 시각도 UTC 기준이다. 여기서 다른 시간대를 쓰면 수집
+    시각이 아홉 시간 옮겨지면서 **아무것도 실패하지 않는다** — 가장 늦게 발견되는 종류다."""
+    dag = dagbag.dags["collect_sources"]
+
+    assert str(dag.timezone) == "UTC"
+
+
+def test_the_collection_dag_keeps_the_existing_schedule(dagbag):
+    """바꾸면 이 작업의 결과와 수집량 변화가 섞여 무엇이 원인인지 가릴 수 없다."""
+    from dags.collect_sources import SCHEDULE_UTC
+
+    assert str(dagbag.dags["collect_sources"].schedule) == SCHEDULE_UTC
+
+
+def test_only_one_collection_run_is_active_at_a_time(dagbag):
+    """두 회차가 겹치면 같은 소스를 동시에 수집해 대상 사이트에 요청이 두 배로 가고, 메모리
+    배분도 깨진다 — 같은 기계에 사용자 API가 함께 있다."""
+    assert dagbag.dags["collect_sources"].max_active_runs == 1
+
+
+def test_the_collection_dag_does_not_backfill(dagbag):
+    """지난 구간을 메우려 들면 처음 켜는 순간 수집이 몰아서 돈다."""
+    assert dagbag.dags["collect_sources"].catchup is False
+
+
+def test_the_summary_task_runs_even_when_a_source_fails(dagbag):
+    """기본 규칙이면 앞 작업 하나가 실패하는 순간 요약이 건너뛰어지고, **실패한 수집이 이력에
+    아예 나타나지 않는다.**"""
+    task = dagbag.dags["collect_sources"].get_task("record")
+
+    assert str(task.trigger_rule) == "all_done"
+
+
+def test_a_source_collection_is_not_retried(dagbag):
+    """메모리 상한에 걸려 죽은 수집은 다시 돌려도 같은 자리에서 죽고, 그 사이 다른 소스의 몫까지
+    쓴다. 다시 돌릴 판단은 사람이 화면에서 한다."""
+    assert dagbag.dags["collect_sources"].get_task("collect").retries == 0

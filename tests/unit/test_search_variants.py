@@ -273,7 +273,7 @@ def test_a_file_that_is_not_toml_says_so(tmp_path):
 
 def test_a_declaration_without_a_default_name_is_refused(tmp_path):
     with pytest.raises(VariantDeclarationError, match="기본 변형 이름"):
-        load_catalog(_raw(tmp_path, 'variants = { baseline = { stages = {} } }\n'))
+        load_catalog(_raw(tmp_path, "variants = { baseline = { stages = {} } }\n"))
 
 
 def test_a_blank_default_name_is_refused(tmp_path):
