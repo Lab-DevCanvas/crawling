@@ -126,6 +126,7 @@ def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmi
 
 
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
+    from src.core.services.search_relevance import GroundedRelevanceJudge
     from src.infra.ai_google import GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever
@@ -171,7 +172,7 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
         embedding=google if vector else None,
         vector=vector,
         reranker=reranker,
-        relevance=google,
+        relevance=GroundedRelevanceJudge(google),
     )
 
 

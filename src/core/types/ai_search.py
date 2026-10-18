@@ -171,3 +171,14 @@ class RelevantCandidate:
 @dataclass
 class RelevanceSelection:
     selected: list[RelevantCandidate]
+
+
+@dataclass
+class RelevantFragment:
+    fragment_id: str
+    reason: str
+
+
+@dataclass
+class FragmentSelection:
+    selected: list[RelevantFragment]
