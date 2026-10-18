@@ -156,10 +156,13 @@ jobs:
       - name: 오케스트레이터가 실제로 올라왔는지 확인
         run: python -c "import airflow.sdk; print(airflow.sdk.__name__)"
 
+      # `--noconftest`가 필요한 이유: 공용 `tests/conftest.py`는 저장소의 테스트 의존성을
+      # 불러오는데, 이 환경에는 그것이 없다(위 주석의 격리). 파싱 테스트는 공용 fixture를 쓰지
+      # 않고 스스로 필요한 것만 만든다 — 실제 컨테이너에서 돌려 확인했다.
       - name: DAG 파싱 검사
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pytest tests/dags -q
+        run: python -m pytest tests/dags -q --noconftest
 
   sdk-codegen-check:
     # 새 엔드포인트를 추가하면서 sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨리는

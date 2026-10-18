@@ -28,9 +28,12 @@ DAGS_DIR = Path(__file__).resolve().parents[2] / "dags"
 @pytest.fixture(scope="module")
 def dagbag():
     """DAG 디렉터리를 오케스트레이터가 읽는 방식 그대로 읽는다."""
-    from airflow.models.dagbag import DagBag
+    # 경로와 인자를 실제 설치본에 맞춰 확인했다. 예전 자리(`airflow.models.dagbag`)는 경고와
+    # 함께 아직 동작하지만 사라질 예정이고, `include_examples`는 이미 받지 않는다 — 추측으로
+    # 쓴 인자가 그 자리에서 터졌다.
+    from airflow.dag_processing.dagbag import DagBag
 
-    return DagBag(dag_folder=str(DAGS_DIR), include_examples=False)
+    return DagBag(dag_folder=str(DAGS_DIR))
 
 
 def test_every_dag_file_parses(dagbag):
@@ -71,9 +74,13 @@ def test_the_collection_dag_does_not_backfill(dagbag):
 def test_the_summary_task_runs_even_when_a_source_fails(dagbag):
     """기본 규칙이면 앞 작업 하나가 실패하는 순간 요약이 건너뛰어지고, **실패한 수집이 이력에
     아예 나타나지 않는다.**"""
+    from airflow.sdk import TriggerRule
+
     task = dagbag.dags["collect_sources"].get_task("record")
 
-    assert str(task.trigger_rule) == "all_done"
+    # 열거형과 직접 비교한다 — 글자로 비교하면 `str()`이 내는 모양에 묶여, 그 모양이 바뀌면
+    # 동작이 멀쩡한데도 빨간불이 된다(실제로 그렇게 한 번 틀렸다).
+    assert task.trigger_rule == TriggerRule.ALL_DONE
 
 
 def test_a_source_collection_is_not_retried(dagbag):

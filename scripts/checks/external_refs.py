@@ -86,6 +86,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     ".github",
     "README.md",
     "AGENTS.md",
+    "requirements-airflow.txt",
     "docker-compose.yml",
     "docker-compose.rag.yml",
     "docker-compose.rag-gcp.yml",
