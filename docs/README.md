@@ -42,6 +42,7 @@
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |
 | [`rag-design-plan.md`](./rag-design-plan.md) | AI 공고 검색 RAG 설계 초안 — 검색·근거·대화 API 계약, 색인 갱신, 단계별 구현과 평가 기준. 미확정 제안을 포함 |
 | [`pipeline-orchestration-research.md`](./pipeline-orchestration-research.md) | 파이프라인을 오케스트레이터로 옮기기 전에 사실로 확인한 것 — 실제 VM 자원, Airflow가 요구하는 메모리, 파이프라인 정의의 보관 형식, 이미 있는 교체 수단. 조사 노트이고 설계안이 아니다 |
+| [`orchestration-options.md`](./orchestration-options.md) | 파이프라인을 어느 구성으로 운영할지 비교하는 회의 자료 — 현재 구성과 선택지 여섯의 그림, 축별 비교, 각 구성이 열어야 하는 권한, 색인 기여가 어떻게 달라지는가. 결정된 것은 없다 |
 | [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | 배치 파이프라인과 변형 비교 평가를 Airflow로 옮기는 설계안 — 경계·메모리 배분·DAG 구성·변형 선언·검증 관문·단계별 순서·위험. 아직 구현되지 않은 계획 |
 | [`limitations.md`](./limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(API 키·정제 배치·임베딩·인증·서버 주소)과 아직 구현하지 않은 것(collector `fetch_all()` 등), 코드에서 확인하는 법 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
