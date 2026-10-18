@@ -159,8 +159,10 @@ def test_asking_about_a_stage_the_variant_does_not_declare_is_refused(tmp_path):
 def _variant(monkeypatch, tmp_path, stages, *, settings=None):
     """선언과 설정을 바꿔 조립한 검색 서비스를 돌려준다."""
     from src.api import deps
+    from src.shared.config.variants import _load_cached
 
     path = _write(tmp_path, variants={"baseline": stages})
+    _load_cached.cache_clear()
     monkeypatch.setattr(deps, "load_catalog", lambda: load_catalog(path))
     for key, value in (settings or {}).items():
         monkeypatch.setenv(key.upper(), value)
@@ -170,8 +172,17 @@ def _variant(monkeypatch, tmp_path, stages, *, settings=None):
 
 
 @pytest.fixture(autouse=True)
-def _clear_settings_cache():
+def _clear_caches():
+    """설정과 **선언 읽기**의 기억을 비운다.
+
+    선언은 읽은 결과를 기억한다(요청마다 디스크를 읽지 않기 위함). 테스트가 같은 임시 경로의
+    내용을 바꿔 쓰므로, 비우지 않으면 앞 테스트가 읽은 선언이 그대로 쓰인다.
+    """
+    from src.shared.config.variants import _load_cached
+
+    _load_cached.cache_clear()
     yield
+    _load_cached.cache_clear()
     get_settings.cache_clear()
 
 
@@ -217,10 +228,15 @@ def test_a_switch_can_turn_a_stage_off_but_not_on(monkeypatch, tmp_path, fake_db
 
 
 def test_an_unknown_implementation_is_refused_at_assembly(monkeypatch, tmp_path, fake_db):
-    """파서는 이름의 생김새만 보므로, 조립이 아는 이름인지는 조립이 봐야 한다."""
+    """파서는 이름의 생김새만 보므로, 조립이 아는 이름인지는 조립이 봐야 한다.
+
+    설정 오류로 바꿔 올린다 — 평범한 예외는 원인을 말하지 않는 500이 된다.
+    """
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
     deps = _variant(monkeypatch, tmp_path, {**_ALL_STAGES, "relevance": "아직-없는-분류기"})
 
-    with pytest.raises(VariantDeclarationError, match="모르는 구현"):
+    with pytest.raises(SearchVariantSetupError, match="모르는 구현"):
         deps.get_ai_search_service(fake_db)
 
 
@@ -228,9 +244,11 @@ def test_an_unknown_implementation_is_refused_at_assembly(monkeypatch, tmp_path,
 def test_a_required_stage_cannot_be_turned_off(monkeypatch, tmp_path, fake_db, stage):
     """끌 수 없는 단계를 끄면 요청을 받은 뒤에야 터지고, 그 실패는 설정 오류가 아니라 서버 결함처럼
     보인다 — 조립에서 먼저 거절한다."""
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
     deps = _variant(monkeypatch, tmp_path, {**_ALL_STAGES, stage: NONE_IMPLEMENTATION})
 
-    with pytest.raises(VariantDeclarationError, match="끌 수 없다"):
+    with pytest.raises(SearchVariantSetupError, match="끌 수 없다"):
         deps.get_ai_search_service(fake_db)
 
 
@@ -314,3 +332,179 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
         get_settings.cache_clear()
         # 조립이 끝까지 가면 그 변형은 쓸 수 있다. 끝까지 가지 못하면 그 이유가 그대로 드러난다.
         deps.get_ai_search_service(fake_db)
+
+
+# ---------------------------------------------------------------------------
+# 선언이 **구현을 고르는가** — 이 묶음이 재작업의 핵심이다
+#
+# 처음에는 조립이 이름을 보지 않고 `none`인지만 봤다. 그래서 이름을 바꾸고 등록해도 같은 구현이
+# 돌면서 모든 관문이 통과했다 — 선언이 말하는 것과 도는 것이 갈리고, 평가는 "두 변형 차이 없음"을
+# 말한다. 정상으로 보이면서 틀린 결론을 내놓는 상태다.
+# ---------------------------------------------------------------------------
+def test_the_factory_table_covers_every_declared_stage():
+    """표의 키가 선언이 아는 단계와 어긋나면 그 단계는 **아무 검사도 받지 않는다.**
+
+    `STAGE_NAMES`는 Port와 묶여 있어 Port를 더하면 고치게 되지만, 조립 표는 잊어도 아무것도
+    잡지 않았다 — 그러면 그 단계의 오타가 영구히 통과한다.
+    """
+    from src.api import deps
+
+    assert set(deps._STAGE_FACTORIES) == STAGE_NAMES
+
+
+def test_every_required_stage_is_in_the_factory_table():
+    from src.api import deps
+
+    assert deps._REQUIRED_STAGES <= set(deps._STAGE_FACTORIES)
+
+
+def test_every_switch_covers_a_real_stage():
+    """없는 단계를 가리키는 스위치는 아무것도 끄지 않는다."""
+    from src.api import deps
+
+    assert set(deps._STAGE_SWITCHES) <= set(deps._STAGE_FACTORIES)
+
+
+def test_the_declared_name_decides_which_implementation_is_built(monkeypatch, tmp_path, fake_db):
+    """**이름이 곧 분기다.** 등록된 두 번째 이름을 적으면 그것이 조립돼야 한다.
+
+    이 테스트가 없으면 "등록은 했는데 조립에 끼우지 않음"이 통과한다 — 실제로 그 상태였다.
+    """
+    from src.api import deps
+
+    class _Other:
+        """두 번째 구현이 있을 때를 흉내낸다."""
+
+    monkeypatch.setitem(deps._STAGE_FACTORIES["relevance"], "other", lambda parts: _Other())
+
+    deps_module = _variant(
+        monkeypatch, tmp_path, {**_ALL_STAGES, "relevance": "other"}, settings={}
+    )
+    service = deps_module.get_ai_search_service(fake_db)
+
+    assert isinstance(service.relevance, _Other)
+
+
+def test_two_variants_with_different_names_assemble_differently(monkeypatch, tmp_path, fake_db):
+    """이름만 다르고 **같은 객체 그래프**로 조립되면 평가가 "차이 없음"을 말한다."""
+    from src.api import deps
+
+    class _Other:
+        pass
+
+    monkeypatch.setitem(deps._STAGE_FACTORIES["relevance"], "other", lambda parts: _Other())
+    path = _write(
+        tmp_path,
+        variants={
+            "a": dict(_ALL_STAGES),
+            "b": {**_ALL_STAGES, "relevance": "other"},
+        },
+        default="a",
+    )
+    monkeypatch.setattr(deps, "load_catalog", lambda: load_catalog(path))
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+
+    shapes = []
+    for name in ("a", "b"):
+        monkeypatch.setenv("SEARCH_VARIANT", name)
+        get_settings.cache_clear()
+        shapes.append(type(deps.get_ai_search_service(fake_db).relevance).__name__)
+
+    assert shapes[0] != shapes[1]
+
+
+def test_the_committed_variants_are_distinguishable_under_the_same_settings(monkeypatch, fake_db):
+    """**커밋된 선언 자체**가 서로 구별되는지 본다.
+
+    두 변형이 같은 설정에서 같은 그래프로 조립되면, 비교의 바닥선으로 만든 변형이 기준선과
+    같아진다 — 실제로 스위치 기본값이 꺼짐이라 아무 설정도 하지 않은 상태가 그 상태였다.
+    """
+    from src.api import deps
+
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    # 선언이 벡터·재정렬을 쓰겠다고 한 변형이 실제로 그것을 받으려면 스위치가 켜져야 한다.
+    monkeypatch.setenv("AI_VECTOR_ENABLED", "true")
+    monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
+
+    shapes = set()
+    for name in load_catalog().variants:
+        monkeypatch.setenv("SEARCH_VARIANT", name)
+        get_settings.cache_clear()
+        service = deps.get_ai_search_service(fake_db)
+        shapes.add(
+            tuple(
+                type(part).__name__ if part is not None else None
+                for part in (service.embedding, service.vector, service.reranker, service.relevance)
+            )
+        )
+
+    assert len(shapes) == len(load_catalog().variants), (
+        "커밋된 변형들이 같은 설정에서 서로 다르게 조립되지 않는다 — 비교가 '차이 없음'을 말한다"
+    )
+
+
+def test_a_switch_cannot_turn_a_stage_on(monkeypatch, tmp_path, fake_db):
+    """스위치는 **끄는 것만** 한다 — 선언이 끈 단계를 스위치가 켤 수는 없다."""
+    deps_module = _variant(
+        monkeypatch,
+        tmp_path,
+        {**_ALL_STAGES, "reranker": NONE_IMPLEMENTATION},
+        settings={"ai_rerank_enabled": "true"},
+    )
+
+    assert deps_module.get_ai_search_service(fake_db).reranker is None
+
+
+def test_embedding_and_vector_must_agree(monkeypatch, tmp_path, fake_db):
+    """한쪽만 적힌 선언은 조용히 한쪽이 꺼진 채로 조립돼, 서로 다른 선언이 같은 조합이 된다."""
+    deps_module = _variant(
+        monkeypatch, tmp_path, {**_ALL_STAGES, "vector_retriever": NONE_IMPLEMENTATION}
+    )
+
+    with pytest.raises(Exception, match="짝이 맞지 않는다"):
+        deps_module.get_ai_search_service(fake_db)
+
+
+def test_a_declaration_problem_becomes_a_setup_error_not_a_server_fault(
+    monkeypatch, tmp_path, fake_db
+):
+    """평범한 예외로 두면 모든 검색 요청이 **원인을 말하지 않는 500**이 된다 — 설정 오류가
+    서버 결함처럼 보이고, 고치는 사람이 무엇을 고쳐야 하는지 알 수 없다."""
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
+    deps_module = _variant(monkeypatch, tmp_path, {**_ALL_STAGES, "relevance": "없는구현"})
+
+    with pytest.raises(SearchVariantSetupError) as caught:
+        deps_module.get_ai_search_service(fake_db)
+
+    assert caught.value.http_status == 503
+    assert "없는구현" in str(caught.value)
+
+
+def test_the_declaration_is_read_once_not_per_request(tmp_path, monkeypatch):
+    """조립은 요청 의존성이다 — 캐시가 없으면 **요청마다** 디스크를 읽고 파싱한다.
+
+    비용도 문제지만 더 나쁜 것은 실패 모드다: 운영 중 그 파일을 저장하는 순간(부분 쓰기, 파일
+    교체 중) 그때의 모든 요청이 실패한다.
+    """
+    import tomllib
+
+    from src.shared.config.variants import _load_cached
+
+    path = _write(tmp_path)
+    _load_cached.cache_clear()
+
+    parses = 0
+    original = tomllib.loads
+
+    def counting(text):
+        nonlocal parses
+        parses += 1
+        return original(text)
+
+    monkeypatch.setattr(tomllib, "loads", counting)
+    for _ in range(5):
+        load_catalog(path)
+
+    assert parses == 1

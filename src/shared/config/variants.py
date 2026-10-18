@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
@@ -101,13 +102,31 @@ class VariantCatalog:
         return self.variants[name]
 
 
+@lru_cache(maxsize=8)
+def _load_cached(source: Path) -> VariantCatalog:
+    """읽은 결과를 기억한다.
+
+    캐시가 없으면 **요청마다** 디스크를 읽고 파싱한다. 조립이 요청 의존성이기 때문이다. 비용도
+    문제지만 더 나쁜 것은 실패 모드다 — 운영 중 그 파일을 저장하는 순간(부분 쓰기, 파일 교체
+    중) 그때의 모든 요청이 실패한다.
+
+    대가: 파일을 고쳐도 다시 띄우기 전까지 반영되지 않는다. 그쪽이 낫다 — 평가 도중에 파일이
+    바뀌면 비교 중에 조합이 갈린다.
+    """
+    return _parse_source(source)
+
+
 def load_catalog(path: Path | None = None) -> VariantCatalog:
-    """선언 파일을 읽는다.
+    """선언 파일을 읽는다(결과는 기억된다).
 
     읽는 시점에 전부 검사한다 — 변형을 꺼내 쓰는 시점에 검사하면, 쓰지 않는 변형의 오타가
     남아 있다가 나중에 그 변형을 고른 사람에게서 처음 드러난다.
     """
-    source = path or DEFAULT_VARIANTS_PATH
+    return _load_cached(path or DEFAULT_VARIANTS_PATH)
+
+
+def _parse_source(source: Path) -> VariantCatalog:
+    """파일 하나를 읽어 값으로 바꾼다."""
     try:
         raw = tomllib.loads(source.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:

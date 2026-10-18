@@ -11,6 +11,20 @@ class AISearchUnavailableError(ServiceUnavailableError):
         super().__init__(detail)
 
 
+class SearchVariantSetupError(AISearchUnavailableError):
+    """검색 변형 선언을 쓸 수 없어 검색 경로를 조립할 수 없다.
+
+    이것은 **설정 오류이지 서버 결함이 아니다.** 그래서 중앙 핸들러를 타는 예외로 두어 503과
+    함께 **무엇을 고쳐야 하는지**를 돌려준다 — 처음에는 평범한 예외여서 모든 검색 요청이
+    원인을 말하지 않는 500이 됐고, 그 상태는 설정 오류를 서버 결함처럼 보이게 한다.
+
+    메시지에 선언 파일의 내용을 적는 것은 공격자에게 쓸모가 없고, 고치는 사람에게는 유일하게
+    필요한 정보다.
+    """
+
+    code = "SEARCH_VARIANT_SETUP"
+
+
 class AIProviderError(AISearchUnavailableError):
     code = "AI_PROVIDER_UNAVAILABLE"
 

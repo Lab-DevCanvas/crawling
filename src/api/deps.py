@@ -9,6 +9,8 @@ service → router. 새 도메인(예: job, policy)이 생기면 이 파일에 �
 # 아래 TYPE_CHECKING 블록은 운영 대시보드 / KPI 지표 provider(파일 맨 끝)의
 # 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
 # 블록을 건드리지 않기 위함, 이 파일 맨 끝 주석 참고).
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fastapi import Depends
@@ -30,6 +32,7 @@ from src.shared.config.variants import (
     VariantDeclarationError,
     load_catalog,
 )
+from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.generated.raw_source_enum import RawSource
 
 if TYPE_CHECKING:
@@ -131,19 +134,27 @@ def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmi
     return SearchAdmission(per_minute, per_day, concurrency)
 
 
-#: 조립이 아는 구현 이름 — 단계마다 쓸 수 있는 값.
+#: 단계마다 **어떤 구현 이름이 무엇을 만드는가**.
 #:
-#: 선언 파일에 적힌 이름을 여기에 비춰 본다. 모르는 이름을 조용히 넘기면 그 단계가 빠진 채로
-#: 조립되고, 평가는 **같은 조합을 두 번 돌리며 "차이 없음"을 말한다** — 정상으로 보이면서 틀린
-#: 결론을 내놓는 상태라서 조립 시점에 거절한다. 새 구현을 더할 때 이 표에 한 줄을 더한다.
-_KNOWN_IMPLEMENTATIONS: dict[str, frozenset[str]] = {
-    "query_interpreter": frozenset({"google"}),
-    "keyword_retriever": frozenset({"activity"}),
-    "embedding": frozenset({"google"}),
-    "vector_retriever": frozenset({"search_index"}),
-    "relevance": frozenset({"google"}),
-    "reranker": frozenset({"google"}),
-    "generator": frozenset({"google"}),
+#: 처음에는 "쓸 수 있는 이름"의 목록이었고, 조립은 그 이름을 보지 않고 `none`인지만 봤다. 그래서
+#: 이름을 `vertex`로 바꾸고 목록에 등록해도 **여전히 같은 구현이 돌면서 모든 관문이 통과했다** —
+#: 선언이 말하는 것과 실제로 도는 것이 갈리고, 평가는 "두 변형 차이 없음"을 말한다. 정상으로
+#: 보이면서 틀린 결론을 내놓는 상태다.
+#:
+#: 그래서 **목록이 아니라 만드는 함수의 표**로 둔다. 이름이 곧 분기이므로 "등록은 했는데 조립에
+#: 끼우지 않음"이 구조적으로 불가능해진다. 새 구현을 더할 때 한 줄을 더하고, 그 줄이 그대로
+#: 조립에 쓰인다.
+#:
+#: 표의 키가 선언이 아는 단계와 어긋나면 그 단계는 **아무 검사도 받지 않는 단계**가 된다 —
+#: 그 어긋남은 `tests/unit/test_search_variants.py`가 막는다.
+_STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
+    "query_interpreter": {"google": lambda parts: parts.google},
+    "keyword_retriever": {"activity": lambda parts: parts.keyword},
+    "embedding": {"google": lambda parts: parts.google},
+    "vector_retriever": {"search_index": lambda parts: parts.vector()},
+    "relevance": {"google": lambda parts: parts.google},
+    "reranker": {"google": lambda parts: parts.reranker()},
+    "generator": {"google": lambda parts: parts.google},
 }
 
 #: 끌 수 없는 단계 — 이것이 없으면 검색이 성립하지 않는다.
@@ -154,37 +165,90 @@ _REQUIRED_STAGES: frozenset[str] = frozenset(
     {"query_interpreter", "keyword_retriever", "generator"}
 )
 
+#: 단계를 **끄기만** 할 수 있는 기능 스위치 — 설정 이름과 그것이 덮는 단계.
+#:
+#: 방향이 한쪽이다. 선언이 구현을 적어 두었어도 스위치가 꺼져 있으면 꺼진 채로 돈다. 그래야
+#: "어느 쪽이 이겼는가"를 추측할 필요가 없고, 배포 환경변수로 기능을 끄는 수단이 남는다.
+_STAGE_SWITCHES: dict[str, str] = {
+    "vector_retriever": "ai_vector_enabled",
+    "reranker": "ai_rerank_enabled",
+}
+
 
 def _active_variant(requested: str) -> SearchVariant:
-    """지금 쓸 변형. 설정에 이름이 있으면 그것, 없으면 선언의 기본값."""
-    catalog = load_catalog()
-    variant = catalog.get(requested.strip() or catalog.default)
-    _reject_unusable(variant)
+    """지금 쓸 변형. 설정에 이름이 있으면 그것, 없으면 선언의 기본값.
+
+    선언을 읽을 수 없거나 조립할 수 없으면 **설정 오류로 바꿔 올린다**. 평범한 예외로 두면
+    원인을 말하지 않는 500이 되고, 그러면 고치는 사람이 무엇을 고쳐야 하는지 알 수 없다.
+    """
+    try:
+        catalog = load_catalog()
+        variant = catalog.get(requested.strip() or catalog.default)
+        _reject_unusable(variant)
+    except VariantDeclarationError as exc:
+        raise SearchVariantSetupError(f"검색 변형 선언을 쓸 수 없습니다: {exc}") from exc
     return variant
 
 
 def _reject_unusable(variant: SearchVariant) -> None:
     """선언이 조립할 수 없는 것을 말하고 있으면 그 자리에서 거절한다."""
-    for stage, allowed in _KNOWN_IMPLEMENTATIONS.items():
+    for stage, factories in _STAGE_FACTORIES.items():
         name = variant.implementation(stage)
-        if name != NONE_IMPLEMENTATION and name not in allowed:
+        if name != NONE_IMPLEMENTATION and name not in factories:
             raise VariantDeclarationError(
                 f"변형 '{variant.name}'의 단계 '{stage}'에 모르는 구현 '{name}'이 적혀 있다 — "
-                f"쓸 수 있는 것: {', '.join(sorted(allowed))}"
+                f"쓸 수 있는 것: {', '.join(sorted(factories))}"
             )
     for stage in sorted(_REQUIRED_STAGES):
         if not variant.uses(stage):
             raise VariantDeclarationError(
                 f"변형 '{variant.name}'은 단계 '{stage}'를 끌 수 없다 — 검색이 성립하지 않는다"
             )
+    # 임베딩과 벡터 검색은 **짝으로만 의미가 있다.** 한쪽만 적힌 선언은 조용히 한쪽이 꺼진 채로
+    # 조립되고, 그러면 서로 다른 선언이 **같은 조합으로 조립된다** — 평가가 "차이 없음"을 말하는
+    # 경로가 하나 더 생긴다. 모순은 읽는 시점에 거절한다.
+    if variant.uses("embedding") != variant.uses("vector_retriever"):
+        raise VariantDeclarationError(
+            f"변형 '{variant.name}'의 임베딩과 벡터 검색이 짝이 맞지 않는다 — "
+            f"둘은 함께 쓰거나 함께 '{NONE_IMPLEMENTATION}'으로 적을 것"
+        )
+
+
+@dataclass
+class _SearchParts:
+    """단계가 가져다 쓰는 조각들. 만드는 비용이 있는 것은 **불릴 때** 만든다."""
+
+    google: object
+    keyword: object
+    _vector: Callable[[], object]
+    _reranker: Callable[[], object]
+
+    def vector(self) -> object:
+        return self._vector()
+
+    def reranker(self) -> object:
+        return self._reranker()
+
+
+def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
+    """선언이 고른 구현을 단계마다 만든다 — 스위치는 끄는 것만 한다."""
+    built: dict[str, object | None] = {}
+    for stage, factories in _STAGE_FACTORIES.items():
+        switch = _STAGE_SWITCHES.get(stage)
+        vetoed = switch is not None and not getattr(settings, switch)
+        if not variant.uses(stage) or vetoed:
+            built[stage] = None
+            continue
+        built[stage] = factories[variant.implementation(stage)](parts)
+    return built
 
 
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     """선언이 고른 조합으로 검색을 조립한다.
 
-    **선언이 고르고, 기능 스위치는 끄는 것만 한다.** 선언에 구현이 적혀 있어도 스위치가 꺼져
-    있으면 꺼진 채로 돈다 — 방향이 한쪽이라 "어느 쪽이 이겼는가"가 모호해지지 않고, 배포
-    환경변수로 기능을 끄는 수단이 그대로 남는다.
+    **선언이 구현을 고르고, 기능 스위치는 끄는 것만 한다.** 선언에 적힌 이름이 그대로 분기이므로
+    "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
+    봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
     from src.infra.ai_google import GoogleAI
     from src.infra.ai_ranking import GoogleReranker
@@ -195,46 +259,44 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
 
     s = get_settings()
     variant = _active_variant(s.search_variant)
-    google = GoogleAI(
-        s.google_ai_studio_api_key,
-        s.ai_query_model,
-        s.ai_generation_model,
-        s.embedding_model,
-        s.embedding_dimension,
-        s.ai_provider_timeout_seconds,
-        base_url=s.google_generative_base_url,
-    )
-    retriever = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
-    vector = (
-        SearchIndexRepository(
+    parts = _SearchParts(
+        google=GoogleAI(
+            s.google_ai_studio_api_key,
+            s.ai_query_model,
+            s.ai_generation_model,
+            s.embedding_model,
+            s.embedding_dimension,
+            s.ai_provider_timeout_seconds,
+            base_url=s.google_generative_base_url,
+        ),
+        keyword=ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
+        _vector=lambda: SearchIndexRepository(
             s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
-        )
-        if variant.uses("vector_retriever") and s.ai_vector_enabled
-        else None
-    )
-    reranker = (
-        GoogleReranker(
+        ),
+        _reranker=lambda: GoogleReranker(
             s.google_cloud_project,
             s.rerank_model,
             s.ai_provider_timeout_seconds,
             base_url=s.google_ranking_base_url,
-        )
-        if variant.uses("reranker") and s.ai_rerank_enabled
-        else None
+        ),
     )
+    stages = _build_stages(variant, s, parts)
+
+    # 임베딩은 벡터 검색에만 쓰인다. 벡터가 없으면 함께 꺼지는데, **선언이 임베딩을 쓰겠다고
+    # 적었는데 조용히 꺼지는** 조합이 생긴다. 그 모순은 선언을 읽는 시점에 거절해야 할 일이므로
+    # 여기서는 그 결과만 적용하고, 거절은 `_reject_unusable`이 한다.
+    embedding = stages["embedding"] if stages["vector_retriever"] else None
     return AISearchService(
-        google,
-        retriever,
-        google,
+        stages["query_interpreter"],
+        stages["keyword_retriever"],
+        stages["generator"],
         get_ai_admission(),
         enabled=s.ai_search_enabled,
         timeout=s.ai_search_timeout_seconds,
-        # 임베딩은 벡터 검색에 쓰이므로 벡터가 없으면 함께 꺼진다 — 선언이 임베딩을 적어 두었더라도
-        # 쓸 자리가 없으면 공급자를 만들지 않는다.
-        embedding=google if vector and variant.uses("embedding") else None,
-        vector=vector,
-        reranker=reranker,
-        relevance=google if variant.uses("relevance") else None,
+        embedding=embedding,
+        vector=stages["vector_retriever"],
+        reranker=stages["reranker"],
+        relevance=stages["relevance"],
     )
 
 
