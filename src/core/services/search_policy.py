@@ -123,22 +123,33 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
 def relevance_pool(
     candidates: list[SearchCandidate], intent: SearchIntent, limit: int = 10
 ) -> list[SearchCandidate]:
-    """유형 제한 없는 관련도 추천에서 유형별 최상위 후보의 검사 기회를 보존한다."""
+    """유형 제한 없는 추천에서 제목의 핵심어 일치와 유형별 기회를 보존한다."""
     if limit <= 0:
         return []
     if intent.mode != "recommend" or intent.filters.category or intent.sort != "relevance":
         return candidates[:limit]
-    # 유형별 한 자리를 먼저 확보하고 나머지는 기존 순위로 채운다.
-    # 관련성 통과나 최종 카드 수를 보장하는 할당량은 아니다.
-    selected: set[int] = set()
-    categories: set[str] = set()
+
+    # 유형별 대표는 핵심 검색어의 제목 일치를 우선하고, 동점은 기존 순위를 보존한다.
+    # 부분 영단어(IT vs competition, It's)가 제목 일치로 오인되지 않게 경계를 검사한다.
+    def title_matches(candidate: SearchCandidate) -> int:
+        title = str(candidate.document.get("title") or "").casefold()
+        return sum(
+            bool(re.search(r"(?<![a-z0-9'])" + re.escape(k.casefold()) + r"(?![a-z0-9'])", title))
+            if re.fullmatch(r"[a-zA-Z0-9]+", k)
+            else k.casefold() in title
+            for k in intent.keywords
+            if k.strip()
+        )
+
+    representatives: dict[str, int] = {}
     for index, candidate in enumerate(candidates):
         category = candidate.document.get("category")
-        if category and category not in categories:
-            categories.add(category)
-            selected.add(index)
-            if len(selected) == limit:
-                break
+        if not category:
+            continue
+        previous = representatives.get(category)
+        if previous is None or title_matches(candidate) > title_matches(candidates[previous]):
+            representatives[category] = index
+    selected = set(list(representatives.values())[:limit])
     for index in range(len(candidates)):
         if len(selected) >= limit:
             break

@@ -1120,3 +1120,59 @@ def test_minority_category_reaches_judge_but_irrelevant_category_is_not_forced()
     result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("분석 관련 추천")))
     assert result.status == "ok"
     assert [c.detail_id for c in result.results] == ["12"]
+
+
+@pytest.mark.parametrize(
+    "keyword, generic, specific",
+    [
+        ("IT", "청년 정책 competition", "AI/IT 실무 프로젝트"),
+        ("IT", "It's Bolling Time", "IT개발 프로젝트"),
+        ("디자인", "청년 아이디어 공모전", "제품 디자인 공모전"),
+    ],
+)
+def test_relevance_pool_prefers_topic_title_within_category(keyword, generic, specific):
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(12)]
+    for c in items[:10]:
+        c.document.update(category="activity", title="교육")
+    items[10].document["title"] = generic
+    items[11].document["title"] = specific
+    pool = relevance_pool(items, SearchIntent(keyword, [keyword]))
+    assert items[11] in pool
+    assert items[10] not in pool
+
+
+def test_topic_representative_reaches_final_cards_and_stages_log_only_counts(caplog):
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    b = Backend()
+    b.intent = SearchIntent("IT 취업 공모전 정책", ["IT"])
+    b.candidates = [candidate(str(i)) for i in range(14)]
+    for i, c in enumerate(b.candidates):
+        c.document.update(title=f"IT 프로젝트 {i}", category="activity")
+        if i == 12:
+            c.document.update(title="청년 정책 공모전", category="contest")
+        if i == 13:
+            c.document.update(title="AI/IT 실무 공모전", category="contest")
+        c.source_version = document_version(c.document)
+
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            assert "13" in [c.detail_id for c in candidates]
+            assert "12" not in [c.detail_id for c in candidates]
+            return RelevanceSelection(
+                [
+                    RelevantCandidate(c.detail_id, [c.detail_id + ":e"], "관련", "데이터 분석")
+                    for c in candidates
+                ]
+            )
+
+    with caplog.at_level("INFO", logger="taco_infocroll.api"):
+        result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("민감한 질문")))
+    assert len(result.results) == 5
+    assert result.results[-1].detail_id == "13"
+    for stage in ("retrieved", "matched", "pool", "relevant", "final"):
+        assert f"stage={stage}" in caplog.text
+    assert "민감한 질문" not in caplog.text
+    assert "AI/IT 실무 공모전" not in caplog.text

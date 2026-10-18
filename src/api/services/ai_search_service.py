@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -158,6 +158,7 @@ class AISearchService:
             candidates = await self.keyword.reload(ids)
         else:
             candidates = await self._retrieve(intent, result)
+        self._log_categories(request_id, "retrieved", candidates)
         retrieved_count = len(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         fresh = {
@@ -178,6 +179,7 @@ class AISearchService:
         ]
         if not references and intent.profile.age is not None:
             candidates = [c for c in candidates if eligibility(c.document, profile) != "ineligible"]
+        self._log_categories(request_id, "matched", candidates)
         matched_count = len(candidates)
         duplicate_groups: dict[str, list[SearchCandidate]] = {}
         if not references:
@@ -185,6 +187,7 @@ class AISearchService:
         if self.relevance and candidates and not references:
             try:
                 pool = relevance_pool(candidates, intent)
+                self._log_categories(request_id, "pool", pool)
                 selected = await self.relevance.select_relevant(command, intent, pool)
                 candidates = relevant_candidates(selected, pool, command.message)
             except AIProviderError as exc:
@@ -203,6 +206,7 @@ class AISearchService:
             matched_count,
             len(candidates),
         )
+        self._log_categories(request_id, "relevant", candidates)
         if self.reranker and candidates and not references:
             try:
                 ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
@@ -229,7 +233,12 @@ class AISearchService:
                 ),
                 reverse=True,
             )
-        candidates = candidates[: command.limit]
+        candidates = (
+            candidates[: command.limit]
+            if references
+            else relevance_pool(candidates, intent, command.limit)
+        )
+        self._log_categories(request_id, "final", candidates)
         if not candidates:
             result.status = "degraded" if result.warnings else "no_results"
             result.answer = (
@@ -324,6 +333,15 @@ class AISearchService:
         if result.warnings:
             result.status = "degraded"
         return result
+
+    @staticmethod
+    def _log_categories(request_id: str, stage: str, candidates: list[SearchCandidate]) -> None:
+        logger.info(
+            "ai_search_categories request_id=%s stage=%s counts=%s",
+            request_id,
+            stage,
+            dict(Counter(c.document.get("category") or "unknown" for c in candidates)),
+        )
 
     async def _retrieve(self, intent, result: SearchResult) -> list[SearchCandidate]:
         async def vector_search():
