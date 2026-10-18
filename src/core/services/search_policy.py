@@ -120,6 +120,32 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
     return intent
 
 
+def relevance_pool(
+    candidates: list[SearchCandidate], intent: SearchIntent, limit: int = 10
+) -> list[SearchCandidate]:
+    """유형 제한 없는 관련도 추천에서 유형별 최상위 후보의 검사 기회를 보존한다."""
+    if limit <= 0:
+        return []
+    if intent.mode != "recommend" or intent.filters.category or intent.sort != "relevance":
+        return candidates[:limit]
+    # 유형별 한 자리를 먼저 확보하고 나머지는 기존 순위로 채운다.
+    # 관련성 통과나 최종 카드 수를 보장하는 할당량은 아니다.
+    selected: set[int] = set()
+    categories: set[str] = set()
+    for index, candidate in enumerate(candidates):
+        category = candidate.document.get("category")
+        if category and category not in categories:
+            categories.add(category)
+            selected.add(index)
+            if len(selected) == limit:
+                break
+    for index in range(len(candidates)):
+        if len(selected) >= limit:
+            break
+        selected.add(index)
+    return [candidates[index] for index in sorted(selected)]
+
+
 def merged_profile(command: SearchCommand, intent: SearchIntent) -> SearchProfile:
     values = asdict(command.profile or SearchProfile())
     values.update({k: v for k, v in asdict(intent.profile).items() if v is not None})

@@ -1062,3 +1062,61 @@ def test_invalid_quote_does_not_discard_other_verified_candidates():
         ]
     )
     assert relevant_candidates(selection, [first, second], "데이터 분석") == [second]
+
+
+def test_relevance_pool_preserves_minority_categories_without_changing_rank():
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(14)]
+    for c in items[:12]:
+        c.document["category"] = "job"
+    items[12].document["category"] = "contest"
+    items[13].document["category"] = "government-policy"
+    intent = SearchIntent("여러 유형 추천")
+    pool = relevance_pool(items, intent)
+    assert [c.detail_id for c in pool] == [str(i) for i in range(8)] + ["12", "13"]
+    assert relevance_pool(items, intent, 0) == []
+    assert relevance_pool([], intent) == []
+    assert relevance_pool(items[:3], intent) == items[:3]
+    items[0].document.pop("category")
+    assert len(relevance_pool(items, intent)) == 10
+    assert relevance_pool(items, intent, 1) == [items[1]]
+
+
+@pytest.mark.parametrize("change", ["category", "deadline", "benefit", "compare", "plan"])
+def test_relevance_pool_preserves_explicit_constraints(change):
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(12)]
+    items[-1].document["category"] = "job"
+    intent = SearchIntent("검색")
+    if change == "category":
+        intent.filters.category = "contest"
+    elif change in {"deadline", "benefit"}:
+        intent.sort = change
+    else:
+        intent.mode = change
+    assert relevance_pool(items, intent) == items[:10]
+
+
+def test_minority_category_reaches_judge_but_irrelevant_category_is_not_forced():
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    b = Backend()
+    b.candidates = [candidate(str(i)) for i in range(14)]
+    for i, c in enumerate(b.candidates):
+        c.document["title"] = f"서로 다른 모집 {i}"
+        c.document["category"] = "job" if i < 12 else "contest"
+        c.source_version = document_version(c.document)
+
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            assert len(candidates) == 10
+            assert "12" in [c.detail_id for c in candidates]
+            return RelevanceSelection(
+                [RelevantCandidate("12", ["12:e"], "분석 경험", "데이터 분석")]
+            )
+
+    result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("분석 관련 추천")))
+    assert result.status == "ok"
+    assert [c.detail_id for c in result.results] == ["12"]

@@ -25,6 +25,7 @@ from src.core.services.search_policy import (
     followup_intent,
     fuse,
     merged_profile,
+    relevance_pool,
     relevant_candidates,
     resolve_intent,
     schedule_plan_dates,
@@ -183,7 +184,7 @@ class AISearchService:
             candidates, duplicate_groups = group_search_duplicates(candidates)
         if self.relevance and candidates and not references:
             try:
-                pool = candidates[:10]
+                pool = relevance_pool(candidates, intent)
                 selected = await self.relevance.select_relevant(command, intent, pool)
                 candidates = relevant_candidates(selected, pool, command.message)
             except AIProviderError as exc:
