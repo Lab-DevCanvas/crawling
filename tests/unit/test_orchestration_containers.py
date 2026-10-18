@@ -279,3 +279,88 @@ def test_records_summarize_without_the_caller_converting():
     )
 
     assert summary["failed_sources"] == ["beta"]
+
+
+# ---------------------------------------------------------------------------
+# 회차 판정 — 실패가 반드시 드러나야 한다
+#
+# 이 판정이 없으면 소스가 전부 실패해도, 한 건도 수집하지 못해도 화면이 초록이다. 실제로 그
+# 상태였고 열세 소스가 전부 실패해도 신호가 없었다.
+# ---------------------------------------------------------------------------
+def test_a_clean_run_has_no_failure_reason():
+    from scripts.orchestration.containers import failure_reason
+
+    summary = summarize([SourceOutcome("alpha", 0), SourceOutcome("beta", 0)])
+
+    assert failure_reason(summary) is None
+
+
+def test_a_run_with_no_sources_is_a_failure():
+    """소스 목록을 얻지 못한 날에도 초록이면, 그날 수집이 통째로 비어도 아무 소리가 나지 않는다."""
+    from scripts.orchestration.containers import failure_reason
+
+    assert "수집한 소스가 없다" in (failure_reason(summarize([])) or "")
+
+
+@pytest.mark.parametrize("summary", [{}, {"total": 0}, {"total": "3"}, {"total": None}])
+def test_a_malformed_summary_is_a_failure(summary):
+    """모양이 어긋난 요약을 성공으로 읽으면 빈 회차가 완료로 남는다."""
+    from scripts.orchestration.containers import failure_reason
+
+    assert failure_reason(summary) is not None
+
+
+def test_a_failed_source_makes_the_run_fail_and_is_named():
+    """이름이 빠지면 다시 돌릴 대상을 사람이 찾아야 한다."""
+    from scripts.orchestration.containers import failure_reason
+
+    reason = failure_reason(summarize([SourceOutcome("alpha", 0), SourceOutcome("beta", 1)]))
+
+    assert reason is not None and "beta" in reason
+
+
+# ---------------------------------------------------------------------------
+# 실패 사유가 밖으로 나가는가
+# ---------------------------------------------------------------------------
+def test_a_failing_source_reports_its_reason(capsys):
+    """사유를 담아 두기만 하면 "실패했다"만 남고 왜 실패했는지가 사라진다."""
+    runner = _runner(CommandResult(1, "", "대상 사이트가 응답하지 않았다"))
+
+    collect_source(SPEC, "alpha", runner=runner)
+
+    assert "대상 사이트가 응답하지 않았다" in capsys.readouterr().err
+
+
+def test_a_successful_source_stays_quiet(capsys):
+    collect_source(SPEC, "alpha", runner=_runner(CommandResult(0, "완료", "")))
+
+    assert capsys.readouterr().err == ""
+
+
+def test_a_failing_record_is_reported_but_does_not_raise(capsys):
+    """예외로 올리면 이미 끝난 수집이 실패로 기록된다. 조용히 넘기면 저장소가 죽어도 모른다."""
+    from scripts.orchestration.containers import record_summary
+
+    result = record_summary(
+        SPEC, {"total": 1}, runner=_runner(CommandResult(1, "", "저장소에 닿지 못했다"))
+    )
+
+    assert result.exit_code == 1
+    assert "저장소에 닿지 못했다" in capsys.readouterr().err
+
+
+def test_the_record_command_targets_the_record_entrypoint():
+    from scripts.orchestration.containers import RECORD_ENTRYPOINT, record_summary
+
+    calls: list[list[str]] = []
+    record_summary(SPEC, {"total": 1}, runner=_runner(CommandResult(0, "", ""), calls))
+
+    assert RECORD_ENTRYPOINT in calls[0]
+    assert RECORD_ENTRYPOINT == "scripts/record_pipeline_run.py"
+
+
+def test_the_collector_entrypoint_is_the_real_path():
+    """상수를 가져다 비교하는 테스트는 값이 바뀌어도 함께 바뀌어 통과한다 — 실제 값을 고정한다.
+    틀리면 컨테이너가 수집기 대신 다른 스크립트를 실행한다."""
+    assert COLLECTOR_ENTRYPOINT == ("python", "scripts/run_collectors.py")
+    assert LIST_FLAG == "--list"

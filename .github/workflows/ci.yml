@@ -84,6 +84,11 @@ jobs:
       - name: 프로필 최소수집 검사 (받지 않기로 한 값이 어느 계층에도 자리를 얻지 않는지)
         run: python scripts/check_profile_minimization.py
 
+      # 전환은 cron을 지우고 DAG를 켜는 두 동작이고, 한쪽을 잊어도 아무것도 실패하지 않는다 —
+      # 수집이 조용히 두 번 돌 뿐이다. 저장소에 둘 다 있는 것은 정상이고, 둘 다 켜지는 것을 막는다.
+      - name: 수집 예약 중복 검사 (cron과 DAG가 동시에 켜지지 않는지)
+        run: python scripts/check_duplicate_schedule.py
+
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 

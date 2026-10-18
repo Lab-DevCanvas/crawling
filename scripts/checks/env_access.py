@@ -37,7 +37,7 @@ OS_ENV_ATTRS: frozenset[str] = frozenset({"environ", "getenv", "putenv", "unsete
 # `migrations`를 넣는 이유: 그 폴더의 실행 환경 파일은 접속 문자열을 다루는 **가장 전형적인
 # 자리**이고, 그 파일 자신이 "이 저장소는 환경변수를 Settings 밖에서 읽는 것을 검사기로 막는다"고
 # 적는다 — 정작 그 검사를 받지 않고 있었다.
-DEFAULT_ROOTS: tuple[str, ...] = ("src", "scripts", "tests", "migrations")
+DEFAULT_ROOTS: tuple[str, ...] = ("src", "scripts", "tests", "migrations", "dags")
 
 PY_SUFFIXES: frozenset[str] = frozenset({".py"})
 
@@ -45,6 +45,7 @@ PY_SUFFIXES: frozenset[str] = frozenset({".py"})
 EXEMPT: frozenset[str] = frozenset(
     {
         "src/shared/config/settings.py",
+        "dags/_config.py",
         "scripts/checks/env_access.py",
         "scripts/check_env_access.py",
         "tests/unit/test_env_access.py",

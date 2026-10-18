@@ -35,11 +35,13 @@ FORBIDDEN_IMPORT_ROOTS = ("src", "pymongo", "sqlalchemy", "psycopg", "bs4", "htt
 #:
 #: 정확한 숫자에 의미가 있는 것은 아니다 — **늘어나는 것을 눈에 띄게 하는 것**이 목적이다.
 #: 넘겼다면 로직이 새고 있을 가능성이 높으니, 상한을 올리기 전에 옮길 곳이 없는지 먼저 본다.
-MAX_STATEMENTS = 60
+MAX_STATEMENTS = 45
 
 
 def _dag_files():
-    files = sorted(DAGS_DIR.glob("*.py"))
+    # **재귀로** 본다. 오케스트레이터는 이 폴더를 재귀로 읽으므로 하위 디렉터리의 파일도
+    # 실제로 올라간다 — 비재귀로 두면 하위 폴더에 로직을 숨길 수 있다(실제로 뚫렸다).
+    files = sorted(DAGS_DIR.rglob("*.py"))
     assert files, "DAG 파일이 하나도 없다 — 이 확인이 아무것도 보지 않고 통과하고 있다"
     return files
 
@@ -62,6 +64,25 @@ def test_a_dag_file_imports_no_repository_code(path):
 
     offending = sorted(imported & set(FORBIDDEN_IMPORT_ROOTS))
     assert not offending, f"{path.name}이 직접 불러오면 안 되는 것을 불러온다: {offending}"
+
+
+@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+def test_a_dag_file_does_not_import_dynamically(path):
+    """글자로 보는 검사는 **정적 import만** 본다. 그래서 모듈 이름을 글자로 조립해 불러오면
+    비켜 갈 수 있고, 함수 본문이라 파싱 시점에도 실행되지 않아 파싱 관문도 잡지 못한다 —
+    **첫 실제 실행에서만** 터진다. 실제로 그 방법으로 저장소 코드를 끌어올 수 있었다.
+
+    배선에는 동적 적재가 필요하지 않으므로 아예 금지한다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+    offending = [
+        node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+    ]
+    for name in ("import_module", "__import__", "exec", "eval", "load_module"):
+        assert name not in offending, f"{path.name}이 {name}으로 동적 적재를 한다"
 
 
 @pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)

@@ -23,7 +23,9 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -41,6 +43,9 @@ COLLECTOR_ENTRYPOINT: Final = ("python", "scripts/run_collectors.py")
 #: 소스 목록을 달라는 인자. 이 호출은 저장소에 연결하지 않는다.
 LIST_FLAG: Final = "--list"
 
+#: 이력을 남기는 진입점.
+RECORD_ENTRYPOINT: Final = "scripts/record_pipeline_run.py"
+
 
 @dataclass(frozen=True)
 class ContainerSpec:
@@ -53,10 +58,16 @@ class ContainerSpec:
 
 @dataclass(frozen=True)
 class CommandResult:
-    """실행 결과 — 종료 코드와 표준 출력."""
+    """실행 결과 — 종료 코드와 양쪽 출력.
+
+    `stderr`를 담는 이유: 수집 스크립트는 실패 사유를 표준 오류로 쓴다. 캡처하고 담지 않으면
+    **실패했다는 사실만 남고 왜 실패했는지가 사라진다** — 지금 쓰는 cron은 두 출력을 모두 로그에
+    흘려보내 사람이 읽을 수 있었다.
+    """
 
     exit_code: int
     stdout: str
+    stderr: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,7 +139,11 @@ def run_subprocess(command: Sequence[str]) -> CommandResult:
         errors="replace",
         check=False,
     )
-    return CommandResult(exit_code=completed.returncode, stdout=completed.stdout or "")
+    return CommandResult(
+        exit_code=completed.returncode,
+        stdout=completed.stdout or "",
+        stderr=completed.stderr or "",
+    )
 
 
 def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
@@ -161,7 +176,12 @@ def collect_source(
     수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
     """
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
-    return SourceOutcome(source=source, exit_code=result.exit_code)
+    outcome = SourceOutcome(source=source, exit_code=result.exit_code)
+    if not outcome.ok:
+        # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
+        # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
+        _report(f"[collect] {source} 실패 — 종료 코드 {outcome.exit_code}", result)
+    return outcome
 
 
 def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
@@ -198,3 +218,53 @@ def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
 def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, object]:
     """기록된 결과들을 요약으로 바꾼다 — 배선이 직접 변환하지 않게 하는 자리."""
     return summarize([outcome_from_record(record) for record in records])
+
+
+def _report(headline: str, result: CommandResult) -> None:
+    """실패 사유를 표준 오류로 내보낸다.
+
+    담아 두기만 하고 내보내지 않으면 "실패했다"만 남고 **왜 실패했는지가 사라진다** — 지금 쓰는
+    cron은 두 출력을 모두 로그로 흘려보내 사람이 읽을 수 있었다.
+    """
+    tail = result.stderr.strip() or result.stdout.strip()
+    print(headline, file=sys.stderr)
+    if tail:
+        print(tail, file=sys.stderr)
+
+
+def record_summary(
+    spec: ContainerSpec, summary: dict[str, object], *, runner: Runner = run_subprocess
+) -> CommandResult:
+    """요약을 이력에 남기는 일을 컨테이너 안에서 실행한다.
+
+    기록 실패로 **수집 결과를 버리지는 않지만, 조용히 넘기지도 않는다.** 예외를 올리면 이미 끝난
+    수집이 실패로 기록되고, 아무 말도 하지 않으면 저장소가 죽어 있어도 아무도 모른다.
+    """
+    result = runner(
+        build_command(
+            spec,
+            "python",
+            RECORD_ENTRYPOINT,
+            json.dumps(summary, ensure_ascii=False),
+        )
+    )
+    if result.exit_code != 0:
+        _report(f"[record] 이력을 남기지 못했다 — 종료 코드 {result.exit_code}", result)
+    return result
+
+
+def failure_reason(summary: dict[str, object]) -> str | None:
+    """이 회차가 실패인 이유. 성공이면 `None`.
+
+    판정을 여기 두는 이유: 배선이 판단하면 그 판단은 타입 검사도 커버리지도 받지 못한다.
+
+    소스를 한 건도 돌리지 못한 회차를 **성공으로 보지 않는다** — 그렇게 두면 소스 목록을 얻지
+    못했거나 이미지가 깨진 날에도 화면이 초록이다. 실제로 그 상태였다.
+    """
+    total = summary.get("total")
+    if not isinstance(total, int) or total <= 0:
+        return "수집한 소스가 없다 — 소스 목록을 얻지 못했거나 이미지·환경파일이 잘못됐다"
+    failed = summary.get("failed_sources")
+    if isinstance(failed, list) and failed:
+        return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
+    return None
