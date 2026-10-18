@@ -1,0 +1,165 @@
+{
+  "executed_at": "2026-10-18T16:22:27.707115+09:00",
+  "backend_revision": "dc58240a9e8b52693c2956b0f5a3b056e7cce750",
+  "cases": [
+    {
+      "id": "I01",
+      "request": {
+        "message": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 17.83,
+      "status": "ok",
+      "request_id": "5a3d0dd0-89a8-4383-b948-2c14e0075af7",
+      "answer": "IT국비지원부트캠프에서 제공하는 이 프로그램은 고졸자도 IT 분야 취업을 준비할 수 있도록 돕는 교육 과정입니다.\n주식회사 레디앤스타트에서 진행하는 이 프로그램은 문과생도 IT 대기업에 합격할 수 있도록 전략/사업개발 직무 가이드를 제공합니다.\nIT국비지원부트캠프에서 제공하는 이 프로그램은 20대, 30대의 IT 취업 고민을 정부 교육을 통해 해결하고 IT 직업을 가질 수 있도록 돕습니다.",
+      "warnings": [],
+      "cards": [
+        {
+          "detail_id": "6aa1c40de1c0ec5ee7f4bced",
+          "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?",
+          "recommendation_reason": "IT 취업을 희망하는 고졸자를 위한 교육 프로그램으로, 프론트엔드, 백엔드 개발 등 다양한 IT 분야를 다룹니다.",
+          "citation_ids": [
+            "6aa1c40de1c0ec5ee7f4bced:fields",
+            "6aa1c40de1c0ec5ee7f4bced:source"
+          ]
+        },
+        {
+          "detail_id": "6abf73928a5b60b8c4d3f9f6",
+          "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!",
+          "recommendation_reason": "IT 대기업 취업을 목표로 하는 문과생에게 전략/사업개발 직무에 대한 가이드를 제공하여 취업 준비에 도움을 줍니다.",
+          "citation_ids": [
+            "6abf73928a5b60b8c4d3f9f6:fields",
+            "6abf73928a5b60b8c4d3f9f6:source"
+          ]
+        },
+        {
+          "detail_id": "6abcd06e8a5b60b8c4ccde01",
+          "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기",
+          "recommendation_reason": "20대, 30대 구직자들이 정부 교육을 통해 IT 직업을 가질 수 있도록 지원하는 부트캠프입니다.",
+          "citation_ids": [
+            "6abcd06e8a5b60b8c4ccde01:fields",
+            "6abcd06e8a5b60b8c4ccde01:source"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I02",
+      "request": {
+        "message": "IT 개발 경험을 쌓을 수 있는 공모전을 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 13.35,
+      "status": "ok",
+      "request_id": "56044946-9c42-44b9-ad60-988aa0bfd165",
+      "answer": "한국프로세스혁신협회에서 주최하는 AI/IT 실무 프로젝트 공모전은 대학생, 직장인, 일반인을 대상으로 하며, 인턴/정규직 채용 및 상장 수여의 혜택이 있습니다.\n수영구청에서 주최하는 2026 수영 전국 대학생 로컬 콘텐츠 개발 경진대회는 전국 대학생 3~4인 이상 팀을 대상으로 하며, IT·스마트 기술을 활용한 스마트도시 수영 분야에 참여할 수 있습니다.\n농림축산식품부와 aT 한국농수산식품유통공사에서 주최하는 2026 KAMIS 활용사례 공모전은 KAMIS를 이용해 본 누구나 개인 또는 3인 이내 팀으로 참여할 수 있으며, Open API 활용 서비스·프로그램 개발 등의 주제로 진행됩니다.\n넷마블 MNB에서 주최하는 쿵야 IP를 활용한 로블록스(Roblox) 게임 콘텐츠 제작 공모전은 초·중·고등학교 및 대학(원) 재학생 또는 휴학생을 대상으로 하며, 쿵야 IP 에셋을 이용해 로블록스 내 체험 콘텐츠를 기획/개발하는 내용입니다.",
+      "warnings": [],
+      "cards": [
+        {
+          "detail_id": "6ab340e4e1c0ec5ee728208a",
+          "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)",
+          "recommendation_reason": "이 공모전은 AI/IT 실무 프로젝트를 다루므로 IT 개발 경험을 쌓는 데 직접적으로 관련됩니다.",
+          "citation_ids": [
+            "6ab340e4e1c0ec5ee728208a:fields",
+            "6ab340e4e1c0ec5ee728208a:source"
+          ]
+        },
+        {
+          "detail_id": "6acca236827b29db3a86301e",
+          "title": "2026 수영 전국 대학생 로컬 콘텐츠 개발 경진대회",
+          "recommendation_reason": "이 경진대회는 IT·스마트 기술을 활용한 스마트도시 분야를 포함하고 있어 IT 개발 경험을 쌓을 수 있는 기회를 제공합니다.",
+          "citation_ids": [
+            "6acca236827b29db3a86301e:fields",
+            "6acca236827b29db3a86301e:source"
+          ]
+        },
+        {
+          "detail_id": "6aa4c088e1c0ec5ee7fc63d7",
+          "title": "[aT KAMIS] 2026 KAMIS 활용사례 공모전 안내",
+          "recommendation_reason": "이 공모전은 Open API 활용 서비스 및 프로그램 개발을 주제로 하여 IT 개발 경험을 쌓는 데 적합합니다.",
+          "citation_ids": [
+            "6aa4c088e1c0ec5ee7fc63d7:fields",
+            "6aa4c088e1c0ec5ee7fc63d7:source"
+          ]
+        },
+        {
+          "detail_id": "6aa36f0be1c0ec5ee7f8c763",
+          "title": "쿵야 IP를 활용한 로블록스(Roblox) 게임 콘텐츠 제작 공모전",
+          "recommendation_reason": "이 공모전은 로블록스 게임 콘텐츠 제작을 통해 IT 개발 경험, 특히 게임 개발 분야의 경험을 쌓을 수 있는 기회를 제공합니다.",
+          "citation_ids": [
+            "6aa36f0be1c0ec5ee7f8c763:fields",
+            "6aa36f0be1c0ec5ee7f8c763:source"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I03",
+      "request": {
+        "message": "백엔드 개발자 채용 공고를 찾아줘",
+        "history": [],
+        "previous_result_ids": [],
+        "limit": 5
+      },
+      "http_status": 200,
+      "seconds": 10.22,
+      "status": "ok",
+      "request_id": "0640fd92-70af-4ab3-8cc9-04ec52d52b42",
+      "answer": "(주)드림어스컴퍼니에서 신입 백엔드 개발자를 채용 중이며, 서울 강남구에서 근무하게 됩니다.\n이지케어텍㈜에서 2026년 하반기 대졸 신입 개발자(채용연계형 인턴십)를 채용하며, 백엔드 개발 직무가 포함되어 있습니다.\n㈜KT DS에서 2026년 신입사원 공개채용을 진행하며, 백엔드 개발자 직무를 모집하고 있습니다.\n슈어소프트테크㈜에서 2026년 하반기 신입/경력 채용을 진행하며, 백엔드 개발자 직무가 포함되어 있습니다.\n교원그룹에서 10월 수시채용을 진행하며, 백엔드 개발자 직무를 모집하고 있습니다.",
+      "warnings": [],
+      "cards": [
+        {
+          "detail_id": "6ab341e1e1c0ec5ee72820c5",
+          "title": "콘텐츠 플랫폼 백엔드 개발(신입)",
+          "recommendation_reason": "신입 백엔드 개발자 채용 공고로, 귀하의 조건과 일치합니다.",
+          "citation_ids": [
+            "6ab341e1e1c0ec5ee72820c5:fields",
+            "6ab341e1e1c0ec5ee72820c5:source"
+          ]
+        },
+        {
+          "detail_id": "6acc50cd827b29db3a862986",
+          "title": "2026년 하반기 이지케어텍 대졸 신입 개발자 채용 (채용연계형 인턴십)",
+          "recommendation_reason": "백엔드 개발 직무가 포함된 신입 채용연계형 인턴십 공고입니다.",
+          "citation_ids": [
+            "6acc50cd827b29db3a862986:fields",
+            "6acc50cd827b29db3a862986:source"
+          ]
+        },
+        {
+          "detail_id": "6ac75f63827b29db3a782654",
+          "title": "[kt ds] 2026년 신입사원 공개채용",
+          "recommendation_reason": "백엔드 개발자 직무를 모집하는 신입사원 공개채용 공고입니다.",
+          "citation_ids": [
+            "6ac75f63827b29db3a782654:fields",
+            "6ac75f63827b29db3a782654:source"
+          ]
+        },
+        {
+          "detail_id": "6ab0f362e1c0ec5ee71dbd12",
+          "title": "[슈어소프트테크] 2026년 하반기 신입/경력 채용",
+          "recommendation_reason": "백엔드 개발자 직무가 포함된 신입/경력 채용 공고입니다.",
+          "citation_ids": [
+            "6ab0f362e1c0ec5ee71dbd12:fields",
+            "6ab0f362e1c0ec5ee71dbd12:source"
+          ]
+        },
+        {
+          "detail_id": "6ad1eabe827b29db3a947879",
+          "title": "[교원그룹] 10월 수시채용",
+          "recommendation_reason": "백엔드 개발자 직무를 모집하는 신입/경력 수시채용 공고입니다.",
+          "citation_ids": [
+            "6ad1eabe827b29db3a947879:fields",
+            "6ad1eabe827b29db3a947879:source"
+          ]
+        }
+      ]
+    }
+  ]
+}
