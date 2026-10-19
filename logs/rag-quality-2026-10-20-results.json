@@ -1,0 +1,82 @@
+{
+  "date": "2026-10-20T06:51:20.504774+09:00",
+  "backend_revision": "34828b3e8104d550455bdece1bc8195921404c11",
+  "cases": [
+    {
+      "question": "아이엠뱅크 IT 프로젝트 참여자 모집 공고를 찾아줘",
+      "http_status": 200,
+      "seconds": 14.81,
+      "status": "degraded",
+      "request_id": "a43d927d-f0ad-4e4c-9ea1-702565f417ed",
+      "warnings": [
+        "의미 검색 실패로 키워드 검색을 사용합니다."
+      ],
+      "cards": [
+        {
+          "detail_id": "6ad0979a827b29db3a90e515",
+          "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)",
+          "organization": "고용노동부",
+          "duplicate_sources": [
+            {
+              "detail_id": "6ad1e92a827b29db3a947865",
+              "source": "allforyoung",
+              "source_url": "https://www.allforyoung.com/posts/89027"
+            }
+          ],
+          "recommendation_reason": "이 공고는 아이엠뱅크의 IT 프로젝트 참여자를 모집하며, AI, 빅데이터, 디지털 금융 혁신 분야의 실무 경험을 제공합니다."
+        }
+      ]
+    },
+    {
+      "question": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+      "http_status": 200,
+      "seconds": 12.62,
+      "status": "ok",
+      "request_id": "f84df64c-c3f1-4ff7-ab9d-22342ed3acbe",
+      "warnings": [],
+      "cards": [
+        {
+          "detail_id": "6ad5ddb4827b29db3a9f25a4",
+          "title": "[전액무료/취업지원] IT 면접·취업하면 최대 20만원 지원! CDP 취업매칭 참여자 모집",
+          "organization": "과학기술정보통신부 ·  대한상공회의소 충남인력개발원",
+          "duplicate_sources": [],
+          "recommendation_reason": "IT 분야 취업 지원과 면접/취업 시 금전적 지원을 제공하여 취업 준비에 실질적인 도움을 받을 수 있습니다."
+        },
+        {
+          "detail_id": "6ad0979a827b29db3a90e515",
+          "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)",
+          "organization": "고용노동부",
+          "duplicate_sources": [
+            {
+              "detail_id": "6ad1e92a827b29db3a947865",
+              "source": "allforyoung",
+              "source_url": "https://www.allforyoung.com/posts/89027"
+            }
+          ],
+          "recommendation_reason": "실무 프로젝트 경험을 통해 포트폴리오를 강화하고 취업 역량을 향상시킬 수 있으며, 금전적 혜택도 받을 수 있습니다."
+        },
+        {
+          "detail_id": "6aa1c40de1c0ec5ee7f4bced",
+          "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?",
+          "organization": "IT국비지원부트캠프",
+          "duplicate_sources": [],
+          "recommendation_reason": "IT 취업 준비 방법에 대한 정보를 제공하여, 특히 고졸 학력자에게 유용한 가이드라인을 제시할 수 있습니다."
+        },
+        {
+          "detail_id": "6acda24e827b29db3a89b42f",
+          "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입",
+          "organization": "에스씨지솔루션즈(주)",
+          "duplicate_sources": [],
+          "recommendation_reason": "IT 분야의 재무관리 직무 신입 채용으로, IT 관련 직무를 희망하는 신입 구직자에게 적합한 기회입니다."
+        },
+        {
+          "detail_id": "6ab340e4e1c0ec5ee728208a",
+          "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)",
+          "organization": "한국프로세스혁신협회",
+          "duplicate_sources": [],
+          "recommendation_reason": "AI/IT 실무 프로젝트 경험을 통해 포트폴리오를 구축하고, 인턴/정규직 채용 기회와 상장 수여 혜택을 얻을 수 있습니다."
+        }
+      ]
+    }
+  ]
+}
