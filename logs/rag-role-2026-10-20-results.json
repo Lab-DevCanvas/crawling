@@ -1,0 +1,87 @@
+{
+  "model": "gemini-2.5-flash",
+  "kind": "synthetic candidate relevance evaluation, not retrieval",
+  "candidates": {
+    "finance": "[SCG솔루션즈] IT 재무관리 / 자금 신입. 에스씨지솔루션즈(주), 서울 송파구, 신입 채용.",
+    "developer": "금융 회계 소프트웨어 백엔드 개발자 채용. 회계 시스템 API 개발, Python과 SQL 사용.",
+    "contest": "AI/IT 프로젝트 공모전. 직접 소프트웨어를 개발하고 데이터 분석 결과와 구현 코드를 제출하는 공모전.",
+    "unknown": "IT 기업 신입사원 모집. 모집 직무와 담당 업무는 미기재."
+  },
+  "results": [
+    {
+      "question": "IT 관련 취업을 희망하는데 공모전이나 정책, 취업 관련을 찾아줘",
+      "expected": [
+        "developer",
+        "contest"
+      ],
+      "actual": [
+        "developer",
+        "contest"
+      ],
+      "passed": true
+    },
+    {
+      "question": "IT 기업의 재무 회계 자금 직무 채용을 찾아줘",
+      "expected": [
+        "finance"
+      ],
+      "actual": [
+        "finance"
+      ],
+      "passed": true
+    },
+    {
+      "question": "IT 취업 공고 찾아줘. 재무 회계 직무는 제외해줘",
+      "expected": [
+        "developer",
+        "contest"
+      ],
+      "actual": [
+        "developer",
+        "contest"
+      ],
+      "passed": true
+    }
+  ],
+  "initial_results": [
+    {
+      "question": "IT 관련 취업을 희망하는데 공모전이나 정책, 취업 관련을 찾아줘",
+      "expected": [
+        "developer",
+        "contest"
+      ],
+      "actual": [
+        "developer",
+        "contest",
+        "unknown"
+      ],
+      "passed": false
+    },
+    {
+      "question": "IT 기업의 재무 회계 자금 직무 채용을 찾아줘",
+      "expected": [
+        "finance"
+      ],
+      "actual": [
+        "finance",
+        "developer"
+      ],
+      "passed": false
+    },
+    {
+      "question": "IT 취업 공고 찾아줘. 재무 회계 직무는 제외해줘",
+      "expected": [
+        "developer",
+        "contest"
+      ],
+      "actual": [
+        "developer",
+        "contest",
+        "unknown"
+      ],
+      "passed": false
+    }
+  ],
+  "date": "2026-10-20",
+  "limitation": "합성 후보의 단회 모델 판정이며 운영 검색 재현율이나 반복 안정성의 보장은 아니다."
+}
