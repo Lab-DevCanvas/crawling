@@ -344,12 +344,30 @@ class AISearchService:
         )
 
     async def _retrieve(self, intent, result: SearchResult) -> list[SearchCandidate]:
+        async def run_stage(stage, operation):
+            started = time.monotonic()
+            try:
+                return await operation
+            except Exception as exc:
+                cause = exc.__cause__ or exc.__context__
+                logger.warning(
+                    "ai_search_retrieval_failed request_id=%s stage=%s error_type=%s "
+                    "cause_type=%s provider_status=%s elapsed_ms=%.0f",
+                    result.request_id,
+                    stage,
+                    type(exc).__name__,
+                    type(cause).__name__ if cause is not None else "none",
+                    exc.status_code if isinstance(exc, AIProviderError) else None,
+                    (time.monotonic() - started) * 1000,
+                )
+                raise
+
         async def vector_search():
             assert self.embedding is not None and self.vector is not None
-            vector = await self.embedding.embed(intent.semantic_query)
-            return await self.vector.search(vector, 40)
+            vector = await run_stage("embedding", self.embedding.embed(intent.semantic_query))
+            return await run_stage("vector", self.vector.search(vector, 40))
 
-        tasks = [self.keyword.retrieve(intent, 40)]
+        tasks = [run_stage("keyword", self.keyword.retrieve(intent, 40))]
         if self.embedding and self.vector:
             tasks.append(vector_search())
         outcomes = await asyncio.gather(*tasks, return_exceptions=True)

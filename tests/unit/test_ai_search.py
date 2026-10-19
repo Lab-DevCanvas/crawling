@@ -1176,3 +1176,55 @@ def test_topic_representative_reaches_final_cards_and_stages_log_only_counts(cap
         assert f"stage={stage}" in caplog.text
     assert "민감한 질문" not in caplog.text
     assert "AI/IT 실무 공모전" not in caplog.text
+
+
+@pytest.mark.parametrize("stage", ["keyword", "embedding", "vector"])
+def test_retrieval_failure_logs_safe_stage_without_sensitive_exception_text(stage, caplog):
+    class FailingBackend(Backend):
+        async def retrieve(self, intent, limit):
+            if stage == "keyword":
+                raise AISearchUnavailableError("secret-keyword")
+            return await super().retrieve(intent, limit)
+
+    class Embedding:
+        async def embed(self, text):
+            if stage == "embedding":
+                raise AIProviderError("secret-provider", status_code=503)
+            return [1.0]
+
+    class Vector:
+        async def search(self, vector, limit):
+            if stage == "vector":
+                try:
+                    raise TimeoutError("secret-dsn")
+                except TimeoutError:
+                    raise AISearchUnavailableError("secret-vector") from None
+            return []
+
+    b = FailingBackend()
+    with caplog.at_level("WARNING", logger="taco_infocroll.api"):
+        if stage == "keyword":
+            with pytest.raises(AISearchUnavailableError):
+                asyncio.run(
+                    service(b, embedding=Embedding(), vector=Vector()).search(
+                        SearchCommand("private-question")
+                    )
+                )
+        else:
+            result = asyncio.run(
+                service(b, embedding=Embedding(), vector=Vector()).search(
+                    SearchCommand("private-question")
+                )
+            )
+            assert result.status == "degraded"
+            assert result.retrieval_mode == "keyword"
+            assert result.results
+    assert f"stage={stage}" in caplog.text
+    assert "request_id=" in caplog.text
+    assert "elapsed_ms=" in caplog.text
+    assert "secret-" not in caplog.text
+    assert "private-question" not in caplog.text
+    if stage == "embedding":
+        assert "provider_status=503" in caplog.text
+    if stage == "vector":
+        assert "cause_type=TimeoutError" in caplog.text
