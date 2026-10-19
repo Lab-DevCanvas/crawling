@@ -8,6 +8,7 @@ from src.core.services.refinement.value_normalization import normalize_regions, 
 # 각 수집처 DTO에서 의미가 확인된 필드만 읽는다. 기관 소재지는 활동 지역으로 쓰지 않는다.
 _SOURCE_FIELDS: dict[str, tuple[str | None, str | None, str | None, str | None]] = {
     "allcon": ("host", "award", "target", None),
+    "allforyoung": ("organization", None, None, None),
     "linkareer": ("organization", "benefits", "targets", "regions"),
     "linkareer_activity": ("organization", "benefits", "targets", "regions"),
     "campuspick": ("organization", None, None, None),
@@ -90,4 +91,6 @@ def enrich_search_document(document: dict, raw: dict) -> dict:
             )
     if source in {"campuspick", "campuspick_activity", "linkareer", "linkareer_activity"}:
         doc["search_official_url"] = raw.get("homepage_url")
+    elif source == "allforyoung":
+        doc["search_official_url"] = raw.get("apply_url")
     return doc
