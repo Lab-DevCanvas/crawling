@@ -120,9 +120,53 @@ def test_pending_budget_and_cursor_contracts(monkeypatch):
 def test_retry_and_defer_target_only_the_current_revision(monkeypatch):
     repo, connection = repository(monkeypatch, [(None, []), (None, []), (None, [])])
     job = {"detail_id": "a", "revision": 7}
-    repo.fail(job, "x" * 200)
-    assert connection.execute.call_args.args[1] == ("x" * 100, "generation", "a", 7)
+    repo.fail(job, "x" * 200, "embedding")
+    assert connection.execute.call_args.args[1] == (
+        "x" * 100,
+        "generation",
+        "a",
+        7,
+        "embedding",
+        "x" * 100,
+    )
     repo.defer(job)
     assert connection.execute.call_args.args[1] == ("generation", "a", 7)
     repo.checkpoint("chunk", [1, 0])
     assert connection.execute.call_args.args[1] == ("generation", "model", 2, "chunk", "[1, 0]")
+
+
+def test_cache_selects_only_requested_keys_and_empty_list_does_not_connect(monkeypatch):
+    repo, connection = repository(
+        monkeypatch, [(("model", 2), []), (None, [("a", "[1, 0]")]), (None, [])]
+    )
+    assert repo.cached_embeddings([]) == {}
+    connection.execute.assert_not_called()
+    assert repo.cached_embeddings(["a"]) == {"a": [1, 0]}
+    for call in connection.execute.call_args_list[1:]:
+        assert "chunk_id = ANY(%s)" in call.args[0]
+        assert call.args[1][-1] == ["a"]
+
+
+@pytest.mark.parametrize("recover", [True, False])
+def test_cache_timeout_retries_are_bounded_and_do_not_log_exception_text(
+    monkeypatch, caplog, recover
+):
+    from psycopg.errors import QueryCanceled
+
+    repo = SearchIndexRepository("unused", "g", "m", 2)
+    read = MagicMock(
+        side_effect=[QueryCanceled("secret dsn")] * 2
+        + ([{"a": [1, 0]}] if recover else [QueryCanceled("secret dsn")])
+    )
+    sleep = MagicMock()
+    monkeypatch.setattr(repo, "_cached_embeddings", read)
+    monkeypatch.setattr("src.infra.repositories.search_index_repository.time.sleep", sleep)
+    if recover:
+        assert repo.cached_embeddings(["a"]) == {"a": [1, 0]}
+    else:
+        with pytest.raises(QueryCanceled):
+            repo.cached_embeddings(["a"])
+    assert read.call_count == 3
+    assert [call.args[0] for call in sleep.call_args_list] == [0.2, 0.4]
+    assert "QueryCanceled" in caplog.text
+    assert "secret dsn" not in caplog.text

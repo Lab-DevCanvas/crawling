@@ -1,0 +1,1496 @@
+{
+  "before": {
+    "backend_revision": "5ccff63953d989ad29e942f14cc5087b572ec732",
+    "stages": [
+      {
+        "stage": "intent",
+        "data": {
+          "semantic_query": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+          "keywords": [
+            "IT"
+          ],
+          "mode": "recommend",
+          "filters": {
+            "category": null,
+            "region": null,
+            "deadline_after": null,
+            "deadline_before": null,
+            "include_expired": false,
+            "min_benefit": null,
+            "max_benefit": null
+          },
+          "date_expression": "none",
+          "date_type": "available",
+          "reference_indices": [],
+          "use_previous_results": false,
+          "profile": {
+            "age": null,
+            "region": null,
+            "education": null,
+            "employment": null,
+            "income": null
+          },
+          "require_eligible": false,
+          "sort": "relevance",
+          "unresolved_conditions": []
+        }
+      },
+      {
+        "stage": "retrieved",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ab24489e1c0ec5ee7248adf",
+            "category": "activity",
+            "title": "IT직무 취준생 또는 재직중인 청년들을 위한1:1멘토링 참가자 추가모집중"
+          },
+          {
+            "id": "6a8ed7822707da0ea078bec7",
+            "category": "government-policy",
+            "title": "2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6aab5847e1c0ec5ee70e381e",
+            "category": "activity",
+            "title": "[이연에프엔씨](IT) 인턴형일경험프로그램_18차"
+          },
+          {
+            "id": "6abdcce88a5b60b8c4d06b51",
+            "category": "contest",
+            "title": "대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acf460b827b29db3a8d5556",
+            "category": "activity",
+            "title": "It's Bolling Time~"
+          },
+          {
+            "id": "6acef232827b29db3a8d4546",
+            "category": "activity",
+            "title": "It's Bolling Time"
+          },
+          {
+            "id": "6ad1e7ca827b29db3a947824",
+            "category": "contest",
+            "title": "[국무조정실] 2026 청년정책 공모전"
+          },
+          {
+            "id": "6aabd47ae1c0ec5ee70f1e92",
+            "category": "contest",
+            "title": "청년들이 만드는 첨단 공공서비스 AI 영상 공모전"
+          },
+          {
+            "id": "6ab0f240e1c0ec5ee71dbc8a",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6aa0cc0fe1c0ec5ee7f129e6",
+            "category": "contest",
+            "title": "AI노출지수&카나리아 대시보드 네이밍 공모전"
+          },
+          {
+            "id": "6ad19468827b29db3a946d19",
+            "category": "activity",
+            "title": "[인크로스] IT(개발) 일경험 프로그램"
+          },
+          {
+            "id": "6abf1f288a5b60b8c4d3f4df",
+            "category": "activity",
+            "title": "[아리랑티브이미디어] IT 능력향상 일경험 프로그램"
+          },
+          {
+            "id": "6ab34198e1c0ec5ee72820a7",
+            "category": "activity",
+            "title": "[오토스테이] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6a8ed6cc2707da0ea078bc85",
+            "category": "contest",
+            "title": "한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee3a",
+            "category": "activity",
+            "title": "[하나금융TI] IT 일경험 프로그램 2차"
+          },
+          {
+            "id": "6abc7c2d8a5b60b8c4ccd83f",
+            "category": "activity",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6ab0f548e1c0ec5ee71dbd27",
+            "category": "youth-policy",
+            "title": "이전 공공기관 지역인재채용"
+          },
+          {
+            "id": "6ab34199e1c0ec5ee72820a9",
+            "category": "activity",
+            "title": "[코오롱베니트] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6a94eecd9d7f4f9141d0d409",
+            "category": "activity",
+            "title": "[서울경제신문] IT 능력향상 일경험 프로그램 (3차)"
+          },
+          {
+            "id": "6acf45f0827b29db3a8d553f",
+            "category": "activity",
+            "title": "여자기술직취업 IT 사무직으로 평생 기술자 직업갖기"
+          },
+          {
+            "id": "6a9a34a679dc2a56c1ab95a0",
+            "category": "contest",
+            "title": "2026 AI·디지털 기반 사회문제 해결 챌린지"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee38",
+            "category": "activity",
+            "title": "[세아특수강] IT(DT(데이터분석)) 일경험 프로그램"
+          },
+          {
+            "id": "6ab0f549e1c0ec5ee71dbd2c",
+            "category": "youth-policy",
+            "title": "2026년 스마트건설 창업아이디어 공모전"
+          },
+          {
+            "id": "6ad19466827b29db3a946d17",
+            "category": "activity",
+            "title": "[인크로스] IT(웹 디자이너) 일경험 프로그램"
+          },
+          {
+            "id": "6abc7c2b8a5b60b8c4ccd836",
+            "category": "activity",
+            "title": "[한국에너지공단] 본사 AI데이터처 IT 일경험 프로그램"
+          },
+          {
+            "id": "6acf45ef827b29db3a8d553e",
+            "category": "activity",
+            "title": "비전공자 개발자취업 비전공이 취업 가능한 코딩직업종류"
+          },
+          {
+            "id": "6a9791e39c27c55a40a68c61",
+            "category": "activity",
+            "title": "[큐앤드비인터내셔날] IT(데이터 직군) 일경험 프로그램"
+          },
+          {
+            "id": "6ab246aae1c0ec5ee7248b2e",
+            "category": "youth-policy",
+            "title": "항공분야 취업지원"
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "category": "contest",
+            "title": "5극3특 성장엔진 미래지도 AI 영상 공모전"
+          },
+          {
+            "id": "6a98e35d2bb32779c6d62a0d",
+            "category": "activity",
+            "title": "서울청년센터서초 <MAKE IT 프로젝트 - 그림책> 참여자 모집"
+          },
+          {
+            "id": "6aa36f0be1c0ec5ee7f8c764",
+            "category": "contest",
+            "title": "2026 AI 활용 아이디어 공모전"
+          },
+          {
+            "id": "6aa4c0d4e1c0ec5ee7fc6439",
+            "category": "activity",
+            "title": "마케팅·MD│국내 IT 대기업 마케터가 알려주는 마케팅 실무"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd878",
+            "category": "youth-policy",
+            "title": "대학별 맞춤형 취업역량강화 프로그램 지원"
+          },
+          {
+            "id": "6aa8b598e1c0ec5ee706f28e",
+            "category": "job",
+            "title": "[26년 하반기 신입] IT 인재 채용 및 운영"
+          },
+          {
+            "id": "6aad82d1e1c0ec5ee716b61d",
+            "category": "contest",
+            "title": "2026 건설 추락사고 예방 콘텐츠 공모전"
+          },
+          {
+            "id": "6ab0f28ae1c0ec5ee71dbc9e",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6ad1e8d1827b29db3a947860",
+            "category": "activity",
+            "title": "뿔마 기획/마케팅 동아리 모집 | Make It Real."
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "category": "contest",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자"
+          },
+          {
+            "id": "6ac464c98a5b60b8c4e1fa95",
+            "category": "contest",
+            "title": "2026년-2차 외국발 허위정보 대응 대학생 아이디어 공모전"
+          },
+          {
+            "id": "6ad19467827b29db3a946d18",
+            "category": "activity",
+            "title": "[인크로스] IT(미디어 및 플랫폼 기획) 일경험 프로그램"
+          },
+          {
+            "id": "6aa0cc56e1c0ec5ee7f12a36",
+            "category": "activity",
+            "title": "2026년 “KT와 함께하는 제26회 경기도장애인 IT Festival” 자원봉사자 모집"
+          },
+          {
+            "id": "6abcd3108a5b60b8c4ccde71",
+            "category": "youth-policy",
+            "title": "ICT학점연계 프로젝트 인턴십"
+          },
+          {
+            "id": "6acca2d0827b29db3a863034",
+            "category": "activity",
+            "title": "IT직업훈련학교 고용노동부 지원 개발자 정보보안 취업연계 국비지원부트캠프"
+          },
+          {
+            "id": "6acda007827b29db3a89b40d",
+            "category": "activity",
+            "title": "[SK쉴더스] (IT : 정보보안) 디지털 혁신의 기반, 정보보안 (11.9)"
+          },
+          {
+            "id": "6aa21d5ae1c0ec5ee7f4d879",
+            "category": "contest",
+            "title": "2026년 온라인 청소년 정책제안 공모전"
+          },
+          {
+            "id": "6ad1e8c7827b29db3a947857",
+            "category": "activity",
+            "title": "✨연합 IT 동아리 YAPP 29기 신규 회원 모집 OPEN✨"
+          },
+          {
+            "id": "6ab24465e1c0ec5ee7248abf",
+            "category": "activity",
+            "title": "비전공자 개발자취업 전망부터 정부교육 통해 코딩직업갖기"
+          },
+          {
+            "id": "6aba2d8ae1c0ec5ee739bfab",
+            "category": "activity",
+            "title": "생성형AI 활용 IT 웹/앱 개발자 국비지원 교육_기초부터 취업까지"
+          },
+          {
+            "id": "6ac4b9908a5b60b8c4e2022e",
+            "category": "activity",
+            "title": "웹개발취업 웹개발자국비지원으로 AI개발자로 취직"
+          },
+          {
+            "id": "6ab246a6e1c0ec5ee7248b1b",
+            "category": "youth-policy",
+            "title": "초고속 정보통신기반 인력양성"
+          },
+          {
+            "id": "6abf73938a5b60b8c4d3f9fa",
+            "category": "activity",
+            "title": "[IT 동아리] 디프만 19기 여정에 함께 할 신규 멤버를 모집합니다!"
+          },
+          {
+            "id": "6ab1f17ce1c0ec5ee7248427",
+            "category": "youth-policy",
+            "title": "공공기관 청년인턴 운영"
+          },
+          {
+            "id": "6ac465368a5b60b8c4e1fab0",
+            "category": "activity",
+            "title": "[마케팅] 국내 대기업 IT 마케터가 말하는 커리어 업그레이드 ★수강 커피쿠폰 증정★"
+          },
+          {
+            "id": "6a939d7466074ab43090de88",
+            "category": "activity",
+            "title": "[모집] 💙파이스택(FISTACK) — 금융 IT 7년차 현직 개발자가 알려주는 자바 백엔드 (4주)"
+          },
+          {
+            "id": "6abb818a8a5b60b8c4c94edf",
+            "category": "youth-policy",
+            "title": "대학생 사이버보안 경진대회"
+          },
+          {
+            "id": "6ab340e4e1c0ec5ee728208a",
+            "category": "contest",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)"
+          },
+          {
+            "id": "6abb2c588a5b60b8c4c93f4e",
+            "category": "youth-policy",
+            "title": "청년·공무원 수험생과 현장 소통 활성화"
+          },
+          {
+            "id": "6a98e4532bb32779c6d62a65",
+            "category": "youth-policy",
+            "title": "[남구] 2026년 청년 구직자(근로자) 취업장려금 지원"
+          },
+          {
+            "id": "6ab3964fe1c0ec5ee7282937",
+            "category": "job",
+            "title": "2026년 각 부문별 신입/경력 채용(IT/영업/설계/생산관리/생산기술/품질관리/품질보증)"
+          },
+          {
+            "id": "6abc7da38a5b60b8c4ccd87e",
+            "category": "youth-policy",
+            "title": "미취업 청년 일경험 지원"
+          },
+          {
+            "id": "6ad2e5e1827b29db3a98215b",
+            "category": "activity",
+            "title": "✨[우수참여자 2명 AI인성검사 추첨 제공]✨ 국내 대표 IT 포털 N사 9년 차 PM이 알려주는 대체 불가능한 기획자의 무기!"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          },
+          {
+            "id": "6aa36f60e1c0ec5ee7f8c7a3",
+            "category": "activity",
+            "title": "IT취업 국비지원 부트캠프 비전공자 환영 평균 취업률 86%"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e1",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 프론트엔드 개발자(FE) 모집"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e0",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 백엔드 개발자(BE) 모집"
+          },
+          {
+            "id": "6ad0973f827b29db3a90e4e4",
+            "category": "activity",
+            "title": "IT개발+클라우드 배포까지 비전공자도 기초부터 IT취업"
+          },
+          {
+            "id": "6a8ed7812707da0ea078beb7",
+            "category": "government-policy",
+            "title": "콘텐츠 테크하이어 QA 과정 교육생 모집"
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "category": "activity",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)"
+          }
+        ]
+      },
+      {
+        "stage": "pool",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acf460b827b29db3a8d5556",
+            "category": "activity",
+            "title": "It's Bolling Time~"
+          },
+          {
+            "id": "6ad1e7ca827b29db3a947824",
+            "category": "contest",
+            "title": "[국무조정실] 2026 청년정책 공모전"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          }
+        ]
+      },
+      {
+        "stage": "selected",
+        "data": {
+          "ids": [
+            "6ad0979a827b29db3a90e515",
+            "6ad1e92a827b29db3a947865",
+            "6aa1c40de1c0ec5ee7f4bced",
+            "6abcd06e8a5b60b8c4ccde01",
+            "6acda24e827b29db3a89b42f",
+            "6abc7da28a5b60b8c4ccd877"
+          ]
+        }
+      },
+      {
+        "stage": "final",
+        "data": {
+          "status": "ok",
+          "ids": [
+            "6ad0979a827b29db3a90e515",
+            "6ad1e92a827b29db3a947865",
+            "6aa1c40de1c0ec5ee7f4bced",
+            "6abcd06e8a5b60b8c4ccde01",
+            "6acda24e827b29db3a89b42f"
+          ]
+        }
+      }
+    ]
+  },
+  "after_topic": {
+    "stages": [
+      {
+        "stage": "intent",
+        "data": {
+          "semantic_query": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+          "keywords": [
+            "IT",
+            "취업",
+            "공모전",
+            "정책"
+          ],
+          "mode": "recommend",
+          "filters": {
+            "category": null,
+            "region": null,
+            "deadline_after": null,
+            "deadline_before": null,
+            "include_expired": false,
+            "min_benefit": null,
+            "max_benefit": null
+          },
+          "date_expression": "none",
+          "date_type": "available",
+          "reference_indices": [],
+          "use_previous_results": false,
+          "profile": {
+            "age": null,
+            "region": null,
+            "education": null,
+            "employment": null,
+            "income": null
+          },
+          "require_eligible": false,
+          "sort": "relevance",
+          "unresolved_conditions": []
+        }
+      },
+      {
+        "stage": "retrieved",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ab24489e1c0ec5ee7248adf",
+            "category": "activity",
+            "title": "IT직무 취준생 또는 재직중인 청년들을 위한1:1멘토링 참가자 추가모집중"
+          },
+          {
+            "id": "6a8ed7822707da0ea078bec7",
+            "category": "government-policy",
+            "title": "2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6aab5847e1c0ec5ee70e381e",
+            "category": "activity",
+            "title": "[이연에프엔씨](IT) 인턴형일경험프로그램_18차"
+          },
+          {
+            "id": "6abdcce88a5b60b8c4d06b51",
+            "category": "contest",
+            "title": "대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acef232827b29db3a8d4546",
+            "category": "activity",
+            "title": "It's Bolling Time"
+          },
+          {
+            "id": "6acf460b827b29db3a8d5556",
+            "category": "activity",
+            "title": "It's Bolling Time~"
+          },
+          {
+            "id": "6ad1e7ca827b29db3a947824",
+            "category": "contest",
+            "title": "[국무조정실] 2026 청년정책 공모전"
+          },
+          {
+            "id": "6aabd47ae1c0ec5ee70f1e92",
+            "category": "contest",
+            "title": "청년들이 만드는 첨단 공공서비스 AI 영상 공모전"
+          },
+          {
+            "id": "6ab0f240e1c0ec5ee71dbc8a",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abc7c2d8a5b60b8c4ccd83f",
+            "category": "activity",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차"
+          },
+          {
+            "id": "6aa0cc0fe1c0ec5ee7f129e6",
+            "category": "contest",
+            "title": "AI노출지수&카나리아 대시보드 네이밍 공모전"
+          },
+          {
+            "id": "6ab34198e1c0ec5ee72820a7",
+            "category": "activity",
+            "title": "[오토스테이] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6abf1f288a5b60b8c4d3f4df",
+            "category": "activity",
+            "title": "[아리랑티브이미디어] IT 능력향상 일경험 프로그램"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6a8ed6cc2707da0ea078bc85",
+            "category": "contest",
+            "title": "한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)"
+          },
+          {
+            "id": "6ab34199e1c0ec5ee72820a9",
+            "category": "activity",
+            "title": "[코오롱베니트] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6ad19468827b29db3a946d19",
+            "category": "activity",
+            "title": "[인크로스] IT(개발) 일경험 프로그램"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee3a",
+            "category": "activity",
+            "title": "[하나금융TI] IT 일경험 프로그램 2차"
+          },
+          {
+            "id": "6ab0f548e1c0ec5ee71dbd27",
+            "category": "youth-policy",
+            "title": "이전 공공기관 지역인재채용"
+          },
+          {
+            "id": "6acf45f0827b29db3a8d553f",
+            "category": "activity",
+            "title": "여자기술직취업 IT 사무직으로 평생 기술자 직업갖기"
+          },
+          {
+            "id": "6a9791e39c27c55a40a68c61",
+            "category": "activity",
+            "title": "[큐앤드비인터내셔날] IT(데이터 직군) 일경험 프로그램"
+          },
+          {
+            "id": "6a9a34a679dc2a56c1ab95a0",
+            "category": "contest",
+            "title": "2026 AI·디지털 기반 사회문제 해결 챌린지"
+          },
+          {
+            "id": "6ad19466827b29db3a946d17",
+            "category": "activity",
+            "title": "[인크로스] IT(웹 디자이너) 일경험 프로그램"
+          },
+          {
+            "id": "6ab0f549e1c0ec5ee71dbd2c",
+            "category": "youth-policy",
+            "title": "2026년 스마트건설 창업아이디어 공모전"
+          },
+          {
+            "id": "6abc7c2b8a5b60b8c4ccd836",
+            "category": "activity",
+            "title": "[한국에너지공단] 본사 AI데이터처 IT 일경험 프로그램"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee38",
+            "category": "activity",
+            "title": "[세아특수강] IT(DT(데이터분석)) 일경험 프로그램"
+          },
+          {
+            "id": "6acf45ef827b29db3a8d553e",
+            "category": "activity",
+            "title": "비전공자 개발자취업 비전공이 취업 가능한 코딩직업종류"
+          },
+          {
+            "id": "6a94eecd9d7f4f9141d0d409",
+            "category": "activity",
+            "title": "[서울경제신문] IT 능력향상 일경험 프로그램 (3차)"
+          },
+          {
+            "id": "6ab246aae1c0ec5ee7248b2e",
+            "category": "youth-policy",
+            "title": "항공분야 취업지원"
+          },
+          {
+            "id": "6a98e35d2bb32779c6d62a0d",
+            "category": "activity",
+            "title": "서울청년센터서초 <MAKE IT 프로젝트 - 그림책> 참여자 모집"
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "category": "contest",
+            "title": "5극3특 성장엔진 미래지도 AI 영상 공모전"
+          },
+          {
+            "id": "6aa36f0be1c0ec5ee7f8c764",
+            "category": "contest",
+            "title": "2026 AI 활용 아이디어 공모전"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd878",
+            "category": "youth-policy",
+            "title": "대학별 맞춤형 취업역량강화 프로그램 지원"
+          },
+          {
+            "id": "6ad19467827b29db3a946d18",
+            "category": "activity",
+            "title": "[인크로스] IT(미디어 및 플랫폼 기획) 일경험 프로그램"
+          },
+          {
+            "id": "6aa8b598e1c0ec5ee706f28e",
+            "category": "job",
+            "title": "[26년 하반기 신입] IT 인재 채용 및 운영"
+          },
+          {
+            "id": "6aad82d1e1c0ec5ee716b61d",
+            "category": "contest",
+            "title": "2026 건설 추락사고 예방 콘텐츠 공모전"
+          },
+          {
+            "id": "6ab0f28ae1c0ec5ee71dbc9e",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6ad1e8d1827b29db3a947860",
+            "category": "activity",
+            "title": "뿔마 기획/마케팅 동아리 모집 | Make It Real."
+          },
+          {
+            "id": "6aa4c0d4e1c0ec5ee7fc6439",
+            "category": "activity",
+            "title": "마케팅·MD│국내 IT 대기업 마케터가 알려주는 마케팅 실무"
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "category": "contest",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자"
+          },
+          {
+            "id": "6ac464c98a5b60b8c4e1fa95",
+            "category": "contest",
+            "title": "2026년-2차 외국발 허위정보 대응 대학생 아이디어 공모전"
+          },
+          {
+            "id": "6abcd3108a5b60b8c4ccde71",
+            "category": "youth-policy",
+            "title": "ICT학점연계 프로젝트 인턴십"
+          },
+          {
+            "id": "6acda007827b29db3a89b40d",
+            "category": "activity",
+            "title": "[SK쉴더스] (IT : 정보보안) 디지털 혁신의 기반, 정보보안 (11.9)"
+          },
+          {
+            "id": "6acca2d0827b29db3a863034",
+            "category": "activity",
+            "title": "IT직업훈련학교 고용노동부 지원 개발자 정보보안 취업연계 국비지원부트캠프"
+          },
+          {
+            "id": "6aa0cc56e1c0ec5ee7f12a36",
+            "category": "activity",
+            "title": "2026년 “KT와 함께하는 제26회 경기도장애인 IT Festival” 자원봉사자 모집"
+          },
+          {
+            "id": "6aa21d5ae1c0ec5ee7f4d879",
+            "category": "contest",
+            "title": "2026년 온라인 청소년 정책제안 공모전"
+          },
+          {
+            "id": "6ab24465e1c0ec5ee7248abf",
+            "category": "activity",
+            "title": "비전공자 개발자취업 전망부터 정부교육 통해 코딩직업갖기"
+          },
+          {
+            "id": "6ad1e8c7827b29db3a947857",
+            "category": "activity",
+            "title": "✨연합 IT 동아리 YAPP 29기 신규 회원 모집 OPEN✨"
+          },
+          {
+            "id": "6aba2d8ae1c0ec5ee739bfab",
+            "category": "activity",
+            "title": "생성형AI 활용 IT 웹/앱 개발자 국비지원 교육_기초부터 취업까지"
+          },
+          {
+            "id": "6ac4b9908a5b60b8c4e2022e",
+            "category": "activity",
+            "title": "웹개발취업 웹개발자국비지원으로 AI개발자로 취직"
+          },
+          {
+            "id": "6ab246a6e1c0ec5ee7248b1b",
+            "category": "youth-policy",
+            "title": "초고속 정보통신기반 인력양성"
+          },
+          {
+            "id": "6abf73938a5b60b8c4d3f9fa",
+            "category": "activity",
+            "title": "[IT 동아리] 디프만 19기 여정에 함께 할 신규 멤버를 모집합니다!"
+          },
+          {
+            "id": "6ab1f17ce1c0ec5ee7248427",
+            "category": "youth-policy",
+            "title": "공공기관 청년인턴 운영"
+          },
+          {
+            "id": "6ac465368a5b60b8c4e1fab0",
+            "category": "activity",
+            "title": "[마케팅] 국내 대기업 IT 마케터가 말하는 커리어 업그레이드 ★수강 커피쿠폰 증정★"
+          },
+          {
+            "id": "6ab340e4e1c0ec5ee728208a",
+            "category": "contest",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)"
+          },
+          {
+            "id": "6abb818a8a5b60b8c4c94edf",
+            "category": "youth-policy",
+            "title": "대학생 사이버보안 경진대회"
+          },
+          {
+            "id": "6a939d7466074ab43090de88",
+            "category": "activity",
+            "title": "[모집] 💙파이스택(FISTACK) — 금융 IT 7년차 현직 개발자가 알려주는 자바 백엔드 (4주)"
+          },
+          {
+            "id": "6abb2c588a5b60b8c4c93f4e",
+            "category": "youth-policy",
+            "title": "청년·공무원 수험생과 현장 소통 활성화"
+          },
+          {
+            "id": "6a98e4532bb32779c6d62a65",
+            "category": "youth-policy",
+            "title": "[남구] 2026년 청년 구직자(근로자) 취업장려금 지원"
+          },
+          {
+            "id": "6ab3964fe1c0ec5ee7282937",
+            "category": "job",
+            "title": "2026년 각 부문별 신입/경력 채용(IT/영업/설계/생산관리/생산기술/품질관리/품질보증)"
+          },
+          {
+            "id": "6abc7da38a5b60b8c4ccd87e",
+            "category": "youth-policy",
+            "title": "미취업 청년 일경험 지원"
+          },
+          {
+            "id": "6ad2e5e1827b29db3a98215b",
+            "category": "activity",
+            "title": "✨[우수참여자 2명 AI인성검사 추첨 제공]✨ 국내 대표 IT 포털 N사 9년 차 PM이 알려주는 대체 불가능한 기획자의 무기!"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          },
+          {
+            "id": "6aa36f60e1c0ec5ee7f8c7a3",
+            "category": "activity",
+            "title": "IT취업 국비지원 부트캠프 비전공자 환영 평균 취업률 86%"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e1",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 프론트엔드 개발자(FE) 모집"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e0",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 백엔드 개발자(BE) 모집"
+          },
+          {
+            "id": "6ad0973f827b29db3a90e4e4",
+            "category": "activity",
+            "title": "IT개발+클라우드 배포까지 비전공자도 기초부터 IT취업"
+          },
+          {
+            "id": "6a9a351b79dc2a56c1ab9647",
+            "category": "activity",
+            "title": "Odoo 에듀케이션 서포터즈 2기 모집"
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "category": "activity",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)"
+          }
+        ]
+      },
+      {
+        "stage": "pool",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acef232827b29db3a8d4546",
+            "category": "activity",
+            "title": "It's Bolling Time"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6ab340e4e1c0ec5ee728208a",
+            "category": "contest",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          }
+        ]
+      },
+      {
+        "stage": "selected",
+        "data": {
+          "ids": [
+            "6ad0979a827b29db3a90e515",
+            "6ad1e92a827b29db3a947865",
+            "6aa1c40de1c0ec5ee7f4bced",
+            "6abcd06e8a5b60b8c4ccde01",
+            "6acda24e827b29db3a89b42f",
+            "6abc7da28a5b60b8c4ccd877",
+            "6ab340e4e1c0ec5ee728208a"
+          ]
+        }
+      },
+      {
+        "stage": "final",
+        "data": {
+          "status": "degraded",
+          "ids": []
+        }
+      }
+    ]
+  },
+  "fragment_diagnostic": {
+    "stages": [
+      {
+        "stage": "intent",
+        "data": {
+          "semantic_query": "IT 관련 취업을 희망하는데 공모전이라, 정책, 취업 관련을 찾아줘",
+          "keywords": [
+            "IT"
+          ],
+          "mode": "recommend",
+          "filters": {
+            "category": null,
+            "region": null,
+            "deadline_after": null,
+            "deadline_before": null,
+            "include_expired": false,
+            "min_benefit": null,
+            "max_benefit": null
+          },
+          "date_expression": "none",
+          "date_type": "available",
+          "reference_indices": [],
+          "use_previous_results": false,
+          "profile": {
+            "age": null,
+            "region": null,
+            "education": null,
+            "employment": null,
+            "income": null
+          },
+          "require_eligible": false,
+          "sort": "relevance",
+          "unresolved_conditions": []
+        }
+      },
+      {
+        "stage": "retrieved",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ab24489e1c0ec5ee7248adf",
+            "category": "activity",
+            "title": "IT직무 취준생 또는 재직중인 청년들을 위한1:1멘토링 참가자 추가모집중"
+          },
+          {
+            "id": "6a8ed7822707da0ea078bec7",
+            "category": "government-policy",
+            "title": "2026년 청년 IT 자격증 취득지원 프로그램 수강생 모집"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6aab5847e1c0ec5ee70e381e",
+            "category": "activity",
+            "title": "[이연에프엔씨](IT) 인턴형일경험프로그램_18차"
+          },
+          {
+            "id": "6abdcce88a5b60b8c4d06b51",
+            "category": "contest",
+            "title": "대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acef232827b29db3a8d4546",
+            "category": "activity",
+            "title": "It's Bolling Time"
+          },
+          {
+            "id": "6acf460b827b29db3a8d5556",
+            "category": "activity",
+            "title": "It's Bolling Time~"
+          },
+          {
+            "id": "6ad1e7ca827b29db3a947824",
+            "category": "contest",
+            "title": "[국무조정실] 2026 청년정책 공모전"
+          },
+          {
+            "id": "6aabd47ae1c0ec5ee70f1e92",
+            "category": "contest",
+            "title": "청년들이 만드는 첨단 공공서비스 AI 영상 공모전"
+          },
+          {
+            "id": "6ab0f240e1c0ec5ee71dbc8a",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abc7c2d8a5b60b8c4ccd83f",
+            "category": "activity",
+            "title": "[제주관광공사] IT 일경험 프로그램-4차"
+          },
+          {
+            "id": "6aa0cc0fe1c0ec5ee7f129e6",
+            "category": "contest",
+            "title": "AI노출지수&카나리아 대시보드 네이밍 공모전"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee3a",
+            "category": "activity",
+            "title": "[하나금융TI] IT 일경험 프로그램 2차"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6abf1f288a5b60b8c4d3f4df",
+            "category": "activity",
+            "title": "[아리랑티브이미디어] IT 능력향상 일경험 프로그램"
+          },
+          {
+            "id": "6a8ed6cc2707da0ea078bc85",
+            "category": "contest",
+            "title": "한국정보통신기술협회 2026 ICT 표준 챌린지 공모전(~8/31)"
+          },
+          {
+            "id": "6ab34198e1c0ec5ee72820a7",
+            "category": "activity",
+            "title": "[오토스테이] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6ad19468827b29db3a946d19",
+            "category": "activity",
+            "title": "[인크로스] IT(개발) 일경험 프로그램"
+          },
+          {
+            "id": "6ab0f548e1c0ec5ee71dbd27",
+            "category": "youth-policy",
+            "title": "이전 공공기관 지역인재채용"
+          },
+          {
+            "id": "6ab34199e1c0ec5ee72820a9",
+            "category": "activity",
+            "title": "[코오롱베니트] 이노비즈협회 IT 직무체험프로그램 (9차)"
+          },
+          {
+            "id": "6a9791e39c27c55a40a68c61",
+            "category": "activity",
+            "title": "[큐앤드비인터내셔날] IT(데이터 직군) 일경험 프로그램"
+          },
+          {
+            "id": "6ad19466827b29db3a946d17",
+            "category": "activity",
+            "title": "[인크로스] IT(웹 디자이너) 일경험 프로그램"
+          },
+          {
+            "id": "6a9a34a679dc2a56c1ab95a0",
+            "category": "contest",
+            "title": "2026 AI·디지털 기반 사회문제 해결 챌린지"
+          },
+          {
+            "id": "6aaca9e1e1c0ec5ee712ee38",
+            "category": "activity",
+            "title": "[세아특수강] IT(DT(데이터분석)) 일경험 프로그램"
+          },
+          {
+            "id": "6ab0f549e1c0ec5ee71dbd2c",
+            "category": "youth-policy",
+            "title": "2026년 스마트건설 창업아이디어 공모전"
+          },
+          {
+            "id": "6abc7c2b8a5b60b8c4ccd836",
+            "category": "activity",
+            "title": "[한국에너지공단] 본사 AI데이터처 IT 일경험 프로그램"
+          },
+          {
+            "id": "6acf45ef827b29db3a8d553e",
+            "category": "activity",
+            "title": "비전공자 개발자취업 비전공이 취업 가능한 코딩직업종류"
+          },
+          {
+            "id": "6acf45f0827b29db3a8d553f",
+            "category": "activity",
+            "title": "여자기술직취업 IT 사무직으로 평생 기술자 직업갖기"
+          },
+          {
+            "id": "6a94eecd9d7f4f9141d0d409",
+            "category": "activity",
+            "title": "[서울경제신문] IT 능력향상 일경험 프로그램 (3차)"
+          },
+          {
+            "id": "6ab246aae1c0ec5ee7248b2e",
+            "category": "youth-policy",
+            "title": "항공분야 취업지원"
+          },
+          {
+            "id": "6abcd00d8a5b60b8c4ccddf1",
+            "category": "contest",
+            "title": "5극3특 성장엔진 미래지도 AI 영상 공모전"
+          },
+          {
+            "id": "6a98e35d2bb32779c6d62a0d",
+            "category": "activity",
+            "title": "서울청년센터서초 <MAKE IT 프로젝트 - 그림책> 참여자 모집"
+          },
+          {
+            "id": "6aa36f0be1c0ec5ee7f8c764",
+            "category": "contest",
+            "title": "2026 AI 활용 아이디어 공모전"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd878",
+            "category": "youth-policy",
+            "title": "대학별 맞춤형 취업역량강화 프로그램 지원"
+          },
+          {
+            "id": "6ad1e8d1827b29db3a947860",
+            "category": "activity",
+            "title": "뿔마 기획/마케팅 동아리 모집 | Make It Real."
+          },
+          {
+            "id": "6aad82d1e1c0ec5ee716b61d",
+            "category": "contest",
+            "title": "2026 건설 추락사고 예방 콘텐츠 공모전"
+          },
+          {
+            "id": "6ad19467827b29db3a946d18",
+            "category": "activity",
+            "title": "[인크로스] IT(미디어 및 플랫폼 기획) 일경험 프로그램"
+          },
+          {
+            "id": "6aa4c0d4e1c0ec5ee7fc6439",
+            "category": "activity",
+            "title": "마케팅·MD│국내 IT 대기업 마케터가 알려주는 마케팅 실무"
+          },
+          {
+            "id": "6ab0f28ae1c0ec5ee71dbc9e",
+            "category": "contest",
+            "title": "[한국인터넷진흥원] 대국민 혁신 정책·제안 공모전"
+          },
+          {
+            "id": "6abb7e868a5b60b8c4c94e84",
+            "category": "contest",
+            "title": "🌊 [기후에너지환경부] 제13회 대학생 물환경 정책·기술 공모전 참가자"
+          },
+          {
+            "id": "6aa8b598e1c0ec5ee706f28e",
+            "category": "job",
+            "title": "[26년 하반기 신입] IT 인재 채용 및 운영"
+          },
+          {
+            "id": "6ac464c98a5b60b8c4e1fa95",
+            "category": "contest",
+            "title": "2026년-2차 외국발 허위정보 대응 대학생 아이디어 공모전"
+          },
+          {
+            "id": "6aa0cc56e1c0ec5ee7f12a36",
+            "category": "activity",
+            "title": "2026년 “KT와 함께하는 제26회 경기도장애인 IT Festival” 자원봉사자 모집"
+          },
+          {
+            "id": "6abcd3108a5b60b8c4ccde71",
+            "category": "youth-policy",
+            "title": "ICT학점연계 프로젝트 인턴십"
+          },
+          {
+            "id": "6acca2d0827b29db3a863034",
+            "category": "activity",
+            "title": "IT직업훈련학교 고용노동부 지원 개발자 정보보안 취업연계 국비지원부트캠프"
+          },
+          {
+            "id": "6aa21d5ae1c0ec5ee7f4d879",
+            "category": "contest",
+            "title": "2026년 온라인 청소년 정책제안 공모전"
+          },
+          {
+            "id": "6ad1e8c7827b29db3a947857",
+            "category": "activity",
+            "title": "✨연합 IT 동아리 YAPP 29기 신규 회원 모집 OPEN✨"
+          },
+          {
+            "id": "6ab24465e1c0ec5ee7248abf",
+            "category": "activity",
+            "title": "비전공자 개발자취업 전망부터 정부교육 통해 코딩직업갖기"
+          },
+          {
+            "id": "6aba2d8ae1c0ec5ee739bfab",
+            "category": "activity",
+            "title": "생성형AI 활용 IT 웹/앱 개발자 국비지원 교육_기초부터 취업까지"
+          },
+          {
+            "id": "6ac4b9908a5b60b8c4e2022e",
+            "category": "activity",
+            "title": "웹개발취업 웹개발자국비지원으로 AI개발자로 취직"
+          },
+          {
+            "id": "6acda007827b29db3a89b40d",
+            "category": "activity",
+            "title": "[SK쉴더스] (IT : 정보보안) 디지털 혁신의 기반, 정보보안 (11.9)"
+          },
+          {
+            "id": "6ab246a6e1c0ec5ee7248b1b",
+            "category": "youth-policy",
+            "title": "초고속 정보통신기반 인력양성"
+          },
+          {
+            "id": "6abf73938a5b60b8c4d3f9fa",
+            "category": "activity",
+            "title": "[IT 동아리] 디프만 19기 여정에 함께 할 신규 멤버를 모집합니다!"
+          },
+          {
+            "id": "6ab1f17ce1c0ec5ee7248427",
+            "category": "youth-policy",
+            "title": "공공기관 청년인턴 운영"
+          },
+          {
+            "id": "6ac465368a5b60b8c4e1fab0",
+            "category": "activity",
+            "title": "[마케팅] 국내 대기업 IT 마케터가 말하는 커리어 업그레이드 ★수강 커피쿠폰 증정★"
+          },
+          {
+            "id": "6ab340e4e1c0ec5ee728208a",
+            "category": "contest",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)"
+          },
+          {
+            "id": "6abb818a8a5b60b8c4c94edf",
+            "category": "youth-policy",
+            "title": "대학생 사이버보안 경진대회"
+          },
+          {
+            "id": "6a939d7466074ab43090de88",
+            "category": "activity",
+            "title": "[모집] 💙파이스택(FISTACK) — 금융 IT 7년차 현직 개발자가 알려주는 자바 백엔드 (4주)"
+          },
+          {
+            "id": "6abb2c588a5b60b8c4c93f4e",
+            "category": "youth-policy",
+            "title": "청년·공무원 수험생과 현장 소통 활성화"
+          },
+          {
+            "id": "6a98e4532bb32779c6d62a65",
+            "category": "youth-policy",
+            "title": "[남구] 2026년 청년 구직자(근로자) 취업장려금 지원"
+          },
+          {
+            "id": "6ab3964fe1c0ec5ee7282937",
+            "category": "job",
+            "title": "2026년 각 부문별 신입/경력 채용(IT/영업/설계/생산관리/생산기술/품질관리/품질보증)"
+          },
+          {
+            "id": "6abc7da38a5b60b8c4ccd87e",
+            "category": "youth-policy",
+            "title": "미취업 청년 일경험 지원"
+          },
+          {
+            "id": "6ad2e5e1827b29db3a98215b",
+            "category": "activity",
+            "title": "✨[우수참여자 2명 AI인성검사 추첨 제공]✨ 국내 대표 IT 포털 N사 9년 차 PM이 알려주는 대체 불가능한 기획자의 무기!"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          },
+          {
+            "id": "6aa36f60e1c0ec5ee7f8c7a3",
+            "category": "activity",
+            "title": "IT취업 국비지원 부트캠프 비전공자 환영 평균 취업률 86%"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e0",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 백엔드 개발자(BE) 모집"
+          },
+          {
+            "id": "6aaa0701e1c0ec5ee70a87e1",
+            "category": "activity",
+            "title": "젝트 메이커스 팀 프론트엔드 개발자(FE) 모집"
+          },
+          {
+            "id": "6ad0973f827b29db3a90e4e4",
+            "category": "activity",
+            "title": "IT개발+클라우드 배포까지 비전공자도 기초부터 IT취업"
+          },
+          {
+            "id": "6a9a351b79dc2a56c1ab9647",
+            "category": "activity",
+            "title": "Odoo 에듀케이션 서포터즈 2기 모집"
+          },
+          {
+            "id": "6abdd0618a5b60b8c4d06ba7",
+            "category": "activity",
+            "title": "[고용노동부] [미래내일일경험] 2026 인턴형 4차 참여자 모집 (인천테크노파크)"
+          }
+        ]
+      },
+      {
+        "stage": "pool",
+        "data": [
+          {
+            "id": "6ad0979a827b29db3a90e515",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6ad1e92a827b29db3a947865",
+            "category": "activity",
+            "title": "[아이엠뱅크] IT 프로젝트 참여자 모집 (~10/20)"
+          },
+          {
+            "id": "6aa1c40de1c0ec5ee7f4bced",
+            "category": "activity",
+            "title": "고졸이어도 할 수 있는 직업, IT 취업은 어떻게 준비할까?"
+          },
+          {
+            "id": "6abf73928a5b60b8c4d3f9f6",
+            "category": "activity",
+            "title": "[IT 직무] 문과생도 IT 대기업 합격! 전략/사업개발 직무 완벽 가이드!"
+          },
+          {
+            "id": "6abcd06e8a5b60b8c4ccde01",
+            "category": "activity",
+            "title": "IT부트캠프 20대 30대 취업고민은 정부교육 통해 IT직업갖기"
+          },
+          {
+            "id": "6acef232827b29db3a8d4546",
+            "category": "activity",
+            "title": "It's Bolling Time"
+          },
+          {
+            "id": "6acda24e827b29db3a89b42f",
+            "category": "job",
+            "title": "[SCG솔루션즈] IT 재무관리 / 자금 신입"
+          },
+          {
+            "id": "6abc7da28a5b60b8c4ccd877",
+            "category": "youth-policy",
+            "title": "대학-공공기관 연계 취업지원 프로그램"
+          },
+          {
+            "id": "6ab340e4e1c0ec5ee728208a",
+            "category": "contest",
+            "title": "[KDT연계 공모전] AI/IT 실무 프로젝트 공모전! 5인 동반 팀모집 (~10/30)"
+          },
+          {
+            "id": "6a8ed7852707da0ea078bef6",
+            "category": "government-policy",
+            "title": "제4회 광주 북구청장배 청년 창업 아이디어 경진대회"
+          }
+        ]
+      },
+      {
+        "stage": "selected",
+        "data": {
+          "ids": [
+            "6ad0979a827b29db3a90e515",
+            "6ad1e92a827b29db3a947865",
+            "6aa1c40de1c0ec5ee7f4bced",
+            "6abf73928a5b60b8c4d3f9f6",
+            "6abcd06e8a5b60b8c4ccde01",
+            "6ab340e4e1c0ec5ee728208a"
+          ]
+        }
+      },
+      {
+        "stage": "final",
+        "data": {
+          "status": "ok",
+          "ids": [
+            "6ad0979a827b29db3a90e515",
+            "6ad1e92a827b29db3a947865",
+            "6aa1c40de1c0ec5ee7f4bced",
+            "6abf73928a5b60b8c4d3f9f6",
+            "6ab340e4e1c0ec5ee728208a"
+          ]
+        }
+      }
+    ],
+    "note": "정식 배포 전 별도 프로세스 메모리에서 수정 코드로 실행한 진단이며 운영 프론트 검증과 구별한다."
+  }
+}

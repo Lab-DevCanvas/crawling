@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import logging
 import math
+import time
 from dataclasses import asdict
 
 from pydantic import TypeAdapter
@@ -50,7 +52,29 @@ class SearchIndexRepository:
                 (self.generation, self.model, self.dimension, chunk_id, value),
             )
 
-    def cached_embeddings(self) -> dict[str, list[float]]:
+    def cached_embeddings(self, chunk_ids: list[str] | None = None) -> dict[str, list[float]]:
+        """증분은 지정 키만, 전수 배치는 생략 시 전체를 읽는다. 읽기만 제한 재시도한다."""
+        from psycopg import OperationalError
+        from psycopg.errors import QueryCanceled
+
+        if chunk_ids == []:
+            return {}
+        for attempt in range(3):
+            try:
+                return self._cached_embeddings(chunk_ids)
+            except (OperationalError, QueryCanceled) as exc:
+                logging.getLogger(__name__).warning(
+                    "rag_cache_read_retry generation=%s attempt=%s error_type=%s",
+                    self.generation,
+                    attempt + 1,
+                    type(exc).__name__,
+                )
+                if attempt == 2:
+                    raise
+                time.sleep(0.2 * 2**attempt)
+        raise AssertionError("unreachable")
+
+    def _cached_embeddings(self, chunk_ids: list[str] | None) -> dict[str, list[float]]:
         """동일 세대·모델·차원에서만 벡터를 재사용한다. 변경 시 호출 전에 실패한다."""
         with self._connect() as connection:
             metadata = connection.execute(
@@ -59,14 +83,17 @@ class SearchIndexRepository:
             ).fetchone()
             if metadata is not None and metadata != (self.model, self.dimension):
                 raise ValueError("model changes require a new generation")
+            key_filter = " AND chunk_id = ANY(%s)" if chunk_ids is not None else ""
+            key_params = (chunk_ids,) if chunk_ids is not None else ()
             rows = connection.execute(
-                "SELECT chunk_id, embedding::text FROM rag_chunks WHERE generation=%s",
-                (self.generation,),
+                "SELECT chunk_id, embedding::text FROM rag_chunks WHERE generation=%s" + key_filter,
+                (self.generation, *key_params),
             ).fetchall()
             pending = connection.execute(
                 """SELECT chunk_id,embedding::text FROM rag_embedding_cache
-                   WHERE generation=%s AND model=%s AND dimension=%s""",
-                (self.generation, self.model, self.dimension),
+                   WHERE generation=%s AND model=%s AND dimension=%s"""
+                + key_filter,
+                (self.generation, self.model, self.dimension, *key_params),
             ).fetchall()
             return {key: json.loads(value) for key, value in [*rows, *pending]}
 
@@ -155,6 +182,13 @@ class SearchIndexRepository:
                 generation text NOT NULL, day date NOT NULL, used integer NOT NULL,
                 PRIMARY KEY(generation,day))""")
 
+            c.execute("""CREATE TABLE IF NOT EXISTS rag_sync_failures (
+                id bigserial PRIMARY KEY, generation text NOT NULL, detail_id text NOT NULL,
+                revision bigint NOT NULL, attempt integer NOT NULL, stage text NOT NULL,
+                error_type text NOT NULL, failed_at timestamptz NOT NULL DEFAULT now())""")
+            c.execute("""CREATE INDEX IF NOT EXISTS rag_sync_failures_job
+                ON rag_sync_failures(generation, detail_id, failed_at)""")
+
     def cursor(self) -> int:
         with self._connect() as c:
             row = c.execute(
@@ -242,14 +276,24 @@ class SearchIndexRepository:
                 (self.generation, job["detail_id"], job["revision"]),
             )
 
-    def fail(self, job: dict, reason: str) -> None:
+    def fail(self, job: dict, reason: str, stage: str) -> None:
         with self._connect() as c:
             c.execute(
-                """UPDATE rag_sync_jobs SET attempts=attempts+1,
+                """WITH failed AS (UPDATE rag_sync_jobs SET attempts=attempts+1,
                 state=CASE WHEN attempts>=4 THEN 'dead' ELSE 'pending' END,
                 available_at=now()+make_interval(secs=>LEAST(3600,60*power(2,attempts)::integer)),
-                error=%s WHERE generation=%s AND detail_id=%s AND revision=%s""",
-                (reason[:100], self.generation, job["detail_id"], job["revision"]),
+                error=%s WHERE generation=%s AND detail_id=%s AND revision=%s
+                RETURNING generation,detail_id,revision,attempts)
+                INSERT INTO rag_sync_failures(generation,detail_id,revision,attempt,stage,error_type)
+                SELECT generation,detail_id,revision,attempts,%s,%s FROM failed""",
+                (
+                    reason[:100],
+                    self.generation,
+                    job["detail_id"],
+                    job["revision"],
+                    stage,
+                    reason[:100],
+                ),
             )
 
     def defer(self, job: dict) -> None:

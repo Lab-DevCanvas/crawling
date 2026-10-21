@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ from src.core.services.search_policy import (
     followup_intent,
     fuse,
     merged_profile,
+    relevance_pool,
     relevant_candidates,
     resolve_intent,
     schedule_plan_dates,
@@ -157,6 +158,7 @@ class AISearchService:
             candidates = await self.keyword.reload(ids)
         else:
             candidates = await self._retrieve(intent, result)
+        self._log_categories(request_id, "retrieved", candidates)
         retrieved_count = len(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         fresh = {
@@ -177,13 +179,15 @@ class AISearchService:
         ]
         if not references and intent.profile.age is not None:
             candidates = [c for c in candidates if eligibility(c.document, profile) != "ineligible"]
+        self._log_categories(request_id, "matched", candidates)
         matched_count = len(candidates)
         duplicate_groups: dict[str, list[SearchCandidate]] = {}
         if not references:
             candidates, duplicate_groups = group_search_duplicates(candidates)
         if self.relevance and candidates and not references:
             try:
-                pool = candidates[:10]
+                pool = relevance_pool(candidates, intent)
+                self._log_categories(request_id, "pool", pool)
                 selected = await self.relevance.select_relevant(command, intent, pool)
                 candidates = relevant_candidates(selected, pool, command.message)
             except AIProviderError as exc:
@@ -202,6 +206,7 @@ class AISearchService:
             matched_count,
             len(candidates),
         )
+        self._log_categories(request_id, "relevant", candidates)
         if self.reranker and candidates and not references:
             try:
                 ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
@@ -228,7 +233,12 @@ class AISearchService:
                 ),
                 reverse=True,
             )
-        candidates = candidates[: command.limit]
+        candidates = (
+            candidates[: command.limit]
+            if references
+            else relevance_pool(candidates, intent, command.limit)
+        )
+        self._log_categories(request_id, "final", candidates)
         if not candidates:
             result.status = "degraded" if result.warnings else "no_results"
             result.answer = (
@@ -324,13 +334,40 @@ class AISearchService:
             result.status = "degraded"
         return result
 
+    @staticmethod
+    def _log_categories(request_id: str, stage: str, candidates: list[SearchCandidate]) -> None:
+        logger.info(
+            "ai_search_categories request_id=%s stage=%s counts=%s",
+            request_id,
+            stage,
+            dict(Counter(c.document.get("category") or "unknown" for c in candidates)),
+        )
+
     async def _retrieve(self, intent, result: SearchResult) -> list[SearchCandidate]:
+        async def run_stage(stage, operation):
+            started = time.monotonic()
+            try:
+                return await operation
+            except Exception as exc:
+                cause = exc.__cause__ or exc.__context__
+                logger.warning(
+                    "ai_search_retrieval_failed request_id=%s stage=%s error_type=%s "
+                    "cause_type=%s provider_status=%s elapsed_ms=%.0f",
+                    result.request_id,
+                    stage,
+                    type(exc).__name__,
+                    type(cause).__name__ if cause is not None else "none",
+                    exc.status_code if isinstance(exc, AIProviderError) else None,
+                    (time.monotonic() - started) * 1000,
+                )
+                raise
+
         async def vector_search():
             assert self.embedding is not None and self.vector is not None
-            vector = await self.embedding.embed(intent.semantic_query)
-            return await self.vector.search(vector, 40)
+            vector = await run_stage("embedding", self.embedding.embed(intent.semantic_query))
+            return await run_stage("vector", self.vector.search(vector, 40))
 
-        tasks = [self.keyword.retrieve(intent, 40)]
+        tasks = [run_stage("keyword", self.keyword.retrieve(intent, 40))]
         if self.embedding and self.vector:
             tasks.append(vector_search())
         outcomes = await asyncio.gather(*tasks, return_exceptions=True)

@@ -1062,3 +1062,169 @@ def test_invalid_quote_does_not_discard_other_verified_candidates():
         ]
     )
     assert relevant_candidates(selection, [first, second], "데이터 분석") == [second]
+
+
+def test_relevance_pool_preserves_minority_categories_without_changing_rank():
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(14)]
+    for c in items[:12]:
+        c.document["category"] = "job"
+    items[12].document["category"] = "contest"
+    items[13].document["category"] = "government-policy"
+    intent = SearchIntent("여러 유형 추천")
+    pool = relevance_pool(items, intent)
+    assert [c.detail_id for c in pool] == [str(i) for i in range(8)] + ["12", "13"]
+    assert relevance_pool(items, intent, 0) == []
+    assert relevance_pool([], intent) == []
+    assert relevance_pool(items[:3], intent) == items[:3]
+    items[0].document.pop("category")
+    assert len(relevance_pool(items, intent)) == 10
+    assert relevance_pool(items, intent, 1) == [items[1]]
+
+
+@pytest.mark.parametrize("change", ["category", "deadline", "benefit", "compare", "plan"])
+def test_relevance_pool_preserves_explicit_constraints(change):
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(12)]
+    items[-1].document["category"] = "job"
+    intent = SearchIntent("검색")
+    if change == "category":
+        intent.filters.category = "contest"
+    elif change in {"deadline", "benefit"}:
+        intent.sort = change
+    else:
+        intent.mode = change
+    assert relevance_pool(items, intent) == items[:10]
+
+
+def test_minority_category_reaches_judge_but_irrelevant_category_is_not_forced():
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    b = Backend()
+    b.candidates = [candidate(str(i)) for i in range(14)]
+    for i, c in enumerate(b.candidates):
+        c.document["title"] = f"서로 다른 모집 {i}"
+        c.document["category"] = "job" if i < 12 else "contest"
+        c.source_version = document_version(c.document)
+
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            assert len(candidates) == 10
+            assert "12" in [c.detail_id for c in candidates]
+            return RelevanceSelection(
+                [RelevantCandidate("12", ["12:e"], "분석 경험", "데이터 분석")]
+            )
+
+    result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("분석 관련 추천")))
+    assert result.status == "ok"
+    assert [c.detail_id for c in result.results] == ["12"]
+
+
+@pytest.mark.parametrize(
+    "keyword, generic, specific",
+    [
+        ("IT", "청년 정책 competition", "AI/IT 실무 프로젝트"),
+        ("IT", "It's Bolling Time", "IT개발 프로젝트"),
+        ("디자인", "청년 아이디어 공모전", "제품 디자인 공모전"),
+    ],
+)
+def test_relevance_pool_prefers_topic_title_within_category(keyword, generic, specific):
+    from src.core.services.search_policy import relevance_pool
+
+    items = [candidate(str(i)) for i in range(12)]
+    for c in items[:10]:
+        c.document.update(category="activity", title="교육")
+    items[10].document["title"] = generic
+    items[11].document["title"] = specific
+    pool = relevance_pool(items, SearchIntent(keyword, [keyword]))
+    assert items[11] in pool
+    assert items[10] not in pool
+
+
+def test_topic_representative_reaches_final_cards_and_stages_log_only_counts(caplog):
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    b = Backend()
+    b.intent = SearchIntent("IT 취업 공모전 정책", ["IT"])
+    b.candidates = [candidate(str(i)) for i in range(14)]
+    for i, c in enumerate(b.candidates):
+        c.document.update(title=f"IT 프로젝트 {i}", category="activity")
+        if i == 12:
+            c.document.update(title="청년 정책 공모전", category="contest")
+        if i == 13:
+            c.document.update(title="AI/IT 실무 공모전", category="contest")
+        c.source_version = document_version(c.document)
+
+    class Judge:
+        async def select_relevant(self, command, intent, candidates):
+            assert "13" in [c.detail_id for c in candidates]
+            assert "12" not in [c.detail_id for c in candidates]
+            return RelevanceSelection(
+                [
+                    RelevantCandidate(c.detail_id, [c.detail_id + ":e"], "관련", "데이터 분석")
+                    for c in candidates
+                ]
+            )
+
+    with caplog.at_level("INFO", logger="taco_infocroll.api"):
+        result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("민감한 질문")))
+    assert len(result.results) == 5
+    assert result.results[-1].detail_id == "13"
+    for stage in ("retrieved", "matched", "pool", "relevant", "final"):
+        assert f"stage={stage}" in caplog.text
+    assert "민감한 질문" not in caplog.text
+    assert "AI/IT 실무 공모전" not in caplog.text
+
+
+@pytest.mark.parametrize("stage", ["keyword", "embedding", "vector"])
+def test_retrieval_failure_logs_safe_stage_without_sensitive_exception_text(stage, caplog):
+    class FailingBackend(Backend):
+        async def retrieve(self, intent, limit):
+            if stage == "keyword":
+                raise AISearchUnavailableError("secret-keyword")
+            return await super().retrieve(intent, limit)
+
+    class Embedding:
+        async def embed(self, text):
+            if stage == "embedding":
+                raise AIProviderError("secret-provider", status_code=503)
+            return [1.0]
+
+    class Vector:
+        async def search(self, vector, limit):
+            if stage == "vector":
+                try:
+                    raise TimeoutError("secret-dsn")
+                except TimeoutError:
+                    raise AISearchUnavailableError("secret-vector") from None
+            return []
+
+    b = FailingBackend()
+    with caplog.at_level("WARNING", logger="taco_infocroll.api"):
+        if stage == "keyword":
+            with pytest.raises(AISearchUnavailableError):
+                asyncio.run(
+                    service(b, embedding=Embedding(), vector=Vector()).search(
+                        SearchCommand("private-question")
+                    )
+                )
+        else:
+            result = asyncio.run(
+                service(b, embedding=Embedding(), vector=Vector()).search(
+                    SearchCommand("private-question")
+                )
+            )
+            assert result.status == "degraded"
+            assert result.retrieval_mode == "keyword"
+            assert result.results
+    assert f"stage={stage}" in caplog.text
+    assert "request_id=" in caplog.text
+    assert "elapsed_ms=" in caplog.text
+    assert "secret-" not in caplog.text
+    assert "private-question" not in caplog.text
+    if stage == "embedding":
+        assert "provider_status=503" in caplog.text
+    if stage == "vector":
+        assert "cause_type=TimeoutError" in caplog.text

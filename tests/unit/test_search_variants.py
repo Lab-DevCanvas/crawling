@@ -29,7 +29,7 @@ _ALL_STAGES = {
     "keyword_retriever": "activity",
     "embedding": "google",
     "vector_retriever": "search_index",
-    "relevance": "google",
+    "relevance": "grounded",
     "reranker": "google",
     "generator": "google",
 }
@@ -81,8 +81,14 @@ def test_the_stage_names_match_the_ports():
     }
     declared = {stage.replace("_", "") for stage in STAGE_NAMES}
 
-    # 색인 쓰기는 검색 경로가 아니라 색인 경로의 Port라 변형 선언의 대상이 아니다.
-    assert declared == port_stages - {"searchindexwriter"}
+    # 단계가 아닌 Port들. 새 Port를 더하면 이 테스트가 먼저 깨지므로, 더한 사람이 "단계인가
+    # 아닌가"를 여기서 한 번 밝히게 된다 — 그 분류를 생략하면 선언이 구조를 말하지 않게 된다.
+    #
+    #   searchindexwriter  : 검색 경로가 아니라 색인 경로의 Port다.
+    #   relevanceselection : 단계가 아니라 `relevance` 단계의 구현이 공급자에게 요구하는
+    #                        계약이다(구절 ID 선택). 단계 자체는 `relevance` 하나다.
+    not_stages = {"searchindexwriter", "relevanceselection"}
+    assert declared == port_stages - not_stages
 
 
 # ---------------------------------------------------------------------------
@@ -508,3 +514,24 @@ def test_the_declaration_is_read_once_not_per_request(tmp_path, monkeypatch):
         load_catalog(path)
 
     assert parses == 1
+
+
+def test_the_committed_relevance_implementation_is_the_grounded_judge(
+    monkeypatch, tmp_path, fake_db
+):
+    """선언이 적은 `grounded`는 **원문 구절을 고르는 판정기**로 조립돼야 한다.
+
+    이 단계는 한때 공급자를 그대로 썼고, 인용을 공급자가 생성하면서 원문에 없는 문장이 근거로
+    올라갔다. 지금은 공급자가 구절 ID만 고르고 인용은 서버가 복원한다 — 그 감싸는 층이 조립에서
+    빠지면 **검색은 계속 동작하면서** 근거만 다시 합성물이 된다. 겉으로 드러나지 않는 종류라
+    조립 결과를 직접 고정한다.
+    """
+    from src.core.services.search_relevance import GroundedRelevanceJudge
+
+    deps_module = _variant(monkeypatch, tmp_path, dict(_ALL_STAGES), settings={})
+    service = deps_module.get_ai_search_service(fake_db)
+
+    assert isinstance(service.relevance, GroundedRelevanceJudge)
+    # 감싼 대상이 질문 해석과 같은 공급자여야 한다 — 다른 공급자를 감싸면 선언이 말하는
+    # 조합과 실제로 도는 조합이 갈린다.
+    assert service.relevance.selector is service.interpreter

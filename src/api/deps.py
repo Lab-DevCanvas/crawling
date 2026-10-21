@@ -152,7 +152,7 @@ _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
     "keyword_retriever": {"activity": lambda parts: parts.keyword},
     "embedding": {"google": lambda parts: parts.google},
     "vector_retriever": {"search_index": lambda parts: parts.vector()},
-    "relevance": {"google": lambda parts: parts.google},
+    "relevance": {"grounded": lambda parts: parts.relevance()},
     "reranker": {"google": lambda parts: parts.reranker()},
     "generator": {"google": lambda parts: parts.google},
 }
@@ -222,12 +222,16 @@ class _SearchParts:
     keyword: object
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
+    _relevance: Callable[[], object]
 
     def vector(self) -> object:
         return self._vector()
 
     def reranker(self) -> object:
         return self._reranker()
+
+    def relevance(self) -> object:
+        return self._relevance()
 
 
 def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
@@ -250,6 +254,7 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
     봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
+    from src.core.services.search_relevance import GroundedRelevanceJudge
     from src.infra.ai_google import GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever
@@ -259,16 +264,17 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
 
     s = get_settings()
     variant = _active_variant(s.search_variant)
+    google = GoogleAI(
+        s.google_ai_studio_api_key,
+        s.ai_query_model,
+        s.ai_generation_model,
+        s.embedding_model,
+        s.embedding_dimension,
+        s.ai_provider_timeout_seconds,
+        base_url=s.google_generative_base_url,
+    )
     parts = _SearchParts(
-        google=GoogleAI(
-            s.google_ai_studio_api_key,
-            s.ai_query_model,
-            s.ai_generation_model,
-            s.embedding_model,
-            s.embedding_dimension,
-            s.ai_provider_timeout_seconds,
-            base_url=s.google_generative_base_url,
-        ),
+        google=google,
         keyword=ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
         _vector=lambda: SearchIndexRepository(
             s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
@@ -279,6 +285,7 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
             s.ai_provider_timeout_seconds,
             base_url=s.google_ranking_base_url,
         ),
+        _relevance=lambda: GroundedRelevanceJudge(google),
     )
     stages = _build_stages(variant, s, parts)
 

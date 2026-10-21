@@ -89,8 +89,8 @@ class Store:
     def pending(self, limit):
         return list(self.jobs.values())[:limit]
 
-    def cached_embeddings(self):
-        return self.cache
+    def cached_embeddings(self, chunk_ids):
+        return {key: value for key, value in self.cache.items() if key in chunk_ids}
 
     def checkpoint(self, key, vector):
         self.cache[key] = vector
@@ -99,7 +99,7 @@ class Store:
         self.records[job["detail_id"]] = records
         del self.jobs[job["detail_id"]]
 
-    def fail(self, job, reason):
+    def fail(self, job, reason, stage):
         self.failed.append(reason)
 
     def defer(self, job):
@@ -186,3 +186,33 @@ def test_refinement_merge_and_unmerge_emit_events(transactional_db):
     before = max(e["revision"] for e in events.after(0, 100))
     assert repo.unmerge_document("campuspick:b")
     assert {e["detail_id"] for e in events.after(before, 100)} == {a, b}
+
+
+def test_cache_failure_is_a_retryable_job_and_preserves_old_index():
+    from unittest.mock import MagicMock
+
+    store = Store()
+    store.records["a"] = ["old index"]
+    store.cached_embeddings = MagicMock(side_effect=RuntimeError("secret connection"))
+    store.fail = MagicMock()
+    result = asyncio.run(sync_once(Events(), store, Reader(), Embed()))
+    assert result["failed"] == 1 and result["embedded"] == 0
+    assert store.records["a"] == ["old index"]
+    assert store.fail.call_args.args[1:] == ("RuntimeError", "cache_read")
+    assert store.cached_embeddings.call_args.args[0]
+
+
+def test_provider_status_is_preserved_without_error_body():
+    from unittest.mock import MagicMock
+
+    from src.shared.errors.ai_search import AIProviderError
+
+    class Limited:
+        async def embed(self, *args, **kwargs):
+            raise AIProviderError("secret response", status_code=429)
+
+    store = Store()
+    store.fail = MagicMock()
+    result = asyncio.run(sync_once(Events(), store, Reader(), Limited()))
+    assert result["failed"] == 1
+    assert store.fail.call_args.args[1:] == ("AIProviderError:429", "embedding")

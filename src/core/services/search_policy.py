@@ -120,6 +120,43 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
     return intent
 
 
+def relevance_pool(
+    candidates: list[SearchCandidate], intent: SearchIntent, limit: int = 10
+) -> list[SearchCandidate]:
+    """유형 제한 없는 추천에서 제목의 핵심어 일치와 유형별 기회를 보존한다."""
+    if limit <= 0:
+        return []
+    if intent.mode != "recommend" or intent.filters.category or intent.sort != "relevance":
+        return candidates[:limit]
+
+    # 유형별 대표는 핵심 검색어의 제목 일치를 우선하고, 동점은 기존 순위를 보존한다.
+    # 부분 영단어(IT vs competition, It's)가 제목 일치로 오인되지 않게 경계를 검사한다.
+    def title_matches(candidate: SearchCandidate) -> int:
+        title = str(candidate.document.get("title") or "").casefold()
+        return sum(
+            bool(re.search(r"(?<![a-z0-9'])" + re.escape(k.casefold()) + r"(?![a-z0-9'])", title))
+            if re.fullmatch(r"[a-zA-Z0-9]+", k)
+            else k.casefold() in title
+            for k in intent.keywords
+            if k.strip()
+        )
+
+    representatives: dict[str, int] = {}
+    for index, candidate in enumerate(candidates):
+        category = candidate.document.get("category")
+        if not category:
+            continue
+        previous = representatives.get(category)
+        if previous is None or title_matches(candidate) > title_matches(candidates[previous]):
+            representatives[category] = index
+    selected = set(list(representatives.values())[:limit])
+    for index in range(len(candidates)):
+        if len(selected) >= limit:
+            break
+        selected.add(index)
+    return [candidates[index] for index in sorted(selected)]
+
+
 def merged_profile(command: SearchCommand, intent: SearchIntent) -> SearchProfile:
     values = asdict(command.profile or SearchProfile())
     values.update({k: v for k, v in asdict(intent.profile).items() if v is not None})

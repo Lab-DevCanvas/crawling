@@ -194,3 +194,41 @@ def test_same_specific_official_page_can_resolve_publisher_and_host_mismatch(url
         ),
     ]
     assert len(group_search_duplicates(items)[0]) == (1 if merge else 2)
+
+
+@pytest.mark.parametrize(
+    "apply_url, expected",
+    [
+        ("https://example.org/program/123", 1),
+        ("https://example.org/program/456", 2),
+        (None, 2),
+        ("https://example.org/", 2),
+    ],
+)
+def test_allforyoung_explicit_application_link_resolves_host_difference(apply_url, expected):
+    title = "[은행] IT 프로젝트 참여자 모집 (~10/20)"
+    first = candidate("a", title, "campuspick_activity")
+    second = candidate("b", title, "allforyoung")
+    first.document = enrich_search_document(
+        first.document,
+        {
+            "organization": "고용노동부",
+            "homepage_url": "https://example.org/program/123",
+        },
+    )
+    original = dict(second.document)
+    second.document = enrich_search_document(
+        second.document,
+        {
+            "organization": "고용노동부, 대한상공회의소, 한국생산성본부",
+            "apply_url": apply_url,
+        },
+    )
+    assert second.document["organization"]["name"] == "고용노동부, 대한상공회의소, 한국생산성본부"
+    assert second.document["search_official_url"] == apply_url
+    assert "search_official_url" not in original
+    retained, groups = group_search_duplicates([first, second])
+    assert len(retained) == expected
+    if expected == 1:
+        assert groups == {"a": [second]}
+        assert retained[0] is first

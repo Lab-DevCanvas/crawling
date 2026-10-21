@@ -3,7 +3,7 @@
 from src.core.ports.ai_search import EmbeddingPort, KeywordRetrieverPort
 from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePort
 from src.core.services.search_indexing import prepare_chunks
-from src.shared.errors.ai_search import AISearchLimitError
+from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
 
 
 async def sync_once(
@@ -19,26 +19,33 @@ async def sync_once(
     jobs = store.pending(limit)
     if not jobs:
         return summary
-    cached = store.cached_embeddings()
     for job in jobs:
+        stage = "source_read"
         try:
             candidates = await reader.reload([job["detail_id"]])
+            chunks = prepare_chunks(candidates)
+            stage = "cache_read"
+            cached = store.cached_embeddings(list(chunks))
             records = []
-            for key, (candidate, text) in prepare_chunks(candidates).items():
+            for key, (candidate, text) in chunks.items():
                 if key in cached:
                     vector = cached[key]
                     summary["reused"] += 1
                 else:
+                    stage = "embedding"
                     vector = await embedding.embed(text, document=True)
+                    stage = "checkpoint"
                     store.checkpoint(key, vector)
                     cached[key] = vector
                     summary["embedded"] += 1
                 records.append((key, candidate, vector))
+            stage = "source_recheck"
             fresh = await reader.reload([job["detail_id"]])
             if [(c.detail_id, c.source_version) for c in candidates] != [
                 (c.detail_id, c.source_version) for c in fresh
             ]:
                 raise ValueError("source changed during embedding")
+            stage = "finish"
             store.finish(job, records)
             summary["done"] += 1
         except AISearchLimitError:
@@ -46,6 +53,9 @@ async def sync_once(
             break
         except Exception as exc:
             # 외부 응답 본문/공고/비밀값 대신 예외 종류만 남긴다.
-            store.fail(job, type(exc).__name__)
+            reason = type(exc).__name__
+            if isinstance(exc, AIProviderError) and exc.status_code is not None:
+                reason += f":{exc.status_code}"
+            store.fail(job, reason, stage)
             summary["failed"] += 1
     return summary

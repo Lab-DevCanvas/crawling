@@ -3,6 +3,7 @@
 from typing import Protocol
 
 from src.core.types.ai_search import (
+    FragmentSelection,
     GeneratedAnswer,
     RelevanceSelection,
     SearchCandidate,
@@ -54,3 +55,7 @@ class RelevancePort(Protocol):
     async def select_relevant(
         self, command: SearchCommand, intent: SearchIntent, candidates: list[SearchCandidate]
     ) -> RelevanceSelection: ...
+
+
+class RelevanceSelectionPort(Protocol):
+    async def select_fragments(self, instructions: str, data: dict) -> FragmentSelection: ...

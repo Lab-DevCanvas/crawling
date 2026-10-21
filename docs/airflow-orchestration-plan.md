@@ -221,13 +221,13 @@ default = "baseline"              # 운영 기본값. 환경에서 SEARCH_VARIAN
 
 [variants.baseline.stages]
 embedding = "google"
-relevance = "google"              # 이 줄만 바꾸면 그 단계가 갈린다
+relevance = "grounded"            # 이 줄만 바꾸면 그 단계가 갈린다
 reranker  = "google"
 generator = "google"
 
 [variants.keyword-only.stages]
 embedding = "none"                # none = 이 단계를 쓰지 않는다
-relevance = "google"
+relevance = "grounded"
 reranker  = "none"
 generator = "google"
 ```
