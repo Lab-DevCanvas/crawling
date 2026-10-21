@@ -364,3 +364,32 @@ def test_the_collector_entrypoint_is_the_real_path():
     틀리면 컨테이너가 수집기 대신 다른 스크립트를 실행한다."""
     assert COLLECTOR_ENTRYPOINT == ("python", "scripts/run_collectors.py")
     assert LIST_FLAG == "--list"
+
+
+# ---------------------------------------------------------------------------
+# 목록 통로는 소스 이름만 나른다
+# ---------------------------------------------------------------------------
+def test_a_diagnostic_line_in_the_list_channel_is_refused():
+    """진단이 같은 통로로 오면 그 글의 낱말이 **소스 이름이 된다.**
+
+    실제로 그 상태였다 — 키가 빠진 환경에서 `[collectors] SKIP bokjiro: ... 없음`이 표준 출력에
+    섞였고, 수집 루프가 그것을 소스로 읽었다. 걸러내지 않고 거절한다: 걸러내면 통로가
+    더럽혀진 사실 자체가 사라지고, 소스 하나가 조용히 빠진 수집은 성공한 수집처럼 보인다.
+    """
+    stdout = "linkareer\n[collectors] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음\nallcon\n"
+
+    with pytest.raises(RuntimeError, match="이름이 아닌 것"):
+        list_sources(SPEC, runner=lambda command: CommandResult(exit_code=0, stdout=stdout))
+
+
+def test_real_source_names_pass_the_shape_check():
+    """실제로 쓰는 이름들이 거절되면 수집이 통째로 멈춘다 — 밑줄이 들어간 이름이 여럿 있다."""
+    names = ["linkareer", "data_go_kr", "linkareer_activity", "lh_apply", "allforyoung"]
+
+    assert (
+        list_sources(
+            SPEC,
+            runner=lambda command: CommandResult(exit_code=0, stdout="\n".join(names) + "\n"),
+        )
+        == names
+    )

@@ -146,6 +146,25 @@ def run_subprocess(command: Sequence[str]) -> CommandResult:
     )
 
 
+def _reject_non_names(sources: Sequence[str]) -> None:
+    """목록 통로에 이름이 아닌 것이 왔으면 거절한다.
+
+    이 통로는 **소스 이름만** 나르기로 한 자리인데, 같은 통로로 진단을 내보내면 그 글의 낱말이
+    소스 이름이 된다. 그러면 없는 소스로 컨테이너를 띄우려 들고, 그 실패가 "수집 실패"로
+    기록되면서 **원인은 어디에도 나타나지 않는다.** 실제로 그 상태였다(키가 빠진 환경에서만
+    드러나는 종류라 오래 보이지 않았다).
+
+    걸러내지 않고 거절하는 이유: 걸러내면 통로가 더럽혀진 사실 자체가 사라진다. 소스 하나가
+    조용히 빠진 수집은 성공한 수집처럼 보인다.
+    """
+    strange = [name for name in sources if not name.replace("_", "").isalnum()]
+    if strange:
+        raise RuntimeError(
+            f"소스 목록에 이름이 아닌 것이 있다: {', '.join(strange)} — "
+            f"이 통로는 소스 이름만 나른다. 진단은 표준 오류로 보낼 것"
+        )
+
+
 def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
     """수집할 수 있는 소스 이름.
 
@@ -164,6 +183,7 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     sources = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not sources:
         raise RuntimeError("수집할 수 있는 소스가 없다 — 이미지나 환경파일을 확인할 것")
+    _reject_non_names(sources)
     return sources
 
 

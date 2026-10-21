@@ -12,10 +12,16 @@ collector 클래스 import는 함수 안에서 한다 — 이 모듈을 import�
 
 API 키가 필요한 소스는 키가 없으면 맵에서 빠진다(수집 대상에서 제외). 키 없음은 오류가 아니라
 "이 환경에서는 그 소스를 돌리지 않는다"는 정상적인 운영 상태다.
+
+건너뛴 사실은 **표준 오류로** 알린다. 표준 출력은 `scripts/run_collectors.py --list`가 소스
+이름만 내보내는 통로이고, 그 출력을 수집 루프가 **그대로 소스 이름으로 읽는다.** 진단을 같은
+통로에 섞으면 `[collectors]`·`SKIP`·`없음` 같은 낱말이 소스 이름이 되어 수집이 그것들을 돌리려
+든다. 키가 설정된 환경에서는 드러나지 않아, 키가 빠진 환경에서만 생기는 종류다.
 """
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
 from src.collectors.registry import SOURCE_REGISTRY
@@ -65,7 +71,7 @@ def _builders() -> dict[str, CollectorBuilder]:
 def _build_bokjiro(settings: Settings) -> object | None:
     key = settings.data_go_kr_service_key_decoding
     if not key:
-        print("[collectors] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음")
+        print("[collectors] SKIP bokjiro: DATA_GO_KR_SERVICE_KEY_DECODING 없음", file=sys.stderr)
         return None
     from src.collectors.government_policy.bokjiro.bokjiro import BokjiroCollector
 
@@ -75,7 +81,7 @@ def _build_bokjiro(settings: Settings) -> object | None:
 def _build_youthcenter(settings: Settings) -> object | None:
     key = settings.youthcenter_api_key
     if not key:
-        print("[collectors] SKIP youthcenter: YOUTHCENTER_API_KEY 없음")
+        print("[collectors] SKIP youthcenter: YOUTHCENTER_API_KEY 없음", file=sys.stderr)
         return None
     from src.collectors.government_policy.youthcenter.youthcenter import YouthcenterCollector
 
