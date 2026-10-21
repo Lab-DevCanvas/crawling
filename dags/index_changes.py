@@ -33,11 +33,12 @@ import sys
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import Asset, dag, task
+from airflow.sdk import dag, task
 
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from dags._assets import COLLECTION_ROUND  # noqa: E402
 from dags._config import IndexConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
@@ -46,10 +47,6 @@ from scripts.orchestration.indexing import (  # noqa: E402
     index_failure_reason,
     pending_reason,
 )
-
-#: 수집 DAG가 한 회차의 이력을 남기면 갱신되는 자산. 두 DAG가 **이 이름으로만** 이어진다 —
-#: 한쪽이 다른 쪽의 작업 이름을 알지 않으므로, 수집 안의 작업을 바꿔도 이 연결이 깨지지 않는다.
-COLLECTION_ROUND = Asset(name="collection_round_recorded")
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)

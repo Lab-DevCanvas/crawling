@@ -99,17 +99,18 @@ def test_the_index_dag_is_registered(dagbag):
 def test_the_index_dag_is_woken_by_the_collection_asset(dagbag):
     """자산 이름이 두 쪽에서 어긋나면 **색인이 영원히 깨어나지 않는다.** 그 상태는 아무것도
     실패시키지 않고 "한 번도 돌지 않음"으로 조용히 남으므로, 올라간 뒤의 모양으로 확인한다."""
-    from dags.index_changes import COLLECTION_ROUND
+    from dags._assets import COLLECTION_ROUND
 
+    # 자산 예약의 `schedule`은 **자산의 목록**이다 — 실제 설치본에서 확인했다. 추측으로
+    # 다른 모양을 가정했다가 그 자리에서 틀렸다.
     schedule = dagbag.dags["index_changes"].schedule
-    names = {asset.name for asset in getattr(schedule, "assets", [schedule])}
 
-    assert COLLECTION_ROUND.name in names
+    assert COLLECTION_ROUND.name in {asset.name for asset in schedule}
 
 
 def test_the_collection_dag_declares_that_asset_as_an_outlet(dagbag):
     """같은 확인을 **생산하는 쪽에서도** 한다 — 한쪽만 맞아도 연결은 끊긴다."""
-    from dags.index_changes import COLLECTION_ROUND
+    from dags._assets import COLLECTION_ROUND
 
     task = dagbag.dags["collect_sources"].get_task("record")
     names = {asset.name for asset in task.outlets}

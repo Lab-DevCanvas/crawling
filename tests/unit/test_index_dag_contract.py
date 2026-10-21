@@ -151,12 +151,26 @@ def test_the_index_dag_is_woken_by_the_collection_round_not_by_a_clock():
     assert schedule.elts[0].id == "COLLECTION_ROUND"
 
 
+def test_the_asset_is_not_defined_in_a_file_that_defines_a_dag():
+    """자산을 DAG 파일에 두면 **그 DAG가 화면에서 사라진다.**
+
+    수집 파일이 색인 파일에서 자산을 가져오면, 오케스트레이터가 수집 파일을 읽을 때 색인 파일이
+    함께 실행되어 색인 DAG가 거기서 먼저 등록된다. 그 뒤 색인 파일 자체를 읽을 때는 같은
+    식별자가 이미 있어 **버려진다** — 아무것도 실패하지 않고 "한 번도 돌지 않음"으로 남는다.
+    실제로 그 상태였고, 오케스트레이터 환경에서 읽어 보고서야 드러났다.
+    """
+    source = (REPO_ROOT / "dags" / "_assets.py").read_text(encoding="utf-8")
+
+    assert "COLLECTION_ROUND" in source
+    assert "@dag" not in source
+
+
 def test_the_collection_dag_produces_the_same_asset():
     """두 쪽이 같은 자산을 가리키지 않으면 **색인이 영원히 깨어나지 않는다.** 그 상태는 아무
     것도 실패시키지 않는다 — 색인 DAG가 "한 번도 돌지 않음"으로 조용히 남는다."""
     collection = COLLECTION_DAG.read_text(encoding="utf-8")
 
-    assert "from dags.index_changes import COLLECTION_ROUND" in collection
+    assert "from dags._assets import COLLECTION_ROUND" in collection
     assert "outlets=[COLLECTION_ROUND]" in collection
 
 
