@@ -38,6 +38,10 @@ def test_local_generation_atomicity_reuse_and_contract():
         assert other.cached_embeddings() == {}
         repository.replace([("a", candidate("a"), [1.0, 0.0]), ("b", candidate("b"), [0.0, 1.0])])
         assert repository.cached_embeddings()["a"] == [1.0, 0.0]
+        assert repository.cached_embeddings(["a", "pending", "missing"]) == {
+            "a": [1.0, 0.0],
+            "pending": [0.5, 0.5],
+        }
         results = asyncio.run(repository.search([1.0, 0.0], 2))
         assert [c.detail_id for c in results] == ["a", "b"]
         # Duplicate keys fail inside the transaction; the previous generation survives.
@@ -72,7 +76,7 @@ def test_sync_queue_atomic_replace_delete_budget_and_retry():
         r.ingest([{"detail_id": "a", "revision": 1}])
         assert r.cursor() == 1
         job = r.pending(5)[0]
-        r.fail(job, "provider failure")
+        r.fail(job, "AIProviderError:429", "embedding")
         assert r.pending(5) == []
         r.ingest([{"detail_id": "a", "revision": 1}])
         assert r.pending(5) == []  # 같은 이벤트 재전달은 backoff를 초기화하지 않음
@@ -87,6 +91,13 @@ def test_sync_queue_atomic_replace_delete_budget_and_retry():
         assert r.pending(5) == [newer]
         r.finish(newer, [("updated", candidate("a"), [0.8, 0.2])])
         assert r.pending(5) == []
+        r.fail(job, "StaleFailure", "finish")
+        with r._connect() as connection:
+            failures = connection.execute(
+                "SELECT revision,attempt,stage,error_type FROM rag_sync_failures WHERE generation=%s",
+                (generation,),
+            ).fetchall()
+        assert failures == [(1, 1, "embedding", "AIProviderError:429")]
         assert {c.detail_id for c in asyncio.run(r.search([1.0, 0.0], 5))} == {"a", "b"}
         r.ingest([{"detail_id": "a", "revision": 3}])
         r.finish(r.pending(5)[0], [])
@@ -101,6 +112,7 @@ def test_sync_queue_atomic_replace_delete_budget_and_retry():
     finally:
         with r._connect() as c:
             for table in (
+                "rag_sync_failures",
                 "rag_sync_jobs",
                 "rag_sync_cursor",
                 "rag_sync_budget",
