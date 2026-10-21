@@ -87,3 +87,47 @@ def test_a_source_collection_is_not_retried(dagbag):
     """메모리 상한에 걸려 죽은 수집은 다시 돌려도 같은 자리에서 죽고, 그 사이 다른 소스의 몫까지
     쓴다. 다시 돌릴 판단은 사람이 화면에서 한다."""
     assert dagbag.dags["collect_sources"].get_task("collect").retries == 0
+
+
+# ---------------------------------------------------------------------------
+# 색인 DAG — 수집 회차에 매달려 돈다
+# ---------------------------------------------------------------------------
+def test_the_index_dag_is_registered(dagbag):
+    assert "index_changes" in dagbag.dags
+
+
+def test_the_index_dag_is_woken_by_the_collection_asset(dagbag):
+    """자산 이름이 두 쪽에서 어긋나면 **색인이 영원히 깨어나지 않는다.** 그 상태는 아무것도
+    실패시키지 않고 "한 번도 돌지 않음"으로 조용히 남으므로, 올라간 뒤의 모양으로 확인한다."""
+    from dags.index_changes import COLLECTION_ROUND
+
+    schedule = dagbag.dags["index_changes"].schedule
+    names = {asset.name for asset in getattr(schedule, "assets", [schedule])}
+
+    assert COLLECTION_ROUND.name in names
+
+
+def test_the_collection_dag_declares_that_asset_as_an_outlet(dagbag):
+    """같은 확인을 **생산하는 쪽에서도** 한다 — 한쪽만 맞아도 연결은 끊긴다."""
+    from dags.index_changes import COLLECTION_ROUND
+
+    task = dagbag.dags["collect_sources"].get_task("record")
+    names = {asset.name for asset in task.outlets}
+
+    assert COLLECTION_ROUND.name in names
+
+
+def test_the_index_task_is_not_retried_by_the_orchestrator(dagbag):
+    """재시도와 포기 판단은 작업 상태를 들고 있는 저장소가 소유한다. 여기서 또 세면 같은 실패가
+    두 번 세어져 설계보다 빨리 포기 상태에 닿는다."""
+    assert dagbag.dags["index_changes"].get_task("index").retries == 0
+
+
+def test_only_one_index_run_is_active_at_a_time(dagbag):
+    """두 회차가 같은 큐를 보면 뒤쪽은 저장소 잠금에 거절당해 실패로 끝난다."""
+    assert dagbag.dags["index_changes"].max_active_runs == 1
+
+
+def test_the_index_task_has_a_timeout(dagbag):
+    """응답 없는 회차가 "도는 중"으로 남으면 회차 중복 금지 때문에 이후 모든 색인이 멈춘다."""
+    assert dagbag.dags["index_changes"].get_task("index").execution_timeout is not None

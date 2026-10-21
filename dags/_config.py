@@ -71,3 +71,57 @@ class CollectionConfig:
             max_concurrent_sources=int(_env("COLLECTOR_MAX_CONCURRENT_SOURCES", "1")),
             source_timeout=timedelta(minutes=int(_env("COLLECTOR_SOURCE_TIMEOUT_MINUTES", "30"))),
         )
+
+
+@dataclass(frozen=True)
+class IndexConfig:
+    """색인 DAG가 쓰는 값 전부.
+
+    수집과 달리 **다른 기계에서** 돌아야 한다(`scripts/orchestration/indexing.py` 머리말).
+    그 기계의 이름·구역·배포 디렉터리가 전부 기계에 매달린 값이라 여기서 읽는다.
+    """
+
+    project: str
+    zone: str
+    vm_name: str
+    directory: str
+    compose_file: str
+    compose_project: str
+    env_files: tuple[str, ...]
+    service: str
+    profile: str
+    #: 하루 신규 임베딩 **요청 수** 상한. 금액 상한이 아니다.
+    max_new_per_day: int
+    #: 한 회차가 처리하는 건수에 상한이 있어, 큐를 비우려면 여러 번 돌려야 한다. 이 값은
+    #: 그 반복의 상한이다 — 변경이 계속 들어올 때 이 작업이 끝나지 않는 것을 막는다.
+    max_passes: int
+    #: 색인 작업을 다시 돌릴 횟수.
+    #:
+    #: **0인 이유**: 재시도와 포기 판단을 작업 상태 테이블이 소유한다. 실패 횟수를 세고 다음
+    #: 시도를 미루고 한도를 넘으면 포기로 표시하는 일이 이미 거기 있다. 여기서 또 세면 같은
+    #: 실패가 두 번 세어져 **설계보다 빨리 포기 상태에 닿는다.**
+    #:
+    #: 소유권을 오케스트레이터로 옮기기로 하면 **이 값만** 올리고 저장소 쪽 백오프를 함께
+    #: 줄인다. 둘은 짝으로 움직여야 하므로 한쪽만 바꾸지 않는다.
+    task_retries: int
+    #: 이 시간을 넘기면 작업을 끊는다. 없으면 응답 없는 회차가 다음 회차를 막는다.
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> IndexConfig:
+        env_files = _env("INDEX_ENV_FILES", ".env.rag-gcp,.env.rag-source-runtime")
+        return cls(
+            project=_env("INDEX_GCP_PROJECT", "taco-infocrawling"),
+            zone=_env("INDEX_GCP_ZONE", "us-central1-a"),
+            vm_name=_env("INDEX_VM_NAME", "taco-rag-pilot-vm"),
+            directory=_env("INDEX_REMOTE_DIRECTORY", "~/rag-pilot"),
+            compose_file=_env("INDEX_COMPOSE_FILE", "docker-compose.rag-gcp.yml"),
+            compose_project=_env("INDEX_COMPOSE_PROJECT", "taco-rag-pilot"),
+            env_files=tuple(name.strip() for name in env_files.split(",") if name.strip()),
+            service=_env("INDEX_SERVICE", "sync-worker"),
+            profile=_env("INDEX_COMPOSE_PROFILE", "sync"),
+            max_new_per_day=int(_env("INDEX_MAX_NEW_PER_DAY", "500")),
+            max_passes=int(_env("INDEX_MAX_PASSES", "20")),
+            task_retries=int(_env("INDEX_TASK_RETRIES", "0")),
+            timeout=timedelta(minutes=int(_env("INDEX_TIMEOUT_MINUTES", "60"))),
+        )

@@ -15,6 +15,19 @@
 그래서 판정 기준은 이것이다 — **활성 crontab 항목이 있으면 수집 DAG는 멈춘 상태로 태어나야
 한다**(`is_paused_upon_creation=True`). 그러면 그 DAG가 배포돼도 사람이 켜기 전까지는 돌지 않고,
 cron을 지우는 커밋에서 그 값을 함께 내리게 된다. 둘 중 하나만 있으면 아무 제약이 없다.
+
+## 색인에도 같은 짝이 있다
+
+색인을 깨우는 자리도 둘이다. 지금은 **상시 워커 컨테이너**가 짧은 주기로 변경 큐를 보고, 그
+컨테이너를 배포 스크립트가 띄운다 — 색인 쪽의 cron이 그것이다. 색인 DAG가 켜지면 둘이 같은
+큐를 본다.
+
+이쪽은 사고가 나지는 않는다(저장소 잠금이 뒤쪽을 거절한다). 그래서 **더 나쁘다** — 아무것도
+실패하지 않고 **어느 쪽이 처리했는지만 보이지 않는다.** 관측성을 얻으려고 하는 일에서 관측성을
+잃는 것이고, 그런 상태는 실패가 알려 주지 않으므로 기계가 봐야 한다.
+
+판정 기준은 같은 모양이다 — **배포 스크립트가 상시 워커를 띄우고 있으면 색인 DAG는 멈춘
+상태로 태어나야 한다.**
 """
 
 from __future__ import annotations
@@ -31,6 +44,20 @@ SCHEDULE_CONSTANT = "SCHEDULE_UTC"
 
 #: 멈춘 상태로 태어나게 하는 인자.
 PAUSED_ARGUMENT = "is_paused_upon_creation"
+
+#: 색인을 예약하는 다른 자리 — 상시 워커를 띄우는 배포 스크립트.
+WORKER_DEPLOY = Path("scripts/gcp_deploy_rag.sh")
+
+#: 그 스크립트가 띄우는 상시 워커 서비스의 이름.
+WORKER_SERVICE = "sync-worker"
+
+#: 그 스크립트가 "띄운다"고 말하는 방식.
+WORKER_START = "up -d"
+
+#: 색인을 하는 DAG임을 알아보는 표시 — 색인 실행 모듈을 불러오는 파일이 그것이다. 이름을
+#: 적어 두는 대신 **무엇을 불러오는지**로 보는 이유: 파일 이름이나 상수 이름은 바뀌지만
+#: 색인을 돌리려면 이 모듈을 거쳐야 한다.
+INDEX_MODULE = "scripts.orchestration.indexing"
 
 
 def active_crontab_entries(repo_root: Path) -> list[str]:
@@ -67,6 +94,33 @@ def scheduled_dag_files(repo_root: Path) -> list[str]:
     return found
 
 
+def always_on_worker_lines(repo_root: Path) -> list[str]:
+    """배포 스크립트에서 상시 워커를 띄우는 활성 줄. 없으면 빈 목록."""
+    path = repo_root / WORKER_DEPLOY
+    if not path.is_file():
+        return []
+    return [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#") and WORKER_START in line and WORKER_SERVICE in line
+    ]
+
+
+def indexing_dag_files(repo_root: Path) -> list[str]:
+    """색인을 돌리는 DAG 파일 목록."""
+    directory = repo_root / DAGS_DIR
+    if not directory.is_dir():
+        return []
+    found: list[str] = []
+    for path in sorted(directory.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == INDEX_MODULE:
+                found.append(path.relative_to(repo_root).as_posix())
+                break
+    return found
+
+
 def starts_paused(repo_root: Path, relative: str) -> bool:
     """그 DAG가 멈춘 상태로 태어나는가."""
     tree = ast.parse((repo_root / relative).read_text(encoding="utf-8"), filename=relative)
@@ -79,17 +133,32 @@ def starts_paused(repo_root: Path, relative: str) -> bool:
     return False
 
 
-def check_repo(repo_root: Path) -> list[str]:
-    """위반 목록. 비어 있으면 통과."""
-    entries = active_crontab_entries(repo_root)
-    dags = scheduled_dag_files(repo_root)
-    if not entries or not dags:
+def _violations(
+    repo_root: Path, *, other: str, count: int, dags: list[str], effect: str
+) -> list[str]:
+    if not count or not dags:
         return []
-    violations = [
-        f"{CRONTAB.as_posix()}의 활성 항목이 {len(entries)}개 남아 있는데 {relative}가 "
-        f"{PAUSED_ARGUMENT}=True 없이 예약된다 — 배포되면 같은 수집이 두 번 돈다. "
-        f"전환이 끝나 crontab 항목을 지울 때 그 인자도 함께 내릴 것"
+    return [
+        f"{other}의 활성 항목이 {count}개 남아 있는데 {relative}가 "
+        f"{PAUSED_ARGUMENT}=True 없이 예약된다 — 배포되면 {effect}. "
+        f"전환이 끝나 그 항목을 지울 때 이 인자도 함께 내릴 것"
         for relative in dags
         if not starts_paused(repo_root, relative)
     ]
-    return violations
+
+
+def check_repo(repo_root: Path) -> list[str]:
+    """위반 목록. 비어 있으면 통과."""
+    return _violations(
+        repo_root,
+        other=CRONTAB.as_posix(),
+        count=len(active_crontab_entries(repo_root)),
+        dags=scheduled_dag_files(repo_root),
+        effect="같은 수집이 두 번 돈다",
+    ) + _violations(
+        repo_root,
+        other=WORKER_DEPLOY.as_posix(),
+        count=len(always_on_worker_lines(repo_root)),
+        dags=indexing_dag_files(repo_root),
+        effect="상시 워커와 DAG가 같은 큐를 보고, 어느 쪽이 처리했는지 보이지 않는다",
+    )

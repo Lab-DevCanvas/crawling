@@ -1,0 +1,124 @@
+"""
+색인 DAG — 수집이 끝나면 바뀐 공고를 벡터 저장소에 반영한다.
+
+**이 파일에는 배선만 둔다.** 실제로 하는 일은 `scripts/orchestration/indexing.py`에, 값은
+`dags/_config.py`에 있다. 이 디렉터리는 레이어 검사기(`src/`만 본다)에 걸리지 않으므로,
+로직을 여기 두면 어느 검사도 닿지 않는 코드가 된다.
+
+## 왜 시각이 아니라 수집에 매달리는가
+
+지금은 워커가 상시 떠서 짧은 주기로 변경 큐를 확인한다. 그 구조에는 두 가지가 없다:
+회차의 경계가 없어 **"지금 색인이 돌고 있나"를 밖에서 알 수 없고**, 수집과 색인이 서로를
+모르므로 **"이번 수집의 변경이 색인에 들어갔나"를 이어서 볼 수 없다.**
+
+그래서 시각으로 깨우지 않고 **수집이 한 회차를 마쳤다는 사실**로 깨운다. 수집 → 색인이
+화면에서 한 흐름으로 이어지고, 그것이 이 작업의 목표였다.
+
+## 왜 수집의 판정이 아니라 기록에 매달리는가
+
+수집 DAG에는 이력을 남기는 작업과 그 회차를 판정하는 작업이 따로 있다. 색인은 **기록** 쪽에
+매단다 — 어떤 소스가 실패해 그 회차가 빨간불이 되어도, **성공한 소스가 만든 변경은 색인해야
+한다.** 판정에 매달면 소스 하나의 실패가 나머지 소스의 변경까지 색인에서 빠뜨린다.
+
+## 재시도를 두지 않는다
+
+재시도와 포기 판단은 작업 상태를 들고 있는 저장소가 소유한다. 이유와 옮기는 방법은
+`dags/_config.py`의 `IndexConfig.task_retries`에 적혀 있다.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+
+import pendulum
+from airflow.sdk import Asset, dag, task
+
+# 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dags._config import IndexConfig  # noqa: E402
+from scripts.orchestration.indexing import (  # noqa: E402
+    ComposeTarget,
+    RemoteHost,
+    drain_index,
+    index_failure_reason,
+    pending_reason,
+)
+
+#: 수집 DAG가 한 회차의 이력을 남기면 갱신되는 자산. 두 DAG가 **이 이름으로만** 이어진다 —
+#: 한쪽이 다른 쪽의 작업 이름을 알지 않으므로, 수집 안의 작업을 바꿔도 이 연결이 깨지지 않는다.
+COLLECTION_ROUND = Asset(name="collection_round_recorded")
+
+#: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
+logger = logging.getLogger(__name__)
+
+CONFIG = IndexConfig.from_environment()
+HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
+TARGET = ComposeTarget(
+    directory=CONFIG.directory,
+    compose_file=CONFIG.compose_file,
+    project_name=CONFIG.compose_project,
+    env_files=CONFIG.env_files,
+    service=CONFIG.service,
+    profile=CONFIG.profile,
+)
+
+
+@dag(
+    dag_id="index_changes",
+    description="수집이 끝나면 바뀐 공고를 벡터 저장소에 반영한다",
+    # 시각이 아니라 수집 회차에 매달린다 — 위 머리말 참고.
+    schedule=[COLLECTION_ROUND],
+    start_date=pendulum.datetime(2026, 10, 1, tz="UTC"),
+    catchup=False,
+    # **멈춘 상태로 태어난다.** 지금은 상시 워커가 같은 큐를 처리하고 있어서, 이 DAG가 배포되는
+    # 순간 켜지면 둘이 같은 큐를 본다. 저장소 잠금 덕에 사고가 나지는 않지만 **어느 쪽이
+    # 처리했는지가 보이지 않는다** — 관측성을 얻으려고 하는 일에서 관측성을 잃는다.
+    # 워커를 내리는 커밋에서 이 줄을 함께 내린다.
+    is_paused_upon_creation=True,
+    # 같은 큐를 두 회차가 동시에 보지 않는다. 저장소 잠금이 뒤쪽을 거절하므로 그 회차는
+    # 실패로 끝나고, 실패가 아닌 것이 빨간불이 된다.
+    max_active_runs=1,
+    tags=["indexing"],
+)
+def index_changes() -> None:
+    """색인 한 회차."""
+
+    @task(retries=CONFIG.task_retries, execution_timeout=CONFIG.timeout)
+    def index() -> dict[str, object]:
+        """큐가 빌 때까지 색인 회차를 돌린다 — 벡터 저장소가 있는 기계에서.
+
+        실패를 예외로 올리지 않고 결과로 돌려준다: 몇 건을 처리한 뒤 실패한 것과 한 건도
+        처리하지 못한 것은 다른 상황이고, 예외로 바꾸면 그 수치를 잃는다. 판정은 `verify`가 한다.
+        """
+        return drain_index(
+            HOST,
+            TARGET,
+            max_new_per_day=CONFIG.max_new_per_day,
+            max_passes=CONFIG.max_passes,
+        ).as_record()
+
+    @task(retries=0)
+    def verify(record: dict[str, object]) -> None:
+        """이 회차가 성공인지 판정한다.
+
+        이 작업이 없으면 **색인이 전부 실패해도 화면이 초록이다** — 색인 실패는 작업 상태
+        테이블에 남고 다음 시도가 예약되므로 그 자체로는 아무것도 멈추지 않는다. 수집에서
+        겪은 것과 같은 부류다.
+
+        큐에 남은 것이 있는 것은 실패가 아니라 **다음 회차가 이어서 할 일**이므로, 빨간불로
+        바꾸지 않고 로그로 남긴다.
+        """
+        pending = pending_reason(record)
+        if pending:
+            logger.warning(pending)
+        reason = index_failure_reason(record)
+        if reason:
+            raise RuntimeError(reason)
+
+    verify(index())
+
+
+index_changes()

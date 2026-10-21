@@ -14,6 +14,12 @@
 그래서 기록을 남긴 **뒤에** 판정하는 작업을 따로 둔다. 순서가 중요하다 — 판정이 먼저 터지면
 이력이 남지 않는다.
 
+## 이 회차가 색인을 깨운다
+
+이력을 남기는 작업이 자산(`dags/index_changes.py`의 `COLLECTION_ROUND`)을 갱신하고, 색인 DAG가
+그 자산을 보고 돈다. **판정이 아니라 기록에 매단 이유**는 색인 DAG 쪽 머리말에 있다 — 한 소스가
+실패해 이 회차가 빨간불이 되어도 성공한 소스의 변경은 색인해야 한다.
+
 ## 시간대를 UTC로 고정한다
 
 기계의 시간대가 UTC이고 지금 쓰는 cron 시각도 UTC 기준이다. 다른 시간대를 적으면 수집 시각이
@@ -36,6 +42,7 @@ from airflow.sdk import dag, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._config import CollectionConfig  # noqa: E402
+from dags.index_changes import COLLECTION_ROUND  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
@@ -101,7 +108,7 @@ def collect_sources() -> None:
         """
         return collect_source(CONTAINER, source).as_record()
 
-    @task(trigger_rule="all_done", retries=0)
+    @task(trigger_rule="all_done", retries=0, outlets=[COLLECTION_ROUND])
     def record(records: list[dict[str, object]]) -> dict[str, object]:
         """요약을 소스별 작업 이력으로 남긴다.
 

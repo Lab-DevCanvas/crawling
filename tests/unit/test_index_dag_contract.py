@@ -1,0 +1,226 @@
+"""
+색인 DAG가 **실제로 배포하는 값**을 고정한다 — 오케스트레이터 없이 확인한다.
+
+이 파일이 따로 필요한 이유는 `tests/unit/test_collection_dag_contract.py`의 머리말과 같다.
+모듈 테스트는 그 파일 안의 테스트 전용 값을 보므로, 운영에 쓰이는 값이 바뀌어도 통과한다.
+파싱 테스트(`tests/dags/`)는 오케스트레이터가 없으면 통째로 건너뛰어진다. 그래서 **항상 도는
+자리**에서 실제 값을 본다.
+
+`dags.index_changes`를 불러오지 않는 이유도 같다 — 그 모듈이 오케스트레이터를 불러온다. 값을
+소유한 `dags._config`만 불러오고, DAG 파일이 그 값을 쓰는지는 구문으로 확인한다.
+"""
+
+from __future__ import annotations
+
+import ast
+from datetime import timedelta
+
+import pytest
+
+from dags._config import REPO_ROOT, IndexConfig
+
+DAG_FILE = REPO_ROOT / "dags" / "index_changes.py"
+COLLECTION_DAG = REPO_ROOT / "dags" / "collect_sources.py"
+DEPLOY_SCRIPT = REPO_ROOT / "scripts" / "gcp_deploy_rag.sh"
+COMPOSE_FILE = REPO_ROOT / "docker-compose.rag-gcp.yml"
+
+_ENV_NAMES = (
+    "INDEX_GCP_PROJECT",
+    "INDEX_GCP_ZONE",
+    "INDEX_VM_NAME",
+    "INDEX_REMOTE_DIRECTORY",
+    "INDEX_COMPOSE_FILE",
+    "INDEX_COMPOSE_PROJECT",
+    "INDEX_ENV_FILES",
+    "INDEX_SERVICE",
+    "INDEX_COMPOSE_PROFILE",
+    "INDEX_MAX_NEW_PER_DAY",
+    "INDEX_MAX_PASSES",
+    "INDEX_TASK_RETRIES",
+    "INDEX_TIMEOUT_MINUTES",
+)
+
+
+@pytest.fixture
+def config(monkeypatch) -> IndexConfig:
+    """환경 주입이 없을 때의 값 — 배포가 아무것도 주지 않으면 이것이 쓰인다."""
+    for name in _ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    return IndexConfig.from_environment()
+
+
+def _source() -> str:
+    return DAG_FILE.read_text(encoding="utf-8")
+
+
+def _dag_keywords() -> dict[str, ast.expr]:
+    """실제 DAG 선언에 넘긴 인자. 글자가 아니라 구문으로 읽는다."""
+    tree = ast.parse(_source(), filename=str(DAG_FILE))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dag":
+            return {kw.arg: kw.value for kw in node.keywords if kw.arg}
+    raise AssertionError("DAG 선언을 찾지 못했다")
+
+
+# ---------------------------------------------------------------------------
+# 재시도 소유권 — 둘이 함께 세면 공고가 설계보다 빨리 포기 상태에 닿는다
+# ---------------------------------------------------------------------------
+def test_the_orchestrator_does_not_retry(config):
+    """저장소가 실패 횟수를 세고 다음 시도를 미루고 한도를 넘으면 포기로 표시한다.
+
+    여기서 또 세면 **같은 실패가 두 번 세어진다.** 저장소 쪽 한도가 5회이므로, 작업 재시도가
+    1회만 있어도 포기까지 걸리는 실제 실패 횟수가 절반이 된다 — 그 공고는 다시 색인되지 않고,
+    그 사실은 아무것도 실패시키지 않는다.
+    """
+    assert config.task_retries == 0
+
+
+def test_the_retry_count_is_one_named_value(config):
+    """소유권을 옮기기로 하면 고칠 자리가 **한 곳**이어야 한다.
+
+    DAG 파일이 횟수를 직접 적으면 설정의 값과 둘이 되고, 한쪽만 바꿔도 아무것도 실패하지 않는다.
+    """
+    assert "retries=CONFIG.task_retries" in _source()
+    assert "retries=1" not in _source()
+
+
+# ---------------------------------------------------------------------------
+# 끝나지 않는 작업이 되지 않는다
+# ---------------------------------------------------------------------------
+def test_the_pass_limit_is_bounded(config):
+    """상한이 없으면 변경이 계속 들어올 때 이 작업이 끝나지 않고 다음 회차를 막는다."""
+    assert 1 <= config.max_passes <= 200
+
+
+def test_the_task_has_a_timeout(config):
+    """응답 없는 회차가 무한히 "도는 중"으로 남으면, 회차 중복을 막아 둔 설정 때문에 이후 모든
+    색인이 큐에서 멈춘다."""
+    assert timedelta(minutes=5) <= config.timeout <= timedelta(hours=6)
+    assert "execution_timeout=CONFIG.timeout" in _source()
+
+
+def test_the_budget_is_bounded(config):
+    """상한이 사라지면 변경이 몰린 날 임베딩 요청이 제한 없이 나간다."""
+    assert 1 <= config.max_new_per_day <= 5000
+
+
+# ---------------------------------------------------------------------------
+# 전환 중에는 멈춘 상태로 태어난다
+# ---------------------------------------------------------------------------
+def test_the_dag_is_born_paused_while_the_worker_still_runs():
+    """상시 워커가 같은 큐를 보고 있다 — 둘이 동시에 켜지면 어느 쪽이 처리했는지 보이지 않는다.
+
+    이 짝은 `scripts/checks/duplicate_schedule.py`가 소유하지만, 그 검사기가 조건을 잃어도
+    이 단언은 남는다.
+    """
+    keywords = _dag_keywords()
+
+    assert isinstance(keywords["is_paused_upon_creation"], ast.Constant)
+    assert keywords["is_paused_upon_creation"].value is True
+
+
+def test_only_one_round_runs_at_a_time():
+    """두 회차가 같은 큐를 보면 뒤쪽은 저장소 잠금에 거절당해 실패로 끝난다 — 실패가 아닌
+    것이 빨간불이 된다."""
+    keywords = _dag_keywords()
+
+    assert isinstance(keywords["max_active_runs"], ast.Constant)
+    assert keywords["max_active_runs"].value == 1
+
+
+def test_the_dag_does_not_catch_up():
+    """자산이 여러 번 갱신된 뒤 켜지면, 따라잡기가 켜져 있으면 과거 회차가 한꺼번에 돈다."""
+    keywords = _dag_keywords()
+
+    assert isinstance(keywords["catchup"], ast.Constant)
+    assert keywords["catchup"].value is False
+
+
+# ---------------------------------------------------------------------------
+# 수집과 색인이 **한 흐름**으로 이어진다
+# ---------------------------------------------------------------------------
+def test_the_index_dag_is_woken_by_the_collection_round_not_by_a_clock():
+    """시각으로 깨우면 "이번 수집의 변경이 색인에 들어갔나"를 이어서 볼 수 없다 — 그 연결이
+    이 작업의 목표였다."""
+    keywords = _dag_keywords()
+    schedule = keywords["schedule"]
+
+    assert isinstance(schedule, ast.List)
+    assert len(schedule.elts) == 1
+    assert isinstance(schedule.elts[0], ast.Name)
+    assert schedule.elts[0].id == "COLLECTION_ROUND"
+
+
+def test_the_collection_dag_produces_the_same_asset():
+    """두 쪽이 같은 자산을 가리키지 않으면 **색인이 영원히 깨어나지 않는다.** 그 상태는 아무
+    것도 실패시키지 않는다 — 색인 DAG가 "한 번도 돌지 않음"으로 조용히 남는다."""
+    collection = COLLECTION_DAG.read_text(encoding="utf-8")
+
+    assert "from dags.index_changes import COLLECTION_ROUND" in collection
+    assert "outlets=[COLLECTION_ROUND]" in collection
+
+
+def test_the_asset_hangs_on_the_recording_task_not_the_verdict():
+    """한 소스가 실패해 그 회차가 빨간불이 되어도 **성공한 소스의 변경은 색인해야 한다.**
+
+    판정 작업에 매달면 소스 하나의 실패가 나머지 소스의 변경까지 색인에서 빠뜨린다.
+    """
+    tree = ast.parse(COLLECTION_DAG.read_text(encoding="utf-8"), filename=str(COLLECTION_DAG))
+    owners = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for decorator in node.decorator_list:
+            if isinstance(decorator, ast.Call) and any(
+                kw.arg == "outlets" for kw in decorator.keywords
+            ):
+                owners.append(node.name)
+
+    assert owners == ["record"]
+
+
+# ---------------------------------------------------------------------------
+# 기본값이 실제 배포 산출물과 어긋나지 않는다
+# ---------------------------------------------------------------------------
+def test_the_default_service_and_profile_exist_in_the_compose_file(config):
+    """없는 서비스 이름을 기본값으로 두면 색인이 **배포한 뒤에야** 실패한다."""
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
+
+    assert f"  {config.service}:" in compose
+    assert f"profiles: [{config.profile}]" in compose
+
+
+def test_the_default_compose_project_and_files_match_the_deploy_script(config):
+    """배포가 쓰는 묶음과 다른 이름을 쓰면, 색인이 **떠 있는 저장소를 보지 못한다.**"""
+    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
+
+    assert f"-p {config.compose_project}" in deploy
+    for name in config.env_files:
+        assert f"--env-file {name}" in deploy
+
+
+def test_the_default_machine_is_the_one_the_deploy_script_targets(config):
+    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
+
+    assert config.vm_name in deploy
+    assert config.zone in deploy
+
+
+def test_the_compose_file_name_is_the_one_in_the_repository(config):
+    assert (REPO_ROOT / config.compose_file).is_file()
+
+
+# ---------------------------------------------------------------------------
+# 벡터 저장소는 밖에서 닿을 수 없다 — 그래서 원격 실행이 강제된다
+# ---------------------------------------------------------------------------
+def test_the_vector_store_is_not_exposed_outside_its_compose_network():
+    """이 사실이 바뀌면 **원격 실행이 더 이상 강제되지 않는다** — 설계의 전제가 달라진다.
+
+    지금은 저장소 서비스에 포트 공개가 없어서 그 묶음 밖에서는 주소가 존재하지 않는다. 누군가
+    포트를 열면 더 단순한 구성이 가능해지고, 동시에 저장소가 네트워크에 노출된다. 어느 쪽이든
+    사람이 알아야 하는 변화다.
+    """
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
+    block = compose.split("  postgres:", 1)[1].split("\n  api:", 1)[0]
+
+    assert "ports:" not in block

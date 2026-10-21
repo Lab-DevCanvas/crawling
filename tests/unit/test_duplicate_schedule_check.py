@@ -15,7 +15,9 @@ from pathlib import Path
 
 from scripts.checks.duplicate_schedule import (
     active_crontab_entries,
+    always_on_worker_lines,
     check_repo,
+    indexing_dag_files,
     scheduled_dag_files,
     starts_paused,
 )
@@ -142,3 +144,112 @@ def test_a_dag_in_a_subdirectory_is_found(tmp_path):
 
     assert scheduled_dag_files(repo) == [nested_relative]
     assert len(check_repo(repo)) == 1
+
+
+# ---------------------------------------------------------------------------
+# 색인 쪽 짝 — 상시 워커와 색인 DAG
+# ---------------------------------------------------------------------------
+_INDEX_DAG = """
+import pendulum
+from airflow.sdk import Asset, dag
+
+from scripts.orchestration.indexing import drain_index
+
+
+@dag(dag_id="i", schedule=[Asset(name="a")], start_date=pendulum.datetime(2026, 1, 1){extra})
+def i() -> None: ...
+
+
+i()
+"""
+
+_DEPLOY = """#!/usr/bin/env bash
+set -euo pipefail
+sudo docker compose -f c.yml -p p --profile sync up -d --no-deps api sync-worker
+"""
+
+
+#: 임시 저장소 안 DAG 파일의 이름. 경로를 **글자로 적지 않고** 조립한다 — 경로 검사기는
+#: 적어 둔 글자를 실재해야 하는 저장소 경로로 읽는다.
+_INDEX_DAG_NAME = "index.py"
+_INDEX_DAG_RELATIVE = f"dags/{_INDEX_DAG_NAME}"
+
+
+def _index_repo(tmp_path: Path, *, deploy: str | None, dag_extra: str | None) -> Path:
+    if deploy is not None:
+        (tmp_path / "scripts").mkdir(exist_ok=True)
+        (tmp_path / "scripts" / "gcp_deploy_rag.sh").write_text(deploy, encoding="utf-8")
+    if dag_extra is not None:
+        (tmp_path / "dags").mkdir(exist_ok=True)
+        (tmp_path / "dags" / _INDEX_DAG_NAME).write_text(
+            _INDEX_DAG.format(extra=dag_extra), encoding="utf-8"
+        )
+    return tmp_path
+
+
+def test_an_indexing_dag_is_found_by_what_it_imports(tmp_path):
+    """파일 이름이나 상수가 아니라 **색인 실행 모듈을 불러오는지**로 본다."""
+    repo = _index_repo(tmp_path, deploy=None, dag_extra="")
+
+    assert indexing_dag_files(repo) == [_INDEX_DAG_RELATIVE]
+
+
+def test_a_dag_that_does_not_index_is_not_found(tmp_path):
+    (tmp_path / "dags").mkdir()
+    (tmp_path / "dags" / "other.py").write_text("import pendulum\n", encoding="utf-8")
+
+    assert indexing_dag_files(tmp_path) == []
+
+
+def test_the_always_on_worker_line_is_found(tmp_path):
+    repo = _index_repo(tmp_path, deploy=_DEPLOY, dag_extra=None)
+
+    assert len(always_on_worker_lines(repo)) == 1
+
+
+def test_a_commented_worker_line_does_not_count(tmp_path):
+    """전환이 끝나 주석으로 남겨 둔 명령이 위반을 만들면, 설명을 적는 것이 벌이 된다."""
+    repo = _index_repo(
+        tmp_path,
+        deploy="#  sudo docker compose -p p up -d sync-worker\n",
+        dag_extra=None,
+    )
+
+    assert always_on_worker_lines(repo) == []
+
+
+def test_a_line_that_only_names_the_service_does_not_count(tmp_path):
+    """`stop sync-worker`는 띄우는 명령이 아니다."""
+    repo = _index_repo(
+        tmp_path, deploy="sudo docker compose -p p stop sync-worker\n", dag_extra=None
+    )
+
+    assert always_on_worker_lines(repo) == []
+
+
+def test_an_enabled_index_dag_beside_the_always_on_worker_is_a_violation(tmp_path):
+    repo = _index_repo(tmp_path, deploy=_DEPLOY, dag_extra="")
+
+    violations = check_repo(repo)
+
+    assert len(violations) == 1
+    assert _INDEX_DAG_RELATIVE in violations[0]
+    assert "어느 쪽이 처리했는지" in violations[0]
+
+
+def test_a_paused_index_dag_beside_the_always_on_worker_passes(tmp_path):
+    repo = _index_repo(tmp_path, deploy=_DEPLOY, dag_extra=", is_paused_upon_creation=True")
+
+    assert check_repo(repo) == []
+
+
+def test_an_index_dag_without_the_always_on_worker_has_no_constraint(tmp_path):
+    """워커를 내린 뒤에는 DAG를 켜 두는 것이 정상이다 — 그때 제약이 남으면 전환이 끝나지 않는다."""
+    repo = _index_repo(tmp_path, deploy=None, dag_extra="")
+
+    assert check_repo(repo) == []
+
+
+def test_the_real_repository_satisfies_both_pairs():
+    """저장소의 지금 상태가 두 짝 모두에서 통과해야 한다."""
+    assert check_repo(CRAWLING_ROOT) == []
