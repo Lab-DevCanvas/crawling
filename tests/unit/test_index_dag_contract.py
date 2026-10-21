@@ -238,3 +238,29 @@ def test_the_vector_store_is_not_exposed_outside_its_compose_network():
     block = compose.split("  postgres:", 1)[1].split("\n  api:", 1)[0]
 
     assert "ports:" not in block
+
+
+def test_neither_verdict_task_is_retried():
+    """판정은 이미 기록된 요약에서 계산한다 — **재시도해도 같은 결과가 나온다.**
+
+    물려받은 기본 재시도를 그대로 두면 빨간불이 그만큼 늦게 뜨고, 그 사이 회차가 "재시도
+    대기"로 남아 끝나지도 실패하지도 않는다. 실제로 그 상태를 만들어 확인했다.
+    """
+    for path in (DAG_FILE, COLLECTION_DAG):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        verdicts = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "verify"
+        ]
+        assert verdicts, f"{path.name}에 판정 작업이 없다"
+        for node in verdicts:
+            retries = [
+                kw.value
+                for decorator in node.decorator_list
+                if isinstance(decorator, ast.Call)
+                for kw in decorator.keywords
+                if kw.arg == "retries"
+            ]
+            assert retries, f"{path.name}의 판정 작업이 재시도 횟수를 정하지 않았다"
+            assert isinstance(retries[0], ast.Constant) and retries[0].value == 0

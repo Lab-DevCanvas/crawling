@@ -331,10 +331,26 @@ def test_a_failing_source_reports_its_reason(capsys):
     assert "대상 사이트가 응답하지 않았다" in capsys.readouterr().err
 
 
-def test_a_successful_source_stays_quiet(capsys):
-    collect_source(SPEC, "alpha", runner=_runner(CommandResult(0, "완료", "")))
+def test_a_successful_source_also_reports_what_it_collected(capsys):
+    """성공한 수집의 출력을 버리면 **0건을 가져온 소스가 성공과 구별되지 않는다.**
 
-    assert capsys.readouterr().err == ""
+    수집기는 몇 건을 가져왔는지를 그 출력에 적는다. 실제로 열세 소스 중 둘이 한 건도 가져오지
+    않았는데 화면이 전부 초록이었고 이력에도 "완료"만 남았다 — 실제로 돌려 보고서야 드러났다.
+    """
+    collect_source(SPEC, "alpha", runner=_runner(CommandResult(0, "[alpha] 0건 수집 완료", "")))
+
+    assert "0건 수집 완료" in capsys.readouterr().err
+
+
+def test_a_warning_on_one_stream_does_not_hide_the_other(capsys):
+    """한쪽이 있을 때 다른 쪽을 버리면, 경고 한 줄 때문에 **건수가 사라진다.**"""
+    runner = _runner(CommandResult(0, "[alpha] 12건 수집 완료", "경고: 인덱스 권한 없음"))
+
+    collect_source(SPEC, "alpha", runner=runner)
+    err = capsys.readouterr().err
+
+    assert "12건 수집 완료" in err
+    assert "경고: 인덱스 권한 없음" in err
 
 
 def test_a_failing_record_is_reported_but_does_not_raise(capsys):

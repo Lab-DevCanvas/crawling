@@ -122,9 +122,14 @@ def collect_sources() -> None:
         record_summary(CONTAINER, summary)
         return summary
 
-    @task
+    @task(retries=0)
     def verify(summary: dict[str, object]) -> None:
         """이 회차가 성공인지 판정한다 — **기록이 끝난 뒤에** 돈다.
+
+        재시도를 두지 않는다: 판정은 이미 기록된 요약에서 계산하므로 **10분 뒤에도 같은
+        결과가 나온다.** 물려받은 기본 재시도를 그대로 두면 빨간불이 그만큼 늦게 뜰 뿐이고,
+        그 사이 회차는 "재시도 대기"로 남아 끝나지도 실패하지도 않는다. 실제로 그 상태를
+        만들어 확인했다.
 
         이 작업이 없으면 소스가 전부 실패해도, 소스 목록을 얻지 못해 한 건도 수집하지 않아도
         화면이 초록이다. 실제로 그 상태였다.

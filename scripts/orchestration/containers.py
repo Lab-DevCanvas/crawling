@@ -197,10 +197,19 @@ def collect_source(
     """
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
     outcome = SourceOutcome(source=source, exit_code=result.exit_code)
-    if not outcome.ok:
-        # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
-        # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
-        _report(f"[collect] {source} 실패 — 종료 코드 {outcome.exit_code}", result)
+    # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
+    # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
+    #
+    # **성공한 수집의 출력도 내보낸다.** 수집기는 몇 건을 가져왔는지를 그 출력에 적는데, 버리면
+    # **0건을 가져온 소스가 성공과 구별되지 않는다.** 실제로 그 상태였다 — 열세 소스 중 둘이
+    # 한 건도 가져오지 않았는데 화면이 전부 초록이었고, 이력에도 "완료"만 남았다. 지금 쓰는
+    # cron은 두 출력을 모두 로그로 흘려보내 사람이 읽을 수 있었다.
+    headline = (
+        f"[collect] {source} 완료"
+        if outcome.ok
+        else f"[collect] {source} 실패 — 종료 코드 {outcome.exit_code}"
+    )
+    _report(headline, result)
     return outcome
 
 
@@ -241,15 +250,19 @@ def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, obje
 
 
 def _report(headline: str, result: CommandResult) -> None:
-    """실패 사유를 표준 오류로 내보낸다.
+    """컨테이너가 남긴 글을 작업 로그로 내보낸다.
 
     담아 두기만 하고 내보내지 않으면 "실패했다"만 남고 **왜 실패했는지가 사라진다** — 지금 쓰는
     cron은 두 출력을 모두 로그로 흘려보내 사람이 읽을 수 있었다.
+
+    **둘 다 내보낸다.** 한쪽을 다른 쪽이 있을 때 버리면, 경고 한 줄이 표준 오류에 났다는 이유로
+    **몇 건을 가져왔는지가 사라진다.** 수집기는 건수를 표준 출력에 적는다.
     """
-    tail = result.stderr.strip() or result.stdout.strip()
     print(headline, file=sys.stderr)
-    if tail:
-        print(tail, file=sys.stderr)
+    for stream in (result.stdout, result.stderr):
+        tail = stream.strip()
+        if tail:
+            print(tail, file=sys.stderr)
 
 
 def record_summary(
