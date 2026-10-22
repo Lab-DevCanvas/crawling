@@ -1170,7 +1170,7 @@ def test_topic_representative_reaches_final_cards_and_stages_log_only_counts(cap
 
     with caplog.at_level("INFO", logger="taco_infocroll.api"):
         result = asyncio.run(service(b, relevance=Judge()).search(SearchCommand("민감한 질문")))
-    assert len(result.results) == 5
+    assert len(result.results) == 10
     assert result.results[-1].detail_id == "13"
     for stage in ("retrieved", "matched", "pool", "relevant", "final"):
         assert f"stage={stage}" in caplog.text
@@ -1228,3 +1228,16 @@ def test_retrieval_failure_logs_safe_stage_without_sensitive_exception_text(stag
         assert "provider_status=503" in caplog.text
     if stage == "vector":
         assert "cause_type=TimeoutError" in caplog.text
+
+
+def test_ten_results_and_followup_context_are_accepted():
+    ids = [f"{i:024x}" for i in range(10)]
+    request = AISearchRequest(message="추천", previous_result_ids=ids)
+    assert request.limit == 10
+    command = to_search_command(request)
+    assert command.limit == 10 and command.previous_result_ids == ids
+    intent = SearchIntent("IT", reference_indices=list(range(1, 11)))
+    assert not resolve_intent(intent, command, TODAY).unresolved_conditions
+    for body in ({"limit": 11}, {"limit": 0}, {"previous_result_ids": ids + ["a" * 24]}):
+        with pytest.raises(ValidationError):
+            AISearchRequest(message="추천", **body)

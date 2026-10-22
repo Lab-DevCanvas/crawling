@@ -163,7 +163,7 @@ async def test_search_interpret_request_is_unchanged():
     )
     client, captured = _capture_http(response)
 
-    await client.interpret(SearchCommand("청년 지원 공고"), "2026-01-01")
+    await client.interpret(SearchCommand("청년 지원 공고", limit=5), "2026-01-01")
 
     assert len(captured) == 1
     _assert_matches_golden("search_interpret", captured[0])
