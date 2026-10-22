@@ -16,8 +16,8 @@
             "type": "array"
           },
           "limit": {
-            "default": 5,
-            "maximum": 5.0,
+            "default": 10,
+            "maximum": 10.0,
             "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
@@ -32,7 +32,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 5,
+            "maxItems": 10,
             "title": "Previous Result Ids",
             "type": "array"
           },
