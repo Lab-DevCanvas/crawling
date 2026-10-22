@@ -80,6 +80,7 @@ def test_layer_rules_cover_expected_layers():
         "src/api/routers",
         "src/api/services",
         "src/api/presenters",
+        "src/api/streams",
         "src/api/schemas",
         "src/api/responses",
         "src/api/params",
@@ -356,3 +357,9 @@ def test_the_infra_layer_may_use_provider_sdks():
 
     for sdk in AI_PROVIDER_SDKS:
         assert sdk not in infra_rule[1]
+
+
+def test_stream_layer_rejects_storage_and_provider_dependencies(tmp_path):
+    path = tmp_path / "bad_stream.py"
+    path.write_text("import psycopg\nfrom src.infra import db\nfrom openai import OpenAI\n")
+    assert len(check_file(path, _forbidden_for("src/api/streams"), "stream")) == 3

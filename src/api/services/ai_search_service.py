@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections import Counter, deque
+from collections.abc import Callable
 from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -100,7 +101,9 @@ class AISearchService:
         self.embedding, self.vector, self.reranker = embedding, vector, reranker
         self.relevance = relevance
 
-    async def search(self, command: SearchCommand) -> SearchResult:
+    async def search(
+        self, command: SearchCommand, progress: Callable[[str], None] | None = None
+    ) -> SearchResult:
         if not self.enabled:
             raise AISearchUnavailableError("AI_SEARCH_ENABLED 설정을 켜주세요.")
         now = datetime.now(ZoneInfo("Asia/Seoul"))
@@ -109,7 +112,9 @@ class AISearchService:
         request_id = str(uuid4())
         try:
             async with asyncio.timeout(self.timeout):
-                result = await self._search(command, now, request_id)
+                result = await self._search(
+                    command, now, request_id, progress or (lambda stage: None)
+                )
             logger.info(
                 "ai_search request_id=%s mode=%s status=%s count=%d total_ms=%.0f",
                 request_id,
@@ -128,7 +133,14 @@ class AISearchService:
         finally:
             self.admission.leave()
 
-    async def _search(self, command: SearchCommand, now: datetime, request_id: str) -> SearchResult:
+    async def _search(
+        self,
+        command: SearchCommand,
+        now: datetime,
+        request_id: str,
+        progress: Callable[[str], None],
+    ) -> SearchResult:
+        progress("interpreting")
         intent = resolve_intent(
             followup_intent(command) or await self.interpreter.interpret(command, now.isoformat()),
             command,
@@ -142,6 +154,7 @@ class AISearchService:
             result.clarifying_question = " ".join(intent.unresolved_conditions)
             result.answer = result.clarifying_question
             return result
+        progress("searching")
         references = intent.use_previous_results or bool(intent.reference_indices)
         if references:
             ids = (
@@ -159,6 +172,7 @@ class AISearchService:
         else:
             candidates = await self._retrieve(intent, result)
         self._log_categories(request_id, "retrieved", candidates)
+        progress("filtering")
         retrieved_count = len(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         fresh = {
@@ -253,6 +267,7 @@ class AISearchService:
                 "비교하려면 확인 가능한 공고가 두 개 이상 필요합니다."
             )
             return result
+        progress("generating")
         try:
             # Leave time for final ledger recheck and a deterministic fallback.
             async with asyncio.timeout(max(1, self.timeout / 2)):
@@ -275,6 +290,7 @@ class AISearchService:
             )
             generated = None
             result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
+        progress("verifying")
         final_ids = [c.detail_id for c in candidates]
         final_ids.extend(
             d.detail_id for c in candidates for d in duplicate_groups.get(c.detail_id, [])

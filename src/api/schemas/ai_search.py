@@ -76,3 +76,13 @@ class AISearchResponse(BaseModel):
     retrieval_mode: Literal["keyword", "hybrid", "hybrid_rerank"]
     warnings: list[str]
     clarifying_question: str | None
+
+
+class AISearchProgress(BaseModel):
+    stage: Literal["interpreting", "searching", "filtering", "generating", "verifying"]
+
+
+class AISearchStreamError(BaseModel):
+    code: str
+    detail: str
+    status: int

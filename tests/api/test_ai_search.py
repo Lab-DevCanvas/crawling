@@ -21,3 +21,40 @@ def test_ai_disabled(client):
     response = client.post("/ai/search", json={"message": "추천"})
     assert response.status_code == 503
     assert response.json()["code"] == "AI_SEARCH_UNAVAILABLE"
+
+
+def test_stream_progress_precedes_verified_result(client):
+    import json
+
+    app.dependency_overrides[get_ai_search_service] = lambda: service(Backend())
+    response = client.post(
+        "/ai/search", json={"message": "추천"}, headers={"Accept": "text/event-stream"}
+    )
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    frames = [frame.split("\n") for frame in response.text.strip().split("\n\n")]
+    payloads = [json.loads(lines[1][6:]) for lines in frames]
+    assert [p["stage"] for p in payloads[:-1]] == [
+        "interpreting",
+        "searching",
+        "filtering",
+        "generating",
+        "verifying",
+    ]
+    assert frames[-1][0] == "event: result"
+    assert payloads[-1]["results"]
+
+
+def test_stream_quota_error_preserves_code(client):
+    import json
+
+    s = service(Backend())
+    s.admission.active = s.admission.concurrency
+    app.dependency_overrides[get_ai_search_service] = lambda: s
+    response = client.post(
+        "/ai/search", json={"message": "추천"}, headers={"Accept": "text/event-stream"}
+    )
+    assert response.text.startswith("event: error")
+    payload = json.loads(response.text.split("data: ")[1])
+    assert payload["code"] == "AI_SEARCH_BUSY"
+    assert payload["status"] == 429
