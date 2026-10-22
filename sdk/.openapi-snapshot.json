@@ -5969,6 +5969,18 @@
       "post": {
         "description": "공개 공고를 검색하여 근거 있는 추천·비교·지원 계획을 반환한다.",
         "operationId": "search_ai_ai_search_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept",
+            "required": false,
+            "schema": {
+              "default": "application/json",
+              "title": "Accept",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5986,9 +5998,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/AISearchResponse"
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "JSON 최종 결과 또는 Accept: text/event-stream 요청 시 progress/result/error SSE"
           },
           "422": {
             "content": {
