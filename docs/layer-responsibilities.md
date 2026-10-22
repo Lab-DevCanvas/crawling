@@ -1,8 +1,8 @@
 # FastAPI 레이어 책임 분리 표준
 
-> 버전: 1.10 · 최종 갱신: 2026-10-10
+> 버전: 1.11 · 최종 갱신: 2026-10-22
 > 역할/범위: `src/api/` 안에서 코드를 어느 레이어(router/service/repository/schema/
-> presenter/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
+> presenter/streams/responses/params/core)에 둘지, 각 레이어가 무엇을 알고 몰라도 되는지를 정의한다. 폴더 자체의 위치는
 > [`directory-structure.md`](./directory-structure.md), 예외/로깅 규칙은
 > [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다. service가
 > repository의 **구체 클래스가 아니라 추상 인터페이스**에 의존하도록 하는 `core/ports/` 패턴의
@@ -106,6 +106,7 @@ docstring만 둔다. 응답 모양을 다루는 나머지는 전용 모듈로 �
 | **repository** | `src/infra/repositories/<domain>_repository.py` | MongoDB 쿼리(find/upsert/delete), 인덱스 전제. 한 컬렉션에 대한 **유일한 진입점**이고, 해당 `core/ports/`의 Protocol을 구조적으로 만족한다(명시적 상속 없이 덕 타이핑으로) | 비즈니스 규칙, HTTP | `ActivityRepository.upsert_one()`의 dedup 쿼리 |
 | **repository 부속 모듈** | `src/infra/repositories/<domain>_<책임>.py` | 그 컬렉션 접근의 한 가지 책임만(쿼리 조립 / 조회 실행 / DTO 변환 / 정제 쓰기 / 병합 그래프). 호출자는 진입점 repository만 알고 이 모듈들은 모른다 | 다른 부속 모듈의 내부 사정, 비즈니스 규칙, HTTP | `activity_query_builder.build_filter_query()`, `activity_dto_mapper.to_dto()` |
 | **schema** | `src/api/schemas/*.py` | 요청/응답 pydantic 모델, 필드 검증 | DB 저장 형식(별개로 정의 — `mongodb-schema.md`) | `ActivityRead`, `ActivityCreate` |
+| **streams** | `src/api/streams/` | 서비스 진행 이벤트·결과의 HTTP 스트리밍과 연결 종료 시 취소 | 저장 기술·공급자 SDK·검색 정책 구현 | `ai_search.py` |
 | **presenter** | `src/api/presenters/<domain>_presenter.py` | 서비스가 돌려준 문서(dict) → 응답 스키마 모델 변환(순수 함수) | 서비스·repository 호출, 비즈니스 규칙, `fastapi` | `to_activity_read()`, `to_activity_list_response()` |
 | **responses** | `src/api/responses/<router>.py`, `common.py` | 라우터 `responses=`에 넘기는 에러 응답 문서화 상수(`ProblemDetail` + 설명) | 실제 예외 변환(중앙 핸들러 `src/api/errors/handlers.py` 몫) | `NOT_FOUND_RESPONSE`, `problem_response()` |
 | **params** | `src/api/params/<router>.py` | 쿼리 파라미터의 `Annotated[<타입>, Query(설명/제약)]` 별칭 | 파라미터 이름·기본값(핸들러 시그니처 몫), 비즈니스 규칙 | `SourceQuery`, `PageSizeQuery` |

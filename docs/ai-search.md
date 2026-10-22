@@ -1,4 +1,4 @@
-> 버전: 1.26 · 최종 갱신: 2026-10-22
+> 버전: 1.27 · 최종 갱신: 2026-10-22
 > 역할/범위: AI 추천·공고 비교·지원 계획 API의 현재 구현, 로컬 실행, 설정과 검증 방법을 소유한다. 목표 설계는 [rag-design-plan.md](./rag-design-plan.md), 미완료 사항은 [limitations.md](./limitations.md)가 소유한다.
 
 # AI 검색 파일럿
@@ -342,3 +342,19 @@ intern/internship이 명시된 공고를 포함한다. 후보 수집은 분류�
 문서를 병합하지 않는다. 이미 선택한 카드의 비교·계획은 번호와 대상을 그대로 유지한다.
 
 카드는 `regions`, `eligibility_description`, `duplicate_sources`를 추가로 반환한다.
+
+
+### 채팅 진행 단계 스트리밍
+
+기존 `POST /ai/search`에서 `Accept: text/event-stream`을 요청하면 SSE로 응답한다.
+기존 JSON 요청과 인증 경로는 유지한다. `progress` 이벤트의 `stage`는 실제 작업 시작 시
+`interpreting` → `searching` → `filtering` → `generating` → `verifying` 순서로 전송한다.
+빈 결과·확인 질문은 필요 없는 후속 단계를 생략한다. 진행률이나 예상 시간을 추측하지 않는다.
+최종 근거·최신성 검증이 끝나야 `result` 이벤트로 기존 `AISearchResponse`를 전송한다.
+
+연결을 시작한 뒤 발생한 실패는 HTTP 200 스트림 안의 `error` 이벤트로 전달한다.
+오류 데이터는 `code`, `detail`, 원래 HTTP 상태를 뜻하는 `status`를 갖는다. 요청 검증·인증 등
+스트림 시작 전의 실패는 기존 HTTP 오류다. 클라이언트는 종료 전에 result/error가 없으면
+연결 중단으로 처리해야 한다. 10초 무이벤트 시 주석 heartbeat를 보내고, 프록시 버퍼링을 끈다.
+연결 종료 시 검색 태스크를 취소하고 기존 finally에서 동시 처리 슬롯을 회수한다.
+진행 단계는 호출별 콜백으로 전달하며 서비스 공유 상태에 저장하지 않는다.
