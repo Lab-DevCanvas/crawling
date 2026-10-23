@@ -1,4 +1,4 @@
-"""`scripts/`의 진입점이 콘솔 출력 인코딩을 고정했는지 검사한다.
+"""컨테이너·터미널로 글을 내보내는 진입점이 콘솔 출력 인코딩을 고정했는지 검사한다.
 
 역할/범위: 한국어를 출력하는 스크립트는 `scripts/console.py`의 `force_utf8_output()`을 불러야
 한다. 부르지 않으면 Windows 기본 콘솔 코드페이지에서 그 출력이 `UnicodeEncodeError`로 죽고,
@@ -69,20 +69,32 @@ def calls_guard(source: str) -> bool:
     return False
 
 
-def find_violations(scripts_dir: Path) -> list[str]:
+#: 검사 대상 폴더 — 저장소 뿌리 기준의 상대 경로.
+#:
+#: `scripts/`만 보던 때에 **같은 조건으로 죽는 파일이 그 밖에도 생겼다.** 회차 연기 테스트가
+#: 쓰는 컨테이너 진입점이 한국어를 출력하면서 가드를 부르지 않아, 윈도우 콘솔에서 그대로
+#: 죽었다. 죽는 조건은 **무엇이 출력되는가**이지 파일이 어느 폴더에 있는가가 아니다.
+WATCHED_DIRS: tuple[str, ...] = ("scripts", "tests/dags/stub")
+
+
+def find_violations(repo_root: Path) -> list[str]:
     violations: list[str] = []
-    # 하위 디렉터리까지 본다. 최상위만 보면 `scripts/checks/` 같은 폴더의 출력이 빠지는데,
-    # 윈도우 콘솔에서 죽는 조건은 **무엇이 출력되는가**이지 파일이 어느 깊이에 있는가가 아니다.
-    for path in sorted(scripts_dir.rglob("*.py")):
-        if "__pycache__" in path.parts:
+    for relative in WATCHED_DIRS:
+        directory = repo_root / relative
+        if not directory.is_dir():
             continue
-        if path.name in EXEMPT:
-            continue
-        source = path.read_text(encoding="utf-8")
-        if prints_non_ascii(source) and not calls_guard(source):
-            violations.append(
-                f"scripts/{path.name}: ASCII 밖 문자를 출력하는데 "
-                f"`{REQUIRED_CALL}()`을 부르지 않는다 — "
-                f"`from scripts.console import {REQUIRED_CALL}` 후 호출할 것"
-            )
+        # 하위 디렉터리까지 본다. 최상위만 보면 `scripts/checks/` 같은 폴더의 출력이 빠진다.
+        for path in sorted(directory.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            if path.name in EXEMPT:
+                continue
+            source = path.read_text(encoding="utf-8")
+            if prints_non_ascii(source) and not calls_guard(source):
+                shown = path.relative_to(repo_root).as_posix()
+                violations.append(
+                    f"{shown}: ASCII 밖 문자를 출력하는데 "
+                    f"`{REQUIRED_CALL}()`을 부르지 않는다 — "
+                    f"`from scripts.console import {REQUIRED_CALL}` 후 호출할 것"
+                )
     return violations

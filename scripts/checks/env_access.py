@@ -15,7 +15,9 @@
 **검사 대상에서 빼는 것과 그 이유**: `EXEMPT`의 `src/shared/config/settings.py`는 규칙이 말하는
 "단일 진입점" 그 자체다 — 어딘가 한 곳은 실제로 프로세스 환경을 읽어야 하고, 이 규칙은 그 한 곳을
 여기로 고정하는 규칙이지 환경변수 읽기를 없애는 규칙이 아니다. 유예가 아니라 규칙의 정의다.
-그 밖은 검출 대상 코드를 담고 있어야 하는 이 검사기 자신·테스트·위반 픽스처다.
+`dags/_config.py`와 회차 연기 이미지의 진입점도 같은 이유다 — 그 환경에는 `Settings`를 불러올
+의존성이 없고(각각 오케스트레이터 환경과 두 파일뿐인 연기 이미지), 그 환경의 "한 곳"이 바로
+그 파일이다. 그 밖은 검출 대상 코드를 담고 있어야 하는 이 검사기 자신·테스트·위반 픽스처다.
 
 `ast`로 검사한다 — 대상이 문서 텍스트가 아니라 파이썬 코드의 실제 호출이기 때문이다. 문자열로만
 `os.environ`을 언급하는 docstring·주석(예: `Settings`의 모듈 docstring)은 위반이 아니다.
@@ -46,6 +48,12 @@ EXEMPT: frozenset[str] = frozenset(
     {
         "src/shared/config/settings.py",
         "dags/_config.py",
+        # 회차 연기 이미지의 진입점 둘. 그 이미지에는 이 두 파일과 콘솔 가드만 들어 있어
+        # `Settings`가 존재하지 않는다 — 규칙은 "읽는 곳을 하나로 고정한다"는 규칙이고,
+        # 이 이미지에서 그 하나가 바로 이 파일들이다. 여기서 읽는 키는 이 테스트만 쓰는
+        # 손잡이(`STUB_*`)이므로 `.env.example`의 대상도 아니다.
+        "tests/dags/stub/run_collectors.py",
+        "tests/dags/stub/record_pipeline_run.py",
         "scripts/checks/env_access.py",
         "scripts/check_env_access.py",
         "tests/unit/test_env_access.py",

@@ -44,6 +44,9 @@ max-line-length = 120
 "src/core/services/collection/crawl_runner.py" = ["T20"]
 # 사람이 터미널에서 직접 돌리는 실행 스크립트 — 출력 자체가 결과물이다.
 "scripts/**" = ["T20"]
+# 회차 연기 테스트가 쓰는 컨테이너 진입점 — 위 실행 스크립트와 같은 범주다. 이 파일들의
+# **출력이 곧 계약**이고(배선이 그 출력을 읽는다), 그 모양을 흉내내는 것이 존재 이유다.
+"tests/dags/stub/*.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "scripts", "tests"]

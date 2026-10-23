@@ -164,10 +164,30 @@ jobs:
       # `--noconftest`가 필요한 이유: 공용 `tests/conftest.py`는 저장소의 테스트 의존성을
       # 불러오는데, 이 환경에는 그것이 없다(위 주석의 격리). 파싱 테스트는 공용 fixture를 쓰지
       # 않고 스스로 필요한 것만 만든다 — 실제 컨테이너에서 돌려 확인했다.
-      - name: DAG 파싱 검사
+      # 연기 이미지 — 아무 데도 접속하지 않고 진짜 진입점의 출력 모양만 흉내낸다. 빌드 맥락이
+      # 저장소 뿌리인 이유는 그 Dockerfile의 머리말에 있다(콘솔 가드를 복사하지 않고 가져온다).
+      - name: 회차 연기 이미지 만들기
+        run: docker build -t taco-collector-stub -f tests/dags/stub/Dockerfile .
+
+      # 이 한 줄이 없으면 관문이 가짜가 된다. 회차 테스트는 연기 이미지가 없으면 건너뛰도록
+      # 돼 있는데, 빌드가 실패해도 똑같이 건너뛰며 **초록으로 통과한다.**
+      - name: 연기 이미지가 실제로 만들어졌는지 확인
+        run: docker image inspect taco-collector-stub > /dev/null
+
+      # 건너뛰기를 실패로 둔다. 회차 테스트는 오케스트레이터나 연기 이미지가 없으면 건너뛰도록
+      # 돼 있는데, 이 환경에는 둘 다 있다 — 그래도 건너뛰어졌다면 **아무것도 돌지 않은 것**이고,
+      # 그 상태는 초록과 구별되지 않는다. 위 두 확인은 전제를 보고, 이 한 줄은 결과를 본다.
+      - name: DAG 파싱 검사와 회차 연기 실행
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pytest tests/dags -q --noconftest
+        run: |
+          # pipefail이 없으면 tee의 종료 코드만 보게 되어 **테스트가 실패해도 통과한다.**
+          set -o pipefail
+          python -m pytest tests/dags -q --noconftest -rs --no-header | tee /tmp/dags.txt
+          if grep -q "skipped" /tmp/dags.txt; then
+            echo "건너뛴 확인이 있다 — 오케스트레이터나 연기 이미지 전제가 깨졌다"
+            exit 1
+          fi
 
   sdk-codegen-check:
     # 새 엔드포인트를 추가하면서 sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨리는
