@@ -84,25 +84,31 @@ requires_runtime = pytest.mark.skipif(
 )
 
 
-def _run_dag(monkeypatch, tmp_path: Path, **overrides: str) -> subprocess.CompletedProcess[str]:
+def _run_dag(monkeypatch, tmp_path: Path, **stub: str) -> subprocess.CompletedProcess[str]:
     """회차 하나를 돌린다. 오케스트레이터의 상태는 임시 디렉터리에만 남는다.
 
-    환경은 `monkeypatch`로 바꾼다 — 자식 프로세스가 그것을 물려받고, 테스트가 끝나면 되돌아간다.
-    직접 환경 사전을 만들어 넘기면 그 기계에 있던 값을 짚어 가져와야 하고, 무엇을 가져왔는지가
-    테스트마다 갈린다.
+    ## 손잡이가 두 자리로 갈린다 — 섞으면 닿지 않는다
+
+    연기 수집기는 **컨테이너 안에서** 돈다. 컨테이너는 `--env-file`로 넘긴 파일만 보고 **부모
+    프로세스의 환경은 보지 않는다.** 그래서 연기 손잡이(`STUB_*`)를 부모 환경에 넣으면 조용히
+    닿지 않고, 실패시키려 한 소스가 그냥 성공한다 — 실제로 그 상태였고, 컨테이너 실행 수단이
+    있는 환경에서 돌려 보고서야 드러났다.
+
+    | 어디에 넣나 | 누가 읽나 |
+    |---|---|
+    | 부모 환경(`monkeypatch`) | 배선이 도는 프로세스 — 오케스트레이터 설정과 이미지 이름 |
+    | 환경파일(`--env-file`) | **컨테이너 안의 연기 수집기** — `STUB_*` |
     """
-    settings = {
+    env_file = _write_stub_env(tmp_path, stub)
+    for name, value in {
         # 이 회차의 상태를 임시 디렉터리에 둔다 — 남겨 두면 다음 회차가 앞 회차의 결과를 본다.
         "AIRFLOW_HOME": str(tmp_path / "airflow"),
         "AIRFLOW__CORE__DAGS_FOLDER": str(REPO_ROOT / "dags"),
         "AIRFLOW__CORE__LOAD_EXAMPLES": "False",
         "PYTHONPATH": str(REPO_ROOT),
         "COLLECTOR_IMAGE": STUB_IMAGE,
-        # 연기 이미지는 환경파일을 읽지 않지만, 배선이 경로를 넘기므로 존재해야 한다.
-        "COLLECTOR_ENV_FILE": str(_env_file(tmp_path)),
-        **overrides,
-    }
-    for name, value in settings.items():
+        "COLLECTOR_ENV_FILE": str(env_file),
+    }.items():
         monkeypatch.setenv(name, value)
 
     subprocess.run(  # noqa: S603
@@ -124,11 +130,13 @@ def _run_dag(monkeypatch, tmp_path: Path, **overrides: str) -> subprocess.Comple
     )
 
 
-def _env_file(tmp_path: Path) -> Path:
+def _write_stub_env(tmp_path: Path, stub: dict[str, str]) -> Path:
+    """연기 손잡이를 **컨테이너가 읽는 파일**에 적는다."""
     path = tmp_path / "stub.env"
-    if not path.exists():
-        # 연기 수집기가 읽는 값을 환경파일로 넘긴다 — `docker run --env-file`이 받는 자리다.
-        path.write_text("STUB_PLACEHOLDER=1\n", encoding="utf-8")
+    lines = [f"{name}={value}" for name, value in stub.items()]
+    # 손잡이가 하나도 없어도 파일은 있어야 한다 — 배선이 경로를 넘기고, 없는 파일을 가리키면
+    # 컨테이너 실행 자체가 실패한다.
+    path.write_text("\n".join([*lines, ""]), encoding="utf-8")
     return path
 
 
@@ -200,7 +208,8 @@ def test_a_failing_source_turns_the_round_red(monkeypatch, tmp_path):
     result = _run_dag(monkeypatch, tmp_path, STUB_FAIL_SOURCES="beta")
     output = result.stdout + result.stderr
 
-    assert "소스 1개 실패" in output or "실패" in output
+    # 판정이 올리는 글을 그대로 본다 — 바꿔 적으면 실제로 무엇이 올라왔는지 확인하지 못한다.
+    assert "실패한 소스가 있다: beta" in output, output[-3000:]
     assert _states(output).get("verify") == "failed", _states(output)
 
 

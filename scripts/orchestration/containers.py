@@ -200,6 +200,28 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     return sources
 
 
+def run_entrypoint(
+    spec: ContainerSpec, entrypoint: Sequence[str], *, runner: Runner = run_subprocess
+) -> CommandResult:
+    """컨테이너 안의 진입점 하나를 돌린다 — 수집 말고 다른 배치가 쓰는 자리.
+
+    왜 수집과 같은 함수를 쓰지 않는가: 수집은 **소스별 결과를 값으로** 돌려줘야 하고(한 소스의
+    실패가 다음 소스를 막지 않도록), 그 때문에 `SourceOutcome`을 만든다. 다른 배치는 소스라는
+    개념이 없어 그 모양이 맞지 않는다.
+
+    출력은 **성공해도** 내보낸다. 버리면 그 배치가 무엇을 했는지가 사라지고, 그것이 0건을
+    가져온 소스를 성공과 구별할 수 없게 만든 바로 그 실수다.
+    """
+    result = runner(build_command(spec, *entrypoint))
+    headline = (
+        f"[{entrypoint[-1]}] 완료"
+        if result.exit_code == 0
+        else f"[{entrypoint[-1]}] 실패 — 종료 코드 {result.exit_code}"
+    )
+    _report(headline, result)
+    return result
+
+
 def collected_count(stdout: str) -> int | None:
     """그 소스가 몇 건을 가져왔는지. 말하지 않았으면 `None`.
 

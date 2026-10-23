@@ -74,6 +74,35 @@ class CollectionConfig:
 
 
 @dataclass(frozen=True)
+class RefinementConfig:
+    """정제 DAG가 쓰는 값 전부.
+
+    메모리 상한이 수집보다 큰 이유: 정제는 소스별로 나뉘지 않고 한 회차가 여러 공고를 들고
+    돈다. 그래도 상한을 두는 이유는 수집과 같다 — 상한이 없으면 기계 전체 메모리를 먹는다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 정제 배치의 진입점.
+    entrypoint: tuple[str, ...]
+    #: 돌릴 수 있는 상태인지 먼저 보는 진입점. 공급자 키가 없으면 0이 아닌 코드로 끝난다.
+    readiness_entrypoint: tuple[str, ...]
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> RefinementConfig:
+        return cls(
+            image=_env("REFINEMENT_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("REFINEMENT_MEMORY_LIMIT", "700m"),
+            env_file=_env("REFINEMENT_ENV_FILE", str(REPO_ROOT / ".env")),
+            entrypoint=("python", "scripts/run_refinement.py"),
+            readiness_entrypoint=("python", "scripts/check_env_readiness.py"),
+            timeout=timedelta(minutes=int(_env("REFINEMENT_TIMEOUT_MINUTES", "120"))),
+        )
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 
