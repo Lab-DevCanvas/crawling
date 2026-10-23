@@ -113,7 +113,7 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
         "startup-support",
     }:
         intent.unresolved_conditions.append("지원하지 않는 공고 유형입니다.")
-    if len(intent.reference_indices) > 5 or any(
+    if len(intent.reference_indices) > 10 or any(
         i < 1 or i > len(command.previous_result_ids) for i in intent.reference_indices
     ):
         intent.unresolved_conditions.append("비교하거나 확인할 공고를 다시 선택해주세요.")

@@ -23,10 +23,10 @@ class AISearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=2000)
     history: list[SearchHistory] = Field(default_factory=list, max_length=6)
-    previous_result_ids: list[str] = Field(default_factory=list, max_length=5)
+    previous_result_ids: list[str] = Field(default_factory=list, max_length=10)
     profile: SearchProfile | None = None
     filters: SearchFilters = Field(default_factory=SearchFilters)
-    limit: int = Field(default=5, ge=1, le=5)
+    limit: int = Field(default=10, ge=1, le=10)
 
     @field_validator("message")
     @classmethod
@@ -76,3 +76,13 @@ class AISearchResponse(BaseModel):
     retrieval_mode: Literal["keyword", "hybrid", "hybrid_rerank"]
     warnings: list[str]
     clarifying_question: str | None
+
+
+class AISearchProgress(BaseModel):
+    stage: Literal["interpreting", "searching", "filtering", "generating", "verifying"]
+
+
+class AISearchStreamError(BaseModel):
+    code: str
+    detail: str
+    status: int

@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.33 · 최종 갱신: 2026-10-18
+> 버전: 1.34 · 최종 갱신: 2026-10-22
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -70,6 +70,8 @@
 │   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
 │   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
 │   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
+│   │   ├── streams/                #   SSE 이벤트 전송·heartbeat·연결 종료 시 작업 취소
+│   │   │   └── ai_search.py         #   AI 검색 단계와 검증된 결과 전송
 │   │   ├── presenters/             #   서비스 결과 문서 → 응답 스키마 모델 변환(순수 함수)
 │   │   │   └── <domain>_presenter.py  #   activity/raw/crawl_job/source_config/dashboard/metrics/meta/ai_search
 │   │   ├── responses/              #   라우터 responses=용 에러 응답 문서화 상수

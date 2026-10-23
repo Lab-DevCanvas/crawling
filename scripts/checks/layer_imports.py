@@ -54,13 +54,25 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "라우터는 HTTP 계약만 다룬다 — 저장소 구현을 알면 안 된다",
     ),
     (
+        "src/api/streams",
+        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "src.infra", "src.api.routers"),
+        "스트림은 HTTP 전송 수명만 관리하며 검색 정책과 저장 구현을 갖지 않는다",
+    ),
+    (
         "src/api/services",
-        (*STORAGE_DRIVERS, "fastapi", "src.api.routers"),
+        (*STORAGE_DRIVERS, "fastapi", "src.api.routers", "src.api.streams"),
         "서비스는 src/core/ports/의 추상 인터페이스에만 의존한다",
     ),
     (
         "src/api/presenters",
-        (*STORAGE_DRIVERS, "fastapi", "src.api.routers", "src.api.services", "src.infra"),
+        (
+            *STORAGE_DRIVERS,
+            "fastapi",
+            "src.api.routers",
+            "src.api.services",
+            "src.infra",
+            "src.api.streams",
+        ),
         "presenter는 문서(dict)를 응답 스키마로 바꾸는 순수 함수다 — 전달 방식도 조회도 모른다",
     ),
     (

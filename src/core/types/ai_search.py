@@ -56,7 +56,7 @@ class SearchCommand:
     previous_result_ids: list[str] = field(default_factory=list)
     profile: SearchProfile | None = None
     filters: SearchFilters = field(default_factory=SearchFilters)
-    limit: int = 5
+    limit: int = 10
 
 
 @dataclass

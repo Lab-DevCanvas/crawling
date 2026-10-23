@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 
 from src.api.errors.problem_details import problem_response
 from src.api.middleware.correlation import get_correlation_id
+from src.api.schemas.ai_search import AISearchStreamError
 from src.shared.errors.base import AppError
 
 logger = logging.getLogger("taco_infocroll.api")
@@ -98,4 +99,14 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         detail=f"request validation failed: {summary}",
         correlation_id=correlation_id,
         details={"errors": errors},
+    )
+
+
+def search_stream_error(exc: Exception) -> AISearchStreamError:
+    """이미 시작된 스트림의 오류. 내부 예외 내용은 전송하지 않는다."""
+    if isinstance(exc, AppError):
+        return AISearchStreamError(code=exc.code, detail=exc.detail, status=exc.http_status)
+    logger.error("ai_search_stream_failed error_type=%s", type(exc).__name__)
+    return AISearchStreamError(
+        code="INTERNAL_ERROR", detail="검색 중 오류가 발생했습니다.", status=500
     )
