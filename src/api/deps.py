@@ -248,7 +248,22 @@ def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts
 
 
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
-    """선언이 고른 조합으로 검색을 조립한다.
+    """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
+    from src.shared.config import get_settings
+
+    return build_ai_search_service(db, get_settings().search_variant)
+
+
+def build_ai_search_service(db: Database, variant_name: str) -> AISearchService:
+    """**이름으로** 조합을 조립한다.
+
+    요청 경로와 평가가 같은 자리를 쓴다. 평가가 따로 조립하면 "평가에서 이긴 조합"과 "운영에서
+    도는 조합"이 다른 코드로 만들어지고, 그러면 비교 결과가 운영에 대해 아무것도 말하지 않는다 —
+    선언 파일을 하나로 둔 이유와 같은 이유다.
+
+    이름을 **인자로** 받는 이유: 평가는 한 회차에서 조합 둘을 조립해야 한다. 설정에서만 읽으면
+    그 둘을 동시에 만들 수 없고, 환경변수를 바꿔 가며 다시 읽는 방식은 "지금 무엇이 조립됐나"를
+    추적할 수 없게 만든다.
 
     **선언이 구현을 고르고, 기능 스위치는 끄는 것만 한다.** 선언에 적힌 이름이 그대로 분기이므로
     "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
@@ -263,7 +278,7 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     from src.shared.config import get_settings
 
     s = get_settings()
-    variant = _active_variant(s.search_variant)
+    variant = _active_variant(variant_name)
     # 임베딩 모델은 **선언이 소유한다.** 질의 벡터를 만든 모델과 저장된 벡터의 모델이 같아야
     # 하고, 그 검사는 저장소가 한다. 전에는 그 검사가 배포 환경변수를 비교했으므로 "환경이
     # 말하는 모델"과 "실제로 임베딩한 구현의 모델"이 갈릴 수 있었다.

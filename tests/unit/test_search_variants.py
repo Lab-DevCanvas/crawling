@@ -673,3 +673,50 @@ def test_a_keyword_only_assembly_carries_no_embedding_model(monkeypatch, tmp_pat
     assert service.embedding is None
     assert service.interpreter.embedding_model == ""
     assert service.interpreter.dimension == 0
+
+
+def test_the_evaluation_and_the_request_path_assemble_through_the_same_place(
+    monkeypatch, tmp_path, fake_db
+):
+    """평가가 따로 조립하면 **"평가에서 이긴 조합"과 "운영에서 도는 조합"이 다른 코드로
+    만들어진다.** 그러면 비교 결과가 운영에 대해 아무것도 말하지 않는다.
+
+    이름을 인자로 받는 이유: 평가는 한 회차에서 조합 둘을 조립해야 한다. 설정에서만 읽으면
+    그 둘을 동시에 만들 수 없다.
+    """
+    from src.api import deps
+
+    class _Other:
+        pass
+
+    monkeypatch.setitem(deps._STAGE_FACTORIES["relevance"], "other", lambda parts: _Other())
+    path = _write(
+        tmp_path,
+        variants={"a": dict(_ALL_STAGES), "b": {**_ALL_STAGES, "relevance": "other"}},
+        default="a",
+    )
+    monkeypatch.setattr(deps, "load_catalog", lambda: load_catalog(path))
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    get_settings.cache_clear()
+
+    # 한 회차에서 **둘을 동시에** 조립한다 — 환경변수를 바꿔 가며 다시 읽는 방식으로는 못 한다.
+    first = deps.build_ai_search_service(fake_db, "a")
+    second = deps.build_ai_search_service(fake_db, "b")
+
+    assert type(first.relevance) is not type(second.relevance)
+
+
+def test_the_request_path_delegates_to_the_named_assembly(monkeypatch, tmp_path, fake_db):
+    """두 자리가 각자 조립하면 한쪽만 고쳐진다."""
+    from src.api import deps
+
+    called: list[str] = []
+    monkeypatch.setattr(
+        deps, "build_ai_search_service", lambda db, name: called.append(name) or "조립됨"
+    )
+    monkeypatch.setenv("SEARCH_VARIANT", "keyword-only")
+    get_settings.cache_clear()
+
+    deps.get_ai_search_service(fake_db)
+
+    assert called == ["keyword-only"]

@@ -165,3 +165,49 @@ def test_a_dag_file_defines_no_business_rule(path):
     )
 
     assert branches <= 2, f"{path.name}에 분기·반복이 {branches}개다 — 판단을 다른 모듈로 옮길 것"
+
+
+# ---------------------------------------------------------------------------
+# 작업에 넘기는 인자 수 — **두 번 같은 실수를 했다**
+# ---------------------------------------------------------------------------
+def _task_functions(tree):
+    """`@task`로 꾸민 함수의 이름 → 받을 수 있는 위치 인자 수."""
+    arities: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for decorator in node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if isinstance(target, ast.Name) and target.id == "task":
+                arities[node.name] = len(node.args.posonlyargs) + len(node.args.args)
+    return arities
+
+
+@pytest.mark.parametrize("path", _wiring_files(), ids=lambda p: p.name)
+def test_no_task_is_called_with_more_arguments_than_it_takes(path):
+    """인자를 받지 않는 작업에 상위 작업을 인자로 넘기면 **DAG가 올라가지 않는다.**
+
+    오케스트레이터가 그 파일을 읽는 순간 `too many positional arguments`로 실패하고, 그 DAG는
+    화면에서 사라진다. 다른 DAG는 멀쩡히 올라오므로 **한 파일만 조용히 빠진 상태**가 된다.
+
+    같은 실수를 두 번 했다(정제 DAG, 전수 색인 DAG). 둘 다 원격에서 DAG를 실제로 읽어 보고서야
+    드러났다 — 평소 환경에는 오케스트레이터가 없어 파싱 확인이 통째로 건너뛰어지기 때문이다.
+    그래서 **항상 도는 자리**에서 글자만 보고 막는다.
+
+    순서만 필요할 때는 `>>`로 잇는다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    arities = _task_functions(tree)
+    assert arities, f"{path.name}에 `@task` 함수가 없다 — 이 확인이 아무것도 보지 않는다"
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        name = node.func.id
+        if name not in arities:
+            continue
+        passed = len(node.args) + len(node.keywords)
+        assert passed <= arities[name], (
+            f"{path.name}의 `{name}`은 인자를 {arities[name]}개 받는데 {passed}개를 넘긴다 — "
+            f"순서만 필요하면 `>>`로 이을 것"
+        )

@@ -139,10 +139,13 @@ def reindex_all_dag() -> None:
     #
     # 판정을 마지막에 두는 이유: 먼저 판정하면 실패 시 이 회차가 끝나고 **워커가 꺼진 채로
     # 남는다.** 복구가 `all_done`인 이유는 그 작업의 머리말에 있다.
-    outcome = reindex(stop_worker())
+    # 인자를 받지 않는 작업에는 **상위 작업을 인자로 넘기지 않는다** — 넘기면 DAG가 올라가지
+    # 않는다(`too many positional arguments`). 순서만 필요할 때는 `>>`로 잇는다.
+    stopped = stop_worker()
+    outcome = reindex()
     restarted = start_worker()
     checked = verify(outcome)
-    outcome >> restarted >> checked
+    stopped >> outcome >> restarted >> checked
 
 
 reindex_all_dag()

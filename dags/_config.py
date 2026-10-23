@@ -103,6 +103,40 @@ class RefinementConfig:
 
 
 @dataclass(frozen=True)
+class EvaluationConfig:
+    """평가 DAG가 쓰는 값 전부.
+
+    비교할 변형 이름을 환경에서 받는 이유: 운영 조합은 고정이지만 **견줄 상대는 그때그때
+    다르다.** 코드에 박으면 다른 조합을 시험할 때마다 코드 변경이 된다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 비교할 변형 이름 둘 이상.
+    variants: tuple[str, ...]
+    #: 결과에 담아 둘 출력 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
+    kept_output: int
+    timeout: timedelta
+
+    def command(self) -> tuple[str, ...]:
+        """컨테이너 안에서 돌릴 명령."""
+        return ("python", "scripts/evaluate_variants.py", "--variants", *self.variants)
+
+    @classmethod
+    def from_environment(cls) -> EvaluationConfig:
+        names = _env("EVALUATION_VARIANTS", "baseline,keyword-only")
+        return cls(
+            image=_env("EVALUATION_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("EVALUATION_MEMORY_LIMIT", "700m"),
+            env_file=_env("EVALUATION_ENV_FILE", str(REPO_ROOT / ".env")),
+            variants=tuple(name.strip() for name in names.split(",") if name.strip()),
+            kept_output=int(_env("EVALUATION_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("EVALUATION_TIMEOUT_MINUTES", "60"))),
+        )
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 

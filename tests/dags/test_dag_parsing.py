@@ -199,3 +199,28 @@ def test_the_reindex_verdict_runs_after_the_worker_is_back(dagbag):
 
     assert "start_worker" in task.upstream_task_ids
     assert "reindex" in task.upstream_task_ids
+
+
+# ---------------------------------------------------------------------------
+# 평가 DAG — 이 작업의 목적이 여기서 실현된다
+# ---------------------------------------------------------------------------
+def test_the_evaluation_dag_is_registered(dagbag):
+    assert "evaluate_variants" in dagbag.dags
+
+
+def test_the_evaluation_dag_has_no_schedule(dagbag):
+    """질문마다 공급자 호출이 비용이다 — 예정 실행을 두면 **아무도 읽지 않는 비교표를
+    만들면서 돈이 든다.**"""
+    assert dagbag.dags["evaluate_variants"].schedule is None
+
+
+def test_the_evaluation_tasks_are_not_retried(dagbag):
+    for task_id in ("compare", "verify"):
+        assert dagbag.dags["evaluate_variants"].get_task(task_id).retries == 0
+
+
+def test_every_dag_is_born_paused(dagbag):
+    """전환 중에는 **전부 멈춘 상태로 태어나야 한다.** 하나라도 켜진 채 배포되면 지금 돌고
+    있는 것과 겹친다."""
+    for dag_id, dag in dagbag.dags.items():
+        assert dag.is_paused_upon_creation is True, dag_id
