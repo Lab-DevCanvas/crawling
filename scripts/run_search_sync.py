@@ -69,11 +69,8 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
                 raise AISearchLimitError()
             return await google.embed(text, document=document)
 
-    with store._connect() as lock:
-        lock.autocommit = True
-        locked = lock.execute(
-            "SELECT pg_try_advisory_lock(hashtext(%s))", ("rag-sync:" + s.search_index_generation,)
-        ).fetchone()[0]
+    # 잠금의 키는 저장소가 소유한다 — 진입점마다 적으면 한 글자가 달라진 순간 서로를 막지 못한다.
+    with store.generation_lock() as locked:
         if not locked:
             raise RuntimeError("worker already running")
         while True:

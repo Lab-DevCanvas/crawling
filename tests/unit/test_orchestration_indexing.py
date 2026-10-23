@@ -32,6 +32,7 @@ from scripts.orchestration.indexing import (
     reindex_failure_reason,
     worker_failure_reason,
 )
+from src.shared.config import CRAWLING_ROOT
 
 HOST = RemoteHost(project="proj", zone="zone-a", name="vm-1")
 TARGET = ComposeTarget(
@@ -416,3 +417,30 @@ def test_a_clean_reindex_is_not_a_failure():
     ).as_record()
 
     assert reindex_failure_reason(record) == ""
+
+
+# ---------------------------------------------------------------------------
+# 같은 세대를 두 프로세스가 동시에 쓰지 못한다 — **울타리가 실제로 있는가**
+# ---------------------------------------------------------------------------
+def test_both_index_entrypoints_take_the_same_lock():
+    """키가 한 곳에만 있어야 울타리가 성립한다.
+
+    전에는 증분 워커만 잠금을 잡고 전수 배치는 잡지 않았다. 운영 문서가 "사람이 워커를 멈추고
+    돌린다"로 그 빈 곳을 메우고 있었고, DAG 주석은 "저장소 잠금이 거절한다"고 **사실이 아닌
+    것을 적고 있었다.** 지금은 둘 다 저장소의 같은 자리를 쓴다.
+
+    덮어쓰기가 왜 조용한가: 전수가 세대 행을 지우고 다시 넣으면 그 사이 증분이 써 넣은 공고가
+    사라지고, 그 공고의 작업은 이미 완료로 마감돼 **다시 색인되지 않는다.**
+    """
+    root = CRAWLING_ROOT
+    for relative in ("scripts/run_search_sync.py", "scripts/index_ai_search.py"):
+        source = (root / relative).read_text(encoding="utf-8")
+        assert "generation_lock()" in source, f"{relative}가 잠금을 잡지 않는다"
+        # 키를 진입점에서 직접 만들면 한 글자가 달라진 순간 서로를 막지 못한다.
+        assert "pg_try_advisory_lock" not in source, f"{relative}가 잠금 키를 직접 만든다"
+
+
+def test_the_lock_key_lives_in_one_place():
+    from src.infra.repositories.search_index_repository import SearchIndexRepository
+
+    assert SearchIndexRepository.LOCK_PREFIX == "rag-sync:"

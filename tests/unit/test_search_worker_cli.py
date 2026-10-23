@@ -28,8 +28,9 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
     )
     monkeypatch.setattr(run_search_sync, "get_settings", lambda: settings)
     store = MagicMock()
-    connection = store._connect.return_value.__enter__.return_value
-    connection.execute.return_value.fetchone.return_value = (locked,)
+    # 잠금의 소유가 저장소로 옮겨졌다 — 키를 진입점마다 적으면 한 글자가 달라진 순간 서로를
+    # 막지 못한다. 가짜도 그 자리를 모델링한다.
+    store.generation_lock.return_value.__enter__.return_value = locked
     store.reserve.return_value = budget
     monkeypatch.setattr(run_search_sync, "SearchIndexRepository", lambda *args, **kwargs: store)
     monkeypatch.setattr(run_search_sync, "get_db", lambda: object())

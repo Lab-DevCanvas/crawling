@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date
 
@@ -720,6 +721,12 @@ def test_index_cli_preflight_never_calls_provider(
 
         def initialize(self):
             pass
+
+        # 전수 배치가 같은 세대를 쓰는 다른 프로세스를 **거절해야** 하므로 잠금을 잡는다.
+        # 잡지 않던 때에는 증분이 써 넣은 공고를 전수가 조용히 덮었다.
+        @contextmanager
+        def generation_lock(self):
+            yield True
 
         def cached_embeddings(self):
             return {}
