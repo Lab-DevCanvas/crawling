@@ -42,6 +42,7 @@ docs/mongodb-schema.md "중복 방지 키" 참고).
 소스 하나만 실행할 때는 그 소스의 실패가 곧 이 프로세스의 실패다.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -66,6 +67,36 @@ from src.infra.db import ensure_indexes, get_db  # noqa: E402
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError  # noqa: E402
 
 USAGE = "사용법: python scripts/run_collectors.py [<source> | --list]"
+
+
+#: 기계가 읽는 결과 줄의 머리말. 사람이 읽는 줄과 **같은 통로에 있지만 모양이 다르다** —
+#: 머리말로 가려내므로 사람용 글이 바뀌어도 읽는 쪽이 깨지지 않는다.
+RESULT_PREFIX = "[run_collectors] result "
+
+
+def _print_result_line(source: str, result: dict) -> None:
+    """이 소스가 몇 건을 가져왔는지 기계가 읽을 수 있게 내보낸다.
+
+    ## 왜 필요한가
+
+    건수는 사람이 읽는 글에만 있었고, 오케스트레이터는 그 글을 해석하지 않았다. 그래서
+    **0건을 가져온 소스가 성공과 구별되지 않았다** — 실제로 열세 소스 중 둘이 한 건도
+    가져오지 않았는데 회차가 전부 초록이었고 이력에도 "완료"만 남았다.
+
+    사람이 읽는 글을 해석하는 쪽을 두지 않는 이유: 그 글은 사람을 위해 바뀌는 글이고, 바뀌면
+    해석하는 쪽이 조용히 0을 읽는다. 기계용 줄을 따로 두면 모양이 계약이 된다.
+    """
+    print(
+        RESULT_PREFIX
+        + json.dumps(
+            {
+                "source": source,
+                "raw": int(result["raw_count"]),
+                "common": int(result["common_count"]),
+            },
+            ensure_ascii=False,
+        )
+    )
 
 
 def _print_sources() -> int:
@@ -99,6 +130,7 @@ def _run_one(source: str) -> int:
         f"[run_collectors] {source}: raw {result['raw_count']}건, "
         f"common {result['common_count']}건 적재 완료"
     )
+    _print_result_line(source, result)
     return 0
 
 

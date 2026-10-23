@@ -53,6 +53,27 @@ def _source() -> str:
     return DAG_FILE.read_text(encoding="utf-8")
 
 
+def _calls_in(path, function_name: str) -> set[str]:
+    """그 함수 본문에서 **실제로 불린** 이름들.
+
+    글자 검색으로는 주석과 문서화 문자열에 적힌 이름이 함께 걸려, 호출을 지워도 통과한다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == function_name:
+            called: set[str] = set()
+            for inner in ast.walk(node):
+                if not isinstance(inner, ast.Call):
+                    continue
+                func = inner.func
+                if isinstance(func, ast.Name):
+                    called.add(func.id)
+                elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                    called.add(f"{func.value.id}.{func.attr}")
+            return called
+    raise AssertionError(f"{path.name}에 `{function_name}` 함수가 없다")
+
+
 def _dag_keywords() -> dict[str, ast.expr]:
     """실제 DAG 선언에 넘긴 인자. 글자가 아니라 구문으로 읽는다."""
     tree = ast.parse(_source(), filename=str(DAG_FILE))
@@ -264,3 +285,20 @@ def test_neither_verdict_task_is_retried():
             ]
             assert retries, f"{path.name}의 판정 작업이 재시도 횟수를 정하지 않았다"
             assert isinstance(retries[0], ast.Constant) and retries[0].value == 0
+
+
+def test_the_collection_verdict_warns_about_empty_sources():
+    """0건을 가져온 소스가 **보이기는 해야 한다.**
+
+    실패로 두지 않는 이유는 `empty_reason`에 있다(새 공고가 없는 회차는 정상이다). 그렇다고
+    버리면 0건이 성공과 구별되지 않고, 실제로 그 상태였다 — 열세 소스 중 둘이 한 건도
+    가져오지 않았는데 회차가 전부 초록이었다.
+    """
+    # 글자로 찾지 않고 **불린 함수**를 본다. 글자로 보면 본문의 주석에 적힌 이름에 걸려,
+    # 호출을 지워도 통과한다 — 실제로 그렇게 통과했다.
+    called = _calls_in(COLLECTION_DAG, "verify")
+
+    assert "empty_reason" in called
+    assert "logger.warning" in called
+    # 경고를 예외로 올리면 매일 실패가 와서 사람이 알림을 무시하게 된다.
+    assert "RuntimeError" in called, "판정이 실패를 올리지 않는다"

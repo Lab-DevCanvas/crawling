@@ -17,6 +17,7 @@
 읽지 못하므로, 이 파일이 그 계약을 함께 고정한다.
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -72,6 +73,11 @@ def main() -> int:
     collected = 0 if source in _names("STUB_EMPTY_SOURCES") else 7
     print(f"[{source}] {collected}건 수집 완료")
     print(f"[run_collectors] {source}: raw {collected}건, common {collected}건 적재 완료")
+    # 기계가 읽는 결과 줄 — 진짜 진입점과 모양이 같아야 배선이 건수를 읽는다.
+    print(
+        "[run_collectors] result "
+        + json.dumps({"source": source, "raw": collected, "common": collected})
+    )
     return 0
 
 

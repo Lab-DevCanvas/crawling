@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -46,6 +47,7 @@ from dags._config import CollectionConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
+    empty_reason,
     failure_reason,
     list_sources,
     record_summary,
@@ -55,6 +57,9 @@ from scripts.orchestration.containers import (  # noqa: E402
 #: 수집이 도는 시각(UTC). 기존 cron과 **같은 시각**으로 둔다 — 바꾸면 이 작업의 결과와 수집량
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
 SCHEDULE_UTC = "0 3,9 * * *"
+
+#: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
+logger = logging.getLogger(__name__)
 
 CONFIG = CollectionConfig.from_environment()
 CONTAINER = ContainerSpec(
@@ -134,6 +139,11 @@ def collect_sources() -> None:
         이 작업이 없으면 소스가 전부 실패해도, 소스 목록을 얻지 못해 한 건도 수집하지 않아도
         화면이 초록이다. 실제로 그 상태였다.
         """
+        empty = empty_reason(summary)
+        if empty:
+            # 빨간불로 바꾸지 않는 이유는 `empty_reason`에 있다. 다만 **보이기는 해야 한다** —
+            # 0건을 가져온 소스가 성공과 구별되지 않던 것이 이 줄의 이유다.
+            logger.warning(empty)
         reason = failure_reason(summary)
         if reason:
             raise RuntimeError(reason)

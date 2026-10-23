@@ -46,6 +46,12 @@ LIST_FLAG: Final = "--list"
 #: 이력을 남기는 진입점.
 RECORD_ENTRYPOINT: Final = "scripts/record_pipeline_run.py"
 
+#: 수집 진입점이 내보내는 **기계가 읽는 결과 줄**의 머리말.
+#:
+#: 사람이 읽는 글과 같은 통로로 오지만 모양이 다르다. 머리말로 가려내므로 사람용 글이 바뀌어도
+#: 이쪽이 깨지지 않는다 — 사람용 글을 해석하면 그 글이 바뀔 때 조용히 0을 읽는다.
+RESULT_PREFIX: Final = "[run_collectors] result "
+
 
 @dataclass(frozen=True)
 class ContainerSpec:
@@ -76,6 +82,12 @@ class SourceOutcome:
 
     source: str
     exit_code: int
+    #: 그 소스가 가져온 공고 수. 수집 진입점이 말하지 않았으면 `None`.
+    #:
+    #: `None`과 `0`을 가른다 — **"가져온 것이 없다"와 "몇 건인지 모른다"는 다른 사실이다.**
+    #: 모름을 0으로 바꾸면 진입점이 그 줄을 내보내지 않게 된 날 모든 소스가 0건으로 보이고,
+    #: 그러면 경고가 전부 켜져 아무 뜻도 없게 된다.
+    collected: int | None = None
 
     @property
     def ok(self) -> bool:
@@ -93,6 +105,7 @@ class SourceOutcome:
             "exit_code": self.exit_code,
             "ok": self.ok,
             "out_of_memory": self.out_of_memory,
+            "collected": self.collected,
         }
 
 
@@ -187,6 +200,28 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     return sources
 
 
+def collected_count(stdout: str) -> int | None:
+    """그 소스가 몇 건을 가져왔는지. 말하지 않았으면 `None`.
+
+    `None`과 `0`을 가른다 — **"가져온 것이 없다"와 "몇 건인지 모른다"는 다른 사실이다.** 모름을
+    0으로 바꾸면 수집 진입점이 그 줄을 내보내지 않게 된 날 **모든 소스가 0건으로 보인다.**
+
+    마지막 줄을 읽는다. 사람이 읽는 글이 앞뒤에 섞이고, 읽기 전용 원장 계정처럼 기동 경고를
+    남기는 환경도 있다.
+    """
+    for line in reversed(stdout.splitlines()):
+        text = line.strip()
+        if not text.startswith(RESULT_PREFIX):
+            continue
+        try:
+            parsed = json.loads(text[len(RESULT_PREFIX) :])
+        except json.JSONDecodeError:
+            return None
+        common = parsed.get("common")
+        return common if isinstance(common, int) and not isinstance(common, bool) else None
+    return None
+
+
 def collect_source(
     spec: ContainerSpec, source: str, *, runner: Runner = run_subprocess
 ) -> SourceOutcome:
@@ -196,7 +231,9 @@ def collect_source(
     수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
     """
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
-    outcome = SourceOutcome(source=source, exit_code=result.exit_code)
+    outcome = SourceOutcome(
+        source=source, exit_code=result.exit_code, collected=collected_count(result.stdout)
+    )
     # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
     # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
     #
@@ -221,12 +258,15 @@ def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
     """
     failed = [outcome.source for outcome in outcomes if not outcome.ok]
     out_of_memory = [outcome.source for outcome in outcomes if outcome.out_of_memory]
+    # 성공했는데 한 건도 가져오지 않은 소스. **실패가 아니다** — 이유는 `empty_reason`에 있다.
+    empty = [outcome.source for outcome in outcomes if outcome.ok and outcome.collected == 0]
     return {
         "sources": [outcome.as_record() for outcome in outcomes],
         "total": len(outcomes),
         "succeeded": len(outcomes) - len(failed),
         "failed_sources": failed,
         "out_of_memory_sources": out_of_memory,
+        "empty_sources": empty,
     }
 
 
@@ -241,7 +281,11 @@ def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
     exit_code = record.get("exit_code")
     if not isinstance(source, str) or not isinstance(exit_code, int) or isinstance(exit_code, bool):
         raise ValueError(f"수집 결과의 모양이 맞지 않다: {record!r}")
-    return SourceOutcome(source=source, exit_code=exit_code)
+    collected = record.get("collected")
+    if collected is not None and (not isinstance(collected, int) or isinstance(collected, bool)):
+        # 모양이 어긋난 건수를 모름으로 바꾸지 않는다 — 그러면 경고가 조용히 사라진다.
+        raise ValueError(f"수집 결과의 건수가 정수가 아니다: {record!r}")
+    return SourceOutcome(source=source, exit_code=exit_code, collected=collected)
 
 
 def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, object]:
@@ -284,6 +328,23 @@ def record_summary(
     if result.exit_code != 0:
         _report(f"[record] 이력을 남기지 못했다 — 종료 코드 {result.exit_code}", result)
     return result
+
+
+def empty_reason(summary: Mapping[str, object]) -> str:
+    """경고로 남길 이유. 실패는 아니지만 사람이 알아야 하는 것.
+
+    한 건도 가져오지 않은 소스를 **빨간불로 바꾸지 않는다** — 새 공고가 없는 회차는 정상이므로
+    매일 실패가 오게 되고, 그러면 사람이 알림을 무시해 감시가 없는 것과 같아진다. 이어지는
+    0건은 밖에서 도는 소스별 신선도 검사가 잡는다.
+
+    그래도 회차에 남긴다: 한 회차의 0건은 정상이지만 그것이 이어지면 그 소스는 멈춘 것이고,
+    적어 두지 않으면 그 구별을 할 자료가 남지 않는다.
+    """
+    empty = summary.get("empty_sources")
+    if isinstance(empty, list) and empty:
+        names = ", ".join(str(name) for name in empty)
+        return f"한 건도 가져오지 않은 소스 {len(empty)}개: {names}"
+    return ""
 
 
 def failure_reason(summary: dict[str, object]) -> str | None:

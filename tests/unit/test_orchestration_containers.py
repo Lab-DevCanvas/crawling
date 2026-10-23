@@ -22,8 +22,13 @@ from scripts.orchestration.containers import (
     SourceOutcome,
     build_command,
     collect_source,
+    collected_count,
+    empty_reason,
     list_sources,
+    outcome_from_record,
     summarize,
+    failure_reason,
+    summarize_records,
 )
 
 SPEC = ContainerSpec(image="테스트이미지", memory_limit="400m", env_file=".env.test")
@@ -162,6 +167,8 @@ def test_a_successful_source_is_marked_ok():
         "exit_code": 0,
         "ok": True,
         "out_of_memory": False,
+        # 수집 진입점이 건수를 말하지 않았으므로 **모름**이다. 0이 아니다 — 둘은 다른 사실이다.
+        "collected": None,
     }
 
 
@@ -409,3 +416,96 @@ def test_real_source_names_pass_the_shape_check():
         )
         == names
     )
+
+
+# ---------------------------------------------------------------------------
+# 몇 건을 가져왔는가 — 0건이 성공과 구별되어야 한다
+# ---------------------------------------------------------------------------
+def _result_line(source: str, common: int) -> str:
+    return '[run_collectors] result {"source": "%s", "raw": %d, "common": %d}' % (
+        source,
+        common,
+        common,
+    )
+
+
+def test_the_count_is_read_from_the_machine_readable_line():
+    """건수가 사람이 읽는 글에만 있던 탓에 **0건이 성공과 구별되지 않았다.**"""
+    runner = _runner(CommandResult(0, f"[alpha] 7건 수집 완료\n{_result_line('alpha', 7)}\n", ""))
+
+    assert collect_source(SPEC, "alpha", runner=runner).collected == 7
+
+
+def test_a_zero_count_is_not_the_same_as_an_unknown_count():
+    """모름을 0으로 바꾸면, 진입점이 그 줄을 내보내지 않게 된 날 **모든 소스가 0건으로 보인다.**"""
+    said_zero = _runner(CommandResult(0, _result_line("alpha", 0) + "\n", ""))
+    said_nothing = _runner(CommandResult(0, "[alpha] 수집 완료\n", ""))
+
+    assert collect_source(SPEC, "alpha", runner=said_zero).collected == 0
+    assert collect_source(SPEC, "alpha", runner=said_nothing).collected is None
+
+
+def test_a_human_line_is_not_parsed_as_the_count():
+    """사람용 글을 해석하면 그 글이 바뀔 때 조용히 0을 읽는다."""
+    runner = _runner(
+        CommandResult(0, "[run_collectors] alpha: raw 9건, common 9건 적재 완료\n", "")
+    )
+
+    assert collect_source(SPEC, "alpha", runner=runner).collected is None
+
+
+def test_a_broken_result_line_yields_an_unknown_count():
+    runner = _runner(CommandResult(0, "[run_collectors] result {깨진\n", ""))
+
+    assert collect_source(SPEC, "alpha", runner=runner).collected is None
+
+
+def test_the_last_result_line_wins():
+    stdout = _result_line("alpha", 1) + "\n경고: 무언가\n" + _result_line("alpha", 5) + "\n"
+
+    assert collected_count(stdout) == 5
+
+
+def test_an_empty_source_is_listed_in_the_summary():
+    outcomes = [
+        SourceOutcome(source="alpha", exit_code=0, collected=7),
+        SourceOutcome(source="beta", exit_code=0, collected=0),
+        SourceOutcome(source="gamma", exit_code=1, collected=0),
+    ]
+
+    summary = summarize(outcomes)
+
+    # 실패한 소스는 0건 목록에 넣지 않는다 — 그 소스의 사유는 실패 쪽에 있다.
+    assert summary["empty_sources"] == ["beta"]
+    assert summary["failed_sources"] == ["gamma"]
+
+
+def test_an_unknown_count_is_not_listed_as_empty():
+    summary = summarize([SourceOutcome(source="alpha", exit_code=0, collected=None)])
+
+    assert summary["empty_sources"] == []
+
+
+def test_an_empty_source_is_a_warning_not_a_failure():
+    """새 공고가 없는 회차는 정상이다 — 빨간불로 두면 매일 실패가 와서 알림을 무시하게 된다."""
+    summary = summarize([SourceOutcome(source="beta", exit_code=0, collected=0)])
+
+    assert failure_reason(summary) in (None, "")
+    assert "beta" in empty_reason(summary)
+
+
+def test_no_empty_source_leaves_no_warning():
+    assert empty_reason(summarize([SourceOutcome(source="a", exit_code=0, collected=3)])) == ""
+
+
+def test_the_count_survives_the_record_round_trip():
+    """작업 사이로 넘어갈 때 건수가 사라지면 요약이 0건을 말할 수 없다."""
+    record = SourceOutcome(source="beta", exit_code=0, collected=0).as_record()
+
+    assert summarize_records([record])["empty_sources"] == ["beta"]
+
+
+def test_a_count_that_is_not_an_integer_is_refused():
+    """모양이 어긋난 건수를 모름으로 바꾸면 **경고가 조용히 사라진다.**"""
+    with pytest.raises(ValueError, match="건수가 정수가 아니다"):
+        outcome_from_record({"source": "beta", "exit_code": 0, "collected": "영"})
