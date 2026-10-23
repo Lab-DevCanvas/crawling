@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
     search_index_generation: str = "local-v1"
+
+    #: 실패를 보낼 웹훅 주소. 비면 알림이 꺼진다.
+    #:
+    #: 기본값을 비워 두는 이유: 주소를 넣지 않은 환경(로컬·CI)에서 알림을 시도하면 매번 실패가
+    #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
+    failure_webhook_url: str = ""
     ai_rerank_enabled: bool = False
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"

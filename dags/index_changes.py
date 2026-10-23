@@ -39,7 +39,7 @@ from airflow.sdk import dag, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import IndexConfig  # noqa: E402
+from dags._config import IndexConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
@@ -47,11 +47,13 @@ from scripts.orchestration.indexing import (  # noqa: E402
     index_failure_reason,
     pending_reason,
 )
+from scripts.orchestration.notifications import WebhookTarget, notify  # noqa: E402
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
 
 CONFIG = IndexConfig.from_environment()
+ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
 TARGET = ComposeTarget(
     directory=CONFIG.directory,
@@ -113,6 +115,10 @@ def index_changes() -> None:
             logger.warning(pending)
         reason = index_failure_reason(record)
         if reason:
+            # 보내고 나서 실패시킨다 — 먼저 실패시키면 알림이 나가지 않는다.
+            logger.warning(
+                "색인 회차 실패 알림: %s", notify(ALERT, "색인 회차 실패", [reason]).value
+            )
             raise RuntimeError(reason)
 
     verify(index())

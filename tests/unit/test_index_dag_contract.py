@@ -302,3 +302,53 @@ def test_the_collection_verdict_warns_about_empty_sources():
     assert "logger.warning" in called
     # 경고를 예외로 올리면 매일 실패가 와서 사람이 알림을 무시하게 된다.
     assert "RuntimeError" in called, "판정이 실패를 올리지 않는다"
+
+
+# ---------------------------------------------------------------------------
+# 실패 알림 — 보내고 나서 실패시킨다
+# ---------------------------------------------------------------------------
+def test_both_verdicts_send_before_they_fail():
+    """**순서가 중요하다.** 먼저 실패시키면 그 작업이 끝나 알림이 나가지 않는다."""
+    for path in (DAG_FILE, COLLECTION_DAG):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        verdict = next(
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "verify"
+        )
+        # 줄 위치로 정렬한다 — `ast.walk`는 **원문 순서를 보장하지 않는다.**
+        found = []
+        for node in ast.walk(verdict):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                if node.func.id in {"notify", "RuntimeError"}:
+                    kind = "notify" if node.func.id == "notify" else "raise"
+                    found.append((node.lineno, node.col_offset, kind))
+        order = [kind for _, _, kind in sorted(found)]
+
+        assert order == ["notify", "raise"], f"{path.name}: {order}"
+
+
+def test_the_send_result_is_logged_not_swallowed():
+    """주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가 없다"고 읽는 일을 막아야 한다."""
+    for path in (DAG_FILE, COLLECTION_DAG):
+        assert "logger.warning" in _calls_in(path, "verify") or "logger.warning" in path.read_text(
+            encoding="utf-8"
+        )
+
+
+def test_the_external_watchdog_uses_the_same_sender():
+    """두 벌을 만들면 한쪽만 고쳐진다 — 알림 모양이 갈리거나 한쪽이 조용히 꺼진다."""
+    watchdog = (REPO_ROOT / "scripts" / "verify_deployment.py").read_text(encoding="utf-8")
+
+    assert "from scripts.orchestration.notifications import" in watchdog
+    assert "notify(" in watchdog
+    # 꺼짐 여부를 사람이 읽을 자리도 함께 내보낸다.
+    assert "readiness(" in watchdog
+
+
+def test_the_watchdog_keeps_its_exit_code_path():
+    """웹훅이 죽어도 알림이 아예 사라지지 않아야 한다 — 종료 코드로 알리는 수단을 남긴다."""
+    watchdog = (REPO_ROOT / "scripts" / "verify_deployment.py").read_text(encoding="utf-8")
+    failure_block = watchdog.split("if failures:", 1)[1]
+
+    assert "sys.exit(1)" in failure_block

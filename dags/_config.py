@@ -74,6 +74,22 @@ class CollectionConfig:
 
 
 @dataclass(frozen=True)
+class NotificationConfig:
+    """실패를 보낼 곳.
+
+    주소가 비면 알림이 꺼진다 — 주소를 넣지 않은 환경에서 매번 실패가 쌓이는 쪽이 더 나쁘다.
+    꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다
+    (`scripts/orchestration/notifications.py`).
+    """
+
+    webhook_url: str
+
+    @classmethod
+    def from_environment(cls) -> NotificationConfig:
+        return cls(webhook_url=_env("FAILURE_WEBHOOK_URL", ""))
+
+
+@dataclass(frozen=True)
 class IndexConfig:
     """색인 DAG가 쓰는 값 전부.
 

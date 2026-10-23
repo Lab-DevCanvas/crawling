@@ -45,6 +45,11 @@ force_utf8_output()
 
 # 설정은 Settings 단일 진입점으로만 읽는다(AGENTS.md 하드 규칙, scripts/check_env_access.py가
 # 강제). sys.path에 저장소 루트를 넣은 뒤라야 import할 수 있어 여기서 읽는다.
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    notify,
+    readiness,
+)
 from src.collectors.registry import SOURCE_REGISTRY  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402 (sys.path 조정 후에 import해야 한다)
 
@@ -327,6 +332,13 @@ def main() -> None:
         print(f"\n{len(failures)}개 항목 실패:")
         for f in failures:
             print(f" - {f}")
+        # DAG의 판정과 **같은 경로로** 보낸다. 두 벌을 만들면 한쪽만 고쳐진다.
+        #
+        # 종료 코드로 알리는 수단(예정 실행이 여는 이슈)은 그대로 둔다 — 웹훅이 죽어도 그쪽은
+        # 남아야 한다. 둘 중 하나가 꺼져도 알림이 아예 사라지지 않는 구성이다.
+        target = WebhookTarget(url=_settings.failure_webhook_url)
+        print(readiness(target))
+        print(f"알림 전송: {notify(target, '배포 서버 검증 실패', failures).value}")
         sys.exit(1)
 
     print("\n모든 필수 검증 통과")

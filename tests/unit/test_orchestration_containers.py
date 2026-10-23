@@ -17,6 +17,7 @@ from scripts.orchestration.containers import (
     COLLECTOR_ENTRYPOINT,
     LIST_FLAG,
     OOM_EXIT_CODE,
+    RESULT_PREFIX,
     CommandResult,
     ContainerSpec,
     SourceOutcome,
@@ -24,10 +25,10 @@ from scripts.orchestration.containers import (
     collect_source,
     collected_count,
     empty_reason,
+    failure_reason,
     list_sources,
     outcome_from_record,
     summarize,
-    failure_reason,
     summarize_records,
 )
 
@@ -422,11 +423,9 @@ def test_real_source_names_pass_the_shape_check():
 # 몇 건을 가져왔는가 — 0건이 성공과 구별되어야 한다
 # ---------------------------------------------------------------------------
 def _result_line(source: str, common: int) -> str:
-    return '[run_collectors] result {"source": "%s", "raw": %d, "common": %d}' % (
-        source,
-        common,
-        common,
-    )
+    import json as _json
+
+    return RESULT_PREFIX + _json.dumps({"source": source, "raw": common, "common": common})
 
 
 def test_the_count_is_read_from_the_machine_readable_line():

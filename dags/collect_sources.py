@@ -43,7 +43,7 @@ from airflow.sdk import dag, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import CollectionConfig  # noqa: E402
+from dags._config import CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
@@ -53,6 +53,7 @@ from scripts.orchestration.containers import (  # noqa: E402
     record_summary,
     summarize_records,
 )
+from scripts.orchestration.notifications import WebhookTarget, notify  # noqa: E402
 
 #: 수집이 도는 시각(UTC). 기존 cron과 **같은 시각**으로 둔다 — 바꾸면 이 작업의 결과와 수집량
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
@@ -62,6 +63,7 @@ SCHEDULE_UTC = "0 3,9 * * *"
 logger = logging.getLogger(__name__)
 
 CONFIG = CollectionConfig.from_environment()
+ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
@@ -146,6 +148,12 @@ def collect_sources() -> None:
             logger.warning(empty)
         reason = failure_reason(summary)
         if reason:
+            # **보내고 나서 실패시킨다.** 먼저 실패시키면 이 작업이 끝나 알림이 나가지 않는다.
+            # 보내기 결과를 로그에 남기는 이유: 주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고
+            # "실패가 없다"고 읽는 일을 막아야 한다.
+            logger.warning(
+                "수집 회차 실패 알림: %s", notify(ALERT, "수집 회차 실패", [reason]).value
+            )
             raise RuntimeError(reason)
 
     verify(record(collect.expand(source=sources())))
