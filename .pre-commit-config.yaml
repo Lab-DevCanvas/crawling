@@ -118,6 +118,13 @@ repos:
         pass_filenames: false
         # 범위의 단일 출처는 scripts/checks/duplicate_schedule.py — `files:` 필터를 두지 않는다.
 
+      - id: collection-parity
+        name: 수집 경로 동일성 검사 (cron과 DAG가 같은 명령을 띄우는지)
+        entry: python scripts/check_collection_parity.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/collection_parity.py — `files:` 필터를 두지 않는다.
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py

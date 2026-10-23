@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.16 · 최종 갱신: 2026-10-23
+> 버전: 3.17 · 최종 갱신: 2026-10-24
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -263,6 +263,9 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
+python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
+python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
+python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
 ```
 
 모든 도구 설정은 [`pyproject.toml`](../pyproject.toml) 한 파일에 있다(`[tool.ruff]`,
@@ -284,6 +287,9 @@ python scripts/check_profile_minimization.py                 # 프로필 최소�
 | 토큰 추출 단일 지점 | `scripts/check_token_transport.py` | `src/api/` 안에서 `request.headers`를 읽거나 `Authorization` 헤더 이름을 쓰는 것. 응답 헤더에 값을 **싣는** 것은 대상이 아니고(상관관계 ID가 그렇게 들어간다), `src/infra/`도 아니다(거기서 그 헤더는 외부 공급자에게 보내는 것이라 방향이 반대다). docstring 언급은 위반이 아니다 — 설계 근거를 적을 자리가 사라지면 안 된다. 제외되는 한 자리와 그 이유의 단일 출처는 `scripts/checks/token_transport.py` |
 | 프로필 최소수집 | `scripts/check_profile_minimization.py` | 계정 어휘·요청 모델·관계형 테이블 선언에 금지 이름이 들어온 것(부분 일치로 본다 — 완전 일치로만 보면 이름을 조금 바꿔 빠져나간다). 금지 목록을 읽지 못하면 **통과시키지 않고 실패한다** — 조용히 통과하면 이름이 바뀐 순간 아무것도 검사하지 않는 상태로 영원히 초록불이 된다. 마이그레이션은 훑지 않는다: 그것은 테이블 선언에서 생성되고 두 쪽의 일치를 관계형 스키마 검증이 확인한다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
+| 콘솔 출력 인코딩 | `scripts/check_console_encoding.py` | 한국어를 출력하는 진입점이 `force_utf8_output()`을 부르지 않는 것. 부르지 않으면 윈도우 기본 코드페이지에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다. 검사 범위는 `scripts/`와 회차 연기 이미지의 진입점이다 — 죽는 조건은 무엇이 출력되는가이지 파일이 어느 폴더에 있는가가 아니다(단일 출처는 `scripts/checks/console_encoding.py`의 `WATCHED_DIRS`) |
+| 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금 때문에 사고가 나지 않아 **더 나쁘다** — 아무것도 실패하지 않고 어느 쪽이 처리했는지만 보이지 않는다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |
+| 수집 경로 동일성 | `scripts/check_collection_parity.py` | 지금 쓰는 셸 경로와 DAG 배선이 **다른 명령을 띄우는** 것. 전환 뒤 "결과가 전과 같다"를 말할 근거가 거기서 나온다. 축이 둘이다 — 모양(인자가 빠지거나 더해지는 것)과 값(두 경로가 각자 들고 있는 기본값). 모양만 보면 배선이 셸의 값을 받아 쓰므로 **값이 함께 흘러가 통과한다.** 셸을 지운 뒤에는 아무것도 요구하지 않는다(단일 출처는 `scripts/checks/collection_parity.py`) |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과
 의존성 제외, 에이전트 로컬 도구 설정 제외)는 `scripts/checks/scope.py`가 단일 출처다 — 순회

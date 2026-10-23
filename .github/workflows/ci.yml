@@ -89,6 +89,11 @@ jobs:
       - name: 수집 예약 중복 검사 (cron과 DAG가 동시에 켜지지 않는지)
         run: python scripts/check_duplicate_schedule.py
 
+      # 전환 뒤 "수집 결과가 전과 같다"를 말할 근거. 사이트 내용이 계속 바뀌어 결과를 직접
+      # 비교할 수 없으므로, **두 경로가 같은 명령을 띄우는지**를 본다(판정 기준은 검사기가 소유).
+      - name: 수집 경로 동일성 검사
+        run: python scripts/check_collection_parity.py
+
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 
