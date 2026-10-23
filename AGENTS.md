@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.5 · 최종 갱신: 2026-10-10
+> 버전: 2.6 · 최종 갱신: 2026-10-24
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -40,13 +40,20 @@ python -m ruff check .
 python -m ruff format --check .
 python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다
 python -m coverage report --include='src/*' --fail-under=88       # 폴더별로 따로 판정한다
-python -m coverage report --include='scripts/*' --fail-under=84   # scripts/는 하한이 낮다(docs/ci-cd.md)
-python -m mypy src/ scripts/
+python -m coverage report --include='scripts/*' --fail-under=88   # 폴더별 하한(docs/ci-cd.md)
+python -m mypy src/ scripts/ dags/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
+python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
+python scripts/check_profile_minimization.py                 # 프로필 최소수집
+python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
+python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
+python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
+python scripts/check_server_address.py                       # 서버 주소 표기 일치
+python scripts/check_workflow_secrets.py                     # 워크플로 비밀값 취급
 python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
@@ -81,6 +88,12 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 조립(구체 클래스를 실제로 만드는 지점)은 두 곳뿐이다 — API는 `src/api/deps.py`, 배치는 각
 `scripts/*.py`. 근거는 [`docs/architecture.md`](docs/architecture.md).
 
+**`dags/`는 이 표 밖에 있다.** 오케스트레이터는 이 저장소와 환경을 공유할 수 없어
+(`requirements-airflow.txt`) `src.*`를 불러올 수 없다. 그래서 `dags/`에는 배선만 두고 실제 일은
+컨테이너 안에서 한다 — 그 배선이 부르는 실행 모듈은 `scripts/orchestration/`에 있고 표준
+라이브러리만 쓴다. 쓰는 방법은 [`docs/airflow-operations.md`](docs/airflow-operations.md),
+근거는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md) 7절이 소유한다.
+
 ## 하드 규칙 (어기면 CI가 막는다)
 
 | 규칙 | 무엇이 검사하는가 | 상세 |
@@ -99,7 +112,11 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
-| 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지) | `check_env_access.py` | [secrets-and-config](docs/secrets-and-config.md) |
+| 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지). **환경이 갈린 곳에서는 그 환경의 "한 곳"이 진입점이다** — 오케스트레이터는 `dags/_config.py`, 회차 연기 이미지는 그 두 진입점(그 환경에는 `Settings`를 불러올 의존성이 없다) | `check_env_access.py`(범위와 제외 사유의 단일 출처는 `scripts/checks/env_access.py`) | [secrets-and-config](docs/secrets-and-config.md) |
+| 한국어를 출력하는 진입점은 `force_utf8_output()`을 부른다 — 부르지 않으면 윈도우 콘솔에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다 | `check_console_encoding.py` | [ci-cd](docs/ci-cd.md) |
+| 같은 일을 깨우는 자리가 **둘 다 켜져 있지 않다** — 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다 | `check_duplicate_schedule.py` | [airflow-operations](docs/airflow-operations.md) "전환" |
+| 지금 쓰는 셸 수집 경로와 DAG 배선이 **같은 명령을 띄운다**(모양·값 두 축) — 전환 뒤 "결과가 전과 같다"를 말할 근거다 | `check_collection_parity.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 9.2 |
+| `dags/`와 그것이 불러오는 `scripts/orchestration/`은 **저장소 코드(`src/`)와 저장 기술을 불러오지 않는다** — 오케스트레이터 환경에는 그 의존성이 없어 DAG가 뜨지 않는다 | `tests/unit/test_dag_thinness.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 7절 |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |

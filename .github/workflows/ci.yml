@@ -59,10 +59,10 @@ jobs:
       # 검사기 CLI 껍데기는 제외되고(pyproject.toml의 `omit`), 그 계약은 커버리지가 아니라
       # tests/unit/test_checker_cli_contract.py가 지킨다.
       - name: 커버리지 하한 — scripts/
-        run: coverage report --include='scripts/*' --fail-under=84
+        run: coverage report --include='scripts/*' --fail-under=88
 
       - name: mypy (느슨한 설정, pyproject.toml의 [tool.mypy] 참고)
-        run: mypy src/ scripts/
+        run: mypy src/ scripts/ dags/
 
       - name: 라우터 레이어 규칙 검사 (규칙 목록의 단일 출처는 scripts/checks/router_rules.py)
         run: python scripts/check_router_schema_separation.py

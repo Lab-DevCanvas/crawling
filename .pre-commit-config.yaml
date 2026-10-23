@@ -22,10 +22,10 @@ repos:
       # CI가 돌리는 명령과 같은 것을 돌리는 쪽이 로컬·CI 결과가 갈라지지 않는다.
       - id: mypy
         name: 타입 검사 (설정의 단일 출처는 pyproject.toml [tool.mypy])
-        entry: python -m mypy src scripts
+        entry: python -m mypy src scripts dags
         language: system
         pass_filenames: false
-        files: ^(src/|scripts/)
+        files: ^(src/|scripts/|dags/)
 
       - id: router-layer-rules
         name: 라우터 레이어 규칙 검사 (규칙 목록의 단일 출처는 scripts/checks/router_rules.py)

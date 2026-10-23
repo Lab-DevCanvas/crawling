@@ -38,6 +38,15 @@ FORBIDDEN_IMPORT_ROOTS = ("src", "pymongo", "sqlalchemy", "psycopg", "bs4", "htt
 MAX_STATEMENTS = 45
 
 
+#: DAG가 모듈 최상단에서 불러오는 실행 모듈들이 사는 곳.
+#:
+#: **금지 import 규칙은 여기까지 따라가야 한다.** 모든 DAG가 최상단에서 이 폴더를 불러오므로,
+#: 여기에 저장소 코드나 저장 기술이 들어오면 **오케스트레이터 환경에서 DAG가 뜨지 않는다.**
+#: `dags/`만 보던 때에는 그것이 어느 검사에도 걸리지 않았다 — 레이어 검사기는 `src/`만 보고,
+#: 파싱 확인은 오케스트레이터가 있는 환경에서만 돈다.
+ORCHESTRATION_DIR = CRAWLING_ROOT / "scripts" / "orchestration"
+
+
 def _dag_files():
     # **재귀로** 본다. 오케스트레이터는 이 폴더를 재귀로 읽으므로 하위 디렉터리의 파일도
     # 실제로 올라간다 — 비재귀로 두면 하위 폴더에 로직을 숨길 수 있다(실제로 뚫렸다).
@@ -46,13 +55,25 @@ def _dag_files():
     return files
 
 
+def _import_closure_files():
+    """오케스트레이터 환경이 실제로 불러오는 파일 전부 — DAG와 그것이 부르는 실행 모듈."""
+    files = _dag_files() + sorted(ORCHESTRATION_DIR.rglob("*.py"))
+    assert len(files) > len(_dag_files()), "실행 모듈을 하나도 찾지 못했다"
+    return files
+
+
 def test_the_dags_directory_exists():
     assert DAGS_DIR.is_dir()
 
 
-@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", _import_closure_files(), ids=lambda p: p.name)
 def test_a_dag_file_imports_no_repository_code(path):
-    """DAG가 저장소 코드나 저장 기술을 직접 불러오면 오케스트레이터 환경에서 뜨지 않는다."""
+    """저장소 코드나 저장 기술을 직접 불러오면 오케스트레이터 환경에서 DAG가 뜨지 않는다.
+
+    **DAG 파일만 보지 않는다.** 모든 DAG가 최상단에서 `scripts/orchestration/`을 불러오므로
+    그 모듈들도 같은 환경의 import 닫힘에 속한다. `dags/`에서 끊으면 거기에 `from src...`가
+    들어와도 단위 테스트·타입 검사·검사기가 전부 초록이다.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
     imported: set[str] = set()

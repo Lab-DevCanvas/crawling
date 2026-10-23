@@ -359,12 +359,16 @@ def test_an_empty_reason_sends_nothing_and_does_not_fail():
     fail_with_alert(WebhookTarget(url="https://example.invalid/hook"), "제목", "", _Logger())
 
 
-def test_the_send_result_is_logged_not_swallowed():
-    """주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가 없다"고 읽는 일을 막아야 한다."""
-    for path in (DAG_FILE, COLLECTION_DAG):
-        assert "logger.warning" in _calls_in(path, "verify") or "logger.warning" in path.read_text(
-            encoding="utf-8"
-        )
+def test_the_send_result_is_logged_where_the_order_lives():
+    """주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가 없다"고 읽는 일을 막아야 한다.
+
+    **판정 작업이 아니라 그 순서를 모아 둔 자리를 본다.** 보내기 결과를 남기는 일도 그쪽으로
+    옮겨졌기 때문이다. 전에는 판정 작업을 보면서 `or`로 파일 전체 문자열 검색을 붙여 뒀는데,
+    그러면 주석이나 다른 함수에 그 글자만 있어도 통과한다 — 단언이 아무것도 보지 않았다.
+    """
+    sender = REPO_ROOT / "scripts" / "orchestration" / "notifications.py"
+
+    assert "logger.warning" in _calls_in(sender, "fail_with_alert")
 
 
 def test_the_external_watchdog_uses_the_same_sender():

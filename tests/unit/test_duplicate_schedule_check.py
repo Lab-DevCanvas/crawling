@@ -253,3 +253,14 @@ def test_an_index_dag_without_the_always_on_worker_has_no_constraint(tmp_path):
 def test_the_real_repository_satisfies_both_pairs():
     """저장소의 지금 상태가 두 짝 모두에서 통과해야 한다."""
     assert check_repo(CRAWLING_ROOT) == []
+
+
+def test_the_indexing_pair_is_not_idle_on_the_real_repository():
+    """**양쪽이 비면 이 짝은 조용히 통과한다.**
+
+    수집 짝에는 이 확인이 있었는데 색인 짝에는 없었다. 검사기가 쓰는 이름(워커 서비스 이름,
+    배포 스크립트 경로, 색인 모듈 경로) 중 하나만 어긋나면 그 절반이 **영구히 아무것도 검사하지
+    않는다** — 그래도 초록이므로 아무도 모른다.
+    """
+    assert indexing_dag_files(CRAWLING_ROOT), "색인 DAG를 하나도 찾지 못했다"
+    assert always_on_worker_lines(CRAWLING_ROOT), "배포 스크립트에서 워커 기동 줄을 찾지 못했다"
