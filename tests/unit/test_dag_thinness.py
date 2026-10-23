@@ -211,3 +211,29 @@ def test_no_task_is_called_with_more_arguments_than_it_takes(path):
             f"{path.name}의 `{name}`은 인자를 {arities[name]}개 받는데 {passed}개를 넘긴다 — "
             f"순서만 필요하면 `>>`로 이을 것"
         )
+
+
+@pytest.mark.parametrize("path", _wiring_files(), ids=lambda p: p.name)
+def test_every_dag_alerts_when_a_task_crashes(path):
+    """알림이 판정 작업 안에만 있으면 **판정이 돌지 않는 실패는 아무 알림도 내지 않는다.**
+
+    앞 작업이 예외로 죽으면 판정은 기본 규칙에 따라 건너뛰어진다. 그 경로로 죽는 것이 오히려
+    더 심한 실패다 — 접속 수단·인증·제한 시간 쪽이다. **가장 큰 실패 부류가 알림 밖에 있었다.**
+
+    작업마다 적지 않고 `default_args`에 두는 이유: 작업마다 적으면 새 작업을 더할 때 빠뜨리고,
+    빠뜨린 사실은 아무것도 실패시키지 않는다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+            continue
+        if node.func.id != "dag":
+            continue
+        defaults = next((kw.value for kw in node.keywords if kw.arg == "default_args"), None)
+        assert isinstance(defaults, ast.Dict), f"{path.name}에 `default_args`가 없다"
+        keys = [key.value for key in defaults.keys if isinstance(key, ast.Constant)]
+        assert "on_failure_callback" in keys, (
+            f"{path.name}이 작업 크래시를 알리지 않는다 — 판정이 건너뛰어지면 알림이 없다"
+        )
+        return
+    raise AssertionError(f"{path.name}에서 DAG 선언을 찾지 못했다")

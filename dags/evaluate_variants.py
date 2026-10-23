@@ -37,13 +37,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dags._config import EvaluationConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
 from scripts.orchestration.evaluation import evaluation_failure_reason  # noqa: E402
-from scripts.orchestration.notifications import WebhookTarget, fail_with_alert  # noqa: E402
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    crash_alert,
+    fail_with_alert,
+)
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
 
 CONFIG = EvaluationConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+ON_CRASH = crash_alert(ALERT, logger)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
@@ -60,6 +66,8 @@ CONTAINER = ContainerSpec(
     catchup=False,
     is_paused_upon_creation=True,
     max_active_runs=1,
+    # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
+    default_args={"on_failure_callback": ON_CRASH},
     tags=["evaluation"],
 )
 def evaluate_variants() -> None:

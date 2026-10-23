@@ -55,6 +55,7 @@ from scripts.orchestration.containers import (  # noqa: E402
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
+    crash_alert,
     fail_with_alert,
 )
 
@@ -67,6 +68,8 @@ logger = logging.getLogger(__name__)
 
 CONFIG = CollectionConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+ON_CRASH = crash_alert(ALERT, logger)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
@@ -91,7 +94,12 @@ CONTAINER = ContainerSpec(
     # 여기서 한 번 더 막는 이유는 **상한을 한 곳에서 지우면 다른 곳이 남아 있어야** 하기 때문이다.
     max_active_tasks=CONFIG.max_concurrent_sources,
     tags=["collection"],
-    default_args={"retries": 1, "retry_delay": pendulum.duration(minutes=10)},
+    default_args={
+        "retries": 1,
+        "retry_delay": pendulum.duration(minutes=10),
+        # 작업마다 적으면 새 작업을 더할 때 빠뜨린다 — 기본값에 두어 전부 덮는다.
+        "on_failure_callback": ON_CRASH,
+    },
 )
 def collect_sources() -> None:
     """수집 한 회차."""

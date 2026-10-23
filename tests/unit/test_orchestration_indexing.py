@@ -11,6 +11,7 @@ from scripts.orchestration.indexing import (
     BATCH_FLAG,
     BUDGET_FLAG,
     MAX_RECORDED_OUTPUT,
+    REINDEX_BUDGET_FLAG,
     REINDEX_ENTRYPOINT,
     SUMMARY_KEYS,
     SYNC_ENTRYPOINT,
@@ -352,12 +353,12 @@ def test_a_successful_worker_change_is_not_a_failure():
 
 def test_the_full_reindex_uses_the_same_service_with_a_different_entrypoint():
     """서비스를 따로 두면 환경파일과 메모리 상한이 두 곳에서 관리되고 한쪽만 고쳐진다."""
-    shell = build_reindex_shell(TARGET, max_new_per_day=500, batch_limit=50)
+    shell = build_reindex_shell(TARGET, max_new_chunks=500, batch_limit=50)
 
     assert f"run --rm --no-deps {TARGET.service}" in shell
     assert " ".join(REINDEX_ENTRYPOINT) in shell
     assert f"{BATCH_FLAG} 50" in shell
-    assert f"{BUDGET_FLAG} 500" in shell
+    assert f"{REINDEX_BUDGET_FLAG} 500" in shell
 
 
 def test_the_full_reindex_entrypoint_asks_for_every_document():
@@ -370,7 +371,7 @@ def test_the_full_reindex_keeps_its_output_in_the_record():
     outcome = reindex_all(
         HOST,
         TARGET,
-        max_new_per_day=5,
+        max_new_chunks=5,
         batch_limit=5,
         runner=lambda c: CommandResult(exit_code=0, stdout="색인 완료: 5483개", stderr=""),
     )
@@ -385,7 +386,7 @@ def test_a_very_long_reindex_output_is_bounded():
     outcome = reindex_all(
         HOST,
         TARGET,
-        max_new_per_day=5,
+        max_new_chunks=5,
         batch_limit=5,
         runner=lambda c: CommandResult(exit_code=0, stdout="가" * 50000, stderr=""),
     )
@@ -397,7 +398,7 @@ def test_a_failed_reindex_is_a_failure():
     record = reindex_all(
         HOST,
         TARGET,
-        max_new_per_day=5,
+        max_new_chunks=5,
         batch_limit=5,
         runner=lambda c: CommandResult(exit_code=2, stdout="", stderr="끊김"),
     ).as_record()
@@ -409,7 +410,7 @@ def test_a_clean_reindex_is_not_a_failure():
     record = reindex_all(
         HOST,
         TARGET,
-        max_new_per_day=5,
+        max_new_chunks=5,
         batch_limit=5,
         runner=lambda c: CommandResult(exit_code=0, stdout="", stderr=""),
     ).as_record()

@@ -383,3 +383,25 @@ def test_the_watchdog_keeps_its_exit_code_path():
     failure_block = watchdog.split("if failures:", 1)[1]
 
     assert "sys.exit(1)" in failure_block
+
+
+def test_the_refinement_gate_judges_only_the_refinement_feature():
+    """**전부를 보는 판정을 관문에 쓰면 정제와 무관한 기능 때문에 정제가 막힌다.**
+
+    실제로 그랬다 — 알림 주소를 넣지 않은 것은 지금의 정상인데(비밀값 정합 검사가 그렇게
+    선언했다) 그 때문에 정제의 첫 작업이 영원히 실패했다.
+    """
+    from dags._config import REFINEMENT_FEATURE, RefinementConfig
+
+    entrypoint = RefinementConfig.from_environment().readiness_entrypoint
+
+    assert "--feature" in entrypoint
+    assert REFINEMENT_FEATURE in entrypoint
+
+
+def test_the_refinement_feature_name_exists_in_the_readiness_report():
+    """이름이 어긋나면 관문이 "그런 기능 없음"으로 끝나 정제가 또 막힌다."""
+    from dags._config import REFINEMENT_FEATURE
+    from src.shared.config.readiness import FEATURES
+
+    assert REFINEMENT_FEATURE in {feature.name for feature in FEATURES}

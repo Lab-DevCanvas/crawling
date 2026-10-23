@@ -115,6 +115,52 @@ def fail_with_alert(target: WebhookTarget, title: str, reason: str, logger: Logg
     raise RuntimeError(reason)
 
 
+def crash_alert(target: WebhookTarget, logger: Logger):
+    """작업이 **예외로 죽을 때** 보낼 콜백을 만든다.
+
+    ## 왜 판정만으로 부족한가
+
+    알림이 판정 작업 안에만 있으면, **판정이 돌지 않는 실패는 아무 알림도 내지 않는다.** 앞
+    작업이 예외로 죽으면 판정은 기본 규칙(앞이 전부 성공해야 돈다)에 따라 건너뛰어지고, 그러면
+    보낼 자리가 사라진다.
+
+    그 경로로 죽는 것이 오히려 **더 심한 실패**다: 접속 수단이 없거나 인증이 끊겼거나 제한
+    시간을 넘긴 경우이고, 판정 실패(수집 결과가 나빴다)보다 손을 써야 할 일이 크다. 가장 큰
+    실패 부류가 알림 밖에 있었다.
+
+    오케스트레이터가 이 함수를 작업 맥락과 함께 부른다. 그 맥락에서 **작업 이름만** 꺼내 쓴다 —
+    더 꺼내면 오케스트레이터 판 올림에 따라 깨지고, 깨진 알림은 안 오는 알림과 같다.
+    """
+
+    def send(context: object) -> None:
+        task_id, dag_id = _identify(context)
+        notify(
+            target,
+            f"{dag_id} 작업이 죽었다",
+            [
+                f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다.",
+                "접속 수단·인증·제한 시간을 먼저 본다. 자세한 사유는 그 작업의 로그에 있다.",
+            ],
+        )
+        logger.warning("작업 크래시 알림: %s / %s", dag_id, task_id)
+
+    return send
+
+
+def _identify(context: object) -> tuple[str, str]:
+    """작업 맥락에서 작업·DAG 이름을 꺼낸다. 꺼내지 못해도 **보내기는 한다.**
+
+    이름을 못 읽었다는 이유로 알림을 포기하면, 맥락의 모양이 바뀐 날 알림이 통째로 사라진다 —
+    그 사실은 아무것도 실패시키지 않으므로 아무도 모른다.
+    """
+    if isinstance(context, dict):
+        instance = context.get("task_instance")
+        task_id = getattr(instance, "task_id", "") or str(context.get("task", "알 수 없음"))
+        dag_id = getattr(instance, "dag_id", "") or str(context.get("dag", "알 수 없음"))
+        return str(task_id), str(dag_id)
+    return "알 수 없음", "알 수 없음"
+
+
 def readiness(target: WebhookTarget) -> str:
     """지금 알림이 켜져 있는지 사람이 읽을 한 줄.
 

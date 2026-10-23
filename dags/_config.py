@@ -73,6 +73,14 @@ class CollectionConfig:
         )
 
 
+#: 준비 상태 보고에서 정제가 쓰는 기능의 이름.
+#:
+#: **전부를 보는 판정을 관문에 쓰면 정제와 무관한 기능이 꺼져 있어도 정제가 막힌다** — 실제로
+#: 그랬다. 알림 주소를 넣지 않은 것은 지금의 정상인데 그 때문에 정제가 영원히 돌지 않았다.
+#: 이름은 `src/shared/config/readiness.py`가 소유하고, 어긋나면 그 CLI가 종료 코드 2로 거절한다.
+REFINEMENT_FEATURE: Final = "데이터 정제 배치"
+
+
 @dataclass(frozen=True)
 class RefinementConfig:
     """정제 DAG가 쓰는 값 전부.
@@ -97,7 +105,12 @@ class RefinementConfig:
             memory_limit=_env("REFINEMENT_MEMORY_LIMIT", "700m"),
             env_file=_env("REFINEMENT_ENV_FILE", str(REPO_ROOT / ".env")),
             entrypoint=("python", "scripts/run_refinement.py"),
-            readiness_entrypoint=("python", "scripts/check_env_readiness.py"),
+            readiness_entrypoint=(
+                "python",
+                "scripts/check_env_readiness.py",
+                "--feature",
+                REFINEMENT_FEATURE,
+            ),
             timeout=timedelta(minutes=int(_env("REFINEMENT_TIMEOUT_MINUTES", "120"))),
         )
 
@@ -189,6 +202,11 @@ class IndexConfig:
     reindex_timeout: timedelta
     #: 전수 색인이 한 번에 처리할 공고 수.
     reindex_batch_limit: int
+    #: 전수 색인이 **새로 만들** 청크 수의 상한.
+    #:
+    #: 증분의 하루 요청 상한과 다른 축이다 — 전수는 한 회차에 세대 전체를 다시 만들므로
+    #: "하루 몇 건"이 아니라 "이 회차에 몇 개까지"로 조인다. 진입점이 받는 인자도 다르다.
+    reindex_max_new_chunks: int
 
     @classmethod
     def from_environment(cls) -> IndexConfig:
@@ -209,4 +227,5 @@ class IndexConfig:
             timeout=timedelta(minutes=int(_env("INDEX_TIMEOUT_MINUTES", "60"))),
             reindex_timeout=timedelta(minutes=int(_env("REINDEX_TIMEOUT_MINUTES", "360"))),
             reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
+            reindex_max_new_chunks=int(_env("REINDEX_MAX_NEW_CHUNKS", "10000")),
         )

@@ -46,6 +46,15 @@ REINDEX_ENTRYPOINT: Final = ("python", "scripts/index_ai_search.py", "--all")
 #: 한 번에 처리할 공고 수를 넘기는 인자.
 BATCH_FLAG: Final = "--limit"
 
+#: 전수 색인이 새로 만들 청크 수의 상한을 넘기는 인자.
+#:
+#: **증분과 다른 인자를 쓴다.** 증분은 "하루 신규 임베딩 요청 수"로 조이고(`BUDGET_FLAG`),
+#: 전수는 "이 회차에 새로 만들 청크 수"로 조인다. 처음에 증분의 인자를 전수에도 넘겼는데 전수
+#: 진입점에는 그 인자가 없어서 **모든 회차가 인자 오류로 끝났다** — 명령 문자열만 고정한 테스트는
+#: 그것을 보지 못했다. 지금은 넘기는 인자가 진입점에 실제로 있는지 테스트가 대조한다.
+REINDEX_BUDGET_FLAG: Final = "--max-new-chunks"
+
+
 #: 요약에 들어 있는 수치의 이름. 진입점이 내보내는 것과 같아야 한다.
 SUMMARY_KEYS: Final = ("received", "done", "failed", "embedded", "reused")
 
@@ -148,7 +157,7 @@ def set_worker(
     return runner(build_remote_command(host, build_worker_shell(target, running=running)))
 
 
-def build_reindex_shell(target: ComposeTarget, *, max_new_per_day: int, batch_limit: int) -> str:
+def build_reindex_shell(target: ComposeTarget, *, max_new_chunks: int, batch_limit: int) -> str:
     """전수 색인을 띄우는 셸 명령.
 
     증분 색인과 **같은 서비스 정의를 쓰되 진입점만 바꾼다.** 서비스를 따로 두면 환경파일과
@@ -161,7 +170,7 @@ def build_reindex_shell(target: ComposeTarget, *, max_new_per_day: int, batch_li
         f"sudo docker compose {env_flags} -f {target.compose_file} "
         f"-p {target.project_name} --profile {target.profile} "
         f"run --rm --no-deps {target.service} "
-        f"{entrypoint} {BATCH_FLAG} {batch_limit} {BUDGET_FLAG} {max_new_per_day}"
+        f"{entrypoint} {BATCH_FLAG} {batch_limit} {REINDEX_BUDGET_FLAG} {max_new_chunks}"
     )
 
 
@@ -186,7 +195,7 @@ def reindex_all(
     host: RemoteHost,
     target: ComposeTarget,
     *,
-    max_new_per_day: int,
+    max_new_chunks: int,
     batch_limit: int,
     runner: Runner = run_subprocess,
 ) -> ReindexOutcome:
@@ -194,7 +203,7 @@ def reindex_all(
     result = runner(
         build_remote_command(
             host,
-            build_reindex_shell(target, max_new_per_day=max_new_per_day, batch_limit=batch_limit),
+            build_reindex_shell(target, max_new_chunks=max_new_chunks, batch_limit=batch_limit),
         )
     )
     return ReindexOutcome(exit_code=result.exit_code, output=result.stdout + result.stderr)

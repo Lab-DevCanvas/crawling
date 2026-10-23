@@ -50,6 +50,7 @@ from scripts.orchestration.indexing import (  # noqa: E402
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
+    crash_alert,
     fail_with_alert,
 )
 
@@ -58,6 +59,8 @@ logger = logging.getLogger(__name__)
 
 CONFIG = IndexConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+ON_CRASH = crash_alert(ALERT, logger)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
 TARGET = ComposeTarget(
     directory=CONFIG.directory,
@@ -78,6 +81,8 @@ TARGET = ComposeTarget(
     catchup=False,
     is_paused_upon_creation=True,
     max_active_runs=1,
+    # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
+    default_args={"on_failure_callback": ON_CRASH},
     tags=["indexing"],
 )
 def reindex_all_dag() -> None:
@@ -107,7 +112,7 @@ def reindex_all_dag() -> None:
         return reindex_all(
             HOST,
             TARGET,
-            max_new_per_day=CONFIG.max_new_per_day,
+            max_new_chunks=CONFIG.reindex_max_new_chunks,
             batch_limit=CONFIG.reindex_batch_limit,
         ).as_record()
 

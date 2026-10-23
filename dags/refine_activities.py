@@ -37,13 +37,21 @@ from airflow.sdk import dag, task
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dags._config import RefinementConfig  # noqa: E402
+from dags._config import NotificationConfig, RefinementConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    crash_alert,
+    fail_with_alert,
+)
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
 
 CONFIG = RefinementConfig.from_environment()
+ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+ON_CRASH = crash_alert(ALERT, logger)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
@@ -60,6 +68,8 @@ CONTAINER = ContainerSpec(
     catchup=False,
     is_paused_upon_creation=True,
     max_active_runs=1,
+    # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
+    default_args={"on_failure_callback": ON_CRASH},
     tags=["refinement"],
 )
 def refine_activities() -> None:
@@ -74,11 +84,12 @@ def refine_activities() -> None:
         "키가 없다"를 가르지 않는다.
         """
         result = run_entrypoint(CONTAINER, CONFIG.readiness_entrypoint)
-        if result.exit_code != 0:
-            raise RuntimeError(
-                "정제를 돌릴 준비가 되지 않았다 — 준비 상태 보고를 볼 것"
-                f"(종료 코드 {result.exit_code})"
-            )
+        reason = (
+            ""
+            if result.exit_code == 0
+            else f"정제를 돌릴 준비가 되지 않았다(종료 코드 {result.exit_code}) — 준비 상태 보고를 볼 것"
+        )
+        fail_with_alert(ALERT, "정제 준비 안 됨", reason, logger)
 
     @task(retries=0, execution_timeout=CONFIG.timeout)
     def refine() -> None:
@@ -88,8 +99,8 @@ def refine_activities() -> None:
         돌릴 판단은 사람이 화면에서 한다.
         """
         result = run_entrypoint(CONTAINER, CONFIG.entrypoint)
-        if result.exit_code != 0:
-            raise RuntimeError(f"정제가 종료 코드 {result.exit_code}로 끝났다")
+        reason = "" if result.exit_code == 0 else f"정제가 종료 코드 {result.exit_code}로 끝났다"
+        fail_with_alert(ALERT, "정제 실패", reason, logger)
 
     # 인자를 받지 않는 작업에는 **상위 작업을 인자로 넘기지 않는다** — 넘기면 DAG가 올라가지
     # 않는다(`too many positional arguments`). 순서만 필요할 때는 `>>`로 잇는다.

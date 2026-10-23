@@ -49,6 +49,7 @@ from scripts.orchestration.indexing import (  # noqa: E402
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
+    crash_alert,
     fail_with_alert,
 )
 
@@ -57,6 +58,8 @@ logger = logging.getLogger(__name__)
 
 CONFIG = IndexConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+ON_CRASH = crash_alert(ALERT, logger)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
 TARGET = ComposeTarget(
     directory=CONFIG.directory,
@@ -83,6 +86,8 @@ TARGET = ComposeTarget(
     # 같은 큐를 두 회차가 동시에 보지 않는다. 저장소 잠금이 뒤쪽을 거절하므로 그 회차는
     # 실패로 끝나고, 실패가 아닌 것이 빨간불이 된다.
     max_active_runs=1,
+    # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
+    default_args={"on_failure_callback": ON_CRASH},
     tags=["indexing"],
 )
 def index_changes() -> None:

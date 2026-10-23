@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,7 @@ from scripts.orchestration.notifications import (
     Delivery,
     WebhookTarget,
     build_content,
+    crash_alert,
     notify,
     readiness,
 )
@@ -135,3 +137,76 @@ def test_the_payload_is_json_with_the_content(sent):
 def test_the_timeout_is_bounded():
     """제한 시간이 없으면 받는 쪽이 느릴 때 작업이 끝나지 않는다."""
     assert 1 <= TIMEOUT_SECONDS <= 60
+
+
+# ---------------------------------------------------------------------------
+# 작업이 **죽을** 때도 보낸다 — 가장 큰 실패 부류가 알림 밖에 있었다
+# ---------------------------------------------------------------------------
+class _Recorder:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def warning(self, *args: object) -> None:
+        self.lines.append(" ".join(str(part) for part in args))
+
+
+def test_a_crashed_task_sends_an_alert(sent):
+    """알림이 판정 작업 안에만 있으면 **판정이 돌지 않는 실패는 아무 알림도 내지 않는다.**
+
+    앞 작업이 예외로 죽으면 판정은 기본 규칙에 따라 건너뛰어진다. 그 경로로 죽는 것이 오히려
+    더 심한 실패다 — 접속 수단·인증·제한 시간 쪽이고, 손을 써야 할 일이 더 크다.
+    """
+    send = crash_alert(WebhookTarget(url="https://example.invalid/hook"), _Recorder())
+
+    send({"task_instance": SimpleNamespace(task_id="index", dag_id="index_changes")})
+
+    assert len(sent) == 1
+    assert "index_changes" in sent[0][1]
+    assert "index" in sent[0][1]
+
+
+def test_a_crash_alert_says_where_to_look_first():
+    """ "죽었다"만 오면 받는 사람이 어디를 볼지 모른다."""
+    content: list[str] = []
+    send = crash_alert(WebhookTarget(url="https://example.invalid/hook"), _Recorder())
+
+    import scripts.orchestration.notifications as module
+
+    original = module._post
+    module._post = lambda url, text: content.append(text)
+    try:
+        send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
+    finally:
+        module._post = original
+
+    assert "접속" in content[0] and "로그" in content[0]
+
+
+def test_a_crash_alert_still_sends_when_the_context_shape_is_unknown(sent):
+    """이름을 못 읽었다는 이유로 포기하면, 맥락 모양이 바뀐 날 알림이 통째로 사라진다 —
+    그 사실은 아무것도 실패시키지 않으므로 아무도 모른다."""
+    send = crash_alert(WebhookTarget(url="https://example.invalid/hook"), _Recorder())
+
+    send("맥락이 아닌 것")
+
+    assert len(sent) == 1
+
+
+def test_a_crash_alert_does_not_raise_when_sending_fails(monkeypatch):
+    """콜백이 예외를 올리면 오케스트레이터가 그것을 또 다루게 되고, 원래 실패 사유가 가려진다."""
+
+    def raising(url: str, content: str) -> None:
+        raise OSError("끊김")
+
+    monkeypatch.setattr("scripts.orchestration.notifications._post", raising)
+    send = crash_alert(WebhookTarget(url="https://example.invalid/hook"), _Recorder())
+
+    send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
+
+
+def test_a_crash_alert_is_off_when_no_address_is_set(sent):
+    send = crash_alert(WebhookTarget(url=""), _Recorder())
+
+    send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
+
+    assert sent == []

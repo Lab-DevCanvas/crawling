@@ -151,3 +151,29 @@ def test_the_check_is_wired_into_the_run():
     body = source.split("def main(", 1)[1]
 
     assert "check_source_freshness" in body
+
+
+def test_a_naive_timestamp_from_the_store_does_not_break_the_comparison():
+    """저장소 드라이버는 기본 설정에서 **시간대가 없는** 시각을 돌려준다.
+
+    그것을 시간대가 있는 "지금"과 비교하면 비교 자체가 터진다. 앞선 테스트들이 언제나 시간대가
+    붙은 값을 직접 넘겨서 이것을 잡지 못했고, 그래서 **밖에서 도는 감시가 배포된 뒤에야 터질
+    상태**였다 — 그 감시는 "아무것도 돌지 않는 것"을 알려 줄 유일한 수단이다.
+    """
+    module = _load()
+    naive = _seen(1).replace(tzinfo=None)
+
+    stale, never = module.classify_source_freshness(
+        {"alpha": module._as_utc(naive)}, _NOW, ["alpha"]
+    )
+
+    assert (stale, never) == ([], [])
+
+
+def test_attaching_the_zone_does_not_move_the_moment():
+    """저장소는 UTC로 저장한다 — 시간대 정보만 빠져 있으므로 붙이는 것이 값을 바꾸면 안 된다."""
+    module = _load()
+    aware = _seen(5)
+
+    assert module._as_utc(aware.replace(tzinfo=None)) == aware
+    assert module._as_utc(aware) == aware
