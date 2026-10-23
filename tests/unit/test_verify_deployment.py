@@ -13,6 +13,7 @@ MongoDB가 필요하다). 대신 **실제 DB 없이 검증할 수 있는 부분*
 
 import importlib.util
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
@@ -54,3 +55,99 @@ def test_empty_database_yields_empty_partitions():
 
     assert raw == []
     assert versions == []
+
+
+# ---------------------------------------------------------------------------
+# 소스별 신선도 — 전체 합계가 가리는 것을 본다
+# ---------------------------------------------------------------------------
+_NOW = datetime(2026, 10, 23, 12, 0, tzinfo=UTC)
+
+
+def _seen(hours_ago: int) -> datetime:
+    return _NOW - timedelta(hours=hours_ago)
+
+
+def test_a_source_that_stopped_is_reported_even_when_others_are_fresh():
+    """**전체 합계로는 보이지 않는다.** 다른 소스 한 건만 들어와도 원장 전체 검사는 통과한다.
+
+    실제 수집을 돌려 보니 열세 소스 중 둘이 한 건도 가져오지 않았는데 모든 검사가 통과했다.
+    """
+    module = _load()
+
+    stale, never = module.classify_source_freshness(
+        {"alpha": _seen(1), "beta": _seen(200)}, _NOW, ["alpha", "beta"]
+    )
+
+    assert never == []
+    assert len(stale) == 1
+    assert "beta" in stale[0]
+
+
+def test_the_report_says_how_long_it_has_been():
+    """멈췄다만으로는 어제 멈춘 것과 한 달 전 멈춘 것을 가릴 수 없다."""
+    stale, _ = _load().classify_source_freshness({"beta": _seen(72)}, _NOW, ["beta"])
+
+    assert "72시간" in stale[0]
+
+
+def test_a_fresh_source_is_not_reported():
+    stale, never = _load().classify_source_freshness({"alpha": _seen(1)}, _NOW, ["alpha"])
+
+    assert (stale, never) == ([], [])
+
+
+def test_a_source_right_at_the_window_edge_is_still_fresh():
+    """경계에서 번갈아 실패하면 사람이 알림을 신뢰하지 않게 된다."""
+    module = _load()
+
+    stale, _ = module.classify_source_freshness(
+        {"alpha": _seen(module.FRESHNESS_WINDOW_HOURS)}, _NOW, ["alpha"]
+    )
+
+    assert stale == []
+
+
+def test_a_source_that_never_appeared_is_separated_from_one_that_stopped():
+    """한 번도 들어온 적 없는 것은 멈춘 것이 아니라 **아직 돈 적 없음**일 수 있다.
+
+    그것을 실패로 두면 소스를 더하는 작업마다 실패가 따라오고, 사람이 알림을 무시하게 된다.
+    """
+    stale, never = _load().classify_source_freshness({"alpha": _seen(1)}, _NOW, ["alpha", "gamma"])
+
+    assert stale == []
+    assert never == ["gamma"]
+
+
+def test_a_per_source_window_overrides_the_default(monkeypatch):
+    """드물게 올라오는 소스를 같은 기준으로 묶으면 그 소스 때문에 매일 실패가 온다."""
+    module = _load()
+    monkeypatch.setitem(module.SOURCE_FRESHNESS_HOURS, "beta", 400)
+
+    stale, _ = module.classify_source_freshness({"beta": _seen(200)}, _NOW, ["beta"])
+
+    assert stale == []
+
+
+def test_the_default_window_applies_to_sources_without_an_override():
+    module = _load()
+
+    assert module.source_freshness_window("아무소스") == timedelta(
+        hours=module.FRESHNESS_WINDOW_HOURS
+    )
+
+
+def test_every_registered_source_is_checked():
+    """검사 대상이 등록 목록과 어긋나면, 빠진 소스는 **감시 밖에 있다.**"""
+    from src.collectors.registry import SOURCE_REGISTRY
+
+    _, never = _load().classify_source_freshness({}, _NOW, SOURCE_REGISTRY)
+
+    assert set(never) == set(SOURCE_REGISTRY)
+
+
+def test_the_check_is_wired_into_the_run():
+    """만들어 두고 부르지 않으면 아무것도 막지 않는다 — 이 저장소가 겪은 부류다."""
+    source = (CRAWLING_ROOT / "scripts" / "verify_deployment.py").read_text(encoding="utf-8")
+    body = source.split("def main(", 1)[1]
+
+    assert "check_source_freshness" in body

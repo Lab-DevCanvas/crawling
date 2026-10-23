@@ -6,6 +6,7 @@
 검증 항목(하드 실패 — 하나라도 실패하면 non-zero exit):
   1. GET {API_BASE_URL}/health 가 200을 응답하는지
   2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
+  2-1. **소스마다** 그 창 안에 갱신이 있는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
      — RawRepository/ActivityRepository의 upsert 로직 + DB 유니크 인덱스가 정말 작동하는지 실측 검증
 
@@ -24,6 +25,7 @@
 
 import sys
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -43,6 +45,7 @@ force_utf8_output()
 
 # 설정은 Settings 단일 진입점으로만 읽는다(AGENTS.md 하드 규칙, scripts/check_env_access.py가
 # 강제). sys.path에 저장소 루트를 넣은 뒤라야 import할 수 있어 여기서 읽는다.
+from src.collectors.registry import SOURCE_REGISTRY  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402 (sys.path 조정 후에 import해야 한다)
 
 _settings = get_settings()
@@ -52,6 +55,14 @@ MONGODB_URI = _settings.mongodb_uri
 # 크롤링은 KST 12:00/18:00(UTC 03:00/09:00)에 실행된다(cron/README.md). 외부 검증은 두 번째
 # 실행 이후인 KST 19:00에 돌며, 스케줄 지연/재시도 여유를 감안해 "최근 30시간 이내 갱신"을 본다.
 FRESHNESS_WINDOW_HOURS = 30
+
+
+#: 소스마다 다른 기준을 둘 자리. 적지 않은 소스는 위 기본 창을 쓴다.
+#:
+#: **왜 비워 두는가**: 지금은 열세 소스가 모두 같은 주기로 돈다. 드물게 올라오는 소스가
+#: 있다면 여기에 그 소스만 더 긴 창을 적는다 — 전부 같은 기준으로 묶으면 그 소스 때문에
+#: 매일 실패가 오고, 그러면 사람이 알림을 무시하게 되어 **감시가 없는 것과 같아진다.**
+SOURCE_FRESHNESS_HOURS: dict[str, int] = {}
 
 
 class VerificationFailure(Exception):
@@ -77,6 +88,73 @@ def check_data_freshness(db) -> None:
     print(
         f"[OK] common_activities 최근 {FRESHNESS_WINDOW_HOURS}시간 내 갱신 {recent_count}건 (전체 {total_count}건)"
     )
+
+
+def source_freshness_window(source: str) -> timedelta:
+    """그 소스가 갱신돼 있어야 하는 창."""
+    return timedelta(hours=SOURCE_FRESHNESS_HOURS.get(source, FRESHNESS_WINDOW_HOURS))
+
+
+def classify_source_freshness(
+    latest: dict[str, datetime], now: datetime, known: Iterable[str]
+) -> tuple[list[str], list[str]]:
+    """소스별 마지막 갱신 시각을 (멈춘 것, 한 번도 들어온 적 없는 것)으로 가른다.
+
+    ## 왜 소스별로 보는가
+
+    위의 원장 전체 검사는 **소스 하나가 죽어도 다른 소스 한 건만 들어오면 통과한다.** 실제
+    수집을 돌려 보니 열세 소스 중 둘이 한 건도 가져오지 않았고, 그 상태로 모든 검사가 통과했다.
+    전체 합계는 "무언가는 돌고 있다"만 말하고 "무엇이 멈췄는지"는 말하지 않는다.
+
+    `last_seen_at`은 **본 시각**이라, 내용이 바뀌지 않은 공고도 수집할 때마다 갱신된다. 그래서
+    한 건이라도 가져오는 소스는 마지막 수집 시각으로 신선하고, 창을 넘긴 소스는 그 기간 동안
+    **아무것도 가져오지 못한 것**이다.
+
+    ## 왜 둘로 가르는가
+
+    "한 번도 들어온 적 없음"은 멈춘 것이 아니라 **아직 돈 적 없음**일 수 있다(새로 등록한 소스,
+    처음 배포). 그것을 실패로 두면 소스를 더하는 작업마다 실패가 따라오고, 사람이 알림을
+    무시하게 된다. 그래서 부르는 쪽이 둘을 다르게 다룬다.
+    """
+    stale: list[str] = []
+    never: list[str] = []
+    for source in sorted(known):
+        seen = latest.get(source)
+        if seen is None:
+            never.append(source)
+            continue
+        if seen < now - source_freshness_window(source):
+            hours = int((now - seen).total_seconds() // 3600)
+            stale.append(f"{source}({hours}시간 전)")
+    return stale, never
+
+
+def latest_seen_by_source(db) -> dict[str, datetime]:
+    """소스별 마지막 갱신 시각."""
+    rows = db["common_activities"].aggregate(
+        [{"$group": {"_id": "$source", "seen": {"$max": "$last_seen_at"}}}]
+    )
+    return {
+        row["_id"]: row["seen"]
+        for row in rows
+        if isinstance(row.get("_id"), str) and isinstance(row.get("seen"), datetime)
+    }
+
+
+def check_source_freshness(db) -> None:
+    """소스마다 갱신이 멈추지 않았는지 본다."""
+    stale, never = classify_source_freshness(
+        latest_seen_by_source(db), datetime.now(UTC), SOURCE_REGISTRY
+    )
+    if never:
+        # 실패로 두지 않는 이유는 위 함수의 머리말에 있다.
+        print(f"[경고] 원장에 한 번도 들어온 적 없는 소스: {', '.join(never)}")
+    if stale:
+        raise VerificationFailure(
+            f"갱신이 멈춘 소스 {len(stale)}개: {', '.join(stale)} — "
+            f"그 소스의 수집이 실패하고 있거나 대상 사이트 구조가 바뀐 것일 수 있다"
+        )
+    print(f"[OK] 소스별 갱신 확인 {len(SOURCE_REGISTRY) - len(never)}개 모두 창 안")
 
 
 # 버전 이력 컬렉션 이름의 접미사 — `RawRepository.__init__()`이 `raw_{source}_versions`로 만든다.
@@ -230,7 +308,7 @@ def main() -> None:
         # 예외(타임아웃, 인증 실패 등)도 잡아 "[FAIL] ..."로 명시적으로 보고한다 — 처리되지 않은
         # traceback으로 죽으면 report_cross_source_semantic_duplicates의 방어적 설계와
         # 일관성이 깨진다.
-        for check in (check_data_freshness, check_storage_duplicates):
+        for check in (check_data_freshness, check_source_freshness, check_storage_duplicates):
             try:
                 check(db)
             except VerificationFailure as e:
