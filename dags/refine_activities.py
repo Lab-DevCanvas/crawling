@@ -91,7 +91,9 @@ def refine_activities() -> None:
         if result.exit_code != 0:
             raise RuntimeError(f"정제가 종료 코드 {result.exit_code}로 끝났다")
 
-    refine(check_ready())
+    # 인자를 받지 않는 작업에는 **상위 작업을 인자로 넘기지 않는다** — 넘기면 DAG가 올라가지
+    # 않는다(`too many positional arguments`). 순서만 필요할 때는 `>>`로 잇는다.
+    check_ready() >> refine()
 
 
 refine_activities()

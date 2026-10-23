@@ -22,6 +22,7 @@ from dags._config import REPO_ROOT, IndexConfig
 DAG_FILE = REPO_ROOT / "dags" / "index_changes.py"
 COLLECTION_DAG = REPO_ROOT / "dags" / "collect_sources.py"
 DEPLOY_SCRIPT = REPO_ROOT / "scripts" / "gcp_deploy_rag.sh"
+REINDEX_DAG = REPO_ROOT / "dags" / "reindex_all.py"
 COMPOSE_FILE = REPO_ROOT / "docker-compose.rag-gcp.yml"
 
 _ENV_NAMES = (
@@ -300,32 +301,62 @@ def test_the_collection_verdict_warns_about_empty_sources():
 
     assert "empty_reason" in called
     assert "logger.warning" in called
-    # 경고를 예외로 올리면 매일 실패가 와서 사람이 알림을 무시하게 된다.
-    assert "RuntimeError" in called, "판정이 실패를 올리지 않는다"
 
 
-# ---------------------------------------------------------------------------
-# 실패 알림 — 보내고 나서 실패시킨다
-# ---------------------------------------------------------------------------
-def test_both_verdicts_send_before_they_fail():
-    """**순서가 중요하다.** 먼저 실패시키면 그 작업이 끝나 알림이 나가지 않는다."""
-    for path in (DAG_FILE, COLLECTION_DAG):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        verdict = next(
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef) and node.name == "verify"
+def test_every_verdict_delegates_the_send_then_fail_order():
+    """**순서를 자리마다 적지 않는다.**
+
+    보내고 나서 실패시키는 순서는 판정하는 모든 자리에서 반복된다(수집·색인·전수 색인).
+    자리마다 적으면 자리마다 틀릴 수 있고, 그걸 막으려면 자리마다 검사를 둬야 한다. 한 곳에
+    두면 **한 곳만 맞으면 된다** — 그래서 여기서는 "그 한 곳을 쓰는가"만 본다.
+
+    직접 올리는 것도 막는다. 직접 올리면 그 자리에서 순서가 다시 문제가 된다.
+    """
+    verdicts = (
+        (COLLECTION_DAG, "verify"),
+        (DAG_FILE, "verify"),
+        (REINDEX_DAG, "verify"),
+        (REINDEX_DAG, "stop_worker"),
+        (REINDEX_DAG, "start_worker"),
+    )
+    for path, function in verdicts:
+        called = _calls_in(path, function)
+
+        assert "fail_with_alert" in called, f"{path.name}:{function}"
+        assert "RuntimeError" not in called, (
+            f"{path.name}:{function}이 직접 올린다 — 순서가 다시 그 자리의 문제가 된다"
         )
-        # 줄 위치로 정렬한다 — `ast.walk`는 **원문 순서를 보장하지 않는다.**
-        found = []
-        for node in ast.walk(verdict):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id in {"notify", "RuntimeError"}:
-                    kind = "notify" if node.func.id == "notify" else "raise"
-                    found.append((node.lineno, node.col_offset, kind))
-        order = [kind for _, _, kind in sorted(found)]
 
-        assert order == ["notify", "raise"], f"{path.name}: {order}"
+
+def test_the_order_is_right_where_it_lives():
+    """한 곳에 모았으니 **그 한 곳의 순서**를 본다. 먼저 올리면 알림이 나가지 않는다."""
+    sender = REPO_ROOT / "scripts" / "orchestration" / "notifications.py"
+    tree = ast.parse(sender.read_text(encoding="utf-8"), filename=str(sender))
+    body = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "fail_with_alert"
+    )
+
+    found = []
+    for node in ast.walk(body):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in {"notify", "RuntimeError"}:
+                kind = "notify" if node.func.id == "notify" else "raise"
+                found.append((node.lineno, node.col_offset, kind))
+    # 줄 위치로 정렬한다 — `ast.walk`는 원문 순서를 보장하지 않는다.
+    assert [kind for _, _, kind in sorted(found)] == ["notify", "raise"]
+
+
+def test_an_empty_reason_sends_nothing_and_does_not_fail():
+    """사유가 없을 때 보내면 **멀쩡한 회차마다 알림이 온다** — 사람이 알림을 무시하게 된다."""
+    from scripts.orchestration.notifications import WebhookTarget, fail_with_alert
+
+    class _Logger:
+        def warning(self, *args: object) -> None:
+            raise AssertionError("사유가 없는데 알림을 남겼다")
+
+    fail_with_alert(WebhookTarget(url="https://example.invalid/hook"), "제목", "", _Logger())
 
 
 def test_the_send_result_is_logged_not_swallowed():

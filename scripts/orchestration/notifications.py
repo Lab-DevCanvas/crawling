@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from enum import Enum
+from logging import Logger
 from typing import Final
 
 #: 받는 쪽이 한 번에 받는 글의 길이 상한. 넘기면 보내기가 거절된다.
@@ -91,6 +92,27 @@ def notify(target: WebhookTarget, title: str, lines: list[str]) -> Delivery:
     except (urllib.error.URLError, OSError, ValueError):
         return Delivery.FAILED
     return Delivery.SENT
+
+
+def fail_with_alert(target: WebhookTarget, title: str, reason: str, logger: Logger) -> None:
+    """사유가 있으면 **보내고 나서** 실패로 올린다. 없으면 아무것도 하지 않는다.
+
+    ## 왜 이 순서가 한 곳에 있어야 하는가
+
+    순서를 틀리면 알림이 나가지 않는다 — 먼저 올리면 그 작업이 그 자리에서 끝난다. 그런데 이
+    순서는 **판정하는 모든 자리에서 반복된다**(수집·색인·전수 색인). 자리마다 적으면 자리마다
+    틀릴 수 있고, 그걸 막으려면 자리마다 검사를 둬야 한다.
+
+    여기 두면 **한 곳만 맞으면 된다.** 부르는 쪽은 사유를 만들고 넘기기만 하므로 배선에 분기가
+    생기지 않는다 — 배선에 판단이 쌓이는 것을 막는 규칙과도 맞는다.
+
+    보내기 결과를 로그에 남기는 이유: 주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가
+    없다"고 읽는 일을 막아야 한다.
+    """
+    if not reason:
+        return
+    logger.warning("%s 알림: %s", title, notify(target, title, [reason]).value)
+    raise RuntimeError(reason)
 
 
 def readiness(target: WebhookTarget) -> str:

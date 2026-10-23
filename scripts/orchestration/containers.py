@@ -347,8 +347,14 @@ def record_summary(
             json.dumps(summary, ensure_ascii=False),
         )
     )
-    if result.exit_code != 0:
-        _report(f"[record] 이력을 남기지 못했다 — 종료 코드 {result.exit_code}", result)
+    # **성공해도 내보낸다.** 버리면 몇 건을 남겼는지가 사라지고, "이력을 남겼다"만 남는다 —
+    # 0건을 가져온 소스가 성공과 구별되지 않게 만든 바로 그 실수다.
+    headline = (
+        "[record] 이력을 남겼다"
+        if result.exit_code == 0
+        else f"[record] 이력을 남기지 못했다 — 종료 코드 {result.exit_code}"
+    )
+    _report(headline, result)
     return result
 
 

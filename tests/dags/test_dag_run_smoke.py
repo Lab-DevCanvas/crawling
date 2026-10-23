@@ -140,17 +140,16 @@ def _write_stub_env(tmp_path: Path, stub: dict[str, str]) -> Path:
     return path
 
 
-def _states(output: str) -> dict[str, str]:
-    """작업별 마지막 상태. 로그에서 뽑는다."""
-    states: dict[str, str] = {}
-    for line in output.splitlines():
-        for task in ("sources", "collect", "record", "verify"):
-            marker = f"collect_sources.{task} "
-            if marker in line and "[" in line:
-                state = line.rsplit("[", 1)[1].split("]", 1)[0]
-                if state in {"success", "failed", "up_for_retry", "upstream_failed", "skipped"}:
-                    states[task] = state
-    return states
+def _run_state(output: str) -> str:
+    """회차의 결말.
+
+    작업별 상태를 로그 모양에서 뽑으려 했더니 **환경마다 그 모양이 달랐다** — 로컬에서는 뽑히고
+    CI에서는 빈 결과가 나왔다. 회차가 끝났다고 선언하는 줄은 한 가지뿐이므로 그것을 본다.
+    """
+    for line in reversed(output.splitlines()):
+        if "DagRun Finished:" in line and "state=" in line:
+            return line.split("state=", 1)[1].split(",", 1)[0].strip()
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -161,8 +160,7 @@ def test_a_clean_round_runs_every_task_and_succeeds(monkeypatch, tmp_path):
     """작업 하나가 건너뛰어지거나 매핑이 풀리지 않아도 **파싱은 통과한다.**"""
     result = _run_dag(monkeypatch, tmp_path)
 
-    assert "Marking run" in result.stdout + result.stderr
-    assert "successful" in result.stdout + result.stderr, result.stdout[-3000:]
+    assert _run_state(result.stdout + result.stderr) == "success", result.stdout[-3000:]
 
 
 @requires_runtime
@@ -210,7 +208,7 @@ def test_a_failing_source_turns_the_round_red(monkeypatch, tmp_path):
 
     # 판정이 올리는 글을 그대로 본다 — 바꿔 적으면 실제로 무엇이 올라왔는지 확인하지 못한다.
     assert "실패한 소스가 있다: beta" in output, output[-3000:]
-    assert _states(output).get("verify") == "failed", _states(output)
+    assert _run_state(output) == "failed", output[-2000:]
 
 
 @requires_runtime
@@ -223,5 +221,5 @@ def test_a_failing_round_finishes_instead_of_waiting_to_retry(monkeypatch, tmp_p
     result = _run_dag(monkeypatch, tmp_path, STUB_FAIL_SOURCES="beta")
     output = result.stdout + result.stderr
 
-    assert _states(output).get("verify") != "up_for_retry", output[-2000:]
-    assert "Marking run" in output
+    # 끝났다는 선언이 있어야 한다. 재시도 대기로 남으면 그 줄이 나오지 않는다.
+    assert _run_state(output) in {"failed", "success"}, output[-2000:]

@@ -47,7 +47,10 @@ from scripts.orchestration.indexing import (  # noqa: E402
     index_failure_reason,
     pending_reason,
 )
-from scripts.orchestration.notifications import WebhookTarget, notify  # noqa: E402
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    fail_with_alert,
+)
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
@@ -113,13 +116,8 @@ def index_changes() -> None:
         pending = pending_reason(record)
         if pending:
             logger.warning(pending)
-        reason = index_failure_reason(record)
-        if reason:
-            # 보내고 나서 실패시킨다 — 먼저 실패시키면 알림이 나가지 않는다.
-            logger.warning(
-                "색인 회차 실패 알림: %s", notify(ALERT, "색인 회차 실패", [reason]).value
-            )
-            raise RuntimeError(reason)
+        # 순서는 `fail_with_alert`가 지킨다.
+        fail_with_alert(ALERT, "색인 회차 실패", index_failure_reason(record), logger)
 
     verify(index())
 

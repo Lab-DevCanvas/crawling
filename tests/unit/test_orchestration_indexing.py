@@ -8,7 +8,10 @@ import pytest
 
 from scripts.orchestration.containers import CommandResult
 from scripts.orchestration.indexing import (
+    BATCH_FLAG,
     BUDGET_FLAG,
+    MAX_RECORDED_OUTPUT,
+    REINDEX_ENTRYPOINT,
     SUMMARY_KEYS,
     SYNC_ENTRYPOINT,
     ComposeTarget,
@@ -16,12 +19,17 @@ from scripts.orchestration.indexing import (
     RemoteHost,
     build_index_command,
     build_index_shell,
+    build_reindex_shell,
     build_remote_command,
+    build_worker_shell,
     drain_index,
     index_failure_reason,
     is_drained,
     parse_summary,
     pending_reason,
+    reindex_all,
+    reindex_failure_reason,
+    worker_failure_reason,
 )
 
 HOST = RemoteHost(project="proj", zone="zone-a", name="vm-1")
@@ -302,3 +310,108 @@ def test_a_remaining_queue_is_a_warning_not_a_failure():
 
 def test_a_drained_queue_leaves_no_warning():
     assert pending_reason({**_summary(), "exit_code": 0, "exhausted": False}) == ""
+
+
+# ---------------------------------------------------------------------------
+# 전수 색인 — 멈추고 돌리고 다시 켠다
+# ---------------------------------------------------------------------------
+def test_stopping_and_starting_the_worker_use_different_commands():
+    """같은 명령이면 멈춤과 켜기가 구별되지 않고, 복구가 아무것도 하지 않는다."""
+    stop = build_worker_shell(TARGET, running=False)
+    start = build_worker_shell(TARGET, running=True)
+
+    assert f"stop {TARGET.service}" in stop
+    assert "up -d" in start
+    assert stop != start
+
+
+def test_starting_the_worker_does_not_recreate_dependencies():
+    """저장소와 API는 이미 떠 있다 — 함께 띄우려 하면 검색이 끊긴다."""
+    assert "--no-deps" in build_worker_shell(TARGET, running=True)
+
+
+def test_failing_to_restart_the_worker_says_what_it_costs():
+    """켜지 못한 쪽이 더 나쁘다 — 꺼진 채로 두면 **색인이 조용히 멈춘다.**"""
+    reason = worker_failure_reason(CommandResult(exit_code=1, stdout=""), running=True)
+
+    assert "다시 켜지 못했다" in reason
+    assert "조용히 멈춘다" in reason
+
+
+def test_failing_to_stop_the_worker_says_why_it_matters():
+    reason = worker_failure_reason(CommandResult(exit_code=1, stdout=""), running=False)
+
+    assert "멈추지 못했다" in reason
+    assert "거절당한다" in reason
+
+
+def test_a_successful_worker_change_is_not_a_failure():
+    for running in (True, False):
+        assert worker_failure_reason(CommandResult(exit_code=0, stdout=""), running=running) == ""
+
+
+def test_the_full_reindex_uses_the_same_service_with_a_different_entrypoint():
+    """서비스를 따로 두면 환경파일과 메모리 상한이 두 곳에서 관리되고 한쪽만 고쳐진다."""
+    shell = build_reindex_shell(TARGET, max_new_per_day=500, batch_limit=50)
+
+    assert f"run --rm --no-deps {TARGET.service}" in shell
+    assert " ".join(REINDEX_ENTRYPOINT) in shell
+    assert f"{BATCH_FLAG} 50" in shell
+    assert f"{BUDGET_FLAG} 500" in shell
+
+
+def test_the_full_reindex_entrypoint_asks_for_every_document():
+    """증분과 같은 진입점을 쓰면 전수 색인이 바뀐 것만 색인한다 — 세대가 완성되지 않는다."""
+    assert REINDEX_ENTRYPOINT == ("python", "scripts/index_ai_search.py", "--all")
+
+
+def test_the_full_reindex_keeps_its_output_in_the_record():
+    """한 번 돌리는 작업이라 **무엇이 나왔는지가 그 회차의 유일한 기록**이다."""
+    outcome = reindex_all(
+        HOST,
+        TARGET,
+        max_new_per_day=5,
+        batch_limit=5,
+        runner=lambda c: CommandResult(exit_code=0, stdout="색인 완료: 5483개", stderr=""),
+    )
+    record = outcome.as_record()
+
+    assert record["exit_code"] == 0
+    assert "5483" in str(record["output"])
+
+
+def test_a_very_long_reindex_output_is_bounded():
+    """작업 사이로 넘어가는 값이라 끝없이 키울 수 없다."""
+    outcome = reindex_all(
+        HOST,
+        TARGET,
+        max_new_per_day=5,
+        batch_limit=5,
+        runner=lambda c: CommandResult(exit_code=0, stdout="가" * 50000, stderr=""),
+    )
+
+    assert len(str(outcome.as_record()["output"])) <= MAX_RECORDED_OUTPUT
+
+
+def test_a_failed_reindex_is_a_failure():
+    record = reindex_all(
+        HOST,
+        TARGET,
+        max_new_per_day=5,
+        batch_limit=5,
+        runner=lambda c: CommandResult(exit_code=2, stdout="", stderr="끊김"),
+    ).as_record()
+
+    assert "2" in reindex_failure_reason(record)
+
+
+def test_a_clean_reindex_is_not_a_failure():
+    record = reindex_all(
+        HOST,
+        TARGET,
+        max_new_per_day=5,
+        batch_limit=5,
+        runner=lambda c: CommandResult(exit_code=0, stdout="", stderr=""),
+    ).as_record()
+
+    assert reindex_failure_reason(record) == ""

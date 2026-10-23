@@ -151,6 +151,10 @@ class IndexConfig:
     task_retries: int
     #: 이 시간을 넘기면 작업을 끊는다. 없으면 응답 없는 회차가 다음 회차를 막는다.
     timeout: timedelta
+    #: 전수 색인 한 회차의 제한 시간. 증분보다 길다 — 모든 공고를 다시 임베딩한다.
+    reindex_timeout: timedelta
+    #: 전수 색인이 한 번에 처리할 공고 수.
+    reindex_batch_limit: int
 
     @classmethod
     def from_environment(cls) -> IndexConfig:
@@ -169,4 +173,6 @@ class IndexConfig:
             max_passes=int(_env("INDEX_MAX_PASSES", "20")),
             task_retries=int(_env("INDEX_TASK_RETRIES", "0")),
             timeout=timedelta(minutes=int(_env("INDEX_TIMEOUT_MINUTES", "60"))),
+            reindex_timeout=timedelta(minutes=int(_env("REINDEX_TIMEOUT_MINUTES", "360"))),
+            reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
         )

@@ -40,6 +40,12 @@ SYNC_ENTRYPOINT: Final = ("python", "scripts/run_search_sync.py", "--once")
 #: 하루 신규 임베딩 요청 수 상한을 넘기는 인자. 비용 상한이 아니라 **요청 수** 상한이다.
 BUDGET_FLAG: Final = "--max-new-per-day"
 
+#: 전수 색인 진입점 — 세대 하나를 처음부터 다시 색인한다.
+REINDEX_ENTRYPOINT: Final = ("python", "scripts/index_ai_search.py", "--all")
+
+#: 한 번에 처리할 공고 수를 넘기는 인자.
+BATCH_FLAG: Final = "--limit"
+
 #: 요약에 들어 있는 수치의 이름. 진입점이 내보내는 것과 같아야 한다.
 SUMMARY_KEYS: Final = ("received", "done", "failed", "embedded", "reused")
 
@@ -110,6 +116,88 @@ def build_index_command(
 ) -> list[str]:
     """색인 한 회차의 전체 명령."""
     return build_remote_command(host, build_index_shell(target, max_new_per_day=max_new_per_day))
+
+
+def build_worker_shell(target: ComposeTarget, *, running: bool) -> str:
+    """상시 색인 워커를 멈추거나 켜는 셸 명령.
+
+    ## 왜 이것이 필요한가
+
+    전수 색인과 상시 워커가 같은 세대를 동시에 쓰면 저장소 잠금이 뒤쪽을 거절한다. 사고가
+    나지는 않지만 **전수 색인이 거절당한 채로 "했다"고 믿는 상태**가 된다.
+
+    켜는 쪽이 더 중요하다 — 다시 켜는 것을 잊으면 **색인이 조용히 멈춘다.** 아무것도 실패하지
+    않고, 수집은 계속 돌고, 검색 결과만 점점 낡는다. 손으로 할 때 가장 잊기 쉬운 자리다.
+    """
+    env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
+    compose = (
+        f"cd {target.directory} && "
+        f"sudo docker compose {env_flags} -f {target.compose_file} "
+        f"-p {target.project_name} --profile {target.profile}"
+    )
+    if running:
+        # `--no-deps`: 저장소와 API는 이미 떠 있다. 함께 띄우려 하면 이미 뜬 것을 다시 만든다.
+        return f"{compose} up -d --no-deps {target.service}"
+    return f"{compose} stop {target.service}"
+
+
+def set_worker(
+    host: RemoteHost, target: ComposeTarget, *, running: bool, runner: Runner = run_subprocess
+) -> CommandResult:
+    """상시 색인 워커를 멈추거나 켠다."""
+    return runner(build_remote_command(host, build_worker_shell(target, running=running)))
+
+
+def build_reindex_shell(target: ComposeTarget, *, max_new_per_day: int, batch_limit: int) -> str:
+    """전수 색인을 띄우는 셸 명령.
+
+    증분 색인과 **같은 서비스 정의를 쓰되 진입점만 바꾼다.** 서비스를 따로 두면 환경파일과
+    메모리 상한이 두 곳에서 관리되고, 한쪽만 고쳐지는 상태가 생긴다.
+    """
+    env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
+    entrypoint = " ".join(REINDEX_ENTRYPOINT)
+    return (
+        f"cd {target.directory} && "
+        f"sudo docker compose {env_flags} -f {target.compose_file} "
+        f"-p {target.project_name} --profile {target.profile} "
+        f"run --rm --no-deps {target.service} "
+        f"{entrypoint} {BATCH_FLAG} {batch_limit} {BUDGET_FLAG} {max_new_per_day}"
+    )
+
+
+@dataclass(frozen=True)
+class ReindexOutcome:
+    """전수 색인 결과."""
+
+    exit_code: int
+    output: str
+
+    def as_record(self) -> dict[str, object]:
+        # 출력을 결과에 담는다 — 전수 색인은 한 번 돌리는 작업이라, 무엇이 나왔는지가 그
+        # 회차의 유일한 기록이다. 버리면 "했다"만 남는다.
+        return {"exit_code": self.exit_code, "output": self.output[-MAX_RECORDED_OUTPUT:]}
+
+
+#: 결과에 담는 출력의 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
+MAX_RECORDED_OUTPUT: Final = 4000
+
+
+def reindex_all(
+    host: RemoteHost,
+    target: ComposeTarget,
+    *,
+    max_new_per_day: int,
+    batch_limit: int,
+    runner: Runner = run_subprocess,
+) -> ReindexOutcome:
+    """세대 하나를 처음부터 다시 색인한다."""
+    result = runner(
+        build_remote_command(
+            host,
+            build_reindex_shell(target, max_new_per_day=max_new_per_day, batch_limit=batch_limit),
+        )
+    )
+    return ReindexOutcome(exit_code=result.exit_code, output=result.stdout + result.stderr)
 
 
 def parse_summary(result: CommandResult) -> dict[str, int]:
@@ -222,6 +310,33 @@ def index_failure_reason(record: dict[str, object]) -> str:
     failed = record.get("failed")
     if isinstance(failed, int) and failed:
         return f"색인에서 {failed}건이 실패했다 — 실패 단계는 작업 이력 테이블에 남는다"
+    return ""
+
+
+def worker_failure_reason(result: CommandResult, *, running: bool) -> str:
+    """워커를 멈추거나 켜지 못한 이유. 없으면 빈 문자열.
+
+    켜지 못한 쪽이 더 나쁘다 — 워커가 꺼진 상태로 남으면 **색인이 조용히 멈춘다.** 아무것도
+    실패하지 않고, 수집은 계속 돌고, 검색 결과만 점점 낡는다.
+    """
+    if result.exit_code == 0:
+        return ""
+    if running:
+        return (
+            f"색인 워커를 다시 켜지 못했다(종료 코드 {result.exit_code}) — "
+            f"꺼진 채로 두면 색인이 조용히 멈춘다"
+        )
+    return (
+        f"색인 워커를 멈추지 못했다(종료 코드 {result.exit_code}) — "
+        f"멈추지 않은 채로 전수 색인을 돌리면 저장소 잠금에 거절당한다"
+    )
+
+
+def reindex_failure_reason(record: dict[str, object]) -> str:
+    """전수 색인을 실패로 볼 이유. 없으면 빈 문자열."""
+    exit_code = record.get("exit_code")
+    if exit_code:
+        return f"전수 색인이 종료 코드 {exit_code}로 끝났다"
     return ""
 
 

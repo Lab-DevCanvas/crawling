@@ -161,3 +161,41 @@ def test_the_refinement_tasks_are_not_retried(dagbag):
     """호출은 이미 쓴 비용이라 다시 돌리면 그만큼 또 든다."""
     for task_id in ("check_ready", "refine"):
         assert dagbag.dags["refine_activities"].get_task(task_id).retries == 0
+
+
+# ---------------------------------------------------------------------------
+# 전수 색인 DAG — 순서를 틀릴 수 없게
+# ---------------------------------------------------------------------------
+def test_the_reindex_dag_is_registered(dagbag):
+    assert "reindex_all" in dagbag.dags
+
+
+def test_the_reindex_dag_has_no_schedule(dagbag):
+    """모든 공고를 다시 임베딩하는 비용이고 되돌릴 수 없다 — 사람이 결정해야 한다."""
+    assert dagbag.dags["reindex_all"].schedule is None
+
+
+def test_the_reindex_dag_stops_before_it_runs(dagbag):
+    """멈추지 않고 돌리면 둘이 같은 세대를 쓰고, 전수 색인이 **거절당한 채로 "했다"고 믿는
+    상태**가 된다."""
+    dag = dagbag.dags["reindex_all"]
+
+    assert dag.get_task("reindex").upstream_task_ids == {"stop_worker"}
+
+
+def test_the_reindex_dag_restarts_the_worker_even_when_it_fails(dagbag):
+    """다시 켜는 것을 잊으면 **색인이 조용히 멈춘다** — 손으로 할 때 가장 잊기 쉬운 자리다."""
+    from airflow.sdk import TriggerRule
+
+    task = dagbag.dags["reindex_all"].get_task("start_worker")
+
+    assert task.trigger_rule == TriggerRule.ALL_DONE
+    assert task.upstream_task_ids == {"reindex"}
+
+
+def test_the_reindex_verdict_runs_after_the_worker_is_back(dagbag):
+    """먼저 판정하면 실패 시 회차가 끝나고 **워커가 꺼진 채로 남는다.**"""
+    task = dagbag.dags["reindex_all"].get_task("verify")
+
+    assert "start_worker" in task.upstream_task_ids
+    assert "reindex" in task.upstream_task_ids
