@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.8 · 최종 갱신: 2026-10-03
+> 버전: 1.9 · 최종 갱신: 2026-10-24
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -122,7 +122,10 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
-| [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 |
+| [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 — **지금 수집을 깨우는 자리** |
+| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 다섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
+| [Airflow 설계안](docs/airflow-orchestration-plan.md) | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험 |
+| [구성 선택지](docs/orchestration-options.md) | 어느 기계 구성으로 운영할지 비교(회의 자료) |
 
 **여기 적힌 규칙은 권장안이 아니라 확정된 표준이다** — 다르게 하고 싶으면 코드부터 바꾸지 않고
 문서를 먼저 고친다(`docs/README.md` "문서 작성 원칙" 참고). 각 문서는 "현재 상태"만 담고,
