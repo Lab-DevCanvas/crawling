@@ -1,4 +1,4 @@
-> 버전: 1.27 · 최종 갱신: 2026-10-22
+> 버전: 1.28 · 최종 갱신: 2026-10-23
 > 역할/범위: AI 추천·공고 비교·지원 계획 API의 현재 구현, 로컬 실행, 설정과 검증 방법을 소유한다. 목표 설계는 [rag-design-plan.md](./rag-design-plan.md), 미완료 사항은 [limitations.md](./limitations.md)가 소유한다.
 
 # AI 검색 파일럿
@@ -142,7 +142,7 @@ export AI_VECTOR_ENABLED=true
 | `GOOGLE_AI_STUDIO_API_KEY` | Gemini 질문 해석·생성·임베딩. 현재 로컬 경로는 AI Studio REST |
 | `AI_SEARCH_ENABLED` | 기본 false, 명시적으로 켜야 호출 가능 |
 | `AI_QUERY_MODEL`, `AI_GENERATION_MODEL` | 기본 `gemini-2.5-flash`, 2.5 Flash는 thinking budget 0 |
-| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` | 기본 `gemini-embedding-001`, 768; 벡터 정규화 수행 |
+| 임베딩 모델·차원 | **설정이 아니라 `pipelines/variants.toml`의 `[variants.<이름>.index]`가 소유한다**(`model`, `dimension`). 벡터 정규화 수행 |
 | `AI_SEARCH_TIMEOUT_SECONDS`, `AI_PROVIDER_TIMEOUT_SECONDS` | 전체 30초·공급자 12초, 전체 한도 내 생성 별도 제한 |
 | `AI_SEARCH_PER_MINUTE`, `AI_SEARCH_PER_DAY`, `AI_SEARCH_CONCURRENCY` | 10·100·2, 단일 프로세스 로컬 한도 |
 | `AI_VECTOR_ENABLED`, `AI_POSTGRES_DSN` | 선택적 벡터 검색 활성화와 접속 문자열 |

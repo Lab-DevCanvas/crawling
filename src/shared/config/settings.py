@@ -45,8 +45,13 @@ class Settings(BaseSettings):
     ai_search_enabled: bool = False
     ai_query_model: str = "gemini-2.5-flash"
     ai_generation_model: str = "gemini-2.5-flash"
-    embedding_model: str = "gemini-embedding-001"
-    embedding_dimension: int = Field(default=768, ge=1, le=3072)
+    # 임베딩 모델과 차원은 여기 두지 않는다 — **변형 선언이 소유한다**
+    # (`pipelines/variants.toml`의 `[variants.<이름>.index]`).
+    #
+    # 왜 옮겼는가: 저장된 벡터와 질의 벡터가 같은 모델에서 나와야 하고, 저장소가 세대마다
+    # `(모델, 차원)`을 적어 두고 어긋나면 검색을 거절한다. 그 검사가 비교하던 값이 여기
+    # 있었기 때문에, 비교 대상은 "환경이 말하는 모델"이었다 — 실제로 임베딩한 구현의 모델이
+    # 아니다. 임베딩 구현이 하나뿐일 때는 둘이 같았고, 구현을 둘로 늘리는 순간 갈린다.
     ai_search_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     ai_provider_timeout_seconds: float = Field(default=12.0, gt=0, le=60)
     ai_search_per_minute: int = Field(default=10, ge=1, le=1000)

@@ -264,20 +264,33 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
 
     s = get_settings()
     variant = _active_variant(s.search_variant)
+    # 임베딩 모델은 **선언이 소유한다.** 질의 벡터를 만든 모델과 저장된 벡터의 모델이 같아야
+    # 하고, 그 검사는 저장소가 한다. 전에는 그 검사가 배포 환경변수를 비교했으므로 "환경이
+    # 말하는 모델"과 "실제로 임베딩한 구현의 모델"이 갈릴 수 있었다.
+    #
+    # 벡터를 쓰지 않는 변형은 이 값을 **읽지 않는다.** 그래서 빈 값을 넘긴다 — 그럴듯한 기본값을
+    # 넘기면, 혹시 읽는 경로가 생겼을 때 틀린 모델로 조용히 임베딩한다. 빈 값은 공급자에서
+    # 바로 터진다.
+    index = variant.index
     google = GoogleAI(
         s.google_ai_studio_api_key,
         s.ai_query_model,
         s.ai_generation_model,
-        s.embedding_model,
-        s.embedding_dimension,
+        index.model if index else "",
+        index.dimension if index else 0,
         s.ai_provider_timeout_seconds,
         base_url=s.google_generative_base_url,
     )
     parts = _SearchParts(
         google=google,
         keyword=ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
+        # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
+        # 하는 것은 모델이고, 그것은 선언이 소유한다.
         _vector=lambda: SearchIndexRepository(
-            s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+            s.ai_postgres_dsn,
+            s.search_index_generation,
+            variant.index_settings().model,
+            variant.index_settings().dimension,
         ),
         _reranker=lambda: GoogleReranker(
             s.google_cloud_project,

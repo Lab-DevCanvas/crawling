@@ -52,6 +52,9 @@ STAGE_NAMES: Final = frozenset(
 #: "이 단계를 쓰지 않는다"를 뜻하는 구현 이름. 빠뜨린 것과 일부러 끈 것을 가르기 위해 쓴다.
 NONE_IMPLEMENTATION: Final = "none"
 
+#: 임베딩 차원의 상한 — 공급자가 받는 최대값.
+MAX_DIMENSION: Final = 3072
+
 
 class VariantDeclarationError(Exception):
     """선언을 읽을 수 없거나 말이 되지 않는다.
@@ -62,12 +65,45 @@ class VariantDeclarationError(Exception):
 
 
 @dataclass(frozen=True)
+class IndexSettings:
+    """벡터를 만들 때 쓰는 모델과 차원.
+
+    ## 왜 선언이 이것을 소유하는가
+
+    저장된 벡터와 **질의 벡터를 만든 모델이 같아야** 검색이 성립한다. 저장소는 세대마다
+    `(모델, 차원)`을 적어 두고 어긋나면 검색을 거절하는데, 그 검사가 비교하던 값은 **배포
+    환경변수**였다 — 즉 "환경이 말하는 모델"과 "실제로 질의 벡터를 만든 구현의 모델"이 다를 수
+    있었고, 검사는 그 차이를 보지 못했다.
+
+    임베딩 구현이 하나뿐일 때는 둘이 같았다. 구현을 둘로 늘리는 것이 이 작업의 목적이므로,
+    **무엇으로 임베딩하는가를 조합과 함께 적는다.** 그러면 구현을 바꾸면서 모델을 그대로 두는
+    모순이 선언을 읽는 시점에 드러난다.
+
+    세대 이름은 여기 두지 않는다 — 그것은 배포마다 다른 **라벨**이다(표본 원장과 운영 원장이
+    서로 다른 세대를 쓴다). 맞아야 하는 것은 모델이고, 세대는 그 모델로 만든 벡터가 어디
+    모여 있는지를 가리킨다.
+    """
+
+    model: str
+    dimension: int
+
+
+@dataclass(frozen=True)
 class SearchVariant:
     """변형 하나 — 단계마다 어떤 구현 이름이 적혀 있는가."""
 
     name: str
     description: str
     stages: dict[str, str]
+    #: 벡터를 쓰는 변형만 갖는다. 쓰지 않는 변형에 적혀 있으면 거절한다 — 적힌 값이 아무
+    #: 영향도 주지 않으면서 "이 모델을 쓴다"고 읽히기 때문이다.
+    index: IndexSettings | None = None
+
+    def index_settings(self) -> IndexSettings:
+        """벡터 설정. 쓰지 않는 변형에서 물으면 거절한다."""
+        if self.index is None:
+            raise VariantDeclarationError(f"변형 '{self.name}'은 벡터를 쓰지 않아 색인 설정이 없다")
+        return self.index
 
     def implementation(self, stage: str) -> str:
         """그 단계에 적힌 구현 이름. 선언에 없는 단계를 물으면 거절한다."""
@@ -191,4 +227,65 @@ def _parse_variant(name: str, body: object, source: Path) -> SearchVariant:
         name=name,
         description=description.strip() if isinstance(description, str) else "",
         stages=dict(stages),
+        index=_parse_index(name, body.get("index"), stages, source),
     )
+
+
+def _uses_vector(stages: dict[str, object]) -> bool:
+    return any(
+        stages.get(stage) != NONE_IMPLEMENTATION for stage in ("embedding", "vector_retriever")
+    )
+
+
+def _parse_index(
+    name: str, body: object, stages: dict[str, object], source: Path
+) -> IndexSettings | None:
+    """`[variants.<이름>.index]`를 읽는다.
+
+    벡터를 쓰면 **반드시** 있어야 한다 — 없으면 무엇으로 임베딩하는지가 선언에 없고, 그러면
+    맞춰야 하는 값이 다시 배포 환경으로 흩어진다.
+
+    벡터를 쓰지 않으면 **없어야** 한다. 적혀 있으면 아무 영향도 주지 않으면서 "이 모델을 쓴다"고
+    읽히고, 비교하는 사람이 두 변형의 차이를 잘못 읽는다.
+    """
+    uses_vector = _uses_vector(stages)
+    if body is None:
+        if uses_vector:
+            raise VariantDeclarationError(
+                f"{source}의 변형 '{name}'이 벡터를 쓰는데 `index`가 없다 — "
+                f"`model`과 `dimension`을 적을 것"
+            )
+        return None
+    if not uses_vector:
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'은 벡터를 쓰지 않는데 `index`가 적혀 있다 — "
+            f"적힌 값이 아무 영향도 주지 않는다"
+        )
+    if not isinstance(body, dict):
+        raise VariantDeclarationError(f"{source}의 변형 '{name}'의 `index`가 표 형태가 아니다")
+
+    model = body.get("model")
+    if not isinstance(model, str) or not model.strip():
+        raise VariantDeclarationError(f"{source}의 변형 '{name}'의 `index.model`이 비어 있다")
+
+    dimension = body.get("dimension")
+    if not isinstance(dimension, int) or isinstance(dimension, bool):
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'의 `index.dimension`이 정수가 아니다"
+        )
+    if not 1 <= dimension <= MAX_DIMENSION:
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'의 `index.dimension`이 범위를 벗어났다"
+            f"(1~{MAX_DIMENSION}): {dimension}"
+        )
+    return IndexSettings(model=model.strip(), dimension=dimension)
+
+
+def active_variant(requested: str, path: Path | None = None) -> SearchVariant:
+    """지금 쓸 변형 — 설정에 이름이 있으면 그것, 없으면 선언의 기본값.
+
+    조립 지점이 넷이라(요청 경로와 배치 진입점들) 이 선택을 한 곳에 둔다. 각자 고르게 두면
+    **배치가 만든 벡터와 요청 경로가 조회하는 벡터가 다른 모델에서 나올 수 있다.**
+    """
+    catalog = load_catalog(path)
+    return catalog.get(requested.strip() or catalog.default)

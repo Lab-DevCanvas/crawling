@@ -20,6 +20,7 @@ from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
     STAGE_NAMES,
     VariantDeclarationError,
+    active_variant,
     load_catalog,
 )
 
@@ -35,8 +36,20 @@ _ALL_STAGES = {
 }
 
 
-def _write(tmp_path, *, default="baseline", variants=None):
-    """선언 파일을 만들어 경로를 돌려준다."""
+#: 벡터를 쓰는 변형이 반드시 가져야 하는 색인 설정.
+_INDEX = {"model": "테스트임베딩", "dimension": 768}
+
+
+def _uses_vector(stages):
+    return any(stages.get(stage, "none") != "none" for stage in ("embedding", "vector_retriever"))
+
+
+def _write(tmp_path, *, default="baseline", variants=None, index=None):
+    """선언 파일을 만들어 경로를 돌려준다.
+
+    `index`를 따로 넘기지 않으면 **벡터를 쓰는 변형에만** 색인 설정을 붙인다 — 그것이 선언의
+    규칙이고, 보조 함수가 그 규칙을 어기면 규칙을 검사하는 테스트가 전부 깨진다.
+    """
     bodies = variants if variants is not None else {"baseline": dict(_ALL_STAGES)}
     lines = [f'default = "{default}"']
     for name, stages in bodies.items():
@@ -44,6 +57,12 @@ def _write(tmp_path, *, default="baseline", variants=None):
         lines.append('description = "테스트"')
         lines.append(f'\n[variants."{name}".stages]')
         lines += [f'{stage} = "{impl}"' for stage, impl in stages.items()]
+        body = _INDEX if index is None and _uses_vector(stages) else index
+        if body is not None:
+            lines.append(f'\n[variants."{name}".index]')
+            for key, value in body.items():
+                rendered = value if isinstance(value, int) else f'"{value}"'
+                lines.append(f"{key} = {rendered}")
     path = tmp_path / "variants.toml"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -535,3 +554,122 @@ def test_the_committed_relevance_implementation_is_the_grounded_judge(
     # 감싼 대상이 질문 해석과 같은 공급자여야 한다 — 다른 공급자를 감싸면 선언이 말하는
     # 조합과 실제로 도는 조합이 갈린다.
     assert service.relevance.selector is service.interpreter
+
+
+# ---------------------------------------------------------------------------
+# 임베딩 모델은 선언이 소유한다
+# ---------------------------------------------------------------------------
+def test_the_committed_declaration_names_the_embedding_model():
+    """모델 이름이 선언에 없으면, 맞춰야 하는 값이 다시 배포 환경으로 흩어진다."""
+    for name, variant in load_catalog().variants.items():
+        if variant.uses("vector_retriever"):
+            assert variant.index is not None, f"변형 '{name}'이 벡터를 쓰는데 색인 설정이 없다"
+            assert variant.index.model.strip()
+            assert variant.index.dimension > 0
+
+
+def test_a_variant_that_uses_vectors_without_an_index_section_is_refused(tmp_path):
+    """무엇으로 임베딩하는지가 선언에 없으면, 저장된 벡터와 질의 벡터가 갈릴 수 있다."""
+    path = _write(tmp_path, variants={"baseline": dict(_ALL_STAGES)}, index={})
+
+    with pytest.raises(VariantDeclarationError, match="`index.model`이 비어 있다"):
+        load_catalog(path)
+
+
+def test_a_variant_without_vectors_may_not_declare_an_index(tmp_path):
+    """아무 영향도 주지 않는 값이 "이 모델을 쓴다"고 읽히면, 두 변형의 차이를 잘못 읽는다."""
+    stages = {**_ALL_STAGES, "embedding": "none", "vector_retriever": "none"}
+    path = _write(tmp_path, variants={"baseline": stages}, index=_INDEX)
+
+    with pytest.raises(VariantDeclarationError, match="아무 영향도 주지 않는다"):
+        load_catalog(path)
+
+
+def test_a_variant_using_vectors_must_declare_an_index(tmp_path):
+    path = _write(tmp_path, variants={"baseline": dict(_ALL_STAGES)}, index=None)
+    # `index=None`은 "규칙대로 붙인다"는 뜻이라 여기서는 직접 지운 파일을 만든다.
+    text = path.read_text(encoding="utf-8")
+    cut = text.index('[variants."baseline".index]')
+    path.write_text(text[:cut], encoding="utf-8")
+
+    with pytest.raises(VariantDeclarationError, match="`index`가 없다"):
+        load_catalog(path)
+
+
+@pytest.mark.parametrize("bad", [0, -1, 9999])
+def test_a_dimension_outside_the_providers_range_is_refused(tmp_path, bad):
+    path = _write(
+        tmp_path, variants={"baseline": dict(_ALL_STAGES)}, index={**_INDEX, "dimension": bad}
+    )
+
+    with pytest.raises(VariantDeclarationError, match="범위를 벗어났다"):
+        load_catalog(path)
+
+
+def test_a_dimension_that_is_not_a_number_is_refused(tmp_path):
+    path = _write(
+        tmp_path, variants={"baseline": dict(_ALL_STAGES)}, index={**_INDEX, "dimension": "칠백"}
+    )
+
+    with pytest.raises(VariantDeclarationError, match="정수가 아니다"):
+        load_catalog(path)
+
+
+def test_asking_a_keyword_only_variant_for_its_index_is_refused(tmp_path):
+    stages = {**_ALL_STAGES, "embedding": "none", "vector_retriever": "none"}
+    variant = load_catalog(_write(tmp_path, variants={"baseline": stages})).get("baseline")
+
+    with pytest.raises(VariantDeclarationError, match="벡터를 쓰지 않아"):
+        variant.index_settings()
+
+
+def test_the_active_variant_falls_back_to_the_declared_default(tmp_path):
+    """배치와 요청 경로가 **같은 방식으로** 변형을 고르지 않으면, 배치가 만든 벡터를 요청
+    경로가 거절한다."""
+    path = _write(tmp_path, default="b", variants={"a": dict(_ALL_STAGES), "b": dict(_ALL_STAGES)})
+
+    assert active_variant("  ", path).name == "b"
+    assert active_variant("a", path).name == "a"
+
+
+def test_settings_no_longer_owns_the_embedding_model():
+    """두 곳이 소유하면 어느 쪽이 쓰였는지 모르게 된다 — 실제로 그 상태였다."""
+    from src.shared.config import Settings
+
+    assert "embedding_model" not in Settings.model_fields
+    assert "embedding_dimension" not in Settings.model_fields
+
+
+def test_the_assembly_embeds_and_queries_with_the_declared_model(monkeypatch, tmp_path, fake_db):
+    """**선언의 모델이 실제로 조립에 쓰이는가.**
+
+    저장소는 세대마다 `(모델, 차원)`을 적어 두고 어긋나면 검색을 거절한다. 조립이 선언을 보지
+    않고 다른 값을 쓰면 그 검사는 **엉뚱한 이름을 비교한다** — 지금 모델을 조립에 박아도 다른
+    모든 관문이 통과했고, 그래서 이 단언을 둔다.
+
+    질의 벡터를 만드는 쪽과 저장된 벡터를 비교하는 쪽이 **같은 값**을 들어야 한다. 둘이 갈리면
+    검색이 통째로 거절된다.
+    """
+    deps_module = _variant(
+        monkeypatch,
+        tmp_path,
+        dict(_ALL_STAGES),
+        settings={"ai_vector_enabled": "true"},
+    )
+    service = deps_module.get_ai_search_service(fake_db)
+
+    assert service.embedding.embedding_model == _INDEX["model"]
+    assert service.embedding.dimension == _INDEX["dimension"]
+    assert service.vector.model == _INDEX["model"]
+    assert service.vector.dimension == _INDEX["dimension"]
+
+
+def test_a_keyword_only_assembly_carries_no_embedding_model(monkeypatch, tmp_path, fake_db):
+    """그럴듯한 기본값을 넘기면, 임베딩 경로가 생겼을 때 **틀린 모델로 조용히 임베딩한다.**"""
+    stages = {**_ALL_STAGES, "embedding": "none", "vector_retriever": "none"}
+    deps_module = _variant(monkeypatch, tmp_path, stages, settings={})
+    service = deps_module.get_ai_search_service(fake_db)
+
+    assert service.embedding is None
+    assert service.interpreter.embedding_model == ""
+    assert service.interpreter.dimension == 0

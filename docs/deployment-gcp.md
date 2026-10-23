@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.22 · 최종 갱신: 2026-10-20
+> 버전: 1.23 · 최종 갱신: 2026-10-23
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -166,9 +166,10 @@ API URL을 콘솔에 출력한다.
 
 배포 디렉토리에 권한 600의 `.env.rag-gcp` 파일을 준비한다. 필수 값은
 `GOOGLE_AI_STUDIO_API_KEY`, `RAG_POSTGRES_PASSWORD`(URL 안전한 난수),
-`SEARCH_INDEX_GENERATION=real-local-v1`, `EMBEDDING_MODEL=gemini-embedding-001`,
-`EMBEDDING_DIMENSION=768`이다. `RAG_POSTGRES_PASSWORD`는 Compose 전용 변수이고 앱 Settings
-필드가 아니다. 이미지는 `.env.*`와 가상환경·개인 도구 설정을 제외한다.
+`SEARCH_INDEX_GENERATION=real-local-v1`이다. 임베딩 모델과 차원은 **환경이 아니라 변형 선언이
+소유하므로**(`pipelines/variants.toml`) 여기 적지 않는다 — 적어도 읽지 않는다. 모델을 바꾸려면
+그 파일을 고치고 새 세대로 다시 색인한다. `RAG_POSTGRES_PASSWORD`는 Compose 전용 변수이고
+앱 Settings 필드가 아니다. 이미지는 `.env.*`와 가상환경·개인 도구 설정을 제외한다.
 
 ```bash
 sudo docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d --build

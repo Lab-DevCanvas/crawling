@@ -23,13 +23,30 @@ from src.infra.repositories.activity_repository import ActivityRepository  # noq
 from src.infra.repositories.search_event_repository import SearchEventRepository  # noqa: E402
 from src.infra.repositories.search_index_repository import SearchIndexRepository  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
+from src.shared.config.variants import IndexSettings, active_variant  # noqa: E402
 from src.shared.errors.ai_search import AISearchLimitError  # noqa: E402
+
+
+def _index_settings(requested: str) -> IndexSettings:
+    """이 배치가 쓸 임베딩 모델과 차원 — **선언에서 읽는다.**
+
+    배포 환경변수에서 읽으면 "환경이 말하는 모델"과 "요청 경로가 조회할 때 비교하는 모델"이
+    갈릴 수 있고, 그러면 배치가 만든 벡터를 요청 경로가 거절한다. 두 쪽이 같은 파일을 읽는다.
+    """
+    variant = active_variant(requested)
+    if variant.index is None:
+        raise SystemExit(
+            f"변형 '{variant.name}'은 벡터를 쓰지 않는다 — 색인을 돌릴 변형이 아니다. "
+            f"pipelines/variants.toml을 확인할 것"
+        )
+    return variant.index
 
 
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     s = get_settings()
+    index = _index_settings(s.search_variant)
     store = SearchIndexRepository(
-        s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+        s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
     )
     store.initialize_sync()
     db = get_db()
@@ -39,8 +56,8 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         s.google_ai_studio_api_key,
         s.ai_query_model,
         s.ai_generation_model,
-        s.embedding_model,
-        s.embedding_dimension,
+        index.model,
+        index.dimension,
         s.ai_provider_timeout_seconds,
         base_url=s.google_generative_base_url,
     )

@@ -1,4 +1,4 @@
-> 버전: 1.3 · 최종 갱신: 2026-10-01
+> 버전: 1.4 · 최종 갱신: 2026-10-23
 > 역할/범위: AI 공고 검색의 RAG 설계 초안과 구현 순서, 검증 기준을 소유한다. 아래 신규 계약과 수치는 제안이며 구현 또는 채택 완료를 뜻하지 않는다. 현행 구조는 기존 기능 문서가 소유한다.
 
 AI 공고 검색 RAG 설계 초안
@@ -133,14 +133,14 @@ Semantic Reranking Google Ranking API
 Final Generation Gemini Flash 계열
 Citation Validation 서버 코드
 
-모델명은 코드에 직접 고정하지 않고 설정으로 관리한다.
+모델명은 코드에 직접 고정하지 않고 설정으로 관리한다. 다만 **임베딩 모델과 차원은 설정이
+아니라 변형 선언**(`pipelines/variants.toml`)이 소유한다 — 저장된 벡터와 질의 벡터가 같은
+모델에서 나와야 하고, 그 짝을 맞추는 검사가 비교할 값이 조합과 함께 있어야 한다.
 
 예:
 
 AI_QUERY_MODEL
 AI_GENERATION_MODEL
-EMBEDDING_MODEL
-EMBEDDING_DIMENSION
 RERANK_MODEL
 RERANK_LIMIT
 SEARCH_INDEX_GENERATION
