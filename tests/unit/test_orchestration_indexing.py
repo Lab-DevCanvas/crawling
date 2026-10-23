@@ -122,7 +122,7 @@ def test_a_summary_is_read_from_the_output():
 
 def test_the_last_summary_line_wins():
     """읽기 전용 원장 계정은 기동 때 권한 경고를 남긴다 — 첫 줄을 읽으면 그것을 요약으로 본다."""
-    summary = '{"received": 1, "done": 1, "failed": 0, "embedded": 1, "reused": 0}'
+    summary = '{"received": 1, "done": 1, "failed": 0, "embedded": 1, "reused": 0, "deferred": 0}'
     noise = "경고: 인덱스 생성 권한이 없습니다"
     noisy = CommandResult(exit_code=0, stdout=noise + "\n" + summary + "\n")
 
@@ -151,13 +151,13 @@ def test_a_summary_whose_number_is_not_a_number_is_refused():
 
 
 def test_broken_json_does_not_stop_an_earlier_valid_summary_from_being_read():
-    stdout = '{"received": 1, "done": 1, "failed": 0, "embedded": 0, "reused": 1}\n{깨진\n'
+    stdout = '{"received": 1, "done": 1, "failed": 0, "embedded": 0, "reused": 1, "deferred": 0}\n{깨진\n'
 
     assert parse_summary(CommandResult(exit_code=0, stdout=stdout))["reused"] == 1
 
 
 def test_a_json_value_that_is_not_an_object_is_skipped():
-    stdout = '[1, 2]\n{"received": 0, "done": 1, "failed": 0, "embedded": 0, "reused": 0}\n'
+    stdout = '[1, 2]\n{"received": 0, "done": 1, "failed": 0, "embedded": 0, "reused": 0, "deferred": 0}\n'
 
     assert parse_summary(CommandResult(exit_code=0, stdout=stdout))["done"] == 1
 
@@ -221,7 +221,7 @@ def test_a_failed_run_stops_the_loop_and_keeps_what_was_done():
         _output(received=10, done=10),
         CommandResult(
             exit_code=255,
-            stdout='{"received": 0, "done": 2, "failed": 0, "embedded": 0, "reused": 0}\n',
+            stdout='{"received": 0, "done": 2, "failed": 0, "embedded": 0, "reused": 0, "deferred": 0}\n',
             stderr="접속 실패",
         ),
     ]
@@ -444,3 +444,66 @@ def test_the_lock_key_lives_in_one_place():
     from src.infra.repositories.search_index_repository import SearchIndexRepository
 
     assert SearchIndexRepository.LOCK_PREFIX == "rag-sync:"
+
+
+# ---------------------------------------------------------------------------
+# 요약의 수치 이름이 **실제 진입점의 것과 같은가**
+# ---------------------------------------------------------------------------
+def test_the_summary_keys_match_what_the_service_actually_emits():
+    """합성한 요약으로만 보면 **이름이 갈려도 통과한다.**
+
+    요약을 만드는 쪽은 도메인 서비스고 읽는 쪽은 이 모듈이다. 이름이 하나라도 갈리면
+    `parse_summary`가 거절하고 **색인 회차가 전부 실패한다** — 그 실패는 돌려 보기 전까지
+    드러나지 않는다.
+    """
+    import inspect
+
+    from src.core.services import search_sync
+
+    source = inspect.getsource(search_sync.sync_once)
+    for key in SUMMARY_KEYS:
+        assert f'"{key}"' in source, f"서비스가 `{key}`를 내보내지 않는다"
+
+
+# ---------------------------------------------------------------------------
+# 예산이 바닥난 회차가 **초록으로 끝나지 않는다**
+# ---------------------------------------------------------------------------
+def test_a_deferred_round_is_not_drained():
+    """한도에 걸려 미뤄진 작업은 실패도 완료도 아니라 다른 수치가 모두 0이 된다.
+
+    그것을 "비었다"로 읽으면 **큐가 그대로인데 회차가 초록으로 끝난다** — 경고도 없었다.
+    """
+    assert is_drained(_summary(deferred=1)) is False
+
+
+def test_a_deferred_round_stops_repeating_but_says_it_is_not_empty():
+    """더 돌려도 같은 한도에 걸린다 — 반복은 멈추되 비었다고 말하지 않는다."""
+    outcome = drain_index(
+        HOST,
+        TARGET,
+        max_new_per_day=5,
+        max_passes=9,
+        runner=lambda c: _output(deferred=3),
+    )
+
+    assert outcome.passes == 1
+    assert outcome.exhausted is True
+    assert "미뤄졌다" in pending_reason(outcome.as_record())
+
+
+def test_a_deferred_round_is_a_warning_not_a_failure():
+    """예산 소진은 고장이 아니다 — 빨간불로 두면 예산을 다 쓴 날마다 실패가 온다."""
+    record = drain_index(
+        HOST, TARGET, max_new_per_day=5, max_passes=2, runner=lambda c: _output(deferred=1)
+    ).as_record()
+
+    assert index_failure_reason(record) == ""
+
+
+def test_the_warning_tells_the_two_cases_apart():
+    """손 쓸 곳이 다르다 — 예산을 올리는 일과 회차 상한을 올리는 일."""
+    budget = {**_summary(deferred=2), "exhausted": True, "passes": 1, "exit_code": 0}
+    passes = {**_summary(done=5), "exhausted": True, "passes": 20, "exit_code": 0}
+
+    assert "예산" in pending_reason(budget)
+    assert "회차 상한" in pending_reason(passes)

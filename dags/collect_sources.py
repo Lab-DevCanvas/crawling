@@ -50,6 +50,7 @@ from scripts.orchestration.containers import (  # noqa: E402
     empty_reason,
     failure_reason,
     list_sources,
+    record_failure_reason,
     record_summary,
     summarize_records,
 )
@@ -137,7 +138,10 @@ def collect_sources() -> None:
         식별하는 열이 아직 없다). 두 벌이 생기면 화면이 **나중 것만** 읽어 앞의 것을 덮는다.
         """
         summary = summarize_records(records)
-        record_summary(CONTAINER, summary)
+        # **기록 실패를 요약에 싣는다.** 반환값을 버리면 저장소가 죽은 날 이력에 아무것도 남지
+        # 않는데 회차는 초록이고, 대시보드는 낡은 값을 보여 준다. 판정은 `verify`가 한다 —
+        # 여기서 올리면 이미 끝난 수집 결과가 작업 사이로 넘어가지 못한다.
+        summary["record_exit_code"] = record_summary(CONTAINER, summary).exit_code
         return summary
 
     @task(retries=0)
@@ -160,6 +164,8 @@ def collect_sources() -> None:
         # 보내고 나서 실패시키는 **순서는 부르는 쪽이 지키지 않는다** — 그 순서를 한 곳에
         # 두었다(`fail_with_alert`). 자리마다 적으면 자리마다 틀릴 수 있다.
         fail_with_alert(ALERT, "수집 회차 실패", failure_reason(summary) or "", logger)
+        # 기록 실패는 수집 실패와 **손 쓸 곳이 다르다**(저장소 쪽이다). 그래서 따로 올린다.
+        fail_with_alert(ALERT, "수집 이력 기록 실패", record_failure_reason(summary), logger)
 
     verify(record(collect.expand(source=sources())))
 

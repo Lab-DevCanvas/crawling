@@ -28,6 +28,7 @@ from scripts.orchestration.containers import (
     failure_reason,
     list_sources,
     outcome_from_record,
+    record_failure_reason,
     summarize,
     summarize_records,
 )
@@ -508,3 +509,30 @@ def test_a_count_that_is_not_an_integer_is_refused():
     """모양이 어긋난 건수를 모름으로 바꾸면 **경고가 조용히 사라진다.**"""
     with pytest.raises(ValueError, match="건수가 정수가 아니다"):
         outcome_from_record({"source": "beta", "exit_code": 0, "collected": "영"})
+
+
+# ---------------------------------------------------------------------------
+# 이력을 남기지 못한 회차는 **초록으로 끝나지 않는다**
+# ---------------------------------------------------------------------------
+def test_a_failed_history_write_is_a_failure():
+    """**기록 실패는 다른 어느 수치도 바꾸지 않는다** — 수집은 이미 끝났기 때문이다.
+
+    저장소가 죽은 날 이력에 아무것도 남지 않는데 회차는 초록이고 대시보드는 낡은 값을 보여
+    준다. 그 상태는 화면에서 수집이 멈춘 것과 구별되지 않는다.
+    """
+    summary = {**summarize([SourceOutcome(source="a", exit_code=0, collected=3)])}
+    summary["record_exit_code"] = 1
+
+    assert "이력을 남기지 못했다" in record_failure_reason(summary)
+
+
+def test_a_successful_history_write_is_not_a_failure():
+    summary = {**summarize([SourceOutcome(source="a", exit_code=0, collected=3)])}
+    summary["record_exit_code"] = 0
+
+    assert record_failure_reason(summary) == ""
+
+
+def test_a_summary_without_the_record_result_is_not_a_failure():
+    """기록 결과를 싣지 않는 경로(기존 호출)가 남아도 거짓 빨간불을 만들지 않는다."""
+    assert record_failure_reason(summarize([])) == ""

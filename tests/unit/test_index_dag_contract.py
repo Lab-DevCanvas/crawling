@@ -467,3 +467,23 @@ def test_the_worker_service_is_the_one_the_deploy_script_starts(config):
     deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
 
     assert config.service in deploy
+
+
+def test_the_collection_round_carries_the_history_write_result():
+    """**기록 결과를 버리면 저장소가 죽은 날에도 회차가 초록이다.**
+
+    기록 실패는 다른 어느 수치도 바꾸지 않는다 — 수집은 이미 끝났기 때문이다. 결과를 요약에
+    싣지 않으면 판정이 볼 것이 없고, 대시보드는 낡은 값을 보여 주면서 화면은 전부 초록이다.
+    """
+    source = COLLECTION_DAG.read_text(encoding="utf-8")
+    recorder = source.split("def record(", 1)[1].split("@task", 1)[0]
+
+    assert "record_exit_code" in recorder, "기록 결과를 요약에 싣지 않는다"
+    assert "record_summary(CONTAINER, summary).exit_code" in recorder
+
+
+def test_the_collection_verdict_judges_the_history_write_separately():
+    """수집 실패와 기록 실패는 **손 쓸 곳이 다르다**(대상 사이트 쪽과 저장소 쪽)."""
+    called = _calls_in(COLLECTION_DAG, "verify")
+
+    assert "record_failure_reason" in called

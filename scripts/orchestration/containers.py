@@ -375,6 +375,19 @@ def empty_reason(summary: Mapping[str, object]) -> str:
     return ""
 
 
+def record_failure_reason(summary: Mapping[str, object]) -> str:
+    """이력을 남기지 못한 이유. 없으면 빈 문자열.
+
+    **이것이 빨간불이 되어야 한다.** 기록이 실패해도 수집은 이미 끝났으므로 다른 어느 수치도
+    달라지지 않는다 — 저장소가 죽은 날 이력에 아무것도 남지 않는데 회차는 초록이고, 대시보드는
+    낡은 값을 보여 준다. 그 상태는 수집이 멈춘 것과 화면에서 구별되지 않는다.
+    """
+    code = summary.get("record_exit_code")
+    if isinstance(code, int) and code:
+        return f"이력을 남기지 못했다(종료 코드 {code}) — 대시보드가 낡은 값을 보여 준다"
+    return ""
+
+
 def failure_reason(summary: dict[str, object]) -> str | None:
     """이 회차가 실패인 이유. 성공이면 `None`.
 

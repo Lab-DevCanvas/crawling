@@ -56,7 +56,11 @@ REINDEX_BUDGET_FLAG: Final = "--max-new-chunks"
 
 
 #: 요약에 들어 있는 수치의 이름. 진입점이 내보내는 것과 같아야 한다.
-SUMMARY_KEYS: Final = ("received", "done", "failed", "embedded", "reused")
+#:
+#: `deferred`는 **한도에 걸려 미뤄진 작업 수**다. 이 수치가 없던 때에는 예산이 바닥나면 다른
+#: 수치가 모두 0이 되어 "할 일이 없었다"와 구별되지 않았고, 큐가 그대로인데 회차가 초록으로
+#: 끝났다 — 경고도 없었다.
+SUMMARY_KEYS: Final = ("received", "done", "failed", "embedded", "reused", "deferred")
 
 
 class MalformedSummary(ValueError):
@@ -242,8 +246,12 @@ def is_drained(summary: dict[str, int]) -> bool:
     한 회차가 처리하는 건수에 상한이 있어 한 번으로는 큐가 비지 않는다. 받은 변경도, 끝낸
     작업도, 실패한 작업도 없을 때가 비었을 때다 — 실패한 작업은 다음 시도 시각이 미래로
     밀리므로 이 창에서 사라지고, 그래서 이 판정이 끝없이 돌지 않는다.
+
+    **미뤄진 작업이 있으면 비지 않았다.** 한도에 걸려 미뤄진 것은 실패도 완료도 아니어서 다른
+    수치가 모두 0이 되는데, 그것을 "비었다"로 읽으면 큐가 그대로인데 회차가 초록으로 끝난다.
+    다만 더 돌려도 같은 한도에 걸리므로 **반복은 멈추고** 경고로 남긴다.
     """
-    return not any(summary[key] for key in ("received", "done", "failed"))
+    return not any(summary[key] for key in ("received", "done", "failed", "deferred"))
 
 
 def _add(total: dict[str, int], summary: dict[str, int]) -> None:
@@ -303,6 +311,9 @@ def drain_index(
             )
         summary = parse_summary(result)
         _add(total, summary)
+        if summary["deferred"]:
+            # 더 돌려도 같은 한도에 걸린다 — 반복을 멈추되 **비었다고 말하지 않는다.**
+            return DrainOutcome(summary=total, passes=passes, exhausted=True, exit_code=0)
         if is_drained(summary):
             return DrainOutcome(summary=total, passes=passes, exhausted=False, exit_code=0)
     return DrainOutcome(summary=total, passes=passes, exhausted=True, exit_code=0)
@@ -352,7 +363,18 @@ def reindex_failure_reason(record: dict[str, object]) -> str:
 
 
 def pending_reason(record: dict[str, object]) -> str:
-    """경고로 남길 이유. 실패는 아니지만 사람이 알아야 하는 것."""
+    """경고로 남길 이유. 실패는 아니지만 사람이 알아야 하는 것.
+
+    미뤄진 작업과 회차 상한을 가른다 — 손 쓸 곳이 다르다. 앞쪽은 하루 예산을 올리거나 기다리는
+    일이고, 뒤쪽은 회차 상한이나 한 회차의 처리량을 올리는 일이다. 뭉쳐 두면 "큐에 남았다"만
+    남고 **무엇을 고쳐야 하는지가 사라진다.**
+    """
+    deferred = record.get("deferred")
+    if isinstance(deferred, int) and deferred:
+        return (
+            f"하루 임베딩 예산에 걸려 {deferred}건이 미뤄졌다 — 큐에 남은 변경이 있고, "
+            f"더 돌려도 같은 한도에 걸린다"
+        )
     if record.get("exhausted"):
         return f"회차 상한 {record.get('passes')}회에 닿았다 — 큐에 남은 변경이 있다"
     return ""

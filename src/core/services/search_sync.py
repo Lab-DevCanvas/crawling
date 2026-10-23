@@ -15,7 +15,17 @@ async def sync_once(
 ) -> dict[str, int]:
     incoming = events.after(store.cursor(), 100)
     store.ingest(incoming)
-    summary = {"received": len(incoming), "done": 0, "failed": 0, "embedded": 0, "reused": 0}
+    # `deferred`가 필요한 이유: 한도에 걸려 미뤄진 작업은 실패도 완료도 아니라 다른 세 수치가
+    # 모두 0이 된다. 그러면 **"할 일이 없었다"와 "할 일이 있었지만 한도 때문에 못 했다"가 같은
+    # 모양**이 되고, 부르는 쪽은 큐가 비었다고 판단해 초록으로 끝낸다 — 큐는 그대로다.
+    summary = {
+        "received": len(incoming),
+        "done": 0,
+        "failed": 0,
+        "embedded": 0,
+        "reused": 0,
+        "deferred": 0,
+    }
     jobs = store.pending(limit)
     if not jobs:
         return summary
@@ -50,6 +60,7 @@ async def sync_once(
             summary["done"] += 1
         except AISearchLimitError:
             store.defer(job)
+            summary["deferred"] += 1
             break
         except Exception as exc:
             # 외부 응답 본문/공고/비밀값 대신 예외 종류만 남긴다.
