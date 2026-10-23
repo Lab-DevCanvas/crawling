@@ -132,3 +132,32 @@ def test_only_one_index_run_is_active_at_a_time(dagbag):
 def test_the_index_task_has_a_timeout(dagbag):
     """응답 없는 회차가 "도는 중"으로 남으면 회차 중복 금지 때문에 이후 모든 색인이 멈춘다."""
     assert dagbag.dags["index_changes"].get_task("index").execution_timeout is not None
+
+
+# ---------------------------------------------------------------------------
+# 정제 DAG — 꺼진 채로 올라간다
+# ---------------------------------------------------------------------------
+def test_the_refinement_dag_is_registered(dagbag):
+    """만들어 두는 이유는 "정제를 돌릴 수단이 없다"가 화면에 보이게 하는 것이다 — 올라오지
+    않으면 그 목적이 사라진다."""
+    assert "refine_activities" in dagbag.dags
+
+
+def test_the_refinement_dag_has_no_schedule(dagbag):
+    """호출이 비용이고 되돌릴 수 없다. 예정 실행을 두면 사람의 결정 없이 비용이 발생한다."""
+    assert dagbag.dags["refine_activities"].schedule is None
+
+
+def test_the_refinement_dag_checks_readiness_before_running(dagbag):
+    """공급자 키가 없으면 **먼저 멈춘다.** 호출까지 가서 인증 오류로 죽는 것보다, 무엇이
+    없는지 말하고 끝나는 쪽이 고치는 사람에게 쓸모 있다."""
+    dag = dagbag.dags["refine_activities"]
+
+    assert set(dag.task_dict) == {"check_ready", "refine"}
+    assert dag.get_task("refine").upstream_task_ids == {"check_ready"}
+
+
+def test_the_refinement_tasks_are_not_retried(dagbag):
+    """호출은 이미 쓴 비용이라 다시 돌리면 그만큼 또 든다."""
+    for task_id in ("check_ready", "refine"):
+        assert dagbag.dags["refine_activities"].get_task(task_id).retries == 0

@@ -85,15 +85,71 @@ def test_a_dag_file_does_not_import_dynamically(path):
         assert name not in offending, f"{path.name}이 {name}으로 동적 적재를 한다"
 
 
-@pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
+def _defines_a_dag(path) -> bool:
+    """그 파일이 DAG를 정의하는가 — `@dag`로 꾸민 함수가 있는가."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for decorator in node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if isinstance(target, ast.Name) and target.id == "dag":
+                return True
+    return False
+
+
+def _wiring_files():
+    """DAG를 정의하는 파일만. 크기 상한의 대상이다."""
+    files = [path for path in _dag_files() if _defines_a_dag(path)]
+    assert files, "DAG를 정의하는 파일이 없다 — 이 확인이 아무것도 보지 않고 통과하고 있다"
+    return files
+
+
+@pytest.mark.parametrize("path", _wiring_files(), ids=lambda p: p.name)
 def test_a_dag_file_stays_small(path):
-    """배선만 두는 규칙이 지켜지는지를 크기로 거칠게 본다."""
+    """배선만 두는 규칙이 지켜지는지를 크기로 거칠게 본다.
+
+    **대상은 DAG를 정의하는 파일이다.** 값과 자산 이름을 두는 파일(`_config.py`, `_assets.py`)은
+    파이프라인이 늘 때마다 선언이 한 벌씩 늘어나는 자리라, 같은 상한으로 묶으면 **로직이 새지
+    않았는데도 상한을 계속 올리게 된다.** 그러면 상한이 아무것도 말하지 않는 숫자가 된다.
+
+    그 파일들도 검사 밖에 있는 것은 아니다 — 아래 다른 확인(저장소 코드 import 금지, 동적 적재
+    금지, 분기·반복 상한, 업무 규칙 금지)은 `dags/` 전부를 본다. 로직이 새는 것을 막는 쪽은
+    그것들이고, 크기는 거친 신호일 뿐이다.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     statements = sum(isinstance(node, ast.stmt) for node in ast.walk(tree))
 
     assert statements <= MAX_STATEMENTS, (
         f"{path.name}의 문장이 {statements}개다 — 로직이 샜는지 보고, 아니라면 상한을 올린다"
     )
+
+
+def test_every_dag_id_is_unique():
+    """같은 식별자를 쓰는 DAG가 둘이면 **뒤에 읽히는 쪽이 버려진다.**
+
+    아무것도 실패하지 않고 그 DAG가 화면에서 사라진다 — 실제로 자산을 DAG 파일에 둔 탓에
+    색인 DAG가 그렇게 버려졌고, 오케스트레이터 환경에서 읽어 보고서야 드러났다. 그 부류를
+    **항상 도는 자리**에서 한 번 더 막는다.
+    """
+    seen: dict[str, str] = {}
+    for path in _wiring_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not (isinstance(func, ast.Name) and func.id == "dag"):
+                continue
+            for keyword in node.keywords:
+                if keyword.arg == "dag_id" and isinstance(keyword.value, ast.Constant):
+                    identifier = keyword.value.value
+                    assert identifier not in seen, (
+                        f"DAG 식별자 '{identifier}'가 {seen.get(identifier)}와 "
+                        f"{path.name} 둘에 있다 — 뒤에 읽히는 쪽이 버려진다"
+                    )
+                    seen[identifier] = path.name
+    assert seen, "DAG 식별자를 하나도 읽지 못했다"
 
 
 @pytest.mark.parametrize("path", _dag_files(), ids=lambda p: p.name)
