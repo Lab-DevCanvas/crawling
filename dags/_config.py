@@ -176,12 +176,27 @@ class IndexConfig:
     project: str
     zone: str
     vm_name: str
+    #: 그 기계에서 컨테이너 묶음이 사는 디렉터리.
+    #:
+    #: **절대 경로다.** 처음에는 `~`로 적었는데, 원격 접속은 부르는 쪽의 신원에서 파생된
+    #: 사용자로 들어가므로 `~`가 배포 스크립트가 쓰는 집 디렉터리와 **다를 수 있다.** 다르면
+    #: `cd`가 실패하고 그 뒤 명령이 아예 돌지 않는다. 배포 스크립트와 같은 값인지는 테스트가
+    #: 대조한다.
     directory: str
     compose_file: str
     compose_project: str
     env_files: tuple[str, ...]
+    #: 증분 색인을 돌릴 컨테이너 서비스.
     service: str
     profile: str
+    #: 전수 색인을 돌릴 서비스와 프로필.
+    #:
+    #: 증분과 **다른 서비스를 쓴다.** 전수 배치를 위해 만들어진 정의가 이미 있고(메모리 상한과
+    #: 원장 접속 기본값이 그 일에 맞춰져 있다), 증분용 정의를 빌려 쓰면 그 차이가 사라진다.
+    #: 처음에는 하나를 돌려 썼는데 "서비스를 따로 두면 두 곳에서 관리된다"는 이유였다 — 그
+    #: 이유는 **이미 있는 정의를 못 본** 판단이었다.
+    reindex_service: str
+    reindex_profile: str
     #: 하루 신규 임베딩 **요청 수** 상한. 금액 상한이 아니다.
     max_new_per_day: int
     #: 한 회차가 처리하는 건수에 상한이 있어, 큐를 비우려면 여러 번 돌려야 한다. 이 값은
@@ -215,12 +230,14 @@ class IndexConfig:
             project=_env("INDEX_GCP_PROJECT", "taco-infocrawling"),
             zone=_env("INDEX_GCP_ZONE", "us-central1-a"),
             vm_name=_env("INDEX_VM_NAME", "taco-rag-pilot-vm"),
-            directory=_env("INDEX_REMOTE_DIRECTORY", "~/rag-pilot"),
+            directory=_env("INDEX_REMOTE_DIRECTORY", "/home/johnhan/rag-pilot"),
             compose_file=_env("INDEX_COMPOSE_FILE", "docker-compose.rag-gcp.yml"),
             compose_project=_env("INDEX_COMPOSE_PROJECT", "taco-rag-pilot"),
             env_files=tuple(name.strip() for name in env_files.split(",") if name.strip()),
             service=_env("INDEX_SERVICE", "sync-worker"),
             profile=_env("INDEX_COMPOSE_PROFILE", "sync"),
+            reindex_service=_env("REINDEX_SERVICE", "indexer"),
+            reindex_profile=_env("REINDEX_COMPOSE_PROFILE", "batch"),
             max_new_per_day=int(_env("INDEX_MAX_NEW_PER_DAY", "500")),
             max_passes=int(_env("INDEX_MAX_PASSES", "20")),
             task_retries=int(_env("INDEX_TASK_RETRIES", "0")),

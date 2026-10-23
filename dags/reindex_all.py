@@ -67,13 +67,24 @@ ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
-TARGET = ComposeTarget(
+#: 워커를 멈추고 켜는 대상 — 증분 색인이 도는 서비스다.
+WORKER = ComposeTarget(
     directory=CONFIG.directory,
     compose_file=CONFIG.compose_file,
     project_name=CONFIG.compose_project,
     env_files=CONFIG.env_files,
     service=CONFIG.service,
     profile=CONFIG.profile,
+)
+
+#: 전수 색인을 돌릴 대상 — **그 일을 위해 만들어진 서비스**다(위 `WORKER`와 다르다).
+BATCH = ComposeTarget(
+    directory=CONFIG.directory,
+    compose_file=CONFIG.compose_file,
+    project_name=CONFIG.compose_project,
+    env_files=CONFIG.env_files,
+    service=CONFIG.reindex_service,
+    profile=CONFIG.reindex_profile,
 )
 
 
@@ -103,7 +114,7 @@ def reindex_all_dag() -> None:
         fail_with_alert(
             ALERT,
             "색인 워커 정지 실패",
-            worker_failure_reason(set_worker(HOST, TARGET, running=False), running=False),
+            worker_failure_reason(set_worker(HOST, WORKER, running=False), running=False),
             logger,
         )
 
@@ -116,7 +127,7 @@ def reindex_all_dag() -> None:
         """
         return reindex_all(
             HOST,
-            TARGET,
+            BATCH,
             max_new_chunks=CONFIG.reindex_max_new_chunks,
             batch_limit=CONFIG.reindex_batch_limit,
         ).as_record()
@@ -133,7 +144,7 @@ def reindex_all_dag() -> None:
         fail_with_alert(
             ALERT,
             "색인 워커가 꺼진 상태로 남았다",
-            worker_failure_reason(set_worker(HOST, TARGET, running=True), running=True),
+            worker_failure_reason(set_worker(HOST, WORKER, running=True), running=True),
             logger,
         )
 

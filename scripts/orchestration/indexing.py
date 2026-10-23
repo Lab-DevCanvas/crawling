@@ -160,8 +160,10 @@ def set_worker(
 def build_reindex_shell(target: ComposeTarget, *, max_new_chunks: int, batch_limit: int) -> str:
     """전수 색인을 띄우는 셸 명령.
 
-    증분 색인과 **같은 서비스 정의를 쓰되 진입점만 바꾼다.** 서비스를 따로 두면 환경파일과
-    메모리 상한이 두 곳에서 관리되고, 한쪽만 고쳐지는 상태가 생긴다.
+    **전수 배치를 위해 만들어진 서비스 정의를 쓴다.** 그 정의는 메모리 상한과 원장 접속 기본값이
+    그 일에 맞춰져 있다. 처음에는 증분용 정의를 빌려 썼는데("서비스를 따로 두면 두 곳에서
+    관리된다"는 이유였다), 그 판단은 **이미 있는 정의를 못 본** 것이었다. 어느 서비스를 쓸지는
+    배선이 넘긴다.
     """
     env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
     entrypoint = " ".join(REINDEX_ENTRYPOINT)

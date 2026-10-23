@@ -35,6 +35,8 @@ _ENV_NAMES = (
     "INDEX_ENV_FILES",
     "INDEX_SERVICE",
     "INDEX_COMPOSE_PROFILE",
+    "REINDEX_COMPOSE_PROFILE",
+    "REINDEX_SERVICE",
     "INDEX_MAX_NEW_PER_DAY",
     "INDEX_MAX_PASSES",
     "INDEX_TASK_RETRIES",
@@ -409,3 +411,59 @@ def test_the_refinement_feature_name_exists_in_the_readiness_report():
     from src.shared.config.readiness import FEATURES
 
     assert REFINEMENT_FEATURE in {feature.name for feature in FEATURES}
+
+
+# ---------------------------------------------------------------------------
+# 배포 산출물과 어긋나지 않는가 — 어긋나면 **배포 뒤에야** 드러난다
+# ---------------------------------------------------------------------------
+def test_the_remote_directory_is_the_one_the_deploy_script_uses(config):
+    """**절대 경로여야 한다.**
+
+    처음에는 `~`로 적었다. 원격 접속은 부르는 쪽의 신원에서 파생된 사용자로 들어가므로 `~`가
+    배포 스크립트가 쓰는 집 디렉터리와 다를 수 있고, 다르면 `cd`가 실패해 그 뒤 명령이 아예
+    돌지 않는다 — 그 실패는 원격에서 돌려 보기 전까지 드러나지 않는다.
+    """
+    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
+
+    assert not config.directory.startswith("~"), "집 디렉터리 표기는 접속 신원에 따라 달라진다"
+    assert config.directory in deploy, f"배포 스크립트가 쓰는 디렉터리와 다르다: {config.directory}"
+
+
+def test_the_full_reindex_uses_the_service_built_for_it(config):
+    """증분용 정의를 빌려 쓰면 전수 배치에 맞춰진 상한·기본값이 사라진다.
+
+    전수 배치를 위해 만들어진 정의가 이미 있는데 처음에는 그것을 못 보고 증분용을 돌려 썼다.
+    """
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
+
+    assert config.reindex_service != config.service
+    assert f"  {config.reindex_service}:" in compose
+    assert f"profiles: [{config.reindex_profile}]" in compose
+
+
+def test_the_reindex_service_can_reach_the_source_ledger(config):
+    """전수 색인은 **원장을 직접 전수 조회**한다 — 그 접속이 없으면 세대를 만들 수 없다."""
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
+    # 서비스 블록은 **다음 같은 깊이의 서비스 이름**까지다. 더 얕은 구분자로 자르면 첫 줄만
+    # 잡혀 이 확인이 아무것도 보지 않는다.
+    after = compose.split(f"  {config.reindex_service}:", 1)[1]
+    kept = []
+    for line in after.splitlines():
+        starts_a_sibling = (
+            line.startswith("  ") and not line.startswith("    ") and line.strip().endswith(":")
+        )
+        if (line and not line[0].isspace()) or starts_a_sibling:
+            break
+        kept.append(line)
+    block = "\n".join(kept)
+
+    assert "MONGODB_URI" in block or "env_file" in block, (
+        f"{config.reindex_service}가 원장 접속을 받지 못한다: {block[:200]}"
+    )
+
+
+def test_the_worker_service_is_the_one_the_deploy_script_starts(config):
+    """멈추고 켜는 대상이 배포가 띄우는 것과 다르면, 멈췄다고 믿는 채로 그것이 계속 돈다."""
+    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
+
+    assert config.service in deploy
