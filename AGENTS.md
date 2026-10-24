@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.6 · 최종 갱신: 2026-10-24
+> 버전: 2.7 · 최종 갱신: 2026-10-24
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -16,6 +16,14 @@
 `common_activities`에 적재하며, `src/core/services/refinement/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
 병합을 채우고, `src/api/`의 FastAPI 서버가 그 결과를 조회/운영 API로 노출한다. 수집 배치는 배포 서버
 OS cron이, 정제 배치는 사람이 수동으로 실행한다.
+
+**이 저장소에는 그 배치들을 Airflow로 옮기는 작업이 들어와 있고, 아직 전환되지 않았다.**
+`dags/`에 DAG 다섯 개가 있지만 **전부 멈춘 상태로 태어나므로** 배포해도 저절로 돌지 않는다 —
+지금 수집을 깨우는 것은 여전히 OS cron이고, 색인을 깨우는 것은 여전히 상시 워커다. 전환 절차와
+그때 짝으로 움직여야 하는 것은 [`docs/airflow-operations.md`](docs/airflow-operations.md)가,
+왜 그렇게 설계했는지는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md)가
+소유한다. **코드가 들어온 것과 전환이 일어난 것은 다른 사실이다** — 둘을 섞어 읽으면 "왜 DAG가
+안 도나"로 시간을 쓴다.
 
 ## 명령어
 
@@ -243,6 +251,9 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
+| Airflow DAG 다섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
+| **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험·미해결 | [airflow-orchestration-plan.md](docs/airflow-orchestration-plan.md) |
+| 어느 기계 구성으로 운영할지(회의 비교 자료) | [orchestration-options.md](docs/orchestration-options.md) |
 | 문서가 지금 이 모습이 된 이유(변경 이력) | [logs/](logs/) |
 
 ## 계층별 `AGENTS.md`

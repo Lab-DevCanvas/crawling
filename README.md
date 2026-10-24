@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.9 · 최종 갱신: 2026-10-24
+> 버전: 1.10 · 최종 갱신: 2026-10-24
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -145,7 +145,14 @@ src/core/ports/          # 교체 가능한 의존의 추상 인터페이스(typ
 src/infra/repositories/  # core/ports/의 Protocol을 구현하는 MongoDB 구체 클래스
 src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안 고침)
 scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)
-cron/                    # 배포 서버 OS cron 스케줄링(확정)
+scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·원격 색인·알림·변형 비교) —
+                          # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
+dags/                    # Airflow DAG 다섯 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
+                          # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
+                          # 지금은 전부 멈춘 상태다(docs/airflow-operations.md)
+pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
+                          # **API가 요청마다 읽는다**(그래서 배포 판정 경로에 들어 있다)
+cron/                    # 배포 서버 OS cron 스케줄링(지금 수집을 깨우는 자리)
 sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)
 docs/                    # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술

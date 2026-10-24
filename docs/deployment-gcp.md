@@ -1,6 +1,6 @@
 # 배포 — GCP Compute Engine e2-micro (Always Free VM) + OS cron
 
-> 버전: 1.23 · 최종 갱신: 2026-10-23
+> 버전: 1.24 · 최종 갱신: 2026-10-24
 > 역할/범위: API 서버(`src/api`)를 실제로(로컬이 아니라 팀원이 접속할 수 있는 공개 URL로)
 > 배포하는 방법과, 매일 2회 크롤링을 어떻게 자동 실행하는지를 다룬다. 로컬 실행법은
 > `README.md` "빠른 시작", 로컬에서 전체 스택을 확인하는 방법은 `docker.md`를 본다. 서버 안에서
@@ -246,7 +246,7 @@ sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -
 ```
 
 수동 전수 색인 전에는 같은 Compose 명령의 `stop sync-worker`로 워커를 중지하고 완료 후 다시
-시작한다. 전수 배치와 워커 사이에는 공통 잠금이 없다.
+시작한다. 전수 배치와 워커는 **같은 advisory lock을 잡으므로**, 워커를 멈추지 않고 전수 배치를 돌리면 그 배치가 거절된다 — 조용히 덮어쓰지 않는다. 그래도 멈추고 돌리는 절차는 그대로다: 거절당한 배치는 "했다"고 믿기 쉽다.
 
 운영 API 이미지는 `taco-infocroll-api:rag-sync`이며 기본 태그에도 적용했다. 이전 컨테이너
 `taco-api-before-rag-sync-20261006`와 이미지 `taco-infocroll-api:before-rag-sync`는 복구용으로
