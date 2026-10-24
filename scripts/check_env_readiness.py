@@ -55,7 +55,10 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        if wanted in incomplete:
+        # **이름끼리** 비교한다. `incomplete`는 `FeatureStatus` 목록이라, 이름 문자열을 그
+        # 목록과 견주면 **어떤 입력에도 거짓**이 되어 이 관문이 아무것도 막지 않는다 — 실제로
+        # 그랬고, 그래서 공급자 키가 없어도 정제 DAG의 준비 확인이 통과했다.
+        if wanted in {status.feature.name for status in incomplete}:
             print(
                 f"\n'{wanted}'가 값을 빠뜨려 꺼져 있다. "
                 "의도한 것이면 그 기능의 스위치를 끄고, 아니면 비밀값 저장소에 값을 넣을 것.",

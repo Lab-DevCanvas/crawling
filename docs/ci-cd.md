@@ -28,7 +28,7 @@
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
 | 테스트 + 커버리지 | `pytest --cov` 후 `coverage report --include=... --fail-under=...`를 폴더별로 | 기능 회귀, 테스트 없는 코드 유입 |
-| 타입 | `mypy src/ scripts/` | 타입이 붙은 코드끼리의 실제 불일치 |
+| 타입 | `mypy src/ scripts/ dags/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
@@ -116,9 +116,11 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 
 ### `deploy-gcp.yml` — 배포 게이트
 
-**이 워크플로가 덮지 않는 것**: 오케스트레이터(Airflow)가 돌 기계와 `dags/`를 그 기계에 올리는
-경로는 **아직 없다.** 이 워크플로는 조회·수집 기계와 색인 기계만 다룬다. 왜 아직 없는지와
-전환에 필요한 셋은 [Airflow 운영](./airflow-operations.md) "지금 없는 것"이 소유한다.
+**이 워크플로가 덮지 않는 것**: 오케스트레이터(Airflow) 기계의 배포는 이 워크플로가 돌리지
+않는다 — 그 스크립트(`scripts/gcp_deploy_airflow.sh`)는 **사람이 직접 돌린다.** 기계를 만드는
+일과 권한을 넓히는 일이 들어 있어, 자동으로 도는 것이 아니라 돌리는 사람이 보고 있어야 한다.
+세 배포 스크립트가 각각 무엇을 하는지는 [Airflow 운영](./airflow-operations.md) "배포 경로"가
+소유한다.
 
 그래서 **배포 판정 경로에 `dags/`가 없는 것이 맞다** — 그 파일은 API 서버의 동작에 영향을 주지
 않는다. 반대로 `pipelines/`는 **있어야 한다**: 그 안의 변형 선언을 API가 요청마다 읽으므로,
@@ -241,7 +243,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | 훅 | 대응하는 CI 스텝 |
 |---|---|
 | `ruff` / `ruff-format` | `ruff check .` / `ruff format --check .` |
-| `mypy` | `mypy src/ scripts/` |
+| `mypy` | `mypy src/ scripts/ dags/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
 | `layer-imports` | 레이어 import 방향 검사 |
 | `external-refs` | 저장소 밖 참조 검사 |
