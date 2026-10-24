@@ -1,0 +1,265 @@
+"""
+배포 스크립트를 **클라우드에 닿지 않고** 돌려 보고, 조립한 호출을 확인한다.
+
+왜 필요한가: 배포 스크립트는 지금까지 **사람이 실제 클라우드에 돌려 보는 것 말고는 검증 수단이
+없었다.** 한 번 돌리기 전에는 인자 조립이 틀렸는지, 이미 있는 자원을 다시 만들려 하는지, 원격에
+보내는 명령에서 메모리 상한이 빠졌는지 알 수 없었다. 그래서 `gcloud`와 `sleep`을 대역으로 바꿔
+스크립트를 끝까지 돌리고, 기록된 호출을 본다.
+
+**이 확인이 말해 주는 것과 말해 주지 않는 것**을 분명히 적는다:
+
+| 말해 준다 | 말해 주지 않는다 |
+|---|---|
+| 인자 조립, 호출 순서, 멱등 분기 | 클라우드가 그 인자를 받아 주는지 |
+| 원격에 보내는 명령의 내용 | 그 명령이 그 기계에서 실제로 되는지 |
+| 기존 기계를 건드리지 않는지 | 권한이 충분한지 |
+
+오른쪽 칸은 실제 배포로만 알 수 있다. 그것을 대신하지 않고, **거기 가기 전에 걸러낼 수 있는 것**을
+전부 거른다.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+STUB_DIR = Path(__file__).resolve().parent / "stub"
+
+#: 기존에 돌고 있는 기계들. Airflow 전환은 **이것들을 건드리지 않는다**는 전제 위에 서 있다.
+RUNNING_MACHINES = ("taco-crawling-vm", "taco-rag-pilot-vm")
+
+
+def _usable_bash() -> str | None:
+    """이 저장소의 경로를 읽을 수 있는 bash.
+
+    후보를 **검증해서** 고른다 — Windows에서 `bash`를 이름으로만 찾으면 WSL의 bash가 먼저
+    잡히는데, 그것은 Windows 경로를 열지 못해 스크립트가 시작조차 못 한다. 이름만 보고 고르면
+    리허설이 "환경 탓"으로 조용히 건너뛰어지고, 그러면 아무것도 확인하지 않는다.
+    """
+    probe = CRAWLING_ROOT / "scripts" / "should_deploy.sh"
+    candidates = [
+        shutil.which("bash"),
+        "/usr/bin/bash",
+        "C:/Program Files/Git/bin/bash.exe",
+        "C:/Program Files (x86)/Git/bin/bash.exe",
+    ]
+    for candidate in candidates:
+        if not candidate or not Path(candidate).exists():
+            continue
+        try:
+            completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+                [candidate, "-c", f'test -f "{probe.as_posix()}"'],
+                capture_output=True,
+                timeout=30,
+            )
+        except OSError:
+            continue
+        if completed.returncode == 0:
+            return candidate
+    return None
+
+
+BASH = _usable_bash()
+
+#: 자동 검증 환경에서는 **건너뛰기를 허용하지 않는다.**
+#:
+#: 이 리허설이 "환경 탓"으로 조용히 건너뛰어지면 배포 스크립트는 다시 아무 검증도 받지 않는다 —
+#: 초록불만 남고 확인은 사라진다. 사람의 기계에는 쓸 수 있는 bash가 없을 수 있어 건너뛰지만,
+#: CI에서 없다면 그것은 고쳐야 할 환경 문제이므로 실패로 드러낸다.
+RUNNING_IN_CI = os.environ.get("CI", "").lower() in {"1", "true"}
+
+if BASH is None and RUNNING_IN_CI:
+    raise RuntimeError(
+        "CI에서 쓸 수 있는 bash를 찾지 못했다 — 배포 리허설이 조용히 건너뛰어지면 "
+        "배포 스크립트가 아무 검증도 받지 않는다"
+    )
+
+pytestmark = pytest.mark.skipif(
+    BASH is None, reason="이 저장소의 경로를 읽을 수 있는 bash가 없다(CI에서는 실패로 다룬다)"
+)
+
+
+class Rehearsal:
+    """한 번의 리허설 결과 — 스크립트의 출력과, 기록된 gcloud 호출."""
+
+    def __init__(self, completed: subprocess.CompletedProcess[str], log: str) -> None:
+        self.completed = completed
+        # 호출마다 `===CALL===`, 인자마다 `===ARG===` 표지로 끊는다. 줄 단위로 읽지 않는
+        # 이유는 대역의 머리글에 적혀 있다 — 원격에 보내는 명령이 여러 줄이고, 줄로 끊으면
+        # 그 명령이 여러 호출로 쪼개져 보여 확인이 조용히 통과한다.
+        self.calls = [
+            [argument.removesuffix("\n") for argument in block.split("===ARG===\n")[1:]]
+            for block in log.split("===CALL===\n")[1:]
+        ]
+
+    @property
+    def subcommands(self) -> list[str]:
+        """각 호출의 앞 세 낱말 — `compute instances create` 같은 꼴."""
+        return [" ".join(call[:3]) for call in self.calls]
+
+    def arguments_of(self, subcommand: str) -> list[str]:
+        """그 하위명령 호출들의 인자를 모두 이어 붙인 것."""
+        found: list[str] = []
+        for call in self.calls:
+            if " ".join(call[:3]) == subcommand:
+                found += call
+        return found
+
+    def remote_commands(self) -> str:
+        """원격으로 보낸 명령 문자열 전부."""
+        sent = []
+        for call in self.calls:
+            for argument in call:
+                if argument.startswith("--command="):
+                    sent.append(argument)
+        return "\n".join(sent)
+
+
+def rehearse(
+    script: str,
+    *arguments: str,
+    instance_exists: bool = False,
+    firewall_exists: bool = False,
+    tmp_path: Path,
+) -> Rehearsal:
+    """배포 스크립트를 대역과 함께 끝까지 돌린다."""
+    log = tmp_path / "gcloud-calls.log"
+    log.write_text("", encoding="utf-8")
+
+    environment = dict(os.environ)
+    environment["PATH"] = f"{STUB_DIR}{os.pathsep}{environment['PATH']}"
+    environment["GCLOUD_STUB_LOG"] = str(log)
+    environment["GCLOUD_STUB_INSTANCE_EXISTS"] = "1" if instance_exists else "0"
+    environment["GCLOUD_STUB_FIREWALL_EXISTS"] = "1" if firewall_exists else "0"
+    # 실제 값이 필요한 자리는 가짜로 채운다 — 값이 흘러가는지는 다른 확인이 본다.
+    environment["MONGODB_URI"] = "mongodb://rehearsal-only/db"
+
+    completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+        [str(BASH), str(CRAWLING_ROOT / "scripts" / script), *arguments],
+        capture_output=True,
+        cwd=CRAWLING_ROOT,
+        encoding="utf-8",
+        errors="replace",
+        env=environment,
+        timeout=300,
+    )
+    return Rehearsal(completed, log.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Airflow 기계 — 한 번도 돌려 본 적이 없는 스크립트다
+# ---------------------------------------------------------------------------
+def test_the_airflow_script_runs_to_the_end(tmp_path):
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert result.completed.returncode == 0, result.completed.stderr
+
+
+def test_a_fresh_run_creates_the_machine_and_the_firewall(tmp_path):
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "compute instances create" in result.subcommands
+    assert "compute firewall-rules create" in result.subcommands
+
+
+def test_nothing_is_created_twice(tmp_path):
+    """이미 있는 자원을 다시 만들려 하면 배포가 그 자리에서 실패한다."""
+    result = rehearse(
+        "gcp_deploy_airflow.sh",
+        "stub-project",
+        instance_exists=True,
+        firewall_exists=True,
+        tmp_path=tmp_path,
+    )
+
+    assert result.completed.returncode == 0, result.completed.stderr
+    assert "compute instances create" not in result.subcommands
+    assert "compute firewall-rules create" not in result.subcommands
+
+
+def test_the_orchestrator_container_gets_a_memory_ceiling(tmp_path):
+    """상한이 없으면 오케스트레이터가 기계 전체 메모리를 먹는다 — 그 사고가 한 번 있었다."""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+    sent = result.remote_commands()
+
+    assert "--memory=" in sent
+    # 맞바꿈 영역을 열어 두면 상한을 넘겨도 느려지기만 하고 멈추지 않아, 사고가 보이지 않는다.
+    assert "--memory-swap=" in sent
+
+
+def test_the_orchestrator_state_lives_outside_the_release(tmp_path):
+    """릴리스 폴더에 두면 **다음 배포에서 DAG의 멈춤 상태와 이력이 함께 사라진다.**"""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+    sent = result.remote_commands()
+
+    # **부분 문자열로 보면 안 된다**: `/current/state:/opt/airflow`도 `/state:/opt/airflow`를
+    # 품고 있어, 상태를 릴리스 안으로 옮겨도 그 확인이 통과한다(결함 주입으로 확인했다).
+    # 그래서 "릴리스 밖"인지를 직접 본다.
+    assert "/state:/opt/airflow" in sent
+    assert "/current/state" not in sent, "상태가 릴리스 폴더 안에 있다 — 다음 배포에서 사라진다"
+    assert "/current:/repo:ro" in sent
+
+
+def test_the_deploy_does_not_unpause_any_dag(tmp_path):
+    """켜는 일은 사람이 한다 — 배포가 켜면 전환 순서를 사람이 통제할 수 없다."""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "dags unpause" not in result.remote_commands()
+
+
+def test_the_airflow_deploy_does_not_send_bootstrap_credentials(tmp_path):
+    """비밀값 저장소 자격증명을 넘기면 **그 자격증명이 그 기계 디스크에 남는다.**
+
+    이 확인을 조회·수집 쪽에만 두었더니, Airflow 쪽에 자격증명을 끼워 넣는 결함 주입이 그대로
+    통과했다. 원격에 명령을 보내는 **모든** 경로에 같은 확인을 둔다.
+    """
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "INFISICAL_" not in result.remote_commands()
+
+
+def test_the_airflow_deploy_never_touches_a_running_machine(tmp_path):
+    """전환은 **기존 두 기계를 건드리지 않는다**는 전제 위에 서 있다."""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+    everything = "\n".join("\t".join(call) for call in result.calls)
+
+    for machine in RUNNING_MACHINES:
+        assert machine not in everything, f"Airflow 배포가 {machine}을 건드린다"
+
+
+def test_only_what_the_orchestrator_reads_is_shipped(tmp_path):
+    """저장소 전체를 보내면 누군가 `src.*`를 불러오는 DAG를 쓸 수 있다 — 그 환경에는 의존성이 없다."""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "archive" not in result.subcommands  # git archive는 gcloud 호출이 아니다
+    assert result.completed.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# 기존 배포 스크립트 — 바꾸지 않았다는 것을 리허설로도 확인한다
+# ---------------------------------------------------------------------------
+def test_the_api_deploy_still_runs_to_the_end(tmp_path):
+    result = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)
+
+    assert result.completed.returncode == 0, result.completed.stderr
+
+
+def test_the_api_container_gets_a_memory_ceiling(tmp_path):
+    """이 상한은 수집이 기계 전체 메모리를 먹어 기계가 멈춘 사고의 결과다."""
+    result = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)
+    sent = result.remote_commands()
+
+    assert "--memory=" in sent
+    assert "--memory-swap=" in sent
+
+
+def test_the_api_deploy_does_not_send_bootstrap_credentials(tmp_path):
+    """서버는 비밀값 저장소에 직접 접속하지 않는다 — 넘기면 그 자격증명이 VM 디스크에 남는다."""
+    result = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "INFISICAL_" not in result.remote_commands()

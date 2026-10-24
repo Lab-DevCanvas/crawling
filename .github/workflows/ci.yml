@@ -144,6 +144,30 @@ jobs:
           python scripts/gen_api_docs.py
           git diff --exit-code docs/api-reference.md
 
+  # 배포 스크립트를 **클라우드에 닿지 않고** 끝까지 돌려 보고, 조립한 호출을 확인한다.
+  # 지금까지 배포 스크립트는 사람이 실제로 돌려 보는 것 말고는 검증 수단이 없었다.
+  # 무엇을 말해 주고 무엇을 말해 주지 않는지는 tests/deploy/test_deploy_rehearsal.py가 소유한다.
+  deploy-rehearsal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 배포 스크립트가 `git rev-parse HEAD`와 `git archive`를 쓴다 — 얕은 복제로도 되지만
+          # 이력이 필요한 단계가 생기면 여기서 막히므로 전체를 받는다.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 의존성 설치
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: 배포 리허설
+        run: python -m pytest tests/deploy/ -v
+
   dag-parsing:
     # DAG가 실제로 올라가는지 확인한다. 파싱 실패는 **배포 뒤에야** 드러나는 종류라, 머지 전에
     # 드러내지 않으면 수집이 멈춘 것을 다음 수집 시각에야 알게 된다.
