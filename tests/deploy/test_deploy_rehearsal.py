@@ -263,3 +263,31 @@ def test_the_api_deploy_does_not_send_bootstrap_credentials(tmp_path):
     result = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)
 
     assert "INFISICAL_" not in result.remote_commands()
+
+
+# ---------------------------------------------------------------------------
+# 대역 자신이 러너에서 실제로 실행될 수 있는가
+# ---------------------------------------------------------------------------
+def test_every_stub_is_executable_in_the_index():
+    """대역은 `PATH`로 찾아 실행되므로 **실행 권한이 저장소에 기록돼 있어야** 한다.
+
+    Windows에서 만든 파일은 실행 비트 없이(`100644`) 등록되고, 사람의 기계에서는 그래도 돌아간다.
+    그러나 Linux 러너에서는 실행되지 않아 **대역이 아니라 진짜 `gcloud`를 찾거나 거기서 끊긴다.**
+    실제로 이 저장소에서 그 상태로 한 번 올라갔고, 이 확인이 그것을 잡는다.
+    """
+    listing = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+        ["git", "-C", str(CRAWLING_ROOT), "ls-files", "-s", "tests/deploy/stub"],
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout
+
+    entries = [line.split(maxsplit=1) for line in listing.splitlines() if line]
+    assert entries, "대역 파일을 하나도 찾지 못했다 — 이 확인이 공회전한다"
+
+    not_executable = [path for mode, path in entries if mode != "100755"]
+    assert not not_executable, (
+        f"실행 권한이 없는 대역: {not_executable} — Linux 러너에서 실행되지 않는다. "
+        "`git update-index --chmod=+x <파일>`로 고친다"
+    )
