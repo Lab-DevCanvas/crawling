@@ -170,6 +170,17 @@ jobs:
         # 초록불만 남고 배포 스크립트는 아무 검증도 받지 않는다.
         run: python -m pytest tests/deploy/ -v --require-bash
 
+  # 배포할 이미지를 **실제로 빌드해서 띄워 보고** 요청이 처리되는지 본다.
+  # 테스트와 정적 검사는 "이미지가 실제로 기동하는가"를 말해 주지 않는다 — 무엇을 보는지는
+  # scripts/smoke_image.sh가 소유한다.
+  image-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 이미지 연기 시험 (운영과 같은 메모리 상한에서 기동 + 저장소 경유 요청)
+        run: bash scripts/smoke_image.sh
+
   dag-parsing:
     # DAG가 실제로 올라가는지 확인한다. 파싱 실패는 **배포 뒤에야** 드러나는 종류라, 머지 전에
     # 드러내지 않으면 수집이 멈춘 것을 다음 수집 시각에야 알게 된다.
