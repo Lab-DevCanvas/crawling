@@ -59,6 +59,7 @@ from scripts.orchestration.notifications import (  # noqa: E402
     crash_alert,
     fail_with_alert,
 )
+from scripts.orchestration.remote import RemoteHost  # noqa: E402
 
 #: 수집이 도는 시각(UTC). 기존 cron과 **같은 시각**으로 둔다 — 바꾸면 이 작업의 결과와 수집량
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
@@ -75,6 +76,8 @@ CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
     env_file=CONFIG.env_file,
+    # 비어 있으면 이 기계에서 돈다 — 기계를 정하면 환경값 셋만 채운다(`dags/_config.py` 참고).
+    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
 )
 
 

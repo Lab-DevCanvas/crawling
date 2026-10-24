@@ -30,6 +30,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from scripts.orchestration.remote import RemoteHost, wherever
+
 #: 컨테이너가 메모리 상한에 걸려 커널에 종료될 때의 종료 코드(128 + SIGKILL).
 #:
 #: 다른 실패와 구별해 남기는 이유: 원인이 다르고 손을 쓸 곳이 다르다. 상한 초과는 상한이나
@@ -60,6 +62,15 @@ class ContainerSpec:
     image: str
     memory_limit: str
     env_file: str
+    #: 이 컨테이너가 떠야 하는 기계.
+    #:
+    #: **비어 있으면 이 기계**다. 기본값을 비워 두는 이유: 지금 쓰는 경로(크론)와 로컬 시험은
+    #: 같은 기계에서 돌고, 그 쪽에 기계 이름을 요구하면 쓰지 않는 값을 채우게 된다.
+    #:
+    #: 이 칸이 있어야 하는 이유: 수집을 어느 기계에서 돌릴지는 **아직 정해지지 않았다**(기계를
+    #: 합칠지 논의 중이다). 값으로 두면 그 결정이 **코드 변경이 아니라 설정 변경**이 된다.
+    #: 색인 쪽은 처음부터 그렇게 되어 있었고, 수집만 이 기계에 매여 있었다.
+    host: RemoteHost = RemoteHost(project="", zone="", name="")
 
 
 @dataclass(frozen=True)
@@ -116,11 +127,13 @@ Runner = Callable[[Sequence[str]], CommandResult]
 def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
     """컨테이너를 띄우는 명령을 만든다.
 
+    기계 이름이 비면 이 기계에서 돌리고, 있으면 그 기계로 보낸다(`wherever` 참고).
+
     `--memory-swap`을 `--memory`와 같게 두는 이유: 스왑을 쓰지 못하게 막는다. 스왑이 켜진
     기계에서는 상한에 걸린 수집이 스왑으로 흘러들어가 디스크를 때리며 기계를 느리게 만드는데,
     그 증상이 과거 사고에서 실제로 나타났다. 상한에 걸리면 **그 컨테이너만 죽는 쪽**이 낫다.
     """
-    return [
+    local = [
         "docker",
         "run",
         "--rm",
@@ -131,6 +144,9 @@ def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
         spec.image,
         *arguments,
     ]
+    # 기계 이름이 비면 이 목록을 그대로 돌리고, 있으면 그 기계로 보낸다. 가르는 곳을 한 군데
+    # 두어 부르는 쪽에 분기가 생기지 않게 한다 — 그리고 원격으로 갈 때는 **울타리**를 지난다.
+    return wherever(spec.host, local)
 
 
 def run_subprocess(command: Sequence[str]) -> CommandResult:

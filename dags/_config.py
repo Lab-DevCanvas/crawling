@@ -60,6 +60,14 @@ class CollectionConfig:
     #: **이후 모든 예정 수집이 큐에서 멈춘다.** 지금 쓰는 cron은 회차가 서로 독립이라 그런 일이
     #: 없었다 — 오케스트레이터로 옮기면서 새로 생기는 위험이다.
     source_timeout: timedelta
+    #: 수집 컨테이너가 떠야 하는 기계. **비어 있으면 오케스트레이터 자신의 기계**다.
+    #:
+    #: 왜 값으로 두는가: 수집을 어느 기계에서 돌릴지는 **아직 정해지지 않았다**(기계를 합칠지
+    #: 논의 중이다). 값으로 두면 그 결정이 **코드 변경이 아니라 설정 변경**이 된다. 색인 쪽은
+    #: 처음부터 그랬고 수집만 이 기계에 매여 있었다 — 그 비대칭이 결정을 코드 작업으로 만들었다.
+    project: str
+    zone: str
+    vm_name: str
 
     @classmethod
     def from_environment(cls) -> CollectionConfig:
@@ -70,6 +78,11 @@ class CollectionConfig:
             env_file=_env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env")),
             max_concurrent_sources=int(_env("COLLECTOR_MAX_CONCURRENT_SOURCES", "1")),
             source_timeout=timedelta(minutes=int(_env("COLLECTOR_SOURCE_TIMEOUT_MINUTES", "30"))),
+            # 기본값을 비워 두는 이유: 지금 수집은 오케스트레이터와 같은 기계에서 돌린다는
+            # 뜻이다. 기계를 정하면 이 셋만 채운다.
+            project=_env("COLLECTOR_GCP_PROJECT", ""),
+            zone=_env("COLLECTOR_GCP_ZONE", ""),
+            vm_name=_env("COLLECTOR_VM_NAME", ""),
         )
 
 

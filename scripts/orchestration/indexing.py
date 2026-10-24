@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from scripts.orchestration.containers import CommandResult, Runner, run_subprocess
+from scripts.orchestration.remote import RemoteHost, build_remote_command
 
 #: 색인 한 회차를 돌리는 진입점. `--once`가 한 회차만 돌고 요약을 출력하게 한다.
 SYNC_ENTRYPOINT: Final = ("python", "scripts/run_search_sync.py", "--once")
@@ -68,15 +69,6 @@ class MalformedSummary(ValueError):
 
 
 @dataclass(frozen=True)
-class RemoteHost:
-    """색인이 돌아야 하는 기계. 이름·구역·프로젝트는 기계에 매인 값이라 배선이 넣어 준다."""
-
-    project: str
-    zone: str
-    name: str
-
-
-@dataclass(frozen=True)
 class ComposeTarget:
     """그 기계에서 색인 컨테이너를 띄우는 데 필요한 것."""
 
@@ -86,25 +78,6 @@ class ComposeTarget:
     env_files: tuple[str, ...]
     service: str
     profile: str
-
-
-def build_remote_command(host: RemoteHost, inner: str) -> list[str]:
-    """원격 기계에서 `inner`를 실행하는 명령.
-
-    자격 증명을 이 저장소가 들고 있지 않다. 접속은 클라우드 제공자의 신원 체계를 거치므로
-    오케스트레이터 기계에 **접속 키 파일을 두지 않는다** — 권한은 그 기계의 신원에 붙고,
-    회수도 그쪽에서 한다. 키 파일을 두는 방식과 달리 회수가 한 곳에서 끝난다.
-    """
-    return [
-        "gcloud",
-        "compute",
-        "ssh",
-        f"--project={host.project}",
-        f"--zone={host.zone}",
-        "--quiet",
-        host.name,
-        f"--command={inner}",
-    ]
 
 
 def build_index_shell(target: ComposeTarget, *, max_new_per_day: int) -> str:

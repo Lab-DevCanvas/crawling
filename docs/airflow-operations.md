@@ -1,4 +1,4 @@
-> 버전: 1.3 · 최종 갱신: 2026-10-24
+> 버전: 1.5 · 최종 갱신: 2026-10-24
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -132,16 +132,81 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 
 ### 값을 바꾸기
 
-기계에 매달린 값은 전부 환경으로 주입한다. 이름과 기본값의 단일 출처는 `dags/_config.py`다.
+기계에 매달린 값은 전부 환경으로 주입한다. **기본값**의 단일 출처는 `dags/_config.py`이고, 아래
+표는 **이름이 빠짐없이** 적힌 자리다 — 둘이 어긋나면
+`tests/unit/test_orchestrator_env_names_documented.py`가 잡는다. 표를 완전하게 두는 이유: 값을
+바꾸려는 사람이 **여기만 보고** 손잡이를 찾을 수 있어야 하고, 적히지 않은 손잡이는 존재해도
+아무도 모른다.
 
-| 바꾸고 싶은 것 | 환경변수 |
+#### 수집
+
+| 환경변수 | 무엇을 바꾸나 |
 |---|---|
-| 수집 이미지·상한·환경파일 | `COLLECTOR_IMAGE`, `COLLECTOR_MEMORY_LIMIT`, `COLLECTOR_ENV_FILE` |
-| 한 번에 돌릴 소스 수 | `COLLECTOR_MAX_CONCURRENT_SOURCES` — **올리기 전에 기계 여유를 재야 한다** |
-| 색인이 돌 기계와 묶음 | `INDEX_VM_NAME`, `INDEX_GCP_ZONE`, `INDEX_REMOTE_DIRECTORY` 등 |
-| 색인 재시도 소유권 | `INDEX_TASK_RETRIES` — 0이 기본. 올릴 때는 저장소 쪽 백오프를 **함께** 줄인다 |
-| 비교할 조합 | `EVALUATION_VARIANTS` |
-| 알림 받을 주소 | `FAILURE_WEBHOOK_URL` — 비면 알림이 꺼진다 |
+| `COLLECTOR_IMAGE` | 수집을 돌릴 이미지 |
+| `COLLECTOR_MEMORY_LIMIT` | 수집 컨테이너 하나의 상한 |
+| `COLLECTOR_ENV_FILE` | 수집 컨테이너가 읽을 환경파일 |
+| `COLLECTOR_MAX_CONCURRENT_SOURCES` | 한 번에 돌릴 소스 수 — **올리기 전에 기계 여유를 재야 한다**(아래 주의) |
+| `COLLECTOR_SOURCE_TIMEOUT_MINUTES` | 소스 하나를 끊는 시간. 없으면 멈춘 컨테이너가 이후 회차를 전부 막는다 |
+| `COLLECTOR_VM_NAME` | **수집이 돌 기계.** 비어 있으면 오케스트레이터 자신의 기계에서 돈다 |
+| `COLLECTOR_GCP_ZONE` | 그 기계의 구역 |
+| `COLLECTOR_GCP_PROJECT` | 그 기계의 프로젝트 |
+
+수집이 돌 기계를 값으로 둔 이유: 어느 기계에서 돌릴지가 **아직 정해지지 않았다**(기계를 합칠지
+논의 중이다). 값으로 두면 그 결정이 코드 변경이 아니라 설정 변경이 된다.
+
+#### 증분 색인
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `INDEX_VM_NAME` | 색인이 돌 기계 |
+| `INDEX_GCP_ZONE` | 그 기계의 구역 |
+| `INDEX_GCP_PROJECT` | 그 기계의 프로젝트 |
+| `INDEX_REMOTE_DIRECTORY` | 그 기계에서 컨테이너 묶음이 있는 경로 |
+| `INDEX_COMPOSE_FILE` | 묶음 정의 파일 |
+| `INDEX_COMPOSE_PROJECT` | 묶음 이름 |
+| `INDEX_COMPOSE_PROFILE` | 띄울 묶음 갈래 |
+| `INDEX_ENV_FILES` | 그 묶음이 읽을 환경파일들 |
+| `INDEX_SERVICE` | 띄울 컨테이너 이름 |
+| `INDEX_MAX_NEW_PER_DAY` | 하루 임베딩 예산 |
+| `INDEX_MAX_PASSES` | 한 회차에 돌릴 최대 횟수. 상한이 없으면 변경이 계속 들어올 때 끝나지 않는다 |
+| `INDEX_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
+| `INDEX_TASK_RETRIES` | 재시도 소유권. 0이 기본 — 올릴 때는 저장소 쪽 백오프를 **함께** 줄인다 |
+
+#### 전수 재색인
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `REINDEX_SERVICE` | 전수 색인을 돌릴 컨테이너 이름 |
+| `REINDEX_COMPOSE_PROFILE` | 그 컨테이너가 속한 묶음 갈래 |
+| `REINDEX_BATCH_LIMIT` | 한 번에 처리할 건수 |
+| `REINDEX_MAX_NEW_CHUNKS` | 전수 색인의 임베딩 상한 — 증분 쪽과 **인자 이름이 다르다**(진입점이 받는 이름이 다르다) |
+| `REINDEX_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
+
+#### 데이터 정제
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `REFINEMENT_IMAGE` | 정제를 돌릴 이미지 |
+| `REFINEMENT_MEMORY_LIMIT` | 상한 |
+| `REFINEMENT_ENV_FILE` | 환경파일 |
+| `REFINEMENT_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
+
+#### 조합 비교
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `EVALUATION_VARIANTS` | 비교할 조합들 |
+| `EVALUATION_IMAGE` | 비교를 돌릴 이미지 |
+| `EVALUATION_MEMORY_LIMIT` | 상한 |
+| `EVALUATION_ENV_FILE` | 환경파일 |
+| `EVALUATION_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
+| `EVALUATION_KEPT_OUTPUT` | 남길 출력 길이 |
+
+#### 알림
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `FAILURE_WEBHOOK_URL` | 알림 받을 주소 — **비면 알림이 꺼진다** |
 
 동시 실행 수를 올리는 일은 주의가 필요하다. 수집 컨테이너는 각자 상한을 갖지만 **동시에 돌면
 그 상한이 더해진다** — 소스가 열셋이면 400MB가 5.2GB가 되고, 이 저장소에는 수집이 기계 메모리를
