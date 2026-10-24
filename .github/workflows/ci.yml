@@ -166,7 +166,9 @@ jobs:
           python -m pip install -r requirements-dev.txt
 
       - name: 배포 리허설
-        run: python -m pytest tests/deploy/ -v
+        # --require-bash: bash를 못 찾으면 **건너뛰지 않고 실패한다.** 조용히 건너뛰면
+        # 초록불만 남고 배포 스크립트는 아무 검증도 받지 않는다.
+        run: python -m pytest tests/deploy/ -v --require-bash
 
   dag-parsing:
     # DAG가 실제로 올라가는지 확인한다. 파싱 실패는 **배포 뒤에야** 드러나는 종류라, 머지 전에

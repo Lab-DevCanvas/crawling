@@ -13,30 +13,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.variant_cli import index_settings_or_exit  # noqa: E402
 from src.core.services.search_fact_validation import validate_search_facts  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
-from src.shared.config.variants import IndexSettings, active_variant  # noqa: E402
-
-
-def _index_settings(requested: str) -> IndexSettings:
-    """이 배치가 쓸 임베딩 모델과 차원 — **선언에서 읽는다.**
-
-    배포 환경변수에서 읽으면 "환경이 말하는 모델"과 "요청 경로가 조회할 때 비교하는 모델"이
-    갈릴 수 있고, 그러면 배치가 만든 벡터를 요청 경로가 거절한다. 두 쪽이 같은 파일을 읽는다.
-    """
-    variant = active_variant(requested)
-    if variant.index is None:
-        raise SystemExit(
-            f"변형 '{variant.name}'은 벡터를 쓰지 않는다 — 색인을 돌릴 변형이 아니다. "
-            f"pipelines/variants.toml을 확인할 것"
-        )
-    return variant.index
 
 
 async def main(input_path: Path, output_path: Path, limit: int) -> None:
     settings = get_settings()
-    index = _index_settings(settings.search_variant)
+    index = index_settings_or_exit(settings.search_variant)
     google = GoogleAI(
         settings.google_ai_studio_api_key,
         settings.ai_query_model,

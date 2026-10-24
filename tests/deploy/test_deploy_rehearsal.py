@@ -20,7 +20,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -28,6 +27,13 @@ from pathlib import Path
 import pytest
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+#: 대역이 사는 곳 — **저장소 뿌리에서 본 상대 경로**로 둔다.
+#:
+#: 파이썬이 준 절대 경로(`C:/...`)를 `PATH`에 넣으면 Windows의 bash는 그것을 탐색하지 않는다
+#: (그 셸의 `PATH`는 `/c/...` 꼴을 쓴다). 그러면 대역이 아니라 **진짜 gcloud가 실행된다** —
+#: 실제로 그렇게 한 번 실제 클라우드를 호출했다. 그래서 경로를 셸이 `$PWD`로 만들게 하고,
+#: 리허설은 항상 저장소 뿌리에서 돈다(`cwd=CRAWLING_ROOT`).
+STUB_RELATIVE = "tests/deploy/stub"
 STUB_DIR = Path(__file__).resolve().parent / "stub"
 
 #: 기존에 돌고 있는 기계들. Airflow 전환은 **이것들을 건드리지 않는다**는 전제 위에 서 있다.
@@ -71,17 +77,23 @@ BASH = _usable_bash()
 #: 이 리허설이 "환경 탓"으로 조용히 건너뛰어지면 배포 스크립트는 다시 아무 검증도 받지 않는다 —
 #: 초록불만 남고 확인은 사라진다. 사람의 기계에는 쓸 수 있는 bash가 없을 수 있어 건너뛰지만,
 #: CI에서 없다면 그것은 고쳐야 할 환경 문제이므로 실패로 드러낸다.
-RUNNING_IN_CI = os.environ.get("CI", "").lower() in {"1", "true"}
 
-if BASH is None and RUNNING_IN_CI:
-    raise RuntimeError(
-        "CI에서 쓸 수 있는 bash를 찾지 못했다 — 배포 리허설이 조용히 건너뛰어지면 "
-        "배포 스크립트가 아무 검증도 받지 않는다"
-    )
 
-pytestmark = pytest.mark.skipif(
-    BASH is None, reason="이 저장소의 경로를 읽을 수 있는 bash가 없다(CI에서는 실패로 다룬다)"
-)
+@pytest.fixture(autouse=True)
+def _refuse_to_skip_when_required(request):
+    """`--require-bash`를 받았으면 **건너뛰지 않는다.**
+
+    환경변수로 CI를 알아내지 않는다 — 이 저장소는 환경변수를 `Settings` 한 곳에서만 읽고, 그것은
+    유예할 규칙이 아니라 규칙의 정의다. 대신 **부르는 쪽이 명시**한다(CI가 그 깃발을 준다).
+    """
+    if BASH is not None:
+        return
+    if request.config.getoption("--require-bash"):
+        raise RuntimeError(
+            "쓸 수 있는 bash를 찾지 못했다 — 배포 리허설이 조용히 건너뛰어지면 "
+            "초록불만 남고 배포 스크립트는 아무 검증도 받지 않는다"
+        )
+    pytest.skip("이 저장소의 경로를 읽을 수 있는 bash가 없다(CI에서는 --require-bash로 실패시킨다)")
 
 
 class Rehearsal:
@@ -127,28 +139,48 @@ def rehearse(
     firewall_exists: bool = False,
     tmp_path: Path,
 ) -> Rehearsal:
-    """배포 스크립트를 대역과 함께 끝까지 돌린다."""
+    """배포 스크립트를 대역과 함께 끝까지 돌린다.
+
+    **환경을 셸에서 조립하는 이유**: 이 저장소는 환경변수를 `Settings` 한 곳에서만 읽는다. 그것은
+    유예할 규칙이 아니라 규칙의 정의다. 그래서 파이썬이 프로세스 환경을 읽지 않고, 대역을 찾을
+    경로와 대역의 손잡이를 **셸이 자기 `$PATH`에 얹게** 한다 — 덧붙이는 쪽이 셸이므로 `$PATH`를
+    파이썬으로 가져올 일이 없다.
+    """
     log = tmp_path / "gcloud-calls.log"
     log.write_text("", encoding="utf-8")
 
-    environment = dict(os.environ)
-    environment["PATH"] = f"{STUB_DIR}{os.pathsep}{environment['PATH']}"
-    environment["GCLOUD_STUB_LOG"] = str(log)
-    environment["GCLOUD_STUB_INSTANCE_EXISTS"] = "1" if instance_exists else "0"
-    environment["GCLOUD_STUB_FIREWALL_EXISTS"] = "1" if firewall_exists else "0"
-    # 실제 값이 필요한 자리는 가짜로 채운다 — 값이 흘러가는지는 다른 확인이 본다.
-    environment["MONGODB_URI"] = "mongodb://rehearsal-only/db"
+    knobs = {
+        "GCLOUD_STUB_LOG": log.as_posix(),
+        "GCLOUD_STUB_INSTANCE_EXISTS": "1" if instance_exists else "0",
+        "GCLOUD_STUB_FIREWALL_EXISTS": "1" if firewall_exists else "0",
+        # 실제 값이 필요한 자리는 가짜로 채운다 — 값이 흘러가는지는 다른 확인이 본다.
+        "MONGODB_URI": "mongodb://rehearsal-only/db",
+    }
+    # `env`로 넘긴다. `VAR=x exec cmd` 꼴은 **자식으로 내보내지지 않아** 대역이 PATH에 얹히지
+    # 않고 **진짜 gcloud가 실행된다** — 실제로 그렇게 한 번 실제 클라우드를 호출했다.
+    assignments = " ".join(f'"{name}={value}"' for name, value in knobs.items())
+    quoted_arguments = " ".join(f'"{argument}"' for argument in arguments)
+    script_path = (CRAWLING_ROOT / "scripts" / script).as_posix()
+    shell_command = (
+        f'env "PATH=$PWD/{STUB_RELATIVE}:$PATH" {assignments} '
+        f'bash "{script_path}" {quoted_arguments}'
+    )
 
     completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
-        [str(BASH), str(CRAWLING_ROOT / "scripts" / script), *arguments],
+        [str(BASH), "-c", shell_command],
         capture_output=True,
         cwd=CRAWLING_ROOT,
         encoding="utf-8",
         errors="replace",
-        env=environment,
         timeout=300,
     )
-    return Rehearsal(completed, log.read_text(encoding="utf-8"))
+    rehearsal = Rehearsal(completed, log.read_text(encoding="utf-8"))
+    # **대역이 실제로 쓰였는가.** 쓰이지 않았다면 그 회차는 진짜 클라우드에 말을 건 것이고,
+    # 그 결과로 통과하든 실패하든 아무 의미가 없다. 조용히 넘어가면 안 되는 자리다.
+    assert rehearsal.calls, (
+        "대역 gcloud가 한 번도 불리지 않았다 — PATH에 얹히지 않아 진짜 gcloud가 실행됐을 수 있다"
+    )
+    return rehearsal
 
 
 # ---------------------------------------------------------------------------

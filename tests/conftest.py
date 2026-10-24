@@ -57,3 +57,20 @@ def client(fake_db, monkeypatch):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+def pytest_addoption(parser):
+    """`--require-bash` — 배포 리허설을 **건너뛰지 못하게** 한다.
+
+    왜 깃발인가: 그 리허설은 쓸 수 있는 bash가 없으면 건너뛴다(사람의 Windows 기계에는 없을 수
+    있다). 그런데 자동 검증 환경에서 조용히 건너뛰어지면 **초록불만 남고 배포 스크립트는 아무
+    검증도 받지 않는다.** 그래서 CI는 이 깃발을 주고, 없으면 실패로 드러낸다.
+
+    환경변수로 판정하지 않는 이유: 이 저장소는 환경변수를 `Settings` 한 곳에서만 읽는다. 그것은
+    유예할 규칙이 아니라 규칙의 정의이므로, 대신 **부르는 쪽이 명시**하게 한다.
+    """
+    parser.addoption(
+        "--require-bash",
+        action="store_true",
+        default=False,
+        help="배포 리허설이 bash를 못 찾으면 건너뛰지 않고 실패한다 (CI에서 쓴다)",
+    )
