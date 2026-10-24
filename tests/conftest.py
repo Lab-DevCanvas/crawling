@@ -58,6 +58,7 @@ def client(fake_db, monkeypatch):
         yield test_client
     app.dependency_overrides.clear()
 
+
 def pytest_addoption(parser):
     """`--require-bash` — 배포 리허설을 **건너뛰지 못하게** 한다.
 
