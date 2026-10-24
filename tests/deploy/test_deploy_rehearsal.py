@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,21 @@ class Rehearsal:
         return "\n".join(sent)
 
 
+def _require_stub(name: str) -> Path:
+    """대역이 실제로 있고 실행될 수 있는지 **돌리기 전에** 확인한다.
+
+    왜 이것이 필요한가: `PATH`를 좁혀도 **진짜 명령이 사라지지는 않는다.** 자동 검증 러너에는
+    `gcloud`가 `/usr/bin`에 있고, 그 폴더는 `git`·`tar` 때문에 반드시 둬야 한다. 그래서 "진짜가
+    없다"에 기댈 수 없다.
+
+    대신 대역이 없으면 **아무 하위 프로세스도 돌리기 전에** 거절한다. 그러면 대역이 사라진 채로
+    바깥에 말을 거는 회차가 생기지 않는다 — 실제로 그렇게 두 번 실제 클라우드를 호출했다.
+    """
+    stub = STUB_DIR / name
+    assert stub.is_file(), f"대역 `{name}`이 없다: {stub} — 이대로 돌리면 진짜 `{name}`이 실행된다"
+    return stub
+
+
 def rehearse(
     script: str,
     *arguments: str,
@@ -145,11 +161,16 @@ def rehearse(
     **환경을 셸에서 조립하는 이유**: 이 저장소는 환경변수를 `Settings` 한 곳에서만 읽는다. 그것은
     유예할 규칙이 아니라 규칙의 정의다. 그래서 파이썬이 프로세스 환경을 읽지 않는다.
 
-    **`PATH`를 물려받지 않고 좁히는 이유**: 물려받은 `PATH`에 대역을 앞에 붙이면, 대역을 찾지
-    못했을 때 **그 뒤에 있는 진짜 `gcloud`가 실행된다** — 실제로 그렇게 두 번 실제 클라우드를
-    호출했다. 대역 폴더와 POSIX 기본 경로만 두면 못 찾는 경우는 "그런 명령이 없다"로 끝나고,
-    조용히 진짜에 말을 걸 길이 없다.
+    **`PATH`를 물려받지 않고 좁히는 이유**: 물려받은 `PATH`에는 사람이 깔아 둔 것이 전부 들어
+    있어, 대역을 찾지 못한 회차가 **그 뒤에 있는 진짜 `gcloud`를 실행한다** — 실제로 그렇게 두 번
+    실제 클라우드를 호출했다. 좁히면 그 길이 크게 줄어든다.
+
+    다만 **좁히는 것만으로는 진짜가 사라지지 않는다.** 자동 검증 러너에는 `gcloud`가
+    `/usr/bin`에 있고, 그 폴더는 `git`·`tar` 같은 도구 때문에 반드시 둬야 한다. 그러니 "진짜가
+    없다"에 기대지 않고, **대역이 실제로 있는지를 돌리기 전에 확인한다** — 없으면 그 자리에서
+    거절하므로, 대역이 사라진 채로 바깥에 말을 거는 회차가 생기지 않는다.
     """
+    _require_stub("gcloud")
     log = tmp_path / "gcloud-calls.log"
     log.write_text("", encoding="utf-8")
 
@@ -329,17 +350,27 @@ def test_every_stub_is_executable_in_the_index():
     )
 
 
-def test_the_real_gcloud_cannot_be_reached(tmp_path):
-    """리허설의 `PATH`에서 **진짜 `gcloud`가 보이지 않아야** 한다.
+def test_a_missing_stub_is_refused_before_anything_runs(tmp_path, monkeypatch):
+    """대역이 사라졌으면 **하위 프로세스를 돌리기 전에** 거절해야 한다.
 
-    물려받은 `PATH`에 대역을 앞에 붙이는 방식이었을 때, 대역을 찾지 못한 회차가 그 뒤에 있는
-    진짜 `gcloud`를 실행했다 — 두 번 실제 클라우드를 호출했다(읽기였고 권한 거부로 끝났다).
-    뒤에 진짜가 없으면 못 찾는 경우는 "그런 명령이 없다"로 끝나고, 조용히 진짜에 말을 걸 길이
-    없다. 그 성질을 여기서 고정한다.
+    `PATH`를 좁히는 것만으로는 진짜가 사라지지 않는다 — 자동 검증 러너에는 `gcloud`가
+    `/usr/bin`에 있고, 그 폴더는 `git`·`tar` 때문에 반드시 둬야 한다. 그래서 "진짜가 없다"가
+    아니라 "대역이 있다"를 보장한다. 그 보장이 꺼지면 대역을 놓친 회차가 실제 클라우드를
+    호출한다 — 실제로 두 번 그랬다.
     """
-    log = tmp_path / "unused.log"
+    # 모듈 객체로 바꾼다 — `tests/deploy/`는 패키지가 아니라 경로 문자열로는 잡히지 않고,
+    # 그러면 **바꾸지 못한 채 통과한다**(실제로 그래서 이 확인이 거짓 초록이었다).
+    monkeypatch.setattr(sys.modules[__name__], "STUB_DIR", tmp_path / "없는-대역-폴더")
+
+    with pytest.raises(AssertionError, match="대역 `gcloud`이 없다"):
+        rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)
+
+
+def test_the_stub_shadows_whatever_the_machine_has(tmp_path):
+    """대역이 `PATH`의 **맨 앞**에 있어야 한다 — 뒤에 있으면 기계에 깔린 진짜가 먼저 잡힌다."""
+    log = tmp_path / "which.log"
     log.write_text("", encoding="utf-8")
-    narrowed = f"/nonexistent-stub:{tool_directory('git')}:/usr/bin:/bin"
+    narrowed = f"{bash_path(STUB_DIR)}:{tool_directory('git')}:/usr/bin:/bin"
 
     completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
         [str(BASH), "-c", f'env "PATH={narrowed}" bash -c "command -v gcloud"'],
@@ -349,9 +380,9 @@ def test_the_real_gcloud_cannot_be_reached(tmp_path):
         timeout=120,
     )
 
-    assert completed.returncode != 0, (
-        f"좁힌 PATH에서도 진짜 gcloud가 보인다: {completed.stdout.strip()} — "
-        "대역을 놓친 회차가 실제 클라우드를 호출할 수 있다"
+    assert completed.returncode == 0
+    assert completed.stdout.strip().endswith("tests/deploy/stub/gcloud"), (
+        f"먼저 잡히는 gcloud가 대역이 아니다: {completed.stdout.strip()}"
     )
 
 
