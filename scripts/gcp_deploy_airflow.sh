@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# scripts/gcp_deploy_airflow.sh — Airflow 전용 GCP 인스턴스를 만들고 오케스트레이터를 올린다.
+#
+# 역할/범위: 기계 구성 결정(docs/orchestration-options.md 9.5 "안 D")을 그대로 자동화한다 —
+# **전용 인스턴스 하나**를 만들고, 거기에 `dags/`·`scripts/`·`pipelines/`를 올리고, 오케스트레이터
+# 컨테이너를 띄운다. 기존 두 기계(조회·수집, 색인)는 **건드리지 않는다.**
+#
+# 이 스크립트가 하지 않는 것:
+#   - 기존 기계의 설정 변경. 수집 cron도 상시 색인 워커도 그대로 둔다.
+#   - DAG 켜기. 모든 DAG는 멈춘 상태로 등록되고, 켜는 일은 사람이 화면이나 명령으로 한다
+#     (왜 코드가 아닌지는 docs/airflow-operations.md "전환"이 소유한다).
+#
+# 전제조건(사람이 먼저):
+#   1. `gcloud auth login` + `gcloud config set project <PROJECT_ID>`
+#   2. 이 기계가 두 기계에 명령을 보낼 수 있어야 한다 — 그 권한 부여는 아래 [6/7]이 안내만 한다.
+#      자동으로 주지 않는 이유: 권한을 코드가 조용히 넓히면 누가 언제 넓혔는지 남지 않는다.
+#
+# 사용법:
+#   ./scripts/gcp_deploy_airflow.sh <PROJECT_ID>
+#
+# 환경으로 조정: ZONE, AIRFLOW_VM_NAME, AIRFLOW_MACHINE_TYPE, AIRFLOW_UI_PORT,
+#               AIRFLOW_MEMORY_LIMIT, AIRFLOW_IMAGE
+
+set -euo pipefail
+
+PROJECT_ID="${1:?사용법: ./scripts/gcp_deploy_airflow.sh <PROJECT_ID>}"
+ZONE="${ZONE:-us-central1-a}"
+VM_NAME="${AIRFLOW_VM_NAME:-taco-airflow-vm}"
+
+# **왜 e2-small인가**: 오케스트레이터는 스케줄과 관측만 하고 실제 일은 다른 기계의 컨테이너가
+# 한다. 그래도 e2-micro(1GB)로는 모자란다 — 조사에서 확인한 권고 하한이 그보다 위다. 작업을
+# 이 기계에서 돌리지 않으므로 그 이상은 필요하지 않다.
+MACHINE_TYPE="${AIRFLOW_MACHINE_TYPE:-e2-small}"
+
+FIREWALL_RULE_NAME="taco-allow-airflow-ui"
+NETWORK_TAG="taco-airflow"
+UI_PORT="${AIRFLOW_UI_PORT:-8080}"
+CONTAINER_NAME="taco-airflow"
+
+# 컨테이너 메모리 상한. 상한이 없으면 오케스트레이터가 기계 전체 메모리를 먹을 수 있고, 이
+# 저장소에는 그렇게 기계가 통째로 응답 불능이 된 기록이 있다(cron/README.md).
+MEMORY_LIMIT="${AIRFLOW_MEMORY_LIMIT:-1200m}"
+
+# 오케스트레이터 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 —
+# 범위로 열어 두면 로컬과 원격이 다른 것을 설치해 한쪽에서만 재현되는 실패가 생긴다.
+AIRFLOW_IMAGE="${AIRFLOW_IMAGE:-apache/airflow:3.3.2}"
+
+REMOTE_DIR="/opt/taco-airflow"
+REVISION="$(git rev-parse HEAD)"
+
+echo "[1/7] gcloud 프로젝트 설정 확인"
+gcloud config set project "$PROJECT_ID"
+
+echo "[2/7] Compute Engine API 활성화"
+gcloud services enable compute.googleapis.com
+
+echo "[3/7] 방화벽 규칙 생성 (화면 포트, 없으면 생성)"
+# 화면을 공개로 두는 것은 **수용한 위험**이다 — 내부용이고 실사용자가 없다는 판단이며, 조이려면
+# `--source-ranges`를 지정 주소로 좁힌다(한 줄이고 언제든 가능하다).
+# 근거와 그때 무엇을 감수하는지는 docs/airflow-orchestration-plan.md 11절이 소유한다.
+if ! gcloud compute firewall-rules describe "$FIREWALL_RULE_NAME" >/dev/null 2>&1; then
+  gcloud compute firewall-rules create "$FIREWALL_RULE_NAME" \
+    --allow="tcp:$UI_PORT" --direction=INGRESS --target-tags="$NETWORK_TAG"
+else
+  echo "  이미 존재 — 건너뜀"
+fi
+
+echo "[4/7] Airflow 전용 VM 생성 (없으면 생성, Docker는 startup-script로 자동 설치)"
+if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1; then
+  gcloud compute instances create "$VM_NAME" \
+    --zone="$ZONE" \
+    --machine-type="$MACHINE_TYPE" \
+    --image-family=debian-12 --image-project=debian-cloud \
+    --tags="$NETWORK_TAG" \
+    --scopes=https://www.googleapis.com/auth/cloud-platform \
+    --metadata=startup-script='#!/bin/bash
+      if ! command -v docker >/dev/null 2>&1; then
+        apt-get update && apt-get install -y docker.io
+        systemctl enable --now docker
+      fi'
+  echo "  VM 부팅 및 Docker 설치 대기 중(약 60초)..."
+  sleep 60
+else
+  echo "  이미 존재 — 건너뜀"
+fi
+
+echo "[5/7] 오케스트레이터가 읽는 것만 전송 (dags/ · scripts/ · pipelines/ · 의존성 고정)"
+# **전체 저장소를 보내지 않는다.** 오케스트레이터 환경에는 이 저장소의 의존성이 없고
+# (requirements-airflow.txt 참고) DAG는 `src.*`를 불러오지 않는다. 보내지 않는 것이 그 제약을
+# 기계 수준에서 한 번 더 지킨다 — 보내 두면 누군가 그것을 불러오는 코드를 쓸 수 있다.
+TARBALL="$(mktemp /tmp/taco-airflow-release.XXXXXX.tar.gz)"
+trap 'rm -f "$TARBALL"' EXIT
+git archive --format=tar.gz --output="$TARBALL" "$REVISION" \
+  dags scripts pipelines requirements-airflow.txt
+
+gcloud compute scp --quiet "$TARBALL" "$VM_NAME:/tmp/taco-airflow-$REVISION.tar.gz" --zone="$ZONE"
+
+echo "[6/7] 오케스트레이터 컨테이너 기동"
+gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIRFLOW_DEPLOY'
+  set -eu
+  sudo mkdir -p '$REMOTE_DIR/releases/$REVISION'
+  sudo tar -xzf '/tmp/taco-airflow-$REVISION.tar.gz' -C '$REMOTE_DIR/releases/$REVISION'
+  rm -f '/tmp/taco-airflow-$REVISION.tar.gz'
+  cd '$REMOTE_DIR'
+  sudo ln -sfn 'releases/$REVISION' current
+
+  # 오케스트레이터가 쓰는 상태(메타데이터·로그)를 릴리스 밖에 둔다 — 릴리스 폴더에 두면
+  # 다음 배포에서 **DAG의 멈춤 상태와 이력이 함께 사라진다.**
+  sudo mkdir -p '$REMOTE_DIR/state'
+
+  sudo docker rm -f '$CONTAINER_NAME' >/dev/null 2>&1 || true
+  sudo docker run -d --name '$CONTAINER_NAME' \
+    --restart unless-stopped \
+    --memory='$MEMORY_LIMIT' --memory-swap='$MEMORY_LIMIT' \
+    -p '$UI_PORT:8080' \
+    -v '$REMOTE_DIR/current:/repo:ro' \
+    -v '$REMOTE_DIR/state:/opt/airflow' \
+    -e AIRFLOW__CORE__DAGS_FOLDER=/repo/dags \
+    -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
+    -e PYTHONPATH=/repo \
+    -e COLLECTOR_ENV_FILE='$REMOTE_DIR/current/.env.collector' \
+    '$AIRFLOW_IMAGE' \
+    bash -lc 'airflow db migrate && airflow standalone'
+
+  printf '%s\n' '$REVISION' | sudo tee '$REMOTE_DIR/deployed-revision' >/dev/null
+  sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
+AIRFLOW_DEPLOY
+"
+
+echo "[7/7] 남은 일 — 사람이 해야 하는 것"
+EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
+  --format='get(networkInterfaces[0].accessConfigs[0].natIP)')
+SERVICE_ACCOUNT=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
+  --format='get(serviceAccounts[0].email)')
+
+cat <<NEXT
+  화면: http://$EXTERNAL_IP:$UI_PORT
+  이 기계의 신원: $SERVICE_ACCOUNT
+
+  1) **이 기계가 두 기계에 명령을 보낼 권한**을 준다. 자동으로 주지 않는 이유: 권한을 코드가
+     조용히 넓히면 누가 언제 넓혔는지 남지 않는다.
+       gcloud projects add-iam-policy-binding $PROJECT_ID \\
+         --member="serviceAccount:$SERVICE_ACCOUNT" --role="roles/compute.osLogin"
+       gcloud projects add-iam-policy-binding $PROJECT_ID \\
+         --member="serviceAccount:$SERVICE_ACCOUNT" --role="roles/compute.viewer"
+
+  2) 수집 컨테이너가 읽을 환경파일을 이 기계에 둔다(권한 600):
+       $REMOTE_DIR/current/.env.collector
+     전송하지 않는 이유: 비밀값은 저장소를 거치지 않는다(docs/secrets-and-config.md).
+
+  3) **DAG는 멈춘 상태다.** 켜는 일은 사람이 한다 — 코드의 값을 내려도 이미 등록된 DAG는
+     멈춘 채로 남는다. 순서는 docs/airflow-operations.md "전환"을 그대로 따른다.
+       sudo docker exec $CONTAINER_NAME airflow dags unpause collect_sources
+NEXT
