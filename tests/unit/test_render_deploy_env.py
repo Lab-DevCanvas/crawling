@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.conftest import posix_shell_runs
+from tests.unit.conftest import posix_bash, posix_shell_runs
 
 
 @pytest.mark.skipif(
@@ -19,7 +19,7 @@ def test_explicit_optional_flags_survive_without_enabling_unspecified_defaults(t
     )
     script = Path(__file__).resolve().parents[2] / "scripts/render_deploy_env.sh"
     result = subprocess.run(
-        ["bash", str(script), str(template)],
+        [posix_bash(), str(script), str(template)],
         env={
             "PATH": "/usr/bin:/bin",
             "AI_INDEX_EVENTS_ENABLED": "true",

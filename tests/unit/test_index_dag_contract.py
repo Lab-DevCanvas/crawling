@@ -487,3 +487,47 @@ def test_the_collection_verdict_judges_the_history_write_separately():
     called = _calls_in(COLLECTION_DAG, "verify")
 
     assert "record_failure_reason" in called
+
+
+def test_the_dag_tells_a_person_when_a_job_is_abandoned():
+    """포기한 작업은 기다려도 더 돌려도 저절로 색인되지 않는다 — **사람에게 가야 한다.**
+
+    그 상태를 읽는 곳이 하나도 없어서, 포기된 공고는 영구히 미색인으로 남고 회차는 초록으로
+    끝났다. 로그만 남기면 아무도 보지 않으므로 알림까지 보내는지 본다.
+    """
+    source = DAG_FILE.read_text(encoding="utf-8")
+
+    assert "abandonment_reason" in source, "DAG가 포기를 판정하지 않는다"
+    assert "notify(" in source, "DAG가 포기를 알리지 않는다 — 로그만 남으면 아무도 보지 않는다"
+
+
+def test_abandonment_does_not_turn_the_round_red():
+    """포기한 수는 저절로 줄지 않는다.
+
+    실패로 바꾸면 그 뒤의 **모든 회차가 영구히 빨간불**이 되고, 그러면 그 빨간불은 새로 생긴
+    문제를 더 이상 알려주지 못한다. 그래서 알리기만 하고 실패시키지 않는지 구문으로 본다.
+    """
+    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"), filename=str(DAG_FILE))
+
+    failing_calls = {
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert "notify" in failing_calls
+
+    # 포기를 다루는 가지 안에서 실패로 올리는 호출이 일어나면 안 된다.
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        condition = ast.dump(node.test)
+        if "abandoned" not in condition:
+            continue
+        inside = {
+            inner.func.id
+            for inner in ast.walk(node)
+            if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name)
+        }
+        assert "fail_with_alert" not in inside, (
+            "포기를 실패로 올린다 — 그 뒤 모든 회차가 영구히 빨간불이 된다"
+        )

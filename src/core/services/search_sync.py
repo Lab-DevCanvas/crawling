@@ -25,6 +25,10 @@ async def sync_once(
         "embedded": 0,
         "reused": 0,
         "deferred": 0,
+        # `abandoned`가 필요한 이유: 몇 번 실패한 작업은 더 집어 들지 않는데, 그 상태를
+        # **읽는 곳이 하나도 없었다.** 그래서 그 공고는 영구히 미색인으로 남고 회차는
+        # 초록으로 끝났다. 이번 회차에 포기된 수를 올려 부르는 쪽이 알 수 있게 한다.
+        "abandoned": 0,
     }
     jobs = store.pending(limit)
     if not jobs:
@@ -67,6 +71,9 @@ async def sync_once(
             reason = type(exc).__name__
             if isinstance(exc, AIProviderError) and exc.status_code is not None:
                 reason += f":{exc.status_code}"
-            store.fail(job, reason, stage)
+            if store.fail(job, reason, stage):
+                # 포기한 작업은 다시 집어 들지 않는다 — 여기서 세지 않으면 그 공고는 영구히
+                # 미색인으로 남고 회차는 초록으로 끝난다.
+                summary["abandoned"] += 1
             summary["failed"] += 1
     return summary

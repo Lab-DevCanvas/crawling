@@ -43,6 +43,7 @@ from dags._config import IndexConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
+    abandonment_reason,
     drain_index,
     index_failure_reason,
     pending_reason,
@@ -51,6 +52,7 @@ from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
     crash_alert,
     fail_with_alert,
+    notify,
 )
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
@@ -122,6 +124,12 @@ def index_changes() -> None:
         pending = pending_reason(record)
         if pending:
             logger.warning(pending)
+        # 포기한 작업은 기다려도 더 돌려도 저절로 색인되지 않는다 — 로그만 남기면 아무도
+        # 보지 않으므로 알림까지 보낸다. 빨간불로는 바꾸지 않는다(이유는 그 함수에 있다).
+        abandoned = abandonment_reason(record)
+        if abandoned:
+            logger.error(abandoned)
+            notify(ALERT, "색인 포기 발생", [abandoned])
         # 순서는 `fail_with_alert`가 지킨다.
         fail_with_alert(ALERT, "색인 회차 실패", index_failure_reason(record), logger)
 

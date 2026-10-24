@@ -310,16 +310,24 @@ class SearchIndexRepository:
                 (self.generation, job["detail_id"], job["revision"]),
             )
 
-    def fail(self, job: dict, reason: str, stage: str) -> None:
+    #: 이 횟수에 이르면 더 집어 들지 않는다(`state='dead'`).
+    #:
+    #: 조건을 두 곳에 적지 않는다 — SQL의 `attempts>=4`와 파이썬의 판정이 갈리면 **포기한 것을
+    #: 포기하지 않았다고 보고한다.** 아래 한 곳에서 계산해 쓴다.
+    GIVE_UP_AFTER = 4
+
+    def fail(self, job: dict, reason: str, stage: str) -> bool:
+        """실패를 기록하고, **이 실패로 그 작업을 포기했는지** 돌려준다."""
         with self._connect() as c:
-            c.execute(
+            row = c.execute(
                 """WITH failed AS (UPDATE rag_sync_jobs SET attempts=attempts+1,
                 state=CASE WHEN attempts>=4 THEN 'dead' ELSE 'pending' END,
                 available_at=now()+make_interval(secs=>LEAST(3600,60*power(2,attempts)::integer)),
                 error=%s WHERE generation=%s AND detail_id=%s AND revision=%s
                 RETURNING generation,detail_id,revision,attempts)
                 INSERT INTO rag_sync_failures(generation,detail_id,revision,attempt,stage,error_type)
-                SELECT generation,detail_id,revision,attempts,%s,%s FROM failed""",
+                SELECT generation,detail_id,revision,attempts,%s,%s FROM failed
+                RETURNING attempt""",
                 (
                     reason[:100],
                     self.generation,
@@ -328,7 +336,10 @@ class SearchIndexRepository:
                     stage,
                     reason[:100],
                 ),
-            )
+            ).fetchone()
+            # `attempts`는 이미 올라간 값이다 — SQL이 옛 값으로 `>= GIVE_UP_AFTER`를 보므로
+            # 포기한 경우의 새 값은 그보다 하나 크다.
+            return bool(row) and row[0] > self.GIVE_UP_AFTER
 
     def defer(self, job: dict) -> None:
         with self._connect() as c:

@@ -9,6 +9,8 @@ pytest 공통 fixture.
 트랜잭션 등)까지 검증해야 하는 테스트가 생기면 그때 별도 마커(예: @pytest.mark.real_db)로 분리한다.
 """
 
+import socket
+
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +18,63 @@ from fastapi.testclient import TestClient
 from src.api.main import app
 from src.infra import db as db_module
 from src.shared.config import get_settings
+
+#: 이 기계 안에서 끝나는 주소. 막지 않는다.
+#:
+#: `asyncio`는 Windows에서 **loopback 소켓쌍으로 이벤트 루프를 깨운다** — 이것까지 막으면 비동기
+#: 테스트가 통째로 깨진다(실제로 수백 건이 깨졌다). 막아야 하는 것은 저장소 바깥으로 나가는
+#: 호출이다.
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "0.0.0.0", ""})  # noqa: S104
+
+
+def _stays_in_the_machine(address: object) -> bool:
+    """그 주소가 이 기계 안에서 끝나는가."""
+    if not isinstance(address, tuple) or not address:
+        # 유닉스 소켓 등 — 바깥으로 나가지 않는다.
+        return True
+    host = address[0]
+    return not isinstance(host, str) or host in _LOCAL_HOSTS
+
+
+def _blocking(original):
+    """바깥으로 나가는 호출만 거절하고, 나머지는 원래대로 흘려보낸다."""
+
+    def guarded(*arguments, **keywords):
+        # `socket.connect(addr)`는 첫 인자가 소켓, `create_connection(addr)`는 주소다.
+        address = next((value for value in arguments if not isinstance(value, socket.socket)), None)
+        if _stays_in_the_machine(address):
+            return original(*arguments, **keywords)
+        raise RuntimeError(
+            f"테스트가 실제 네트워크로 나가려 했다({address!r}) — 바깥 호출은 대역으로 바꾼다"
+            "(docs/testing.md). 정말 나가야 하면 `@pytest.mark.allow_network`를 붙인다."
+        )
+
+    return guarded
+
+
+@pytest.fixture(autouse=True)
+def no_outbound_network(monkeypatch, request):
+    """테스트가 **저장소 바깥으로 말을 걸지 못하게** 막는다.
+
+    `docs/testing.md`는 `tests/unit/`에 "네트워크·실제 DB 모두 없음"을 적어 두었다. 그런데 그것을
+    **강제하는 것이 없었다** — 그래서 이 저장소의 배포 리허설이 실제 클라우드 API를 두 번
+    호출했다. 규칙이 글로만 있으면 지켜지는지는 사람이 매번 확인해야 한다.
+
+    막는 것은 **이 프로세스가 바깥으로 거는 연결**이다. 이 기계 안에서 끝나는 것은 통과시킨다
+    (이유는 `_LOCAL_HOSTS`에 있다). 자식 프로세스는 자기 소켓을 쓰므로 여기서 막히지 않는다 —
+    그쪽은 `PATH`를 좁혀 진짜 명령 자체가 보이지 않게 막는다(`tests/deploy/`).
+
+    열어야 할 때는 `@pytest.mark.allow_network`를 붙인다. 유예가 아니라 **그 테스트가 바깥에
+    말을 건다는 선언**이고, 붙은 자리는 검색으로 전부 드러난다.
+    """
+    if request.node.get_closest_marker("allow_network"):
+        yield
+        return
+
+    monkeypatch.setattr(socket.socket, "connect", _blocking(socket.socket.connect))
+    monkeypatch.setattr(socket.socket, "connect_ex", _blocking(socket.socket.connect_ex))
+    monkeypatch.setattr(socket, "create_connection", _blocking(socket.create_connection))
+    yield
 
 
 @pytest.fixture(autouse=True)

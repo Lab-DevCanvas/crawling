@@ -66,6 +66,7 @@ testpaths = ["tests"]
 addopts = "-q --strict-markers"
 markers = [
     "real_db: 실제 MongoDB가 필요한 테스트(기본 테스트는 mongomock을 쓴다 — tests/conftest.py 참고)",
+    "allow_network: 실제 네트워크로 나가는 것을 허용한다 — 기본은 막혀 있다(tests/conftest.py 참고)",
 ]
 
 # ---------------------------------------------------------------------------

@@ -362,6 +362,27 @@ def reindex_failure_reason(record: dict[str, object]) -> str:
     return ""
 
 
+def abandonment_reason(record: dict[str, object]) -> str:
+    """사람이 손대야 하는 것. **회차를 실패로 바꾸지는 않는다.**
+
+    포기한 작업은 다시 집어 들지 않는다 — 기다려도, 더 돌려도 저절로 색인되지 않는다. 그래서
+    `pending_reason`과 성격이 다르다: 저쪽은 "다음 회차가 이어서 한다"이고, 이쪽은 **"아무도
+    하지 않는다"**다. 그 상태를 읽는 곳이 하나도 없어서, 포기된 공고는 영구히 미색인으로 남고
+    회차는 초록으로 끝났다.
+
+    **실패로 올리지 않는 이유**: 포기한 작업 수는 저절로 줄지 않는다. 실패로 바꾸면 그 뒤의
+    모든 회차가 영구히 빨간불이 되고, 그러면 그 빨간불은 **새로 생긴 문제를 더 이상 알려주지
+    못한다.**
+    """
+    abandoned = record.get("abandoned")
+    if isinstance(abandoned, int) and abandoned:
+        return (
+            f"{abandoned}건을 포기했다 — 다시 시도하지 않으므로 그 공고는 색인되지 않는다. "
+            f"실패 기록(rag_sync_failures)에서 사유를 보고 사람이 손대야 한다"
+        )
+    return ""
+
+
 def pending_reason(record: dict[str, object]) -> str:
     """경고로 남길 이유. 실패는 아니지만 사람이 알아야 하는 것.
 

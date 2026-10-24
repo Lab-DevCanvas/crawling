@@ -26,14 +26,15 @@ from pathlib import Path
 
 import pytest
 
+from tests.shell import bash_path, tool_directory
+
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
-#: 대역이 사는 곳 — **저장소 뿌리에서 본 상대 경로**로 둔다.
+#: 대역이 사는 곳.
 #:
-#: 파이썬이 준 절대 경로(`C:/...`)를 `PATH`에 넣으면 Windows의 bash는 그것을 탐색하지 않는다
-#: (그 셸의 `PATH`는 `/c/...` 꼴을 쓴다). 그러면 대역이 아니라 **진짜 gcloud가 실행된다** —
-#: 실제로 그렇게 한 번 실제 클라우드를 호출했다. 그래서 경로를 셸이 `$PWD`로 만들게 하고,
-#: 리허설은 항상 저장소 뿌리에서 돈다(`cwd=CRAWLING_ROOT`).
-STUB_RELATIVE = "tests/deploy/stub"
+#: `PATH`에 넣을 때 `bash_path()`로 바꾼다 — 파이썬이 준 `C:/...` 꼴은 **파이썬이 직접 띄운
+#: bash에서 탐색되지 않는다**(bash 부모에서 띄우면 탐색된다). 그 차이 때문에 명령줄에서는
+#: 되는데 시험에서는 안 되고, 그러면 대역이 아니라 **진짜 gcloud가 실행된다** — 실제로 그렇게
+#: 두 번 실제 클라우드를 호출했다.
 STUB_DIR = Path(__file__).resolve().parent / "stub"
 
 #: 기존에 돌고 있는 기계들. Airflow 전환은 **이것들을 건드리지 않는다**는 전제 위에 서 있다.
@@ -142,9 +143,12 @@ def rehearse(
     """배포 스크립트를 대역과 함께 끝까지 돌린다.
 
     **환경을 셸에서 조립하는 이유**: 이 저장소는 환경변수를 `Settings` 한 곳에서만 읽는다. 그것은
-    유예할 규칙이 아니라 규칙의 정의다. 그래서 파이썬이 프로세스 환경을 읽지 않고, 대역을 찾을
-    경로와 대역의 손잡이를 **셸이 자기 `$PATH`에 얹게** 한다 — 덧붙이는 쪽이 셸이므로 `$PATH`를
-    파이썬으로 가져올 일이 없다.
+    유예할 규칙이 아니라 규칙의 정의다. 그래서 파이썬이 프로세스 환경을 읽지 않는다.
+
+    **`PATH`를 물려받지 않고 좁히는 이유**: 물려받은 `PATH`에 대역을 앞에 붙이면, 대역을 찾지
+    못했을 때 **그 뒤에 있는 진짜 `gcloud`가 실행된다** — 실제로 그렇게 두 번 실제 클라우드를
+    호출했다. 대역 폴더와 POSIX 기본 경로만 두면 못 찾는 경우는 "그런 명령이 없다"로 끝나고,
+    조용히 진짜에 말을 걸 길이 없다.
     """
     log = tmp_path / "gcloud-calls.log"
     log.write_text("", encoding="utf-8")
@@ -162,7 +166,7 @@ def rehearse(
     quoted_arguments = " ".join(f'"{argument}"' for argument in arguments)
     script_path = (CRAWLING_ROOT / "scripts" / script).as_posix()
     shell_command = (
-        f'env "PATH=$PWD/{STUB_RELATIVE}:$PATH" {assignments} '
+        f'env "PATH={bash_path(STUB_DIR)}:{tool_directory("git")}:/usr/bin:/bin" {assignments} '
         f'bash "{script_path}" {quoted_arguments}'
     )
 
@@ -323,3 +327,42 @@ def test_every_stub_is_executable_in_the_index():
         f"실행 권한이 없는 대역: {not_executable} — Linux 러너에서 실행되지 않는다. "
         "`git update-index --chmod=+x <파일>`로 고친다"
     )
+
+
+def test_the_real_gcloud_cannot_be_reached(tmp_path):
+    """리허설의 `PATH`에서 **진짜 `gcloud`가 보이지 않아야** 한다.
+
+    물려받은 `PATH`에 대역을 앞에 붙이는 방식이었을 때, 대역을 찾지 못한 회차가 그 뒤에 있는
+    진짜 `gcloud`를 실행했다 — 두 번 실제 클라우드를 호출했다(읽기였고 권한 거부로 끝났다).
+    뒤에 진짜가 없으면 못 찾는 경우는 "그런 명령이 없다"로 끝나고, 조용히 진짜에 말을 걸 길이
+    없다. 그 성질을 여기서 고정한다.
+    """
+    log = tmp_path / "unused.log"
+    log.write_text("", encoding="utf-8")
+    narrowed = f"/nonexistent-stub:{tool_directory('git')}:/usr/bin:/bin"
+
+    completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+        [str(BASH), "-c", f'env "PATH={narrowed}" bash -c "command -v gcloud"'],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+
+    assert completed.returncode != 0, (
+        f"좁힌 PATH에서도 진짜 gcloud가 보인다: {completed.stdout.strip()} — "
+        "대역을 놓친 회차가 실제 클라우드를 호출할 수 있다"
+    )
+
+
+def test_the_rehearsal_path_still_provides_what_the_scripts_need(tmp_path):
+    """좁히다가 정당한 도구까지 지우면, 그 실패를 **스크립트의 결함으로 읽게 된다.**"""
+    narrowed = f"{tool_directory('git')}:/usr/bin:/bin"
+
+    for tool in ("git", "tar", "mktemp", "whoami", "dirname"):
+        completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+            [str(BASH), "-c", f'env "PATH={narrowed}" bash -c "command -v {tool}"'],
+            capture_output=True,
+            timeout=120,
+        )
+        assert completed.returncode == 0, f"리허설 PATH에 `{tool}`이 없다"
