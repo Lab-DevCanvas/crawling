@@ -125,6 +125,13 @@ repos:
         pass_filenames: false
         # 범위의 단일 출처는 scripts/checks/collection_parity.py — `files:` 필터를 두지 않는다.
 
+      - id: registration
+        name: 등록 누락 검사 (새 구조물이 문서·CI·배포 판정에 등록됐는지)
+        entry: python scripts/check_registration.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/registration.py — `files:` 필터를 두지 않는다.
+
       - id: openapi-drift
         name: openapi.json 드리프트 검사
         entry: python scripts/gen_openapi_spec.py

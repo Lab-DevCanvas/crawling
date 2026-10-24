@@ -94,6 +94,11 @@ jobs:
       - name: 수집 경로 동일성 검사
         run: python scripts/check_collection_parity.py
 
+      # 새 구조물이 등록되어야 하는 자리에 등록됐는지 — 반복된 결함의 **공통 원인 하나**를
+      # 막는다(판정 기준은 scripts/checks/registration.py가 소유한다).
+      - name: 등록 누락 검사
+        run: python scripts/check_registration.py
+
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 

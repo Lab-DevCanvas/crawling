@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 2.7 · 최종 갱신: 2026-10-24
+> 버전: 2.8 · 최종 갱신: 2026-10-24
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -60,6 +60,7 @@ python scripts/check_profile_minimization.py                 # 프로필 최소�
 python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
+python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 python scripts/check_server_address.py                       # 서버 주소 표기 일치
 python scripts/check_workflow_secrets.py                     # 워크플로 비밀값 취급
 python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
@@ -125,6 +126,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 같은 일을 깨우는 자리가 **둘 다 켜져 있지 않다** — 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다 | `check_duplicate_schedule.py` | [airflow-operations](docs/airflow-operations.md) "전환" |
 | 지금 쓰는 셸 수집 경로와 DAG 배선이 **같은 명령을 띄운다**(모양·값 두 축) — 전환 뒤 "결과가 전과 같다"를 말할 근거다 | `check_collection_parity.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 9.2 |
 | `dags/`와 그것이 불러오는 `scripts/orchestration/`은 **저장소 코드(`src/`)와 저장 기술을 불러오지 않는다** — 오케스트레이터 환경에는 그 의존성이 없어 DAG가 뜨지 않는다 | `tests/unit/test_dag_thinness.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 7절 |
+| **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기는 CI·pre-commit·이 문서에, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
@@ -134,6 +136,25 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 규칙을 지키게 바꾸거나 규칙 자체를 고친다.
 
 검사가 언제 어디서 도는지(CI 워크플로 4개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
+
+## 구조물을 더할 때 — 등록하지 않으면 그 자리는 검사 밖이다
+
+이 저장소에서 반복된 결함의 **공통 원인은 하나**다: 새 구조물을 더할 때 등록할 자리가 여러 곳이고
+그 등록을 사람이 기억해야 했다. 빠뜨려도 아무것도 실패하지 않아 오래 남았다.
+
+| 더하는 것 | 등록할 자리 |
+|---|---|
+| **새 최상위 폴더** | [`docs/directory-structure.md`](docs/directory-structure.md)의 트리와 책임표(그 문서가 단일 진실을 자임한다) |
+| **런타임에 읽는 선언 폴더** | `scripts/should_deploy.sh`의 배포 판정 경로 + `.dockerignore`에서 제외하지 않기 |
+| **새 검사기** | `.github/workflows/ci.yml` · `.pre-commit-config.yaml` · 이 문서의 명령 목록(세 자리 전부) |
+| **새 DAG** | `tests/dags/test_dag_parsing.py`(올라가는지 보는 유일한 자리) + 개수를 적은 안내 문서 |
+| **오케스트레이션이 넘기는 새 인자** | 그 인자를 받는 진입점의 `add_argument`(받지 않으면 그 DAG의 모든 회차가 인자 오류로 끝난다) |
+
+**이 표를 사람이 따르지 않아도 된다** — `check_registration.py`와 두 테스트
+(`tests/unit/test_entrypoint_flags.py`, `tests/unit/test_dag_count_in_docs.py`)가 전부 기계로
+확인한다. 등록하지 않으면 빨간불이고, 등록하지 않는 것이 맞다면 **이유를 함께** 등록한다
+(`STRUCTURE_EXEMPT`·`GATE_EXEMPT`) — 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로
+만든다.
 
 ## 교체 가능한 외부 의존을 더할 때
 
