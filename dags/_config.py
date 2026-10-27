@@ -228,6 +228,16 @@ class IndexConfig:
     timeout: timedelta
     #: 전수 색인 한 회차의 제한 시간. 증분보다 길다 — 모든 공고를 다시 임베딩한다.
     reindex_timeout: timedelta
+    #: 긴 원격 작업에 쓸 접속 이름(오케스트레이터가 들고 있는 연결).
+    #:
+    #: **왜 필요해졌는가**: 여섯 시간짜리 전수 색인을 평범한 원격 실행으로 돌리면 그 작업이
+    #: **워커 자리를 끝까지 붙들고**, 보낸 쪽이 죽으면 원격 작업이 고아가 된다(아무도 보지
+    #: 않는 채로 계속 돈다). 그래서 긴 작업은 분리 실행하고 감시를 넘기는 전용 연산자로
+    #: 돌리는데, 그 연산자는 제공자 명령줄이 아니라 **오케스트레이터의 접속 연결**을 쓴다.
+    #:
+    #: 그 대가로 그 기계에 접속 키가 생긴다 — 제공자 명령줄을 쓸 때는 키 파일이 없었다.
+    #: 키는 클라우드의 OS Login으로 그 기계 전용으로 만들고, 회수는 계속 클라우드에서 한다.
+    ssh_conn_id: str
     #: 전수 색인이 한 번에 처리할 공고 수.
     reindex_batch_limit: int
     #: 전수 색인이 **새로 만들** 청크 수의 상한.
@@ -256,6 +266,7 @@ class IndexConfig:
             task_retries=int(_env("INDEX_TASK_RETRIES", "0")),
             timeout=timedelta(minutes=int(_env("INDEX_TIMEOUT_MINUTES", "60"))),
             reindex_timeout=timedelta(minutes=int(_env("REINDEX_TIMEOUT_MINUTES", "360"))),
+            ssh_conn_id=_env("INDEX_SSH_CONN_ID", "taco_index_vm"),
             reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
             reindex_max_new_chunks=int(_env("REINDEX_MAX_NEW_CHUNKS", "10000")),
         )

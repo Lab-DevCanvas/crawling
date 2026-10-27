@@ -314,13 +314,17 @@ def test_every_verdict_delegates_the_send_then_fail_order():
 
     직접 올리는 것도 막는다. 직접 올리면 그 자리에서 순서가 다시 문제가 된다.
     """
+    # 전수 색인 DAG에 `verify`가 없는 이유: 그 색인은 **연산자가 돌린다.** 직접 돌릴 때는
+    # 실패를 결과로 감싸야 했고(그래야 워커를 되살릴 수 있었다) 그래서 판정 작업이 따로
+    # 필요했다. 연산자는 실패를 그 자리에서 드러내므로 감쌀 일이 없고, 판정할 자리도 없다.
+    # 워커 복구는 `all_done`이라 실패해도 그대로 돈다.
     verdicts = (
         (COLLECTION_DAG, "verify"),
         (DAG_FILE, "verify"),
-        (REINDEX_DAG, "verify"),
         (REINDEX_DAG, "stop_worker"),
         (REINDEX_DAG, "start_worker"),
     )
+    assert verdicts, "판정 자리를 하나도 보지 않는다 — 이 확인이 공회전한다"
     for path, function in verdicts:
         called = _calls_in(path, function)
 
@@ -531,3 +535,54 @@ def test_abandonment_does_not_turn_the_round_red():
         assert "fail_with_alert" not in inside, (
             "포기를 실패로 올린다 — 그 뒤 모든 회차가 영구히 빨간불이 된다"
         )
+
+
+# ---------------------------------------------------------------------------
+# 긴 작업은 자리를 붙들지 않는다
+# ---------------------------------------------------------------------------
+def test_the_full_reindex_runs_through_the_detached_operator():
+    """여섯 시간짜리 작업을 **직접 돌리지 않는다.**
+
+    직접 돌리면 둘이 함께 깨진다: 그 작업이 워커 자리를 끝까지 붙들고, 오케스트레이터가 중간에
+    죽으면 원격 작업이 **아무도 보지 않는 채로 계속 돈다**(설계안의 미해결 항목이었다).
+    전용 연산자는 분리해 띄우고 감시를 넘기므로 둘 다 풀린다.
+    """
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+
+    assert "SSHRemoteJobOperator" in source
+    # 직접 돌리는 함수로 되돌아가면 안 된다 — 글자가 아니라 **실제 호출**로 본다.
+    tree = ast.parse(source, filename=str(REINDEX_DAG))
+    called = {
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert "reindex_all" not in called, "전수 색인을 다시 직접 돌린다 — 자리를 붙들고 고아가 된다"
+
+
+def test_the_long_job_has_exactly_one_time_limit():
+    """같은 것에 숫자가 둘이면 한쪽만 올린 날 **더 작은 쪽이 조용히 이긴다.**"""
+    tree = ast.parse(REINDEX_DAG.read_text(encoding="utf-8"), filename=str(REINDEX_DAG))
+    limits = [
+        keyword.arg
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        for keyword in node.keywords
+        if keyword.arg in {"timeout", "execution_timeout"}
+    ]
+
+    assert limits == ["timeout"], f"제한 시간이 여러 자리에 있다: {limits}"
+
+
+def test_the_remote_platform_is_stated_not_guessed():
+    """자동 판별은 원격 셸이 달라지는 날 어긋난다 — 그때 증상은 "작업이 끝났는지 모른다"다."""
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+
+    assert 'remote_os="posix"' in source
+
+
+def test_a_failed_round_leaves_its_working_directory():
+    """성공만 치운다 — 실패한 회차를 지우면 **왜 실패했는지 볼 것이 사라진다.**"""
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+
+    assert 'cleanup="on_success"' in source

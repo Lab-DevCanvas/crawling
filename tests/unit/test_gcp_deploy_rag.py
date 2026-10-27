@@ -20,7 +20,10 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
         .rsplit("\nRAG_DEPLOY", 1)[0]
     )
     # 서버 전용 잠금 위치만 임시 디렉토리로 바꾼다. 배포 명령의 나머지는 그대로 실행한다.
-    payload = payload.replace("/run/taco-rag-maintenance.lock", str(tmp_path / "lock"))
+    # 잠금 경로를 **그 셸이 열 수 있는 꼴**로 넘긴다. Windows 경로(`C:\...`)를 그대로 주면
+    # 셸이 그것을 경로로 읽지 못해, 그 글자들을 이름으로 가진 파일을 **지금 디렉터리에
+    # 만든다** — 실제로 그렇게 저장소 뿌리에 쓰레기 파일이 쌓였고 커밋까지 됐다.
+    payload = payload.replace("/run/taco-rag-maintenance.lock", bash_path(tmp_path / "lock"))
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for command in ["docker", "curl", "install", "systemctl", "flock", "sleep", "tar", "rm", "cp"]:

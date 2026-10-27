@@ -44,12 +44,18 @@ from airflow.sdk import dag, task
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# 긴 원격 작업 전용 연산자. **평범한 원격 실행과 다른 점**: 작업을 분리(detached)해 띄우고
+# 감시를 triggerer에 넘기므로 여섯 시간이 걸려도 워커 자리를 붙들지 않고, 오케스트레이터가
+# 죽었다 살아나도 종료코드 파일로 다시 붙는다.
+from airflow.providers.ssh.operators.ssh_remote_job import (  # noqa: E402
+    SSHRemoteJobOperator,
+)
+
 from dags._config import IndexConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
-    reindex_all,
-    reindex_failure_reason,
+    build_reindex_shell,
     set_worker,
     worker_failure_reason,
 )
@@ -118,19 +124,31 @@ def reindex_all_dag() -> None:
             logger,
         )
 
-    @task(retries=0, execution_timeout=CONFIG.reindex_timeout)
-    def reindex() -> dict[str, object]:
-        """전수 색인을 돌린다.
-
-        실패를 예외로 올리지 않고 결과로 돌려준다 — 그래야 다음 작업이 워커를 다시 켤 수
-        있다. 판정은 `verify`가 한다.
-        """
-        return reindex_all(
-            HOST,
+    # 전수 색인은 **연산자가 돌린다.**
+    #
+    # 직접 돌리던 때와 달라지는 것:
+    #   - 여섯 시간 동안 **워커 자리를 붙들지 않는다**(감시를 triggerer가 맡는다).
+    #   - 오케스트레이터가 중간에 죽어도 원격 작업은 분리돼 돌고, 되살아난 뒤 **다시 붙는다** —
+    #     전에는 그 작업이 아무도 보지 않는 채로 계속 돌았다.
+    #   - 실패를 결과로 감싸지 않고 **그 자리에서 빨간불**이 된다. 그래서 따로 판정하는 작업이
+    #     필요 없다. 워커 복구는 `all_done`이라 실패해도 그대로 돈다(그 작업의 머리말 참고).
+    reindex = SSHRemoteJobOperator(
+        task_id="reindex",
+        ssh_conn_id=CONFIG.ssh_conn_id,
+        command=build_reindex_shell(
             BATCH,
             max_new_chunks=CONFIG.reindex_max_new_chunks,
             batch_limit=CONFIG.reindex_batch_limit,
-        ).as_record()
+        ),
+        # 제한 시간을 **여기 한 곳**에만 둔다. 작업 쪽과 연산자 쪽에 각각 두면 같은 것에 숫자가
+        # 둘이 되고, 한쪽만 올린 날 더 작은 쪽이 조용히 이긴다.
+        timeout=int(CONFIG.reindex_timeout.total_seconds()),
+        # 문서가 명시를 권한다 — 자동 판별은 원격 셸이 달라지는 날 어긋난다.
+        remote_os="posix",
+        # 성공한 회차의 작업 폴더만 치운다. 실패한 회차는 남겨 둬야 사람이 들여다볼 수 있다.
+        cleanup="on_success",
+        retries=0,
+    )
 
     @task(trigger_rule="all_done", retries=0)
     def start_worker() -> None:
@@ -148,25 +166,16 @@ def reindex_all_dag() -> None:
             logger,
         )
 
-    @task(trigger_rule="all_done", retries=0)
-    def verify(record: dict[str, object]) -> None:
-        """전수 색인 자체가 성공했는지 판정한다 — **워커를 되살린 뒤에** 돈다.
-
-        순서가 중요하다. 먼저 판정하면 실패 시 이 회차가 끝나고 **워커가 꺼진 채로 남는다.**
-        """
-        fail_with_alert(ALERT, "전수 색인 실패", reindex_failure_reason(record), logger)
-
-    # 순서: 멈춤 → 전수 색인 → **워커 복구** → 판정.
+    # 순서: 멈춤 → 전수 색인 → **워커 복구**.
     #
-    # 판정을 마지막에 두는 이유: 먼저 판정하면 실패 시 이 회차가 끝나고 **워커가 꺼진 채로
-    # 남는다.** 복구가 `all_done`인 이유는 그 작업의 머리말에 있다.
+    # 복구를 마지막에 두고 `all_done`으로 거는 이유는 그 작업의 머리말에 있다 — 전수 색인이
+    # 실패해도 워커는 돌아와야 한다. 전에는 그 뒤에 판정 작업이 하나 더 있었는데, 색인을 직접
+    # 돌리며 실패를 결과로 감쌌기 때문이다. 연산자는 실패를 그 자리에서 드러내므로 그 작업이
+    # 할 일이 없어졌다.
+    #
     # 인자를 받지 않는 작업에는 **상위 작업을 인자로 넘기지 않는다** — 넘기면 DAG가 올라가지
     # 않는다(`too many positional arguments`). 순서만 필요할 때는 `>>`로 잇는다.
-    stopped = stop_worker()
-    outcome = reindex()
-    restarted = start_worker()
-    checked = verify(outcome)
-    stopped >> outcome >> restarted >> checked
+    stop_worker() >> reindex >> start_worker()
 
 
 reindex_all_dag()
