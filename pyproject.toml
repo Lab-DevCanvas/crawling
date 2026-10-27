@@ -119,6 +119,12 @@ exclude_lines = [
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.13"
+# 배포 대상이 리눅스이므로 **그 플랫폼을 가정해** 검사한다.
+#
+# 왜 필요한가: 서버에서만 쓰는 모듈(`fcntl` 등)은 다른 운영체제의 스텁에 그 함수가 없다.
+# 개발자의 기계를 기준으로 검사하면 **실제로 도는 곳에서는 멀쩡한 코드가 로컬에서만**
+# 빨간불이 되고, 그러면 로컬 검증 결과가 자동 검증과 달라져 로컬을 믿지 않게 된다.
+platform = "linux"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_redundant_casts = true

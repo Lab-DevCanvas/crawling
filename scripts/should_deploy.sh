@@ -29,7 +29,9 @@ for deployed in "$@"; do
   # `pipelines/`가 목록에 있는 이유: 그 안의 변형 선언을 **API가 요청마다 읽는다.** 빠뜨리면
   # 선언만 바꾼 커밋이 배포되지 않고, 서버는 옛 조합으로 계속 돈다 — 저장소가 말하는 것과
   # 실제로 도는 것이 갈리는 바로 그 상태다.
-  if grep -Eq '^(src/|scripts/|cron/|pipelines/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
+  #
+  # `deploy/rag-maintenance/`가 목록에 있는 이유: 그 설정이 색인 기계의 유지보수 동작을 정한다.
+  if grep -Eq '^(src/|scripts/|cron/|pipelines/|deploy/rag-maintenance/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
     needed=true
   fi
 done
