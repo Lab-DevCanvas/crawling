@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.34 · 최종 갱신: 2026-10-22
+> 버전: 1.35 · 최종 갱신: 2026-10-27
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -205,6 +205,7 @@
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
 ├── deploy/rag-https/              # nginx IP HTTPS·인증·인증서 갱신 서비스 설정
+├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
 │   ├── index_ai_search.py           # 표본 벡터 색인 배치
@@ -233,6 +234,7 @@
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
+│   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
 │   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
 │   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)

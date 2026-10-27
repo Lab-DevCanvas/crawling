@@ -1,4 +1,4 @@
-> 버전: 1.0 · 최종 갱신: 2026-10-10
+> 버전: 1.1 · 최종 갱신: 2026-10-27
 > 역할/범위: RAG 작업 전체를 읽기 위한 통합 안내서다. 세부 동작은 소유 문서에 연결하고, 실행 이력은 [누적 작업 기록](../logs/rag-delivery.md), 향후 작업은 [후속 계획](./rag-roadmap.md)에 둔다.
 
 # RAG 구현·운영 문서 안내
@@ -42,12 +42,13 @@ flowchart TD
 | 원문 필드 보완·연령 처리·추천 중복 그룹 | [검색 필드와 중복 처리](./ai-search.md#원문-필드-보완과-추천-중복-제거) |
 | 실제 90건의 키워드·벡터·혼합 비교 | [검색 비교 보고서](./rag-search-comparison.md) |
 | 운영 공고 30문항 품질 진단 | [품질 평가](./rag-quality-evaluation.md) |
-| 운영 원장 연결·VM·워커·배포·터널 | [GCP 배포](./deployment-gcp.md) |
+| 서버 호출 구조·통합 판단·디스크 보존 정책·자동 정리·배포 | [GCP 배포](./deployment-gcp.md) |
 | 환경변수와 비밀값 | [설정 관리](./secrets-and-config.md) |
 | 공개 API 요청·응답 | [자동 생성 API 문서](./api-reference.md) |
 | SDK 생성·배포 | [SDK](./sdk.md) |
 | 현재 부족한 기능과 운영 제약 | [제약 목록](./limitations.md) |
 | 지원 계획·Sentry·비용·인증·외부 공개 순서 | [후속 개발 계획](./rag-roadmap.md) |
+| 디스크 부족 원인·단계별 해결 결과·자동 정리 설치 검증 | [배포 이력](../logs/deployment-gcp.md) |
 | 구현부터 배포·실제 화면 검증까지 작업 기록 | [누적 작업 기록](../logs/rag-delivery.md) |
 
 ## 읽을 때 구분할 상태
