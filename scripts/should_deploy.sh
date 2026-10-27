@@ -26,7 +26,7 @@ for deployed in "$@"; do
     exit 1
   fi
   files=$(git diff --name-only "$deployed" "$target")
-  if grep -Eq '^(src/|scripts/|cron/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
+  if grep -Eq '^(src/|scripts/|cron/|deploy/rag-maintenance/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
     needed=true
   fi
 done

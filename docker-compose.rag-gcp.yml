@@ -1,7 +1,14 @@
 # 격리된 GCP RAG 파일럿. 기존 API 및 수집 cron과 별개 프로젝트로 실행한다.
 # 실행: docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d
+x-logging: &bounded-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   mongo:
+    logging: *bounded-logging
     image: mongo:7
     restart: unless-stopped
     mem_limit: 384m
@@ -15,6 +22,7 @@ services:
       retries: 10
 
   postgres:
+    logging: *bounded-logging
     image: pgvector/pgvector:pg17
     restart: unless-stopped
     mem_limit: 256m
@@ -32,6 +40,7 @@ services:
     command: [postgres, -c, shared_buffers=64MB, -c, max_connections=30]
 
   api:
+    logging: *bounded-logging
     image: taco-rag-pilot:local
     build: .
     restart: unless-stopped
@@ -58,6 +67,7 @@ services:
         condition: service_healthy
 
   indexer:
+    logging: *bounded-logging
     image: taco-rag-pilot:local
     profiles: [batch]
     mem_limit: 1g
@@ -75,6 +85,7 @@ services:
         condition: service_healthy
 
   sync-worker:
+    logging: *bounded-logging
     image: taco-rag-pilot:local
     profiles: [sync]
     restart: unless-stopped

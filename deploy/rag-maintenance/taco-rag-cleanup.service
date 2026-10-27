@@ -1,0 +1,10 @@
+[Unit]
+Description=Prune old RAG commit images after service health verification
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/taco-rag-maintenance/cleanup_rag_images.py --apply
+TimeoutStartSec=15min
+Nice=10

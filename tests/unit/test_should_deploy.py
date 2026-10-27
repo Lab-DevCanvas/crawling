@@ -140,3 +140,13 @@ done
     output.unlink()
     subprocess.run(["bash", "-c", decision], cwd=repo, env=env, check=True)
     assert output.read_text() == "deploy=false\n"
+
+
+def test_maintenance_unit_change_triggers_deployment(history):
+    repo, revisions = history
+    service = repo / "deploy/rag-maintenance/taco-rag-cleanup.service"
+    service.parent.mkdir(parents=True)
+    service.write_text("[Service]\nExecStart=python3 cleanup.py\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "maintenance")
+    assert decide(repo, git(repo, "rev-parse", "HEAD"), revisions[-1]).stdout == "deploy=true\n"
