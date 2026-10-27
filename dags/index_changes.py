@@ -49,6 +49,7 @@ from scripts.orchestration.indexing import (  # noqa: E402
     pending_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
+    Severity,
     WebhookTarget,
     crash_alert,
     fail_with_alert,
@@ -129,7 +130,7 @@ def index_changes() -> None:
         abandoned = abandonment_reason(record)
         if abandoned:
             logger.error(abandoned)
-            notify(ALERT, "색인 포기 발생", [abandoned])
+            notify(ALERT, "색인 포기 발생", [abandoned], Severity.WARNING)
         # 순서는 `fail_with_alert`가 지킨다.
         fail_with_alert(ALERT, "색인 회차 실패", index_failure_reason(record), logger)
 

@@ -13,6 +13,13 @@
 기록하면, 고칠 곳이 아닌 곳에 빨간불이 켜지고 "수집이 실패했다"는 거짓이 이력에 남는다.
 그래서 보내기 결과를 **값으로 돌려준다** — 부르는 쪽이 로그에 남기고 넘어간다.
 
+## 한 눈에 읽히게 보내되, 평문도 함께 보낸다
+
+받는 쪽이 디스코드면 색과 제목이 붙은 상자(embed)로 읽는 것이 훨씬 빠르다 — 실패인지 경고인지
+성공인지를 글을 읽기 전에 안다. 그런데 상자만 보내면 **그 모양을 모르는 받는 쪽에는 아무것도
+보이지 않는다.** 그래서 한 줄 평문을 함께 보낸다: 상자를 아는 쪽은 상자로 읽고, 모르는 쪽은 그
+한 줄로 읽는다. 받는 쪽을 바꿀 때 이 모듈을 고치지 않아도 된다.
+
 ## 주소가 없으면 조용히 꺼진다 — 그 사실을 말한다
 
 주소를 넣지 않은 환경(로컬, CI)에서 알림을 시도하면 매번 실패가 쌓인다. 그래서 주소가 비면
@@ -64,18 +71,77 @@ class WebhookTarget:
         return bool(self.url.strip())
 
 
-def build_content(title: str, lines: list[str]) -> str:
-    """보낼 글. 길면 자르고 **잘렸다는 사실을 남긴다.**"""
-    body = "\n".join([f"**{title}**", *lines])
-    if len(body) <= MAX_CONTENT:
+class Severity(Enum):
+    """그 알림이 **무엇인가.** 색과 머리말이 여기서 나온다.
+
+    왜 값으로 두는가: 색을 부르는 쪽에서 정하게 하면 자리마다 다른 색이 붙고, 그러면 색이
+    아무 뜻도 갖지 않는다 — 받는 사람이 색을 보고 판단할 수 없게 된다.
+    """
+
+    #: 사람이 손을 써야 한다.
+    FAILURE = "failure"
+    #: 알아야 하지만 회차는 끝났다(미뤄짐, 포기, 큐에 남음).
+    WARNING = "warning"
+    #: 끝났다는 사실만 알린다.
+    SUCCESS = "success"
+
+
+#: 심각도별 상자 색과 앞머리.
+#:
+#: 글자를 함께 두는 이유: 색을 못 보는 경우(평문으로 읽는 받는 쪽, 색각 차이)에도 **같은 구분이
+#: 전달되어야** 한다. 색만 두면 그 구분이 일부 사람에게 사라진다.
+_PRESENTATION: Final[dict[Severity, tuple[int, str]]] = {
+    Severity.FAILURE: (0xD93025, "[실패]"),
+    Severity.WARNING: (0xF9AB00, "[경고]"),
+    Severity.SUCCESS: (0x1E8E3E, "[완료]"),
+}
+
+#: 상자 본문의 길이 상한.
+#:
+#: `MAX_CONTENT`와 숫자가 다른 이유: 받는 쪽이 평문과 상자에 **서로 다른 상한**을 둔다. 같은
+#: 것에 숫자가 둘인 것이 아니라, 서로 다른 두 제약이다.
+MAX_DESCRIPTION: Final = 3900
+
+
+def _truncated(body: str, limit: int) -> str:
+    """상한을 넘기면 자르고 **잘렸다는 사실을 남긴다.**
+
+    자르는 쪽을 택한 이유는 `MAX_CONTENT`에 적혀 있다 — 길다는 이유로 아무것도 보내지 않는
+    쪽이 더 나쁘다.
+    """
+    if len(body) <= limit:
         return body
-    return body[: MAX_CONTENT - len(TRUNCATION_MARK)] + TRUNCATION_MARK
+    return body[: limit - len(TRUNCATION_MARK)] + TRUNCATION_MARK
 
 
-def _post(url: str, content: str) -> None:
+def build_content(title: str, lines: list[str]) -> str:
+    """평문으로 읽는 받는 쪽에 보낼 글."""
+    return _truncated("\n".join([f"**{title}**", *lines]), MAX_CONTENT)
+
+
+def build_payload(title: str, lines: list[str], severity: Severity) -> dict[str, object]:
+    """보낼 몸통 — 상자와 평문을 **함께** 담는다.
+
+    평문은 한 줄로 줄인다. 상자를 아는 받는 쪽에서는 그 한 줄이 상자 위에 짧게 붙고, 모르는
+    쪽에서는 그것만 보인다. 자세한 내용은 상자 본문에 둔다.
+    """
+    color, prefix = _PRESENTATION[severity]
+    return {
+        "content": _truncated(f"{prefix} {title}", MAX_CONTENT),
+        "embeds": [
+            {
+                "title": f"{prefix} {title}",
+                "description": _truncated("\n".join(lines), MAX_DESCRIPTION),
+                "color": color,
+            }
+        ],
+    }
+
+
+def _post(url: str, payload: dict[str, object]) -> None:
     request = urllib.request.Request(  # noqa: S310 - 주소는 배포 환경이 넣는 값이다
         url,
-        data=json.dumps({"content": content}, ensure_ascii=False).encode("utf-8"),
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -83,12 +149,21 @@ def _post(url: str, content: str) -> None:
         return
 
 
-def notify(target: WebhookTarget, title: str, lines: list[str]) -> Delivery:
-    """실패를 보낸다. **예외를 올리지 않는다** — 이유는 머리말에 있다."""
+def notify(
+    target: WebhookTarget,
+    title: str,
+    lines: list[str],
+    severity: Severity = Severity.FAILURE,
+) -> Delivery:
+    """알림을 보낸다. **예외를 올리지 않는다** — 이유는 머리말에 있다.
+
+    심각도의 기본값이 실패인 이유: 지금 부르는 자리가 전부 실패를 알리고, 기본값이 그보다
+    약하면 **실제 실패가 경고로 보이는** 쪽으로 조용히 기울어진다.
+    """
     if not target.enabled:
         return Delivery.DISABLED
     try:
-        _post(target.url.strip(), build_content(title, lines))
+        _post(target.url.strip(), build_payload(title, lines, severity))
     except (urllib.error.URLError, OSError, ValueError):
         return Delivery.FAILED
     return Delivery.SENT

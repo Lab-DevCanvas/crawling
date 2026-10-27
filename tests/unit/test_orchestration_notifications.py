@@ -15,15 +15,30 @@ import pytest
 
 from scripts.orchestration.notifications import (
     MAX_CONTENT,
+    MAX_DESCRIPTION,
     TIMEOUT_SECONDS,
     TRUNCATION_MARK,
     Delivery,
+    Severity,
     WebhookTarget,
     build_content,
+    build_payload,
     crash_alert,
     notify,
     readiness,
 )
+
+
+def _readable(payload: dict) -> str:
+    """보낸 몸통에서 **사람이 읽는 글 전부**를 모은다.
+
+    평문과 상자 중 한쪽만 보면, 다른 쪽에만 글이 들어간 날 확인이 조용히 통과한다. 받는 쪽이
+    둘 중 무엇으로 읽든 사람에게 닿아야 하므로 둘을 합쳐 본다.
+    """
+    pieces = [str(payload.get("content", ""))]
+    for embed in payload.get("embeds", []):
+        pieces += [str(embed.get("title", "")), str(embed.get("description", ""))]
+    return "\n".join(pieces)
 
 
 @pytest.fixture
@@ -31,8 +46,8 @@ def sent(monkeypatch):
     """보낸 것을 담아 두는 가짜 전송. 실제로 나가는 요청은 없다."""
     captured: list[tuple[str, str]] = []
 
-    def fake_post(url: str, content: str) -> None:
-        captured.append((url, content))
+    def fake_post(url: str, payload: dict) -> None:
+        captured.append((url, _readable(payload)))
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", fake_post)
     return captured
@@ -78,7 +93,7 @@ def test_a_send_failure_is_a_value_not_an_exception(monkeypatch, error):
     """웹훅이 죽었다고 수집 회차를 실패로 기록하면, 고칠 곳이 아닌 곳에 빨간불이 켜지고
     "수집이 실패했다"는 거짓이 이력에 남는다."""
 
-    def raising(url: str, content: str) -> None:
+    def raising(url: str, payload: dict) -> None:
         raise error
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", raising)
@@ -173,7 +188,7 @@ def test_a_crash_alert_says_where_to_look_first():
     import scripts.orchestration.notifications as module
 
     original = module._post
-    module._post = lambda url, text: content.append(text)
+    module._post = lambda url, payload: content.append(_readable(payload))
     try:
         send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
     finally:
@@ -195,7 +210,7 @@ def test_a_crash_alert_still_sends_when_the_context_shape_is_unknown(sent):
 def test_a_crash_alert_does_not_raise_when_sending_fails(monkeypatch):
     """콜백이 예외를 올리면 오케스트레이터가 그것을 또 다루게 되고, 원래 실패 사유가 가려진다."""
 
-    def raising(url: str, content: str) -> None:
+    def raising(url: str, payload: dict) -> None:
         raise OSError("끊김")
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", raising)
@@ -210,3 +225,58 @@ def test_a_crash_alert_is_off_when_no_address_is_set(sent):
     send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
 
     assert sent == []
+
+
+# ---------------------------------------------------------------------------
+# 한 눈에 읽히게 — 그리고 모양을 모르는 받는 쪽도 읽을 수 있게
+# ---------------------------------------------------------------------------
+def test_the_payload_carries_both_a_plain_line_and_a_box():
+    """상자만 보내면 **그 모양을 모르는 받는 쪽에는 아무것도 보이지 않는다.**"""
+    payload = build_payload("색인 회차 실패", ["사유 한 줄"], Severity.FAILURE)
+
+    assert payload["content"], "평문이 비어 있다 — 상자를 모르는 받는 쪽에 아무것도 닿지 않는다"
+    assert payload["embeds"], "상자가 없다"
+
+
+@pytest.mark.parametrize("severity", list(Severity))
+def test_every_severity_has_its_own_colour_and_words(severity):
+    """색만 다르고 글자가 같으면, **색을 못 보는 경우 그 구분이 사라진다.**"""
+    payload = build_payload("제목", ["본문"], severity)
+    box = payload["embeds"][0]
+
+    assert isinstance(box["color"], int)
+    # 앞머리가 평문과 상자 제목 **양쪽에** 있어야 한다 — 한쪽만 보는 받는 쪽이 있다.
+    assert payload["content"].startswith(box["title"][: len(payload["content"])][:4])
+    assert box["title"] != "제목", "심각도를 글자로도 말하지 않는다"
+
+
+def test_colours_do_not_repeat_across_severities():
+    """두 심각도가 같은 색이면 받는 사람이 색으로 가를 수 없다."""
+    colours = {build_payload("t", ["b"], severity)["embeds"][0]["color"] for severity in Severity}
+
+    assert len(colours) == len(list(Severity))
+
+
+def test_a_long_body_is_cut_and_says_so():
+    """길다는 이유로 **아무것도 보내지 않는 쪽**이 더 나쁘다 — 그때가 알림이 필요한 순간이다."""
+    payload = build_payload("제목", ["가" * 10000], Severity.WARNING)
+    description = payload["embeds"][0]["description"]
+
+    assert len(description) <= MAX_DESCRIPTION
+    assert description.endswith(TRUNCATION_MARK)
+
+
+def test_the_default_severity_is_failure():
+    """기본이 더 약하면 **실제 실패가 경고로 보이는** 쪽으로 조용히 기울어진다."""
+    captured: list[dict] = []
+    import scripts.orchestration.notifications as module
+
+    original = module._post
+    module._post = lambda url, payload: captured.append(payload)
+    try:
+        notify(WebhookTarget(url="https://example.invalid/hook"), "제목", ["본문"])
+    finally:
+        module._post = original
+
+    expected = build_payload("제목", ["본문"], Severity.FAILURE)["embeds"][0]["color"]
+    assert captured[0]["embeds"][0]["color"] == expected

@@ -193,12 +193,22 @@ def test_the_reindex_dag_restarts_the_worker_even_when_it_fails(dagbag):
     assert task.upstream_task_ids == {"reindex"}
 
 
-def test_the_reindex_verdict_runs_after_the_worker_is_back(dagbag):
-    """먼저 판정하면 실패 시 회차가 끝나고 **워커가 꺼진 채로 남는다.**"""
-    task = dagbag.dags["reindex_all"].get_task("verify")
+def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
+    """여섯 시간짜리 작업을 **직접 돌리지 않는다.**
 
-    assert "start_worker" in task.upstream_task_ids
-    assert "reindex" in task.upstream_task_ids
+    직접 돌리면 그 작업이 워커 자리를 끝까지 붙들고, 오케스트레이터가 중간에 죽으면 원격 작업이
+    아무도 보지 않는 채로 계속 돈다. 전용 연산자는 분리해 띄우고 감시를 넘긴다.
+
+    판정 작업이 없는 이유도 그것이다 — 직접 돌릴 때는 실패를 결과로 감싸야 했고(그래야 워커를
+    되살릴 수 있었다) 그래서 판정이 따로 필요했다. 연산자는 실패를 그 자리에서 드러낸다.
+    """
+    task = dagbag.dags["reindex_all"].get_task("reindex")
+
+    assert type(task).__name__ == "SSHRemoteJobOperator"
+    # 회차의 마지막은 **워커 복구**다. 그 뒤에 아무것도 오지 않아야 한다 — 뒤에 판정을 두면
+    # 실패 시 거기서 회차가 끝나고 워커가 꺼진 채로 남는 모양으로 되돌아간다.
+    assert task.downstream_task_ids == {"start_worker"}
+    assert dagbag.dags["reindex_all"].get_task("start_worker").downstream_task_ids == set()
 
 
 # ---------------------------------------------------------------------------
