@@ -319,8 +319,10 @@ Refresh 토큰으로 새 토큰 두 개를 받는다.
 토큰을 실을 수 있게 되어 생성되는 클라이언트 타입이 지저분해지고, 브라우저가 매 응답마다
 토큰이 왔는지 확인해야 한다.
 
-Refresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access 토큰 자리이고, 둘을 같은
-자리로 받으면 이 엔드포인트만 그 의미가 달라져 추출 지점이 둘로 갈린다.
+Refresh 토큰을 **쿠키에서 먼저** 찾고, 없으면 바디에서 받는다. 바디를 계속 받는 이유:
+브라우저가 아닌 호출자는 쿠키를 갖지 않으므로, 쿠키만 받으면 그쪽의 갱신 경로가 사라진다.
+어디서 찾는지는 `transport.py`가 소유한다 — 그 자리가 하나여야 실어 오는 방식을 바꿀 때
+한 곳만 고친다.
 
 **요청 바디**: [`RefreshRequest`](#refreshrequest)
 
@@ -331,6 +333,35 @@ Refresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access �
 | 200 | [`TokenPairResponse`](#tokenpairresponse) |
 | 401 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /auth/{provider}/callback`
+
+태그: auth
+
+제공자가 돌려준 코드를 ID 토큰으로 바꿔 로그인을 끝낸다.
+
+바꾼 뒤에는 **ID 토큰을 받는 길과 같은 경로**를 쓴다 — 검증·계정 생성·토큰 발급을 두 벌로
+만들지 않는다.
+
+토큰을 **몸통으로 돌려주지 않고 쿠키로만** 준다. 이 응답은 브라우저가 받는 리다이렉트이고,
+주소나 화면에 토큰을 담으면 주소창·이력·리퍼러에 남는다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `provider` | path | 예 | [`ProviderPath`](#providerpath) | - |
+| `code` | query | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 307 | - |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
 ### `POST /auth/{provider}/login`
@@ -356,6 +387,32 @@ Refresh 토큰을 **바디로** 받는다 — `Authorization` 헤더는 Access �
 | 200 | [`TokenPairResponse`](#tokenpairresponse) |
 | 401 | [`ProblemDetail`](#problemdetail) |
 | 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /auth/{provider}/start`
+
+태그: auth
+
+사용자를 제공자의 로그인 화면으로 보낸다.
+
+이 경로가 필요한 이유는 머리말의 표에 있다 — 프런트가 스스로 로그인하지 않는 동안 사용자를
+제공자로 보내는 주체가 없다.
+
+설정이 비면 **503으로 거절한다.** 조용히 넘기면 사용자가 제공자 화면에서 "잘못된 요청"을
+보게 되고, 그 화면은 우리 설정이 비었다는 사실을 말해 주지 않는다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `provider` | path | 예 | [`ProviderPath`](#providerpath) | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 307 | - |
 | 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
@@ -1327,7 +1384,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `refresh_token` | `string` | 예 | - |
+| `refresh_token` | `string` 또는 `null` | 아니오 | - |
 
 ### `Role`
 

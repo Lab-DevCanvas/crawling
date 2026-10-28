@@ -20,6 +20,7 @@ import {
   hasStoredSession,
   installAuth,
   isSignedIn,
+  listActivities,
   logIn,
   restoreSession,
   signIn,
@@ -76,7 +77,14 @@ beforeEach(() => {
   configure({ baseUrl: BASE, maxRetries: 0, timeoutMs: 0 });
   globalThis.fetch = async (url, init) => {
     const path = new URL(url).pathname;
-    calls.push({ path, method: init.method, authorization: new Headers(init.headers).get("Authorization") });
+    calls.push({
+      path,
+      method: init.method,
+      authorization: new Headers(init.headers).get("Authorization"),
+      // 쿠키를 함께 보내라는 지시. 이것이 없으면 다른 출처에서 **서버가 심은 쿠키가
+      // 실리지 않고** 보호된 호출이 전부 401이 된다.
+      credentials: init.credentials,
+    });
     const route = routes[path];
     if (route === undefined) throw new Error(`테스트가 준비하지 않은 경로: ${path}`);
     const next = Array.isArray(route) ? route.shift() : route;
@@ -509,4 +517,40 @@ test("전체 로그아웃이 실패해도 로컬 토큰을 버린다", async () 
 
   assert.equal(isSignedIn(), false);
   assert.equal(storage.value, null);
+});
+
+
+// ---------------------------------------------------------------------------
+// 쿠키 전제 — 서버가 토큰을 httpOnly 쿠키로 심는다
+// ---------------------------------------------------------------------------
+test("모든 요청이 쿠키를 함께 보낸다", async () => {
+  // 서버는 토큰을 `httpOnly` 쿠키로 심는다. 그 쿠키는 **기본 설정으로는 다른 출처로 나가지
+  // 않으므로**, 이 지시가 빠지면 로그인은 성공하는데 그 뒤 모든 보호된 호출이 401이 된다.
+  // 그 증상은 "로그인이 안 된다"가 아니라 "로그인했는데 아무것도 안 된다"로 나타난다.
+  routes["/activities"] = () => json(200, { items: [], total: 0 });
+
+  await listActivities();
+
+  assert.equal(calls.at(-1).credentials, "include");
+});
+
+test("로그인 요청도 쿠키를 함께 보낸다", async () => {
+  // 로그인 응답이 쿠키를 심으려면 그 요청이 자격증명을 실어야 한다 — 빠지면 브라우저가 응답의
+  // `Set-Cookie`를 **버린다.**
+  routes["/auth/google/login"] = () => json(200, tokenPair("one"));
+
+  await logIn("google", { credential: "c", client_label: null });
+
+  assert.equal(calls.at(-1).credentials, "include");
+});
+
+test("쿠키만으로 인증될 때는 헤더를 붙이지 않는다", async () => {
+  // SDK는 `httpOnly` 쿠키를 읽을 수 없다. 읽은 척하고 빈 헤더를 붙이면 서버가 **모양이 틀린
+  // 증명**으로 보고 401을 준다 — 쿠키로 통과했어야 하는 요청이 막힌다.
+  installAuth();
+  routes["/activities"] = () => json(200, { items: [], total: 0 });
+
+  await listActivities();
+
+  assert.equal(calls.at(-1).authorization, null);
 });

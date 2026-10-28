@@ -173,6 +173,19 @@ def bearer(tokens: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {tokens['access_token']}"}
 
 
+def only_header(client: TestClient) -> None:
+    """이 클라이언트가 **헤더만으로** 인증하게 한다 — 쿠키를 지운다.
+
+    왜 필요한가: 로그인은 토큰을 쿠키로도 심고, 서버는 쿠키를 **먼저** 본다. 그래서 "틀린 토큰을
+    헤더로 보내면 거절되는가"를 확인하려 해도, 같은 클라이언트가 들고 있는 **유효한 쿠키가
+    이겨서** 요청이 성공한다 — 그 확인은 아무것도 검증하지 않게 된다.
+
+    쿠키를 먼저 보는 것 자체는 의도한 동작이다(낡은 헤더를 든 화면이 새 쿠키를 무시하고 계속
+    도는 것을 막는다). 그래서 동작을 바꾸지 않고, **그 확인만** 헤더 경로를 보도록 한다.
+    """
+    client.cookies.clear()
+
+
 def posix_shell_runs() -> bool:
     """`bash`로 POSIX 셸 스크립트를 실제로 돌릴 수 있는 환경인가.
 

@@ -38,6 +38,7 @@ from src.shared.generated.raw_source_enum import RawSource
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
     from src.api.services.metrics_service import MetricsService
+    from src.core.ports.authorization_code import AuthorizationCodeExchangePort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
 
@@ -480,3 +481,31 @@ def get_account_service(accounts=Depends(get_account_repository, scope="function
     from src.api.services.account_service import AccountService
 
     return AccountService(_accounts_or_unavailable(accounts))
+
+
+def get_code_exchange() -> "AuthorizationCodeExchangePort":
+    """브라우저를 상대하는 로그인(코드 흐름)이 쓰는 값들.
+
+    조립하지 않고 설정을 그대로 옮긴다 — 특히 콜백 주소는 제공자 콘솔에 등록된 값과 **글자까지
+    같아야** 하므로, 호스트·포트·프로토콜을 코드가 추측하면 배포 환경마다 틀리고 그때 증상은
+    "등록되지 않은 주소"뿐이다.
+
+    비어 있어도 조립한다 — 그 길만 꺼지고, 거절은 그 경로가 503으로 한다. 여기서 터뜨리면
+    ID 토큰을 받는 길까지 함께 막힌다.
+    """
+    from src.infra.auth.oauth_code import (
+        CodeExchangeConfig,
+        GoogleAuthorizationCodeExchange,
+    )
+    from src.shared.config import get_settings
+
+    s = get_settings()
+    return GoogleAuthorizationCodeExchange(
+        CodeExchangeConfig(
+            client_id=s.google_oauth_client_id,
+            client_secret=s.google_oauth_client_secret,
+            redirect_uri=s.google_oauth_redirect_uri,
+            authorize_url=s.google_oauth_authorize_url,
+            token_url=s.google_oauth_token_url,
+        )
+    )

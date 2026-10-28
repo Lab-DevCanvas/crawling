@@ -116,8 +116,26 @@ def _find_inline_models(tree: ast.AST, path: Path) -> list[str]:
     return violations
 
 
+#: 몸통이 없는 응답 클래스. 이 응답을 쓰는 핸들러에는 **응답 모델이 존재하지 않는다.**
+#:
+#: 왜 규칙의 범위를 바로잡는가: 아래 두 규칙은 "JSON 몸통을 조립하는 자리를 presenter로 모은다"와
+#: "그 몸통의 이름을 `response_model=`로 밝힌다"는 규칙이다. 리다이렉트는 몸통이 아니라 **어디로
+#: 가라는 지시**이고, 조립할 필드도 적을 이름도 없다. presenter로 옮길 수도 없다 — presenter는
+#: 전달 방식을 모르는 순수 함수여야 한다는 규칙이 따로 있다.
+#:
+#: 예외 목록에 핸들러 이름을 적어 빼지 않는 이유: 그 목록은 자라고, 나중에 **정말 몸통을
+#: 돌려주는 핸들러**가 거기 섞여도 아무도 알아채지 못한다.
+#:
+#: 대신 `response_class=` 선언은 **요구한다** — 빠지면 생성되는 문서가 그 경로를 JSON을
+#: 돌려주는 것으로 적고, 그 문서로 만든 클라이언트가 몸통을 파싱하려 든다.
+BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset({"RedirectResponse", "FileResponse"})
+
+
 def _find_response_constructions(tree: ast.AST, path: Path) -> list[str]:
     violations = []
+    # 몸통이 없는 응답 클래스는 응답 **모델**이 아니다 — 조립할 필드가 없고 presenter로
+    # 옮길 수도 없다(presenter는 전달 방식을 모르는 순수 함수여야 한다). 이름 모양만 같아서
+    # 걸리던 것이므로 규칙의 적용 범위를 바로잡는다(위 BODILESS_RESPONSE_CLASSES 참고).
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
@@ -132,6 +150,9 @@ def _find_response_constructions(tree: ast.AST, path: Path) -> list[str]:
             # 둘 다 리팩터 중에 자연히 나오는 모양이다. 밑바탕 이름을 끌어내 같은 기준으로 본다.
             name = _constructed_type_name(func)
             if name is None or not name.endswith(_RESPONSE_TYPE_SUFFIXES):
+                continue
+            # 몸통 없는 응답은 이름 모양만 같아서 걸린다 — 위 상수의 설명 참고.
+            if name in BODILESS_RESPONSE_CLASSES:
                 continue
             violations.append(
                 f"{path}:{inner.lineno}: 라우트 핸들러 `{node.name}` 본문에서 응답 모델 "
@@ -210,6 +231,22 @@ def _is_none_annotation(annotation: ast.expr) -> bool:
     return isinstance(annotation, ast.Constant) and annotation.value is None
 
 
+def _declares_bodiless_response(decorators: list[ast.Call]) -> bool:
+    """데코레이터가 몸통 없는 응답 클래스를 선언했는가."""
+    for decorator in decorators:
+        for keyword in decorator.keywords:
+            if keyword.arg != "response_class":
+                continue
+            name = (
+                _base_expr_name(keyword.value)
+                if isinstance(keyword.value, ast.Name | ast.Attribute)
+                else None
+            )
+            if name in BODILESS_RESPONSE_CLASSES:
+                return True
+    return False
+
+
 def _find_untyped_responses(tree: ast.AST, path: Path) -> list[str]:
     """반환 애너테이션이 없거나 타입이 없는 `dict`/`Any`인 핸들러, `response_model=`을 빠뜨린
     데코레이터를 잡는다. 본문이 없는 `-> None` 핸들러(204)는 `response_model`이 필요 없다."""
@@ -230,9 +267,21 @@ def _find_untyped_responses(tree: ast.AST, path: Path) -> list[str]:
             continue
         if _is_none_annotation(annotation):
             continue
+        # 몸통이 없는 응답에는 응답 모델이 존재하지 않는다(위 상수의 설명 참고). 그 대신
+        # `response_class=`로 선언했는지를 요구한다 — 빠지면 생성되는 문서가 그 경로를 JSON을
+        # 돌려주는 것으로 적고, 그 문서를 보고 만든 클라이언트가 몸통을 파싱하려 한다.
+        if _declares_bodiless_response(decorators):
+            continue
 
         base = annotation.value if isinstance(annotation, ast.Subscript) else annotation
         name = _base_expr_name(base) if isinstance(base, ast.Name | ast.Attribute) else None
+        if name in BODILESS_RESPONSE_CLASSES:
+            violations.append(
+                f"{path}:{node.lineno}: 라우트 핸들러 `{node.name}`이 `{name}`을 돌려주면서 "
+                f"데코레이터에 `response_class=`를 선언하지 않음 — 선언하지 않으면 생성되는 "
+                f"문서가 그 경로를 JSON을 돌려주는 것으로 적는다"
+            )
+            continue
         if name in _UNTYPED_RETURN_NAMES:
             violations.append(
                 f"{path}:{node.lineno}: 라우트 핸들러 `{node.name}`이 타입 없는 `{name}`을 반환함 — "

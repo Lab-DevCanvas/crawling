@@ -161,7 +161,9 @@ try {
 | `POST /auth/logout` | `logOut()` | Log Out | 401, 503 |
 | `POST /auth/logout-all` | `logOutEverywhere()` | Log Out Everywhere | 401, 503 |
 | `POST /auth/refresh` | `refreshTokens()` | Refresh Tokens | 401, 422, 503 |
+| `GET /auth/{provider}/callback` | `undefined()` | Finish Login | 307, 401, 409, 422, 503 |
 | `POST /auth/{provider}/login` | `logIn()` | Log In | 401, 409, 422, 503 |
+| `GET /auth/{provider}/start` | `undefined()` | Start Login | 307, 422, 503 |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
 | `GET /dashboard/sources` | `getDashboardSources()` | Get Dashboard Sources | - |
