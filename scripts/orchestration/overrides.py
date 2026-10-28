@@ -69,3 +69,26 @@ def checked(overrides: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
         if "\n" in value or "\r" in value:
             raise OverrideRefused(f"`{name}`의 값에 줄바꿈이 있다 — 환경값 하나가 둘로 갈린다")
     return tuple(sorted(overrides.items()))
+
+
+def parse(raw: str) -> tuple[tuple[str, str], ...]:
+    """`NAME=VALUE,NAME=VALUE` 꼴을 읽어 확인까지 마친다. 비어 있으면 아무것도 덮지 않는다.
+
+    **여기 두는 이유**: 이 판단이 오케스트레이터 배선(`dags/`)에 있으면 그 코드는 어느 검사도
+    닿지 않는 자리가 된다 — 그 환경에는 이 저장소의 의존성이 없어 단위 확인을 돌릴 수 없다.
+
+    모양이 틀린 조각은 **거절한다.** 조용히 버리면 덮었다고 믿는데 바탕값으로 돌고, 그 회차는
+    성공으로 끝나면서 결과만 틀리다 — 비교 실험에서 그것이 가장 나쁜 실패다.
+    """
+    pairs: dict[str, str] = {}
+    for piece in raw.split(","):
+        piece = piece.strip()
+        if not piece:
+            continue
+        name, separator, value = piece.partition("=")
+        if not separator or not name.strip():
+            raise OverrideRefused(
+                f"덮어 쓸 값의 모양이 틀렸다: {piece!r} — `NAME=VALUE` 꼴이어야 한다"
+            )
+        pairs[name.strip()] = value
+    return checked(pairs)

@@ -78,6 +78,8 @@ CONTAINER = ContainerSpec(
     env_file=CONFIG.env_file,
     # 비어 있으면 이 기계에서 돈다 — 기계를 정하면 환경값 셋만 채운다(`dags/_config.py` 참고).
     host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+    # 한 회차만 다른 조합으로 돌려 볼 때 쓰는 값. 비면 아무것도 덮지 않는다.
+    overrides=CONFIG.overrides,
 )
 
 

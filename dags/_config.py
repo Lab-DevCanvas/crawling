@@ -32,6 +32,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Final
 
+from scripts.orchestration.overrides import parse as parse_overrides
+
 #: 이 파일은 `<저장소>/dags/`에 있다.
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
 
@@ -68,6 +70,13 @@ class CollectionConfig:
     project: str
     zone: str
     vm_name: str
+    #: 이 회차에만 덮어 쓸 값들 — `NAME=VALUE` 를 쉼표로 잇는다.
+    #:
+    #: 바탕값은 **서버가 비밀값 저장소에서 받아 반영한다.** 오케스트레이터는 그 값을 들고 있지
+    #: 않고, 들고 있으면 그 기계 디스크에 비밀이 남는다. 그래서 여기서는 조합을 갈아끼우는 데
+    #: 필요한 몇 개만 덮는다 — 덮어도 되는 이름과 그 이유는
+    #: `scripts/orchestration/overrides.py`가 소유하고, 그 밖의 이름은 **거절된다.**
+    overrides: tuple[tuple[str, str], ...]
 
     @classmethod
     def from_environment(cls) -> CollectionConfig:
@@ -83,6 +92,7 @@ class CollectionConfig:
             project=_env("COLLECTOR_GCP_PROJECT", ""),
             zone=_env("COLLECTOR_GCP_ZONE", ""),
             vm_name=_env("COLLECTOR_VM_NAME", ""),
+            overrides=parse_overrides(_env("COLLECTOR_OVERRIDES", "")),
         )
 
 
