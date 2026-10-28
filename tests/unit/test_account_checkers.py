@@ -183,7 +183,7 @@ def test_using_the_header_name_is_reported(tmp_path):
 
     violations = check_transport_file(path, display="router.py")
 
-    assert violations and "헤더 이름을 직접 쓴다" in violations[0]
+    assert violations and "이름을 직접 쓴다" in violations[0]
 
 
 def test_the_header_name_is_matched_regardless_of_case(tmp_path):
@@ -232,3 +232,25 @@ def test_a_syntax_error_in_the_api_layer_is_reported(tmp_path):
     violations = check_transport_file(path, display="broken.py")
 
     assert violations and "파싱 실패" in violations[0]
+
+
+def test_using_a_token_cookie_name_is_reported(tmp_path):
+    """쿠키 이름을 아는 자리도 하나여야 한다.
+
+    토큰이 헤더로만 오던 때에는 헤더 이름만 보면 됐다. 쿠키로도 오게 되면서, 쿠키 이름을 보지
+    않으면 **규칙이 절반만 남는다** — 다른 파일이 그 이름으로 직접 꺼내도 통과한다.
+    """
+    path = _write(tmp_path, "router.py", 'NAME = "taco_access"\n')
+
+    violations = check_transport_file(path, display="router.py")
+
+    assert violations and "이름을 직접 쓴다" in violations[0]
+
+
+def test_reading_request_cookies_is_reported(tmp_path):
+    """쿠키도 전송 수단이다 — 보지 않으면 그 경로로 인증을 흉내낼 수 있다."""
+    path = _write(tmp_path, "router.py", 'def f(request):\n    return request.cookies.get("x")\n')
+
+    violations = check_transport_file(path, display="router.py")
+
+    assert violations and "request.cookies" in violations[0]

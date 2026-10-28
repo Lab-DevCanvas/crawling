@@ -16,3 +16,9 @@ from fastapi import Query
 
 #: 제공자가 콜백에 실어 보내는 인가 코드.
 AuthorizationCodeQuery = Annotated[str, Query(min_length=1, max_length=2048)]
+
+#: 로그인 흐름을 시작한 브라우저와 견주는 표식.
+#:
+#: 제공자가 그대로 돌려준다. 서버가 심어 둔 쿠키의 값과 같아야 하며, 다르면 거절한다 —
+#: 그 대조가 **다른 사람의 로그인 흐름을 내 브라우저에 밀어 넣는 것**을 막는다.
+AuthorizationStateQuery = Annotated[str, Query(min_length=1, max_length=512)]

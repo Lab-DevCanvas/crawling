@@ -50,13 +50,34 @@ DEFAULT_ROOTS: tuple[str, ...] = ("src/api",)
 
 #: 규칙이 가리키는 바로 그 한 자리. 유예가 아니라 **규칙의 정의**다 — 어딘가 한 곳은 실제로
 #: 헤더를 읽어야 하고, 이 규칙은 그 한 곳을 여기로 고정하는 규칙이다.
-EXEMPT: frozenset[str] = frozenset({"src/api/auth/transport.py"})
+EXEMPT: frozenset[str] = frozenset(
+    {
+        "src/api/auth/transport.py",
+        # 요청의 **출처**를 보는 자리다 — 토큰을 꺼내지 않는다.
+        #
+        # 이것도 유예가 아니라 규칙의 정의다. 이 규칙이 고정하려는 것은 "토큰이 어디에 실려
+        # 오는가를 아는 자리가 하나"인데, 여기서 읽는 `Sec-Fetch-Site`·`Origin`은 토큰이 아니라
+        # **이 요청이 어디서 시작됐는가**이고 그 지식 또한 이 한 곳에만 있다. 그 둘을 한 파일에
+        # 합치면 "토큰이 실려 오는 자리"라는 그 파일의 뜻이 흐려진다.
+        "src/api/auth/csrf.py",
+    }
+)
 
-#: 요청 객체로 쓰이는 이름. 이 이름의 `.headers`만 본다(응답 헤더 쓰기는 다른 일이다).
+#: 요청 객체로 쓰이는 이름. 이 이름의 속성만 본다(응답 쪽 쓰기는 다른 일이다).
 REQUEST_NAMES: frozenset[str] = frozenset({"request", "req"})
 
-#: 헤더 이름을 아는 자리도 하나여야 한다. 대소문자를 가리지 않는다 — 규격이 그렇다.
+#: 토큰이 실려 올 수 있는 자리.
+#:
+#: **쿠키가 여기 있는 이유**: 토큰이 `Authorization` 헤더로만 오던 때에는 헤더만 보면 됐다.
+#: 지금은 쿠키로도 온다 — 쿠키를 보지 않으면 규칙이 절반만 남고, 라우터가 `request.cookies`를
+#: 직접 읽어 자기만의 방식으로 인증을 흉내내도 이 검사가 통과한다. 그 상태는 응답이 같으므로
+#: 테스트도 통과한다. 감사에서 실제로 그 구멍이 드러났다.
+CARRIER_ATTRIBUTES: frozenset[str] = frozenset({"headers", "cookies"})
+
+#: 실어 오는 자리의 **이름**을 아는 곳도 하나여야 한다. 헤더 이름은 대소문자를 가리지 않는다
+#: — 규격이 그렇다. 쿠키 이름은 가린다.
 HEADER_NAME = "authorization"
+COOKIE_NAMES: frozenset[str] = frozenset({"taco_access", "taco_refresh"})
 
 
 def _docstring_nodes(tree: ast.AST) -> set[int]:
@@ -87,23 +108,23 @@ def check_file(path: Path, *, display: str) -> list[str]:
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Attribute)
-            and node.attr == "headers"
+            and node.attr in CARRIER_ATTRIBUTES
             and isinstance(node.value, ast.Name)
             and node.value.id in REQUEST_NAMES
         ):
             violations.append(
-                f"{display}:{node.lineno}: `{node.value.id}.headers`를 직접 읽는다 — "
+                f"{display}:{node.lineno}: `{node.value.id}.{node.attr}`를 직접 읽는다 — "
                 f"토큰을 꺼내는 자리는 src/api/auth/transport.py 하나다"
             )
         elif (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
-            and node.value.lower() == HEADER_NAME
+            and (node.value.lower() == HEADER_NAME or node.value in COOKIE_NAMES)
             and id(node) not in skip
         ):
             violations.append(
-                f"{display}:{node.lineno}: `{node.value}` 헤더 이름을 직접 쓴다 — "
-                f"그 이름을 아는 자리는 src/api/auth/transport.py 하나다"
+                f"{display}:{node.lineno}: `{node.value}` 이름을 직접 쓴다 — "
+                f"토큰이 실려 오는 자리의 이름을 아는 곳은 src/api/auth/transport.py 하나다"
             )
     return sorted(set(violations))
 

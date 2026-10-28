@@ -40,7 +40,7 @@ import jwt
 
 from src.core.types.account.enums import IdentityProvider
 from src.core.types.account.models import ProviderIdentity
-from src.shared.errors.base import UnauthenticatedError
+from src.shared.errors.account import IdentityVerificationFailed  # noqa: F401
 
 #: 받아들이는 서명 방식. 제공자가 쓰는 것만 둔다.
 #:
@@ -52,14 +52,6 @@ _ALLOWED_ALGORITHMS: tuple[str, ...] = ("RS256",)
 #:
 #: 모르는 키가 올 때마다 바로 받으면, 잘못된 토큰을 반복해 보내 외부 호출을 유발할 수 있다.
 _REFETCH_INTERVAL_SECONDS = 60.0
-
-
-class IdentityVerificationFailed(UnauthenticatedError):
-    """제공자 증명을 신뢰할 수 없다.
-
-    이유를 메시지에 자세히 담지 않는다 — 어느 검사에서 걸렸는지 알려주면 어디를 고쳐야 통과하는지
-    알려주는 것과 같다. 추적은 로그가 아니라 원인별 예외 없이 상태코드로 한다.
-    """
 
 
 @dataclass

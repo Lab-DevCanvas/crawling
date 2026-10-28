@@ -353,6 +353,7 @@ Refresh 토큰을 **쿠키에서 먼저** 찾고, 없으면 바디에서 받는�
 |---|---|---|---|---|
 | `provider` | path | 예 | [`ProviderPath`](#providerpath) | - |
 | `code` | query | 예 | `string` | - |
+| `state` | query | 예 | `string` | - |
 
 **응답**
 

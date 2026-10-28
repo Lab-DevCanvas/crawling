@@ -71,6 +71,11 @@ class ContainerSpec:
     #: 합칠지 논의 중이다). 값으로 두면 그 결정이 **코드 변경이 아니라 설정 변경**이 된다.
     #: 색인 쪽은 처음부터 그렇게 되어 있었고, 수집만 이 기계에 매여 있었다.
     host: RemoteHost = RemoteHost(project="", zone="", name="")
+    #: 이 회차에만 덮어 쓸 값들. 바탕값은 **서버가 비밀값 저장소에서 받아 반영한다** —
+    #: 오케스트레이터는 그 값을 들고 있지 않고, 들고 있으면 그 기계 디스크에 비밀이 남는다.
+    #:
+    #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
+    overrides: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,9 @@ def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
         f"--memory-swap={spec.memory_limit}",
         "--env-file",
         spec.env_file,
+        # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
+        # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
+        *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
         spec.image,
         *arguments,
     ]

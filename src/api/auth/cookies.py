@@ -30,22 +30,33 @@ from datetime import UTC, datetime
 
 from fastapi import Response
 
-from src.api.auth.transport import ACCESS_COOKIE, REFRESH_COOKIE
+from src.api.auth.transport import ACCESS_COOKIE, REFRESH_COOKIE, STATE_COOKIE
 
 #: 쿠키를 보낼 경로. 저장소 전체로 두는 이유: 보호된 경로가 `/accounts`·`/activities` 등 여러
 #: 묶음에 흩어져 있어, 좁히면 그중 하나가 쿠키를 받지 못한다.
 COOKIE_PATH = "/"
 
+#: 그 값의 수명(초). 로그인 한 번에 걸리는 시간이면 충분하다.
+#:
+#: 짧게 두는 이유: 길게 두면 공격자가 미리 만들어 둔 흐름을 **나중에** 피해자에게 밟게 할
+#: 창이 그만큼 길어진다.
+STATE_MAX_AGE = 600
 
-def _max_age(expires_at: datetime) -> int:
-    """만료 시각까지 남은 초. 이미 지났으면 0이다.
 
-    음수를 그대로 주지 않는 이유: 음수 수명은 "지금 지워라"로 해석되는데, 발급 경로에서 그 일이
-    일어나면 **로그인이 성공하면서 쿠키가 지워진다.** 0으로 깎아 두면 브라우저가 세션 쿠키로
-    다루고, 그 상태는 적어도 그 화면에서는 동작한다.
+def _max_age(expires_at: datetime) -> int | None:
+    """만료 시각까지 남은 초. **이미 지났으면 `None`이다.**
+
+    `0`을 돌려주지 않는 이유: 브라우저는 수명 `0`을 "지금 지워라"로 읽는다. 발급 경로에서 그
+    값을 주면 **로그인이 성공하면서 그 쿠키가 지워진다** — 사용자는 로그인한 화면을 받은 뒤
+    다음 요청에서 로그아웃된다. 전에 이 함수의 주석은 "0이면 세션 쿠키로 다룬다"고 적었는데
+    사실이 아니었고, 막겠다고 적은 바로 그 결과를 만들고 있었다.
+
+    `None`이면 수명을 적지 않는다 — 그러면 브라우저가 **세션 쿠키**로 다룬다(그 화면이 닫힐
+    때까지 유지). 이미 만료된 토큰을 심는 것은 어차피 정상 경로가 아니므로, 적어도 그 자리에서
+    조용히 지워지지는 않게 한다.
     """
     remaining = int((expires_at.astimezone(UTC) - datetime.now(UTC)).total_seconds())
-    return max(remaining, 0)
+    return remaining if remaining > 0 else None
 
 
 def attach_tokens(
@@ -82,6 +93,43 @@ def attach_tokens(
             secure=cross_site,
             samesite=same_site,  # type: ignore[arg-type]
         )
+
+
+def attach_state(response: Response, state: str, *, cross_site: bool) -> None:
+    """로그인 흐름을 시작한 브라우저에 표식을 심는다.
+
+    **왜 필요한가**: 이것이 없으면 콜백은 "이 요청이 우리가 시작한 흐름인가"를 알 수 없다.
+    공격자가 자기 계정의 인가 코드를 받아 두고 피해자에게 그 콜백 주소를 밟게 하면, 서버는
+    교환에 성공해 **공격자 계정의 세션을 피해자 브라우저에 심는다.** 그 뒤 피해자가 넣는
+    정보는 공격자가 읽는 계정에 쌓인다.
+
+    제공자가 돌려주는 흐름은 **다른 사이트에서 오는 최상위 이동**이므로 `SameSite=Lax`로는
+    이 쿠키가 실리지 않는다. 그래서 이 쿠키만 `None`으로 둔다 — 토큰 쿠키와 달리 값이 비밀이
+    아니고, 비교에만 쓰인다.
+    """
+    response.set_cookie(
+        STATE_COOKIE,
+        state,
+        max_age=STATE_MAX_AGE,
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+    )
+
+
+def clear_state(response: Response, *, cross_site: bool) -> None:
+    """표식을 치운다 — 한 번 쓰면 끝이다.
+
+    남겨 두면 같은 값으로 **다시 콜백을 밟을 수 있다.**
+    """
+    response.delete_cookie(
+        STATE_COOKIE,
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+    )
 
 
 def clear_tokens(response: Response, *, cross_site: bool) -> None:

@@ -42,11 +42,16 @@ import secrets
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
-from src.api.auth.cookies import attach_tokens, clear_tokens
+from src.api.auth.cookies import (
+    attach_state,
+    attach_tokens,
+    clear_state,
+    clear_tokens,
+)
 from src.api.auth.dependencies import AuthenticatedCaller, require_caller
-from src.api.auth.transport import extract_refresh_token
+from src.api.auth.transport import extract_login_state, extract_refresh_token
 from src.api.deps import get_code_exchange, get_login_service
-from src.api.params.auth import AuthorizationCodeQuery
+from src.api.params.auth import AuthorizationCodeQuery, AuthorizationStateQuery
 from src.api.presenters.account_presenter import (
     to_logout_response,
     to_token_pair_response,
@@ -67,7 +72,8 @@ from src.api.schemas.auth import (
 )
 from src.core.ports.authorization_code import AuthorizationCodeExchangePort
 from src.core.services.account.login import LoginService
-from src.shared.errors.account import AuthSetupMissingError
+from src.core.types.account.models import IdentityProvider
+from src.shared.errors.account import AuthSetupMissingError, IdentityVerificationFailed
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -179,19 +185,35 @@ async def start_login(
     설정이 비면 **503으로 거절한다.** 조용히 넘기면 사용자가 제공자 화면에서 "잘못된 요청"을
     보게 되고, 그 화면은 우리 설정이 비었다는 사실을 말해 주지 않는다.
     """
+    # **구글만 이 길이 있다.** 교환 구현이 구글 하나뿐인데 경로가 제공자를 받으므로, 막지
+    # 않으면 `/auth/apple/start`가 사용자를 **구글 로그인 화면으로** 보낸다 — 그리고 그 실패는
+    # 한참 뒤(검증 단계)에 401로만 드러난다.
+    if provider.to_domain() is not IdentityProvider.GOOGLE:
+        raise AuthSetupMissingError(
+            "이 제공자는 브라우저 로그인을 아직 지원하지 않습니다. "
+            "제공자가 발급한 ID 토큰을 /auth/{provider}/login 으로 보내주세요."
+        )
     if not exchange.usable:
         raise AuthSetupMissingError(
             "브라우저 로그인에 필요한 설정이 없습니다. "
             "GOOGLE_OAUTH_CLIENT_SECRET과 GOOGLE_OAUTH_REDIRECT_URI를 넣어주세요."
         )
+    # 표식을 만들어 **브라우저에 심고** 제공자에게도 보낸다. 돌아올 때 둘을 견준다 —
+    # 그 대조가 없으면 공격자가 자기 계정의 코드를 피해자에게 밟게 해 **공격자 계정의 세션을
+    # 피해자 브라우저에 심을 수 있다**(그 뒤 피해자가 넣는 정보는 공격자가 읽는 계정에 쌓인다).
+    state = secrets.token_urlsafe(16)
     # 302를 쓰는 이유: 뒤따르는 요청이 평범한 조회여야 한다(307은 메서드를 유지한다).
-    return RedirectResponse(exchange.authorization_url(secrets.token_urlsafe(16)), status_code=302)
+    redirect = RedirectResponse(exchange.authorization_url(state), status_code=302)
+    attach_state(redirect, state, cross_site=_cross_site())
+    return redirect
 
 
 @router.get("/{provider}/callback", response_class=RedirectResponse, responses=CALLBACK_RESPONSES)
 async def finish_login(
     provider: ProviderPath,
     code: AuthorizationCodeQuery,
+    state: AuthorizationStateQuery,
+    request: Request,
     response: Response,
     exchange: AuthorizationCodeExchangePort = Depends(get_code_exchange),
     service: LoginService = Depends(get_login_service),
@@ -206,6 +228,12 @@ async def finish_login(
     """
     from src.shared.config import get_settings
 
+    if provider.to_domain() is not IdentityProvider.GOOGLE:
+        raise AuthSetupMissingError(
+            "이 제공자는 브라우저 로그인을 아직 지원하지 않습니다. "
+            "제공자가 발급한 ID 토큰을 /auth/{provider}/login 으로 보내주세요."
+        )
+
     destination = get_settings().oauth_success_redirect.strip()
     if not exchange.usable or not destination:
         raise AuthSetupMissingError(
@@ -214,6 +242,14 @@ async def finish_login(
             "넣어주세요."
         )
 
+    # **시작한 브라우저와 같은가.** 다르면 거절한다 — 이 대조가 없으면 공격자가 미리 받아 둔
+    # 코드를 피해자에게 밟게 해 그 세션을 피해자 브라우저에 심을 수 있다.
+    #
+    # 상수 시간 비교를 쓰는 이유: 값을 한 글자씩 맞춰 보며 시간 차이를 재는 길을 닫는다.
+    expected = extract_login_state(request)
+    if not expected or not secrets.compare_digest(expected, state):
+        raise IdentityVerificationFailed("제공자 증명을 신뢰할 수 없습니다.")
+
     credential = await exchange.exchange(code)
     tokens = await service.log_in(provider.to_domain(), credential, client_label=None)
 
@@ -221,4 +257,6 @@ async def finish_login(
     # 주석에 있다 — 받으면 공격자가 사용자를 자기 화면으로 보낼 수 있다(열린 리다이렉트).
     redirect = RedirectResponse(destination, status_code=302)
     _issue(redirect, tokens)
+    # 표식은 한 번 쓰면 끝이다 — 남겨 두면 같은 값으로 **다시 밟을 수 있다.**
+    clear_state(redirect, cross_site=_cross_site())
     return redirect

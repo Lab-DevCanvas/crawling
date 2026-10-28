@@ -90,6 +90,22 @@ def exchanging(monkeypatch):
     app.dependency_overrides.pop(deps.get_code_exchange, None)
 
 
+def _walk_callback(client, **params) -> object:
+    """시작 경로를 거친 뒤 콜백을 밟는다 — **브라우저가 하는 그대로.**
+
+    시작을 건너뛸 수 없는 이유: 서버는 시작할 때 심은 표식과 돌아온 표식을 견준다. 그 대조가
+    **다른 사람의 로그인 흐름을 내 브라우저에 밀어 넣는 것**을 막으므로, 확인도 그 흐름을
+    지나야 한다. 건너뛰고 통과하게 만들면 그 보호가 꺼진 것을 확인이 눈감아 준다.
+    """
+    start = client.get("/auth/google/start", follow_redirects=False)
+    state = start.headers["location"].split("state=")[1].split("&")[0]
+    return client.get(
+        "/auth/google/callback",
+        params={"state": state, **params},
+        follow_redirects=False,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 쿠키로 싣는다 — 기존 길에서도
 # ---------------------------------------------------------------------------
@@ -193,9 +209,7 @@ def test_the_callback_finishes_the_login_and_sets_cookies(auth_client, monkeypat
     _configure(monkeypatch)
     exchanging(_EXCHANGED)
 
-    response = auth_client.get(
-        "/auth/google/callback", params={"code": "provider-code"}, follow_redirects=False
-    )
+    response = _walk_callback(auth_client, code="provider-code")
 
     assert response.status_code == 302, response.text
     assert response.headers["location"] == "https://front.example/signed-in"
@@ -207,9 +221,7 @@ def test_the_callback_does_not_put_tokens_in_the_url(auth_client, monkeypatch, e
     _configure(monkeypatch)
     exchanging(_EXCHANGED)
 
-    response = auth_client.get(
-        "/auth/google/callback", params={"code": "provider-code"}, follow_redirects=False
-    )
+    response = _walk_callback(auth_client, code="provider-code")
 
     assert "token" not in response.headers["location"]
 
@@ -222,11 +234,7 @@ def test_the_callback_ignores_a_requested_destination(auth_client, monkeypatch, 
     _configure(monkeypatch)
     exchanging(_EXCHANGED)
 
-    response = auth_client.get(
-        "/auth/google/callback",
-        params={"code": "provider-code", "next": "https://evil.example/login"},
-        follow_redirects=False,
-    )
+    response = _walk_callback(auth_client, code="provider-code", next="https://evil.example/login")
 
     assert response.headers["location"] == "https://front.example/signed-in"
 
@@ -236,9 +244,7 @@ def test_an_exchange_without_an_id_token_is_refused(auth_client, monkeypatch, ex
     _configure(monkeypatch)
     exchanging({"access_token": "only-this", "token_type": "Bearer"})
 
-    response = auth_client.get(
-        "/auth/google/callback", params={"code": "provider-code"}, follow_redirects=False
-    )
+    response = _walk_callback(auth_client, code="provider-code")
 
     assert response.status_code == 401
 
@@ -247,9 +253,7 @@ def test_a_failed_exchange_is_refused(auth_client, monkeypatch, exchanging):
     _configure(monkeypatch)
     exchanging(None, status=400)
 
-    response = auth_client.get(
-        "/auth/google/callback", params={"code": "provider-code"}, follow_redirects=False
-    )
+    response = _walk_callback(auth_client, code="provider-code")
 
     assert response.status_code == 401
 
@@ -263,9 +267,7 @@ def test_the_callback_refuses_without_a_destination(auth_client, monkeypatch, ex
     get_settings.cache_clear()
     exchanging(_EXCHANGED)
 
-    response = auth_client.get(
-        "/auth/google/callback", params={"code": "provider-code"}, follow_redirects=False
-    )
+    response = _walk_callback(auth_client, code="provider-code")
 
     assert response.status_code == 503
 
@@ -407,3 +409,176 @@ def test_the_same_login_works_over_https(monkeypatch, fake_db, accounts):
             assert secure.get("/accounts/me").status_code == 200
     finally:
         app.dependency_overrides.clear()
+
+
+# ---------------------------------------------------------------------------
+# 시작과 콜백을 잇는 표식 — 다른 사람의 로그인을 밀어 넣는 것을 막는다
+# ---------------------------------------------------------------------------
+def test_start_plants_a_state_cookie(auth_client, monkeypatch):
+    """심지 않으면 콜백이 **견줄 것이 없다** — 그러면 대조가 있으나 마나다."""
+    from src.api.auth.cookies import STATE_COOKIE
+
+    _configure(monkeypatch)
+
+    response = auth_client.get("/auth/google/start", follow_redirects=False)
+
+    assert STATE_COOKIE in response.cookies
+    headers = " ".join(response.headers.get_list("set-cookie")).lower()
+    # 값이 비밀은 아니지만, 화면의 코드가 읽어 맞출 수 있으면 대조가 뜻을 잃는다.
+    assert "httponly" in headers
+
+
+def test_the_state_in_the_url_matches_the_cookie(auth_client, monkeypatch):
+    """제공자에게 보낸 값과 심은 값이 다르면, 정상 로그인이 **항상 거절된다.**"""
+    from src.api.auth.cookies import STATE_COOKIE
+
+    _configure(monkeypatch)
+
+    response = auth_client.get("/auth/google/start", follow_redirects=False)
+    sent = response.headers["location"].split("state=")[1].split("&")[0]
+
+    assert sent == response.cookies[STATE_COOKIE]
+
+
+def test_a_callback_without_a_state_cookie_is_refused(auth_client, monkeypatch, exchanging):
+    """공격자가 미리 받아 둔 코드를 피해자에게 밟게 하는 길을 닫는다.
+
+    그 대조가 없으면 서버는 교환에 성공해 **공격자 계정의 세션을 피해자 브라우저에 심는다** —
+    그 뒤 피해자가 넣는 정보는 공격자가 읽는 계정에 쌓인다.
+    """
+    _configure(monkeypatch)
+    exchanging(_EXCHANGED)
+
+    # 시작을 거치지 않았으므로 표식 쿠키가 없다.
+    response = auth_client.get(
+        "/auth/google/callback",
+        params={"code": "planted", "state": "guessed"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 401
+
+
+def test_a_mismatched_state_is_refused(auth_client, monkeypatch, exchanging):
+    """쿠키는 있지만 값이 다른 경우 — 공격자가 자기 흐름의 코드를 보낸 모양이다."""
+    _configure(monkeypatch)
+    exchanging(_EXCHANGED)
+    auth_client.get("/auth/google/start", follow_redirects=False)
+
+    response = auth_client.get(
+        "/auth/google/callback",
+        params={"code": "planted", "state": "not-the-planted-one"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 401
+
+
+def test_the_state_is_cleared_after_use(auth_client, monkeypatch, exchanging):
+    """남겨 두면 같은 값으로 **다시 밟을 수 있다.**"""
+    from src.api.auth.cookies import STATE_COOKIE
+
+    _configure(monkeypatch)
+    exchanging(_EXCHANGED)
+
+    response = _walk_callback(auth_client, code="provider-code")
+
+    headers = " ".join(response.headers.get_list("set-cookie")).lower()
+    assert STATE_COOKIE in headers
+    assert "max-age=0" in headers or "expires=" in headers
+
+
+# ---------------------------------------------------------------------------
+# 감사가 "조용히 꺼져 있다"고 지적한 확인들 — 함의가 아니라 등식으로
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(("cross_site", "expected"), [("true", "none"), ("false", "lax")])
+def test_the_same_site_value_is_exactly_what_the_switch_says(
+    auth_client, monkeypatch, cross_site, expected
+):
+    """`if "samesite=none" in ...:` 안에 단언을 두면 **그 값이 안 나와도 통과한다.**
+
+    감사에서 `same_site`를 항상 `lax`로 바꿔도 모든 확인이 통과했다 — 교차출처 쿠키 설계를
+    통째로 무력화하는 변경이 아무것도 깨지 않았다. 그래서 함의가 아니라 등식으로 본다.
+    """
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("OAUTH_COOKIE_CROSS_SITE", cross_site)
+    get_settings.cache_clear()
+
+    response = auth_client.post(
+        "/auth/google/login",
+        json={"credential": f"{CREDENTIAL_PREFIX}ss@example.com", "client_label": None},
+    )
+
+    headers = [h.lower() for h in response.headers.get_list("set-cookie")]
+    assert headers, "쿠키를 심지 않았다"
+    for header in headers:
+        assert f"samesite={expected}" in header, f"기대한 값이 아니다: {header}"
+
+
+def _attributes(header: str) -> dict[str, str]:
+    """`set-cookie` 한 줄에서 **값이 아닌 속성**만 뽑는다."""
+    parts = [piece.strip().lower() for piece in header.split(";")[1:]]
+    found: dict[str, str] = {}
+    for piece in parts:
+        name, _, value = piece.partition("=")
+        # 수명은 심을 때와 지울 때 다른 것이 정상이다 — 비교에서 뺀다.
+        if name in {"max-age", "expires"}:
+            continue
+        found[name] = value
+    return found
+
+
+def test_clearing_uses_the_same_attributes_as_setting(auth_client):
+    """속성이 하나라도 다르면 브라우저가 **다른 쿠키로 보아 지우지 않는다.**
+
+    그러면 로그아웃한 뒤에도 브라우저가 토큰을 계속 보낸다. 세션이 끊겨 401이 되므로 **아무도
+    알아채지 못한다** — 감사에서 `clear_tokens`의 속성을 전부 어긋나게 바꿔도 모든 확인이
+    통과했다.
+    """
+    set_headers = {
+        header.split("=")[0].lower(): _attributes(header)
+        for header in auth_client.post(
+            "/auth/google/login",
+            json={"credential": f"{CREDENTIAL_PREFIX}p@example.com", "client_label": None},
+        ).headers.get_list("set-cookie")
+    }
+
+    clear_headers = {
+        header.split("=")[0].lower(): _attributes(header)
+        for header in auth_client.post("/auth/logout").headers.get_list("set-cookie")
+    }
+
+    assert set_headers and clear_headers
+    for name, attributes in clear_headers.items():
+        assert name in set_headers, f"심은 적 없는 쿠키를 지운다: {name}"
+        assert attributes == set_headers[name], (
+            f"`{name}`의 속성이 심을 때와 다르다 — 브라우저가 지우지 못한다: "
+            f"{attributes} != {set_headers[name]}"
+        )
+
+
+def test_the_browser_flow_is_only_open_for_the_provider_we_implement(auth_client, monkeypatch):
+    """막지 않으면 다른 제공자 경로가 사용자를 **구글 로그인 화면으로** 보낸다.
+
+    그 실패는 한참 뒤(검증 단계)에 401로만 드러나고, 사용자는 왜 다른 제공자 화면이 떴는지
+    알 수 없다. 교환 구현이 생기면 그때 이 제한을 푼다.
+    """
+    _configure(monkeypatch)
+
+    assert auth_client.get("/auth/apple/start", follow_redirects=False).status_code == 503
+    assert (
+        auth_client.get(
+            "/auth/apple/callback",
+            params={"code": "c", "state": "s"},
+            follow_redirects=False,
+        ).status_code
+        == 503
+    )
+
+
+def test_the_provider_we_implement_still_works(auth_client, monkeypatch):
+    """막기만 하고 열지 않으면 아무도 로그인할 수 없다."""
+    _configure(monkeypatch)
+
+    assert auth_client.get("/auth/google/start", follow_redirects=False).status_code == 302

@@ -128,7 +128,10 @@ def _find_inline_models(tree: ast.AST, path: Path) -> list[str]:
 #:
 #: 대신 `response_class=` 선언은 **요구한다** — 빠지면 생성되는 문서가 그 경로를 JSON을
 #: 돌려주는 것으로 적고, 그 문서로 만든 클라이언트가 몸통을 파싱하려 든다.
-BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset({"RedirectResponse", "FileResponse"})
+#: `FileResponse`를 넣지 않는 이유: 이 저장소에 그것을 쓰는 자리가 없다. 쓰이지 않는 이름을
+#: 미리 넣으면 그 이름이 처음 쓰이는 날 **아무도 규칙을 다시 보지 않는다** — 그때가 바로
+#: "이 응답에 모델이 없는 게 맞는가"를 물어야 하는 순간이다.
+BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset({"RedirectResponse"})
 
 
 def _find_response_constructions(tree: ast.AST, path: Path) -> list[str]:

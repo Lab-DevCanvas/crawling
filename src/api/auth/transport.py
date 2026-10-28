@@ -11,11 +11,15 @@
 흩어져 있었다면 모든 라우터를 고쳐야 했고, **한 곳을 빠뜨리면 그 경로만 옛 방식으로 남는다** — 그
 상태는 테스트가 통과하는 동안에도 조용히 유지된다.
 
-## 지금은 쿠키다
+## 쿠키를 먼저 본다 — 다만 **이 API에는 아직 TLS가 없다**
 
-`httpOnly` 쿠키로 받는다. 그 전에는 `Authorization` 헤더만 썼다 — 서버에 TLS가 없고 프런트와
-API가 다른 출처라 크로스사이트 쿠키(`SameSite=None`+`Secure`)를 쓸 수 없었기 때문이다. 서버에
-HTTPS가 생기면서 그 조건이 풀렸다.
+`httpOnly` 쿠키를 먼저 보고, 없으면 `Authorization` 헤더를 본다.
+
+**오늘 실제로 도는 것은 헤더 쪽이다.** 다른 출처에 쿠키를 보내려면 `SameSite=None`+`Secure`가
+필요하고 그것은 HTTPS를 요구하는데, 이 API를 띄우는 서버는 평문으로 돈다(검색 전용 서버의
+TLS는 **서버 간 호출**용이고 이 API가 아니다 — `docs/accounts-and-auth.md`의 "지금 없는 것").
+같은 출처에서는 쿠키가 그대로 동작하므로, 이 경로는 **TLS가 붙는 날 바로 쓸 수 있게** 미리
+놓인 것이다.
 
 **쿠키로 옮긴 이유**: `httpOnly` 쿠키는 자바스크립트가 읽지 못한다. 그래서 화면에 끼어든 코드가
 토큰을 가져갈 수 없다 — 헤더 방식은 토큰을 자바스크립트가 들고 있어야 하므로 그 길이 열려 있다.
@@ -50,6 +54,12 @@ _BEARER_PREFIX = "Bearer "
 ACCESS_COOKIE = "taco_access"
 REFRESH_COOKIE = "taco_refresh"
 
+#: 로그인 흐름을 시작한 브라우저를 가리키는 표식이 담긴 쿠키.
+#:
+#: 토큰은 아니지만 **요청에서 꺼내는 일**이라 여기 둔다 — 꺼내는 자리를 하나로 모으는 규칙이
+#: 토큰에만 적용되면, 그 옆에 같은 일을 하는 자리가 조용히 생긴다.
+STATE_COOKIE = "taco_oauth_state"
+
 
 def _from_header(request: Request) -> str:
     raw = request.headers.get(AUTHORIZATION_HEADER, "")
@@ -80,3 +90,13 @@ def extract_refresh_token(request: Request, body_token: str | None) -> str:
     if not token:
         raise UnauthenticatedError("인증이 필요합니다.")
     return token
+
+
+def extract_login_state(request: Request) -> str:
+    """로그인 흐름을 시작할 때 심어 둔 표식. 없으면 빈 문자열이다.
+
+    없는 것을 예외로 올리지 않는 이유: 그 판단은 "이 흐름이 우리가 시작한 것인가"이고, 그
+    판정은 부르는 쪽이 값을 견주며 한다. 여기서 올리면 **없음과 다름**이 다른 실패가 되어,
+    둘 중 하나만 고치면 통과하는 길이 생긴다.
+    """
+    return request.cookies.get(STATE_COOKIE, "")
