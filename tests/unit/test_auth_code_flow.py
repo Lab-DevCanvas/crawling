@@ -329,3 +329,81 @@ def test_logging_out_actually_sends_cookie_removal(auth_client):
     assert REFRESH_COOKIE in headers, "Refresh 쿠키를 치우라는 지시가 없다"
     # 지우는 지시는 수명을 0으로(또는 과거로) 보낸다.
     assert "max-age=0" in headers or "expires=" in headers
+
+
+# ---------------------------------------------------------------------------
+# 다른 출처에 쿠키를 보내려면 HTTPS가 필요하다 — 그 사실을 실제로 확인한다
+# ---------------------------------------------------------------------------
+def test_a_secure_cookie_does_not_travel_over_plain_http(auth_client, monkeypatch):
+    """`Secure` 쿠키는 평문으로 **전송되지 않는다.**
+
+    그래서 다른 출처에 쿠키를 보내는 설정(`SameSite=None`+`Secure`)을 켠 채 평문으로 서비스하면,
+    로그인은 성공하고 쿠키도 심어지는데 **그 뒤 모든 요청이 401이 된다.** 서버 로그에는 아무것도
+    남지 않는다 — 요청이 토큰 없이 도착했을 뿐이다.
+
+    이 확인이 그 제약을 못박는다. 실제 앱을 띄워 확인했을 때 이것이 드러났고, 그때 그 증상을
+    결함으로 오해할 뻔했다.
+    """
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("OAUTH_COOKIE_CROSS_SITE", "true")
+    get_settings.cache_clear()
+
+    # `auth_client`는 평문(`http://testserver`)으로 말을 건다.
+    auth_client.post(
+        "/auth/google/login",
+        json={"credential": f"{CREDENTIAL_PREFIX}z@example.com", "client_label": None},
+    )
+
+    assert auth_client.get("/accounts/me").status_code == 401, (
+        "평문인데 Secure 쿠키가 실렸다 — 그러면 이 제약이 사라진 것이고, "
+        "운영에서 쿠키가 보호되지 않는다는 뜻이다"
+    )
+
+
+def test_the_same_login_works_over_https(monkeypatch, fake_db, accounts):
+    """같은 설정에서 HTTPS면 쿠키가 실린다 — 앞 확인이 "쿠키가 아예 안 된다"가 아님을 못박는다."""
+    from fastapi.testclient import TestClient
+
+    from src.api import deps
+    from src.api.main import app
+    from src.core.services.account.login import LoginService
+    from src.infra import db as db_module
+    from src.infra.auth.jwt_codec import JwtCodec
+    from src.infra.auth.session_store_mongo import MongoSessionStore
+    from src.shared.config import get_settings
+    from tests.unit.conftest import GOOGLE_CLIENT_ID, JWT_SECRET, FakeProvider
+
+    monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", GOOGLE_CLIENT_ID)
+    monkeypatch.setenv("OAUTH_COOKIE_CROSS_SITE", "true")
+    get_settings.cache_clear()
+
+    original_get_db = db_module.get_db
+    monkeypatch.setattr(db_module, "get_db", lambda: fake_db)
+    monkeypatch.setattr("src.api.main.get_db", lambda: fake_db)
+
+    def login_service() -> LoginService:
+        return LoginService(
+            providers=[FakeProvider()],
+            accounts=accounts,
+            sessions=MongoSessionStore(fake_db, clock=deps._now),
+            tokens=JwtCodec(JWT_SECRET),
+            now=deps._now,
+            new_id=deps._new_id,
+            operator_emails=[],
+        )
+
+    app.dependency_overrides[original_get_db] = lambda: fake_db
+    app.dependency_overrides[deps.get_login_service] = login_service
+    app.dependency_overrides[deps.get_account_repository] = lambda: accounts
+    try:
+        with TestClient(app, base_url="https://testserver") as secure:
+            secure.post(
+                "/auth/google/login",
+                json={"credential": f"{CREDENTIAL_PREFIX}s@example.com", "client_label": None},
+            )
+
+            assert secure.get("/accounts/me").status_code == 200
+    finally:
+        app.dependency_overrides.clear()
