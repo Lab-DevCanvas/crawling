@@ -16,10 +16,17 @@
  * Access는 짧게 살고 새로 받을 수 있으므로 **디스크에 남길 이유가 없다** — 남기면 유출 면적만
  * 늘어난다. Refresh는 탭을 닫았다 열어도 로그인이 유지되어야 하므로 저장소에 둔다.
  *
- * 쿠키가 아니라 FE 출처의 저장소를 쓰는 이유: 이 API는 FE와 **다른 출처**이고 서버에 TLS가
- * 없다. 크로스사이트 쿠키는 `SameSite=None`과 `Secure`를 요구하고 `Secure`는 TLS를 요구하며,
- * 시크릿 모드는 서드파티 쿠키를 기본 차단한다. 그래서 헤더 + FE 출처 저장소가 지금 유일하게
- * 동작하는 조합이다.
+ * ## 길이 둘이고, 저장소를 쓰는 쪽은 하나다
+ *
+ * 제공자 증명을 서버에 보내 토큰을 **응답 몸통으로** 받는 길에서는 Refresh 토큰이 FE 손에
+ * 들어오므로 저장소에 둔다. 서버가 브라우저를 직접 상대하고 토큰을 `httpOnly` 쿠키로 심는
+ * 길에서는 그 값이 FE 코드에 보이지 않는다 — 그때는 **아무것도 저장하지 않는다.** 저장할 것이
+ * 없어서가 아니라, 응답 몸통에 함께 온 그 값을 저장소에 베끼면 쿠키로 옮겨 얻은 것(스크립트가
+ * 읽을 수 없다는 사실)을 그 자리에서 되돌리기 때문이다.
+ *
+ * 쿠키 쪽이 성립하는 조건: 두 출처가 다르면 `SameSite=None`과 `Secure`가 필요하고 `Secure`는
+ * HTTPS를 요구한다. 그래서 이 API에 이름과 HTTPS가 붙기 전에는 헤더 쪽만 돈다. 요청에 쿠키를
+ * 싣는 일은 `client.ts`가 이미 한다.
  *
  * ## 저장소 접근은 반드시 실패할 수 있다고 본다
  *
@@ -141,6 +148,19 @@ export function accessToken(): string | null {
 
 export function refreshToken(): string | null {
   return state.refreshToken;
+}
+
+/**
+ * Access 토큰만 들인다 — **저장소에는 아무것도 쓰지 않는다.**
+ *
+ * 서버가 쿠키로 세션을 심은 경우에 쓴다. 그때 갱신에 쓸 증명은 쿠키에 있고 브라우저가 알아서
+ * 싣는다. 이 자리에서 Refresh 토큰을 저장소에 베끼면, 스크립트가 읽을 수 없게 하려고 쿠키로
+ * 옮긴 것을 스크립트가 읽을 수 있는 곳에 되돌려 놓는 셈이 된다.
+ */
+export function setAccessOnly(access: string, at: number): boolean {
+  if (at !== state.epoch) return false;
+  state.accessToken = access;
+  return true;
 }
 
 export function setTokens(access: string, refresh: string): void {

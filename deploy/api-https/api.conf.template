@@ -1,0 +1,50 @@
+# 일반 API 앞단. 평문 요청을 HTTPS로 돌려보내고, HTTPS를 받아 컨테이너로 넘긴다.
+#
+# `__API_DOMAIN__`은 설치 스크립트가 치환한다.
+#
+# **질의 문자열을 기록하지 않는다.** 로그인 콜백은 일회용 코드를 주소에 담아 돌아오므로
+# (`/auth/google/callback?code=...`), 평범한 접근 로그 형식(`$request`)을 쓰면 그 코드가 디스크에
+# 남는다. `$uri`는 질의 문자열을 뺀 경로만 담는다.
+log_format api_minimal '$time_iso8601 $request_method $uri $status $request_time';
+
+server {
+    listen 80;
+    server_name __API_DOMAIN__;
+    access_log off;
+    # 갱신은 평문 경로로 온다 — 이 자리를 지우면 인증서가 만료된다.
+    location ^~ /.well-known/acme-challenge/ { root /var/www/api-acme; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name __API_DOMAIN__;
+
+    ssl_certificate /etc/letsencrypt/live/taco-api/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/taco-api/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+
+    access_log /var/log/nginx/api-access.log api_minimal;
+
+    # 제공자가 보내는 ID 토큰이 수 KB다. 그보다 크게 열어 둘 이유가 없다 — 이 API는 파일을
+    # 받지 않는다.
+    client_max_body_size 256k;
+    client_body_timeout 15s;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        # 앱이 만드는 주소는 설정값에서 오고 요청 머리말에서 오지 않는다. 그래도 그대로
+        # 넘기는 이유: 넘기지 않으면 어느 이름으로 들어온 요청인지 로그에서 사라진다.
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # 앱은 이 머리말을 읽지 않는다. 그래도 **지우지 않는다** — 이것이 없으면 뒤에 붙는
+        # 어떤 구성 요소도 자기가 HTTPS 뒤에 있다는 것을 알 길이 없다.
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 40s;
+        proxy_send_timeout 15s;
+    }
+}

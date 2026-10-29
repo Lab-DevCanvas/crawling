@@ -60,6 +60,7 @@ import {
   resetForTests,
   setRefresher,
   setSignedOutHandler,
+  setAccessOnly,
   setTokens,
   setTokensIfCurrent,
   useStorage,
@@ -145,8 +146,13 @@ export async function signIn(
  * 하지 않은 첫 방문이 **정상 상태**이고 그것을 예외로 다루면 모든 앱이 try/catch로 감싸게 된다.
  */
 export async function restoreSession(): Promise<boolean> {
-  if (!refreshToken()) return false;
-  return (await refreshOnce()) !== null;
+  // 저장소가 비어 있어도 **서버에 물어본다.** 서버가 브라우저를 직접 상대한 경우 증명은
+  // `httpOnly` 쿠키에 있고, 그 쿠키는 스크립트가 읽을 수 없다 — 저장소만 보고 판단하면 그
+  // 로그인을 "없다"고 답하게 되고, FE는 멀쩡한 세션 위에 로그아웃 화면을 그린다.
+  //
+  // 알리지 않는 이유: 이 함수는 "지금 세션이 있는가"를 묻는 자리다. 한 번도 로그인하지 않은
+  // 방문자의 첫 화면에서 "로그아웃됐다"를 띄우면 그 알림이 거짓이 된다.
+  return (await refreshWithoutNotifying()) !== null;
 }
 
 /**
@@ -179,6 +185,15 @@ export async function signOutEverywhere(): Promise<number> {
 }
 
 /** 갱신을 하나로 묶는다. 이미 진행 중이면 그것을 기다린다(모듈 docstring 참고). */
+/** 세션이 있는지만 확인한다 — 없다고 해서 "로그아웃됐다"고 알리지 않는다. */
+function refreshWithoutNotifying(): Promise<string | null> {
+  if (inFlightRefresh) return inFlightRefresh;
+  inFlightRefresh = runRefresh(false).finally(() => {
+    inFlightRefresh = null;
+  });
+  return inFlightRefresh;
+}
+
 function refreshOnce(): Promise<string | null> {
   if (inFlightRefresh) return inFlightRefresh;
   inFlightRefresh = runRefresh().finally(() => {
@@ -188,24 +203,28 @@ function refreshOnce(): Promise<string | null> {
   return inFlightRefresh;
 }
 
-async function runRefresh(): Promise<string | null> {
+async function runRefresh(notify = true): Promise<string | null> {
+  // 저장소에 없으면 **쿠키에 있다고 보고 보낸다.** 서버는 쿠키를 먼저 보고 없을 때만 몸통을
+  // 쓴다(src/api/auth/transport.py). 둘 다 없으면 401이고, 아래가 그것을 처리한다.
   const stored = refreshToken();
-  if (!stored) return null;
   // 시작 시점의 세대를 들고 간다 — 사이에 로그아웃이 있었으면 결과를 버린다.
   const startedAt = epoch();
 
   try {
     const tokens = await refreshTokens({ refresh_token: stored });
-    if (!setTokensIfCurrent(tokens.access_token, tokens.refresh_token, startedAt)) {
-      return null;
-    }
+    // 저장소에 증명이 없던 호출은 **쿠키로 선 세션**이다. 그 응답에 Refresh 토큰이 함께 와도
+    // 저장하지 않는다 — 머리말 참고.
+    const reflected = stored
+      ? setTokensIfCurrent(tokens.access_token, tokens.refresh_token, startedAt)
+      : setAccessOnly(tokens.access_token, startedAt);
+    if (!reflected) return null;
     return tokens.access_token;
   } catch (error) {
     if (error instanceof ApiUnauthenticatedError) {
       // 서버가 거부했다 — 만료됐거나 로그아웃됐거나 다른 기기에서 세션이 끊겼다. 되살릴 방법이
       // 없으므로 버리고 알린다.
       clearTokens();
-      notifySignedOut();
+      if (notify) notifySignedOut();
       return null;
     }
     // 망·서버 장애는 **버리지 않는다.** 잠깐의 장애로 로그인을 잃게 하면, 사용자는 다시

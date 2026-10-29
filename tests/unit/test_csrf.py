@@ -15,6 +15,7 @@ import pytest
 from tests.unit.conftest import log_in
 
 EVIL = "https://evil.example"
+FRONT = "https://front.example"
 
 
 def test_a_cross_site_write_is_refused(auth_client):
@@ -35,6 +36,60 @@ def test_a_cross_site_write_by_origin_alone_is_refused(auth_client, monkeypatch)
     log_in(auth_client)
 
     response = auth_client.post("/auth/logout-all", headers={"Origin": EVIL})
+
+    assert response.status_code == 403
+
+
+def test_a_cross_site_write_from_an_allowed_origin_passes(auth_client, monkeypatch):
+    """프런트는 **다른 주소에 있다** — 그 쓰기를 막으면 로그인 자체가 403으로 깨진다.
+
+    브라우저가 보내는 모든 쓰기 요청에 `cross-site`가 붙으므로, 출처를 보지 않고 거절하면
+    허용 목록을 좁히는 순간 우리 프런트가 함께 막힌다. 그리고 깨지는 방식이 403이라 원인이
+    CORS처럼 보인다.
+    """
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", f'["{FRONT}"]')
+    get_settings.cache_clear()
+    log_in(auth_client)
+
+    response = auth_client.post(
+        "/auth/logout",
+        headers={"Sec-Fetch-Site": "cross-site", "Origin": FRONT},
+    )
+
+    assert response.status_code == 200, response.text
+
+
+def test_a_wildcard_does_not_let_another_site_write(auth_client, monkeypatch):
+    """`*`는 명시가 아니다 — 그 상태에서는 우리 프런트와 공격자를 가릴 근거가 없다.
+
+    막아서 잃는 것도 없다: 목록이 `*`인 동안에는 자격증명을 허용하지 않으므로 쿠키가 다른
+    출처로 흐르지 않는다.
+    """
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", '["*"]')
+    get_settings.cache_clear()
+    log_in(auth_client)
+
+    response = auth_client.post(
+        "/auth/logout-all",
+        headers={"Sec-Fetch-Site": "cross-site", "Origin": EVIL},
+    )
+
+    assert response.status_code == 403
+
+
+def test_a_cross_site_write_without_an_origin_is_refused(auth_client, monkeypatch):
+    """출처를 붙이지 않고 다른 사이트라고만 말하는 요청은 통과시킬 근거가 없다."""
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("CORS_ALLOW_ORIGINS", f'["{FRONT}"]')
+    get_settings.cache_clear()
+    log_in(auth_client)
+
+    response = auth_client.post("/auth/logout-all", headers={"Sec-Fetch-Site": "cross-site"})
 
     assert response.status_code == 403
 

@@ -26,6 +26,17 @@
 `Sec-Fetch-Site`를 먼저 보는 이유: 그 값은 브라우저가 판정해 준 결과라 우리가 출처 목록을 들고
 비교할 필요가 없다. 없을 때만 `Origin`을 본다.
 
+## 다른 사이트라고 해서 전부 막지는 않는다
+
+**명시로 허용한 출처는 통과한다.** 전에는 `Sec-Fetch-Site: cross-site`면 출처를 보지 않고
+거절했는데, 그러면 우리가 허용 목록에 적어 둔 프런트까지 막힌다 — 그 프런트는 다른 주소에
+있으므로 브라우저가 보내는 모든 쓰기 요청이 `cross-site`다. 즉 허용 목록을 좁히는 순간 로그인이
+깨지고, 깨지는 방식이 403이라 원인이 CORS처럼 보인다.
+
+허용 목록이 `*`일 때는 **통과시키지 않는다.** 그 상태에서는 우리 프런트와 공격자의 화면을
+구분할 근거가 없다. 그리고 그 상태에서는 애초에 자격증명을 허용하지 않으므로(`src/api/main.py`)
+쿠키가 다른 출처로 흐르지도 않는다 — 막아서 잃는 것이 없다.
+
 ## 둘 다 없으면 통과시킨다
 
 브라우저가 아닌 호출자(진단 명령, 서버 간 호출, 시험)는 그 두 값을 붙이지 않는다. 거기서 막으면
@@ -53,26 +64,32 @@ ORIGIN_HEADER = "Origin"
 
 
 def refuse_cross_site_writes(request: Request, *, allowed_origins: list[str]) -> None:
-    """다른 사이트에서 시작된 쓰기 요청이면 거절한다.
-
-    `allowed_origins`에 `*`가 있으면 **출처로는 판정하지 않는다** — 모든 출처를 허용한다고
-    선언한 상태이므로 그 목록으로 막을 근거가 없다. 그래도 `Sec-Fetch-Site`는 본다: 그 값은
-    우리 목록과 무관하게 브라우저가 판정해 준 결과다.
-    """
+    """허용하지 않은 사이트에서 시작된 쓰기 요청이면 거절한다."""
     if request.method.upper() not in UNSAFE_METHODS:
         return
 
     site = request.headers.get(SITE_HEADER, "").strip().lower()
+    origin = request.headers.get(ORIGIN_HEADER, "").strip()
+
+    if site == CROSS_SITE:
+        # 브라우저가 다른 사이트라고 말했다 — **명시로 허용한 출처만** 통과한다. `*`는 명시가
+        # 아니므로 통과하지 않는다(머리말 참고).
+        if origin and origin in allowed_origins:
+            return
+        raise _refused()
     if site:
-        if site == CROSS_SITE:
-            raise ForbiddenError("다른 사이트에서 시작된 요청은 처리하지 않습니다.")
+        # 같은 출처·같은 사이트, 또는 사용자가 주소를 직접 입력한 경우다.
         return
 
-    origin = request.headers.get(ORIGIN_HEADER, "").strip()
     if not origin:
         # 브라우저가 아닌 호출자다 — 머리말 참고.
         return
     if "*" in allowed_origins:
         return
     if origin not in allowed_origins:
-        raise ForbiddenError("다른 사이트에서 시작된 요청은 처리하지 않습니다.")
+        raise _refused()
+
+
+def _refused() -> ForbiddenError:
+    """거절 문구를 한 곳에 둔다 — 두 자리에 적으면 한쪽만 고쳐져 응답이 갈린다."""
+    return ForbiddenError("다른 사이트에서 시작된 요청은 처리하지 않습니다.")
