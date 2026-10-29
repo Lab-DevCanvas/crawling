@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.36 · 최종 갱신: 2026-10-27
+> 버전: 1.37 · 최종 갱신: 2026-10-29
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -204,8 +204,11 @@
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
-├── deploy/rag-https/              # nginx IP HTTPS·인증·인증서 갱신 서비스 설정
+├── deploy/rag-https/              # 검색 서버 앞단 — nginx IP HTTPS·인증·인증서 갱신
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
+├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다
+├── deploy/airflow/                # 오케스트레이터 이미지 — 공식 이미지 + 고정한 제공자 판본
+├── deploy/vm-startup/             # 기계를 만들 때 도는 설치 스크립트(두 배포가 같은 파일을 쓴다)
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
 │   ├── index_ai_search.py           # 표본 벡터 색인 배치
@@ -235,7 +238,14 @@
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
-│   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   ├── gcp_deploy.sh               # 조회·수집 기계 배포 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   ├── gcp_deploy_rag.sh           # 이미 있는 색인 기계에 코드를 보내고 다시 띄운다
+│   ├── gcp_deploy_airflow.sh       # 오케스트레이터 기계를 만들고 띄운다(docs/airflow-operations.md)
+│   ├── gcp_vm_ready.sh             # 기계가 명령을 받고 Docker가 들어올 때까지 기다린다(배포가 source한다)
+│   ├── gcp_enable_api_https.sh     # 일반 API에 이름과 인증서를 붙인다 — 포트·전송·설치를 묶은 한 명령
+│   ├── setup_api_https.sh          # 그 기계 안에서 도는 쪽(nginx·인증서·갱신 타이머)
+│   ├── setup_rag_https.sh          # 검색 서버 쪽 같은 역할
+│   ├── smoke_image.sh              # 실제 이미지를 빌드해 띄우고 두 경로를 두드린다
 │   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
@@ -261,9 +271,13 @@
 │   └── crontab.example
 ├── tests/
 │   ├── conftest.py                 # 공용 fixture(mongomock, TestClient)
+│   ├── shell.py                    # 쓸 수 있는 bash를 찾고 경로를 그 bash의 모양으로 바꾼다
 │   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
-│   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
+│   ├── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
+│   ├── deploy/                     # 배포 스크립트의 **논리**를 대역 gcloud로 돌려 본다(클라우드에 닿지 않는다)
+│   ├── dags/                       # DAG 파싱과 배선 — 오케스트레이터 환경에서만 돈다
+│   └── rehearsal/                  # 사람이 손으로 부르는 예행연습 — 자동 수집에 걸리지 않는 이름이다
 ├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
 │   └── tests/                      #   배포 판정만 고정한다(버전 증가 폭·해시 대상). node --test로 돈다
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
@@ -340,6 +354,11 @@ AI 검색의 타입·Port·정책·어댑터 구조는 [ai-search.md](./ai-searc
 검색 필드 정제 파일럿은 `scripts/preview_search_facts.py`가 조립하며,
 `src/core/types/search_facts.py`가 제안 계약을, `src/core/services/search_fact_validation.py`가
 인용·금액 범위 검증을 소유한다. [정제 문서](./data-refinement.md)를 따른다.
+
+일반 API에 이름과 HTTPS를 붙이는 일은 `scripts/gcp_enable_api_https.sh`(바깥쪽)와
+`scripts/setup_api_https.sh`(기계 안쪽)가 나눠 갖고, 설정 원본은 `deploy/api-https/`에 둔다.
+그렇게 둘로 나눈 이유: 포트를 여는 일은 클라우드 자격증명이 있는 바깥에서만 되고, 인증서를 받는
+일은 그 이름으로 들어오는 요청을 받을 수 있는 기계 안에서만 된다.
 
 RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호스트 설정 원본은
 `deploy/rag-https/`에 둔다. 실행·인증서 운영은 [배포 문서](./deployment-gcp.md#rag-고정-ip-https)를 따른다.

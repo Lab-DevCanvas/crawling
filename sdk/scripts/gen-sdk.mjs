@@ -337,11 +337,16 @@ import {
 // 1) 앱이 뜰 때 한 번. 갱신이 최종 실패하면 onSignedOut이 불린다.
 installAuth({ onSignedOut: () => location.assign("/login") });
 
-// 2) 새로고침 직후 지난 로그인을 되살린다. Access 토큰은 메모리에만 두므로 반드시 필요하다.
-await restoreSession();
+// 2) 지난 로그인을 되살린다. Access 토큰은 메모리에만 두므로 새로고침하면 반드시 필요하고,
+//    서버가 쿠키로 세션을 심어 준 경우에는 **이것이 그 세션을 집어 오는 유일한 통로**다
+//    (그 쿠키는 httpOnly라 이 코드가 읽을 수 없다).
+const signedIn = await restoreSession();
 
-// 3) 제공자(Google/Apple)가 브라우저에 준 ID 토큰을 그대로 넘긴다.
-await signIn("google", googleIdToken);
+// 3) 아직 로그인이 없다면 둘 중 한 길을 쓴다.
+//    (a) 서버가 브라우저를 직접 상대하게 한다 — 이동만 시키고 돌아온 화면에서 2)를 다시 부른다.
+//        location.assign(apiBaseUrl + "/auth/google/start");
+//    (b) 제공자 스크립트로 받은 ID 토큰을 넘긴다.
+if (!signedIn) await signIn("google", googleIdToken);
 
 // 4) 이후 호출은 그냥 부른다 — 토큰 부착과 만료 갱신은 SDK가 한다.
 const profile = await getMyProfile();

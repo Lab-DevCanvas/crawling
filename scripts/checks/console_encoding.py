@@ -74,7 +74,7 @@ def calls_guard(source: str) -> bool:
 #: `scripts/`만 보던 때에 **같은 조건으로 죽는 파일이 그 밖에도 생겼다.** 회차 연기 테스트가
 #: 쓰는 컨테이너 진입점이 한국어를 출력하면서 가드를 부르지 않아, 윈도우 콘솔에서 그대로
 #: 죽었다. 죽는 조건은 **무엇이 출력되는가**이지 파일이 어느 폴더에 있는가가 아니다.
-WATCHED_DIRS: tuple[str, ...] = ("scripts", "dags", "tests/dags/stub")
+WATCHED_DIRS: tuple[str, ...] = ("scripts", "dags", "tests/dags/stub", "tests/rehearsal")
 
 
 def find_violations(repo_root: Path) -> list[str]:

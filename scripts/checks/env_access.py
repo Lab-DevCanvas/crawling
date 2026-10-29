@@ -8,9 +8,22 @@
 `Settings`의 1:1 정렬을 검증하는 `tests/unit/test_env_example_alignment.py`는 두 목록을 비교할 뿐
 목록 **밖**에서 읽히는 키는 볼 수 없으므로, 그 구멍을 이 검사가 막는다.
 
-검사 대상은 저장소의 파이썬 코드 전부(`src/`, `scripts/`, `tests/`)다. 테스트도 대상이다 —
-테스트가 환경변수를 바꿔야 하면 `os.environ`을 건드리지 않고 pytest의 `monkeypatch.setenv()`를
-쓴다(격리되지 않은 환경변수 변경은 다른 테스트로 새어 나간다).
+검사 대상은 저장소의 파이썬 코드 전부(`src/`, `scripts/`, `tests/`)다. 테스트도 대상이다.
+
+## 읽기와 쓰기를 가른다
+
+이 규칙이 막는 것은 **읽기**다 — 위 문단이 말하는 구멍은 "목록 밖의 키가 읽힌다"는 것이고,
+값을 **넣는** 코드는 그 구멍을 만들지 않는다(넣는 키는 `Settings`가 읽어야 쓸모가 있으므로 결국
+목록 안에 있다).
+
+쓰기를 막는 이유는 따로 있다: **pytest가 수집하는 파일**에서 격리 없이 프로세스 환경을 바꾸면 그
+변경이 다른 테스트로 새어 나간다. 그래서 그쪽은 `monkeypatch.setenv()`를 쓴다. 그 이유는 수집되는
+파일에만 성립한다 — 자기 프로세스를 직접 띄우는 프로그램(`tests/rehearsal/`의 예행연습처럼)에는
+새어 나갈 다른 테스트가 없고, 그 프로그램이 서버에 설정을 주는 **유일한 통로가 프로세스 환경**이다.
+
+그래서 판정이 둘이다: 읽기는 `EXEMPT` 밖 어디서든 위반, 쓰기는 **pytest가 수집하는 파일에서만**
+위반. 한쪽을 다른 쪽의 이유로 막으면, 막는 이유가 성립하지 않는 자리에서 규칙이 할 수 있는 일을
+없애는 데만 쓰인다.
 
 **검사 대상에서 빼는 것과 그 이유**: `EXEMPT`의 `src/shared/config/settings.py`는 규칙이 말하는
 "단일 진입점" 그 자체다 — 어딘가 한 곳은 실제로 프로세스 환경을 읽어야 하고, 이 규칙은 그 한 곳을
@@ -35,6 +48,12 @@ from scripts.checks.scope import iter_files
 
 # `os.<name>` 형태로 프로세스 환경을 직접 건드리는 이름.
 OS_ENV_ATTRS: frozenset[str] = frozenset({"environ", "getenv", "putenv", "unsetenv"})
+
+#: 값을 **넣는** 쪽의 이름. 읽기만 하는 이름과 가른다 — 머리말 참고.
+OS_ENV_WRITE_ATTRS: frozenset[str] = frozenset({"putenv", "unsetenv"})
+
+#: `os.environ`을 쓰기로 쓰는 호출. 그 밖의 접근은 읽기로 본다.
+ENVIRON_WRITE_METHODS: frozenset[str] = frozenset({"update", "setdefault", "pop", "clear"})
 
 # `migrations`를 넣는 이유: 그 폴더의 실행 환경 파일은 접속 문자열을 다루는 **가장 전형적인
 # 자리**이고, 그 파일 자신이 "이 저장소는 환경변수를 Settings 밖에서 읽는 것을 검사기로 막는다"고
@@ -70,6 +89,33 @@ def _violation(label: str, lineno: int, expression: str) -> str:
     )
 
 
+def _write_violation(label: str, lineno: int, expression: str) -> str:
+    return (
+        f"{label}:{lineno}: 수집되는 테스트가 프로세스 환경을 직접 바꾼다(`{expression}`) — "
+        f"pytest의 `monkeypatch.setenv()`를 쓸 것(격리되지 않은 변경은 다른 테스트로 새어 나간다)"
+    )
+
+
+def collected_by_pytest(relative: str) -> bool:
+    """pytest가 이 파일을 수집하는가 — 쓰기 판정의 경계다(머리말 참고)."""
+    name = relative.replace("\\", "/").rsplit("/", 1)[-1]
+    return name == "conftest.py" or (name.startswith("test_") and name.endswith(".py"))
+
+
+def _writes_environ(node: ast.Attribute, parents: dict[int, ast.AST]) -> bool:
+    """`os.environ`에 대한 이 접근이 값을 넣는 쪽인가."""
+    parent = parents.get(id(node))
+    if isinstance(parent, ast.Subscript):
+        # `os.environ["X"] = v` 와 `del os.environ["X"]`.
+        grandparent = parents.get(id(parent))
+        if isinstance(grandparent, ast.Assign | ast.AugAssign | ast.AnnAssign | ast.Delete):
+            return True
+        return isinstance(grandparent, ast.withitem)
+    if isinstance(parent, ast.Attribute) and parent.attr in ENVIRON_WRITE_METHODS:
+        return True
+    return False
+
+
 def check_file(path: Path, display: str | None = None) -> list[str]:
     """파일 하나에서 `Settings` 밖의 환경변수 직접 접근을 찾아 위반 메시지 목록을 반환한다."""
     label = display or str(path)
@@ -87,6 +133,14 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
                 if alias.name == "os" and alias.asname:
                     os_names.add(alias.asname)
 
+    # 부모를 미리 모아 둔다 — `os.environ["X"] = v`가 읽기인지 쓰기인지는 **그 접근을 감싼
+    # 문장**이 정하고, ast는 자식에서 부모로 올라가는 길을 주지 않는다.
+    parents: dict[int, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[id(child)] = node
+
+    collected = collected_by_pytest(label)
     violations: list[str] = []
     for node in ast.walk(tree):
         if (
@@ -95,13 +149,25 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
             and isinstance(node.value, ast.Name)
             and node.value.id in os_names
         ):
-            violations.append(_violation(label, node.lineno, f"os.{node.attr}"))
+            expression = f"os.{node.attr}"
+            writing = node.attr in OS_ENV_WRITE_ATTRS or (
+                node.attr == "environ" and _writes_environ(node, parents)
+            )
+            if not writing:
+                violations.append(_violation(label, node.lineno, expression))
+            elif collected:
+                violations.append(_write_violation(label, node.lineno, expression))
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
             for alias in node.names:
-                if alias.name in OS_ENV_ATTRS:
-                    violations.append(
-                        _violation(label, node.lineno, f"from os import {alias.name}")
-                    )
+                if alias.name not in OS_ENV_ATTRS:
+                    continue
+                expression = f"from os import {alias.name}"
+                if alias.name in OS_ENV_WRITE_ATTRS:
+                    if collected:
+                        violations.append(_write_violation(label, node.lineno, expression))
+                else:
+                    # 이름만 들여온 뒤 어떻게 쓸지는 여기서 알 수 없다 — 읽기로 본다.
+                    violations.append(_violation(label, node.lineno, expression))
     return sorted(set(violations))
 
 

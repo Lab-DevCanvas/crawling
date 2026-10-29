@@ -117,7 +117,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
-| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 유동 IP)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
+| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 이름·인증서 없음)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
@@ -149,7 +149,7 @@ scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·�
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
 dags/                    # Airflow DAG 다섯 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
                           # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
-                          # 지금은 전부 멈춘 상태다(docs/airflow-operations.md)
+                          # 전용 기계에 등록돼 있고 지금은 전부 멈춘 상태다(docs/airflow-operations.md)
 pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
                           # **API가 요청마다 읽는다**(그래서 배포 판정 경로에 들어 있다)
 cron/                    # 배포 서버 OS cron 스케줄링(지금 수집을 깨우는 자리)

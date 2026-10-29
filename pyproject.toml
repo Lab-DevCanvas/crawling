@@ -47,6 +47,9 @@ max-line-length = 120
 # 회차 연기 테스트가 쓰는 컨테이너 진입점 — 위 실행 스크립트와 같은 범주다. 이 파일들의
 # **출력이 곧 계약**이고(배선이 그 출력을 읽는다), 그 모양을 흉내내는 것이 존재 이유다.
 "tests/dags/stub/*.py" = ["T20"]
+# 사람이 손으로 돌리는 예행연습 — 위 실행 스크립트와 같은 범주다. 묻는 것이 "기동이 되는가"이고
+# 그 답은 **읽히는 출력**으로만 전달된다.
+"tests/rehearsal/*.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "scripts", "tests"]
