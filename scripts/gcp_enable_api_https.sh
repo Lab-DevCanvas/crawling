@@ -45,11 +45,53 @@ gcloud compute instances add-tags "$VM_NAME" --zone="$ZONE" --tags="$NETWORK_TAG
 echo "  $NETWORK_TAG 적용됨"
 
 echo "[4/5] 설정 파일과 설치 스크립트 전송"
+# 어느 인증 기관에 받을지. 기본은 Let's Encrypt다(추가 준비가 필요 없다).
+#
+# `ACME=gts`로 두면 이 프로젝트의 Google Trust Services를 쓴다. 그래야 하는 경우: 도메인이
+# **공용 하위 도메인 서비스**에서 온 것일 때. Let's Encrypt의 주당 한도는 "등록 도메인"마다
+# 매겨지고, 그 등록 도메인이 공용이면 **한도를 모르는 사용자들과 공유한다** — 발급이 거절되고
+# 갱신도 같은 추첨이 된다. Google Trust Services의 한도는 이 프로젝트 단위다.
+ACME="${ACME:-letsencrypt}"
 # 비밀값은 들어 있지 않다 — nginx 설정과 설치 절차뿐이다.
 BUNDLE="$(mktemp /tmp/taco-api-https.XXXXXX.tar.gz)"
-trap 'rm -f "$BUNDLE"' EXIT
+EAB_FILE="$(mktemp /tmp/taco-acme-eab.XXXXXX)"
+chmod 600 "$EAB_FILE"
+trap 'rm -f "$BUNDLE" "$EAB_FILE"' EXIT
 tar -czf "$BUNDLE" -C "$SCRIPT_DIR/.." deploy/api-https scripts/setup_api_https.sh
 gcloud compute scp --quiet "$BUNDLE" "$VM_NAME:/tmp/taco-api-https.tar.gz" --zone="$ZONE"
+
+if [ "$ACME" = "gts" ]; then
+  echo "[4-1/5] 이 프로젝트의 인증 기관 계정 자격증명 발급"
+  gcloud services enable publicca.googleapis.com >/dev/null
+  # **한 번만 쓰는 값이다** — 계정을 등록하면 무효가 되고, 받아 두고 쓰지 않으면 이레 뒤 만료된다.
+  # 그 뒤의 갱신은 기계에 남은 계정으로 돌아가므로 이 값이 다시 필요하지 않다.
+  #
+  # 값을 출력하지 않는다. 권한을 좁힌 파일에 쓴 뒤 그 파일만 보낸다 — 명령줄에 두면 같은 기계의
+  # 다른 사용자에게 보이고, 로그로 흘러 들어가면 지울 수 없다.
+  #
+  # **표준 오류를 버리는 이유**: 이 명령은 만들어진 자원을 자기 진행 메시지로 되울리고 그 안에
+  # 비밀값이 들어 있다. 실제로 그렇게 로그에 남았다. 받지 못한 경우는 아래에서 파일을 보고
+  # 판정하므로, 오류 메시지를 버려도 실패가 조용히 지나가지 않는다.
+  gcloud publicca external-account-keys create \
+    --format='value[separator="
+"](keyId,b64MacKey)' 2>/dev/null \
+    | {
+      read -r key_id
+      read -r mac_key
+      {
+        echo 'ACME_SERVER=https://dv.acme-v02.api.pki.goog/directory'
+        echo "ACME_EAB_KID=$key_id"
+        echo "ACME_EAB_HMAC=$mac_key"
+        # 이 기관은 계정에 연락처를 요구한다 — 없으면 등록이 거절된다. 지금 이 프로젝트를
+        # 다루는 계정을 그대로 쓴다: 그 주소는 이미 같은 제공자에 등록된 것이라 새로 내보내는
+        # 정보가 없다. 다른 주소를 쓰려면 ACME_EMAIL로 넘긴다.
+        echo "ACME_EMAIL=${ACME_EMAIL:-$(gcloud config get-value account 2>/dev/null)}"
+      } >"$EAB_FILE"
+    }
+  grep -q 'ACME_EAB_KID=.' "$EAB_FILE" || { echo "자격증명을 받지 못했다" >&2; exit 1; }
+  gcloud compute scp --quiet "$EAB_FILE" "$VM_NAME:/tmp/taco-acme-eab" --zone="$ZONE"
+  echo "  발급됨(값은 출력하지 않는다)"
+fi
 
 echo "[5/5] 기계에서 설치 (이름이 이 기계를 가리키지 않으면 여기서 멈춘다)"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="

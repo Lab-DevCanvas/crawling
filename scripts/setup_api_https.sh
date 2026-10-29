@@ -46,9 +46,40 @@ nginx -t
 systemctl enable --now nginx
 systemctl reload nginx
 
+# 어느 인증 기관에 받는가. 비우면 certbot의 기본값(Let's Encrypt)이다.
+#
+# **왜 고를 수 있어야 하는가**: Let's Encrypt는 "등록 도메인"마다 주당 발급 수를 제한하는데, 그
+# 등록 도메인이 **공용 하위 도메인 서비스**(무료 DDNS 등)일 때는 그 한도가 **모르는 사용자들과
+# 공유된다.** 그러면 발급이 거절되고, 기다려도 그 사이 남이 할당량을 써서 재시도 시각이 계속
+# 밀린다 — 그리고 같은 일이 **갱신 때마다** 반복된다. 자동 갱신이 추첨이 되는 셈이다.
+#
+# 자격증명이 필요한 기관은 계정 등록에 외부 계정 결합(EAB)을 요구한다. 그 값은 비밀이므로
+# 환경이나 명령줄로 받지 않고 **권한을 좁힌 파일**에서 읽는다 — 명령줄은 같은 기계의 다른
+# 사용자에게 보인다.
+ACME_EAB_FILE="${ACME_EAB_FILE:-/tmp/taco-acme-eab}"
+# 연락처가 없으면 익명으로 등록한다. 기본 기관은 그것을 허용하고, 요구하는 기관은 아래에서
+# 주소를 받아 덮는다 — 요구하는데 없으면 "계정에 연락처가 하나는 있어야 한다"로 거절된다.
+ACME_ARGS=(--register-unsafely-without-email)
+if [ -f "$ACME_EAB_FILE" ]; then
+  # shellcheck disable=SC1090 - 경로가 실행 시점에 정해진다
+  . "$ACME_EAB_FILE"
+  : "${ACME_SERVER:?EAB 파일에 ACME_SERVER가 없다}"
+  : "${ACME_EAB_KID:?EAB 파일에 ACME_EAB_KID가 없다}"
+  : "${ACME_EAB_HMAC:?EAB 파일에 ACME_EAB_HMAC가 없다}"
+  : "${ACME_EMAIL:?EAB 파일에 ACME_EMAIL이 없다 — 이 기관은 연락처를 요구한다}"
+  ACME_ARGS=(
+    --server "$ACME_SERVER"
+    --eab-kid "$ACME_EAB_KID"
+    --eab-hmac-key "$ACME_EAB_HMAC"
+    --email "$ACME_EMAIL"
+  )
+  shred -u "$ACME_EAB_FILE" 2>/dev/null || rm -f "$ACME_EAB_FILE"
+  echo "외부 계정 결합으로 계정을 등록한다 ($ACME_SERVER)"
+fi
+
 /opt/taco-certbot/bin/certbot certonly --non-interactive --agree-tos \
-  --register-unsafely-without-email --webroot --webroot-path /var/www/api-acme \
-  -d "$API_DOMAIN" --cert-name taco-api --keep-until-expiring
+  --webroot --webroot-path /var/www/api-acme \
+  -d "$API_DOMAIN" --cert-name taco-api --keep-until-expiring "${ACME_ARGS[@]}"
 
 # 인증서가 생긴 뒤에야 평문 요청을 돌려보낸다. 순서를 바꾸면 인증 기관이 돌려보냄에 걸려
 # 인증서를 발급하지 못한다.
