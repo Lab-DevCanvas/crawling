@@ -23,6 +23,12 @@
 
 set -euo pipefail
 
+# 이 스크립트와 함께 배포되는 파일들(기계 기동 스크립트, 준비 확인)을 **이 파일 기준으로**
+# 찾는다 — 호출한 사람의 작업 디렉터리에 의존하면 다른 곳에서 부를 때 조용히 못 찾는다.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/gcp_vm_ready.sh
+source "$SCRIPT_DIR/gcp_vm_ready.sh"
+
 PROJECT_ID="${1:?사용법: ./scripts/gcp_deploy.sh <PROJECT_ID> (MONGODB_URI 환경변수 필수)}"
 ZONE="${ZONE:-us-central1-a}"          # Always Free e2-micro 대상 리전(us-west1/us-central1/us-east1 중 하나)
 VM_NAME="${VM_NAME:-taco-crawling-vm}"
@@ -62,13 +68,9 @@ if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1
     --machine-type=e2-micro \
     --image-family=debian-12 --image-project=debian-cloud \
     --tags=taco-api \
-    --metadata=startup-script='#!/bin/bash
-      if ! command -v docker >/dev/null 2>&1; then
-        apt-get update && apt-get install -y docker.io
-        systemctl enable --now docker
-      fi'
-  echo "  VM 부팅 및 Docker 설치 대기 중(약 60초)..."
-  sleep 60
+    --metadata-from-file=startup-script="$SCRIPT_DIR/../deploy/vm-startup/install-docker.sh"
+  echo "  기계가 명령을 받고 Docker가 들어올 때까지 기다린다"
+  wait_for_docker "$VM_NAME" "$ZONE"
 else
   echo "  이미 존재 — 건너뜀"
 fi

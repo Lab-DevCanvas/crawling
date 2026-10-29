@@ -23,6 +23,12 @@
 
 set -euo pipefail
 
+# 이 스크립트와 함께 배포되는 파일들(기계 기동 스크립트, 준비 확인)을 **이 파일 기준으로**
+# 찾는다 — 호출한 사람의 작업 디렉터리에 의존하면 다른 곳에서 부를 때 조용히 못 찾는다.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/gcp_vm_ready.sh
+source "$SCRIPT_DIR/gcp_vm_ready.sh"
+
 PROJECT_ID="${1:?사용법: ./scripts/gcp_deploy_airflow.sh <PROJECT_ID>}"
 ZONE="${ZONE:-us-central1-a}"
 VM_NAME="${AIRFLOW_VM_NAME:-taco-airflow-vm}"
@@ -41,9 +47,19 @@ CONTAINER_NAME="taco-airflow"
 # 저장소에는 그렇게 기계가 통째로 응답 불능이 된 기록이 있다(cron/README.md).
 MEMORY_LIMIT="${AIRFLOW_MEMORY_LIMIT:-1200m}"
 
-# 오케스트레이터 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 —
-# 범위로 열어 두면 로컬과 원격이 다른 것을 설치해 한쪽에서만 재현되는 실패가 생긴다.
-AIRFLOW_IMAGE="${AIRFLOW_IMAGE:-apache/airflow:3.3.2}"
+# 기반 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 — 범위로
+# 열어 두면 로컬과 원격이 다른 것을 설치해 한쪽에서만 재현되는 실패가 생긴다.
+AIRFLOW_BASE_IMAGE="${AIRFLOW_IMAGE:-apache/airflow:3.3.2}"
+
+# 실제로 띄우는 이미지는 그 기반 위에 requirements-airflow.txt를 설치한 것이다. 기반 이미지를
+# 그대로 띄우면 **고정해 둔 제공자 판본이 배포에 닿지 않는다**(deploy/airflow/Dockerfile).
+AIRFLOW_IMAGE_TAG="taco-airflow-image"
+
+# 고정 파일이 요구하는 SSH 제공자 판본. 이미지에 들어간 것이 이 값과 다르면 배포를 멈춘다 —
+# 그 어긋남은 아무 오류도 내지 않고, 그때 돌아가는 것은 취약점이 남은 판본이 된다.
+EXPECTED_SSH_PROVIDER="$(sed -n 's/^apache-airflow-providers-ssh==//p' \
+  "$SCRIPT_DIR/../requirements-airflow.txt")"
+: "${EXPECTED_SSH_PROVIDER:?requirements-airflow.txt에서 SSH 제공자 고정 판본을 읽지 못했다}"
 
 REMOTE_DIR="/opt/taco-airflow"
 REVISION="$(git rev-parse HEAD)"
@@ -73,13 +89,9 @@ if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1
     --image-family=debian-12 --image-project=debian-cloud \
     --tags="$NETWORK_TAG" \
     --scopes=https://www.googleapis.com/auth/cloud-platform \
-    --metadata=startup-script='#!/bin/bash
-      if ! command -v docker >/dev/null 2>&1; then
-        apt-get update && apt-get install -y docker.io
-        systemctl enable --now docker
-      fi'
-  echo "  VM 부팅 및 Docker 설치 대기 중(약 60초)..."
-  sleep 60
+    --metadata-from-file=startup-script="$SCRIPT_DIR/../deploy/vm-startup/install-docker.sh"
+  echo "  기계가 명령을 받고 Docker가 들어올 때까지 기다린다"
+  wait_for_docker "$VM_NAME" "$ZONE"
 else
   echo "  이미 존재 — 건너뜀"
 fi
@@ -91,7 +103,7 @@ echo "[5/7] 오케스트레이터가 읽는 것만 전송 (dags/ · scripts/ · 
 TARBALL="$(mktemp /tmp/taco-airflow-release.XXXXXX.tar.gz)"
 trap 'rm -f "$TARBALL"' EXIT
 git archive --format=tar.gz --output="$TARBALL" "$REVISION" \
-  dags scripts pipelines requirements-airflow.txt
+  dags scripts pipelines requirements-airflow.txt deploy/airflow
 
 gcloud compute scp --quiet "$TARBALL" "$VM_NAME:/tmp/taco-airflow-$REVISION.tar.gz" --zone="$ZONE"
 
@@ -107,6 +119,28 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # 오케스트레이터가 쓰는 상태(메타데이터·로그)를 릴리스 밖에 둔다 — 릴리스 폴더에 두면
   # 다음 배포에서 **DAG의 멈춤 상태와 이력이 함께 사라진다.**
   sudo mkdir -p '$REMOTE_DIR/state'
+  # 그 폴더의 주인을 컨테이너 안의 사용자로 바꾼다. 이 이미지는 root가 아닌 UID 50000으로
+  # 돌기 때문에, root가 만든 폴더를 그대로 붙이면 **설정 파일조차 만들지 못해 즉시 죽는다**
+  # — 그리고 재시작 정책이 그것을 되살리므로 겉보기로는 돌고 있는 컨테이너가 끝없이 재시작한다.
+  #
+  # 이 안에서 역따옴표를 쓰지 않는 이유: 아래 원격 명령 전체가 **큰따옴표 안**이라, 역따옴표를
+  # 적으면 그것이 이 기계에서 명령으로 실행된다(실제로 그렇게 깨졌다).
+  sudo chown -R 50000:0 '$REMOTE_DIR/state'
+
+  sudo docker build \
+    --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \
+    -f '$REMOTE_DIR/current/deploy/airflow/Dockerfile' \
+    -t '$AIRFLOW_IMAGE_TAG' '$REMOTE_DIR/current'
+
+  # 고정값이 **실제로 들어갔는지** 확인한다. 아래 변수 이름 앞에 역슬래시를 붙이는 이유: 이
+  # 원격 명령 전체가 보내는 쪽의 큰따옴표 안이라, 붙이지 않으면 보내는 기계에서 먼저 비워진다.
+  installed=\$(sudo docker run --rm --entrypoint pip '$AIRFLOW_IMAGE_TAG' \
+    show apache-airflow-providers-ssh | sed -n 's/^Version: //p')
+  if [ \"\$installed\" != '$EXPECTED_SSH_PROVIDER' ]; then
+    echo \"SSH 제공자 판본이 고정값과 다르다: \$installed (기대: $EXPECTED_SSH_PROVIDER)\" >&2
+    exit 1
+  fi
+  echo \"  SSH 제공자 \$installed 확인\"
 
   sudo docker rm -f '$CONTAINER_NAME' >/dev/null 2>&1 || true
   sudo docker run -d --name '$CONTAINER_NAME' \
@@ -119,7 +153,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
     -e PYTHONPATH=/repo \
     -e COLLECTOR_ENV_FILE='$REMOTE_DIR/current/.env.collector' \
-    '$AIRFLOW_IMAGE' \
+    '$AIRFLOW_IMAGE_TAG' \
     bash -lc 'airflow db migrate && airflow standalone'
 
   printf '%s\n' '$REVISION' | sudo tee '$REMOTE_DIR/deployed-revision' >/dev/null
