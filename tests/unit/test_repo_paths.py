@@ -161,6 +161,31 @@ def test_path_under_an_unknown_top_level_name_is_not_flagged(tmp_path):
     assert check_file(REPO_ROOT, doc) == []
 
 
+def test_build_output_under_a_committed_folder_is_not_flagged(tmp_path):
+    """빌드가 만드는 자리는 clone 직후에 없는 것이 정상이다.
+
+    `dist/`로 시작하는 표기는 이미 판정 대상이 아니었다. 그 자리가 커밋된 폴더 **아래**에
+    있을 때도 같은 이유가 성립하는데, 시작하는 이름이 커밋돼 있다는 것만으로 판정 대상이 되면
+    빌드 결과를 가리키는 코드가 전부 위반이 된다 — 그리고 그 실패는 로컬에서는 보이지 않고
+    (빌드해 둔 상태라 파일이 있다) 깨끗한 체크아웃에서만 나타난다.
+    """
+    module = tmp_path / "harness.mjs"
+    module.write_text('await import("../../sdk/dist/index.js");', encoding="utf-8")
+
+    assert check_file(REPO_ROOT, module) == []
+
+
+def test_a_stale_path_in_the_same_folder_is_still_flagged(tmp_path):
+    """빌드 결과를 풀어 준 것이 그 폴더 전체를 풀어 주지는 않는다."""
+    module = tmp_path / "harness.mjs"
+    module.write_text('await import("../../sdk/src/no_such_module.ts");', encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, module)
+
+    assert len(violations) == 1, violations
+    assert "no_such_module.ts" in violations[0]
+
+
 def test_typescript_sdk_sources_are_checked():
     """`sdk/`의 `.ts`/`.mjs`도 경로 인용을 담으므로 검사 대상이다 — 저장소 전체에 위반이 없다."""
     assert "sdk" in DEFAULT_ROOTS
