@@ -1,0 +1,282 @@
+"""
+DAG가 쓰는 값의 **유일한 진입점** — 기계에 매달린 것은 전부 여기서만 읽는다.
+
+## 왜 `Settings`를 쓰지 않는가
+
+오케스트레이터는 이 저장소와 환경을 공유할 수 없다(`requirements-airflow.txt` 참고). 그래서
+`src.shared.config`를 불러올 수 없다 — 그 모듈이 쓰는 설정 라이브러리가 그 환경에 없다.
+
+규칙의 취지는 "환경변수의 이름과 기본값을 정하는 곳이 **하나**"다. 그 취지를 두 번째 환경에서도
+지키기 위해, 이 파일이 `dags/`의 유일한 그 자리가 된다. 다른 DAG 파일은 환경을 직접 읽지 않고
+여기서 받는다 — 검사기가 그것을 강제한다(`scripts/checks/env_access.py`).
+
+## 왜 값을 밖에서 주도록 하는가
+
+어느 기계에 오케스트레이터를 두는지가 아직 정해지지 않았다. 이미지 이름·메모리 상한·환경파일
+경로·동시 실행 수가 코드에 박혀 있으면 기계를 옮길 때 코드를 고쳐야 하고, 그 값이 테스트에도
+묶이지 않아 **아무도 모르게 바뀔 수 있다**(실제로 상한을 `40g`으로 바꿔도 모든 관문이 통과했다).
+
+## 경로를 절대 경로로 만드는 이유
+
+`docker run --env-file .env`의 상대 경로는 **명령을 실행하는 프로세스의 작업 디렉터리**를 기준으로
+풀린다. 지금 쓰는 cron은 `cd <저장소>`로 그것을 보장하지만, 작업 런너의 작업 디렉터리는 `/`다.
+그대로 두면 배포에서 환경파일을 찾지 못하고, 더 나쁘게는 **그 자리에 있는 다른 환경파일로 수집한다.**
+그래서 이 파일의 위치에서 저장소 뿌리를 구해 절대 경로로 넘긴다.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Final
+
+from scripts.orchestration.overrides import parse as parse_overrides
+
+#: 이 파일은 `<저장소>/dags/`에 있다.
+REPO_ROOT: Final = Path(__file__).resolve().parents[1]
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, "").strip() or default
+
+
+@dataclass(frozen=True)
+class CollectionConfig:
+    """수집 DAG가 쓰는 값 전부."""
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 한 번에 돌릴 소스 수.
+    #:
+    #: **1이 기본값인 이유**: 수집 컨테이너는 각자 메모리 상한을 갖지만, 동시에 돌면 그 상한이
+    #: 더해진다. 소스가 열셋이면 상한 400MB가 5.2GB가 되고, 그것은 어느 기계에서도 배분을
+    #: 넘긴다. 이 저장소에는 수집이 기계 메모리를 모두 먹어 **기계가 통째로 응답 불능이 된**
+    #: 기록이 있고, 지금 상한이 그 사고의 결과다. 올릴 때는 그 기계의 여유를 재서 올린다.
+    max_concurrent_sources: int
+    #: 소스 하나가 이 시간을 넘기면 그 작업을 끊는다.
+    #:
+    #: 없으면 응답 없는 컨테이너가 무한히 "도는 중"으로 남고, 회차 중복을 막아 둔 설정 때문에
+    #: **이후 모든 예정 수집이 큐에서 멈춘다.** 지금 쓰는 cron은 회차가 서로 독립이라 그런 일이
+    #: 없었다 — 오케스트레이터로 옮기면서 새로 생기는 위험이다.
+    source_timeout: timedelta
+    #: 수집 컨테이너가 떠야 하는 기계. **비어 있으면 오케스트레이터 자신의 기계**다.
+    #:
+    #: 왜 값으로 두는가: 수집을 어느 기계에서 돌릴지는 **아직 정해지지 않았다**(기계를 합칠지
+    #: 논의 중이다). 값으로 두면 그 결정이 **코드 변경이 아니라 설정 변경**이 된다. 색인 쪽은
+    #: 처음부터 그랬고 수집만 이 기계에 매여 있었다 — 그 비대칭이 결정을 코드 작업으로 만들었다.
+    project: str
+    zone: str
+    vm_name: str
+    #: 이 회차에만 덮어 쓸 값들 — `NAME=VALUE` 를 쉼표로 잇는다.
+    #:
+    #: 바탕값은 **서버가 비밀값 저장소에서 받아 반영한다.** 오케스트레이터는 그 값을 들고 있지
+    #: 않고, 들고 있으면 그 기계 디스크에 비밀이 남는다. 그래서 여기서는 조합을 갈아끼우는 데
+    #: 필요한 몇 개만 덮는다 — 덮어도 되는 이름과 그 이유는
+    #: `scripts/orchestration/overrides.py`가 소유하고, 그 밖의 이름은 **거절된다.**
+    overrides: tuple[tuple[str, str], ...]
+
+    @classmethod
+    def from_environment(cls) -> CollectionConfig:
+        """환경에서 읽고, 없으면 기본값을 쓴다."""
+        return cls(
+            image=_env("COLLECTOR_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("COLLECTOR_MEMORY_LIMIT", "400m"),
+            env_file=_env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env")),
+            max_concurrent_sources=int(_env("COLLECTOR_MAX_CONCURRENT_SOURCES", "1")),
+            source_timeout=timedelta(minutes=int(_env("COLLECTOR_SOURCE_TIMEOUT_MINUTES", "30"))),
+            # 기본값을 비워 두는 이유: 지금 수집은 오케스트레이터와 같은 기계에서 돌린다는
+            # 뜻이다. 기계를 정하면 이 셋만 채운다.
+            project=_env("COLLECTOR_GCP_PROJECT", ""),
+            zone=_env("COLLECTOR_GCP_ZONE", ""),
+            vm_name=_env("COLLECTOR_VM_NAME", ""),
+            overrides=parse_overrides(_env("COLLECTOR_OVERRIDES", "")),
+        )
+
+
+#: 준비 상태 보고에서 정제가 쓰는 기능의 이름.
+#:
+#: **전부를 보는 판정을 관문에 쓰면 정제와 무관한 기능이 꺼져 있어도 정제가 막힌다** — 실제로
+#: 그랬다. 알림 주소를 넣지 않은 것은 지금의 정상인데 그 때문에 정제가 영원히 돌지 않았다.
+#: 이름은 `src/shared/config/readiness.py`가 소유하고, 어긋나면 그 CLI가 종료 코드 2로 거절한다.
+REFINEMENT_FEATURE: Final = "데이터 정제 배치"
+
+
+@dataclass(frozen=True)
+class RefinementConfig:
+    """정제 DAG가 쓰는 값 전부.
+
+    메모리 상한이 수집보다 큰 이유: 정제는 소스별로 나뉘지 않고 한 회차가 여러 공고를 들고
+    돈다. 그래도 상한을 두는 이유는 수집과 같다 — 상한이 없으면 기계 전체 메모리를 먹는다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 정제 배치의 진입점.
+    entrypoint: tuple[str, ...]
+    #: 돌릴 수 있는 상태인지 먼저 보는 진입점. 공급자 키가 없으면 0이 아닌 코드로 끝난다.
+    readiness_entrypoint: tuple[str, ...]
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> RefinementConfig:
+        return cls(
+            image=_env("REFINEMENT_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("REFINEMENT_MEMORY_LIMIT", "700m"),
+            env_file=_env("REFINEMENT_ENV_FILE", str(REPO_ROOT / ".env")),
+            entrypoint=("python", "scripts/run_refinement.py"),
+            readiness_entrypoint=(
+                "python",
+                "scripts/check_env_readiness.py",
+                "--feature",
+                REFINEMENT_FEATURE,
+            ),
+            timeout=timedelta(minutes=int(_env("REFINEMENT_TIMEOUT_MINUTES", "120"))),
+        )
+
+
+@dataclass(frozen=True)
+class EvaluationConfig:
+    """평가 DAG가 쓰는 값 전부.
+
+    비교할 변형 이름을 환경에서 받는 이유: 운영 조합은 고정이지만 **견줄 상대는 그때그때
+    다르다.** 코드에 박으면 다른 조합을 시험할 때마다 코드 변경이 된다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 비교할 변형 이름 둘 이상.
+    variants: tuple[str, ...]
+    #: 결과에 담아 둘 출력 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
+    kept_output: int
+    timeout: timedelta
+
+    def command(self) -> tuple[str, ...]:
+        """컨테이너 안에서 돌릴 명령."""
+        return ("python", "scripts/evaluate_variants.py", "--variants", *self.variants)
+
+    @classmethod
+    def from_environment(cls) -> EvaluationConfig:
+        names = _env("EVALUATION_VARIANTS", "baseline,keyword-only")
+        return cls(
+            image=_env("EVALUATION_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("EVALUATION_MEMORY_LIMIT", "700m"),
+            env_file=_env("EVALUATION_ENV_FILE", str(REPO_ROOT / ".env")),
+            variants=tuple(name.strip() for name in names.split(",") if name.strip()),
+            kept_output=int(_env("EVALUATION_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("EVALUATION_TIMEOUT_MINUTES", "60"))),
+        )
+
+
+@dataclass(frozen=True)
+class NotificationConfig:
+    """실패를 보낼 곳.
+
+    주소가 비면 알림이 꺼진다 — 주소를 넣지 않은 환경에서 매번 실패가 쌓이는 쪽이 더 나쁘다.
+    꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다
+    (`scripts/orchestration/notifications.py`).
+    """
+
+    webhook_url: str
+
+    @classmethod
+    def from_environment(cls) -> NotificationConfig:
+        return cls(webhook_url=_env("FAILURE_WEBHOOK_URL", ""))
+
+
+@dataclass(frozen=True)
+class IndexConfig:
+    """색인 DAG가 쓰는 값 전부.
+
+    수집과 달리 **다른 기계에서** 돌아야 한다(`scripts/orchestration/indexing.py` 머리말).
+    그 기계의 이름·구역·배포 디렉터리가 전부 기계에 매달린 값이라 여기서 읽는다.
+    """
+
+    project: str
+    zone: str
+    vm_name: str
+    #: 그 기계에서 컨테이너 묶음이 사는 디렉터리.
+    #:
+    #: **절대 경로다.** 처음에는 `~`로 적었는데, 원격 접속은 부르는 쪽의 신원에서 파생된
+    #: 사용자로 들어가므로 `~`가 배포 스크립트가 쓰는 집 디렉터리와 **다를 수 있다.** 다르면
+    #: `cd`가 실패하고 그 뒤 명령이 아예 돌지 않는다. 배포 스크립트와 같은 값인지는 테스트가
+    #: 대조한다.
+    directory: str
+    compose_file: str
+    compose_project: str
+    env_files: tuple[str, ...]
+    #: 증분 색인을 돌릴 컨테이너 서비스.
+    service: str
+    profile: str
+    #: 전수 색인을 돌릴 서비스와 프로필.
+    #:
+    #: 증분과 **다른 서비스를 쓴다.** 전수 배치를 위해 만들어진 정의가 이미 있고(메모리 상한과
+    #: 원장 접속 기본값이 그 일에 맞춰져 있다), 증분용 정의를 빌려 쓰면 그 차이가 사라진다.
+    #: 처음에는 하나를 돌려 썼는데 "서비스를 따로 두면 두 곳에서 관리된다"는 이유였다 — 그
+    #: 이유는 **이미 있는 정의를 못 본** 판단이었다.
+    reindex_service: str
+    reindex_profile: str
+    #: 하루 신규 임베딩 **요청 수** 상한. 금액 상한이 아니다.
+    max_new_per_day: int
+    #: 한 회차가 처리하는 건수에 상한이 있어, 큐를 비우려면 여러 번 돌려야 한다. 이 값은
+    #: 그 반복의 상한이다 — 변경이 계속 들어올 때 이 작업이 끝나지 않는 것을 막는다.
+    max_passes: int
+    #: 색인 작업을 다시 돌릴 횟수.
+    #:
+    #: **0인 이유**: 재시도와 포기 판단을 작업 상태 테이블이 소유한다. 실패 횟수를 세고 다음
+    #: 시도를 미루고 한도를 넘으면 포기로 표시하는 일이 이미 거기 있다. 여기서 또 세면 같은
+    #: 실패가 두 번 세어져 **설계보다 빨리 포기 상태에 닿는다.**
+    #:
+    #: 소유권을 오케스트레이터로 옮기기로 하면 **이 값만** 올리고 저장소 쪽 백오프를 함께
+    #: 줄인다. 둘은 짝으로 움직여야 하므로 한쪽만 바꾸지 않는다.
+    task_retries: int
+    #: 이 시간을 넘기면 작업을 끊는다. 없으면 응답 없는 회차가 다음 회차를 막는다.
+    timeout: timedelta
+    #: 전수 색인 한 회차의 제한 시간. 증분보다 길다 — 모든 공고를 다시 임베딩한다.
+    reindex_timeout: timedelta
+    #: 긴 원격 작업에 쓸 접속 이름(오케스트레이터가 들고 있는 연결).
+    #:
+    #: **왜 필요해졌는가**: 여섯 시간짜리 전수 색인을 평범한 원격 실행으로 돌리면 그 작업이
+    #: **워커 자리를 끝까지 붙들고**, 보낸 쪽이 죽으면 원격 작업이 고아가 된다(아무도 보지
+    #: 않는 채로 계속 돈다). 그래서 긴 작업은 분리 실행하고 감시를 넘기는 전용 연산자로
+    #: 돌리는데, 그 연산자는 제공자 명령줄이 아니라 **오케스트레이터의 접속 연결**을 쓴다.
+    #:
+    #: 그 대가로 그 기계에 접속 키가 생긴다 — 제공자 명령줄을 쓸 때는 키 파일이 없었다.
+    #: 키는 클라우드의 OS Login으로 그 기계 전용으로 만들고, 회수는 계속 클라우드에서 한다.
+    ssh_conn_id: str
+    #: 전수 색인이 한 번에 처리할 공고 수.
+    reindex_batch_limit: int
+    #: 전수 색인이 **새로 만들** 청크 수의 상한.
+    #:
+    #: 증분의 하루 요청 상한과 다른 축이다 — 전수는 한 회차에 세대 전체를 다시 만들므로
+    #: "하루 몇 건"이 아니라 "이 회차에 몇 개까지"로 조인다. 진입점이 받는 인자도 다르다.
+    reindex_max_new_chunks: int
+
+    @classmethod
+    def from_environment(cls) -> IndexConfig:
+        env_files = _env("INDEX_ENV_FILES", ".env.rag-gcp,.env.rag-source-runtime")
+        return cls(
+            project=_env("INDEX_GCP_PROJECT", "taco-infocrawling"),
+            zone=_env("INDEX_GCP_ZONE", "us-central1-a"),
+            vm_name=_env("INDEX_VM_NAME", "taco-rag-pilot-vm"),
+            directory=_env("INDEX_REMOTE_DIRECTORY", "/home/johnhan/rag-pilot"),
+            compose_file=_env("INDEX_COMPOSE_FILE", "docker-compose.rag-gcp.yml"),
+            compose_project=_env("INDEX_COMPOSE_PROJECT", "taco-rag-pilot"),
+            env_files=tuple(name.strip() for name in env_files.split(",") if name.strip()),
+            service=_env("INDEX_SERVICE", "sync-worker"),
+            profile=_env("INDEX_COMPOSE_PROFILE", "sync"),
+            reindex_service=_env("REINDEX_SERVICE", "indexer"),
+            reindex_profile=_env("REINDEX_COMPOSE_PROFILE", "batch"),
+            max_new_per_day=int(_env("INDEX_MAX_NEW_PER_DAY", "500")),
+            max_passes=int(_env("INDEX_MAX_PASSES", "20")),
+            task_retries=int(_env("INDEX_TASK_RETRIES", "0")),
+            timeout=timedelta(minutes=int(_env("INDEX_TIMEOUT_MINUTES", "60"))),
+            reindex_timeout=timedelta(minutes=int(_env("REINDEX_TIMEOUT_MINUTES", "360"))),
+            ssh_conn_id=_env("INDEX_SSH_CONN_ID", "taco_index_vm"),
+            reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
+            reindex_max_new_chunks=int(_env("REINDEX_MAX_NEW_CHUNKS", "10000")),
+        )

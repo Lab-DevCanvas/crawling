@@ -48,6 +48,56 @@ def test_settings_entry_point_usage_is_not_flagged(tmp_path):
     assert check_file(clean) == []
 
 
+def test_writing_the_process_environment_is_not_a_read(tmp_path):
+    """값을 **넣는** 코드는 이 규칙이 막는 구멍을 만들지 않는다.
+
+    규칙이 막는 것은 "목록 밖의 키가 읽힌다"는 것이다. 넣는 키는 `Settings`가 읽어야 쓸모가
+    있으므로 결국 목록 안에 있다. 자기 프로세스를 직접 띄우는 프로그램에는 그것이 서버에
+    설정을 주는 **유일한 통로**이고, 거기서 막으면 그 프로그램이 존재할 수 없다.
+    """
+    writer = tmp_path / "rehearse_something.py"
+    writer.write_text(
+        "import os\n"
+        "\n"
+        "\n"
+        "def configure():\n"
+        '    os.environ["JWT_SECRET"] = "x"\n'
+        '    os.environ.update({"OPERATOR_EMAILS": "a@b.c"})\n'
+        '    del os.environ["JWT_SECRET"]\n',
+        encoding="utf-8",
+    )
+
+    assert check_file(writer) == []
+
+
+def test_writing_from_a_collected_test_is_still_a_violation(tmp_path):
+    """수집되는 파일에서는 격리 없는 변경이 **다른 테스트로 새어 나간다** — 그쪽은 막는다."""
+    collected = tmp_path / "test_leaky.py"
+    collected.write_text(
+        'import os\n\n\ndef test_something():\n    os.environ["JWT_SECRET"] = "x"\n',
+        encoding="utf-8",
+    )
+
+    violations = check_file(collected)
+
+    assert len(violations) == 1, violations
+    assert "monkeypatch.setenv()" in violations[0]
+
+
+def test_reading_is_a_violation_even_in_a_program(tmp_path):
+    """읽기는 어디서든 위반이다 — 쓰기를 풀어 준 것이 읽기까지 풀어 주지 않는다."""
+    reader = tmp_path / "rehearse_reading.py"
+    reader.write_text(
+        'import os\n\n\ndef configure():\n    return os.environ["JWT_SECRET"]\n',
+        encoding="utf-8",
+    )
+
+    violations = check_file(reader)
+
+    assert len(violations) == 1, violations
+    assert "get_settings()" in violations[0]
+
+
 def test_docstring_mention_is_not_a_violation(tmp_path):
     """문자열로만 `os.environ`을 언급하는 docstring·주석은 위반이 아니다(코드가 아니라 설명이다)."""
     mention = tmp_path / "mention.py"

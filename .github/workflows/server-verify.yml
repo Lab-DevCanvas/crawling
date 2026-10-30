@@ -6,7 +6,23 @@ name: Verify deployed server
 on:
   schedule:
     - cron: "0 10 * * *"
+  # 배포가 끝난 직후에도 돈다 — **방금 올린 것**을 확인하는 자리다. 시계에만 맡기면 배포한
+  # 내용이 실제로 서 있는지는 최대 하루 뒤에 알게 된다.
+  workflow_run:
+    workflows: ["Deploy API server to GCP"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch: {}
+
+# **배포와 같은 묶음에 둔다.** 둘이 겹치면 컨테이너가 교체되는 중인 서버를 검증하게 되고,
+# 그 결과는 둘 중 하나다 — 없는 고장을 알리며 이슈를 열거나(교체 중이라 응답이 없다), 옛
+# 컨테이너를 보고 초록을 준다(교체 전이라 응답한다). 어느 쪽도 검증이 아니다.
+#
+# 이 묶음 이름은 `deploy-gcp.yml`과 **같아야** 한다 — 다르면 둘은 서로를 모른 채 함께 돈다.
+# 어긋나면 `tests/unit/test_workflow_ordering.py`가 잡는다.
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
 
 permissions:
   issues: write
@@ -39,7 +55,7 @@ jobs:
       - name: Run verification
         id: verify
         env:
-          API_BASE_URL: "http://34.59.75.165:8000"
+          API_BASE_URL: "https://integrated-info.kro.kr"
         run: python scripts/verify_deployment.py
 
       - name: Create issue on failure

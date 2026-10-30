@@ -1,0 +1,145 @@
+"""
+변형 비교 진입점의 계약 — **공급자를 부르지 않고** 본다.
+
+## 왜 필요한가
+
+이 파일은 평가 DAG가 컨테이너 안에서 돌리는 바로 그 진입점인데 **커버리지가 0%였다.** 로직은
+`scripts/orchestration/evaluation.py`에 있고 거기는 잘 덮여 있지만, 그 로직을 **부르는 껍데기**가
+비어 있었다 — 질문 집합을 못 읽을 때의 종료 코드, 조합을 못 조립할 때의 종료 코드, 비교표를
+어디에 쓰는지가 전부 검사 밖이었다.
+
+공급자를 부르지 않는다: 조립과 검색을 가짜로 바꿔 끼운다. 그래야 이 확인이 비용 없이 **항상
+돈다** — 돌리지 못하는 확인은 확인이 아니다.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import evaluate_variants
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+COMMITTED_QUESTIONS = CRAWLING_ROOT / "pipelines" / "evaluation_questions.toml"
+
+
+class _Card:
+    def __init__(self, detail_id: str) -> None:
+        self.detail_id = detail_id
+
+
+class _Result:
+    def __init__(self, status: str, ids: list[str]) -> None:
+        self.status = status
+        self.results = [_Card(detail_id) for detail_id in ids]
+
+
+class _Service:
+    """조합 하나. 이름에 따라 다른 답을 돌려준다."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    async def search(self, command):
+        return _Result("ok", [f"{self.name}-1"])
+
+
+@pytest.fixture(autouse=True)
+def _no_provider(monkeypatch):
+    """조립과 저장소를 가짜로 — 공급자도 저장소도 부르지 않는다."""
+    monkeypatch.setattr(evaluate_variants, "get_db", lambda: object())
+    monkeypatch.setattr(
+        evaluate_variants, "build_ai_search_service", lambda db, name: _Service(name)
+    )
+
+
+def test_a_comparison_is_written_where_asked(tmp_path, capsys):
+    output = tmp_path / "comparison.json"
+
+    code = evaluate_variants.main(
+        ["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS), "--output", str(output)]
+    )
+
+    assert code == 0
+    written = json.loads(output.read_text(encoding="utf-8"))
+    assert written["variants"] == ["a", "b"]
+    assert written["comparisons"], "비교한 질문이 없다"
+    assert set(written["comparisons"][0]["answers"]) == {"a", "b"}
+
+
+def test_without_an_output_path_the_comparison_goes_to_stdout(capsys):
+    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["variants"] == ["a", "b"]
+
+
+def test_an_unreadable_question_set_is_refused(tmp_path, capsys):
+    """질문을 못 읽은 것을 0으로 넘기면 **비교하지 않았는데 비교했다고 읽힌다.**"""
+    code = evaluate_variants.main(
+        ["--variants", "a", "b", "--questions", str(tmp_path / "없는파일.toml")]
+    )
+
+    assert code == 2
+    assert "질문 집합 파일이 없다" in capsys.readouterr().err
+
+
+def test_one_variant_is_refused(capsys):
+    code = evaluate_variants.main(["--variants", "하나뿐", "--questions", str(COMMITTED_QUESTIONS)])
+
+    assert code == 2
+    assert "둘 미만" in capsys.readouterr().err
+
+
+def test_a_variant_that_cannot_be_assembled_is_refused(monkeypatch, capsys):
+    """조립 실패는 설정 문제다 — 사유를 말하고 끝내야 고치는 사람이 무엇을 고칠지 안다."""
+
+    def failing(db, name):
+        raise RuntimeError("그런 변형이 없다")
+
+    monkeypatch.setattr(evaluate_variants, "build_ai_search_service", failing)
+
+    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+
+    assert code == 2
+    assert "조합을 조립할 수 없다" in capsys.readouterr().err
+
+
+def test_identical_answers_are_warned_but_not_failed(monkeypatch, capsys):
+    """차이가 없는 것이 사실일 수도 있다 — 실패로 단정하지 않고 **의심할 이유**로 말한다.
+
+    그래도 말해야 한다: 조합이 실제로 갈리지 않았을 때 이 모양이 나오고, 비교표는 정상으로
+    보이면서 "차이 없음"이라는 틀린 결론을 자신 있게 내놓는다.
+    """
+    monkeypatch.setattr(
+        evaluate_variants, "build_ai_search_service", lambda db, name: _Service("같음")
+    )
+
+    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+
+    assert code == 0
+    assert "모든 질문" in capsys.readouterr().err
+
+
+def test_a_failing_search_is_recorded_not_raised(monkeypatch, capsys):
+    """예외로 올리면 변형 하나의 실패가 **나머지 질문의 결과까지** 가져간다."""
+
+    class _Broken:
+        async def search(self, command):
+            raise RuntimeError("공급자가 거절했다")
+
+    monkeypatch.setattr(
+        evaluate_variants,
+        "build_ai_search_service",
+        lambda db, name: _Broken() if name == "b" else _Service(name),
+    )
+
+    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+    written = json.loads(capsys.readouterr().out)
+
+    assert code == 0
+    answers = written["comparisons"][0]["answers"]
+    assert answers["b"] == {"error": "RuntimeError"}
+    assert answers["a"]["count"] == 1

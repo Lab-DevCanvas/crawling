@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.14 · 최종 갱신: 2026-10-14
+> 버전: 3.20 · 최종 갱신: 2026-10-24
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -28,7 +28,7 @@
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
 | 테스트 + 커버리지 | `pytest --cov` 후 `coverage report --include=... --fail-under=...`를 폴더별로 | 기능 회귀, 테스트 없는 코드 유입 |
-| 타입 | `mypy src/ scripts/` | 타입이 붙은 코드끼리의 실제 불일치 |
+| 타입 | `mypy src/ scripts/ dags/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
@@ -58,8 +58,9 @@
 `src/` 하한은 실측치보다 조금 낮게 잡은 값이다 — 리팩터로 인한 소수점 흔들림에는 통과하되,
 테스트 없는 코드가 통째로 들어오면 실패한다.
 
-`scripts/`는 아직 `src/`보다 낮아서 하한도 낮다. **지금 실측을 방어선으로 고정해 더 내려가는
-것만 막고, 테스트를 더할 때마다 하한을 함께 올린다.** `scripts/`를 대상에 넣은 이유: 서버에서
+`scripts/` 하한도 지금은 `src/`와 같다. **실측을 방어선으로 고정해 더 내려가는 것만 막고,
+테스트를 더할 때마다 하한을 함께 올린다** — 올리지 않으면 새로 들어온 코드가 통째로 덮이지
+않은 채 하한을 통과한다. 실제로 평가 진입점 55문장이 그렇게 통과했다. `scripts/`를 대상에 넣은 이유: 서버에서
 실제로 도는 코드이므로 타입 검사는 진작부터 대상이었는데 커버리지만 보지 않아 저장소 자신의
 판단과 어긋나 있었고, 그 결과 배포 검증 스크립트가 테스트 0개로 들어와 한 달간 거짓 경보를
 울릴 수 있었다.
@@ -80,7 +81,50 @@
 **현재 실측치는 문서에 적지 않는다**(적는 순간 다음 커밋부터 낡는다) — `pytest --cov`의 출력이
 최신 사실이다.
 
+### `ci.yml`의 `dag-parsing` 잡 — DAG가 올라가고 회차가 흐르는지
+
+오케스트레이터 환경에서만 돌 수 있어 **별도 잡**이다. 환경을 가르는 이유는 의존성이다:
+오케스트레이터를 설치하면 `fastapi`가 `requirements.txt`가 고정한 버전보다 낮아지고, 그 버전은
+생성되는 API 스펙에 직접 영향을 준다 — 한 환경에 넣으면 **아무 코드 변경 없이 생성물이 달라진다.**
+
+| 스텝 | 잡는 것 |
+|---|---|
+| 오케스트레이터 설치 | — |
+| 오케스트레이터가 실제로 올라왔는지(`import`) | **관문이 가짜가 되는 것.** 아래 확인은 오케스트레이터가 없으면 건너뛰므로, 설치가 실패해도 초록으로 통과한다 |
+| 회차 연기 이미지 빌드 | — |
+| 연기 이미지가 실제로 만들어졌는지(`image inspect`) | 같은 이유. 빌드가 실패해도 건너뛰며 통과한다 |
+| `pytest tests/dags` | 올라가지 않는 DAG, **흐르지 않는 그래프** |
+| 건너뛴 확인이 있으면 실패 | 전제 둘이 통과했는데도 **아무것도 돌지 않은 상태** |
+
+**왜 회차를 돌려 보는가**: 파싱 확인은 파일이 읽히고 DAG가 등록되는지만 본다. 그래프가 끝까지
+흐르는지는 돌려 봐야 알고, 실제로 단위 테스트·타입 검사·검사기가 전부 초록인 상태에서 둘이
+숨어 있었다 — 판정 작업이 물려받은 재시도 때문에 **회차가 끝나지도 실패하지도 않았고**, 성공한
+수집의 출력을 버려 **0건을 가져온 소스가 성공과 구별되지 않았다.**
+
+**연기 이미지**(`tests/dags/stub/`)는 아무 데도 접속하지 않고 진짜 진입점의 출력 모양만 흉내낸다.
+진짜 수집 이미지로 돌리면 소스 사이트에 요청이 나가고 저장소에 쓰므로 매번 돌릴 수 없고,
+돌리지 못하는 관문은 관문이 아니다. 빌드 맥락이 저장소 뿌리인 이유는 그 Dockerfile에 있다 —
+콘솔 출력 가드를 복사하지 않고 가져온다.
+
+로컬에서 돌리려면 컨테이너 실행 수단이 필요하다:
+
+```bash
+pip install -r requirements-airflow.txt pytest   # 이 저장소의 환경과 섞지 않는다(별도 venv)
+docker build -t taco-collector-stub -f tests/dags/stub/Dockerfile .
+PYTHONPATH=. python -m pytest tests/dags -q --noconftest
+```
+
 ### `deploy-gcp.yml` — 배포 게이트
+
+**이 워크플로가 덮지 않는 것**: 오케스트레이터(Airflow) 기계의 배포는 이 워크플로가 돌리지
+않는다 — 그 스크립트(`scripts/gcp_deploy_airflow.sh`)는 **사람이 직접 돌린다.** 기계를 만드는
+일과 권한을 넓히는 일이 들어 있어, 자동으로 도는 것이 아니라 돌리는 사람이 보고 있어야 한다.
+세 배포 스크립트가 각각 무엇을 하는지는 [Airflow 운영](./airflow-operations.md) "배포 경로"가
+소유한다.
+
+그래서 **배포 판정 경로에 `dags/`가 없는 것이 맞다** — 그 파일은 API 서버의 동작에 영향을 주지
+않는다. 반대로 `pipelines/`는 **있어야 한다**: 그 안의 변형 선언을 API가 요청마다 읽으므로,
+빠지면 선언만 바꾼 커밋이 배포되지 않고 서버가 옛 조합으로 계속 돈다(실제로 빠져 있었다).
 
 `main`의 **CI가 성공했을 때만** 돈다(`workflow_run` + `conclusion == 'success'`). CI가 검증한 바로
 그 커밋(`workflow_run.head_sha`)을 체크아웃해 배포하므로, 테스트가 깨진 커밋이 서버에 올라가지
@@ -169,7 +213,14 @@ Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 
   Issue가 자동 생성됨):
   1. `GET /health` 200 확인
   2. `common_activities`에 최근 30시간 이내 `last_seen_at`을 가진 문서가 있는지(데이터가 계속
-     쌓이는지 — cron이 멈췄으면 여기서 잡힌다)
+     쌓이는지 — 수집이 통째로 멈췄으면 여기서 잡힌다)
+  2-1. **소스마다** 그 창 안에 갱신이 있는지. 2번은 원장 전체를 보므로 **소스 하나가 죽어도
+     다른 소스 한 건만 들어오면 통과한다** — 실제로 열세 소스 중 둘이 한 건도 가져오지 않은
+     상태에서 모든 검사가 통과했다. `last_seen_at`은 *본* 시각이라 내용이 안 바뀐 공고도
+     수집할 때마다 갱신되므로, 창을 넘긴 소스는 그 기간 동안 아무것도 가져오지 못한 것이다.
+     드물게 올라오는 소스는 `SOURCE_FRESHNESS_HOURS`에 그 소스만 더 긴 창을 적는다 —
+     전부 같은 기준으로 묶으면 그 소스 때문에 매일 실패가 와서 사람이 알림을 무시하게 된다.
+     원장에 **한 번도** 들어온 적 없는 소스는 실패가 아니라 경고다(아직 돈 적 없음일 수 있다)
   3. `common_activities`와 `raw_<source>` 컬렉션에 저장 레벨 중복(동일 upsert 키 2건 이상)이 없는지 —
      `ActivityRepository`/`RawRepository`의 upsert 로직과 DB 유니크 인덱스가 실제로 작동하는지 실측
   4. `raw_<source>_versions`(버전 이력) 컬렉션에 `(source_native_id, version)` 중복이 없는지 —
@@ -192,7 +243,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 | 훅 | 대응하는 CI 스텝 |
 |---|---|
 | `ruff` / `ruff-format` | `ruff check .` / `ruff format --check .` |
-| `mypy` | `mypy src/ scripts/` |
+| `mypy` | `mypy src/ scripts/ dags/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
 | `layer-imports` | 레이어 import 방향 검사 |
 | `external-refs` | 저장소 밖 참조 검사 |
@@ -223,6 +274,10 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
+python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
+python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
+python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
+python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 ```
 
 모든 도구 설정은 [`pyproject.toml`](../pyproject.toml) 한 파일에 있다(`[tool.ruff]`,
@@ -244,6 +299,10 @@ python scripts/check_profile_minimization.py                 # 프로필 최소�
 | 토큰 추출 단일 지점 | `scripts/check_token_transport.py` | `src/api/` 안에서 `request.headers`를 읽거나 `Authorization` 헤더 이름을 쓰는 것. 응답 헤더에 값을 **싣는** 것은 대상이 아니고(상관관계 ID가 그렇게 들어간다), `src/infra/`도 아니다(거기서 그 헤더는 외부 공급자에게 보내는 것이라 방향이 반대다). docstring 언급은 위반이 아니다 — 설계 근거를 적을 자리가 사라지면 안 된다. 제외되는 한 자리와 그 이유의 단일 출처는 `scripts/checks/token_transport.py` |
 | 프로필 최소수집 | `scripts/check_profile_minimization.py` | 계정 어휘·요청 모델·관계형 테이블 선언에 금지 이름이 들어온 것(부분 일치로 본다 — 완전 일치로만 보면 이름을 조금 바꿔 빠져나간다). 금지 목록을 읽지 못하면 **통과시키지 않고 실패한다** — 조용히 통과하면 이름이 바뀐 순간 아무것도 검사하지 않는 상태로 영원히 초록불이 된다. 마이그레이션은 훑지 않는다: 그것은 테이블 선언에서 생성되고 두 쪽의 일치를 관계형 스키마 검증이 확인한다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
+| 콘솔 출력 인코딩 | `scripts/check_console_encoding.py` | 한국어를 출력하는 진입점이 `force_utf8_output()`을 부르지 않는 것. 부르지 않으면 윈도우 기본 코드페이지에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다. 검사 범위는 `scripts/`와 회차 연기 이미지의 진입점이다 — 죽는 조건은 무엇이 출력되는가이지 파일이 어느 폴더에 있는가가 아니다(단일 출처는 `scripts/checks/console_encoding.py`의 `WATCHED_DIRS`) |
+| 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금이 뒤쪽을 **거절**하므로 데이터는 지켜지지만 그 DAG 회차가 매번 실패로 끝나고, 사유가 "종료 코드 1"뿐이어서 원인을 가리키지 않는다 — 고칠 곳은 코드가 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |
+| 수집 경로 동일성 | `scripts/check_collection_parity.py` | 지금 쓰는 셸 경로와 DAG 배선이 **다른 명령을 띄우는** 것. 전환 뒤 "결과가 전과 같다"를 말할 근거가 거기서 나온다. 축이 둘이다 — 모양(인자가 빠지거나 더해지는 것)과 값(두 경로가 각자 들고 있는 기본값). 모양만 보면 배선이 셸의 값을 받아 쓰므로 **값이 함께 흘러가 통과한다.** 셸을 지운 뒤에는 아무것도 요구하지 않는다(단일 출처는 `scripts/checks/collection_parity.py`) |
+| 등록 누락 | `scripts/check_registration.py` | 새로 더한 구조물이 **등록되어야 하는 자리에** 등록됐는지 — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로와 이미지에, 새 검사기는 CI·pre-commit·`AGENTS.md` 세 자리 전부에, 새 DAG는 파싱 확인에. 이 저장소에서 반복된 결함의 **공통 원인 하나**를 막는다 — 빠뜨려도 아무것도 실패하지 않아 사람이 물어볼 때까지 남았다. 예외는 **이유와 함께** 등록하고, 가리키는 것이 사라지면 그것도 위반이다(부류와 예외의 단일 출처는 `scripts/checks/registration.py`의 `RULES`) |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과
 의존성 제외, 에이전트 로컬 도구 설정 제외)는 `scripts/checks/scope.py`가 단일 출처다 — 순회

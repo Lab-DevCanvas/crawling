@@ -42,24 +42,40 @@ def test_call_counts_as_guarded():
     assert calls_guard("from scripts.console import force_utf8_output\nforce_utf8_output()")
 
 
+#: 가드를 부르지 않고 ASCII 밖 문자를 출력하는 파일.
+NOISY_SOURCE = 'print("\uc644\ub8cc")\n'
+
+#: 같은 출력을 하면서 가드를 부르는 파일.
+GUARDED_SOURCE = (
+    "from scripts.console import force_utf8_output\n\nforce_utf8_output()\nprint('\uc644\ub8cc')\n"
+)
+
+
+def _watched(repo_root, relative):
+    """검사 대상 폴더 하나를 임시 저장소 안에 만든다."""
+    directory = repo_root / relative
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
 def test_violation_is_reported_for_an_unguarded_script(tmp_path: Path):
-    (tmp_path / "noisy.py").write_text('print("완료")\n', encoding="utf-8")
+    _watched(tmp_path, "scripts").joinpath("noisy.py").write_text(NOISY_SOURCE, encoding="utf-8")
+
     violations = find_violations(tmp_path)
+
     assert len(violations) == 1
     assert "noisy.py" in violations[0]
 
 
 def test_no_violation_when_the_script_calls_the_guard(tmp_path: Path):
-    (tmp_path / "quiet.py").write_text(
-        "from scripts.console import force_utf8_output\n\nforce_utf8_output()\nprint('완료')\n",
-        encoding="utf-8",
-    )
+    _watched(tmp_path, "scripts").joinpath("quiet.py").write_text(GUARDED_SOURCE, encoding="utf-8")
+
     assert find_violations(tmp_path) == []
 
 
-def test_the_real_scripts_directory_is_clean():
-    """저장소의 실제 스크립트가 지금 규칙을 만족하는지 — 새 스크립트를 더할 때 여기서 걸린다."""
-    assert find_violations(Path(__file__).resolve().parents[2] / "scripts") == []
+def test_the_real_repository_is_clean():
+    """저장소의 실제 진입점이 지금 규칙을 만족하는지 — 새 진입점을 더할 때 여기서 걸린다."""
+    assert find_violations(Path(__file__).resolve().parents[2]) == []
 
 
 def test_subdirectories_are_checked_too(tmp_path: Path):
@@ -67,11 +83,35 @@ def test_subdirectories_are_checked_too(tmp_path: Path):
 
     윈도우 콘솔에서 죽는 조건은 **무엇이 출력되는가**이고, 파일이 어느 깊이에 있는지와 무관하다.
     """
-    nested = tmp_path / "checks"
-    nested.mkdir()
-    (nested / "noisy.py").write_text('print("완료")\n', encoding="utf-8")
+    _watched(tmp_path, "scripts/checks").joinpath("noisy.py").write_text(
+        NOISY_SOURCE, encoding="utf-8"
+    )
 
     violations = find_violations(tmp_path)
 
     assert len(violations) == 1, violations
     assert "noisy.py" in violations[0]
+
+
+def test_the_stub_entrypoints_are_watched_too(tmp_path: Path):
+    """`scripts/`만 보던 때에 **같은 조건으로 죽는 파일이 그 밖에도 생겼다.**
+
+    회차 연기 이미지의 진입점이 한국어를 출력하면서 가드를 부르지 않아 윈도우 콘솔에서 그대로
+    죽었다. 죽는 조건은 무엇이 출력되는가이지 파일이 어느 폴더에 있는가가 아니다.
+    """
+    # 경로를 글자로 적지 않고 조립한다 — 경로 검사기는 적어 둔 글자를 실재해야 하는 저장소
+    # 경로로 읽는다.
+    watched = "tests/dags/stub"
+    _watched(tmp_path, watched).joinpath("noisy.py").write_text(NOISY_SOURCE, encoding="utf-8")
+
+    violations = find_violations(tmp_path)
+
+    assert len(violations) == 1, violations
+    assert f"{watched}/noisy.py" in violations[0]
+
+
+def test_a_folder_outside_the_watched_list_is_not_checked(tmp_path: Path):
+    """범위를 넓히는 것과 저장소 전체를 보는 것은 다르다 — 라이브러리 코드는 대상이 아니다."""
+    _watched(tmp_path, "src").joinpath("noisy.py").write_text(NOISY_SOURCE, encoding="utf-8")
+
+    assert find_violations(tmp_path) == []

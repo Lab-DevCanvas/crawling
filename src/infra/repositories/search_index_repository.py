@@ -5,6 +5,8 @@ import json
 import logging
 import math
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 
 from pydantic import TypeAdapter
@@ -14,6 +16,13 @@ from src.shared.errors.ai_search import AISearchUnavailableError
 
 
 class SearchIndexRepository:
+    #: 같은 세대를 한 프로세스만 쓰게 하는 잠금 이름의 앞자리.
+    #:
+    #: **키가 한 곳에만 있어야 울타리가 성립한다.** 진입점마다 문자열을 적으면 한 글자가 달라진
+    #: 순간 서로를 막지 못하고, 그 사실은 아무것도 실패시키지 않는다 — 두 쪽이 같은 세대를
+    #: 동시에 쓰면서 조용히 서로를 덮는다.
+    LOCK_PREFIX = "rag-sync:"
+
     def __init__(self, dsn: str, generation: str, model: str, dimension: int):
         self.dsn, self.generation, self.model, self.dimension = dsn, generation, model, dimension
         if not 1 <= dimension <= 3072:
@@ -23,6 +32,31 @@ class SearchIndexRepository:
         import psycopg
 
         return psycopg.connect(self.dsn, connect_timeout=3, options="-c statement_timeout=5000")
+
+    @contextmanager
+    def generation_lock(self) -> Iterator[bool]:
+        """이 세대를 쓸 권리를 잡는다. 이미 누가 쓰고 있으면 `False`.
+
+        ## 왜 필요한가
+
+        같은 세대를 두 프로세스가 동시에 쓰면 **조용히 서로를 덮는다.** 전수 배치는 세대 행을
+        지우고 다시 넣으므로(`replace`), 그 사이 증분이 써 넣은 공고는 사라지고 그 공고의 작업은
+        이미 완료로 마감돼 **다시 색인되지 않는다.** 아무것도 실패하지 않고 검색 결과만 낡는다.
+
+        전에는 증분 워커만 이 잠금을 잡았고 전수 배치는 잡지 않았다. 운영 문서가 "사람이 워커를
+        멈추고 돌린다"로 그 빈 곳을 메우고 있었다 — **사람이 기억해야 하는 울타리는 울타리가
+        아니다.**
+
+        잠금은 **연결이 살아 있는 동안만** 유지된다. 그래서 연결을 쥔 채로 넘겨주고, 블록을
+        벗어나면 함께 풀린다.
+        """
+        with self._connect() as connection:
+            connection.autocommit = True
+            locked = connection.execute(
+                "SELECT pg_try_advisory_lock(hashtext(%s))",
+                (self.LOCK_PREFIX + self.generation,),
+            ).fetchone()[0]
+            yield bool(locked)
 
     def initialize(self) -> None:
         with self._connect() as connection:
@@ -276,16 +310,24 @@ class SearchIndexRepository:
                 (self.generation, job["detail_id"], job["revision"]),
             )
 
-    def fail(self, job: dict, reason: str, stage: str) -> None:
+    #: 이 횟수에 이르면 더 집어 들지 않는다(`state='dead'`).
+    #:
+    #: 조건을 두 곳에 적지 않는다 — SQL의 `attempts>=4`와 파이썬의 판정이 갈리면 **포기한 것을
+    #: 포기하지 않았다고 보고한다.** 아래 한 곳에서 계산해 쓴다.
+    GIVE_UP_AFTER = 4
+
+    def fail(self, job: dict, reason: str, stage: str) -> bool:
+        """실패를 기록하고, **이 실패로 그 작업을 포기했는지** 돌려준다."""
         with self._connect() as c:
-            c.execute(
+            row = c.execute(
                 """WITH failed AS (UPDATE rag_sync_jobs SET attempts=attempts+1,
                 state=CASE WHEN attempts>=4 THEN 'dead' ELSE 'pending' END,
                 available_at=now()+make_interval(secs=>LEAST(3600,60*power(2,attempts)::integer)),
                 error=%s WHERE generation=%s AND detail_id=%s AND revision=%s
                 RETURNING generation,detail_id,revision,attempts)
                 INSERT INTO rag_sync_failures(generation,detail_id,revision,attempt,stage,error_type)
-                SELECT generation,detail_id,revision,attempts,%s,%s FROM failed""",
+                SELECT generation,detail_id,revision,attempts,%s,%s FROM failed
+                RETURNING attempt""",
                 (
                     reason[:100],
                     self.generation,
@@ -294,7 +336,10 @@ class SearchIndexRepository:
                     stage,
                     reason[:100],
                 ),
-            )
+            ).fetchone()
+            # `attempts`는 이미 올라간 값이다 — SQL이 옛 값으로 `>= GIVE_UP_AFTER`를 보므로
+            # 포기한 경우의 새 값은 그보다 하나 크다.
+            return bool(row) and row[0] > self.GIVE_UP_AFTER
 
     def defer(self, job: dict) -> None:
         with self._connect() as c:

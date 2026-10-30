@@ -22,6 +22,7 @@ from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
 from src.api.errors.handlers import (
     app_error_handler,
@@ -68,12 +69,42 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
+# 자격증명(쿠키)을 실은 요청은 **`*`와 함께 쓸 수 없다.** 브라우저는 그 조합의 응답을
+# 통째로 버리므로, 교차 출처 호출이 401도 아니고 네트워크 오류로 끝난다 — 그 실패는 서버
+# 로그에 아무것도 남기지 않는다. 그래서 출처를 명시했을 때만 자격증명을 허용한다.
+#
+# 목록이 `*`인 동안에는 쿠키가 교차 출처로 흐르지 않는다. 그 상태에서도 헤더 경로는 그대로
+# 동작하므로 지금 쓰는 호출이 깨지지 않는다.
+_ALLOWS_CREDENTIALS = "*" not in settings.cors_allow_origins
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allow_origins,
+    allow_credentials=_ALLOWS_CREDENTIALS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# 쿠키로 인증되는 쓰기 요청이 **다른 사이트에서 시작되지 않았는지** 본다.
+#
+# 헤더로만 받던 때에는 이 공격이 구조적으로 불가능했다 — 다른 사이트의 화면은 우리 헤더를
+# 붙일 수 없다. 쿠키는 브라우저가 **자동으로** 싣기 때문에 그 전제가 사라졌다. 판정 기준은
+# `src/api/auth/csrf.py`가 소유한다.
+@app.middleware("http")
+async def _refuse_cross_site_writes(request, call_next):
+    # 미들웨어에서 올린 예외는 **중앙 핸들러를 거치지 않는다** — 라우팅 바깥이라 Starlette가
+    # 그대로 500으로 내보낸다. 그래서 여기서 직접 Problem Details로 바꾼다. 모양과 그 이유는
+    # `src/api/errors/handlers.py`가 소유하므로 그 변환을 가져다 쓴다.
+    try:
+        # 허용 출처를 **요청마다** 읽는다. 앱을 만들 때 한 번 읽어 두면, 목록을 좁혀도 이미
+        # 굳은 넓은 목록으로 계속 판정한다 — 좁혔다고 믿는데 넓은 채로 도는 상태가 된다.
+        refuse_cross_site_writes(request, allowed_origins=get_settings().cors_allow_origins)
+    except AppError as error:
+        return await app_error_handler(request, error)
+    return await call_next(request)
+
+
 app.add_middleware(CorrelationIdMiddleware)
 
 # AppError를 Exception보다 먼저 등록할 필요는 없다 — Starlette가 예외 타입의 MRO를 따라 가장

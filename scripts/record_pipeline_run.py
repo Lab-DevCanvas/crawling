@@ -1,0 +1,124 @@
+"""
+수집 실행의 결과를 작업 이력에 남긴다 — **소스마다 한 건**.
+
+사용법:
+    python scripts/record_pipeline_run.py '<요약 JSON>'
+
+## 왜 이 스크립트가 따로 있는가
+
+오케스트레이터는 이 저장소의 의존성을 갖지 않는다(`scripts/orchestration/__init__.py` 참고).
+그래서 저장소에 쓰는 일도 **컨테이너 안에서** 해야 하고, 그 진입점이 이것이다.
+
+## 왜 소스마다 남기는가 — "전체"로 남기면 소스별 칸을 덮는다
+
+운영 대시보드는 소스별 상태를 이렇게 찾는다(`src/infra/repositories/dashboard_repository.py`):
+
+    {"source": {"$in": [<소스명>, "all"]}}  를 created_at 역순으로 하나
+
+즉 `source="all"` 레코드는 **모든 소스의 칸에 걸린다.** 전체 실행을 한 건으로 남기면
+
+- 열셋 중 하나만 실패해도 **성공한 열둘이 전부 실패로 보이고**,
+- 예정 실행이 하루 두 번 "전체"를 쌓으므로 **사람이 소스 하나만 돌린 이력이 영구히 가려진다.**
+
+전체 실행의 이력은 오케스트레이터가 이미 갖는다. 그래서 이 컬렉션에는 **소스별로** 남겨,
+화면이 소스마다 자기 상태를 보게 한다.
+
+## 비어 있는 요약을 성공으로 넘기지 않는다
+
+소스를 한 건도 돌리지 못한 회차는 성공한 회차가 아니다. 그것을 완료로 남기면 **화면이 초록인
+동안 어떤 소스는 며칠째 비어 있을 수 있다** — 이 파일이 막으려는 것이 정확히 그 상태다.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.console import force_utf8_output  # noqa: E402
+
+force_utf8_output()
+
+from src.infra.db import get_db  # noqa: E402
+from src.infra.repositories.crawl_job_repository import CrawlJobRepository  # noqa: E402
+
+USAGE = "사용법: python scripts/record_pipeline_run.py '<요약 JSON>'"
+
+
+class MalformedSummary(ValueError):
+    """요약의 모양이 맞지 않다 — 기록할 수 없다."""
+
+
+def _sources(summary: dict[str, object]) -> list[tuple[str, int, dict[str, object]]]:
+    """요약에서 소스별 결과를 꺼낸다. 모양이 어긋나면 거절한다.
+
+    모양 검사를 여기서 하는 이유: 틀린 모양을 너그럽게 받으면 **아무 소스도 돌지 않은 회차가
+    완료로 남는다.** 실제로 빈 객체(`{}`)와 글자로 온 실패 목록이 모두 완료로 기록됐다.
+    """
+    rows = summary.get("sources")
+    if not isinstance(rows, list) or not rows:
+        raise MalformedSummary(
+            "요약에 소스별 결과가 없다 — 수집이 한 건도 돌지 않았거나 요약이 잘못됐다"
+        )
+    checked: list[tuple[str, int, dict[str, object]]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise MalformedSummary(f"소스별 결과가 객체가 아니다: {row!r}")
+        source = row.get("source")
+        exit_code = row.get("exit_code")
+        if not isinstance(source, str) or not isinstance(exit_code, int):
+            raise MalformedSummary(f"소스별 결과의 모양이 맞지 않다: {row!r}")
+        checked.append((source, exit_code, row))
+    return checked
+
+
+def record(summary: dict[str, object]) -> list[str]:
+    """소스마다 이력 한 건을 남기고 그 식별자들을 돌려준다.
+
+    실패한 소스는 **실패로** 남긴다. 그리고 종료 코드를 함께 남긴다 — 메모리 상한 초과(137)와
+    그 밖의 실패는 손 쓸 곳이 다르고, 코드를 버리면 그 구별이 사라진다.
+    """
+    repository = CrawlJobRepository(get_db())
+    job_ids: list[str] = []
+    for source, exit_code, row in _sources(summary):
+        job_id = repository.create(source)
+        repository.mark_running(job_id)
+        if exit_code == 0:
+            repository.mark_completed(job_id, dict(row))
+        else:
+            reason = "메모리 상한 초과" if row.get("out_of_memory") else "수집 실패"
+            repository.mark_failed(job_id, f"{reason}(종료 코드 {exit_code})")
+        job_ids.append(job_id)
+    return job_ids
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        summary = json.loads(args[0])
+    except ValueError as exc:
+        print(f"[record_pipeline_run] 요약을 읽을 수 없다: {exc}", file=sys.stderr)
+        return 2
+    if not isinstance(summary, dict):
+        print("[record_pipeline_run] 요약은 객체여야 한다", file=sys.stderr)
+        return 2
+
+    try:
+        job_ids = record(summary)
+    except MalformedSummary as exc:
+        print(f"[record_pipeline_run] {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - 기록 실패가 수집 결과를 버리게 하지 않는다
+        print(f"[record_pipeline_run] 기록하지 못했다: {exc}", file=sys.stderr)
+        return 1
+    print(f"[record_pipeline_run] 소스 {len(job_ids)}건을 작업 이력에 남겼다")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

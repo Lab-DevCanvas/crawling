@@ -46,6 +46,17 @@ const OPERATION_NAMES = {
   refresh_tokens_auth_refresh_post: { name: "refreshTokens", group: "auth", withoutAuth: true },
   log_out_auth_logout_post: { name: "logOut", group: "auth" },
   log_out_everywhere_auth_logout_all_post: { name: "logOutEverywhere", group: "auth" },
+  // 브라우저가 **직접 방문해야** 하는 두 경로. 함수로 감싸지 않는다.
+  //
+  // 왜 감싸지 않는가: 둘은 성공할 때 리다이렉트를 돌려준다. `fetch`로 부르면 그 리다이렉트를
+  // 따라가 제공자 도메인으로 요청이 나가고, 그쪽은 우리 출처를 허용하지 않으므로 실패한다 —
+  // 즉 **부르면 반드시 실패하는 함수**가 생긴다. 쓸 수 없는 함수를 만들어 두면 누군가 그것을
+  // 부르고, 실패 원인을 SDK에서 찾게 된다.
+  //
+  // 쓰는 법: 사용자를 `<baseUrl>/auth/google/start`로 **이동**시킨다(`location.assign` 등).
+  // 로그인을 마치면 서버가 쿠키를 심고 정해진 화면으로 돌려보낸다.
+  start_login_auth__provider__start_get: { browserOnly: true },
+  finish_login_auth__provider__callback_get: { browserOnly: true },
   get_my_account_accounts_me_get: { name: "getMyAccount", group: "accounts" },
   get_my_profile_accounts_me_profile_get: { name: "getMyProfile", group: "accounts" },
   save_my_profile_accounts_me_profile_put: { name: "saveMyProfile", group: "accounts" },
@@ -145,6 +156,10 @@ function jsdocLines(text, indent = " * ") {
 
 function genOperation(pathStr, method, op) {
   const mapping = OPERATION_NAMES[op.operationId];
+  // `browserOnly`로 등록된 것은 함수를 만들지 않는다 — 이유는 그 등록 옆에 적혀 있다.
+  // 등록 자체는 **요구한다**: 빠뜨린 것과 일부러 뺀 것을 가리지 않으면, 새 엔드포인트를
+  // 추가하고 이름을 잊은 경우가 조용히 통과한다.
+  if (mapping?.browserOnly) return null;
   if (!mapping) {
     throw new Error(
       `gen-sdk: operationId "${op.operationId}" (${method.toUpperCase()} ${pathStr})에 대한 이름 매핑이 ` +
@@ -230,9 +245,11 @@ function main() {
   for (const [pathStr, methods] of Object.entries(spec.paths)) {
     for (const [method, op] of Object.entries(methods)) {
       const mapping = OPERATION_NAMES[op.operationId];
+      const generated = genOperation(pathStr, method, op);
+      if (generated === null) continue;
       const group = mapping?.group ?? "misc";
       if (!groups.has(group)) groups.set(group, []);
-      groups.get(group).push(genOperation(pathStr, method, op));
+      groups.get(group).push(generated);
     }
   }
 
@@ -320,11 +337,16 @@ import {
 // 1) 앱이 뜰 때 한 번. 갱신이 최종 실패하면 onSignedOut이 불린다.
 installAuth({ onSignedOut: () => location.assign("/login") });
 
-// 2) 새로고침 직후 지난 로그인을 되살린다. Access 토큰은 메모리에만 두므로 반드시 필요하다.
-await restoreSession();
+// 2) 지난 로그인을 되살린다. Access 토큰은 메모리에만 두므로 새로고침하면 반드시 필요하고,
+//    서버가 쿠키로 세션을 심어 준 경우에는 **이것이 그 세션을 집어 오는 유일한 통로**다
+//    (그 쿠키는 httpOnly라 이 코드가 읽을 수 없다).
+const signedIn = await restoreSession();
 
-// 3) 제공자(Google/Apple)가 브라우저에 준 ID 토큰을 그대로 넘긴다.
-await signIn("google", googleIdToken);
+// 3) 아직 로그인이 없다면 둘 중 한 길을 쓴다.
+//    (a) 서버가 브라우저를 직접 상대하게 한다 — 이동만 시키고 돌아온 화면에서 2)를 다시 부른다.
+//        location.assign(apiBaseUrl + "/auth/google/start");
+//    (b) 제공자 스크립트로 받은 ID 토큰을 넘긴다.
+if (!signedIn) await signIn("google", googleIdToken);
 
 // 4) 이후 호출은 그냥 부른다 — 토큰 부착과 만료 갱신은 SDK가 한다.
 const profile = await getMyProfile();

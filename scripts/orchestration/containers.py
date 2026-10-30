@@ -1,0 +1,429 @@
+"""
+수집을 소스마다 컨테이너 하나로 돌린다 — 지금 `cron/collect_all.sh`가 하는 것과 같은 모양.
+
+## 왜 컨테이너를 소스마다 따로 띄우는가
+
+셸 스크립트가 세 가지 이유를 적어 두었고 그것을 그대로 지킨다:
+
+1. **환경 격리** — 소스 하나가 남긴 상태가 다음 소스에 영향을 주지 않는다.
+2. **API 보호** — 돌고 있는 API 컨테이너 안에서 수집을 돌리면 수집이 그 컨테이너의 메모리를
+   먹고 API가 함께 죽는다.
+3. **호스트 보호** — 상한이 없으면 수집이 기계 전체 메모리를 먹는다. 실제로 그렇게 기계가
+   통째로 응답 불능이 된 일이 한 번 있었고, 지금 상한은 그 사고의 결과다.
+
+같은 프로세스 안에서 수집을 돌리면 세 가지가 전부 깨진다. 그래서 이 모듈은 수집을 직접 하지
+않고 **컨테이너를 띄우는 명령만 만든다.**
+
+## 값을 환경에서 읽지 않는다
+
+이미지 이름·메모리 상한·환경파일 경로를 전부 인자로 받는다. 읽는 쪽을 두면 "오케스트레이터가
+아는 값"과 "이 저장소가 아는 값"이 둘로 갈려, 어느 쪽이 쓰였는지 모르게 된다. 기본값은 배선
+지점이 한 곳에서 선언한다.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from scripts.orchestration.remote import RemoteHost, wherever
+
+#: 컨테이너가 메모리 상한에 걸려 커널에 종료될 때의 종료 코드(128 + SIGKILL).
+#:
+#: 다른 실패와 구별해 남기는 이유: 원인이 다르고 손을 쓸 곳이 다르다. 상한 초과는 상한이나
+#: 수집 방식을 고쳐야 하고, 나머지는 대상 사이트나 코드를 봐야 한다. 섞어 두면 "수집이 실패함"
+#: 하나로 뭉쳐져 어느 쪽인지 사람이 로그를 열어 봐야 한다.
+OOM_EXIT_CODE: Final = 137
+
+#: 컨테이너 안에서 수집을 실행하는 진입점.
+COLLECTOR_ENTRYPOINT: Final = ("python", "scripts/run_collectors.py")
+
+#: 소스 목록을 달라는 인자. 이 호출은 저장소에 연결하지 않는다.
+LIST_FLAG: Final = "--list"
+
+#: 이력을 남기는 진입점.
+RECORD_ENTRYPOINT: Final = "scripts/record_pipeline_run.py"
+
+#: 수집 진입점이 내보내는 **기계가 읽는 결과 줄**의 머리말.
+#:
+#: 사람이 읽는 글과 같은 통로로 오지만 모양이 다르다. 머리말로 가려내므로 사람용 글이 바뀌어도
+#: 이쪽이 깨지지 않는다 — 사람용 글을 해석하면 그 글이 바뀔 때 조용히 0을 읽는다.
+RESULT_PREFIX: Final = "[run_collectors] result "
+
+
+@dataclass(frozen=True)
+class ContainerSpec:
+    """컨테이너를 띄울 때 쓰는 값."""
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 이 컨테이너가 떠야 하는 기계.
+    #:
+    #: **비어 있으면 이 기계**다. 기본값을 비워 두는 이유: 지금 쓰는 경로(크론)와 로컬 시험은
+    #: 같은 기계에서 돌고, 그 쪽에 기계 이름을 요구하면 쓰지 않는 값을 채우게 된다.
+    #:
+    #: 이 칸이 있어야 하는 이유: 수집을 어느 기계에서 돌릴지는 **아직 정해지지 않았다**(기계를
+    #: 합칠지 논의 중이다). 값으로 두면 그 결정이 **코드 변경이 아니라 설정 변경**이 된다.
+    #: 색인 쪽은 처음부터 그렇게 되어 있었고, 수집만 이 기계에 매여 있었다.
+    host: RemoteHost = RemoteHost(project="", zone="", name="")
+    #: 이 회차에만 덮어 쓸 값들. 바탕값은 **서버가 비밀값 저장소에서 받아 반영한다** —
+    #: 오케스트레이터는 그 값을 들고 있지 않고, 들고 있으면 그 기계 디스크에 비밀이 남는다.
+    #:
+    #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
+    overrides: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """실행 결과 — 종료 코드와 양쪽 출력.
+
+    `stderr`를 담는 이유: 수집 스크립트는 실패 사유를 표준 오류로 쓴다. 캡처하고 담지 않으면
+    **실패했다는 사실만 남고 왜 실패했는지가 사라진다** — 지금 쓰는 cron은 두 출력을 모두 로그에
+    흘려보내 사람이 읽을 수 있었다.
+    """
+
+    exit_code: int
+    stdout: str
+    stderr: str = ""
+
+
+@dataclass(frozen=True)
+class SourceOutcome:
+    """소스 하나의 수집 결과."""
+
+    source: str
+    exit_code: int
+    #: 그 소스가 가져온 공고 수. 수집 진입점이 말하지 않았으면 `None`.
+    #:
+    #: `None`과 `0`을 가른다 — **"가져온 것이 없다"와 "몇 건인지 모른다"는 다른 사실이다.**
+    #: 모름을 0으로 바꾸면 진입점이 그 줄을 내보내지 않게 된 날 모든 소스가 0건으로 보이고,
+    #: 그러면 경고가 전부 켜져 아무 뜻도 없게 된다.
+    collected: int | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.exit_code == 0
+
+    @property
+    def out_of_memory(self) -> bool:
+        """메모리 상한에 걸려 종료됐는가."""
+        return self.exit_code == OOM_EXIT_CODE
+
+    def as_record(self) -> dict[str, object]:
+        """기록으로 남길 모양."""
+        return {
+            "source": self.source,
+            "exit_code": self.exit_code,
+            "ok": self.ok,
+            "out_of_memory": self.out_of_memory,
+            "collected": self.collected,
+        }
+
+
+#: 명령을 실제로 돌리는 함수. 테스트는 다른 것을 넘긴다.
+Runner = Callable[[Sequence[str]], CommandResult]
+
+
+def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
+    """컨테이너를 띄우는 명령을 만든다.
+
+    기계 이름이 비면 이 기계에서 돌리고, 있으면 그 기계로 보낸다(`wherever` 참고).
+
+    `--memory-swap`을 `--memory`와 같게 두는 이유: 스왑을 쓰지 못하게 막는다. 스왑이 켜진
+    기계에서는 상한에 걸린 수집이 스왑으로 흘러들어가 디스크를 때리며 기계를 느리게 만드는데,
+    그 증상이 과거 사고에서 실제로 나타났다. 상한에 걸리면 **그 컨테이너만 죽는 쪽**이 낫다.
+    """
+    local = [
+        "docker",
+        "run",
+        "--rm",
+        f"--memory={spec.memory_limit}",
+        f"--memory-swap={spec.memory_limit}",
+        "--env-file",
+        spec.env_file,
+        # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
+        # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
+        *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
+        spec.image,
+        *arguments,
+    ]
+    # 기계 이름이 비면 이 목록을 그대로 돌리고, 있으면 그 기계로 보낸다. 가르는 곳을 한 군데
+    # 두어 부르는 쪽에 분기가 생기지 않게 한다 — 그리고 원격으로 갈 때는 **울타리**를 지난다.
+    return wherever(spec.host, local)
+
+
+def run_subprocess(command: Sequence[str]) -> CommandResult:
+    """기본 실행기 — 표준 출력을 모아 돌려준다.
+
+    종료 코드로 예외를 던지지 않는다(`check=False`). 수집 실패는 **기록할 결과**이고, 예외로
+    바꾸면 소스 하나의 실패가 나머지 소스의 결과까지 가져간다.
+
+    해독 방식을 명시하는 이유: `text=True`만 쓰면 파이썬이 **그 기계의 로케일**로 해독한다.
+    컨테이너가 내보내는 글은 UTF-8이고 이 저장소의 로그는 한국어라, 로케일이 UTF-8이 아닌
+    기계에서는 출력이 깨지거나 해독 자체가 터진다. 같은 명령이 기계에 따라 다르게 동작하는
+    상태이고, 이 저장소가 반복해 당한 부류다. `errors`를 둔 이유도 같다 — 글자 하나 때문에
+    수집 결과를 잃는 쪽보다, 그 글자만 대체 문자로 남는 쪽이 낫다.
+    """
+    completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘기므로 셸을 거치지 않는다
+        list(command),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return CommandResult(
+        exit_code=completed.returncode,
+        stdout=completed.stdout or "",
+        stderr=completed.stderr or "",
+    )
+
+
+def _reject_non_names(sources: Sequence[str]) -> None:
+    """목록 통로에 이름이 아닌 것이 왔으면 거절한다.
+
+    이 통로는 **소스 이름만** 나르기로 한 자리인데, 같은 통로로 진단을 내보내면 그 글의 낱말이
+    소스 이름이 된다. 그러면 없는 소스로 컨테이너를 띄우려 들고, 그 실패가 "수집 실패"로
+    기록되면서 **원인은 어디에도 나타나지 않는다.** 실제로 그 상태였다(키가 빠진 환경에서만
+    드러나는 종류라 오래 보이지 않았다).
+
+    걸러내지 않고 거절하는 이유: 걸러내면 통로가 더럽혀진 사실 자체가 사라진다. 소스 하나가
+    조용히 빠진 수집은 성공한 수집처럼 보인다.
+    """
+    strange = [name for name in sources if not name.replace("_", "").isalnum()]
+    if strange:
+        raise RuntimeError(
+            f"소스 목록에 이름이 아닌 것이 있다: {', '.join(strange)} — "
+            f"이 통로는 소스 이름만 나른다. 진단은 표준 오류로 보낼 것"
+        )
+
+
+def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
+    """수집할 수 있는 소스 이름.
+
+    목록을 이 저장소에서 직접 읽지 않고 컨테이너에 묻는 이유: 목록의 단일 출처가 이미지 안의
+    코드이고, 오케스트레이터 환경에는 그 코드를 불러올 의존성이 없다. 양쪽에서 각자 읽으면
+    목록이 갈라질 수 있다.
+
+    빈 목록은 **실패로 본다.** 소스가 하나도 없는 수집은 성공한 수집이 아니라 이미지나 환경파일이
+    잘못됐다는 신호이고, 성공으로 넘기면 그날 수집이 통째로 비어도 아무 소리가 나지 않는다.
+    """
+    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, LIST_FLAG))
+    if result.exit_code != 0:
+        raise RuntimeError(
+            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — 이미지와 환경파일을 확인할 것"
+        )
+    sources = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not sources:
+        raise RuntimeError("수집할 수 있는 소스가 없다 — 이미지나 환경파일을 확인할 것")
+    _reject_non_names(sources)
+    return sources
+
+
+def run_entrypoint(
+    spec: ContainerSpec, entrypoint: Sequence[str], *, runner: Runner = run_subprocess
+) -> CommandResult:
+    """컨테이너 안의 진입점 하나를 돌린다 — 수집 말고 다른 배치가 쓰는 자리.
+
+    왜 수집과 같은 함수를 쓰지 않는가: 수집은 **소스별 결과를 값으로** 돌려줘야 하고(한 소스의
+    실패가 다음 소스를 막지 않도록), 그 때문에 `SourceOutcome`을 만든다. 다른 배치는 소스라는
+    개념이 없어 그 모양이 맞지 않는다.
+
+    출력은 **성공해도** 내보낸다. 버리면 그 배치가 무엇을 했는지가 사라지고, 그것이 0건을
+    가져온 소스를 성공과 구별할 수 없게 만든 바로 그 실수다.
+    """
+    result = runner(build_command(spec, *entrypoint))
+    headline = (
+        f"[{entrypoint[-1]}] 완료"
+        if result.exit_code == 0
+        else f"[{entrypoint[-1]}] 실패 — 종료 코드 {result.exit_code}"
+    )
+    _report(headline, result)
+    return result
+
+
+def collected_count(stdout: str) -> int | None:
+    """그 소스가 몇 건을 가져왔는지. 말하지 않았으면 `None`.
+
+    `None`과 `0`을 가른다 — **"가져온 것이 없다"와 "몇 건인지 모른다"는 다른 사실이다.** 모름을
+    0으로 바꾸면 수집 진입점이 그 줄을 내보내지 않게 된 날 **모든 소스가 0건으로 보인다.**
+
+    마지막 줄을 읽는다. 사람이 읽는 글이 앞뒤에 섞이고, 읽기 전용 원장 계정처럼 기동 경고를
+    남기는 환경도 있다.
+    """
+    for line in reversed(stdout.splitlines()):
+        text = line.strip()
+        if not text.startswith(RESULT_PREFIX):
+            continue
+        try:
+            parsed = json.loads(text[len(RESULT_PREFIX) :])
+        except json.JSONDecodeError:
+            return None
+        common = parsed.get("common")
+        return common if isinstance(common, int) and not isinstance(common, bool) else None
+    return None
+
+
+def collect_source(
+    spec: ContainerSpec, source: str, *, runner: Runner = run_subprocess
+) -> SourceOutcome:
+    """소스 하나를 컨테이너 하나로 수집한다.
+
+    실패해도 예외를 던지지 않고 결과로 돌려준다 — 부르는 쪽이 소스별로 성공·실패를 가려 기록할
+    수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
+    """
+    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
+    outcome = SourceOutcome(
+        source=source, exit_code=result.exit_code, collected=collected_count(result.stdout)
+    )
+    # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
+    # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
+    #
+    # **성공한 수집의 출력도 내보낸다.** 수집기는 몇 건을 가져왔는지를 그 출력에 적는데, 버리면
+    # **0건을 가져온 소스가 성공과 구별되지 않는다.** 실제로 그 상태였다 — 열세 소스 중 둘이
+    # 한 건도 가져오지 않았는데 화면이 전부 초록이었고, 이력에도 "완료"만 남았다. 지금 쓰는
+    # cron은 두 출력을 모두 로그로 흘려보내 사람이 읽을 수 있었다.
+    headline = (
+        f"[collect] {source} 완료"
+        if outcome.ok
+        else f"[collect] {source} 실패 — 종료 코드 {outcome.exit_code}"
+    )
+    _report(headline, result)
+    return outcome
+
+
+def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
+    """실행 전체의 요약 — 기록으로 남길 모양.
+
+    실패한 소스 이름을 따로 담는다. 숫자만 남기면 "셋 중 하나가 실패"는 보이지만 **어느 것이**
+    실패했는지 보이지 않아, 다시 돌릴 대상을 사람이 찾아야 한다.
+    """
+    failed = [outcome.source for outcome in outcomes if not outcome.ok]
+    out_of_memory = [outcome.source for outcome in outcomes if outcome.out_of_memory]
+    # 성공했는데 한 건도 가져오지 않은 소스. **실패가 아니다** — 이유는 `empty_reason`에 있다.
+    empty = [outcome.source for outcome in outcomes if outcome.ok and outcome.collected == 0]
+    return {
+        "sources": [outcome.as_record() for outcome in outcomes],
+        "total": len(outcomes),
+        "succeeded": len(outcomes) - len(failed),
+        "failed_sources": failed,
+        "out_of_memory_sources": out_of_memory,
+        "empty_sources": empty,
+    }
+
+
+def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
+    """기록된 모양을 결과로 되돌린다.
+
+    작업 사이로 넘어온 값은 타입이 지워진 채 온다. 여기서 확인하지 않고 그냥 변환하면 모양이
+    어긋났을 때 **요약이 조용히 틀린 숫자를 말한다** — 예를 들어 종료 코드가 글자로 오면 실패가
+    성공으로 세어질 수 있다.
+    """
+    source = record.get("source")
+    exit_code = record.get("exit_code")
+    if not isinstance(source, str) or not isinstance(exit_code, int) or isinstance(exit_code, bool):
+        raise ValueError(f"수집 결과의 모양이 맞지 않다: {record!r}")
+    collected = record.get("collected")
+    if collected is not None and (not isinstance(collected, int) or isinstance(collected, bool)):
+        # 모양이 어긋난 건수를 모름으로 바꾸지 않는다 — 그러면 경고가 조용히 사라진다.
+        raise ValueError(f"수집 결과의 건수가 정수가 아니다: {record!r}")
+    return SourceOutcome(source=source, exit_code=exit_code, collected=collected)
+
+
+def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """기록된 결과들을 요약으로 바꾼다 — 배선이 직접 변환하지 않게 하는 자리."""
+    return summarize([outcome_from_record(record) for record in records])
+
+
+def _report(headline: str, result: CommandResult) -> None:
+    """컨테이너가 남긴 글을 작업 로그로 내보낸다.
+
+    담아 두기만 하고 내보내지 않으면 "실패했다"만 남고 **왜 실패했는지가 사라진다** — 지금 쓰는
+    cron은 두 출력을 모두 로그로 흘려보내 사람이 읽을 수 있었다.
+
+    **둘 다 내보낸다.** 한쪽을 다른 쪽이 있을 때 버리면, 경고 한 줄이 표준 오류에 났다는 이유로
+    **몇 건을 가져왔는지가 사라진다.** 수집기는 건수를 표준 출력에 적는다.
+    """
+    print(headline, file=sys.stderr)
+    for stream in (result.stdout, result.stderr):
+        tail = stream.strip()
+        if tail:
+            print(tail, file=sys.stderr)
+
+
+def record_summary(
+    spec: ContainerSpec, summary: dict[str, object], *, runner: Runner = run_subprocess
+) -> CommandResult:
+    """요약을 이력에 남기는 일을 컨테이너 안에서 실행한다.
+
+    기록 실패로 **수집 결과를 버리지는 않지만, 조용히 넘기지도 않는다.** 예외를 올리면 이미 끝난
+    수집이 실패로 기록되고, 아무 말도 하지 않으면 저장소가 죽어 있어도 아무도 모른다.
+    """
+    result = runner(
+        build_command(
+            spec,
+            "python",
+            RECORD_ENTRYPOINT,
+            json.dumps(summary, ensure_ascii=False),
+        )
+    )
+    # **성공해도 내보낸다.** 버리면 몇 건을 남겼는지가 사라지고, "이력을 남겼다"만 남는다 —
+    # 0건을 가져온 소스가 성공과 구별되지 않게 만든 바로 그 실수다.
+    headline = (
+        "[record] 이력을 남겼다"
+        if result.exit_code == 0
+        else f"[record] 이력을 남기지 못했다 — 종료 코드 {result.exit_code}"
+    )
+    _report(headline, result)
+    return result
+
+
+def empty_reason(summary: Mapping[str, object]) -> str:
+    """경고로 남길 이유. 실패는 아니지만 사람이 알아야 하는 것.
+
+    한 건도 가져오지 않은 소스를 **빨간불로 바꾸지 않는다** — 새 공고가 없는 회차는 정상이므로
+    매일 실패가 오게 되고, 그러면 사람이 알림을 무시해 감시가 없는 것과 같아진다. 이어지는
+    0건은 밖에서 도는 소스별 신선도 검사가 잡는다.
+
+    그래도 회차에 남긴다: 한 회차의 0건은 정상이지만 그것이 이어지면 그 소스는 멈춘 것이고,
+    적어 두지 않으면 그 구별을 할 자료가 남지 않는다.
+    """
+    empty = summary.get("empty_sources")
+    if isinstance(empty, list) and empty:
+        names = ", ".join(str(name) for name in empty)
+        return f"한 건도 가져오지 않은 소스 {len(empty)}개: {names}"
+    return ""
+
+
+def record_failure_reason(summary: Mapping[str, object]) -> str:
+    """이력을 남기지 못한 이유. 없으면 빈 문자열.
+
+    **이것이 빨간불이 되어야 한다.** 기록이 실패해도 수집은 이미 끝났으므로 다른 어느 수치도
+    달라지지 않는다 — 저장소가 죽은 날 이력에 아무것도 남지 않는데 회차는 초록이고, 대시보드는
+    낡은 값을 보여 준다. 그 상태는 수집이 멈춘 것과 화면에서 구별되지 않는다.
+    """
+    code = summary.get("record_exit_code")
+    if isinstance(code, int) and code:
+        return f"이력을 남기지 못했다(종료 코드 {code}) — 대시보드가 낡은 값을 보여 준다"
+    return ""
+
+
+def failure_reason(summary: dict[str, object]) -> str | None:
+    """이 회차가 실패인 이유. 성공이면 `None`.
+
+    판정을 여기 두는 이유: 배선이 판단하면 그 판단은 타입 검사도 커버리지도 받지 못한다.
+
+    소스를 한 건도 돌리지 못한 회차를 **성공으로 보지 않는다** — 그렇게 두면 소스 목록을 얻지
+    못했거나 이미지가 깨진 날에도 화면이 초록이다. 실제로 그 상태였다.
+    """
+    total = summary.get("total")
+    if not isinstance(total, int) or total <= 0:
+        return "수집한 소스가 없다 — 소스 목록을 얻지 못했거나 이미지·환경파일이 잘못됐다"
+    failed = summary.get("failed_sources")
+    if isinstance(failed, list) and failed:
+        return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
+    return None

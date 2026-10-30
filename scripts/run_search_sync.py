@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.variant_cli import index_settings_or_exit  # noqa: E402
 from src.core.services.search_sync import sync_once  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.infra.ai_retrieval import ActivityRetriever  # noqa: E402
@@ -28,8 +29,9 @@ from src.shared.errors.ai_search import AISearchLimitError  # noqa: E402
 
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     s = get_settings()
+    index = index_settings_or_exit(s.search_variant)
     store = SearchIndexRepository(
-        s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+        s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
     )
     store.initialize_sync()
     db = get_db()
@@ -39,8 +41,8 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         s.google_ai_studio_api_key,
         s.ai_query_model,
         s.ai_generation_model,
-        s.embedding_model,
-        s.embedding_dimension,
+        index.model,
+        index.dimension,
         s.ai_provider_timeout_seconds,
         base_url=s.google_generative_base_url,
     )
@@ -52,11 +54,8 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
                 raise AISearchLimitError()
             return await google.embed(text, document=document)
 
-    with store._connect() as lock:
-        lock.autocommit = True
-        locked = lock.execute(
-            "SELECT pg_try_advisory_lock(hashtext(%s))", ("rag-sync:" + s.search_index_generation,)
-        ).fetchone()[0]
+    # 잠금의 키는 저장소가 소유한다 — 진입점마다 적으면 한 글자가 달라진 순간 서로를 막지 못한다.
+    with store.generation_lock() as locked:
         if not locked:
             raise RuntimeError("worker already running")
         while True:

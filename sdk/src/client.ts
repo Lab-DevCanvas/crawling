@@ -88,6 +88,17 @@ export function pathParam(name: string, value: string | number): string {
  * 토큰이 없을 때 빈 헤더를 붙이지 않는 이유: `Authorization: Bearer `처럼 값이 빈 헤더를 보내면
  * 서버는 **모양이 틀린 증명**으로 보고 401을 주는데, 로그인하지 않은 공개 조회는 그대로 성공해야
  * 한다.
+ *
+ * ## 쿠키가 있는데도 헤더를 남기는 이유
+ *
+ * 브라우저는 토큰을 `httpOnly` 쿠키로 받고, 이 SDK는 그 값을 **읽을 수 없다**(그게 그 표시의
+ * 목적이다). 그러면 이 함수는 아무것도 붙이지 않고, 인증은 쿠키로 이루어진다.
+ *
+ * 그런데 브라우저가 아닌 호출자(Node 스크립트, 서버 간 호출, 시험)는 쿠키 저장고를 갖지 않는다.
+ * 그쪽은 응답 몸통으로 받은 토큰을 이 SDK에 넣어 두고 헤더로 보낸다 — 헤더 경로를 없애면
+ * **그 호출자들이 전부 막힌다.**
+ *
+ * 서버는 쿠키를 **먼저** 본다. 그래서 둘이 함께 있을 때 낡은 헤더가 새 쿠키를 이기는 일이 없다.
  */
 function authHeader(options: RequestOptions): Record<string, string> {
   if (options.withoutAuth) return {};
@@ -233,6 +244,13 @@ export async function request<T>(options: RequestOptions): Promise<T> {
           ...fetchOptions?.headers,
         },
         body: serializedBody,
+        // 쿠키를 함께 보낸다. 서버는 토큰을 `httpOnly` 쿠키로 심으므로, 이것이 없으면
+        // **다른 출처에서는 그 쿠키가 실리지 않고** 모든 보호된 호출이 401이 된다.
+        //
+        // `include`인 이유: 같은 출처만 보내는 기본값(`same-origin`)으로는 프런트와 API가
+        // 다른 출처인 이 구성에서 쿠키가 나가지 않는다. 서버가 그 쿠키를 `SameSite=None`으로
+        // 심는 것과 짝이다 — 한쪽만 바꾸면 로그인은 성공하는데 그 뒤가 전부 막힌다.
+        credentials: "include",
         signal,
       });
     } catch (cause) {

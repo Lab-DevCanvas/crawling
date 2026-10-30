@@ -57,6 +57,26 @@ def test_build_collectors_skips_sources_without_api_key(monkeypatch):
     assert "linkareer" in collectors  # 키가 필요 없는 소스는 그대로 남는다
 
 
+def test_the_skip_notice_does_not_go_to_the_list_channel(monkeypatch, capsys):
+    """표준 출력은 `--list`가 **소스 이름만** 나르는 통로다.
+
+    진단을 그 통로에 섞으면 `[collectors]`·`SKIP`·`없음` 같은 낱말이 소스 이름이 되고, 수집
+    루프가 그것들을 돌리려 든다. 그 실패는 "수집 실패"로 기록되면서 **원인은 어디에도 나타나지
+    않는다.** 키가 설정된 환경에서는 드러나지 않아 오래 보이지 않았다.
+    """
+    monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY_DECODING", "")
+    monkeypatch.setenv("YOUTHCENTER_API_KEY", "")
+    get_settings.cache_clear()
+
+    factory.build_collectors()
+    captured = capsys.readouterr()
+
+    assert "SKIP" not in captured.out
+    # 알리기를 멈추는 것이 아니다 — 사람이 "왜 그 소스가 없나"를 알아야 한다.
+    assert "SKIP bokjiro" in captured.err
+    assert "SKIP youthcenter" in captured.err
+
+
 def test_crawl_runner_reexports_the_same_factory():
     """`crawl_runner.build_collectors`는 별도 구현이 아니라 factory의 것을 그대로 쓴다."""
     from src.core.services.collection import crawl_runner

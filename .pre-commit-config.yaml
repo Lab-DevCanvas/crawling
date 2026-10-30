@@ -22,10 +22,10 @@ repos:
       # CI가 돌리는 명령과 같은 것을 돌리는 쪽이 로컬·CI 결과가 갈라지지 않는다.
       - id: mypy
         name: 타입 검사 (설정의 단일 출처는 pyproject.toml [tool.mypy])
-        entry: python -m mypy src scripts
+        entry: python -m mypy src scripts dags
         language: system
         pass_filenames: false
-        files: ^(src/|scripts/)
+        files: ^(src/|scripts/|dags/)
 
       - id: router-layer-rules
         name: 라우터 레이어 규칙 검사 (규칙 목록의 단일 출처는 scripts/checks/router_rules.py)
@@ -110,6 +110,27 @@ repos:
         language: system
         pass_filenames: false
         # 범위의 단일 출처는 scripts/checks/console_encoding.py — `files:` 필터를 두지 않는다.
+
+      - id: duplicate-schedule
+        name: 수집 예약 중복 검사 (cron과 DAG가 동시에 켜지지 않는지)
+        entry: python scripts/check_duplicate_schedule.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/duplicate_schedule.py — `files:` 필터를 두지 않는다.
+
+      - id: collection-parity
+        name: 수집 경로 동일성 검사 (cron과 DAG가 같은 명령을 띄우는지)
+        entry: python scripts/check_collection_parity.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/collection_parity.py — `files:` 필터를 두지 않는다.
+
+      - id: registration
+        name: 등록 누락 검사 (새 구조물이 문서·CI·배포 판정에 등록됐는지)
+        entry: python scripts/check_registration.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/registration.py — `files:` 필터를 두지 않는다.
 
       - id: openapi-drift
         name: openapi.json 드리프트 검사

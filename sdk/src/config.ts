@@ -9,10 +9,10 @@
  */
 
 /** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "배포 상태와 접속 정보"). */
-const DEFAULT_BASE_URL = "http://34.59.75.165:8000";
+const DEFAULT_BASE_URL = "https://integrated-info.kro.kr";
 
 export interface CrawlingSdkConfig {
-  /** 예: "http://34.59.75.165:8000". 끝의 슬래시는 있어도 없어도 된다. 생략 시 DEFAULT_BASE_URL. */
+  /** 예: "https://integrated-info.kro.kr". 끝의 슬래시는 있어도 없어도 된다. 생략 시 DEFAULT_BASE_URL. */
   baseUrl?: string;
   /**
    * 읽기 요청의 재시도 횟수(기본값 2). 0이면 재시도하지 않는다.

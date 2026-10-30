@@ -7,12 +7,17 @@
 판정은 `src/shared/config/readiness.py`가, 출력과 실패 기준은 `scripts/checks/env_readiness.py`가
 소유한다. 값을 빠뜨려 꺼진 기능이 있으면 1로 종료한다 — 스위치로 끈 것은 실패가 아니다.
 
+값을 빠뜨려 꺼진 기능이 하나라도 있으면 1로 끝난다. **기능 하나만 보고 싶으면** 그 이름을
+넘긴다 — 그러면 그 기능만 보고 나머지는 보고에서 표시만 한다.
+
 사용법:
-    python scripts/check_env_readiness.py
+    python scripts/check_env_readiness.py                 # 전부 본다
+    python scripts/check_env_readiness.py --feature "데이터 정제 배치"
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -21,16 +26,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.checks.env_readiness import evaluate  # noqa: E402
 from scripts.console import force_utf8_output  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
+from src.shared.config.readiness import FEATURES  # noqa: E402
 
 force_utf8_output()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    # **왜 한 기능만 보는 수단이 필요한가**: 이 CLI를 관문으로 쓰는 쪽이 있다(정제 DAG의 첫
+    # 작업). 전부를 보는 판정을 그 자리에 쓰면 **정제와 무관한 기능이 꺼져 있어도 정제가 막힌다**
+    # — 실제로 그랬다. 알림 주소를 넣지 않은 것은 지금의 정상인데 그 때문에 정제가 영원히 돌지
+    # 않는 상태였다.
+    parser.add_argument("--feature", default="", help="이 기능만 판정한다")
+    args = parser.parse_args(argv)
+
     lines, incomplete = evaluate(get_settings())
 
     print("[check_env_readiness] 기능별 준비 상태")
     for line in lines:
         print(line)
+
+    wanted = args.feature.strip()
+    if wanted:
+        if wanted not in {feature.name for feature in FEATURES}:
+            print(
+                f"\n그런 기능이 없다: {wanted} — 쓸 수 있는 이름: "
+                f"{', '.join(feature.name for feature in FEATURES)}",
+                file=sys.stderr,
+            )
+            return 2
+        # **이름끼리** 비교한다. `incomplete`는 `FeatureStatus` 목록이라, 이름 문자열을 그
+        # 목록과 견주면 **어떤 입력에도 거짓**이 되어 이 관문이 아무것도 막지 않는다 — 실제로
+        # 그랬고, 그래서 공급자 키가 없어도 정제 DAG의 준비 확인이 통과했다.
+        if wanted in {status.feature.name for status in incomplete}:
+            print(
+                f"\n'{wanted}'가 값을 빠뜨려 꺼져 있다. "
+                "의도한 것이면 그 기능의 스위치를 끄고, 아니면 비밀값 저장소에 값을 넣을 것.",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"  — '{wanted}'는 준비됨(다른 기능의 상태는 판정하지 않았다)")
+        return 0
 
     if not incomplete:
         print("  — 값을 빠뜨려 꺼진 기능 없음")

@@ -16,6 +16,7 @@ from tests.unit.conftest import (
     OPERATOR_EMAIL,
     bearer,
     log_in,
+    only_header,
 )
 
 
@@ -118,6 +119,9 @@ def test_a_lowercase_scheme_is_accepted(auth_client):
 def test_a_forged_token_is_401(auth_client):
     tokens = log_in(auth_client)
     forged = tokens["access_token"][:-3] + "AAA"
+    # 쿠키를 비운다 — 두면 그 유효한 쿠키가 이겨서 위조 헤더가 쓰이지 않는다(그 이유는
+    # `only_header`에 있다).
+    only_header(auth_client)
 
     response = auth_client.get("/accounts/me", headers={"Authorization": f"Bearer {forged}"})
 
@@ -135,6 +139,9 @@ def test_a_refresh_token_signed_with_another_secret_is_401(auth_client):
     from src.core.ports.token_codec import TokenClaims, TokenKind
 
     real = log_in(auth_client)
+    # 쿠키를 비운다 — 두면 **쿠키의 올바른 Refresh 토큰이 쓰여** 위조 토큰이 아예 읽히지 않고,
+    # 그러면 이 확인이 서명을 보는지 알 수 없게 된다(그 이유는 `only_header`에 있다).
+    only_header(auth_client)
     claims = JwtCodec(JWT_SECRET).verify(real["refresh_token"])
 
     forged = JwtCodec("another-secret").sign(
@@ -150,6 +157,9 @@ def test_a_refresh_token_signed_with_another_secret_is_401(auth_client):
         auth_client.post("/auth/refresh", json={"refresh_token": real["refresh_token"]}).status_code
         == 200
     )
+
+    # 그 성공한 갱신이 쿠키를 **다시 심었다** — 위조 시도 전에 한 번 더 비운다.
+    only_header(auth_client)
 
     assert auth_client.post("/auth/refresh", json={"refresh_token": forged}).status_code == 401
 
@@ -390,6 +400,9 @@ def test_a_refresh_after_logout_is_401(auth_client):
 def test_logging_out_leaves_other_devices_alone(auth_client):
     first = log_in(auth_client)
     second = log_in(auth_client)
+    # 두 번 로그인한 클라이언트는 **두 번째 세션의 쿠키**를 들고 있다. 비우지 않으면 첫
+    # 세션으로 로그아웃하라는 요청이 쿠키(두 번째 세션)로 해석되어 그쪽이 끊긴다.
+    only_header(auth_client)
 
     auth_client.post("/auth/logout", headers=bearer(first))
 
@@ -416,6 +429,9 @@ def test_logging_out_without_a_token_is_401(auth_client):
 def test_an_access_token_cannot_be_used_to_refresh(auth_client):
     """통하면 Access를 짧게 둔 이유가 사라진다 — 탈취한 15분짜리로 14일짜리 한 쌍을 받아 간다."""
     tokens = log_in(auth_client)
+    # 비우지 않으면 쿠키의 **올바른** Refresh 토큰이 쓰여 갱신이 성공한다 — 확인하려는 것은
+    # "Access 토큰으로 갱신하면 거절되는가"다.
+    only_header(auth_client)
 
     response = auth_client.post("/auth/refresh", json={"refresh_token": tokens["access_token"]})
 
@@ -425,6 +441,7 @@ def test_an_access_token_cannot_be_used_to_refresh(auth_client):
 def test_a_refresh_token_cannot_be_used_as_a_bearer(auth_client):
     """통하면 그 긴 수명 동안 모든 보호 경로가 열린다."""
     tokens = log_in(auth_client)
+    only_header(auth_client)
 
     response = auth_client.get(
         "/accounts/me", headers={"Authorization": f"Bearer {tokens['refresh_token']}"}

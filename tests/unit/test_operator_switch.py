@@ -74,6 +74,13 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/ai/search"),
         ("POST", "/auth/{provider}/login"),
         ("POST", "/auth/refresh"),
+        # 브라우저를 상대하는 로그인의 두 경로. **로그인하기 전에 불리므로** 공개여야 한다 —
+        # 보호하면 로그인하려는 사람이 로그인을 요구받는다.
+        #
+        # 공개지만 아무 일도 공짜로 해 주지는 않는다: `start`는 설정이 비면 503으로 거절하고,
+        # `callback`은 제공자가 서명한 코드를 교환해 검증을 통과해야 한다.
+        ("GET", "/auth/{provider}/start"),
+        ("GET", "/auth/{provider}/callback"),
     }
 )
 

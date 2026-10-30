@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.conftest import posix_shell_runs
+from tests.shell import bash_path, tool_directory
+from tests.unit.conftest import posix_bash, posix_shell_runs
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/should_deploy.sh"
 
@@ -34,7 +35,7 @@ def history(tmp_path):
     ]:
         file = tmp_path / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(content)
+        file.write_text(content, encoding="utf-8")
         git(tmp_path, "add", ".")
         git(tmp_path, "commit", "-m", "fixture")
         revisions.append(git(tmp_path, "rev-parse", "HEAD"))
@@ -43,7 +44,7 @@ def history(tmp_path):
 
 def decide(repo, target, *running):
     return subprocess.run(
-        ["bash", str(SCRIPT), target, *running], cwd=repo, text=True, capture_output=True
+        [posix_bash(), str(SCRIPT), target, *running], cwd=repo, text=True, capture_output=True
     )
 
 
@@ -69,7 +70,7 @@ def test_old_ci_cannot_roll_back_newer_running_revision(history):
 def test_divergent_history_fails_closed(history):
     repo, (base, _, _, docs) = history
     git(repo, "checkout", "--detach", base)
-    (repo / "branch.txt").write_text("branch")
+    (repo / "branch.txt").write_text("branch", encoding="utf-8")
     git(repo, "add", ".")
     git(repo, "commit", "-m", "divergent")
     assert decide(repo, docs, git(repo, "rev-parse", "HEAD")).returncode != 0
@@ -87,7 +88,9 @@ def test_workflow_reads_remote_labels_and_verifies_all_three(history, tmp_path):
     repo, (base, _, _, target) = history
     script_dir = repo / "scripts"
     script_dir.mkdir()
-    (script_dir / "should_deploy.sh").write_text(SCRIPT.read_text())
+    (script_dir / "should_deploy.sh").write_text(
+        SCRIPT.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     mocks = {
@@ -116,30 +119,33 @@ done
     }
     for name, source in mocks.items():
         file = bin_dir / name
-        file.write_text(source)
+        file.write_text(source, encoding="utf-8")
         file.chmod(0o755)
-    steps = yaml.safe_load((SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml").read_text())[
-        "jobs"
-    ]["deploy"]["steps"]
+    steps = yaml.safe_load(
+        (SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml").read_text(encoding="utf-8")
+    )["jobs"]["deploy"]["steps"]
     decision = next(s["run"] for s in steps if s.get("id") == "changed")
     verify = steps[-1]["run"]
     output = tmp_path / "output"
     env = {
-        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        # 대역 폴더를 bash가 쓸 수 있는 꼴로 바꾼다 — 파이썬이 준 `C:/...` 꼴은 파이썬이 직접
+        # 띄운 bash에서 탐색되지 않아 **대역 대신 진짜 명령이 실행된다**. 그리고 좁힌
+        # PATH에 `git`을 더한다(Windows에서는 POSIX 기본 경로에 없다).
+        "PATH": f"{bash_path(bin_dir)}:{tool_directory('git')}:/usr/bin:/bin",
         "HEAD_SHA": target,
         "PROJECT_ID": " test-project\n",
         "RUNNING_SHA": base,
         "GITHUB_OUTPUT": str(output),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
     }
-    subprocess.run(["bash", "-c", decision], cwd=repo, env=env, check=True)
-    assert output.read_text() == "deploy=true\n"
-    assert subprocess.run(["bash", "-c", verify], cwd=repo, env=env).returncode != 0
+    subprocess.run([posix_bash(), "-c", decision], cwd=repo, env=env, check=True)
+    assert output.read_text(encoding="utf-8") == "deploy=true\n"
+    assert subprocess.run([posix_bash(), "-c", verify], cwd=repo, env=env).returncode != 0
     env["RUNNING_SHA"] = target
-    subprocess.run(["bash", "-c", verify], cwd=repo, env=env, check=True)
+    subprocess.run([posix_bash(), "-c", verify], cwd=repo, env=env, check=True)
     output.unlink()
-    subprocess.run(["bash", "-c", decision], cwd=repo, env=env, check=True)
-    assert output.read_text() == "deploy=false\n"
+    subprocess.run([posix_bash(), "-c", decision], cwd=repo, env=env, check=True)
+    assert output.read_text(encoding="utf-8") == "deploy=false\n"
 
 
 def test_maintenance_unit_change_triggers_deployment(history):

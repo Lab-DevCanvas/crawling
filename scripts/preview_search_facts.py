@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.variant_cli import index_settings_or_exit  # noqa: E402
 from src.core.services.search_fact_validation import validate_search_facts  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
@@ -20,12 +21,13 @@ from src.shared.config import get_settings  # noqa: E402
 
 async def main(input_path: Path, output_path: Path, limit: int) -> None:
     settings = get_settings()
+    index = index_settings_or_exit(settings.search_variant)
     google = GoogleAI(
         settings.google_ai_studio_api_key,
         settings.ai_query_model,
         settings.ai_generation_model,
-        settings.embedding_model,
-        settings.embedding_dimension,
+        index.model,
+        index.dimension,
         settings.ai_provider_timeout_seconds,
         base_url=settings.google_generative_base_url,
     )

@@ -8,6 +8,13 @@ from scripts.checks.env_readiness import evaluate, incomplete, report_lines
 from src.shared.config import Settings
 from src.shared.config.readiness import FEATURES, FeatureState, describe
 
+#: 모양 이름마다 그 모양을 만족하는 예시 값.
+USABLE_BY_SHAPE: dict[str, str] = {
+    "absolute_https": "https://example.com/callback",
+    "google_client_id": "123-abc.apps.googleusercontent.com",
+    "origin_list": '["https://example.com"]',
+}
+
 
 def _settings(**overrides) -> Settings:
     """필요한 값을 **모두 채운** 설정에서 시작해 필요한 것만 덮어쓴다.
@@ -22,6 +29,20 @@ def _settings(**overrides) -> Settings:
         if isinstance(Settings.model_fields[field].annotation, type)
         and issubclass(Settings.model_fields[field].annotation, str)
     }
+    # 모양까지 보는 필드는 그 모양을 만족하는 값으로 채운다. `"채움"`은 비어 있지 않을 뿐
+    # 그 자리에서 쓸 수 없는 값이라, 그대로 두면 **채워 넣었는데도 꺼졌다고 보고된다.**
+    #
+    # 필드 이름이 아니라 **모양 이름**으로 고르는 이유: 모양이 붙은 필드를 하나 더해도 이
+    # 헬퍼가 자동으로 채우고, 모양을 새로 만들면서 예시를 빠뜨리면 여기서 바로 터진다.
+    filled.update(
+        {
+            field: USABLE_BY_SHAPE[shape]
+            for feature in FEATURES
+            for field, shape in feature.shapes
+            if isinstance(Settings.model_fields[field].annotation, type)
+            and issubclass(Settings.model_fields[field].annotation, str)
+        }
+    )
     return Settings(_env_file=None, **{**filled, **overrides})
 
 

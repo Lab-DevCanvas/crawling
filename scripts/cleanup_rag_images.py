@@ -5,7 +5,6 @@
 """
 
 import argparse
-import fcntl
 import json
 import re
 import subprocess
@@ -120,6 +119,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    # `fcntl`을 여기서 들여온다 — 이 잠금은 리눅스 서버에서만 쓰지만, 모듈 최상단에서 들여오면
+    # 그 모듈을 **불러오기만 해도** 다른 운영체제에서 실패한다. 실제로 그 때문에 Windows에서
+    # 테스트 수집이 통째로 중단돼 `pytest`가 아무것도 돌지 않았다 — 판정 로직은 운영체제와
+    # 무관하므로 그 로직을 확인하는 일까지 막을 이유가 없다.
+    import fcntl
+
     with Path("/run/taco-rag-maintenance.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         cleanup(apply=args.apply)

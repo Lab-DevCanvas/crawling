@@ -24,7 +24,11 @@ def test_preview_limit_and_no_write_to_source(tmp_path, monkeypatch):
     async def no_wait(_):
         pass
 
-    monkeypatch.setattr(preview_search_facts, "get_settings", MagicMock())
+    # 변형 이름은 모의하지 않는다 — 빈 값이면 선언의 기본값을 쓴다. 모의한 객체를 그대로
+    # 넘기면 "그런 이름의 변형이 없다"로 거절되고, 그 실패는 이 테스트가 보려는 것이 아니다.
+    settings = MagicMock()
+    settings.return_value.search_variant = ""
+    monkeypatch.setattr(preview_search_facts, "get_settings", settings)
     monkeypatch.setattr(preview_search_facts, "GoogleAI", lambda *args, **kwargs: Model())
     monkeypatch.setattr(preview_search_facts.asyncio, "sleep", no_wait)
     asyncio.run(preview_search_facts.main(input_path, output_path, 1))

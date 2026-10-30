@@ -1,4 +1,4 @@
-"""`scripts/`의 진입점이 콘솔 출력 인코딩을 고정했는지 검사하는 CLI.
+"""글을 내보내는 진입점이 콘솔 출력 인코딩을 고정했는지 검사하는 CLI.
 
 판정 기준과 그 이유는 `scripts/checks/console_encoding.py`가 소유한다. 위반이 있으면 stderr에
 출력하고 1로 종료한다.
@@ -18,7 +18,7 @@ force_utf8_output()
 
 
 def main() -> int:
-    violations = find_violations(Path(__file__).resolve().parent)
+    violations = find_violations(Path(__file__).resolve().parents[1])
     if not violations:
         print("[check_console_encoding] 위반 없음")
         return 0

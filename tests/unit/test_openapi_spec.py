@@ -32,3 +32,16 @@ def test_openapi_spec_file_matches_current_app_schema():
         "openapi.json이 현재 코드가 생성하는 스펙과 어긋난다 — "
         "`python scripts/gen_openapi_spec.py`로 재생성한 뒤 커밋하라."
     )
+
+
+def test_the_manual_crawl_trigger_is_marked_deprecated():
+    """**쓰는 쪽이 먼저 알아야 한다.** 지우고 나서 알리는 것보다 낫다.
+
+    이 경로는 오케스트레이터가 하는 일을 더 위험하게 한다 — 수집을 API 컨테이너 안에서 돌리므로
+    큰 소스 하나가 사용자 API를 함께 죽일 수 있다(소스별 컨테이너 분리가 막으려던 그 위험이다).
+    표시가 사라지면 그 사실이 생성 산출물에서 사라지고, 쓰는 쪽은 괜찮은 줄 안다.
+    """
+    spec = json.loads(OPENAPI_SPEC_PATH.read_text(encoding="utf-8"))
+
+    assert spec["paths"]["/crawl-jobs"]["post"].get("deprecated") is True
+    assert spec["paths"]["/crawl-jobs/{job_id}"]["get"].get("deprecated") is True

@@ -44,6 +44,12 @@ max-line-length = 120
 "src/core/services/collection/crawl_runner.py" = ["T20"]
 # 사람이 터미널에서 직접 돌리는 실행 스크립트 — 출력 자체가 결과물이다.
 "scripts/**" = ["T20"]
+# 회차 연기 테스트가 쓰는 컨테이너 진입점 — 위 실행 스크립트와 같은 범주다. 이 파일들의
+# **출력이 곧 계약**이고(배선이 그 출력을 읽는다), 그 모양을 흉내내는 것이 존재 이유다.
+"tests/dags/stub/*.py" = ["T20"]
+# 사람이 손으로 돌리는 예행연습 — 위 실행 스크립트와 같은 범주다. 묻는 것이 "기동이 되는가"이고
+# 그 답은 **읽히는 출력**으로만 전달된다.
+"tests/rehearsal/*.py" = ["T20"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src", "scripts", "tests"]
@@ -63,6 +69,7 @@ testpaths = ["tests"]
 addopts = "-q --strict-markers"
 markers = [
     "real_db: 실제 MongoDB가 필요한 테스트(기본 테스트는 mongomock을 쓴다 — tests/conftest.py 참고)",
+    "allow_network: 실제 네트워크로 나가는 것을 허용한다 — 기본은 막혀 있다(tests/conftest.py 참고)",
 ]
 
 # ---------------------------------------------------------------------------
@@ -115,6 +122,12 @@ exclude_lines = [
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.13"
+# 배포 대상이 리눅스이므로 **그 플랫폼을 가정해** 검사한다.
+#
+# 왜 필요한가: 서버에서만 쓰는 모듈(`fcntl` 등)은 다른 운영체제의 스텁에 그 함수가 없다.
+# 개발자의 기계를 기준으로 검사하면 **실제로 도는 곳에서는 멀쩡한 코드가 로컬에서만**
+# 빨간불이 되고, 그러면 로컬 검증 결과가 자동 검증과 달라져 로컬을 믿지 않게 된다.
+platform = "linux"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_redundant_casts = true

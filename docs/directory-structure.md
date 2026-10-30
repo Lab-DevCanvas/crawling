@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.35 · 최종 갱신: 2026-10-27
+> 버전: 1.37 · 최종 갱신: 2026-10-29
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -204,8 +204,11 @@
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
-├── deploy/rag-https/              # nginx IP HTTPS·인증·인증서 갱신 서비스 설정
+├── deploy/rag-https/              # 검색 서버 앞단 — nginx IP HTTPS·인증·인증서 갱신
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
+├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다
+├── deploy/airflow/                # 오케스트레이터 이미지 — 공식 이미지 + 고정한 제공자 판본
+├── deploy/vm-startup/             # 기계를 만들 때 도는 설치 스크립트(두 배포가 같은 파일을 쓴다)
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
 │   ├── index_ai_search.py           # 표본 벡터 색인 배치
@@ -235,7 +238,14 @@
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
-│   ├── gcp_deploy.sh               # 배포 스크립트 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   ├── gcp_deploy.sh               # 조회·수집 기계 배포 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
+│   ├── gcp_deploy_rag.sh           # 이미 있는 색인 기계에 코드를 보내고 다시 띄운다
+│   ├── gcp_deploy_airflow.sh       # 오케스트레이터 기계를 만들고 띄운다(docs/airflow-operations.md)
+│   ├── gcp_vm_ready.sh             # 기계가 명령을 받고 Docker가 들어올 때까지 기다린다(배포가 source한다)
+│   ├── gcp_enable_api_https.sh     # 일반 API에 이름과 인증서를 붙인다 — 포트·전송·설치를 묶은 한 명령
+│   ├── setup_api_https.sh          # 그 기계 안에서 도는 쪽(nginx·인증서·갱신 타이머)
+│   ├── setup_rag_https.sh          # 검색 서버 쪽 같은 역할
+│   ├── smoke_image.sh              # 실제 이미지를 빌드해 띄우고 두 경로를 두드린다
 │   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
@@ -243,15 +253,31 @@
 │   ├── env.py
 │   └── versions/
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
-├── cron/                           # 배포 서버 OS cron 스케줄링(확정, cron/README.md 참고)
+├── dags/                           # Airflow DAG — **배선만 둔다**(로직은 scripts/orchestration/).
+│   │                               #   전부 멈춘 상태로 태어난다 → docs/airflow-operations.md
+│   ├── _config.py                  # 오케스트레이터 환경의 **환경변수 단일 진입점**(Settings를 쓸 수 없다)
+│   ├── _assets.py                  # DAG끼리 이어지는 자산 이름 — DAG를 정의하지 않는다(식별자 중복 방지)
+│   ├── collect_sources.py          # 소스마다 컨테이너 하나로 순차 수집 → 소스별 이력 → 판정
+│   ├── index_changes.py            # 수집 회차가 끝나면(자산) 바뀐 공고를 벡터로 — 원격 기계에서 돈다
+│   ├── refine_activities.py        # 정제(수동) — 공급자 키가 없어 첫 작업이 그 사실을 말하고 멈춘다
+│   ├── reindex_all.py              # 전수 색인(수동) — 워커 정지→실행→복구→판정 순서가 들어 있다
+│   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
+├── pipelines/                      # 사람이 손으로 고치는 **선언** — 코드가 아니다
+│   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
+│   └── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
+├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
 │   ├── README.md
 │   ├── collect_all.sh              # cron이 부르는 수집 루프 — 소스마다 메모리 상한 건 별도 컨테이너를 순차 실행
 │   └── crontab.example
 ├── tests/
 │   ├── conftest.py                 # 공용 fixture(mongomock, TestClient)
+│   ├── shell.py                    # 쓸 수 있는 bash를 찾고 경로를 그 bash의 모양으로 바꾼다
 │   ├── fixtures/                   # collector 파싱 회귀 테스트용 저장된 원본 HTML/JSON
 │   ├── unit/                       # 외부 의존성 없는 순수 로직 테스트
-│   └── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
+│   ├── api/                        # FastAPI 라우터 테스트(TestClient + mongomock)
+│   ├── deploy/                     # 배포 스크립트의 **논리**를 대역 gcloud로 돌려 본다(클라우드에 닿지 않는다)
+│   ├── dags/                       # DAG 파싱과 배선 — 오케스트레이터 환경에서만 돈다
+│   └── rehearsal/                  # 사람이 손으로 부르는 예행연습 — 자동 수집에 걸리지 않는 이름이다
 ├── sdk/                            # TypeScript FE SDK(openapi.json에서 코드젠) — docs/sdk.md
 │   └── tests/                      #   배포 판정만 고정한다(버전 증가 폭·해시 대상). node --test로 돈다
 ├── requirements.txt                # 실행 + 테스트 의존성(배포 이미지가 설치하는 것)
@@ -279,8 +305,11 @@
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
+| `scripts/orchestration/` | DAG가 부르는 실행 모듈 — 컨테이너 명령 만들기·원격 색인·실패 알림·변형 비교. **표준 라이브러리만 쓴다**: 오케스트레이터는 이 저장소와 환경을 공유할 수 없어(`requirements-airflow.txt`) 여기에 `src.*`나 저장 기술이 들어오면 DAG가 뜨지 않는다(`tests/unit/test_dag_thinness.py`가 막는다) | 저장소 코드·저장 기술 import, DAG 정의 자체(그건 `dags/`) |
+| `dags/` | **배선만** — 어떤 작업이 어떤 순서로 돌고 주기·재시도·동시 실행 수가 얼마인가. 값은 `_config.py`가, 자산 이름은 `_assets.py`가 소유한다. 쓰는 방법은 [`airflow-operations.md`](./airflow-operations.md), 근거는 [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | 실제 하는 일(그건 컨테이너 안에서 — `scripts/orchestration/`이 명령을 만든다), 판단 로직, 저장소 코드 import |
+| `pipelines/` | 사람이 손으로 고치는 선언 — 검색 조합과 평가 질문. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 API가 요청마다 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
-| `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)) | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
+| `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). **지금 수집을 깨우는 자리이고**, 전환이 끝나면 `dags/`가 그 일을 받는다 — 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 | `.claude/` | 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 — 이 저장소가 만드는 제품이 아니므로 이 문서 세트의 규칙(문서 헤더, 이력 로그, 자동 검사)이 적용되지 않는다([`ci-cd.md`](./ci-cd.md) "검사 범위") | 제품 코드·문서·설정(그건 위 폴더들) |
@@ -325,6 +354,11 @@ AI 검색의 타입·Port·정책·어댑터 구조는 [ai-search.md](./ai-searc
 검색 필드 정제 파일럿은 `scripts/preview_search_facts.py`가 조립하며,
 `src/core/types/search_facts.py`가 제안 계약을, `src/core/services/search_fact_validation.py`가
 인용·금액 범위 검증을 소유한다. [정제 문서](./data-refinement.md)를 따른다.
+
+일반 API에 이름과 HTTPS를 붙이는 일은 `scripts/gcp_enable_api_https.sh`(바깥쪽)와
+`scripts/setup_api_https.sh`(기계 안쪽)가 나눠 갖고, 설정 원본은 `deploy/api-https/`에 둔다.
+그렇게 둘로 나눈 이유: 포트를 여는 일은 클라우드 자격증명이 있는 바깥에서만 되고, 인증서를 받는
+일은 그 이름으로 들어오는 요청을 받을 수 있는 기계 안에서만 된다.
 
 RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호스트 설정 원본은
 `deploy/rag-https/`에 둔다. 실행·인증서 운영은 [배포 문서](./deployment-gcp.md#rag-고정-ip-https)를 따른다.

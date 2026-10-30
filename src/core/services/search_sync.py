@@ -15,7 +15,21 @@ async def sync_once(
 ) -> dict[str, int]:
     incoming = events.after(store.cursor(), 100)
     store.ingest(incoming)
-    summary = {"received": len(incoming), "done": 0, "failed": 0, "embedded": 0, "reused": 0}
+    # `deferred`가 필요한 이유: 한도에 걸려 미뤄진 작업은 실패도 완료도 아니라 다른 세 수치가
+    # 모두 0이 된다. 그러면 **"할 일이 없었다"와 "할 일이 있었지만 한도 때문에 못 했다"가 같은
+    # 모양**이 되고, 부르는 쪽은 큐가 비었다고 판단해 초록으로 끝낸다 — 큐는 그대로다.
+    summary = {
+        "received": len(incoming),
+        "done": 0,
+        "failed": 0,
+        "embedded": 0,
+        "reused": 0,
+        "deferred": 0,
+        # `abandoned`가 필요한 이유: 몇 번 실패한 작업은 더 집어 들지 않는데, 그 상태를
+        # **읽는 곳이 하나도 없었다.** 그래서 그 공고는 영구히 미색인으로 남고 회차는
+        # 초록으로 끝났다. 이번 회차에 포기된 수를 올려 부르는 쪽이 알 수 있게 한다.
+        "abandoned": 0,
+    }
     jobs = store.pending(limit)
     if not jobs:
         return summary
@@ -50,12 +64,16 @@ async def sync_once(
             summary["done"] += 1
         except AISearchLimitError:
             store.defer(job)
+            summary["deferred"] += 1
             break
         except Exception as exc:
             # 외부 응답 본문/공고/비밀값 대신 예외 종류만 남긴다.
             reason = type(exc).__name__
             if isinstance(exc, AIProviderError) and exc.status_code is not None:
                 reason += f":{exc.status_code}"
-            store.fail(job, reason, stage)
+            if store.fail(job, reason, stage):
+                # 포기한 작업은 다시 집어 들지 않는다 — 여기서 세지 않으면 그 공고는 영구히
+                # 미색인으로 남고 회차는 초록으로 끝난다.
+                summary["abandoned"] += 1
             summary["failed"] += 1
     return summary

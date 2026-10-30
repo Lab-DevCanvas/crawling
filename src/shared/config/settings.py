@@ -45,16 +45,30 @@ class Settings(BaseSettings):
     ai_search_enabled: bool = False
     ai_query_model: str = "gemini-2.5-flash"
     ai_generation_model: str = "gemini-2.5-flash"
-    embedding_model: str = "gemini-embedding-001"
-    embedding_dimension: int = Field(default=768, ge=1, le=3072)
+    # 임베딩 모델과 차원은 여기 두지 않는다 — **변형 선언이 소유한다**
+    # (`pipelines/variants.toml`의 `[variants.<이름>.index]`).
+    #
+    # 왜 옮겼는가: 저장된 벡터와 질의 벡터가 같은 모델에서 나와야 하고, 저장소가 세대마다
+    # `(모델, 차원)`을 적어 두고 어긋나면 검색을 거절한다. 그 검사가 비교하던 값이 여기
+    # 있었기 때문에, 비교 대상은 "환경이 말하는 모델"이었다 — 실제로 임베딩한 구현의 모델이
+    # 아니다. 임베딩 구현이 하나뿐일 때는 둘이 같았고, 구현을 둘로 늘리는 순간 갈린다.
     ai_search_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     ai_provider_timeout_seconds: float = Field(default=12.0, gt=0, le=60)
     ai_search_per_minute: int = Field(default=10, ge=1, le=1000)
     ai_search_per_day: int = Field(default=100, ge=1, le=100000)
     ai_search_concurrency: int = Field(default=2, ge=1, le=100)
+    # 지금 쓸 검색 변형의 이름. 비우면 `pipelines/variants.toml`의 기본값을 쓴다.
+    # 개발 환경만 다른 조합으로 띄우는 수단이다 — 선언 파일을 고치지 않고 환경에서 고른다.
+    search_variant: str = ""
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
     search_index_generation: str = "local-v1"
+
+    #: 실패를 보낼 웹훅 주소. 비면 알림이 꺼진다.
+    #:
+    #: 기본값을 비워 두는 이유: 주소를 넣지 않은 환경(로컬·CI)에서 알림을 시도하면 매번 실패가
+    #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
+    failure_webhook_url: str = ""
     ai_rerank_enabled: bool = False
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"
@@ -73,7 +87,7 @@ class Settings(BaseSettings):
     api_env: str = "local"  # local | dev | prod — 로그/에러 응답 상세도 조절에 사용
     # 배포된 서버의 베이스 URL — 외부 검증 스크립트(scripts/verify_deployment.py)가 이 주소로
     # /health를 호출한다. 기본값은 지금 배포돼 있는 서버 주소다(docs/deployment-gcp.md).
-    api_base_url: str = "http://34.59.75.165:8000"
+    api_base_url: str = "https://integrated-info.kro.kr"
 
     # MongoDB
     ai_index_events_enabled: bool = False
@@ -126,6 +140,41 @@ class Settings(BaseSettings):
     # 설정을 갈아도 기본값을 쓰는 경로가 남는다. 공개 주소라 비밀값은 아니다.
     google_oauth_jwks_url: str = "https://www.googleapis.com/oauth2/v3/certs"
     apple_oauth_jwks_url: str = "https://appleid.apple.com/auth/keys"
+
+    # --- 브라우저를 상대하는 로그인(코드 흐름)에만 쓰는 값들 ---
+    #
+    # 왜 필요해졌는가: 프런트가 아직 로그인을 다루지 않으므로, 사용자를 제공자로 보내고 돌아오는
+    # 것을 받는 일을 **이 서버가 한다**. ID 토큰만 받던 경로는 그대로 남는다 — 프런트가 나중에
+    # 그 길을 고르면 이 값들이 쓰이지 않는다.
+
+    # 코드를 토큰으로 바꿀 때 쓰는 **비밀값**. ID 토큰만 받을 때는 필요 없었다 —
+    # 교환을 하지 않았기 때문이다. 비면 코드 흐름만 꺼지고 ID 토큰 경로는 그대로 돈다.
+    google_oauth_client_secret: str = ""
+
+    # 제공자에게 등록한 **이 서버의 콜백 주소**. 제공자가 등록된 값과 한 글자라도 다르면 교환을
+    # 거절하므로, 코드가 조립하지 않고 설정이 그대로 갖는다 — 조립하면 배포 환경마다 달라지는
+    # 호스트·포트·프로토콜을 추측해야 하고, 틀리면 "등록되지 않은 주소"로만 실패한다.
+    google_oauth_redirect_uri: str = ""
+
+    # 제공자 인가 화면과 토큰 교환 주소. 공개 주소이며, 공개 키 주소와 같은 이유로 설정이 갖는다.
+    google_oauth_authorize_url: str = "https://accounts.google.com/o/oauth2/v2/auth"
+    google_oauth_token_url: str = "https://oauth2.googleapis.com/token"
+
+    # 로그인을 마친 사용자를 돌려보낼 **한 곳**.
+    #
+    # 요청이 주는 값을 쓰지 않는 이유: 돌아갈 주소를 요청에서 받으면 공격자가 그 값을 바꿔
+    # 사용자를 자기 화면으로 보낼 수 있다(열린 리다이렉트). 사용자가 보기에는 우리 주소에서
+    # 시작해 진짜 로그인을 거쳤으므로 **의심할 이유가 없고**, 그 화면이 "다시 로그인하세요"를
+    # 띄우면 믿는다. 허용 목록으로 막을 수도 있지만 목록이 느슨해지면 다시 구멍이 되므로,
+    # 한 곳으로 고정한다. 비면 코드 흐름이 꺼진다.
+    oauth_success_redirect: str = ""
+
+    # 토큰을 담는 쿠키를 다른 출처의 화면에도 보낼 것인가.
+    #
+    # 다른 출처에 보내려면 `SameSite=None`이 필요하고, 그것은 `Secure`를 **함께** 요구한다 —
+    # 즉 HTTPS가 아니면 브라우저가 그 쿠키를 아예 저장하지 않는다. 그래서 이 스위치를 켜는 것은
+    # "이 서버가 HTTPS로 서비스된다"는 선언이다. 로컬(평문)에서는 꺼 두어야 로그인이 된다.
+    oauth_cookie_cross_site: bool = False
 
     # 첫 운영자가 될 이메일 — **쉼표로 구분**한다. 이 주소가 처음 로그인할 때 운영자 역할을 받아
     # 저장되고, 그 뒤로는 저장소의 역할이 진실이다.

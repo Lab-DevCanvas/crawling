@@ -14,7 +14,9 @@ r"""
   표기와 달리 "끝이 같은 파일이 저장소에 있는가"로 판정한다(`_matches_tracked_tail()`).
   저장소에 없는 폴더 이름으로 시작하는 표기(`res/results_2026-01-01.json` 같은 로컬 산출물,
   `dist/...` 같은 빌드 결과)는 저장소의 내용이 아니므로 판정 대상이 아니다
-  (`tracked_dir_names()`).
+  (`tracked_dir_names()`). 그 **빌드 결과가 커밋된 폴더 아래**에 있을 때도 같다 — 같은 이유가
+  성립하는데 시작하는 이름이 커밋돼 있다는 것만으로 판정 대상이 되면, 빌드 결과를 가리키는
+  코드가 전부 위반이 된다(`_is_build_output()`). 판정 기준은 git이 그 경로를 무시하는가다.
 
 **검사 대상에서 빼는 것과 그 이유**:
 
@@ -122,18 +124,21 @@ PLACEHOLDER_MARKERS: tuple[str, ...] = ("<", ">", "{", "}", "*", "YYYY", "MM-DD"
 DEFAULT_ROOTS: tuple[str, ...] = (
     "src",
     "scripts",
+    "dags",
     "sdk",
     "tests",
     "docs",
     "cron",
     "deploy",
     "migrations",
+    "pipelines",
     "alembic.ini",
     ".github",
     "README.md",
     "AGENTS.md",
     "requirements.txt",
     "requirements-dev.txt",
+    "requirements-airflow.txt",
     ".pre-commit-config.yaml",
     "docker-compose.yml",
     "docker-compose.rag.yml",
@@ -203,6 +208,25 @@ SELF_EXEMPT: frozenset[str] = frozenset(
 )
 
 
+@cache
+def _ignored_by_git(repo_root: Path, cited: str) -> bool:
+    """git이 이 경로를 무시하는가 — 즉 저장소의 내용이 아닌가."""
+    completed = subprocess.run(
+        ["git", "check-ignore", "-q", cited],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    # 0은 무시 대상, 1은 아님, 그 밖은 판정 실패다. 판정 실패를 "무시 대상"으로 읽으면 검사가
+    # 조용히 꺼지므로 그때는 무시 대상이 아니라고 본다.
+    return completed.returncode == 0
+
+
+def _is_build_output(repo_root: Path, cited: str) -> bool:
+    """빌드가 만드는 자리인가. 그 자리는 clone 직후에 없는 것이 정상이다."""
+    return _ignored_by_git(repo_root, cited)
+
+
 def _is_placeholder(candidate: str) -> bool:
     """자리표시자(형식 예시)인지 — 실제 경로로 볼 수 없는 표기인지 판단한다."""
     if any(marker in candidate for marker in PLACEHOLDER_MARKERS):
@@ -268,8 +292,10 @@ def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[
         if kind == "link":
             if (path.parent / cited).exists():
                 continue
-        elif (repo_root / cited).exists() or any(
-            (repo_root / sub / cited).exists() for sub in SUBPROJECT_ROOTS
+        elif (
+            (repo_root / cited).exists()
+            or any((repo_root / sub / cited).exists() for sub in SUBPROJECT_ROOTS)
+            or _is_build_output(repo_root, cited)
         ):
             continue
         violations.append(

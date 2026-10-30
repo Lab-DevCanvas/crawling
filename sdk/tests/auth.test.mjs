@@ -20,6 +20,7 @@ import {
   hasStoredSession,
   installAuth,
   isSignedIn,
+  listActivities,
   logIn,
   restoreSession,
   signIn,
@@ -76,7 +77,14 @@ beforeEach(() => {
   configure({ baseUrl: BASE, maxRetries: 0, timeoutMs: 0 });
   globalThis.fetch = async (url, init) => {
     const path = new URL(url).pathname;
-    calls.push({ path, method: init.method, authorization: new Headers(init.headers).get("Authorization") });
+    calls.push({
+      path,
+      method: init.method,
+      authorization: new Headers(init.headers).get("Authorization"),
+      // 쿠키를 함께 보내라는 지시. 이것이 없으면 다른 출처에서 **서버가 심은 쿠키가
+      // 실리지 않고** 보호된 호출이 전부 401이 된다.
+      credentials: init.credentials,
+    });
     const route = routes[path];
     if (route === undefined) throw new Error(`테스트가 준비하지 않은 경로: ${path}`);
     const next = Array.isArray(route) ? route.shift() : route;
@@ -328,13 +336,44 @@ test("갱신이 한 번 실패해도 다음 시도가 다시 간다", async () =
 // ---------------------------------------------------------------------------
 // 되살리기와 로그아웃
 // ---------------------------------------------------------------------------
-test("되살릴 것이 없으면 요청하지 않고 거짓을 돌려준다", async () => {
+test("저장소가 비어 있어도 서버에 물어보고, 세션이 없으면 거짓을 돌려준다", async () => {
   // 로그인하지 않은 첫 방문은 정상 상태다 — 예외로 다루면 모든 앱이 try/catch로 감싼다.
+  //
+  // **묻지 않고 거짓을 돌려주지는 않는다.** 서버가 브라우저를 직접 상대한 경우 증명은
+  // `httpOnly` 쿠키에 있고 그 쿠키는 스크립트가 읽을 수 없다. 저장소만 보고 판단하면 멀쩡한
+  // 세션을 "없다"고 답하게 되고, FE는 그 위에 로그아웃 화면을 그린다.
   installAuth({ storage: fakeStorage(null) });
+  routes["/auth/refresh"] = () => json(401, { detail: "no" });
 
   assert.equal(hasStoredSession(), false);
   assert.equal(await restoreSession(), false);
-  assert.equal(calls.length, 0);
+  assert.equal(pathCount("/auth/refresh"), 1);
+});
+
+test("쿠키로 선 세션을 되살리고, 그 Refresh 토큰은 저장하지 않는다", async () => {
+  // 서버가 토큰을 `httpOnly` 쿠키로 심은 뒤 프런트로 돌려보낸 상태다. 요청에 쿠키를 싣는 일은
+  // client.ts가 하므로, 여기서 보는 것은 **그 응답을 어떻게 받아 두는가**다.
+  //
+  // 응답 몸통에 함께 온 Refresh 토큰을 저장소에 베끼면, 스크립트가 읽을 수 없게 하려고 쿠키로
+  // 옮긴 것을 스크립트가 읽을 수 있는 곳에 되돌려 놓는 셈이 된다.
+  const storage = fakeStorage(null);
+  installAuth({ storage });
+  routes["/auth/refresh"] = () => json(200, tokenPair("from-cookie"));
+
+  assert.equal(await restoreSession(), true);
+  assert.equal(isSignedIn(), true);
+  assert.equal(storage.value, null);
+});
+
+test("세션이 없을 때의 되살리기는 로그아웃됐다고 알리지 않는다", async () => {
+  // 한 번도 로그인하지 않은 방문자의 첫 화면에서 그 알림을 띄우면 거짓이 된다 — 그리고 보통
+  // 그 처리기는 로그인 화면으로 보내므로, 둘러보려던 사람이 로그인 화면에 갇힌다.
+  let signedOut = 0;
+  installAuth({ storage: fakeStorage(null), onSignedOut: () => (signedOut += 1) });
+  routes["/auth/refresh"] = () => json(401, { detail: "no" });
+
+  assert.equal(await restoreSession(), false);
+  assert.equal(signedOut, 0);
 });
 
 test("저장된 Refresh 토큰으로 로그인을 되살린다", async () => {
@@ -509,4 +548,40 @@ test("전체 로그아웃이 실패해도 로컬 토큰을 버린다", async () 
 
   assert.equal(isSignedIn(), false);
   assert.equal(storage.value, null);
+});
+
+
+// ---------------------------------------------------------------------------
+// 쿠키 전제 — 서버가 토큰을 httpOnly 쿠키로 심는다
+// ---------------------------------------------------------------------------
+test("모든 요청이 쿠키를 함께 보낸다", async () => {
+  // 서버는 토큰을 `httpOnly` 쿠키로 심는다. 그 쿠키는 **기본 설정으로는 다른 출처로 나가지
+  // 않으므로**, 이 지시가 빠지면 로그인은 성공하는데 그 뒤 모든 보호된 호출이 401이 된다.
+  // 그 증상은 "로그인이 안 된다"가 아니라 "로그인했는데 아무것도 안 된다"로 나타난다.
+  routes["/activities"] = () => json(200, { items: [], total: 0 });
+
+  await listActivities();
+
+  assert.equal(calls.at(-1).credentials, "include");
+});
+
+test("로그인 요청도 쿠키를 함께 보낸다", async () => {
+  // 로그인 응답이 쿠키를 심으려면 그 요청이 자격증명을 실어야 한다 — 빠지면 브라우저가 응답의
+  // `Set-Cookie`를 **버린다.**
+  routes["/auth/google/login"] = () => json(200, tokenPair("one"));
+
+  await logIn("google", { credential: "c", client_label: null });
+
+  assert.equal(calls.at(-1).credentials, "include");
+});
+
+test("쿠키만으로 인증될 때는 헤더를 붙이지 않는다", async () => {
+  // SDK는 `httpOnly` 쿠키를 읽을 수 없다. 읽은 척하고 빈 헤더를 붙이면 서버가 **모양이 틀린
+  // 증명**으로 보고 401을 준다 — 쿠키로 통과했어야 하는 요청이 막힌다.
+  installAuth();
+  routes["/activities"] = () => json(200, { items: [], total: 0 });
+
+  await listActivities();
+
+  assert.equal(calls.at(-1).authorization, null);
 });

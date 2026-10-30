@@ -1,0 +1,236 @@
+"""
+DAG가 실제로 올라가는지 확인한다 — 파싱 실패는 **배포 뒤에야** 드러나는 종류다.
+
+## 왜 이 파일만 따로 건너뛰는가
+
+오케스트레이터는 이 저장소와 환경을 공유할 수 없다(`requirements-airflow.txt` 참고). 그래서
+평소 테스트 환경에는 오케스트레이터가 없고, 여기 있는 확인은 **그것이 설치된 환경에서만** 돈다.
+
+단언을 느슨하게 하지 않고 **돌릴 수 없는 환경에서만** 건너뛴다. 전용 환경을 만들어 돌리는 것이
+CI의 별도 작업이고, 그 작업이 이 관문을 지킨다 — 건너뛰기만 남으면 "파싱 테스트가 있다"는 말이
+사실이 아니게 된다.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+airflow_sdk = pytest.importorskip(
+    "airflow.sdk",
+    reason="오케스트레이터가 이 환경에 없다 — requirements-airflow.txt로 만든 환경에서 돈다",
+)
+
+DAGS_DIR = Path(__file__).resolve().parents[2] / "dags"
+
+
+@pytest.fixture(scope="module")
+def dagbag():
+    """DAG 디렉터리를 오케스트레이터가 읽는 방식 그대로 읽는다."""
+    # 경로와 인자를 실제 설치본에 맞춰 확인했다. 예전 자리(`airflow.models.dagbag`)는 경고와
+    # 함께 아직 동작하지만 사라질 예정이고, `include_examples`는 이미 받지 않는다 — 추측으로
+    # 쓴 인자가 그 자리에서 터졌다.
+    from airflow.dag_processing.dagbag import DagBag
+
+    return DagBag(dag_folder=str(DAGS_DIR))
+
+
+def test_every_dag_file_parses(dagbag):
+    """불러오기 오류가 하나라도 있으면 그 DAG는 화면에 올라오지 않는다."""
+    assert dagbag.import_errors == {}, f"불러오지 못한 DAG가 있다: {dagbag.import_errors}"
+
+
+def test_the_collection_dag_is_registered(dagbag):
+    assert "collect_sources" in dagbag.dags
+
+
+def test_the_collection_dag_runs_on_utc(dagbag):
+    """기계의 시간대가 UTC이고 지금 cron 시각도 UTC 기준이다. 여기서 다른 시간대를 쓰면 수집
+    시각이 아홉 시간 옮겨지면서 **아무것도 실패하지 않는다** — 가장 늦게 발견되는 종류다."""
+    dag = dagbag.dags["collect_sources"]
+
+    assert str(dag.timezone) == "UTC"
+
+
+def test_the_collection_dag_keeps_the_existing_schedule(dagbag):
+    """바꾸면 이 작업의 결과와 수집량 변화가 섞여 무엇이 원인인지 가릴 수 없다."""
+    from dags.collect_sources import SCHEDULE_UTC
+
+    assert str(dagbag.dags["collect_sources"].schedule) == SCHEDULE_UTC
+
+
+def test_only_one_collection_run_is_active_at_a_time(dagbag):
+    """두 회차가 겹치면 같은 소스를 동시에 수집해 대상 사이트에 요청이 두 배로 가고, 메모리
+    배분도 깨진다 — 같은 기계에 사용자 API가 함께 있다."""
+    assert dagbag.dags["collect_sources"].max_active_runs == 1
+
+
+def test_the_collection_dag_does_not_backfill(dagbag):
+    """지난 구간을 메우려 들면 처음 켜는 순간 수집이 몰아서 돈다."""
+    assert dagbag.dags["collect_sources"].catchup is False
+
+
+def test_the_summary_task_runs_even_when_a_source_fails(dagbag):
+    """기본 규칙이면 앞 작업 하나가 실패하는 순간 요약이 건너뛰어지고, **실패한 수집이 이력에
+    아예 나타나지 않는다.**"""
+    from airflow.sdk import TriggerRule
+
+    task = dagbag.dags["collect_sources"].get_task("record")
+
+    # 열거형과 직접 비교한다 — 글자로 비교하면 `str()`이 내는 모양에 묶여, 그 모양이 바뀌면
+    # 동작이 멀쩡한데도 빨간불이 된다(실제로 그렇게 한 번 틀렸다).
+    assert task.trigger_rule == TriggerRule.ALL_DONE
+
+
+def test_a_source_collection_is_not_retried(dagbag):
+    """메모리 상한에 걸려 죽은 수집은 다시 돌려도 같은 자리에서 죽고, 그 사이 다른 소스의 몫까지
+    쓴다. 다시 돌릴 판단은 사람이 화면에서 한다."""
+    assert dagbag.dags["collect_sources"].get_task("collect").retries == 0
+
+
+# ---------------------------------------------------------------------------
+# 색인 DAG — 수집 회차에 매달려 돈다
+# ---------------------------------------------------------------------------
+def test_the_index_dag_is_registered(dagbag):
+    assert "index_changes" in dagbag.dags
+
+
+def test_the_index_dag_is_woken_by_the_collection_asset(dagbag):
+    """자산 이름이 두 쪽에서 어긋나면 **색인이 영원히 깨어나지 않는다.** 그 상태는 아무것도
+    실패시키지 않고 "한 번도 돌지 않음"으로 조용히 남으므로, 올라간 뒤의 모양으로 확인한다."""
+    from dags._assets import COLLECTION_ROUND
+
+    # 자산 예약의 `schedule`은 **자산의 목록**이다 — 실제 설치본에서 확인했다. 추측으로
+    # 다른 모양을 가정했다가 그 자리에서 틀렸다.
+    schedule = dagbag.dags["index_changes"].schedule
+
+    assert COLLECTION_ROUND.name in {asset.name for asset in schedule}
+
+
+def test_the_collection_dag_declares_that_asset_as_an_outlet(dagbag):
+    """같은 확인을 **생산하는 쪽에서도** 한다 — 한쪽만 맞아도 연결은 끊긴다."""
+    from dags._assets import COLLECTION_ROUND
+
+    task = dagbag.dags["collect_sources"].get_task("record")
+    names = {asset.name for asset in task.outlets}
+
+    assert COLLECTION_ROUND.name in names
+
+
+def test_the_index_task_is_not_retried_by_the_orchestrator(dagbag):
+    """재시도와 포기 판단은 작업 상태를 들고 있는 저장소가 소유한다. 여기서 또 세면 같은 실패가
+    두 번 세어져 설계보다 빨리 포기 상태에 닿는다."""
+    assert dagbag.dags["index_changes"].get_task("index").retries == 0
+
+
+def test_only_one_index_run_is_active_at_a_time(dagbag):
+    """두 회차가 같은 큐를 보면 뒤쪽은 저장소 잠금에 거절당해 실패로 끝난다."""
+    assert dagbag.dags["index_changes"].max_active_runs == 1
+
+
+def test_the_index_task_has_a_timeout(dagbag):
+    """응답 없는 회차가 "도는 중"으로 남으면 회차 중복 금지 때문에 이후 모든 색인이 멈춘다."""
+    assert dagbag.dags["index_changes"].get_task("index").execution_timeout is not None
+
+
+# ---------------------------------------------------------------------------
+# 정제 DAG — 꺼진 채로 올라간다
+# ---------------------------------------------------------------------------
+def test_the_refinement_dag_is_registered(dagbag):
+    """만들어 두는 이유는 "정제를 돌릴 수단이 없다"가 화면에 보이게 하는 것이다 — 올라오지
+    않으면 그 목적이 사라진다."""
+    assert "refine_activities" in dagbag.dags
+
+
+def test_the_refinement_dag_has_no_schedule(dagbag):
+    """호출이 비용이고 되돌릴 수 없다. 예정 실행을 두면 사람의 결정 없이 비용이 발생한다."""
+    assert dagbag.dags["refine_activities"].schedule is None
+
+
+def test_the_refinement_dag_checks_readiness_before_running(dagbag):
+    """공급자 키가 없으면 **먼저 멈춘다.** 호출까지 가서 인증 오류로 죽는 것보다, 무엇이
+    없는지 말하고 끝나는 쪽이 고치는 사람에게 쓸모 있다."""
+    dag = dagbag.dags["refine_activities"]
+
+    assert set(dag.task_dict) == {"check_ready", "refine"}
+    assert dag.get_task("refine").upstream_task_ids == {"check_ready"}
+
+
+def test_the_refinement_tasks_are_not_retried(dagbag):
+    """호출은 이미 쓴 비용이라 다시 돌리면 그만큼 또 든다."""
+    for task_id in ("check_ready", "refine"):
+        assert dagbag.dags["refine_activities"].get_task(task_id).retries == 0
+
+
+# ---------------------------------------------------------------------------
+# 전수 색인 DAG — 순서를 틀릴 수 없게
+# ---------------------------------------------------------------------------
+def test_the_reindex_dag_is_registered(dagbag):
+    assert "reindex_all" in dagbag.dags
+
+
+def test_the_reindex_dag_has_no_schedule(dagbag):
+    """모든 공고를 다시 임베딩하는 비용이고 되돌릴 수 없다 — 사람이 결정해야 한다."""
+    assert dagbag.dags["reindex_all"].schedule is None
+
+
+def test_the_reindex_dag_stops_before_it_runs(dagbag):
+    """멈추지 않고 돌리면 둘이 같은 세대를 쓰고, 전수 색인이 **거절당한 채로 "했다"고 믿는
+    상태**가 된다."""
+    dag = dagbag.dags["reindex_all"]
+
+    assert dag.get_task("reindex").upstream_task_ids == {"stop_worker"}
+
+
+def test_the_reindex_dag_restarts_the_worker_even_when_it_fails(dagbag):
+    """다시 켜는 것을 잊으면 **색인이 조용히 멈춘다** — 손으로 할 때 가장 잊기 쉬운 자리다."""
+    from airflow.sdk import TriggerRule
+
+    task = dagbag.dags["reindex_all"].get_task("start_worker")
+
+    assert task.trigger_rule == TriggerRule.ALL_DONE
+    assert task.upstream_task_ids == {"reindex"}
+
+
+def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
+    """여섯 시간짜리 작업을 **직접 돌리지 않는다.**
+
+    직접 돌리면 그 작업이 워커 자리를 끝까지 붙들고, 오케스트레이터가 중간에 죽으면 원격 작업이
+    아무도 보지 않는 채로 계속 돈다. 전용 연산자는 분리해 띄우고 감시를 넘긴다.
+
+    판정 작업이 없는 이유도 그것이다 — 직접 돌릴 때는 실패를 결과로 감싸야 했고(그래야 워커를
+    되살릴 수 있었다) 그래서 판정이 따로 필요했다. 연산자는 실패를 그 자리에서 드러낸다.
+    """
+    task = dagbag.dags["reindex_all"].get_task("reindex")
+
+    assert type(task).__name__ == "SSHRemoteJobOperator"
+    # 회차의 마지막은 **워커 복구**다. 그 뒤에 아무것도 오지 않아야 한다 — 뒤에 판정을 두면
+    # 실패 시 거기서 회차가 끝나고 워커가 꺼진 채로 남는 모양으로 되돌아간다.
+    assert task.downstream_task_ids == {"start_worker"}
+    assert dagbag.dags["reindex_all"].get_task("start_worker").downstream_task_ids == set()
+
+
+# ---------------------------------------------------------------------------
+# 평가 DAG — 이 작업의 목적이 여기서 실현된다
+# ---------------------------------------------------------------------------
+def test_the_evaluation_dag_is_registered(dagbag):
+    assert "evaluate_variants" in dagbag.dags
+
+
+def test_the_evaluation_dag_has_no_schedule(dagbag):
+    """질문마다 공급자 호출이 비용이다 — 예정 실행을 두면 **아무도 읽지 않는 비교표를
+    만들면서 돈이 든다.**"""
+    assert dagbag.dags["evaluate_variants"].schedule is None
+
+
+def test_the_evaluation_tasks_are_not_retried(dagbag):
+    for task_id in ("compare", "verify"):
+        assert dagbag.dags["evaluate_variants"].get_task(task_id).retries == 0
+
+
+def test_every_dag_is_born_paused(dagbag):
+    """전환 중에는 **전부 멈춘 상태로 태어나야 한다.** 하나라도 켜진 채 배포되면 지금 돌고
+    있는 것과 겹친다."""
+    for dag_id, dag in dagbag.dags.items():
+        assert dag.is_paused_upon_creation is True, dag_id

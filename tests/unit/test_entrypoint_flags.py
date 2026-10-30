@@ -1,0 +1,132 @@
+"""
+오케스트레이션이 넘기는 인자가 **진입점이 실제로 받는 인자인지** 대조한다.
+
+## 왜 이 확인이 필요한가
+
+전수 색인 명령이 `--max-new-per-day`를 넘겼는데 그 진입점의 파서에는 그 인자가 없었다. 넘기면
+`argparse`가 종료 코드 2로 끝나므로 **전수 색인 DAG의 모든 회차가 실패**한다. 그런데 모든 관문이
+초록이었다 — 명령을 만드는 테스트가 **그 명령을 만든 같은 상수**와 비교했기 때문이다. 상수를 아무
+값으로 바꿔도 통과하는 모양이고, 진입점이 그 인자를 받는지는 아무도 보지 않았다.
+
+증분 쪽 진입점은 그 인자를 받는다. 즉 상수 하나를 두 진입점에 재사용했는데 한쪽만 받는다는 사실이
+어디에도 묶이지 않았다.
+
+## 어떻게 보는가
+
+진입점의 `add_argument` 호출을 **구문으로** 읽어 받는 인자 이름을 모으고, 오케스트레이션이 만드는
+명령에서 `--`로 시작하는 토큰을 뽑아 그 집합에 속하는지 본다. 진입점을 실행하지 않으므로 공급자
+키도 저장소도 필요 없고, 그래서 **항상 돈다.**
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+
+from scripts.orchestration.indexing import (
+    ComposeTarget,
+    build_index_shell,
+    build_reindex_shell,
+)
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+
+TARGET = ComposeTarget(
+    directory="/srv/pilot",
+    compose_file="compose.yml",
+    project_name="pilot",
+    env_files=(".env.one",),
+    service="worker",
+    profile="sync",
+)
+
+
+def accepted_flags(relative: str) -> set[str]:
+    """그 진입점이 받는 인자 이름.
+
+    실행하지 않고 구문으로 읽는다 — 진입점을 돌리면 설정과 저장소가 필요해져 이 확인이
+    "돌릴 수 있는 환경에서만" 도는 것이 되고, 그러면 평소에 아무것도 막지 않는다.
+    """
+    path = CRAWLING_ROOT / relative
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    flags: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        if node.func.attr != "add_argument":
+            continue
+        for argument in node.args:
+            if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+                if argument.value.startswith("-"):
+                    flags.add(argument.value)
+    return flags
+
+
+def passed_flags(shell: str) -> set[str]:
+    """그 명령이 넘기는 인자 이름."""
+    return {token for token in shell.split() if token.startswith("--")}
+
+
+#: 컨테이너를 띄우는 쪽의 인자 — 진입점이 아니라 컨테이너 런타임이 받는다.
+RUNTIME_FLAGS = frozenset({"--rm", "--no-deps", "--env-file", "-f", "-p", "--profile"})
+
+
+@pytest.mark.parametrize(
+    ("shell", "entrypoint"),
+    [
+        (
+            build_index_shell(TARGET, max_new_per_day=500),
+            "scripts/run_search_sync.py",
+        ),
+        (
+            build_reindex_shell(TARGET, max_new_chunks=10000, batch_limit=100),
+            "scripts/index_ai_search.py",
+        ),
+    ],
+    ids=["증분", "전수"],
+)
+def test_every_flag_the_wiring_passes_is_accepted_by_its_entrypoint(shell, entrypoint):
+    """받지 않는 인자를 넘기면 **그 DAG의 모든 회차가 인자 오류로 끝난다.**
+
+    실제로 그 상태였다. 전수 색인에 증분의 예산 인자를 넘겼고, 명령 문자열만 고정한 테스트는
+    그것을 보지 못했다.
+    """
+    accepted = accepted_flags(entrypoint)
+    assert accepted, f"{entrypoint}에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
+
+    unknown = passed_flags(shell) - accepted - RUNTIME_FLAGS
+
+    assert not unknown, (
+        f"{entrypoint}가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
+        f"받는 것: {', '.join(sorted(accepted))}"
+    )
+
+
+def test_the_two_entrypoints_bound_their_cost_with_different_flags():
+    """두 경로의 상한은 **다른 축**이다 — 증분은 하루 요청 수, 전수는 이 회차의 새 청크 수.
+
+    같은 인자 이름을 두 진입점에 재사용하면 한쪽이 그것을 받지 않는다는 사실이 묶이지 않는다.
+    """
+    incremental = accepted_flags("scripts/run_search_sync.py")
+    full = accepted_flags("scripts/index_ai_search.py")
+
+    assert "--max-new-per-day" in incremental
+    assert "--max-new-per-day" not in full
+    assert "--max-new-chunks" in full
+
+
+def test_the_flag_names_are_pinned_as_literals():
+    """상수를 그 상수와 비교하면 값을 바꿔도 통과한다 — 실제로 그렇게 통과했다."""
+    from scripts.orchestration.indexing import (
+        BATCH_FLAG,
+        BUDGET_FLAG,
+        REINDEX_BUDGET_FLAG,
+        REINDEX_ENTRYPOINT,
+    )
+
+    assert BATCH_FLAG == "--limit"
+    assert BUDGET_FLAG == "--max-new-per-day"
+    assert REINDEX_BUDGET_FLAG == "--max-new-chunks"
+    assert REINDEX_ENTRYPOINT == ("python", "scripts/index_ai_search.py", "--all")

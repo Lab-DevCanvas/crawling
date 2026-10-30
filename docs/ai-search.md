@@ -1,4 +1,4 @@
-> 버전: 1.27 · 최종 갱신: 2026-10-22
+> 버전: 1.30 · 최종 갱신: 2026-10-24
 > 역할/범위: AI 추천·공고 비교·지원 계획 API의 현재 구현, 로컬 실행, 설정과 검증 방법을 소유한다. 목표 설계는 [rag-design-plan.md](./rag-design-plan.md), 미완료 사항은 [limitations.md](./limitations.md)가 소유한다.
 
 # AI 검색 파일럿
@@ -142,7 +142,7 @@ export AI_VECTOR_ENABLED=true
 | `GOOGLE_AI_STUDIO_API_KEY` | Gemini 질문 해석·생성·임베딩. 현재 로컬 경로는 AI Studio REST |
 | `AI_SEARCH_ENABLED` | 기본 false, 명시적으로 켜야 호출 가능 |
 | `AI_QUERY_MODEL`, `AI_GENERATION_MODEL` | 기본 `gemini-2.5-flash`, 2.5 Flash는 thinking budget 0 |
-| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` | 기본 `gemini-embedding-001`, 768; 벡터 정규화 수행 |
+| 임베딩 모델·차원 | **설정이 아니라 `pipelines/variants.toml`의 `[variants.<이름>.index]`가 소유한다**(`model`, `dimension`). 벡터 정규화 수행 |
 | `AI_SEARCH_TIMEOUT_SECONDS`, `AI_PROVIDER_TIMEOUT_SECONDS` | 전체 30초·공급자 12초, 전체 한도 내 생성 별도 제한 |
 | `AI_SEARCH_PER_MINUTE`, `AI_SEARCH_PER_DAY`, `AI_SEARCH_CONCURRENCY` | 10·100·2, 단일 프로세스 로컬 한도 |
 | `AI_VECTOR_ENABLED`, `AI_POSTGRES_DSN` | 선택적 벡터 검색 활성화와 접속 문자열 |
@@ -166,7 +166,7 @@ Google Ranking API는 AI Studio 키와 별개다. GCP 프로젝트, 결제 연�
 배치는 기본 6초 간격으로 호출하고, HTTP 429/502/503/504는 최대 3회(30초, 60초, 60초 간격)
 재시도한다. 그 이후에는 실패로 종료하며 체크포인트를 보존한다. 영구 오류는 재시도하지 않는다.
 `--interval-seconds`(0~60), `--max-retries`(0~5)로 조절한다. 체크포인트 자동 청소·동시 배치 조정과
-전수 배치 간 동시 실행 조정은 아직 없다. 변경 공고의 증분 동기화는 아래 워커가 담당한다. 같은 검색 세대에 대한 배치는 한 번에 하나만 실행한다.
+같은 검색 세대에 대한 배치는 한 번에 하나만 실행한다 — **전수 배치와 증분 워커가 같은 PostgreSQL advisory lock을 잡아 뒤에 온 쪽을 거절한다.** 잠금 이름은 저장소가 소유한다(`SearchIndexRepository.LOCK_PREFIX` + 세대). 거절이 조용한 덮어쓰기보다 낫다: 겹치면 전수가 세대 행을 지우고 다시 넣는 사이 증분이 써 넣은 공고가 사라지고, 그 공고의 작업은 이미 완료로 마감돼 다시 색인되지 않는다. 변경 공고의 증분 동기화는 아래 워커가 담당한다.
 
 GCP 테스트 환경 구성과 접속 방식은 [배포 가이드](./deployment-gcp.md)의 RAG 파일럿 절을 따른다.
 
@@ -242,7 +242,7 @@ python scripts/run_search_sync.py --poll-seconds 10 --max-new-per-day 500
 ```
 
 상시 워커는 변경 큐를 10초마다 확인한다. 정해진 시각의 전체 재색인이 아니며 새 작업이 없으면
-원문 조회·임베딩을 하지 않는다. 같은 세대의 워커 하나만 PostgreSQL advisory lock으로 실행한다.
+원문 조회·임베딩을 하지 않는다. 같은 세대에 대해 **워커와 전수 배치를 합쳐 하나만** PostgreSQL advisory lock으로 실행한다.
 기존 세대를 먼저 전체 색인한 다음 워커를 시작해야 하며 수동 전체 색인 시 워커를 중지한다.
 
 공고별 필요한 청크 ID만 기존 색인·체크포인트에서 조회한다. 전체 벡터를 매 회차 읽지 않으며,
@@ -263,7 +263,7 @@ python scripts/run_search_sync.py --poll-seconds 10 --max-new-per-day 500
 원장 재확인·최종 저장을 구분한다. 이후 성공하거나 새 변경이 와도 이력은 지우지 않는다.
 오류 본문·접속정보·원문은 저장하지 않는다. DB 자체가 쓰기 불능이면 이력 저장도 보장할 수 없다.
 일일 한도는 신규 임베딩 요청 수(실패 요청 포함)의 상한이며 정확한 금액 상한은 아니다.
-한도 도달 작업은 실패 횟수를 늘리지 않고 1시간 뒤로 미룬다. 공급자 응답 직후 저장이 실패한 경우
+한도 도달 작업은 실패 횟수를 늘리지 않고 1시간 뒤로 미룬다. 미뤄진 건수는 회차 요약의 `deferred`로 보고한다 — 그것이 없던 때에는 예산이 바닥나면 다른 수치가 모두 0이 되어 "할 일이 없었다"와 구별되지 않았고, 큐가 그대로인데 회차가 완료로 끝났다. 공급자 응답 직후 저장이 실패한 경우
 재요청 과금 가능성이 있으므로 비용의 exactly-once 처리를 보장하지 않는다.
 
 ### 명확한 후속 대상 처리

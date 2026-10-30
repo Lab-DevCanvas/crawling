@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.variant_cli import index_settings_or_exit  # noqa: E402
 from src.core.services.search_indexing import index_candidates, prepare_chunks  # noqa: E402
 from src.core.types.ai_search import SearchIntent  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
@@ -35,57 +36,76 @@ async def run(
     max_new_chunks: int = 10000,
 ) -> None:
     s = get_settings()
+    index = index_settings_or_exit(s.search_variant)
     repository = SearchIndexRepository(
-        s.ai_postgres_dsn, s.search_index_generation, s.embedding_model, s.embedding_dimension
+        s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
     )
     repository.initialize()
-    google = GoogleAI(
-        s.google_ai_studio_api_key,
-        s.ai_query_model,
-        s.ai_generation_model,
-        s.embedding_model,
-        s.embedding_dimension,
-        s.ai_provider_timeout_seconds,
-        base_url=s.google_generative_base_url,
-    )
-    db = get_db()
-    reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
-    candidates = (
-        await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)
-    )
-    chunks = prepare_chunks(candidates)
-    cached = repository.cached_embeddings()
-    new = {key: value for key, value in chunks.items() if key not in cached}
-    print(
-        json.dumps(
-            {
-                "documents": len(candidates),
-                "chunks": len(chunks),
-                "new_chunks": len(new),
-                "reused_chunks": len(chunks) - len(new),
-                "new_utf8_bytes": sum(len(text.encode()) for _, text in new.values()),
-                "generation": s.search_index_generation,
-            },
-            ensure_ascii=False,
-        ),
-        flush=True,
-    )
-    if dry_run:
-        return
-    if len(new) > max_new_chunks:
-        raise ValueError(
-            "신규 청크가 max-new-chunks 상한을 초과했습니다. dry-run 결과를 확인하세요."
+    # **같은 세대를 두 프로세스가 동시에 쓰지 못하게 한다.** 전에는 증분 워커만 이 잠금을
+    # 잡았고 전수 배치는 잡지 않았다 — 운영 문서가 "사람이 워커를 멈추고 돌린다"로 그 빈 곳을
+    # 메우고 있었다. 사람이 기억해야 하는 울타리는 울타리가 아니다.
+    #
+    # 거절이 조용한 덮어쓰기보다 낫다: 덮어쓰면 그 사이 색인된 공고가 사라지고 그 작업은 이미
+    # 완료로 마감돼 다시 색인되지 않는다.
+    with repository.generation_lock() as locked:
+        if not locked:
+            raise SystemExit(
+                "같은 세대를 이미 다른 프로세스가 쓰고 있다 — 증분 색인 워커나 다른 전수 "
+                "배치를 먼저 멈출 것"
+            )
+        google = GoogleAI(
+            s.google_ai_studio_api_key,
+            s.ai_query_model,
+            s.ai_generation_model,
+            index.model,
+            index.dimension,
+            s.ai_provider_timeout_seconds,
+            base_url=s.google_generative_base_url,
         )
-    print(f"대상 공고 {len(candidates)}건. 완료 벡터를 저장하며 재실행 시 이어갑니다.", flush=True)
-    summary = await index_candidates(
-        candidates, google, repository, interval_seconds=interval_seconds, max_retries=max_retries
-    )
-    print(f"색인 완료: generation={s.search_index_generation}, {summary}")
+        db = get_db()
+        reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
+        candidates = (
+            await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)
+        )
+        chunks = prepare_chunks(candidates)
+        cached = repository.cached_embeddings()
+        new = {key: value for key, value in chunks.items() if key not in cached}
+        print(
+            json.dumps(
+                {
+                    "documents": len(candidates),
+                    "chunks": len(chunks),
+                    "new_chunks": len(new),
+                    "reused_chunks": len(chunks) - len(new),
+                    "new_utf8_bytes": sum(len(text.encode()) for _, text in new.values()),
+                    "generation": s.search_index_generation,
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
+        if dry_run:
+            return
+        if len(new) > max_new_chunks:
+            raise ValueError(
+                "신규 청크가 max-new-chunks 상한을 초과했습니다. dry-run 결과를 확인하세요."
+            )
+        print(
+            f"대상 공고 {len(candidates)}건. 완료 벡터를 저장하며 재실행 시 이어갑니다.", flush=True
+        )
+        summary = await index_candidates(
+            candidates,
+            google,
+            repository,
+            interval_seconds=interval_seconds,
+            max_retries=max_retries,
+        )
+        print(f"색인 완료: generation={s.search_index_generation}, {summary}")
 
+        from scripts.console import force_utf8_output  # noqa: E402
 
-from scripts.console import force_utf8_output  # noqa: E402
+        force_utf8_output()
 
-force_utf8_output()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

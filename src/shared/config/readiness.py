@@ -18,12 +18,25 @@
 여기서 선언하는 것은 **키 이름과 그 키가 무엇을 켜는가**이고, 값은 갖지 않는다. 선언된 키가
 저장소에 실제로 있는지는 `scripts/checks/infisical_parity.py`가 본다 — 그쪽이 값의 정합을,
 이쪽이 의미의 정합을 맡는다.
+
+## "비어 있지 않다"로는 모자란다
+
+값이 **있는데 쓸 수 없는** 경우가 있다. 자리표시자(`test`)를 넣어 두면 비어 있지 않으므로 이
+보고가 "준비됨"이라고 말하는데, 실제로는 제공자가 그 식별자를 모르므로 로그인이 전부 거절된다 —
+그리고 거절이 503이 아니라 401로 오기 때문에 **값이 문제라는 신호가 어디에도 없다.** 실제로
+그 상태로 운영 환경이 돌고 있었다.
+
+그래서 **모양**까지 본다. 짐작으로 내용을 판정하지 않는다 — 판정하는 것은 그 값이 쓰일 자리가
+문법적으로 요구하는 것뿐이다(절대 주소인가, 목록인가, 제공자가 정한 접미사를 가졌는가). 그
+요구를 어기는 값은 어떤 뜻이었든 **그 자리에서 동작할 수 없다.**
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from enum import StrEnum
+from urllib.parse import urlparse
 
 from src.shared.config.settings import Settings
 
@@ -33,8 +46,57 @@ class FeatureState(StrEnum):
 
     READY = "READY"  # 필요한 값이 다 있다
     OFF_BY_SWITCH = "OFF_BY_SWITCH"  # 값은 있으나 스위치가 꺼져 있다(의도된 꺼짐)
-    MISSING_VALUES = "MISSING_VALUES"  # 스위치는 켜려 하는데 값이 비어 있다
+    MISSING_VALUES = "MISSING_VALUES"  # 스위치는 켜려 하는데 값이 비어 있거나 쓸 수 없다
     BLOCKED_BY_FEATURE = "BLOCKED_BY_FEATURE"  # 자기 설정은 다 됐지만 상위 기능이 꺼져 있다
+
+
+def _is_absolute_https(value: str) -> bool:
+    """`https://호스트/...` 모양인가. 제공자가 콜백 주소에 요구하는 최소 조건이다."""
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and bool(parsed.netloc) and "." in parsed.netloc
+
+
+def _is_origin_list(value: str) -> bool:
+    """출처 목록인가 — JSON 배열이고 각 항목이 출처거나 `*`다.
+
+    `*`를 허용하는 이유: 그것은 "전부 허용"이라는 **뜻이 있는 값**이고, 지금의 기본값이다.
+    """
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(parsed, list) or not parsed:
+        return False
+    return all(
+        item == "*" or (isinstance(item, str) and urlparse(item).scheme in {"http", "https"})
+        for item in parsed
+    )
+
+
+def _is_google_client_id(value: str) -> bool:
+    """Google이 발급하는 식별자의 모양인가.
+
+    그 제공자가 정한 접미사를 본다 — 어떤 값이 유효한지는 제공자가 정하고, 그 접미사가 없는
+    문자열은 **어떤 뜻이었든 그 자리에서 동작할 수 없다.**
+    """
+    return value.endswith(".apps.googleusercontent.com") and len(value) > len(
+        ".apps.googleusercontent.com"
+    )
+
+
+#: 모양 이름 → 판정 함수. 선언에서 이름으로 가리킨다.
+SHAPE_CHECKS = {
+    "absolute_https": _is_absolute_https,
+    "origin_list": _is_origin_list,
+    "google_client_id": _is_google_client_id,
+}
+
+#: 사람에게 보여 줄 모양 설명.
+SHAPE_REASONS = {
+    "absolute_https": "`https://호스트/경로` 모양이어야 한다",
+    "origin_list": '출처를 담은 JSON 배열이어야 한다(예: ["https://example.com"])',
+    "google_client_id": "`.apps.googleusercontent.com`으로 끝나는 제공자 발급 식별자여야 한다",
+}
 
 
 @dataclass(frozen=True)
@@ -52,6 +114,11 @@ class Feature:
     switch: str | None = None
     #: 값이 없을 때 실제로 무엇이 일어나는가. 사람이 판단할 수 있게 적는다.
     when_absent: str = ""
+    #: 값이 **쓸 수 있는 모양인지**까지 보는 필드 → 모양 이름.
+    #:
+    #: 비어 있지 않은 자리표시자를 준비됨으로 세지 않기 위한 것이다(머리말 참고). 여기 적지 않은
+    #: 필드는 비어 있지 않은 것만 본다 — 모양을 말할 수 없는 값(비밀값 등)이 그렇다.
+    shapes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     #: 이 기능이 돌기 위해 **먼저 켜져 있어야 하는** 기능의 이름.
     #:
     #: 없으면 "자기 설정이 다 됐으니 켜짐"이라고 보고하는데, 상위 기능이 거부하면 실제로는 한
@@ -116,6 +183,14 @@ FEATURES: tuple[Feature, ...] = (
         when_absent="색인이 수집 변경을 따라가지 않아 검색 결과가 낡는다.",
     ),
     Feature(
+        name="실패 알림",
+        purpose="수집·색인 회차의 실패와 배포 검증 실패를 사람에게 보낸다.",
+        required=("failure_webhook_url",),
+        when_absent=(
+            "실패가 화면과 종료 코드에만 남는다. 아무도 보지 않으면 실패가 쌓인 채로 지나간다."
+        ),
+    ),
+    Feature(
         name="계정 로그인",
         purpose="외부 제공자로 로그인해 계정을 만들고 토큰을 발급한다.",
         # 계정·프로필은 관계형 저장소에 산다. 둘 중 하나만 있어도 그 경로는 503이므로 함께 본다 —
@@ -127,8 +202,33 @@ FEATURES: tuple[Feature, ...] = (
         name="Google 로그인",
         purpose="Google 계정으로 로그인받는다.",
         required=("google_oauth_client_id",),
+        shapes=(("google_oauth_client_id", "google_client_id"),),
         requires_feature="계정 로그인",
         when_absent="그 제공자만 로그인 대상에서 빠진다. 다른 제공자는 그대로다.",
+    ),
+    Feature(
+        name="브라우저 로그인",
+        purpose="이 서버가 사용자를 제공자로 보내고 돌아온 코드를 직접 교환한다.",
+        # 셋이 함께 있어야 성립한다. 하나만 빠져도 시작 경로가 503으로 거절하므로 따로 세지
+        # 않는다 — 따로 세면 보고가 "둘은 됐다"고 말하면서 실제로는 아무도 로그인할 수 없다.
+        required=(
+            "google_oauth_client_secret",
+            "google_oauth_redirect_uri",
+            "oauth_success_redirect",
+            "cors_allow_origins",
+        ),
+        # 비밀값은 모양을 말할 수 없으므로 비어 있지 않은 것만 본다. 나머지 셋은 쓰일 자리가
+        # 문법을 요구한다.
+        shapes=(
+            ("google_oauth_redirect_uri", "absolute_https"),
+            ("oauth_success_redirect", "absolute_https"),
+            ("cors_allow_origins", "origin_list"),
+        ),
+        requires_feature="Google 로그인",
+        when_absent=(
+            "브라우저에서 시작하는 로그인이 503으로 거절한다. 제공자 증명을 직접 들고 오는 "
+            "호출자는 그대로 로그인할 수 있다."
+        ),
     ),
     Feature(
         name="Apple 로그인",
@@ -172,7 +272,11 @@ class FeatureStatus:
 
     feature: Feature
     state: FeatureState
+    #: 비어 있는 필드.
     missing: tuple[str, ...] = ()
+    #: 값은 있으나 **그 자리에서 쓸 수 없는 모양**인 필드. 빈 값과 같은 부류로 센다 — 사람이
+    #: 할 일이 같다(저장소에 제대로 된 값을 넣는 것).
+    unusable: tuple[str, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -211,12 +315,40 @@ def describe(settings: Settings) -> list[FeatureStatus]:
             by_name[feature.name] = status
             continue
 
-        missing = tuple(field for field in feature.required if _is_blank(getattr(settings, field)))
-        state = FeatureState.MISSING_VALUES if missing else FeatureState.READY
-        status = FeatureStatus(feature=feature, state=state, missing=missing)
+        missing = tuple(name for name in feature.required if _is_blank(getattr(settings, name)))
+        # 비어 있지 않더라도 **쓸 수 없는 모양**이면 같은 부류로 센다. 빈 값과 자리표시자는
+        # 사람이 할 일이 같다(저장소에 제대로 된 값을 넣는 것)이므로 갈라 보고하지 않는다.
+        unusable = tuple(
+            name
+            for name, shape in feature.shapes
+            if name not in missing and not SHAPE_CHECKS[shape](_as_text(getattr(settings, name)))
+        )
+        state = FeatureState.MISSING_VALUES if (missing or unusable) else FeatureState.READY
+        status = FeatureStatus(feature=feature, state=state, missing=missing, unusable=unusable)
         statuses.append(status)
         by_name[feature.name] = status
     return statuses
+
+
+def _as_text(value: object) -> str:
+    """설정 값을 모양 검사가 보는 문자열로 바꾼다.
+
+    목록을 쓰는 필드(`cors_allow_origins`)는 `Settings`가 이미 파싱해 목록으로 들고 있다. 모양
+    검사는 저장소에 들어가는 **표기**를 보는 것이므로 같은 표기로 되돌린다 — 그러지 않으면
+    목록 검사가 파이썬 표기를 보고 언제나 실패한다.
+    """
+    if isinstance(value, list | tuple):
+        return json.dumps(list(value))
+    return str(value)
+
+
+def shape_reason(field_name: str) -> str:
+    """그 필드가 어떤 모양을 어겼는지 사람에게 설명한다."""
+    for feature in FEATURES:
+        for name, shape in feature.shapes:
+            if name == field_name:
+                return SHAPE_REASONS[shape]
+    return ""
 
 
 def declared_env_keys() -> set[str]:

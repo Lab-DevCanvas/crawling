@@ -36,12 +36,31 @@ router = APIRouter(prefix="/crawl-jobs", tags=["crawl-jobs"])
     response_model=CrawlJobRead,
     status_code=status.HTTP_202_ACCEPTED,
     responses={**UNPROCESSABLE_SOURCE_RESPONSE, **ALREADY_RUNNING_RESPONSE},
+    # 오케스트레이터가 같은 일을 하고, **이 경로는 그보다 위험하다** — 아래 함수 설명 참고.
+    deprecated=True,
 )
 def trigger_crawl(
     payload: CrawlJobCreate,
     background_tasks: BackgroundTasks,
     service: CrawlJobService = Depends(get_crawl_job_service),
 ) -> CrawlJobRead:
+    """수동 수집 트리거. **쓰지 않는다 — 오케스트레이터가 같은 일을 한다.**
+
+    ## 왜 이 경로가 더 위험한가
+
+    수집을 **API 컨테이너 안에서** 돌린다. 수집이 쓰는 메모리가 그 컨테이너의 몫에서 나가므로,
+    큰 소스 하나가 사용자 API를 함께 죽일 수 있다. 지금 쓰는 수집은 그것을 막으려고 소스마다
+    컨테이너를 따로 띄우고 상한을 준다 — 이 저장소에는 수집이 기계 메모리를 모두 먹어 **기계가
+    통째로 응답 불능이 된** 기록이 있고, 그 분리가 그 사고의 결과다.
+
+    인증도 없다. 아무나 수집을 돌릴 수 있고, 그것은 대상 사이트에 요청을 보내는 일이다.
+
+    ## 왜 지금 지우지 않는가
+
+    오케스트레이터의 DAG는 아직 **멈춘 상태로 태어난다**(전환 중에 수집이 두 번 도는 것을 막기
+    위해서다). 그 사이에 이 경로까지 없으면 손으로 수집을 돌릴 수단이 하나도 남지 않는다.
+    DAG를 켜는 커밋에서 함께 지운다 — 그 짝은 설계 문서 8절이 소유한다.
+    """
     job = service.create_job(payload.source)
     background_tasks.add_task(service.execute_job, str(job["_id"]))
     return to_crawl_job_read(job)
@@ -51,6 +70,8 @@ def trigger_crawl(
     "/{job_id}",
     response_model=CrawlJobRead,
     responses=NOT_FOUND_RESPONSE,
+    # 트리거와 짝이다 — 돌릴 수 없으면 조회할 것도 없다. 이력은 대시보드가 보여 준다.
+    deprecated=True,
 )
 def get_crawl_job(
     job_id: str, service: CrawlJobService = Depends(get_crawl_job_service)
