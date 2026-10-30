@@ -94,34 +94,58 @@ def check_health() -> None:
     print(f"[OK] /health -> 200 ({API_BASE_URL})")
 
 
-def check_certificate() -> None:
-    """이름이 붙은 주소의 인증서가 넉넉히 남아 있는지 본다.
+def certificate_expiry(not_after: str) -> datetime:
+    """인증서가 말하는 만료 시각.
 
-    주소가 `https`가 아니면 건너뛴다 — 평문으로 서비스되는 환경에서는 볼 인증서가 없고, 거기서
-    실패시키면 그 환경의 검증이 통째로 빨간불이 된다.
+    `notAfter`는 항상 UTC로 온다. 시간대를 붙이지 않으면 남은 기간 계산이 **이 기계의 지역
+    시간과 섞여**, 시차만큼 틀린 값으로 판정하게 된다.
     """
-    if not API_BASE_URL.startswith("https://"):
-        print(f"[건너뜀] 인증서 — 주소가 평문이다({API_BASE_URL})")
-        return
+    return datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
 
-    host = API_BASE_URL.removeprefix("https://").split("/", 1)[0]
-    hostname, _, port = host.partition(":")
-    context = ssl.create_default_context()
-    with socket.create_connection((hostname, int(port or 443)), timeout=10) as raw:
-        with context.wrap_socket(raw, server_hostname=hostname) as tls:
-            certificate = tls.getpeercert()
 
-    # `notAfter`는 항상 UTC로 온다. 시간대를 붙이지 않으면 아래 비교가 지역 시간과 섞인다.
-    expires_at = datetime.strptime(certificate["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(
-        tzinfo=UTC
-    )
-    remaining = expires_at - datetime.now(UTC)
+def refuse_expiring_certificate(hostname: str, expires_at: datetime, now: datetime) -> None:
+    """남은 기간이 기준보다 짧으면 실패로 다룬다.
+
+    `now`를 받는 이유: 시간에 따라 답이 달라지는 판정을 시험할 수 있어야 한다. 안에서 현재
+    시각을 읽으면 그 판정은 **실제로 만료가 가까워질 때까지 한 번도 확인되지 않는다.**
+    """
+    remaining = expires_at - now
     if remaining < timedelta(days=CERTIFICATE_MIN_DAYS):
         raise VerificationFailure(
             f"{hostname}의 인증서가 {remaining.days}일 남았다(기준 {CERTIFICATE_MIN_DAYS}일) — "
             f"자동 갱신이 멈췄을 수 있다. 확인: systemctl status api-cert-renew.timer"
         )
     print(f"[OK] {hostname} 인증서 {remaining.days}일 남음 (만료 {expires_at:%Y-%m-%d})")
+
+
+def certificate_host(base_url: str) -> str | None:
+    """그 주소에서 인증서를 볼 호스트. 평문이면 볼 것이 없으므로 `None`이다."""
+    if not base_url.startswith("https://"):
+        return None
+    return base_url.removeprefix("https://").split("/", 1)[0]
+
+
+def check_certificate() -> None:
+    """이름이 붙은 주소의 인증서가 넉넉히 남아 있는지 본다.
+
+    주소가 `https`가 아니면 건너뛴다 — 평문으로 서비스되는 환경에서는 볼 인증서가 없고, 거기서
+    실패시키면 그 환경의 검증이 통째로 빨간불이 된다.
+    """
+    host = certificate_host(API_BASE_URL)
+    if host is None:
+        print(f"[건너뜀] 인증서 — 주소가 평문이다({API_BASE_URL})")
+        return
+
+    hostname, _, port = host.partition(":")
+    context = ssl.create_default_context()
+    with socket.create_connection((hostname, int(port or 443)), timeout=10) as raw:
+        with context.wrap_socket(raw, server_hostname=hostname) as tls:
+            certificate = tls.getpeercert() or {}
+
+    not_after = certificate.get("notAfter")
+    if not isinstance(not_after, str):
+        raise VerificationFailure(f"{hostname}의 인증서에서 만료 시각을 읽지 못했다")
+    refuse_expiring_certificate(hostname, certificate_expiry(not_after), datetime.now(UTC))
 
 
 def check_data_freshness(db) -> None:
@@ -347,15 +371,15 @@ def main() -> None:
 
     # DB를 보지 않는 점검 둘. 같은 모양으로 돌려 하나가 실패해도 다른 하나가 돌게 한다 —
     # 인증서가 만료돼 health가 실패하면 그 원인(인증서)이 함께 보여야 한다.
-    for check in (check_health, check_certificate):
+    for reachable_check in (check_health, check_certificate):
         try:
-            check()
+            reachable_check()
         except VerificationFailure as e:
             failures.append(str(e))
             print(f"[FAIL] {e}")
         except Exception as e:  # noqa: BLE001 — 점검 하나의 사고가 나머지를 멈추게 하지 않는다
-            failures.append(f"{check.__name__} 실행 중 예상치 못한 오류: {e}")
-            print(f"[FAIL] {check.__name__}: {e}")
+            failures.append(f"{reachable_check.__name__} 실행 중 예상치 못한 오류: {e}")
+            print(f"[FAIL] {reachable_check.__name__}: {e}")
 
     # MONGODB_URI는 Settings가 기본값(로컬 Mongo)을 갖고 있어 "설정되지 않음" 상태가 없다.
     # 연결에 실패하면 그것 자체가 하드 실패다 — 배포 검증에서 DB를 못 보는 상태를 조용히 건너뛰면

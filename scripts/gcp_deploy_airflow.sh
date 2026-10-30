@@ -117,15 +117,34 @@ echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는
 #
 # 수집 컨테이너가 읽을 환경파일의 **위치**는 이 스크립트가 정하는 경로다. 다만 저장소가 그
 # 값을 갖고 있으면 그쪽이 이긴다 — `:=`는 비어 있을 때만 채운다.
-: "${COLLECTOR_ENV_FILE:=$REMOTE_DIR/current/.env.collector}"
+#
+# 릴리스 폴더 밖에 두는 이유: 안에 두면 **다음 배포에서 함께 사라진다**.
+: "${COLLECTOR_ENV_FILE:=$REMOTE_DIR/.env.collector}"
 export COLLECTOR_ENV_FILE
 ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
-chmod 600 "$ORCHESTRATOR_ENV"
-trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV"' EXIT
+COLLECTOR_ENV="$(mktemp /tmp/taco-collector.XXXXXX)"
+chmod 600 "$ORCHESTRATOR_ENV" "$COLLECTOR_ENV"
+trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV" "$COLLECTOR_ENV"' EXIT
 bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"
 echo "  $(wc -l < "$ORCHESTRATOR_ENV")개 전달"
 gcloud compute scp --quiet "$ORCHESTRATOR_ENV" \
   "$VM_NAME:/tmp/taco-orchestrator-$REVISION.env" --zone="$ZONE"
+
+echo "[5-2/7] 수집 컨테이너가 읽을 환경파일 배치"
+# 그 컨테이너는 이 저장소의 이미지를 그대로 돌리므로 **API와 같은 키 집합**을 읽는다. 그래서
+# 같은 렌더러를 쓴다 — 키 목록의 단일 출처는 `.env.example`이다.
+#
+# 값이 없으면 **놓지 않는다.** 빈 값으로 채운 파일을 놓으면 수집이 돌긴 하는데 저장소에 닿지
+# 못해 매 회차가 실패하고, 그 실패는 "설정이 없다"가 아니라 "연결 실패"로 보인다. 그보다는 이미
+# 있는 파일을 그대로 두는 것이 낫다.
+if [ -n "${MONGODB_URI:-}" ]; then
+  bash "$SCRIPT_DIR/render_deploy_env.sh" "$SCRIPT_DIR/../.env.example" >"$COLLECTOR_ENV"
+  echo "  $(wc -l < "$COLLECTOR_ENV")개 전달 (값은 출력하지 않는다)"
+  gcloud compute scp --quiet "$COLLECTOR_ENV" \
+    "$VM_NAME:/tmp/taco-collector-$REVISION.env" --zone="$ZONE"
+else
+  echo "  MONGODB_URI가 환경에 없다 — 건너뛴다(이미 있는 파일을 그대로 둔다)"
+fi
 
 echo "[6/7] 오케스트레이터 컨테이너 기동"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIRFLOW_DEPLOY'
@@ -153,6 +172,14 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
   sudo mv '/tmp/taco-orchestrator-$REVISION.env' '$REMOTE_DIR/orchestrator.env'
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
+
+  # 수집 컨테이너용 환경파일. 보내지 않은 회차에서는 이미 있는 것을 그대로 둔다.
+  if [ -f '/tmp/taco-collector-$REVISION.env' ]; then
+    sudo touch '$COLLECTOR_ENV_FILE'
+    sudo chmod 600 '$COLLECTOR_ENV_FILE'
+    sudo mv '/tmp/taco-collector-$REVISION.env' '$COLLECTOR_ENV_FILE'
+    sudo chmod 600 '$COLLECTOR_ENV_FILE'
+  fi
 
   sudo docker build \
     --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \

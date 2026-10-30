@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.10 · 최종 갱신: 2026-10-24
+> 버전: 1.11 · 최종 갱신: 2026-10-30
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -117,9 +117,9 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
-| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 무인증, 이름·인증서 없음)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
+| [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
-| [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 팀원 접속 정보 |
+| [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 — **지금 수집을 깨우는 자리** |

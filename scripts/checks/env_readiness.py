@@ -10,7 +10,12 @@
 
 from __future__ import annotations
 
-from src.shared.config.readiness import FeatureState, FeatureStatus, describe
+from src.shared.config.readiness import (
+    FeatureState,
+    FeatureStatus,
+    describe,
+    shape_reason,
+)
 from src.shared.config.settings import Settings
 
 _MARK: dict[FeatureState, str] = {
@@ -32,8 +37,13 @@ def report_lines(statuses: list[FeatureStatus]) -> list[str]:
     for status in statuses:
         lines.append(f"  {status.feature.name:<{width}}  {_MARK[status.state]}")
         if status.state is FeatureState.MISSING_VALUES:
-            keys = ", ".join(key.upper() for key in status.missing)
-            lines.append(f"      비어 있는 값: {keys}")
+            if status.missing:
+                keys = ", ".join(key.upper() for key in status.missing)
+                lines.append(f"      비어 있는 값: {keys}")
+            # 값이 **있는데 쓸 수 없는** 경우는 따로 적는다. "비어 있다"고 적으면 넣어 둔
+            # 사람이 자기 값이 들어갔는지 의심하게 되고, 정작 왜 안 되는지는 알 수 없다.
+            for key in status.unusable:
+                lines.append(f"      쓸 수 없는 값: {key.upper()} — {shape_reason(key)}")
             lines.append(f"      그래서: {status.feature.when_absent}")
     return lines
 
