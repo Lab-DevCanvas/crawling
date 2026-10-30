@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     api_env: str = "local"  # local | dev | prod — 로그/에러 응답 상세도 조절에 사용
     # 배포된 서버의 베이스 URL — 외부 검증 스크립트(scripts/verify_deployment.py)가 이 주소로
     # /health를 호출한다. 기본값은 지금 배포돼 있는 서버 주소다(docs/deployment-gcp.md).
-    api_base_url: str = "http://34.59.75.165:8000"
+    api_base_url: str = "https://integrated-info.kro.kr"
 
     # MongoDB
     ai_index_events_enabled: bool = False

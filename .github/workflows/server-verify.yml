@@ -55,7 +55,7 @@ jobs:
       - name: Run verification
         id: verify
         env:
-          API_BASE_URL: "http://34.59.75.165:8000"
+          API_BASE_URL: "https://integrated-info.kro.kr"
         run: python scripts/verify_deployment.py
 
       - name: Create issue on failure

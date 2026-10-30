@@ -8,6 +8,19 @@
 문서가 "여기가 단일 출처"라고 선언해 두는 것만으로는 빠뜨림을 막지 못한다(실제로 그 표가 드는
 파일 목록이 이미 실제와 달랐다). 그래서 **문서 표의 값을 기준으로** 나머지가 같은지 기계가 본다.
 
+## 하는 일이 둘이다 — 그리고 섞을 수 없다
+
+**발견**: 숫자 주소를 하드코딩한 자리를 찾는다. 그 모양(`203.0.113.10:8000`)은 이 저장소의 배포
+주소 말고는 나올 일이 없어서, 모양만으로 찾아낼 수 있다.
+
+**합치**: 선언된 자리들이 **지금의 베이스 주소**를 들고 있는지 본다. 그 주소가 이름으로 옮겨
+가면(`https://이름`) 모양으로는 다른 URL과 구분할 수 없다 — 저장소에는 서드파티 주소가 수십 개
+있고, 모양으로 찾으면 그것들이 전부 "배포 주소"로 세어진다(실제로 그렇게 190건이 나왔다).
+그래서 합치는 **선언된 자리만** 보고, 거기서 지금의 주소 문자열을 찾는다.
+
+이름으로 옮겨 간 뒤에도 발견은 살아 있다 — 어딘가 숫자 주소가 남아 있으면 그것은 **낡은
+주소**이고, 합치 쪽이 그것을 "다르다"로 잡는다.
+
 ## 기계가 하나가 아니다
 
 기계가 셋이 되면서 그 문서는 **다른 기계의 주소도** 적는다(오케스트레이터 화면). 그래서 "그
@@ -49,7 +62,13 @@ DECLARED_SOURCES: dict[str, str] = {
 #: 이력 문서는 그때의 사실을 적은 것이라 고치지 않는다.
 EXEMPT_PREFIXES: tuple[str, ...] = ("logs/",)
 
+#: 발견에 쓰는 모양 — 숫자 주소와 포트. 이 저장소의 배포 주소 말고는 나올 일이 없다.
 _ADDRESS = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}:\d{2,5}\b")
+
+#: 기준값을 읽을 때 쓰는 모양. 숫자든 이름이든 베이스 주소 표기를 잡는다. 이 모양으로 저장소
+#: 전체를 뒤지지 않는 이유는 머리말에 있다.
+_BASE_URL = re.compile(r"https?://[A-Za-z0-9.-]+(?::\d{2,5})?(?![A-Za-z0-9.:/-])")
+
 _SINGLE_SOURCE_DOC = "docs/deployment-gcp.md"
 
 #: 기준값을 읽는 줄의 이름. 이 이름이 사라지면 검사기가 멈춘다 — 조용히 통과하지 않는다.
@@ -73,8 +92,23 @@ _EXAMPLE_RANGES = (
 )
 
 
-def _is_real_server(host: str) -> bool:
-    address = ipaddress.ip_address(host)
+#: 예시로 쓰는 이름. 숫자 주소의 예약 범위와 같은 자리다.
+_EXAMPLE_HOST_SUFFIXES = (".example", ".example.com", ".invalid", ".localhost", ".test")
+
+
+def _is_real_server(value: str) -> bool:
+    """그 표기가 이 저장소의 배포 주소일 수 있는가.
+
+    스킴을 먼저 떼어낸다. 떼지 않으면 `http`가 호스트로 읽혀 **모든 주소가 예시로 분류되고**
+    이 검사가 통째로 꺼진다.
+    """
+    bare = value.split("://", 1)[-1].split(":")[0]
+    try:
+        address = ipaddress.ip_address(bare)
+    except ValueError:
+        if bare == "localhost" or "." not in bare:
+            return False
+        return not bare.endswith(_EXAMPLE_HOST_SUFFIXES)
     if address.is_loopback or address.is_unspecified:
         return False
     return not any(address in network for network in _EXAMPLE_RANGES)
@@ -88,11 +122,12 @@ def declared_address(repo_root: Path) -> str | None:
     """단일 출처 문서의 `API 베이스 URL` 줄이 적은 주소. 하나로 정해지지 않으면 None.
 
     문서 전체에서 찾지 않는 이유는 머리말에 있다 — 그 문서는 다른 기계의 주소도 적는다.
+    그 줄에서는 이름이든 숫자든 받는다(베이스 주소가 이름으로 옮겨 갈 수 있다).
     """
     for line in (repo_root / _SINGLE_SOURCE_DOC).read_text(encoding="utf-8").splitlines():
         if _API_ROW_LABEL not in line:
             continue
-        found = addresses_in(line)
+        found = {value for value in _BASE_URL.findall(line) if _is_real_server(value)}
         if len(found) == 1:
             return found.pop()
     return None
@@ -124,15 +159,18 @@ def find_violations(repo_root: Path) -> list[str]:
 
     for relative, found in sorted(holders.items()):
         # 단일 출처 문서는 기계 목록을 소유하므로 여러 주소를 적는다 — 머리말 참고.
+        # 발견은 숫자 주소만 보고 기준값은 스킴을 포함할 수 있다 — 비교 전에 같은 모양으로
+        # 맞춘다. 맞추지 않으면 **어떤 자리도 기준값과 같지 않아** 전부 위반이 된다.
+        expected_host = expected.split("://", 1)[-1]
         wrong = (
             []
             if relative == _SINGLE_SOURCE_DOC
-            else sorted(address for address in found if address != expected)
+            else sorted(address for address in found if address != expected_host)
         )
         if wrong:
             violations.append(
-                f"{relative}: 주소가 단일 출처와 다르다 — {', '.join(wrong)} "
-                f"(단일 출처 {_SINGLE_SOURCE_DOC}: {expected})"
+                f"{relative}: 숫자 주소가 단일 출처와 다르다 — {', '.join(wrong)} "
+                f"(단일 출처 {_SINGLE_SOURCE_DOC}: {expected}). 이름으로 옮겼다면 낡은 주소다"
             )
         if relative not in DECLARED_SOURCES:
             violations.append(
@@ -140,11 +178,19 @@ def find_violations(repo_root: Path) -> list[str]:
                 f"scripts/checks/server_address.py의 DECLARED_SOURCES에 이유와 함께 등록할 것"
             )
 
+    # 합치: **선언된 자리마다** 지금의 베이스 주소가 실제로 적혀 있는지 본다. 발견만으로는
+    # 이름으로 옮겨 간 뒤를 보지 못한다 — 그때는 어느 자리에도 숫자 주소가 없고, 그러면 한 자리가
+    # 옛 이름을 들고 있어도 아무것도 걸리지 않는다.
     for relative, reason in DECLARED_SOURCES.items():
-        if relative not in holders:
+        path = repo_root / relative
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            text = ""
+        if expected not in text:
             violations.append(
-                f"{relative}: 선언 목록에 있는데 주소를 들고 있지 않다({reason}) — "
-                f"그 자리가 더 이상 주소를 갖지 않으면 목록에서 지울 것"
+                f"{relative}: 지금의 베이스 주소({expected})를 들고 있지 않다({reason}) — "
+                f"그 자리를 갱신하거나, 더 이상 주소를 갖지 않으면 목록에서 지울 것"
             )
 
     return violations
