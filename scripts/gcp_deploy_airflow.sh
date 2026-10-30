@@ -183,6 +183,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     '$AIRFLOW_IMAGE_TAG' \
     bash -lc 'airflow db migrate && airflow standalone'
 
+  # 지난 판이 남긴 떠도는 이미지를 치운다. 이 기계의 디스크는 10GB이고 이미지 하나가 3GB를
+  # 넘으므로 몇 번만 배포해도 디스크가 찬다 — 그러면 다음 배포가 빌드 중에 실패한다.
+  # **컨테이너가 뜬 뒤에** 치우는 이유: 전에 치우면 기동이 실패했을 때 되돌릴 판이 사라진다.
+  sudo docker image prune -f >/dev/null 2>&1 || true
+
   printf '%s\n' '$REVISION' | sudo tee '$REMOTE_DIR/deployed-revision' >/dev/null
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
 AIRFLOW_DEPLOY

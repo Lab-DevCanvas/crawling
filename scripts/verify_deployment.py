@@ -10,6 +10,10 @@
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
      — RawRepository/ActivityRepository의 upsert 로직 + DB 유니크 인덱스가 정말 작동하는지 실측 검증
 
+  5. 이름이 붙은 주소의 인증서가 **아직 넉넉히 남아 있는지** — 만료는 조용히 다가오고, 지난
+     순간 브라우저가 사이트를 통째로 거절한다. 자동 갱신이 걸려 있어도 그것이 멈춘 것을
+     알아챌 수단이 이것뿐이다. 이름이 설정되지 않은 환경에서는 건너뛴다.
+
 정보성 점검(실패시켜도 워크플로 자체를 실패로 만들지 않음 — 로그로만 남긴다):
   4. 서로 다른 source인데 제목이 흡사한 문서가 있는지(교차 출처 의미적 중복 후보) — also_available_on
      기반 자동 병합은 아직 미구현이므로(src/core/types/persistence/common_activity.py 참고) 여기서는 "몇 건이나
@@ -23,6 +27,8 @@
 다른 DB를 보려면 그 두 키만 환경변수로 덮어쓴다(.env.example 참고).
 """
 
+import socket
+import ssl
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
@@ -61,6 +67,13 @@ MONGODB_URI = _settings.mongodb_uri
 # 실행 이후인 KST 19:00에 돌며, 스케줄 지연/재시도 여유를 감안해 "최근 30시간 이내 갱신"을 본다.
 FRESHNESS_WINDOW_HOURS = 30
 
+#: 인증서가 이 일수보다 적게 남았으면 실패로 다룬다.
+#:
+#: **왜 20일인가**: 자동 갱신은 만료 30일 전부터 시도한다. 그보다 짧게 잡으면 갱신이 멈춘 것을
+#: 알아챌 여유가 없고, 그보다 길게 잡으면 **갱신이 정상인 동안에도 매일 실패가 온다** — 그러면
+#: 사람이 알림을 무시하게 되어 감시가 없는 것과 같아진다. 20일은 그 사이다.
+CERTIFICATE_MIN_DAYS = 20
+
 
 #: 소스마다 다른 기준을 둘 자리. 적지 않은 소스는 위 기본 창을 쓴다.
 #:
@@ -79,6 +92,36 @@ def check_health() -> None:
     if resp.status_code != 200:
         raise VerificationFailure(f"/health가 200이 아님: {resp.status_code} {resp.text[:200]}")
     print(f"[OK] /health -> 200 ({API_BASE_URL})")
+
+
+def check_certificate() -> None:
+    """이름이 붙은 주소의 인증서가 넉넉히 남아 있는지 본다.
+
+    주소가 `https`가 아니면 건너뛴다 — 평문으로 서비스되는 환경에서는 볼 인증서가 없고, 거기서
+    실패시키면 그 환경의 검증이 통째로 빨간불이 된다.
+    """
+    if not API_BASE_URL.startswith("https://"):
+        print(f"[건너뜀] 인증서 — 주소가 평문이다({API_BASE_URL})")
+        return
+
+    host = API_BASE_URL.removeprefix("https://").split("/", 1)[0]
+    hostname, _, port = host.partition(":")
+    context = ssl.create_default_context()
+    with socket.create_connection((hostname, int(port or 443)), timeout=10) as raw:
+        with context.wrap_socket(raw, server_hostname=hostname) as tls:
+            certificate = tls.getpeercert()
+
+    # `notAfter`는 항상 UTC로 온다. 시간대를 붙이지 않으면 아래 비교가 지역 시간과 섞인다.
+    expires_at = datetime.strptime(certificate["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(
+        tzinfo=UTC
+    )
+    remaining = expires_at - datetime.now(UTC)
+    if remaining < timedelta(days=CERTIFICATE_MIN_DAYS):
+        raise VerificationFailure(
+            f"{hostname}의 인증서가 {remaining.days}일 남았다(기준 {CERTIFICATE_MIN_DAYS}일) — "
+            f"자동 갱신이 멈췄을 수 있다. 확인: systemctl status api-cert-renew.timer"
+        )
+    print(f"[OK] {hostname} 인증서 {remaining.days}일 남음 (만료 {expires_at:%Y-%m-%d})")
 
 
 def check_data_freshness(db) -> None:
@@ -302,11 +345,17 @@ def report_cross_source_semantic_duplicates(db) -> None:
 def main() -> None:
     failures: list[str] = []
 
-    try:
-        check_health()
-    except VerificationFailure as e:
-        failures.append(str(e))
-        print(f"[FAIL] {e}")
+    # DB를 보지 않는 점검 둘. 같은 모양으로 돌려 하나가 실패해도 다른 하나가 돌게 한다 —
+    # 인증서가 만료돼 health가 실패하면 그 원인(인증서)이 함께 보여야 한다.
+    for check in (check_health, check_certificate):
+        try:
+            check()
+        except VerificationFailure as e:
+            failures.append(str(e))
+            print(f"[FAIL] {e}")
+        except Exception as e:  # noqa: BLE001 — 점검 하나의 사고가 나머지를 멈추게 하지 않는다
+            failures.append(f"{check.__name__} 실행 중 예상치 못한 오류: {e}")
+            print(f"[FAIL] {check.__name__}: {e}")
 
     # MONGODB_URI는 Settings가 기본값(로컬 Mongo)을 갖고 있어 "설정되지 않음" 상태가 없다.
     # 연결에 실패하면 그것 자체가 하드 실패다 — 배포 검증에서 DB를 못 보는 상태를 조용히 건너뛰면
