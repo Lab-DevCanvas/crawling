@@ -115,36 +115,27 @@ echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는
 # 손으로 키를 적어 두지 않는 이유: 손잡이를 하나 더하면서 그 목록에 넣는 것을 빠뜨리면 저장소에
 # 값을 넣어도 **기계에 도달하지 않는다** — 기능만 조용히 꺼진 채 배포가 성공한다.
 #
-# 수집 컨테이너가 읽을 환경파일의 **위치**는 이 스크립트가 정하는 경로다. 다만 저장소가 그
-# 값을 갖고 있으면 그쪽이 이긴다 — `:=`는 비어 있을 때만 채운다.
+# 수집이 **어느 기계에서** 도는가. 오케스트레이터는 일정을 정하고 시키기만 하고 실제 일은 그
+# 서버의 컨테이너가 한다 — 그 기계의 좌표를 여기서 기본값으로 준다. 저장소가 그 값을 갖고 있으면
+# 그쪽이 이긴다(`:=`는 비어 있을 때만 채운다).
 #
-# 릴리스 폴더 밖에 두는 이유: 안에 두면 **다음 배포에서 함께 사라진다**.
-: "${COLLECTOR_ENV_FILE:=$REMOTE_DIR/.env.collector}"
-export COLLECTOR_ENV_FILE
+# 비워 두면 오케스트레이터 자신의 기계에서 돌려 하는데, 그 기계에는 수집 이미지가 없다 —
+# 그러면 모든 회차가 "소스 목록을 얻지 못했다"로 끝난다.
+: "${COLLECTOR_VM_NAME:=${API_VM_NAME:-taco-crawling-vm}}"
+: "${COLLECTOR_GCP_ZONE:=$ZONE}"
+: "${COLLECTOR_GCP_PROJECT:=$PROJECT_ID}"
+# 그 기계에서 **오케스트레이터의 신원으로 읽을 수 있는** 경로다. 배포가 그 기계에 둔 사용자
+# 홈의 환경파일은 그 사용자만 읽을 수 있어서, 다른 신원으로 들어온 쪽에서는 보이지 않는다 —
+# 실제로 그 때문에 수집 작업이 멈췄다.
+: "${COLLECTOR_ENV_FILE:=/etc/taco/collector.env}"
+export COLLECTOR_VM_NAME COLLECTOR_GCP_ZONE COLLECTOR_GCP_PROJECT COLLECTOR_ENV_FILE
 ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
-COLLECTOR_ENV="$(mktemp /tmp/taco-collector.XXXXXX)"
-chmod 600 "$ORCHESTRATOR_ENV" "$COLLECTOR_ENV"
-trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV" "$COLLECTOR_ENV"' EXIT
+chmod 600 "$ORCHESTRATOR_ENV"
+trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV"' EXIT
 bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"
 echo "  $(wc -l < "$ORCHESTRATOR_ENV")개 전달"
 gcloud compute scp --quiet "$ORCHESTRATOR_ENV" \
   "$VM_NAME:/tmp/taco-orchestrator-$REVISION.env" --zone="$ZONE"
-
-echo "[5-2/7] 수집 컨테이너가 읽을 환경파일 배치"
-# 그 컨테이너는 이 저장소의 이미지를 그대로 돌리므로 **API와 같은 키 집합**을 읽는다. 그래서
-# 같은 렌더러를 쓴다 — 키 목록의 단일 출처는 `.env.example`이다.
-#
-# 값이 없으면 **놓지 않는다.** 빈 값으로 채운 파일을 놓으면 수집이 돌긴 하는데 저장소에 닿지
-# 못해 매 회차가 실패하고, 그 실패는 "설정이 없다"가 아니라 "연결 실패"로 보인다. 그보다는 이미
-# 있는 파일을 그대로 두는 것이 낫다.
-if [ -n "${MONGODB_URI:-}" ]; then
-  bash "$SCRIPT_DIR/render_deploy_env.sh" "$SCRIPT_DIR/../.env.example" >"$COLLECTOR_ENV"
-  echo "  $(wc -l < "$COLLECTOR_ENV")개 전달 (값은 출력하지 않는다)"
-  gcloud compute scp --quiet "$COLLECTOR_ENV" \
-    "$VM_NAME:/tmp/taco-collector-$REVISION.env" --zone="$ZONE"
-else
-  echo "  MONGODB_URI가 환경에 없다 — 건너뛴다(이미 있는 파일을 그대로 둔다)"
-fi
 
 echo "[6/7] 오케스트레이터 컨테이너 기동"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIRFLOW_DEPLOY'
@@ -172,14 +163,6 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
   sudo mv '/tmp/taco-orchestrator-$REVISION.env' '$REMOTE_DIR/orchestrator.env'
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
-
-  # 수집 컨테이너용 환경파일. 보내지 않은 회차에서는 이미 있는 것을 그대로 둔다.
-  if [ -f '/tmp/taco-collector-$REVISION.env' ]; then
-    sudo touch '$COLLECTOR_ENV_FILE'
-    sudo chmod 600 '$COLLECTOR_ENV_FILE'
-    sudo mv '/tmp/taco-collector-$REVISION.env' '$COLLECTOR_ENV_FILE'
-    sudo chmod 600 '$COLLECTOR_ENV_FILE'
-  fi
 
   sudo docker build \
     --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \

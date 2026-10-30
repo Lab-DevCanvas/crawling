@@ -112,6 +112,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   rm -f ~/taco_crawling_deploy.tar.gz
   mv /tmp/taco-deploy-$REVISION.env ~/crawling/.env
   chmod 600 ~/crawling/.env
+  # 같은 값을 **기계 수준 경로**에도 둔다. 오케스트레이터가 이 기계에서 수집 컨테이너를 띄울 때
+  # 쓰는 경로다 — 그쪽은 다른 신원으로 들어오므로 이 사용자 홈의 파일(600)을 읽을 수 없다.
+  # docker 그룹에만 열어 둔다: 컨테이너를 띄울 수 있는 신원과 같은 범위다.
+  sudo install -d -m 755 /etc/taco
+  sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
 "
 
 echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
