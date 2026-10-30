@@ -41,6 +41,10 @@ install -d -m 755 /var/www/api-acme
 
 # 기본 사이트를 지우는 이유: 두 설정이 같은 80 포트에 default_server로 앉으면 nginx가 뜨지 않는다.
 rm -f /etc/nginx/sites-enabled/default
+# 지난 실행이 남긴 본 설정도 치운다. 남겨 두면 **이 단계의 설정 검사가 그것 때문에 실패하고**,
+# 원인이 지금 쓰는 설정에 있는 것처럼 보인다 — 실제로 그렇게 두 번 멈췄다. 이 단계는 인증서가
+# 없던 상태로 되돌리는 자리이므로, 되돌릴 것을 남기지 않는 것이 맞다.
+rm -f /etc/nginx/conf.d/api.conf
 install -m 644 "$DEPLOY_FILES/bootstrap.conf" /etc/nginx/conf.d/api-http.conf
 nginx -t
 systemctl enable --now nginx

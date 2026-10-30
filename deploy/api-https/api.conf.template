@@ -17,8 +17,11 @@ server {
 }
 
 server {
-    listen 443 ssl;
-    http2 on;
+    # HTTP/2를 `listen` 줄에 적는 **옛 형식**을 쓴다. 별도 지시어(`http2 on;`)는 nginx 1.25.1에
+    # 들어온 것이고 이 기계의 판본(Debian 12의 1.22)에는 없다 — 적으면 설정 검사가
+    # `unknown directive`로 실패하고, 그러면 인증서를 받아 둔 뒤 그 자리에서 멈춘다.
+    # 옛 형식은 새 판본에서도 받아 주므로 양쪽에서 돈다.
+    listen 443 ssl http2;
     server_name __API_DOMAIN__;
 
     ssl_certificate /etc/letsencrypt/live/taco-api/fullchain.pem;

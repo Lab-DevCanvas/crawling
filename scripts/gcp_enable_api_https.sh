@@ -47,11 +47,18 @@ echo "  $NETWORK_TAG 적용됨"
 echo "[4/5] 설정 파일과 설치 스크립트 전송"
 # 어느 인증 기관에 받을지. 기본은 Let's Encrypt다(추가 준비가 필요 없다).
 #
-# `ACME=gts`로 두면 이 프로젝트의 Google Trust Services를 쓴다. 그래야 하는 경우: 도메인이
-# **공용 하위 도메인 서비스**에서 온 것일 때. Let's Encrypt의 주당 한도는 "등록 도메인"마다
-# 매겨지고, 그 등록 도메인이 공용이면 **한도를 모르는 사용자들과 공유한다** — 발급이 거절되고
-# 갱신도 같은 추첨이 된다. Google Trust Services의 한도는 이 프로젝트 단위다.
+# 기본이 아닌 기관을 고르는 이유: Let's Encrypt의 주당 한도는 "등록 도메인"마다 매겨지고, 그
+# 등록 도메인이 **공용 하위 도메인 서비스**면 **한도를 모르는 사용자들과 공유한다** — 발급이
+# 거절되고 갱신도 같은 추첨이 된다.
+#
+# | 값 | 자격증명을 어디서 얻는가 |
+# |---|---|
+# | `letsencrypt`(기본) | 필요 없다 |
+# | `gts` | 이 프로젝트의 Public CA에서 아래 [4-1]이 직접 받는다 |
+# | `zerossl` | 사람이 그 서비스 화면에서 받아 `ACME_EAB_KID`·`ACME_EAB_HMAC`로 넘긴다 |
+# | `eab` | 위와 같되 `ACME_SERVER`까지 직접 넘긴다(다른 기관을 쓸 때) |
 ACME="${ACME:-letsencrypt}"
+ZEROSSL_DIRECTORY="https://acme.zerossl.com/v2/DV90"
 # 비밀값은 들어 있지 않다 — nginx 설정과 설치 절차뿐이다.
 BUNDLE="$(mktemp /tmp/taco-api-https.XXXXXX.tar.gz)"
 EAB_FILE="$(mktemp /tmp/taco-acme-eab.XXXXXX)"
@@ -91,6 +98,26 @@ if [ "$ACME" = "gts" ]; then
   grep -q 'ACME_EAB_KID=.' "$EAB_FILE" || { echo "자격증명을 받지 못했다" >&2; exit 1; }
   gcloud compute scp --quiet "$EAB_FILE" "$VM_NAME:/tmp/taco-acme-eab" --zone="$ZONE"
   echo "  발급됨(값은 출력하지 않는다)"
+elif [ "$ACME" = "zerossl" ] || [ "$ACME" = "eab" ]; then
+  echo "[4-1/5] 사람이 받아 온 계정 자격증명 전달"
+  # **명령줄이 아니라 환경으로 받는다.** 명령줄 인자는 같은 기계의 다른 사용자에게 보이고,
+  # 셸 이력에도 남는다. 받은 값은 곧바로 권한을 좁힌 파일로 옮기고 그 파일만 보낸다.
+  : "${ACME_EAB_KID:?ACME_EAB_KID를 환경으로 넘겨야 한다}"
+  : "${ACME_EAB_HMAC:?ACME_EAB_HMAC를 환경으로 넘겨야 한다}"
+  if [ "$ACME" = "zerossl" ]; then
+    ACME_SERVER="${ACME_SERVER:-$ZEROSSL_DIRECTORY}"
+  else
+    : "${ACME_SERVER:?ACME=eab 로는 ACME_SERVER도 넘겨야 한다}"
+  fi
+  {
+    echo "ACME_SERVER=$ACME_SERVER"
+    echo "ACME_EAB_KID=$ACME_EAB_KID"
+    echo "ACME_EAB_HMAC=$ACME_EAB_HMAC"
+    # 연락처는 기관이 요구할 때만 쓰인다. 없으면 설치 쪽이 익명 등록으로 돈다.
+    echo "ACME_EMAIL=${ACME_EMAIL:-$(gcloud config get-value account 2>/dev/null)}"
+  } >"$EAB_FILE"
+  gcloud compute scp --quiet "$EAB_FILE" "$VM_NAME:/tmp/taco-acme-eab" --zone="$ZONE"
+  echo "  전달됨(값은 출력하지 않는다) — $ACME_SERVER"
 fi
 
 echo "[5/5] 기계에서 설치 (이름이 이 기계를 가리키지 않으면 여기서 멈춘다)"
