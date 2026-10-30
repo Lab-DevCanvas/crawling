@@ -107,6 +107,26 @@ git archive --format=tar.gz --output="$TARBALL" "$REVISION" \
 
 gcloud compute scp --quiet "$TARBALL" "$VM_NAME:/tmp/taco-airflow-$REVISION.tar.gz" --zone="$ZONE"
 
+echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는다)"
+# 이름은 `dags/_config.py`에서 뽑고 값은 **지금 환경**에서 읽는다. 값의 단일 출처는 비밀값
+# 저장소이므로, 이 스크립트를 부르기 전에 그 값들이 환경에 있어야 한다
+# (`scripts/export_infisical_env.py`). 없으면 그 손잡이는 `dags/_config.py`의 기본값으로 돈다.
+#
+# 손으로 키를 적어 두지 않는 이유: 손잡이를 하나 더하면서 그 목록에 넣는 것을 빠뜨리면 저장소에
+# 값을 넣어도 **기계에 도달하지 않는다** — 기능만 조용히 꺼진 채 배포가 성공한다.
+#
+# 수집 컨테이너가 읽을 환경파일의 **위치**는 이 스크립트가 정하는 경로다. 다만 저장소가 그
+# 값을 갖고 있으면 그쪽이 이긴다 — `:=`는 비어 있을 때만 채운다.
+: "${COLLECTOR_ENV_FILE:=$REMOTE_DIR/current/.env.collector}"
+export COLLECTOR_ENV_FILE
+ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
+chmod 600 "$ORCHESTRATOR_ENV"
+trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV"' EXIT
+bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"
+echo "  $(wc -l < "$ORCHESTRATOR_ENV")개 전달"
+gcloud compute scp --quiet "$ORCHESTRATOR_ENV" \
+  "$VM_NAME:/tmp/taco-orchestrator-$REVISION.env" --zone="$ZONE"
+
 echo "[6/7] 오케스트레이터 컨테이너 기동"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIRFLOW_DEPLOY'
   set -eu
@@ -126,6 +146,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # 이 안에서 역따옴표를 쓰지 않는 이유: 아래 원격 명령 전체가 **큰따옴표 안**이라, 역따옴표를
   # 적으면 그것이 이 기계에서 명령으로 실행된다(실제로 그렇게 깨졌다).
   sudo chown -R 50000:0 '$REMOTE_DIR/state'
+
+  # 환경값을 릴리스 밖에 둔다 — 릴리스 폴더에 두면 다음 배포에서 함께 사라진다. 권한을 먼저
+  # 좁힌 뒤 옮긴다.
+  sudo touch '$REMOTE_DIR/orchestrator.env'
+  sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
+  sudo mv '/tmp/taco-orchestrator-$REVISION.env' '$REMOTE_DIR/orchestrator.env'
+  sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
 
   sudo docker build \
     --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \
@@ -149,10 +176,10 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     -p '$UI_PORT:8080' \
     -v '$REMOTE_DIR/current:/repo:ro' \
     -v '$REMOTE_DIR/state:/opt/airflow' \
+    --env-file '$REMOTE_DIR/orchestrator.env' \
     -e AIRFLOW__CORE__DAGS_FOLDER=/repo/dags \
     -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
     -e PYTHONPATH=/repo \
-    -e COLLECTOR_ENV_FILE='$REMOTE_DIR/current/.env.collector' \
     '$AIRFLOW_IMAGE_TAG' \
     bash -lc 'airflow db migrate && airflow standalone'
 
