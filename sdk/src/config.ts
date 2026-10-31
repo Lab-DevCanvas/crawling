@@ -3,9 +3,8 @@
  *
  * `configure()`를 아예 호출하지 않아도 현재 배포된 서버(`DEFAULT_BASE_URL`)로 바로 동작한다 —
  * FE 개발자가 로컬에서 빠르게 시도해볼 때 baseUrl부터 찾아야 하는 진입 장벽을 없애기 위함이다.
- * 이 기본값은 배포 서버의 IP가 바뀌면(docs/deployment-gcp.md 참고 — 현재는 고정되지 않은
- * ephemeral IP) SDK를 다시 배포해야 갱신된다는 뜻이므로, 프로덕션에서는 명시적으로
- * `configure({ baseUrl: ... })`를 호출해 override하는 쪽을 권장한다.
+ * 그 기본값은 **이 SDK가 게시된 시점의 주소**라서, 주소가 바뀌면 SDK를 다시 배포해야 갱신된다 —
+ * 다른 주소를 쓰는 환경(로컬·시험)에서는 `configure({ baseUrl: ... })`로 덮는다.
  */
 
 /** 이 SDK 버전이 게시된 시점 기준 현재 배포 서버 주소(docs/deployment-gcp.md "배포 상태와 접속 정보"). */
@@ -48,6 +47,16 @@ let currentConfig: Required<Pick<CrawlingSdkConfig, "baseUrl" | "maxRetries">> &
  */
 export function configure(config: CrawlingSdkConfig): void {
   currentConfig = { ...currentConfig, ...config };
+}
+
+/**
+ * 지금 쓰는 서버 주소 — 끝의 슬래시를 떼어 돌려준다.
+ *
+ * 생성된 주소 함수가 이것을 쓴다. 그쪽이 `getConfig().baseUrl`을 직접 읽지 않는 이유: 끝의
+ * 슬래시를 떼는 규칙이 생성물마다 복사되면 한 군데만 빠져도 `//auth/...`가 만들어진다.
+ */
+export function baseUrl(): string {
+  return currentConfig.baseUrl.replace(/\/+$/, "");
 }
 
 /** 현재 유효한 설정을 반환한다 — `configure()`를 한 번도 안 불렀어도 기본값을 반환한다(예외를 던지지 않음). */

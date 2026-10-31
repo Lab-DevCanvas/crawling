@@ -20,7 +20,8 @@ export {
   signOutEverywhere,
   restoreSession,
 } from "./auth.js";
-export type { AuthProvider, InstallAuthOptions } from "./auth.js";
+export { startSignIn } from "./auth.js";
+export type { AuthProvider, InstallAuthOptions, NavigationTarget } from "./auth.js";
 export type { TokenStorage } from "./auth-state.js";
 export * from "./errors.js";
 export * from "./generated/endpoints/index.js";

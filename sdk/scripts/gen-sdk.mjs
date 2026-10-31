@@ -55,7 +55,17 @@ const OPERATION_NAMES = {
   //
   // 쓰는 법: 사용자를 `<baseUrl>/auth/google/start`로 **이동**시킨다(`location.assign` 등).
   // 로그인을 마치면 서버가 쿠키를 심고 정해진 화면으로 돌려보낸다.
-  start_login_auth__provider__start_get: { browserOnly: true },
+  //
+  // 다만 **주소는 만들어 준다**(`navigate`). 만들어 주지 않으면 부르는 쪽이 서버 주소와 경로를
+  // 또 한 벌 들고 있어야 하고, 그 사본은 저장소의 주소 일치 검사가 볼 수 없는 곳에 있어 서버가
+  // 경로를 바꿔도 **아무것도 실패하지 않는다.** 생성물로 두면 경로가 openapi에 묶인다.
+  //
+  // 콜백에는 표시를 달지 않는다 — 그 주소는 제공자가 브라우저를 보내는 곳이지, 프런트가
+  // 스스로 찾아가는 곳이 아니다. 함수를 만들어 두면 누군가 그리로 보낸다.
+  start_login_auth__provider__start_get: {
+    browserOnly: true,
+    navigate: { name: "signInUrl", group: "auth" },
+  },
   finish_login_auth__provider__callback_get: { browserOnly: true },
   get_my_account_accounts_me_get: { name: "getMyAccount", group: "accounts" },
   get_my_profile_accounts_me_profile_get: { name: "getMyProfile", group: "accounts" },
@@ -238,6 +248,46 @@ function genOperation(pathStr, method, op) {
   return `${jsdoc}\nexport async function ${mapping.name}(${args.join(", ")}): Promise<${returnType}> {\n  return request<${returnType}>({\n    ${requestCall},\n  });\n}\n`;
 }
 
+/**
+ * 이동으로 시작하는 경로의 **주소를 만드는 함수**를 생성한다.
+ *
+ * 부르는 함수가 아니라 주소를 돌려주는 함수인 이유는 그 등록 옆에 적혀 있다 — `fetch`로 부르면
+ * 반드시 실패한다.
+ */
+function genNavigator(pathStr, op, mapping) {
+  const parameters = (op.parameters ?? []).filter((p) => p.in === "path");
+  const args = parameters.map((p) => `${toCamelParam(p.name)}: string`);
+  // openapi의 경로 표기(`{provider}`)를 템플릿 문자열로 바꾼다. 경로가 바뀌면 여기서 함께 바뀐다.
+  // 경로 표기(`{provider}`)를 **내보낼 템플릿 문자열의 자리표시**로 바꾼다. 일반 따옴표로
+  // 만드는 이유: 역따옴표 안에서 만들면 이 생성기가 그것을 자기 값으로 채워 버린다.
+  const template = pathStr.replace(
+    /\{([^}]+)\}/g,
+    (_, name) => "${encodeURIComponent(" + toCamelParam(name) + ")}",
+  );
+  const example = parameters.length
+    ? `${mapping.name}(${parameters.map(() => '"google"').join(", ")})`
+    : `${mapping.name}()`;
+  const jsdoc = [
+    "/**",
+    ` * ${op.summary ?? mapping.name} — **이동할 주소**를 만든다.`,
+    " *",
+    " * 이 경로는 성공할 때 리다이렉트를 돌려주므로 `fetch`로 부르면 반드시 실패한다. 사용자를",
+    " * 이 주소로 **이동**시킨다 — `startSignIn()`이 그 일을 한다.",
+    " *",
+    " * @param provider - 제공자 경로 이름(예: `\"google\"`).",
+    " * @returns 설정된 서버 주소 아래의 전체 주소.",
+    " * @example",
+    " * ```ts",
+    ` * ${example}`,
+    ` * // => "https://api.example.com${pathStr.replace(/\{[^}]+\}/g, "google")}"`,
+    " * ```",
+    " * @public",
+    " */",
+  ].join("\n");
+  return `${jsdoc}\nexport function ${mapping.name}(${args.join(", ")}): string {\n  return \`\${baseUrl()}${template}\`;\n}\n`;
+}
+
+
 function main() {
   const spec = JSON.parse(readFileSync(OPENAPI_PATH, "utf-8"));
   const groups = new Map();
@@ -245,6 +295,13 @@ function main() {
   for (const [pathStr, methods] of Object.entries(spec.paths)) {
     for (const [method, op] of Object.entries(methods)) {
       const mapping = OPERATION_NAMES[op.operationId];
+      // 이동으로 시작하는 자리는 부르는 함수 대신 **주소를 만드는 함수**를 낸다.
+      if (mapping?.navigate) {
+        const group = mapping.navigate.group;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(genNavigator(pathStr, op, mapping.navigate));
+        continue;
+      }
       const generated = genOperation(pathStr, method, op);
       if (generated === null) continue;
       const group = mapping?.group ?? "misc";
@@ -262,9 +319,14 @@ function main() {
     groupFileNames.push({ group, fileName });
     const body = functions.join("\n")
     // 경로 파라미터가 있는 그룹만 `pathParam`을 가져온다 — 쓰지 않는 import는 lint가 잡는다.
-    const imports = body.includes("pathParam(")
-      ? 'import { pathParam, request } from "../../client.js";'
-      : 'import { request } from "../../client.js";';
+    const callers = [];
+    if (body.includes("pathParam(")) callers.push("pathParam");
+    if (body.includes("request<")) callers.push("request");
+    const lines = [];
+    if (callers.length) lines.push(`import { ${callers.join(", ")} } from "../../client.js";`);
+    // 주소만 만드는 함수는 요청을 보내지 않는다 — 설정에서 서버 주소만 읽는다.
+    if (body.includes("baseUrl()")) lines.push('import { baseUrl } from "../../config.js";');
+    const imports = lines.join("\n");
     const content =
       GENERATED_WARNING +
       `${imports}\nimport type { components } from "../schema.js";\n\n` +
@@ -331,7 +393,7 @@ try {
 
 \`\`\`ts
 import {
-  installAuth, restoreSession, signIn, signOut, isSignedIn, ApiUnauthenticatedError,
+  installAuth, restoreSession, signIn, signOut, isSignedIn, startSignIn, ApiUnauthenticatedError,
 } from "${PACKAGE_NAME}";
 
 // 1) 앱이 뜰 때 한 번. 갱신이 최종 실패하면 onSignedOut이 불린다.
@@ -343,8 +405,9 @@ installAuth({ onSignedOut: () => location.assign("/login") });
 const signedIn = await restoreSession();
 
 // 3) 아직 로그인이 없다면 둘 중 한 길을 쓴다.
-//    (a) 서버가 브라우저를 직접 상대하게 한다 — 이동만 시키고 돌아온 화면에서 2)를 다시 부른다.
-//        location.assign(apiBaseUrl + "/auth/google/start");
+//    (a) 서버가 브라우저를 직접 상대하게 한다 — **이동**이므로 돌아오지 않는다.
+//        돌아온 화면에서 2)를 다시 부르면 세션이 집어진다.
+//        startSignIn("google");
 //    (b) 제공자 스크립트로 받은 ID 토큰을 넘긴다.
 if (!signedIn) await signIn("google", googleIdToken);
 

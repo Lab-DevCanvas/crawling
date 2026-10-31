@@ -39,7 +39,7 @@ try {
 
 ```ts
 import {
-  installAuth, restoreSession, signIn, signOut, isSignedIn, ApiUnauthenticatedError,
+  installAuth, restoreSession, signIn, signOut, isSignedIn, startSignIn, ApiUnauthenticatedError,
 } from "@kang_the_conquoror/crawling-sdk";
 
 // 1) 앱이 뜰 때 한 번. 갱신이 최종 실패하면 onSignedOut이 불린다.
@@ -51,8 +51,9 @@ installAuth({ onSignedOut: () => location.assign("/login") });
 const signedIn = await restoreSession();
 
 // 3) 아직 로그인이 없다면 둘 중 한 길을 쓴다.
-//    (a) 서버가 브라우저를 직접 상대하게 한다 — 이동만 시키고 돌아온 화면에서 2)를 다시 부른다.
-//        location.assign(apiBaseUrl + "/auth/google/start");
+//    (a) 서버가 브라우저를 직접 상대하게 한다 — **이동**이므로 돌아오지 않는다.
+//        돌아온 화면에서 2)를 다시 부르면 세션이 집어진다.
+//        startSignIn("google");
 //    (b) 제공자 스크립트로 받은 ID 토큰을 넘긴다.
 if (!signedIn) await signIn("google", googleIdToken);
 

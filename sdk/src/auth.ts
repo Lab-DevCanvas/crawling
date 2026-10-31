@@ -68,6 +68,7 @@ import {
 import { ApiUnauthenticatedError } from "./errors.js";
 import {
   logIn,
+  signInUrl,
   logOut,
   logOutEverywhere,
   refreshTokens,
@@ -231,4 +232,50 @@ async function runRefresh(notify = true): Promise<string | null> {
     // 로그인해야 하는 이유를 알 수 없다. 토큰을 남기면 다음 시도에서 되살아난다.
     return null;
   }
+}
+
+
+/**
+ * 로그인을 시작할 자리 — 브라우저의 `location`이 이 모양이다.
+ *
+ * @public
+ */
+export interface NavigationTarget {
+  /** 그 주소로 이동한다. */
+  assign(url: string): void;
+}
+
+/**
+ * 서버가 브라우저를 직접 상대하는 로그인을 **시작한다** — 제공자 화면으로 이동한다.
+ *
+ * 이 길은 호출이 아니라 이동이다. 제공자의 동의 화면을 사람이 봐야 하므로 `fetch`로는 끝낼 수
+ * 없고, 그래서 이 함수는 값을 돌려주지 않는다. 돌아온 뒤 세션을 집어 오는 일은
+ * {@link restoreSession}이 한다 — 서버가 심는 쿠키는 `httpOnly`라 이 코드가 읽을 수 없다.
+ *
+ * 주소를 만드는 일은 생성물(`signInUrl`)이 한다. 그래야 경로가 서버 명세에 묶인다.
+ *
+ * @param provider - 제공자 경로 이름(예: `"google"`).
+ * @param target - 이동할 자리. 생략하면 브라우저의 `location`을 쓴다. 브라우저 밖(서버
+ *   렌더링, 시험)에서는 반드시 넘긴다 — 안에서 전역을 집으면 그 환경에서 **불러오는 것만으로**
+ *   깨지고, 이 경로를 시험할 방법도 사라진다.
+ * @throws {Error} 브라우저 밖인데 `target`을 넘기지 않았을 때.
+ * @example
+ * ```ts
+ * // 로그인 버튼
+ * startSignIn("google");
+ *
+ * // 돌아온 화면에서
+ * installAuth({ onSignedOut: () => location.assign("/login") });
+ * if (await restoreSession()) {
+ *   const me = await getMyAccount();
+ * }
+ * ```
+ * @public
+ */
+export function startSignIn(provider: AuthProvider, target?: NavigationTarget): void {
+  const destination = target ?? (typeof location === "undefined" ? undefined : location);
+  if (!destination) {
+    throw new Error("이동할 자리가 없다 — 브라우저 밖에서는 startSignIn에 target을 넘길 것");
+  }
+  destination.assign(signInUrl(provider));
 }
