@@ -1,7 +1,9 @@
 # cron/ — 배포 서버(GCP VM) OS cron 스케줄링
 
-> 버전: 2.0 · 최종 갱신: 2026-09-20
-> 역할/범위: 수집을 정기 실행하는 방법인 "배포 서버의 OS cron"을 등록하는 절차, 그 스케줄의
+> 버전: 2.1 · 최종 갱신: 2026-10-31
+> 역할/범위: **수집 예약은 이 자리를 떠났다** — 오케스트레이터가 넘겨받았고(`dags/collect_sources.py`),
+> 배포는 더 이상 수집 줄을 심지 않으며 이미 심긴 줄은 치운다. 이 문서는 그 예약을 **되돌릴 때**
+> 읽는 자리로 남는다. 아래는 그때 쓰는 절차, 그 스케줄의
 > 근거, 그리고 수집을 **어떤 프로세스 경계에서** 돌리는지와 그 근거를 다룬다. 배포처(GCP Compute Engine e2-micro VM)와 배포 절차 전체는
 > [`../docs/deployment-gcp.md`](../docs/deployment-gcp.md), 실행되는 배치가 내부적으로 무엇을 어떤
 > 순서로 하고 실패하면 어떻게 되는지는 [`../docs/collector-integration.md`](../docs/collector-integration.md)

@@ -122,26 +122,57 @@ def _dag_constant(name: str) -> str:
     raise AssertionError(f"DAG 파일에 {name}이 없다")
 
 
+def _is_cron_field(value: str) -> bool:
+    """시각 표기인가 — 숫자와 `*,-/`만으로 이루어졌는가."""
+    return bool(value) and all(character in "0123456789*,-/" for character in value)
+
+
+def _retired_crontab_schedule() -> str:
+    """꺼 둔 crontab 줄이 적은 시각.
+
+    **주석까지 읽는 이유**: 그 예약은 오케스트레이터로 넘어가면서 꺼졌지만, 줄 자체는 되돌릴 때
+    읽으려고 남겨 두었다. 활성 줄만 읽으면 전환하는 순간 이 고정이 사라지고, 그러면 수집 시각이
+    조용히 옮겨져도 아무것도 말하지 않는다.
+
+    꺼져 있어야 한다는 것 자체는 `scripts/check_duplicate_schedule.py`가 반대쪽에서 본다 —
+    둘이 함께 켜져 있으면 수집이 두 번 돈다.
+    """
+    for raw in CRONTAB.read_text(encoding="utf-8").splitlines():
+        line = raw.lstrip().lstrip("#").strip()
+        fields = line.split()
+        # 분·시·일·월·요일 다섯 칸 뒤에 명령이 오는 줄만 예약으로 본다. 첫 칸이 시각 표기인지
+        # 함께 보는 이유: 그 스크립트를 **설명하는 산문**도 같은 이름을 담고 있어, 이름만 보면
+        # 그 문장이 예약으로 읽힌다(실제로 그렇게 읽혔다).
+        if len(fields) > 5 and "collect_all.sh" in line and _is_cron_field(fields[0]):
+            return " ".join(fields[:5])
+    raise AssertionError("crontab 예시에서 수집 예약 줄을 찾지 못했다")
+
+
 def test_the_dag_schedule_matches_the_crontab():
     """**이 테스트가 없으면 수집 시각을 고정하는 것이 아무것도 없다.**
 
-    DAG의 상수를 DAG가 만든 값과 비교하는 것은 닫힌 고리다 — 둘이 함께 바뀌면 통과한다. 진짜
-    출처는 지금 돌고 있는 crontab이므로 그쪽과 맞춰 본다. 어긋나면 수집 시각이 조용히 옮겨지고,
-    그러면 이 작업의 결과와 수집량 변화가 섞여 원인을 가릴 수 없다.
+    DAG의 상수를 DAG가 만든 값과 비교하는 것은 닫힌 고리다 — 둘이 함께 바뀌면 통과한다. 바깥
+    출처는 전에 돌던 crontab이므로 그쪽과 맞춰 본다. 어긋나면 수집 시각이 조용히 옮겨지고,
+    그러면 전환의 결과와 수집량 변화가 섞여 원인을 가릴 수 없다 — 전환했으니 더 필요하다.
     """
     schedule = _dag_constant("SCHEDULE_UTC")
-    lines = [
-        line
-        for line in CRONTAB.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    assert lines, "crontab 예시에 활성 항목이 없다"
-    cron_fields = " ".join(lines[0].split()[:5])
+    cron_fields = _retired_crontab_schedule()
 
     assert schedule == cron_fields, (
         f"DAG 시각({schedule})과 crontab 시각({cron_fields})이 다르다 — "
         f"수집 시각을 바꾸려면 양쪽을 함께 고칠 것"
     )
+
+
+def test_the_crontab_entry_is_retired():
+    """켜 둔 채로 두면 같은 수집이 두 번 돈다 — 대상 사이트에 요청이 두 배로 간다."""
+    active = [
+        line
+        for line in CRONTAB.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+    assert active == [], f"crontab 예시에 아직 켜진 줄이 있다: {active}"
 
 
 # ---------------------------------------------------------------------------

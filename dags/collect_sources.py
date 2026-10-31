@@ -94,7 +94,7 @@ CONTAINER = ContainerSpec(
     # 순간 켜지면 같은 수집이 두 번 돈다 — 대상 사이트에 요청이 두 배로 가고 메모리 배분도
     # 깨진다. cron 항목을 지우는 커밋에서 이 줄을 함께 내린다.
     # 검사기가 그 짝을 강제한다(`scripts/checks/duplicate_schedule.py`).
-    is_paused_upon_creation=True,
+    is_paused_upon_creation=False,
     max_active_runs=1,
     # 한 회차 안에서도 작업을 겹쳐 돌리지 않는다. 매핑된 소스 작업에도 따로 상한을 두지만,
     # 여기서 한 번 더 막는 이유는 **상한을 한 곳에서 지우면 다른 곳이 남아 있어야** 하기 때문이다.

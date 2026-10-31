@@ -58,18 +58,29 @@ def test_the_committed_state_is_clean():
     assert check_repo(CRAWLING_ROOT) == []
 
 
-def test_the_committed_crontab_still_has_an_active_entry():
-    """이 전제가 깨지면(cron을 이미 지웠다면) 위 테스트가 **아무것도 보지 않고** 통과한다."""
-    assert active_crontab_entries(CRAWLING_ROOT)
-
-
 def test_the_committed_collection_dag_is_found():
     """DAG를 못 찾으면 검사가 공회전한다."""
     assert "dags/collect_sources.py" in scheduled_dag_files(CRAWLING_ROOT)
 
 
-def test_the_committed_collection_dag_starts_paused():
-    assert starts_paused(CRAWLING_ROOT, "dags/collect_sources.py") is True
+def test_exactly_one_place_wakes_collection():
+    """**이 저장소의 지금 상태**를 고정한다 — 깨우는 자리는 하나여야 한다.
+
+    전에는 "crontab에 활성 항목이 있고 DAG는 멈춘 채로 태어난다"를 고정했다. 그것은 전환 **전**의
+    모양이고, 전환하면서 거짓이 됐다. 그 둘을 그대로 두면 전환이 테스트를 깨뜨리는 일이 되고,
+    고치는 사람은 "무엇이 맞는 상태인가"가 아니라 "무엇을 지워야 통과하는가"를 보게 된다.
+
+    그래서 방향을 바꿔 **둘 중 정확히 하나만 깨운다**는 불변식을 고정한다. 어느 쪽이 깨우든
+    통과하고, 둘 다 깨우거나 아무도 깨우지 않으면 실패한다 — 후자는 수집이 영원히 멈춘 상태이고,
+    그것은 검사기가 보지 못하는 쪽이다.
+    """
+    cron_wakes = bool(active_crontab_entries(CRAWLING_ROOT))
+    dag_wakes = starts_paused(CRAWLING_ROOT, "dags/collect_sources.py") is False
+
+    assert cron_wakes != dag_wakes, (
+        f"수집을 깨우는 자리가 하나가 아니다 — cron={cron_wakes}, DAG={dag_wakes}. "
+        f"둘 다면 같은 수집이 두 번 돌고, 아무도 아니면 수집이 멈춘다"
+    )
 
 
 # ---------------------------------------------------------------------------

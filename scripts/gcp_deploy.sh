@@ -145,12 +145,10 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     exit 1
   fi
   printf '%s\\n' '$REVISION' > deployed-revision
-  # 수집은 API 컨테이너 안에서(docker exec) 돌리지 않는다 — 소스마다 별도 컨테이너를 띄우는
-  # cron/collect_all.sh를 부른다(근거는 그 파일과 cron/README.md). 예전 docker exec 방식으로
-  # 등록돼 있던 줄도 함께 지운다.
-  ( crontab -l 2>/dev/null | grep -v -e run_collectors.py -e collect_all.sh || true ; \
-    echo \"0 3,9 * * * cd /home/\$(whoami)/crawling && sudo bash cron/collect_all.sh >> /home/\$(whoami)/cron-run_collectors.log 2>&1\" \
-  ) | crontab -
+  # **수집 예약을 심지 않는다.** 그 일은 오케스트레이터가 넘겨받았다(dags/collect_sources.py).
+  # 이미 심겨 있던 줄은 여기서 치운다 — 두 자리가 같은 수집을 깨우면 요청이 두 배로 간다.
+  # 되돌리는 절차는 docs/airflow-operations.md의 "되돌리기"가 소유한다.
+  ( crontab -l 2>/dev/null | grep -v -e run_collectors.py -e collect_all.sh || true ) | crontab -
 "
 
 EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
