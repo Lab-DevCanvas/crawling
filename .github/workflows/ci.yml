@@ -272,5 +272,7 @@ jobs:
       # 위 codegen이 이미 재생성했으므로 여기서 차이만 본다 — 이것이 없으면 재생성을 빠뜨린
       # README가 PR을 통과하고, main 머지 후 배포 워크플로가 다시 써넣을 때까지 낡은 채 남는다.
       # 경로를 README로 한정하는 이유: 같은 codegen이 쓰는 `src/generated/`는 커밋 대상이 아니다.
-      - name: 생성물 드리프트 검사 (sdk/README.md)
-        run: git diff --exit-code README.md
+      - name: 생성물 드리프트 검사 (sdk/README.md · sdk/docs/)
+        # 문서도 생성물이다 — 명세가 바뀌었는데 다시 만들지 않으면 **문서만 옛 API를 안내한다.**
+        # 그 어긋남은 아무것도 실패시키지 않으므로 여기서 본다.
+        run: git diff --exit-code README.md docs/

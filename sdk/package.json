@@ -12,19 +12,21 @@
     }
   },
   "files": [
+    "README.md",
     "dist",
-    "src",
-    "README.md"
+    "docs",
+    "src"
   ],
   "sideEffects": false,
   "scripts": {
     "codegen:types": "openapi-typescript ../openapi.json -o src/generated/schema.d.ts",
     "codegen:endpoints": "node scripts/gen-sdk.mjs",
-    "codegen": "npm run codegen:types && npm run codegen:endpoints",
+    "codegen": "npm run codegen:types && npm run codegen:endpoints && npm run codegen:docs",
     "build": "npm run codegen && tsc -p tsconfig.json && node scripts/copy-schema-dts.mjs",
     "typecheck": "npm run codegen && tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "codegen:docs": "node scripts/gen-docs.mjs"
   },
   "engines": {
     "node": ">=18"

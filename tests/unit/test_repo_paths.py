@@ -234,3 +234,26 @@ def test_external_url_path_is_not_local_but_adjacent_local_path_is_checked(tmp_p
     violations = check_file(REPO_ROOT, doc)
     assert len(violations) == 1
     assert "docs/does-not-exist.md" in violations[0]
+
+
+def test_a_relative_link_inside_code_is_not_judged(tmp_path):
+    """코드 파일 안의 상대 링크는 **내보낼 글**이고, 그 글이 어디에 쓰일지는 알 수 없다.
+
+    문서 생성기가 그렇다 — 링크는 생성된 트리 안에서 성립하지, 생성기의 이웃에서 성립하지
+    않는다. 그것을 낡은 인용으로 잡으면 생성기를 둘 수 없게 된다.
+    """
+    generator = tmp_path / "gen-docs.mjs"
+    generator.write_text('lines.push("- [에러 참조](./errors.md)");\n', encoding="utf-8")
+
+    assert check_file(REPO_ROOT, generator) == []
+
+
+def test_a_relative_link_inside_markdown_is_still_judged(tmp_path):
+    """마크다운 안에서는 그 파일의 이웃이 뜻이다 — 거기서는 낡은 링크를 잡아야 한다."""
+    document = tmp_path / "doc.md"
+    document.write_text("자세한 것은 [여기](./no_such_file.md).\n", encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, document)
+
+    assert len(violations) == 1, violations
+    assert "no_such_file.md" in violations[0]

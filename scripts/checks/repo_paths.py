@@ -8,7 +8,9 @@ r"""
 
 - 최상위 폴더명으로 시작하는 경로 표기(예: `src/core/services/collection/crawl_runner.py`) —
   인정하는 최상위 폴더 이름은 손으로 적지 않고 `top_level_dirs()`가 저장소에서 직접 읽는다
-- 마크다운 상대 링크(예: `[제목](./collector-integration.md)`) — 링크가 있는 파일 기준으로 해석한다
+- 마크다운 상대 링크(예: `[제목](./collector-integration.md)`) — 링크가 있는 파일 기준으로
+  해석한다. **마크다운 파일 안에서만** 그렇게 본다: 코드 파일 안의 같은 표기는 보통 내보낼
+  글이고, 그 글이 어디에 쓰일지는 여기서 알 수 없다
 - 최상위 폴더를 **뗀** 경로 표기(예: `core/services/x.py`, `errors/base.py`) — 앞을 생략해도
   저장소 안의 파일을 가리키는 인용이므로 낡으면 똑같이 사람을 헤매게 한다. 여기서는 루트 기준
   표기와 달리 "끝이 같은 파일이 저장소에 있는가"로 판정한다(`_matches_tracked_tail()`).
@@ -290,6 +292,12 @@ def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[
             )
             continue
         if kind == "link":
+            # 상대 링크의 뜻은 **그 링크가 살게 될 파일**이 정한다. 마크다운 파일 안이면 그
+            # 파일의 이웃이지만, 코드 파일 안의 같은 표기는 보통 **내보낼 글**이고 그 글이
+            # 어디에 쓰일지는 여기서 알 수 없다(문서 생성기가 그렇다). 그래서 마크다운에서만
+            # 이웃으로 해석한다 — 코드 파일의 경로 인용은 아래 두 모양이 그대로 본다.
+            if path.suffix.lower() != ".md":
+                continue
             if (path.parent / cited).exists():
                 continue
         elif (
