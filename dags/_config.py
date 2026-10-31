@@ -87,8 +87,11 @@ class CollectionConfig:
             env_file=_env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env")),
             max_concurrent_sources=int(_env("COLLECTOR_MAX_CONCURRENT_SOURCES", "1")),
             source_timeout=timedelta(minutes=int(_env("COLLECTOR_SOURCE_TIMEOUT_MINUTES", "30"))),
-            # 기본값을 비워 두는 이유: 지금 수집은 오케스트레이터와 같은 기계에서 돌린다는
-            # 뜻이다. 기계를 정하면 이 셋만 채운다.
+            # 기본값을 비워 두는 이유: 이 모듈은 **어느 기계인지 모른다.** 비면 오케스트레이터
+            # 자신의 기계에서 돌린다는 뜻이고, 그 기계에는 수집 이미지가 없으므로 회차가
+            # 실패한다 — 그래서 배포가 그 셋을 채워 보낸다(docs/airflow-operations.md).
+            # 여기에 기계 이름을 적지 않는 이유: 이 파일은 환경값의 진입점이지 배포 대상의
+            # 목록이 아니다. 적어 두면 기계를 옮길 때 코드 변경이 된다.
             project=_env("COLLECTOR_GCP_PROJECT", ""),
             zone=_env("COLLECTOR_GCP_ZONE", ""),
             vm_name=_env("COLLECTOR_VM_NAME", ""),

@@ -211,15 +211,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # **컨테이너가 뜬 뒤에** 치우는 이유: 전에 치우면 기동이 실패했을 때 되돌릴 판이 사라진다.
   sudo docker image prune -f >/dev/null 2>&1 || true
 
-  # 접속 키를 **여기서** 만들어 둔다. 만드는 일 자체가 안내를 출력하므로, 회차 안에서 처음
-  # 일어나면 그 출력이 결과에 섞인다. 배포에서 한 번 치르면 그 뒤 회차는 조용하다.
+  # 접속 키를 **여기서** 만들어 둔다. 만드는 일 자체가 안내를 표준 출력으로 쏟으므로, 회차
+  # 안에서 처음 일어나면 그 출력이 결과에 섞인다 — 소스 목록 자리에 이름이 아닌 것이 들어온다.
   #
-  # 실패해도 배포를 멈추지 않는다: 권한이 아직 없는 상태도 정상이고(사람이 주는 단계가 있다),
-  # 그때는 회차가 자기 오류로 그 사실을 말하는 편이 낫다.
-  sudo docker exec '$CONTAINER_NAME' gcloud compute ssh \
-    --project='$COLLECTOR_GCP_PROJECT' --zone='$COLLECTOR_GCP_ZONE' --quiet \
-    '$COLLECTOR_VM_NAME' --command=true >/dev/null 2>&1 \
-    && echo '  접속 키 준비됨' || echo '  접속 키를 미리 만들지 못했다 — 권한을 확인할 것'
+  # 다른 기계에 접속해서 만들지 않는다. 접속으로 만들면 그 기계의 메타데이터에 열쇠가 등록되어
+  # **이 배포가 기존 기계를 건드리는 일**이 된다(리허설이 그것을 막는다). 열쇠는 이 기계 안에서
+  # 만들 수 있고, 등록은 첫 회차가 알아서 한다.
+  sudo docker exec '$CONTAINER_NAME' bash -lc     'test -f ~/.ssh/google_compute_engine || ssh-keygen -q -t rsa -b 3072 -N "" -C orchestrator -f ~/.ssh/google_compute_engine'     && echo '  접속 키 준비됨' || echo '  접속 키를 미리 만들지 못했다'
 
   printf '%s\n' '$REVISION' | sudo tee '$REMOTE_DIR/deployed-revision' >/dev/null
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
