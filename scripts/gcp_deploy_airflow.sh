@@ -162,6 +162,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # 적으면 그것이 이 기계에서 명령으로 실행된다(실제로 그렇게 깨졌다).
   sudo chown -R 50000:0 '$REMOTE_DIR/state'
 
+  # 접속 키를 릴리스 밖에 보존한다. 컨테이너 안에만 두면 **다시 만들 때마다 사라지고**, 그러면
+  # 다음 원격 호출이 키를 새로 만들면서 그 안내를 **표준 출력으로** 쏟는다 — 그 통로는 소스
+  # 이름만 나르므로 회차가 이름이 아닌 것이 있다는 오류로 끝난다(실제로 그렇게 끝났다).
+  sudo mkdir -p '$REMOTE_DIR/ssh'
+  sudo chown -R 50000:0 '$REMOTE_DIR/ssh'
+  sudo chmod 700 '$REMOTE_DIR/ssh'
+
   # 환경값을 릴리스 밖에 둔다 — 릴리스 폴더에 두면 다음 배포에서 함께 사라진다. 권한을 먼저
   # 좁힌 뒤 옮긴다.
   sudo touch '$REMOTE_DIR/orchestrator.env'
@@ -191,6 +198,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     -p '$UI_PORT:8080' \
     -v '$REMOTE_DIR/current:/repo:ro' \
     -v '$REMOTE_DIR/state:/opt/airflow' \
+    -v '$REMOTE_DIR/ssh:/home/airflow/.ssh' \
     --env-file '$REMOTE_DIR/orchestrator.env' \
     -e AIRFLOW__CORE__DAGS_FOLDER=/repo/dags \
     -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
@@ -202,6 +210,16 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # 넘으므로 몇 번만 배포해도 디스크가 찬다 — 그러면 다음 배포가 빌드 중에 실패한다.
   # **컨테이너가 뜬 뒤에** 치우는 이유: 전에 치우면 기동이 실패했을 때 되돌릴 판이 사라진다.
   sudo docker image prune -f >/dev/null 2>&1 || true
+
+  # 접속 키를 **여기서** 만들어 둔다. 만드는 일 자체가 안내를 출력하므로, 회차 안에서 처음
+  # 일어나면 그 출력이 결과에 섞인다. 배포에서 한 번 치르면 그 뒤 회차는 조용하다.
+  #
+  # 실패해도 배포를 멈추지 않는다: 권한이 아직 없는 상태도 정상이고(사람이 주는 단계가 있다),
+  # 그때는 회차가 자기 오류로 그 사실을 말하는 편이 낫다.
+  sudo docker exec '$CONTAINER_NAME' gcloud compute ssh \
+    --project='$COLLECTOR_GCP_PROJECT' --zone='$COLLECTOR_GCP_ZONE' --quiet \
+    '$COLLECTOR_VM_NAME' --command=true >/dev/null 2>&1 \
+    && echo '  접속 키 준비됨' || echo '  접속 키를 미리 만들지 못했다 — 권한을 확인할 것'
 
   printf '%s\n' '$REVISION' | sudo tee '$REMOTE_DIR/deployed-revision' >/dev/null
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
