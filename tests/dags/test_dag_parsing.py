@@ -229,8 +229,27 @@ def test_the_evaluation_tasks_are_not_retried(dagbag):
         assert dagbag.dags["evaluate_variants"].get_task(task_id).retries == 0
 
 
-def test_every_dag_is_born_paused(dagbag):
-    """전환 중에는 **전부 멈춘 상태로 태어나야 한다.** 하나라도 켜진 채 배포되면 지금 돌고
-    있는 것과 겹친다."""
-    for dag_id, dag in dagbag.dags.items():
-        assert dag.is_paused_upon_creation is True, dag_id
+#: 깨우는 일을 **이미 넘겨받은** DAG. 여기 없는 DAG가 깨어나면 같은 일을 하던 쪽과 겹친다.
+#:
+#: 전에는 "전부 멈춘 상태"를 고정했다. 그것은 전환 **전**의 모양이고, 수집을 넘겨받으면서
+#: 거짓이 됐다 — 그대로 두면 전환이 테스트를 깨뜨리는 일이 되고, 고치는 사람은 무엇이 맞는
+#: 상태인가가 아니라 무엇을 지워야 통과하는가를 보게 된다.
+#:
+#: 하나를 더 넘겨받을 때 여기에 적는 것이 그 전환의 **마지막 단추**다. 적지 않으면 이 테스트가
+#: 막고, 적기만 하고 상대를 끄지 않으면 `scripts/check_duplicate_schedule.py`가 막는다.
+TRANSITIONED_DAGS = {"collect_sources"}
+
+
+def test_only_transitioned_dags_are_born_awake(dagbag):
+    """깨어난 채로 태어나는 DAG는 **넘겨받은 것만**이어야 한다.
+
+    넘겨받지 않은 DAG가 켜진 채 배포되면 지금 돌고 있는 것과 겹친다. 반대로 넘겨받은 DAG가
+    멈춘 채 배포되면 그 일을 **아무도 하지 않는다** — 그쪽은 아무 오류도 내지 않으므로 더
+    늦게 드러난다.
+    """
+    awake = {dag_id for dag_id, dag in dagbag.dags.items() if dag.is_paused_upon_creation is False}
+
+    assert awake == TRANSITIONED_DAGS, (
+        f"깨어난 DAG가 넘겨받은 목록과 다르다 — 깨어남={sorted(awake)}, "
+        f"넘겨받음={sorted(TRANSITIONED_DAGS)}"
+    )
