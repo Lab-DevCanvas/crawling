@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.37 · 최종 갱신: 2026-10-29
+> 버전: 1.39 · 최종 갱신: 2026-11-02
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -362,3 +362,17 @@ AI 검색의 타입·Port·정책·어댑터 구조는 [ai-search.md](./ai-searc
 
 RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호스트 설정 원본은
 `deploy/rag-https/`에 둔다. 실행·인증서 운영은 [배포 문서](./deployment-gcp.md#rag-고정-ip-https)를 따른다.
+
+## 개인 작업공간 구현 위치
+
+- `src/core/ports/workspace_repository.py`: 계정별 작업공간 저장 계약.
+- `src/core/services/account/workspace.py`: revision 충돌 정책.
+- `src/infra/repositories/workspace_repository.py`: MongoDB 조회·조건부 교체.
+- `src/api/schemas/workspace.py`: 크기 제한을 포함한 HTTP 모델.
+- `src/api/presenters/workspace_presenter.py`: 저장 결과의 HTTP 응답 변환.
+
+라우팅은 기존 `src/api/routers/accounts.py`, 조립은 `src/api/deps.py`가 담당한다.
+
+계정의 표시 이름 생성은 `src/core/services/account/nickname.py`, 탈퇴 순서와 실패 전파는
+`src/core/services/account/withdrawal.py`가 담당한다. 닉네임 칼럼 마이그레이션은
+`migrations/versions/0003_account_nickname.py`이며 계정의 기존 Port와 관계형 구현을 확장한다.
