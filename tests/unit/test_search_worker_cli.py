@@ -33,7 +33,7 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
     store.generation_lock.return_value.__enter__.return_value = locked
     store.reserve.return_value = budget
     monkeypatch.setattr(run_search_sync, "SearchIndexRepository", lambda *args, **kwargs: store)
-    monkeypatch.setattr(run_search_sync, "get_db", lambda: object())
+    monkeypatch.setattr(run_search_sync, "get_batch_db", lambda: object())
     for name in (
         "SearchEventRepository",
         "ActivityRepository",

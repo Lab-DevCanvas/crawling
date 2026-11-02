@@ -35,15 +35,15 @@ def _load_module():
 def cli(monkeypatch):
     module = _load_module()
     # DB에 붙지 않게 조립 지점을 전부 대체한다.
-    monkeypatch.setattr(module, "get_db", lambda: object())
-    monkeypatch.setattr(module, "ensure_indexes", lambda: None)
-    monkeypatch.setattr(module, "MongoCrawlStorage", lambda db: object())
+    monkeypatch.setattr(module, "get_batch_db", lambda: object())
+    monkeypatch.setattr(module, "ensure_indexes", lambda db=None: None)
+    monkeypatch.setattr(module, "MongoCrawlStorage", lambda db, retry=None: object())
     return module
 
 
 def test_list_prints_source_names_without_touching_db(cli, monkeypatch, capsys):
     monkeypatch.setattr(cli, "build_collectors", lambda: {"saramin": object(), "allcon": object()})
-    monkeypatch.setattr(cli, "get_db", lambda: pytest.fail("--list는 DB에 연결하면 안 된다"))
+    monkeypatch.setattr(cli, "get_batch_db", lambda: pytest.fail("--list는 DB에 연결하면 안 된다"))
 
     assert cli.main(["--list"]) == 0
     assert capsys.readouterr().out.split() == ["saramin", "allcon"]

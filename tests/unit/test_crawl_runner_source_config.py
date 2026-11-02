@@ -7,16 +7,22 @@ import mongomock
 import pytest
 
 import src.core.services.collection.crawl_runner as crawl_runner
+from src.collectors.outcome import CollectionOutcome
 from src.infra.crawl_storage import MongoCrawlStorage
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.errors.crawl import SourceDisabledError
 
 
 class _FakeCollector:
+    uses_collection_context = False
+    outcome = None
+
     source = "youthcenter"
 
     def run(self, mode: str = "today") -> list[dict]:
-        return [{"source": "youthcenter", "policy_id": "1", "title": "t"}]
+        items = [{"source": "youthcenter", "policy_id": "1", "title": "t"}]
+        self.outcome = CollectionOutcome(items=items, targets=len(items))
+        return items
 
 
 @pytest.fixture

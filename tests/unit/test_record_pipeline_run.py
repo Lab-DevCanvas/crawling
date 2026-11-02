@@ -24,7 +24,7 @@ def recorded(monkeypatch, fake_db):
     """기록 대상을 메모리 저장소로 바꾼다."""
     import scripts.record_pipeline_run as module
 
-    monkeypatch.setattr(module, "get_db", lambda: fake_db)
+    monkeypatch.setattr(module, "get_batch_db", lambda: fake_db)
     return fake_db["crawl_jobs"]
 
 
@@ -165,7 +165,7 @@ def test_a_storage_failure_does_not_crash_the_command(monkeypatch, capsys):
     def boom():
         raise RuntimeError("저장소에 닿지 못했다")
 
-    monkeypatch.setattr(module, "get_db", boom)
+    monkeypatch.setattr(module, "get_batch_db", boom)
 
     assert main([json.dumps(_summary(_row("alpha")))]) == 1
     assert "기록하지 못했다" in capsys.readouterr().err

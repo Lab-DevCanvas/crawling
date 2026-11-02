@@ -49,7 +49,7 @@ class _Service:
 @pytest.fixture(autouse=True)
 def _no_provider(monkeypatch):
     """조립과 저장소를 가짜로 — 공급자도 저장소도 부르지 않는다."""
-    monkeypatch.setattr(evaluate_variants, "get_db", lambda: object())
+    monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: object())
     monkeypatch.setattr(
         evaluate_variants, "build_ai_search_service", lambda db, name: _Service(name)
     )

@@ -12,6 +12,7 @@ import pytest
 
 import src.collectors.contest.linkareer.linkareer as collector_module
 from src.collectors.contest.linkareer.linkareer import LinkareerCollector
+from src.shared.errors.collection import ItemDetailError
 
 #: 픽스처를 저장한 시점. 기간 판정은 "오늘"에 달렸으므로 그 날로 고정한다 — 고정하지 않으면
 #: 저장된 공고의 마감일이 지나는 순간 아무도 건드리지 않은 테스트가 깨진다.
@@ -40,14 +41,25 @@ def test_parse_list_extracts_items():
     assert first["period_end"] == "2026-09-20"
 
 
-def test_parse_detail_extracts_fields():
+def test_parse_detail_extracts_fields(monkeypatch):
+    monkeypatch.setattr(collector_module, "today_kst", lambda: datetime.date(2026, 10, 30))
     html = (_FIXTURES / "linkareer_detail.html").read_text(encoding="utf-8")
-    detail = LinkareerCollector._parse_detail(html)
+    detail = LinkareerCollector._parse_detail(html, "360881")
 
-    assert "period_status" in detail
-    assert "categories" in detail
+    assert detail["period_status"] == "ongoing"
+    assert detail["period_end"] == "2026-11-15"
+    assert detail["categories"] == ["학술"]
+    assert detail["targets"] == ["대학생", "직장인/일반인"]
+    assert detail["benefits"]
     assert "manager_email" in detail
 
 
-def test_parse_detail_returns_empty_dict_on_missing_next_data():
-    assert LinkareerCollector._parse_detail("<html><body>no data here</body></html>") == {}
+def test_parse_detail_raises_on_missing_next_data():
+    with pytest.raises(ItemDetailError):
+        LinkareerCollector._parse_detail("<html><body>no data here</body></html>", "360881")
+
+
+def test_parse_detail_raises_when_the_activity_is_not_in_the_state():
+    html = (_FIXTURES / "linkareer_detail.html").read_text(encoding="utf-8")
+    with pytest.raises(ItemDetailError):
+        LinkareerCollector._parse_detail(html, "999")

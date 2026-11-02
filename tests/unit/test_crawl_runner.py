@@ -12,12 +12,16 @@ first_collected_at/last_seen_at을 갖는다(ActivityRepository.upsert_one()이 
 import mongomock
 import pytest
 
+from src.collectors.outcome import CollectionOutcome
 from src.core.services.collection import crawl_runner
 from src.infra.crawl_storage import MongoCrawlStorage
 from src.shared.errors.crawl import UnknownSourceError
 
 
 class _FakeCollector:
+    uses_collection_context = False
+    outcome = None
+
     def __init__(
         self, source: str, items: list[dict] | None = None, error: Exception | None = None
     ):
@@ -28,6 +32,7 @@ class _FakeCollector:
     def run(self, mode: str = "today") -> list[dict]:
         if self._error is not None:
             raise self._error
+        self.outcome = CollectionOutcome(items=self._items, targets=len(self._items))
         return self._items
 
 
@@ -56,7 +61,10 @@ def test_run_source_stores_items_and_returns_summary(db, monkeypatch):
 
     summary = crawl_runner.run_source(MongoCrawlStorage(db), "linkareer")
 
-    assert summary == {"item_count": 1, "raw_count": 1, "common_count": 1}
+    assert summary["item_count"] == 1
+    assert summary["raw_count"] == 1
+    assert summary["common_count"] == 1
+    assert summary["status"] == "SUCCESS"
     assert db["raw_linkareer"].count_documents({}) == 1
     assert db["common_activities"].count_documents({}) == 1
 
@@ -85,7 +93,7 @@ def test_run_all_isolates_failures_per_source(db, monkeypatch):
 
     summary = crawl_runner.run_all(MongoCrawlStorage(db))
 
-    assert summary["results"]["linkareer"] == {"item_count": 1, "raw_count": 1, "common_count": 1}
+    assert summary["results"]["linkareer"]["raw_count"] == 1
     assert summary["failures"] == {"allcon": "network down"}
 
 
