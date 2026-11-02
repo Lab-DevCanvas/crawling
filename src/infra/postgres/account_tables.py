@@ -110,6 +110,7 @@ class AccountRow(AccountBase):
     provider_subject: Mapped[str] = mapped_column(String(255))
     # 식별자가 아니라 연락·표시용 부가 정보다. 바뀌거나 가려질 수 있어 비어 있어도 된다.
     email: Mapped[str | None] = mapped_column(String(320), default=None)
+    nickname: Mapped[str | None] = mapped_column(String(40), default=None)
     role: Mapped[Role] = mapped_column(_enum_column(Role, "account_role"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

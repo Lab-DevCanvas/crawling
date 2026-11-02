@@ -21,10 +21,16 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
+from src.api.auth.cookies import clear_tokens
 from src.api.auth.dependencies import AuthenticatedCaller, require_caller
-from src.api.deps import get_account_service, get_profile_service
+from src.api.deps import (
+    get_account_service,
+    get_profile_service,
+    get_withdrawal_service,
+    get_workspace_service,
+)
 from src.api.presenters.account_presenter import (
     to_account_read,
     to_eligibility_facts,
@@ -32,19 +38,26 @@ from src.api.presenters.account_presenter import (
     to_profile_delete_response,
     to_profile_read,
 )
+from src.api.presenters.workspace_presenter import to_workspace_read
 from src.api.responses.accounts import (
     ACCOUNT_RESPONSES,
     PROFILE_RESPONSES,
     PROFILE_WRITE_RESPONSES,
+    WORKSPACE_WRITE_RESPONSES,
 )
 from src.api.schemas.account import (
     AccountRead,
+    AccountUpdate,
     ProfileDeleteResponse,
     ProfileRead,
     ProfileUpdate,
 )
+from src.api.schemas.workspace import WorkspaceRead, WorkspaceUpdate
 from src.api.services.account_service import AccountService
 from src.core.services.account.profile import ProfileService, reject_forbidden_fields
+from src.core.services.account.withdrawal import WithdrawalService
+from src.core.services.account.workspace import WorkspaceService
+from src.shared.config import get_settings
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -140,3 +153,47 @@ async def delete_my_profile(
 ) -> ProfileDeleteResponse:
     """프로필만 지운다 — 계정과 세션은 남는다(탈퇴는 아직 범위 밖이다)."""
     return to_profile_delete_response(await service.delete(caller.account_id))
+
+
+@router.get("/me/workspace", response_model=WorkspaceRead, responses=PROFILE_RESPONSES)
+async def get_my_workspace(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> WorkspaceRead:
+    """로그인한 계정의 저장 목록·지원 계획·채팅을 읽는다."""
+    return to_workspace_read(await service.get(caller.account_id))
+
+
+@router.put("/me/workspace", response_model=WorkspaceRead, responses=WORKSPACE_WRITE_RESPONSES)
+async def save_my_workspace(
+    payload: WorkspaceUpdate,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> WorkspaceRead:
+    """다른 탭의 변경을 덮어쓰지 않고 본인 작업공간을 저장한다."""
+    return to_workspace_read(
+        await service.save(
+            caller.account_id, payload.revision, payload.data.model_dump(mode="json")
+        )
+    )
+
+
+@router.patch("/me", response_model=AccountRead, responses=PROFILE_WRITE_RESPONSES)
+async def update_my_account(
+    payload: AccountUpdate,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: AccountService = Depends(get_account_service),
+) -> AccountRead:
+    """본인의 표시용 닉네임을 변경한다."""
+    return to_account_read(await service.rename(caller.account_id, payload.nickname))
+
+
+@router.delete("/me", status_code=204, responses=ACCOUNT_RESPONSES)
+async def delete_my_account(
+    response: Response,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WithdrawalService = Depends(get_withdrawal_service),
+) -> None:
+    """본인의 계정·프로필·스냅샷·작업공간과 모든 세션을 삭제한다."""
+    await service.withdraw(caller.account_id)
+    clear_tokens(response, cross_site=get_settings().oauth_cookie_cross_site)

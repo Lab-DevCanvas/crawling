@@ -67,6 +67,7 @@ class Account:
     created_at: datetime
     #: 마지막으로 로그인한 시각. 휴면 계정 판단과 운영 보고에 쓴다.
     last_login_at: datetime | None = None
+    nickname: str | None = None
 
 
 @dataclass

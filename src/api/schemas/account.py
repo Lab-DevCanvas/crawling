@@ -53,6 +53,7 @@ class AccountRead(BaseModel):
     """
 
     account_id: str
+    nickname: str | None = None
     provider: IdentityProvider
     email: str | None
     role: Role
@@ -131,3 +132,15 @@ class ProfileDeleteResponse(BaseModel):
     """지울 프로필이 있었는지. 계정은 남는다."""
 
     deleted: bool
+
+
+class AccountUpdate(BaseModel):
+    """표시용 닉네임 변경. 인증 신원은 바꾸지 않는다."""
+
+    model_config = ConfigDict(extra="forbid")
+    nickname: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=2, max_length=40, pattern=r"^[가-힣A-Za-z0-9_ ]+$"
+        ),
+    ]

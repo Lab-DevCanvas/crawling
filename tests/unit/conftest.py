@@ -105,6 +105,21 @@ class FakeAccounts:
         if account is not None:
             account.last_login_at = at
 
+    async def set_nickname(
+        self, account_id: str, nickname: str, *, only_if_empty: bool = False
+    ) -> str:
+        account = self.accounts[account_id]
+        if not only_if_empty or account.nickname is None:
+            account.nickname = nickname
+        return account.nickname
+
+    async def delete_account(self, account_id: str) -> None:
+        self.accounts.pop(account_id, None)
+        self.profiles.pop(account_id, None)
+        self.snapshots = {
+            key: value for key, value in self.snapshots.items() if value.account_id != account_id
+        }
+
     async def get_profile(self, account_id: str) -> UserProfile | None:
         return self.profiles.get(account_id)
 

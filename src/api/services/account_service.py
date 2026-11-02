@@ -1,5 +1,5 @@
 """
-계정 조회 — 저장소에서 계정 하나를 읽고 "없음"을 결정으로 바꾼다.
+계정 조회·닉네임 갱신 — 저장소의 없음 처리와 표시 이름 저장을 조율한다.
 
 역할/범위: 추상 Port만 보고, 저장 기술도 HTTP도 모른다. 로그인·세션 발급과 프로필 정책은
 도메인(`src/core/services/account/`)이 갖는다 — 그쪽은 제품이 정하는 규칙이고, 이 파일은
@@ -10,6 +10,7 @@
 """
 
 from src.core.ports.account_repository import AccountRepositoryPort
+from src.core.services.account.nickname import new_nickname
 from src.core.types.account.models import Account
 from src.shared.errors.account import AccountNotFoundError
 
@@ -27,4 +28,13 @@ class AccountService:
         account = await self._accounts.find_by_id(account_id)
         if account is None:
             raise AccountNotFoundError("계정을 찾을 수 없습니다.")
+        if account.nickname is None:
+            account.nickname = await self._accounts.set_nickname(
+                account_id, new_nickname(), only_if_empty=True
+            )
+        return account
+
+    async def rename(self, account_id: str, nickname: str) -> Account:
+        account = await self.get_account(account_id)
+        account.nickname = await self._accounts.set_nickname(account_id, nickname)
         return account

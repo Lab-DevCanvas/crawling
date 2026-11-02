@@ -24,3 +24,9 @@ PROFILE_WRITE_RESPONSES = {
     ),
     **problem_response(422, "허용 값 밖이거나 모양이 맞지 않음"),
 }
+
+WORKSPACE_WRITE_RESPONSES = {
+    **PROFILE_RESPONSES,
+    **problem_response(409, "작업공간 revision 충돌 — 최신 데이터를 조회하고 변경을 적용해야 함"),
+    **problem_response(422, "작업공간 형식 또는 크기 제한 위반"),
+}

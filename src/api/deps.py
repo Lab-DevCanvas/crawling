@@ -509,3 +509,23 @@ def get_code_exchange() -> "AuthorizationCodeExchangePort":
             token_url=s.google_oauth_token_url,
         )
     )
+
+
+def get_workspace_service(db: Database = Depends(get_db)):
+    """인증된 계정의 작업공간 저장소를 조립한다."""
+    from src.core.services.account.workspace import WorkspaceService
+    from src.infra.repositories.workspace_repository import WorkspaceRepository
+
+    return WorkspaceService(WorkspaceRepository(db))
+
+
+def get_withdrawal_service(
+    accounts=Depends(get_account_repository, scope="function"),
+    db: Database = Depends(get_db),
+    sessions=Depends(get_session_store),
+):
+    """탈퇴의 관계형·문서 저장소와 세션 구현을 조립한다."""
+    from src.core.services.account.withdrawal import WithdrawalService
+    from src.infra.repositories.workspace_repository import WorkspaceRepository
+
+    return WithdrawalService(_accounts_or_unavailable(accounts), WorkspaceRepository(db), sessions)

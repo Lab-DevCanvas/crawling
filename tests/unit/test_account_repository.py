@@ -482,3 +482,23 @@ def test_missing_rows_come_back_as_none(session):
         )
 
     assert asyncio.run(scenario()) == (None, None, None)
+
+
+def test_nickname_updates_and_account_deletion_remove_owned_rows(session):
+    async def scenario():
+        repo = PostgresAccountRepository(session)
+        await repo.create(_account())
+        await repo.create(_account("acc-2", "sub-2"))
+        assert await repo.set_nickname("acc-1", "첫닉네임", only_if_empty=True) == "첫닉네임"
+        assert await repo.set_nickname("acc-1", "다른닉네임", only_if_empty=True) == "첫닉네임"
+        assert await repo.set_nickname("acc-1", "수정한닉네임") == "수정한닉네임"
+        assert (await repo.find_by_id("acc-1")).nickname == "수정한닉네임"
+        await repo.save_profile(_profile())
+        await repo.save_snapshot(ProfileSnapshot("snapshot", "acc-1", _facts(), _NOW))
+        await repo.delete_account("acc-1")
+        assert await repo.find_by_id("acc-1") is None
+        assert await repo.get_profile("acc-1") is None
+        assert await repo.get_snapshot("snapshot") is None
+        assert await repo.find_by_id("acc-2") is not None
+
+    asyncio.run(scenario())

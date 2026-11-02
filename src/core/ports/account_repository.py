@@ -74,3 +74,9 @@ class AccountRepositoryPort(Protocol):
     async def get_snapshot(self, snapshot_id: str) -> ProfileSnapshot | None:
         """과거 판정의 근거를 되살릴 때 쓴다."""
         ...
+
+    async def set_nickname(
+        self, account_id: str, nickname: str, *, only_if_empty: bool = False
+    ) -> str: ...
+
+    async def delete_account(self, account_id: str) -> None: ...

@@ -53,6 +53,7 @@ def _account_to_domain(row: AccountRow) -> Account:
         role=row.role,
         created_at=row.created_at,
         last_login_at=row.last_login_at,
+        nickname=row.nickname,
     )
 
 
@@ -120,6 +121,7 @@ class PostgresAccountRepository:
                     provider=account.identity.provider,
                     provider_subject=account.identity.subject,
                     email=account.identity.email,
+                    nickname=account.nickname,
                     role=account.role,
                     created_at=account.created_at,
                     last_login_at=account.last_login_at,
@@ -236,3 +238,33 @@ class PostgresAccountRepository:
             )
 
         return await self._run(read)
+
+    async def set_nickname(
+        self, account_id: str, nickname: str, *, only_if_empty: bool = False
+    ) -> str:
+        def write() -> str:
+            query = update(AccountRow).where(AccountRow.id == account_id)
+            if only_if_empty:
+                query = query.where(AccountRow.nickname.is_(None))
+            self._session.execute(query.values(nickname=nickname))
+            self._session.flush()
+            value = self._session.execute(
+                select(AccountRow.nickname).where(AccountRow.id == account_id)
+            ).scalar_one()
+            assert value is not None
+            return value
+
+        return await self._run(write)
+
+    async def delete_account(self, account_id: str) -> None:
+        def write() -> None:
+            self._session.execute(
+                delete(ProfileSnapshotRow).where(ProfileSnapshotRow.account_id == account_id)
+            )
+            self._session.execute(
+                delete(UserProfileRow).where(UserProfileRow.account_id == account_id)
+            )
+            self._session.execute(delete(AccountRow).where(AccountRow.id == account_id))
+            self._session.flush()
+
+        await self._run(write)

@@ -31,6 +31,7 @@ from src.core.ports.account_repository import AccountRepositoryPort
 from src.core.ports.identity_provider import IdentityProviderPort
 from src.core.ports.session_store import SessionStorePort
 from src.core.ports.token_codec import TokenClaims, TokenCodecPort, TokenKind
+from src.core.services.account.nickname import new_nickname
 from src.core.types.account.enums import IdentityProvider, Role
 from src.core.types.account.models import Account, ProviderIdentity, Session
 from src.shared.errors.account import (
@@ -172,6 +173,7 @@ class LoginService:
             account_id=self._new_id(),
             identity=identity,
             role=self._initial_role(identity),
+            nickname=new_nickname(),
             created_at=self._now(),
         )
         await self._accounts.create(account)

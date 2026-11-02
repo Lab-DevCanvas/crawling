@@ -58,6 +58,7 @@ def to_account_read(account: Account) -> AccountRead:
         account_id=account.account_id,
         provider=account.identity.provider,
         email=account.identity.email,
+        nickname=account.nickname,
         role=account.role,
         created_at=account.created_at,
         last_login_at=account.last_login_at,
