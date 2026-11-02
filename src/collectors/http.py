@@ -22,12 +22,20 @@ collector 계층의 공통 HTTP 지점 — 브라우저 헤더와 요청 정책(
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from src.shared.config import get_settings
+from src.shared.errors.collection import (
+    FailureKind,
+    ItemDetailError,
+    QuotaExhaustedError,
+    SourceConfigError,
+)
+from src.shared.secret_scrub import scrub
 
 # 정적 HTML/JSON을 그대로 내려주는 사이트용 최소 헤더. UA를 아예 보내지 않으면 차단하는 곳이 있어
 # 데스크톱 브라우저 UA 하나만 붙인다.
@@ -97,3 +105,72 @@ def post(url: str, *, source: str, **kwargs: Any) -> httpx.Response:
     """`source`의 타임아웃 정책을 적용해 POST 요청을 보낸다. 나머지 인자는 httpx에 그대로 전달된다."""
     kwargs.setdefault("timeout", request_policy(source).timeout_seconds)
     return httpx.post(url, **kwargs)
+
+
+def describe_error(error: BaseException) -> str:
+    """예외를 출력·저장해도 되는 글로 바꾼다.
+
+    HTTP 예외의 기본 문구에는 **쿼리가 포함된 URL 전체**가 들어 있고, 키를 쿼리로 보내는 API에서는 그
+    안에 키가 있다. 그래서 상태 코드와 경로만 남기고, 나머지 예외도 비밀값을 지운 뒤 돌려준다.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        url = error.request.url
+        return f"HTTP {error.response.status_code} ({url.host}{url.path})"
+    return scrub(f"{type(error).__name__}: {error}")
+
+
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """`Retry-After`의 초 값. 없거나 날짜 형식이면 `None`."""
+    try:
+        return max(float(response.headers["retry-after"]), 0.0)
+    except (KeyError, ValueError):
+        return None
+
+
+def quota_spent(response: httpx.Response) -> bool:
+    """이 응답으로 한도를 다 썼는가. 헤더가 없는 원천에서는 항상 거짓이다."""
+    return response.headers.get("x-ratelimit-remaining", "").strip() == "0"
+
+
+def get_detail(url: str, *, source: str, **kwargs: Any) -> httpx.Response:
+    """항목 하나의 상세를 받는다 — 상세 요청의 재시도와 분류는 전부 여기 있다.
+
+    | 응답 | 처리 |
+    |---|---|
+    | 2xx | 응답을 돌려준다 |
+    | 네트워크 오류·타임아웃·5xx | 지수 백오프로 재시도, 다 쓰면 `ItemDetailError(TRANSIENT)` |
+    | 429 + `Retry-After`(상한 이내) | 그만큼 기다렸다 재시도 |
+    | 429 그 외 | `QuotaExhaustedError` — 일일 한도는 기다려도 풀리지 않는다 |
+    | 404·410 | `ItemDetailError(PERMANENT)` — 없어진 항목이다 |
+    | 그 밖의 4xx | `SourceConfigError` — 인증·권한 문제라 다른 항목도 같다 |
+    """
+    settings = get_settings()
+    attempts = settings.collector_detail_max_attempts
+    last: ItemDetailError | None = None
+    for attempt in range(1, attempts + 1):
+        wait = settings.collector_detail_backoff_seconds * 2 ** (attempt - 1)
+        try:
+            response = get(url, source=source, **kwargs)
+        except httpx.TransportError as e:
+            last = ItemDetailError(FailureKind.TRANSIENT, describe_error(e))
+        else:
+            status = response.status_code
+            if status < 300:
+                return response
+            error = httpx.HTTPStatusError("", request=response.request, response=response)
+            if status == 429:
+                retry_after = _retry_after_seconds(response)
+                if retry_after is None or retry_after > settings.collector_retry_after_max_seconds:
+                    raise QuotaExhaustedError(describe_error(error))
+                wait = retry_after
+                last = ItemDetailError(FailureKind.TRANSIENT, describe_error(error))
+            elif status >= 500:
+                last = ItemDetailError(FailureKind.TRANSIENT, describe_error(error))
+            elif status in (404, 410) or status < 400:
+                raise ItemDetailError(FailureKind.PERMANENT, describe_error(error))
+            else:
+                raise SourceConfigError(describe_error(error))
+        if attempt < attempts:
+            time.sleep(wait)
+    assert last is not None  # 시도 횟수 하한이 1이라 루프가 최소 1회는 돌아 항상 채워진다
+    raise last

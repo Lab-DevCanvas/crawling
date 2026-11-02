@@ -27,10 +27,19 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
     if __name__ == "__main__":
         raise SystemExit(run_source_cli("mysite"))
 
+상세 조회가 있는 수집기: `fetches_detail = True`로 선언하고(모든 수집기가 명시적으로 선언한다 —
+빠뜨리면 `tests/unit/test_detail_atomicity.py`가 실패한다) `self.details.enrich(...)`로 상세를 합친다.
+상세를 받지 못한 항목은 반환 목록에서 빠지고 실패로 기록된다. 상세 요청은
+`collector_http.get_detail()`로 보내고, 파서는 실패를 삼키지 말고 예외로 올린다
+(`src/collectors/outcome.py`).
+
 재시도: run()이 실패 시 self.retry_count회, self.retry_delay초 간격으로 자동 재시도한다. 두 값은
 `Settings.collector_run_retry_count`/`collector_run_retry_delay_seconds`(환경변수
 `COLLECTOR_RUN_RETRY_COUNT`/`COLLECTOR_RUN_RETRY_DELAY_SECONDS`, 기본 3회/180초)에서 읽으므로 운영 중
 코드 수정 없이 조정할 수 있다. 서브클래스가 같은 이름의 클래스 속성을 정의하면 그 값이 우선한다.
+단 다시 해도 같은 실패(`SourceConfigError`, 401/403)는 재시도하지 않는다 — 대기만 늘고 호출이 다시
+나간다. 항목별 실패와 한도 소진은 예외가 아니라 결과(`self.outcome`)로 남으므로 재시도를 부르지 않고,
+그래서 한도를 다시 쓰는 일도 없다.
 재시도를 모두 소진하면 마지막 예외를 그대로 raise한다(swallow하지 않음 —
 docs/error-handling-and-logging.md §1 원칙 유지, 호출부가 최종 처리).
 
@@ -63,8 +72,26 @@ import time
 from abc import ABC, abstractmethod
 from datetime import date, datetime
 
+import httpx
+
 from src.collectors.constants import KST
+from src.collectors.http import describe_error
+from src.collectors.outcome import CollectionOutcome, CollectorContext, DetailTracker
 from src.shared.config import get_settings
+from src.shared.errors.collection import SourceConfigError
+
+#: 다시 시도해도 같은 상태 코드(인증·권한). 나머지 4xx는 원천이 간헐적으로 내는 경우가 있어
+#: (온통청년의 400) 수집 전체 재시도 대상으로 남긴다.
+_NON_RETRYABLE_STATUS = frozenset({401, 403})
+
+
+def _is_retryable(error: Exception) -> bool:
+    if isinstance(error, SourceConfigError):
+        return False
+    return not (
+        isinstance(error, httpx.HTTPStatusError)
+        and error.response.status_code in _NON_RETRYABLE_STATUS
+    )
 
 
 class BaseCollector(ABC):
@@ -72,6 +99,24 @@ class BaseCollector(ABC):
 
     source: str = "unknown"  # 서브클래스가 반드시 override (로그 라벨 + res/ 경로 계산에 사용)
     result_namespace: str | None = None  # 같은 디렉터리의 collector끼리 결과 파일을 분리할 때 사용
+    #: 항목마다 상세를 따로 조회하는가. 서브클래스가 반드시 선언한다.
+    fetches_detail: bool = False
+    #: 수집 전에 저장소에서 읽은 값(`prepare()`)이 필요한가.
+    uses_collection_context: bool = False
+    #: 마지막 `run()`의 결과. 실행 전에는 `None`.
+    outcome: CollectionOutcome | None = None
+
+    def prepare(self, context: CollectorContext) -> None:
+        """수집 전에 저장소에서 읽은 값을 받는다. 필요한 수집기만 override한다."""
+        return None
+
+    @property
+    def details(self) -> DetailTracker:
+        """이번 수집 시도의 상세 추적기."""
+        tracker = self.__dict__.get("_tracker")
+        if tracker is None:
+            tracker = self.__dict__["_tracker"] = DetailTracker(self.source)
+        return tracker
 
     @property
     def retry_count(self) -> int:
@@ -139,7 +184,10 @@ class BaseCollector(ABC):
         last_error: Exception | None = None
         for attempt in range(self.retry_count + 1):
             try:
+                # 시도마다 새로 센다. 앞 시도의 실패가 남으면 성공한 재시도가 실패로 기록된다.
+                self.__dict__["_tracker"] = DetailTracker(self.source)
                 items = self.transform(fetch_fn())
+                self.outcome = self._build_outcome(items)
                 if get_settings().collector_save_local_json.lower() in ("1", "true"):
                     today = datetime.now(KST).date()
                     saved_path = self.save(items, today)
@@ -149,12 +197,27 @@ class BaseCollector(ABC):
                 return items
             except Exception as e:
                 last_error = e
+                if not _is_retryable(e):
+                    print(f"[{self.source}] 재시도하지 않는 오류: {describe_error(e)}")
+                    raise
                 if attempt < self.retry_count:
                     print(
-                        f"[{self.source}] 오류: {e} — {self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})"
+                        f"[{self.source}] 오류: {describe_error(e)} — "
+                        f"{self.retry_delay}초 후 재시도 ({attempt + 1}/{self.retry_count})"
                     )
                     time.sleep(self.retry_delay)
 
         print(f"[{self.source}] {self.retry_count}회 재시도 모두 실패")
         assert last_error is not None  # retry_count+1 >= 1이라 루프가 최소 1회는 돌아 항상 채워짐
         raise last_error
+
+    def _build_outcome(self, items: list[dict]) -> CollectionOutcome:
+        tracker = self.details
+        return CollectionOutcome(
+            items=items,
+            failed=list(tracker.failed),
+            deferred=tracker.deferred,
+            # 상세가 없는 수집기는 받은 항목이 곧 대상이다.
+            targets=tracker.targets if self.fetches_detail else len(items),
+            quota_exhausted=tracker.quota_exhausted,
+        )

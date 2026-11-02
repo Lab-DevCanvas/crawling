@@ -1,0 +1,135 @@
+"""
+수집 한 회차의 결과 모델과, 항목별 상세 수집을 추적하는 도구.
+
+역할/범위: **항목은 상세까지 다 받았을 때만 저장한다.** 받지 못한 항목은 이번 회차에서 제외되고,
+그 항목의 기존 문서는 그대로 남는다 — 지난 회차의 상세를 이어 붙이지 않는다. 그 규칙을 수집기마다
+따로 구현하면 어느 하나만 어긋나므로, 항목별 시도·실패 기록·한도 중단을 `DetailTracker` 한 곳에 둔다.
+
+상태 기준은 **이번 회차의 대상**이다. 한도 때문에 시도하지 못한 항목은 대상이 아니라 "이연"으로 따로
+센다 — 전체를 기준으로 삼으면 한도가 있는 소스는 매일 부분수집이 되어 그 신호가 뜻을 잃는다.
+
+| 상태 | 조건 |
+|---|---|
+| `SUCCESS` | 대상을 전부 받았다(대상이 0건인 경우 포함) |
+| `PARTIAL` | 대상 일부를 받지 못했다 |
+| `FAILED` | 대상이 있는데 하나도 받지 못했다 |
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from functools import partial
+
+from src.collectors.http import describe_error, request_policy
+from src.shared.errors.collection import FailureKind, ItemDetailError, QuotaExhaustedError
+
+STATUS_SUCCESS = "SUCCESS"
+STATUS_PARTIAL = "PARTIAL"
+STATUS_FAILED = "FAILED"
+
+#: 상세 응답의 모양이 기대와 다를 때 파서에서 나는 예외. 구조 변경이므로 항목 실패로 분류한다.
+_PARSE_ERRORS = (ValueError, KeyError, TypeError, AttributeError, IndexError)
+
+
+@dataclass(frozen=True)
+class FailedItem:
+    """이번 회차에 저장되지 못한 항목 하나."""
+
+    native_id: str
+    kind: FailureKind
+    reason: str
+
+
+@dataclass(frozen=True)
+class CollectorContext:
+    """수집 전에 저장소에서 읽어 수집기에 건네는 값. 수집기는 저장소를 모른다."""
+
+    #: 원본 ID → 마지막으로 완전히 수집한 시각.
+    last_collected: Mapping[str, datetime]
+    #: 오늘(KST) 이미 이 소스의 호출 한도를 다 썼는가.
+    quota_exhausted_today: bool
+
+
+@dataclass
+class CollectionOutcome:
+    """수집 한 회차의 결과."""
+
+    items: list[dict] = field(default_factory=list)
+    failed: list[FailedItem] = field(default_factory=list)
+    deferred: int = 0
+    targets: int = 0
+    quota_exhausted: bool = False
+
+    @property
+    def status(self) -> str:
+        if not self.failed:
+            return STATUS_SUCCESS
+        return STATUS_PARTIAL if len(self.failed) < self.targets else STATUS_FAILED
+
+
+class DetailTracker:
+    """항목별 상세 수집을 추적한다. 수집 시도(attempt)마다 새로 만든다."""
+
+    def __init__(self, source: str):
+        self._source = source
+        self._requested = False
+        self.failed: list[FailedItem] = []
+        self.deferred = 0
+        self.targets = 0
+        self.quota_exhausted = False
+
+    def fetch(self, native_id: str, fetch_detail: Callable[[], dict]) -> dict | None:
+        """상세 하나를 받는다. 받지 못했으면 이유를 기록하고 `None`을 돌려준다.
+
+        `SourceConfigError`는 잡지 않는다. 다른 항목도 같은 이유로 실패하므로 소스를 끝내야 한다.
+        """
+        if self.quota_exhausted:
+            self.deferred += 1
+            return None
+        # 첫 요청 앞에서는 기다리지 않는다. 간격은 상대 서버의 레이트리밋을 지키기 위한 값이다.
+        if self._requested:
+            time.sleep(request_policy(self._source).interval_seconds)
+        self._requested = True
+        try:
+            detail = fetch_detail()
+        except QuotaExhaustedError:
+            self.stop_for_quota()
+            self.deferred += 1
+            return None
+        except ItemDetailError as e:
+            self.record_failure(native_id, e.kind, e.reason)
+            return None
+        except _PARSE_ERRORS as e:
+            self.record_failure(native_id, FailureKind.PERMANENT, describe_error(e))
+            return None
+        self.targets += 1
+        return detail
+
+    def enrich(
+        self,
+        items: list[dict],
+        native_id_of: Callable[[dict], str],
+        fetch_detail: Callable[[dict], dict],
+    ) -> list[dict]:
+        """각 항목에 상세를 합치고, **상세까지 받은 항목만** 돌려준다."""
+        complete: list[dict] = []
+        for item in items:
+            detail = self.fetch(native_id_of(item), partial(fetch_detail, item))
+            if detail is not None:
+                complete.append({**item, **detail})
+        return complete
+
+    def record_failure(self, native_id: str, kind: FailureKind, reason: str) -> None:
+        """이번 회차의 대상이었으나 받지 못한 항목을 기록한다."""
+        self.targets += 1
+        self.failed.append(FailedItem(native_id, kind, reason))
+        print(f"  [{self._source}] WARN: 상세 수집 실패({native_id}, {kind.value}): {reason}")
+
+    def stop_for_quota(self) -> None:
+        """한도를 다 썼다. 이후 항목은 호출하지 않고 이연으로 센다."""
+        if not self.quota_exhausted:
+            print(f"  [{self._source}] 호출 한도 소진 — 남은 항목은 다음 회차로 미룬다")
+        self.quota_exhausted = True

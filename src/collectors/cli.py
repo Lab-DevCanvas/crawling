@@ -17,6 +17,7 @@ MongoDB 적재는 하지 않는다. 이 진입점은 "원본 응답을 눈으로
 from __future__ import annotations
 
 from src.collectors.factory import build_collectors
+from src.collectors.http import describe_error
 
 
 def run_source_cli(source: str, mode: str = "today") -> int:
@@ -29,6 +30,6 @@ def run_source_cli(source: str, mode: str = "today") -> int:
     try:
         collector.run(mode=mode)  # type: ignore[attr-defined]
     except Exception as e:  # noqa: BLE001 — 사람이 보는 CLI라 스택트레이스 대신 한 줄로 알린다
-        print(f"[{source}] 실패: {e}")
+        print(f"[{source}] 실패: {describe_error(e)}")
         return 1
     return 0
