@@ -151,10 +151,14 @@ try {
 
 | HTTP | 함수 | 설명 | non-2xx 상태코드 |
 | --- | --- | --- | --- |
+| `DELETE /accounts/me` | `deleteMyAccount()` | Delete My Account | 401, 404, 503 |
 | `GET /accounts/me` | `getMyAccount()` | Get My Account | 401, 404, 503 |
+| `PATCH /accounts/me` | `updateMyAccount()` | Update My Account | 400, 401, 409, 422, 503 |
 | `DELETE /accounts/me/profile` | `deleteMyProfile()` | Delete My Profile | 401, 503 |
 | `GET /accounts/me/profile` | `getMyProfile()` | Get My Profile | 401, 503 |
 | `PUT /accounts/me/profile` | `saveMyProfile()` | Save My Profile | 400, 401, 409, 422, 503 |
+| `GET /accounts/me/workspace` | `getMyWorkspace()` | Get My Workspace | 401, 503 |
+| `PUT /accounts/me/workspace` | `saveMyWorkspace()` | Save My Workspace | 401, 409, 422, 503 |
 | `GET /activities` | `listActivities()` | List Activities | 422 |
 | `PUT /activities` | `upsertActivity()` | Upsert Activity | 422 |
 | `GET /activities/review-queue` | `listReviewQueueActivities()` | List Review Queue | 422 |

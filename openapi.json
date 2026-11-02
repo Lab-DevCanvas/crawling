@@ -206,6 +206,17 @@
             ],
             "title": "Last Login At"
           },
+          "nickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
           "provider": {
             "$ref": "#/components/schemas/IdentityProvider"
           },
@@ -222,6 +233,24 @@
           "last_login_at"
         ],
         "title": "AccountRead",
+        "type": "object"
+      },
+      "AccountUpdate": {
+        "additionalProperties": false,
+        "description": "표시용 닉네임 변경. 인증 신원은 바꾸지 않는다.",
+        "properties": {
+          "nickname": {
+            "maxLength": 40,
+            "minLength": 2,
+            "pattern": "^[가-힣A-Za-z0-9_ ]+$",
+            "title": "Nickname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nickname"
+        ],
+        "title": "AccountUpdate",
         "type": "object"
       },
       "ActivityCreate": {
@@ -2845,6 +2874,7 @@
         "title": "JobkoreaRawItem",
         "type": "object"
       },
+      "JsonValue": {},
       "LhApplyRawItem": {
         "description": "`raw_lh_apply` 문서 1건의 응답 타입.\n\n`LhApplyRaw`(src/core/types/persistence/raw/lh_apply.py) 미러.",
         "properties": {
@@ -4250,6 +4280,145 @@
         "title": "SaraminRawItem",
         "type": "object"
       },
+      "SavedConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SavedMessage"
+            },
+            "maxItems": 200,
+            "title": "Messages",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "updatedAt": {
+            "maxLength": 40,
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updatedAt"
+        ],
+        "title": "SavedConversation",
+        "type": "object"
+      },
+      "SavedMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "aiResult": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airesult"
+          },
+          "comparisonTargetIds": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Comparisontargetids",
+            "type": "array"
+          },
+          "createdAt": {
+            "maxLength": 40,
+            "title": "Createdat",
+            "type": "string"
+          },
+          "error": {
+            "default": false,
+            "title": "Error",
+            "type": "boolean"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "resultIds": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Resultids",
+            "type": "array"
+          },
+          "retryable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryable"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 20000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "text",
+          "createdAt"
+        ],
+        "title": "SavedMessage",
+        "type": "object"
+      },
       "SearchCard": {
         "properties": {
           "benefits": {
@@ -4790,6 +4959,82 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WorkspaceData": {
+        "additionalProperties": false,
+        "properties": {
+          "applyPlanIds": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Applyplanids",
+            "type": "array"
+          },
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/SavedConversation"
+            },
+            "maxItems": 20,
+            "title": "Conversations",
+            "type": "array"
+          },
+          "savedIds": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Savedids",
+            "type": "array"
+          }
+        },
+        "title": "WorkspaceData",
+        "type": "object"
+      },
+      "WorkspaceRead": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WorkspaceData"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "data"
+        ],
+        "title": "WorkspaceRead",
+        "type": "object"
+      },
+      "WorkspaceUpdate": {
+        "additionalProperties": false,
+        "description": "읽었던 revision과 새 데이터 전체를 전달한다.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WorkspaceData"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "data"
+        ],
+        "title": "WorkspaceUpdate",
+        "type": "object"
+      },
       "YouthcenterRawItem": {
         "description": "`raw_youthcenter` 문서 1건의 응답 타입.\n\n`YouthcenterRaw`(src/core/types/persistence/raw/youthcenter.py) 미러.",
         "properties": {
@@ -5100,6 +5345,49 @@
   "openapi": "3.1.0",
   "paths": {
     "/accounts/me": {
+      "delete": {
+        "description": "본인의 계정·프로필·스냅샷·작업공간과 모든 세션을 삭제한다.",
+        "operationId": "delete_my_account_accounts_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "세션은 살아 있으나 계정 레코드가 없음"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Delete My Account",
+        "tags": [
+          "accounts"
+        ]
+      },
       "get": {
         "description": "지금 로그인한 계정. 역할도 여기서 읽는다.\n\n토큰에 역할을 싣지 않는 이유: 싣으면 권한을 뺏어도 만료까지 그 토큰이 운영자로 남는다.",
         "operationId": "get_my_account_accounts_me_get",
@@ -5146,6 +5434,86 @@
           }
         },
         "summary": "Get My Account",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "patch": {
+        "description": "본인의 표시용 닉네임을 변경한다.",
+        "operationId": "update_my_account_accounts_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "받지 않는 값이 입력에 섞여 있음"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "프로필이 동시에 저장되어 하나가 밀림 — 다시 보내면 성공한다(재시도 가능)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "허용 값 밖이거나 모양이 맞지 않음"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Update My Account",
         "tags": [
           "accounts"
         ]
@@ -5308,6 +5676,118 @@
           }
         },
         "summary": "Save My Profile",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/accounts/me/workspace": {
+      "get": {
+        "description": "로그인한 계정의 저장 목록·지원 계획·채팅을 읽는다.",
+        "operationId": "get_my_workspace_accounts_me_workspace_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get My Workspace",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "put": {
+        "description": "다른 탭의 변경을 덮어쓰지 않고 본인 작업공간을 저장한다.",
+        "operationId": "save_my_workspace_accounts_me_workspace_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 revision 충돌 — 최신 데이터를 조회하고 변경을 적용해야 함"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 형식 또는 크기 제한 위반"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Save My Workspace",
         "tags": [
           "accounts"
         ]

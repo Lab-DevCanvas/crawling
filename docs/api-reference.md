@@ -23,6 +23,40 @@
 | 404 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
+### `PATCH /accounts/me`
+
+태그: accounts
+
+본인의 표시용 닉네임을 변경한다.
+
+**요청 바디**: [`AccountUpdate`](#accountupdate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`AccountRead`](#accountread) |
+| 400 | [`ProblemDetail`](#problemdetail) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `DELETE /accounts/me`
+
+태그: accounts
+
+본인의 계정·프로필·스냅샷·작업공간과 모든 세션을 삭제한다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 204 | - |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 404 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `GET /accounts/me/profile`
 
 태그: accounts
@@ -71,6 +105,38 @@
 |---|---|
 | 200 | [`ProfileDeleteResponse`](#profiledeleteresponse) |
 | 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /accounts/me/workspace`
+
+태그: accounts
+
+로그인한 계정의 저장 목록·지원 계획·채팅을 읽는다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`WorkspaceRead`](#workspaceread) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `PUT /accounts/me/workspace`
+
+태그: accounts
+
+다른 탭의 변경을 덮어쓰지 않고 본인 작업공간을 저장한다.
+
+**요청 바디**: [`WorkspaceUpdate`](#workspaceupdate)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`WorkspaceRead`](#workspaceread) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
 ### `GET /activities`
@@ -777,8 +843,15 @@ Update Policy Status
 | `created_at` | `string` | 예 | - |
 | `email` | `string` 또는 `null` | 예 | - |
 | `last_login_at` | `string` 또는 `null` | 예 | - |
+| `nickname` | `string` 또는 `null` | 아니오 | - |
 | `provider` | [`IdentityProvider`](#identityprovider) | 예 | - |
 | `role` | [`Role`](#role) | 예 | - |
+
+### `AccountUpdate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `nickname` | `string` | 예 | - |
 
 ### `ActivityCreate`
 
@@ -1182,6 +1255,10 @@ _필드 없음_
 | `start_date` | `string` 또는 `null` | 아니오 | - |
 | `title` | `string` 또는 `null` | 아니오 | - |
 
+### `JsonValue`
+
+_필드 없음_
+
 ### `LhApplyRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1407,6 +1484,30 @@ _필드 없음_
 | `start_date` | `string` 또는 `null` | 아니오 | - |
 | `title` | `string` 또는 `null` | 아니오 | - |
 
+### `SavedConversation`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `id` | `string` | 예 | - |
+| `messages` | array of [`SavedMessage`](#savedmessage) | 아니오 | - |
+| `title` | `string` | 예 | - |
+| `updatedAt` | `string` | 예 | - |
+
+### `SavedMessage`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `aiResult` | `object` 또는 `null` | 아니오 | - |
+| `comparisonTargetIds` | array of `string` | 아니오 | - |
+| `createdAt` | `string` | 예 | - |
+| `error` | `boolean` | 아니오 | - |
+| `errorCode` | `string` 또는 `null` | 아니오 | - |
+| `id` | `string` | 예 | - |
+| `resultIds` | array of `string` | 아니오 | - |
+| `retryable` | `boolean` 또는 `null` | 아니오 | - |
+| `role` | `string` | 예 | - |
+| `text` | `string` | 예 | - |
+
 ### `SearchCard`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1515,6 +1616,28 @@ _필드 없음_
 | `loc` | array of `string` 또는 `integer` | 예 | - |
 | `msg` | `string` | 예 | - |
 | `type` | `string` | 예 | - |
+
+### `WorkspaceData`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `applyPlanIds` | array of `string` | 아니오 | - |
+| `conversations` | array of [`SavedConversation`](#savedconversation) | 아니오 | - |
+| `savedIds` | array of `string` | 아니오 | - |
+
+### `WorkspaceRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `data` | [`WorkspaceData`](#workspacedata) | 예 | - |
+| `revision` | `integer` | 예 | - |
+
+### `WorkspaceUpdate`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `data` | [`WorkspaceData`](#workspacedata) | 예 | - |
+| `revision` | `integer` | 예 | - |
 
 ### `YouthcenterRawItem`
 
