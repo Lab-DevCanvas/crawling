@@ -496,7 +496,7 @@ class CommonActivity:
 | `native_id` | 원본 항목 ID. 목록 하나가 통째로 실패하면 `list:<목록명>` |
 | `kind` | `transient`(다음 회차에 나을 수 있음) 또는 `permanent`(구조 변경·없어진 항목) |
 | `reason` | 사유. 저장 직전에 비밀값을 지운다 |
-| `occurred_at` | 기록 시각. TTL 인덱스 `ttl_occurred_at`이 `COLLECTION_FAILURE_RETENTION_DAYS`(기본 30일) 뒤에 지운다 |
+| `occurred_at` | 기록 시각. TTL 인덱스 `ttl_occurred_at`이 `COLLECTION_RECORD_RETENTION_DAYS`(기본 30일) 뒤에 지운다 |
 
 ## `source_quota_markers` — 호출 한도를 다 쓴 날의 표시
 

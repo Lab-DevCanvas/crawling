@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     mongodb_batch_retry_attempts: int = 3
     mongodb_batch_retry_backoff_seconds: float = 5.0
     # 수집 실패 기록(collection_failures)을 자동으로 지우기까지의 일수.
-    collection_failure_retention_days: int = 30
+    collection_record_retention_days: int = 30
 
     # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
     # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는

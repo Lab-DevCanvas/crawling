@@ -4,7 +4,7 @@ CollectionFailureRepository — `collection_failures` 컬렉션의 유일한 데
 역할/범위: 수집 회차에서 저장되지 못한 항목의 기록을 남기고 운영자가 읽는다. 항목을 저장하지 않으므로
 이 기록이 없으면 "왜 빠졌는가"가 어디에도 남지 않는다.
 
-보관: `occurred_at`의 TTL 인덱스로 `collection_failure_retention_days`(기본 30일) 뒤에 자동으로 지운다.
+보관: `occurred_at`의 TTL 인덱스로 `collection_record_retention_days`(기본 30일) 뒤에 자동으로 지운다.
 같은 항목이 회차마다 실패하면 회차마다 쌓이므로 기간을 두지 않으면 끝없이 는다.
 """
 
@@ -22,7 +22,7 @@ class CollectionFailureRepository:
         self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:
-        days = get_settings().collection_failure_retention_days
+        days = get_settings().collection_record_retention_days
         self._collection.create_index(
             "occurred_at", expireAfterSeconds=days * 86400, name="ttl_occurred_at"
         )
