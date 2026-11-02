@@ -16,6 +16,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -204,3 +206,71 @@ def test_a_dead_scheduler_is_reported_but_the_absent_triggerer_is_not():
         )
         is None
     )
+
+
+class _Health:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+def test_the_orchestrator_check_is_skipped_without_an_address(monkeypatch, capsys):
+    verify = _load()
+    monkeypatch.setattr(verify._settings, "airflow_health_url", "", raising=False)
+
+    verify.check_orchestrator()
+
+    assert "AIRFLOW_HEALTH_URL" in capsys.readouterr().out
+
+
+def test_the_orchestrator_check_fails_on_a_dead_scheduler(monkeypatch):
+    verify = _load()
+    monkeypatch.setattr(verify._settings, "airflow_health_url", "http://probe", raising=False)
+    monkeypatch.setattr(
+        verify.httpx, "get", lambda *_a, **_k: _Health({"scheduler": {"status": "unhealthy"}})
+    )
+
+    with pytest.raises(verify.VerificationFailure):
+        verify.check_orchestrator()
+
+
+def test_the_orchestrator_check_passes_on_a_healthy_scheduler(monkeypatch, capsys):
+    verify = _load()
+    monkeypatch.setattr(verify._settings, "airflow_health_url", "http://probe", raising=False)
+    monkeypatch.setattr(
+        verify.httpx, "get", lambda *_a, **_k: _Health({"scheduler": {"status": "healthy"}})
+    )
+
+    verify.check_orchestrator()
+
+    assert "[OK]" in capsys.readouterr().out
+
+
+class _Collection:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def aggregate(self, _pipeline):
+        return iter(self._rows)
+
+
+def test_the_summary_check_fails_on_empty_summaries():
+    verify = _load()
+    db = {"common_activities": _Collection([{"_id": "bokjiro", "total": 100, "empty": 100}])}
+
+    with pytest.raises(verify.VerificationFailure, match="bokjiro"):
+        verify.check_source_summaries(db)
+
+
+def test_the_summary_check_passes_when_summaries_exist(capsys):
+    verify = _load()
+    db = {"common_activities": _Collection([{"_id": "youthcenter", "total": 97, "empty": 0}])}
+
+    verify.check_source_summaries(db)
+
+    assert "[OK]" in capsys.readouterr().out

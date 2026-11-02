@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from scripts.orchestration.active_runs import active_runs
+from scripts.orchestration.active_runs import active_runs, main
 
 
 def _database(path, rows):
@@ -30,3 +30,12 @@ def test_only_unfinished_runs_are_reported(tmp_path):
 
 def test_a_missing_database_means_no_runs(tmp_path):
     assert active_runs(tmp_path / "none.db") == []
+
+
+def test_the_entrypoint_prints_one_run_per_line(tmp_path, monkeypatch, capsys):
+    database = tmp_path / "airflow.db"
+    _database(database, [("a", "r1", "running")])
+    monkeypatch.setattr("sys.argv", ["active_runs.py", str(database)])
+
+    assert main() == 0
+    assert capsys.readouterr().out.strip() == "a/r1"
