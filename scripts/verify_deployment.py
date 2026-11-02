@@ -298,6 +298,33 @@ def check_source_summaries(db) -> None:
     print("[OK] 소스별 최근 문서의 요약 확인")
 
 
+#: 순환 수집 소스에서 이 일수보다 오래 갱신되지 않은 문서가 이 비율을 넘으면 순환이 멈춘 것이다.
+ROTATION_MAX_AGE_DAYS: dict[str, int] = {"bokjiro": 14}
+ROTATION_STALE_MAX_RATIO = 0.1
+
+
+def rotation_stalled(total: int, stale: int) -> bool:
+    """순환이 멈췄는가. 원천에서 사라진 항목은 갱신되지 않으므로 전부가 아니라 비율을 본다."""
+    return total > 0 and stale / total > ROTATION_STALE_MAX_RATIO
+
+
+def check_rotation(db) -> None:
+    """한도 때문에 나눠 받는 소스의 항목이 차례로 갱신되는지 본다.
+
+    소스 전체 갱신 시각만 보면 앞쪽 항목만 계속 갱신되고 나머지가 굳어도 정상으로 보인다.
+    """
+    now = datetime.now(UTC)
+    for source, days in ROTATION_MAX_AGE_DAYS.items():
+        collection = db[f"raw_{source}"]
+        total = collection.count_documents({})
+        stale = collection.count_documents({"last_seen_at": {"$lt": now - timedelta(days=days)}})
+        if rotation_stalled(total, stale):
+            raise VerificationFailure(
+                f"{source}: {days}일 넘게 갱신되지 않은 문서가 {stale}/{total}건이다 — 순환이 멈췄다"
+            )
+    print("[OK] 순환 수집 소스의 갱신 주기 확인")
+
+
 def scheduler_problem(health: dict) -> str | None:
     """오케스트레이터 상태 응답에서 문제를 찾는다. 없으면 `None`.
 
@@ -484,6 +511,7 @@ def main() -> None:
             check_data_freshness,
             check_source_freshness,
             check_source_summaries,
+            check_rotation,
             check_storage_duplicates,
         ):
             try:

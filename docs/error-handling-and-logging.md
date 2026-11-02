@@ -270,6 +270,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | 오케스트레이터 작업 로그 파일 | `/opt/airflow/logs` | 하루 한 번 30일 지난 파일 삭제 (`deploy/airflow/run-components.sh`) |
 | 오케스트레이터 메타데이터 | SQLite | 하루 한 번 `airflow db clean` (같은 스크립트) |
 | 작업 이력·실패 기록 | MongoDB | 30일 TTL 인덱스 |
+| cron으로 되돌렸을 때의 수집 로그 | 사용자 홈의 로그 파일 | 하루 한 번 30일 지난 파일 삭제 (`scripts/gcp_deploy.sh`) |
 
 크기 상한을 먼저 넘으면 1개월이 되기 전에 오래된 것부터 지운다. 디스크를 다 쓰면 다음 배포가 빌드
 중에 실패하기 때문에 크기를 기간보다 우선한다.

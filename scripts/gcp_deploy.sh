@@ -150,6 +150,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   # 이미 심겨 있던 줄은 여기서 치운다 — 두 자리가 같은 수집을 깨우면 요청이 두 배로 간다.
   # 되돌리는 절차는 docs/airflow-operations.md의 "되돌리기"가 소유한다.
   ( crontab -l 2>/dev/null | grep -v -e run_collectors.py -e collect_all.sh || true ) | crontab -
+  # cron으로 되돌렸을 때 쌓이는 수집 로그도 같은 보관 기간을 따른다.
+  printf '#!/bin/sh\\nfind /home -maxdepth 2 -name cron-run_collectors.log -mtime +30 -delete\\n' | sudo tee /etc/cron.daily/taco-log-retention >/dev/null
+  sudo chmod 755 /etc/cron.daily/taco-log-retention
 "
 
 EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \

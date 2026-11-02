@@ -44,7 +44,7 @@ uvicorn src.api.main:app --reload
 # 또는 Docker로 API + MongoDB 한 번에(오프라인/네트워크 제한 환경용 로컬 mongo, docs/docker.md 참고)
 docker compose up --build
 
-# collector 전체 실행 + MongoDB 적재 (배포 서버 OS cron이 KST 12시/18시 호출, cron/README.md 참고)
+# collector 전체 실행 + MongoDB 적재 (운영에서는 오케스트레이터가 소스마다 컨테이너로 돌린다, docs/airflow-operations.md)
 python scripts/run_collectors.py
 
 # 2단계 데이터 정제 배치(AI 구조화 추출·카테고리화·자격구조화·중복병합·버전관리·품질게이트,
@@ -119,10 +119,10 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
-| [실배포(GCP e2-micro + OS cron)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
+| [실배포(GCP)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
-| [cron 스케줄링](cron/README.md) | 배포 서버(GCP VM)의 OS cron 등록 방법 — **지금 수집을 깨우는 자리** |
+| [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
 | [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 다섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
 | [Airflow 설계안](docs/airflow-orchestration-plan.md) | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험 |
 | [구성 선택지](docs/orchestration-options.md) | 어느 기계 구성으로 운영할지 비교(회의 자료) |
@@ -149,10 +149,10 @@ scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·�
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
 dags/                    # Airflow DAG 다섯 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
                           # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
-                          # 전용 기계에 등록돼 있고 지금은 전부 멈춘 상태다(docs/airflow-operations.md)
+                          # 전용 기계에 등록돼 있고 수집 DAG만 깨어 있다(docs/airflow-operations.md)
 pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
                           # **API가 요청마다 읽는다**(그래서 배포 판정 경로에 들어 있다)
-cron/                    # 배포 서버 OS cron 스케줄링(지금 수집을 깨우는 자리)
+cron/                    # cron으로 되돌릴 때 쓰는 수집 루프와 절차(평소에는 쓰지 않는다)
 sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)
 docs/                    # 표준 문서 세트 — 새 코드 작성 전 필독, 항상 "현재 상태"만 서술
