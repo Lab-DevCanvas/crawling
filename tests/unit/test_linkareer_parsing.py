@@ -6,6 +6,7 @@
 """
 
 import datetime
+import json
 from pathlib import Path
 
 import pytest
@@ -63,3 +64,26 @@ def test_parse_detail_raises_when_the_activity_is_not_in_the_state():
     html = (_FIXTURES / "linkareer_detail.html").read_text(encoding="utf-8")
     with pytest.raises(ItemDetailError):
         LinkareerCollector._parse_detail(html, "999")
+
+
+def test_inline_region_objects_are_read_like_references():
+    """지역은 참조가 아니라 객체로 온다. 놓치면 지역 필터에 공고가 잡히지 않는다."""
+    from src.collectors.linkareer_detail import parse_activity
+
+    state = {
+        "Activity:1": {
+            "regions": [{"__typename": "Region", "id": "3", "name": "부산"}],
+            "benefits": [{"__ref": "Benefit:1"}],
+        },
+        "Benefit:1": {"name": "활동비"},
+    }
+    html = (
+        '<script id="__NEXT_DATA__" type="application/json">'
+        + json.dumps({"props": {"pageProps": {"__APOLLO_STATE__": state}}})
+        + "</script>"
+    )
+
+    activity = parse_activity(html, "1")
+
+    assert activity["regions"] == ["부산"]
+    assert activity["benefits"] == ["활동비"]

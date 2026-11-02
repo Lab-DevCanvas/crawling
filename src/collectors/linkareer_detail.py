@@ -22,7 +22,8 @@ def _names(state: dict, refs: list | None) -> list[str]:
     """참조 목록을 이름 목록으로 푼다. 값이 없는 항목은 건너뛴다."""
     names = []
     for ref in refs or []:
-        name = state.get(ref.get("__ref", ""), {}).get("name")
+        # 분류는 참조로 오지만 지역은 객체를 그대로 담아 온다. 둘 다 받는다.
+        name = state.get(ref.get("__ref", ""), ref).get("name")
         if name:
             names.append(name)
     return names

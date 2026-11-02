@@ -136,6 +136,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | 사이트 구조 변경으로 상세 전부 실패 | 대상 전부 실패면 `FAILED`로 빨간불 | 회차 |
 | 요약이 비어 제목만 보임 | 외부 검증의 요약 비율 점검 | 매일 |
 | 순환 수집이 굳음 | 외부 검증의 순환 점검 | 매일 |
+| 원문 구조 변경으로 필드 하나만 빔 | 외부 검증의 상세 필드 채움률 점검 | 매일 |
 | MongoDB 첫 연결 지연으로 소스 유실 | 배치 선택 제한과 저장 재시도(`tests/unit/test_collection_reliability.py`) | CI |
 | 로그에 평문 키 | 비밀값 제거 스트림(`tests/unit/test_collection_reliability.py`) | CI |
 | 문서가 낡은 상태를 말함 | `tests/unit/test_collection_state_in_docs.py` | CI |
