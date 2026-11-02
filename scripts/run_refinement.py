@@ -40,7 +40,7 @@ load_dotenv(CRAWLING_ROOT / ".env")
 from src.core.services.refinement.refinement_runner import run_refinement_batch  # noqa: E402
 from src.core.services.refinement.structured_extractor import StructuredExtractor  # noqa: E402
 from src.infra.ai_anthropic import AnthropicSchemaGuidedText  # noqa: E402
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.postgres import engine as pg_engine  # noqa: E402
 from src.infra.postgres.opportunity_repository import (  # noqa: E402
     PostgresOpportunityRepository,
@@ -63,7 +63,7 @@ def main() -> None:
         )
         raise SystemExit(2)
 
-    db = get_db()
+    db = get_batch_db()
 
     if force:
         print(

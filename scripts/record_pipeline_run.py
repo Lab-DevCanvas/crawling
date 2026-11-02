@@ -41,8 +41,9 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository  # noqa: E402
+from src.shared.secret_scrub import scrub  # noqa: E402
 
 USAGE = "사용법: python scripts/record_pipeline_run.py '<요약 JSON>'"
 
@@ -74,22 +75,41 @@ def _sources(summary: dict[str, object]) -> list[tuple[str, int, dict[str, objec
     return checked
 
 
+def _job_status(exit_code: int, row: dict[str, object]) -> tuple[str, str | None]:
+    """소스별 결과를 (작업 상태, 실패 사유)로 바꾼다.
+
+    메모리 상한 초과와 그 밖의 실패는 손 쓸 곳이 다르므로 종료 코드와 함께 사유에 남긴다.
+    """
+    if exit_code != 0:
+        reason = "메모리 상한 초과" if row.get("out_of_memory") else "수집 실패"
+        return "failed", f"{reason}(종료 코드 {exit_code})"
+    return ("partial", None) if row.get("status") == "PARTIAL" else ("completed", None)
+
+
 def record(summary: dict[str, object]) -> list[str]:
     """소스마다 이력 한 건을 남기고 그 식별자들을 돌려준다.
 
     실패한 소스는 **실패로** 남긴다. 그리고 종료 코드를 함께 남긴다 — 메모리 상한 초과(137)와
     그 밖의 실패는 손 쓸 곳이 다르고, 코드를 버리면 그 구별이 사라진다.
     """
-    repository = CrawlJobRepository(get_db())
+    repository = CrawlJobRepository(get_batch_db())
+    round_id = summary.get("round_id")
+    if round_id is not None and not isinstance(round_id, str):
+        raise MalformedSummary(f"회차 식별자가 문자열이 아니다: {round_id!r}")
     job_ids: list[str] = []
     for source, exit_code, row in _sources(summary):
+        status, error = _job_status(exit_code, row)
+        if round_id:
+            job_ids.append(repository.record_round(source, round_id, status, dict(row), error))
+            continue
         job_id = repository.create(source)
         repository.mark_running(job_id)
-        if exit_code == 0:
-            repository.mark_completed(job_id, dict(row))
+        if status == "failed":
+            repository.mark_failed(job_id, error or "수집 실패")
+        elif status == "partial":
+            repository.mark_partial(job_id, dict(row))
         else:
-            reason = "메모리 상한 초과" if row.get("out_of_memory") else "수집 실패"
-            repository.mark_failed(job_id, f"{reason}(종료 코드 {exit_code})")
+            repository.mark_completed(job_id, dict(row))
         job_ids.append(job_id)
     return job_ids
 
@@ -114,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[record_pipeline_run] {exc}", file=sys.stderr)
         return 2
     except Exception as exc:  # noqa: BLE001 - 기록 실패가 수집 결과를 버리게 하지 않는다
-        print(f"[record_pipeline_run] 기록하지 못했다: {exc}", file=sys.stderr)
+        print(f"[record_pipeline_run] 기록하지 못했다: {scrub(str(exc))}", file=sys.stderr)
         return 1
     print(f"[record_pipeline_run] 소스 {len(job_ids)}건을 작업 이력에 남겼다")
     return 0

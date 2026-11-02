@@ -19,7 +19,7 @@ from src.core.services.search_indexing import index_candidates, prepare_chunks  
 from src.core.types.ai_search import SearchIntent  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.infra.ai_retrieval import ActivityRetriever  # noqa: E402
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.infra.repositories.search_index_repository import SearchIndexRepository  # noqa: E402
@@ -62,7 +62,7 @@ async def run(
             s.ai_provider_timeout_seconds,
             base_url=s.google_generative_base_url,
         )
-        db = get_db()
+        db = get_batch_db()
         reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
         candidates = (
             await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)

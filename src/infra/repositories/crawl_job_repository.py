@@ -28,6 +28,14 @@ class CrawlJobRepository:
         # 목록 API가 추가될 걸 대비해 raw/common 컬렉션과 동일하게 미리 갖춰둔다).
         self._collection.create_index([("source", 1), ("status", 1)], name="idx_source_status")
         self._collection.create_index("created_at", name="idx_created_at")
+        # 같은 회차를 두 번 기록해도 소스마다 한 건만 남는다. 회차 식별자가 없는 이력(수동 트리거)은
+        # 대상이 아니다.
+        self._collection.create_index(
+            [("source", 1), ("round_id", 1)],
+            unique=True,
+            partialFilterExpression={"round_id": {"$type": "string"}},
+            name="uniq_source_round",
+        )
 
     def find_active_by_source(self, source: str) -> dict | None:
         """같은 source에 이미 진행 중(pending/running)인 job이 있으면 그 문서를 반환한다 —
@@ -78,6 +86,46 @@ class CrawlJobRepository:
                 }
             },
         )
+
+    def mark_partial(self, job_id: str, result: dict) -> None:
+        """끝났지만 대상 일부를 받지 못했다."""
+        now = datetime.now(UTC)
+        self._collection.update_one(
+            {"_id": ObjectId(job_id)},
+            {
+                "$set": {
+                    "status": "partial",
+                    "result": result,
+                    "finished_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+
+    def record_round(
+        self, source: str, round_id: str, status: str, result: dict, error: str | None
+    ) -> str:
+        """오케스트레이터 회차 하나의 결과를 기록한다. 같은 (소스, 회차)면 새로 만들지 않고 덮는다 —
+        기록 작업이 다시 돌아도 이력이 두 벌 생기지 않는다."""
+        now = datetime.now(UTC)
+        doc = self._collection.find_one_and_update(
+            {"source": source, "round_id": round_id},
+            {
+                "$set": {
+                    "status": status,
+                    "result": result,
+                    "error": error,
+                    "started_at": now,
+                    "finished_at": now,
+                    "updated_at": now,
+                },
+                "$setOnInsert": {"created_at": now},
+            },
+            upsert=True,
+            return_document=True,
+        )
+        assert doc is not None  # upsert=True + return_document=True는 항상 문서를 반환한다
+        return str(doc["_id"])
 
     def mark_failed(self, job_id: str, error: str) -> None:
         now = datetime.now(UTC)

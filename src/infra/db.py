@@ -64,9 +64,9 @@ _COMMON_ACTIVITY_VALIDATOR = {
 
 @lru_cache
 def get_client() -> MongoClient:
+    """API 요청 경로의 연결. 서버 선택 제한을 짧게 둔다(기본 pymongo 값은 30초) — DB가 없을 때 요청이
+    멈춘 것처럼 보이지 않고 빠르게 에러로 알 수 있게 하기 위함이다."""
     settings = get_settings()
-    # serverSelectionTimeoutMS를 짧게 잡는다(기본 pymongo 값은 30초) — 로컬 데모에서 MongoDB가 아직
-    # 안 떠 있을 때 앱이 30초씩 멈춘 것처럼 보이지 않고 빠르게 에러로 알 수 있게 하기 위함.
     return MongoClient(
         settings.mongodb_uri, serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms
     )
@@ -78,7 +78,24 @@ def get_db() -> Database:
     return get_client()[settings.mongodb_db_name]
 
 
-def ensure_indexes() -> None:
+@lru_cache
+def get_batch_client() -> MongoClient:
+    """배치 경로의 연결. 기다릴 사용자가 없으므로 드라이버 기본값 수준으로 기다린다 — 짧은 제한은 첫
+    응답이 조금만 늦어도 그 소스의 회차를 통째로 잃게 한다."""
+    settings = get_settings()
+    return MongoClient(
+        settings.mongodb_uri,
+        serverSelectionTimeoutMS=settings.mongodb_batch_server_selection_timeout_ms,
+    )
+
+
+def get_batch_db() -> Database:
+    """`scripts/`의 배치 진입점이 쓰는 DB 핸들."""
+    settings = get_settings()
+    return get_batch_client()[settings.mongodb_db_name]
+
+
+def ensure_indexes(db: Database | None = None) -> None:
     """앱 시작 시 1회 호출 — common_activities의 (source, source_native_id) 복합 유니크 인덱스와
     필수 필드 검증기(validator)가 없으면 생성한다(있으면 no-op). 애플리케이션 코드의 upsert
     로직뿐 아니라 DB 레벨에서도 중복/필수 필드 누락을 막아, 버그나 동시 실행으로 인한 잘못된
@@ -93,7 +110,7 @@ def ensure_indexes() -> None:
     인증 기능에 묶이는 것은 그 배치가 받아들일 이유가 없는 결합이다. 그 인덱스는 API 기동 경로가
     만든다(`src/api/main.py`의 lifespan — 거기서는 실패가 경고로 끝난다).
     """
-    db = get_db()
+    db = db if db is not None else get_db()
     db["common_activities"].create_index(
         [("source", 1), ("source_native_id", 1)],
         unique=True,

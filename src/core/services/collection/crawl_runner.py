@@ -18,12 +18,21 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 실패 처리: `run_source()`(단일 소스)는 collector 실패 시 예외를 그대로 던진다(호출부가 처리 —
 `docs/error-handling-and-logging.md` §1 원칙). `run_all()`(전체 소스)은 한 소스의 실패가 나머지를 막지
 않도록 소스별로 예외를 흡수하고 실패 목록에 모은다.
+
+결과의 상태(`status`): 수집 결과(`CollectionOutcome.status`)를 그대로 쓰되, 저장이 실패하면 `FAILED`다.
+저장 실패는 예외로 올리지 않고 결과로 돌려준다 — 몇 건을 수집했는지까지 함께 알아야 하기 때문이다.
+저장을 다시 시도하는 일은 저장소 구현(`src/infra/retry.py`)의 몫이고, 수집은 다시 돌리지 않는다.
 """
 
+from typing import cast
+
+from src.collectors.base import BaseCollector
 from src.collectors.factory import build_collectors
+from src.collectors.outcome import STATUS_FAILED, CollectionOutcome, CollectorContext
 from src.core.ports.crawl_storage import CrawlStoragePort
 from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
+from src.shared.secret_scrub import scrub
 
 __all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]
 
@@ -38,6 +47,47 @@ def store_collector_result(
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
     common_count = storage.store_activities(normalized)
     return raw_count, common_count
+
+
+def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: object) -> dict:
+    """소스 하나의 결과 요약."""
+    return {
+        "item_count": len(outcome.items),
+        "raw_count": 0,
+        "common_count": 0,
+        "status": outcome.status,
+        "targets": outcome.targets,
+        "failed": len(outcome.failed),
+        "deferred": outcome.deferred,
+        "storage_retries": storage.storage_retries(),
+    } | fields
+
+
+def _collect_and_store(storage: CrawlStoragePort, source: str, collector: BaseCollector) -> dict:
+    """수집하고 저장해 요약을 돌려준다. 저장이 실패해도 예외가 아니라 `FAILED` 요약이다."""
+    if collector.uses_collection_context:
+        collector.prepare(
+            CollectorContext(
+                last_collected=storage.last_collected_at(source),
+                quota_exhausted_today=storage.is_quota_exhausted_today(source),
+            )
+        )
+    items = collector.run(mode="today")
+    outcome = cast(CollectionOutcome, collector.outcome)
+    try:
+        raw_count, common_count = store_collector_result(storage, source, items)
+        storage.store_failures(
+            source,
+            [
+                {"native_id": f.native_id, "kind": f.kind.value, "reason": f.reason}
+                for f in outcome.failed
+            ],
+        )
+        if outcome.quota_exhausted:
+            storage.mark_quota_exhausted(source)
+    except Exception as e:  # noqa: BLE001 — 저장 실패를 결과로 남긴다(위 머리말)
+        return _summary(storage, outcome, status=STATUS_FAILED, error=scrub(str(e)))
+    return _summary(storage, outcome, raw_count=raw_count, common_count=common_count)
 
 
 def run_source(storage: CrawlStoragePort, source: str) -> dict:
@@ -56,9 +106,7 @@ def run_source(storage: CrawlStoragePort, source: str) -> dict:
     if not storage.is_source_enabled(source):
         raise SourceDisabledError(source)
 
-    items = collector.run(mode="today")  # type: ignore[attr-defined]
-    raw_count, common_count = store_collector_result(storage, source, items)
-    return {"item_count": len(items), "raw_count": raw_count, "common_count": common_count}
+    return _collect_and_store(storage, source, cast(BaseCollector, collector))
 
 
 def run_all(storage: CrawlStoragePort) -> dict:
@@ -73,16 +121,14 @@ def run_all(storage: CrawlStoragePort) -> dict:
             skipped.append(source)
             continue
         try:
-            items = collector.run(mode="today")  # type: ignore[attr-defined]
+            summary = _collect_and_store(storage, source, cast(BaseCollector, collector))
         except Exception as e:  # noqa: BLE001 — 한 소스 실패가 전체를 막지 않게 흡수
-            failures[source] = str(e)
+            failures[source] = scrub(str(e))
             continue
 
-        raw_count, common_count = store_collector_result(storage, source, items)
-        results[source] = {
-            "item_count": len(items),
-            "raw_count": raw_count,
-            "common_count": common_count,
-        }
+        if summary["status"] == STATUS_FAILED:
+            failures[source] = summary.get("error") or "대상 항목을 하나도 받지 못했다"
+            continue
+        results[source] = summary
 
     return {"results": results, "failures": failures, "skipped": skipped}

@@ -29,6 +29,19 @@ from pymongo.errors import DuplicateKeyError
 
 from src.collectors.registry import SOURCE_REGISTRY
 
+#: 수집 내용이 아니라 저장소가 관리하는 필드.
+_META_FIELDS = frozenset(
+    {
+        "_id",
+        "source_native_id",
+        "content_hash",
+        "version",
+        "raw_id",
+        "first_collected_at",
+        "last_seen_at",
+    }
+)
+
 
 class RawRepository:
     """`raw_<source>` 컬렉션 하나를 다루는 리포지토리. source마다 인스턴스를 하나씩 만든다."""
@@ -153,18 +166,24 @@ class RawRepository:
         False를 반환한다(호출부가 최신 상태를 다시 읽어 재시도)."""
         now = datetime.now(UTC)
         new_version = existing.get("version", 1) + 1
+        # 새 항목에 없는 필드는 지운다. 남겨 두면 문서의 내용과 content_hash가 어긋나고, 지난 회차의
+        # 값이 이번 회차의 값처럼 읽힌다.
+        stale = {key: "" for key in existing if key not in item and key not in _META_FIELDS}
+        update: dict = {
+            "$set": {
+                **item,
+                "source_native_id": native_id,
+                "content_hash": content_hash,
+                "version": new_version,
+                "raw_id": f"{self._source}:{native_id}:v{new_version}",
+                "last_seen_at": now,
+            }
+        }
+        if stale:
+            update["$unset"] = stale
         claimed = self._collection.find_one_and_update(
             {"_id": existing["_id"], "content_hash": existing.get("content_hash")},
-            {
-                "$set": {
-                    **item,
-                    "source_native_id": native_id,
-                    "content_hash": content_hash,
-                    "version": new_version,
-                    "raw_id": f"{self._source}:{native_id}:v{new_version}",
-                    "last_seen_at": now,
-                }
-            },
+            update,
         )
         if claimed is None:
             return False
@@ -283,6 +302,11 @@ class RawRepository:
         total = self._collection.count_documents({})
         cursor = self._collection.find({}).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
+
+    def field_by_native_id(self, field: str) -> dict:
+        """원본 ID → `field` 값. 값이 없는 문서는 빠진다."""
+        cursor = self._collection.find({field: {"$ne": None}}, {"source_native_id": 1, field: 1})
+        return {doc["source_native_id"]: doc[field] for doc in cursor}
 
     def find_by_native_id(self, native_id: str, *, session=None) -> dict | None:
         return self._collection.find_one({"source_native_id": native_id}, session=session)

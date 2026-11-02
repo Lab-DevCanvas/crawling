@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 
@@ -22,7 +22,7 @@ def main() -> None:
         ("mongodb://127.0.0.1:", "mongodb://localhost:")
     ):
         raise SystemExit("로컬 taco_rag_demo DB에서만 실행할 수 있습니다.")
-    repository = ActivityRepository(get_db())
+    repository = ActivityRepository(get_batch_db())
     today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     for index, (title, region, amount) in enumerate(
         [

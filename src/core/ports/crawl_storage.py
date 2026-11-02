@@ -11,6 +11,7 @@ raw 저장소를 소스별로 그때그때 만들어야 한다(`raw_<source>` �
 Port를 셋으로 쪼개지 않고 하나로 둔다.
 """
 
+from datetime import datetime
 from typing import Protocol
 
 
@@ -25,4 +26,24 @@ class CrawlStoragePort(Protocol):
 
     def store_activities(self, activities: list[dict]) -> int:
         """공통 스키마로 정규화된 문서를 공통 저장소에 upsert하고 처리 건수를 반환한다."""
+        ...
+
+    def store_failures(self, source: str, failures: list[dict]) -> int:
+        """저장되지 못한 항목의 기록(`native_id`, `kind`, `reason`)을 남기고 건수를 반환한다."""
+        ...
+
+    def last_collected_at(self, source: str) -> dict[str, datetime]:
+        """이 소스의 원본 ID → 마지막으로 완전히 수집한 시각."""
+        ...
+
+    def is_quota_exhausted_today(self, source: str) -> bool:
+        """이 소스가 오늘(KST) 호출 한도를 이미 다 썼는가."""
+        ...
+
+    def mark_quota_exhausted(self, source: str) -> None:
+        """이 소스가 오늘 호출 한도를 다 썼다고 표시한다."""
+        ...
+
+    def storage_retries(self) -> int:
+        """이 저장소가 연결 오류로 다시 시도한 횟수(결과 기록용)."""
         ...

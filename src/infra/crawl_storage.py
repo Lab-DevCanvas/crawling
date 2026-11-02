@@ -9,22 +9,49 @@ MongoCrawlStorage — `CrawlStoragePort`(`src/core/ports/crawl_storage.py`)의 M
 전부 이 디렉토리에 둔다는 규칙(`docs/layer-responsibilities.md`)을 따른다.
 """
 
+from datetime import datetime
+
 from pymongo.database import Database
 
 from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.collection_failure_repository import CollectionFailureRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
+from src.infra.repositories.source_quota_repository import SourceQuotaRepository
+from src.infra.retry import StorageRetry
 
 
 class MongoCrawlStorage:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, retry: StorageRetry | None = None):
         self._db = db
+        self._retry = retry if retry is not None else StorageRetry()
 
     def is_source_enabled(self, source: str) -> bool:
-        return SourceConfigRepository(self._db).is_enabled(source)
+        return self._retry.call(lambda: SourceConfigRepository(self._db).is_enabled(source))
 
     def store_raw_items(self, source: str, items: list[dict]) -> int:
-        return RawRepository(self._db, source).upsert_many(items)
+        return self._retry.call(lambda: RawRepository(self._db, source).upsert_many(items))
 
     def store_activities(self, activities: list[dict]) -> int:
-        return ActivityRepository(self._db).upsert_many(activities)
+        return self._retry.call(lambda: ActivityRepository(self._db).upsert_many(activities))
+
+    def store_failures(self, source: str, failures: list[dict]) -> int:
+        return self._retry.call(
+            lambda: CollectionFailureRepository(self._db).store(source, failures)
+        )
+
+    def last_collected_at(self, source: str) -> dict[str, datetime]:
+        return self._retry.call(
+            lambda: RawRepository(self._db, source, ensure_indexes=False).field_by_native_id(
+                "last_seen_at"
+            )
+        )
+
+    def is_quota_exhausted_today(self, source: str) -> bool:
+        return self._retry.call(lambda: SourceQuotaRepository(self._db).is_exhausted_today(source))
+
+    def mark_quota_exhausted(self, source: str) -> None:
+        self._retry.call(lambda: SourceQuotaRepository(self._db).mark_exhausted(source))
+
+    def storage_retries(self) -> int:
+        return self._retry.retries

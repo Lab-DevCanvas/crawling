@@ -16,16 +16,19 @@ GET `/crawl-jobs/{job_id}`에서 조회한다. 작업 이력은 MongoDB(`crawl_j
 변환한다.
 """
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from typing import Annotated
 
-from src.api.deps import get_crawl_job_service
-from src.api.presenters.crawl_job_presenter import to_crawl_job_read
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+
+from src.api.deps import get_collection_failure_service, get_crawl_job_service
+from src.api.presenters.crawl_job_presenter import to_collection_failure_list, to_crawl_job_read
 from src.api.responses.crawl_jobs import (
     ALREADY_RUNNING_RESPONSE,
     NOT_FOUND_RESPONSE,
     UNPROCESSABLE_SOURCE_RESPONSE,
 )
-from src.api.schemas.crawl_job import CrawlJobCreate, CrawlJobRead
+from src.api.schemas.crawl_job import CollectionFailureListResponse, CrawlJobCreate, CrawlJobRead
+from src.api.services.collection_failure_service import CollectionFailureService
 from src.api.services.crawl_job_service import CrawlJobService
 
 router = APIRouter(prefix="/crawl-jobs", tags=["crawl-jobs"])
@@ -64,6 +67,17 @@ def trigger_crawl(
     job = service.create_job(payload.source)
     background_tasks.add_task(service.execute_job, str(job["_id"]))
     return to_crawl_job_read(job)
+
+
+# `/{job_id}`보다 먼저 등록한다 — FastAPI는 등록 순서대로 경로를 맞춘다.
+@router.get("/failures", response_model=CollectionFailureListResponse)
+def list_collection_failures(
+    source: Annotated[str | None, Query(description="이 소스의 기록만. 생략하면 전체")] = None,
+    limit: Annotated[int, Query(ge=1, le=500, description="최대 건수")] = 100,
+    service: CollectionFailureService = Depends(get_collection_failure_service),
+) -> CollectionFailureListResponse:
+    """수집 회차에서 저장되지 못한 항목의 기록을 최신순으로 돌려준다(보관 30일)."""
+    return to_collection_failure_list(service.list_failures(source=source, limit=limit))
 
 
 @router.get(
