@@ -249,6 +249,15 @@ def test_the_orchestrator_container_gets_a_memory_ceiling(tmp_path):
     assert "--memory-swap=" in sent
 
 
+def test_the_orchestrator_does_not_run_the_all_in_one_mode(tmp_path):
+    """올인원 모드는 유휴 상태에서 상한의 81%를 차지해 작업이 얹히면 OOM으로 죽었다."""
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+    sent = result.remote_commands()
+
+    assert "airflow standalone" not in sent
+    assert "deploy/airflow/run-components.sh" in sent
+
+
 def test_the_orchestrator_state_lives_outside_the_release(tmp_path):
     """릴리스 폴더에 두면 **다음 배포에서 DAG의 멈춤 상태와 이력이 함께 사라진다.**"""
     result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
