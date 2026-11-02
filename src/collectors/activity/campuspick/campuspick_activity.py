@@ -58,13 +58,13 @@ source는 기존 공모전 collector(source="campuspick")와 겹치지 않도록
 import json
 import re
 
-import httpx
 from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, today_kst
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 LIST_URL = "https://www.campuspick.com/activity"
 DETAIL_URL_TMPL = "https://www.campuspick.com/activity/view?id={id}"
@@ -77,6 +77,7 @@ _ID_RE = re.compile(r"[?&]id=(\d+)")
 
 class CampuspickActivityCollector(BaseCollector):
     source = "campuspick_activity"
+    fetches_detail = True
 
     def _fetch_list_raw(self) -> str:
         resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
@@ -116,28 +117,19 @@ class CampuspickActivityCollector(BaseCollector):
     def _fetch_list(self) -> list[dict]:
         return self._parse_list(self._fetch_list_raw())
 
-    def _fetch_detail_raw(self, activity_id: str) -> str | None:
+    def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        try:
-            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
-            resp.raise_for_status()
-            return resp.text
-        except httpx.HTTPError as e:
-            print(f"  [CampuspickActivity] WARN: 상세 조회 실패({activity_id}): {e}")
-            return None
+        return collector_http.get_detail(url, source=self.source, headers=DEFAULT_HEADERS).text
 
     def _parse_detail(self, html: str) -> dict:
-        """상세페이지 __INITIAL_STATE__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 이 모듈의 유일한
-        기간 판정 근거다(목록에는 기간이 아예 없음)."""
-        try:
-            m = _INITIAL_STATE_RE.search(html)
-            if not m:
-                return judge_period(today=today_kst())
-            state = json.loads(m.group(1))
-            activity = state.get("activity") or {}
-        except ValueError as e:
-            print(f"  [CampuspickActivity] WARN: 상세 파싱 실패: {e}")
-            return {}
+        """상세페이지 __INITIAL_STATE__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 여기서 얻는 기간이
+        유일한 기간 판정 근거다(목록에는 기간이 아예 없음). 구조가 다르면 예외를 던진다."""
+        m = _INITIAL_STATE_RE.search(html)
+        if not m:
+            raise ItemDetailError(FailureKind.PERMANENT, "__INITIAL_STATE__가 없다")
+        activity = json.loads(m.group(1)).get("activity")
+        if not activity:
+            raise ItemDetailError(FailureKind.PERMANENT, "상세 상태에 activity가 없다")
 
         period = judge_period(
             start=activity.get("start_date"), end=activity.get("end_date"), today=today_kst()
@@ -151,15 +143,14 @@ class CampuspickActivityCollector(BaseCollector):
             **period,
         }
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        html = self._fetch_detail_raw(activity_id)
-        return self._parse_detail(html) if html is not None else {}
+    def _fetch_detail(self, item: dict) -> dict:
+        return self._parse_detail(self._fetch_detail_raw(item["activity_id"]))
 
     def _fetch(self) -> list[dict]:
-        items = self._fetch_list()
-        for item in items:
-            item.update(self._fetch_detail(item["activity_id"]))
-        return [item for item in items if not is_expired(str(item.get("period_status")))]
+        complete = self.details.enrich(
+            self._fetch_list(), lambda i: str(i["activity_id"]), self._fetch_detail
+        )
+        return [item for item in complete if not is_expired(str(item.get("period_status")))]
 
     def fetch_today(self) -> list[dict]:
         """#seo-fallback 정적 리스트를 조회하고, 상세페이지로 기간을 확인해 마감된 항목을 제외한다."""

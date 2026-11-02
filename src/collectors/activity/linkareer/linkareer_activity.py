@@ -64,8 +64,10 @@ import httpx
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
-from src.collectors.http import DEFAULT_HEADERS
+from src.collectors.http import DEFAULT_HEADERS, describe_error
+from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
+from src.shared.errors.collection import FailureKind
 
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
 
@@ -83,6 +85,7 @@ _NEXT_DATA_RE = re.compile(
 
 class LinkareerActivityCollector(BaseCollector):
     source = "linkareer_activity"
+    fetches_detail = True
 
     def _fetch_list_raw(self, slug: str) -> str:
         url = f"https://linkareer.com/list/{slug}"
@@ -141,47 +144,23 @@ class LinkareerActivityCollector(BaseCollector):
     def _fetch_list(self, sub_category: str, slug: str) -> list[dict]:
         return self._parse_list(self._fetch_list_raw(slug), sub_category, slug)
 
-    def _fetch_detail_raw(self, activity_id: str) -> str | None:
+    def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        try:
-            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
-            resp.raise_for_status()
-            return resp.text
-        except httpx.HTTPError as e:
-            print(f"  [LinkareerActivity] WARN: 상세 조회 실패({activity_id}): {e}")
-            return None
+        return collector_http.get_detail(url, source=self.source, headers=DEFAULT_HEADERS).text
 
-    def _parse_detail(self, html: str) -> dict:
-        """상세페이지 __NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음. 파싱 실패해도 예외를
-        삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음). 기존
-        `src/collectors/contest/linkareer/linkareer.py`의 동일 로직과 같다(같은 사이트, 같은
-        Activity 상세 스키마)."""
-        try:
-            m = _NEXT_DATA_RE.search(html)
-            if not m:
-                return {}
-            data = json.loads(m.group(1))
-            activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
-        except (KeyError, ValueError) as e:
-            print(f"  [LinkareerActivity] WARN: 상세 파싱 실패: {e}")
-            return {}
-
-        categories = [c.get("name") for c in (activity.get("categories") or []) if c.get("name")]
-        targets = [t.get("name") for t in (activity.get("targets") or []) if t.get("name")]
-        benefits = [b.get("name") for b in (activity.get("benefits") or []) if b.get("name")]
-        regions = [r.get("name") for r in (activity.get("regions") or []) if r.get("name")]
-
+    def _parse_detail(self, html: str, activity_id: str) -> dict:
+        """상세 HTML을 부가 필드로 바꾼다. 구조가 기대와 다르면 예외를 던진다(순수 함수)."""
+        activity = parse_activity(html, activity_id)
         period = judge_period(
             start=activity.get("recruitStartAt"),
             end=activity.get("recruitCloseAt"),
             today=today_kst(),
         )
-
         result = {
-            "categories": categories or None,
-            "targets": targets or None,
-            "benefits": benefits or None,
-            "regions": regions or None,
+            "categories": activity["categories"] or None,
+            "targets": activity["targets"] or None,
+            "benefits": activity["benefits"] or None,
+            "regions": activity["regions"] or None,
             "homepage_url": activity.get("homepageURL") or None,
             "manager_name": activity.get("managerName") or None,
             "manager_email": activity.get("managerEmail") or None,
@@ -190,9 +169,9 @@ class LinkareerActivityCollector(BaseCollector):
         result.update(period)
         return result
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        html = self._fetch_detail_raw(activity_id)
-        return self._parse_detail(html) if html is not None else {}
+    def _fetch_detail(self, item: dict) -> dict:
+        activity_id = item["activity_id"]
+        return self._parse_detail(self._fetch_detail_raw(activity_id), activity_id)
 
     def _fetch(self) -> list[dict]:
         all_items: list[dict] = []
@@ -200,14 +179,17 @@ class LinkareerActivityCollector(BaseCollector):
             try:
                 items = self._fetch_list(sub_category, slug)
             except (httpx.HTTPError, RuntimeError, KeyError, ValueError) as e:
-                # 한 하위 목록이 실패해도 나머지 목록은 계속 수집한다(공모전 collector에는 없는 패턴 —
-                # 여기는 목록이 3개라 부분 실패를 허용해야 전체가 죽지 않는다).
-                print(f"  [LinkareerActivity] WARN: '{sub_category}' 목록 조회 실패: {e}")
+                # 한 하위 목록이 실패해도 나머지 목록은 계속 수집한다. 대신 이번 회차의 실패로
+                # 남겨, 목록이 통째로 빠진 회차가 성공으로 보이지 않게 한다.
+                self.details.record_failure(
+                    f"list:{sub_category}", FailureKind.TRANSIENT, describe_error(e)
+                )
                 continue
             alive = [item for item in items if not is_expired(item["period_status"])]
-            for item in alive:
-                item.update(self._fetch_detail(item["activity_id"]))
-            all_items.extend(item for item in alive if not is_expired(item["period_status"]))
+            complete = self.details.enrich(
+                alive, lambda i: str(i["activity_id"]), self._fetch_detail
+            )
+            all_items.extend(item for item in complete if not is_expired(item["period_status"]))
         return all_items
 
     def fetch_today(self) -> list[dict]:

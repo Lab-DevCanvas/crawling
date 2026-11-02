@@ -16,20 +16,21 @@ from __future__ import annotations
 
 from src.collectors.base import BaseCollector
 from src.collectors.housing.lh_apply import client, parser
+from src.collectors.outcome import DetailTracker
 from src.collectors.period import is_expired, judge_period, today_kst
 
 # 쪽 넘김 상한 — 목록이 "공고중 + 최근 2개월"로 좁혀져 있어 정상적으로는 두세 쪽에서 끝난다.
 _MAX_PAGES = 20
 
 
-def crawl_lh_apply() -> list[dict]:
-    """임대·분양 두 메뉴의 공고 전체를 상세까지 합쳐 반환한다(마감된 공고는 제외)."""
+def crawl_lh_apply(tracker: DetailTracker) -> list[dict]:
+    """임대·분양 두 메뉴의 공고 전체를 상세까지 합쳐 반환한다(마감·상세 실패 공고는 제외)."""
     today = today_kst()
     items = []
     for menu_id, menu_label in client.MENUS.items():
         for listed in _collect_menu(menu_id, menu_label):
-            item = _build_item(listed, today)
-            if not is_expired(str(item["period_status"])):
+            item = _build_item(listed, today, tracker)
+            if item is not None and not is_expired(str(item["period_status"])):
                 items.append(item)
     return items
 
@@ -53,12 +54,17 @@ def _collect_menu(menu_id: str, menu_label: str) -> list[dict]:
     return collected
 
 
-def _build_item(listed: dict, today) -> dict:
-    """목록 항목 하나에 상세 정보와 기간 판정을 합쳐 raw 문서를 만든다."""
+def _build_item(listed: dict, today, tracker: DetailTracker) -> dict | None:
+    """목록 항목 하나에 상세 정보와 기간 판정을 합쳐 raw 문서를 만든다. 상세를 못 받으면 `None`."""
     detail_params = listed.pop("detail_params")
     item = {"source": "lh_apply", **listed}
     item["detail_url"] = client.detail_url(item["menu_id"], detail_params)
-    item.update(_fetch_detail(item["menu_id"], detail_params))
+    detail = tracker.fetch(
+        str(item["pan_id"]), lambda: _fetch_detail(item["menu_id"], detail_params)
+    )
+    if detail is None:
+        return None
+    item.update(detail)
 
     raw_period = " ~ ".join(
         part for part in (item.get("posted_date"), item.get("deadline")) if part
@@ -75,12 +81,8 @@ def _build_item(listed: dict, today) -> dict:
 
 
 def _fetch_detail(menu_id: str, detail_params: dict[str, str]) -> dict:
-    """상세의 주택형별 표와 첨부파일 링크. 실패하면 빈 값으로 두고 목록 정보만 남긴다."""
-    try:
-        detail = parser.parse_detail(client.fetch_detail_raw(menu_id, detail_params))
-    except Exception as e:  # noqa: BLE001 — 공고 하나의 상세 오류가 수집 전체를 멈추지 않게 한다
-        print(f"[lh_apply] 상세 조회 실패(panId={detail_params.get('panId')}): {e}")
-        return {"house_types": [], "attachments": []}
+    """상세의 주택형별 표와 첨부파일 링크."""
+    detail = parser.parse_detail(client.fetch_detail_raw(menu_id, detail_params))
 
     return {
         "house_types": detail["house_types"],
@@ -98,9 +100,10 @@ class LhApplyCollector(BaseCollector):
     """`crawl_lh_apply()`를 BaseCollector 인터페이스로 감싸는 얇은 래퍼."""
 
     source = "lh_apply"
+    fetches_detail = True
 
     def fetch_today(self) -> list[dict]:
-        return crawl_lh_apply()
+        return crawl_lh_apply(self.details)
 
     def fetch_all(self) -> list[dict]:
         # 목록 기본 조건이 이미 "지금 열려 있는 공고 전체"라 전체 조회와 오늘 조회가 같다

@@ -55,12 +55,11 @@ fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여�
 import json
 import re
 
-import httpx
-
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 LIST_URL = "https://www.allforyoung.com/posts/activity"
 DETAIL_URL_TMPL = "https://www.allforyoung.com/posts/{id}"
@@ -92,6 +91,7 @@ def _extract_json_after(chunk_text: str, marker: str):
 
 class AllforyoungCollector(BaseCollector):
     source = "allforyoung"
+    fetches_detail = True
 
     def _fetch_list_raw(self) -> str:
         resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
@@ -142,19 +142,12 @@ class AllforyoungCollector(BaseCollector):
     def _fetch_list(self) -> list[dict]:
         return self._parse_list(self._fetch_list_raw())
 
-    def _fetch_detail_raw(self, post_id: str) -> str | None:
+    def _fetch_detail_raw(self, post_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=post_id)
-        try:
-            resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
-            resp.raise_for_status()
-            return resp.text
-        except httpx.HTTPError as e:
-            print(f"  [Allforyoung] WARN: 상세 조회 실패({post_id}): {e}")
-            return None
+        return collector_http.get_detail(url, source=self.source, headers=DEFAULT_HEADERS).text
 
     def _parse_detail(self, html: str, post_id: str) -> dict:
-        """상세페이지 RSC 페이로드 파싱만 하는 순수 함수 — 네트워크 호출 없음. 실패하면 빈 값을
-        반환한다(목록의 is_expired/dday 기반 1차 판정이 이미 있어 완전 실패는 아님)."""
+        """상세페이지 RSC 페이로드 파싱만 하는 순수 함수 — 네트워크 호출 없음. 구조가 다르면 예외를 던진다."""
         for chunk in _iter_rsc_chunks(html):
             data = _extract_json_after(chunk, f'{{"success":true,"data":{{"id":{post_id}')
             if data is None:
@@ -172,19 +165,18 @@ class AllforyoungCollector(BaseCollector):
             result.update(period)
             return result
 
-        return {}
+        raise ItemDetailError(FailureKind.PERMANENT, "RSC 페이로드에서 상세를 찾지 못했다")
 
-    def _fetch_detail(self, post_id: str) -> dict:
-        html = self._fetch_detail_raw(post_id)
-        return self._parse_detail(html, post_id) if html is not None else {}
+    def _fetch_detail(self, item: dict) -> dict:
+        post_id = item["post_id"]
+        return self._parse_detail(self._fetch_detail_raw(post_id), post_id)
 
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()
-        # 목록 단계(is_expired/dday)에서 이미 마감으로 판정된 항목은 상세 요청을 생략한다(리소스 절약).
+        # 목록 단계(is_expired/dday)에서 이미 마감으로 판정된 항목은 상세 요청을 생략한다.
         alive = [item for item in items if not is_expired(item["period_status"])]
-        for item in alive:
-            item.update(self._fetch_detail(item["post_id"]))
-        return [item for item in alive if not is_expired(item["period_status"])]
+        complete = self.details.enrich(alive, lambda i: str(i["post_id"]), self._fetch_detail)
+        return [item for item in complete if not is_expired(item["period_status"])]
 
     def fetch_today(self) -> list[dict]:
         """/posts/activity 첫 화면(1페이지)에 담긴 항목 중 마감되지 않은 것만 상세 보강해 조회한다."""

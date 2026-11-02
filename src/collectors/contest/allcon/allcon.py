@@ -56,13 +56,13 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
 import json
 import re
 
-import httpx
 from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import PeriodStatus, is_expired, judge_period, today_kst
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 AJAX_URL = "https://www.all-con.co.kr/page/ajax.contest_list.php"
 DETAIL_URL_TMPL = "https://www.all-con.co.kr/view/contest/{id}"
@@ -97,6 +97,7 @@ def _judge_from_status_text(status: str) -> dict:
 
 class AllconCollector(BaseCollector):
     source = "allcon"
+    fetches_detail = True
 
     def _fetch_list_raw(self, data_rows: int = 15) -> str:
         payload = {
@@ -144,11 +145,9 @@ class AllconCollector(BaseCollector):
 
     def _fetch_detail_raw(self, contest_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=contest_id)
-        resp = collector_http.get(
+        return collector_http.get_detail(
             url, source=self.source, headers=HEADERS, verify=False, follow_redirects=True
-        )
-        resp.raise_for_status()
-        return resp.text
+        ).text
 
     @staticmethod
     def _parse_detail(html: str) -> dict:
@@ -163,6 +162,8 @@ class AllconCollector(BaseCollector):
             td = th.find_next_sibling("td")
             if td is not None:
                 fields[key] = td.get_text(strip=True)
+        if not fields:
+            raise ItemDetailError(FailureKind.PERMANENT, "상세 표(title_/desc_)를 찾지 못했다")
 
         date_text = fields.pop("date", None)  # "접수기간" → title_date/desc_date
         start, end = None, None
@@ -186,22 +187,15 @@ class AllconCollector(BaseCollector):
         result.update(period)
         return result
 
-    def _fetch_detail(self, contest_id: str) -> dict:
-        """실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보 — 목록 필드는 이미 확보돼 있음)."""
-        try:
-            html = self._fetch_detail_raw(contest_id)
-        except httpx.HTTPError as e:
-            print(f"  [Allcon] WARN: 상세 조회 실패({contest_id}): {e}")
-            return {}
-        return self._parse_detail(html)
+    def _fetch_detail(self, item: dict) -> dict:
+        return self._parse_detail(self._fetch_detail_raw(item["contest_id"]))
 
     def _fetch(self, data_rows: int = 15) -> list[dict]:
         items = self._fetch_list(data_rows=data_rows)
         # 목록 상태 텍스트로 명백히 마감인 것만 먼저 걸러내 상세 요청을 아낀다.
         alive = [item for item in items if not is_expired(item["period_status"])]
-        for item in alive:
-            item.update(self._fetch_detail(item["contest_id"]))
-        return [item for item in alive if not is_expired(item["period_status"])]
+        complete = self.details.enrich(alive, lambda i: str(i["contest_id"]), self._fetch_detail)
+        return [item for item in complete if not is_expired(item["period_status"])]
 
     def fetch_today(self) -> list[dict]:
         """목록 1페이지(검증된 기본값 15건) 중 마감되지 않은 항목만 상세 보강해 조회한다."""

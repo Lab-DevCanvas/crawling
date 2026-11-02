@@ -46,10 +46,9 @@ def fetch_classification_table_raw() -> str:
 
 def fetch_detail_raw(url: str) -> str:
     """상세페이지 HTML 원본을 가져온다."""
-    resp = collector_http.get(url, source=SOURCE, headers=HEADERS, follow_redirects=True)
-    if resp.status_code != 200:
-        raise RuntimeError(f"HTTP {resp.status_code}")
-    return resp.text
+    return collector_http.get_detail(
+        url, source=SOURCE, headers=HEADERS, follow_redirects=True
+    ).text
 
 
 def fetch_day_raw(target_date: date) -> str:

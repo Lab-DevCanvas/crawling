@@ -27,6 +27,7 @@ class SaraminCollector(BaseCollector):
     """`crawl_saramin()`을 BaseCollector 인터페이스로 감싸는 얇은 래퍼."""
 
     source = "saramin"
+    fetches_detail = False
     result_namespace = source
 
     def fetch_today(self) -> list[dict]:
