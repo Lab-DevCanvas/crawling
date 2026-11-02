@@ -45,7 +45,7 @@ def cli(monkeypatch):
         calls.append(kwargs)
         return RefinementBatchSummary()
 
-    monkeypatch.setattr(module, "get_db", lambda: object())
+    monkeypatch.setattr(module, "get_batch_db", lambda: object())
     monkeypatch.setattr(module, "ActivityRepository", lambda db: object())
     monkeypatch.setattr(module, "MongoRawDocumentReader", lambda db: object())
     monkeypatch.setattr(module, "AnthropicSchemaGuidedText", lambda key, model: object())

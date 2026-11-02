@@ -25,7 +25,7 @@ class CrawlJobCreate(BaseModel):
 class CrawlJobRead(BaseModel):
     id: str = Field(..., description="Mongo _id를 문자열로 변환한 작업 id")
     source: str = Field(..., description="실행 대상 — 소스명 하나 또는 'all'")
-    status: str = Field(..., description="pending | running | completed | failed")
+    status: str = Field(..., description="pending | running | completed | partial | failed")
     created_at: datetime
     updated_at: datetime
     started_at: datetime | None = None
@@ -34,3 +34,22 @@ class CrawlJobRead(BaseModel):
         default=None, description="완료 시 수집 결과(건수 등). source='all'이면 소스별 결과 맵."
     )
     error: str | None = Field(default=None, description="실패 시 사유(마지막 예외 메시지)")
+
+
+class CollectionFailureRead(BaseModel):
+    """수집 회차에서 저장되지 못한 항목 하나."""
+
+    id: str = Field(..., description="Mongo _id를 문자열로 변환한 값")
+    source: str = Field(..., description="소스명")
+    native_id: str = Field(
+        ..., description="출처 사이트의 항목 ID. 목록 전체 실패는 'list:<목록명>'"
+    )
+    kind: str = Field(
+        ..., description="transient(다음 회차에 나을 수 있음) | permanent(구조 변경 등)"
+    )
+    reason: str = Field(..., description="실패 사유(비밀값 제거됨)")
+    occurred_at: datetime
+
+
+class CollectionFailureListResponse(BaseModel):
+    items: list[CollectionFailureRead]

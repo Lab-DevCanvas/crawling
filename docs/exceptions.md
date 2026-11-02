@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.4 · 최종 갱신: 2026-10-13
+> 버전: 1.5 · 최종 갱신: 2026-11-02
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -14,6 +14,7 @@
 src/shared/errors/
 ├── base.py            # AppError + 상태코드별 구체 서브클래스
 ├── activity.py        # 통합 활동(common_activities)
+├── collection.py      # 수집 도중의 실패 분류(ItemDetailError 등) — AppError가 아닌 배치 내부 신호
 ├── raw.py             # 원본 수집 항목(raw_*)
 ├── crawl_job.py       # 수동 크롤링 작업(crawl_jobs)
 ├── source_config.py   # 소스 운영 설정(source_configs)

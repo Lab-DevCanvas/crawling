@@ -1,6 +1,6 @@
 # `src/collectors/` — 수집 계층
 
-> 버전: 1.3 · 최종 갱신: 2026-10-03
+> 버전: 1.4 · 최종 갱신: 2026-11-02
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준과, 새 수집 소스를 추가할 때 밟는
 > 단계 목록만 담는다. 각 단계의 상세와 소스 13종의 수집 방식은
 > [`docs/collector-integration.md`](../../docs/collector-integration.md)가 소유한다. 저장소 전체
@@ -25,6 +25,8 @@
 - 전역 가변 캐시를 두지 않는다 — 캐시는 인스턴스가 소유하고, 그 수명은 collector가 소유한다.
 - `os.environ`을 직접 읽지 않는다 → `from src.shared.config import get_settings`.
 - 고정 상수(외부 규격상 못 바꾸는 값)와 조정 가능한 실행 정책을 섞지 않는다 — 전자는 `constants.py`, 후자는 `Settings`.
+- 상세 실패를 빈 값으로 바꾸지 않는다 → 예외로 올리고 `self.details.enrich()`에 맡긴다(`outcome.py`). 상세 요청은 `http.py`의 `get_detail()`로 보낸다. 재시도 루프를 수집기에 쓰지 않는다.
+- 예외 문구를 그대로 출력하지 않는다 → `http.py`의 `describe_error()`. URL에 키가 있다.
 - 만료가 아닌 항목(`always_open`/`unknown`)을 저장에서 빼지 않는다 — "모른다"는 "끝났다"가 아니다.
 
 ## 새 수집 소스를 추가하는 절차
@@ -34,7 +36,7 @@
 
 1. `<category>/<site>/<source>.py`(파일명은 아래 **source 네이밍**으로 정한 source명과 같다) — `<Site>Collector(BaseCollector)` 작성. 네트워크(`_fetch_*_raw`)와 순수 파싱(`_parse_*`)을 분리한다. 파일이 300줄을 넘거나 책임이 셋 이상이면 `client.py` / `parser.py` / `collector.py` 패키지로 나눈다.
 2. `<category>/<site>/__main__.py` — `run_source_cli("<source>")` 네 줄. 단독 실행은 `python -m src.collectors.<category>.<site>`.
-3. 기간 판정이 필요하면 `period.py`의 `judge_period()`로 기간 필드를 채운다.
+3. 기간 판정이 필요하면 `period.py`의 `judge_period()`로 기간 필드를 채운다. 클래스에 `fetches_detail`을 선언한다(참이면 `tests/unit/test_detail_atomicity.py` 표에도 더한다).
 4. `src/core/services/collection/schema_mapping.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에 등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw DTO(dataclass)를 추가하고 `RAW_DTO_MAP`에 등록한다.
 6. `registry.py`의 `_NATIVE_ID_FIELDS`에 원본 고유 ID 필드를 등록한다 — 원본에 그런 ID가 없으면 `None`으로 두고 같은 파일의 `CONTENT_HASH_DEDUP_SOURCES`에 이유와 함께 이름을 적는다(내용 해시로 dedup한다는 선언이다).

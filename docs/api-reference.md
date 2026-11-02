@@ -514,6 +514,26 @@ DAG를 켜는 커밋에서 함께 지운다 — 그 짝은 설계 문서 8절이
 | 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`ProblemDetail`](#problemdetail) |
 
+### `GET /crawl-jobs/failures`
+
+태그: crawl-jobs
+
+수집 회차에서 저장되지 못한 항목의 기록을 최신순으로 돌려준다(보관 30일).
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `source` | query | 아니오 | `string` 또는 `null` | 이 소스의 기록만. 생략하면 전체 |
+| `limit` | query | 아니오 | `integer` | 최대 건수 |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`CollectionFailureListResponse`](#collectionfailurelistresponse) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ### `GET /crawl-jobs/{job_id}`
 
 태그: crawl-jobs
@@ -1091,6 +1111,23 @@ _필드 없음_
 | `title` | `string` 또는 `null` | 아니오 | - |
 | `view_count` | `string` 또는 `null` | 아니오 | - |
 
+### `CollectionFailureListResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `items` | array of [`CollectionFailureRead`](#collectionfailureread) | 예 | - |
+
+### `CollectionFailureRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
+| `kind` | `string` | 예 | transient(다음 회차에 나을 수 있음) | permanent(구조 변경 등) |
+| `native_id` | `string` | 예 | 출처 사이트의 항목 ID. 목록 전체 실패는 'list:<목록명>' |
+| `occurred_at` | `string` | 예 | - |
+| `reason` | `string` | 예 | 실패 사유(비밀값 제거됨) |
+| `source` | `string` | 예 | 소스명 |
+
 ### `Comparison`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1117,7 +1154,7 @@ _필드 없음_
 | `result` | `object` 또는 `null` | 아니오 | 완료 시 수집 결과(건수 등). source='all'이면 소스별 결과 맵. |
 | `source` | `string` | 예 | 실행 대상 — 소스명 하나 또는 'all' |
 | `started_at` | `string` 또는 `null` | 아니오 | - |
-| `status` | `string` | 예 | pending | running | completed | failed |
+| `status` | `string` | 예 | pending | running | completed | partial | failed |
 | `updated_at` | `string` | 예 | - |
 
 ### `CrossSourceRef`

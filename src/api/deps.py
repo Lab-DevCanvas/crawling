@@ -17,12 +17,14 @@ from fastapi import Depends
 from pymongo.database import Database
 
 from src.api.services.activity_service import ActivityService
+from src.api.services.collection_failure_service import CollectionFailureService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.collection_failure_repository import CollectionFailureRepository
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
@@ -74,6 +76,10 @@ def get_crawl_job_service(
     repository: CrawlJobRepository = Depends(get_crawl_job_repository),
 ) -> CrawlJobService:
     return CrawlJobService(MongoCrawlRunner(db), repository)
+
+
+def get_collection_failure_service(db: Database = Depends(get_db)) -> CollectionFailureService:
+    return CollectionFailureService(CollectionFailureRepository(db))
 
 
 def get_source_config_repository(db: Database = Depends(get_db)) -> SourceConfigRepository:

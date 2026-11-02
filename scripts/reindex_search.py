@@ -38,12 +38,12 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(CRAWLING_ROOT / ".env")
 
-from src.infra.db import ensure_indexes, get_db  # noqa: E402
+from src.infra.db import ensure_indexes, get_batch_db  # noqa: E402
 
 
 def main() -> None:
-    db = get_db()
-    ensure_indexes()  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
+    db = get_batch_db()
+    ensure_indexes(db)  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
 
     info = db["common_activities"].index_information()
     search_index_names = (

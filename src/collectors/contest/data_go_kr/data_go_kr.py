@@ -58,6 +58,7 @@ LIST_URL = "https://www.data.go.kr/suc/preliminaryRound.do"
 
 class DataGoKrCollector(BaseCollector):
     source = "data_go_kr"
+    fetches_detail = False
 
     def _fetch_list_raw(self) -> str:
         resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)

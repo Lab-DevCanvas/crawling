@@ -14,8 +14,22 @@ from src.core.ports.crawl_job_repository import CrawlJobRepositoryPort
 from src.core.ports.crawl_runner import CrawlRunnerPort
 from src.shared.errors.crawl import UnknownSourceError
 from src.shared.errors.crawl_job import CrawlJobAlreadyRunningError, CrawlJobNotFoundError
+from src.shared.secret_scrub import scrub
 
 ALL_SOURCES_TARGET = "all"
+
+
+def _job_status(result: dict) -> str:
+    """실행 결과를 작업 상태로 바꾼다. 소스 하나면 그 상태를, 전체면 소스들의 상태를 합쳐 본다."""
+    if "results" not in result:
+        return {"FAILED": "failed", "PARTIAL": "partial"}.get(
+            result.get("status", "SUCCESS"), "completed"
+        )
+    if result.get("failures") or any(
+        summary.get("status") == "PARTIAL" for summary in result["results"].values()
+    ):
+        return "partial"
+    return "completed"
 
 
 class CrawlJobService:
@@ -66,7 +80,15 @@ class CrawlJobService:
             else:
                 result = self._runner.run_source(target)
         except Exception as e:  # noqa: BLE001 — 백그라운드 실행 실패를 작업 상태로 남기기 위한 의도적 흡수
-            self._repository.mark_failed(job_id, str(e))
+            self._repository.mark_failed(job_id, scrub(str(e)))
             return
 
-        self._repository.mark_completed(job_id, result)
+        status = _job_status(result)
+        if status == "failed":
+            self._repository.mark_failed(
+                job_id, result.get("error") or "대상 항목을 하나도 받지 못했다"
+            )
+        elif status == "partial":
+            self._repository.mark_partial(job_id, result)
+        else:
+            self._repository.mark_completed(job_id, result)

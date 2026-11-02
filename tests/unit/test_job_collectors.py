@@ -108,7 +108,9 @@ def test_jobkorea_collector_source_and_fetch(monkeypatch):
     monkeypatch.setattr(
         jobkorea_collector,
         "crawl_jobkorea",
-        lambda target_date, classification=None: [{"source": "jobkorea", "title": "t"}],
+        lambda target_date, classification=None, tracker=None: [
+            {"source": "jobkorea", "title": "t"}
+        ],
     )
     collector = JobkoreaCollector()
     assert collector.source == "jobkorea"

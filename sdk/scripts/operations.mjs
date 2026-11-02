@@ -50,6 +50,7 @@ export const OPERATION_NAMES = {
   unmerge_activity_activities__activity_id__unmerge_post: { name: "unmergeActivity", group: "activities" },
   trigger_crawl_crawl_jobs_post: { name: "triggerCrawl", group: "crawlJobs" },
   get_crawl_job_crawl_jobs__job_id__get: { name: "getCrawlJob", group: "crawlJobs" },
+  list_collection_failures_crawl_jobs_failures_get: { name: "listCollectionFailures", group: "crawlJobs" },
   list_raw_items_raw__source__get: { name: "listRawItems", group: "raw" },
   get_raw_item_raw__source___native_id__get: { name: "getRawItem", group: "raw" },
   delete_raw_item_raw__source___native_id__delete: { name: "deleteRawItem", group: "raw" },

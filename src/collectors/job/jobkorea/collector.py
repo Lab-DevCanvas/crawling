@@ -9,7 +9,7 @@
        월간 달력은 하루 앞 6건만 노출하므로 일간 응답을 쓴다.
     2. 공고 ID 기준으로 중복을 제거한다.
     3. 공고마다 상세페이지를 받아(`client.fetch_detail_raw`) 제목·마감일·지역·경력·고용형태·직무를
-       채운다(`parser.parse_detail`). 상세 조회가 실패하면 그 공고는 달력에서 얻은 값만 남기고
+       채운다(`parser.parse_detail`). 상세를 받지 못하면 그 공고는 이번 회차에서 제외하고
        계속 진행한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
 
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
@@ -19,37 +19,36 @@
 from __future__ import annotations
 
 from datetime import date
-
-import httpx
+from functools import partial
 
 from src.collectors.base import BaseCollector
+from src.collectors.http import describe_error
 from src.collectors.job.jobkorea import client, parser
 from src.collectors.job.jobkorea.classification import ClassificationTable
+from src.collectors.outcome import DetailTracker
 from src.collectors.period import today_kst
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 
 def fetch_detail(url: str, classification: ClassificationTable) -> dict:
-    """상세페이지를 조회해 필드를 추출한다. 실패하면 경고만 남기고 빈 값을 반환한다."""
+    """상세페이지를 조회해 필드를 추출한다. 제목조차 없으면 구조가 바뀐 것이므로 실패로 올린다."""
     try:
-        html_text = client.fetch_detail_raw(url)
-    except httpx.TimeoutException:
-        print(f"  [JobKorea] WARN: 상세페이지 타임아웃: {url}")
-        return parser.empty_detail()
-    except httpx.RequestError as e:
-        print(f"  [JobKorea] WARN: 상세페이지 요청 실패: {e}")
-        return parser.empty_detail()
+        detail = parser.parse_detail(client.fetch_detail_raw(url), classification.as_dict())
     except RuntimeError as e:
-        print(f"  [JobKorea] WARN: 상세페이지 {e}: {url}")
-        return parser.empty_detail()
-
-    return parser.parse_detail(html_text, classification.as_dict())
+        raise ItemDetailError(FailureKind.PERMANENT, describe_error(e)) from e
+    if not detail.get("title"):
+        raise ItemDetailError(FailureKind.PERMANENT, "상세페이지에서 제목을 찾지 못했다")
+    return detail
 
 
 def crawl_jobkorea(
-    target_date: date, classification: ClassificationTable | None = None
+    target_date: date,
+    classification: ClassificationTable | None = None,
+    tracker: DetailTracker | None = None,
 ) -> list[dict]:
     """target_date에 시작하는 잡코리아 공고 목록을 반환한다(위 docstring의 3단계를 그대로 실행)."""
     table = classification if classification is not None else ClassificationTable()
+    details = tracker if tracker is not None else DetailTracker("jobkorea")
 
     raw_html = client.fetch_day_raw(target_date)
     start_entries = parser.parse_day(raw_html, client.CALENDAR_DAY_URL)
@@ -69,16 +68,21 @@ def crawl_jobkorea(
             continue
         seen.add(dedup_key)
 
-        detail: dict = {}
-        if entry["detail_url"]:
-            detail = fetch_detail(entry["detail_url"], table)
-            print(
-                f"  [JobKorea] ID={entry['job_id']} "
-                f"회사={detail.get('company') or entry['company']} "
-                f"제목={detail.get('title', '(없음)')} "
-                f"지역={detail.get('location')} "
-                f"경력={detail.get('experience')}"
-            )
+        native_id = str(dedup_key)
+        detail_url = entry["detail_url"]
+        if not detail_url:
+            details.record_failure(native_id, FailureKind.PERMANENT, "상세 주소가 없다")
+            continue
+        detail = details.fetch(native_id, partial(fetch_detail, detail_url, table))
+        if detail is None:
+            continue
+        print(
+            f"  [JobKorea] ID={entry['job_id']} "
+            f"회사={detail.get('company') or entry['company']} "
+            f"제목={detail.get('title', '(없음)')} "
+            f"지역={detail.get('location')} "
+            f"경력={detail.get('experience')}"
+        )
 
         results.append(
             {
@@ -107,13 +111,16 @@ class JobkoreaCollector(BaseCollector):
     """
 
     source = "jobkorea"
+    fetches_detail = True
     result_namespace = source
 
     def __init__(self) -> None:
         self._classification = ClassificationTable()
 
     def fetch_today(self) -> list[dict]:
-        return crawl_jobkorea(today_kst(), classification=self._classification)
+        return crawl_jobkorea(
+            today_kst(), classification=self._classification, tracker=self.details
+        )
 
     def fetch_all(self) -> list[dict]:
         # 현재 구현 범위는 일간 상세 목록 하나 — fetch_today와 동일하게 둔다.

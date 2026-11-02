@@ -81,3 +81,18 @@ def test_find_active_by_source_ignores_other_sources(db):
     repo = CrawlJobRepository(db)
     repo.create("linkareer")
     assert repo.find_active_by_source("bokjiro") is None
+
+
+def test_job_history_expires_after_the_retention_period():
+    """작업 이력은 실행 로그와 같이 1개월만 둔다."""
+    import mongomock
+
+    from src.infra.repositories.crawl_job_repository import CrawlJobRepository
+
+    db = mongomock.MongoClient().db
+    db["crawl_jobs"].create_index("created_at", name="idx_created_at")
+
+    CrawlJobRepository(db)
+
+    index = db["crawl_jobs"].index_information()["idx_created_at"]
+    assert index["expireAfterSeconds"] == 30 * 86400

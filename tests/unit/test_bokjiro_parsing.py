@@ -6,7 +6,10 @@ fixture(tests/fixtures/bokjiro_list.xml, bokjiro_detail.xml)만 사용한다 —
 
 import os
 
+import pytest
+
 from src.collectors.government_policy.bokjiro.bokjiro import BokjiroCollector
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 _FIXTURES = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
@@ -65,14 +68,17 @@ def test_parse_detail_extracts_all_fields():
     ]
 
 
-def test_parse_detail_returns_empty_dict_on_error_result_code():
+def test_parse_detail_raises_on_error_result_code():
     error_xml = (
         '<?xml version="1.0" encoding="UTF-8"?><wantedDetail>'
         "<resultCode>99</resultCode></wantedDetail>"
     )
 
-    assert BokjiroCollector._parse_detail(error_xml) == {}
+    with pytest.raises(ItemDetailError) as raised:
+        BokjiroCollector._parse_detail(error_xml)
+    assert raised.value.kind == FailureKind.PERMANENT
 
 
-def test_parse_detail_returns_empty_dict_on_malformed_xml():
-    assert BokjiroCollector._parse_detail("not xml at all") == {}
+def test_parse_detail_raises_on_malformed_xml():
+    with pytest.raises(ItemDetailError):
+        BokjiroCollector._parse_detail("not xml at all")

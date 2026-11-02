@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.7 · 최종 갱신: 2026-11-02
+> 버전: 2.8 · 최종 갱신: 2026-11-02
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -9,7 +9,8 @@
 ## 두 계층으로 나누는 이유
 
 1. **`raw_<source>` 컬렉션** — 사이트별로 하나씩. 각 collector가 반환한 원본 아이템을 필드 손실
-   없이 그대로 저장한다. 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
+   없이 그대로 저장한다. 상세까지 받은 항목만 쓰며, 받지 못한 항목은 그 회차에 쓰지 않으므로 문서는 언제나
+   한 회차의 온전한 내용이다(새 내용에 없는 필드는 지운다). 사이트마다 필드가 제각각이라도(예: bokjiro의 `selection_criteria` vs
    linkareer의 `benefits`) 그대로 둔다.
 2. **`common_activities` 컬렉션** — 전체 소스를 통합 조회/처리하기 위한 정규화된 뷰. 공통 필드
    (이름/시간/내용/출처)만 담는다.
@@ -484,6 +485,25 @@ class CommonActivity:
 }
 ```
 
+## `collection_failures` — 저장되지 못한 항목의 기록
+
+항목을 저장하지 않으므로 "왜 빠졌는가"는 여기에만 남는다. 회차마다 항목별로 한 건씩 쌓이고,
+`GET /crawl-jobs/failures`로 읽는다.
+
+| 필드 | 뜻 |
+|---|---|
+| `source` | 소스명 |
+| `native_id` | 원본 항목 ID. 목록 하나가 통째로 실패하면 `list:<목록명>` |
+| `kind` | `transient`(다음 회차에 나을 수 있음) 또는 `permanent`(구조 변경·없어진 항목) |
+| `reason` | 사유. 저장 직전에 비밀값을 지운다 |
+| `occurred_at` | 기록 시각. TTL 인덱스 `ttl_occurred_at`이 `COLLECTION_RECORD_RETENTION_DAYS`(기본 30일) 뒤에 지운다 |
+
+## `source_quota_markers` — 호출 한도를 다 쓴 날의 표시
+
+`_id`가 `<source>:<KST 날짜>`인 문서 하나다. 있으면 그 소스는 오늘 한도를 다 쓴 것이고, 같은 날의 다음 회차는
+요청을 보내지 않는다. 공공데이터포털의 일일 한도가 한국 시간 자정에 풀리므로 날짜도 한국 시간이다. `marked_at`의
+TTL 인덱스가 3일 뒤에 지운다.
+
 ## `raw_<source>_versions` — 원문 버전 이력(교체되기 직전 상태만 보존)
 
 재수집한 내용이 직전과 다르면(`content_hash`가 바뀌면), `RawRepository.upsert_one()`이 **교체되기
@@ -817,7 +837,9 @@ threadpool에서 실행하므로 이벤트 루프를 막지 않는다. 트래픽
 `ensure_indexes()` 실패를 `lifespan`이 잡아 경고 로그만 남기고 계속 진행한다(`/health`는 200,
 DB가 필요한 `/activities`만 500으로 응답). `pymongo`의 기본 서버 선택 타임아웃(30초)도
 `MONGODB_SERVER_SELECTION_TIMEOUT_MS`(기본 5000ms, `.env.example` 참고)로 줄여, DB 요청이 실패할 때
-30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 자세한 예외/로깅 처리는
+30초씩 멈춘 것처럼 보이지 않고 빠르게 에러를 반환하게 했다. 이 값은 API 경로에만 쓴다. 배치(`get_batch_db()`)는
+기다릴 사용자가 없으므로 `MONGODB_BATCH_SERVER_SELECTION_TIMEOUT_MS`(기본 30000ms)를 쓴다 — 5초 제한을
+배치에 함께 쓰던 때에는 첫 응답이 조금만 늦어도 그 소스의 회차를 통째로 잃었다. 자세한 예외/로깅 처리는
 [`error-handling-and-logging.md`](./error-handling-and-logging.md)를 본다.
 
 ## 검색 변경 outbox — search_sync_events

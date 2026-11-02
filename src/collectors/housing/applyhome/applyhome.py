@@ -80,6 +80,7 @@ _MIN_CELLS = 9
 
 class ApplyhomeCollector(BaseCollector):
     source = "applyhome"
+    fetches_detail = False
 
     def _fetch_list_raw(self, page_index: int) -> str:
         resp = collector_http.get(

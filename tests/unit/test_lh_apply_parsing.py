@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from src.collectors.housing.lh_apply import client, collector, parser
+from src.collectors.outcome import DetailTracker
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 _FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 _MENU_ID = "1026"
@@ -132,7 +134,7 @@ def _stub_client(monkeypatch, *, detail_html: str | None = None):
 
     def fetch_detail_raw(menu_id: str, detail_params: dict) -> str:
         if detail_html is None:
-            raise RuntimeError("상세 조회 실패")
+            raise ItemDetailError(FailureKind.TRANSIENT, "상세 조회 실패")
         return detail_html
 
     monkeypatch.setattr(client, "fetch_list_raw", fetch_list_raw)
@@ -143,7 +145,7 @@ def _stub_client(monkeypatch, *, detail_html: str | None = None):
 
 def test_crawl_merges_detail_into_the_listing(monkeypatch):
     _stub_client(monkeypatch, detail_html=_fixture("lh_apply_detail.html"))
-    items = collector.crawl_lh_apply()
+    items = collector.crawl_lh_apply(DetailTracker("lh_apply"))
 
     assert items
     first = items[0]
@@ -158,7 +160,7 @@ def test_crawl_merges_detail_into_the_listing(monkeypatch):
 
 def test_crawl_judges_period_from_posted_and_deadline_dates(monkeypatch):
     _stub_client(monkeypatch, detail_html=_fixture("lh_apply_detail.html"))
-    items = collector.crawl_lh_apply()
+    items = collector.crawl_lh_apply(DetailTracker("lh_apply"))
 
     first = items[0]
     assert first["raw_period_text"] == "2026.10.02 ~ 2026.10.15"
@@ -168,15 +170,14 @@ def test_crawl_judges_period_from_posted_and_deadline_dates(monkeypatch):
     assert all(item["period_status"] != "expired" for item in items)
 
 
-def test_crawl_keeps_the_notice_when_its_detail_request_fails(monkeypatch):
-    """공고 하나의 상세 오류로 그날 수집 전체를 잃지 않는다 — 목록 정보는 그대로 남는다."""
+def test_crawl_excludes_the_notice_when_its_detail_request_fails(monkeypatch):
+    """공고 하나의 상세 오류로 그날 수집 전체를 잃지 않는다 — 그 공고만 빠지고 기록된다."""
     _stub_client(monkeypatch, detail_html=None)
-    items = collector.crawl_lh_apply()
+    tracker = DetailTracker("lh_apply")
 
-    assert items
-    assert items[0]["title"]
-    assert items[0]["house_types"] == []
-    assert items[0]["attachments"] == []
+    assert collector.crawl_lh_apply(tracker) == []
+    assert tracker.failed
+    assert tracker.failed[0].kind == FailureKind.TRANSIENT
 
 
 def test_collector_satisfies_the_base_contract(monkeypatch):

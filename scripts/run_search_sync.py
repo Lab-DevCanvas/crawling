@@ -18,7 +18,7 @@ from scripts.variant_cli import index_settings_or_exit  # noqa: E402
 from src.core.services.search_sync import sync_once  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.infra.ai_retrieval import ActivityRetriever  # noqa: E402
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.infra.repositories.search_event_repository import SearchEventRepository  # noqa: E402
@@ -34,7 +34,7 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
     )
     store.initialize_sync()
-    db = get_db()
+    db = get_batch_db()
     events = SearchEventRepository(db)
     reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
     google = GoogleAI(

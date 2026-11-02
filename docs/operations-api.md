@@ -1,6 +1,6 @@
 # 운영 조회 API — `/dashboard` · `/metrics`
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 1.1 · 최종 갱신: 2026-11-02
 > 역할/범위: 운영자가 "지금 수집 파이프라인이 어떤 상태인가"를 보기 위해 쓰는 집계 엔드포인트
 > 두 개(`GET /dashboard/sources`, `GET /metrics/summary`)가 왜 존재하고 각 필드가 무엇을 근거로
 > 계산되는지를 다룬다. 요청/응답 스키마와 예시 바디는 자동 생성 문서
@@ -43,6 +43,14 @@
 - `src/api/services/dashboard_service.py` — `SOURCE_REGISTRY` 순회 순서 결정.
 - `src/api/routers/dashboard.py` — HTTP 계약.
 - `src/api/deps.py` — `get_dashboard_repository`/`get_dashboard_service` provider.
+
+## `GET /crawl-jobs/failures` — 저장되지 못한 항목
+
+수집은 상세까지 받은 항목만 저장하므로, 빠진 항목의 사유는 이 경로로 본다. `source`로 좁히고 `limit`(1~500,
+기본 100)으로 건수를 정하며 최신순이다. 보관 기간과 필드는 [`mongodb-schema.md`](./mongodb-schema.md)가 소유한다.
+운영자 경로다. 검토·재처리 화면은 없다([`limitations.md`](./limitations.md)).
+
+`last_crawl_job_status`에는 `partial`이 올 수 있다. 수집은 끝났으나 대상 일부를 받지 못했다는 뜻이다.
 
 ## `GET /metrics/summary` — 서비스 지표(KPI) 스냅샷
 

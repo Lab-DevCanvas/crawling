@@ -46,8 +46,8 @@ def _load_module():
 def cli(fake_db, monkeypatch):
     module = _load_module()
     ensured: list[bool] = []
-    monkeypatch.setattr(module, "get_db", lambda: fake_db)
-    monkeypatch.setattr(module, "ensure_indexes", lambda: ensured.append(True))
+    monkeypatch.setattr(module, "get_batch_db", lambda: fake_db)
+    monkeypatch.setattr(module, "ensure_indexes", lambda db=None: ensured.append(True))
     module.ensured = ensured
     return module
 

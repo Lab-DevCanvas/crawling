@@ -25,7 +25,8 @@ collector 실행 + MongoDB 적재 CLI — cron이 매일 2회 호출하는 단�
 cron/README.md 참고. `--list`는 그 루프가 소스 목록을 얻는 통로이고, 목록의 단일 출처는 여전히
 `build_collectors()`다(셸 스크립트에 소스 이름을 적어두지 않는다).
 
-종료 코드: 실패한 소스가 하나라도 있으면 1, 없으면 0. 등록되지 않은 소스 이름을 넘기면 2.
+종료 코드: 실패한 소스가 하나라도 있으면 1, 없으면 0. 일부 항목만 받지 못한 부분수집(`PARTIAL`)은
+0이고 결과 줄과 경고로 드러난다. 등록되지 않은 소스 이름을 넘기면 2.
 운영자가 비활성화(`SourceConfig.enabled=False`)한 소스는 실패가 아니므로 0이다 — cron 로그에서
 "꺼둔 소스"와 "깨진 소스"가 구분돼야 하기 때문이다.
 
@@ -63,8 +64,10 @@ from src.core.services.collection.crawl_runner import (  # noqa: E402
     run_source,
 )
 from src.infra.crawl_storage import MongoCrawlStorage  # noqa: E402
-from src.infra.db import ensure_indexes, get_db  # noqa: E402
+from src.infra.db import ensure_indexes, get_batch_db  # noqa: E402
+from src.infra.retry import StorageRetry  # noqa: E402
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError  # noqa: E402
+from src.shared.secret_scrub import scrub, scrubbed_output  # noqa: E402
 
 USAGE = "사용법: python scripts/run_collectors.py [<source> | --list]"
 
@@ -93,6 +96,11 @@ def _print_result_line(source: str, result: dict) -> None:
                 "source": source,
                 "raw": int(result["raw_count"]),
                 "common": int(result["common_count"]),
+                "status": result.get("status", "SUCCESS"),
+                "targets": int(result.get("targets", 0)),
+                "failed": int(result.get("failed", 0)),
+                "deferred": int(result.get("deferred", 0)),
+                "storage_retries": int(result.get("storage_retries", 0)),
             },
             ensure_ascii=False,
         )
@@ -109,11 +117,17 @@ def _print_sources() -> int:
     return 0
 
 
+def _prepared_storage() -> MongoCrawlStorage:
+    """인덱스를 보장한 저장소. 재시도 횟수를 저장과 함께 세려고 같은 정책 객체를 넘긴다."""
+    retry = StorageRetry()
+    db = get_batch_db()
+    retry.call(lambda: ensure_indexes(db))
+    return MongoCrawlStorage(db, retry)
+
+
 def _run_one(source: str) -> int:
-    db = get_db()
-    ensure_indexes()
     try:
-        result = run_source(MongoCrawlStorage(db), source)
+        result = run_source(_prepared_storage(), source)
     except UnknownSourceError:
         print(f"[run_collectors] 등록되지 않은 소스: {source}", file=sys.stderr)
         print(f"[run_collectors] {USAGE} — 이름 목록은 --list", file=sys.stderr)
@@ -123,8 +137,21 @@ def _run_one(source: str) -> int:
         print(f"[run_collectors] {source}: 운영자가 비활성화해 건너뜀")
         return 0
     except Exception as e:  # noqa: BLE001 — cron 로그에 사유를 남기고 종료 코드로만 알린다
-        print(f"[run_collectors] {source} 실패(전체 재시도 소진): {e}", file=sys.stderr)
+        print(f"[run_collectors] {source} 실패(전체 재시도 소진): {scrub(str(e))}", file=sys.stderr)
         return 1
+
+    status = result.get("status", "SUCCESS")
+    if status == "FAILED":
+        reason = result.get("error") or "대상 항목을 하나도 받지 못했다"
+        print(f"[run_collectors] {source} 실패: {reason}", file=sys.stderr)
+        _print_result_line(source, result)
+        return 1
+    if status == "PARTIAL":
+        print(
+            f"[run_collectors] {source}: 부분수집 — 대상 {result['targets']}건 중 "
+            f"{result['failed']}건을 받지 못했다",
+            file=sys.stderr,
+        )
 
     print(
         f"[run_collectors] {source}: raw {result['raw_count']}건, "
@@ -135,9 +162,7 @@ def _run_one(source: str) -> int:
 
 
 def _run_all() -> int:
-    db = get_db()
-    ensure_indexes()
-    summary = run_all(MongoCrawlStorage(db))
+    summary = run_all(_prepared_storage())
 
     for source, result in summary["results"].items():
         print(
@@ -170,14 +195,16 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) > 1:
         print(f"[run_collectors] 인자가 너무 많다. {USAGE}", file=sys.stderr)
         return 2
-    if not args:
-        return _run_all()
-    if args[0] == "--list":
-        return _print_sources()
-    if args[0].startswith("-"):
-        print(f"[run_collectors] 알 수 없는 옵션: {args[0]}. {USAGE}", file=sys.stderr)
-        return 2
-    return _run_one(args[0])
+    # 어느 경로로 나가는 글이든 비밀값을 지운다. 예외 추적까지 덮으려고 호출부가 아니라 스트림을 감싼다.
+    with scrubbed_output():
+        if not args:
+            return _run_all()
+        if args[0] == "--list":
+            return _print_sources()
+        if args[0].startswith("-"):
+            print(f"[run_collectors] 알 수 없는 옵션: {args[0]}. {USAGE}", file=sys.stderr)
+            return 2
+        return _run_one(args[0])
 
 
 if __name__ == "__main__":

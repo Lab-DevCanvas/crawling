@@ -44,12 +44,14 @@ def test_parse_list_extracts_items_with_sub_category():
     assert first["period_end"] == "2026-08-31"
 
 
-def test_parse_detail_extracts_fields():
+def test_parse_detail_extracts_fields(monkeypatch):
+    monkeypatch.setattr(collector_module, "today_kst", lambda: datetime.date(2026, 10, 30))
     html = _read("linkareer_activity_detail.html")
-    result = LinkareerActivityCollector()._parse_detail(html)
+    result = LinkareerActivityCollector()._parse_detail(html, "360881")
 
-    assert "period_status" in result
     assert result["period_status"] == "ongoing"
-    assert result["period_end"] == "2026-08-31"
-    for key in ("categories", "targets", "benefits", "regions", "homepage_url"):
+    assert result["period_end"] == "2026-11-15"
+    assert result["categories"] == ["학술"]
+    assert result["targets"] == ["대학생", "직장인/일반인"]
+    for key in ("benefits", "regions", "homepage_url"):
         assert key in result

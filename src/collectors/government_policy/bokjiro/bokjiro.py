@@ -19,18 +19,23 @@ NationalWelfaredetailedV001(같은 서비스키로 접근 가능).
       `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
       src/collectors/government_policy/bokjiro/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
-비고: 이 API는 "당일 신규분"을 별도로 구분해주지 않는다(전체 목록을 페이지 단위로 내려줌).
-fetch_today()는 1페이지(최근 100건)만, fetch_all()은 totalCount까지 페이지네이션해 전량을 가져온다.
+비고: 이 API는 "당일 신규분"을 별도로 구분해주지 않는다(전체 목록을 페이지 단위로 내려줌). 그래서
+fetch_today()와 fetch_all()은 같고, 목록을 끝까지 받은 뒤 상세를 **받은 지 가장 오래된 순**(처음 본 항목이
+먼저)으로 받는다.
+
+호출 한도: 상세 API는 키당 **하루 100건**이다(응답 헤더 `x-ratelimit-limit`, 초과 시 HTTP 429와
+`returnReasonCode` 22, `Retry-After` 없음). 요청 간격이나 재시도로 풀리지 않으므로 응답마다
+`x-ratelimit-remaining`을 보고 0이 되면 호출을 멈추고, 남은 항목은 다음 회차로 미룬다. 전체 461건을 한
+바퀴 도는 데 약 5일이 걸린다. 한도를 다 쓴 날의 다음 회차는 요청을 한 건도 보내지 않는다
+(`CollectorContext.quota_exhausted_today`, 판정과 기록은 `crawl_runner`).
 
 기간 판정: 목록/상세 API 어디에도 "접수기간(시작·종료일)" 필드가 없다 — 실제 상세 API
 원본 응답을 직접 조회해 확인했다. 복지로가 다루는 서비스 대부분이 상시 운영되는 복지 제도(아이돌봄,
 교육비 지원 등)라 애초에 "접수 마감"이라는 개념이 없는 것으로 보인다. 그래서 복지로 항목은 항상
 period_status="always_open"으로 저장하고 만료 필터링 대상에서 제외한다(제외할 근거 데이터 자체가 없음).
 
-상세 조회는 항목 수만큼 추가 HTTP 요청이 발생해 실행 시간이 늘어난다. 100건 연속 조회 시 데이터포털
-상세 API가 간헐적으로 429 Too Many Requests를 반환하는 것을 테스트 중 확인했다 — 요청 사이 간격과
-요청 단위 재시도는 `src/collectors/http.py`의 `request_policy("bokjiro")`가 준다(설정값이라 운영 중
-조정 가능). 그래도 실패하면 해당 항목은 목록 필드만 저장하고 상세 필드는 비워둔다(전체 수집을 막지 않음).
+항목은 상세까지 받았을 때만 저장한다. 상세를 받지 못한 항목은 이번 회차에서 빠지고 기존 문서는 그대로
+남는다(`src/collectors/outcome.py`). 요청 간격과 재시도는 `src/collectors/http.py`가 정한다.
 
 출력 데이터 구조 예시(필드별 의미 포함 — 실제 데이터를 보지 않아도 구조 파악 가능):
 {
@@ -61,15 +66,19 @@ period_status="always_open"으로 저장하고 만료 필터링 대상에서 제
 }
 """
 
-import time
 from xml.etree import ElementTree
-
-import httpx
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
+from src.collectors.outcome import CollectorContext
 from src.collectors.period import judge_period, today_kst
+from src.shared.errors.collection import (
+    FailureKind,
+    ItemDetailError,
+    QuotaExhaustedError,
+    SourceConfigError,
+)
 
 LIST_API_URL = (
     "https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/NationalWelfarelistV001"
@@ -79,11 +88,28 @@ DETAIL_API_URL = (
 )
 
 
+def _raise_for_gateway_error(root: ElementTree.Element) -> None:
+    """공공데이터포털 게이트웨이의 오류 본문(`OpenAPI_ServiceResponse`)을 예외로 바꾼다. 22는 일일
+    한도 초과, 그 밖의 코드는 키 미등록 등 설정 문제다."""
+    code = root.findtext(".//returnReasonCode")
+    if code is None:
+        return
+    if code == "22":
+        raise QuotaExhaustedError(root.findtext(".//errMsg") or "일일 호출 한도 초과")
+    raise SourceConfigError(f"공공데이터포털 오류 {code}: {root.findtext('.//errMsg')}")
+
+
 class BokjiroCollector(BaseCollector):
     source = "bokjiro"
+    fetches_detail = True
+    uses_collection_context = True
 
     def __init__(self, service_key: str):
         self.service_key = service_key
+        self._context = CollectorContext(last_collected={}, quota_exhausted_today=False)
+
+    def prepare(self, context: CollectorContext) -> None:
+        self._context = context
 
     def _fetch_page_raw(self, page_no: int, num_of_rows: int) -> str:
         """목록 API에 네트워크 요청을 보내 raw XML 응답 문자열을 받는다(파싱 없음)."""
@@ -95,6 +121,8 @@ class BokjiroCollector(BaseCollector):
             "srchKeyCode": "003",
         }
         resp = collector_http.get(LIST_API_URL, source=self.source, params=params)
+        if resp.status_code == 429:
+            raise QuotaExhaustedError("복지로 목록 API 호출 한도 소진")
         resp.raise_for_status()
         return resp.text
 
@@ -102,6 +130,7 @@ class BokjiroCollector(BaseCollector):
     def _parse_page(raw_xml: str) -> tuple[list[dict], int]:
         """목록 API의 raw XML을 (항목 리스트, totalCount)로 변환한다. 순수 함수 — 네트워크 호출 없음."""
         root = ElementTree.fromstring(raw_xml)
+        _raise_for_gateway_error(root)
         result_code = root.findtext("resultCode")
         if result_code != "0":
             raise RuntimeError(f"복지로 API 오류: {root.findtext('resultMessage')}")
@@ -126,36 +155,27 @@ class BokjiroCollector(BaseCollector):
         raw_xml = self._fetch_page_raw(page_no, num_of_rows)
         return self._parse_page(raw_xml)
 
-    def _fetch_detail_raw(self, service_id: str) -> str | None:
-        """상세 API에 네트워크 요청을 보내 raw XML 응답 문자열을 받는다(파싱 없음). 429 등 실패 시
-        요청 정책(`request_policy`)의 재시도 횟수만큼 다시 시도하고, 그래도 실패하면 None을 반환한다
-        (상세는 보강 정보이지 필수 정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
+    def _fetch_detail_raw(self, service_id: str) -> str:
+        """상세 API의 raw XML 응답을 받는다. 이 응답으로 한도를 다 썼으면 이후 호출을 멈춘다."""
         params = {"serviceKey": self.service_key, "callTp": "D", "servId": service_id}
-        policy = collector_http.request_policy(self.source)
-        last_error: Exception | None = None
-        for attempt in range(policy.retry_count + 1):
-            try:
-                resp = collector_http.get(DETAIL_API_URL, source=self.source, params=params)
-                resp.raise_for_status()
-                return resp.text
-            except httpx.HTTPError as e:
-                last_error = e
-                if attempt < policy.retry_count:
-                    time.sleep(policy.retry_delay_seconds)
-        print(f"  [Bokjiro] WARN: 상세 조회 실패({service_id}): {last_error}")
-        return None
+        resp = collector_http.get_detail(DETAIL_API_URL, source=self.source, params=params)
+        if collector_http.quota_spent(resp):
+            self.details.stop_for_quota()
+        return resp.text
 
     @staticmethod
     def _parse_detail(raw_xml: str) -> dict:
         """상세 API의 raw XML을 부가 필드 dict로 변환한다. 순수 함수 — 네트워크 호출 없음.
-        resultCode가 실패거나 파싱 자체가 안 되면 빈 dict를 반환한다."""
+        200 응답이어도 본문이 오류면 예외를 던진다(한도 초과가 200으로 오는 경우 포함)."""
         try:
             root = ElementTree.fromstring(raw_xml)
-        except ElementTree.ParseError:
-            return {}
-
+        except ElementTree.ParseError as e:
+            raise ItemDetailError(FailureKind.PERMANENT, f"XML이 아니다: {e}") from e
+        _raise_for_gateway_error(root)
         if root.findtext("resultCode") != "0":
-            return {}
+            raise ItemDetailError(
+                FailureKind.PERMANENT, f"복지로 API 오류: {root.findtext('resultMessage')}"
+            )
 
         apply_methods = [
             el.findtext("servSeDetailLink")
@@ -182,40 +202,29 @@ class BokjiroCollector(BaseCollector):
             "forms": forms or None,
         }
 
-    def _fetch_detail(self, service_id: str) -> dict:
-        """상세 API(NationalWelfaredetailedV001)를 호출해 부가 필드를 가져온다.
-        실패해도 전체 수집을 막지 않도록 예외를 삼키고 빈 값을 반환한다(상세는 보강 정보이지 필수
-        정보가 아니므로 — 목록 필드는 이미 확보돼 있음)."""
-        raw_xml = self._fetch_detail_raw(service_id)
-        if raw_xml is None:
-            return {}
-        return self._parse_detail(raw_xml)
+    def _fetch_detail(self, item: dict) -> dict:
+        return self._parse_detail(self._fetch_detail_raw(item["service_id"]))
 
-    def _enrich(self, items: list[dict]) -> list[dict]:
-        """목록 항목에 기간 판정(항상 always_open — 위 docstring 참고) + 상세 API 부가 필드를 채운다."""
-        request_interval = collector_http.request_policy(self.source).interval_seconds
-        enriched = []
-        for idx, item in enumerate(items):
-            if idx > 0:
-                time.sleep(request_interval)
-            # 목록·상세 API 어디에도 접수기간 필드 자체가 없음(위 docstring 조사 결과) → 항상 always_open
-            period = judge_period(
-                today=today_kst(),
-                always_open_hint=True,
-                raw_period_text="복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지 서비스로 판단",
-            )
-            item = {**item, **period}
-            item.update(self._fetch_detail(item["service_id"]))
-            enriched.append(item)
-        return enriched
+    @staticmethod
+    def _with_period(item: dict) -> dict:
+        # 목록·상세 API 어디에도 접수기간 필드 자체가 없음(위 docstring 조사 결과) → 항상 always_open
+        period = judge_period(
+            today=today_kst(),
+            always_open_hint=True,
+            raw_period_text="복지로 API에 접수기간(시작/종료일) 필드 없음 — 상시 운영 복지 서비스로 판단",
+        )
+        return {**item, **period}
 
-    def fetch_today(self) -> list[dict]:
-        """최근 목록 1페이지(최대 OPEN_API_PAGE_SIZE건)를 조회하고, 각 항목의 상세 정보를 보강한다."""
-        items, _ = self._fetch_page(page_no=1, num_of_rows=OPEN_API_PAGE_SIZE)
-        return self._enrich(items)
+    def _in_collection_order(self, items: list[dict]) -> list[dict]:
+        """처음 본 항목을 먼저, 그다음 받은 지 오래된 순으로 줄 세운다. 한도가 항목 수보다 작아도
+        모든 항목이 차례로 갱신되게 한다."""
+        seen = self._context.last_collected
+        never_seen = [item for item in items if item["service_id"] not in seen]
+        known = [item for item in items if item["service_id"] in seen]
+        return never_seen + sorted(known, key=lambda item: seen[item["service_id"]])
 
-    def fetch_all(self) -> list[dict]:
-        """totalCount에 도달할 때까지 페이지네이션해 전체 목록을 조회하고, 각 항목의 상세 정보를 보강한다."""
+    def _fetch_list_all(self) -> list[dict]:
+        """totalCount에 도달할 때까지 페이지네이션해 전체 목록을 조회한다."""
         all_items: list[dict] = []
         page_no = 1
         while page_no <= OPEN_API_MAX_PAGES:
@@ -224,4 +233,28 @@ class BokjiroCollector(BaseCollector):
             if not items or len(all_items) >= total_count:
                 break
             page_no += 1
-        return self._enrich(all_items)
+        return all_items
+
+    def _collect(self) -> list[dict]:
+        tracker = self.details
+        if self._context.quota_exhausted_today:
+            # 요청을 보내지 않으므로 목록 크기를 모른다. 이연 건수는 아는 항목 수로 센다.
+            tracker.deferred = len(self._context.last_collected)
+            print("  [bokjiro] 오늘 호출 한도를 이미 다 썼다 — 요청 없이 끝낸다")
+            return []
+        try:
+            items = self._fetch_list_all()
+        except QuotaExhaustedError:
+            tracker.stop_for_quota()
+            tracker.deferred = len(self._context.last_collected)
+            return []
+        ordered = [self._with_period(item) for item in self._in_collection_order(items)]
+        return tracker.enrich(ordered, lambda item: str(item["service_id"]), self._fetch_detail)
+
+    def fetch_today(self) -> list[dict]:
+        """전체 목록을 받고, 한도 안에서 받은 지 오래된 항목부터 상세까지 받아 돌려준다."""
+        return self._collect()
+
+    def fetch_all(self) -> list[dict]:
+        """`fetch_today()`와 같다 — 이 API에는 당일분 구분이 없고, 상세는 한도 안에서만 받을 수 있다."""
+        return self._collect()

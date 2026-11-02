@@ -50,14 +50,12 @@ def detail_url(menu_id: str, detail_params: dict[str, str]) -> str:
 
 def fetch_detail_raw(menu_id: str, detail_params: dict[str, str]) -> str:
     """공고 상세 페이지의 원본 HTML을 반환한다."""
-    resp = collector_http.get(
+    return collector_http.get_detail(
         DETAIL_URL,
         source=SOURCE,
         params={"mi": menu_id, **detail_params},
         headers=DEFAULT_HEADERS,
-    )
-    resp.raise_for_status()
-    return resp.text
+    ).text
 
 
 def file_url(file_id: str) -> str:

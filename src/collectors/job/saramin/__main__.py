@@ -4,10 +4,11 @@
 정식 실행 경로는 `scripts/run_collectors.py`(cron)와 `/crawl-jobs` API다.
 """
 
+from src.collectors.http import describe_error
 from src.collectors.job.saramin.collector import SaraminCollector
 
 if __name__ == "__main__":
     try:
         SaraminCollector().run(mode="today")
     except Exception as e:
-        print(f"[Saramin] 실패: {e}")
+        print(f"[Saramin] 실패: {describe_error(e)}")

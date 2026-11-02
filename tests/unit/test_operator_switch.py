@@ -36,6 +36,7 @@ OPERATOR_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("DELETE", "/raw/{source}/{native_id}"),
         ("POST", "/raw/{source}/{native_id}/restore/{version}"),
         ("POST", "/crawl-jobs"),
+        ("GET", "/crawl-jobs/failures"),
         ("GET", "/crawl-jobs/{job_id}"),
         ("GET", "/dashboard/sources"),
         ("GET", "/metrics/summary"),

@@ -37,7 +37,7 @@ def _bokjiro(item: dict) -> dict:
         "source_native_id": str(item.get("service_id")),
         "category": _GOVERNMENT_POLICY_DEFAULT_CATEGORY,
         "detail_url": item.get("detail_url"),
-        "summary": item.get("target_detail") or item.get("selection_criteria"),
+        "summary": item.get("summary"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),

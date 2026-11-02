@@ -96,9 +96,15 @@ class Settings(BaseSettings):
     # 오케스트레이터의 상태 조회 주소. 외부 검증만 쓴다. 비면 그 점검을 건너뛴다.
     airflow_health_url: str = ""
     mongodb_db_name: str = "taco_infocroll"
-    mongodb_server_selection_timeout_ms: int = (
-        5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)
-    )
+    # API 요청 경로의 서버 선택 제한. 응답이 오래 멈춘 것처럼 보이지 않게 드라이버 기본값보다 짧다.
+    mongodb_server_selection_timeout_ms: int = 5000
+    # 배치 경로의 서버 선택 제한. 기다릴 사용자가 없고, 짧으면 일시적인 지연에도 회차를 잃는다.
+    mongodb_batch_server_selection_timeout_ms: int = 30000
+    # 배치 저장의 앱 단 재시도(src/infra/retry.py). 총 시도 횟수와 지수 백오프의 첫 대기(초).
+    mongodb_batch_retry_attempts: int = 3
+    mongodb_batch_retry_backoff_seconds: float = 5.0
+    # 수집 실패 기록(collection_failures)을 자동으로 지우기까지의 일수.
+    collection_record_retention_days: int = 30
 
     # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
     # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는
@@ -207,6 +213,10 @@ class Settings(BaseSettings):
     collector_request_retry_count: int = 1  # 요청 1건이 실패했을 때 그 요청만 다시 시도할 횟수
     collector_request_retry_delay_seconds: float = 2.0  # 위 재시도 사이 대기(초)
     collector_request_interval_seconds: float = 0.2  # 연속 요청 사이 대기(초) — 레이트리밋 회피용
+    # 항목 하나의 상세 요청 정책(src/collectors/http.py의 get_detail).
+    collector_detail_max_attempts: int = 3  # 일시 오류 시 총 시도 횟수
+    collector_detail_backoff_seconds: float = 2.0  # 지수 백오프의 첫 대기(초)
+    collector_retry_after_max_seconds: float = 120.0  # 이보다 긴 Retry-After는 한도 소진으로 본다
     # 위 요청 단위 값들의 **소스별 예외**. 소스마다 실제로 필요한 값이 달라 하나로 뭉갤 수 없는
     # 부분만 여기에 적는다(키는 위 필드명에서 `collector_` 접두어를 뺀 이름).
     collector_source_overrides: dict[str, dict[str, float]] = {

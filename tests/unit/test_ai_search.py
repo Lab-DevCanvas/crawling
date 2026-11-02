@@ -735,7 +735,7 @@ def test_index_cli_preflight_never_calls_provider(
         pytest.fail("provider must not be called")
 
     monkeypatch.setattr(index_ai_search, "SearchIndexRepository", Store)
-    monkeypatch.setattr(index_ai_search, "get_db", lambda: fake_db)
+    monkeypatch.setattr(index_ai_search, "get_batch_db", lambda: fake_db)
     monkeypatch.setattr(index_ai_search, "index_candidates", forbidden)
     call = index_ai_search.run(100, all_documents=True, dry_run=dry_run, max_new_chunks=max_new)
     if expect_error:

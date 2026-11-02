@@ -7,10 +7,14 @@
 FastAPI 앱 없이 단위 테스트할 수 있다).
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from src.api.schemas.crawl_job import CrawlJobRead
+from src.api.schemas.crawl_job import (
+    CollectionFailureListResponse,
+    CollectionFailureRead,
+    CrawlJobRead,
+)
 
 
 def to_crawl_job_read(doc: Mapping[str, Any]) -> CrawlJobRead:
@@ -19,3 +23,15 @@ def to_crawl_job_read(doc: Mapping[str, Any]) -> CrawlJobRead:
     스키마 기본값 `None`이 쓰인다)."""
     fields = {k: v for k, v in doc.items() if k != "_id"}
     return CrawlJobRead(id=str(doc["_id"]), **fields)
+
+
+def to_collection_failure_list(docs: Sequence[Mapping[str, Any]]) -> CollectionFailureListResponse:
+    """실패 기록 문서 목록 → 응답 모델."""
+    return CollectionFailureListResponse(
+        items=[
+            CollectionFailureRead(
+                id=str(doc["_id"]), **{k: v for k, v in doc.items() if k != "_id"}
+            )
+            for doc in docs
+        ]
+    )

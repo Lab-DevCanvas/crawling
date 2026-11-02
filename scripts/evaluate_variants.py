@@ -35,7 +35,7 @@ from scripts.orchestration.evaluation import (  # noqa: E402
 )
 from src.api.deps import build_ai_search_service  # noqa: E402
 from src.core.types.ai_search import SearchCommand  # noqa: E402
-from src.infra.db import get_db  # noqa: E402
+from src.infra.db import get_batch_db  # noqa: E402
 
 
 def _answer(service, question: Question) -> dict[str, object]:
@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[evaluate_variants] {exc}", file=sys.stderr)
         return 2
 
-    db = get_db()
+    db = get_batch_db()
     services = {}
     try:
         for name in args.variants:

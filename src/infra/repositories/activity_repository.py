@@ -126,6 +126,21 @@ class ActivityRepository:
             count += 1
         return count
 
+    def fill_missing_summaries(
+        self, source: str, summaries: dict[str, str], *, dry_run: bool = False
+    ) -> int:
+        """`summary`가 비어 있는 문서에만 값을 채우고 건수를 돌려준다. 다른 필드는 쓰지 않는다."""
+        empty = {"source": source, "summary": {"$in": [None, ""]}}
+        filled = 0
+        for doc in self._collection.find(empty, {"source_native_id": 1}):
+            summary = summaries.get(doc["source_native_id"])
+            if not summary:
+                continue
+            filled += 1
+            if not dry_run:
+                self._collection.update_one({"_id": doc["_id"]}, {"$set": {"summary": summary}})
+        return filled
+
     # ── 조회 ────────────────────────────────────────────────────────────
 
     def find_many(

@@ -78,6 +78,7 @@ API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
 
 class YouthcenterCollector(BaseCollector):
     source = "youthcenter"
+    fetches_detail = False
 
     def __init__(self, api_key: str):
         self.api_key = api_key

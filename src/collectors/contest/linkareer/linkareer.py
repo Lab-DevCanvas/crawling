@@ -55,11 +55,10 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 import json
 import re
 
-import httpx
-
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.http import DEFAULT_HEADERS
+from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
 
 LIST_URL = "https://linkareer.com/list/contest"
@@ -73,6 +72,7 @@ _NEXT_DATA_RE = re.compile(
 
 class LinkareerCollector(BaseCollector):
     source = "linkareer"
+    fetches_detail = True
 
     def _fetch_list_raw(self) -> str:
         resp = collector_http.get(LIST_URL, source=self.source, headers=DEFAULT_HEADERS)
@@ -123,34 +123,22 @@ class LinkareerCollector(BaseCollector):
 
     def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
-        resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
-        resp.raise_for_status()
-        return resp.text
+        return collector_http.get_detail(url, source=self.source, headers=DEFAULT_HEADERS).text
 
     @staticmethod
-    def _parse_detail(html: str) -> dict:
-        m = _NEXT_DATA_RE.search(html)
-        if not m:
-            return {}
-        data = json.loads(m.group(1))
-        activity = data["props"]["pageProps"]["data"]["activityData"]["activity"]
-
-        categories = [c.get("name") for c in (activity.get("categories") or []) if c.get("name")]
-        targets = [t.get("name") for t in (activity.get("targets") or []) if t.get("name")]
-        benefits = [b.get("name") for b in (activity.get("benefits") or []) if b.get("name")]
-        regions = [r.get("name") for r in (activity.get("regions") or []) if r.get("name")]
-
+    def _parse_detail(html: str, activity_id: str) -> dict:
+        """상세 HTML을 부가 필드로 바꾼다. 구조가 기대와 다르면 예외를 던진다(순수 함수)."""
+        activity = parse_activity(html, activity_id)
         period = judge_period(
             start=activity.get("recruitStartAt"),
             end=activity.get("recruitCloseAt"),
             today=today_kst(),
         )
-
         result = {
-            "categories": categories or None,
-            "targets": targets or None,
-            "benefits": benefits or None,
-            "regions": regions or None,
+            "categories": activity["categories"] or None,
+            "targets": activity["targets"] or None,
+            "benefits": activity["benefits"] or None,
+            "regions": activity["regions"] or None,
             "recruit_scale": activity.get("recruitScale") or None,
             "homepage_url": activity.get("homepageURL") or None,
             "manager_name": activity.get("managerName") or None,
@@ -162,23 +150,16 @@ class LinkareerCollector(BaseCollector):
         result.update(period)
         return result
 
-    def _fetch_detail(self, activity_id: str) -> dict:
-        """상세페이지에서 부가 필드를 가져온다. 실패해도 예외를 삼키고 빈 값을 반환한다(상세는 보강
-        정보이지 필수 정보가 아님 — 목록 필드는 이미 확보돼 있음)."""
-        try:
-            html = self._fetch_detail_raw(activity_id)
-            return self._parse_detail(html)
-        except (httpx.HTTPError, KeyError, ValueError) as e:
-            print(f"  [Linkareer] WARN: 상세 조회 실패({activity_id}): {e}")
-            return {}
+    def _fetch_detail(self, item: dict) -> dict:
+        activity_id = item["activity_id"]
+        return self._parse_detail(self._fetch_detail_raw(activity_id), activity_id)
 
     def _fetch(self) -> list[dict]:
         items = self._fetch_list()
-        # 목록 단계에서 이미 마감(expired)으로 판정된 항목은 상세 요청 자체를 생략한다(리소스 절약).
+        # 목록 단계에서 이미 마감(expired)으로 판정된 항목은 상세 요청 자체를 생략한다.
         alive = [item for item in items if not is_expired(item["period_status"])]
-        for item in alive:
-            item.update(self._fetch_detail(item["activity_id"]))
-        return [item for item in alive if not is_expired(item["period_status"])]
+        complete = self.details.enrich(alive, lambda i: str(i["activity_id"]), self._fetch_detail)
+        return [item for item in complete if not is_expired(item["period_status"])]
 
     def fetch_today(self) -> list[dict]:
         """목록 페이지 첫 화면(SSR)에 담긴 항목 중 마감되지 않은 것만 상세 보강해 조회한다."""

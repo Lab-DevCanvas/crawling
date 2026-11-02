@@ -6,8 +6,8 @@
 (설정값 `COLLECTOR_HTTP_TIMEOUT_SECONDS` + 소스별 override)이 채운다 — 이 파일에는 시간 상수가
 없다. 응답 파싱은 `parser.py`, 호출 순서는 `collector.py`가 맡는다.
 
-실패 처리: HTTP 오류는 RuntimeError로 바꿔 던지고, 삼키지 않는다. "상세 조회 실패는 무시하고
-목록 필드만 저장" 같은 정책 판단은 호출부(`collector.py`)의 몫이다.
+실패 처리: HTTP 오류는 예외로 던지고 삼키지 않는다. 상세 요청의 재시도와 분류는 `collector_http.get_detail()`이
+맡고, 그 공고를 뺄지는 `collector.py`가 정한다.
 """
 
 from __future__ import annotations
@@ -46,10 +46,9 @@ def fetch_classification_table_raw() -> str:
 
 def fetch_detail_raw(url: str) -> str:
     """상세페이지 HTML 원본을 가져온다."""
-    resp = collector_http.get(url, source=SOURCE, headers=HEADERS, follow_redirects=True)
-    if resp.status_code != 200:
-        raise RuntimeError(f"HTTP {resp.status_code}")
-    return resp.text
+    return collector_http.get_detail(
+        url, source=SOURCE, headers=HEADERS, follow_redirects=True
+    ).text
 
 
 def fetch_day_raw(target_date: date) -> str:
