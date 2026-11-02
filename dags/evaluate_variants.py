@@ -34,7 +34,7 @@ from airflow.sdk import dag, task
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dags._config import EvaluationConfig, NotificationConfig  # noqa: E402
+from dags._config import ROUND_MARGIN, EvaluationConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
 from scripts.orchestration.evaluation import evaluation_failure_reason  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
@@ -66,6 +66,8 @@ CONTAINER = ContainerSpec(
     catchup=False,
     is_paused_upon_creation=True,
     max_active_runs=1,
+    # 끝나지 않는 회차가 다음 회차를 영원히 막지 않게 스케줄러가 재는 상한을 둔다.
+    dagrun_timeout=CONFIG.timeout + ROUND_MARGIN,
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
     tags=["evaluation"],

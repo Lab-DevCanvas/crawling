@@ -236,6 +236,18 @@ jobs:
             exit 1
           fi
 
+  orchestrator-memory:
+    # 구성요소 목록은 단위 테스트가 보지만 "그 구성이 실제 얼마를 쓰는가"는 띄워 봐야 안다.
+    # 유휴 사용량이 높으면 작업이 얹히는 순간 OOM으로 죽고, 남은 회차가 이후 예정을 막는다.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: 오케스트레이터 이미지 빌드
+        run: docker build -f deploy/airflow/Dockerfile -t taco-airflow-image .
+      - name: 운영과 같은 상한에서 유휴 사용량 측정
+        run: bash tests/deploy/measure_orchestrator_memory.sh taco-airflow-image
+
   sdk-codegen-check:
     # 새 엔드포인트를 추가하면서 sdk/scripts/gen-sdk.mjs의 OPERATION_NAMES 매핑 등록을 빠뜨리는
     # 실수가 반복됐다. 그걸 잡아내는 sdk-publish.yml은 main에 머지된 "이후"에만 돌기 때문에,

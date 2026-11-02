@@ -3,6 +3,10 @@
 > 대응 문서: [`../docs/deployment-gcp.md`](../docs/deployment-gcp.md). 이 파일은 로그다 — 현재
 > 배포 방식/접속 정보는 대응 문서를 본다.
 
+## 2026-11-02 — v2.6 RAG 로그 보관을 공통 정책으로
+
+크기 기준만으로는 보관 기간을 보장하지 못해 journald와 1개월 정책으로 옮겼다.
+
 ## 2026-10-30 — v2.5 이름과 HTTPS, 그리고 세 번째 기계
 
 일반 API에 이름(`integrated-info.kro.kr`)과 인증서가 붙었다. 기관은 Let's Encrypt가

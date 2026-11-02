@@ -93,6 +93,8 @@ class Settings(BaseSettings):
     ai_index_events_enabled: bool = False
 
     mongodb_uri: str = "mongodb://localhost:27017"
+    # 오케스트레이터의 상태 조회 주소. 외부 검증만 쓴다. 비면 그 점검을 건너뛴다.
+    airflow_health_url: str = ""
     mongodb_db_name: str = "taco_infocroll"
     mongodb_server_selection_timeout_ms: int = (
         5000  # 기본 pymongo 30000ms보다 짧게(src/infra/db.py)

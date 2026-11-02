@@ -177,3 +177,30 @@ def test_attaching_the_zone_does_not_move_the_moment():
 
     assert module._as_utc(aware.replace(tzinfo=None)) == aware
     assert module._as_utc(aware) == aware
+
+
+def test_a_source_with_mostly_empty_summaries_is_reported():
+    """갱신은 되는데 요약이 전부 비면 사용자에게 제목만 보인다 — 복지로가 그 상태였다."""
+    verify = _load()
+
+    gaps = verify.summary_gaps({"bokjiro": (100, 100), "youthcenter": (97, 0)})
+
+    assert gaps == ["bokjiro(100/100)"]
+
+
+def test_a_few_documents_are_not_judged():
+    verify = _load()
+
+    assert verify.summary_gaps({"applyhome": (3, 3)}) == []
+
+
+def test_a_dead_scheduler_is_reported_but_the_absent_triggerer_is_not():
+    verify = _load()
+
+    assert verify.scheduler_problem({"scheduler": {"status": "unhealthy"}})
+    assert (
+        verify.scheduler_problem(
+            {"scheduler": {"status": "healthy"}, "triggerer": {"status": "unhealthy"}}
+        )
+        is None
+    )

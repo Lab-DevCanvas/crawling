@@ -39,6 +39,10 @@ ENV_FILE="${ENV_FILE:-.env}"
 # 호스트나 API가 함께 죽는 것보다 낫다는 판단이다.
 COLLECTOR_MEMORY_LIMIT="${COLLECTOR_MEMORY_LIMIT:-400m}"
 
+# 소스 하나가 컨테이너 안에서 스스로 끝낼 시간(초). 없으면 응답 없는 컨테이너 하나가 이후 소스를
+# 무한히 막는다. 값은 DAG 배선과 같아야 한다(scripts/checks/collection_parity.py가 맞춰 본다).
+COLLECTOR_TIME_LIMIT_SECONDS="${COLLECTOR_TIME_LIMIT_SECONDS:-1740}"
+
 # `--memory-swap`을 `--memory`와 같게 둬 스왑 사용을 막는다. 이 VM에는 스왑이 없지만, 나중에
 # 스왑을 켜더라도 수집이 스왑으로 흘러들어가 디스크를 때리며 호스트를 느리게 만드는 일이
 # 없어야 한다(위 3번 사고의 증상이 정확히 그것이었다).
@@ -63,7 +67,7 @@ for source in $sources; do
   echo "--- [collect_all] $source 시작 $(date -Is) ---"
   # `if ! cmd` 안에서는 $?가 부정 연산의 결과(0)라 원래 종료 코드를 볼 수 없다 — 따로 받는다.
   status=0
-  docker run "${DOCKER_RUN_OPTS[@]}" python scripts/run_collectors.py "$source" || status=$?
+  docker run "${DOCKER_RUN_OPTS[@]}" timeout -k 30 "$COLLECTOR_TIME_LIMIT_SECONDS" python scripts/run_collectors.py "$source" || status=$?
   if [ "$status" -ne 0 ]; then
     # 컨테이너가 메모리 상한에 걸려 커널에 죽으면 종료 코드 137(=128+SIGKILL)로 나온다.
     if [ "$status" -eq 137 ]; then

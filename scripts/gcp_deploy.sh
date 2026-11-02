@@ -128,8 +128,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     sudo docker tag $IMAGE_NAME $IMAGE_NAME:previous-release
   fi
   sudo docker tag $IMAGE_NAME:$REVISION $IMAGE_NAME
+  $LOG_RETENTION_REMOTE_COMMAND
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
-  sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
+  sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
     --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
     -p 8000:8000 --env-file .env $IMAGE_NAME
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -139,7 +140,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   if ! curl -fsS http://localhost:8000/health >/dev/null; then
     sudo docker rm -f $CONTAINER_NAME || true
     sudo docker tag $IMAGE_NAME:previous-release $IMAGE_NAME
-    sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped \
+    sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
       --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
       -p 8000:8000 --env-file .env $IMAGE_NAME
     exit 1

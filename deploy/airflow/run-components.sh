@@ -28,15 +28,34 @@ export AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL=300
 
 airflow db migrate
 
+# 작업 로그 파일과 메타데이터의 보관 기간. 저장소 전체의 보관 정책은 docs/error-handling-and-logging.md가
+# 소유한다. 실패해도 구성요소를 끝내지 않는다 — 정리는 회차를 멈출 이유가 아니다.
+LOG_RETENTION_DAYS=30
+retain_logs() {
+  while true; do
+    # 기동 직후를 피한다. 정리 명령도 메모리를 쓰는데, 기동 때 사용량이 가장 높다.
+    sleep 3600
+    find "${AIRFLOW_HOME:-/opt/airflow}/logs" -type f -mtime "+$LOG_RETENTION_DAYS" -delete 2>/dev/null || true
+    find "${AIRFLOW_HOME:-/opt/airflow}/logs" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+    airflow db clean --yes --skip-archive \
+      --clean-before-timestamp "$(date -u -d "-$LOG_RETENTION_DAYS days" '+%Y-%m-%dT%H:%M:%S+00:00')" \
+      >/dev/null 2>&1 || echo "[run-components] 메타데이터 정리 실패 — 다음 날 다시 시도한다" >&2
+    sleep 82800
+  done
+}
+
 airflow scheduler --skip-serve-logs &
 airflow dag-processor &
 airflow api-server &
+component_jobs=$(jobs -p)
+retain_logs &
 
 # 컨테이너를 멈추라는 신호를 자식에게 전달한다. 전달하지 않으면 작업이 정리되지 못하고 강제로 죽는다.
 trap 'kill $(jobs -p) 2>/dev/null || true' TERM INT
 
 status=0
-wait -n || status=$?
+# 정리 루프가 아니라 구성요소만 기다린다.
+wait -n $component_jobs || status=$?
 echo "[run-components] 구성요소 하나가 종료 코드 $status 로 끝났다 — 전부 끝내고 재시작에 맡긴다" >&2
 kill $(jobs -p) 2>/dev/null || true
 wait || true

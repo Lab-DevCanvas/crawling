@@ -171,6 +171,9 @@ def test_a_successful_source_is_marked_ok():
         "out_of_memory": False,
         # 수집 진입점이 건수를 말하지 않았으므로 **모름**이다. 0이 아니다 — 둘은 다른 사실이다.
         "collected": None,
+        "status": None,
+        "failed_items": 0,
+        "deferred_items": 0,
     }
 
 
@@ -536,3 +539,60 @@ def test_a_successful_history_write_is_not_a_failure():
 def test_a_summary_without_the_record_result_is_not_a_failure():
     """기록 결과를 싣지 않는 경로(기존 호출)가 남아도 거짓 빨간불을 만들지 않는다."""
     assert record_failure_reason(summarize([])) == ""
+
+
+def test_a_source_without_a_result_counts_as_failed():
+    """작업이 죽으면 결과가 남지 않는다. 사라진 소스를 세지 않으면 회차가 초록이 된다."""
+    from scripts.orchestration.containers import failure_reason, summarize_records
+
+    records = [{"source": "alpha", "exit_code": 0}, None]
+    summary = summarize_records(records, expected=["alpha", "beta"])
+
+    assert summary["failed_sources"] == ["beta"]
+    assert "beta" in (failure_reason(summary) or "")
+
+
+def test_the_round_id_is_carried_for_idempotent_recording():
+    from scripts.orchestration.containers import summarize_records
+
+    summary = summarize_records([{"source": "alpha", "exit_code": 0}], round_id="scheduled__x")
+
+    assert summary["round_id"] == "scheduled__x"
+
+
+def test_a_partial_source_warns_but_does_not_fail():
+    from scripts.orchestration.containers import failure_reason, summarize_records, warning_reasons
+
+    record = {"source": "alpha", "exit_code": 0, "collected": 3, "status": "PARTIAL"}
+    summary = summarize_records([record])
+
+    assert failure_reason(summary) is None
+    assert any("alpha" in reason for reason in warning_reasons(summary))
+
+
+def test_the_container_limits_its_own_time():
+    """작업 프로세스가 죽어도 원격 컨테이너는 돈다. 스스로 끝나야 다음 소스와 겹치지 않는다."""
+    from scripts.orchestration.containers import ContainerSpec, build_command
+
+    spec = ContainerSpec(image="img", memory_limit="1m", env_file="e", time_limit_seconds=90)
+    command = build_command(spec, "python", "x.py")
+
+    assert command[command.index("img") + 1 :] == ["timeout", "-k", "30", "90", "python", "x.py"]
+
+
+def test_the_result_line_carries_status_and_counts():
+    from scripts.orchestration.containers import (
+        CommandResult,
+        ContainerSpec,
+        collect_source,
+    )
+
+    line = (
+        '[run_collectors] result {"source": "a", "raw": 2, "common": 2, '
+        '"status": "PARTIAL", "failed": 1, "deferred": 5}'
+    )
+    spec = ContainerSpec(image="img", memory_limit="1m", env_file="e")
+
+    outcome = collect_source(spec, "a", runner=lambda _: CommandResult(0, line, ""))
+
+    assert (outcome.status, outcome.failed_items, outcome.deferred_items) == ("PARTIAL", 1, 5)

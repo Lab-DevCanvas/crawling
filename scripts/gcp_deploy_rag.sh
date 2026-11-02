@@ -7,10 +7,15 @@ REVISION="$(git rev-parse "${2:-HEAD}^{commit}")"
 ZONE="${ZONE:-us-central1-a}"
 VM_NAME="${RAG_VM_NAME:-taco-rag-pilot-vm}"
 RAG_DIR="/home/johnhan/rag-pilot"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/gcp_vm_ready.sh
+source "$SCRIPT_DIR/gcp_vm_ready.sh"
 ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
 trap 'rm -f "$ARCHIVE"' EXIT
 git archive --format=tar.gz --output="$ARCHIVE" "$REVISION"
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$ARCHIVE" "$VM_NAME:/tmp/rag-release-$REVISION.tgz"
+gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
+  --command="$LOG_RETENTION_REMOTE_COMMAND"
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="sudo bash -s -- '$RAG_DIR' '$REVISION'" <<'RAG_DEPLOY'
 set -euo pipefail

@@ -4,7 +4,7 @@
 검증도 함께 멈추므로, 외부에서 감시해야 "서버가 죽었다"는 사실 자체를 알 수 있다(cron/README.md 참고).
 
 검증 항목(하드 실패 — 하나라도 실패하면 non-zero exit):
-  1. GET {API_BASE_URL}/health 가 200을 응답하는지
+  1. GET {API_BASE_URL}/health 가 200을 응답하는지(오케스트레이터 스케줄러 상태도 함께 본다)
   2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
   2-1. **소스마다** 그 창 안에 갱신이 있는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
@@ -249,6 +249,80 @@ def check_source_freshness(db) -> None:
     print(f"[OK] 소스별 갱신 확인 {len(SOURCE_REGISTRY) - len(never)}개 모두 창 안")
 
 
+#: 소스의 최근 문서 중 요약이 빈 문서가 이 비율을 넘으면 실패로 다룬다.
+SUMMARY_GAP_MAX_RATIO = 0.2
+
+#: 이 건수보다 적게 수집한 소스는 비율을 판정하지 않는다. 한두 건으로 판정하면 흔들린다.
+SUMMARY_GAP_MIN_DOCUMENTS = 10
+
+
+def summary_gaps(counts: dict[str, tuple[int, int]]) -> list[str]:
+    """요약이 비어 있는 비율이 높은 소스. `counts`는 소스별 (전체, 요약 빈 문서).
+
+    수집이 돌아도 요약이 전부 비면 사용자에게는 제목만 보인다. 갱신 시각만 보는 점검은 이 상태를
+    정상으로 넘긴다 — 복지로가 실제로 그 상태로 한 달 넘게 지나갔다.
+    """
+    return sorted(
+        f"{source}({empty}/{total})"
+        for source, (total, empty) in counts.items()
+        if total >= SUMMARY_GAP_MIN_DOCUMENTS and empty / total > SUMMARY_GAP_MAX_RATIO
+    )
+
+
+def check_source_summaries(db) -> None:
+    """최근 갱신된 문서의 요약이 소스마다 채워져 있는지 본다."""
+    since = datetime.now(UTC) - timedelta(hours=FRESHNESS_WINDOW_HOURS)
+    rows = db["common_activities"].aggregate(
+        [
+            {"$match": {"last_seen_at": {"$gte": since}}},
+            {
+                "$group": {
+                    "_id": "$source",
+                    "total": {"$sum": 1},
+                    "empty": {
+                        "$sum": {
+                            "$cond": [
+                                {"$gt": [{"$strLenCP": {"$ifNull": ["$summary", ""]}}, 0]},
+                                0,
+                                1,
+                            ]
+                        }
+                    },
+                }
+            },
+        ]
+    )
+    gaps = summary_gaps({row["_id"]: (row["total"], row["empty"]) for row in rows})
+    if gaps:
+        raise VerificationFailure(f"요약이 비어 있는 문서가 많은 소스: {', '.join(gaps)}")
+    print("[OK] 소스별 최근 문서의 요약 확인")
+
+
+def scheduler_problem(health: dict) -> str | None:
+    """오케스트레이터 상태 응답에서 문제를 찾는다. 없으면 `None`.
+
+    triggerer는 보지 않는다. 유예 작업이 없어 일부러 띄우지 않으므로 늘 unhealthy다.
+    """
+    status = (health.get("scheduler") or {}).get("status")
+    if status != "healthy":
+        return f"스케줄러 상태가 {status!r}다 — 예정 회차가 돌지 않는다"
+    return None
+
+
+def check_orchestrator() -> None:
+    """스케줄러가 살아 있는지 본다. 수집 시각 점검은 최대 30시간 늦게 알린다."""
+    url = _settings.airflow_health_url
+    if not url:
+        print("[경고] AIRFLOW_HEALTH_URL이 없어 오케스트레이터 점검을 건너뛴다")
+        return
+    response = httpx.get(url, timeout=15)
+    response.raise_for_status()
+    problem = scheduler_problem(response.json())
+    if problem:
+        raise VerificationFailure(problem)
+    print("[OK] 오케스트레이터 스케줄러 정상")
+
+
 # 버전 이력 컬렉션 이름의 접미사 — `RawRepository.__init__()`이 `raw_{source}_versions`로 만든다.
 _VERSION_SUFFIX = "_versions"
 
@@ -371,7 +445,7 @@ def main() -> None:
 
     # DB를 보지 않는 점검 둘. 같은 모양으로 돌려 하나가 실패해도 다른 하나가 돌게 한다 —
     # 인증서가 만료돼 health가 실패하면 그 원인(인증서)이 함께 보여야 한다.
-    for reachable_check in (check_health, check_certificate):
+    for reachable_check in (check_health, check_certificate, check_orchestrator):
         try:
             reachable_check()
         except VerificationFailure as e:
@@ -406,7 +480,12 @@ def main() -> None:
         # 예외(타임아웃, 인증 실패 등)도 잡아 "[FAIL] ..."로 명시적으로 보고한다 — 처리되지 않은
         # traceback으로 죽으면 report_cross_source_semantic_duplicates의 방어적 설계와
         # 일관성이 깨진다.
-        for check in (check_data_freshness, check_source_freshness, check_storage_duplicates):
+        for check in (
+            check_data_freshness,
+            check_source_freshness,
+            check_source_summaries,
+            check_storage_duplicates,
+        ):
             try:
                 check(db)
             except VerificationFailure as e:

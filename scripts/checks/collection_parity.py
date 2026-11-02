@@ -100,11 +100,17 @@ def _options(script: str, defaults: dict[str, str]) -> list[str]:
 
 def _entrypoint(script: str, source: str) -> list[str]:
     """소스 하나를 돌리는 줄에서 컨테이너 안 명령을 읽는다."""
-    pattern = re.compile(rf'docker run "\$\{{{OPTIONS_ARRAY}\[@\]}}" (python [^|&\n]*?"\$source")')
+    pattern = re.compile(
+        rf'docker run "\$\{{{OPTIONS_ARRAY}\[@\]}}" '
+        rf'((?:timeout [^|&\n]*?)?python [^|&\n]*?"\$source")'
+    )
     match = pattern.search(script)
     if match is None:
         raise ParityError(f"{SHELL_SCRIPT.as_posix()}에서 소스 하나를 돌리는 줄을 찾지 못했다")
-    return [token.replace("$source", source) for token in shlex.split(match.group(1))]
+    defaults = shell_defaults(script)
+    return [
+        _expand(token, defaults).replace("$source", source) for token in shlex.split(match.group(1))
+    ]
 
 
 def wiring_command(script: str, *, source: str = SAMPLE_SOURCE) -> list[str]:
@@ -119,6 +125,7 @@ def wiring_command(script: str, *, source: str = SAMPLE_SOURCE) -> list[str]:
         image=defaults.get("IMAGE_NAME", ""),
         memory_limit=defaults.get("COLLECTOR_MEMORY_LIMIT", ""),
         env_file=defaults.get("ENV_FILE", ""),
+        time_limit_seconds=int(defaults.get("COLLECTOR_TIME_LIMIT_SECONDS", "0")),
     )
     return build_command(spec, *COLLECTOR_ENTRYPOINT, source)
 
@@ -130,6 +137,7 @@ SHARED_DEFAULTS: tuple[tuple[str, str, bool], ...] = (
     ("IMAGE_NAME", "image", False),
     ("COLLECTOR_MEMORY_LIMIT", "memory_limit", False),
     ("ENV_FILE", "env_file", True),
+    ("COLLECTOR_TIME_LIMIT_SECONDS", "time_limit_seconds", False),
 )
 
 
@@ -193,4 +201,5 @@ def wiring_defaults() -> dict[str, str]:
         "image": config.image,
         "memory_limit": config.memory_limit,
         "env_file": config.env_file,
+        "time_limit_seconds": str(config.container_time_limit_seconds),
     }

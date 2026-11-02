@@ -301,7 +301,7 @@ def test_the_collection_verdict_warns_about_empty_sources():
     # 호출을 지워도 통과한다 — 실제로 그렇게 통과했다.
     called = _calls_in(COLLECTION_DAG, "verify")
 
-    assert "empty_reason" in called
+    assert "warning_reasons" in called
     assert "logger.warning" in called
 
 
