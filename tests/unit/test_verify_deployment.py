@@ -274,3 +274,29 @@ def test_the_summary_check_passes_when_summaries_exist(capsys):
     verify.check_source_summaries(db)
 
     assert "[OK]" in capsys.readouterr().out
+
+
+class _CountingCollection:
+    def __init__(self, total, stale):
+        self._counts = iter((total, stale))
+
+    def count_documents(self, _query):
+        return next(self._counts)
+
+
+def test_a_stalled_rotation_is_reported():
+    """앞쪽 항목만 갱신되면 소스 전체 갱신 시각은 정상으로 보인다."""
+    verify = _load()
+    db = {"raw_bokjiro": _CountingCollection(461, 200)}
+
+    with pytest.raises(verify.VerificationFailure, match="bokjiro"):
+        verify.check_rotation(db)
+
+
+def test_a_few_delisted_items_do_not_fail_the_rotation(capsys):
+    verify = _load()
+    db = {"raw_bokjiro": _CountingCollection(461, 5)}
+
+    verify.check_rotation(db)
+
+    assert "[OK]" in capsys.readouterr().out

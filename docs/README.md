@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.8 · 최종 갱신: 2026-10-30
+> 버전: 2.9 · 최종 갱신: 2026-11-03
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -30,7 +30,7 @@
 | [`accounts-and-auth.md`](./accounts-and-auth.md) | 계정 생성·토큰·세션·인가·프로필 설계 — 계정 계층의 단일 진실 |
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env`와 배포 비밀값 주입 규칙, `Settings` 단일 진입점 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
-| [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM + OS cron), 팀원 접속 정보 |
+| [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM), 팀원 접속 정보 |
 | [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`operations-api.md`](./operations-api.md) | 운영 조회 API 두 개(`GET /dashboard/sources`, `GET /metrics/summary`) — 왜 필요한가와 각 필드의 계산 근거 |

@@ -1,6 +1,6 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.6 · 최종 갱신: 2026-11-02
+> 버전: 2.7 · 최종 갱신: 2026-11-03
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
 > 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
@@ -80,16 +80,15 @@ RAG 워커가 읽어 검색 DB에 반영한다. 워커의 조회 주기·사용�
 평상시 메모리 여유는 최대 부하 수용 능력의 증거가 아니다. 통합 자체로 이미지·로그 증가가
 해결되지는 않으므로 아래 보존 정책은 통합 후에도 필요하다. 실제 이전은 수행하지 않았다.
 
-## 왜 이 조합인가 (GCP Compute Engine e2-micro + OS cron)
+## 왜 이 조합인가 (GCP Compute Engine e2-micro)
 
 - **컴퓨트 = GCP Compute Engine e2-micro (Always Free 티어).** us-west1/us-central1/us-east1
   리전 중 하나에서 e2-micro 인스턴스 1대는 매달 항상 무료다(과금 없음, 카드는 본인 확인용으로만
   등록). RAM 1GB는 이 워크로드에 넉넉하지 않다 — 상한 없이 돌리다 수집이 VM 전체 메모리를 먹고
   호스트가 멈춘 사고가 실제로 있었다([`../cron/README.md`](../cron/README.md) "사고 이력"). 그래서
   API 컨테이너와 수집 컨테이너 양쪽에 메모리 상한을 걸고, 수집은 소스마다 컨테이너를 끊어 돌린다.
-- **스케줄링 = 실제 OS cron.** e2-micro는 SSH로 접속 가능한 진짜 리눅스 서버이므로, 서버 자체의
-  crontab에 `cron/collect_all.sh`를 등록한다 — GitHub Actions나 다른 외부 스케줄러에
-  의존할 필요가 없다(상세 등록 방법은 `cron/README.md`).
+- **스케줄링 = 오케스트레이터.** 수집을 깨우는 것은 전용 기계의 Airflow이고, 수집 컨테이너는 이 기계에서
+  돈다([Airflow 운영](./airflow-operations.md)). OS cron은 되돌릴 때만 쓴다(`cron/README.md`).
 - **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
   (`secrets-and-config.md` "팀 공유 MongoDB" 절).
 
@@ -211,7 +210,7 @@ API URL을 콘솔에 출력한다.
 | VM 이름 / zone / 머신 타입 | `taco-airflow-vm` / `us-central1-a` / `e2-small` (`scripts/gcp_deploy_airflow.sh`) |
 | 화면 | `http://136.115.245.73:8080` |
 | 컨테이너 이름 | `taco-airflow` |
-| DAG | 다섯이 등록돼 있고 **전부 멈춘 상태다**([Airflow 운영](./airflow-operations.md)) |
+| DAG | 다섯이 등록돼 있고 **수집 DAG만 깨어 있다**([Airflow 운영](./airflow-operations.md)) |
 
 **그 기계의 환경값은 배포가 비밀값 저장소에서 받아 넣는다.** `scripts/gcp_deploy_airflow.sh`가
 `scripts/render_orchestrator_env.sh`로 환경파일을 만들어 권한 600으로 기계에 두고, 컨테이너는
@@ -234,7 +233,7 @@ API URL을 콘솔에 출력한다.
 
 - `curl <BASE_URL>/health` → `{"status": "ok"}`류 응답 확인.
 - 브라우저로 `<BASE_URL>/docs` 접속 → Swagger UI로 전체 API 확인.
-- VM에 SSH로 접속해 `crontab -l`로 크론이 등록됐는지, `docker ps`로 `taco-api` 컨테이너가 떠 있는지
+- VM에 SSH로 접속해 `crontab -l`에 수집 줄이 **없는지**, `docker ps`로 `taco-api` 컨테이너가 떠 있는지
   확인한다(`gcloud compute ssh taco-crawling-vm --zone=us-central1-a`).
 
 배포된 서버가 계속 살아 있고 실제로 수집하고 있는지는 `.github/workflows/server-verify.yml`이 매일
@@ -444,7 +443,7 @@ RAG 스크립트는 기존 VM·서버 설정 파일이 준비된 환경을 대�
 
 ### 수집 실행 계정과 이벤트 설정
 
-수집 cron은 배포 계정 `runner` 한 곳에서 관리한다. 다른 사용자 계정의 과거 수집 cron이
+수집 cron은 되돌릴 때 배포 계정 `runner` 한 곳에서 관리한다. 다른 사용자 계정의 과거 수집 cron이
 남아 있으면 환경 파일이 다른 중복 수집이 발생하므로 새 배포 계정으로 이전할 때 함께 정리한다.
 배포 워크플로가 이벤트 활성화를 명시하고 선택 설정을 서버에 전달하는 규칙은
 [설정 관리](./secrets-and-config.md#배포-시-선택-설정-전달)를 따른다.
@@ -502,7 +501,8 @@ KST 하루 100건을 프로세스 전체에 적용한다. 사용자별 제한은
 
 ### RAG 로그와 이미지 보관 정책
 
-RAG Compose의 모든 서비스는 로그를 journald로 보내고, 보관은 저장소 공통 정책(1개월)을 따른다
+RAG Compose의 모든 서비스는 로그를 journald로 보내고, 보관은 저장소 공통 정책(1개월)을 따른다.
+데이터베이스 컨테이너처럼 배포가 다시 만들지 않는 서비스는 다음 재생성 때 적용된다
 ([에러 처리·로깅](./error-handling-and-logging.md) "실행 로그 보관 정책").
 기존 컨테이너는 같은 이미지·설정·볼륨으로 재생성해야 적용된다. Docker 로그 파일을 직접
 삭제하거나 데이터 볼륨을 제거하지 않는다.

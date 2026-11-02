@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.21 · 최종 갱신: 2026-11-02
+> 버전: 3.22 · 최종 갱신: 2026-11-03
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -119,6 +119,29 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 오케스트레이터 이미지를 운영과 같은 상한으로 띄워 유휴 사용량이 60% 이하이고 스케줄러가 건강한지 본다
 (`tests/deploy/measure_orchestrator_memory.sh`). 구성요소 목록은 단위 테스트가 보지만 실제 사용량은 띄워
 봐야 안다.
+
+### 재발 방지 대응표 — 2026-11 수집 정지 사고
+
+사고에서 드러난 결함마다 그것을 잡는 자리를 적는다. 이 표에 자리가 없는 결함은 다시 난다.
+
+| 결함 | 막는 자리 | 언제 |
+|---|---|---|
+| 운영 컨테이너에서 검증 명령을 돌림 | `tests/unit/test_orchestrator_components.py`(저장소 스크립트 안), [운영 규칙](./airflow-operations.md) | CI |
+| 끝나지 않는 회차가 예정을 막음 | 모든 DAG의 회차 상한(`tests/unit/test_dag_thinness.py`) | CI, 운영 |
+| 오케스트레이터 메모리 부족 | `orchestrator-memory` 잡, `tests/unit/test_orchestrator_components.py` | CI |
+| 작업이 죽어 결과가 사라짐 | 결과 없는 소스를 실패로 판정(`tests/unit/test_orchestration_containers.py`) | 회차 |
+| 배포가 실행 중 회차를 끊음 | 끝나기를 기다리는 배포(`tests/deploy/test_deploy_rehearsal.py`) | 배포 |
+| 일일 한도를 넘겨 요청 | 남은 한도 헤더에서 중단(`tests/unit/test_detail_atomicity.py`) | CI |
+| 상세 없는 항목 저장, 버전 증가 | 원자 저장 테스트(수집기 등록과 연동, `tests/unit/test_detail_atomicity.py`) | CI |
+| 사이트 구조 변경으로 상세 전부 실패 | 대상 전부 실패면 `FAILED`로 빨간불 | 회차 |
+| 요약이 비어 제목만 보임 | 외부 검증의 요약 비율 점검 | 매일 |
+| 순환 수집이 굳음 | 외부 검증의 순환 점검 | 매일 |
+| MongoDB 첫 연결 지연으로 소스 유실 | 배치 선택 제한과 저장 재시도(`tests/unit/test_collection_reliability.py`) | CI |
+| 로그에 평문 키 | 비밀값 제거 스트림(`tests/unit/test_collection_reliability.py`) | CI |
+| 문서가 낡은 상태를 말함 | `tests/unit/test_collection_state_in_docs.py` | CI |
+
+**기계가 막지 못하는 것**: 사람이 운영 컨테이너에 직접 접속해 검증 명령을 치는 일은 규칙으로만 막는다.
+그래도 회차 상한이 그 결과를 끊는다. 실패 알림은 웹훅 주소가 정해지기 전까지 외부 검증 이슈로만 드러난다.
 
 ### `deploy-gcp.yml` — 배포 게이트
 
