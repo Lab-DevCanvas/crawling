@@ -7,7 +7,7 @@
 #
 # 이 스크립트가 하지 않는 것:
 #   - 기존 기계의 설정 변경. 수집 cron도 상시 색인 워커도 그대로 둔다.
-#   - DAG 켜기. 모든 DAG는 멈춘 상태로 등록되고, 켜는 일은 사람이 화면이나 명령으로 한다
+#   - DAG 켜기. 수집 DAG 외에는 멈춘 상태로 등록되고, 켜는 일은 사람이 화면이나 명령으로 한다
 #     (왜 코드가 아닌지는 docs/airflow-operations.md "전환"이 소유한다).
 #
 # 전제조건(사람이 먼저):
@@ -46,10 +46,8 @@ CONTAINER_NAME="taco-airflow"
 # 컨테이너 메모리 상한. 상한이 없으면 오케스트레이터가 기계 전체 메모리를 먹을 수 있고, 이
 # 저장소에는 그렇게 기계가 통째로 응답 불능이 된 기록이 있다(cron/README.md).
 #
-# **1200m으로는 모자랐다.** 이 판본은 네 구성요소(화면·스케줄러·DAG 파서·감시)를 한 컨테이너에서
-# 돌리고, 실측에서 1.04GiB까지 올라가 화면 프로세스가 상한에 눌려 죽었다 — 컨테이너는 계속
-# "돌고 있는" 상태였고 화면만 응답하지 않았다. 기계 총량(2GB)에서 호스트 몫을 남기는 선이
-# 1500m이다. 상한을 없애지 않는 이유는 위와 같다.
+# 기계 총량(2GB)에서 호스트 몫을 남기는 선이 1500m이다. 상한을 없애지 않는 이유는 위와 같다.
+# 이 상한 안에 무엇을 띄우는지와 그 근거는 deploy/airflow/run-components.sh가 소유한다.
 MEMORY_LIMIT="${AIRFLOW_MEMORY_LIMIT:-1500m}"
 
 # 기반 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 — 범위로
@@ -67,6 +65,14 @@ EXPECTED_SSH_PROVIDER="$(sed -n 's/^apache-airflow-providers-ssh==//p' \
 : "${EXPECTED_SSH_PROVIDER:?requirements-airflow.txt에서 SSH 제공자 고정 판본을 읽지 못했다}"
 
 REMOTE_DIR="/opt/taco-airflow"
+
+# 자동 배포(`deploy-gcp.yml`)는 코드만 올린다. 기계·방화벽을 새로 만드는 일은 사람이 보고 있어야 한다.
+refuse_to_create_in_automation() {
+  if [ "${AIRFLOW_DEPLOY_EXISTING_ONLY:-0}" = "1" ]; then
+    echo "자동 배포는 $1을(를) 새로 만들지 않는다 — 사람이 이 스크립트를 직접 돌린다" >&2
+    exit 1
+  fi
+}
 REVISION="$(git rev-parse HEAD)"
 
 echo "[1/7] gcloud 프로젝트 설정 확인"
@@ -80,6 +86,7 @@ echo "[3/7] 방화벽 규칙 생성 (화면 포트, 없으면 생성)"
 # `--source-ranges`를 지정 주소로 좁힌다(한 줄이고 언제든 가능하다).
 # 근거와 그때 무엇을 감수하는지는 docs/airflow-orchestration-plan.md 11절이 소유한다.
 if ! gcloud compute firewall-rules describe "$FIREWALL_RULE_NAME" >/dev/null 2>&1; then
+  refuse_to_create_in_automation "방화벽 규칙"
   gcloud compute firewall-rules create "$FIREWALL_RULE_NAME" \
     --allow="tcp:$UI_PORT" --direction=INGRESS --target-tags="$NETWORK_TAG"
 else
@@ -88,6 +95,7 @@ fi
 
 echo "[4/7] Airflow 전용 VM 생성 (없으면 생성, Docker는 startup-script로 자동 설치)"
 if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1; then
+  refuse_to_create_in_automation "기계"
   gcloud compute instances create "$VM_NAME" \
     --zone="$ZONE" \
     --machine-type="$MACHINE_TYPE" \
@@ -191,9 +199,27 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   fi
   echo \"  SSH 제공자 \$installed 확인\"
 
+  # 실행 중인 회차가 끝나기를 기다린 뒤 교체한다. 컨테이너를 바꾸면 그 회차의 작업 프로세스가 사라져
+  # 결과를 잃는다(2026-10-31 실제 발생). 40분 안에 끝나지 않으면 교체하지 않고 실패한다.
+  # 꼭 끊어야 하면 AIRFLOW_DEPLOY_ALLOW_INTERRUPT=1로 밝힌다.
+  if [ '${AIRFLOW_DEPLOY_ALLOW_INTERRUPT:-0}' != '1' ] && sudo docker inspect '$CONTAINER_NAME' >/dev/null 2>&1; then
+    for attempt in \$(seq 1 240); do
+      active=\$(sudo docker exec '$CONTAINER_NAME' python '/repo/scripts/orchestration/active_runs.py' /opt/airflow/airflow.db) || active=''
+      [ -z \"\$active\" ] && break
+      sleep 10
+    done
+    if [ -n \"\$active\" ]; then
+      echo \"실행 중인 회차가 끝나지 않아 교체하지 않는다: \$active\" >&2
+      exit 1
+    fi
+  fi
+
+  $LOG_RETENTION_REMOTE_COMMAND
+
   sudo docker rm -f '$CONTAINER_NAME' >/dev/null 2>&1 || true
   sudo docker run -d --name '$CONTAINER_NAME' \
     --restart unless-stopped \
+    --log-driver journald \
     --memory='$MEMORY_LIMIT' --memory-swap='$MEMORY_LIMIT' \
     -p '$UI_PORT:8080' \
     -v '$REMOTE_DIR/current:/repo:ro' \
@@ -204,7 +230,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
     -e PYTHONPATH=/repo \
     '$AIRFLOW_IMAGE_TAG' \
-    bash -lc 'airflow db migrate && airflow standalone'
+    bash /repo/deploy/airflow/run-components.sh
 
   # 지난 판이 남긴 떠도는 이미지를 치운다. 이 기계의 디스크는 10GB이고 이미지 하나가 3GB를
   # 넘으므로 몇 번만 배포해도 디스크가 찬다 — 그러면 다음 배포가 빌드 중에 실패한다.

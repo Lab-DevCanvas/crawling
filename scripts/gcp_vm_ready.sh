@@ -11,6 +11,14 @@
 # 여기서 기다리는 것은 두 가지다. 기계가 SSH를 받는 것과, Docker가 실제로 있는 것. 둘을 한
 # 호출로 묻는다 — SSH만 확인하면 설치 중인 기계를 준비됐다고 부른다.
 
+# 기계의 실행 로그 보관 정책. 컨테이너 로그를 journald로 보내고 journald가 1개월까지만 둔다.
+#
+# 왜 Docker 기본 로그가 아닌가: 크기로만 회전해 "얼마나 오래"를 보장하지 못하고, 컨테이너를 교체하면
+# 로그가 함께 사라진다. 2026-10-31 OOM의 전후 로그가 그렇게 없어져 원인을 커널 기록으로 되짚어야 했다.
+# 크기 상한을 함께 두는 이유: 1개월 안에도 디스크를 다 쓸 수 있고, 그러면 다음 배포가 빌드 중에 실패한다.
+# 쓰는 곳은 원격 명령 안이라 한 줄로 둔다.
+LOG_RETENTION_REMOTE_COMMAND="sudo mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\\nStorage=persistent\\nMaxRetentionSec=1month\\nSystemMaxUse=500M\\n' | sudo tee /etc/systemd/journald.conf.d/taco-retention.conf >/dev/null && sudo systemctl restart systemd-journald"
+
 wait_for_docker() {
   local vm_name="$1" zone="$2" attempts="${3:-30}" attempt
 

@@ -1,10 +1,8 @@
 # 격리된 GCP RAG 파일럿. 기존 API 및 수집 cron과 별개 프로젝트로 실행한다.
 # 실행: docker compose --env-file .env.rag-gcp -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d
+# 기계의 보관 정책(1개월)을 따른다. 값은 scripts/gcp_vm_ready.sh가 소유한다.
 x-logging: &bounded-logging
-  driver: json-file
-  options:
-    max-size: "10m"
-    max-file: "5"
+  driver: journald
 
 services:
   mongo:

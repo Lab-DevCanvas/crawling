@@ -51,7 +51,7 @@ from airflow.providers.ssh.operators.ssh_remote_job import (  # noqa: E402
     SSHRemoteJobOperator,
 )
 
-from dags._config import IndexConfig, NotificationConfig  # noqa: E402
+from dags._config import ROUND_MARGIN, IndexConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
@@ -103,6 +103,8 @@ BATCH = ComposeTarget(
     catchup=False,
     is_paused_upon_creation=True,
     max_active_runs=1,
+    # 끝나지 않는 회차가 다음 회차를 영원히 막지 않게 스케줄러가 재는 상한을 둔다.
+    dagrun_timeout=CONFIG.reindex_timeout + ROUND_MARGIN,
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
     tags=["indexing"],

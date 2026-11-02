@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 
 # 저장소 뿌리를 직접 넣는다. 오케스트레이터는 DAG 파일을 **경로로** 불러오고 저장소 뿌리를
 # 모듈 검색 경로에 넣어 주지 않는다 — 밖에서 환경변수로 주는 방식에만 의지하면, 그 변수를
@@ -47,12 +47,12 @@ from dags._config import CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
-    empty_reason,
     failure_reason,
     list_sources,
     record_failure_reason,
     record_summary,
     summarize_records,
+    warning_reasons,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
@@ -80,6 +80,7 @@ CONTAINER = ContainerSpec(
     host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
     # 한 회차만 다른 조합으로 돌려 볼 때 쓰는 값. 비면 아무것도 덮지 않는다.
     overrides=CONFIG.overrides,
+    time_limit_seconds=CONFIG.container_time_limit_seconds,
 )
 
 
@@ -90,12 +91,10 @@ CONTAINER = ContainerSpec(
     # 시간대는 이 값에서 파생된다 — 따로 넘기는 인자가 없다.
     start_date=pendulum.datetime(2026, 10, 1, tz="UTC"),
     catchup=False,
-    # **멈춘 상태로 태어난다.** 지금은 OS cron이 같은 수집을 깨우고 있어서, 이 DAG가 배포되는
-    # 순간 켜지면 같은 수집이 두 번 돈다 — 대상 사이트에 요청이 두 배로 가고 메모리 배분도
-    # 깨진다. cron 항목을 지우는 커밋에서 이 줄을 함께 내린다.
-    # 검사기가 그 짝을 강제한다(`scripts/checks/duplicate_schedule.py`).
+    # 수집을 깨우는 자리는 이 DAG 하나다(`scripts/checks/duplicate_schedule.py`가 강제).
     is_paused_upon_creation=False,
     max_active_runs=1,
+    dagrun_timeout=CONFIG.round_timeout,
     # 한 회차 안에서도 작업을 겹쳐 돌리지 않는다. 매핑된 소스 작업에도 따로 상한을 두지만,
     # 여기서 한 번 더 막는 이유는 **상한을 한 곳에서 지우면 다른 곳이 남아 있어야** 하기 때문이다.
     max_active_tasks=CONFIG.max_concurrent_sources,
@@ -133,7 +132,7 @@ def collect_sources() -> None:
         return collect_source(CONTAINER, source).as_record()
 
     @task(trigger_rule="all_done", retries=0, outlets=[COLLECTION_ROUND])
-    def record(records: list[dict[str, object]]) -> dict[str, object]:
+    def record(records: list[dict[str, object]], expected: list[str]) -> dict[str, object]:
         """요약을 소스별 작업 이력으로 남긴다.
 
         `all_done`인 이유: 어떤 소스가 실패해도 이력은 남아야 한다. 기본 규칙이면 앞 작업 하나가
@@ -142,7 +141,9 @@ def collect_sources() -> None:
         재시도를 두지 않는 이유: 이 작업은 같은 회차에 두 번 돌면 이력을 두 벌 만든다(회차를
         식별하는 열이 아직 없다). 두 벌이 생기면 화면이 **나중 것만** 읽어 앞의 것을 덮는다.
         """
-        summary = summarize_records(records)
+        summary = summarize_records(
+            records, expected=expected, round_id=get_current_context()["run_id"]
+        )
         # **기록 실패를 요약에 싣는다.** 반환값을 버리면 저장소가 죽은 날 이력에 아무것도 남지
         # 않는데 회차는 초록이고, 대시보드는 낡은 값을 보여 준다. 판정은 `verify`가 한다 —
         # 여기서 올리면 이미 끝난 수집 결과가 작업 사이로 넘어가지 못한다.
@@ -161,18 +162,17 @@ def collect_sources() -> None:
         이 작업이 없으면 소스가 전부 실패해도, 소스 목록을 얻지 못해 한 건도 수집하지 않아도
         화면이 초록이다. 실제로 그 상태였다.
         """
-        empty = empty_reason(summary)
-        if empty:
-            # 빨간불로 바꾸지 않는 이유는 `empty_reason`에 있다. 다만 **보이기는 해야 한다** —
-            # 0건을 가져온 소스가 성공과 구별되지 않던 것이 이 줄의 이유다.
-            logger.warning(empty)
+        # 빨간불로 바꾸지 않는 이유는 `warning_reasons`에 있다. 다만 **보이기는 해야 한다**.
+        for reason in warning_reasons(summary):
+            logger.warning(reason)
         # 보내고 나서 실패시키는 **순서는 부르는 쪽이 지키지 않는다** — 그 순서를 한 곳에
         # 두었다(`fail_with_alert`). 자리마다 적으면 자리마다 틀릴 수 있다.
         fail_with_alert(ALERT, "수집 회차 실패", failure_reason(summary) or "", logger)
         # 기록 실패는 수집 실패와 **손 쓸 곳이 다르다**(저장소 쪽이다). 그래서 따로 올린다.
         fail_with_alert(ALERT, "수집 이력 기록 실패", record_failure_reason(summary), logger)
 
-    verify(record(collect.expand(source=sources())))
+    names = sources()
+    verify(record(collect.expand(source=names), expected=names))
 
 
 collect_sources()

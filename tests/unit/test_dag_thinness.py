@@ -235,6 +235,25 @@ def test_no_task_is_called_with_more_arguments_than_it_takes(path):
 
 
 @pytest.mark.parametrize("path", _wiring_files(), ids=lambda p: p.name)
+def test_every_dag_has_a_round_ceiling(path):
+    """회차 상한이 없으면 끝나지 않는 회차 하나가 이후 예정을 영원히 막는다.
+
+    작업별 제한 시간은 작업 프로세스 안에서 돌아 그 프로세스가 죽으면 함께 사라진다. 2026-10-31에
+    실제로 그렇게 수집이 이틀 멈췄다. 스케줄러가 재는 상한만 그 경우에 살아 있다.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dag"
+    ]
+    for call in calls:
+        assert any(kw.arg == "dagrun_timeout" for kw in call.keywords), (
+            f"{path.name}에 `dagrun_timeout`이 없다"
+        )
+
+
+@pytest.mark.parametrize("path", _wiring_files(), ids=lambda p: p.name)
 def test_every_dag_alerts_when_a_task_crashes(path):
     """알림이 판정 작업 안에만 있으면 **판정이 돌지 않는 실패는 아무 알림도 내지 않는다.**
 

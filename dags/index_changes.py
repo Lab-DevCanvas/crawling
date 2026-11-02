@@ -39,7 +39,7 @@ from airflow.sdk import dag, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import IndexConfig, NotificationConfig  # noqa: E402
+from dags._config import ROUND_MARGIN, IndexConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
@@ -90,6 +90,8 @@ TARGET = ComposeTarget(
     # 같은 큐를 두 회차가 동시에 보지 않는다. 저장소 잠금이 뒤쪽을 거절하므로 그 회차는
     # 실패로 끝나고, 실패가 아닌 것이 빨간불이 된다.
     max_active_runs=1,
+    # 끝나지 않는 회차가 다음 회차를 영원히 막지 않게 스케줄러가 재는 상한을 둔다.
+    dagrun_timeout=CONFIG.timeout * (CONFIG.task_retries + 1) + ROUND_MARGIN,
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
     tags=["indexing"],

@@ -39,6 +39,15 @@ from scripts.orchestration.remote import RemoteHost, wherever
 #: 하나로 뭉쳐져 어느 쪽인지 사람이 로그를 열어 봐야 한다.
 OOM_EXIT_CODE: Final = 137
 
+#: 컨테이너 안의 시간 제한이 끊었을 때의 종료 코드(`timeout` 명령의 값).
+TIME_LIMIT_EXIT_CODE: Final = 124
+
+#: 시간 제한이 보낸 종료 요청을 무시할 때 강제로 끊기까지 기다리는 시간(초).
+TIME_LIMIT_KILL_AFTER_SECONDS: Final = 30
+
+#: 작업이 결과를 남기지 못하고 끝난 소스에 붙이는 종료 코드. 실제 프로세스의 값이 아니다.
+NO_RESULT_EXIT_CODE: Final = -1
+
 #: 컨테이너 안에서 수집을 실행하는 진입점.
 COLLECTOR_ENTRYPOINT: Final = ("python", "scripts/run_collectors.py")
 
@@ -76,6 +85,12 @@ class ContainerSpec:
     #:
     #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
     overrides: tuple[tuple[str, str], ...] = ()
+    #: 컨테이너 안에서 스스로 끝낼 시간(초). 0이면 제한하지 않는다.
+    #:
+    #: 오케스트레이터 쪽 제한 시간만 두면 부족하다. 작업 프로세스가 죽거나 SSH가 끊겨도 원격
+    #: 컨테이너는 계속 돌고(2026-10-31 실제 발생), 그러면 다음 소스와 겹쳐 메모리 배분을 넘긴다.
+    #: 컨테이너 안에 두면 **누가 죽든 시간이 지나면 끝난다.**
+    time_limit_seconds: int = 0
 
 
 @dataclass(frozen=True)
@@ -104,6 +119,12 @@ class SourceOutcome:
     #: 모름을 0으로 바꾸면 진입점이 그 줄을 내보내지 않게 된 날 모든 소스가 0건으로 보이고,
     #: 그러면 경고가 전부 켜져 아무 뜻도 없게 된다.
     collected: int | None = None
+    #: 수집 진입점이 말한 상태(`SUCCESS`·`PARTIAL`·`FAILED`). 말하지 않았으면 `None`.
+    status: str | None = None
+    #: 이번 회차 대상 중 상세를 받지 못해 저장하지 않은 항목 수.
+    failed_items: int = 0
+    #: 한도 때문에 다음 회차로 넘긴 항목 수. 실패가 아니다.
+    deferred_items: int = 0
 
     @property
     def ok(self) -> bool:
@@ -122,6 +143,9 @@ class SourceOutcome:
             "ok": self.ok,
             "out_of_memory": self.out_of_memory,
             "collected": self.collected,
+            "status": self.status,
+            "failed_items": self.failed_items,
+            "deferred_items": self.deferred_items,
         }
 
 
@@ -150,11 +174,19 @@ def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
         spec.image,
+        *_time_limit(spec),
         *arguments,
     ]
     # 기계 이름이 비면 이 목록을 그대로 돌리고, 있으면 그 기계로 보낸다. 가르는 곳을 한 군데
     # 두어 부르는 쪽에 분기가 생기지 않게 한다 — 그리고 원격으로 갈 때는 **울타리**를 지난다.
     return wherever(spec.host, local)
+
+
+def _time_limit(spec: ContainerSpec) -> list[str]:
+    """컨테이너 안 명령 앞에 붙일 시간 제한. 제한이 없으면 아무것도 붙이지 않는다."""
+    if spec.time_limit_seconds <= 0:
+        return []
+    return ["timeout", "-k", str(TIME_LIMIT_KILL_AFTER_SECONDS), str(spec.time_limit_seconds)]
 
 
 def run_subprocess(command: Sequence[str]) -> CommandResult:
@@ -246,6 +278,29 @@ def run_entrypoint(
     return result
 
 
+def _result_line(stdout: str) -> dict[str, object]:
+    """수집 진입점의 결과 줄을 읽는다. 없거나 깨졌으면 빈 값.
+
+    마지막 줄부터 찾는다. 사람이 읽는 글이 앞뒤에 섞이기 때문이다.
+    """
+    for line in reversed(stdout.splitlines()):
+        text = line.strip()
+        if not text.startswith(RESULT_PREFIX):
+            continue
+        try:
+            parsed = json.loads(text[len(RESULT_PREFIX) :])
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _count(parsed: Mapping[str, object], key: str) -> int:
+    """결과 줄의 건수. 없거나 정수가 아니면 0."""
+    value = parsed.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def collected_count(stdout: str) -> int | None:
     """그 소스가 몇 건을 가져왔는지. 말하지 않았으면 `None`.
 
@@ -277,8 +332,15 @@ def collect_source(
     수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
     """
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
+    parsed = _result_line(result.stdout)
+    status = parsed.get("status")
     outcome = SourceOutcome(
-        source=source, exit_code=result.exit_code, collected=collected_count(result.stdout)
+        source=source,
+        exit_code=result.exit_code,
+        collected=collected_count(result.stdout),
+        status=status if isinstance(status, str) else None,
+        failed_items=_count(parsed, "failed"),
+        deferred_items=_count(parsed, "deferred"),
     )
     # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
     # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
@@ -306,6 +368,8 @@ def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
     out_of_memory = [outcome.source for outcome in outcomes if outcome.out_of_memory]
     # 성공했는데 한 건도 가져오지 않은 소스. **실패가 아니다** — 이유는 `empty_reason`에 있다.
     empty = [outcome.source for outcome in outcomes if outcome.ok and outcome.collected == 0]
+    # 일부 항목을 받지 못한 소스. 회차를 실패시키지는 않지만 사람이 볼 수 있어야 한다.
+    partial = [outcome.source for outcome in outcomes if outcome.ok and outcome.status == "PARTIAL"]
     return {
         "sources": [outcome.as_record() for outcome in outcomes],
         "total": len(outcomes),
@@ -313,6 +377,7 @@ def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
         "failed_sources": failed,
         "out_of_memory_sources": out_of_memory,
         "empty_sources": empty,
+        "partial_sources": partial,
     }
 
 
@@ -331,12 +396,41 @@ def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
     if collected is not None and (not isinstance(collected, int) or isinstance(collected, bool)):
         # 모양이 어긋난 건수를 모름으로 바꾸지 않는다 — 그러면 경고가 조용히 사라진다.
         raise ValueError(f"수집 결과의 건수가 정수가 아니다: {record!r}")
-    return SourceOutcome(source=source, exit_code=exit_code, collected=collected)
+    status = record.get("status")
+    return SourceOutcome(
+        source=source,
+        exit_code=exit_code,
+        collected=collected,
+        status=status if isinstance(status, str) else None,
+        failed_items=_count(record, "failed_items"),
+        deferred_items=_count(record, "deferred_items"),
+    )
 
 
-def summarize_records(records: Sequence[Mapping[str, object]]) -> dict[str, object]:
-    """기록된 결과들을 요약으로 바꾼다 — 배선이 직접 변환하지 않게 하는 자리."""
-    return summarize([outcome_from_record(record) for record in records])
+def summarize_records(
+    records: Sequence[Mapping[str, object] | None],
+    *,
+    expected: Sequence[str] = (),
+    round_id: str = "",
+) -> dict[str, object]:
+    """기록된 결과들을 요약으로 바꾼다 — 배선이 직접 변환하지 않게 하는 자리.
+
+    `expected`에 있는데 결과가 없는 소스는 **실패로 센다.** 작업이 시간 제한이나 프로세스 사망으로
+    끝나면 결과가 남지 않는다. 그대로 두면 그 소스가 요약에서 사라져 나머지만 보고 회차가 초록이
+    된다 — 가장 나쁜 실패가 가장 조용해진다.
+    """
+    outcomes = [outcome_from_record(record) for record in records if record is not None]
+    seen = {outcome.source for outcome in outcomes}
+    outcomes += [
+        SourceOutcome(source=name, exit_code=NO_RESULT_EXIT_CODE)
+        for name in expected
+        if name not in seen
+    ]
+    summary = summarize(outcomes)
+    if round_id:
+        # 같은 회차를 다시 기록해도 이력이 두 벌 생기지 않게 회차를 식별해 넘긴다.
+        summary["round_id"] = round_id
+    return summary
 
 
 def _report(headline: str, result: CommandResult) -> None:
@@ -397,6 +491,24 @@ def empty_reason(summary: Mapping[str, object]) -> str:
         names = ", ".join(str(name) for name in empty)
         return f"한 건도 가져오지 않은 소스 {len(empty)}개: {names}"
     return ""
+
+
+def partial_reason(summary: Mapping[str, object]) -> str:
+    """경고로 남길 이유 — 일부 항목을 받지 못한 소스.
+
+    빨간불로 바꾸지 않는다. 받은 항목은 정상 저장됐고, 받지 못한 항목은 실패 기록에 남아 있다.
+    전부 받지 못한 소스는 진입점이 실패로 끝내므로 여기가 아니라 `failure_reason`이 잡는다.
+    """
+    partial = summary.get("partial_sources")
+    if isinstance(partial, list) and partial:
+        names = ", ".join(str(name) for name in partial)
+        return f"일부 항목을 받지 못한 소스 {len(partial)}개: {names}"
+    return ""
+
+
+def warning_reasons(summary: Mapping[str, object]) -> list[str]:
+    """회차를 실패시키지는 않지만 작업 로그에 남길 이유들. 없으면 빈 목록."""
+    return [reason for reason in (empty_reason(summary), partial_reason(summary)) if reason]
 
 
 def record_failure_reason(summary: Mapping[str, object]) -> str:

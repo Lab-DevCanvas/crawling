@@ -42,6 +42,13 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(name, "").strip() or default
 
 
+#: 회차 상한을 작업 제한 시간보다 늘리는 폭. 앞뒤 준비 작업이 돌 시간이다.
+ROUND_MARGIN: Final = timedelta(minutes=15)
+
+#: 컨테이너 시간 제한을 작업 제한 시간보다 앞당기는 폭(초).
+CONTAINER_TIME_LIMIT_MARGIN_SECONDS: Final = 60
+
+
 @dataclass(frozen=True)
 class CollectionConfig:
     """수집 DAG가 쓰는 값 전부."""
@@ -62,6 +69,11 @@ class CollectionConfig:
     #: **이후 모든 예정 수집이 큐에서 멈춘다.** 지금 쓰는 cron은 회차가 서로 독립이라 그런 일이
     #: 없었다 — 오케스트레이터로 옮기면서 새로 생기는 위험이다.
     source_timeout: timedelta
+    #: 회차 전체를 끊는 시간. 회차를 겹치지 않으므로(`max_active_runs=1`) 끝나지 않는 회차 하나가
+    #: 이후 예정을 전부 막는다. 작업별 제한 시간은 작업 프로세스 안에서 돌아 그 프로세스가 죽으면
+    #: 함께 사라지지만(2026-10-31 실제 발생), 이 상한은 스케줄러가 재므로 그 경우에도 살아 있다.
+    #: 다음 예정(6시간 뒤)보다 짧게 둔다.
+    round_timeout: timedelta
     #: 수집 컨테이너가 떠야 하는 기계. **비어 있으면 오케스트레이터 자신의 기계**다.
     #:
     #: 왜 값으로 두는가: 수집을 어느 기계에서 돌릴지는 **아직 정해지지 않았다**(기계를 합칠지
@@ -78,6 +90,13 @@ class CollectionConfig:
     #: `scripts/orchestration/overrides.py`가 소유하고, 그 밖의 이름은 **거절된다.**
     overrides: tuple[tuple[str, str], ...]
 
+    @property
+    def container_time_limit_seconds(self) -> int:
+        """컨테이너가 스스로 끝낼 시간. 작업 제한 시간보다 먼저 끝나 결과를 돌려줄 수 있게 한다."""
+        return max(
+            int(self.source_timeout.total_seconds()) - CONTAINER_TIME_LIMIT_MARGIN_SECONDS, 1
+        )
+
     @classmethod
     def from_environment(cls) -> CollectionConfig:
         """환경에서 읽고, 없으면 기본값을 쓴다."""
@@ -87,6 +106,7 @@ class CollectionConfig:
             env_file=_env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env")),
             max_concurrent_sources=int(_env("COLLECTOR_MAX_CONCURRENT_SOURCES", "1")),
             source_timeout=timedelta(minutes=int(_env("COLLECTOR_SOURCE_TIMEOUT_MINUTES", "30"))),
+            round_timeout=timedelta(minutes=int(_env("COLLECTOR_ROUND_TIMEOUT_MINUTES", "300"))),
             # 기본값을 비워 두는 이유: 이 모듈은 **어느 기계인지 모른다.** 비면 오케스트레이터
             # 자신의 기계에서 돌린다는 뜻이고, 그 기계에는 수집 이미지가 없으므로 회차가
             # 실패한다 — 그래서 배포가 그 셋을 채워 보낸다(docs/airflow-operations.md).

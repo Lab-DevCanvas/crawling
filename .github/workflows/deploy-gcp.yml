@@ -99,6 +99,26 @@ jobs:
         if: steps.changed.outputs.deploy == 'true'
         run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"
 
+      # 오케스트레이터는 코드가 바뀌었을 때만 교체한다. 손으로만 올리면 저장소의 DAG와 돌고 있는 DAG가
+      # 소리 없이 갈라진다. 실행 중인 회차는 스크립트가 끝나기를 기다리고, 기계를 새로 만들지는 않는다.
+      - name: 오케스트레이터 코드 배포
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          AIRFLOW_DEPLOY_EXISTING_ONLY: "1"
+        run: |
+          set -euo pipefail
+          PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
+          deployed=$(gcloud compute ssh taco-airflow-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='cat /opt/taco-airflow/deployed-revision' | tr -d '[:space:]')
+          if ! git cat-file -e "$deployed^{commit}" 2>/dev/null \
+            || git diff --name-only "$deployed" "$HEAD_SHA" | grep -Eq '^(dags/|scripts/orchestration/|deploy/airflow/|requirements-airflow\.txt$|scripts/gcp_deploy_airflow\.sh$|scripts/gcp_vm_ready\.sh$|scripts/render_orchestrator_env\.sh$|scripts/orchestrator_env_names\.py$)'; then
+            git checkout --quiet "$HEAD_SHA"
+            bash ./scripts/gcp_deploy_airflow.sh "$PROJECT_ID"
+            echo "오케스트레이터 배포 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "오케스트레이터 코드 변경 없음" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: 배포된 세 컨테이너 리비전과 health 검증
         if: steps.changed.outputs.deploy == 'true'
         env:
