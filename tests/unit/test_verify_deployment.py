@@ -300,3 +300,44 @@ def test_a_few_delisted_items_do_not_fail_the_rotation(capsys):
     verify.check_rotation(db)
 
     assert "[OK]" in capsys.readouterr().out
+
+
+def test_a_field_that_went_empty_is_reported():
+    """링커리어 지역이 전부 비었는데 어느 점검에도 걸리지 않았다."""
+    verify = _load()
+
+    gaps = verify.detail_field_gaps({"regions": 0.1}, 60, {"regions": 0}, "linkareer_activity")
+
+    assert gaps == ["linkareer_activity.regions(0/60)"]
+
+
+def test_a_low_but_normal_fill_rate_passes():
+    verify = _load()
+
+    assert verify.detail_field_gaps({"regions": 0.1}, 60, {"regions": 30}, "x") == []
+    assert verify.detail_field_gaps({"regions": 0.1}, 3, {}, "x") == []
+
+
+class _FieldCollection:
+    def __init__(self, total, filled):
+        self._total, self._filled = total, filled
+
+    def count_documents(self, query):
+        return self._filled if len(query) > 1 else self._total
+
+
+def test_the_detail_field_check_fails_on_an_empty_field(monkeypatch):
+    verify = _load()
+    monkeypatch.setattr(verify, "DETAIL_FIELD_FLOORS", {"s": {"f": 0.5}})
+
+    with pytest.raises(verify.VerificationFailure, match="s.f"):
+        verify.check_detail_fields({"raw_s": _FieldCollection(20, 0)})
+
+
+def test_the_detail_field_check_passes_when_filled(monkeypatch, capsys):
+    verify = _load()
+    monkeypatch.setattr(verify, "DETAIL_FIELD_FLOORS", {"s": {"f": 0.5}})
+
+    verify.check_detail_fields({"raw_s": _FieldCollection(20, 20)})
+
+    assert "[OK]" in capsys.readouterr().out

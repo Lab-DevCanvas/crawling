@@ -325,6 +325,56 @@ def check_rotation(db) -> None:
     print("[OK] 순환 수집 소스의 갱신 주기 확인")
 
 
+#: 소스별로 상세에서 와야 하는 필드와 최근 문서 중 채워져야 할 최소 비율.
+#:
+#: 원문 구조가 바뀌면 수집은 성공하는데 필드 하나만 조용히 비는 일이 생긴다. 링커리어 지역이 실제로
+#: 그렇게 비었고, 상태·요약·갱신 시각 어느 점검에도 걸리지 않았다. 채움률이 원래 낮은 필드는 낮게 둔다.
+DETAIL_FIELD_FLOORS: dict[str, dict[str, float]] = {
+    "bokjiro": {"service_content": 0.8, "target_detail": 0.8},
+    "linkareer": {"targets": 0.5, "benefits": 0.5},
+    "linkareer_activity": {"categories": 0.5, "regions": 0.1},
+    "campuspick": {"detail_text": 0.5},
+    "campuspick_activity": {"detail_text": 0.5},
+    "allforyoung": {"description": 0.5},
+    "allcon": {"host": 0.5},
+}
+
+
+def detail_field_gaps(
+    floors: dict[str, float], total: int, filled: dict[str, int], source: str
+) -> list[str]:
+    """최소 비율에 못 미치는 필드. 건수가 적으면 판정하지 않는다."""
+    if total < SUMMARY_GAP_MIN_DOCUMENTS:
+        return []
+    return [
+        f"{source}.{field}({filled.get(field, 0)}/{total})"
+        for field, floor in floors.items()
+        if filled.get(field, 0) / total < floor
+    ]
+
+
+def check_detail_fields(db) -> None:
+    """최근 저장한 원본에 상세 필드가 실제로 들어 있는지 본다."""
+    since = datetime.now(UTC) - timedelta(hours=FRESHNESS_WINDOW_HOURS)
+    gaps: list[str] = []
+    for source, floors in DETAIL_FIELD_FLOORS.items():
+        collection = db[f"raw_{source}"]
+        recent = {"last_seen_at": {"$gte": since}}
+        total = collection.count_documents(recent)
+        filled = {
+            field: collection.count_documents(
+                {**recent, field: {"$nin": [None, "", []], "$exists": True}}
+            )
+            for field in floors
+        }
+        gaps += detail_field_gaps(floors, total, filled, source)
+    if gaps:
+        raise VerificationFailure(
+            f"상세 필드가 비어 있다: {', '.join(gaps)} — 원문 구조가 바뀌었을 수 있다"
+        )
+    print("[OK] 소스별 상세 필드 채움률 확인")
+
+
 def scheduler_problem(health: dict) -> str | None:
     """오케스트레이터 상태 응답에서 문제를 찾는다. 없으면 `None`.
 
@@ -512,6 +562,7 @@ def main() -> None:
             check_source_freshness,
             check_source_summaries,
             check_rotation,
+            check_detail_fields,
             check_storage_duplicates,
         ):
             try:

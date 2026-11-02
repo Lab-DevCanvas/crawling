@@ -5,9 +5,8 @@
 `tests/fixtures/linkareer_detail.html`(2026-08-26 실제 응답 저장)을 읽어 파싱 결과만 검증한다.
 """
 
-import json
-
 import datetime
+import json
 from pathlib import Path
 
 import pytest
