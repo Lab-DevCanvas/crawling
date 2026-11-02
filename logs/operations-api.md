@@ -6,6 +6,10 @@
 
 ### 합치기 전 `docs/dashboard.md`의 이력
 
+## 2026-11-02 — v1.1 수집 실패 조회 경로
+
+`GET /crawl-jobs/failures`를 더하고, 작업 상태에 `partial`이 생겼음을 적었다.
+
 ## 2026-09-19 — v1.0 `docs/dashboard.md` + `docs/metrics.md` 통합 신설
 
 엔드포인트 하나짜리 문서 두 개(`docs/dashboard.md`, `docs/metrics.md`)를 `docs/operations-api.md`

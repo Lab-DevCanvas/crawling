@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.6 · 최종 갱신: 2026-11-02
+> 버전: 1.7 · 최종 갱신: 2026-11-02
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다.
@@ -12,21 +12,31 @@ collector 계층의 예외·로깅 규칙은 이 절이 단일 진실이다
 
 - **예외를 삼키지 않는다.** `fetch_today()`/`fetch_all()`은 네트워크·파싱 실패 시 예외를 그대로
   던진다. 내부에서 `try/except: pass`로 조용히 넘어가지 않는다.
-- **재시도는 `BaseCollector.run()`이 전담한다** (`src/collectors/base.py`). 서브클래스가 직접
-  재시도 루프를 짜지 않는다. 기본 3회, 180초 간격이며 모두 실패하면 마지막 예외를 다시 던진다.
-  ```python
-  # src/collectors/base.py 발췌
-  for attempt in range(self.retry_count + 1):
-      try:
-          items = self.transform(fetch_fn())
-          ...
-          return items
-      except Exception as e:
-          last_error = e
-          if attempt < self.retry_count:
-              time.sleep(self.retry_delay)
-  raise last_error
-  ```
+- **항목은 상세까지 받았을 때만 저장한다.** 상세 요청과 파서도 실패를 빈 값으로 바꾸지 않고 예외로
+  올린다. 항목 하나의 실패를 다루는 곳은 `DetailTracker`(`src/collectors/outcome.py`) 한 곳이다 — 그
+  항목을 이번 회차에서 빼고 사유를 `collection_failures`에 남기며, 기존 문서는 건드리지 않는다. 지난
+  회차의 상세를 이어 쓰지 않는다. 맞지 않는 정보가 연결될 수 있기 때문이다.
+- **실패는 종류에 따라 다르게 다룬다.** 분류는 `collector_http.get_detail()`이 소유한다.
+
+  | 종류 | 무엇 | 동작 |
+  |---|---|---|
+  | 일시(`TRANSIENT`) | 네트워크·타임아웃·5xx | 총 3회, 지수 백오프로 재시도. 그래도 안 되면 그 항목만 제외 |
+  | 영구(`PERMANENT`) | 구조 변경·파싱 실패, 404/410 | 재시도 없이 그 항목만 제외 |
+  | 설정(`SourceConfigError`) | 그 밖의 4xx(인증·권한) | 소스를 즉시 끝내고 재시도하지 않는다 |
+  | 한도(`QuotaExhaustedError`) | `Retry-After` 없는 429, 남은 한도 0 | 호출을 멈추고 남은 항목은 다음 회차로 미룬다(실패 아님) |
+
+  `Retry-After`가 있는 429는 그만큼(상한 `collector_retry_after_max_seconds`) 기다렸다 다시 보낸다.
+- **수집 전체 재시도는 `BaseCollector.run()`이 맡는다** (`src/collectors/base.py`). 기본 3회, 180초
+  간격이며 모두 실패하면 마지막 예외를 다시 던진다. 다시 해도 같은 실패(`SourceConfigError`, 401/403)는
+  재시도하지 않는다. 항목별 실패와 한도 소진은 예외가 아니라 결과(`self.outcome`)로 남으므로 재시도를
+  부르지 않고, 호출 한도를 다시 쓰는 일도 없다.
+- **회차 상태**는 `SUCCESS`(대상 전부, 대상 0건 포함)·`PARTIAL`(대상 일부 실패)·`FAILED`(대상 전부
+  실패 또는 저장 실패)다. 기준은 이번 회차의 대상이고, 한도로 미룬 항목은 "이연"으로 따로 센다.
+  `scripts/run_collectors.py`는 `FAILED`일 때만 1로 끝난다.
+- **비밀값은 나가는 길목에서 지운다.** HTTP 예외의 기본 문구에는 키가 든 URL이 그대로 있다. 예외를
+  글로 바꾸는 곳은 `collector_http.describe_error()`를 쓰고, 저장되는 사유와 작업 이력은
+  `src/shared/secret_scrub.py`의 `scrub()`을 지나며, 수집 진입점은 표준 출력·오류 자체를 감싸 예외 추적까지
+  덮는다.
 - **로깅은 표준 `logging` 모듈을 쓰지 않는다.** 팀원 기존 관례를 그대로 따라 `print(f"[{source}]
   message")` 패턴을 쓴다. `BaseCollector.run()`이 수집 건수/저장 경로/재시도 로그를 이미 통일된
   형태로 출력하므로 서브클래스에서 추가로 찍을 필요가 없다.
@@ -136,7 +146,7 @@ except Exception as e:
 이렇게 하는 이유: 로컬 데모에서 API 서버와 MongoDB를 따로 띄우는 순서가 매번 정확할 필요가 없게
 하기 위함(예: `uvicorn`을 먼저 켜고 `docker compose up mongo`를 나중에 켜도 API 프로세스 자체는
 죽지 않는다). DB가 필요 없는 엔드포인트(`/health`, `/docs`)는 이 경우에도 정상 응답하고, DB가 필요한
-요청만 §2-2의 500 에러로 개별 실패한다. MongoDB 연결 자체도 `MONGODB_SERVER_SELECTION_TIMEOUT_MS`
+요청만 §2-2의 500 에러로 개별 실패한다. API 경로의 MongoDB 연결은 `MONGODB_SERVER_SELECTION_TIMEOUT_MS`
 (기본 5000ms)로 빠르게 실패하도록 짧게 잡았다 — pymongo 기본값(30초)만큼 요청이 멈춘 것처럼 보이지
 않게 하기 위함(`mongodb-schema.md` "인덱스 생성 시점" 절 참고).
 
@@ -226,6 +236,12 @@ def configure_logging(settings: Settings) -> None:
   uvicorn 기본 access log에 맡기고 애플리케이션 코드에서 중복으로 찍지 않는다.
 - **민감정보를 로그에 남기지 않는다**: API 키, DB URI(자격증명 포함 가능), 요청/응답 바디 전체를
   그대로 로그에 찍지 않는다.
+
+- **배치의 저장 실패는 세 단계로 다룬다.** 먼저 드라이버: 서버 선택은
+  `MONGODB_BATCH_SERVER_SELECTION_TIMEOUT_MS`(기본 30초)만큼 기다리고, `retryWrites`가 서버를 고른 뒤의
+  네트워크 오류를 한 번 다시 보낸다. 그다음 앱: `src/infra/retry.py`의 `StorageRetry`가 연결 계열 오류만
+  총 3회, 지수 백오프로 다시 시도하고 횟수를 결과(`storage_retries`)에 남긴다. 수집은 다시 돌리지 않는다.
+  마지막으로 실패 처리: 그 소스를 `FAILED`로 끝내고 다음 소스는 계속 돈다.
 
 ## 3. 요약 표
 

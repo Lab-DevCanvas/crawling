@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.39 · 최종 갱신: 2026-11-02
+> 버전: 1.40 · 최종 갱신: 2026-11-02
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -17,6 +17,8 @@
 │   ├── collectors/                # 데이터 수집 계층 — 사이트별 크롤러/OpenAPI 클라이언트
 │   │   ├── base.py                #   BaseCollector(ABC) — 모든 collector가 상속
 │   │   ├── http.py                #   공통 브라우저 헤더 + 요청 정책(타임아웃/재시도/간격)의 단일 출처
+│   │   ├── outcome.py             #   회차 결과 모델 + 항목별 상세 추적(DetailTracker) — 원자 저장의 단일 지점
+│   │   ├── linkareer_detail.py    #   링커리어 상세 페이지 구조를 아는 단일 지점(공모전·대외활동 공용)
 │   │   ├── constants.py           #   고정 상수(KST, OpenAPI 페이지 크기·페이지 상한)
 │   │   ├── period.py              #   기간 판정 공통 유틸(judge_period 등)
 │   │   ├── registry.py            #   SOURCE_REGISTRY — 소스 하나를 등록하는 유일한 지점(native_id 필드·정규화 함수·raw DTO)
@@ -147,6 +149,7 @@
 │   │       ├── raw_repository.py                # RawRepositoryPort
 │   │       ├── raw_document_reader.py           # RawDocumentReaderPort — 정제 배치가 소스별 raw 문서를 읽는 계약
 │   │       ├── crawl_job_repository.py          # CrawlJobRepositoryPort
+│   │       ├── collection_failure_repository.py # CollectionFailureRepositoryPort
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -180,6 +183,8 @@
 │   │   │   ├── search_index_repository.py # pgvector 세대·청크 저장소
 │   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
 │   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
+│   │   │   ├── collection_failure_repository.py # collection_failures — 저장되지 못한 항목의 기록(TTL 30일)
+│   │   │   ├── source_quota_repository.py # source_quota_markers — 호출 한도를 다 쓴 날의 표시
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
 │   │   │   └── metrics_repository.py      # MetricsRepository — /metrics/summary 집계
@@ -191,8 +196,10 @@
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)
+│   │   ├── retry.py                 # StorageRetry — 배치 저장의 연결 오류 재시도(횟수 제한)
 │   │   └── raw_document_reader.py   # MongoRawDocumentReader — RawDocumentReaderPort의 MongoDB 구현
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
+│       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   └── settings.py         #     Settings 필드 정의 + get_settings()
@@ -231,6 +238,7 @@
 │   ├── check_infisical_parity.py   # 저장소가 요구하는 비밀값 키가 Infisical에 다 있는지 검사 진입점
 │   ├── check_env_readiness.py      # 지금 환경에서 어느 기능이 켜졌고 무엇이 왜 꺼졌는지 보여주는 진입점
 │   ├── check_workflow_secrets.py   # 워크플로가 저장소 비밀값을 직접 꺼내 쓰는지 검사 진입점
+│   ├── backfill_bokjiro_summary.py # 복지로 공통 문서의 빈 summary를 원본 요약으로 한 번 채운다
 │   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성

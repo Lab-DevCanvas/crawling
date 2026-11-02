@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.12 · 최종 갱신: 2026-10-07
+> 버전: 2.13 · 최종 갱신: 2026-11-02
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -66,6 +66,9 @@ python -m src.collectors.<category>.<site>     # 예: python -m src.collectors.c
 | `collector_request_retry_count` | `COLLECTOR_REQUEST_RETRY_COUNT` | `1` | 요청 1건 단위 재시도(복지로 상세, 온통청년 페이지) |
 | `collector_request_retry_delay_seconds` | `COLLECTOR_REQUEST_RETRY_DELAY_SECONDS` | `2.0` | 위 재시도 사이 대기 |
 | `collector_request_interval_seconds` | `COLLECTOR_REQUEST_INTERVAL_SECONDS` | `0.2` | 연속 요청 사이 대기(레이트리밋 회피) |
+| `collector_detail_max_attempts` | `COLLECTOR_DETAIL_MAX_ATTEMPTS` | `3` | `http.get_detail()` — 일시 오류 시 총 시도 횟수 |
+| `collector_detail_backoff_seconds` | `COLLECTOR_DETAIL_BACKOFF_SECONDS` | `2.0` | 위 재시도의 첫 대기(지수 백오프) |
+| `collector_retry_after_max_seconds` | `COLLECTOR_RETRY_AFTER_MAX_SECONDS` | `120.0` | 이보다 긴 `Retry-After`는 한도 소진으로 본다 |
 | `collector_source_overrides` | `COLLECTOR_SOURCE_OVERRIDES`(JSON) | 아래 | 위 요청 단위 값의 **소스별 예외** |
 
 소스마다 실제로 필요한 값이 다른 부분만 `collector_source_overrides`에 적는다 — 서로 다른 값을
@@ -170,8 +173,8 @@ VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행�
    동시 실행은 없다 — 상대 사이트에 동시 부하를 주지 않고, e2-micro 1GB RAM 안에서 돌기
    위해서다. 프로세스를 소스마다 끊는 이유는 [`cron/README.md`](../cron/README.md)
    "왜 소스마다 별도 컨테이너인가"가 소유한다.
-3. 각 컨테이너 안에서 `scripts/run_collectors.py`가 `.env`를 로드하고 `get_db()` →
-   `ensure_indexes()`로 인덱스를 보장한 뒤 `MongoCrawlStorage(db)`를 만들어 `run_source()`에
+3. 각 컨테이너 안에서 `scripts/run_collectors.py`가 `.env`를 로드하고 `get_batch_db()` →
+   `ensure_indexes()`로 인덱스를 보장한 뒤 `MongoCrawlStorage(db, retry)`를 만들어 `run_source()`에
    넘긴다. 활성화 확인 → `collector.run(mode="today")`(=`fetch_today()` + 재시도) →
    `store_collector_result()`로 raw·common 적재 순이다.
 4. 소스마다 적재 건수(또는 실패 사유)를 콘솔에 출력하고, 마지막에 루프가 실패한 소스를 모아
@@ -181,13 +184,17 @@ VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행�
 순차 실행한다(`run_all()`). 개발 중 한 번에 돌려보는 용도로 남아 있는 형태이고, 배포 서버의
 정기 수집 경로는 위의 소스별 컨테이너다.
 
-**실패하면 어떻게 되는가**는 세 층으로 나뉜다.
+**실패하면 어떻게 되는가**는 층별로 나뉜다. 분류 기준과 근거는
+[`error-handling-and-logging.md`](./error-handling-and-logging.md) §1이 소유한다.
 
 | 실패 층위 | 담당 | 동작 |
 |---|---|---|
-| HTTP 요청 1건 | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
+| 항목 상세 1건 | `src/collectors/http.py`의 `get_detail()` | 일시 오류는 총 3회 지수 백오프, 404/410은 영구 실패, 그 밖의 4xx는 설정 오류, `Retry-After` 없는 429는 한도 소진으로 분류한다 |
+| 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다 |
+| HTTP 요청 1건(목록) | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
 | 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
 | 소스 하나 | `cron/collect_all.sh`의 루프(전체 실행 시에는 `run_all()`) | 그 소스의 컨테이너가 0이 아닌 코드로 끝나면 실패로 기록하고 **다음 소스로 넘어간다** — 한 소스 실패가 나머지 수집을 막지 않는다 |
+| 저장 | `src/infra/retry.py`의 `StorageRetry` | 연결 계열 오류만 총 3회 다시 시도한다. 수집은 다시 돌리지 않는다. 그래도 안 되면 그 소스를 `FAILED`로 끝낸다 |
 | VM 전체 | 메모리 상한(`--memory`) | 수집이 상한을 넘으면 커널이 그 컨테이너만 종료한다(종료 코드 137). API 컨테이너와 호스트는 영향을 받지 않는다 — [`cron/README.md`](../cron/README.md) "사고 이력" |
 
 `scripts/run_collectors.py`는 실패한 소스가 있으면 종료 코드 1로 끝나고(등록되지 않은 소스 이름을
@@ -212,7 +219,7 @@ cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 �
 
 | source | 수집 방식 | 페이징 | 상세 조회 | 고유 ID 필드 | raw DTO | 수집 시점 category |
 |---|---|---|---|---|---|---|
-| `bokjiro` | 정부 OpenAPI(XML) — 목록 `NationalWelfarelistV001`, 상세 `NationalWelfaredetailedV001` | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totalCount까지 순회 | 있음(항목마다 상세 API 1건) | `service_id` | `BokjiroRaw` | `youth-policy` |
+| `bokjiro` | 정부 OpenAPI(XML) — 목록 `NationalWelfarelistV001`, 상세 `NationalWelfaredetailedV001` | 있음: `fetch_today`·`fetch_all` 모두 totalCount까지 순회 | 있음(항목마다 상세 API 1건, 키당 하루 100건 — 받은 지 오래된 순으로 받고 남은 한도가 0이면 멈춘다) | `service_id` | `BokjiroRaw` | `youth-policy` |
 | `youthcenter` | 정부 OpenAPI(JSON) — `getPlcy` 목록 | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totCount까지 순회 | 없음(목록 응답 자체가 상세 수준) | `policy_id` | `YouthcenterRaw` | `youth-policy` |
 | `linkareer` | HTML 크롤 — `/list/contest`의 `__NEXT_DATA__`(Apollo 캐시) | 없음(목록 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerContestRaw` | `contest` |
 | `allcon` | AJAX 엔드포인트 POST(`ajax.contest_list.php`) + 상세 HTML | 없음(1페이지만 — 응답의 totalPage가 광고 조인 때문에 검증되지 않음) | 조건부(목록 상태 텍스트로 "마감"이면 상세를 건너뛰고 제외) | `contest_id` | `AllconRaw` | `contest` |
@@ -286,6 +293,10 @@ raw에 보존한다. 외부 URL로 파일을 받는 경로는 저장 정책과 �
    ```
 
 3. 필요하면 `src/collectors/period.py`의 `judge_period()`로 기간 판정 필드 5종을 채운다.
+   **클래스에 `fetches_detail`을 선언한다.** 항목마다 상세를 받으면 `True`로 두고, 상세 요청은
+   `collector_http.get_detail()`로 보내며, `self.details.enrich(...)`로 합친다. 파서는 구조가 다르면 예외를
+   던진다(빈 값 반환 금지). 선언을 빠뜨리거나 `tests/unit/test_detail_atomicity.py`의 표에 넣지 않으면 그
+   테스트가 실패한다.
 4. `src/core/services/collection/schema_mapping.py`에 `_<site>(item)` 매핑 함수를 추가하고 `SOURCE_NORMALIZERS`에
    등록한다.
 5. `src/core/types/persistence/raw/<source>.py`에 raw 필드를 명시한 dataclass를 추가하고
