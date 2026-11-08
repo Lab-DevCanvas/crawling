@@ -276,6 +276,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 파이프라인 평가의 설계 — 무엇을 재고, 어떻게 판정하고(관문), 정답집을 어떻게 두는가 | [evaluation-design.md](docs/evaluation-design.md) |
 | 판정을 모으는 화면·서버, 외부 평가 도구를 끼우는 자리 | [evaluation-platform.md](docs/evaluation-platform.md) |
 | 지표 선언 표(임계·최소 표본) — 선언 파일에서 생성되므로 손으로 고치지 않는다 | [evaluation-reference.md](docs/evaluation-reference.md) |
+| 사용자·제품 행동 분석을 **나중에 붙일 때** 무엇이 이미 정해져 있는가 | [product-analytics.md](docs/product-analytics.md) |
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
