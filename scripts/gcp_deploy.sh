@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# scripts/gcp_deploy.sh — GCP Compute Engine e2-micro VM에 API 서버를 배포하는 스크립트.
+# scripts/gcp_deploy.sh — GCP Compute Engine VM에 API 서버를 배포하는 스크립트.
 #
 # 역할/범위: docs/deployment-gcp.md의 "제가(에이전트) 할 일" 단계를 gcloud CLI로 자동화한다.
-# 이 스크립트가 하는 일: Compute Engine API 활성화 → 방화벽 규칙 생성 → e2-micro VM 생성(Docker
+# 이 스크립트가 하는 일: Compute Engine API 활성화 → 방화벽 규칙 생성 → VM 생성(Docker
 # 자동 설치하는 startup-script 포함) → 저장소 파일을 VM으로 전송(.env는 전송하지 않음, 별도로 VM에서
 # 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → crontab 등록.
 #
@@ -30,14 +30,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/gcp_vm_ready.sh"
 
 PROJECT_ID="${1:?사용법: ./scripts/gcp_deploy.sh <PROJECT_ID> (MONGODB_URI 환경변수 필수)}"
-ZONE="${ZONE:-us-central1-a}"          # Always Free e2-micro 대상 리전(us-west1/us-central1/us-east1 중 하나)
+ZONE="${ZONE:-us-central1-a}"          # us-west1/us-central1/us-east1 중 하나
+
+# 머신 타입. **e2-micro(1GB)로는 모자라다.** 호스트 약 250MB + API 300MB + 수집 400MB로 이미
+# 꽉 차는데, 같은 기계에 작업대 컨테이너가 하나 더 올라간다(docs/evaluation-workbench-plan.md).
+# e2-small(2GB)에서 그 합이 약 800MB를 남긴다. e2-micro와 달리 과금되며, 그 대가를 알고 올렸다.
+MACHINE_TYPE="${API_MACHINE_TYPE:-e2-small}"
 VM_NAME="${VM_NAME:-taco-crawling-vm}"
 FIREWALL_RULE_NAME="taco-allow-api-8000"
 CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
 TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 
-# API 컨테이너 메모리 상한. VM(e2-micro)의 총 RAM은 1GB이고 호스트(Debian + dockerd)가 약 250MB를
+# API 컨테이너 메모리 상한. VM(e2-small)의 총 RAM은 2GB이고 호스트(Debian + dockerd)가 약 250MB를
 # 쓴다. 남는 약 750MB를 API(상시)와 수집(하루 2회, cron/collect_all.sh에서 400MB 상한)이 나눠
 # 쓰도록 API에 300MB를 준다. 상한을 거는 목적은 "컨테이너를 죽이는 것"이 아니라 **호스트가 죽지
 # 않게** 하는 것이다 — 상한이 없으면 컨테이너 하나가 VM 전체 메모리를 먹고 dockerd까지 멈춰
@@ -61,11 +66,11 @@ else
   echo "  이미 존재 — 건너뜀"
 fi
 
-echo "[4/6] e2-micro VM 생성 (없으면 생성, Docker는 startup-script로 자동 설치)"
+echo "[4/6] VM 생성 (없으면 생성, Docker는 startup-script로 자동 설치)"
 if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1; then
   gcloud compute instances create "$VM_NAME" \
     --zone="$ZONE" \
-    --machine-type=e2-micro \
+    --machine-type="$MACHINE_TYPE" \
     --image-family=debian-12 --image-project=debian-cloud \
     --tags=taco-api \
     --metadata-from-file=startup-script="$SCRIPT_DIR/../deploy/vm-startup/install-docker.sh"
@@ -149,7 +154,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   # 배포가 성공한 **뒤에만** 묵은 세대를 치운다. 먼저 치우면 되돌릴 이미지를 지우고 나서
   # 실패할 수 있다.
   #
-  # 이것이 없으면 커밋마다 이미지 하나가 쌓인다 — 실제로 e2-micro의 9.7G가 가득 차서 **배포가
+  # 이것이 없으면 커밋마다 이미지 하나가 쌓인다 — 실제로 이 기계의 9.7G가 가득 차서 **배포가
   # 전송 단계에서 죽었고** 그 상태로 며칠이 지났다. 그동안 서버는 멀쩡해 보였고(옛 이미지가
   # 계속 돌았다) CI도 초록이었다. 증상이 디스크였을 뿐, 원인은 배포가 자기 쓰레기를 치우지
   # 않는 것이다.

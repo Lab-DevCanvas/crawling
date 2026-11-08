@@ -80,13 +80,29 @@ RAG 워커가 읽어 검색 DB에 반영한다. 워커의 조회 주기·사용�
 평상시 메모리 여유는 최대 부하 수용 능력의 증거가 아니다. 통합 자체로 이미지·로그 증가가
 해결되지는 않으므로 아래 보존 정책은 통합 후에도 필요하다. 실제 이전은 수행하지 않았다.
 
-## 왜 이 조합인가 (GCP Compute Engine e2-micro)
+## 왜 이 조합인가 (GCP Compute Engine e2-small)
 
-- **컴퓨트 = GCP Compute Engine e2-micro (Always Free 티어).** us-west1/us-central1/us-east1
-  리전 중 하나에서 e2-micro 인스턴스 1대는 매달 항상 무료다(과금 없음, 카드는 본인 확인용으로만
-  등록). RAM 1GB는 이 워크로드에 넉넉하지 않다 — 상한 없이 돌리다 수집이 VM 전체 메모리를 먹고
-  호스트가 멈춘 사고가 실제로 있었다([`../cron/README.md`](../cron/README.md) "사고 이력"). 그래서
-  API 컨테이너와 수집 컨테이너 양쪽에 메모리 상한을 걸고, 수집은 소스마다 컨테이너를 끊어 돌린다.
+- **컴퓨트 = GCP Compute Engine e2-small.** 처음에는 Always Free인 e2-micro(1GB)였고,
+  2026-11-08에 올렸다. 올린 이유는 산수다 — 호스트(Debian + dockerd) 약 250MB + API 300MB +
+  수집 400MB가 이미 1GB를 채우는데, 같은 기계에 평가 작업대 컨테이너가 하나 더 올라간다
+  ([작업대 계획](./evaluation-workbench-plan.md)). e2-small(2GB)에서 그 합이 약 800MB를 남긴다.
+  **이제 과금된다** — 무료 티어를 벗어나는 것이 그 대가다.
+  메모리 상한은 그대로 둔다. 상한 없이 돌리다 수집이 VM 전체 메모리를 먹고 호스트가 멈춘 사고가
+  실제로 있었다([`../cron/README.md`](../cron/README.md) "사고 이력"). 그래서 API 컨테이너와 수집
+  컨테이너 양쪽에 상한을 걸고, 수집은 소스마다 컨테이너를 끊어 돌린다.
+
+  **머신 타입을 바꾸는 절차**(정지가 따른다. 수집 회차가 UTC 03:00·09:00이므로 그 시각을 피하고,
+  도는 회차가 없는 것을 먼저 확인한다):
+
+  ```bash
+  gcloud compute instances stop             taco-crawling-vm --zone=us-central1-a
+  gcloud compute instances set-machine-type taco-crawling-vm --zone=us-central1-a --machine-type=e2-small
+  gcloud compute instances start            taco-crawling-vm --zone=us-central1-a
+  ```
+
+  외부 주소는 고정 IP(`taco-crawling-static-ip`)라 정지해도 유지된다 — 이름과 인증서가 깨지지
+  않는다. 올린 뒤 `free -m`(총 2GB), `docker ps`(컨테이너 복귀), `/health` 200,
+  `systemctl is-active nginx api-cert-renew.timer`, `df -h /`를 확인한다.
 - **스케줄링 = 오케스트레이터.** 수집을 깨우는 것은 전용 기계의 Airflow이고, 수집 컨테이너는 이 기계에서
   돈다([Airflow 운영](./airflow-operations.md)). OS cron은 되돌릴 때만 쓴다(`cron/README.md`).
 - **MongoDB는 Atlas 무료 클러스터(M0)를 쓴다** — 컴퓨트를 어디에 두는지와 무관한 결정
@@ -139,7 +155,7 @@ API URL을 콘솔에 출력한다.
 
 | 항목 | 값 |
 |---|---|
-| VM 이름 / zone / 머신 타입 | `taco-crawling-vm` / `us-central1-a` / `e2-micro` (`scripts/gcp_deploy.sh`) |
+| VM 이름 / zone / 머신 타입 | `taco-crawling-vm` / `us-central1-a` / `e2-small` (`scripts/gcp_deploy.sh`) |
 | OS / 타임존 | Debian 12 기본 이미지 / **UTC**(Asia/Seoul 아님 — 크론 시각 계산은 [`../cron/README.md`](../cron/README.md)) |
 | 컨테이너 이름 | `taco-api` |
 | API 베이스 URL | `https://integrated-info.kro.kr` |

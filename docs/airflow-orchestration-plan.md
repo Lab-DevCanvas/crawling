@@ -63,7 +63,7 @@ Airflow는 배치 실행기다. 실행을 그쪽으로 옮기면 큐 대기와 �
 
 | 항목 | 지금 | 설계 후 |
 |---|---|---|
-| 머신 타입 | `e2-micro`(1GB) — `scripts/gcp_deploy.sh`에 고정 | `e2-standard-2`(2 vCPU, 8GB) |
+| 머신 타입 | `e2-small`(2GB) — `scripts/gcp_deploy.sh`의 `MACHINE_TYPE` | `e2-standard-2`(2 vCPU, 8GB) |
 | 비용 | Always Free | **과금 대상** — 무료 티어에서 빠진다 |
 
 머신 타입을 바꾸려면 인스턴스를 멈추고 바꾼 뒤 다시 켜야 하므로 **그 사이 API가 내려간다.**
