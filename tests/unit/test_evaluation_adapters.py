@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from src.core.services.evaluation.adapters import AnswerSample, ExternalJudge, build_samples
 from src.core.services.evaluation.rag import QuestionOutcome
-from src.shared.config.golden_set import GoldenQuestion
+from src.core.types.golden import GoldenQuestion
 
 
 def _gold(**fields: object) -> GoldenQuestion:

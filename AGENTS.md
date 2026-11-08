@@ -51,7 +51,6 @@ python scripts/check_router_schema_separation.py             # 라우터 레이�
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
-python scripts/check_golden_set.py                          # 정답집 자리(후보가 판정이 되지 않는지)
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
@@ -118,7 +117,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
-| 사람의 판정은 `pipelines/golden/`에만 산다. 기계가 낸 후보는 전부 미판정이고, 지표 선언이 후보 폴더를 가리킬 수 없다(가리키면 평가가 자기 출력을 자기 정답으로 채점한다) | `check_golden_set.py`(규칙의 단일 출처는 `scripts/checks/golden_set.py`) | [evaluation-design](docs/evaluation-design.md) |
+| 기계가 낸 후보는 그 자체로 정답이 되지 않는다 — 평가가 읽는 정답집은 **사람의 판정만** 입력으로 받는다(후보가 정답이 되면 평가가 자기 출력을 자기 정답으로 채점한다) | `tests/unit/test_golden_set_repository.py`의 `test_candidates_are_not_an_input` | [evaluation-design](docs/evaluation-design.md) |
 | 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지). `.env`는 **실행할 때만** 올린다 — `load_dotenv()`를 모듈 바닥에 두면 불러오기만 해도 프로세스 환경이 바뀌므로, `scripts/env_file.py`의 `load_env_file()`을 `main()` 안에서 부른다. **환경이 갈린 곳에서는 그 환경의 "한 곳"이 진입점이다** — 오케스트레이터는 `dags/_config.py`, 회차 연기 이미지는 그 두 진입점(그 환경에는 `Settings`를 불러올 의존성이 없다) | `check_env_access.py`(범위와 제외 사유의 단일 출처는 `scripts/checks/env_access.py`) | [secrets-and-config](docs/secrets-and-config.md) |

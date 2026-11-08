@@ -3,7 +3,8 @@
 실행:
     python scripts/evaluate_variants.py --variants baseline keyword-only [--output <경로>]
 
-로직: `scripts/orchestration/evaluation.py`. 질문 집합은 `pipelines/evaluation_questions.toml`.
+로직: `scripts/orchestration/evaluation.py`. **질문은 데이터베이스에서** 온다 — 품질로 올라간
+질문만 쓴다(초안은 아직 아무도 보지 않은 것이다).
 조합 조립은 `src/api/deps.py`의 `build_ai_search_service()`를 쓴다 — 요청 경로와 **같은 자리**다.
 평가가 따로 조립하면 "평가에서 이긴 조합"과 "운영에서 도는 조합"이 다른 코드로 만들어진다.
 
@@ -26,12 +27,10 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.orchestration.evaluation import (  # noqa: E402
-    DEFAULT_QUESTIONS_PATH,
     EvaluationError,
     Question,
     compare,
     comparison_problem,
-    load_questions,
 )
 from src.api.deps import build_ai_search_service  # noqa: E402
 from src.core.types.ai_search import SearchCommand  # noqa: E402
@@ -57,20 +56,36 @@ def _answer(service, question: Question) -> dict[str, object]:
     }
 
 
+def _questions(db) -> list[Question]:
+    """정답집의 질문을 변형 비교가 쓰는 모양으로 바꾼다.
+
+    판정(표)은 가져오지 않는다 — 변형 비교는 **나란히 놓는** 것이고 점수를 매기지 않는다. 점수는
+    `scripts/evaluate_pipelines.py`가 같은 정답집으로 따로 계산한다.
+    """
+    from src.infra.repositories.golden_set_repository import GoldenSetRepository
+
+    return [
+        Question(id=question.id, text=question.text)
+        for question in GoldenSetRepository(db).rag_questions()
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variants", nargs="+", required=True)
-    parser.add_argument("--questions", default=str(CRAWLING_ROOT / DEFAULT_QUESTIONS_PATH))
     parser.add_argument("--output", default="")
     args = parser.parse_args(argv)
 
-    try:
-        questions = load_questions(Path(args.questions))
-    except EvaluationError as exc:
-        print(f"[evaluate_variants] {exc}", file=sys.stderr)
-        return 2
-
     db = get_batch_db()
+    questions = _questions(db)
+    if not questions:
+        # 빈 집합을 거절한다 — 질문이 없으면 비교가 "차이 없음"을 말하고, 그것은 두 변형이
+        # 같다는 뜻으로 읽힌다. 아무것도 묻지 않은 것과 물었더니 같은 것은 다른 사실이다.
+        print(
+            "[evaluate_variants] 품질로 올라간 질문이 없다 — 작업대에서 질문을 올린 뒤에 돌릴 것",
+            file=sys.stderr,
+        )
+        return 2
     services = {}
     try:
         for name in args.variants:

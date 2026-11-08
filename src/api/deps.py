@@ -40,7 +40,6 @@ from src.shared.generated.raw_source_enum import RawSource
 
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
-    from src.api.services.judgement_desk_service import JudgementDeskService
     from src.api.services.metrics_service import MetricsService
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
@@ -570,19 +569,4 @@ def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
         judgements=JudgementRepository(db),
         sweep=RawSweepRepository(db),
         scale=active_scale(),
-    )
-
-
-def get_judgement_desk_service(db: Database = Depends(get_db)) -> "JudgementDeskService":
-    from src.api.services.judgement_desk_service import JudgementDeskService
-    from src.infra.repositories.judgement_repository import JudgementRepository
-    from src.shared.config.golden_candidates import load_candidates
-    from src.shared.config.golden_set import load_rag_golden_set
-    from src.shared.config.judgement_scales import active_scale
-
-    return JudgementDeskService(
-        JudgementRepository(db),
-        scale=active_scale(),
-        golden=load_rag_golden_set,
-        candidates=load_candidates,
     )

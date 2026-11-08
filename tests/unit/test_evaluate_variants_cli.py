@@ -15,14 +15,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
 from scripts import evaluate_variants
+from scripts.orchestration.evaluation import Question
 
-CRAWLING_ROOT = Path(__file__).resolve().parents[2]
-COMMITTED_QUESTIONS = CRAWLING_ROOT / "pipelines" / "evaluation_questions.toml"
+QUESTIONS = [Question(id="q-one", text="하나"), Question(id="q-two", text="둘")]
 
 
 class _Card:
@@ -48,8 +47,13 @@ class _Service:
 
 @pytest.fixture(autouse=True)
 def _no_provider(monkeypatch):
-    """조립과 저장소를 가짜로 — 공급자도 저장소도 부르지 않는다."""
+    """조립과 저장소를 가짜로 — 공급자도 저장소도 부르지 않는다.
+
+    질문도 가짜로 둔다: 이제 **데이터베이스**의 정답집에서 오므로, 대역이 없으면 이 시험들이
+    운영 클러스터에 붙는다.
+    """
     monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: object())
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db: list(QUESTIONS))
     monkeypatch.setattr(
         evaluate_variants, "build_ai_search_service", lambda db, name: _Service(name)
     )
@@ -58,9 +62,7 @@ def _no_provider(monkeypatch):
 def test_a_comparison_is_written_where_asked(tmp_path, capsys):
     output = tmp_path / "comparison.json"
 
-    code = evaluate_variants.main(
-        ["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS), "--output", str(output)]
-    )
+    code = evaluate_variants.main(["--variants", "a", "b", "--output", str(output)])
 
     assert code == 0
     written = json.loads(output.read_text(encoding="utf-8"))
@@ -70,24 +72,27 @@ def test_a_comparison_is_written_where_asked(tmp_path, capsys):
 
 
 def test_without_an_output_path_the_comparison_goes_to_stdout(capsys):
-    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+    code = evaluate_variants.main(["--variants", "a", "b"])
 
     assert code == 0
     assert json.loads(capsys.readouterr().out)["variants"] == ["a", "b"]
 
 
-def test_an_unreadable_question_set_is_refused(tmp_path, capsys):
-    """질문을 못 읽은 것을 0으로 넘기면 **비교하지 않았는데 비교했다고 읽힌다.**"""
-    code = evaluate_variants.main(
-        ["--variants", "a", "b", "--questions", str(tmp_path / "없는파일.toml")]
-    )
+def test_an_empty_golden_set_is_refused(monkeypatch, capsys):
+    """질문이 없는 것을 0으로 넘기면 **비교하지 않았는데 비교했다고 읽힌다.**
+
+    빈 비교표는 "두 조합에 차이가 없다"로 읽히는데, 그것은 아무것도 묻지 않았다는 사실과 다르다.
+    """
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db: [])
+
+    code = evaluate_variants.main(["--variants", "a", "b"])
 
     assert code == 2
-    assert "질문 집합 파일이 없다" in capsys.readouterr().err
+    assert "품질로 올라간 질문이 없다" in capsys.readouterr().err
 
 
 def test_one_variant_is_refused(capsys):
-    code = evaluate_variants.main(["--variants", "하나뿐", "--questions", str(COMMITTED_QUESTIONS)])
+    code = evaluate_variants.main(["--variants", "하나뿐"])
 
     assert code == 2
     assert "둘 미만" in capsys.readouterr().err
@@ -101,7 +106,7 @@ def test_a_variant_that_cannot_be_assembled_is_refused(monkeypatch, capsys):
 
     monkeypatch.setattr(evaluate_variants, "build_ai_search_service", failing)
 
-    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+    code = evaluate_variants.main(["--variants", "a", "b"])
 
     assert code == 2
     assert "조합을 조립할 수 없다" in capsys.readouterr().err
@@ -117,7 +122,7 @@ def test_identical_answers_are_warned_but_not_failed(monkeypatch, capsys):
         evaluate_variants, "build_ai_search_service", lambda db, name: _Service("같음")
     )
 
-    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+    code = evaluate_variants.main(["--variants", "a", "b"])
 
     assert code == 0
     assert "모든 질문" in capsys.readouterr().err
@@ -136,7 +141,7 @@ def test_a_failing_search_is_recorded_not_raised(monkeypatch, capsys):
         lambda db, name: _Broken() if name == "b" else _Service(name),
     )
 
-    code = evaluate_variants.main(["--variants", "a", "b", "--questions", str(COMMITTED_QUESTIONS)])
+    code = evaluate_variants.main(["--variants", "a", "b"])
     written = json.loads(capsys.readouterr().out)
 
     assert code == 0

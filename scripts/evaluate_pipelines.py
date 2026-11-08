@@ -62,10 +62,7 @@ from src.core.services.evaluation import (  # noqa: E402
 )
 from src.core.types.evaluation import MetricSpec, MetricValue  # noqa: E402
 from src.shared.config.evaluation_metrics import load_declaration  # noqa: E402
-from src.shared.config.golden_set import (  # noqa: E402
-    load_rag_golden_set,
-    load_refinement_golden_set,
-)
+from src.shared.config.refinement_golden_set import load_refinement_golden_set  # noqa: E402
 
 #: 증거가 이보다 오래되면 그 회차를 실패시킨다. `gather_evaluation_evidence.py`의 증거 창과
 #: 같은 값이다 — 창이 30시간인 증거를 30시간 안에 쓰면, 판정이 보는 사실은 늘 "지금"에 닿는다.
@@ -120,8 +117,24 @@ def _refinement_evidence(raw: Mapping[str, Any]) -> list[refinement.FieldJudgeme
     return judgements
 
 
+def _rag_golden_set():
+    """RAG 정답집 — **데이터베이스**에서 읽는다.
+
+    파일이 아니라 저장소를 읽는 이유: 질문과 판정을 팀이 원격에서 함께 만들고, 파일은 그
+    목적과 양립하지 않는다(docs/evaluation-workbench-plan.md 3절). 그래서 이 진입점은 RAG를
+    잴 때 저장소가 필요하다 — 수집·색인·정제는 그대로 증거 파일만으로 돈다.
+
+    여기서 import하는 이유: 모듈을 읽는 시점에 저장 기술을 끌고 오면 저장소 없이 도는
+    파이프라인까지 그 의존에 묶인다.
+    """
+    from src.infra.db import get_batch_db
+    from src.infra.repositories.golden_set_repository import GoldenSetRepository
+
+    return GoldenSetRepository(get_batch_db()).rag_questions()
+
+
 def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
-    labels = {question.id: question for question in load_rag_golden_set()}
+    labels = {question.id: question for question in _rag_golden_set()}
     outcomes = []
     for entry in raw["questions"]:
         gold = labels.get(entry["question_id"])

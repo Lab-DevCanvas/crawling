@@ -209,8 +209,8 @@ AI가 없으므로 정답집이 성립하지 않는다. 데이터 품질의 확�
 |---|---|---|
 | 지표 계산과 판정 | `src/core/services/evaluation/` | 순수 로직. API와 배치가 함께 쓴다 |
 | 지표 선언 | `pipelines/` 아래 evaluation_metrics.toml | 사람이 손으로 고치는 선언. 커밋되므로 무엇이 도는가가 이력에 남는다 |
-| 정답집 | `pipelines/golden/` | 같은 이유. 행마다 "왜 이 판정인가"를 주석으로 둘 수 있어야 한다 |
-| 기계가 낸 후보 | `pipelines/golden/_candidates/` | 사람이 옮기기 전까지는 정답이 아니다. 지표가 이 폴더를 참조하면 검사기가 막는다 |
+| 정답집(검색 답변) | `evaluation_questions`·`evaluation_judgements` 컬렉션 | 팀이 원격에서 함께 만든다. "왜 이 판정인가"는 판정의 사유 칸에 **필수로** 적힌다 — 파일 주석이 하던 일을 칸이 한다 |
+| 기계가 낸 후보 | `evaluation_candidates` 컬렉션 | 사람이 판정하기 전까지는 정답이 아니다. 평가가 읽는 정답집은 **판정만** 입력으로 받으므로 후보가 정답으로 둔갑할 자리가 없다 |
 | 기준선 | `evaluation/baseline/` | 7절 |
 | 회차 결과 | `evaluation/runs/` | 커밋되는 산출물 |
 | 배치 진입점 | `scripts/` 아래 evaluate_pipelines.py | 구체 구현체를 만들어 순수 로직에 주입하는 자리 |

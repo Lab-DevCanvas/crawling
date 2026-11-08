@@ -42,6 +42,9 @@ def evaluate(monkeypatch):
     module = _load_module("evaluate_pipelines.py", "evaluate_pipelines_under_test")
     # 실제 .env를 프로세스 환경에 올리면 되돌릴 수 없고 뒤의 테스트로 샌다.
     monkeypatch.setattr(module, "load_env_file", lambda: None)
+    # RAG 정답집은 이제 **데이터베이스**에서 온다. 기본을 빈 집합으로 두어 이 시험들이 저장소에
+    # 붙지 않게 한다 — 정답집이 필요한 시험은 각자 대역을 덮어쓴다.
+    monkeypatch.setattr(module, "_rag_golden_set", lambda: ())
     return module
 
 
@@ -263,7 +266,7 @@ def test_a_stage_name_outside_the_declaration_is_refused(evaluate):
 
 def test_panel_only_questions_stay_out_of_the_gating_value(evaluate, monkeypatch):
     """`gating=false`를 넘기지 않으면 지표판 전용 질문이 전부 관문 값에 섞인다."""
-    from src.shared.config.golden_set import GoldenQuestion
+    from src.core.types.golden import GoldenQuestion
 
     def _question(question_id: str, *, gating: bool) -> GoldenQuestion:
         return GoldenQuestion(
@@ -278,7 +281,7 @@ def test_panel_only_questions_stay_out_of_the_gating_value(evaluate, monkeypatch
 
     monkeypatch.setattr(
         evaluate,
-        "load_rag_golden_set",
+        "_rag_golden_set",
         lambda: [
             _question("gate-q", gating=True),
             _question("panel-q", gating=False),

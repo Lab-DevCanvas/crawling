@@ -90,3 +90,17 @@ def test_the_promotion_queue_excludes_my_own_drafts():
     assert promotable_by(mine, viewer="lee") is True
     assert promotable_by(mine, viewer="KIM") is False
     assert promotable_by(_question(status="approved"), viewer="lee") is False
+
+
+def test_nobody_in_particular_has_nothing_to_promote():
+    """첫 화면은 이름을 적기 **전에** 열린다.
+
+    실제로 그렇게 깨졌다: 이름을 적지 않은 채 진행도를 열면 서버가 500을 돌려줬다 — 빈 이름을
+    사람으로 세려 했기 때문이다. 판정에서 빈 이름을 거절하는 것은 맞지만(서로 다른 사람의 판정이
+    하나로 합쳐진다), "누가 보는가"에서는 거절이 아니라 **거짓**이 맞다.
+    """
+    draft = _question(status="draft", author="kim")
+
+    assert promotable_by(draft, viewer="") is False
+    assert promotable_by(draft, viewer="   ") is False
+    assert promotable_by(draft, viewer="lee") is True

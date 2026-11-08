@@ -254,3 +254,18 @@ def test_the_source_view_reads_the_ledger(client):
 
     assert response.status_code == 200
     assert "sources" in response.json()
+
+
+def test_the_first_screen_opens_before_anyone_types_a_name(client):
+    """이름을 적기 전에 진행도가 열린다 — 팀원이 가장 먼저 보는 화면이다.
+
+    서버에서 실제로 500이 났다. 라우터를 지나는 시험으로 고정하는 이유: 규칙 단위 시험만으로는
+    질의 매개변수의 기본값이 빈 문자열이라는 사실을 보지 못한다.
+    """
+    _write_question(client)
+
+    response = client.get(f"{PREFIX}/api/overview")
+
+    assert response.status_code == 200
+    assert response.json()["promotion_queue"] == 0
+    assert client.get(f"{PREFIX}/api/questions").status_code == 200

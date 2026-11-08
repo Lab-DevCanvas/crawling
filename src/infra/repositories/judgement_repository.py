@@ -27,10 +27,14 @@ from pymongo.database import Database
 from src.core.services.evaluation.judgements import Judgement
 from src.shared.config.judgement_scales import active_scale
 
+#: 컬렉션 이름. 상수로 뽑아 두는 이유: 덤프와 이전 스크립트가 같은 이름을 **다시 적지 않게**
+#: 한다 — 두 곳에 적힌 이름은 한쪽만 바뀐다.
+JUDGEMENTS = "evaluation_judgements"
+
 
 class JudgementRepository:
     def __init__(self, db: Database):
-        self._collection = db["evaluation_judgements"]
+        self._collection = db[JUDGEMENTS]
         self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:

@@ -38,7 +38,6 @@ from src.api.routers import (
     auth,
     crawl_jobs,
     dashboard,
-    judgement_desk,
     meta,
     metrics,
     raw,
@@ -139,6 +138,6 @@ app.include_router(dashboard.router, dependencies=_OPERATOR_ONLY)
 app.include_router(metrics.router, dependencies=_OPERATOR_ONLY)
 app.include_router(meta.router)
 
-# 판정 화면은 **의도적으로 인증 없이** 연다(근거와 대가는 `src/api/routers/judgement_desk.py`의
-# 머리말과 `docs/evaluation-platform.md` 5절). 권한 분리가 필요해지면 바꿀 자리는 이 줄 하나다.
-app.include_router(judgement_desk.router)
+# 판정 화면은 이 앱에 없다. 질문을 쓰고 정답을 매기는 자리는 **평가 작업대**(별도 컨테이너,
+# `src/api/workbench.py`)로 옮겼다 — 운영 API에 인증 없는 입구를 두지 않으려는 것이 그 분리의
+# 목적이고, 그래서 이 파일에는 그 화면을 가리키는 줄이 남아 있지 않다.

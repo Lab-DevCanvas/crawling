@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from src.core.services.evaluation.rag import QuestionOutcome
-from src.shared.config.golden_set import GoldenQuestion
+from src.core.types.golden import GoldenQuestion
 
 
 @dataclass(frozen=True)

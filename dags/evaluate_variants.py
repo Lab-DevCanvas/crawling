@@ -2,7 +2,7 @@
 평가 DAG — 변형 둘을 같은 질문으로 돌려 나란히 놓는다. **사람이 눌렀을 때만 돈다.**
 
 **이 파일에는 배선만 둔다.** 실제로 하는 일은 `scripts/orchestration/evaluation.py`와 평가
-진입점에, 값은 `dags/_config.py`에, 질문은 `pipelines/evaluation_questions.toml`에 있다.
+진입점에, 값은 `dags/_config.py`에 있다. 질문은 **데이터베이스**의 정답집에서 온다.
 
 ## 이 DAG가 이 작업의 목적이다
 

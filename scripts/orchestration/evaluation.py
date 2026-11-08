@@ -22,14 +22,9 @@
 
 from __future__ import annotations
 
-import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final
-
-#: 질문 집합 파일의 기본 위치.
-DEFAULT_QUESTIONS_PATH: Final = Path("pipelines") / "evaluation_questions.toml"
 
 
 class EvaluationError(Exception):
@@ -42,41 +37,6 @@ class Question:
 
     id: str
     text: str
-
-
-def load_questions(path: Path) -> list[Question]:
-    """고정 질문 집합을 읽는다.
-
-    빈 집합을 **거절한다** — 질문이 없으면 비교가 "차이 없음"을 말하고, 그것은 두 변형이 같다는
-    뜻으로 읽힌다. 아무것도 묻지 않은 것과 물었더니 같은 것은 다른 사실이다.
-    """
-    try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise EvaluationError(f"질문 집합 파일이 없다: {path}") from exc
-    except tomllib.TOMLDecodeError as exc:
-        raise EvaluationError(f"질문 집합을 읽을 수 없다({path}): {exc}") from exc
-
-    rows = raw.get("questions")
-    if not isinstance(rows, list) or not rows:
-        raise EvaluationError(f"{path}에 질문이 하나도 없다")
-
-    questions: list[Question] = []
-    seen: set[str] = set()
-    for row in rows:
-        if not isinstance(row, dict):
-            raise EvaluationError(f"{path}의 질문이 표 형태가 아니다: {row!r}")
-        identifier, text = row.get("id"), row.get("text")
-        if not isinstance(identifier, str) or not identifier.strip():
-            raise EvaluationError(f"{path}의 질문에 `id`가 없다: {row!r}")
-        if not isinstance(text, str) or not text.strip():
-            raise EvaluationError(f"{path}의 질문 '{identifier}'에 `text`가 없다")
-        if identifier in seen:
-            # 같은 id가 둘이면 비교표에서 한 쪽이 다른 쪽을 덮는다.
-            raise EvaluationError(f"{path}에 같은 질문 id가 둘 있다: {identifier}")
-        seen.add(identifier)
-        questions.append(Question(id=identifier.strip(), text=text.strip()))
-    return questions
 
 
 #: 검색 한 번. 변형 이름과 질문을 받아 사람이 읽을 결과를 돌려준다.

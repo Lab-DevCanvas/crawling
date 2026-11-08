@@ -79,3 +79,37 @@ class Candidate:
     title: str | None = None
     source: str | None = None
     added_at: datetime | None = None
+
+
+#: 정답집 파일이 쓰던 표. 파일은 사라지지만 **뜻은 남는다** — 판정을 접은 결과가 세 갈래이기
+#: 때문이다: 적합·부적합·정해지지 않음(아직 안 봤거나, 봤는데 갈렸다).
+LABEL_RELEVANT: Final = "O"
+LABEL_IRRELEVANT: Final = "X"
+LABEL_UNJUDGED: Final = "unjudged"
+LABELS: Final = frozenset({LABEL_RELEVANT, LABEL_IRRELEVANT, LABEL_UNJUDGED})
+
+
+@dataclass(frozen=True)
+class GoldenQuestion:
+    """질문 하나와 그 질문에 대한 사람의 판정 — **평가가 읽는** 모양.
+
+    `Question`과 가르는 이유: 그쪽은 **만드는 쪽**의 값(상태·작성자·의도)이고 이쪽은 **재는
+    쪽**의 값(표)이다. 하나로 합치면 회차가 상태 전이를 알게 되고, 화면이 지표의 입력을 알게 된다.
+    """
+
+    id: str
+    text: str
+    #: 맞는 답이 없는 것이 정답인 질문. 빈 결과를 내놓는지 보는 자리다.
+    expects_empty: bool
+    #: 관문의 판정에 쓰는 질문인가. 거짓이면 **지표판에만** 오른다.
+    #:
+    #: 왜 가르는가: 집합 전부를 관문에 쓰면 관문을 통과시키는 모든 변경이 채택된다 — 정답을
+    #: 코드에 박는 것까지. 지표판 전용 질문을 조합 선택에 쓰지 않으면, 관문용에 맞춰 조정한
+    #: 변경이 둘의 간격으로 드러난다.
+    gating: bool
+    relevant: frozenset[str]
+    irrelevant: frozenset[str]
+    #: 정해지지 않은 항목 — 아직 안 본 것과 **봤는데 갈린 것**이 함께 들어온다. 지표에서 둘을
+    #: 같이 다루는 이유는 판정이 정해지지 않았다는 점이 같기 때문이고, 그 수를 따로 세는 일은
+    #: 화면이 한다(사람이 할 일이 다르다 — 더 보는 것과 질문을 고치는 것).
+    unjudged: frozenset[str]

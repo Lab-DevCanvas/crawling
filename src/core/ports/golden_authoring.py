@@ -19,7 +19,7 @@ X로 판정하면 된다 — 그쪽이 기록을 남기면서 같은 일을 한�
 from typing import Protocol
 
 from src.core.services.evaluation.candidate_terms import RawMatch
-from src.core.types.golden import Candidate, Question, QuestionStatus
+from src.core.types.golden import Candidate, GoldenQuestion, Question, QuestionStatus
 
 
 class QuestionRepositoryPort(Protocol):
@@ -58,3 +58,16 @@ class RawSweepPort(Protocol):
     def sweep(self, terms: list[str], *, limit_per_source: int) -> list[RawMatch]:
         """용어 하나라도 맞는 문서. **읽기만** 한다."""
         ...
+
+
+class GoldenSetPort(Protocol):
+    """평가가 **읽는** 정답집 — 품질로 올라간 질문과 접힌 판정.
+
+    왜 Port인가: 회차는 정답집이 어디에 사는지 몰라야 한다. 파일에서 데이터베이스로 옮기는
+    동안에도 지표 코드는 바뀌지 않았고, 그것이 이 경계를 둔 값이다.
+
+    **폐기된 질문과 초안은 돌려주지 않는다.** 초안은 아직 아무도 보지 않은 것이고, 폐기된 질문은
+    지표에서 빠진다(판정은 남는다 — 왜 버렸는지 되짚을 수 있어야 하므로).
+    """
+
+    def rag_questions(self) -> tuple[GoldenQuestion, ...]: ...

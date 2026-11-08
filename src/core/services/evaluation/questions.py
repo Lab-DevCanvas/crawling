@@ -73,7 +73,14 @@ def rewrite(question: Question, *, by: str, text: str, intent: str) -> Question:
 
 
 def promotable_by(question: Question, *, viewer: str) -> bool:
-    """그 사람이 이 질문을 올릴 수 있는가. 화면이 승급 대기 목록을 고르는 데 쓴다."""
+    """그 사람이 이 질문을 올릴 수 있는가. 화면이 승급 대기 목록을 고르는 데 쓴다.
+
+    **이름을 적지 않은 사람에게는 올릴 차례가 없다.** 판정에서는 빈 이름이 거절 대상이지만
+    (서로 다른 사람의 판정이 하나로 합쳐지므로), 여기서는 거절이 아니라 거짓이다 — 첫 화면은
+    이름을 적기 **전에** 열리고, 그때 예외를 던지면 팀원이 가장 먼저 보는 화면이 깨진다.
+    """
+    if not viewer.strip():
+        return False
     return question.status == "draft" and person(viewer) != person(question.author)
 
 

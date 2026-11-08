@@ -72,7 +72,6 @@
 │   │   │   ├── source_configs.py   #   /source-configs — 소스 등록·정책 승인·활성화 관리
 │   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
 │   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
-│   │   │   ├── judgement_desk.py   #   /judge — 정답집 판정 화면과 그 API. **인증 없음(의도)**, 공개 스펙·SDK에 싣지 않는다(docs/evaluation-platform.md 5절). 작업대로 옮기면 지운다(docs/evaluation-workbench-plan.md 2단계)
 │   │   │   ├── workbench.py        #   /workbench — 팀이 함께 데이터를 보고 질문·정답집을 만드는 화면. **인증 없음(의도)**, 운영 앱이 아니라 작업대 앱에 실린다
 │   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
 │   │   ├── streams/                #   SSE 이벤트 전송·heartbeat·연결 종료 시 작업 취소
@@ -93,7 +92,6 @@
 │   │   │   ├── source_config_service.py
 │   │   │   ├── dashboard_service.py
 │   │   │   ├── metrics_service.py
-│   │   │   └── judgement_desk_service.py #   판정 화면의 진행 개수·항목 상태·판정 추가(지표는 계산하지 않는다)
 │   │   └── schemas/                #   pydantic 요청/응답 모델
 │   │       ├── auth.py              #   로그인·갱신 요청/토큰 응답 + 경로에 쓰는 제공자 이름
 │   │       ├── account.py           #   계정·프로필 조회/저장 모델(받지 않는 값은 자리가 없다)
@@ -185,6 +183,9 @@
 │   │   │   ├── provider_configs.py  #   제공자 고유 상수(발급자)와 설정값 → 검증기 설정 조립
 │   │   │   └── session_store_mongo.py # 세션 저장(TTL 인덱스로 만료를 저장소가 지운다)
 │   │   ├── repositories/
+│   │   │   ├── golden_authoring_repository.py # 질문·후보 쓰기(유일 인덱스로 중복을 막는다)
+│   │   │   ├── golden_set_repository.py  # 평가가 읽는 정답집 — 판정을 접어 표로 바꾼다
+│   │   │   ├── raw_sweep_repository.py   # 원본 원장 훑기(읽기 전용) — 후보 제안이 쓴다
 │   │   │   ├── activity_repository.py     # ActivityRepository — common_activities 접근의 유일한 진입점(아래 네 모듈을 조합)
 │   │   │   ├── activity_query_builder.py  #   필터·키워드 쿼리 dict 조립(DB 접근 없는 순수 함수)
 │   │   │   ├── activity_search_repository.py # 목록/키워드/커서 조회 실행($text 실패 시 정규식 폴백)
@@ -217,8 +218,8 @@
 │       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   ├── settings.py         #     Settings 필드 정의 + get_settings()
+│       │   ├── refinement_golden_set.py #  pipelines/golden/refinement.toml을 읽는다(검색 답변 정답집은 DB에 있다)
 │       │   ├── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
-│       │   └── golden_candidates.py  #   pipelines/golden/_candidates/의 후보 파일을 읽는다(판정 화면이 목록으로 쓴다)
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
@@ -261,10 +262,11 @@
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── dump_golden_set.py          # 정답집을 JSON으로 내려받는다(읽기 전용 — 되돌리는 쪽은 없다)
+│   ├── migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮긴다(한 번·멱등)
 │   ├── evaluate_pipelines.py       # 이미 모은 증거(JSON)로 파이프라인 하나를 재고 판정해 evaluation/runs/에 회차 결과를 쓴다
 │   ├── gather_evaluation_evidence.py # 수집·색인 평가의 증거를 저장소에서 읽기만 해 JSON으로 쓴다(evaluate_pipelines.py의 입력)
 │   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다
-│   ├── export_golden_set.py        # 데이터베이스의 판정을 접어 pipelines/golden/rag.toml로 내보낸다 — 한 방향, 충돌은 unjudged
 │   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
@@ -296,7 +298,6 @@
 ├── pipelines/                      # 사람이 손으로 고치는 **선언** — 코드가 아니다
 │   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
-│   ├── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
 │   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
