@@ -342,6 +342,31 @@ def test_the_api_container_gets_a_memory_ceiling(tmp_path):
     assert "--memory-swap=" in sent
 
 
+def test_the_api_deploy_cleans_up_after_it_is_known_to_be_healthy(tmp_path):
+    """묵은 세대를 치우는 일이 **되돌릴 수 있게 된 뒤에** 일어나야 한다.
+
+    치우는 것이 없으면 커밋마다 이미지가 쌓여 디스크가 차고, 그때 배포는 전송 단계에서 죽는다
+    (실제로 그 상태로 며칠이 지났고 서버는 멀쩡해 보였다). 반대로 먼저 치우면 되돌릴 이미지를
+    지우고 나서 실패할 수 있다. 그래서 고정하는 것은 "치운다"가 아니라 **순서**다.
+    """
+    sent = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path).remote_commands()
+
+    assert "docker rmi" in sent
+    assert sent.index("deployed-revision") < sent.index("docker rmi")
+
+
+def test_the_api_deploy_cleanup_leaves_named_tags_alone(tmp_path):
+    """`latest`·`previous-release`와 사람이 손으로 남긴 복구용 태그는 의도가 담긴 이름이다.
+
+    자동 정리가 그것을 지우면 되돌릴 자리가 사라진다. 그래서 지우는 대상을 **커밋 해시 꼴**로만
+    고른다.
+    """
+    sent = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path).remote_commands()
+
+    assert "[0-9a-f]{40}" in sent
+    assert "previous-release" not in sent.split("docker rmi", 1)[1].splitlines()[0]
+
+
 def test_the_api_deploy_does_not_send_bootstrap_credentials(tmp_path):
     """서버는 비밀값 저장소에 직접 접속하지 않는다 — 넘기면 그 자격증명이 VM 디스크에 남는다."""
     result = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path)

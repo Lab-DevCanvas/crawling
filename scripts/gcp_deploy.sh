@@ -146,6 +146,23 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     exit 1
   fi
   printf '%s\\n' '$REVISION' > deployed-revision
+  # 배포가 성공한 **뒤에만** 묵은 세대를 치운다. 먼저 치우면 되돌릴 이미지를 지우고 나서
+  # 실패할 수 있다.
+  #
+  # 이것이 없으면 커밋마다 이미지 하나가 쌓인다 — 실제로 e2-micro의 9.7G가 가득 차서 **배포가
+  # 전송 단계에서 죽었고** 그 상태로 며칠이 지났다. 그동안 서버는 멀쩡해 보였고(옛 이미지가
+  # 계속 돌았다) CI도 초록이었다. 증상이 디스크였을 뿐, 원인은 배포가 자기 쓰레기를 치우지
+  # 않는 것이다.
+  #
+  # 지우는 대상은 **커밋 해시로 태그된 것 중 최근 둘을 뺀 나머지**다. 이름이 붙은 태그
+  # (latest·previous-release, 사람이 손으로 남긴 복구용 태그)는 건드리지 않는다 — 누군가 의도를
+  # 담아 붙인 이름이고, 자동 정리가 사람의 의도를 지워서는 안 된다. 컨테이너가 붙잡고 있는
+  # 이미지는 docker가 거절하므로 그대로 남는다.
+  sudo docker images $IMAGE_NAME --format '{{.Tag}} {{.CreatedAt}}' \
+    | grep -E '^[0-9a-f]{40} ' | sort -k2 -r | tail -n +3 | cut -d' ' -f1 \
+    | while read -r stale; do sudo docker rmi $IMAGE_NAME:\$stale >/dev/null 2>&1 || true; done
+  # 전송된 소스 꾸러미도 같이 쌓인다. 되돌리기는 이미지로 하므로 묵은 것을 보관할 이유가 없다.
+  ls -1dt releases/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf || true
   # **수집 예약을 심지 않는다.** 그 일은 오케스트레이터가 넘겨받았다(dags/collect_sources.py).
   # 이미 심겨 있던 줄은 여기서 치운다 — 두 자리가 같은 수집을 깨우면 요청이 두 배로 간다.
   # 되돌리는 절차는 docs/airflow-operations.md의 "되돌리기"가 소유한다.
