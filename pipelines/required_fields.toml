@@ -1,0 +1,60 @@
+# 소스별 필수 필드 선언 — 수집 평가의 "필수 필드 채움률"이 무엇을 필수로 세는가.
+#
+# 왜 코드가 아니라 선언인가: 소스 열셋은 성질이 다르다. 주택정책에 직무가 없고 공모전에 급여가
+# 없다. 그래서 필수는 소스마다 다르고, 그 판단은 사람이 내린다. 코드에 박으면 평가 스크립트가
+# 어느 소스를 무엇으로 재는지 읽는 사람이 코드를 뒤져야 하고, 바꾼 이력도 로직 변경에 묻힌다.
+# 선언 파일은 커밋되므로 "무엇을 필수로 보는가"의 변경이 이력에 그대로 남는다.
+#
+# 보수적으로 적는다: 필드를 더하면 채움률이 내려갈 수 있고 그 하락이 회귀로 읽힌다. 그 소스에서
+# 비어 있으면 **결함인** 필드만 적고, 소스가 원래 주지 않는 필드는 적지 않는다(예: 주택청약은
+# 상세 주소를 HTML에서 얻을 수 없어 detail_url이 항상 비어 있다).
+#
+# 키:
+#   required     그 소스의 raw 문서에서 비어 있으면 결함인 필드 이름 목록(raw DTO의 필드명).
+#   posted_field 공고 게시(등록) 시각을 담은 raw 필드. 없으면 적지 않는다 — 그 소스는 신선도
+#                지연에 표본을 내지 않는다. 날짜만 있는 값이 많아 지연은 일 단위 해상도다.
+
+[sources.allcon]
+required = ["title", "detail_url"]
+
+[sources.allforyoung]
+required = ["title", "detail_url"]
+
+[sources.applyhome]
+required = ["title"]
+posted_field = "notice_date"
+
+[sources.bokjiro]
+required = ["title", "detail_url"]
+posted_field = "first_registered"
+
+[sources.campuspick]
+required = ["title", "detail_url"]
+posted_field = "created_at"
+
+[sources.campuspick_activity]
+required = ["title", "detail_url"]
+posted_field = "created_at"
+
+[sources.data_go_kr]
+required = ["title", "detail_url"]
+
+[sources.jobkorea]
+required = ["title", "company", "detail_url"]
+
+[sources.lh_apply]
+required = ["title", "detail_url"]
+posted_field = "posted_date"
+
+[sources.linkareer]
+required = ["title", "detail_url"]
+
+[sources.linkareer_activity]
+required = ["title", "detail_url"]
+
+[sources.saramin]
+required = ["title", "company", "detail_url"]
+
+[sources.youthcenter]
+required = ["title"]
+posted_field = "first_registered_at"

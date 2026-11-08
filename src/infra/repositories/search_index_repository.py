@@ -58,6 +58,15 @@ class SearchIndexRepository:
             ).fetchone()[0]
             yield bool(locked)
 
+    def indexed_document_count(self) -> int:
+        """이 세대에서 검색이 볼 수 있는 공고 수. 읽기만 한다 — 평가가 색인을 건드리지 않게 한다."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT count(DISTINCT detail_id) FROM rag_chunks WHERE generation=%s",
+                (self.generation,),
+            ).fetchone()
+            return int(row[0]) if row else 0
+
     def initialize(self) -> None:
         with self._connect() as connection:
             connection.execute("CREATE EXTENSION IF NOT EXISTS vector")

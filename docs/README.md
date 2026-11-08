@@ -39,6 +39,7 @@
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
+| [`evaluation-platform.md`](./evaluation-platform.md) | 평가를 **여러 사람이 함께 돌리는** 환경의 구조 — 판정의 저장과 척도 선언, 사유·판정자·충돌, 단계별 관측, 외부 평가 도구를 끼우는 자리, 작업 순서 |
 | [`evaluation-design.md`](./evaluation-design.md) | 네 파이프라인(수집·정제·색인·RAG)을 **정량으로** 재는 환경의 설계 — 지표 정의, 정답집의 출처와 모양, 관문의 판정 규칙, 배치와 기계 검사. 사용자 행동 분석은 범위 밖이다 |
 | [`evaluation-reference.md`](./evaluation-reference.md) | 평가 지표 선언(`pipelines/evaluation_metrics.toml`)을 파이프라인별 표로 옮긴 **자동 생성** 레퍼런스 — 지표별 방향·최소 표본·잡음 바닥·차단 경계 |
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |

@@ -6,7 +6,7 @@
 검증 항목(하드 실패 — 하나라도 실패하면 non-zero exit):
   1. GET {API_BASE_URL}/health 가 200을 응답하는지(오케스트레이터 스케줄러 상태도 함께 본다)
   2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
-  2-1. **소스마다** 그 창 안에 갱신이 있는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
+  2-1. **소스마다** 최근 수집 회차가 망가지지 않았는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
      — RawRepository/ActivityRepository의 upsert 로직 + DB 유니크 인덱스가 정말 작동하는지 실측 검증
 
@@ -167,38 +167,120 @@ def source_freshness_window(source: str) -> timedelta:
     return timedelta(hours=SOURCE_FRESHNESS_HOURS.get(source, FRESHNESS_WINDOW_HOURS))
 
 
-def classify_source_freshness(
-    latest: dict[str, datetime], now: datetime, known: Iterable[str]
-) -> tuple[list[str], list[str]]:
-    """소스별 마지막 갱신 시각을 (멈춘 것, 한 번도 들어온 적 없는 것)으로 가른다.
+_FINISHED_STATUSES = ("completed", "partial", "failed")
 
-    ## 왜 소스별로 보는가
 
-    위의 원장 전체 검사는 **소스 하나가 죽어도 다른 소스 한 건만 들어오면 통과한다.** 실제
-    수집을 돌려 보니 열세 소스 중 둘이 한 건도 가져오지 않았고, 그 상태로 모든 검사가 통과했다.
-    전체 합계는 "무언가는 돌고 있다"만 말하고 "무엇이 멈췄는지"는 말하지 않는다.
+def _round_finished_at(record: dict) -> datetime | None:
+    moment = record.get("finished_at") or record.get("updated_at")
+    return _as_utc(moment) if isinstance(moment, datetime) else None
 
-    `last_seen_at`은 **본 시각**이라, 내용이 바뀌지 않은 공고도 수집할 때마다 갱신된다. 그래서
-    한 건이라도 가져오는 소스는 마지막 수집 시각으로 신선하고, 창을 넘긴 소스는 그 기간 동안
-    **아무것도 가져오지 못한 것**이다.
 
-    ## 왜 둘로 가르는가
+def _latest_round(records: Iterable[dict], source: str, since: datetime) -> dict | None:
+    """그 소스의 창 안 가장 최근 회차. `source="all"` 기록은 모든 소스에 걸린다.
 
-    "한 번도 들어온 적 없음"은 멈춘 것이 아니라 **아직 돈 적 없음**일 수 있다(새로 등록한 소스,
-    처음 배포). 그것을 실패로 두면 소스를 더하는 작업마다 실패가 따라오고, 사람이 알림을
-    무시하게 된다. 그래서 부르는 쪽이 둘을 다르게 다룬다.
+    전체 실행을 한 건으로 남긴 기록이 소스마다 걸리는 규칙의 근거는
+    `scripts/record_pipeline_run.py` 머리말이 소유한다.
     """
-    stale: list[str] = []
+    best: tuple[datetime, dict] | None = None
+    for record in records:
+        if record.get("source") not in (source, "all"):
+            continue
+        if record.get("status") not in _FINISHED_STATUSES:
+            continue
+        finished = _round_finished_at(record)
+        if finished is None or finished < since:
+            continue
+        if best is None or finished > best[0]:
+            best = (finished, record)
+    return best[1] if best else None
+
+
+def _round_breakage(record: dict) -> str | None:
+    """회차 하나가 망가졌다고 볼 사유. 건강하면(0건이어도) `None`."""
+    if record.get("status") == "failed":
+        return "최근 회차 실패"
+    result = record.get("result")
+    if not isinstance(result, dict):
+        return None
+    failed, stored = result.get("failed"), result.get("raw_count")
+    if isinstance(failed, int) and isinstance(stored, int) and failed > 0 and stored == 0:
+        return f"항목 {failed}건 실패, 저장 0건"
+    return None
+
+
+def _stored_nothing(record: dict) -> bool:
+    result = record.get("result")
+    return isinstance(result, dict) and result.get("raw_count") == 0
+
+
+def classify_source_freshness(
+    rounds: Iterable[dict],
+    latest: dict[str, datetime],
+    now: datetime,
+    known: Iterable[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """소스별 최근 회차 기록을 (망가진 것, 새 항목이 없던 것, 기록이 없는 것)으로 가른다.
+
+    `rounds`는 `crawl_jobs` 기록(`source`, `status`, `finished_at`, `result`), `latest`는 원장의
+    소스별 마지막 갱신 시각이다. 저장소를 모르는 순수 함수라 기록을 손으로 지어 시험한다.
+
+    ## 왜 원장이 늘었는지가 아니라 회차가 무엇을 보고했는지 보는가
+
+    "새 문서가 안 들어왔다"는 두 상태를 구별하지 못한다. 수집이 **성공했지만 사이트에 새것이
+    없던** 소스는 건강하고, 수집이 **실패했거나 돌지 않은** 소스는 망가졌다. 잡코리아는 오늘자
+    신입공채 달력에서 `시작` 항목만 수집하는데, 현재 날짜에는 `시작`이 하나도 없고 `마감`만
+    있다. 요청은 성공하고 파서도 맞게 읽지만 원장은 늘지 않는다. 이것을 실패로 두면 거짓
+    경보가 매일 울리고, 사람이 알림을 무시하게 되어 **진짜 고장도 같이 무시된다.**
+
+    망가진 것은 셋뿐이다: 최근 회차가 실패했다 / 창 안에 회차가 없다(아무도 시도하지 않았다) /
+    항목은 받았는데 실패가 있고 하나도 저장하지 못했다. 성공한 회차가 0건을 저장한 것은
+    "새 항목이 없던 소스"로 따로 알리되 실패시키지 않는다.
+
+    ## 왜 기록이 없는 것을 따로 두는가
+
+    회차 기록도 원장 기록도 한 번도 없는 소스는 멈춘 것이 아니라 **아직 돈 적 없음**일 수 있다
+    (새로 등록한 소스, 처음 배포). 그것을 실패로 두면 소스를 더하는 작업마다 실패가 따라오고,
+    사람이 알림을 무시하게 된다. 그래서 경고로만 알린다. 원장에는 있는데 창 안에 회차가 없으면
+    시도 자체가 없었던 것이라 망가진 쪽이다.
+    """
+    records = list(rounds)
+    broken: list[str] = []
+    empty: list[str] = []
     never: list[str] = []
     for source in sorted(known):
-        seen = latest.get(source)
-        if seen is None:
-            never.append(source)
+        window = source_freshness_window(source)
+        record = _latest_round(records, source, now - window)
+        if record is None:
+            if source in latest:
+                hours = int(window.total_seconds() // 3600)
+                broken.append(f"{source}(최근 {hours}시간 안에 수집 회차 기록 없음)")
+            else:
+                never.append(source)
             continue
-        if seen < now - source_freshness_window(source):
-            hours = int((now - seen).total_seconds() // 3600)
-            stale.append(f"{source}({hours}시간 전)")
-    return stale, never
+        reason = _round_breakage(record)
+        if reason is not None:
+            broken.append(f"{source}({reason})")
+        elif _stored_nothing(record):
+            empty.append(source)
+    return broken, empty, never
+
+
+def fetch_recent_rounds(db, known: Iterable[str], now: datetime) -> list[dict]:
+    """가장 긴 창 안의 끝난 회차 기록. 가려내는 일은 순수 함수가 한다."""
+    names = list(known)
+    longest = max(
+        [source_freshness_window(source) for source in names] + [timedelta(0)],
+        default=timedelta(0),
+    )
+    cursor = db["crawl_jobs"].find(
+        {
+            "source": {"$in": [*names, "all"]},
+            "status": {"$in": list(_FINISHED_STATUSES)},
+            "updated_at": {"$gte": now - longest},
+        },
+        {"source": 1, "status": 1, "finished_at": 1, "updated_at": 1, "result": 1},
+    )
+    return list(cursor)
 
 
 def latest_seen_by_source(db) -> dict[str, datetime]:
@@ -234,19 +316,25 @@ def _as_utc(moment: datetime) -> datetime:
 
 
 def check_source_freshness(db) -> None:
-    """소스마다 갱신이 멈추지 않았는지 본다."""
-    stale, never = classify_source_freshness(
-        latest_seen_by_source(db), datetime.now(UTC), SOURCE_REGISTRY
+    """소스마다 수집이 돌았고 망가지지 않았는지 본다."""
+    now = datetime.now(UTC)
+    broken, empty, never = classify_source_freshness(
+        fetch_recent_rounds(db, SOURCE_REGISTRY, now),
+        latest_seen_by_source(db),
+        now,
+        SOURCE_REGISTRY,
     )
     if never:
         # 실패로 두지 않는 이유는 위 함수의 머리말에 있다.
         print(f"[경고] 원장에 한 번도 들어온 적 없는 소스: {', '.join(never)}")
-    if stale:
+    if empty:
+        print(f"[정보] 새 항목이 없던 소스: {', '.join(empty)}")
+    if broken:
         raise VerificationFailure(
-            f"갱신이 멈춘 소스 {len(stale)}개: {', '.join(stale)} — "
+            f"수집이 망가진 소스 {len(broken)}개: {', '.join(broken)} — "
             f"그 소스의 수집이 실패하고 있거나 대상 사이트 구조가 바뀐 것일 수 있다"
         )
-    print(f"[OK] 소스별 갱신 확인 {len(SOURCE_REGISTRY) - len(never)}개 모두 창 안")
+    print(f"[OK] 소스별 수집 회차 확인 {len(SOURCE_REGISTRY) - len(never)}개 모두 정상")
 
 
 #: 소스의 최근 문서 중 요약이 빈 문서가 이 비율을 넘으면 실패로 다룬다.

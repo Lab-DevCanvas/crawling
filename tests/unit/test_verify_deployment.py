@@ -69,65 +69,101 @@ def _seen(hours_ago: int) -> datetime:
     return _NOW - timedelta(hours=hours_ago)
 
 
-def test_a_source_that_stopped_is_reported_even_when_others_are_fresh():
-    """**전체 합계로는 보이지 않는다.** 다른 소스 한 건만 들어와도 원장 전체 검사는 통과한다.
+def _round(source, hours_ago=1, status="completed", raw=5, failed=0):
+    return {
+        "source": source,
+        "status": status,
+        "finished_at": _seen(hours_ago),
+        "result": {"raw_count": raw, "failed": failed, "targets": raw + failed},
+    }
 
-    실제 수집을 돌려 보니 열세 소스 중 둘이 한 건도 가져오지 않았는데 모든 검사가 통과했다.
-    """
-    module = _load()
 
-    stale, never = module.classify_source_freshness(
-        {"alpha": _seen(1), "beta": _seen(200)}, _NOW, ["alpha", "beta"]
+def _classify(rounds, latest, known):
+    return _load().classify_source_freshness(rounds, latest, _NOW, known)
+
+
+def test_a_completed_round_that_stored_nothing_is_healthy_but_empty():
+    """잡코리아는 오늘자 달력의 `시작` 항목만 모으는데 지금은 `시작`이 없다. 성공한 빈 회차다."""
+    broken, empty, never = _classify(
+        [_round("jobkorea", raw=0)], {"jobkorea": _seen(200)}, ["jobkorea"]
     )
 
+    assert broken == []
+    assert empty == ["jobkorea"]
     assert never == []
-    assert len(stale) == 1
-    assert "beta" in stale[0]
 
 
-def test_the_report_says_how_long_it_has_been():
-    """멈췄다만으로는 어제 멈춘 것과 한 달 전 멈춘 것을 가릴 수 없다."""
-    stale, _ = _load().classify_source_freshness({"beta": _seen(72)}, _NOW, ["beta"])
+def test_a_failed_round_is_broken():
+    broken, _, _ = _classify([_round("beta", status="failed", raw=0)], {"beta": _seen(2)}, ["beta"])
 
-    assert "72시간" in stale[0]
-
-
-def test_a_fresh_source_is_not_reported():
-    stale, never = _load().classify_source_freshness({"alpha": _seen(1)}, _NOW, ["alpha"])
-
-    assert (stale, never) == ([], [])
+    assert len(broken) == 1
+    assert "beta" in broken[0]
 
 
-def test_a_source_right_at_the_window_edge_is_still_fresh():
-    """경계에서 번갈아 실패하면 사람이 알림을 신뢰하지 않게 된다."""
-    module = _load()
+def test_a_source_with_no_round_in_the_window_is_broken():
+    """원장에는 있는데 창 안에 회차가 없으면 아무도 시도하지 않은 것이다."""
+    broken, _, never = _classify([_round("beta", hours_ago=72)], {"beta": _seen(72)}, ["beta"])
 
-    stale, _ = module.classify_source_freshness(
-        {"alpha": _seen(module.FRESHNESS_WINDOW_HOURS)}, _NOW, ["alpha"]
+    assert len(broken) == 1
+    assert "beta" in broken[0]
+    assert never == []
+
+
+def test_fetched_items_with_failures_and_nothing_stored_is_broken():
+    broken, empty, _ = _classify(
+        [_round("beta", status="partial", raw=0, failed=4)], {"beta": _seen(1)}, ["beta"]
     )
 
-    assert stale == []
+    assert len(broken) == 1
+    assert "4" in broken[0]
+    assert empty == []
 
 
-def test_a_source_that_never_appeared_is_separated_from_one_that_stopped():
-    """한 번도 들어온 적 없는 것은 멈춘 것이 아니라 **아직 돈 적 없음**일 수 있다.
+def test_partial_with_some_stored_items_is_healthy():
+    assert _classify(
+        [_round("beta", status="partial", raw=3, failed=2)], {"beta": _seen(1)}, ["beta"]
+    ) == ([], [], [])
 
-    그것을 실패로 두면 소스를 더하는 작업마다 실패가 따라오고, 사람이 알림을 무시하게 된다.
-    """
-    stale, never = _load().classify_source_freshness({"alpha": _seen(1)}, _NOW, ["alpha", "gamma"])
 
-    assert stale == []
+def test_a_source_never_seen_in_the_ledger_stays_a_warning():
+    """한 번도 들어온 적 없는 것은 **아직 돈 적 없음**일 수 있다 — 실패로 두면 소스를 더할 때마다 운다."""
+    broken, empty, never = _classify([_round("alpha")], {"alpha": _seen(1)}, ["alpha", "gamma"])
+
+    assert (broken, empty) == ([], [])
     assert never == ["gamma"]
 
 
+def test_the_latest_round_decides():
+    """오래된 실패가 아니라 가장 최근 회차가 상태다."""
+    rounds = [_round("beta", hours_ago=20, status="failed", raw=0), _round("beta", hours_ago=2)]
+
+    assert _classify(rounds, {"beta": _seen(2)}, ["beta"]) == ([], [], [])
+
+
+def test_an_all_record_counts_for_every_source():
+    """`source="all"` 기록은 모든 소스에 걸린다(scripts/record_pipeline_run.py 머리말)."""
+    rounds = [{**_round("all"), "result": {}}]
+
+    assert _classify(rounds, {"a": _seen(1), "b": _seen(1)}, ["a", "b"]) == ([], [], [])
+
+
+def test_a_round_on_the_window_edge_still_counts():
+    module = _load()
+    rounds = [_round("alpha", hours_ago=module.FRESHNESS_WINDOW_HOURS)]
+
+    assert _classify(rounds, {"alpha": _seen(1)}, ["alpha"]) == ([], [], [])
+
+
 def test_a_per_source_window_overrides_the_default(monkeypatch):
-    """드물게 올라오는 소스를 같은 기준으로 묶으면 그 소스 때문에 매일 실패가 온다."""
+    """드물게 도는 소스를 같은 기준으로 묶으면 그 소스 때문에 매일 실패가 온다."""
     module = _load()
     monkeypatch.setitem(module.SOURCE_FRESHNESS_HOURS, "beta", 400)
 
-    stale, _ = module.classify_source_freshness({"beta": _seen(200)}, _NOW, ["beta"])
+    broken, _, _ = module.classify_source_freshness(
+        [_round("beta", hours_ago=200)], {"beta": _seen(200)}, _NOW, ["beta"]
+    )
 
-    assert stale == []
+    assert broken == []
 
 
 def test_the_default_window_applies_to_sources_without_an_override():
@@ -142,7 +178,7 @@ def test_every_registered_source_is_checked():
     """검사 대상이 등록 목록과 어긋나면, 빠진 소스는 **감시 밖에 있다.**"""
     from src.collectors.registry import SOURCE_REGISTRY
 
-    _, never = _load().classify_source_freshness({}, _NOW, SOURCE_REGISTRY)
+    _, _, never = _classify([], {}, SOURCE_REGISTRY)
 
     assert set(never) == set(SOURCE_REGISTRY)
 
@@ -165,11 +201,12 @@ def test_a_naive_timestamp_from_the_store_does_not_break_the_comparison():
     module = _load()
     naive = _seen(1).replace(tzinfo=None)
 
-    stale, never = module.classify_source_freshness(
-        {"alpha": module._as_utc(naive)}, _NOW, ["alpha"]
+    record = {**_round("alpha"), "finished_at": naive}
+    result = module.classify_source_freshness(
+        [record], {"alpha": module._as_utc(naive)}, _NOW, ["alpha"]
     )
 
-    assert (stale, never) == ([], [])
+    assert result == ([], [], [])
 
 
 def test_attaching_the_zone_does_not_move_the_moment():
