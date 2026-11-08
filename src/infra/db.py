@@ -19,6 +19,7 @@ CRUD 트래픽 규모에서 async(motor) 도입 이득이 크지 않다고 판�
 
 import logging
 from functools import lru_cache
+from typing import Final
 
 from pymongo import MongoClient
 from pymongo.database import Database
@@ -124,6 +125,22 @@ def ensure_indexes(db: Database | None = None) -> None:
         SearchEventRepository(db).initialize()
 
 
+#: 검색·목록 조회가 쓰는 인덱스의 이름 — **보고하는 쪽의 단일 출처**.
+#:
+#: 만드는 일은 아래 함수가 하고(키와 옵션이 필요하다), 이 이름 목록은 "다 생겼는가"를 묻는 쪽이
+#: 읽는다. 전에는 그 목록이 재색인 스크립트와 그 시험에 각각 적혀 있어, 인덱스를 더해도 보고에는
+#: 나타나지 않았다. 목록과 실제로 만들어진 것이 어긋나지 않는지는 시험이 본다.
+SEARCH_INDEX_NAMES: Final = (
+    "idx_text_search",
+    "idx_category",
+    "idx_regions",
+    "idx_period_status",
+    "idx_period_range",
+    "idx_publish_status",
+    "idx_last_seen_at",
+)
+
+
 def _ensure_search_indexes(db: Database) -> None:
     """키워드·필터 검색을 위한 네이티브 MongoDB 인덱스. 별도 검색 엔진(Elasticsearch 등)을 두지
     않고 이 컬렉션 위에 직접 인덱스를 건다 — Atlas M0(무료 티어)도 `$text` 인덱스와 일반 인덱스를
@@ -159,6 +176,10 @@ def _ensure_search_indexes(db: Database) -> None:
     # 항상 publish_status=PUBLISHED만 대상으로 하므로(예외: 관리자 include_unpublished) 이 인덱스가
     # find_many()/search 경로 대부분에서 쓰인다.
     col.create_index("publish_status", name="idx_publish_status")
+    # 목록 조회의 **기본 정렬 키**다(`ActivitySearchRepository.find_many`가 `last_seen_at` 내림차순
+    # 으로 돌려준다). 인덱스가 없으면 필터로 좁힌 집합을 매번 메모리에서 정렬하고, 그 비용은
+    # 문서 수에 비례한다 — 평가 작업대가 원장 전체를 쪽 단위로 훑기 시작하면 그것이 드러난다.
+    col.create_index([("last_seen_at", -1)], name="idx_last_seen_at")
 
 
 def _ensure_common_activity_validator(db: Database) -> None:

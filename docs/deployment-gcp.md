@@ -157,12 +157,18 @@ API URL을 콘솔에 출력한다.
 |---|---|
 | VM 이름 / zone / 머신 타입 | `taco-crawling-vm` / `us-central1-a` / `e2-small` (`scripts/gcp_deploy.sh`) |
 | OS / 타임존 | Debian 12 기본 이미지 / **UTC**(Asia/Seoul 아님 — 크론 시각 계산은 [`../cron/README.md`](../cron/README.md)) |
-| 컨테이너 이름 | `taco-api` |
+| 컨테이너 이름 | `taco-api`(운영 API, 8000), `taco-workbench`(평가 작업대, 8002 — **loopback에만** 묶이고 앞단이 `/workbench/`를 넘긴다) |
 | API 베이스 URL | `https://integrated-info.kro.kr` |
 | 이름의 출처 | 무료 하위 도메인 서비스 |
 | 기존 포트 주소 | `34.59.75.165:8000` — 아직 열려 있다(아무도 버리지 않았다) |
 
 **이 문서의 표가 API 베이스 URL의 단일 출처다** — 다른 문서는 여기를 가리키기만 한다.
+컨테이너의 이름·포트·메모리 상한·공개 경로는 `src/shared/config/containers.py`가 소유하고,
+배포 스크립트·배포 검증·상시 검증·앞단 설정이 **그 목록을 순회**한다(어긋나면 시험이 잡는다).
+
+앞단 설정을 고친 뒤에는 기계에서 `sudo nginx -t && sudo systemctl reload nginx`로 반영한다.
+`setup_api_https.sh`를 다시 돌리지 않는다 — 그 스크립트는 인증서를 다시 받으려 하고, 쓰는
+이름의 발급 한도를 모르는 사용자들과 나눠 쓴다([제약](./limitations.md)).
 
 **두 주소가 함께 산다.** 이름으로 `GET /health`가 200으로 답하고, 그 이름에 평문 HTTP로 오는
 요청은 301로 HTTPS로 돌아간다. 포트를 든 기존 주소도 그대로 열려 있다 — 아직 그것을 쓰는 쪽이

@@ -4,7 +4,10 @@
 검증도 함께 멈추므로, 외부에서 감시해야 "서버가 죽었다"는 사실 자체를 알 수 있다(cron/README.md 참고).
 
 검증 항목(하드 실패 — 하나라도 실패하면 non-zero exit):
-  1. GET {API_BASE_URL}/health 가 200을 응답하는지(오케스트레이터 스케줄러 상태도 함께 본다)
+  1. **공개 경로를 가진 컨테이너마다** health가 200을 응답하는지(오케스트레이터 스케줄러
+     상태도 함께 본다). 컨테이너 목록의 단일 출처는 `src/shared/config/containers.py`다 —
+     하나를 더하면 이 점검이 저절로 그것까지 두드린다. 숫자를 박아 두면 새 컨테이너가 아예
+     뜨지 않아도 이 검증이 초록으로 끝난다.
   2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
   2-1. **소스마다** 최근 수집 회차가 망가지지 않았는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
@@ -57,7 +60,8 @@ from scripts.orchestration.notifications import (  # noqa: E402
     readiness,
 )
 from src.collectors.registry import SOURCE_REGISTRY  # noqa: E402
-from src.shared.config import get_settings  # noqa: E402 (sys.path 조정 후에 import해야 한다)
+from src.shared.config import get_settings  # noqa: E402
+from src.shared.config.containers import CONTAINERS  # noqa: E402
 
 _settings = get_settings()
 API_BASE_URL = _settings.api_base_url
@@ -88,10 +92,29 @@ class VerificationFailure(Exception):
 
 
 def check_health() -> None:
-    resp = httpx.get(f"{API_BASE_URL}/health", timeout=10)
-    if resp.status_code != 200:
-        raise VerificationFailure(f"/health가 200이 아님: {resp.status_code} {resp.text[:200]}")
-    print(f"[OK] /health -> 200 ({API_BASE_URL})")
+    """공개 경로를 가진 컨테이너마다 health를 두드린다(머리말 1번).
+
+    하나가 실패해도 나머지를 계속 두드린 뒤에 한꺼번에 올린다 — 작업대가 죽은 것과 운영 API가
+    죽은 것은 손 쓸 곳이 다르고, 먼저 터진 것만 보고하면 다른 하나의 상태를 모른 채 고치게 된다.
+    """
+    broken: list[str] = []
+    for container in CONTAINERS:
+        if container.public_path is None:
+            continue
+        path = f"{container.public_path.rstrip('/')}/health"
+        try:
+            resp = httpx.get(f"{API_BASE_URL}{path}", timeout=10)
+        except httpx.HTTPError as exc:
+            broken.append(f"{container.name} {path} 요청 실패: {exc!r}")
+            continue
+        if resp.status_code != 200:
+            broken.append(
+                f"{container.name} {path}가 200이 아님: {resp.status_code} {resp.text[:120]}"
+            )
+            continue
+        print(f"[OK] {path} -> 200 ({container.name})")
+    if broken:
+        raise VerificationFailure(" / ".join(broken))
 
 
 def certificate_expiry(not_after: str) -> datetime:

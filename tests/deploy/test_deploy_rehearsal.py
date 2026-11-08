@@ -449,3 +449,19 @@ def test_the_rehearsal_path_still_provides_what_the_scripts_need(tmp_path):
             timeout=120,
         )
         assert completed.returncode == 0, f"리허설 PATH에 `{tool}`이 없다"
+
+
+def test_the_api_deploy_also_starts_the_workbench_container(tmp_path):
+    """컨테이너 목록에 있는데 배포가 띄우지 않으면 그것은 영원히 뜨지 않는다.
+
+    목록 대조(`tests/unit/test_deployed_containers.py`)는 스크립트에 **글자가 있는지**만 본다.
+    여기서는 스크립트를 실제로 끝까지 돌려 **원격에 보내는 명령에 그 실행이 들어 있는지** 본다.
+    """
+    sent = rehearse("gcp_deploy.sh", "stub-project", tmp_path=tmp_path).remote_commands()
+
+    assert "taco-workbench" in sent
+    assert "uvicorn src.api.workbench:app" in sent
+    # 바깥에 열지 않는다 — 앞단을 우회하는 입구가 하나 더 생기면 요청 크기·시간 제한이 사라진다.
+    assert "-p 127.0.0.1:" in sent
+    # 되돌릴 자리를 확보한 뒤에 치운다는 순서는 그대로여야 한다.
+    assert sent.index("taco-workbench") < sent.index("docker rmi")

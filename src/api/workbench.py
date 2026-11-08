@@ -1,0 +1,85 @@
+"""
+평가 작업대의 앱 엔트리포인트 — 운영 API와 **다른 앱 객체, 다른 컨테이너, 다른 포트**.
+
+실행:
+    uvicorn src.api.workbench:app --host 0.0.0.0 --port 8002
+
+## 왜 별도 앱이고, 왜 별도 묶음이 아닌가
+
+팀이 원격에서 데이터를 보고 질문을 쓰고 정답을 매기는 자리는 운영 API·FE와 **격리**되어야
+한다(docs/evaluation-workbench-plan.md 3절). 그 격리의 실체는 **앱 객체·포트·컨테이너·공개
+스펙**이고, 이 파일이 그 넷을 가른다.
+
+반대로 `src/workbench/` 같은 **새 최상위 묶음은 만들지 않는다.** 이 저장소의 검사기는 레이어
+규칙·라우터 규칙·토큰 규칙을 `src/api/...` 경로로 박아 두고 있어, 새 묶음은 그 표 어디에도 없이
+**아무 제약도 받지 않고 태어난다.** 같은 묶음 안의 다른 앱이면 그 검사기를 전부 상속한다.
+
+## 자기 문서 경로를 끈다
+
+별도 앱이므로 운영 `openapi.json`에는 작업대 경로가 들어가지 않는다. 그런데 **이 앱 자신의
+`/docs`가 열려 있으면** 인증 없는 화면이 자기 경로 전부를 공개한다. 그래서 끈다.
+
+## 운영자 전용 라우터를 인증 없이 싣는 자리
+
+수집 현황은 운영 API에서 운영자 전용이다. 작업대는 그것을 **인증 없이** 보여 준다 — 팀원이
+"어느 영역이 허전한가"를 봐야 질문을 쓸 수 있기 때문이다. 판단이 뒤집히면 바꿀 자리는 아래
+`include_router` 한 줄이고, 그 대가는 docs/evaluation-workbench-plan.md 9절이 소유한다.
+"""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+
+from src.api.errors.handlers import (
+    app_error_handler,
+    unhandled_exception_handler,
+    validation_error_handler,
+)
+from src.api.logging_setup import configure_logging
+from src.api.middleware.correlation import CorrelationIdMiddleware
+from src.api.routers import dashboard, workbench
+from src.shared.config import get_settings
+from src.shared.config.containers import CONTAINERS
+from src.shared.errors.base import AppError
+
+logger = logging.getLogger("taco_infocroll.workbench")
+
+#: 이 앱이 도는 컨테이너. 포트·경로의 단일 출처는 컨테이너 목록이다.
+_CONTAINER = next(container for container in CONTAINERS if container.app == "src.api.workbench:app")
+#: 작업대가 받는 경로의 접두사. 선언에 공개 경로가 없으면 조립이 성립하지 않는다 — 그 모순을
+#: 기동 시점에 터뜨린다(요청을 받은 뒤에 터지면 설정 오류가 서버 결함처럼 보인다).
+if _CONTAINER.public_path is None:
+    raise RuntimeError("작업대 컨테이너 선언에 공개 경로가 없다 — src/shared/config/containers.py")
+_PREFIX = _CONTAINER.public_path.rstrip("/")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """기동 시 로그 설정만 한다.
+
+    **인덱스를 여기서 만들지 않는다.** 그 일은 운영 앱의 기동 경로가 이미 하고, 두 앱이 같은
+    인덱스를 만들면 "누가 만드는가"가 둘이 된다. 작업대는 읽는 쪽이다.
+    """
+    configure_logging(get_settings())
+    yield
+
+
+app = FastAPI(
+    lifespan=lifespan,
+    title="TACO InfoCroll 평가 작업대",
+    description="팀이 함께 데이터를 보고 질문을 쓰고 정답을 매기는 자리. 제품 표면이 아니다.",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+app.add_middleware(CorrelationIdMiddleware)
+app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
+app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+app.add_exception_handler(Exception, unhandled_exception_handler)
+
+app.include_router(workbench.router)
+# 수집 현황 — **인증 없이** 싣는다(머리말 참고). 운영 앱에서는 같은 라우터가 운영자 전용이다.
+app.include_router(dashboard.router, prefix=_PREFIX)

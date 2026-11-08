@@ -50,7 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
-          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          # 컨테이너를 **하나씩** 본다. 한꺼번에 물으면 하나가 없을 때 전체가 실패하고,
+          # 그러면 새 컨테이너를 들이는 첫 배포가 '아직 없다'는 이유로 영원히 막힌다.
+          # 없는 것은 absent로 적어 리비전 대조에서 어긋나게 둔다 — 그 자체가 배포하라는 뜻이다.
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='for c in taco-api taco-workbench; do sudo docker inspect "$c" --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" 2>/dev/null || echo "DEPLOY_REVISION true absent"; done')
           rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
           main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
           rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
@@ -60,7 +63,9 @@ jobs:
             revisions+=("${state#true }")
           done <<< "$main_state
           $rag_state"
-          if [ "${#revisions[@]}" -ne 3 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
+          # 컨테이너 **수를 센다.** 목록의 단일 출처는 src/shared/config/containers.py이고,
+          # 이 숫자가 그것과 어긋나지 않는지는 tests/unit/test_deployed_containers.py가 본다.
+          if [ "${#revisions[@]}" -ne 4 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
           bash scripts/should_deploy.sh "$HEAD_SHA" "${revisions[@]}" >> "$GITHUB_OUTPUT"
 
       # 비밀값은 **Infisical 한 곳**에서 받는다. 예전에는 같은 값이 저장소 비밀값으로도 등록돼
@@ -127,10 +132,10 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
-          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null')
+          main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api taco-workbench --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://127.0.0.1:8002/workbench/health >/dev/null')
           rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
           main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
           rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
-          test "$main_state" = "true $HEAD_SHA"
+          test "$main_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
           test "$rag_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
-          echo "세 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "네 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"

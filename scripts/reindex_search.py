@@ -35,7 +35,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.env_file import load_env_file  # noqa: E402
-from src.infra.db import ensure_indexes, get_batch_db  # noqa: E402
+from src.infra.db import SEARCH_INDEX_NAMES, ensure_indexes, get_batch_db  # noqa: E402
 
 
 def main() -> None:
@@ -44,16 +44,8 @@ def main() -> None:
     ensure_indexes(db)  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
 
     info = db["common_activities"].index_information()
-    search_index_names = (
-        "idx_text_search",
-        "idx_category",
-        "idx_regions",
-        "idx_period_status",
-        "idx_period_range",
-        "idx_publish_status",
-    )
     print("[reindex_search] common_activities 인덱스 재생성 완료:")
-    for name in search_index_names:
+    for name in SEARCH_INDEX_NAMES:
         status = "OK" if name in info else "MISSING"
         print(f"  - {name}: {status}")
 

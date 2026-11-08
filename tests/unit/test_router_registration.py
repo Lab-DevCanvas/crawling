@@ -12,16 +12,25 @@
 
 ## 무엇을 견주는가
 
-`src/api/routers/`의 라우터 모듈 집합과, 앱에 실제로 붙은 라우트의 출처 집합을 비교한다. 파일이
-있는데 앱에 없으면 등록 누락이고, 반대로 앱에만 있으면 그 라우터는 이 폴더 밖에 산다는 뜻이라
-계층 규칙 쪽 문제다 — 양쪽 다 실패로 본다.
+`src/api/routers/`의 라우터 모듈 집합과, **이 저장소의 앱들**에 실제로 붙은 라우트의 출처 집합을
+비교한다. 파일이 있는데 어느 앱에도 없으면 등록 누락이고, 반대로 앱에만 있으면 그 라우터는 이
+폴더 밖에 산다는 뜻이라 계층 규칙 쪽 문제다 — 양쪽 다 실패로 본다.
+
+앱이 **둘**이다: 운영 API와 평가 작업대(별도 앱 객체·포트·컨테이너,
+docs/evaluation-workbench-plan.md 4.1절). 한쪽만 보면 작업대 라우터가 "등록 누락"으로 보이거나,
+반대로 운영 앱에만 등록된 것이 통과한다. 앱 목록을 여기 적어 두는 이유: 앱을 더하는 일은 드물고,
+더할 때 이 목록을 고치지 않으면 그 앱의 라우터가 검사 밖에 있게 된다.
 """
 
 import importlib
 import pkgutil
 
 import src.api.routers as routers_package
-from src.api.main import app
+from src.api.main import app as operations_app
+from src.api.workbench import app as workbench_app
+
+#: 이 저장소의 ASGI 앱 전부.
+APPS = (operations_app, workbench_app)
 
 
 def _router_modules() -> set[str]:
@@ -56,7 +65,8 @@ def _endpoint_modules() -> set[str]:
             if wrapped is not None:
                 collect(getattr(wrapped, "routes", []))
 
-    collect(app.routes)
+    for app in APPS:
+        collect(app.routes)
     return modules
 
 
@@ -80,8 +90,9 @@ def test_every_router_module_is_registered_in_the_app():
     unregistered = sorted(_router_modules() - _registered_modules())
 
     assert unregistered == [], (
-        f"src/api/routers/에 있으나 앱에 등록되지 않은 라우터: {unregistered} — "
-        "src/api/main.py에 app.include_router(...)로 등록할 것"
+        f"src/api/routers/에 있으나 어느 앱에도 등록되지 않은 라우터: {unregistered} — "
+        "src/api/main.py(운영) 또는 src/api/workbench.py(작업대)에 "
+        "app.include_router(...)로 등록할 것"
     )
 
 

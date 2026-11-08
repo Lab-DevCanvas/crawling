@@ -128,7 +128,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | `dags/`와 그것이 불러오는 `scripts/orchestration/`은 **저장소 코드(`src/`)와 저장 기술을 불러오지 않는다** — 오케스트레이터 환경에는 그 의존성이 없어 DAG가 뜨지 않는다 | `tests/unit/test_dag_thinness.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 7절 |
 | **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기(관문)는 CI·pre-commit·이 문서에 — 보고만 하는 스크립트는 `GATE_EXEMPT`에 사유와 함께, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
-| 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
+| 조립(DI)은 의존성 배선 한 곳(`src/api/deps.py`)과 **앱마다의 조립 지점**(운영 `src/api/main.py`, 평가 작업대 `src/api/workbench.py`), 배치는 각 스크립트 — 그 자리에서만 구체 클래스를 만든다. 그 목록의 단일 출처는 `scripts/checks/layer_imports.py`의 `UNRULED_FILES`이고 사유가 항목마다 붙어 있다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
 | 모듈 docstring은 파일 성격에 맞는 서식(수집 소스 진입 모듈=6항목 / 실행 진입점=실행법·로직 위치 / 그 밖=역할과 경계)을 따르고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
 
@@ -164,7 +164,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 1. **계약을 먼저 쓴다** — `src/core/ports/`에 Port를 둔다. 도메인은 이것만 본다.
 2. **구현은 `src/infra/`에 둔다** — 벤더 SDK를 import하는 곳, 엔드포인트와 인증을 만드는 곳은
    여기뿐이다. 주소 같은 값은 코드가 아니라 `Settings`에서 받는다.
-3. **조립은 `src/api/deps.py`(API)와 각 배치 스크립트에서만 한다** — 도메인이 구현을 직접 만들면
+3. **조립은 `src/api/deps.py`·앱마다의 조립 지점·각 배치 스크립트에서만 한다** — 도메인이 구현을 직접 만들면
    어느 공급자가 도는지 코드만 보고는 알 수 없다.
 4. **빠뜨리면 그 자리에서 실패하게 한다** — "안 넘기면 알아서 기본값을 쓰는" 편의를 두지 않는다.
    조용한 기본값은 무엇이 돌았는지 아무도 모르는 상태를 만든다.

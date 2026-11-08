@@ -19,16 +19,12 @@ from pathlib import Path
 
 import pytest
 
+from src.infra.db import SEARCH_INDEX_NAMES
+
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
-ALL_SEARCH_INDEXES = (
-    "idx_text_search",
-    "idx_category",
-    "idx_regions",
-    "idx_period_status",
-    "idx_period_range",
-    "idx_publish_status",
-)
+#: 이름 목록을 여기 다시 적지 않는다 — 적어 두었더니 인덱스를 더해도 보고에 나타나지 않았다.
+ALL_SEARCH_INDEXES = SEARCH_INDEX_NAMES
 
 
 def _load_module():
@@ -100,3 +96,19 @@ def test_documents_without_publish_status_count_as_published(cli, fake_db, capsy
     cli.main()
 
     assert "전체 문서 3건 중 공개(PUBLISHED 취급) 문서 2건" in capsys.readouterr().out
+
+
+def test_the_reported_names_are_the_names_actually_created(fake_db):
+    """보고하는 목록과 **실제로 만들어지는 것**이 어긋나면, 인덱스를 더해도 보고가 조용하다.
+
+    실제로 그랬다 — 목록이 이 시험과 재색인 스크립트에 각각 적혀 있어서, `last_seen_at` 인덱스를
+    더했을 때 두 곳 다 그것을 몰랐다.
+    """
+    from src.infra.db import ensure_indexes
+
+    ensure_indexes(fake_db)
+    made = set(fake_db["common_activities"].index_information())
+
+    assert set(SEARCH_INDEX_NAMES) <= made, set(SEARCH_INDEX_NAMES) - made
+    # 만들어진 것 중 검색용 이름(`idx_`)은 전부 목록에 있어야 한다 — 반대 방향도 막는다.
+    assert {name for name in made if name.startswith("idx_")} == set(SEARCH_INDEX_NAMES)

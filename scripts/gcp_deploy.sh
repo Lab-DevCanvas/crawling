@@ -40,6 +40,13 @@ VM_NAME="${VM_NAME:-taco-crawling-vm}"
 FIREWALL_RULE_NAME="taco-allow-api-8000"
 CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
+
+# 평가 작업대 컨테이너. **같은 이미지를 다른 실행 명령으로** 띄운다 — 이미지 이름이 같아야
+# 아래 이미지 정리 루프가 작업대 세대까지 함께 치운다. 이름·포트의 단일 출처는
+# src/shared/config/containers.py이고, 그것과 이 파일이 어긋나지 않는지는 시험이 본다.
+WORKBENCH_CONTAINER_NAME="taco-workbench"
+WORKBENCH_PORT="8002"
+WORKBENCH_MEMORY_LIMIT="${WORKBENCH_MEMORY_LIMIT:-300m}"
 TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 
 # API 컨테이너 메모리 상한. VM(e2-small)의 총 RAM은 2GB이고 호스트(Debian + dockerd)가 약 250MB를
@@ -148,6 +155,19 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
       --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
       -p 8000:8000 --env-file .env $IMAGE_NAME
+    exit 1
+  fi
+  # 평가 작업대 — **loopback에만** 묶는다. 바깥에 열면 nginx를 우회하는 입구가 하나 더 생기고,
+  # 그 입구에는 운영 API에 걸어 둔 요청 크기·시간 제한이 없다. 방화벽도 열지 않는다.
+  sudo docker rm -f $WORKBENCH_CONTAINER_NAME 2>/dev/null || true
+  sudo docker run -d --name $WORKBENCH_CONTAINER_NAME --restart unless-stopped \n    --log-driver journald \n    --memory=$WORKBENCH_MEMORY_LIMIT --memory-swap=$WORKBENCH_MEMORY_LIMIT \n    -p 127.0.0.1:$WORKBENCH_PORT:$WORKBENCH_PORT --env-file .env $IMAGE_NAME \n    uvicorn src.api.workbench:app --host 0.0.0.0 --port $WORKBENCH_PORT
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -fsS http://127.0.0.1:$WORKBENCH_PORT/workbench/health >/dev/null; then break; fi
+    sleep 3
+  done
+  if ! curl -fsS http://127.0.0.1:$WORKBENCH_PORT/workbench/health >/dev/null; then
+    echo '작업대 컨테이너가 기동하지 않았다' >&2
+    sudo docker logs --tail 40 $WORKBENCH_CONTAINER_NAME >&2 || true
     exit 1
   fi
   printf '%s\\n' '$REVISION' > deployed-revision

@@ -50,7 +50,8 @@
 │   │       ├── applyhome/         #   applyhome.py — 청약홈 목록만(상세 주소가 HTML에 없다)
 │   │       └── lh_apply/          #   client.py / parser.py / collector.py / __main__.py — LH, 목록+상세
 │   ├── api/                       # FastAPI 서버 계층
-│   │   ├── main.py                #   앱 엔트리포인트(uvicorn이 가리키는 대상)
+│   │   ├── main.py                #   운영 앱 엔트리포인트(uvicorn이 가리키는 대상)
+│   │   ├── workbench.py          #   평가 작업대 앱 — **별도 앱 객체·포트·컨테이너**. 자기 스펙 경로를 끈다(docs/evaluation-workbench-plan.md 4.1절)
 │   │   ├── deps.py                #   의존성 주입 조립(Depends 체인)
 │   │   ├── auth/                  #   토큰 추출과 호출자·역할 판정(정책은 src/core/services/account/)
 │   │   │   ├── transport.py       #     토큰이 요청의 어디에 실려 오는가 — 이것을 아는 유일한 자리
@@ -71,7 +72,8 @@
 │   │   │   ├── source_configs.py   #   /source-configs — 소스 등록·정책 승인·활성화 관리
 │   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
 │   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
-│   │   │   ├── judgement_desk.py   #   /judge — 정답집 판정 화면과 그 API. **인증 없음(의도)**, 공개 스펙·SDK에 싣지 않는다(docs/evaluation-platform.md 5절)
+│   │   │   ├── judgement_desk.py   #   /judge — 정답집 판정 화면과 그 API. **인증 없음(의도)**, 공개 스펙·SDK에 싣지 않는다(docs/evaluation-platform.md 5절). 작업대로 옮기면 지운다(docs/evaluation-workbench-plan.md 2단계)
+│   │   │   ├── workbench.py        #   /workbench — 팀이 함께 데이터를 보고 질문·정답집을 만드는 화면. **인증 없음(의도)**, 운영 앱이 아니라 작업대 앱에 실린다
 │   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
 │   │   ├── streams/                #   SSE 이벤트 전송·heartbeat·연결 종료 시 작업 취소
 │   │   │   └── ai_search.py         #   AI 검색 단계와 검증된 결과 전송
@@ -209,6 +211,7 @@
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
 │       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
+│       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   ├── settings.py         #     Settings 필드 정의 + get_settings()
 │       │   ├── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
