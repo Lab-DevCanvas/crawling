@@ -113,7 +113,9 @@ expected='DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels "org.opencon
 if [ "${@: -1}" != "$expected" ]; then exit 2; fi
 for arg in "$@"; do
   case "$arg" in
-  taco-api|taco-workbench|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1) printf 'DEPLOY_REVISION true %s\\n' "$RUNNING_SHA";; esac
+  taco-api|taco-workbench|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1)
+    printf 'DEPLOY_REVISION true %s\\n' "$RUNNING_SHA";;
+  esac
 done
 """,
     }
