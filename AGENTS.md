@@ -17,7 +17,7 @@
 병합을 채우고, `src/api/`의 FastAPI 서버가 그 결과를 조회/운영 API로 노출한다. 수집 배치는
 오케스트레이터(Airflow)가, 정제 배치는 사람이 수동으로 실행한다.
 
-**수집은 Airflow로 옮겨졌다.** `dags/`의 DAG 다섯 중 수집만 깨어 있고, 색인을 깨우는 것은 아직 상시
+**수집은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집만 깨어 있고, 색인을 깨우는 것은 아직 상시
 워커다. **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
 운영 방법과 규칙은 [`docs/airflow-operations.md`](docs/airflow-operations.md)가,
 설계 근거는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md)가 소유한다.
@@ -51,6 +51,7 @@ python scripts/check_router_schema_separation.py             # 라우터 레이�
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
+python scripts/check_golden_set.py                          # 정답집 자리(후보가 판정이 되지 않는지)
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
@@ -116,6 +117,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
+| 사람의 판정은 `pipelines/golden/`에만 산다. 기계가 낸 후보는 전부 미판정이고, 지표 선언이 후보 폴더를 가리킬 수 없다(가리키면 평가가 자기 출력을 자기 정답으로 채점한다) | `check_golden_set.py`(규칙의 단일 출처는 `scripts/checks/golden_set.py`) | [evaluation-design](docs/evaluation-design.md) |
 | 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지). `.env`는 **실행할 때만** 올린다 — `load_dotenv()`를 모듈 바닥에 두면 불러오기만 해도 프로세스 환경이 바뀌므로, `scripts/env_file.py`의 `load_env_file()`을 `main()` 안에서 부른다. **환경이 갈린 곳에서는 그 환경의 "한 곳"이 진입점이다** — 오케스트레이터는 `dags/_config.py`, 회차 연기 이미지는 그 두 진입점(그 환경에는 `Settings`를 불러올 의존성이 없다) | `check_env_access.py`(범위와 제외 사유의 단일 출처는 `scripts/checks/env_access.py`) | [secrets-and-config](docs/secrets-and-config.md) |
@@ -269,7 +271,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
-| Airflow DAG 다섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
+| Airflow DAG 여섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
 | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험·미해결 | [airflow-orchestration-plan.md](docs/airflow-orchestration-plan.md) |
 | 어느 기계 구성으로 운영할지(회의 비교 자료) | [orchestration-options.md](docs/orchestration-options.md) |
 | 문서가 지금 이 모습이 된 이유(변경 이력) | [logs/](logs/) |

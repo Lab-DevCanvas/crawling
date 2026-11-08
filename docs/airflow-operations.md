@@ -1,4 +1,4 @@
-> 버전: 1.13 · 최종 갱신: 2026-11-02
+> 버전: 1.15 · 최종 갱신: 2026-11-08
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -19,7 +19,7 @@
 [구성 선택지](./orchestration-options.md) 9.5절이 소유하고, 그 기계의 이름·주소는
 [배포 구성](./deployment-gcp.md)이 소유한다.
 
-**확인된 것**: DAG 다섯이 등록되고 수집 DAG만 깨어 있으며, 화면이 열리고, SSH 제공자가 고정해 둔
+**확인된 것**: DAG 여섯이 등록되고 수집 DAG만 깨어 있으며, 화면이 열리고, SSH 제공자가 고정해 둔
 판본으로 들어갔다.
 
 ## 무엇을 띄우는가 — 메모리 예산
@@ -106,7 +106,7 @@
 
 켜는 순서와 그때 함께 지울 것은 아래 "전환"에 있다.
 
-## DAG 다섯 개 — 무엇이 무엇을 깨우는가
+## DAG 여섯 개 — 무엇이 무엇을 깨우는가
 
 ```mermaid
 graph TB
@@ -120,6 +120,7 @@ graph TB
     REFINE["refine_activities<br/>공고 구조화 · 꺼져 있다"]
     REINDEX["reindex_all<br/>세대 전체 다시 색인"]
     EVAL["evaluate_variants<br/>조합 둘을 견준다"]
+    EVALP["evaluate_pipelines<br/>파이프라인마다 재고 판정"]
   end
 ```
 
@@ -130,10 +131,11 @@ graph TB
 | `refine_activities` | 사람이 누를 때 | 공고를 구조화한다. 공급자 키가 없어 **첫 작업이 그 사실을 말하고 멈춘다** |
 | `reindex_all` | 사람이 누를 때 | 세대 하나를 처음부터 다시 색인한다. 워커 정지·실행·복구 순서가 들어 있다 |
 | `evaluate_variants` | 사람이 누를 때 | 조합 둘을 같은 질문으로 돌려 나란히 놓는다. **판정은 사람이 한다** |
+| `evaluate_pipelines` | 사람이 누를 때 | 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다. 기본은 전부·예산 경로 꺼짐이고, 화면의 `pipelines`·`budget` 값으로 고른다(설계는 [evaluation-design](./evaluation-design.md) 6.1절) |
 
 ### 왜 수집과 색인만 자동인가
 
-나머지 셋은 **호출이 비용이고 되돌릴 수 없다.** 예정 실행을 두면 사람의 결정 없이 비용이
+나머지 넷은 **호출이 비용이고 되돌릴 수 없다.** 예정 실행을 두면 사람의 결정 없이 비용이
 발생하고, 평가는 아무도 읽지 않는 비교표를 만들면서 돈이 든다.
 
 ### 왜 색인이 시각이 아니라 수집에 매달리나
@@ -284,6 +286,22 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `EVALUATION_ENV_FILE` | 환경파일 |
 | `EVALUATION_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
 | `EVALUATION_KEPT_OUTPUT` | 남길 출력 길이 |
+
+#### 파이프라인 정량 평가
+
+지표와 임계는 환경변수가 아니라 `pipelines/evaluation_metrics.toml`이 갖는다 — 환경변수로 두면
+임계가 느슨해진 사실이 이력에 남지 않는다. 여기 있는 것은 **어디서 돌릴지**뿐이다. 설계는
+[`evaluation-design.md`](./evaluation-design.md).
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `PIPELINE_EVALUATION_IMAGE` | 평가를 돌릴 이미지 |
+| `PIPELINE_EVALUATION_MEMORY_LIMIT` | 상한 |
+| `PIPELINE_EVALUATION_ENV_FILE` | 환경파일 |
+| `PIPELINE_EVALUATION_OBSERVATIONS_DIR` | 증거 파일을 읽는 자리 |
+| `PIPELINE_EVALUATION_TIMEOUT_MINUTES` | 파이프라인 하나를 끊는 시간 |
+| `PIPELINE_EVALUATION_ROUND_TIMEOUT_MINUTES` | 회차 전체를 끊는 시간 |
+| `PIPELINE_EVALUATION_KEPT_OUTPUT` | 남길 출력 길이 |
 
 #### 알림
 

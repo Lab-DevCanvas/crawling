@@ -248,6 +248,8 @@
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── evaluate_pipelines.py       # 이미 모은 증거(JSON)로 파이프라인 하나를 재고 판정해 evaluation/runs/에 회차 결과를 쓴다
+│   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다
 │   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
@@ -274,11 +276,15 @@
 │   ├── index_changes.py            # 수집 회차가 끝나면(자산) 바뀐 공고를 벡터로 — 원격 기계에서 돈다
 │   ├── refine_activities.py        # 정제(수동) — 공급자 키가 없어 첫 작업이 그 사실을 말하고 멈춘다
 │   ├── reindex_all.py              # 전수 색인(수동) — 워커 정지→실행→복구→판정 순서가 들어 있다
+│   ├── evaluate_pipelines.py       # 파이프라인 평가(수동) — 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다
 │   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
 ├── pipelines/                      # 사람이 손으로 고치는 **선언** — 코드가 아니다
 │   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
 │   ├── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
+├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다)
+│   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
+│   └── runs/                       #   회차 결과(<날짜>-<파이프라인>.json)
 ├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
 │   ├── README.md
 │   ├── collect_all.sh              # cron이 부르는 수집 루프 — 소스마다 메모리 상한 건 별도 컨테이너를 순차 실행
@@ -323,6 +329,7 @@
 | `dags/` | **배선만** — 어떤 작업이 어떤 순서로 돌고 주기·재시도·동시 실행 수가 얼마인가. 값은 `_config.py`가, 자산 이름은 `_assets.py`가 소유한다. 쓰는 방법은 [`airflow-operations.md`](./airflow-operations.md), 근거는 [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | 실제 하는 일(그건 컨테이너 안에서 — `scripts/orchestration/`이 명령을 만든다), 판단 로직, 저장소 코드 import |
 | `pipelines/` | 사람이 손으로 고치는 선언 — 검색 조합과 평가 질문. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 API가 요청마다 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
+| `evaluation/` | 평가의 기준선과 회차 결과 — 기계가 쓴 키 정렬 JSON이라 차이가 "어느 숫자가 움직였나"로 읽힌다(근거는 [`evaluation-design.md`](./evaluation-design.md) 7절). API가 읽지 않으므로 런타임 선언이 아니다 | 손으로 쓴 값, 항목별 원본 출력 |
 | `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). **지금 수집을 깨우는 자리이고**, 전환이 끝나면 `dags/`가 그 일을 받는다 — 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |

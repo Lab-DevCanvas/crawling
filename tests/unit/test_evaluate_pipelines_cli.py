@@ -1,0 +1,224 @@
+"""`scripts/evaluate_pipelines.py`·`scripts/promote_evaluation_baseline.py`의 계약 테스트.
+
+역할/범위: 지표 계산과 판정은 `src/core/services/evaluation/`의 몫이라 여기서 다시 검증하지
+않는다. 이 파일이 고정하는 것은 **두 진입점이 그 순수 로직을 어떻게 엮는가** — 증거 파일 →
+회차 문서, 지난 회차 파일 → 연속 차단, 회차 문서 → 기준선 — 와 종료 코드다.
+
+왜 종료 코드가 계약인가: 관문은 종료 코드로만 사람과 DAG에 말한다. 실패가 0으로 끝나면 아무도
+멈추지 않고, 승격이 거절해야 할 때 0으로 끝나면 망가진 회차가 기준선이 된다.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from src.core.services.evaluation.records import DOCUMENT_VERSION
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+
+SUCCESS_RATE = "collection.source_success_rate"
+
+
+def _load_module(filename: str, alias: str):
+    """`scripts/`는 패키지가 아니라 파일 경로로 직접 로드한다(scripts/checks/만 패키지다)."""
+    path = CRAWLING_ROOT / "scripts" / filename
+    spec = importlib.util.spec_from_file_location(alias, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def evaluate(monkeypatch):
+    module = _load_module("evaluate_pipelines.py", "evaluate_pipelines_under_test")
+    # 실제 .env를 프로세스 환경에 올리면 되돌릴 수 없고 뒤의 테스트로 샌다.
+    monkeypatch.setattr(module, "load_env_file", lambda: None)
+    return module
+
+
+@pytest.fixture
+def promote():
+    return _load_module("promote_evaluation_baseline.py", "promote_baseline_under_test")
+
+
+def _sources(dead: int = 0) -> dict[str, Any]:
+    """열세 소스. 앞의 `dead`개는 목록은 보였으나 하나도 저장하지 못했다."""
+    entries = []
+    for index in range(13):
+        stored = 0 if index < dead else 10
+        entries.append(
+            {
+                "source": f"source-{index}",
+                "listed": 10,
+                "stored": stored,
+                "required_fields": ["title"],
+                "filled": {"title": stored},
+                "duplicates": 0,
+                "freshness_lag_hours": [1.0, 1.0],
+            }
+        )
+    return {"sources": entries}
+
+
+def _write(path: Path, body: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def _run(evaluate, tmp_path: Path, observations: Path, *extra: str, pipeline: str = "collection"):
+    return evaluate.main(
+        [
+            "--pipeline",
+            pipeline,
+            "--observations",
+            str(observations),
+            "--output",
+            str(tmp_path / "runs"),
+            "--baseline-dir",
+            str(tmp_path / "baseline"),
+            *extra,
+        ]
+    )
+
+
+def _only_run_file(tmp_path: Path) -> dict[str, Any]:
+    files = list((tmp_path / "runs").glob("*-collection.json"))
+    assert len(files) == 1
+    return json.loads(files[0].read_text(encoding="utf-8"))
+
+
+def test_collection_run_writes_document_and_exits_zero(evaluate, tmp_path, capsys):
+    observations = _write(tmp_path / "obs.json", _sources())
+
+    code = _run(evaluate, tmp_path, observations)
+
+    assert code == 0
+    document = _only_run_file(tmp_path)
+    assert document["pipeline"] == "collection"
+    assert document["document_version"] == DOCUMENT_VERSION
+    assert document["status"] in {"pass", "warn"}
+    assert SUCCESS_RATE in document["metrics"]
+    assert SUCCESS_RATE in capsys.readouterr().out
+
+
+def test_raising_metric_is_left_out_and_run_fails_naming_it(
+    evaluate, tmp_path, monkeypatch, capsys
+):
+    def boom(spec, observations):
+        raise RuntimeError("계산 실패")
+
+    monkeypatch.setitem(evaluate.registry.COLLECTION_METRICS, SUCCESS_RATE, boom)
+    observations = _write(tmp_path / "obs.json", _sources())
+
+    code = _run(evaluate, tmp_path, observations)
+
+    assert code == 1
+    document = _only_run_file(tmp_path)
+    assert SUCCESS_RATE not in document["metrics"]
+    assert any(SUCCESS_RATE in failure for failure in document["failures"])
+    assert "계산 실패" in capsys.readouterr().out
+
+
+def test_pipeline_outside_declaration_is_rejected(evaluate, tmp_path):
+    observations = _write(tmp_path / "obs.json", _sources())
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(evaluate, tmp_path, observations, pipeline="not-a-pipeline")
+
+    assert excinfo.value.code == 2
+    assert not (tmp_path / "runs").exists()
+
+
+def test_unreadable_observations_exit_without_writing_a_run(evaluate, tmp_path):
+    code = _run(evaluate, tmp_path, tmp_path / "missing.json")
+
+    assert code == 2
+    assert not (tmp_path / "runs").exists()
+
+
+def test_failing_run_returns_one(evaluate, tmp_path):
+    # 소스 하나뿐이면 모든 지표가 최소 표본에 못 미친다 — 덮개가 비면 실패여야 한다.
+    observations = _write(tmp_path / "obs.json", {"sources": _sources()["sources"][:1]})
+
+    assert _run(evaluate, tmp_path, observations) == 1
+    assert _only_run_file(tmp_path)["status"] == "fail"
+
+
+def test_second_run_reads_breached_from_the_first_run_file(evaluate, tmp_path):
+    _write(
+        tmp_path / "baseline" / "collection.json",
+        {"metrics": {SUCCESS_RATE: {"value": 1.0, "sample_size": 13}}},
+    )
+    observations = _write(tmp_path / "obs.json", _sources(dead=2))
+
+    first = _run(evaluate, tmp_path, observations)
+    assert first == 0
+    assert _only_run_file(tmp_path)["breached"] == [SUCCESS_RATE]
+
+    second = _run(evaluate, tmp_path, observations)
+    assert second == 1
+    assert any("연속 두 회차" in line for line in _only_run_file(tmp_path)["failures"])
+
+
+def _run_document(**overrides: Any) -> dict[str, Any]:
+    document: dict[str, Any] = {
+        "document_version": DOCUMENT_VERSION,
+        "pipeline": "collection",
+        "measured_at": "2026-11-08T00:00:00+00:00",
+        "commit": "abc1234",
+        "status": "pass",
+        "metrics": {
+            SUCCESS_RATE: {"value": 1.0, "sample_size": 13, "detail": {"메모": "버려진다"}},
+        },
+    }
+    document.update(overrides)
+    return document
+
+
+def _promote(promote, tmp_path: Path, document: dict[str, Any], pipeline: str = "collection"):
+    run = _write(tmp_path / "run.json", document)
+    return promote.main(
+        [
+            "--pipeline",
+            pipeline,
+            "--run",
+            str(run),
+            "--baseline-dir",
+            str(tmp_path / "baseline"),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"pipeline": "rag"},
+        {"status": "fail"},
+        {"commit": "unknown"},
+        {"document_version": DOCUMENT_VERSION + 1},
+    ],
+    ids=["pipeline", "fail-status", "unknown-commit", "document-version"],
+)
+def test_promote_refuses_and_writes_nothing(promote, tmp_path, capsys, overrides):
+    code = _promote(promote, tmp_path, _run_document(**overrides))
+
+    assert code == 1
+    assert "승격하지 않았다" in capsys.readouterr().err
+    assert not (tmp_path / "baseline").exists()
+
+
+def test_promote_writes_baseline_with_value_and_sample_size_only(promote, tmp_path):
+    assert _promote(promote, tmp_path, _run_document()) == 0
+
+    baseline = json.loads((tmp_path / "baseline" / "collection.json").read_text(encoding="utf-8"))
+    assert baseline["commit"] == "abc1234"
+    assert baseline["metrics"] == {SUCCESS_RATE: {"value": 1.0, "sample_size": 13}}

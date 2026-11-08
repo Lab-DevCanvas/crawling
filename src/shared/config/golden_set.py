@@ -66,6 +66,12 @@ class GoldenQuestion:
     text: str
     #: 맞는 답이 없는 것이 정답인 질문. 빈 결과를 내놓는지 보는 자리다.
     expects_empty: bool
+    #: 관문의 판정에 쓰는 질문인가. 거짓이면 **지표판에만** 오른다.
+    #:
+    #: 왜 가르는가: 집합 전부를 관문에 쓰면 관문을 통과시키는 모든 변경이 채택된다 — 정답을
+    #: 코드에 박는 것까지. 지표판 전용 질문을 조합 선택에 쓰지 않으면, 관문용에 맞춰 조정한
+    #: 변경이 둘의 간격으로 드러난다.
+    gating: bool
     relevant: frozenset[str]
     irrelevant: frozenset[str]
     unjudged: frozenset[str]
@@ -150,6 +156,12 @@ def _parse_question(body: dict[str, object], source: Path) -> GoldenQuestion:
     if not isinstance(expects_empty, bool):
         raise GoldenSetError(f"{source}의 {where}의 `expects_empty`가 true/false가 아니다")
 
+    # 적지 않으면 관문용이다. 기본을 지표판 전용으로 두면 질문을 늘려도 관문의 표본이 늘지
+    # 않고, 그 상태는 "관문이 서지 않는다"로만 보여 원인을 가리킨다.
+    gating = body.get("gating", True)
+    if not isinstance(gating, bool):
+        raise GoldenSetError(f"{source}의 {where}의 `gating`이 true/false가 아니다")
+
     items = body.get("items", [])
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         raise GoldenSetError(f"{source}의 {where}의 `items`가 표 배열이 아니다")
@@ -173,6 +185,7 @@ def _parse_question(body: dict[str, object], source: Path) -> GoldenQuestion:
         id=question_id,
         text=text,
         expects_empty=expects_empty,
+        gating=gating,
         relevant=frozenset(by_label[LABEL_RELEVANT]),
         irrelevant=frozenset(by_label[LABEL_IRRELEVANT]),
         unjudged=frozenset(by_label[LABEL_UNJUDGED]),

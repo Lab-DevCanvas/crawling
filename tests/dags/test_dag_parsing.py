@@ -229,6 +229,32 @@ def test_the_evaluation_tasks_are_not_retried(dagbag):
         assert dagbag.dags["evaluate_variants"].get_task(task_id).retries == 0
 
 
+# ---------------------------------------------------------------------------
+# 파이프라인 평가 DAG — 매핑된 작업, 사람이 누를 때만
+# ---------------------------------------------------------------------------
+def test_the_pipeline_evaluation_dag_is_registered(dagbag):
+    assert "evaluate_pipelines" in dagbag.dags
+
+
+def test_the_pipeline_evaluation_dag_has_no_schedule(dagbag):
+    """예산 경로는 공급자 호출이 비용이다 — 예정 실행은 아무도 읽지 않는 평가에 돈을 쓴다."""
+    assert dagbag.dags["evaluate_pipelines"].schedule is None
+
+
+def test_the_pipeline_evaluation_summary_runs_even_when_a_pipeline_fails(dagbag):
+    """기본 규칙이면 한 파이프라인의 실패로 요약이 건너뛰어져 나머지 결과가 가려진다."""
+    from airflow.sdk import TriggerRule
+
+    task = dagbag.dags["evaluate_pipelines"].get_task("summarize")
+
+    assert task.trigger_rule == TriggerRule.ALL_DONE
+
+
+def test_the_pipeline_evaluation_tasks_are_not_retried(dagbag):
+    for task_id in ("pipelines", "evaluate", "summarize"):
+        assert dagbag.dags["evaluate_pipelines"].get_task(task_id).retries == 0
+
+
 #: 깨우는 일을 **이미 넘겨받은** DAG. 여기 없는 DAG가 깨어나면 같은 일을 하던 쪽과 겹친다.
 #:
 #: 전에는 "전부 멈춘 상태"를 고정했다. 그것은 전환 **전**의 모양이고, 수집을 넘겨받으면서

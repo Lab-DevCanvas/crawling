@@ -143,3 +143,99 @@ def comparison_problem(comparison: dict[str, object]) -> str:
             f"모든 질문({len(rows)}개)에서 두 변형의 답이 같다 — 조합이 실제로 갈렸는지 확인할 것"
         )
     return ""
+
+
+# ---------------------------------------------------------------------------
+# 파이프라인 평가 DAG — 파이프라인마다 진입점을 한 번씩 돈다
+# ---------------------------------------------------------------------------
+
+#: 파이프라인 평가 진입점. 인자 이름은 그 파일의 `add_argument`가 소유하고, 테스트가 대조한다.
+PIPELINE_ENTRYPOINT: Final = ("python", "scripts/evaluate_pipelines.py")
+
+#: 선언된 파이프라인 이름을 한 줄에 하나씩 내보내는 명령.
+#:
+#: 목록을 오케스트레이터가 직접 읽지 않고 컨테이너에 묻는 이유: 단일 출처는 이미지 안의 선언
+#: 파일을 읽는 코드이고, 오케스트레이터 환경에는 그 코드를 불러올 의존성이 없다. 양쪽에서 각자
+#: 읽으면 목록이 갈라진다.
+PIPELINE_LIST_COMMAND: Final = (
+    "python",
+    "-c",
+    "from src.shared.config.evaluation_metrics import get_declaration;"
+    "print(*get_declaration().pipeline_order, sep=chr(10))",
+)
+
+#: 실행 인자의 기본값. **비어 있으면 선언된 파이프라인 전부**다.
+#:
+#: 기본이 "전부"인 이유: 버튼 한 번이 일부만 돌리면 나머지가 평가되지 않은 채 "돌렸다"로
+#: 읽힌다. 일부만 돌리는 것은 사람이 골랐을 때만 일어나야 한다.
+DEFAULT_PIPELINES: Final[list[str]] = []
+
+#: 예산 경로 기본값은 **꺼짐**이다. 공급자 호출은 비용이고, 버튼 한 번이 그것을 파이프라인
+#: 수만큼 쓰면 안 된다. 켜는 것은 사람이 그 회차에서 결정한다.
+DEFAULT_BUDGET: Final = False
+
+#: 평가 진입점의 종료 코드. 1은 관문 실패(숫자가 나빠졌다), 2는 증거를 읽지 못해 판정 자체를
+#: 못 한 것이다 — 손 쓸 곳이 달라 따로 말한다.
+GATE_FAILED_EXIT_CODE: Final = 1
+EVIDENCE_UNREADABLE_EXIT_CODE: Final = 2
+
+
+def declared_pipelines(stdout: str) -> list[str]:
+    """선언된 파이프라인 이름. 비면 실패로 본다.
+
+    빈 목록을 성공으로 넘기면 아무것도 평가하지 않은 회차가 초록이 된다.
+    """
+    names = [line.strip() for line in stdout.splitlines() if line.strip()]
+    if not names:
+        raise EvaluationError("선언된 파이프라인이 없다 — 이미지나 선언 파일을 확인할 것")
+    return names
+
+
+def select_pipelines(declared: Sequence[str], requested: Sequence[str]) -> list[str]:
+    """돌릴 파이프라인. 요청이 비면 선언된 전부를 **선언 순서대로** 돌린다.
+
+    선언에 없는 이름은 거절한다. 오타를 조용히 건너뛰면 사람은 골라서 돌렸다고 믿는데 그
+    파이프라인은 평가되지 않았다.
+    """
+    unknown = [name for name in requested if name not in declared]
+    if unknown:
+        raise EvaluationError(f"선언되지 않은 파이프라인: {', '.join(unknown)}")
+    return [name for name in declared if name in requested] if requested else list(declared)
+
+
+def pipeline_command(pipeline: str, observations_dir: str, *, budget: bool) -> tuple[str, ...]:
+    """파이프라인 하나를 평가하는 명령."""
+    command: tuple[str, ...] = (*PIPELINE_ENTRYPOINT, "--pipeline", pipeline)
+    command += ("--observations", f"{observations_dir.rstrip('/')}/{pipeline}.json")
+    return (*command, "--budget") if budget else command
+
+
+def pipeline_record(pipeline: str, exit_code: int, stdout: str, kept: int) -> dict[str, object]:
+    """한 파이프라인의 결과를 **값으로** 만든다 — 실패해도 다음 파이프라인을 막지 않게."""
+    return {"pipeline": pipeline, "exit_code": exit_code, "output": stdout[-kept:]}
+
+
+def pipelines_failure_reason(records: Sequence[dict[str, object]], expected: Sequence[str]) -> str:
+    """돌지 못했거나 실패한 파이프라인을 **이름으로** 말한다. 없으면 빈 문자열.
+
+    기대 목록과 결과를 견주는 이유: 매핑된 작업이 결과를 남기지 못하고 죽으면 그 파이프라인은
+    결과 목록에서 **사라지고**, 남은 것만 보면 전부 성공으로 읽힌다.
+    """
+    # 실패한 매핑 작업의 자리는 값이 아닌 것으로 올 수 있다 — 그 자리는 "결과 없음"이 된다.
+    by_name = {
+        str(record.get("pipeline")): record.get("exit_code")
+        for record in records
+        if isinstance(record, dict)
+    }
+    problems = []
+    for name in expected:
+        code = by_name.get(name)
+        if code is None:
+            problems.append(f"{name}: 결과를 남기지 못했다")
+        elif code == GATE_FAILED_EXIT_CODE:
+            problems.append(f"{name}: 관문 실패")
+        elif code == EVIDENCE_UNREADABLE_EXIT_CODE:
+            problems.append(f"{name}: 증거 파일을 읽지 못했다")
+        elif code != 0:
+            problems.append(f"{name}: 종료 코드 {code}")
+    return "; ".join(problems)

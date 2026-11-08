@@ -75,6 +75,9 @@ jobs:
       - name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
         run: python scripts/check_repo_paths.py
 
+      - name: 정답집 자리 검사 (기계가 낸 후보가 판정으로 둔갑하지 않는지)
+        run: python scripts/check_golden_set.py
+
       - name: 환경변수 직접 읽기 검사 (설정은 Settings 단일 진입점으로만 읽는지)
         run: python scripts/check_env_access.py
 

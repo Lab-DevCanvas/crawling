@@ -42,13 +42,24 @@ RagMetric = Callable[[MetricSpec, Sequence[rag.QuestionOutcome]], MetricValue]
 TOP_K: Final = 5
 
 
-def _at_k(
-    metric: Callable[..., MetricValue],
-) -> RagMetric:
-    """`k`를 받는 지표를 `k` 없는 모양으로 묶는다. `k`의 단일 출처는 `TOP_K`다."""
+def _at_k(metric: Callable[..., MetricValue]) -> RagMetric:
+    """`k`를 받는 지표를 `k` 없는 모양으로 묶고, 관문용/지표판 전용 분리를 씌운다.
+
+    `k`의 단일 출처는 `TOP_K`다. 분리를 여기서 씌우는 이유: 지표 함수마다 되풀이하면 새 지표를
+    더할 때 빠뜨리게 되고, 빠뜨린 지표는 **지표판 전용 질문까지 값에 섞어** 조합 선택에 쓴다.
+    """
 
     def measure(spec: MetricSpec, outcomes: Sequence[rag.QuestionOutcome]) -> MetricValue:
-        return metric(spec, outcomes, k=TOP_K)
+        return rag.with_panel_reference(lambda subset: metric(spec, subset, k=TOP_K), outcomes)
+
+    return measure
+
+
+def _whole(metric: Callable[..., MetricValue]) -> RagMetric:
+    """`k`를 받지 않는 RAG 지표에 같은 분리를 씌운다."""
+
+    def measure(spec: MetricSpec, outcomes: Sequence[rag.QuestionOutcome]) -> MetricValue:
+        return rag.with_panel_reference(lambda subset: metric(spec, subset), outcomes)
 
     return measure
 
@@ -85,8 +96,8 @@ RAG_METRICS: Final[Mapping[str, RagMetric]] = {
     "rag.recall_at_k": _at_k(rag.recall_at_k),
     "rag.precision_at_k": _at_k(rag.precision_at_k),
     "rag.unjudged_at_k": _at_k(rag.unjudged_at_k),
-    "rag.empty_result_correctness": rag.empty_result_correctness,
-    "rag.citation_integrity": rag.citation_integrity,
+    "rag.empty_result_correctness": _whole(rag.empty_result_correctness),
+    "rag.citation_integrity": _whole(rag.citation_integrity),
 }
 
 #: 구현이 있는 지표 이름 전부. 선언과 이 집합이 어긋나는 것은 검사기가 막는다.

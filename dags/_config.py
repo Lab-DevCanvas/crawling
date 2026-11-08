@@ -196,6 +196,47 @@ class EvaluationConfig:
 
 
 @dataclass(frozen=True)
+class PipelineEvaluationConfig:
+    """파이프라인 평가 DAG가 쓰는 값 전부.
+
+    변형 비교(`EvaluationConfig`)와 값을 나누는 이유: 둘은 이미지만 같고 제한 시간·증거 위치가
+    다르다. 하나로 합치면 한쪽을 조일 때 다른 쪽이 함께 바뀐다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 컨테이너 안에서 증거 파일이 놓이는 폴더. 파일 이름은 `<파이프라인>.json`이다.
+    #:
+    #: 증거를 모으는 일은 이 DAG의 몫이 아니다 — 모으는 쪽이 이 폴더에 둔다
+    #: (`scripts/evaluate_pipelines.py` 머리말).
+    observations_dir: str
+    #: 결과에 담아 둘 출력 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
+    kept_output: int
+    #: 파이프라인 **하나**의 제한 시간.
+    timeout: timedelta
+    #: 회차 전체를 끊는 시간. 파이프라인이 순차로 돌므로 `timeout`에 파이프라인 수를 곱한 것보다
+    #: 크게 둔다. 끝나지 않는 회차가 다음 회차를 막지 않게 스케줄러가 재는 상한이다.
+    round_timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> PipelineEvaluationConfig:
+        return cls(
+            image=_env("PIPELINE_EVALUATION_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("PIPELINE_EVALUATION_MEMORY_LIMIT", "700m"),
+            env_file=_env("PIPELINE_EVALUATION_ENV_FILE", str(REPO_ROOT / ".env")),
+            observations_dir=_env(
+                "PIPELINE_EVALUATION_OBSERVATIONS_DIR", "evaluation/observations"
+            ),
+            kept_output=int(_env("PIPELINE_EVALUATION_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("PIPELINE_EVALUATION_TIMEOUT_MINUTES", "30"))),
+            round_timeout=timedelta(
+                minutes=int(_env("PIPELINE_EVALUATION_ROUND_TIMEOUT_MINUTES", "150"))
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 

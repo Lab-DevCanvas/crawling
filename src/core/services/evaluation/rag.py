@@ -25,7 +25,7 @@ RAG 파이프라인의 지표 — 식별자 집합과 빈 결과와 인용.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from src.core.types.evaluation import MetricSpec, MetricValue
@@ -52,6 +52,8 @@ class QuestionOutcome:
     irrelevant: frozenset[str] = field(default_factory=frozenset)
     #: 이 질문은 **빈 결과가 정답**이다(없는 것을 묻는 질문).
     expects_empty: bool = False
+    #: 관문의 판정에 쓰는 질문인가. 거짓이면 지표판에만 오른다 — 이유는 정답집 선언이 갖는다.
+    gating: bool = True
     citations: tuple[Citation, ...] = ()
 
     def judged(self) -> frozenset[str]:
@@ -60,6 +62,40 @@ class QuestionOutcome:
 
 def _mean(values: Sequence[float]) -> float:
     return sum(values) / len(values) if values else 0.0
+
+
+def _split(
+    outcomes: Sequence[QuestionOutcome],
+) -> tuple[list[QuestionOutcome], list[QuestionOutcome]]:
+    """관문용과 지표판 전용으로 가른다.
+
+    지표의 **값**은 관문용에서만 나온다. 지표판 전용 질문까지 값에 섞으면 그 질문도 조합을
+    고르는 데 쓰이게 되고, 그러면 가른 이유 자체가 사라진다 — 가른 이유는 관문에 맞춰 조정한
+    변경을 드러내는 것이고, 드러내려면 한쪽이 선택에 관여하지 않아야 한다.
+    """
+    gating = [outcome for outcome in outcomes if outcome.gating]
+    panel = [outcome for outcome in outcomes if not outcome.gating]
+    return gating, panel
+
+
+def with_panel_reference(
+    metric: Callable[[Sequence[QuestionOutcome]], MetricValue],
+    outcomes: Sequence[QuestionOutcome],
+) -> MetricValue:
+    """관문용으로 값을 내고, 지표판 전용 질문의 같은 값을 설명에 붙인다.
+
+    둘의 간격이 벌어지면 관문용에 맞춰 조정했다는 신호다. 그 비교가 없으면 조정은 보이지 않는다.
+    """
+    gating, panel = _split(outcomes)
+    value = metric(gating)
+    if not panel:
+        return value
+    detail = dict(value.detail)
+    reference = metric(panel)
+    detail["지표판_전용"] = {"값": round(reference.value, 4), "표본": reference.sample_size}
+    return MetricValue(
+        spec=value.spec, value=value.value, sample_size=value.sample_size, detail=detail
+    )
 
 
 def recall_at_k(spec: MetricSpec, outcomes: Sequence[QuestionOutcome], *, k: int) -> MetricValue:

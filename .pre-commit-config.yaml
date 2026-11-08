@@ -66,6 +66,14 @@ repos:
         # 다시 적으면 검사 범위가 두 벌이 되고, 한쪽만 넓힐 때 조용한 구멍이 남는다.
         # 범위의 단일 출처는 scripts/checks/external_refs.py의 DEFAULT_ROOTS다.
 
+      - id: golden-set
+        name: 정답집 자리 검사 (기계가 낸 후보가 판정으로 둔갑하지 않는지)
+        entry: python scripts/check_golden_set.py
+        language: system
+        pass_filenames: false
+        # 규칙의 단일 출처는 scripts/checks/golden_set.py의 RULES — 위와 같은 이유로
+        # `files:` 필터를 두지 않는다.
+
       - id: repo-paths
         name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
         entry: python scripts/check_repo_paths.py
