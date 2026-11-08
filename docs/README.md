@@ -39,6 +39,8 @@
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
+| [`evaluation-design.md`](./evaluation-design.md) | 네 파이프라인(수집·정제·색인·RAG)을 **정량으로** 재는 환경의 설계 — 지표 정의, 정답집의 출처와 모양, 관문의 판정 규칙, 배치와 기계 검사. 사용자 행동 분석은 범위 밖이다 |
+| [`evaluation-design.md`](./evaluation-design.md) | 네 파이프라인(수집·정제·색인·RAG)을 **정량으로** 재는 환경의 설계 — 지표 정의, 정답집의 출처와 모양, 관문의 판정 규칙, 배치와 기계 검사. 사용자 행동 분석은 범위 밖이다 |
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |
 | [`rag-design-plan.md`](./rag-design-plan.md) | AI 공고 검색 RAG 설계 초안 — 검색·근거·대화 API 계약, 색인 갱신, 단계별 구현과 평가 기준. 미확정 제안을 포함 |
 | [`pipeline-orchestration-research.md`](./pipeline-orchestration-research.md) | 파이프라인을 오케스트레이터로 옮기기 전에 사실로 확인한 것 — 실제 VM 자원, Airflow가 요구하는 메모리, 파이프라인 정의의 보관 형식, 이미 있는 교체 수단. 조사 노트이고 설계안이 아니다 |
