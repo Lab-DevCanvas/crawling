@@ -13,6 +13,10 @@
 되어 반드시 어긋난다. 그래서 dataclass를 단일 진실로 두고 pydantic 모델을 여기서 생성한다
 (`scripts/gen_source_enum.py`가 SOURCE_REGISTRY에서 `RawSource` Enum을 생성하는 것과 같은 방식).
 
+필드 **설명**은 dataclass의 줄 끝 주석에서 그대로 옮긴다. 다시 적지 않는 이유: 같은 설명을 두
+벌 두면 한쪽만 고쳐지고, 그러면 API 문서와 SDK 문서가 소스 코드와 다른 말을 한다. 주석이 없는
+필드는 **비워 둔다** — 짐작으로 채우면 틀린 설명이 명세를 타고 FE까지 간다.
+
 필드 타입 변환 규칙:
 - `source` 필드는 판별 유니온(discriminated union)의 discriminator라서 `Literal["<source>"]`로
   좁힌다 — 이 값이 있어야 openapi/SDK가 "어느 소스의 응답인지"로 모델을 가려낼 수 있다.
@@ -28,6 +32,9 @@
 
 from __future__ import annotations
 
+import inspect
+import pathlib
+import subprocess
 import sys
 import types
 import typing
@@ -89,13 +96,41 @@ def _render_type(annotation: object) -> str:
     raise ValueError(f"raw dataclass에서 지원하지 않는 타입: {annotation!r}")
 
 
-def _render_field(source: str, name: str, annotation: object) -> str:
+def _trailing_comments(dto: type) -> dict[str, str]:
+    """dataclass 선언의 줄 끝 주석을 필드별로 모은다.
+
+    `ast`가 아니라 원본 줄을 읽는 이유: 주석은 구문 트리에 남지 않는다. 그래서 주석을 옮기려면
+    소스를 글자 그대로 봐야 한다.
+    """
+    source_file = inspect.getsourcefile(dto)
+    if source_file is None:
+        return {}
+    comments: dict[str, str] = {}
+    for line in pathlib.Path(source_file).read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "#" not in stripped:
+            continue
+        declaration, _, comment = stripped.partition("#")
+        field_name, separator, _ = declaration.partition(":")
+        if not separator:
+            continue
+        field_name = field_name.strip()
+        if field_name.isidentifier() and comment.strip():
+            comments.setdefault(field_name, comment.strip())
+    return comments
+
+
+def _render_field(source: str, name: str, annotation: object, description: str) -> str:
     if name == "source":
         return f'    source: Literal["{source}"]\n'
     rendered = _render_type(annotation)
     if not rendered.endswith("None"):
         rendered = f"{rendered} | None"
-    return f"    {name}: {rendered} = None\n"
+    if not description:
+        return f"    {name}: {rendered} = None\n"
+    # 설명에 큰따옴표가 들어오면 생성된 코드가 깨진다 — 작은따옴표로 감싼다.
+    quoted = description.replace("\\", "\\\\").replace("'", "\\'")
+    return f"    {name}: {rendered} = Field(default=None, description='{quoted}')\n"
 
 
 def _render_model(source: str, dto: type) -> str:
@@ -108,9 +143,29 @@ def _render_model(source: str, dto: type) -> str:
         '    """\n',
         "\n",
     ]
+    comments = _trailing_comments(dto)
     for field in dataclass_fields(dto):
-        lines.append(_render_field(source, field.name, hints[field.name]))
+        lines.append(
+            _render_field(source, field.name, hints[field.name], comments.get(field.name, ""))
+        )
     return "".join(lines)
+
+
+def _formatted(source: str) -> str:
+    """포매터를 통과시킨 결과.
+
+    **왜 생성기가 포맷까지 하는가**: 포매터가 손댈 모양으로 파일을 내면, 아무도 아무것도 하지
+    않았는데 드리프트가 생긴다 — 생성한 사람은 통과하고, 그 뒤 포맷을 돌린 사람에게서 깨진다.
+    드리프트 시험이 이 함수를 그대로 쓰므로 양쪽이 같은 모양을 본다.
+    """
+    completed = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘긴다
+        [sys.executable, "-m", "ruff", "format", "--stdin-filename", str(OUTPUT_PATH), "-"],
+        input=source,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return completed.stdout
 
 
 def render_module() -> str:
@@ -137,7 +192,7 @@ def render_module() -> str:
     for source in sources:
         chunks.append(f'    "{source}": {_class_name(source)},\n')
     chunks.append("}\n")
-    return "".join(chunks)
+    return _formatted("".join(chunks))
 
 
 def main() -> None:

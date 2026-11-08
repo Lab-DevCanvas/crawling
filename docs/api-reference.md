@@ -965,43 +965,43 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `award` | `string` 또는 `null` | 아니오 | - |
-| `category` | `string` 또는 `null` | 아니오 | - |
-| `contest_id` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
+| `award` | `string` 또는 `null` | 아니오 | (상세) 시상내역 원문 |
+| `category` | `string` 또는 `null` | 아니오 | 분야 |
+| `contest_id` | `string` 또는 `null` | 아니오 | 올콘 내부 공모전 ID(cl_srl) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `extra_fields` | `object` 또는 `null` | 아니오 | - |
-| `host` | `string` 또는 `null` | 아니오 | - |
-| `organizer` | `string` 또는 `null` | 아니오 | - |
+| `host` | `string` 또는 `null` | 아니오 | (상세) 주최 기관(들) |
+| `organizer` | `string` 또는 `null` | 아니오 | (상세) 주관 기관 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
 | `period_end` | `string` 또는 `null` | 아니오 | - |
 | `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 상세페이지 접수기간 원문(예: "26.08.11 ~ 26.11.25") |
 | `source` | `string` | 예 | - |
-| `sponsor` | `string` 또는 `null` | 아니오 | - |
-| `status` | `string` 또는 `null` | 아니오 | - |
-| `target` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `string` 또는 `null` | 아니오 | - |
+| `sponsor` | `string` 또는 `null` | 아니오 | (상세) 후원/협찬 기관 |
+| `status` | `string` 또는 `null` | 아니오 | 목록 화면의 진행상태 원문(D-day 포함, 참고용) |
+| `target` | `string` 또는 `null` | 아니오 | (상세) 응모대상 |
+| `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
+| `view_count` | `string` 또는 `null` | 아니오 | 조회수 |
 
 ### `AllforyoungRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `apply_url` | `string` 또는 `null` | 아니오 | - |
-| `description` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `organization` | `string` 또는 `null` | 아니오 | - |
+| `apply_url` | `string` 또는 `null` | 아니오 | (상세) 실제 지원/신청 링크 |
+| `description` | `string` 또는 `null` | 아니오 | (상세) 본문 요약(사이트가 이미 요약해서 제공) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `organization` | `string` 또는 `null` | 아니오 | 주최기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `post_id` | `string` 또는 `null` | 아니오 | - |
-| `raw_dday` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 상세의 end_at 기반 |
+| `period_start` | `string` 또는 `null` | 아니오 | 상세의 start_date 기반 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
+| `post_id` | `string` 또는 `null` | 아니오 | 요즘것들 내부 게시글 ID |
+| `raw_dday` | `string` 또는 `null` | 아니오 | 목록의 원본 D-day 텍스트("D-7", "상시" 등, 참고용 원본 보존) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
 | `source` | `string` | 예 | - |
-| `tags` | array of `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
+| `tags` | array of `string` 또는 `null` | 아니오 | 목록/상세 공통 — 사이트가 부여한 태그명 목록 |
+| `title` | `string` 또는 `null` | 아니오 | 활동 제목 |
 
 ### `ApplicationInfo`
 
@@ -1016,23 +1016,23 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `application_period` | `string` 또는 `null` | 아니오 | - |
-| `constructor` | `string` 또는 `null` | 아니오 | - |
-| `contact` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `house_kind` | `string` 또는 `null` | 아니오 | - |
-| `notice_date` | `string` 또는 `null` | 아니오 | - |
-| `pblanc_no` | `string` 또는 `null` | 아니오 | - |
+| `application_period` | `string` 또는 `null` | 아니오 | 청약기간 원문("시작 ~ 종료" 한 문자열) |
+| `constructor` | `string` 또는 `null` | 아니오 | 시공사 |
+| `contact` | `string` 또는 `null` | 아니오 | 문의처 전화번호 |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고) |
+| `house_kind` | `string` 또는 `null` | 아니오 | 주택구분 원문(민영/국민) |
+| `notice_date` | `string` 또는 `null` | 아니오 | 모집공고일 원문 |
+| `pblanc_no` | `string` 또는 `null` | 아니오 | 사이트가 공고에 부여한 번호(목록 행의 data-pbno) — dedup 키 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `region` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 청약기간 종료일 |
+| `period_start` | `string` 또는 `null` | 아니오 | 청약기간 시작일 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외) |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | application_period와 동일 |
+| `region` | `string` 또는 `null` | 아니오 | 지역 |
 | `source` | `string` | 예 | - |
-| `supply_type` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `winner_announce_date` | `string` 또는 `null` | 아니오 | - |
+| `supply_type` | `string` 또는 `null` | 아니오 | 분양/임대 구분 원문(분양주택/임대주택 등) |
+| `title` | `string` 또는 `null` | 아니오 | 주택명 |
+| `winner_announce_date` | `string` 또는 `null` | 아니오 | 당첨자발표 원문 |
 
 ### `BenefitItem`
 
@@ -1047,69 +1047,69 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `apply_methods` | array of `string` 또는 `null` | 아니오 | - |
-| `contact` | `string` 또는 `null` | 아니오 | - |
-| `department` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `first_registered` | `string` 또는 `null` | 아니오 | - |
-| `forms` | array of `object` 또는 `null` | 아니오 | - |
-| `interest_theme` | `string` 또는 `null` | 아니오 | - |
-| `life_cycle` | `string` 또는 `null` | 아니오 | - |
+| `apply_methods` | array of `string` 또는 `null` | 아니오 | (상세) 신청방법 설명 목록 |
+| `contact` | `string` 또는 `null` | 아니오 | (상세) 문의처 연락처 |
+| `department` | `string` 또는 `null` | 아니오 | 소관부처 |
+| `detail_url` | `string` 또는 `null` | 아니오 | 복지로 웹사이트 상세페이지 링크 |
+| `first_registered` | `string` 또는 `null` | 아니오 | 최초 등록 일자(YYYYMMDD) — 신청기간 아님 |
+| `forms` | array of `object` 또는 `null` | 아니오 | (상세) 관련 서식 목록([{"name","url"}, ...]) |
+| `interest_theme` | `string` 또는 `null` | 아니오 | (상세) 관심주제 분류(콤마 구분 원문) |
+| `life_cycle` | `string` 또는 `null` | 아니오 | (상세) 대상 생애주기 분류(콤마 구분 원문) |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
 | `period_end` | `string` 또는 `null` | 아니오 | - |
 | `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `provision_method` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
+| `provision_method` | `string` 또는 `null` | 아니오 | (상세) 제공방법 분류명 |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `selection_criteria` | `string` 또는 `null` | 아니오 | - |
-| `service_content` | `string` 또는 `null` | 아니오 | - |
-| `service_id` | `string` 또는 `null` | 아니오 | - |
+| `selection_criteria` | `string` 또는 `null` | 아니오 | (상세) 선정기준 서술 |
+| `service_content` | `string` 또는 `null` | 아니오 | (상세) 실제 제공되는 서비스 내용 서술 |
+| `service_id` | `string` 또는 `null` | 아니오 | 복지로 내부 서비스 ID(상세 API 조회 키) |
 | `source` | `string` | 예 | - |
-| `summary` | `string` 또는 `null` | 아니오 | - |
-| `support_cycle` | `string` 또는 `null` | 아니오 | - |
-| `target_characteristic` | `string` 또는 `null` | 아니오 | - |
-| `target_detail` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
+| `summary` | `string` 또는 `null` | 아니오 | 서비스 한 줄 요약(목록 API 제공) |
+| `support_cycle` | `string` 또는 `null` | 아니오 | (상세) 지원주기(예: 수시/월 1회 등) |
+| `target_characteristic` | `string` 또는 `null` | 아니오 | (상세) 대상 특성 분류(콤마 구분 원문) |
+| `target_detail` | `string` 또는 `null` | 아니오 | (상세) 지원대상 상세조건 서술 |
+| `title` | `string` 또는 `null` | 아니오 | 서비스명 |
 
 ### `CampuspickActivityRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `activity_id` | `string` 또는 `null` | 아니오 | - |
-| `created_at` | `string` 또는 `null` | 아니오 | - |
-| `detail_text` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `homepage_url` | `string` 또는 `null` | 아니오 | - |
-| `organization` | `string` 또는 `null` | 아니오 | - |
+| `activity_id` | `string` 또는 `null` | 아니오 | 캠퍼스픽 내부 활동 ID |
+| `created_at` | `string` 또는 `null` | 아니오 | (상세) 등록일 |
+| `detail_text` | `string` 또는 `null` | 아니오 | (상세) 본문 설명 전문(통짜 텍스트로 보존) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 지원/홈페이지 링크 |
+| `organization` | `string` 또는 `null` | 아니오 | 주최기관명(목록 제공) |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 상세의 end_date 기반 |
+| `period_start` | `string` 또는 `null` | 아니오 | 상세의 start_date 기반 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
 | `source` | `string` | 예 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `integer` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | 활동 제목 |
+| `view_count` | `integer` 또는 `null` | 아니오 | (상세) 조회수 |
 
 ### `CampuspickRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `contest_id` | `string` 또는 `null` | 아니오 | - |
-| `created_at` | `string` 또는 `null` | 아니오 | - |
-| `detail_text` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `homepage_url` | `string` 또는 `null` | 아니오 | - |
-| `organization` | `string` 또는 `null` | 아니오 | - |
+| `contest_id` | `string` 또는 `null` | 아니오 | 캠퍼스픽 내부 공모전 ID |
+| `created_at` | `string` 또는 `null` | 아니오 | (상세) 공모전 등록일 |
+| `detail_text` | `string` 또는 `null` | 아니오 | (상세) 본문 설명 전문(통짜 텍스트로 보존) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 주최기관 홈페이지 |
+| `organization` | `string` 또는 `null` | 아니오 | 주최기관명(목록 제공) |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `prize_top` | `integer` 또는 `null` | 아니오 | - |
-| `prize_total` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 상세의 end_date 기반 |
+| `period_start` | `string` 또는 `null` | 아니오 | 상세의 start_date 기반(목록엔 기간 정보 없음) |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
+| `prize_top` | `integer` 또는 `null` | 아니오 | (상세) 최고 상금(원, 정보 없으면 0 또는 null) |
+| `prize_total` | `string` 또는 `null` | 아니오 | (상세) 총 상금(원) |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
 | `source` | `string` | 예 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
+| `view_count` | `string` 또는 `null` | 아니오 | (상세) 조회수 |
 
 ### `CollectionFailureListResponse`
 
@@ -1175,16 +1175,16 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `host` | `string` 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크(주최기관마다 다른 외부 사이트) |
+| `host` | `string` 또는 `null` | 아니오 | 주최기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | recruit_period 파싱 결과 종료일 |
+| `period_start` | `string` 또는 `null` | 아니오 | recruit_period 파싱 결과 시작일 |
 | `period_status` | `string` 또는 `null` | 아니오 | - |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `recruit_period` | `string` 또는 `null` | 아니오 | - |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | recruit_period와 동일 |
+| `recruit_period` | `string` 또는 `null` | 아니오 | 목록 카드에 표시된 모집기간 원문("시작 ~ 종료" 한 문자열) |
 | `source` | `string` | 예 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
+| `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
 
 ### `DuplicateSource`
 
@@ -1280,17 +1280,17 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `company` | `string` 또는 `null` | 아니오 | - |
-| `deadline` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `employment_type` | `string` 또는 `null` | 아니오 | - |
-| `experience` | `string` 또는 `null` | 아니오 | - |
+| `company` | `string` 또는 `null` | 아니오 | 회사명(상세페이지 h2, 없으면 달력의 회사명으로 대체) |
+| `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO, 상세페이지에서만 확인 가능) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `employment_type` | `string` 또는 `null` | 아니오 | 고용형태(상세페이지 RecruitmentItem "고용형태") |
+| `experience` | `string` 또는 `null` | 아니오 | 경력 조건(상세페이지 QualificationItem "경력") |
 | `job_category` | array of `string` 또는 `null` | 아니오 | - |
-| `location` | `string` 또는 `null` | 아니오 | - |
+| `location` | `string` 또는 `null` | 아니오 | 근무 지역(상세페이지 RecruitmentItem "근무지주소"에서 지역만 추출) |
 | `source` | `string` | 예 | - |
-| `source_job_id` | `string` 또는 `null` | 아니오 | - |
-| `start_date` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
+| `source_job_id` | `string` 또는 `null` | 아니오 | 잡코리아 내부 공고 ID(GI_Read/{id}) |
+| `start_date` | `string` 또는 `null` | 아니오 | 공고 시작일(ISO, 상세 없으면 달력 조회일로 대체) |
+| `title` | `string` 또는 `null` | 아니오 | 공고 제목(상세페이지에서만 확인 가능) |
 
 ### `JsonValue`
 
@@ -1300,77 +1300,77 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `attachments` | array of `object` 또는 `null` | 아니오 | - |
-| `deadline` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `house_types` | array of `object` 또는 `null` | 아니오 | - |
-| `menu_id` | `string` 또는 `null` | 아니오 | - |
-| `notice_board` | `string` 또는 `null` | 아니오 | - |
-| `notice_type` | `string` 또는 `null` | 아니오 | - |
-| `pan_id` | `string` 또는 `null` | 아니오 | - |
+| `attachments` | array of `object` 또는 `null` | 아니오 | 첨부파일 — file_name, url(내려받지는 않는다) |
+| `deadline` | `string` 또는 `null` | 아니오 | 마감일 원문 |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세 페이지 링크(공고 ID + 유형 코드 3종으로 조립) |
+| `house_types` | array of `object` 또는 `null` | 아니오 | 주택형별 공급 조건 — 아래 키 구성 |
+| `menu_id` | `string` 또는 `null` | 아니오 | 목록 메뉴 번호 — 임대 공고와 분양 공고가 다른 번호로 노출된다 |
+| `notice_board` | `string` 또는 `null` | 아니오 | 그 메뉴가 담는 공고 묶음의 화면상 이름(임대주택 공고/분양주택 공고) |
+| `notice_type` | `string` 또는 `null` | 아니오 | 유형 원문(국민임대·행복주택·매입임대·분양주택 등) |
+| `pan_id` | `string` 또는 `null` | 아니오 | LH가 공고에 부여한 ID(목록 제목 링크의 data-id1) — dedup 키 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `posted_date` | `string` 또는 `null` | 아니오 | - |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `region` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 마감일 파싱 결과 |
+| `period_start` | `string` 또는 `null` | 아니오 | 게시일 파싱 결과 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외) |
+| `posted_date` | `string` 또는 `null` | 아니오 | 게시일 원문 |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 판정 근거가 된 "게시일 ~ 마감일" 원문 |
+| `region` | `string` 또는 `null` | 아니오 | 지역 |
 | `source` | `string` | 예 | - |
-| `status` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `string` 또는 `null` | 아니오 | - |
+| `status` | `string` 또는 `null` | 아니오 | 공고상태 원문(공고중 등) |
+| `title` | `string` 또는 `null` | 아니오 | 공고명 |
+| `view_count` | `string` 또는 `null` | 아니오 | 조회수 원문(천 단위 구분 기호 포함) |
 
 ### `LinkareerActivityRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `activity_id` | `string` 또는 `null` | 아니오 | - |
-| `benefits` | array of `string` 또는 `null` | 아니오 | - |
-| `categories` | array of `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `homepage_url` | `string` 또는 `null` | 아니오 | - |
-| `manager_email` | `string` 또는 `null` | 아니오 | - |
-| `manager_name` | `string` 또는 `null` | 아니오 | - |
-| `manager_phone` | `string` 또는 `null` | 아니오 | - |
-| `organization` | `string` 또는 `null` | 아니오 | - |
+| `activity_id` | `string` 또는 `null` | 아니오 | 링커리어 내부 활동 ID |
+| `benefits` | array of `string` 또는 `null` | 아니오 | (상세) 혜택 내역 목록 |
+| `categories` | array of `string` 또는 `null` | 아니오 | (상세) 분야 목록 |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 주최기관 홈페이지 |
+| `manager_email` | `string` 또는 `null` | 아니오 | (상세) 담당자 이메일 |
+| `manager_name` | `string` 또는 `null` | 아니오 | (상세) 담당자명 |
+| `manager_phone` | `string` 또는 `null` | 아니오 | (상세) 담당자 전화번호 |
+| `organization` | `string` 또는 `null` | 아니오 | 주최기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
 | `period_end` | `string` 또는 `null` | 아니오 | - |
 | `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `regions` | array of `string` 또는 `null` | 아니오 | - |
+| `regions` | array of `string` 또는 `null` | 아니오 | (상세) 지역 제한 목록 |
 | `source` | `string` | 예 | - |
-| `sub_category` | `string` 또는 `null` | 아니오 | - |
-| `targets` | array of `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `integer` 또는 `null` | 아니오 | - |
+| `sub_category` | `string` 또는 `null` | 아니오 | "activity"(대외활동) | "education"(교육) | "club"(동아리) |
+| `targets` | array of `string` 또는 `null` | 아니오 | (상세) 응모대상 목록 |
+| `title` | `string` 또는 `null` | 아니오 | 활동/프로그램 제목 |
+| `view_count` | `integer` 또는 `null` | 아니오 | 조회수 |
 
 ### `LinkareerRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `activity_end_at` | `string` 또는 `null` | 아니오 | - |
-| `activity_id` | `string` 또는 `null` | 아니오 | - |
-| `activity_start_at` | `string` 또는 `null` | 아니오 | - |
-| `benefits` | array of `string` 또는 `null` | 아니오 | - |
-| `categories` | array of `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `homepage_url` | `string` 또는 `null` | 아니오 | - |
-| `manager_email` | `string` 또는 `null` | 아니오 | - |
-| `manager_name` | `string` 또는 `null` | 아니오 | - |
-| `manager_phone` | `string` 또는 `null` | 아니오 | - |
-| `organization` | `string` 또는 `null` | 아니오 | - |
+| `activity_end_at` | `string` 또는 `null` | 아니오 | (상세) 대회 자체 종료일시 |
+| `activity_id` | `string` 또는 `null` | 아니오 | 링커리어 내부 공모전 ID |
+| `activity_start_at` | `string` 또는 `null` | 아니오 | (상세) 대회 자체 시작일시(접수기간과 다름) |
+| `benefits` | array of `string` 또는 `null` | 아니오 | (상세) 시상/혜택 내역 목록 |
+| `categories` | array of `string` 또는 `null` | 아니오 | (상세) 분야 목록 |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 주최기관 홈페이지 |
+| `manager_email` | `string` 또는 `null` | 아니오 | (상세) 담당자 이메일 |
+| `manager_name` | `string` 또는 `null` | 아니오 | (상세) 담당자명 |
+| `manager_phone` | `string` 또는 `null` | 아니오 | (상세) 담당자 전화번호 |
+| `organization` | `string` 또는 `null` | 아니오 | 주최기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | recruitCloseAt 기반 |
+| `period_start` | `string` 또는 `null` | 아니오 | recruitStartAt 기반 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
 | `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `recruit_scale` | `string` 또는 `null` | 아니오 | - |
-| `regions` | array of `string` 또는 `null` | 아니오 | - |
+| `recruit_scale` | `string` 또는 `null` | 아니오 | (상세) 모집규모 |
+| `regions` | array of `string` 또는 `null` | 아니오 | (상세) 지역 제한 목록 |
 | `source` | `string` | 예 | - |
-| `targets` | array of `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `integer` 또는 `null` | 아니오 | - |
+| `targets` | array of `string` 또는 `null` | 아니오 | (상세) 응모대상 목록 |
+| `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
+| `view_count` | `integer` 또는 `null` | 아니오 | 조회수 |
 
 ### `LoginRequest`
 
@@ -1509,17 +1509,17 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `company` | `string` 또는 `null` | 아니오 | - |
-| `deadline` | `string` 또는 `null` | 아니오 | - |
-| `detail_url` | `string` 또는 `null` | 아니오 | - |
-| `employment_type` | `string` 또는 `null` | 아니오 | - |
-| `experience` | `string` 또는 `null` | 아니오 | - |
-| `job_category` | array of `string` 또는 `null` | 아니오 | - |
-| `location` | `string` 또는 `null` | 아니오 | - |
+| `company` | `string` 또는 `null` | 아니오 | 회사명 |
+| `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
+| `employment_type` | `string` 또는 `null` | 아니오 | 고용형태(사람인 달력 API는 제공 안 함 — 항상 null) |
+| `experience` | `string` 또는 `null` | 아니오 | 경력 조건 |
+| `job_category` | array of `string` 또는 `null` | 아니오 | 직무 분류(사람인 달력 API에 필드 없음 — 항상 빈 리스트) |
+| `location` | `string` 또는 `null` | 아니오 | 근무 지역 |
 | `source` | `string` | 예 | - |
-| `source_job_id` | `string` 또는 `null` | 아니오 | - |
-| `start_date` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
+| `source_job_id` | `string` 또는 `null` | 아니오 | 사람인 내부 공고 ID(rec_idx) |
+| `start_date` | `string` 또는 `null` | 아니오 | 공고 시작일(ISO) |
+| `title` | `string` 또는 `null` | 아니오 | 공고 제목 |
 
 ### `SavedConversation`
 
@@ -1680,31 +1680,31 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `additional_qualification` | `string` 또는 `null` | 아니오 | - |
-| `apply_method` | `string` 또는 `null` | 아니오 | - |
-| `apply_url` | `string` 또는 `null` | 아니오 | - |
-| `category_large` | `string` 또는 `null` | 아니오 | - |
-| `category_medium` | `string` 또는 `null` | 아니오 | - |
-| `description` | `string` 또는 `null` | 아니오 | - |
-| `first_registered_at` | `string` 또는 `null` | 아니오 | - |
-| `keyword` | `string` 또는 `null` | 아니오 | - |
-| `last_modified_at` | `string` 또는 `null` | 아니오 | - |
-| `operating_org` | `string` 또는 `null` | 아니오 | - |
+| `additional_qualification` | `string` 또는 `null` | 아니오 | 추가 자격조건 서술 |
+| `apply_method` | `string` 또는 `null` | 아니오 | 신청 방법 서술 |
+| `apply_url` | `string` 또는 `null` | 아니오 | 실제 신청 페이지 링크 |
+| `category_large` | `string` 또는 `null` | 아니오 | 대분류 |
+| `category_medium` | `string` 또는 `null` | 아니오 | 중분류 |
+| `description` | `string` 또는 `null` | 아니오 | 정책 설명 전문 |
+| `first_registered_at` | `string` 또는 `null` | 아니오 | 정책 최초 등록 일시 |
+| `keyword` | `string` 또는 `null` | 아니오 | 정책 키워드(사이트 분류 태그) |
+| `last_modified_at` | `string` 또는 `null` | 아니오 | 정책 최종 수정 일시 |
+| `operating_org` | `string` 또는 `null` | 아니오 | 운영기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | - |
-| `period_start` | `string` 또는 `null` | 아니오 | - |
-| `period_status` | `string` 또는 `null` | 아니오 | - |
-| `policy_id` | `string` 또는 `null` | 아니오 | - |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | - |
-| `ref_url` | `string` 또는 `null` | 아니오 | - |
-| `screening_method` | `string` 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | bizPrdEndYmd 기반 |
+| `period_start` | `string` 또는 `null` | 아니오 | bizPrdBgngYmd 기반 |
+| `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
+| `policy_id` | `string` 또는 `null` | 아니오 | 온통청년 내부 정책 번호 |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | bizPrdEtcCn 등 |
+| `ref_url` | `string` 또는 `null` | 아니오 | 참고(공고 원문 등) 링크 |
+| `screening_method` | `string` 또는 `null` | 아니오 | 심사(선정) 방법 서술 |
 | `source` | `string` | 예 | - |
-| `submit_documents` | `string` 또는 `null` | 아니오 | - |
-| `supervising_org` | `string` 또는 `null` | 아니오 | - |
-| `support_content` | `string` 또는 `null` | 아니오 | - |
-| `support_scale_count` | `string` 또는 `null` | 아니오 | - |
-| `target_max_age` | `string` 또는 `null` | 아니오 | - |
-| `target_min_age` | `string` 또는 `null` | 아니오 | - |
-| `title` | `string` 또는 `null` | 아니오 | - |
-| `view_count` | `string` 또는 `null` | 아니오 | - |
+| `submit_documents` | `string` 또는 `null` | 아니오 | 제출서류 안내 |
+| `supervising_org` | `string` 또는 `null` | 아니오 | 소관기관명 |
+| `support_content` | `string` 또는 `null` | 아니오 | 지원 내용 상세 서술 |
+| `support_scale_count` | `string` 또는 `null` | 아니오 | 지원 규모(인원/건수 등) |
+| `target_max_age` | `string` 또는 `null` | 아니오 | 지원대상 최대연령 |
+| `target_min_age` | `string` 또는 `null` | 아니오 | 지원대상 최소연령 |
+| `title` | `string` 또는 `null` | 아니오 | 정책명 |
+| `view_count` | `string` 또는 `null` | 아니오 | 조회수 |
 

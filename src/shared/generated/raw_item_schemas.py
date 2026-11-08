@@ -21,22 +21,28 @@ class AllconRawItem(BaseModel):
     """
 
     source: Literal["allcon"]
-    contest_id: str | None = None
-    title: str | None = None
-    category: str | None = None
-    status: str | None = None
-    view_count: str | None = None
-    detail_url: str | None = None
-    period_status: str | None = None
+    contest_id: str | None = Field(default=None, description="올콘 내부 공모전 ID(cl_srl)")
+    title: str | None = Field(default=None, description="공모전 제목")
+    category: str | None = Field(default=None, description="분야")
+    status: str | None = Field(
+        default=None, description="목록 화면의 진행상태 원문(D-day 포함, 참고용)"
+    )
+    view_count: str | None = Field(default=None, description="조회수")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
     period_start: str | None = None
     period_end: str | None = None
     period_basis: str | None = None
-    raw_period_text: str | None = None
-    host: str | None = None
-    organizer: str | None = None
-    sponsor: str | None = None
-    target: str | None = None
-    award: str | None = None
+    raw_period_text: str | None = Field(
+        default=None, description='상세페이지 접수기간 원문(예: "26.08.11 ~ 26.11.25")'
+    )
+    host: str | None = Field(default=None, description="(상세) 주최 기관(들)")
+    organizer: str | None = Field(default=None, description="(상세) 주관 기관")
+    sponsor: str | None = Field(default=None, description="(상세) 후원/협찬 기관")
+    target: str | None = Field(default=None, description="(상세) 응모대상")
+    award: str | None = Field(default=None, description="(상세) 시상내역 원문")
     extra_fields: dict | None = None
 
 
@@ -47,17 +53,25 @@ class AllforyoungRawItem(BaseModel):
     """
 
     source: Literal["allforyoung"]
-    post_id: str | None = None
-    title: str | None = None
-    organization: str | None = None
-    detail_url: str | None = None
-    apply_url: str | None = None
-    description: str | None = None
-    tags: list[str] | None = None
-    raw_dday: str | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    post_id: str | None = Field(default=None, description="요즘것들 내부 게시글 ID")
+    title: str | None = Field(default=None, description="활동 제목")
+    organization: str | None = Field(default=None, description="주최기관명")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    apply_url: str | None = Field(default=None, description="(상세) 실제 지원/신청 링크")
+    description: str | None = Field(
+        default=None, description="(상세) 본문 요약(사이트가 이미 요약해서 제공)"
+    )
+    tags: list[str] | None = Field(
+        default=None, description="목록/상세 공통 — 사이트가 부여한 태그명 목록"
+    )
+    raw_dday: str | None = Field(
+        default=None, description='목록의 원본 D-day 텍스트("D-7", "상시" 등, 참고용 원본 보존)'
+    )
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
+    period_start: str | None = Field(default=None, description="상세의 start_date 기반")
+    period_end: str | None = Field(default=None, description="상세의 end_at 기반")
     period_basis: str | None = None
     raw_period_text: str | None = None
 
@@ -69,22 +83,34 @@ class ApplyhomeRawItem(BaseModel):
     """
 
     source: Literal["applyhome"]
-    pblanc_no: str | None = None
-    region: str | None = None
-    house_kind: str | None = None
-    supply_type: str | None = None
-    title: str | None = None
-    constructor: str | None = None
-    contact: str | None = None
-    notice_date: str | None = None
-    application_period: str | None = None
-    winner_announce_date: str | None = None
-    detail_url: str | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    pblanc_no: str | None = Field(
+        default=None, description="사이트가 공고에 부여한 번호(목록 행의 data-pbno) — dedup 키"
+    )
+    region: str | None = Field(default=None, description="지역")
+    house_kind: str | None = Field(default=None, description="주택구분 원문(민영/국민)")
+    supply_type: str | None = Field(
+        default=None, description="분양/임대 구분 원문(분양주택/임대주택 등)"
+    )
+    title: str | None = Field(default=None, description="주택명")
+    constructor: str | None = Field(default=None, description="시공사")
+    contact: str | None = Field(default=None, description="문의처 전화번호")
+    notice_date: str | None = Field(default=None, description="모집공고일 원문")
+    application_period: str | None = Field(
+        default=None, description='청약기간 원문("시작 ~ 종료" 한 문자열)'
+    )
+    winner_announce_date: str | None = Field(default=None, description="당첨자발표 원문")
+    detail_url: str | None = Field(
+        default=None,
+        description="상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고)",
+    )
+    period_status: str | None = Field(
+        default=None,
+        description="ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외)",
+    )
+    period_start: str | None = Field(default=None, description="청약기간 시작일")
+    period_end: str | None = Field(default=None, description="청약기간 종료일")
     period_basis: str | None = None
-    raw_period_text: str | None = None
+    raw_period_text: str | None = Field(default=None, description="application_period와 동일")
 
 
 class BokjiroRawItem(BaseModel):
@@ -94,28 +120,46 @@ class BokjiroRawItem(BaseModel):
     """
 
     source: Literal["bokjiro"]
-    service_id: str | None = None
-    title: str | None = None
-    department: str | None = None
-    summary: str | None = None
-    detail_url: str | None = None
-    first_registered: str | None = None
-    period_status: str | None = None
+    service_id: str | None = Field(
+        default=None, description="복지로 내부 서비스 ID(상세 API 조회 키)"
+    )
+    title: str | None = Field(default=None, description="서비스명")
+    department: str | None = Field(default=None, description="소관부처")
+    summary: str | None = Field(default=None, description="서비스 한 줄 요약(목록 API 제공)")
+    detail_url: str | None = Field(default=None, description="복지로 웹사이트 상세페이지 링크")
+    first_registered: str | None = Field(
+        default=None, description="최초 등록 일자(YYYYMMDD) — 신청기간 아님"
+    )
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
     period_start: str | None = None
     period_end: str | None = None
     period_basis: str | None = None
     raw_period_text: str | None = None
-    target_detail: str | None = None
-    selection_criteria: str | None = None
-    service_content: str | None = None
-    support_cycle: str | None = None
-    provision_method: str | None = None
-    life_cycle: str | None = None
-    target_characteristic: str | None = None
-    interest_theme: str | None = None
-    apply_methods: list[str] | None = None
-    contact: str | None = None
-    forms: list[dict] | None = None
+    target_detail: str | None = Field(default=None, description="(상세) 지원대상 상세조건 서술")
+    selection_criteria: str | None = Field(default=None, description="(상세) 선정기준 서술")
+    service_content: str | None = Field(
+        default=None, description="(상세) 실제 제공되는 서비스 내용 서술"
+    )
+    support_cycle: str | None = Field(
+        default=None, description="(상세) 지원주기(예: 수시/월 1회 등)"
+    )
+    provision_method: str | None = Field(default=None, description="(상세) 제공방법 분류명")
+    life_cycle: str | None = Field(
+        default=None, description="(상세) 대상 생애주기 분류(콤마 구분 원문)"
+    )
+    target_characteristic: str | None = Field(
+        default=None, description="(상세) 대상 특성 분류(콤마 구분 원문)"
+    )
+    interest_theme: str | None = Field(
+        default=None, description="(상세) 관심주제 분류(콤마 구분 원문)"
+    )
+    apply_methods: list[str] | None = Field(default=None, description="(상세) 신청방법 설명 목록")
+    contact: str | None = Field(default=None, description="(상세) 문의처 연락처")
+    forms: list[dict] | None = Field(
+        default=None, description='(상세) 관련 서식 목록([{"name","url"}, ...])'
+    )
 
 
 class CampuspickRawItem(BaseModel):
@@ -125,19 +169,27 @@ class CampuspickRawItem(BaseModel):
     """
 
     source: Literal["campuspick"]
-    contest_id: str | None = None
-    title: str | None = None
-    organization: str | None = None
-    detail_url: str | None = None
-    detail_text: str | None = None
-    homepage_url: str | None = None
-    prize_top: int | None = None
-    prize_total: str | None = None
-    view_count: str | None = None
-    created_at: str | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    contest_id: str | None = Field(default=None, description="캠퍼스픽 내부 공모전 ID")
+    title: str | None = Field(default=None, description="공모전 제목")
+    organization: str | None = Field(default=None, description="주최기관명(목록 제공)")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    detail_text: str | None = Field(
+        default=None, description="(상세) 본문 설명 전문(통짜 텍스트로 보존)"
+    )
+    homepage_url: str | None = Field(default=None, description="(상세) 주최기관 홈페이지")
+    prize_top: int | None = Field(
+        default=None, description="(상세) 최고 상금(원, 정보 없으면 0 또는 null)"
+    )
+    prize_total: str | None = Field(default=None, description="(상세) 총 상금(원)")
+    view_count: str | None = Field(default=None, description="(상세) 조회수")
+    created_at: str | None = Field(default=None, description="(상세) 공모전 등록일")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
+    period_start: str | None = Field(
+        default=None, description="상세의 start_date 기반(목록엔 기간 정보 없음)"
+    )
+    period_end: str | None = Field(default=None, description="상세의 end_date 기반")
     period_basis: str | None = None
     raw_period_text: str | None = None
 
@@ -149,17 +201,21 @@ class CampuspickActivityRawItem(BaseModel):
     """
 
     source: Literal["campuspick_activity"]
-    activity_id: str | None = None
-    title: str | None = None
-    organization: str | None = None
-    detail_url: str | None = None
-    detail_text: str | None = None
-    homepage_url: str | None = None
-    view_count: int | None = None
-    created_at: str | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    activity_id: str | None = Field(default=None, description="캠퍼스픽 내부 활동 ID")
+    title: str | None = Field(default=None, description="활동 제목")
+    organization: str | None = Field(default=None, description="주최기관명(목록 제공)")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    detail_text: str | None = Field(
+        default=None, description="(상세) 본문 설명 전문(통짜 텍스트로 보존)"
+    )
+    homepage_url: str | None = Field(default=None, description="(상세) 지원/홈페이지 링크")
+    view_count: int | None = Field(default=None, description="(상세) 조회수")
+    created_at: str | None = Field(default=None, description="(상세) 등록일")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
+    period_start: str | None = Field(default=None, description="상세의 start_date 기반")
+    period_end: str | None = Field(default=None, description="상세의 end_date 기반")
     period_basis: str | None = None
     raw_period_text: str | None = None
 
@@ -171,15 +227,19 @@ class DataGoKrRawItem(BaseModel):
     """
 
     source: Literal["data_go_kr"]
-    title: str | None = None
-    recruit_period: str | None = None
-    host: str | None = None
-    detail_url: str | None = None
+    title: str | None = Field(default=None, description="공모전 제목")
+    recruit_period: str | None = Field(
+        default=None, description='목록 카드에 표시된 모집기간 원문("시작 ~ 종료" 한 문자열)'
+    )
+    host: str | None = Field(default=None, description="주최기관명")
+    detail_url: str | None = Field(
+        default=None, description="상세페이지 링크(주최기관마다 다른 외부 사이트)"
+    )
     period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    period_start: str | None = Field(default=None, description="recruit_period 파싱 결과 시작일")
+    period_end: str | None = Field(default=None, description="recruit_period 파싱 결과 종료일")
     period_basis: str | None = None
-    raw_period_text: str | None = None
+    raw_period_text: str | None = Field(default=None, description="recruit_period와 동일")
 
 
 class JobkoreaRawItem(BaseModel):
@@ -189,15 +249,30 @@ class JobkoreaRawItem(BaseModel):
     """
 
     source: Literal["jobkorea"]
-    source_job_id: str | None = None
-    company: str | None = None
-    title: str | None = None
-    start_date: str | None = None
-    deadline: str | None = None
-    detail_url: str | None = None
-    location: str | None = None
-    experience: str | None = None
-    employment_type: str | None = None
+    source_job_id: str | None = Field(
+        default=None, description="잡코리아 내부 공고 ID(GI_Read/{id})"
+    )
+    company: str | None = Field(
+        default=None, description="회사명(상세페이지 h2, 없으면 달력의 회사명으로 대체)"
+    )
+    title: str | None = Field(default=None, description="공고 제목(상세페이지에서만 확인 가능)")
+    start_date: str | None = Field(
+        default=None, description="공고 시작일(ISO, 상세 없으면 달력 조회일로 대체)"
+    )
+    deadline: str | None = Field(
+        default=None, description="공고 마감일(ISO, 상세페이지에서만 확인 가능)"
+    )
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    location: str | None = Field(
+        default=None,
+        description='근무 지역(상세페이지 RecruitmentItem "근무지주소"에서 지역만 추출)',
+    )
+    experience: str | None = Field(
+        default=None, description='경력 조건(상세페이지 QualificationItem "경력")'
+    )
+    employment_type: str | None = Field(
+        default=None, description='고용형태(상세페이지 RecruitmentItem "고용형태")'
+    )
     job_category: list[str] | None = None
 
 
@@ -208,24 +283,44 @@ class LhApplyRawItem(BaseModel):
     """
 
     source: Literal["lh_apply"]
-    pan_id: str | None = None
-    menu_id: str | None = None
-    notice_board: str | None = None
-    notice_type: str | None = None
-    title: str | None = None
-    region: str | None = None
-    posted_date: str | None = None
-    deadline: str | None = None
-    status: str | None = None
-    view_count: str | None = None
-    detail_url: str | None = None
-    house_types: list[dict[str, str | None]] | None = None
-    attachments: list[dict[str, str | None]] | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    pan_id: str | None = Field(
+        default=None, description="LH가 공고에 부여한 ID(목록 제목 링크의 data-id1) — dedup 키"
+    )
+    menu_id: str | None = Field(
+        default=None, description="목록 메뉴 번호 — 임대 공고와 분양 공고가 다른 번호로 노출된다"
+    )
+    notice_board: str | None = Field(
+        default=None,
+        description="그 메뉴가 담는 공고 묶음의 화면상 이름(임대주택 공고/분양주택 공고)",
+    )
+    notice_type: str | None = Field(
+        default=None, description="유형 원문(국민임대·행복주택·매입임대·분양주택 등)"
+    )
+    title: str | None = Field(default=None, description="공고명")
+    region: str | None = Field(default=None, description="지역")
+    posted_date: str | None = Field(default=None, description="게시일 원문")
+    deadline: str | None = Field(default=None, description="마감일 원문")
+    status: str | None = Field(default=None, description="공고상태 원문(공고중 등)")
+    view_count: str | None = Field(default=None, description="조회수 원문(천 단위 구분 기호 포함)")
+    detail_url: str | None = Field(
+        default=None, description="상세 페이지 링크(공고 ID + 유형 코드 3종으로 조립)"
+    )
+    house_types: list[dict[str, str | None]] | None = Field(
+        default=None, description="주택형별 공급 조건 — 아래 키 구성"
+    )
+    attachments: list[dict[str, str | None]] | None = Field(
+        default=None, description="첨부파일 — file_name, url(내려받지는 않는다)"
+    )
+    period_status: str | None = Field(
+        default=None,
+        description="ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외)",
+    )
+    period_start: str | None = Field(default=None, description="게시일 파싱 결과")
+    period_end: str | None = Field(default=None, description="마감일 파싱 결과")
     period_basis: str | None = None
-    raw_period_text: str | None = None
+    raw_period_text: str | None = Field(
+        default=None, description='판정 근거가 된 "게시일 ~ 마감일" 원문'
+    )
 
 
 class LinkareerRawItem(BaseModel):
@@ -235,27 +330,31 @@ class LinkareerRawItem(BaseModel):
     """
 
     source: Literal["linkareer"]
-    activity_id: str | None = None
-    title: str | None = None
-    organization: str | None = None
-    detail_url: str | None = None
-    view_count: int | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    activity_id: str | None = Field(default=None, description="링커리어 내부 공모전 ID")
+    title: str | None = Field(default=None, description="공모전 제목")
+    organization: str | None = Field(default=None, description="주최기관명")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    view_count: int | None = Field(default=None, description="조회수")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
+    period_start: str | None = Field(default=None, description="recruitStartAt 기반")
+    period_end: str | None = Field(default=None, description="recruitCloseAt 기반")
     period_basis: str | None = None
     raw_period_text: str | None = None
-    categories: list[str] | None = None
-    targets: list[str] | None = None
-    benefits: list[str] | None = None
-    regions: list[str] | None = None
-    recruit_scale: str | None = None
-    homepage_url: str | None = None
-    manager_name: str | None = None
-    manager_email: str | None = None
-    manager_phone: str | None = None
-    activity_start_at: str | None = None
-    activity_end_at: str | None = None
+    categories: list[str] | None = Field(default=None, description="(상세) 분야 목록")
+    targets: list[str] | None = Field(default=None, description="(상세) 응모대상 목록")
+    benefits: list[str] | None = Field(default=None, description="(상세) 시상/혜택 내역 목록")
+    regions: list[str] | None = Field(default=None, description="(상세) 지역 제한 목록")
+    recruit_scale: str | None = Field(default=None, description="(상세) 모집규모")
+    homepage_url: str | None = Field(default=None, description="(상세) 주최기관 홈페이지")
+    manager_name: str | None = Field(default=None, description="(상세) 담당자명")
+    manager_email: str | None = Field(default=None, description="(상세) 담당자 이메일")
+    manager_phone: str | None = Field(default=None, description="(상세) 담당자 전화번호")
+    activity_start_at: str | None = Field(
+        default=None, description="(상세) 대회 자체 시작일시(접수기간과 다름)"
+    )
+    activity_end_at: str | None = Field(default=None, description="(상세) 대회 자체 종료일시")
 
 
 class LinkareerActivityRawItem(BaseModel):
@@ -265,25 +364,29 @@ class LinkareerActivityRawItem(BaseModel):
     """
 
     source: Literal["linkareer_activity"]
-    sub_category: str | None = None
-    activity_id: str | None = None
-    title: str | None = None
-    organization: str | None = None
-    detail_url: str | None = None
-    view_count: int | None = None
-    period_status: str | None = None
+    sub_category: str | None = Field(
+        default=None, description='"activity"(대외활동) | "education"(교육) | "club"(동아리)'
+    )
+    activity_id: str | None = Field(default=None, description="링커리어 내부 활동 ID")
+    title: str | None = Field(default=None, description="활동/프로그램 제목")
+    organization: str | None = Field(default=None, description="주최기관명")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    view_count: int | None = Field(default=None, description="조회수")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
     period_start: str | None = None
     period_end: str | None = None
     period_basis: str | None = None
     raw_period_text: str | None = None
-    categories: list[str] | None = None
-    targets: list[str] | None = None
-    benefits: list[str] | None = None
-    regions: list[str] | None = None
-    homepage_url: str | None = None
-    manager_name: str | None = None
-    manager_email: str | None = None
-    manager_phone: str | None = None
+    categories: list[str] | None = Field(default=None, description="(상세) 분야 목록")
+    targets: list[str] | None = Field(default=None, description="(상세) 응모대상 목록")
+    benefits: list[str] | None = Field(default=None, description="(상세) 혜택 내역 목록")
+    regions: list[str] | None = Field(default=None, description="(상세) 지역 제한 목록")
+    homepage_url: str | None = Field(default=None, description="(상세) 주최기관 홈페이지")
+    manager_name: str | None = Field(default=None, description="(상세) 담당자명")
+    manager_email: str | None = Field(default=None, description="(상세) 담당자 이메일")
+    manager_phone: str | None = Field(default=None, description="(상세) 담당자 전화번호")
 
 
 class SaraminRawItem(BaseModel):
@@ -293,16 +396,20 @@ class SaraminRawItem(BaseModel):
     """
 
     source: Literal["saramin"]
-    source_job_id: str | None = None
-    company: str | None = None
-    title: str | None = None
-    start_date: str | None = None
-    deadline: str | None = None
-    detail_url: str | None = None
-    location: str | None = None
-    experience: str | None = None
-    employment_type: str | None = None
-    job_category: list[str] | None = None
+    source_job_id: str | None = Field(default=None, description="사람인 내부 공고 ID(rec_idx)")
+    company: str | None = Field(default=None, description="회사명")
+    title: str | None = Field(default=None, description="공고 제목")
+    start_date: str | None = Field(default=None, description="공고 시작일(ISO)")
+    deadline: str | None = Field(default=None, description="공고 마감일(ISO)")
+    detail_url: str | None = Field(default=None, description="상세페이지 링크")
+    location: str | None = Field(default=None, description="근무 지역")
+    experience: str | None = Field(default=None, description="경력 조건")
+    employment_type: str | None = Field(
+        default=None, description="고용형태(사람인 달력 API는 제공 안 함 — 항상 null)"
+    )
+    job_category: list[str] | None = Field(
+        default=None, description="직무 분류(사람인 달력 API에 필드 없음 — 항상 빈 리스트)"
+    )
 
 
 class YouthcenterRawItem(BaseModel):
@@ -312,32 +419,34 @@ class YouthcenterRawItem(BaseModel):
     """
 
     source: Literal["youthcenter"]
-    policy_id: str | None = None
-    title: str | None = None
-    keyword: str | None = None
-    category_large: str | None = None
-    category_medium: str | None = None
-    description: str | None = None
-    support_content: str | None = None
-    apply_method: str | None = None
-    screening_method: str | None = None
-    apply_url: str | None = None
-    ref_url: str | None = None
-    submit_documents: str | None = None
-    supervising_org: str | None = None
-    operating_org: str | None = None
-    support_scale_count: str | None = None
-    target_min_age: str | None = None
-    target_max_age: str | None = None
-    additional_qualification: str | None = None
-    view_count: str | None = None
-    first_registered_at: str | None = None
-    last_modified_at: str | None = None
-    period_status: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
+    policy_id: str | None = Field(default=None, description="온통청년 내부 정책 번호")
+    title: str | None = Field(default=None, description="정책명")
+    keyword: str | None = Field(default=None, description="정책 키워드(사이트 분류 태그)")
+    category_large: str | None = Field(default=None, description="대분류")
+    category_medium: str | None = Field(default=None, description="중분류")
+    description: str | None = Field(default=None, description="정책 설명 전문")
+    support_content: str | None = Field(default=None, description="지원 내용 상세 서술")
+    apply_method: str | None = Field(default=None, description="신청 방법 서술")
+    screening_method: str | None = Field(default=None, description="심사(선정) 방법 서술")
+    apply_url: str | None = Field(default=None, description="실제 신청 페이지 링크")
+    ref_url: str | None = Field(default=None, description="참고(공고 원문 등) 링크")
+    submit_documents: str | None = Field(default=None, description="제출서류 안내")
+    supervising_org: str | None = Field(default=None, description="소관기관명")
+    operating_org: str | None = Field(default=None, description="운영기관명")
+    support_scale_count: str | None = Field(default=None, description="지원 규모(인원/건수 등)")
+    target_min_age: str | None = Field(default=None, description="지원대상 최소연령")
+    target_max_age: str | None = Field(default=None, description="지원대상 최대연령")
+    additional_qualification: str | None = Field(default=None, description="추가 자격조건 서술")
+    view_count: str | None = Field(default=None, description="조회수")
+    first_registered_at: str | None = Field(default=None, description="정책 최초 등록 일시")
+    last_modified_at: str | None = Field(default=None, description="정책 최종 수정 일시")
+    period_status: str | None = Field(
+        default=None, description="ongoing/upcoming/always_open/unknown/expired"
+    )
+    period_start: str | None = Field(default=None, description="bizPrdBgngYmd 기반")
+    period_end: str | None = Field(default=None, description="bizPrdEndYmd 기반")
     period_basis: str | None = None
-    raw_period_text: str | None = None
+    raw_period_text: str | None = Field(default=None, description="bizPrdEtcCn 등")
 
 
 # `source` 값으로 어느 모델인지 가려내는 판별 유니온 — API 응답 모델(재수출: src/api/schemas/raw.py).
