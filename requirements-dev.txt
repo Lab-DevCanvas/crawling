@@ -2,5 +2,7 @@
 # 실행 의존성과 테스트 의존성은 requirements.txt에 있다. 설정은 모두 pyproject.toml에 있다.
 -r requirements.txt
 
-ruff>=0.16          # lint + format, 설정은 pyproject.toml의 [tool.ruff]
+# 판을 .pre-commit-config.yaml의 rev와 **같은 값으로 고정한다.** 포맷터는 판마다 결과가
+# 달라지므로, 느슨하게 두면 로컬 훅은 통과하고 CI의 `ruff format --check`만 실패한다.
+ruff==0.16.8        # lint + format, 설정은 pyproject.toml의 [tool.ruff]
 pre-commit>=4.0     # 커밋 전 검사 훅, 설정은 .pre-commit-config.yaml

@@ -13,6 +13,7 @@ from src.core.services.evaluation.records import (
     DOCUMENT_VERSION,
     baseline_document,
     baseline_values,
+    incomparable_scorer,
     previous_breaches,
     run_document,
 )
@@ -96,3 +97,37 @@ def test_the_first_run_has_no_previous_breaches():
     """없는 것을 꾸며 내면 처음 재는 순간 실패하는 관문이 된다."""
     assert previous_breaches(None) == frozenset()
     assert previous_breaches({}) == frozenset()
+
+
+def test_the_scorer_version_travels_with_the_numbers():
+    """판이 문서에 없으면 관문은 채점 규칙이 바뀐 사실을 모르고 전과 후를 그대로 견준다."""
+    document = _run(scorer_version=7)
+
+    assert document["scorer_version"] == 7
+    assert baseline_document(document)["scorer_version"] == 7
+
+
+def test_a_pipeline_without_a_scorer_has_no_such_column():
+    """비워 두면 "판이 없다"와 "판이 0이다"가 같은 모양이 된다."""
+    document = _run()
+
+    assert "scorer_version" not in document
+    assert "scorer_version" not in baseline_document(document)
+
+
+def test_a_baseline_from_another_scorer_cannot_be_compared():
+    """견주게 두면 규칙을 고친 것이 "지표가 나빠졌다"로 보고된다."""
+    baseline = baseline_document(_run(scorer_version=1))
+
+    problem = incomparable_scorer(baseline, scorer_version=2)
+
+    assert problem is not None and "채점기판 1" in problem
+
+
+def test_the_same_scorer_and_the_absent_cases_are_comparable():
+    """없는 기준선과 판을 쓰지 않는 파이프라인을 막으면 첫 회차가 늘 실패한다."""
+    baseline = baseline_document(_run(scorer_version=2))
+
+    assert incomparable_scorer(baseline, scorer_version=2) is None
+    assert incomparable_scorer({}, scorer_version=2) is None
+    assert incomparable_scorer(baseline, scorer_version=None) is None

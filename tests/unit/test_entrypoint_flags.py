@@ -130,3 +130,23 @@ def test_the_flag_names_are_pinned_as_literals():
     assert BUDGET_FLAG == "--max-new-per-day"
     assert REINDEX_BUDGET_FLAG == "--max-new-chunks"
     assert REINDEX_ENTRYPOINT == ("python", "scripts/index_ai_search.py", "--all")
+
+
+def test_the_evaluation_wiring_passes_only_flags_its_entrypoint_accepts():
+    """평가 회차도 같은 모양으로 깨질 수 있다.
+
+    오케스트레이션이 `--pipeline`·`--observations`·`--budget`을 넘기는데 진입점의 파서에서
+    이름이 바뀌면 **평가 DAG의 모든 회차가 인자 오류로 끝난다.** 색인 쪽과 달리 여기서는
+    그것을 묶는 자리가 없었다.
+    """
+    from scripts.orchestration.evaluation import pipeline_command
+
+    shell = " ".join(pipeline_command("collection", "evaluation/observations", budget=True))
+    accepted = accepted_flags("scripts/evaluate_pipelines.py")
+    assert accepted, "진입점에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
+
+    unknown = passed_flags(shell) - accepted
+    assert not unknown, (
+        f"evaluate_pipelines.py가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
+        f"받는 것: {', '.join(sorted(accepted))}"
+    )

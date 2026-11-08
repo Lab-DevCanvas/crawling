@@ -16,6 +16,13 @@ docs/evaluation-design.md 6.2절과 7절.
 기준선은 "이 코드에서 이 숫자가 나왔다"는 주장이다. 어느 코드인지 적지 않으면, 수집이 고장난
 동안 뜬 기준선이 **정상으로 얼어붙은 것**을 나중에 알아낼 방법이 없다.
 
+## 채점기의 판을 문서에 박는다
+
+점수를 내는 규칙(정규화·분류)이 바뀌면 그 전후의 숫자는 **같은 선에 놓을 수 없다.** 규칙을
+바꿀 때 판을 올리기로 했는데, 그 판이 문서에 없으면 관문은 규칙이 바뀐 사실을 모르고 전과
+후를 그대로 견준다 — 그러면 채점 규칙을 고친 것이 "지표가 나빠졌다"로 보고된다. 그래서 판을
+쓰는 파이프라인의 회차와 기준선은 그 값을 함께 들고 다닌다.
+
 ## 항목별 원본 출력을 담지 않는다
 
 `detail`에 들어오는 것은 지표판이 읽을 만큼의 요약뿐이다. 질문별·항목별 전체 결과를 담으면
@@ -33,7 +40,7 @@ from src.core.types.evaluation import MetricValue
 
 #: 문서 모양의 판. 열을 더하거나 뜻을 바꾸면 올린다 — 판이 다른 문서끼리 기준선을 옮기는 일을
 #: 막기 위해, 승격 스크립트가 이 값을 확인한다.
-DOCUMENT_VERSION = 1
+DOCUMENT_VERSION = 2
 
 
 def run_document(
@@ -44,6 +51,7 @@ def run_document(
     measured_at: str,
     commit: str,
     budget_enabled: bool,
+    scorer_version: int | None = None,
 ) -> dict[str, Any]:
     """한 회차를 커밋될 문서로 바꾼다.
 
@@ -51,7 +59,7 @@ def run_document(
     여기서 읽으면 이 함수가 같은 입력에 같은 출력을 내지 않게 된다 — 그러면 시험이 시각을
     고정하려고 시계를 흉내내야 한다.
     """
-    return {
+    document: dict[str, Any] = {
         "document_version": DOCUMENT_VERSION,
         "pipeline": pipeline,
         "measured_at": measured_at,
@@ -70,6 +78,11 @@ def run_document(
             for name, value in sorted(measured.items())
         },
     }
+    # 판을 쓰지 않는 파이프라인에는 열을 만들지 않는다 — 비워 두면 "판이 없다"와 "판이 0이다"가
+    # 같은 모양이 된다.
+    if scorer_version is not None:
+        document["scorer_version"] = scorer_version
+    return document
 
 
 def baseline_document(run: Mapping[str, Any]) -> dict[str, Any]:
@@ -79,7 +92,7 @@ def baseline_document(run: Mapping[str, Any]) -> dict[str, Any]:
     것은 값뿐이다. 설명을 함께 들고 가면 기준선 차이에 판정과 무관한 변화가 섞여, "사람이
     기준선을 옮겼다"는 차이를 읽기 어려워진다.
     """
-    return {
+    baseline: dict[str, Any] = {
         "document_version": DOCUMENT_VERSION,
         "pipeline": run["pipeline"],
         "measured_at": run["measured_at"],
@@ -89,11 +102,31 @@ def baseline_document(run: Mapping[str, Any]) -> dict[str, Any]:
             for name, entry in sorted(run.get("metrics", {}).items())
         },
     }
+    if "scorer_version" in run:
+        baseline["scorer_version"] = run["scorer_version"]
+    return baseline
 
 
 def baseline_values(baseline: Mapping[str, Any]) -> dict[str, float]:
     """기준선 문서에서 관문이 쓰는 값만 꺼낸다."""
     return {name: float(entry["value"]) for name, entry in baseline.get("metrics", {}).items()}
+
+
+def incomparable_scorer(baseline: Mapping[str, Any], *, scorer_version: int | None) -> str | None:
+    """기준선이 **다른 채점 규칙에서 나온 숫자**이면 그 사유.
+
+    견주게 두면 규칙을 고친 것이 "지표가 나빠졌다"로 보고되고, 반대로 규칙을 느슨하게 고친
+    것은 "좋아졌다"로 보고된다. 둘 다 코드를 엉뚱한 방향으로 민다.
+    """
+    if scorer_version is None or not baseline:
+        return None
+    recorded = baseline.get("scorer_version")
+    if recorded == scorer_version:
+        return None
+    return (
+        f"기준선은 채점기판 {recorded}에서 나온 숫자다 — 지금 판은 {scorer_version}이라 같은"
+        " 선에 놓을 수 없다. 기준선을 다시 뜰 것"
+    )
 
 
 def previous_breaches(run: Mapping[str, Any] | None) -> frozenset[str]:

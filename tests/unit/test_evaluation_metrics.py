@@ -25,6 +25,8 @@ SPEC = MetricSpec(
 
 
 def _source(source: str, **fields: object) -> collection.SourceObservation:
+    """관측 하나. 들여다본 항목 수를 따로 말하지 않으면 저장 수와 같다고 본다."""
+    fields.setdefault("inspected", fields.get("stored", 0))
     return collection.SourceObservation(source=source, **fields)  # type: ignore[arg-type]
 
 
@@ -62,7 +64,10 @@ def test_required_field_fill_reports_the_worst_pair_not_the_average():
     result = collection.required_field_fill(SPEC, observations)
 
     assert result.value == pytest.approx(0.2)
-    assert result.sample_size == 2
+    # 표본은 들여다본 항목 수다 — 짝으로 세면 "필드를 많이 선언했다"는 사실만으로 최소 표본이
+    # 채워진다.
+    assert result.sample_size == 20
+    assert result.detail["짝"] == 2
     assert "bad.title" in result.detail["가장_나쁜_짝"]
 
 
@@ -76,7 +81,8 @@ def test_a_source_that_stored_nothing_is_left_out_of_the_fill_rate():
     result = collection.required_field_fill(SPEC, observations)
 
     assert result.value == 1.0
-    assert result.sample_size == 1
+    assert result.sample_size == 4
+    assert result.detail["짝"] == 1
 
 
 def test_detail_loss_ignores_sources_that_listed_nothing():
@@ -223,6 +229,42 @@ def test_record_exact_match_treats_a_correct_blank_as_clean():
     assert result.sample_size == 2
 
 
+def test_record_exact_match_leaves_out_records_whose_gold_is_all_empty():
+    """정답이 전부 빈 레코드를 완전 일치로 세면, 아무것도 못 뽑는 추출기가 만점을 받는다."""
+    judgements = [
+        _judgement("a", None, None, record_id="r1"),
+        _judgement("a", "값", None, record_id="r2"),
+    ]
+
+    result = refinement.record_exact_match(SPEC, judgements)
+
+    assert result.value == 0.0
+    assert result.sample_size == 1
+
+
+@pytest.mark.parametrize(("gold", "predicted"), [("서울특별시", "시"), ("100", "0"), ("5", "-5")])
+def test_a_tiny_fragment_inside_a_value_is_not_a_partial_match(gold: str, predicted: str):
+    """한두 글자가 포함됐다고 부분 일치로 세면, 짧은 조각만 찍어도 점수를 받는다."""
+    assert refinement.classify(_judgement("f", gold, predicted)) is refinement.Outcome.INCORRECT
+
+
+def test_a_genuine_containment_is_still_a_partial_match():
+    """짧은 쪽 하한이 지나치면 경계를 잘못 잡은 진짜 부분 일치까지 틀림이 된다."""
+    judgement = _judgement("title", "서울특별시 청년수당", "서울특별시")
+
+    assert refinement.classify(judgement) is refinement.Outcome.PARTIAL
+
+
+def test_brackets_are_part_of_the_value():
+    """괄호를 지우면 (주)와 주가 같은 값이 되어 서로 다른 기관이 맞는 것으로 채점된다."""
+    assert refinement.classify(_judgement("org", "(주)", "주")) is refinement.Outcome.INCORRECT
+
+
+def test_the_scorer_version_is_two():
+    """규칙을 바꾸고 판을 올리지 않으면 규칙이 다른 두 회차의 점수가 같은 선에 놓인다."""
+    assert refinement.SCORER_VERSION == 2
+
+
 # ---------------------------------------------------------------------------
 # RAG
 # ---------------------------------------------------------------------------
@@ -245,6 +287,29 @@ def test_unjudged_items_do_not_count_as_wrong():
     # 판정된 둘(a, b) 중 하나가 O이므로 0.5. 상위 셋을 분모로 쓰면 1/3이 된다.
     assert precision.value == pytest.approx(0.5)
     assert unjudged.value == pytest.approx(1 / 3)
+
+
+def test_duplicate_identifiers_are_counted_once_in_the_top_k():
+    """같은 문서가 여러 번 나온 것을 각각 세면, 한 문서의 판정이 순위표를 채워 점수를 왜곡한다."""
+    outcome = _outcome(
+        question_id="q1",
+        returned=("x", "x", "x", "x", "y"),
+        relevant=frozenset({"x"}),
+        irrelevant=frozenset({"y"}),
+    )
+
+    assert rag.precision_at_k(SPEC, [outcome], k=5).value == pytest.approx(0.5)
+
+
+def test_duplicate_identifiers_do_not_inflate_unjudged_at_k():
+    """중복을 접지 않으면 미판정 문서 하나가 여러 칸으로 세어져 판정 부족이 과장된다."""
+    outcome = _outcome(
+        question_id="q1",
+        returned=("u", "u", "u", "x"),
+        relevant=frozenset({"x"}),
+    )
+
+    assert rag.unjudged_at_k(SPEC, [outcome], k=4).value == pytest.approx(0.5)
 
 
 def test_recall_skips_questions_with_nothing_marked():
@@ -426,3 +491,40 @@ def test_stage_metrics_are_registered_and_the_old_evidence_shape_still_builds():
 
     assert outcome.stages == () and outcome.contexts == () and outcome.answer_text is None
     assert {"rag.correct_answer_loss", "rag.candidate_attrition"} <= set(RAG_METRICS)
+
+
+def test_one_item_with_many_required_fields_does_not_fake_the_sample():
+    """항목 한 건으로 최소 표본을 채우면 관문은 아무것도 보지 않고 초록이 된다."""
+    observations = [
+        _source(
+            "thin",
+            listed=1,
+            stored=1,
+            required_fields=("a", "b", "c", "d", "e"),
+            filled={name: 1 for name in "abcde"},
+        )
+    ]
+
+    result = collection.required_field_fill(SPEC, observations)
+
+    assert result.sample_size == 1
+    assert result.detail["짝"] == 5
+
+
+@pytest.mark.parametrize(
+    ("filled", "duplicates"),
+    [({"title": 11}, 0), ({}, 11)],
+)
+def test_an_impossible_observation_is_refused(filled, duplicates):
+    """비율이 1을 넘으면 그 값은 "좋다"로 읽히고 임계와 비교되는 순간 아무 뜻도 없다."""
+    with pytest.raises(ValueError):
+        _source("odd", listed=10, stored=10, filled=filled, duplicates=duplicates)
+
+
+def test_storing_more_than_listed_is_named_instead_of_hidden():
+    """0으로 자르면 세는 법이 틀렸다는 신호가 사라진다."""
+    observations = [_source("over", listed=5, stored=9), _source("live", listed=10, stored=6)]
+
+    result = collection.detail_loss_rate(SPEC, observations)
+
+    assert result.detail["목록보다_저장이_많은_소스"] == ["over"]

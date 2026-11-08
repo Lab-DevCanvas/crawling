@@ -41,7 +41,7 @@
 | `rag.recall_at_k` | higher_is_better | 30 | 0.05 | 0.1 | 0.07 | 예 | 아니오 |
 | `rag.precision_at_k` | higher_is_better | 30 | 0.05 | 0.1 | 0.07 | 예 | 아니오 |
 | `rag.unjudged_at_k` | lower_is_better | 30 | 0.05 | 0.5 | 0.3 | 예 | 아니오 |
-| `rag.empty_result_correctness` | higher_is_better | 3 | 0 | 0 | 0.34 | 예 | 아니오 |
+| `rag.empty_result_correctness` | higher_is_better | 3 | 0 | 0 | 0.3 | 예 | 아니오 |
 | `rag.citation_integrity` | higher_is_better | 20 | 0 | 0 | 0.01 | 아니오 | 아니오 |
 | `rag.correct_answer_loss` | lower_is_better | 30 | 0.05 | 0.3 | 0.1 | 예 | 아니오 |
 | `rag.candidate_attrition` | higher_is_better | 30 | 0.05 | 0.3 | 0.2 | 아니오 | 아니오 |

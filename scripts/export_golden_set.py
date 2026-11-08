@@ -147,19 +147,33 @@ def render(
     return "\n".join(lines) + "\n"
 
 
-def _removed_labels(existing, folded) -> list[tuple[str, str]]:
-    """이번 내보내기로 **확정 판정이 사라지는** (질문, 항목) 짝.
+def _overwritten_labels(existing, folded) -> list[str]:
+    """이번 내보내기로 **확정 판정이 사라지거나 뒤집히는** 자리.
 
     미판정이 없어지는 것은 세지 않는다 — 미판정은 확정된 적이 없어서 잃을 것이 없다. 세는 것은
-    사람이 실제로 매긴 적합·부적합이 사라지는 경우다.
+    사람이 실제로 매긴 적합·부적합이 사라지거나 반대로 바뀌는 경우다.
+
+    뒤집힘을 함께 세는 이유: 사라짐만 막으면 **O였던 항목이 X로 바뀌는 것은 소리 없이 지나간다.**
+    둘 다 사람이 매긴 것을 코드가 덮는 일이고, 정답집은 모든 지표의 밑바닥이라 되돌릴 수 없는
+    손실이 된다. 파일을 손으로 고쳤고 데이터베이스가 그것을 모르는 경우가 정확히 이 모양이다.
     """
-    settled_now = {entry.question_id: entry.settled() for entry in folded}
-    removed: list[tuple[str, str]] = []
+    now = {entry.question_id: entry for entry in folded}
+    changed: list[str] = []
     for question in existing:
-        before = question.relevant | question.irrelevant
-        after = settled_now.get(question.id, frozenset())
-        removed.extend((question.id, item_id) for item_id in sorted(before - after))
-    return removed
+        entry = now.get(question.id)
+        after_relevant = entry.relevant if entry else frozenset()
+        after_irrelevant = entry.irrelevant if entry else frozenset()
+        after_settled = after_relevant | after_irrelevant
+        for item_id in sorted(question.relevant | question.irrelevant):
+            if item_id not in after_settled:
+                changed.append(f"질문 {question.id} / 항목 {item_id}: 확정이 사라진다")
+            elif (item_id in question.relevant) != (item_id in after_relevant):
+                before = "O" if item_id in question.relevant else "X"
+                changed.append(
+                    f"질문 {question.id} / 항목 {item_id}: {before} -> "
+                    f"{'O' if item_id in after_relevant else 'X'}로 뒤집힌다"
+                )
+    return changed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -170,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--allow-removals",
         action="store_true",
-        help="이미 확정된 판정이 사라지는 내보내기를 허용한다(머리말 참고)",
+        help="이미 확정된 판정이 사라지거나 뒤집히는 내보내기를 허용한다(머리말 참고)",
     )
     args = parser.parse_args(argv)
 
@@ -204,16 +218,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    removed = _removed_labels(existing, folded)
-    if removed and not args.allow_removals:
+    overwritten = _overwritten_labels(existing, folded)
+    if overwritten and not args.allow_removals:
         print(
-            f"[export_golden_set] 이미 확정된 판정 {len(removed)}개가 사라지는 내보내기다 — "
-            "데이터베이스가 비었거나 엉뚱한 곳에 붙었을 수 있다. 실제로 지운 것이라면 "
-            "--allow-removals로 의도를 말할 것",
+            f"[export_golden_set] 이미 확정된 판정 {len(overwritten)}개가 사라지거나 뒤집히는 "
+            "내보내기다 — 데이터베이스가 비었거나 엉뚱한 곳에 붙었거나, 파일을 손으로 고쳤을 수 "
+            "있다. 실제로 그렇게 바꾼 것이라면 --allow-removals로 의도를 말할 것",
             file=sys.stderr,
         )
-        for question_id, item_id in removed[:10]:
-            print(f"  질문 {question_id} / 항목 {item_id}", file=sys.stderr)
+        for line in overwritten[:10]:
+            print(f"  {line}", file=sys.stderr)
         return 1
 
     text = render(existing, folded, header=_preserved_header(args.output))

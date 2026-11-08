@@ -21,6 +21,9 @@ RAG 파이프라인의 지표 — 식별자 집합과 빈 결과와 인용.
 
 질문별로 재고 평균한다. 항목 전체를 한 덩어리로 세면 정답이 많은 질문 하나가 나머지를 가린다 —
 그런데 "정답이 많은 질문"은 대개 흔한 주제이고, 못 찾는 문제는 좁은 주제에서 생긴다.
+
+예외는 `citation_integrity` 하나다. 그것이 재는 단위는 질문이 아니라 **인용**이고, 이유는 그
+함수가 갖는다.
 """
 
 from __future__ import annotations
@@ -87,6 +90,16 @@ class QuestionOutcome:
         return self.relevant | self.irrelevant
 
 
+def _top(returned: Sequence[str], k: int) -> tuple[str, ...]:
+    """상위 k의 **서로 다른** 식별자.
+
+    같은 식별자를 두 번 돌려주면 자리를 둘 차지하므로, 중복을 세는 쪽은 정밀도를 부풀릴 수
+    있다 — 맞은 항목을 k번 반복하면 상위 k가 전부 정답이 된다. 사용자가 보는 목록도 한 공고에
+    카드 하나이므로, 중복을 접는 것이 사용자가 보는 것과도 맞다.
+    """
+    return tuple(dict.fromkeys(returned))[:k]
+
+
 def _mean(values: Sequence[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
@@ -136,7 +149,7 @@ def recall_at_k(spec: MetricSpec, outcomes: Sequence[QuestionOutcome], *, k: int
     for outcome in outcomes:
         if outcome.expects_empty or not outcome.relevant:
             continue
-        top = set(outcome.returned[:k])
+        top = set(_top(outcome.returned, k))
         found = outcome.relevant & top
         scored.append(len(found) / len(outcome.relevant))
         absent = sorted(outcome.relevant - top)
@@ -161,7 +174,7 @@ def precision_at_k(spec: MetricSpec, outcomes: Sequence[QuestionOutcome], *, k: 
     for outcome in outcomes:
         if outcome.expects_empty:
             continue
-        top = outcome.returned[:k]
+        top = _top(outcome.returned, k)
         judged = [item for item in top if item in outcome.judged()]
         if not judged:
             skipped.append(outcome.question_id)
@@ -186,7 +199,7 @@ def unjudged_at_k(spec: MetricSpec, outcomes: Sequence[QuestionOutcome], *, k: i
     for outcome in outcomes:
         if outcome.expects_empty:
             continue
-        top = outcome.returned[:k]
+        top = _top(outcome.returned, k)
         if not top:
             continue
         judged = outcome.judged()
@@ -216,6 +229,10 @@ def empty_result_correctness(spec: MetricSpec, outcomes: Sequence[QuestionOutcom
 
 def citation_integrity(spec: MetricSpec, outcomes: Sequence[QuestionOutcome]) -> MetricValue:
     """내놓은 인용이 원문에 **그대로** 있는 비율.
+
+    이 지표만 질문별 평균이 아니라 **인용 단위**로 센다(머리말의 예외). 인용 하나하나가 독립된
+    주장이고, 사용자가 믿는 것도 질문이 아니라 그 구절이다. 질문별로 평균하면 인용 하나뿐인
+    질문의 깨짐이 인용 열 개가 온전한 질문과 같은 무게를 갖는다.
 
     AI 없이 검사되는 이유: 서버가 구절 식별자를 고르고 원문을 복원하므로, 비교할 두 문자열이
     둘 다 손에 있다. 공백만 맞춰 비교한다 — 그보다 느슨하게 하면 "원문에 비슷한 말이 있다"를

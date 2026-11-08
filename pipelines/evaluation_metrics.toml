@@ -186,7 +186,9 @@ needs_golden_set = true
 min_sample_size = 3
 noise_floor = 0.0
 block_relative = 0.0
-block_absolute = 0.34
+# 셋 중 하나가 뒤집히면 하락은 1/3(0.333)이다. 한계를 그보다 높게 두면 위의 말과 달리 **한 건
+# 뒤집힘이 차단 경계를 넘지 못한다.**
+block_absolute = 0.3
 
 [metrics."rag.citation_integrity"]
 pipeline = "rag"

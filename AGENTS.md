@@ -62,6 +62,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 python scripts/check_server_address.py                       # 서버 주소 표기 일치
 python scripts/check_workflow_secrets.py                     # 워크플로 비밀값 취급
 python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
+python scripts/check_infisical_parity.py                     # 비밀값 저장소와 설정 키 일치(CI 전용 — 자격증명이 필요하다)
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
@@ -125,7 +126,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 같은 일을 깨우는 자리가 **둘 다 켜져 있지 않다** — 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다 | `check_duplicate_schedule.py` | [airflow-operations](docs/airflow-operations.md) "전환" |
 | 지금 쓰는 셸 수집 경로와 DAG 배선이 **같은 명령을 띄운다**(모양·값 두 축) — 전환 뒤 "결과가 전과 같다"를 말할 근거다 | `check_collection_parity.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 9.2 |
 | `dags/`와 그것이 불러오는 `scripts/orchestration/`은 **저장소 코드(`src/`)와 저장 기술을 불러오지 않는다** — 오케스트레이터 환경에는 그 의존성이 없어 DAG가 뜨지 않는다 | `tests/unit/test_dag_thinness.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 7절 |
-| **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기는 CI·pre-commit·이 문서에, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
+| **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기(관문)는 CI·pre-commit·이 문서에 — 보고만 하는 스크립트는 `GATE_EXEMPT`에 사유와 함께, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 API는 `src/api/deps.py`, 배치는 각 스크립트 — 그 두 곳에서만 구체 클래스를 만든다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
 | 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
@@ -145,7 +146,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 |---|---|
 | **새 최상위 폴더** | [`docs/directory-structure.md`](docs/directory-structure.md)의 트리와 책임표(그 문서가 단일 진실을 자임한다) |
 | **런타임에 읽는 선언 폴더** | `scripts/should_deploy.sh`의 배포 판정 경로 + `.dockerignore`에서 제외하지 않기 |
-| **새 검사기** | `.github/workflows/ci.yml` · `.pre-commit-config.yaml` · 이 문서의 명령 목록(세 자리 전부) |
+| **새 검사기** | 관문이면 `.github/workflows/ci.yml` · `.pre-commit-config.yaml` · 이 문서의 명령 목록(세 자리 전부). 관문이 아니라 보고만 하는 스크립트는 `scripts/checks/registration.py`의 `GATE_EXEMPT`에 사유와 함께 등록한다 |
 | **새 DAG** | `tests/dags/test_dag_parsing.py`(올라가는지 보는 유일한 자리) + 개수를 적은 안내 문서 |
 | **오케스트레이션이 넘기는 새 인자** | 그 인자를 받는 진입점의 `add_argument`(받지 않으면 그 DAG의 모든 회차가 인자 오류로 끝난다) |
 
@@ -173,6 +174,10 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 6. **검사가 실제로 잡는지 확인한다** — 위반이 0임을 확인한 뒤 결함을 주입해 본다. import 형태가
    여러 가지이므로(`import x`, `from x import y`, 점 표기) 한 형태만 막히면 다른 형태로
    빠져나간다.
+
+외부 평가 지표를 끼우는 자리는 셋이다 — `src/core/services/evaluation/adapters.py`(경계),
+`src/core/services/evaluation/registry.py`(등록), `pipelines/evaluation_metrics.toml`(선언). 비용이
+드는 지표는 `needs_budget = true`로 선언하고 기본 묶음에는 구현을 두지 않는다.
 
 ### 계약을 두 겹으로 나누는 경우
 
@@ -268,6 +273,9 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | FE SDK 사용법, 코드젠·npm 배포, 상시 서버 검증 | [sdk.md](docs/sdk.md) |
 | `/dashboard/sources`·`/metrics/summary` 각 필드의 계산 근거 | [operations-api.md](docs/operations-api.md) |
 | 지금 못 하는 것과 그 이유 | [limitations.md](docs/limitations.md) |
+| 파이프라인 평가의 설계 — 무엇을 재고, 어떻게 판정하고(관문), 정답집을 어떻게 두는가 | [evaluation-design.md](docs/evaluation-design.md) |
+| 판정을 모으는 화면·서버, 외부 평가 도구를 끼우는 자리 | [evaluation-platform.md](docs/evaluation-platform.md) |
+| 지표 선언 표(임계·최소 표본) — 선언 파일에서 생성되므로 손으로 고치지 않는다 | [evaluation-reference.md](docs/evaluation-reference.md) |
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |

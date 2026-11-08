@@ -352,11 +352,25 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
     from src.api import deps
 
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
-    for name in load_catalog().variants:
+    catalog = load_catalog()
+    for name in catalog.variants:
         monkeypatch.setenv("SEARCH_VARIANT", name)
         get_settings.cache_clear()
         # 조립이 끝까지 가면 그 변형은 쓸 수 있다. 끝까지 가지 못하면 그 이유가 그대로 드러난다.
-        deps.get_ai_search_service(fake_db)
+        service = deps.get_ai_search_service(fake_db)
+
+        # 끝까지 갔다는 것만으로는 **선언이 쓰지 않는 단계가 빠졌는지** 말하지 못한다.
+        # 반대 방향(쓴다고 적힌 단계가 붙었는가)은 여기서 보지 않는다 — 기능 스위치가 끌 수
+        # 있고, 그것은 조립이 아니라 환경의 결정이다(스위치는 **끄는 것만** 한다).
+        variant = catalog.variants[name]
+        for stage in ("reranker", "relevance"):
+            if not variant.uses(stage):
+                assert getattr(service, stage) is None, (
+                    f"{name}: 선언은 {stage}를 쓰지 않는다는데 조립이 붙였다"
+                )
+        # 운영 경로는 단계 관측을 적지 않는다 — 요청별 추적을 내보내지 않기로 한 결정이
+        # 코드의 기본 상태로 지켜지는지 본다.
+        assert service.stage_recorder is None
 
 
 # ---------------------------------------------------------------------------

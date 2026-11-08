@@ -281,7 +281,7 @@ pre-commit install                    # 커밋할 때마다 자동 실행되게 
 
 | 훅 | 대응하는 CI 스텝 |
 |---|---|
-| `ruff` / `ruff-format` | `ruff check .` / `ruff format --check .` |
+| `ruff` / `ruff-format` | `ruff check .` / `ruff format --check .` — 판은 양쪽이 같아야 한다(`.pre-commit-config.yaml`의 `rev`와 `requirements-dev.txt`의 고정). 포매터는 판마다 결과가 달라, 느슨하면 로컬은 통과하고 CI만 실패한다 |
 | `mypy` | `mypy src/ scripts/ dags/` |
 | `router-layer-rules` | 라우터 레이어 규칙 검사 |
 | `layer-imports` | 레이어 import 방향 검사 |

@@ -12,7 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from src.core.services.evaluation.judgements import Judgement, fold, missing_rationale
+from src.core.services.evaluation.judgements import (
+    Judgement,
+    JudgementError,
+    fold,
+    missing_rationale,
+    person,
+)
 from src.shared.config.judgement_scales import (
     ACTIVE_SCALE,
     JudgementScaleError,
@@ -150,6 +156,40 @@ def test_the_same_person_changing_their_mind_is_not_a_conflict():
 
     assert folded[0].conflicted == frozenset()
     assert folded[0].irrelevant == frozenset({"a"})
+
+
+def test_a_name_differing_only_in_case_or_padding_is_the_same_person():
+    """철자 차이로 한 사람을 둘로 세면, 자기 판정을 고친 것이 의견 충돌로 둔갑한다."""
+    folded = fold(
+        [_judgement("a", "O", by="Kim"), _judgement("a", "X", by="kim ", minutes=10)],
+        scale=BINARY,
+    )
+
+    assert folded[0].conflicted == frozenset()
+    assert folded[0].irrelevant == frozenset({"a"})
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_a_blank_judge_name_is_refused(name: str):
+    """빈 이름을 한 사람으로 세면 서로 다른 사람의 판정이 하나로 합쳐져 의견 충돌이 사라진다."""
+    with pytest.raises(JudgementError):
+        person(name)
+    with pytest.raises(JudgementError):
+        fold([_judgement("a", "O", by=name)], scale=BINARY)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_the_same_person_at_the_same_moment_with_two_values_is_a_conflict(flip: bool):
+    """같은 시각의 두 값 중 하나를 고르면 입력 순서가 정답집을 바꾼다 — 접을 수 없는 상태다."""
+    entries = [_judgement("a", "O", by="갑"), _judgement("a", "X", by="갑")]
+    if flip:
+        entries.reverse()
+
+    folded = fold(entries, scale=BINARY)
+
+    assert folded[0].conflicted == frozenset({"a"})
+    assert folded[0].relevant == frozenset()
+    assert folded[0].irrelevant == frozenset()
 
 
 def test_judgements_made_on_another_scale_are_not_counted():

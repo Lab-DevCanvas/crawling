@@ -32,6 +32,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -56,14 +57,25 @@ class Verdict:
     breached: frozenset[str] = field(default_factory=frozenset)
 
 
-def expected_metrics(declared: Mapping[str, MetricSpec], *, budget_enabled: bool) -> frozenset[str]:
+def expected_metrics(
+    declared: Mapping[str, MetricSpec],
+    *,
+    budget_enabled: bool,
+    unimplemented: frozenset[str] = frozenset(),
+) -> frozenset[str]:
     """이 회차가 재야 하는 지표 이름.
 
     예산이 필요한 지표는 무예산 경로에서 **빠지는 것이 정상**이므로 기대 집합에서 뺀다. 그것을
     빼지 않으면 무예산 회차가 늘 "지표가 모자라다"로 실패하고, 그러면 관문이 꺼진다.
+
+    **구현이 없는 지표도 뺀다.** 선언에 자리만 있고 구현이 없는 지표(예산 경로에 비워 둔 심판)를
+    기대 집합에 두면 그 경로의 회차가 영구히 빨갛고, 늘 빨간 관문은 읽히지 않는다. 다만 빠진
+    사실은 경고로 남는다 — 조용히 빼면 "자리만 있다"는 것을 아무도 기억하지 못한다.
     """
     return frozenset(
-        name for name, spec in declared.items() if budget_enabled or not spec.needs_budget
+        name
+        for name, spec in declared.items()
+        if (budget_enabled or not spec.needs_budget) and name not in unimplemented
     )
 
 
@@ -74,19 +86,31 @@ def judge(
     baseline: Mapping[str, float],
     previous_breaches: frozenset[str] = frozenset(),
     budget_enabled: bool = False,
+    unimplemented: frozenset[str] = frozenset(),
+    evidence_problems: tuple[str, ...] = (),
 ) -> Verdict:
     """회차 하나를 판정한다.
+
+    `evidence_problems`는 **증거 자체를 믿을 수 없는 사유**다(낡았다, 모은 시각이 없다).
+    값을 보기 전에 실패로 싣는다 — 낡은 증거로 낸 초록은 "나빠지지 않았다"가 아니라 "지금을
+    보지 않았다"이고, 그 둘을 숫자가 구별하지 못한다. 그 판단을 부르는 쪽에 두는 이유는 이
+    함수가 파일을 모르기 때문이다.
 
     `baseline`에 없는 지표는 **하락을 판정하지 않는다** — 기준선이 없는 것은 "처음 재는
     지표"이고, 비교할 대상이 없는 것을 나빠졌다고 말할 수는 없다. 다만 그 지표가 기대 집합에
     있는데 재지지 않았다면 그것은 아래 덮개 검사가 잡는다.
     """
-    failures: list[str] = []
+    failures: list[str] = list(evidence_problems)
     warnings: list[str] = []
     breached: set[str] = set()
 
-    expected = expected_metrics(declared, budget_enabled=budget_enabled)
+    expected = expected_metrics(
+        declared, budget_enabled=budget_enabled, unimplemented=unimplemented
+    )
     actual = frozenset(measured)
+
+    for name in sorted(name for name in unimplemented if name in declared):
+        warnings.append(f"{name}: 선언에 자리만 있고 구현이 없어 재지 않았다")
 
     # --- 덮개: 기대한 집합과 실제로 잰 집합이 다른가 ---
     missing = sorted(expected - actual)
@@ -100,7 +124,17 @@ def judge(
 
     for name in sorted(actual & expected):
         value = measured[name]
-        spec = value.spec
+        # **선언이 임계를 소유한다.** 값이 실어 온 명세를 쓰면 재는 쪽이 자기 임계를 들고 올 수
+        # 있고, 그러면 관문이 재는 쪽에 끌려간다. 이름이 어긋난 값은 다른 지표의 임계로
+        # 판정되는 것이라 그 자체가 실패다.
+        spec = declared[name]
+        if value.spec.name != name:
+            failures.append(
+                f"{name}: 값이 `{value.spec.name}`의 명세를 싣고 왔다 — 다른 지표의 임계로"
+                " 판정될 수 있다"
+            )
+            breached |= previous_breaches & {name}
+            continue
 
         # --- 덮개: 표본이 모자라지 않은가 ---
         if value.sample_size < spec.min_sample_size:
@@ -108,6 +142,17 @@ def judge(
                 f"{name}: 표본 {value.sample_size}개로 최소 {spec.min_sample_size}개에 못 미친다"
                 " — 재지 못한 것이지 나빠지지 않은 것이 아니다"
             )
+            # 재지 못한 회차가 **차단 사슬을 끊지 않게** 지난 회차의 돌파를 이어 간다. 끊기면
+            # 돌파 → 표본 부족 → 돌파가 "연속 두 회차"로 세어지지 않아, 고장이 계속되는 동안
+            # 관문이 영원히 경고에만 머문다.
+            breached |= previous_breaches & {name}
+            continue
+
+        if not math.isfinite(value.value):
+            # NaN은 모든 비교가 거짓이라 **잡음 바닥도 차단 경계도 넘지 못한다** — 재는 쪽이
+            # 0으로 나눈 회차가 조용히 통과한다.
+            failures.append(f"{name}: 값이 수가 아니다({value.value}) — 재는 쪽이 깨졌다")
+            breached |= previous_breaches & {name}
             continue
 
         if name not in baseline:

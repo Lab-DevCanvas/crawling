@@ -176,3 +176,96 @@ def test_budget_metrics_are_not_expected_without_a_budget():
         declared=declared, measured={free.name: _value(free, 1.0)}, baseline={free.name: 1.0}
     )
     assert verdict.status is Status.PASS
+
+
+def test_a_value_that_is_not_a_number_fails_the_run():
+    """NaN은 모든 비교가 거짓이라 잡음 바닥도 차단 경계도 넘지 못한다 — 0으로 나눈 회차가
+    조용히 통과한다."""
+    spec = _spec()
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, float("nan"))},
+        baseline={spec.name: 0.9},
+        previous_breaches=frozenset({spec.name}),
+    )
+
+    assert verdict.status is Status.FAIL
+    assert any("수가 아니다" in failure for failure in verdict.failures)
+
+
+def test_the_declaration_owns_the_thresholds_not_the_value():
+    """값이 자기 명세를 들고 오면 **재는 쪽이 관문의 임계를 정한다.**"""
+    declared = _spec(block_absolute=0.05)
+    forgiving = _spec(block_absolute=5.0, noise_floor=5.0)
+
+    verdict = judge(
+        declared={declared.name: declared},
+        measured={declared.name: _value(forgiving, 0.1)},
+        baseline={declared.name: 0.9},
+        previous_breaches=frozenset({declared.name}),
+    )
+
+    assert verdict.status is Status.FAIL
+
+
+def test_a_value_carrying_another_metrics_spec_fails_the_run():
+    """이름이 어긋난 값은 다른 지표의 임계로 판정되는 것이라 그 자체가 실패다."""
+    spec = _spec("x.metric")
+    other = _spec("x.other")
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(other, 0.5)},
+        baseline={spec.name: 0.5},
+    )
+
+    assert verdict.status is Status.FAIL
+    assert any("명세를 싣고 왔다" in failure for failure in verdict.failures)
+
+
+def test_a_round_that_could_not_measure_keeps_the_breach_alive():
+    """끊기면 돌파 → 표본 부족 → 돌파가 '연속 두 회차'로 세어지지 않아, 고장이 계속되는 동안
+    관문이 영원히 경고에만 머문다."""
+    spec = _spec(min_sample_size=5)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.1, sample_size=1)},
+        baseline={spec.name: 0.9},
+        previous_breaches=frozenset({spec.name}),
+    )
+
+    assert verdict.status is Status.FAIL
+    assert verdict.breached == frozenset({spec.name})
+
+
+def test_a_metric_with_no_implementation_warns_instead_of_blocking_forever():
+    """늘 빨간 관문은 읽히지 않는다 — 다만 자리만 있다는 사실은 남아야 한다."""
+    spec = _spec("x.judge", needs_budget=True)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={},
+        baseline={},
+        budget_enabled=True,
+        unimplemented=frozenset({spec.name}),
+    )
+
+    assert verdict.status is Status.WARN
+    assert any("자리만 있고 구현이 없어" in warning for warning in verdict.warnings)
+
+
+def test_evidence_problems_fail_the_run_before_any_value_is_read():
+    """낡은 증거로 낸 초록은 '나빠지지 않았다'가 아니라 '지금을 보지 않았다'다."""
+    spec = _spec()
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 1.0)},
+        baseline={spec.name: 1.0},
+        evidence_problems=("증거가 300시간 전에 모인 것이다",),
+    )
+
+    assert verdict.status is Status.FAIL
+    assert verdict.failures[0].startswith("증거가")

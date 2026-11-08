@@ -21,6 +21,8 @@ from src.shared.config.judgement_scales import active_scale
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
+#: 같은 사람이 생각을 바꾼 시각. 같은 시각의 다른 값은 접을 수 없어 충돌로 남는다.
+LATER = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
 
 EXISTING = """# 사람이 쓴 머리 설명
 
@@ -47,8 +49,10 @@ def _load_module():
     return module
 
 
-def _judgement(question="q1", item="a", value="O", by="kim", rationale="이유") -> Judgement:
-    return Judgement(question, item, active_scale().name, value, rationale, by, NOW)
+def _judgement(
+    question="q1", item="a", value="O", by="kim", rationale="이유", at=None
+) -> Judgement:
+    return Judgement(question, item, active_scale().name, value, rationale, by, at or NOW)
 
 
 @pytest.fixture
@@ -174,7 +178,7 @@ def test_an_export_that_would_erase_settled_judgements_is_refused(env, capsys):
     empty.get_batch_db = lambda: blank  # type: ignore[assignment]
 
     assert empty.main(["--output", str(path)]) == 1
-    assert "사라지는 내보내기다" in capsys.readouterr().err
+    assert "확정이 사라진다" in capsys.readouterr().err
     # 거절했으니 파일은 그대로다.
     assert load_rag_golden_set(path)[0].relevant == {"a"}
 
@@ -203,3 +207,31 @@ def test_losing_an_unjudged_item_is_not_treated_as_a_loss(env):
 
     # 기존 파일에 미판정 항목만 있던 상태에서 확정이 하나 들어오는 것은 손실이 아니다.
     assert module.main(["--output", str(path)]) == 0
+
+
+def test_an_export_that_would_flip_a_settled_judgement_is_refused(env, capsys):
+    """사라짐만 막으면 **O였던 항목이 X로 바뀌는 것은 소리 없이 지나간다.**
+
+    둘 다 사람이 매긴 것을 코드가 덮는 일이고, 정답집은 모든 지표의 밑바닥이다. 파일을 손으로
+    고쳤고 데이터베이스가 그것을 모르는 경우가 정확히 이 모양이다.
+    """
+    module, repository, _, path = env
+    repository.add(_judgement(item="a", value="O"))
+    assert module.main(["--output", str(path)]) == 0
+
+    # 파일은 O인데 데이터베이스가 X로 바뀐 상태 — 한 방향 흐름이라 파일이 덮인다.
+    repository.add(_judgement(item="a", value="X", by="kim", at=LATER))
+
+    assert module.main(["--output", str(path)]) == 1
+    assert "O -> X로 뒤집힌다" in capsys.readouterr().err
+    assert load_rag_golden_set(path)[0].relevant == {"a"}
+
+
+def test_a_flip_goes_through_when_the_intent_is_stated(env):
+    module, repository, _, path = env
+    repository.add(_judgement(item="a", value="O"))
+    assert module.main(["--output", str(path)]) == 0
+    repository.add(_judgement(item="a", value="X", by="kim", at=LATER))
+
+    assert module.main(["--output", str(path), "--allow-removals"]) == 0
+    assert load_rag_golden_set(path)[0].irrelevant == {"a"}

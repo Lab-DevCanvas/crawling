@@ -58,6 +58,7 @@ from src.core.services.evaluation import (  # noqa: E402
     records,
     refinement,
     registry,
+    stage_capture,
 )
 from src.core.types.evaluation import MetricSpec, MetricValue  # noqa: E402
 from src.shared.config.evaluation_metrics import load_declaration  # noqa: E402
@@ -65,6 +66,11 @@ from src.shared.config.golden_set import (  # noqa: E402
     load_rag_golden_set,
     load_refinement_golden_set,
 )
+
+#: 증거가 이보다 오래되면 그 회차를 실패시킨다. `gather_evaluation_evidence.py`의 증거 창과
+#: 같은 값이다 — 창이 30시간인 증거를 30시간 안에 쓰면, 판정이 보는 사실은 늘 "지금"에 닿는다.
+#: 두 값이 어긋나면 "증거는 신선하다는데 판정은 낡았다"고 말하게 되므로 함께 본다.
+STALE_AFTER_HOURS = 30
 
 DEFAULT_OUTPUT = CRAWLING_ROOT / "evaluation" / "runs"
 DEFAULT_BASELINE = CRAWLING_ROOT / "evaluation" / "baseline"
@@ -76,6 +82,7 @@ def _collection_evidence(raw: Mapping[str, Any]) -> list[collection.SourceObserv
             source=entry["source"],
             listed=entry["listed"],
             stored=entry["stored"],
+            inspected=entry.get("inspected", 0),
             required_fields=tuple(entry.get("required_fields", ())),
             filled=dict(entry.get("filled", {})),
             duplicates=entry.get("duplicates", 0),
@@ -118,6 +125,12 @@ def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
     outcomes = []
     for entry in raw["questions"]:
         gold = labels.get(entry["question_id"])
+        stages = tuple(stage_capture.stage_from_payload(stage) for stage in entry.get("stages", ()))
+        # 단계 이름이 틀렸거나 순서가 뒤집혔으면 **숫자가 나오기 전에** 거절한다. 통과시키면
+        # `correct_answer_loss`가 저장소에 없는 단계 이름을 범인으로 지목한다.
+        problem = stage_capture.order_problem([stage.name for stage in stages])
+        if problem is not None:
+            raise ValueError(f"{entry['question_id']}의 단계 관측: {problem}")
         outcomes.append(
             rag.QuestionOutcome(
                 question_id=entry["question_id"],
@@ -125,21 +138,16 @@ def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
                 relevant=gold.relevant if gold else frozenset(),
                 irrelevant=gold.irrelevant if gold else frozenset(),
                 expects_empty=gold.expects_empty if gold else False,
+                # 정답집이 소유한다. 넘기지 않으면 기본값(관문용)이 적용돼, 지표판 전용으로
+                # 갈라 둔 질문이 전부 관문 값에 섞인다 — 가른 이유 자체가 사라진다.
+                gating=gold.gating if gold else True,
                 citations=tuple(
                     rag.Citation(quote=c["quote"], source_text=c["source_text"])
                     for c in entry.get("citations", ())
                 ),
                 answer_text=entry.get("answer_text"),
                 contexts=tuple(entry.get("contexts", ())),
-                stages=tuple(
-                    rag.StageObservation(
-                        name=stage["name"],
-                        entered=tuple(stage.get("entered", ())),
-                        left=tuple(stage.get("left", ())),
-                        elapsed_ms=stage.get("elapsed_ms"),
-                    )
-                    for stage in entry.get("stages", ())
-                ),
+                stages=stages,
             )
         )
     return outcomes
@@ -176,6 +184,16 @@ def _commit() -> str:
     return result.stdout.strip() or "unknown"
 
 
+def _unimplemented(specs: Mapping[str, MetricSpec]) -> frozenset[str]:
+    """선언에 있으나 구현이 없는 지표.
+
+    검사기가 이 상태를 **예산이 필요한 지표에만** 허용한다(무예산 회차가 공급자를 부르지 않게
+    하려고 구현을 일부러 붙이지 않는다). 그래서 여기 걸리는 것은 "아직 자리만 있는 심판"이고,
+    관문은 그것을 실패가 아니라 경고로 남긴다.
+    """
+    return frozenset(name for name in specs if name not in registry.IMPLEMENTED)
+
+
 def _measure(
     pipeline: str,
     evidence: Any,
@@ -188,7 +206,9 @@ def _measure(
     한 지표의 예외가 회차 전체를 죽이면 나머지 지표의 값도 함께 사라진다. 빼 두면 관문이
     "재지 못한 지표: <이름>"으로 실패시키므로 이름이 남고, 실패가 숨지 않는다.
     """
-    expected = gate.expected_metrics(specs, budget_enabled=budget_enabled)
+    expected = gate.expected_metrics(
+        specs, budget_enabled=budget_enabled, unimplemented=_unimplemented(specs)
+    )
     measured: dict[str, MetricValue] = {}
     for name, function in _PIPELINES[pipeline][1].items():
         if name not in expected:
@@ -202,6 +222,33 @@ def _measure(
 
 def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _evidence_problems(raw: Mapping[str, Any], *, now: datetime) -> tuple[str, ...]:
+    """증거 자체를 믿을 수 없는 사유.
+
+    낡은 증거로 낸 초록은 "나빠지지 않았다"가 아니라 **"지금을 보지 않았다"**이고, 숫자는 그
+    둘을 구별하지 못한다. 모은 시각이 아예 없는 것도 같은 층의 실패다 — 언제의 사실인지 모르는
+    증거는 낡았는지도 알 수 없다.
+    """
+    stamp = raw.get("gathered_at")
+    if not isinstance(stamp, str):
+        return (
+            "증거에 `gathered_at`이 없다 — 언제의 사실인지 모르는 증거로는 지금을 판정할 수 없다",
+        )
+    try:
+        gathered = datetime.fromisoformat(stamp)
+    except ValueError:
+        return (f"증거의 `gathered_at`을 읽을 수 없다: {stamp}",)
+    if gathered.tzinfo is None:
+        gathered = gathered.replace(tzinfo=UTC)
+    hours = (now - gathered).total_seconds() / 3600
+    if hours > STALE_AFTER_HOURS:
+        return (
+            f"증거가 {hours:.0f}시간 전에 모인 것이다(한계 {STALE_AFTER_HOURS}시간) — "
+            "증거를 다시 모은 뒤 판정할 것",
+        )
+    return ()
 
 
 def _latest_run(output: Path, pipeline: str) -> dict[str, Any] | None:
@@ -237,8 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     pipeline: str = args.pipeline
 
+    now = datetime.now(UTC)
     try:
-        evidence = _PIPELINES[pipeline][0](_read_json(args.observations))
+        raw = _read_json(args.observations)
+        evidence = _PIPELINES[pipeline][0](raw)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"[evaluate_pipelines] 증거 파일을 읽을 수 없다: {exc!r}", file=sys.stderr)
         return 2
@@ -247,16 +296,26 @@ def main(argv: list[str] | None = None) -> int:
     measured = _measure(pipeline, evidence, specs, budget_enabled=args.budget)
 
     baseline_path = args.baseline_dir / f"{pipeline}.json"
-    baseline = records.baseline_values(_read_json(baseline_path)) if baseline_path.is_file() else {}
+    stored_baseline = _read_json(baseline_path) if baseline_path.is_file() else {}
+    baseline = records.baseline_values(stored_baseline)
+    # 정제만 채점 규칙의 판을 갖는다. 다른 파이프라인의 숫자는 규칙이 아니라 세기에서 나오므로
+    # 판을 달면 정제 규칙을 고칠 때 관계없는 기준선이 함께 무효가 된다.
+    scorer_version = refinement.SCORER_VERSION if pipeline == "refinement" else None
+    problems = list(_evidence_problems(raw, now=now))
+    incomparable = records.incomparable_scorer(stored_baseline, scorer_version=scorer_version)
+    if incomparable is not None:
+        problems.append(incomparable)
     verdict = gate.judge(
         declared=specs,
         measured=measured,
         baseline=baseline,
         previous_breaches=records.previous_breaches(_latest_run(args.output, pipeline)),
         budget_enabled=args.budget,
+        unimplemented=_unimplemented(specs),
+        evidence_problems=tuple(problems),
     )
 
-    measured_at = datetime.now(UTC).isoformat()
+    measured_at = now.isoformat()
     document = records.run_document(
         pipeline=pipeline,
         measured=measured,
@@ -264,6 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         measured_at=measured_at,
         commit=_commit(),
         budget_enabled=args.budget,
+        scorer_version=scorer_version,
     )
     args.output.mkdir(parents=True, exist_ok=True)
     destination = args.output / f"{measured_at[:10]}-{pipeline}.json"

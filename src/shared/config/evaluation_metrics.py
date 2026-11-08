@@ -106,6 +106,21 @@ def _require(table: dict[str, object], name: str) -> None:
         )
 
 
+def _min_sample_size(raw: object, name: str) -> int:
+    """최소 표본. 1보다 작은 선언은 거절한다.
+
+    0을 허용하면 **표본 0으로도 덮개 검사를 통과한다** — 아무것도 재지 않은 회차가 초록이
+    되는 것이 이 설계에서 가장 위험한 실패이고, 그 문을 선언이 열어 줄 수는 없다.
+    """
+    size = int(raw)  # type: ignore[call-overload]
+    if size < 1:
+        raise EvaluationMetricsError(
+            f"지표 '{name}'의 min_sample_size가 {size}다 — 1보다 작으면 표본 0인 회차가"
+            " 덮개 검사를 통과한다"
+        )
+    return size
+
+
 def _direction(raw: object, name: str) -> Direction:
     try:
         return Direction(str(raw))
@@ -143,7 +158,7 @@ def load_declaration(path: Path | None = None) -> MetricDeclaration:
             name=name,
             pipeline=pipeline,
             direction=_direction(table["direction"], name),
-            min_sample_size=int(table["min_sample_size"]),
+            min_sample_size=_min_sample_size(table["min_sample_size"], name),
             noise_floor=float(table["noise_floor"]),
             block_relative=float(table["block_relative"]),
             block_absolute=float(table["block_absolute"]),

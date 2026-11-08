@@ -19,6 +19,17 @@ docs/evaluation-platform.md 3절.
 
 생각이 바뀌어 고치는 것은 정상이다. 그래서 **사람마다 마지막 판정 하나**만 세고, 그 뒤에 사람
 사이를 견준다. 그러지 않으면 자기 판정을 고친 사람이 자기와 충돌한다.
+
+사람을 가르는 이름은 **다듬어서** 쓴다(양 끝 공백을 떼고 대소문자를 접는다). 이름은 쓴 사람이
+적는 값이라 `Kim`과 `kim `이 같은 사람인데, 그대로 비교하면 **자기 판정을 고친 것이 충돌로
+남는다.** 반대로 빈 이름은 거절한다 — 빈 이름을 한 사람으로 세면 서로 다른 사람의 판정이
+하나로 합쳐져 **의견이 갈린 사실이 사라진다.**
+
+## 충돌의 기준은 적합·부적합이다
+
+지금 척도는 이분이라 "다르게 매겼다"와 "적합·부적합이 갈렸다"가 같다. 다섯 단계 척도를 켜면
+갈린다 — 4와 5는 다른 값이지만 둘 다 적합이다. 그때 그것을 충돌로 볼지는 척도를 켜는 결정과
+함께 정해야 하므로, 여기서는 **적합의 경계로만** 가른다.
 """
 
 from __future__ import annotations
@@ -60,13 +71,36 @@ class FoldedQuestion:
         return self.relevant | self.irrelevant
 
 
-def _latest_per_person(judgements: Iterable[Judgement]) -> dict[str, Judgement]:
-    """사람별 마지막 판정. 같은 사람이 고친 것은 충돌이 아니다(머리말 참고)."""
-    latest: dict[str, Judgement] = {}
+class JudgementError(Exception):
+    """접을 수 없는 판정이 들어왔다."""
+
+
+def person(judged_by: str) -> str:
+    """판정자를 가르는 이름. 양 끝 공백을 떼고 대소문자를 접는다(머리말 참고)."""
+    name = judged_by.strip().casefold()
+    if not name:
+        raise JudgementError(
+            "판정자 이름이 비어 있다 — 빈 이름을 한 사람으로 세면 서로 다른 사람의 판정이"
+            " 하나로 합쳐져 의견이 갈린 사실이 사라진다"
+        )
+    return name
+
+
+def _latest_per_person(judgements: Iterable[Judgement]) -> dict[str, list[Judgement]]:
+    """사람별 마지막 판정. 같은 사람이 고친 것은 충돌이 아니다(머리말 참고).
+
+    같은 시각의 판정을 **여럿 돌려준다.** 하나만 고르면 그 고름이 입력 순서에 좌우되고, 같은
+    증거로 돌린 두 회차가 다른 정답집을 쓰게 된다 — 같은 시각에 다른 값이 들어온 것은 접을 수
+    없는 상태이고, 뒤의 비교가 그것을 충돌로 본다.
+    """
+    latest: dict[str, list[Judgement]] = {}
     for judgement in judgements:
-        previous = latest.get(judgement.judged_by)
-        if previous is None or judgement.judged_at >= previous.judged_at:
-            latest[judgement.judged_by] = judgement
+        name = person(judgement.judged_by)
+        current = latest.get(name)
+        if current is None or judgement.judged_at > current[0].judged_at:
+            latest[name] = [judgement]
+        elif judgement.judged_at == current[0].judged_at:
+            current.append(judgement)
     return latest
 
 
@@ -93,7 +127,8 @@ def fold(judgements: Iterable[Judgement], *, scale: Scale) -> tuple[FoldedQuesti
         for item_id, entries in grouped[question_id].items():
             verdicts = {
                 scale.is_positive(judgement.value)
-                for judgement in _latest_per_person(entries).values()
+                for judgements_at_once in _latest_per_person(entries).values()
+                for judgement in judgements_at_once
             }
             if len(verdicts) != 1:
                 conflicted.add(item_id)

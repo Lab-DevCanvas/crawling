@@ -19,12 +19,15 @@ from scripts.checks.registration import (
     RULES,
     RUNTIME_DIRS,
     STRUCTURE_EXEMPT,
+    budget_free_default,
     check_repo,
     required_numeral,
     stale_exemptions,
+    unbaselined_metrics,
     unregistered_checkers,
     unregistered_dags,
     unregistered_directories,
+    unregistered_metrics,
     unregistered_runtime_dirs,
 )
 
@@ -143,3 +146,51 @@ def test_the_numeral_for_the_current_dag_count_exists():
     from tests.unit.test_dag_count_in_docs import dag_count
 
     assert required_numeral(dag_count())
+
+
+# ---------------------------------------------------------------------------
+# 평가 지표 — 선언·구현·기준선이 어긋나면 각 규칙이 실제로 울린다
+# ---------------------------------------------------------------------------
+def _write_declaration(root: Path, metrics: dict[str, str]) -> None:
+    """`pipelines/evaluation_metrics.toml`만 짓는다. `metrics`는 이름 → 추가 열(TOML 조각)."""
+    body = ['[pipelines]\norder = ["collection"]\n']
+    for name, extra in metrics.items():
+        body.append(
+            f'[metrics."{name}"]\npipeline = "collection"\ndirection = "higher_is_better"\n'
+            f"min_sample_size = 1\nnoise_floor = 0.01\nblock_relative = 0.1\n"
+            f"block_absolute = 0.05\n{extra}\n"
+        )
+    (root / "pipelines").mkdir(parents=True, exist_ok=True)
+    (root / "pipelines/evaluation_metrics.toml").write_text("\n".join(body), encoding="utf-8")
+
+
+def test_a_declared_metric_without_implementation_is_a_violation(tmp_path):
+    """선언만 있고 구현이 없는 지표를 통과시키면, 돌지 않은 지표가 나빠지지 않은 것처럼 보인다."""
+    _write_declaration(tmp_path, {"collection.never_implemented": ""})
+
+    assert any("collection.never_implemented" in m for m in unregistered_metrics(tmp_path))
+
+
+def test_an_implemented_metric_marked_needs_budget_is_a_violation(tmp_path):
+    """예산 필요 지표에 구현이 붙은 걸 못 잡으면, 무예산 회차가 조용히 공급자를 부른다."""
+    _write_declaration(tmp_path, {"collection.duplicate_rate": "needs_budget = true"})
+
+    assert any("collection.duplicate_rate" in m for m in budget_free_default(tmp_path))
+
+
+def test_a_baseline_column_missing_from_the_declaration_is_a_violation(tmp_path):
+    """지운 지표의 기준선이 남아도 통과하면, 죽은 열이 기준선에 쌓인다."""
+    _write_declaration(tmp_path, {"collection.duplicate_rate": ""})
+    # 경로를 조각으로 짓는다 — 통째로 적으면 저장소에 없는 경로를 인용한 것이 되어 경로
+    # 검사기가 막는다(이 파일은 첫 회차가 만든다).
+    baseline = tmp_path / "evaluation" / "baseline"
+    baseline.mkdir(parents=True)
+    (baseline / "collection.json").write_text(
+        '{"metrics": {"collection.duplicate_rate": 0.1, "collection.removed_metric": 0.2}}',
+        encoding="utf-8",
+    )
+
+    violations = unbaselined_metrics(tmp_path)
+
+    assert any("collection.removed_metric" in m for m in violations)
+    assert not any("collection.duplicate_rate" in m for m in violations)

@@ -149,8 +149,10 @@ def observe_source(
     if fields.posted_field:
         wanted[fields.posted_field] = 1
     filled = dict.fromkeys(fields.required, 0)
+    inspected = 0
     lags: list[float] = []
     for doc in db[f"raw_{source}"].find({"last_seen_at": {"$gte": since}}, wanted):
+        inspected += 1
         for name in fields.required:
             filled[name] += _filled(doc.get(name))
         collected = doc.get("first_collected_at")
@@ -160,14 +162,15 @@ def observe_source(
         if posted and isinstance(collected, datetime) and _utc(collected) >= since:
             hours = (_utc(collected) - posted).total_seconds() / 3600
             lags.append(round(max(hours, 0.0), 2))
-    # 창 안에서 다시 보인 문서 수가 최근 회차의 저장 수보다 클 수 있다(여러 회차가 창에 든다).
-    # 채움률이 1을 넘지 않게 저장 수로 자른다.
+    # 채움률의 분모는 **들여다본 문서 수**다. 저장 수로 자르면(창 안 문서가 더 많을 때 그렇게
+    # 된다) 분자와 분모가 다른 집합이 되어 필드 결함이 1.0으로 보고된다.
     return {
         "source": source,
         "listed": listed,
         "stored": stored,
+        "inspected": inspected,
         "required_fields": list(fields.required),
-        "filled": {name: min(count, stored) for name, count in filled.items()},
+        "filled": dict(filled),
         "duplicates": _duplicates(db, source),
         "freshness_lag_hours": lags,
     }
@@ -208,6 +211,11 @@ def _count_indexed() -> int:
 
 
 def _write(path: Path, document: Mapping[str, Any]) -> None:
+    """증거를 쓴다. **모은 시각을 함께 싣는다.**
+
+    싣지 않으면 몇 주 묵은 파일로도 관문이 통과하고, 그 초록은 "나빠지지 않았다"가 아니라
+    "지금을 보지 않았다"가 된다. 판정하는 쪽이 그 시각으로 낡음을 거절한다.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
@@ -251,7 +259,7 @@ def main(
         )
     else:
         document = gather_indexing(db, (index_counter or _count_indexed)())
-    _write(output, document)
+    _write(output, {**document, "gathered_at": datetime.now(UTC).isoformat()})
     print(f"[gather] {pipeline} 증거를 썼다 -> {output}")
     return 0
 

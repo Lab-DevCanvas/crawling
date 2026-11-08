@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,7 @@ def _sources(dead: int = 0) -> dict[str, Any]:
                 "source": f"source-{index}",
                 "listed": 10,
                 "stored": stored,
+                "inspected": stored,
                 "required_fields": ["title"],
                 "filled": {"title": stored},
                 "duplicates": 0,
@@ -69,8 +71,10 @@ def _sources(dead: int = 0) -> dict[str, Any]:
 
 
 def _write(path: Path, body: dict[str, Any]) -> Path:
+    """증거 파일. 모은 시각을 따로 말하지 않으면 **지금** 모은 것으로 둔다."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    stamped = {"gathered_at": datetime.now(UTC).isoformat(), **body}
+    path.write_text(json.dumps(stamped, ensure_ascii=False), encoding="utf-8")
     return path
 
 
@@ -245,3 +249,70 @@ def test_rag_evidence_reads_stages_and_still_accepts_the_old_shape(evaluate):
     assert before.stages == () and before.answer_text is None
     assert after.stages[0].dropped() == frozenset({"b"})
     assert after.contexts == ("구절",)
+
+
+def test_a_stage_name_outside_the_declaration_is_refused(evaluate):
+    """통과시키면 `correct_answer_loss`가 저장소에 없는 단계 이름을 범인으로 지목한다."""
+    body = {
+        "questions": [{"question_id": "q", "returned": ["a"], "stages": [{"name": "없는단계"}]}]
+    }
+
+    with pytest.raises(ValueError, match="없는단계"):
+        evaluate._rag_evidence(body)
+
+
+def test_panel_only_questions_stay_out_of_the_gating_value(evaluate, monkeypatch):
+    """`gating=false`를 넘기지 않으면 지표판 전용 질문이 전부 관문 값에 섞인다."""
+    from src.shared.config.golden_set import GoldenQuestion
+
+    def _question(question_id: str, *, gating: bool) -> GoldenQuestion:
+        return GoldenQuestion(
+            id=question_id,
+            text=question_id,
+            expects_empty=False,
+            gating=gating,
+            relevant=frozenset({"a"}),
+            irrelevant=frozenset(),
+            unjudged=frozenset(),
+        )
+
+    monkeypatch.setattr(
+        evaluate,
+        "load_rag_golden_set",
+        lambda: [
+            _question("gate-q", gating=True),
+            _question("panel-q", gating=False),
+        ],
+    )
+
+    outcomes = evaluate._rag_evidence(
+        {
+            "questions": [
+                {"question_id": "gate-q", "returned": ["a"]},
+                {"question_id": "panel-q", "returned": ["a"]},
+            ]
+        }
+    )
+
+    assert {outcome.question_id: outcome.gating for outcome in outcomes} == {
+        "gate-q": True,
+        "panel-q": False,
+    }
+
+
+def test_evidence_without_a_gathered_time_fails_the_run(evaluate, tmp_path, capsys):
+    """언제의 사실인지 모르는 증거로는 지금을 판정할 수 없다."""
+    path = tmp_path / "undated.json"
+    path.write_text(json.dumps(_sources(), ensure_ascii=False), encoding="utf-8")
+
+    assert _run(evaluate, tmp_path, path) == 1
+    assert "`gathered_at`이 없다" in capsys.readouterr().out
+
+
+def test_stale_evidence_fails_the_run(evaluate, tmp_path, capsys):
+    """몇 주 묵은 파일로 낸 초록은 "나빠지지 않았다"가 아니라 "지금을 보지 않았다"다."""
+    stale = datetime.now(UTC) - timedelta(hours=evaluate.STALE_AFTER_HOURS + 2)
+    path = _write(tmp_path / "stale.json", {"gathered_at": stale.isoformat(), **_sources()})
+
+    assert _run(evaluate, tmp_path, path) == 1
+    assert "전에 모인 것이다" in capsys.readouterr().out

@@ -19,6 +19,7 @@ from src.core.ports.ai_search import (
     VectorRetrieverPort,
 )
 from src.core.ports.search_query_log import SearchQueryLogPort
+from src.core.ports.search_stages import SearchStageRecorderPort
 from src.core.services.search_duplicates import group_search_duplicates
 from src.core.services.search_policy import (
     candidate_matches,
@@ -97,6 +98,7 @@ class AISearchService:
         reranker: RerankerPort | None = None,
         relevance: RelevancePort | None = None,
         query_log: SearchQueryLogPort | None = None,
+        stage_recorder: SearchStageRecorderPort | None = None,
     ):
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
@@ -104,6 +106,9 @@ class AISearchService:
         self.relevance = relevance
         #: 실사용 질문을 남기는 자리. 없으면 남기지 않는다 — 기록은 검색의 전제가 아니다.
         self.query_log = query_log
+        #: 단계별 관측을 적는 자리. **평가 회차만 끼운다** — 요청 경로가 끼우면 요청별 추적을
+        #: 내보내는 것이 되고, 그것은 지표로 대신하기로 했다(docs/evaluation-platform.md 4절).
+        self.stage_recorder = stage_recorder
 
     async def search(
         self, command: SearchCommand, progress: Callable[[str], None] | None = None
@@ -154,6 +159,39 @@ class AISearchService:
         except Exception:  # noqa: BLE001 - 기록 실패가 검색을 깨뜨리지 않게 한다
             logger.warning("검색 질문 기록 실패", exc_info=True)
 
+    def _marks(self, candidates: list[SearchCandidate]) -> tuple[str, ...]:
+        """단계에 들어온 후보의 식별자. 적을 자리가 없으면 만들지 않는다."""
+        if self.stage_recorder is None:
+            return ()
+        return tuple(candidate.detail_id for candidate in candidates)
+
+    def _observe(
+        self,
+        request_id: str,
+        name: str,
+        entered: tuple[str, ...],
+        left: list[SearchCandidate],
+        started: float,
+    ) -> None:
+        """단계 하나가 받은 후보와 내보낸 후보를 적는다. **실패를 삼킨다.**
+
+        삼키는 이유는 `_remember()`와 같다 — 적는 일은 나중에 범인을 지목하려고 두는 것이고
+        검색의 전제가 아니다. 떨어진 후보를 따로 넘기지 않는다: 들어온 것에서 나간 것을 뺀
+        것이라, 두 벌로 담으면 한쪽만 고쳐질 수 있다.
+        """
+        if self.stage_recorder is None:
+            return
+        try:
+            self.stage_recorder.observe(
+                request_id=request_id,
+                name=name,
+                entered=entered,
+                left=[candidate.detail_id for candidate in left],
+                elapsed_ms=(time.monotonic() - started) * 1000,
+            )
+        except Exception:  # noqa: BLE001 - 관측 기록 실패가 검색을 깨뜨리지 않게 한다
+            logger.warning("검색 단계 관측 기록 실패 stage=%s", name, exc_info=True)
+
     async def _search(
         self,
         command: SearchCommand,
@@ -177,6 +215,7 @@ class AISearchService:
             return result
         progress("searching")
         references = intent.use_previous_results or bool(intent.reference_indices)
+        started = time.monotonic()
         if references:
             ids = (
                 [command.previous_result_ids[i - 1] for i in intent.reference_indices]
@@ -190,11 +229,18 @@ class AISearchService:
                 )
                 return result
             candidates = await self.keyword.reload(ids)
+            # 요청한 식별자가 들어오고, 원장에 아직 남아 있는 것이 나간다.
+            entered = tuple(ids) if self.stage_recorder is not None else ()
         else:
             candidates = await self._retrieve(intent, result)
+            # 출발점이라 들어온 것이 없다. 찾아낸 것을 그대로 들어온 것으로 두면 단계 지표가
+            # 맡는 범위가 "찾았는데 잃은 것"으로 분명해진다 — 못 찾은 것은 재현율이 말한다.
+            entered = self._marks(candidates)
+        self._observe(request_id, "retrieval", entered, candidates, started)
         self._log_categories(request_id, "retrieved", candidates)
         progress("filtering")
         retrieved_count = len(candidates)
+        started, entered = time.monotonic(), self._marks(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         fresh = {
             c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
@@ -204,8 +250,10 @@ class AISearchService:
             for c in candidates
             if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
         ]
+        self._observe(request_id, "freshness", entered, candidates, started)
         fresh_count = len(candidates)
         profile = merged_profile(command, intent)
+        started, entered = time.monotonic(), self._marks(candidates)
         candidates = [
             c
             for c in candidates
@@ -214,12 +262,16 @@ class AISearchService:
         ]
         if not references and intent.profile.age is not None:
             candidates = [c for c in candidates if eligibility(c.document, profile) != "ineligible"]
+        self._observe(request_id, "filter", entered, candidates, started)
         self._log_categories(request_id, "matched", candidates)
         matched_count = len(candidates)
         duplicate_groups: dict[str, list[SearchCandidate]] = {}
         if not references:
+            started, entered = time.monotonic(), self._marks(candidates)
             candidates, duplicate_groups = group_search_duplicates(candidates)
+            self._observe(request_id, "duplicates", entered, candidates, started)
         if self.relevance and candidates and not references:
+            started, entered = time.monotonic(), self._marks(candidates)
             try:
                 pool = relevance_pool(candidates, intent)
                 self._log_categories(request_id, "pool", pool)
@@ -233,6 +285,7 @@ class AISearchService:
                 result.warnings.append(
                     "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
                 )
+            self._observe(request_id, "relevance", entered, candidates, started)
         logger.info(
             "ai_search_candidates request_id=%s retrieved=%d fresh=%d matched=%d relevant=%d",
             request_id,
@@ -243,6 +296,7 @@ class AISearchService:
         )
         self._log_categories(request_id, "relevant", candidates)
         if self.reranker and candidates and not references:
+            started, entered = time.monotonic(), self._marks(candidates)
             try:
                 ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
                 allowed = {c.detail_id: c for c in candidates}
@@ -259,6 +313,7 @@ class AISearchService:
                 if exc.status_code == 429:
                     raise
                 result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
+            self._observe(request_id, "reranker", entered, candidates, started)
         if intent.sort == "deadline":
             candidates.sort(key=lambda c: str(c.document.get("period_end") or "9999"))
         elif intent.sort == "benefit":
@@ -268,11 +323,13 @@ class AISearchService:
                 ),
                 reverse=True,
             )
+        started, entered = time.monotonic(), self._marks(candidates)
         candidates = (
             candidates[: command.limit]
             if references
             else relevance_pool(candidates, intent, command.limit)
         )
+        self._observe(request_id, "limit", entered, candidates, started)
         self._log_categories(request_id, "final", candidates)
         if not candidates:
             result.status = "degraded" if result.warnings else "no_results"
@@ -312,6 +369,7 @@ class AISearchService:
             generated = None
             result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
         progress("verifying")
+        started, entered = time.monotonic(), self._marks(candidates)
         final_ids = [c.detail_id for c in candidates]
         final_ids.extend(
             d.detail_id for c in candidates for d in duplicate_groups.get(c.detail_id, [])
@@ -328,6 +386,7 @@ class AISearchService:
             generated = None
             result.warnings.append("처리 중 변경된 공고를 제외했습니다. 다시 검색해주세요.")
         candidates = unchanged
+        self._observe(request_id, "recheck", entered, candidates, started)
         reasons = {r.detail_id: r for r in generated.recommendations} if generated else {}
         for c in candidates:
             d = c.document

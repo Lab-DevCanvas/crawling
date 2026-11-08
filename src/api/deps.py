@@ -263,7 +263,9 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     return build_ai_search_service(db, get_settings().search_variant)
 
 
-def build_ai_search_service(db: Database, variant_name: str) -> AISearchService:
+def build_ai_search_service(
+    db: Database, variant_name: str, *, stage_recorder: object | None = None
+) -> AISearchService:
     """**이름으로** 조합을 조립한다.
 
     요청 경로와 평가가 같은 자리를 쓴다. 평가가 따로 조립하면 "평가에서 이긴 조합"과 "운영에서
@@ -344,6 +346,10 @@ def build_ai_search_service(db: Database, variant_name: str) -> AISearchService:
         # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
         # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
         query_log=SearchQueryLogRepository(db),
+        # 단계별 관측은 **평가 회차만** 넘긴다. 요청 경로가 넘기면 요청별 추적을 내보내는 것이
+        # 되고, 그것은 지표로 대신하기로 했다. 조립을 여기 하나로 두는 이유는 위와 같다 —
+        # 평가가 따로 조립하면 평가가 잰 파이프라인과 운영이 도는 파이프라인이 갈린다.
+        stage_recorder=stage_recorder,  # type: ignore[arg-type]
     )
 
 

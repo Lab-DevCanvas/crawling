@@ -125,6 +125,7 @@
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
 │   │   │   ├── evaluation/         #   파이프라인 정량 평가 — 지표 계산·등록표·회차 판정(순수 로직, docs/evaluation-design.md)
+│   │   │   │   └── stage_capture.py #     단계 관측을 요청별로 모으고 증거 형식으로 옮긴다 — 선언된 순서를 거스르면 거절한다
 │   │   │   ├── account/            #   계정 정책 — 세션 수명·역할 판정·프로필 검증 규칙
 │   │   │   │   ├── login.py        #     로그인·갱신·로그아웃과 첫 운영자 지정
 │   │   │   │   └── profile.py      #     받지 않는 값의 거절·완성도·판정 스냅샷
@@ -155,6 +156,7 @@
 │   │       ├── crawl_job_repository.py          # CrawlJobRepositoryPort
 │   │       ├── collection_failure_repository.py # CollectionFailureRepositoryPort
 │   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
+│   │       ├── search_stages.py             # SearchStageRecorderPort — 검색 단계별로 들어온·나간 후보를 적는다(평가 회차만 끼운다)
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -290,9 +292,9 @@
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   ├── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
-├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다)
+├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
 │   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
-│   ├── observations/               #   gather_evaluation_evidence.py가 쓰는 증거 파일(<파이프라인>.json)
+│   ├── observations/               #   gather_evaluation_evidence.py가 쓰는 증거 파일(<파이프라인>.json) — 모은 시각(`gathered_at`)이 함께 실리고, 낡으면 판정이 거절한다
 │   └── runs/                       #   회차 결과(<날짜>-<파이프라인>.json)
 ├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
 │   ├── README.md
