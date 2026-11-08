@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.10 · 최종 갱신: 2026-11-08
+> 버전: 2.11 · 최종 갱신: 2026-11-08
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -42,6 +42,7 @@
 | [`evaluation-platform.md`](./evaluation-platform.md) | 평가를 **여러 사람이 함께 돌리는** 환경의 구조 — 판정의 저장과 척도 선언, 사유·판정자·충돌, 단계별 관측, 외부 평가 도구를 끼우는 자리, 작업 순서 |
 | [`evaluation-design.md`](./evaluation-design.md) | 네 파이프라인(수집·정제·색인·RAG)을 **정량으로** 재는 환경의 설계 — 지표 정의, 정답집의 출처와 모양, 관문의 판정 규칙, 배치와 기계 검사. 사용자 행동 분석은 범위 밖이다 |
 | [`evaluation-reference.md`](./evaluation-reference.md) | 평가 지표 선언(`pipelines/evaluation_metrics.toml`)을 파이프라인별 표로 옮긴 **자동 생성** 레퍼런스 — 지표별 방향·최소 표본·잡음 바닥·차단 경계 |
+| [`evaluation-workbench-plan.md`](./evaluation-workbench-plan.md) | 팀이 원격에서 함께 데이터를 보고 질문을 쓰고 정답을 매겨 골든셋을 만드는 **작업대의 계획**, 그 골든셋으로 조합을 겨루는 평가 흐름의 계획. 확정된 결정·지울 것·대가 |
 | [`product-analytics.md`](./product-analytics.md) | 사용자·제품 행동 분석의 **대비 설계** — 축과 이벤트 선언의 모양, 전송 지점, 식별 수준, 내보내지 않는 값, 끼우는 자리. 아직 붙이지 않았다 |
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |
 | [`rag-design-plan.md`](./rag-design-plan.md) | AI 공고 검색 RAG 설계 초안 — 검색·근거·대화 API 계약, 색인 갱신, 단계별 구현과 평가 기준. 미확정 제안을 포함 |
