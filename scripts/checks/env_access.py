@@ -32,6 +32,15 @@
 의존성이 없고(각각 오케스트레이터 환경과 두 파일뿐인 연기 이미지), 그 환경의 "한 곳"이 바로
 그 파일이다. 그 밖은 검출 대상 코드를 담고 있어야 하는 이 검사기 자신·테스트·위반 픽스처다.
 
+## `.env`를 **언제** 올리는가
+
+같은 구멍이 반대 방향으로도 난다. `load_dotenv()`를 모듈 바닥에 두면 그 파일을 **불러오기만
+해도** `.env`의 값이 프로세스 환경에 들어앉고, 그 변경은 되돌려지지 않는다. 그러면 같은
+프로세스에서 나중에 도는 코드가 자기가 주지 않은 설정을 보게 되는데, 그게 시험이면 시험은
+자기가 세운 상태가 아닌 것을 보고 판정하고, 운영 자격증명을 담은 `.env`에서는 운영 저장소를
+가리킨다. 그래서 이 호출이 놓일 자리는 **함수 안**이다 — 사람이 그 프로그램을 실행할 때만
+환경이 바뀐다. 실제로 그 모양이 수집 신뢰성 시험을 통해 다른 시험을 깨뜨렸다.
+
 `ast`로 검사한다 — 대상이 문서 텍스트가 아니라 파이썬 코드의 실제 호출이기 때문이다. 문자열로만
 `os.environ`을 언급하는 docstring·주석(예: `Settings`의 모듈 docstring)은 위반이 아니다.
 
@@ -96,6 +105,33 @@ def _write_violation(label: str, lineno: int, expression: str) -> str:
     )
 
 
+def _called_name(func: ast.expr) -> str | None:
+    """호출된 이름을 한 조각으로 돌려준다. `dotenv.load_dotenv(...)`도 같은 이름으로 본다."""
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+def _dotenv_violation(label: str, lineno: int) -> str:
+    return (
+        f"{label}:{lineno}: `.env`를 모듈 바닥에서 올린다(`load_dotenv`) — "
+        f"불러오기만 해도 프로세스 환경이 바뀌고 되돌려지지 않는다. "
+        f"`scripts/env_file.py`의 `load_env_file()`을 진입점(`main()`) 안에서 부를 것"
+    )
+
+
+def _inside_function(node: ast.AST, parents: dict[int, ast.AST]) -> bool:
+    """이 노드가 함수 본문 안에 있는가 — 모듈 바닥 호출과 가르는 경계다."""
+    current = parents.get(id(node))
+    while current is not None:
+        if isinstance(current, ast.FunctionDef | ast.AsyncFunctionDef):
+            return True
+        current = parents.get(id(current))
+    return False
+
+
 def collected_by_pytest(relative: str) -> bool:
     """pytest가 이 파일을 수집하는가 — 쓰기 판정의 경계다(머리말 참고)."""
     name = relative.replace("\\", "/").rsplit("/", 1)[-1]
@@ -157,6 +193,12 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
                 violations.append(_violation(label, node.lineno, expression))
             elif collected:
                 violations.append(_write_violation(label, node.lineno, expression))
+        elif (
+            isinstance(node, ast.Call)
+            and _called_name(node.func) == "load_dotenv"
+            and not _inside_function(node, parents)
+        ):
+            violations.append(_dotenv_violation(label, node.lineno))
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
             for alias in node.names:
                 if alias.name not in OS_ENV_ATTRS:

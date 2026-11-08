@@ -54,10 +54,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv(CRAWLING_ROOT / ".env")
-
+from scripts.env_file import load_env_file  # noqa: E402
 from src.core.services.collection.crawl_runner import (  # noqa: E402
     build_collectors,
     run_all,
@@ -191,6 +188,7 @@ def _run_all() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) > 1:
         print(f"[run_collectors] 인자가 너무 많다. {USAGE}", file=sys.stderr)

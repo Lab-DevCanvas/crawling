@@ -26,10 +26,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv(CRAWLING_ROOT / ".env")
-
+from scripts.env_file import load_env_file  # noqa: E402
 from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.infra.repositories.raw_repository import RawRepository  # noqa: E402
@@ -38,6 +35,7 @@ SOURCE = "bokjiro"
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="쓰지 않고 채울 건수만 출력한다")
     args = parser.parse_args(argv)

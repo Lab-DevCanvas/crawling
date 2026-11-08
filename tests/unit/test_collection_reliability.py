@@ -414,6 +414,10 @@ def test_one_source_failing_to_store_does_not_stop_the_others(monkeypatch):
 def cli(monkeypatch):
     import scripts.run_collectors as module
 
+    # 이 시험이 보는 것은 결과 줄과 종료 코드다. 실제 실행이 환경에 하는 일 — 저장소 접속과
+    # `.env` 올리기 — 는 전부 막는다. 특히 `.env`는 올리면 되돌려지지 않아서 뒤에 도는 다른
+    # 시험이 자기가 세우지 않은 설정(운영 자격증명)을 보게 된다.
+    monkeypatch.setattr(module, "load_env_file", lambda: None)
     monkeypatch.setattr(module, "get_batch_db", lambda: object())
     monkeypatch.setattr(module, "ensure_indexes", lambda db=None: None)
     monkeypatch.setattr(module, "MongoCrawlStorage", lambda db, retry=None: object())
@@ -660,6 +664,8 @@ def test_backfill_fills_only_empty_summaries(monkeypatch):
     import scripts.backfill_bokjiro_summary as module
 
     db = mongomock.MongoClient()["test_backfill"]
+    # `.env` 올리기를 막는다 — 올리면 되돌려지지 않아 뒤에 도는 시험이 그 설정을 물려받는다.
+    monkeypatch.setattr(module, "load_env_file", lambda: None)
     monkeypatch.setattr(module, "get_batch_db", lambda: db)
     db["raw_bokjiro"].insert_many(
         [

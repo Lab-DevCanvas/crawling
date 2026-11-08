@@ -157,3 +157,40 @@ def test_migration_environment_is_in_scope():
     받지 않고 있었다.
     """
     assert "migrations" in DEFAULT_ROOTS
+
+
+def test_dotenv_at_module_scope_is_caught(tmp_path: Path):
+    """불러오기만 해도 프로세스 환경이 바뀌는 모양 — 그 변경은 되돌려지지 않는다.
+
+    실제로 이 모양 때문에 수집 신뢰성 시험이 `scripts/run_collectors.py`를 불러오면서 운영
+    `.env`를 프로세스에 올렸고, 뒤에 도는 시험이 자기가 세우지 않은 자격증명을 보고 실패했다.
+    """
+    target = tmp_path / "entrypoint.py"
+    target.write_text(
+        "from dotenv import load_dotenv\n\nload_dotenv('.env')\n\n\ndef main():\n    return 0\n",
+        encoding="utf-8",
+    )
+
+    violations = check_file(target)
+
+    assert len(violations) == 1, violations
+    assert "load_dotenv" in violations[0]
+
+
+def test_dotenv_inside_a_function_is_allowed(tmp_path: Path):
+    """규칙이 막는 것은 *언제* 올리는가다 — 실행할 때 올리는 것은 이 프로그램이 할 일이다."""
+    target = tmp_path / "entrypoint.py"
+    target.write_text(
+        "from dotenv import load_dotenv\n\n\ndef main():\n    load_dotenv('.env')\n    return 0\n",
+        encoding="utf-8",
+    )
+
+    assert check_file(target) == []
+
+
+def test_dotenv_through_the_module_name_is_also_caught(tmp_path: Path):
+    """호출을 이름 한 조각으로 보지 않으면 `import dotenv` 한 줄로 규칙이 꺼진다."""
+    target = tmp_path / "entrypoint.py"
+    target.write_text("import dotenv\n\ndotenv.load_dotenv('.env')\n", encoding="utf-8")
+
+    assert len(check_file(target)) == 1

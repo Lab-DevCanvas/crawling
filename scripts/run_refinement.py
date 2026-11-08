@@ -33,10 +33,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv(CRAWLING_ROOT / ".env")
-
+from scripts.env_file import load_env_file  # noqa: E402
 from src.core.services.refinement.refinement_runner import run_refinement_batch  # noqa: E402
 from src.core.services.refinement.structured_extractor import StructuredExtractor  # noqa: E402
 from src.infra.ai_anthropic import AnthropicSchemaGuidedText  # noqa: E402
@@ -51,6 +48,7 @@ from src.shared.config import get_settings  # noqa: E402
 
 
 def main() -> None:
+    load_env_file()
     args = sys.argv[1:]
     force = "--force" in args
     sources = [a for a in args if a != "--force"] or None

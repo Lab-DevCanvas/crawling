@@ -34,14 +34,12 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv(CRAWLING_ROOT / ".env")
-
+from scripts.env_file import load_env_file  # noqa: E402
 from src.infra.db import ensure_indexes, get_batch_db  # noqa: E402
 
 
 def main() -> None:
+    load_env_file()
     db = get_batch_db()
     ensure_indexes(db)  # dedup 유니크 인덱스 + validator + 검색 인덱스 전부 포함
 
