@@ -38,6 +38,7 @@ from src.api.routers import (
     auth,
     crawl_jobs,
     dashboard,
+    judgement_desk,
     meta,
     metrics,
     raw,
@@ -137,3 +138,7 @@ app.include_router(source_configs.router, dependencies=_OPERATOR_ONLY)
 app.include_router(dashboard.router, dependencies=_OPERATOR_ONLY)
 app.include_router(metrics.router, dependencies=_OPERATOR_ONLY)
 app.include_router(meta.router)
+
+# 판정 화면은 **의도적으로 인증 없이** 연다(근거와 대가는 `src/api/routers/judgement_desk.py`의
+# 머리말과 `docs/evaluation-platform.md` 5절). 권한 분리가 필요해지면 바꿀 자리는 이 줄 하나다.
+app.include_router(judgement_desk.router)

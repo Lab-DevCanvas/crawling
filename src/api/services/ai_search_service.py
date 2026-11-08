@@ -18,6 +18,7 @@ from src.core.ports.ai_search import (
     RerankerPort,
     VectorRetrieverPort,
 )
+from src.core.ports.search_query_log import SearchQueryLogPort
 from src.core.services.search_duplicates import group_search_duplicates
 from src.core.services.search_policy import (
     candidate_matches,
@@ -95,11 +96,14 @@ class AISearchService:
         vector: VectorRetrieverPort | None = None,
         reranker: RerankerPort | None = None,
         relevance: RelevancePort | None = None,
+        query_log: SearchQueryLogPort | None = None,
     ):
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
         self.embedding, self.vector, self.reranker = embedding, vector, reranker
         self.relevance = relevance
+        #: 실사용 질문을 남기는 자리. 없으면 남기지 않는다 — 기록은 검색의 전제가 아니다.
+        self.query_log = query_log
 
     async def search(
         self, command: SearchCommand, progress: Callable[[str], None] | None = None
@@ -123,6 +127,7 @@ class AISearchService:
                 len(result.results),
                 (time.monotonic() - start) * 1000,
             )
+            self._remember(command, result)
             return result
         except AIProviderError as exc:
             if exc.status_code == 429:
@@ -132,6 +137,22 @@ class AISearchService:
             raise AISearchUnavailableError("검색 처리 시간이 초과되었습니다.") from None
         finally:
             self.admission.leave()
+
+    def _remember(self, command: SearchCommand, result: SearchResult) -> None:
+        """실사용 질문을 남긴다. **실패를 삼킨다.**
+
+        삼키는 이유: 기록은 나중에 평가 질문과 대조하려고 두는 것이고, 검색의 전제가 아니다.
+        여기서 올리면 저장소가 흔들릴 때 **사용자의 검색이 실패한다** — 쓸모와 대가가 맞지 않는다.
+        무엇이 왜 실패했는지는 로그에 남겨, 기록이 조용히 비어 가는 것을 알 수 있게 한다.
+        """
+        if self.query_log is None:
+            return
+        try:
+            self.query_log.record(
+                message=command.message, result_count=len(result.results), status=result.status
+            )
+        except Exception:  # noqa: BLE001 - 기록 실패가 검색을 깨뜨리지 않게 한다
+            logger.warning("검색 질문 기록 실패", exc_info=True)
 
     async def _search(
         self,

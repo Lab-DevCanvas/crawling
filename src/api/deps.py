@@ -27,6 +27,7 @@ from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.collection_failure_repository import CollectionFailureRepository
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
+from src.infra.repositories.search_query_log_repository import SearchQueryLogRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
@@ -39,6 +40,7 @@ from src.shared.generated.raw_source_enum import RawSource
 
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
+    from src.api.services.judgement_desk_service import JudgementDeskService
     from src.api.services.metrics_service import MetricsService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
     from src.infra.repositories.dashboard_repository import DashboardRepository
@@ -339,6 +341,9 @@ def build_ai_search_service(db: Database, variant_name: str) -> AISearchService:
         vector=stages["vector_retriever"],
         reranker=stages["reranker"],
         relevance=stages["relevance"],
+        # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
+        # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
+        query_log=SearchQueryLogRepository(db),
     )
 
 
@@ -535,3 +540,18 @@ def get_withdrawal_service(
     from src.infra.repositories.workspace_repository import WorkspaceRepository
 
     return WithdrawalService(_accounts_or_unavailable(accounts), WorkspaceRepository(db), sessions)
+
+
+def get_judgement_desk_service(db: Database = Depends(get_db)) -> "JudgementDeskService":
+    from src.api.services.judgement_desk_service import JudgementDeskService
+    from src.infra.repositories.judgement_repository import JudgementRepository
+    from src.shared.config.golden_candidates import load_candidates
+    from src.shared.config.golden_set import load_rag_golden_set
+    from src.shared.config.judgement_scales import active_scale
+
+    return JudgementDeskService(
+        JudgementRepository(db),
+        scale=active_scale(),
+        golden=load_rag_golden_set,
+        candidates=load_candidates,
+    )

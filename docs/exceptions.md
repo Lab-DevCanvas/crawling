@@ -21,6 +21,7 @@ src/shared/errors/
 ├── crawl.py           # collector 실행
 ├── refinement.py      # 데이터 정제(AI 호출)
 ├── ai_search.py       # AI 검색(제한·공급자)
+├── evaluation.py      # 판정 화면의 거절(없는 질문·담을 수 없는 판정)
 └── account.py         # 계정·인증·인가
 ```
 
@@ -154,6 +155,13 @@ src/shared/errors/
 모두 같은 문장을 돌려준다. 어느 검사에서 걸렸는지 알려주면 무엇을 고치면 통과하는지 알려주는
 것과 같다. 다만 `AuthSetupMissingError`는 **무엇을 채워야 하는지** 적는다 — 그것은 공격자에게
 쓸모가 없고 고치는 사람에게는 유일하게 필요한 정보다.
+
+## 판정 화면 예외
+
+| 클래스 | 모듈 | HTTP / 코드 | 의미 |
+|---|---|---|---|
+| `JudgementQuestionNotFoundError` | `src/shared/errors/evaluation.py` | 404 / JUDGEMENT_QUESTION_NOT_FOUND | 정답집에도 후보 파일에도 없는 질문 |
+| `JudgementRejectedError` | `src/shared/errors/evaluation.py` | 422 / JUDGEMENT_REJECTED | 척도 밖의 값·빈 사유·빈 판정자·질문에 속하지 않는 항목 |
 
 ## AI 검색 예외
 

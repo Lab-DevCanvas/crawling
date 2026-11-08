@@ -71,6 +71,7 @@
 │   │   │   ├── source_configs.py   #   /source-configs — 소스 등록·정책 승인·활성화 관리
 │   │   │   ├── dashboard.py        #   /dashboard/sources — 소스별 운영 상태 집계(docs/operations-api.md)
 │   │   │   ├── metrics.py          #   /metrics/summary — 서비스 지표 스냅샷 집계(docs/operations-api.md)
+│   │   │   ├── judgement_desk.py   #   /judge — 정답집 판정 화면과 그 API. **인증 없음(의도)**, 공개 스펙·SDK에 싣지 않는다(docs/evaluation-platform.md 5절)
 │   │   │   └── meta.py             #   /health — 서버 생존 확인(DB·외부 API를 건드리지 않는다)
 │   │   ├── streams/                #   SSE 이벤트 전송·heartbeat·연결 종료 시 작업 취소
 │   │   │   └── ai_search.py         #   AI 검색 단계와 검증된 결과 전송
@@ -89,7 +90,8 @@
 │   │   │   ├── crawl_job_service.py    #   작업 생성(즉시) + execute_job()(BackgroundTasks가 호출)
 │   │   │   ├── source_config_service.py
 │   │   │   ├── dashboard_service.py
-│   │   │   └── metrics_service.py
+│   │   │   ├── metrics_service.py
+│   │   │   └── judgement_desk_service.py #   판정 화면의 진행 개수·항목 상태·판정 추가(지표는 계산하지 않는다)
 │   │   └── schemas/                #   pydantic 요청/응답 모델
 │   │       ├── auth.py              #   로그인·갱신 요청/토큰 응답 + 경로에 쓰는 제공자 이름
 │   │       ├── account.py           #   계정·프로필 조회/저장 모델(받지 않는 값은 자리가 없다)
@@ -152,6 +154,7 @@
 │   │       ├── raw_document_reader.py           # RawDocumentReaderPort — 정제 배치가 소스별 raw 문서를 읽는 계약
 │   │       ├── crawl_job_repository.py          # CrawlJobRepositoryPort
 │   │       ├── collection_failure_repository.py # CollectionFailureRepositoryPort
+│   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -186,6 +189,7 @@
 │   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
 │   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
 │   │   │   ├── collection_failure_repository.py # collection_failures — 저장되지 못한 항목의 기록(TTL 30일)
+│   │   │   ├── search_query_log_repository.py # search_queries — 실사용 검색 질문(본문·결과만, TTL 30일)
 │   │   │   ├── source_quota_repository.py # source_quota_markers — 호출 한도를 다 쓴 날의 표시
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
 │   │   │   ├── dashboard_repository.py    # DashboardRepository — 운영 대시보드 집계
@@ -205,7 +209,8 @@
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   ├── settings.py         #     Settings 필드 정의 + get_settings()
-│       │   └── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
+│       │   ├── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
+│       │   └── golden_candidates.py  #   pipelines/golden/_candidates/의 후보 파일을 읽는다(판정 화면이 목록으로 쓴다)
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement

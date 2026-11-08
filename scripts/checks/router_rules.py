@@ -131,7 +131,11 @@ def _find_inline_models(tree: ast.AST, path: Path) -> list[str]:
 #: `FileResponse`를 넣지 않는 이유: 이 저장소에 그것을 쓰는 자리가 없다. 쓰이지 않는 이름을
 #: 미리 넣으면 그 이름이 처음 쓰이는 날 **아무도 규칙을 다시 보지 않는다** — 그때가 바로
 #: "이 응답에 모델이 없는 게 맞는가"를 물어야 하는 순간이다.
-BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset({"RedirectResponse"})
+#:
+#: `HTMLResponse`를 넣는 이유: 사람이 브라우저로 여는 화면(`src/api/routers/judgement_desk.py`)은
+#: JSON 모델이 아니라 문서 한 장을 돌려준다. 모델이 없으니 `response_model=`을 적을 수 없고,
+#: 대신 `response_class=` 선언을 요구받는다 — 문서가 그 경로를 HTML로 적게 하려는 같은 이유다.
+BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset({"RedirectResponse", "HTMLResponse"})
 
 
 def _find_response_constructions(tree: ast.AST, path: Path) -> list[str]:
