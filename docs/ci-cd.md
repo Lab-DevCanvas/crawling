@@ -41,6 +41,7 @@
 | 워크플로의 비밀값 직접 사용 | `python scripts/check_workflow_secrets.py` | 워크플로가 `secrets.<이름>`으로 비밀값을 직접 꺼내 쓰는 것. 그러면 같은 값이 두 곳에 살고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다. 허용되는 것은 비밀값 저장소 접속용 부트스트랩과 배포 수단 자격증명뿐이다 |
 | Infisical 비밀값 키 정합 | `python scripts/check_infisical_parity.py` | 저장소가 요구하는 비밀값 키가 Infisical에 **없는 것과 있지만 비어 있는 것**. 비밀값의 단일 출처가 Infisical이 되면서 **키 하나가 빠져도 아무것도 터지지 않게** 됐다 — 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 자격증명이 없는 실행(포크 PR)에서는 건너뛴다 |
 | 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
+| 평가 지표 레퍼런스 드리프트 | `tests/unit/test_evaluation_reference_docs.py`(pytest) | 지표 선언(`pipelines/evaluation_metrics.toml`)을 고치고 `python scripts/gen_evaluation_report.py`로 `docs/evaluation-reference.md` 재생성을 잊은 것. 별도 워크플로 단계 없이 pytest가 잡는다 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit` + `npm test`를 돌리고, 이어서
 `git diff --exit-code README.md`로 **코드젠된 README가 커밋된 것과 같은지**까지 본다. 새 엔드포인트를
@@ -336,7 +337,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 | 콘솔 출력 인코딩 | `scripts/check_console_encoding.py` | 한국어를 출력하는 진입점이 `force_utf8_output()`을 부르지 않는 것. 부르지 않으면 윈도우 기본 코드페이지에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다. 검사 범위는 `scripts/`와 회차 연기 이미지의 진입점이다 — 죽는 조건은 무엇이 출력되는가이지 파일이 어느 폴더에 있는가가 아니다(단일 출처는 `scripts/checks/console_encoding.py`의 `WATCHED_DIRS`) |
 | 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금이 뒤쪽을 **거절**하므로 데이터는 지켜지지만 그 DAG 회차가 매번 실패로 끝나고, 사유가 "종료 코드 1"뿐이어서 원인을 가리키지 않는다 — 고칠 곳은 코드가 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |
 | 수집 경로 동일성 | `scripts/check_collection_parity.py` | 지금 쓰는 셸 경로와 DAG 배선이 **다른 명령을 띄우는** 것. 전환 뒤 "결과가 전과 같다"를 말할 근거가 거기서 나온다. 축이 둘이다 — 모양(인자가 빠지거나 더해지는 것)과 값(두 경로가 각자 들고 있는 기본값). 모양만 보면 배선이 셸의 값을 받아 쓰므로 **값이 함께 흘러가 통과한다.** 셸을 지운 뒤에는 아무것도 요구하지 않는다(단일 출처는 `scripts/checks/collection_parity.py`) |
-| 등록 누락 | `scripts/check_registration.py` | 새로 더한 구조물이 **등록되어야 하는 자리에** 등록됐는지 — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로와 이미지에, 새 검사기는 CI·pre-commit·`AGENTS.md` 세 자리 전부에, 새 DAG는 파싱 확인에. 이 저장소에서 반복된 결함의 **공통 원인 하나**를 막는다 — 빠뜨려도 아무것도 실패하지 않아 사람이 물어볼 때까지 남았다. 예외는 **이유와 함께** 등록하고, 가리키는 것이 사라지면 그것도 위반이다(부류와 예외의 단일 출처는 `scripts/checks/registration.py`의 `RULES`) |
+| 등록 누락 | `scripts/check_registration.py` | 새로 더한 구조물이 **등록되어야 하는 자리에** 등록됐는지 — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로와 이미지에, 새 검사기는 CI·pre-commit·`AGENTS.md` 세 자리 전부에, 새 DAG는 파싱 확인에. 이 저장소에서 반복된 결함의 **공통 원인 하나**를 막는다 — 빠뜨려도 아무것도 실패하지 않아 사람이 물어볼 때까지 남았다. 예외는 **이유와 함께** 등록하고, 가리키는 것이 사라지면 그것도 위반이다(부류와 예외의 단일 출처는 `scripts/checks/registration.py`의 `RULES`) 같은 검사기가 평가 지표도 본다 — `평가 지표 등록`(선언과 등록표의 구현이 한쪽에만 있는 지표), `무예산 경로`(예산이 필요한 지표가 기본 묶음에 구현을 얻은 것), `기준선 정합`(기준선에 있는데 선언에 없는 지표). |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과
 의존성 제외, 에이전트 로컬 도구 설정 제외)는 `scripts/checks/scope.py`가 단일 출처다 — 순회

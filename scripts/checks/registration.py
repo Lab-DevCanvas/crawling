@@ -26,6 +26,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.shared.config.evaluation_metrics import MetricDeclaration
+
 import ast
 import re
 import subprocess
@@ -214,6 +219,107 @@ def stale_exemptions(repo_root: Path) -> list[str]:
     return violations
 
 
+#: 평가 지표 선언 파일의 자리. 검사기가 **가리킨 저장소**의 것을 읽어야 한다 — 설치된 모듈의
+#: 기본 경로를 읽으면 이 규칙이 `repo_root`를 보지 않게 되고, 그러면 빈 저장소에서도 통과한다.
+METRICS_DECLARATION = Path("pipelines") / "evaluation_metrics.toml"
+
+
+def _declaration(repo_root: Path) -> MetricDeclaration | str:
+    """선언을 읽는다. 읽을 수 없으면 그 사유를 문자열로 돌려준다.
+
+    예외로 올리지 않는 이유: 선언을 읽을 수 없는 것도 **위반 목록에 들어갈 사실**이다. 예외가
+    되면 검사기 전체가 멈추고, 그러면 나머지 규칙의 결과도 보이지 않는다.
+    """
+    from src.shared.config.evaluation_metrics import EvaluationMetricsError, load_declaration
+
+    try:
+        return load_declaration(repo_root / METRICS_DECLARATION)
+    except EvaluationMetricsError as error:
+        return str(error)
+
+
+def unregistered_metrics(repo_root: Path) -> list[str]:
+    """선언과 구현이 어긋난 지표.
+
+    어긋나는 방향마다 결과가 다르다. 선언에만 있으면 그 지표는 **돌지 않고**, 돌지 않은 지표는
+    나빠지지 않은 것처럼 보인다. 구현에만 있으면 그 지표는 **아무 임계도 없이** 보고서에만
+    올라간다. 둘 다 정상으로 보이면서 지키지 않는 상태다.
+
+    예외는 하나뿐이다: `needs_budget`이 참인 지표는 심판을 붙이기 전까지 구현이 없다. 그 자리를
+    선언에 미리 적어 두는 것은 예산이 생겼을 때 임계부터 다시 논의하지 않기 위해서다.
+    """
+    from src.core.services.evaluation.registry import IMPLEMENTED
+
+    declaration = _declaration(repo_root)
+    if isinstance(declaration, str):
+        return [declaration]
+    declared = set(declaration.specs)
+    violations = []
+    for name in sorted(declared - IMPLEMENTED):
+        if declaration.specs[name].needs_budget:
+            continue
+        violations.append(
+            f"지표 `{name}`이 선언에만 있고 구현이 없다 — 돌지 않은 지표는 "
+            f"나빠지지 않은 것처럼 보인다"
+        )
+    for name in sorted(IMPLEMENTED - declared):
+        violations.append(
+            f"지표 `{name}`에 구현은 있고 선언이 없다 — 아무 임계도 없이 보고서에만 올라간다"
+        )
+    return violations
+
+
+def budget_free_default(repo_root: Path) -> list[str]:
+    """무예산 경로가 조용히 심판을 얻은 것.
+
+    예산이 필요한 지표에 구현이 붙으면, 그 구현은 기본 묶음에서 돈다 — 기본 묶음은
+    `needs_budget`이 거짓인 것들이기 때문이다. 그러면 사람이 누르는 한 번이 공급자 호출을
+    일으키고, 그것이 설계가 막으려던 것이다.
+    """
+    from src.core.services.evaluation.registry import IMPLEMENTED
+
+    declaration = _declaration(repo_root)
+    if isinstance(declaration, str):
+        return [declaration]
+    return [
+        f"지표 `{name}`은 예산이 필요한데 기본 묶음에 구현이 있다 — 무예산 회차가 공급자를 부른다"
+        for name, spec in sorted(declaration.specs.items())
+        if spec.needs_budget and name in IMPLEMENTED
+    ]
+
+
+def unbaselined_metrics(repo_root: Path) -> list[str]:
+    """기준선이 있는데 선언과 열이 어긋난 것.
+
+    새 지표에 기준선이 없으면 **그 지표에 대해 관문이 조용히 통과한다**(비교할 대상이 없으므로).
+    그것 자체는 처음 재는 지표의 정상 상태라서 여기서 막지 않는다. 막는 것은 반대쪽이다 —
+    기준선에 있는데 선언에 없는 열은, 지표를 지우고 기준선을 두고 간 흔적이다.
+    """
+    import json
+
+    declaration = _declaration(repo_root)
+    if isinstance(declaration, str):
+        return [declaration]
+    directory = repo_root / "evaluation" / "baseline"
+    if not directory.is_dir():
+        return []
+    violations = []
+    for file in sorted(directory.glob("*.json")):
+        pipeline = file.stem
+        declared = set(declaration.for_pipeline(pipeline))
+        try:
+            recorded = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            violations.append(f"기준선 `{file.as_posix()}`을 읽을 수 없다 — {error}")
+            continue
+        for name in sorted(set(recorded.get("metrics", {})) - declared):
+            violations.append(
+                f"기준선 `{file.as_posix()}`의 `{name}`이 선언에 없다 — "
+                f"지운 지표의 기준선이 남아 있다"
+            )
+    return violations
+
+
 #: 규칙 이름 → 판정 함수. 부류를 더하면 여기 한 줄을 더한다(배선은 그대로다).
 RULES = {
     "최상위 폴더": unregistered_directories,
@@ -221,6 +327,9 @@ RULES = {
     "검사기 배선": unregistered_checkers,
     "DAG 등록": unregistered_dags,
     "낡은 예외": stale_exemptions,
+    "평가 지표 등록": unregistered_metrics,
+    "무예산 경로": budget_free_default,
+    "기준선 정합": unbaselined_metrics,
 }
 
 

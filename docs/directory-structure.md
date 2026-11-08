@@ -105,6 +105,7 @@
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
 │   │   │   ├── ai_search.py        #   공급자 독립 검색·근거·계획 타입
+│   │   │   ├── evaluation.py       #   평가 지표 선언의 값 타입(MetricSpec·Direction) — docs/evaluation-design.md
 │   │   │   ├── account/            #   계정·세션·프로필 — enums.py(어휘) + models.py(필드 구조)
 │   │   │   ├── opportunity/        # 개편 후 canonical Opportunity — enums.py(어휘) + models.py(필드 구조)
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
@@ -121,6 +122,7 @@
 │   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
+│   │   │   ├── evaluation/         #   파이프라인 정량 평가 — 지표 계산·등록표·회차 판정(순수 로직, docs/evaluation-design.md)
 │   │   │   ├── account/            #   계정 정책 — 세션 수명·역할 판정·프로필 검증 규칙
 │   │   │   │   ├── login.py        #     로그인·갱신·로그아웃과 첫 운영자 지정
 │   │   │   │   └── profile.py      #     받지 않는 값의 거절·완성도·판정 스냅샷
@@ -202,7 +204,8 @@
 │       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
-│       │   └── settings.py         #     Settings 필드 정의 + get_settings()
+│       │   ├── settings.py         #     Settings 필드 정의 + get_settings()
+│       │   └── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
@@ -245,6 +248,7 @@
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
 │   ├── gcp_deploy.sh               # 조회·수집 기계 배포 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
@@ -273,7 +277,8 @@
 │   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
 ├── pipelines/                      # 사람이 손으로 고치는 **선언** — 코드가 아니다
 │   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
-│   └── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
+│   ├── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
+│   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
 │   ├── README.md
 │   ├── collect_all.sh              # cron이 부르는 수집 루프 — 소스마다 메모리 상한 건 별도 컨테이너를 순차 실행

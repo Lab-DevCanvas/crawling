@@ -48,7 +48,9 @@ _ENTRY_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2})(?: ~ \d{4}-\d{2}-\d{2})? �
 _DATE_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2})")
 
 # 손으로 고치지 않는 문서 — 헤더 규격의 대상이 아니다.
-GENERATED_DOCS: frozenset[str] = frozenset({"docs/api-reference.md", "sdk/README.md"})
+GENERATED_DOCS: frozenset[str] = frozenset(
+    {"docs/api-reference.md", "docs/evaluation-reference.md", "sdk/README.md"}
+)
 
 # 자기 자신을 설명하느라 서식 예시를 본문에 담는 문서 — 예시가 위반으로 잡히면 안 된다.
 FORMAT_SPEC_DOCS: frozenset[str] = frozenset({"docs/README.md"})

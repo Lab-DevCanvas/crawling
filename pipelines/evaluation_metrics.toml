@@ -1,0 +1,226 @@
+# 평가 지표 **선언.** 이 파일이 "무엇을 재고, 얼마나 나빠지면 막는가"를 정한다.
+#
+# 설계와 그 근거는 docs/evaluation-design.md. 여기 적은 이름은 등록표
+# (`src/core/services/evaluation/registry.py`)에 구현이 있어야 하고, 둘이 어긋나면 검사기가
+# 막는다 — 오타가 조용히 넘어가면 그 지표는 아무 임계도 없이 보고서에만 오른다.
+#
+# ## 왜 파일인가
+#
+# 임계를 코드에 박으면 바꿀 때마다 코드 변경이 되고, 바뀐 사실이 회차 기록과 이어지지 않는다.
+# 파일로 두면 "언제 임계가 느슨해졌나"를 이력이 갖는다. 환경변수로 하면 서버에 들어가 봐야 안다.
+#
+# ## 임계가 셋인 이유
+#
+# - `noise_floor` — 짝지은 부트스트랩으로 구한, 이 집합 크기에서 **탐지할 수 있는 최소 차이**.
+#   하락이 이보다 작으면 아무 말도 하지 않는다. 이보다 촘촘하게 두면 관문이 회귀가 아니라
+#   잡음에 반응하고, 그렇게 울리는 관문은 한 달 안에 꺼진다.
+# - `block_relative` / `block_absolute` — 차단의 경계. 실제로 쓰는 값은 둘 중 **더 느슨한
+#   쪽**이다. 기준선이 작은 지표에서 비율만 보면 한 건이 수십 퍼센트가 되기 때문이다.
+#
+# 아래 값들은 **아직 실측 전의 출발점**이다. 회차가 몇 번 쌓이면 같은 집합에 부트스트랩을 돌려
+# 실제 잡음 바닥으로 바꾼다. 그때까지 이 값들은 "대략 이 정도보다 크면 사람이 봐야 한다"는
+# 뜻이고, 관문의 차단 층은 서른 문항이 표시되기 전까지 성립하지 않는다(설계 2.1절).
+
+[pipelines]
+# 여기 적힌 순서가 DAG가 도는 순서이고, 보고서의 순서다.
+order = ["collection", "indexing", "refinement", "rag"]
+
+# ---------------------------------------------------------------------------
+# 수집 — 덮개·신선도·손실. 정답집이 필요 없어 지금 바로 선다.
+# ---------------------------------------------------------------------------
+[metrics."collection.source_success_rate"]
+pipeline = "collection"
+direction = "higher_is_better"
+# 표본은 소스 수다. 열셋 전부 관측되지 않은 회차는 재지 못한 것으로 본다.
+min_sample_size = 13
+noise_floor = 0.0
+# 소스 하나가 죽는 것이 1/13 = 0.077이다. 절대 경계를 그보다 낮게 두어 **한 소스의 죽음이
+# 반드시 보이게** 한다.
+block_relative = 0.05
+block_absolute = 0.07
+
+[metrics."collection.zero_item_sources"]
+pipeline = "collection"
+direction = "lower_is_better"
+min_sample_size = 13
+noise_floor = 0.0
+# 0건 소스가 하나 늘면 즉시 경계를 넘는다. 이것이 수집 고장의 가장 이른 신호다.
+block_relative = 0.0
+block_absolute = 0.5
+
+[metrics."collection.required_field_fill"]
+pipeline = "collection"
+direction = "higher_is_better"
+# (소스, 필수 필드) 짝의 수. 너무 높게 두면 필수 필드 선언이 적은 초기에 늘 실패한다.
+min_sample_size = 5
+noise_floor = 0.02
+block_relative = 0.1
+block_absolute = 0.1
+
+[metrics."collection.detail_loss_rate"]
+pipeline = "collection"
+direction = "lower_is_better"
+min_sample_size = 50
+noise_floor = 0.02
+block_relative = 0.5
+block_absolute = 0.1
+
+[metrics."collection.duplicate_rate"]
+pipeline = "collection"
+direction = "lower_is_better"
+min_sample_size = 50
+noise_floor = 0.0
+# 중복은 저장 단계에서 이미 막고 있다(유일 색인). 그래서 조금만 늘어도 그 방어가 뚫린 것이다.
+block_relative = 0.0
+block_absolute = 0.001
+
+[metrics."collection.freshness_lag_p90"]
+pipeline = "collection"
+direction = "lower_is_better"
+min_sample_size = 20
+# 시간 단위. 수집이 하루 한 번 도는 동안 한 주기만큼의 흔들림은 잡음이다.
+noise_floor = 24.0
+block_relative = 1.0
+block_absolute = 48.0
+
+# ---------------------------------------------------------------------------
+# 색인 — 손실과 지연. 색인 손실은 검색 결함으로 위장한다.
+# ---------------------------------------------------------------------------
+[metrics."indexing.index_loss_rate"]
+pipeline = "indexing"
+direction = "lower_is_better"
+min_sample_size = 100
+noise_floor = 0.0
+# 색인은 수집된 것을 그대로 옮기는 일이라 손실의 정상 범위가 0이다.
+block_relative = 0.0
+block_absolute = 0.01
+
+[metrics."indexing.index_lag_p90"]
+pipeline = "indexing"
+direction = "lower_is_better"
+min_sample_size = 20
+# 분 단위.
+noise_floor = 10.0
+block_relative = 1.0
+block_absolute = 60.0
+
+# ---------------------------------------------------------------------------
+# 정제 — 엄격·느슨 두 자를 나란히. 정답집이 있어야 선다.
+# ---------------------------------------------------------------------------
+[metrics."refinement.field_f1_strict"]
+pipeline = "refinement"
+direction = "higher_is_better"
+needs_golden_set = true
+min_sample_size = 100
+noise_floor = 0.02
+block_relative = 0.1
+block_absolute = 0.05
+
+[metrics."refinement.field_f1_lenient"]
+pipeline = "refinement"
+direction = "higher_is_better"
+needs_golden_set = true
+min_sample_size = 100
+noise_floor = 0.02
+block_relative = 0.1
+block_absolute = 0.05
+
+[metrics."refinement.correct_abstention_rate"]
+pipeline = "refinement"
+direction = "higher_is_better"
+needs_golden_set = true
+# 정답이 비어 있던 짝의 수. 적으면 이 지표가 의미를 갖지 않는다.
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.2
+block_absolute = 0.1
+
+[metrics."refinement.record_exact_match"]
+pipeline = "refinement"
+direction = "higher_is_better"
+needs_golden_set = true
+min_sample_size = 20
+# 넓은 스키마에서는 바닥에 눌리는 지표라 잡음이 크다. 경계를 느슨하게 둔다 —
+# 이 지표는 막는 역할보다 "레코드마다 다른 필드 하나가 틀린다"는 모양을 보이는 역할이다.
+noise_floor = 0.05
+block_relative = 0.3
+block_absolute = 0.15
+
+# ---------------------------------------------------------------------------
+# RAG — 식별자 집합과 빈 결과와 인용. 정답집이 있어야 선다.
+# ---------------------------------------------------------------------------
+[metrics."rag.recall_at_k"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+# 질문 수다. 서른이 설계가 정한 관문의 전제조건이고, 그 전까지는 이 지표가 재지 못한 것으로
+# 끝난다 — 적은 집합에서 나온 숫자를 관문에 올리지 않기 위해 일부러 그렇게 둔다.
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.precision_at_k"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.unjudged_at_k"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = true
+min_sample_size = 30
+# 판정의 덮개를 말하는 지표다. 올라가는 것은 품질 문제가 아니라 **다른 지표를 믿을 수 없게
+# 되는 것**이므로, 경계를 느슨하게 두되 지표판에서 반드시 보인다.
+noise_floor = 0.05
+block_relative = 0.5
+block_absolute = 0.3
+
+[metrics."rag.empty_result_correctness"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+# 빈 결과를 기대하는 질문의 수. 적게 둔 이유: 이런 질문은 많이 둘 필요가 없고, 하나가
+# 뒤집히는 것만으로도 "개수를 채우려 든다"는 신호다.
+min_sample_size = 3
+noise_floor = 0.0
+block_relative = 0.0
+block_absolute = 0.34
+
+[metrics."rag.citation_integrity"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = false
+min_sample_size = 20
+# 원문에 없는 인용이 나오는 것의 정상 범위는 0이다 — 복원한 원문과 비교하는 검사라 흔들릴
+# 여지가 없다.
+noise_floor = 0.0
+block_relative = 0.0
+block_absolute = 0.01
+
+# ---------------------------------------------------------------------------
+# 예산 경로. 기본 묶음에 들어가지 않는다 — 검사기가 그것을 지킨다.
+# ---------------------------------------------------------------------------
+[metrics."rag.answer_faithfulness"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = false
+needs_budget = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.answer_relevancy"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = false
+needs_budget = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
