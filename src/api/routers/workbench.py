@@ -21,12 +21,35 @@
 원장에 **쓰지 않는다.** 그 사실은 쓰기를 기록하는 시험이 지킨다(`tests/unit/test_workbench.py`).
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import HTMLResponse
 
+from src.api.deps import get_workbench_service
+from src.api.presenters.workbench_authoring_presenter import (
+    to_overview_response,
+    to_proposal_response,
+    to_question_created_response,
+    to_question_detail_response,
+    to_question_list_response,
+)
 from src.api.presenters.workbench_page import render_page
 from src.api.presenters.workbench_presenter import to_workbench_health_response
+from src.api.responses.common import problem_response
 from src.api.schemas.workbench import WorkbenchHealthResponse
+from src.api.schemas.workbench_authoring import (
+    CandidateAddRequest,
+    JudgementRequest,
+    OverviewResponse,
+    ProposalResponse,
+    QuestionActorRequest,
+    QuestionCreatedResponse,
+    QuestionCreateRequest,
+    QuestionDetailResponse,
+    QuestionListResponse,
+    QuestionRetireRequest,
+    QuestionRewriteRequest,
+)
+from src.api.services.workbench_service import WorkbenchService
 from src.shared.config.containers import CONTAINERS
 
 _CONTAINER = next(container for container in CONTAINERS if container.app == "src.api.workbench:app")
@@ -45,3 +68,159 @@ def workbench_page() -> HTMLResponse:
 def workbench_health() -> WorkbenchHealthResponse:
     """컨테이너가 살아 있는가. 배포 검증과 상시 검증이 컨테이너마다 두드린다."""
     return to_workbench_health_response("workbench")
+
+
+#: 거절의 모양. 규칙이 거절한 이유를 사람이 읽을 수 있게 돌려준다 — 화면이 그 글을 그대로 보인다.
+REJECTED = problem_response(status.HTTP_400_BAD_REQUEST, "요청을 받을 수 없다")
+
+
+@router.get("/api/overview", response_model=OverviewResponse)
+def overview(
+    viewer: str = Query(default="", max_length=100, description="보는 사람(자기 신고)"),
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> OverviewResponse:
+    """첫 화면의 진행도 — 목표 대비 어디까지 왔고 무엇이 남았는가."""
+    return to_overview_response(service.overview(viewer=viewer))
+
+
+@router.get("/api/questions", response_model=QuestionListResponse)
+def list_questions(
+    viewer: str = Query(default="", max_length=100),
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionListResponse:
+    """질문 전부. 폐기된 것도 보인다 — 왜 버렸는지 되짚을 수 있어야 한다."""
+    return to_question_list_response(service.list_questions(viewer=viewer))
+
+
+@router.post(
+    "/api/questions",
+    response_model=QuestionCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=REJECTED,
+)
+def create_question(
+    body: QuestionCreateRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionCreatedResponse:
+    """초안을 만든다. 올리는 일은 **다른 사람**이 한다."""
+    return to_question_created_response(
+        service.create_question(
+            text=body.text,
+            intent=body.intent,
+            author=body.author,
+            gating=body.gating,
+            expects_empty=body.expects_empty,
+        )
+    )
+
+
+@router.post(
+    "/api/questions/{question_id}/promote",
+    response_model=QuestionCreatedResponse,
+    responses=REJECTED,
+)
+def promote_question(
+    question_id: str,
+    body: QuestionActorRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionCreatedResponse:
+    """초안을 품질로 올린다. 작성자는 자기 질문을 올릴 수 없다."""
+    return to_question_created_response(service.promote_question(question_id, by=body.by))
+
+
+@router.post(
+    "/api/questions/{question_id}/retire",
+    response_model=QuestionCreatedResponse,
+    responses=REJECTED,
+)
+def retire_question(
+    question_id: str,
+    body: QuestionRetireRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionCreatedResponse:
+    """질문을 버린다. 사유가 필수다 — 판정은 지우지 않고 지표에서만 빠진다."""
+    return to_question_created_response(
+        service.retire_question(question_id, by=body.by, reason=body.reason)
+    )
+
+
+@router.post(
+    "/api/questions/{question_id}/rewrite",
+    response_model=QuestionCreatedResponse,
+    responses=REJECTED,
+)
+def rewrite_question(
+    question_id: str,
+    body: QuestionRewriteRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionCreatedResponse:
+    """초안의 문구와 의도를 고친다. 올라간 질문은 고치지 못한다."""
+    return to_question_created_response(
+        service.rewrite_question(question_id, by=body.by, text=body.text, intent=body.intent)
+    )
+
+
+@router.get(
+    "/api/questions/{question_id}",
+    response_model=QuestionDetailResponse,
+    responses=REJECTED,
+)
+def question_detail(
+    question_id: str,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionDetailResponse:
+    """질문 하나와 그 후보들의 상태. 값 버튼은 척도 선언에서 온다."""
+    return to_question_detail_response(service.question_detail(question_id), service.scale)
+
+
+@router.post(
+    "/api/questions/{question_id}/propose",
+    response_model=ProposalResponse,
+    responses=REJECTED,
+)
+def propose_candidates(
+    question_id: str,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> ProposalResponse:
+    """질문의 낱말로 **원본 원장**을 훑어 후보를 담는다(색인이 아니다)."""
+    return to_proposal_response(service.propose_candidates(question_id))
+
+
+@router.post(
+    "/api/questions/{question_id}/candidates",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=REJECTED,
+)
+def add_candidate(
+    question_id: str,
+    body: CandidateAddRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> None:
+    """사람이 데이터를 보다가 담는다 — 기계가 못 찾는 정답이 들어오는 유일한 길이다."""
+    service.add_candidate(
+        question_id,
+        item_id=body.item_id,
+        title=body.title,
+        source=body.source,
+        by=body.by,
+    )
+
+
+@router.post(
+    "/api/questions/{question_id}/judgements",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=REJECTED,
+)
+def judge(
+    question_id: str,
+    body: JudgementRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> None:
+    """후보 하나에 값과 사유를 매긴다. 덮어쓰지 않는다 — 갈리면 충돌로 남는다."""
+    service.judge(
+        question_id,
+        item_id=body.item_id,
+        value=body.value,
+        rationale=body.rationale,
+        judged_by=body.judged_by,
+    )

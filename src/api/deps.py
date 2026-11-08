@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
     from src.api.services.judgement_desk_service import JudgementDeskService
     from src.api.services.metrics_service import MetricsService
+    from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
@@ -546,6 +547,30 @@ def get_withdrawal_service(
     from src.infra.repositories.workspace_repository import WorkspaceRepository
 
     return WithdrawalService(_accounts_or_unavailable(accounts), WorkspaceRepository(db), sessions)
+
+
+def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
+    """평가 작업대의 조정자.
+
+    판정 저장소는 `/judge`와 **같은 컬렉션**을 쓴다 — 작업대로 옮기는 동안 두 화면이 같은 판정을
+    보아야 하고, 그러지 않으면 이전 중에 매긴 것이 사라진 것처럼 보인다.
+    """
+    from src.api.services.workbench_service import WorkbenchService
+    from src.infra.repositories.golden_authoring_repository import (
+        CandidateRepository,
+        QuestionRepository,
+    )
+    from src.infra.repositories.judgement_repository import JudgementRepository
+    from src.infra.repositories.raw_sweep_repository import RawSweepRepository
+    from src.shared.config.judgement_scales import active_scale
+
+    return WorkbenchService(
+        questions=QuestionRepository(db),
+        candidates=CandidateRepository(db),
+        judgements=JudgementRepository(db),
+        sweep=RawSweepRepository(db),
+        scale=active_scale(),
+    )
 
 
 def get_judgement_desk_service(db: Database = Depends(get_db)) -> "JudgementDeskService":

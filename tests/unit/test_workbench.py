@@ -79,6 +79,11 @@ def client(writes, monkeypatch) -> TestClient:
     공용 `client` fixture는 운영 앱(`src.api.main`)에 묶여 있어 작업대 경로를 받지 못한다.
     """
     database = mongomock.MongoClient()["workbench_test"]
+    # 원장에 공고 하나를 둔다 — 기계 후보 제안이 훑을 것이 있어야 한다. **기록 껍데기를
+    # 씌우기 전에** 넣는다: 껍데기를 거치면 이 준비 작업이 "원장에 쓴 호출"로 세어진다.
+    database["raw_linkareer"].insert_one(
+        {"source_native_id": "1", "title": "청년 전세 지원 사업", "summary": "서울 청년 주택"}
+    )
     recording = _RecordingDatabase(database, writes)
     # 교체의 **열쇠는 원래 함수 객체**다. 먼저 attribute를 바꾸고 나서 그것을 열쇠로 쓰면,
     # 라우터가 import 시점에 붙잡은 원래 함수와 달라져 교체가 걸리지 않는다 — 그러면 시험이
@@ -124,12 +129,123 @@ def test_the_operations_spec_does_not_carry_workbench_paths():
 
 
 def test_nothing_the_workbench_serves_writes_to_the_ledger(client, writes):
-    """원장이 평가 도구 때문에 바뀌는 일이 **원리적으로** 불가능해야 한다."""
-    for path in (PREFIX, f"{PREFIX}/health", f"{PREFIX}/dashboard/sources"):
+    """원장이 평가 도구 때문에 바뀌는 일이 **원리적으로** 불가능해야 한다.
+
+    질문을 쓰고 후보를 담고 판정까지 매기는 **흐름 전체**를 지나간다 — 읽기 경로만 눌러 보면
+    쓰기가 생기는 자리를 지나치지 않는다.
+    """
+    for path in (
+        PREFIX,
+        f"{PREFIX}/health",
+        f"{PREFIX}/dashboard/sources",
+        f"{PREFIX}/api/overview",
+    ):
         client.get(path)
+    question_id = _write_question(client)
+    client.post(f"{PREFIX}/api/questions/{question_id}/propose")
+    client.post(
+        f"{PREFIX}/api/questions/{question_id}/candidates",
+        json={"item_id": "linkareer:1", "title": "x", "source": "linkareer", "by": "kim"},
+    )
+    client.post(
+        f"{PREFIX}/api/questions/{question_id}/judgements",
+        json={"item_id": "linkareer:1", "value": "O", "rationale": "맞다", "judged_by": "kim"},
+    )
 
     offenders = [call for call in writes if call.startswith(LEDGER_PREFIXES)]
     assert not offenders, f"원장에 쓰는 호출이 있다: {offenders}"
+
+
+def _write_question(client, *, author: str = "kim") -> str:
+    response = client.post(
+        f"{PREFIX}/api/questions",
+        json={
+            "text": "청년 주택 전세 지원 정책이 있어?",
+            "intent": "주거 지원 질문에서 주택 정책이 빠지지 않는지 본다",
+            "author": author,
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["question_id"]
+
+
+def test_a_question_is_written_as_a_draft_and_listed(client):
+    question_id = _write_question(client)
+
+    [row] = client.get(f"{PREFIX}/api/questions?viewer=lee").json()["questions"]
+    assert (row["question_id"], row["status"], row["author"]) == (question_id, "draft", "kim")
+    assert row["promotable"] is True
+
+
+def test_the_author_cannot_promote_their_own_question_through_the_api(client):
+    """목적은 한 사람의 편견이 정답집의 밑바닥이 되지 않게 하는 것이다."""
+    question_id = _write_question(client, author="kim")
+
+    response = client.post(f"{PREFIX}/api/questions/{question_id}/promote", json={"by": "KIM"})
+
+    assert response.status_code == 400
+    assert "작성자" in response.text
+
+
+def test_someone_else_promotes_it(client):
+    question_id = _write_question(client)
+
+    response = client.post(f"{PREFIX}/api/questions/{question_id}/promote", json={"by": "lee"})
+
+    assert response.json()["status"] == "approved"
+    assert client.get(f"{PREFIX}/api/overview?viewer=lee").json()["gating_approved"] == 1
+
+
+def test_a_question_without_intent_is_refused_by_the_schema(client):
+    """의도가 없으면 판정이 갈릴 때 질문의 모호함인지 판단의 차이인지 가릴 수 없다."""
+    response = client.post(
+        f"{PREFIX}/api/questions", json={"text": "질문", "intent": "", "author": "kim"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_proposing_sweeps_the_raw_ledger(client):
+    """색인이 아니라 원본 원장을 훑는다 — 기계가 못 찾는 것도 후보가 될 수 있어야 한다."""
+    question_id = _write_question(client)
+
+    added = client.post(f"{PREFIX}/api/questions/{question_id}/propose").json()["added"]
+
+    detail = client.get(f"{PREFIX}/api/questions/{question_id}").json()
+    assert added == 1
+    assert [c["item_id"] for c in detail["candidates"]] == ["linkareer:1"]
+    # 값 버튼은 선언에서 온다 — 화면이 값을 하드코딩하지 않게.
+    assert detail["scale_values"] and detail["positive_values"]
+
+
+def test_judging_an_unknown_item_is_refused(client):
+    question_id = _write_question(client)
+
+    response = client.post(
+        f"{PREFIX}/api/questions/{question_id}/judgements",
+        json={"item_id": "없음:1", "value": "O", "rationale": "이유", "judged_by": "kim"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_a_judgement_settles_the_candidate(client):
+    question_id = _write_question(client)
+    client.post(f"{PREFIX}/api/questions/{question_id}/propose")
+
+    client.post(
+        f"{PREFIX}/api/questions/{question_id}/judgements",
+        json={
+            "item_id": "linkareer:1",
+            "value": "O",
+            "rationale": "청년 전세 지원이라 맞는다",
+            "judged_by": "kim",
+        },
+    )
+
+    [candidate] = client.get(f"{PREFIX}/api/questions/{question_id}").json()["candidates"]
+    assert candidate["state"] == "settled"
+    assert candidate["judgements"][0]["judged_by"] == "kim"
 
 
 def test_the_source_view_reads_the_ledger(client):

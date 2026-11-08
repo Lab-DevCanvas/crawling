@@ -110,6 +110,7 @@
 │   │   ├── types/
 │   │   │   ├── ai_search.py        #   공급자 독립 검색·근거·계획 타입
 │   │   │   ├── evaluation.py       #   평가 지표 선언의 값 타입(MetricSpec·Direction) — docs/evaluation-design.md
+│   │   │   ├── golden.py           #   정답집을 만드는 쪽의 값 타입 — 질문·후보와 그 상태 값
 │   │   │   ├── account/            #   계정·세션·프로필 — enums.py(어휘) + models.py(필드 구조)
 │   │   │   ├── opportunity/        # 개편 후 canonical Opportunity — enums.py(어휘) + models.py(필드 구조)
 │   │   │   └── persistence/        #   MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass들
@@ -127,6 +128,8 @@
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
 │   │   │   ├── evaluation/         #   파이프라인 정량 평가 — 지표 계산·등록표·회차 판정(순수 로직, docs/evaluation-design.md)
+│   │   │   │   ├── questions.py   #     질문의 수명 규칙 — 작성자는 자기 질문을 올릴 수 없다
+│   │   │   │   ├── candidate_terms.py #  질문에서 훑을 낱말을 뽑고 후보에 순위를 준다(순수)
 │   │   │   │   └── stage_capture.py #     단계 관측을 요청별로 모으고 증거 형식으로 옮긴다 — 선언된 순서를 거스르면 거절한다
 │   │   │   ├── account/            #   계정 정책 — 세션 수명·역할 판정·프로필 검증 규칙
 │   │   │   │   ├── login.py        #     로그인·갱신·로그아웃과 첫 운영자 지정
