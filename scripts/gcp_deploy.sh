@@ -160,7 +160,10 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   # 평가 작업대 — **loopback에만** 묶는다. 바깥에 열면 nginx를 우회하는 입구가 하나 더 생기고,
   # 그 입구에는 운영 API에 걸어 둔 요청 크기·시간 제한이 없다. 방화벽도 열지 않는다.
   sudo docker rm -f $WORKBENCH_CONTAINER_NAME 2>/dev/null || true
-  sudo docker run -d --name $WORKBENCH_CONTAINER_NAME --restart unless-stopped \n    --log-driver journald \n    --memory=$WORKBENCH_MEMORY_LIMIT --memory-swap=$WORKBENCH_MEMORY_LIMIT \n    -p 127.0.0.1:$WORKBENCH_PORT:$WORKBENCH_PORT --env-file .env $IMAGE_NAME \n    uvicorn src.api.workbench:app --host 0.0.0.0 --port $WORKBENCH_PORT
+  sudo docker run -d --name $WORKBENCH_CONTAINER_NAME --restart unless-stopped --log-driver journald \
+    --memory=$WORKBENCH_MEMORY_LIMIT --memory-swap=$WORKBENCH_MEMORY_LIMIT \
+    -p 127.0.0.1:$WORKBENCH_PORT:$WORKBENCH_PORT --env-file .env $IMAGE_NAME \
+    uvicorn src.api.workbench:app --host 0.0.0.0 --port $WORKBENCH_PORT
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if curl -fsS http://127.0.0.1:$WORKBENCH_PORT/workbench/health >/dev/null; then break; fi
     sleep 3
