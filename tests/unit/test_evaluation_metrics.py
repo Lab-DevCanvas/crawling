@@ -338,3 +338,91 @@ def test_line_wrapped_citations_still_match():
 def test_top_k_is_declared_in_one_place():
     """평가의 k가 서버가 돌려주는 개수와 어긋나면, 사용자가 보지 않는 순위를 센다."""
     assert TOP_K == 5
+
+
+# ---------------------------------------------------------------------------
+# RAG 단계 관측
+# ---------------------------------------------------------------------------
+def _stage(name: str, entered: tuple[str, ...], left: tuple[str, ...]) -> rag.StageObservation:
+    return rag.StageObservation(name=name, entered=entered, left=left)
+
+
+def test_a_correct_answer_is_blamed_on_the_stage_that_dropped_it():
+    """이 지표의 존재 이유는 단계를 지목하는 것이다 — 값만 나오면 어디를 고칠지 모른다."""
+    outcome = _outcome(
+        question_id="q",
+        returned=("b",),
+        relevant=frozenset({"a", "b"}),
+        stages=(
+            _stage("keyword_retriever", ("a", "b", "c"), ("a", "b", "c")),
+            _stage("reranker", ("a", "b", "c"), ("b",)),
+        ),
+    )
+
+    result = rag.correct_answer_loss(SPEC, [outcome])
+
+    assert result.value == 0.5
+    assert result.detail["가장_많이_떨군_단계"] == "reranker"
+
+
+def test_no_stage_observations_is_unmeasured_not_lossless():
+    """관측이 없는 것을 '잃지 않았다'로 읽으면 증거 누락이 가장 좋은 점수를 받는다."""
+    outcome = _outcome(question_id="q", returned=("a",), relevant=frozenset({"a"}))
+
+    assert rag.correct_answer_loss(SPEC, [outcome]).sample_size == 0
+    assert rag.candidate_attrition(SPEC, [outcome]).sample_size == 0
+
+
+def test_attrition_is_one_when_nothing_is_lost():
+    """1.0이 '줄지 않음'의 기준선이어야 후보가 무너지는 단계가 그 아래로 드러난다."""
+    outcome = _outcome(
+        question_id="q", returned=("a", "b"), stages=(_stage("reranker", ("a", "b"), ("a", "b")),)
+    )
+
+    assert rag.candidate_attrition(SPEC, [outcome]).value == 1.0
+
+
+def test_attrition_shows_a_collapsing_candidate_set():
+    """정답을 잃기 전에 후보 집합이 줄어드는 것이 먼저 보여야 한다."""
+    outcome = _outcome(
+        question_id="q",
+        returned=("a",),
+        stages=(_stage("relevance", ("a", "b", "c", "d"), ("a",)),),
+    )
+
+    assert rag.candidate_attrition(SPEC, [outcome]).value == 0.25
+
+
+def test_an_item_dropped_and_re_added_is_not_lost():
+    """사용자가 보는 것은 최종 결과다. 중간에 떨어졌다 돌아온 항목을 잃은 것으로 세면 헛된 곳을 가리킨다."""
+    outcome = _outcome(
+        question_id="q",
+        returned=("a",),
+        relevant=frozenset({"a"}),
+        stages=(
+            _stage("relevance", ("a", "b"), ("b",)),
+            _stage("reranker", ("b",), ("a", "b")),
+        ),
+    )
+
+    result = rag.correct_answer_loss(SPEC, [outcome])
+
+    assert result.value == 0.0
+    assert result.detail["가장_많이_떨군_단계"] is None
+
+
+def test_dropped_is_derived_from_entered_and_left():
+    """떨군 항목을 따로 저장하면 두 벌이 되어 한쪽만 고쳐진다."""
+    stage = _stage("reranker", ("a", "b", "c"), ("b",))
+
+    assert stage.dropped() == frozenset({"a", "c"})
+
+
+def test_stage_metrics_are_registered_and_the_old_evidence_shape_still_builds():
+    """새 필드는 모두 기본값이 있어야 단계 관측이 없는 옛 증거가 깨지지 않는다."""
+    from src.core.services.evaluation.registry import RAG_METRICS
+
+    outcome = rag.QuestionOutcome(question_id="q", returned=())
+
+    assert outcome.stages == () and outcome.contexts == () and outcome.answer_text is None
+    assert {"rag.correct_answer_loss", "rag.candidate_attrition"} <= set(RAG_METRICS)

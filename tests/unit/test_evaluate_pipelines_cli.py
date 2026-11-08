@@ -222,3 +222,26 @@ def test_promote_writes_baseline_with_value_and_sample_size_only(promote, tmp_pa
     baseline = json.loads((tmp_path / "baseline" / "collection.json").read_text(encoding="utf-8"))
     assert baseline["commit"] == "abc1234"
     assert baseline["metrics"] == {SUCCESS_RATE: {"value": 1.0, "sample_size": 13}}
+
+
+def test_rag_evidence_reads_stages_and_still_accepts_the_old_shape(evaluate):
+    """옛 증거 파일이 새 키가 없다고 죽으면 이미 쌓인 회차를 다시 돌릴 수 없다."""
+    old = {"questions": [{"question_id": "q-old", "returned": ["a"]}]}
+    new = {
+        "questions": [
+            {
+                "question_id": "q-new",
+                "returned": ["a"],
+                "answer_text": "답",
+                "contexts": ["구절"],
+                "stages": [{"name": "reranker", "entered": ["a", "b"], "left": ["a"]}],
+            }
+        ]
+    }
+
+    [before] = evaluate._rag_evidence(old)
+    [after] = evaluate._rag_evidence(new)
+
+    assert before.stages == () and before.answer_text is None
+    assert after.stages[0].dropped() == frozenset({"b"})
+    assert after.contexts == ("구절",)

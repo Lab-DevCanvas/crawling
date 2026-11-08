@@ -97,6 +97,8 @@ RAG_METRICS: Final[Mapping[str, RagMetric]] = {
     "rag.unjudged_at_k": _at_k(rag.unjudged_at_k),
     "rag.empty_result_correctness": _whole(rag.empty_result_correctness),
     "rag.citation_integrity": _whole(rag.citation_integrity),
+    "rag.correct_answer_loss": _whole(rag.correct_answer_loss),
+    "rag.candidate_attrition": _whole(rag.candidate_attrition),
 }
 
 #: 구현이 있는 지표 이름 전부. 선언과 이 집합이 어긋나는 것은 검사기가 막는다.

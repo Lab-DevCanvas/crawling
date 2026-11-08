@@ -19,7 +19,9 @@
   가져온다.** 판정 목록(`FieldJudgement`)을 증거 파일이 직접 싣게 하면 정답을 회차가 정하는
   것이 되므로, 증거 파일에는 추출된 값만 둔다. 정답집에 있으나 `extracted`에 없는 기록은
   추출을 시도하지 않은 것이라 판정에서 뺀다. `null`은 추출기가 기권한 것이다.
-- rag: `{"questions": [{"question_id", "returned", "citations": [{"quote", "source_text"}]}]}`.
+- rag: `{"questions": [{"question_id", "returned", "citations": [{"quote", "source_text"}],
+  "answer_text", "contexts": [<구절 본문>], "stages": [{"name", "entered", "left",
+  "elapsed_ms"}]}]}` — 뒤의 세 키는 선택이고 없는 옛 증거도 읽힌다.
   `relevant`·`irrelevant`·`expects_empty`는 **증거 파일의 값을 쓰지 않고** 정답집에서 질문 id로
   합친다. 증거 파일은 회차가 만들고 라벨은 사람이 만든다 — 회차가 자기 라벨을 함께 싣게
   두면 회차가 자기 자신을 채점하게 된다. 정답집에 없는 질문 id는 라벨 없이 남는다.
@@ -126,6 +128,17 @@ def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
                 citations=tuple(
                     rag.Citation(quote=c["quote"], source_text=c["source_text"])
                     for c in entry.get("citations", ())
+                ),
+                answer_text=entry.get("answer_text"),
+                contexts=tuple(entry.get("contexts", ())),
+                stages=tuple(
+                    rag.StageObservation(
+                        name=stage["name"],
+                        entered=tuple(stage.get("entered", ())),
+                        left=tuple(stage.get("left", ())),
+                        elapsed_ms=stage.get("elapsed_ms"),
+                    )
+                    for stage in entry.get("stages", ())
                 ),
             )
         )

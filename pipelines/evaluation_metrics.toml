@@ -199,6 +199,31 @@ noise_floor = 0.0
 block_relative = 0.0
 block_absolute = 0.01
 
+[metrics."rag.correct_answer_loss"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = true
+# 값보다 `detail`이 가리키는 단계가 목적이다. 단계 관측이 없는 질문은 표본에서 빠진다.
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.3
+block_absolute = 0.1
+
+[metrics."rag.candidate_attrition"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = false
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.3
+block_absolute = 0.2
+
+# `rag.stage_latency_p90`은 **선언하지 않는다.** 단계 관측의 걸린 시간은 증거를 모으는 쪽이 단계
+# 경계에서 재야 채워지는데, 지금 검색 서비스는 단계마다 시간을 재지도 내보내지도 않는다. 선언해
+# 두면 그 지표는 영구히 표본 0이 되고, 덮개가 판정의 일부라서 관문이 영구히 빨갛다 — 늘 빨간
+# 관문은 늘 울리는 관문과 똑같이 꺼진다. 재려면 검색 서비스가 단계별 시간을 내보내는 변경이
+# 먼저다(docs/evaluation-platform.md 4절).
+
 # ---------------------------------------------------------------------------
 # 예산 경로. 기본 묶음에 들어가지 않는다 — 검사기가 그것을 지킨다.
 # ---------------------------------------------------------------------------

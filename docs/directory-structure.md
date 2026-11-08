@@ -251,6 +251,7 @@
 │   ├── evaluate_pipelines.py       # 이미 모은 증거(JSON)로 파이프라인 하나를 재고 판정해 evaluation/runs/에 회차 결과를 쓴다
 │   ├── gather_evaluation_evidence.py # 수집·색인 평가의 증거를 저장소에서 읽기만 해 JSON으로 쓴다(evaluate_pipelines.py의 입력)
 │   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다
+│   ├── export_golden_set.py        # 데이터베이스의 판정을 접어 pipelines/golden/rag.toml로 내보낸다 — 한 방향, 충돌은 unjudged
 │   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리

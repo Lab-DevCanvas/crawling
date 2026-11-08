@@ -40,6 +40,27 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class StageObservation:
+    """검색 단계 하나가 받은 후보와 내보낸 후보.
+
+    단계 이름의 단일 출처는 변형 선언(`src/shared/config/variants.py`)이다 — 여기서 검증하지
+    않는 이유는 증거를 만드는 쪽이 낡은 이름을 실어도 지표가 죽지 않게 하기 위해서다.
+    """
+
+    name: str
+    #: 이 단계에 들어온 후보의 식별자.
+    entered: tuple[str, ...]
+    #: 이 단계를 통과한 후보의 식별자.
+    left: tuple[str, ...]
+    #: 걸린 시간. 재지 못했으면 None — 0으로 채우면 "빨랐다"로 읽힌다.
+    elapsed_ms: float | None = None
+
+    def dropped(self) -> frozenset[str]:
+        """이 단계가 떨군 후보. 두 벌로 저장하면 한쪽만 고쳐지므로 항상 계산한다."""
+        return frozenset(self.entered) - frozenset(self.left)
+
+
+@dataclass(frozen=True)
 class QuestionOutcome:
     """질문 하나에 대한 한 회차의 결과와, 그 질문의 정답집."""
 
@@ -55,6 +76,12 @@ class QuestionOutcome:
     #: 관문의 판정에 쓰는 질문인가. 거짓이면 지표판에만 오른다 — 이유는 정답집 선언이 갖는다.
     gating: bool = True
     citations: tuple[Citation, ...] = ()
+    #: 생성된 답변 본문. 외부 평가 도구가 요구하는 입력이다(어댑터 경계는 adapters.py).
+    answer_text: str | None = None
+    #: 답변 생성에 쓰인 맥락 구절의 본문.
+    contexts: tuple[str, ...] = ()
+    #: 파이프라인 순서대로의 단계 관측. 없으면 단계별 지표는 재지 못한 것이 된다.
+    stages: tuple[StageObservation, ...] = ()
 
     def judged(self) -> frozenset[str]:
         return self.relevant | self.irrelevant
@@ -210,3 +237,59 @@ def citation_integrity(spec: MetricSpec, outcomes: Sequence[QuestionOutcome]) ->
         sample_size=len(checks),
         detail={"원문에_없는_인용이_나온_질문": sorted(set(broken))[:5]},
     )
+
+
+#: 최종 결과에서 떨어졌으나 어느 단계의 `dropped()`에도 잡히지 않은 정답의 자리.
+#: 관측된 단계 밖(마지막 단계 뒤의 자르기 등)에서 사라졌다는 뜻이다.
+UNOBSERVED_STAGE = "(관측된_단계_밖)"
+
+
+def correct_answer_loss(spec: MetricSpec, outcomes: Sequence[QuestionOutcome]) -> MetricValue:
+    """첫 관측 단계에 들어온 정답 중 최종 결과에 닿지 못한 비율, 질문별 평균.
+
+    이 지표가 추적을 대신한다 — 값보다 `detail`의 단계 이름이 목적이다. 최종 결과에 있는
+    항목은 중간에 떨어졌다 다시 들어왔더라도 잃은 것이 아니다: 사용자가 보는 것은 최종 결과이고,
+    경유한 단계를 문제 삼으면 고칠 필요 없는 곳을 가리킨다. 잃은 항목은 처음 떨군 단계에 센다.
+    단계 관측이 없는 질문은 뺀다 — 관측 없이 0을 내면 "잃지 않았다"로 읽혀 가장 흔한 실패(증거
+    누락)가 만점이 된다.
+    """
+    scored: list[float] = []
+    by_stage: dict[str, int] = {}
+    for outcome in outcomes:
+        if outcome.expects_empty or not outcome.stages:
+            continue
+        entered = set(outcome.stages[0].entered) & outcome.relevant
+        if not entered:
+            continue
+        lost = entered - set(outcome.returned)
+        scored.append(len(lost) / len(entered))
+        for item in lost:
+            culprit = next(
+                (stage.name for stage in outcome.stages if item in stage.dropped()),
+                UNOBSERVED_STAGE,
+            )
+            by_stage[culprit] = by_stage.get(culprit, 0) + 1
+    worst = max(by_stage, key=lambda name: (by_stage[name], name)) if by_stage else None
+    return MetricValue(
+        spec=spec,
+        value=_mean(scored),
+        sample_size=len(scored),
+        detail={"가장_많이_떨군_단계": worst, "단계별_잃은_정답": dict(sorted(by_stage.items()))},
+    )
+
+
+def candidate_attrition(spec: MetricSpec, outcomes: Sequence[QuestionOutcome]) -> MetricValue:
+    """마지막 단계를 나간 후보 수 / 첫 단계에 들어온 후보 수, 질문별 평균.
+
+    1.0이면 아무것도 줄지 않았다. 후보 집합이 조용히 무너지는 단계는 정답을 잃기 전에 여기서
+    먼저 드러난다. 빈 결과가 정답인 질문은 뺀다 — 거기서는 후보가 모두 사라지는 것이 옳다.
+    """
+    scored: list[float] = []
+    for outcome in outcomes:
+        if outcome.expects_empty or not outcome.stages:
+            continue
+        entered = set(outcome.stages[0].entered)
+        if not entered:
+            continue
+        scored.append(len(set(outcome.stages[-1].left)) / len(entered))
+    return MetricValue(spec=spec, value=_mean(scored), sample_size=len(scored), detail={})
