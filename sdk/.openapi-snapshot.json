@@ -850,6 +850,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 시상내역 원문",
             "title": "Award"
           },
           "category": {
@@ -861,6 +862,7 @@
                 "type": "null"
               }
             ],
+            "description": "분야",
             "title": "Category"
           },
           "contest_id": {
@@ -872,6 +874,7 @@
                 "type": "null"
               }
             ],
+            "description": "올콘 내부 공모전 ID(cl_srl)",
             "title": "Contest Id"
           },
           "detail_url": {
@@ -883,6 +886,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "extra_fields": {
@@ -906,6 +910,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 주최 기관(들)",
             "title": "Host"
           },
           "organizer": {
@@ -917,6 +922,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 주관 기관",
             "title": "Organizer"
           },
           "period_basis": {
@@ -961,6 +967,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "raw_period_text": {
@@ -972,6 +979,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 접수기간 원문(예: \"26.08.11 ~ 26.11.25\")",
             "title": "Raw Period Text"
           },
           "source": {
@@ -988,6 +996,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 후원/협찬 기관",
             "title": "Sponsor"
           },
           "status": {
@@ -999,6 +1008,7 @@
                 "type": "null"
               }
             ],
+            "description": "목록 화면의 진행상태 원문(D-day 포함, 참고용)",
             "title": "Status"
           },
           "target": {
@@ -1010,6 +1020,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 응모대상",
             "title": "Target"
           },
           "title": {
@@ -1021,6 +1032,7 @@
                 "type": "null"
               }
             ],
+            "description": "공모전 제목",
             "title": "Title"
           },
           "view_count": {
@@ -1032,6 +1044,7 @@
                 "type": "null"
               }
             ],
+            "description": "조회수",
             "title": "View Count"
           }
         },
@@ -1053,6 +1066,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 실제 지원/신청 링크",
             "title": "Apply Url"
           },
           "description": {
@@ -1064,6 +1078,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 본문 요약(사이트가 이미 요약해서 제공)",
             "title": "Description"
           },
           "detail_url": {
@@ -1075,6 +1090,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "organization": {
@@ -1086,6 +1102,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명",
             "title": "Organization"
           },
           "period_basis": {
@@ -1108,6 +1125,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 end_at 기반",
             "title": "Period End"
           },
           "period_start": {
@@ -1119,6 +1137,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 start_date 기반",
             "title": "Period Start"
           },
           "period_status": {
@@ -1130,6 +1149,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "post_id": {
@@ -1141,6 +1161,7 @@
                 "type": "null"
               }
             ],
+            "description": "요즘것들 내부 게시글 ID",
             "title": "Post Id"
           },
           "raw_dday": {
@@ -1152,6 +1173,7 @@
                 "type": "null"
               }
             ],
+            "description": "목록의 원본 D-day 텍스트(\"D-7\", \"상시\" 등, 참고용 원본 보존)",
             "title": "Raw Dday"
           },
           "raw_period_text": {
@@ -1182,6 +1204,7 @@
                 "type": "null"
               }
             ],
+            "description": "목록/상세 공통 — 사이트가 부여한 태그명 목록",
             "title": "Tags"
           },
           "title": {
@@ -1193,6 +1216,7 @@
                 "type": "null"
               }
             ],
+            "description": "활동 제목",
             "title": "Title"
           }
         },
@@ -1269,6 +1293,7 @@
                 "type": "null"
               }
             ],
+            "description": "청약기간 원문(\"시작 ~ 종료\" 한 문자열)",
             "title": "Application Period"
           },
           "constructor": {
@@ -1280,6 +1305,7 @@
                 "type": "null"
               }
             ],
+            "description": "시공사",
             "title": "Constructor"
           },
           "contact": {
@@ -1291,6 +1317,7 @@
                 "type": "null"
               }
             ],
+            "description": "문의처 전화번호",
             "title": "Contact"
           },
           "detail_url": {
@@ -1302,6 +1329,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고)",
             "title": "Detail Url"
           },
           "house_kind": {
@@ -1313,6 +1341,7 @@
                 "type": "null"
               }
             ],
+            "description": "주택구분 원문(민영/국민)",
             "title": "House Kind"
           },
           "notice_date": {
@@ -1324,6 +1353,7 @@
                 "type": "null"
               }
             ],
+            "description": "모집공고일 원문",
             "title": "Notice Date"
           },
           "pblanc_no": {
@@ -1335,6 +1365,7 @@
                 "type": "null"
               }
             ],
+            "description": "사이트가 공고에 부여한 번호(목록 행의 data-pbno) — dedup 키",
             "title": "Pblanc No"
           },
           "period_basis": {
@@ -1357,6 +1388,7 @@
                 "type": "null"
               }
             ],
+            "description": "청약기간 종료일",
             "title": "Period End"
           },
           "period_start": {
@@ -1368,6 +1400,7 @@
                 "type": "null"
               }
             ],
+            "description": "청약기간 시작일",
             "title": "Period Start"
           },
           "period_status": {
@@ -1379,6 +1412,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외)",
             "title": "Period Status"
           },
           "raw_period_text": {
@@ -1390,6 +1424,7 @@
                 "type": "null"
               }
             ],
+            "description": "application_period와 동일",
             "title": "Raw Period Text"
           },
           "region": {
@@ -1401,6 +1436,7 @@
                 "type": "null"
               }
             ],
+            "description": "지역",
             "title": "Region"
           },
           "source": {
@@ -1417,6 +1453,7 @@
                 "type": "null"
               }
             ],
+            "description": "분양/임대 구분 원문(분양주택/임대주택 등)",
             "title": "Supply Type"
           },
           "title": {
@@ -1428,6 +1465,7 @@
                 "type": "null"
               }
             ],
+            "description": "주택명",
             "title": "Title"
           },
           "winner_announce_date": {
@@ -1439,6 +1477,7 @@
                 "type": "null"
               }
             ],
+            "description": "당첨자발표 원문",
             "title": "Winner Announce Date"
           }
         },
@@ -1518,6 +1557,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 신청방법 설명 목록",
             "title": "Apply Methods"
           },
           "contact": {
@@ -1529,6 +1569,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 문의처 연락처",
             "title": "Contact"
           },
           "department": {
@@ -1540,6 +1581,7 @@
                 "type": "null"
               }
             ],
+            "description": "소관부처",
             "title": "Department"
           },
           "detail_url": {
@@ -1551,6 +1593,7 @@
                 "type": "null"
               }
             ],
+            "description": "복지로 웹사이트 상세페이지 링크",
             "title": "Detail Url"
           },
           "first_registered": {
@@ -1562,6 +1605,7 @@
                 "type": "null"
               }
             ],
+            "description": "최초 등록 일자(YYYYMMDD) — 신청기간 아님",
             "title": "First Registered"
           },
           "forms": {
@@ -1577,6 +1621,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 관련 서식 목록([{\"name\",\"url\"}, ...])",
             "title": "Forms"
           },
           "interest_theme": {
@@ -1588,6 +1633,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 관심주제 분류(콤마 구분 원문)",
             "title": "Interest Theme"
           },
           "life_cycle": {
@@ -1599,6 +1645,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 대상 생애주기 분류(콤마 구분 원문)",
             "title": "Life Cycle"
           },
           "period_basis": {
@@ -1643,6 +1690,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "provision_method": {
@@ -1654,6 +1702,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 제공방법 분류명",
             "title": "Provision Method"
           },
           "raw_period_text": {
@@ -1676,6 +1725,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 선정기준 서술",
             "title": "Selection Criteria"
           },
           "service_content": {
@@ -1687,6 +1737,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 실제 제공되는 서비스 내용 서술",
             "title": "Service Content"
           },
           "service_id": {
@@ -1698,6 +1749,7 @@
                 "type": "null"
               }
             ],
+            "description": "복지로 내부 서비스 ID(상세 API 조회 키)",
             "title": "Service Id"
           },
           "source": {
@@ -1714,6 +1766,7 @@
                 "type": "null"
               }
             ],
+            "description": "서비스 한 줄 요약(목록 API 제공)",
             "title": "Summary"
           },
           "support_cycle": {
@@ -1725,6 +1778,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 지원주기(예: 수시/월 1회 등)",
             "title": "Support Cycle"
           },
           "target_characteristic": {
@@ -1736,6 +1790,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 대상 특성 분류(콤마 구분 원문)",
             "title": "Target Characteristic"
           },
           "target_detail": {
@@ -1747,6 +1802,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 지원대상 상세조건 서술",
             "title": "Target Detail"
           },
           "title": {
@@ -1758,6 +1814,7 @@
                 "type": "null"
               }
             ],
+            "description": "서비스명",
             "title": "Title"
           }
         },
@@ -1779,6 +1836,7 @@
                 "type": "null"
               }
             ],
+            "description": "캠퍼스픽 내부 활동 ID",
             "title": "Activity Id"
           },
           "created_at": {
@@ -1790,6 +1848,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 등록일",
             "title": "Created At"
           },
           "detail_text": {
@@ -1801,6 +1860,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 본문 설명 전문(통짜 텍스트로 보존)",
             "title": "Detail Text"
           },
           "detail_url": {
@@ -1812,6 +1872,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "homepage_url": {
@@ -1823,6 +1884,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 지원/홈페이지 링크",
             "title": "Homepage Url"
           },
           "organization": {
@@ -1834,6 +1896,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명(목록 제공)",
             "title": "Organization"
           },
           "period_basis": {
@@ -1856,6 +1919,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 end_date 기반",
             "title": "Period End"
           },
           "period_start": {
@@ -1867,6 +1931,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 start_date 기반",
             "title": "Period Start"
           },
           "period_status": {
@@ -1878,6 +1943,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "raw_period_text": {
@@ -1905,6 +1971,7 @@
                 "type": "null"
               }
             ],
+            "description": "활동 제목",
             "title": "Title"
           },
           "view_count": {
@@ -1916,6 +1983,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 조회수",
             "title": "View Count"
           }
         },
@@ -1937,6 +2005,7 @@
                 "type": "null"
               }
             ],
+            "description": "캠퍼스픽 내부 공모전 ID",
             "title": "Contest Id"
           },
           "created_at": {
@@ -1948,6 +2017,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 공모전 등록일",
             "title": "Created At"
           },
           "detail_text": {
@@ -1959,6 +2029,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 본문 설명 전문(통짜 텍스트로 보존)",
             "title": "Detail Text"
           },
           "detail_url": {
@@ -1970,6 +2041,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "homepage_url": {
@@ -1981,6 +2053,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 주최기관 홈페이지",
             "title": "Homepage Url"
           },
           "organization": {
@@ -1992,6 +2065,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명(목록 제공)",
             "title": "Organization"
           },
           "period_basis": {
@@ -2014,6 +2088,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 end_date 기반",
             "title": "Period End"
           },
           "period_start": {
@@ -2025,6 +2100,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세의 start_date 기반(목록엔 기간 정보 없음)",
             "title": "Period Start"
           },
           "period_status": {
@@ -2036,6 +2112,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "prize_top": {
@@ -2047,6 +2124,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 최고 상금(원, 정보 없으면 0 또는 null)",
             "title": "Prize Top"
           },
           "prize_total": {
@@ -2058,6 +2136,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 총 상금(원)",
             "title": "Prize Total"
           },
           "raw_period_text": {
@@ -2085,6 +2164,7 @@
                 "type": "null"
               }
             ],
+            "description": "공모전 제목",
             "title": "Title"
           },
           "view_count": {
@@ -2096,6 +2176,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 조회수",
             "title": "View Count"
           }
         },
@@ -2364,6 +2445,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크(주최기관마다 다른 외부 사이트)",
             "title": "Detail Url"
           },
           "host": {
@@ -2375,6 +2457,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명",
             "title": "Host"
           },
           "period_basis": {
@@ -2397,6 +2480,7 @@
                 "type": "null"
               }
             ],
+            "description": "recruit_period 파싱 결과 종료일",
             "title": "Period End"
           },
           "period_start": {
@@ -2408,6 +2492,7 @@
                 "type": "null"
               }
             ],
+            "description": "recruit_period 파싱 결과 시작일",
             "title": "Period Start"
           },
           "period_status": {
@@ -2430,6 +2515,7 @@
                 "type": "null"
               }
             ],
+            "description": "recruit_period와 동일",
             "title": "Raw Period Text"
           },
           "recruit_period": {
@@ -2441,6 +2527,7 @@
                 "type": "null"
               }
             ],
+            "description": "목록 카드에 표시된 모집기간 원문(\"시작 ~ 종료\" 한 문자열)",
             "title": "Recruit Period"
           },
           "source": {
@@ -2457,6 +2544,7 @@
                 "type": "null"
               }
             ],
+            "description": "공모전 제목",
             "title": "Title"
           }
         },
@@ -2819,6 +2907,7 @@
                 "type": "null"
               }
             ],
+            "description": "회사명(상세페이지 h2, 없으면 달력의 회사명으로 대체)",
             "title": "Company"
           },
           "deadline": {
@@ -2830,6 +2919,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 마감일(ISO, 상세페이지에서만 확인 가능)",
             "title": "Deadline"
           },
           "detail_url": {
@@ -2841,6 +2931,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "employment_type": {
@@ -2852,6 +2943,7 @@
                 "type": "null"
               }
             ],
+            "description": "고용형태(상세페이지 RecruitmentItem \"고용형태\")",
             "title": "Employment Type"
           },
           "experience": {
@@ -2863,6 +2955,7 @@
                 "type": "null"
               }
             ],
+            "description": "경력 조건(상세페이지 QualificationItem \"경력\")",
             "title": "Experience"
           },
           "job_category": {
@@ -2888,6 +2981,7 @@
                 "type": "null"
               }
             ],
+            "description": "근무 지역(상세페이지 RecruitmentItem \"근무지주소\"에서 지역만 추출)",
             "title": "Location"
           },
           "source": {
@@ -2904,6 +2998,7 @@
                 "type": "null"
               }
             ],
+            "description": "잡코리아 내부 공고 ID(GI_Read/{id})",
             "title": "Source Job Id"
           },
           "start_date": {
@@ -2915,6 +3010,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 시작일(ISO, 상세 없으면 달력 조회일로 대체)",
             "title": "Start Date"
           },
           "title": {
@@ -2926,6 +3022,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 제목(상세페이지에서만 확인 가능)",
             "title": "Title"
           }
         },
@@ -2961,6 +3058,7 @@
                 "type": "null"
               }
             ],
+            "description": "첨부파일 — file_name, url(내려받지는 않는다)",
             "title": "Attachments"
           },
           "deadline": {
@@ -2972,6 +3070,7 @@
                 "type": "null"
               }
             ],
+            "description": "마감일 원문",
             "title": "Deadline"
           },
           "detail_url": {
@@ -2983,6 +3082,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세 페이지 링크(공고 ID + 유형 코드 3종으로 조립)",
             "title": "Detail Url"
           },
           "house_types": {
@@ -3007,6 +3107,7 @@
                 "type": "null"
               }
             ],
+            "description": "주택형별 공급 조건 — 아래 키 구성",
             "title": "House Types"
           },
           "menu_id": {
@@ -3018,6 +3119,7 @@
                 "type": "null"
               }
             ],
+            "description": "목록 메뉴 번호 — 임대 공고와 분양 공고가 다른 번호로 노출된다",
             "title": "Menu Id"
           },
           "notice_board": {
@@ -3029,6 +3131,7 @@
                 "type": "null"
               }
             ],
+            "description": "그 메뉴가 담는 공고 묶음의 화면상 이름(임대주택 공고/분양주택 공고)",
             "title": "Notice Board"
           },
           "notice_type": {
@@ -3040,6 +3143,7 @@
                 "type": "null"
               }
             ],
+            "description": "유형 원문(국민임대·행복주택·매입임대·분양주택 등)",
             "title": "Notice Type"
           },
           "pan_id": {
@@ -3051,6 +3155,7 @@
                 "type": "null"
               }
             ],
+            "description": "LH가 공고에 부여한 ID(목록 제목 링크의 data-id1) — dedup 키",
             "title": "Pan Id"
           },
           "period_basis": {
@@ -3073,6 +3178,7 @@
                 "type": "null"
               }
             ],
+            "description": "마감일 파싱 결과",
             "title": "Period End"
           },
           "period_start": {
@@ -3084,6 +3190,7 @@
                 "type": "null"
               }
             ],
+            "description": "게시일 파싱 결과",
             "title": "Period Start"
           },
           "period_status": {
@@ -3095,6 +3202,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외)",
             "title": "Period Status"
           },
           "posted_date": {
@@ -3106,6 +3214,7 @@
                 "type": "null"
               }
             ],
+            "description": "게시일 원문",
             "title": "Posted Date"
           },
           "raw_period_text": {
@@ -3117,6 +3226,7 @@
                 "type": "null"
               }
             ],
+            "description": "판정 근거가 된 \"게시일 ~ 마감일\" 원문",
             "title": "Raw Period Text"
           },
           "region": {
@@ -3128,6 +3238,7 @@
                 "type": "null"
               }
             ],
+            "description": "지역",
             "title": "Region"
           },
           "source": {
@@ -3144,6 +3255,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고상태 원문(공고중 등)",
             "title": "Status"
           },
           "title": {
@@ -3155,6 +3267,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고명",
             "title": "Title"
           },
           "view_count": {
@@ -3166,6 +3279,7 @@
                 "type": "null"
               }
             ],
+            "description": "조회수 원문(천 단위 구분 기호 포함)",
             "title": "View Count"
           }
         },
@@ -3187,6 +3301,7 @@
                 "type": "null"
               }
             ],
+            "description": "링커리어 내부 활동 ID",
             "title": "Activity Id"
           },
           "benefits": {
@@ -3201,6 +3316,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 혜택 내역 목록",
             "title": "Benefits"
           },
           "categories": {
@@ -3215,6 +3331,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 분야 목록",
             "title": "Categories"
           },
           "detail_url": {
@@ -3226,6 +3343,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "homepage_url": {
@@ -3237,6 +3355,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 주최기관 홈페이지",
             "title": "Homepage Url"
           },
           "manager_email": {
@@ -3248,6 +3367,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자 이메일",
             "title": "Manager Email"
           },
           "manager_name": {
@@ -3259,6 +3379,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자명",
             "title": "Manager Name"
           },
           "manager_phone": {
@@ -3270,6 +3391,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자 전화번호",
             "title": "Manager Phone"
           },
           "organization": {
@@ -3281,6 +3403,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명",
             "title": "Organization"
           },
           "period_basis": {
@@ -3325,6 +3448,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "raw_period_text": {
@@ -3350,6 +3474,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 지역 제한 목록",
             "title": "Regions"
           },
           "source": {
@@ -3366,6 +3491,7 @@
                 "type": "null"
               }
             ],
+            "description": "\"activity\"(대외활동) | \"education\"(교육) | \"club\"(동아리)",
             "title": "Sub Category"
           },
           "targets": {
@@ -3380,6 +3506,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 응모대상 목록",
             "title": "Targets"
           },
           "title": {
@@ -3391,6 +3518,7 @@
                 "type": "null"
               }
             ],
+            "description": "활동/프로그램 제목",
             "title": "Title"
           },
           "view_count": {
@@ -3402,6 +3530,7 @@
                 "type": "null"
               }
             ],
+            "description": "조회수",
             "title": "View Count"
           }
         },
@@ -3423,6 +3552,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 대회 자체 종료일시",
             "title": "Activity End At"
           },
           "activity_id": {
@@ -3434,6 +3564,7 @@
                 "type": "null"
               }
             ],
+            "description": "링커리어 내부 공모전 ID",
             "title": "Activity Id"
           },
           "activity_start_at": {
@@ -3445,6 +3576,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 대회 자체 시작일시(접수기간과 다름)",
             "title": "Activity Start At"
           },
           "benefits": {
@@ -3459,6 +3591,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 시상/혜택 내역 목록",
             "title": "Benefits"
           },
           "categories": {
@@ -3473,6 +3606,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 분야 목록",
             "title": "Categories"
           },
           "detail_url": {
@@ -3484,6 +3618,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "homepage_url": {
@@ -3495,6 +3630,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 주최기관 홈페이지",
             "title": "Homepage Url"
           },
           "manager_email": {
@@ -3506,6 +3642,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자 이메일",
             "title": "Manager Email"
           },
           "manager_name": {
@@ -3517,6 +3654,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자명",
             "title": "Manager Name"
           },
           "manager_phone": {
@@ -3528,6 +3666,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 담당자 전화번호",
             "title": "Manager Phone"
           },
           "organization": {
@@ -3539,6 +3678,7 @@
                 "type": "null"
               }
             ],
+            "description": "주최기관명",
             "title": "Organization"
           },
           "period_basis": {
@@ -3561,6 +3701,7 @@
                 "type": "null"
               }
             ],
+            "description": "recruitCloseAt 기반",
             "title": "Period End"
           },
           "period_start": {
@@ -3572,6 +3713,7 @@
                 "type": "null"
               }
             ],
+            "description": "recruitStartAt 기반",
             "title": "Period Start"
           },
           "period_status": {
@@ -3583,6 +3725,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "raw_period_text": {
@@ -3605,6 +3748,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 모집규모",
             "title": "Recruit Scale"
           },
           "regions": {
@@ -3619,6 +3763,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 지역 제한 목록",
             "title": "Regions"
           },
           "source": {
@@ -3638,6 +3783,7 @@
                 "type": "null"
               }
             ],
+            "description": "(상세) 응모대상 목록",
             "title": "Targets"
           },
           "title": {
@@ -3649,6 +3795,7 @@
                 "type": "null"
               }
             ],
+            "description": "공모전 제목",
             "title": "Title"
           },
           "view_count": {
@@ -3660,6 +3807,7 @@
                 "type": "null"
               }
             ],
+            "description": "조회수",
             "title": "View Count"
           }
         },
@@ -4225,6 +4373,7 @@
                 "type": "null"
               }
             ],
+            "description": "회사명",
             "title": "Company"
           },
           "deadline": {
@@ -4236,6 +4385,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 마감일(ISO)",
             "title": "Deadline"
           },
           "detail_url": {
@@ -4247,6 +4397,7 @@
                 "type": "null"
               }
             ],
+            "description": "상세페이지 링크",
             "title": "Detail Url"
           },
           "employment_type": {
@@ -4258,6 +4409,7 @@
                 "type": "null"
               }
             ],
+            "description": "고용형태(사람인 달력 API는 제공 안 함 — 항상 null)",
             "title": "Employment Type"
           },
           "experience": {
@@ -4269,6 +4421,7 @@
                 "type": "null"
               }
             ],
+            "description": "경력 조건",
             "title": "Experience"
           },
           "job_category": {
@@ -4283,6 +4436,7 @@
                 "type": "null"
               }
             ],
+            "description": "직무 분류(사람인 달력 API에 필드 없음 — 항상 빈 리스트)",
             "title": "Job Category"
           },
           "location": {
@@ -4294,6 +4448,7 @@
                 "type": "null"
               }
             ],
+            "description": "근무 지역",
             "title": "Location"
           },
           "source": {
@@ -4310,6 +4465,7 @@
                 "type": "null"
               }
             ],
+            "description": "사람인 내부 공고 ID(rec_idx)",
             "title": "Source Job Id"
           },
           "start_date": {
@@ -4321,6 +4477,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 시작일(ISO)",
             "title": "Start Date"
           },
           "title": {
@@ -4332,6 +4489,7 @@
                 "type": "null"
               }
             ],
+            "description": "공고 제목",
             "title": "Title"
           }
         },
@@ -5108,6 +5266,7 @@
                 "type": "null"
               }
             ],
+            "description": "추가 자격조건 서술",
             "title": "Additional Qualification"
           },
           "apply_method": {
@@ -5119,6 +5278,7 @@
                 "type": "null"
               }
             ],
+            "description": "신청 방법 서술",
             "title": "Apply Method"
           },
           "apply_url": {
@@ -5130,6 +5290,7 @@
                 "type": "null"
               }
             ],
+            "description": "실제 신청 페이지 링크",
             "title": "Apply Url"
           },
           "category_large": {
@@ -5141,6 +5302,7 @@
                 "type": "null"
               }
             ],
+            "description": "대분류",
             "title": "Category Large"
           },
           "category_medium": {
@@ -5152,6 +5314,7 @@
                 "type": "null"
               }
             ],
+            "description": "중분류",
             "title": "Category Medium"
           },
           "description": {
@@ -5163,6 +5326,7 @@
                 "type": "null"
               }
             ],
+            "description": "정책 설명 전문",
             "title": "Description"
           },
           "first_registered_at": {
@@ -5174,6 +5338,7 @@
                 "type": "null"
               }
             ],
+            "description": "정책 최초 등록 일시",
             "title": "First Registered At"
           },
           "keyword": {
@@ -5185,6 +5350,7 @@
                 "type": "null"
               }
             ],
+            "description": "정책 키워드(사이트 분류 태그)",
             "title": "Keyword"
           },
           "last_modified_at": {
@@ -5196,6 +5362,7 @@
                 "type": "null"
               }
             ],
+            "description": "정책 최종 수정 일시",
             "title": "Last Modified At"
           },
           "operating_org": {
@@ -5207,6 +5374,7 @@
                 "type": "null"
               }
             ],
+            "description": "운영기관명",
             "title": "Operating Org"
           },
           "period_basis": {
@@ -5229,6 +5397,7 @@
                 "type": "null"
               }
             ],
+            "description": "bizPrdEndYmd 기반",
             "title": "Period End"
           },
           "period_start": {
@@ -5240,6 +5409,7 @@
                 "type": "null"
               }
             ],
+            "description": "bizPrdBgngYmd 기반",
             "title": "Period Start"
           },
           "period_status": {
@@ -5251,6 +5421,7 @@
                 "type": "null"
               }
             ],
+            "description": "ongoing/upcoming/always_open/unknown/expired",
             "title": "Period Status"
           },
           "policy_id": {
@@ -5262,6 +5433,7 @@
                 "type": "null"
               }
             ],
+            "description": "온통청년 내부 정책 번호",
             "title": "Policy Id"
           },
           "raw_period_text": {
@@ -5273,6 +5445,7 @@
                 "type": "null"
               }
             ],
+            "description": "bizPrdEtcCn 등",
             "title": "Raw Period Text"
           },
           "ref_url": {
@@ -5284,6 +5457,7 @@
                 "type": "null"
               }
             ],
+            "description": "참고(공고 원문 등) 링크",
             "title": "Ref Url"
           },
           "screening_method": {
@@ -5295,6 +5469,7 @@
                 "type": "null"
               }
             ],
+            "description": "심사(선정) 방법 서술",
             "title": "Screening Method"
           },
           "source": {
@@ -5311,6 +5486,7 @@
                 "type": "null"
               }
             ],
+            "description": "제출서류 안내",
             "title": "Submit Documents"
           },
           "supervising_org": {
@@ -5322,6 +5498,7 @@
                 "type": "null"
               }
             ],
+            "description": "소관기관명",
             "title": "Supervising Org"
           },
           "support_content": {
@@ -5333,6 +5510,7 @@
                 "type": "null"
               }
             ],
+            "description": "지원 내용 상세 서술",
             "title": "Support Content"
           },
           "support_scale_count": {
@@ -5344,6 +5522,7 @@
                 "type": "null"
               }
             ],
+            "description": "지원 규모(인원/건수 등)",
             "title": "Support Scale Count"
           },
           "target_max_age": {
@@ -5355,6 +5534,7 @@
                 "type": "null"
               }
             ],
+            "description": "지원대상 최대연령",
             "title": "Target Max Age"
           },
           "target_min_age": {
@@ -5366,6 +5546,7 @@
                 "type": "null"
               }
             ],
+            "description": "지원대상 최소연령",
             "title": "Target Min Age"
           },
           "title": {
@@ -5377,6 +5558,7 @@
                 "type": "null"
               }
             ],
+            "description": "정책명",
             "title": "Title"
           },
           "view_count": {
@@ -5388,6 +5570,7 @@
                 "type": "null"
               }
             ],
+            "description": "조회수",
             "title": "View Count"
           }
         },
