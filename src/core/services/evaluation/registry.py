@@ -82,7 +82,6 @@ COLLECTION_METRICS: Final[Mapping[str, CollectionMetric]] = {
 
 INDEXING_METRICS: Final[Mapping[str, IndexingMetric]] = {
     "indexing.index_loss_rate": indexing.index_loss_rate,
-    "indexing.index_lag_p90": indexing.index_lag_p90,
 }
 
 REFINEMENT_METRICS: Final[Mapping[str, RefinementMetric]] = {

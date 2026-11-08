@@ -249,6 +249,7 @@
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── evaluate_pipelines.py       # 이미 모은 증거(JSON)로 파이프라인 하나를 재고 판정해 evaluation/runs/에 회차 결과를 쓴다
+│   ├── gather_evaluation_evidence.py # 수집·색인 평가의 증거를 저장소에서 읽기만 해 JSON으로 쓴다(evaluate_pipelines.py의 입력)
 │   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다
 │   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
@@ -280,10 +281,12 @@
 │   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
 ├── pipelines/                      # 사람이 손으로 고치는 **선언** — 코드가 아니다
 │   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
+│   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   ├── evaluation_questions.toml   # 변형 비교에 쓰는 고정 질문 집합
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다)
 │   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
+│   ├── observations/               #   gather_evaluation_evidence.py가 쓰는 증거 파일(<파이프라인>.json)
 │   └── runs/                       #   회차 결과(<날짜>-<파이프라인>.json)
 ├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
 │   ├── README.md

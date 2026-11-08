@@ -122,6 +122,28 @@ def test_index_loss_without_collected_documents_is_not_a_perfect_score():
     assert result.sample_size == 0
 
 
+def test_index_lag_is_implemented_but_not_declared_yet():
+    """색인 지연은 **계산할 수 있지만 선언하지 않는다.**
+
+    색인 표에 행별 시각 열이 없어서 문서별 지연을 만들 입력이 없다. 선언해 두면 영구히 표본
+    0이 되고 덮개가 판정의 일부라서 관문이 영구히 빨갛다 — 늘 빨간 관문은 꺼진다. 구현을 남겨
+    두는 이유는 색인에 시각이 생기는 날 선언 한 줄로 켜지게 하는 것이고, 그래서 이 시험이
+    그 구현을 살려 둔다.
+    """
+    from src.core.services.evaluation.registry import INDEXING_METRICS
+
+    assert "indexing.index_lag_p90" not in INDEXING_METRICS
+
+    result = indexing.index_lag_p90(
+        SPEC, indexing.IndexObservation(collected=10, indexed=10, lag_minutes=[1.0] * 9 + [90.0])
+    )
+
+    assert result.sample_size == 10
+    assert result.detail["최대"] == 90.0
+    # 입력이 없으면 표본 0으로 끝난다 — 0분을 내놓으면 "지연 없음"으로 보고된다.
+    assert indexing.index_lag_p90(SPEC, indexing.IndexObservation(10, 10)).sample_size == 0
+
+
 # ---------------------------------------------------------------------------
 # 정제
 # ---------------------------------------------------------------------------
