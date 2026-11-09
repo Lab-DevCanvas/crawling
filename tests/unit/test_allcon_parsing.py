@@ -51,6 +51,10 @@ def test_parse_detail_extracts_fields():
 
 
 def test_body_omits_surrounding_page_and_executable_text():
-    html = "<aside>기관 주소</aside><div id='contest_body'><p>본선: 서울</p><script>ignore</script></div>"
+    table = "<table><tr><th class='title_host'>주최</th><td>기관</td></tr></table>"
+    html = (
+        table
+        + "<aside>기관 주소</aside><div id='contest_body'><p>본선: 서울</p><script>ignore</script></div>"
+    )
     assert AllconCollector._parse_detail(html)["detail_text"] == "본선: 서울"
-    assert AllconCollector._parse_detail("<aside>기관 주소</aside>")["detail_text"] is None
+    assert AllconCollector._parse_detail(table + "<aside>기관 주소</aside>")["detail_text"] is None
