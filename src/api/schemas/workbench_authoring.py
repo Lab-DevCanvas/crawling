@@ -37,6 +37,15 @@ class QuestionRetireRequest(QuestionActorRequest):
     )
 
 
+class IntentAmendRequest(BaseModel):
+    """의도만 고친다 — 올라간 질문에도 쓸 수 있다(문구는 그대로다)."""
+
+    by: str = Field(min_length=1, max_length=NAME_LIMIT, description="고치는 사람(자기 신고)")
+    intent: str = Field(
+        min_length=1, max_length=TEXT_LIMIT, description="이 질문으로 드러내려는 것"
+    )
+
+
 class QuestionRewriteRequest(QuestionActorRequest):
     text: str = Field(min_length=1, max_length=TEXT_LIMIT)
     intent: str = Field(min_length=1, max_length=TEXT_LIMIT)

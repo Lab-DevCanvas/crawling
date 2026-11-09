@@ -1,9 +1,9 @@
 """
 파일 → 데이터베이스 이전의 계약.
 
-이 이전이 없으면 팀원이 작업대에서 **빈 화면**을 보고, 파일에 있던 질문은 지워질 때 함께
-사라진다. 그래서 고정하는 것은 멱등성과, **판정이 적힌 파일을 만나면 멈추는가**다 — 누가 어떤
-사유로 매겼는지가 파일에 없어, 옮기면 사유 없는 판정이 정답집에 들어간다.
+이 스크립트는 **한 번 돌면 끝나는** 작업이고, 그래서 틀려도 아무도 다시 보지 않는다. 실제로
+한동안 "옮김 0개"를 성공으로 보고하고 있었다 — 읽을 파일이 이미 지워진 뒤였다. 그 상태가
+다시 생기지 않게 고정한다.
 """
 
 from __future__ import annotations
@@ -37,92 +37,50 @@ def module(monkeypatch):
     return loaded
 
 
-def _source(tmp_path: Path, body: str) -> Path:
-    path = tmp_path / "questions.toml"
-    path.write_text(body, encoding="utf-8")
-    return path
+def test_it_actually_carries_the_questions(module):
+    """옮길 것을 **스크립트가 들고 있다** — 읽을 파일은 지워졌고 이미지에는 git 이력이 없다."""
+    assert len(module.MOVED) == 5
+    for question_id, text, intent, _empty in module.MOVED:
+        assert question_id and text.strip() and intent.strip()
 
 
-ONE = """
-[[questions]]
-id = "q-one"
-text = "청년 주택 지원이 있어?"
-gating = false
-expects_empty = true
-"""
+def test_the_empty_result_question_is_marked(module):
+    """맞는 답이 없는 것이 정답인 질문 — 그 표시가 빠지면 빈 결과 지표가 거꾸로 읽힌다."""
+    marked = {question_id for question_id, _t, _i, empty in module.MOVED if empty}
 
-LABELLED = """
-[[questions]]
-id = "q-two"
-text = "질문"
-  [[questions.items]]
-  id = "a:1"
-  label = "O"
-"""
+    assert marked == {"no-match"}
 
 
-def test_questions_move_as_drafts(module, tmp_path, monkeypatch):
-    """파일에는 쓴 사람도 의도도 없다 — 품질로 올리면 "다른 사람이 보고 올렸다"를 꾸며 낸다."""
+def test_questions_move_as_drafts(module, monkeypatch):
+    """파일에는 쓴 사람이 없다 — 품질로 올리면 "다른 사람이 보고 올렸다"를 꾸며 낸다."""
     db = mongomock.MongoClient()["migrate_test"]
-    monkeypatch.setattr(module, "SOURCES", (_source(tmp_path, ONE),))
     monkeypatch.setattr(module, "get_batch_db", lambda: db)
 
     assert module.main([]) == 0
 
-    [question] = QuestionRepository(db).list_by_status()
-    assert (question.question_id, question.status) == ("q-one", "draft")
-    assert (question.gating, question.expects_empty) == (False, True)
-    assert question.author == module.FILE_AUTHOR
-    assert question.intent
+    moved = QuestionRepository(db).list_by_status()
+    assert len(moved) == len(module.MOVED)
+    assert {q.status for q in moved} == {"draft"}
+    assert {q.author for q in moved} == {module.FILE_AUTHOR}
 
 
-def test_running_twice_changes_nothing(module, tmp_path, monkeypatch, capsys):
+def test_running_twice_changes_nothing(module, monkeypatch, capsys):
     """중간에 끊겨도 다시 돌릴 수 있어야 한다."""
     db = mongomock.MongoClient()["migrate_test"]
-    monkeypatch.setattr(module, "SOURCES", (_source(tmp_path, ONE),))
     monkeypatch.setattr(module, "get_batch_db", lambda: db)
     module.main([])
 
     assert module.main([]) == 0
 
-    assert len(QuestionRepository(db).list_by_status()) == 1
-    assert "건너뜀 1개" in capsys.readouterr().out
+    assert len(QuestionRepository(db).list_by_status()) == len(module.MOVED)
+    assert f"건너뜀 {len(module.MOVED)}개" in capsys.readouterr().out
 
 
-def test_a_file_with_labels_stops_the_migration(module, tmp_path, monkeypatch, capsys):
-    """사유 없는 판정은 **틀렸는지 확인할 방법이 없는 정답**이 된다."""
-    db = mongomock.MongoClient()["migrate_test"]
-    monkeypatch.setattr(module, "SOURCES", (_source(tmp_path, LABELLED),))
-    monkeypatch.setattr(module, "get_batch_db", lambda: db)
-
-    assert module.main([]) == 1
-
-    assert QuestionRepository(db).list_by_status() == []
-    assert "판정이 적힌 질문" in capsys.readouterr().err
-
-
-def test_the_same_question_in_two_files_moves_once(module, tmp_path, monkeypatch):
-    """두 파일이 같은 질문을 담고 있었다 — 옮긴 뒤에는 하나가 된다."""
-    db = mongomock.MongoClient()["migrate_test"]
-    first = tmp_path / "a.toml"
-    second = tmp_path / "b.toml"
-    first.write_text(ONE, encoding="utf-8")
-    second.write_text(ONE, encoding="utf-8")
-    monkeypatch.setattr(module, "SOURCES", (first, second))
-    monkeypatch.setattr(module, "get_batch_db", lambda: db)
-
-    module.main([])
-
-    assert len(QuestionRepository(db).list_by_status()) == 1
-
-
-def test_the_dry_run_touches_no_database(module, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(module, "SOURCES", (_source(tmp_path, ONE),))
-
+def test_the_dry_run_touches_no_database(module, monkeypatch, capsys):
     def _boom():
         raise AssertionError("dry-run이 저장소에 붙었다")
 
     monkeypatch.setattr(module, "get_batch_db", _boom)
 
     assert module.main(["--dry-run"]) == 0
-    assert "질문 1개를 옮길 것이다" in capsys.readouterr().out
+    assert "질문 5개를 옮길 것이다" in capsys.readouterr().out

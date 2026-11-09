@@ -72,6 +72,21 @@ def rewrite(question: Question, *, by: str, text: str, intent: str) -> Question:
     return _with(question, status="draft", by=by, text=text.strip(), intent=intent.strip())
 
 
+def amend_intent(question: Question, *, by: str, intent: str) -> Question:
+    """의도만 고친다. 문구는 건드리지 않으므로 **올라간 질문에도 쓸 수 있다.**
+
+    문구를 막는 이유(판정의 뜻이 함께 바뀐다)는 의도에 해당하지 않는다 — 의도는 "이 질문으로
+    무엇을 드러내려 하는가"를 적는 자리이고, 그것이 비거나 자리표시자로 남으면 판정이 갈릴 때
+    **질문이 모호한 것인지 판단이 다른 것인지 가릴 수 없다.** 고칠 길을 막으면 그 구별이
+    영원히 불가능해지므로, 폐기하고 새로 쓰는 것(= 매긴 판정을 전부 잃는 것) 말고 길을 둔다.
+    """
+    if question.status == "retired":
+        raise QuestionRuleError("폐기된 질문의 의도는 고치지 않는다")
+    if not intent.strip():
+        raise QuestionRuleError("의도는 비울 수 없다")
+    return dataclasses.replace(question, intent=intent.strip(), updated_by=by)
+
+
 def promotable_by(question: Question, *, viewer: str) -> bool:
     """그 사람이 이 질문을 올릴 수 있는가. 화면이 승급 대기 목록을 고르는 데 쓴다.
 

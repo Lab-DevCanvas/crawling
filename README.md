@@ -113,6 +113,8 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [Collector 연동](docs/collector-integration.md) | `BaseCollector` 재사용, 신규 collector 추가 절차 |
 | [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙, RFC 9457 에러 응답 포맷 |
 | [예외 카탈로그](docs/exceptions.md) | 예외 클래스 전체 목록(상태코드·에러코드), `src/shared/errors/` 배치 규칙 |
+| [평가 설계](docs/evaluation-design.md) | 파이프라인 넷을 숫자로 재는 법 — 지표 선언, 정답집, 관문 |
+| [평가 작업대](docs/evaluation-platform.md) | 팀이 원격에서 데이터를 보고 질문을 쓰고 정답을 매기는 자리(`/workbench`) |
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
@@ -137,6 +139,8 @@ infisical run --env=dev -- python scripts/run_collectors.py
 src/collectors/          # 데이터 수집(사이트별 크롤러/OpenAPI 클라이언트) — BaseCollector 상속,
                           # registry.py의 SOURCE_REGISTRY가 소스 등록 단일 지점
 src/api/                 # FastAPI 서버 (routers → services → ports(추상) → MongoDB)
+                          # 앱이 **둘**이다: 운영 API(main.py)와 평가 작업대(workbench.py).
+                          # 작업대는 별도 컨테이너로 돌고 공개 스펙에 나타나지 않는다
 src/core/types/persistence/  # MongoDB 문서 구조를 그대로 반영하는 dataclass(유일 진실)
 src/core/services/       # 수집 오케스트레이션(crawl_runner)·공통 스키마 정규화(normalize) +
                           # 2단계 데이터 정제 파이프라인(AI 구조화 추출·카테고리화·자격구조화·

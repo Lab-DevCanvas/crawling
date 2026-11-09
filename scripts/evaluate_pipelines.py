@@ -117,6 +117,25 @@ def _refinement_evidence(raw: Mapping[str, Any]) -> list[refinement.FieldJudgeme
     return judgements
 
 
+#: 이번 회차가 **실제로 쓴** 정답집의 상태. 정답집을 읽는 파이프라인에서만 채워진다.
+_GOLDEN_STAMP: dict[str, object] | None = None
+
+
+def _golden_stamp(questions) -> dict[str, object]:
+    """회차 문서에 적을 정답집의 상태.
+
+    **무엇을 적는가**: 읽은 시각, 질문 수, 관문용 수, 판정이 붙은 항목 수. 이것만으로도 두 회차가
+    같은 정답집을 봤는지 알 수 있다. 질문 하나하나를 적지 않는 이유는 회차 문서가 커밋되는
+    산출물이기 때문이다 — 정답집 전체는 덤프가 소유한다.
+    """
+    return {
+        "read_at": datetime.now(UTC).isoformat(),
+        "questions": len(questions),
+        "gating_questions": sum(1 for q in questions if q.gating),
+        "judged_items": sum(len(q.relevant) + len(q.irrelevant) for q in questions),
+    }
+
+
 def _rag_golden_set():
     """RAG 정답집 — **데이터베이스**에서 읽는다.
 
@@ -134,7 +153,12 @@ def _rag_golden_set():
 
 
 def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
-    labels = {question.id: question for question in _rag_golden_set()}
+    questions = _rag_golden_set()
+    # 회차 문서에 적을 상태를 **이때** 만든다. 나중에 다시 읽으면 그 사이에 사람이 매긴 판정이
+    # 섞여, 적어 둔 상태가 실제로 쓴 정답집과 달라진다.
+    global _GOLDEN_STAMP
+    _GOLDEN_STAMP = _golden_stamp(questions)
+    labels = {question.id: question for question in questions}
     outcomes = []
     for entry in raw["questions"]:
         gold = labels.get(entry["question_id"])
@@ -337,6 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         commit=_commit(),
         budget_enabled=args.budget,
         scorer_version=scorer_version,
+        golden_set=_GOLDEN_STAMP,
     )
     args.output.mkdir(parents=True, exist_ok=True)
     destination = args.output / f"{measured_at[:10]}-{pipeline}.json"

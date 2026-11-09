@@ -40,7 +40,7 @@ from src.core.types.evaluation import MetricValue
 
 #: 문서 모양의 판. 열을 더하거나 뜻을 바꾸면 올린다 — 판이 다른 문서끼리 기준선을 옮기는 일을
 #: 막기 위해, 승격 스크립트가 이 값을 확인한다.
-DOCUMENT_VERSION = 2
+DOCUMENT_VERSION = 3
 
 
 def run_document(
@@ -52,12 +52,19 @@ def run_document(
     commit: str,
     budget_enabled: bool,
     scorer_version: int | None = None,
+    golden_set: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """한 회차를 커밋될 문서로 바꾼다.
 
     `measured_at`과 `commit`을 호출부가 넘기는 이유: 시각과 이력은 환경에서 읽어야 하고, 그것을
     여기서 읽으면 이 함수가 같은 입력에 같은 출력을 내지 않게 된다 — 그러면 시험이 시각을
     고정하려고 시계를 흉내내야 한다.
+
+    `golden_set`은 **어느 정답집으로 쟀는가**를 적는다. 정답집은 이제 저장소 파일이 아니라
+    데이터베이스에 살고 사람이 매일 바꾼다 — 그 상태를 적지 않으면 월요일의 정답집으로 만든
+    기준선과 금요일의 정답집으로 만든 회차가 비교되고, **그 차이가 코드 탓으로 읽힌다.**
+    증거 파일에는 신선도 관문이 있는데 정답집에는 없었다. 숫자는 정상으로 보이면서 비교 자체가
+    무의미해지는 자리라, 적어 두는 것이 가장 싼 방어다.
     """
     document: dict[str, Any] = {
         "document_version": DOCUMENT_VERSION,
@@ -82,6 +89,10 @@ def run_document(
     # 같은 모양이 된다.
     if scorer_version is not None:
         document["scorer_version"] = scorer_version
+    # 정답집을 쓰지 않는 파이프라인(수집·색인)에는 열을 만들지 않는다 — 빈 칸은 "안 썼다"와
+    # "비어 있었다"를 같은 모양으로 만든다.
+    if golden_set is not None:
+        document["golden_set"] = dict(golden_set)
     return document
 
 

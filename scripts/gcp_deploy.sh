@@ -171,11 +171,22 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   if ! curl -fsS http://127.0.0.1:$WORKBENCH_PORT/workbench/health >/dev/null; then
     echo '작업대 컨테이너가 기동하지 않았다' >&2
     sudo docker logs --tail 40 $WORKBENCH_CONTAINER_NAME >&2 || true
-    exit 1
+    # 깨진 컨테이너를 남기지 않는다. 남기면 다음 배포의 사전 점검이 실행 중이 아닌
+    # 컨테이너로 걸려, 고장이 수리를 막는다. 운영 API는 위에서 이미 health를
+    # 통과했으므로 여기서 지우는 것은 작업대 하나뿐이다.
+    sudo docker rm -f $WORKBENCH_CONTAINER_NAME >/dev/null 2>&1 || true
+    WORKBENCH_FAILED=1
   fi
-  printf '%s\\n' '$REVISION' > deployed-revision
-  # 배포가 성공한 **뒤에만** 묵은 세대를 치운다. 먼저 치우면 되돌릴 이미지를 지우고 나서
-  # 실패할 수 있다.
+  # 작업대가 안 떴으면 리비전을 적지 않는다 — 사람이 이 파일로 지금 무엇이 도는지
+  # 판단하므로, 틀린 답을 주느니 낡은 답을 그대로 두는 편이 낫다.
+  #
+  # 이 원격 명령 전체가 큰따옴표 한 덩어리다. 그래서 여기 안에서는 큰따옴표를 쓰지 않는다 —
+  # 쓰면 문자열이 그 자리에서 끊기고 뒤의 줄들이 명령에서 통째로 빠진다(셸은 그것을 오류로
+  # 보지 않는다).
+  if [ \${WORKBENCH_FAILED:-0} -eq 0 ]; then printf '%s\\n' '$REVISION' > deployed-revision; fi
+  # 묵은 세대를 치운다. **작업대가 안 떴어도 돈다** — 치우지 않으면 고장난 동안 머지마다
+  # 이미지 하나와 릴리스 디렉터리 하나가 쌓이고, 10GB가 차면 배포가 전송 단계에서 죽는다(전례).
+  # 운영 API의 health는 이 줄에 닿기 전에 이미 통과했으므로, 되돌릴 이미지는 아래 규칙이 남긴다.
   #
   # 이것이 없으면 커밋마다 이미지 하나가 쌓인다 — 실제로 이 기계의 9.7G가 가득 차서 **배포가
   # 전송 단계에서 죽었고** 그 상태로 며칠이 지났다. 그동안 서버는 멀쩡해 보였고(옛 이미지가
@@ -193,7 +204,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   ls -1dt releases/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf || true
   # **수집 예약을 심지 않는다.** 그 일은 오케스트레이터가 넘겨받았다(dags/collect_sources.py).
   # 이미 심겨 있던 줄은 여기서 치운다 — 두 자리가 같은 수집을 깨우면 요청이 두 배로 간다.
-  # 되돌리는 절차는 docs/airflow-operations.md의 "되돌리기"가 소유한다.
+  # 되돌리는 절차는 docs/airflow-operations.md의 되돌리기 절이 소유한다.
   ( crontab -l 2>/dev/null | grep -v -e run_collectors.py -e collect_all.sh || true ) | crontab -
   # cron으로 되돌렸을 때 쌓이는 수집 로그도 같은 보관 기간을 따른다.
   printf '#!/bin/sh\\nfind /home -maxdepth 2 -name cron-run_collectors.log -mtime +30 -delete\\n' | sudo tee /etc/cron.daily/taco-log-retention >/dev/null

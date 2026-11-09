@@ -28,3 +28,31 @@ def test_no_remote_command_uses_a_literal_backslash_n_as_a_line_break():
     ]
 
     assert not offenders, f"리터럴 \n이 명령에 섞였다: {offenders}"
+
+
+def test_no_remote_command_contains_a_double_quote():
+    r"""원격 명령은 **큰따옴표 한 덩어리**다 — 그 안에 큰따옴표를 넣으면 문자열이 끊긴다.
+
+    셸은 그것을 오류로 보지 않는다. 따옴표 수가 짝수면 끊긴 조각들이 다시 이어 붙고, 조각 사이에
+    공백이 있으면 **뒤의 줄들이 명령에서 통째로 사라진 채로** 성공한 것처럼 끝난다. 실제로 그렇게
+    깨졌다: 주석 한 줄에 쓴 따옴표 때문에 컨테이너 정리와 리비전 기록이 서버에 도달하지 않았다.
+
+    같은 파일의 `\n` 검사와 짝이다 — 둘 다 "셸이 잡아 주지 않는 글자 모양"을 막는다.
+    """
+    script = (CRAWLING_ROOT / "scripts" / "gcp_deploy.sh").read_text(encoding="utf-8")
+
+    offenders = []
+    inside = False
+    for line in script.splitlines():
+        if not inside and '--command="' in line:
+            inside = line.count('"') % 2 == 1
+            continue
+        if inside:
+            # 명령을 닫는 줄은 큰따옴표로 시작한다(` " ` 또는 ` " || true`).
+            if line.strip().startswith('"'):
+                inside = False
+                continue
+            if '"' in line:
+                offenders.append(line.strip())
+
+    assert not offenders, f"원격 명령 안에 큰따옴표가 있다: {offenders}"

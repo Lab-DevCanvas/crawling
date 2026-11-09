@@ -104,7 +104,7 @@ _TEMPLATE = """<!doctype html>
 
   <section id="questions" class="panel">
     <h2>질문 쓰기</h2>
-    <p class="mut">질문은 사람이 쓴다. 기계가 파생하면 우리가 수집하지 않는 영역이 질문이 되지
+    <p class="mut">질문은 사람이 쓴다. 기계가 만들면 우리가 수집하지 않는 영역이 질문이 되지
       못해, 그 결함이 평가에서 구조적으로 보이지 않는다.</p>
     <div class="card">
       <textarea id="q-text" maxlength="500" placeholder="질문 문구 (사용자가 검색창에 칠 말)"></textarea>
@@ -129,7 +129,7 @@ _TEMPLATE = """<!doctype html>
       <button id="j-propose">기계 후보 담기</button>
       <span class="mut" id="j-msg"></span>
     </div>
-    <p class="mut">값을 고르고 **사유**를 적어 저장한다. 다른 사람이 다르게 매기면 덮어쓰지 않고
+    <p class="mut">값을 고르고 <b>사유</b>를 적어 저장한다. 다른 사람이 다르게 매기면 덮어쓰지 않고
       충돌로 남는다 — 갈리는 항목은 질문이 모호하다는 신호다.</p>
     <div class="cards" id="j-cards"></div>
   </section>
@@ -140,7 +140,7 @@ _TEMPLATE = """<!doctype html>
       <select id="category"><option value="">유형 전체</option></select>
       <select id="period"><option value="">기간 전체</option>
         <option value="ongoing">진행중</option><option value="upcoming">예정</option>
-        <option value="unknown">미상</option><option value="always">상시</option></select>
+        <option value="unknown">미상</option><option value="always_open">상시</option></select>
       <input id="keyword" placeholder="제목·기관·요약 낱말" size="18">
       <select id="size"><option>50</option><option>100</option><option>20</option></select>
       <button id="go">찾기</button>
@@ -193,6 +193,15 @@ const PREFIX = __PREFIX__;
 const $ = (id) => document.getElementById(id);
 const el = (tag, text) => { const n = document.createElement(tag);
   if (text !== undefined && text !== null) n.textContent = String(text); return n; };
+// 표 안의 안내는 **셀**이어야 한다. `<tr>`에 직접 글을 넣으면 첫 칸에 끼어 열 정렬 밖으로
+// 나가고, 특히 실패 메시지가 눈에 띄지 않는다.
+function row(text, span = 9) {
+  const tr = document.createElement("tr");
+  const cell = el("td", text);
+  cell.colSpan = span;
+  tr.appendChild(cell);
+  return tr;
+}
 
 async function call(path, options) {
   const response = await fetch(path, {
@@ -211,12 +220,16 @@ const get = (path) => call(path);
 const post = (path, payload) =>
   call(path, { method: "POST", body: JSON.stringify(payload || {}) });
 
+// 상태의 영문 값은 저장소의 것이다. 화면에는 사람이 읽는 말로 적는다.
+const STATUS = { draft: "초안", approved: "품질", retired: "폐기" };
+const STATE = { settled: "확정", conflicted: "충돌", unmarked: "미표시" };
+
 const who = () => $("who").value.trim();
 function remember() {
   try { localStorage.setItem("workbench-who", who()); } catch (e) { /* 기억 못 해도 돈다 */ }
 }
 
-let page = 1, picked = null, questions = [];
+let page = 1, picked = null, questions = [], cursor = '', nextCursor = '';
 
 function tab(name) {
   document.querySelectorAll(".tabs button").forEach(
@@ -226,6 +239,9 @@ function tab(name) {
   if (name === "home") home();
   if (name === "questions") loadQuestions();
   if (name === "sources") sources();
+  // 판정 탭에서도 다시 읽는다. 그러지 않으면 상세 화면에서 담은 후보도, 팀원이 방금 올린
+  // 질문도 이 화면에 영원히 나타나지 않는다 — "판정 탭에서 매긴다"는 안내가 거짓이 된다.
+  if (name === "judge") loadQuestions().then(judgeView);
 }
 document.querySelectorAll(".tabs button").forEach(
   (b) => b.addEventListener("click", () => tab(b.dataset.tab)));
@@ -285,14 +301,20 @@ function questionCard(row) {
 // --- 질문 ---
 
 async function loadQuestions() {
+  let failure = "";
   try {
     const data = await get(PREFIX + "/api/questions?viewer=" + encodeURIComponent(who()));
     questions = data.questions;
-  } catch (e) { questions = []; }
+  } catch (e) {
+    // 실패를 "아직 질문이 없다"로 바꿔 말하면, 서버가 죽은 화면이 **할 일이 없는 화면**처럼
+    // 보인다. 사람은 그 차이를 눈으로 구별할 수 없다.
+    questions = [];
+    failure = "질문 목록을 읽지 못했다: " + e.message;
+  }
   const body = document.createDocumentFragment();
   for (const row of questions) {
     const tr = document.createElement("tr");
-    for (const v of [row.text, row.status, row.author,
+    for (const v of [row.text, STATUS[row.status] || row.status, row.author,
                      (row.gating ? "관문" : "지표판") + (row.expects_empty ? " · 빈 결과" : ""),
                      row.candidates, row.settled, row.conflicted, row.unmarked]) {
       tr.appendChild(el("td", v));
@@ -308,10 +330,38 @@ async function loadQuestions() {
       });
       cell.appendChild(promote);
     }
+    if (row.status !== "retired") {
+      // 의도는 **올라간 뒤에도** 고칠 수 있다(문구는 못 고친다). 고칠 길이 없으면 자리표시자를
+      // 단 채 올라간 질문이 영영 모호한 채로 남는다.
+      const intent = el("button", "의도");
+      intent.title = "이 질문으로 무엇을 드러내려 하는가";
+      intent.addEventListener("click", async () => {
+        const next = prompt("의도를 적는다", row.intent || "");
+        if (next === null) return;
+        try {
+          await post(PREFIX + "/api/questions/" + row.question_id + "/intent",
+            { by: who(), intent: next });
+          await loadQuestions();
+        } catch (e) { alert(e.message); }
+      });
+      cell.appendChild(intent);
+      const drop = el("button", "폐기");
+      drop.title = "지표에서 뺀다 — 매긴 판정은 지우지 않는다";
+      drop.addEventListener("click", async () => {
+        const reason = prompt("왜 버리는가 (필수)", "");
+        if (reason === null) return;
+        try {
+          await post(PREFIX + "/api/questions/" + row.question_id + "/retire",
+            { by: who(), reason: reason });
+          await loadQuestions();
+        } catch (e) { alert(e.message); }
+      });
+      cell.appendChild(drop);
+    }
     tr.appendChild(cell);
     body.appendChild(tr);
   }
-  if (!questions.length) body.appendChild(el("tr", "아직 질문이 없다"));
+  if (!questions.length) body.appendChild(row(failure || "아직 질문이 없다"));
   $("q-rows").replaceChildren(body);
   fillQuestionPickers();
 }
@@ -354,7 +404,7 @@ $("q-save").addEventListener("click", async () => {
 $("j-question").addEventListener("change", judgeView);
 $("j-propose").addEventListener("click", async () => {
   const id = $("j-question").value;
-  if (!id) return;
+  if (!id) { $("j-msg").textContent = "먼저 질문을 고른다."; return; }
   $("j-msg").textContent = "원본 원장을 훑는 중...";
   try {
     const result = await post(PREFIX + "/api/questions/" + id + "/propose");
@@ -385,7 +435,7 @@ function judgeCard(questionId, candidate, data) {
   card.className = "card";
   card.appendChild(el("div", candidate.title));
   card.appendChild(el("div", candidate.source + " · " + candidate.item_id + " · " +
-    ({ settled: "확정", conflicted: "충돌", unmarked: "미표시" })[candidate.state])).className = "mut";
+    (STATE[candidate.state] || candidate.state))).className = "mut";
   for (const judgement of candidate.judgements) {
     card.appendChild(el("div", judgement.judged_by + " → " + judgement.value + " : " +
       judgement.rationale)).className = "mut";
@@ -417,7 +467,11 @@ function judgeCard(questionId, candidate, data) {
       await post(PREFIX + "/api/questions/" + questionId + "/judgements", {
         item_id: candidate.item_id, value: chosen, rationale: why.value, judged_by: who(),
       });
-      await judgeView();
+      // **이 카드만** 바꾼다. 전부 다시 그리면 다른 카드에 미리 적어 둔 사유가 날아간다 —
+      // 서른 장을 훑으며 적는 일이 이 화면의 보통 쓰임이다.
+      const fresh = await get(PREFIX + "/api/questions/" + questionId);
+      const updated = fresh.candidates.find((c) => c.item_id === candidate.item_id);
+      if (updated) card.replaceWith(judgeCard(questionId, updated, fresh));
     } catch (e) { msg.textContent = e.message; }
   });
   bar.appendChild(save);
@@ -428,10 +482,29 @@ function judgeCard(questionId, candidate, data) {
 
 // --- 데이터 보기 ---
 
+// 낱말이 있으면 **다른 경로**를 쓴다. 목록 경로(`/activities`)는 낱말을 받지 않고 조용히
+// 버려서, 치고 눌러도 거르지 않은 목록이 그대로 돌아온다 — 화면이 거짓말을 하는 자리였다.
+// 찾기 경로(`/activities/search`)는 낱말과 유형은 받지만 소스·기간은 받지 않으므로, 낱말을
+// 치는 동안에는 그 둘을 끈다(끄는 사실을 화면에도 적는다).
+function searching() {
+  return $("keyword").value.trim() !== "";
+}
+
 function query() {
-  const p = new URLSearchParams({ page: String(page), page_size: $("size").value });
-  for (const [id, key] of [["source","source"],["category","category"],
-                           ["period","period_status"],["keyword","keyword"]]) {
+  const size = $("size").value;
+  if (searching()) {
+    const p = new URLSearchParams({ query: $("keyword").value.trim(), limit: size });
+    const category = $("category").value.trim();
+    if (category) p.set("category", category);
+    // 품질이 낮아 내려간 공고도 본다 — 정제가 무엇을 놓쳤는지 보는 것이 이 화면의 목적이다.
+    p.set("include_unpublished", "true");
+    if (cursor) p.set("cursor", cursor);
+    return p;
+  }
+  const p = new URLSearchParams({ page: String(page), page_size: size });
+  p.set("include_unpublished", "true");
+  for (const [id, key] of [["source", "source"], ["category", "category"],
+                           ["period", "period_status"]]) {
     const v = $(id).value.trim();
     if (v) p.set(key, v);
   }
@@ -439,12 +512,19 @@ function query() {
 }
 
 async function load() {
-  $("rows").replaceChildren(el("tr", "불러오는 중..."));
+  $("rows").replaceChildren(row("불러오는 중..."));
+  const byWord = searching();
   let data;
-  try { data = await get("/activities?" + query()); }
-  catch (e) { $("rows").replaceChildren(el("tr", "실패: " + e.message)); return; }
-  $("count").textContent = "전체 " + data.total + "건";
-  $("page").textContent = page + "쪽";
+  try { data = await get((byWord ? "/activities/search?" : "/activities?") + query()); }
+  catch (e) { $("rows").replaceChildren(row("실패: " + e.message)); return; }
+  // 찾기 경로는 전체 건수를 세지 않는다(커서 방식) — 없는 수를 지어내지 않고 그 사실을 적는다.
+  $("count").textContent = byWord
+    ? "낱말로 찾는 중 — 소스·기간 필터는 적용되지 않는다"
+    : "전체 " + data.total + "건";
+  $("page").textContent = byWord ? "" : page + "쪽";
+  nextCursor = byWord ? (data.next_cursor || "") : "";
+  for (const id of ["source", "period"]) $(id).disabled = byWord;
+  $("prev").disabled = byWord ? !cursor : page <= 1;
   const body = document.createDocumentFragment();
   for (const item of data.items) {
     const tr = document.createElement("tr");
@@ -459,8 +539,9 @@ async function load() {
     tr.addEventListener("click", () => pick(item));
     body.appendChild(tr);
   }
-  if (!data.items.length) body.appendChild(el("tr", "없다"));
+  if (!data.items.length) body.appendChild(row("없다"));
   $("rows").replaceChildren(body);
+  $("next").disabled = byWord ? !nextCursor : data.items.length === 0;
   fillCategories(data.items);
 }
 
@@ -506,11 +587,14 @@ function pick(item) {
 
 $("add-candidate").addEventListener("click", async () => {
   const questionId = $("add-question").value;
-  if (!picked || !questionId) { $("add-msg").textContent = "질문을 고른다."; return; }
+  if (!picked) { $("add-msg").textContent = "먼저 목록에서 항목을 고른다."; return; }
+  if (!questionId) { $("add-msg").textContent = "담을 질문을 고른다."; return; }
   try {
     await post(PREFIX + "/api/questions/" + questionId + "/candidates", {
       item_id: picked.source + ":" + picked.source_native_id,
-      title: picked.title || "",
+      // 수집된 제목은 외부 사이트에서 온 값이라 서버의 상한을 넘을 수 있다. 넘으면 그
+      // 항목은 영원히 담기지 못하므로 여기서 줄인다 — 후보의 제목은 **보이기 위한 것**이다.
+      title: (picked.title || "").slice(0, 500),
       source: picked.source || "",
       by: who(),
     });
@@ -530,12 +614,12 @@ async function raw(item) {
 
 async function versions(item) {
   $("ver-head").textContent = item.source + " / " + item.source_native_id;
-  $("ver-rows").replaceChildren(el("tr", "불러오는 중..."));
+  $("ver-rows").replaceChildren(row("불러오는 중...", 3));
   let data;
   try {
     data = await get("/raw/" + item.source + "/" +
       encodeURIComponent(item.source_native_id) + "/versions");
-  } catch (e) { $("ver-rows").replaceChildren(el("tr", "실패: " + e.message)); return; }
+  } catch (e) { $("ver-rows").replaceChildren(row("실패: " + e.message, 3)); return; }
   const list = data.versions || [];
   const body = document.createDocumentFragment();
   for (const v of list) {
@@ -547,15 +631,15 @@ async function versions(item) {
     tr.appendChild(cell);
     body.appendChild(tr);
   }
-  if (!list.length) body.appendChild(el("tr", "바뀐 적이 없다(판 하나)"));
+  if (!list.length) body.appendChild(row("바뀐 적이 없다(판 하나)", 3));
   $("ver-rows").replaceChildren(body);
 }
 
 async function sources() {
-  $("src-rows").replaceChildren(el("tr", "불러오는 중..."));
+  $("src-rows").replaceChildren(row("불러오는 중...", 6));
   let data;
   try { data = await get(PREFIX + "/dashboard/sources"); }
-  catch (e) { $("src-rows").replaceChildren(el("tr", "실패: " + e.message)); return; }
+  catch (e) { $("src-rows").replaceChildren(row("실패: " + e.message, 6)); return; }
   const list = data.sources || [];
   const body = document.createDocumentFragment();
   const names = new Set();
@@ -578,21 +662,31 @@ async function sources() {
   }
 }
 
-$("go").addEventListener("click", () => { page = 1; load(); });
+$("go").addEventListener("click", () => { page = 1; cursor = ""; load(); });
 $("keyword").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { page = 1; load(); } });
-$("prev").addEventListener("click", () => { if (page > 1) { page -= 1; load(); } });
-$("next").addEventListener("click", () => { page += 1; load(); });
+  if (e.key === "Enter") { page = 1; cursor = ""; load(); } });
+$("prev").addEventListener("click", () => {
+  // 커서 방식에는 뒤로 가는 수단이 없다. 낱말을 찾는 동안에는 처음으로 돌아간다 — 있지도 않은
+  // 이전 쪽을 보여 주는 척하지 않는다.
+  if (searching()) { cursor = ""; load(); return; }
+  if (page > 1) { page -= 1; load(); }
+});
+$("next").addEventListener("click", () => {
+  if (searching()) { if (nextCursor) { cursor = nextCursor; load(); } return; }
+  page += 1; load();
+});
 for (const id of ["source", "category", "period", "size"]) {
-  $(id).addEventListener("change", () => { page = 1; load(); });
+  $(id).addEventListener("change", () => { page = 1; cursor = ""; load(); });
 }
 $("who").addEventListener("change", () => { remember(); home(); });
 
 (async () => {
   try { $("who").value = localStorage.getItem("workbench-who") || ""; } catch (e) { /* 없어도 돈다 */ }
+  // 진행도를 **먼저** 그린다. 목록은 만 건이 넘어 몇 초가 걸리고, 그 사이 첫 화면이 비어
+  // 있으면 처음 들어온 사람은 고장으로 읽는다.
+  await home();
   await sources();
   await load();
-  await home();
 })();
 </script>
 </body>

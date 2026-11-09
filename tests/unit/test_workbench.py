@@ -269,3 +269,66 @@ def test_the_first_screen_opens_before_anyone_types_a_name(client):
     assert response.status_code == 200
     assert response.json()["promotion_queue"] == 0
     assert client.get(f"{PREFIX}/api/questions").status_code == 200
+
+
+def _page() -> str:
+    from src.api.presenters.workbench_page import render_page
+
+    return render_page(prefix=PREFIX)
+
+
+def test_typing_a_word_uses_the_path_that_actually_filters():
+    """목록 경로는 낱말을 받지 않고 **조용히 버린다** — 그 경로로 찾으면 화면이 거짓말을 한다.
+
+    실제로 그랬다: 낱말을 치고 찾기를 눌러도 거르지 않은 목록이 그대로 돌아왔고, 오류도 뜨지
+    않았다. 판정할 항목을 찾는 유일한 수단이 작동하지 않는 상태였다.
+    """
+    page = _page()
+
+    assert "/activities/search?" in page
+    assert "query:" in page or 'set("query"' in page or '"query"' in page
+
+
+def test_the_period_filter_sends_the_value_the_ledger_stores():
+    """`always`로 보내면 **항상 0건**이고 화면은 "없다"만 보여 준다 — 비어 있는 것처럼 보인다."""
+    page = _page()
+
+    assert 'value="always_open"' in page
+    assert 'value="always"' not in page
+
+
+def test_table_messages_are_cells():
+    """`<tr>`에 직접 넣은 글은 첫 칸에 끼어 열 정렬 밖으로 나간다 — 실패 메시지가 안 보인다."""
+    page = _page()
+
+    assert 'el("tr"' not in page
+    assert "colSpan" in page
+
+
+def test_the_judge_tab_reloads_when_it_is_opened():
+    """상세 화면의 "판정 탭에서 매긴다"가 거짓이 되지 않으려면 그 탭이 다시 읽어야 한다."""
+    page = _page()
+
+    assert 'if (name === "judge")' in page
+
+
+def test_the_question_list_does_not_turn_a_failure_into_emptiness():
+    """서버가 죽은 화면이 **할 일이 없는 화면**처럼 보이면 사람은 그 차이를 알 수 없다."""
+    page = _page()
+
+    assert "질문 목록을 읽지 못했다" in page
+
+
+def test_status_words_are_shown_in_korean():
+    page = _page()
+
+    assert "draft: " in page or '{ draft: "초안"' in page or "draft:" in page
+    assert "초안" in page and "폐기" in page
+
+
+def test_the_page_offers_retiring_and_fixing_the_intent():
+    """서버에만 있고 화면에 없으면, 오타 난 초안이 목록에 영구히 남는다."""
+    page = _page()
+
+    assert "/intent" in page
+    assert "/retire" in page

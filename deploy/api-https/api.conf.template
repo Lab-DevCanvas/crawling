@@ -5,7 +5,15 @@
 # **질의 문자열을 기록하지 않는다.** 로그인 콜백은 일회용 코드를 주소에 담아 돌아오므로
 # (`/auth/google/callback?code=...`), 평범한 접근 로그 형식(`$request`)을 쓰면 그 코드가 디스크에
 # 남는다. `$uri`는 질의 문자열을 뺀 경로만 담는다.
-log_format api_minimal '$time_iso8601 $request_method $uri $status $request_time';
+# 클라이언트 주소는 **남긴다.** 작업대(`/workbench`)에는 인증이 없어 누가 썼는지를 아는
+# 수단이 자기 신고 이름뿐이고, 정답집이 오염되면 어디서 왔는지 되짚을 길이 그것밖에 없다.
+# 질의 문자열은 여전히 빼므로 로그인 코드는 디스크에 남지 않는다.
+log_format api_minimal '$time_iso8601 $remote_addr $request_method $uri $status $request_time';
+
+# 작업대 쓰기에 거는 속도 제한. 인증이 없는 입구라 **호출 비용이 공짜가 아니게** 하는 것이
+# 유일한 방어다. 특히 후보 제안은 원본 원장 열세 묶음을 정규식으로 훑는다.
+# 10m이면 주소 약 16만 개를 기억한다.
+limit_req_zone $binary_remote_addr zone=workbench:10m rate=30r/m;
 
 server {
     listen 80;
@@ -44,6 +52,8 @@ server {
     # `/workbench/`로 온 요청을 그쪽으로 돌려보내는데, 이 자리가 없으면 그 되돌림이 운영 앱으로
     # 가서 404가 된다 — 팀원이 받는 주소에서 바로 드러나는 종류의 실패다.
     location = /workbench {
+        # 짧은 몰림은 통과시키고(burst) 지연 없이 받되, 지속적인 두드림은 막는다.
+        limit_req zone=workbench burst=20 nodelay;
         proxy_pass http://127.0.0.1:8002;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -54,6 +64,8 @@ server {
     }
 
     location ^~ /workbench/ {
+        # 짧은 몰림은 통과시키고(burst) 지연 없이 받되, 지속적인 두드림은 막는다.
+        limit_req zone=workbench burst=20 nodelay;
         proxy_pass http://127.0.0.1:8002;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

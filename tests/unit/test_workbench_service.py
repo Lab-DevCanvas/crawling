@@ -49,13 +49,26 @@ def service(db) -> WorkbenchService:
     )
 
 
-def _write(service: WorkbenchService, *, author: str = "kim", gating: bool = True):
+def _write(
+    service: WorkbenchService,
+    *,
+    author: str = "kim",
+    gating: bool = True,
+    text: str = "청년 주택 청약이나 전세 지원 정책이 있어?",
+):
     return service.create_question(
-        text="청년 주택 청약이나 전세 지원 정책이 있어?",
+        text=text,
         intent="주거 지원을 묻는 질문에서 주택 정책이 빠지지 않는지 본다",
         author=author,
         gating=gating,
     )
+
+
+def _approved(service: WorkbenchService, *, author: str = "kim") -> str:
+    """품질로 올라간 질문 하나. 올리는 일은 작성자가 아닌 사람이 한다."""
+    question = _write(service, author=author)
+    service.promote_question(question.question_id, by="lee")
+    return question.question_id
 
 
 def test_a_question_starts_as_a_draft(service):
@@ -188,7 +201,7 @@ def test_two_people_disagreeing_is_kept_as_a_conflict(service):
 def test_the_overview_shows_what_is_left(service):
     """첫 화면에 진행도가 없으면 팀원이 무엇을 해야 하는지 알 수 없다."""
     mine = _write(service, author="kim")
-    theirs = _write(service, author="lee", gating=False)
+    theirs = _write(service, author="lee", gating=False, text="다른 질문: 디자인 공모전 알려줘")
     service.promote_question(theirs.question_id, by="kim")
 
     overview = service.overview(viewer="kim")
@@ -208,3 +221,82 @@ def test_the_promotion_queue_holds_other_peoples_drafts(service):
     assert service.overview(viewer="kim").promotion_queue == 1
     [row] = service.list_questions(viewer="kim")
     assert row.promotable is True
+
+
+def test_a_value_outside_the_scale_is_refused(service):
+    """척도 밖의 값 한 줄이 화면 셋을 **동시에** 죽인다.
+
+    읽는 쪽(`fold`)이 그 값에서 예외를 던지고, 그것은 `AppError`가 아니라 500이 된다 —
+    진행도·질문 목록·판정 화면이 함께 멎고 그 줄을 지울 수단은 없다. 이 앱에는 인증이 없어
+    주소를 아는 누구나 요청을 보낼 수 있으므로, 쓰는 자리에서 막는다.
+    """
+    question_id = _approved(service)
+    service.add_candidate(question_id, item_id="a:1", title="제목", source="a", by="kim")
+
+    with pytest.raises(WorkbenchError, match="척도"):
+        service.judge(question_id, item_id="a:1", value="MAYBE", rationale="이유", judged_by="kim")
+
+    assert service.question_detail(question_id).candidates[0].state == "unmarked"
+
+
+def test_a_blank_rationale_is_refused_even_when_it_is_whitespace(service):
+    """공백 한 칸은 "왜 그렇게 판정했는가"에 답하지 않으면서 필수 검사를 통과한다."""
+    question_id = _approved(service)
+    service.add_candidate(question_id, item_id="a:1", title="제목", source="a", by="kim")
+
+    with pytest.raises(WorkbenchError, match="사유"):
+        service.judge(question_id, item_id="a:1", value="O", rationale="   ", judged_by="kim")
+
+
+def test_the_rationale_is_stored_without_surrounding_space(service):
+    question_id = _approved(service)
+    service.add_candidate(question_id, item_id="a:1", title="제목", source="a", by="kim")
+
+    service.judge(question_id, item_id="a:1", value="O", rationale="  맞다  ", judged_by="kim")
+
+    [candidate] = service.question_detail(question_id).candidates
+    assert candidate.judgements[0].rationale == "맞다"
+
+
+def test_the_same_question_twice_is_refused(service):
+    """지표는 질문별 평균이라, 같은 문구가 둘이면 그 주제가 **두 배로 가중**된다."""
+    _write(service, author="kim")
+
+    with pytest.raises(WorkbenchError, match="같은 문구"):
+        _write(service, author="lee", text=" 청년 주택 청약이나  전세 지원 정책이 있어? ")
+
+
+def test_a_retired_question_takes_no_more_work(service):
+    """버린 질문에 계속 매길 수 있으면, 매긴 시간이 어떤 숫자에도 닿지 않는다."""
+    question_id = _approved(service)
+    service.add_candidate(question_id, item_id="a:1", title="제목", source="a", by="kim")
+    service.retire_question(question_id, by="lee", reason="질문이 모호하다")
+
+    with pytest.raises(WorkbenchError, match="폐기"):
+        service.judge(question_id, item_id="a:1", value="O", rationale="이유", judged_by="kim")
+    with pytest.raises(WorkbenchError, match="폐기"):
+        service.add_candidate(question_id, item_id="a:2", title="t", source="a", by="kim")
+
+
+def test_a_retired_questions_conflicts_are_not_counted_as_work_left(service):
+    """이미 버린 질문의 충돌을 세면 남은 일이 실제보다 많아 보인다."""
+    question_id = _approved(service)
+    service.add_candidate(question_id, item_id="a:1", title="제목", source="a", by="kim")
+    service.judge(question_id, item_id="a:1", value="O", rationale="맞다", judged_by="kim")
+    service.judge(question_id, item_id="a:1", value="X", rationale="아니다", judged_by="lee")
+    assert service.overview(viewer="park").conflicts == 1
+
+    service.retire_question(question_id, by="lee", reason="갈리는 이유가 질문에 있다")
+
+    assert service.overview(viewer="park").conflicts == 0
+
+
+def test_the_intent_of_an_approved_question_can_still_be_fixed(service):
+    """의도를 고칠 길이 없으면, 자리표시자를 단 채 올라간 질문은 영영 모호한 채로 남는다."""
+    question_id = _approved(service)
+
+    changed = service.amend_intent(question_id, by="lee", intent="무엇을 드러내려는지 적는다")
+
+    assert changed.intent == "무엇을 드러내려는지 적는다"
+    assert changed.status == "approved"
+    assert "전세 지원" in changed.text

@@ -131,3 +131,37 @@ def test_the_same_scorer_and_the_absent_cases_are_comparable():
     assert incomparable_scorer(baseline, scorer_version=2) is None
     assert incomparable_scorer({}, scorer_version=2) is None
     assert incomparable_scorer(baseline, scorer_version=None) is None
+
+
+def test_a_run_records_which_golden_set_it_measured_against():
+    """정답집은 이제 사람이 매일 바꾼다 — 어느 상태로 쟀는지 적지 않으면 비교가 무의미해진다.
+
+    월요일의 정답집으로 만든 기준선과 금요일의 정답집으로 잰 회차를 견주면, 그 차이가 **코드
+    탓으로** 읽힌다. 증거 파일에는 신선도 관문이 있는데 정답집에는 없었다.
+    """
+    document = run_document(
+        pipeline="rag",
+        measured={},
+        verdict=Verdict(status="pass", failures=(), warnings=(), breached=frozenset()),
+        measured_at="2026-11-09T00:00:00+00:00",
+        commit="abc1234",
+        budget_enabled=False,
+        golden_set={"read_at": "2026-11-09T00:00:00+00:00", "questions": 5, "judged_items": 30},
+    )
+
+    assert document["golden_set"]["questions"] == 5
+    assert document["golden_set"]["judged_items"] == 30
+
+
+def test_a_pipeline_without_a_golden_set_has_no_such_column():
+    """빈 칸은 "안 썼다"와 "비어 있었다"를 같은 모양으로 만든다."""
+    document = run_document(
+        pipeline="collection",
+        measured={},
+        verdict=Verdict(status="pass", failures=(), warnings=(), breached=frozenset()),
+        measured_at="2026-11-09T00:00:00+00:00",
+        commit="abc1234",
+        budget_enabled=False,
+    )
+
+    assert "golden_set" not in document

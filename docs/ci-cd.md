@@ -27,6 +27,7 @@
 |---|---|---|
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
+| 두 앱의 라우터 등록 | `pytest tests/unit/test_router_registration.py` | 운영 API와 **평가 작업대** 어느 쪽에도 등록되지 않은 라우터, 그리고 운영 공개 스펙에 작업대 경로가 새는 것 |
 | 테스트 + 커버리지 | `pytest --cov` 후 `coverage report --include=... --fail-under=...`를 폴더별로 | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/ scripts/ dags/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
@@ -163,8 +164,10 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 
 `workflow_run` 트리거에는 `paths` 필터를 쓸 수 없으므로, "서버 동작에 영향을 주는 변경일 때만
 배포한다"는 조건은 워크플로 안의 판정 스텝이 대신한다 — 직전에 성공한 배포 커밋과 diff해서
-`src/`·`scripts/`·`cron/`·`requirements.txt`·`Dockerfile`·이 워크플로 자신이 바뀌었을 때만
-배포하고, 그 외(`docs/`·`logs/`·`sdk/`만 바뀐 변경)는 건너뛴다. 판단 기준이 될 직전 배포 기록이 없으면
+`src/`·`scripts/`·`cron/`·`pipelines/`·`deploy/rag-maintenance/`·`requirements.txt`
+·`requirements-dev.txt`·`Dockerfile`·`.env.example`·`docker-compose.rag-gcp.yml`·이 워크플로
+자신이 바뀌었을 때만 배포하고, 그 외(`docs/`·`logs/`·`sdk/`만 바뀐 변경)는 건너뛴다.
+경로 목록의 단일 출처는 `scripts/should_deploy.sh`다 — 여기 적힌 것은 그 목록의 설명이다. 판단 기준이 될 직전 배포 기록이 없으면
 건너뛰지 않고 배포한다 — 서버가 낡은 채로 남는 쪽이 불필요한 재시작보다 위험하기 때문이다.
 
 직전 배포 커밋을 조회하려면 Actions API를 읽어야 하므로 이 워크플로는 `permissions`에
@@ -301,7 +304,7 @@ ruff format .                 # 포매팅 적용
 ruff format --check .         # 포매터 결과와 커밋된 코드가 같은지만 확인
 pytest                        # 테스트(설정은 pyproject.toml의 [tool.pytest.ini_options])
 pytest --cov=src --cov-report=term-missing   # 커버리지 실측
-mypy src/ scripts/            # 타입 검사(tests/는 대상 밖 — 근거는 pyproject.toml의 [tool.mypy] 주석)
+mypy src/ scripts/ dags/      # 타입 검사(tests/는 대상 밖 — 근거는 pyproject.toml의 [tool.mypy] 주석)
 python scripts/check_router_schema_separation.py             # 라우터 규칙 전부(CI와 같은 것)
 python scripts/check_router_schema_separation.py --rule inline_model  # 디버깅용 — 규칙 하나만 돌려보기
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성

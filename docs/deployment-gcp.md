@@ -139,7 +139,7 @@ VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `g
 ### 2) 그다음부터는 에이전트가 실행 (`scripts/gcp_deploy.sh`)
 
 로그인이 끝났다고 알려주면, 아래 명령 한 줄로 나머지(Compute Engine API 활성화 → 방화벽 규칙 →
-e2-micro VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미지 빌드·컨테이너 실행 → crontab 등록)를
+e2-small VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미지 빌드·컨테이너 실행 → crontab 등록)를
 전부 대신 실행한다:
 
 ```bash
@@ -166,9 +166,25 @@ API URL을 콘솔에 출력한다.
 컨테이너의 이름·포트·메모리 상한·공개 경로는 `src/shared/config/containers.py`가 소유하고,
 배포 스크립트·배포 검증·상시 검증·앞단 설정이 **그 목록을 순회**한다(어긋나면 시험이 잡는다).
 
-앞단 설정을 고친 뒤에는 기계에서 `sudo nginx -t && sudo systemctl reload nginx`로 반영한다.
-`setup_api_https.sh`를 다시 돌리지 않는다 — 그 스크립트는 인증서를 다시 받으려 하고, 쓰는
-이름의 발급 한도를 모르는 사용자들과 나눠 쓴다([제약](./limitations.md)).
+#### 앞단(nginx) 설정을 기계에 반영하는 법
+
+저장소의 `deploy/api-https/api.conf.template`을 고쳤다면 **기계에 설치해야** 바뀐다. reload만으로는
+아무 일도 일어나지 않는다 — reload는 이미 설치된 파일을 다시 읽을 뿐이다.
+
+```bash
+# 기계에서 (gcloud compute ssh taco-crawling-vm --zone=us-central1-a)
+cd ~/crawling/releases/<리비전>
+sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr           # 바뀔 차이만 보여 준다
+sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr --apply   # 설치 + 문법 검사 + reload
+```
+
+`setup_api_https.sh`를 다시 돌리지 않는다 — 그 스크립트는 **인증서를 다시 받으려 하고**, 쓰는
+이름의 발급 한도를 모르는 사용자들과 나눠 쓴다([제약](./limitations.md)). 위 스크립트는 설정만
+건드리고 인증서에는 손대지 않는다. 설치 전 사본을 남기고, 문법 검사에 실패하면 되돌린다.
+
+**배포가 이 일을 대신하지 않는다.** 매 배포마다 앞단을 덮어쓰면 사람이 장애 대응으로 기계에서
+급히 고친 것이 말없이 날아가기 때문이다. 그래서 사람이 의도를 갖고 부르는 자리로 둔다 — 대신
+무엇을 바꿀지 먼저 보여 준다.
 
 **두 주소가 함께 산다.** 이름으로 `GET /health`가 200으로 답하고, 그 이름에 평문 HTTP로 오는
 요청은 301로 HTTPS로 돌아간다. 포트를 든 기존 주소도 그대로 열려 있다 — 아직 그것을 쓰는 쪽이
@@ -268,7 +284,7 @@ API URL을 콘솔에 출력한다.
 - **데이터 조회**: `GET /activities`(통합 스키마), `GET /raw/{source}`(소스별 원본).
 - **수동 재크롤링**: `POST /crawl-jobs`에 `{"source": "linkareer"}`(특정 소스) 또는 `{}`(전체
   소스)를 보내면 202와 함께 `job_id`가 오고, `GET /crawl-jobs/{job_id}`로 진행 상태를 본다
-  ([`collector-integration.md`](./collector-integration.md) §7). 정기 수집은 `cron/crontab.example`의
+  ([`collector-integration.md`](./collector-integration.md) §7). 정기 수집은 오케스트레이터(Airflow)가 깨운다. 되돌릴 때 쓰는 `cron/crontab.example`의
   스케줄대로 자동으로 돌지만, 즉시 필요하면 이걸 쓴다.
 - **주의**: 운영자용 엔드포인트가 아직 보호되지 않고(기능 스위치 꺼짐) CORS도 전체 허용이므로 URL 자체를 외부에 공개하지 않는다. 쓰기
   액션(`POST /crawl-jobs`, `/source-configs`의 활성화, `POST /activities/{id}/unmerge`)도 주소를
@@ -442,13 +458,13 @@ RAG API 이미지는 `taco-rag-pilot:quality-question`이다. 원 질문을 포�
 
 ## 커밋 기준 배포
 
-배포 여부는 일반 API·RAG API·색인 워커 세 컨테이너의 실제 실행 리비전을 기준으로 판단한다.
+배포 여부는 일반 API·평가 작업대·RAG API·색인 워커 네 컨테이너의 실제 실행 리비전을 기준으로 판단한다.
 `scripts/should_deploy.sh`가 CI 통과 커밋까지의 누적 변경을 검사한다. 성공한 워크플로나
 문서 전용 실행을 배포 기준으로 취급하지 않는다. 어느 컨테이너에라도 코드 변경이 남아 있으면
 배포하고, 모두 코드가 같고 문서·SDK만 바뀌었으면 생략한다. 알 수 없는 리비전은 배포 대상으로
 취급하지만 SSH 조회 실패·정지 컨테이너는 중단한다. 초기 컨테이너는 배포 스크립트로 먼저 준비한다.
 더 최신 커밋이 실행 중이면 과거 CI의 배포를 생략하고, 분기된 이력은 수동 확인을 요구한다.
-배포 완료 후 세 컨테이너의 실행 상태·커밋 일치와 두 API의 health를 확인해야 성공한다.
+배포 완료 후 네 컨테이너의 실행 상태·커밋 일치와 세 진입점(운영 API·작업대·RAG API)의 health를 확인해야 성공한다.
 
 배포 워크플로는 CI를 통과한 head_sha를 체크아웃하고 운영 API와 RAG API·색인 워커에 같은
 커밋을 배포한다. `scripts/gcp_deploy.sh`와 `scripts/gcp_deploy_rag.sh`는 git archive로 커밋 파일만

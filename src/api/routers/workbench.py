@@ -38,6 +38,7 @@ from src.api.responses.common import problem_response
 from src.api.schemas.workbench import WorkbenchHealthResponse
 from src.api.schemas.workbench_authoring import (
     CandidateAddRequest,
+    IntentAmendRequest,
     JudgementRequest,
     OverviewResponse,
     ProposalResponse,
@@ -141,6 +142,22 @@ def retire_question(
     """질문을 버린다. 사유가 필수다 — 판정은 지우지 않고 지표에서만 빠진다."""
     return to_question_created_response(
         service.retire_question(question_id, by=body.by, reason=body.reason)
+    )
+
+
+@router.post(
+    "/api/questions/{question_id}/intent",
+    response_model=QuestionCreatedResponse,
+    responses=REJECTED,
+)
+def amend_intent(
+    question_id: str,
+    body: IntentAmendRequest,
+    service: WorkbenchService = Depends(get_workbench_service),
+) -> QuestionCreatedResponse:
+    """의도만 고친다. 올라간 질문에도 쓸 수 있다 — 문구는 그대로다."""
+    return to_question_created_response(
+        service.amend_intent(question_id, by=body.by, intent=body.intent)
     )
 
 

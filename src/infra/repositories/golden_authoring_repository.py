@@ -35,6 +35,10 @@ class QuestionExists(Exception):
     """같은 식별자의 질문이 이미 있다."""
 
 
+class QuestionMissing(Exception):
+    """덮으려는 질문이 저장소에 없다 — 규칙이 통과시킨 전이가 닿을 대상이 사라진 상태다."""
+
+
 class QuestionRepository:
     def __init__(self, db: Database):
         self._collection = db[QUESTIONS]
@@ -52,18 +56,27 @@ class QuestionRepository:
 
     def add(self, question: Question) -> None:
         document = _question_document(question)
-        document.setdefault("created_at", datetime.now(UTC))
+        # 부르는 쪽이 넣은 시각을 쓴다. 여기서 벽시계를 읽으면 주입한 시계가 조용히 버려지고,
+        # **덤프를 되넣을 때 모든 질문의 작성 시각이 복구 시각으로 덮여** 작성 순서가 사라진다
+        # (목록이 그 시각으로 정렬한다).
+        document["created_at"] = question.created_at or datetime.now(UTC)
         try:
             self._collection.insert_one(document)
         except DuplicateKeyError as exc:
             raise QuestionExists(f"질문 '{question.question_id}'이 이미 있다") from exc
 
     def replace(self, question: Question) -> None:
-        """바뀐 값으로 덮는다. 전이가 옳은지는 규칙이 판정한 뒤에 부른다."""
-        self._collection.update_one(
+        """바뀐 값으로 덮는다. 전이가 옳은지는 규칙이 판정한 뒤에 부른다.
+
+        **덮을 대상이 없으면 말한다.** 조용히 넘기면 화면은 "올렸다"를 보여 주는데 저장소는
+        그대로인 상태가 된다 — 사람이 같은 일을 다시 하지 않을 만큼만 그럴듯하게 틀린다.
+        """
+        result = self._collection.update_one(
             {"question_id": question.question_id},
             {"$set": {**_question_document(question), "updated_at": datetime.now(UTC)}},
         )
+        if result.matched_count == 0:
+            raise QuestionMissing(f"질문 '{question.question_id}'이 없다")
 
     def get(self, question_id: str) -> Question | None:
         found = self._collection.find_one({"question_id": question_id}, {"_id": 0})
@@ -131,6 +144,7 @@ def _question_document(question: Question) -> dict[str, Any]:
     return {
         "question_id": question.question_id,
         "text": question.text,
+        "created_at": question.created_at,
         "intent": question.intent,
         "author": question.author,
         "status": question.status,

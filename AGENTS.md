@@ -210,7 +210,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 1. 바꾼 코드의 동작·구조를 서술하는 문서가 지금도 맞는가? (모듈 docstring 포함)
 2. 구조가 바뀌었다면 [`docs/directory-structure.md`](docs/directory-structure.md)의 트리와 책임표가 맞는가?
 3. 엔드포인트·스키마가 바뀌었다면 생성물(`openapi.json`, `docs/api-reference.md`, SDK)을 재생성했는가?
-   라우터를 새로 만들었다면 `src/api/main.py`에 `app.include_router(...)`로 등록했는가? — 등록을
+   라우터를 새로 만들었다면 **그것이 속한 앱**(운영 `src/api/main.py` 또는 작업대 `src/api/workbench.py`)에 `app.include_router(...)`로 등록했는가? — 등록을
    빠뜨리면 엔드포인트가 앱에 없고, 그러면 생성물도 바뀌지 않아 드리프트 검사가 조용히 통과한다.
 4. [`docs/limitations.md`](docs/limitations.md)의 제약 중 **해소된 것이 있는가?** 있으면 표에서 지우고
    해당 기능 문서를 갱신한다.

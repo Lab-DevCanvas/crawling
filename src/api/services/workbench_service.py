@@ -37,6 +37,14 @@ from src.shared.errors.base import ValidationError
 PROPOSAL_LIMIT = 30
 
 
+def _comparable(text: str) -> str:
+    """질문 문구를 견주는 모양 — 양 끝 공백과 연속 공백, 대소문자를 접는다.
+
+    띄어쓰기 하나가 다른 같은 질문은 사람에게 같은 질문이고, 지표에는 **두 번 세어지는** 질문이다.
+    """
+    return " ".join(text.split()).casefold()
+
+
 class WorkbenchError(ValidationError):
     """작업대가 받을 수 없는 요청.
 
@@ -84,6 +92,14 @@ class WorkbenchService:
             raise WorkbenchError("이 질문으로 무엇을 드러내려는지 적어야 합니다.")
         if not author.strip():
             raise WorkbenchError("이름을 적어야 합니다.")
+        # 같은 문구의 질문이 둘이면 지표가 그 주제를 **두 배로 가중**한다 — 질문별 평균이기
+        # 때문이다. 식별자만 유일하면 그 중복을 막지 못한다.
+        wanted = _comparable(text)
+        for existing in self._questions.list_by_status():
+            if _comparable(existing.text) == wanted and existing.status != "retired":
+                raise WorkbenchError(
+                    f"같은 문구의 질문이 이미 있다({existing.status}) — 지표가 그 주제를 두 번 센다."
+                )
         question = Question(
             # 사람이 읽을 수 있는 이름을 짓지 않는 이유: 질문 문구가 한국어라 그것으로 만든
             # 식별자는 읽기도 어렵고 겹치기도 쉽다. 화면은 문구로 질문을 가리킨다.
@@ -119,6 +135,16 @@ class WorkbenchService:
         self._questions.replace(retired)
         return retired
 
+    def amend_intent(self, question_id: str, *, by: str, intent: str) -> Question:
+        """의도만 고친다. 올라간 질문에도 쓸 수 있다(문구는 그대로다)."""
+        question = self._require(question_id)
+        try:
+            changed = rules.amend_intent(question, by=by, intent=intent)
+        except rules.QuestionRuleError as exc:
+            raise WorkbenchError(str(exc)) from exc
+        self._questions.replace(changed)
+        return changed
+
     def rewrite_question(self, question_id: str, *, by: str, text: str, intent: str) -> Question:
         question = self._require(question_id)
         try:
@@ -143,7 +169,11 @@ class WorkbenchService:
         all_questions = self._questions.list_by_status()
         approved = [q for q in all_questions if q.status == "approved"]
         drafts = [q for q in all_questions if q.status == "draft"]
-        conflicts = sum(len(entry.conflicted) for entry in self._folded())
+        # 버린 질문의 충돌은 "남은 일"이 아니다 — 세면 할 일이 실제보다 많아 보인다.
+        live = {q.question_id for q in all_questions if q.status != "retired"}
+        conflicts = sum(
+            len(entry.conflicted) for entry in self._folded() if entry.question_id in live
+        )
         return Overview(
             gating_approved=sum(1 for q in approved if q.gating),
             panel_only_approved=sum(1 for q in approved if not q.gating),
@@ -208,7 +238,7 @@ class WorkbenchService:
         self, question_id: str, *, item_id: str, title: str, source: str, by: str
     ) -> None:
         """사람이 데이터를 보다가 담는다 — 기계가 못 찾는 정답이 들어오는 유일한 길이다."""
-        self._require(question_id)
+        self._live(question_id)
         if not item_id.strip() or not by.strip():
             raise WorkbenchError("항목과 이름이 필요합니다.")
         self._candidates.add(
@@ -228,18 +258,35 @@ class WorkbenchService:
     def judge(
         self, question_id: str, *, item_id: str, value: str, rationale: str, judged_by: str
     ) -> None:
-        """후보 하나에 값과 사유를 매긴다. 저장소는 덧붙이기만 하므로 덮어쓰지 않는다."""
-        self._require(question_id)
+        """후보 하나에 값과 사유를 매긴다. 저장소는 덧붙이기만 하므로 덮어쓰지 않는다.
+
+        **값을 척도와 대조한 뒤에 쓴다.** 이 앱에는 인증이 없어 주소를 아는 누구나 요청을 보낼
+        수 있고, 척도 밖의 값이 한 줄이라도 들어오면 그것을 읽는 쪽(`fold`)이 예외를 던져
+        진행도·질문 목록·판정 화면이 **동시에** 죽는다. 지울 수단도 없다. 선언이 "모르는 값을
+        조용히 넘기지 않는다"고 한 규칙을 쓰는 자리에서도 지킨다.
+
+        사유는 양 끝 공백을 떼고 본다. 공백 한 칸짜리 사유는 "왜 그렇게 판정했는가"에 답하지
+        않으면서 필수 검사를 통과한다 — 그렇게 들어온 정답은 나중에 틀렸는지 따질 근거가 없다.
+        """
+        self._live(question_id)
         known = {candidate.item_id for candidate in self._candidates.list_for_question(question_id)}
         if item_id not in known:
             raise WorkbenchError(f"항목 '{item_id}'은(는) 이 질문의 후보가 아닙니다.")
+        if value not in self._scale.values:
+            raise WorkbenchError(
+                f"척도 '{self._scale.name}'에 없는 값이다: {value!r} —"
+                f" 쓸 수 있는 값: {', '.join(self._scale.values)}"
+            )
+        reason = rationale.strip()
+        if not reason:
+            raise WorkbenchError("사유를 적어야 한다 — 왜 그렇게 판정했는지가 정답의 근거다.")
         self._judgements.add(
             Judgement(
                 question_id=question_id,
                 item_id=item_id,
                 scale=self._scale.name,
                 value=value,
-                rationale=rationale,
+                rationale=reason,
                 judged_by=judged_by,
                 judged_at=self._now(),
             )
@@ -256,6 +303,19 @@ class WorkbenchService:
         question = self._questions.get(question_id)
         if question is None:
             raise WorkbenchError(f"질문 '{question_id}'을(를) 찾을 수 없습니다.")
+        return question
+
+    def _live(self, question_id: str) -> Question:
+        """아직 버리지 않은 질문. 후보와 판정은 여기에만 붙는다.
+
+        폐기된 질문에 계속 매길 수 있으면 사람이 한참 매긴 판정이 **어떤 숫자에도 닿지 않으면서**
+        화면에는 "정해짐"으로 보인다. 폐기는 되살릴 길이 없으므로 그 시간은 돌아오지 않는다.
+        """
+        question = self._require(question_id)
+        if question.status == "retired":
+            raise WorkbenchError(
+                "폐기된 질문이다 — 여기에 매긴 판정은 어떤 지표에도 들어가지 않는다."
+            )
         return question
 
     def _folded(self) -> tuple[FoldedQuestion, ...]:
