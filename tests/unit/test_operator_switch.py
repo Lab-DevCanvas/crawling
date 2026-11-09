@@ -77,6 +77,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/raw/{source}/{native_id}"),
         ("GET", "/raw/{source}/{native_id}/versions"),
         ("POST", "/ai/search"),
+        ("POST", "/ai/interest-similarities"),
         ("POST", "/auth/{provider}/login"),
         ("POST", "/auth/refresh"),
         # 브라우저를 상대하는 로그인의 두 경로. **로그인하기 전에 불리므로** 공개여야 한다 —

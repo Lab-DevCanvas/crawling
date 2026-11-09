@@ -40,6 +40,7 @@ from src.shared.generated.raw_source_enum import RawSource
 
 if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
+    from src.api.services.interest_similarity import InterestSimilarityService
     from src.api.services.metrics_service import MetricsService
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
@@ -569,4 +570,44 @@ def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
         judgements=JudgementRepository(db),
         sweep=RawSweepRepository(db),
         scale=active_scale(),
+    )
+
+
+def get_interest_similarity_service() -> "InterestSimilarityService":
+    """색인 모델과 사전 벡터의 모델이 일치할 때만 비교 서비스를 조립한다."""
+    import json
+    from pathlib import Path
+
+    from src.api.services.interest_similarity import InterestSimilarityService
+    from src.infra.ai_google import GoogleAI
+    from src.infra.repositories.interest_embedding_cache import InterestEmbeddingCache
+    from src.infra.repositories.search_index_repository import SearchIndexRepository
+    from src.shared.config import get_settings
+    from src.shared.errors.ai_search import AISearchUnavailableError
+
+    settings = get_settings()
+    if not settings.ai_search_enabled or not settings.ai_postgres_dsn:
+        raise AISearchUnavailableError("관심사 비교 서버가 준비되지 않았습니다.")
+    artifact = json.loads(
+        (Path(__file__).resolve().parents[2] / "pipelines/interest_embeddings.json").read_text()
+    )
+    index = SearchIndexRepository(
+        settings.ai_postgres_dsn,
+        settings.search_index_generation,
+        artifact["model"],
+        artifact["dimension"],
+    )
+    embedding = GoogleAI(
+        settings.google_ai_studio_api_key,
+        settings.ai_query_model,
+        settings.ai_generation_model,
+        artifact["model"],
+        artifact["dimension"],
+        settings.ai_provider_timeout_seconds,
+        base_url=settings.google_generative_base_url,
+    )
+    return InterestSimilarityService(
+        index,
+        artifact["vectors"],
+        InterestEmbeddingCache(index, embedding),
     )

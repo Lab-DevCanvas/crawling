@@ -3,11 +3,17 @@
 from fastapi import APIRouter, Depends, Header
 from starlette.responses import StreamingResponse
 
-from src.api.deps import get_ai_search_service
+from src.api.deps import get_ai_search_service, get_interest_similarity_service
 from src.api.presenters.ai_search_presenter import to_search_command, to_search_response
+from src.api.presenters.interest_similarity import to_similarity_response
 from src.api.responses.ai_search import AI_SEARCH_RESPONSES
 from src.api.schemas.ai_search import AISearchRequest, AISearchResponse
+from src.api.schemas.interest_similarity import (
+    InterestSimilarityRequest,
+    InterestSimilarityResponse,
+)
 from src.api.services.ai_search_service import AISearchService
+from src.api.services.interest_similarity import InterestSimilarityService
 from src.api.streams.ai_search import search_stream
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -24,3 +30,17 @@ async def search_ai(
         return search_stream(service, to_search_command(request))
     result = await service.search(to_search_command(request))
     return to_search_response(result)
+
+
+@router.post(
+    "/interest-similarities",
+    response_model=InterestSimilarityResponse,
+    responses=AI_SEARCH_RESPONSES,
+)
+async def interest_similarities(
+    request: InterestSimilarityRequest,
+    service: InterestSimilarityService = Depends(get_interest_similarity_service),
+) -> InterestSimilarityResponse:
+    """공개 공고와 사전 생성 관심사 벡터의 유사도를 조회한다."""
+    result = await service.compare(request.interests, request.ids)
+    return to_similarity_response(result)

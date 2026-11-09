@@ -182,6 +182,38 @@ class SearchIndexRepository:
             raise ValueError("invalid embedding")
         return json.dumps(vector)
 
+    async def similarities(
+        self, vectors: dict[str, list[float]], ids: list[str]
+    ) -> dict[str, dict[str, float]]:
+        """요청 공고에 한정해 관심사별 최대 청크 유사도를 읽는다."""
+
+        def read():
+            with self._connect() as connection:
+                connection.execute("SET TRANSACTION READ ONLY")
+                metadata = connection.execute(
+                    "SELECT model,dimension FROM rag_generations WHERE generation=%s",
+                    (self.generation,),
+                ).fetchone()
+                if metadata != (self.model, self.dimension):
+                    raise ValueError("index generation not ready or model mismatch")
+                result: dict[str, dict[str, float]] = {}
+                for interest, vector in vectors.items():
+                    rows = connection.execute(
+                        """SELECT detail_id, MAX(1 - (embedding <=> %s::vector))
+                           FROM rag_chunks WHERE generation=%s AND detail_id=ANY(%s)
+                           GROUP BY detail_id""",
+                        (self._vector(vector), self.generation, ids),
+                    ).fetchall()
+                    for detail_id, similarity in rows:
+                        if math.isfinite(similarity):
+                            result.setdefault(detail_id, {})[interest] = float(similarity)
+                return result
+
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            raise AISearchUnavailableError("관심사 비교 색인에 연결하지 못했습니다.") from None
+
     async def search(self, vector: list[float], limit: int) -> list[SearchCandidate]:
         def read():
             with self._connect() as connection:
