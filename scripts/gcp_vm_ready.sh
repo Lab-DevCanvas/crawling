@@ -25,7 +25,7 @@ wait_for_docker() {
   for attempt in $(seq 1 "$attempts"); do
     if gcloud compute ssh --quiet "$vm_name" --zone="$zone" \
         --command='command -v docker >/dev/null' >/dev/null 2>&1; then
-      echo "  준비됨 (시도 $attempt회)"
+      echo "  준비됨 (시도 ${attempt}회)"
       return 0
     fi
     sleep 10
