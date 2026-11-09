@@ -42,8 +42,12 @@ def parse_activity(html: str, activity_id: str) -> dict:
         raise ItemDetailError(
             FailureKind.PERMANENT, f"상세 구조가 바뀌었다: {type(e).__name__}: {e}"
         ) from e
+    body = activity.get("detailText") or {}
+    if isinstance(body, dict):
+        body = state.get(body.get("__ref", ""), body).get("text") or ""
     return {
         **activity,
+        "detailText": body,
         **{
             key: _names(state, activity.get(key))
             for key in ("categories", "targets", "benefits", "regions")

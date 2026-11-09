@@ -434,6 +434,7 @@ def _linkareer(item: dict, title: str, context: MappingContext) -> Opportunity:
     return _build(
         context=context,
         source="linkareer",
+        description=_text(item.get("detail_text")),
         native_id=_native_id(item, "activity_id"),
         legacy_category="contest",
         title=title,
@@ -465,6 +466,7 @@ def _allcon(item: dict, title: str, context: MappingContext) -> Opportunity:
     return _build(
         context=context,
         source="allcon",
+        description=_text(item.get("detail_text")),
         native_id=_native_id(item, "contest_id"),
         legacy_category="contest",
         title=title,

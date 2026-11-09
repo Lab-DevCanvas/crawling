@@ -237,6 +237,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "linkareer": frozenset(
         {
+            "description",
             "application.official_url",
             "benefits.benefit_text",
             "contact.email",
@@ -266,6 +267,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "allcon": frozenset(
         {
+            "description",
             "benefits.benefit_text",
             "eligibility.additional_conditions",
             "opportunity_id",

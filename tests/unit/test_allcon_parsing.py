@@ -48,3 +48,9 @@ def test_parse_detail_extracts_fields():
     assert "period_status" in detail
     assert "host" in detail
     assert "award" in detail
+
+
+def test_body_omits_surrounding_page_and_executable_text():
+    html = "<aside>기관 주소</aside><div id='contest_body'><p>본선: 서울</p><script>ignore</script></div>"
+    assert AllconCollector._parse_detail(html)["detail_text"] == "본선: 서울"
+    assert AllconCollector._parse_detail("<aside>기관 주소</aside>")["detail_text"] is None

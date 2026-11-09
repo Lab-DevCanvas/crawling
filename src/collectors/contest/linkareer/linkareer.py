@@ -55,8 +55,11 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 import json
 import re
 
+from bs4 import BeautifulSoup
+
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.contest.detail_text import paragraph_text
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
@@ -134,7 +137,11 @@ class LinkareerCollector(BaseCollector):
             end=activity.get("recruitCloseAt"),
             today=today_kst(),
         )
+        raw_body = activity.get("detailText") or ""
         result = {
+            "detail_text": paragraph_text(BeautifulSoup(raw_body, "html.parser"))
+            if raw_body
+            else None,
             "categories": activity["categories"] or None,
             "targets": activity["targets"] or None,
             "benefits": activity["benefits"] or None,

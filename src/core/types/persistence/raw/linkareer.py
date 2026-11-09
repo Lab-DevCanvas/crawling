@@ -33,3 +33,4 @@ class LinkareerContestRaw:
     manager_phone: str | None  # (상세) 담당자 전화번호
     activity_start_at: str | None  # (상세) 대회 자체 시작일시(접수기간과 다름)
     activity_end_at: str | None  # (상세) 대회 자체 종료일시
+    detail_text: str | None = None  # 상세페이지 공고 본문(문단 보존)

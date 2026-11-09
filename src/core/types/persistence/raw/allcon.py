@@ -29,3 +29,4 @@ class AllconRaw:
     extra_fields: dict = field(
         default_factory=dict
     )  # (상세, 선택) 위 라벨 외 사이트가 추가 제공하는 라벨-값 쌍 전부
+    detail_text: str | None = None  # 상세페이지 공고 본문(문단 보존)

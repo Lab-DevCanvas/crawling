@@ -99,6 +99,7 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
     },
     "linkareer": {
         "source": "linkareer",
+        "detail_text": "본선 장소: 서울 대회장",
         "activity_id": "345069",
         "title": "제10회 데이터 활용 아이디어 공모전",
         "organization": "한국데이터산업진흥원",
@@ -123,6 +124,7 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
     },
     "allcon": {
         "source": "allcon",
+        "detail_text": "본선 장소: 서울 대회장",
         "contest_id": "88123",
         "title": "환경보호 포스터 공모전",
         "category": "디자인,포스터",

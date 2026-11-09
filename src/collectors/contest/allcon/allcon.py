@@ -28,6 +28,8 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
 판정해 이미 마감으로 보이는 항목은 상세페이지를 조회하지 않고 바로 제외한다. 마감이 아닌 항목만 상세
 페이지를 1건씩 추가로 요청해 정확한 접수기간(title_date)으로 기간 판정을 갱신한다.
 
+상세 본문은 문단을 보존한 detail_text로 수집한다.
+
 출력 데이터 구조 예시(필드별 의미 포함 — 실제 데이터를 보지 않아도 구조 파악 가능):
 {
   "source": "allcon",                   // 고정값 — 데이터 출처 식별자
@@ -60,6 +62,7 @@ from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.contest.detail_text import paragraph_text
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import PeriodStatus, is_expired, judge_period, today_kst
 from src.shared.errors.collection import FailureKind, ItemDetailError
@@ -174,6 +177,9 @@ class AllconCollector(BaseCollector):
         period = judge_period(start=start, end=end, today=today_kst(), raw_period_text=date_text)
 
         result: dict[str, object] = {
+            "detail_text": paragraph_text(body)
+            if (body := soup.select_one("#contest_body"))
+            else None,
             "host": fields.pop("host", None),
             "organizer": fields.pop("organizer", None),
             "sponsor": fields.pop("sponsor", None),

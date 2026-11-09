@@ -87,3 +87,26 @@ def test_inline_region_objects_are_read_like_references():
 
     assert activity["regions"] == ["부산"]
     assert activity["benefits"] == ["활동비"]
+
+
+def test_apollo_uses_only_requested_activity_and_resolves_its_fields():
+    import json
+
+    cache = {
+        "Activity:1": {"id": "1", "detailText": {"__ref": "Text:1"}},
+        "Activity:2": {
+            "id": "2",
+            "detailText": {"__ref": "Text:2"},
+            "categories": [{"__ref": "Category:1"}],
+        },
+        "Text:1": {"text": "다른 공고"},
+        "Text:2": {"text": "<p>본선 <b>장소</b>: 서울</p><p>예선<br>온라인</p>"},
+        "Category:1": {"name": "디자인"},
+    }
+    payload = json.dumps({"props": {"pageProps": {"__APOLLO_STATE__": cache}}})
+    html = f'<script id="__NEXT_DATA__" type="application/json">{payload}</script>'
+    result = LinkareerCollector._parse_detail(html, "2")
+    assert result["categories"] == ["디자인"]
+    assert result["detail_text"] == "본선 장소: 서울\n예선\n온라인"
+    with pytest.raises(ItemDetailError):
+        LinkareerCollector._parse_detail(html, "3")
