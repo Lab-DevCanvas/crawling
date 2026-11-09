@@ -324,6 +324,23 @@ PUBLISHED 승인은 이 경로로만 가능하다.
 | 409 | [`ProblemDetail`](#problemdetail) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `POST /ai/interest-similarities`
+
+태그: ai
+
+공개 공고와 사전 생성 관심사 벡터의 유사도를 조회한다.
+
+**요청 바디**: [`InterestSimilarityRequest`](#interestsimilarityrequest)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`InterestSimilarityResponse`](#interestsimilarityresponse) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 429 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `POST /ai/search`
 
 태그: ai
@@ -968,6 +985,7 @@ _필드 없음_
 | `award` | `string` 또는 `null` | 아니오 | (상세) 시상내역 원문 |
 | `category` | `string` 또는 `null` | 아니오 | 분야 |
 | `contest_id` | `string` 또는 `null` | 아니오 | 올콘 내부 공모전 ID(cl_srl) |
+| `detail_text` | `string` 또는 `null` | 아니오 | 상세페이지 공고 본문(문단 보존) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `extra_fields` | `object` 또는 `null` | 아니오 | - |
 | `host` | `string` 또는 `null` | 아니오 | (상세) 주최 기관(들) |
@@ -1276,6 +1294,19 @@ _필드 없음_
 
 _필드 없음_
 
+### `InterestSimilarityRequest`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `ids` | array of `string` | 예 | - |
+| `interests` | array of `string` | 예 | - |
+
+### `InterestSimilarityResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `similarities` | `object` | 예 | - |
+
 ### `JobkoreaRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1354,6 +1385,7 @@ _필드 없음_
 | `activity_start_at` | `string` 또는 `null` | 아니오 | (상세) 대회 자체 시작일시(접수기간과 다름) |
 | `benefits` | array of `string` 또는 `null` | 아니오 | (상세) 시상/혜택 내역 목록 |
 | `categories` | array of `string` 또는 `null` | 아니오 | (상세) 분야 목록 |
+| `detail_text` | `string` 또는 `null` | 아니오 | 상세페이지 공고 본문(문단 보존) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 주최기관 홈페이지 |
 | `manager_email` | `string` 또는 `null` | 아니오 | (상세) 담당자 이메일 |

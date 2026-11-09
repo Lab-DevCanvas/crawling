@@ -44,6 +44,7 @@ class AllconRawItem(BaseModel):
     target: str | None = Field(default=None, description="(상세) 응모대상")
     award: str | None = Field(default=None, description="(상세) 시상내역 원문")
     extra_fields: dict | None = None
+    detail_text: str | None = Field(default=None, description="상세페이지 공고 본문(문단 보존)")
 
 
 class AllforyoungRawItem(BaseModel):
@@ -355,6 +356,7 @@ class LinkareerRawItem(BaseModel):
         default=None, description="(상세) 대회 자체 시작일시(접수기간과 다름)"
     )
     activity_end_at: str | None = Field(default=None, description="(상세) 대회 자체 종료일시")
+    detail_text: str | None = Field(default=None, description="상세페이지 공고 본문(문단 보존)")
 
 
 class LinkareerActivityRawItem(BaseModel):

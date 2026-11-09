@@ -40,6 +40,7 @@ export const OPERATION_NAMES = {
   delete_my_profile_accounts_me_profile_delete: { name: "deleteMyProfile", group: "accounts" },
   get_my_workspace_accounts_me_workspace_get: { name: "getMyWorkspace", group: "accounts" },
   save_my_workspace_accounts_me_workspace_put: { name: "saveMyWorkspace", group: "accounts" },
+  interest_similarities_ai_interest_similarities_post: { name: "interestSimilarities", group: "ai" },
   search_ai_ai_search_post: { name: "searchAI", group: "ai" },
   health_health_get: { name: "getHealth", group: "health" },
   list_activities_activities_get: { name: "listActivities", group: "activities" },
