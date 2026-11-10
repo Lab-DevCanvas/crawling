@@ -11,6 +11,28 @@ from scripts import preview_search_facts, verify_ai_local
 from src.core.types.search_facts import SearchFacts
 
 
+def test_vector_index_cli_uses_configured_generation(monkeypatch, capsys):
+    from scripts import build_vector_index
+
+    settings = SimpleNamespace(
+        ai_postgres_dsn="local", search_index_generation="active", search_variant="test"
+    )
+    monkeypatch.setattr(build_vector_index, "load_env_file", lambda: None)
+    monkeypatch.setattr(build_vector_index, "force_utf8_output", lambda: None)
+    monkeypatch.setattr(build_vector_index, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        build_vector_index,
+        "index_settings_or_exit",
+        lambda name: SimpleNamespace(model="model", dimension=768),
+    )
+    factory = MagicMock()
+    factory.return_value.build_vector_index.return_value = "index-name"
+    monkeypatch.setattr(build_vector_index, "SearchIndexRepository", factory)
+    build_vector_index.main()
+    factory.assert_called_once_with("local", "active", "model", 768)
+    assert "index-name" in capsys.readouterr().out
+
+
 def test_preview_limit_and_no_write_to_source(tmp_path, monkeypatch):
     input_path, output_path = tmp_path / "input.json", tmp_path / "output.json"
     content = json.dumps([{"detail_id": "a", "source_version": "v", "text": "원문"}] * 2)

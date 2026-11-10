@@ -1,6 +1,7 @@
 """pgvector 검색 세대 저장소. 모델/차원을 세대별로 고정하고 완성된 세대를 원자적으로 교체한다."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
@@ -94,6 +95,45 @@ class SearchIndexRepository:
                    ON CONFLICT (generation,model,dimension,chunk_id) DO NOTHING""",
                 (self.generation, self.model, self.dimension, chunk_id, value),
             )
+
+    def build_vector_index(self) -> str:
+        """기존 벡터에 세대별 cosine HNSW 인덱스를 만든다. 재임베딩·원장 쓰기는 없다.
+
+        배치에서만 호출한다. 동시 색인을 허용하고 빌드 메모리와 병렬 작업자 수를 제한한다.
+        중단된 동시 생성의 invalid 인덱스는 성공으로 취급하지 않는다.
+        """
+        from psycopg import sql
+
+        if self.dimension > 2000:
+            raise ValueError("vector HNSW supports at most 2000 dimensions")
+        suffix = hashlib.sha256(f"{self.generation}:{self.dimension}".encode()).hexdigest()[:20]
+        name = f"rag_chunks_cosine_{suffix}"
+        with self._connect() as connection:
+            connection.autocommit = True
+            metadata = connection.execute(
+                "SELECT model,dimension FROM rag_generations WHERE generation=%s",
+                (self.generation,),
+            ).fetchone()
+            if metadata != (self.model, self.dimension):
+                raise ValueError("index generation not ready or model mismatch")
+            connection.execute("SET statement_timeout = '10min'")
+            connection.execute("SET lock_timeout = '5s'")
+            connection.execute("SET maintenance_work_mem = '32MB'")
+            connection.execute("SET max_parallel_maintenance_workers = 0")
+            connection.execute(
+                sql.SQL("""CREATE INDEX CONCURRENTLY IF NOT EXISTS {} ON rag_chunks
+                    USING hnsw ((embedding::vector({})) vector_cosine_ops)
+                    WHERE generation = {}""").format(
+                    sql.Identifier(name), sql.Literal(self.dimension), sql.Literal(self.generation)
+                )
+            )
+            valid = connection.execute(
+                "SELECT indisvalid FROM pg_index WHERE indexrelid=to_regclass(%s)", (name,)
+            ).fetchone()
+            if not valid or not valid[0]:
+                raise ValueError("vector index is invalid; inspect and rebuild it before use")
+            connection.execute("ANALYZE rag_chunks")
+        return name
 
     def cached_embeddings(self, chunk_ids: list[str] | None = None) -> dict[str, list[float]]:
         """증분은 지정 키만, 전수 배치는 생략 시 전체를 읽는다. 읽기만 제한 재시도한다."""
@@ -216,6 +256,8 @@ class SearchIndexRepository:
 
     async def search(self, vector: list[float], limit: int) -> list[SearchCandidate]:
         def read():
+            from psycopg import sql
+
             with self._connect() as connection:
                 metadata = connection.execute(
                     "SELECT model,dimension FROM rag_generations WHERE generation=%s",
@@ -223,11 +265,23 @@ class SearchIndexRepository:
                 ).fetchone()
                 if metadata != (self.model, self.dimension):
                     raise ValueError("index generation not ready or model mismatch")
-                # Exact cosine search is the local baseline. Overfetch chunks before opportunity fusion.
+                # 세대별 부분 인덱스를 generic prepared plan에서도 사용할 수 있게 값을 고정한다.
+                # ef_search가 청크 후보 수보다 작으면 HNSW가 요청한 수를 채우지 못한다.
+                # 제한된 메모리에서 planner가 벡터의 외부 저장 I/O 비용을 과소평가한다.
+                # 이 트랜잭션만 정렬 없는 인덱스 경로를 우선하며, 인덱스가 없어도 조회는 가능하다.
+                connection.execute(
+                    """SELECT set_config('hnsw.ef_search', %s, true),
+                        set_config('enable_seqscan', 'off', true),
+                        set_config('enable_sort', 'off', true),
+                        set_config('jit', 'off', true)""",
+                    (str(min(1000, max(800, limit * 4))),),
+                )
                 rows = connection.execute(
-                    """SELECT candidate FROM rag_chunks WHERE generation=%s
-                       ORDER BY embedding <=> %s::vector LIMIT %s""",
-                    (self.generation, self._vector(vector), limit * 4),
+                    sql.SQL("""SELECT candidate FROM rag_chunks WHERE generation={}
+                       ORDER BY embedding::vector({}) <=> %s::vector LIMIT %s""").format(
+                        sql.Literal(self.generation), sql.Literal(self.dimension)
+                    ),
+                    (self._vector(vector), limit * 4),
                 ).fetchall()
                 result: dict[str, SearchCandidate] = {}
                 for (payload,) in rows:

@@ -55,14 +55,53 @@ def test_search_collapses_chunks_and_enforces_active_generation(monkeypatch):
     a = SearchCandidate("a", {}, "v")
     b = SearchCandidate("b", {}, "v")
     repo, connection = repository(
-        monkeypatch, [(("model", 2), []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])]
+        monkeypatch,
+        [(("model", 2), []), (None, []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])],
     )
     assert asyncio.run(repo.search([1, 0], 2)) == [a, b]
-    assert connection.execute.call_args.args[1] == ("generation", "[1, 0]", 8)
+    assert connection.execute.call_args.args[1] == ("[1, 0]", 8)
+    query = connection.execute.call_args.args[0].as_string()
+    assert "generation='generation'" in query
+    assert "embedding::vector(2)" in query
+    assert connection.execute.call_args_list[1].args[1] == ("800",)
+    assert "set_config('enable_sort', 'off', true)" in connection.execute.call_args_list[1].args[0]
+    assert "set_config('jit', 'off', true)" in connection.execute.call_args_list[1].args[0]
     repo, connection = repository(monkeypatch, [(("wrong", 2), [])])
     with pytest.raises(AISearchUnavailableError):
         asyncio.run(repo.search([1, 0], 2))
     assert connection.execute.call_count == 1
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_vector_index_build_checks_validity_and_bounds_memory(monkeypatch, valid):
+    repo, connection = repository(
+        monkeypatch,
+        [(("model", 2), [])] + [(None, [])] * 5 + [((valid,), []), (None, [])],
+    )
+    if valid:
+        assert repo.build_vector_index().startswith("rag_chunks_cosine_")
+    else:
+        with pytest.raises(ValueError, match="invalid"):
+            repo.build_vector_index()
+    statements = [call.args[0] for call in connection.execute.call_args_list]
+    ddl = statements[5].as_string()
+    assert "CONCURRENTLY IF NOT EXISTS" in ddl
+    assert "embedding::vector(2)" in ddl
+    assert "WHERE generation = 'generation'" in ddl
+    assert "SET maintenance_work_mem = '32MB'" in statements
+    assert connection.autocommit is True
+
+
+def test_vector_index_rejects_wrong_generation_and_unsupported_dimension(monkeypatch):
+    repo, connection = repository(monkeypatch, [(("wrong", 2), [])])
+    with pytest.raises(ValueError, match="model mismatch"):
+        repo.build_vector_index()
+    assert connection.execute.call_count == 1
+    repo.dimension = 3072
+    connection.reset_mock()
+    with pytest.raises(ValueError, match="2000"):
+        repo.build_vector_index()
+    connection.execute.assert_not_called()
 
 
 @pytest.mark.parametrize("revision", [None, (1,), (2,)])
