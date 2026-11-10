@@ -9,12 +9,14 @@ service → router. 새 도메인(예: job, policy)이 생기면 이 파일에 �
 # 아래 TYPE_CHECKING 블록은 운영 대시보드 / KPI 지표 provider(파일 맨 끝)의
 # 타입 힌트 전용 — 런타임 import는 각 함수 안에서 지연 수행한다(위 provider들의 상단 import
 # 블록을 건드리지 않기 위함, 이 파일 맨 끝 주석 참고).
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fastapi import Depends
 from pymongo.database import Database
+from pymongo.errors import PyMongoError
 
 from src.api.services.activity_service import ActivityService
 from src.api.services.collection_failure_service import CollectionFailureService
@@ -257,6 +259,19 @@ def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts
     return built
 
 
+def _optional_search_query_log(db: Database) -> SearchQueryLogRepository | None:
+    """기록 저장소의 초기화 실패도 검색에서 격리한다. 다음 요청에서 다시 시도한다."""
+    try:
+        return SearchQueryLogRepository(db)
+    except PyMongoError as exc:
+        # 원문 예외에는 연결 정보가 포함될 수 있어 종류만 남긴다.
+        logging.getLogger(__name__).warning(
+            "검색 질문 기록 초기화 실패: %s; 이번 요청의 기록을 생략합니다",
+            type(exc).__name__,
+        )
+        return None
+
+
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
     from src.shared.config import get_settings
@@ -346,7 +361,7 @@ def build_ai_search_service(
         relevance=stages["relevance"],
         # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
         # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
-        query_log=SearchQueryLogRepository(db),
+        query_log=_optional_search_query_log(db),
         # 단계별 관측은 **평가 회차만** 넘긴다. 요청 경로가 넘기면 요청별 추적을 내보내는 것이
         # 되고, 그것은 지표로 대신하기로 했다. 조립을 여기 하나로 두는 이유는 위와 같다 —
         # 평가가 따로 조립하면 평가가 잰 파이프라인과 운영이 도는 파이프라인이 갈린다.

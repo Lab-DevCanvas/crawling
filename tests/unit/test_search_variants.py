@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import pytest
+from pymongo.errors import ConnectionFailure, OperationFailure
 
 from src.shared.config import get_settings
 from src.shared.config.variants import (
@@ -734,3 +735,31 @@ def test_the_request_path_delegates_to_the_named_assembly(monkeypatch, tmp_path,
     deps.get_ai_search_service(fake_db)
 
     assert called == ["keyword-only"]
+
+
+@pytest.mark.parametrize(
+    "error", [OperationFailure("createIndex denied", 8000), ConnectionFailure("offline")]
+)
+def test_query_log_initialization_failure_does_not_block_search_assembly(
+    monkeypatch, tmp_path, fake_db, caplog, error
+):
+    """운영 읽기 전용 계정의 인덱스 오류를 재현하고 권한 복구 뒤 기록도 재개한다."""
+    stages = {**_ALL_STAGES, "embedding": "none", "vector_retriever": "none"}
+    deps_module = _variant(monkeypatch, tmp_path, stages, settings={})
+    collection = fake_db["search_queries"]
+
+    def denied(*args, **kwargs):
+        raise error
+
+    with monkeypatch.context() as patch:
+        patch.setattr(collection, "create_index", denied)
+        service = deps_module.get_ai_search_service(fake_db)
+
+    assert service.query_log is None
+    assert service.interpreter is not None
+    assert "검색 질문 기록 초기화 실패" in caplog.text
+    assert str(error) not in caplog.text
+
+    recovered = deps_module.get_ai_search_service(fake_db)
+    recovered.query_log.record(message="개발 공모전", result_count=1, status="ok")
+    assert collection.count_documents({"message": "개발 공모전"}) == 1
