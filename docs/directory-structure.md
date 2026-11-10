@@ -264,7 +264,8 @@
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
 │   ├── dump_golden_set.py          # 정답집을 JSON으로 내려받는다(읽기 전용 — 되돌리는 쪽은 없다)
-│   ├── migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮긴다(한 번·멱등)
+│   ├── migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮긴다(한 번·멱등 — 2026-11-10 완료)
+│   ├── apply_api_nginx.sh          # 앞단(nginx) 설정만 기계에 반영한다 — 인증서는 건드리지 않는다
 │   ├── evaluate_pipelines.py       # 이미 모은 증거(JSON)로 파이프라인 하나를 재고 판정해 evaluation/runs/에 회차 결과를 쓴다
 │   ├── gather_evaluation_evidence.py # 수집·색인 평가의 증거를 저장소에서 읽기만 해 JSON으로 쓴다(evaluate_pipelines.py의 입력)
 │   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다

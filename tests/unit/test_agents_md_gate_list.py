@@ -81,3 +81,26 @@ def test_every_checker_file_is_reachable_from_one_of_the_two():
     assert unwired <= {"check_env_readiness"}, (
         f"어디에도 걸리지 않은 검사기: {', '.join(sorted(unwired))}"
     )
+
+
+def _checker_order(path: Path) -> list[str]:
+    """나온 순서대로, 중복은 처음 것만. 문서에는 디버깅용 재언급이 있다."""
+    seen: list[str] = []
+    for name in CHECKER.findall(path.read_text(encoding="utf-8")):
+        if name not in seen:
+            seen.append(name)
+    return seen
+
+
+def test_the_document_lists_the_checkers_in_the_order_ci_runs_them():
+    """문서가 "CI와 **같은 순서**"라고 단정한다 — 그 주장을 기계가 지킨다.
+
+    실제로 어긋나 있었다(두 자리). 순서가 다르면 로컬에서 먼저 터지는 검사와 CI에서 먼저 터지는
+    검사가 달라, "로컬에서는 여기까지 통과했다"는 말이 CI의 어디까지인지 알려 주지 못한다.
+    집합만 견주던 위 시험은 그 어긋남을 보지 못했다.
+    """
+    in_ci = [name for name in _checker_order(WORKFLOW)]
+    in_doc = [name for name in _checker_order(AGENTS) if name in set(in_ci)]
+    expected = [name for name in in_ci if name in set(in_doc)]
+
+    assert in_doc == expected, f"문서 순서 {in_doc}\nCI 순서   {expected}"

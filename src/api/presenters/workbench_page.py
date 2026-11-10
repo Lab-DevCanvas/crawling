@@ -24,6 +24,10 @@
 from __future__ import annotations
 
 import json
+from html import escape
+from typing import Final
+
+from src.core.types.opportunity.enums import LEGACY_CATEGORY_TO_TYPE
 
 _TEMPLATE = """<!doctype html>
 <html lang="ko">
@@ -137,7 +141,7 @@ _TEMPLATE = """<!doctype html>
   <section id="list" class="panel">
     <div class="bar">
       <select id="source"><option value="">소스 전체</option></select>
-      <select id="category"><option value="">유형 전체</option></select>
+      <select id="category">__CATEGORIES__</select>
       <select id="period"><option value="">기간 전체</option>
         <option value="ongoing">진행중</option><option value="upcoming">예정</option>
         <option value="unknown">미상</option><option value="always_open">상시</option></select>
@@ -545,14 +549,21 @@ async function load() {
   fillCategories(data.items);
 }
 
-// 유형 목록을 내놓는 공개 경로가 없다. 목록에 **실제로 나온 값**으로 채운다 — 없는 유형을
-// 고르게 하는 것보다 정직하고, 새 유형이 들어오면 저절로 보인다.
+// 유형 선택지는 **서버가 선언에서 박아 넣는다**(위 `<select id="category">`).
+//
+// 전에는 지금 쪽에 나온 값으로 채웠는데, 목록이 최근 수집순이라 **그날 들어온 유형만** 선택지가
+// 됐다 — 원장에 1,800건 넘게 있는 공모전을 고를 수 없는 날이 생긴다. 쌓인 데이터를 보는 것이
+// 이 화면의 목적이므로, 그것은 목적을 거스르는 동작이었다.
+//
+// 그래도 **처음 보는 값은 덧붙인다.** 선언에 없는 유형이 데이터에 생기면 그 사실이 보여야 한다.
 function fillCategories(items) {
   const pick = $("category");
   const seen = new Set([...pick.options].map((o) => o.value));
   for (const name of [...new Set(items.map((i) => i.category).filter(Boolean))].sort()) {
     if (seen.has(name)) continue;
-    pick.appendChild(el("option", name));
+    const option = el("option", name + " (선언에 없는 값)");
+    option.value = name;
+    pick.appendChild(option);
     seen.add(name);
   }
 }
@@ -694,10 +705,40 @@ $("who").addEventListener("change", () => { remember(); home(); });
 """
 
 
+#: 유형 값의 한국어 이름. **보여 주기 위한 것**이고, 값 자체의 단일 출처는 도메인 선언이다
+#: (`LEGACY_CATEGORY_TO_TYPE`). 여기에 없는 값은 값 그대로 보인다 — 선언에 유형이 더해졌는데
+#: 이름을 빠뜨린 상태는 `tests/unit/test_workbench.py`가 막는다.
+CATEGORY_LABELS: Final[dict[str, str]] = {
+    "contest": "공모전",
+    "activity": "대외활동",
+    "job": "채용",
+    "internship": "인턴",
+    "scholarship": "장학금",
+    "youth-policy": "청년정책",
+    "housing": "주택·주거",
+    "startup-support": "창업지원",
+}
+
+
+def _category_options() -> str:
+    """유형 선택지. **선언에서** 만든다.
+
+    목록에 나온 값으로 채우면 그날 수집된 유형만 고를 수 있다 — 쌓인 데이터를 보는 것이 이
+    화면의 목적인데 그 목적을 거스른다.
+    """
+    options = ['<option value="">유형 전체</option>']
+    for value in sorted(LEGACY_CATEGORY_TO_TYPE):
+        label = CATEGORY_LABELS.get(value, value)
+        options.append(f'<option value="{escape(value, quote=True)}">{escape(label)}</option>')
+    return "".join(options)
+
+
 def render_page(*, prefix: str) -> str:
     """작업대 화면 한 장.
 
     접두사를 **서버가 박아 넣는다** — 화면이 자기 경로를 추측하면 nginx 설정이 바뀔 때 조용히
-    깨진다. 접두사의 단일 출처는 컨테이너 목록이다.
+    깨진다. 접두사의 단일 출처는 컨테이너 목록이다. 유형 선택지도 같은 이유로 서버가 넣는다.
     """
-    return _TEMPLATE.replace("__PREFIX__", json.dumps(prefix))
+    return _TEMPLATE.replace("__PREFIX__", json.dumps(prefix)).replace(
+        "__CATEGORIES__", _category_options()
+    )

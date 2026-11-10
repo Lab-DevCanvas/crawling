@@ -1,9 +1,19 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.11 · 최종 갱신: 2026-10-30
+> 버전: 1.12 · 최종 갱신: 2026-11-10
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
+
+## 무엇부터 보면 되나
+
+| 하려는 일 | 가는 곳 |
+|---|---|
+| **평가 질문을 쓰고 정답을 매긴다**(팀원) | **[작업대 사용 설명서](docs/workbench-guide.md)** → `https://integrated-info.kro.kr/workbench/` |
+| 코드를 고친다(사람·에이전트) | [`AGENTS.md`](AGENTS.md) — 실행 명령, 하드 규칙, 끝내기 전 체크리스트 |
+| 수집을 돌리거나 멈춘다 | [Airflow 운영](docs/airflow-operations.md) |
+| 배포하거나 서버를 본다 | [배포](docs/deployment-gcp.md) |
+| 지금 안 되는 것이 무엇인지 안다 | [제약](docs/limitations.md) |
 
 ## 무엇을 수집하나
 
@@ -35,9 +45,15 @@ pre-commit install                    # 커밋 전 자동 검사 등록(docs/ci-
 # 비밀값 — 아래 "비밀값은 Infisical에 있다" 절에서 두 방법 중 하나를 고른다
 cp .env.example .env                  # 방법 B를 쓸 때만. 값은 직접 채운다
 
-# API 서버(로컬)
+# API 서버(로컬) — 이 저장소에는 앱이 **둘** 있다
 uvicorn src.api.main:app --reload
 # → http://localhost:8000/docs (Swagger UI)
+
+# 평가 작업대(로컬, 별도 앱·별도 포트). 운영에서는 별도 컨테이너로 돈다
+uvicorn src.api.workbench:app --port 8002
+# → http://localhost:8002/workbench
+# 주의: 작업대의 데이터 보기 탭은 운영 API의 공개 경로를 부른다 — 위 8000번 앱도 함께 띄워야
+# 항목 목록·원본·버전 이력이 보인다(운영에서는 앞단이 둘을 같은 주소 아래로 모은다).
 # → http://localhost:8000/activities , http://localhost:8000/raw/{source} , http://localhost:8000/crawl-jobs
 # → http://localhost:8000/source-configs (운영자용 소스 등록·승인·활성화 관리, docs/mongodb-schema.md 참고)
 
@@ -114,7 +130,8 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [에러 처리 · 로깅](docs/error-handling-and-logging.md) | collector/API 계층별 예외·로그 규칙, RFC 9457 에러 응답 포맷 |
 | [예외 카탈로그](docs/exceptions.md) | 예외 클래스 전체 목록(상태코드·에러코드), `src/shared/errors/` 배치 규칙 |
 | [평가 설계](docs/evaluation-design.md) | 파이프라인 넷을 숫자로 재는 법 — 지표 선언, 정답집, 관문 |
-| [평가 작업대](docs/evaluation-platform.md) | 팀이 원격에서 데이터를 보고 질문을 쓰고 정답을 매기는 자리(`/workbench`) |
+| [작업대 사용 설명서](docs/workbench-guide.md) | **팀원이 읽는 글** — 들어가서 무엇을 어떤 순서로 누르는가, 왜 자기 질문을 자기가 못 올리는가 |
+| [평가 환경](docs/evaluation-platform.md) | 그 화면이 왜 그렇게 지어졌는가 — 앱을 가른 이유, 인증 없는 선택의 대가, 정답집이 사는 자리 |
 | [테스트](docs/testing.md) | `tests/` 구조, mongomock 기반 최소 테스트 케이스, OpenAPI 드리프트 테스트 |
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |

@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.0 · 최종 갱신: 2026-11-02
+> 버전: 3.1 · 최종 갱신: 2026-11-10
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -16,6 +16,18 @@
 `common_activities`에 적재하며, `src/core/services/refinement/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
 병합을 채우고, `src/api/`의 FastAPI 서버가 그 결과를 조회/운영 API로 노출한다. 수집 배치는
 오케스트레이터(Airflow)가, 정제 배치는 사람이 수동으로 실행한다.
+
+**이 저장소에는 ASGI 앱이 둘 있다.** 운영 API(`src/api/main.py`)와 **평가 작업대**
+(`src/api/workbench.py`). 작업대는 같은 이미지를 다른 실행 명령으로 띄운 **별도 컨테이너**이고,
+인증이 없으며, 운영 API의 공개 스펙(`openapi.json`)에 한 경로도 나타나지 않는다. 라우터를
+새로 만들면 **그것이 속한 앱**에 등록한다 — 어느 쪽에도 등록하지 않으면
+`tests/unit/test_router_registration.py`가 막는다(두 앱을 모두 본다).
+
+**검색 답변의 정답집은 저장소 파일이 아니라 데이터베이스에 있다**
+(`evaluation_questions`·`evaluation_candidates`·`evaluation_judgements`). 사람이 작업대에서 만들고,
+평가 진입점은 Port로 읽는다. `pipelines/golden/`에 남은 것은 **정제** 기대값뿐이다. 쓰는 법은
+[`docs/workbench-guide.md`](docs/workbench-guide.md), 설계는
+[`docs/evaluation-platform.md`](docs/evaluation-platform.md)가 소유한다.
 
 **수집은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집만 깨어 있고, 색인을 깨우는 것은 아직 상시
 워커다. **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
@@ -33,10 +45,15 @@ pip install -r requirements-dev.txt   # 실행/테스트 의존성 + lint·훅 �
 pre-commit install                    # 커밋할 때마다 로컬 검사 자동 실행
 
 # 실행
-uvicorn src.api.main:app --reload          # API 서버 → http://localhost:8000/docs
+uvicorn src.api.main:app --reload          # 운영 API → http://localhost:8000/docs
+uvicorn src.api.workbench:app --port 8002  # 평가 작업대 → http://localhost:8002/workbench
+                                           #   데이터 보기 탭은 운영 API의 공개 경로를 부른다 —
+                                           #   위 8000번 앱도 함께 띄워야 그 세 탭이 보인다
 python scripts/run_collectors.py           # 전체 collector 실행 + MongoDB 적재(cron 진입점)
 python scripts/run_refinement.py           # 데이터 정제 배치(ANTHROPIC_API_KEY 필요 — 아래 "지금 못 하는 것")
 python scripts/reindex_search.py           # 검색 인덱스 재생성
+python scripts/dump_golden_set.py          # 정답집(질문·후보·판정)을 JSON으로 내려받기(읽기 전용)
+python scripts/migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮기기(한 번·멱등·이미 끝났다)
 python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(적재 없음, 원본 확인용)
 
 # 검증 — CI(.github/workflows/ci.yml)의 test 잡이 도는 것과 같은 순서·같은 명령
@@ -54,13 +71,13 @@ python scripts/check_repo_paths.py                           # 저장소 안 경
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
-python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
 python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
+python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
+python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
 python scripts/check_server_address.py                       # 서버 주소 표기 일치
 python scripts/check_workflow_secrets.py                     # 워크플로 비밀값 취급
-python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
 python scripts/check_infisical_parity.py                     # 비밀값 저장소와 설정 키 일치(CI 전용 — 자격증명이 필요하다)
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
@@ -117,6 +134,10 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
+| 배포 스크립트의 **원격 명령 안에는 리터럴 `
+`도 큰따옴표도 쓰지 않는다** — 그 명령은 큰따옴표 한 덩어리라, 셸이 오류로 잡지 않은 채 **뒤의 줄들이 통째로 사라진다** | `tests/unit/test_deploy_rehearsal.py`의 두 시험 | [배포](docs/deployment-gcp.md) |
+| 새 라우터는 **그것이 속한 앱**에 등록한다(운영 `src/api/main.py` 또는 작업대 `src/api/workbench.py`). 작업대 라우터가 운영 앱에 실리면 공개 스펙이 오염된다 | `tests/unit/test_router_registration.py`(두 앱을 모두 본다) | [평가 환경](docs/evaluation-platform.md) |
+| 검증 명령 목록은 **CI와 같은 순서**로 적는다 | `tests/unit/test_agents_md_gate_list.py` | [ci-cd](docs/ci-cd.md) |
 | 기계가 낸 후보는 그 자체로 정답이 되지 않는다 — 평가가 읽는 정답집은 **사람의 판정만** 입력으로 받는다(후보가 정답이 되면 평가가 자기 출력을 자기 정답으로 채점한다) | `tests/unit/test_golden_set_repository.py`의 `test_candidates_are_not_an_input` | [evaluation-design](docs/evaluation-design.md) |
 | 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
@@ -220,6 +241,9 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
    문서군을 가리키는 이름을 쓴다(`logs/AGENTS.md`, `logs/cron.md`) — 규칙은
    [`docs/README.md`](docs/README.md) "로그 파일의 형식"이 소유한다.
 7. 저장소 밖 참조나 중복 서술을 새로 만들지 않았는가?
+8. 작업대(`/workbench`)의 **동작**을 바꿨다면 [`docs/workbench-guide.md`](docs/workbench-guide.md)의
+   절차가 지금도 맞는가? 그 문서는 코드를 읽지 않는 팀원이 보는 글이라, 틀리면 사람이 틀린
+   순서로 누른다.
 
 ## 문서 규칙
 
@@ -273,7 +297,8 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | `/dashboard/sources`·`/metrics/summary` 각 필드의 계산 근거 | [operations-api.md](docs/operations-api.md) |
 | 지금 못 하는 것과 그 이유 | [limitations.md](docs/limitations.md) |
 | 파이프라인 평가의 설계 — 무엇을 재고, 어떻게 판정하고(관문), 정답집을 어떻게 두는가 | [evaluation-design.md](docs/evaluation-design.md) |
-| 판정을 모으는 화면·서버, 외부 평가 도구를 끼우는 자리 | [evaluation-platform.md](docs/evaluation-platform.md) |
+| 작업대를 **쓰는 법**(팀원이 읽는 글) — 무엇을 어떤 순서로 누르는가, 막혔을 때 무엇을 보는가 | [workbench-guide.md](docs/workbench-guide.md) |
+| 그 화면이 **왜 그렇게 지어졌는가** — 앱을 가른 이유, 인증 없는 선택의 대가, 정답집이 사는 자리, 외부 평가 도구를 끼우는 자리 | [evaluation-platform.md](docs/evaluation-platform.md) |
 | 지표 선언 표(임계·최소 표본) — 선언 파일에서 생성되므로 손으로 고치지 않는다 | [evaluation-reference.md](docs/evaluation-reference.md) |
 | 사용자·제품 행동 분석을 **나중에 붙일 때** 무엇이 이미 정해져 있는가 | [product-analytics.md](docs/product-analytics.md) |
 | 팀이 함께 골든셋을 만드는 작업대와 조합 비교 평가의 **계획**(결정·범위·지울 것) | [evaluation-workbench-plan.md](docs/evaluation-workbench-plan.md) |

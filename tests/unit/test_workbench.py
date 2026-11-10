@@ -332,3 +332,27 @@ def test_the_page_offers_retiring_and_fixing_the_intent():
 
     assert "/intent" in page
     assert "/retire" in page
+
+
+def test_every_category_in_the_declaration_is_offered_in_the_filter():
+    """선택지를 **목록에 나온 값**으로 채우면 그날 수집된 유형만 고를 수 있다.
+
+    실제로 그랬다: 첫 쪽이 최근 수집순이라 청년정책 하나만 선택지였고, 원장에 1,800건 넘게 있는
+    공모전은 고를 길이 없었다. 쌓인 데이터를 보는 것이 이 화면의 목적인데 그 목적을 거슬렀다.
+    """
+    from src.core.types.opportunity.enums import LEGACY_CATEGORY_TO_TYPE
+
+    page = _page()
+
+    for value in LEGACY_CATEGORY_TO_TYPE:
+        assert f'<option value="{value}">' in page, f"유형 '{value}'을(를) 고를 수 없다"
+
+
+def test_every_offered_category_has_a_korean_name():
+    """값 그대로 보이면 코드를 읽지 않는 팀원에게는 뜻이 없는 글자다."""
+    from src.api.presenters.workbench_page import CATEGORY_LABELS
+    from src.core.types.opportunity.enums import LEGACY_CATEGORY_TO_TYPE
+
+    missing = set(LEGACY_CATEGORY_TO_TYPE) - set(CATEGORY_LABELS)
+
+    assert not missing, f"한국어 이름이 없는 유형: {sorted(missing)}"
