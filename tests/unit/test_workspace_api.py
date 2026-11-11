@@ -37,3 +37,47 @@ def test_workspace_rejects_owner_and_unbounded_messages(auth_client):
         ).status_code
         == 422
     )
+
+
+def test_workspace_pins_round_trip_and_limit(auth_client):
+    log_in(auth_client)
+    path = "/accounts/me/workspace"
+    conversations = [
+        {
+            "id": f"c{i}",
+            "title": "대화",
+            "updatedAt": "",
+            "isPinned": True,
+            "messages": [
+                {"id": "m", "role": "user", "text": "질문", "createdAt": "", "isPinned": True}
+            ],
+        }
+        for i in range(5)
+    ]
+    value = {"revision": 0, "data": {"conversations": conversations}}
+    assert auth_client.put(path, json=value).status_code == 200
+    loaded = auth_client.get(path).json()
+    assert (
+        loaded["data"]["conversations"]
+        == auth_client.put(path, json={**value, "revision": 1}).json()["data"]["conversations"]
+    )
+    assert loaded["data"]["conversations"][0]["messages"][0]["isPinned"] is True
+    conversations.append({"id": "six", "title": "추가", "updatedAt": "", "isPinned": True})
+    assert auth_client.put(path, json={**value, "revision": 2}).status_code == 422
+    conversations[0]["isPinned"] = False
+    assert auth_client.put(path, json={**value, "revision": 2}).status_code == 200
+
+
+def test_workspace_legacy_pins_and_duplicate_messages(auth_client):
+    log_in(auth_client)
+    path = "/accounts/me/workspace"
+    message = {"id": "m", "role": "assistant", "text": "답변", "createdAt": ""}
+    conversation = {"id": "c", "title": "기존", "updatedAt": "", "messages": [message]}
+    value = {"revision": 0, "data": {"conversations": [conversation]}}
+    response = auth_client.put(path, json=value)
+    assert response.status_code == 200
+    saved = response.json()["data"]["conversations"][0]
+    assert saved["isPinned"] is False
+    assert saved["messages"][0]["isPinned"] is False
+    conversation["messages"].append(message)
+    assert auth_client.put(path, json={**value, "revision": 1}).status_code == 422

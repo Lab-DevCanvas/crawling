@@ -1,4 +1,4 @@
-"""개인 작업공간 HTTP 계약. 메시지 수·문자 수·전체 크기를 제한한다."""
+"""개인 작업공간 HTTP 계약. 채팅·메시지 고정 상태와 저장 한도를 검증한다."""
 
 from typing import Annotated, Literal, Self
 
@@ -10,6 +10,7 @@ Identifier = Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[A-Za
 class SavedMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: Identifier
+    isPinned: bool = False
     role: Literal["user", "assistant"]
     text: str = Field(max_length=20000)
     createdAt: str = Field(max_length=40)
@@ -24,9 +25,16 @@ class SavedMessage(BaseModel):
 class SavedConversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: Identifier
+    isPinned: bool = False
     title: str = Field(max_length=200)
     messages: list[SavedMessage] = Field(default_factory=list, max_length=200)
     updatedAt: str = Field(max_length=40)
+
+    @model_validator(mode="after")
+    def unique_message_ids(self) -> Self:
+        if len({message.id for message in self.messages}) != len(self.messages):
+            raise ValueError("메시지 식별자는 대화 안에서 중복될 수 없습니다.")
+        return self
 
 
 class WorkspaceData(BaseModel):
@@ -39,6 +47,8 @@ class WorkspaceData(BaseModel):
     def bounded_size(self) -> Self:
         if len(self.model_dump_json().encode("utf-8")) > 2_000_000:
             raise ValueError("개인 작업공간은 2MB 이하로 저장해주세요.")
+        if sum(conversation.isPinned for conversation in self.conversations) > 5:
+            raise ValueError("채팅방은 최대 5개까지 고정할 수 있습니다.")
         if len({c.id for c in self.conversations}) != len(self.conversations):
             raise ValueError("대화 식별자는 중복될 수 없습니다.")
         return self
