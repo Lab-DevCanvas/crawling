@@ -4581,6 +4581,11 @@
             "title": "Id",
             "type": "string"
           },
+          "isPinned": {
+            "default": false,
+            "title": "Ispinned",
+            "type": "boolean"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/SavedMessage"
@@ -4664,6 +4669,11 @@
             "pattern": "^[A-Za-z0-9_-]+$",
             "title": "Id",
             "type": "string"
+          },
+          "isPinned": {
+            "default": false,
+            "title": "Ispinned",
+            "type": "boolean"
           },
           "resultIds": {
             "items": {

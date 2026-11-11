@@ -1558,6 +1558,7 @@ _필드 없음_
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `id` | `string` | 예 | - |
+| `isPinned` | `boolean` | 아니오 | - |
 | `messages` | array of [`SavedMessage`](#savedmessage) | 아니오 | - |
 | `title` | `string` | 예 | - |
 | `updatedAt` | `string` | 예 | - |
@@ -1572,6 +1573,7 @@ _필드 없음_
 | `error` | `boolean` | 아니오 | - |
 | `errorCode` | `string` 또는 `null` | 아니오 | - |
 | `id` | `string` | 예 | - |
+| `isPinned` | `boolean` | 아니오 | - |
 | `resultIds` | array of `string` | 아니오 | - |
 | `retryable` | `boolean` 또는 `null` | 아니오 | - |
 | `role` | `string` | 예 | - |
