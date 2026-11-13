@@ -49,6 +49,10 @@ invalid 인덱스는 성공으로 처리하지 않으며, 운영자가 상태를
 검색 실패로 카드가 없으면 재시도 안내를 반환하며 실제 정상 검색의 빈 결과와 구분한다.
 관련성 검증 오류는 원문 없이 요청 ID와 내부 오류 설명을 기록한다.
 
+요청 하나가 거친 단계와 각 단계에 들어온·나간 후보 식별자, 걸린 시간, 조합 이름은
+`SearchTracePort`로 내보낸다(`AI_TRACE_ENABLED`, 기본 켜짐). 실패한 요청도 남긴다 —
+되짚을 값이 가장 큰 쪽이 그쪽이다. **기록 실패는 검색을 깨뜨리지 않는다.**
+
 MongoDB 키워드 후보와 선택적인 pgvector 후보를 RRF로 합친다 — 검색기마다 공고 단위로
 중복을 지운 뒤 순위 `r`(1부터)에 `1/(60 + r)`을 더하고, 동점은 공고 ID 순으로 정한다.
 가중치는 없고 상수 60은 코드에 박혀 있다(`src/core/services/search_policy.py`). 키워드
@@ -167,6 +171,7 @@ export AI_VECTOR_ENABLED=true
 | `AI_SEARCH_TIMEOUT_SECONDS`, `AI_PROVIDER_TIMEOUT_SECONDS` | 전체 30초·공급자 12초, 전체 한도 내 생성 별도 제한 |
 | `AI_SEARCH_PER_MINUTE`, `AI_SEARCH_PER_DAY`, `AI_SEARCH_CONCURRENCY` | 10·100·2, 단일 프로세스 로컬 한도 |
 | `AI_VECTOR_ENABLED`, `AI_POSTGRES_DSN` | 선택적 벡터 검색 활성화와 접속 문자열 |
+| `AI_TRACE_ENABLED` | 검색 한 건의 기록. **기본 true**이고 끌 때만 적는다 — 지금은 로그로 나간다(단계·후보 식별자·지연·조합 이름). 질문 본문과 공고 원문은 남기지 않는다 |
 | `SEARCH_INDEX_GENERATION` | 활성 세대, 기본 `local-v1` |
 | `AI_RERANK_ENABLED`, `GOOGLE_CLOUD_PROJECT`, `RERANK_MODEL` | 선택적 재정렬, 기본 비활성 / 모델 `semantic-ranker-default-004` |
 

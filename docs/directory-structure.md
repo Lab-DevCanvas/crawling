@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.42 · 최종 갱신: 2026-11-10
+> 버전: 1.43 · 최종 갱신: 2026-11-13
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -107,6 +107,7 @@
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
 │   │   │   ├── ai_search.py        #   공급자 독립 검색·근거·계획 타입
+│   │   │   ├── search_trace.py     #   검색 한 건의 기록 — 단계·식별자·조합(바꿀 수 없는 값)
 │   │   │   ├── evaluation.py       #   평가 지표 선언의 값 타입(MetricSpec·Direction) — docs/evaluation-design.md
 │   │   │   ├── golden.py           #   정답집을 만드는 쪽의 값 타입 — 질문·후보와 그 상태 값
 │   │   │   ├── account/            #   계정·세션·프로필 — enums.py(어휘) + models.py(필드 구조)
@@ -160,6 +161,7 @@
 │   │       ├── collection_failure_repository.py # CollectionFailureRepositoryPort
 │   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
 │   │       ├── search_stages.py             # SearchStageRecorderPort — 검색 단계별로 들어온·나간 후보를 적는다(평가 회차만 끼운다)
+│   │       ├── search_trace.py              # SearchTracePort — 운영 검색 한 건의 기록을 내보낸다(어떤 실패도 검색을 깨뜨리지 않는다)
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -207,6 +209,7 @@
 │   │   ├── ai_endpoints.py          # AI 공급자 공통 전송 — 주소 조립·요청 송신·실패 변환
 │   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
+│   │   ├── search_trace_log.py      # LoggingSearchTrace — 검색 기록을 한 줄 JSON 로그로(질문 본문·원문은 남기지 않는다)
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)

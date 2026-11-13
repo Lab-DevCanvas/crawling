@@ -5,6 +5,7 @@ import logging
 import time
 from collections import Counter, deque
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -21,6 +22,7 @@ from src.core.ports.ai_search import (
 )
 from src.core.ports.search_query_log import SearchQueryLogPort
 from src.core.ports.search_stages import SearchStageRecorderPort
+from src.core.ports.search_trace import SearchTracePort
 from src.core.services.search_duplicates import group_search_duplicates
 from src.core.services.search_policy import (
     candidate_matches,
@@ -42,6 +44,7 @@ from src.core.types.ai_search import (
     SearchCommand,
     SearchResult,
 )
+from src.core.types.search_trace import SearchTrace, StageTrace
 from src.shared.errors.ai_search import (
     AIProviderError,
     AIProviderLimitError,
@@ -52,6 +55,16 @@ from src.shared.errors.ai_search import (
 )
 
 logger = logging.getLogger("taco_infocroll.api")
+
+#: 요청 하나의 단계 기록을 모으는 자리.
+#:
+#: 문맥 변수인 이유가 둘이다. (1) **요청 하나의 수명만 산다** — 서비스 인스턴스에 두면 요청마다
+#: 쌓여 프로세스 수명 동안 자라고, 그것이 평가 수집기를 운영에 끼우지 않는 이유였다.
+#: (2) 단계를 적는 자리가 여덟 곳인데, 인자로 넘기면 그 여덟 곳과 그 사이의 함수 서명이 모두
+#: 바뀐다. 비동기 작업마다 문맥이 복사되므로 동시에 도는 요청이 서로의 기록에 섞이지 않는다.
+#:
+#: `None`은 "적을 자리가 없다"는 뜻이다 — 기록을 쓰지 않는 조립에서는 식별자 목록조차 만들지 않는다.
+_TRACE_STAGES: ContextVar[list[StageTrace] | None] = ContextVar("search_trace_stages", default=None)
 
 
 class SearchAdmission:
@@ -100,6 +113,8 @@ class AISearchService:
         relevance: RelevancePort | None = None,
         query_log: SearchQueryLogPort | None = None,
         stage_recorder: SearchStageRecorderPort | None = None,
+        trace: SearchTracePort | None = None,
+        variant: str = "",
     ):
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
@@ -107,9 +122,14 @@ class AISearchService:
         self.relevance = relevance
         #: 실사용 질문을 남기는 자리. 없으면 남기지 않는다 — 기록은 검색의 전제가 아니다.
         self.query_log = query_log
-        #: 단계별 관측을 적는 자리. **평가 회차만 끼운다** — 요청 경로가 끼우면 요청별 추적을
-        #: 내보내는 것이 되고, 그것은 지표로 대신하기로 했다(docs/evaluation-platform.md 4절).
+        #: 단계별 관측을 적는 자리. **평가 회차만 끼운다** — 그 수집기는 회차 동안 메모리에
+        #: 쌓여 증거 파일로 나가는 것이라, 운영 요청 경로가 끼우면 프로세스 수명 동안 자란다.
+        #: 운영의 요청별 기록은 아래 `trace`가 맡는다(docs/evaluation-platform.md 4절).
         self.stage_recorder = stage_recorder
+        #: 운영 요청 한 건을 되짚을 수 있게 내보내는 자리. 없으면 내보내지 않는다.
+        self.trace = trace
+        #: 이 서비스가 조립된 조합의 이름. 기록에 실어야 **무엇이 돌았는지**를 나중에 안다.
+        self.variant = variant
 
     async def search(
         self,
@@ -131,6 +151,10 @@ class AISearchService:
         self.admission.enter(now.date().isoformat())
         start = time.monotonic()
         request_id = str(uuid4())
+        # 단계 기록을 모을 자리. **요청 하나의 수명만** 살도록 문맥 변수에 둔다 — 인스턴스에
+        # 두면 요청마다 쌓여 프로세스 수명 동안 자라고(평가 수집기가 그래서 운영에 끼지 않는다),
+        # 모든 단계에 인자로 넘기면 여덟 자리를 고쳐야 한다. 기록할 자리가 없으면 만들지 않는다.
+        token = _TRACE_STAGES.set([] if self.trace is not None else None)
         try:
             async with asyncio.timeout(self.timeout):
                 result = await self._search(
@@ -147,6 +171,13 @@ class AISearchService:
                 (time.monotonic() - start) * 1000,
             )
             self._remember(command, result)
+            self._trace(
+                request_id,
+                correlation_id,
+                status=result.status,
+                retrieval_mode=result.retrieval_mode,
+                total_ms=(time.monotonic() - start) * 1000,
+            )
             return result
         except AIProviderError as exc:
             if exc.status_code == 429:
@@ -155,6 +186,16 @@ class AISearchService:
         except TimeoutError:
             raise AISearchUnavailableError("검색 처리 시간이 초과되었습니다.") from None
         finally:
+            # 실패한 요청도 기록한다 — **되짚을 값이 가장 큰 쪽이 그쪽이다.** 성공했을 때는 위에서
+            # 이미 넘겼으므로, 여기서는 아직 넘기지 않은 경우만 넘긴다.
+            self._trace(
+                request_id,
+                correlation_id,
+                status="failed",
+                retrieval_mode="unknown",
+                total_ms=(time.monotonic() - start) * 1000,
+            )
+            _TRACE_STAGES.reset(token)
             self.admission.leave()
 
     def _remember(self, command: SearchCommand, result: SearchResult) -> None:
@@ -173,9 +214,43 @@ class AISearchService:
         except Exception:  # noqa: BLE001 - 기록 실패가 검색을 깨뜨리지 않게 한다
             logger.warning("검색 질문 기록 실패", exc_info=True)
 
+    def _trace(
+        self,
+        request_id: str,
+        correlation_id: str | None,
+        *,
+        status: str,
+        retrieval_mode: str,
+        total_ms: float,
+    ) -> None:
+        """요청 하나의 기록을 내보낸다. **실패를 삼키고, 한 요청에 한 번만 내보낸다.**
+
+        한 번만 내보내는 장치가 필요한 이유: 성공 경로와 `finally`가 **둘 다** 부른다(실패한
+        요청도 남겨야 하고, 되짚을 값은 그쪽이 더 크다). 모은 자리를 비워 두 번째 호출이 스스로
+        돌아가게 한다 — 부르는 쪽이 "이미 넘겼나"를 기억하지 않아도 된다.
+        """
+        stages = _TRACE_STAGES.get()
+        if self.trace is None or stages is None:
+            return
+        _TRACE_STAGES.set(None)
+        try:
+            self.trace.record(
+                SearchTrace(
+                    request_id=request_id,
+                    correlation_id=correlation_id or UNKNOWN_CORRELATION_ID,
+                    variant=self.variant,
+                    status=status,
+                    retrieval_mode=retrieval_mode,
+                    total_ms=total_ms,
+                    stages=tuple(stages),
+                )
+            )
+        except Exception:  # noqa: BLE001 - 기록 실패가 검색을 깨뜨리지 않게 한다
+            logger.warning("검색 기록 실패 request_id=%s", request_id, exc_info=True)
+
     def _marks(self, candidates: list[SearchCandidate]) -> tuple[str, ...]:
         """단계에 들어온 후보의 식별자. 적을 자리가 없으면 만들지 않는다."""
-        if self.stage_recorder is None:
+        if self.stage_recorder is None and self.trace is None:
             return ()
         return tuple(candidate.detail_id for candidate in candidates)
 
@@ -192,7 +267,16 @@ class AISearchService:
         삼키는 이유는 `_remember()`와 같다 — 적는 일은 나중에 범인을 지목하려고 두는 것이고
         검색의 전제가 아니다. 떨어진 후보를 따로 넘기지 않는다: 들어온 것에서 나간 것을 뺀
         것이라, 두 벌로 담으면 한쪽만 고쳐질 수 있다.
+
+        받는 자리가 둘이다 — 평가 회차의 수집기와 운영의 요청별 기록. **같은 값을 두 번 만들지
+        않고** 한 번 만들어 양쪽에 넘긴다.
         """
+        elapsed_ms = (time.monotonic() - started) * 1000
+        left_ids = tuple(candidate.detail_id for candidate in left)
+        stages = _TRACE_STAGES.get()
+        if stages is not None:
+            # 이 목록은 **요청 하나의 수명**만 산다. 인스턴스에 두면 프로세스 수명 동안 자란다.
+            stages.append(StageTrace(name, entered, left_ids, elapsed_ms))
         if self.stage_recorder is None:
             return
         try:
@@ -200,8 +284,8 @@ class AISearchService:
                 request_id=request_id,
                 name=name,
                 entered=entered,
-                left=[candidate.detail_id for candidate in left],
-                elapsed_ms=(time.monotonic() - started) * 1000,
+                left=list(left_ids),
+                elapsed_ms=elapsed_ms,
             )
         except Exception:  # noqa: BLE001 - 관측 기록 실패가 검색을 깨뜨리지 않게 한다
             logger.warning("검색 단계 관측 기록 실패 stage=%s", name, exc_info=True)

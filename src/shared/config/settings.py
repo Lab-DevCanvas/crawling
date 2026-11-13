@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # 지금 쓸 검색 변형의 이름. 비우면 `pipelines/variants.toml`의 기본값을 쓴다.
     # 개발 환경만 다른 조합으로 띄우는 수단이다 — 선언 파일을 고치지 않고 환경에서 고른다.
     search_variant: str = ""
+    # 검색 한 건의 기록을 내보낼지. **끄는 쪽이 설정이고 기본은 켜짐**이다 — 되짚을 수 없는
+    # 검색이 기본값이면 장애가 났을 때 가장 필요한 것이 없다. 끄면 후보 식별자 목록조차 만들지
+    # 않는다. 무엇을 남기는지는 src/infra/search_trace_log.py가 소유한다.
+    ai_trace_enabled: bool = True
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
     search_index_generation: str = "local-v1"

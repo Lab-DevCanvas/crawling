@@ -31,6 +31,7 @@ from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.search_query_log_repository import SearchQueryLogRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
+from src.infra.search_trace_log import LoggingSearchTrace
 from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
     SearchVariant,
@@ -362,10 +363,18 @@ def build_ai_search_service(
         # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
         # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
         query_log=_optional_search_query_log(db),
-        # 단계별 관측은 **평가 회차만** 넘긴다. 요청 경로가 넘기면 요청별 추적을 내보내는 것이
-        # 되고, 그것은 지표로 대신하기로 했다. 조립을 여기 하나로 두는 이유는 위와 같다 —
-        # 평가가 따로 조립하면 평가가 잰 파이프라인과 운영이 도는 파이프라인이 갈린다.
+        # 단계별 관측(평가 수집기)은 **평가 회차만** 넘긴다. 그 수집기는 회차 동안 메모리에
+        # 쌓여 증거 파일로 나가는 것이라, 요청 경로가 끼우면 프로세스 수명 동안 자란다.
+        # 조립을 여기 하나로 두는 이유는 위와 같다 — 평가가 따로 조립하면 평가가 잰 파이프라인과
+        # 운영이 도는 파이프라인이 갈린다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
+        # 운영 요청 한 건의 기록. **일부러 남기지 않던 자리**였고(추적 플랫폼을 들이지 않기로
+        # 했으므로) 그래서 실패한 검색을 되짚을 수단이 없었다. 지금은 남기되 담는 자리는 Port
+        # 뒤에 둔다 — 로그에서 저장소로 옮길 때 검색 경로를 건드리지 않는다. 스위치는 끄는 것만
+        # 한다(기본은 켜짐): 끄면 식별자 목록조차 만들지 않는다.
+        trace=LoggingSearchTrace() if s.ai_trace_enabled else None,
+        # 이 요청이 **어느 조합으로** 돌았는지. 기록에 실리지 않으면 기록을 비교에 쓸 수 없다.
+        variant=variant.name,
     )
 
 

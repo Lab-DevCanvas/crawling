@@ -369,9 +369,15 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
                 assert getattr(service, stage) is None, (
                     f"{name}: 선언은 {stage}를 쓰지 않는다는데 조립이 붙였다"
                 )
-        # 운영 경로는 단계 관측을 적지 않는다 — 요청별 추적을 내보내지 않기로 한 결정이
-        # 코드의 기본 상태로 지켜지는지 본다.
+        # 운영 경로는 **평가 수집기**를 끼우지 않는다. 그 수집기는 회차 동안 메모리에 쌓여
+        # 증거 파일로 나가는 것이라, 요청 경로가 끼우면 프로세스 수명 동안 자란다. 운영의
+        # 요청별 기록은 별도 Port(`trace`)가 맡고, 그쪽은 아래에서 붙는지 본다.
         assert service.stage_recorder is None
+        # 그 기록은 **기본으로 붙어 있어야** 한다 — 되짚을 수 없는 검색이 기본값이면 장애가
+        # 났을 때 가장 필요한 것이 없다. 조립이 조용히 빠뜨리는 것을 막는다.
+        assert service.trace is not None
+        # 어느 조합으로 돌았는지가 기록에 실려야 기록을 비교에 쓸 수 있다.
+        assert service.variant == name
 
 
 # ---------------------------------------------------------------------------
