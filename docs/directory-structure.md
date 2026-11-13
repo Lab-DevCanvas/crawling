@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.44 · 최종 갱신: 2026-11-14
+> 버전: 1.45 · 최종 갱신: 2026-11-14
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -162,6 +162,8 @@
 │   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
 │   │       ├── search_stages.py             # SearchStageRecorderPort — 검색 단계별로 들어온·나간 후보를 적는다(평가 회차만 끼운다)
 │   │       ├── search_trace.py              # SearchTracePort — 운영 검색 한 건의 기록을 내보낸다(어떤 실패도 검색을 깨뜨리지 않는다)
+│   │       ├── chunking.py                  # ChunkerPort — 근거를 어떻게 자를지(색인 배치만 쓴다)
+│   │       ├── decision.py                  # DecisionPort — 선택지와 확률만 답하는 모델(질문을 묶어 묻는다)
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -210,6 +212,7 @@
 │   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
 │   │   ├── search_trace_log.py      # LoggingSearchTrace — 검색 기록을 한 줄 JSON 로그로(질문 본문·원문은 남기지 않는다)
+│   │   ├── ai_decision.py           # 결정 모델 어댑터 — 선택지 밖의 답을 거절한다
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)

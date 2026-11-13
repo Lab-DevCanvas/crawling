@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     #: 기본값을 비워 두는 이유: 주소를 넣지 않은 환경(로컬·CI)에서 알림을 시도하면 매번 실패가
     #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
     failure_webhook_url: str = ""
+    # 분류·결정 전용 모델(글을 쓰지 않고 선택지와 확률만 답한다). **끄는 쪽이 설정이다** —
+    # 꺼져 있는데 조합이 그 모델을 쓰겠다고 적혀 있으면 조립이 거절한다(조용히 다른 조합으로
+    # 떨어지지 않는다). 키가 비어 있는 것도 같다.
+    decision_enabled: bool = False
+    decision_api_key: str = ""
+    decision_model: str = "jev-latest"
+    decision_base_url: str = "https://api.typesafe.ai/v1"
     ai_rerank_enabled: bool = False
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"

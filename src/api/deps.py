@@ -23,6 +23,7 @@ from src.api.services.collection_failure_service import CollectionFailureService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
+from src.core.ports.decision import DecisionPort
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
@@ -171,7 +172,15 @@ _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
     },
     "embedding": {"google": lambda parts: parts.google},
     "vector_retriever": {"search_index": lambda parts: parts.vector()},
-    "relevance": {"grounded": lambda parts: parts.relevance()},
+    "relevance": {
+        "grounded": lambda parts: parts.relevance(),
+        # 분류 모델이 **구절을 고른다** — 원문 대조는 그대로 유지된다.
+        "decision_fragment": lambda parts: parts.decision_fragment(),
+        # 적합/부적합만 받는다. 가장 싸고 **원문 대조가 없다**(그 대가는 선언 설명이 밝힌다).
+        "decision_binary": lambda parts: parts.decision_binary(),
+        # 분류로 걸러낸 뒤 통과분만 기존 판정기에 넘긴다. 계약은 그대로, 호출은 둘.
+        "decision_then_grounded": lambda parts: parts.decision_then_grounded(),
+    },
     "reranker": {"google": lambda parts: parts.reranker()},
     "generator": {"google": lambda parts: parts.google},
 }
@@ -192,6 +201,30 @@ _STAGE_SWITCHES: dict[str, str] = {
     "vector_retriever": "ai_vector_enabled",
     "reranker": "ai_rerank_enabled",
 }
+
+
+def _decision(settings) -> "DecisionPort":
+    """결정 모델 어댑터. 꺼져 있거나 키가 없으면 **조립 시점에 거절한다.**
+
+    기능 스위치로 두지 않는 이유: 기존 스위치는 단계를 끄는 일만 한다. 그런데 이 모델을 쓰는
+    조합에서 그 단계를 끄면 **질문 해석이 비거나 관련성 판정이 사라진 다른 조합**이 돌고, 평가는
+    그것을 모른다 — 이 저장소가 가장 경계하는 "정상으로 보이면서 틀린 결론"이다. 그래서 스위치가
+    꺼져 있으면 폴백하지 않고 설정 오류로 거절한다.
+    """
+    from src.infra.ai_decision import DecisionModel
+
+    if not settings.decision_enabled:
+        raise SearchVariantSetupError(
+            "이 조합은 분류 모델을 쓰는데 DECISION_ENABLED가 꺼져 있습니다."
+        )
+    if not settings.decision_api_key:
+        raise SearchVariantSetupError("분류 모델 키(DECISION_API_KEY)가 없습니다.")
+    return DecisionModel(
+        settings.decision_api_key,
+        settings.decision_model,
+        settings.ai_provider_timeout_seconds,
+        base_url=settings.decision_base_url,
+    )
 
 
 def _active_variant(requested: str) -> SearchVariant:
@@ -243,6 +276,9 @@ class _SearchParts:
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
     _relevance: Callable[[], object]
+    _decision_fragment: Callable[[], object]
+    _decision_binary: Callable[[], object]
+    _decision_then_grounded: Callable[[], object]
 
     def keyword_substring(self) -> object:
         return self._keyword_substring()
@@ -255,6 +291,15 @@ class _SearchParts:
 
     def relevance(self) -> object:
         return self._relevance()
+
+    def decision_fragment(self) -> object:
+        return self._decision_fragment()
+
+    def decision_binary(self) -> object:
+        return self._decision_binary()
+
+    def decision_then_grounded(self) -> object:
+        return self._decision_then_grounded()
 
 
 def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
@@ -308,6 +353,11 @@ def build_ai_search_service(
     봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
     from src.core.services.search_relevance import GroundedRelevanceJudge
+    from src.core.services.search_relevance_decision import (
+        BinaryDecisionJudge,
+        FragmentDecisionJudge,
+        TwoStageJudge,
+    )
     from src.infra.ai_google import GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever
@@ -361,6 +411,12 @@ def build_ai_search_service(
             base_url=s.google_ranking_base_url,
         ),
         _relevance=lambda: GroundedRelevanceJudge(google),
+        _decision_fragment=lambda: FragmentDecisionJudge(_decision(s)),
+        _decision_binary=lambda: BinaryDecisionJudge(_decision(s)),
+        # 두 겹이다 — 분류로 걸러내고, 통과분만 기존 판정기가 본다.
+        _decision_then_grounded=lambda: TwoStageJudge(
+            BinaryDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)
+        ),
     )
     stages = _build_stages(variant, s, parts)
 

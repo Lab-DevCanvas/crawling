@@ -1,4 +1,4 @@
-> 버전: 1.34 · 최종 갱신: 2026-11-13
+> 버전: 1.35 · 최종 갱신: 2026-11-14
 > 역할/범위: AI 추천·공고 비교·지원 계획 API의 현재 구현, 로컬 실행, 설정과 검증 방법을 소유한다. 목표 설계는 [rag-design-plan.md](./rag-design-plan.md), 미완료 사항은 [limitations.md](./limitations.md)가 소유한다.
 
 # AI 검색 파일럿
@@ -171,6 +171,7 @@ export AI_VECTOR_ENABLED=true
 | `AI_SEARCH_TIMEOUT_SECONDS`, `AI_PROVIDER_TIMEOUT_SECONDS` | 전체 30초·공급자 12초, 전체 한도 내 생성 별도 제한 |
 | `AI_SEARCH_PER_MINUTE`, `AI_SEARCH_PER_DAY`, `AI_SEARCH_CONCURRENCY` | 10·100·2, 단일 프로세스 로컬 한도 |
 | `AI_VECTOR_ENABLED`, `AI_POSTGRES_DSN` | 선택적 벡터 검색 활성화와 접속 문자열 |
+| `DECISION_ENABLED`, `DECISION_API_KEY`, `DECISION_MODEL`, `DECISION_BASE_URL` | 분류·결정 전용 모델(글을 쓰지 않고 선택지와 확률만 답한다). 기본 꺼짐. **꺼져 있는데 그 모델을 쓰는 조합을 고르면 서버가 뜨지 않는다** — 조용히 다른 조합으로 떨어지지 않는다 |
 | `AI_TRACE_ENABLED` | 검색 한 건의 기록. **기본 true**이고 끌 때만 적는다 — 지금은 로그로 나간다(단계·후보 식별자·지연·조합 이름). 질문 본문과 공고 원문은 남기지 않는다 |
 | `SEARCH_INDEX_GENERATION` | 활성 세대, 기본 `local-v1` |
 | `AI_RERANK_ENABLED`, `GOOGLE_CLOUD_PROJECT`, `RERANK_MODEL` | 선택적 재정렬, 기본 비활성 / 모델 `semantic-ranker-default-004` |
@@ -203,6 +204,13 @@ Google Ranking API는 AI Studio 키와 별개다. GCP 프로젝트, 결제 연�
 같은 검색 세대에 대한 배치는 한 번에 하나만 실행한다 — **전수 배치와 증분 워커가 같은 PostgreSQL advisory lock을 잡아 뒤에 온 쪽을 거절한다.** 잠금 이름은 저장소가 소유한다(`SearchIndexRepository.LOCK_PREFIX` + 세대). 거절이 조용한 덮어쓰기보다 낫다: 겹치면 전수가 세대 행을 지우고 다시 넣는 사이 증분이 써 넣은 공고가 사라지고, 그 공고의 작업은 이미 완료로 마감돼 다시 색인되지 않는다. 변경 공고의 증분 동기화는 아래 워커가 담당한다.
 
 GCP 테스트 환경 구성과 접속 방식은 [배포 가이드](./deployment-gcp.md)의 RAG 파일럿 절을 따른다.
+
+관련성 판정은 **갈아끼울 수 있다.** 지금 도는 것은 생성 모델이 구절과 이유를 내는 방식이고
+(`grounded`), 분류 모델로 구절만 고르게 하거나(`decision_fragment`), 적합·부적합만 받거나
+(`decision_binary`), 분류로 걸러낸 뒤 통과분만 생성 모델이 보는 조합(`decision_then_grounded`)을
+선언에서 고를 수 있다. **적합·부적합만 받는 조합은 원문 대조가 없다** — 선택이 그 사실을
+스스로 들고 다니고(`RelevanceSelection.grounded`), 공유 정책은 그 선언에 맞춰 검사한다.
+어느 쪽이 나은지는 정답집으로 재야 하며, 운영 기본값은 `baseline`이다.
 
 `src/core/services/search_policy.py`는 날짜·필터·자격·RRF·인용 검증,
 `src/api/services/ai_search_service.py`는 요청 조정,

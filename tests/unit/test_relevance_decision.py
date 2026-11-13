@@ -1,0 +1,167 @@
+"""분류 모델로 관련성을 판정하는 세 전략.
+
+## 무엇을 고정하는가
+
+1. **한 번의 호출로 후보 전체를 묻는다.** 한 건씩 물으면 이 모델을 쓰는 이유(비용·지연)가
+   사라지는데, 그 퇴행은 결과가 같아서 눈에 띄지 않는다.
+2. **선택지 밖의 답은 거절한다.** 서버가 추측해 메우면 그 추측이 판정 결과가 된다.
+3. **원문 대조를 포기한 전략은 그 사실을 스스로 말한다.** 조용히 느슨해지는 것과 다르다.
+4. **스위치나 키가 없으면 조립이 거절한다.** 폴백하면 판정이 사라진 다른 조합이 돈다.
+"""
+
+import asyncio
+
+import pytest
+
+from src.core.ports.decision import Verdict
+from src.core.services.search_relevance_decision import (
+    BinaryDecisionJudge,
+    FragmentDecisionJudge,
+    TwoStageJudge,
+)
+from src.core.types.ai_search import (
+    Evidence,
+    RelevanceSelection,
+    RelevantCandidate,
+    SearchCandidate,
+    SearchCommand,
+    SearchIntent,
+)
+from src.shared.errors.ai_search import AIProviderError
+
+
+class Decision:
+    """받은 질문을 적어 두는 가짜 결정 모델."""
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls: list[tuple[str, tuple]] = []
+
+    async def decide(self, state, questions):
+        self.calls.append((state, questions))
+        return {
+            question.name: Verdict(self.answer(question), confidence=0.99) for question in questions
+        }
+
+
+def _candidate(detail_id: str, text: str = "청년 월세 지원 공고입니다.") -> SearchCandidate:
+    stamp = "2026-01-01T00:00:00+09:00"
+    evidence = [Evidence(f"{detail_id}:fields", detail_id, None, text, "v1", stamp)]
+    return SearchCandidate(detail_id, {"_id": detail_id}, "v1", evidence)
+
+
+def _run(judge, candidates):
+    return asyncio.run(
+        judge.select_relevant(SearchCommand("월세 지원"), SearchIntent("월세"), candidates)
+    )
+
+
+def test_all_candidates_are_asked_in_one_call():
+    """후보 열 건이 호출 한 번 — 이 전략을 쓰는 이유가 여기 있다."""
+    decision = Decision(lambda question: "적합")
+    candidates = [_candidate(f"c{index}") for index in range(10)]
+
+    _run(BinaryDecisionJudge(decision), candidates)
+
+    assert len(decision.calls) == 1
+    assert len(decision.calls[0][1]) == 10
+
+
+def test_the_binary_judge_declares_it_cannot_ground_its_answer():
+    """원문 대조를 포기했다는 사실이 **선택과 함께** 흘러가야 한다."""
+    decision = Decision(lambda question: "적합" if question.name.endswith("0") else "부적합")
+
+    selection = _run(BinaryDecisionJudge(decision), [_candidate("a"), _candidate("b")])
+
+    assert [item.detail_id for item in selection.selected] == ["a"]
+    assert selection.grounded is False
+
+
+def test_the_fragment_judge_keeps_the_quote_check_alive():
+    """구절을 **고르게** 하면 서버가 원문을 복원할 수 있다 — 대조가 유지된다."""
+    chosen: dict[str, str] = {}
+
+    def answer(question):
+        option = next(value for value in question.options if value != "부적합")
+        chosen[question.name] = option
+        return option
+
+    decision = Decision(answer)
+    candidate = _candidate("a")
+
+    selection = _run(FragmentDecisionJudge(decision), [candidate])
+    item = selection.selected[0]
+
+    assert selection.grounded is True
+    assert item.citation_ids == ["a:fields"]
+    # 인용은 모델이 쓴 글이 아니라 **원문의 부분 문자열**이어야 한다.
+    assert item.evidence_quote in candidate.evidence[0].original_quote
+
+
+def test_a_fragment_outside_the_options_is_refused():
+    """모델이 없는 ID를 돌려주면 그 판정은 쓸 수 없다."""
+    decision = Decision(lambda question: "없는-구절")
+
+    with pytest.raises(AIProviderError):
+        _run(FragmentDecisionJudge(decision), [_candidate("a")])
+
+
+def test_a_candidate_without_evidence_is_not_asked():
+    """선택지가 하나뿐인 질문은 "판정했다"는 모양만 만든다."""
+    decision = Decision(lambda question: "부적합")
+    empty = SearchCandidate("a", {"_id": "a"}, "v1", [])
+
+    selection = _run(FragmentDecisionJudge(decision), [empty])
+
+    assert selection.selected == []
+    assert decision.calls == []
+
+
+def test_the_two_stage_judge_only_forwards_survivors():
+    """걸러낸 뒤 **통과분만** 기존 판정기가 본다 — 생성 모델의 입력량이 줄어든다."""
+    seen: list[list[str]] = []
+
+    class Grounded:
+        async def select_relevant(self, command, intent, candidates):
+            seen.append([c.detail_id for c in candidates])
+            return RelevanceSelection(
+                [RelevantCandidate(c.detail_id, [], "이유", "") for c in candidates]
+            )
+
+    decision = Decision(lambda question: "적합" if question.name.endswith("0") else "부적합")
+    judge = TwoStageJudge(BinaryDecisionJudge(decision), Grounded())
+
+    selection = _run(judge, [_candidate("a"), _candidate("b")])
+
+    assert seen == [["a"]]
+    assert [item.detail_id for item in selection.selected] == ["a"]
+    # 걸러낸 뒤 남은 것이 없으면 기존 판정기를 부르지 않는다(공짜가 아닌 호출이다).
+    seen.clear()
+    none_pass = TwoStageJudge(BinaryDecisionJudge(Decision(lambda q: "부적합")), Grounded())
+    assert _run(none_pass, [_candidate("a")]).selected == []
+    assert seen == []
+
+
+def test_assembly_refuses_when_the_switch_or_key_is_missing(monkeypatch, fake_db):
+    """폴백하면 **판정이 사라진 다른 조합**이 돌고, 평가는 그것을 모른다."""
+    from src.api import deps
+    from src.shared.config import get_settings
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("AI_VECTOR_ENABLED", "true")
+    monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
+    monkeypatch.setenv("SEARCH_VARIANT", "decision-fragment")
+
+    monkeypatch.delenv("DECISION_ENABLED", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(SearchVariantSetupError, match="DECISION_ENABLED"):
+        deps.get_ai_search_service(fake_db)
+
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "")
+    get_settings.cache_clear()
+    with pytest.raises(SearchVariantSetupError, match="DECISION_API_KEY"):
+        deps.get_ai_search_service(fake_db)
+
+    get_settings.cache_clear()

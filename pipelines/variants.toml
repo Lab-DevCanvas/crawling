@@ -107,3 +107,71 @@ vector_retriever = "search_index"
 relevance = "grounded"
 reranker = "google"
 generator = "google"
+
+
+[variants.decision-fragment]
+description = """
+관련성 판정을 **분류 모델**이 하는 조합 — 글을 쓰지 않는 모델에게 후보마다 "이 공고를 입증하는
+구절 하나"를 고르게 하고, 서버가 그 ID로 원문과 근거를 복원한다. 원문 대조는 그대로 유지되므로
+환각 방어가 줄지 않는다. 포기하는 것은 사람에게 보일 **이유 문장**이고, 그것은 생성 단계가 맡는다.
+후보 전체를 한 번의 호출로 묻는다 — 비용과 지연의 이득이 거기서 나온다.
+`DECISION_ENABLED`와 키가 없으면 이 조합으로는 서버가 뜨지 않는다.
+"""
+
+[variants.decision-fragment.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-fragment.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_fragment"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-binary]
+description = """
+가장 싼 판정 — 후보마다 적합/부적합만 받는다. **원문 대조가 사라진다**: 모델이 고른 구절이
+실제로 근거에 있는지 확인할 수 없고, 그래서 환각 방어가 한 겹 적다. 비용·지연의 바닥선을 재는
+용도이며, 이 조합이 품질에서 이기더라도 그 대가를 함께 적어야 한다.
+"""
+
+[variants.decision-binary.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-binary.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_binary"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-then-grounded]
+description = """
+두 겹 판정 — 분류 모델이 후보를 걸러내고, 통과한 것만 기존 판정기가 구절·이유를 달아 확인한다.
+기존 계약을 그대로 지키면서 생성 모델이 보는 입력량을 줄인다. 대가는 호출이 둘이라는 것이고,
+지연이 나빠질 수 있다. 그 맞바꿈이 이득인지는 재 봐야 한다.
+"""
+
+[variants.decision-then-grounded.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-then-grounded.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_then_grounded"
+reranker = "google"
+generator = "google"

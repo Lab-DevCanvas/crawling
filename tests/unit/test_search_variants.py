@@ -292,6 +292,10 @@ def test_the_setting_selects_which_variant_runs(monkeypatch, tmp_path, fake_db):
     monkeypatch.setattr(deps_module, "load_catalog", lambda: load_catalog(path))
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
     monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 **조립이 거절한다**(폴백하지 않는다).
+    # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
     monkeypatch.setenv("SEARCH_VARIANT", "no-rerank")
     get_settings.cache_clear()
 
@@ -353,6 +357,10 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
     from src.api import deps
 
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 조립이 거절한다 — 여기서 보려는 것은
+    # "모르는 구현 이름"이므로, 그 거절이 이 시험의 실패로 섞이지 않게 켜 둔다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
     catalog = load_catalog()
     for name in catalog.variants:
         monkeypatch.setenv("SEARCH_VARIANT", name)
@@ -476,6 +484,10 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
     # 선언이 벡터·재정렬을 쓰겠다고 한 변형이 실제로 그것을 받으려면 스위치가 켜져야 한다.
     monkeypatch.setenv("AI_VECTOR_ENABLED", "true")
     monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 **조립이 거절한다**(폴백하지 않는다).
+    # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
     monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
 
     shapes = set()
