@@ -31,6 +31,11 @@ class ActivityRepositoryPort(Protocol):
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
+        #: 낱말을 **어떻게 맞추는가**. 기본은 색인을 타는 전문 검색이고, `"substring"`은 부분
+        #: 일치다. 한국어는 조사가 붙어 전문 검색의 토큰과 어긋나는 일이 있어(원문의 "장학금을"과
+        #: 질의 "장학금") 부분 일치가 더 잡는다 — 다만 관련도 순위가 없고 색인을 타지 못한다.
+        #: 어느 쪽을 쓸지는 검색 조합의 선언이 정하고, 공개 조회 경로는 기본값을 쓴다.
+        keyword_match: str = "text",
         publish_status: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,

@@ -162,7 +162,13 @@ def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmi
 #: 그 어긋남은 `tests/unit/test_search_variants.py`가 막는다.
 _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
     "query_interpreter": {"google": lambda parts: parts.google},
-    "keyword_retriever": {"activity": lambda parts: parts.keyword},
+    "keyword_retriever": {
+        "activity": lambda parts: parts.keyword,
+        # 같은 저장소를 쓰지만 **낱말을 맞추는 방식**이 다르다. 전문 색인이 조사가 붙은
+        # 한국어를 놓치는 것을 재 보려면 고를 수 있어야 한다. 공개 조회 경로는 기본값을
+        # 그대로 쓰므로 이 선택은 AI 검색에만 적용된다.
+        "activity_substring": lambda parts: parts.keyword_substring(),
+    },
     "embedding": {"google": lambda parts: parts.google},
     "vector_retriever": {"search_index": lambda parts: parts.vector()},
     "relevance": {"grounded": lambda parts: parts.relevance()},
@@ -233,9 +239,13 @@ class _SearchParts:
 
     google: object
     keyword: object
+    _keyword_substring: Callable[[], object]
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
     _relevance: Callable[[], object]
+
+    def keyword_substring(self) -> object:
+        return self._keyword_substring()
 
     def vector(self) -> object:
         return self._vector()
@@ -327,6 +337,11 @@ def build_ai_search_service(
     parts = _SearchParts(
         google=google,
         keyword=ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
+        # 같은 저장소·같은 어댑터이고 **낱말을 맞추는 방식만** 다르다. 선언이 고르지 않으면
+        # 만들지 않는다 — 원문 읽기 어댑터를 둘 만드는 값이 공짜는 아니다.
+        _keyword_substring=lambda: ActivityRetriever(
+            ActivityRepository(db), MongoRawDocumentReader(db), keyword_match="substring"
+        ),
         # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
         # 하는 것은 모델이고, 그것은 선언이 소유한다.
         _vector=lambda: SearchIndexRepository(

@@ -84,3 +84,26 @@ vector_retriever = "search_index"
 relevance = "grounded"
 reranker = "google"
 generator = "google"
+
+
+[variants.substring-keyword]
+description = """
+낱말을 맞추는 방식만 바꾼 조합 — 전문 색인 대신 **부분 일치**로 찾는다. 한국어는 조사가 붙어
+전문 색인의 토큰과 어긋나는 일이 있다(원문의 "장학금을"과 질의 "장학금"). 대가가 둘이다:
+관련도 순위가 없어 최신순이 되므로 순위 합성에 들어가는 신호가 달라지고, 대소문자를 무시하는
+정규식은 색인을 타지 못해 질의마다 전체를 훑는다. 그래서 비교용이고 운영 기본값이 아니다.
+"""
+
+[variants.substring-keyword.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.substring-keyword.stages]
+query_interpreter = "google"
+keyword_retriever = "activity_substring"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"

@@ -494,6 +494,13 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
                 if variant.index is None
                 else (variant.index.model, variant.index.dimension, variant.index.chunker),
             )
+            # 같은 **클래스**로 조립되면서 동작이 다른 구현도 있다(같은 검색기의 낱말 일치
+            # 방식). 클래스 이름만 보면 그 둘이 같아 보이므로 구별되는 상태를 함께 본다 —
+            # 이름을 등록하고 기본 구현을 그대로 돌려주는 실수가 그러면 관문에 걸린다.
+            + (
+                type(service.keyword).__name__,
+                getattr(service.keyword, "keyword_match", None),
+            )
         )
 
     assert len(shapes) == len(load_catalog().variants), (
