@@ -86,6 +86,10 @@ EXEMPT: frozenset[str] = frozenset(
         "scripts/check_env_access.py",
         "tests/unit/test_env_access.py",
         "tests/fixtures/bad_env_access.py",
+        # 자식 셸에게 넘길 **프로세스 환경을 만드는** 시험이다. 설정을 읽는 것이 아니라
+        # 렌더러에게 줄 환경을 꾸미는 것이고(선언한 키만 지우고 채운다), 환경을 통째로
+        # 비우면 셸과 `sed`가 그 환경에서 죽어 렌더러의 결함처럼 보인다.
+        "tests/unit/test_rag_env_declaration.py",
     }
 )
 

@@ -11,9 +11,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/gcp_vm_ready.sh
 source "$SCRIPT_DIR/gcp_vm_ready.sh"
 ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
-trap 'rm -f "$ARCHIVE"' EXIT
+RAG_ENV_RENDERED="$(mktemp /tmp/rag-env.XXXXXX)"
+chmod 600 "$RAG_ENV_RENDERED"
+trap 'rm -f "$ARCHIVE" "$RAG_ENV_RENDERED"' EXIT
 git archive --format=tar.gz --output="$ARCHIVE" "$REVISION"
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$ARCHIVE" "$VM_NAME:/tmp/rag-release-$REVISION.tgz"
+
+# 이 기계의 비밀값을 **저장소에서 받아** 올린다.
+#
+# 스위치를 둔 이유: 이 기계의 설정 파일은 오래 손으로 만들어졌고, 저장소에 아직 그 키들이
+# 없을 수 있다. 꺼져 있으면 기존 파일로 그대로 배포하고 **어느 길로 갔는지 출력한다** —
+# 조용히 한쪽으로 떨어지면 "설정이 어디서 오는가"를 아무도 모르는 상태가 된다.
+#
+# 기존 파일을 덮지 않는다. 더 뒤에 지정되는 env 파일이 우선하므로 올린 파일이 같은 키를
+# 가리고 나머지는 그대로 남는다 — 되돌리기가 그 파일 하나를 지우는 일이 된다.
+if [ "${RAG_ENV_FROM_INFISICAL:-false}" = true ]; then
+  bash "$SCRIPT_DIR/render_rag_env.sh" "$SCRIPT_DIR/../deploy/rag-gcp/env.keys" > "$RAG_ENV_RENDERED"
+  gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$RAG_ENV_RENDERED" "$VM_NAME:/tmp/rag-env-$REVISION"
+  echo "[rag-env] 비밀값 저장소에서 받은 설정을 올립니다(.env.rag-infisical)."
+else
+  echo "[rag-env] RAG_ENV_FROM_INFISICAL이 켜져 있지 않아 서버의 기존 설정 파일을 그대로 씁니다."
+fi
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="$LOG_RETENTION_REMOTE_COMMAND"
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
@@ -27,9 +45,20 @@ mkdir -p "$RAG_DIR/releases/$REVISION"
 tar -xzf "/tmp/rag-release-$REVISION.tgz" -C "$RAG_DIR/releases/$REVISION"
 rm "/tmp/rag-release-$REVISION.tgz"
 cd "$RAG_DIR"
+# 올라온 설정이 있으면 자리에 놓는다. 없으면 기존 파일만 쓴다.
+if [ -f "/tmp/rag-env-$REVISION" ]; then
+  install -m 600 -o root -g root "/tmp/rag-env-$REVISION" "$RAG_DIR/.env.rag-infisical"
+  rm -f "/tmp/rag-env-$REVISION"
+fi
+# 마지막에 지정한 env 파일이 **우선한다.** 저장소에서 받은 값이 같은 키를 가리고, 선언하지
+# 않은 키는 기존 파일의 값이 그대로 남는다.
+ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime"
+if [ -f "$RAG_DIR/.env.rag-infisical" ]; then
+  ENV_ARGS="$ENV_ARGS --env-file .env.rag-infisical"
+fi
 compose() {
-  docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime \
-    -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"
+  # shellcheck disable=SC2086 - 여러 개의 --env-file을 전달해야 한다
+  docker compose $ENV_ARGS -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"
 }
 docker build --build-arg BUILD_REVISION="$REVISION" -t "taco-rag-pilot:$REVISION" "releases/$REVISION"
 docker tag taco-rag-pilot:local taco-rag-pilot:previous-release

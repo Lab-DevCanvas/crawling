@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.43 · 최종 갱신: 2026-11-13
+> 버전: 1.44 · 최종 갱신: 2026-11-14
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -231,6 +231,7 @@
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
+├── deploy/rag-gcp/                # 검색 기계가 비밀값 저장소에서 받을 키의 선언(값은 없다)
 ├── deploy/rag-https/              # 검색 서버 앞단 — nginx IP HTTPS·인증·인증서 갱신
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
 ├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다

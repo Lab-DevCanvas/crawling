@@ -42,6 +42,9 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
         [posix_bash(), "-s", "--", str(root), revision],
         input=payload,
         text=True,
+        # 인코딩을 **고정한다.** 비우면 플랫폼 로케일로 쓰려다 원격 스크립트의 한국어에서
+        # 깨지고, 그 실패는 배포 스크립트의 결함처럼 보인다(리눅스에서는 드러나지 않는다).
+        encoding="utf-8",
         capture_output=True,
         env={
             # 대역 폴더를 그 bash가 쓸 수 있는 꼴로 바꾸고, POSIX 기본 경로에 없는
