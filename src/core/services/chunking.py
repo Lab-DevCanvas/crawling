@@ -12,12 +12,16 @@
 끌고 와야 한다). 그래서 **아는 이름인지 보는 것은 여기**이고, 모르면 거절한다.
 """
 
+import json
 from collections.abc import Callable
 from typing import Final
 
 from src.core.ports.chunking import ChunkerPort
 from src.core.types.ai_search import SearchCandidate
-from src.shared.config.variants import CHUNK_STRATEGY_CHAR
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR, CHUNK_STRATEGY_FIELDS
+
+#: 단락의 경계 — 빈 줄 하나. 원문 추출이 단락을 이 모양으로 남긴다.
+_PARAGRAPH_BREAK = "\n\n"
 
 
 class CharChunker:
@@ -39,9 +43,87 @@ class CharChunker:
         return [text[offset : offset + self.size] for offset in range(0, len(text), self.stride)]
 
 
+class FieldChunker:
+    """**필드와 단락 경계**로 자른다.
+
+    글자 수로 자르면 조각이 문장 중간에서 끊기고, 구조화 필드 묶음(JSON 한 덩어리)이 둘로
+    갈려 한쪽은 열 이름만, 다른 쪽은 값만 담는다. 이 저장소의 공고는 필드가 이미 나뉘어 있고
+    사람의 질문도 필드 단위("자격요건이 뭐야")라, 경계를 지키는 쪽이 질문과 맞물리기 쉽다.
+
+    자르는 규칙 둘.
+
+    * 구조화 근거는 **필드 하나씩** 떼어 `이름: 값` 한 줄로 만들고, 작은 것들을 크기 예산까지
+      묶는다. 필드 하나가 예산을 넘으면 그 필드만 글자 수로 자른다 — 경계를 지키려고 예산을
+      무한정 늘리면 한 조각이 공고 전체가 되고, 그러면 벡터가 무엇을 가리키는지 흐려진다.
+    * 원문 근거는 **빈 줄로 나뉜 단락**을 예산까지 묶는다. 단락 하나가 예산을 넘으면 그
+      단락만 글자 수로 자른다.
+
+    겹침을 두지 않는다. 겹침은 경계가 글자 수로 정해질 때 조각이 중간에서 끊기는 것을 메우는
+    장치인데, 여기서는 경계가 의미 단위라 메울 끊김이 없다. 그만큼 청크 수와 임베딩 비용이 줄어든다.
+    """
+
+    name = CHUNK_STRATEGY_FIELDS
+    size: Final = 1200
+
+    async def cut(self, candidate: SearchCandidate) -> list[str]:
+        pieces: list[str] = []
+        for evidence in candidate.evidence:
+            if evidence.kind == "structured_field":
+                pieces.extend(_field_lines(evidence.original_quote))
+            else:
+                pieces.extend(
+                    part.strip()
+                    for part in evidence.original_quote.split(_PARAGRAPH_BREAK)
+                    if part.strip()
+                )
+        return _pack(pieces, self.size)
+
+
+def _field_lines(quote: str) -> list[str]:
+    """구조화 근거를 `이름: 값` 줄들로 바꾼다. JSON이 아니면 그대로 한 조각으로 둔다."""
+    try:
+        fields = json.loads(quote)
+    except json.JSONDecodeError:
+        return [quote]
+    if not isinstance(fields, dict):
+        return [quote]
+    lines = []
+    for name, value in fields.items():
+        if value is None or value == [] or value == "":
+            # 비어 있는 필드는 조각으로 만들지 않는다 — "이름: 없음"이 벡터 공간에서 서로
+            # 닮아 있어, 값이 없는 공고끼리 가까워진다.
+            continue
+        rendered = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        lines.append(f"{name}: {rendered}")
+    return lines
+
+
+def _pack(pieces: list[str], size: int) -> list[str]:
+    """조각들을 크기 예산까지 묶는다. 예산을 넘는 조각 하나는 글자 수로 자른다."""
+    chunks: list[str] = []
+    current = ""
+    for piece in pieces:
+        if len(piece) > size:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.extend(piece[offset : offset + size] for offset in range(0, len(piece), size))
+            continue
+        candidate = current + "\n" + piece if current else piece
+        if len(candidate) > size:
+            chunks.append(current)
+            current = piece
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 #: 이름 → 만드는 함수. 새 전략을 더할 때 한 줄을 더하고, 그 줄이 그대로 조립에 쓰인다.
 CHUNKERS: Final[dict[str, Callable[[], ChunkerPort]]] = {
     CharChunker.name: CharChunker,
+    FieldChunker.name: FieldChunker,
 }
 
 

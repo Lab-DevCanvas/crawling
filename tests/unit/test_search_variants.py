@@ -464,6 +464,11 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
 
     두 변형이 같은 설정에서 같은 그래프로 조립되면, 비교의 바닥선으로 만든 변형이 기준선과
     같아진다 — 실제로 스위치 기본값이 꺼짐이라 아무 설정도 하지 않은 상태가 그 상태였다.
+
+    **조립된 그래프만으로는 부족하다.** 벡터를 무엇으로 만들었는가(모델·차원·자르는 방식)도
+    그 변형의 정체다 — 자르는 방식만 다른 두 조합은 요청 경로에서 같은 구현을 쓰지만 전혀
+    다른 벡터를 조회한다. 그 축을 빼고 보면 "구별되지 않는다"는 거짓 경보가 되고, 반대로 그
+    축으로 구별되는 것을 막으면 자르는 방식을 비교할 수 없게 된다.
     """
     from src.api import deps
 
@@ -478,10 +483,16 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
         monkeypatch.setenv("SEARCH_VARIANT", name)
         get_settings.cache_clear()
         service = deps.get_ai_search_service(fake_db)
+        variant = load_catalog().variants[name]
         shapes.add(
             tuple(
                 type(part).__name__ if part is not None else None
                 for part in (service.embedding, service.vector, service.reranker, service.relevance)
+            )
+            + (
+                None
+                if variant.index is None
+                else (variant.index.model, variant.index.dimension, variant.index.chunker),
             )
         )
 

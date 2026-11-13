@@ -86,7 +86,7 @@ def test_an_unknown_strategy_name_is_refused():
 
     assert build_chunker(CharChunker.name).name == CharChunker.name
     with pytest.raises(ValueError, match="모르는 청킹 전략"):
-        build_chunker("fields-v1")
+        build_chunker("아직-없는-전략")
 
 
 def test_the_registry_name_matches_the_strategy_name():
@@ -141,3 +141,77 @@ def test_the_chunk_id_carries_the_strategys_own_name():
     chunks = asyncio.run(prepare_chunks([_candidate()], Named()))
 
     assert [key.split(":")[1] for key in chunks] == ["fake-v9"]
+
+
+# ---------------------------------------------------------------------------
+# 필드·단락 경계로 자르는 전략
+# ---------------------------------------------------------------------------
+def _field_candidate(fields: dict, source: str = "") -> SearchCandidate:
+    import json
+
+    stamp = "2026-01-01T00:00:00+09:00"
+    evidence = [
+        Evidence("x:fields", "x", None, json.dumps(fields, ensure_ascii=False), "v1", stamp),
+    ]
+    if source:
+        evidence.append(Evidence("x:source", "x", None, source, "v1", stamp, "source_text"))
+    return SearchCandidate("x", {"_id": "x"}, "v1", evidence)
+
+
+def test_fields_are_cut_on_their_own_boundaries():
+    """필드 하나가 둘로 갈리면 한 조각은 이름만, 다른 조각은 값만 담는다."""
+    from src.core.services.chunking import FieldChunker
+
+    chunks = asyncio.run(
+        FieldChunker().cut(_field_candidate({"title": "청년 월세 지원", "organization": "서울시"}))
+    )
+
+    assert chunks == ["title: 청년 월세 지원\norganization: 서울시"]
+
+
+def test_empty_fields_do_not_become_chunks():
+    """ "이름: 없음"이 조각이 되면 **값이 없는 공고끼리** 벡터 공간에서 가까워진다."""
+    from src.core.services.chunking import FieldChunker
+
+    chunks = asyncio.run(
+        FieldChunker().cut(
+            _field_candidate({"title": "공모전", "benefits": [], "summary": None, "regions": ""})
+        )
+    )
+
+    assert chunks == ["title: 공모전"]
+
+
+def test_paragraphs_in_the_source_text_are_kept_whole():
+    """단락 중간에서 끊지 않는다 — 경계가 의미 단위라 겹침으로 메울 끊김이 없다."""
+    from src.core.services.chunking import FieldChunker
+
+    source = "첫 단락입니다.\n\n" + "두 번째 단락입니다. " * 10
+    chunks = asyncio.run(FieldChunker().cut(_field_candidate({"title": "공고"}, source)))
+
+    assert "첫 단락입니다." in chunks[0]
+    assert all("두 번째 단락입니다." in chunk for chunk in chunks[1:]) or len(chunks) == 1
+
+
+def test_a_piece_bigger_than_the_budget_is_cut_by_length():
+    """경계를 지키려고 예산을 무한정 늘리면 한 조각이 공고 전체가 된다."""
+    from src.core.services.chunking import FieldChunker
+
+    chunker = FieldChunker()
+    chunks = asyncio.run(
+        chunker.cut(_field_candidate({"title": "공고"}, "가" * (chunker.size * 2 + 5)))
+    )
+
+    assert max(len(chunk) for chunk in chunks) <= chunker.size
+    assert len(chunks) >= 3
+
+
+def test_the_two_strategies_never_share_a_chunk_id():
+    """같은 공고라도 전략이 다르면 ID가 달라야 한다 — 캐시가 서로의 벡터를 재사용하면 안 된다."""
+    from src.core.services.chunking import FieldChunker
+
+    candidate = _field_candidate({"title": "공고"}, "본문")
+    char = asyncio.run(prepare_chunks([candidate], CharChunker()))
+    fields = asyncio.run(prepare_chunks([candidate], FieldChunker()))
+
+    assert set(char) & set(fields) == set()
