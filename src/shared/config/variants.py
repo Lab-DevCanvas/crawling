@@ -84,6 +84,18 @@ NONE_IMPLEMENTATION: Final = "none"
 #: 임베딩 차원의 상한 — 공급자가 받는 최대값.
 MAX_DIMENSION: Final = 3072
 
+#: 지금 도는 청킹 전략의 이름 — **한 글자가 세 곳을 함께 정한다.**
+#:
+#:   1. 청크 ID의 접두사(`{공고}:char-v1:{해시}`). 임베딩 캐시의 키다.
+#:   2. 세대 행에 적히는 전략(`rag_generations.chunk_strategy`).
+#:   3. 선언이 전략을 고를 때 쓰는 이름.
+#:
+#: 세 곳이 갈리면 조용히 망가진다 — 캐시가 전부 미스가 되어 전량을 다시 임베딩하거나(돈),
+#: 전략이 다른 벡터가 한 세대에 섞인다(비교가 오염된다). 그래서 이름을 여기 한 번만 적는다.
+#: 값을 바꾸는 것은 **새 세대로 다시 색인한다**는 뜻이고, 그 사실은
+#: `tests/unit/test_chunking_contract.py`의 골든이 마주하게 만든다.
+CHUNK_STRATEGY_CHAR: Final = "char-v1"
+
 
 class VariantDeclarationError(Exception):
     """선언을 읽을 수 없거나 말이 되지 않는다.

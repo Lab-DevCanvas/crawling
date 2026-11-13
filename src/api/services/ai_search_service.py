@@ -9,6 +9,7 @@ from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from src.api.middleware.correlation import UNKNOWN_CORRELATION_ID
 from src.core.ports.ai_search import (
     EmbeddingPort,
     GeneratorPort,
@@ -111,8 +112,19 @@ class AISearchService:
         self.stage_recorder = stage_recorder
 
     async def search(
-        self, command: SearchCommand, progress: Callable[[str], None] | None = None
+        self,
+        command: SearchCommand,
+        progress: Callable[[str], None] | None = None,
+        correlation_id: str | None = None,
     ) -> SearchResult:
+        """검색 한 건.
+
+        `correlation_id`를 받는 이유: 이 서비스는 요청마다 자기 식별자(`request_id`)를 만들고
+        그것만 로그와 응답에 싣는데, 오류 응답에 실려 나가는 것은 **미들웨어가 만든 다른
+        식별자**다. 둘이 같은 줄에 적힌 곳이 없어서, 사용자가 신고한 오류 식별자로는 그 요청의
+        성공 로그·단계 기록을 찾을 수 없었다. 두 식별자를 한 줄에 적어 그 틈을 메운다.
+        부르는 쪽이 넘기지 않으면 미들웨어가 쓰는 것과 같은 값("unknown")으로 적는다.
+        """
         if not self.enabled:
             raise AISearchUnavailableError("AI_SEARCH_ENABLED 설정을 켜주세요.")
         now = datetime.now(ZoneInfo("Asia/Seoul"))
@@ -125,8 +137,10 @@ class AISearchService:
                     command, now, request_id, progress or (lambda stage: None)
                 )
             logger.info(
-                "ai_search request_id=%s mode=%s status=%s count=%d total_ms=%.0f",
+                "ai_search request_id=%s correlation_id=%s mode=%s status=%s "
+                "count=%d total_ms=%.0f",
                 request_id,
+                correlation_id or UNKNOWN_CORRELATION_ID,
                 result.retrieval_mode,
                 result.status,
                 len(result.results),

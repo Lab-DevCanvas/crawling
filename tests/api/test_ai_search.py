@@ -58,3 +58,27 @@ def test_stream_quota_error_preserves_code(client):
     payload = json.loads(response.text.split("data: ")[1])
     assert payload["code"] == "AI_SEARCH_BUSY"
     assert payload["status"] == 429
+
+
+def test_both_request_identifiers_reach_one_log_line(client, caplog):
+    """라우터가 미들웨어의 식별자를 검색에 넘기는지 본다.
+
+    서비스까지 넘기는 배선은 **라우터에만** 있고, 그것이 빠져도 응답은 정상이다 — 조용히
+    끊어지는 자리라 기계가 본다. JSON과 스트리밍 두 경로를 모두 본다: 한쪽만 배선하면 화면이
+    쓰는 쪽(스트리밍)만 이어지지 않는 상태가 되고 그 차이는 눈에 띄지 않는다.
+    """
+    import logging
+
+    app.dependency_overrides[get_ai_search_service] = lambda: service(Backend())
+    for headers in ({}, {"Accept": "text/event-stream"}):
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="taco_infocroll.api"):
+            assert (
+                client.post("/ai/search", json={"message": "추천"}, headers=headers).status_code
+                == 200
+            )
+        line = next(
+            r.getMessage() for r in caplog.records if r.getMessage().startswith("ai_search ")
+        )
+        correlation = line.split("correlation_id=")[1].split(" ")[0]
+        assert correlation != "unknown" and len(correlation) == 36

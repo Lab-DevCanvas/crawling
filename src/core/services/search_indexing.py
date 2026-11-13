@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from src.core.ports.ai_search import EmbeddingPort, SearchIndexWriterPort
 from src.core.types.ai_search import SearchCandidate
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AIProviderError
 
 
@@ -25,7 +26,7 @@ def prepare_chunks(candidates: list[SearchCandidate]) -> dict[str, tuple[SearchC
         for offset in range(0, len(text), 1400):
             chunk = text[offset : offset + 1600]
             digest = hashlib.sha256(chunk.encode()).hexdigest()
-            chunks[f"{candidate.detail_id}:char-v1:{digest}"] = (candidate, chunk)
+            chunks[f"{candidate.detail_id}:{CHUNK_STRATEGY_CHAR}:{digest}"] = (candidate, chunk)
     return chunks
 
 

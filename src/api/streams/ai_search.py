@@ -12,7 +12,9 @@ from src.api.services.ai_search_service import AISearchService
 from src.core.types.ai_search import SearchCommand
 
 
-def search_stream(service: AISearchService, command: SearchCommand) -> StreamingResponse:
+def search_stream(
+    service: AISearchService, command: SearchCommand, correlation_id: str | None = None
+) -> StreamingResponse:
     async def events():
         queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue(maxsize=8)
 
@@ -22,7 +24,9 @@ def search_stream(service: AISearchService, command: SearchCommand) -> Streaming
 
         async def produce():
             try:
-                result = await service.search(command, progress=progress)
+                result = await service.search(
+                    command, progress=progress, correlation_id=correlation_id
+                )
                 await queue.put(("result", to_search_response(result).model_dump_json()))
             except Exception as exc:
                 await queue.put(("error", search_stream_error(exc).model_dump_json()))

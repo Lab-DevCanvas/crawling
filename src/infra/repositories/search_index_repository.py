@@ -13,7 +13,25 @@ from dataclasses import asdict
 from pydantic import TypeAdapter
 
 from src.core.types.ai_search import SearchCandidate
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AISearchUnavailableError
+
+
+def _sql_safe_strategy(name: str) -> str:
+    """전략 이름을 DDL 문장에 넣을 수 있는지 확인하고 그대로 돌려준다.
+
+    **DDL은 바인딩 파라미터를 받지 않는다** — PostgreSQL이 유틸리티 문장에 `%s`를 허용하지 않아
+    값을 문장에 박아야 한다. 그래서 박기 전에 모양을 본다: 영소문자·숫자·붙임표뿐이면 따옴표를
+    깨뜨릴 수 없다. `assert`로 두지 않는 이유는 그것이 `python -O`에서 사라지기 때문이다 —
+    사라지는 검사는 검사가 아니다.
+    """
+    if not name or not name.replace("-", "").isalnum() or not name.islower():
+        raise ValueError(f"청킹 전략 이름에 쓸 수 없는 글자가 있다: {name!r}")
+    return name
+
+
+#: 칸을 더할 때 적는 기본값 — 이 칸이 없던 때 만들어진 세대가 받는 값이다.
+_LEGACY_STRATEGY = _sql_safe_strategy(CHUNK_STRATEGY_CHAR)
 
 
 class SearchIndexRepository:
@@ -84,6 +102,23 @@ class SearchIndexRepository:
                 PRIMARY KEY(generation,model,dimension,chunk_id))""")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS rag_chunks_detail ON rag_chunks(generation, detail_id)"
+            )
+            # 세대가 **무엇으로 자른 벡터인지**를 기억하게 한다.
+            #
+            # 왜 여기인가: 이 데이터베이스에는 마이그레이션 도구가 없다(Alembic은 다른 저장소를
+            # 본다). 그리고 위의 `CREATE TABLE IF NOT EXISTS`는 **이미 있는 표에 칸을 더하지
+            # 못한다** — 새 환경에서만 생기고 운영에서는 조용히 빠진다. 그래서 칸을 더하는 문장을
+            # 따로 둔다. 멱등하므로 매 기동마다 돌아도 된다.
+            #
+            # 기본값이 곧 **백필**이다: 이 칸이 없던 때 만들어진 세대는 전부 지금 전략으로 만든
+            # 것이므로, 기본값을 적으면 기존 행이 그 값으로 채워진다. 백필을 따로 돌리지 않는
+            # 이유이고, 대조를 켜는 쪽(세대 검사)이 레거시 행을 불일치로 보지 않는 이유다.
+            #
+            # 값을 선언에서 받아 **적어 넣는 쪽**이 생기면 이 기본값은 지워야 한다 — 그때부터는
+            # 값을 빠뜨린 쓰기가 조용히 통과하는 것이 위험이 된다.
+            connection.execute(
+                "ALTER TABLE rag_generations ADD COLUMN IF NOT EXISTS "
+                f"chunk_strategy text NOT NULL DEFAULT '{_LEGACY_STRATEGY}'"
             )
 
     def checkpoint(self, chunk_id: str, vector: list[float]) -> None:

@@ -37,6 +37,7 @@
 | [`schema-redesign-plan.md`](./schema-redesign-plan.md) | 데이터 스키마 개편 계획 — 기획 요구사항의 검증 결과(채택·교정·보류)와 단계별 작업 순서. 개편이 끝나면 삭제되는 한시 문서 |
 | [`rag-overview.md`](./rag-overview.md) | RAG 전체 문서 진입점과 누적 작업 기록 안내 |
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
+| [`rag-variants-plan.md`](./rag-variants-plan.md) | 검색 단계를 갈아끼울 수 있게 만드는 작업의 목록·모듈 설계·순서(초안) |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
 | [`workbench-guide.md`](./workbench-guide.md) | **평가 작업대 사용 설명서** — 팀원이 읽는 글. 들어가는 법, 데이터 보기·질문 쓰기·정답 매기기의 구체적 순서, 왜 자기 질문을 자기가 못 올리는가, 막혔을 때 무엇을 보는가 |
