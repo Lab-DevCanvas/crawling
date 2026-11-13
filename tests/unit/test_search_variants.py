@@ -496,22 +496,31 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
         get_settings.cache_clear()
         service = deps.get_ai_search_service(fake_db)
         variant = load_catalog().variants[name]
+        # **단계 전체**가 지문이다. 일부만 보면(처음에는 넷만 봤다) 그 밖의 단계만 다른 두
+        # 선언이 "구별되지 않는다"는 거짓 경보를 만들고, 반대로 그 거짓 경보를 피하려고 지문을
+        # 느슨하게 하면 진짜 중복을 놓친다.
+        #
+        # 클래스 이름만으로는 부족한 자리가 하나 있다 — 같은 검색기에 낱말 일치 방식만 다른
+        # 구현이다. 그래서 그 상태를 함께 싣는다(이름만 등록하고 기본 구현을 돌려주는 실수가
+        # 그러면 걸린다). 그리고 **벡터를 무엇으로 만들었는가**(모델·차원·자르는 방식)도 그
+        # 변형의 정체다 — 자르는 방식만 다른 조합은 요청 경로에서 같은 구현을 쓴다.
         shapes.add(
             tuple(
                 type(part).__name__ if part is not None else None
-                for part in (service.embedding, service.vector, service.reranker, service.relevance)
+                for part in (
+                    service.interpreter,
+                    service.embedding,
+                    service.vector,
+                    service.reranker,
+                    service.relevance,
+                    service.generator,
+                )
             )
+            + (type(service.keyword).__name__, getattr(service.keyword, "keyword_match", None))
             + (
                 None
                 if variant.index is None
                 else (variant.index.model, variant.index.dimension, variant.index.chunker),
-            )
-            # 같은 **클래스**로 조립되면서 동작이 다른 구현도 있다(같은 검색기의 낱말 일치
-            # 방식). 클래스 이름만 보면 그 둘이 같아 보이므로 구별되는 상태를 함께 본다 —
-            # 이름을 등록하고 기본 구현을 그대로 돌려주는 실수가 그러면 관문에 걸린다.
-            + (
-                type(service.keyword).__name__,
-                getattr(service.keyword, "keyword_match", None),
             )
         )
 

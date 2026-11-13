@@ -24,6 +24,7 @@ from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.core.ports.decision import DecisionPort
+from src.core.types.opportunity.enums import LEGACY_CATEGORY_TO_TYPE
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
@@ -162,7 +163,13 @@ def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmi
 #: 표의 키가 선언이 아는 단계와 어긋나면 그 단계는 **아무 검사도 받지 않는 단계**가 된다 —
 #: 그 어긋남은 `tests/unit/test_search_variants.py`가 막는다.
 _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
-    "query_interpreter": {"google": lambda parts: parts.google},
+    "query_interpreter": {
+        "google": lambda parts: parts.google,
+        # 필터를 분류로 고르고 질의 문장은 **사용자 문장 그대로** — 생성 모델 호출이 사라진다.
+        "decision_raw": lambda parts: parts.decision_interpreter(),
+        # 필터는 분류, 문장·낱말은 생성 모델. 비용 이득은 없고 정확도 위험이 가장 작다.
+        "decision_llm": lambda parts: parts.decision_with_generated_query(),
+    },
     "keyword_retriever": {
         "activity": lambda parts: parts.keyword,
         # 같은 저장소를 쓰지만 **낱말을 맞추는 방식**이 다르다. 전문 색인이 조사가 붙은
@@ -201,6 +208,10 @@ _STAGE_SWITCHES: dict[str, str] = {
     "vector_retriever": "ai_vector_enabled",
     "reranker": "ai_rerank_enabled",
 }
+
+
+#: 분류 모델에게 보여 줄 공고 유형 선택지. 값의 단일 출처는 도메인 선언이다.
+_CATEGORY_OPTIONS: tuple[str, ...] = tuple(sorted(LEGACY_CATEGORY_TO_TYPE))
 
 
 def _decision(settings) -> "DecisionPort":
@@ -276,6 +287,8 @@ class _SearchParts:
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
     _relevance: Callable[[], object]
+    _decision_interpreter: Callable[[], object]
+    _decision_with_generated_query: Callable[[], object]
     _decision_fragment: Callable[[], object]
     _decision_binary: Callable[[], object]
     _decision_then_grounded: Callable[[], object]
@@ -291,6 +304,12 @@ class _SearchParts:
 
     def relevance(self) -> object:
         return self._relevance()
+
+    def decision_interpreter(self) -> object:
+        return self._decision_interpreter()
+
+    def decision_with_generated_query(self) -> object:
+        return self._decision_with_generated_query()
 
     def decision_fragment(self) -> object:
         return self._decision_fragment()
@@ -352,6 +371,10 @@ def build_ai_search_service(
     "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
     봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
+    from src.core.services.search_interpretation_decision import (
+        DecisionInterpreter,
+        DecisionWithGeneratedQuery,
+    )
     from src.core.services.search_relevance import GroundedRelevanceJudge
     from src.core.services.search_relevance_decision import (
         BinaryDecisionJudge,
@@ -411,6 +434,12 @@ def build_ai_search_service(
             base_url=s.google_ranking_base_url,
         ),
         _relevance=lambda: GroundedRelevanceJudge(google),
+        # 고를 수 있는 공고 유형은 **도메인 선언이 소유한다** — 조립이 목록을 적으면 선언에
+        # 유형이 늘어도 이 조합은 영원히 옛 목록으로 고른다.
+        _decision_interpreter=lambda: DecisionInterpreter(_decision(s), _CATEGORY_OPTIONS),
+        _decision_with_generated_query=lambda: DecisionWithGeneratedQuery(
+            _decision(s), google, _CATEGORY_OPTIONS
+        ),
         _decision_fragment=lambda: FragmentDecisionJudge(_decision(s)),
         _decision_binary=lambda: BinaryDecisionJudge(_decision(s)),
         # 두 겹이다 — 분류로 걸러내고, 통과분만 기존 판정기가 본다.
