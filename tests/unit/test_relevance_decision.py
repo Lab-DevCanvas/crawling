@@ -165,3 +165,39 @@ def test_assembly_refuses_when_the_switch_or_key_is_missing(monkeypatch, fake_db
         deps.get_ai_search_service(fake_db)
 
     get_settings.cache_clear()
+
+
+def test_an_ungrounded_selection_survives_the_shared_policy_end_to_end():
+    """**가장 위험한 경로**: 근거를 댈 수 없는 선택이 공유 정책을 지나 카드가 되는 길.
+
+    그 정책은 인용과 원문 대조를 요구하므로, 적합·부적합만 받는 판정의 결과는 거기서 전부
+    떨어질 수 있다 — 그러면 그 조합은 **항상 빈 결과**를 내면서 "관련된 후보가 없다"로 보인다.
+    조합을 고를 수 있게 만든 의미가 사라지는 실패이고, 전략 단위 시험으로는 보이지 않는다.
+    """
+    from tests.unit.test_ai_search import Backend, service
+
+    backend = Backend()
+    judge = BinaryDecisionJudge(Decision(lambda question: "적합"))
+    built = service(backend, relevance=judge)
+
+    result = asyncio.run(built.search(SearchCommand("데이터 분석 공모전 추천해줘")))
+
+    assert result.status == "ok"
+    assert result.results, "근거를 댈 수 없는 판정의 결과가 공유 정책에서 전부 떨어졌다"
+
+
+def test_a_grounded_selection_with_an_invented_quote_is_still_rejected():
+    """느슨해진 것이 **그 전략에만** 적용되는지 본다 — 기존 판정의 방어는 그대로여야 한다."""
+    from src.core.services.search_policy import relevant_candidates
+    from src.core.types.ai_search import Evidence
+
+    stamp = "2026-01-01T00:00:00+09:00"
+    candidate = SearchCandidate(
+        "a", {"_id": "a"}, "v1", [Evidence("a:fields", "a", None, "실제 원문", "v1", stamp)]
+    )
+    invented = RelevanceSelection(
+        [RelevantCandidate("a", ["a:fields"], "이유", "원문에 없는 인용")]
+    )
+
+    with pytest.raises(AIProviderError):
+        relevant_candidates(invented, [candidate], "질문")
