@@ -215,3 +215,43 @@ def test_the_two_strategies_never_share_a_chunk_id():
     fields = asyncio.run(prepare_chunks([candidate], FieldChunker()))
 
     assert set(char) & set(fields) == set()
+
+
+def test_the_context_strategy_puts_what_the_posting_is_in_front():
+    """조각 하나만 읽으면 그것이 어느 공고의 조건인지 알 수 없다 — 그 맥락을 앞에 붙인다."""
+    from src.core.services.chunking import ContextChunker
+
+    candidate = _field_candidate({"지원대상": "만 19~34세"})
+    candidate.document.update(
+        {"title": "청년 월세 지원", "organization": {"name": "서울시"}, "category": "housing"}
+    )
+
+    chunks = asyncio.run(ContextChunker().cut(candidate))
+
+    assert chunks == ["청년 월세 지원 · 서울시 · housing\n지원대상: 만 19~34세"]
+
+
+def test_the_context_never_calls_a_provider():
+    """모델이 맥락을 쓰면 **청크 ID가 매번 흔들려** 캐시가 통째로 미스가 된다.
+
+    그래서 맥락을 원장에서 가져온다. 같은 공고가 늘 같은 ID를 얻는지, 그리고 사전 점검이
+    공급자를 부르지 않아도 되는지가 여기서 고정된다.
+    """
+    from src.core.services.chunking import ContextChunker
+
+    candidate = _field_candidate({"지원대상": "만 19~34세"})
+    candidate.document.update({"title": "청년 월세 지원"})
+
+    first = asyncio.run(prepare_chunks([candidate], ContextChunker()))
+    second = asyncio.run(prepare_chunks([candidate], ContextChunker()))
+
+    assert tuple(first) == tuple(second)
+
+
+def test_a_posting_without_context_fields_still_gets_chunks():
+    """맥락을 만들 값이 없으면 붙이지 않는다 — 빈 접두사가 모든 조각을 닮게 만들면 안 된다."""
+    from src.core.services.chunking import ContextChunker
+
+    chunks = asyncio.run(ContextChunker().cut(_field_candidate({"지원대상": "만 19~34세"})))
+
+    assert chunks == ["지원대상: 만 19~34세"]

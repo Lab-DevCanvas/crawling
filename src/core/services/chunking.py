@@ -18,7 +18,11 @@ from typing import Final
 
 from src.core.ports.chunking import ChunkerPort
 from src.core.types.ai_search import SearchCandidate
-from src.shared.config.variants import CHUNK_STRATEGY_CHAR, CHUNK_STRATEGY_FIELDS
+from src.shared.config.variants import (
+    CHUNK_STRATEGY_CHAR,
+    CHUNK_STRATEGY_CONTEXT,
+    CHUNK_STRATEGY_FIELDS,
+)
 
 #: 단락의 경계 — 빈 줄 하나. 원문 추출이 단락을 이 모양으로 남긴다.
 _PARAGRAPH_BREAK = "\n\n"
@@ -120,10 +124,55 @@ def _pack(pieces: list[str], size: int) -> list[str]:
     return chunks
 
 
+class ContextChunker:
+    """조각마다 **그 공고가 무엇인지**를 앞에 붙인다.
+
+    왜: 조각 하나만 읽으면 그것이 어느 공고의 어느 대목인지 알 수 없다. "지원 대상: 만 19~34세"
+    같은 조각은 수백 개 공고에서 거의 같은 글이라, 벡터 공간에서 서로 가까워지고 질문과의
+    관련성을 가리지 못한다. 앞에 제목·기관·유형을 붙이면 그 조각이 **무엇에 대한 조건인지**가
+    벡터에 들어간다.
+
+    ## 왜 모델에게 맥락을 쓰게 하지 않는가
+
+    외부에서 알려진 방식은 모델이 문서 맥락을 한두 문장으로 써서 조각 앞에 붙인다. 이 저장소에서
+    그렇게 하면 **덫이 하나 생긴다**: 청크 ID가 내용의 해시이므로, 모델이 쓴 문장이 조금만 흔들려도
+    ID가 전부 달라지고 임베딩 캐시가 통째로 미스가 된다 — 색인을 다시 돌릴 때마다 전량 재임베딩이
+    된다. 게다가 사전 점검(`--dry-run`)이 ID를 미리 알 수 없어, 비용을 보려면 비용을 써야 한다.
+
+    그래서 맥락을 **원장에서** 가져온다. 같은 공고는 같은 맥락을 얻으므로 ID가 안정되고, 사전
+    점검이 공급자를 부르지 않으며, 추가 비용이 0이다. 모델이 쓴 맥락이 더 나은지는 그 덫을 어떻게
+    다룰지 정한 뒤에 따로 재야 한다(`docs/rag-variants-plan.md`의 열린 항목).
+    """
+
+    name = CHUNK_STRATEGY_CONTEXT
+    size: Final = 1200
+
+    #: 맥락에 쓰는 필드와 그 순서. 적은 수를 고른 이유: 맥락이 길어지면 조각 하나에서 **맥락이
+    #: 차지하는 비중**이 커져, 모든 조각이 서로 닮는 쪽으로 되돌아간다.
+    context_fields: Final = ("title", "organization", "category")
+
+    async def cut(self, candidate: SearchCandidate) -> list[str]:
+        prefix = self._context(candidate)
+        pieces = await FieldChunker().cut(candidate)
+        return [prefix + "\n" + piece if prefix else piece for piece in pieces]
+
+    def _context(self, candidate: SearchCandidate) -> str:
+        """그 공고가 무엇인지 — 원장 문서에서 가져온다(모델을 부르지 않는다)."""
+        parts = []
+        for field in self.context_fields:
+            value = candidate.document.get(field)
+            if isinstance(value, dict):
+                value = value.get("name")
+            if isinstance(value, str) and value.strip():
+                parts.append(value.strip())
+        return " · ".join(parts)
+
+
 #: 이름 → 만드는 함수. 새 전략을 더할 때 한 줄을 더하고, 그 줄이 그대로 조립에 쓰인다.
 CHUNKERS: Final[dict[str, Callable[[], ChunkerPort]]] = {
     CharChunker.name: CharChunker,
     FieldChunker.name: FieldChunker,
+    ContextChunker.name: ContextChunker,
 }
 
 

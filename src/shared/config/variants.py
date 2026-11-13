@@ -100,6 +100,9 @@ CHUNK_STRATEGY_CHAR: Final = "char-v1"
 #: 그 전략으로 만든 벡터를 아무도 찾지 못한다.
 CHUNK_STRATEGY_FIELDS: Final = "fields-v1"
 
+#: 조각마다 **그 공고가 무엇인지**를 앞에 붙이는 전략의 이름.
+CHUNK_STRATEGY_CONTEXT: Final = "context-v1"
+
 
 class VariantDeclarationError(Exception):
     """선언을 읽을 수 없거나 말이 되지 않는다.

@@ -221,3 +221,27 @@ vector_retriever = "search_index"
 relevance = "grounded"
 reranker = "google"
 generator = "google"
+
+
+[variants.context-chunking]
+description = """
+조각마다 **그 공고가 무엇인지**(제목·기관·유형)를 앞에 붙여 자른 조합. 조각 하나만 읽으면
+어느 공고의 조건인지 알 수 없고, "지원 대상: 만 19~34세" 같은 조각은 수백 공고에서 거의 같은
+글이라 벡터 공간에서 서로 가까워진다. 맥락은 **원장에서** 가져오므로 추가 비용이 0이고 청크
+ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시가 통째로 미스가 된다(계획 문서의
+열린 항목). 이 조합도 새 세대로 전수 재색인이 필요하다.
+"""
+
+[variants.context-chunking.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "context-v1"
+
+[variants.context-chunking.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"
