@@ -8,7 +8,12 @@ import pytest
 
 from src.core.types.ai_search import SearchCandidate
 from src.infra.repositories.search_index_repository import SearchIndexRepository
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AISearchUnavailableError
+
+#: 세대 행이 들고 있는 "이 벡터가 무엇인가" — 모델·차원·청킹 전략. 저장소가 이 셋을 모두
+#: 견주므로, 하나만 다른 행을 흘려보내면 전략이 섞인 세대가 검색에 노출된다.
+IDENTITY = ("model", 2, CHUNK_STRATEGY_CHAR)
 
 
 def repository(monkeypatch, rows):
@@ -28,11 +33,11 @@ def repository(monkeypatch, rows):
 
 def test_cache_combines_checkpoint_and_completed_vectors_and_blocks_other_models(monkeypatch):
     repo, connection = repository(
-        monkeypatch, [(("model", 2), []), (None, [("a", "[1, 0]")]), (None, [("b", "[0, 1]")])]
+        monkeypatch, [((*IDENTITY,), []), (None, [("a", "[1, 0]")]), (None, [("b", "[0, 1]")])]
     )
     assert repo.cached_embeddings() == {"a": [1, 0], "b": [0, 1]}
     assert connection.execute.call_args_list[-1].args[1] == ("generation", "model", 2)
-    repo, connection = repository(monkeypatch, [(("other", 2), [])])
+    repo, connection = repository(monkeypatch, [(("other", 2, CHUNK_STRATEGY_CHAR), [])])
     with pytest.raises(ValueError):
         repo.cached_embeddings()
     assert connection.execute.call_count == 1
@@ -40,7 +45,7 @@ def test_cache_combines_checkpoint_and_completed_vectors_and_blocks_other_models
 
 def test_replace_validates_before_deleting_and_serializes_candidate(monkeypatch):
     candidate = SearchCandidate("id", {"title": "공고"}, "version")
-    repo, connection = repository(monkeypatch, [(("model", 2), []), (None, []), (None, [])])
+    repo, connection = repository(monkeypatch, [((*IDENTITY,), []), (None, []), (None, [])])
     with pytest.raises(ValueError):
         repo.replace([("chunk", candidate, [0, 0])])
     connection.execute.assert_not_called()
@@ -56,7 +61,7 @@ def test_search_collapses_chunks_and_enforces_active_generation(monkeypatch):
     b = SearchCandidate("b", {}, "v")
     repo, connection = repository(
         monkeypatch,
-        [(("model", 2), []), (None, []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])],
+        [((*IDENTITY,), []), (None, []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])],
     )
     assert asyncio.run(repo.search([1, 0], 2)) == [a, b]
     assert connection.execute.call_args.args[1] == ("[1, 0]", 8)
@@ -76,7 +81,7 @@ def test_search_collapses_chunks_and_enforces_active_generation(monkeypatch):
 def test_vector_index_build_checks_validity_and_bounds_memory(monkeypatch, valid):
     repo, connection = repository(
         monkeypatch,
-        [(("model", 2), [])] + [(None, [])] * 5 + [((valid,), []), (None, [])],
+        [((*IDENTITY,), [])] + [(None, [])] * 5 + [((valid,), []), (None, [])],
     )
     if valid:
         assert repo.build_vector_index().startswith("rag_chunks_cosine_")
@@ -94,7 +99,7 @@ def test_vector_index_build_checks_validity_and_bounds_memory(monkeypatch, valid
 
 def test_vector_index_rejects_wrong_generation_and_unsupported_dimension(monkeypatch):
     repo, connection = repository(monkeypatch, [(("wrong", 2), [])])
-    with pytest.raises(ValueError, match="model mismatch"):
+    with pytest.raises(ValueError, match="model/chunking mismatch"):
         repo.build_vector_index()
     assert connection.execute.call_count == 1
     repo.dimension = 3072
@@ -107,7 +112,7 @@ def test_vector_index_rejects_wrong_generation_and_unsupported_dimension(monkeyp
 @pytest.mark.parametrize("revision", [None, (1,), (2,)])
 def test_finish_never_overwrites_a_newer_job(monkeypatch, revision):
     repo, connection = repository(
-        monkeypatch, [(("model", 2), []), (revision, []), (None, []), (None, []), (None, [])]
+        monkeypatch, [((*IDENTITY,), []), (revision, []), (None, []), (None, []), (None, [])]
     )
     candidate = SearchCandidate("a", {}, "v")
     repo.finish({"detail_id": "a", "revision": 1}, [("chunk", candidate, [1, 0])])
@@ -176,7 +181,7 @@ def test_retry_and_defer_target_only_the_current_revision(monkeypatch):
 
 def test_cache_selects_only_requested_keys_and_empty_list_does_not_connect(monkeypatch):
     repo, connection = repository(
-        monkeypatch, [(("model", 2), []), (None, [("a", "[1, 0]")]), (None, [])]
+        monkeypatch, [((*IDENTITY,), []), (None, [("a", "[1, 0]")]), (None, [])]
     )
     assert repo.cached_embeddings([]) == {}
     connection.execute.assert_not_called()
@@ -209,3 +214,54 @@ def test_cache_timeout_retries_are_bounded_and_do_not_log_exception_text(
     assert [call.args[0] for call in sleep.call_args_list] == [0.2, 0.4]
     assert "QueryCanceled" in caplog.text
     assert "secret dsn" not in caplog.text
+
+
+def test_a_generation_cut_by_another_strategy_is_refused(monkeypatch):
+    """모델·차원이 같아도 **자른 방식이 다르면 같은 공간의 벡터가 아니다.**
+
+    이 대조가 없으면 전략을 바꿔 색인한 세대를 기존 조회가 그대로 읽는다 — 질의 벡터와 견줄 수
+    없는 것을 견주면서 아무것도 실패하지 않는다. 읽기 경로 하나만 막으면 전략이 다른 청크가
+    먼저 섞여 들어가므로, 쓰기 경로도 같은 대조를 한다.
+    """
+    candidate = SearchCandidate("id", {"title": "공고"}, "version")
+    other = ("model", 2, "fields-v1")
+
+    repo, _ = repository(monkeypatch, [(other, [])])
+    with pytest.raises(ValueError, match="model or chunking changes"):
+        repo.cached_embeddings()
+
+    repo, _ = repository(monkeypatch, [(other, [])])
+    with pytest.raises(ValueError, match="model or chunking changes"):
+        repo.replace([("chunk", candidate, [1, 0])])
+
+    repo, _ = repository(monkeypatch, [(other, [])])
+    with pytest.raises(AISearchUnavailableError):
+        asyncio.run(repo.search([1.0, 0.0], 2))
+
+
+def test_replace_writes_the_strategy_it_was_built_with(monkeypatch):
+    """세대 행에 전략을 **적어 넣는 쪽**이 값을 넘기는지 본다.
+
+    칸의 기본값을 지우지 않은 이유는 되돌리기다(옛 이미지로 롤백하면 그 쓰기가 값을 넘기지
+    않는다). 그래서 "지금 쓰는 쪽은 값을 넘긴다"를 기계가 지킨다 — 그러지 않으면 전략을 바꿔
+    색인한 세대가 기본값으로 적히고, 대조는 통과한다.
+    """
+    candidate = SearchCandidate("id", {}, "version")
+    repo = SearchIndexRepository("unused", "generation", "model", 2, "fields-v1")
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    cursor = MagicMock()
+    cursor.__enter__.return_value = cursor
+    connection.cursor.return_value = cursor
+    connection.execute.return_value = MagicMock(**{"fetchone.return_value": None})
+    monkeypatch.setattr(repo, "_connect", lambda: connection)
+
+    repo.replace([("chunk", candidate, [1, 0])])
+
+    inserts = [
+        call.args
+        for call in connection.execute.call_args_list
+        if "INSERT INTO rag_generations" in call.args[0]
+    ]
+    assert len(inserts) == 1
+    assert inserts[0][1] == ("generation", "model", 2, "fields-v1")

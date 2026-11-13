@@ -42,10 +42,39 @@ class SearchIndexRepository:
     #: 동시에 쓰면서 조용히 서로를 덮는다.
     LOCK_PREFIX = "rag-sync:"
 
-    def __init__(self, dsn: str, generation: str, model: str, dimension: int):
+    #: 세대 행에서 읽는 "이 벡터가 무엇인가". **한 곳에서 적는다** — 여섯 자리가 각자 적고
+    #: 있었고, 그래서 한 자리를 빠뜨리면 그 경로만 다른 전략으로 만든 벡터를 받아들인다.
+    IDENTITY_COLUMNS = "model, dimension, chunk_strategy"
+
+    def __init__(
+        self,
+        dsn: str,
+        generation: str,
+        model: str,
+        dimension: int,
+        chunk_strategy: str = CHUNK_STRATEGY_CHAR,
+    ):
         self.dsn, self.generation, self.model, self.dimension = dsn, generation, model, dimension
+        #: 이 세대의 벡터를 **무엇으로 잘랐는가**. 모델·차원과 같은 급이다 — 셋 중 하나만 달라도
+        #: 저장된 벡터와 질의 벡터가 같은 공간에 있지 않다. 기본값이 지금 전략인 이유는 이 칸이
+        #: 없던 때 만들어진 세대가 그것으로 만들어졌기 때문이다(초기화의 칸 추가가 같은 값을 적는다).
+        self.chunk_strategy = chunk_strategy
         if not 1 <= dimension <= 3072:
             raise ValueError("embedding dimension must be 1..3072")
+        _sql_safe_strategy(chunk_strategy)
+
+    @property
+    def identity(self) -> tuple[str, int, str]:
+        """이 저장소가 기대하는 세대의 정체. 세대 행과 이것을 견준다."""
+        return (self.model, self.dimension, self.chunk_strategy)
+
+    def _generation_identity(self, connection, *, lock: bool = False):
+        """세대 행의 정체를 읽는다. 없으면 `None`."""
+        suffix = " FOR UPDATE" if lock else ""
+        return connection.execute(
+            f"SELECT {self.IDENTITY_COLUMNS} FROM rag_generations WHERE generation=%s{suffix}",
+            (self.generation,),
+        ).fetchone()
 
     def _connect(self):
         import psycopg
@@ -114,8 +143,9 @@ class SearchIndexRepository:
             # 것이므로, 기본값을 적으면 기존 행이 그 값으로 채워진다. 백필을 따로 돌리지 않는
             # 이유이고, 대조를 켜는 쪽(세대 검사)이 레거시 행을 불일치로 보지 않는 이유다.
             #
-            # 값을 선언에서 받아 **적어 넣는 쪽**이 생기면 이 기본값은 지워야 한다 — 그때부터는
-            # 값을 빠뜨린 쓰기가 조용히 통과하는 것이 위험이 된다.
+            # 이제 쓰는 쪽이 값을 **선언에서 받아 적어 넣는다.** 그래도 기본값을 지우지 않는
+            # 이유는 되돌리기다 — 지우면 옛 이미지로 롤백한 순간 그 쓰기가 NOT NULL 위반으로
+            # 죽는다. 대신 "쓰는 쪽이 값을 넘긴다"를 시험이 지킨다.
             connection.execute(
                 "ALTER TABLE rag_generations ADD COLUMN IF NOT EXISTS "
                 f"chunk_strategy text NOT NULL DEFAULT '{_LEGACY_STRATEGY}'"
@@ -145,12 +175,9 @@ class SearchIndexRepository:
         name = f"rag_chunks_cosine_{suffix}"
         with self._connect() as connection:
             connection.autocommit = True
-            metadata = connection.execute(
-                "SELECT model,dimension FROM rag_generations WHERE generation=%s",
-                (self.generation,),
-            ).fetchone()
-            if metadata != (self.model, self.dimension):
-                raise ValueError("index generation not ready or model mismatch")
+            metadata = self._generation_identity(connection)
+            if metadata != self.identity:
+                raise ValueError("index generation not ready or model/chunking mismatch")
             connection.execute("SET statement_timeout = '10min'")
             connection.execute("SET lock_timeout = '5s'")
             connection.execute("SET maintenance_work_mem = '32MB'")
@@ -195,12 +222,9 @@ class SearchIndexRepository:
     def _cached_embeddings(self, chunk_ids: list[str] | None) -> dict[str, list[float]]:
         """동일 세대·모델·차원에서만 벡터를 재사용한다. 변경 시 호출 전에 실패한다."""
         with self._connect() as connection:
-            metadata = connection.execute(
-                "SELECT model,dimension FROM rag_generations WHERE generation=%s",
-                (self.generation,),
-            ).fetchone()
-            if metadata is not None and metadata != (self.model, self.dimension):
-                raise ValueError("model changes require a new generation")
+            metadata = self._generation_identity(connection)
+            if metadata is not None and metadata != self.identity:
+                raise ValueError("model or chunking changes require a new generation")
             key_filter = " AND chunk_id = ANY(%s)" if chunk_ids is not None else ""
             key_params = (chunk_ids,) if chunk_ids is not None else ()
             rows = connection.execute(
@@ -220,18 +244,16 @@ class SearchIndexRepository:
         for _, _, vector in records:
             self._vector(vector)
         with self._connect() as connection:
-            previous = connection.execute(
-                "SELECT model, dimension FROM rag_generations WHERE generation=%s FOR UPDATE",
-                (self.generation,),
-            ).fetchone()
-            if previous and previous != (self.model, self.dimension):
-                raise ValueError("model changes require a new generation")
+            previous = self._generation_identity(connection, lock=True)
+            if previous and previous != self.identity:
+                raise ValueError("model or chunking changes require a new generation")
             connection.execute(
                 "DELETE FROM rag_generations WHERE generation=%s", (self.generation,)
             )
             connection.execute(
-                "INSERT INTO rag_generations(generation,model,dimension,chunk_version) VALUES (%s,%s,%s,1)",
-                (self.generation, self.model, self.dimension),
+                """INSERT INTO rag_generations(generation,model,dimension,chunk_version,
+                   chunk_strategy) VALUES (%s,%s,%s,1,%s)""",
+                (self.generation, self.model, self.dimension, self.chunk_strategy),
             )
             with connection.cursor() as cursor:
                 cursor.executemany(
@@ -265,12 +287,9 @@ class SearchIndexRepository:
         def read():
             with self._connect() as connection:
                 connection.execute("SET TRANSACTION READ ONLY")
-                metadata = connection.execute(
-                    "SELECT model,dimension FROM rag_generations WHERE generation=%s",
-                    (self.generation,),
-                ).fetchone()
-                if metadata != (self.model, self.dimension):
-                    raise ValueError("index generation not ready or model mismatch")
+                metadata = self._generation_identity(connection)
+                if metadata != self.identity:
+                    raise ValueError("index generation not ready or model/chunking mismatch")
                 result: dict[str, dict[str, float]] = {}
                 for interest, vector in vectors.items():
                     rows = connection.execute(
@@ -294,12 +313,9 @@ class SearchIndexRepository:
             from psycopg import sql
 
             with self._connect() as connection:
-                metadata = connection.execute(
-                    "SELECT model,dimension FROM rag_generations WHERE generation=%s",
-                    (self.generation,),
-                ).fetchone()
-                if metadata != (self.model, self.dimension):
-                    raise ValueError("index generation not ready or model mismatch")
+                metadata = self._generation_identity(connection)
+                if metadata != self.identity:
+                    raise ValueError("index generation not ready or model/chunking mismatch")
                 # 세대별 부분 인덱스를 generic prepared plan에서도 사용할 수 있게 값을 고정한다.
                 # ef_search가 청크 후보 수보다 작으면 HNSW가 요청한 수를 채우지 못한다.
                 # 제한된 메모리에서 planner가 벡터의 외부 저장 I/O 비용을 과소평가한다.
@@ -406,11 +422,8 @@ class SearchIndexRepository:
                 raise ValueError("job/document mismatch")
             self._vector(vector)
         with self._connect() as c:
-            active = c.execute(
-                "SELECT model,dimension FROM rag_generations WHERE generation=%s",
-                (self.generation,),
-            ).fetchone()
-            if active != (self.model, self.dimension):
+            active = self._generation_identity(c)
+            if active != self.identity:
                 raise ValueError("active generation mismatch")
             row = c.execute(
                 """SELECT revision FROM rag_sync_jobs WHERE generation=%s AND detail_id=%s

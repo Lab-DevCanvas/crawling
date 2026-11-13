@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 import pytest
 
+from src.core.services.chunking import CharChunker
 from src.core.services.search_sync import sync_once
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.search_event_repository import SearchEventRepository
@@ -129,23 +130,23 @@ class Embed:
 
 def test_worker_reuse_updates_deletion_and_retry():
     store, reader, embed = Store(), Reader(), Embed()
-    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    result = asyncio.run(sync_once(Events(), store, reader, embed, CharChunker()))
     assert result["done"] == 1 and result["embedded"] == 1
     store.jobs["a"] = {"detail_id": "a", "revision": 2}
     embed.fail = True
-    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    result = asyncio.run(sync_once(Events(), store, reader, embed, CharChunker()))
     assert result["reused"] == 1 and result["done"] == 1
     reader.document = copy.deepcopy(candidate())
     reader.document.evidence[0].original_quote = "changed"
     store.jobs["a"] = {"detail_id": "a", "revision": 3}
     original = store.records["a"]
-    result = asyncio.run(sync_once(Events(), store, reader, embed))
+    result = asyncio.run(sync_once(Events(), store, reader, embed, CharChunker()))
     assert result["failed"] == 1 and store.records["a"] == original
     embed.fail = False
-    assert asyncio.run(sync_once(Events(), store, reader, embed))["done"] == 1
+    assert asyncio.run(sync_once(Events(), store, reader, embed, CharChunker()))["done"] == 1
     reader.document = None
     store.jobs["a"] = {"detail_id": "a", "revision": 4}
-    assert asyncio.run(sync_once(Events(), store, reader, embed))["done"] == 1
+    assert asyncio.run(sync_once(Events(), store, reader, embed, CharChunker()))["done"] == 1
     assert store.records["a"] == []
 
 
@@ -159,7 +160,7 @@ def test_worker_rechecks_source_and_defers_budget():
             self.count += 1
             return [candidate()] if self.count == 1 else []
 
-    result = asyncio.run(sync_once(Events(), store, Changing(), Embed()))
+    result = asyncio.run(sync_once(Events(), store, Changing(), Embed(), CharChunker()))
     assert result["failed"] == 1 and not store.records
 
     class Budget:
@@ -167,7 +168,7 @@ def test_worker_rechecks_source_and_defers_budget():
             raise AISearchLimitError()
 
     store.cache = {}
-    result = asyncio.run(sync_once(Events(), store, Reader(), Budget()))
+    result = asyncio.run(sync_once(Events(), store, Reader(), Budget(), CharChunker()))
     assert result["failed"] == 0 and store.deferred and store.jobs
 
 
@@ -195,7 +196,7 @@ def test_cache_failure_is_a_retryable_job_and_preserves_old_index():
     store.records["a"] = ["old index"]
     store.cached_embeddings = MagicMock(side_effect=RuntimeError("secret connection"))
     store.fail = MagicMock()
-    result = asyncio.run(sync_once(Events(), store, Reader(), Embed()))
+    result = asyncio.run(sync_once(Events(), store, Reader(), Embed(), CharChunker()))
     assert result["failed"] == 1 and result["embedded"] == 0
     assert store.records["a"] == ["old index"]
     assert store.fail.call_args.args[1:] == ("RuntimeError", "cache_read")
@@ -213,6 +214,6 @@ def test_provider_status_is_preserved_without_error_body():
 
     store = Store()
     store.fail = MagicMock()
-    result = asyncio.run(sync_once(Events(), store, Reader(), Limited()))
+    result = asyncio.run(sync_once(Events(), store, Reader(), Limited(), CharChunker()))
     assert result["failed"] == 1
     assert store.fail.call_args.args[1:] == ("AIProviderError:429", "embedding")

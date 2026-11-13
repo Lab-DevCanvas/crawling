@@ -334,6 +334,10 @@ def build_ai_search_service(
             s.search_index_generation,
             variant.index_settings().model,
             variant.index_settings().dimension,
+            # 청킹 전략도 **조회 쪽이 알아야 한다** — 배치가 다른 전략으로 만든 벡터를 그대로
+            # 조회하면 질의 벡터와 같은 공간에 있지 않은 것을 견주게 된다. 저장소가 세대 행과
+            # 대조해 거절한다.
+            variant.index_settings().chunker,
         ),
         _reranker=lambda: GoogleReranker(
             s.google_cloud_project,

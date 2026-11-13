@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.variant_cli import index_settings_or_exit  # noqa: E402
+from scripts.variant_cli import chunker_or_exit, index_settings_or_exit  # noqa: E402
 from src.core.services.search_indexing import index_candidates, prepare_chunks  # noqa: E402
 from src.core.types.ai_search import SearchIntent  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
@@ -37,8 +37,13 @@ async def run(
 ) -> None:
     s = get_settings()
     index = index_settings_or_exit(s.search_variant)
+    chunker = chunker_or_exit(s.search_variant)
     repository = SearchIndexRepository(
-        s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
+        s.ai_postgres_dsn,
+        s.search_index_generation,
+        index.model,
+        index.dimension,
+        index.chunker,
     )
     repository.initialize()
     # **같은 세대를 두 프로세스가 동시에 쓰지 못하게 한다.** 전에는 증분 워커만 이 잠금을
@@ -67,7 +72,7 @@ async def run(
         candidates = (
             await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)
         )
-        chunks = prepare_chunks(candidates)
+        chunks = await prepare_chunks(candidates, chunker)
         cached = repository.cached_embeddings()
         new = {key: value for key, value in chunks.items() if key not in cached}
         print(
@@ -97,6 +102,7 @@ async def run(
             candidates,
             google,
             repository,
+            chunker,
             interval_seconds=interval_seconds,
             max_retries=max_retries,
         )

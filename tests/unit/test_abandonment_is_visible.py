@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from scripts.orchestration.indexing import abandonment_reason, is_drained
+from src.core.services.chunking import CharChunker
 from src.core.services.search_sync import sync_once
 from src.infra.repositories.search_index_repository import SearchIndexRepository
 
@@ -112,6 +113,7 @@ def _round(*, abandons: bool) -> dict[str, int]:
             _Store(abandons=abandons),
             _BrokenReader(),
             MagicMock(),
+            CharChunker(),
             limit=1,
         )
     )

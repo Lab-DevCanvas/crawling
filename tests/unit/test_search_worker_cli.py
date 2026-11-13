@@ -7,6 +7,7 @@ import pytest
 
 from scripts import run_search_sync
 from src.shared.config import Settings
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AISearchLimitError
 
 
@@ -44,8 +45,11 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
     google = MagicMock(embed=AsyncMock(return_value=[1, 0]))
     monkeypatch.setattr(run_search_sync, "GoogleAI", lambda *args, **kwargs: google)
 
-    async def sync(events, passed_store, reader, embedding):
+    async def sync(events, passed_store, reader, embedding, chunker):
         assert passed_store is store
+        # 전수 배치와 **같은 전략**이 워커에도 주입되는지 본다 — 다르면 워커가 다른 ID의 청크를
+        # 살아 있는 세대에 써 넣고, 세대 행의 전략은 그대로라 아무것도 실패하지 않는다.
+        assert chunker.name == CHUNK_STRATEGY_CHAR
         if budget:
             assert await embedding.embed("public source", document=True) == [1, 0]
         else:

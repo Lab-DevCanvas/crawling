@@ -14,6 +14,11 @@ ID 모양이 바뀌어도 그대로다. 즉 "모든 시험이 통과하면서 �
 **새 세대로 다시 색인해야 한다는 사실**을 고치는 사람이 마주한다.
 """
 
+import asyncio
+
+import pytest
+
+from src.core.services.chunking import CharChunker
 from src.core.services.search_indexing import prepare_chunks
 from src.core.types.ai_search import Evidence, SearchCandidate
 
@@ -48,12 +53,12 @@ def _candidate() -> SearchCandidate:
 
 def test_the_chunk_ids_are_exactly_these_strings():
     """ID가 바뀌면 캐시가 전부 미스가 된다 — 개수만 보는 시험은 그것을 잡지 못한다."""
-    assert tuple(prepare_chunks([_candidate()])) == _GOLDEN
+    assert tuple(asyncio.run(prepare_chunks([_candidate()], CharChunker()))) == _GOLDEN
 
 
 def test_the_chunk_text_keeps_its_size_and_overlap():
     """크기·보폭이 ID와 함께 계약이다. 하나만 바뀌어도 모든 ID가 달라진다."""
-    chunks = list(prepare_chunks([_candidate()]).values())
+    chunks = list(asyncio.run(prepare_chunks([_candidate()], CharChunker())).values())
     joined = f"{_FIELDS_QUOTE}\n{_SOURCE_QUOTE}"
 
     assert [len(text) for _, text in chunks] == [_CHUNK_SIZE, len(joined) - _CHUNK_STRIDE]
@@ -65,7 +70,74 @@ def test_the_chunk_text_keeps_its_size_and_overlap():
 
 def test_the_same_text_keeps_one_chunk_id():
     """ID가 내용 해시라, 같은 글이 두 번 와도 벡터를 하나만 만든다(재사용의 근거)."""
-    one = prepare_chunks([_candidate()])
-    two = prepare_chunks([_candidate(), _candidate()])
+    one = asyncio.run(prepare_chunks([_candidate()], CharChunker()))
+    two = asyncio.run(prepare_chunks([_candidate(), _candidate()], CharChunker()))
 
     assert tuple(one) == tuple(two)
+
+
+# ---------------------------------------------------------------------------
+# 전략을 **고를 수 있게** 한 뒤에 생긴 보호장치들
+# ---------------------------------------------------------------------------
+def test_an_unknown_strategy_name_is_refused():
+    """조용히 기본 전략으로 떨어지면 **선언이 말하는 것과 만든 벡터가 갈린다** — 그 세대는
+    "무엇으로 만든 것인지 말할 수 없는 색인"이 되고, 비교는 "차이 없음"을 말한다."""
+    from src.core.services.chunking import build_chunker
+
+    assert build_chunker(CharChunker.name).name == CharChunker.name
+    with pytest.raises(ValueError, match="모르는 청킹 전략"):
+        build_chunker("fields-v1")
+
+
+def test_the_registry_name_matches_the_strategy_name():
+    """등록표의 키와 전략이 말하는 자기 이름이 다르면, 선언으로 고른 것과 청크 ID가 갈린다."""
+    from src.core.services.chunking import CHUNKERS
+
+    for name, factory in CHUNKERS.items():
+        assert factory().name == name
+
+
+def test_the_declaration_must_say_what_cut_the_vectors(tmp_path):
+    """선언에 전략이 없으면 모델·차원만 맞춰 보고 전략이 다른 벡터를 받아들인다."""
+    from src.shared.config.variants import VariantDeclarationError, load_catalog
+
+    body = tmp_path / "variants.toml"
+    body.write_text(
+        'default = "x"\n\n[variants.x]\ndescription = "t"\n\n[variants.x.stages]\n'
+        + "\n".join(
+            f'{stage} = "{impl}"'
+            for stage, impl in {
+                "query_interpreter": "google",
+                "keyword_retriever": "activity",
+                "embedding": "google",
+                "vector_retriever": "search_index",
+                "relevance": "grounded",
+                "reranker": "none",
+                "generator": "google",
+            }.items()
+        )
+        + '\n\n[variants.x.index]\nmodel = "m"\ndimension = 8\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(VariantDeclarationError, match="`index.chunker`가 비어 있다"):
+        load_catalog(body)
+
+
+def test_the_chunk_id_carries_the_strategys_own_name():
+    """ID의 전략 칸이 **그 전략의 이름**이어야 한다.
+
+    지금 전략의 이름과 같은 값을 ID에 박아 두면 이 묶음의 다른 시험은 전부 통과한다(값이 같으니
+    골든도 같다). 그러면 이름이 다른 전략을 처음 쓰는 날, 그 전략이 만든 청크가 `char-v1`이라는
+    이름을 달고 저장되고 — 캐시 키가 겹쳐 **다른 방식으로 자른 벡터를 재사용한다.**
+    """
+
+    class Named:
+        name = "fake-v9"
+
+        async def cut(self, candidate):
+            return ["조각"]
+
+    chunks = asyncio.run(prepare_chunks([_candidate()], Named()))
+
+    assert [key.split(":")[1] for key in chunks] == ["fake-v9"]

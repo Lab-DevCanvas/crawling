@@ -127,6 +127,11 @@ class IndexSettings:
 
     model: str
     dimension: int
+    #: 근거를 **무엇으로 잘라** 임베딩했는가. 모델·차원과 같은 급으로 두는 이유: 셋 중 하나만
+    #: 달라도 저장된 벡터와 질의 벡터가 같은 공간에 있지 않다. 그래서 세대 행도 셋을 함께 적고,
+    #: 어긋나면 검색을 거절한다. 어떤 이름을 쓸 수 있는지는 **조립**이 안다 — 이 파서가 구현
+    #: 목록을 알면 선언만 검사하려는 도구가 도메인 전체를 끌고 와야 한다(단계 이름과 같은 이유).
+    chunker: str
 
 
 @dataclass(frozen=True)
@@ -319,7 +324,14 @@ def _parse_index(
             f"{source}의 변형 '{name}'의 `index.dimension`이 범위를 벗어났다"
             f"(1~{MAX_DIMENSION}): {dimension}"
         )
-    return IndexSettings(model=model.strip(), dimension=dimension)
+    chunker = body.get("chunker")
+    if not isinstance(chunker, str) or not chunker.strip():
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'의 `index.chunker`가 비어 있다 — "
+            f"무엇으로 자른 벡터인지가 선언에 없으면, 전략이 다른 벡터가 한 세대에 섞인다"
+        )
+
+    return IndexSettings(model=model.strip(), dimension=dimension, chunker=chunker.strip())
 
 
 def active_variant(requested: str, path: Path | None = None) -> SearchVariant:

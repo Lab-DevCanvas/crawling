@@ -38,7 +38,7 @@ _ALL_STAGES = {
 
 
 #: 벡터를 쓰는 변형이 반드시 가져야 하는 색인 설정.
-_INDEX = {"model": "테스트임베딩", "dimension": 768}
+_INDEX = {"model": "테스트임베딩", "dimension": 768, "chunker": "char-v1"}
 
 
 def _uses_vector(stages):

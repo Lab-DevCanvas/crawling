@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.variant_cli import index_settings_or_exit  # noqa: E402
+from scripts.variant_cli import chunker_or_exit, index_settings_or_exit  # noqa: E402
 from src.core.services.search_sync import sync_once  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
 from src.infra.ai_retrieval import ActivityRetriever  # noqa: E402
@@ -30,8 +30,15 @@ from src.shared.errors.ai_search import AISearchLimitError  # noqa: E402
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     s = get_settings()
     index = index_settings_or_exit(s.search_variant)
+    # 전수 배치와 **같은 전략**을 받아야 한다. 다르면 워커가 다른 ID의 청크를 살아 있는 세대에
+    # 써 넣고, 세대 행의 전략은 그대로라 아무것도 실패하지 않는다 — 조용히 섞인다.
+    chunker = chunker_or_exit(s.search_variant)
     store = SearchIndexRepository(
-        s.ai_postgres_dsn, s.search_index_generation, index.model, index.dimension
+        s.ai_postgres_dsn,
+        s.search_index_generation,
+        index.model,
+        index.dimension,
+        index.chunker,
     )
     store.initialize_sync()
     db = get_batch_db()
@@ -59,7 +66,7 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         if not locked:
             raise RuntimeError("worker already running")
         while True:
-            result = await sync_once(events, store, reader, BudgetedEmbedding())
+            result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker)
             if once or any(result.values()):
                 print(json.dumps(result), flush=True)
             if once:
