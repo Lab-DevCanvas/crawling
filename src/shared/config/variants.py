@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
@@ -339,6 +340,30 @@ def _parse_index(
         )
 
     return IndexSettings(model=model.strip(), dimension=dimension, chunker=chunker.strip())
+
+
+def variant_fingerprint(variant: SearchVariant) -> str:
+    """조합의 **지문** — 이름과 내용을 한 줄로 요약한 값.
+
+    왜 필요한가: "배포가 끝났다"와 "배포된 것이 선언과 같다"는 다른 말이다. 리비전이 같아도
+    선언 파일이 서버에서 달라지면 다른 조합이 돌고, 그 차이는 검색을 해 보기 전까지 보이지
+    않는다. 지문을 기동 로그와 배포 검증이 **대조**하면 그 차이가 그 자리에서 드러난다.
+
+    왜 이름만으로는 안 되는가: 같은 이름의 조합이 단계 하나만 달라진 채 배포될 수 있다 —
+    그러면 이름은 같고 도는 것은 다르다. 그래서 단계와 색인 설정을 함께 해시한다.
+
+    왜 해시인가: 값 자체를 내보내면 어떤 공급자를 쓰는지가 노출된다. 지문은 **같은지 다른지**를
+    말할 뿐이고, 무엇이 다른지는 선언 파일을 가진 사람만 알 수 있다.
+    """
+    index = variant.index
+    body = "|".join(
+        [
+            variant.name,
+            *(f"{stage}={variant.stages[stage]}" for stage in sorted(variant.stages)),
+            "" if index is None else f"index={index.model}:{index.dimension}:{index.chunker}",
+        ]
+    )
+    return f"{variant.name}:{hashlib.sha256(body.encode()).hexdigest()[:12]}"
 
 
 def active_variant(requested: str, path: Path | None = None) -> SearchVariant:

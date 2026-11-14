@@ -35,10 +35,12 @@ fi
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="$LOG_RETENTION_REMOTE_COMMAND"
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
-  --command="sudo bash -s -- '$RAG_DIR' '$REVISION'" <<'RAG_DEPLOY'
+  --command="sudo bash -s -- '$RAG_DIR' '$REVISION' '${EXPECTED_SEARCH_VARIANT:-}'" <<'RAG_DEPLOY'
 set -euo pipefail
 RAG_DIR="$1"
 REVISION="$2"
+# 로컬에서 넘긴 기대 조합 이름. 비어 있으면 기록만 하고 판정하지 않는다.
+EXPECTED_SEARCH_VARIANT="${3:-}"
 exec 9>/run/taco-rag-maintenance.lock
 flock -x 9
 mkdir -p "$RAG_DIR/releases/$REVISION"
@@ -76,6 +78,22 @@ if [ "$healthy" != true ]; then
   exit 1
 fi
 printf '%s\n' "$REVISION" > deployed-revision
+# **무엇이 도는가**를 기록한다. 리비전이 같아도 조합이 다를 수 있다 — 조합 이름은 이미지가
+# 아니라 그 기계의 설정 파일에서 오므로, 같은 커밋이 서로 다른 조합으로 돌 수 있다. 지문을
+# 남기면 '배포가 끝났다'와 '배포된 것이 기대한 조합이다'를 가를 수 있다.
+#
+# 기대값이 주어지면 **다를 때 되돌린다.** 주어지지 않으면 기록만 한다 — 기대를 추측해
+# 되돌리면 멀쩡한 배포를 깨뜨린다.
+fingerprint=$(docker exec taco-rag-pilot-api-1 python -c 'from src.api.deps import verify_search_assembly; print(verify_search_assembly())' 2>/dev/null || true)
+printf 'DEPLOY_VARIANT %s
+' "${fingerprint:-unknown}"
+if [ -n "$EXPECTED_SEARCH_VARIANT" ] && [ "${fingerprint%%:*}" != "$EXPECTED_SEARCH_VARIANT" ]; then
+  printf 'expected variant %s but %s is running
+' "$EXPECTED_SEARCH_VARIANT" "${fingerprint:-unknown}"
+  docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
+  compose up -d --no-deps api sync-worker
+  exit 1
+fi
 docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 \
   --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}}'
 install -d -m 755 /opt/taco-rag-maintenance

@@ -36,9 +36,11 @@ from src.infra.repositories.source_config_repository import SourceConfigReposito
 from src.infra.search_trace_log import LoggingSearchTrace
 from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
+    STAGE_NAMES,
     SearchVariant,
     VariantDeclarationError,
     load_catalog,
+    variant_fingerprint,
 )
 from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.generated.raw_source_enum import RawSource
@@ -238,6 +240,42 @@ def _decision(settings) -> "DecisionPort":
         settings.ai_provider_timeout_seconds,
         base_url=settings.decision_base_url,
     )
+
+
+def verify_search_assembly() -> str:
+    """선언이 **조립할 수 있는지** 기동 시점에 확인하고, 그 조합의 지문을 돌려준다.
+
+    ## 왜 기동 시점인가
+
+    조립은 요청마다 일어난다. 그래서 선언의 오타나 꺼진 스위치는 **서버가 뜬 뒤 요청에서만**
+    드러났다 — 그동안 health는 통과하므로 배포의 자동 복구가 발동하지 않고, 사람이 검색을
+    해 보기 전까지 아무도 모른다. 기동 시 한 번 확인해 거절하면 그 배포는 뜨지 못하고,
+    health 기반 복구가 **옛 이미지로 되돌린다.**
+
+    ## 무엇을 확인하는가
+
+    데이터베이스나 공급자를 **부르지 않는다.** 기동이 외부 의존에 묶이면, 데이터베이스가 늦게
+    뜨는 환경에서 멀쩡한 배포가 실패한다(이 저장소는 그래서 인덱스 생성 실패를 경고로 넘긴다).
+    여기서 보는 것은 **선언과 설정만**이다:
+
+    * 단계마다 적힌 구현 이름을 조립이 아는가(`_reject_unusable`).
+    * 끌 수 없는 단계를 끄지 않았는가, 임베딩과 벡터 검색이 짝인가.
+    * 청킹 전략 이름이 등록표에 있는가.
+    * 그 조합이 분류 모델을 쓰는데 스위치·키가 있는가 — **검색이 켜져 있을 때만** 본다.
+      꺼진 환경(로컬·CI)에서 키를 요구하면 그 환경이 뜨지 못한다.
+
+    돌려주는 지문은 "무엇이 도는가"를 로그와 배포 검증이 대조할 수 있게 하는 값이다.
+    """
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    variant = _active_variant(settings.search_variant)
+    if settings.ai_search_enabled:
+        for stage in sorted(STAGE_NAMES):
+            if variant.implementation(stage).startswith("decision_"):
+                _decision(settings)
+                break
+    return variant_fingerprint(variant)
 
 
 def _active_variant(requested: str) -> SearchVariant:

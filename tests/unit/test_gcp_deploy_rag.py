@@ -66,3 +66,65 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
         assert "docker tag taco-rag-pilot:previous-release taco-rag-pilot:local" in calls
         assert "systemctl" not in calls
         assert not (root / "deployed-revision").exists()
+
+
+@pytest.mark.parametrize(
+    ("expected", "running", "rolls_back"),
+    [
+        ("baseline", "baseline:abcdef123456", False),
+        ("baseline", "decision-binary:abcdef123456", True),
+        ("", "decision-binary:abcdef123456", False),
+    ],
+)
+def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
+    tmp_path, expected, running, rolls_back
+):
+    """리비전이 같아도 **조합이 다를 수 있다.**
+
+    조합 이름은 이미지가 아니라 그 기계의 설정 파일에서 온다. 그래서 "배포가 끝났다"는 것이
+    "기대한 조합이 돈다"를 뜻하지 않는다 — 지문을 받아 기록하고, 기대값이 주어졌을 때만
+    판정한다(기대를 추측해 되돌리면 멀쩡한 배포를 깨뜨린다).
+    """
+    payload = (
+        SCRIPT.read_text(encoding="utf-8")
+        .split("<<'RAG_DEPLOY'\n", 1)[1]
+        .rsplit("\nRAG_DEPLOY", 1)[0]
+    )
+    payload = payload.replace("/run/taco-rag-maintenance.lock", bash_path(tmp_path / "lock"))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for command in ["docker", "curl", "install", "systemctl", "flock", "sleep", "tar", "rm", "cp"]:
+        file = bin_dir / command
+        # `docker exec ... python -c ...`만 지문을 돌려주고, 나머지 호출은 기록만 한다.
+        file.write_text(
+            '#!/usr/bin/env bash\nprintf "%s %s\\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
+            'if [ "${0##*/}" = docker ] && [ "$1" = exec ]; then printf "%s\\\n" "$RUNNING"; fi\n',
+            encoding="utf-8",
+        )
+        file.chmod(0o755)
+    root = tmp_path / "release root"
+    root.mkdir()
+    log = tmp_path / "calls"
+    result = subprocess.run(
+        [posix_bash(), "-s", "--", str(root), "a" * 40, expected],
+        input=payload,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        env={
+            "PATH": f"{bash_path(bin_dir)}:{tool_directory('git')}:/usr/bin:/bin",
+            "CALL_LOG": str(log),
+            "HEALTH_EXIT": "0",
+            "RUNNING": running,
+        },
+    )
+    calls = log.read_text(encoding="utf-8")
+
+    assert f"DEPLOY_VARIANT {running}" in result.stdout, "무엇이 도는지 기록하지 않았다"
+    if rolls_back:
+        assert result.returncode != 0
+        assert "docker tag taco-rag-pilot:previous-release taco-rag-pilot:local" in calls
+        assert "systemctl" not in calls
+    else:
+        assert result.returncode == 0, result.stderr
+        assert "previous-release taco-rag-pilot:local" not in calls

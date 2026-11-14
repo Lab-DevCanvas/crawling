@@ -1,6 +1,6 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.9 · 최종 갱신: 2026-11-14
+> 버전: 2.10 · 최종 갱신: 2026-11-15
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
 > 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
@@ -384,6 +384,19 @@ gcloud compute ssh taco-rag-pilot-vm --project=taco-infocrawling --zone=us-centr
 ```bash
 gcloud compute instances stop taco-rag-pilot-vm --project=taco-infocrawling --zone=us-central1-a
 ```
+
+### 배포가 기록하는 것 — 무엇이 도는가
+
+배포는 health가 통과한 뒤 그 기계에서 도는 **검색 조합의 지문**을 받아 `DEPLOY_VARIANT`로
+출력한다. 리비전이 같아도 조합은 다를 수 있다 — 조합 이름은 이미지가 아니라 그 기계의 설정
+파일에서 오기 때문이다.
+
+`EXPECTED_SEARCH_VARIANT`를 배포 환경에 주면 **다를 때 되돌린다**(옛 이미지로 재기동). 주지
+않으면 기록만 한다 — 기대를 추측해 되돌리면 멀쩡한 배포를 깨뜨린다.
+
+조합이 조립될 수 없으면 애초에 health가 통과하지 않는다. 기동 시점 검증이 거절하기 때문이고,
+그래서 설정이 깨진 배포는 **자동으로 옛 이미지로 돌아간다**(전에는 서버가 뜬 채 검색만 전부
+거절됐고, 그 배포는 성공으로 남았다).
 
 ### RAG 기계의 설정을 비밀값 저장소에서 받기
 
