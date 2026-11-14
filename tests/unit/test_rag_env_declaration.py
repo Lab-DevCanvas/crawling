@@ -159,3 +159,73 @@ def test_bootstrap_credentials_never_leave_the_machine():
     result = _render(env)
 
     assert "INFISICAL" not in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# 받은 값이 **컨테이너에 도달하는가**
+#
+# 처음 지을 때는 `docker compose --env-file`로만 넘겼다. 그 옵션은 compose 파일의 `${}` 치환을
+# 채울 뿐이고 **컨테이너 환경은 서비스의 `env_file`에서 온다** — 그래서 치환에 쓰이는 네 키만
+# 전달되고 공급자 키(필수)는 앱에 도달하지 않았다. 켜도 아무 일이 없는 상태였고, 그 사실은
+# 그 기계에서 검색을 해 보기 전까지 드러나지 않는다.
+# ---------------------------------------------------------------------------
+COMPOSE = Path(CRAWLING_ROOT) / "docker-compose.rag-gcp.yml"
+RENDERED = ".env.rag-infisical"
+
+
+def test_the_rendered_file_is_listed_for_every_app_service():
+    """`env_file`에 없으면 그 서비스의 앱은 받은 값을 **보지 못한다.**"""
+    lines = [
+        line.strip()
+        for line in COMPOSE.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("env_file:")
+    ]
+
+    assert lines, "compose에 env_file이 하나도 없다 — 이 시험이 공회전한다"
+    for line in lines:
+        assert RENDERED in line, f"{line}에 {RENDERED}이 없다"
+
+
+def test_the_rendered_file_comes_last_so_it_wins():
+    """손으로 만든 파일의 같은 키를 가려야 한다 — 뒤에 적은 파일이 우선한다."""
+    for line in COMPOSE.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("env_file:"):
+            files = stripped.split("[", 1)[1].rstrip("]").split(",")
+            assert files[-1].strip() == RENDERED, f"{stripped}: 마지막이 아니다"
+
+
+def test_the_deploy_creates_the_file_even_when_unused():
+    """compose가 `env_file`에 적은 파일이 없으면 **아예 뜨지 않는다.**"""
+    deploy = (Path(CRAWLING_ROOT) / "scripts/gcp_deploy_rag.sh").read_text(encoding="utf-8")
+
+    assert "install -m 600 -o root -g root /dev/null" in deploy
+
+
+# ---------------------------------------------------------------------------
+# 필수 키가 **조용히 선택으로 내려가지 않게** 한다
+#
+# 선언에서 `KEY=`를 `# KEY=`로 바꾸면 렌더러는 그 키가 비어도 통과하고, 저장소 정합 검사의
+# 범위도 함께 줄어든다 — 그 기계는 공급자 키 없이 배포되고 검색만 조용히 죽는다. 실제로
+# `SEARCH_INDEX_GENERATION`을 선택으로 내려 봤더니 아무 시험도 깨지지 않았다.
+# ---------------------------------------------------------------------------
+REQUIRED_KEYS = frozenset(
+    {
+        "GOOGLE_AI_STUDIO_API_KEY",
+        "RAG_POSTGRES_PASSWORD",
+        "MONGODB_URI",
+        "MONGODB_DB_NAME",
+        "SEARCH_INDEX_GENERATION",
+    }
+)
+
+
+def test_the_required_keys_are_exactly_these():
+    """늘릴 때도 줄일 때도 이 목록을 **함께** 고치게 한다 — 조용한 변경을 막는다."""
+    declared = {
+        line.split("=", 1)[0]
+        for line in DECLARATION.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#") and "=" in line
+    }
+
+    assert declared == REQUIRED_KEYS

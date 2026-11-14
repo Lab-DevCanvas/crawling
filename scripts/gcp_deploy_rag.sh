@@ -47,17 +47,17 @@ mkdir -p "$RAG_DIR/releases/$REVISION"
 tar -xzf "/tmp/rag-release-$REVISION.tgz" -C "$RAG_DIR/releases/$REVISION"
 rm "/tmp/rag-release-$REVISION.tgz"
 cd "$RAG_DIR"
-# 올라온 설정이 있으면 자리에 놓는다. 없으면 기존 파일만 쓴다.
+# 올라온 설정이 있으면 자리에 놓는다. 없으면 **빈 파일로 둔다** — compose가 그 파일을
+# `env_file`에 적고 있어서, 없으면 아예 뜨지 않는다. 빈 파일은 아무 키도 가리지 않는다.
 if [ -f "/tmp/rag-env-$REVISION" ]; then
   install -m 600 -o root -g root "/tmp/rag-env-$REVISION" "$RAG_DIR/.env.rag-infisical"
   rm -f "/tmp/rag-env-$REVISION"
+elif [ ! -f "$RAG_DIR/.env.rag-infisical" ]; then
+  install -m 600 -o root -g root /dev/null "$RAG_DIR/.env.rag-infisical"
 fi
-# 마지막에 지정한 env 파일이 **우선한다.** 저장소에서 받은 값이 같은 키를 가리고, 선언하지
-# 않은 키는 기존 파일의 값이 그대로 남는다.
-ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime"
-if [ -f "$RAG_DIR/.env.rag-infisical" ]; then
-  ENV_ARGS="$ENV_ARGS --env-file .env.rag-infisical"
-fi
+# `--env-file`은 compose 파일의 `${}` 치환을 채운다. **컨테이너 환경은 compose의 `env_file`이**
+# 채우므로 그쪽에도 같은 파일이 적혀 있어야 한다(전에는 치환에 쓰이는 네 키만 전달됐다).
+ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical"
 compose() {
   # shellcheck disable=SC2086 - 여러 개의 --env-file을 전달해야 한다
   docker compose $ENV_ARGS -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"
@@ -77,23 +77,30 @@ if [ "$healthy" != true ]; then
   compose up -d --no-deps api sync-worker
   exit 1
 fi
-printf '%s\n' "$REVISION" > deployed-revision
 # **무엇이 도는가**를 기록한다. 리비전이 같아도 조합이 다를 수 있다 — 조합 이름은 이미지가
-# 아니라 그 기계의 설정 파일에서 오므로, 같은 커밋이 서로 다른 조합으로 돌 수 있다. 지문을
-# 남기면 '배포가 끝났다'와 '배포된 것이 기대한 조합이다'를 가를 수 있다.
+# 아니라 그 기계의 설정 파일에서 오므로, 같은 커밋이 서로 다른 조합으로 돌 수 있다.
 #
-# 기대값이 주어지면 **다를 때 되돌린다.** 주어지지 않으면 기록만 한다 — 기대를 추측해
-# 되돌리면 멀쩡한 배포를 깨뜨린다.
+# 리비전 기록보다 **먼저** 판정한다. 뒤에 두면 되돌린 뒤에도 그 파일이 새 리비전을 가리켜,
+# 옛 이미지가 도는데 기록은 새것이라고 말하는 상태가 남는다(health 실패 경로는 쓰지 않는다).
 fingerprint=$(docker exec taco-rag-pilot-api-1 python -c 'from src.api.deps import verify_search_assembly; print(verify_search_assembly())' 2>/dev/null || true)
-printf 'DEPLOY_VARIANT %s
-' "${fingerprint:-unknown}"
-if [ -n "$EXPECTED_SEARCH_VARIANT" ] && [ "${fingerprint%%:*}" != "$EXPECTED_SEARCH_VARIANT" ]; then
-  printf 'expected variant %s but %s is running
-' "$EXPECTED_SEARCH_VARIANT" "${fingerprint:-unknown}"
-  docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
-  compose up -d --no-deps api sync-worker
-  exit 1
+printf 'DEPLOY_VARIANT %s\n' "${fingerprint:-unknown}"
+if [ -n "$EXPECTED_SEARCH_VARIANT" ]; then
+  if [ -z "$fingerprint" ]; then
+    # **읽지 못한 것과 다른 것은 다르다.** 컨테이너 이름이 바뀌거나 그 호출이 일시적으로
+    # 실패했을 때 멀쩡한 배포를 되돌리면, 되돌린 쪽도 같은 이유로 읽히지 않아 도움이 되지
+    # 않는다. health는 이미 통과했으므로 경고만 남긴다.
+    printf 'could not read the running variant; expected %s\n' "$EXPECTED_SEARCH_VARIANT"
+  elif [ "$fingerprint" != "$EXPECTED_SEARCH_VARIANT" ] &&
+    [ "${fingerprint%%:*}" != "$EXPECTED_SEARCH_VARIANT" ]; then
+    # 기대값은 이름만(baseline) 또는 지문 전체(baseline:abc...)로 줄 수 있다. 전체를 주면
+    # **단계까지** 대조되고, 이름만 주면 같은 이름으로 다른 단계가 도는 것은 통과한다.
+    printf 'expected variant %s but %s is running\n' "$EXPECTED_SEARCH_VARIANT" "$fingerprint"
+    docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
+    compose up -d --no-deps api sync-worker
+    exit 1
+  fi
 fi
+printf '%s\n' "$REVISION" > deployed-revision
 docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 \
   --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}}'
 install -d -m 755 /opt/taco-rag-maintenance
