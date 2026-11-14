@@ -88,7 +88,13 @@ def rule_keywords(message: str) -> list[str]:
         # 남은 질문("요즘 추천 공고 좀 알려줘")에서는 그 불용어라도 쓰는 쪽이 낫다: 적어도
         # 그 말이 들어간 공고를 찾는다.
         words = list(dict.fromkeys(tokens))
-    return words[:_MAX_KEYWORDS]
+    if not words:
+        # 토큰조차 없는 질문("뭐?")이 남는다. 글자가 적어 걸러진 조각이라도 쓴다 — 그것도
+        # 없으면 질문 전체를 한 낱말로 쓴다. 아무것도 돌려주지 않는 길만 남기지 않는다.
+        words = [word for word in re.split(r"[^0-9A-Za-z가-힣]+", message) if word] or [
+            message.strip()
+        ]
+    return [word for word in words[:_MAX_KEYWORDS] if word]
 
 
 #: 떼어 보는 조사 꼬리. 긴 것을 먼저 본다 — "으로"를 보기 전에 "로"를 떼면 "으"가 남는다.

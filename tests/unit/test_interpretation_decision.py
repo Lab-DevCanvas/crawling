@@ -7,6 +7,8 @@
 
 import asyncio
 
+import pytest
+
 from src.core.ports.decision import Verdict
 from src.core.services.search_interpretation_decision import (
     DecisionInterpreter,
@@ -133,3 +135,35 @@ def test_the_mixed_strategy_keeps_what_only_the_generator_can_make():
     # 열거형만 분류 모델의 답으로 바뀐다.
     assert intent.filters.category == "housing"
     assert intent.sort == "benefit"
+
+
+# ---------------------------------------------------------------------------
+# **어떤 질문에도 낱말이 비지 않는다**
+#
+# 비면 낱말 검색기가 조회로 떨어져 최신 N건을 돌려준다 — 검색이 아니라 목록이고, 결과만 보면
+# 드러나지 않는다. 처음에는 불용어 폴백 하나만 두어 "뭐?"처럼 짧은 질문이 빈 목록을 냈다.
+# 한 자리만 보는 시험은 폴백이 늘면 공회전하므로, 성질 자체를 여러 입력으로 고정한다.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "question",
+    [
+        "뭐?",
+        "뭐 좀",
+        "?",
+        "ㅎ",
+        "요즘 추천 공고 좀 알려줘",
+        "경기도 장학금 알려줘",
+        "2026년 청년 주거 지원",
+    ],
+)
+def test_keywords_are_never_empty(question):
+    assert rule_keywords(question), "낱말이 비면 검색이 조용히 목록으로 바뀐다"
+
+
+def test_a_blank_question_has_no_keywords():
+    """빈 질문은 **입구에서 거절된다**(`AISearchRequest.nonblank`) — 여기 오지 않는다.
+
+    그 사실을 적어 두는 이유: 위 성질이 "무슨 입력에든 무언가를 만들어낸다"로 읽히면, 빈
+    질문에 공백 한 칸을 낱말로 넣는 구현도 맞는 것이 된다.
+    """
+    assert rule_keywords("   ") == []
