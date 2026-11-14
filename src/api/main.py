@@ -47,6 +47,7 @@ from src.api.routers import (
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
 from src.shared.config import get_settings
+from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.errors.base import AppError
 
 settings = get_settings()
@@ -65,14 +66,27 @@ async def lifespan(_app: FastAPI):
         logging.getLogger("taco_infocroll.api").warning(
             "MongoDB 인덱스 생성 실패(서버는 계속 기동함, DB 연결 필요한 요청만 실패함): %s", e
         )
-    # 검색 조합이 **조립할 수 있는지** 여기서 확인한다. 위의 인덱스 생성과 달리 실패를 삼키지
-    # 않는다 — 조립은 요청마다 일어나므로, 선언의 오타나 꺼진 스위치는 서버가 뜬 뒤 요청에서만
-    # 드러나고 그동안 health는 통과한다. 그러면 배포의 health 기반 자동 복구가 발동하지 않아
-    # **설정이 깨진 배포가 그대로 남는다.** 여기서 올리면 그 배포는 뜨지 못하고 옛 이미지로
-    # 되돌아간다. 데이터베이스·공급자를 부르지 않으므로 외부 의존이 늦게 떠도 막히지 않는다.
-    logging.getLogger("taco_infocroll.api").info(
-        "search_variant fingerprint=%s", verify_search_assembly()
-    )
+    # 검색 조합이 **조립할 수 있는지** 기동 때 확인한다. 조립은 요청마다 일어나므로, 선언의
+    # 오타나 꺼진 스위치는 서버가 뜬 뒤 요청에서만 드러나고 그동안 health는 통과했다 — 그러면
+    # 배포의 자동 복구가 발동하지 않아 **설정이 깨진 배포가 그대로 남는다.**
+    #
+    # **그런데 여기서 예외를 올리면 안 된다.** 이 값들의 일부는 그 기계의 손으로 만든 설정
+    # 파일에서 온다(`SEARCH_VARIANT`·분류 모델 스위치). 거기에 오타가 있으면 프로세스가 죽고
+    # `restart: unless-stopped`가 무한히 다시 띄우며, 원인이 이미지가 아니라 기계의 설정이므로
+    # **옛 이미지로 되돌려도 똑같이 죽는다** — 배포와 무관한 재부팅으로도 발동해 그 기계의 모든
+    # 경로가 함께 사라진다. 검색 설정 오류를 전면 장애로 바꾸는 대가는 너무 크다.
+    #
+    # 그래서 **기억해 두고 `/health`를 실패시킨다.** 배포의 health 관문은 그대로 작동해 되돌리고
+    # (그 배포는 성공으로 남지 않는다), 프로세스는 살아 있어 재시작 루프에 빠지지 않으며 앞단이
+    # 연결 거부 대신 503을 돌려준다. 데이터베이스·공급자를 부르지 않으므로 외부 의존이 늦게
+    # 떠도 막히지 않는다.
+    logger = logging.getLogger("taco_infocroll.api")
+    try:
+        _app.state.search_variant_error = None
+        logger.info("search_variant fingerprint=%s", verify_search_assembly())
+    except SearchVariantSetupError as error:
+        _app.state.search_variant_error = str(error)
+        logger.error("검색 조합을 조립할 수 없습니다(health가 실패한다): %s", error)
     yield
 
 
