@@ -132,8 +132,8 @@ def run(tests: str) -> int:
 
 def main() -> int:
     BACKUP.mkdir(parents=True, exist_ok=True)
-    caught = []
-    missed = []
+    caught: list[str] = []
+    missed: list[str] = []
     for label, path, old, new, tests in MUTATIONS:
         target = ROOT / path
         backup = BACKUP / path.replace("/", "__")
