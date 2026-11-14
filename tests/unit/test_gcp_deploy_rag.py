@@ -74,6 +74,12 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
         ("baseline", "baseline:abcdef123456", False),
         ("baseline", "decision-binary:abcdef123456", True),
         ("", "decision-binary:abcdef123456", False),
+        # 지문 전체를 기대값으로 주면 **단계까지** 대조된다.
+        ("baseline:abcdef123456", "baseline:abcdef123456", False),
+        ("baseline:zzzzzzzzzzzz", "baseline:abcdef123456", True),
+        # **읽지 못한 것과 다른 것은 다르다** — 읽지 못했을 때 멀쩡한 배포를 되돌리면,
+        # 되돌린 쪽도 같은 이유로 읽히지 않아 아무 도움이 되지 않는다.
+        ("baseline", "", False),
     ],
 )
 def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
@@ -120,11 +126,52 @@ def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
     )
     calls = log.read_text(encoding="utf-8")
 
-    assert f"DEPLOY_VARIANT {running}" in result.stdout, "무엇이 도는지 기록하지 않았다"
+    assert f"DEPLOY_VARIANT {running or 'unknown'}" in result.stdout, (
+        "무엇이 도는지 기록하지 않았다"
+    )
     if rolls_back:
         assert result.returncode != 0
         assert "docker tag taco-rag-pilot:previous-release taco-rag-pilot:local" in calls
         assert "systemctl" not in calls
+        # 되돌렸으면 **리비전 기록을 남기지 않는다** — 옛 이미지가 도는데 기록이 새것을
+        # 가리키면, 다음 사람이 무엇이 도는지 파일만 보고 틀리게 읽는다.
+        assert not (root / "deployed-revision").exists()
     else:
         assert result.returncode == 0, result.stderr
         assert "previous-release taco-rag-pilot:local" not in calls
+        assert (root / "deployed-revision").exists()
+
+
+# ---------------------------------------------------------------------------
+# 관문이 **배선돼 있는가**
+#
+# 스크립트가 기대 조합을 판정할 수 있어도, 워크플로가 그 값을 넘기지 않으면 그 판정은 한 번도
+# 발동할 수 없다. 처음 지었을 때가 정확히 그 상태였다 — 저장소 전체에서 그 이름이 스크립트와
+# 문서에만 있었고, 워크플로에서 지워도 아무 시험도 깨지지 않았다.
+# ---------------------------------------------------------------------------
+WORKFLOW = SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml"
+
+
+def _rag_deploy_step() -> str:
+    """RAG 배포 단계의 본문만 떼어낸다."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    start = text.index("- name: 같은 커밋을 RAG API와 색인 워커에 배포")
+    rest = text[start:]
+    end = rest.index("\n      - name:", 1)
+    return rest[:end]
+
+
+@pytest.mark.parametrize("name", ["EXPECTED_SEARCH_VARIANT", "RAG_ENV_FROM_INFISICAL"])
+def test_the_rag_deploy_step_passes_the_gate_values(name):
+    step = _rag_deploy_step()
+
+    assert name in step, f"{name}을 넘기지 않으면 그 관문은 발동할 수 없다"
+
+
+def test_the_values_come_from_the_secret_store_step():
+    """그 값을 만드는 단계가 **먼저** 와야 한다 — 뒤면 언제나 빈 값이다."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+
+    assert text.index("export_infisical_env.py") < text.index(
+        "- name: 같은 커밋을 RAG API와 색인 워커에 배포"
+    )

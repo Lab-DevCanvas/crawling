@@ -107,8 +107,18 @@ jobs:
           AI_INDEX_EVENTS_ENABLED: "true"
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
 
+      # 두 값을 **여기 적는 이유**: 위의 Infisical 단계가 받은 키를 전부 `$GITHUB_ENV`에 쓰므로
+      # 적지 않아도 전달은 된다. 그러면 저장소 어디에도 이 이름이 없어 "그 관문은 배선되지
+      # 않았다"로 읽히고, 실제로 누가 지워도 아무것도 깨지지 않는다. 적어 두면 전달 경로가
+      # 눈에 보이고 `tests/unit/test_gcp_deploy_rag.py`가 그 두 줄을 지키게 된다.
+      #
+      # 둘 다 **Infisical prod에 넣어야** 값이 생긴다. 없으면 빈 값이고, 빈 값은 각각
+      # "조합을 판정하지 않는다"와 "서버의 기존 설정 파일을 그대로 쓴다"를 뜻한다.
       - name: 같은 커밋을 RAG API와 색인 워커에 배포
         if: steps.changed.outputs.deploy == 'true'
+        env:
+          EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}
+          RAG_ENV_FROM_INFISICAL: ${{ env.RAG_ENV_FROM_INFISICAL }}
         run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"
 
       # 오케스트레이터는 코드가 바뀌었을 때만 교체한다. 손으로만 올리면 저장소의 DAG와 돌고 있는 DAG가
