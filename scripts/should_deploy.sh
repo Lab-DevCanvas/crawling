@@ -26,7 +26,8 @@ for deployed in "$@"; do
     exit 1
   fi
   files=$(git diff --name-only "$deployed" "$target")
-  # `pipelines/`가 목록에 있는 이유: 그 안의 변형 선언을 **API가 요청마다 읽는다.** 빠뜨리면
+  # `pipelines/`가 목록에 있는 이유: 그 안의 변형 선언이 **이미지에 들어가고 API가 기동 시
+  # 읽는다.** 빠뜨리면
   # 선언만 바꾼 커밋이 배포되지 않고, 서버는 옛 조합으로 계속 돈다 — 저장소가 말하는 것과
   # 실제로 도는 것이 갈리는 바로 그 상태다.
   #
