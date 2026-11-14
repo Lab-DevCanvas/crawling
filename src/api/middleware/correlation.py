@@ -16,7 +16,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-UNKNOWN_CORRELATION_ID = "unknown"
+from src.shared.identifiers import UNKNOWN_CORRELATION_ID as _UNKNOWN_CORRELATION_ID
+
+#: 값이 없을 때 적는 글자. 공용 계층이 소유한다 — 서비스도 이 값을 쓰는데, 서비스가
+#: 미들웨어를 역참조하면 의존 방향이 뒤집힌다.
+UNKNOWN_CORRELATION_ID = _UNKNOWN_CORRELATION_ID
 
 
 class CorrelationIdMiddleware(BaseHTTPMiddleware):

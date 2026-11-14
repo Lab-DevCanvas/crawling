@@ -201,3 +201,49 @@ def test_a_grounded_selection_with_an_invented_quote_is_still_rejected():
 
     with pytest.raises(AIProviderError):
         relevant_candidates(invented, [candidate], "질문")
+
+
+def test_every_option_the_model_may_pick_is_shown_in_the_state():
+    """**이 시험이 없어서 치명 결함이 통과했다.**
+
+    선택지가 구절 ID인데 상태에 그 ID가 실리지 않으면, 모델은 무엇을 고르는지 모른 채 고른다.
+    그런데 서버가 그 ID로 복원한 인용은 정의상 원문의 부분 문자열이라 **대조가 절대 실패하지
+    않는다** — "원문 대조가 유지된다"는 조합이 사실상 무작위를 통과시키면서 모든 시험이 통과했다.
+
+    그래서 두 가지를 고정한다: 선택지로 줄 모든 ID가 상태에 적혀 있고, 그 ID가 가리키는 글도
+    상태에 적혀 있다.
+    """
+    long_text = "가" * 600 + "정답은 여기 있다" + "나" * 2000
+    candidate = _candidate("a", long_text)
+    judge = FragmentDecisionJudge(Decision(lambda question: question.options[0]))
+
+    fragments = {0: judge._fragments(candidate)}
+    state = judge._state(SearchCommand("질문"), SearchIntent("의도"), fragments)
+
+    assert fragments[0], "조각이 하나도 만들어지지 않았다"
+    for fragment_id, (_, quote) in fragments[0].items():
+        assert fragment_id in state, f"{fragment_id}가 상태에 없다 — 모델이 뜻을 모르고 고른다"
+        assert quote in state, f"{fragment_id}가 가리키는 글이 상태에 없다"
+
+
+def test_the_state_and_the_options_stay_the_same_set():
+    """보여 주지 않은 글을 가리키는 ID를 선택지에 두면, 모델이 모르는 것을 고르게 된다."""
+    judge = FragmentDecisionJudge(Decision(lambda question: question.options[-1]))
+    candidate = _candidate("a", "본문 " * 900)
+
+    asked: list[tuple] = []
+
+    class Spy:
+        async def decide(self, state, questions):
+            asked.append((state, questions))
+            return {q.name: Verdict(q.options[-1]) for q in questions}
+
+    judge = FragmentDecisionJudge(Spy())
+    _run(judge, [candidate])
+
+    state, questions = asked[0]
+    for question in questions:
+        for option in question.options:
+            if option == "부적합":
+                continue
+            assert option in state

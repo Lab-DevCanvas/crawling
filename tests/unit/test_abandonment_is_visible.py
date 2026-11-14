@@ -20,6 +20,7 @@ from scripts.orchestration.indexing import abandonment_reason, is_drained
 from src.core.services.chunking import CharChunker
 from src.core.services.search_sync import sync_once
 from src.infra.repositories.search_index_repository import SearchIndexRepository
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 
 THRESHOLD = SearchIndexRepository.GIVE_UP_AFTER
 
@@ -28,7 +29,7 @@ THRESHOLD = SearchIndexRepository.GIVE_UP_AFTER
 # 저장소 — 포기했는지 알려준다
 # ---------------------------------------------------------------------------
 def _repository_returning(attempt: int) -> SearchIndexRepository:
-    repository = SearchIndexRepository("unused", "generation", "model", 2)
+    repository = SearchIndexRepository("unused", "generation", "model", 2, CHUNK_STRATEGY_CHAR)
     connection = MagicMock()
     connection.__enter__.return_value = connection
     connection.execute.return_value = MagicMock(**{"fetchone.return_value": (attempt,)})

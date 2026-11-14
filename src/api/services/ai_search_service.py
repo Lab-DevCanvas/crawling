@@ -10,7 +10,6 @@ from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from src.api.middleware.correlation import UNKNOWN_CORRELATION_ID
 from src.core.ports.ai_search import (
     EmbeddingPort,
     GeneratorPort,
@@ -53,6 +52,7 @@ from src.shared.errors.ai_search import (
     AISearchRateLimitError,
     AISearchUnavailableError,
 )
+from src.shared.identifiers import UNKNOWN_CORRELATION_ID
 
 logger = logging.getLogger("taco_infocroll.api")
 
@@ -115,6 +115,7 @@ class AISearchService:
         stage_recorder: SearchStageRecorderPort | None = None,
         trace: SearchTracePort | None = None,
         variant: str = "",
+        trace_source: str = "operational",
     ):
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
@@ -130,6 +131,8 @@ class AISearchService:
         self.trace = trace
         #: 이 서비스가 조립된 조합의 이름. 기록에 실어야 **무엇이 돌았는지**를 나중에 안다.
         self.variant = variant
+        #: 기록에 실을 출처. 평가 회차가 운영과 같은 조립을 쓰므로 구별해야 집계가 성립한다.
+        self.trace_source = trace_source
 
     async def search(
         self,
@@ -239,6 +242,7 @@ class AISearchService:
                     request_id=request_id,
                     correlation_id=correlation_id or UNKNOWN_CORRELATION_ID,
                     variant=self.variant,
+                    source=self.trace_source,
                     status=status,
                     retrieval_mode=retrieval_mode,
                     total_ms=total_ms,

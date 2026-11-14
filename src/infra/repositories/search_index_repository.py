@@ -52,12 +52,17 @@ class SearchIndexRepository:
         generation: str,
         model: str,
         dimension: int,
-        chunk_strategy: str = CHUNK_STRATEGY_CHAR,
+        chunk_strategy: str,
     ):
         self.dsn, self.generation, self.model, self.dimension = dsn, generation, model, dimension
         #: 이 세대의 벡터를 **무엇으로 잘랐는가**. 모델·차원과 같은 급이다 — 셋 중 하나만 달라도
-        #: 저장된 벡터와 질의 벡터가 같은 공간에 있지 않다. 기본값이 지금 전략인 이유는 이 칸이
-        #: 없던 때 만들어진 세대가 그것으로 만들어졌기 때문이다(초기화의 칸 추가가 같은 값을 적는다).
+        #: 저장된 벡터와 질의 벡터가 같은 공간에 있지 않다.
+        #:
+        #: **기본값을 두지 않는다.** 처음에는 지금 전략을 기본값으로 두었는데, 그러면 값을 넘기지
+        #: 않는 호출처가 조용히 그 전략으로 고정된다 — 실제로 세 곳이 그랬고, 그중 하나는 다른
+        #: 전략으로 만든 세대에 조회 인덱스를 **만들 수 없는** 고장이었다(아무것도 실패하지 않고
+        #: 인덱스만 생기지 않는다). 칸이 없던 때 만들어진 세대를 메우는 일은 초기화의 칸 추가가
+        #: 맡는다(기본값이 곧 백필이다).
         self.chunk_strategy = chunk_strategy
         if not 1 <= dimension <= 3072:
             raise ValueError("embedding dimension must be 1..3072")

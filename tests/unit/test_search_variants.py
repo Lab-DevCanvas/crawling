@@ -808,3 +808,29 @@ def test_query_log_initialization_failure_does_not_block_search_assembly(
     recovered = deps_module.get_ai_search_service(fake_db)
     recovered.query_log.record(message="개발 공모전", result_count=1, status="ok")
     assert collection.count_documents({"message": "개발 공모전"}) == 1
+
+
+def test_an_unknown_chunking_strategy_is_refused_at_assembly(tmp_path, fake_db, monkeypatch):
+    """**요청 경로는 청킹을 만들지 않고 이름만 흘려보낸다.**
+
+    그래서 오타가 조립을 통과해, 세대 대조 불일치(= 벡터 검색이 조용히 꺼진 채 키워드로만 도는
+    상태)로만 드러났다. 배치는 등록표를 지나므로 늦게 거절하지만, 그때는 이미 운영이 그 조합으로
+    돌고 있다. 이름이 곧 분기여야 한다 — 조립이 거절한다.
+    """
+    from src.api import deps
+
+    path = _write(
+        tmp_path,
+        variants={"baseline": dict(_ALL_STAGES)},
+        index={**_INDEX, "chunker": "char-v9-오타"},
+    )
+    monkeypatch.setattr(deps, "load_catalog", lambda *args: load_catalog(path))
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    get_settings.cache_clear()
+
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
+    with pytest.raises(SearchVariantSetupError, match="청킹 전략"):
+        deps.get_ai_search_service(fake_db)
+
+    get_settings.cache_clear()

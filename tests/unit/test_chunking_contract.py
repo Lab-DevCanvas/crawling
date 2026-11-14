@@ -255,3 +255,68 @@ def test_a_posting_without_context_fields_still_gets_chunks():
     chunks = asyncio.run(ContextChunker().cut(_field_candidate({"지원대상": "만 19~34세"})))
 
     assert chunks == ["지원대상: 만 19~34세"]
+
+
+# ---------------------------------------------------------------------------
+# 새 전략들의 청크 ID도 골든이다
+#
+# 처음에는 지금 운영 전략(char-v1)만 문자열로 고정했다. 그러면 다른 전략의 조각 예산을 바꿀 때
+# **그 전략의 임베딩 캐시만 조용히 전량 미스**가 되고, 골든을 둔 이유가 그 위험인데도 아무
+# 시험이 그것을 마주하게 하지 않는다. 그리고 맥락 전략은 안에서 다른 전략을 불러 조각을 만들므로
+# 결합이 숨어 있었다 — 그 전략의 예산을 바꾸면 두 전략의 ID가 함께 흔들린다.
+# ---------------------------------------------------------------------------
+_RICH_FIELDS = {"title": "청년 월세 지원", "지원대상": "만 19~34세", "benefits": ["월 20만원"]}
+_RICH_SOURCE = "첫 단락.\n\n둘째 단락."
+_RICH_DOCUMENT = {
+    "_id": _DETAIL_ID,
+    "title": "청년 월세 지원",
+    "organization": {"name": "서울시"},
+    "category": "housing",
+}
+
+_FIELDS_GOLDEN = (
+    f"{_DETAIL_ID}:fields-v1:0e6564350f9f7a9fea749cd1d91f5251f6a691feae18f7815d190ad06179d848",
+)
+_CONTEXT_GOLDEN = (
+    f"{_DETAIL_ID}:context-v1:da7eac698e3a41dfdd49b50fc1be1c45061f4627f25905945ed306a73091d27e",
+)
+
+
+def _rich_candidate() -> SearchCandidate:
+    import json
+
+    stamp = "2026-01-01T00:00:00+09:00"
+    evidence = [
+        Evidence("x:fields", "x", None, json.dumps(_RICH_FIELDS, ensure_ascii=False), "v1", stamp),
+        Evidence("x:source", "x", None, _RICH_SOURCE, "v1", stamp, "source_text"),
+    ]
+    return SearchCandidate(_DETAIL_ID, dict(_RICH_DOCUMENT), "v1", evidence)
+
+
+def test_the_field_strategy_ids_are_exactly_these_strings():
+    from src.core.services.chunking import FieldChunker
+
+    assert tuple(asyncio.run(prepare_chunks([_rich_candidate()], FieldChunker()))) == _FIELDS_GOLDEN
+
+
+def test_the_context_strategy_ids_are_exactly_these_strings():
+    from src.core.services.chunking import ContextChunker
+
+    got = tuple(asyncio.run(prepare_chunks([_rich_candidate()], ContextChunker())))
+
+    assert got == _CONTEXT_GOLDEN
+
+
+def test_the_context_strategy_takes_the_inner_strategy_as_an_argument():
+    """안에서 직접 만들면 그 전략의 예산을 바꿀 때 이 전략의 ID까지 함께 흔들린다."""
+    from src.core.services.chunking import ContextChunker
+
+    class Fixed:
+        name = "fixed"
+
+        async def cut(self, candidate):
+            return ["조각"]
+
+    chunks = asyncio.run(ContextChunker(Fixed()).cut(_rich_candidate()))
+
+    assert chunks == ["청년 월세 지원 · 서울시 · housing\n조각"]

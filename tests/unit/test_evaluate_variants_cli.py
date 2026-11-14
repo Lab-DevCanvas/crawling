@@ -55,7 +55,7 @@ def _no_provider(monkeypatch):
     monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: object())
     monkeypatch.setattr(evaluate_variants, "_questions", lambda db: list(QUESTIONS))
     monkeypatch.setattr(
-        evaluate_variants, "build_ai_search_service", lambda db, name: _Service(name)
+        evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service(name)
     )
 
 
@@ -119,7 +119,7 @@ def test_identical_answers_are_warned_but_not_failed(monkeypatch, capsys):
     보이면서 "차이 없음"이라는 틀린 결론을 자신 있게 내놓는다.
     """
     monkeypatch.setattr(
-        evaluate_variants, "build_ai_search_service", lambda db, name: _Service("같음")
+        evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service("같음")
     )
 
     code = evaluate_variants.main(["--variants", "a", "b"])
@@ -138,7 +138,7 @@ def test_a_failing_search_is_recorded_not_raised(monkeypatch, capsys):
     monkeypatch.setattr(
         evaluate_variants,
         "build_ai_search_service",
-        lambda db, name: _Broken() if name == "b" else _Service(name),
+        lambda db, name, **kwargs: _Broken() if name == "b" else _Service(name),
     )
 
     code = evaluate_variants.main(["--variants", "a", "b"])

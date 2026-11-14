@@ -42,7 +42,7 @@ class _Recorder:
 
 def _initialize() -> list[str]:
     recorder = _Recorder()
-    repository = SearchIndexRepository("", "test-generation", "test-model", 2)
+    repository = SearchIndexRepository("", "test-generation", "test-model", 2, CHUNK_STRATEGY_CHAR)
     repository._connect = lambda: recorder  # type: ignore[method-assign]
     repository.initialize()
     return recorder.statements

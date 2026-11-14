@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.45 · 최종 갱신: 2026-11-14
+> 버전: 1.46 · 최종 갱신: 2026-11-14
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -220,6 +220,7 @@
 │   │   └── raw_document_reader.py   # MongoRawDocumentReader — RawDocumentReaderPort의 MongoDB 구현
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
 │       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
+│       ├── identifiers.py          #   요청 식별자의 공용 값(서비스가 미들웨어를 역참조하지 않게)
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings

@@ -24,7 +24,7 @@ from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.core.ports.decision import DecisionPort
-from src.core.types.opportunity.enums import LEGACY_CATEGORY_TO_TYPE
+from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
@@ -210,8 +210,10 @@ _STAGE_SWITCHES: dict[str, str] = {
 }
 
 
-#: 분류 모델에게 보여 줄 공고 유형 선택지. 값의 단일 출처는 도메인 선언이다.
-_CATEGORY_OPTIONS: tuple[str, ...] = tuple(sorted(LEGACY_CATEGORY_TO_TYPE))
+#: 분류 모델에게 보여 줄 공고 유형 선택지. **정책이 받아들이는 값과 같은 집합**이어야 한다 —
+#: 갈리면 고를 수 없는데 받아들여지는 값이 생기고, 그 값으로 거르려는 질문은 필터가 조용히
+#: 사라진 채 돈다. 단일 출처는 도메인 선언이다.
+_CATEGORY_OPTIONS: tuple[str, ...] = tuple(sorted(SEARCH_FILTER_CATEGORIES))
 
 
 def _decision(settings) -> "DecisionPort":
@@ -270,6 +272,16 @@ def _reject_unusable(variant: SearchVariant) -> None:
     # 임베딩과 벡터 검색은 **짝으로만 의미가 있다.** 한쪽만 적힌 선언은 조용히 한쪽이 꺼진 채로
     # 조립되고, 그러면 서로 다른 선언이 **같은 조합으로 조립된다** — 평가가 "차이 없음"을 말하는
     # 경로가 하나 더 생긴다. 모순은 읽는 시점에 거절한다.
+    if variant.index is not None:
+        # **이름이 곧 분기여야 한다.** 요청 경로는 청킹을 만들지 않고 이름만 저장소에 흘려
+        # 보내므로, 오타가 조립을 통과해 세대 대조 불일치(= 벡터 검색이 조용히 꺼진 채
+        # 키워드로만 도는 상태)로만 드러났다. 등록표에 없는 이름은 여기서 거절한다.
+        from src.core.services.chunking import build_chunker
+
+        try:
+            build_chunker(variant.index.chunker)
+        except ValueError as error:
+            raise VariantDeclarationError(f"변형 '{variant.name}'의 {error}") from error
     if variant.uses("embedding") != variant.uses("vector_retriever"):
         raise VariantDeclarationError(
             f"변형 '{variant.name}'의 임베딩과 벡터 검색이 짝이 맞지 않는다 — "
@@ -355,7 +367,11 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
 
 
 def build_ai_search_service(
-    db: Database, variant_name: str, *, stage_recorder: object | None = None
+    db: Database,
+    variant_name: str,
+    *,
+    stage_recorder: object | None = None,
+    trace_source: str = "operational",
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
 
@@ -477,6 +493,10 @@ def build_ai_search_service(
         # 뒤에 둔다 — 로그에서 저장소로 옮길 때 검색 경로를 건드리지 않는다. 스위치는 끄는 것만
         # 한다(기본은 켜짐): 끄면 식별자 목록조차 만들지 않는다.
         trace=LoggingSearchTrace() if s.ai_trace_enabled else None,
+        # 이 요청이 어디서 왔는가. 평가가 **같은 조립 자리**를 쓰므로 구별하지 않으면 조합 ×
+        # 질문 수로 곱해진 기록이 사람의 검색과 섞이고, "실사용이 어땠나"를 묻는 집계가 전부
+        # 틀린다. 부르는 쪽이 적는다 — 조립이 추측하면 평가가 운영으로 기록된다.
+        trace_source=trace_source,
         # 이 요청이 **어느 조합으로** 돌았는지. 기록에 실리지 않으면 기록을 비교에 쓸 수 없다.
         variant=variant.name,
     )
@@ -724,6 +744,10 @@ def get_interest_similarity_service() -> "InterestSimilarityService":
         settings.search_index_generation,
         artifact["model"],
         artifact["dimension"],
+        # 조회하는 세대가 **활성 조합이 만든 세대**다. 모델·차원은 사전 벡터 파일이 말하고
+        # (그 둘이 어긋나면 비교가 성립하지 않는다), 자른 방식은 선언이 말한다. 여기에 고정값을
+        # 두면 전략을 바꾼 날 이 경로만 옛 세대를 가리키며 조용히 실패한다.
+        _active_variant(settings.search_variant).index_settings().chunker,
     )
     embedding = GoogleAI(
         settings.google_ai_studio_api_key,

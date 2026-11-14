@@ -17,7 +17,7 @@ IDENTITY = ("model", 2, CHUNK_STRATEGY_CHAR)
 
 
 def repository(monkeypatch, rows):
-    repo = SearchIndexRepository("unused", "generation", "model", 2)
+    repo = SearchIndexRepository("unused", "generation", "model", 2, CHUNK_STRATEGY_CHAR)
     connection = MagicMock()
     connection.__enter__.return_value = connection
     cursor = MagicMock()
@@ -197,7 +197,7 @@ def test_cache_timeout_retries_are_bounded_and_do_not_log_exception_text(
 ):
     from psycopg.errors import QueryCanceled
 
-    repo = SearchIndexRepository("unused", "g", "m", 2)
+    repo = SearchIndexRepository("unused", "g", "m", 2, CHUNK_STRATEGY_CHAR)
     read = MagicMock(
         side_effect=[QueryCanceled("secret dsn")] * 2
         + ([{"a": [1, 0]}] if recover else [QueryCanceled("secret dsn")])

@@ -23,13 +23,15 @@ def test_vector_index_cli_uses_configured_generation(monkeypatch, capsys):
     monkeypatch.setattr(
         build_vector_index,
         "index_settings_or_exit",
-        lambda name: SimpleNamespace(model="model", dimension=768),
+        lambda name: SimpleNamespace(model="model", dimension=768, chunker="char-v1"),
     )
     factory = MagicMock()
     factory.return_value.build_vector_index.return_value = "index-name"
     monkeypatch.setattr(build_vector_index, "SearchIndexRepository", factory)
     build_vector_index.main()
-    factory.assert_called_once_with("local", "active", "model", 768)
+    # 자른 방식도 **넘겨야 한다** — 넘기지 않으면 다른 전략으로 만든 세대를 가리키게 되어,
+    # 그 세대에는 조회 인덱스를 만들 수 없다(아무것도 실패하지 않고 인덱스만 생기지 않는다).
+    factory.assert_called_once_with("local", "active", "model", 768, "char-v1")
     assert "index-name" in capsys.readouterr().out
 
 

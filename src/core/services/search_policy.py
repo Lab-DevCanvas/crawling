@@ -22,6 +22,7 @@ from src.core.types.ai_search import (
     SearchIntent,
     SearchProfile,
 )
+from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
 from src.shared.errors.ai_search import AIProviderError
 
 
@@ -101,17 +102,7 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
         intent.unresolved_conditions.append("시작일보다 종료일이 빠릅니다.")
     if f.min_benefit is not None and f.max_benefit is not None and f.min_benefit > f.max_benefit:
         intent.unresolved_conditions.append("최소 혜택이 최대 혜택보다 큽니다.")
-    if f.category and f.category not in {
-        "contest",
-        "activity",
-        "job",
-        "internship",
-        "scholarship",
-        "youth-policy",
-        "government-policy",
-        "housing",
-        "startup-support",
-    }:
+    if f.category and f.category not in SEARCH_FILTER_CATEGORIES:
         intent.unresolved_conditions.append("지원하지 않는 공고 유형입니다.")
     if len(intent.reference_indices) > 10 or any(
         i < 1 or i > len(command.previous_result_ids) for i in intent.reference_indices

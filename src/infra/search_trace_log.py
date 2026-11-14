@@ -36,6 +36,7 @@ class LoggingSearchTrace:
                     "request_id": trace.request_id,
                     "correlation_id": trace.correlation_id,
                     "variant": trace.variant,
+                    "source": trace.source,
                     "status": trace.status,
                     "retrieval_mode": trace.retrieval_mode,
                     "total_ms": round(trace.total_ms),

@@ -100,12 +100,26 @@ class FragmentDecisionJudge:
     고를 수 있는 값이 그 후보의 구절 ID들과 "해당 없음"이다. 모델이 고른 ID로 서버가 원문과
     근거를 복원하므로, 모델은 인용문을 **쓰지 않는다** — 쓸 수 없는 것이 이 모델의 성질이고
     그것이 여기서는 이점이다.
+
+    ## 상태와 선택지는 **같은 글**에서 나와야 한다
+
+    처음 지을 때 이 전략은 보여 주는 글과 고르게 하는 ID를 따로 만들었다. 상태에는 근거 앞부분만
+    실리고 **ID 목록은 실리지 않았다** — 즉 모델은 `e0p3`가 무엇인지 알 수 없는 채로 그중 하나를
+    골랐고, 서버가 그 ID로 복원한 인용은 **정의상 원문의 부분 문자열**이라 대조가 절대 실패하지
+    않았다. "원문 대조가 유지된다"고 적어 둔 검사가 통과할 수밖에 없는 검사였고, 그 상태에서 모든
+    시험·타입·린트가 통과했다. 그래서 지금은 상태를 이 전략이 직접 만들고, **상태에 적힌 구절과
+    선택지가 같은 조각**임을 시험이 지킨다.
     """
 
     #: 구절 하나의 길이와 겹침. 생성 모델 쪽 판정기와 같은 값을 쓴다 — 두 전략의 차이가
     #: "누가 고르는가"에만 있어야 비교가 그 축을 재는 것이 된다.
     size = 400
     stride = 320
+
+    #: 후보당 보여 줄 조각 수 상한. 후보 열 건의 조각을 전부 실으면 요청이 매우 커져 이 전략을
+    #: 쓰는 이유(비용·지연)가 지워진다. 상한을 넘는 뒷부분은 **보여 주지도 고르게 하지도
+    #: 않는다** — 보여 주지 않은 글을 가리키는 ID를 선택지에 두면 모델이 모르는 것을 고르게 된다.
+    max_fragments = 6
 
     def __init__(self, decision: DecisionPort):
         self.decision = decision
@@ -116,6 +130,8 @@ class FragmentDecisionJudge:
         for evidence_index, evidence in enumerate(candidate.evidence):
             text = evidence.original_quote
             for start in range(0, len(text), self.stride):
+                if len(fragments) >= self.max_fragments:
+                    return fragments
                 quote = text[start : start + self.size]
                 if not quote.strip():
                     continue
@@ -124,6 +140,24 @@ class FragmentDecisionJudge:
                     quote,
                 )
         return fragments
+
+    def _state(
+        self,
+        command: SearchCommand,
+        intent: SearchIntent,
+        fragments: dict[int, dict[str, tuple[str, str]]],
+    ) -> str:
+        """판단 대상 — 질문과 **조각마다 그 ID를 붙인** 글.
+
+        ID가 상태에 없으면 모델은 선택지의 뜻을 알 수 없다. 그러면 무엇을 골라도 서버의 복원은
+        성공하므로, 판정이 사실상 무작위가 되면서 모든 검사를 통과한다.
+        """
+        lines = [f"질문: {command.message}", f"해석된 의도: {intent.semantic_query}", "", "후보:"]
+        for index, pieces in fragments.items():
+            lines.append(f"[{index}]")
+            for fragment_id, (_, quote) in pieces.items():
+                lines.append(f"  {fragment_id}: {quote}")
+        return "\n".join(lines)
 
     async def select_relevant(
         self, command: SearchCommand, intent: SearchIntent, candidates: list[SearchCandidate]
@@ -150,7 +184,8 @@ class FragmentDecisionJudge:
             )
         if not questions:
             return RelevanceSelection([])
-        verdicts = await self.decision.decide(_state(command, intent, candidates), tuple(questions))
+        state = self._state(command, intent, fragments)
+        verdicts = await self.decision.decide(state, tuple(questions))
         selected = []
         for index, candidate in enumerate(candidates):
             verdict = verdicts.get(_question_name(index))

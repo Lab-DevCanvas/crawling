@@ -9,14 +9,15 @@ from psycopg.errors import UniqueViolation
 
 from src.infra.repositories.search_index_repository import SearchIndexRepository
 from src.shared.config import get_settings
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AISearchUnavailableError
 from tests.unit.test_ai_search import candidate
 
 
 def test_vector_input_rejected_before_connect():
     with pytest.raises(ValueError):
-        SearchIndexRepository("", "test", "model", 0)
-    repository = SearchIndexRepository("", "test", "model", 2)
+        SearchIndexRepository("", "test", "model", 0, CHUNK_STRATEGY_CHAR)
+    repository = SearchIndexRepository("", "test", "model", 2, CHUNK_STRATEGY_CHAR)
     with pytest.raises(ValueError):
         repository.replace([("a", candidate(), [float("nan"), 1])])
 
@@ -27,14 +28,14 @@ def test_local_generation_atomicity_reuse_and_contract():
     if not dsn or urlparse(dsn).hostname not in ("localhost", "127.0.0.1"):
         pytest.skip("로컬 AI_POSTGRES_DSN 설정 필요")
     generation = "test-" + uuid4().hex
-    repository = SearchIndexRepository(dsn, generation, "test-model", 2)
+    repository = SearchIndexRepository(dsn, generation, "test-model", 2, CHUNK_STRATEGY_CHAR)
     repository.initialize()
     try:
         assert repository.cached_embeddings() == {}
         repository.checkpoint("pending", [0.5, 0.5])
-        resumed = SearchIndexRepository(dsn, generation, "test-model", 2)
+        resumed = SearchIndexRepository(dsn, generation, "test-model", 2, CHUNK_STRATEGY_CHAR)
         assert resumed.cached_embeddings() == {"pending": [0.5, 0.5]}
-        other = SearchIndexRepository(dsn, generation, "other-model", 2)
+        other = SearchIndexRepository(dsn, generation, "other-model", 2, CHUNK_STRATEGY_CHAR)
         assert other.cached_embeddings() == {}
         repository.replace([("a", candidate("a"), [1.0, 0.0]), ("b", candidate("b"), [0.0, 1.0])])
         assert repository.cached_embeddings()["a"] == [1.0, 0.0]
@@ -48,7 +49,7 @@ def test_local_generation_atomicity_reuse_and_contract():
         with pytest.raises(UniqueViolation):
             repository.replace([("dup", candidate(), [1.0, 0.0]), ("dup", candidate(), [0.0, 1.0])])
         assert set(repository.cached_embeddings()) == {"a", "b", "pending"}
-        different = SearchIndexRepository(dsn, generation, "other-model", 2)
+        different = SearchIndexRepository(dsn, generation, "other-model", 2, CHUNK_STRATEGY_CHAR)
         with pytest.raises(ValueError):
             different.cached_embeddings()
         with pytest.raises(AISearchUnavailableError):
@@ -65,7 +66,7 @@ def test_sync_queue_atomic_replace_delete_budget_and_retry():
     if not dsn or urlparse(dsn).hostname not in ("localhost", "127.0.0.1"):
         pytest.skip("로컬 DSN 필요")
     generation = "sync-test-" + uuid4().hex
-    r = SearchIndexRepository(dsn, generation, "test-model", 2)
+    r = SearchIndexRepository(dsn, generation, "test-model", 2, CHUNK_STRATEGY_CHAR)
     r.initialize_sync()
     try:
         r.replace(

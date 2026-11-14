@@ -23,7 +23,13 @@ def main() -> None:
     settings = get_settings()
     index = index_settings_or_exit(settings.search_variant)
     repository = SearchIndexRepository(
-        settings.ai_postgres_dsn, settings.search_index_generation, index.model, index.dimension
+        settings.ai_postgres_dsn,
+        settings.search_index_generation,
+        index.model,
+        index.dimension,
+        # 선언이 말하는 전략을 **넘긴다.** 넘기지 않으면 다른 전략으로 만든 세대를
+        # 가리키게 되어, 세대 대조가 어긋난다.
+        index.chunker,
     )
     print(f"벡터 조회 인덱스 준비 완료: {repository.build_vector_index()}")
 

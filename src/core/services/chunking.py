@@ -145,15 +145,22 @@ class ContextChunker:
     """
 
     name = CHUNK_STRATEGY_CONTEXT
-    size: Final = 1200
 
     #: 맥락에 쓰는 필드와 그 순서. 적은 수를 고른 이유: 맥락이 길어지면 조각 하나에서 **맥락이
     #: 차지하는 비중**이 커져, 모든 조각이 서로 닮는 쪽으로 되돌아간다.
     context_fields: Final = ("title", "organization", "category")
 
+    def __init__(self, inner: ChunkerPort | None = None):
+        #: 맥락을 붙일 **조각을 만드는 전략**. 기본은 필드·단락 경계다.
+        #:
+        #: 주입받는 이유: 안에서 직접 만들면 그 전략의 예산을 바꿀 때 **이 전략의 청크 ID까지
+        #: 함께 흔들린다**(ID는 글의 해시다). 숨은 결합이라 바꾸는 사람이 알 수 없었고, 조각
+        #: 예산을 이 클래스가 따로 들고 있던 상수는 아무도 읽지 않았다(지웠다).
+        self.inner = inner or FieldChunker()
+
     async def cut(self, candidate: SearchCandidate) -> list[str]:
         prefix = self._context(candidate)
-        pieces = await FieldChunker().cut(candidate)
+        pieces = await self.inner.cut(candidate)
         return [prefix + "\n" + piece if prefix else piece for piece in pieces]
 
     def _context(self, candidate: SearchCandidate) -> str:

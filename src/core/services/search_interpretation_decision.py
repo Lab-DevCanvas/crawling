@@ -72,13 +72,22 @@ def rule_keywords(message: str) -> list[str]:
     형태소 분석이 필요하고 이 저장소에는 그 도구가 없으므로, **흔한 조사 꼬리만** 떼어 본다.
     완전하지 않다 — 그래서 이 함수는 전략의 일부가 아니라 **바꿔 끼울 수 있는 인자**다.
     """
-    words = []
-    for raw in re.split(r"[^0-9A-Za-z가-힣]+", message):
-        word = _strip_particle(raw)
-        if len(word) < _MIN_KEYWORD or word in _STOPWORDS:
+    tokens = [
+        word
+        for word in (_strip_particle(raw) for raw in re.split(r"[^0-9A-Za-z가-힣]+", message))
+        if len(word) >= _MIN_KEYWORD
+    ]
+    words: list[str] = []
+    for word in tokens:
+        if word in _STOPWORDS or word in words:
             continue
-        if word not in words:
-            words.append(word)
+        words.append(word)
+    if not words:
+        # **빈 목록을 돌려주지 않는다.** 낱말이 비면 낱말 검색기가 조회로 떨어져 최신 N건을
+        # 돌려주고, 그러면 검색이 아니라 목록이 된다 — 결과만 보면 드러나지 않는다. 불용어만
+        # 남은 질문("요즘 추천 공고 좀 알려줘")에서는 그 불용어라도 쓰는 쪽이 낫다: 적어도
+        # 그 말이 들어간 공고를 찾는다.
+        words = list(dict.fromkeys(tokens))
     return words[:_MAX_KEYWORDS]
 
 

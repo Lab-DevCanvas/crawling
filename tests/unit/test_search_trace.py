@@ -161,3 +161,24 @@ def test_the_log_implementation_writes_one_parseable_line_without_the_question(c
         {"name", "entered", "left"} <= set(s) for s in payload["stages"]
     )
     assert "추천" not in lines[0], "질문 본문이 기록에 새어 나왔다"
+
+
+def test_the_record_says_where_the_request_came_from():
+    """평가가 **같은 조립 자리**를 쓴다 — 구별하지 않으면 실사용 집계가 전부 틀린다."""
+    recorder, built = _search()
+    asyncio.run(built.search(SearchCommandFixture()))
+
+    assert recorder.traces[0].source == "operational"
+
+
+def test_the_evaluation_entrypoint_marks_its_rounds(monkeypatch, fake_db):
+    """조합 × 질문 수로 곱해진 기록이 사람의 검색과 섞이면 안 된다."""
+    from src.api import deps
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    get_settings.cache_clear()
+    service = deps.build_ai_search_service(fake_db, "baseline", trace_source="evaluation")
+
+    assert service.trace_source == "evaluation"
+    get_settings.cache_clear()
