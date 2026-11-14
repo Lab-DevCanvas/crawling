@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -342,7 +343,7 @@ def _parse_index(
     return IndexSettings(model=model.strip(), dimension=dimension, chunker=chunker.strip())
 
 
-def variant_fingerprint(variant: SearchVariant) -> str:
+def variant_fingerprint(variant: SearchVariant, vetoed: Iterable[str] = ()) -> str:
     """조합의 **지문** — 이름과 내용을 한 줄로 요약한 값.
 
     왜 필요한가: "배포가 끝났다"와 "배포된 것이 선언과 같다"는 다른 말이다. 리비전이 같아도
@@ -354,13 +355,22 @@ def variant_fingerprint(variant: SearchVariant) -> str:
 
     왜 해시인가: 값 자체를 내보내면 어떤 공급자를 쓰는지가 노출된다. 지문은 **같은지 다른지**를
     말할 뿐이고, 무엇이 다른지는 선언 파일을 가진 사람만 알 수 있다.
+
+    `vetoed`가 있는 이유: **선언이 아니라 지금 도는 것**을 가리켜야 한다. 기능 스위치는 선언이
+    적어 둔 단계를 끌 수 있어서(`AI_RERANK_ENABLED=false`), 선언만 해시하면 재정렬이 빠진 채
+    도는 기계도 "baseline이 온전히 돈다"고 말한다 — 평가가 그 차이를 모른 채 두 기계의 결과를
+    비교하게 된다. 꺼진 단계를 지문에 넣으면 그 둘이 다른 값이 된다.
     """
     index = variant.index
+    # `none`으로 적은 단계는 애초에 돌지 않으므로 끈다고 달라질 것이 없다 — 그것까지 넣으면
+    # 같은 것이 도는 두 기계가 다른 지문을 갖는다.
+    dropped = sorted(stage for stage in set(vetoed) if variant.uses(stage))
     body = "|".join(
         [
             variant.name,
             *(f"{stage}={variant.stages[stage]}" for stage in sorted(variant.stages)),
             "" if index is None else f"index={index.model}:{index.dimension}:{index.chunker}",
+            *(f"off={stage}" for stage in dropped),
         ]
     )
     return f"{variant.name}:{hashlib.sha256(body.encode()).hexdigest()[:12]}"

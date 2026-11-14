@@ -153,8 +153,10 @@ def test_observed_provider_stages_use_the_variant_declaration_names():
     한쪽에서 이름을 바꾸면 증거의 단계 이름과 조합 선언의 단계 이름이 조용히 갈리고, 그러면
     "어느 단계가 떨궜나"가 가리키는 이름이 선언에 없는 이름이 된다.
     """
-    assert PROVIDER_OBSERVED_STAGES <= STAGE_NAMES
-    assert PROVIDER_OBSERVED_STAGES <= set(OBSERVED_STAGE_ORDER)
+    # **상등으로 본다.** 부분집합만 보면 이 집합을 비워 둬도 통과하고, 그러면 "공급자가 있는
+    # 관측 단계"라는 정의가 코드에서 사라진 채 이름만 남는다 — 공급자 단계가 하나 늘어도
+    # 아무것도 실패하지 않는다.
+    assert PROVIDER_OBSERVED_STAGES == STAGE_NAMES & set(OBSERVED_STAGE_ORDER)
 
 
 # --- 담는 쪽 ---

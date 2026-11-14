@@ -23,6 +23,7 @@ from src.shared.config.variants import (
     VariantDeclarationError,
     active_variant,
     load_catalog,
+    variant_fingerprint,
 )
 
 # 모든 단계를 채운 최소 선언 — 테스트가 고치고 싶은 부분만 바꿔 쓴다.
@@ -834,3 +835,31 @@ def test_an_unknown_chunking_strategy_is_refused_at_assembly(tmp_path, fake_db, 
         deps.get_ai_search_service(fake_db)
 
     get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# 지문은 **선언이 아니라 지금 도는 것**을 가리킨다
+#
+# 처음 지을 때는 선언만 해시했다. 그런데 기능 스위치가 선언이 적어 둔 단계를 끌 수 있어서,
+# 운영에서 `AI_RERANK_ENABLED=false`로 재정렬이 빠진 채 도는 기계도 "baseline이 온전히 돈다"는
+# 지문을 내놨다 — 평가가 그 차이를 모른 채 두 기계의 결과를 비교하게 된다.
+# ---------------------------------------------------------------------------
+def test_a_switched_off_stage_changes_the_fingerprint():
+    variant = load_catalog().get("baseline")
+
+    assert variant_fingerprint(variant) != variant_fingerprint(variant, ["reranker"])
+
+
+def test_switching_off_a_stage_the_variant_never_had_changes_nothing():
+    """선언에 없는 단계를 끄는 것은 **아무 차이도 만들지 않는다** — 끌 것이 없다."""
+    variant = load_catalog().get("keyword-only")
+
+    assert variant_fingerprint(variant) == variant_fingerprint(variant, ["reranker"])
+
+
+def test_the_hash_is_long_enough_to_tell_variants_apart():
+    """짧게 줄이면 서로 다른 조합이 같은 지문을 갖는다 — 관문이 조용히 눈먼다."""
+    catalog = load_catalog()
+    hashes = {variant_fingerprint(variant).split(":")[1] for variant in catalog.variants.values()}
+
+    assert all(len(value) >= 12 for value in hashes)

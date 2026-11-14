@@ -320,3 +320,37 @@ def test_the_context_strategy_takes_the_inner_strategy_as_an_argument():
     chunks = asyncio.run(ContextChunker(Fixed()).cut(_rich_candidate()))
 
     assert chunks == ["청년 월세 지원 · 서울시 · housing\n조각"]
+
+
+# ---------------------------------------------------------------------------
+# 등록된 전략마다 골든이 **있어야** 한다
+#
+# 골든을 둔 이유는 ID가 바뀌면 임베딩 캐시가 전량 미스가 되는 것인데, 그 골든은 전략마다 손으로
+# 적는다. 그래서 새 전략을 등록해도 골든이 생기지 않고 **아무것도 실패하지 않았다** — 그 전략의
+# ID는 아무도 지키지 않는 상태로 운영에 들어간다.
+#
+# 등록표를 훑어 "골든이 있는가"를 요구하면 그 빈틈이 닫힌다. 비용은 전략을 더할 때 골든을 적는
+# 일이 강제되는 것이고, 그것이 의도다.
+# ---------------------------------------------------------------------------
+_GOLDENS_BY_STRATEGY = {
+    "char-v1": _GOLDEN,
+    "fields-v1": _FIELDS_GOLDEN,
+    "context-v1": _CONTEXT_GOLDEN,
+}
+
+
+def test_every_registered_strategy_has_a_golden():
+    """골든 없는 전략은 ID가 흔들려도 조용하다 — 전량 재임베딩이 그렇게 일어난다."""
+    from src.core.services.chunking import CHUNKERS
+
+    assert set(_GOLDENS_BY_STRATEGY) == set(CHUNKERS), (
+        "등록된 전략과 골든 목록이 어긋난다 — 새 전략을 등록했다면 그 전략의 청크 ID도 "
+        "문자열로 고정할 것"
+    )
+
+
+def test_no_two_strategies_share_a_golden():
+    """두 전략의 골든이 같으면 ID 공간이 겹친다 — 캐시가 서로의 벡터를 재사용한다."""
+    flattened = [value for golden in _GOLDENS_BY_STRATEGY.values() for value in golden]
+
+    assert len(flattened) == len(set(flattened))

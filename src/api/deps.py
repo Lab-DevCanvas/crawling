@@ -275,7 +275,8 @@ def verify_search_assembly() -> str:
             if variant.implementation(stage).startswith("decision_"):
                 _decision(settings)
                 break
-    return variant_fingerprint(variant)
+    # **선언이 아니라 지금 도는 것**을 가리킨다 — 기능 스위치가 끈 단계를 함께 넘긴다.
+    return variant_fingerprint(variant, _vetoed_stages(settings))
 
 
 def _active_variant(requested: str) -> SearchVariant:
@@ -371,12 +372,23 @@ class _SearchParts:
         return self._decision_then_grounded()
 
 
+def _vetoed_stages(settings: object) -> tuple[str, ...]:
+    """기능 스위치가 **끄고 있는** 단계들.
+
+    조립과 지문이 같은 답을 봐야 한다. 두 곳에서 따로 판정하면 "지문은 재정렬이 돈다고 하는데
+    실제로는 꺼져 있다"가 다시 생긴다.
+    """
+    return tuple(
+        stage for stage, switch in _STAGE_SWITCHES.items() if not getattr(settings, switch)
+    )
+
+
 def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
     """선언이 고른 구현을 단계마다 만든다 — 스위치는 끄는 것만 한다."""
+    off = set(_vetoed_stages(settings))
     built: dict[str, object | None] = {}
     for stage, factories in _STAGE_FACTORIES.items():
-        switch = _STAGE_SWITCHES.get(stage)
-        vetoed = switch is not None and not getattr(settings, switch)
+        vetoed = stage in off
         if not variant.uses(stage) or vetoed:
             built[stage] = None
             continue

@@ -68,12 +68,15 @@ def test_a_disabled_search_does_not_require_provider_keys(monkeypatch):
 
 def test_the_verification_touches_no_database_or_provider(monkeypatch):
     """기동이 외부 의존에 묶이면 데이터베이스가 늦게 뜨는 환경에서 멀쩡한 배포가 실패한다."""
-    import src.infra.db as db_module
+    from src.api import deps
 
     def forbidden(*args, **kwargs):
         raise AssertionError("기동 검증이 데이터베이스를 불렀다")
 
-    monkeypatch.setattr(db_module, "get_db", forbidden)
+    # **조립이 이미 바인딩한 이름**을 바꾼다. 원래 모듈(`src.infra.db`)을 바꾸면 조립이 그
+    # 함수를 불러도 통과한다 — 통과할 수밖에 없는 시험이었다.
+    monkeypatch.setattr(deps, "get_db", forbidden)
+    monkeypatch.setattr("src.infra.ai_decision.post_json", forbidden)
     monkeypatch.delenv("SEARCH_VARIANT", raising=False)
     get_settings.cache_clear()
 

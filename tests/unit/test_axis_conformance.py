@@ -118,3 +118,64 @@ def test_every_declared_stage_has_at_least_one_implementation():
     """구현이 없는 단계는 선언에 적을 수 있는 값이 `none`뿐이다 — 끌 수 없는 단계면 조립이 막힌다."""
     for stage in sorted(STAGE_NAMES):
         assert deps._STAGE_FACTORIES.get(stage), f"단계 '{stage}'에 등록된 구현이 없다"
+
+
+# ---------------------------------------------------------------------------
+# 만들어진 단계가 **버려지지 않는지**
+#
+# 조립표는 단계를 만들기만 한다. 만든 것을 서비스에 넘기는 일은 `deps.py`의 생성자 호출이
+# 손으로 하는데, 거기서 빠뜨리면 그 단계는 **만들어진 뒤 버려진다** — 조립도 기동 검증도
+# 조합 구별 시험도 전부 통과하고 지문도 바뀌므로, 평가가 두 조합을 "차이 없음"으로 판정한다.
+# 이 저장소가 가장 경계한다고 적어 둔 실패의 정확한 모양이다.
+# ---------------------------------------------------------------------------
+#: 단계 이름 → 그 단계가 실려야 하는 서비스의 속성 이름.
+#:
+#: 손으로 적는다. 자동으로 만들면(이름 규칙으로 추측하면) 넘기지 않은 단계도 "속성이 없으니
+#: 넘기지 않은 것이 맞다"로 통과한다 — 검사가 자기 전제를 증명하는 모양이 된다. 단계를 하나
+#: 더하면 이 표를 고치게 되고, 그 자리에서 "그래서 서비스에 어떻게 실리는가"를 마주한다.
+STAGE_ATTRIBUTES = {
+    "query_interpreter": "interpreter",
+    "keyword_retriever": "keyword",
+    "embedding": "embedding",
+    "vector_retriever": "vector",
+    "relevance": "relevance",
+    "reranker": "reranker",
+    "generator": "generator",
+}
+
+
+def test_the_attribute_map_covers_every_declared_stage():
+    """단계를 더하고 이 표를 잊으면 아래 시험이 그 단계를 보지 않는다."""
+    assert set(STAGE_ATTRIBUTES) == set(STAGE_NAMES)
+
+
+def test_every_built_stage_reaches_the_service(fake_db, monkeypatch):
+    """선언이 쓴다고 적은 단계가 **서비스에 실려 있는지** 본다.
+
+    조립이 만든 것을 생성자 호출이 넘기지 않으면 그 단계는 조용히 사라진다 — 그리고 그 조합은
+    다른 조합과 같은 결과를 내면서도 "다른 조합"으로 보인다.
+    """
+    from src.shared.config import get_settings
+    from src.shared.config.variants import load_catalog
+
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("AI_VECTOR_ENABLED", "true")
+    monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
+
+    catalog = load_catalog()
+    try:
+        for name, variant in catalog.variants.items():
+            monkeypatch.setenv("SEARCH_VARIANT", name)
+            get_settings.cache_clear()
+            service = deps.get_ai_search_service(fake_db)
+            for stage, attribute in STAGE_ATTRIBUTES.items():
+                if variant.uses(stage):
+                    assert getattr(service, attribute) is not None, (
+                        f"{name}: 선언은 {stage}를 쓴다는데 서비스에 실려 있지 않다 "
+                        f"— 만들어진 뒤 버려졌다"
+                    )
+    finally:
+        get_settings.cache_clear()
