@@ -32,6 +32,11 @@ force_utf8_output()
 ROOT = Path.cwd()
 BACKUP = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/mutate-backup")
 
+#: 되돌림 판정과 리비전 기록의 **순서**를 심는 자리. 한 줄로 쓰면 따옴표가 뒤섞이므로
+#: 꼬리만 떼어 둔다.
+_REVISION_RECORD = " '%s\\n' \"$REVISION\" > deployed-revision"
+
+
 MUTATIONS = [
     (
         "실패한 요청을 기록하지 않는다",
@@ -92,8 +97,8 @@ MUTATIONS = [
     (
         "낱말 추출이 빈 목록을 돌려준다",
         "src/core/services/search_interpretation_decision.py",
-        "    if not words:",
-        "    if False:",
+        'or [message.strip()]',
+        "or []",
         "tests/unit/test_interpretation_decision.py",
     ),
     (
@@ -109,6 +114,55 @@ MUTATIONS = [
         "            build_chunker(variant.index.chunker)",
         "            pass",
         "tests/unit/test_search_variants.py",
+    ),
+    (
+        "기동 검증 실패가 health를 통과한다",
+        "src/api/routers/meta.py",
+        "    if error:",
+        "    if False:",
+        "tests/api/test_health.py",
+    ),
+    (
+        "설정 오류가 프로세스를 죽인다",
+        "src/api/main.py",
+        "    except SearchVariantSetupError as error:",
+        "    except ValueError as error:",
+        "tests/api/test_health.py",
+    ),
+    (
+        "지문이 꺼진 단계를 무시한다",
+        "src/shared/config/variants.py",
+        '*(f"off={stage}" for stage in dropped),',
+        "",
+        "tests/unit/test_search_variants.py",
+    ),
+    (
+        "받은 설정이 컨테이너에 도달하지 않는다",
+        "docker-compose.rag-gcp.yml",
+        "env_file: [.env.rag-gcp, .env.rag-infisical]",
+        "env_file: [.env.rag-gcp]",
+        "tests/unit/test_rag_env_declaration.py",
+    ),
+    (
+        "읽지 못한 지문으로 멀쩡한 배포를 되돌린다",
+        "scripts/gcp_deploy_rag.sh",
+        '  if [ -z "$fingerprint" ]; then',
+        "  if false; then",
+        "tests/unit/test_gcp_deploy_rag.py",
+    ),
+    (
+        "되돌린 뒤에도 새 리비전을 기록한다",
+        "scripts/gcp_deploy_rag.sh",
+        "fi\nprintf" + _REVISION_RECORD,
+        "printf" + _REVISION_RECORD + "\nfi",
+        "tests/unit/test_gcp_deploy_rag.py",
+    ),
+    (
+        "관문 값을 워크플로가 넘기지 않는다",
+        ".github/workflows/deploy-gcp.yml",
+        "          EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}",
+        "          UNUSED_GATE_VALUE: \"\"",
+        "tests/unit/test_gcp_deploy_rag.py",
     ),
     (
         "청크 ID의 전략 칸을 고정 문자열로 박는다",
@@ -130,6 +184,16 @@ def run(tests: str) -> int:
     ).returncode
 
 
+def verdict(code: int) -> bool:
+    """시험이 그 결함을 **잡았는가.**
+
+    따로 떼어 둔 이유: 이 판정이 뒤집히면 이 수단은 아무것도 심지 않고도 "전부 잡힌다"고
+    보고한다 — 보호장치를 확인하는 수단이 거짓 초록을 내는 것이 가장 나쁜 고장이다. 그래서
+    판정만 단위 시험으로 고정한다.
+    """
+    return code != 0
+
+
 def main() -> int:
     BACKUP.mkdir(parents=True, exist_ok=True)
     caught: list[str] = []
@@ -142,11 +206,15 @@ def main() -> int:
         if source.count(old) < 1:
             print(f"[건너뜀] {label}: 심을 자리를 찾지 못했다 — {old[:40]!r}")
             continue
-        target.write_text(source.replace(old, new, 1), encoding="utf-8")
-        code = run(tests)
-        shutil.copy2(backup, target)
-        (caught if code != 0 else missed).append(label)
-        print(f"[{'잡힘' if code else '놓침'}] {label} (exit={code})")
+        # **반드시 되돌린다.** Ctrl-C나 중간 예외로 빠져나가면 심은 결함이 작업 트리에 남고,
+        # 그 다음 사람은 자기가 만들지 않은 고장을 디버깅한다.
+        try:
+            target.write_text(source.replace(old, new, 1), encoding="utf-8")
+            code = run(tests)
+        finally:
+            shutil.copy2(backup, target)
+        (caught if verdict(code) else missed).append(label)
+        print(f"[{'잡힘' if verdict(code) else '놓침'}] {label} (exit={code})")
     print(f"\n잡힘 {len(caught)} / 놓침 {len(missed)}")
     for label in missed:
         print(f"  놓친 자리: {label}")

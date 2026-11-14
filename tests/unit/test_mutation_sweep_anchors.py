@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import mutation_sweep
 from scripts.mutation_sweep import MUTATIONS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,3 +37,26 @@ def test_every_mutation_points_at_tests_that_exist(label, path, old, new, tests)
     """깨지는지 볼 시험이 사라졌으면 그 돌연변이는 늘 '놓침'으로 보고된다."""
     for target in tests.split():
         assert (ROOT / target).exists(), f"'{label}'이 가리키는 {target}이 없다"
+
+
+# ---------------------------------------------------------------------------
+# 이 수단 자체의 **판정**
+#
+# 돌연변이 수단이 "전부 잡힌다"고 거짓으로 보고하는 것은 가장 나쁜 고장이다 — 보호장치를
+# 확인하러 쓰는 수단이 보호장치가 없는 상태를 초록으로 덮는다. 실제로 판정을 뒤집어도 아무
+# 시험도 깨지지 않았다. 판정만 여기서 고정한다.
+# ---------------------------------------------------------------------------
+def test_a_failing_test_run_means_the_defect_was_caught():
+    assert mutation_sweep.verdict(1) is True
+
+
+def test_a_passing_test_run_means_the_defect_slipped_through():
+    """시험이 통과했다는 것은 심은 결함을 **아무도 보지 않았다**는 뜻이다."""
+    assert mutation_sweep.verdict(0) is False
+
+
+def test_the_sweep_always_restores_the_file():
+    """중간에 끊겨도 심은 결함을 작업 트리에 남기지 않는다."""
+    source = Path(mutation_sweep.__file__).read_text(encoding="utf-8")
+
+    assert "finally:" in source
