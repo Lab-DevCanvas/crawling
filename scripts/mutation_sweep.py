@@ -97,8 +97,8 @@ MUTATIONS = [
     (
         "낱말 추출이 빈 목록을 돌려준다",
         "src/core/services/search_interpretation_decision.py",
-        'or [message.strip()]',
-        "or []",
+        "    if not words:\n        # 토큰조차",
+        "    if False:\n        # 토큰조차",
         "tests/unit/test_interpretation_decision.py",
     ),
     (
@@ -161,7 +161,7 @@ MUTATIONS = [
         "관문 값을 워크플로가 넘기지 않는다",
         ".github/workflows/deploy-gcp.yml",
         "          EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}",
-        "          UNUSED_GATE_VALUE: \"\"",
+        '          UNUSED_GATE_VALUE: ""',
         "tests/unit/test_gcp_deploy_rag.py",
     ),
     (
@@ -198,13 +198,18 @@ def main() -> int:
     BACKUP.mkdir(parents=True, exist_ok=True)
     caught: list[str] = []
     missed: list[str] = []
+    stale: list[str] = []
     for label, path, old, new, tests in MUTATIONS:
         target = ROOT / path
         backup = BACKUP / path.replace("/", "__")
         shutil.copy2(target, backup)
         source = target.read_text(encoding="utf-8")
         if source.count(old) < 1:
-            print(f"[건너뜀] {label}: 심을 자리를 찾지 못했다 — {old[:40]!r}")
+            # **자리를 잃은 앵커는 실패다.** 조용히 넘기면 "놓침 0"이 그 사실을 덮는다 —
+            # 실제로 포맷터가 줄을 바꾼 뒤 한 자리가 그렇게 덮였다. 코드가 바뀌어 자리가
+            # 사라졌으면 앵커를 옮겨야 하고, 어디로 옮길지는 사람이 판단한다.
+            print(f"[자리없음] {label}: 심을 자리를 찾지 못했다 — {old[:40]!r}")
+            stale.append(label)
             continue
         # **반드시 되돌린다.** Ctrl-C나 중간 예외로 빠져나가면 심은 결함이 작업 트리에 남고,
         # 그 다음 사람은 자기가 만들지 않은 고장을 디버깅한다.
@@ -218,7 +223,9 @@ def main() -> int:
     print(f"\n잡힘 {len(caught)} / 놓침 {len(missed)}")
     for label in missed:
         print(f"  놓친 자리: {label}")
-    return 1 if missed else 0
+    for label in stale:
+        print(f"  앵커를 옮겨야 하는 자리: {label}")
+    return 1 if missed or stale else 0
 
 
 if __name__ == "__main__":
