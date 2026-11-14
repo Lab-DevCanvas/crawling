@@ -82,6 +82,17 @@ def test_keywords_are_never_empty_for_a_normal_question():
     assert intent.keywords, "낱말이 비었다 — 이 조합의 전제가 무너진다"
 
 
+def test_a_question_made_only_of_common_words_still_yields_keywords():
+    """**이 경우가 폴백의 이유다.** 흔한 말만 남은 질문에서 낱말이 비면 낱말 검색기가 조회로
+    떨어져 최신 N건을 돌려준다 — 검색이 아니라 목록이 되고, 결과만 보면 드러나지 않는다.
+
+    실제로 폴백을 없애 봤을 때 아무 시험도 깨지지 않았다: 다른 시험들이 쓰는 질문은 불용어를
+    걸러도 낱말이 남는 문장이었다.
+    """
+    assert rule_keywords("요즘 추천 공고 좀 알려줘"), "흔한 말만 있는 질문에서 낱말이 비었다"
+    assert rule_keywords("뭐 있나 알려줘"), "흔한 말만 있는 질문에서 낱말이 비었다"
+
+
 def test_the_rule_strips_common_particles():
     """한국어는 조사가 붙는다 — "장학금을"이 그대로 낱말이 되면 전문 색인이 놓친다."""
     assert "장학금" in rule_keywords("대학생 장학금을 찾아줘")

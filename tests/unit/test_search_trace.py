@@ -182,3 +182,17 @@ def test_the_evaluation_entrypoint_marks_its_rounds(monkeypatch, fake_db):
 
     assert service.trace_source == "evaluation"
     get_settings.cache_clear()
+
+
+def test_the_source_reaches_the_record_not_just_the_service():
+    """**속성만 보면 놓친다.** 값을 들고 있으면서 기록에 싣지 않으면 집계는 전부 운영으로 보인다.
+
+    실제로 그 결함을 심어 봤을 때 아무 시험도 깨지지 않았다 — 조립이 값을 넘기는 것까지만
+    확인하고 있었기 때문이다.
+    """
+    recorder = Recorder()
+    built = service(Backend(), trace=recorder, trace_source="evaluation")
+
+    asyncio.run(built.search(SearchCommandFixture()))
+
+    assert recorder.traces[0].source == "evaluation"
