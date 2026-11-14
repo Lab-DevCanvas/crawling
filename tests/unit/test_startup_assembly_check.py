@@ -119,6 +119,7 @@ def test_every_declared_variant_passes_the_startup_check(monkeypatch):
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
     monkeypatch.setenv("DECISION_ENABLED", "true")
     monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
 
     fingerprints = {}
     for name in load_catalog().variants:
@@ -129,3 +130,19 @@ def test_every_declared_variant_passes_the_startup_check(monkeypatch):
     assert set(fingerprints) == set(load_catalog().variants)
     # 지문이 겹치면 두 선언이 **같은 것**이다 — 비교가 "차이 없음"을 말하게 된다.
     assert len(set(fingerprints.values())) == len(fingerprints)
+
+
+def test_a_missing_decision_address_is_rejected(monkeypatch):
+    """주소는 기본값이 없다 — 추측한 주소로 질문이 나가는 것을 막는다."""
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("SEARCH_VARIANT", "decision-binary")
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "")
+    get_settings.cache_clear()
+
+    with pytest.raises(SearchVariantSetupError) as raised:
+        verify_search_assembly()
+
+    get_settings.cache_clear()
+    assert "DECISION_BASE_URL" in str(raised.value)

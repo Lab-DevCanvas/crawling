@@ -297,6 +297,7 @@ def test_the_setting_selects_which_variant_runs(monkeypatch, tmp_path, fake_db):
     # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
     monkeypatch.setenv("DECISION_ENABLED", "true")
     monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     monkeypatch.setenv("SEARCH_VARIANT", "no-rerank")
     get_settings.cache_clear()
 
@@ -362,6 +363,7 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
     # "모르는 구현 이름"이므로, 그 거절이 이 시험의 실패로 섞이지 않게 켜 둔다.
     monkeypatch.setenv("DECISION_ENABLED", "true")
     monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     catalog = load_catalog()
     for name in catalog.variants:
         monkeypatch.setenv("SEARCH_VARIANT", name)
@@ -489,6 +491,7 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
     # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
     monkeypatch.setenv("DECISION_ENABLED", "true")
     monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
 
     shapes = set()

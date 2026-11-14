@@ -164,6 +164,7 @@ def test_every_built_stage_reaches_the_service(fake_db, monkeypatch):
     monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
     monkeypatch.setenv("DECISION_ENABLED", "true")
     monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
 
     catalog = load_catalog()
     try:

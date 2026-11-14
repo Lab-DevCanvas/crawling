@@ -171,7 +171,7 @@ export AI_VECTOR_ENABLED=true
 | `AI_SEARCH_TIMEOUT_SECONDS`, `AI_PROVIDER_TIMEOUT_SECONDS` | 전체 30초·공급자 12초, 전체 한도 내 생성 별도 제한 |
 | `AI_SEARCH_PER_MINUTE`, `AI_SEARCH_PER_DAY`, `AI_SEARCH_CONCURRENCY` | 10·100·2, 단일 프로세스 로컬 한도 |
 | `AI_VECTOR_ENABLED`, `AI_POSTGRES_DSN` | 선택적 벡터 검색 활성화와 접속 문자열 |
-| `DECISION_ENABLED`, `DECISION_API_KEY`, `DECISION_MODEL`, `DECISION_BASE_URL` | 분류·결정 전용 모델(글을 쓰지 않고 선택지와 확률만 답한다). 기본 꺼짐. **꺼져 있는데 그 모델을 쓰는 조합을 고르면 서버가 뜨지 않는다** — 조용히 다른 조합으로 떨어지지 않는다 |
+| `DECISION_ENABLED`, `DECISION_API_KEY`, `DECISION_MODEL`, `DECISION_BASE_URL` | 분류·결정 전용 모델(글을 쓰지 않고 선택지와 확률만 답한다). 기본 꺼짐이고 **주소는 기본값이 없다**(추측한 주소로 질문이 나가지 않게). 넷 중 하나라도 비었는데 그 모델을 쓰는 조합을 고르면 **`/health`가 실패한다** — 조용히 다른 조합으로 떨어지지 않는다 |
 | `AI_TRACE_ENABLED` | 검색 한 건의 기록. **기본 true**이고 끌 때만 적는다 — 지금은 로그로 나간다(단계·후보 식별자·지연·조합 이름). 질문 본문과 공고 원문은 남기지 않는다 |
 | `SEARCH_INDEX_GENERATION` | 활성 세대, 기본 `local-v1` |
 | `AI_RERANK_ENABLED`, `GOOGLE_CLOUD_PROJECT`, `RERANK_MODEL` | 선택적 재정렬, 기본 비활성 / 모델 `semantic-ranker-default-004` |
