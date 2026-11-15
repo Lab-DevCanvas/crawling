@@ -1,0 +1,208 @@
+"""요청별 실행 기록의 격리·중간 저장·실패 처리·보관 계약."""
+
+import asyncio
+from dataclasses import asdict
+
+import mongomock
+import pytest
+
+from src.core.services.search_trace import SearchTrace, active_trace
+from src.core.types.ai_search import SearchCommand
+from src.infra.repositories.search_trace_repository import SearchTraceRepository
+from src.shared.errors.ai_search import AIProviderError, AISearchUnavailableError
+from tests.unit.test_ai_search import Backend, service
+
+
+class Store:
+    def __init__(self):
+        self.rows = []
+
+    async def append(self, request_id, event, **links):
+        self.rows.append({"request_id": request_id, **asdict(event), **links})
+
+
+def test_request_records_interpretation_candidates_generation_and_links():
+    store = Store()
+    result = asyncio.run(
+        service(Backend(), trace_store=store, trace_metadata={"model": "test"}).search(
+            SearchCommand("추천", conversation_id="chat", message_id="message"), request_id="req"
+        )
+    )
+    assert result.request_id == "req"
+    assert all(r["request_id"] == "req" and r["message_id"] == "message" for r in store.rows)
+    assert [r["sequence"] for r in store.rows] == list(range(len(store.rows)))
+    complete = {r["stage"]: r for r in store.rows if r["status"] == "completed"}
+    assert complete["interpreting"]["data"]["keywords"] == ["데이터"]
+    assert complete["retrieval"]["data"]["left"] == ["a", "b"]
+    assert complete["generating"]["data"]["claims"]
+    assert store.rows[-1]["stage"] == "result"
+    assert active_trace.get() is None
+
+
+def test_clarification_is_recorded_as_early_result_not_missing_search():
+    backend, store = Backend(), Store()
+    backend.intent.unresolved_conditions = ["어떤 공고인가요?"]
+    result = asyncio.run(service(backend, trace_store=store).search(SearchCommand("그것")))
+    assert result.status == "needs_clarification"
+    assert store.rows[-1]["status"] == "needs_clarification"
+    assert not any(r["stage"] == "retrieval" for r in store.rows)
+
+
+def test_failure_is_recorded_without_raw_exception_and_keeps_request_id():
+    backend, store = Backend(), Store()
+
+    async def broken(*args):
+        raise AIProviderError("secret database password", status_code=429)
+
+    backend.interpret = broken
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            service(backend, trace_store=store).search(
+                SearchCommand("질문"), request_id="failed-id"
+            )
+        )
+    assert error.value.details["request_id"] == "failed-id"
+    assert store.rows[-1]["stage"] == "interpreting"
+    assert store.rows[-1]["data"]["provider_status"] == 429
+    assert "password" not in str(store.rows)
+
+
+def test_storage_failure_does_not_break_search_or_retry_every_stage():
+    class Broken:
+        calls = 0
+
+        async def append(self, *args, **kwargs):
+            self.calls += 1
+            raise RuntimeError("secret")
+
+    store = Broken()
+    result = asyncio.run(service(Backend(), trace_store=store).search(SearchCommand("질문")))
+    assert result.status == "ok"
+    assert store.calls == 1
+
+
+def test_concurrent_requests_and_cancellation_are_isolated():
+    async def run():
+        store = Store()
+        backend = Backend()
+        started = asyncio.Event()
+
+        async def interpret(command, _):
+            if command.message == "취소":
+                started.set()
+                await asyncio.Event().wait()
+            return backend.intent
+
+        backend.interpret = interpret
+        search = service(backend, trace_store=store)
+        cancelled = asyncio.create_task(search.search(SearchCommand("취소"), request_id="cancel"))
+        await started.wait()
+        await search.search(SearchCommand("완료"), request_id="done")
+        cancelled.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        by_id = {
+            key: [r for r in store.rows if r["request_id"] == key] for key in ["cancel", "done"]
+        }
+        assert by_id["cancel"][-1]["status"] == "cancelled"
+        assert by_id["done"][-1]["status"] == "ok"
+        assert search.admission.active == 0
+        assert active_trace.get() is None
+
+    asyncio.run(run())
+
+
+def test_timeout_and_disabled_search_are_recorded():
+    async def run():
+        backend, store = Backend(), Store()
+
+        async def wait(*args):
+            await asyncio.Event().wait()
+
+        backend.interpret = wait
+        with pytest.raises(AISearchUnavailableError):
+            await service(backend, trace_store=store, timeout=0.01).search(SearchCommand("질문"))
+        assert store.rows[-1]["status"] == "failed"
+        assert store.rows[-1]["data"]["error_type"] == "TimeoutError"
+        search = service(Backend(), trace_store=store)
+        search.enabled = False
+        with pytest.raises(AISearchUnavailableError):
+            await search.search(SearchCommand("질문"))
+        assert store.rows[-1]["status"] == "failed"
+
+    asyncio.run(run())
+
+
+def test_repository_idempotence_ttl_and_message_lookup():
+    db = mongomock.MongoClient().db
+    repository = SearchTraceRepository(db, 30)
+
+    async def run():
+        trace = SearchTrace("r", repository, "c", "m")
+        await trace.record("request", "started", {"message": "api_key=hidden"})
+        await repository.append("r", trace.events[0], conversation_id="c", message_id="m")
+
+    asyncio.run(run())
+    rows = repository.read(message_id="m")
+    assert len(rows) == 1
+    assert "hidden" not in str(rows)
+    assert repository.read(request_id="r") == rows
+    assert db.search_trace_events.index_information()["ttl_trace"]["expireAfterSeconds"] == 0
+    with pytest.raises(ValueError):
+        repository.read()
+
+
+def test_inspect_cli_reads_only_and_masks_connection_errors(monkeypatch, capsys):
+    from scripts import inspect_search_trace as cli
+
+    monkeypatch.setattr(cli, "load_env_file", lambda: None)
+    monkeypatch.setattr(cli, "get_trace_db", lambda: mongomock.MongoClient().db)
+    monkeypatch.setattr("sys.argv", ["inspect_search_trace", "--request-id", "missing"])
+    assert cli.main() == 0
+    assert capsys.readouterr().out.strip() == "[]"
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("mongodb://user:password@host")
+
+    monkeypatch.setattr(cli.SearchTraceRepository, "read", broken)
+    assert cli.main() == 1
+    output = capsys.readouterr().out
+    assert "RuntimeError" in output and "password" not in output
+
+
+def test_trace_connection_has_independent_uri_and_short_limits(monkeypatch):
+    from unittest.mock import Mock
+
+    from src.infra import db
+    from src.shared.config import Settings
+
+    settings = Settings(
+        _env_file=None, search_trace_mongodb_uri="mongodb://trace:27017", mongodb_db_name="trace_db"
+    )
+    monkeypatch.setattr(db, "get_settings", lambda: settings)
+    client = Mock()
+    client.__getitem__ = Mock(return_value="trace-db")
+    factory = Mock(return_value=client)
+    monkeypatch.setattr(db, "MongoClient", factory)
+    db.get_trace_client.cache_clear()
+    try:
+        assert db.get_trace_db() == "trace-db"
+        assert factory.call_args.args == ("mongodb://trace:27017",)
+        assert factory.call_args.kwargs["socketTimeoutMS"] == 300
+    finally:
+        db.get_trace_client.cache_clear()
+
+
+def test_trace_repository_initialization_cannot_break_search(monkeypatch):
+    from src.api.deps import get_search_trace_repository
+    from src.infra import db
+
+    def broken():
+        raise ValueError("private connection value")
+
+    monkeypatch.setattr(db, "get_trace_db", broken)
+    get_search_trace_repository.cache_clear()
+    try:
+        assert get_search_trace_repository() is None
+    finally:
+        get_search_trace_repository.cache_clear()

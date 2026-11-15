@@ -489,6 +489,10 @@ def test_index_does_not_retry_permanent_errors(monkeypatch):
 def test_google_generation_constrains_citations_per_request(mode):
     def handle(request):
         body = json.loads(request.content)
+        data = json.loads(body["contents"][0]["parts"][0]["text"].removeprefix("DATA\n"))
+        assert data["resolved_query"] == "전공 무관 활동, 가능하면 비대면"
+        assert data["required_conditions"] == ["전공 무관"]
+        assert data["preferences"] == ["비대면"]
         schema = body["generationConfig"]["responseJsonSchema"]
         assert schema["required"] == ["c0", "c1"]
         payload = {}
@@ -520,7 +524,12 @@ def test_google_generation_constrains_citations_per_request(mode):
     answer = asyncio.run(
         google.generate(
             SearchCommand("질문"),
-            SearchIntent("질문", mode=mode),
+            SearchIntent(
+                "전공 무관 활동, 가능하면 비대면",
+                mode=mode,
+                required_conditions=["전공 무관"],
+                preferences=["비대면"],
+            ),
             [candidate("a"), candidate("b")],
             "2026-10-08",
         )
@@ -1248,3 +1257,64 @@ def test_ten_results_and_followup_context_are_accepted():
     for body in ({"limit": 11}, {"limit": 0}, {"previous_result_ids": ids + ["a" * 24]}):
         with pytest.raises(ValidationError):
             AISearchRequest(message="추천", **body)
+
+
+def test_natural_language_conditions_without_judge_fail_explicitly():
+    b = Backend()
+    b.intent.required_conditions = ["소득분위 무관"]
+    with pytest.raises(AISearchUnavailableError, match="자연어 조건"):
+        asyncio.run(service(b).search(SearchCommand("소득분위 무관 장학금")))
+
+
+@pytest.mark.parametrize("references", [False, True])
+def test_natural_language_conditions_search_and_verify_even_referenced_cards(references):
+    from src.core.services.search_relevance import GroundedRelevanceJudge
+    from src.core.types.ai_search import ConditionEvidence, FragmentSelection, RelevantFragment
+
+    b = Backend()
+    b.intent.required_conditions = ["전공 무관"]
+    b.intent.use_previous_results = references
+
+    class Selector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        "c0e0p0", "확인", [ConditionEvidence(0, "supported", ["c0e0p0"])]
+                    )
+                ]
+            )
+
+    stages = []
+    result = asyncio.run(
+        service(b, relevance=GroundedRelevanceJudge(Selector())).search(
+            SearchCommand("전공 무관인 것", previous_result_ids=["a", "b"]), progress=stages.append
+        )
+    )
+    assert result.status == "ok"
+    assert [c.detail_id for c in result.results] == ["a"]
+    assert "searching" in stages
+
+
+def test_unverified_conditions_explain_empty_results():
+    from src.core.services.search_relevance import GroundedRelevanceJudge
+    from tests.unit.test_search_relevance import Selector
+
+    b = Backend()
+    b.intent.required_conditions = ["소득분위 무관"]
+    result = asyncio.run(
+        service(b, relevance=GroundedRelevanceJudge(Selector(["c0e0p0"]))).search(
+            SearchCommand("장학금")
+        )
+    )
+    assert result.status == "no_results"
+    assert "미기재" in result.answer
+    assert not result.results
+
+
+@pytest.mark.parametrize("conditions", [[" "], ["x" * 301], [str(i) for i in range(13)]])
+def test_invalid_natural_language_conditions_are_not_silently_dropped(conditions):
+    with pytest.raises(AIProviderError):
+        resolve_intent(
+            SearchIntent("검색", required_conditions=conditions), SearchCommand("검색"), TODAY
+        )

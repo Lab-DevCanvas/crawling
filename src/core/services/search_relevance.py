@@ -1,8 +1,9 @@
-"""관련성 판정 정책과 원문 구절 선택. 공급자는 구절 ID만 고르고 인용은 서버가 복원한다."""
+"""관련성·자연어 필수 조건 판정. 구절 ID의 소유 관계와 조건별 근거를 검증한다."""
 
 from dataclasses import asdict
 
 from src.core.ports.ai_search import RelevanceSelectionPort
+from src.core.services.search_trace import record
 from src.core.types.ai_search import (
     RelevanceSelection,
     RelevantCandidate,
@@ -41,6 +42,19 @@ IT 기업이라는 이유나 제목의 IT 표기만으로 재무·회계·자금
 양자 오류 정정과 양자내성암호는 서로 다른 주제다. 양자라는 단어만으로 선택하지 않는다.
 자격 미상은 자격 충족으로 단정하지 않는다. 입력 후보 순서를 유지한다."""
 
+CONDITION_INSTRUCTIONS = """
+intent.required_conditions는 전부 필수다. 각 선택 후보의 conditions에 조건마다 0-based
+condition_index와 supported/contradicted/unknown 판정, 그 후보의 fragment_ids를 넣는다.
+supported와 contradicted에는 직접 입증하는 구절이 필요하다. unknown은 근거 부족이다.
+소득·전공·경력 제한 없음은 제한이 없다는 명시적 근거가 있어야 supported다.
+조건을 언급하지 않았다는 이유로 제한 없음·무료·비대면·개인 지원 가능이라고 추측하지 마라.
+제외 조건도 단어 부재만으로 충족 처리하지 않는다. 실제 활동·방식·대상을 확인한다.
+하나의 조건 안의 OR는 대안 하나를 충족하면 된다. 서로 다른 조건은 모두 충족해야 한다.
+본문 전체의 예외와 제한을 함께 확인한다. 유리한 구절만 고르고 반대 근거를 무시하지 마라.
+intent.preferences는 선호이며 필수 조건이 아니다. 불충족이나 미상으로 후보를 제외하지 않는다.
+짧은 후속 question은 intent.semantic_query와 유지된 조건으로 검색 대상을 보완한다.
+"""
+
 
 class GroundedRelevanceJudge:
     def __init__(self, selector: RelevanceSelectionPort):
@@ -67,8 +81,28 @@ class GroundedRelevanceJudge:
                     )
             data.append({"candidate_id": f"c{ci}", "fragments": excerpts})
         selection = await self.selector.select_fragments(
-            INSTRUCTIONS,
+            INSTRUCTIONS + CONDITION_INSTRUCTIONS,
             {"question": command.message, "intent": asdict(intent), "candidates": data},
+        )
+        await record(
+            "condition_verification",
+            "received",
+            {
+                "decisions": [
+                    {
+                        "candidate_id": fragments.get(choice.fragment_id, (None,))[0],
+                        "reason": choice.reason,
+                        "conditions": [
+                            {
+                                **asdict(check),
+                                "evidence": [fragments.get(i) for i in check.fragment_ids],
+                            }
+                            for check in choice.conditions
+                        ],
+                    }
+                    for choice in selection.selected
+                ],
+            },
         )
         selected = []
         seen = set()
@@ -79,5 +113,24 @@ class GroundedRelevanceJudge:
             if detail_id in seen:
                 raise AIProviderError("관련성 판정의 공고 선택이 중복되었습니다.")
             seen.add(detail_id)
-            selected.append(RelevantCandidate(detail_id, [evidence_id], choice.reason, quote))
+            checks = {}
+            citations = [evidence_id]
+            for check in choice.conditions:
+                index = check.condition_index
+                if index in checks or not 0 <= index < len(intent.required_conditions):
+                    raise AIProviderError("검색 조건 판정의 대상이 올바르지 않습니다.")
+                checks[index] = check.status
+                if check.status != "unknown" and not check.fragment_ids:
+                    raise AIProviderError("검색 조건 판정에 근거가 없습니다.")
+                for fragment_id in check.fragment_ids:
+                    fragment = fragments.get(fragment_id)
+                    if fragment is None or fragment[0] != detail_id:
+                        raise AIProviderError("검색 조건의 근거가 해당 공고에 속하지 않습니다.")
+                    citations.append(fragment[1])
+            # 누락·미상·불충족은 추천 자격이 아니다. 다른 후보의 검증은 계속한다.
+            if any(checks.get(i) != "supported" for i in range(len(intent.required_conditions))):
+                continue
+            selected.append(
+                RelevantCandidate(detail_id, list(dict.fromkeys(citations)), choice.reason, quote)
+            )
         return RelevanceSelection(selected)

@@ -272,6 +272,21 @@ def _optional_search_query_log(db: Database) -> SearchQueryLogRepository | None:
         return None
 
 
+@lru_cache
+def get_search_trace_repository():
+    from src.infra.db import get_trace_db
+    from src.infra.repositories.search_trace_repository import SearchTraceRepository
+    from src.shared.config import get_settings
+
+    try:
+        return SearchTraceRepository(
+            get_trace_db(), get_settings().collection_record_retention_days
+        )
+    except Exception as exc:  # noqa: BLE001 - 기록 연결 설정 오류도 검색에서 격리한다
+        logging.getLogger(__name__).warning("검색 실행 기록 초기화 실패: %s", type(exc).__name__)
+        return None
+
+
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
     from src.shared.config import get_settings
@@ -296,8 +311,15 @@ def build_ai_search_service(
     "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
     봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
-    from src.core.services.search_relevance import GroundedRelevanceJudge
-    from src.infra.ai_google import GoogleAI
+    import hashlib
+
+    from src.core.services.search_policy import INTERPRETER
+    from src.core.services.search_relevance import (
+        CONDITION_INSTRUCTIONS,
+        INSTRUCTIONS,
+        GroundedRelevanceJudge,
+    )
+    from src.infra.ai_google import GENERATOR, GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever
     from src.infra.raw_document_reader import MongoRawDocumentReader
@@ -362,10 +384,19 @@ def build_ai_search_service(
         # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
         # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
         query_log=_optional_search_query_log(db),
-        # 단계별 관측은 **평가 회차만** 넘긴다. 요청 경로가 넘기면 요청별 추적을 내보내는 것이
-        # 되고, 그것은 지표로 대신하기로 했다. 조립을 여기 하나로 두는 이유는 위와 같다 —
-        # 평가가 따로 조립하면 평가가 잰 파이프라인과 운영이 도는 파이프라인이 갈린다.
+        # 평가 지표용 관측과 운영 진단 기록은 별도 Port에 연결한다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
+        trace_store=get_search_trace_repository(),
+        trace_metadata={
+            "variant": variant_name,
+            "query_model": s.ai_query_model,
+            "generation_model": s.ai_generation_model,
+            "index_generation": s.search_index_generation,
+            "policy_version": "natural-conditions-v1-trace-v1",
+            "policy_hash": hashlib.sha256(
+                (INTERPRETER + INSTRUCTIONS + CONDITION_INSTRUCTIONS + GENERATOR).encode()
+            ).hexdigest(),
+        },
     )
 
 

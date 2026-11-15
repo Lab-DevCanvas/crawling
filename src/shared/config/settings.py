@@ -96,6 +96,8 @@ class Settings(BaseSettings):
     # 오케스트레이터의 상태 조회 주소. 외부 검증만 쓴다. 비면 그 점검을 건너뛴다.
     airflow_health_url: str = ""
     mongodb_db_name: str = "taco_infocroll"
+    # 원장 계정이 읽기 전용이면 별도 쓰기 저장소를 지정한다. 비면 기존 MongoDB를 사용한다.
+    search_trace_mongodb_uri: str = ""
     # API 요청 경로의 서버 선택 제한. 응답이 오래 멈춘 것처럼 보이지 않게 드라이버 기본값보다 짧다.
     mongodb_server_selection_timeout_ms: int = 5000
     # 배치 경로의 서버 선택 제한. 기다릴 사용자가 없고, 짧으면 일시적인 지연에도 회차를 잃는다.

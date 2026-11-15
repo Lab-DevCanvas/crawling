@@ -14,6 +14,8 @@ def to_search_command(request: AISearchRequest) -> SearchCommand:
         request.profile,
         request.filters,
         request.limit,
+        request.conversation_id,
+        request.message_id,
     )
 
 
