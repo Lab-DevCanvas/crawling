@@ -846,10 +846,12 @@ Update Policy Status
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `conversation_id` | `string` 또는 `null` | 아니오 | - |
 | `filters` | [`SearchFilters`](#searchfilters) | 아니오 | - |
 | `history` | array of [`SearchHistory`](#searchhistory) | 아니오 | - |
 | `limit` | `integer` | 아니오 | - |
 | `message` | `string` | 예 | - |
+| `message_id` | `string` 또는 `null` | 아니오 | - |
 | `previous_result_ids` | array of `string` | 아니오 | - |
 | `profile` | [`SearchProfile`](#searchprofile) 또는 `null` | 아니오 | - |
 
@@ -1574,6 +1576,7 @@ _필드 없음_
 | `errorCode` | `string` 또는 `null` | 아니오 | - |
 | `id` | `string` | 예 | - |
 | `isPinned` | `boolean` | 아니오 | - |
+| `requestId` | `string` 또는 `null` | 아니오 | - |
 | `resultIds` | array of `string` | 아니오 | - |
 | `retryable` | `boolean` 또는 `null` | 아니오 | - |
 | `role` | `string` | 예 | - |
