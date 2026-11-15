@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.8 · 최종 갱신: 2026-11-02
+> 버전: 2.9 · 최종 갱신: 2026-11-16
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -867,3 +867,16 @@ revision을 함께 넣어 오래된 전체 데이터가 새 변경을 덮어쓰�
 탈퇴한 작업공간에는 개인 내용 없이 무작위 내부 식별자 `_id`와 `deleted: true`만 남는다.
 이 표식은 삭제 전에 시작한 쓰기가 뒤늦게 도착해 개인 데이터를 복구하는 것을 막는다.
 닫힌 작업공간의 읽기는 빈 값이며, 최초 삽입과 revision 교체 모두 거절한다.
+
+## 검색 실행 이벤트 — search_trace_events
+
+진단 기록은 요청 하나당 여러 이벤트 문서로 저장한다. `request_id`·`sequence` 고유 복합 인덱스는
+동일 이벤트의 중복 저장을 막고 순서를 복원한다. `message_id` 인덱스는 채팅 메시지로 조회할 때
+사용한다. `conversation_id`·`message_id`는 클라이언트가 보낸 연결 표식이고 접근 권한이 아니다.
+`stage`·`status`·`at`·`elapsed_ms`·`data`에는 단계별 관측값을 담는다. 데이터 계약은
+`src/core/types/ai_search.py`의 `SearchTraceEvent`가 소유한다.
+
+`expires_at` TTL 인덱스는 `collection_record_retention_days` 이후 자동 정리한다(기본 30일).
+저장 이벤트마다 `$setOnInsert`를 사용하므로 재시도로 보관 기한이 늘어나지 않는다.
+요청 전체를 덮어쓰지 않아 완료 전에 실패해도 이미 적힌 단계가 남는다. TTL 삭제는 즉시 실행을
+보장하지 않는다. 동작과 조회 명령은 [AI 검색](ai-search.md)의 오류 원인 추적 절을 따른다.
