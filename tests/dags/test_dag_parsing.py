@@ -263,7 +263,7 @@ def test_the_pipeline_evaluation_tasks_are_not_retried(dagbag):
 #:
 #: 하나를 더 넘겨받을 때 여기에 적는 것이 그 전환의 **마지막 단추**다. 적지 않으면 이 테스트가
 #: 막고, 적기만 하고 상대를 끄지 않으면 `scripts/check_duplicate_schedule.py`가 막는다.
-TRANSITIONED_DAGS = {"collect_sources"}
+TRANSITIONED_DAGS = {"collect_sources", "index_changes"}
 
 
 def test_only_transitioned_dags_are_born_awake(dagbag):

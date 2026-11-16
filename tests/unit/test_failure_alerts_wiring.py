@@ -108,3 +108,73 @@ def test_a_missing_container_is_reported(monkeypatch):
     monkeypatch.setattr(watch_rag_machine, "_docker", lambda *args: "")
 
     assert watch_rag_machine.container_problems()
+
+
+def test_the_watcher_reports_what_it_found(monkeypatch, capsys):
+    """찾은 것을 **출력에도** 남긴다 — 타이머 로그가 사람이 보는 유일한 자리다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: ["api: 상태가 exited다"])
+    monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
+    sent: list[tuple] = []
+    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: _Sent(sent, args))
+
+    assert watch_rag_machine.main([]) == 0
+
+    out = capsys.readouterr().out
+    assert "exited" in out
+    assert sent, "찾았는데 보내지 않았다"
+
+
+class _Sent:
+    value = "sent"
+
+    def __init__(self, sent: list[tuple], args: tuple) -> None:
+        sent.append(args)
+
+
+def test_the_dry_run_does_not_send(monkeypatch, capsys):
+    """사람이 그 기계에서 확인할 때 쓰는 길 — 확인하다가 채널에 알림이 가면 안 된다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: ["무언가"])
+    monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
+    sent: list[tuple] = []
+    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: _Sent(sent, args))
+
+    assert watch_rag_machine.main(["--dry-run"]) == 0
+    assert not sent
+
+
+def test_a_full_disk_is_reported(monkeypatch):
+    """PostgreSQL이 쓸 자리를 잃으면 색인이 멈추고, 그 멈춤은 "결과가 조금 옛것"으로만 보인다."""
+    from collections import namedtuple
+
+    from scripts import watch_rag_machine
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(watch_rag_machine.shutil, "disk_usage", lambda path: usage(100, 99, 1))
+
+    problems = watch_rag_machine.disk_problems()
+
+    assert problems and "디스크" in problems[0]
+
+
+def test_a_roomy_disk_is_not_reported(monkeypatch):
+    from collections import namedtuple
+
+    from scripts import watch_rag_machine
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(watch_rag_machine.shutil, "disk_usage", lambda path: usage(100, 10, 90))
+
+    assert watch_rag_machine.disk_problems() == []
+
+
+def test_a_missing_docker_is_not_a_crash(monkeypatch):
+    """docker가 없는 환경에서 이 감시가 터지면, 감시가 알림을 막는 자리가 된다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine.shutil, "which", lambda name: None)
+
+    assert watch_rag_machine._docker("inspect") == ""
