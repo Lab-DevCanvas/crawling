@@ -78,9 +78,9 @@ def get_trace_client() -> MongoClient:
     settings = get_settings()
     return MongoClient(
         settings.search_trace_mongodb_uri or settings.mongodb_uri,
-        serverSelectionTimeoutMS=300,
-        connectTimeoutMS=300,
-        socketTimeoutMS=300,
+        serverSelectionTimeoutMS=1500,
+        connectTimeoutMS=1500,
+        socketTimeoutMS=1500,
     )
 
 
