@@ -3,6 +3,18 @@
 > 대응 문서: [`../docs/deployment-gcp.md`](../docs/deployment-gcp.md). 이 파일은 로그다 — 현재
 > 배포 방식/접속 정보는 대응 문서를 본다.
 
+## 2026-11-17 — v2.12 설정 사용처 확인과 검색 세대 컬럼 복구
+
+`DECISION_*`는 분류 모델, `RAG_ENV_FROM_INFISICAL`은 배포 설정 공급 스위치,
+`RAG_POSTGRES_PASSWORD`는 Compose의 DB 연결 조립용이다. 최신 코드가 앱 설정과 배포용
+설정을 구분하며 `c90a310`의 CI·배포가 성공한 것을 확인했다. 비밀값은 변경하지 않았다.
+
+실검색에서 `UndefinedColumn`을 확인했다. 기존 `SearchIndexRepository.initialize()`로
+`rag_generations.chunk_strategy`를 추가했고 기존 세대의 모델·차원·전략이 선언과 일치했다.
+기존 임베딩을 보존했으며 색인 공고 수는 11,454건이었다. 프록시 재검증 요청
+`3ee1abf0-d5b5-4d08-bbcf-c9b96f5d2aa1`은 `ok`로 완료됐다. 이 상태는 처리 성공이며
+조건 판정 정확도의 보장은 아니다. 남은 제약은 [제약 목록](../docs/limitations.md)을 따른다.
+
 ## 2026-11-16 — v2.11 원장 계정 공유와 워커 제거
 
 RAG 기계의 원장 접속을 API 서버와 **같은 계정**으로 두기로 한 결정과 그 대가(필요보다 넓은
