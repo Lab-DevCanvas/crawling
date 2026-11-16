@@ -47,6 +47,8 @@ class SearchIntent:
     require_eligible: bool = False
     sort: Literal["relevance", "deadline", "benefit"] = "relevance"
     unresolved_conditions: list[str] = field(default_factory=list)
+    required_conditions: list[str] = field(default_factory=list)
+    preferences: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -57,6 +59,18 @@ class SearchCommand:
     profile: SearchProfile | None = None
     filters: SearchFilters = field(default_factory=SearchFilters)
     limit: int = 10
+    conversation_id: str | None = None
+    message_id: str | None = None
+
+
+@dataclass
+class SearchTraceEvent:
+    sequence: int
+    stage: str
+    status: str
+    at: str
+    elapsed_ms: float | None = None
+    data: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -184,9 +198,17 @@ class RelevanceSelection:
 
 
 @dataclass
+class ConditionEvidence:
+    condition_index: int
+    status: Literal["supported", "contradicted", "unknown"]
+    fragment_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
 class RelevantFragment:
     fragment_id: str
     reason: str
+    conditions: list[ConditionEvidence] = field(default_factory=list)
 
 
 @dataclass

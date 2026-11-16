@@ -28,6 +28,10 @@ CHECKED_ENVIRONMENTS: tuple[str, ...] = ("dev", "prod")
 #: 이유를 함께 적게 한 것은 "임시로 넣어 둔 예외"가 영구히 남는 것을 막기 위함이다. 값을 구하면
 #: Infisical에 넣고 여기서 지운다 — 지우지 않으면 그 키가 빠진 것을 검사가 영원히 눈감아 준다.
 DECLARED_ABSENT: dict[str, str] = {
+    "SEARCH_TRACE_MONGODB_URI": (
+        "별도 쓰기 연결을 지정할 때만 쓰는 선택 값이다. 비면 MONGODB_URI를 사용하며, "
+        "RAG Compose는 내부 MongoDB 주소를 직접 주입한다"
+    ),
     # --- 브라우저를 상대하는 로그인(코드 흐름): 값이 아직 없다 ---
     #
     # 이 서버가 사용자를 구글로 보내고 돌아오는 것을 직접 받는 길을 열어 두었지만, 그 길에

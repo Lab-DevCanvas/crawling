@@ -39,24 +39,27 @@ _REVISION_RECORD = " '%s\\n' \"$REVISION\" > deployed-revision"
 
 MUTATIONS = [
     (
-        "실패한 요청을 기록하지 않는다",
-        "src/api/services/ai_search_service.py",
-        '                status="failed",',
-        '                status="ok-mutant",',
+        # 저장 장애가 검색을 깨뜨리면, 되짚기 위해 둔 기록이 **고장의 원인**이 된다.
+        "기록 저장 장애를 검색으로 흘린다",
+        "src/core/services/search_trace.py",
+        "        except Exception as exc:  # noqa: BLE001",
+        "        except ValueError as exc:  # noqa: BLE001",
         "tests/unit/test_search_trace.py",
     ),
     (
-        "기록 실패를 삼키지 않는다",
-        "src/api/services/ai_search_service.py",
-        '            logger.warning("검색 기록 실패 request_id=%s"',
-        '            raise RuntimeError("mutated")  # (',
+        # 꺼 두었는데 담는 자리가 만들어지면, "끌 수 있다"는 선택지가 있다고 믿는 상태가 된다.
+        "기록 스위치를 무시한다",
+        "src/api/deps.py",
+        "    if not get_settings().ai_trace_enabled:",
+        "    if False:",
         "tests/unit/test_search_trace.py",
     ),
     (
-        "기록의 출처를 늘 운영으로 적는다",
-        "src/api/services/ai_search_service.py",
-        "                    source=self.trace_source,",
-        '                    source="operational",',
+        # 출처를 구별하지 않으면 평가 회차(조합 × 질문 수)가 사람의 검색과 섞여 집계가 틀린다.
+        "기록의 출처를 적지 않는다",
+        "src/api/deps.py",
+        '            "source": trace_source,',
+        '            "source": "operational",',
         "tests/unit/test_search_trace.py",
     ),
     (

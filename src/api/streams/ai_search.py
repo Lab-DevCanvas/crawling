@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import suppress
+from uuid import uuid4
 
 from starlette.responses import StreamingResponse
 
@@ -13,23 +14,24 @@ from src.core.types.ai_search import SearchCommand
 
 
 def search_stream(
-    service: AISearchService, command: SearchCommand, correlation_id: str | None = None
+    service: AISearchService, command: SearchCommand, request_id: str | None = None
 ) -> StreamingResponse:
+    request_id = request_id or str(uuid4())
+
     async def events():
         queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue(maxsize=8)
 
         def progress(stage: str) -> None:
-            payload = AISearchProgress.model_validate({"stage": stage})
+            payload = AISearchProgress.model_validate({"stage": stage, "request_id": request_id})
             queue.put_nowait(("progress", payload.model_dump_json()))
 
         async def produce():
             try:
-                result = await service.search(
-                    command, progress=progress, correlation_id=correlation_id
-                )
+                result = await service.search(command, progress=progress, request_id=request_id)
                 await queue.put(("result", to_search_response(result).model_dump_json()))
             except Exception as exc:
-                await queue.put(("error", search_stream_error(exc).model_dump_json()))
+                payload = search_stream_error(exc).model_copy(update={"request_id": request_id})
+                await queue.put(("error", payload.model_dump_json()))
 
         task = asyncio.create_task(produce())
         try:

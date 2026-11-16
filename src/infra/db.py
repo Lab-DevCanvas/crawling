@@ -73,6 +73,21 @@ def get_client() -> MongoClient:
     )
 
 
+@lru_cache
+def get_trace_client() -> MongoClient:
+    settings = get_settings()
+    return MongoClient(
+        settings.search_trace_mongodb_uri or settings.mongodb_uri,
+        serverSelectionTimeoutMS=300,
+        connectTimeoutMS=300,
+        socketTimeoutMS=300,
+    )
+
+
+def get_trace_db() -> Database:
+    return get_trace_client()[get_settings().mongodb_db_name]
+
+
 def get_db() -> Database:
     """FastAPI Depends()에서 사용하는 DB 핸들 provider."""
     settings = get_settings()

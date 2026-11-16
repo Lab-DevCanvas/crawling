@@ -109,3 +109,132 @@ def test_provider_selects_ids_instead_of_rewriting_quotes():
     )
     result = asyncio.run(g.select_fragments("규칙", {"candidates": []}))
     assert result.selected[0].fragment_id == "c0e0p0"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ["소득분위 무관", "전공 무관", "비대면만", "참가비 없음", "개인 지원 가능", "비대면 또는 주말"],
+)
+@pytest.mark.parametrize("status,expected", [("supported", 1), ("unknown", 0), ("contradicted", 0)])
+def test_free_text_conditions_require_evidence(condition, status, expected):
+    from src.core.types.ai_search import ConditionEvidence
+
+    class ConditionSelector:
+        async def select_fragments(self, instructions, data):
+            assert data["intent"]["required_conditions"] == [condition]
+            return FragmentSelection(
+                [RelevantFragment("c0e0p0", "관련", [ConditionEvidence(0, status, ["c0e0p0"])])]
+            )
+
+    result = asyncio.run(
+        GroundedRelevanceJudge(ConditionSelector()).select_relevant(
+            SearchCommand(condition),
+            SearchIntent("활동", required_conditions=[condition]),
+            [candidate()],
+        )
+    )
+    assert len(result.selected) == expected
+
+
+def test_missing_condition_is_not_satisfied_and_preference_is_not_required():
+    judge = GroundedRelevanceJudge(Selector(["c0e0p0"]))
+    command = SearchCommand("가능하면 비대면")
+    preferred = asyncio.run(
+        judge.select_relevant(command, SearchIntent("활동", preferences=["비대면"]), [candidate()])
+    )
+    required = asyncio.run(
+        judge.select_relevant(
+            command, SearchIntent("활동", required_conditions=["비대면"]), [candidate()]
+        )
+    )
+    assert len(preferred.selected) == 1
+    assert required.selected == []
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        [(0, "supported", [])],
+        [(0, "supported", ["invented"])],
+        [(0, "supported", ["c1e0p0"])],
+        [(1, "supported", ["c0e0p0"])],
+        [(0, "supported", ["c0e0p0"]), (0, "supported", ["c0e0p0"])],
+    ],
+)
+def test_condition_evidence_rejects_missing_foreign_or_duplicate_references(checks):
+    from src.core.types.ai_search import ConditionEvidence
+
+    class InvalidSelector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [RelevantFragment("c0e0p0", "관련", [ConditionEvidence(*c) for c in checks])]
+            )
+
+    with pytest.raises(AIProviderError):
+        asyncio.run(
+            GroundedRelevanceJudge(InvalidSelector()).select_relevant(
+                SearchCommand("무료"),
+                SearchIntent("활동", required_conditions=["무료"]),
+                [candidate(), candidate("b")],
+            )
+        )
+
+
+def test_all_conditions_need_support_and_multiple_evidence_is_preserved():
+    from src.core.types.ai_search import ConditionEvidence, Evidence
+
+    c = candidate()
+    c.evidence.append(Evidence("a:terms", "a", None, "참가비 무료, 개인 참가 가능", "v1", ""))
+
+    class MultiSelector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        "c0e0p0",
+                        "관련",
+                        [
+                            ConditionEvidence(0, "supported", ["c0e1p0"]),
+                            ConditionEvidence(1, "supported", ["c0e1p0"]),
+                        ],
+                    )
+                ]
+            )
+
+    result = asyncio.run(
+        GroundedRelevanceJudge(MultiSelector()).select_relevant(
+            SearchCommand("무료 개인 참가"),
+            SearchIntent("활동", required_conditions=["무료", "개인 참가 가능"]),
+            [c],
+        )
+    )
+    assert result.selected[0].citation_ids == ["a:e", "a:terms"]
+
+
+@pytest.mark.parametrize("second", ["unknown", "contradicted"])
+def test_one_supported_condition_does_not_override_another_condition(second):
+    from src.core.types.ai_search import ConditionEvidence
+
+    class PartialSelector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        "c0e0p0",
+                        "관련",
+                        [
+                            ConditionEvidence(0, "supported", ["c0e0p0"]),
+                            ConditionEvidence(1, second, ["c0e0p0"]),
+                        ],
+                    )
+                ]
+            )
+
+    result = asyncio.run(
+        GroundedRelevanceJudge(PartialSelector()).select_relevant(
+            SearchCommand("무료 개인 참가"),
+            SearchIntent("활동", required_conditions=["무료", "개인 참가 가능"]),
+            [candidate()],
+        )
+    )
+    assert not result.selected

@@ -1,7 +1,6 @@
 """추천·비교·지원 계획 요청을 AI 검색 서비스로 전달한다."""
 
-from fastapi import APIRouter, Depends, Header
-from starlette.requests import Request
+from fastapi import APIRouter, Depends, Header, Request
 from starlette.responses import StreamingResponse
 
 from src.api.deps import get_ai_search_service, get_interest_similarity_service
@@ -29,13 +28,11 @@ async def search_ai(
     accept: str = Header(default="application/json"),
 ) -> AISearchResponse | StreamingResponse:
     """공개 공고를 검색하여 근거 있는 추천·비교·지원 계획을 반환한다."""
-    # 오류 응답에 실려 나가는 식별자를 검색 쪽에도 넘긴다 — 그래야 사용자가 신고한 식별자로
-    # 그 요청의 단계 기록을 찾을 수 있다. 스트리밍 경로도 같은 값을 받아야 한다(한쪽만 넘기면
-    # 스트리밍 요청의 기록만 이어지지 않고, 그 차이는 눈에 띄지 않는다).
-    correlation_id = get_correlation_id(http_request)
     if "text/event-stream" in accept:
-        return search_stream(service, to_search_command(request), correlation_id)
-    result = await service.search(to_search_command(request), correlation_id=correlation_id)
+        return search_stream(service, to_search_command(request), get_correlation_id(http_request))
+    result = await service.search(
+        to_search_command(request), request_id=get_correlation_id(http_request)
+    )
     return to_search_response(result)
 
 

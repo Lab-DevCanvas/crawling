@@ -60,9 +60,10 @@ class Settings(BaseSettings):
     # 지금 쓸 검색 변형의 이름. 비우면 `pipelines/variants.toml`의 기본값을 쓴다.
     # 개발 환경만 다른 조합으로 띄우는 수단이다 — 선언 파일을 고치지 않고 환경에서 고른다.
     search_variant: str = ""
-    # 검색 한 건의 기록을 내보낼지. **끄는 쪽이 설정이고 기본은 켜짐**이다 — 되짚을 수 없는
-    # 검색이 기본값이면 장애가 났을 때 가장 필요한 것이 없다. 끄면 후보 식별자 목록조차 만들지
-    # 않는다. 무엇을 남기는지는 src/infra/search_trace_log.py가 소유한다.
+    # 검색 한 건의 실행 기록을 담을지. **끄는 쪽이 설정이고 기본은 켜짐**이다 — 되짚을 수 없는
+    # 검색이 기본값이면 장애가 났을 때 가장 필요한 것이 없다. 끄면 담는 자리를 만들지 않고
+    # (`get_search_trace_repository()`가 None을 돌려준다) 검색은 그대로 돈다. 무엇을 어떻게
+    # 남기는지는 src/core/services/search_trace.py와 그 저장소 구현이 소유한다.
     ai_trace_enabled: bool = True
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
@@ -111,6 +112,8 @@ class Settings(BaseSettings):
     # 오케스트레이터의 상태 조회 주소. 외부 검증만 쓴다. 비면 그 점검을 건너뛴다.
     airflow_health_url: str = ""
     mongodb_db_name: str = "taco_infocroll"
+    # 원장 계정이 읽기 전용이면 별도 쓰기 저장소를 지정한다. 비면 기존 MongoDB를 사용한다.
+    search_trace_mongodb_uri: str = ""
     # API 요청 경로의 서버 선택 제한. 응답이 오래 멈춘 것처럼 보이지 않게 드라이버 기본값보다 짧다.
     mongodb_server_selection_timeout_ms: int = 5000
     # 배치 경로의 서버 선택 제한. 기다릴 사용자가 없고, 짧으면 일시적인 지연에도 회차를 잃는다.

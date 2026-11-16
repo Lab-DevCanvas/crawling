@@ -27,6 +27,8 @@ class AISearchRequest(BaseModel):
     profile: SearchProfile | None = None
     filters: SearchFilters = Field(default_factory=SearchFilters)
     limit: int = Field(default=10, ge=1, le=10)
+    conversation_id: str | None = Field(default=None, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    message_id: str | None = Field(default=None, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
     @field_validator("message")
     @classmethod
@@ -80,9 +82,11 @@ class AISearchResponse(BaseModel):
 
 class AISearchProgress(BaseModel):
     stage: Literal["interpreting", "searching", "filtering", "generating", "verifying"]
+    request_id: str | None = None
 
 
 class AISearchStreamError(BaseModel):
     code: str
     detail: str
     status: int
+    request_id: str | None = None

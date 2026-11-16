@@ -4,6 +4,19 @@
       "AISearchRequest": {
         "additionalProperties": false,
         "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
           "filters": {
             "$ref": "#/components/schemas/SearchFilters"
           },
@@ -27,6 +40,19 @@
             "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
           },
           "previous_result_ids": {
             "items": {
@@ -4674,6 +4700,20 @@
             "default": false,
             "title": "Ispinned",
             "type": "boolean"
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requestid"
           },
           "resultIds": {
             "items": {

@@ -33,7 +33,6 @@ from src.infra.repositories.crawl_job_repository import CrawlJobRepository
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.search_query_log_repository import SearchQueryLogRepository
 from src.infra.repositories.source_config_repository import SourceConfigRepository
-from src.infra.search_trace_log import LoggingSearchTrace
 from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
     STAGE_NAMES,
@@ -413,6 +412,29 @@ def _optional_search_query_log(db: Database) -> SearchQueryLogRepository | None:
         return None
 
 
+@lru_cache
+def get_search_trace_repository():
+    """진단 기록을 담는 자리. 꺼져 있거나 연결이 안 되면 `None`이고, 검색은 그대로 돈다.
+
+    스위치(`AI_TRACE_ENABLED`)가 필요한 이유: 이 기록은 요청마다 단계 수만큼 문서를 쓴다.
+    보존 기간이 있어도 저장 비용과 쓰기 부하가 늘고, 그 기계가 좁아졌을 때 **검색을 살리려면
+    기록을 먼저 끄는** 선택지가 있어야 한다. 끄는 것만 한다 — 켜는 쪽이 기본이다.
+    """
+    from src.infra.db import get_trace_db
+    from src.infra.repositories.search_trace_repository import SearchTraceRepository
+    from src.shared.config import get_settings
+
+    if not get_settings().ai_trace_enabled:
+        return None
+    try:
+        return SearchTraceRepository(
+            get_trace_db(), get_settings().collection_record_retention_days
+        )
+    except Exception as exc:  # noqa: BLE001 - 기록 연결 설정 오류도 검색에서 격리한다
+        logging.getLogger(__name__).warning("검색 실행 기록 초기화 실패: %s", type(exc).__name__)
+        return None
+
+
 def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
     """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
     from src.shared.config import get_settings
@@ -441,17 +463,24 @@ def build_ai_search_service(
     "등록은 했는데 조립에 끼우지 않음"이 불가능하다 — 처음에는 이름을 보지 않고 켜고 끄기만
     봤고, 그래서 이름을 바꿔도 같은 구현이 돌면서 모든 관문이 통과했다.
     """
+    import hashlib
+
     from src.core.services.search_interpretation_decision import (
         DecisionInterpreter,
         DecisionWithGeneratedQuery,
     )
-    from src.core.services.search_relevance import GroundedRelevanceJudge
+    from src.core.services.search_policy import INTERPRETER
+    from src.core.services.search_relevance import (
+        CONDITION_INSTRUCTIONS,
+        INSTRUCTIONS,
+        GroundedRelevanceJudge,
+    )
     from src.core.services.search_relevance_decision import (
         BinaryDecisionJudge,
         FragmentDecisionJudge,
         TwoStageJudge,
     )
-    from src.infra.ai_google import GoogleAI
+    from src.infra.ai_google import GENERATOR, GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever
     from src.infra.raw_document_reader import MongoRawDocumentReader
@@ -542,17 +571,23 @@ def build_ai_search_service(
         # 조립을 여기 하나로 두는 이유는 위와 같다 — 평가가 따로 조립하면 평가가 잰 파이프라인과
         # 운영이 도는 파이프라인이 갈린다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
-        # 운영 요청 한 건의 기록. **일부러 남기지 않던 자리**였고(추적 플랫폼을 들이지 않기로
-        # 했으므로) 그래서 실패한 검색을 되짚을 수단이 없었다. 지금은 남기되 담는 자리는 Port
-        # 뒤에 둔다 — 로그에서 저장소로 옮길 때 검색 경로를 건드리지 않는다. 스위치는 끄는 것만
-        # 한다(기본은 켜짐): 끄면 식별자 목록조차 만들지 않는다.
-        trace=LoggingSearchTrace() if s.ai_trace_enabled else None,
-        # 이 요청이 어디서 왔는가. 평가가 **같은 조립 자리**를 쓰므로 구별하지 않으면 조합 ×
-        # 질문 수로 곱해진 기록이 사람의 검색과 섞이고, "실사용이 어땠나"를 묻는 집계가 전부
-        # 틀린다. 부르는 쪽이 적는다 — 조립이 추측하면 평가가 운영으로 기록된다.
-        trace_source=trace_source,
-        # 이 요청이 **어느 조합으로** 돌았는지. 기록에 실리지 않으면 기록을 비교에 쓸 수 없다.
-        variant=variant.name,
+        # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
+        trace_store=get_search_trace_repository(),
+        trace_metadata={
+            "variant": variant_name,
+            "query_model": s.ai_query_model,
+            "generation_model": s.ai_generation_model,
+            "index_generation": s.search_index_generation,
+            "policy_version": "natural-conditions-v1-trace-v1",
+            "policy_hash": hashlib.sha256(
+                (INTERPRETER + INSTRUCTIONS + CONDITION_INSTRUCTIONS + GENERATOR).encode()
+            ).hexdigest(),
+            # 이 요청이 **어디서 왔는가.** 평가가 같은 조립 자리를 쓰므로 구별하지 않으면
+            # 조합 × 질문 수로 곱해진 기록이 사람의 검색과 섞이고, "실사용이 어땠나"를
+            # 묻는 집계가 전부 틀린다. 부르는 쪽이 적는다 — 조립이 추측하면 평가가 운영으로
+            # 기록된다.
+            "source": trace_source,
+        },
     )
 
 

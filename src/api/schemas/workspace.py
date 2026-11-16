@@ -18,6 +18,7 @@ class SavedMessage(BaseModel):
     comparisonTargetIds: list[Identifier] = Field(default_factory=list, max_length=10)
     aiResult: dict[str, JsonValue] | None = None
     error: bool = False
+    requestId: Identifier | None = None
     errorCode: str | None = Field(default=None, max_length=100)
     retryable: bool | None = None
 

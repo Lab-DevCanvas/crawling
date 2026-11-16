@@ -54,6 +54,7 @@ services:
     env_file: [.env.rag-gcp, .env.rag-infisical]
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      SEARCH_TRACE_MONGODB_URI: ${SEARCH_TRACE_MONGODB_URI:-mongodb://mongo:27017}
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
       SEARCH_INDEX_GENERATION: ${SEARCH_INDEX_GENERATION:-real-local-v1}
       API_ENV: prod

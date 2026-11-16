@@ -1,69 +1,91 @@
-"""요청 식별자 둘이 **같은 줄에** 적히는지 본다.
+"""요청 식별자가 **하나로 이어지는지** 본다.
 
 ## 왜 이 시험이 필요한가
 
-이 서버는 요청마다 식별자를 둘 만든다. 검색 서비스가 만드는 것(`request_id`)은 성공 로그와
-단계 기록과 응답 본문에 들어가고, 미들웨어가 만드는 것(`correlation_id`)은 **오류 응답과 오류
-로그에만** 들어간다. 둘을 함께 적는 곳이 없으면, 사용자가 신고한 오류 식별자로 그 요청이 어느
-단계에서 무엇을 했는지 찾을 수 없다 — 기록은 있는데 이을 수 없는 상태다.
+이 서버는 요청마다 식별자를 만드는 자리가 둘이었다. 검색 서비스가 만드는 것은 성공 로그·단계
+기록·응답 본문에 들어가고, 미들웨어가 만드는 것은 **오류 응답과 오류 로그에만** 들어갔다. 둘을
+함께 적는 곳이 없으면, 사용자가 신고한 오류 식별자로 그 요청이 어느 단계에서 무엇을 했는지 찾을
+수 없다 — 기록은 있는데 이을 수 없는 상태다.
 
-둘을 잇는 것은 눈에 보이는 기능이 아니라서 조용히 끊어진다. 그래서 기계가 본다.
+지금은 **같은 값을 쓴다**: 라우터가 미들웨어의 식별자를 검색에 넘기고, 검색은 받은 것이 있으면
+그것을 쓴다. 둘을 잇는 일이 "두 값을 한 줄에 적기"에서 "값을 하나로 두기"로 바뀌었다.
+
+이 연결은 눈에 보이는 기능이 아니라서 조용히 끊어진다(라우터에서 인자 하나를 빼면 끝이다).
+그래서 기계가 본다.
 """
-
-import asyncio
-import logging
 
 from starlette.requests import Request
 
 from src.api.middleware.correlation import UNKNOWN_CORRELATION_ID, get_correlation_id
-from src.core.types.ai_search import SearchCommand
-from tests.unit.test_ai_search import Backend, service
 
 _CORRELATION = "11111111-2222-3333-4444-555555555555"
 
-
-def _search_log(caplog) -> str:
-    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("ai_search "))
-    return line
+ROUTER = "src/api/routers/ai.py"
 
 
-def test_the_success_log_carries_both_identifiers(caplog):
-    """성공 로그에 둘이 함께 있어야 오류 식별자로 성공 경로를 되짚을 수 있다."""
-    with caplog.at_level(logging.INFO, logger="taco_infocroll.api"):
-        result = asyncio.run(
-            service(Backend()).search(SearchCommand("추천"), correlation_id=_CORRELATION)
-        )
+def _router_source() -> str:
+    from pathlib import Path
 
-    line = _search_log(caplog)
-    assert f"request_id={result.request_id}" in line
-    assert f"correlation_id={_CORRELATION}" in line
+    return (Path(__file__).resolve().parents[2] / ROUTER).read_text(encoding="utf-8")
 
 
-def test_a_missing_correlation_id_is_written_as_unknown(caplog):
-    """부르는 쪽이 넘기지 않아도 자리를 비우지 않는다 — 빈 칸은 "없음"과 "잊음"을 섞는다."""
-    with caplog.at_level(logging.INFO, logger="taco_infocroll.api"):
-        asyncio.run(service(Backend()).search(SearchCommand("추천")))
+def test_the_search_route_hands_the_correlation_id_to_the_search():
+    """빠뜨리면 검색이 자기 식별자를 새로 만들고, 오류 식별자로는 그 요청을 찾을 수 없다."""
+    source = _router_source()
 
-    assert f"correlation_id={UNKNOWN_CORRELATION_ID}" in _search_log(caplog)
-
-
-def test_the_streaming_path_passes_the_same_identifier(caplog):
-    """스트리밍만 끊어지는 것이 가장 알아채기 어렵다 — 화면이 쓰는 경로가 그쪽이다."""
-    from src.api.streams.ai_search import search_stream
-
-    async def drain():
-        stream = search_stream(service(Backend()), SearchCommand("추천"), _CORRELATION)
-        return [chunk async for chunk in stream.body_iterator]
-
-    with caplog.at_level(logging.INFO, logger="taco_infocroll.api"):
-        events = asyncio.run(drain())
-
-    assert any("event: result" in chunk for chunk in events)
-    assert f"correlation_id={_CORRELATION}" in _search_log(caplog)
+    assert "request_id=get_correlation_id(http_request)" in source
 
 
-def test_reading_the_identifier_without_the_middleware_does_not_fail():
-    """미들웨어를 거치지 않는 호출(시험·내부 호출)에서도 읽기가 터지지 않아야 한다."""
-    request = Request({"type": "http", "method": "POST", "path": "/ai/search", "headers": []})
+def test_the_streaming_route_hands_over_the_same_identifier():
+    """스트림 경로는 응답 본문이 조각으로 나가므로 **로그만이 유일한 단서**다."""
+    source = _router_source()
+    stream_call = next(line for line in source.splitlines() if "search_stream(" in line)
+
+    assert "get_correlation_id(http_request)" in stream_call
+
+
+def test_a_request_without_the_middleware_reads_as_unknown():
+    """미들웨어를 거치지 않은 경로에서도 **값이 있어야** 한다 — 없으면 그 자리에서 터진다."""
+    request = Request({"type": "http", "headers": [], "method": "POST", "path": "/ai/search"})
 
     assert get_correlation_id(request) == UNKNOWN_CORRELATION_ID
+
+
+def test_the_middleware_puts_a_real_identifier_on_the_request():
+    """그 값이 곧 검색의 식별자이므로, 미들웨어가 채우지 않으면 **모든 요청이 같은 이름**이 된다.
+
+    그러면 기록이 한 식별자 아래 섞여 "그 요청"을 꺼낼 수 없다.
+    """
+    from src.api.middleware.correlation import CorrelationIdMiddleware
+
+    seen: list[str] = []
+
+    class _App:
+        async def __call__(self, scope, receive, send):
+            seen.append(getattr(Request(scope).state, "correlation_id", ""))
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+    import asyncio
+
+    middleware = CorrelationIdMiddleware(_App())
+
+    async def drive() -> None:
+        scope = {
+            "type": "http",
+            "headers": [],
+            "method": "GET",
+            "path": "/health",
+            "state": {},
+        }
+        await middleware(scope, _receive, _send)
+
+    async def _receive():
+        return {"type": "http.request", "body": b""}
+
+    async def _send(message):
+        return None
+
+    asyncio.run(drive())
+
+    assert seen and seen[0] and seen[0] != UNKNOWN_CORRELATION_ID

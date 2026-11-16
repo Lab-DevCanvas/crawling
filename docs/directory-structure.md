@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.47 · 최종 갱신: 2026-11-15
+> 버전: 1.47 · 최종 갱신: 2026-11-16
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -107,7 +107,6 @@
 │   ├── core/                       # 도메인 계층 — 인프라(MongoDB 등) import 없이 순수 도메인 타입/로직/추상 인터페이스만(scripts/check_layer_imports.py가 강제)
 │   │   ├── types/
 │   │   │   ├── ai_search.py        #   공급자 독립 검색·근거·계획 타입
-│   │   │   ├── search_trace.py     #   검색 한 건의 기록 — 단계·식별자·조합(바꿀 수 없는 값)
 │   │   │   ├── evaluation.py       #   평가 지표 선언의 값 타입(MetricSpec·Direction) — docs/evaluation-design.md
 │   │   │   ├── golden.py           #   정답집을 만드는 쪽의 값 타입 — 질문·후보와 그 상태 값
 │   │   │   ├── account/            #   계정·세션·프로필 — enums.py(어휘) + models.py(필드 구조)
@@ -126,6 +125,7 @@
 │   │   │   ├── chunking.py         #   근거를 어떻게 자를지 — 전략들과 등록표
 │   │   │   ├── search_relevance_decision.py  # 분류 모델로 관련성을 판정하는 전략 셋
 │   │   │   ├── search_interpretation_decision.py  # 분류 모델로 질문을 해석하는 전략 둘
+│   │   │   ├── search_trace.py       # 요청 범위 실행 기록·저장 실패 격리
 │   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
 │   │   │   ├── search_indexing.py    #   표본 청킹·임베딩 재사용·색인 교체
@@ -163,8 +163,8 @@
 │   │       ├── crawl_job_repository.py          # CrawlJobRepositoryPort
 │   │       ├── collection_failure_repository.py # CollectionFailureRepositoryPort
 │   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
+│   │       ├── search_trace.py              # 내부 실행 이벤트 저장 Port
 │   │       ├── search_stages.py             # SearchStageRecorderPort — 검색 단계별로 들어온·나간 후보를 적는다(평가 회차만 끼운다)
-│   │       ├── search_trace.py              # SearchTracePort — 운영 검색 한 건의 기록을 내보낸다(어떤 실패도 검색을 깨뜨리지 않는다)
 │   │       ├── chunking.py                  # ChunkerPort — 근거를 어떻게 자를지(색인 배치만 쓴다)
 │   │       ├── decision.py                  # DecisionPort — 선택지와 확률만 답하는 모델(질문을 묶어 묻는다)
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
@@ -204,6 +204,7 @@
 │   │   │   ├── raw_repository.py          # RawRepository — raw_<source> 컬렉션 접근
 │   │   │   ├── crawl_job_repository.py    # CrawlJobRepository — crawl_jobs 컬렉션(수동 트리거 작업 이력) 접근
 │   │   │   ├── collection_failure_repository.py # collection_failures — 저장되지 못한 항목의 기록(TTL 30일)
+│   │   │   ├── search_trace_repository.py     # 요청별 실행 이벤트·TTL·읽기 조회
 │   │   │   ├── search_query_log_repository.py # search_queries — 실사용 검색 질문(본문·결과만, TTL 30일)
 │   │   │   ├── source_quota_repository.py # source_quota_markers — 호출 한도를 다 쓴 날의 표시
 │   │   │   ├── source_config_repository.py # SourceConfigRepository — source_configs 컬렉션 접근
@@ -214,7 +215,6 @@
 │   │   ├── ai_endpoints.py          # AI 공급자 공통 전송 — 주소 조립·요청 송신·실패 변환
 │   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
-│   │   ├── search_trace_log.py      # LoggingSearchTrace — 검색 기록을 한 줄 JSON 로그로(질문 본문·원문은 남기지 않는다)
 │   │   ├── ai_decision.py           # 결정 모델 어댑터 — 선택지 밖의 답을 거절한다
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
@@ -429,3 +429,6 @@ RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호�
 계정의 표시 이름 생성은 `src/core/services/account/nickname.py`, 탈퇴 순서와 실패 전파는
 `src/core/services/account/withdrawal.py`가 담당한다. 닉네임 칼럼 마이그레이션은
 `migrations/versions/0003_account_nickname.py`이며 계정의 기존 Port와 관계형 구현을 확장한다.
+
+검색 실행 기록을 읽는 진입점은 `scripts/inspect_search_trace.py`다. 계약과 절차는
+[AI 검색](ai-search.md)의 오류 원인 추적 절을 따른다.
