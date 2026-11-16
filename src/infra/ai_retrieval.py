@@ -89,12 +89,15 @@ class ActivityRetriever:
         def read():
             rankings = []
             keywords: list[str | None] = list(intent.keywords) or [None]
+            if intent.filters.category == "scholarship":
+                # 원장의 기존 정책·활동 분류에 들어 있는 장학 공고도 검증할 기회를 준다.
+                keywords = list(dict.fromkeys(["장학", *intent.keywords]))
             for keyword in keywords:
                 docs, _ = self.repository.find_many(
                     keyword=keyword,
                     keyword_match=self.keyword_match,
                     category=None
-                    if intent.filters.category == "internship"
+                    if intent.filters.category in {"internship", "scholarship"}
                     else intent.filters.category,
                     limit=limit,
                 )

@@ -258,6 +258,11 @@ def matches(document: dict, intent: SearchIntent, today: date) -> bool:
             return False
         if not re.search(r"인턴|\bintern(?:ship)?\b", document.get("title") or "", re.I):
             return False
+    elif f.category == "scholarship" and document.get("category") != "scholarship":
+        if document.get("category") not in {"activity", "youth-policy", "government-policy"}:
+            return False
+        if not re.search(r"장학|\bscholarship\b", document.get("title") or "", re.I):
+            return False
     elif f.category and document.get("category") != f.category:
         return False
     if (

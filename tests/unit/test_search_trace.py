@@ -188,7 +188,7 @@ def test_trace_connection_has_independent_uri_and_short_limits(monkeypatch):
     try:
         assert db.get_trace_db() == "trace-db"
         assert factory.call_args.args == ("mongodb://trace:27017",)
-        assert factory.call_args.kwargs["socketTimeoutMS"] == 300
+        assert factory.call_args.kwargs["socketTimeoutMS"] == 1500
     finally:
         db.get_trace_client.cache_clear()
 
@@ -206,6 +206,24 @@ def test_trace_repository_initialization_cannot_break_search(monkeypatch):
         assert get_search_trace_repository() is None
     finally:
         get_search_trace_repository.cache_clear()
+
+
+def test_storage_cold_start_can_exceed_half_a_second():
+    class WarmingStore(Store):
+        async def append(self, request_id, event, **links):
+            if not self.rows:
+                await asyncio.sleep(0.6)
+            await super().append(request_id, event, **links)
+
+    async def run():
+        store = WarmingStore()
+        trace = SearchTrace("cold", store)
+        await trace.record("request", "started")
+        await trace.record("result", "ok")
+        assert trace.storage_status == "stored"
+        assert len(store.rows) == 2
+
+    asyncio.run(run())
 
 
 # ---------------------------------------------------------------------------

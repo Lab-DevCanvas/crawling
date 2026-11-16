@@ -56,7 +56,7 @@ class SearchTrace:
         if self.store is None or self.storage_status == "failed":
             return
         try:
-            async with asyncio.timeout(0.5):
+            async with asyncio.timeout(2.0):
                 await self.store.append(
                     self.request_id,
                     event,
