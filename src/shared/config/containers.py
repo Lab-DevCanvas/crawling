@@ -47,6 +47,11 @@ class DeployedContainer:
 
 #: 지금 배포되는 컨테이너 전부. 더하거나 지우면 배포 스크립트·배포 검증·상시 검증이 함께
 #: 바뀌어야 하고, 그것을 `tests/unit/test_deployed_containers.py`가 본다.
+#:
+#: 여기서 **빠진 것**: 상시 색인 워커(`taco-rag-pilot-sync-worker-1`). 색인을 깨우는 자리가
+#: 수집 회차에 매달린 DAG로 옮겨져 배포가 그 컨테이너를 내린다 — 목록에 남겨 두면 배포 검증이
+#: 매번 "없는 컨테이너"로 실패한다. 되돌리려면 `dags/index_changes.py`의 멈춤 값과 배포
+#: 스크립트를 함께 되돌리고 이 항목을 다시 넣는다(그 배타는 검사기가 본다).
 CONTAINERS: Final[tuple[DeployedContainer, ...]] = (
     DeployedContainer(
         name="taco-api",
@@ -72,10 +77,6 @@ CONTAINERS: Final[tuple[DeployedContainer, ...]] = (
         machine="taco-rag-pilot-vm",
         app="src.api.main:app",
         port=8001,
-    ),
-    DeployedContainer(
-        name="taco-rag-pilot-sync-worker-1",
-        machine="taco-rag-pilot-vm",
     ),
     DeployedContainer(
         name="taco-airflow",

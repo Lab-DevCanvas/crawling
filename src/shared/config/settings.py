@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     # 지금 쓸 검색 변형의 이름. 비우면 `pipelines/variants.toml`의 기본값을 쓴다.
     # 개발 환경만 다른 조합으로 띄우는 수단이다 — 선언 파일을 고치지 않고 환경에서 고른다.
     search_variant: str = ""
+    # 검색 한 건의 실행 기록을 담을지. **끄는 쪽이 설정이고 기본은 켜짐**이다 — 되짚을 수 없는
+    # 검색이 기본값이면 장애가 났을 때 가장 필요한 것이 없다. 끄면 담는 자리를 만들지 않고
+    # (`get_search_trace_repository()`가 None을 돌려준다) 검색은 그대로 돈다. 무엇을 어떻게
+    # 남기는지는 src/core/services/search_trace.py와 그 저장소 구현이 소유한다.
+    ai_trace_enabled: bool = True
     ai_vector_enabled: bool = False
     ai_postgres_dsn: str = ""
     search_index_generation: str = "local-v1"
@@ -69,6 +74,17 @@ class Settings(BaseSettings):
     #: 기본값을 비워 두는 이유: 주소를 넣지 않은 환경(로컬·CI)에서 알림을 시도하면 매번 실패가
     #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
     failure_webhook_url: str = ""
+    # 분류·결정 전용 모델(글을 쓰지 않고 선택지와 확률만 답한다). **끄는 쪽이 설정이다** —
+    # 꺼져 있는데 조합이 그 모델을 쓰겠다고 적혀 있으면 조립이 거절한다(조용히 다른 조합으로
+    # 떨어지지 않는다). 키가 비어 있는 것도 같다.
+    #
+    # 주소는 **공급자 문서에서 확인한 값**이다(System One API, `POST /v1/systemone`). 기본값을
+    # 여기 두는 이유는 이 저장소의 규칙 그대로다 — 주소를 코드에 흩지 않고 설정 한 곳이 갖는다.
+    # 빈 값으로 덮으면 조립이 거절한다(그건 "사내 프록시를 적다 지웠다"는 뜻이므로).
+    decision_enabled: bool = False
+    decision_api_key: str = ""
+    decision_model: str = "jev-latest"
+    decision_base_url: str = "https://api.typesafe.ai/v1"
     ai_rerank_enabled: bool = False
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"

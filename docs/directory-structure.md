@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.43 · 최종 갱신: 2026-11-16
+> 버전: 1.47 · 최종 갱신: 2026-11-16
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -122,6 +122,9 @@
 │   │   │   ├── search_enrichment.py #   명시적 원문 필드의 검색 뷰 보완
 │   │   │   ├── search_duplicates.py #   추천 후보 교차 출처 중복 그룹
 │   │   │   ├── search_relevance.py   #   관련성 정책·원문 구절 선택 검증
+│   │   │   ├── chunking.py         #   근거를 어떻게 자를지 — 전략들과 등록표
+│   │   │   ├── search_relevance_decision.py  # 분류 모델로 관련성을 판정하는 전략 셋
+│   │   │   ├── search_interpretation_decision.py  # 분류 모델로 질문을 해석하는 전략 둘
 │   │   │   ├── search_trace.py       # 요청 범위 실행 기록·저장 실패 격리
 │   │   │   ├── search_policy.py      #   검색 조건·자격·RRF·인용 검증
 │   │   │   ├── search_sync.py        #   변경 큐의 증분 색인·실패 격리
@@ -162,6 +165,8 @@
 │   │       ├── search_query_log.py          # SearchQueryLogPort — 실사용 질문을 남긴다
 │   │       ├── search_trace.py              # 내부 실행 이벤트 저장 Port
 │   │       ├── search_stages.py             # SearchStageRecorderPort — 검색 단계별로 들어온·나간 후보를 적는다(평가 회차만 끼운다)
+│   │       ├── chunking.py                  # ChunkerPort — 근거를 어떻게 자를지(색인 배치만 쓴다)
+│   │       ├── decision.py                  # DecisionPort — 선택지와 확률만 답하는 모델(질문을 묶어 묻는다)
 │   │       ├── source_config_repository.py      # SourceConfigRepositoryPort
 │   │       ├── dashboard_repository.py          # DashboardRepositoryPort
 │   │       ├── metrics_repository.py            # MetricsRepositoryPort
@@ -210,6 +215,7 @@
 │   │   ├── ai_endpoints.py          # AI 공급자 공통 전송 — 주소 조립·요청 송신·실패 변환
 │   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
+│   │   ├── ai_decision.py           # 결정 모델 어댑터 — 선택지 밖의 답을 거절한다
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)
@@ -217,6 +223,7 @@
 │   │   └── raw_document_reader.py   # MongoRawDocumentReader — RawDocumentReaderPort의 MongoDB 구현
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
 │       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
+│       ├── identifiers.py          #   요청 식별자의 공용 값(서비스가 미들웨어를 역참조하지 않게)
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
@@ -231,6 +238,7 @@
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
 ├── docker-compose.rag.yml          # 격리된 로컬 RAG DB
 ├── docker-compose.rag-gcp.yml  # 별도 GCP RAG 파일럿(MongoDB·pgvector·API·색인 배치)
+├── deploy/rag-gcp/                # 검색 기계가 비밀값 저장소에서 받을 키의 선언(값은 없다)
 ├── deploy/rag-https/              # 검색 서버 앞단 — nginx IP HTTPS·인증·인증서 갱신
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
 ├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다
@@ -301,7 +309,8 @@
 │   ├── evaluate_pipelines.py       # 파이프라인 평가(수동) — 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다
 │   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
 ├── pipelines/                      # 검색 선언과 사전 생성 관심사 벡터
-│   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델). **API가 요청마다 읽는다**
+│   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델·자르는 방식)
+│   │                               #   API가 **기동 시 한 번** 읽는다(프로세스당 1회)
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
@@ -350,7 +359,7 @@
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `scripts/orchestration/` | DAG가 부르는 실행 모듈 — 컨테이너 명령 만들기·원격 색인·실패 알림·변형 비교. **표준 라이브러리만 쓴다**: 오케스트레이터는 이 저장소와 환경을 공유할 수 없어(`requirements-airflow.txt`) 여기에 `src.*`나 저장 기술이 들어오면 DAG가 뜨지 않는다(`tests/unit/test_dag_thinness.py`가 막는다) | 저장소 코드·저장 기술 import, DAG 정의 자체(그건 `dags/`) |
 | `dags/` | **배선만** — 어떤 작업이 어떤 순서로 돌고 주기·재시도·동시 실행 수가 얼마인가. 값은 `_config.py`가, 자산 이름은 `_assets.py`가 소유한다. 쓰는 방법은 [`airflow-operations.md`](./airflow-operations.md), 근거는 [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | 실제 하는 일(그건 컨테이너 안에서 — `scripts/orchestration/`이 명령을 만든다), 판단 로직, 저장소 코드 import |
-| `pipelines/` | 검색 조합·평가 질문 선언과 모델 정보를 동봉한 사전 관심사 벡터. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 API가 요청마다 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
+| `pipelines/` | 검색 조합·평가 질문 선언과 모델 정보를 동봉한 사전 관심사 벡터. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 이미지에 들어가 API가 기동 시 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) — 그 파일만 바뀐 변경도 배포되어야 새 조합이 돈다 | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
 | `evaluation/` | 평가의 기준선과 회차 결과 — 기계가 쓴 키 정렬 JSON이라 차이가 "어느 숫자가 움직였나"로 읽힌다(근거는 [`evaluation-design.md`](./evaluation-design.md) 7절). API가 읽지 않으므로 런타임 선언이 아니다 | 손으로 쓴 값, 항목별 원본 출력 |
 | `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). **지금 수집을 깨우는 자리이고**, 전환이 끝나면 `dags/`가 그 일을 받는다 — 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |

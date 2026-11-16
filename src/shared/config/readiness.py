@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Final
 from urllib.parse import urlparse
 
 from src.shared.config.settings import Settings
@@ -349,6 +350,33 @@ def shape_reason(field_name: str) -> str:
             if name == field_name:
                 return SHAPE_REASONS[shape]
     return ""
+
+
+#: 앱의 설정 필드가 **아닌데도** 이 저장소가 아는 키 — 배포 경로가 읽는 값이다. 사유를 함께
+#: 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
+#:
+#: 왜 `Settings` 필드로 만들지 않는가: 그러면 아무도 읽지 않는 필드가 생기고, "이 설정이 앱의
+#: 동작을 바꾼다"는 거짓이 된다. 그렇다고 모르는 키로 두면 비밀값 정합 검사가 매번 이것을
+#: 고아로 신고한다 — 그 신고가 쌓이면 사람이 검사 결과를 읽지 않게 된다.
+DEPLOY_ONLY_ENV_KEYS: Final[dict[str, str]] = {
+    "RAG_POSTGRES_PASSWORD": (
+        "PostgreSQL 컨테이너의 비밀번호이자 접속 문자열의 일부. 앱은 완성된 DSN을 받으므로 "
+        "이 값 자체는 앱 설정이 아니다(Compose 파일이 직접 읽는다)"
+    ),
+    "RAG_ENV_FROM_INFISICAL": (
+        "그 기계의 설정을 비밀값 저장소에서 받을지 고르는 **배포 스위치**. 배포 스크립트가 "
+        "읽고, 앱은 결과(렌더된 env 파일)만 본다"
+    ),
+    "EXPECTED_SEARCH_VARIANT": (
+        "배포 후 '무엇이 도는가'를 대조할 기대 조합 이름. 배포 스크립트가 읽는다 — 비우면 "
+        "선언의 기본값을 쓴다"
+    ),
+}
+
+
+def deploy_only_env_keys() -> set[str]:
+    """배포 경로가 읽는, 앱 설정이 아닌 키 이름."""
+    return set(DEPLOY_ONLY_ENV_KEYS)
 
 
 def declared_env_keys() -> set[str]:

@@ -4,6 +4,12 @@
 x-logging: &bounded-logging
   driver: journald
 
+# `.env.rag-infisical`이 **맨 뒤**에 오는 이유: 비밀값 저장소에서 받은 값이 손으로 만든 두
+# 파일의 같은 키를 가려야 한다(뒤에 적은 파일이 우선한다). 그리고 `--env-file`로는 부족하다 —
+# 그 옵션은 이 파일의 `${}` 치환만 채우고 **컨테이너 환경은 `env_file`에서 온다.** 전에는 그
+# 차이 때문에 치환에 쓰이는 네 키만 전달되고 공급자 키는 앱에 도달하지 않았다.
+#
+# 배포가 그 파일을 **항상 만든다**(쓰지 않을 때는 빈 파일). 없으면 compose가 거절하기 때문이다.
 services:
   mongo:
     logging: *bounded-logging
@@ -45,7 +51,7 @@ services:
     mem_limit: 512m
     ports:
       - "127.0.0.1:8001:8000"
-    env_file: [.env.rag-gcp]
+    env_file: [.env.rag-gcp, .env.rag-infisical]
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
       SEARCH_TRACE_MONGODB_URI: ${SEARCH_TRACE_MONGODB_URI:-mongodb://mongo:27017}
@@ -70,7 +76,7 @@ services:
     image: taco-rag-pilot:local
     profiles: [batch]
     mem_limit: 1g
-    env_file: [.env.rag-gcp]
+    env_file: [.env.rag-gcp, .env.rag-infisical]
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
@@ -89,7 +95,7 @@ services:
     profiles: [sync]
     restart: unless-stopped
     mem_limit: 1g
-    env_file: [.env.rag-gcp, .env.rag-source-runtime]
+    env_file: [.env.rag-gcp, .env.rag-source-runtime, .env.rag-infisical]
     environment:
       AI_INDEX_EVENTS_ENABLED: "false"
     command: [python, scripts/run_search_sync.py, --poll-seconds, "10", --max-new-per-day, "500"]

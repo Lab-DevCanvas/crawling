@@ -11,50 +11,161 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/gcp_vm_ready.sh
 source "$SCRIPT_DIR/gcp_vm_ready.sh"
 ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
-trap 'rm -f "$ARCHIVE"' EXIT
+# 실패를 사람에게 알린다. `trap`으로 거는 이유: 되돌림 분기 하나에만 붙이면 그 앞에서 죽는
+# 경우(인자 오류, scp 실패, 렌더러 거절)는 조용히 끝난다 — 배포가 실패했다는 사실을 아무도
+# 모르고, 서버에는 옛 버전이 남아 "왜 새 기능이 없나"로 뒤늦게 드러난다.
+#
+# 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
+# "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+notify_deploy_failure() {
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    python "$SCRIPT_DIR/notify_failure.py" --title 'RAG 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
+  fi
+  exit "$code"
+}
+trap notify_deploy_failure EXIT
+
+RAG_ENV_RENDERED="$(mktemp /tmp/rag-env.XXXXXX)"
+chmod 600 "$RAG_ENV_RENDERED"
+trap 'rm -f "$ARCHIVE" "$RAG_ENV_RENDERED"' EXIT
 git archive --format=tar.gz --output="$ARCHIVE" "$REVISION"
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$ARCHIVE" "$VM_NAME:/tmp/rag-release-$REVISION.tgz"
+
+# 이 기계의 비밀값을 **저장소에서 받아** 올린다.
+#
+# 스위치를 둔 이유: 이 기계의 설정 파일은 오래 손으로 만들어졌고, 저장소에 아직 그 키들이
+# 없을 수 있다. 꺼져 있으면 기존 파일로 그대로 배포하고 **어느 길로 갔는지 출력한다** —
+# 조용히 한쪽으로 떨어지면 "설정이 어디서 오는가"를 아무도 모르는 상태가 된다.
+#
+# 기존 파일을 덮지 않는다. 더 뒤에 지정되는 env 파일이 우선하므로 올린 파일이 같은 키를
+# 가리고 나머지는 그대로 남는다 — 되돌리기가 그 파일 하나를 지우는 일이 된다.
+if [ "${RAG_ENV_FROM_INFISICAL:-false}" = true ]; then
+  bash "$SCRIPT_DIR/render_rag_env.sh" "$SCRIPT_DIR/../deploy/rag-gcp/env.keys" > "$RAG_ENV_RENDERED"
+  gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$RAG_ENV_RENDERED" "$VM_NAME:/tmp/rag-env-$REVISION"
+  echo "[rag-env] 비밀값 저장소에서 받은 설정을 올립니다(.env.rag-infisical)."
+else
+  echo "[rag-env] RAG_ENV_FROM_INFISICAL이 켜져 있지 않아 서버의 기존 설정 파일을 그대로 씁니다."
+fi
+# 기대 조합을 **저장소가 정한다.** 비워 두면 판정이 없어 "무엇이 도는가"를 아무도 확인하지
+# 않으므로, 값이 주어지지 않으면 선언의 기본값을 기대값으로 쓴다 — 기대가 코드에 있으므로
+# 누가 그 기계의 설정 파일을 손으로 바꿔 두면 다음 배포가 그것을 되돌린다.
+#
+# **이것은 임시다.** 목표는 재기동 없이 조합을 바꾸는 것(동적 무중단 교체)이고, 그때는 "지금
+# 무엇이 돌아야 하는가"가 저장소의 한 줄이 아니라 운영 중에 바뀌는 상태가 된다 — 그 단계에서
+# 이 기본값은 사라지고 기대값은 그 상태를 가진 쪽에서 온다. 그 전까지는, 조합을 바꿔 실험하는
+# 동안에는 EXPECTED_SEARCH_VARIANT를 그 조합 이름으로 함께 넘겨야 배포가 막히지 않는다.
+if [ -z "${EXPECTED_SEARCH_VARIANT:-}" ]; then
+  EXPECTED_SEARCH_VARIANT="$(sed -nE 's/^default[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' \
+    "$SCRIPT_DIR/../pipelines/variants.toml" | head -n 1)"
+  if [ -z "$EXPECTED_SEARCH_VARIANT" ]; then
+    echo "[variant] 선언에서 기본 조합 이름을 읽지 못했습니다(pipelines/variants.toml)." >&2
+    exit 1
+  fi
+  echo "[variant] 기대 조합을 선언의 기본값으로 둡니다: $EXPECTED_SEARCH_VARIANT"
+else
+  echo "[variant] 기대 조합을 설정에서 받았습니다: $EXPECTED_SEARCH_VARIANT"
+fi
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="$LOG_RETENTION_REMOTE_COMMAND"
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
-  --command="sudo bash -s -- '$RAG_DIR' '$REVISION'" <<'RAG_DEPLOY'
+  --command="sudo bash -s -- '$RAG_DIR' '$REVISION' '${EXPECTED_SEARCH_VARIANT:-}'" <<'RAG_DEPLOY'
 set -euo pipefail
 RAG_DIR="$1"
 REVISION="$2"
+# 로컬에서 넘긴 기대 조합 이름. 비어 있으면 기록만 하고 판정하지 않는다.
+EXPECTED_SEARCH_VARIANT="${3:-}"
 exec 9>/run/taco-rag-maintenance.lock
 flock -x 9
 mkdir -p "$RAG_DIR/releases/$REVISION"
 tar -xzf "/tmp/rag-release-$REVISION.tgz" -C "$RAG_DIR/releases/$REVISION"
 rm "/tmp/rag-release-$REVISION.tgz"
 cd "$RAG_DIR"
+# 올라온 설정이 있으면 자리에 놓는다. 없으면 **빈 파일로 둔다** — compose가 그 파일을
+# `env_file`에 적고 있어서, 없으면 아예 뜨지 않는다. 빈 파일은 아무 키도 가리지 않는다.
+if [ -f "/tmp/rag-env-$REVISION" ]; then
+  install -m 600 -o root -g root "/tmp/rag-env-$REVISION" "$RAG_DIR/.env.rag-infisical"
+  rm -f "/tmp/rag-env-$REVISION"
+elif [ ! -f "$RAG_DIR/.env.rag-infisical" ]; then
+  install -m 600 -o root -g root /dev/null "$RAG_DIR/.env.rag-infisical"
+fi
+# `--env-file`은 compose 파일의 `${}` 치환을 채운다. **컨테이너 환경은 compose의 `env_file`이**
+# 채우므로 그쪽에도 같은 파일이 적혀 있어야 한다(전에는 치환에 쓰이는 네 키만 전달됐다).
+ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical"
 compose() {
-  docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime \
-    -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"
+  # shellcheck disable=SC2086 - 여러 개의 --env-file을 전달해야 한다
+  docker compose $ENV_ARGS -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"
 }
 docker build --build-arg BUILD_REVISION="$REVISION" -t "taco-rag-pilot:$REVISION" "releases/$REVISION"
 docker tag taco-rag-pilot:local taco-rag-pilot:previous-release
 docker tag "taco-rag-pilot:$REVISION" taco-rag-pilot:local
 cp "releases/$REVISION/docker-compose.rag-gcp.yml" docker-compose.rag-gcp.yml
-compose up -d --no-deps api sync-worker
+# **상시 워커를 띄우지 않고 내린다.** 색인을 깨우는 자리가 수집 회차에 매달린 DAG
+# (`dags/index_changes.py`)로 옮겨졌다. 둘이 같은 큐를 보면 저장소 잠금이 뒤쪽을 거절해
+# DAG 회차가 매번 "종료 코드 1"로 끝나고, 그 사유는 원인을 가리키지 않는다.
+#
+# `stop`이 아니라 `rm -sf`인 이유: 멈춘 컨테이너가 남아 있으면 다음 사람이 `start` 한 번으로
+# 그 상태를 되살릴 수 있고, 그러면 아무 커밋 없이 배타가 깨진다.
+compose rm -sf sync-worker >/dev/null 2>&1 || true
+compose up -d --no-deps api
 healthy=false
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS http://localhost:8001/health >/dev/null; then healthy=true; break; fi
   sleep 3
 done
-if [ "$healthy" != true ]; then
+# **워커가 살아 있으면 되돌림 사유다.** 이 기계에 워커가 남아 있으면 색인 DAG와 같은 큐를
+# 보고, 저장소 잠금이 뒤쪽을 거절해 DAG 회차가 매번 실패한다 — 고칠 곳은 코드가 아니라 기계
+# 상태인데 화면은 코드가 틀렸다고 말한다. 위에서 내렸으므로 여기서 남아 있는 것은 "내리기가
+# 실패했다"는 뜻이다.
+worker_state=$(docker inspect -f '{{.State.Status}}' taco-rag-pilot-sync-worker-1 2>/dev/null || true)
+if [ "$healthy" != true ] || [ -n "$worker_state" ]; then
+  printf 'rolling back: api healthy=%s stale sync-worker=%s
+' "$healthy" "${worker_state:-none}"
   docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
-  compose up -d --no-deps api sync-worker
+  compose up -d --no-deps api
   exit 1
 fi
+# **무엇이 도는가**를 기록한다. 리비전이 같아도 조합이 다를 수 있다 — 조합 이름은 이미지가
+# 아니라 그 기계의 설정 파일에서 오므로, 같은 커밋이 서로 다른 조합으로 돌 수 있다.
+#
+# 리비전 기록보다 **먼저** 판정한다. 뒤에 두면 되돌린 뒤에도 그 파일이 새 리비전을 가리켜,
+# 옛 이미지가 도는데 기록은 새것이라고 말하는 상태가 남는다(health 실패 경로는 쓰지 않는다).
+fingerprint=$(docker exec taco-rag-pilot-api-1 python -c 'from src.api.deps import verify_search_assembly; print(verify_search_assembly())' 2>/dev/null || true)
+printf 'DEPLOY_VARIANT %s\n' "${fingerprint:-unknown}"
+if [ -n "$EXPECTED_SEARCH_VARIANT" ]; then
+  if [ -z "$fingerprint" ]; then
+    # **읽지 못한 것과 다른 것은 다르다.** 컨테이너 이름이 바뀌거나 그 호출이 일시적으로
+    # 실패했을 때 멀쩡한 배포를 되돌리면, 되돌린 쪽도 같은 이유로 읽히지 않아 도움이 되지
+    # 않는다. health는 이미 통과했으므로 경고만 남긴다.
+    printf 'could not read the running variant; expected %s\n' "$EXPECTED_SEARCH_VARIANT"
+  elif [ "$fingerprint" != "$EXPECTED_SEARCH_VARIANT" ] &&
+    [ "${fingerprint%%:*}" != "$EXPECTED_SEARCH_VARIANT" ]; then
+    # 기대값은 이름만(baseline) 또는 지문 전체(baseline:abc...)로 줄 수 있다. 전체를 주면
+    # **단계까지** 대조되고, 이름만 주면 같은 이름으로 다른 단계가 도는 것은 통과한다.
+    printf 'expected variant %s but %s is running\n' "$EXPECTED_SEARCH_VARIANT" "$fingerprint"
+    docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
+    compose up -d --no-deps api
+    exit 1
+  fi
+fi
 printf '%s\n' "$REVISION" > deployed-revision
-docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 \
+docker inspect taco-rag-pilot-api-1 \
   --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}}'
 install -d -m 755 /opt/taco-rag-maintenance
 install -m 644 "releases/$REVISION/scripts/cleanup_rag_images.py" /opt/taco-rag-maintenance/
+# 기계 안에서 상태를 보는 감시도 같은 자리에 둔다. 밖에서 health를 찍는 것은 **이미 죽은
+# 것**만 알려 준다 — 죽어가는 과정(크래시 루프, 차 가는 디스크)은 기계 안에서만 보인다.
+install -m 644 "releases/$REVISION/scripts/watch_rag_machine.py" /opt/taco-rag-maintenance/
+# 보내는 한 벌을 **그 옆에** 둔다. 저장소 구조(`scripts/orchestration/`)를 그대로 옮기지 않는
+# 이유: 이 저장소의 `scripts`는 `__init__.py`가 없는 꼴이라 설치본에서 그 경로로 불러올 수
+# 없다. 감시 스크립트가 두 자리를 모두 본다(저장소에서 돌 때와 설치된 기계에서 돌 때).
+install -m 644 "releases/$REVISION/scripts/orchestration/notifications.py"   /opt/taco-rag-maintenance/notifications.py
+install -m 644 "releases/$REVISION/scripts/console.py" /opt/taco-rag-maintenance/console.py
 install -m 644 "releases/$REVISION/deploy/rag-maintenance/"*.service \
   "releases/$REVISION/deploy/rag-maintenance/"*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now taco-rag-cleanup.timer
+systemctl enable --now taco-rag-watch.timer
 flock -u 9
 systemctl start taco-rag-cleanup.service
 RAG_DEPLOY

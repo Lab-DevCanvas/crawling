@@ -154,6 +154,7 @@ def rehearse(
     *arguments: str,
     instance_exists: bool = False,
     firewall_exists: bool = False,
+    environment: dict[str, str] | None = None,
     tmp_path: Path,
 ) -> Rehearsal:
     """배포 스크립트를 대역과 함께 끝까지 돌린다.
@@ -181,6 +182,9 @@ def rehearse(
         # 실제 값이 필요한 자리는 가짜로 채운다 — 값이 흘러가는지는 다른 확인이 본다.
         "MONGODB_URI": "mongodb://rehearsal-only/db",
     }
+    # 회차마다 다른 환경이 필요한 스크립트가 있다(스위치로 길이 갈리는 경우). 가짜 값만
+    # 넘긴다 — 이 함수는 진짜 자격증명을 받지 않는다.
+    knobs.update(environment or {})
     # `env`로 넘긴다. `VAR=x exec cmd` 꼴은 **자식으로 내보내지지 않아** 대역이 PATH에 얹히지
     # 않고 **진짜 gcloud가 실행된다** — 실제로 그렇게 한 번 실제 클라우드를 호출했다.
     assignments = " ".join(f'"{name}={value}"' for name, value in knobs.items())
@@ -465,3 +469,120 @@ def test_the_api_deploy_also_starts_the_workbench_container(tmp_path):
     assert "-p 127.0.0.1:" in sent
     # 되돌릴 자리를 확보한 뒤에 치운다는 순서는 그대로여야 한다.
     assert sent.index("taco-workbench") < sent.index("docker rmi")
+
+
+# ---------------------------------------------------------------------------
+# RAG 기계 — **로컬 전반부가 한 번도 돌아 본 적이 없던** 스크립트다
+#
+# 원격 부분(heredoc 안)은 `tests/unit/test_gcp_deploy_rag.py`가 떼어 내 실제로 돌린다. 그런데
+# 그 바깥(비밀값 렌더링 분기, 올리기, 기대 조합 결정, 인자 전달)은 **실제 배포만이 유일한
+# 시험**이었다 — 오타 하나가 사람이 배포를 눌렀을 때 처음 드러났다.
+#
+# 리허설만 초록이고 실제가 빨간 상황을 막기 위해, 여기서는 "끝까지 돌았다"로 만족하지 않고
+# **무엇이 실제로 올라갔고 무엇이 원격으로 넘어갔는지**를 본다. 대역이 불리지 않으면 `rehearse`가
+# 그 자리에서 거절한다(진짜 클라우드에 말을 건 회차는 통과로 세지 않는다).
+# ---------------------------------------------------------------------------
+#: 비밀값 저장소 경로를 켤 때 선언이 요구하는 키들. 값은 전부 가짜다.
+_RAG_SECRETS = {
+    "RAG_ENV_FROM_INFISICAL": "true",
+    "GOOGLE_AI_STUDIO_API_KEY": "rehearsal-only",
+    "RAG_POSTGRES_PASSWORD": "rehearsal-only",
+    "MONGODB_DB_NAME": "rehearsal_only",
+    "SEARCH_INDEX_GENERATION": "rehearsal-v1",
+}
+
+
+def _uploaded(result) -> list[str]:
+    """`compute scp` 호출들이 넘긴 인자 전부.
+
+    `arguments_of`를 쓰지 않는 이유: 그 함수는 앞 세 낱말이 **정확히 같은** 호출만 모으는데,
+    세 번째 낱말에 프로젝트 이름이 붙어 있어 회차마다 달라진다.
+    """
+    sent: list[str] = []
+    for call in result.calls:
+        if len(call) > 1 and call[1] == "scp":
+            sent += call
+    return sent
+
+
+def test_the_rag_script_runs_to_the_end(tmp_path):
+    result = rehearse("gcp_deploy_rag.sh", "stub-project", tmp_path=tmp_path)
+
+    assert result.completed.returncode == 0, result.completed.stderr
+
+
+def test_the_release_archive_and_the_remote_payload_are_both_sent(tmp_path):
+    """올리는 것과 시키는 것이 **둘 다** 있어야 배포가 성립한다."""
+    result = rehearse("gcp_deploy_rag.sh", "stub-project", tmp_path=tmp_path)
+
+    assert any("rag-release-" in argument for argument in _uploaded(result)), (
+        f"릴리스 묶음을 올리지 않았다: {result.subcommands}"
+    )
+    assert "sudo bash -s --" in result.remote_commands()
+
+
+def test_without_the_switch_no_env_file_is_uploaded(tmp_path):
+    """꺼져 있으면 서버의 기존 설정 파일을 그대로 쓴다 — 올리는 것이 하나뿐이다."""
+    result = rehearse("gcp_deploy_rag.sh", "stub-project", tmp_path=tmp_path)
+
+    uploads = [argument for argument in _uploaded(result) if "rag-env-" in argument]
+
+    assert not uploads, f"스위치가 꺼졌는데 설정을 올렸다: {uploads}"
+    assert "RAG_ENV_FROM_INFISICAL이 켜져 있지 않아" in result.completed.stdout
+
+
+def test_the_switch_renders_and_uploads_the_env_file(tmp_path):
+    """켜면 **렌더러가 실제로 돌고** 그 결과가 올라간다 — 이 분기가 한 번도 돌지 않았다."""
+    result = rehearse(
+        "gcp_deploy_rag.sh", "stub-project", environment=_RAG_SECRETS, tmp_path=tmp_path
+    )
+
+    assert result.completed.returncode == 0, result.completed.stderr
+    uploads = [argument for argument in _uploaded(result) if "rag-env-" in argument]
+    assert uploads, f"설정 파일을 올리지 않았다: {result.subcommands}"
+
+
+def test_a_missing_required_secret_stops_before_touching_the_machine(tmp_path):
+    """값이 모자라면 **기계를 건드리기 전에** 멈춰야 한다.
+
+    렌더러가 만든 파일은 서버의 기존 설정보다 **우선한다** — 빈 값이 섞인 채 올라가면 멀쩡한
+    설정을 빈 값으로 덮고, 그 실패는 배포가 끝난 뒤 검색이 죽는 모습으로만 드러난다.
+    """
+    incomplete = dict(_RAG_SECRETS)
+    del incomplete["GOOGLE_AI_STUDIO_API_KEY"]
+
+    result = rehearse(
+        "gcp_deploy_rag.sh", "stub-project", environment=incomplete, tmp_path=tmp_path
+    )
+
+    assert result.completed.returncode != 0
+    assert "GOOGLE_AI_STUDIO_API_KEY" in result.completed.stderr
+    assert "ssh" not in " ".join(result.subcommands), "설정이 모자란데 기계에 명령을 보냈다"
+
+
+def test_the_expected_variant_comes_from_the_declaration_by_default(tmp_path):
+    """기대 조합을 **저장소가 정한다** — 넘기지 않으면 판정이 사라지므로 선언의 기본값을 쓴다."""
+    declaration = (CRAWLING_ROOT / "pipelines" / "variants.toml").read_text(encoding="utf-8")
+    default = next(
+        line.split("=", 1)[1].strip().strip('"')
+        for line in declaration.splitlines()
+        if line.startswith("default")
+    )
+
+    result = rehearse("gcp_deploy_rag.sh", "stub-project", tmp_path=tmp_path)
+
+    assert f"'{default}'" in result.remote_commands(), (
+        f"선언의 기본값({default})을 기대 조합으로 넘기지 않았다"
+    )
+
+
+def test_a_given_expected_variant_wins_over_the_declaration(tmp_path):
+    """실험 중에는 그 조합 이름을 넘긴다 — 그러지 않으면 모든 배포가 되돌아간다."""
+    result = rehearse(
+        "gcp_deploy_rag.sh",
+        "stub-project",
+        environment={"EXPECTED_SEARCH_VARIANT": "decision-binary"},
+        tmp_path=tmp_path,
+    )
+
+    assert "'decision-binary'" in result.remote_commands()

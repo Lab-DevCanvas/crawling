@@ -14,7 +14,14 @@ from urllib.request import urlopen
 REPOSITORY = "taco-rag-pilot"
 STATE = Path("/var/lib/taco-rag-maintenance/retired-revisions.json")
 REVISION_LABEL = "org.opencontainers.image.revision"
-SERVICES = ("taco-rag-pilot-api-1", "taco-rag-pilot-sync-worker-1")
+#: 정리 전에 **살아 있어야 하는** 컨테이너. 하나라도 아니면 아무것도 지우지 않는다 — 고장 중에
+#: 이미지를 지우면 되돌릴 자리가 사라진다.
+#:
+#: 이 목록은 `src/shared/config/containers.py`의 사본이다. 그 모듈을 불러오지 않는 이유: 이
+#: 파일은 그 기계의 `/opt/taco-rag-maintenance/`에 홀로 올라가고 거기에는 이 저장소가 없다.
+#: 사본이 어긋나는 것은 `tests/unit/test_cleanup_rag_images.py`가 막는다 — 전에 상시 색인
+#: 워커를 내렸을 때 이 줄이 그대로 남아, 배포가 **끝까지 성공한 뒤 마지막 한 줄에서** 실패했다.
+SERVICES = ("taco-rag-pilot-api-1",)
 
 
 def docker(*args: str) -> str:

@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.1 · 최종 갱신: 2026-11-10
+> 버전: 3.4 · 최종 갱신: 2026-11-16
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -29,8 +29,9 @@
 [`docs/workbench-guide.md`](docs/workbench-guide.md), 설계는
 [`docs/evaluation-platform.md`](docs/evaluation-platform.md)가 소유한다.
 
-**수집은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집만 깨어 있고, 색인을 깨우는 것은 아직 상시
-워커다. **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
+**수집과 색인은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집과 색인이 깨어 있고, 색인은
+**수집 회차 자산**(`dags/_assets.py`의 `COLLECTION_ROUND`)에 매달려 수집이 끝나면 이어서 돈다 —
+상시 워커는 배포가 내린다(둘이 같은 큐를 보면 저장소 잠금이 뒤쪽을 거절한다). **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
 운영 방법과 규칙은 [`docs/airflow-operations.md`](docs/airflow-operations.md)가,
 설계 근거는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md)가 소유한다.
 
@@ -169,6 +170,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | **새 검사기** | 관문이면 `.github/workflows/ci.yml` · `.pre-commit-config.yaml` · 이 문서의 명령 목록(세 자리 전부). 관문이 아니라 보고만 하는 스크립트는 `scripts/checks/registration.py`의 `GATE_EXEMPT`에 사유와 함께 등록한다 |
 | **새 DAG** | `tests/dags/test_dag_parsing.py`(올라가는지 보는 유일한 자리) + 개수를 적은 안내 문서 |
 | **오케스트레이션이 넘기는 새 인자** | 그 인자를 받는 진입점의 `add_argument`(받지 않으면 그 DAG의 모든 회차가 인자 오류로 끝난다) |
+| **검색 축의 새 구현**(자르는 방식·낱말 일치·관련성 판정·질문 해석) | 등록표(`src/api/deps.py`의 조립표 또는 `src/core/services/chunking.py`) + 조합 선언(`pipelines/variants.toml`) + 자르는 방식이면 **청크 ID 골든**. 절차와 그 각각을 무엇이 검증하는지는 [`docs/rag-variants-plan.md`](docs/rag-variants-plan.md) §7이 소유하고, 그 일을 **실제로 하는 순서**는 [`docs/rag-variants-guide.md`](docs/rag-variants-guide.md)가 소유한다 — 등록하면 적합성 시험이 **저절로** 그 구현을 보고, 빠뜨리면 조립·기동이 거절한다 |
 
 **이 표를 사람이 따르지 않아도 된다** — `check_registration.py`와 두 테스트
 (`tests/unit/test_entrypoint_flags.py`, `tests/unit/test_dag_count_in_docs.py`)가 전부 기계로
@@ -302,6 +304,8 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 지표 선언 표(임계·최소 표본) — 선언 파일에서 생성되므로 손으로 고치지 않는다 | [evaluation-reference.md](docs/evaluation-reference.md) |
 | 사용자·제품 행동 분석을 **나중에 붙일 때** 무엇이 이미 정해져 있는가 | [product-analytics.md](docs/product-analytics.md) |
 | 팀이 함께 골든셋을 만드는 작업대와 조합 비교 평가의 **계획**(결정·범위·지울 것) | [evaluation-workbench-plan.md](docs/evaluation-workbench-plan.md) |
+| 검색 조합을 **갈아끼우는 절차** — 지금 어떤 조합이 있고, 바꾸고 되돌리는 순서, 어느 층에서 거절되는가, 용어 정의 | [rag-variants-guide.md](docs/rag-variants-guide.md) |
+| 검색의 **축을 갈아끼우는 구조** — 축을 하나 더하는 절차, 무엇이 어느 층에서 검증되는가(선언·조립·기동·CI·배포 후), 남은 단계 | [rag-variants-plan.md](docs/rag-variants-plan.md) |
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |

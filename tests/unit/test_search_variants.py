@@ -23,6 +23,7 @@ from src.shared.config.variants import (
     VariantDeclarationError,
     active_variant,
     load_catalog,
+    variant_fingerprint,
 )
 
 # 모든 단계를 채운 최소 선언 — 테스트가 고치고 싶은 부분만 바꿔 쓴다.
@@ -38,7 +39,7 @@ _ALL_STAGES = {
 
 
 #: 벡터를 쓰는 변형이 반드시 가져야 하는 색인 설정.
-_INDEX = {"model": "테스트임베딩", "dimension": 768}
+_INDEX = {"model": "테스트임베딩", "dimension": 768, "chunker": "char-v1"}
 
 
 def _uses_vector(stages):
@@ -292,6 +293,11 @@ def test_the_setting_selects_which_variant_runs(monkeypatch, tmp_path, fake_db):
     monkeypatch.setattr(deps_module, "load_catalog", lambda: load_catalog(path))
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
     monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 **조립이 거절한다**(폴백하지 않는다).
+    # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     monkeypatch.setenv("SEARCH_VARIANT", "no-rerank")
     get_settings.cache_clear()
 
@@ -353,6 +359,11 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
     from src.api import deps
 
     monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 조립이 거절한다 — 여기서 보려는 것은
+    # "모르는 구현 이름"이므로, 그 거절이 이 시험의 실패로 섞이지 않게 켜 둔다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     catalog = load_catalog()
     for name in catalog.variants:
         monkeypatch.setenv("SEARCH_VARIANT", name)
@@ -369,9 +380,13 @@ def test_every_committed_variant_can_actually_be_assembled(fake_db, monkeypatch)
                 assert getattr(service, stage) is None, (
                     f"{name}: 선언은 {stage}를 쓰지 않는다는데 조립이 붙였다"
                 )
-        # 운영 경로는 단계 관측을 적지 않는다 — 요청별 추적을 내보내지 않기로 한 결정이
-        # 코드의 기본 상태로 지켜지는지 본다.
+        # 운영 경로는 **평가 수집기**를 끼우지 않는다. 그 수집기는 회차 동안 메모리에 쌓여
+        # 증거 파일로 나가는 것이라, 요청 경로가 끼우면 프로세스 수명 동안 자란다. 운영의
+        # 요청별 기록은 별도 Port(`trace_store`)가 맡는다.
         assert service.stage_recorder is None
+        # **어느 조합으로 돌았는지**가 기록에 실려야 기록을 비교에 쓸 수 있다. 조립이 조용히
+        # 빠뜨리는 것을 막는다 — 기록은 있는데 무엇이 낸 기록인지 모르는 상태가 가장 나쁘다.
+        assert service.trace_metadata["variant"] == name
 
 
 # ---------------------------------------------------------------------------
@@ -458,6 +473,11 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
 
     두 변형이 같은 설정에서 같은 그래프로 조립되면, 비교의 바닥선으로 만든 변형이 기준선과
     같아진다 — 실제로 스위치 기본값이 꺼짐이라 아무 설정도 하지 않은 상태가 그 상태였다.
+
+    **조립된 그래프만으로는 부족하다.** 벡터를 무엇으로 만들었는가(모델·차원·자르는 방식)도
+    그 변형의 정체다 — 자르는 방식만 다른 두 조합은 요청 경로에서 같은 구현을 쓰지만 전혀
+    다른 벡터를 조회한다. 그 축을 빼고 보면 "구별되지 않는다"는 거짓 경보가 되고, 반대로 그
+    축으로 구별되는 것을 막으면 자르는 방식을 비교할 수 없게 된다.
     """
     from src.api import deps
 
@@ -465,6 +485,11 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
     # 선언이 벡터·재정렬을 쓰겠다고 한 변형이 실제로 그것을 받으려면 스위치가 켜져야 한다.
     monkeypatch.setenv("AI_VECTOR_ENABLED", "true")
     monkeypatch.setenv("AI_RERANK_ENABLED", "true")
+    # 분류 모델을 쓰는 조합은 스위치와 키가 없으면 **조립이 거절한다**(폴백하지 않는다).
+    # 그 거절 자체는 `test_a_decision_variant_refuses_to_assemble_without_its_switch`가 본다.
+    monkeypatch.setenv("DECISION_ENABLED", "true")
+    monkeypatch.setenv("DECISION_API_KEY", "test-key")
+    monkeypatch.setenv("DECISION_BASE_URL", "https://example.invalid/v1")
     monkeypatch.setenv("AI_POSTGRES_DSN", "postgresql://x/y")
 
     shapes = set()
@@ -472,10 +497,32 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
         monkeypatch.setenv("SEARCH_VARIANT", name)
         get_settings.cache_clear()
         service = deps.get_ai_search_service(fake_db)
+        variant = load_catalog().variants[name]
+        # **단계 전체**가 지문이다. 일부만 보면(처음에는 넷만 봤다) 그 밖의 단계만 다른 두
+        # 선언이 "구별되지 않는다"는 거짓 경보를 만들고, 반대로 그 거짓 경보를 피하려고 지문을
+        # 느슨하게 하면 진짜 중복을 놓친다.
+        #
+        # 클래스 이름만으로는 부족한 자리가 하나 있다 — 같은 검색기에 낱말 일치 방식만 다른
+        # 구현이다. 그래서 그 상태를 함께 싣는다(이름만 등록하고 기본 구현을 돌려주는 실수가
+        # 그러면 걸린다). 그리고 **벡터를 무엇으로 만들었는가**(모델·차원·자르는 방식)도 그
+        # 변형의 정체다 — 자르는 방식만 다른 조합은 요청 경로에서 같은 구현을 쓴다.
         shapes.add(
             tuple(
                 type(part).__name__ if part is not None else None
-                for part in (service.embedding, service.vector, service.reranker, service.relevance)
+                for part in (
+                    service.interpreter,
+                    service.embedding,
+                    service.vector,
+                    service.reranker,
+                    service.relevance,
+                    service.generator,
+                )
+            )
+            + (type(service.keyword).__name__, getattr(service.keyword, "keyword_match", None))
+            + (
+                None
+                if variant.index is None
+                else (variant.index.model, variant.index.dimension, variant.index.chunker),
             )
         )
 
@@ -763,3 +810,57 @@ def test_query_log_initialization_failure_does_not_block_search_assembly(
     recovered = deps_module.get_ai_search_service(fake_db)
     recovered.query_log.record(message="개발 공모전", result_count=1, status="ok")
     assert collection.count_documents({"message": "개발 공모전"}) == 1
+
+
+def test_an_unknown_chunking_strategy_is_refused_at_assembly(tmp_path, fake_db, monkeypatch):
+    """**요청 경로는 청킹을 만들지 않고 이름만 흘려보낸다.**
+
+    그래서 오타가 조립을 통과해, 세대 대조 불일치(= 벡터 검색이 조용히 꺼진 채 키워드로만 도는
+    상태)로만 드러났다. 배치는 등록표를 지나므로 늦게 거절하지만, 그때는 이미 운영이 그 조합으로
+    돌고 있다. 이름이 곧 분기여야 한다 — 조립이 거절한다.
+    """
+    from src.api import deps
+
+    path = _write(
+        tmp_path,
+        variants={"baseline": dict(_ALL_STAGES)},
+        index={**_INDEX, "chunker": "char-v9-오타"},
+    )
+    monkeypatch.setattr(deps, "load_catalog", lambda *args: load_catalog(path))
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    get_settings.cache_clear()
+
+    from src.shared.errors.ai_search import SearchVariantSetupError
+
+    with pytest.raises(SearchVariantSetupError, match="청킹 전략"):
+        deps.get_ai_search_service(fake_db)
+
+    get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# 지문은 **선언이 아니라 지금 도는 것**을 가리킨다
+#
+# 처음 지을 때는 선언만 해시했다. 그런데 기능 스위치가 선언이 적어 둔 단계를 끌 수 있어서,
+# 운영에서 `AI_RERANK_ENABLED=false`로 재정렬이 빠진 채 도는 기계도 "baseline이 온전히 돈다"는
+# 지문을 내놨다 — 평가가 그 차이를 모른 채 두 기계의 결과를 비교하게 된다.
+# ---------------------------------------------------------------------------
+def test_a_switched_off_stage_changes_the_fingerprint():
+    variant = load_catalog().get("baseline")
+
+    assert variant_fingerprint(variant) != variant_fingerprint(variant, ["reranker"])
+
+
+def test_switching_off_a_stage_the_variant_never_had_changes_nothing():
+    """선언에 없는 단계를 끄는 것은 **아무 차이도 만들지 않는다** — 끌 것이 없다."""
+    variant = load_catalog().get("keyword-only")
+
+    assert variant_fingerprint(variant) == variant_fingerprint(variant, ["reranker"])
+
+
+def test_the_hash_is_long_enough_to_tell_variants_apart():
+    """짧게 줄이면 서로 다른 조합이 같은 지문을 갖는다 — 관문이 조용히 눈먼다."""
+    catalog = load_catalog()
+    hashes = {variant_fingerprint(variant).split(":")[1] for variant in catalog.variants.values()}
+
+    assert all(len(value) >= 12 for value in hashes)

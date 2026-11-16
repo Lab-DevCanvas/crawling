@@ -16,9 +16,18 @@ from src.shared.errors.ai_search import AISearchUnavailableError
 
 
 class ActivityRetriever:
-    def __init__(self, repository: ActivityRepositoryPort, raw: RawDocumentReaderPort):
+    def __init__(
+        self,
+        repository: ActivityRepositoryPort,
+        raw: RawDocumentReaderPort,
+        keyword_match: str = "text",
+    ):
         self.repository = repository
         self.raw = raw
+        #: 낱말을 어떻게 맞추는가 — 선언이 고른다(`keyword_retriever` 단계의 구현 이름).
+        #: 기본은 색인을 타는 전문 검색이고, `"substring"`은 조사가 붙은 한국어를 더 잡는 대신
+        #: 관련도 순위가 없고 색인을 타지 못한다. 그 차이는 순위 합성에 들어가는 신호를 바꾼다.
+        self.keyword_match = keyword_match
 
     def _candidate(self, document: dict) -> SearchCandidate:
         detail_id = str(document["_id"])
@@ -86,6 +95,7 @@ class ActivityRetriever:
             for keyword in keywords:
                 docs, _ = self.repository.find_many(
                     keyword=keyword,
+                    keyword_match=self.keyword_match,
                     category=None
                     if intent.filters.category in {"internship", "scholarship"}
                     else intent.filters.category,

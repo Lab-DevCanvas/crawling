@@ -113,7 +113,7 @@ expected='DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels "org.opencon
 if [ "${@: -1}" != "$expected" ]; then exit 2; fi
 for arg in "$@"; do
   case "$arg" in
-  taco-api|taco-workbench|taco-rag-pilot-api-1|taco-rag-pilot-sync-worker-1)
+  taco-api|taco-workbench|taco-rag-pilot-api-1)
     printf 'DEPLOY_REVISION true %s\\n' "$RUNNING_SHA";;
   esac
 done
@@ -127,7 +127,10 @@ done
         (SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml").read_text(encoding="utf-8")
     )["jobs"]["deploy"]["steps"]
     decision = next(s["run"] for s in steps if s.get("id") == "changed")
-    verify = steps[-1]["run"]
+    # **마지막 단계를 집지 않는다.** 실패를 알리는 단계(`if: failure()`)가 검증 뒤에 와야
+    # 하므로(앞에 두면 검증이 실패했을 때 그 단계가 이미 지나가 있다) 마지막이 그것이다.
+    # 이름으로 집는다 — 단계가 더 붙어도 집는 대상이 바뀌지 않는다.
+    verify = next(s["run"] for s in steps if "리비전과 health 검증" in s.get("name", ""))
     output = tmp_path / "output"
     env = {
         # 대역 폴더를 bash가 쓸 수 있는 꼴로 바꾼다 — 파이썬이 준 `C:/...` 꼴은 파이썬이 직접

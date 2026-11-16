@@ -43,6 +43,7 @@ class ActivitySearchRepository:
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
+        keyword_match: str = "text",
         publish_status: str | None = None,
         include_merged: bool = False,
         include_unpublished: bool = False,
@@ -61,17 +62,30 @@ class ActivitySearchRepository:
             include_unpublished=include_unpublished,
         )
         if keyword:
-            return self._find_many_with_keyword(query, keyword, skip=skip, limit=limit)
+            return self._find_many_with_keyword(
+                query, keyword, skip=skip, limit=limit, match=keyword_match
+            )
 
         total = self._collection.count_documents(query)
         cursor = self._collection.find(query).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
 
     def _find_many_with_keyword(
-        self, base_query: dict, keyword: str, *, skip: int, limit: int
+        self, base_query: dict, keyword: str, *, skip: int, limit: int, match: str = "text"
     ) -> tuple[list[dict], int]:
         """`$text` 검색 — 성공하면 관련도 점수(textScore)로 정렬해 반환하고, 실패하면 정규식
-        폴백으로 전환한다(폴백 정렬은 관련도 개념이 없어 `last_seen_at` 내림차순)."""
+        폴백으로 전환한다(폴백 정렬은 관련도 개념이 없어 `last_seen_at` 내림차순).
+
+        `match="substring"`이면 전문 검색을 **시도하지 않고** 부분 일치로 간다. 폴백으로만
+        닿을 수 있던 경로를 고를 수 있게 한 것이고, 이유는 한국어다 — 전문 색인은 조사가 붙은
+        낱말을 다른 토큰으로 보므로 원문의 "장학금을"이 질의 "장학금"과 맞지 않는다. 대가는
+        둘이다: 관련도 순위가 없어(최신순) 순위 합성에 들어가는 신호가 달라지고, 대소문자를
+        무시하는 정규식은 색인을 타지 못해 질의마다 전체를 훑는다.
+        """
+        if match == "substring":
+            return self._find_many_by_substring(base_query, keyword, skip=skip, limit=limit)
+        if match != "text":
+            raise ValueError(f"모르는 낱말 일치 방식 '{match}' — 'text' 또는 'substring'")
         text_query = build_text_query(base_query, keyword)
         try:
             total = self._collection.count_documents(text_query)
@@ -85,12 +99,16 @@ class ActivitySearchRepository:
         except Exception as e:  # noqa: BLE001 — $text 미지원 드라이버와 텍스트 인덱스가 아직 없는
             # 실제 Mongo를 함께 방어한다(어느 쪽이든 폴백 결과는 동일하다).
             logger.warning("$text 검색 실패, 정규식 폴백으로 대체함: %s", type(e).__name__)
-            regex_query = build_regex_query(base_query, keyword)
-            total = self._collection.count_documents(regex_query)
-            cursor = (
-                self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
-            )
-            return list(cursor), total
+            return self._find_many_by_substring(base_query, keyword, skip=skip, limit=limit)
+
+    def _find_many_by_substring(
+        self, base_query: dict, keyword: str, *, skip: int, limit: int
+    ) -> tuple[list[dict], int]:
+        """부분 일치 경로. 전문 검색이 안 되는 환경의 폴백이자, 선언이 고를 수 있는 전략이다."""
+        regex_query = build_regex_query(base_query, keyword)
+        total = self._collection.count_documents(regex_query)
+        cursor = self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
+        return list(cursor), total
 
     def find_many_cursor(
         self,

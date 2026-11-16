@@ -23,6 +23,8 @@ from src.api.services.collection_failure_service import CollectionFailureService
 from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
+from src.core.ports.decision import DecisionPort
+from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
@@ -33,9 +35,11 @@ from src.infra.repositories.search_query_log_repository import SearchQueryLogRep
 from src.infra.repositories.source_config_repository import SourceConfigRepository
 from src.shared.config.variants import (
     NONE_IMPLEMENTATION,
+    STAGE_NAMES,
     SearchVariant,
     VariantDeclarationError,
     load_catalog,
+    variant_fingerprint,
 )
 from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.generated.raw_source_enum import RawSource
@@ -160,11 +164,31 @@ def _ai_admission(per_minute: int, per_day: int, concurrency: int) -> SearchAdmi
 #: 표의 키가 선언이 아는 단계와 어긋나면 그 단계는 **아무 검사도 받지 않는 단계**가 된다 —
 #: 그 어긋남은 `tests/unit/test_search_variants.py`가 막는다.
 _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
-    "query_interpreter": {"google": lambda parts: parts.google},
-    "keyword_retriever": {"activity": lambda parts: parts.keyword},
+    "query_interpreter": {
+        "google": lambda parts: parts.google,
+        # 필터를 분류로 고르고 질의 문장은 **사용자 문장 그대로** — 생성 모델 호출이 사라진다.
+        "decision_raw": lambda parts: parts.decision_interpreter(),
+        # 필터는 분류, 문장·낱말은 생성 모델. 비용 이득은 없고 정확도 위험이 가장 작다.
+        "decision_llm": lambda parts: parts.decision_with_generated_query(),
+    },
+    "keyword_retriever": {
+        "activity": lambda parts: parts.keyword,
+        # 같은 저장소를 쓰지만 **낱말을 맞추는 방식**이 다르다. 전문 색인이 조사가 붙은
+        # 한국어를 놓치는 것을 재 보려면 고를 수 있어야 한다. 공개 조회 경로는 기본값을
+        # 그대로 쓰므로 이 선택은 AI 검색에만 적용된다.
+        "activity_substring": lambda parts: parts.keyword_substring(),
+    },
     "embedding": {"google": lambda parts: parts.google},
     "vector_retriever": {"search_index": lambda parts: parts.vector()},
-    "relevance": {"grounded": lambda parts: parts.relevance()},
+    "relevance": {
+        "grounded": lambda parts: parts.relevance(),
+        # 분류 모델이 **구절을 고른다** — 원문 대조는 그대로 유지된다.
+        "decision_fragment": lambda parts: parts.decision_fragment(),
+        # 적합/부적합만 받는다. 가장 싸고 **원문 대조가 없다**(그 대가는 선언 설명이 밝힌다).
+        "decision_binary": lambda parts: parts.decision_binary(),
+        # 분류로 걸러낸 뒤 통과분만 기존 판정기에 넘긴다. 계약은 그대로, 호출은 둘.
+        "decision_then_grounded": lambda parts: parts.decision_then_grounded(),
+    },
     "reranker": {"google": lambda parts: parts.reranker()},
     "generator": {"google": lambda parts: parts.google},
 }
@@ -185,6 +209,77 @@ _STAGE_SWITCHES: dict[str, str] = {
     "vector_retriever": "ai_vector_enabled",
     "reranker": "ai_rerank_enabled",
 }
+
+
+#: 분류 모델에게 보여 줄 공고 유형 선택지. **정책이 받아들이는 값과 같은 집합**이어야 한다 —
+#: 갈리면 고를 수 없는데 받아들여지는 값이 생기고, 그 값으로 거르려는 질문은 필터가 조용히
+#: 사라진 채 돈다. 단일 출처는 도메인 선언이다.
+_CATEGORY_OPTIONS: tuple[str, ...] = tuple(sorted(SEARCH_FILTER_CATEGORIES))
+
+
+def _decision(settings) -> "DecisionPort":
+    """결정 모델 어댑터. 꺼져 있거나 키가 없으면 **조립 시점에 거절한다.**
+
+    기능 스위치로 두지 않는 이유: 기존 스위치는 단계를 끄는 일만 한다. 그런데 이 모델을 쓰는
+    조합에서 그 단계를 끄면 **질문 해석이 비거나 관련성 판정이 사라진 다른 조합**이 돌고, 평가는
+    그것을 모른다 — 이 저장소가 가장 경계하는 "정상으로 보이면서 틀린 결론"이다. 그래서 스위치가
+    꺼져 있으면 폴백하지 않고 설정 오류로 거절한다.
+    """
+    from src.infra.ai_decision import DecisionModel
+
+    if not settings.decision_enabled:
+        raise SearchVariantSetupError(
+            "이 조합은 분류 모델을 쓰는데 DECISION_ENABLED가 꺼져 있습니다."
+        )
+    if not settings.decision_api_key:
+        raise SearchVariantSetupError("분류 모델 키(DECISION_API_KEY)가 없습니다.")
+    if not settings.decision_base_url:
+        # 기본값이 있으므로 여기 걸리는 것은 **누가 빈 값으로 덮었다**는 뜻이다. 그대로 두면
+        # 주소 없는 호출이 되어 "검색이 조금 이상하다"로만 드러난다.
+        raise SearchVariantSetupError("분류 모델 주소(DECISION_BASE_URL)가 비어 있습니다.")
+    return DecisionModel(
+        settings.decision_api_key,
+        settings.decision_model,
+        settings.ai_provider_timeout_seconds,
+        base_url=settings.decision_base_url,
+    )
+
+
+def verify_search_assembly() -> str:
+    """선언이 **조립할 수 있는지** 기동 시점에 확인하고, 그 조합의 지문을 돌려준다.
+
+    ## 왜 기동 시점인가
+
+    조립은 요청마다 일어난다. 그래서 선언의 오타나 꺼진 스위치는 **서버가 뜬 뒤 요청에서만**
+    드러났다 — 그동안 health는 통과하므로 배포의 자동 복구가 발동하지 않고, 사람이 검색을
+    해 보기 전까지 아무도 모른다. 기동 시 한 번 확인해 거절하면 그 배포는 뜨지 못하고,
+    health 기반 복구가 **옛 이미지로 되돌린다.**
+
+    ## 무엇을 확인하는가
+
+    데이터베이스나 공급자를 **부르지 않는다.** 기동이 외부 의존에 묶이면, 데이터베이스가 늦게
+    뜨는 환경에서 멀쩡한 배포가 실패한다(이 저장소는 그래서 인덱스 생성 실패를 경고로 넘긴다).
+    여기서 보는 것은 **선언과 설정만**이다:
+
+    * 단계마다 적힌 구현 이름을 조립이 아는가(`_reject_unusable`).
+    * 끌 수 없는 단계를 끄지 않았는가, 임베딩과 벡터 검색이 짝인가.
+    * 청킹 전략 이름이 등록표에 있는가.
+    * 그 조합이 분류 모델을 쓰는데 스위치·키가 있는가 — **검색이 켜져 있을 때만** 본다.
+      꺼진 환경(로컬·CI)에서 키를 요구하면 그 환경이 뜨지 못한다.
+
+    돌려주는 지문은 "무엇이 도는가"를 로그와 배포 검증이 대조할 수 있게 하는 값이다.
+    """
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    variant = _active_variant(settings.search_variant)
+    if settings.ai_search_enabled:
+        for stage in sorted(STAGE_NAMES):
+            if variant.implementation(stage).startswith("decision_"):
+                _decision(settings)
+                break
+    # **선언이 아니라 지금 도는 것**을 가리킨다 — 기능 스위치가 끈 단계를 함께 넘긴다.
+    return variant_fingerprint(variant, _vetoed_stages(settings))
 
 
 def _active_variant(requested: str) -> SearchVariant:
@@ -219,6 +314,16 @@ def _reject_unusable(variant: SearchVariant) -> None:
     # 임베딩과 벡터 검색은 **짝으로만 의미가 있다.** 한쪽만 적힌 선언은 조용히 한쪽이 꺼진 채로
     # 조립되고, 그러면 서로 다른 선언이 **같은 조합으로 조립된다** — 평가가 "차이 없음"을 말하는
     # 경로가 하나 더 생긴다. 모순은 읽는 시점에 거절한다.
+    if variant.index is not None:
+        # **이름이 곧 분기여야 한다.** 요청 경로는 청킹을 만들지 않고 이름만 저장소에 흘려
+        # 보내므로, 오타가 조립을 통과해 세대 대조 불일치(= 벡터 검색이 조용히 꺼진 채
+        # 키워드로만 도는 상태)로만 드러났다. 등록표에 없는 이름은 여기서 거절한다.
+        from src.core.services.chunking import build_chunker
+
+        try:
+            build_chunker(variant.index.chunker)
+        except ValueError as error:
+            raise VariantDeclarationError(f"변형 '{variant.name}'의 {error}") from error
     if variant.uses("embedding") != variant.uses("vector_retriever"):
         raise VariantDeclarationError(
             f"변형 '{variant.name}'의 임베딩과 벡터 검색이 짝이 맞지 않는다 — "
@@ -232,9 +337,18 @@ class _SearchParts:
 
     google: object
     keyword: object
+    _keyword_substring: Callable[[], object]
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
     _relevance: Callable[[], object]
+    _decision_interpreter: Callable[[], object]
+    _decision_with_generated_query: Callable[[], object]
+    _decision_fragment: Callable[[], object]
+    _decision_binary: Callable[[], object]
+    _decision_then_grounded: Callable[[], object]
+
+    def keyword_substring(self) -> object:
+        return self._keyword_substring()
 
     def vector(self) -> object:
         return self._vector()
@@ -245,13 +359,39 @@ class _SearchParts:
     def relevance(self) -> object:
         return self._relevance()
 
+    def decision_interpreter(self) -> object:
+        return self._decision_interpreter()
+
+    def decision_with_generated_query(self) -> object:
+        return self._decision_with_generated_query()
+
+    def decision_fragment(self) -> object:
+        return self._decision_fragment()
+
+    def decision_binary(self) -> object:
+        return self._decision_binary()
+
+    def decision_then_grounded(self) -> object:
+        return self._decision_then_grounded()
+
+
+def _vetoed_stages(settings: object) -> tuple[str, ...]:
+    """기능 스위치가 **끄고 있는** 단계들.
+
+    조립과 지문이 같은 답을 봐야 한다. 두 곳에서 따로 판정하면 "지문은 재정렬이 돈다고 하는데
+    실제로는 꺼져 있다"가 다시 생긴다.
+    """
+    return tuple(
+        stage for stage, switch in _STAGE_SWITCHES.items() if not getattr(settings, switch)
+    )
+
 
 def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
     """선언이 고른 구현을 단계마다 만든다 — 스위치는 끄는 것만 한다."""
+    off = set(_vetoed_stages(settings))
     built: dict[str, object | None] = {}
     for stage, factories in _STAGE_FACTORIES.items():
-        switch = _STAGE_SWITCHES.get(stage)
-        vetoed = switch is not None and not getattr(settings, switch)
+        vetoed = stage in off
         if not variant.uses(stage) or vetoed:
             built[stage] = None
             continue
@@ -274,10 +414,18 @@ def _optional_search_query_log(db: Database) -> SearchQueryLogRepository | None:
 
 @lru_cache
 def get_search_trace_repository():
+    """진단 기록을 담는 자리. 꺼져 있거나 연결이 안 되면 `None`이고, 검색은 그대로 돈다.
+
+    스위치(`AI_TRACE_ENABLED`)가 필요한 이유: 이 기록은 요청마다 단계 수만큼 문서를 쓴다.
+    보존 기간이 있어도 저장 비용과 쓰기 부하가 늘고, 그 기계가 좁아졌을 때 **검색을 살리려면
+    기록을 먼저 끄는** 선택지가 있어야 한다. 끄는 것만 한다 — 켜는 쪽이 기본이다.
+    """
     from src.infra.db import get_trace_db
     from src.infra.repositories.search_trace_repository import SearchTraceRepository
     from src.shared.config import get_settings
 
+    if not get_settings().ai_trace_enabled:
+        return None
     try:
         return SearchTraceRepository(
             get_trace_db(), get_settings().collection_record_retention_days
@@ -295,7 +443,11 @@ def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
 
 
 def build_ai_search_service(
-    db: Database, variant_name: str, *, stage_recorder: object | None = None
+    db: Database,
+    variant_name: str,
+    *,
+    stage_recorder: object | None = None,
+    trace_source: str = "operational",
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
 
@@ -313,11 +465,20 @@ def build_ai_search_service(
     """
     import hashlib
 
+    from src.core.services.search_interpretation_decision import (
+        DecisionInterpreter,
+        DecisionWithGeneratedQuery,
+    )
     from src.core.services.search_policy import INTERPRETER
     from src.core.services.search_relevance import (
         CONDITION_INSTRUCTIONS,
         INSTRUCTIONS,
         GroundedRelevanceJudge,
+    )
+    from src.core.services.search_relevance_decision import (
+        BinaryDecisionJudge,
+        FragmentDecisionJudge,
+        TwoStageJudge,
     )
     from src.infra.ai_google import GENERATOR, GoogleAI
     from src.infra.ai_ranking import GoogleReranker
@@ -348,6 +509,11 @@ def build_ai_search_service(
     parts = _SearchParts(
         google=google,
         keyword=ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
+        # 같은 저장소·같은 어댑터이고 **낱말을 맞추는 방식만** 다르다. 선언이 고르지 않으면
+        # 만들지 않는다 — 원문 읽기 어댑터를 둘 만드는 값이 공짜는 아니다.
+        _keyword_substring=lambda: ActivityRetriever(
+            ActivityRepository(db), MongoRawDocumentReader(db), keyword_match="substring"
+        ),
         # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
         # 하는 것은 모델이고, 그것은 선언이 소유한다.
         _vector=lambda: SearchIndexRepository(
@@ -355,6 +521,10 @@ def build_ai_search_service(
             s.search_index_generation,
             variant.index_settings().model,
             variant.index_settings().dimension,
+            # 청킹 전략도 **조회 쪽이 알아야 한다** — 배치가 다른 전략으로 만든 벡터를 그대로
+            # 조회하면 질의 벡터와 같은 공간에 있지 않은 것을 견주게 된다. 저장소가 세대 행과
+            # 대조해 거절한다.
+            variant.index_settings().chunker,
         ),
         _reranker=lambda: GoogleReranker(
             s.google_cloud_project,
@@ -363,6 +533,18 @@ def build_ai_search_service(
             base_url=s.google_ranking_base_url,
         ),
         _relevance=lambda: GroundedRelevanceJudge(google),
+        # 고를 수 있는 공고 유형은 **도메인 선언이 소유한다** — 조립이 목록을 적으면 선언에
+        # 유형이 늘어도 이 조합은 영원히 옛 목록으로 고른다.
+        _decision_interpreter=lambda: DecisionInterpreter(_decision(s), _CATEGORY_OPTIONS),
+        _decision_with_generated_query=lambda: DecisionWithGeneratedQuery(
+            _decision(s), google, _CATEGORY_OPTIONS
+        ),
+        _decision_fragment=lambda: FragmentDecisionJudge(_decision(s)),
+        _decision_binary=lambda: BinaryDecisionJudge(_decision(s)),
+        # 두 겹이다 — 분류로 걸러내고, 통과분만 기존 판정기가 본다.
+        _decision_then_grounded=lambda: TwoStageJudge(
+            BinaryDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)
+        ),
     )
     stages = _build_stages(variant, s, parts)
 
@@ -384,8 +566,12 @@ def build_ai_search_service(
         # 실사용 질문을 남긴다. 평가 질문은 사람이 쓰지만, 그것이 실사용과 닮았는지는 기록이
         # 없으면 알 수 없다(docs/evaluation-platform.md 7절). 기록 실패는 검색을 깨뜨리지 않는다.
         query_log=_optional_search_query_log(db),
-        # 평가 지표용 관측과 운영 진단 기록은 별도 Port에 연결한다.
+        # 단계별 관측(평가 수집기)은 **평가 회차만** 넘긴다. 그 수집기는 회차 동안 메모리에
+        # 쌓여 증거 파일로 나가는 것이라, 요청 경로가 끼우면 프로세스 수명 동안 자란다.
+        # 조립을 여기 하나로 두는 이유는 위와 같다 — 평가가 따로 조립하면 평가가 잰 파이프라인과
+        # 운영이 도는 파이프라인이 갈린다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
+        # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
         trace_store=get_search_trace_repository(),
         trace_metadata={
             "variant": variant_name,
@@ -396,6 +582,11 @@ def build_ai_search_service(
             "policy_hash": hashlib.sha256(
                 (INTERPRETER + INSTRUCTIONS + CONDITION_INSTRUCTIONS + GENERATOR).encode()
             ).hexdigest(),
+            # 이 요청이 **어디서 왔는가.** 평가가 같은 조립 자리를 쓰므로 구별하지 않으면
+            # 조합 × 질문 수로 곱해진 기록이 사람의 검색과 섞이고, "실사용이 어땠나"를
+            # 묻는 집계가 전부 틀린다. 부르는 쪽이 적는다 — 조립이 추측하면 평가가 운영으로
+            # 기록된다.
+            "source": trace_source,
         },
     )
 
@@ -642,6 +833,10 @@ def get_interest_similarity_service() -> "InterestSimilarityService":
         settings.search_index_generation,
         artifact["model"],
         artifact["dimension"],
+        # 조회하는 세대가 **활성 조합이 만든 세대**다. 모델·차원은 사전 벡터 파일이 말하고
+        # (그 둘이 어긋나면 비교가 성립하지 않는다), 자른 방식은 선언이 말한다. 여기에 고정값을
+        # 두면 전략을 바꾼 날 이 경로만 옛 세대를 가리키며 조용히 실패한다.
+        _active_variant(settings.search_variant).index_settings().chunker,
     )
     embedding = GoogleAI(
         settings.google_ai_studio_api_key,

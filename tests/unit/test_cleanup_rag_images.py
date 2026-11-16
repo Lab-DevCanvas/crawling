@@ -131,3 +131,23 @@ def test_corrupt_retired_state_fails_closed(state):
     policy.STATE.write_text(state)
     with pytest.raises(ValueError):
         policy.retired_revisions()
+
+
+# ---------------------------------------------------------------------------
+# 그 기계에서만 도는 사본이 **단일 출처와 어긋나지 않는가**
+#
+# 이 스크립트는 그 기계의 `/opt/taco-rag-maintenance/`에 홀로 올라가고 거기에는 이 저장소가
+# 없다 — 그래서 컨테이너 목록을 사본으로 들고 있다. 사본은 조용히 늙는다: 상시 색인 워커를
+# 내렸을 때 이 줄이 그대로 남아, 배포가 **끝까지 성공한 뒤 마지막 한 줄에서** 실패했다
+# (이미지도 컨테이너도 바뀐 뒤였다).
+# ---------------------------------------------------------------------------
+def test_the_watched_services_match_the_single_source():
+    from scripts.cleanup_rag_images import SERVICES
+    from src.shared.config.containers import on_machine
+
+    expected = {container.name for container in on_machine("taco-rag-pilot-vm")}
+
+    assert set(SERVICES) == expected, (
+        "정리 서비스가 보는 컨테이너가 배포 목록과 다르다 — 없는 컨테이너를 기다리면 정리가 "
+        "실패하고, 그 실패가 배포 전체를 실패로 만든다"
+    )

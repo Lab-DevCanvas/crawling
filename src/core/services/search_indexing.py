@@ -5,6 +5,7 @@ import hashlib
 from dataclasses import dataclass
 
 from src.core.ports.ai_search import EmbeddingPort, SearchIndexWriterPort
+from src.core.ports.chunking import ChunkerPort
 from src.core.types.ai_search import SearchCandidate
 from src.shared.errors.ai_search import AIProviderError
 
@@ -17,15 +18,21 @@ class IndexSummary:
     reused: int
 
 
-def prepare_chunks(candidates: list[SearchCandidate]) -> dict[str, tuple[SearchCandidate, str]]:
-    """사전 점검과 실제 색인에서 동일한 청크 ID·텍스트를 사용한다."""
+async def prepare_chunks(
+    candidates: list[SearchCandidate], chunker: ChunkerPort
+) -> dict[str, tuple[SearchCandidate, str]]:
+    """사전 점검과 실제 색인에서 동일한 청크 ID·텍스트를 사용한다.
+
+    **ID는 여기서만 만든다.** 모양이 `{공고}:{전략}:{내용 SHA-256}`이고 그것이 임베딩 캐시의
+    키다 — 전략마다 따로 만들면 한 전략의 ID 모양이 달라져도 아무것도 실패하지 않고, 그때
+    이전에 만든 벡터를 아무도 찾지 못해 전량을 다시 임베딩한다. 전략은 **어떻게 자르는가**와
+    **자기 이름**만 정한다.
+    """
     chunks: dict[str, tuple[SearchCandidate, str]] = {}
     for candidate in candidates:
-        text = "\n".join(e.original_quote for e in candidate.evidence)
-        for offset in range(0, len(text), 1400):
-            chunk = text[offset : offset + 1600]
+        for chunk in await chunker.cut(candidate):
             digest = hashlib.sha256(chunk.encode()).hexdigest()
-            chunks[f"{candidate.detail_id}:char-v1:{digest}"] = (candidate, chunk)
+            chunks[f"{candidate.detail_id}:{chunker.name}:{digest}"] = (candidate, chunk)
     return chunks
 
 
@@ -33,6 +40,7 @@ async def index_candidates(
     candidates: list[SearchCandidate],
     embedding: EmbeddingPort,
     store: SearchIndexWriterPort,
+    chunker: ChunkerPort,
     *,
     interval_seconds: float = 0,
     max_retries: int = 0,
@@ -44,7 +52,7 @@ async def index_candidates(
     cached = await asyncio.to_thread(store.cached_embeddings)
     records: dict[str, tuple[str, SearchCandidate, list[float]]] = {}
     embedded = reused = 0
-    for chunk_id, (candidate, chunk) in prepare_chunks(candidates).items():
+    for chunk_id, (candidate, chunk) in (await prepare_chunks(candidates, chunker)).items():
         if chunk_id in cached:
             vector = cached[chunk_id]
             reused += 1

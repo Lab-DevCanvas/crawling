@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+from src.core.ports.chunking import ChunkerPort
+from src.core.services.chunking import build_chunker
 from src.shared.config.variants import IndexSettings, VariantDeclarationError, active_variant
 
 #: 선언 파일의 경로를 사람에게 알려줄 때 쓰는 이름.
@@ -37,3 +39,17 @@ def index_settings_or_exit(requested: str) -> IndexSettings:
         raise SystemExit(
             f"{error} — 색인을 돌릴 변형이 아니다. {DECLARATION}을 확인할 것"
         ) from error
+
+
+def chunker_or_exit(requested: str) -> ChunkerPort:
+    """이 배치가 쓸 청킹 전략 — 선언에서 읽는다.
+
+    **모르는 이름은 여기서 거절한다.** 선언 파서는 이름이 비었는지만 보므로(구현 목록을 알면
+    선언만 검사하려는 도구가 도메인 전체를 끌고 와야 한다), 아는 이름인지 보는 것은 조립의 몫이다.
+    조용히 기본 전략으로 떨어지면 **선언이 말하는 것과 실제로 만든 벡터가 갈리고**, 그 세대는
+    "무엇으로 만든 것인지 말할 수 없는 색인"이 된다.
+    """
+    try:
+        return build_chunker(index_settings_or_exit(requested).chunker)
+    except ValueError as error:
+        raise SystemExit(f"{error} — {DECLARATION}을 확인할 것") from error

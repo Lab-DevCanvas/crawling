@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.11 · 최종 갱신: 2026-11-08
+> 버전: 2.12 · 최종 갱신: 2026-11-16
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -37,6 +37,8 @@
 | [`schema-redesign-plan.md`](./schema-redesign-plan.md) | 데이터 스키마 개편 계획 — 기획 요구사항의 검증 결과(채택·교정·보류)와 단계별 작업 순서. 개편이 끝나면 삭제되는 한시 문서 |
 | [`rag-overview.md`](./rag-overview.md) | RAG 전체 문서 진입점과 누적 작업 기록 안내 |
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
+| [`rag-variants-guide.md`](./rag-variants-guide.md) | 조합을 **실제로 갈아끼우는 절차** — 설정만 바꾸는 사람·저장소를 다루는 사람·에이전트의 세 갈래, 층마다의 거절 지점, 용어 정의 |
+| [`rag-variants-plan.md`](./rag-variants-plan.md) | 검색의 축을 갈아끼우는 구조 — 축 추가 절차, 검증이 도는 층(선언·조립·기동·CI·배포 후), 작업 순서와 남은 단계 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
 | [`workbench-guide.md`](./workbench-guide.md) | **평가 작업대 사용 설명서** — 팀원이 읽는 글. 들어가는 법, 데이터 보기·질문 쓰기·정답 매기기의 구체적 순서, 왜 자기 질문을 자기가 못 올리는가, 막혔을 때 무엇을 보는가 |

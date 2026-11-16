@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from src.api.presenters.ai_search_presenter import to_search_command, to_search_response
 from src.api.schemas.ai_search import AISearchRequest
 from src.api.services.ai_search_service import AISearchService, SearchAdmission
+from src.core.services.chunking import CharChunker
 from src.core.services.search_policy import (
     document_version,
     eligibility,
@@ -376,14 +377,14 @@ def test_index_reuses_and_never_replaces_on_partial_failure():
             return [1.0, 0.0]
 
     store, embedding = Store(), Embedding()
-    first = asyncio.run(index_candidates([candidate()], embedding, store))
+    first = asyncio.run(index_candidates([candidate()], embedding, store, CharChunker()))
     assert first.embedded == 1
-    second = asyncio.run(index_candidates([candidate()], embedding, store))
+    second = asyncio.run(index_candidates([candidate()], embedding, store, CharChunker()))
     assert second.reused == 1 and second.embedded == 0
     original = store.records
     embedding.fail = True
     with pytest.raises(AIProviderError):
-        asyncio.run(index_candidates([candidate("b")], embedding, store))
+        asyncio.run(index_candidates([candidate("b")], embedding, store, CharChunker()))
     assert store.records == original
 
 
@@ -446,6 +447,7 @@ def test_index_resumes_checkpoint_and_bounds_retry(monkeypatch):
                 [candidate("a"), candidate("b")],
                 embedding,
                 store,
+                CharChunker(),
                 interval_seconds=6,
                 max_retries=2,
             )
@@ -454,12 +456,14 @@ def test_index_resumes_checkpoint_and_bounds_retry(monkeypatch):
     assert sleeps == [6, 30, 60]
     embedding.calls = 0
     embedding.fail_after = 100
-    summary = asyncio.run(index_candidates([candidate("a"), candidate("b")], embedding, store))
+    summary = asyncio.run(
+        index_candidates([candidate("a"), candidate("b")], embedding, store, CharChunker())
+    )
     assert summary.reused == 1 and summary.embedded == 1 and embedding.calls == 1
     assert len(store.active) == 2
     changed = candidate("a")
     changed.evidence[0].original_quote = "변경된 내용"
-    summary = asyncio.run(index_candidates([changed], embedding, store))
+    summary = asyncio.run(index_candidates([changed], embedding, store, CharChunker()))
     assert summary.embedded == 1 and summary.reused == 0
 
 
@@ -479,10 +483,14 @@ def test_index_does_not_retry_permanent_errors(monkeypatch):
 
     embedding = Embedding()
     with pytest.raises(AIProviderError):
-        asyncio.run(index_candidates([candidate()], embedding, Store(), max_retries=3))
+        asyncio.run(
+            index_candidates([candidate()], embedding, Store(), CharChunker(), max_retries=3)
+        )
     assert embedding.calls == 1
     with pytest.raises(ValueError):
-        asyncio.run(index_candidates([candidate()], embedding, Store(), max_retries=6))
+        asyncio.run(
+            index_candidates([candidate()], embedding, Store(), CharChunker(), max_retries=6)
+        )
 
 
 @pytest.mark.parametrize("mode", ["recommend", "compare", "plan"])
@@ -706,11 +714,11 @@ def test_chunk_preflight_matches_reuse_and_removes_missing_documents():
     a, b = candidate("a"), candidate("b")
     a.evidence[0].original_quote = "가" * 1400 + "나" * 1400 + "다" * 200
     store, embed = Store(), Embed()
-    chunks = prepare_chunks([a, a, b])
+    chunks = asyncio.run(prepare_chunks([a, a, b], CharChunker()))
     assert len(chunks) == 4
-    first = asyncio.run(index_candidates([a, a, b], embed, store))
+    first = asyncio.run(index_candidates([a, a, b], embed, store, CharChunker()))
     assert first.chunks == len(chunks) == embed.calls
-    second = asyncio.run(index_candidates([a], embed, store))
+    second = asyncio.run(index_candidates([a], embed, store, CharChunker()))
     assert second.embedded == 0 and second.reused == 3
     assert all(c.detail_id == "a" for _, c, _ in store.records)
 
@@ -1349,4 +1357,9 @@ def test_scholarship_retrieval_does_not_require_missing_category():
             SearchIntent("장학금", filters=SearchFilters(category="scholarship")), 40
         )
     )
-    repository.find_many.assert_called_once_with(keyword="장학", category=None, limit=40)
+    # `keyword_match`는 **낱말을 어떻게 맞출지** 고르는 축이다(조합이 정한다). 이 시험이 보는
+    # 것은 그 축이 아니라 "없는 분류를 조건으로 넣지 않는다"이므로, 기본값으로 호출되는 것만
+    # 확인한다 — 그 축을 빼면 조합 선택이 조용히 무시되는 상태로 돌아간다.
+    repository.find_many.assert_called_once_with(
+        keyword="장학", keyword_match="text", category=None, limit=40
+    )

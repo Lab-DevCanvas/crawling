@@ -21,7 +21,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -84,6 +86,25 @@ NONE_IMPLEMENTATION: Final = "none"
 #: 임베딩 차원의 상한 — 공급자가 받는 최대값.
 MAX_DIMENSION: Final = 3072
 
+#: 지금 도는 청킹 전략의 이름 — **한 글자가 세 곳을 함께 정한다.**
+#:
+#:   1. 청크 ID의 접두사(`{공고}:char-v1:{해시}`). 임베딩 캐시의 키다.
+#:   2. 세대 행에 적히는 전략(`rag_generations.chunk_strategy`).
+#:   3. 선언이 전략을 고를 때 쓰는 이름.
+#:
+#: 세 곳이 갈리면 조용히 망가진다 — 캐시가 전부 미스가 되어 전량을 다시 임베딩하거나(돈),
+#: 전략이 다른 벡터가 한 세대에 섞인다(비교가 오염된다). 그래서 이름을 여기 한 번만 적는다.
+#: 값을 바꾸는 것은 **새 세대로 다시 색인한다**는 뜻이고, 그 사실은
+#: `tests/unit/test_chunking_contract.py`의 골든이 마주하게 만든다.
+CHUNK_STRATEGY_CHAR: Final = "char-v1"
+
+#: 필드·단락 경계로 자르는 전략의 이름. 위와 같은 규율이 적용된다 — 이름을 바꾸면
+#: 그 전략으로 만든 벡터를 아무도 찾지 못한다.
+CHUNK_STRATEGY_FIELDS: Final = "fields-v1"
+
+#: 조각마다 **그 공고가 무엇인지**를 앞에 붙이는 전략의 이름.
+CHUNK_STRATEGY_CONTEXT: Final = "context-v1"
+
 
 class VariantDeclarationError(Exception):
     """선언을 읽을 수 없거나 말이 되지 않는다.
@@ -115,6 +136,11 @@ class IndexSettings:
 
     model: str
     dimension: int
+    #: 근거를 **무엇으로 잘라** 임베딩했는가. 모델·차원과 같은 급으로 두는 이유: 셋 중 하나만
+    #: 달라도 저장된 벡터와 질의 벡터가 같은 공간에 있지 않다. 그래서 세대 행도 셋을 함께 적고,
+    #: 어긋나면 검색을 거절한다. 어떤 이름을 쓸 수 있는지는 **조립**이 안다 — 이 파서가 구현
+    #: 목록을 알면 선언만 검사하려는 도구가 도메인 전체를 끌고 와야 한다(단계 이름과 같은 이유).
+    chunker: str
 
 
 @dataclass(frozen=True)
@@ -307,7 +333,47 @@ def _parse_index(
             f"{source}의 변형 '{name}'의 `index.dimension`이 범위를 벗어났다"
             f"(1~{MAX_DIMENSION}): {dimension}"
         )
-    return IndexSettings(model=model.strip(), dimension=dimension)
+    chunker = body.get("chunker")
+    if not isinstance(chunker, str) or not chunker.strip():
+        raise VariantDeclarationError(
+            f"{source}의 변형 '{name}'의 `index.chunker`가 비어 있다 — "
+            f"무엇으로 자른 벡터인지가 선언에 없으면, 전략이 다른 벡터가 한 세대에 섞인다"
+        )
+
+    return IndexSettings(model=model.strip(), dimension=dimension, chunker=chunker.strip())
+
+
+def variant_fingerprint(variant: SearchVariant, vetoed: Iterable[str] = ()) -> str:
+    """조합의 **지문** — 이름과 내용을 한 줄로 요약한 값.
+
+    왜 필요한가: "배포가 끝났다"와 "배포된 것이 선언과 같다"는 다른 말이다. 리비전이 같아도
+    선언 파일이 서버에서 달라지면 다른 조합이 돌고, 그 차이는 검색을 해 보기 전까지 보이지
+    않는다. 지문을 기동 로그와 배포 검증이 **대조**하면 그 차이가 그 자리에서 드러난다.
+
+    왜 이름만으로는 안 되는가: 같은 이름의 조합이 단계 하나만 달라진 채 배포될 수 있다 —
+    그러면 이름은 같고 도는 것은 다르다. 그래서 단계와 색인 설정을 함께 해시한다.
+
+    왜 해시인가: 값 자체를 내보내면 어떤 공급자를 쓰는지가 노출된다. 지문은 **같은지 다른지**를
+    말할 뿐이고, 무엇이 다른지는 선언 파일을 가진 사람만 알 수 있다.
+
+    `vetoed`가 있는 이유: **선언이 아니라 지금 도는 것**을 가리켜야 한다. 기능 스위치는 선언이
+    적어 둔 단계를 끌 수 있어서(`AI_RERANK_ENABLED=false`), 선언만 해시하면 재정렬이 빠진 채
+    도는 기계도 "baseline이 온전히 돈다"고 말한다 — 평가가 그 차이를 모른 채 두 기계의 결과를
+    비교하게 된다. 꺼진 단계를 지문에 넣으면 그 둘이 다른 값이 된다.
+    """
+    index = variant.index
+    # `none`으로 적은 단계는 애초에 돌지 않으므로 끈다고 달라질 것이 없다 — 그것까지 넣으면
+    # 같은 것이 도는 두 기계가 다른 지문을 갖는다.
+    dropped = sorted(stage for stage in set(vetoed) if variant.uses(stage))
+    body = "|".join(
+        [
+            variant.name,
+            *(f"{stage}={variant.stages[stage]}" for stage in sorted(variant.stages)),
+            "" if index is None else f"index={index.model}:{index.dimension}:{index.chunker}",
+            *(f"off={stage}" for stage in dropped),
+        ]
+    )
+    return f"{variant.name}:{hashlib.sha256(body.encode()).hexdigest()[:12]}"
 
 
 def active_variant(requested: str, path: Path | None = None) -> SearchVariant:

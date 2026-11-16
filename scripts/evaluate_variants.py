@@ -89,7 +89,9 @@ def main(argv: list[str] | None = None) -> int:
     services = {}
     try:
         for name in args.variants:
-            services[name] = build_ai_search_service(db, name)
+            # 평가 회차의 기록은 **평가로 표시한다.** 표시하지 않으면 조합 × 질문 수로
+            # 곱해진 기록이 사람의 검색과 섞여, 실사용 집계가 전부 틀린다.
+            services[name] = build_ai_search_service(db, name, trace_source="evaluation")
     except Exception as exc:  # noqa: BLE001 - 조립 실패는 설정 문제이므로 사유만 말한다
         print(f"[evaluate_variants] 조합을 조립할 수 없다: {exc}", file=sys.stderr)
         return 2

@@ -4,14 +4,14 @@
 # 평가가 비교할 변형 둘을 읽는다. 둘이 같은 파일을 보기 때문에 "평가에서 이겼는데 운영에서는
 # 다른 것이 돌고 있었다"가 생기지 않는다.
 #
-# 규칙 셋:
+# 규칙 넷:
 #   1. 단계 이름은 `src/core/ports/ai_search.py`의 Port와 하나씩 대응한다. 여기 없는 이름을
 #      적으면 검사기가 막는다 — 오타가 조용히 기본 구현으로 떨어지면 비교가 "차이 없음"을
 #      말하게 되고, 그것이 가장 알아채기 어려운 실패다.
 #   2. 구현 이름은 조립이 아는 이름만 쓴다. 모르는 이름도 검사기가 막는다.
 #   3. `none`은 "이 단계를 쓰지 않는다"는 뜻이다. 빠뜨린 것과 일부러 끈 것을 가르기 위해
 #      명시적으로 적는다.
-#   4. 벡터를 쓰는 변형은 `[variants.<이름>.index]`에 임베딩 모델과 차원을 적는다. 쓰지 않는
+#   4. 벡터를 쓰는 변형은 `[variants.<이름>.index]`에 임베딩 모델·차원과 **자르는 방식**을 적는다. 쓰지 않는
 #      변형에 적으면 거절된다 — 아무 영향도 주지 않으면서 "이 모델을 쓴다"고 읽히기 때문이다.
 #
 # 설정의 기능 스위치(`AI_VECTOR_ENABLED` 등)와의 관계: **스위치는 끄는 것만 할 수 있다.**
@@ -32,6 +32,10 @@ description = "지금 운영에서 도는 조합. 모든 단계를 한 공급자
 [variants.baseline.index]
 model = "gemini-embedding-001"
 dimension = 768
+# 근거를 무엇으로 잘라 임베딩하는가. 모델·차원과 **같은 급**이다 — 셋 중 하나만 달라도 저장된
+# 벡터와 질의 벡터가 같은 공간에 있지 않아, 세대 행도 셋을 함께 적고 어긋나면 검색을 거절한다.
+# 이 값을 바꾸는 것은 "새 세대로 전수 재색인한다"는 뜻이다(같은 세대로 돌리면 옛 청크가 지워진다).
+chunker = "char-v1"
 
 [variants.baseline.stages]
 query_interpreter = "google"
@@ -56,4 +60,189 @@ embedding = "none"
 vector_retriever = "none"
 relevance = "grounded"
 reranker = "none"
+generator = "google"
+
+
+[variants.fields-chunking]
+description = """
+자르는 방식만 바꾼 조합 — 글자 수 대신 **필드·단락 경계**로 자른다. 단계 구현은 운영과 같다.
+이 조합으로 색인하려면 **새 세대 이름**이 필요하다(같은 세대로 돌리면 옛 청크가 지워지고,
+전략이 다른 벡터는 세대 대조에서 거절된다). 그래서 이 선언은 비교용이고, 운영 기본값은
+`baseline`이다.
+"""
+
+[variants.fields-chunking.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "fields-v1"
+
+[variants.fields-chunking.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"
+
+
+[variants.substring-keyword]
+description = """
+낱말을 맞추는 방식만 바꾼 조합 — 전문 색인 대신 **부분 일치**로 찾는다. 한국어는 조사가 붙어
+전문 색인의 토큰과 어긋나는 일이 있다(원문의 "장학금을"과 질의 "장학금"). 대가가 둘이다:
+관련도 순위가 없어 최신순이 되므로 순위 합성에 들어가는 신호가 달라지고, 대소문자를 무시하는
+정규식은 색인을 타지 못해 질의마다 전체를 훑는다. 그래서 비교용이고 운영 기본값이 아니다.
+"""
+
+[variants.substring-keyword.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.substring-keyword.stages]
+query_interpreter = "google"
+keyword_retriever = "activity_substring"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-fragment]
+description = """
+관련성 판정을 **분류 모델**이 하는 조합 — 글을 쓰지 않는 모델에게 후보마다 "이 공고를 입증하는
+구절 하나"를 고르게 하고, 서버가 그 ID로 원문과 근거를 복원한다. 원문 대조는 그대로 유지되므로
+환각 방어가 줄지 않는다. 포기하는 것은 사람에게 보일 **이유 문장**이고, 그것은 생성 단계가 맡는다.
+후보 전체를 한 번의 호출로 묻는다 — 비용과 지연의 이득이 거기서 나온다.
+`DECISION_ENABLED`와 키가 없으면 **이 조합으로는 `/health`가 실패한다** — 기동 시 조립을
+확인하기 때문이다(그래서 그 배포는 되돌아간다). 프로세스는 죽지 않는다.
+"""
+
+[variants.decision-fragment.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-fragment.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_fragment"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-binary]
+description = """
+가장 싼 판정 — 후보마다 적합/부적합만 받는다. **원문 대조가 사라진다**: 모델이 고른 구절이
+실제로 근거에 있는지 확인할 수 없고, 그래서 환각 방어가 한 겹 적다. 비용·지연의 바닥선을 재는
+용도이며, 이 조합이 품질에서 이기더라도 그 대가를 함께 적어야 한다.
+"""
+
+[variants.decision-binary.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-binary.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_binary"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-then-grounded]
+description = """
+두 겹 판정 — 분류 모델이 후보를 걸러내고, 통과한 것만 기존 판정기가 구절·이유를 달아 확인한다.
+기존 계약을 그대로 지키면서 생성 모델이 보는 입력량을 줄인다. 대가는 호출이 둘이라는 것이고,
+지연이 나빠질 수 있다. 그 맞바꿈이 이득인지는 재 봐야 한다.
+"""
+
+[variants.decision-then-grounded.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-then-grounded.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "decision_then_grounded"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-interpreter]
+description = """
+질문 해석을 **분류 모델**이 하는 조합 — 공고 유형·정렬·기간 종류·자격 요구를 고르게 하고,
+벡터 질의는 **사용자 문장을 그대로** 쓴다. 생성 모델 호출이 완전히 사라진다(그래서 비용·지연의
+이득을 기대하지만 **재 보기 전까지는 기대다**). 포기하는 것은 분명하다: 되묻기, 마감일·금액 같은 수치 조건, 이전 결과 번호,
+질의 문장 다듬기. 낱말은 **룰 기반 추출**이 뽑는다 — 낱말이 비면 검색이 "최신 목록"이 되므로
+그 추출이 이 조합의 전제다.
+"""
+
+[variants.decision-interpreter.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-interpreter.stages]
+query_interpreter = "decision_raw"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"
+
+
+[variants.decision-interpreter-llm]
+description = """
+섞은 조합 — 필터는 분류 모델이 고르고, 질의 문장과 낱말은 생성 모델이 만든다. 호출이 둘로
+남으므로 비용 이득은 없다. 바꾸는 것은 "열거형을 누가 고르는가"뿐이고, 생성 모델이 유형을
+잘못 고르는 일이 있는지를 재는 용도다. 포기하는 것이 없어 정확도 위험이 가장 작을 것으로 **기대한다**(측정 전이다).
+"""
+
+[variants.decision-interpreter-llm.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "char-v1"
+
+[variants.decision-interpreter-llm.stages]
+query_interpreter = "decision_llm"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"
+
+
+[variants.context-chunking]
+description = """
+조각마다 **그 공고가 무엇인지**(제목·기관·유형)를 앞에 붙여 자른 조합. 조각 하나만 읽으면
+어느 공고의 조건인지 알 수 없고, "지원 대상: 만 19~34세" 같은 조각은 수백 공고에서 거의 같은
+글이라 벡터 공간에서 서로 가까워진다. 맥락은 **원장에서** 가져오므로 추가 비용이 0이고 청크
+ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시가 통째로 미스가 된다(계획 문서의
+열린 항목). 이 조합도 새 세대로 전수 재색인이 필요하다.
+"""
+
+[variants.context-chunking.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "context-v1"
+
+[variants.context-chunking.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
 generator = "google"

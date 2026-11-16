@@ -1,6 +1,6 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.9 · 최종 갱신: 2026-11-16
+> 버전: 2.11 · 최종 갱신: 2026-11-16
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
 > 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
@@ -51,10 +51,16 @@ flowchart TD
 | RAG nginx → API | 인증된 요청을 loopback API로 전달 | 내부 HTTP, 인증·포트 제한은 아래 HTTPS 절 |
 | Next.js → 메인 API | 일반 공고 목록·상세 조회 | AI 검색과 별도 일반 API 설정 사용 |
 | 메인 수집 → 운영 원장 | 원본·공고·검색 변경 기록 저장 | MongoDB 연결 |
-| RAG API·워커 → 운영 원장 | 검색 근거와 변경 기록 조회 | 읽기 전용 MongoDB 연결 |
+| RAG API·워커 → 운영 원장 | 검색 근거와 변경 기록 조회 | API 서버와 **같은 계정**(쓰기 가능). 코드는 읽기만 한다 |
 | RAG API → 로컬 MongoDB | 요청·메시지별 내부 진단 기록 | 별도 쓰기 연결 |
 | RAG API·워커 → 검색 DB | 벡터 검색·색인·작업 상태 저장 | PostgreSQL 연결 |
 | 오케스트레이터 → 두 기계 | 정해진 시각에 컨테이너를 띄우고 끝날 때까지 지켜본다 | SSH(전용 연산자) |
+
+**원장 계정을 두 기계로 가르지 않는다.** 둘이 비밀값 저장소의 같은 키(`MONGODB_URI`)를 읽으므로,
+가르려면 같은 이름이 기계마다 다른 값을 가져야 한다 — 그 상태는 저장소에서 섞인다. 게다가 다음
+기획에서 agent가 원장에 쓰는 작업이 예정되어 있어, 그때 다시 합쳐야 한다. 대가는 **이 기계가
+필요보다 넓은 권한을 먼저 갖는다**는 것이다(침해 시 원장이 쓰기까지 노출된다). 쓰기 작업이
+예정에서 빠지면 읽기 전용 계정으로 되돌리는 쪽이 맞다.
 
 메인 VM의 사양·주소는 아래 운영 서버 정보, RAG VM의 사양·주소·포트는 별도 RAG 파일럿과
 고정 IP HTTPS 절을 따른다. 로컬 MongoDB는 운영 Atlas와 별개이며 검색 진단 기록을 저장한다. 보존 기준은 아래 정책을 따른다.
@@ -387,6 +393,41 @@ gcloud compute ssh taco-rag-pilot-vm --project=taco-infocrawling --zone=us-centr
 gcloud compute instances stop taco-rag-pilot-vm --project=taco-infocrawling --zone=us-central1-a
 ```
 
+### 배포가 기록하는 것 — 무엇이 도는가
+
+배포는 health가 통과한 뒤 그 기계에서 도는 **검색 조합의 지문**을 받아 `DEPLOY_VARIANT`로
+출력한다. 리비전이 같아도 조합은 다를 수 있다 — 조합 이름은 이미지가 아니라 그 기계의 설정
+파일에서 오기 때문이다.
+
+`EXPECTED_SEARCH_VARIANT`를 배포 환경에 주면 **다를 때 되돌린다**(옛 이미지로 재기동). 주지
+않으면 기록만 한다 — 기대를 추측해 되돌리면 멀쩡한 배포를 깨뜨린다.
+
+조합이 조립될 수 없으면 애초에 health가 통과하지 않는다. 기동 시점 검증이 거절하기 때문이고,
+그래서 설정이 깨진 배포는 **자동으로 옛 이미지로 돌아간다**(전에는 서버가 뜬 채 검색만 전부
+거절됐고, 그 배포는 성공으로 남았다).
+
+### RAG 기계의 설정을 비밀값 저장소에서 받기
+
+이 기계의 설정 파일은 오래 **손으로** 만들어졌다. 그래서 배포가 그 파일을 건드리지 않았고,
+값이 어디서 왔는지는 기계에 들어가 봐야 알 수 있었다. 이제 저장소에서 받아 올릴 수 있다.
+
+| 무엇 | 어디 |
+|---|---|
+| 그 기계가 필요한 키의 선언 | `deploy/rag-gcp/env.keys`(`KEY=`는 필수, `# KEY=`는 선택) |
+| 선언한 키만 환경에서 뽑는 렌더러 | `scripts/render_rag_env.sh` — **필수 키가 비어 있으면 실패한다** |
+| 켜고 끄는 스위치 | 배포 환경의 `RAG_ENV_FROM_INFISICAL=true` |
+| 기계에 놓이는 파일 | `.env.rag-infisical`(권한 600). 기존 두 파일 **뒤에** 지정되어 같은 키를 가린다 |
+
+**기존 파일을 덮지 않는다.** 나중에 지정한 env 파일이 우선하므로, 올린 파일이 선언한 키만
+가리고 나머지는 그대로 남는다 — 되돌리기는 그 기계에서 `.env.rag-infisical`을 지우는 일이다.
+
+스위치가 꺼져 있으면 배포가 그 사실을 출력한다(`[rag-env] ...`). 조용히 한쪽으로 떨어지지
+않게 두는 이유는, 설정이 어디서 오는지가 보이지 않으면 값을 고쳐도 왜 바뀌지 않는지 알 수
+없기 때문이다.
+
+켜기 전에 할 일은 **그 키들을 저장소에 넣는 것**뿐이다. 넣지 않고 켜면 배포가 렌더링 단계에서
+멈추고 어느 키가 없는지 이름을 말한다 — 빈 값으로 멀쩡한 설정을 덮는 것보다 그쪽이 낫다.
+
 ### 운영 원장 연결 상태
 
 RAG VM의 `rag_reader` 계정은 운영 `taco_infocroll` DB에 대한 `read` 역할만 갖는다.
@@ -408,8 +449,9 @@ RAG VM의 `rag_reader` 계정은 운영 `taco_infocroll` DB에 대한 `read` 역
 sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -f docker-compose.rag-gcp.yml -p taco-rag-pilot up -d --no-deps api
 ```
 
-온라인 원문·공고 재조회는 최대 8개씩 병렬 처리한다. 원장 계정은 읽기 전용이므로 API 시작의
-공통 인덱스 생성 요청은 권한 오류 경고를 남기고 기동은 계속된다. 원장 쓰기 엔드포인트를
+온라인 원문·공고 재조회는 최대 8개씩 병렬 처리한다. 서버에 오래 놓여 있던 계정이 읽기
+전용이면 API 시작의 공통 인덱스 생성 요청이 권한 오류 경고를 남기고 기동은 계속된다(그 실패를
+삼키는 이유는 `src/api/main.py`의 수명 훅에 적혀 있다). 원장 쓰기 엔드포인트를
 파일럿에서 사용하지 않으며 DB 권한으로도 차단된다.
 
 전체 원장 전환 후 하이브리드 추천 3건·공고 비교 3건을 확인했다. 일반 후속 계획은 확인 질문으로
@@ -422,16 +464,27 @@ sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -
 전체 재색인 cron을 추가하지 않는다. 변경 기록과 재시도 방식은 [AI 검색](./ai-search.md)의
 “크롤링 연동 증분 색인”을 따른다.
 
-RAG VM의 `taco-rag-pilot-sync-worker-1`은 읽기 전용 원장 계정으로 변경 기록을 10초마다 확인한다.
-이미지는 `taco-rag-pilot:sync`이며 `:local` 태그도 같은 이미지다. 새 임베딩 요청은 KST 하루
-500개로 제한하고 상태와 재시도 정보는 PostgreSQL에 저장한다. 실행 명령은 다음과 같다.
+**변경 색인을 깨우는 것은 이제 상시 워커가 아니라 수집 회차다.** `index_changes` DAG가 수집
+회차 자산을 보고 돌고(설명은 [Airflow 운영](./airflow-operations.md)), 새 임베딩 요청은 KST 하루
+500개로 제한하며 상태와 재시도 정보는 PostgreSQL에 저장한다.
+
+**배포가 `taco-rag-pilot-sync-worker-1`을 내린다**(`rm -sf`). 띄우지 않는 것만으로는 전에 띄워 둔
+컨테이너가 남고, 그러면 DAG와 같은 큐를 보다가 저장소 잠금에 거절당해 **DAG 회차가 매번 실패**
+한다 — 사유는 종료 코드뿐이어서 코드가 틀린 것처럼 보인다. 그래서 배포는 남아 있는 워커를
+되돌림 사유로 본다.
+
+워커로 되돌려야 하는 상황(DAG를 멈추고 즉시 색인을 재개해야 할 때)의 실행 명령은 다음과 같다.
+**다음 배포가 이 컨테이너를 다시 지우므로**, 되돌림을 유지하려면 저장소 쪽도 함께 되돌린 커밋이
+필요하다.
 
 ```bash
-sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync up -d --no-deps sync-worker
+sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync up -d --no-deps sync-worker
 ```
 
-수동 전수 색인 전에는 같은 Compose 명령의 `stop sync-worker`로 워커를 중지하고 완료 후 다시
-시작한다. 전수 배치와 워커는 **같은 advisory lock을 잡으므로**, 워커를 멈추지 않고 전수 배치를 돌리면 그 배치가 거절된다 — 조용히 덮어쓰지 않는다. 그래도 멈추고 돌리는 절차는 그대로다: 거절당한 배치는 "했다"고 믿기 쉽다.
+수동 전수 색인 전에는 색인 DAG를 멈춘다(워커로 되돌려 둔 상태라면 같은 Compose 명령의
+`stop sync-worker`). 전수 배치와 변경 색인은 **같은 advisory lock을 잡으므로**, 멈추지 않고 전수
+배치를 돌리면 그 배치가 거절된다 — 조용히 덮어쓰지 않는다. 그래도 멈추고 돌리는 절차는 그대로다:
+거절당한 배치는 "했다"고 믿기 쉽다.
 
 운영 API 이미지는 `taco-infocroll-api:rag-sync`이며 기본 태그에도 적용했다. 이전 컨테이너
 `taco-api-before-rag-sync-20261006`와 이미지 `taco-infocroll-api:before-rag-sync`는 복구용으로
@@ -475,8 +528,9 @@ RAG API 이미지는 `taco-rag-pilot:quality-question`이다. 원 질문을 포�
 deployed-revision 파일로 실행 버전을 확인한다. health 실패 시 이전 이미지로 복구한다.
 
 RAG 스크립트는 기존 VM·서버 설정 파일이 준비된 환경을 대상으로 하며, 비밀 설정과 데이터 볼륨을
-보존한다. 생산 API 설정은 Infisical에서 받은 값을 권한 제한 임시 파일로 전송한다. RAG 전용
-설정은 기존 권한 600 파일을 유지하며 그 환경의 비밀값 중앙 관리 이전은 별도 작업이다.
+보존한다. 생산 API 설정은 Infisical에서 받은 값을 권한 제한 임시 파일로 전송한다.
+RAG 전용 설정도 **같은 저장소에서 받을 수 있다**(아래 "RAG 기계의 설정을 비밀값 저장소에서 받기").
+스위치가 꺼져 있으면 서버의 기존 권한 600 파일을 그대로 쓴다.
 
 기존 수동 패치 이미지 이름은 이력 식별용으로 보존하지만, 이후 현재 배포 버전의 기준은 커밋
 라벨이다. 이 절의 작업은 구현·테스트 기준을 서술하며 실제 배포 성공 기록은 배포 로그에 남긴다.

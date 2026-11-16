@@ -293,6 +293,29 @@ class PublishStatus(StrEnum):
 #
 # 이 표가 기존 분류를 빠짐없이 덮는지는 `tests/unit/test_opportunity_enums.py`가 검증한다 —
 # 하나라도 빠지면 그 문서가 이관에서 유형 없이 남는다.
+#: 검색에서 **걸러낼 수 있는** 분류 값. 위 8종에 옛 값 하나를 더한 집합이다.
+#:
+#: 왜 옛 값이 들어 있는가: 원장에는 이관 전 분류가 남은 문서가 있고(`government-policy`),
+#: 사용자가 그 값으로 거를 수 있어야 그 문서들이 검색에서 사라지지 않는다. 이관이 끝나면 여기서
+#: 지운다.
+#:
+#: 왜 한곳에 모으는가: 이 집합이 두 곳에 있었다 — 질문 해석이 고를 수 있는 값과 정책이 받아들이는
+#: 값. 둘이 갈리면 **한쪽은 고를 수 없고 다른 쪽은 받아들이는 값**이 생기고, 그 값으로 거르려는
+#: 질문은 필터가 조용히 사라진 채 돈다. 어긋남은 `tests/unit/test_opportunity_enums.py`가 막는다.
+SEARCH_FILTER_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "contest",
+        "activity",
+        "job",
+        "internship",
+        "scholarship",
+        "youth-policy",
+        "government-policy",
+        "housing",
+        "startup-support",
+    }
+)
+
 LEGACY_CATEGORY_TO_TYPE: dict[str, OpportunityType] = {
     "contest": OpportunityType.CONTEST,
     "activity": OpportunityType.EXTRACURRICULAR,

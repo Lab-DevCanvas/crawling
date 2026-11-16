@@ -224,3 +224,73 @@ def test_storage_cold_start_can_exceed_half_a_second():
         assert len(store.rows) == 2
 
     asyncio.run(run())
+
+
+# ---------------------------------------------------------------------------
+# 기록을 **끌 수 있는가**
+#
+# 이 기록은 요청마다 단계 수만큼 문서를 쓴다. 보존 기간이 있어도 쓰기 부하와 저장 비용이 늘고,
+# 그 기계가 좁아졌을 때 "검색을 살리려면 기록을 먼저 끈다"는 선택지가 있어야 한다. 스위치가
+# 아무것도 하지 않으면 그 선택지가 **있다고 믿는 상태**가 된다.
+# ---------------------------------------------------------------------------
+def test_the_switch_turns_the_trace_store_off(monkeypatch):
+    from src.api.deps import get_search_trace_repository
+    from src.shared.config import get_settings
+
+    monkeypatch.setenv("AI_TRACE_ENABLED", "false")
+    get_settings.cache_clear()
+
+    store = get_search_trace_repository()
+
+    get_settings.cache_clear()
+    assert store is None, "꺼 두었는데 기록을 담는 자리가 만들어졌다"
+
+
+# ---------------------------------------------------------------------------
+# 평가 회차가 운영 기록과 **섞이지 않는가**
+#
+# 평가는 운영과 **같은 조립 자리**를 쓴다(평가가 따로 조립하면 평가가 잰 파이프라인과 운영이
+# 도는 파이프라인이 갈린다). 그래서 구별하지 않으면 조합 × 질문 수로 곱해진 기록이 사람의
+# 검색과 한 자리에 쌓이고, "실사용이 어땠나"를 묻는 집계가 전부 틀린다 — 그 틀림은 숫자가
+# 그럴듯해서 드러나지 않는다.
+# ---------------------------------------------------------------------------
+def test_the_assembly_marks_where_the_request_came_from(monkeypatch, fake_db):
+    import src.api.deps as deps
+
+    captured: dict[str, object] = {}
+
+    class _Service:
+        def __init__(self, *args, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(deps, "AISearchService", _Service)
+    monkeypatch.setattr(deps, "get_search_trace_repository", lambda: object())
+    monkeypatch.setenv("AI_SEARCH_ENABLED", "true")
+    from src.shared.config import get_settings
+
+    get_settings.cache_clear()
+    deps.build_ai_search_service(fake_db, "baseline", trace_source="evaluation")
+    get_settings.cache_clear()
+
+    assert captured["trace_metadata"]["source"] == "evaluation"
+
+
+def test_the_assembly_defaults_to_operational(monkeypatch, fake_db):
+    """부르는 쪽이 적지 않으면 운영이다 — 조립이 추측하면 평가가 운영으로 기록된다."""
+    import src.api.deps as deps
+
+    captured: dict[str, object] = {}
+
+    class _Service:
+        def __init__(self, *args, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(deps, "AISearchService", _Service)
+    monkeypatch.setattr(deps, "get_search_trace_repository", lambda: object())
+    from src.shared.config import get_settings
+
+    get_settings.cache_clear()
+    deps.build_ai_search_service(fake_db, "baseline")
+    get_settings.cache_clear()
+
+    assert captured["trace_metadata"]["source"] == "operational"

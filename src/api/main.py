@@ -17,6 +17,7 @@ FastAPI 앱 엔트리포인트.
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -24,6 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
+from src.api.deps import verify_search_assembly
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
@@ -43,12 +45,23 @@ from src.api.routers import (
     raw,
     source_configs,
 )
+from src.core.services.alert_throttle import AlertThrottle
+from src.infra.alerting import WebhookAlerts
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
 from src.shared.config import get_settings
+from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.errors.base import AppError
 
 settings = get_settings()
+
+
+#: 같은 종류의 서버 오류를 다시 알리기까지 기다리는 시간.
+#:
+#: 5분인 이유: 더 짧으면 한 번의 장애가 채널을 덮어 받는 쪽이 알림을 거절하기 시작하고, 더
+#: 길면 "고쳤는데 또 났다"를 늦게 안다. 묶인 건수는 알림 본문에 함께 적히므로, 창을 길게 잡아도
+#: 몇 번 났는지는 잃지 않는다.
+ALERT_WINDOW = timedelta(minutes=5)
 
 
 @asynccontextmanager
@@ -64,6 +77,32 @@ async def lifespan(_app: FastAPI):
         logging.getLogger("taco_infocroll.api").warning(
             "MongoDB 인덱스 생성 실패(서버는 계속 기동함, DB 연결 필요한 요청만 실패함): %s", e
         )
+    # 검색 조합이 **조립할 수 있는지** 기동 때 확인한다. 조립은 요청마다 일어나므로, 선언의
+    # 오타나 꺼진 스위치는 서버가 뜬 뒤 요청에서만 드러나고 그동안 health는 통과했다 — 그러면
+    # 배포의 자동 복구가 발동하지 않아 **설정이 깨진 배포가 그대로 남는다.**
+    #
+    # **그런데 여기서 예외를 올리면 안 된다.** 이 값들의 일부는 그 기계의 손으로 만든 설정
+    # 파일에서 온다(`SEARCH_VARIANT`·분류 모델 스위치). 거기에 오타가 있으면 프로세스가 죽고
+    # `restart: unless-stopped`가 무한히 다시 띄우며, 원인이 이미지가 아니라 기계의 설정이므로
+    # **옛 이미지로 되돌려도 똑같이 죽는다** — 배포와 무관한 재부팅으로도 발동해 그 기계의 모든
+    # 경로가 함께 사라진다. 검색 설정 오류를 전면 장애로 바꾸는 대가는 너무 크다.
+    #
+    # 그래서 **기억해 두고 `/health`를 실패시킨다.** 배포의 health 관문은 그대로 작동해 되돌리고
+    # (그 배포는 성공으로 남지 않는다), 프로세스는 살아 있어 재시작 루프에 빠지지 않으며 앞단이
+    # 연결 거부 대신 503을 돌려준다. 데이터베이스·공급자를 부르지 않으므로 외부 의존이 늦게
+    # 떠도 막히지 않는다.
+    logger = logging.getLogger("taco_infocroll.api")
+    try:
+        _app.state.search_variant_error = None
+        logger.info("search_variant fingerprint=%s", verify_search_assembly())
+    except SearchVariantSetupError as error:
+        _app.state.search_variant_error = str(error)
+        logger.error("검색 조합을 조립할 수 없습니다(health가 실패한다): %s", error)
+    # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 묶는 기억이
+    # 매번 비어 같은 오류가 그대로 쏟아진다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고
+    # 끄는 스위치를 따로 두지 않는다(값이 스위치다).
+    _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
+    _app.state.alert_throttle = AlertThrottle(window=ALERT_WINDOW)
     yield
 
 

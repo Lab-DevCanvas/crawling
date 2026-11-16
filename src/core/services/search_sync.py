@@ -1,6 +1,7 @@
 """변경 작업을 공고별로 색인한다. 완료 벡터 재사용·최신 버전 확인·실패 격리를 담당한다."""
 
 from src.core.ports.ai_search import EmbeddingPort, KeywordRetrieverPort
+from src.core.ports.chunking import ChunkerPort
 from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePort
 from src.core.services.search_indexing import prepare_chunks
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
@@ -11,6 +12,7 @@ async def sync_once(
     store: SearchSyncStorePort,
     reader: KeywordRetrieverPort,
     embedding: EmbeddingPort,
+    chunker: ChunkerPort,
     limit: int = 10,
 ) -> dict[str, int]:
     incoming = events.after(store.cursor(), 100)
@@ -37,7 +39,7 @@ async def sync_once(
         stage = "source_read"
         try:
             candidates = await reader.reload([job["detail_id"]])
-            chunks = prepare_chunks(candidates)
+            chunks = await prepare_chunks(candidates, chunker)
             stage = "cache_read"
             cached = store.cached_embeddings(list(chunks))
             records = []

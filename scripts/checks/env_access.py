@@ -86,6 +86,16 @@ EXEMPT: frozenset[str] = frozenset(
         "scripts/check_env_access.py",
         "tests/unit/test_env_access.py",
         "tests/fixtures/bad_env_access.py",
+        # RAG 기계 안에서 도는 감시다. 그 기계에는 이 저장소가 **설치되지 않는다** —
+        # 배포가 이 파일과 보내는 모듈만 `/opt/taco-rag-maintenance/`에 평평하게 올리고,
+        # 거기에는 `src/`도 그 의존성도 없다. 규칙이 말하는 "환경이 갈린 곳에서는 그 환경의
+        # 한 곳이 진입점이다"가 그대로 해당한다. 여기서 읽는 키는 하나(`FAILURE_WEBHOOK_URL`)
+        # 이고 `.env.example`에 이미 있다.
+        "scripts/watch_rag_machine.py",
+        # 자식 셸에게 넘길 **프로세스 환경을 만드는** 시험이다. 설정을 읽는 것이 아니라
+        # 렌더러에게 줄 환경을 꾸미는 것이고(선언한 키만 지우고 채운다), 환경을 통째로
+        # 비우면 셸과 `sed`가 그 환경에서 죽어 렌더러의 결함처럼 보인다.
+        "tests/unit/test_rag_env_declaration.py",
     }
 )
 

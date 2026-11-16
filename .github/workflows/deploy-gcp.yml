@@ -54,7 +54,7 @@ jobs:
           # 그러면 새 컨테이너를 들이는 첫 배포가 '아직 없다'는 이유로 영원히 막힌다.
           # 없는 것은 absent로 적어 리비전 대조에서 어긋나게 둔다 — 그 자체가 배포하라는 뜻이다.
           main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='for c in taco-api taco-workbench; do sudo docker inspect "$c" --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" 2>/dev/null || echo "DEPLOY_REVISION true absent"; done')
-          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}"')
           main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
           rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
           revisions=()
@@ -72,7 +72,7 @@ jobs:
           $rag_state"
           # 컨테이너 **수를 센다.** 목록의 단일 출처는 src/shared/config/containers.py이고,
           # 이 숫자가 그것과 어긋나지 않는지는 tests/unit/test_deployed_containers.py가 본다.
-          if [ "${#revisions[@]}" -ne 4 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
+          if [ "${#revisions[@]}" -ne 3 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
           bash scripts/should_deploy.sh "$HEAD_SHA" "${revisions[@]}" >> "$GITHUB_OUTPUT"
 
       # 비밀값은 **Infisical 한 곳**에서 받는다. 예전에는 같은 값이 저장소 비밀값으로도 등록돼
@@ -107,8 +107,18 @@ jobs:
           AI_INDEX_EVENTS_ENABLED: "true"
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
 
+      # 두 값을 **여기 적는 이유**: 위의 Infisical 단계가 받은 키를 전부 `$GITHUB_ENV`에 쓰므로
+      # 적지 않아도 전달은 된다. 그러면 저장소 어디에도 이 이름이 없어 "그 관문은 배선되지
+      # 않았다"로 읽히고, 실제로 누가 지워도 아무것도 깨지지 않는다. 적어 두면 전달 경로가
+      # 눈에 보이고 `tests/unit/test_gcp_deploy_rag.py`가 그 두 줄을 지키게 된다.
+      #
+      # 둘 다 **Infisical prod에 넣어야** 값이 생긴다. 없으면 빈 값이고, 빈 값은 각각
+      # "조합을 판정하지 않는다"와 "서버의 기존 설정 파일을 그대로 쓴다"를 뜻한다.
       - name: 같은 커밋을 RAG API와 색인 워커에 배포
         if: steps.changed.outputs.deploy == 'true'
+        env:
+          EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}
+          RAG_ENV_FROM_INFISICAL: ${{ env.RAG_ENV_FROM_INFISICAL }}
         run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"
 
       # 오케스트레이터는 코드가 바뀌었을 때만 교체한다. 손으로만 올리면 저장소의 DAG와 돌고 있는 DAG가
@@ -131,7 +141,7 @@ jobs:
             echo "오케스트레이터 코드 변경 없음" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: 배포된 네 컨테이너 리비전과 health 검증
+      - name: 배포된 세 컨테이너 리비전과 health 검증
         if: steps.changed.outputs.deploy == 'true'
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -140,9 +150,24 @@ jobs:
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
           main_state=$(gcloud compute ssh taco-crawling-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-api taco-workbench --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://127.0.0.1:8002/workbench/health >/dev/null')
-          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
+          rag_state=$(gcloud compute ssh taco-rag-pilot-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='sudo docker inspect taco-rag-pilot-api-1 --format "DEPLOY_REVISION {{.State.Running}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" && curl -fsS http://127.0.0.1:8001/health >/dev/null')
           main_state=$(printf '%s\n' "$main_state" | sed -n 's/^DEPLOY_REVISION //p')
           rag_state=$(printf '%s\n' "$rag_state" | sed -n 's/^DEPLOY_REVISION //p')
           test "$main_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
-          test "$rag_state" = "$(printf 'true %s\ntrue %s' "$HEAD_SHA" "$HEAD_SHA")"
-          echo "네 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          test "$rag_state" = "true $HEAD_SHA"
+          echo "세 컨테이너 실행 커밋 검증 완료: $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      # **이 잡이 어디서 깨져도** 알린다. 배포 스크립트 안의 `trap`과 둘 다 두는 이유: 그
+      # 스크립트가 아예 돌지 못한 경우(체크아웃 실패, 자격증명 오류, 비밀값 내보내기 실패,
+      # 배포 판정 단계의 오류)는 그 trap이 걸리지 않는다. 그러면 서버에는 옛 버전이 남고
+      # 아무도 모른 채 "왜 새 기능이 없나"로 뒤늦게 드러난다.
+      #
+      # `if: failure()`라 성공한 회차에서는 돌지 않는다. 알림이 실패해도 그 진입점이 0으로
+      # 끝나므로, 이 단계가 원래 실패를 덮지 않는다.
+      - name: 배포 실패를 알린다
+        if: failure()
+        run: |
+          python scripts/notify_failure.py --title "배포 실패" \
+            --line "커밋: ${{ github.event.workflow_run.head_sha }}" \
+            --line "회차: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --line "서버에는 아직 옛 버전이 돌고 있다 — 사유는 위 회차 로그를 볼 것."

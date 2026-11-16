@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.variant_cli import index_settings_or_exit
+from scripts.variant_cli import chunker_or_exit, index_settings_or_exit
+from src.shared.config.variants import IndexSettings
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,3 +69,24 @@ def test_the_default_variant_yields_a_usable_setting():
 
     assert settings.model
     assert settings.dimension > 0
+
+
+# ---------------------------------------------------------------------------
+# 색인 배치가 **모르는 전략 이름을 거절하는가**
+#
+# 조용히 기본 전략으로 떨어지면 선언이 말하는 것과 실제로 만든 벡터가 갈리고, 그 세대는
+# "무엇으로 만든 것인지 말할 수 없는 색인"이 된다. 거절하는 바로 그 줄이 시험되지 않았다.
+# ---------------------------------------------------------------------------
+def test_an_unknown_chunker_name_stops_the_batch(monkeypatch):
+    """선언이 모르는 이름을 적었을 때, 배치는 **멈춘다**(기본 전략으로 떨어지지 않는다)."""
+    monkeypatch.setattr(
+        "scripts.variant_cli.index_settings_or_exit",
+        lambda requested: IndexSettings(
+            model="gemini-embedding-001", dimension=1536, chunker="없는-전략-v9"
+        ),
+    )
+
+    with pytest.raises(SystemExit) as raised:
+        chunker_or_exit("x")
+
+    assert "없는-전략-v9" in str(raised.value)
