@@ -37,6 +37,7 @@
 | [`schema-redesign-plan.md`](./schema-redesign-plan.md) | 데이터 스키마 개편 계획 — 기획 요구사항의 검증 결과(채택·교정·보류)와 단계별 작업 순서. 개편이 끝나면 삭제되는 한시 문서 |
 | [`rag-overview.md`](./rag-overview.md) | RAG 전체 문서 진입점과 누적 작업 기록 안내 |
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
+| [`rag-variants-guide.md`](./rag-variants-guide.md) | 조합을 **실제로 갈아끼우는 절차** — 설정만 바꾸는 사람·저장소를 다루는 사람·에이전트의 세 갈래, 층마다의 거절 지점, 용어 정의 |
 | [`rag-variants-plan.md`](./rag-variants-plan.md) | 검색의 축을 갈아끼우는 구조 — 축 추가 절차, 검증이 도는 층(선언·조립·기동·CI·배포 후), 작업 순서와 남은 단계 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |
