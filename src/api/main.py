@@ -17,6 +17,7 @@ FastAPI 앱 엔트리포인트.
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -44,6 +45,8 @@ from src.api.routers import (
     raw,
     source_configs,
 )
+from src.core.services.alert_throttle import AlertThrottle
+from src.infra.alerting import WebhookAlerts
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
 from src.shared.config import get_settings
@@ -51,6 +54,14 @@ from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.errors.base import AppError
 
 settings = get_settings()
+
+
+#: 같은 종류의 서버 오류를 다시 알리기까지 기다리는 시간.
+#:
+#: 5분인 이유: 더 짧으면 한 번의 장애가 채널을 덮어 받는 쪽이 알림을 거절하기 시작하고, 더
+#: 길면 "고쳤는데 또 났다"를 늦게 안다. 묶인 건수는 알림 본문에 함께 적히므로, 창을 길게 잡아도
+#: 몇 번 났는지는 잃지 않는다.
+ALERT_WINDOW = timedelta(minutes=5)
 
 
 @asynccontextmanager
@@ -87,6 +98,11 @@ async def lifespan(_app: FastAPI):
     except SearchVariantSetupError as error:
         _app.state.search_variant_error = str(error)
         logger.error("검색 조합을 조립할 수 없습니다(health가 실패한다): %s", error)
+    # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 묶는 기억이
+    # 매번 비어 같은 오류가 그대로 쏟아진다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고
+    # 끄는 스위치를 따로 두지 않는다(값이 스위치다).
+    _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
+    _app.state.alert_throttle = AlertThrottle(window=ALERT_WINDOW)
     yield
 
 

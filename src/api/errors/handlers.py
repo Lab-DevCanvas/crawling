@@ -11,6 +11,9 @@ FastAPI 예외 핸들러 — `src/api/main.py`가 앱에 등록하는 함수들.
 """
 
 import logging
+import traceback
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.encoders import jsonable_encoder
@@ -20,6 +23,7 @@ from fastapi.responses import JSONResponse
 from src.api.errors.problem_details import problem_response
 from src.api.middleware.correlation import get_correlation_id
 from src.api.schemas.ai_search import AISearchStreamError
+from src.core.ports.alerting import AlertLevel
 from src.shared.errors.base import AppError
 
 logger = logging.getLogger("taco_infocroll.api")
@@ -47,10 +51,51 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
+#: 알림 본문에 넣는 스택 줄 수. 전부 넣지 않는 이유: 받는 쪽에 길이 상한이 있어 잘리고, 잘린
+#: 자리가 하필 원인일 수 있다. 맨 **아래**쪽을 쓴다 — 예외가 난 자리가 거기 있다.
+_STACK_LINES = 6
+
+
+def _alert_about(request: Request, exc: Exception, correlation_id: str) -> None:
+    """서버 오류를 사람에게 알린다 — **응답을 막지 않는다.**
+
+    왜 여기서 보내는가: 500은 "누가 봐야 하는 일"의 정의다. 로그에만 남기면 사람이 로그를 볼
+    이유가 생길 때까지 아무도 모르고, 그 이유는 보통 사용자의 제보다.
+
+    왜 묶는가: 의존 하나가 죽으면 같은 예외가 초당 수십 번 난다. 그대로 보내면 받는 쪽이
+    거절하기 시작하고 **그때 들어온 다른 종류의 알림이 함께 버려진다.** 묶는 규칙과 묶인 건수는
+    `src/core/services/alert_throttle.py`가 갖는다.
+
+    보내는 수단은 앱 상태에서 꺼낸다 — 이 계층은 그 수단이 무엇인지 모른다(`src/api/main.py`가
+    조립한다). 수단이 없는 환경(시험·로컬)에서는 아무것도 하지 않는다.
+    """
+    alerts = getattr(request.app.state, "alerts", None)
+    throttle = getattr(request.app.state, "alert_throttle", None)
+    if alerts is None or throttle is None:
+        return
+    kind = type(exc).__name__
+    decision = throttle.decide(f"{kind}:{request.url.path}", datetime.now(ZoneInfo("Asia/Seoul")))
+    if not decision.should_send:
+        return
+    trace = traceback.format_exc().strip().splitlines()
+    lines = [
+        f"종류: {kind}",
+        f"경로: {request.method} {request.url.path}",
+        f"요청 식별자: {correlation_id}",
+        f"이 창에서 발생: {decision.occurrences}건",
+        "",
+        *trace[-_STACK_LINES:],
+    ]
+    delivery = alerts.send("서버 오류", lines, AlertLevel.FAILURE)
+    # 보내기 결과를 **로그에 남긴다.** 남기지 않으면 "알림이 꺼져 있었다"와 "알릴 일이
+    # 없었다"를 읽는 사람이 가를 수 없다.
+    logger.info("alert delivery=%s kind=%s", delivery.value, kind)
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """`AppError`가 아닌 나머지 모든 예외(진짜 500) — 스택트레이스나 예외 메시지를 클라이언트에
     노출하지 않고 고정 메시지("internal server error")로 응답한다. 실제 예외는 correlationId와
-    함께 로그에만 남는다."""
+    함께 로그에 남고, **같은 식별자로 알림이 간다.**"""
     correlation_id = get_correlation_id(request)
     logger.exception(
         "unhandled error on %s %s: %s (correlationId=%s)",
@@ -59,6 +104,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         exc,
         correlation_id,
     )
+    _alert_about(request, exc, correlation_id)
     return problem_response(
         request=request,
         status_code=500,

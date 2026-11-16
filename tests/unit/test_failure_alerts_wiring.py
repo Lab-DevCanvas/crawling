@@ -1,0 +1,110 @@
+"""실패가 **사람에게 가는 길**이 끊기지 않았는지.
+
+알림은 끊겨도 아무것도 실패하지 않는다 — 그래서 조용히 끊긴다. 배포가 실패했는데 알림이 가지
+않으면 서버에는 옛 버전이 남고, "왜 새 기능이 없나"로 한참 뒤에 드러난다.
+
+여기서 보는 것은 **배선**이다(보내는 내용과 묶는 규칙은
+`tests/unit/test_server_error_alerts.py`가 갖는다).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
+ENTRY_POINT = "scripts/notify_failure.py"
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh"],
+)
+def test_every_deploy_script_reports_its_own_failure(script):
+    """되돌림 분기 하나에만 붙이면 **그 앞에서 죽는 경우**가 조용히 끝난다 — `trap`으로 건다."""
+    text = (CRAWLING_ROOT / script).read_text(encoding="utf-8")
+
+    assert "trap notify_deploy_failure EXIT" in text, f"{script}가 실패를 알리지 않는다"
+    assert ENTRY_POINT.split("/")[-1] in text
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh"],
+)
+def test_the_alert_does_not_change_the_exit_code(script):
+    """원래 실패 위에 "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다."""
+    text = (CRAWLING_ROOT / script).read_text(encoding="utf-8")
+
+    assert (
+        "|| true"
+        in text.split("trap notify_deploy_failure")[0].split("notify_deploy_failure()")[-1]
+    ), "알림 실패가 종료 코드를 바꾼다"
+    assert 'exit "$code"' in text, "원래 종료 코드를 그대로 내보내지 않는다"
+
+
+def test_the_workflow_reports_a_failure_that_the_scripts_cannot_see():
+    """스크립트가 아예 돌지 못한 경우(체크아웃·자격증명·비밀값 단계)는 그 trap이 안 걸린다."""
+    workflow = (CRAWLING_ROOT / ".github/workflows/deploy-gcp.yml").read_text(encoding="utf-8")
+
+    assert "if: failure()" in workflow
+    assert ENTRY_POINT in workflow
+
+
+def test_the_machine_watcher_is_installed_and_scheduled():
+    """기계 안 감시는 배포가 심는다 — 심지 않으면 그 기계는 영원히 자기 상태를 말하지 않는다."""
+    deploy = (CRAWLING_ROOT / "scripts/gcp_deploy_rag.sh").read_text(encoding="utf-8")
+
+    assert "watch_rag_machine.py" in deploy, "감시 스크립트를 올리지 않는다"
+    assert "taco-rag-watch.timer" in deploy, "감시 타이머를 켜지 않는다"
+    # 보내는 한 벌이 그 옆에 없으면 기계에서 import가 실패하고, 그 실패는 타이머 로그에만 남는다.
+    assert "notifications.py" in deploy, "보내는 모듈을 함께 올리지 않는다"
+
+
+@pytest.mark.parametrize("unit", ["taco-rag-watch.service", "taco-rag-watch.timer"])
+def test_the_watcher_units_exist(unit):
+    assert (CRAWLING_ROOT / "deploy/rag-maintenance" / unit).is_file()
+
+
+def test_the_watcher_unit_does_not_carry_the_secret():
+    """유닛 파일은 저장소에 있고 배포가 그대로 올린다 — 주소를 적으면 비밀값이 저장소에 들어온다."""
+    unit = (CRAWLING_ROOT / "deploy/rag-maintenance/taco-rag-watch.service").read_text(
+        encoding="utf-8"
+    )
+
+    assert "EnvironmentFile=" in unit
+    assert "https://" not in unit
+
+
+def test_the_watcher_says_nothing_when_the_machine_is_fine(monkeypatch):
+    """ "괜찮다"를 주기적으로 보내면 채널이 그 글로 덮이고 사람이 알림을 읽지 않게 된다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: [])
+    monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
+    sent: list[object] = []
+    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: sent.append(args))
+
+    assert watch_rag_machine.main([]) == 0
+    assert not sent
+
+
+def test_a_crash_loop_is_reported(monkeypatch):
+    """재시작을 반복하는 컨테이너는 **죽어가는 중**이다 — 바깥의 health는 통과할 수도 있다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "_docker", lambda *args: "running 7")
+
+    problems = watch_rag_machine.container_problems()
+
+    assert problems and all("재시작" in problem for problem in problems)
+
+
+def test_a_missing_container_is_reported(monkeypatch):
+    """내려 둔 것이 아니라 **죽어서 사라진** 경우가 있다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "_docker", lambda *args: "")
+
+    assert watch_rag_machine.container_problems()

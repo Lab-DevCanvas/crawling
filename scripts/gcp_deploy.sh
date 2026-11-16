@@ -92,6 +92,21 @@ echo "[5/6] 저장소 파일 전송 (.env, .git 등 제외) + .env는 VM에서 �
 # (-o StrictHostKeyChecking=no 등)와 원격 경로의 "~" 확장을 지원하지 않는다 — 그래서 저장소를
 # tar로 묶어 절대경로로 전송한 뒤 VM에서 풀어내는 방식을 쓴다(OS 무관하게 동작).
 REVISION="$(git rev-parse HEAD)"
+# 실패를 사람에게 알린다. `trap`으로 거는 이유: 되돌림 분기 하나에만 붙이면 그 앞에서 죽는
+# 경우(인자 오류, scp 실패, 렌더러 거절)는 조용히 끝난다 — 배포가 실패했다는 사실을 아무도
+# 모르고, 서버에는 옛 버전이 남아 "왜 새 기능이 없나"로 뒤늦게 드러난다.
+#
+# 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
+# "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+notify_deploy_failure() {
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    python "$SCRIPT_DIR/notify_failure.py" --title '메인 API 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
+  fi
+  exit "$code"
+}
+trap notify_deploy_failure EXIT
+
 git archive --format=tar.gz --output="$TARBALL" "$REVISION"
 gcloud compute scp --quiet "$TARBALL" "$VM_NAME":/home/"$(whoami)"/taco_crawling_deploy.tar.gz --zone="$ZONE"
 rm -f "$TARBALL"

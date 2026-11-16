@@ -159,13 +159,27 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/core",
-        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "fastapi", "src.api", "src.infra"),
+        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "fastapi", "src.api", "src.infra", "scripts"),
         "도메인 계층은 전달 방식(HTTP)·저장 기술·어느 AI 공급자인지를 모른다",
     ),
     (
+        # **이 파일만** `scripts/`를 부를 수 있다. 알림을 보내는 모양(상자와 평문, 길이 상한,
+        # 심각도별 색)이 한 벌이어야 하는데, 그 한 벌은 오케스트레이터 환경에서도 불려야 해서
+        # 표준 라이브러리만 쓰는 `scripts/orchestration/`에 산다. 두 벌로 만들면 한쪽만
+        # 고쳐지고, 그 실패는 "어떤 알림은 색이 없다"로만 드러난다.
+        #
+        # 그래서 방향을 금지하지 않고 **자리를 좁힌다** — 다음 사람이 "전례가 있다"고 읽어
+        # 아무 데서나 부르지 않게.
+        "src/infra/alerting.py",
+        # 저장 드라이버 금지를 **여기에도 적는다.** 파일 규칙이 폴더 규칙을 가리므로(가장
+        # 구체적인 규칙 하나만 적용된다), 빠뜨리면 이 파일만 그 금지 밖으로 나간다.
+        (*STORAGE_DRIVERS, "fastapi", "src.api"),
+        "알림 보내기의 한 벌을 쓰는 유일한 자리 — 그 모양을 두 곳에서 관리하지 않는다",
+    ),
+    (
         "src/infra",
-        ("fastapi", "src.api"),
-        "구현체는 자기를 쓰는 상위 레이어를 역참조하지 않는다",
+        ("fastapi", "src.api", "scripts"),
+        "구현체는 자기를 쓰는 상위 레이어를 역참조하지 않는다(알림만 예외 — 위 항목)",
     ),
     (
         "src/collectors",

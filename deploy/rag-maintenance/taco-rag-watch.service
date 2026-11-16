@@ -1,0 +1,14 @@
+[Unit]
+Description=Report RAG machine trouble (crash loops, disk pressure) to the failure webhook
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# 주소는 그 기계의 설정 파일에서 읽는다. 이 유닛에 값을 적지 않는 이유: 유닛 파일은 저장소에
+# 있고 배포가 그대로 올린다 — 여기 적으면 비밀값이 저장소에 들어온다.
+EnvironmentFile=-/home/johnhan/rag-pilot/.env.rag-infisical
+EnvironmentFile=-/home/johnhan/rag-pilot/.env.rag-gcp
+ExecStart=/usr/bin/python3 /opt/taco-rag-maintenance/watch_rag_machine.py
+TimeoutStartSec=2min
+Nice=10

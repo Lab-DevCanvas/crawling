@@ -90,6 +90,8 @@ def test_layer_rules_cover_expected_layers():
         "src/api/logging_setup.py",
         "src/core",
         "src/infra",
+        # 파일 하나만 좁혀 둔 예외 — `scripts/`의 알림 한 벌을 쓰는 유일한 자리다.
+        "src/infra/alerting.py",
         "src/collectors",
         "src/shared",
     }

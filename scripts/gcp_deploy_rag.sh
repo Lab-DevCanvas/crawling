@@ -11,6 +11,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/gcp_vm_ready.sh
 source "$SCRIPT_DIR/gcp_vm_ready.sh"
 ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
+# 실패를 사람에게 알린다. `trap`으로 거는 이유: 되돌림 분기 하나에만 붙이면 그 앞에서 죽는
+# 경우(인자 오류, scp 실패, 렌더러 거절)는 조용히 끝난다 — 배포가 실패했다는 사실을 아무도
+# 모르고, 서버에는 옛 버전이 남아 "왜 새 기능이 없나"로 뒤늦게 드러난다.
+#
+# 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
+# "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+notify_deploy_failure() {
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    python "$SCRIPT_DIR/notify_failure.py" --title 'RAG 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
+  fi
+  exit "$code"
+}
+trap notify_deploy_failure EXIT
+
 RAG_ENV_RENDERED="$(mktemp /tmp/rag-env.XXXXXX)"
 chmod 600 "$RAG_ENV_RENDERED"
 trap 'rm -f "$ARCHIVE" "$RAG_ENV_RENDERED"' EXIT
@@ -138,10 +153,19 @@ docker inspect taco-rag-pilot-api-1 \
   --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}}'
 install -d -m 755 /opt/taco-rag-maintenance
 install -m 644 "releases/$REVISION/scripts/cleanup_rag_images.py" /opt/taco-rag-maintenance/
+# 기계 안에서 상태를 보는 감시도 같은 자리에 둔다. 밖에서 health를 찍는 것은 **이미 죽은
+# 것**만 알려 준다 — 죽어가는 과정(크래시 루프, 차 가는 디스크)은 기계 안에서만 보인다.
+install -m 644 "releases/$REVISION/scripts/watch_rag_machine.py" /opt/taco-rag-maintenance/
+# 보내는 한 벌을 **그 옆에** 둔다. 저장소 구조(`scripts/orchestration/`)를 그대로 옮기지 않는
+# 이유: 이 저장소의 `scripts`는 `__init__.py`가 없는 꼴이라 설치본에서 그 경로로 불러올 수
+# 없다. 감시 스크립트가 두 자리를 모두 본다(저장소에서 돌 때와 설치된 기계에서 돌 때).
+install -m 644 "releases/$REVISION/scripts/orchestration/notifications.py"   /opt/taco-rag-maintenance/notifications.py
+install -m 644 "releases/$REVISION/scripts/console.py" /opt/taco-rag-maintenance/console.py
 install -m 644 "releases/$REVISION/deploy/rag-maintenance/"*.service \
   "releases/$REVISION/deploy/rag-maintenance/"*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now taco-rag-cleanup.timer
+systemctl enable --now taco-rag-watch.timer
 flock -u 9
 systemctl start taco-rag-cleanup.service
 RAG_DEPLOY
