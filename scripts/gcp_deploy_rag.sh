@@ -72,7 +72,22 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS http://localhost:8001/health >/dev/null; then healthy=true; break; fi
   sleep 3
 done
-if [ "$healthy" != true ]; then
+# 워커도 **되돌림 사유다.** 워커에는 health가 없어 선언이 깨지면 조용히 죽는데, 전에는 그
+# 상태로 배포가 성공으로 남고 깨진 워커가 서버에 남았다(워크플로 끝의 대조에서 빨간불만 됐고,
+# 그 대조는 재시도 없는 단발이라 크래시 루프 타이밍에 따라 초록이 되기도 했다). 색인이 멈추면
+# 검색은 옛 벡터로 계속 답하므로 **결과만 보면 드러나지 않는다** — 되돌리는 쪽이 맞다.
+#
+# 죽은 것만 본다(`restart` 중인 것도 죽은 것으로 센다). 아직 뜨는 중인 것과 가르기 위해
+# api health와 같은 창을 쓴다.
+worker_up=false
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  state=$(docker inspect -f '{{.State.Status}}' taco-rag-pilot-sync-worker-1 2>/dev/null || true)
+  if [ "$state" = running ]; then worker_up=true; break; fi
+  sleep 3
+done
+if [ "$healthy" != true ] || [ "$worker_up" != true ]; then
+  printf 'rolling back: api healthy=%s sync-worker running=%s
+' "$healthy" "$worker_up"
   docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
   compose up -d --no-deps api sync-worker
   exit 1

@@ -12,8 +12,18 @@ pytestmark = pytest.mark.skipif(not posix_shell_runs(), reason="POSIX shell requ
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/gcp_deploy_rag.sh"
 
 
-@pytest.mark.parametrize("healthy", [True, False])
-def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
+@pytest.mark.parametrize(
+    ("healthy", "worker_state"),
+    [
+        (True, "running"),
+        # api가 멀쩡해도 **워커가 뜨지 않으면 되돌린다.** 워커에는 health가 없어 선언이 깨지면
+        # 조용히 죽고, 색인이 멈춰도 검색은 옛 벡터로 계속 답해 결과만 보면 드러나지 않는다.
+        (True, "exited"),
+        (True, "restarting"),
+        (False, "running"),
+    ],
+)
+def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_state):
     payload = (
         SCRIPT.read_text(encoding="utf-8")
         .split("<<'RAG_DEPLOY'\n", 1)[1]
@@ -30,7 +40,11 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
         file = bin_dir / command
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
-            'if [ "${0##*/}" = curl ]; then exit "$HEALTH_EXIT"; fi\n',
+            'if [ "${0##*/}" = curl ]; then exit "$HEALTH_EXIT"; fi\n'
+            # 워커 상태를 돌려준다. 시험이 `WORKER_STATE`로 "뜨지 않은" 경우를 만든다.
+            'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then\n'
+            '  printf "%s\\n" "${WORKER_STATE:-running}"\n'
+            "fi\n",
             encoding="utf-8",
         )
         file.chmod(0o755)
@@ -53,10 +67,11 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy):
             "PATH": f"{bash_path(bin_dir)}:{tool_directory('git')}:/usr/bin:/bin",
             "CALL_LOG": str(log),
             "HEALTH_EXIT": "0" if healthy else "1",
+            "WORKER_STATE": worker_state,
         },
     )
     calls = log.read_text(encoding="utf-8")
-    if healthy:
+    if healthy and worker_state == "running":
         assert result.returncode == 0, result.stderr
         assert (root / "deployed-revision").read_text(encoding="utf-8") == revision + "\n"
         assert calls.index("curl ") < calls.index("systemctl enable")
@@ -104,7 +119,10 @@ def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
         # `docker exec ... python -c ...`만 지문을 돌려주고, 나머지 호출은 기록만 한다.
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
-            'if [ "${0##*/}" = docker ] && [ "$1" = exec ]; then printf "%s\\\n" "$RUNNING"; fi\n',
+            'if [ "${0##*/}" = docker ] && [ "$1" = exec ]; then printf "%s\\\n" "$RUNNING"; fi\n'
+            'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then\n'
+            '  printf "running\\\n"\n'
+            "fi\n",
             encoding="utf-8",
         )
         file.chmod(0o755)

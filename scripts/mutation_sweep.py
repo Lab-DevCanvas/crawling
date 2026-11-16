@@ -165,6 +165,13 @@ MUTATIONS = [
         "tests/unit/test_gcp_deploy_rag.py",
     ),
     (
+        "워커가 뜨지 않아도 배포를 성공으로 남긴다",
+        "scripts/gcp_deploy_rag.sh",
+        'if [ "$healthy" != true ] || [ "$worker_up" != true ]; then',
+        'if [ "$healthy" != true ]; then',
+        "tests/unit/test_gcp_deploy_rag.py",
+    ),
+    (
         "청크 ID의 전략 칸을 고정 문자열로 박는다",
         "src/core/services/search_indexing.py",
         "{chunker.name}",
