@@ -129,18 +129,19 @@ def test_the_budget_is_bounded(config):
 
 
 # ---------------------------------------------------------------------------
-# 전환 중에는 멈춘 상태로 태어난다
+# 전환이 끝났다 — 색인을 깨우는 자리가 여기 하나다
 # ---------------------------------------------------------------------------
-def test_the_dag_is_born_paused_while_the_worker_still_runs():
-    """상시 워커가 같은 큐를 보고 있다 — 둘이 동시에 켜지면 어느 쪽이 처리했는지 보이지 않는다.
+def test_the_dag_is_born_awake():
+    """상시 워커를 배포가 내렸으므로, 멈춘 채로 태어나면 **색인이 아무도 하지 않는다.**
 
-    이 짝은 `scripts/checks/duplicate_schedule.py`가 소유하지만, 그 검사기가 조건을 잃어도
-    이 단언은 남는다.
+    그 상태는 아무것도 실패시키지 않는다 — 수집은 계속 돌고 검색은 옛 벡터로 답한다. 이 짝은
+    `scripts/checks/duplicate_schedule.py`가 소유하지만, 그 검사기는 "둘 다 켜진 것"만 막는다
+    (둘 다 꺼진 것도 통과한다). 그래서 어느 쪽을 골랐는지는 여기서 고정한다.
     """
     keywords = _dag_keywords()
 
     assert isinstance(keywords["is_paused_upon_creation"], ast.Constant)
-    assert keywords["is_paused_upon_creation"].value is True
+    assert keywords["is_paused_upon_creation"].value is False
 
 
 def test_only_one_round_runs_at_a_time():

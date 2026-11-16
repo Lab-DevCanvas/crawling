@@ -165,11 +165,18 @@ MUTATIONS = [
         "tests/unit/test_gcp_deploy_rag.py",
     ),
     (
-        "워커가 뜨지 않아도 배포를 성공으로 남긴다",
+        "배포가 남아 있는 상시 워커를 그냥 둔다",
         "scripts/gcp_deploy_rag.sh",
-        'if [ "$healthy" != true ] || [ "$worker_up" != true ]; then',
+        'if [ "$healthy" != true ] || [ -n "$worker_state" ]; then',
         'if [ "$healthy" != true ]; then',
         "tests/unit/test_gcp_deploy_rag.py",
+    ),
+    (
+        "색인 DAG가 멈춘 상태로 태어난다",
+        "dags/index_changes.py",
+        "is_paused_upon_creation=False",
+        "is_paused_upon_creation=True",
+        "tests/unit/test_index_wakeup_owner.py",
     ),
     (
         "청크 ID의 전략 칸을 고정 문자열로 박는다",

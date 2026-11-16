@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from src.shared.config import CRAWLING_ROOT, Settings
+from src.shared.config import CRAWLING_ROOT
+from src.shared.config.readiness import Settings, deploy_only_env_keys
 
 DECLARATION = Path(CRAWLING_ROOT) / "deploy" / "rag-gcp" / "env.keys"
 RENDERER = Path(CRAWLING_ROOT) / "scripts" / "render_rag_env.sh"
@@ -27,13 +28,10 @@ COMPOSE = Path(CRAWLING_ROOT) / "docker-compose.rag-gcp.yml"
 
 _KEY_RE = re.compile(r"^(#?)\s*([A-Z][A-Z0-9_]*)=")
 
-#: 앱의 설정 필드가 아닌데 선언해도 되는 키 — **Compose 파일이 직접 읽는 값**. 사유를 함께
-#: 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
-COMPOSE_ONLY = {
-    # PostgreSQL 컨테이너의 비밀번호이자 앱에 넘기는 접속 문자열의 일부. 앱은 완성된 DSN을
-    # 받으므로 이 값 자체는 `Settings` 필드가 아니다.
-    "RAG_POSTGRES_PASSWORD",
-}
+#: 앱의 설정 필드가 아닌데 선언해도 되는 키 — 사유와 함께 `src/shared/config/readiness.py`가
+#: 소유한다. 여기서 사본을 두지 않는 이유: 두 곳에 적으면 한쪽만 늘어나고, 그때 비밀값 정합
+#: 검사와 이 시험이 서로 다른 답을 낸다.
+COMPOSE_ONLY = deploy_only_env_keys()
 
 
 def _declared() -> list[tuple[str, bool]]:

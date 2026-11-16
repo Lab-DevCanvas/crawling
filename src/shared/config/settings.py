@@ -77,13 +77,13 @@ class Settings(BaseSettings):
     # 꺼져 있는데 조합이 그 모델을 쓰겠다고 적혀 있으면 조립이 거절한다(조용히 다른 조합으로
     # 떨어지지 않는다). 키가 비어 있는 것도 같다.
     #
-    # 주소에 기본값을 두지 않는다. 아직 이 공급자의 주소를 확인하지 못했고, 추측한 주소를
-    # 기본값으로 박아 두면 **질문이 그 주소로 나간다** — 틀렸을 때 드러나는 모습이 "검색이
-    # 조금 이상하다"다. 조합이 이 모델을 쓰면 키와 함께 주소도 요구한다.
+    # 주소는 **공급자 문서에서 확인한 값**이다(System One API, `POST /v1/systemone`). 기본값을
+    # 여기 두는 이유는 이 저장소의 규칙 그대로다 — 주소를 코드에 흩지 않고 설정 한 곳이 갖는다.
+    # 빈 값으로 덮으면 조립이 거절한다(그건 "사내 프록시를 적다 지웠다"는 뜻이므로).
     decision_enabled: bool = False
     decision_api_key: str = ""
     decision_model: str = "jev-latest"
-    decision_base_url: str = ""
+    decision_base_url: str = "https://api.typesafe.ai/v1"
     ai_rerank_enabled: bool = False
     google_cloud_project: str = ""
     rerank_model: str = "semantic-ranker-default-004"

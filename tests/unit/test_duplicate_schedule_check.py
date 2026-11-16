@@ -266,12 +266,33 @@ def test_the_real_repository_satisfies_both_pairs():
     assert check_repo(CRAWLING_ROOT) == []
 
 
-def test_the_indexing_pair_is_not_idle_on_the_real_repository():
-    """**양쪽이 비면 이 짝은 조용히 통과한다.**
+def test_the_switch_is_done_on_the_real_repository():
+    """전환이 끝났다 — 색인 DAG는 있고, 배포에는 워커 기동 줄이 **없다.**
 
-    수집 짝에는 이 확인이 있었는데 색인 짝에는 없었다. 검사기가 쓰는 이름(워커 서비스 이름,
-    배포 스크립트 경로, 색인 모듈 경로) 중 하나만 어긋나면 그 절반이 **영구히 아무것도 검사하지
-    않는다** — 그래도 초록이므로 아무도 모른다.
+    그래서 지금 이 짝은 아무것도 막지 않는다(둘 다 꺼진 쪽이 아니라, 한쪽만 켜진 정상이다).
     """
     assert indexing_dag_files(CRAWLING_ROOT), "색인 DAG를 하나도 찾지 못했다"
-    assert always_on_worker_lines(CRAWLING_ROOT), "배포 스크립트에서 워커 기동 줄을 찾지 못했다"
+    assert not always_on_worker_lines(CRAWLING_ROOT), (
+        "전환이 끝났는데 배포가 아직 상시 워커를 띄운다 — 둘이 같은 큐를 본다"
+    )
+
+
+def test_the_indexing_pair_still_has_teeth_on_the_real_repository(tmp_path):
+    """**이름이 어긋나면 그 절반이 영구히 아무것도 검사하지 않는다** — 그래도 초록이다.
+
+    전환이 끝나 실제 배포에는 그 줄이 없으므로, "줄을 찾았다"로는 더 이상 확인할 수 없다.
+    위험한 것은 되돌아오는 것이다: 누가 그 줄을 다시 넣으면 DAG와 둘 다 켜진다. 그래서 **실제
+    배포 스크립트에 그 줄을 되돌려 놓고** 검사기가 잡는지 본다 — 검사기가 쓰는 이름(워커 서비스
+    이름, 띄우는 방식)이 그 스크립트의 실제 글자와 맞아야만 통과한다.
+    """
+    real = (CRAWLING_ROOT / "scripts" / "gcp_deploy_rag.sh").read_text(encoding="utf-8")
+    revived = _index_repo(
+        tmp_path,
+        deploy=real + "compose up -d --no-deps api sync-worker\n",
+        dag_extra="",
+    )
+
+    assert always_on_worker_lines(revived), (
+        "워커 기동 줄을 되돌려 놓았는데 검사기가 보지 못한다 — 쓰는 이름이 어긋났다"
+    )
+    assert check_repo(revived), "둘 다 켜진 상태인데 위반으로 보지 않는다"

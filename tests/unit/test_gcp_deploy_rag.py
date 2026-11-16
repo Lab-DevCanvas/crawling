@@ -15,12 +15,15 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/gcp_deploy_rag.sh"
 @pytest.mark.parametrize(
     ("healthy", "worker_state"),
     [
+        # 정상: api가 멀쩡하고 상시 워커는 **없다** — 색인은 수집 회차에 매달린 DAG가 깨운다.
+        (True, ""),
+        # api가 멀쩡해도 **워커가 남아 있으면 되돌린다.** 둘이 같은 큐를 보면 저장소 잠금이
+        # 뒤쪽을 거절해 DAG 회차가 매번 "종료 코드 1"로 끝나고, 그 사유는 원인을 가리키지
+        # 않는다 — 고칠 곳은 코드가 아니라 기계 상태인데 화면은 코드를 가리킨다.
         (True, "running"),
-        # api가 멀쩡해도 **워커가 뜨지 않으면 되돌린다.** 워커에는 health가 없어 선언이 깨지면
-        # 조용히 죽고, 색인이 멈춰도 검색은 옛 벡터로 계속 답해 결과만 보면 드러나지 않는다.
+        # 멈춘 채 남아 있는 것도 막는다 — `start` 한 번으로 아무 커밋 없이 배타가 깨진다.
         (True, "exited"),
-        (True, "restarting"),
-        (False, "running"),
+        (False, ""),
     ],
 )
 def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_state):
@@ -41,9 +44,10 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_sta
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
             'if [ "${0##*/}" = curl ]; then exit "$HEALTH_EXIT"; fi\n'
-            # 워커 상태를 돌려준다. 시험이 `WORKER_STATE`로 "뜨지 않은" 경우를 만든다.
+            # 워커 조회에 답한다. **기본은 "그런 컨테이너가 없다"** — 배포가 방금 내렸으므로
+            # 그것이 정상이다. 시험이 `WORKER_STATE`로 남아 있는 경우를 만든다.
             'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then\n'
-            '  printf "%s\\n" "${WORKER_STATE:-running}"\n'
+            '  if [ -n "${WORKER_STATE:-}" ]; then printf "%s\\n" "$WORKER_STATE"; else exit 1; fi\n'
             "fi\n",
             encoding="utf-8",
         )
@@ -71,7 +75,7 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_sta
         },
     )
     calls = log.read_text(encoding="utf-8")
-    if healthy and worker_state == "running":
+    if healthy and not worker_state:
         assert result.returncode == 0, result.stderr
         assert (root / "deployed-revision").read_text(encoding="utf-8") == revision + "\n"
         assert calls.index("curl ") < calls.index("systemctl enable")
@@ -120,9 +124,8 @@ def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
             'if [ "${0##*/}" = docker ] && [ "$1" = exec ]; then printf "%s\\\n" "$RUNNING"; fi\n'
-            'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then\n'
-            '  printf "running\\\n"\n'
-            "fi\n",
+            # 워커는 배포가 내렸으므로 **없다**.
+            'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then exit 1; fi\n',
             encoding="utf-8",
         )
         file.chmod(0o755)

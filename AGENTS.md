@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.2 · 최종 갱신: 2026-11-15
+> 버전: 3.3 · 최종 갱신: 2026-11-16
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -29,8 +29,9 @@
 [`docs/workbench-guide.md`](docs/workbench-guide.md), 설계는
 [`docs/evaluation-platform.md`](docs/evaluation-platform.md)가 소유한다.
 
-**수집은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집만 깨어 있고, 색인을 깨우는 것은 아직 상시
-워커다. **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
+**수집과 색인은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집과 색인이 깨어 있고, 색인은
+**수집 회차 자산**(`dags/_assets.py`의 `COLLECTION_ROUND`)에 매달려 수집이 끝나면 이어서 돈다 —
+상시 워커는 배포가 내린다(둘이 같은 큐를 보면 저장소 잠금이 뒤쪽을 거절한다). **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
 운영 방법과 규칙은 [`docs/airflow-operations.md`](docs/airflow-operations.md)가,
 설계 근거는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md)가 소유한다.
 

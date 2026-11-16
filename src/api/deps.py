@@ -235,9 +235,9 @@ def _decision(settings) -> "DecisionPort":
     if not settings.decision_api_key:
         raise SearchVariantSetupError("분류 모델 키(DECISION_API_KEY)가 없습니다.")
     if not settings.decision_base_url:
-        # 추측한 주소를 기본값으로 두지 않는다 — 틀린 주소로 질문이 나가면 그 사실이
-        # "검색이 조금 이상하다"로만 드러난다.
-        raise SearchVariantSetupError("분류 모델 주소(DECISION_BASE_URL)가 없습니다.")
+        # 기본값이 있으므로 여기 걸리는 것은 **누가 빈 값으로 덮었다**는 뜻이다. 그대로 두면
+        # 주소 없는 호출이 되어 "검색이 조금 이상하다"로만 드러난다.
+        raise SearchVariantSetupError("분류 모델 주소(DECISION_BASE_URL)가 비어 있습니다.")
     return DecisionModel(
         settings.decision_api_key,
         settings.decision_model,

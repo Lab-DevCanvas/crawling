@@ -32,6 +32,25 @@ if [ "${RAG_ENV_FROM_INFISICAL:-false}" = true ]; then
 else
   echo "[rag-env] RAG_ENV_FROM_INFISICAL이 켜져 있지 않아 서버의 기존 설정 파일을 그대로 씁니다."
 fi
+# 기대 조합을 **저장소가 정한다.** 비워 두면 판정이 없어 "무엇이 도는가"를 아무도 확인하지
+# 않으므로, 값이 주어지지 않으면 선언의 기본값을 기대값으로 쓴다 — 기대가 코드에 있으므로
+# 누가 그 기계의 설정 파일을 손으로 바꿔 두면 다음 배포가 그것을 되돌린다.
+#
+# **이것은 임시다.** 목표는 재기동 없이 조합을 바꾸는 것(동적 무중단 교체)이고, 그때는 "지금
+# 무엇이 돌아야 하는가"가 저장소의 한 줄이 아니라 운영 중에 바뀌는 상태가 된다 — 그 단계에서
+# 이 기본값은 사라지고 기대값은 그 상태를 가진 쪽에서 온다. 그 전까지는, 조합을 바꿔 실험하는
+# 동안에는 EXPECTED_SEARCH_VARIANT를 그 조합 이름으로 함께 넘겨야 배포가 막히지 않는다.
+if [ -z "${EXPECTED_SEARCH_VARIANT:-}" ]; then
+  EXPECTED_SEARCH_VARIANT="$(sed -nE 's/^default[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' \
+    "$SCRIPT_DIR/../pipelines/variants.toml" | head -n 1)"
+  if [ -z "$EXPECTED_SEARCH_VARIANT" ]; then
+    echo "[variant] 선언에서 기본 조합 이름을 읽지 못했습니다(pipelines/variants.toml)." >&2
+    exit 1
+  fi
+  echo "[variant] 기대 조합을 선언의 기본값으로 둡니다: $EXPECTED_SEARCH_VARIANT"
+else
+  echo "[variant] 기대 조합을 설정에서 받았습니다: $EXPECTED_SEARCH_VARIANT"
+fi
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="$LOG_RETENTION_REMOTE_COMMAND"
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
@@ -66,30 +85,29 @@ docker build --build-arg BUILD_REVISION="$REVISION" -t "taco-rag-pilot:$REVISION
 docker tag taco-rag-pilot:local taco-rag-pilot:previous-release
 docker tag "taco-rag-pilot:$REVISION" taco-rag-pilot:local
 cp "releases/$REVISION/docker-compose.rag-gcp.yml" docker-compose.rag-gcp.yml
-compose up -d --no-deps api sync-worker
+# **상시 워커를 띄우지 않고 내린다.** 색인을 깨우는 자리가 수집 회차에 매달린 DAG
+# (`dags/index_changes.py`)로 옮겨졌다. 둘이 같은 큐를 보면 저장소 잠금이 뒤쪽을 거절해
+# DAG 회차가 매번 "종료 코드 1"로 끝나고, 그 사유는 원인을 가리키지 않는다.
+#
+# `stop`이 아니라 `rm -sf`인 이유: 멈춘 컨테이너가 남아 있으면 다음 사람이 `start` 한 번으로
+# 그 상태를 되살릴 수 있고, 그러면 아무 커밋 없이 배타가 깨진다.
+compose rm -sf sync-worker >/dev/null 2>&1 || true
+compose up -d --no-deps api
 healthy=false
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS http://localhost:8001/health >/dev/null; then healthy=true; break; fi
   sleep 3
 done
-# 워커도 **되돌림 사유다.** 워커에는 health가 없어 선언이 깨지면 조용히 죽는데, 전에는 그
-# 상태로 배포가 성공으로 남고 깨진 워커가 서버에 남았다(워크플로 끝의 대조에서 빨간불만 됐고,
-# 그 대조는 재시도 없는 단발이라 크래시 루프 타이밍에 따라 초록이 되기도 했다). 색인이 멈추면
-# 검색은 옛 벡터로 계속 답하므로 **결과만 보면 드러나지 않는다** — 되돌리는 쪽이 맞다.
-#
-# 죽은 것만 본다(`restart` 중인 것도 죽은 것으로 센다). 아직 뜨는 중인 것과 가르기 위해
-# api health와 같은 창을 쓴다.
-worker_up=false
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  state=$(docker inspect -f '{{.State.Status}}' taco-rag-pilot-sync-worker-1 2>/dev/null || true)
-  if [ "$state" = running ]; then worker_up=true; break; fi
-  sleep 3
-done
-if [ "$healthy" != true ] || [ "$worker_up" != true ]; then
-  printf 'rolling back: api healthy=%s sync-worker running=%s
-' "$healthy" "$worker_up"
+# **워커가 살아 있으면 되돌림 사유다.** 이 기계에 워커가 남아 있으면 색인 DAG와 같은 큐를
+# 보고, 저장소 잠금이 뒤쪽을 거절해 DAG 회차가 매번 실패한다 — 고칠 곳은 코드가 아니라 기계
+# 상태인데 화면은 코드가 틀렸다고 말한다. 위에서 내렸으므로 여기서 남아 있는 것은 "내리기가
+# 실패했다"는 뜻이다.
+worker_state=$(docker inspect -f '{{.State.Status}}' taco-rag-pilot-sync-worker-1 2>/dev/null || true)
+if [ "$healthy" != true ] || [ -n "$worker_state" ]; then
+  printf 'rolling back: api healthy=%s stale sync-worker=%s
+' "$healthy" "${worker_state:-none}"
   docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
-  compose up -d --no-deps api sync-worker
+  compose up -d --no-deps api
   exit 1
 fi
 # **무엇이 도는가**를 기록한다. 리비전이 같아도 조합이 다를 수 있다 — 조합 이름은 이미지가
@@ -111,12 +129,12 @@ if [ -n "$EXPECTED_SEARCH_VARIANT" ]; then
     # **단계까지** 대조되고, 이름만 주면 같은 이름으로 다른 단계가 도는 것은 통과한다.
     printf 'expected variant %s but %s is running\n' "$EXPECTED_SEARCH_VARIANT" "$fingerprint"
     docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
-    compose up -d --no-deps api sync-worker
+    compose up -d --no-deps api
     exit 1
   fi
 fi
 printf '%s\n' "$REVISION" > deployed-revision
-docker inspect taco-rag-pilot-api-1 taco-rag-pilot-sync-worker-1 \
+docker inspect taco-rag-pilot-api-1 \
   --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}}'
 install -d -m 755 /opt/taco-rag-maintenance
 install -m 644 "releases/$REVISION/scripts/cleanup_rag_images.py" /opt/taco-rag-maintenance/
