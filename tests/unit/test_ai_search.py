@@ -1318,3 +1318,35 @@ def test_invalid_natural_language_conditions_are_not_silently_dropped(conditions
         resolve_intent(
             SearchIntent("검색", required_conditions=conditions), SearchCommand("검색"), TODAY
         )
+
+
+@pytest.mark.parametrize(
+    "category,title,expected",
+    [
+        ("youth-policy", "인문100년장학금", True),
+        ("government-policy", "소득분위 무관 장학생 모집", True),
+        ("activity", "인재 장학 프로그램", True),
+        ("activity", "비대면 서포터즈 모집", False),
+        ("job", "장학재단 회계직 채용", False),
+        ("scholarship", "미래인재 지원", True),
+    ],
+)
+def test_scholarship_matches_legacy_categories(category, title, expected):
+    document = candidate().document
+    document.update(category=category, title=title)
+    intent = SearchIntent("장학금", filters=SearchFilters(category="scholarship"))
+    assert matches(document, intent, TODAY) is expected
+
+
+def test_scholarship_retrieval_does_not_require_missing_category():
+    from unittest.mock import Mock
+
+    repository = Mock()
+    repository.find_many.return_value = ([], 0)
+    retriever = ActivityRetriever(repository, Mock())
+    asyncio.run(
+        retriever.retrieve(
+            SearchIntent("장학금", filters=SearchFilters(category="scholarship")), 40
+        )
+    )
+    repository.find_many.assert_called_once_with(keyword="장학", category=None, limit=40)
