@@ -151,6 +151,15 @@ repos:
         # 위와 같은 이유로 필터를 두지 않는다 — 이 문서는 openapi.json에서 생성되고,
         # openapi.json의 의존 범위가 `src/api/`보다 넓다.
 
+      - id: deployment-overview-drift
+        name: docs/deployment-overview.md 드리프트 검사
+        entry: python scripts/gen_deployment_overview.py
+        language: system
+        pass_filenames: false
+        # `files:` 필터를 두지 않는다. 이 문서는 **둘**에서 생성된다 — 구조 선언
+        # (deploy/topology.toml)과 컨테이너 목록(src/shared/config/containers.py). 좁은 필터는
+        # 한쪽만 고친 커밋에서 훅을 건너뛰어 "로컬은 깨끗한데 CI만 빨간불"을 만든다.
+
       - id: source-enum-drift
         name: 생성 Enum(src/shared/generated/) 드리프트 검사
         entry: python scripts/gen_source_enum.py

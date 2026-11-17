@@ -30,6 +30,7 @@
 | [`accounts-and-auth.md`](./accounts-and-auth.md) | 계정 생성·토큰·세션·인가·프로필 설계 — 계정 계층의 단일 진실 |
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env`와 배포 비밀값 주입 규칙, `Settings` 단일 진입점 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
+| [`deployment-overview.md`](./deployment-overview.md) | 배포된 서버의 **구조** — 기계별 책임·입구·그 위에서 도는 것, 무엇이 무엇을 깨우는가(선언에서 자동 생성) |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM), 팀원 접속 정보 |
 | [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |

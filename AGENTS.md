@@ -80,6 +80,7 @@ python scripts/check_console_encoding.py                     # 콘솔 출력 인
 python scripts/check_server_address.py                       # 서버 주소 표기 일치
 python scripts/check_workflow_secrets.py                     # 워크플로 비밀값 취급
 python scripts/check_infisical_parity.py                     # 비밀값 저장소와 설정 키 일치(CI 전용 — 자격증명이 필요하다)
+python scripts/gen_deployment_overview.py --check                             # 배포 구조 문서 드리프트
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
@@ -88,6 +89,7 @@ python scripts/check_router_schema_separation.py --rule inline_model  # 규칙 �
 # 생성물 재생성(손으로 고치지 않는다 — 재생성을 잊으면 테스트·CI가 실패한다)
 python scripts/gen_openapi_spec.py      # openapi.json
 python scripts/gen_api_docs.py          # docs/api-reference.md
+python scripts/gen_deployment_overview.py  # docs/deployment-overview.md (deploy/topology.toml + 컨테이너 목록)
 python scripts/gen_source_enum.py       # src/shared/generated/raw_source_enum.py
 python scripts/gen_raw_item_schemas.py  # src/shared/generated/raw_item_schemas.py
 
@@ -150,7 +152,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기(관문)는 CI·pre-commit·이 문서에 — 보고만 하는 스크립트는 `GATE_EXEMPT`에 사유와 함께, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 의존성 배선 한 곳(`src/api/deps.py`)과 **앱마다의 조립 지점**(운영 `src/api/main.py`, 평가 작업대 `src/api/workbench.py`), 배치는 각 스크립트 — 그 자리에서만 구체 클래스를 만든다. 그 목록의 단일 출처는 `scripts/checks/layer_imports.py`의 `UNRULED_FILES`이고 사유가 항목마다 붙어 있다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
-| 생성물(`openapi.json`, `docs/api-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
+| 생성물(`openapi.json`, `docs/api-reference.md`, `docs/deployment-overview.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
 | 모듈 docstring은 파일 성격에 맞는 서식(수집 소스 진입 모듈=6항목 / 실행 진입점=실행법·로직 위치 / 그 밖=역할과 경계)을 따르고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
 
 **규칙에는 예외를 만들지 않는다.** 규칙을 지킬 수 없다고 판단되면 예외를 문서에 적는 대신, 코드가
@@ -282,6 +284,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 알고 싶은 것 | 문서 |
 |---|---|
 | 네이밍, 파일 성격별 docstring 서식, 의존성·환경변수 기본 원칙 | [coding-standards.md](docs/coding-standards.md) |
+| **배포된 서버의 구조** — 어떤 기계가 무엇을 책임지고 누가 누구를 깨우는가(자동 생성) | [deployment-overview.md](docs/deployment-overview.md) |
 | 전체 디렉토리 트리, 폴더별 역할, 파일 네이밍 | [directory-structure.md](docs/directory-structure.md) |
 | `src/api/` 안에서 코드를 어느 레이어에 둘지 | [layer-responsibilities.md](docs/layer-responsibilities.md) |
 | 왜 Port(추상 인터페이스)로 분리하는지, 조립 지점이 어디인지 | [architecture.md](docs/architecture.md) |
