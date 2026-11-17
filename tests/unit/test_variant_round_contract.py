@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from dags._config import EvaluationConfig
+from scripts.orchestration.evaluation import build_variant_command
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 DAG = CRAWLING_ROOT / "dags" / "evaluate_variants.py"
@@ -52,9 +53,7 @@ def test_an_empty_variant_list_is_refused_in_the_round():
 
 
 def test_the_command_carries_what_the_round_chose():
-    config = EvaluationConfig.from_environment()
-
-    command = config.command(("decision-binary",), dataset="sample-labelled", limit=5)
+    command = build_variant_command(("decision-binary",), dataset="sample-labelled", limit=5)
 
     assert "--variants" in command
     assert command[command.index("--variants") + 1] == "decision-binary"
@@ -62,11 +61,12 @@ def test_the_command_carries_what_the_round_chose():
     assert "5" in command
 
 
-def test_the_command_falls_back_to_the_environment_default():
+def test_the_environment_still_declares_a_default():
     """아무것도 고르지 않았을 때 무엇이 돌았는지 말해 주는 자리가 있어야 한다."""
     config = EvaluationConfig.from_environment()
 
-    command = config.command()
+    assert config.variants, "기본 조합이 비어 있다 — 비운 회차가 무엇을 돌릴지 알 수 없다"
+    command = build_variant_command(config.variants)
 
     for name in config.variants:
         assert name in command
@@ -75,14 +75,14 @@ def test_the_command_falls_back_to_the_environment_default():
 @pytest.mark.parametrize("limit", [0, -1])
 def test_a_limit_of_zero_means_everything(limit):
     """0을 "질문 0개"로 읽으면 회차가 아무것도 묻지 않고 성공한다."""
-    command = EvaluationConfig.from_environment().command(("baseline",), limit=limit)
+    command = build_variant_command(("baseline",), limit=limit)
 
     assert "--limit" not in command
 
 
 def test_the_summary_is_requested_by_default():
     """결과를 **알림으로도** 보기로 했다 — 끄려면 일부러 꺼야 한다."""
-    assert "--summary" in EvaluationConfig.from_environment().command(("baseline",))
+    assert "--summary" in build_variant_command(("baseline",))
 
 
 # ---------------------------------------------------------------------------

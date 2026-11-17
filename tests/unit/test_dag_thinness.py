@@ -219,7 +219,22 @@ def test_no_task_is_called_with_more_arguments_than_it_takes(path):
     """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     arities = _task_functions(tree)
-    assert arities, f"{path.name}에 `@task` 함수가 없다 — 이 확인이 아무것도 보지 않는다"
+    if not arities:
+        # **연산자만으로 된 DAG가 있다.** 전수 색인이 그렇다 — 긴 원격 작업을 분리해 띄우는
+        # 연산자 하나뿐이라 `@task`가 없다. 그 경우를 "확인이 공회전한다"로 보면 작업을 억지로
+        # 하나 두게 되고, 그것은 이 검사를 통과시키기 위한 코드다.
+        #
+        # 다만 **둘 다 없는 파일**은 거절한다: 작업도 연산자도 없으면 그 DAG는 아무것도 하지
+        # 않고, 그 사실은 화면에서 "회차가 비었다"로만 보인다.
+        operators = [
+            node.func.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id.endswith("Operator")
+        ]
+        assert operators, f"{path.name}에 작업도 연산자도 없다 — 그 DAG는 아무것도 하지 않는다"
+        return
 
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):

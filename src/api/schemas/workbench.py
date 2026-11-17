@@ -16,3 +16,32 @@ class WorkbenchHealthResponse(BaseModel):
 
     status: str = Field(description="`ok` 하나뿐. 다른 값은 돌려주지 않는다")
     app: str = Field(description="어느 앱이 답했는가 — 두 컨테이너를 헷갈리지 않기 위해")
+
+
+class VariantRoundScore(BaseModel):
+    """조합 하나의 지표. **기대 답이 붙은 질문만** 센 값이다."""
+
+    labelled_questions: int = Field(description="기대 답이 붙어 있던 질문 수")
+    expected_total: int = Field(description="기대한 공고 수의 합")
+    found: int = Field(description="그중 실제로 나온 수")
+    empty_expected: int = Field(description="아무것도 나오지 않아야 하는 질문 수")
+    correctly_empty: int = Field(description="그중 실제로 비어 있던 수")
+
+
+class VariantRoundRead(BaseModel):
+    """조합 시험 회차 하나."""
+
+    id: str = Field(description="회차 식별자")
+    created_at: str = Field(description="돌린 시각(KST)")
+    dataset: str = Field(description="어떤 질문 묶음으로 물었는가")
+    variants: list[str] = Field(description="돌린 조합")
+    questions: int = Field(description="물은 질문 수")
+    scored: bool = Field(description="지표를 쟀는가. 거짓은 '기대 답이 없었다'이고 '0점'이 아니다")
+    scores: dict[str, VariantRoundScore] = Field(description="조합별 지표. 재지 않았으면 빈 표")
+    problem: str = Field(description="의심할 이유. 없으면 빈 문자열")
+
+
+class VariantRoundListResponse(BaseModel):
+    """최근 회차 목록 — 새것부터."""
+
+    rounds: list[VariantRoundRead]

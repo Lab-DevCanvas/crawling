@@ -283,3 +283,32 @@ def pipelines_failure_reason(records: Sequence[dict[str, object]], expected: Seq
         elif code != 0:
             problems.append(f"{name}: 종료 코드 {code}")
     return "; ".join(problems)
+
+
+#: 조합 시험 진입점. DAG는 이 이름을 모른다 — 배선이 여기서 조립한다.
+VARIANT_ENTRYPOINT: Final = ("python", "scripts/evaluate_variants.py")
+
+
+def build_variant_command(
+    variants: Sequence[str],
+    *,
+    dataset: str = "",
+    limit: int = 0,
+    summary: bool = True,
+) -> tuple[str, ...]:
+    """회차가 고른 것을 컨테이너 명령으로 조립한다.
+
+    **여기 있는 이유**: 값만 갖는 설정 모듈(`dags/_config.py`)에 분기를 쌓으면 그 모듈이
+    판단하는 모듈이 된다 — 이 저장소는 그것을 검사로 막는다(`tests/unit/test_dag_thinness.py`).
+    조립은 판단이다: 무엇을 붙이고 무엇을 생략하는가.
+
+    한도 0을 **생략으로** 읽는 이유: "질문 0개"로 읽으면 회차가 아무것도 묻지 않고 성공한다.
+    """
+    command = [*VARIANT_ENTRYPOINT, "--variants", *variants]
+    if dataset:
+        command += ["--dataset", dataset]
+    if limit > 0:
+        command += ["--limit", str(limit)]
+    if summary:
+        command.append("--summary")
+    return tuple(command)

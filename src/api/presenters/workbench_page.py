@@ -98,6 +98,7 @@ _TEMPLATE = """<!doctype html>
     <button data-tab="item">상세와 원본</button>
     <button data-tab="versions">버전 이력</button>
     <button data-tab="sources">수집 현황</button>
+    <button data-tab="rounds">조합 시험</button>
   </div>
 
   <section id="home" class="panel on">
@@ -191,6 +192,17 @@ _TEMPLATE = """<!doctype html>
       <th>마지막 수집</th><th>마지막 회차</th>
     </tr></thead><tbody id="src-rows"></tbody></table>
   </section>
+
+  <section id="rounds" class="panel">
+    <p class="mut">조합을 갈아끼워 돌린 회차. <b>여기서 돌리지는 않는다</b> — 질문마다 공급자
+      호출이 비용이라 오케스트레이터에서 사람이 누르고, 이 화면은 쌓인 것을 견준다.</p>
+    <p class="mut">지표 칸이 비어 있는 회차는 <b>기대 답이 붙은 질문이 없었다는 뜻</b>이고 0점이
+      아니다. 라벨을 붙이는 동안 모든 조합이 나빠 보이지 않게 그 둘을 가른다.</p>
+    <table><thead><tr>
+      <th>돌린 시각</th><th>조합</th><th>묶음</th><th class="num">질문</th>
+      <th>지표</th><th>주의</th>
+    </tr></thead><tbody id="round-rows"></tbody></table>
+  </section>
 </main>
 <script>
 const PREFIX = __PREFIX__;
@@ -243,6 +255,7 @@ function tab(name) {
   if (name === "home") home();
   if (name === "questions") loadQuestions();
   if (name === "sources") sources();
+  if (name === "rounds") loadRounds();
   // 판정 탭에서도 다시 읽는다. 그러지 않으면 상세 화면에서 담은 후보도, 팀원이 방금 올린
   // 질문도 이 화면에 영원히 나타나지 않는다 — "판정 탭에서 매긴다"는 안내가 거짓이 된다.
   if (name === "judge") loadQuestions().then(judgeView);
@@ -644,6 +657,42 @@ async function versions(item) {
   }
   if (!list.length) body.appendChild(row("바뀐 적이 없다(판 하나)", 3));
   $("ver-rows").replaceChildren(body);
+}
+
+async function loadRounds() {
+  $("round-rows").replaceChildren(row("불러오는 중...", 6));
+  let data;
+  // 작업대 자신의 경로다 — 운영 API가 아니라 이 앱이 답한다(이 기록은 공개 스펙에 없다).
+  try { data = await get(PREFIX + "/api/variant-rounds?limit=20"); }
+  catch (e) { $("round-rows").replaceChildren(row("실패: " + e.message, 6)); return; }
+  const list = data.rounds || [];
+  if (!list.length) {
+    $("round-rows").replaceChildren(
+      row("아직 회차가 없다 — 오케스트레이터의 조합 시험 DAG를 눌러 돌린다.", 6));
+    return;
+  }
+  const body = document.createDocumentFragment();
+  for (const r of list) {
+    const tr = document.createElement("tr");
+    tr.appendChild(el("td", (r.created_at || "").replace("T", " ").slice(0, 16)));
+    tr.appendChild(el("td", (r.variants || []).join(", ")));
+    tr.appendChild(el("td", r.dataset || ""));
+    const n = el("td", r.questions); n.className = "num"; tr.appendChild(n);
+    // 지표가 없는 회차를 **0으로 보여 주지 않는다.** 0은 "쟀는데 못 맞혔다"이고, 빈 것은
+    // "잴 기준이 없었다"다 — 그 둘을 섞으면 라벨 없는 묶음으로 돌린 회차가 최악으로 보인다.
+    tr.appendChild(el("td", r.scored ? summarizeScores(r.scores) : "지표 없음(라벨 없는 묶음)"));
+    tr.appendChild(el("td", r.problem || ""));
+    body.appendChild(tr);
+  }
+  $("round-rows").replaceChildren(body);
+}
+
+function summarizeScores(scores) {
+  // 조합마다 한 줄로 줄인다. 표 안에서 여러 줄을 그리면 열 정렬이 깨진다.
+  return Object.entries(scores || {}).map(
+    ([name, v]) => name + " " + v.found + "/" + v.expected_total
+      + (v.empty_expected ? " (빈 답 " + v.correctly_empty + "/" + v.empty_expected + ")" : "")
+  ).join(" · ");
 }
 
 async function sources() {

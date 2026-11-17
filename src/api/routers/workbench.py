@@ -24,7 +24,8 @@
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import HTMLResponse
 
-from src.api.deps import get_workbench_service
+from src.api.deps import get_variant_round_repository, get_workbench_service
+from src.api.presenters.variant_round_presenter import to_variant_round_list
 from src.api.presenters.workbench_authoring_presenter import (
     to_overview_response,
     to_proposal_response,
@@ -35,7 +36,10 @@ from src.api.presenters.workbench_authoring_presenter import (
 from src.api.presenters.workbench_page import render_page
 from src.api.presenters.workbench_presenter import to_workbench_health_response
 from src.api.responses.common import problem_response
-from src.api.schemas.workbench import WorkbenchHealthResponse
+from src.api.schemas.workbench import (
+    VariantRoundListResponse,
+    WorkbenchHealthResponse,
+)
 from src.api.schemas.workbench_authoring import (
     CandidateAddRequest,
     IntentAmendRequest,
@@ -82,6 +86,20 @@ def overview(
 ) -> OverviewResponse:
     """첫 화면의 진행도 — 목표 대비 어디까지 왔고 무엇이 남았는가."""
     return to_overview_response(service.overview(viewer=viewer))
+
+
+@router.get("/api/variant-rounds", response_model=VariantRoundListResponse)
+def list_variant_rounds(
+    limit: int = Query(default=20, ge=1, le=100, description="새것부터 이만큼"),
+    repository=Depends(get_variant_round_repository),
+) -> VariantRoundListResponse:
+    """조합 시험 회차 목록 — 새것부터.
+
+    여기서 돌리지는 않는다. 회차는 오케스트레이터가 깨우고(호출이 비용이라 사람이 누른다), 이
+    화면은 **쌓인 것을 견주는** 자리다. 돌리는 길까지 화면에 두면 "눌렀는데 돈이 나가는" 버튼이
+    인증 없는 앱에 생긴다.
+    """
+    return to_variant_round_list(repository.recent(limit))
 
 
 @router.get("/api/questions", response_model=QuestionListResponse)

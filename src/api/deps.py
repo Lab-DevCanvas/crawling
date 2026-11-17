@@ -786,6 +786,17 @@ def get_withdrawal_service(
     return WithdrawalService(_accounts_or_unavailable(accounts), WorkspaceRepository(db), sessions)
 
 
+def get_variant_round_repository(db: Database = Depends(get_db)):
+    """조합 시험 회차를 읽는 자리.
+
+    작업대만 읽는다 — 운영 API는 이 기록을 쓰지 않는다. 쓰는 쪽(배치)은 자기 조립 지점에서
+    같은 저장소를 끼운다.
+    """
+    from src.infra.repositories.variant_round_repository import VariantRoundRepository
+
+    return VariantRoundRepository(db)
+
+
 def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
     """평가 작업대의 조정자.
 

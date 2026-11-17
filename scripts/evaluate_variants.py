@@ -23,7 +23,10 @@ import argparse
 import asyncio
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CRAWLING_ROOT))
@@ -54,6 +57,7 @@ from src.core.services.evaluation.datasets import (  # noqa: E402
     DatasetError,
 )
 from src.core.types.ai_search import SearchCommand  # noqa: E402
+from src.core.types.variant_round import VariantRound  # noqa: E402
 from src.infra.db import get_batch_db  # noqa: E402
 from src.shared.config import CRAWLING_ROOT, get_settings  # noqa: E402
 
@@ -129,6 +133,27 @@ def _summarize(record: dict[str, object], dataset_name: str) -> list[str]:
     return lines
 
 
+def _store(db, record: dict[str, object], dataset_name: str) -> None:
+    """회차를 저장소에 남긴다 — 화면이 그것을 읽어 나란히 보여 준다."""
+    from src.infra.repositories.variant_round_repository import VariantRoundRepository
+
+    variants = record.get("variants")
+    scores = record.get("scores")
+    comparisons = record.get("comparisons")
+    VariantRoundRepository(db).save(
+        VariantRound(
+            id=str(uuid4()),
+            created_at=datetime.now(ZoneInfo("Asia/Seoul")),
+            dataset=dataset_name,
+            variants=tuple(str(name) for name in variants) if isinstance(variants, list) else (),
+            questions=int(str(record.get("questions", 0) or 0)),
+            scores=scores if isinstance(scores, dict) else {},
+            problem=comparison_problem(record),
+            comparisons=tuple(comparisons) if isinstance(comparisons, list) else (),
+        )
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variants", nargs="+", required=True, help="돌릴 조합 이름(하나 이상)")
@@ -148,6 +173,11 @@ def main(argv: list[str] | None = None) -> int:
         "--summary",
         action="store_true",
         help="끝나면 요약을 알림으로 보낸다(주소가 없으면 조용히 꺼진다)",
+    )
+    parser.add_argument(
+        "--no-store",
+        action="store_true",
+        help="회차를 저장소에 남기지 않는다. 기본은 남긴다 — 회차를 쌓아 견주는 것이 목적이다",
     )
     args = parser.parse_args(argv)
 
@@ -198,6 +228,17 @@ def main(argv: list[str] | None = None) -> int:
     if problem:
         # 실패로 두지 않는다 — 차이가 없는 것이 사실일 수도 있다. 다만 **의심할 이유**는 말한다.
         print(f"[evaluate_variants] 주의: {problem}", file=sys.stderr)
+
+    if not args.no_store:
+        # **담기 실패가 회차를 실패시키지 않는다.** 회차는 이미 돌았고 호출 비용도 이미 썼다 —
+        # 담지 못해서 다시 돌리면 비용을 두 번 쓴다. 사유를 말하고 넘어간다.
+        try:
+            _store(db, comparison, args.dataset or load_catalog().default)
+            print("[evaluate_variants] 회차를 저장소에 남겼다")
+        except Exception as exc:  # noqa: BLE001 - 사유만 말하고 회차는 성공으로 둔다
+            print(
+                f"[evaluate_variants] 회차를 남기지 못했다: {type(exc).__name__}", file=sys.stderr
+            )
 
     if args.summary:
         # 보내기 실패가 회차를 실패시키지 않는다 — 회차는 이미 끝났고 비용도 이미 썼다.

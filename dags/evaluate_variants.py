@@ -36,7 +36,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._config import ROUND_MARGIN, EvaluationConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
-from scripts.orchestration.evaluation import evaluation_failure_reason  # noqa: E402
+from scripts.orchestration.evaluation import (  # noqa: E402
+    build_variant_command,
+    evaluation_failure_reason,
+)
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
     crash_alert,
@@ -97,8 +100,8 @@ def evaluate_variants() -> None:
             # 빈 목록을 조용히 기본값으로 바꾸지 않는다 — 무엇을 돌렸는지 모르는 회차가 된다.
             raise ValueError("돌릴 조합을 적지 않았다 — 회차를 누를 때 `variants`에 적을 것")
         logger.info("조합 시험 회차: %s", ", ".join(requested))
-        command = CONFIG.command(
-            requested,
+        command = build_variant_command(
+            requested or CONFIG.variants,
             dataset=str(params["dataset"]).strip(),
             limit=int(params["limit"] or 0),
         )
