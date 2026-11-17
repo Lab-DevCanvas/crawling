@@ -178,9 +178,32 @@ class EvaluationConfig:
     kept_output: int
     timeout: timedelta
 
-    def command(self) -> tuple[str, ...]:
-        """컨테이너 안에서 돌릴 명령."""
-        return ("python", "scripts/evaluate_variants.py", "--variants", *self.variants)
+    def command(
+        self,
+        variants: tuple[str, ...] = (),
+        *,
+        dataset: str = "",
+        limit: int = 0,
+        summary: bool = True,
+    ) -> tuple[str, ...]:
+        """컨테이너 안에서 돌릴 명령.
+
+        **회차마다 조합을 받는다.** 화면에서 누를 때 어떤 조합을 돌릴지 넣는 것이 기본 쓰임이고
+        (한 회차 = 한 조합), 넣지 않으면 환경의 기본값으로 떨어진다 — 그 기본값은 "아무것도
+        고르지 않았을 때 무엇이 돌았는지"를 말해 주는 자리다.
+
+        질문 묶음과 한도도 같은 이유로 받는다. 호출이 곧 비용이라, 줄여서 한 번 보는 길이
+        없으면 사람은 큰 회차를 돌리거나 아무것도 돌리지 않는다.
+        """
+        chosen = variants or self.variants
+        command = ["python", "scripts/evaluate_variants.py", "--variants", *chosen]
+        if dataset:
+            command += ["--dataset", dataset]
+        if limit > 0:
+            command += ["--limit", str(limit)]
+        if summary:
+            command.append("--summary")
+        return tuple(command)
 
     @classmethod
     def from_environment(cls) -> EvaluationConfig:

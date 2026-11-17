@@ -53,7 +53,7 @@ def _no_provider(monkeypatch):
     운영 클러스터에 붙는다.
     """
     monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: object())
-    monkeypatch.setattr(evaluate_variants, "_questions", lambda db: list(QUESTIONS))
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db, dataset="": list(QUESTIONS))
     monkeypatch.setattr(
         evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service(name)
     )
@@ -83,7 +83,7 @@ def test_an_empty_golden_set_is_refused(monkeypatch, capsys):
 
     빈 비교표는 "두 조합에 차이가 없다"로 읽히는데, 그것은 아무것도 묻지 않았다는 사실과 다르다.
     """
-    monkeypatch.setattr(evaluate_variants, "_questions", lambda db: [])
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db, dataset="": [])
 
     code = evaluate_variants.main(["--variants", "a", "b"])
 
@@ -91,11 +91,23 @@ def test_an_empty_golden_set_is_refused(monkeypatch, capsys):
     assert "품질로 올라간 질문이 없다" in capsys.readouterr().err
 
 
-def test_one_variant_is_refused(capsys):
-    code = evaluate_variants.main(["--variants", "하나뿐"])
+def test_one_variant_is_a_normal_round(monkeypatch, capsys):
+    """**한 회차 = 한 조합**이 기본 쓰임이다.
 
-    assert code == 2
-    assert "둘 미만" in capsys.readouterr().err
+    전에는 둘 미만을 거절했다 — "비교"만 상정했기 때문이다. 그런데 조합을 갈아끼워 보는 일은
+    보통 하나를 돌려 결과를 보고, 다음 회차에 다른 하나를 돌리는 모양이다. 거절하면 그 쓰임이
+    막히고, 사람은 의미 없는 상대를 하나 더 적어 두 배의 호출 비용을 쓴다.
+    """
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db, dataset="": list(QUESTIONS))
+    monkeypatch.setattr(
+        evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service(name)
+    )
+    monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: None)
+
+    code = evaluate_variants.main(["--variants", "baseline"])
+
+    assert code == 0
+    assert '"baseline"' in capsys.readouterr().out
 
 
 def test_a_variant_that_cannot_be_assembled_is_refused(monkeypatch, capsys):

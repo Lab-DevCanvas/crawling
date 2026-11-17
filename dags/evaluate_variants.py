@@ -70,19 +70,44 @@ CONTAINER = ContainerSpec(
     dagrun_timeout=CONFIG.timeout + ROUND_MARGIN,
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
+    # **회차마다 받는 값.** 화면에서 누를 때 조합 하나를 넣는 것이 기본 쓰임이다 — 여러 개를
+    # 적으면 같은 질문으로 나란히 놓는다. 비워 두면 환경의 기본값으로 떨어지고, 그 사실을
+    # 회차 로그가 말한다(무엇을 돌렸는지 모르는 회차를 만들지 않는다).
+    params={
+        "variants": list(CONFIG.variants),
+        "dataset": "",
+        "limit": 0,
+    },
     tags=["evaluation"],
 )
 def evaluate_variants() -> None:
-    """비교 한 회차."""
+    """조합 시험 한 회차."""
 
     @task(retries=0, execution_timeout=CONFIG.timeout)
     def compare() -> dict[str, object]:
-        """두 변형을 같은 질문으로 돌린다.
+        """회차가 받은 조합을 같은 질문으로 돌린다.
 
         재시도를 두지 않는다: 호출은 **이미 쓴 비용**이라 다시 돌리면 그만큼 또 든다.
         """
-        result = run_entrypoint(CONTAINER, CONFIG.command())
-        return {"exit_code": result.exit_code, "output": result.stdout[-CONFIG.kept_output :]}
+        from airflow.sdk import get_current_context
+
+        params = get_current_context()["params"]
+        requested = tuple(str(name).strip() for name in params["variants"] if str(name).strip())
+        if not requested:
+            # 빈 목록을 조용히 기본값으로 바꾸지 않는다 — 무엇을 돌렸는지 모르는 회차가 된다.
+            raise ValueError("돌릴 조합을 적지 않았다 — 회차를 누를 때 `variants`에 적을 것")
+        logger.info("조합 시험 회차: %s", ", ".join(requested))
+        command = CONFIG.command(
+            requested,
+            dataset=str(params["dataset"]).strip(),
+            limit=int(params["limit"] or 0),
+        )
+        result = run_entrypoint(CONTAINER, command)
+        return {
+            "exit_code": result.exit_code,
+            "output": result.stdout[-CONFIG.kept_output :],
+            "variants": list(requested),
+        }
 
     @task(retries=0)
     def verify(record: dict[str, object]) -> None:

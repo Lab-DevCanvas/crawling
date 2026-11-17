@@ -33,10 +33,13 @@ class EvaluationError(Exception):
 
 @dataclass(frozen=True)
 class Question:
-    """물을 것 하나."""
+    """물을 것 하나와, 있으면 기대하는 답."""
 
     id: str
     text: str
+    #: 이 질문에 **나와야 하는** 공고 식별자. `None`은 "아직 모른다"이고 빈 튜플은 "하나도
+    #: 나오지 않아야 한다"다 — 그 둘을 합치면 빈 결과가 정답인 질문을 잴 수 없다.
+    expected_ids: tuple[str, ...] | None = None
 
 
 #: 검색 한 번. 변형 이름과 질문을 받아 사람이 읽을 결과를 돌려준다.
@@ -45,26 +48,107 @@ class Question:
 SearchRunner = Callable[[str, Question], dict[str, object]]
 
 
+def run_variants(
+    variants: Sequence[str], questions: Sequence[Question], search: SearchRunner
+) -> dict[str, object]:
+    """조합 **하나 이상**을 같은 질문으로 돌려 질문별로 짝지어 담는다.
+
+    하나와 여럿을 같은 함수로 두는 이유: 아래쪽(파일·요약·화면)이 받는 모양이 같아야 한다.
+    갈라 두면 "한 조합을 돌렸을 때만 화면이 비는" 부류의 실패가 생기고, 그것은 조합을 바꿔
+    돌려 보려는 바로 그 순간에 드러난다.
+
+    같은 이름을 두 번 적는 것은 거절한다 — 그러면 "차이 없음"이 나오는데, 그것은 조합이 같다는
+    뜻이 아니라 같은 것을 두 번 돌렸다는 뜻이다.
+    """
+    if not variants:
+        raise EvaluationError("돌릴 조합이 없다")
+    if len(set(variants)) != len(variants):
+        raise EvaluationError(f"같은 변형이 두 번 적혀 있다: {', '.join(variants)}")
+
+    answered = [
+        _Answered(question, {name: search(name, question) for name in variants})
+        for question in questions
+    ]
+    record: dict[str, object] = {
+        "variants": list(variants),
+        "questions": len(questions),
+        "comparisons": [row.as_record() for row in answered],
+    }
+    scores = score_rows(variants, answered)
+    if scores:
+        record["scores"] = scores
+    return record
+
+
+@dataclass(frozen=True)
+class _Answered:
+    """질문 하나와 조합별 답 — **타입이 있는 중간 모양.**
+
+    바로 사전으로 만들지 않는 이유: 지표를 재는 쪽이 사전을 다시 뜯으면 칸 이름이 두 곳에
+    생기고, 한쪽을 고칠 때 다른 쪽이 조용히 어긋난다.
+    """
+
+    question: Question
+    answers: dict[str, dict[str, object]]
+
+    def as_record(self) -> dict[str, object]:
+        record: dict[str, object] = {
+            "question_id": self.question.id,
+            "question": self.question.text,
+            "answers": self.answers,
+        }
+        if self.question.expected_ids is not None:
+            record["expected"] = list(self.question.expected_ids)
+        return record
+
+    def selected(self, variant: str) -> set[str]:
+        """그 조합이 고른 공고 식별자. 실패한 답은 아무것도 고르지 않은 것으로 센다."""
+        answer = self.answers.get(variant, {})
+        chosen = answer.get("selected", [])
+        return set(chosen) if isinstance(chosen, list) else set()
+
+
 def compare(
     variants: Sequence[str], questions: Sequence[Question], search: SearchRunner
 ) -> dict[str, object]:
-    """두 변형을 같은 질문으로 돌려 **질문별로 짝지어** 담는다."""
+    """둘 이상을 견준다 — 하나만 돌릴 때는 `run_variants`를 쓴다."""
     if len(variants) < 2:
         raise EvaluationError("비교할 변형이 둘 미만이다 — 하나만으로는 비교가 되지 않는다")
-    if len(set(variants)) != len(variants):
-        # 같은 변형을 두 번 돌리면 "차이 없음"이 나오는데, 그것은 조합이 같다는 뜻이 아니다.
-        raise EvaluationError(f"같은 변형이 두 번 적혀 있다: {', '.join(variants)}")
+    return run_variants(variants, questions, search)
 
-    rows = []
-    for question in questions:
-        rows.append(
-            {
-                "question_id": question.id,
-                "question": question.text,
-                "answers": {name: search(name, question) for name in variants},
-            }
-        )
-    return {"variants": list(variants), "questions": len(questions), "comparisons": rows}
+
+def score_rows(variants: Sequence[str], rows: Sequence[_Answered]) -> dict[str, dict[str, int]]:
+    """기대 답이 적힌 질문만으로 조합별 지표를 센다. 하나도 없으면 빈 표.
+
+    **라벨이 없는 질문을 0점으로 세지 않는다.** 그렇게 하면 "아직 라벨을 안 붙였다"가 "그 조합이
+    틀렸다"로 보이고, 라벨을 붙이는 동안 모든 조합이 나빠 보인다.
+
+    재는 것은 둘뿐이다 — 기대한 것 중 몇 개가 나왔는가, 기대가 빈 질문에서 정말 비었는가. 그
+    이상은 사람이 표를 보고 판단한다: 점수를 더 만들면 그 점수에 맞추는 평가가 된다.
+    """
+    labelled = [row for row in rows if row.question.expected_ids is not None]
+    if not labelled:
+        return {}
+    scores: dict[str, dict[str, int]] = {}
+    for name in variants:
+        found = expected_total = empty_expected = empty_correct = 0
+        for row in labelled:
+            expected = set(row.question.expected_ids or ())
+            selected = row.selected(name)
+            if expected:
+                expected_total += len(expected)
+                found += len(expected & selected)
+            else:
+                empty_expected += 1
+                empty_correct += int(not selected)
+        scores[name] = {
+            "labelled_questions": len(labelled),
+            "expected_total": expected_total,
+            "found": found,
+            "empty_expected": empty_expected,
+            "correctly_empty": empty_correct,
+        }
+    return scores
 
 
 def evaluation_failure_reason(record: dict[str, object]) -> str:

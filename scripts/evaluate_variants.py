@@ -1,10 +1,16 @@
-"""변형 둘을 같은 질문으로 돌려 나란히 놓는 진입점. 판정은 사람이 한다.
+"""조합을 **갈아끼워 돌리는** 진입점. 판정은 사람이 한다.
 
 실행:
-    python scripts/evaluate_variants.py --variants baseline keyword-only [--output <경로>]
+    python scripts/evaluate_variants.py --variants baseline
+    python scripts/evaluate_variants.py --variants baseline keyword-only --dataset sample-labelled
+    python scripts/evaluate_variants.py --variants baseline --limit 20 --output 회차.json --summary
 
-로직: `scripts/orchestration/evaluation.py`. **질문은 데이터베이스에서** 온다 — 품질로 올라간
-질문만 쓴다(초안은 아직 아무도 보지 않은 것이다).
+로직: `scripts/orchestration/evaluation.py`. **질문 묶음은 선언이 고른다**
+(`pipelines/evaluation_datasets.toml`) — 저장소의 정답집이거나 파일로 받은 데이터셋이다. 기대
+답이 적힌 질문만 지표를 재고, 없으면 나란히 놓기만 한다.
+
+조합 하나만 적어도 된다. 한 회차에 하나를 돌리는 것이 기본 쓰임이고(무엇이 달라졌는지 보려면
+회차를 나눠 돌리는 쪽이 읽기 쉽다), 여럿을 적으면 같은 질문으로 나란히 놓는다.
 조합 조립은 `src/api/deps.py`의 `build_ai_search_service()`를 쓴다 — 요청 경로와 **같은 자리**다.
 평가가 따로 조립하면 "평가에서 이긴 조합"과 "운영에서 도는 조합"이 다른 코드로 만들어진다.
 
@@ -29,12 +35,27 @@ force_utf8_output()
 from scripts.orchestration.evaluation import (  # noqa: E402
     EvaluationError,
     Question,
-    compare,
     comparison_problem,
+    run_variants,
+)
+from scripts.orchestration.notifications import (  # noqa: E402
+    Severity,
+    WebhookTarget,
+    notify,
 )
 from src.api.deps import build_ai_search_service  # noqa: E402
+from src.core.services.evaluation.dataset_catalog import (  # noqa: E402
+    DatasetDeclarationError,
+    load_catalog,
+)
+from src.core.services.evaluation.datasets import (  # noqa: E402
+    FILE_KINDS,
+    REPOSITORY_KIND,
+    DatasetError,
+)
 from src.core.types.ai_search import SearchCommand  # noqa: E402
 from src.infra.db import get_batch_db  # noqa: E402
+from src.shared.config import CRAWLING_ROOT, get_settings  # noqa: E402
 
 
 def _answer(service, question: Question) -> dict[str, object]:
@@ -56,28 +77,90 @@ def _answer(service, question: Question) -> dict[str, object]:
     }
 
 
-def _questions(db) -> list[Question]:
-    """정답집의 질문을 변형 비교가 쓰는 모양으로 바꾼다.
+def _questions(db, dataset_name: str) -> list[Question]:
+    """선언이 고른 묶음을 읽어 회차가 쓰는 모양으로 바꾼다.
 
-    판정(표)은 가져오지 않는다 — 변형 비교는 **나란히 놓는** 것이고 점수를 매기지 않는다. 점수는
-    `scripts/evaluate_pipelines.py`가 같은 정답집으로 따로 계산한다.
+    **조립이 여기 있는 이유**: 저장소에서 읽는 방식은 저장소 구현이 필요하고, 파일에서 읽는
+    방식은 순수 함수다. 도메인이 그 둘을 함께 알면 저장 기술을 알게 되므로, 끼우는 일은 배치
+    진입점이 한다(이 저장소의 조립 규칙 그대로다).
+
+    저장소 정답집에서는 판정(표)을 가져오지 않는다 — 그쪽은 아직 라벨이 아니라 사람이 만든
+    질문 목록이고, 점수는 `scripts/evaluate_pipelines.py`가 같은 정답집으로 따로 계산한다.
     """
-    from src.infra.repositories.golden_set_repository import GoldenSetRepository
+    declaration = load_catalog().get(dataset_name)
+    if declaration.kind == REPOSITORY_KIND:
+        from src.infra.repositories.golden_set_repository import GoldenSetRepository
 
+        return [
+            Question(id=question.id, text=question.text)
+            for question in GoldenSetRepository(db).rag_questions()
+        ]
+    loader = FILE_KINDS[declaration.kind]
     return [
-        Question(id=question.id, text=question.text)
-        for question in GoldenSetRepository(db).rag_questions()
+        Question(id=row.id, text=row.text, expected_ids=row.expected_ids)
+        for row in loader(CRAWLING_ROOT / declaration.path)
     ]
+
+
+def _summarize(record: dict[str, object], dataset_name: str) -> list[str]:
+    """회차 하나를 사람이 한눈에 읽을 몇 줄로 줄인다.
+
+    표 전체를 보내지 않는 이유: 받는 쪽에 길이 상한이 있고, 긴 표는 거기서 잘린다. 자세한 것은
+    파일과 화면이 갖고, 알림은 **봐야 할 이유**만 말한다.
+    """
+    variants = record.get("variants")
+    names = [str(name) for name in variants] if isinstance(variants, list) else []
+    lines = [
+        f"묶음: {dataset_name} · 질문 {record.get('questions', 0)}개",
+        f"조합: {', '.join(names)}",
+    ]
+    scores = record.get("scores")
+    if isinstance(scores, dict) and scores:
+        for name, value in scores.items():
+            lines.append(
+                f"  {name}: 기대 {value['found']}/{value['expected_total']} 적중, "
+                f"빈 답 기대 {value['correctly_empty']}/{value['empty_expected']}"
+            )
+    else:
+        lines.append("  기대 답이 붙은 질문이 없어 지표는 재지 않았다(나란히 보기만).")
+    problem = comparison_problem(record)
+    if problem:
+        lines.append(f"  주의: {problem}")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variants", nargs="+", required=True)
+    parser.add_argument("--variants", nargs="+", required=True, help="돌릴 조합 이름(하나 이상)")
+    parser.add_argument(
+        "--dataset",
+        default="",
+        help="질문 묶음 이름. 비우면 선언의 기본값(pipelines/evaluation_datasets.toml)",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help="앞에서 이만큼만 묻는다. 0이면 전부 — 호출이 곧 비용이라 줄여 볼 수 있어야 한다",
+    )
     parser.add_argument("--output", default="")
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="끝나면 요약을 알림으로 보낸다(주소가 없으면 조용히 꺼진다)",
+    )
     args = parser.parse_args(argv)
 
     db = get_batch_db()
-    questions = _questions(db)
+    try:
+        questions = _questions(db, args.dataset)
+    except (DatasetError, DatasetDeclarationError) as exc:
+        # **설정 오류만** 사유로 바꾼다. 다른 예외를 함께 삼키면 코드 결함이 "묶음을 읽을 수
+        # 없다"로 보이고, 고치는 사람이 선언 파일을 들여다보며 시간을 쓴다.
+        print(f"[evaluate_variants] 질문 묶음을 읽을 수 없다: {exc}", file=sys.stderr)
+        return 2
+    if args.limit > 0:
+        questions = questions[: args.limit]
     if not questions:
         # 빈 집합을 거절한다 — 질문이 없으면 비교가 "차이 없음"을 말하고, 그것은 두 변형이
         # 같다는 뜻으로 읽힌다. 아무것도 묻지 않은 것과 물었더니 같은 것은 다른 사실이다.
@@ -97,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        comparison = compare(args.variants, questions, lambda name, q: _answer(services[name], q))
+        comparison = run_variants(
+            args.variants, questions, lambda name, q: _answer(services[name], q)
+        )
     except EvaluationError as exc:
         print(f"[evaluate_variants] {exc}", file=sys.stderr)
         return 2
@@ -113,6 +198,18 @@ def main(argv: list[str] | None = None) -> int:
     if problem:
         # 실패로 두지 않는다 — 차이가 없는 것이 사실일 수도 있다. 다만 **의심할 이유**는 말한다.
         print(f"[evaluate_variants] 주의: {problem}", file=sys.stderr)
+
+    if args.summary:
+        # 보내기 실패가 회차를 실패시키지 않는다 — 회차는 이미 끝났고 비용도 이미 썼다.
+        target = WebhookTarget(url=get_settings().failure_webhook_url)
+        dataset_name = args.dataset or load_catalog().default
+        delivery = notify(
+            target,
+            "조합 시험 회차",
+            _summarize(comparison, dataset_name),
+            Severity.WARNING if problem else Severity.SUCCESS,
+        )
+        print(f"[evaluate_variants] 요약 알림: {delivery.value}")
     return 0
 
 
