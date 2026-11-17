@@ -120,14 +120,18 @@ def _flow_section(flows: list[dict[str, object]]) -> list[str]:
 
 def render() -> str:
     raw = _declaration()
-    machines = raw.get("machines", {})
-    flows = raw.get("flows", [])
+    # 선언을 **읽은 모양 그대로** 쓰지 않고 좁혀 둔다 — 빈 선언이나 모양이 다른 선언에서
+    # 생성기가 터지면, 고치는 사람은 생성기를 들여다보며 시간을 쓴다.
+    machines_raw = raw.get("machines")
+    machines: dict[str, dict[str, object]] = machines_raw if isinstance(machines_raw, dict) else {}
+    flows_raw = raw.get("flows")
+    flows: list[dict[str, object]] = flows_raw if isinstance(flows_raw, list) else []
     version = "1.0"
     updated = _updated_from(OUTPUT)
     lines = [_HEADER.format(version=version, updated=updated).rstrip()]
-    for machine_id, body in machines.items():  # type: ignore[union-attr]
+    for machine_id, body in machines.items():
         lines += _machine_section(machine_id, body)
-    lines += _flow_section(flows)  # type: ignore[arg-type]
+    lines += _flow_section(flows)
     lines += [
         "\n## 이 문서가 소유하지 않는 것",
         "",

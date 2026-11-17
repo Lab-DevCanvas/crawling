@@ -39,6 +39,7 @@
 | [`rag-overview.md`](./rag-overview.md) | RAG 전체 문서 진입점과 누적 작업 기록 안내 |
 | [`rag-roadmap.md`](./rag-roadmap.md) | 지원 계획·운영 관측·인증·외부 공개의 후속 실행 계획 |
 | [`rag-variants-guide.md`](./rag-variants-guide.md) | 조합을 **실제로 갈아끼우는 절차** — 설정만 바꾸는 사람·저장소를 다루는 사람·에이전트의 세 갈래, 층마다의 거절 지점, 용어 정의 |
+| [`rag-variants-reference.md`](./rag-variants-reference.md) | 조합 명세 — 단계별 차이 표, 조합마다의 포기와 이득, 세대를 새로 요구하는 조합, 질문 묶음(선언에서 자동 생성) |
 | [`rag-variants-plan.md`](./rag-variants-plan.md) | 검색의 축을 갈아끼우는 구조 — 축 추가 절차, 검증이 도는 층(선언·조립·기동·CI·배포 후), 작업 순서와 남은 단계 |
 | [`ai-search.md`](./ai-search.md) | AI 추천·비교·지원 계획의 현재 구현과 로컬 실행·설정 |
 | [`rag-search-comparison.md`](./rag-search-comparison.md) | 실제 공고 90건의 키워드·벡터·혼합 검색 비교 결과와 진단 |

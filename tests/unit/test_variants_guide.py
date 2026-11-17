@@ -87,3 +87,41 @@ def test_the_guide_names_the_rejection_layers(guide):
     """어디서 거절되는지를 모르면 실패를 보고 **어디를 고칠지** 알 수 없다."""
     for layer in ("선언을 읽을 때", "조립할 때", "기동할 때", "배포 후"):
         assert layer in guide, f"거절 지점 '{layer}'이 빠졌다"
+
+
+# ---------------------------------------------------------------------------
+# 가이드가 **회차를 돌리는 법**을 적는가
+#
+# 조합을 갈아끼워 최적을 찾는 것이 목적인데, 돌리는 절차가 문서에 없으면 그 기능은 지은 사람만
+# 쓸 수 있다. 그 상태는 아무것도 실패시키지 않으므로 기계가 본다.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("name", ["variants", "dataset", "limit"])
+def test_the_guide_names_every_value_the_round_takes(name, guide):
+    assert f"`{name}`" in guide, f"회차가 받는 {name}을 가이드가 적지 않았다"
+
+
+@pytest.mark.parametrize("where", ["조합 시험", "알림", "파일"])
+def test_the_guide_names_all_three_places_results_appear(where, guide):
+    assert where in guide
+
+
+def test_the_guide_says_the_screen_has_no_run_button(guide):
+    """인증 없는 앱에 "누르면 돈이 나가는" 자리를 두지 않았다는 사실이 읽는 사람에게 보여야 한다."""
+    assert "돌리는 단추가 없다" in guide
+
+
+def test_the_guide_separates_no_label_from_zero(guide):
+    """ "지표 없음"을 0점으로 읽으면 라벨을 붙이는 동안 모든 조합이 나빠 보인다."""
+    assert "0점이 아니라" in guide
+
+
+def test_the_guide_explains_how_to_add_an_outside_dataset(guide):
+    """외부 데이터셋을 붙이는 것이 **적는 일**이라는 사실과 그 세 단계가 있어야 한다."""
+    assert "pipelines/evaluation_datasets.toml" in guide
+    assert "expected_ids" in guide
+    assert 'kind = "jsonl"' in guide
+
+
+def test_the_guide_warns_that_a_new_generation_is_not_switched_automatically(guide):
+    """시험용 세대가 운영 검색에 서면, 비교하려고 돌린 회차가 운영을 바꿔 버린다."""
+    assert "전환은 사람이 한다" in guide
