@@ -135,3 +135,29 @@ def test_a_machine_without_containers_is_drawn_as_empty(monkeypatch):
     lines = module._machine_section("없는-기계", {"role": "유령", "responsibility": "x"})
 
     assert any("어긋났다" in line for line in lines)
+
+
+def test_the_date_comes_from_the_declaration_not_the_filesystem():
+    """파일 수정 시각에서 뽑으면 **새로 체크아웃한 기계에서 날짜가 달라진다** — 같은 내용인데
+    드리프트로 보이고, CI에서 실제로 그렇게 걸렸다.
+
+    두 생성기 모두 같은 함정을 밟았으므로 둘 다 본다.
+    """
+    import scripts.gen_deployment_overview as overview
+    import scripts.gen_variants_reference as reference
+
+    for module in (overview, reference):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "st_mtime" not in source, f"{Path(module.__file__).name}이 파일 시간을 쓴다"
+
+
+def test_a_declaration_without_a_date_is_refused(tmp_path, monkeypatch):
+    """갱신일이 없으면 **사유를 말하고 멈춘다** — 오늘 날짜로 지어내면 날마다 드리프트가 생긴다."""
+    import scripts.gen_deployment_overview as module
+
+    broken = tmp_path / "topology.toml"
+    broken.write_text('[meta]\ngenerated_doc = "x.md"\n', encoding="utf-8")
+    monkeypatch.setattr(module, "DECLARATION", broken)
+
+    with pytest.raises(SystemExit, match="updated"):
+        module.render()

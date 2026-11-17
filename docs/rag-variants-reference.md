@@ -1,6 +1,6 @@
 # 검색 조합 명세 — 지금 무엇이 있는가
 
-> 버전: 1.0 · 최종 갱신: 2026-11-14
+> 버전: 1.0 · 최종 갱신: 2026-11-18
 > 역할/범위: **자동 생성 문서다**(`python scripts/gen_variants_reference.py`). 손으로 고치지
 > 않는다 — 조합과 그 설명은 [`pipelines/variants.toml`](../pipelines/variants.toml)이, 질문
 > 묶음은 [`pipelines/evaluation_datasets.toml`](../pipelines/evaluation_datasets.toml)이

@@ -175,22 +175,14 @@ def test_the_reindex_dag_has_no_schedule(dagbag):
     assert dagbag.dags["reindex_all"].schedule is None
 
 
-def test_the_reindex_dag_stops_before_it_runs(dagbag):
-    """멈추지 않고 돌리면 둘이 같은 세대를 쓰고, 전수 색인이 **거절당한 채로 "했다"고 믿는
-    상태**가 된다."""
+def test_the_full_reindex_is_the_only_task(dagbag):
+    """**작업이 하나다.** 전에는 워커를 멈추고 다시 켜는 작업이 앞뒤에 있었는데, 색인을 깨우는
+    자리가 수집 회차 DAG로 옮겨져 그 워커가 더 이상 없다. 그대로 뒀다면 이 회차가 끝날 때마다
+    워커를 되살려 다음 배포가 되돌리는 상태를 만들었다.
+    """
     dag = dagbag.dags["reindex_all"]
 
-    assert dag.get_task("reindex").upstream_task_ids == {"stop_worker"}
-
-
-def test_the_reindex_dag_restarts_the_worker_even_when_it_fails(dagbag):
-    """다시 켜는 것을 잊으면 **색인이 조용히 멈춘다** — 손으로 할 때 가장 잊기 쉬운 자리다."""
-    from airflow.sdk import TriggerRule
-
-    task = dagbag.dags["reindex_all"].get_task("start_worker")
-
-    assert task.trigger_rule == TriggerRule.ALL_DONE
-    assert task.upstream_task_ids == {"reindex"}
+    assert set(dag.task_ids) == {"reindex"}
 
 
 def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
@@ -199,16 +191,21 @@ def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
     직접 돌리면 그 작업이 워커 자리를 끝까지 붙들고, 오케스트레이터가 중간에 죽으면 원격 작업이
     아무도 보지 않는 채로 계속 돈다. 전용 연산자는 분리해 띄우고 감시를 넘긴다.
 
-    판정 작업이 없는 이유도 그것이다 — 직접 돌릴 때는 실패를 결과로 감싸야 했고(그래야 워커를
-    되살릴 수 있었다) 그래서 판정이 따로 필요했다. 연산자는 실패를 그 자리에서 드러낸다.
+    판정 작업이 없는 이유도 그것이다 — 연산자는 실패를 그 자리에서 드러내므로 감쌀 일이 없다.
     """
     task = dagbag.dags["reindex_all"].get_task("reindex")
 
     assert type(task).__name__ == "SSHRemoteJobOperator"
-    # 회차의 마지막은 **워커 복구**다. 그 뒤에 아무것도 오지 않아야 한다 — 뒤에 판정을 두면
-    # 실패 시 거기서 회차가 끝나고 워커가 꺼진 채로 남는 모양으로 되돌아간다.
-    assert task.downstream_task_ids == {"start_worker"}
-    assert dagbag.dags["reindex_all"].get_task("start_worker").downstream_task_ids == set()
+    assert task.upstream_task_ids == set()
+    assert task.downstream_task_ids == set()
+
+
+def test_the_reindex_round_takes_the_variant_and_generation(dagbag):
+    """자르는 방식이 다른 조합을 시험하려면 그 조합으로 만든 **새 세대**가 있어야 한다."""
+    params = dagbag.dags["reindex_all"].params
+
+    assert "variant" in params
+    assert "generation" in params
 
 
 # ---------------------------------------------------------------------------

@@ -127,7 +127,7 @@ def render() -> str:
     flows_raw = raw.get("flows")
     flows: list[dict[str, object]] = flows_raw if isinstance(flows_raw, list) else []
     version = "1.0"
-    updated = _updated_from(OUTPUT)
+    updated = _updated(raw)
     lines = [_HEADER.format(version=version, updated=updated).rstrip()]
     for machine_id, body in machines.items():
         lines += _machine_section(machine_id, body)
@@ -147,17 +147,18 @@ def render() -> str:
     return "\n".join(lines)
 
 
-def _updated_from(path: Path) -> str:
-    """갱신일. **이미 있는 문서의 날짜를 지키지 않는다** — 생성물이라 내용이 곧 날짜다.
+def _updated(raw: dict[str, object]) -> str:
+    """갱신일은 **선언이 갖는다.**
 
-    날짜를 오늘로 박으면 내용이 같아도 날마다 드리프트가 생긴다. 그래서 선언 파일이 마지막으로
-    바뀐 날을 쓴다(그 날짜가 곧 "구조가 바뀐 날"이다).
+    파일의 수정 시각에서 뽑던 때는 새로 체크아웃한 기계에서 날짜가 달라져, 같은 내용인데
+    드리프트로 보였다(CI에서 그렇게 걸렸다). 구조가 바뀐 날을 사람이 적는 쪽이 맞다 — 그 날짜가
+    "이 문서를 믿어도 되는 시점"이다.
     """
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
-    stamp = DECLARATION.stat().st_mtime
-    return datetime.fromtimestamp(stamp, ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
+    meta = raw.get("meta")
+    updated = meta.get("updated") if isinstance(meta, dict) else None
+    if not isinstance(updated, str) or not updated.strip():
+        raise SystemExit(f"{DECLARATION.name}의 `[meta] updated`가 없다 — 갱신일을 적을 것")
+    return updated.strip()
 
 
 def main(argv: list[str] | None = None) -> int:

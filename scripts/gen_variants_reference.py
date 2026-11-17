@@ -146,17 +146,24 @@ def _dataset_section() -> list[str]:
     return lines
 
 
-def render() -> str:
-    catalog = load_catalog()
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
+def _updated() -> str:
+    """갱신일은 **선언이 갖는다** — 파일 시간에서 뽑으면 기계마다 다른 문서가 된다."""
+    import tomllib
 
     declaration = CRAWLING_ROOT / "pipelines" / "variants.toml"
-    updated = datetime.fromtimestamp(declaration.stat().st_mtime, ZoneInfo("Asia/Seoul")).strftime(
-        "%Y-%m-%d"
-    )
+    raw = tomllib.loads(declaration.read_text(encoding="utf-8"))
+    meta = raw.get("meta")
+    updated = meta.get("reference_updated") if isinstance(meta, dict) else None
+    if not isinstance(updated, str) or not updated.strip():
+        raise SystemExit(
+            f"{declaration.name}의 `[meta] reference_updated`가 없다 — 갱신일을 적을 것"
+        )
+    return updated.strip()
 
-    lines = [_HEADER.format(updated=updated).rstrip(), "", "## 단계별로 무엇이 다른가", ""]
+
+def render() -> str:
+    catalog = load_catalog()
+    lines = [_HEADER.format(updated=_updated()).rstrip(), "", "## 단계별로 무엇이 다른가", ""]
     lines += _stage_table(catalog)
     lines += ["", "## 조합마다 무엇을 포기하고 무엇을 얻는가"]
     lines += _variant_sections(catalog)
