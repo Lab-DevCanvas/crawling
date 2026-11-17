@@ -1,6 +1,6 @@
 # 조합을 시험할 때 **무엇을 묻는가** — 질문 묶음의 선언.
 #
-# 이 파일을 읽는 유일한 지점은 `src/shared/config/datasets.py`다. 읽는 방식(`kind`)의 등록표는
+# 이 파일을 읽는 유일한 지점은 `src/core/services/evaluation/dataset_catalog.py`다. 읽는 방식(`kind`)의 등록표는
 # `src/core/services/evaluation/datasets.py`가 갖는다.
 #
 # ## 왜 선언으로 두는가
