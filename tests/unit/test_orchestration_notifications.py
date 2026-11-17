@@ -280,3 +280,47 @@ def test_the_default_severity_is_failure():
 
     expected = build_payload("제목", ["본문"], Severity.FAILURE)["embeds"][0]["color"]
     assert captured[0]["embeds"][0]["color"] == expected
+
+
+# ---------------------------------------------------------------------------
+# **보내는 쪽을 밝히지 않으면 받는 쪽이 거절한다**
+#
+# 이 저장소의 알림은 한 번도 도착한 적이 없었다. 받는 쪽 앞단(CDN)이 기본 `User-Agent`를 막아
+# `HTTP 403 error code 1010`으로 거절했고, 보내는 쪽은 그것을 "보내기 실패"로만 기록했다 —
+# 수집·배포·검증의 모든 알림이 조용히 사라졌고, 채널이 비어 있어서 사람은 "알릴 일이 없었다"로
+# 읽었다. 헤더 한 줄이 빠지면 그 상태로 돌아간다.
+# ---------------------------------------------------------------------------
+def test_the_request_names_the_sender(monkeypatch):
+    import scripts.orchestration.notifications as module
+
+    seen: dict[str, object] = {}
+
+    class _Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(request, timeout=None):
+        seen["headers"] = dict(request.header_items())
+        return _Response()
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", fake_urlopen)
+
+    module._post("https://example.invalid/hook", {"content": "x"})
+
+    # 헤더 이름의 대소문자는 표준 라이브러리가 바꾼다 — 소문자로 견준다.
+    headers = {name.lower(): value for name, value in seen["headers"].items()}
+    assert headers.get("User-agent".lower()) == module.USER_AGENT
+    assert headers.get("content-type") == "application/json"
+
+
+def test_the_sender_name_carries_no_identity():
+    """바깥에 내보내는 이름에 저장소·사람·연락처를 적지 않는다."""
+    import scripts.orchestration.notifications as module
+
+    name = module.USER_AGENT.lower()
+
+    for forbidden in ("taco", "infocroll", "@", "http"):
+        assert forbidden not in name, f"보내는 쪽 이름에 {forbidden}이 들어 있다"

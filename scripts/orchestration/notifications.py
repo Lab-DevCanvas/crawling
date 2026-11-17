@@ -138,11 +138,23 @@ def build_payload(title: str, lines: list[str], severity: Severity) -> dict[str,
     }
 
 
+#: 보내는 쪽을 밝히는 이름. **이것이 없으면 받는 쪽이 거절한다.**
+#:
+#: 실제로 그랬다: 이 저장소의 알림은 한 번도 도착한 적이 없었다. 받는 쪽 앞단(CDN)이 기본
+#: `User-Agent`를 막아 `HTTP 403 error code 1010`으로 거절했고, 보내는 쪽은 그것을 "보내기
+#: 실패"로만 기록했다 — 수집·배포·검증의 모든 알림이 조용히 사라졌고, 채널이 비어 있어서
+#: 사람은 "알릴 일이 없었다"로 읽었다.
+#:
+#: 이름에 저장소·사람·연락처를 적지 않는다. 받는 쪽이 요구하는 것은 "자동 클라이언트임을
+#: 밝히는 이름"이고, 그 이상은 바깥에 내보낼 이유가 없다.
+USER_AGENT: Final = "alert-relay/1.0"
+
+
 def _post(url: str, payload: dict[str, object]) -> None:
     request = urllib.request.Request(  # noqa: S310 - 주소는 배포 환경이 넣는 값이다
         url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS):  # noqa: S310

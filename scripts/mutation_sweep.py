@@ -182,6 +182,14 @@ MUTATIONS = [
         "tests/unit/test_index_wakeup_owner.py",
     ),
     (
+        # 이 헤더가 없으면 받는 쪽 앞단이 403으로 거절하고, 모든 알림이 조용히 사라진다.
+        "보내는 쪽을 밝히지 않는다",
+        "scripts/orchestration/notifications.py",
+        '"User-Agent": USER_AGENT',
+        '"X-Unused": USER_AGENT',
+        "tests/unit/test_orchestration_notifications.py",
+    ),
+    (
         "청크 ID의 전략 칸을 고정 문자열로 박는다",
         "src/core/services/search_indexing.py",
         "{chunker.name}",
