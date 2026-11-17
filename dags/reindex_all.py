@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import dag, task
+from airflow.sdk import dag
 
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -56,13 +56,10 @@ from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
     build_reindex_shell,
-    set_worker,
-    worker_failure_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
     crash_alert,
-    fail_with_alert,
 )
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
@@ -73,17 +70,9 @@ ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
-#: 워커를 멈추고 켜는 대상 — 증분 색인이 도는 서비스다.
-WORKER = ComposeTarget(
-    directory=CONFIG.directory,
-    compose_file=CONFIG.compose_file,
-    project_name=CONFIG.compose_project,
-    env_files=CONFIG.env_files,
-    service=CONFIG.service,
-    profile=CONFIG.profile,
-)
 
-#: 전수 색인을 돌릴 대상 — **그 일을 위해 만들어진 서비스**다(위 `WORKER`와 다르다).
+#: 전수 색인을 돌릴 대상 — **그 일을 위해 만들어진 서비스**다(메모리 상한과 원장 접속 기본값이
+#: 그 일에 맞춰져 있다). 증분 색인이 쓰는 서비스와 다르다.
 BATCH = ComposeTarget(
     directory=CONFIG.directory,
     compose_file=CONFIG.compose_file,
@@ -107,24 +96,17 @@ BATCH = ComposeTarget(
     dagrun_timeout=CONFIG.reindex_timeout + ROUND_MARGIN,
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
+    # **회차마다 받는 값.** 자르는 방식이 다른 조합은 벡터가 달라 같은 세대에 섞을 수 없다 —
+    # 그런 조합을 시험하려면 그 조합으로 만든 **새 세대**가 필요하고, 그것을 만드는 일이 이
+    # 회차다. 비워 두면 그 기계의 설정(운영 세대)을 그대로 다시 만든다.
+    #
+    # 만들기만 한다. 검색이 어느 세대를 보는지 바꾸는 일은 **사람이** 한다 — 시험용 세대가
+    # 만들어지자마자 운영 검색에 서면, 비교하려고 돌린 회차가 운영을 바꿔 버린다.
+    params={"variant": "", "generation": ""},
     tags=["indexing"],
 )
 def reindex_all_dag() -> None:
-    """전수 색인 한 회차 — 멈추고, 돌리고, 다시 켠다."""
-
-    @task(retries=0)
-    def stop_worker() -> None:
-        """상시 색인 워커를 멈춘다.
-
-        멈추지 않고 돌리면 둘이 같은 세대를 쓰고, 저장소 잠금이 전수 색인을 거절한다 —
-        **거절당한 채로 "했다"고 믿는 상태**가 된다.
-        """
-        fail_with_alert(
-            ALERT,
-            "색인 워커 정지 실패",
-            worker_failure_reason(set_worker(HOST, WORKER, running=False), running=False),
-            logger,
-        )
+    """전수 색인 한 회차 — 세대 하나를 처음부터 만든다."""
 
     # 전수 색인은 **연산자가 돌린다.**
     #
@@ -133,14 +115,22 @@ def reindex_all_dag() -> None:
     #   - 오케스트레이터가 중간에 죽어도 원격 작업은 분리돼 돌고, 되살아난 뒤 **다시 붙는다** —
     #     전에는 그 작업이 아무도 보지 않는 채로 계속 돌았다.
     #   - 실패를 결과로 감싸지 않고 **그 자리에서 빨간불**이 된다. 그래서 따로 판정하는 작업이
-    #     필요 없다. 워커 복구는 `all_done`이라 실패해도 그대로 돈다(그 작업의 머리말 참고).
-    reindex = SSHRemoteJobOperator(
+    #     필요 없다.
+    #
+    # 이름에 묶지 않는 이유: 작업이 하나라 이을 곳이 없고, 묶어 두면 "쓰지 않는 이름"이 된다.
+    SSHRemoteJobOperator(
         task_id="reindex",
         ssh_conn_id=CONFIG.ssh_conn_id,
+        # 회차가 고른 조합·세대를 **렌더링으로** 끼운다. 이 연산자는 `command`를 템플릿으로
+        # 읽으므로(`tests/dags/test_dag_parsing.py`가 그 사실을 고정한다) 회차마다 값이 바뀐다.
+        # 템플릿이 아니라면 그 글자가 그대로 셸에 가고, 배치가 모르는 조합 이름을 **거절한다** —
+        # 조용히 엉뚱한 세대를 만드는 것보다 그쪽이 낫다.
         command=build_reindex_shell(
             BATCH,
             max_new_chunks=CONFIG.reindex_max_new_chunks,
             batch_limit=CONFIG.reindex_batch_limit,
+            variant="{{ params.variant }}",
+            generation="{{ params.generation }}",
         ),
         # 제한 시간을 **여기 한 곳**에만 둔다. 작업 쪽과 연산자 쪽에 각각 두면 같은 것에 숫자가
         # 둘이 되고, 한쪽만 올린 날 더 작은 쪽이 조용히 이긴다.
@@ -152,32 +142,14 @@ def reindex_all_dag() -> None:
         retries=0,
     )
 
-    @task(trigger_rule="all_done", retries=0)
-    def start_worker() -> None:
-        """워커를 다시 켠다 — **전수 색인이 실패해도 돈다.**
-
-        `all_done`인 이유: 손으로 할 때 가장 잊기 쉬운 자리다. 기본 규칙이면 전수 색인이
-        실패하는 순간 이 작업이 건너뛰어지고 **색인이 조용히 멈춘다** — 아무것도 실패하지
-        않고 수집은 계속 돌고 검색 결과만 점점 낡는다.
-        """
-        # 올리는 이유: 워커가 꺼진 상태로 남는 것은 **조용히 넘길 수 없다.**
-        fail_with_alert(
-            ALERT,
-            "색인 워커가 꺼진 상태로 남았다",
-            worker_failure_reason(set_worker(HOST, WORKER, running=True), running=True),
-            logger,
-        )
-
-    # 순서: 멈춤 → 전수 색인 → **워커 복구**.
+    # 작업 하나다. 전에는 **상시 색인 워커를 멈추고 다시 켜는** 작업이 앞뒤에 있었는데, 색인을
+    # 깨우는 자리가 수집 회차 DAG로 옮겨져 그 워커가 더 이상 없다. 그대로 뒀다면 이 회차가
+    # 끝날 때마다 워커를 **되살려** 다음 배포가 되돌리는 상태를 만들었다.
     #
-    # 복구를 마지막에 두고 `all_done`으로 거는 이유는 그 작업의 머리말에 있다 — 전수 색인이
-    # 실패해도 워커는 돌아와야 한다. 전에는 그 뒤에 판정 작업이 하나 더 있었는데, 색인을 직접
-    # 돌리며 실패를 결과로 감쌌기 때문이다. 연산자는 실패를 그 자리에서 드러내므로 그 작업이
-    # 할 일이 없어졌다.
-    #
-    # 인자를 받지 않는 작업에는 **상위 작업을 인자로 넘기지 않는다** — 넘기면 DAG가 올라가지
-    # 않는다(`too many positional arguments`). 순서만 필요할 때는 `>>`로 잇는다.
-    stop_worker() >> reindex >> start_worker()
+    # 겹침은 저장소 잠금이 막는다 — 변경 색인 회차와 이 회차가 같은 세대를 함께 건드리면 뒤에
+    # 온 쪽이 거절된다. 그 회차는 빨간불이 되지만 데이터는 지켜진다. 긴 전수 색인을 돌리는
+    # 동안에는 변경 색인 DAG를 화면에서 멈추는 쪽이 조용하다.
+    # 잇는 줄이 없다 — 작업이 하나이고, 연산자를 만든 것만으로 이 DAG에 실린다.
 
 
 reindex_all_dag()

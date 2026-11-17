@@ -134,21 +134,47 @@ def set_worker(
     return runner(build_remote_command(host, build_worker_shell(target, running=running)))
 
 
-def build_reindex_shell(target: ComposeTarget, *, max_new_chunks: int, batch_limit: int) -> str:
+def build_reindex_shell(
+    target: ComposeTarget,
+    *,
+    max_new_chunks: int,
+    batch_limit: int,
+    variant: str = "",
+    generation: str = "",
+) -> str:
     """전수 색인을 띄우는 셸 명령.
 
     **전수 배치를 위해 만들어진 서비스 정의를 쓴다.** 그 정의는 메모리 상한과 원장 접속 기본값이
     그 일에 맞춰져 있다. 처음에는 증분용 정의를 빌려 썼는데("서비스를 따로 두면 두 곳에서
     관리된다"는 이유였다), 그 판단은 **이미 있는 정의를 못 본** 것이었다. 어느 서비스를 쓸지는
     배선이 넘긴다.
+
+    ## 왜 조합과 세대를 받는가
+
+    자르는 방식이 다른 조합은 **벡터가 다르다** — 같은 세대에 섞으면 저장된 벡터와 질의 벡터가
+    같은 공간에 있지 않다. 그래서 그런 조합을 시험하려면 그 조합으로 만든 **새 세대**가 있어야
+    하고, 그 세대를 만드는 일이 이 회차다.
+
+    배치는 그 둘을 **설정에서** 읽으므로(`SEARCH_VARIANT`, `SEARCH_INDEX_GENERATION`) 명령줄
+    플래그가 아니라 환경 덮어쓰기로 넘긴다. 비워 두면 그 기계의 설정이 그대로 쓰인다 — 운영
+    세대를 다시 만드는 평범한 쓰임이 그쪽이다.
+
+    **만들기만 하고 전환하지 않는다.** 검색이 어느 세대를 보는지는 그 기계의 설정이고, 그것을
+    바꾸는 일은 사람이 한다 — 시험용으로 만든 세대가 만들어지자마자 운영 검색에 서면, 비교를
+    하려고 돌린 회차가 운영을 바꿔 버린다.
     """
     env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
     entrypoint = " ".join(REINDEX_ENTRYPOINT)
+    overrides = ""
+    if variant:
+        overrides += f"-e SEARCH_VARIANT={variant} "
+    if generation:
+        overrides += f"-e SEARCH_INDEX_GENERATION={generation} "
     return (
         f"cd {target.directory} && "
         f"sudo docker compose {env_flags} -f {target.compose_file} "
         f"-p {target.project_name} --profile {target.profile} "
-        f"run --rm --no-deps {target.service} "
+        f"run --rm --no-deps {overrides}{target.service} "
         f"{entrypoint} {BATCH_FLAG} {batch_limit} {REINDEX_BUDGET_FLAG} {max_new_chunks}"
     )
 

@@ -279,3 +279,16 @@ def test_only_transitioned_dags_are_born_awake(dagbag):
         f"깨어난 DAG가 넘겨받은 목록과 다르다 — 깨어남={sorted(awake)}, "
         f"넘겨받음={sorted(TRANSITIONED_DAGS)}"
     )
+
+
+def test_the_reindex_command_is_a_template(dagbag):
+    """회차가 고른 조합·세대가 **렌더링으로** 들어간다 — 템플릿이 아니면 그 글자가 그대로 간다.
+
+    이 사실은 Airflow가 깔린 환경에서만 확인할 수 있어 여기 둔다. 템플릿이 아니라면 배치가
+    모르는 조합 이름을 거절하므로 조용히 엉뚱한 세대를 만들지는 않지만, 그 회차는 **왜 실패하는지
+    알 수 없는 모습**으로 끝난다.
+    """
+    task = dagbag.dags["reindex_all"].get_task("reindex")
+
+    assert "command" in task.template_fields
+    assert "{{ params.variant }}" in task.command

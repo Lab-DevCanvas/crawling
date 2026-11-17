@@ -83,3 +83,89 @@ def test_a_limit_of_zero_means_everything(limit):
 def test_the_summary_is_requested_by_default():
     """결과를 **알림으로도** 보기로 했다 — 끄려면 일부러 꺼야 한다."""
     assert "--summary" in EvaluationConfig.from_environment().command(("baseline",))
+
+
+# ---------------------------------------------------------------------------
+# 자르는 방식이 다른 조합 — **세대를 만드는 회차**
+#
+# 그런 조합은 벡터가 달라 같은 세대에 섞을 수 없다. 시험하려면 그 조합으로 만든 새 세대가
+# 있어야 하고, 그것을 만드는 일이 전수 색인 회차다. 만들기만 하고 **전환은 사람이 한다** —
+# 시험용 세대가 만들어지자마자 운영 검색에 서면, 비교하려고 돌린 회차가 운영을 바꿔 버린다.
+# ---------------------------------------------------------------------------
+REINDEX_DAG = CRAWLING_ROOT / "dags" / "reindex_all.py"
+
+
+def _reindex_arguments() -> dict[str, ast.expr]:
+    tree = ast.parse(REINDEX_DAG.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            for decorator in node.decorator_list:
+                if isinstance(decorator, ast.Call) and getattr(decorator.func, "id", "") == "dag":
+                    return {kw.arg: kw.value for kw in decorator.keywords if kw.arg}
+    raise AssertionError("@dag(...) 선언을 찾지 못했다")
+
+
+def test_the_reindex_round_takes_a_variant_and_a_generation():
+    params = _reindex_arguments().get("params")
+
+    assert isinstance(params, ast.Dict)
+    keys = {key.value for key in params.keys if isinstance(key, ast.Constant)}
+    assert {"variant", "generation"} <= keys
+
+
+def test_the_reindex_round_does_not_switch_the_live_search():
+    """전환하는 코드가 있으면 시험용 회차가 운영 검색을 바꾼다."""
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+
+    # 세대를 **쓰는** 것은 환경 덮어쓰기뿐이고, 그 기계의 설정 파일을 고치는 코드는 없다.
+    assert "SEARCH_INDEX_GENERATION" not in source.replace("params.generation", "")
+    assert "사람이" in source, "전환이 사람의 일이라는 사실이 적혀 있지 않다"
+
+
+def test_the_reindex_round_no_longer_revives_the_standing_worker():
+    """되살리면 다음 배포가 그것을 되돌린다 — 둘이 같은 큐를 보기 때문이다."""
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+
+    assert "set_worker" not in source
+    assert "start_worker" not in source
+
+
+def test_the_reindex_shell_passes_the_choice_as_environment():
+    """배치는 조합·세대를 **설정에서** 읽는다 — 명령줄 플래그가 아니다."""
+    from scripts.orchestration.indexing import ComposeTarget, build_reindex_shell
+
+    target = ComposeTarget(
+        directory="/d",
+        compose_file="c.yml",
+        project_name="p",
+        profile="batch",
+        service="indexer",
+        env_files=(".env",),
+    )
+
+    command = build_reindex_shell(
+        target, max_new_chunks=10, batch_limit=5, variant="context-chunking", generation="ctx-v1"
+    )
+
+    assert "-e SEARCH_VARIANT=context-chunking" in command
+    assert "-e SEARCH_INDEX_GENERATION=ctx-v1" in command
+    # 덮어쓰기는 서비스 이름 **앞**에 와야 한다 — 뒤에 두면 컨테이너의 명령으로 넘어간다.
+    assert command.index("-e SEARCH_VARIANT") < command.index("indexer")
+
+
+def test_an_empty_choice_leaves_the_machine_as_it_is():
+    """평범한 쓰임(운영 세대를 다시 만드는 것)에서 환경을 건드리지 않는다."""
+    from scripts.orchestration.indexing import ComposeTarget, build_reindex_shell
+
+    target = ComposeTarget(
+        directory="/d",
+        compose_file="c.yml",
+        project_name="p",
+        profile="batch",
+        service="indexer",
+        env_files=(".env",),
+    )
+
+    command = build_reindex_shell(target, max_new_chunks=10, batch_limit=5)
+
+    assert "-e " not in command

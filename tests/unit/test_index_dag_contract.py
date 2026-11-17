@@ -315,15 +315,12 @@ def test_every_verdict_delegates_the_send_then_fail_order():
 
     직접 올리는 것도 막는다. 직접 올리면 그 자리에서 순서가 다시 문제가 된다.
     """
-    # 전수 색인 DAG에 `verify`가 없는 이유: 그 색인은 **연산자가 돌린다.** 직접 돌릴 때는
-    # 실패를 결과로 감싸야 했고(그래야 워커를 되살릴 수 있었다) 그래서 판정 작업이 따로
-    # 필요했다. 연산자는 실패를 그 자리에서 드러내므로 감쌀 일이 없고, 판정할 자리도 없다.
-    # 워커 복구는 `all_done`이라 실패해도 그대로 돈다.
+    # 전수 색인 DAG에는 판정 작업이 **하나도 없다.** 그 색인은 연산자가 돌리므로 실패가 그
+    # 자리에서 빨간불이 되고(감쌀 일이 없다), 워커를 멈추고 켜던 두 작업은 그 워커가 사라져
+    # 함께 없어졌다 — 색인을 깨우는 자리가 수집 회차 DAG로 옮겨졌다.
     verdicts = (
         (COLLECTION_DAG, "verify"),
         (DAG_FILE, "verify"),
-        (REINDEX_DAG, "stop_worker"),
-        (REINDEX_DAG, "start_worker"),
     )
     assert verdicts, "판정 자리를 하나도 보지 않는다 — 이 확인이 공회전한다"
     for path, function in verdicts:
