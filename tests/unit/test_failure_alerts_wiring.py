@@ -178,3 +178,44 @@ def test_a_missing_docker_is_not_a_crash(monkeypatch):
     monkeypatch.setattr(watch_rag_machine.shutil, "which", lambda name: None)
 
     assert watch_rag_machine._docker("inspect") == ""
+
+
+def test_a_running_container_is_not_reported(monkeypatch):
+    """괜찮을 때 아무것도 보내지 않는다 — 채널이 "괜찮다"로 덮이면 사람이 알림을 읽지 않는다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "_docker", lambda *args: "running 0")
+
+    assert watch_rag_machine.container_problems() == []
+
+
+def test_a_docker_that_fails_is_not_a_crash(monkeypatch):
+    """조회가 실패하는 것과 컨테이너가 죽은 것을 **같은 모양**으로 알린다 — 감시가 터지면 안 된다."""
+    import subprocess
+
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine.shutil, "which", lambda name: "/usr/bin/docker")
+
+    def boom(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="docker", timeout=1)
+
+    monkeypatch.setattr(watch_rag_machine.subprocess, "run", boom)
+
+    assert watch_rag_machine._docker("inspect") == ""
+
+
+def test_a_nonzero_docker_exit_is_empty(monkeypatch):
+    """종료 코드가 0이 아니면 그 출력을 믿지 않는다 — 반쯤 읽은 상태로 판단하지 않는다."""
+    import subprocess
+
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine.shutil, "which", lambda name: "/usr/bin/docker")
+    monkeypatch.setattr(
+        watch_rag_machine.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, stdout="무언가", stderr=""),
+    )
+
+    assert watch_rag_machine._docker("inspect") == ""

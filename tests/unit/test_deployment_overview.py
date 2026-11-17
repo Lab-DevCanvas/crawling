@@ -90,3 +90,48 @@ def test_the_document_describes_what_each_container_does():
     assert "공개 API" in text
     assert "평가 작업대" in text
     assert "오케스트레이터" in text
+
+
+# ---------------------------------------------------------------------------
+# 생성기 자신이 **틀린 선언에서 터지지 않는가**
+#
+# 선언이 깨졌을 때 생성기가 예외로 죽으면, 고치는 사람은 생성기를 들여다보며 시간을 쓴다.
+# 사유를 말하고 끝내는 쪽이 고칠 자리를 가리킨다.
+# ---------------------------------------------------------------------------
+def test_the_generator_rewrites_the_document(tmp_path, monkeypatch):
+    import scripts.gen_deployment_overview as module
+
+    target = tmp_path / "overview.md"
+    monkeypatch.setattr(module, "OUTPUT", target)
+
+    assert module.main([]) == 0
+    assert target.read_text(encoding="utf-8").startswith("# 배포 구조")
+
+
+def test_a_drifted_document_is_reported(tmp_path, monkeypatch, capsys):
+    import scripts.gen_deployment_overview as module
+
+    target = tmp_path / "overview.md"
+    target.write_text("손으로 고친 글", encoding="utf-8")
+    monkeypatch.setattr(module, "OUTPUT", target)
+
+    assert module.main(["--check"]) == 1
+    assert "어긋났다" in capsys.readouterr().err
+
+
+def test_a_missing_declaration_says_so(tmp_path, monkeypatch):
+    import scripts.gen_deployment_overview as module
+
+    monkeypatch.setattr(module, "DECLARATION", tmp_path / "없는파일.toml")
+
+    with pytest.raises(SystemExit, match="구조 선언이 없다"):
+        module.render()
+
+
+def test_a_machine_without_containers_is_drawn_as_empty(monkeypatch):
+    """선언과 코드가 어긋난 상태를 **문서에 보이게** 둔다 — 조용히 그리지 않는다."""
+    import scripts.gen_deployment_overview as module
+
+    lines = module._machine_section("없는-기계", {"role": "유령", "responsibility": "x"})
+
+    assert any("어긋났다" in line for line in lines)

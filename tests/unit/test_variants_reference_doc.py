@@ -83,3 +83,25 @@ def test_the_fingerprints_are_printed():
 
     for variant in catalog.variants.values():
         assert f"`{variant_fingerprint(variant)}`" in text
+
+
+def test_the_generator_rewrites_the_document(tmp_path, monkeypatch):
+    import scripts.gen_variants_reference as module
+
+    target = tmp_path / "reference.md"
+    monkeypatch.setattr(module, "OUTPUT", target)
+
+    assert module.main([]) == 0
+    assert "검색 조합 명세" in target.read_text(encoding="utf-8")
+
+
+def test_a_drifted_document_is_reported(tmp_path, monkeypatch, capsys):
+    """손으로 고친 문서를 통과시키면 다음 생성에서 그 손질이 조용히 사라진다."""
+    import scripts.gen_variants_reference as module
+
+    target = tmp_path / "reference.md"
+    target.write_text("손으로 고친 글", encoding="utf-8")
+    monkeypatch.setattr(module, "OUTPUT", target)
+
+    assert module.main(["--check"]) == 1
+    assert "어긋났다" in capsys.readouterr().err

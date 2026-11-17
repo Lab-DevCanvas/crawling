@@ -160,3 +160,116 @@ def test_a_failing_search_is_recorded_not_raised(monkeypatch, capsys):
     answers = written["comparisons"][0]["answers"]
     assert answers["b"] == {"error": "RuntimeError"}
     assert answers["a"]["count"] == 1
+
+
+# ---------------------------------------------------------------------------
+# 회차가 **어디로 나가는가** — 파일·저장소·알림
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def ready(monkeypatch):
+    """질문과 조합이 준비된 회차 — 바깥으로 나가는 길만 시험이 지켜본다."""
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db, dataset="": list(QUESTIONS))
+    monkeypatch.setattr(
+        evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service(name)
+    )
+    monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: None)
+    monkeypatch.setattr(evaluate_variants, "_store", lambda db, record, dataset: None)
+    return monkeypatch
+
+
+def test_the_result_can_be_written_to_a_file(ready, tmp_path):
+    """자세한 것은 파일이 갖는다 — 질문별로 어느 공고를 골랐는지 전부."""
+    output = tmp_path / "회차.json"
+
+    code = evaluate_variants.main(["--variants", "baseline", "--output", str(output)])
+
+    assert code == 0
+    assert "baseline" in output.read_text(encoding="utf-8")
+
+
+def test_a_failure_to_store_does_not_fail_the_round(ready, capsys):
+    """회차는 이미 돌았고 호출 비용도 이미 썼다 — 담지 못해서 다시 돌리면 비용을 두 번 쓴다."""
+
+    def boom(db, record, dataset):
+        raise RuntimeError("저장소가 죽었다")
+
+    ready.setattr(evaluate_variants, "_store", boom)
+
+    code = evaluate_variants.main(["--variants", "baseline"])
+
+    assert code == 0
+    assert "남기지 못했다" in capsys.readouterr().err
+
+
+def test_the_summary_is_sent_when_asked(ready, capsys):
+    sent: list[tuple] = []
+    ready.setattr(evaluate_variants, "notify", lambda *args: _Delivery(sent, args))
+
+    code = evaluate_variants.main(["--variants", "baseline", "--summary"])
+
+    assert code == 0
+    assert sent, "요약을 보내지 않았다"
+    assert "요약 알림" in capsys.readouterr().out
+
+
+class _Delivery:
+    value = "sent"
+
+    def __init__(self, sent: list[tuple], args: tuple) -> None:
+        sent.append(args)
+
+
+def test_the_summary_says_when_there_are_no_labels(ready):
+    """지표가 없는 회차를 "0점"으로 요약하면 라벨을 붙이는 동안 모든 조합이 나빠 보인다."""
+    sent: list[tuple] = []
+    ready.setattr(evaluate_variants, "notify", lambda *args: _Delivery(sent, args))
+
+    evaluate_variants.main(["--variants", "baseline", "--summary"])
+
+    body = "\n".join(sent[0][2])
+    assert "지표는 재지 않았다" in body
+
+
+def test_an_unknown_dataset_is_refused(ready, capsys):
+    """모르는 묶음으로 조용히 기본값을 쓰면 "다른 것으로 쟀다고 생각했는데 같은 것"이 된다."""
+    from src.core.services.evaluation.dataset_catalog import DatasetDeclarationError
+
+    def refusing(db, dataset=""):
+        raise DatasetDeclarationError("질문 묶음 '없음'이 선언에 없다")
+
+    ready.setattr(evaluate_variants, "_questions", refusing)
+
+    code = evaluate_variants.main(["--variants", "baseline", "--dataset", "없음"])
+
+    assert code == 2
+    assert "질문 묶음을 읽을 수 없다" in capsys.readouterr().err
+
+
+def test_the_limit_cuts_the_question_list(ready, capsys):
+    """호출이 곧 비용이라 줄여 보는 길이 있어야 한다."""
+    evaluate_variants.main(["--variants", "baseline", "--limit", "1"])
+
+    assert '"questions": 1' in capsys.readouterr().out
+
+
+def test_the_round_is_stored_by_default(monkeypatch, tmp_path):
+    """쌓이는 자리가 없으면 "어제 회차와 견주기"가 불가능해진다."""
+    stored: list[tuple] = []
+    monkeypatch.setattr(evaluate_variants, "_questions", lambda db, dataset="": list(QUESTIONS))
+    monkeypatch.setattr(
+        evaluate_variants, "build_ai_search_service", lambda db, name, **kwargs: _Service(name)
+    )
+    monkeypatch.setattr(evaluate_variants, "get_batch_db", lambda: None)
+    monkeypatch.setattr(
+        evaluate_variants, "_store", lambda db, record, dataset: stored.append((record, dataset))
+    )
+
+    evaluate_variants.main(["--variants", "baseline"])
+
+    assert stored, "기본인데 남기지 않았다"
+
+
+def test_storing_can_be_turned_off(ready, capsys):
+    evaluate_variants.main(["--variants", "baseline", "--no-store"])
+
+    assert "저장소에 남겼다" not in capsys.readouterr().out
