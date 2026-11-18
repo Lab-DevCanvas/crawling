@@ -45,7 +45,7 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_sta
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
             'if [ "${0##*/}" = curl ]; then exit "$HEALTH_EXIT"; fi\n'
-            'case "$*" in *--prepare-only*) exit "$SCHEMA_EXIT";; esac\n'
+            'case "$*" in *--prepare-only*) cat >/dev/null; exit "$SCHEMA_EXIT";; esac\n'
             # 워커 조회에 답한다. **기본은 "그런 컨테이너가 없다"** — 배포가 방금 내렸으므로
             # 그것이 정상이다. 시험이 `WORKER_STATE`로 남아 있는 경우를 만든다.
             'if [ "${0##*/}" = docker ] && [ "$1" = inspect ] && [ "$2" = -f ]; then\n'

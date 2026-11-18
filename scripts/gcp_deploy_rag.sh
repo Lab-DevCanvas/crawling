@@ -108,7 +108,8 @@ cp "releases/$REVISION/docker-compose.rag-gcp.yml" docker-compose.rag-gcp.yml
 # 그 상태를 되살릴 수 있고, 그러면 아무 커밋 없이 배타가 깨진다.
 compose rm -sf sync-worker >/dev/null 2>&1 || true
 # 새 API를 띄우기 전에 멱등 스키마 적용과 세대 확인을 끝낸다.
-if ! compose run --rm --no-deps api python scripts/build_vector_index.py --prepare-only; then
+# 원격 셸도 stdin으로 스크립트를 읽으므로 일회성 컨테이너에 같은 입력을 넘기지 않는다.
+if ! compose run --rm --no-deps -T api python scripts/build_vector_index.py --prepare-only </dev/null; then
   docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
   exit 1
 fi
