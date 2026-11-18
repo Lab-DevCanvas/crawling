@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.4 · 최종 갱신: 2026-11-16
+> 버전: 3.5 · 최종 갱신: 2026-11-18
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -82,6 +82,7 @@ python scripts/check_workflow_secrets.py                     # 워크플로 비�
 python scripts/check_infisical_parity.py                     # 비밀값 저장소와 설정 키 일치(CI 전용 — 자격증명이 필요하다)
 python scripts/gen_deployment_overview.py --check                             # 배포 구조 문서 드리프트
 python scripts/gen_variants_reference.py --check                              # 조합 명세 드리프트
+python scripts/gen_observability_policy.py --check                            # 관측·감사 정책 드리프트
 python scripts/gen_api_docs.py && git diff --exit-code docs/api-reference.md  # 생성물 드리프트(CI 마지막 스텝)
 
 # 디버깅용 — 관문이 아니다(위 명령이 전부 도는 것을 대신하지 않는다)
@@ -92,6 +93,7 @@ python scripts/gen_openapi_spec.py      # openapi.json
 python scripts/gen_api_docs.py          # docs/api-reference.md
 python scripts/gen_deployment_overview.py  # docs/deployment-overview.md (deploy/topology.toml + 컨테이너 목록)
 python scripts/gen_variants_reference.py   # docs/rag-variants-reference.md (조합·질문 묶음 선언)
+python scripts/gen_observability_policy.py # docs/observability-policy.md (deploy/observability.toml)
 python scripts/gen_source_enum.py       # src/shared/generated/raw_source_enum.py
 python scripts/gen_raw_item_schemas.py  # src/shared/generated/raw_item_schemas.py
 
@@ -154,7 +156,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기(관문)는 CI·pre-commit·이 문서에 — 보고만 하는 스크립트는 `GATE_EXEMPT`에 사유와 함께, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |
 | 조립(DI)은 의존성 배선 한 곳(`src/api/deps.py`)과 **앱마다의 조립 지점**(운영 `src/api/main.py`, 평가 작업대 `src/api/workbench.py`), 배치는 각 스크립트 — 그 자리에서만 구체 클래스를 만든다. 그 목록의 단일 출처는 `scripts/checks/layer_imports.py`의 `UNRULED_FILES`이고 사유가 항목마다 붙어 있다 | `check_layer_imports.py` + 리뷰 | [architecture](docs/architecture.md) |
-| 생성물(`openapi.json`, `docs/api-reference.md`, `docs/deployment-overview.md`, `docs/rag-variants-reference.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
+| 생성물(`openapi.json`, `docs/api-reference.md`, `docs/deployment-overview.md`, `docs/rag-variants-reference.md`, `docs/observability-policy.md`, `src/shared/generated/`)은 손으로 고치지 않고 재생성한다 | 드리프트 검사(CI·pre-commit) + `tests/unit/test_openapi_spec.py` 등 | [ci-cd](docs/ci-cd.md) |
 | 모듈 docstring은 파일 성격에 맞는 서식(수집 소스 진입 모듈=6항목 / 실행 진입점=실행법·로직 위치 / 그 밖=역할과 경계)을 따르고, 동작이 바뀌면 같은 작업에서 함께 고친다 | 리뷰 | [coding-standards](docs/coding-standards.md) §6 |
 
 **규칙에는 예외를 만들지 않는다.** 규칙을 지킬 수 없다고 판단되면 예외를 문서에 적는 대신, 코드가
@@ -294,6 +296,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | AI 데이터 정제 파이프라인 각 단계가 무엇을 채우는지 | [data-refinement.md](docs/data-refinement.md) |
 | `BaseCollector` 뼈대, 소스 13종의 수집 방식, 신규 소스 추가 절차 | [collector-integration.md](docs/collector-integration.md) |
 | 어디서 예외를 잡고 무엇으로 바꾸는지, 로그 포맷·레벨, RFC 9457 응답 | [error-handling-and-logging.md](docs/error-handling-and-logging.md) |
+| **무엇을 어디에 얼마나 남기고 알림에 무엇을 싣는가** — 경계·실패, 추적 식별자, 보존 기간, 역추적 첨부, 비밀값 가리기(자동 생성) | [observability-policy.md](docs/observability-policy.md) |
 | 예외 클래스 전체 목록(상태코드·에러코드)과 새 예외 추가 절차 | [exceptions.md](docs/exceptions.md) |
 | 테스트를 어디에 어떤 모양으로 두는지, mongomock fixture | [testing.md](docs/testing.md) |
 | `.env` 규칙, `Settings` 단일 진입점, 비밀값 주입 | [secrets-and-config.md](docs/secrets-and-config.md) |
@@ -315,7 +318,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
-| Airflow DAG 여섯 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
+| Airflow DAG 일곱 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
 | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험·미해결 | [airflow-orchestration-plan.md](docs/airflow-orchestration-plan.md) |
 | 어느 기계 구성으로 운영할지(회의 비교 자료) | [orchestration-options.md](docs/orchestration-options.md) |
 | 문서가 지금 이 모습이 된 이유(변경 이력) | [logs/](logs/) |

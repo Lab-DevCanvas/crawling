@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.12 · 최종 갱신: 2026-11-16
+> 버전: 2.13 · 최종 갱신: 2026-11-18
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -30,6 +30,7 @@
 | [`accounts-and-auth.md`](./accounts-and-auth.md) | 계정 생성·토큰·세션·인가·프로필 설계 — 계정 계층의 단일 진실 |
 | [`secrets-and-config.md`](./secrets-and-config.md) | `.env`와 배포 비밀값 주입 규칙, `Settings` 단일 진입점 |
 | [`docker.md`](./docker.md) | `Dockerfile` / `docker-compose.yml` 사용법과 범위 |
+| [`observability-policy.md`](./observability-policy.md) | 관측·감사 정책 — 무엇을 어디에 얼마나 남기는가(경계·실패, 보존 기간), 한 사건을 엮는 추적 식별자, 알림에 싣는 요약과 역추적 첨부, 비밀값 가리기(선언에서 자동 생성) |
 | [`deployment-overview.md`](./deployment-overview.md) | 배포된 서버의 **구조** — 기계별 책임·입구·그 위에서 도는 것, 무엇이 무엇을 깨우는가(선언에서 자동 생성) |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM), 팀원 접속 정보 |
 | [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
@@ -53,7 +54,7 @@
 | [`rag-design-plan.md`](./rag-design-plan.md) | AI 공고 검색 RAG 설계 초안 — 검색·근거·대화 API 계약, 색인 갱신, 단계별 구현과 평가 기준. 미확정 제안을 포함 |
 | [`pipeline-orchestration-research.md`](./pipeline-orchestration-research.md) | 파이프라인을 오케스트레이터로 옮기기 전에 사실로 확인한 것 — 실제 VM 자원, Airflow가 요구하는 메모리, 파이프라인 정의의 보관 형식, 이미 있는 교체 수단. 조사 노트이고 설계안이 아니다 |
 | [`orchestration-options.md`](./orchestration-options.md) | 파이프라인을 어느 구성으로 운영할지 비교하는 회의 자료 — 현재 구성과 선택지 여섯의 그림, 축별 비교, 각 구성이 열어야 하는 권한, 색인 기여가 어떻게 달라지는가. **기계 구성은 안 D로 결정됐다(9.5절)** — 나머지는 회의 안건이다 |
-| [`airflow-operations.md`](./airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 여섯 개, 화면에서 무엇을 보는지, 값을 바꾸는 자리, 전환 때 짝으로 움직일 것 |
+| [`airflow-operations.md`](./airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 일곱 개, 화면에서 무엇을 보는지, 값을 바꾸는 자리, 전환 때 짝으로 움직일 것 |
 | [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | Airflow로 옮기는 **설계와 그 근거** — 경계·메모리 배분·DAG 구성·변형 선언·검증 관문·단계별 순서·위험. 코드는 들어왔고 **모든 DAG는 멈춘 상태**다(전환은 아직) |
 | [`limitations.md`](./limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(API 키·정제 배치·임베딩·브라우저 로그인에 남은 값)과 아직 구현하지 않은 것(collector `fetch_all()` 등), 코드에서 확인하는 법 |
 | [`api-reference.md`](./api-reference.md) | `openapi.json`으로부터 자동 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
