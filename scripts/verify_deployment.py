@@ -531,7 +531,20 @@ def check_audit_trail(db) -> None:
 
     빈 것을 실패로 보는 이유: 요청 경계까지 남기므로, 서버가 살아서 응답하는 동안에는 기록이
     쌓인다. 하루가 넘도록 하나도 없다면 회차가 없었던 것이 아니라 길이 끊긴 것이다.
+
+    ## 한 번도 쓰이지 않은 것과 멈춘 것을 가른다
+
+    이 점검은 **배포되지 않은 코드보다 먼저 돌 수 있다.** 이 저장소의 상시 검증은 저장소의
+    최신 코드로 도는데 서버에는 아직 옛 버전이 서 있는 구간이 있고, 그때 이 컬렉션은 아예
+    없다. 그 상태를 실패로 보면 **내 배포 순서 때문에 없는 고장을 알리게 된다** — 실제로 그렇게
+    한 번 빨간불이 켜지고 이슈가 열렸다.
+
+    그래서 컬렉션이 없으면 경고로만 남긴다. 한 번이라도 쓰인 뒤에 조용해지는 것은 다른
+    사실이고, 그쪽은 실패로 본다.
     """
+    if "audit_events" not in db.list_collection_names():
+        print("[경고] 감사 기록 컬렉션이 아직 없다 — 그 기능이 배포되기 전이면 정상이다")
+        return
     since = datetime.now(UTC) - timedelta(hours=AUDIT_SILENCE_HOURS)
     recent = db["audit_events"].count_documents({"at": {"$gte": since}}, limit=1)
     if not recent:

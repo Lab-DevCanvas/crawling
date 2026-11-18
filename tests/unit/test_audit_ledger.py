@@ -227,3 +227,42 @@ def test_a_flood_of_failures_does_not_fill_the_page():
 
     assert any("건 더" in line for line in lines)
     assert len(lines) < 25
+
+
+# ---------------------------------------------------------------------------
+# 밖에서 보는 점검 — 삼키는 설계의 대가를 덮는 자리
+# ---------------------------------------------------------------------------
+def test_a_ledger_that_was_never_written_is_only_a_warning(fake_db, capsys):
+    """이 점검은 **배포되지 않은 코드보다 먼저 돌 수 있다.**
+
+    상시 검증은 저장소의 최신 코드로 도는데 서버에는 아직 옛 버전이 서 있는 구간이 있다. 그때
+    컬렉션은 아예 없고, 그 상태를 실패로 보면 배포 순서 때문에 **없는 고장을 알리게 된다** —
+    실제로 그렇게 한 번 빨간불이 켜지고 이슈가 열렸다.
+    """
+    from scripts.verify_deployment import check_audit_trail
+
+    check_audit_trail(fake_db)
+
+    assert "아직 없다" in capsys.readouterr().out
+
+
+def test_a_ledger_that_went_silent_is_a_failure(fake_db):
+    """한 번이라도 쓰인 뒤에 조용해지는 것은 다른 사실이다 — 기록하는 길이 끊긴 것이다."""
+    from scripts.verify_deployment import VerificationFailure, check_audit_trail
+
+    AuditRepository(fake_db).record(_event(at=NOW - timedelta(days=5)))
+
+    with pytest.raises(VerificationFailure, match="감사 기록"):
+        check_audit_trail(fake_db)
+
+
+def test_a_ledger_that_is_being_written_passes(fake_db, capsys):
+    from datetime import UTC
+
+    from scripts.verify_deployment import check_audit_trail
+
+    AuditRepository(fake_db).record(_event(at=datetime.now(UTC)))
+
+    check_audit_trail(fake_db)
+
+    assert "쌓이고 있다" in capsys.readouterr().out

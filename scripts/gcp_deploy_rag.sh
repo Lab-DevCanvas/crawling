@@ -168,19 +168,18 @@ install -m 644 "releases/$REVISION/scripts/watch_rag_machine.py" /opt/taco-rag-m
 # `scripts.orchestration.*` 경로로 부르기 때문에 평평한 설치본에서 **불러오기가 깨진다.**
 # 그 깨짐은 타이머가 처음 도는 순간에만 드러나고, 그때 사라지는 것은 이 기계의 알림 전부다.
 #
-# 그래서 경로를 그대로 두고 **설치본에만 패키지 표지를 만든다**(저장소의 `scripts`에는 없다).
-# 감시 스크립트는 자기 디렉터리를 모듈 검색 경로에 넣으므로 그 경로로 그대로 불러온다.
-install -d -m 755 /opt/taco-rag-maintenance/scripts/orchestration
-install -m 644 /dev/null /opt/taco-rag-maintenance/scripts/__init__.py
-install -m 644 /dev/null /opt/taco-rag-maintenance/scripts/orchestration/__init__.py
-# 이름을 **글자로 적는다.** 반복문으로 돌리면 이 스크립트에 그 이름이 남지 않고, 그러면
-# "무엇을 올리는가"를 보는 시험이 공회전한다 — 한 모듈을 빠뜨려도 통과한다.
-ORCHESTRATION="releases/$REVISION/scripts/orchestration"
-DEST=/opt/taco-rag-maintenance/scripts/orchestration
-install -m 644 "$ORCHESTRATION/notifications.py" "$DEST/notifications.py"
-install -m 644 "$ORCHESTRATION/diagnostics.py" "$DEST/diagnostics.py"
-install -m 644 "$ORCHESTRATION/trace.py" "$DEST/trace.py"
-install -m 644 "releases/$REVISION/scripts/console.py" /opt/taco-rag-maintenance/scripts/console.py
+# 중간 디렉터리에 패키지 표지를 만들지 않는다 — 파이썬이 표지 없는 디렉터리도 묶음으로 읽는다
+# (저장소의 `scripts`가 바로 그 꼴이다). 올리는 이름을 **글자로 적는** 이유: 반복문으로 돌리면
+# 이 스크립트에 그 이름이 남지 않고, 그러면 "무엇을 올리는가"를 보는 시험이 공회전한다.
+MAINTENANCE=/opt/taco-rag-maintenance
+SENDER="releases/$REVISION/scripts/orchestration"
+DEST="$MAINTENANCE/scripts/orchestration"
+install -d -m 755 "$DEST"
+install -m 644 "$SENDER/__init__.py" "$DEST/__init__.py"
+install -m 644 "$SENDER/notifications.py" "$DEST/notifications.py"
+install -m 644 "$SENDER/diagnostics.py" "$DEST/diagnostics.py"
+install -m 644 "$SENDER/trace.py" "$DEST/trace.py"
+install -m 644 "releases/$REVISION/scripts/console.py" "$MAINTENANCE/scripts/console.py"
 install -m 644 "releases/$REVISION/deploy/rag-maintenance/"*.service \
   "releases/$REVISION/deploy/rag-maintenance/"*.timer /etc/systemd/system/
 systemctl daemon-reload

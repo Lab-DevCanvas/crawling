@@ -64,9 +64,12 @@ def test_the_machine_watcher_is_installed_and_scheduled():
     # **한 벌은 모듈 하나가 아니다.** 역추적을 만드는 모듈과 식별자 모듈을 함께 올리지 않으면
     # 같은 모양으로 깨진다. 패키지 표지까지 봐야 하는 이유: 경로를 그대로 둔 채 표지를
     # 빠뜨리면 `scripts.orchestration.*`로 불러올 수 없다.
-    for module in ("notifications.py", "diagnostics.py", "trace.py"):
+    for module in ("notifications.py", "diagnostics.py", "trace.py", "__init__.py"):
         assert module in deploy, f"보내는 한 벌의 {module}을 함께 올리지 않는다"
-    assert "orchestration/__init__.py" in deploy, "설치본에 패키지 표지를 만들지 않는다"
+    # 저장소와 **같은 경로 모양**으로 올려야 그 모듈들이 서로를 `scripts.orchestration.*`로
+    # 부를 수 있다. 평평하게 놓으면 불러오기가 깨지고, 그 깨짐은 타이머가 처음 도는 순간에만
+    # 드러난다 — 그때 사라지는 것은 그 기계의 알림 전부다.
+    assert "scripts/orchestration" in deploy, "설치 경로가 저장소의 모양과 다르다"
 
 
 @pytest.mark.parametrize("unit", ["taco-rag-watch.service", "taco-rag-watch.timer"])
