@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.audit_trail import audited_round  # noqa: E402
 from scripts.variant_cli import chunker_or_exit, index_settings_or_exit  # noqa: E402
 from src.core.services.search_sync import sync_once  # noqa: E402
 from src.infra.ai_google import GoogleAI  # noqa: E402
@@ -82,4 +83,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.poll_seconds < 1 or args.max_new_per_day < 1:
         parser.error("poll-seconds와 max-new-per-day는 1 이상이어야 합니다.")
-    asyncio.run(run(args.once, args.poll_seconds, args.max_new_per_day))
+    # 한 회차의 **경계**를 감사 원장에 남긴다. 상시로 도는 쓰임(`--once`가 아닌 길)은 경계가
+    # 없으므로 남기지 않는다 — 끝이 없는 회차 하나로 기록에 남아 "끝나지 않은 회차"를 세는
+    # 쪽을 영구히 빨갛게 만든다.
+    if args.once:
+        with audited_round("search_sync.once"):
+            asyncio.run(run(args.once, args.poll_seconds, args.max_new_per_day))
+    else:
+        asyncio.run(run(args.once, args.poll_seconds, args.max_new_per_day))

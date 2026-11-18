@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.audit_trail import audited_round  # noqa: E402
 from scripts.variant_cli import chunker_or_exit, index_settings_or_exit  # noqa: E402
 from src.core.services.search_indexing import index_candidates, prepare_chunks  # noqa: E402
 from src.core.types.ai_search import SearchIntent  # noqa: E402
@@ -128,13 +129,17 @@ if __name__ == "__main__":
         parser.error("interval-seconds는 0~60, max-retries는 0~5입니다.")
     if args.max_new_chunks < 0:
         parser.error("max-new-chunks는 0 이상입니다.")
-    asyncio.run(
-        run(
-            args.limit,
-            args.interval_seconds,
-            args.max_retries,
-            all_documents=args.all_documents,
-            dry_run=args.dry_run,
-            max_new_chunks=args.max_new_chunks,
+    # 전수 색인은 **한 번 돌리는 일**이라 경계가 분명하다. 시작을 먼저 적어 두면, 여섯 시간
+    # 걸리는 회차가 중간에 죽었을 때 "끝이 없는 회차"로 눈에 보인다 — 끝만 적으면 그 회차는
+    # 기록에 아예 없었던 것이 된다.
+    with audited_round("index_ai_search.all" if args.all_documents else "index_ai_search.batch"):
+        asyncio.run(
+            run(
+                args.limit,
+                args.interval_seconds,
+                args.max_retries,
+                all_documents=args.all_documents,
+                dry_run=args.dry_run,
+                max_new_chunks=args.max_new_chunks,
+            )
         )
-    )

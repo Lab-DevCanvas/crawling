@@ -105,6 +105,11 @@ jobs:
         if: steps.changed.outputs.deploy == 'true'
         env:
           AI_INDEX_EVENTS_ENABLED: "true"
+          # 감사 기록이 세 기계의 것을 한 곳에 모으므로 **어느 기계의 것인지** 적어야 한다.
+          # 비밀값이 아니라 그 기계가 무엇인가에 대한 사실이므로 비밀값 저장소에 두지 않고
+          # 여기서 넘긴다. 값은 `src/shared/config/containers.py`의 `machine`과 같은 글자다 —
+          # 다른 글자를 쓰면 같은 기계가 둘로 보인다.
+          MACHINE_ROLE: taco-crawling-vm
         run: bash ./scripts/gcp_deploy.sh "${{ secrets.GCP_PROJECT_ID }}"
 
       # 두 값을 **여기 적는 이유**: 위의 Infisical 단계가 받은 키를 전부 `$GITHUB_ENV`에 쓰므로

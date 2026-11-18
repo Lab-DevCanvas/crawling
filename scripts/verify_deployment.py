@@ -511,6 +511,37 @@ def check_orchestrator() -> None:
     print("[OK] 오케스트레이터 스케줄러 정상")
 
 
+#: 감사 기록이 이 시간 안에 하나라도 있어야 한다. 요청 경계까지 남기므로 서버가 살아서
+#: 응답하는 동안에는 반드시 쌓인다 — 비어 있으면 **기록하는 길이 끊긴 것**이다.
+AUDIT_SILENCE_HOURS = 26
+
+
+def check_audit_trail(db) -> None:
+    """감사 기록이 **지금도 쌓이는지** 밖에서 본다.
+
+    ## 왜 이 점검이 필요한가
+
+    이 저장소는 "알리는 길이 조용히 끊긴" 상태를 실제로 겪었다. 알림이 한 번도 도착하지 않는
+    동안 채널이 비어 있어서 사람은 "알릴 일이 없었다"로 읽었다. 기록도 같은 부류의 고장을
+    가질 수 있다 — 기록을 남기는 쪽이 모든 실패를 삼키도록 **일부러** 지어져 있기 때문이다
+    (기록 때문에 멀쩡한 기능이 죽는 쪽이 더 나쁘다).
+
+    삼키는 설계의 대가가 이것이다: 기록이 비는 것을 **밖에서** 확인해 줄 자리가 필요하다.
+    기계 안에서 보면 그 기계가 죽었을 때 점검도 함께 멈춘다.
+
+    빈 것을 실패로 보는 이유: 요청 경계까지 남기므로, 서버가 살아서 응답하는 동안에는 기록이
+    쌓인다. 하루가 넘도록 하나도 없다면 회차가 없었던 것이 아니라 길이 끊긴 것이다.
+    """
+    since = datetime.now(UTC) - timedelta(hours=AUDIT_SILENCE_HOURS)
+    recent = db["audit_events"].count_documents({"at": {"$gte": since}}, limit=1)
+    if not recent:
+        raise VerificationFailure(
+            f"감사 기록이 최근 {AUDIT_SILENCE_HOURS}시간 동안 하나도 없다 — "
+            f"기록을 남기는 길이 끊겼을 수 있다(관측·감사 정책 참고)"
+        )
+    print("[OK] 감사 기록이 쌓이고 있다")
+
+
 # 버전 이력 컬렉션 이름의 접미사 — `RawRepository.__init__()`이 `raw_{source}_versions`로 만든다.
 _VERSION_SUFFIX = "_versions"
 
@@ -675,6 +706,7 @@ def main() -> None:
             check_rotation,
             check_detail_fields,
             check_storage_duplicates,
+            check_audit_trail,
         ):
             try:
                 check(db)

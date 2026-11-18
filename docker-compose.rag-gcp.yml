@@ -58,6 +58,9 @@ services:
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
       SEARCH_INDEX_GENERATION: ${SEARCH_INDEX_GENERATION:-real-local-v1}
       API_ENV: prod
+      # 감사 기록이 세 기계의 것을 한 곳에 모으므로 **어느 기계의 것인지** 적어야 한다.
+      # 값은 src/shared/config/containers.py의 machine과 같은 글자다.
+      MACHINE_ROLE: taco-rag-pilot-vm
       AI_SEARCH_ENABLED: "true"
       AI_VECTOR_ENABLED: "true"
       AI_RERANK_ENABLED: "false"
@@ -81,6 +84,7 @@ services:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-taco_rag_real}
       SEARCH_INDEX_GENERATION: ${SEARCH_INDEX_GENERATION:-real-local-v1}
+      MACHINE_ROLE: taco-rag-pilot-vm
       AI_POSTGRES_DSN: postgresql://rag:${RAG_POSTGRES_PASSWORD:?RAG_POSTGRES_PASSWORD required}@postgres:5432/rag
     command: [python, scripts/index_ai_search.py, --limit, "100", --interval-seconds, "6", --max-retries, "3"]
     depends_on:
@@ -98,6 +102,7 @@ services:
     env_file: [.env.rag-gcp, .env.rag-source-runtime, .env.rag-infisical]
     environment:
       AI_INDEX_EVENTS_ENABLED: "false"
+      MACHINE_ROLE: taco-rag-pilot-vm
     command: [python, scripts/run_search_sync.py, --poll-seconds, "10", --max-new-per-day, "500"]
     depends_on:
       postgres:
