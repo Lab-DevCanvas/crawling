@@ -120,6 +120,18 @@ class SearchIndexRepository:
             ).fetchone()
             return int(row[0]) if row else 0
 
+    def verify_ready(self) -> None:
+        """배포 전에 세대 식별자와 실제 벡터 조회 가능 여부를 확인한다."""
+        with self._connect() as connection:
+            if self._generation_identity(connection) != self.identity:
+                raise ValueError("index generation not ready or model/chunking mismatch")
+            row = connection.execute(
+                "SELECT vector_dims(embedding) FROM rag_chunks WHERE generation=%s LIMIT 1",
+                (self.generation,),
+            ).fetchone()
+            if row is None or row[0] != self.dimension:
+                raise ValueError("index generation empty or vector dimension mismatch")
+
     def initialize(self) -> None:
         with self._connect() as connection:
             connection.execute("CREATE EXTENSION IF NOT EXISTS vector")

@@ -508,7 +508,11 @@ def test_the_committed_variants_are_distinguishable_under_the_same_settings(monk
         # 변형의 정체다 — 자르는 방식만 다른 조합은 요청 경로에서 같은 구현을 쓴다.
         shapes.add(
             tuple(
-                type(part).__name__ if part is not None else None
+                (type(part).__name__, type(part.relevance).__name__)
+                if hasattr(part, "conditions") and hasattr(part, "relevance")
+                else type(part).__name__
+                if part is not None
+                else None
                 for part in (
                     service.interpreter,
                     service.embedding,

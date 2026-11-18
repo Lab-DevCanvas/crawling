@@ -474,6 +474,7 @@ def build_ai_search_service(
         CONDITION_INSTRUCTIONS,
         INSTRUCTIONS,
         GroundedRelevanceJudge,
+        RequiredConditionJudge,
     )
     from src.core.services.search_relevance_decision import (
         BinaryDecisionJudge,
@@ -539,11 +540,16 @@ def build_ai_search_service(
         _decision_with_generated_query=lambda: DecisionWithGeneratedQuery(
             _decision(s), google, _CATEGORY_OPTIONS
         ),
-        _decision_fragment=lambda: FragmentDecisionJudge(_decision(s)),
-        _decision_binary=lambda: BinaryDecisionJudge(_decision(s)),
-        # 두 겹이다 — 분류로 걸러내고, 통과분만 기존 판정기가 본다.
-        _decision_then_grounded=lambda: TwoStageJudge(
+        _decision_fragment=lambda: RequiredConditionJudge(
+            FragmentDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)
+        ),
+        _decision_binary=lambda: RequiredConditionJudge(
             BinaryDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)
+        ),
+        # 두 겹이다 — 분류로 걸러내고, 통과분만 기존 판정기가 본다.
+        _decision_then_grounded=lambda: RequiredConditionJudge(
+            TwoStageJudge(BinaryDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)),
+            GroundedRelevanceJudge(google),
         ),
     )
     stages = _build_stages(variant, s, parts)

@@ -592,6 +592,9 @@ class AISearchService:
                     "failed",
                     {
                         "error_type": type(exc).__name__,
+                        "cause_type": type(exc.__cause__ or exc.__context__).__name__
+                        if exc.__cause__ or exc.__context__
+                        else None,
                         "provider_status": getattr(exc, "status_code", None),
                     },
                 )

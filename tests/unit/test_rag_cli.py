@@ -28,7 +28,7 @@ def test_vector_index_cli_uses_configured_generation(monkeypatch, capsys):
     factory = MagicMock()
     factory.return_value.build_vector_index.return_value = "index-name"
     monkeypatch.setattr(build_vector_index, "SearchIndexRepository", factory)
-    build_vector_index.main()
+    build_vector_index.main([])
     # 자른 방식도 **넘겨야 한다** — 넘기지 않으면 다른 전략으로 만든 세대를 가리키게 되어,
     # 그 세대에는 조회 인덱스를 만들 수 없다(아무것도 실패하지 않고 인덱스만 생기지 않는다).
     factory.assert_called_once_with("local", "active", "model", 768, "char-v1")
@@ -96,3 +96,33 @@ def test_three_turn_verifier_uses_returned_ids(monkeypatch):
     assert requests[1]["previous_result_ids"] == ["a"]
     with pytest.raises(SystemExit):
         verify_ai_local.main("https://example.com")
+
+
+@pytest.mark.parametrize("failure", [None, "initialize", "verify_ready"])
+def test_prepare_search_db_checks_schema_and_generation_without_building_index(
+    monkeypatch, capsys, failure
+):
+    from scripts import build_vector_index
+
+    settings = SimpleNamespace(
+        ai_postgres_dsn="local",
+        search_index_generation="active",
+        search_variant="",
+        ai_search_enabled=True,
+        ai_vector_enabled=True,
+    )
+    monkeypatch.setattr(build_vector_index, "load_env_file", lambda: None)
+    monkeypatch.setattr(build_vector_index, "get_settings", lambda: settings)
+    factory = MagicMock()
+    monkeypatch.setattr(build_vector_index, "SearchIndexRepository", factory)
+    repo = factory.return_value
+    if failure:
+        getattr(repo, failure).side_effect = ValueError("secret connection")
+        with pytest.raises(SystemExit, match="검색 DB 준비 실패: ValueError") as error:
+            build_vector_index.main(["--prepare-only"])
+        assert "secret" not in str(error.value)
+    else:
+        build_vector_index.main(["--prepare-only"])
+        assert [c[0] for c in repo.mock_calls] == ["initialize", "verify_ready"]
+        assert "검증 완료" in capsys.readouterr().out
+    repo.build_vector_index.assert_not_called()

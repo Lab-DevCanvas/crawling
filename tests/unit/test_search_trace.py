@@ -294,3 +294,30 @@ def test_the_assembly_defaults_to_operational(monkeypatch, fake_db):
     get_settings.cache_clear()
 
     assert captured["trace_metadata"]["source"] == "operational"
+
+
+def test_retrieval_failure_records_cause_type_without_exception_text():
+    class UndefinedColumn(Exception):
+        pass
+
+    class Embedding:
+        async def embed(self, text):
+            return [1.0, 0.0]
+
+    class BrokenVector:
+        async def search(self, vector, limit):
+            try:
+                raise UndefinedColumn("secret DSN")
+            except UndefinedColumn as cause:
+                raise AISearchUnavailableError("unavailable") from cause
+
+    store = Store()
+    backend = Backend()
+    asyncio.run(
+        service(backend, vector=BrokenVector(), embedding=Embedding(), trace_store=store).search(
+            SearchCommand("추천")
+        )
+    )
+    failed = next(r for r in store.rows if r["stage"] == "vector" and r["status"] == "failed")
+    assert failed["data"]["cause_type"] == "UndefinedColumn"
+    assert "secret DSN" not in str(store.rows)

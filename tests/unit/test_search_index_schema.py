@@ -75,3 +75,31 @@ def test_a_strategy_name_that_could_break_the_statement_is_rejected():
     for bad in ("", "char v1", "char'v1", "Char-v1", "char_v1"):
         with pytest.raises(ValueError):
             _sql_safe_strategy(bad)
+
+
+@pytest.mark.parametrize(
+    "identity,dimensions,valid",
+    [
+        (("model", 2, "char-v1"), (2,), True),
+        (None, (2,), False),
+        (("other", 2, "char-v1"), (2,), False),
+        (("model", 2, "char-v1"), None, False),
+        (("model", 2, "char-v1"), (3,), False),
+    ],
+)
+def test_deployment_readiness_rejects_missing_or_incompatible_generation(
+    monkeypatch, identity, dimensions, valid
+):
+    from unittest.mock import MagicMock
+
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.execute.return_value.fetchone.side_effect = [identity, dimensions]
+    repo = SearchIndexRepository("", "active", "model", 2, "char-v1")
+    monkeypatch.setattr(repo, "_connect", lambda: connection)
+    if valid:
+        repo.verify_ready()
+        assert "vector_dims" in connection.execute.call_args_list[-1].args[0]
+    else:
+        with pytest.raises(ValueError):
+            repo.verify_ready()

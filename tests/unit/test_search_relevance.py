@@ -238,3 +238,62 @@ def test_one_supported_condition_does_not_override_another_condition(second):
         )
     )
     assert not result.selected
+
+
+def test_invalid_candidate_does_not_discard_independent_valid_candidate():
+    from src.core.services.search_trace import SearchTrace, active_trace
+    from src.core.types.ai_search import ConditionEvidence
+    from tests.unit.test_search_trace import Store
+
+    class MixedSelector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        "c0e0p0", "오류", [ConditionEvidence(7, "supported", ["c0e0p0"])]
+                    ),
+                    RelevantFragment(
+                        "c1e0p0", "무료 명시", [ConditionEvidence(0, "supported", ["c1e0p0"])]
+                    ),
+                ]
+            )
+
+    async def run():
+        store = Store()
+        token = active_trace.set(SearchTrace("mixed", store))
+        try:
+            result = await GroundedRelevanceJudge(MixedSelector()).select_relevant(
+                SearchCommand("무료"),
+                SearchIntent("활동", required_conditions=["무료"]),
+                [candidate(), candidate("b")],
+            )
+        finally:
+            active_trace.reset(token)
+        assert [item.detail_id for item in result.selected] == ["b"]
+        rejected = [r for r in store.rows if r["status"] == "rejected"]
+        assert rejected[0]["data"]["candidate_id"] == "a"
+        assert rejected[0]["data"]["condition_indices"] == [7]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("required", [[], ["소득분위 무관"], ["전공 무관", "참가비 없음"]])
+def test_required_conditions_route_to_common_grounded_judge(required):
+    from unittest.mock import AsyncMock
+
+    from src.core.services.search_relevance import RequiredConditionJudge
+    from src.core.types.ai_search import RelevanceSelection
+
+    primary, common = AsyncMock(), AsyncMock()
+    primary.select_relevant.return_value = RelevanceSelection([], grounded=False)
+    common.select_relevant.return_value = RelevanceSelection([])
+    command = SearchCommand("추천")
+    intent = SearchIntent("활동", required_conditions=required, preferences=["비대면"])
+    candidates = [candidate()]
+    result = asyncio.run(
+        RequiredConditionJudge(primary, common).select_relevant(command, intent, candidates)
+    )
+    used, unused = (common, primary) if required else (primary, common)
+    used.select_relevant.assert_awaited_once_with(command, intent, candidates)
+    unused.select_relevant.assert_not_awaited()
+    assert result.grounded == bool(required)
