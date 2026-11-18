@@ -1,0 +1,116 @@
+"""
+하루 요약 DAG — **어제 무슨 일이 있었는가**를 한 장으로 보낸다.
+
+**이 파일에는 배선만 둔다.** 세고 글을 만드는 일은 `scripts/daily_digest.py`에, 값은
+`dags/_config.py`에 있다. 이 디렉터리는 레이어 검사기(`src/`만 본다)에 걸리지 않으므로,
+로직을 여기 두면 어느 검사도 닿지 않는 코드가 된다.
+
+## 왜 성공도 알리는가
+
+실패만 알리면 **조용한 채널이 두 가지를 뜻한다**: 아무 일도 없었다, 또는 알리는 길이 고장났다.
+이 저장소는 뒤쪽을 실제로 겪었다 — 받는 쪽이 보내는 쪽의 이름을 막아 모든 알림이 거절당하는
+동안, 채널이 비어 있어서 사람은 "알릴 일이 없었다"로 읽었다.
+
+하루 한 장이 오면 **그 장이 오지 않는 것 자체가 신호**가 된다.
+
+## 왜 수집·색인 기계에서 세는가
+
+감사 원장은 저장소에 있고, 오케스트레이터는 이 저장소의 의존성을 쓸 수 없어 그 원장을 읽지
+못한다(`requirements-airflow.txt`). 그래서 세는 일은 컨테이너 안에서 돌고, 이 파일은 깨우기만
+한다 — 다른 모든 배치와 같은 모양이다.
+
+수집 쪽 컨테이너 값을 그대로 쓰는 이유: 같은 기계, 같은 이미지, 같은 환경파일이다. 같은 값을
+읽는 설정 묶음을 하나 더 만들면 환경변수 이름이 두 벌이 되고, 한쪽만 고친 날 요약이 다른
+원장을 센다.
+
+## 왜 예정 실행을 두는가
+
+세는 일만 한다 — 외부 모델을 부르지 않고 저장소를 한 번 집계한다. 비용이 드는 회차(조합 시험)와
+다르게 시계에 맡겨도 된다.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+
+import pendulum
+from airflow.sdk import dag, get_current_context, task
+
+# 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
+from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    crash_alert,
+    fail_with_alert,
+)
+from scripts.orchestration.remote import RemoteHost  # noqa: E402
+from scripts.orchestration.trace import trace_for_run  # noqa: E402
+
+#: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
+logger = logging.getLogger(__name__)
+
+#: 이 DAG의 이름 — 추적 식별자가 이것으로 시작한다. 글자로 두 번 적지 않는다.
+DAG_ID = "daily_digest"
+
+#: 요약을 만드는 진입점. 컨테이너 안에서 돈다.
+DIGEST_ENTRYPOINT = ("python", "scripts/daily_digest.py")
+
+#: KST 07:00 — 하루 두 번 도는 수집(KST 12:00·18:00)이 모두 끝난 뒤이고, 사람이 아침에 그
+#: 장을 먼저 보게 되는 시각이다. 밤중에 보내면 아침까지 다른 알림에 밀려 내려간다.
+SCHEDULE_UTC = "0 22 * * *"
+
+CONFIG = CollectionConfig.from_environment()
+ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+#: 작업이 **예외로 죽을 때** 보내는 콜백. 요약을 못 보낸 것은 요약이 없는 것과 같다.
+ON_CRASH = crash_alert(ALERT, logger)
+CONTAINER = ContainerSpec(
+    image=CONFIG.image,
+    memory_limit=CONFIG.memory_limit,
+    env_file=CONFIG.env_file,
+    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+)
+
+
+@dag(
+    dag_id=DAG_ID,
+    description="지난 하루의 회차·실패를 한 장으로 요약해 보낸다",
+    schedule=SCHEDULE_UTC,
+    start_date=pendulum.datetime(2026, 11, 1, tz="UTC"),
+    catchup=False,
+    # **깨어난 상태로 태어난다.** 요약이 오지 않는 것을 신호로 삼기로 했으니, 멈춘 채로
+    # 태어나면 그 신호가 처음부터 없다 — 그러면 "조용한 채널"의 뜻이 다시 둘이 된다.
+    is_paused_upon_creation=False,
+    max_active_runs=1,
+    dagrun_timeout=CONFIG.source_timeout + ROUND_MARGIN,
+    default_args={"on_failure_callback": ON_CRASH},
+    tags=["observability"],
+)
+def daily_digest() -> None:
+    """요약 한 장."""
+
+    @task(retries=1, execution_timeout=CONFIG.source_timeout)
+    def send() -> None:
+        """감사 원장을 세어 한 장을 보낸다.
+
+        실패를 알림으로도 올리는 이유: 요약을 못 보낸 것은 **요약이 없는 것과 같다.** 작업만
+        빨갛게 두면 그 사실을 화면을 여는 사람만 알고, 요약은 화면을 열지 않는 사람을 위한
+        것이다.
+        """
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        result = run_entrypoint(CONTAINER, DIGEST_ENTRYPOINT)
+        reason = (
+            ""
+            if result.exit_code == 0
+            else f"하루 요약을 보내지 못했다(종료 코드 {result.exit_code})"
+        )
+        fail_with_alert(ALERT, "하루 요약 실패", reason, logger, trace_id=trace_id)
+
+    send()
+
+
+daily_digest()

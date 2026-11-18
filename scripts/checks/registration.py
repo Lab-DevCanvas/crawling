@@ -166,19 +166,40 @@ def unregistered_checkers(repo_root: Path) -> list[str]:
     return violations
 
 
+def _module_constants(tree: ast.AST) -> dict[str, str]:
+    """모듈 최상단의 `NAME = "글자"` 전부.
+
+    왜 필요한가: DAG 이름은 `@dag(dag_id=...)`와 추적 식별자 두 자리에서 쓰이고, 글자로 두 번
+    적으면 한쪽만 고쳐질 수 있다. 그래서 상수로 두는 것이 옳은데, 이 검사가 상수를 풀지 못하면
+    **그 DAG가 검사의 눈에서 사라진다** — 실제로 그렇게 두 DAG가 조용히 빠졌다.
+    """
+    return {
+        target.id: node.value.value
+        for node in ast.iter_child_nodes(tree)
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+        for target in node.targets
+        if isinstance(target, ast.Name) and isinstance(node.value.value, str)
+    }
+
+
 def _dag_ids(repo_root: Path) -> list[str]:
-    """`dags/`가 선언한 DAG 식별자 전부."""
+    """`dags/`가 선언한 DAG 식별자 전부 — 글자로 적은 것과 **상수로 둔 것 모두.**"""
     found = []
     for path in sorted((repo_root / DAGS_DIR).rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        constants = _module_constants(tree)
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
                 continue
             if node.func.id != "dag":
                 continue
             for keyword in node.keywords:
-                if keyword.arg == "dag_id" and isinstance(keyword.value, ast.Constant):
+                if keyword.arg != "dag_id":
+                    continue
+                if isinstance(keyword.value, ast.Constant):
                     found.append(str(keyword.value.value))
+                elif isinstance(keyword.value, ast.Name) and keyword.value.id in constants:
+                    found.append(constants[keyword.value.id])
     return found
 
 

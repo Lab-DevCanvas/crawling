@@ -260,7 +260,10 @@ def test_the_pipeline_evaluation_tasks_are_not_retried(dagbag):
 #:
 #: 하나를 더 넘겨받을 때 여기에 적는 것이 그 전환의 **마지막 단추**다. 적지 않으면 이 테스트가
 #: 막고, 적기만 하고 상대를 끄지 않으면 `scripts/check_duplicate_schedule.py`가 막는다.
-TRANSITIONED_DAGS = {"collect_sources", "index_changes"}
+#: 하루 요약은 넘겨받은 것이 아니라 **새로 생긴 일**이다. 그런데 깨어난 채로 태어나야 한다 —
+#: 그 장이 오지 않는 것 자체를 신호로 삼기로 했으니, 멈춘 채로 태어나면 그 신호가 처음부터
+#: 없다(그러면 "조용한 채널"의 뜻이 다시 둘이 된다). 겹칠 상대도 없다.
+TRANSITIONED_DAGS = {"collect_sources", "index_changes", "daily_digest"}
 
 
 def test_only_transitioned_dags_are_born_awake(dagbag):
@@ -276,6 +279,16 @@ def test_only_transitioned_dags_are_born_awake(dagbag):
         f"깨어난 DAG가 넘겨받은 목록과 다르다 — 깨어남={sorted(awake)}, "
         f"넘겨받음={sorted(TRANSITIONED_DAGS)}"
     )
+
+
+def test_the_digest_dag_is_registered(dagbag):
+    """요약 DAG가 올라가는지 — 올라가지 않으면 **그 장이 오지 않는 것이 신호가 아니게 된다.**"""
+    assert "daily_digest" in dagbag.dags
+    assert dagbag.dags["daily_digest"].schedule, "예정 실행이 없으면 하루 한 장이 오지 않는다"
+
+
+def test_the_digest_dag_has_one_task(dagbag):
+    assert list(dagbag.dags["daily_digest"].task_dict) == ["send"]
 
 
 def test_the_reindex_command_is_a_template(dagbag):
