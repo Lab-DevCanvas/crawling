@@ -33,7 +33,9 @@ from dataclasses import dataclass
 from typing import Final
 
 from scripts.orchestration.containers import CommandResult, Runner, run_subprocess
+from scripts.orchestration.diagnostics import IncidentReport, command_report
 from scripts.orchestration.remote import RemoteHost, build_remote_command
+from scripts.orchestration.trace import docker_env_flag
 
 #: 색인 한 회차를 돌리는 진입점. `--once`가 한 회차만 돌고 요약을 출력하게 한다.
 SYNC_ENTRYPOINT: Final = ("python", "scripts/run_search_sync.py", "--once")
@@ -80,28 +82,35 @@ class ComposeTarget:
     profile: str
 
 
-def build_index_shell(target: ComposeTarget, *, max_new_per_day: int) -> str:
+def build_index_shell(target: ComposeTarget, *, max_new_per_day: int, trace_id: str = "") -> str:
     """색인 한 회차를 띄우는 셸 명령.
 
     `--rm`: 회차마다 컨테이너가 남으면 기계의 디스크를 먹는다.
     `--no-deps`: 저장소와 API는 이미 떠 있다. 함께 띄우려 하면 이미 뜬 것을 다시 만든다.
+
+    추적 식별자를 **환경으로 넣는다**: 그래야 그 컨테이너가 남기는 로그와 감사 기록이 이 회차와
+    같은 글자를 적는다. 그 글자가 없으면 알림을 보고 기계에 들어가도 **어느 줄이 이 회차의
+    것인지** 가릴 수 없다 — 회차가 겹치면 시각으로 맞추는 짐작이 틀린다.
     """
     env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
     entrypoint = " ".join(SYNC_ENTRYPOINT)
+    marker = f"{docker_env_flag(trace_id)} " if trace_id else ""
     return (
         f"cd {target.directory} && "
         f"sudo docker compose {env_flags} -f {target.compose_file} "
         f"-p {target.project_name} --profile {target.profile} "
-        f"run --rm --no-deps {target.service} "
+        f"run --rm --no-deps {marker}{target.service} "
         f"{entrypoint} {BUDGET_FLAG} {max_new_per_day}"
     )
 
 
 def build_index_command(
-    host: RemoteHost, target: ComposeTarget, *, max_new_per_day: int
+    host: RemoteHost, target: ComposeTarget, *, max_new_per_day: int, trace_id: str = ""
 ) -> list[str]:
     """색인 한 회차의 전체 명령."""
-    return build_remote_command(host, build_index_shell(target, max_new_per_day=max_new_per_day))
+    return build_remote_command(
+        host, build_index_shell(target, max_new_per_day=max_new_per_day, trace_id=trace_id)
+    )
 
 
 def build_worker_shell(target: ComposeTarget, *, running: bool) -> str:
@@ -141,6 +150,7 @@ def build_reindex_shell(
     batch_limit: int,
     variant: str = "",
     generation: str = "",
+    trace_id: str = "",
 ) -> str:
     """전수 색인을 띄우는 셸 명령.
 
@@ -166,6 +176,8 @@ def build_reindex_shell(
     env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
     entrypoint = " ".join(REINDEX_ENTRYPOINT)
     overrides = ""
+    if trace_id:
+        overrides += f"{docker_env_flag(trace_id)} "
     if variant:
         overrides += f"-e SEARCH_VARIANT={variant} "
     if generation:
@@ -185,15 +197,28 @@ class ReindexOutcome:
 
     exit_code: int
     output: str
+    #: 돌린 셸 명령과 표준 오류 — 실패했을 때 알림 첨부를 만드는 재료다.
+    command: str = ""
+    stderr: str = ""
 
     def as_record(self) -> dict[str, object]:
         # 출력을 결과에 담는다 — 전수 색인은 한 번 돌리는 작업이라, 무엇이 나왔는지가 그
         # 회차의 유일한 기록이다. 버리면 "했다"만 남는다.
-        return {"exit_code": self.exit_code, "output": self.output[-MAX_RECORDED_OUTPUT:]}
+        return {
+            "exit_code": self.exit_code,
+            "output": self.output[-MAX_RECORDED_OUTPUT:],
+            "command": self.command,
+            "stderr": self.stderr[-MAX_FAILURE_OUTPUT:],
+        }
 
 
 #: 결과에 담는 출력의 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
 MAX_RECORDED_OUTPUT: Final = 4000
+
+#: **실패한** 회차의 출력에 쓰는 상한. 성공한 회차보다 넉넉히 둔다 — 역추적 하나가 수십 줄이고,
+#: 거기서 잘린 자리가 하필 원인일 수 있다. 이 값은 알림 첨부로 그대로 나가는 글의 크기이기도
+#: 하다(`scripts/orchestration/diagnostics.py`의 상한보다 작아야 의미가 있다).
+MAX_FAILURE_OUTPUT: Final = 20_000
 
 
 def reindex_all(
@@ -202,16 +227,20 @@ def reindex_all(
     *,
     max_new_chunks: int,
     batch_limit: int,
+    trace_id: str = "",
     runner: Runner = run_subprocess,
 ) -> ReindexOutcome:
     """세대 하나를 처음부터 다시 색인한다."""
-    result = runner(
-        build_remote_command(
-            host,
-            build_reindex_shell(target, max_new_chunks=max_new_chunks, batch_limit=batch_limit),
-        )
+    shell = build_reindex_shell(
+        target, max_new_chunks=max_new_chunks, batch_limit=batch_limit, trace_id=trace_id
     )
-    return ReindexOutcome(exit_code=result.exit_code, output=result.stdout + result.stderr)
+    result = runner(build_remote_command(host, shell))
+    return ReindexOutcome(
+        exit_code=result.exit_code,
+        output=result.stdout + result.stderr,
+        command=shell,
+        stderr=result.stderr,
+    )
 
 
 def parse_summary(result: CommandResult) -> dict[str, int]:
@@ -236,7 +265,19 @@ def parse_summary(result: CommandResult) -> dict[str, int]:
         if missing:
             raise MalformedSummary(f"요약에 빠진 수치가 있다: {', '.join(missing)}")
         return {key: int(parsed[key]) for key in SUMMARY_KEYS}
-    raise MalformedSummary("회차가 요약을 내놓지 않았다")
+    # 사유에 **마지막 출력을 함께 적는다.** 이 예외는 작업을 죽이고, 죽은 작업의 알림에는
+    # 역추적만 실린다 — 역추적은 "요약을 못 읽었다"까지만 말하고 왜 못 읽었는지는 출력에만
+    # 있다. 그것을 적지 않으면 또 기계에 접속해야 한다.
+    raise MalformedSummary(
+        "회차가 요약을 내놓지 않았다 — 마지막 출력: "
+        + " / ".join(
+            [
+                line.strip()
+                for line in (result.stderr or result.stdout).splitlines()
+                if line.strip()
+            ][-3:]
+        )
+    )
 
 
 def is_drained(summary: dict[str, int]) -> bool:
@@ -266,6 +307,20 @@ class DrainOutcome:
     passes: int
     exhausted: bool
     exit_code: int
+    #: 실패한 회차가 남긴 두 출력과 그 명령.
+    #:
+    #: ## 왜 결과에 담는가
+    #:
+    #: 담지 않던 때에는 알림이 "색인 실행이 종료 코드 1로 끝났다"만 말할 수 있었다. 그 글로는
+    #: 고칠 곳을 알 수 없어 사람이 그 기계에 접속해 로그를 뒤져야 했다 — **증거는 이미 이 함수의
+    #: 손에 들어왔는데 버리고 있었다.** 컨테이너 안에서 터진 역추적이 표준 오류에 통째로 들어
+    #: 있고, 그것이 알림에 실려야 하는 바로 그 내용이다.
+    #:
+    #: 성공한 회차에는 비워 둔다: 작업 사이로 넘어가는 값이라 끝없이 키울 수 없고, 성공한
+    #: 회차의 출력은 요약 수치가 이미 말해 준다.
+    command: str = ""
+    stdout: str = ""
+    stderr: str = ""
 
     def as_record(self) -> dict[str, object]:
         return {
@@ -273,6 +328,9 @@ class DrainOutcome:
             "passes": self.passes,
             "exhausted": self.exhausted,
             "exit_code": self.exit_code,
+            "command": self.command,
+            "stdout": self.stdout[-MAX_FAILURE_OUTPUT:],
+            "stderr": self.stderr[-MAX_FAILURE_OUTPUT:],
         }
 
 
@@ -282,6 +340,7 @@ def drain_index(
     *,
     max_new_per_day: int,
     max_passes: int,
+    trace_id: str = "",
     runner: Runner = run_subprocess,
 ) -> DrainOutcome:
     """큐가 빌 때까지 회차를 돌린다.
@@ -293,7 +352,7 @@ def drain_index(
     if max_passes < 1:
         raise ValueError("max_passes는 1 이상이어야 한다")
     total = dict.fromkeys(SUMMARY_KEYS, 0)
-    command = build_index_command(host, target, max_new_per_day=max_new_per_day)
+    command = build_index_command(host, target, max_new_per_day=max_new_per_day, trace_id=trace_id)
     passes = 0
     for _ in range(max_passes):
         result = runner(command)
@@ -305,8 +364,15 @@ def drain_index(
                 _add(total, parse_summary(result))
             except MalformedSummary:
                 pass
+            # 두 출력을 **그대로** 들고 나간다 — 판정하는 자리가 이것으로 알림 첨부를 만든다.
             return DrainOutcome(
-                summary=total, passes=passes, exhausted=False, exit_code=result.exit_code
+                summary=total,
+                passes=passes,
+                exhausted=False,
+                exit_code=result.exit_code,
+                command=" ".join(command),
+                stdout=result.stdout,
+                stderr=result.stderr,
             )
         summary = parse_summary(result)
         _add(total, summary)
@@ -398,3 +464,39 @@ def pending_reason(record: dict[str, object]) -> str:
     if record.get("exhausted"):
         return f"회차 상한 {record.get('passes')}회에 닿았다 — 큐에 남은 변경이 있다"
     return ""
+
+
+def _report_from(record: dict[str, object], *, context: tuple[str, ...]) -> IncidentReport:
+    """기록에 담긴 명령과 두 출력을 보고로 바꾼다."""
+    return command_report(
+        command=str(record.get("command", "") or "(명령을 기록하지 않았다)"),
+        # 작업 사이로 넘어온 값은 타입이 지워진 채 온다. **모양이 어긋난 종료 코드를 0으로
+        # 바꾸지 않는다** — 0은 "성공"이라는 뜻이고, 그러면 실패 보고가 성공을 적는다.
+        exit_code=code if isinstance(code := record.get("exit_code"), int) else -1,
+        stdout=str(record.get("stdout", "") or record.get("output", "") or ""),
+        stderr=str(record.get("stderr", "") or ""),
+        context=context,
+    )
+
+
+def index_failure_report(
+    record: dict[str, object], *, context: tuple[str, ...] = ()
+) -> IncidentReport | None:
+    """색인 회차의 실패를 보고로 바꾼다. 실행이 끝까지 돌았으면 `None`.
+
+    종료 코드가 0인 실패(몇 건이 실패한 회차)에는 보고를 만들지 않는다 — 그 사유는 수치로 이미
+    설명되고, 건별 실패 단계는 작업 이력 테이블이 들고 있다. 여기서 만들 보고는 **실행 자체가
+    끝내지 못한** 경우의 증거다.
+    """
+    if not record.get("exit_code"):
+        return None
+    return _report_from(record, context=context)
+
+
+def reindex_failure_report(
+    record: dict[str, object], *, context: tuple[str, ...] = ()
+) -> IncidentReport | None:
+    """전수 색인의 실패를 보고로 바꾼다. 성공이면 `None`."""
+    if not record.get("exit_code"):
+        return None
+    return _report_from(record, context=context)

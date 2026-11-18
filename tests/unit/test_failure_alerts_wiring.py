@@ -58,8 +58,15 @@ def test_the_machine_watcher_is_installed_and_scheduled():
 
     assert "watch_rag_machine.py" in deploy, "감시 스크립트를 올리지 않는다"
     assert "taco-rag-watch.timer" in deploy, "감시 타이머를 켜지 않는다"
-    # 보내는 한 벌이 그 옆에 없으면 기계에서 import가 실패하고, 그 실패는 타이머 로그에만 남는다.
-    assert "notifications.py" in deploy, "보내는 모듈을 함께 올리지 않는다"
+    # 보내는 한 벌이 없으면 기계에서 import가 실패하고, 그 실패는 타이머 로그에만 남는다 —
+    # 그때 사라지는 것은 이 기계의 알림 전부다.
+    #
+    # **한 벌은 모듈 하나가 아니다.** 역추적을 만드는 모듈과 식별자 모듈을 함께 올리지 않으면
+    # 같은 모양으로 깨진다. 패키지 표지까지 봐야 하는 이유: 경로를 그대로 둔 채 표지를
+    # 빠뜨리면 `scripts.orchestration.*`로 불러올 수 없다.
+    for module in ("notifications.py", "diagnostics.py", "trace.py"):
+        assert module in deploy, f"보내는 한 벌의 {module}을 함께 올리지 않는다"
+    assert "orchestration/__init__.py" in deploy, "설치본에 패키지 표지를 만들지 않는다"
 
 
 @pytest.mark.parametrize("unit", ["taco-rag-watch.service", "taco-rag-watch.timer"])
@@ -84,10 +91,51 @@ def test_the_watcher_says_nothing_when_the_machine_is_fine(monkeypatch):
     monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: [])
     monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
     sent: list[object] = []
-    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: sent.append(args))
+    monkeypatch.setattr(
+        watch_rag_machine, "notify", lambda *args, **kwargs: sent.append((args, kwargs))
+    )
 
     assert watch_rag_machine.main([]) == 0
     assert not sent
+
+
+def test_the_warning_carries_the_logs_of_the_container_that_broke(monkeypatch):
+    """ "상태가 exited다"만 오면 받는 사람이 할 수 있는 일은 그 기계에 접속하는 것뿐이다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(
+        watch_rag_machine, "container_problems", lambda: ["taco-rag-pilot-api-1: 상태가 exited다"]
+    )
+    monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
+    monkeypatch.setattr(
+        watch_rag_machine, "_docker", lambda *args: "Traceback: AI_POSTGRES_DSN이 비었다"
+    )
+    sent: list[tuple] = []
+    monkeypatch.setattr(
+        watch_rag_machine, "notify", lambda *args, **kwargs: _Sent(sent, (args, kwargs))
+    )
+
+    watch_rag_machine.main([])
+
+    (attachment,) = sent[0][1]["attachments"]
+    assert "taco-rag-pilot-api-1" in attachment.text, "어느 컨테이너의 글인지 가릴 수 없다"
+    assert "AI_POSTGRES_DSN이 비었다" in attachment.text
+
+
+def test_a_full_disk_alone_does_not_pull_logs(monkeypatch):
+    """차 가는 디스크에 글을 더 쓰는 일이 된다 — 그리고 로그가 그 사유를 말해 주지 않는다."""
+    from scripts import watch_rag_machine
+
+    monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: [])
+    monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: ["디스크 90%"])
+    sent: list[tuple] = []
+    monkeypatch.setattr(
+        watch_rag_machine, "notify", lambda *args, **kwargs: _Sent(sent, (args, kwargs))
+    )
+
+    watch_rag_machine.main([])
+
+    assert sent[0][1]["attachments"] == ()
 
 
 def test_a_crash_loop_is_reported(monkeypatch):
@@ -117,7 +165,7 @@ def test_the_watcher_reports_what_it_found(monkeypatch, capsys):
     monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: ["api: 상태가 exited다"])
     monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
     sent: list[tuple] = []
-    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: _Sent(sent, args))
+    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args, **kwargs: _Sent(sent, args))
 
     assert watch_rag_machine.main([]) == 0
 
@@ -140,7 +188,7 @@ def test_the_dry_run_does_not_send(monkeypatch, capsys):
     monkeypatch.setattr(watch_rag_machine, "container_problems", lambda: ["무언가"])
     monkeypatch.setattr(watch_rag_machine, "disk_problems", lambda *args: [])
     sent: list[tuple] = []
-    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args: _Sent(sent, args))
+    monkeypatch.setattr(watch_rag_machine, "notify", lambda *args, **kwargs: _Sent(sent, args))
 
     assert watch_rag_machine.main(["--dry-run"]) == 0
     assert not sent

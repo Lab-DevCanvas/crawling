@@ -30,7 +30,14 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from scripts.orchestration.diagnostics import (
+    MAX_FULL_TEXT,
+    MAX_SUMMARY_LINE,
+    IncidentReport,
+    redact,
+)
 from scripts.orchestration.remote import RemoteHost, wherever
+from scripts.orchestration.trace import TRACE_ENV, sanitize
 
 #: 컨테이너가 메모리 상한에 걸려 커널에 종료될 때의 종료 코드(128 + SIGKILL).
 #:
@@ -125,6 +132,19 @@ class SourceOutcome:
     failed_items: int = 0
     #: 한도 때문에 다음 회차로 넘긴 항목 수. 실패가 아니다.
     deferred_items: int = 0
+    #: **실패한** 소스가 남긴 출력. 성공한 소스에는 비워 둔다.
+    #:
+    #: ## 왜 담는가
+    #:
+    #: 담지 않던 때에는 알림이 "실패한 소스가 있다: xxx"까지만 말할 수 있었다. 왜 실패했는지는
+    #: 그 컨테이너의 출력에만 있고, 그 출력은 작업 로그로 흘러간 뒤 **작업 사이로 넘어가지
+    #: 않아서** 판정하는 자리에 닿지 않았다. 그래서 알림을 받은 사람이 할 수 있는 일이 "그
+    #: 기계의 작업 로그를 열어라"뿐이었다.
+    #:
+    #: 성공한 소스에 비워 두는 이유: 열세 소스의 출력을 전부 작업 사이로 나르면 그 값이 회차마다
+    #: 오케스트레이터 저장소에 쌓인다. 성공한 소스가 말해야 하는 것(건수·상태)은 이미 수치로
+    #: 들어 있다.
+    output: str = ""
 
     @property
     def ok(self) -> bool:
@@ -146,14 +166,21 @@ class SourceOutcome:
             "status": self.status,
             "failed_items": self.failed_items,
             "deferred_items": self.deferred_items,
+            "output": self.output[-MAX_FAILURE_OUTPUT:],
         }
 
+
+#: 실패한 소스의 출력에서 들고 나가는 길이 상한.
+#:
+#: 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다. 역추적 하나와 그 앞의 로그 몇십 줄이
+#: 들어가는 크기로 둔다 — 알림 첨부로 그대로 나가는 글이기도 하다.
+MAX_FAILURE_OUTPUT: Final = 20_000
 
 #: 명령을 실제로 돌리는 함수. 테스트는 다른 것을 넘긴다.
 Runner = Callable[[Sequence[str]], CommandResult]
 
 
-def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
+def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> list[str]:
     """컨테이너를 띄우는 명령을 만든다.
 
     기계 이름이 비면 이 기계에서 돌리고, 있으면 그 기계로 보낸다(`wherever` 참고).
@@ -161,6 +188,10 @@ def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
     `--memory-swap`을 `--memory`와 같게 두는 이유: 스왑을 쓰지 못하게 막는다. 스왑이 켜진
     기계에서는 상한에 걸린 수집이 스왑으로 흘러들어가 디스크를 때리며 기계를 느리게 만드는데,
     그 증상이 과거 사고에서 실제로 나타났다. 상한에 걸리면 **그 컨테이너만 죽는 쪽**이 낫다.
+
+    추적 식별자를 환경으로 넣는 이유: 그 컨테이너가 남기는 로그와 감사 기록이 이 회차와 같은
+    글자를 적어야, 알림 하나로 양쪽을 찾을 수 있다. 덮는 값과 **섞지 않는다** — 덮는 값은
+    허용 목록이 지키는 설정값이고, 이것은 설정이 아니라 사건의 이름이다.
     """
     local = [
         "docker",
@@ -173,6 +204,7 @@ def build_command(spec: ContainerSpec, *arguments: str) -> list[str]:
         # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
+        *(["-e", f"{TRACE_ENV}={sanitize(trace_id)}"] if trace_id else []),
         spec.image,
         *_time_limit(spec),
         *arguments,
@@ -324,14 +356,14 @@ def collected_count(stdout: str) -> int | None:
 
 
 def collect_source(
-    spec: ContainerSpec, source: str, *, runner: Runner = run_subprocess
+    spec: ContainerSpec, source: str, *, trace_id: str = "", runner: Runner = run_subprocess
 ) -> SourceOutcome:
     """소스 하나를 컨테이너 하나로 수집한다.
 
     실패해도 예외를 던지지 않고 결과로 돌려준다 — 부르는 쪽이 소스별로 성공·실패를 가려 기록할
     수 있어야 하고, 한 소스의 실패가 다음 소스를 막아서는 안 된다.
     """
-    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source))
+    result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, source, trace_id=trace_id))
     parsed = _result_line(result.stdout)
     status = parsed.get("status")
     outcome = SourceOutcome(
@@ -341,6 +373,9 @@ def collect_source(
         status=status if isinstance(status, str) else None,
         failed_items=_count(parsed, "failed"),
         deferred_items=_count(parsed, "deferred"),
+        # 실패한 소스만 출력을 들고 나간다 — 이유는 그 칸의 설명에 있다. 표준 오류를 앞에
+        # 두는 이유: 파이썬은 역추적을 그쪽에 쓰고, 그것이 사유의 알맹이다.
+        output=("" if result.exit_code == 0 else "\n".join([result.stderr, result.stdout]).strip()),
     )
     # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
     # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
@@ -373,6 +408,11 @@ def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
     return {
         "sources": [outcome.as_record() for outcome in outcomes],
         "total": len(outcomes),
+        # 실패한 소스의 출력을 **소스 이름과 함께** 모은다. 판정하는 자리가 이것으로 알림
+        # 첨부를 만든다 — 뭉쳐 두면 어느 소스의 글인지 가릴 수 없다.
+        "failure_output": {
+            outcome.source: outcome.output for outcome in outcomes if not outcome.ok
+        },
         "succeeded": len(outcomes) - len(failed),
         "failed_sources": failed,
         "out_of_memory_sources": out_of_memory,
@@ -404,6 +444,7 @@ def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
         status=status if isinstance(status, str) else None,
         failed_items=_count(record, "failed_items"),
         deferred_items=_count(record, "deferred_items"),
+        output=output if isinstance(output := record.get("output"), str) else "",
     )
 
 
@@ -539,3 +580,43 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     if isinstance(failed, list) and failed:
         return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
     return None
+
+
+def collection_failure_report(
+    summary: dict[str, object], *, context: tuple[str, ...] = ()
+) -> IncidentReport | None:
+    """실패한 소스들의 출력을 **알림에 실을 수 있는 보고**로 바꾼다. 실패가 없으면 `None`.
+
+    ## 왜 배선이 아니라 여기인가
+
+    이 변환은 요약의 모양을 알아야 한다(어느 칸에 어느 소스의 출력이 들어 있는지). 배선에 두면
+    그 판단이 타입 검사도 커버리지도 받지 않는 자리로 새고, 이 저장소는 그렇게 샌 판단을 이미
+    검사기로 걷어낸 적이 있다.
+
+    소스가 여럿 실패하면 **하나의 보고에 소스별로 나눠 담는다.** 소스마다 알림을 보내면 열세
+    소스가 함께 죽는 날 알림이 열세 개가 되고, 그때가 바로 채널이 읽히지 않는 순간이다.
+    """
+    outputs = summary.get("failure_output")
+    failed = summary.get("failed_sources")
+    if not isinstance(failed, list) or not failed:
+        return None
+    collected = outputs if isinstance(outputs, dict) else {}
+    sections: list[str] = list(context)
+    for name in failed:
+        body = collected.get(name)
+        sections += [
+            "",
+            f"=== {name} ===",
+            str(body).strip() if body else "(그 소스가 남긴 출력이 없다 — 결과 없이 끝났다)",
+        ]
+    lines = [f"실패한 소스: {', '.join(str(name) for name in failed)}"]
+    for name in failed:
+        tail = [line for line in str(collected.get(name, "")).splitlines() if line.strip()]
+        lines.append(f"· {name}: {redact(tail[-1]) if tail else '출력 없음'}"[:MAX_SUMMARY_LINE])
+    return IncidentReport(
+        summary=lines,
+        full=redact("\n".join(sections))[:MAX_FULL_TEXT],
+        signature=f"CollectionFailure:{'+'.join(sorted(str(name) for name in failed))}"[:120],
+        filename="collection-output.txt",
+        context=context,
+    )

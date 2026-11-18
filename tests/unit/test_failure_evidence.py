@@ -1,0 +1,285 @@
+"""실패의 **증거가 판정하는 자리까지 닿는지** — 그리고 한 사건이 하나로 엮이는지.
+
+## 왜 이 확인이 필요한가
+
+알림이 쓸모없었던 까닭은 보내는 코드가 아니라 **배선**에 있었다. 컨테이너가 남긴 출력은 작업
+로그로 흘러갔고, 그 값이 작업 사이로 넘어가지 않아 판정하는 자리에 도착하지 않았다. 그래서
+판정은 종료 코드만 들고 알림을 만들 수밖에 없었다 — 증거는 이미 손에 들어왔는데 버려졌다.
+
+여기서 고정하는 것은 "그 값이 결과에 담겨 나오는가"다. 보내는 쪽만 보면, 담기지 않은 날에도
+보내는 쪽 시험은 전부 초록이다.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pytest
+
+from scripts.orchestration.containers import (
+    CommandResult,
+    ContainerSpec,
+    SourceOutcome,
+    collect_source,
+    collection_failure_report,
+    summarize,
+)
+from scripts.orchestration.indexing import (
+    ComposeTarget,
+    RemoteHost,
+    build_index_shell,
+    build_reindex_shell,
+    drain_index,
+    index_failure_report,
+)
+from scripts.orchestration.notifications import (
+    Delivery,
+    WebhookTarget,
+    crash_alert,
+    fail_with_alert,
+)
+from scripts.orchestration.trace import TRACE_ENV, sanitize, trace_for_run
+
+TARGET = ComposeTarget(
+    directory="/srv/app",
+    compose_file="compose.yml",
+    project_name="taco",
+    env_files=(".env",),
+    service="indexer",
+    profile="batch",
+)
+HOST = RemoteHost(project="p", zone="z", name="vm")
+SPEC = ContainerSpec(image="img", memory_limit="400m", env_file="/srv/.env")
+
+
+# ---------------------------------------------------------------------------
+# 색인 — 출력이 결과에 담겨 나오는가
+# ---------------------------------------------------------------------------
+def test_a_failed_index_round_carries_the_output_it_already_had():
+    traceback_text = 'Traceback (most recent call last):\n  File "s.py"\nValueError: 모양'
+
+    outcome = drain_index(
+        HOST,
+        TARGET,
+        max_new_per_day=10,
+        max_passes=1,
+        runner=lambda _: CommandResult(exit_code=1, stdout="시작", stderr=traceback_text),
+    )
+    record = outcome.as_record()
+
+    assert record["exit_code"] == 1
+    assert "ValueError: 모양" in str(record["stderr"]), "실패 사유가 결과에서 사라졌다"
+    assert "시작" in str(record["stdout"])
+    assert record["command"], "무엇을 돌렸는지 적지 않았다"
+
+
+def test_a_successful_round_does_not_drag_its_output_along():
+    """성공한 회차의 출력은 수치가 이미 말해 준다 — 나르면 회차마다 저장소에 쌓인다."""
+    summary = '{"received":0,"done":0,"failed":0,"embedded":0,"reused":0,"deferred":0}'
+    outcome = drain_index(
+        HOST,
+        TARGET,
+        max_new_per_day=10,
+        max_passes=1,
+        runner=lambda _: CommandResult(exit_code=0, stdout=summary, stderr="경고 한 줄"),
+    )
+
+    assert outcome.as_record()["stderr"] == ""
+
+
+def test_the_index_report_is_built_from_that_record():
+    report = index_failure_report(
+        {"exit_code": 1, "command": "docker compose run indexer", "stderr": "RuntimeError: x"},
+        context=("추적: index_changes-abc",),
+    )
+
+    assert report is not None
+    assert "RuntimeError: x" in "\n".join(report.summary)
+    assert "추적: index_changes-abc" in report.full
+
+
+def test_no_report_when_the_run_finished():
+    """끝까지 돈 회차에는 보고를 만들지 않는다 — 건별 실패는 작업 이력 테이블이 갖는다."""
+    assert index_failure_report({"exit_code": 0, "failed": 3}) is None
+
+
+def test_a_round_that_gave_no_summary_says_what_it_printed():
+    """요약을 못 읽은 회차는 작업을 죽인다 — 그 예외의 글에 **마지막 출력**이 함께 있어야 한다."""
+    with pytest.raises(Exception, match="권한이 없다"):
+        drain_index(
+            HOST,
+            TARGET,
+            max_new_per_day=10,
+            max_passes=1,
+            runner=lambda _: CommandResult(exit_code=0, stdout="", stderr="권한이 없다"),
+        )
+
+
+# ---------------------------------------------------------------------------
+# 수집 — 실패한 소스의 출력만 나른다
+# ---------------------------------------------------------------------------
+def test_a_failed_source_carries_its_output():
+    outcome = collect_source(
+        SPEC,
+        "youthcenter",
+        runner=lambda _: CommandResult(exit_code=1, stdout="", stderr="HTTPError 503"),
+    )
+
+    assert "HTTPError 503" in outcome.as_record()["output"]
+
+
+def test_a_successful_source_does_not():
+    outcome = collect_source(
+        SPEC, "youthcenter", runner=lambda _: CommandResult(exit_code=0, stdout="끝", stderr="")
+    )
+
+    assert outcome.as_record()["output"] == ""
+
+
+def test_the_collection_report_splits_the_sources():
+    """소스마다 알림을 보내면 열세 소스가 함께 죽는 날 채널이 읽히지 않는다 — 한 장에 나눠 담는다."""
+    summary = summarize(
+        [
+            SourceOutcome(source="a", exit_code=1, output="HTTPError 503"),
+            SourceOutcome(source="b", exit_code=1, output="ValueError 모양"),
+            SourceOutcome(source="c", exit_code=0, collected=5),
+        ]
+    )
+
+    report = collection_failure_report(summary, context=("추적: collect-abc",))
+
+    assert report is not None
+    body = "\n".join(report.summary)
+    assert "a" in body and "b" in body
+    assert "=== a ===" in report.full and "=== b ===" in report.full
+    assert "HTTPError 503" in report.full and "ValueError 모양" in report.full
+
+
+def test_a_source_that_left_nothing_is_said_so():
+    """결과 없이 끝난 소스는 출력이 없다 — **빈 자리를 비워 두면** 보고가 거짓말을 한다."""
+    summary = summarize([SourceOutcome(source="a", exit_code=-1)])
+
+    report = collection_failure_report(summary)
+
+    assert report is not None
+    assert "출력" in report.full
+
+
+def test_no_report_when_every_source_succeeded():
+    assert collection_failure_report(summarize([SourceOutcome(source="a", exit_code=0)])) is None
+
+
+# ---------------------------------------------------------------------------
+# 한 사건을 하나로 엮기
+# ---------------------------------------------------------------------------
+def test_the_same_round_always_gets_the_same_handle():
+    """같은 회차의 두 작업이 다른 글자를 적으면 그 글자로 찾을 수 있는 것이 반쪽이 된다."""
+    assert trace_for_run("index_changes", "run-1") == trace_for_run("index_changes", "run-1")
+    assert trace_for_run("index_changes", "run-1") != trace_for_run("index_changes", "run-2")
+
+
+@pytest.mark.parametrize("hostile", ["a; rm -rf /", "a$(whoami)", "a\nb", "a|b", "a`b`"])
+def test_the_handle_cannot_carry_shell_meaning(hostile):
+    """이 값은 원격 셸 명령에 박힌다 — 울타리에 걸리기 전에 모양을 좁힌다."""
+    narrowed = sanitize(hostile)
+
+    assert all(bad not in narrowed for bad in (";", "$", "|", "`", "\n"))
+
+
+def test_the_handle_reaches_the_container(capsys):
+    shell = build_index_shell(TARGET, max_new_per_day=10, trace_id="index_changes-abc")
+
+    assert f"-e {TRACE_ENV}=index_changes-abc" in shell
+    # 서비스 이름 **앞**에 와야 한다 — 뒤에 두면 compose가 그것을 컨테이너 안 명령으로 읽는다.
+    assert shell.index(TRACE_ENV) < shell.index(TARGET.service)
+
+
+def test_the_handle_reaches_the_full_reindex_too():
+    shell = build_reindex_shell(
+        TARGET, max_new_chunks=1, batch_limit=1, variant="baseline", trace_id="reindex-abc"
+    )
+
+    assert f"-e {TRACE_ENV}=reindex-abc" in shell
+    assert shell.index(TRACE_ENV) < shell.index(TARGET.service)
+
+
+def test_without_a_handle_nothing_extra_is_added():
+    """식별자가 없을 때 빈 덮어쓰기를 넣으면 **명령이 깨진다.**"""
+    assert TRACE_ENV not in build_index_shell(TARGET, max_new_per_day=10)
+
+
+# ---------------------------------------------------------------------------
+# 죽은 작업 — 알림이 역추적을 싣는가
+# ---------------------------------------------------------------------------
+def test_a_dead_task_alert_carries_the_traceback(monkeypatch):
+    """전에는 "자세한 사유는 그 작업의 로그에 있다"고 적어 보냈다 — 그 글로 할 수 있는 일이 없다."""
+    sent: dict[str, object] = {}
+
+    def fake_notify(target, title, lines, severity=None, **kwargs):
+        sent["title"] = title
+        sent["lines"] = lines
+        sent["kwargs"] = kwargs
+        return Delivery.SENT
+
+    monkeypatch.setattr("scripts.orchestration.notifications.notify", fake_notify)
+
+    def boom() -> None:
+        raise ConnectionError("원격 접속이 끊겼다")
+
+    try:
+        boom()
+    except ConnectionError as error:
+        crash_alert(WebhookTarget(url="https://x.invalid"), logging.getLogger("t"))(
+            {
+                "task_instance": None,
+                "task": "verify",
+                "dag": "index_changes",
+                "exception": error,
+                "run_id": "run-1",
+            }
+        )
+
+    body = "\n".join(str(line) for line in sent["lines"])
+    assert "ConnectionError" in body, "무엇이 터졌는지 적지 않았다"
+    assert "원격 접속이 끊겼다" in body, "예외가 말한 글이 없다"
+    assert "부른 경로" in body, "어디서 시작해 어떻게 닿았는지가 없다"
+    assert sent["kwargs"]["attachments"], "역추적 전문을 붙이지 않았다"
+    assert sent["kwargs"]["trace_id"] == trace_for_run("index_changes", "run-1")
+
+
+def test_a_dead_task_without_an_exception_still_alerts(monkeypatch):
+    """맥락의 모양이 바뀐 날 **알림이 통째로 사라지는** 쪽이 더 나쁘다."""
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify",
+        lambda *args, **kwargs: sent.append(args[1]) or Delivery.SENT,
+    )
+
+    crash_alert(WebhookTarget(url="https://x.invalid"), logging.getLogger("t"))({})
+
+    assert sent, "예외를 못 꺼냈다는 이유로 아무것도 보내지 않았다"
+
+
+def test_the_reason_and_the_report_go_together(monkeypatch):
+    """사유 한 줄이 **맨 앞**에 와야 한다 — 평문 한 줄이 그것을 집어 간다."""
+    sent: dict[str, object] = {}
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify",
+        lambda target, title, lines, severity=None, **kwargs: (
+            sent.update(lines=lines) or Delivery.SENT
+        ),
+    )
+    report = index_failure_report({"exit_code": 1, "stderr": "ValueError: x"})
+
+    with pytest.raises(RuntimeError):
+        fail_with_alert(
+            WebhookTarget(url="https://x.invalid"),
+            "색인 회차 실패",
+            "색인 실행이 종료 코드 1로 끝났다",
+            logging.getLogger("t"),
+            report=report,
+            trace_id="index_changes-abc",
+        )
+
+    assert sent["lines"][0] == "색인 실행이 종료 코드 1로 끝났다"
+    assert any("ValueError: x" in line for line in sent["lines"])

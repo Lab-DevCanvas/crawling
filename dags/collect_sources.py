@@ -47,6 +47,7 @@ from dags._config import CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
+    collection_failure_report,
     failure_reason,
     list_sources,
     record_failure_reason,
@@ -60,6 +61,7 @@ from scripts.orchestration.notifications import (  # noqa: E402
     fail_with_alert,
 )
 from scripts.orchestration.remote import RemoteHost  # noqa: E402
+from scripts.orchestration.trace import trace_for_run  # noqa: E402
 
 #: 수집이 도는 시각(UTC). 기존 cron과 **같은 시각**으로 둔다 — 바꾸면 이 작업의 결과와 수집량
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
@@ -84,8 +86,12 @@ CONTAINER = ContainerSpec(
 )
 
 
+#: 이 DAG의 이름 — 추적 식별자가 이것으로 시작한다. 글자로 두 번 적지 않는다.
+DAG_ID = "collect_sources"
+
+
 @dag(
-    dag_id="collect_sources",
+    dag_id=DAG_ID,
     description="소스마다 컨테이너 하나로 순차 수집하고 소스별 이력을 남긴다",
     schedule=SCHEDULE_UTC,
     # 시간대는 이 값에서 파생된다 — 따로 넘기는 인자가 없다.
@@ -129,7 +135,11 @@ def collect_sources() -> None:
 
         실패를 예외로 올리지 않고 결과로 돌려주는 이유는 위 머리말에 있다 — 판정은 `verify`가 한다.
         """
-        return collect_source(CONTAINER, source).as_record()
+        return collect_source(
+            CONTAINER,
+            source,
+            trace_id=trace_for_run(DAG_ID, get_current_context()["run_id"]),
+        ).as_record()
 
     @task(trigger_rule="all_done", retries=0, outlets=[COLLECTION_ROUND])
     def record(records: list[dict[str, object]], expected: list[str]) -> dict[str, object]:
@@ -167,9 +177,23 @@ def collect_sources() -> None:
             logger.warning(reason)
         # 보내고 나서 실패시키는 **순서는 부르는 쪽이 지키지 않는다** — 그 순서를 한 곳에
         # 두었다(`fail_with_alert`). 자리마다 적으면 자리마다 틀릴 수 있다.
-        fail_with_alert(ALERT, "수집 회차 실패", failure_reason(summary) or "", logger)
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        fail_with_alert(
+            ALERT,
+            "수집 회차 실패",
+            failure_reason(summary) or "",
+            logger,
+            # 실패한 소스가 남긴 출력이 첨부로 함께 나간다 — 이름만 오던 알림으로는 그 소스의
+            # 사이트가 바뀐 것인지, 인증이 끊긴 것인지, 상한에 걸려 죽은 것인지 가릴 수 없었다.
+            report=collection_failure_report(
+                summary, context=(f"추적: {trace_id}", f"회차: {DAG_ID}")
+            ),
+            trace_id=trace_id,
+        )
         # 기록 실패는 수집 실패와 **손 쓸 곳이 다르다**(저장소 쪽이다). 그래서 따로 올린다.
-        fail_with_alert(ALERT, "수집 이력 기록 실패", record_failure_reason(summary), logger)
+        fail_with_alert(
+            ALERT, "수집 이력 기록 실패", record_failure_reason(summary), logger, trace_id=trace_id
+        )
 
     names = sources()
     verify(record(collect.expand(source=names), expected=names))

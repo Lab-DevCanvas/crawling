@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -46,6 +46,7 @@ from scripts.orchestration.indexing import (  # noqa: E402
     abandonment_reason,
     drain_index,
     index_failure_reason,
+    index_failure_report,
     pending_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
@@ -55,6 +56,7 @@ from scripts.orchestration.notifications import (  # noqa: E402
     fail_with_alert,
     notify,
 )
+from scripts.orchestration.trace import trace_for_run  # noqa: E402
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
@@ -74,8 +76,13 @@ TARGET = ComposeTarget(
 )
 
 
+#: 이 DAG의 이름 — 추적 식별자가 이것으로 시작한다. 글자로 두 번 적지 않는다(한쪽만 고쳐지면
+#: 알림의 식별자와 기계 안의 식별자가 어긋나고, 그러면 손잡이가 아무것도 열지 못한다).
+DAG_ID = "index_changes"
+
+
 @dag(
-    dag_id="index_changes",
+    dag_id=DAG_ID,
     description="수집이 끝나면 바뀐 공고를 벡터 저장소에 반영한다",
     # 시각이 아니라 수집 회차에 매달린다 — 위 머리말 참고.
     schedule=[COLLECTION_ROUND],
@@ -114,6 +121,9 @@ def index_changes() -> None:
             TARGET,
             max_new_per_day=CONFIG.max_new_per_day,
             max_passes=CONFIG.max_passes,
+            # 같은 글자가 그 기계의 컨테이너 로그와 감사 기록에도 찍힌다 — 알림 하나로 양쪽을
+            # 찾을 수 있게 하는 손잡이다.
+            trace_id=trace_for_run(DAG_ID, get_current_context()["run_id"]),
         ).as_record()
 
     @task(retries=0)
@@ -136,8 +146,18 @@ def index_changes() -> None:
         if abandoned:
             logger.error(abandoned)
             notify(ALERT, "색인 포기 발생", [abandoned], Severity.WARNING)
-        # 순서는 `fail_with_alert`가 지킨다.
-        fail_with_alert(ALERT, "색인 회차 실패", index_failure_reason(record), logger)
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        # 순서는 `fail_with_alert`가 지킨다. 보고를 함께 넘기는 이유: 사유 한 줄("종료 코드
+        # 1로 끝났다")만으로는 고칠 곳을 알 수 없고, 그 기계에서 터진 역추적은 실행 출력에
+        # 들어 있다 — 그것이 첨부로 함께 나간다.
+        fail_with_alert(
+            ALERT,
+            "색인 회차 실패",
+            index_failure_reason(record),
+            logger,
+            report=index_failure_report(record, context=(f"추적: {trace_id}", f"회차: {DAG_ID}")),
+            trace_id=trace_id,
+        )
 
     verify(index())
 

@@ -162,11 +162,25 @@ install -m 644 "releases/$REVISION/scripts/cleanup_rag_images.py" /opt/taco-rag-
 # 기계 안에서 상태를 보는 감시도 같은 자리에 둔다. 밖에서 health를 찍는 것은 **이미 죽은
 # 것**만 알려 준다 — 죽어가는 과정(크래시 루프, 차 가는 디스크)은 기계 안에서만 보인다.
 install -m 644 "releases/$REVISION/scripts/watch_rag_machine.py" /opt/taco-rag-maintenance/
-# 보내는 한 벌을 **그 옆에** 둔다. 저장소 구조(`scripts/orchestration/`)를 그대로 옮기지 않는
-# 이유: 이 저장소의 `scripts`는 `__init__.py`가 없는 꼴이라 설치본에서 그 경로로 불러올 수
-# 없다. 감시 스크립트가 두 자리를 모두 본다(저장소에서 돌 때와 설치된 기계에서 돌 때).
-install -m 644 "releases/$REVISION/scripts/orchestration/notifications.py"   /opt/taco-rag-maintenance/notifications.py
-install -m 644 "releases/$REVISION/scripts/console.py" /opt/taco-rag-maintenance/console.py
+# 보내는 한 벌을 **저장소와 같은 경로 모양으로** 옮긴다. 전에는 파일 둘을 감시 스크립트 옆에
+# 평평하게 놓고 감시 스크립트가 두 이름을 모두 시도했다. 그 방식은 보내는 한 벌이 모듈 하나로
+# 끝나는 동안만 버틴다 — 역추적을 만드는 모듈과 식별자 모듈이 늘자, 그것들이 서로를
+# `scripts.orchestration.*` 경로로 부르기 때문에 평평한 설치본에서 **불러오기가 깨진다.**
+# 그 깨짐은 타이머가 처음 도는 순간에만 드러나고, 그때 사라지는 것은 이 기계의 알림 전부다.
+#
+# 그래서 경로를 그대로 두고 **설치본에만 패키지 표지를 만든다**(저장소의 `scripts`에는 없다).
+# 감시 스크립트는 자기 디렉터리를 모듈 검색 경로에 넣으므로 그 경로로 그대로 불러온다.
+install -d -m 755 /opt/taco-rag-maintenance/scripts/orchestration
+install -m 644 /dev/null /opt/taco-rag-maintenance/scripts/__init__.py
+install -m 644 /dev/null /opt/taco-rag-maintenance/scripts/orchestration/__init__.py
+# 이름을 **글자로 적는다.** 반복문으로 돌리면 이 스크립트에 그 이름이 남지 않고, 그러면
+# "무엇을 올리는가"를 보는 시험이 공회전한다 — 한 모듈을 빠뜨려도 통과한다.
+ORCHESTRATION="releases/$REVISION/scripts/orchestration"
+DEST=/opt/taco-rag-maintenance/scripts/orchestration
+install -m 644 "$ORCHESTRATION/notifications.py" "$DEST/notifications.py"
+install -m 644 "$ORCHESTRATION/diagnostics.py" "$DEST/diagnostics.py"
+install -m 644 "$ORCHESTRATION/trace.py" "$DEST/trace.py"
+install -m 644 "releases/$REVISION/scripts/console.py" /opt/taco-rag-maintenance/scripts/console.py
 install -m 644 "releases/$REVISION/deploy/rag-maintenance/"*.service \
   "releases/$REVISION/deploy/rag-maintenance/"*.timer /etc/systemd/system/
 systemctl daemon-reload
