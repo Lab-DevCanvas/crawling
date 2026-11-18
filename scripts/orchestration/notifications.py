@@ -30,12 +30,17 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from enum import Enum
 from logging import Logger
 from typing import Final
+
+from scripts.orchestration import trace
+from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report
 
 #: 받는 쪽이 한 번에 받는 글의 길이 상한. 넘기면 보내기가 거절된다.
 #:
@@ -119,23 +124,73 @@ def build_content(title: str, lines: list[str]) -> str:
     return _truncated("\n".join([f"**{title}**", *lines]), MAX_CONTENT)
 
 
-def build_payload(title: str, lines: list[str], severity: Severity) -> dict[str, object]:
-    """보낼 몸통 — 상자와 평문을 **함께** 담는다.
+def build_payload(
+    title: str,
+    lines: list[str],
+    severity: Severity,
+    *,
+    trace_id: str = "",
+    signature: str = "",
+) -> dict[str, object]:
+    """보낼 몸통 — 상자와 평문을 **함께** 담되, 같은 글을 두 번 적지 않는다.
 
     평문은 한 줄로 줄인다. 상자를 아는 받는 쪽에서는 그 한 줄이 상자 위에 짧게 붙고, 모르는
     쪽에서는 그것만 보인다. 자세한 내용은 상자 본문에 둔다.
+
+    ## 왜 상자에 제목을 다시 적지 않는가
+
+    전에는 평문과 상자가 **같은 제목을 각각** 들고 있었다. 받는 쪽은 둘을 위아래로 나란히
+    보여 주므로 화면에는 같은 줄이 두 번 찍혔고, 실제로 그것이 "알림이 똑같은 말을 두 번
+    한다"는 모습으로 보였다. 그 반복은 읽는 사람의 눈에 **내용이 없다**는 인상을 준다.
+
+    그래서 제목은 평문 한 줄이 갖고, 상자는 **알맹이만** 갖는다. 평문 한 줄에 첫 사유를 함께
+    붙이는 이유: 상자를 보여 주지 않는 받는 쪽에서도 "무엇이 왜"까지는 읽혀야 한다.
+
+    꼬리말에 식별자를 적는 이유: 그 글자로 기계 안의 로그와 감사 기록을 찾는다. 알림만으로
+    상황을 파악한다는 목표는 **찾아갈 손잡이**가 함께 와야 성립한다.
     """
     color, prefix = _PRESENTATION[severity]
-    return {
-        "content": _truncated(f"{prefix} {title}", MAX_CONTENT),
-        "embeds": [
-            {
-                "title": f"{prefix} {title}",
-                "description": _truncated("\n".join(lines), MAX_DESCRIPTION),
-                "color": color,
-            }
-        ],
+    headline = f"{prefix} {title}"
+    body = list(lines)
+    # 첫 줄을 평문으로 **올려 보낸다**(상자에서는 뺀다). 둘 다 들고 있으면 받는 쪽이 평문과
+    # 상자를 위아래로 보여 주므로 그 줄이 화면에 두 번 찍힌다 — 실제로 그렇게 보였고, 그
+    # 반복은 읽는 사람에게 "알림이 같은 말을 두 번 한다"는 인상을 준다.
+    #
+    # 줄이 하나뿐이면 올리지 않는다: 상자 본문이 비면 받는 쪽이 그 상자를 거절한다.
+    if len(body) > 1 and body[0].strip():
+        headline = f"{headline} — {body[0].strip()}"
+        body = body[1:]
+    footer = " · ".join(
+        part for part in (f"추적 {trace_id}" if trace_id else "", signature) if part
+    )
+    embed: dict[str, object] = {
+        "description": _truncated(NEWLINE.join(body) or title, MAX_DESCRIPTION),
+        "color": color,
     }
+    if footer:
+        embed["footer"] = {"text": _truncated(footer, 2000)}
+    return {"content": _truncated(headline, MAX_CONTENT), "embeds": [embed]}
+
+
+@dataclass(frozen=True)
+class Attachment:
+    """알림과 함께 보내는 파일 하나.
+
+    ## 왜 첨부인가
+
+    역추적과 실행 출력은 상자의 길이 상한에 들어가지 않는다. 잘라 보내면 **하필 잘린 자리가
+    원인**일 수 있고, 그러면 알림을 읽고도 기계에 접속해야 한다 — 그 수고를 없애는 것이 이
+    알림의 목적이었다.
+
+    글자만 담는다(이진 파일을 담지 않는다): 보낼 것이 로그와 역추적뿐이고, 이진을 허용하면
+    이 자리가 "무엇이든 보내는 통로"가 되어 비밀값이 섞여 나갈 길이 늘어난다.
+    """
+
+    name: str
+    text: str
+
+    def encoded(self) -> bytes:
+        return self.text.encode("utf-8")
 
 
 #: 보내는 쪽을 밝히는 이름. **이것이 없으면 받는 쪽이 거절한다.**
@@ -150,15 +205,86 @@ def build_payload(title: str, lines: list[str], severity: Severity) -> dict[str,
 USER_AGENT: Final = "alert-relay/1.0"
 
 
-def _post(url: str, payload: dict[str, object]) -> None:
+#: 받는 쪽이 "지금은 너무 많다"고 돌려줄 때의 상태 코드.
+TOO_MANY_REQUESTS: Final = 429
+
+#: 받는 쪽이 거절했을 때 다시 보내는 횟수.
+#:
+#: ## 왜 다시 보내야 하는가
+#:
+#: 이 저장소는 **묶지 않고 전부 보내기로** 정했다 — 사건을 하나도 놓지 않는 쪽을 택했다. 그
+#: 선택의 대가가 이것이다: 의존 하나가 죽으면 같은 실패가 몰아치고, 받는 쪽이 속도 제한으로
+#: 거절하기 시작한다. 거절을 "보내기 실패"로만 적으면 **전부 보내기로 한 결정이 전부 잃기로
+#: 바뀐다.**
+#:
+#: 그래서 거절을 받으면 받는 쪽이 말해 준 시간만큼 기다렸다가 다시 보낸다. 묶기는 보내는 쪽의
+#: 판단이고 이것은 받는 쪽의 요구라 성격이 다르다 — 사건은 그대로 다 나간다.
+RETRY_LIMIT: Final = 3
+
+#: 한 건에 기다릴 수 있는 시간의 총합(초). 넘기면 포기한다 — 알림 하나 때문에 회차가 끝나지
+#: 않으면, 고치려던 문제보다 큰 문제가 된다.
+MAX_RETRY_WAIT_SECONDS: Final = 8.0
+
+#: 받는 쪽이 기다릴 시간을 말해 주지 않을 때 기다리는 시간(초).
+DEFAULT_RETRY_WAIT_SECONDS: Final = 1.0
+
+
+def _multipart(
+    payload: dict[str, object], attachments: tuple[Attachment, ...]
+) -> tuple[str, bytes]:
+    """몸통과 파일들을 한 요청에 담는다.
+
+    손으로 조립하는 이유: 이 모듈은 표준 라이브러리만 쓴다(머리말 참고). 표준 라이브러리에는
+    multipart를 만드는 자리가 없다.
+
+    경계 글자를 무작위로 만드는 이유: 그 글자가 본문 어딘가에 실제로 들어 있으면 받는 쪽이
+    파일을 그 자리에서 끊는다. 역추적에는 무엇이든 들어올 수 있으므로 고정값을 쓸 수 없다.
+    """
+    boundary = f"----taco{uuid.uuid4().hex}"
+    parts: list[bytes] = []
+    marker = f"--{boundary}\r\n".encode()
+    parts.append(marker)
+    parts.append(b'Content-Disposition: form-data; name="payload_json"\r\n')
+    parts.append(b"Content-Type: application/json\r\n\r\n")
+    parts.append(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    parts.append(b"\r\n")
+    for index, attachment in enumerate(attachments):
+        parts.append(marker)
+        disposition = (
+            f'Content-Disposition: form-data; name="files[{index}]"; '
+            f'filename="{attachment.name}"\r\n'
+        )
+        parts.append(disposition.encode("utf-8"))
+        parts.append(b"Content-Type: text/plain; charset=utf-8\r\n\r\n")
+        parts.append(attachment.encoded())
+        parts.append(b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    return f"multipart/form-data; boundary={boundary}", b"".join(parts)
+
+
+def _post(url: str, payload: dict[str, object], attachments: tuple[Attachment, ...] = ()) -> None:
+    if attachments:
+        content_type, body = _multipart(payload, attachments)
+    else:
+        content_type = "application/json"
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(  # noqa: S310 - 주소는 배포 환경이 넣는 값이다
         url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+        data=body,
+        headers={"Content-Type": content_type, "User-Agent": USER_AGENT},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS):  # noqa: S310
         return
+
+
+def _retry_after(error: urllib.error.HTTPError) -> float:
+    """받는 쪽이 말해 준 대기 시간(초). 말해 주지 않았으면 기본값."""
+    header = error.headers.get("Retry-After") if error.headers else None
+    try:
+        return max(float(header or DEFAULT_RETRY_WAIT_SECONDS), 0.0)
+    except (TypeError, ValueError):
+        return DEFAULT_RETRY_WAIT_SECONDS
 
 
 def notify(
@@ -166,22 +292,85 @@ def notify(
     title: str,
     lines: list[str],
     severity: Severity = Severity.FAILURE,
+    *,
+    attachments: tuple[Attachment, ...] = (),
+    trace_id: str = "",
+    signature: str = "",
+    sleep=time.sleep,
 ) -> Delivery:
     """알림을 보낸다. **예외를 올리지 않는다** — 이유는 머리말에 있다.
 
     심각도의 기본값이 실패인 이유: 지금 부르는 자리가 전부 실패를 알리고, 기본값이 그보다
     약하면 **실제 실패가 경고로 보이는** 쪽으로 조용히 기울어진다.
+
+    기다리는 함수를 인자로 받는 이유: 시험이 실제로 기다리면 그 시험이 느려지고, 느린 시험은
+    결국 지워진다.
     """
     if not target.enabled:
         return Delivery.DISABLED
-    try:
-        _post(target.url.strip(), build_payload(title, lines, severity))
-    except (urllib.error.URLError, OSError, ValueError):
-        return Delivery.FAILED
-    return Delivery.SENT
+    payload = build_payload(title, lines, severity, trace_id=trace_id, signature=signature)
+    waited = 0.0
+    for attempt in range(RETRY_LIMIT):
+        try:
+            _post(target.url.strip(), payload, attachments)
+        except urllib.error.HTTPError as error:
+            if error.code != TOO_MANY_REQUESTS or attempt == RETRY_LIMIT - 1:
+                return Delivery.FAILED
+            pause = _retry_after(error)
+            # 받는 쪽이 **남은 예산보다 긴 시간**을 말하면 포기한다. 예산만큼만 기다렸다가 다시
+            # 보내면 같은 거절을 받을 것이 뻔하고, 그 사이 회차는 알림 하나에 붙들린다 —
+            # 고치려던 문제보다 큰 문제가 된다.
+            if pause <= 0 or waited + pause > MAX_RETRY_WAIT_SECONDS:
+                return Delivery.FAILED
+            waited += pause
+            sleep(pause)
+        except (urllib.error.URLError, OSError, ValueError):
+            return Delivery.FAILED
+        else:
+            return Delivery.SENT
+    return Delivery.FAILED
 
 
-def fail_with_alert(target: WebhookTarget, title: str, reason: str, logger: Logger) -> None:
+def notify_incident(
+    target: WebhookTarget,
+    title: str,
+    report: IncidentReport,
+    severity: Severity = Severity.FAILURE,
+    *,
+    trace_id: str = "",
+    lead: list[str] | None = None,
+    sleep=time.sleep,
+) -> Delivery:
+    """사고 보고 하나를 보낸다 — 요약은 상자에, 전문은 **파일로**.
+
+    `lead`가 맨 앞에 오는 이유: 평문 한 줄(상자를 보여 주지 않는 받는 쪽이 읽는 유일한 줄)에
+    **첫 줄**이 붙는다. 사람이 적은 사유가 "종류: KeyError"보다 먼저 와야 그 한 줄이 쓸모 있다.
+
+    이 함수가 있는 이유: 요약과 전문을 가르고 첨부 이름을 붙이는 일이 부르는 자리마다 똑같이
+    반복된다. 자리마다 적으면 어느 자리에서는 전문을 빠뜨리게 되고, 그 자리의 알림만 전과
+    똑같이 쓸모없어진다 — 그 실패는 그 자리의 고장이 날 때까지 드러나지 않는다.
+    """
+    return notify(
+        target,
+        title,
+        [*(lead or []), *report.summary],
+        severity,
+        attachments=(Attachment(name=report.filename, text=report.full),),
+        trace_id=trace_id,
+        signature=report.signature,
+        sleep=sleep,
+    )
+
+
+def fail_with_alert(
+    target: WebhookTarget,
+    title: str,
+    reason: str,
+    logger: Logger,
+    *,
+    report: IncidentReport | None = None,
+    trace_id: str = "",
+) -> None:
     """사유가 있으면 **보내고 나서** 실패로 올린다. 없으면 아무것도 하지 않는다.
 
     ## 왜 이 순서가 한 곳에 있어야 하는가
@@ -195,10 +384,18 @@ def fail_with_alert(target: WebhookTarget, title: str, reason: str, logger: Logg
 
     보내기 결과를 로그에 남기는 이유: 주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가
     없다"고 읽는 일을 막아야 한다.
+
+    사고 보고를 받을 수 있게 한 이유: 사유 한 줄은 **무엇이 실패했는가**만 말한다. 왜 실패했는지
+    (그 기계에서 터진 역추적, 실행 출력)는 보고가 들고 있고, 그것이 붙지 않으면 알림을 받고도
+    기계에 접속해야 한다.
     """
     if not reason:
         return
-    logger.warning("%s 알림: %s", title, notify(target, title, [reason]).value)
+    if report is None:
+        delivery = notify(target, title, [reason], trace_id=trace_id)
+    else:
+        delivery = notify_incident(target, title, report, lead=[reason], trace_id=trace_id)
+    logger.warning("%s 알림: %s", title, delivery.value)
     raise RuntimeError(reason)
 
 
@@ -215,23 +412,64 @@ def crash_alert(target: WebhookTarget, logger: Logger):
     시간을 넘긴 경우이고, 판정 실패(수집 결과가 나빴다)보다 손을 써야 할 일이 크다. 가장 큰
     실패 부류가 알림 밖에 있었다.
 
-    오케스트레이터가 이 함수를 작업 맥락과 함께 부른다. 그 맥락에서 **작업 이름만** 꺼내 쓴다 —
-    더 꺼내면 오케스트레이터 판 올림에 따라 깨지고, 깨진 알림은 안 오는 알림과 같다.
+    오케스트레이터가 이 함수를 작업 맥락과 함께 부른다. 그 맥락에서 꺼내는 것은 **작업 이름과
+    터진 예외**뿐이다 — 더 꺼내면 오케스트레이터 판 올림에 따라 깨지고, 깨진 알림은 안 오는
+    알림과 같다.
+
+    ## 왜 예외 객체까지 꺼내는가
+
+    전에는 이름만 꺼내고 "자세한 사유는 그 작업의 로그에 있다"고 적어 보냈다. 그 글은 **알림을
+    쓸모없게 만든다**: 받는 사람이 할 수 있는 일이 "로그를 보러 가라"뿐이고, 그러면 알림이 하는
+    일은 깨우기뿐이다. 그런데 터진 예외는 맥락에 이미 들어 있다 — 역추적을 만들 재료가 그 자리에
+    있는데도 버리고 있었다.
+
+    꺼내지 못하면 **전처럼 보낸다.** 맥락의 모양이 바뀐 날 알림이 통째로 사라지는 쪽이 더 나쁘다.
     """
 
     def send(context: object) -> None:
         task_id, dag_id = _identify(context)
-        notify(
-            target,
-            f"{dag_id} 작업이 죽었다",
-            [
-                f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다.",
-                "접속 수단·인증·제한 시간을 먼저 본다. 자세한 사유는 그 작업의 로그에 있다.",
-            ],
-        )
-        logger.warning("작업 크래시 알림: %s / %s", dag_id, task_id)
+        title = f"{dag_id} 작업이 죽었다"
+        lead = f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다."
+        trace_id = _trace_of(context, dag_id)
+        error = _raised(context)
+        if error is None:
+            delivery = notify(
+                target,
+                title,
+                [lead, "맥락에서 예외를 꺼내지 못했다 — 그 작업의 로그를 본다."],
+                trace_id=trace_id,
+            )
+        else:
+            delivery = notify_incident(
+                target,
+                title,
+                exception_report(error, context=(f"작업: {dag_id}.{task_id}", f"추적: {trace_id}")),
+                lead=[lead],
+                trace_id=trace_id,
+            )
+        logger.warning("작업 크래시 알림: %s / %s / %s", dag_id, task_id, delivery.value)
 
     return send
+
+
+def _raised(context: object) -> BaseException | None:
+    """맥락에 담긴 터진 예외. 작성 도구가 실패 콜백에 넣어 준다.
+
+    글자로 들어오는 판도 있어 그 경우는 **예외가 아닌 것으로** 본다 — 글자에서 역추적을 만들 수
+    없고, 억지로 감싸면 "이 코드가 터뜨린 예외"처럼 보이는 거짓 역추적이 나간다.
+    """
+    if not isinstance(context, dict):
+        return None
+    raised = context.get("exception")
+    return raised if isinstance(raised, BaseException) else None
+
+
+def _trace_of(context: object, dag_id: str) -> str:
+    """이 회차의 추적 식별자 — 기계 안의 로그와 같은 글자여야 한다."""
+    if not isinstance(context, dict):
+        return trace.UNKNOWN
+    run = context.get("run_id") or getattr(context.get("dag_run"), "run_id", "")
+    return trace.trace_for_run(dag_id, str(run)) if run else trace.UNKNOWN
 
 
 def _identify(context: object) -> tuple[str, str]:

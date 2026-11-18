@@ -31,6 +31,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.api.errors.handlers import (
     app_error_handler,
@@ -40,6 +41,10 @@ from src.api.errors.handlers import (
 from src.api.logging_setup import configure_logging
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.routers import dashboard, workbench
+from src.api.services.request_audit import audit_requests
+from src.infra.alerting import WebhookAlerts
+from src.infra.db import get_db
+from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
 from src.shared.config.containers import CONTAINERS
 from src.shared.errors.base import AppError
@@ -68,6 +73,13 @@ async def lifespan(_app: FastAPI):
     저장소이고, 그 자리에 두어야 저장소를 쓰는 **모든 경로**(스크립트 포함)가 같은 보장을 받는다.
     """
     configure_logging(get_settings())
+    # **알림 수단과 감사 원장을 여기서도 세운다.** 전에는 세우지 않아서, 이 앱이 500을 내면
+    # 핸들러가 보낼 곳을 찾지 못해 **조용히 넘어갔다** — 운영 앱과 같은 핸들러를 쓰면서 같은
+    # 알림을 받지 못하는 상태였고, 그 사실은 아무것도 실패시키지 않는다.
+    settings = get_settings()
+    _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
+    _app.state.audit = AuditRepository(get_db())
+    _app.state.machine_role = settings.machine_role
     yield
 
 
@@ -80,6 +92,8 @@ app = FastAPI(
     openapi_url=None,
 )
 
+# 운영 앱과 같은 순서로 끼운다 — 식별자를 세우는 쪽이 먼저 돌아야 감사 기록이 그 값을 쓴다.
+app.add_middleware(BaseHTTPMiddleware, dispatch=audit_requests)
 app.add_middleware(CorrelationIdMiddleware)
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]

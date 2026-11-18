@@ -46,7 +46,7 @@ def sent(monkeypatch):
     """보낸 것을 담아 두는 가짜 전송. 실제로 나가는 요청은 없다."""
     captured: list[tuple[str, str]] = []
 
-    def fake_post(url: str, payload: dict) -> None:
+    def fake_post(url: str, payload: dict, attachments: tuple = ()) -> None:
         captured.append((url, _readable(payload)))
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", fake_post)
@@ -93,7 +93,7 @@ def test_a_send_failure_is_a_value_not_an_exception(monkeypatch, error):
     """웹훅이 죽었다고 수집 회차를 실패로 기록하면, 고칠 곳이 아닌 곳에 빨간불이 켜지고
     "수집이 실패했다"는 거짓이 이력에 남는다."""
 
-    def raising(url: str, payload: dict) -> None:
+    def raising(url: str, payload: dict, attachments: tuple = ()) -> None:
         raise error
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", raising)
@@ -188,13 +188,18 @@ def test_a_crash_alert_says_where_to_look_first():
     import scripts.orchestration.notifications as module
 
     original = module._post
-    module._post = lambda url, payload: content.append(_readable(payload))
+    module._post = lambda url, payload, attachments=(): content.append(_readable(payload))
     try:
         send({"task_instance": SimpleNamespace(task_id="t", dag_id="d")})
     finally:
         module._post = original
 
-    assert "접속" in content[0] and "로그" in content[0]
+    # 전에는 "접속 수단·인증·제한 시간을 먼저 본다"는 **안내 문구**를 보냈다. 그 글로 받는
+    # 사람이 할 수 있는 일은 로그를 보러 가는 것뿐이어서, 알림이 하는 일이 깨우기밖에 없었다.
+    # 지금은 예외가 맥락에 있으면 역추적을 싣고, 없으면 그 사실을 말한다 — 이 시험의 맥락에는
+    # 예외가 없으므로 뒤쪽이다.
+    assert "꺼내지 못했다" in content[0], "예외를 못 읽었다는 사실을 말하지 않았다"
+    assert "로그" in content[0]
 
 
 def test_a_crash_alert_still_sends_when_the_context_shape_is_unknown(sent):
@@ -210,7 +215,7 @@ def test_a_crash_alert_still_sends_when_the_context_shape_is_unknown(sent):
 def test_a_crash_alert_does_not_raise_when_sending_fails(monkeypatch):
     """콜백이 예외를 올리면 오케스트레이터가 그것을 또 다루게 되고, 원래 실패 사유가 가려진다."""
 
-    def raising(url: str, payload: dict) -> None:
+    def raising(url: str, payload: dict, attachments: tuple = ()) -> None:
         raise OSError("끊김")
 
     monkeypatch.setattr("scripts.orchestration.notifications._post", raising)
@@ -240,14 +245,19 @@ def test_the_payload_carries_both_a_plain_line_and_a_box():
 
 @pytest.mark.parametrize("severity", list(Severity))
 def test_every_severity_has_its_own_colour_and_words(severity):
-    """색만 다르고 글자가 같으면, **색을 못 보는 경우 그 구분이 사라진다.**"""
+    """색만 다르고 글자가 같으면, **색을 못 보는 경우 그 구분이 사라진다.**
+
+    앞머리를 **평문 한 줄에서** 찾는다. 전에는 평문과 상자가 같은 제목을 각각 들고 있었고,
+    받는 쪽이 둘을 위아래로 보여 주므로 화면에 같은 줄이 두 번 찍혔다 — 그 반복이 "알림이
+    똑같은 말을 두 번 한다"는 모습으로 보였다. 지금은 제목이 평문에만 있다.
+    """
     payload = build_payload("제목", ["본문"], severity)
     box = payload["embeds"][0]
 
     assert isinstance(box["color"], int)
-    # 앞머리가 평문과 상자 제목 **양쪽에** 있어야 한다 — 한쪽만 보는 받는 쪽이 있다.
-    assert payload["content"].startswith(box["title"][: len(payload["content"])][:4])
-    assert box["title"] != "제목", "심각도를 글자로도 말하지 않는다"
+    assert payload["content"].startswith("["), "심각도를 글자로도 말하지 않는다"
+    assert payload["content"] != "제목"
+    assert "제목" not in str(box.get("description", "")), "제목이 상자에도 또 적혔다"
 
 
 def test_colours_do_not_repeat_across_severities():
@@ -272,7 +282,7 @@ def test_the_default_severity_is_failure():
     import scripts.orchestration.notifications as module
 
     original = module._post
-    module._post = lambda url, payload: captured.append(payload)
+    module._post = lambda url, payload, attachments=(): captured.append(payload)
     try:
         notify(WebhookTarget(url="https://example.invalid/hook"), "제목", ["본문"])
     finally:

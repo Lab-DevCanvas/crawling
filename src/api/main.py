@@ -17,11 +17,11 @@ FastAPI 앱 엔트리포인트.
 
 import logging
 from contextlib import asynccontextmanager
-from datetime import timedelta
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
@@ -45,23 +45,16 @@ from src.api.routers import (
     raw,
     source_configs,
 )
-from src.core.services.alert_throttle import AlertThrottle
+from src.api.services.request_audit import audit_requests
 from src.infra.alerting import WebhookAlerts
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
+from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
 from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.errors.base import AppError
 
 settings = get_settings()
-
-
-#: 같은 종류의 서버 오류를 다시 알리기까지 기다리는 시간.
-#:
-#: 5분인 이유: 더 짧으면 한 번의 장애가 채널을 덮어 받는 쪽이 알림을 거절하기 시작하고, 더
-#: 길면 "고쳤는데 또 났다"를 늦게 안다. 묶인 건수는 알림 본문에 함께 적히므로, 창을 길게 잡아도
-#: 몇 번 났는지는 잃지 않는다.
-ALERT_WINDOW = timedelta(minutes=5)
 
 
 @asynccontextmanager
@@ -98,11 +91,14 @@ async def lifespan(_app: FastAPI):
     except SearchVariantSetupError as error:
         _app.state.search_variant_error = str(error)
         logger.error("검색 조합을 조립할 수 없습니다(health가 실패한다): %s", error)
-    # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 묶는 기억이
-    # 매번 비어 같은 오류가 그대로 쏟아진다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고
-    # 끄는 스위치를 따로 두지 않는다(값이 스위치다).
+    # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 가릴 값을
+    # 매번 다시 모은다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고 끄는 스위치를 따로 두지
+    # 않는다(값이 스위치다).
     _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
-    _app.state.alert_throttle = AlertThrottle(window=ALERT_WINDOW)
+    # 감사 원장. **여기서 만든다** — 모듈을 불러오는 것만으로 저장소 연결이 생기면, 저장소가
+    # 없는 환경에서 앱을 import하는 것조차 실패한다.
+    _app.state.audit = AuditRepository(get_db())
+    _app.state.machine_role = settings.machine_role
     yield
 
 
@@ -144,6 +140,10 @@ async def _refuse_cross_site_writes(request, call_next):
     return await call_next(request)
 
 
+# **상관관계 미들웨어보다 먼저 적는다.** 나중에 더한 것이 바깥에서 돌므로, 이렇게 적으면
+# 식별자를 세우는 쪽이 먼저 돌고 감사 기록이 그 값을 그대로 쓴다 — 순서가 뒤집히면 식별자가
+# 둘이 되고, 알림에 적힌 글자로 감사 기록을 찾을 수 없게 된다.
+app.add_middleware(BaseHTTPMiddleware, dispatch=audit_requests)
 app.add_middleware(CorrelationIdMiddleware)
 
 # AppError를 Exception보다 먼저 등록할 필요는 없다 — Starlette가 예외 타입의 MRO를 따라 가장

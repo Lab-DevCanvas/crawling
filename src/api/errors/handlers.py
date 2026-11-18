@@ -11,9 +11,6 @@ FastAPI 예외 핸들러 — `src/api/main.py`가 앱에 등록하는 함수들.
 """
 
 import logging
-import traceback
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.encoders import jsonable_encoder
@@ -51,45 +48,53 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
-#: 알림 본문에 넣는 스택 줄 수. 전부 넣지 않는 이유: 받는 쪽에 길이 상한이 있어 잘리고, 잘린
-#: 자리가 하필 원인일 수 있다. 맨 **아래**쪽을 쓴다 — 예외가 난 자리가 거기 있다.
-_STACK_LINES = 6
-
-
 def _alert_about(request: Request, exc: Exception, correlation_id: str) -> None:
     """서버 오류를 사람에게 알린다 — **응답을 막지 않는다.**
 
     왜 여기서 보내는가: 500은 "누가 봐야 하는 일"의 정의다. 로그에만 남기면 사람이 로그를 볼
     이유가 생길 때까지 아무도 모르고, 그 이유는 보통 사용자의 제보다.
 
-    왜 묶는가: 의존 하나가 죽으면 같은 예외가 초당 수십 번 난다. 그대로 보내면 받는 쪽이
-    거절하기 시작하고 **그때 들어온 다른 종류의 알림이 함께 버려진다.** 묶는 규칙과 묶인 건수는
-    `src/core/services/alert_throttle.py`가 갖는다.
+    ## 왜 묶지 않는가
+
+    전에는 같은 종류·같은 경로를 창으로 묶어 한 번만 보냈다. 묶으면 의존 하나가 죽어 같은 예외가
+    초당 수십 번 날 때 채널이 조용히 유지된다 — 그 대신 **창 안에서 처음 것과 다른 고장은
+    사라진다.** 이 저장소는 사건을 하나도 놓지 않는 쪽을 택했다(그 결정은 사람이 내렸다).
+
+    그 선택의 대가는 보내는 쪽이 받는다: 받는 쪽이 속도 제한으로 거절하면 기다렸다가 다시
+    보낸다(`scripts/orchestration/notifications.py`의 `RETRY_LIMIT`). 묶기는 보내는 쪽의 판단이고
+    다시 보내기는 받는 쪽의 요구라, 사건이 사라지지 않는다.
+
+    ## 왜 역추적을 여기서 자르지 않는가
+
+    전에는 역추적의 **마지막 여섯 줄**만 보냈다. 그 여섯 줄은 "어디서 터졌는가"만 말하고 **어디서
+    시작해 어떻게 거기 닿았는가**를 말하지 않는다 — 원인은 보통 경로에 있다. 지금은 예외 객체를
+    그대로 넘기고, 요약(종류·사슬·터진 자리·부른 경로)과 전문(손대지 않은 역추적)을 가르는 일은
+    보내는 쪽 한 곳이 한다.
 
     보내는 수단은 앱 상태에서 꺼낸다 — 이 계층은 그 수단이 무엇인지 모른다(`src/api/main.py`가
     조립한다). 수단이 없는 환경(시험·로컬)에서는 아무것도 하지 않는다.
     """
     alerts = getattr(request.app.state, "alerts", None)
-    throttle = getattr(request.app.state, "alert_throttle", None)
-    if alerts is None or throttle is None:
+    if alerts is None:
         return
-    kind = type(exc).__name__
-    decision = throttle.decide(f"{kind}:{request.url.path}", datetime.now(ZoneInfo("Asia/Seoul")))
-    if not decision.should_send:
-        return
-    trace = traceback.format_exc().strip().splitlines()
-    lines = [
-        f"종류: {kind}",
-        f"경로: {request.method} {request.url.path}",
-        f"요청 식별자: {correlation_id}",
-        f"이 창에서 발생: {decision.occurrences}건",
-        "",
-        *trace[-_STACK_LINES:],
-    ]
-    delivery = alerts.send("서버 오류", lines, AlertLevel.FAILURE)
+    delivery = alerts.send_exception(
+        "서버 오류",
+        exc,
+        AlertLevel.FAILURE,
+        context=(
+            f"경로: {request.method} {request.url.path}",
+            f"요청 식별자: {correlation_id}",
+        ),
+        trace_id=correlation_id,
+    )
     # 보내기 결과를 **로그에 남긴다.** 남기지 않으면 "알림이 꺼져 있었다"와 "알릴 일이
     # 없었다"를 읽는 사람이 가를 수 없다.
-    logger.info("alert delivery=%s kind=%s", delivery.value, kind)
+    logger.info(
+        "alert delivery=%s kind=%s correlationId=%s",
+        delivery.value,
+        type(exc).__name__,
+        correlation_id,
+    )
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
