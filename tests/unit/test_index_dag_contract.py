@@ -355,10 +355,22 @@ def test_the_send_result_is_logged_where_the_order_lives():
     **판정 작업이 아니라 그 순서를 모아 둔 자리를 본다.** 보내기 결과를 남기는 일도 그쪽으로
     옮겨졌기 때문이다. 전에는 판정 작업을 보면서 `or`로 파일 전체 문자열 검색을 붙여 뒀는데,
     그러면 주석이나 다른 함수에 그 글자만 있어도 통과한다 — 단언이 아무것도 보지 않았다.
+
+    전에는 `logger.warning`을 직접 부르는 것을 고정했다. 지금은 그 일이 `log_incident`로
+    옮겨졌다 — **알림으로 나간 보고를 작업 로그에도 남기는** 자리이고, 보내기 결과도 그 머리줄에
+    들어간다. 화면(오케스트레이터 UI·컨테이너 로그)은 작업 로그만 보여 주므로, 전문을 알림에만
+    실으면 화면을 보는 사람은 "종료 코드 1"까지만 읽는다 — 색인 회차가 아홉 번 실패하는 동안
+    실제로 그랬다.
+
+    부르는 **이름**을 고정하는 이유: 그 호출이 사라지면 화면이 다시 비는데, 그 사실은 아무것도
+    실패시키지 않는다. 남기는 내용 자체는 `tests/unit/test_failure_evidence.py`가 실제 로그를
+    받아 확인한다.
     """
     sender = REPO_ROOT / "scripts" / "orchestration" / "notifications.py"
 
-    assert "logger.warning" in _calls_in(sender, "fail_with_alert")
+    assert "log_incident" in _calls_in(sender, "fail_with_alert")
+    # 죽은 작업 쪽도 같은 자리를 지나야 한다 — 그쪽이 더 심한 실패다(판정까지 가지 못한다).
+    assert "log_incident" in _calls_in(sender, "send")
 
 
 def test_the_external_watchdog_uses_the_same_sender():
