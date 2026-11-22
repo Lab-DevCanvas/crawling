@@ -395,8 +395,48 @@ def fail_with_alert(
         delivery = notify(target, title, [reason], trace_id=trace_id)
     else:
         delivery = notify_incident(target, title, report, lead=[reason], trace_id=trace_id)
-    logger.warning("%s 알림: %s", title, delivery.value)
+    log_incident(logger, title, [reason], report, trace_id=trace_id, delivery=delivery)
     raise RuntimeError(reason)
+
+
+def log_incident(
+    logger: Logger,
+    title: str,
+    lines: list[str],
+    report: IncidentReport | None,
+    *,
+    trace_id: str,
+    delivery: Delivery,
+) -> None:
+    """알림으로 나간 것과 **같은 내용을 작업 로그에도** 남긴다.
+
+    ## 왜 두 곳에 같은 글을 적는가
+
+    "한 사실 한 소유자"의 예외처럼 보이지만 아니다 — 사실의 소유자는 보고(`IncidentReport`)
+    하나이고, 이것은 그 하나를 **두 경로로 내보내는** 일이다.
+
+    그 두 경로가 둘 다 필요한 이유는 보는 사람이 다르기 때문이다. 오케스트레이터 화면과 기계의
+    컨테이너 로그는 **작업 로그만** 보여 준다. 전문을 알림에만 실으면 화면을 보는 사람은 "종료
+    코드 1로 끝났다"까지만 읽고, 알림을 못 본 사람은 사유에 닿을 길이 아예 없다.
+
+    실제로 그랬다: 색인 회차가 아홉 번 실패하는 동안 화면에는 사유가 한 줄도 없었고, 진짜
+    사유(`cd: … Permission denied`)는 **디스코드 첨부에만** 있었다. 화면을 보는 운영자와 알림을
+    받는 사람이 서로 다른 것을 알고 있는 상태가 나흘 이어졌다.
+
+    ## 왜 ERROR인가, 왜 한 덩어리인가
+
+    수준을 낮추면 운영 로그 설정에서 걸러질 수 있다 — 사람이 손을 써야 하는 일이므로 그 수준이
+    맞다. 그리고 전문을 여러 줄로 나눠 적으면 로그 수집이 **한 사고를 여러 기록으로 쪼갠다**.
+    한 번의 호출로 한 덩어리를 적어 그 사고가 화면에서 한 묶음으로 보이게 한다.
+
+    추적 식별자와 지문을 머리에 적는 이유: 알림에 적힌 그 글자로 화면의 이 자리를 찾아야 한다.
+    글자가 한쪽에만 있으면 둘을 이을 수 없다.
+    """
+    head = f"[사고] {title} · 추적 {trace_id or trace.UNKNOWN} · 알림 {delivery.value}"
+    body = [head, *lines]
+    if report is not None:
+        body += [f"지문 {report.signature}", *report.summary, "--- 전문 ---", report.full]
+    logger.error(NEWLINE.join(body))
 
 
 def crash_alert(target: WebhookTarget, logger: Logger):
@@ -432,7 +472,12 @@ def crash_alert(target: WebhookTarget, logger: Logger):
         lead = f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다."
         trace_id = _trace_of(context, dag_id)
         error = _raised(context)
-        if error is None:
+        report = (
+            None
+            if error is None
+            else exception_report(error, context=(f"작업: {dag_id}.{task_id}", f"추적: {trace_id}"))
+        )
+        if report is None:
             delivery = notify(
                 target,
                 title,
@@ -440,14 +485,11 @@ def crash_alert(target: WebhookTarget, logger: Logger):
                 trace_id=trace_id,
             )
         else:
-            delivery = notify_incident(
-                target,
-                title,
-                exception_report(error, context=(f"작업: {dag_id}.{task_id}", f"추적: {trace_id}")),
-                lead=[lead],
-                trace_id=trace_id,
-            )
-        logger.warning("작업 크래시 알림: %s / %s / %s", dag_id, task_id, delivery.value)
+            delivery = notify_incident(target, title, report, lead=[lead], trace_id=trace_id)
+        # 화면이 보는 자리에도 같은 것을 남긴다 — 이유는 `log_incident`에 있다. 작성 도구가
+        # 죽은 작업의 예외를 따로 적어 주기는 하지만, **그것은 이 프로세스에서 터진 예외**이고
+        # 원격에서 터진 사유나 추적 식별자는 거기 없다.
+        log_incident(logger, title, [lead], report, trace_id=trace_id, delivery=delivery)
 
     return send
 

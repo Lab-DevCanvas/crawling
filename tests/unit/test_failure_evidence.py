@@ -283,3 +283,136 @@ def test_the_reason_and_the_report_go_together(monkeypatch):
 
     assert sent["lines"][0] == "색인 실행이 종료 코드 1로 끝났다"
     assert any("ValueError: x" in line for line in sent["lines"])
+
+
+# ---------------------------------------------------------------------------
+# 화면이 보는 자리에도 같은 것이 남는가
+#
+# 오케스트레이터 화면과 기계의 컨테이너 로그는 **작업 로그만** 보여 준다. 전문을 알림에만
+# 실으면 화면을 보는 사람은 "종료 코드 1로 끝났다"까지만 읽는다. 실제로 색인 회차가 아홉 번
+# 실패하는 동안 화면에는 사유가 한 줄도 없었고, 진짜 사유는 알림 첨부에만 있었다.
+# ---------------------------------------------------------------------------
+class _Captured(logging.Handler):
+    """남긴 글을 그대로 모으는 처리기 — 화면이 읽는 것과 같은 글이다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+def _logger_with_capture(name: str) -> tuple[logging.Logger, _Captured]:
+    made = logging.getLogger(name)
+    made.handlers.clear()
+    made.setLevel(logging.DEBUG)
+    handler = _Captured()
+    made.addHandler(handler)
+    made.propagate = False
+    return made, handler
+
+
+def test_the_whole_reason_is_written_to_the_task_log(monkeypatch):
+    """알림이 들고 가는 전문이 **작업 로그에도** 있어야 화면만 보는 사람이 사유에 닿는다."""
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify", lambda *args, **kwargs: Delivery.SENT
+    )
+    logger, captured = _logger_with_capture("t.screen")
+    report = index_failure_report(
+        {
+            "exit_code": 1,
+            "command": "sudo docker compose run --rm sync-worker python scripts/run_search_sync.py",
+            "stderr": "bash: line 1: cd: /home/other/rag-pilot: Permission denied",
+        }
+    )
+
+    with pytest.raises(RuntimeError):
+        fail_with_alert(
+            WebhookTarget(url="https://x.invalid"),
+            "색인 회차 실패",
+            "색인 실행이 종료 코드 1로 끝났다",
+            logger,
+            report=report,
+            trace_id="index_changes-abc",
+        )
+
+    written = "\n".join(record.getMessage() for record in captured.records)
+    assert "Permission denied" in written, "화면에는 진짜 사유가 없다"
+    assert "index_changes-abc" in written, "알림의 식별자로 이 자리를 찾을 수 없다"
+    assert "색인 실행이 종료 코드 1로 끝났다" in written
+    assert report is not None and report.signature in written
+    # **사람이 손을 써야 하는 일**이다. 수준을 낮추면 운영 로그 설정에서 걸러질 수 있다.
+    assert captured.records[-1].levelno >= logging.ERROR
+
+
+def test_the_reason_is_one_block_not_many_lines(monkeypatch):
+    """여러 기록으로 쪼개지면 로그 수집이 한 사고를 여러 사건으로 나눈다."""
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify", lambda *args, **kwargs: Delivery.SENT
+    )
+    logger, captured = _logger_with_capture("t.oneblock")
+
+    with pytest.raises(RuntimeError):
+        fail_with_alert(
+            WebhookTarget(url="https://x.invalid"),
+            "색인 회차 실패",
+            "사유",
+            logger,
+            report=index_failure_report({"exit_code": 1, "stderr": "첫 줄\n둘째 줄"}),
+            trace_id="t-1",
+        )
+
+    assert len(captured.records) == 1, "한 사고가 여러 기록으로 쪼개졌다"
+    assert "둘째 줄" in captured.records[0].getMessage()
+
+
+def test_a_dead_task_also_leaves_its_traceback_on_screen(monkeypatch):
+    """작성 도구가 적어 주는 것은 **이 프로세스의 예외**다 — 추적 식별자는 거기 없다."""
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify", lambda *args, **kwargs: Delivery.SENT
+    )
+    logger, captured = _logger_with_capture("t.crash")
+
+    def boom() -> None:
+        raise ConnectionError("원격 접속이 끊겼다")
+
+    try:
+        boom()
+    except ConnectionError as error:
+        crash_alert(WebhookTarget(url="https://x.invalid"), logger)(
+            {"task": "verify", "dag": "index_changes", "exception": error, "run_id": "run-1"}
+        )
+
+    written = "\n".join(record.getMessage() for record in captured.records)
+    assert "Traceback" in written, "화면에 역추적이 없다"
+    assert "원격 접속이 끊겼다" in written
+    assert trace_for_run("index_changes", "run-1") in written
+
+
+def test_without_a_report_the_screen_still_gets_the_reason(monkeypatch):
+    """보고가 없는 자리(수집 이력 기록 실패 등)에서도 화면이 비지 않아야 한다."""
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify", lambda *args, **kwargs: Delivery.SENT
+    )
+    logger, captured = _logger_with_capture("t.plain")
+
+    with pytest.raises(RuntimeError):
+        fail_with_alert(
+            WebhookTarget(url="https://x.invalid"), "수집 이력 기록 실패", "사유 한 줄", logger
+        )
+
+    assert "사유 한 줄" in captured.records[0].getMessage()
+
+
+def test_the_screen_says_whether_the_alert_went_out(monkeypatch):
+    """알림이 꺼져 있었는지 실패했는지가 화면에 남아야 한다 — 조용한 채널을 믿지 않게."""
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.notify", lambda *args, **kwargs: Delivery.DISABLED
+    )
+    logger, captured = _logger_with_capture("t.delivery")
+
+    with pytest.raises(RuntimeError):
+        fail_with_alert(WebhookTarget(url=""), "색인 회차 실패", "사유", logger)
+
+    assert "disabled" in captured.records[0].getMessage()

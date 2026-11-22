@@ -158,10 +158,20 @@ def test_the_timeout_is_bounded():
 # 작업이 **죽을** 때도 보낸다 — 가장 큰 실패 부류가 알림 밖에 있었다
 # ---------------------------------------------------------------------------
 class _Recorder:
+    """로그를 모으는 대역.
+
+    `error`까지 받는 이유: 알림으로 나간 것은 **작업 로그에도** 남는다(`log_incident`). 화면과
+    기계의 컨테이너 로그는 작업 로그만 보여 주므로, 전문을 알림에만 실으면 화면을 보는 사람은
+    "종료 코드 1"까지만 읽는다 — 실제로 색인 회차가 아홉 번 실패하는 동안 그랬다.
+    """
+
     def __init__(self) -> None:
         self.lines: list[str] = []
 
     def warning(self, *args: object) -> None:
+        self.lines.append(" ".join(str(part) for part in args))
+
+    def error(self, *args: object) -> None:
         self.lines.append(" ".join(str(part) for part in args))
 
 
