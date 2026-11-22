@@ -18,11 +18,10 @@ from scripts.orchestration.indexing import (
     ComposeTarget,
     MalformedSummary,
     RemoteHost,
+    build_index_argv,
     build_index_command,
-    build_index_shell,
-    build_reindex_shell,
-    build_remote_command,
-    build_worker_shell,
+    build_reindex_argv,
+    build_worker_argv,
     drain_index,
     index_failure_reason,
     is_drained,
@@ -32,6 +31,7 @@ from scripts.orchestration.indexing import (
     reindex_failure_reason,
     worker_failure_reason,
 )
+from scripts.orchestration.remote import build_remote_command
 from src.shared.config import CRAWLING_ROOT
 
 HOST = RemoteHost(project="proj", zone="zone-a", name="vm-1")
@@ -69,16 +69,64 @@ def test_the_entrypoint_runs_a_single_pass():
     assert BUDGET_FLAG == "--max-new-per-day"
 
 
-def test_the_shell_command_carries_everything_the_remote_machine_needs():
-    shell = build_index_shell(TARGET, max_new_per_day=7)
+def test_the_command_carries_everything_the_remote_machine_needs():
+    """경로는 **절대 경로**다. 상대 경로는 부르는 프로세스의 작업 디렉터리에서 풀리고, 그
+    자리는 `/`다 — 거기에는 환경파일도 묶음 파일도 없다."""
+    argv = build_index_argv(TARGET, max_new_per_day=7)
 
-    assert shell.startswith("cd /srv/pilot && ")
-    assert "--env-file .env.one --env-file .env.two" in shell
-    assert "-f compose.yml" in shell
-    assert "-p pilot" in shell
-    assert "--profile sync" in shell
-    assert "run --rm --no-deps worker" in shell
-    assert "python scripts/run_search_sync.py --once --max-new-per-day 7" in shell
+    assert argv[:3] == ["sudo", "docker", "compose"]
+    assert "--env-file" in argv
+    assert [argv[index + 1] for index, token in enumerate(argv) if token == "--env-file"] == [
+        "/srv/pilot/.env.one",
+        "/srv/pilot/.env.two",
+    ]
+    assert argv[argv.index("-f") + 1] == "/srv/pilot/compose.yml"
+    assert argv[argv.index("-p") + 1] == "pilot"
+    assert argv[argv.index("--profile") + 1] == "sync"
+    assert argv[argv.index("run") : argv.index("run") + 4] == ["run", "--rm", "--no-deps", "worker"]
+    assert argv[-5:] == [
+        "python",
+        "scripts/run_search_sync.py",
+        "--once",
+        "--max-new-per-day",
+        "7",
+    ]
+
+
+def test_the_command_does_not_change_the_working_directory():
+    """**`cd`가 거절된다.** 원격 접속은 부르는 쪽 신원에서 파생된 사용자로 들어가고, 배포
+    디렉터리의 부모가 그 사용자에게 닫혀 있다. 그 거절 하나가 색인 회차 아홉 번을 전부
+    실패시켰다 — 그래서 디렉터리는 특권 명령의 인자로만 등장한다.
+    """
+    for argv in (
+        build_index_argv(TARGET, max_new_per_day=1),
+        build_worker_argv(TARGET, running=True),
+        build_worker_argv(TARGET, running=False),
+        build_reindex_argv(TARGET, max_new_chunks=1, batch_limit=1),
+    ):
+        assert "cd" not in argv
+        assert "&&" not in argv
+        touching = next(index for index, token in enumerate(argv) if TARGET.directory in token)
+        assert argv.index("sudo") < touching
+        assert argv[touching].startswith("/")
+
+
+def test_a_path_that_is_already_absolute_is_not_joined_again():
+    """배선이 기계에 맞춰 절대 경로를 넘기는 날 경로가 두 번 이어 붙으면, 그 명령은 없는 파일을
+    가리키고 회차가 전부 실패한다."""
+    target = ComposeTarget(
+        directory="/srv/pilot",
+        compose_file="/etc/taco/compose.yml",
+        project_name="pilot",
+        env_files=("/etc/taco/.env",),
+        service="worker",
+        profile="sync",
+    )
+
+    argv = build_index_argv(target, max_new_per_day=1)
+
+    assert argv[argv.index("--env-file") + 1] == "/etc/taco/.env"
+    assert argv[argv.index("-f") + 1] == "/etc/taco/compose.yml"
 
 
 def test_the_container_is_removed_and_dependencies_are_not_started():
@@ -86,10 +134,10 @@ def test_the_container_is_removed_and_dependencies_are_not_started():
 
     `--no-deps`가 빠지면 이미 떠 있는 저장소와 API를 다시 만들려 한다 — 검색이 끊긴다.
     """
-    shell = build_index_shell(TARGET, max_new_per_day=1)
+    argv = build_index_argv(TARGET, max_new_per_day=1)
 
-    assert "--rm" in shell
-    assert "--no-deps" in shell
+    assert "--rm" in argv
+    assert "--no-deps" in argv
 
 
 def test_the_remote_command_names_the_machine_and_does_not_carry_a_key():
@@ -104,11 +152,23 @@ def test_the_remote_command_names_the_machine_and_does_not_carry_a_key():
     assert not any("-i" == part or part.endswith(".pem") for part in command)
 
 
-def test_the_full_command_puts_the_shell_inside_the_remote_call():
+def test_the_full_command_goes_through_the_fence():
+    """색인도 수집과 **같은 길**을 쓴다. 전에는 셸 문자열을 직접 만들어 보내 울타리를 지나지
+    않았고, 그래서 금지 글자가 섞인 명령이 거절 없이 나갔다."""
     command = build_index_command(HOST, TARGET, max_new_per_day=3)
 
-    assert command[-1].startswith("--command=cd /srv/pilot && ")
+    assert command[:3] == ["gcloud", "compute", "ssh"]
+    assert command[-1].startswith("--command=sudo docker compose ")
     assert "--max-new-per-day 3" in command[-1]
+
+
+def test_an_empty_machine_name_runs_it_right_here():
+    """기계 이름이 비면 이 기계에서 돈다 — 기계를 옮기는 결정이 설정 변경으로 끝난다."""
+    command = build_index_command(
+        RemoteHost(project="", zone="", name=""), TARGET, max_new_per_day=3
+    )
+
+    assert command[:3] == ["sudo", "docker", "compose"]
 
 
 # ---------------------------------------------------------------------------
@@ -319,17 +379,17 @@ def test_a_drained_queue_leaves_no_warning():
 # ---------------------------------------------------------------------------
 def test_stopping_and_starting_the_worker_use_different_commands():
     """같은 명령이면 멈춤과 켜기가 구별되지 않고, 복구가 아무것도 하지 않는다."""
-    stop = build_worker_shell(TARGET, running=False)
-    start = build_worker_shell(TARGET, running=True)
+    stop = build_worker_argv(TARGET, running=False)
+    start = build_worker_argv(TARGET, running=True)
 
-    assert f"stop {TARGET.service}" in stop
-    assert "up -d" in start
+    assert stop[-2:] == ["stop", TARGET.service]
+    assert "up" in start and "-d" in start
     assert stop != start
 
 
 def test_starting_the_worker_does_not_recreate_dependencies():
     """저장소와 API는 이미 떠 있다 — 함께 띄우려 하면 검색이 끊긴다."""
-    assert "--no-deps" in build_worker_shell(TARGET, running=True)
+    assert "--no-deps" in build_worker_argv(TARGET, running=True)
 
 
 def test_failing_to_restart_the_worker_says_what_it_costs():
@@ -354,12 +414,13 @@ def test_a_successful_worker_change_is_not_a_failure():
 
 def test_the_full_reindex_uses_the_same_service_with_a_different_entrypoint():
     """서비스를 따로 두면 환경파일과 메모리 상한이 두 곳에서 관리되고 한쪽만 고쳐진다."""
-    shell = build_reindex_shell(TARGET, max_new_chunks=500, batch_limit=50)
+    argv = build_reindex_argv(TARGET, max_new_chunks=500, batch_limit=50)
 
-    assert f"run --rm --no-deps {TARGET.service}" in shell
-    assert " ".join(REINDEX_ENTRYPOINT) in shell
-    assert f"{BATCH_FLAG} 50" in shell
-    assert f"{REINDEX_BUDGET_FLAG} 500" in shell
+    start = argv.index("run")
+    assert argv[start : start + 4] == ["run", "--rm", "--no-deps", TARGET.service]
+    assert argv[start + 4 : start + 4 + len(REINDEX_ENTRYPOINT)] == list(REINDEX_ENTRYPOINT)
+    assert argv[argv.index(BATCH_FLAG) + 1] == "50"
+    assert argv[argv.index(REINDEX_BUDGET_FLAG) + 1] == "500"
 
 
 def test_the_full_reindex_entrypoint_asks_for_every_document():

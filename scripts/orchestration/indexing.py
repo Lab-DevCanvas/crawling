@@ -16,6 +16,19 @@
 알 수 없다** — 컨테이너가 살아 있다는 것만 보인다. 한 회차씩 돌리면 회차마다 시작·끝·결과가
 남는다. 진입점이 이미 한 회차 모드와 요약 출력을 가지고 있어 새로 만들 것이 없다.
 
+## 왜 `cd`를 쓰지 않고 절대 경로와 `sudo`만 쓰는가
+
+원격 접속은 **부르는 쪽의 신원에서 파생된 사용자**로 들어간다. 배포 묶음이 사는 디렉터리는 그
+사용자의 것이 아니고 그 **부모 디렉터리가 그 사용자에게 닫혀 있다** — 그래서 평범한 셸로는
+`cd`가 거절된다. 배포 스크립트는 같은 자리를 root로 들어가므로 그 벽을 보지 못한다.
+
+이 사실이 색인 회차 **아홉 번을 전부 실패시켰다**(2026-11-18~11-22, 성공 0회). 사유는 매번
+`cd: ... Permission denied` 하나였고, 그 뒤 명령은 아예 돌지 않았다.
+
+그래서 디렉터리를 만지는 일은 **전부 특권 명령의 인자로** 들어간다: 작업 디렉터리를 옮기지
+않고, 환경파일과 묶음 파일을 디렉터리에 붙인 절대 경로로 주고, 맨 앞에 `sudo`를 둔다. 비특권
+셸이 하는 일은 `sudo`를 부르는 것뿐이라 닫힌 디렉터리를 들여다볼 필요가 없다.
+
 ## 재시도를 여기서 세지 않는다
 
 재시도와 포기 판단은 **작업 상태를 들고 있는 데이터베이스가 소유한다** — 실패 횟수를 세고,
@@ -34,8 +47,8 @@ from typing import Final
 
 from scripts.orchestration.containers import CommandResult, Runner, run_subprocess
 from scripts.orchestration.diagnostics import IncidentReport, command_report
-from scripts.orchestration.remote import RemoteHost, build_remote_command
-from scripts.orchestration.trace import docker_env_flag
+from scripts.orchestration.remote import RemoteHost, wherever
+from scripts.orchestration.trace import docker_env_args
 
 #: 색인 한 회차를 돌리는 진입점. `--once`가 한 회차만 돌고 요약을 출력하게 한다.
 SYNC_ENTRYPOINT: Final = ("python", "scripts/run_search_sync.py", "--once")
@@ -82,8 +95,55 @@ class ComposeTarget:
     profile: str
 
 
-def build_index_shell(target: ComposeTarget, *, max_new_per_day: int, trace_id: str = "") -> str:
-    """색인 한 회차를 띄우는 셸 명령.
+def _at(directory: str, name: str) -> str:
+    """배포 디렉터리 기준의 절대 경로.
+
+    상대 경로를 그대로 넘기면 **부르는 프로세스의 작업 디렉터리**에서 풀린다. 작업 디렉터리를
+    옮기지 않으므로(머리말) 그 자리는 `/`이고, 거기에는 환경파일도 묶음 파일도 없다 — 더
+    나쁘게는 같은 이름의 다른 파일이 있으면 그것으로 돈다.
+
+    이미 절대 경로인 값은 그대로 둔다. 배선이 기계에 맞춰 절대 경로를 넘기는 날 경로가 두 번
+    이어 붙는 것을 막는다.
+    """
+    if name.startswith("/"):
+        return name
+    return f"{directory.rstrip('/')}/{name}"
+
+
+def _compose_argv(target: ComposeTarget) -> list[str]:
+    """그 묶음을 가리키는 `docker compose` 호출의 앞부분.
+
+    **`sudo`가 맨 앞이고, 디렉터리를 만지는 토큰은 전부 그 뒤에 온다.** 비특권 셸이 닫힌
+    디렉터리를 들여다보는 순간 거절되기 때문이다(머리말 — 그 거절이 색인 회차 아홉 번을 전부
+    실패시켰다). 묶음 파일의 `env_file:` 상대 경로는 compose가 **묶음 파일의 디렉터리**를
+    기준으로 풀므로, 절대 경로로 가리키기만 하면 그쪽도 root가 읽는다.
+    """
+    argv = ["sudo", "docker", "compose"]
+    for name in target.env_files:
+        argv += ["--env-file", _at(target.directory, name)]
+    argv += [
+        "-f",
+        _at(target.directory, target.compose_file),
+        "-p",
+        target.project_name,
+        "--profile",
+        target.profile,
+    ]
+    return argv
+
+
+def build_index_argv(
+    target: ComposeTarget, *, max_new_per_day: int, trace_id: str = ""
+) -> list[str]:
+    """색인 한 회차를 띄우는 명령 — **인자 목록**으로 돌려준다.
+
+    셸 한 줄이 아니라 목록인 이유: 보낼 모양을 검사하고 인용하는 울타리가 목록을 받는다
+    (`scripts/orchestration/remote.py`). 문자열을 직접 만들어 넘기던 때에는 그 울타리를
+    지나지 않았고, 그래서 금지 글자인 `&`가 섞인 명령(`cd ... && ...`)이 그대로 나갔다.
+
+    **`cd`를 쓰지 않는다.** 원격 접속은 부르는 쪽 신원에서 파생된 사용자로 들어가고 배포
+    디렉터리의 부모가 그 사용자에게 닫혀 있어 `cd`가 거절된다 — 그 거절 하나가 색인 회차
+    아홉 번을 전부 실패시켰다(머리말). 디렉터리를 만지는 일은 `sudo` 뒤의 인자로만 들어간다.
 
     `--rm`: 회차마다 컨테이너가 남으면 기계의 디스크를 먹는다.
     `--no-deps`: 저장소와 API는 이미 떠 있다. 함께 띄우려 하면 이미 뜬 것을 다시 만든다.
@@ -92,29 +152,35 @@ def build_index_shell(target: ComposeTarget, *, max_new_per_day: int, trace_id: 
     같은 글자를 적는다. 그 글자가 없으면 알림을 보고 기계에 들어가도 **어느 줄이 이 회차의
     것인지** 가릴 수 없다 — 회차가 겹치면 시각으로 맞추는 짐작이 틀린다.
     """
-    env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
-    entrypoint = " ".join(SYNC_ENTRYPOINT)
-    marker = f"{docker_env_flag(trace_id)} " if trace_id else ""
-    return (
-        f"cd {target.directory} && "
-        f"sudo docker compose {env_flags} -f {target.compose_file} "
-        f"-p {target.project_name} --profile {target.profile} "
-        f"run --rm --no-deps {marker}{target.service} "
-        f"{entrypoint} {BUDGET_FLAG} {max_new_per_day}"
-    )
+    marker = list(docker_env_args(trace_id)) if trace_id else []
+    return [
+        *_compose_argv(target),
+        "run",
+        "--rm",
+        "--no-deps",
+        *marker,
+        target.service,
+        *SYNC_ENTRYPOINT,
+        BUDGET_FLAG,
+        str(max_new_per_day),
+    ]
 
 
 def build_index_command(
     host: RemoteHost, target: ComposeTarget, *, max_new_per_day: int, trace_id: str = ""
 ) -> list[str]:
-    """색인 한 회차의 전체 명령."""
-    return build_remote_command(
-        host, build_index_shell(target, max_new_per_day=max_new_per_day, trace_id=trace_id)
+    """색인 한 회차의 전체 명령.
+
+    수집 경로와 **같은 길**을 쓴다(`wherever()`) — 울타리를 지나고, 기계 이름이 비면 이 기계에서
+    그대로 돈다. 색인만 그 길 밖에 있었던 것이 `&&`가 섞인 명령이 나간 조건이었다.
+    """
+    return wherever(
+        host, build_index_argv(target, max_new_per_day=max_new_per_day, trace_id=trace_id)
     )
 
 
-def build_worker_shell(target: ComposeTarget, *, running: bool) -> str:
-    """상시 색인 워커를 멈추거나 켜는 셸 명령.
+def build_worker_argv(target: ComposeTarget, *, running: bool) -> list[str]:
+    """상시 색인 워커를 멈추거나 켜는 명령 — **인자 목록**으로 돌려준다.
 
     ## 왜 이것이 필요한가
 
@@ -123,27 +189,25 @@ def build_worker_shell(target: ComposeTarget, *, running: bool) -> str:
 
     켜는 쪽이 더 중요하다 — 다시 켜는 것을 잊으면 **색인이 조용히 멈춘다.** 아무것도 실패하지
     않고, 수집은 계속 돌고, 검색 결과만 점점 낡는다. 손으로 할 때 가장 잊기 쉬운 자리다.
+
+    **`cd`를 쓰지 않는다.** 이 명령도 같은 벽을 만난다 — 비특권 사용자로 들어가 배포 디렉터리로
+    들어가려 하면 거절되고, 그 거절이 색인 회차 아홉 번을 전부 실패시킨 사유였다(머리말).
+    그래서 디렉터리는 `sudo` 뒤의 절대 경로 인자로만 등장한다.
     """
-    env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
-    compose = (
-        f"cd {target.directory} && "
-        f"sudo docker compose {env_flags} -f {target.compose_file} "
-        f"-p {target.project_name} --profile {target.profile}"
-    )
     if running:
         # `--no-deps`: 저장소와 API는 이미 떠 있다. 함께 띄우려 하면 이미 뜬 것을 다시 만든다.
-        return f"{compose} up -d --no-deps {target.service}"
-    return f"{compose} stop {target.service}"
+        return [*_compose_argv(target), "up", "-d", "--no-deps", target.service]
+    return [*_compose_argv(target), "stop", target.service]
 
 
 def set_worker(
     host: RemoteHost, target: ComposeTarget, *, running: bool, runner: Runner = run_subprocess
 ) -> CommandResult:
     """상시 색인 워커를 멈추거나 켠다."""
-    return runner(build_remote_command(host, build_worker_shell(target, running=running)))
+    return runner(wherever(host, build_worker_argv(target, running=running)))
 
 
-def build_reindex_shell(
+def build_reindex_argv(
     target: ComposeTarget,
     *,
     max_new_chunks: int,
@@ -151,8 +215,8 @@ def build_reindex_shell(
     variant: str = "",
     generation: str = "",
     trace_id: str = "",
-) -> str:
-    """전수 색인을 띄우는 셸 명령.
+) -> list[str]:
+    """전수 색인을 띄우는 명령 — **인자 목록**으로 돌려준다.
 
     **전수 배치를 위해 만들어진 서비스 정의를 쓴다.** 그 정의는 메모리 상한과 원장 접속 기본값이
     그 일에 맞춰져 있다. 처음에는 증분용 정의를 빌려 썼는데("서비스를 따로 두면 두 곳에서
@@ -169,25 +233,68 @@ def build_reindex_shell(
     플래그가 아니라 환경 덮어쓰기로 넘긴다. 비워 두면 그 기계의 설정이 그대로 쓰인다 — 운영
     세대를 다시 만드는 평범한 쓰임이 그쪽이다.
 
+    **빈 값을 여기서 가릴 수 있는 것은 부르는 쪽이 실제 값을 들고 있을 때뿐이다.** 렌더링으로
+    값을 끼우는 쪽(전수 색인 DAG)은 여기에 템플릿 글자를 넘기고, 그 글자는 **늘 참**이라 이
+    판단을 통과한다. 그래서 그 경로에서 빈 값을 막는 일은 회차 쪽에 있다
+    (`round_choice_refusal`) — 거기서 막지 않으면 `-e SEARCH_INDEX_GENERATION=`이 그 기계의
+    세대 이름을 지우고, 이름 없는 세대를 만든 회차가 초록으로 끝난다.
+
     **만들기만 하고 전환하지 않는다.** 검색이 어느 세대를 보는지는 그 기계의 설정이고, 그것을
     바꾸는 일은 사람이 한다 — 시험용으로 만든 세대가 만들어지자마자 운영 검색에 서면, 비교를
     하려고 돌린 회차가 운영을 바꿔 버린다.
+
+    **`cd`를 쓰지 않는다.** 이 명령이 닿는 디렉터리도 접속 신원에 닫혀 있어 `cd`가 거절된다 —
+    증분 색인이 그 사유로 아홉 회차를 전부 실패시켰다(머리말). 디렉터리는 `sudo` 뒤의 절대
+    경로 인자로만 등장한다.
     """
-    env_flags = " ".join(f"--env-file {name}" for name in target.env_files)
-    entrypoint = " ".join(REINDEX_ENTRYPOINT)
-    overrides = ""
+    overrides: list[str] = []
     if trace_id:
-        overrides += f"{docker_env_flag(trace_id)} "
+        overrides += list(docker_env_args(trace_id))
     if variant:
-        overrides += f"-e SEARCH_VARIANT={variant} "
+        overrides += ["-e", f"SEARCH_VARIANT={variant}"]
     if generation:
-        overrides += f"-e SEARCH_INDEX_GENERATION={generation} "
+        overrides += ["-e", f"SEARCH_INDEX_GENERATION={generation}"]
+    return [
+        *_compose_argv(target),
+        "run",
+        "--rm",
+        "--no-deps",
+        *overrides,
+        target.service,
+        *REINDEX_ENTRYPOINT,
+        BATCH_FLAG,
+        str(batch_limit),
+        REINDEX_BUDGET_FLAG,
+        str(max_new_chunks),
+    ]
+
+
+def round_choice_refusal(variant: str, generation: str) -> str:
+    """전수 색인 회차가 고른 조합·세대를 받아들일 수 없는 이유. 없으면 빈 문자열.
+
+    ## 왜 회차가 값을 반드시 받아야 하는가
+
+    이 명령은 조합·세대를 **환경 덮어쓰기**로 넘기고, 회차마다 바뀌는 값은 렌더링으로 끼운다.
+    렌더링 전에는 그 자리에 템플릿 글자가 있어 **비었는지 알 수 없고**, 그래서 명령을 만드는
+    쪽은 덮어쓰기를 늘 붙인다. 회차가 그 값을 비워 두면 렌더링 결과가
+    `-e SEARCH_INDEX_GENERATION=`이 되어 **그 기계의 세대 이름을 빈 값으로 덮는다.**
+
+    그 상태는 조용하다: 설정의 기본 세대 이름이 대신 쓰이므로 회차는 성공으로 끝나고, 운영
+    세대는 다시 만들어지지 않은 채 **엉뚱한 이름의 세대**가 하나 생긴다.
+
+    빈 값을 배치 쪽에서 무시하게 하는 길은 이 문제를 풀지 못한다 — 덮어쓰기가 이미 그 기계의
+    값을 가렸으므로, 무시한 뒤 남는 것은 그 기계의 설정이 아니라 **코드의 기본값**이다.
+    그래서 "안 넘기면 알아서 기본값을 쓰는" 편의를 두지 않고 그 자리에서 거절한다.
+    """
+    missing = [
+        name for name, value in (("조합", variant), ("세대", generation)) if not value.strip()
+    ]
+    if not missing:
+        return ""
     return (
-        f"cd {target.directory} && "
-        f"sudo docker compose {env_flags} -f {target.compose_file} "
-        f"-p {target.project_name} --profile {target.profile} "
-        f"run --rm --no-deps {overrides}{target.service} "
-        f"{entrypoint} {BATCH_FLAG} {batch_limit} {REINDEX_BUDGET_FLAG} {max_new_chunks}"
+        f"회차가 {'과 '.join(missing)}를 받지 않았다 — 빈 값으로 넘기면 그 기계의 설정을 "
+        f"빈 값으로 덮고, 운영 세대가 아닌 이름 없는 세대를 만든 회차가 초록으로 끝난다. "
+        f"지금 그 기계가 쓰는 조합·세대 이름을 회차 설정에 적어 다시 돌릴 것"
     )
 
 
@@ -231,14 +338,17 @@ def reindex_all(
     runner: Runner = run_subprocess,
 ) -> ReindexOutcome:
     """세대 하나를 처음부터 다시 색인한다."""
-    shell = build_reindex_shell(
-        target, max_new_chunks=max_new_chunks, batch_limit=batch_limit, trace_id=trace_id
+    command = wherever(
+        host,
+        build_reindex_argv(
+            target, max_new_chunks=max_new_chunks, batch_limit=batch_limit, trace_id=trace_id
+        ),
     )
-    result = runner(build_remote_command(host, shell))
+    result = runner(command)
     return ReindexOutcome(
         exit_code=result.exit_code,
         output=result.stdout + result.stderr,
-        command=shell,
+        command=" ".join(command),
         stderr=result.stderr,
     )
 

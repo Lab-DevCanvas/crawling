@@ -221,23 +221,9 @@ def test_the_asset_hangs_on_the_recording_task_not_the_verdict():
 # ---------------------------------------------------------------------------
 # 기본값이 실제 배포 산출물과 어긋나지 않는다
 # ---------------------------------------------------------------------------
-def test_the_default_service_and_profile_exist_in_the_compose_file(config):
-    """없는 서비스 이름을 기본값으로 두면 색인이 **배포한 뒤에야** 실패한다."""
-    compose = COMPOSE_FILE.read_text(encoding="utf-8")
-
-    assert f"  {config.service}:" in compose
-    assert f"profiles: [{config.profile}]" in compose
-
-
-def test_the_default_compose_project_and_files_match_the_deploy_script(config):
-    """배포가 쓰는 묶음과 다른 이름을 쓰면, 색인이 **떠 있는 저장소를 보지 못한다.**"""
-    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
-
-    assert f"-p {config.compose_project}" in deploy
-    for name in config.env_files:
-        assert f"--env-file {name}" in deploy
-
-
+# 묶음 값(디렉터리·묶음 이름·환경파일 목록·서비스 이름)의 대조는 여기 없다 —
+# `scripts/check_index_parity.py`가 집합 같음으로 본다. 한 방향 포함만 보던 때 비밀값 환경파일
+# 하나가 배선에서 빠진 채 통과했고, 같은 사실을 두 곳에서 들면 한쪽만 고쳐진다.
 def test_the_default_machine_is_the_one_the_deploy_script_targets(config):
     deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
 
@@ -418,29 +404,14 @@ def test_the_refinement_feature_name_exists_in_the_readiness_report():
 # ---------------------------------------------------------------------------
 # 배포 산출물과 어긋나지 않는가 — 어긋나면 **배포 뒤에야** 드러난다
 # ---------------------------------------------------------------------------
-def test_the_remote_directory_is_the_one_the_deploy_script_uses(config):
-    """**절대 경로여야 한다.**
-
-    처음에는 `~`로 적었다. 원격 접속은 부르는 쪽의 신원에서 파생된 사용자로 들어가므로 `~`가
-    배포 스크립트가 쓰는 집 디렉터리와 다를 수 있고, 다르면 `cd`가 실패해 그 뒤 명령이 아예
-    돌지 않는다 — 그 실패는 원격에서 돌려 보기 전까지 드러나지 않는다.
-    """
-    deploy = DEPLOY_SCRIPT.read_text(encoding="utf-8")
-
-    assert not config.directory.startswith("~"), "집 디렉터리 표기는 접속 신원에 따라 달라진다"
-    assert config.directory in deploy, f"배포 스크립트가 쓰는 디렉터리와 다르다: {config.directory}"
-
-
 def test_the_full_reindex_uses_the_service_built_for_it(config):
     """증분용 정의를 빌려 쓰면 전수 배치에 맞춰진 상한·기본값이 사라진다.
 
     전수 배치를 위해 만들어진 정의가 이미 있는데 처음에는 그것을 못 보고 증분용을 돌려 썼다.
+    그 정의가 묶음 파일에 실재하는지는 색인 경로 동일성 검사가 본다 — 여기서는 **둘이 다른
+    서비스**라는 것만 본다.
     """
-    compose = COMPOSE_FILE.read_text(encoding="utf-8")
-
     assert config.reindex_service != config.service
-    assert f"  {config.reindex_service}:" in compose
-    assert f"profiles: [{config.reindex_profile}]" in compose
 
 
 def test_the_reindex_service_can_reach_the_source_ledger(config):

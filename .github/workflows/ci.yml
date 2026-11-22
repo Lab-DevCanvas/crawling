@@ -94,6 +94,11 @@ jobs:
       - name: 수집 경로 동일성 검사
         run: python scripts/check_collection_parity.py
 
+      # 색인 쪽의 같은 부류. 경로는 이미 맞았는데 **그 경로에 닿는 신원**이 검사 밖에 있어
+      # 색인 회차 아홉 번이 전부 거절로 끝났다 — 축이 셋이다(값·신원·울타리).
+      - name: 색인 경로 동일성 검사
+        run: python scripts/check_index_parity.py
+
       # 새 구조물이 등록되어야 하는 자리에 등록됐는지 — 반복된 결함의 **공통 원인 하나**를
       # 막는다(판정 기준은 scripts/checks/registration.py가 소유한다).
       - name: 등록 누락 검사

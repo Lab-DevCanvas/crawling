@@ -77,10 +77,12 @@ def trace_for_run(dag_id: str, run_id: str) -> str:
     return sanitize(f"{dag_id}-{digest}")
 
 
-def docker_env_flag(trace_id: str) -> str:
-    """`docker run`/`compose run`에 끼울 환경 덮어쓰기 조각.
+def docker_env_args(trace_id: str) -> tuple[str, str]:
+    """`docker run`/`compose run`에 끼울 환경 덮어쓰기 **인자 두 개**.
 
-    끝에 공백을 붙이지 않는다 — 조각을 잇는 쪽이 띄우기를 정한다. 여기서 붙이면 띄우기가 두
-    곳에서 결정되고, 한쪽이 바뀌면 `-e A=B-e C=D`처럼 붙은 명령이 나간다.
+    한 문자열이 아니라 두 인자로 돌려주는 이유: 받는 쪽이 인자 목록을 만들고, 그 목록이
+    울타리를 지나 인용된다(`scripts/orchestration/remote.py`). 문자열로 돌려주면 받는 쪽이
+    공백으로 잇거나 쪼개야 하고, 그 띄우기가 두 곳에서 결정되는 순간 `-e A=B-e C=D`처럼 붙은
+    명령이 나간다.
     """
-    return f"-e {TRACE_ENV}={sanitize(trace_id)}"
+    return ("-e", f"{TRACE_ENV}={sanitize(trace_id)}")

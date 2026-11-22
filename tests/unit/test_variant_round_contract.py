@@ -8,12 +8,19 @@
 from __future__ import annotations
 
 import ast
+import shlex
 from pathlib import Path
 
 import pytest
 
 from dags._config import EvaluationConfig
 from scripts.orchestration.evaluation import build_variant_command
+from scripts.orchestration.indexing import (
+    ComposeTarget,
+    build_reindex_argv,
+    round_choice_refusal,
+)
+from scripts.orchestration.remote import as_remote_shell
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 DAG = CRAWLING_ROOT / "dags" / "evaluate_variants.py"
@@ -130,42 +137,79 @@ def test_the_reindex_round_no_longer_revives_the_standing_worker():
     assert "start_worker" not in source
 
 
-def test_the_reindex_shell_passes_the_choice_as_environment():
+BATCH = ComposeTarget(
+    directory="/d",
+    compose_file="c.yml",
+    project_name="p",
+    profile="batch",
+    service="indexer",
+    env_files=(".env",),
+)
+
+
+def test_the_reindex_command_passes_the_choice_as_environment():
     """배치는 조합·세대를 **설정에서** 읽는다 — 명령줄 플래그가 아니다."""
-    from scripts.orchestration.indexing import ComposeTarget, build_reindex_shell
-
-    target = ComposeTarget(
-        directory="/d",
-        compose_file="c.yml",
-        project_name="p",
-        profile="batch",
-        service="indexer",
-        env_files=(".env",),
+    argv = build_reindex_argv(
+        BATCH, max_new_chunks=10, batch_limit=5, variant="context-chunking", generation="ctx-v1"
     )
 
-    command = build_reindex_shell(
-        target, max_new_chunks=10, batch_limit=5, variant="context-chunking", generation="ctx-v1"
-    )
-
-    assert "-e SEARCH_VARIANT=context-chunking" in command
-    assert "-e SEARCH_INDEX_GENERATION=ctx-v1" in command
+    assert "SEARCH_VARIANT=context-chunking" in argv
+    assert "SEARCH_INDEX_GENERATION=ctx-v1" in argv
     # 덮어쓰기는 서비스 이름 **앞**에 와야 한다 — 뒤에 두면 컨테이너의 명령으로 넘어간다.
-    assert command.index("-e SEARCH_VARIANT") < command.index("indexer")
+    assert argv.index("SEARCH_VARIANT=context-chunking") < argv.index("indexer")
 
 
-def test_an_empty_choice_leaves_the_machine_as_it_is():
-    """평범한 쓰임(운영 세대를 다시 만드는 것)에서 환경을 건드리지 않는다."""
-    from scripts.orchestration.indexing import ComposeTarget, build_reindex_shell
+def test_an_empty_choice_adds_no_override():
+    """값을 들고 있는 쪽이 비워 넘기면 환경을 건드리지 않는다 — 빈 덮어쓰기는 그 기계의 값을
+    지우는 일이고, 지운 자리에 남는 것은 그 기계의 설정이 아니라 코드의 기본값이다."""
+    argv = build_reindex_argv(BATCH, max_new_chunks=10, batch_limit=5)
 
-    target = ComposeTarget(
-        directory="/d",
-        compose_file="c.yml",
-        project_name="p",
-        profile="batch",
-        service="indexer",
-        env_files=(".env",),
+    assert "-e" not in argv
+
+
+# ---------------------------------------------------------------------------
+# 렌더링으로 끼우는 값 — **빈 값이 그 기계의 설정을 덮지 않는다**
+# ---------------------------------------------------------------------------
+def test_a_template_fragment_passes_the_fence_and_stays_one_argument():
+    """회차마다 바뀌는 값은 렌더링으로 끼운다. 그 조각은 울타리의 금지 글자를 갖지 않아
+    통과해야 하고, 인용 덕에 **렌더링 뒤에도 한 인자로** 남아야 한다 — 쪼개지면 배치가 조합
+    이름이 아닌 것을 조합 이름으로 받는다."""
+    line = as_remote_shell(
+        build_reindex_argv(
+            BATCH,
+            max_new_chunks=10,
+            batch_limit=5,
+            variant="{{ params.variant }}",
+            generation="{{ params.generation }}",
+        )
     )
 
-    command = build_reindex_shell(target, max_new_chunks=10, batch_limit=5)
+    rendered = line.replace("{{ params.variant }}", "context chunking").replace(
+        "{{ params.generation }}", "ctx-v1"
+    )
 
-    assert "-e " not in command
+    assert "SEARCH_VARIANT=context chunking" in shlex.split(rendered)
+    assert "SEARCH_INDEX_GENERATION=ctx-v1" in shlex.split(rendered)
+
+
+def test_an_empty_round_choice_is_refused_before_anything_runs():
+    """렌더링 전에는 그 자리에 템플릿 글자가 있어 **늘 참**이다. 그래서 빈 값을 거절하는 일은
+    회차 쪽에 있고, 거절하지 않으면 `-e SEARCH_INDEX_GENERATION=`이 그 기계의 세대 이름을
+    지운 채 회차가 초록으로 끝난다."""
+    assert round_choice_refusal("baseline", "rag-v1") == ""
+    assert "세대" in round_choice_refusal("baseline", "")
+    assert "조합" in round_choice_refusal("  ", "rag-v1")
+
+
+def test_the_round_refuses_the_empty_choice_in_its_first_task():
+    """판정이 있어도 회차가 그것을 부르지 않으면 아무것도 막지 않는다."""
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    called = {
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+
+    assert "round_choice_refusal" in called
+    assert "choices() >> reindex" in source, "거절이 전수 색인 **앞**에 오지 않는다"

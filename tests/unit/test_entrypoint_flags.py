@@ -21,14 +21,15 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from scripts.orchestration.indexing import (
     ComposeTarget,
-    build_index_shell,
-    build_reindex_shell,
+    build_index_argv,
+    build_reindex_argv,
 )
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
@@ -64,9 +65,13 @@ def accepted_flags(relative: str) -> set[str]:
     return flags
 
 
-def passed_flags(shell: str) -> set[str]:
-    """그 명령이 넘기는 인자 이름."""
-    return {token for token in shell.split() if token.startswith("--")}
+def passed_flags(command: Sequence[str]) -> set[str]:
+    """그 명령이 넘기는 인자 이름.
+
+    인자 **목록**을 받는다. 셸 한 줄을 공백으로 쪼개 보던 때에는 값에 공백이 섞이면 그 조각이
+    인자로 보였다 — 목록은 쪼갤 필요가 없다.
+    """
+    return {token for token in command if token.startswith("--")}
 
 
 #: 컨테이너를 띄우는 쪽의 인자 — 진입점이 아니라 컨테이너 런타임이 받는다.
@@ -74,20 +79,20 @@ RUNTIME_FLAGS = frozenset({"--rm", "--no-deps", "--env-file", "-f", "-p", "--pro
 
 
 @pytest.mark.parametrize(
-    ("shell", "entrypoint"),
+    ("command", "entrypoint"),
     [
         (
-            build_index_shell(TARGET, max_new_per_day=500),
+            build_index_argv(TARGET, max_new_per_day=500),
             "scripts/run_search_sync.py",
         ),
         (
-            build_reindex_shell(TARGET, max_new_chunks=10000, batch_limit=100),
+            build_reindex_argv(TARGET, max_new_chunks=10000, batch_limit=100),
             "scripts/index_ai_search.py",
         ),
     ],
     ids=["증분", "전수"],
 )
-def test_every_flag_the_wiring_passes_is_accepted_by_its_entrypoint(shell, entrypoint):
+def test_every_flag_the_wiring_passes_is_accepted_by_its_entrypoint(command, entrypoint):
     """받지 않는 인자를 넘기면 **그 DAG의 모든 회차가 인자 오류로 끝난다.**
 
     실제로 그 상태였다. 전수 색인에 증분의 예산 인자를 넘겼고, 명령 문자열만 고정한 테스트는
@@ -96,7 +101,7 @@ def test_every_flag_the_wiring_passes_is_accepted_by_its_entrypoint(shell, entry
     accepted = accepted_flags(entrypoint)
     assert accepted, f"{entrypoint}에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
 
-    unknown = passed_flags(shell) - accepted - RUNTIME_FLAGS
+    unknown = passed_flags(command) - accepted - RUNTIME_FLAGS
 
     assert not unknown, (
         f"{entrypoint}가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
@@ -141,11 +146,11 @@ def test_the_evaluation_wiring_passes_only_flags_its_entrypoint_accepts():
     """
     from scripts.orchestration.evaluation import pipeline_command
 
-    shell = " ".join(pipeline_command("collection", "evaluation/observations", budget=True))
+    command = pipeline_command("collection", "evaluation/observations", budget=True)
     accepted = accepted_flags("scripts/evaluate_pipelines.py")
     assert accepted, "진입점에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
 
-    unknown = passed_flags(shell) - accepted
+    unknown = passed_flags(command) - accepted
     assert not unknown, (
         f"evaluate_pipelines.py가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
         f"받는 것: {', '.join(sorted(accepted))}"

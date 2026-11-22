@@ -27,8 +27,8 @@ from scripts.orchestration.containers import (
 from scripts.orchestration.indexing import (
     ComposeTarget,
     RemoteHost,
-    build_index_shell,
-    build_reindex_shell,
+    build_index_argv,
+    build_reindex_argv,
     drain_index,
     index_failure_report,
 )
@@ -187,25 +187,25 @@ def test_the_handle_cannot_carry_shell_meaning(hostile):
 
 
 def test_the_handle_reaches_the_container(capsys):
-    shell = build_index_shell(TARGET, max_new_per_day=10, trace_id="index_changes-abc")
+    argv = build_index_argv(TARGET, max_new_per_day=10, trace_id="index_changes-abc")
 
-    assert f"-e {TRACE_ENV}=index_changes-abc" in shell
+    assert f"{TRACE_ENV}=index_changes-abc" in argv
     # 서비스 이름 **앞**에 와야 한다 — 뒤에 두면 compose가 그것을 컨테이너 안 명령으로 읽는다.
-    assert shell.index(TRACE_ENV) < shell.index(TARGET.service)
+    assert argv.index(f"{TRACE_ENV}=index_changes-abc") < argv.index(TARGET.service)
 
 
 def test_the_handle_reaches_the_full_reindex_too():
-    shell = build_reindex_shell(
+    argv = build_reindex_argv(
         TARGET, max_new_chunks=1, batch_limit=1, variant="baseline", trace_id="reindex-abc"
     )
 
-    assert f"-e {TRACE_ENV}=reindex-abc" in shell
-    assert shell.index(TRACE_ENV) < shell.index(TARGET.service)
+    assert f"{TRACE_ENV}=reindex-abc" in argv
+    assert argv.index(f"{TRACE_ENV}=reindex-abc") < argv.index(TARGET.service)
 
 
 def test_without_a_handle_nothing_extra_is_added():
     """식별자가 없을 때 빈 덮어쓰기를 넣으면 **명령이 깨진다.**"""
-    assert TRACE_ENV not in build_index_shell(TARGET, max_new_per_day=10)
+    assert not any(TRACE_ENV in token for token in build_index_argv(TARGET, max_new_per_day=10))
 
 
 # ---------------------------------------------------------------------------

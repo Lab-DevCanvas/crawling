@@ -262,9 +262,14 @@ class IndexConfig:
     #: 그 기계에서 컨테이너 묶음이 사는 디렉터리.
     #:
     #: **절대 경로다.** 처음에는 `~`로 적었는데, 원격 접속은 부르는 쪽의 신원에서 파생된
-    #: 사용자로 들어가므로 `~`가 배포 스크립트가 쓰는 집 디렉터리와 **다를 수 있다.** 다르면
-    #: `cd`가 실패하고 그 뒤 명령이 아예 돌지 않는다. 배포 스크립트와 같은 값인지는 테스트가
-    #: 대조한다.
+    #: 사용자로 들어가므로 `~`가 배포 스크립트가 쓰는 집 디렉터리와 **다를 수 있다.**
+    #:
+    #: 그 글만으로는 부족했다 — 이 디렉터리는 **다른 사용자의 집 아래**에 있고 그 부모가
+    #: 접속 신원에게 닫혀 있다. 그래서 절대 경로를 적어도 비특권 셸은 그 자리에 들어갈 수
+    #: 없고, 실제로 색인 회차 아홉 번이 전부 `cd: Permission denied` 하나로 끝났다. 지금은
+    #: 작업 디렉터리를 옮기지 않고 이 값을 **특권 명령의 인자**로만 쓴다
+    #: (`scripts/orchestration/indexing.py` 머리말). 그 성질이 지켜지는지는
+    #: `scripts/check_index_parity.py`가 신원 축에서 본다.
     directory: str
     compose_file: str
     compose_project: str
@@ -318,7 +323,15 @@ class IndexConfig:
 
     @classmethod
     def from_environment(cls) -> IndexConfig:
-        env_files = _env("INDEX_ENV_FILES", ".env.rag-gcp,.env.rag-source-runtime")
+        # 배포가 넘기는 세 파일을 그대로 적는다. 비밀값 파일(`.env.rag-infisical`)이 빠져
+        # 있었는데, 증분 색인에는 무해했다 — 그 서비스는 묶음 파일의 `env_file:`로 세 파일을
+        # 스스로 읽는다. 그러나 **전수 재색인이 쓰는 서비스는 `environment:`에 접속 문자열을
+        # 두고 있고 그쪽이 `env_file:`을 덮는다.** 그래서 한 파일이 빠지면 전수 재색인이
+        # 배포와 **다른 자격증명·질의 옵션**으로 조용히 돈다. 세 자리가 같은지는
+        # `scripts/check_index_parity.py`가 집합으로 대조한다.
+        env_files = _env(
+            "INDEX_ENV_FILES", ".env.rag-gcp,.env.rag-source-runtime,.env.rag-infisical"
+        )
         return cls(
             project=_env("INDEX_GCP_PROJECT", "taco-infocrawling"),
             zone=_env("INDEX_GCP_ZONE", "us-central1-a"),

@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.5 · 최종 갱신: 2026-11-18
+> 버전: 3.6 · 최종 갱신: 2026-11-22
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -74,6 +74,7 @@ python scripts/check_token_transport.py                      # 토큰 추출 단
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
+python scripts/check_index_parity.py                         # 색인 경로 동일성(값·신원·울타리)
 python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
 python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
@@ -152,6 +153,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 한국어를 출력하는 진입점은 `force_utf8_output()`을 부른다 — 부르지 않으면 윈도우 콘솔에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다 | `check_console_encoding.py` | [ci-cd](docs/ci-cd.md) |
 | 같은 일을 깨우는 자리가 **둘 다 켜져 있지 않다** — 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다 | `check_duplicate_schedule.py` | [airflow-operations](docs/airflow-operations.md) "전환" |
 | 지금 쓰는 셸 수집 경로와 DAG 배선이 **같은 명령을 띄운다**(모양·값 두 축) — 전환 뒤 "결과가 전과 같다"를 말할 근거다 | `check_collection_parity.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 9.2 |
+| 배포가 세운 묶음과 색인 배선이 **같은 묶음에 같은 신원으로** 닿는다(값·신원·울타리 세 축) — 경로만 맞고 신원이 틀려 색인 회차가 전부 거절된 일이 있다 | `check_index_parity.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 9.2 |
 | `dags/`와 그것이 불러오는 `scripts/orchestration/`은 **저장소 코드(`src/`)와 저장 기술을 불러오지 않는다** — 오케스트레이터 환경에는 그 의존성이 없어 DAG가 뜨지 않는다 | `tests/unit/test_dag_thinness.py` | [airflow-orchestration-plan](docs/airflow-orchestration-plan.md) 7절 |
 | **새로 더한 구조물은 등록되어야 하는 자리에 전부 등록한다** — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로에, 새 검사기(관문)는 CI·pre-commit·이 문서에 — 보고만 하는 스크립트는 `GATE_EXEMPT`에 사유와 함께, 새 DAG는 파싱 확인에. 빠뜨려도 **아무것도 실패하지 않으므로** 기계가 본다 | `check_registration.py`(부류와 예외 사유의 단일 출처는 `scripts/checks/registration.py`) | 아래 "구조물을 더할 때" |
 | `Settings` 필드와 `.env.example` 키는 1:1로 대응한다 | `tests/unit/test_env_example_alignment.py` | [secrets-and-config](docs/secrets-and-config.md) |

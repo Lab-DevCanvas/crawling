@@ -175,14 +175,18 @@ def test_the_reindex_dag_has_no_schedule(dagbag):
     assert dagbag.dags["reindex_all"].schedule is None
 
 
-def test_the_full_reindex_is_the_only_task(dagbag):
-    """**작업이 하나다.** 전에는 워커를 멈추고 다시 켜는 작업이 앞뒤에 있었는데, 색인을 깨우는
-    자리가 수집 회차 DAG로 옮겨져 그 워커가 더 이상 없다. 그대로 뒀다면 이 회차가 끝날 때마다
-    워커를 되살려 다음 배포가 되돌리는 상태를 만들었다.
+def test_the_round_refuses_an_empty_choice_before_it_reindexes(dagbag):
+    """작업은 둘이다 — **거절한 뒤** 색인한다.
+
+    상시 워커를 멈추고 켜던 작업은 없다(색인을 깨우는 자리가 수집 회차 DAG로 옮겨져 그 워커가
+    더 이상 없다). 대신 조합·세대를 받지 않은 회차를 거절하는 작업이 앞에 있다 — 그 값은
+    렌더링으로 끼워지므로 명령을 만드는 시점에는 비었는지 알 수 없고, 비운 채로 보내면 그 기계의
+    세대 이름을 **빈 값으로 덮는다.** 뒤에 두면 이미 돌기 시작한 전수 색인을 되돌릴 수 없다.
     """
     dag = dagbag.dags["reindex_all"]
 
-    assert set(dag.task_ids) == {"reindex"}
+    assert set(dag.task_ids) == {"choices", "reindex"}
+    assert dag.get_task("reindex").upstream_task_ids == {"choices"}
 
 
 def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
@@ -196,7 +200,6 @@ def test_the_full_reindex_does_not_hold_a_worker_slot(dagbag):
     task = dagbag.dags["reindex_all"].get_task("reindex")
 
     assert type(task).__name__ == "SSHRemoteJobOperator"
-    assert task.upstream_task_ids == set()
     assert task.downstream_task_ids == set()
 
 
@@ -302,3 +305,6 @@ def test_the_reindex_command_is_a_template(dagbag):
 
     assert "command" in task.template_fields
     assert "{{ params.variant }}" in task.command
+    # 울타리가 조각을 인용하므로 **렌더링 뒤에도 한 인자**로 남는다 — 쪼개지면 배치가 조합
+    # 이름이 아닌 것을 조합 이름으로 받는다.
+    assert "'SEARCH_VARIANT={{ params.variant }}'" in task.command

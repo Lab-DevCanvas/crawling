@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import dag
+from airflow.sdk import dag, get_current_context, task
 
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -55,12 +55,14 @@ from dags._config import ROUND_MARGIN, IndexConfig, NotificationConfig  # noqa: 
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
-    build_reindex_shell,
+    build_reindex_argv,
+    round_choice_refusal,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
     crash_alert,
 )
+from scripts.orchestration.remote import as_remote_shell  # noqa: E402
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
@@ -102,11 +104,30 @@ BATCH = ComposeTarget(
     #
     # 만들기만 한다. 검색이 어느 세대를 보는지 바꾸는 일은 **사람이** 한다 — 시험용 세대가
     # 만들어지자마자 운영 검색에 서면, 비교하려고 돌린 회차가 운영을 바꿔 버린다.
+    #
+    # 기본값이 비어 있는 것은 "그 기계의 설정을 쓴다"는 뜻이 **아니다.** 값은 렌더링으로
+    # 끼우므로 명령을 만드는 시점에는 비었는지 알 수 없고, 비운 채로 돌리면 그 기계의 세대
+    # 이름을 빈 값으로 덮는다 — 그래서 아래 첫 작업이 빈 값을 거절한다.
     params={"variant": "", "generation": ""},
     tags=["indexing"],
 )
 def reindex_all_dag() -> None:
     """전수 색인 한 회차 — 세대 하나를 처음부터 만든다."""
+
+    @task(task_id="choices", retries=0)
+    def choices() -> None:
+        """회차가 고른 조합·세대가 비어 있지 않은지 본다 — **돌리기 전에** 거절한다.
+
+        왜 명령을 만드는 쪽이 아니라 여기서 보는가: 그 값은 렌더링으로 끼워지므로 명령을 만드는
+        시점에는 템플릿 글자가 들어 있어 늘 "채워진" 모양이다. 비었는지 아는 자리는 회차가
+        시작된 뒤뿐이고, 판정 자체는 `scripts/orchestration/indexing.py`가 소유한다.
+        """
+        params = get_current_context()["params"]
+        refusal = round_choice_refusal(
+            str(params.get("variant", "")), str(params.get("generation", ""))
+        )
+        if refusal:
+            raise ValueError(refusal)
 
     # 전수 색인은 **연산자가 돌린다.**
     #
@@ -116,21 +137,25 @@ def reindex_all_dag() -> None:
     #     전에는 그 작업이 아무도 보지 않는 채로 계속 돌았다.
     #   - 실패를 결과로 감싸지 않고 **그 자리에서 빨간불**이 된다. 그래서 따로 판정하는 작업이
     #     필요 없다.
-    #
-    # 이름에 묶지 않는 이유: 작업이 하나라 이을 곳이 없고, 묶어 두면 "쓰지 않는 이름"이 된다.
-    SSHRemoteJobOperator(
+    reindex = SSHRemoteJobOperator(
         task_id="reindex",
         ssh_conn_id=CONFIG.ssh_conn_id,
         # 회차가 고른 조합·세대를 **렌더링으로** 끼운다. 이 연산자는 `command`를 템플릿으로
         # 읽으므로(`tests/dags/test_dag_parsing.py`가 그 사실을 고정한다) 회차마다 값이 바뀐다.
         # 템플릿이 아니라면 그 글자가 그대로 셸에 가고, 배치가 모르는 조합 이름을 **거절한다** —
         # 조용히 엉뚱한 세대를 만드는 것보다 그쪽이 낫다.
-        command=build_reindex_shell(
-            BATCH,
-            max_new_chunks=CONFIG.reindex_max_new_chunks,
-            batch_limit=CONFIG.reindex_batch_limit,
-            variant="{{ params.variant }}",
-            generation="{{ params.generation }}",
+        # 이 연산자는 한 줄짜리 명령을 받으므로 인자 목록을 **울타리를 지나** 한 줄로 바꾼다
+        # (`as_remote_shell`). 템플릿 조각은 울타리의 금지 글자를 갖지 않아 통과하고, 인용이
+        # 그 조각을 한 인자로 묶으므로 렌더링 뒤에도 한 인자로 남는다 — 값에 공백이 섞여도
+        # 두 인자로 쪼개지지 않는다.
+        command=as_remote_shell(
+            build_reindex_argv(
+                BATCH,
+                max_new_chunks=CONFIG.reindex_max_new_chunks,
+                batch_limit=CONFIG.reindex_batch_limit,
+                variant="{{ params.variant }}",
+                generation="{{ params.generation }}",
+            )
         ),
         # 제한 시간을 **여기 한 곳**에만 둔다. 작업 쪽과 연산자 쪽에 각각 두면 같은 것에 숫자가
         # 둘이 되고, 한쪽만 올린 날 더 작은 쪽이 조용히 이긴다.
@@ -142,14 +167,16 @@ def reindex_all_dag() -> None:
         retries=0,
     )
 
-    # 작업 하나다. 전에는 **상시 색인 워커를 멈추고 다시 켜는** 작업이 앞뒤에 있었는데, 색인을
+    # 거절을 **앞에** 둔다. 뒤에 두면 이미 돌기 시작한 전수 색인을 되돌릴 수 없다.
+    choices() >> reindex
+
+    # 상시 워커를 다루는 작업은 없다. 전에는 **멈추고 다시 켜는** 작업이 앞뒤에 있었는데, 색인을
     # 깨우는 자리가 수집 회차 DAG로 옮겨져 그 워커가 더 이상 없다. 그대로 뒀다면 이 회차가
     # 끝날 때마다 워커를 **되살려** 다음 배포가 되돌리는 상태를 만들었다.
     #
     # 겹침은 저장소 잠금이 막는다 — 변경 색인 회차와 이 회차가 같은 세대를 함께 건드리면 뒤에
     # 온 쪽이 거절된다. 그 회차는 빨간불이 되지만 데이터는 지켜진다. 긴 전수 색인을 돌리는
     # 동안에는 변경 색인 DAG를 화면에서 멈추는 쪽이 조용하다.
-    # 잇는 줄이 없다 — 작업이 하나이고, 연산자를 만든 것만으로 이 DAG에 실린다.
 
 
 reindex_all_dag()
