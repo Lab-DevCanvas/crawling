@@ -50,6 +50,12 @@ class GoldenSetRepository:
                     irrelevant=entry.irrelevant if entry else frozenset(),
                     # 갈린 항목은 "정해지지 않음"에 들어간다 — 적합도 부적합도 아니다.
                     unjudged=entry.conflicted if entry else frozenset(),
+                    # 티켓 지표의 분모. **정답집이 소유한다** — 회차가 자기 분모를 들고 오면
+                    # 적게 요구하는 회차가 높은 점수를 받는다.
+                    required_evidence=question.required_evidence,
+                    required_facts=question.required_facts,
+                    answerability=question.answerability,
+                    profile_id=question.profile_id,
                 )
             )
         return tuple(questions)

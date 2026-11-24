@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from src.core.services.evaluation.rag import Claim, EvidenceLabel, QuestionOutcome
+from src.core.services.evaluation.rag import Claim, QuestionOutcome
 from src.core.services.evaluation.rag_grounding import (
     context_evidence_coverage,
     required_fact_accuracy,
@@ -17,6 +17,7 @@ from src.core.services.evaluation.rag_grounding import (
     unverifiable_claim_rate,
 )
 from src.core.types.evaluation import Direction, MetricSpec
+from src.core.types.golden import RequiredEvidence, RequiredFact
 
 
 def _spec(name: str = "rag.metric") -> MetricSpec:
@@ -31,8 +32,10 @@ def _spec(name: str = "rag.metric") -> MetricSpec:
     )
 
 
-def _evidence(*ids: str) -> tuple[EvidenceLabel, ...]:
-    return tuple(EvidenceLabel(evidence_id=i, item_id=f"src:{i}", quote=f"구절 {i}") for i in ids)
+def _evidence(*ids: str) -> tuple[RequiredEvidence, ...]:
+    return tuple(
+        RequiredEvidence(evidence_id=i, item_id=f"src:{i}", quote=f"구절 {i}") for i in ids
+    )
 
 
 def test_coverage_counts_only_the_required_evidence_that_survived():
@@ -79,7 +82,10 @@ def test_fact_accuracy_separates_omission_from_error():
     outcome = QuestionOutcome(
         question_id="q1",
         returned=("a",),
-        required_facts=frozenset({"f_delivered", "f_absent"}),
+        required_facts=(
+            RequiredFact(fact_id="f_delivered", description="금액"),
+            RequiredFact(fact_id="f_absent", description="조건"),
+        ),
         correct_facts=frozenset(),
         context_evidence=frozenset({"f_delivered"}),
     )

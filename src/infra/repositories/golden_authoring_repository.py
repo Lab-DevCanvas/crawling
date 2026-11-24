@@ -25,7 +25,13 @@ from pymongo import ASCENDING
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
-from src.core.types.golden import Candidate, Question, QuestionStatus
+from src.core.types.golden import (
+    Candidate,
+    Question,
+    QuestionStatus,
+    RequiredEvidence,
+    RequiredFact,
+)
 
 QUESTIONS = "evaluation_questions"
 CANDIDATES = "evaluation_candidates"
@@ -154,7 +160,49 @@ def _question_document(question: Question) -> dict[str, Any]:
         "promoted_by": question.promoted_by,
         "promoted_at": question.promoted_at,
         "retired_reason": question.retired_reason,
+        "profile_id": question.profile_id,
+        "required_evidence": [
+            {"evidence_id": e.evidence_id, "item_id": e.item_id, "quote": e.quote}
+            for e in question.required_evidence
+        ],
+        "required_facts": [
+            {"fact_id": f.fact_id, "description": f.description, "expected": f.expected}
+            for f in question.required_facts
+        ],
+        "answerability": question.answerability,
+        "origin": question.origin,
+        "verified_by": question.verified_by,
+        "verified_at": question.verified_at,
     }
+
+
+def _required_evidence(rows: Any) -> tuple[RequiredEvidence, ...]:
+    """라벨 블록을 값으로 읽는다. 빠진 열은 **빈 문자열이 아니라 건너뛴다.**
+
+    근거 식별자나 구절이 없는 항목을 받아들이면 분모가 늘면서 그 항목은 영원히 포함되지
+    못한다 — 포함률이 라벨의 깨짐 때문에 떨어지고, 그 하락이 검색 탓으로 읽힌다.
+    """
+    return tuple(
+        RequiredEvidence(
+            evidence_id=str(row["evidence_id"]),
+            item_id=str(row.get("item_id", "")),
+            quote=str(row.get("quote", "")),
+        )
+        for row in (rows or ())
+        if row.get("evidence_id")
+    )
+
+
+def _required_facts(rows: Any) -> tuple[RequiredFact, ...]:
+    return tuple(
+        RequiredFact(
+            fact_id=str(row["fact_id"]),
+            description=str(row.get("description", "")),
+            expected=row.get("expected"),
+        )
+        for row in (rows or ())
+        if row.get("fact_id")
+    )
 
 
 def _question(row: dict[str, Any]) -> Question:
@@ -172,4 +220,15 @@ def _question(row: dict[str, Any]) -> Question:
         promoted_by=row.get("promoted_by"),
         promoted_at=row.get("promoted_at"),
         retired_reason=row.get("retired_reason"),
+        profile_id=row.get("profile_id"),
+        required_evidence=_required_evidence(row.get("required_evidence")),
+        required_facts=_required_facts(row.get("required_facts")),
+        # 옛 문서에는 이 열이 없다. 기본값을 `answerable`로 두는 이유: 그것이 보통의 질문이고,
+        # 틀리면 **보류율의 분모가 넓어져** 보류를 더 엄하게 본다. 반대 기본값은 단정률의
+        # 분모를 넓혀 단정을 엄하게 보는데, 안전한 쪽은 전자다(보류는 사용자가 다시 물으면
+        # 되고, 단정은 사용자가 틀린 정보로 행동한다).
+        answerability=row.get("answerability", "answerable"),
+        origin=row.get("origin", "human"),
+        verified_by=row.get("verified_by"),
+        verified_at=row.get("verified_at"),
     )

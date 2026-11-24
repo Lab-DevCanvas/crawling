@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from src.core.types.evaluation import MetricSpec, MetricValue
+from src.core.types.golden import Answerability, RequiredEvidence, RequiredFact
 
 
 @dataclass(frozen=True)
@@ -100,19 +101,6 @@ class ResponseTiming:
 
 
 @dataclass(frozen=True)
-class EvidenceLabel:
-    """골든셋이 **필수 근거**로 요구하는 구절 하나.
-
-    `item_id`를 함께 담는 이유: 같은 구절이 여러 공고에 거의 같은 글로 나타난다("지원 대상:
-    만 19~34세"). 어느 공고의 근거인지 적지 않으면 다른 공고의 같은 문장이 포함으로 세어진다.
-    """
-
-    evidence_id: str
-    item_id: str
-    quote: str
-
-
-@dataclass(frozen=True)
 class Claim:
     """답변에서 떼어낸 **사실 주장** 하나와, 그것이 전달된 문맥에 근거하는가.
 
@@ -164,13 +152,6 @@ class CardJudgement:
         return self.purpose_match == "match" and self.intake == "open" and self.eligibility == "met"
 
 
-#: 이 질문이 골든셋 기준으로 **답할 수 있는 질문인가**.
-#:
-#: 셋으로 가르는 이유: "답할 수 있는데 보류했다"의 분모는 `answerable`이고, "근거 없이
-#: 단정했다"의 분모는 `partial`과 `unanswerable`이다. 둘로만 가르면 한쪽 분모가 섞인다.
-Answerability = Literal["answerable", "partial", "unanswerable"]
-
-
 @dataclass(frozen=True)
 class QuestionOutcome:
     """질문 하나에 대한 한 회차의 결과와, 그 질문의 정답집."""
@@ -199,14 +180,14 @@ class QuestionOutcome:
     # --- 덮개가 판정의 일부라는 설계가 그 지표에서만 깨진다.
 
     #: 이 질문에 답하려면 있어야 하는 필수 근거. 포함률 두 지표의 **분모**다.
-    required_evidence: tuple[EvidenceLabel, ...] = ()
+    required_evidence: tuple[RequiredEvidence, ...] = ()
     #: 검색 상위 K개 결과의 **본문에서** 찾은 필수 근거의 식별자.
     retrieved_evidence: frozenset[str] = field(default_factory=frozenset)
     #: 최종 답변 생성 LLM에 **실제로 전달된** 문맥에서 찾은 필수 근거의 식별자.
     #: 리랭킹·중복 제거·길이 제한을 거친 뒤의 집합이라 위와 다를 수 있고, 그 간격이 진단이다.
     context_evidence: frozenset[str] = field(default_factory=frozenset)
     #: 골든셋이 요구하는 필수 사실 항목의 식별자(금액·단위·적용 조건·예외).
-    required_facts: frozenset[str] = field(default_factory=frozenset)
+    required_facts: tuple[RequiredFact, ...] = ()
     #: 그중 최종 답변이 **정확하게** 답한 것. 누락과 오류는 둘 다 여기 들어오지 않는다.
     correct_facts: frozenset[str] = field(default_factory=frozenset)
     #: 답변에서 떼어낸 사실 주장.

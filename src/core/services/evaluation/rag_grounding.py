@@ -106,11 +106,12 @@ def required_fact_accuracy(spec: MetricSpec, outcomes: Sequence[QuestionOutcome]
     omitted = 0
     wrong = 0
     for outcome in outcomes:
-        if not outcome.required_facts:
+        required = {fact.fact_id for fact in outcome.required_facts}
+        if not required:
             continue
-        correct = outcome.required_facts & outcome.correct_facts
-        scored.append(len(correct) / len(outcome.required_facts))
-        unmet = outcome.required_facts - outcome.correct_facts
+        correct = required & outcome.correct_facts
+        scored.append(len(correct) / len(required))
+        unmet = required - outcome.correct_facts
         # 문맥에 근거가 전달되지 않았으면 **누락**, 전달됐는데 못 맞혔으면 **오류**로 센다.
         # 그 가름은 문맥에 그 사실의 근거가 있었는가로 한다.
         delivered = outcome.context_evidence
