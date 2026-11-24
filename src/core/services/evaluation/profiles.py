@@ -233,8 +233,7 @@ def _profile(name: str, table: Mapping[str, Any]) -> EvaluationProfile:
         income_band=income_band,
         income_ratio=income_ratio,
         interest_categories=tuple(
-            str(category)
-            for category in table.get("interest_categories", ())
+            str(category) for category in table.get("interest_categories", ())
         ),
         activity_mode=(
             _enum(ActivityMode, table["activity_mode"], name, "activity_mode")
