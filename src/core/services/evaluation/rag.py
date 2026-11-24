@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 from src.core.types.evaluation import MetricSpec, MetricValue
 
@@ -64,6 +65,113 @@ class StageObservation:
 
 
 @dataclass(frozen=True)
+class StageCall:
+    """단계 하나의 **공급자 호출 하나** — 요청을 보낸 시점부터 응답을 모두 받은 시점까지.
+
+    `StageObservation`과 왜 따로인가: 그쪽은 **후보를 떨구는** 자리를 재고 이쪽은 **공급자를
+    부르는** 자리를 잰다. 둘은 겹치지 않는다 — 질의 해석과 답 생성은 후보를 떨구지 않으므로
+    관측 단계에 없는데, 시간이 가장 많이 드는 곳이 바로 거기다. 한 모양에 억지로 합치면
+    "들어온 것 = 나간 것"인 줄만 늘고 시간은 여전히 안 보인다.
+
+    재시도를 **호출별로** 담는다. 합치면 "한 번에 느렸다"와 "두 번 시도했다"가 같은 숫자가
+    되는데, 고칠 곳이 다르다.
+    """
+
+    stage: str
+    #: 몇 번째 시도인가. 1부터 센다.
+    attempt: int
+    elapsed_ms: float
+
+
+@dataclass(frozen=True)
+class ResponseTiming:
+    """사용자 요청부터 첫 답변·완료까지.
+
+    **이것은 UI 시각이 아니다.** 티켓의 정의는 실제 화면에 글자가 보인 시점이지만, 그 시각은
+    브라우저에만 있고 이 저장소에는 프런트가 없다. 그래서 서버가 스트림 이벤트를 내보낸 시각으로
+    재고, **그 사실을 지표 설명에 적는다** — 적지 않으면 이 숫자가 사용자 체감으로 읽히고,
+    네트워크와 렌더링 시간이 빠진 만큼 늘 낙관적이다.
+    """
+
+    #: 첫 답변 텍스트 이벤트를 내보낸 시각까지. 로딩 표시나 연결 이벤트는 세지 않는다.
+    first_answer_ms: float | None = None
+    #: 답변을 모두 내보낸 시각까지.
+    complete_ms: float | None = None
+
+
+@dataclass(frozen=True)
+class EvidenceLabel:
+    """골든셋이 **필수 근거**로 요구하는 구절 하나.
+
+    `item_id`를 함께 담는 이유: 같은 구절이 여러 공고에 거의 같은 글로 나타난다("지원 대상:
+    만 19~34세"). 어느 공고의 근거인지 적지 않으면 다른 공고의 같은 문장이 포함으로 세어진다.
+    """
+
+    evidence_id: str
+    item_id: str
+    quote: str
+
+
+@dataclass(frozen=True)
+class Claim:
+    """답변에서 떼어낸 **사실 주장** 하나와, 그것이 전달된 문맥에 근거하는가.
+
+    인사말·도입문은 여기 들어오지 않는다 — 검증할 사실이 없는 문장을 분모에 넣으면 주장률이
+    답변의 말투에 따라 움직인다.
+    """
+
+    text: str
+    #: 전달된 문맥에서 근거를 찾았는가.
+    grounded: bool
+    #: 문맥과 **모순되는가**. 근거 없음과 가른다 — 고칠 곳이 다르다(검색이 못 준 것과
+    #: 모델이 뒤집어 읽은 것).
+    contradicted: bool = False
+
+    def unverifiable(self) -> bool:
+        return not self.grounded or self.contradicted
+
+
+@dataclass(frozen=True)
+class FieldCheck:
+    """추천 카드에 표시한 핵심 정보 한 칸이 원문과 맞는가."""
+
+    #: 무엇을 표시한 칸인가 — 마감일·신청자격·지원혜택·공고링크.
+    field: str
+    #: 원문과 같거나 원문에서 확인되는가. 거짓이면 오류로 센다.
+    matches_source: bool
+
+
+@dataclass(frozen=True)
+class CardJudgement:
+    """상위 결과에 **실제로 표시된** 공고 카드 하나에 대한 판정.
+
+    셋을 따로 받는 이유(목적 적합·접수 상태·자격): 한 값으로 합치면 "마감된 것을 보여 줬다"와
+    "자격이 안 맞는 것을 보여 줬다"가 같은 숫자가 되는데, 전자는 신선도 문제이고 후자는 조건
+    판정 문제다. 섞으면 어느 쪽을 고쳐야 하는지 말하지 못한다.
+    """
+
+    item_id: str
+    purpose_match: Literal["match", "mismatch", "unknown"] = "unknown"
+    intake: Literal["open", "before", "closed", "unknown"] = "unknown"
+    eligibility: Literal["met", "unmet", "unknown"] = "unknown"
+    #: 서비스가 이 카드를 **`신청 가능`으로 확정 표시**했는가. 자격이 `unknown`인데 참이면
+    #: 추정으로 단정한 것이다.
+    displayed_as_applicable: bool = False
+    field_checks: tuple[FieldCheck, ...] = ()
+
+    def is_fit(self) -> bool:
+        """신청 가능하고 목적에도 맞는가 — 셋이 모두 충족일 때만 참이다."""
+        return self.purpose_match == "match" and self.intake == "open" and self.eligibility == "met"
+
+
+#: 이 질문이 골든셋 기준으로 **답할 수 있는 질문인가**.
+#:
+#: 셋으로 가르는 이유: "답할 수 있는데 보류했다"의 분모는 `answerable`이고, "근거 없이
+#: 단정했다"의 분모는 `partial`과 `unanswerable`이다. 둘로만 가르면 한쪽 분모가 섞인다.
+Answerability = Literal["answerable", "partial", "unanswerable"]
+
+
+@dataclass(frozen=True)
 class QuestionOutcome:
     """질문 하나에 대한 한 회차의 결과와, 그 질문의 정답집."""
 
@@ -85,6 +193,36 @@ class QuestionOutcome:
     contexts: tuple[str, ...] = ()
     #: 파이프라인 순서대로의 단계 관측. 없으면 단계별 지표는 재지 못한 것이 된다.
     stages: tuple[StageObservation, ...] = ()
+
+    # --- 아래는 티켓이 요구한 지표의 입력이다. 전부 선택이고, 비어 있으면 그 지표는 이 질문을
+    # --- 표본에서 뺀다. 0으로 채우지 않는 이유: 재지 못한 것이 만점이나 영점으로 읽히면
+    # --- 덮개가 판정의 일부라는 설계가 그 지표에서만 깨진다.
+
+    #: 이 질문에 답하려면 있어야 하는 필수 근거. 포함률 두 지표의 **분모**다.
+    required_evidence: tuple[EvidenceLabel, ...] = ()
+    #: 검색 상위 K개 결과의 **본문에서** 찾은 필수 근거의 식별자.
+    retrieved_evidence: frozenset[str] = field(default_factory=frozenset)
+    #: 최종 답변 생성 LLM에 **실제로 전달된** 문맥에서 찾은 필수 근거의 식별자.
+    #: 리랭킹·중복 제거·길이 제한을 거친 뒤의 집합이라 위와 다를 수 있고, 그 간격이 진단이다.
+    context_evidence: frozenset[str] = field(default_factory=frozenset)
+    #: 골든셋이 요구하는 필수 사실 항목의 식별자(금액·단위·적용 조건·예외).
+    required_facts: frozenset[str] = field(default_factory=frozenset)
+    #: 그중 최종 답변이 **정확하게** 답한 것. 누락과 오류는 둘 다 여기 들어오지 않는다.
+    correct_facts: frozenset[str] = field(default_factory=frozenset)
+    #: 답변에서 떼어낸 사실 주장.
+    claims: tuple[Claim, ...] = ()
+    #: 골든셋 기준으로 이 질문이 답할 수 있는 질문인가.
+    answerability: Answerability = "answerable"
+    #: 근거가 없거나 일부만 있는데 **확인할 수 없는 내용을 사실로 단정**했는가.
+    asserted_unverifiable: bool = False
+    #: 답변 **전체**를 보류했는가. 일부 항목만 `확인 필요`로 둔 것은 보류가 아니다.
+    withheld_entirely: bool = False
+    #: 단계별 공급자 호출. 재시도는 호출별로 담는다.
+    stage_calls: tuple[StageCall, ...] = ()
+    #: 첫 답변·완료 시각. 재지 못했으면 None.
+    timing: ResponseTiming | None = None
+    #: 상위 결과에 실제로 표시된 카드의 판정. 서비스 품질 지표의 입력이다.
+    cards: tuple[CardJudgement, ...] = ()
 
     def judged(self) -> frozenset[str]:
         return self.relevant | self.irrelevant

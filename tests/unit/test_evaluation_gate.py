@@ -7,7 +7,12 @@
 
 from __future__ import annotations
 
-from src.core.services.evaluation.gate import Status, expected_metrics, judge
+from src.core.services.evaluation.gate import (
+    Status,
+    expected_metrics,
+    judge,
+    panel_only_metrics,
+)
 from src.core.types.evaluation import Direction, MetricSpec, MetricValue
 
 
@@ -20,6 +25,7 @@ def _spec(
     block_relative: float = 0.0,
     block_absolute: float = 0.1,
     needs_budget: bool = False,
+    needs_human_review: bool = False,
 ) -> MetricSpec:
     return MetricSpec(
         name=name,
@@ -30,6 +36,7 @@ def _spec(
         block_relative=block_relative,
         block_absolute=block_absolute,
         needs_budget=needs_budget,
+        needs_human_review=needs_human_review,
     )
 
 
@@ -269,3 +276,111 @@ def test_evidence_problems_fail_the_run_before_any_value_is_read():
 
     assert verdict.status is Status.FAIL
     assert verdict.failures[0].startswith("증거가")
+
+
+# --- 기계가 만든 라벨에서 나오는 지표: 재지만 판정에 쓰지 않는 자리 ---------------
+#
+# 이 묶음이 고정하는 것은 **자기채점을 막는 장치가 선언에서 나온다**는 것이다. 관문 코드에
+# 지표 이름을 박으면 지표를 더할 때마다 관문을 고쳐야 하고, 한 번 빠뜨리면 그 지표만 조용히
+# 회차를 막는다.
+
+
+def test_machine_labelled_metrics_do_not_fail_the_run_before_review():
+    """라벨을 만든 쪽이 채점의 기준이 되면 평가가 자기를 채점한다."""
+    spec = _spec("x.machine", needs_human_review=True)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.1)},
+        baseline={spec.name: 1.0},
+        previous_breaches=frozenset({spec.name}),
+        review_confirmed=False,
+    )
+
+    assert verdict.status is Status.WARN, "큰 하락이어도 회차를 실패시키지 않는다"
+    assert not verdict.failures
+    assert spec.name not in verdict.breached, "차단 사슬에도 들어가지 않는다"
+
+
+def test_a_panel_only_metric_is_shown_with_its_value():
+    """이름만 적으면 그 숫자를 보려고 회차 파일을 열어야 하고, '보이되'의 앞쪽이 약해진다."""
+    spec = _spec("x.machine", needs_human_review=True)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.25, sample_size=7)},
+        baseline={},
+        review_confirmed=False,
+    )
+
+    assert any("0.25" in warning and "표본 7" in warning for warning in verdict.warnings)
+
+
+def test_a_panel_only_metric_is_not_reported_as_undeclared():
+    """재기는 했으므로 '선언에 없는 지표'는 거짓이다 — 기대 집합에서만 빼면 그 거짓이 나온다."""
+    spec = _spec("x.machine", needs_human_review=True)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.5)},
+        baseline={},
+        review_confirmed=False,
+    )
+
+    assert not any("선언에 없는 지표" in failure for failure in verdict.failures)
+
+
+def test_a_panel_only_metric_is_not_reported_as_unmeasured_when_absent():
+    """판정에 쓰지 않는 지표를 덮개 검사가 요구하면 그 회차는 영구히 빨갛다."""
+    spec = _spec("x.machine", needs_human_review=True)
+
+    verdict = judge(declared={spec.name: spec}, measured={}, baseline={}, review_confirmed=False)
+
+    assert not verdict.failures
+
+
+def test_confirming_review_puts_the_metric_back_under_the_gate():
+    """사람이 확인해 주기로 결정하는 날, 바뀌는 것은 이 인자 하나여야 한다."""
+    spec = _spec("x.machine", needs_human_review=True)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.1)},
+        baseline={spec.name: 1.0},
+        previous_breaches=frozenset({spec.name}),
+        review_confirmed=True,
+    )
+
+    assert verdict.status is Status.FAIL
+    assert spec.name in verdict.breached
+
+
+def test_panel_only_listing_is_empty_once_review_is_confirmed():
+    spec = _spec("x.machine", needs_human_review=True)
+
+    assert panel_only_metrics({spec.name: spec}, review_confirmed=False) == frozenset({spec.name})
+    assert panel_only_metrics({spec.name: spec}, review_confirmed=True) == frozenset()
+
+
+def test_human_labelled_metrics_keep_gating_without_passing_the_new_flag():
+    """기존 지표가 이 인자를 모르고도 전과 같이 판정되어야 한다."""
+    spec = _spec("x.human")
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.1)},
+        baseline={spec.name: 1.0},
+        previous_breaches=frozenset({spec.name}),
+    )
+
+    assert verdict.status is Status.FAIL
+
+
+def test_expected_metrics_drops_machine_labelled_names_before_review():
+    machine = _spec("x.machine", needs_human_review=True)
+    human = _spec("x.human")
+    declared = {machine.name: machine, human.name: human}
+
+    expected = expected_metrics(declared, budget_enabled=False, review_confirmed=False)
+
+    assert expected == frozenset({human.name})

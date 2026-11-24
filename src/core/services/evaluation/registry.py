@@ -25,7 +25,15 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-from src.core.services.evaluation import collection, indexing, rag, refinement
+from src.core.services.evaluation import (
+    collection,
+    indexing,
+    rag,
+    rag_grounding,
+    rag_latency,
+    rag_service,
+    refinement,
+)
 from src.core.types.evaluation import MetricSpec, MetricValue
 
 #: 수집 지표: 소스별 관측 수열을 받는다.
@@ -99,6 +107,23 @@ RAG_METRICS: Final[Mapping[str, RagMetric]] = {
     "rag.citation_integrity": _whole(rag.citation_integrity),
     "rag.correct_answer_loss": _whole(rag.correct_answer_loss),
     "rag.candidate_attrition": _whole(rag.candidate_attrition),
+    # --- 근거가 어디서 사라지는가, 없는 것을 말하는가 (rag_grounding) ---
+    "rag.retrieved_evidence_coverage": _whole(rag_grounding.retrieved_evidence_coverage),
+    "rag.context_evidence_coverage": _whole(rag_grounding.context_evidence_coverage),
+    "rag.required_fact_accuracy": _whole(rag_grounding.required_fact_accuracy),
+    "rag.unverifiable_claim_rate": _whole(rag_grounding.unverifiable_claim_rate),
+    "rag.unfounded_assertion_rate": _whole(rag_grounding.unfounded_assertion_rate),
+    "rag.unnecessary_withholding_rate": _whole(rag_grounding.unnecessary_withholding_rate),
+    # --- 시간 (rag_latency) ---
+    "rag.stage_llm_latency_p95": _whole(rag_latency.stage_llm_latency_p95),
+    "rag.first_answer_latency_p95": _whole(rag_latency.first_answer_latency_p95),
+    "rag.complete_latency_p95": _whole(rag_latency.complete_latency_p95),
+    # --- 이 서비스가 하기로 한 일 (rag_service) ---
+    "rag.top_fit_hit_rate": _at_k(rag_service.top_fit_hit_rate),
+    "rag.top_fit_ratio": _at_k(rag_service.top_fit_ratio),
+    "rag.unavailable_exposure_rate": _at_k(rag_service.unavailable_exposure_rate),
+    "rag.unverified_shown_as_applicable": _at_k(rag_service.unverified_shown_as_applicable),
+    "rag.card_field_error_rate": _at_k(rag_service.card_field_error_rate),
 }
 
 #: 구현이 있는 지표 이름 전부. 선언과 이 집합이 어긋나는 것은 검사기가 막는다.

@@ -34,11 +34,14 @@ from src.shared.config.evaluation_metrics import (  # noqa: E402
 
 EVALUATION_REPORT_PATH = CRAWLING_ROOT / "docs" / "evaluation-reference.md"
 
+#: "사람 확인 전까지 지표판" 열을 싣는 이유: 그 열이 없으면 읽는 사람이 표의 임계를 보고
+#: **그 지표가 회차를 막는다고 읽는다.** 기계 라벨에서 나오는 지표는 임계가 적혀 있어도 지금은
+#: 아무것도 막지 않으므로, 그 사실이 표 안에 있어야 한다.
 _TABLE_HEADER = (
     "| 지표 | 좋은 방향 | 최소 표본 | 잡음 바닥 | 차단 경계(비율) | 차단 경계(절대) "
-    "| 정답집 필요 | 예산 필요 |"
+    "| 정답집 필요 | 예산 필요 | 사람 확인 전까지 지표판 |"
 )
-_TABLE_RULE = "|---|---|---|---|---|---|---|---|"
+_TABLE_RULE = "|---|---|---|---|---|---|---|---|---|"
 
 
 def _yes_no(flag: bool) -> str:
@@ -64,7 +67,8 @@ def render_markdown(declaration: MetricDeclaration) -> str:
             lines.append(
                 f"| `{name}` | {spec.direction.value} | {spec.min_sample_size} "
                 f"| {spec.noise_floor:g} | {spec.block_relative:g} | {spec.block_absolute:g} "
-                f"| {_yes_no(spec.needs_golden_set)} | {_yes_no(spec.needs_budget)} |"
+                f"| {_yes_no(spec.needs_golden_set)} | {_yes_no(spec.needs_budget)} "
+                f"| {_yes_no(spec.needs_human_review)} |"
             )
         lines.append("")
         lines.append(f"선언된 지표: {len(metrics)}개\n")
