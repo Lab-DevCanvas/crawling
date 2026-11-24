@@ -12,8 +12,14 @@
 
 ## 무엇을 비교하는가
 
-`@dag`로 DAG를 정의하는 파일 수를 세고, "DAG <수사> 개" 꼴을 적은 문서가 **그 수사**를 쓰는지
-본다. 세는 쪽은 `tests/unit/test_dag_thinness.py`가 쓰는 것과 같은 판정이다.
+`@dag`로 DAG를 정의하는 파일 수를 세고, 둘을 본다.
+
+1. **수사를 적은 문서가 그 수사를 쓰는지.** `DAG <수사> 개`뿐 아니라 `DAG <수사> 중`·
+   `DAG <수사>이`도 본다 — 꼴을 하나만 보면 다른 꼴로 적힌 틀린 수가 검사의 눈에서 사라진다.
+2. **운영 문서의 DAG 표가 모든 DAG를 들고 있는지.** 수사가 맞아도 표에서 한 줄이 빠지면 그
+   DAG가 "없는 것"이 된다 — 처음 오는 사람은 표를 읽고, 표에 없는 DAG는 찾지 않는다.
+
+세는 쪽은 `tests/unit/test_dag_thinness.py`가 쓰는 것과 같은 판정이다.
 """
 
 from __future__ import annotations
@@ -27,10 +33,24 @@ DAGS_DIR = CRAWLING_ROOT / "dags"
 
 #: 이 저장소 문서가 쓰는 우리말 수사. 범위를 넘기면 그 자리에서 실패한다 — 조용히 통과하면
 #: 이 확인이 아무것도 보지 않게 된다.
-NUMERALS = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟"}
+NUMERALS = {
+    1: "한",
+    2: "두",
+    3: "세",
+    4: "네",
+    5: "다섯",
+    6: "여섯",
+    7: "일곱",
+    8: "여덟",
+    9: "아홉",
+    10: "열",
+    11: "열한",
+    12: "열두",
+}
 
-#: "DAG <수사> 개" 꼴을 찾는다.
-CLAIM = re.compile(r"DAG (한|두|세|네|다섯|여섯|일곱|여덟) 개")
+#: 수를 말하는 꼴들. `개`만 보면 `DAG 여섯 중`·`DAG 여섯이 등록되고`처럼 적힌 틀린 수가
+#: 검사의 눈에서 사라진다 — 실제로 그렇게 두 문서가 전환 전의 수를 들고 있었다.
+CLAIM = re.compile(r"DAG (한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)(?: 개| 중|이 )")
 
 #: 개수를 적는 안내 문서들.
 WATCHED = (
@@ -40,7 +60,15 @@ WATCHED = (
     "docs/airflow-operations.md",
     "docs/directory-structure.md",
     "docs/airflow-orchestration-plan.md",
+    "docs/deployment-gcp.md",
 )
+
+#: DAG 표를 들고 있는 문서와 그 표를 여는 머리글. 이 표가 **모든 DAG를 들고 있어야** 한다.
+DAG_TABLE_DOCUMENT = "docs/airflow-operations.md"
+DAG_TABLE_HEADER = "| DAG | 언제 도나 | 무엇을 하나 |"
+
+#: 표의 첫 칸에서 DAG 이름을 뽑는다 — 이름은 역따옴표로 적는다.
+TABLE_ROW = re.compile(r"^\| `([a-z_]+)`")
 
 
 def _defines_a_dag(path: Path) -> bool:
@@ -79,6 +107,72 @@ def test_every_document_that_claims_a_count_says_the_right_one():
                 wrong.append(f"{relative}: 'DAG {claimed} 개'(실제 {expected} 개)")
 
     assert not wrong, "문서가 틀린 DAG 수를 말한다 — " + "; ".join(wrong)
+
+
+def _dag_ids() -> set[str]:
+    """`dags/`가 실제로 정의하는 DAG 이름들 — 파일 이름이 아니라 `dag_id`다."""
+    found: set[str] = set()
+    for path in sorted(DAGS_DIR.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            target = node.func
+            if not (isinstance(target, ast.Name) and target.id == "dag"):
+                continue
+            for keyword in node.keywords:
+                if keyword.arg != "dag_id":
+                    continue
+                if isinstance(keyword.value, ast.Constant):
+                    found.add(str(keyword.value.value))
+                # 이름을 상수로 빼 둔 DAG는 그 상수의 값을 찾는다.
+                elif isinstance(keyword.value, ast.Name):
+                    for assigned in ast.walk(tree):
+                        if (
+                            isinstance(assigned, ast.Assign)
+                            and isinstance(assigned.value, ast.Constant)
+                            and any(
+                                isinstance(one, ast.Name) and one.id == keyword.value.id
+                                for one in assigned.targets
+                            )
+                        ):
+                            found.add(str(assigned.value.value))
+    return found
+
+
+def test_every_dag_has_a_row_in_the_operations_table():
+    """표에서 한 줄이 빠지면 그 DAG는 **없는 것이 된다.**
+
+    수사만 보던 동안 하루 요약 DAG가 표와 그림에 한 줄도 없었다. 수는 맞았고 줄이 없었으므로
+    아무 검사도 걸리지 않았고, 운영 문서를 읽은 사람은 그 DAG를 찾지 않았다.
+    """
+    text = (CRAWLING_ROOT / DAG_TABLE_DOCUMENT).read_text(encoding="utf-8")
+    body = text[text.index(DAG_TABLE_HEADER) :].splitlines()[2:]
+    listed: set[str] = set()
+    for line in body:
+        if not line.startswith("|"):
+            break
+        found = TABLE_ROW.match(line)
+        if found:
+            listed.add(found.group(1))
+
+    assert listed == _dag_ids(), (
+        f"{DAG_TABLE_DOCUMENT}의 DAG 표가 실제와 다르다 — "
+        f"표={sorted(listed)}, 실제={sorted(_dag_ids())}"
+    )
+
+
+def test_the_table_row_count_matches_the_dag_count():
+    """행 수와 실제 수가 같아야 한다 — 한 DAG를 두 줄로 적어도 위 확인은 통과한다."""
+    text = (CRAWLING_ROOT / DAG_TABLE_DOCUMENT).read_text(encoding="utf-8")
+    body = text[text.index(DAG_TABLE_HEADER) :].splitlines()[2:]
+    rows = 0
+    for line in body:
+        if not line.startswith("|"):
+            break
+        rows += 1
+
+    assert rows == dag_count(), f"표의 행이 {rows}개인데 DAG는 {dag_count()}개다"
 
 
 def test_at_least_one_document_states_the_count():

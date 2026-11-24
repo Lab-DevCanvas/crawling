@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.12 · 최종 갱신: 2026-11-10
+> 버전: 1.13 · 최종 갱신: 2026-11-22
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
 > 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
 > 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
@@ -142,7 +142,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
-| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 일곱 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
+| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
 | [Airflow 설계안](docs/airflow-orchestration-plan.md) | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험 |
 | [구성 선택지](docs/orchestration-options.md) | 어느 기계 구성으로 운영할지 비교(회의 자료) |
 
@@ -168,11 +168,13 @@ src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안
 scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)
 scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·원격 색인·알림·변형 비교) —
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
-dags/                    # Airflow DAG 일곱 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
+dags/                    # Airflow DAG 열 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
                           # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
-                          # 전용 기계에 등록돼 있고 수집 DAG만 깨어 있다(docs/airflow-operations.md)
+                          # 전용 기계에 등록돼 있고, 어느 DAG가 깨어 있는지는
+                          # docs/airflow-operations.md "깨어 있는 DAG"가 소유한다
 pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
-                          # **API가 요청마다 읽는다**(그래서 배포 판정 경로에 들어 있다)
+                          # API가 읽는 시점은 docs/directory-structure.md가 소유한다
+                          # (그래서 배포 판정 경로에 들어 있다)
 cron/                    # cron으로 되돌릴 때 쓰는 수집 루프와 절차(평소에는 쓰지 않는다)
 sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)

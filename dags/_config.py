@@ -233,6 +233,60 @@ class PipelineEvaluationConfig:
 
 
 @dataclass(frozen=True)
+class GoldenSetConfig:
+    """골든셋 생성 DAG가 쓰는 값 전부.
+
+    평가 설정과 값을 나누는 이유는 `PipelineEvaluationConfig`의 머리말과 같다 — 이미지만 같고
+    제한 시간이 다르다. 생성은 질문당 후보 수만큼 공급자를 부르므로 **가장 오래 걸린다.**
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 질문당 후보 상한. 호출이 비용이라 낮게 둔다 — 올리는 것은 사람이 그 회차에서 결정한다.
+    candidates: int
+    kept_output: int
+    #: 회차 전체를 끊는 시간.
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> GoldenSetConfig:
+        return cls(
+            image=_env("GOLDEN_SET_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("GOLDEN_SET_MEMORY_LIMIT", "700m"),
+            env_file=_env("GOLDEN_SET_ENV_FILE", str(REPO_ROOT / ".env")),
+            candidates=int(_env("GOLDEN_SET_CANDIDATES", "12")),
+            kept_output=int(_env("GOLDEN_SET_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("GOLDEN_SET_TIMEOUT_MINUTES", "180"))),
+        )
+
+
+@dataclass(frozen=True)
+class RagEvidenceConfig:
+    """RAG 증거 수집 DAG가 쓰는 값 전부.
+
+    생성 설정과 가르는 이유: 수집은 질문당 검색 한 번이라 생성보다 훨씬 짧다. 합치면 한쪽을
+    조일 때 다른 쪽이 함께 바뀐다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    kept_output: int
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> RagEvidenceConfig:
+        return cls(
+            image=_env("RAG_EVIDENCE_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("RAG_EVIDENCE_MEMORY_LIMIT", "700m"),
+            env_file=_env("RAG_EVIDENCE_ENV_FILE", str(REPO_ROOT / ".env")),
+            kept_output=int(_env("RAG_EVIDENCE_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("RAG_EVIDENCE_TIMEOUT_MINUTES", "60"))),
+        )
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 

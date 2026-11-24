@@ -175,13 +175,14 @@ def test_the_reindex_dag_has_no_schedule(dagbag):
     assert dagbag.dags["reindex_all"].schedule is None
 
 
-def test_the_round_refuses_an_empty_choice_before_it_reindexes(dagbag):
-    """작업은 둘이다 — **거절한 뒤** 색인한다.
+def test_the_round_resolves_the_choice_before_it_reindexes(dagbag):
+    """작업은 둘이다 — **값을 정한 뒤** 색인한다.
 
     상시 워커를 멈추고 켜던 작업은 없다(색인을 깨우는 자리가 수집 회차 DAG로 옮겨져 그 워커가
-    더 이상 없다). 대신 조합·세대를 받지 않은 회차를 거절하는 작업이 앞에 있다 — 그 값은
-    렌더링으로 끼워지므로 명령을 만드는 시점에는 비었는지 알 수 없고, 비운 채로 보내면 그 기계의
-    세대 이름을 **빈 값으로 덮는다.** 뒤에 두면 이미 돌기 시작한 전수 색인을 되돌릴 수 없다.
+    더 이상 없다). 대신 이 회차가 쓸 조합·세대를 정하는 작업이 앞에 있다 — 회차 설정이 비면 그
+    기계가 지금 쓰는 값을 읽어 채우고, 채우지 못하면 거절한다. 빈 값을 그대로 덮어쓰기로 보내면
+    그 기계의 설정이 가려져 **코드 기본값의 세대**를 만든 회차가 초록으로 끝난다. 뒤에 두면 이미
+    돌기 시작한 전수 색인을 되돌릴 수 없다.
     """
     dag = dagbag.dags["reindex_all"]
 
@@ -255,6 +256,72 @@ def test_the_pipeline_evaluation_tasks_are_not_retried(dagbag):
         assert dagbag.dags["evaluate_pipelines"].get_task(task_id).retries == 0
 
 
+# ---------------------------------------------------------------------------
+# 파이프라인 3단 — 골든셋 생성 / 검색 테스트 / 묶음
+#
+# 셋이 **각자의 DAG**이기도 하고 묶음으로도 돈다. 그 구조가 이 작업의 요구였다: 개별로도,
+# 합쳐서도 돌릴 수 있어야 한다.
+# ---------------------------------------------------------------------------
+def test_the_golden_set_dag_is_registered(dagbag):
+    assert "build_golden_set" in dagbag.dags
+
+
+def test_the_rag_evidence_dag_is_registered(dagbag):
+    assert "gather_rag_evidence" in dagbag.dags
+
+
+def test_the_rag_suite_dag_is_registered(dagbag):
+    assert "evaluate_rag_suite" in dagbag.dags
+
+
+def test_the_three_stage_dags_have_no_schedule(dagbag):
+    """세 단계 모두 공급자 호출이 비용이다 — 예정 실행은 사람의 결정 없이 한도를 소진한다."""
+    for dag_id in ("build_golden_set", "gather_rag_evidence", "evaluate_rag_suite"):
+        assert dagbag.dags[dag_id].schedule is None, dag_id
+
+
+def test_the_golden_set_dag_defaults_to_questions_only(dagbag):
+    """처음 누르는 사람이 의도 없이 무료 한도를 소진하지 않게 한다 — 라벨까지 만들려면 끈다."""
+    params = dagbag.dags["build_golden_set"].params
+
+    assert params["questions_only"] is True
+
+
+def test_the_rag_evidence_dag_defaults_to_gating_questions(dagbag):
+    """지표판 전용 질문은 조합 선택에 쓰이지 않으므로 매 회차에 낼 비용이 아니다."""
+    params = dagbag.dags["gather_rag_evidence"].params
+
+    assert params["gating_only"] is True
+
+
+def test_the_rag_suite_runs_the_stages_in_order(dagbag):
+    """생성이 끝나기 전의 정답집으로 검색이 돌면 그 회차의 숫자는 지금을 보지 않은 것이다."""
+    suite = dagbag.dags["evaluate_rag_suite"]
+
+    assert suite.get_task("evidence").upstream_task_ids == {"golden"}
+    assert suite.get_task("judge").upstream_task_ids == {"evidence"}
+
+
+def test_the_rag_suite_summary_runs_even_when_a_stage_fails(dagbag):
+    """기본 규칙이면 요약도 건너뛰어져, 조용한 채널이 '아무 일도 없었다'와 섞인다."""
+    from airflow.sdk import TriggerRule
+
+    assert dagbag.dags["evaluate_rag_suite"].get_task("summarize").trigger_rule == (
+        TriggerRule.ALL_DONE
+    )
+
+
+def test_the_three_stage_tasks_are_not_retried(dagbag):
+    """호출은 이미 쓴 비용이라 다시 돌리면 그만큼 또 든다."""
+    for dag_id, task_ids in (
+        ("build_golden_set", ("build", "verify")),
+        ("gather_rag_evidence", ("gather", "verify")),
+        ("evaluate_rag_suite", ("golden", "evidence", "judge", "summarize")),
+    ):
+        for task_id in task_ids:
+            assert dagbag.dags[dag_id].get_task(task_id).retries == 0, f"{dag_id}.{task_id}"
+
+
 #: 깨우는 일을 **이미 넘겨받은** DAG. 여기 없는 DAG가 깨어나면 같은 일을 하던 쪽과 겹친다.
 #:
 #: 전에는 "전부 멈춘 상태"를 고정했다. 그것은 전환 **전**의 모양이고, 수집을 넘겨받으면서
@@ -295,16 +362,46 @@ def test_the_digest_dag_has_one_task(dagbag):
 
 
 def test_the_reindex_command_is_a_template(dagbag):
-    """회차가 고른 조합·세대가 **렌더링으로** 들어간다 — 템플릿이 아니면 그 글자가 그대로 간다.
+    """첫 작업이 **정한** 조합·세대가 렌더링으로 들어간다 — 템플릿이 아니면 그 글자가 그대로 간다.
 
     이 사실은 Airflow가 깔린 환경에서만 확인할 수 있어 여기 둔다. 템플릿이 아니라면 배치가
     모르는 조합 이름을 거절하므로 조용히 엉뚱한 세대를 만들지는 않지만, 그 회차는 **왜 실패하는지
     알 수 없는 모습**으로 끝난다.
+
+    회차 설정(`params`)을 직접 읽지 않는다: 그 값은 비어 있을 수 있고 **빈 덮어쓰기**는 그
+    기계의 설정을 가려 코드 기본값의 세대를 만든다. 첫 작업이 내보낸 값은 결코 비지 않는다.
     """
     task = dagbag.dags["reindex_all"].get_task("reindex")
 
     assert "command" in task.template_fields
-    assert "{{ params.variant }}" in task.command
+    assert "params.variant" not in task.command
+    assert 'ti.xcom_pull(task_ids="choices")["variant"]' in task.command
     # 울타리가 조각을 인용하므로 **렌더링 뒤에도 한 인자**로 남는다 — 쪼개지면 배치가 조합
-    # 이름이 아닌 것을 조합 이름으로 받는다.
-    assert "'SEARCH_VARIANT={{ params.variant }}'" in task.command
+    # 이름이 아닌 것을 조합 이름으로 받는다. 그래서 조각 안에서는 **큰따옴표**를 쓴다:
+    # 작은따옴표는 그 인용이 `'"'"'`로 바꿔 템플릿 식을 깨뜨린다.
+    assert '\'SEARCH_VARIANT={{ ti.xcom_pull(task_ids="choices")["variant"] }}\'' in task.command
+
+
+def test_the_resolved_choice_renders_to_one_argument_each(dagbag):
+    """실제로 **렌더링해 본다.** 식이 깨져도 글자만 보는 확인은 통과한다.
+
+    깨지는 길이 실제로 있었다: 명령을 한 줄로 바꾸는 인용이 작은따옴표를 `'"'"'`로 바꾸므로,
+    템플릿 식 안에 작은따옴표를 쓰면 그 식이 더 이상 식이 아니게 된다.
+    """
+    import shlex
+
+    import jinja2
+
+    task = dagbag.dags["reindex_all"].get_task("reindex")
+
+    class _Ti:
+        @staticmethod
+        def xcom_pull(task_ids: str) -> dict[str, str]:
+            assert task_ids == "choices"
+            return {"variant": "context chunking", "generation": "ctx-v1"}
+
+    rendered = jinja2.Template(task.command).render(ti=_Ti())
+    arguments = shlex.split(rendered)
+
+    assert "SEARCH_VARIANT=context chunking" in arguments, "값이 두 인자로 쪼개졌다"
+    assert "SEARCH_INDEX_GENERATION=ctx-v1" in arguments
