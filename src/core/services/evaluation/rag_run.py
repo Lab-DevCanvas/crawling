@@ -21,6 +21,27 @@
 그 둘은 **생성 파이프라인이 미리 라벨로 만들어 두고**, 이 모듈은 그 라벨을 읽는다. 그렇게 가른
 이유는 티켓이 정한 역할 분담과 같다: 모델은 원문에서 조건을 뽑고, 코드는 날짜와 조건을 비교한다.
 
+## 돌려받은 식별자를 **정답집의 이름으로** 옮긴다
+
+검색이 돌려주는 `detail_id`는 정제 원장의 문서 식별자이고, 정답집·판정·후보가 항목을 가리키는
+꼴은 `"{source}:{native_id}"`다. **두 이름 공간이 다르다.** 옮기지 않으면 재현율과 정밀도가
+구조적으로 0이 된다 — 비교하는 두 집합이 영원히 교차하지 않으면서, 숫자는 "못 찾았다"로
+읽힌다. 이 저장소가 반복해 찾아낸 "조용히 0" 부류이고, 증거 생산자가 없던 동안에는 드러날
+자리가 없었다.
+
+어느 쪽을 기준으로 삼는가는 설계가 이미 정했다 — 정답은 살아 있는 주소가 아니라 **보관된
+원본**에 붙는다(공고가 닫히면 원장의 문서는 사라질 수 있고 그러면 정답이 가리킬 대상이
+없어진다). 그래서 옮기는 방향은 원장 식별자 → 원본 식별자다.
+
+카드 하나가 **여러 원본을 병합한 것**일 수 있다. 판정은 원본에 붙고 검색 결과는 대표 문서에
+붙으므로, 병합에서 진 쪽에 매긴 정답은 대표의 이름만 보면 결과에 영원히 나타나지 않는다 —
+재현율이 구조적으로 깎인다. 그래서 카드가 가리킬 이름을 고를 때 **그 질문이 실제로 판정한
+이름을 먼저 쓴다.** 카드마다 이름은 하나뿐이라 상위 k의 자리 수는 늘지 않고(늘면 정밀도가
+부풀려진다), 판정된 것이 있으면 그것이 선택된다.
+
+옮길 수 없는 식별자는 **그대로 두고 사유로 남긴다.** 조용히 버리면 상위 k의 자리 수가 줄어
+정밀도가 올라가고, 원장 조회가 실패한 회차가 가장 좋은 점수를 받는다.
+
 ## 접수 상태만 라벨을 쓰지 않는다
 
 마감은 **움직인다.** 라벨을 만든 날 접수 중이던 공고가 회차를 돌리는 날 닫혀 있을 수 있고,
@@ -166,24 +187,46 @@ def _field_checks(card, facts: ItemFacts | None) -> tuple[FieldCheck, ...]:
     return tuple(checks)
 
 
+def _card_item_id(card, item_ids: Mapping[str, str], judged: frozenset[str]) -> str:
+    """이 카드가 가리킬 **정답집의 이름**.
+
+    대표 문서의 이름을 먼저 보고, 그 질문이 판정하지 않은 이름이면 병합된 원본들 중 판정된
+    것을 찾는다. 이유는 머리말에 있다 — 판정은 원본에 붙고 결과는 대표에 붙는다.
+
+    판정된 것이 없으면 대표의 이름이다. 그때는 어느 이름을 골라도 지표가 같으므로, 사람이
+    읽을 때 혼란이 적은 쪽(검색이 실제로 돌려준 대표)을 고른다.
+    """
+    representative = item_ids.get(card.detail_id, card.detail_id)
+    if representative in judged:
+        return representative
+    for duplicate in card.duplicate_sources:
+        name = item_ids.get(duplicate.detail_id)
+        if name and name in judged:
+            return name
+    return representative
+
+
 def _cards(
     result: SearchResult,
     labels: Mapping[str, ItemLabel],
     facts: Mapping[str, ItemFacts],
+    item_ids: Mapping[str, str],
+    judged: frozenset[str],
 ) -> tuple[CardJudgement, ...]:
     judgements: list[CardJudgement] = []
     for card in result.results:
-        label = labels.get(card.detail_id, ItemLabel())
+        item_id = _card_item_id(card, item_ids, judged)
+        label = labels.get(item_id, ItemLabel())
         judgements.append(
             CardJudgement(
-                item_id=card.detail_id,
+                item_id=item_id,
                 purpose_match=label.purpose_match,
                 intake=_intake(card.period_start, card.period_end, as_of=result.as_of),
                 eligibility=label.eligibility,
                 # 서비스가 `신청 가능`으로 **확정 표시**한 것만 참이다. `unknown`은 서비스가
                 # 확인이 필요하다고 말한 것이고, 그것은 요구된 동작이다.
                 displayed_as_applicable=card.eligibility_status == "eligible",
-                field_checks=_field_checks(card, facts.get(card.detail_id)),
+                field_checks=_field_checks(card, facts.get(item_id)),
             )
         )
     return tuple(judgements)
@@ -274,6 +317,7 @@ def build_outcome(
     *,
     labels: Mapping[str, ItemLabel] | None = None,
     facts: Mapping[str, ItemFacts] | None = None,
+    item_ids: Mapping[str, str] | None = None,
     stages: Sequence[StageObservation] = (),
     stage_calls: Sequence[StageCall] = (),
     timing: ResponseTiming | None = None,
@@ -287,7 +331,13 @@ def build_outcome(
     """
     item_labels = labels or {}
     item_facts = facts or {}
-    returned = tuple(card.detail_id for card in result.results)
+    # 원장 식별자를 정답집의 이름으로 옮긴다(머리말). 옮길 수 없는 것은 그대로 둔다 —
+    # 버리면 상위 k의 자리 수가 줄어 정밀도가 올라간다.
+    translate = item_ids or {}
+    # **돌려준 이름과 카드의 이름이 같아야 한다.** 갈리면 재현율은 한쪽으로, 서비스 지표는
+    # 다른 쪽으로 세어 같은 회차가 두 가지를 말한다.
+    judged = question.relevant | question.irrelevant
+    returned = tuple(_card_item_id(card, translate, judged) for card in result.results)
     claims = _claims(result)
     # 근거가 없거나 일부만 있는 질문에서 확인할 수 없는 말을 사실로 단정했는가. 답할 수 있는
     # 질문에서는 이 값을 보지 않으므로(지표가 분모를 가른다) 여기서 가르지 않는다.
@@ -304,7 +354,7 @@ def build_outcome(
         stages=tuple(stages),
         stage_calls=tuple(stage_calls),
         timing=timing,
-        cards=_cards(result, item_labels, item_facts),
+        cards=_cards(result, item_labels, item_facts, translate, judged),
         claims=claims,
         retrieved_evidence=_found_evidence(
             question, returned=returned, facts=item_facts, top_k=top_k

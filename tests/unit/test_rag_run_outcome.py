@@ -380,3 +380,112 @@ def test_an_answer_with_results_is_not_withholding():
     outcome = build_outcome(_question(), _result())
 
     assert outcome.withheld_entirely is False
+
+
+# --- 식별자 번역 ---------------------------------------------------------------
+#
+# 이 묶음이 고정하는 것: 검색이 돌려주는 원장 식별자와 정답집이 쓰는 원본 식별자는 **다른
+# 이름 공간**이다. 옮기지 않으면 재현율과 정밀도가 구조적으로 0이 되면서 숫자는 "못
+# 찾았다"로 읽힌다.
+
+
+def test_returned_ids_are_translated_to_the_golden_namespace():
+    """비교하는 두 집합이 영원히 교차하지 않으면 그 0은 품질이 아니라 배선의 결함이다."""
+    outcome = build_outcome(
+        _question(),
+        _result(results=[_card("6553f0c0c0c0c0c0c0c0c0c0")]),
+        item_ids={"6553f0c0c0c0c0c0c0c0c0c0": "bokjiro:WLF00001234"},
+    )
+
+    assert outcome.returned == ("bokjiro:WLF00001234",)
+    assert outcome.cards[0].item_id == "bokjiro:WLF00001234"
+
+
+def test_an_untranslatable_id_is_kept_rather_than_dropped():
+    """버리면 상위 k의 자리 수가 줄어 정밀도가 올라가고, 조회 실패가 점수를 올린다."""
+    outcome = build_outcome(_question(), _result(results=[_card("unmapped")]), item_ids={})
+
+    assert outcome.returned == ("unmapped",)
+
+
+def test_labels_and_facts_are_looked_up_by_the_translated_id():
+    """라벨과 원장 사실도 정답집의 이름으로 들어온다 — 한쪽만 옮기면 둘이 어긋난다."""
+    outcome = build_outcome(
+        _question(),
+        _result(results=[_card("objectid")]),
+        labels={"bokjiro:WLF1": ItemLabel(purpose_match="match", eligibility="met")},
+        facts={"bokjiro:WLF1": ItemFacts(period_end="2026-12-31")},
+        item_ids={"objectid": "bokjiro:WLF1"},
+    )
+
+    assert outcome.cards[0].purpose_match == "match"
+    assert outcome.cards[0].eligibility == "met"
+    assert outcome.cards[0].field_checks, "원장 사실을 찾았으면 칸 대조가 있어야 한다"
+
+
+def test_a_label_on_a_merged_away_posting_still_matches():
+    """판정은 원본에 붙고 결과는 대표에 붙는다 — 풀지 않으면 재현율이 구조적으로 깎인다."""
+    from src.core.types.ai_search import DuplicateSource
+
+    card = _card(
+        "rep",
+        duplicate_sources=[DuplicateSource(detail_id="dup", source="youthcenter", source_url=None)],
+    )
+    question = _question(relevant=frozenset({"youthcenter:Y1"}))
+
+    outcome = build_outcome(
+        question,
+        _result(results=[card]),
+        item_ids={"rep": "bokjiro:B1", "dup": "youthcenter:Y1"},
+    )
+
+    assert outcome.returned == ("youthcenter:Y1",)
+    assert outcome.cards[0].item_id == "youthcenter:Y1"
+
+
+def test_the_representative_is_used_when_nothing_was_judged():
+    """판정된 것이 없으면 어느 이름을 골라도 지표가 같다 — 사람이 읽기 쉬운 쪽을 고른다."""
+    from src.core.types.ai_search import DuplicateSource
+
+    card = _card(
+        "rep",
+        duplicate_sources=[DuplicateSource(detail_id="dup", source="youthcenter", source_url=None)],
+    )
+
+    outcome = build_outcome(
+        _question(),
+        _result(results=[card]),
+        item_ids={"rep": "bokjiro:B1", "dup": "youthcenter:Y1"},
+    )
+
+    assert outcome.returned == ("bokjiro:B1",)
+
+
+def test_a_merged_card_still_occupies_one_slot():
+    """자리를 둘 차지하게 하면 상위 k가 부풀고 정밀도가 올라간다."""
+    from src.core.types.ai_search import DuplicateSource
+
+    card = _card(
+        "rep",
+        duplicate_sources=[DuplicateSource(detail_id="dup", source="youthcenter", source_url=None)],
+    )
+
+    outcome = build_outcome(
+        _question(relevant=frozenset({"youthcenter:Y1"})),
+        _result(results=[card]),
+        item_ids={"rep": "bokjiro:B1", "dup": "youthcenter:Y1"},
+    )
+
+    assert len(outcome.returned) == 1
+    assert len(outcome.cards) == 1
+
+
+def test_the_returned_names_and_the_card_names_agree():
+    """갈리면 같은 회차가 재현율과 서비스 지표에서 두 가지를 말한다."""
+    outcome = build_outcome(
+        _question(relevant=frozenset({"bokjiro:B1"})),
+        _result(results=[_card("rep")]),
+        item_ids={"rep": "bokjiro:B1"},
+    )
+
+    assert outcome.returned == tuple(card.item_id for card in outcome.cards)
