@@ -26,6 +26,7 @@ from fastapi.responses import HTMLResponse
 
 from src.api.deps import (
     get_metric_round_repository,
+    get_orchestrator,
     get_variant_round_repository,
     get_workbench_grid_service,
     get_workbench_service,
@@ -48,6 +49,7 @@ from src.api.presenters.workbench_grid_presenter import (
 )
 from src.api.presenters.workbench_page import render_page
 from src.api.presenters.workbench_presenter import to_workbench_health_response
+from src.api.presenters.workbench_runs_presenter import to_run_triggered, to_runnable_list
 from src.api.responses.common import problem_response
 from src.api.responses.spreadsheet import SpreadsheetResponse
 from src.api.schemas.workbench import (
@@ -60,6 +62,9 @@ from src.api.schemas.workbench import (
     MetricRoundListResponse,
     QuestionGridResponse,
     QuestionGridRow,
+    RunnableDagListResponse,
+    RunTriggeredResponse,
+    RunTriggerRequest,
     VariantRoundListResponse,
     WorkbenchHealthResponse,
 )
@@ -79,6 +84,13 @@ from src.api.schemas.workbench_authoring import (
 )
 from src.api.services.workbench_grid_service import WorkbenchGridService
 from src.api.services.workbench_service import WorkbenchService
+from src.core.services.evaluation.runs import (
+    RUNNABLE,
+    OrchestratorUnavailable,
+    RunNotAllowed,
+    allowed,
+    clean_conf,
+)
 from src.shared.config.containers import CONTAINERS
 
 _CONTAINER = next(container for container in CONTAINERS if container.app == "src.api.workbench:app")
@@ -160,8 +172,13 @@ def export_grid(
 async def import_grid(
     by: str = Form(min_length=1, max_length=100, description="올린 사람(자기 신고)"),
     scope: str = Form(default="questions", description="questions 또는 labels"),
+    then_run: str = Form(
+        default="",
+        description="되읽은 뒤 이어서 깨울 회차. 비우면 깨우지 않는다",
+    ),
     upload: UploadFile = File(description="내려받은 엑셀을 고쳐서 올린다"),
     service: WorkbenchGridService = Depends(get_workbench_grid_service),
+    orchestrator=Depends(get_orchestrator),
 ) -> GridImportResponse:
     """고친 엑셀을 되읽어 반영한다.
 
@@ -178,7 +195,81 @@ async def import_grid(
         if scope.strip() == "labels"
         else service.import_questions(data, by=by)
     )
-    return to_grid_import(applied, scope=scope.strip() or "questions")
+    # **되읽기가 끝난 뒤에 깨운다.** 먼저 깨우면 그 회차가 고치기 전의 골든셋으로 돌고, 사람은
+    # 고친 것으로 잰 숫자라고 믿는다.
+    dag_id = then_run.strip()
+    if not dag_id:
+        return to_grid_import(applied, scope=scope.strip() or "questions")
+    try:
+        if orchestrator is None:
+            raise OrchestratorUnavailable(
+                "오케스트레이터 주소나 자격증명이 설정에 없습니다 — 그 화면에서 직접 누르십시오"
+            )
+        run_id = orchestrator.trigger(allowed(dag_id).dag_id, clean_conf(dag_id, {}))
+    except (OrchestratorUnavailable, RunNotAllowed) as problem:
+        # **되읽기 실패로 올리지 않는다.** 행은 이미 들어갔고, 실패로 돌려주면 사람이 같은
+        # 파일을 다시 올려 행마다 저장소에 다시 쓴다.
+        return to_grid_import(
+            applied, scope=scope.strip() or "questions", trigger_problem=str(problem)
+        )
+    return to_grid_import(
+        applied,
+        scope=scope.strip() or "questions",
+        triggered_dag=dag_id,
+        triggered_run=run_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 회차 깨우기 — 작업대에서 실험을 돌리고 결과를 같은 화면에서 본다
+#
+# **평가 회차만** 깨울 수 있다(`runs.RUNNABLE`). 이 화면에는 인증이 없어서 어느 회차든 깨울 수
+# 있게 두면 주소를 아는 누구나 전수 재색인과 수집을 돌릴 수 있고, 그것은 이 화면이 하기로 한
+# 일이 아니다.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/runs", response_model=RunnableDagListResponse)
+def runnable_dags(
+    orchestrator=Depends(get_orchestrator),
+) -> RunnableDagListResponse:
+    """깨울 수 있는 회차와, 지금 깨울 수 있는 상태인가.
+
+    끼우지 못했어도 **목록은 돌려준다** — 무엇을 돌릴 수 있는지는 설정과 무관한 사실이고,
+    목록까지 감추면 사람이 오케스트레이터 화면에서 무엇을 찾아야 하는지 모른다.
+    """
+    return to_runnable_list(
+        RUNNABLE,
+        available=orchestrator is not None,
+        reason=""
+        if orchestrator is not None
+        else "오케스트레이터 주소나 자격증명이 설정에 없다 — 그 화면에서 직접 누른다",
+    )
+
+
+@router.post(
+    "/api/runs",
+    response_model=RunTriggeredResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=REJECTED,
+)
+def trigger_run(
+    body: RunTriggerRequest,
+    orchestrator=Depends(get_orchestrator),
+) -> RunTriggeredResponse:
+    """회차 하나를 깨운다.
+
+    선언에 없는 값은 **버린다**(`runs.clean_conf`). 실제로 넘긴 값을 그대로 돌려주는 이유:
+    돌려주지 않으면 사람이 한도를 줄여 돌렸다고 믿는데 그 열이 버려진 상태를 알 수 없고,
+    공급자 호출이 비용인 회차에서 그 오해는 바로 돈이다.
+    """
+    if orchestrator is None:
+        raise OrchestratorUnavailable(
+            "오케스트레이터 주소나 자격증명이 설정에 없습니다 — 그 화면에서 직접 누르십시오"
+        )
+    conf = clean_conf(body.dag_id, dict(body.conf))
+    run_id = orchestrator.trigger(allowed(body.dag_id).dag_id, conf)
+    return to_run_triggered(body.dag_id, run_id, conf)
 
 
 # ---------------------------------------------------------------------------

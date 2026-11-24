@@ -101,6 +101,7 @@ _TEMPLATE = """<!doctype html>
     <button data-tab="rounds">조합 시험</button>
     <button data-tab="metrics">지표</button>
     <button data-tab="grid">골든셋 표</button>
+    <button data-tab="runs">실험 돌리기</button>
   </div>
 
   <section id="home" class="panel on">
@@ -195,6 +196,16 @@ _TEMPLATE = """<!doctype html>
     </tr></thead><tbody id="src-rows"></tbody></table>
   </section>
 
+  <section id="runs" class="panel">
+    <p class="mut">여기서 평가 회차를 <b>돌린다</b>. 돌릴 수 있는 것은 <b>평가 회차뿐</b>이다 —
+      이 화면에는 인증이 없어서 어느 회차든 깨울 수 있게 두면 주소를 아는 누구나 전수 재색인과
+      수집을 돌릴 수 있고, 그것은 이 화면이 하기로 한 일이 아니다.</p>
+    <p class="mut"><b>질문마다 공급자 호출이 비용이다.</b> 한도를 적어 줄여 보는 길을 먼저 쓴다.
+      돌린 결과는 <b>지표</b> 탭에서 본다.</p>
+    <div id="run-state" class="warn"></div>
+    <div class="cards" id="run-cards"></div>
+  </section>
+
   <section id="grid" class="panel">
     <p class="mut">골든셋을 <b>표로 보고 고치는</b> 자리. 생성 파이프라인이 만든 행이라 틀린 것이
       섞여 있고, 사람이 할 일은 적합 여부를 처음부터 매기는 것이 아니라 <b>틀린 행을 고치는
@@ -208,6 +219,14 @@ _TEMPLATE = """<!doctype html>
         <select id="g-scope">
           <option value="questions">질문</option>
           <option value="labels">라벨</option>
+        </select>
+      </label>
+      <label>올린 뒤 이어서
+        <select id="g-then">
+          <option value="">돌리지 않는다</option>
+          <option value="evaluate_rag_suite">세 단계 이어서</option>
+          <option value="gather_rag_evidence">RAG 검색 테스트</option>
+          <option value="evaluate_pipelines">지표 측정·판정</option>
         </select>
       </label>
       <button id="g-upload">올린다</button>
@@ -317,6 +336,7 @@ function tab(name) {
   if (name === "rounds") loadRounds();
   if (name === "metrics") loadMetrics();
   if (name === "grid") loadGrid();
+  if (name === "runs") loadRuns();
   // 판정 탭에서도 다시 읽는다. 그러지 않으면 상세 화면에서 담은 후보도, 팀원이 방금 올린
   // 질문도 이 화면에 영원히 나타나지 않는다 — "판정 탭에서 매긴다"는 안내가 거짓이 된다.
   if (name === "judge") loadQuestions().then(judgeView);
@@ -965,6 +985,7 @@ $("g-upload").addEventListener("click", async () => {
   const form = new FormData();
   form.append("by", who());
   form.append("scope", $("g-scope").value);
+  form.append("then_run", $("g-then").value);
   form.append("upload", file);
   $("g-msg").textContent = "올리는 중...";
   try {
@@ -977,12 +998,127 @@ $("g-upload").addEventListener("click", async () => {
     }
     // 바뀌지 않은 행도 확인으로 세어진다 — 그 행을 내보내고 다시 올린 사람은 본 사람이고,
     // 그 사실이 진도의 분자다.
-    $("g-msg").textContent = data.applied + "행을 반영했다(바뀌지 않은 행도 확인으로 센다).";
+    let said = data.applied + "행을 반영했다(바뀌지 않은 행도 확인으로 센다).";
+    // 깨우지 못한 것을 **되읽기 실패로 보이지 않는다** — 그렇게 보이면 사람이 같은 파일을
+    // 다시 올리고, 그 되읽기가 행마다 저장소에 다시 쓴다.
+    if (data.triggered_run) said += " 이어서 " + data.triggered_dag + " 회차를 돌렸다: " + data.triggered_run;
+    if (data.trigger_problem) said += " (반영은 끝났고 회차만 못 깨웠다: " + data.trigger_problem + ")";
+    $("g-msg").textContent = said;
     await loadGrid();
   } catch (e) {
     $("g-msg").textContent = "거절: " + e.message;
   }
 });
+
+// --- 실험 돌리기 ---
+//
+// 값의 뜻은 각 DAG의 머리말이 소유한다. 여기서는 **선언이 말한 열만** 그려서, 회차를 하나 더할
+// 때 화면을 고치지 않아도 되게 한다 — 선언에 열을 더하면 칸이 저절로 생긴다.
+
+//: 열 이름 → 화면이 그릴 입력의 모양. 모르는 열은 글자 칸으로 그린다(선언이 먼저 늘어나도
+//: 화면이 막히지 않게).
+const RUN_FIELDS = {
+  limit: { kind: "number", label: "앞에서 몇 개만 (0이면 전부)" },
+  candidates: { kind: "number", label: "질문당 후보 상한" },
+  questions_only: { kind: "flag", label: "질문만 담는다 (공급자 호출 0)" },
+  dry_run: { kind: "flag", label: "담지 않고 무엇을 할지만 본다" },
+  gating_only: { kind: "flag", label: "관문용 질문만" },
+  budget: { kind: "flag", label: "예산 경로 (비용이 든다)" },
+  variant: { kind: "text", label: "조합 이름 (비우면 그 기계의 기본값)" },
+  variants: { kind: "list", label: "조합 이름들 (쉼표로)" },
+  stages: { kind: "list", label: "단계 (golden, evidence, judge)" },
+  pipelines: { kind: "list", label: "파이프라인 (비우면 전부)" },
+  dataset: { kind: "text", label: "질문 묶음 이름" },
+};
+
+function runField(name) {
+  const spec = RUN_FIELDS[name] || { kind: "text", label: name };
+  const wrap = document.createElement("label");
+  wrap.appendChild(el("span", spec.label + " "));
+  const input = document.createElement("input");
+  if (spec.kind === "flag") {
+    input.type = "checkbox";
+  } else if (spec.kind === "number") {
+    input.type = "number";
+    input.min = "0";
+    input.value = "0";
+  } else {
+    input.type = "text";
+  }
+  input.dataset.field = name;
+  input.dataset.kind = spec.kind;
+  wrap.appendChild(input);
+  return wrap;
+}
+
+function runConf(card) {
+  const conf = {};
+  for (const input of card.querySelectorAll("input[data-field]")) {
+    const name = input.dataset.field;
+    const kind = input.dataset.kind;
+    if (kind === "flag") {
+      conf[name] = input.checked;
+    } else if (kind === "number") {
+      conf[name] = Number(input.value || 0);
+    } else if (kind === "list") {
+      // 빈 칸을 **빈 목록으로** 보낸다. 빈 글자 하나가 담긴 목록을 보내면 그 회차가 "이름 없는
+      // 조합"을 돌리려 하고, 배선이 그것을 거절한다.
+      const parts = (input.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      conf[name] = parts;
+    } else if ((input.value || "").trim()) {
+      conf[name] = input.value.trim();
+    }
+  }
+  return conf;
+}
+
+async function loadRuns() {
+  const host = $("run-cards");
+  host.replaceChildren(el("p", "불러오는 중..."));
+  let data;
+  try {
+    data = await get(PREFIX + "/api/runs");
+  } catch (e) {
+    host.replaceChildren(el("p", "실패: " + e.message));
+    return;
+  }
+  // 끼우지 못했어도 목록은 그린다 — 무엇을 돌릴 수 있는지는 설정과 무관한 사실이고, 감추면
+  // 사람이 오케스트레이터 화면에서 무엇을 찾아야 하는지 모른다.
+  $("run-state").textContent = data.available ? "" : "지금은 여기서 돌릴 수 없다: " + data.reason;
+  const frag = document.createDocumentFragment();
+  for (const dag of data.dags || []) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.appendChild(el("h3", dag.label + " (" + dag.dag_id + ")"));
+    card.appendChild(el("p", dag.why));
+    const form = document.createElement("div");
+    form.className = "bar";
+    for (const name of dag.params || []) form.appendChild(runField(name));
+    card.appendChild(form);
+    const button = el("button", "돌린다");
+    button.disabled = !data.available;
+    const said = el("span", "");
+    said.className = "mut";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      said.textContent = "깨우는 중...";
+      try {
+        const run = await post(PREFIX + "/api/runs", { dag_id: dag.dag_id, conf: runConf(card) });
+        // 실제로 넘긴 값을 그대로 보인다. 보이지 않으면 사람이 한도를 줄여 돌렸다고 믿는데
+        // 그 열이 버려진 상태를 알 수 없고, 호출이 비용인 회차에서 그 오해는 바로 돈이다.
+        said.textContent = "돌렸다: " + run.run_id + " / 넘긴 값 " + JSON.stringify(run.conf);
+      } catch (e) {
+        said.textContent = "거절: " + e.message;
+      } finally {
+        button.disabled = !data.available;
+      }
+    });
+    card.appendChild(button);
+    card.appendChild(said);
+    frag.appendChild(card);
+  }
+  host.replaceChildren(frag);
+}
 
 // --- 지표 ---
 //

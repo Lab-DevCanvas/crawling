@@ -60,6 +60,23 @@ def to_label_grid(rows: Sequence[LabelRowView]) -> LabelGridResponse:
     return LabelGridResponse(rows=[to_label_row(row) for row in rows])
 
 
-def to_grid_import(applied: int, *, scope: str) -> GridImportResponse:
-    """되읽은 결과. 반영한 행 수를 그대로 돌려준다 — 사람이 "몇 행이 들어갔나"로 확인한다."""
-    return GridImportResponse(applied=applied, scope=scope)
+def to_grid_import(
+    applied: int,
+    *,
+    scope: str,
+    triggered_dag: str = "",
+    triggered_run: str = "",
+    trigger_problem: str = "",
+) -> GridImportResponse:
+    """되읽은 결과. 반영한 행 수를 그대로 돌려준다 — 사람이 "몇 행이 들어갔나"로 확인한다.
+
+    이어서 깨운 회차와 그 실패를 **따로** 싣는다. 합치면 깨우지 못한 것이 되읽기 실패로 읽혀
+    사람이 같은 파일을 다시 올리고, 그 되읽기가 행마다 저장소에 다시 쓴다.
+    """
+    return GridImportResponse(
+        applied=applied,
+        scope=scope,
+        triggered_dag=triggered_dag,
+        triggered_run=triggered_run,
+        trigger_problem=trigger_problem,
+    )

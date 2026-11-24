@@ -360,6 +360,34 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `PIPELINE_EVALUATION_ROUND_TIMEOUT_MINUTES` | 회차 전체를 끊는 시간 |
 | `PIPELINE_EVALUATION_KEPT_OUTPUT` | 남길 출력 길이 |
 
+#### 골든셋 생성
+
+질문 50건의 구성은 환경변수가 아니라 `pipelines/evaluation_questions.toml`과
+`pipelines/evaluation_profiles.toml`이 갖는다 — 환경으로 두면 무엇을 물었는지가 회차 기록과
+이어지지 않는다. 여기 있는 것은 **어디서 얼마나 돌릴지**뿐이다.
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `GOLDEN_SET_IMAGE` | 생성을 돌릴 이미지 |
+| `GOLDEN_SET_MEMORY_LIMIT` | 상한 |
+| `GOLDEN_SET_ENV_FILE` | 환경파일 |
+| `GOLDEN_SET_CANDIDATES` | 질문당 후보 상한. **올리면 공급자 호출이 그만큼 늘어난다** |
+| `GOLDEN_SET_TIMEOUT_MINUTES` | 회차 전체를 끊는 시간. 생성이 가장 오래 걸린다 |
+| `GOLDEN_SET_KEPT_OUTPUT` | 남길 출력 길이 |
+
+#### RAG 증거 수집
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `RAG_EVIDENCE_IMAGE` | 수집을 돌릴 이미지 |
+| `RAG_EVIDENCE_MEMORY_LIMIT` | 상한 |
+| `RAG_EVIDENCE_ENV_FILE` | 환경파일 |
+| `RAG_EVIDENCE_TIMEOUT_MINUTES` | 회차 전체를 끊는 시간. 질문당 검색 한 번이라 생성보다 짧다 |
+| `RAG_EVIDENCE_KEPT_OUTPUT` | 남길 출력 길이 |
+
+**조합은 환경에 두지 않는다.** 회차를 누를 때 `variant`로 넣는다 — 환경에 두면 다른 조합을
+시험할 때마다 배포가 되고, 조합을 갈아끼워 견주는 것이 이 평가의 목적이다.
+
 #### 알림
 
 | 환경변수 | 무엇을 바꾸나 |

@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
     from src.core.ports.golden_labeler import GoldenLabelerPort
+    from src.core.ports.orchestrator import OrchestratorPort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
 
@@ -818,6 +819,28 @@ def get_metric_round_repository(db: Database = Depends(get_db)):
     from src.infra.repositories.metric_round_repository import MetricRoundRepository
 
     return MetricRoundRepository(db)
+
+
+def get_orchestrator() -> "OrchestratorPort | None":
+    """회차를 깨우는 구현. **설정이 없으면 None이다.**
+
+    예외를 올리지 않고 None을 돌려주는 이유: 목록을 보는 요청도 이 의존을 거치는데, 끼우지
+    못한 상태에서 목록까지 500이 되면 화면이 "무엇을 깨울 수 있는가"조차 보여 주지 못한다.
+    깨우려는 요청이 None을 만나면 그때 거절한다 — 그 거절은 사유가 분명하다.
+    """
+    from src.core.services.evaluation.runs import OrchestratorUnavailable
+    from src.infra.airflow_orchestrator import AirflowOrchestrator
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    try:
+        return AirflowOrchestrator(
+            settings.orchestrator_api_url,
+            settings.orchestrator_api_user,
+            settings.orchestrator_api_password,
+        )
+    except OrchestratorUnavailable:
+        return None
 
 
 def get_workbench_grid_service(db: Database = Depends(get_db)) -> "WorkbenchGridService":

@@ -154,7 +154,60 @@ class GridConfirmRequest(BaseModel):
 
 
 class GridImportResponse(BaseModel):
-    """되읽은 결과."""
+    """되읽은 결과, 그리고 이어서 깨운 회차가 있으면 그것."""
 
     applied: int = Field(description="반영한 행 수")
     scope: str = Field(description="질문인가 라벨인가")
+    triggered_dag: str = Field(
+        default="", description="이어서 깨운 회차. 깨우지 않았으면 빈 문자열"
+    )
+    triggered_run: str = Field(
+        default="", description="그 회차의 식별자. 오케스트레이터 화면에서 이 이름을 찾는다"
+    )
+    trigger_problem: str = Field(
+        default="",
+        description=(
+            "깨우지 못한 사유. **되읽기는 이미 끝났다** — 둘을 한 숫자로 합치지 않는 이유는,"
+            " 깨우지 못한 것을 되읽기 실패로 읽으면 사람이 같은 파일을 다시 올리게 되고 그"
+            " 되읽기가 행마다 저장소에 다시 쓴다"
+        ),
+    )
+
+
+class RunnableDagRead(BaseModel):
+    """작업대에서 깨울 수 있는 회차 하나."""
+
+    dag_id: str = Field(description="회차의 이름")
+    label: str = Field(description="사람이 읽는 이름")
+    params: list[str] = Field(description="이 회차가 받는 값의 이름. 여기 없는 열을 넘기면 버린다")
+    why: str = Field(description="왜 이 회차를 화면에서 깨울 수 있게 두는가")
+
+
+class RunnableDagListResponse(BaseModel):
+    """깨울 수 있는 회차 목록. **평가만** 있다 — 수집·전수 재색인은 없다."""
+
+    dags: list[RunnableDagRead]
+    available: bool = Field(
+        description=(
+            "오케스트레이터를 끼웠는가. 거짓이면 깨울 수 없고, 사람은 오케스트레이터 화면에서"
+            " 직접 누른다 — 조용히 성공을 돌려주지 않는다"
+        )
+    )
+    reason: str = Field(description="끼우지 못한 사유. 끼웠으면 빈 문자열")
+
+
+class RunTriggerRequest(BaseModel):
+    """회차 하나를 깨운다."""
+
+    dag_id: str = Field(min_length=1, description="깨울 회차의 이름")
+    conf: dict[str, object] = Field(
+        default_factory=dict, description="그 회차가 받는 값. 선언에 없는 열은 버린다"
+    )
+
+
+class RunTriggeredResponse(BaseModel):
+    """깨운 결과."""
+
+    dag_id: str = Field(description="깨운 회차")
+    run_id: str = Field(description="그 회차의 식별자. 오케스트레이터 화면에서 이 이름을 찾는다")
+    conf: dict[str, object] = Field(description="실제로 넘긴 값. 버려진 열은 여기 없다")

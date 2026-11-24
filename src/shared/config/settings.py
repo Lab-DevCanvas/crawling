@@ -139,6 +139,17 @@ class Settings(BaseSettings):
     # 수집 실패 기록(collection_failures)을 자동으로 지우기까지의 일수.
     collection_record_retention_days: int = 30
 
+    # 작업대가 평가 회차를 깨울 오케스트레이터. **셋이 다 있어야 그 기능이 선다** — 하나라도
+    # 비면 조립이 거절하고, 화면은 "깨울 수 없다"를 그대로 보인다(조용히 성공을 돌려주면
+    # 사람은 돌렸다고 믿는데 아무 회차도 돌지 않는다).
+    #
+    # 주소는 **사설망의 내부 주소**를 넣는다. 바깥 주소는 고정이 아니라고 적혀 있고
+    # (docs/deployment-gcp.md), 고정이 아닌 값을 설정에 박으면 기계를 다시 만드는 날 조용히
+    # 엉뚱한 곳을 가리킨다.
+    orchestrator_api_url: str = ""
+    orchestrator_api_user: str = ""
+    orchestrator_api_password: str = ""
+
     # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
     # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는
     # 테스트와 CI 단계는 실패가 아니라 **건너뛴다**. 값을 주입하면 그대로 동작한다.
