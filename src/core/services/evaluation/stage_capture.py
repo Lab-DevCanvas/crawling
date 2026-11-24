@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from src.core.services.evaluation.rag import StageObservation
+from src.core.services.evaluation.rag import StageCall, StageObservation
 from src.shared.config.variants import OBSERVED_STAGE_ORDER
 
 
@@ -105,4 +105,48 @@ class StageCollector:
 
     def requests(self) -> tuple[str, ...]:
         """관측이 있는 요청 식별자. 증거를 만드는 쪽이 훑는다."""
+        return tuple(self._by_request)
+
+
+def call_payload(call: StageCall) -> dict[str, Any]:
+    """증거 파일에 싣는 모양. 키의 단일 출처는 `rag_evidence`이고 여기서는 값만 만든다."""
+    return {"stage": call.stage, "attempt": call.attempt, "elapsed_ms": call.elapsed_ms}
+
+
+class CallCollector:
+    """한 회차가 돌린 요청들의 **공급자 호출 시간**.
+
+    `SearchCallRecorderPort`를 만족한다. `StageCollector`와 따로 두는 이유: 둘이 재는 자리가
+    다르다(후보를 떨구는 단계 / 공급자를 부르는 자리). 한 객체에 합치면 어느 목록이 어느
+    뜻인지를 쓰는 쪽이 매번 가려야 하고, 한 번 틀리면 시간이 후보 수로 세어진다.
+
+    메모리에만 쌓이므로 **회차와 함께 사라진다.** 요청 경로에 끼우면 프로세스가 사는 동안
+    자란다 — 끼우지 않는 것이 기본값인 이유다.
+
+    **단계 이름을 검사하지 않는다.** 공급자가 있는 자리는 후보를 떨구는 자리와 다른 목록이고
+    (`STAGE_NAMES` vs `OBSERVED_STAGE_ORDER`), 호출이 감싸인 단계에는 둘 중 어느 목록에도
+    없는 이름(`request`·`admission`)이 올 수 있다. 거절하면 그 회차의 시간이 통째로 사라지고,
+    사라진 시간은 "빨랐다"로 읽힌다. 그래서 받아 적고, 지표가 단계별로 나눠 보여 준다.
+    """
+
+    def __init__(self) -> None:
+        self._by_request: dict[str, list[StageCall]] = {}
+
+    def observe_call(
+        self,
+        *,
+        request_id: str,
+        stage: str,
+        attempt: int,
+        elapsed_ms: float,
+    ) -> None:
+        self._by_request.setdefault(request_id, []).append(
+            StageCall(stage=stage, attempt=attempt, elapsed_ms=elapsed_ms)
+        )
+
+    def calls(self, request_id: str) -> tuple[StageCall, ...]:
+        """그 요청의 호출을 적힌 순서대로."""
+        return tuple(self._by_request.get(request_id, ()))
+
+    def requests(self) -> tuple[str, ...]:
         return tuple(self._by_request)

@@ -20,7 +20,10 @@ from src.core.ports.ai_search import (
     VectorRetrieverPort,
 )
 from src.core.ports.search_query_log import SearchQueryLogPort
-from src.core.ports.search_stages import SearchStageRecorderPort
+from src.core.ports.search_stages import (
+    SearchCallRecorderPort,
+    SearchStageRecorderPort,
+)
 from src.core.ports.search_trace import SearchTracePort
 from src.core.services.search_duplicates import group_search_duplicates
 from src.core.services.search_policy import (
@@ -103,6 +106,7 @@ class AISearchService:
         relevance: RelevancePort | None = None,
         query_log: SearchQueryLogPort | None = None,
         stage_recorder: SearchStageRecorderPort | None = None,
+        call_recorder: SearchCallRecorderPort | None = None,
         trace_store: SearchTracePort | None = None,
         trace_metadata: dict | None = None,
     ):
@@ -114,6 +118,8 @@ class AISearchService:
         self.query_log = query_log
         #: 평가용 후보 관측은 기존 계약을 유지한다. 운영 진단은 별도 trace_store에 기록한다.
         self.stage_recorder = stage_recorder
+        #: 공급자 호출 시간을 평가 회차로 내보내는 자리. 운영 조립은 끼우지 않는다.
+        self.call_recorder = call_recorder
         self.trace_store = trace_store
         self.trace_metadata = trace_metadata or {}
 
@@ -127,7 +133,11 @@ class AISearchService:
         now = datetime.now(ZoneInfo("Asia/Seoul"))
         request_id = request_id or str(uuid4())
         trace = SearchTrace(
-            request_id, self.trace_store, command.conversation_id, command.message_id
+            request_id,
+            self.trace_store,
+            command.conversation_id,
+            command.message_id,
+            call_recorder=self.call_recorder,
         )
         token = active_trace.set(trace)
         admitted = False

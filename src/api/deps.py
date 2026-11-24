@@ -447,6 +447,7 @@ def build_ai_search_service(
     variant_name: str,
     *,
     stage_recorder: object | None = None,
+    call_recorder: object | None = None,
     trace_source: str = "operational",
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
@@ -577,6 +578,9 @@ def build_ai_search_service(
         # 조립을 여기 하나로 두는 이유는 위와 같다 — 평가가 따로 조립하면 평가가 잰 파이프라인과
         # 운영이 도는 파이프라인이 갈린다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
+        # 공급자 호출 시간을 평가 회차로 내보내는 자리. 운영 호출은 넘기지 않으므로 None이고,
+        # 그러면 그 기록은 일어나지 않는다 — 요청마다 메모리에 쌓이는 것을 막는다.
+        call_recorder=call_recorder,  # type: ignore[arg-type]
         # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
         trace_store=get_search_trace_repository(),
         trace_metadata={

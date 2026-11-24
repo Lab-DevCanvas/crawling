@@ -7,6 +7,7 @@ from contextvars import ContextVar
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from src.core.ports.search_stages import SearchCallRecorderPort
 from src.core.ports.search_trace import SearchTracePort
 from src.core.types.ai_search import SearchTraceEvent
 from src.shared.secret_scrub import scrub
@@ -28,10 +29,18 @@ def clean(value):
 
 class SearchTrace:
     def __init__(
-        self, request_id: str, store: SearchTracePort | None, conversation_id=None, message_id=None
+        self,
+        request_id: str,
+        store: SearchTracePort | None,
+        conversation_id=None,
+        message_id=None,
+        call_recorder: SearchCallRecorderPort | None = None,
     ):
         self.request_id, self.store = request_id, store
         self.conversation_id, self.message_id = conversation_id, message_id
+        #: 공급자 호출 시간을 평가 회차로 내보내는 자리. 운영 조립은 끼우지 않는다 —
+        #: 끼우면 요청마다 메모리에 쌓이고, 그 쓸모는 한 회차 안에서만 있다.
+        self.call_recorder = call_recorder
         self.events: list[SearchTraceEvent] = []
         self.started = time.monotonic()
         self.stage = "admission"
@@ -53,6 +62,7 @@ class SearchTrace:
             clean(data or {}),
         )
         self.events.append(event)
+        self._export_call(stage, elapsed_ms)
         if self.store is None or self.storage_status == "failed":
             return
         try:
@@ -70,6 +80,29 @@ class SearchTrace:
                 self.request_id,
                 type(exc).__name__,
             )
+
+    def _export_call(self, stage: str, elapsed_ms) -> None:
+        """공급자 호출이면 그 시간을 평가 회차로 내보낸다.
+
+        **어느 단계의 호출인지는 이 객체가 안다.** 공급자 어댑터는 자기가 어느 단계에서
+        불렸는지 모르므로(`model_response`라는 이름만 적는다), 그 호출을 감싸고 있던 단계를
+        여기서 붙인다 — `self.stage`는 마지막으로 `started`를 적은 단계이고 공급자 응답은
+        `received`라 그 값을 덮지 않는다.
+
+        실패를 삼킨다. 평가를 위해 둔 장치가 사용자의 검색을 깨뜨리면 쓸모와 대가가 맞지 않는다.
+        """
+        if self.call_recorder is None or stage != "model_response" or elapsed_ms is None:
+            return
+        try:
+            self.call_recorder.observe_call(
+                request_id=self.request_id,
+                stage=self.stage,
+                # 공급자 어댑터가 호출 안에서 재시도하지 않으므로 호출 하나가 곧 시도 하나다.
+                attempt=1,
+                elapsed_ms=float(elapsed_ms),
+            )
+        except Exception:  # noqa: BLE001 - 관측 기록 실패가 검색을 깨뜨리지 않게 한다
+            logger.warning("공급자 호출 시간 기록 실패 stage=%s", self.stage, exc_info=True)
 
     def payload(self) -> dict:
         return {"request_id": self.request_id}
