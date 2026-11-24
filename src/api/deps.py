@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from src.api.services.metrics_service import MetricsService
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
+    from src.core.ports.golden_labeler import GoldenLabelerPort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
 
@@ -872,4 +873,35 @@ def get_interest_similarity_service() -> "InterestSimilarityService":
         index,
         artifact["vectors"],
         InterestEmbeddingCache(index, embedding),
+    )
+
+
+def build_golden_labeler() -> "GoldenLabelerPort":
+    """골든셋 생성이 쓰는 뽑기 구현.
+
+    왜 조립이 여기인가: 조립 지점은 `src/api/deps.py`와 각 배치 스크립트 둘뿐이고(AGENTS.md),
+    이 구현은 **배치 둘 이상이 쓸 수 있는 것**이라 스크립트 안에 두면 복제된다.
+
+    **벡터 설정을 넘기지 않는다.** 뽑기는 임베딩을 쓰지 않으므로 모델·차원에 빈 값을 넘긴다 —
+    그럴듯한 기본값을 넘기면 혹시 그 경로가 쓰이게 될 때 틀린 모델로 조용히 임베딩한다.
+    빈 값은 공급자에서 바로 터진다(같은 판단이 검색 조립에도 적혀 있다).
+    """
+    from src.infra.ai_google import GoogleAI
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    if not settings.google_ai_studio_api_key:
+        # 키 없이 조립해 두고 호출 시점에 터지게 하면, 질문 수만큼 실패가 쌓인 뒤에야 원인이
+        # 보인다. 조립에서 거절하면 회차가 **한 번에** 그 이유를 말한다.
+        raise SearchVariantSetupError(
+            "골든셋 생성에는 공급자 키가 필요합니다 — GOOGLE_AI_STUDIO_API_KEY가 비어 있습니다"
+        )
+    return GoogleAI(
+        settings.google_ai_studio_api_key,
+        settings.ai_query_model,
+        settings.ai_generation_model,
+        "",
+        0,
+        settings.ai_provider_timeout_seconds,
+        base_url=settings.google_generative_base_url,
     )

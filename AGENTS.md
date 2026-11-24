@@ -57,6 +57,7 @@ python scripts/run_collectors.py           # 전체 collector 실행 + MongoDB �
 python scripts/run_refinement.py           # 데이터 정제 배치(ANTHROPIC_API_KEY 필요 — 아래 "지금 못 하는 것")
 python scripts/reindex_search.py           # 검색 인덱스 재생성
 python scripts/dump_golden_set.py          # 정답집(질문·후보·판정)을 JSON으로 내려받기(읽기 전용)
+python scripts/build_golden_set.py --dry-run  # 골든셋 생성 파이프라인(질문·후보·라벨). --questions-only는 호출 0
 python scripts/gather_rag_evidence.py --variant baseline  # 정답집 질문을 실제 검색에 돌려 RAG 증거를 만든다
                                            #   질문마다 공급자를 부르므로 비용이다 — `--limit`으로 줄여 본다
 python scripts/migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮기기(한 번·멱등·이미 끝났다)
