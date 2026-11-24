@@ -83,3 +83,78 @@ class MetricRoundListResponse(BaseModel):
     """최근 판정 회차 — 새것부터."""
 
     rounds: list[MetricRoundRead]
+
+
+class QuestionGridRow(BaseModel):
+    """표의 질문 행 하나."""
+
+    question_id: str = Field(description="행을 가리키는 값. 고칠 수 없다")
+    text: str = Field(description="질문 문구")
+    intent: str = Field(description="이 질문으로 무엇을 드러내려는가")
+    profile_id: str = Field(description="어느 가상 사용자로 묻는가")
+    answerability: str = Field(description="원문에 답할 근거가 얼마나 있는가")
+    gating: bool = Field(description="합격·불합격 판정에 쓰는가")
+    expects_empty: bool = Field(description="빈 결과가 정답인 질문인가")
+    origin: str = Field(description="기계가 만들었는가, 사람이 썼는가")
+    verified_by: str = Field(description="사람이 이 행을 보았는가. 이름이 있으면 본 것이다")
+    required_evidence: int = Field(
+        description="필수 근거 수. 0이면 그 질문은 포함률 지표의 표본에서 빠진다"
+    )
+    required_facts: int = Field(description="필수 사실 수. 0이면 정답률 지표의 표본에서 빠진다")
+    labels: int = Field(description="이 질문에 붙은 공고 라벨 수")
+    labels_verified: int = Field(description="그중 사람이 본 수")
+
+
+class LabelGridRow(BaseModel):
+    """표의 라벨 행 하나 — 질문 하나 x 공고 하나."""
+
+    question_id: str = Field(description="행을 가리키는 값의 하나. 고칠 수 없다")
+    item_id: str = Field(description="행을 가리키는 값의 하나. 고칠 수 없다")
+    purpose_match: str = Field(description="질문의 목적과 맞는가")
+    eligibility: str = Field(description="이 사용자가 자격을 충족하는가")
+    reason: str = Field(description="왜 그 판정인가")
+    quotes: list[str] = Field(description="판정을 뒷받침하는 원문 구절")
+    missing_in_source: list[str] = Field(description="원문에서 확인할 수 없었던 조건")
+    missing_in_profile: list[str] = Field(description="프로필에 값이 없어 판정하지 못한 조건")
+    origin: str = Field(description="기계가 만들었는가, 사람이 고쳤는가")
+    verified_by: str = Field(description="사람이 이 행을 보았는가")
+
+
+class QuestionGridResponse(BaseModel):
+    """질문 표 전체."""
+
+    rows: list[QuestionGridRow]
+
+
+class LabelGridResponse(BaseModel):
+    """라벨 표 전체."""
+
+    rows: list[LabelGridRow]
+
+
+class GridEditRequest(BaseModel):
+    """셀 하나 이상을 고친다."""
+
+    by: str = Field(min_length=1, max_length=100, description="고치는 사람(자기 신고)")
+    changes: dict[str, object] = Field(description="고칠 열과 값. 고칠 수 없는 열 이름은 거절한다")
+
+
+class LabelEditRequest(GridEditRequest):
+    """라벨 행 하나를 고친다. 행을 가리키는 값을 본문에 담는다 —
+    공고 식별자에 콜론이 들어 있어 경로에 두면 읽는 쪽마다 다르게 쪼갠다."""
+
+    question_id: str = Field(min_length=1, description="어느 질문의 라벨인가")
+    item_id: str = Field(min_length=1, description="어느 공고의 라벨인가")
+
+
+class GridConfirmRequest(BaseModel):
+    """고칠 것이 없다 — 보았다는 사실만 적는다."""
+
+    by: str = Field(min_length=1, max_length=100, description="본 사람(자기 신고)")
+
+
+class GridImportResponse(BaseModel):
+    """되읽은 결과."""
+
+    applied: int = Field(description="반영한 행 수")
+    scope: str = Field(description="질문인가 라벨인가")

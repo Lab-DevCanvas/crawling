@@ -21,12 +21,13 @@
 원장에 **쓰지 않는다.** 그 사실은 쓰기를 기록하는 시험이 지킨다(`tests/unit/test_workbench.py`).
 """
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import HTMLResponse
 
 from src.api.deps import (
     get_metric_round_repository,
     get_variant_round_repository,
+    get_workbench_grid_service,
     get_workbench_service,
 )
 from src.api.presenters.metric_round_presenter import to_metric_round_list
@@ -38,11 +39,27 @@ from src.api.presenters.workbench_authoring_presenter import (
     to_question_detail_response,
     to_question_list_response,
 )
+from src.api.presenters.workbench_grid_presenter import (
+    to_grid_import,
+    to_label_grid,
+    to_label_row,
+    to_question_grid,
+    to_question_row,
+)
 from src.api.presenters.workbench_page import render_page
 from src.api.presenters.workbench_presenter import to_workbench_health_response
 from src.api.responses.common import problem_response
+from src.api.responses.spreadsheet import SpreadsheetResponse
 from src.api.schemas.workbench import (
+    GridConfirmRequest,
+    GridEditRequest,
+    GridImportResponse,
+    LabelEditRequest,
+    LabelGridResponse,
+    LabelGridRow,
     MetricRoundListResponse,
+    QuestionGridResponse,
+    QuestionGridRow,
     VariantRoundListResponse,
     WorkbenchHealthResponse,
 )
@@ -60,6 +77,7 @@ from src.api.schemas.workbench_authoring import (
     QuestionRetireRequest,
     QuestionRewriteRequest,
 )
+from src.api.services.workbench_grid_service import WorkbenchGridService
 from src.api.services.workbench_service import WorkbenchService
 from src.shared.config.containers import CONTAINERS
 
@@ -124,6 +142,108 @@ def list_metric_rounds(
     막지 않는다.
     """
     return to_metric_round_list(repository.recent(limit, pipeline=pipeline.strip()))
+
+
+@router.get("/api/grid/export.xlsx", response_class=SpreadsheetResponse)
+def export_grid(
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> SpreadsheetResponse:
+    """골든셋을 엑셀 **두 장**(질문·라벨)으로 내려받는다.
+
+    사람이 손에 익은 도구에서 고치고 되올리는 것이 이 체계의 확인 수단이다 — 행이 수백 개일 때
+    화면에서 한 셀씩 고치는 것보다 빠르고, 그 속도가 전수 확인이 불가능한 규모를 다루는 방법이다.
+    """
+    return SpreadsheetResponse(service.export(), filename="golden-set.xlsx")
+
+
+@router.post("/api/grid/import", response_model=GridImportResponse, responses=REJECTED)
+async def import_grid(
+    by: str = Form(min_length=1, max_length=100, description="올린 사람(자기 신고)"),
+    scope: str = Form(default="questions", description="questions 또는 labels"),
+    upload: UploadFile = File(description="내려받은 엑셀을 고쳐서 올린다"),
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> GridImportResponse:
+    """고친 엑셀을 되읽어 반영한다.
+
+    **바뀌지 않은 행도 확인으로 적는다.** 그 행을 내보내고 다시 올린 사람은 그것을 **본
+    사람**이고, 그 사실이 진도의 분자다 — 바뀐 것만 세면 "전부 맞아서 고칠 것이 없었던" 날의
+    확인이 0으로 남는다.
+
+    크기·행 상한은 도메인이 갖는다(`golden_grid.check_import_size`). 인증이 없는 입구라
+    상한이 없으면 큰 파일 하나가 같은 기계의 운영 조회까지 멈춘다.
+    """
+    data = await upload.read()
+    applied = (
+        service.import_labels(data, by=by)
+        if scope.strip() == "labels"
+        else service.import_questions(data, by=by)
+    )
+    return to_grid_import(applied, scope=scope.strip() or "questions")
+
+
+# ---------------------------------------------------------------------------
+# 골든셋 표 — 사람이 행을 보고 **직접 고치는** 자리
+#
+# 생성 파이프라인의 목적이 전수 확인이 불가능한 규모를 다루는 것이라, 사람이 할 일은 적합 여부를
+# 처음부터 매기는 것이 아니라 틀린 행을 보고 고치는 것이다. 그래서 필요한 열은 "적합 여부"가
+# 아니라 **"사람이 이 행을 보았는가"**이고, 고치는 것 자체가 확인으로 세어진다.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/grid/questions", response_model=QuestionGridResponse)
+def question_grid(
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> QuestionGridResponse:
+    """질문 표. 폐기된 질문도 보인다 — 숨기면 사람이 같은 질문을 다시 쓴다."""
+    return to_question_grid(service.questions_grid())
+
+
+@router.get("/api/grid/labels", response_model=LabelGridResponse)
+def label_grid(
+    question_id: str = Query(default="", max_length=200, description="질문 하나만. 비우면 전부"),
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> LabelGridResponse:
+    """라벨 표 — 질문 하나 x 공고 하나."""
+    return to_label_grid(service.labels_grid(question_id=question_id.strip()))
+
+
+@router.patch(
+    "/api/grid/questions/{question_id}",
+    response_model=QuestionGridRow,
+    responses=REJECTED,
+)
+def edit_question_row(
+    question_id: str,
+    body: GridEditRequest,
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> QuestionGridRow:
+    """질문 행 하나를 고친다. 고친 사람을 **확인한 사람으로** 적는다."""
+    return to_question_row(service.edit_question(question_id, dict(body.changes), by=body.by))
+
+
+@router.post(
+    "/api/grid/questions/{question_id}/confirm",
+    response_model=QuestionGridRow,
+    responses=REJECTED,
+)
+def confirm_question_row(
+    question_id: str,
+    body: GridConfirmRequest,
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> QuestionGridRow:
+    """고칠 것이 없다 — 보았다는 사실만 적는다."""
+    return to_question_row(service.confirm_question(question_id, by=body.by))
+
+
+@router.patch("/api/grid/labels", response_model=LabelGridRow, responses=REJECTED)
+def edit_label_row(
+    body: LabelEditRequest,
+    service: WorkbenchGridService = Depends(get_workbench_grid_service),
+) -> LabelGridRow:
+    """라벨 행 하나를 고친다. 고치면 출처가 사람이 되어 다음 생성 회차가 덮지 않는다."""
+    return to_label_row(
+        service.edit_label(body.question_id, body.item_id, dict(body.changes), by=body.by)
+    )
 
 
 @router.get("/api/questions", response_model=QuestionListResponse)

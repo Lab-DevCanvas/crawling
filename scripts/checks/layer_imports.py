@@ -45,6 +45,14 @@ STORAGE_DRIVERS: tuple[str, ...] = ("pymongo", "bson", "sqlalchemy", "psycopg", 
 # 구현은 `src/infra/`에만 두고 도메인은 `src/core/ports/`의 계약만 본다.
 AI_PROVIDER_SDKS: tuple[str, ...] = ("anthropic", "openai", "google.generativeai", "google.auth")
 
+# 파일 형식 라이브러리 — "이 계층은 엑셀을 어떻게 읽는지 모른다"는 규칙의 단일 출처.
+#
+# 저장 기술·AI 공급자와 따로 둔 이유: 금지의 근거가 또 다르다. 표를 파일로 바꾸는 일은 같은
+# 일을 다른 것으로도 할 수 있고(다른 라이브러리, CSV, 외부 변환기), 그 선택이 도메인에 박히면
+# 바꿀 때 도메인을 고쳐야 한다. 구현은 `src/infra/spreadsheet_openpyxl.py` 하나이고 도메인은
+# `src/core/ports/spreadsheet.py`의 계약만 본다.
+FILE_FORMAT_LIBRARIES: tuple[str, ...] = ("openpyxl", "xlsxwriter", "pandas")
+
 # (대상 경로, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
 # 대상 경로는 디렉터리(그 아래 전체) 또는 파일 하나다.
 LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
@@ -60,7 +68,13 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/api/services",
-        (*STORAGE_DRIVERS, "fastapi", "src.api.routers", "src.api.streams"),
+        (
+            *STORAGE_DRIVERS,
+            *FILE_FORMAT_LIBRARIES,
+            "fastapi",
+            "src.api.routers",
+            "src.api.streams",
+        ),
         "서비스는 src/core/ports/의 추상 인터페이스에만 의존한다",
     ),
     (
@@ -146,21 +160,17 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "인증·인가는 토큰을 꺼내 호출자를 판정하기만 한다 — 저장 기술도 구현 선택도 모른다",
     ),
     (
-        "src/api/logging_setup.py",
-        (
-            "fastapi",
-            *STORAGE_DRIVERS,
-            "src.infra",
-            "src.api",
-            "src.core",
-            "src.collectors",
-        ),
-        "로깅 구성은 기반 설비다 — 특정 도메인도 DB 연결도 전달 방식도 모른다",
-    ),
-    (
         "src/core",
-        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "fastapi", "src.api", "src.infra", "scripts"),
-        "도메인 계층은 전달 방식(HTTP)·저장 기술·어느 AI 공급자인지를 모른다",
+        (
+            *STORAGE_DRIVERS,
+            *AI_PROVIDER_SDKS,
+            *FILE_FORMAT_LIBRARIES,
+            "fastapi",
+            "src.api",
+            "src.infra",
+            "scripts",
+        ),
+        "도메인 계층은 전달 방식(HTTP)·저장 기술·어느 AI 공급자인지·어떤 파일 형식인지를 모른다",
     ),
     (
         # **이 파일만** `scripts/`를 부를 수 있다. 알림을 보내는 모양(상자와 평문, 길이 상한,

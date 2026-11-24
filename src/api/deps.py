@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
     from src.api.services.interest_similarity import InterestSimilarityService
     from src.api.services.metrics_service import MetricsService
+    from src.api.services.workbench_grid_service import WorkbenchGridService
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
     from src.core.ports.golden_labeler import GoldenLabelerPort
@@ -817,6 +818,27 @@ def get_metric_round_repository(db: Database = Depends(get_db)):
     from src.infra.repositories.metric_round_repository import MetricRoundRepository
 
     return MetricRoundRepository(db)
+
+
+def get_workbench_grid_service(db: Database = Depends(get_db)) -> "WorkbenchGridService":
+    """골든셋 표의 조정자.
+
+    기존 작업대 서비스와 가른 이유는 그 서비스 머리말에 있다 — 그쪽은 질문의 수명을 조정하고
+    이쪽은 **이미 있는 것을 고친다.**
+
+    엑셀 구현을 **여기서** 끼운다. 서비스가 직접 만들면 그 서비스가 파일 형식을 알게 되고,
+    그것은 검사기가 막는 방향이다(`FILE_FORMAT_LIBRARIES`).
+    """
+    from src.api.services.workbench_grid_service import WorkbenchGridService
+    from src.infra.repositories.golden_authoring_repository import QuestionRepository
+    from src.infra.repositories.item_label_repository import ItemLabelRepository
+    from src.infra.spreadsheet_openpyxl import OpenpyxlSpreadsheet
+
+    return WorkbenchGridService(
+        QuestionRepository(db),
+        ItemLabelRepository(db),
+        spreadsheet=OpenpyxlSpreadsheet(),
+    )
 
 
 def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
