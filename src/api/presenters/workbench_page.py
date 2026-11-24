@@ -99,6 +99,7 @@ _TEMPLATE = """<!doctype html>
     <button data-tab="versions">버전 이력</button>
     <button data-tab="sources">수집 현황</button>
     <button data-tab="rounds">조합 시험</button>
+    <button data-tab="metrics">지표</button>
   </div>
 
   <section id="home" class="panel on">
@@ -193,6 +194,26 @@ _TEMPLATE = """<!doctype html>
     </tr></thead><tbody id="src-rows"></tbody></table>
   </section>
 
+  <section id="metrics" class="panel">
+    <p class="mut">판정 회차에서 나온 지표. <b>여기서 돌리지는 않는다</b> — 질문마다 공급자
+      호출이 비용이라 오케스트레이터에서 사람이 누르고, 이 화면은 쌓인 것을 견준다.</p>
+    <p class="mut"><b>지표판</b>이라고 표시된 줄은 이 회차의 합격·불합격 판정에 쓰이지 않았다.
+      기계가 만든 라벨에서 나온 숫자이고, 라벨을 만든 쪽이 채점의 기준이 되면 평가가 자기를
+      채점한다 — 그래서 보이되 막지 않는다.</p>
+    <div class="bar">
+      <label>파이프라인
+        <select id="m-pipeline">
+          <option value="">전부</option>
+          <option value="rag">rag</option>
+          <option value="collection">collection</option>
+          <option value="indexing">indexing</option>
+          <option value="refinement">refinement</option>
+        </select>
+      </label>
+    </div>
+    <div id="metric-rounds"></div>
+  </section>
+
   <section id="rounds" class="panel">
     <p class="mut">조합을 갈아끼워 돌린 회차. <b>여기서 돌리지는 않는다</b> — 질문마다 공급자
       호출이 비용이라 오케스트레이터에서 사람이 누르고, 이 화면은 쌓인 것을 견준다.</p>
@@ -256,6 +277,7 @@ function tab(name) {
   if (name === "questions") loadQuestions();
   if (name === "sources") sources();
   if (name === "rounds") loadRounds();
+  if (name === "metrics") loadMetrics();
   // 판정 탭에서도 다시 읽는다. 그러지 않으면 상세 화면에서 담은 후보도, 팀원이 방금 올린
   // 질문도 이 화면에 영원히 나타나지 않는다 — "판정 탭에서 매긴다"는 안내가 거짓이 된다.
   if (name === "judge") loadQuestions().then(judgeView);
@@ -419,6 +441,7 @@ $("q-save").addEventListener("click", async () => {
 // --- 판정 ---
 
 $("j-question").addEventListener("change", judgeView);
+$("m-pipeline").addEventListener("change", loadMetrics);
 $("j-propose").addEventListener("click", async () => {
   const id = $("j-question").value;
   if (!id) { $("j-msg").textContent = "먼저 질문을 고른다."; return; }
@@ -693,6 +716,105 @@ function summarizeScores(scores) {
     ([name, v]) => name + " " + v.found + "/" + v.expected_total
       + (v.empty_expected ? " (빈 답 " + v.correctly_empty + "/" + v.empty_expected + ")" : "")
   ).join(" · ");
+}
+
+// --- 지표 ---
+//
+// 회차 하나를 카드로 그린다. 표 하나에 전부 넣지 않는 이유: 지표가 스물셋이고 회차마다
+// 판정·사유·정답집 상태가 붙어, 한 표로 만들면 열이 서른 개가 되어 아무도 읽지 않는다.
+
+const AXES = [
+  ["근거·사실·주장", /evidence_coverage|required_fact|unverifiable_claim/],
+  ["근거·사실·주장", /unfounded_assertion|unnecessary_withholding/],
+  ["시간", /latency/],
+  ["서비스 품질", /top_fit|unavailable_exposure|unverified_shown|card_field_error/],
+  ["식별자·인용", /recall_at_k|precision_at_k|unjudged_at_k|empty_result/],
+  ["식별자·인용", /citation_integrity|correct_answer_loss|candidate_attrition/],
+];
+
+function axisOf(name) {
+  for (const [label, matches] of AXES) if (matches.test(name)) return label;
+  return "그 밖";
+}
+
+function metricTable(readings) {
+  const table = document.createElement("table");
+  const head = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const label of ["지표", "값", "표본", "판정에 쓰임", "설명"]) hr.appendChild(el("th", label));
+  head.appendChild(hr); table.appendChild(head);
+  const body = document.createElement("tbody");
+  // 축으로 묶어 그린다 — 티켓이 요구한 세 축이 한눈에 갈려야 한다.
+  const grouped = {};
+  for (const r of readings) (grouped[axisOf(r.name)] ||= []).push(r);
+  for (const axis of Object.keys(grouped)) {
+    const header = document.createElement("tr");
+    const cell = el("td", axis); cell.colSpan = 5; cell.className = "mut";
+    header.appendChild(cell); body.appendChild(header);
+    for (const r of grouped[axis]) {
+      const tr = document.createElement("tr");
+      tr.appendChild(el("td", r.name));
+      // 표본이 0이면 **값을 보여 주지 않는다.** 0은 "쟀는데 0이었다"로 읽히지만 표본 0은
+      // "재지 못했다"다 — 그 둘을 섞으면 계측이 빠진 회차가 가장 나쁜 회차로 보인다.
+      const value = el("td", r.sample_size ? String(Number(r.value.toFixed(4))) : "재지 못했다");
+      value.className = "num"; tr.appendChild(value);
+      const size = el("td", r.sample_size); size.className = "num"; tr.appendChild(size);
+      tr.appendChild(el("td", r.gating ? "예" : "지표판"));
+      tr.appendChild(el("td", summarizeDetail(r.detail)));
+      body.appendChild(tr);
+    }
+  }
+  table.appendChild(body);
+  return table;
+}
+
+function summarizeDetail(detail) {
+  // 설명은 중첩된 표라 그대로 찍으면 한 칸이 화면을 넘긴다. 깊이 하나만 펼친다.
+  return Object.entries(detail || {})
+    .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => k + "=" + (typeof v === "object" ? JSON.stringify(v).slice(0, 120) : v))
+    .join(" · ");
+}
+
+async function loadMetrics() {
+  const host = $("metric-rounds");
+  host.replaceChildren(el("p", "불러오는 중..."));
+  const pipeline = $("m-pipeline").value;
+  let data;
+  try { data = await get(PREFIX + "/api/metric-rounds?limit=10&pipeline=" + encodeURIComponent(pipeline)); }
+  catch (e) { host.replaceChildren(el("p", "실패: " + e.message)); return; }
+  const list = data.rounds || [];
+  if (!list.length) {
+    host.replaceChildren(el("p",
+      "아직 판정 회차가 없다 — 오케스트레이터에서 evaluate_rag_suite 또는 evaluate_pipelines를 눌러 돌린다."));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const r of list) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const title = el("h3", (r.created_at || "").replace("T", " ").slice(0, 16)
+      + " · " + r.pipeline + (r.variant ? " · " + r.variant : "")
+      + " · " + r.status + (r.budget_enabled ? " · 예산 경로" : ""));
+    card.appendChild(title);
+    const stamp = r.golden_set || {};
+    if (stamp.questions !== undefined) {
+      // 어느 정답집으로 쟀는지를 함께 보인다 — 적지 않으면 월요일의 정답집으로 만든 기준선과
+      // 금요일의 회차가 비교되고, 그 차이가 코드 탓으로 읽힌다.
+      card.appendChild(el("p", "정답집: 질문 " + stamp.questions + "건 (관문용 "
+        + (stamp.gating_questions ?? "?") + ", 판정된 항목 " + (stamp.judged_items ?? "?") + ")"));
+    }
+    card.appendChild(el("p", "커밋 " + (r.commit || "unknown")));
+    for (const line of r.failures || []) {
+      const p = el("p", "실패: " + line); p.className = "warn"; card.appendChild(p);
+    }
+    for (const line of (r.warnings || []).slice(0, 8)) {
+      const p = el("p", "경고: " + line); p.className = "mut"; card.appendChild(p);
+    }
+    card.appendChild(metricTable(r.readings || []));
+    frag.appendChild(card);
+  }
+  host.replaceChildren(frag);
 }
 
 async function sources() {

@@ -24,7 +24,12 @@
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import HTMLResponse
 
-from src.api.deps import get_variant_round_repository, get_workbench_service
+from src.api.deps import (
+    get_metric_round_repository,
+    get_variant_round_repository,
+    get_workbench_service,
+)
+from src.api.presenters.metric_round_presenter import to_metric_round_list
 from src.api.presenters.variant_round_presenter import to_variant_round_list
 from src.api.presenters.workbench_authoring_presenter import (
     to_overview_response,
@@ -37,6 +42,7 @@ from src.api.presenters.workbench_page import render_page
 from src.api.presenters.workbench_presenter import to_workbench_health_response
 from src.api.responses.common import problem_response
 from src.api.schemas.workbench import (
+    MetricRoundListResponse,
     VariantRoundListResponse,
     WorkbenchHealthResponse,
 )
@@ -100,6 +106,24 @@ def list_variant_rounds(
     인증 없는 앱에 생긴다.
     """
     return to_variant_round_list(repository.recent(limit))
+
+
+@router.get("/api/metric-rounds", response_model=MetricRoundListResponse)
+def list_metric_rounds(
+    limit: int = Query(default=20, ge=1, le=100, description="새것부터 이만큼"),
+    pipeline: str = Query(default="", description="파이프라인 이름. 비우면 전부"),
+    repository=Depends(get_metric_round_repository),
+) -> MetricRoundListResponse:
+    """판정 회차 목록 — 새것부터. 티켓이 요구한 지표 세 축이 여기서 보인다.
+
+    여기서 돌리지는 않는다. 그 이유는 조합 회차 목록과 같다 — 회차는 공급자 호출이 비용이고,
+    돌리는 길을 인증 없는 화면에 두면 "눌렀는데 돈이 나가는" 버튼이 생긴다.
+
+    **판정에 쓰인 지표와 지표판에만 오른 지표를 가려 돌려준다.** 가리지 않으면 사람이 임계를
+    보고 그 지표가 회차를 막는다고 읽는다 — 기계가 만든 라벨에서 나온 지표는 지금 아무것도
+    막지 않는다.
+    """
+    return to_metric_round_list(repository.recent(limit, pipeline=pipeline.strip()))
 
 
 @router.get("/api/questions", response_model=QuestionListResponse)

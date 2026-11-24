@@ -808,6 +808,17 @@ def get_variant_round_repository(db: Database = Depends(get_db)):
     return VariantRoundRepository(db)
 
 
+def get_metric_round_repository(db: Database = Depends(get_db)):
+    """지표 회차를 읽는 자리.
+
+    `get_variant_round_repository`와 같은 이유로 작업대만 읽는다. 쓰는 쪽은 판정 진입점이고
+    자기 조립 지점에서 같은 저장소를 끼운다 — 그래서 둘이 서로를 모른다.
+    """
+    from src.infra.repositories.metric_round_repository import MetricRoundRepository
+
+    return MetricRoundRepository(db)
+
+
 def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
     """평가 작업대의 조정자.
 

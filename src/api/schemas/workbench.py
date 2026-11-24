@@ -45,3 +45,41 @@ class VariantRoundListResponse(BaseModel):
     """최근 회차 목록 — 새것부터."""
 
     rounds: list[VariantRoundRead]
+
+
+class MetricReadingRead(BaseModel):
+    """지표 하나를 한 회차에서 잰 값."""
+
+    name: str = Field(description="지표 이름")
+    value: float = Field(description="잰 값")
+    sample_size: int = Field(description="몇 개의 관측에서 나왔는가. 덮개가 판정의 일부다")
+    gating: bool = Field(
+        description=(
+            "이 회차의 판정에 쓰였는가. 거짓이면 지표판에만 올랐다 —"
+            " 기계가 만든 라벨에서 나온 지표이고, 그 라벨이 채점의 기준이 되면 평가가 자기를"
+            " 채점한다"
+        )
+    )
+    detail: dict[str, object] = Field(description="지표판이 읽는 설명. 판정에는 쓰지 않는다")
+
+
+class MetricRoundRead(BaseModel):
+    """판정 한 회차."""
+
+    id: str = Field(description="회차 식별자")
+    created_at: str = Field(description="판정한 시각")
+    pipeline: str = Field(description="어느 파이프라인을 쟀는가")
+    variant: str = Field(description="어느 조합의 증거였는가. 비어 있으면 증거가 적지 않았다")
+    status: str = Field(description="통과·경고·실패")
+    budget_enabled: bool = Field(description="예산 경로로 돌았는가")
+    commit: str = Field(description="어느 코드에서 나온 숫자인가")
+    readings: list[MetricReadingRead] = Field(description="지표판")
+    failures: list[str] = Field(description="회차를 실패시킨 사유")
+    warnings: list[str] = Field(description="실패시키지 않는 사유")
+    golden_set: dict[str, object] = Field(description="어느 정답집으로 쟀는가")
+
+
+class MetricRoundListResponse(BaseModel):
+    """최근 판정 회차 — 새것부터."""
+
+    rounds: list[MetricRoundRead]

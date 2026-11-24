@@ -64,6 +64,7 @@ from src.core.services.evaluation import (  # noqa: E402
     registry,
 )
 from src.core.types.evaluation import MetricSpec, MetricValue  # noqa: E402
+from src.core.types.metric_round import MetricReading, MetricRound  # noqa: E402
 from src.shared.config.evaluation_metrics import load_declaration  # noqa: E402
 from src.shared.config.refinement_golden_set import load_refinement_golden_set  # noqa: E402
 
@@ -289,6 +290,59 @@ def _print_panel(
     print(f"판정: {str(verdict.status).upper()}  -> {destination}")
 
 
+def _stack_round(
+    *,
+    pipeline: str,
+    measured: Mapping[str, MetricValue],
+    verdict: gate.Verdict,
+    specs: Mapping[str, MetricSpec],
+    measured_at: str,
+    commit: str,
+    budget_enabled: bool,
+    variant: str,
+) -> None:
+    """회차를 데이터베이스에도 쌓는다 — 화면이 읽을 자리다.
+
+    **실패를 삼킨다.** 회차는 이미 재고 판정했고 그 결과는 커밋되는 파일에 있다. 여기서
+    예외를 올리면 "담지 못해서" 판정을 다시 돌리게 되고, RAG 회차에서 그것은 질문마다 공급자를
+    다시 부르는 일이다. 어느 쪽이 원본인지는 `src/core/types/metric_round.py`가 정한다.
+
+    저장 기술을 여기서 import하는 이유: 모듈을 읽는 시점에 끌고 오면 저장소 없이 도는
+    파이프라인까지 그 의존에 묶인다(`_rag_golden_set`과 같은 판단).
+    """
+    panel = gate.panel_only_metrics(specs, review_confirmed=False)
+    try:
+        from src.infra.db import get_batch_db
+        from src.infra.repositories.metric_round_repository import MetricRoundRepository
+
+        MetricRoundRepository(get_batch_db()).save(
+            MetricRound(
+                id=f"{measured_at}-{pipeline}",
+                created_at=datetime.fromisoformat(measured_at),
+                pipeline=pipeline,
+                variant=variant,
+                status=str(verdict.status),
+                readings=tuple(
+                    MetricReading(
+                        name=name,
+                        value=value.value,
+                        sample_size=value.sample_size,
+                        detail=value.detail,
+                        gating=name not in panel,
+                    )
+                    for name, value in sorted(measured.items())
+                ),
+                failures=verdict.failures,
+                warnings=verdict.warnings,
+                commit=commit,
+                budget_enabled=budget_enabled,
+                golden_set=dict(_GOLDEN_STAMP or {}),
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - 담기 실패가 회차를 실패시키지 않는다(머리말)
+        print(f"[evaluate_pipelines] 회차를 데이터베이스에 담지 못했다: {exc!r}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     load_env_file()
     declaration = load_declaration()
@@ -330,6 +384,10 @@ def main(argv: list[str] | None = None) -> int:
         budget_enabled=args.budget,
         unimplemented=_unimplemented(specs),
         evidence_problems=tuple(problems),
+        # **사람이 확인했다고 넘기지 않는다.** 기계가 만든 라벨에서 나오는 지표는 지표판에만
+        # 오른다 — 라벨을 만든 쪽이 채점의 기준이 되면 평가가 자기를 채점한다. 확인하기로
+        # 결정하는 날 바뀌는 것은 이 인자 하나다(`gate.panel_only_metrics`).
+        review_confirmed=False,
     )
 
     measured_at = now.isoformat()
@@ -350,6 +408,16 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
     _print_panel(measured, verdict, destination)
+    _stack_round(
+        pipeline=pipeline,
+        measured=measured,
+        verdict=verdict,
+        specs=specs,
+        measured_at=measured_at,
+        commit=_commit(),
+        budget_enabled=args.budget,
+        variant=str(raw.get("variant", "")),
+    )
     return 1 if verdict.status is gate.Status.FAIL else 0
 
 
