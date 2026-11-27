@@ -297,3 +297,68 @@ def test_required_conditions_route_to_common_grounded_judge(required):
     used.select_relevant.assert_awaited_once_with(command, intent, candidates)
     unused.select_relevant.assert_not_awaited()
     assert result.grounded == bool(required)
+
+
+@pytest.mark.parametrize("preferences", [[], ["비대면"]])
+@pytest.mark.parametrize("status", ["supported", "unknown", "contradicted"])
+def test_unsolicited_condition_does_not_reject_relevant_candidate(preferences, status):
+    from src.core.services.search_relevance import CONDITION_INSTRUCTIONS, NO_CONDITION_INSTRUCTIONS
+    from src.core.services.search_trace import SearchTrace, active_trace
+    from src.core.types.ai_search import ConditionEvidence
+    from tests.unit.test_search_trace import Store
+
+    class UnsolicitedSelector:
+        async def select_fragments(self, instructions, data):
+            assert NO_CONDITION_INSTRUCTIONS in instructions
+            assert CONDITION_INSTRUCTIONS not in instructions
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        "c0e0p0", "데이터 분석 인턴", [ConditionEvidence(0, status, ["invented"])]
+                    )
+                ]
+            )
+
+    async def run():
+        store = Store()
+        token = active_trace.set(SearchTrace("no-conditions", store))
+        try:
+            result = await GroundedRelevanceJudge(UnsolicitedSelector()).select_relevant(
+                SearchCommand("서울 데이터 분석 인턴 모집"),
+                SearchIntent("데이터 분석 인턴", preferences=preferences),
+                [candidate()],
+            )
+        finally:
+            active_trace.reset(token)
+        assert [item.detail_id for item in result.selected] == ["a"]
+        assert result.selected[0].citation_ids == ["a:e"]
+        ignored = [row for row in store.rows if row["status"] == "ignored"]
+        assert ignored[0]["data"] == {
+            "candidate_id": "a",
+            "reason_code": "no_required_conditions",
+            "condition_indices": [0],
+        }
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("fragment,reason", [("invented", "관련"), ("c0e0p0", " ")])
+def test_ignoring_unsolicited_conditions_keeps_relevance_validation(fragment, reason):
+    from src.core.types.ai_search import ConditionEvidence
+
+    class InvalidSelector:
+        async def select_fragments(self, instructions, data):
+            return FragmentSelection(
+                [
+                    RelevantFragment(
+                        fragment, reason, [ConditionEvidence(0, "supported", ["c0e0p0"])]
+                    )
+                ]
+            )
+
+    with pytest.raises(AIProviderError):
+        asyncio.run(
+            GroundedRelevanceJudge(InvalidSelector()).select_relevant(
+                SearchCommand("인턴"), SearchIntent("인턴"), [candidate()]
+            )
+        )

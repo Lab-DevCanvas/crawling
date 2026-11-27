@@ -40,7 +40,9 @@ IT 기업이라는 이유나 제목의 IT 표기만으로 재무·회계·자금
 각 공고당 핵심 관련성을 직접 입증하는 fragment_id 하나만 선택하고 reason에 관련 근거를 짧게 설명한다.
 공고 ID나 인용문을 생성하지 말고 DATA에 있는 fragment_id를 그대로 선택한다.
 양자 오류 정정과 양자내성암호는 서로 다른 주제다. 양자라는 단어만으로 선택하지 않는다.
-자격 미상은 자격 충족으로 단정하지 않는다. 입력 후보 순서를 유지한다."""
+자격 미상은 자격 충족으로 단정하지 않는다. 입력 후보 순서를 유지한다.
+intent.preferences는 선호이며 필수 조건이 아니다. 불충족이나 미상으로 후보를 제외하지 않는다.
+짧은 후속 question은 intent.semantic_query와 유지된 조건으로 검색 대상을 보완한다."""
 
 CONDITION_INSTRUCTIONS = """
 intent.required_conditions는 전부 필수다. 각 선택 후보의 conditions에 조건마다 0-based
@@ -58,8 +60,12 @@ supported를 고르기 전에 인용 구절 자체가 해당 조건을 직접 �
 제외 조건도 단어 부재만으로 충족 처리하지 않는다. 실제 활동·방식·대상을 확인한다.
 하나의 조건 안의 OR는 대안 하나를 충족하면 된다. 서로 다른 조건은 모두 충족해야 한다.
 본문 전체의 예외와 제한을 함께 확인한다. 유리한 구절만 고르고 반대 근거를 무시하지 마라.
-intent.preferences는 선호이며 필수 조건이 아니다. 불충족이나 미상으로 후보를 제외하지 않는다.
-짧은 후속 question은 intent.semantic_query와 유지된 조건으로 검색 대상을 보완한다.
+"""
+
+NO_CONDITION_INSTRUCTIONS = """
+intent.required_conditions가 비어 있으므로 조건 판정을 수행하지 않는다.
+각 선택 후보의 conditions는 반드시 []다. 관련성 근거는 fragment_id와 reason에만 적는다.
+질문의 주제·지역·공고 유형이나 선호를 조건 번호로 새로 만들지 않는다.
 """
 
 
@@ -88,7 +94,8 @@ class GroundedRelevanceJudge:
                     )
             data.append({"candidate_id": f"c{ci}", "fragments": excerpts})
         selection = await self.selector.select_fragments(
-            INSTRUCTIONS + CONDITION_INSTRUCTIONS,
+            INSTRUCTIONS
+            + (CONDITION_INSTRUCTIONS if intent.required_conditions else NO_CONDITION_INSTRUCTIONS),
             {"question": command.message, "intent": asdict(intent), "candidates": data},
         )
         await record(
@@ -125,7 +132,20 @@ class GroundedRelevanceJudge:
                 seen.add(detail_id)
                 checks = {}
                 citations = [evidence_id]
-                for check in choice.conditions:
+                checks_to_validate = choice.conditions if intent.required_conditions else []
+                if choice.conditions and not intent.required_conditions:
+                    await record(
+                        "condition_verification",
+                        "ignored",
+                        {
+                            "candidate_id": detail_id,
+                            "reason_code": "no_required_conditions",
+                            "condition_indices": [
+                                check.condition_index for check in choice.conditions
+                            ],
+                        },
+                    )
+                for check in checks_to_validate:
                     index = check.condition_index
                     if index in checks or not 0 <= index < len(intent.required_conditions):
                         raise AIProviderError("검색 조건 판정의 대상이 올바르지 않습니다.")
