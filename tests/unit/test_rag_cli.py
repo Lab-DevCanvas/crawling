@@ -98,7 +98,7 @@ def test_three_turn_verifier_uses_returned_ids(monkeypatch):
         verify_ai_local.main("https://example.com")
 
 
-@pytest.mark.parametrize("failure", [None, "initialize", "verify_ready"])
+@pytest.mark.parametrize("failure", [None, "initialize", "verify_ready", "warm_vector_index"])
 def test_prepare_search_db_checks_schema_and_generation_without_building_index(
     monkeypatch, capsys, failure
 ):
@@ -116,6 +116,7 @@ def test_prepare_search_db_checks_schema_and_generation_without_building_index(
     factory = MagicMock()
     monkeypatch.setattr(build_vector_index, "SearchIndexRepository", factory)
     repo = factory.return_value
+    repo.warm_vector_index.return_value = 10
     if failure:
         getattr(repo, failure).side_effect = ValueError("secret connection")
         with pytest.raises(SystemExit, match="검색 DB 준비 실패: ValueError") as error:
@@ -123,6 +124,10 @@ def test_prepare_search_db_checks_schema_and_generation_without_building_index(
         assert "secret" not in str(error.value)
     else:
         build_vector_index.main(["--prepare-only"])
-        assert [c[0] for c in repo.mock_calls] == ["initialize", "verify_ready"]
+        assert [c[0] for c in repo.mock_calls] == [
+            "initialize",
+            "verify_ready",
+            "warm_vector_index",
+        ]
         assert "검증 완료" in capsys.readouterr().out
     repo.build_vector_index.assert_not_called()

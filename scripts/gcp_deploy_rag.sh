@@ -107,6 +107,11 @@ cp "releases/$REVISION/docker-compose.rag-gcp.yml" docker-compose.rag-gcp.yml
 # `stop`이 아니라 `rm -sf`인 이유: 멈춘 컨테이너가 남아 있으면 다음 사람이 `start` 한 번으로
 # 그 상태를 되살릴 수 있고, 그러면 아무 커밋 없이 배타가 깨진다.
 compose rm -sf sync-worker >/dev/null 2>&1 || true
+# DB 메모리·시작 설정도 선언과 맞춘다. 기존 named volume은 보존한다.
+if ! compose up -d --no-deps --wait --wait-timeout 60 postgres </dev/null; then
+  docker tag taco-rag-pilot:previous-release taco-rag-pilot:local
+  exit 1
+fi
 # 새 API를 띄우기 전에 멱등 스키마 적용과 세대 확인을 끝낸다.
 # 원격 셸도 stdin으로 스크립트를 읽으므로 일회성 컨테이너에 같은 입력을 넘기지 않는다.
 if ! compose run --rm --no-deps -T api python scripts/build_vector_index.py --prepare-only </dev/null; then

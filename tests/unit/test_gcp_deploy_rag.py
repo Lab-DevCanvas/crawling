@@ -27,7 +27,10 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/gcp_deploy_rag.sh"
     ],
 )
 @pytest.mark.parametrize("schema_ready", [True, False])
-def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_state, schema_ready):
+@pytest.mark.parametrize("db_ready", [True, False])
+def test_remote_deployment_health_controls_cleanup(
+    tmp_path, healthy, worker_state, schema_ready, db_ready
+):
     payload = (
         SCRIPT.read_text(encoding="utf-8")
         .split("<<'RAG_DEPLOY'\n", 1)[1]
@@ -45,6 +48,7 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_sta
         file.write_text(
             '#!/usr/bin/env bash\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$CALL_LOG"\n'
             'if [ "${0##*/}" = curl ]; then exit "$HEALTH_EXIT"; fi\n'
+            'case "$*" in *--wait-timeout*) cat >/dev/null; exit "$DB_EXIT";; esac\n'
             'case "$*" in *--prepare-only*) cat >/dev/null; exit "$SCHEMA_EXIT";; esac\n'
             # 워커 조회에 답한다. **기본은 "그런 컨테이너가 없다"** — 배포가 방금 내렸으므로
             # 그것이 정상이다. 시험이 `WORKER_STATE`로 남아 있는 경우를 만든다.
@@ -75,15 +79,20 @@ def test_remote_deployment_health_controls_cleanup(tmp_path, healthy, worker_sta
             "HEALTH_EXIT": "0" if healthy else "1",
             "WORKER_STATE": worker_state,
             "SCHEMA_EXIT": "0" if schema_ready else "1",
+            "DB_EXIT": "0" if db_ready else "1",
         },
     )
     calls = log.read_text(encoding="utf-8")
-    assert "--prepare-only" in calls
-    if not schema_ready:
+    assert "--wait --wait-timeout 60 postgres" in calls
+    if db_ready:
+        assert calls.index("--wait --wait-timeout 60 postgres") < calls.index("--prepare-only")
+    else:
+        assert "--prepare-only" not in calls
+    if not schema_ready or not db_ready:
         assert "up -d --no-deps api" not in calls
     else:
         assert calls.index("--prepare-only") < calls.index("up -d --no-deps api")
-    if healthy and not worker_state and schema_ready:
+    if healthy and not worker_state and schema_ready and db_ready:
         assert result.returncode == 0, result.stderr
         assert (root / "deployed-revision").read_text(encoding="utf-8") == revision + "\n"
         assert calls.index("curl ") < calls.index("systemctl enable")

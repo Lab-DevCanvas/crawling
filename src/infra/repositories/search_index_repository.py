@@ -178,6 +178,27 @@ class SearchIndexRepository:
                 (self.generation, self.model, self.dimension, chunk_id, value),
             )
 
+    @property
+    def vector_index_name(self) -> str:
+        suffix = hashlib.sha256(f"{self.generation}:{self.dimension}".encode()).hexdigest()[:20]
+        return f"rag_chunks_cosine_{suffix}"
+
+    def warm_vector_index(self) -> int:
+        """배포 준비에서 활성 인덱스를 공유 버퍼에 읽는다. 요청 경로에서는 호출하지 않는다."""
+        with self._connect() as connection:
+            connection.execute("SET LOCAL statement_timeout = '60s'")
+            row = connection.execute(
+                "SELECT indexrelid, indisvalid FROM pg_index WHERE indexrelid=to_regclass(%s)",
+                (self.vector_index_name,),
+            ).fetchone()
+            if row is None:
+                return 0  # 인덱스 없는 세대의 정확 검색 경로는 그대로 둔다.
+            if not row[1]:
+                raise ValueError("vector index is invalid")
+            connection.execute("CREATE EXTENSION IF NOT EXISTS pg_prewarm")
+            warmed = connection.execute("SELECT pg_prewarm(%s::regclass)", (row[0],)).fetchone()
+            return int(warmed[0])
+
     def build_vector_index(self) -> str:
         """기존 벡터에 세대별 cosine HNSW 인덱스를 만든다. 재임베딩·원장 쓰기는 없다.
 
@@ -188,8 +209,7 @@ class SearchIndexRepository:
 
         if self.dimension > 2000:
             raise ValueError("vector HNSW supports at most 2000 dimensions")
-        suffix = hashlib.sha256(f"{self.generation}:{self.dimension}".encode()).hexdigest()[:20]
-        name = f"rag_chunks_cosine_{suffix}"
+        name = self.vector_index_name
         with self._connect() as connection:
             connection.autocommit = True
             metadata = self._generation_identity(connection)
@@ -327,9 +347,12 @@ class SearchIndexRepository:
 
     async def search(self, vector: list[float], limit: int) -> list[SearchCandidate]:
         def read():
-            from psycopg import sql
+            from psycopg import IsolationLevel, sql
 
             with self._connect() as connection:
+                # 근접 청크 선택과 본문 조회 사이에 증분 교체가 일어나도 같은 버전을 읽는다.
+                connection.isolation_level = IsolationLevel.REPEATABLE_READ
+                connection.read_only = True
                 metadata = self._generation_identity(connection)
                 if metadata != self.identity:
                     raise ValueError("index generation not ready or model/chunking mismatch")
@@ -345,17 +368,35 @@ class SearchIndexRepository:
                     (str(min(1000, max(800, limit * 4))),),
                 )
                 rows = connection.execute(
-                    sql.SQL("""SELECT candidate FROM rag_chunks WHERE generation={}
+                    sql.SQL("""SELECT chunk_id, detail_id FROM rag_chunks WHERE generation={}
                        ORDER BY embedding::vector({}) <=> %s::vector LIMIT %s""").format(
                         sql.Literal(self.generation), sql.Literal(self.dimension)
                     ),
                     (self._vector(vector), limit * 4),
                 ).fetchall()
-                result: dict[str, SearchCandidate] = {}
-                for (payload,) in rows:
-                    candidate = TypeAdapter(SearchCandidate).validate_python(payload)
-                    result.setdefault(candidate.detail_id, candidate)
-                return list(result.values())[:limit]
+                # 탐색 폭·순위는 유지하고 최종 공고의 첫 청크만 역직렬화한다.
+                # 기존 경로는 버릴 청크의 원문까지 모두 전송·해석했다.
+                first_chunks: dict[str, str] = {}
+                for chunk_id, detail_id in rows:
+                    first_chunks.setdefault(detail_id, chunk_id)
+                chosen = list(first_chunks.items())[:limit]
+                if not chosen:
+                    return []
+                payloads = dict(
+                    connection.execute(
+                        "SELECT chunk_id, candidate FROM rag_chunks "
+                        "WHERE generation=%s AND chunk_id=ANY(%s)",
+                        (self.generation, [chunk_id for _, chunk_id in chosen]),
+                    ).fetchall()
+                )
+                adapter = TypeAdapter(SearchCandidate)
+                result = []
+                for detail_id, chunk_id in chosen:
+                    candidate = adapter.validate_python(payloads[chunk_id])
+                    if candidate.detail_id != detail_id:
+                        raise ValueError("indexed candidate identity mismatch")
+                    result.append(candidate)
+                return result
 
         try:
             return await asyncio.to_thread(read)

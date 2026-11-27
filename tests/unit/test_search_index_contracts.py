@@ -61,11 +61,22 @@ def test_search_collapses_chunks_and_enforces_active_generation(monkeypatch):
     b = SearchCandidate("b", {}, "v")
     repo, connection = repository(
         monkeypatch,
-        [((*IDENTITY,), []), (None, []), (None, [(asdict(a),), (asdict(a),), (asdict(b),)])],
+        [
+            ((*IDENTITY,), []),
+            (None, []),
+            (None, [("a-best", "a"), ("a-second", "a"), ("b-best", "b"), ("c-best", "c")]),
+            (None, [("b-best", asdict(b)), ("a-best", asdict(a))]),
+        ],
     )
     assert asyncio.run(repo.search([1, 0], 2)) == [a, b]
-    assert connection.execute.call_args.args[1] == ("[1, 0]", 8)
-    query = connection.execute.call_args.args[0].as_string()
+    from psycopg import IsolationLevel
+
+    assert connection.isolation_level == IsolationLevel.REPEATABLE_READ
+    assert connection.read_only is True
+    assert connection.execute.call_args.args[1] == ("generation", ["a-best", "b-best"])
+    assert connection.execute.call_args_list[2].args[1] == ("[1, 0]", 8)
+    query = connection.execute.call_args_list[2].args[0].as_string()
+    assert "SELECT chunk_id, detail_id" in query
     assert "generation='generation'" in query
     assert "embedding::vector(2)" in query
     assert connection.execute.call_args_list[1].args[1] == ("800",)
@@ -265,3 +276,33 @@ def test_replace_writes_the_strategy_it_was_built_with(monkeypatch):
     ]
     assert len(inserts) == 1
     assert inserts[0][1] == ("generation", "model", 2, "fields-v1")
+
+
+def test_empty_neighbors_do_not_fetch_payloads(monkeypatch):
+    repo, connection = repository(monkeypatch, [(IDENTITY, []), (None, []), (None, [])])
+    assert asyncio.run(repo.search([1, 0], 2)) == []
+    assert connection.execute.call_count == 3
+
+
+@pytest.mark.parametrize("payloads", [[], [("chunk", asdict(SearchCandidate("foreign", {}, "v")))]])
+def test_missing_or_mismatched_payload_is_not_returned(monkeypatch, payloads):
+    repo, _ = repository(
+        monkeypatch, [(IDENTITY, []), (None, []), (None, [("chunk", "expected")]), (None, payloads)]
+    )
+    with pytest.raises(AISearchUnavailableError):
+        asyncio.run(repo.search([1, 0], 2))
+
+
+@pytest.mark.parametrize("index,warmed", [(None, 0), ((123, True), 10), ((123, False), None)])
+def test_warming_only_reads_valid_active_index(monkeypatch, index, warmed):
+    repo, connection = repository(monkeypatch, [(None, []), (index, []), (None, []), ((10,), [])])
+    if warmed is None:
+        with pytest.raises(ValueError, match="invalid"):
+            repo.warm_vector_index()
+    else:
+        assert repo.warm_vector_index() == warmed
+    assert connection.execute.call_args_list[1].args[1] == (repo.vector_index_name,)
+    if warmed:
+        assert connection.execute.call_args.args[1] == (123,)
+    else:
+        assert connection.execute.call_count == 2
