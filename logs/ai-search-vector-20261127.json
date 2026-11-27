@@ -1,0 +1,106 @@
+{
+  "date_kst": "2026-11-27",
+  "deployed_revision": "a19e5c5886bf397361de054da1a58ff048e60723",
+  "ci_run": 45959039971,
+  "deploy_run": 45959830597,
+  "postgres": {
+    "memory_limit_bytes": 536870912,
+    "shared_buffers": "128MB",
+    "shared_preload_libraries": "pg_prewarm",
+    "prewarmed_blocks": 7552
+  },
+  "queries": [
+    "전공 무관이고 참가비 없는 대외활동을 찾고 있으며, 비대면 활동을 선호합니다.",
+    "소득분위 상관 없는 장학금 추천",
+    "서울 데이터 분석 인턴 모집",
+    "전공 무관이고 참가비 없는 대외활동을 찾고 있으며, 비대면 활동을 선호합니다."
+  ],
+  "observations": [
+    {
+      "case": 0,
+      "request_id": "edfce520-e3e8-4d27-8fcc-f76d5823476b",
+      "message_id": "vector-check-20261127-0",
+      "status": "no_results",
+      "vector_ms": 5399.7,
+      "vector_count": 40,
+      "total_ms": 13097.5,
+      "event_count": 25,
+      "linkage_ok": true,
+      "failures": []
+    },
+    {
+      "case": 1,
+      "request_id": "fe0e8dcf-4371-4877-b4a6-467a50995efd",
+      "message_id": "vector-check-20261127-1",
+      "status": "no_results",
+      "vector_ms": 3055.2,
+      "vector_count": 40,
+      "total_ms": 8001.7,
+      "event_count": 25,
+      "linkage_ok": true,
+      "failures": []
+    },
+    {
+      "case": 2,
+      "request_id": "77ae14fa-8e38-462f-9ea5-5cc187b66637",
+      "message_id": "vector-check-20261127-2",
+      "status": "degraded",
+      "vector_ms": 2607.5,
+      "vector_count": 40,
+      "total_ms": 8714.6,
+      "event_count": 28,
+      "linkage_ok": true,
+      "failures": [
+        {
+          "stage": "condition_verification",
+          "status": "rejected",
+          "data": {
+            "candidate_id": "6af6d521248fbd413b784af4",
+            "reason_code": "invalid_condition_evidence",
+            "condition_indices": [
+              0
+            ]
+          }
+        },
+        {
+          "stage": "condition_verification",
+          "status": "rejected",
+          "data": {
+            "candidate_id": "6b03b0676af0a19588b64335",
+            "reason_code": "invalid_condition_evidence",
+            "condition_indices": [
+              0
+            ]
+          }
+        },
+        {
+          "stage": "relevance",
+          "status": "failed",
+          "data": {
+            "error_type": "AIProviderError",
+            "provider_status": null
+          }
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "request_id": "20ec9193-4179-4cb0-aca4-8e80f15ce824",
+      "message_id": "vector-check-20261127-3",
+      "status": "no_results",
+      "vector_ms": 116.9,
+      "vector_count": 40,
+      "total_ms": 7828.3,
+      "event_count": 25,
+      "linkage_ok": true,
+      "failures": []
+    }
+  ],
+  "limits": [
+    "순차 요청 4건으로 동시 부하나 캐시 회수 후 지연을 보장하지 않는다.",
+    "vector_ms는 연결·본문 검증·시작 기록 저장 등을 포함한 단계 소요 시간이며 단일 SQL 실행 시간이 아니다.",
+    "최초 벡터 단계는 5.4초여서 초기 지연 해소를 주장하지 않는다.",
+    "case 2는 벡터 검색이 성공했지만 필수 조건이 없는 요청에 모델이 조건 0을 반환해 관련성 검증에서 실패했다.",
+    "진단 출력 스크립트가 저장 시각 직렬화에 실패하여 검색을 반복 호출하지 않고 저장된 trace에서 결과를 회수했다."
+  ]
+}
