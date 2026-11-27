@@ -1,0 +1,107 @@
+{
+  "date_kst": "2026-11-20",
+  "baseline_revision": "65280d7",
+  "queries": [
+    "전공 무관이고 참가비 없는 대외활동을 찾고 있으며, 비대면 활동을 선호합니다.",
+    "소득분위 상관 없는 장학금 추천",
+    "서울 데이터 분석 인턴 모집"
+  ],
+  "conditions": {
+    "document_limit": 40,
+    "chunk_limit": 160,
+    "hnsw_ef_search": 800,
+    "statement_timeout_ms": 5000,
+    "prewarmed_blocks": 6723
+  },
+  "observations": [
+    {
+      "case": 0,
+      "mode": "new",
+      "ms": 640.2,
+      "count": 40,
+      "matches_previous": null
+    },
+    {
+      "case": 0,
+      "mode": "old",
+      "ms": 700.3,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 0,
+      "mode": "old",
+      "ms": 865.7,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 0,
+      "mode": "new",
+      "ms": 61.8,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 1,
+      "mode": "new",
+      "ms": 312.9,
+      "count": 40,
+      "matches_previous": null
+    },
+    {
+      "case": 1,
+      "mode": "old",
+      "ms": 511.9,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 1,
+      "mode": "old",
+      "ms": 450.3,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 1,
+      "mode": "new",
+      "ms": 59.1,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 2,
+      "mode": "new",
+      "ms": 58.5,
+      "count": 40,
+      "matches_previous": null
+    },
+    {
+      "case": 2,
+      "mode": "old",
+      "ms": 456.2,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 2,
+      "mode": "old",
+      "ms": 426.0,
+      "count": 40,
+      "matches_previous": true
+    },
+    {
+      "case": 2,
+      "mode": "new",
+      "ms": 50.7,
+      "count": 40,
+      "matches_previous": true
+    }
+  ],
+  "limits": [
+    "읽기 전용 순차 진단이며 대규모 동시 부하 시험이 아니다.",
+    "첫 진단에서는 수정 조회도 캐시가 준비되지 않은 질의에서 시간 초과했다.",
+    "검색 결과 동등성 비교이며 사람의 관련성 정답집을 대신하지 않는다."
+  ]
+}
