@@ -4,6 +4,9 @@
     python scripts/daily_digest.py            # 지난 24시간
     python scripts/daily_digest.py --hours 48
 
+종료 코드: 보내지 못하면 1, 보냈거나 주소가 없어 꺼진 상태면 0. 못 보낸 것을 0으로 끝내면 이
+진입점을 깨우는 회차가 매일 초록이고 채널만 비어 있다 — 그 상태가 이 요약이 막으려는 것이다.
+
 ## 왜 성공도 알리는가
 
 실패만 알리면 **조용한 채널이 두 가지를 뜻한다**: 아무 일도 없었다, 또는 알리는 길이 고장났다.
@@ -37,6 +40,7 @@ sys.path.insert(0, str(CRAWLING_ROOT))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
+    Delivery,
     Severity,
     WebhookTarget,
     notify,
@@ -46,6 +50,7 @@ from src.core.types.audit_event import AuditKind, AuditOutcome  # noqa: E402
 from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.audit_repository import AuditRepository  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 force_utf8_output()
 
@@ -111,6 +116,11 @@ def _failures(repository: AuditRepository, since: datetime) -> list[tuple[str, s
 
 
 def main(argv: list[str] | None = None) -> int:
+    settings = get_settings()
+    # 로그 모양과 추적 식별자를 **인자를 보기 전에** 세운다. 인자가 틀려 바로 끝나는 길에서도
+    # 그 사유가 거를 수 있는 줄로 남아야 한다 — 부르지 않으면 요약을 못 보낸 날의 사유가
+    # 식별자 없는 줄로만 남고, 알림이 들고 온 글자로 그 줄을 찾을 수 없다.
+    configure_logging(settings)
     parser = argparse.ArgumentParser(description="하루 요약을 보낸다")
     parser.add_argument("--hours", type=int, default=DEFAULT_HOURS)
     parser.add_argument(
@@ -122,7 +132,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.hours < 1:
         parser.error("hours는 1 이상입니다.")
 
-    settings = get_settings()
     repository = AuditRepository(get_batch_db())
     since = _window(args.hours)
     tally = repository.tally(since)
@@ -138,7 +147,21 @@ def main(argv: list[str] | None = None) -> int:
     severity = Severity.WARNING if failures else Severity.SUCCESS
     target = WebhookTarget(url=settings.failure_webhook_url)
     print(readiness(target))
-    print(f"[daily_digest] {notify(target, '하루 요약', lines, severity).value}")
+    delivery = notify(target, "하루 요약", lines, severity)
+    print(f"[daily_digest] {delivery.value}")
+    # **보내기 실패를 성공으로 끝내지 않는다.** 이 회차가 있는 이유가 "알리는 길이 고장난 것"을
+    # 드러내는 것인데, 못 보낸 날에도 0을 돌려주면 그 회차가 매일 초록이고 채널은 비어 있다 —
+    # 받는 쪽이 보내는 쪽의 이름을 막아 모든 알림이 사라진 일이 실제로 있었고, 그때 사람은
+    # 조용한 채널을 "알릴 일이 없었다"로 읽었다.
+    #
+    # 주소가 없어 꺼진 것(로컬·CI의 정상)과 가르는 이유: 그쪽을 실패로 보면 주소를 넣지 않은
+    # 환경에서 이 진입점이 늘 빨갛고, 그러면 빨간불이 뜻을 잃는다.
+    if delivery is Delivery.FAILED:
+        print(
+            "[daily_digest] 하루 요약을 보내지 못했다 — 알리는 길이 고장났을 수 있다",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

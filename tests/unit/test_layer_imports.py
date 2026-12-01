@@ -87,7 +87,6 @@ def test_layer_rules_cover_expected_layers():
         "src/api/auth",
         "src/api/errors",
         "src/api/middleware",
-        "src/api/logging_setup.py",
         "src/core",
         "src/infra",
         # 파일 하나만 좁혀 둔 예외 — `scripts/`의 알림 한 벌을 쓰는 유일한 자리다.
@@ -272,9 +271,15 @@ def test_middleware_rule_allows_asgi_primitives(tmp_path):
 
 
 def test_logging_setup_rule_detects_transport_and_db_imports():
+    """로깅 구성은 공용 바닥에 있다 — 그 폴더의 규칙이 전달 방식과 저장 기술을 모두 막는다.
+
+    파일 하나짜리 규칙을 두지 않는 이유: 로깅 구성이 `src/shared/observability/`로 옮겨지면서
+    그 폴더의 규칙이 이미 `fastapi`와 저장 드라이버를 막는다. 같은 금지를 파일 규칙으로 한 번 더
+    적으면 두 벌이 되고, 폴더 쪽을 고친 날 파일 쪽만 남는다.
+    """
     violations = check_file(
         FIXTURES / "bad_logging_setup_layer_import.py",
-        _forbidden_for("src/api/logging_setup.py"),
+        _forbidden_for("src/shared"),
         "테스트 이유",
     )
 
@@ -292,15 +297,15 @@ def test_logging_setup_rule_allows_settings_type(tmp_path):
         encoding="utf-8",
     )
 
-    assert check_file(module, _forbidden_for("src/api/logging_setup.py"), "테스트 이유") == []
+    assert check_file(module, _forbidden_for("src/shared"), "테스트 이유") == []
 
 
 def test_rule_target_can_be_a_single_file():
     """규칙 대상은 디렉터리뿐 아니라 파일 하나일 수도 있다 — 실제 파일에 적용되는지 확인한다."""
-    forbidden = _forbidden_for("src/api/logging_setup.py")
-    logging_setup = REPO_ROOT / "src" / "api" / "logging_setup.py"
+    forbidden = _forbidden_for("src/infra/alerting.py")
+    alerting = REPO_ROOT / "src" / "infra" / "alerting.py"
 
-    assert check_file(logging_setup, forbidden, "테스트 이유") == []
+    assert check_file(alerting, forbidden, "테스트 이유") == []
 
 
 def test_file_under_src_without_rule_is_reported(tmp_path):

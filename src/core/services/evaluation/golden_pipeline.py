@@ -264,10 +264,15 @@ def build_label(
     if purpose != "unknown" and not quote_is_in_source(label.purpose_quote, source_text):
         purpose = "unknown"
         reason = f"{reason} (목적 판정의 인용을 원문에서 찾지 못해 확인 필요로 내렸다)".strip()
+    # **같은 구절을 두 번 담지 않는다.** 모델은 목적 판정의 인용과 근거 구절에 같은 문장을
+    # 자주 올리고(원문이 짧으면 고를 문장이 적다), 그대로 두면 **분모가 같은 사실을 두 번
+    # 센다** — 포함률이 그만큼 낮아지고 그 낮음이 검색 탓으로 읽힌다. 순서는 보존한다.
     quotes = tuple(
-        quote
-        for quote in (label.purpose_quote, *label.evidence_quotes)
-        if quote_is_in_source(quote, source_text)
+        dict.fromkeys(
+            quote
+            for quote in (label.purpose_quote, *label.evidence_quotes)
+            if quote_is_in_source(quote, source_text)
+        )
     )
     if eligibility.unmet:
         reason = f"{reason} / 불충족: {', '.join(eligibility.unmet)}".strip(" /")

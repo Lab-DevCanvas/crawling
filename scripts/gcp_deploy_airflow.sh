@@ -202,14 +202,26 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   # 실행 중인 회차가 끝나기를 기다린 뒤 교체한다. 컨테이너를 바꾸면 그 회차의 작업 프로세스가 사라져
   # 결과를 잃는다(2026-10-31 실제 발생). 40분 안에 끝나지 않으면 교체하지 않고 실패한다.
   # 꼭 끊어야 하면 AIRFLOW_DEPLOY_ALLOW_INTERRUPT=1로 밝힌다.
+  #
+  # 조회가 실패하면 **회차가 없는 것이 아니라 판정 불가**다. 실패를 빈 값으로 읽으면 그 자리에서
+  # 기다림을 끝내고 교체해, 이 대기문이 막으려던 사고가 그대로 재현된다 — 조회가 실패하는 때는
+  # 그 컨테이너가 바쁘거나 막 올라오는 때이고, 그때가 회차가 돌고 있을 가능성이 가장 높다.
+  # 그래서 판정 불가는 교체하지 않는 쪽으로 읽는다. 끊어야 한다는 판단은 사람이 위 변수로 밝힌다.
+  #
+  # 이 주석에 **큰따옴표를 쓰지 않는다.** 이 명령 전체가 보내는 쪽의 큰따옴표 한 덩어리라,
+  # 주석 안의 큰따옴표가 그 덩어리를 닫고 뒤의 줄들이 통째로 사라진다 — 셸은 오류로 잡지 않는다.
   if [ '${AIRFLOW_DEPLOY_ALLOW_INTERRUPT:-0}' != '1' ] && sudo docker inspect '$CONTAINER_NAME' >/dev/null 2>&1; then
     for attempt in \$(seq 1 240); do
-      active=\$(sudo docker exec '$CONTAINER_NAME' python '/repo/scripts/orchestration/active_runs.py' /opt/airflow/airflow.db) || active=''
-      [ -z \"\$active\" ] && break
+      if active=\$(sudo docker exec '$CONTAINER_NAME' python '/repo/scripts/orchestration/active_runs.py' /opt/airflow/airflow.db); then
+        [ -z \"\$active\" ] && break
+      else
+        active='조회 실패 — 실행 중인 회차를 판정할 수 없다'
+      fi
       sleep 10
     done
     if [ -n \"\$active\" ]; then
       echo \"실행 중인 회차가 끝나지 않아 교체하지 않는다: \$active\" >&2
+      echo \"끊어야 한다면 AIRFLOW_DEPLOY_ALLOW_INTERRUPT=1로 밝힐 것\" >&2
       exit 1
     fi
   fi

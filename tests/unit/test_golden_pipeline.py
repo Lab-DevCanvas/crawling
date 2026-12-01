@@ -318,3 +318,20 @@ def test_a_machine_label_says_it_is_a_machine_label():
 
     assert record.origin == "machine"
     assert record.is_human_owned() is False
+
+
+def test_the_same_quote_is_not_counted_twice():
+    """모델은 원문이 짧으면 목적 인용과 근거 구절에 같은 문장을 올린다 — 그대로 두면 분모가
+    같은 사실을 두 번 세고, 포함률이 그만큼 낮아져 그 낮음이 검색 탓으로 읽힌다."""
+    label = ExtractedLabel(
+        purpose_match="match",
+        purpose_quote="만 19~34세",
+        evidence_quotes=("만 19~34세", "서울 거주"),
+        conditions=(_condition(),),
+    )
+
+    record = build_label(
+        question_id="q1", item_id="bokjiro:B1", label=label, profile=_profile(), source_text=SOURCE
+    )
+
+    assert record.quotes == ("만 19~34세", "서울 거주")

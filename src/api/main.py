@@ -31,7 +31,6 @@ from src.api.errors.handlers import (
     unhandled_exception_handler,
     validation_error_handler,
 )
-from src.api.logging_setup import configure_logging
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.routers import (
     accounts,
@@ -53,6 +52,7 @@ from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
 from src.shared.errors.ai_search import SearchVariantSetupError
 from src.shared.errors.base import AppError
+from src.shared.observability.logging_setup import configure_logging
 
 settings = get_settings()
 

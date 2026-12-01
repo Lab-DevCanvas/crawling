@@ -14,7 +14,8 @@
 ## 왜 로컬에서는 쓰지 않는가
 
 사람이 보면서 고치는 환경에서 JSON은 읽기 나쁘다. 거르는 일이 필요한 곳은 **기계 안**이고,
-그래서 조립 지점이 환경을 보고 고른다(`src/api/logging_setup.py`).
+그래서 각 프로세스의 진입점이 환경을 보고 고른다
+(`src/shared/observability/logging_setup.py` — API 서버와 배치 컨테이너가 같은 자리를 쓴다).
 """
 
 from __future__ import annotations

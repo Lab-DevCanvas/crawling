@@ -1,6 +1,7 @@
 """
-collector 실행 + MongoDB 적재 CLI — cron이 매일 2회 호출하는 단일 진입점(OS cron으로 스케줄링
-확정, cron/README.md 참고).
+collector 실행 + MongoDB 적재 CLI — 수집을 돌리는 단일 진입점. 하루 두 번 깨우는 자리는
+오케스트레이터의 수집 DAG이고(docs/airflow-operations.md), OS cron은 되돌릴 때 쓰는 길로
+남아 있다(cron/README.md).
 
 역할/범위: 실제 "collector를 만들고 실행하고 저장하는" 로직은 `src/core/services/collection/crawl_runner.py`에 있다
 (scripts/는 재사용 가능한 로직을 두지 않고 호출만 한다는 원칙 — docs/directory-structure.md
@@ -19,19 +20,24 @@ collector 실행 + MongoDB 적재 CLI — cron이 매일 2회 호출하는 단�
     설정값은 저장소 루트의 .env에서 읽는다(.env.example 참고). 배포 서버의 cron은 컨테이너
     환경변수로 주입된 값을 쓴다 — docs/secrets-and-config.md.
 
-소스 하나만 받는 형태가 있는 이유: 배포 서버의 cron은 전체를 한 프로세스에서
-돌리지 않고 `cron/collect_all.sh`가 소스마다 **별도 컨테이너**를 띄워 순차 실행한다. 한 소스가
-쓴 메모리가 프로세스에 남아 다음 소스로 누적되는 것을 막기 위함이다 — 근거와 사고 이력은
-cron/README.md 참고. `--list`는 그 루프가 소스 목록을 얻는 통로이고, 목록의 단일 출처는 여전히
-`build_collectors()`다(셸 스크립트에 소스 이름을 적어두지 않는다).
+소스 하나만 받는 형태가 있는 이유: 깨우는 쪽이 전체를 한 프로세스에서 돌리지 않고 소스마다
+**별도 컨테이너**를 띄워 순차 실행한다(수집 DAG와, 되돌릴 때 쓰는 `cron/collect_all.sh`가 같은
+모양이다). 한 소스가 쓴 메모리가 프로세스에 남아 다음 소스로 누적되는 것을 막기 위함이다 —
+근거와 사고 이력은 cron/README.md 참고. `--list`는 그 루프가 소스 목록을 얻는 통로이고, 목록의
+단일 출처는 여전히 `build_collectors()`다(셸 스크립트에 소스 이름을 적어두지 않는다).
 
 종료 코드: 실패한 소스가 하나라도 있으면 1, 없으면 0. 일부 항목만 받지 못한 부분수집(`PARTIAL`)은
 0이고 결과 줄과 경고로 드러난다. 등록되지 않은 소스 이름을 넘기면 2.
 운영자가 비활성화(`SourceConfig.enabled=False`)한 소스는 실패가 아니므로 0이다 — cron 로그에서
 "꺼둔 소스"와 "깨진 소스"가 구분돼야 하기 때문이다.
 
-cron 연동: `cron/README.md` 및 `cron/crontab.example` 참고 — 배포 서버의 OS cron으로 KST
-12:00/18:00에 실행한다.
+예약: 하루 두 번(KST 12:00/18:00) 돈다. 그 시각을 가진 자리는 수집 DAG이고
+(docs/airflow-operations.md), 같은 시각의 cron 항목은 꺼진 채로 남아 있다
+(`cron/crontab.example` · `cron/README.md`) — 두 자리가 함께 켜지면 수집이 두 번 돈다.
+
+감사 원장: 회차의 시작과 끝을 남긴다(`scripts/audit_trail.py`). 남기지 않으면 하루 두 번 도는
+일이 원장에 한 줄도 없고, 그러면 하루 요약이 아무 일도 없었던 하루와 수집이 멈춘 하루를 같은
+모양으로 보여 준다.
 
 중복 방지: `store_collector_result()`가 쓰는 `RawRepository`/`ActivityRepository`의 upsert가
 (source, source_native_id) 기준으로 이미 있는 문서를 갱신할 뿐 새 문서를 만들지 않으므로, 매일
@@ -54,6 +60,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
+from scripts.audit_trail import audited_round  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
 from src.core.services.collection.crawl_runner import (  # noqa: E402
     build_collectors,
@@ -63,7 +70,9 @@ from src.core.services.collection.crawl_runner import (  # noqa: E402
 from src.infra.crawl_storage import MongoCrawlStorage  # noqa: E402
 from src.infra.db import ensure_indexes, get_batch_db  # noqa: E402
 from src.infra.retry import StorageRetry  # noqa: E402
+from src.shared.config import get_settings  # noqa: E402
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 from src.shared.secret_scrub import scrub, scrubbed_output  # noqa: E402
 
 USAGE = "사용법: python scripts/run_collectors.py [<source> | --list]"
@@ -123,6 +132,23 @@ def _prepared_storage() -> MongoCrawlStorage:
 
 
 def _run_one(source: str) -> int:
+    """소스 하나 — 회차의 **경계**를 감사 원장에 남기고 돌린다.
+
+    남기는 이유: 배포 서버의 수집은 소스마다 컨테이너 하나이고, 그 컨테이너가 하는 일이 곧 한
+    회차다. 경계를 적지 않으면 하루 두 번 도는 일이 원장에 한 줄도 없고, 그러면 하루 요약이
+    아무 일도 없었던 하루와 수집이 멈춘 하루를 **같은 모양으로** 보여 준다(실제로 그랬다).
+
+    이름에 소스를 섞지 않고 `detail`에 담는 이유: 세는 쪽은 이름으로 묶으므로, 이름이 소스마다
+    다르면 "수집 회차가 몇 번 돌았는가"를 세려면 열세 줄을 더해야 한다.
+    """
+    with audited_round("run_collectors.source") as detail:
+        detail["source"] = source
+        exit_code = _run_one_unaudited(source)
+        detail["exit_code"] = exit_code
+    return exit_code
+
+
+def _run_one_unaudited(source: str) -> int:
     try:
         result = run_source(_prepared_storage(), source)
     except UnknownSourceError:
@@ -159,6 +185,14 @@ def _run_one(source: str) -> int:
 
 
 def _run_all() -> int:
+    """전체 소스 — 회차의 경계를 남기고 돌린다. 이유는 `_run_one`에 있다."""
+    with audited_round("run_collectors.all") as detail:
+        exit_code = _run_all_unaudited(detail)
+        detail["exit_code"] = exit_code
+    return exit_code
+
+
+def _run_all_unaudited(detail: dict[str, object]) -> int:
     summary = run_all(_prepared_storage())
 
     for source, result in summary["results"].items():
@@ -173,6 +207,11 @@ def _run_all() -> int:
         )
 
     failures = summary["failures"]
+    # 끝 기록에 **몇 소스가 실패했는가**를 담는다. 수치가 없으면 "회차가 성공했다"가 큐가
+    # 비어 있었다는 뜻인지 쉼 없이 일했다는 뜻인지 가릴 수 없다.
+    detail["sources"] = len(summary["results"])
+    detail["failed"] = len(failures)
+    detail["skipped"] = len(skipped)
     if failures:
         for source, error in failures.items():
             print(f"[run_collectors] {source} 실패(전체 재시도 소진): {error}")
@@ -189,6 +228,10 @@ def _run_all() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     load_env_file()
+    # 이 프로세스의 로그를 **거를 수 있는 모양으로** 세우고, 깨운 쪽이 넣은 추적 식별자를
+    # 물려받는다. 부르지 않으면 이 컨테이너의 모든 줄에 식별자가 없고, 그러면 알림이 들고 온
+    # 글자로 기계 안의 로그를 거를 수 없다 — 그 거르기가 이 체계의 알맹이다.
+    configure_logging(get_settings())
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) > 1:
         print(f"[run_collectors] 인자가 너무 많다. {USAGE}", file=sys.stderr)

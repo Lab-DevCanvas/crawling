@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts import audit_trail, daily_digest
+from scripts import audit_trail, daily_digest, run_collectors
 from scripts.orchestration.notifications import Delivery as _Delivery
 from src.core.types.audit_event import AuditEvent, AuditKind, AuditOutcome
 from src.shared.observability.trace_context import UNKNOWN_TRACE_ID, current_trace_id
@@ -97,6 +97,31 @@ def test_without_a_handle_it_does_not_invent_one(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# 수집 회차가 경계를 남기는가
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("argv", "action"),
+    [([], "run_collectors.all"), (["youthcenter"], "run_collectors.source")],
+)
+def test_a_collection_round_leaves_a_boundary(ledger, monkeypatch, argv, action):
+    """하루 두 번 도는 일이 원장에 **한 줄도 없으면** 요약이 조용한 하루와 구별되지 않는다.
+
+    실제로 그 상태였다: 원장의 모든 기록이 요청 종류였고 회차 종류는 한 건도 없어서, 수집이
+    멈춘 하루와 아무 일도 없었던 하루가 요약에서 같은 모양이었다.
+    """
+    made = ledger()
+    monkeypatch.setattr(run_collectors, "load_env_file", lambda: None)
+    monkeypatch.setattr(run_collectors, "_run_all_unaudited", lambda detail: 0)
+    monkeypatch.setattr(run_collectors, "_run_one_unaudited", lambda source: 0)
+
+    assert run_collectors.main(argv) == 0
+
+    assert [event.outcome for event in made.events] == [AuditOutcome.STARTED, AuditOutcome.OK]
+    assert {event.action for event in made.events} == {action}
+    assert all(event.kind is AuditKind.ROUND for event in made.events)
+
+
+# ---------------------------------------------------------------------------
 # 하루 요약이 실제로 나가는가
 # ---------------------------------------------------------------------------
 class _Repository:
@@ -113,15 +138,22 @@ class _Repository:
 
 @pytest.fixture
 def digest(monkeypatch):
-    def install(tally: dict[str, int], events: tuple[AuditEvent, ...] = ()) -> list[tuple]:
+    def install(
+        tally: dict[str, int],
+        events: tuple[AuditEvent, ...] = (),
+        *,
+        delivery: _Delivery = _Delivery.SENT,
+    ) -> list[tuple]:
         monkeypatch.setattr(daily_digest, "get_batch_db", lambda: object())
         monkeypatch.setattr(daily_digest, "AuditRepository", lambda db: _Repository(tally, events))
         sent: list[tuple] = []
+        # 보내기 **결과를 고를 수 있게** 둔다. 늘 성공을 돌려주면 보내기 실패를 어떻게
+        # 끝내는지가 시험 밖에 남고, 그 경로가 이 요약의 존재 이유다.
         monkeypatch.setattr(
             daily_digest,
             "notify",
             lambda target, title, lines, severity=None: (
-                sent.append((title, lines, severity)) or _Delivery.SENT
+                sent.append((title, lines, severity)) or delivery
             ),
         )
         return sent
@@ -167,3 +199,22 @@ def test_a_dry_run_sends_nothing(digest, capsys):
 def test_a_nonsense_window_is_refused():
     with pytest.raises(SystemExit):
         daily_digest.main(["--hours", "0"])
+
+
+def test_failing_to_send_the_digest_is_not_a_green_run(digest):
+    """못 보낸 것을 0으로 끝내면 **그 회차가 매일 초록이고 채널만 비어 있다.**
+
+    이 요약이 있는 이유가 "알리는 길이 고장난 것"을 드러내는 것이다. 받는 쪽이 보내는 쪽의
+    이름을 막아 모든 알림이 거절당한 일이 실제로 있었고, 그때 사람은 조용한 채널을 "알릴 일이
+    없었다"로 읽었다 — 보내기 실패를 삼키면 그 사고가 그대로 되풀이된다.
+    """
+    digest({"round:ok": 1}, delivery=_Delivery.FAILED)
+
+    assert daily_digest.main([]) == 1
+
+
+def test_a_disabled_channel_is_not_a_failure(digest):
+    """주소가 없어 꺼진 것은 로컬·CI의 **정상**이다 — 실패로 보면 빨간불이 뜻을 잃는다."""
+    digest({"round:ok": 1}, delivery=_Delivery.DISABLED)
+
+    assert daily_digest.main([]) == 0

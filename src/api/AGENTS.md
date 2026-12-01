@@ -1,6 +1,6 @@
 # `src/api/` — FastAPI 서버 계층
 
-> 버전: 1.5 · 최종 갱신: 2026-10-12
+> 버전: 1.6 · 최종 갱신: 2026-11-22
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md), 레이어별 책임의 상세 정의는
 > [`docs/layer-responsibilities.md`](../../docs/layer-responsibilities.md)가 갖는다.
@@ -11,8 +11,10 @@ HTTP로 들어온 요청을 파싱해 비즈니스 규칙을 태우고, 그 결�
 한다. 요청은 `routers → services → src/core/ports/의 Protocol`로 내려가고, 응답은
 `presenters → routers`로 올라온다. 구체 repository를 실제로 만드는 곳은 `deps.py` 하나뿐이고,
 서비스는 자기가 무엇에 연결됐는지 모른다. `main.py`는 앱 구성(미들웨어·라우터·예외 핸들러 등록)만
-담당하고, 그때 쓰는 기반 설비는 `logging_setup.py`(기동 시 1회 로깅 구성)와 `middleware/`(모든
-요청이 지나가는 처리)에 있다.
+담당하고, 그때 쓰는 기반 설비는 `middleware/`(모든 요청이 지나가는 처리)와 공용 바닥의
+`src/shared/observability/logging_setup.py`(기동 시 1회 로깅 구성)에 있다. 로깅 구성이 이 폴더에
+없는 이유: 배치 컨테이너도 같은 모양으로 적어야 알림이 들고 온 추적 식별자로 그 기계의 줄을
+거를 수 있고, 배치는 `src/api/` 안의 자리를 부르지 않는다.
 
 ## 인증·인가는 어디에 사는가
 
@@ -67,7 +69,7 @@ API)을 추가할 때" 표를, 이미 있는 라우터에 경로 하나를 덧�
 ## 이 폴더에 적용되는 검사
 
 - `python scripts/check_router_schema_separation.py` — `routers/`의 레이어 규칙 전부.
-- `python scripts/check_layer_imports.py` — `src/api/` **전 계층**(`routers/`·`services/`·`presenters/`·`schemas/`·`responses/`·`params/`·`errors/`·`middleware/`·`logging_setup.py`)의 금지 import. 대상이 아닌 것은 `main.py`와 `deps.py` 둘뿐이다 — 각각 앱 조립 지점과 의존성 배선 지점이라 구체 구현을 알아야 하고, 그래서 "무엇을 모르는가"로 규정할 대상이 없다(그 이유는 검사기 자신이 적고 있다). `src/` 아래에 규칙도 비대상 등록도 없는 `.py`가 생기면 그 자체가 위반으로 보고되므로, 새 폴더를 만들었다면 그 폴더의 규칙을 정하기 전까지 이 검사가 실패한다.
+- `python scripts/check_layer_imports.py` — `src/api/` **전 계층**(`routers/`·`services/`·`presenters/`·`schemas/`·`responses/`·`params/`·`errors/`·`middleware/`)의 금지 import. 대상이 아닌 것은 `main.py`와 `deps.py` 둘뿐이다 — 각각 앱 조립 지점과 의존성 배선 지점이라 구체 구현을 알아야 하고, 그래서 "무엇을 모르는가"로 규정할 대상이 없다(그 이유는 검사기 자신이 적고 있다). `src/` 아래에 규칙도 비대상 등록도 없는 `.py`가 생기면 그 자체가 위반으로 보고되므로, 새 폴더를 만들었다면 그 폴더의 규칙을 정하기 전까지 이 검사가 실패한다.
 - `tests/unit/test_openapi_spec.py` — 코드와 `openapi.json`의 드리프트.
 - `tests/unit/test_operator_switch.py` — 모든 엔드포인트가 운영자용·로그인 필요·공개 중 하나로 분류돼 있는지(양방향)와 스위치의 켬/끔 동작.
 - `python scripts/check_token_transport.py` — 이 폴더에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 "지금 토큰을 어떻게 꺼내는가"를 보지 못한다.

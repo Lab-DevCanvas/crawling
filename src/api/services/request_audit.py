@@ -39,7 +39,16 @@ _KST = ZoneInfo("Asia/Seoul")
 logger = logging.getLogger("taco_infocroll.api.audit")
 
 #: 감사 기록에 남기지 않는 경로. 외부 감시가 분 단위로 두드리는 것들이다.
-QUIET_PATHS: tuple[str, ...] = ("/health", "/favicon.ico", "/metrics", "/openapi.json")
+#:
+#: **실제 경로를 그대로 적는다.** 비교가 정확히 일치이므로 머리만 적은 값(`/metrics`)은 아무것도
+#: 가리지 않고, 그 사실은 원장이 그 두드림으로 채워질 때가 되어서야 드러난다 — 실제로 지표
+#: 경로는 `/metrics/summary`인데 목록에는 `/metrics`가 적혀 있었다.
+QUIET_PATHS: tuple[str, ...] = (
+    "/health",
+    "/favicon.ico",
+    "/metrics/summary",
+    "/openapi.json",
+)
 
 #: 실패로 보는 응답 코드의 하한. 400대는 부르는 쪽의 잘못이라 **실패로 적지 않는다** —
 #: 그렇게 두면 잘못된 요청 하나가 하루 요약을 빨갛게 만들고, 그 빨간불이 뜻을 잃는다.

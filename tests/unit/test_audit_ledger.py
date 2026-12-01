@@ -12,7 +12,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -146,15 +148,38 @@ def test_a_request_boundary_is_recorded():
     assert event.machine == "taco-crawling-vm", "어느 기계의 것인지 적지 않았다"
 
 
-@pytest.mark.parametrize("path", QUIET_PATHS[:1])
+@pytest.mark.parametrize("path", QUIET_PATHS)
 def test_the_minute_by_minute_knocking_is_not_recorded(path):
-    """외부 감시가 분 단위로 두드린다 — 그것까지 남기면 **사람이 찾는 사건이 묻힌다.**"""
+    """외부 감시가 분 단위로 두드린다 — 그것까지 남기면 **사람이 찾는 사건이 묻힌다.**
+
+    목록을 **전부** 돌린다. 앞의 하나만 보면 나머지 항목이 아무것도 가리지 못하는 상태가
+    통과한다.
+    """
     ledger = _Ledger()
 
     with TestClient(_app(ledger)) as client:
         client.get(path)
 
     assert not ledger.events
+
+
+def test_a_quiet_path_is_the_whole_path_not_a_prefix():
+    """비교가 정확히 일치다 — 머리만 적은 값은 **아무것도 가리지 않는다.**
+
+    실제로 지표 경로는 `/metrics/summary`인데 목록에는 `/metrics`가 적혀 있었다. 그 항목은
+    조용히 아무 경로도 가리지 않았고, 분 단위로 두드리는 그 경로가 원장에 그대로 쌓였다.
+    """
+    spec = json.loads(
+        (Path(__file__).resolve().parents[2] / "openapi.json").read_text(encoding="utf-8")
+    )
+    wrong = [
+        f"{quiet} → {real}"
+        for real in spec["paths"]
+        for quiet in QUIET_PATHS
+        if real != quiet and real.startswith(quiet.rstrip("/") + "/")
+    ]
+
+    assert not wrong, "가리려는 경로의 머리만 적혀 있다 — " + "; ".join(wrong)
 
 
 def test_a_server_error_is_recorded_as_a_failure():
