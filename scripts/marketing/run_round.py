@@ -30,6 +30,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
+from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
@@ -218,6 +219,7 @@ def main() -> int:
     parser.add_argument("--platform", default="", help="한 플랫폼만 돌린다")
     parser.add_argument("--lookback-days", type=int, default=3, help="원장에서 볼 창(일)")
     args = parser.parse_args()
+    force_utf8_output()
     load_env_file()
 
     platforms = _declaration("platforms.toml")["platforms"]

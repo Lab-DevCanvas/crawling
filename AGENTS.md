@@ -326,7 +326,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
-| Airflow DAG 열 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
+| Airflow DAG 열한 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
 | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험·미해결 | [airflow-orchestration-plan.md](docs/airflow-orchestration-plan.md) |
 | 어느 기계 구성으로 운영할지(회의 비교 자료) | [orchestration-options.md](docs/orchestration-options.md) |
 | 문서가 지금 이 모습이 된 이유(변경 이력) | [logs/](logs/) |

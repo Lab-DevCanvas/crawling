@@ -405,3 +405,29 @@ def test_the_resolved_choice_renders_to_one_argument_each(dagbag):
 
     assert "SEARCH_VARIANT=context chunking" in arguments, "값이 두 인자로 쪼개졌다"
     assert "SEARCH_INDEX_GENERATION=ctx-v1" in arguments
+
+
+# ---------------------------------------------------------------------------
+# 마케팅 DAG — 색인과 나란히, 같은 수집 회차에 매달려 돈다
+# ---------------------------------------------------------------------------
+def test_the_marketing_dag_is_registered(dagbag):
+    assert "publish_marketing" in dagbag.dags
+
+
+def test_the_marketing_dag_is_woken_by_the_collection_asset(dagbag):
+    """어긋나면 **마케팅이 영원히 깨어나지 않는다.** 그 상태는 아무것도 실패시키지 않고
+    "한 번도 돌지 않음"으로 조용히 남는다."""
+    from dags._assets import COLLECTION_ROUND
+
+    schedule = dagbag.dags["publish_marketing"].schedule
+    assert [one.name for one in schedule] == [COLLECTION_ROUND.name]
+
+
+def test_the_marketing_dag_starts_awake(dagbag):
+    """기본이 시험 실행이라 켜져 있어도 바깥에 아무것도 올라가지 않는다 — 글이 만들어지는
+    것을 매일 보면서 문구를 다듬으라는 뜻이다."""
+    assert dagbag.dags["publish_marketing"].is_paused_upon_creation is False
+
+
+def test_the_marketing_dag_runs_one_round_at_a_time(dagbag):
+    assert dagbag.dags["publish_marketing"].max_active_runs == 1

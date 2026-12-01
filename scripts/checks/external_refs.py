@@ -95,6 +95,7 @@ DEFAULT_ROOTS: tuple[str, ...] = (
     "deploy",
     "migrations",
     "pipelines",
+    "marketing",
     "alembic.ini",
     ".github",
     "README.md",

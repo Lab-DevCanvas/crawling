@@ -1,4 +1,4 @@
-> 버전: 1.22 · 최종 갱신: 2026-11-28
+> 버전: 1.23 · 최종 갱신: 2026-12-01
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -126,7 +126,7 @@
 
 켜는 순서와 그때 함께 지울 것은 아래 "전환"에 있다.
 
-## DAG 열 개 — 무엇이 무엇을 깨우는가
+## DAG 열한 개 — 무엇이 무엇을 깨우는가
 
 ```mermaid
 graph TB
@@ -140,6 +140,7 @@ graph TB
   subgraph manual["사람이 누를 때만 도는 것"]
     REFINE["refine_activities<br/>공고 구조화 · 꺼져 있다"]
     REINDEX["reindex_all<br/>세대 전체 다시 색인"]
+    MARKETING["publish_marketing<br/>그날의 공고로 글을 올린다"]
     EVAL["evaluate_variants<br/>조합 둘을 견준다"]
     EVALP["evaluate_pipelines<br/>파이프라인마다 재고 판정"]
     GOLDEN["build_golden_set<br/>질문·후보·라벨을 만든다"]
@@ -157,6 +158,7 @@ graph TB
 | `index_changes` | 수집 회차가 끝나면 | 바뀐 공고만 벡터로 만든다. **시각이 아니라 수집에 매달려 있다** |
 | `daily_digest` | 1일 1회(UTC 22:00) | 지난 하루의 회차·실패를 감사 원장에서 세어 한 장으로 보낸다. **보내지 못하면 빨간불**이 된다 — 그 장이 오지 않는 것 자체가 신호이므로 보내기 실패를 삼키면 이 DAG가 뜻을 잃는다 |
 | `refine_activities` | 사람이 누를 때 | 공고를 구조화한다. 공급자 키가 없어 **첫 작업이 그 사실을 말하고 멈춘다** |
+| `publish_marketing` | 수집 회차가 끝날 때(색인과 나란히) | 그날의 공고로 플랫폼별 글을 만들고, **올릴 수 있는 곳에만** 올린다. 어느 곳이 올릴 수 있는지는 `marketing/platforms.toml`이 소유한다. **기본이 시험 실행**이라 `MARKETING_DRY_RUN=false`로 두기 전에는 만들기만 한다 — 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채 틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다 |
 | `reindex_all` | 사람이 누를 때 | 세대 하나를 처음부터 다시 색인한다. 작업이 둘이다 — **첫 작업이 이 회차가 쓸 조합·세대를 정하고**(비워 두면 그 기계가 지금 쓰는 값), 그 뒤에 전수 색인이 돈다. 상시 워커를 멈추거나 켜는 작업은 없다(그 워커를 배포가 내렸다) |
 | `evaluate_variants` | 사람이 누를 때 | 조합 둘을 같은 질문으로 돌려 나란히 놓는다. **판정은 사람이 한다** |
 | `evaluate_pipelines` | 사람이 누를 때 | 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다. 기본은 전부·예산 경로 꺼짐이고, 화면의 `pipelines`·`budget` 값으로 고른다(설계는 [evaluation-design](./evaluation-design.md) 6.1절) |
@@ -401,6 +403,25 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 
 **조합은 환경에 두지 않는다.** 회차를 누를 때 `variant`로 넣는다 — 환경에 두면 다른 조합을
 시험할 때마다 배포가 되고, 조합을 갈아끼워 견주는 것이 이 평가의 목적이다.
+
+#### 마케팅 게시
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `MARKETING_DRY_RUN` | **기본이 `true`다.** `false`로 두기 전에는 글을 만들기만 하고 올리지 않는다. 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채 틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다 |
+| `MARKETING_LOOKBACK_DAYS` | 원장에서 며칠 치를 보나. 수집이 며칠 밀린 날 창이 좁으면 **쓸 공고를 하나도 찾지 못한다** — 서버가 멈춰 있던 날 실제로 그렇게 비었다 |
+| `MARKETING_VM_NAME` | 회차가 돌 기계. 글을 만들고 올리는 일은 **저장소 코드와 비밀값이 있는 기계**에서 해야 한다 |
+| `MARKETING_GCP_ZONE` | 그 기계의 구역 |
+| `MARKETING_GCP_PROJECT` | 그 기계의 프로젝트 |
+| `MARKETING_IMAGE` | 회차를 돌릴 이미지 |
+| `MARKETING_MEMORY_LIMIT` | 그 컨테이너의 상한 |
+| `MARKETING_ENV_FILE` | 그 컨테이너가 읽을 환경파일 |
+| `MARKETING_KEPT_OUTPUT` | 작업 로그로 들고 나갈 출력의 길이 |
+| `MARKETING_TIMEOUT_MINUTES` | 회차를 끊는 시간 |
+
+어느 플랫폼에 올릴 수 있는지, 하루 몇 건인지, 무엇을 쓸 것인지는 **환경변수가 아니라 선언**이
+소유한다(`marketing/platforms.toml`, `marketing/selection.toml`). 문구를 고치는 일이 배포가
+되지 않게 하려는 것이다 — 자세한 것은 [`../marketing/README.md`](../marketing/README.md).
 
 #### 알림
 
