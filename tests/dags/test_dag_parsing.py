@@ -333,7 +333,12 @@ def test_the_three_stage_tasks_are_not_retried(dagbag):
 #: 하루 요약은 넘겨받은 것이 아니라 **새로 생긴 일**이다. 그런데 깨어난 채로 태어나야 한다 —
 #: 그 장이 오지 않는 것 자체를 신호로 삼기로 했으니, 멈춘 채로 태어나면 그 신호가 처음부터
 #: 없다(그러면 "조용한 채널"의 뜻이 다시 둘이 된다). 겹칠 상대도 없다.
-TRANSITIONED_DAGS = {"collect_sources", "index_changes", "daily_digest"}
+#:
+#: 마케팅 게시도 같은 부류다. 겹칠 상대가 없고, **기본이 시험 실행**이라 깨어 있어도 바깥에
+#: 아무것도 올라가지 않는다(`MARKETING_DRY_RUN`). 깨워 두는 이유는 글이 매일 만들어지는 것을
+#: 보면서 문구를 다듬으라는 것이다 — 멈춰 두면 심사가 끝나 켜는 날 **그날 처음으로** 글을
+#: 보게 되고, 그때 고칠 것이 보이면 이미 올라간 뒤다.
+TRANSITIONED_DAGS = {"collect_sources", "index_changes", "daily_digest", "publish_marketing"}
 
 
 def test_only_transitioned_dags_are_born_awake(dagbag):
