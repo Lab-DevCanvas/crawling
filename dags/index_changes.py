@@ -45,9 +45,9 @@ from scripts.orchestration.indexing import (  # noqa: E402
     RemoteHost,
     abandonment_reason,
     drain_index,
+    index_advisories,
     index_failure_reason,
     index_failure_report,
-    pending_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
@@ -135,11 +135,11 @@ def index_changes() -> None:
         겪은 것과 같은 부류다.
 
         큐에 남은 것이 있는 것은 실패가 아니라 **다음 회차가 이어서 할 일**이므로, 빨간불로
-        바꾸지 않고 로그로 남긴다.
+        바꾸지 않고 로그로 남긴다. 한 건의 일시 실패도 같다 — 왜 그것이 빨간불이 아닌지와
+        무엇이 그 자리를 대신 지키는지는 `index_failure_reason`이 소유한다.
         """
-        pending = pending_reason(record)
-        if pending:
-            logger.warning(pending)
+        for advisory in index_advisories(record):
+            logger.warning(advisory)
         # 포기한 작업은 기다려도 더 돌려도 저절로 색인되지 않는다 — 로그만 남기면 아무도
         # 보지 않으므로 알림까지 보낸다. 빨간불로는 바꾸지 않는다(이유는 그 함수에 있다).
         abandoned = abandonment_reason(record)
