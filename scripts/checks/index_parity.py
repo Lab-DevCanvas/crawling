@@ -280,11 +280,14 @@ def identity_violations(
 def index_commands(wiring: WiringBundle) -> dict[str, list[str]]:
     """배선이 그 기계에 보내는 명령들 — 신원 축이 보는 대상.
 
-    세 빌더를 전부 넣는다. 하나만 보면 나머지가 같은 모양으로 깨질 수 있고, 실제로 세 빌더가
-    같은 머리말을 각각 만들고 있었다.
+    빌더를 **전부** 넣는다. 하나만 보면 나머지가 같은 모양으로 깨질 수 있고, 실제로 여러 빌더가
+    같은 머리말을 각각 만들고 있었다. 그 기계의 디렉터리를 만지는 명령이 새로 생기면 여기에
+    더한다 — 더하지 않으면 그 명령만 신원 축 **밖**에 있고, 비특권 셸에 거절당하는 그 결함이
+    그 명령에서 되살아난다(실제로 색인 회차 아홉 번이 그렇게 끝났다).
     """
     from scripts.orchestration.indexing import (
         ComposeTarget,
+        build_choice_argv,
         build_index_argv,
         build_reindex_argv,
         build_worker_argv,
@@ -302,6 +305,7 @@ def index_commands(wiring: WiringBundle) -> dict[str, list[str]]:
         "build_index_argv": list(build_index_argv(target, max_new_per_day=1)),
         "build_worker_argv": list(build_worker_argv(target, running=True)),
         "build_reindex_argv": list(build_reindex_argv(target, max_new_chunks=1, batch_limit=1)),
+        "build_choice_argv": list(build_choice_argv(target)),
     }
 
 

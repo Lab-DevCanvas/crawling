@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.8 · 최종 갱신: 2026-11-18
+> 버전: 1.9 · 최종 갱신: 2026-11-22
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -207,14 +207,15 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         self._repository.mark_completed(job_id, result)
 ```
 
-### 2-3. 로깅 — 표준 `logging` 모듈 + 앱 시작 시 1회 설정
+### 2-3. 로깅 — 표준 `logging` 모듈 + 프로세스 시작 시 1회 설정
 
 collector와 달리 API 서버는 표준 `logging` 모듈을 쓴다(요청마다 다른 컨텍스트를 다뤄야 하고,
-uvicorn 자체가 `logging`을 쓰기 때문에 맞춘다). 설정은 `src/api/logging_setup.py` 한 곳에서만
-한다 — 다른 모듈이 `logging.basicConfig`를 직접 호출하지 않는다.
+uvicorn 자체가 `logging`을 쓰기 때문에 맞춘다). 설정은
+`src/shared/observability/logging_setup.py` 한 곳에서만 한다 — 다른 모듈이
+`logging.basicConfig`를 직접 호출하지 않는다.
 
 ```python
-# src/api/logging_setup.py
+# src/shared/observability/logging_setup.py
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 
 
@@ -227,8 +228,14 @@ def configure_logging(settings: Settings) -> None:
 마지막 줄은 uvicorn이 자기 로거를 따로 들고 있기 때문이다 — `basicConfig`만으로는 uvicorn 쪽
 레벨이 바뀌지 않아 애플리케이션 로그와 서버 로그의 상세도가 갈린다.
 
-`main.py`의 `lifespan`이 앱 시작 시 `configure_logging(settings)`을 딱 한 번 호출한다. 각 모듈은
-`logging.getLogger("taco_infocroll.api.<모듈>")`로 자신의 로거만 얻어 쓴다(예:
+**그 자리가 `src/api/` 밖에 있는 이유**: 같은 모양을 쓰는 프로세스가 API 서버만이 아니다.
+배치 컨테이너(수집·색인·검색 동기화·하루 요약)도 같은 모양으로 적어야 알림이 들고 온 추적
+식별자로 그 기계의 줄을 거를 수 있다. 고르는 자리가 `src/api/` 안에 있던 동안 배치 진입점은
+그것을 부를 수 없었고, 그 줄들에는 식별자도 없고 JSON도 아니었다.
+
+부르는 자리는 **각 프로세스의 진입점**이다 — 두 앱의 `lifespan`(`src/api/main.py`,
+`src/api/workbench.py`)과 각 배치 스크립트의 `main()`이 딱 한 번 부른다. 각 모듈은
+`logging.getLogger("taco_infocroll.<계층>.<모듈>")`로 자신의 로거만 얻어 쓴다(예:
 `src/api/errors/handlers.py`의 `logger = logging.getLogger("taco_infocroll.api")`).
 
 - **로그 레벨 기준**: `api_env=local`이면 `DEBUG`, 그 외(dev/prod)는 `INFO`. `api_env` 값은
@@ -251,7 +258,7 @@ def configure_logging(settings: Settings) -> None:
 |---|---|---|---|---|
 | collector | `fetch_today`/`fetch_all` | `BaseCollector.run()`(재시도 후 최종 raise) | `run()` 내장(3회/180초) | `print(f"[source] ...")` |
 | 전체 소스 일괄 수집 | `collector.run()` | `crawl_runner.run_all()`의 소스별 `try/except`(실패를 `failures` dict에 모으고 다음 소스로 진행 — `collector-integration.md` §3-1) | 없음(개별 collector의 재시도에 위임) | `print`(`scripts/run_collectors.py`가 요약 출력) |
-| API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/api/logging_setup.py`, correlationId 포함) |
+| API 서비스/레포지토리 | 도메인 예외(`AppError` 서브클래스 — `ActivityNotFoundError` 등) | `src/api/errors/handlers.py`의 `app_error_handler`(`main.py`가 `AppError`에 등록, 라우터는 `try/except` 없음) | 없음(재시도가 필요하면 클라이언트가 재요청) | `logging.warning`(`src/shared/observability/logging_setup.py`가 세운 모양, correlationId 포함) |
 | `/crawl-jobs` 백그라운드 실행 | `crawl_runner.run_source()`/`run_all()`(`UnknownSourceError`/`SourceDisabledError` 포함) | `CrawlJobService.execute_job()`(예외를 삼켜 작업 문서에 failed로 기록 — §2-2-1) | 없음(재시도가 필요하면 클라이언트가 새 작업을 다시 트리거) | 없음(상태는 `crawl_jobs` 컬렉션 조회로 확인) |
 | API 전역(요청 검증) | FastAPI/pydantic의 `RequestValidationError` | `src/api/errors/handlers.py`의 `validation_error_handler`(`main.py`가 `RequestValidationError`에 등록) | 없음 | `logging.warning`(correlationId 포함) |
 | API 전역 | `AppError`가 아닌 나머지 모든 예외(진짜 500) | `src/api/errors/handlers.py`의 `unhandled_exception_handler`(`main.py`가 `Exception`에 등록) | 없음 | `logging.exception`(correlationId 포함) |

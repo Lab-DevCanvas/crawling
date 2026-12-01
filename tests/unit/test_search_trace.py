@@ -321,3 +321,73 @@ def test_retrieval_failure_records_cause_type_without_exception_text():
     failed = next(r for r in store.rows if r["stage"] == "vector" and r["status"] == "failed")
     assert failed["data"]["cause_type"] == "UndefinedColumn"
     assert "secret DSN" not in str(store.rows)
+
+
+# --- 공급자 호출 시간을 평가 회차로 내보내는 자리 -------------------------------
+#
+# 이 묶음이 고정하는 것: 그 시간은 **이미 재고 있었고** 비어 있던 것은 내보내는 자리뿐이었다.
+# 그래서 계측을 새로 심지 않고 기존 기록에 자리를 붙였다.
+
+
+def _trace_with_recorder():
+    from src.core.services.evaluation.stage_capture import CallCollector
+
+    collector = CallCollector()
+    return SearchTrace("r1", None, call_recorder=collector), collector
+
+
+def test_a_provider_call_is_attributed_to_the_stage_that_wrapped_it():
+    """공급자 어댑터는 자기가 어느 단계에서 불렸는지 모른다 — 적는 쪽이 맥락을 붙인다."""
+    trace, collector = _trace_with_recorder()
+
+    asyncio.run(trace.record("generation", "started"))
+    asyncio.run(trace.record("model_response", "received", {"model": "m"}, 812.5))
+
+    calls = collector.calls("r1")
+    assert [(call.stage, call.attempt, call.elapsed_ms) for call in calls] == [
+        ("generation", 1, 812.5)
+    ]
+
+
+def test_a_stage_event_is_not_mistaken_for_a_provider_call():
+    """단계 완료 시간을 호출 시간으로 세면 후보를 떨구는 자리의 체류가 호출로 읽힌다."""
+    trace, collector = _trace_with_recorder()
+
+    asyncio.run(trace.record("filter", "completed", {}, 3.0))
+
+    assert collector.calls("r1") == ()
+
+
+def test_a_call_without_a_measured_time_is_not_recorded():
+    """없는 시간을 0으로 적으면 가장 빠른 호출이 된다."""
+    trace, collector = _trace_with_recorder()
+
+    asyncio.run(trace.record("interpretation", "started"))
+    asyncio.run(trace.record("model_response", "received", {"model": "m"}, None))
+
+    assert all(call.elapsed_ms > 0 for call in collector.calls("r1"))
+
+
+def test_a_failing_recorder_does_not_break_the_search():
+    """평가를 위해 둔 장치가 사용자의 검색을 깨뜨리면 쓸모와 대가가 맞지 않는다."""
+
+    class Broken:
+        def observe_call(self, **_kwargs):
+            raise RuntimeError("기록 실패")
+
+    trace = SearchTrace("r1", None, call_recorder=Broken())
+
+    asyncio.run(trace.record("generation", "started"))
+    asyncio.run(trace.record("model_response", "received", {"model": "m"}, 10.0))
+
+    assert len(trace.events) == 2, "검색 쪽 기록은 그대로 남는다"
+
+
+def test_no_recorder_means_no_collection():
+    """운영 조립은 끼우지 않는다 — 끼우면 요청마다 메모리에 쌓인다."""
+    trace = SearchTrace("r1", None)
+
+    asyncio.run(trace.record("generation", "started"))
+    asyncio.run(trace.record("model_response", "received", {"model": "m"}, 10.0))
+
+    assert trace.call_recorder is None

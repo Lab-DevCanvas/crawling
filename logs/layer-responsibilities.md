@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/layer-responsibilities.md`](../docs/layer-responsibilities.md). 이 파일은
 > 로그다 — 현재 레이어 분리 규칙은 대응 문서를 본다.
 
+## 2026-11-22 — v1.12 기반 설비에서 로깅 구성을 뺐다
+
+로깅 전역 구성이 `src/shared/observability/logging_setup.py`로 옮겨졌다. 배치 컨테이너도 같은
+모양으로 적어야 알림의 추적 식별자로 그 기계의 줄을 거를 수 있고, 배치는 `src/api/` 안의 자리를
+부르지 않는다. 기반 설비 행은 미들웨어만 남기고, "여기 두지 않는 것"에 그 사실을 적었다.
 ## 2026-10-22 — v1.11 HTTP 스트리밍 전송 경계
 
 서비스 결과 변환은 순수 presenter에 유지하고 SSE 수명·취소는 streams 계층으로 분리한다.

@@ -75,6 +75,33 @@ class Settings(BaseSettings):
     #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
     failure_webhook_url: str = ""
 
+    # --- 마케팅 자동화 ------------------------------------------------------
+    #
+    # 이름이 전부 `marketing_`으로 시작한다. 그래야 **값만 보고도 무엇에 쓰는지** 알 수 있고,
+    # 검색이 쓰는 키(`google_ai_studio_api_key`)와 섞이지 않는다. 섞이면 한도가 같이 깎이고,
+    # 어느 쪽이 깎았는지 알 수 없다.
+    #
+    # 비어 있으면 그 플랫폼을 **건너뛰고 알린다.** 기동을 막지 않는 이유: 키는 사람이 플랫폼
+    # 콘솔에서 하나씩 받아 오는 것이라 넷이 한꺼번에 채워지지 않는다. 하나가 없다고 나머지
+    # 셋이 멈추면, 받아 온 순서대로 켜 나갈 수가 없다.
+
+    #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
+    marketing_google_ai_api_key: str = ""
+    #: 마케팅 전용 알림 자리. 실패 알림과 **같은 채널에 섞지 않는다** — 섞으면 장애 신호가 묻힌다.
+    marketing_discord_webhook_url: str = ""
+
+    marketing_instagram_access_token: str = ""
+    marketing_instagram_account_id: str = ""
+    marketing_threads_access_token: str = ""
+    marketing_threads_user_id: str = ""
+    marketing_linkedin_access_token: str = ""
+    #: LinkedIn은 글쓴이를 식별자로 받는다(사람 또는 조직).
+    marketing_linkedin_author_urn: str = ""
+    marketing_x_api_key: str = ""
+    marketing_x_api_secret: str = ""
+    marketing_x_access_token: str = ""
+    marketing_x_access_secret: str = ""
+
     #: 이 프로세스가 물려받은 **사건 식별자**. 오케스트레이터가 컨테이너를 띄울 때 넣는다.
     #:
     #: 왜 설정에 있는가: 환경변수 이름을 정하는 곳이 하나여야 한다는 규칙 때문이다
@@ -138,6 +165,17 @@ class Settings(BaseSettings):
     mongodb_batch_retry_backoff_seconds: float = 5.0
     # 수집 실패 기록(collection_failures)을 자동으로 지우기까지의 일수.
     collection_record_retention_days: int = 30
+
+    # 작업대가 평가 회차를 깨울 오케스트레이터. **셋이 다 있어야 그 기능이 선다** — 하나라도
+    # 비면 조립이 거절하고, 화면은 "깨울 수 없다"를 그대로 보인다(조용히 성공을 돌려주면
+    # 사람은 돌렸다고 믿는데 아무 회차도 돌지 않는다).
+    #
+    # 주소는 **사설망의 내부 주소**를 넣는다. 바깥 주소는 고정이 아니라고 적혀 있고
+    # (docs/deployment-gcp.md), 고정이 아닌 값을 설정에 박으면 기계를 다시 만드는 날 조용히
+    # 엉뚱한 곳을 가리킨다.
+    orchestrator_api_url: str = ""
+    orchestrator_api_user: str = ""
+    orchestrator_api_password: str = ""
 
     # PostgreSQL — 구조화된 Opportunity를 담는다(원본은 계속 MongoDB에 남는다).
     # 비어 있으면 그 경로 전체가 꺼진 것으로 본다: 앱은 기존대로 뜨고, 관계형 저장소를 쓰는

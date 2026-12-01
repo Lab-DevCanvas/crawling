@@ -1,16 +1,21 @@
 # `src/shared/` — 전 계층 공용 최하위 계층
 
-> 버전: 1.0 · 최종 갱신: 2026-09-19
+> 버전: 1.1 · 최종 갱신: 2026-11-22
 > 역할/범위: 이 폴더 안에서 파일을 만들거나 고칠 때의 판단 기준만 담는다. 저장소 전체 규칙·명령어·
 > 체크리스트는 루트 [`AGENTS.md`](../../AGENTS.md)가 갖는다.
 
 ## 이 폴더의 책임
 
-어느 계층이 import해도 계층 방향이 뒤집히지 않는 cross-cutting 코드만 둔다. 셋뿐이다 —
+어느 계층이 import해도 계층 방향이 뒤집히지 않는 cross-cutting 코드만 둔다. 넷뿐이다 —
 `config/`는 환경변수를 읽는 유일한 진입점(`Settings` + `get_settings()`), `errors/`는 전 계층이
-공유하는 예외 계층(순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다), `generated/`는 여러 계층이
-함께 참조하는 코드젠 산출물이다. 의존 방향은 `api`/`core`/`infra`/`collectors` → `shared` 한
-방향이므로, 이 폴더는 **다른 계층을 import하지 않는다.**
+공유하는 예외 계층(순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다), `observability/`는 로그의
+모양·레벨을 고르는 자리와 추적 식별자, `generated/`는 여러 계층이 함께 참조하는 코드젠 산출물이다.
+의존 방향은 `api`/`core`/`infra`/`collectors` → `shared` 한 방향이므로, 이 폴더는 **다른 계층을
+import하지 않는다.**
+
+`observability/`가 여기 있는 이유: 로그 모양을 고르는 자리를 `src/api/` 안에 두면 **배치
+컨테이너가 그것을 부를 수 없다.** 실제로 그 동안 배치 컨테이너의 줄에는 추적 식별자도 없고
+JSON도 아니어서, 알림이 들고 온 글자로 그 기계의 로그를 거를 수 없었다.
 
 ## 이 폴더에서 절대 하지 말 것
 
@@ -31,6 +36,7 @@
 | 새 도메인의 예외 | `errors/<도메인>.py` | `base.py`의 상태코드별 서브클래스를 상속, [`docs/exceptions.md`](../../docs/exceptions.md) 표에 행 추가 |
 | 새 상태코드 계열 | `errors/base.py`에 구체 서브클래스 | `src/api/errors/handlers.py`가 `AppError` 하나로 받으므로 핸들러 변경은 불필요 |
 | 새 코드젠 산출물 | `generated/<name>.py` + `scripts/gen_<name>.py` | `.pre-commit-config.yaml`에 드리프트 훅, `tests/unit/`에 재생성 일치 테스트 |
+| 로그·추적에 관한 공용 설비 | `observability/<name>.py` | 부르는 자리는 **각 프로세스의 진입점**이다(두 앱의 기동 수명과 각 배치 스크립트의 `main()`). 한 쪽만 부르면 그 쪽 로그만 거를 수 있고, 그 사실은 그 줄을 찾을 때가 되어서야 드러난다 |
 
 ## 이 폴더에 적용되는 검사
 

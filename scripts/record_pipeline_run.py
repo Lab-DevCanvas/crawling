@@ -49,7 +49,13 @@ USAGE = "사용법: python scripts/record_pipeline_run.py '<요약 JSON>'"
 
 
 class MalformedSummary(ValueError):
-    """요약의 모양이 맞지 않다 — 기록할 수 없다."""
+    """요약의 모양이 맞지 않다 — 기록할 수 없다.
+
+    **같은 이름의 예외가 `scripts/orchestration/indexing.py`에도 있다.** 둘은 다른 요약을 읽고
+    다른 환경에서 산다 — 이쪽은 컨테이너 안에서 수집 요약을, 저쪽은 오케스트레이터 환경에서
+    색인 회차의 출력을 읽는다. 환경이 갈려 한 벌로 묶을 수 없으므로 두 벌이지만, 이름이 같아
+    한쪽을 잡는 `except`가 다른 쪽을 잡는다고 믿기 쉽다.
+    """
 
 
 def _sources(summary: dict[str, object]) -> list[tuple[str, int, dict[str, object]]]:

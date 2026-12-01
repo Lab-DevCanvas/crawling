@@ -55,6 +55,16 @@ class MetricSpec:
     needs_golden_set: bool = False
     #: 공급자 호출(=비용)이 있어야 재는 지표인가. 무예산 경로에서는 돌지 않는다.
     needs_budget: bool = False
+    #: 분모·분자가 **기계가 만든 라벨**에서 나오는 지표인가.
+    #:
+    #: 참이면 사람이 표본을 직접 보고 확인해 주기 전까지 관문이 이 지표로 회차를 막지 않고
+    #: 지표판에만 올린다. 그렇게 두는 이유: 라벨을 모델이 만들고 그 라벨로 모델의 출력을
+    #: 채점하면 **평가가 자기를 채점한다** — 모델이 틀린 라벨을 만들면 그 틀림이 기준이 되고,
+    #: 검색이 그 틀림에 맞출 때 숫자가 좋아진다. 그 상태를 숫자만 보고는 가릴 수 없다.
+    #:
+    #: 지표를 아예 빼지 않는 이유: 빼면 라벨이 쓸모 있는지조차 알 수 없다. 재서 보이되
+    #: 판정에는 쓰지 않는 것이 그 둘을 함께 만족하는 유일한 자리다.
+    needs_human_review: bool = False
 
     def drop_from(self, baseline: float, value: float) -> float:
         """기준선 대비 **나빠진 양**. 좋아졌으면 음수다."""
@@ -164,6 +174,7 @@ def load_declaration(path: Path | None = None) -> MetricDeclaration:
             block_absolute=float(table["block_absolute"]),
             needs_golden_set=bool(table.get("needs_golden_set", False)),
             needs_budget=bool(table.get("needs_budget", False)),
+            needs_human_review=bool(table.get("needs_human_review", False)),
         )
 
     empty = [

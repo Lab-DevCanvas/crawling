@@ -17,8 +17,8 @@ from scripts.checks.duplicate_schedule import (
     active_crontab_entries,
     always_on_worker_lines,
     check_repo,
+    collecting_dag_files,
     indexing_dag_files,
-    scheduled_dag_files,
     starts_paused,
 )
 from src.shared.config import CRAWLING_ROOT
@@ -26,6 +26,8 @@ from src.shared.config import CRAWLING_ROOT
 _DAG = """
 import pendulum
 from airflow.sdk import dag
+
+from scripts.orchestration.containers import ContainerSpec, collect_source
 
 SCHEDULE_UTC = "0 3,9 * * *"
 
@@ -60,7 +62,17 @@ def test_the_committed_state_is_clean():
 
 def test_the_committed_collection_dag_is_found():
     """DAG를 못 찾으면 검사가 공회전한다."""
-    assert "dags/collect_sources.py" in scheduled_dag_files(CRAWLING_ROOT)
+    assert "dags/collect_sources.py" in collecting_dag_files(CRAWLING_ROOT)
+
+
+def test_the_digest_dag_is_not_taken_for_a_collection_dag():
+    """하루 요약을 수집으로 보면, crontab을 되돌릴 때 검사기가 **그 DAG를 멈추라고** 말한다.
+
+    그 DAG는 **오지 않는 것이 신호**다 — 멈추는 것이 정확히 막아야 하는 일이다. 예약 시각 상수로
+    가리던 동안 두 DAG가 같은 상수를 들고 있어 구별되지 않았다.
+    """
+    assert "dags/daily_digest.py" not in collecting_dag_files(CRAWLING_ROOT)
+    assert "dags/daily_digest.py" not in indexing_dag_files(CRAWLING_ROOT)
 
 
 def test_exactly_one_place_wakes_collection():
@@ -132,16 +144,31 @@ def test_paused_set_to_false_is_a_violation(tmp_path):
     assert len(check_repo(repo)) == 1
 
 
-def test_the_schedule_name_in_a_comment_is_not_a_schedule(tmp_path):
+def test_the_collect_name_in_a_comment_is_not_a_collection_dag(tmp_path):
     """글자로 찾으면 설명을 적었다는 이유로 위반이 뜬다 — 구문으로 본다."""
     (tmp_path / "dags").mkdir()
     (tmp_path / "dags" / "notes.py").write_text(
-        '"""SCHEDULE_UTC를 설명하는 문서화 문자열."""\n# SCHEDULE_UTC = "x"\n', encoding="utf-8"
+        '"""collect_source를 설명하는 문서화 문자열."""\n# from x import collect_source\n',
+        encoding="utf-8",
     )
     (tmp_path / "cron").mkdir()
     (tmp_path / "cron" / "crontab.example").write_text("0 3 * * * x\n", encoding="utf-8")
 
-    assert scheduled_dag_files(tmp_path) == []
+    assert collecting_dag_files(tmp_path) == []
+    assert check_repo(tmp_path) == []
+
+
+def test_importing_the_module_without_the_collecting_function_is_not_collection(tmp_path):
+    """같은 모듈을 불러오지만 수집을 하지 않는 DAG가 있다(하루 요약이 그것이다)."""
+    (tmp_path / "dags").mkdir()
+    (tmp_path / "dags" / "digest.py").write_text(
+        "from scripts.orchestration.containers import ContainerSpec, run_entrypoint\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "cron").mkdir()
+    (tmp_path / "cron" / "crontab.example").write_text("0 3 * * * x\n", encoding="utf-8")
+
+    assert collecting_dag_files(tmp_path) == []
     assert check_repo(tmp_path) == []
 
 
@@ -153,7 +180,7 @@ def test_a_dag_in_a_subdirectory_is_found(tmp_path):
     (nested / "collect.py").write_text(_DAG.format(extra=""), encoding="utf-8")
     nested_relative = (nested / "collect.py").relative_to(repo).as_posix()
 
-    assert scheduled_dag_files(repo) == [nested_relative]
+    assert collecting_dag_files(repo) == [nested_relative]
     assert len(check_repo(repo)) == 1
 
 

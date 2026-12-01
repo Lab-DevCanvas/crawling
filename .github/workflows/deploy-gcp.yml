@@ -12,9 +12,16 @@ on:
     types: [completed]
     branches: [main]
 
-# 코드를 읽는 권한만 필요하다. 배포 기준은 Actions 실행 기록이 아니라 서버 컨테이너다.
+# 코드를 읽는 권한과, 배포 인증에 쓸 OIDC 토큰을 받을 권한만 필요하다. 배포 기준은 Actions
+# 실행 기록이 아니라 서버 컨테이너다.
+#
+# `id-token: write`가 필요한 이유: 이 워크플로는 **영구 키를 들고 있지 않다.** GitHub이 이
+# 실행에 대해 서명한 짧은 수명의 토큰을 받아 GCP에 제시하고, GCP가 그것을 서비스 계정으로
+# 바꿔 준다. 키를 두지 않으므로 새어 나갈 키도 없고, 그 신뢰는 **저장소 이름에 묶여 있다**
+# (공급자에 `assertion.repository` 조건이 걸려 있다).
 permissions:
   contents: read
+  id-token: write
 
 # 겹치는 두 push가 동시에 배포를 시도하면 컨테이너 재시작이 경쟁할 수 있다 — 항상 직렬로.
 concurrency:
@@ -37,7 +44,11 @@ jobs:
       - name: GCP 서비스 계정 인증
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          # 키 파일이 아니라 **이 실행의 신원**으로 인증한다. 조직 정책이 서비스 계정 키
+          # 발급을 막고 있고(`constraints/iam.disableServiceAccountKeyCreation`), 막지
+          # 않았더라도 영구 키를 저장소 비밀값에 두는 것보다 이쪽이 낫다.
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
 
       - name: gcloud CLI 설치
         uses: google-github-actions/setup-gcloud@v2
@@ -119,7 +130,7 @@ jobs:
       #
       # 둘 다 **Infisical prod에 넣어야** 값이 생긴다. 없으면 빈 값이고, 빈 값은 각각
       # "조합을 판정하지 않는다"와 "서버의 기존 설정 파일을 그대로 쓴다"를 뜻한다.
-      - name: 같은 커밋을 RAG API와 색인 워커에 배포
+      - name: 같은 커밋을 검색 기계에 배포하고 남아 있는 상시 색인 워커를 내린다
         if: steps.changed.outputs.deploy == 'true'
         env:
           EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}

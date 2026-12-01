@@ -1,28 +1,35 @@
 """같은 수집이 두 자리에서 예약돼 있지 않은지 검사한다.
 
-역할/범위: 수집을 깨우는 자리는 **하나여야 한다**. 지금은 OS cron(`cron/crontab.example`)이 그
-자리이고, 오케스트레이터로 옮기는 중이라 DAG(`dags/`)가 같은 일을 하게 된다. 둘이 동시에 살아
-있으면 **같은 수집이 두 번 돌아** 대상 사이트에 요청이 두 배로 가고, 메모리 배분도 깨진다 —
-이 저장소에는 수집이 기계 메모리를 모두 먹어 기계가 통째로 응답 불능이 된 기록이 있다.
+역할/범위: 같은 일을 깨우는 자리는 **하나여야 한다**. 수집은 OS cron(`cron/crontab.example`)과
+DAG(`dags/`) 둘 중 하나가 깨우고, 색인은 상시 워커 컨테이너와 색인 DAG 둘 중 하나가 깨운다.
+수집 쪽이 둘 다 살아 있으면 **같은 수집이 두 번 돌아** 대상 사이트에 요청이 두 배로 가고,
+메모리 배분도 깨진다 — 이 저장소에는 수집이 기계 메모리를 모두 먹어 기계가 통째로 응답 불능이
+된 기록이 있다.
 
-**왜 기계가 봐야 하는가**: 전환은 "cron을 지우고 DAG를 켠다"는 두 동작이고, 배포 순서에만
-의지하면 한쪽을 잊는다. 잊어도 **아무것도 실패하지 않는다** — 수집이 조용히 두 번 돌 뿐이다.
-설계 문서가 이 검사를 약속했는데 실제로는 없었고, 그 사이 양쪽이 모두 저장소에 있었다.
+**왜 기계가 봐야 하는가**: 넘기는 일은 "한쪽을 지우고 다른 쪽을 켠다"는 두 동작이고, 배포
+순서에만 의지하면 한쪽을 잊는다. 잊어도 **아무것도 실패하지 않는다** — 수집이 조용히 두 번 돌
+뿐이다.
 
-**저장소에 둘 다 있는 것은 정상이다.** 전환하는 동안 DAG를 만들어 두고 cron을 아직 지우지 않는
-구간이 반드시 생긴다. 막아야 하는 것은 "둘 다 **켜져** 있는 것"이다.
+**저장소에 둘 다 있는 것은 정상이다.** 되돌릴 수 있어야 하므로 꺼진 쪽을 지우지 않고 남겨 둔다.
+막아야 하는 것은 "둘 다 **켜져** 있는 것"이다.
 
 그래서 판정 기준은 이것이다 — **활성 crontab 항목이 있으면 수집 DAG는 멈춘 상태로 태어나야
 한다**(`is_paused_upon_creation=True`). 그러면 그 DAG가 배포돼도 사람이 켜기 전까지는 돌지 않고,
 cron을 지우는 커밋에서 그 값을 함께 내리게 된다. 둘 중 하나만 있으면 아무 제약이 없다.
 
+## 어느 DAG가 그 짝인지를 **무엇을 불러오는지**로 가린다
+
+예약 시각 상수를 가진 DAG를 수집으로 보던 때에는, 같은 상수를 가진 하루 요약 DAG가 수집으로
+보였다. 그 상태에서 crontab을 되돌리면 검사기가 **하루 요약을 멈추라고** 말한다 — 그 DAG는
+오지 않는 것이 신호인 DAG라, 멈추는 것이 정확히 막아야 하는 일이다.
+
+그래서 두 짝 모두 **그 일을 하려면 반드시 불러와야 하는 것을 불러오는지**로 가린다. 파일 이름,
+상수 이름, 예약 시각은 바뀌고 다른 DAG가 같은 것을 가질 수 있지만, 소스를 수집하려면 소스 하나를
+컨테이너로 돌리는 함수를, 색인을 돌리려면 색인 실행 모듈을 거쳐야 한다.
+
 ## 색인에도 같은 짝이 있다
 
-색인을 깨우는 자리도 둘이다. 지금은 **상시 워커 컨테이너**가 짧은 주기로 변경 큐를 보고, 그
-컨테이너를 배포 스크립트가 띄운다 — 색인 쪽의 cron이 그것이다. 색인 DAG가 켜지면 둘이 같은
-큐를 본다.
-
-이쪽은 데이터가 깨지지 않는다 — 저장소 잠금이 뒤쪽을 **거절한다.** 그래서 겹치면 DAG 회차가
+색인 쪽은 데이터가 깨지지 않는다 — 저장소 잠금이 뒤쪽을 **거절한다.** 그래서 겹치면 DAG 회차가
 매번 실패로 끝나고, 사유는 "종료 코드 1"뿐이어서 원인을 가리키지 않는다. 고칠 곳은 코드가
 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다.
 
@@ -42,8 +49,11 @@ from pathlib import Path
 CRONTAB = Path("cron/crontab.example")
 DAGS_DIR = Path("dags")
 
-#: 수집을 깨우는 DAG임을 알아보는 표시. 이 이름의 상수를 가진 DAG 파일을 수집 예약으로 본다.
-SCHEDULE_CONSTANT = "SCHEDULE_UTC"
+#: 수집을 하는 DAG임을 알아보는 표시 — 소스 하나를 컨테이너로 돌리는 함수를 불러오는 파일이
+#: 그것이다. 예약 시각 상수로 가리지 않는 이유는 머리말에 있다(같은 상수를 가진 다른 DAG가
+#: 수집으로 보였고, 그 상태에서 crontab을 되돌리면 검사기가 하루 요약을 멈추라고 말한다).
+COLLECT_MODULE = "scripts.orchestration.containers"
+COLLECT_NAME = "collect_source"
 
 #: 멈춘 상태로 태어나게 하는 인자.
 PAUSED_ARGUMENT = "is_paused_upon_creation"
@@ -75,26 +85,13 @@ def active_crontab_entries(repo_root: Path) -> list[str]:
     ]
 
 
-def scheduled_dag_files(repo_root: Path) -> list[str]:
-    """수집 시각을 가진 DAG 파일 목록.
+def collecting_dag_files(repo_root: Path) -> list[str]:
+    """수집을 하는 DAG 파일 목록.
 
-    글자로 찾지 않고 구문으로 본다 — 주석이나 문서화 문자열에 그 이름이 적힌 것을 예약으로
+    글자로 찾지 않고 구문으로 본다 — 주석이나 문서화 문자열에 그 이름이 적힌 것을 수집으로
     오인하면, 설명을 적었다는 이유로 위반이 뜬다.
     """
-    directory = repo_root / DAGS_DIR
-    if not directory.is_dir():
-        return []
-    found: list[str] = []
-    for path in sorted(directory.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and any(
-                isinstance(target, ast.Name) and target.id == SCHEDULE_CONSTANT
-                for target in node.targets
-            ):
-                found.append(path.relative_to(repo_root).as_posix())
-                break
-    return found
+    return _importers(repo_root, COLLECT_MODULE, COLLECT_NAME)
 
 
 def always_on_worker_lines(repo_root: Path) -> list[str]:
@@ -111,6 +108,11 @@ def always_on_worker_lines(repo_root: Path) -> list[str]:
 
 def indexing_dag_files(repo_root: Path) -> list[str]:
     """색인을 돌리는 DAG 파일 목록."""
+    return _importers(repo_root, INDEX_MODULE)
+
+
+def _importers(repo_root: Path, module: str, name: str | None = None) -> list[str]:
+    """그 모듈(이름을 주면 그 이름까지) 을 불러오는 DAG 파일 목록."""
     directory = repo_root / DAGS_DIR
     if not directory.is_dir():
         return []
@@ -118,7 +120,9 @@ def indexing_dag_files(repo_root: Path) -> list[str]:
     for path in sorted(directory.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module == INDEX_MODULE:
+            if not isinstance(node, ast.ImportFrom) or node.module != module:
+                continue
+            if name is None or any(alias.name == name for alias in node.names):
                 found.append(path.relative_to(repo_root).as_posix())
                 break
     return found
@@ -156,7 +160,7 @@ def check_repo(repo_root: Path) -> list[str]:
         repo_root,
         other=CRONTAB.as_posix(),
         count=len(active_crontab_entries(repo_root)),
-        dags=scheduled_dag_files(repo_root),
+        dags=collecting_dag_files(repo_root),
         effect="같은 수집이 두 번 돈다",
     ) + _violations(
         repo_root,

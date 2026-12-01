@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.6 · 최종 갱신: 2026-11-22
+> 버전: 3.7 · 최종 갱신: 2026-11-22
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -29,9 +29,12 @@
 [`docs/workbench-guide.md`](docs/workbench-guide.md), 설계는
 [`docs/evaluation-platform.md`](docs/evaluation-platform.md)가 소유한다.
 
-**수집과 색인은 Airflow로 옮겨졌다.** `dags/`의 DAG 여섯 중 수집과 색인이 깨어 있고, 색인은
-**수집 회차 자산**(`dags/_assets.py`의 `COLLECTION_ROUND`)에 매달려 수집이 끝나면 이어서 돈다 —
-상시 워커는 배포가 내린다(둘이 같은 큐를 보면 저장소 잠금이 뒤쪽을 거절한다). **운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
+**수집과 색인은 Airflow로 옮겨졌다.** 색인은 **수집 회차 자산**(`dags/_assets.py`의
+`COLLECTION_ROUND`)에 매달려 수집이 끝나면 이어서 돈다 — 상시 워커는 배포가 내린다(둘이 같은
+큐를 보면 저장소 잠금이 뒤쪽을 거절한다). **어느 DAG가 깨어 있는지의 목록은
+[`docs/airflow-operations.md`](docs/airflow-operations.md) "깨어 있는 DAG"가 소유한다** — 여기
+적지 않는다(같은 사실을 두 곳이 들고 있던 동안 이 문서가 전환 전의 모양을 말했다).
+**운영 컨테이너에서 `airflow dags test`·`tasks test`를 돌리지 않는다** — 그렇게 수집이 이틀 멈췄다.
 운영 방법과 규칙은 [`docs/airflow-operations.md`](docs/airflow-operations.md)가,
 설계 근거는 [`docs/airflow-orchestration-plan.md`](docs/airflow-orchestration-plan.md)가 소유한다.
 
@@ -54,6 +57,9 @@ python scripts/run_collectors.py           # 전체 collector 실행 + MongoDB �
 python scripts/run_refinement.py           # 데이터 정제 배치(ANTHROPIC_API_KEY 필요 — 아래 "지금 못 하는 것")
 python scripts/reindex_search.py           # 검색 인덱스 재생성
 python scripts/dump_golden_set.py          # 정답집(질문·후보·판정)을 JSON으로 내려받기(읽기 전용)
+python scripts/build_golden_set.py --dry-run  # 골든셋 생성 파이프라인(질문·후보·라벨). --questions-only는 호출 0
+python scripts/gather_rag_evidence.py --variant baseline  # 정답집 질문을 실제 검색에 돌려 RAG 증거를 만든다
+                                           #   질문마다 공급자를 부르므로 비용이다 — `--limit`으로 줄여 본다
 python scripts/migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮기기(한 번·멱등·이미 끝났다)
 python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(적재 없음, 원본 확인용)
 
@@ -320,7 +326,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 데이터 스키마를 앞으로 어떻게 바꾸는가 | [schema-redesign-plan.md](docs/schema-redesign-plan.md) |
 | 엔드포인트·스키마 목록(자동 생성) | [api-reference.md](docs/api-reference.md) |
 | cron 스케줄 등록 방법 | [cron/README.md](cron/README.md) |
-| Airflow DAG 일곱 개가 무엇을 깨우는지, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
+| Airflow DAG 열한 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환·되돌리기 | [airflow-operations.md](docs/airflow-operations.md) |
 | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험·미해결 | [airflow-orchestration-plan.md](docs/airflow-orchestration-plan.md) |
 | 어느 기계 구성으로 운영할지(회의 비교 자료) | [orchestration-options.md](docs/orchestration-options.md) |
 | 문서가 지금 이 모습이 된 이유(변경 이력) | [logs/](logs/) |

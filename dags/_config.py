@@ -233,6 +233,101 @@ class PipelineEvaluationConfig:
 
 
 @dataclass(frozen=True)
+class GoldenSetConfig:
+    """골든셋 생성 DAG가 쓰는 값 전부.
+
+    평가 설정과 값을 나누는 이유는 `PipelineEvaluationConfig`의 머리말과 같다 — 이미지만 같고
+    제한 시간이 다르다. 생성은 질문당 후보 수만큼 공급자를 부르므로 **가장 오래 걸린다.**
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    #: 질문당 후보 상한. 호출이 비용이라 낮게 둔다 — 올리는 것은 사람이 그 회차에서 결정한다.
+    candidates: int
+    kept_output: int
+    #: 회차 전체를 끊는 시간.
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> GoldenSetConfig:
+        return cls(
+            image=_env("GOLDEN_SET_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("GOLDEN_SET_MEMORY_LIMIT", "700m"),
+            env_file=_env("GOLDEN_SET_ENV_FILE", str(REPO_ROOT / ".env")),
+            candidates=int(_env("GOLDEN_SET_CANDIDATES", "12")),
+            kept_output=int(_env("GOLDEN_SET_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("GOLDEN_SET_TIMEOUT_MINUTES", "180"))),
+        )
+
+
+@dataclass(frozen=True)
+class RagEvidenceConfig:
+    """RAG 증거 수집 DAG가 쓰는 값 전부.
+
+    생성 설정과 가르는 이유: 수집은 질문당 검색 한 번이라 생성보다 훨씬 짧다. 합치면 한쪽을
+    조일 때 다른 쪽이 함께 바뀐다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    kept_output: int
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> RagEvidenceConfig:
+        return cls(
+            image=_env("RAG_EVIDENCE_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("RAG_EVIDENCE_MEMORY_LIMIT", "700m"),
+            env_file=_env("RAG_EVIDENCE_ENV_FILE", str(REPO_ROOT / ".env")),
+            kept_output=int(_env("RAG_EVIDENCE_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("RAG_EVIDENCE_TIMEOUT_MINUTES", "60"))),
+        )
+
+
+@dataclass(frozen=True)
+class MarketingConfig:
+    """마케팅 DAG가 쓰는 값 전부.
+
+    기계 이름이 필요한 이유: 글을 만들고 올리는 일은 **저장소 코드와 비밀값이 있는 기계**에서
+    해야 한다. 오케스트레이터 기계에는 둘 다 없다.
+
+    창(`lookback_days`)을 값으로 두는 이유: 수집이 며칠 밀린 날 창이 좁으면 **쓸 공고를 하나도
+    찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 기계를 고치지 않고 창만 넓힐 수
+    있어야 한다.
+    """
+
+    image: str
+    memory_limit: str
+    env_file: str
+    project: str
+    zone: str
+    vm_name: str
+    lookback_days: int
+    dry_run: bool
+    kept_output: int
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> MarketingConfig:
+        return cls(
+            image=_env("MARKETING_IMAGE", "taco-infocroll-api"),
+            memory_limit=_env("MARKETING_MEMORY_LIMIT", "500m"),
+            env_file=_env("MARKETING_ENV_FILE", str(REPO_ROOT / ".env")),
+            project=_env("MARKETING_GCP_PROJECT", ""),
+            zone=_env("MARKETING_GCP_ZONE", ""),
+            vm_name=_env("MARKETING_VM_NAME", ""),
+            lookback_days=int(_env("MARKETING_LOOKBACK_DAYS", "3")),
+            # **기본이 시험 실행이다.** 켜는 것은 사람이 한 번 정하는 일이고, 꺼 두는 쪽이
+            # 틀렸을 때 싸다 — 켜 둔 채 틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다.
+            dry_run=_env("MARKETING_DRY_RUN", "true").strip().lower() != "false",
+            kept_output=int(_env("MARKETING_KEPT_OUTPUT", "4000")),
+            timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
+        )
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 

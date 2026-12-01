@@ -57,25 +57,51 @@ class Verdict:
     breached: frozenset[str] = field(default_factory=frozenset)
 
 
+def panel_only_metrics(
+    declared: Mapping[str, MetricSpec],
+    *,
+    review_confirmed: bool,
+) -> frozenset[str]:
+    """이 회차에서 **재지만 판정에는 쓰지 않는** 지표.
+
+    기계가 만든 라벨에서 나오는 지표(`needs_human_review`)는 사람이 표본을 직접 보고 확인해 주기
+    전까지 여기 들어온다. 이유는 그 선언 열이 갖는다 — 라벨을 만든 쪽이 채점의 기준이 되면
+    평가가 자기를 채점한다.
+
+    **기대 집합에서 빼는 것으로 끝내지 않는다.** 빼기만 하면 그 값이 "선언에 없는 지표"로
+    실패를 만든다 — 재기는 했으니 그것은 거짓이다. 그래서 세 번째 자리를 둔다: 기대도 아니고
+    선언 밖도 아닌, **지표판에만 오르는** 자리.
+    """
+    if review_confirmed:
+        return frozenset()
+    return frozenset(name for name, spec in declared.items() if spec.needs_human_review)
+
+
 def expected_metrics(
     declared: Mapping[str, MetricSpec],
     *,
     budget_enabled: bool,
     unimplemented: frozenset[str] = frozenset(),
+    review_confirmed: bool = True,
 ) -> frozenset[str]:
     """이 회차가 재야 하는 지표 이름.
 
     예산이 필요한 지표는 무예산 경로에서 **빠지는 것이 정상**이므로 기대 집합에서 뺀다. 그것을
     빼지 않으면 무예산 회차가 늘 "지표가 모자라다"로 실패하고, 그러면 관문이 꺼진다.
 
+    **기계 라벨에서 나오는 지표도 사람이 확인해 주기 전까지 뺀다**(`panel_only_metrics`).
+
     **구현이 없는 지표도 뺀다.** 선언에 자리만 있고 구현이 없는 지표(예산 경로에 비워 둔 심판)를
     기대 집합에 두면 그 경로의 회차가 영구히 빨갛고, 늘 빨간 관문은 읽히지 않는다. 다만 빠진
     사실은 경고로 남는다 — 조용히 빼면 "자리만 있다"는 것을 아무도 기억하지 못한다.
     """
+    panel = panel_only_metrics(declared, review_confirmed=review_confirmed)
     return frozenset(
         name
         for name, spec in declared.items()
-        if (budget_enabled or not spec.needs_budget) and name not in unimplemented
+        if (budget_enabled or not spec.needs_budget)
+        and name not in unimplemented
+        and name not in panel
     )
 
 
@@ -88,6 +114,7 @@ def judge(
     budget_enabled: bool = False,
     unimplemented: frozenset[str] = frozenset(),
     evidence_problems: tuple[str, ...] = (),
+    review_confirmed: bool = True,
 ) -> Verdict:
     """회차 하나를 판정한다.
 
@@ -95,6 +122,11 @@ def judge(
     값을 보기 전에 실패로 싣는다 — 낡은 증거로 낸 초록은 "나빠지지 않았다"가 아니라 "지금을
     보지 않았다"이고, 그 둘을 숫자가 구별하지 못한다. 그 판단을 부르는 쪽에 두는 이유는 이
     함수가 파일을 모르기 때문이다.
+
+    `review_confirmed`가 거짓이면 기계 라벨에서 나오는 지표는 **판정에서 빠지고 지표판에만**
+    오른다 — 그 자리와 이유는 `panel_only_metrics`가 갖는다. 기본값이 참인 이유: 사람이 만든
+    라벨로 재는 기존 지표가 이 인자를 모르고도 전과 같이 판정되어야 하고, 기계 라벨을 쓰는
+    회차만 거짓을 넘긴다.
 
     `baseline`에 없는 지표는 **하락을 판정하지 않는다** — 기준선이 없는 것은 "처음 재는
     지표"이고, 비교할 대상이 없는 것을 나빠졌다고 말할 수는 없다. 다만 그 지표가 기대 집합에
@@ -105,18 +137,31 @@ def judge(
     breached: set[str] = set()
 
     expected = expected_metrics(
-        declared, budget_enabled=budget_enabled, unimplemented=unimplemented
+        declared,
+        budget_enabled=budget_enabled,
+        unimplemented=unimplemented,
+        review_confirmed=review_confirmed,
     )
+    panel = panel_only_metrics(declared, review_confirmed=review_confirmed)
     actual = frozenset(measured)
 
     for name in sorted(name for name in unimplemented if name in declared):
         warnings.append(f"{name}: 선언에 자리만 있고 구현이 없어 재지 않았다")
 
+    # 기계 라벨에서 나온 값은 **값과 표본을 적어** 지표판에 올린다. 이름만 적으면 사람이 그
+    # 숫자를 보려고 회차 파일을 열어야 하고, 그러면 "보이되 판정하지 않는다"의 앞쪽이 약해진다.
+    for name in sorted(actual & panel):
+        value = measured[name]
+        warnings.append(
+            f"{name}: {value.value:g} (표본 {value.sample_size}) — 기계가 만든 라벨이라"
+            " 사람이 표본을 직접 보고 확인하기 전까지 판정에 쓰지 않는다"
+        )
+
     # --- 덮개: 기대한 집합과 실제로 잰 집합이 다른가 ---
     missing = sorted(expected - actual)
     if missing:
         failures.append(f"재지 못한 지표: {', '.join(missing)}")
-    unexpected = sorted(actual - expected)
+    unexpected = sorted(actual - expected - panel)
     if unexpected:
         # 선언에 없는 지표가 들어온 것도 실패다. 선언이 판정의 범위를 정하는데, 선언 밖의 값이
         # 섞이면 그 값은 아무 임계도 갖지 않은 채 보고서에만 오른다.

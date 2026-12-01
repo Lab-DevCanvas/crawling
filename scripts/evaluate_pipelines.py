@@ -19,12 +19,15 @@
   가져온다.** 판정 목록(`FieldJudgement`)을 증거 파일이 직접 싣게 하면 정답을 회차가 정하는
   것이 되므로, 증거 파일에는 추출된 값만 둔다. 정답집에 있으나 `extracted`에 없는 기록은
   추출을 시도하지 않은 것이라 판정에서 뺀다. `null`은 추출기가 기권한 것이다.
-- rag: `{"questions": [{"question_id", "returned", "citations": [{"quote", "source_text"}],
-  "answer_text", "contexts": [<구절 본문>], "stages": [{"name", "entered", "left",
-  "elapsed_ms"}]}]}` — 뒤의 세 키는 선택이고 없는 옛 증거도 읽힌다.
-  `relevant`·`irrelevant`·`expects_empty`는 **증거 파일의 값을 쓰지 않고** 정답집에서 질문 id로
-  합친다. 증거 파일은 회차가 만들고 라벨은 사람이 만든다 — 회차가 자기 라벨을 함께 싣게
-  두면 회차가 자기 자신을 채점하게 된다. 정답집에 없는 질문 id는 라벨 없이 남는다.
+- rag: `{"questions": [<질문 블록>, ...]}` — 블록의 키 목록을 **여기 다시 적지 않는다.**
+  그 모양은 `src/core/services/evaluation/rag_evidence.py`가 소유하고, 쓰는 쪽(증거 생산자)과
+  읽는 쪽이 같은 모듈을 쓴다. 두 곳에 적으면 조용히 어긋나고, 어긋남은 예외가 아니라 **표본
+  0**으로 나타나 고장이 정상처럼 보인다.
+
+  그 모듈이 지키는 경계: 적합·부적합·빈 결과 기대·관문용 여부·필수 근거·필수 사실·답변
+  가능성은 **정답집**이 소유하고 증거 파일의 값을 쓰지 않는다. 증거 파일은 회차가 만들고 라벨은
+  사람이 만든다 — 회차가 자기 라벨과 자기 분모를 함께 싣게 두면 회차가 자기 자신을 채점한다.
+  정답집에 없는 질문 id는 라벨 없이 남아, 정답집을 요구하는 지표의 표본에서만 빠진다.
 
 ## 종료 코드
 
@@ -55,12 +58,13 @@ from src.core.services.evaluation import (  # noqa: E402
     gate,
     indexing,
     rag,
+    rag_evidence,
     records,
     refinement,
     registry,
-    stage_capture,
 )
 from src.core.types.evaluation import MetricSpec, MetricValue  # noqa: E402
+from src.core.types.metric_round import MetricReading, MetricRound  # noqa: E402
 from src.shared.config.evaluation_metrics import load_declaration  # noqa: E402
 from src.shared.config.refinement_golden_set import load_refinement_golden_set  # noqa: E402
 
@@ -153,41 +157,18 @@ def _rag_golden_set():
 
 
 def _rag_evidence(raw: Mapping[str, Any]) -> list[rag.QuestionOutcome]:
+    """증거 파일과 정답집을 합친다.
+
+    합치는 **규칙**은 여기 적지 않는다 — `rag_evidence`가 소유한다. 쓰는 쪽과 읽는 쪽이 각자
+    키를 적으면 조용히 어긋나고, 어긋남은 예외가 아니라 **표본 0**으로 나타나 고장이 정상처럼
+    보인다. 이 함수에 남는 일은 정답집을 읽고 회차 문서에 적을 상태를 박는 것뿐이다.
+    """
     questions = _rag_golden_set()
     # 회차 문서에 적을 상태를 **이때** 만든다. 나중에 다시 읽으면 그 사이에 사람이 매긴 판정이
     # 섞여, 적어 둔 상태가 실제로 쓴 정답집과 달라진다.
     global _GOLDEN_STAMP
     _GOLDEN_STAMP = _golden_stamp(questions)
-    labels = {question.id: question for question in questions}
-    outcomes = []
-    for entry in raw["questions"]:
-        gold = labels.get(entry["question_id"])
-        stages = tuple(stage_capture.stage_from_payload(stage) for stage in entry.get("stages", ()))
-        # 단계 이름이 틀렸거나 순서가 뒤집혔으면 **숫자가 나오기 전에** 거절한다. 통과시키면
-        # `correct_answer_loss`가 저장소에 없는 단계 이름을 범인으로 지목한다.
-        problem = stage_capture.order_problem([stage.name for stage in stages])
-        if problem is not None:
-            raise ValueError(f"{entry['question_id']}의 단계 관측: {problem}")
-        outcomes.append(
-            rag.QuestionOutcome(
-                question_id=entry["question_id"],
-                returned=tuple(entry["returned"]),
-                relevant=gold.relevant if gold else frozenset(),
-                irrelevant=gold.irrelevant if gold else frozenset(),
-                expects_empty=gold.expects_empty if gold else False,
-                # 정답집이 소유한다. 넘기지 않으면 기본값(관문용)이 적용돼, 지표판 전용으로
-                # 갈라 둔 질문이 전부 관문 값에 섞인다 — 가른 이유 자체가 사라진다.
-                gating=gold.gating if gold else True,
-                citations=tuple(
-                    rag.Citation(quote=c["quote"], source_text=c["source_text"])
-                    for c in entry.get("citations", ())
-                ),
-                answer_text=entry.get("answer_text"),
-                contexts=tuple(entry.get("contexts", ())),
-                stages=stages,
-            )
-        )
-    return outcomes
+    return rag_evidence.outcomes_from_document(raw, questions)
 
 
 #: 파이프라인 -> (증거를 만드는 함수, 지표 등록 묶음). 다섯 번째 파이프라인은 여기에 한 줄이다.
@@ -309,6 +290,59 @@ def _print_panel(
     print(f"판정: {str(verdict.status).upper()}  -> {destination}")
 
 
+def _stack_round(
+    *,
+    pipeline: str,
+    measured: Mapping[str, MetricValue],
+    verdict: gate.Verdict,
+    specs: Mapping[str, MetricSpec],
+    measured_at: str,
+    commit: str,
+    budget_enabled: bool,
+    variant: str,
+) -> None:
+    """회차를 데이터베이스에도 쌓는다 — 화면이 읽을 자리다.
+
+    **실패를 삼킨다.** 회차는 이미 재고 판정했고 그 결과는 커밋되는 파일에 있다. 여기서
+    예외를 올리면 "담지 못해서" 판정을 다시 돌리게 되고, RAG 회차에서 그것은 질문마다 공급자를
+    다시 부르는 일이다. 어느 쪽이 원본인지는 `src/core/types/metric_round.py`가 정한다.
+
+    저장 기술을 여기서 import하는 이유: 모듈을 읽는 시점에 끌고 오면 저장소 없이 도는
+    파이프라인까지 그 의존에 묶인다(`_rag_golden_set`과 같은 판단).
+    """
+    panel = gate.panel_only_metrics(specs, review_confirmed=False)
+    try:
+        from src.infra.db import get_batch_db
+        from src.infra.repositories.metric_round_repository import MetricRoundRepository
+
+        MetricRoundRepository(get_batch_db()).save(
+            MetricRound(
+                id=f"{measured_at}-{pipeline}",
+                created_at=datetime.fromisoformat(measured_at),
+                pipeline=pipeline,
+                variant=variant,
+                status=str(verdict.status),
+                readings=tuple(
+                    MetricReading(
+                        name=name,
+                        value=value.value,
+                        sample_size=value.sample_size,
+                        detail=value.detail,
+                        gating=name not in panel,
+                    )
+                    for name, value in sorted(measured.items())
+                ),
+                failures=verdict.failures,
+                warnings=verdict.warnings,
+                commit=commit,
+                budget_enabled=budget_enabled,
+                golden_set=dict(_GOLDEN_STAMP or {}),
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - 담기 실패가 회차를 실패시키지 않는다(머리말)
+        print(f"[evaluate_pipelines] 회차를 데이터베이스에 담지 못했다: {exc!r}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     load_env_file()
     declaration = load_declaration()
@@ -350,6 +384,10 @@ def main(argv: list[str] | None = None) -> int:
         budget_enabled=args.budget,
         unimplemented=_unimplemented(specs),
         evidence_problems=tuple(problems),
+        # **사람이 확인했다고 넘기지 않는다.** 기계가 만든 라벨에서 나오는 지표는 지표판에만
+        # 오른다 — 라벨을 만든 쪽이 채점의 기준이 되면 평가가 자기를 채점한다. 확인하기로
+        # 결정하는 날 바뀌는 것은 이 인자 하나다(`gate.panel_only_metrics`).
+        review_confirmed=False,
     )
 
     measured_at = now.isoformat()
@@ -370,6 +408,16 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
     )
     _print_panel(measured, verdict, destination)
+    _stack_round(
+        pipeline=pipeline,
+        measured=measured,
+        verdict=verdict,
+        specs=specs,
+        measured_at=measured_at,
+        commit=_commit(),
+        budget_enabled=args.budget,
+        variant=str(raw.get("variant", "")),
+    )
     return 1 if verdict.status is gate.Status.FAIL else 0
 
 

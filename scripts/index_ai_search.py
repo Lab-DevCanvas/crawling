@@ -25,6 +25,7 @@ from src.infra.raw_document_reader import MongoRawDocumentReader  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
 from src.infra.repositories.search_index_repository import SearchIndexRepository  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 
 async def run(
@@ -114,7 +115,11 @@ async def run(
         force_utf8_output()
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    # 로그 모양과 추적 식별자를 **인자를 보기 전에** 세운다. 인자가 틀려 바로 끝나는 길에서도
+    # 그 사유가 거를 수 있는 줄로 남아야 하고, 그 줄이 없으면 알림이 들고 온 글자로 이 회차의
+    # 로그를 찾을 수 없다.
+    configure_logging(get_settings())
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", dest="all_documents")
     parser.add_argument("--dry-run", action="store_true")
@@ -122,7 +127,7 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--interval-seconds", type=float, default=6)
     parser.add_argument("--max-retries", type=int, default=3)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 1 <= args.limit <= 1000:
         parser.error("limit은 1~1000입니다.")
     if not 0 <= args.interval_seconds <= 60 or not 0 <= args.max_retries <= 5:
@@ -143,3 +148,8 @@ if __name__ == "__main__":
                 max_new_chunks=args.max_new_chunks,
             )
         )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

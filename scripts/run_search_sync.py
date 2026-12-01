@@ -26,6 +26,7 @@ from src.infra.repositories.search_event_repository import SearchEventRepository
 from src.infra.repositories.search_index_repository import SearchIndexRepository  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 from src.shared.errors.ai_search import AISearchLimitError  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
@@ -75,12 +76,15 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
             await asyncio.sleep(poll_seconds)
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    # 로그 모양과 추적 식별자를 **인자를 보기 전에** 세운다. 이유는
+    # `scripts/index_ai_search.py`의 같은 줄에 있다.
+    configure_logging(get_settings())
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--poll-seconds", type=float, default=10)
     parser.add_argument("--max-new-per-day", type=int, default=500)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.poll_seconds < 1 or args.max_new_per_day < 1:
         parser.error("poll-seconds와 max-new-per-day는 1 이상이어야 합니다.")
     # 한 회차의 **경계**를 감사 원장에 남긴다. 상시로 도는 쓰임(`--once`가 아닌 길)은 경계가
@@ -91,3 +95,8 @@ if __name__ == "__main__":
             asyncio.run(run(args.once, args.poll_seconds, args.max_new_per_day))
     else:
         asyncio.run(run(args.once, args.poll_seconds, args.max_new_per_day))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -81,23 +81,53 @@ def _items(section: dict[str, object], key: str) -> list[str]:
     return [" ".join(str(one).split()) for one in value]
 
 
+def boundaries(raw: dict[str, object]) -> list[dict[str, object]]:
+    """선언된 경계들. 시험이 이 목록과 코드의 열거형을 대조하므로 밖에서도 부를 수 있게 둔다."""
+    section = _table("scope", raw)
+    found = section.get("boundary")
+    if not isinstance(found, list) or not found:
+        raise SystemExit("선언에 `[[scope.boundary]]`가 없다")
+    for one in found:
+        if not isinstance(one, dict):
+            raise SystemExit(f"경계 선언이 표가 아니다: {one!r}")
+        for key in ("kind", "what", "why"):
+            if not isinstance(one.get(key), str) or not str(one[key]).strip():
+                raise SystemExit(f"경계 선언의 `{key}`가 비어 있다: {one!r}")
+        if not isinstance(one.get("records_start"), bool):
+            raise SystemExit(f"경계 선언의 `records_start`가 참·거짓이 아니다: {one!r}")
+    return list(found)
+
+
 def _scope(raw: dict[str, object]) -> list[str]:
     section = _table("scope", raw)
+    declared = boundaries(raw)
     lines = [
         "## 1. 무엇을 남기는가 — 경계와 실패",
         "",
-        "남기는 것은 **경계**와 **모든 실패**다. 경계란 일이 시작하고 끝나는 자리를 말한다:",
+        "남기는 것은 **경계**와 **모든 실패**다. 경계란 일이 시작하고 끝나는 자리를 말한다.",
         "",
+        "**쓰는 자리가 있는 경계만 적는다.** 쓰지 않는 경계를 적으면 하루 요약에 영원히",
+        "나타나지 않는 줄을 약속하고, 그것을 읽은 사람은 없는 기록을 찾는다 — 그래서 이 표와",
+        "코드의 종류 열거형이 같은지는 시험이 대조한다.",
+        "",
+        "| 경계 | 시작도 남기나 | 왜 |",
+        "|---|---|---|",
     ]
-    lines += [f"- {one}" for one in _items(section, "boundaries")]
+    lines += [
+        f"| {' '.join(str(one['what']).split())}"
+        f" | {'남긴다' if one['records_start'] else '남기지 않는다'}"
+        f" | {' '.join(str(one['why']).split())} |"
+        for one in declared
+    ]
     lines += ["", f"실패: {_text(section, 'failures')}", "", "남기지 않는 것:", ""]
     lines += [f"- {one}" for one in _items(section, "excluded")]
     lines += [
         "",
-        "**시작도 남긴다.** 끝만 남기면 끝나지 않은 일이 기록에 아예 없다 — 프로세스가 메모리",
-        '상한에 걸려 죽거나 기계가 재부팅되면 끝을 적을 기회가 없고, 그러면 그 회차는 "없었던',
-        '것"이 된다. 그것이 가장 조용한 실패다. 시작을 먼저 적어 두면 **끝이 없는 회차가 눈에',
-        "보인다**(하루 요약이 그 수를 센다).",
+        f"읽지 못한 종류는 `{_text(section, 'unreadable_kind')}`"
+        ' 한 가지로 읽는다 — 흔히 쓰이는 종류를 기본값으로 두면 "읽지',
+        '못했다"는 사실이 그 종류에 섞여 사라지고, 요약이 그 기록을 엉뚱한 줄에 센다. 이 값을',
+        "쓰는 자리는 **읽는 쪽 하나**이고, 그래서 요약에 이 줄이 보이면 저장된 종류를 알아보지",
+        "못한 기록이 있다는 뜻이다.",
         "",
     ]
     return lines
@@ -125,7 +155,7 @@ def _trace(raw: dict[str, object]) -> list[str]:
 def _retention(raw: dict[str, object]) -> list[str]:
     section = _table("retention", raw)
     days = section.get("ledger_days")
-    target = section.get("machine_target_days")
+    owner = _text(section, "machine_owner")
     return [
         "## 3. 어디에 얼마나 — 보존",
         "",
@@ -133,11 +163,14 @@ def _retention(raw: dict[str, object]) -> list[str]:
         "",
         "| 자리 | 보관 | 왜 |",
         "|---|---|---|",
-        f"| 컨테이너 출력 | 용량 기준 (되돌아보기 목표 {target}일) | {_text(section, 'machine_logs')} |",
+        f"| 컨테이너 출력 | `{_text(section, 'machine_retention')}`와"
+        f" `{_text(section, 'machine_size_cap')}` (`{owner}`가 소유) |"
+        f" {_text(section, 'machine_logs')} |",
         f"| 감사 원장 `{_text(section, 'ledger_collection')}` | {days}일 | {_text(section, 'ledger_expiry')} |",
         "",
-        "기계 쪽을 날짜로 자르지 않는 이유는 수단의 한계다 — 컨테이너 로그는 용량으로만 잡을 수",
-        '있다. 그래서 "지난 2주를 되돌아본다"는 약속은 **원장이** 지킨다.',
+        "**기계 쪽 보관을 날짜로 환산해 적지 않는다.** 그 두 값의 소유자는 위 스크립트이고, 이",
+        "문서는 그 글자를 그대로 옮긴다 — 환산한 숫자를 적어 두면 환산이 어긋난 것을 아무",
+        f'검사도 보지 못한다. "며칠 전까지 되돌아본다"는 약속은 **원장이** 지킨다({days}일).',
         "",
     ]
 

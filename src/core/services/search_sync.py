@@ -3,6 +3,7 @@
 from src.core.ports.ai_search import EmbeddingPort, KeywordRetrieverPort
 from src.core.ports.chunking import ChunkerPort
 from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePort
+from src.core.services.search_failures import FailureLedger
 from src.core.services.search_indexing import prepare_chunks
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
 
@@ -32,8 +33,14 @@ async def sync_once(
         # 초록으로 끝났다. 이번 회차에 포기된 수를 올려 부르는 쪽이 알 수 있게 한다.
         "abandoned": 0,
     }
+    # 실패 사유를 모은다. 사유는 작업 상태 표의 `error` 열에만 남고 **재시도가 성공하면
+    # 지워지므로**, 요약에 실어야 회차가 끝난 뒤에도 남는다(그 근거는 `search_failures`).
+    failures = FailureLedger()
     jobs = store.pending(limit)
     if not jobs:
+        # 빈 회차에도 **같은 키를 둔다.** 없으면 읽는 쪽이 "사유가 없다"와 "그 키가 없다"를
+        # 가려야 하고, 한 번 빠뜨리면 그 회차의 사유가 조용히 안 보인다.
+        summary.update(failures.payload())
         return summary
     for job in jobs:
         stage = "source_read"
@@ -78,4 +85,6 @@ async def sync_once(
                 # 미색인으로 남고 회차는 초록으로 끝난다.
                 summary["abandoned"] += 1
             summary["failed"] += 1
+            failures.record(kind=reason, stage=stage, item_id=str(job["detail_id"]))
+    summary.update(failures.payload())
     return summary

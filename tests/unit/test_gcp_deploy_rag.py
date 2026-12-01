@@ -193,7 +193,7 @@ WORKFLOW = SCRIPT.parents[1] / ".github/workflows/deploy-gcp.yml"
 def _rag_deploy_step() -> str:
     """RAG 배포 단계의 본문만 떼어낸다."""
     text = WORKFLOW.read_text(encoding="utf-8")
-    start = text.index("- name: 같은 커밋을 RAG API와 색인 워커에 배포")
+    start = text.index("- name: 같은 커밋을 검색 기계에 배포하고 남아 있는 상시 색인 워커를 내린다")
     rest = text[start:]
     end = rest.index("\n      - name:", 1)
     return rest[:end]
@@ -211,5 +211,5 @@ def test_the_values_come_from_the_secret_store_step():
     text = WORKFLOW.read_text(encoding="utf-8")
 
     assert text.index("export_infisical_env.py") < text.index(
-        "- name: 같은 커밋을 RAG API와 색인 워커에 배포"
+        "- name: 같은 커밋을 검색 기계에 배포하고 남아 있는 상시 색인 워커를 내린다"
     )

@@ -99,6 +99,9 @@ _TEMPLATE = """<!doctype html>
     <button data-tab="versions">버전 이력</button>
     <button data-tab="sources">수집 현황</button>
     <button data-tab="rounds">조합 시험</button>
+    <button data-tab="metrics">지표</button>
+    <button data-tab="grid">골든셋 표</button>
+    <button data-tab="runs">실험 돌리기</button>
   </div>
 
   <section id="home" class="panel on">
@@ -193,6 +196,76 @@ _TEMPLATE = """<!doctype html>
     </tr></thead><tbody id="src-rows"></tbody></table>
   </section>
 
+  <section id="runs" class="panel">
+    <p class="mut">여기서 평가 회차를 <b>돌린다</b>. 돌릴 수 있는 것은 <b>평가 회차뿐</b>이다 —
+      이 화면에는 인증이 없어서 어느 회차든 깨울 수 있게 두면 주소를 아는 누구나 전수 재색인과
+      수집을 돌릴 수 있고, 그것은 이 화면이 하기로 한 일이 아니다.</p>
+    <p class="mut"><b>질문마다 공급자 호출이 비용이다.</b> 한도를 적어 줄여 보는 길을 먼저 쓴다.
+      돌린 결과는 <b>지표</b> 탭에서 본다.</p>
+    <div id="run-state" class="warn"></div>
+    <div class="cards" id="run-cards"></div>
+  </section>
+
+  <section id="grid" class="panel">
+    <p class="mut">골든셋을 <b>표로 보고 고치는</b> 자리. 생성 파이프라인이 만든 행이라 틀린 것이
+      섞여 있고, 사람이 할 일은 적합 여부를 처음부터 매기는 것이 아니라 <b>틀린 행을 고치는
+      것</b>이다. 고치면 그 행은 <b>확인한 것으로</b> 센다 — 따로 누를 필요가 없다.</p>
+    <p class="mut">고칠 것이 없으면 <b>확인</b>만 누른다. 문구를 고치면 그 질문에 매긴 판정의
+      뜻이 함께 바뀌므로, 막지는 않지만 그 사실을 알고 고친다.</p>
+    <div class="bar">
+      <button id="g-export">엑셀로 내려받기</button>
+      <label>고친 엑셀 올리기 <input id="g-file" type="file" accept=".xlsx"></label>
+      <label>어느 장
+        <select id="g-scope">
+          <option value="questions">질문</option>
+          <option value="labels">라벨</option>
+        </select>
+      </label>
+      <label>올린 뒤 이어서
+        <select id="g-then">
+          <option value="">돌리지 않는다</option>
+          <option value="evaluate_rag_suite">세 단계 이어서</option>
+          <option value="gather_rag_evidence">RAG 검색 테스트</option>
+          <option value="evaluate_pipelines">지표 측정·판정</option>
+        </select>
+      </label>
+      <button id="g-upload">올린다</button>
+      <span id="g-msg" class="mut"></span>
+    </div>
+    <table><thead><tr>
+      <th>질문</th><th>의도</th><th>프로필</th><th>답변 가능성</th>
+      <th>관문용</th><th>빈 결과</th><th class="num">근거</th><th class="num">사실</th>
+      <th class="num">라벨</th><th>사람 확인</th><th></th>
+    </tr></thead><tbody id="g-rows"></tbody></table>
+    <h2>라벨</h2>
+    <p class="mut">위 표에서 질문을 누르면 그 질문의 공고 라벨이 여기 보인다. 판정과 사유를
+      고칠 수 있고, 고치면 출처가 <b>사람</b>이 되어 다음 생성 회차가 덮지 않는다.</p>
+    <table><thead><tr>
+      <th>공고</th><th>목적 적합성</th><th>자격 판정</th><th>사유</th>
+      <th>원문 인용</th><th>부족한 것</th><th>사람 확인</th>
+    </tr></thead><tbody id="g-label-rows"></tbody></table>
+  </section>
+
+  <section id="metrics" class="panel">
+    <p class="mut">판정 회차에서 나온 지표. <b>여기서 돌리지는 않는다</b> — 질문마다 공급자
+      호출이 비용이라 오케스트레이터에서 사람이 누르고, 이 화면은 쌓인 것을 견준다.</p>
+    <p class="mut"><b>지표판</b>이라고 표시된 줄은 이 회차의 합격·불합격 판정에 쓰이지 않았다.
+      기계가 만든 라벨에서 나온 숫자이고, 라벨을 만든 쪽이 채점의 기준이 되면 평가가 자기를
+      채점한다 — 그래서 보이되 막지 않는다.</p>
+    <div class="bar">
+      <label>파이프라인
+        <select id="m-pipeline">
+          <option value="">전부</option>
+          <option value="rag">rag</option>
+          <option value="collection">collection</option>
+          <option value="indexing">indexing</option>
+          <option value="refinement">refinement</option>
+        </select>
+      </label>
+    </div>
+    <div id="metric-rounds"></div>
+  </section>
+
   <section id="rounds" class="panel">
     <p class="mut">조합을 갈아끼워 돌린 회차. <b>여기서 돌리지는 않는다</b> — 질문마다 공급자
       호출이 비용이라 오케스트레이터에서 사람이 누르고, 이 화면은 쌓인 것을 견준다.</p>
@@ -235,6 +308,11 @@ async function call(path, options) {
 const get = (path) => call(path);
 const post = (path, payload) =>
   call(path, { method: "POST", body: JSON.stringify(payload || {}) });
+// PATCH를 따로 두는 이유: 표의 수정은 **셀 하나**를 보내는 일이라 POST로 보내면 "만든다"와
+// "고친다"가 같은 모양이 된다 — 서버의 규칙이 다른 두 일을 한 동작으로 적으면, 나중에 한쪽만
+// 막으려 할 때 둘 다 막힌다.
+const patch = (path, payload) =>
+  call(path, { method: "PATCH", body: JSON.stringify(payload || {}) });
 
 // 상태의 영문 값은 저장소의 것이다. 화면에는 사람이 읽는 말로 적는다.
 const STATUS = { draft: "초안", approved: "품질", retired: "폐기" };
@@ -256,6 +334,9 @@ function tab(name) {
   if (name === "questions") loadQuestions();
   if (name === "sources") sources();
   if (name === "rounds") loadRounds();
+  if (name === "metrics") loadMetrics();
+  if (name === "grid") loadGrid();
+  if (name === "runs") loadRuns();
   // 판정 탭에서도 다시 읽는다. 그러지 않으면 상세 화면에서 담은 후보도, 팀원이 방금 올린
   // 질문도 이 화면에 영원히 나타나지 않는다 — "판정 탭에서 매긴다"는 안내가 거짓이 된다.
   if (name === "judge") loadQuestions().then(judgeView);
@@ -419,6 +500,7 @@ $("q-save").addEventListener("click", async () => {
 // --- 판정 ---
 
 $("j-question").addEventListener("change", judgeView);
+$("m-pipeline").addEventListener("change", loadMetrics);
 $("j-propose").addEventListener("click", async () => {
   const id = $("j-question").value;
   if (!id) { $("j-msg").textContent = "먼저 질문을 고른다."; return; }
@@ -693,6 +775,448 @@ function summarizeScores(scores) {
     ([name, v]) => name + " " + v.found + "/" + v.expected_total
       + (v.empty_expected ? " (빈 답 " + v.correctly_empty + "/" + v.empty_expected + ")" : "")
   ).join(" · ");
+}
+
+// --- 골든셋 표 ---
+//
+// 그리드 라이브러리를 동봉하지 않고 직접 그린다. 이 화면에는 **인증이 없고** 그 프로세스가
+// 운영 비밀값 전체를 들고 돈다 — 읽지 않은 서드파티 코드를 그 자리에서 내려주지 않는다.
+// 나중에 라이브러리로 갈아끼울 수 있게, 그리는 일을 아래 네 함수 안에만 둔다.
+
+let gridRows = [];
+let gridPicked = "";
+
+function editableCell(value, onCommit) {
+  // 입력칸(`<input>`)이 아니라 `contenteditable`을 쓰는 이유: 입력칸은 글자 수에 따라 열 너비를
+  // 흔들고, 행이 수백 개일 때 그 흔들림이 비교를 어렵게 한다.
+  const cell = document.createElement("td");
+  cell.contentEditable = "true";
+  cell.textContent = value || "";
+  const before = value || "";
+  cell.addEventListener("keydown", (e) => {
+    // Enter는 줄바꿈이 아니라 확정이다 — 표 안에서 줄바꿈을 허용하면 행 높이가 뛴다.
+    if (e.key === "Enter") { e.preventDefault(); cell.blur(); }
+    // Escape는 되돌린다. 잘못 누른 글자가 저장되는 것을 막는 유일한 길이다.
+    if (e.key === "Escape") { cell.textContent = before; cell.blur(); }
+  });
+  cell.addEventListener("blur", () => {
+    const now = cell.textContent.trim();
+    if (now === before.trim()) return;
+    onCommit(now, cell);
+  });
+  return cell;
+}
+
+function choiceCell(value, options, onCommit) {
+  const cell = document.createElement("td");
+  const select = document.createElement("select");
+  for (const option of options) {
+    const node = el("option", option);
+    node.value = option;
+    select.appendChild(node);
+  }
+  select.value = value;
+  select.addEventListener("change", () => onCommit(select.value, cell));
+  cell.appendChild(select);
+  return cell;
+}
+
+function flagCell(value, onCommit) {
+  const cell = document.createElement("td");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = !!value;
+  box.addEventListener("change", () => onCommit(box.checked, cell));
+  cell.appendChild(box);
+  return cell;
+}
+
+async function saveQuestion(questionId, changes, cell) {
+  if (!who()) {
+    $("g-msg").textContent = "이름을 먼저 적는다 — 누가 보았는지가 진도의 분자다.";
+    return;
+  }
+  try {
+    const saved = await patch(
+      PREFIX + "/api/grid/questions/" + encodeURIComponent(questionId),
+      { by: who(), changes });
+    // 저장된 값으로 행을 갈아 끼운다. 화면의 값을 그대로 두면 서버가 다듬은 값(공백 정리 등)과
+    // 어긋나고, 다음 수정이 그 어긋난 값을 바탕으로 간다.
+    gridRows = gridRows.map((one) => (one.question_id === questionId ? saved : one));
+    drawGrid();
+    $("g-msg").textContent = "저장했다 — " + saved.verified_by + " 확인";
+  } catch (e) {
+    $("g-msg").textContent = "거절: " + e.message;
+    if (cell) cell.style.outline = "2px solid #c00";
+  }
+}
+
+async function saveLabel(questionId, itemId, changes) {
+  if (!who()) { $("g-msg").textContent = "이름을 먼저 적는다."; return; }
+  try {
+    await patch(PREFIX + "/api/grid/labels",
+      { by: who(), question_id: questionId, item_id: itemId, changes });
+    $("g-msg").textContent = "라벨을 저장했다 — 출처가 사람이 되어 다음 회차가 덮지 않는다.";
+    await loadLabels(questionId);
+  } catch (e) {
+    $("g-msg").textContent = "거절: " + e.message;
+  }
+}
+
+async function confirmQuestion(questionId) {
+  if (!who()) { $("g-msg").textContent = "이름을 먼저 적는다."; return; }
+  try {
+    const saved = await post(
+      PREFIX + "/api/grid/questions/" + encodeURIComponent(questionId) + "/confirm",
+      { by: who() });
+    gridRows = gridRows.map((one) => (one.question_id === questionId ? saved : one));
+    drawGrid();
+    $("g-msg").textContent = "확인했다 — 고칠 것이 없다는 뜻으로 적었다.";
+  } catch (e) {
+    $("g-msg").textContent = "거절: " + e.message;
+  }
+}
+
+function drawGrid() {
+  const body = document.createDocumentFragment();
+  for (const one of gridRows) {
+    const tr = document.createElement("tr");
+    const id = one.question_id;
+    tr.appendChild(editableCell(one.text, (v, c) => saveQuestion(id, { text: v }, c)));
+    tr.appendChild(editableCell(one.intent, (v, c) => saveQuestion(id, { intent: v }, c)));
+    tr.appendChild(el("td", one.profile_id));
+    tr.appendChild(choiceCell(one.answerability,
+      ["answerable", "partial", "unanswerable"],
+      (v, c) => saveQuestion(id, { answerability: v }, c)));
+    tr.appendChild(flagCell(one.gating, (v, c) => saveQuestion(id, { gating: v }, c)));
+    tr.appendChild(flagCell(one.expects_empty,
+      (v, c) => saveQuestion(id, { expects_empty: v }, c)));
+    // 분모 수를 보인다. 0이면 그 질문은 포함률·정답률 지표의 표본에서 빠지고, 그 사실이
+    // 보이지 않으면 사람이 표본 수를 품질로 읽는다.
+    for (const count of [one.required_evidence, one.required_facts]) {
+      const cell = el("td", count);
+      cell.className = count ? "num" : "num warn";
+      tr.appendChild(cell);
+    }
+    const labels = el("td", one.labels_verified + "/" + one.labels);
+    labels.className = "num";
+    tr.appendChild(labels);
+    tr.appendChild(el("td", one.verified_by || "—"));
+    const action = document.createElement("td");
+    const button = el("button", "확인");
+    button.addEventListener("click", (e) => { e.stopPropagation(); confirmQuestion(id); });
+    action.appendChild(button);
+    tr.appendChild(action);
+    tr.addEventListener("click", () => loadLabels(id));
+    if (id === gridPicked) tr.className = "on";
+    body.appendChild(tr);
+  }
+  if (!gridRows.length) {
+    body.appendChild(row("아직 골든셋이 없다 — build_golden_set DAG를 눌러 만든다.", 11));
+  }
+  $("g-rows").replaceChildren(body);
+}
+
+async function loadGrid() {
+  $("g-rows").replaceChildren(row("불러오는 중...", 11));
+  try {
+    gridRows = (await get(PREFIX + "/api/grid/questions")).rows || [];
+  } catch (e) {
+    $("g-rows").replaceChildren(row("실패: " + e.message, 11));
+    return;
+  }
+  drawGrid();
+}
+
+async function loadLabels(questionId) {
+  gridPicked = questionId;
+  drawGrid();
+  $("g-label-rows").replaceChildren(row("불러오는 중...", 7));
+  let data;
+  try {
+    data = await get(PREFIX + "/api/grid/labels?question_id=" + encodeURIComponent(questionId));
+  } catch (e) {
+    $("g-label-rows").replaceChildren(row("실패: " + e.message, 7));
+    return;
+  }
+  const list = data.rows || [];
+  if (!list.length) {
+    $("g-label-rows").replaceChildren(row(
+      "이 질문에는 라벨이 없다 — 그러면 서비스 품질 지표의 카드가 전부 확인 필요로 남는다.", 7));
+    return;
+  }
+  const body = document.createDocumentFragment();
+  for (const label of list) {
+    const tr = document.createElement("tr");
+    tr.appendChild(el("td", label.item_id));
+    tr.appendChild(choiceCell(label.purpose_match, ["match", "mismatch", "unknown"],
+      (v) => saveLabel(questionId, label.item_id, { purpose_match: v })));
+    tr.appendChild(choiceCell(label.eligibility, ["met", "unmet", "unknown"],
+      (v) => saveLabel(questionId, label.item_id, { eligibility: v })));
+    tr.appendChild(editableCell(label.reason,
+      (v) => saveLabel(questionId, label.item_id, { reason: v })));
+    tr.appendChild(el("td", (label.quotes || []).join(" / ")));
+    // 원문 탓과 프로필 탓을 가려 보인다 — 섞으면 무엇을 더 수집하고 무엇을 사용자에게 물어야
+    // 하는지 알 수 없다(티켓이 요구한 구별이다).
+    const missing = [];
+    if ((label.missing_in_source || []).length) {
+      missing.push("원문: " + label.missing_in_source.join(", "));
+    }
+    if ((label.missing_in_profile || []).length) {
+      missing.push("프로필: " + label.missing_in_profile.join(", "));
+    }
+    tr.appendChild(el("td", missing.join(" · ")));
+    tr.appendChild(el("td", label.verified_by || "—"));
+    body.appendChild(tr);
+  }
+  $("g-label-rows").replaceChildren(body);
+}
+
+$("g-export").addEventListener("click", () => {
+  // 내려받기는 `fetch`로 하지 않는다 — 바이트를 자바스크립트로 받아 다시 저장하게 하면 파일
+  // 이름과 유형을 화면이 다시 정해야 하고, 그 값이 서버의 머리글과 갈린다.
+  window.location = PREFIX + "/api/grid/export.xlsx";
+});
+
+$("g-upload").addEventListener("click", async () => {
+  const file = $("g-file").files[0];
+  if (!who()) { $("g-msg").textContent = "이름을 먼저 적는다."; return; }
+  if (!file) { $("g-msg").textContent = "올릴 파일을 고른다."; return; }
+  const form = new FormData();
+  form.append("by", who());
+  form.append("scope", $("g-scope").value);
+  form.append("then_run", $("g-then").value);
+  form.append("upload", file);
+  $("g-msg").textContent = "올리는 중...";
+  try {
+    // 여기만 `call()`을 쓰지 않는다 — 그 함수는 JSON 머리글을 붙이고, 그러면 폼 전송의 경계
+    // 문자열이 붙지 않아 서버가 파일을 찾지 못한다.
+    const response = await fetch(PREFIX + "/api/grid/import", { method: "POST", body: form });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error((data && (data.detail || data.title)) || response.status);
+    }
+    // 바뀌지 않은 행도 확인으로 세어진다 — 그 행을 내보내고 다시 올린 사람은 본 사람이고,
+    // 그 사실이 진도의 분자다.
+    let said = data.applied + "행을 반영했다(바뀌지 않은 행도 확인으로 센다).";
+    // 깨우지 못한 것을 **되읽기 실패로 보이지 않는다** — 그렇게 보이면 사람이 같은 파일을
+    // 다시 올리고, 그 되읽기가 행마다 저장소에 다시 쓴다.
+    if (data.triggered_run) said += " 이어서 " + data.triggered_dag + " 회차를 돌렸다: " + data.triggered_run;
+    if (data.trigger_problem) said += " (반영은 끝났고 회차만 못 깨웠다: " + data.trigger_problem + ")";
+    $("g-msg").textContent = said;
+    await loadGrid();
+  } catch (e) {
+    $("g-msg").textContent = "거절: " + e.message;
+  }
+});
+
+// --- 실험 돌리기 ---
+//
+// 값의 뜻은 각 DAG의 머리말이 소유한다. 여기서는 **선언이 말한 열만** 그려서, 회차를 하나 더할
+// 때 화면을 고치지 않아도 되게 한다 — 선언에 열을 더하면 칸이 저절로 생긴다.
+
+//: 열 이름 → 화면이 그릴 입력의 모양. 모르는 열은 글자 칸으로 그린다(선언이 먼저 늘어나도
+//: 화면이 막히지 않게).
+const RUN_FIELDS = {
+  limit: { kind: "number", label: "앞에서 몇 개만 (0이면 전부)" },
+  candidates: { kind: "number", label: "질문당 후보 상한" },
+  questions_only: { kind: "flag", label: "질문만 담는다 (공급자 호출 0)" },
+  dry_run: { kind: "flag", label: "담지 않고 무엇을 할지만 본다" },
+  gating_only: { kind: "flag", label: "관문용 질문만" },
+  budget: { kind: "flag", label: "예산 경로 (비용이 든다)" },
+  variant: { kind: "text", label: "조합 이름 (비우면 그 기계의 기본값)" },
+  variants: { kind: "list", label: "조합 이름들 (쉼표로)" },
+  stages: { kind: "list", label: "단계 (golden, evidence, judge)" },
+  pipelines: { kind: "list", label: "파이프라인 (비우면 전부)" },
+  dataset: { kind: "text", label: "질문 묶음 이름" },
+};
+
+function runField(name) {
+  const spec = RUN_FIELDS[name] || { kind: "text", label: name };
+  const wrap = document.createElement("label");
+  wrap.appendChild(el("span", spec.label + " "));
+  const input = document.createElement("input");
+  if (spec.kind === "flag") {
+    input.type = "checkbox";
+  } else if (spec.kind === "number") {
+    input.type = "number";
+    input.min = "0";
+    input.value = "0";
+  } else {
+    input.type = "text";
+  }
+  input.dataset.field = name;
+  input.dataset.kind = spec.kind;
+  wrap.appendChild(input);
+  return wrap;
+}
+
+function runConf(card) {
+  const conf = {};
+  for (const input of card.querySelectorAll("input[data-field]")) {
+    const name = input.dataset.field;
+    const kind = input.dataset.kind;
+    if (kind === "flag") {
+      conf[name] = input.checked;
+    } else if (kind === "number") {
+      conf[name] = Number(input.value || 0);
+    } else if (kind === "list") {
+      // 빈 칸을 **빈 목록으로** 보낸다. 빈 글자 하나가 담긴 목록을 보내면 그 회차가 "이름 없는
+      // 조합"을 돌리려 하고, 배선이 그것을 거절한다.
+      const parts = (input.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      conf[name] = parts;
+    } else if ((input.value || "").trim()) {
+      conf[name] = input.value.trim();
+    }
+  }
+  return conf;
+}
+
+async function loadRuns() {
+  const host = $("run-cards");
+  host.replaceChildren(el("p", "불러오는 중..."));
+  let data;
+  try {
+    data = await get(PREFIX + "/api/runs");
+  } catch (e) {
+    host.replaceChildren(el("p", "실패: " + e.message));
+    return;
+  }
+  // 끼우지 못했어도 목록은 그린다 — 무엇을 돌릴 수 있는지는 설정과 무관한 사실이고, 감추면
+  // 사람이 오케스트레이터 화면에서 무엇을 찾아야 하는지 모른다.
+  $("run-state").textContent = data.available ? "" : "지금은 여기서 돌릴 수 없다: " + data.reason;
+  const frag = document.createDocumentFragment();
+  for (const dag of data.dags || []) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.appendChild(el("h3", dag.label + " (" + dag.dag_id + ")"));
+    card.appendChild(el("p", dag.why));
+    const form = document.createElement("div");
+    form.className = "bar";
+    for (const name of dag.params || []) form.appendChild(runField(name));
+    card.appendChild(form);
+    const button = el("button", "돌린다");
+    button.disabled = !data.available;
+    const said = el("span", "");
+    said.className = "mut";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      said.textContent = "깨우는 중...";
+      try {
+        const run = await post(PREFIX + "/api/runs", { dag_id: dag.dag_id, conf: runConf(card) });
+        // 실제로 넘긴 값을 그대로 보인다. 보이지 않으면 사람이 한도를 줄여 돌렸다고 믿는데
+        // 그 열이 버려진 상태를 알 수 없고, 호출이 비용인 회차에서 그 오해는 바로 돈이다.
+        said.textContent = "돌렸다: " + run.run_id + " / 넘긴 값 " + JSON.stringify(run.conf);
+      } catch (e) {
+        said.textContent = "거절: " + e.message;
+      } finally {
+        button.disabled = !data.available;
+      }
+    });
+    card.appendChild(button);
+    card.appendChild(said);
+    frag.appendChild(card);
+  }
+  host.replaceChildren(frag);
+}
+
+// --- 지표 ---
+//
+// 회차 하나를 카드로 그린다. 표 하나에 전부 넣지 않는 이유: 지표가 스물셋이고 회차마다
+// 판정·사유·정답집 상태가 붙어, 한 표로 만들면 열이 서른 개가 되어 아무도 읽지 않는다.
+
+const AXES = [
+  ["근거·사실·주장", /evidence_coverage|required_fact|unverifiable_claim/],
+  ["근거·사실·주장", /unfounded_assertion|unnecessary_withholding/],
+  ["시간", /latency/],
+  ["서비스 품질", /top_fit|unavailable_exposure|unverified_shown|card_field_error/],
+  ["식별자·인용", /recall_at_k|precision_at_k|unjudged_at_k|empty_result/],
+  ["식별자·인용", /citation_integrity|correct_answer_loss|candidate_attrition/],
+];
+
+function axisOf(name) {
+  for (const [label, matches] of AXES) if (matches.test(name)) return label;
+  return "그 밖";
+}
+
+function metricTable(readings) {
+  const table = document.createElement("table");
+  const head = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const label of ["지표", "값", "표본", "판정에 쓰임", "설명"]) hr.appendChild(el("th", label));
+  head.appendChild(hr); table.appendChild(head);
+  const body = document.createElement("tbody");
+  // 축으로 묶어 그린다 — 티켓이 요구한 세 축이 한눈에 갈려야 한다.
+  const grouped = {};
+  for (const r of readings) (grouped[axisOf(r.name)] ||= []).push(r);
+  for (const axis of Object.keys(grouped)) {
+    const header = document.createElement("tr");
+    const cell = el("td", axis); cell.colSpan = 5; cell.className = "mut";
+    header.appendChild(cell); body.appendChild(header);
+    for (const r of grouped[axis]) {
+      const tr = document.createElement("tr");
+      tr.appendChild(el("td", r.name));
+      // 표본이 0이면 **값을 보여 주지 않는다.** 0은 "쟀는데 0이었다"로 읽히지만 표본 0은
+      // "재지 못했다"다 — 그 둘을 섞으면 계측이 빠진 회차가 가장 나쁜 회차로 보인다.
+      const value = el("td", r.sample_size ? String(Number(r.value.toFixed(4))) : "재지 못했다");
+      value.className = "num"; tr.appendChild(value);
+      const size = el("td", r.sample_size); size.className = "num"; tr.appendChild(size);
+      tr.appendChild(el("td", r.gating ? "예" : "지표판"));
+      tr.appendChild(el("td", summarizeDetail(r.detail)));
+      body.appendChild(tr);
+    }
+  }
+  table.appendChild(body);
+  return table;
+}
+
+function summarizeDetail(detail) {
+  // 설명은 중첩된 표라 그대로 찍으면 한 칸이 화면을 넘긴다. 깊이 하나만 펼친다.
+  return Object.entries(detail || {})
+    .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => k + "=" + (typeof v === "object" ? JSON.stringify(v).slice(0, 120) : v))
+    .join(" · ");
+}
+
+async function loadMetrics() {
+  const host = $("metric-rounds");
+  host.replaceChildren(el("p", "불러오는 중..."));
+  const pipeline = $("m-pipeline").value;
+  let data;
+  try { data = await get(PREFIX + "/api/metric-rounds?limit=10&pipeline=" + encodeURIComponent(pipeline)); }
+  catch (e) { host.replaceChildren(el("p", "실패: " + e.message)); return; }
+  const list = data.rounds || [];
+  if (!list.length) {
+    host.replaceChildren(el("p",
+      "아직 판정 회차가 없다 — 오케스트레이터에서 evaluate_rag_suite 또는 evaluate_pipelines를 눌러 돌린다."));
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const r of list) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const title = el("h3", (r.created_at || "").replace("T", " ").slice(0, 16)
+      + " · " + r.pipeline + (r.variant ? " · " + r.variant : "")
+      + " · " + r.status + (r.budget_enabled ? " · 예산 경로" : ""));
+    card.appendChild(title);
+    const stamp = r.golden_set || {};
+    if (stamp.questions !== undefined) {
+      // 어느 정답집으로 쟀는지를 함께 보인다 — 적지 않으면 월요일의 정답집으로 만든 기준선과
+      // 금요일의 회차가 비교되고, 그 차이가 코드 탓으로 읽힌다.
+      card.appendChild(el("p", "정답집: 질문 " + stamp.questions + "건 (관문용 "
+        + (stamp.gating_questions ?? "?") + ", 판정된 항목 " + (stamp.judged_items ?? "?") + ")"));
+    }
+    card.appendChild(el("p", "커밋 " + (r.commit || "unknown")));
+    for (const line of r.failures || []) {
+      const p = el("p", "실패: " + line); p.className = "warn"; card.appendChild(p);
+    }
+    for (const line of (r.warnings || []).slice(0, 8)) {
+      const p = el("p", "경고: " + line); p.className = "mut"; card.appendChild(p);
+    }
+    card.appendChild(metricTable(r.readings || []));
+    frag.appendChild(card);
+  }
+  host.replaceChildren(frag);
 }
 
 async function sources() {

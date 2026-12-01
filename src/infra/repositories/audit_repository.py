@@ -120,7 +120,10 @@ def _as_kind(value: object) -> AuditKind:
     try:
         return AuditKind(str(value))
     except ValueError:
-        return AuditKind.REQUEST
+        # 읽을 수 없는 종류를 **흔히 쓰이는 종류로 읽지 않는다** — 그러면 읽지 못했다는 사실이
+        # 그 종류에 섞여 사라지고, 하루 요약이 그 기록을 요청으로 센다. 쓰는 자리가 없는 값으로
+        # 읽으면 요약에 그 줄이 나타나는 것 자체가 "알아보지 못한 기록이 있다"는 신호가 된다.
+        return AuditKind.UNKNOWN
 
 
 def _as_outcome(value: object) -> AuditOutcome:

@@ -220,11 +220,190 @@ noise_floor = 0.05
 block_relative = 0.3
 block_absolute = 0.2
 
-# `rag.stage_latency_p90`은 **선언하지 않는다.** 단계 관측의 걸린 시간은 증거를 모으는 쪽이 단계
-# 경계에서 재야 채워지는데, 지금 검색 서비스는 단계마다 시간을 재지도 내보내지도 않는다. 선언해
-# 두면 그 지표는 영구히 표본 0이 되고, 덮개가 판정의 일부라서 관문이 영구히 빨갛다 — 늘 빨간
-# 관문은 늘 울리는 관문과 똑같이 꺼진다. 재려면 검색 서비스가 단계별 시간을 내보내는 변경이
-# 먼저다(docs/evaluation-platform.md 4절).
+# ---------------------------------------------------------------------------
+# RAG — 시간. 검색 경로가 단계별 호출 시간과 스트림 시각을 내보내게 된 뒤에 선다.
+#
+# `rag.stage_latency_p90`(후보 단계의 체류 시간)은 **여전히 선언하지 않는다.** 아래 세 지표는
+# 그것과 다른 것을 잰다 — 이쪽은 **공급자를 부르는 자리**의 시간이고, 그 자리는 후보를 떨구지
+# 않아 관측 단계 목록에 없다. 둘을 혼동하면 "이미 선언했다"고 보고 체류 시간을 영구히 못 재는
+# 상태로 남긴다.
+#
+# 세 지표의 값은 **ms**이고 `lower_is_better`다. 그래서 `block_relative`가 의미를 갖는다 —
+# 기준선이 1200ms일 때 20%는 240ms이고, 그 정도 느려지면 사람이 봐야 한다. 절대 경계를 함께
+# 두는 이유는 기준선이 작을 때(캐시가 듣는 구간) 비율만으로는 한 건의 흔들림이 경계를 넘기
+# 때문이다.
+#
+# 이 셋은 **기계가 재는 시간이라 사람 확인를 요구하지 않는다** — 모델이 만든 라벨이 아니고,
+# 시계는 모델의 의견이 아니다. 그래서 `needs_human_review`를 달지 않고 관문이 판정할 수 있다
+# (기준선이 생긴 뒤부터).
+
+[metrics."rag.stage_llm_latency_p95"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+# 호출 수다. 질문 서른에 단계 셋이면 아흔이므로, 이 수는 질문 수보다 빨리 찬다.
+min_sample_size = 30
+# 공급자 호출의 흔들림이 이 정도는 된다 — 같은 질문을 두 번 물어도 수백 ms가 다르다.
+noise_floor = 300.0
+block_relative = 0.3
+block_absolute = 800.0
+
+[metrics."rag.first_answer_latency_p95"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+min_sample_size = 20
+noise_floor = 300.0
+block_relative = 0.3
+block_absolute = 1000.0
+
+[metrics."rag.complete_latency_p95"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+min_sample_size = 20
+# 완료까지는 생성 길이에 따라 더 흔들린다.
+noise_floor = 500.0
+block_relative = 0.3
+block_absolute = 2000.0
+
+# ---------------------------------------------------------------------------
+# RAG — 근거가 어디서 사라지는가, 없는 것을 말하는가.
+#
+# 이 묶음의 분모·분자는 **모델이 원문에서 추출한 라벨**에서 나온다(필수 근거 구절, 필수 사실,
+# 주장의 근거 여부). 그래서 전부 `needs_human_review = true`다 — 사람이 그리드에서 그 행을
+# 보고 확인하거나 고쳐 주기 전까지 관문이 이 숫자로 회차를 막지 않고 지표판에만 올린다.
+#
+# 그 열이 필요한 이유: 라벨을 만든 쪽이 채점의 기준이 되면 **평가가 자기를 채점한다.** 모델이
+# 틀린 라벨을 만들면 그 틀림이 기준이 되고, 검색이 그 틀림에 맞출 때 숫자가 좋아진다 — 숫자만
+# 보고는 그 상태를 가릴 수 없다. 지표를 아예 빼지 않는 이유: 빼면 라벨이 쓸모 있는지조차 알 수
+# 없다. 재서 보이되 판정에 쓰지 않는 것이 둘을 함께 만족하는 유일한 자리다.
+#
+# 임계는 적어 두지만 **지금은 아무것도 막지 않는다**(위 사유). 적어 두는 이유는 사람이 확인해
+# 주기로 결정하는 날 임계부터 다시 논의하지 않기 위해서다.
+
+[metrics."rag.retrieved_evidence_coverage"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.context_evidence_coverage"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.required_fact_accuracy"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.unverifiable_claim_rate"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+needs_human_review = true
+# 주장 단위로 세므로 질문 수보다 빨리 찬다.
+min_sample_size = 30
+noise_floor = 0.03
+block_relative = 0.5
+block_absolute = 0.05
+
+[metrics."rag.unfounded_assertion_rate"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = true
+needs_human_review = true
+# 근거가 없거나 일부만 있는 질문의 수. 많이 둘 필요가 없고 적게 두면 뜻이 없다.
+min_sample_size = 10
+noise_floor = 0.05
+block_relative = 0.3
+block_absolute = 0.1
+
+[metrics."rag.unnecessary_withholding_rate"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 20
+noise_floor = 0.05
+block_relative = 0.3
+block_absolute = 0.1
+
+# ---------------------------------------------------------------------------
+# RAG — 이 서비스가 하기로 한 일. 카드 판정이 입력이고 그 판정도 기계가 만든다.
+#
+# 식별자 지표(위의 재현율·정밀도)와 **무엇이 다른가**: 저쪽은 "사람이 O로 표시한 것이 상위에
+# 있는가"를 보고, 이쪽은 "지금 신청할 수 있고 조건에 맞고 목적에 맞는가"를 본다. O로 표시된
+# 공고가 어제 마감됐으면 저쪽은 만점인데 사용자에게는 쓸모가 없다.
+
+[metrics."rag.top_fit_hit_rate"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.top_fit_ratio"]
+pipeline = "rag"
+direction = "higher_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+noise_floor = 0.05
+block_relative = 0.1
+block_absolute = 0.07
+
+[metrics."rag.unavailable_exposure_rate"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = true
+needs_human_review = true
+min_sample_size = 30
+# 마감된 공고가 뜨는 것의 정상 범위는 0에 가깝다 — 원장을 다시 읽어 거르는 단계가 있다.
+noise_floor = 0.02
+block_relative = 0.3
+block_absolute = 0.05
+
+[metrics."rag.unverified_shown_as_applicable"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+needs_human_review = true
+# 자격을 확인할 수 없는 표시 카드의 수.
+min_sample_size = 20
+# 이 서비스의 계약은 "자격 미상을 충족으로 바꾸지 않는다"이므로 정상 범위가 0이다.
+noise_floor = 0.0
+block_relative = 0.0
+block_absolute = 0.02
+
+[metrics."rag.card_field_error_rate"]
+pipeline = "rag"
+direction = "lower_is_better"
+needs_golden_set = false
+needs_human_review = true
+# 확인한 표시 칸의 수. 카드마다 넷이라 질문 수보다 빨리 찬다.
+min_sample_size = 40
+noise_floor = 0.02
+block_relative = 0.3
+block_absolute = 0.05
 
 # ---------------------------------------------------------------------------
 # 예산 경로. 기본 묶음에 들어가지 않는다 — 검사기가 그것을 지킨다.

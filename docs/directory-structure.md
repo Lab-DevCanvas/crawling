@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.48 · 최종 갱신: 2026-11-22
+> 버전: 1.50 · 최종 갱신: 2026-12-01
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -59,7 +59,6 @@
 │   │   ├── errors/                #   예외 → HTTP 에러 응답 변환(예외 정의는 src/shared/errors/)
 │   │   │   ├── problem_details.py #     RFC 9457 Problem Details 응답 조립
 │   │   │   └── handlers.py        #     main.py에 등록하는 예외 핸들러
-│   │   ├── logging_setup.py       #   앱 기동 시 1회 호출하는 로깅 전역 구성
 │   │   ├── middleware/            #   모든 요청이 지나가는 미들웨어(main.py가 등록)
 │   │   │   └── correlation.py     #     요청 상관관계 ID 생성 + 읽기 헬퍼
 │   │   ├── routers/                #   HTTP 계약(경로/상태코드) + 얇은 핸들러만
@@ -228,11 +227,16 @@
 │       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
 │       │   ├── __init__.py         #     공개 진입점: from src.shared.config import get_settings
 │       │   ├── settings.py         #     Settings 필드 정의 + get_settings()
+│       │   ├── variants.py         #     pipelines/variants.toml을 읽는 유일한 해석 지점 — 기동 시 한 번 읽고 캐시한다
 │       │   ├── refinement_golden_set.py #  pipelines/golden/refinement.toml을 읽는다(검색 답변 정답집은 DB에 있다)
 │       │   ├── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
+│       ├── observability/          #   로그·추적 식별자의 공용 바닥 — API 서버와 **배치 컨테이너가 함께 쓴다**
+│       │   ├── logging_setup.py    #     프로세스 기동 시 1회 호출하는 로깅 전역 구성(모양과 레벨을 고르는 유일한 자리)
+│       │   ├── json_logs.py        #     기계가 거를 수 있는 한 줄 JSON 포맷터
+│       │   └── trace_context.py    #     이 프로세스의 추적 식별자(로그 한 줄마다 찍힌다)
 │       └── generated/             #   코드젠 산출물(손으로 안 고침)
 │           ├── raw_source_enum.py  #     RawSource Enum — scripts/gen_source_enum.py
 │           └── raw_item_schemas.py #     raw 응답 스키마 — scripts/gen_raw_item_schemas.py
@@ -254,6 +258,19 @@
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
 │   ├── console.py                  # 콘솔 출력 인코딩 고정 — 한국어를 출력하는 진입점이 전부 이것을 부른다
+│   ├── audit_trail.py              # 배치 회차의 경계(시작·끝)를 감사 원장에 남기는 컨텍스트 — 컨테이너 안에서 도는 쪽
+│   ├── daily_digest.py             # 지난 하루의 회차·실패를 감사 원장에서 세어 한 장으로 보낸다(보내지 못하면 종료 코드 1)
+│   ├── record_pipeline_run.py      # 수집 실행 결과를 작업 이력에 남긴다 — 소스마다 한 건
+│   ├── notify_failure.py           # 실패 하나를 사람에게 보내는 진입점 — 셸과 워크플로가 부른다
+│   ├── variant_cli.py              # 배치 진입점이 선언에서 쓸 조합을 읽는 한 곳(거절을 종료 코드로 바꾼다)
+│   ├── print_search_choice.py      # 그 기계가 지금 쓰는 검색 조합·세대를 한 줄 JSON으로 내보낸다(전수 색인 회차가 읽는다)
+│   ├── list_search_variants.py     # 선언에 적힌 검색 조합을 사람이 읽게 보여 준다
+│   ├── orchestrator_env_names.py   # 오케스트레이터가 읽는 환경값 이름만 뽑는다(dags/_config.py에서)
+│   ├── verify_local.py             # 자동 검증이 돌리는 것을 로컬에서 같게 돌린다
+│   ├── watch_rag_machine.py        # 검색 기계가 죽어가는 중인지 기계 안에서 보고 알린다(systemd 타이머가 부른다)
+│   ├── mutation_sweep.py           # 조합의 보호장치가 실제로 막는지 결함을 심어 확인한다(관문이 아니다)
+│   ├── preview_contest_frames.py   # 공모전 단계별 장소·행동 구조화 실험(운영 데이터에 쓰지 않는다)
+│   ├── preview_contest_participation.py # 참가 장소·방식의 명시 근거만 읽는 오프라인 실험
 │   ├── infisical.py                # 비밀값 저장소에서 값을 받아오는 로직(로그인·조회 + 마스킹·환경파일 형식)
 │   ├── export_infisical_env.py     # 배포가 쓸 비밀값을 실행 환경으로 내보내는 진입점 — 자격증명 없으면 건너뛴다
 │   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재/환경변수 직접 읽기/문서 서식/콘솔 인코딩/서버 주소 단일 출처/비밀값 키 정합)
@@ -268,6 +285,13 @@
 │   ├── check_infisical_parity.py   # 저장소가 요구하는 비밀값 키가 Infisical에 다 있는지 검사 진입점
 │   ├── check_env_readiness.py      # 지금 환경에서 어느 기능이 켜졌고 무엇이 왜 꺼졌는지 보여주는 진입점
 │   ├── check_workflow_secrets.py   # 워크플로가 저장소 비밀값을 직접 꺼내 쓰는지 검사 진입점
+│   ├── check_doc_format.py         # 문서 헤더·이력 로그 서식 검사 진입점
+│   ├── check_token_transport.py    # 토큰 추출이 한 지점인지 검사 진입점
+│   ├── check_profile_minimization.py # 프로필 최소수집 검사 진입점
+│   ├── check_duplicate_schedule.py # 같은 일을 깨우는 자리가 둘 다 켜져 있지 않은지 검사 진입점
+│   ├── check_collection_parity.py  # 셸 수집 경로와 DAG 배선이 같은 명령을 띄우는지 검사 진입점
+│   ├── check_index_parity.py       # 배포가 세운 묶음과 색인 배선이 같은 신원으로 닿는지 검사 진입점(값·신원·울타리)
+│   ├── check_registration.py       # 새로 더한 구조물이 등록될 자리에 전부 등록됐는지 검사 진입점
 │   ├── backfill_bokjiro_summary.py # 복지로 공통 문서의 빈 summary를 원본 요약으로 한 번 채운다
 │   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
@@ -281,7 +305,12 @@
 │   ├── gather_evaluation_evidence.py # 수집·색인 평가의 증거를 저장소에서 읽기만 해 JSON으로 쓴다(evaluate_pipelines.py의 입력)
 │   ├── promote_evaluation_baseline.py # 회차 결과를 기준선 자리로 의도적으로 승격 — 거절 조건이 있다
 │   ├── gen_evaluation_report.py    # pipelines/evaluation_metrics.toml → docs/evaluation-reference.md(지표 선언 표) 재생성
+│   ├── gen_deployment_overview.py  # deploy/topology.toml + 컨테이너 목록 → docs/deployment-overview.md 재생성
+│   ├── gen_variants_reference.py   # pipelines/variants.toml → docs/rag-variants-reference.md 재생성
+│   ├── gen_observability_policy.py # deploy/observability.toml → docs/observability-policy.md 재생성
 │   ├── render_deploy_env.sh        # 필수·명시적 선택 설정을 배포 env로 렌더링
+│   ├── render_rag_env.sh           # 검색 기계가 읽을 환경파일을 비밀값 저장소의 값으로 렌더링
+│   ├── render_orchestrator_env.sh  # 오케스트레이터 기계가 읽을 환경파일을 렌더링(이름은 dags/_config.py에서 뽑는다)
 │   ├── cleanup_rag_images.py       # 정상 RAG 배포의 오래된 커밋 이미지 정리
 │   ├── gcp_deploy.sh               # 조회·수집 기계 배포 — deploy-gcp.yml이 실행(docs/deployment-gcp.md)
 │   ├── gcp_deploy_rag.sh           # 이미 있는 색인 기계에 코드를 보내고 다시 띄운다
@@ -299,7 +328,8 @@
 │   └── versions/
 ├── openapi.json                    # 커밋된 OpenAPI 스펙 — tests/unit/test_openapi_spec.py가 코드와의 드리프트를 검증
 ├── dags/                           # Airflow DAG — **배선만 둔다**(로직은 scripts/orchestration/).
-│   │                               #   전부 멈춘 상태로 태어난다 → docs/airflow-operations.md
+│   │                               #   어느 DAG가 깨어 있는지는 docs/airflow-operations.md
+│   │                               #   "깨어 있는 DAG"가 소유한다
 │   ├── _config.py                  # 오케스트레이터 환경의 **환경변수 단일 진입점**(Settings를 쓸 수 없다)
 │   ├── _assets.py                  # DAG끼리 이어지는 자산 이름 — DAG를 정의하지 않는다(식별자 중복 방지)
 │   ├── collect_sources.py          # 소스마다 컨테이너 하나로 순차 수집 → 소스별 이력 → 판정
@@ -307,17 +337,20 @@
 │   ├── refine_activities.py        # 정제(수동) — 공급자 키가 없어 첫 작업이 그 사실을 말하고 멈춘다
 │   ├── reindex_all.py              # 전수 색인(수동) — 조합·세대 거절→실행 순서가 들어 있다
 │   ├── evaluate_pipelines.py       # 파이프라인 평가(수동) — 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다
-│   └── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
+│   ├── evaluate_variants.py        # 조합 둘을 같은 질문으로 견준다(수동) — 판정은 사람이 한다
+│   └── daily_digest.py             # 지난 하루를 한 장으로 — 그 장이 오지 않는 것 자체가 신호다
 ├── pipelines/                      # 검색 선언과 사전 생성 관심사 벡터
 │   ├── variants.toml               # 검색 조합(단계별 구현·임베딩 모델·자르는 방식)
-│   │                               #   API가 **기동 시 한 번** 읽는다(프로세스당 1회)
+│   │                               #   API가 **기동 시 한 번** 읽는다(프로세스당 1회 — 읽는 자리가
+│   │                               #   src/shared/config/variants.py이고 결과를 캐시한다). 선언을
+│   │                               #   고치면 그 프로세스를 다시 띄워야 반영된다
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
 │   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
 │   ├── observations/               #   gather_evaluation_evidence.py가 쓰는 증거 파일(<파이프라인>.json) — 모은 시각(`gathered_at`)이 함께 실리고, 낡으면 판정이 거절한다
 │   └── runs/                       #   회차 결과(<날짜>-<파이프라인>.json)
-├── cron/                           # 배포 서버 OS cron 스케줄링 — **지금 수집을 깨우는 자리**
+├── cron/                           # 배포 서버 OS cron 스케줄링 — **되돌릴 때 쓰는 것**(예약은 꺼져 있다)
 │   ├── README.md
 │   ├── collect_all.sh              # cron이 부르는 수집 루프 — 소스마다 메모리 상한 건 별도 컨테이너를 순차 실행
 │   └── crontab.example
@@ -355,6 +388,7 @@
 | `migrations/` | 관계형 저장소의 스키마를 어떤 순서로 만들고 바꾸는가 — 빈 DB에 테이블을 만드는 절차다 | 데이터를 옮기는 코드(그런 경로는 두지 않는다 — 원본이 문서 저장소에 남아 언제든 다시 만들 수 있다) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |
+| `src/shared/observability/` | 로그의 **모양과 레벨을 고르는 유일한 자리**(`logging_setup.py`), 기계가 거를 수 있는 한 줄 JSON 포맷터, 이 프로세스의 추적 식별자. API 서버만 쓰는 것이 아니라 **배치 컨테이너도 같은 모양으로 적어야** 알림이 들고 온 식별자로 그 기계의 줄을 거를 수 있다([`error-handling-and-logging.md`](./error-handling-and-logging.md)) | 무엇을 로그로 남길지의 판단(그건 각 계층), 감사 원장에 쓰는 일(그건 `src/infra/repositories/audit_repository.py`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
 | `scripts/orchestration/` | DAG가 부르는 실행 모듈 — 컨테이너 명령 만들기·원격 색인·실패 알림·변형 비교. **표준 라이브러리만 쓴다**: 오케스트레이터는 이 저장소와 환경을 공유할 수 없어(`requirements-airflow.txt`) 여기에 `src.*`나 저장 기술이 들어오면 DAG가 뜨지 않는다(`tests/unit/test_dag_thinness.py`가 막는다) | 저장소 코드·저장 기술 import, DAG 정의 자체(그건 `dags/`) |
@@ -362,7 +396,8 @@
 | `pipelines/` | 검색 조합·평가 질문 선언과 모델 정보를 동봉한 사전 관심사 벡터. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 이미지에 들어가 API가 기동 시 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) — 그 파일만 바뀐 변경도 배포되어야 새 조합이 돈다 | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
 | `evaluation/` | 평가의 기준선과 회차 결과 — 기계가 쓴 키 정렬 JSON이라 차이가 "어느 숫자가 움직였나"로 읽힌다(근거는 [`evaluation-design.md`](./evaluation-design.md) 7절). API가 읽지 않으므로 런타임 선언이 아니다 | 손으로 쓴 값, 항목별 원본 출력 |
-| `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). **지금 수집을 깨우는 자리이고**, 전환이 끝나면 `dags/`가 그 일을 받는다 — 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
+| `marketing/` | 마케팅 자동화가 **읽는 값** — 플랫폼마다 올릴 수 있는 상태인가와 하루 몇 건인가(`platforms.toml`), 그날 무엇을 쓸 것인가(`selection.toml`), 플랫폼별 글 틀(`templates/`), n8n 워크플로를 내보낸 것(`workflows/`). 코드와 갈라 둔 이유는 **사람이 가장 자주 바꾸는 것이 문구**여서다 — 코드 안에 두면 문구 한 줄 고치는 일이 배포가 된다([`../marketing/README.md`](../marketing/README.md)) | 코드(그건 `src/core/services/marketing/`과 `scripts/marketing/`), 비밀값(그건 비밀값 저장소) |
+| `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). 수집을 깨우는 일은 `dags/`가 넘겨받았고 **이 예약은 꺼져 있다** — 남겨 두는 이유는 되돌릴 때 읽을 것이기 때문이다(절차는 [`airflow-operations.md`](./airflow-operations.md) "되돌리기"). 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |
 | `.claude/` | 저장소를 여는 개발 도구가 자기 동작을 설정하는 파일 — 이 저장소가 만드는 제품이 아니므로 이 문서 세트의 규칙(문서 헤더, 이력 로그, 자동 검사)이 적용되지 않는다([`ci-cd.md`](./ci-cd.md) "검사 범위") | 제품 코드·문서·설정(그건 위 폴더들) |

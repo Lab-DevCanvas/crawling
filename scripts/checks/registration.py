@@ -364,11 +364,24 @@ def check_repo(repo_root: Path) -> list[str]:
 
 def required_numeral(count: int) -> str:
     """우리말 수사. 범위를 넘기면 거절한다 — 조용히 통과하면 개수 확인이 꺼진다."""
-    numerals = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟"}
+    numerals = {
+        1: "한",
+        2: "두",
+        3: "세",
+        4: "네",
+        5: "다섯",
+        6: "여섯",
+        7: "일곱",
+        8: "여덟",
+        9: "아홉",
+        10: "열",
+        11: "열한",
+        12: "열두",
+    }
     if count not in numerals:
         raise ValueError(f"수사 목록에 없는 개수다: {count}")
     return numerals[count]
 
 
 #: "DAG <수사> 개" 꼴을 찾는 표현.
-COUNT_CLAIM = re.compile(r"DAG (한|두|세|네|다섯|여섯|일곱|여덟) 개")
+COUNT_CLAIM = re.compile(r"DAG (한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두) 개")

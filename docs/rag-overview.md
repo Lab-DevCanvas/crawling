@@ -1,4 +1,4 @@
-> 버전: 1.2 · 최종 갱신: 2026-11-16
+> 버전: 1.3 · 최종 갱신: 2026-11-22
 > 역할/범위: RAG 작업 전체를 읽기 위한 통합 안내서다. 세부 동작은 소유 문서에 연결하고, 실행 이력은 [누적 작업 기록](../logs/rag-delivery.md), 향후 작업은 [후속 계획](./rag-roadmap.md)에 둔다.
 
 # RAG 구현·운영 문서 안내
@@ -15,9 +15,9 @@
 flowchart TD
   Crawl[수집·원장 변경] --> Mongo[MongoDB 공고·원문]
   Crawl --> Queue[트랜잭션 변경 큐]
-  Queue --> Worker[증분 색인 워커]
-  Mongo --> Worker
-  Worker --> Embedding[Gemini 임베딩]
+  Queue --> Round[증분 색인 회차 · 수집 회차에 매달려 돈다]
+  Mongo --> Round
+  Round --> Embedding[Gemini 임베딩]
   Embedding --> Vector[PostgreSQL pgvector]
   Client[검색 화면 / 서버 프록시] --> API[AI 검색 API]
   API --> Keyword[키워드 검색]
@@ -30,7 +30,9 @@ flowchart TD
 ```
 
 검색 원장과 벡터 저장소는 역할이 다르다. 원장이 공고의 최신 상태를 소유하고 벡터는 검색 후보를
-찾는다. 크롤러는 저장과 변경 큐 기록을 마친 뒤 종료하며, 외부 임베딩 호출은 워커가 수행한다.
+찾는다. 크롤러는 저장과 변경 큐 기록을 마친 뒤 종료하며, 외부 임베딩 호출은 **색인 회차**가
+수행한다 — 상시 워커는 없고, 수집 회차에 매달린 오케스트레이터 회차가 그 일을 깨운다
+([Airflow 운영](./airflow-operations.md)).
 구체적 트랜잭션·재시도·잠금·사용량 예약은 [AI 검색의 색인 절](./ai-search.md#크롤링-연동-증분-색인)에 있다.
 
 ## 주제별 확인 위치

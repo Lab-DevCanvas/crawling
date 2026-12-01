@@ -4,24 +4,32 @@
 설계보다 빨리 포기 상태에 닿는다. 둘 다 밖에서 보이지 않으므로 여기서 고정한다.
 """
 
+import json
+
 import pytest
 
 from scripts.orchestration.containers import CommandResult
 from scripts.orchestration.indexing import (
     BATCH_FLAG,
     BUDGET_FLAG,
+    CHOICE_ENTRYPOINT,
+    FAILURE_KEY,
     MAX_RECORDED_OUTPUT,
     REINDEX_BUDGET_FLAG,
     REINDEX_ENTRYPOINT,
     SUMMARY_KEYS,
     SYNC_ENTRYPOINT,
+    TRUNCATED_KEY,
     ComposeTarget,
     MalformedSummary,
     RemoteHost,
+    RoundChoiceUnresolved,
+    build_choice_argv,
     build_index_argv,
     build_index_command,
     build_reindex_argv,
     build_worker_argv,
+    declared_default_variant,
     drain_index,
     index_failure_reason,
     is_drained,
@@ -29,6 +37,8 @@ from scripts.orchestration.indexing import (
     pending_reason,
     reindex_all,
     reindex_failure_reason,
+    resolve_round_choice,
+    round_choice,
     worker_failure_reason,
 )
 from scripts.orchestration.remote import build_remote_command
@@ -46,9 +56,18 @@ TARGET = ComposeTarget(
 
 
 def _summary(**values):
-    base = dict.fromkeys(SUMMARY_KEYS, 0)
+    # 사유 표도 요약에 실린다 — 수치만 담으면 배선이 그 요약을 거절한다(그래야 사유가 조용히
+    # 사라지지 않는다).
+    base = {**dict.fromkeys(SUMMARY_KEYS, 0), FAILURE_KEY: [], TRUNCATED_KEY: 0}
     base.update(values)
     return base
+
+
+def _summary_line(**values):
+    """요약 한 줄(줄바꿈 포함). 손으로 적으면 키를 빠뜨리고, 그것이 결함을 가렸다."""
+    import json
+
+    return json.dumps(_summary(**values), ensure_ascii=False) + "\n"
 
 
 def _output(**values):
@@ -103,6 +122,7 @@ def test_the_command_does_not_change_the_working_directory():
         build_worker_argv(TARGET, running=True),
         build_worker_argv(TARGET, running=False),
         build_reindex_argv(TARGET, max_new_chunks=1, batch_limit=1),
+        build_choice_argv(TARGET),
     ):
         assert "cd" not in argv
         assert "&&" not in argv
@@ -182,7 +202,7 @@ def test_a_summary_is_read_from_the_output():
 
 def test_the_last_summary_line_wins():
     """읽기 전용 원장 계정은 기동 때 권한 경고를 남긴다 — 첫 줄을 읽으면 그것을 요약으로 본다."""
-    summary = '{"received": 1, "done": 1, "failed": 0, "embedded": 1, "reused": 0, "deferred": 0}'
+    summary = _summary_line(received=1, done=1, embedded=1)
     noise = "경고: 인덱스 생성 권한이 없습니다"
     noisy = CommandResult(exit_code=0, stdout=noise + "\n" + summary + "\n")
 
@@ -211,13 +231,13 @@ def test_a_summary_whose_number_is_not_a_number_is_refused():
 
 
 def test_broken_json_does_not_stop_an_earlier_valid_summary_from_being_read():
-    stdout = '{"received": 1, "done": 1, "failed": 0, "embedded": 0, "reused": 1, "deferred": 0}\n{깨진\n'
+    stdout = _summary_line(received=1, done=1, reused=1) + "{깨진\n"
 
     assert parse_summary(CommandResult(exit_code=0, stdout=stdout))["reused"] == 1
 
 
 def test_a_json_value_that_is_not_an_object_is_skipped():
-    stdout = '[1, 2]\n{"received": 0, "done": 1, "failed": 0, "embedded": 0, "reused": 0, "deferred": 0}\n'
+    stdout = "[1, 2]\n" + _summary_line(done=1)
 
     assert parse_summary(CommandResult(exit_code=0, stdout=stdout))["done"] == 1
 
@@ -281,7 +301,7 @@ def test_a_failed_run_stops_the_loop_and_keeps_what_was_done():
         _output(received=10, done=10),
         CommandResult(
             exit_code=255,
-            stdout='{"received": 0, "done": 2, "failed": 0, "embedded": 0, "reused": 0, "deferred": 0}\n',
+            stdout=_summary_line(done=2),
             stderr="접속 실패",
         ),
     ]
@@ -341,11 +361,16 @@ def test_a_clean_round_is_not_a_failure():
     assert index_failure_reason({**_summary(done=3), "exit_code": 0, "exhausted": False}) == ""
 
 
-def test_a_failed_job_is_a_failure():
-    """색인 실패는 저장소에 남고 다음 시도가 예약되므로 **그 자체로는 아무것도 멈추지 않는다.**"""
+def test_a_round_that_indexed_nothing_is_a_failure():
+    """한 건도 들어가지 못한 회차는 평소의 한두 건과 섞일 수 없다.
+
+    한 건의 일시 실패로는 빨간불이 켜지지 않는다 — 그 경계와 근거는
+    `tests/unit/test_index_failure_verdict.py`가 소유한다.
+    """
     reason = index_failure_reason({**_summary(failed=2), "exit_code": 0})
 
     assert "2건" in reason
+    assert "한 건도 들어가지 못했다" in reason
 
 
 def test_a_nonzero_exit_code_is_a_failure():
@@ -375,7 +400,11 @@ def test_a_drained_queue_leaves_no_warning():
 
 
 # ---------------------------------------------------------------------------
-# 전수 색인 — 멈추고 돌리고 다시 켠다
+# 상시 워커 명령 — **되돌릴 때만 쓴다**
+#
+# 지금 이 명령을 보내는 배선은 없다(색인을 깨우는 자리가 수집 회차 DAG로 옮겨져 그 워커가
+# 없다). 그 사실은 `tests/unit/test_variant_round_contract.py`가 DAG 쪽에서 고정하고, 여기서는
+# **되돌릴 때 쓸 명령의 모양**을 고정한다 — 되돌리는 사람이 명령을 다시 짓지 않아도 되게.
 # ---------------------------------------------------------------------------
 def test_stopping_and_starting_the_worker_use_different_commands():
     """같은 명령이면 멈춤과 켜기가 구별되지 않고, 복구가 아무것도 하지 않는다."""
@@ -568,3 +597,131 @@ def test_the_warning_tells_the_two_cases_apart():
 
     assert "예산" in pending_reason(budget)
     assert "회차 상한" in pending_reason(passes)
+
+
+# ---------------------------------------------------------------------------
+# 이 회차가 쓸 조합·세대 — **비워 두고 눌러도 된다**
+#
+# 전에는 빈 값을 거절했다. 그 판단의 근거(빈 덮어쓰기가 그 기계의 설정을 가려 코드 기본값의
+# 세대를 만든 회차가 초록으로 끝난다)는 지금도 맞지만, 평범한 쓰임은 "지금 돌고 있는 그대로 다시
+# 만든다"다 — 그때 사람이 이름을 외워 적게 하면 틀린 이름을 적은 회차가 엉뚱한 세대를 만든다.
+# 그래서 거절 대신 **그 기계가 지금 쓰는 값으로 채운다.** 거절은 채우지 못했을 때만 남는다.
+# ---------------------------------------------------------------------------
+def _choice_output(variant: str, generation: str, *, noise: str = "") -> CommandResult:
+    """그 기계가 내놓는 모양. 앞에 다른 줄이 섞여도 **마지막 JSON 줄**을 읽어야 한다."""
+    body = json.dumps({"variant": variant, "generation": generation})
+    return CommandResult(exit_code=0, stdout=f"{noise}\n{body}\n" if noise else f"{body}\n")
+
+
+def test_the_round_fills_an_empty_choice_from_the_machine():
+    """① 회차 설정이 비면 **그 기계가 지금 쓰는 값**으로 채운다."""
+    chosen = round_choice(
+        HOST,
+        TARGET,
+        variant="",
+        generation="",
+        runner=lambda command: _choice_output("baseline", "rag-v3"),
+    )
+
+    assert chosen == {"variant": "baseline", "generation": "rag-v3"}
+
+
+def test_the_round_setting_wins_over_the_machine():
+    """② 설정에 값이 있으면 그 값이 이긴다 — 다른 조합을 시험하는 길이 그쪽이다."""
+    chosen = round_choice(
+        HOST,
+        TARGET,
+        variant="context-chunking",
+        generation="ctx-v1",
+        runner=lambda command: pytest.fail("설정에 값이 있으면 그 기계를 읽지 않는다"),
+    )
+
+    assert chosen == {"variant": "context-chunking", "generation": "ctx-v1"}
+
+
+def test_a_machine_that_cannot_be_read_refuses_the_round():
+    """③ 읽지 못하면 **거절한다.** 넘어가면 빈 덮어쓰기가 나가 처음 문제로 돌아간다."""
+    with pytest.raises(RoundChoiceUnresolved) as refused:
+        round_choice(
+            HOST,
+            TARGET,
+            variant="",
+            generation="",
+            runner=lambda command: CommandResult(exit_code=1, stdout="", stderr="no such service"),
+        )
+
+    assert "no such service" in str(refused.value), "왜 못 읽었는지가 사유에 없다"
+
+
+def test_output_without_a_json_line_refuses_the_round():
+    """사람이 읽는 글만 돌아오면 그것을 값으로 읽지 않는다 — 읽으면 조합 이름이 아닌 것이 간다."""
+    with pytest.raises(RoundChoiceUnresolved):
+        round_choice(
+            HOST,
+            TARGET,
+            variant="",
+            generation="",
+            runner=lambda command: CommandResult(exit_code=0, stdout="설정을 읽었습니다\n"),
+        )
+
+
+def test_an_empty_machine_variant_resolves_to_the_declared_default():
+    """④ 그 기계의 조합이 비어 읽히면 **선언 기본 조합 이름**으로 채운다.
+
+    빈 값의 뜻은 "선언 기본 조합"이고 그 이름은 저장소가 안다. 그대로 넘기면 덮어쓰기가 비고,
+    회차 로그에도 무엇으로 돌았는지가 남지 않는다.
+    """
+    chosen = round_choice(
+        HOST,
+        TARGET,
+        variant="",
+        generation="",
+        runner=lambda command: _choice_output("", "rag-v3"),
+    )
+
+    assert chosen == {"variant": declared_default_variant(), "generation": "rag-v3"}
+
+
+def test_a_generation_the_repository_cannot_guess_refuses_the_round():
+    """세대는 기계에 매달린 값이라 저장소가 모른다 — 읽히지 않으면 채울 값이 없다."""
+    with pytest.raises(RoundChoiceUnresolved) as refused:
+        resolve_round_choice("", "", {"variant": "baseline", "generation": ""}, "baseline")
+
+    assert "generation" in str(refused.value)
+
+
+def test_the_values_that_go_into_the_override_are_never_empty():
+    """⑤ **불변식**: 덮어쓰기로 넘어가는 두 값은 결코 비지 않는다.
+
+    이 불변식이 깨지는 모습은 조용하다 — 빈 덮어쓰기가 그 기계의 설정을 가리고, 가려진 자리에서
+    배치가 코드 기본값의 세대를 만들며 회차는 초록으로 끝난다.
+    """
+    for variant, generation, machine in (
+        ("", "", {"variant": "baseline", "generation": "rag-v3"}),
+        ("  ", "  ", {"variant": " baseline ", "generation": " rag-v3 "}),
+        ("ctx", "", {"variant": "", "generation": "rag-v3"}),
+        ("", "ctx-v1", {"variant": "", "generation": ""}),
+    ):
+        chosen = resolve_round_choice(variant, generation, machine, "baseline")
+
+        assert all(chosen.values()), chosen
+        argv = build_reindex_argv(
+            TARGET,
+            max_new_chunks=1,
+            batch_limit=1,
+            variant=chosen["variant"],
+            generation=chosen["generation"],
+        )
+        assert f"SEARCH_VARIANT={chosen['variant']}" in argv
+        assert f"SEARCH_INDEX_GENERATION={chosen['generation']}" in argv
+        assert "SEARCH_VARIANT=" not in argv, "빈 덮어쓰기가 명령에 들어갔다"
+        assert "SEARCH_INDEX_GENERATION=" not in argv
+
+
+def test_reading_the_choice_runs_the_entrypoint_in_the_same_bundle():
+    """다른 자리에서 읽으면 거기 설정이 달라도 아무것도 실패하지 않고, 회차는 그 값을 믿는다."""
+    argv = build_choice_argv(TARGET)
+
+    assert argv[-len(CHOICE_ENTRYPOINT) :] == list(CHOICE_ENTRYPOINT)
+    assert TARGET.service in argv
+    assert "--rm" in argv and "--no-deps" in argv

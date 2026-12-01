@@ -18,7 +18,7 @@ from scripts.orchestration.evaluation import build_variant_command
 from scripts.orchestration.indexing import (
     ComposeTarget,
     build_reindex_argv,
-    round_choice_refusal,
+    declared_default_variant,
 )
 from scripts.orchestration.remote import as_remote_shell
 
@@ -133,6 +133,9 @@ def test_the_reindex_round_no_longer_revives_the_standing_worker():
     """되살리면 다음 배포가 그것을 되돌린다 — 둘이 같은 큐를 보기 때문이다."""
     source = REINDEX_DAG.read_text(encoding="utf-8")
 
+    # 모듈에서 지우지 않고 **DAG가 부르지 않는 것**을 고정한다. 그 명령은 색인을 상시 워커로
+    # 되돌리는 길에 쓰이므로 남아 있고(`scripts/orchestration/indexing.py`), 지우면 되돌리는
+    # 사람이 명령을 다시 지어야 한다.
     assert "set_worker" not in source
     assert "start_worker" not in source
 
@@ -192,17 +195,8 @@ def test_a_template_fragment_passes_the_fence_and_stays_one_argument():
     assert "SEARCH_INDEX_GENERATION=ctx-v1" in shlex.split(rendered)
 
 
-def test_an_empty_round_choice_is_refused_before_anything_runs():
-    """렌더링 전에는 그 자리에 템플릿 글자가 있어 **늘 참**이다. 그래서 빈 값을 거절하는 일은
-    회차 쪽에 있고, 거절하지 않으면 `-e SEARCH_INDEX_GENERATION=`이 그 기계의 세대 이름을
-    지운 채 회차가 초록으로 끝난다."""
-    assert round_choice_refusal("baseline", "rag-v1") == ""
-    assert "세대" in round_choice_refusal("baseline", "")
-    assert "조합" in round_choice_refusal("  ", "rag-v1")
-
-
-def test_the_round_refuses_the_empty_choice_in_its_first_task():
-    """판정이 있어도 회차가 그것을 부르지 않으면 아무것도 막지 않는다."""
+def test_the_round_resolves_the_choice_in_its_first_task():
+    """정하는 일이 있어도 회차가 그것을 부르지 않으면 아무것도 채우지 않는다."""
     source = REINDEX_DAG.read_text(encoding="utf-8")
     tree = ast.parse(source)
     called = {
@@ -211,5 +205,26 @@ def test_the_round_refuses_the_empty_choice_in_its_first_task():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     }
 
-    assert "round_choice_refusal" in called
-    assert "choices() >> reindex" in source, "거절이 전수 색인 **앞**에 오지 않는다"
+    assert "round_choice" in called
+    assert "choices() >> reindex" in source, "값을 정하는 일이 전수 색인 **앞**에 오지 않는다"
+
+
+def test_the_command_reads_the_resolved_value_not_the_round_setting():
+    """회차 설정을 그대로 읽으면 **빈 값이 덮어쓰기로 나간다.**
+
+    빈 덮어쓰기는 그 기계의 설정을 가리고, 가려진 자리에서 배치가 읽는 것은 그 기계의 값이
+    아니라 코드 기본값이다 — 운영 세대는 그대로 낡고 회차는 초록으로 끝난다. 그래서 명령은
+    **첫 작업이 채운 값**을 받아야 한다.
+    """
+    source = REINDEX_DAG.read_text(encoding="utf-8")
+    command = source[source.index("command=as_remote_shell") :]
+    command = command[: command.index("timeout=")]
+
+    assert "params.variant" not in command
+    assert "params.generation" not in command
+    assert "CHOSEN_VARIANT" in command and "CHOSEN_GENERATION" in command
+
+
+def test_the_declaration_knows_the_default_variant_name():
+    """그 기계의 조합 이름이 비어 읽히면 이 이름으로 채운다 — 못 읽으면 회차가 거절된다."""
+    assert declared_default_variant(), "선언에서 기본 조합 이름을 읽지 못했다"

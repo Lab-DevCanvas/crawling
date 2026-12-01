@@ -46,3 +46,19 @@ cryptography>=42.0
 
 # 로컬 RAG 벡터 검색 및 선택적 Google Ranking API 인증
 google-auth[requests]>=2.0,<3
+
+# 엑셀 읽기·쓰기 — 작업대의 표를 파일로 내보내고 사람이 고친 파일을 되읽는다.
+#
+# 왜 필요한가: 골든셋이 수백 행이면 사람이 고칠 자리는 표이고, 그 표를 손에 익은 도구에서
+# 고치게 하는 것이 전수 확인이 불가능한 규모를 다루는 방법이다. CSV로도 열리지만 체크 칸과
+# 여러 장(질문·라벨)을 담을 수 없다.
+#
+# 이 패키지를 import하는 자리는 `src/infra/spreadsheet_openpyxl.py` 하나이고, 도메인이
+# 가져오는 것은 검사기가 막는다(`scripts/checks/layer_imports.py`의 FILE_FORMAT_LIBRARIES).
+openpyxl==3.1.5
+
+# 작업대가 엑셀을 **받는** 입구(`/api/grid/import`)는 multipart 요청으로 들어온다. FastAPI는
+# 그 형식을 이 패키지로만 읽을 수 있고, **없으면 기동이 아니라 그 경로를 만들 때 터진다** —
+# 앱을 조립하는 자리에서 터지므로 그 앱의 시험이 통째로 무너진다(CI에서 그렇게 걸렸다).
+# 쓰는 쪽이 라우터 하나뿐이라 눈에 띄지 않는데, 빠지면 그 한 줄이 앱 전체를 멈춘다.
+python-multipart==0.0.29

@@ -48,8 +48,11 @@ if TYPE_CHECKING:
     from src.api.services.dashboard_service import DashboardService
     from src.api.services.interest_similarity import InterestSimilarityService
     from src.api.services.metrics_service import MetricsService
+    from src.api.services.workbench_grid_service import WorkbenchGridService
     from src.api.services.workbench_service import WorkbenchService
     from src.core.ports.authorization_code import AuthorizationCodeExchangePort
+    from src.core.ports.golden_labeler import GoldenLabelerPort
+    from src.core.ports.orchestrator import OrchestratorPort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
 
@@ -447,6 +450,7 @@ def build_ai_search_service(
     variant_name: str,
     *,
     stage_recorder: object | None = None,
+    call_recorder: object | None = None,
     trace_source: str = "operational",
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
@@ -577,6 +581,9 @@ def build_ai_search_service(
         # 조립을 여기 하나로 두는 이유는 위와 같다 — 평가가 따로 조립하면 평가가 잰 파이프라인과
         # 운영이 도는 파이프라인이 갈린다.
         stage_recorder=stage_recorder,  # type: ignore[arg-type]
+        # 공급자 호출 시간을 평가 회차로 내보내는 자리. 운영 호출은 넘기지 않으므로 None이고,
+        # 그러면 그 기록은 일어나지 않는다 — 요청마다 메모리에 쌓이는 것을 막는다.
+        call_recorder=call_recorder,  # type: ignore[arg-type]
         # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
         trace_store=get_search_trace_repository(),
         trace_metadata={
@@ -803,6 +810,60 @@ def get_variant_round_repository(db: Database = Depends(get_db)):
     return VariantRoundRepository(db)
 
 
+def get_metric_round_repository(db: Database = Depends(get_db)):
+    """지표 회차를 읽는 자리.
+
+    `get_variant_round_repository`와 같은 이유로 작업대만 읽는다. 쓰는 쪽은 판정 진입점이고
+    자기 조립 지점에서 같은 저장소를 끼운다 — 그래서 둘이 서로를 모른다.
+    """
+    from src.infra.repositories.metric_round_repository import MetricRoundRepository
+
+    return MetricRoundRepository(db)
+
+
+def get_orchestrator() -> "OrchestratorPort | None":
+    """회차를 깨우는 구현. **설정이 없으면 None이다.**
+
+    예외를 올리지 않고 None을 돌려주는 이유: 목록을 보는 요청도 이 의존을 거치는데, 끼우지
+    못한 상태에서 목록까지 500이 되면 화면이 "무엇을 깨울 수 있는가"조차 보여 주지 못한다.
+    깨우려는 요청이 None을 만나면 그때 거절한다 — 그 거절은 사유가 분명하다.
+    """
+    from src.core.services.evaluation.runs import OrchestratorUnavailable
+    from src.infra.airflow_orchestrator import AirflowOrchestrator
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    try:
+        return AirflowOrchestrator(
+            settings.orchestrator_api_url,
+            settings.orchestrator_api_user,
+            settings.orchestrator_api_password,
+        )
+    except OrchestratorUnavailable:
+        return None
+
+
+def get_workbench_grid_service(db: Database = Depends(get_db)) -> "WorkbenchGridService":
+    """골든셋 표의 조정자.
+
+    기존 작업대 서비스와 가른 이유는 그 서비스 머리말에 있다 — 그쪽은 질문의 수명을 조정하고
+    이쪽은 **이미 있는 것을 고친다.**
+
+    엑셀 구현을 **여기서** 끼운다. 서비스가 직접 만들면 그 서비스가 파일 형식을 알게 되고,
+    그것은 검사기가 막는 방향이다(`FILE_FORMAT_LIBRARIES`).
+    """
+    from src.api.services.workbench_grid_service import WorkbenchGridService
+    from src.infra.repositories.golden_authoring_repository import QuestionRepository
+    from src.infra.repositories.item_label_repository import ItemLabelRepository
+    from src.infra.spreadsheet_openpyxl import OpenpyxlSpreadsheet
+
+    return WorkbenchGridService(
+        QuestionRepository(db),
+        ItemLabelRepository(db),
+        spreadsheet=OpenpyxlSpreadsheet(),
+    )
+
+
 def get_workbench_service(db: Database = Depends(get_db)) -> "WorkbenchService":
     """평가 작업대의 조정자.
 
@@ -868,4 +929,35 @@ def get_interest_similarity_service() -> "InterestSimilarityService":
         index,
         artifact["vectors"],
         InterestEmbeddingCache(index, embedding),
+    )
+
+
+def build_golden_labeler() -> "GoldenLabelerPort":
+    """골든셋 생성이 쓰는 뽑기 구현.
+
+    왜 조립이 여기인가: 조립 지점은 `src/api/deps.py`와 각 배치 스크립트 둘뿐이고(AGENTS.md),
+    이 구현은 **배치 둘 이상이 쓸 수 있는 것**이라 스크립트 안에 두면 복제된다.
+
+    **벡터 설정을 넘기지 않는다.** 뽑기는 임베딩을 쓰지 않으므로 모델·차원에 빈 값을 넘긴다 —
+    그럴듯한 기본값을 넘기면 혹시 그 경로가 쓰이게 될 때 틀린 모델로 조용히 임베딩한다.
+    빈 값은 공급자에서 바로 터진다(같은 판단이 검색 조립에도 적혀 있다).
+    """
+    from src.infra.ai_google import GoogleAI
+    from src.shared.config import get_settings
+
+    settings = get_settings()
+    if not settings.google_ai_studio_api_key:
+        # 키 없이 조립해 두고 호출 시점에 터지게 하면, 질문 수만큼 실패가 쌓인 뒤에야 원인이
+        # 보인다. 조립에서 거절하면 회차가 **한 번에** 그 이유를 말한다.
+        raise SearchVariantSetupError(
+            "골든셋 생성에는 공급자 키가 필요합니다 — GOOGLE_AI_STUDIO_API_KEY가 비어 있습니다"
+        )
+    return GoogleAI(
+        settings.google_ai_studio_api_key,
+        settings.ai_query_model,
+        settings.ai_generation_model,
+        "",
+        0,
+        settings.ai_provider_timeout_seconds,
+        base_url=settings.google_generative_base_url,
     )

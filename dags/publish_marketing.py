@@ -1,0 +1,121 @@
+"""수집·색인이 끝나면 **그날의 공고로 글을 만들어 올린다.**
+
+배선만 둔다 — 실제 일은 저장소 코드와 비밀값이 있는 기계의 컨테이너가 한다. 명령을 만드는
+자리는 `scripts/orchestration/marketing.py`, 글을 만드는 자리는
+`scripts/marketing/run_round.py`다.
+
+## 왜 색인 DAG에 붙이지 않고 따로 두는가
+
+둘의 실패가 서로를 막으면 안 된다. 마케팅이 글을 못 올려도 색인은 끝나야 하고, 색인이 밀려도
+마케팅은 어제 공고로 쓸 수 있다. 같은 자산에 매달아 **나란히** 깨운다.
+
+## 왜 기본이 시험 실행인가
+
+켜는 것은 사람이 한 번 정하는 일이다. 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채
+틀리면 **잘못된 글이 바깥에 올라가 되돌릴 수 없다.** 그래서 `MARKETING_DRY_RUN`을 명시적으로
+`false`로 두기 전까지는 만들기만 한다.
+"""
+
+from __future__ import annotations
+
+import logging
+import pathlib
+import sys
+
+import pendulum
+from airflow.sdk import dag, task
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from dags._assets import COLLECTION_ROUND  # noqa: E402
+from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
+from scripts.orchestration.containers import (  # noqa: E402
+    ContainerSpec,
+    RemoteHost,
+    run_entrypoint,
+)
+from scripts.orchestration.marketing import (  # noqa: E402
+    build_marketing_command,
+    marketing_failure_reason,
+)
+from scripts.orchestration.notifications import (  # noqa: E402
+    WebhookTarget,
+    crash_alert,
+    fail_with_alert,
+)
+from scripts.orchestration.trace import trace_for_run  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+CONFIG = MarketingConfig.from_environment()
+ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ON_CRASH = crash_alert(ALERT, logger)
+CONTAINER = ContainerSpec(
+    image=CONFIG.image,
+    memory_limit=CONFIG.memory_limit,
+    env_file=CONFIG.env_file,
+    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+    time_limit_seconds=int(CONFIG.timeout.total_seconds()),
+)
+
+DAG_ID = "publish_marketing"
+
+
+@dag(
+    dag_id=DAG_ID,
+    description="수집·색인이 끝나면 그날의 공고로 플랫폼별 글을 만들어 올린다",
+    # 시각이 아니라 수집 회차에 매달린다 — 색인과 나란히 깨어난다.
+    schedule=[COLLECTION_ROUND],
+    start_date=pendulum.datetime(2026, 12, 1, tz="UTC"),
+    catchup=False,
+    # **깨어난 상태로 태어난다.** 기본이 시험 실행이라 켜져 있어도 바깥에 아무것도 올라가지
+    # 않는다 — 글이 만들어지는 것을 매일 보면서 문구를 다듬으라는 뜻이다.
+    is_paused_upon_creation=False,
+    max_active_runs=1,
+    # 회차가 끝나지 않고 매달려 있으면 다음 회차가 영영 오지 않는다. 글 몇 편을 만드는 일이라
+    # 넉넉히 잡아도 짧다.
+    dagrun_timeout=CONFIG.timeout,
+    tags=["marketing"],
+    # 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
+    default_args={"on_failure_callback": ON_CRASH},
+)
+def publish_marketing() -> None:
+    @task
+    def publish() -> dict[str, object]:
+        """회차를 돌리고 그 결과를 돌려준다."""
+        trace_id = trace_for_run(DAG_ID, "")
+        command = build_marketing_command(
+            CONTAINER,
+            dry_run=CONFIG.dry_run,
+            lookback_days=CONFIG.lookback_days,
+            trace_id=trace_id,
+        )
+        # 명령의 앞부분(도커 호출)은 `build_command`가 이미 붙였다. 진입점만 떼어 넘긴다.
+        result = run_entrypoint(CONTAINER, command[command.index("python") :])
+        logger.info(result.stdout[-CONFIG.kept_output :])
+        return {
+            "exit_code": result.exit_code,
+            "output": result.stdout[-CONFIG.kept_output :],
+            "dry_run": CONFIG.dry_run,
+        }
+
+    @task
+    def verify(record: dict[str, object]) -> None:
+        """회차가 제 일을 했는가.
+
+        **몇 곳에 올렸는지는 보지 않는다** — 올리지 못하는 플랫폼이 있는 것이 지금의 정상이고,
+        그 내역은 회차가 마케팅 채널로 따로 알린다. 여기서 보는 것은 "소재를 찾고 글을
+        만들었는가"뿐이다.
+        """
+        fail_with_alert(
+            ALERT,
+            "마케팅 회차 실패",
+            marketing_failure_reason(record),
+            logger,
+            trace_id=trace_for_run(DAG_ID, ""),
+        )
+
+    verify(publish())
+
+
+publish_marketing()

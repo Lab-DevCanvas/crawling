@@ -26,6 +26,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from scripts.orchestration.containers import ContainerSpec, run_entrypoint
+
 
 class EvaluationError(Exception):
     """질문 집합을 읽을 수 없거나 비교할 수 없다."""
@@ -312,3 +314,161 @@ def build_variant_command(
     if summary:
         command.append("--summary")
     return tuple(command)
+
+
+# --- 골든셋 생성과 RAG 증거 수집 -------------------------------------------------
+#
+# 이 둘과 파이프라인 평가가 **파이프라인 3단**이다. 셋을 한 진입점에 합치지 않는 이유는
+# 평가 진입점의 머리말이 이미 적어 둔 것과 같다: 증거를 **모으는 일**과 **재는 일**을 가르면
+# 같은 증거에서 같은 판정이 다시 나온다. 생성까지 합치면 "골든셋이 바뀌어서 숫자가 움직인 것"과
+# "검색이 바뀌어서 움직인 것"을 가릴 수 없다.
+
+#: 골든셋 생성 진입점. 인자 이름은 그 파일의 `add_argument`가 소유한다.
+GOLDEN_ENTRYPOINT: Final = ("python", "scripts/build_golden_set.py")
+
+#: RAG 증거 수집 진입점.
+RAG_EVIDENCE_ENTRYPOINT: Final = ("python", "scripts/gather_rag_evidence.py")
+
+#: 증거 수집이 **일부 질문을 빼고** 끝났을 때의 종료 코드. 회차를 실패로 보되 그 사유가
+#: "아무것도 못 했다"와 다르다는 것을 배선이 말할 수 있어야 한다.
+EVIDENCE_PARTIAL_EXIT_CODE: Final = 1
+
+
+def build_golden_command(
+    *,
+    limit: int = 0,
+    candidates: int = 0,
+    questions_only: bool = False,
+    dry_run: bool = False,
+) -> tuple[str, ...]:
+    """골든셋 생성 명령을 조립한다.
+
+    한도 0을 **생략으로** 읽는 이유는 `build_variant_command`와 같다 — "질문 0개"로 읽으면
+    회차가 아무것도 만들지 않고 성공한다.
+
+    `questions_only`와 `dry_run`을 함께 넘기면 `dry_run`이 이긴다. 둘 다 담으면 진입점이
+    어느 쪽을 따를지 그 파일의 순서에 달리게 되고, 배선을 읽는 사람이 그것을 알 수 없다.
+    """
+    command = [*GOLDEN_ENTRYPOINT]
+    if dry_run:
+        return (*command, "--dry-run")
+    if limit > 0:
+        command += ["--limit", str(limit)]
+    if candidates > 0:
+        command += ["--candidates", str(candidates)]
+    if questions_only:
+        command.append("--questions-only")
+    return tuple(command)
+
+
+def build_rag_evidence_command(
+    *,
+    variant: str = "",
+    limit: int = 0,
+    gating_only: bool = False,
+) -> tuple[str, ...]:
+    """RAG 증거 수집 명령을 조립한다.
+
+    조합 이름이 비어도 **넘기지 않는다** — 빈 값을 넘기면 그 기계의 설정이 가려지고, 가려진
+    자리에서 배치가 읽는 것은 그 기계의 값이 아니라 코드 기본값이다. 생략하면 진입점이 그
+    기계의 설정을, 그것도 비어 있으면 선언의 기본 조합을 쓴다.
+    """
+    command = [*RAG_EVIDENCE_ENTRYPOINT]
+    if variant.strip():
+        command += ["--variant", variant.strip()]
+    if limit > 0:
+        command += ["--limit", str(limit)]
+    if gating_only:
+        command.append("--gating-only")
+    return tuple(command)
+
+
+def stage_failure_reason(stage: str, record: dict[str, object]) -> str:
+    """한 단계가 실패했는지 판정한다. 통과면 빈 문자열이다.
+
+    종료 코드를 뜻으로 바꿔 돌려주는 이유: 알림을 받는 사람이 **무엇을 해야 하는지**가
+    코드마다 다르다. 2는 증거를 읽지 못한 것이라 앞 단계를 봐야 하고, 1은 그 단계가 일부만
+    했다는 뜻이라 사유 목록을 봐야 한다.
+    """
+    exit_code = int(str(record.get("exit_code", 0) or 0))
+    if exit_code == 0:
+        return ""
+    output = str(record.get("output", "")).strip()
+    if exit_code == EVIDENCE_UNREADABLE_EXIT_CODE:
+        return f"{stage}: 증거를 읽지 못했다(종료 {exit_code}) — 앞 단계를 먼저 본다\n{output}"
+    return f"{stage}: 종료 {exit_code}\n{output}"
+
+
+# --- 묶음 회차: 세 단계를 이어서 돌릴 때의 판단 ----------------------------------
+#
+# 이 판단이 DAG가 아니라 여기 있는 이유는 `build_variant_command`의 머리말과 같다 — 배선에
+# 분기를 쌓으면 그 파일이 판단하는 파일이 되고, 이 저장소는 그것을 검사로 막는다
+# (`tests/unit/test_dag_thinness.py`).
+
+#: 묶음이 돌릴 수 있는 단계 이름. 화면에서 고르는 값이다.
+GOLDEN_STAGE: Final = "golden"
+EVIDENCE_STAGE: Final = "evidence"
+JUDGE_STAGE: Final = "judge"
+SUITE_STAGES: Final = (GOLDEN_STAGE, EVIDENCE_STAGE, JUDGE_STAGE)
+
+#: 건너뛴 단계의 기록. 종료 코드 0이라 판정이 통과로 보되, `skipped`가 그 사실을 남긴다 —
+#: 남기지 않으면 "돌아서 성공한 것"과 "돌지 않은 것"이 같은 모양이 된다.
+SKIPPED_RECORD: Final[dict[str, object]] = {
+    "exit_code": 0,
+    "output": "건너뛰었다 — 회차가 이 단계를 고르지 않았다",
+    "skipped": True,
+}
+
+
+def selected_stages(requested: Sequence[object]) -> tuple[str, ...]:
+    """이번 회차가 돌릴 단계. 비어 있으면 전부다.
+
+    모르는 이름은 **거절한다.** 조용히 건너뛰면 사람은 돌렸다고 믿는데 그 단계는 돌지 않고,
+    그 회차의 숫자는 옛 증거에서 나온다 — 정상으로 보이면서 지금을 보지 않은 회차다.
+    """
+    names = [str(name).strip() for name in requested]
+    names = [name for name in names if name]
+    unknown = sorted(set(names) - set(SUITE_STAGES))
+    if unknown:
+        raise ValueError(
+            f"모르는 단계 이름: {', '.join(unknown)} — 쓸 수 있는 단계: {', '.join(SUITE_STAGES)}"
+        )
+    return (
+        tuple(SUITE_STAGES)
+        if not names
+        else tuple(stage for stage in SUITE_STAGES if stage in names)
+    )
+
+
+def suite_failure_reason(records: Sequence[dict[str, object]]) -> str:
+    """묶음 회차에서 실패한 단계를 **이름으로** 모은다. 전부 통과면 빈 문자열이다."""
+    names = ("골든셋 생성", "RAG 증거 수집", "지표 측정")
+    reasons = [
+        reason
+        for name, record in zip(names, records, strict=False)
+        if (reason := stage_failure_reason(name, record))
+    ]
+    return "\n\n".join(reasons)
+
+
+def run_suite_stage(
+    spec: ContainerSpec,
+    command: Sequence[str],
+    *,
+    stage: str,
+    requested: Sequence[object],
+    kept: int,
+) -> dict[str, object]:
+    """묶음 회차의 한 단계를 돌리거나 건너뛴다.
+
+    **분기가 배선에 있지 않게** 하려고 이 자리를 둔다. 배선에 분기를 쌓으면 그 파일이 판단하는
+    파일이 되고, 이 저장소는 그것을 검사로 막는다(`tests/unit/test_dag_thinness.py`) — 그 검사가
+    있는 이유는 오케스트레이터 환경에서는 그 판단을 시험할 수 없다는 것이다.
+
+    건너뛴 단계도 **기록을 돌려준다.** 돌려주지 않으면 요약이 단계 수를 세지 못하고, 어느
+    단계가 돌지 않았는지 말할 수 없다.
+    """
+    if stage not in selected_stages(requested):
+        return dict(SKIPPED_RECORD)
+    result = run_entrypoint(spec, tuple(command))
+    return {"exit_code": result.exit_code, "output": result.stdout[-kept:]}

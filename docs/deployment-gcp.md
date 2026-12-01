@@ -1,6 +1,6 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.14 · 최종 갱신: 2026-11-27
+> 버전: 2.16 · 최종 갱신: 2026-12-01
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
 > 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
@@ -265,7 +265,7 @@ sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr --apply   # 설치 +
 | VM 이름 / zone / 머신 타입 | `taco-airflow-vm` / `us-central1-a` / `e2-small` (`scripts/gcp_deploy_airflow.sh`) |
 | 화면 | `http://136.115.245.73:8080` |
 | 컨테이너 이름 | `taco-airflow` |
-| DAG | 다섯이 등록돼 있고 **수집 DAG만 깨어 있다**([Airflow 운영](./airflow-operations.md)) |
+| DAG | 저장소의 `dags/`가 전부 등록된다. **어느 DAG가 깨어 있는지는** [Airflow 운영](./airflow-operations.md)의 "깨어 있는 DAG"가 소유한다 |
 
 **그 기계의 환경값은 배포가 비밀값 저장소에서 받아 넣는다.** `scripts/gcp_deploy_airflow.sh`가
 `scripts/render_orchestrator_env.sh`로 환경파일을 만들어 권한 600으로 기계에 두고, 컨테이너는
@@ -315,8 +315,7 @@ sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr --apply   # 설치 +
 계정 생성·브라우저 인증이 섞여 있어 에이전트가 대신 할 수 없다. 설정이 끝났는지는 GitHub Actions
 탭의 `Deploy API server to GCP` 워크플로 실행 결과로 확인한다(설정 전에는 인증 단계에서 실패한다).
 
-1. **서비스 계정 생성**: GCP 콘솔 → IAM 및 관리자 → 서비스 계정 → 새로 만들기. 역할은
-   `Compute Instance Admin (v1)` + `Service Account User` 부여.
+1. **서비스 계정 생성**: 역할은 `Compute Instance Admin (v1)` + `Service Account User` 부여.
 2. **OS Login 권한 추가**: 같은 서비스 계정에 `Compute OS Login` 역할(`roles/compute.osAdminLogin`)도
    추가 — GitHub Actions가 VM에 SSH로 접속하려면 필요하다.
 3. **VM에 OS Login 활성화**(최초 1회):
@@ -324,9 +323,17 @@ sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr --apply   # 설치 +
    gcloud compute instances add-metadata taco-crawling-vm --zone=us-central1-a \
      --metadata enable-oslogin=TRUE
    ```
-4. **JSON 키 발급**: 위 서비스 계정 상세 화면 → 키 → 새 키 만들기(JSON) → 다운로드.
+4. **키 없는 인증 설정**: 서비스 계정 키를 **발급하지 않는다.** 대신 GitHub이 실행마다
+   서명하는 짧은 수명의 토큰을 GCP가 그 서비스 계정으로 바꿔 주게 한다. 자리 하나(풀과
+   OIDC 공급자)를 만들고, 그 공급자가 **이 저장소만** 믿도록 조건을 걸고, 서비스 계정에
+   `roles/iam.workloadIdentityUser`를 그 저장소에만 준다.
+
+   영구 키를 두지 않는 이유 둘이다. 첫째, 새어 나갈 키가 없다. 둘째, 조직 정책이 키 발급을
+   막고 있을 수 있다(`constraints/iam.disableServiceAccountKeyCreation`) — 그 정책을 끄는
+   것보다 이쪽이 싸고 안전하다.
 5. **GitHub Secrets 등록**(저장소 Settings → Secrets and variables → Actions):
-   - `GCP_SA_KEY`: 위에서 받은 JSON 키 파일 내용 그대로
+   - `GCP_WIF_PROVIDER`: 위에서 만든 OIDC 공급자의 전체 경로
+   - `GCP_SA_EMAIL`: 그 서비스 계정의 주소
    - `GCP_PROJECT_ID`: GCP 프로젝트 ID
    - `INFISICAL_PROJECT_ID` · `INFISICAL_CLIENT_ID` · `INFISICAL_CLIENT_SECRET`: 비밀값 저장소
      접속용 **부트스트랩 자격증명 셋**
@@ -469,9 +476,10 @@ sudo docker compose --env-file .env.rag-gcp --env-file .env.rag-source-runtime -
 
 ### 크롤링 연동 증분 색인 운영
 
-운영 API와 수집 이미지에 `AI_INDEX_EVENTS_ENABLED=true`를 적용했다. 기존 수집 cron은 유지하며
-전체 재색인 cron을 추가하지 않는다. 변경 기록과 재시도 방식은 [AI 검색](./ai-search.md)의
-“크롤링 연동 증분 색인”을 따른다.
+운영 API와 수집 이미지에 `AI_INDEX_EVENTS_ENABLED=true`를 적용했다. 수집을 깨우는 일은
+오케스트레이터가 넘겨받았고 그 기계의 cron 예약은 꺼졌다([Airflow 운영](./airflow-operations.md)).
+전체 재색인에는 예정 실행을 두지 않는다 — 비용이 가장 크고 되돌릴 수 없어 사람이 눌렀을 때만
+돈다. 변경 기록과 재시도 방식은 [AI 검색](./ai-search.md)의 “크롤링 연동 증분 색인”을 따른다.
 
 **변경 색인을 깨우는 것은 이제 상시 워커가 아니라 수집 회차다.** `index_changes` DAG가 수집
 회차 자산을 보고 돌고(설명은 [Airflow 운영](./airflow-operations.md)), 새 임베딩 요청은 KST 하루
@@ -522,16 +530,20 @@ RAG API 이미지는 `taco-rag-pilot:quality-question`이다. 원 질문을 포�
 
 ## 커밋 기준 배포
 
-배포 여부는 일반 API·평가 작업대·RAG API·색인 워커 네 컨테이너의 실제 실행 리비전을 기준으로 판단한다.
+배포 여부는 **리비전을 대조하는 컨테이너들**의 실제 실행 리비전을 기준으로 판단한다. 그 목록의
+단일 출처는 `src/shared/config/containers.py`의 `revision_checked()`이고, **수와 이름을 여기 적지
+않는다** — 적어 두면 컨테이너를 더하거나 뺀 날 이 문서만 늙고, 틀린 수는 아무것도 실패시키지
+않는다. 상시 색인 워커는 그 목록에 없다(배포가 내리는 컨테이너다).
 `scripts/should_deploy.sh`가 CI 통과 커밋까지의 누적 변경을 검사한다. 성공한 워크플로나
 문서 전용 실행을 배포 기준으로 취급하지 않는다. 어느 컨테이너에라도 코드 변경이 남아 있으면
 배포하고, 모두 코드가 같고 문서·SDK만 바뀌었으면 생략한다. 알 수 없는 리비전은 배포 대상으로
 취급하지만 SSH 조회 실패·정지 컨테이너는 중단한다. 초기 컨테이너는 배포 스크립트로 먼저 준비한다.
 더 최신 커밋이 실행 중이면 과거 CI의 배포를 생략하고, 분기된 이력은 수동 확인을 요구한다.
-배포 완료 후 네 컨테이너의 실행 상태·커밋 일치와 세 진입점(운영 API·작업대·RAG API)의 health를 확인해야 성공한다.
+배포 완료 후 그 컨테이너들의 실행 상태·커밋 일치와 세 진입점(운영 API·작업대·RAG API)의 health를 확인해야 성공한다.
 
-배포 워크플로는 CI를 통과한 head_sha를 체크아웃하고 운영 API와 RAG API·색인 워커에 같은
-커밋을 배포한다. `scripts/gcp_deploy.sh`와 `scripts/gcp_deploy_rag.sh`는 git archive로 커밋 파일만
+배포 워크플로는 CI를 통과한 head_sha를 체크아웃하고 운영 API와 검색 기계에 같은 커밋을 배포한다.
+검색 기계 쪽 단계는 **남아 있는 상시 색인 워커를 함께 내린다**(`rm -sf`) — 색인을 깨우는 자리가
+수집 회차에 매달린 DAG로 옮겨져, 그 워커가 남아 있으면 둘이 같은 큐를 본다. `scripts/gcp_deploy.sh`와 `scripts/gcp_deploy_rag.sh`는 git archive로 커밋 파일만
 전송하고 서버의 releases/커밋 디렉토리에서 완전한 이미지를 빌드한다. 작업 폴더의 미추적 파일이나
 로컬 비밀값은 배포에 포함되지 않는다. 이미지의 org.opencontainers.image.revision 라벨과 서버의
 deployed-revision 파일로 실행 버전을 확인한다. health 실패 시 이전 이미지로 복구한다.
@@ -554,9 +566,41 @@ Vercel 같은 외부 클라이언트 서버는 로컬 SSH 터널에 연결할 �
 인증된 HTTPS 경로가 필요하며, 일반 API의 기능 플래그를 켜는 것으로 RAG 연결을 대신하지 않는다.
 
 
+### 주소는 유동이다 — 기계가 스스로 알린다
+
+고정 주소를 쓰지 않는다. 고정 주소는 **붙여 두기만 해도 과금되고**, 기계를 지웠다 다시 세우는
+동안에도 계속 돈이 나간다. 대신 기계가 뜰 때마다 주소가 달라지므로 두 가지를 기계가 직접 한다.
+
+| 무엇 | 어디가 하는가 |
+|---|---|
+| 뜰 때마다, 그리고 주소가 바뀔 때마다 **알림을 보낸다** | `scripts/report_ip.sh` — 부팅 30초 뒤 한 번, 그 뒤 5분마다 확인하고 **달라졌을 때만** 보낸다 |
+| 주소가 바뀌면 **RAG 인증서를 그 주소로 다시 받는다** | `scripts/rag_on_ip_change.sh` — 위 스크립트가 주소 변경을 감지하면 부른다 |
+
+주소는 메타데이터 서버에서 읽는다. 바깥 서비스에 물어보지 않는 이유: 그 서비스가 죽으면 알림도
+함께 죽고, 그러면 **주소를 모르는데 모른다는 사실조차 모르게** 된다.
+
+보내지 못한 회차는 **기록을 남기지 않는다.** 남기면 그 주소가 "이미 알린 것"이 되어 영영 알리지
+않는다 — 웹훅 설정이 없던 두 기계에서 실제로 그렇게 조용히 빠졌다.
+
+설치(기계마다 한 번):
+
+```bash
+sudo bash scripts/report_ip.sh install api        # 수집·API 기계
+sudo bash scripts/report_ip.sh install rag        # 검색 기계
+sudo bash scripts/report_ip.sh install airflow    # 오케스트레이터
+sudo bash scripts/rag_on_ip_change.sh install     # 검색 기계에만 더한다
+```
+
+웹훅 주소는 기계의 `/etc/taco/report-ip.env`(없으면 `/etc/taco/collector.env`)의
+`FAILURE_WEBHOOK_URL`이 소유한다 — 스크립트에 적지 않는다.
+
+**주소가 바뀌면 사람이 해야 하는 일이 둘 남는다**: 도메인의 A 레코드를 새 주소로 바꾸는 것과,
+바깥 프런트 서버의 `RAG_API_URL`을 새 주소로 바꾸는 것이다. 둘 다 이 저장소 밖이라 기계가
+대신할 수 없다.
+
 ### RAG 고정 IP HTTPS
 
-RAG VM의 기존 외부 IP `136.64.15.200`을 `taco-rag-static-ip` 예약 주소로 고정했다.
+RAG VM의 외부 주소는 **유동이다**(위 절). 주소가 바뀌면 그 주소로 인증서를 다시 받는다.
 `https://136.64.15.200/ai/search`는 nginx가 서버 간 Bearer 인증 후 loopback API로 전달한다.
 도메인 없이 Let's Encrypt IP 인증서를 사용한다. 사용자 로그인 인증과는 별개다.
 방화벽 `taco-rag-https`는 같은 태그가 붙은 VM에 TCP 80·443만 허용한다. 80은 ACME 검증
