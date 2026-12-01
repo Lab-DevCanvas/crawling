@@ -1,0 +1,54 @@
+# 플랫폼마다 **무엇이 가능하고 하루 몇 건을 올리는가.**
+#
+# 이 파일이 선언을 소유한다 — 코드에 숫자를 박지 않는다. 심사가 끝나거나 빈도를 바꾸고 싶을 때
+# 코드를 고치지 않고 이 파일만 고친다.
+#
+# ## `publish_ready` 가 무엇을 뜻하나
+#
+# **그 플랫폼에 지금 올릴 수 있는가.** 거짓이면 글은 만들되 올리지 않고 알림으로만 보낸다.
+# 네 곳 중 셋이 앱 심사를 통과해야 올릴 수 있어서 이 칸이 필요하다 — 심사가 끝나는 날
+# 이 값을 참으로 바꾸는 것이 유일하게 할 일이다.
+
+[meta]
+# 선언이 바뀐 날. 코드가 읽지 않고 사람이 읽는다.
+updated = "2026-12-01"
+
+[platforms.threads]
+display_name = "Threads"
+publish_ready = false
+# 막는 것: publish 권한에 앱 심사가 필요하다. 심사 전에는 초대된 테스터만 올릴 수 있다.
+blocked_by = "앱 심사 대기"
+posts_per_round = 1
+max_chars = 500
+# 이 플랫폼 독자에게 맞는 분야. 에이전트가 고를 때 본다.
+prefers = ["contest", "activity"]
+
+[platforms.instagram]
+display_name = "Instagram"
+publish_ready = false
+# 막는 것: 전문(비즈니스) 계정과 콘텐츠 게시 권한, 그리고 앱 심사가 모두 필요하다.
+blocked_by = "전문 계정 전환 + 앱 심사 대기"
+posts_per_round = 1
+max_chars = 2200
+prefers = ["contest", "activity"]
+
+[platforms.linkedin]
+display_name = "LinkedIn"
+publish_ready = false
+# 막는 것: 개발 등급 승인 뒤 표준 등급을 따로 신청해야 하고 화면 녹화를 제출한다.
+blocked_by = "표준 등급 승인 대기"
+posts_per_round = 1
+max_chars = 3000
+prefers = ["job", "youth-policy", "government-policy"]
+
+[platforms.x]
+display_name = "X"
+publish_ready = false
+# 막는 것: 무료 게시가 없어졌다. 건당 과금을 받아들이기로 했으나 **상한을 정하기 전에는
+# 켜지 않는다** — 상한 없이 켜면 비용이 회차 수에 따라 흘러간다.
+blocked_by = "건당 과금 상한 미설정"
+posts_per_round = 1
+max_chars = 280
+prefers = ["contest", "activity", "job"]
+# 한 달에 이 건수를 넘기지 않는다. 넘기면 그날은 건너뛰고 알린다.
+monthly_post_cap = 30
