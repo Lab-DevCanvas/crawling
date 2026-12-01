@@ -22,12 +22,14 @@ import pytest
 from src.core.services.marketing.composing import (
     PLACEHOLDERS,
     TemplateError,
+    clean_text,
     render,
 )
 from src.core.services.marketing.selection import (
     SLOTS,
     Item,
     candidates_for_choice,
+    for_platform,
     item_by_id,
     pick_closing,
     pick_fresh,
@@ -194,3 +196,41 @@ def test_blank_values_do_not_leave_holes():
     )
 
     assert "\n\n\n" not in text
+
+
+# --- 플랫폼 적합과 글 다듬기 -----------------------------------------------------
+
+
+def test_only_fitting_categories_survive():
+    """거치지 않으면 '마감이 가장 가까운 것'이 곧 '그 채널과 상관 없는 것'이 된다."""
+    items = [_item("house", days=5, category="housing"), _item("con", days=5, category="contest")]
+
+    fitting = for_platform(items, ["contest", "activity"])
+
+    assert [one.item_id for one in fitting] == ["con"]
+
+
+def test_nothing_fitting_falls_back_to_everything():
+    """비우면 그날 그 플랫폼이 통째로 쉬고, 쉰 것이 '공고가 없었다'로 읽힌다."""
+    items = [_item("house", days=5, category="housing")]
+
+    assert len(for_platform(items, ["contest"])) == 1
+
+
+def test_no_preference_keeps_everything():
+    items = [_item("a", days=5), _item("b", days=6)]
+
+    assert len(for_platform(items, [])) == 2
+
+
+def test_html_entities_do_not_reach_the_post():
+    """그대로 올리면 그 기호가 글에 그대로 보인다 — 시험 실행에서 실제로 나왔다."""
+    assert clean_text("취업&nbsp;준비의 START부터") == "취업 준비의 START부터"
+
+
+def test_runs_of_whitespace_collapse():
+    assert clean_text("줄바꿈\n\n여럿   과  탭\t섞임") == "줄바꿈 여럿 과 탭 섞임"
+
+
+def test_cleaning_empty_text_is_safe():
+    assert clean_text("") == ""

@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Mapping
 from typing import Final
@@ -41,6 +42,18 @@ _COMMENT = re.compile(r"<!--.*?-->\s*", re.DOTALL)
 
 class TemplateError(Exception):
     """틀이 모르는 자리를 쓰거나, 값이 모자란다."""
+
+
+def clean_text(raw: str) -> str:
+    """원장의 글을 **사람이 읽을 모양**으로 턴다.
+
+    원장의 요약은 수집한 쪽의 화면 글을 그대로 담고 있어 `&nbsp;` 같은 기호와 줄바꿈이
+    섞여 있다. 그대로 올리면 그 기호가 글에 그대로 보인다 — 시험 실행에서 실제로 나왔다.
+
+    기호를 풀고, 이어지는 공백을 하나로 모은다. 뜻을 바꾸는 일은 하지 않는다 — 줄이는 것은
+    상한을 맞추는 자리가 따로 한다.
+    """
+    return re.sub(r"\s+", " ", html.unescape(raw or "")).strip()
 
 
 def placeholders_in(template: str) -> list[str]:

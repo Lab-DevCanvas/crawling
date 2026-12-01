@@ -43,10 +43,11 @@ prefers = ["job", "youth-policy", "government-policy"]
 
 [platforms.x]
 display_name = "X"
-publish_ready = false
-# 막는 것: 무료 게시가 없어졌다. 건당 과금을 받아들이기로 했으나 **상한을 정하기 전에는
-# 켜지 않는다** — 상한 없이 켜면 비용이 회차 수에 따라 흘러간다.
-blocked_by = "건당 과금 상한 미설정"
+# **미리 켜 둔다.** X는 앱 심사가 아니라 돈 문제라, 키가 Infisical에 들어오는 순간 올릴 수
+# 있다. 키가 없으면 회차가 그 플랫폼을 건너뛰고 알리므로, 켜 두어도 키 없이 돈이 나가지 않는다.
+# 비용은 아래 월 상한이 막는다.
+publish_ready = true
+blocked_by = ""
 posts_per_round = 1
 max_chars = 280
 prefers = ["contest", "activity", "job"]

@@ -46,6 +46,22 @@ def _days_left(item: Item, today: date) -> int | None:
     return None if item.deadline is None else (item.deadline - today).days
 
 
+def for_platform(items: Sequence[Item], prefers: Sequence[str]) -> list[Item]:
+    """그 플랫폼 독자에게 맞는 것만 남긴다. 맞는 것이 없으면 **전부 돌려준다.**
+
+    기계가 고르는 두 자리도 이것을 거친다. 거치지 않으면 "마감이 가장 가까운 것"이 곧
+    "그 플랫폼과 아무 상관 없는 것"이 될 수 있다 — 실제로 시험 실행에서 대학생 대상 채널에
+    고령자 주택 공고가 뽑혔다.
+
+    맞는 것이 없을 때 비우지 않는 이유: 비우면 그날 그 플랫폼이 통째로 쉬고, 쉬었다는 사실이
+    "오늘은 공고가 없었다"로 읽힌다. 덜 맞는 글이라도 내보내고 사람이 보는 편이 낫다.
+    """
+    if not prefers:
+        return list(items)
+    fitting = [one for one in items if one.category in set(prefers)]
+    return fitting or list(items)
+
+
 def pick_fresh(items: Sequence[Item], today: date) -> Item | None:
     """오늘 새로 들어온 것 중 **마감이 가장 늦게 남은 것**.
 
