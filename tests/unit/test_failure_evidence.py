@@ -75,7 +75,7 @@ def test_a_failed_index_round_carries_the_output_it_already_had():
 
 def test_a_successful_round_does_not_drag_its_output_along():
     """성공한 회차의 출력은 수치가 이미 말해 준다 — 나르면 회차마다 저장소에 쌓인다."""
-    summary = '{"received":0,"done":0,"failed":0,"embedded":0,"reused":0,"deferred":0}'
+    summary = '{"received":0,"done":0,"failed":0,"embedded":0,"reused":0,"deferred":0,"abandoned":0,"failure_kinds":[]}'
     outcome = drain_index(
         HOST,
         TARGET,

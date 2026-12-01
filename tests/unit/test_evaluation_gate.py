@@ -384,3 +384,27 @@ def test_expected_metrics_drops_machine_labelled_names_before_review():
     expected = expected_metrics(declared, budget_enabled=False, review_confirmed=False)
 
     assert expected == frozenset({human.name})
+
+
+def test_a_short_sample_on_a_panel_only_metric_is_not_a_failure():
+    """표본이 작은 것이 정상인 지표가 있다.
+
+    자격 축 지표는 질문이 **필수 조건을 내놓을 때만** 값을 얻는다. 검색은 필수 조건이 없는
+    질문에서 자격 판정을 하지 않으므로(그것이 조건 번호를 발명하던 경로를 막은 수정이다),
+    "나에게 맞는 정보 찾아줘" 같은 질문은 자격을 `미상`으로 남긴다. 골든셋의 절반 이상이
+    그런 질문이라 표본은 선언한 최소치 아래로 떨어질 수 있다.
+
+    그것이 회차를 막으면 **고칠 수 없는 빨간불**이 된다 — 검색이 옳게 동작한 결과이기 때문이다.
+    기대 집합에서 빠지는 것이 그 자리를 지킨다.
+    """
+    spec = _spec("x.machine", needs_human_review=True, min_sample_size=30)
+
+    verdict = judge(
+        declared={spec.name: spec},
+        measured={spec.name: _value(spec, 0.4, sample_size=3)},
+        baseline={},
+        review_confirmed=False,
+    )
+
+    assert not verdict.failures
+    assert not any("표본" in failure for failure in verdict.failures)

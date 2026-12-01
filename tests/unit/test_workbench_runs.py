@@ -149,7 +149,7 @@ def recorded(monkeypatch):
 def test_triggering_asks_for_a_token_first(recorded):
     """토큰을 들고 있다가 쓰면 만료를 다루는 코드가 생기고, 그 코드가 틀리면 회차를 깨우려는
     순간에만 드러난다."""
-    AirflowOrchestrator("http://10.0.0.1:8080", "u", "p").trigger("build_golden_set", {})
+    AirflowOrchestrator("http://x", "u", "p").trigger("build_golden_set", {})
 
     assert recorded[0][0].endswith("/auth/token")
     assert recorded[0][1] == {"username": "u", "password": "p"}
@@ -157,9 +157,7 @@ def test_triggering_asks_for_a_token_first(recorded):
 
 def test_the_run_id_is_ours_and_comes_back(recorded):
     """Airflow가 정하게 두면 같은 순간에 두 번 누른 요청이 둘 다 성공한다."""
-    run_id = AirflowOrchestrator("http://10.0.0.1:8080", "u", "p").trigger(
-        "gather_rag_evidence", {"limit": 5}
-    )
+    run_id = AirflowOrchestrator("http://x", "u", "p").trigger("gather_rag_evidence", {"limit": 5})
 
     url, payload = recorded[1]
     # 조각으로 나눠 단언한다. 한 줄로 적으면 저장소 안 경로 검사가 그것을 **파일 경로로**
@@ -180,7 +178,7 @@ def test_the_token_is_sent_as_a_bearer_header(recorded, monkeypatch):
         return _Recorded([], body)
 
     monkeypatch.setattr("src.infra.airflow_orchestrator.request.urlopen", fake_urlopen)
-    AirflowOrchestrator("http://10.0.0.1:8080", "u", "p").trigger("build_golden_set", {})
+    AirflowOrchestrator("http://x", "u", "p").trigger("build_golden_set", {})
 
     assert seen[0] == ""
     assert seen[1] == "Bearer 토큰"
@@ -193,7 +191,7 @@ def test_a_token_response_without_a_token_is_refused(monkeypatch):
     monkeypatch.setattr("src.infra.airflow_orchestrator.request.urlopen", fake_urlopen)
 
     with pytest.raises(OrchestratorUnavailable, match="토큰"):
-        AirflowOrchestrator("http://10.0.0.1:8080", "u", "p").trigger("build_golden_set", {})
+        AirflowOrchestrator("http://x", "u", "p").trigger("build_golden_set", {})
 
 
 def test_an_unreachable_orchestrator_does_not_leak_the_address(monkeypatch):
@@ -206,7 +204,7 @@ def test_an_unreachable_orchestrator_does_not_leak_the_address(monkeypatch):
     monkeypatch.setattr("src.infra.airflow_orchestrator.request.urlopen", fake_urlopen)
 
     with pytest.raises(OrchestratorUnavailable) as caught:
-        AirflowOrchestrator("http://10.0.0.1:8080", "u", "p").trigger("build_golden_set", {})
+        AirflowOrchestrator("http://x", "u", "p").trigger("build_golden_set", {})
 
     assert "10.0.0.1" not in str(caught.value)
     assert "닿지 못했습니다" in str(caught.value)
