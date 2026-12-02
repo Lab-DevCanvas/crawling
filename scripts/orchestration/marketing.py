@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
+from scripts.orchestration.containers import no_machine_hint
+
 #: 컨테이너 안에서 회차를 여는 자리. 진입점 글자를 이 모듈이 소유한다 — 부르는 쪽(배선)이
 #: 경로를 적으면 경로가 두 곳에 생기고, 한쪽만 고쳐도 아무것도 깨지지 않는다.
 MARKETING_ENTRYPOINT: Final = ("python", "scripts/marketing/run_round.py")
@@ -72,12 +74,19 @@ def marketing_entrypoint_missing(command: Sequence[str]) -> str:
 def marketing_failure_reason(record: dict[str, object]) -> str:
     """이 회차를 실패로 볼 이유. 없으면 빈 문자열.
 
-    종료 코드만 본다. 몇 곳에 올렸는지는 **실패의 기준이 아니다** — 올리지 못하는 플랫폼이
-    있는 것이 지금의 정상이기 때문이다. 그 내역은 알림이 따로 전한다.
+    몇 곳에 올렸는지는 **실패의 기준이 아니다** — 올리지 못하는 플랫폼이 있는 것이 지금의
+    정상이기 때문이다. 그 내역은 알림이 따로 전한다.
+
+    출력도 한 번 읽는 이유: 종료 코드가 같아도 손댈 곳이 전혀 다른 실패가 하나 있다(기계 이름이
+    비어 회차가 오케스트레이터 안에서 돈 경우). 그 경우를 가려내지 않으면 사람이 글 만드는 쪽을
+    뒤지게 된다.
     """
     exit_code = record.get("exit_code")
     if not exit_code:
         return ""
+    hint = no_machine_hint(str(record.get("output", "")))
+    if hint:
+        return f"마케팅 회차가 돌지 못했다 — {hint}"
     if exit_code == UNDECLARED_PLATFORM_EXIT_CODE:
         return (
             "선언에 없는 플랫폼을 불렀다 — 고칠 곳은 코드가 아니라 "

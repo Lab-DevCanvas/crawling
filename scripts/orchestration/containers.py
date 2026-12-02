@@ -92,6 +92,16 @@ class ContainerSpec:
     #:
     #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
     overrides: tuple[tuple[str, str], ...] = ()
+    #: 회차를 넘어 **남아야 하는 자리**. `(기계의 경로, 컨테이너 안의 경로)` 짝이다.
+    #:
+    #: 이 칸이 없던 동안 평가가 성립하지 않았다. 평가는 단계마다 **다른 컨테이너**를 띄우는데,
+    #: 증거를 모으는 단계가 파일을 쓰고 재는 단계가 그 파일을 읽는다. 컨테이너는 `--rm`으로
+    #: 사라지므로 **쓴 파일이 함께 사라졌고**, 재는 단계는 "증거 파일을 읽지 못했다"로 끝났다.
+    #: 기준선도 같은 이유로 아무도 채울 수 없어, 하락 판정이 영원히 돌지 않았다 — 선언된 지표와
+    #: 임계가 전부 글자로만 남은 상태였고, 그때 "통과했다"는 "아무것도 비교하지 않았다"였다.
+    #:
+    #: 수집·색인에는 비워 둔다. 그쪽이 남기는 것은 파일이 아니라 저장소의 문서다.
+    mounts: tuple[tuple[str, str], ...] = ()
     #: 컨테이너 안에서 스스로 끝낼 시간(초). 0이면 제한하지 않는다.
     #:
     #: 오케스트레이터 쪽 제한 시간만 두면 부족하다. 작업 프로세스가 죽거나 SSH가 끊겨도 원격
@@ -201,6 +211,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
         f"--memory-swap={spec.memory_limit}",
         "--env-file",
         spec.env_file,
+        *[part for pair in spec.mounts for part in ("-v", f"{pair[0]}:{pair[1]}")],
         # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
@@ -304,6 +315,30 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
         raise RuntimeError("수집할 수 있는 소스가 없다 — 이미지나 환경파일을 확인할 것")
     _reject_non_names(sources)
     return sources
+
+
+#: 도커에 닿지 못했을 때 그 기계가 내놓는 말. 판 사이에 문구가 조금씩 다르므로 **두 조각**을
+#: 본다 — 둘 중 하나만 보면 판이 바뀐 날 조용히 못 알아본다.
+NO_DOCKER_MARKS: Final = ("docker.sock", "Cannot connect to the Docker daemon")
+
+
+def no_machine_hint(output: str) -> str:
+    """출력이 "이 기계에 도커가 없다"면 **진짜 원인**을 말한다. 아니면 빈 문자열.
+
+    왜 이 판독이 필요한가: 오케스트레이터에는 도커가 없다(일부러 그렇다 — 그 기계는 깨우기만
+    한다). 그래서 회차 설정에 기계 이름이 비어 있으면 명령이 **자기 기계에서** 돌려고 하고,
+    돌아오는 말은 `dial unix /var/run/docker.sock: no such file or directory`다. 그 말은
+    사실이지만 **손댈 곳을 가리키지 않는다** — 고칠 것은 도커가 아니라 비어 있는 기계 이름이다.
+
+    실제로 마케팅 회차가 그 말만 남기고 죽었고, 평가 계열 회차들도 같은 자리에 있다.
+    """
+    if not any(mark in output for mark in NO_DOCKER_MARKS):
+        return ""
+    return (
+        "이 회차가 **오케스트레이터 자기 기계에서** 컨테이너를 띄우려 했다 — 그 기계에는 "
+        "도커도 이미지도 없다. 고칠 곳은 도커가 아니라 비어 있는 기계 이름(`*_VM_NAME`·"
+        "`*_GCP_PROJECT`·`*_GCP_ZONE`)과 환경파일(`*_ENV_FILE`)이다"
+    )
 
 
 def run_entrypoint(

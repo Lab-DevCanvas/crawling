@@ -38,6 +38,15 @@ case "${1:-} ${2:-} ${3:-}" in
     for argument in "$@"; do
       case "$argument" in
         *natIP*) echo "203.0.113.10"; exit 0 ;;
+        # 범위를 묻는 것이 **계정을 묻는 것보다 먼저**다. 두 물음의 형식 문자열에 모두
+        # `serviceAccounts`가 들어 있어, 순서가 뒤면 범위를 물어도 계정 주소가 돌아온다.
+        *scopes*)
+          if [ "${GCLOUD_STUB_NARROW_SCOPES:-0}" = "1" ]; then
+            echo "https://www.googleapis.com/auth/devstorage.read_only"
+          else
+            echo "https://www.googleapis.com/auth/cloud-platform"
+          fi
+          exit 0 ;;
         *serviceAccounts*) echo "stub-sa@example.iam.gserviceaccount.com"; exit 0 ;;
         *machineType*) echo "e2-medium"; exit 0 ;;
       esac

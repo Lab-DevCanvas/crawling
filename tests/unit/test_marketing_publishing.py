@@ -69,6 +69,23 @@ def test_only_a_nonzero_exit_makes_the_round_red(record: dict, expected: str) ->
     assert expected in marketing_failure_reason(record)
 
 
+def test_a_missing_machine_is_named_instead_of_the_docker_socket() -> None:
+    """고칠 것은 도커가 아니라 비어 있는 기계 이름이다.
+
+    실제로 이 회차가 그 말만 남기고 죽었고(`dial unix /var/run/docker.sock`), 그 말은 사실이지만
+    손댈 곳을 가리키지 않는다 — 오케스트레이터에는 일부러 도커가 없다.
+    """
+    said = marketing_failure_reason(
+        {
+            "exit_code": 1,
+            "output": "dial unix /var/run/docker.sock: connect: no such file or directory",
+        }
+    )
+
+    assert "기계 이름" in said
+    assert "VM_NAME" in said
+
+
 # --- 월 상한 -------------------------------------------------------------------
 
 

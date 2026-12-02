@@ -154,6 +154,7 @@ def rehearse(
     *arguments: str,
     instance_exists: bool = False,
     firewall_exists: bool = False,
+    narrow_scopes: bool = False,
     environment: dict[str, str] | None = None,
     tmp_path: Path,
 ) -> Rehearsal:
@@ -179,6 +180,7 @@ def rehearse(
         "GCLOUD_STUB_LOG": log.as_posix(),
         "GCLOUD_STUB_INSTANCE_EXISTS": "1" if instance_exists else "0",
         "GCLOUD_STUB_FIREWALL_EXISTS": "1" if firewall_exists else "0",
+        "GCLOUD_STUB_NARROW_SCOPES": "1" if narrow_scopes else "0",
         # 실제 값이 필요한 자리는 가짜로 채운다 — 값이 흘러가는지는 다른 확인이 본다.
         "MONGODB_URI": "mongodb://rehearsal-only/db",
     }
@@ -241,6 +243,30 @@ def test_nothing_is_created_twice(tmp_path):
     assert result.completed.returncode == 0, result.completed.stderr
     assert "compute instances create" not in result.subcommands
     assert "compute firewall-rules create" not in result.subcommands
+
+
+def test_an_existing_machine_without_the_scope_is_refused(tmp_path):
+    """스냅샷에서 다시 만든 기계는 **권한 범위를 잃는다** — 만드는 줄을 거치지 않으므로.
+
+    그 상태에서 기계는 멀쩡히 돌고 화면도 초록인데, 다른 기계로 접속해 회차를 띄우는 호출이
+    전부 거절되어 **모든 회차가 "소스 목록을 얻지 못했다"로 끝난다.** 실제로 그렇게 수집이
+    나흘 멈췄고, 배포는 "이미 존재 — 건너뜀"이라 적으며 통과했다.
+
+    배포가 고치지 않고 거절하는 이유: 범위를 바꾸려면 기계를 멈춰야 하고, 배포가 멋대로 멈추면
+    돌고 있던 회차가 함께 죽는다.
+    """
+    result = rehearse(
+        "gcp_deploy_airflow.sh",
+        "stub-project",
+        instance_exists=True,
+        firewall_exists=True,
+        narrow_scopes=True,
+        tmp_path=tmp_path,
+    )
+
+    assert result.completed.returncode != 0
+    assert "cloud-platform" in result.completed.stderr
+    assert "set-service-account" in result.completed.stderr, "고치는 법을 함께 말해야 한다"
 
 
 def test_the_orchestrator_container_gets_a_memory_ceiling(tmp_path):
