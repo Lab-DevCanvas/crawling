@@ -137,21 +137,67 @@ def test_the_flag_names_are_pinned_as_literals():
     assert REINDEX_ENTRYPOINT == ("python", "scripts/index_ai_search.py", "--all")
 
 
-def test_the_evaluation_wiring_passes_only_flags_its_entrypoint_accepts():
-    """평가 회차도 같은 모양으로 깨질 수 있다.
+def _every_builder() -> list[tuple[str, tuple[str, ...], str]]:
+    """회차를 만드는 빌더 전부와 그 진입점. `(이름, 만든 명령, 진입점 경로)`.
 
-    오케스트레이션이 `--pipeline`·`--observations`·`--budget`을 넘기는데 진입점의 파서에서
-    이름이 바뀌면 **평가 DAG의 모든 회차가 인자 오류로 끝난다.** 색인 쪽과 달리 여기서는
-    그것을 묶는 자리가 없었다.
+    **빌더를 더하면 이 목록에도 더한다.** 색인 쪽만 묶여 있던 동안, 같은 부류로 깨질 수 있는
+    자리가 다섯 더 있으면서 아무도 보지 않았다 — 그중 하나는 바깥 플랫폼에 글을 올리는 회차다.
     """
-    from scripts.orchestration.evaluation import pipeline_command
+    from scripts.orchestration.evaluation import (
+        build_golden_command,
+        build_rag_evidence_command,
+        build_variant_command,
+        pipeline_command,
+    )
+    from scripts.orchestration.marketing import build_marketing_command
 
-    command = pipeline_command("collection", "evaluation/observations", budget=True)
-    accepted = accepted_flags("scripts/evaluate_pipelines.py")
-    assert accepted, "진입점에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
+    return [
+        (
+            "evaluate_pipelines",
+            pipeline_command("collection", "evaluation/observations", budget=True),
+            "scripts/evaluate_pipelines.py",
+        ),
+        (
+            "evaluate_variants",
+            build_variant_command(["baseline", "keyword-only"], dataset="d", limit=5),
+            "scripts/evaluate_variants.py",
+        ),
+        (
+            "build_golden_set",
+            build_golden_command(limit=5, candidates=3, questions_only=True, dry_run=True),
+            "scripts/build_golden_set.py",
+        ),
+        (
+            "gather_rag_evidence",
+            build_rag_evidence_command(variant="baseline", limit=5, gating_only=True),
+            "scripts/gather_rag_evidence.py",
+        ),
+        (
+            "publish_marketing",
+            build_marketing_command(dry_run=True, platform="x", lookback_days=3),
+            "scripts/marketing/run_round.py",
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "command", "entrypoint"),
+    [pytest.param(*row, id=row[0]) for row in _every_builder()],
+)
+def test_every_round_passes_only_flags_its_entrypoint_accepts(
+    name: str, command: Sequence[str], entrypoint: str
+) -> None:
+    """진입점의 파서에서 이름이 바뀌면 **그 DAG의 모든 회차가 인자 오류로 끝난다.**
+
+    `argparse`는 모르는 인자에 종료 코드 2를 내므로, 그 회차는 한 건도 하지 않고 실패한다.
+    평가 쪽의 더 자세한 대조(진입점 상수와 값까지)는 `test_evaluation_dag_contract.py`가
+    소유한다 — 이 자리는 **빌더가 하나도 빠지지 않았는지**를 본다.
+    """
+    accepted = accepted_flags(entrypoint)
+    assert accepted, f"{entrypoint}에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
 
     unknown = passed_flags(command) - accepted
     assert not unknown, (
-        f"evaluate_pipelines.py가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
+        f"{name}: {entrypoint}가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
         f"받는 것: {', '.join(sorted(accepted))}"
     )

@@ -92,6 +92,59 @@ fi
 # `--env-file`은 compose 파일의 `${}` 치환을 채운다. **컨테이너 환경은 compose의 `env_file`이**
 # 채우므로 그쪽에도 같은 파일이 적혀 있어야 한다(전에는 치환에 쓰이는 네 키만 전달됐다).
 ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical"
+
+# 평가 회차가 **이 기계에서** 읽을 환경파일을 기계 수준 경로에 둔다.
+#
+# 왜 필요한가: 오케스트레이터가 이 기계에 들어와 평가 컨테이너를 띄우는데, 그쪽은 **다른
+# 신원**으로 들어오므로 이 폴더의 파일(600 root)을 읽을 수 없다. 수집 쪽이 같은 이유로 이미
+# `/etc/taco/collector.env`를 쓰고 있다 — 같은 방식을 그대로 따른다.
+#
+# **묶음 파일에서 뽑는다.** 세 env 파일을 합치는 것만으로는 부족하다 — 검색을 켜는 스위치와
+# 벡터 저장소 주소(`AI_SEARCH_ENABLED`·`AI_VECTOR_ENABLED`·`AI_POSTGRES_DSN` 등)는 env 파일이
+# 아니라 묶음 파일의 `environment:` 블록에 있다. 빠뜨리면 컨테이너는 정상적으로 뜨고 검색만
+# 전부 `AISearchUnavailableError`로 끝난다 — 그 말은 검색이 꺼졌다고 읽히지 **값이 없다고
+# 말하지 않는다.**
+#
+# `config`로 뽑는 이유: 묶음 파일이 **단일 출처로 남는다.** 손으로 옮겨 적으면 둘이 되고, 그
+# 둘은 다음에 한쪽만 고쳐질 때 조용히 갈라진다. 배포마다 다시 뽑으므로 갈라질 틈이 없다 —
+# 수집 쪽의 `/etc/taco/collector.env`도 같은 성질의 파생물이다.
+#
+# docker 그룹에만 연다: **컨테이너를 띄울 수 있는 신원과 같은 범위**다. 더 넓히면 그 기계에
+# 들어온 누구나 비밀값을 읽는다.
+install -d -m 755 /etc/taco
+# **뽑기가 실패해도 배포를 멈추지 않는다.** 이 파일은 평가 회차만 쓰고, 평가는 사람이 누를 때만
+# 돈다 — 그것 때문에 수집·색인이 올라가지 못하면 잃는 것이 훨씬 크다. 대신 빠진 사실을
+# 소리내어 알린다: 조용히 반쪽 환경으로 도는 쪽이 더 나쁘다.
+rag_evaluation_env() {
+  compose config --format json > /tmp/rag-compose.json 2>/dev/null || return 1
+  python3 - <<'EVAL_ENV'
+import json
+
+with open("/tmp/rag-compose.json", encoding="utf-8") as handle:
+    resolved = json.load(handle)
+# 평가는 검색을 돌리므로 **API 서비스와 같은 환경**이어야 한다. 그 서비스의 환경이 곧 "검색이
+# 실제로 어떤 값으로 도는가"이고, 다른 서비스의 것을 쓰면 재는 대상이 달라진다.
+environment = resolved["services"]["api"]["environment"]
+for name in sorted(environment):
+    value = environment[name]
+    if value is None:
+        continue
+    # 줄바꿈이 섞인 값은 `--env-file`이 읽지 못한다 — 한 줄에 하나가 그 형식의 규칙이다.
+    print(f"{name}={str(value).replace(chr(10), ' ')}")
+EVAL_ENV
+}
+if rag_evaluation_env > /tmp/evaluation.env 2>/dev/null && [ -s /tmp/evaluation.env ]; then
+  echo "[rag-env] 평가용 환경을 묶음 설정에서 뽑았습니다($(wc -l < /tmp/evaluation.env)개)."
+  install -m 640 -o root -g docker /tmp/evaluation.env /etc/taco/evaluation.env
+else
+  echo "[rag-env] 묶음 설정을 읽지 못했습니다 — 평가 회차의 환경파일을 갱신하지 않습니다." >&2
+  echo "          평가를 누르기 전에 그 기계에서 compose config가 되는지 확인할 것." >&2
+fi
+rm -f /tmp/evaluation.env /tmp/rag-compose.json
+
+# 평가가 **회차를 넘어 남겨야 하는 자리**. 단계마다 컨테이너가 달라서, 증거를 쓴 쪽과 재는
+# 쪽이 같은 파일을 봐야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
+install -d -m 777 /opt/taco/evaluation
 compose() {
   # shellcheck disable=SC2086 - 여러 개의 --env-file을 전달해야 한다
   docker compose $ENV_ARGS -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"

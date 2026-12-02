@@ -92,6 +92,23 @@ class ContainerSpec:
     #:
     #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
     overrides: tuple[tuple[str, str], ...] = ()
+    #: 붙을 도커 네트워크. 비면 기본 네트워크다.
+    #:
+    #: 평가가 이것을 필요로 하는 이유: 벡터 저장소와 원장이 **묶음(compose)의 네트워크 안에**
+    #: 있고, 그 안에서는 서비스 이름(`postgres`)으로 서로를 부른다. 묶음 밖에서 혼자 뜬
+    #: 컨테이너는 그 이름을 풀 수 없어 검색이 전부 `AISearchUnavailableError`로 끝난다 —
+    #: 그 말은 검색이 꺼졌다고 읽히지 **네트워크가 다르다고 말하지 않는다.**
+    network: str = ""
+    #: 그 기계에서 도커를 **`sudo`로** 불러야 하는가.
+    #:
+    #: 기계마다 다르다. 수집 기계에서는 오케스트레이터의 신원이 `docker` 그룹에 있어 그냥
+    #: 부르면 되고, 색인 기계에서는 그렇지 않아 `sudo`가 필요하다 — 색인 회차가 이미 그렇게
+    #: 부른다(`scripts/orchestration/indexing.py` 머리말이 그 이유를 갖는다).
+    #:
+    #: 값으로 두는 이유: 코드가 늘 `sudo`를 붙이면 그 신원이 **그 기계에서 필요 이상으로
+    #: 넓어지고**, 늘 붙이지 않으면 색인 기계의 회차가 전부 `permission denied`로 끝난다.
+    #: 실제로 후자였다 — 평가 회차 넷이 그 상태였고, 멈춰 있어 드러나지 않았다.
+    sudo: bool = False
     #: 회차를 넘어 **남아야 하는 자리**. `(기계의 경로, 컨테이너 안의 경로)` 짝이다.
     #:
     #: 이 칸이 없던 동안 평가가 성립하지 않았다. 평가는 단계마다 **다른 컨테이너**를 띄우는데,
@@ -204,6 +221,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
     허용 목록이 지키는 설정값이고, 이것은 설정이 아니라 사건의 이름이다.
     """
     local = [
+        *(["sudo"] if spec.sudo else []),
         "docker",
         "run",
         "--rm",
@@ -212,6 +230,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
         "--env-file",
         spec.env_file,
         *[part for pair in spec.mounts for part in ("-v", f"{pair[0]}:{pair[1]}")],
+        *(["--network", spec.network] if spec.network else []),
         # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
@@ -339,6 +358,21 @@ def no_machine_hint(output: str) -> str:
         "도커도 이미지도 없다. 고칠 곳은 도커가 아니라 비어 있는 기계 이름(`*_VM_NAME`·"
         "`*_GCP_PROJECT`·`*_GCP_ZONE`)과 환경파일(`*_ENV_FILE`)이다"
     )
+
+
+def entrypoint_record(result: CommandResult, *, kept: int) -> dict[str, object]:
+    """회차 결과를 작업 사이로 넘길 모양으로. **두 출력을 모두 싣는다.**
+
+    표준 출력만 싣던 동안 알림이 "출력 없음"이라고 말했다. 실패 사유는 보통 **표준 오류**로
+    나오기 때문이다 — 실제로 평가 회차가 `permission denied while trying to connect to the
+    docker API`로 죽었는데, 그 문장이 기록에도 알림에도 남지 않았다. 그러면 알림을 받은 사람이
+    볼 수 있는 것은 "종료 1"뿐이고, 그것으로는 손댈 곳을 고를 수 없다.
+
+    꼬리를 자르는 이유: 이 값은 작업 사이로 넘어가므로 끝없이 키울 수 없다. **끝에서** 자르는
+    이유: 원인은 보통 마지막에 있다.
+    """
+    said = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
+    return {"exit_code": result.exit_code, "output": said[-kept:]}
 
 
 def run_entrypoint(
@@ -637,6 +671,64 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     if isinstance(failed, list) and failed:
         return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
     return None
+
+
+#: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.
+REPORT_TAIL_LINES: Final = 4
+
+
+def round_failure_report(
+    records: Sequence[Mapping[str, object]],
+    *,
+    what: str,
+    filename: str = "round-output.txt",
+    context: tuple[str, ...] = (),
+) -> IncidentReport | None:
+    """회차가 남긴 **출력 전문**을 알림에 실을 수 있는 보고로 바꾼다. 실패가 없으면 `None`.
+
+    ## 왜 사유 한 줄로는 부족한가
+
+    판정이 보내는 사유는 "무엇이 실패했는가"만 말한다("골든셋 생성 실패", "RAG 증거 수집 실패").
+    **왜**는 그 기계에서 터진 역추적과 실행 출력에 있고, 그것이 붙지 않으면 알림을 받은 사람이
+    기계에 접속해 로그를 뒤져야 한다. 접속할 수 없는 시간대에는 그냥 다음 날로 넘어간다.
+
+    수집 회차는 이 전문을 이미 싣고 있었다(`collection_failure_report`). 나머지 회차 여덟은
+    사유 한 줄만 보냈다 — 같은 알림 체계인데 **어느 회차의 알림은 쓸모가 있고 어느 회차의
+    알림은 없는** 상태였다. 이 함수는 그 비대칭을 없앤다.
+
+    ## 왜 요약과 전문을 가르는가
+
+    받는 쪽의 상자는 좁다. 전문을 상자에 밀어 넣으면 잘려 나가고, 잘린 자리가 보통 원인이
+    있는 끝부분이다. 그래서 전문은 **파일로** 보내고 상자에는 마지막 몇 줄만 둔다.
+    """
+    broken = [one for one in records if int(str(one.get("exit_code", 0) or 0)) != 0]
+    if not broken:
+        return None
+    sections: list[str] = list(context)
+    lines: list[str] = []
+    for index, one in enumerate(broken, start=1):
+        exit_code = int(str(one.get("exit_code", 0) or 0))
+        name = str(one.get("stage") or one.get("pipeline") or one.get("variant") or f"{index}")
+        body = str(one.get("output", "")).strip()
+        sections += [
+            "",
+            f"=== {what} · {name} · 종료 코드 {exit_code} ===",
+            body or "(그 회차가 남긴 출력이 없다 — 아무 말도 하지 않고 끝났다)",
+        ]
+        tail = [line for line in body.splitlines() if line.strip()][-REPORT_TAIL_LINES:]
+        lines.append(f"· {name}(종료 {exit_code})")
+        lines += [f"  {redact(line)}"[:MAX_SUMMARY_LINE] for line in tail] or ["  출력 없음"]
+    return IncidentReport(
+        summary=lines,
+        full=redact("\n".join(sections))[:MAX_FULL_TEXT],
+        signature=f"RoundFailure:{what}:{'+'.join(str(one.get('exit_code')) for one in broken)}"[
+            :120
+        ],
+        # 이름을 `what`에서 만들지 않는 이유: 그 글은 한국어이고, 받는 쪽에서 내려받아 여는
+        # **파일 이름**이다. 한글과 공백이 섞인 이름은 받는 쪽과 운영체제에 따라 깨진다.
+        filename=filename,
+        context=context,
+    )
 
 
 def collection_failure_report(

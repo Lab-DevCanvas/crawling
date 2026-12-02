@@ -161,6 +161,79 @@ class RefinementConfig:
         )
 
 
+#: 평가 계열이 쓰는 이미지 이름. **색인 기계에 있는 이름이어야 한다.**
+#:
+#: 수집 쪽 이름(`taco-infocroll-api`)을 그대로 두면 안 된다 — 그 이름의 이미지는 수집 기계에만
+#: 있고, 평가는 벡터 저장소가 있는 색인 기계에서 돈다. 거기 있는 것은 같은 저장소로 만든
+#: `taco-rag-pilot`이다. 틀린 이름을 두면 회차가 "이미지를 찾을 수 없다"로 끝나는데, 그 말은
+#: 이미지를 만들라고 가리키지 **기계가 틀렸다고 말하지 않는다.**
+#:
+#: 네 설정이 이 상수를 함께 쓰는 이유: 이름을 네 번 적으면 기계를 옮기는 날 한 곳이 남는다.
+#: 태그(`:local`)를 **반드시 붙인다.** 빼면 도커가 `:latest`로 읽고, 그 태그는 그 기계에
+#: 없으므로 바깥 등록소에서 받아오려 들다 `pull access denied`로 끝난다 — 그 말은 등록소
+#: 권한 문제로 읽히지 **태그를 빠뜨렸다고 말하지 않는다.** `:local`이 그 기계가 "지금 쓰는
+#: 판"에 붙여 두는 이름이고, 되돌리기도 그 이름을 옮기는 일로 한다
+#: (`scripts/gcp_deploy_rag.sh`).
+EVALUATION_IMAGE_NAME: Final = "taco-rag-pilot:local"
+
+#: 컨테이너 안에서 평가가 파일을 남기는 자리. 이미지의 작업 폴더가 `/app`이고 진입점들이
+#: `evaluation/...`을 **상대 경로**로 쓰므로, 붙이는 자리는 그 아래여야 한다.
+EVALUATION_MOUNT_POINT: Final = "/app/evaluation"
+
+
+@dataclass(frozen=True)
+class RoundMachine:
+    """회차 컨테이너가 **어디서 무엇을 읽고 어디에 남기는가.**
+
+    평가 계열 네 회차(조합 비교·파이프라인 평가·골든셋 생성·증거 수집)가 이것을 공유한다.
+    같은 값을 네 번 적지 않는 이유: 기계를 옮기는 날 **세 곳만 고쳐지고 한 곳이 남는다.**
+    남은 한 곳은 멈춘 회차라 아무도 모르고, 누르는 날에야 드러난다.
+
+    ## 왜 벡터 저장소가 있는 기계인가
+
+    평가는 **실제 검색을 돌려** 증거를 만든다. 그 검색은 벡터 저장소에 닿아야 하고, 그 저장소는
+    색인 기계에 있다. 원장(MongoDB)은 원격이라 어느 기계에서도 닿으므로 기준이 되지 않는다.
+
+    ## 왜 기계 수준 환경파일인가
+
+    오케스트레이터는 그 기계에 **다른 신원으로** 들어온다. 배포가 사용자 홈에 둔 파일(600)은
+    그 신원으로 읽히지 않는다 — 수집이 같은 이유로 멈춘 적이 있고, 그래서 수집은
+    `/etc/taco/collector.env`를 쓴다. 평가도 같은 방식을 따른다.
+    """
+
+    project: str
+    zone: str
+    vm_name: str
+    #: 그 기계에서 **오케스트레이터의 신원으로 읽을 수 있는** 환경파일.
+    env_file: str
+    #: 회차를 넘어 남아야 하는 파일을 두는 그 기계의 폴더. 단계마다 컨테이너가 달라서, 증거를
+    #: 쓴 쪽과 재는 쪽이 같은 파일을 봐야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
+    state_dir: str
+    #: 그 기계에서 도커를 `sudo`로 불러야 하는가. 색인 기계가 그렇다 — 색인 회차가 이미 그렇게
+    #: 부르고, 그 이유는 `scripts/orchestration/indexing.py` 머리말이 갖는다.
+    sudo: bool
+    #: 붙을 도커 네트워크. 벡터 저장소와 원장이 그 묶음의 네트워크 안에 있고, 그 안에서는
+    #: 서비스 이름으로 서로를 부른다 — 밖에서 혼자 뜨면 검색이 전부 실패한다.
+    network: str
+
+    @classmethod
+    def for_evaluation(cls) -> RoundMachine:
+        return cls(
+            # 색인 기계의 좌표를 물려받는다 — 벡터 저장소가 그 기계에 있다.
+            project=_env("EVALUATION_GCP_PROJECT", _env("INDEX_GCP_PROJECT", "taco-infocrawling")),
+            zone=_env("EVALUATION_GCP_ZONE", _env("INDEX_GCP_ZONE", "us-central1-a")),
+            vm_name=_env("EVALUATION_VM_NAME", _env("INDEX_VM_NAME", "taco-rag-pilot-vm")),
+            env_file=_env("EVALUATION_ENV_FILE", "/etc/taco/evaluation.env"),
+            state_dir=_env("EVALUATION_STATE_DIR", "/opt/taco/evaluation"),
+            sudo=_env("EVALUATION_SUDO", "true").strip().lower() != "false",
+            network=_env("EVALUATION_NETWORK", "taco-rag-pilot_default"),
+        )
+
+    @property
+    def mounts(self) -> tuple[tuple[str, str], ...]:
+        return ((self.state_dir, EVALUATION_MOUNT_POINT),)
+
+
 @dataclass(frozen=True)
 class EvaluationConfig:
     """평가 DAG가 쓰는 값 전부.
@@ -172,6 +245,8 @@ class EvaluationConfig:
     image: str
     memory_limit: str
     env_file: str
+    #: 이 회차가 도는 기계와 남기는 자리. 넷이 같은 것을 공유한다(`RoundMachine` 참고).
+    machine: RoundMachine
     #: 비교할 변형 이름 둘 이상.
     variants: tuple[str, ...]
     #: 결과에 담아 둘 출력 길이 상한. 작업 사이로 넘어가는 값이라 끝없이 키울 수 없다.
@@ -181,10 +256,12 @@ class EvaluationConfig:
     @classmethod
     def from_environment(cls) -> EvaluationConfig:
         names = _env("EVALUATION_VARIANTS", "baseline,keyword-only")
+        machine = RoundMachine.for_evaluation()
         return cls(
-            image=_env("EVALUATION_IMAGE", "taco-infocroll-api"),
+            image=_env("EVALUATION_IMAGE", EVALUATION_IMAGE_NAME),
             memory_limit=_env("EVALUATION_MEMORY_LIMIT", "700m"),
-            env_file=_env("EVALUATION_ENV_FILE", str(REPO_ROOT / ".env")),
+            env_file=machine.env_file,
+            machine=machine,
             variants=tuple(name.strip() for name in names.split(",") if name.strip()),
             kept_output=int(_env("EVALUATION_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("EVALUATION_TIMEOUT_MINUTES", "60"))),
@@ -202,6 +279,8 @@ class PipelineEvaluationConfig:
     image: str
     memory_limit: str
     env_file: str
+    #: 이 회차가 도는 기계와 남기는 자리. 넷이 같은 것을 공유한다(`RoundMachine` 참고).
+    machine: RoundMachine
     #: 컨테이너 안에서 증거 파일이 놓이는 폴더. 파일 이름은 `<파이프라인>.json`이다.
     #:
     #: 증거를 모으는 일은 이 DAG의 몫이 아니다 — 모으는 쪽이 이 폴더에 둔다
@@ -217,10 +296,12 @@ class PipelineEvaluationConfig:
 
     @classmethod
     def from_environment(cls) -> PipelineEvaluationConfig:
+        machine = RoundMachine.for_evaluation()
         return cls(
-            image=_env("PIPELINE_EVALUATION_IMAGE", "taco-infocroll-api"),
+            image=_env("PIPELINE_EVALUATION_IMAGE", EVALUATION_IMAGE_NAME),
             memory_limit=_env("PIPELINE_EVALUATION_MEMORY_LIMIT", "700m"),
-            env_file=_env("PIPELINE_EVALUATION_ENV_FILE", str(REPO_ROOT / ".env")),
+            env_file=machine.env_file,
+            machine=machine,
             observations_dir=_env(
                 "PIPELINE_EVALUATION_OBSERVATIONS_DIR", "evaluation/observations"
             ),
@@ -243,6 +324,8 @@ class GoldenSetConfig:
     image: str
     memory_limit: str
     env_file: str
+    #: 이 회차가 도는 기계와 남기는 자리. 넷이 같은 것을 공유한다(`RoundMachine` 참고).
+    machine: RoundMachine
     #: 질문당 후보 상한. 호출이 비용이라 낮게 둔다 — 올리는 것은 사람이 그 회차에서 결정한다.
     candidates: int
     kept_output: int
@@ -251,10 +334,12 @@ class GoldenSetConfig:
 
     @classmethod
     def from_environment(cls) -> GoldenSetConfig:
+        machine = RoundMachine.for_evaluation()
         return cls(
-            image=_env("GOLDEN_SET_IMAGE", "taco-infocroll-api"),
+            image=_env("GOLDEN_SET_IMAGE", EVALUATION_IMAGE_NAME),
             memory_limit=_env("GOLDEN_SET_MEMORY_LIMIT", "700m"),
-            env_file=_env("GOLDEN_SET_ENV_FILE", str(REPO_ROOT / ".env")),
+            env_file=machine.env_file,
+            machine=machine,
             candidates=int(_env("GOLDEN_SET_CANDIDATES", "12")),
             kept_output=int(_env("GOLDEN_SET_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("GOLDEN_SET_TIMEOUT_MINUTES", "180"))),
@@ -272,15 +357,19 @@ class RagEvidenceConfig:
     image: str
     memory_limit: str
     env_file: str
+    #: 이 회차가 도는 기계와 남기는 자리. 넷이 같은 것을 공유한다(`RoundMachine` 참고).
+    machine: RoundMachine
     kept_output: int
     timeout: timedelta
 
     @classmethod
     def from_environment(cls) -> RagEvidenceConfig:
+        machine = RoundMachine.for_evaluation()
         return cls(
-            image=_env("RAG_EVIDENCE_IMAGE", "taco-infocroll-api"),
+            image=_env("RAG_EVIDENCE_IMAGE", EVALUATION_IMAGE_NAME),
             memory_limit=_env("RAG_EVIDENCE_MEMORY_LIMIT", "700m"),
-            env_file=_env("RAG_EVIDENCE_ENV_FILE", str(REPO_ROOT / ".env")),
+            env_file=machine.env_file,
+            machine=machine,
             kept_output=int(_env("RAG_EVIDENCE_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("RAG_EVIDENCE_TIMEOUT_MINUTES", "60"))),
         )

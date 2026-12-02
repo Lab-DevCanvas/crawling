@@ -32,6 +32,8 @@ from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     RemoteHost,
+    entrypoint_record,
+    round_failure_report,
     run_entrypoint,
 )
 from scripts.orchestration.marketing import (  # noqa: E402
@@ -91,8 +93,7 @@ def publish_marketing() -> None:
         result = run_entrypoint(CONTAINER, command, trace_id=trace_id)
         logger.info(result.stdout[-CONFIG.kept_output :])
         return {
-            "exit_code": result.exit_code,
-            "output": result.stdout[-CONFIG.kept_output :],
+            **entrypoint_record(result, kept=CONFIG.kept_output),
             "dry_run": CONFIG.dry_run,
         }
 
@@ -109,6 +110,11 @@ def publish_marketing() -> None:
             "마케팅 회차 실패",
             marketing_failure_reason(record),
             logger,
+            # 사유 한 줄은 **무엇이** 실패했는지만 말한다. 회차가 남긴 출력에는 어느 플랫폼이
+            # 어떤 말로 거절했는지가 들어 있고, 붙이지 않으면 기계에 접속해야 그것을 본다.
+            report=round_failure_report(
+                [record], what="마케팅 회차", filename="marketing-round-output.txt"
+            ),
             trace_id=trace_for_run(DAG_ID, ""),
         )
 
