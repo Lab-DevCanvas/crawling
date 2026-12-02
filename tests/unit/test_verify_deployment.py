@@ -174,21 +174,30 @@ def test_the_default_window_applies_to_sources_without_an_override():
     )
 
 
-def test_every_registered_source_is_checked():
-    """검사 대상이 등록 목록과 어긋나면, 빠진 소스는 **감시 밖에 있다.**"""
+def test_every_registered_source_is_checked(monkeypatch):
+    """검사 대상이 등록 목록과 어긋나면, 빠진 소스는 **감시 밖에 있다.**
+
+    점검 함수가 **실제로 무엇을 넘기는지** 포착한다. 전에는 `_classify([], {}, SOURCE_REGISTRY)`
+    의 결과가 등록 목록과 같은지를 보았는데, 분류 함수는 기록이 없는 이름을 전부 "한 번도 없음"에
+    넣으므로 그 단정은 **정의상 항상 성립했다.** 어긋날 수 있는 자리는 분류가 아니라 점검이
+    무엇을 `known`으로 넘기는가다.
+    """
     from src.collectors.registry import SOURCE_REGISTRY
 
-    _, _, never = _classify([], {}, SOURCE_REGISTRY)
+    module = _load()
+    handed: list[object] = []
 
-    assert set(never) == set(SOURCE_REGISTRY)
+    def capture(_rounds, _latest, _now, known):
+        handed.append(known)
+        return ([], [], [])
 
+    monkeypatch.setattr(module, "classify_source_freshness", capture)
+    monkeypatch.setattr(module, "fetch_recent_rounds", lambda *_args: {})
+    monkeypatch.setattr(module, "latest_seen_by_source", lambda *_args: {})
+    module.check_source_freshness(object())
 
-def test_the_check_is_wired_into_the_run():
-    """만들어 두고 부르지 않으면 아무것도 막지 않는다 — 이 저장소가 겪은 부류다."""
-    source = (CRAWLING_ROOT / "scripts" / "verify_deployment.py").read_text(encoding="utf-8")
-    body = source.split("def main(", 1)[1]
-
-    assert "check_source_freshness" in body
+    assert handed, "점검이 분류를 부르지 않았다 — 만들어 두고 부르지 않은 것과 같다"
+    assert set(handed[0]) == set(SOURCE_REGISTRY)
 
 
 def test_a_naive_timestamp_from_the_store_does_not_break_the_comparison():

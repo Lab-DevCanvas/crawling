@@ -14,27 +14,22 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
+from scripts.orchestrator_env_names import CONFIG, declared_names
+
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
-CONFIG = CRAWLING_ROOT / "dags" / "_config.py"
 OPERATIONS = CRAWLING_ROOT / "docs" / "airflow-operations.md"
 
 
 def _declared_names() -> set[str]:
-    """`dags/_config.py`가 `_env(...)`로 읽는 이름 전부."""
-    tree = ast.parse(CONFIG.read_text(encoding="utf-8"), filename=str(CONFIG))
-    found = set()
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
-            continue
-        if node.func.id != "_env" or not node.args:
-            continue
-        first = node.args[0]
-        if isinstance(first, ast.Constant) and isinstance(first.value, str):
-            found.add(first.value)
-    return found
+    """`dags/_config.py`가 `_env(...)`로 읽는 이름 전부.
+
+    **배포가 쓰는 추출기를 그대로 부른다.** 전에는 같은 AST 추출을 이 파일이 베껴 들고 있었다.
+    그러면 배포 쪽 추출기가 깨져도 이 대조는 통과한다 — 그런데 그 추출기가 빈손이 되는 것이
+    바로 "기계에 손잡이가 하나도 전달되지 않는" 상태다. 베낀 사본은 그 고장을 가린다.
+    """
+    return set(declared_names(CONFIG.read_text(encoding="utf-8")))
 
 
 def _documented_names() -> set[str]:
