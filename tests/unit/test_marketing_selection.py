@@ -55,14 +55,29 @@ def _item(item_id: str, *, days: int | None, new: bool = True, category: str = "
 
 
 def test_the_two_mechanical_slots_do_not_take_the_same_item():
-    """집으면 하루에 같은 글이 두 번 나간다."""
-    items = [_item("a", days=5), _item("b", days=40)]
+    """집으면 하루에 같은 글이 두 번 나간다.
+
+    **후보를 하나만 둔다.** 둘을 두면 날짜가 알아서 갈라 주므로, 가드가 없어도 이 시험이
+    통과한다 — 실제로 그 상태였다.
+    """
+    items = [_item("only", days=5)]
 
     fresh = pick_fresh(items, TODAY)
-    closing = pick_closing(items, TODAY, min_days=3, max_days=14)
+    closing = pick_closing(items, TODAY, min_days=3, max_days=14, used=[fresh] if fresh else [])
+
+    assert fresh is not None, "오늘 들어온 것이 하나뿐이면 그것을 집는다"
+    assert closing is None, "앞 자리가 쓴 것 말고는 창에 아무것도 없다"
+
+
+def test_the_closing_slot_still_takes_the_next_nearest_one():
+    """앞 자리가 쓴 것만 빼고, 창 안에서 가장 가까운 것을 집는다."""
+    items = [_item("fresh-one", days=12), _item("closing-one", days=5, new=False)]
+
+    fresh = pick_fresh(items, TODAY)
+    closing = pick_closing(items, TODAY, min_days=3, max_days=14, used=[fresh] if fresh else [])
 
     assert fresh is not None and closing is not None
-    assert fresh.item_id != closing.item_id
+    assert (fresh.item_id, closing.item_id) == ("fresh-one", "closing-one")
 
 
 def test_an_always_open_item_counts_as_the_furthest_deadline():
@@ -120,7 +135,7 @@ def test_the_prompt_carries_the_declared_criteria():
 
     assert "대상이 넓은가" in prompt
     assert "혜택이 분명한가" in prompt
-    assert "a" in prompt
+    assert "[a]" in prompt, "모델이 식별자로 답해야 하므로 그 모양 그대로 들어가야 한다"
 
 
 # --- 선언과 코드가 같은 글자를 쓰는가 ---------------------------------------------
@@ -137,14 +152,23 @@ def test_the_slot_names_match_the_declaration():
 
 
 def test_every_template_uses_only_known_placeholders():
-    """틀에 모르는 자리가 있으면 구멍 난 글이 올라간다."""
+    """틀에 모르는 자리가 있으면 구멍 난 글이 올라간다.
+
+    **그 플랫폼의 실제 상한으로 돌린다.** 넉넉한 값으로 돌리면 틀이 상한을 넘겨 그 플랫폼의 글이
+    한 편도 만들어지지 않는 상태에서도 통과한다 — 가장 좁은 곳이 280자다.
+    """
     root = pathlib.Path(__file__).resolve().parents[2] / "marketing" / "templates"
+    platforms = _declaration("platforms.toml")["platforms"]
     found = sorted(path.stem for path in root.glob("*.md"))
 
     assert found, "틀이 하나도 없다"
     for path in root.glob("*.md"):
         values = dict.fromkeys(PLACEHOLDERS, "값")
-        render(path.read_text(encoding="utf-8"), values, max_chars=10_000)
+        render(
+            path.read_text(encoding="utf-8"),
+            values,
+            max_chars=int(platforms[path.stem]["max_chars"]),
+        )
 
 
 def test_every_declared_platform_has_a_template():
@@ -214,13 +238,13 @@ def test_nothing_fitting_falls_back_to_everything():
     """비우면 그날 그 플랫폼이 통째로 쉬고, 쉰 것이 '공고가 없었다'로 읽힌다."""
     items = [_item("house", days=5, category="housing")]
 
-    assert len(for_platform(items, ["contest"])) == 1
+    assert [one.item_id for one in for_platform(items, ["contest"])] == ["house"]
 
 
 def test_no_preference_keeps_everything():
     items = [_item("a", days=5), _item("b", days=6)]
 
-    assert len(for_platform(items, [])) == 2
+    assert [one.item_id for one in for_platform(items, [])] == ["a", "b"]
 
 
 def test_html_entities_do_not_reach_the_post():

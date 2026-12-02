@@ -23,11 +23,16 @@
 
 `test` 잡이 아래를 순서대로 실행한다. 하나라도 실패하면 브랜치가 빨간불이 된다.
 
+표가 아니라 **`.github/workflows/ci.yml`이 실제 목록을 소유한다** — 이 표는 그것을 사람이 읽을
+수 있게 옮긴 것이다. 한동안 이 표가 관문 아홉 개를 빠뜨리고 없는 스텝 하나를 적은 채로 있었고,
+"자동 검사의 단일 목차"라 자임한 문서가 그 상태였던 것이 더 나빴다. 같은 대조를 기계가 보는
+자리는 `tests/unit/test_agents_md_gate_list.py`(AGENTS.md ↔ ci.yml)다.
+
 | 스텝 | 명령 | 잡는 것 |
 |---|---|---|
 | lint | `ruff check .` | 미사용 import, import 정렬, 낡은 문법, 버그 유발 패턴, 줄 길이, `raise ... from` 누락, 남은 `print`, 상대 임포트, 시간대 없는 날짜·시각 |
 | 포매팅 | `ruff format --check .` | 포매터를 돌리지 않고 커밋된 코드 |
-| 두 앱의 라우터 등록 | `pytest tests/unit/test_router_registration.py` | 운영 API와 **평가 작업대** 어느 쪽에도 등록되지 않은 라우터, 그리고 운영 공개 스펙에 작업대 경로가 새는 것 |
+| 두 앱의 라우터 등록 | `tests/unit/test_router_registration.py`(pytest) | 운영 API와 **평가 작업대** 어느 쪽에도 등록되지 않은 라우터, 그리고 운영 공개 스펙에 작업대 경로가 새는 것. 전용 스텝이 아니라 아래 pytest 안에서 돈다 |
 | 테스트 + 커버리지 | `pytest --cov` 후 `coverage report --include=... --fail-under=...`를 폴더별로 | 기능 회귀, 테스트 없는 코드 유입 |
 | 타입 | `mypy src/ scripts/ dags/` | 타입이 붙은 코드끼리의 실제 불일치 |
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
@@ -36,12 +41,21 @@
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다), 그리고 `.env`를 모듈 바닥에서 올리는 것(불러오기만 해도 프로세스 환경이 바뀐다) |
 | 토큰 추출 단일 지점 | `python scripts/check_token_transport.py` | `src/api/` 안에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 **지금 토큰을 어떻게 꺼내는가**를 보지 못한다 — 추출이 흩어진 상태는 TLS가 생겨 쿠키로 옮기려 할 때 비로소 드러나고, 그때 한 곳을 빠뜨리면 그 경로만 옛 방식으로 남는다 |
+| 수집 예약 중복 | `python scripts/check_duplicate_schedule.py` | 같은 일을 OS cron과 DAG가 **동시에** 깨우는 것. 둘이 함께 돌면 같은 소스를 두 번 긁고, 그 중복은 실패가 아니라 조용한 낭비로 남는다 |
+| 수집 경로 동일성 | `python scripts/check_collection_parity.py` | 수집을 깨우는 두 경로(cron·DAG)가 서로 다른 명령·다른 상한으로 갈라진 것 |
+| 색인 경로 동일성 | `python scripts/check_index_parity.py` | 색인을 깨우는 경로들이 갈라진 것 — 한쪽만 고치면 "고쳤는데 그대로"가 된다 |
+| 등록 누락 | `python scripts/check_registration.py` | 새 구조물(폴더·DAG·비밀값·런타임 선언)을 만들고 **등록할 자리**에 적지 않은 것. 등록 자리가 여러 곳이라 사람이 기억하던 일을 기계로 옮긴 자리다 |
+| 문서 헤더·이력 로그 서식 | `python scripts/check_doc_format.py` | 문서 머리말과 `logs/` 이력 항목의 서식이 규격에서 벗어난 것 |
 | 프로필 최소수집 | `python scripts/check_profile_minimization.py` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)의 이름이 계정 계열 **선언**에 들어온 것. 입력 거절은 들어온 이름을 보는 것이고 애초에 그런 자리를 만드는 것은 막지 못한다 — 자리가 생기면 값을 넣는 경로도 곧 생긴다. 금지 이름 목록은 도메인이 소유하고 검사기는 그것을 읽는다 |
 | 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
 | 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
 | 워크플로의 비밀값 직접 사용 | `python scripts/check_workflow_secrets.py` | 워크플로가 `secrets.<이름>`으로 비밀값을 직접 꺼내 쓰는 것. 그러면 같은 값이 두 곳에 살고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다. 허용되는 것은 비밀값 저장소 접속용 부트스트랩과 배포 수단 자격증명뿐이다 |
 | Infisical 비밀값 키 정합 | `python scripts/check_infisical_parity.py` | 저장소가 요구하는 비밀값 키가 Infisical에 **없는 것과 있지만 비어 있는 것**. 비밀값의 단일 출처가 Infisical이 되면서 **키 하나가 빠져도 아무것도 터지지 않게** 됐다 — 그 키를 쓰는 기능만 조용히 꺼진 채 배포가 성공한다. 자격증명이 없는 실행(포크 PR)에서는 건너뛴다 |
-| 생성물 드리프트 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
+| 관계형 스키마 검증 | 격리된 PostgreSQL을 띄워 스키마를 적용 | 선언한 스키마가 실제 데이터베이스에 적용되지 않는 것. mongomock 기반 테스트로는 닿지 않는 자리다 |
+| 생성물 드리프트 — 조합 선언 | `python scripts/gen_variants_reference.py --check` | 조합 선언(`pipelines/variants.toml`)을 고치고 `docs/rag-variants-reference.md` 재생성을 잊은 것 |
+| 생성물 드리프트 — 구조 선언 | `python scripts/gen_deployment_overview.py --check` | `deploy/topology.toml`을 고치고 `docs/deployment-overview.md` 재생성을 잊은 것 |
+| 생성물 드리프트 — 정책 선언 | `python scripts/gen_observability_policy.py --check` | `deploy/observability.toml`을 고치고 `docs/observability-policy.md` 재생성을 잊은 것 |
+| 생성물 드리프트 — API 문서 | `gen_api_docs.py` 실행 후 `git diff --exit-code docs/api-reference.md` | 스펙을 고치고 문서 재생성을 잊은 것(같은 드리프트를 `tests/unit/test_api_reference_docs.py`도 잡으므로 pytest만 돌려도 드러난다) |
 | 평가 지표 레퍼런스 드리프트 | `tests/unit/test_evaluation_reference_docs.py`(pytest) | 지표 선언(`pipelines/evaluation_metrics.toml`)을 고치고 `python scripts/gen_evaluation_report.py`로 `docs/evaluation-reference.md` 재생성을 잊은 것. 별도 워크플로 단계 없이 pytest가 잡는다 |
 
 `sdk-codegen-check` 잡은 `sdk/`에서 `npm run codegen` + `tsc --noEmit` + `npm test`를 돌리고, 이어서

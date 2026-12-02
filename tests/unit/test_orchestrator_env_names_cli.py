@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-import pytest
+import subprocess
+import sys
 
 from scripts import orchestrator_env_names
 
@@ -33,9 +34,20 @@ def test_finding_nothing_is_a_failure(monkeypatch, tmp_path, capsys):
 
 
 def test_the_module_can_be_run_as_a_program():
-    """진입점이 프로그램으로 불릴 수 있어야 한다 — 배포 셸이 그렇게 부른다."""
-    assert orchestrator_env_names.CONFIG.exists()
-    with pytest.raises(SystemExit) as caught:
-        raise SystemExit(orchestrator_env_names.main())
+    """배포 셸이 `python -m`으로 부른다 — 그 경로가 실제로 0으로 끝나는지 본다.
 
-    assert caught.value.code == 0
+    전에는 이 시험이 `raise SystemExit(main())`을 `pytest.raises`로 받았다. 자기가 던진 것을
+    자기가 잡는 꼴이라 **프로그램으로 불리는 성질을 전혀 보지 않았고**, 종료 코드 0은 위
+    시험이 이미 본다. 자식 프로세스로 돌려야 비로소 그 성질이 검증된다.
+    """
+    done = subprocess.run(  # noqa: S603 - 인자를 목록으로 넘기므로 셸을 거치지 않는다
+        [sys.executable, "-m", "scripts.orchestrator_env_names"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=orchestrator_env_names.CONFIG.parents[1],
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert "FAILURE_WEBHOOK_URL" in done.stdout

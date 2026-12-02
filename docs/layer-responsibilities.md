@@ -186,7 +186,7 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 | `src/api/services/<domain>_service.py` — Port를 주입받는다 | 필수 |
 | `src/api/presenters/<domain>_presenter.py` — 문서 → 응답 모델 변환(순수 함수) | 필수(응답 모델을 만드는 코드는 예외 없이 여기) |
 | `src/api/routers/<리소스>.py` — 데코레이터 + 얇은 핸들러 + docstring | 필수 |
-| `src/api/main.py`에 `app.include_router(<리소스>.router)` 한 줄 추가(+ 같은 파일의 라우터 import 목록에 모듈 추가) | 필수 — 아래 경고 참고 |
+| 그 라우터를 쓰는 앱에 `app.include_router(<리소스>.router)` 한 줄 추가(+ 같은 파일의 라우터 import 목록에 모듈 추가). 앱은 둘이다 — 공개 API는 `src/api/main.py`, 작업대는 `src/api/workbench.py` | 필수 — 아래 설명 참고 |
 | `src/api/deps.py`에 provider 함수 추가 | 필수 |
 | `tests/api/test_<리소스>.py`(happy-path 1 + 실패 1) + `tests/unit/test_<domain>_presenter.py` | 필수(presenter는 순수 함수라 앱 없이 검증한다) |
 | `python scripts/gen_openapi_spec.py` + `python scripts/gen_api_docs.py` 재생성물 커밋 | 필수 |
@@ -196,15 +196,20 @@ repository가 실질적으로 없기 때문이다. API 서버 전용으로만 �
 | `src/shared/errors/<domain>.py`에 예외 추가 | 새 실패 상황이 생기면 |
 | `src/core/ports/<domain>_ai.py`에 작업 Port + 능력 Port, 구현은 `src/infra/ai_<공급자>.py` | 그 도메인이 AI를 쓰면 — 절차와 이유는 [`architecture.md`](./architecture.md) "정책이 끼는 의존은 계약을 두 겹으로 나눈다"가 갖는다 |
 
-**`app.include_router()` 등록은 자동 검사가 잡아 주지 않는다.** 라우터 파일만 만들고
-`src/api/main.py`에 등록하지 않으면 그 엔드포인트는 앱에 존재하지 않고, 앱에 없으므로
-`openapi.json`도 그대로다 — `tests/unit/test_openapi_spec.py`의 드리프트 검사와
-`scripts/gen_api_docs.py` 재생성이 **아무 차이 없이 통과한다.** 라우터 규칙 검사
+**`app.include_router()` 등록 누락은 `tests/unit/test_router_registration.py`가 잡는다.**
+그 시험이 `src/api/routers/`를 훑어, 조립된 두 앱(`main.py`·`workbench.py`)의 경로가 어느
+라우터에서 왔는지와 견준다 — 라우터 파일만 만들고 등록하지 않으면 거기서 걸린다.
+
+그 자리가 **왜 시험이어야 했는가**: 등록을 빠뜨리면 그 엔드포인트는 앱에 존재하지 않고, 앱에
+없으므로 `openapi.json`도 그대로다. `tests/unit/test_openapi_spec.py`의 드리프트 검사와
+`scripts/gen_api_docs.py` 재생성이 **아무 차이 없이 통과하고**, 라우터 규칙 검사
 (`scripts/check_router_schema_separation.py`)도 라우터 파일 자체만 보므로 등록 누락을 모른다.
-그래서 이 한 줄은 검사로 보증되지 않고 이 체크리스트로만 보증된다 — 새 라우터를 만든 직후
-`src/api/main.py`를 열어 import 한 줄과 `app.include_router(...)` 한 줄을 함께 넣는다.
-실제로 등록됐는지는 `tests/api/test_<리소스>.py`가 그 경로를 호출해 확인한다(등록을 빠뜨리면
-404가 나므로, 이 테스트가 등록 누락을 잡는 유일한 장치다).
+한동안 이 한 줄을 이 체크리스트로만 보증했는데, 체크리스트는 지치고 지친 체크리스트는 규칙이
+아니다 — 그래서 기계가 보는 자리로 옮겼다.
+
+`tests/api/test_<리소스>.py`도 그 경로를 호출하므로 등록 누락이면 404로 함께 깨진다. 둘을
+모두 두는 이유: 전자는 **빠뜨린 라우터 자체**를 이름으로 알려 주고, 후자는 등록된 경로가
+실제로 응답하는지를 본다.
 
 AI를 쓰는 도메인이면 위 표의 마지막 줄이 함께 필요하다 — 벤더 SDK를 도메인에 두면 `scripts/check_layer_imports.py`가 CI에서 막는다.
 

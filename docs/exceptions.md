@@ -171,6 +171,7 @@ src/shared/errors/
 | `TooManyRequestsError` | `src/shared/errors/base.py` | 429 / TOO_MANY_REQUESTS | 용량 제한 베이스 |
 | `AISearchUnavailableError` | `src/shared/errors/ai_search.py` | 503 / AI_SEARCH_UNAVAILABLE | 검색 비활성·저장소·시간 초과 |
 | `AIProviderError` | `src/shared/errors/ai_search.py` | 503 / AI_PROVIDER_UNAVAILABLE | 모델 호출/출력 검증 실패 |
+| `SearchVariantSetupError` | `src/shared/errors/ai_search.py` | 503 / SEARCH_VARIANT_SETUP | 변형 선언을 쓸 수 없어 검색 경로를 조립하지 못함 — **설정 오류**이지 서버 결함이 아니다 |
 | `AISearchLimitError` | `src/shared/errors/ai_search.py` | 429 / AI_SEARCH_LIMIT | 검색 제한의 공통 기반 |
 
 생성 단계의 공급자 오류는 서비스가 카드 대체 응답으로 변환할 수 있다. 동작은 [ai-search.md](./ai-search.md)를 본다.

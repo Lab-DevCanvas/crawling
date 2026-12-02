@@ -10,8 +10,10 @@
 
 ## 왜 올리지 못해도 종료 코드가 0인가
 
-네 곳 중 둘만 올라가는 것이 **정상적인 결과**다. 셋이 앱 심사를 기다리고 있어서 그렇다. 그것을
-실패로 끝내면 회차가 매일 빨간불이 되고, 그 빨간불은 한 달 안에 아무도 보지 않게 된다.
+올라가는 곳이 **네 곳 중 하나뿐인 것이 지금의 정상**이다. 셋은 앱 심사를 기다리고 있고
+(`marketing/platforms.toml`의 `publish_ready`가 그 상태를 소유한다), 나머지 하나도 비밀값이
+들어오기 전에는 건너뛴다. 그것을 실패로 끝내면 회차가 매일 빨간불이 되고, 그 빨간불은 한 달
+안에 아무도 보지 않게 된다.
 
 0이 아닌 코드로 끝나는 것은 **회차가 제 일을 못했을 때**다 — 소재를 하나도 찾지 못했거나,
 글을 한 편도 만들지 못했을 때. 그때는 손댈 곳이 있다.
@@ -25,6 +27,7 @@ import pathlib
 import sys
 import tomllib
 import urllib.request
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -37,6 +40,12 @@ from src.core.services.marketing.composing import (  # noqa: E402
     TemplateError,
     clean_text,
     render,
+)
+from src.core.services.marketing.limits import (  # noqa: E402
+    POSTS_COLLECTION,
+    cap_of,
+    cap_reason,
+    month_key,
 )
 from src.core.services.marketing.selection import (  # noqa: E402
     CHOSEN,
@@ -99,6 +108,73 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
             )
         )
     return [one for one in found if one.title and one.link]
+
+
+def _undeclared(asked: Sequence[str], declared: dict[str, Any]) -> str:
+    """부른 플랫폼이 선언에 없으면 그 사유. 모두 있으면 빈 문자열.
+
+    고칠 곳이 코드가 아니라 **선언이거나 회차에 넘긴 값**이라, 다른 실패와 종료 코드를 가른다.
+    """
+    unknown = [name for name in asked if name not in declared]
+    if unknown:
+        return (
+            f"선언에 없는 플랫폼을 불렀다: {', '.join(unknown)} — 고칠 곳은 "
+            f"`marketing/platforms.toml`이거나 회차에 넘긴 값이다"
+        )
+    return ""
+
+
+def _unpaired(declared: dict[str, Any], built: dict[str, Any]) -> str:
+    """선언과 구현의 짝이 어긋났으면 그 사유. 맞으면 빈 문자열.
+
+    왜 회차 **시작 전에** 보는가: 선언에 플랫폼을 더하고 구현을 더하지 않으면, 그 플랫폼을
+    켠 날 글을 만든 **뒤에** `KeyError`로 죽는다. 그러면 그 플랫폼 뒤의 플랫폼들은 아예 돌지
+    않고 알림도 가지 않는다 — 앞의 플랫폼들에는 이미 글이 올라간 채다. 틀을 빠뜨리는 쪽은
+    시험이 막는데(`test_every_declared_platform_has_a_template`) 구현을 빠뜨리는 쪽은 아무도
+    막지 않던 비대칭이었다.
+    """
+    missing = [name for name in declared if name not in built]
+    if missing:
+        return (
+            f"선언에 있으나 올리는 구현이 없는 플랫폼: {', '.join(sorted(missing))} — "
+            f"`src/infra/marketing/publishers.py`와 `_publishers()`에 짝을 더할 것"
+        )
+    return ""
+
+
+def _posted_this_month(database: Any, platform: str, *, today: date) -> int:
+    """이번 달에 그 플랫폼으로 **실제로 나간** 편수.
+
+    기록을 읽지 못하면 0으로 읽지 않고 그대로 터뜨리지 않는다 — 세는 쪽이 고장났을 때 돈이
+    나가는 쪽으로 기울지 않도록, 부르는 쪽이 상한을 **채운 것으로** 다룬다.
+    """
+    return int(
+        database[POSTS_COLLECTION].count_documents(
+            {"platform": platform, "month": month_key(today)}
+        )
+    )
+
+
+def _record_post(database: Any, result: PublishResult, item: Item, *, today: date) -> None:
+    """올라간 글을 원장에 남긴다. 남기지 못해도 **회차를 깨뜨리지 않는다.**
+
+    깨뜨리지 않는 이유: 글은 이미 바깥에 올라갔다. 그 뒤에 예외로 죽으면 나머지 플랫폼이 돌지
+    못하고 알림도 가지 않아, 올라간 사실이 어디에도 남지 않는다. 대신 소리내어 적는다 —
+    기록이 빠지면 그만큼 상한을 늦게 세기 때문이다.
+    """
+    try:
+        database[POSTS_COLLECTION].insert_one(
+            {
+                "platform": result.platform,
+                "month": month_key(today),
+                "posted_at": datetime.now(UTC),
+                "item_id": item.item_id,
+                "title": item.title,
+                "url": result.url,
+            }
+        )
+    except Exception as error:  # noqa: BLE001
+        print(f"[marketing] 올린 글을 기록하지 못했다({type(error).__name__}) — 상한 계수가 늦는다")
 
 
 def _publishers(settings: Any) -> dict[str, Any]:
@@ -191,10 +267,16 @@ def _pick_for(
         picks.append((slots[FRESH]["title"], fresh))
         used.append(fresh)
 
+    # 중복을 가르는 일은 **선정 모듈이 한다** — 같은 사실을 두 곳에서 지키면 한쪽을 고칠 때
+    # 다른 쪽이 조용히 남는다.
     closing = pick_closing(
-        fitting, today, min_days=slots[CLOSING]["min_days"], max_days=slots[CLOSING]["max_days"]
+        fitting,
+        today,
+        min_days=slots[CLOSING]["min_days"],
+        max_days=slots[CLOSING]["max_days"],
+        used=used,
     )
-    if closing is not None and closing.item_id not in {one.item_id for one in used}:
+    if closing is not None:
         picks.append((slots[CLOSING]["title"], closing))
         used.append(closing)
 
@@ -226,6 +308,15 @@ def main() -> int:
     slots = _declaration("selection.toml")["slots"]
     settings = get_settings()
 
+    # **선언이 틀린 것을 먼저 거절한다.** 원장을 읽은 뒤에 보면, 원장이 빈 날에는 선언 오류가
+    # "쓸 공고가 없다"(종료 코드 1)로 덮여 손댈 곳이 엉뚱하게 가리켜진다.
+    chosen_names = [args.platform] if args.platform else list(platforms)
+    publishers = _publishers(settings)
+    for broken in (_undeclared(chosen_names, platforms), _unpaired(platforms, publishers)):
+        if broken:
+            print(f"[marketing] {broken}")
+            return 2
+
     today = datetime.now(UTC).date()
     database = get_batch_db()
     items = _items(database, today=today, lookback_days=args.lookback_days)
@@ -244,17 +335,12 @@ def main() -> int:
 
         model = gemini_caller(settings.marketing_google_ai_api_key)
 
-    chosen_names = [args.platform] if args.platform else list(platforms)
-    publishers = _publishers(settings)
     report: list[str] = [f"**마케팅 회차** · {today.isoformat()}"]
     results: list[PublishResult] = []
     made = 0
 
     for name in chosen_names:
-        declared = platforms.get(name)
-        if declared is None:
-            print(f"[marketing] undeclared platform: {name}")
-            return 2
+        declared = platforms[name]
         template = (MARKETING / "templates" / f"{name}.md").read_text(encoding="utf-8")
         picks = _pick_for(name, declared, slots, items, today=today, model=model)
 
@@ -283,9 +369,28 @@ def main() -> int:
                 report.append(f"- `{name}` 올리지 않음({why}) · {item.title}")
                 print(f"--- {name} ---\n{text}\n")
                 continue
+            # **돈이 나가기 전에 상한을 본다.** 선언에 적힌 상한을 읽는 쪽이 없어, 시험 실행을
+            # 끄는 순간 상한 없이 도는 상태였다.
+            cap = cap_of(declared)
+            if cap > 0:
+                try:
+                    posted_count = _posted_this_month(database, name, today=today)
+                except Exception as error:  # noqa: BLE001
+                    # 세지 못하면 **올리지 않는다.** 모르는 채로 올리는 쪽이 비싸다.
+                    report.append(
+                        f"- `{name}` 건너뜀: 이번 달 게시 수를 세지 못했다"
+                        f"({type(error).__name__}) — 상한을 지킬 수 없어 올리지 않았다"
+                    )
+                    continue
+                blocked = cap_reason(name, posted=posted_count, cap=cap)
+                if blocked:
+                    report.append(f"- `{name}` {blocked}")
+                    continue
+
             result = publishers[name].publish(text)
             results.append(result)
             if result.posted:
+                _record_post(database, result, item, today=today)
                 report.append(f"- `{name}` 올림 · {item.title}\n  {result.url}")
             elif result.skipped:
                 report.append(f"- `{name}` {result.reason}")

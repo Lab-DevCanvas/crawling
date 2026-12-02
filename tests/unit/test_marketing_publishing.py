@@ -1,0 +1,153 @@
+"""게시 어댑터와 월 상한이 **약속한 대로 구는지** 고정한다.
+
+이 세 모듈(`publishers.py`·`limits.py`·`scripts/orchestration/marketing.py`)은 시험이 하나도
+없었고, 그 공백에서 실제 결함 둘이 오래 살아 있었다 — 배선이 명령을 두 번 조립해 원격 기계가
+설정되면 모든 회차가 죽는 상태, 그리고 선언에만 있고 세는 쪽이 없던 월 비용 상한.
+
+여기서 보는 것은 **모듈이 자기 머리말에 적어 둔 약속**이다:
+- 키가 없으면 실패가 아니라 **건너뜀**이다(매일 네 건의 거짓 실패가 채널을 덮지 않게).
+- 실패 사유에 **응답 본문을 싣지 않는다**(토큰이 섞여 돌아와 알림으로 나갈 수 있다).
+- 상한을 **넘기면 올리지 않는다**(건당 돈이 나가는 플랫폼이 있다).
+"""
+
+from __future__ import annotations
+
+import urllib.error
+from datetime import date
+
+import pytest
+
+from scripts.orchestration.marketing import (
+    MARKETING_ENTRYPOINT,
+    build_marketing_command,
+    marketing_entrypoint_missing,
+    marketing_failure_reason,
+)
+from src.core.services.marketing.limits import cap_of, cap_reason, month_key
+from src.infra.marketing.publishers import (
+    InstagramPublisher,
+    LinkedInPublisher,
+    ThreadsPublisher,
+    XPublisher,
+)
+
+# --- 명령 조립 ------------------------------------------------------------------
+#
+# 이 셋이 고정하는 사실 하나: 이 빌더는 **진입점 argv만** 돌려준다. 도커 명령 전체를 돌려주던
+# 동안 배선이 그것을 다시 썰어야 했고, 기계 이름이 설정되면 원격 셸 한 줄이 되어 썰 수 없었다.
+
+
+def test_the_builder_returns_only_the_entrypoint() -> None:
+    command = build_marketing_command(dry_run=True, lookback_days=3)
+
+    assert command[: len(MARKETING_ENTRYPOINT)] == MARKETING_ENTRYPOINT
+    assert "docker" not in command, "컨테이너를 띄우는 일은 run_entrypoint가 한다"
+    assert "--dry-run" in command
+    assert list(command[-2:]) == ["--lookback-days", "3"]
+
+
+def test_a_zero_window_is_left_out() -> None:
+    """0을 넘기면 진입점이 '오늘 것만'으로 읽어 수집이 밀린 날 아무것도 쓰지 못한다."""
+    assert "--lookback-days" not in build_marketing_command(lookback_days=0)
+
+
+def test_a_wrong_entrypoint_shape_is_named() -> None:
+    assert marketing_entrypoint_missing(build_marketing_command()) == ""
+    assert "진입점" in marketing_entrypoint_missing(["bash", "-c", "echo"])
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        ({"exit_code": 0}, ""),
+        ({"exit_code": 2}, "선언에 없는 플랫폼"),
+        ({"exit_code": 1}, "종료 코드 1"),
+    ],
+)
+def test_only_a_nonzero_exit_makes_the_round_red(record: dict, expected: str) -> None:
+    """몇 곳에 올렸는지는 실패의 기준이 아니다 — 올리지 못하는 곳이 있는 것이 지금의 정상이다."""
+    assert expected in marketing_failure_reason(record)
+
+
+# --- 월 상한 -------------------------------------------------------------------
+
+
+def test_the_month_key_is_the_counting_bucket() -> None:
+    assert month_key(date(2026, 12, 2)) == "2026-12"
+    assert month_key(date(2026, 1, 31)) == "2026-01"
+
+
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [
+        ({"monthly_post_cap": 30}, 30),
+        ({"monthly_post_cap": "30"}, 30),
+        ({}, 0),
+        ({"monthly_post_cap": "많이"}, 0),
+        ({"monthly_post_cap": -5}, 0),
+    ],
+)
+def test_a_missing_cap_means_no_cap(declared: dict, expected: int) -> None:
+    """없는 것과 '0편까지'는 전혀 다른 뜻이다 — 후자로 읽으면 그 플랫폼이 통째로 멈춘다."""
+    assert cap_of(declared) == expected
+
+
+def test_the_cap_blocks_only_once_it_is_full() -> None:
+    assert cap_reason("x", posted=29, cap=30) == ""
+    assert cap_reason("x", posted=0, cap=0) == ""
+
+    blocked = cap_reason("x", posted=30, cap=30)
+    assert blocked.startswith("건너뜀"), "상한은 실패가 아니라 기다리면 풀리는 것이다"
+    assert "30" in blocked, "사람이 상한을 올릴지 기다릴지 고를 수 있어야 한다"
+
+
+# --- 게시 어댑터 ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "publisher",
+    [
+        ThreadsPublisher(access_token="", user_id=""),
+        LinkedInPublisher(access_token="", author_urn=""),
+        XPublisher(api_key="", api_secret="", access_token="", access_secret=""),
+    ],
+)
+def test_a_missing_key_is_a_skip_not_a_failure(publisher: object) -> None:
+    result = publisher.publish("글")  # type: ignore[attr-defined]
+
+    assert not result.posted
+    assert result.skipped, "거짓 실패가 매일 쌓이면 그 채널을 아무도 보지 않게 된다"
+
+
+def test_instagram_always_skips_because_text_alone_cannot_be_posted() -> None:
+    result = InstagramPublisher(access_token="t", account_id="1").publish("글")
+
+    assert result.skipped and not result.posted
+
+
+def test_a_platform_refusal_never_carries_the_response_body(monkeypatch) -> None:
+    """본문에 토큰이 섞여 돌아올 수 있고, 그 사유는 그대로 알림 채널로 나간다."""
+    secret = "EAAG-this-looks-like-a-token"
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise urllib.error.HTTPError(
+            url="https://graph.threads.net/", code=400, msg=secret, hdrs=None, fp=None
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    result = ThreadsPublisher(access_token="t", user_id="1").publish("글")
+
+    assert not result.posted and not result.skipped, "거절은 손댈 곳이 있는 실패다"
+    assert secret not in result.reason
+    assert "400" in result.reason
+
+
+def test_an_unreachable_platform_is_a_failure_with_a_readable_reason(monkeypatch) -> None:
+    def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise urllib.error.URLError("no route")
+
+    monkeypatch.setattr("urllib.request.urlopen", unreachable)
+    result = LinkedInPublisher(access_token="t", author_urn="urn:li:person:1").publish("글")
+
+    assert not result.posted and not result.skipped
+    assert "닿지 못했다" in result.reason

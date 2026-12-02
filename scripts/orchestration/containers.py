@@ -266,6 +266,23 @@ def _reject_non_names(sources: Sequence[str]) -> None:
         )
 
 
+#: 실패 메시지에 붙일 꼬리 길이. 길면 알림이 잘리고 짧으면 원인이 안 보인다.
+FAILURE_TAIL_CHARS: Final = 400
+
+
+def _tail(output: str) -> str:
+    """터진 명령이 남긴 말의 **끝부분.** 원인은 보통 마지막 줄에 있다.
+
+    이 자리가 필요한 이유: 종료 코드만 적어 보내면 "이미지와 환경파일을 확인할 것" 같은 추측만
+    남고, 실제 원인(권한, 자격, 없는 파일)은 어디에도 나타나지 않는다. 그 상태로 수집이 나흘
+    멈춰 있었고, 원인을 찾으려고 사람이 같은 명령을 손으로 다시 돌려야 했다.
+    """
+    text = " ".join(output.split())
+    if len(text) <= FAILURE_TAIL_CHARS:
+        return text
+    return "..." + text[-FAILURE_TAIL_CHARS:]
+
+
 def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
     """수집할 수 있는 소스 이름.
 
@@ -279,7 +296,8 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, LIST_FLAG))
     if result.exit_code != 0:
         raise RuntimeError(
-            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — 이미지와 환경파일을 확인할 것"
+            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — "
+            f"{_tail(result.stderr) or _tail(result.stdout) or '터진 쪽이 아무 말도 남기지 않았다'}"
         )
     sources = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not sources:
@@ -289,7 +307,11 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
 
 
 def run_entrypoint(
-    spec: ContainerSpec, entrypoint: Sequence[str], *, runner: Runner = run_subprocess
+    spec: ContainerSpec,
+    entrypoint: Sequence[str],
+    *,
+    runner: Runner = run_subprocess,
+    trace_id: str = "",
 ) -> CommandResult:
     """컨테이너 안의 진입점 하나를 돌린다 — 수집 말고 다른 배치가 쓰는 자리.
 
@@ -300,7 +322,7 @@ def run_entrypoint(
     출력은 **성공해도** 내보낸다. 버리면 그 배치가 무엇을 했는지가 사라지고, 그것이 0건을
     가져온 소스를 성공과 구별할 수 없게 만든 바로 그 실수다.
     """
-    result = runner(build_command(spec, *entrypoint))
+    result = runner(build_command(spec, *entrypoint, trace_id=trace_id))
     headline = (
         f"[{entrypoint[-1]}] 완료"
         if result.exit_code == 0
