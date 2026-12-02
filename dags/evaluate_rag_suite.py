@@ -45,7 +45,11 @@ from dags._config import (  # noqa: E402
     PipelineEvaluationConfig,
     RagEvidenceConfig,
 )
-from scripts.orchestration.containers import ContainerSpec  # noqa: E402
+from scripts.orchestration.containers import (  # noqa: E402
+    ContainerSpec,
+    RemoteHost,
+    round_failure_report,
+)
 from scripts.orchestration.evaluation import (  # noqa: E402
     EVIDENCE_STAGE,
     GOLDEN_STAGE,
@@ -72,15 +76,30 @@ JUDGE = PipelineEvaluationConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 ON_CRASH = crash_alert(ALERT, logger)
 
-GOLDEN_SPEC = ContainerSpec(
-    image=GOLDEN.image, memory_limit=GOLDEN.memory_limit, env_file=GOLDEN.env_file
-)
-EVIDENCE_SPEC = ContainerSpec(
-    image=EVIDENCE.image, memory_limit=EVIDENCE.memory_limit, env_file=EVIDENCE.env_file
-)
-JUDGE_SPEC = ContainerSpec(
-    image=JUDGE.image, memory_limit=JUDGE.memory_limit, env_file=JUDGE.env_file
-)
+
+def _spec(config) -> ContainerSpec:
+    """그 단계의 컨테이너 사양.
+
+    셋을 한 함수로 만드는 이유: 세 단계가 **같은 기계에서 같은 자리를 보고** 돌아야 한다. 따로
+    적으면 한 단계만 다른 기계를 가리키게 되고, 그러면 증거를 쓴 쪽과 재는 쪽이 갈려 묶음이
+    "증거를 읽지 못했다"로 끝난다 — 고칠 곳이 증거 수집으로 보이는, 가장 찾기 어려운 모양이다.
+    """
+    return ContainerSpec(
+        image=config.image,
+        memory_limit=config.memory_limit,
+        env_file=config.env_file,
+        host=RemoteHost(
+            project=config.machine.project,
+            zone=config.machine.zone,
+            name=config.machine.vm_name,
+        ),
+        mounts=config.machine.mounts,
+    )
+
+
+GOLDEN_SPEC = _spec(GOLDEN)
+EVIDENCE_SPEC = _spec(EVIDENCE)
+JUDGE_SPEC = _spec(JUDGE)
 
 
 @dag(
@@ -163,7 +182,15 @@ def evaluate_rag_suite() -> None:
         이 작업도 건너뛰어져 알림이 가지 않고, 그러면 조용한 채널이 "아무 일도 없었다"와
         "회차가 깨졌다"를 함께 뜻한다.
         """
-        fail_with_alert(ALERT, "RAG 평가 묶음 실패", suite_failure_reason(records), logger)
+        fail_with_alert(
+            ALERT,
+            "RAG 평가 묶음 실패",
+            suite_failure_reason(records),
+            logger,
+            report=round_failure_report(
+                records, what="RAG 평가 묶음", filename="rag-suite-output.txt"
+            ),
+        )
 
     first = golden()
     second = evidence(first)

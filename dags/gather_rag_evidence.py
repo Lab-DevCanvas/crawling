@@ -35,7 +35,12 @@ from airflow.sdk import dag, get_current_context, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._config import NotificationConfig, RagEvidenceConfig  # noqa: E402
-from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
+from scripts.orchestration.containers import (  # noqa: E402
+    ContainerSpec,
+    RemoteHost,
+    round_failure_report,
+    run_entrypoint,
+)
 from scripts.orchestration.evaluation import (  # noqa: E402
     build_rag_evidence_command,
     stage_failure_reason,
@@ -56,6 +61,17 @@ CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
     env_file=CONFIG.env_file,
+    # **다른 기계에서 돈다.** 비워 두면 오케스트레이터가 자기 안에서 컨테이너를 띄우려 들고,
+    # 그 기계에는 도커도 이미지도 없다 — 회차가 `docker.sock`을 찾다 죽는다. 어느 기계이고
+    # 왜 그 기계인지는 `dags/_config.py`의 `RoundMachine`이 소유한다.
+    host=RemoteHost(
+        project=CONFIG.machine.project,
+        zone=CONFIG.machine.zone,
+        name=CONFIG.machine.vm_name,
+    ),
+    # 단계마다 컨테이너가 다르다. 증거를 쓴 쪽과 재는 쪽이 같은 파일을 봐야 하므로, 그 자리는
+    # 컨테이너 밖에 있어야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
+    mounts=CONFIG.machine.mounts,
 )
 
 
@@ -106,7 +122,13 @@ def gather_rag_evidence() -> None:
         줄어든 것을 품질 하락으로 보고한다.
         """
         fail_with_alert(
-            ALERT, "RAG 증거 수집 실패", stage_failure_reason("RAG 증거 수집", record), logger
+            ALERT,
+            "RAG 증거 수집 실패",
+            stage_failure_reason("RAG 증거 수집", record),
+            logger,
+            report=round_failure_report(
+                [record], what="RAG 증거 수집", filename="rag-evidence-output.txt"
+            ),
         )
 
     verify(gather())

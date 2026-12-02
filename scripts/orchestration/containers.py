@@ -639,6 +639,66 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     return None
 
 
+#: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.
+REPORT_TAIL_LINES: Final = 4
+
+
+def round_failure_report(
+    records: Sequence[Mapping[str, object]],
+    *,
+    what: str,
+    filename: str = "round-output.txt",
+    context: tuple[str, ...] = (),
+) -> IncidentReport | None:
+    """회차가 남긴 **출력 전문**을 알림에 실을 수 있는 보고로 바꾼다. 실패가 없으면 `None`.
+
+    ## 왜 사유 한 줄로는 부족한가
+
+    판정이 보내는 사유는 "무엇이 실패했는가"만 말한다("골든셋 생성 실패", "RAG 증거 수집 실패").
+    **왜**는 그 기계에서 터진 역추적과 실행 출력에 있고, 그것이 붙지 않으면 알림을 받은 사람이
+    기계에 접속해 로그를 뒤져야 한다. 접속할 수 없는 시간대에는 그냥 다음 날로 넘어간다.
+
+    수집 회차는 이 전문을 이미 싣고 있었다(`collection_failure_report`). 나머지 회차 여덟은
+    사유 한 줄만 보냈다 — 같은 알림 체계인데 **어느 회차의 알림은 쓸모가 있고 어느 회차의
+    알림은 없는** 상태였다. 이 함수는 그 비대칭을 없앤다.
+
+    ## 왜 요약과 전문을 가르는가
+
+    받는 쪽의 상자는 좁다. 전문을 상자에 밀어 넣으면 잘려 나가고, 잘린 자리가 보통 원인이
+    있는 끝부분이다. 그래서 전문은 **파일로** 보내고 상자에는 마지막 몇 줄만 둔다.
+    """
+    broken = [one for one in records if int(str(one.get("exit_code", 0) or 0)) != 0]
+    if not broken:
+        return None
+    sections: list[str] = list(context)
+    lines: list[str] = []
+    for index, one in enumerate(broken, start=1):
+        exit_code = int(str(one.get("exit_code", 0) or 0))
+        name = str(one.get("stage") or one.get("pipeline") or one.get("variant") or f"{index}")
+        body = str(one.get("output", "")).strip()
+        sections += [
+            "",
+            f"=== {what} · {name} · 종료 코드 {exit_code} ===",
+            body or "(그 회차가 남긴 출력이 없다 — 아무 말도 하지 않고 끝났다)",
+        ]
+        tail = [line for line in body.splitlines() if line.strip()][-REPORT_TAIL_LINES:]
+        lines.append(f"· {name}(종료 {exit_code})")
+        lines += [f"  {redact(line)}"[:MAX_SUMMARY_LINE] for line in tail] or [
+            "  출력 없음"
+        ]
+    return IncidentReport(
+        summary=lines,
+        full=redact("\n".join(sections))[:MAX_FULL_TEXT],
+        signature=f"RoundFailure:{what}:{'+'.join(str(one.get('exit_code')) for one in broken)}"[
+            :120
+        ],
+        # 이름을 `what`에서 만들지 않는 이유: 그 글은 한국어이고, 받는 쪽에서 내려받아 여는
+        # **파일 이름**이다. 한글과 공백이 섞인 이름은 받는 쪽과 운영체제에 따라 깨진다.
+        filename=filename,
+        context=context,
+    )
+
+
 def collection_failure_report(
     summary: dict[str, object], *, context: tuple[str, ...] = ()
 ) -> IncidentReport | None:

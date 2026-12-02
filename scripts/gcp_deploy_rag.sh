@@ -92,6 +92,29 @@ fi
 # `--env-file`은 compose 파일의 `${}` 치환을 채운다. **컨테이너 환경은 compose의 `env_file`이**
 # 채우므로 그쪽에도 같은 파일이 적혀 있어야 한다(전에는 치환에 쓰이는 네 키만 전달됐다).
 ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical"
+
+# 평가 회차가 **이 기계에서** 읽을 환경파일을 기계 수준 경로에 둔다.
+#
+# 왜 필요한가: 오케스트레이터가 이 기계에 들어와 평가 컨테이너를 띄우는데, 그쪽은 **다른
+# 신원**으로 들어오므로 이 폴더의 파일(600 root)을 읽을 수 없다. 수집 쪽이 같은 이유로 이미
+# `/etc/taco/collector.env`를 쓰고 있다 — 같은 방식을 그대로 따른다.
+#
+# 세 파일을 하나로 합치는 이유: `--env-file`을 여럿 받는 것은 compose의 기능이고, 평가 회차는
+# compose가 아니라 `docker run` 하나로 뜬다. 뒤 파일이 앞 파일을 덮는 순서를 그대로 둔다.
+#
+# docker 그룹에만 연다: **컨테이너를 띄울 수 있는 신원과 같은 범위**다. 더 넓히면 그 기계에
+# 들어온 누구나 비밀값을 읽는다.
+install -d -m 755 /etc/taco
+cat .env.rag-gcp .env.rag-source-runtime .env.rag-infisical \
+  | awk 'BEGIN{FS="="} /^[A-Z][A-Z0-9_]*=/{seen[$1]=$0} END{for (k in seen) print seen[k]}' \
+  > /tmp/evaluation.env
+install -m 640 -o root -g docker /tmp/evaluation.env /etc/taco/evaluation.env
+rm -f /tmp/evaluation.env
+echo "[rag-env] 평가 회차용 환경파일을 /etc/taco/evaluation.env 에 두었습니다($(wc -l < /etc/taco/evaluation.env)개)."
+
+# 평가가 **회차를 넘어 남겨야 하는 자리**. 단계마다 컨테이너가 달라서, 증거를 쓴 쪽과 재는
+# 쪽이 같은 파일을 봐야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
+install -d -m 777 /opt/taco/evaluation
 compose() {
   # shellcheck disable=SC2086 - 여러 개의 --env-file을 전달해야 한다
   docker compose $ENV_ARGS -f docker-compose.rag-gcp.yml -p taco-rag-pilot --profile sync "$@"

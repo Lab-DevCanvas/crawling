@@ -364,9 +364,20 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `EVALUATION_VARIANTS` | 비교할 조합들 |
 | `EVALUATION_IMAGE` | 비교를 돌릴 이미지 |
 | `EVALUATION_MEMORY_LIMIT` | 상한 |
-| `EVALUATION_ENV_FILE` | 환경파일 |
+| `EVALUATION_ENV_FILE` | 환경파일. 기본값은 그 기계의 `/etc/taco/evaluation.env`다 — 오케스트레이터는 **다른 신원으로** 그 기계에 들어오므로 사용자 홈의 파일을 읽지 못한다(수집이 같은 이유로 멈춘 적이 있다) |
 | `EVALUATION_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
 | `EVALUATION_KEPT_OUTPUT` | 남길 출력 길이 |
+
+아래 넷은 **평가 계열 회차 넷이 함께 쓴다**(조합 비교·파이프라인 평가·골든셋 생성·증거 수집).
+같은 값을 회차마다 따로 두지 않는 이유: 기계를 옮기는 날 셋만 고쳐지고 하나가 남는데, 남은
+하나는 멈춘 회차라 누르는 날에야 드러난다.
+
+| 환경변수 | 무엇을 바꾸나 |
+|---|---|
+| `EVALUATION_VM_NAME` | 평가가 도는 기계. 기본은 **색인 기계**다 — 평가는 실제 검색을 돌리고 그 벡터 저장소가 그 기계에 있다. 원장은 원격이라 어느 기계에서도 닿는다 |
+| `EVALUATION_GCP_PROJECT` | 그 기계의 프로젝트(기본은 색인 쪽과 같다) |
+| `EVALUATION_GCP_ZONE` | 그 기계의 영역(기본은 색인 쪽과 같다) |
+| `EVALUATION_STATE_DIR` | 회차를 넘어 남아야 하는 파일을 두는 그 기계의 폴더. 단계마다 컨테이너가 달라서, 증거를 쓴 쪽과 재는 쪽이 같은 파일을 봐야 한다 — 붙이지 않으면 `--rm`과 함께 사라지고, 재는 단계가 "증거를 읽지 못했다"로 끝난다 |
 
 #### 파이프라인 정량 평가
 

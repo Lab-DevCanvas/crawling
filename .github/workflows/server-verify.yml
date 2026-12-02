@@ -85,11 +85,36 @@ jobs:
         id: verify
         env:
           API_BASE_URL: "https://integrated-info.kro.kr"
-        run: python scripts/verify_deployment.py
+        # 출력을 **파일로도 남긴다.** 아래 이슈·알림이 그 글을 실어야 한다 — 실행 로그 링크만
+        # 보내던 동안, 받는 사람은 링크를 열어 로그를 펼쳐야 어느 점검이 왜 깨졌는지 알 수
+        # 있었다. 그 한 걸음이 "나중에 보자"가 되고, 실제로 그렇게 나흘이 지나갔다.
+        #
+        # `pipefail`이 **반드시** 있어야 한다. 기본 셸은 그것을 켜지 않으므로, 켜지 않으면
+        # 파이프의 종료 코드가 `tee`의 것(언제나 0)이 되어 **검증이 실패해도 초록이 된다.**
+        # 글을 남기려다 판정을 잃는 셈이고, 그쪽이 글이 없는 것보다 훨씬 나쁘다.
+        run: |
+          set -o pipefail
+          python scripts/verify_deployment.py 2>&1 | tee verification.log
+
+      - name: 실패한 점검의 글을 추려 둔다
+        if: failure()
+        id: failed
+        run: |
+          # `[FAIL]` 줄과 마지막 요약만 추린다. 전문을 실으면 이슈가 로그 덤프가 되고, 그러면
+          # 다시 아무도 읽지 않는다.
+          {
+            echo 'lines<<REPORT_EOF'
+            grep -E '^\[(FAIL|경고)\]' verification.log | head -20 || true
+            echo '---'
+            tail -20 verification.log
+            echo REPORT_EOF
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create issue on failure
         if: failure()
         uses: actions/github-script@v7
+        env:
+          FAILED_CHECKS: ${{ steps.failed.outputs.lines }}
         with:
           script: |
             // 고장이 이어지는 동안 날마다 새 이슈를 열면 쌓이기만 하고 아무도 읽지 않는다. 열린 이슈가
@@ -102,12 +127,18 @@ jobs:
               labels: "server-verify-failure",
               per_page: 1,
             });
+            // 실패한 점검의 글을 **이슈 본문에 싣는다.** 링크만 남기면 받는 사람이 로그를
+            // 펼쳐야 하고, 그 한 걸음 때문에 읽히지 않는다.
+            const detail = (process.env.FAILED_CHECKS || "").trim();
+            const body = detail
+              ? `\n\n\`\`\`\n${detail.slice(0, 55000)}\n\`\`\`\n`
+              : "\n\n(검증이 아무 글도 남기지 않았다 — 점검 자체가 시작되지 못한 것일 수 있다)\n";
             if (open.length > 0) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: open[0].number,
-                body: `검증이 또 실패했다: ${runUrl}`,
+                body: `검증이 또 실패했다: ${runUrl}${body}`,
               });
               return;
             }
@@ -117,7 +148,7 @@ jobs:
               title: `서버 검증 실패 — ${new Date().toISOString().slice(0, 10)}`,
               body:
                 `자동 서버 검증(.github/workflows/server-verify.yml)이 실패했다.\n\n` +
-                `실행 로그: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\n` +
-                `점검 항목: /health, common_activities 최근 30시간 갱신 여부, 저장 레벨 중복(source+source_native_id).`,
+                `실행 로그: ${runUrl}\n` +
+                `깨진 점검:${body}`,
               labels: ["server-verify-failure"],
             });
