@@ -169,7 +169,12 @@ class RefinementConfig:
 #: 이미지를 만들라고 가리키지 **기계가 틀렸다고 말하지 않는다.**
 #:
 #: 네 설정이 이 상수를 함께 쓰는 이유: 이름을 네 번 적으면 기계를 옮기는 날 한 곳이 남는다.
-EVALUATION_IMAGE_NAME: Final = "taco-rag-pilot"
+#: 태그(`:local`)를 **반드시 붙인다.** 빼면 도커가 `:latest`로 읽고, 그 태그는 그 기계에
+#: 없으므로 바깥 등록소에서 받아오려 들다 `pull access denied`로 끝난다 — 그 말은 등록소
+#: 권한 문제로 읽히지 **태그를 빠뜨렸다고 말하지 않는다.** `:local`이 그 기계가 "지금 쓰는
+#: 판"에 붙여 두는 이름이고, 되돌리기도 그 이름을 옮기는 일로 한다
+#: (`scripts/gcp_deploy_rag.sh`).
+EVALUATION_IMAGE_NAME: Final = "taco-rag-pilot:local"
 
 #: 컨테이너 안에서 평가가 파일을 남기는 자리. 이미지의 작업 폴더가 `/app`이고 진입점들이
 #: `evaluation/...`을 **상대 경로**로 쓰므로, 붙이는 자리는 그 아래여야 한다.
