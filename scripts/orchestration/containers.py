@@ -92,6 +92,13 @@ class ContainerSpec:
     #:
     #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
     overrides: tuple[tuple[str, str], ...] = ()
+    #: 붙을 도커 네트워크. 비면 기본 네트워크다.
+    #:
+    #: 평가가 이것을 필요로 하는 이유: 벡터 저장소와 원장이 **묶음(compose)의 네트워크 안에**
+    #: 있고, 그 안에서는 서비스 이름(`postgres`)으로 서로를 부른다. 묶음 밖에서 혼자 뜬
+    #: 컨테이너는 그 이름을 풀 수 없어 검색이 전부 `AISearchUnavailableError`로 끝난다 —
+    #: 그 말은 검색이 꺼졌다고 읽히지 **네트워크가 다르다고 말하지 않는다.**
+    network: str = ""
     #: 그 기계에서 도커를 **`sudo`로** 불러야 하는가.
     #:
     #: 기계마다 다르다. 수집 기계에서는 오케스트레이터의 신원이 `docker` 그룹에 있어 그냥
@@ -223,6 +230,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
         "--env-file",
         spec.env_file,
         *[part for pair in spec.mounts for part in ("-v", f"{pair[0]}:{pair[1]}")],
+        *(["--network", spec.network] if spec.network else []),
         # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],

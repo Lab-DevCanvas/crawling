@@ -95,6 +95,7 @@ def _spec(config) -> ContainerSpec:
         ),
         mounts=config.machine.mounts,
         sudo=config.machine.sudo,
+        network=config.machine.network,
     )
 
 

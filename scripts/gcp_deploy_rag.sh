@@ -99,15 +99,42 @@ ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file 
 # 신원**으로 들어오므로 이 폴더의 파일(600 root)을 읽을 수 없다. 수집 쪽이 같은 이유로 이미
 # `/etc/taco/collector.env`를 쓰고 있다 — 같은 방식을 그대로 따른다.
 #
-# 세 파일을 하나로 합치는 이유: `--env-file`을 여럿 받는 것은 compose의 기능이고, 평가 회차는
-# compose가 아니라 `docker run` 하나로 뜬다. 뒤 파일이 앞 파일을 덮는 순서를 그대로 둔다.
+# **묶음 파일에서 뽑는다.** 세 env 파일을 합치는 것만으로는 부족하다 — 검색을 켜는 스위치와
+# 벡터 저장소 주소(`AI_SEARCH_ENABLED`·`AI_VECTOR_ENABLED`·`AI_POSTGRES_DSN` 등)는 env 파일이
+# 아니라 묶음 파일의 `environment:` 블록에 있다. 빠뜨리면 컨테이너는 정상적으로 뜨고 검색만
+# 전부 `AISearchUnavailableError`로 끝난다 — 그 말은 검색이 꺼졌다고 읽히지 **값이 없다고
+# 말하지 않는다.**
+#
+# `config`로 뽑는 이유: 묶음 파일이 **단일 출처로 남는다.** 손으로 옮겨 적으면 둘이 되고, 그
+# 둘은 다음에 한쪽만 고쳐질 때 조용히 갈라진다. 배포마다 다시 뽑으므로 갈라질 틈이 없다 —
+# 수집 쪽의 `/etc/taco/collector.env`도 같은 성질의 파생물이다.
 #
 # docker 그룹에만 연다: **컨테이너를 띄울 수 있는 신원과 같은 범위**다. 더 넓히면 그 기계에
 # 들어온 누구나 비밀값을 읽는다.
 install -d -m 755 /etc/taco
-cat .env.rag-gcp .env.rag-source-runtime .env.rag-infisical \
-  | awk 'BEGIN{FS="="} /^[A-Z][A-Z0-9_]*=/{seen[$1]=$0} END{for (k in seen) print seen[k]}' \
-  > /tmp/evaluation.env
+if compose config --format json > /tmp/rag-compose.json 2>/dev/null; then
+  python3 - <<'EVAL_ENV' > /tmp/evaluation.env
+import json
+
+with open("/tmp/rag-compose.json", encoding="utf-8") as handle:
+    resolved = json.load(handle)
+# 평가는 검색을 돌리므로 **API 서비스와 같은 환경**이어야 한다. 그 서비스의 환경이 곧 "검색이
+# 실제로 어떤 값으로 도는가"이고, 다른 서비스의 것을 쓰면 재는 대상이 달라진다.
+environment = resolved["services"]["api"]["environment"]
+for name in sorted(environment):
+    value = environment[name]
+    if value is None:
+        continue
+    # 줄바꿈이 섞인 값은 `--env-file`이 읽지 못한다 — 한 줄에 하나가 그 형식의 규칙이다.
+    print(f"{name}={str(value).replace(chr(10), ' ')}")
+EVAL_ENV
+  rm -f /tmp/rag-compose.json
+else
+  echo "[rag-env] 묶음 설정을 읽지 못해 env 파일만 합칩니다 — 검색 스위치가 빠질 수 있습니다." >&2
+  cat .env.rag-gcp .env.rag-source-runtime .env.rag-infisical \
+    | awk 'BEGIN{FS="="} /^[A-Z][A-Z0-9_]*=/{seen[$1]=$0} END{for (k in seen) print seen[k]}' \
+    > /tmp/evaluation.env
+fi
 install -m 640 -o root -g docker /tmp/evaluation.env /etc/taco/evaluation.env
 rm -f /tmp/evaluation.env
 echo "[rag-env] 평가 회차용 환경파일을 /etc/taco/evaluation.env 에 두었습니다($(wc -l < /etc/taco/evaluation.env)개)."

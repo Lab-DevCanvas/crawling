@@ -212,6 +212,9 @@ class RoundMachine:
     #: 그 기계에서 도커를 `sudo`로 불러야 하는가. 색인 기계가 그렇다 — 색인 회차가 이미 그렇게
     #: 부르고, 그 이유는 `scripts/orchestration/indexing.py` 머리말이 갖는다.
     sudo: bool
+    #: 붙을 도커 네트워크. 벡터 저장소와 원장이 그 묶음의 네트워크 안에 있고, 그 안에서는
+    #: 서비스 이름으로 서로를 부른다 — 밖에서 혼자 뜨면 검색이 전부 실패한다.
+    network: str
 
     @classmethod
     def for_evaluation(cls) -> RoundMachine:
@@ -223,6 +226,7 @@ class RoundMachine:
             env_file=_env("EVALUATION_ENV_FILE", "/etc/taco/evaluation.env"),
             state_dir=_env("EVALUATION_STATE_DIR", "/opt/taco/evaluation"),
             sudo=_env("EVALUATION_SUDO", "true").strip().lower() != "false",
+            network=_env("EVALUATION_NETWORK", "taco-rag-pilot_default"),
         )
 
     @property

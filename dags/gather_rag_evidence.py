@@ -74,6 +74,7 @@ CONTAINER = ContainerSpec(
     # 컨테이너 밖에 있어야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
     mounts=CONFIG.machine.mounts,
     sudo=CONFIG.machine.sudo,
+    network=CONFIG.machine.network,
 )
 
 
