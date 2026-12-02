@@ -77,6 +77,7 @@ CONTAINER = ContainerSpec(
     # 단계마다 컨테이너가 다르다. 증거를 쓴 쪽과 재는 쪽이 같은 파일을 봐야 하므로, 그 자리는
     # 컨테이너 밖에 있어야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
     mounts=CONFIG.machine.mounts,
+    sudo=CONFIG.machine.sudo,
 )
 
 

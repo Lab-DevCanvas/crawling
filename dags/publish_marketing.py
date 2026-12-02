@@ -32,6 +32,7 @@ from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     RemoteHost,
+    entrypoint_record,
     round_failure_report,
     run_entrypoint,
 )
@@ -92,8 +93,7 @@ def publish_marketing() -> None:
         result = run_entrypoint(CONTAINER, command, trace_id=trace_id)
         logger.info(result.stdout[-CONFIG.kept_output :])
         return {
-            "exit_code": result.exit_code,
-            "output": result.stdout[-CONFIG.kept_output :],
+            **entrypoint_record(result, kept=CONFIG.kept_output),
             "dry_run": CONFIG.dry_run,
         }
 

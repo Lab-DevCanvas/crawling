@@ -204,6 +204,9 @@ class RoundMachine:
     #: 회차를 넘어 남아야 하는 파일을 두는 그 기계의 폴더. 단계마다 컨테이너가 달라서, 증거를
     #: 쓴 쪽과 재는 쪽이 같은 파일을 봐야 한다 — 붙이지 않으면 `--rm`과 함께 사라진다.
     state_dir: str
+    #: 그 기계에서 도커를 `sudo`로 불러야 하는가. 색인 기계가 그렇다 — 색인 회차가 이미 그렇게
+    #: 부르고, 그 이유는 `scripts/orchestration/indexing.py` 머리말이 갖는다.
+    sudo: bool
 
     @classmethod
     def for_evaluation(cls) -> RoundMachine:
@@ -214,6 +217,7 @@ class RoundMachine:
             vm_name=_env("EVALUATION_VM_NAME", _env("INDEX_VM_NAME", "taco-rag-pilot-vm")),
             env_file=_env("EVALUATION_ENV_FILE", "/etc/taco/evaluation.env"),
             state_dir=_env("EVALUATION_STATE_DIR", "/opt/taco/evaluation"),
+            sudo=_env("EVALUATION_SUDO", "true").strip().lower() != "false",
         )
 
     @property
