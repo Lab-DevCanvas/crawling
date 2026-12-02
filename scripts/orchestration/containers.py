@@ -92,6 +92,16 @@ class ContainerSpec:
     #:
     #: 덮어도 되는 이름과 그 이유는 `scripts/orchestration/overrides.py`가 소유한다.
     overrides: tuple[tuple[str, str], ...] = ()
+    #: 회차를 넘어 **남아야 하는 자리**. `(기계의 경로, 컨테이너 안의 경로)` 짝이다.
+    #:
+    #: 이 칸이 없던 동안 평가가 성립하지 않았다. 평가는 단계마다 **다른 컨테이너**를 띄우는데,
+    #: 증거를 모으는 단계가 파일을 쓰고 재는 단계가 그 파일을 읽는다. 컨테이너는 `--rm`으로
+    #: 사라지므로 **쓴 파일이 함께 사라졌고**, 재는 단계는 "증거 파일을 읽지 못했다"로 끝났다.
+    #: 기준선도 같은 이유로 아무도 채울 수 없어, 하락 판정이 영원히 돌지 않았다 — 선언된 지표와
+    #: 임계가 전부 글자로만 남은 상태였고, 그때 "통과했다"는 "아무것도 비교하지 않았다"였다.
+    #:
+    #: 수집·색인에는 비워 둔다. 그쪽이 남기는 것은 파일이 아니라 저장소의 문서다.
+    mounts: tuple[tuple[str, str], ...] = ()
     #: 컨테이너 안에서 스스로 끝낼 시간(초). 0이면 제한하지 않는다.
     #:
     #: 오케스트레이터 쪽 제한 시간만 두면 부족하다. 작업 프로세스가 죽거나 SSH가 끊겨도 원격
@@ -201,6 +211,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
         f"--memory-swap={spec.memory_limit}",
         "--env-file",
         spec.env_file,
+        *[part for pair in spec.mounts for part in ("-v", f"{pair[0]}:{pair[1]}")],
         # 덮는 값은 **파일 뒤**에 둔다. 앞에 두면 파일이 다시 덮어, 겹쳐 썼다고 믿는데 실제로는
         # 바탕값으로 도는 상태가 된다 — 그 회차는 성공으로 끝나고 결과만 틀리다.
         *[part for name, value in spec.overrides for part in ("-e", f"{name}={value}")],
@@ -266,6 +277,23 @@ def _reject_non_names(sources: Sequence[str]) -> None:
         )
 
 
+#: 실패 메시지에 붙일 꼬리 길이. 길면 알림이 잘리고 짧으면 원인이 안 보인다.
+FAILURE_TAIL_CHARS: Final = 400
+
+
+def _tail(output: str) -> str:
+    """터진 명령이 남긴 말의 **끝부분.** 원인은 보통 마지막 줄에 있다.
+
+    이 자리가 필요한 이유: 종료 코드만 적어 보내면 "이미지와 환경파일을 확인할 것" 같은 추측만
+    남고, 실제 원인(권한, 자격, 없는 파일)은 어디에도 나타나지 않는다. 그 상태로 수집이 나흘
+    멈춰 있었고, 원인을 찾으려고 사람이 같은 명령을 손으로 다시 돌려야 했다.
+    """
+    text = " ".join(output.split())
+    if len(text) <= FAILURE_TAIL_CHARS:
+        return text
+    return "..." + text[-FAILURE_TAIL_CHARS:]
+
+
 def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> list[str]:
     """수집할 수 있는 소스 이름.
 
@@ -279,7 +307,8 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     result = runner(build_command(spec, *COLLECTOR_ENTRYPOINT, LIST_FLAG))
     if result.exit_code != 0:
         raise RuntimeError(
-            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — 이미지와 환경파일을 확인할 것"
+            f"소스 목록을 얻지 못했다(종료 코드 {result.exit_code}) — "
+            f"{_tail(result.stderr) or _tail(result.stdout) or '터진 쪽이 아무 말도 남기지 않았다'}"
         )
     sources = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not sources:
@@ -288,8 +317,36 @@ def list_sources(spec: ContainerSpec, *, runner: Runner = run_subprocess) -> lis
     return sources
 
 
+#: 도커에 닿지 못했을 때 그 기계가 내놓는 말. 판 사이에 문구가 조금씩 다르므로 **두 조각**을
+#: 본다 — 둘 중 하나만 보면 판이 바뀐 날 조용히 못 알아본다.
+NO_DOCKER_MARKS: Final = ("docker.sock", "Cannot connect to the Docker daemon")
+
+
+def no_machine_hint(output: str) -> str:
+    """출력이 "이 기계에 도커가 없다"면 **진짜 원인**을 말한다. 아니면 빈 문자열.
+
+    왜 이 판독이 필요한가: 오케스트레이터에는 도커가 없다(일부러 그렇다 — 그 기계는 깨우기만
+    한다). 그래서 회차 설정에 기계 이름이 비어 있으면 명령이 **자기 기계에서** 돌려고 하고,
+    돌아오는 말은 `dial unix /var/run/docker.sock: no such file or directory`다. 그 말은
+    사실이지만 **손댈 곳을 가리키지 않는다** — 고칠 것은 도커가 아니라 비어 있는 기계 이름이다.
+
+    실제로 마케팅 회차가 그 말만 남기고 죽었고, 평가 계열 회차들도 같은 자리에 있다.
+    """
+    if not any(mark in output for mark in NO_DOCKER_MARKS):
+        return ""
+    return (
+        "이 회차가 **오케스트레이터 자기 기계에서** 컨테이너를 띄우려 했다 — 그 기계에는 "
+        "도커도 이미지도 없다. 고칠 곳은 도커가 아니라 비어 있는 기계 이름(`*_VM_NAME`·"
+        "`*_GCP_PROJECT`·`*_GCP_ZONE`)과 환경파일(`*_ENV_FILE`)이다"
+    )
+
+
 def run_entrypoint(
-    spec: ContainerSpec, entrypoint: Sequence[str], *, runner: Runner = run_subprocess
+    spec: ContainerSpec,
+    entrypoint: Sequence[str],
+    *,
+    runner: Runner = run_subprocess,
+    trace_id: str = "",
 ) -> CommandResult:
     """컨테이너 안의 진입점 하나를 돌린다 — 수집 말고 다른 배치가 쓰는 자리.
 
@@ -300,7 +357,7 @@ def run_entrypoint(
     출력은 **성공해도** 내보낸다. 버리면 그 배치가 무엇을 했는지가 사라지고, 그것이 0건을
     가져온 소스를 성공과 구별할 수 없게 만든 바로 그 실수다.
     """
-    result = runner(build_command(spec, *entrypoint))
+    result = runner(build_command(spec, *entrypoint, trace_id=trace_id))
     headline = (
         f"[{entrypoint[-1]}] 완료"
         if result.exit_code == 0

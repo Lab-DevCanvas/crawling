@@ -26,7 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from scripts.orchestration.containers import ContainerSpec, run_entrypoint
+from scripts.orchestration.containers import ContainerSpec, no_machine_hint, run_entrypoint
 
 
 class EvaluationError(Exception):
@@ -394,6 +394,9 @@ def stage_failure_reason(stage: str, record: dict[str, object]) -> str:
     if exit_code == 0:
         return ""
     output = str(record.get("output", "")).strip()
+    hint = no_machine_hint(output)
+    if hint:
+        return f"{stage}: {hint}"
     if exit_code == EVIDENCE_UNREADABLE_EXIT_CODE:
         return f"{stage}: 증거를 읽지 못했다(종료 {exit_code}) — 앞 단계를 먼저 본다\n{output}"
     return f"{stage}: 종료 {exit_code}\n{output}"

@@ -85,13 +85,10 @@ def publish_marketing() -> None:
         """회차를 돌리고 그 결과를 돌려준다."""
         trace_id = trace_for_run(DAG_ID, "")
         command = build_marketing_command(
-            CONTAINER,
             dry_run=CONFIG.dry_run,
             lookback_days=CONFIG.lookback_days,
-            trace_id=trace_id,
         )
-        # 명령의 앞부분(도커 호출)은 `build_command`가 이미 붙였다. 진입점만 떼어 넘긴다.
-        result = run_entrypoint(CONTAINER, command[command.index("python") :])
+        result = run_entrypoint(CONTAINER, command, trace_id=trace_id)
         logger.info(result.stdout[-CONFIG.kept_output :])
         return {
             "exit_code": result.exit_code,

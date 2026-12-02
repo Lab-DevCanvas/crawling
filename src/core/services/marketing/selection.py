@@ -76,17 +76,31 @@ def pick_fresh(items: Sequence[Item], today: date) -> Item | None:
 
 
 def pick_closing(
-    items: Sequence[Item], today: date, *, min_days: int, max_days: int
+    items: Sequence[Item],
+    today: date,
+    *,
+    min_days: int,
+    max_days: int,
+    used: Sequence[Item] = (),
 ) -> Item | None:
-    """마감이 창 안에 드는 것 중 **가장 가까운 것**.
+    """마감이 창 안에 드는 것 중 **가장 가까운 것**. 앞 자리가 쓴 것은 뺀다.
 
     하한을 두는 이유: 내일 끝나는 것을 알려 주면 읽는 사람이 손쓸 시간이 없다. 상한을 두는
     이유: 두 달 뒤 마감은 "다가온다"가 아니다.
+
+    `used`가 여기 있는 이유: **앞의 두 자리가 같은 공고를 집지 않는다**는 것은 이 모듈이 지키는
+    불변식이다. `pick_fresh`가 "마감이 가장 늦은 것"을 고르는 것만으로는 부족하다 — 후보가
+    하나뿐인 날에는 둘이 같은 것을 집고, 그러면 **하루에 같은 글이 두 번 나간다.** 전에는 그
+    가드가 조립 지점에만 있어서, 이 모듈의 시험은 "둘이 같은 것을 집지 않는다"를 단정하면서도
+    후보를 둘 넣어 둔 덕에 통과했다(가드 없이도 초록이었다).
     """
+    taken = {one.item_id for one in used}
     window = [
         one
         for one in items
-        if (left := _days_left(one, today)) is not None and min_days <= left <= max_days
+        if one.item_id not in taken
+        and (left := _days_left(one, today)) is not None
+        and min_days <= left <= max_days
     ]
     if not window:
         return None

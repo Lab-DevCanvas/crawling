@@ -106,7 +106,31 @@ if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" >/dev/null 2>&1
   echo "  기계가 명령을 받고 Docker가 들어올 때까지 기다린다"
   wait_for_docker "$VM_NAME" "$ZONE"
 else
-  echo "  이미 존재 — 건너뜀"
+  echo "  이미 존재 — 만드는 일은 건너뛰고 **권한 범위만 확인한다**"
+  # 왜 이미 있는 기계의 권한 범위를 다시 보는가: 이 기계는 다른 기계로 `gcloud compute ssh`를
+  # 해서 수집·색인을 띄운다. 그 호출은 `cloud-platform` 범위를 요구하는데, 기계를 **스냅샷에서
+  # 다시 만들면 범위가 기본값으로 돌아간다** — 만드는 줄을 거치지 않으므로 위 `--scopes`가
+  # 적용되지 않는다. 그러면 기계는 멀쩡히 돌고 화면도 초록인데 모든 회차가 "소스 목록을 얻지
+  # 못했다"로 끝난다. 실제로 그 상태로 수집이 나흘 멈췄다.
+  #
+  # 고치지 않고 거절하는 이유: 범위를 바꾸려면 기계를 멈춰야 하고, 배포가 멋대로 기계를 멈추면
+  # 돌고 있던 회차가 함께 죽는다. 사람이 고를 일이다.
+  scopes=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \
+    --format='value(serviceAccounts[0].scopes)')
+  case "$scopes" in
+    *cloud-platform*)
+      echo "  권한 범위 확인 — cloud-platform 있음"
+      ;;
+    *)
+      echo "[거절] $VM_NAME 의 권한 범위에 cloud-platform이 없다 — 이 기계는 다른 기계로" >&2
+      echo "       접속해 회차를 띄우므로 그 범위 없이는 모든 회차가 실패한다." >&2
+      echo "       고치는 법: gcloud compute instances stop $VM_NAME --zone=$ZONE &&" >&2
+      echo "       gcloud compute instances set-service-account $VM_NAME --zone=$ZONE" >&2
+      echo "       --scopes=https://www.googleapis.com/auth/cloud-platform &&" >&2
+      echo "       gcloud compute instances start $VM_NAME --zone=$ZONE" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 echo "[5/7] 오케스트레이터가 읽는 것만 전송 (dags/ · scripts/ · pipelines/ · 의존성 고정)"

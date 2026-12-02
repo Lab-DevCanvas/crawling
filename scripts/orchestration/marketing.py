@@ -17,9 +17,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 
-from scripts.orchestration.containers import ContainerSpec, build_command
+from scripts.orchestration.containers import no_machine_hint
+
+#: 컨테이너 안에서 회차를 여는 자리. 진입점 글자를 이 모듈이 소유한다 — 부르는 쪽(배선)이
+#: 경로를 적으면 경로가 두 곳에 생기고, 한쪽만 고쳐도 아무것도 깨지지 않는다.
+MARKETING_ENTRYPOINT: Final = ("python", "scripts/marketing/run_round.py")
 
 #: 진입점이 이 코드로 끝나면 **선언이 틀렸다**는 뜻이다(선언에 없는 플랫폼을 불렀다).
 #: 손 쓸 곳이 다른 실패와 달라 따로 가른다.
@@ -27,37 +32,61 @@ UNDECLARED_PLATFORM_EXIT_CODE: Final = 2
 
 
 def build_marketing_command(
-    spec: ContainerSpec,
     *,
     dry_run: bool = False,
     platform: str = "",
     lookback_days: int = 0,
-    trace_id: str = "",
-) -> list[str]:
-    """마케팅 회차 컨테이너를 띄우는 명령.
+) -> tuple[str, ...]:
+    """마케팅 회차의 **진입점 argv.** 컨테이너를 띄우는 일은 `run_entrypoint`가 한다.
 
     창(`lookback_days`)을 0일 때 넘기지 않는 이유: 0을 넘기면 진입점이 "오늘 것만"으로 읽어
     **수집이 하루라도 밀린 날 아무것도 쓰지 못한다.** 넘기지 않으면 진입점의 기본값이 쓰인다.
+
+    ## 왜 도커 명령까지 만들지 않는가
+
+    만들면 배선이 그것을 **다시 조립해야** 한다. 실제로 그랬고 그 대가가 셋이었다 — 기계
+    이름이 설정된 순간 명령이 원격 셸 한 줄이 되어 진입점을 떼어낼 수 없어 모든 회차가
+    `ValueError`로 죽고, 이 기계에서 돌 때도 컨테이너 시간 제한과 추적 식별자가 조용히
+    버려졌다. 그래서 다른 빌더들(`build_variant_command`·`build_golden_command`)과 **같은
+    모양**으로 둔다: 조립은 한 곳에서 한 번만 한다.
     """
-    arguments = ["python", "scripts/marketing/run_round.py"]
+    command: list[str] = [*MARKETING_ENTRYPOINT]
     if dry_run:
-        arguments.append("--dry-run")
+        command.append("--dry-run")
     if platform.strip():
-        arguments += ["--platform", platform.strip()]
+        command += ["--platform", platform.strip()]
     if lookback_days > 0:
-        arguments += ["--lookback-days", str(lookback_days)]
-    return build_command(spec, *arguments, trace_id=trace_id)
+        command += ["--lookback-days", str(lookback_days)]
+    return tuple(command)
+
+
+def marketing_entrypoint_missing(command: Sequence[str]) -> str:
+    """진입점 argv의 모양이 틀렸으면 그 사유. 맞으면 빈 문자열.
+
+    이 자리가 필요한 이유: 이 목록은 그대로 컨테이너 안에서 돌아간다. 모양이 틀리면 컨테이너는
+    정상적으로 뜨고 **다른 것을 실행한 뒤 0으로 끝난다** — 회차는 초록이고 글은 나가지 않는다.
+    """
+    if tuple(command[: len(MARKETING_ENTRYPOINT)]) != MARKETING_ENTRYPOINT:
+        return f"진입점이 {MARKETING_ENTRYPOINT}로 시작하지 않는다: {list(command)[:3]}"
+    return ""
 
 
 def marketing_failure_reason(record: dict[str, object]) -> str:
     """이 회차를 실패로 볼 이유. 없으면 빈 문자열.
 
-    종료 코드만 본다. 몇 곳에 올렸는지는 **실패의 기준이 아니다** — 올리지 못하는 플랫폼이
-    있는 것이 지금의 정상이기 때문이다. 그 내역은 알림이 따로 전한다.
+    몇 곳에 올렸는지는 **실패의 기준이 아니다** — 올리지 못하는 플랫폼이 있는 것이 지금의
+    정상이기 때문이다. 그 내역은 알림이 따로 전한다.
+
+    출력도 한 번 읽는 이유: 종료 코드가 같아도 손댈 곳이 전혀 다른 실패가 하나 있다(기계 이름이
+    비어 회차가 오케스트레이터 안에서 돈 경우). 그 경우를 가려내지 않으면 사람이 글 만드는 쪽을
+    뒤지게 된다.
     """
     exit_code = record.get("exit_code")
     if not exit_code:
         return ""
+    hint = no_machine_hint(str(record.get("output", "")))
+    if hint:
+        return f"마케팅 회차가 돌지 못했다 — {hint}"
     if exit_code == UNDECLARED_PLATFORM_EXIT_CODE:
         return (
             "선언에 없는 플랫폼을 불렀다 — 고칠 곳은 코드가 아니라 "

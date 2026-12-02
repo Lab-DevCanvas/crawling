@@ -43,9 +43,12 @@
 - `src/shared/config/settings.py` — `anthropic_api_key` 필드의 기본값이 빈 문자열이다. 이 값이
   비어 있어도 앱은 뜨고, 실제 AI 호출 시점에 인증 에러가 난다.
 - `.env.example` — `ANTHROPIC_API_KEY=` 키만 있고 값이 없다.
-- `.github/workflows/deploy-gcp.yml` — 배포 스텝이 컨테이너에 넘기는 시크릿 목록에
-  `ANTHROPIC_API_KEY`가 없다. 즉 키를 발급하더라도 배포 서버에 도달하려면 이 목록에 먼저 추가해야
-  한다. (`MONGODB_URI` 등 다른 키는 GitHub Secrets에 정상 등재돼 있어 이 문제와 무관하다.)
+- 배포 경로에 **따로 더할 목록은 없다.** 값은 비밀값 저장소(Infisical)에서 받아
+  `scripts/export_infisical_env.py` → `scripts/render_deploy_env.sh`가 `.env.example`의 활성
+  키를 전부 환경파일로 렌더링한다. `ANTHROPIC_API_KEY`는 `.env.example`의 활성 키이므로,
+  **저장소에 값을 넣는 순간 다음 배포부터 컨테이너에 닿는다.** 저장소 비밀값에는 부트스트랩
+  세 값과 GCP 인증만 두기로 했고 그 규칙은 `scripts/checks/workflow_secrets.py`가 지킨다 —
+  같은 값을 두 곳에 두면 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다.
 - `src/infra/ai_anthropic.py` — 이 키로 Anthropic 클라이언트를 만드는 유일한 지점이다.
 
 #### 데이터 정제 배치
@@ -155,13 +158,16 @@
 ### collector의 `fetch_all()` — 대부분의 소스에서 `fetch_today()`와 동일하다
 
 `BaseCollector`(`src/collectors/base.py`)는 정기 수집용 `fetch_today()`와 백필/초기 적재용
-`fetch_all()` 두 인터페이스를 요구한다. 그런데 쪽을 끝까지 넘기는 소스(정부 OpenAPI 두 소스,
-청약홈, LH 청약플러스)를 제외한 나머지는 `fetch_all()`이 `fetch_today()`와 같은 것을 반환한다 —
+`fetch_all()` 두 인터페이스를 요구한다. 그런데 쪽을 끝까지 넘기는 **두 소스**(청년센터
+OpenAPI, 청약홈)를 제외한 나머지는 `fetch_all()`이 `fetch_today()`와 같은 것을 반환한다 —
 목록 첫 화면(또는 검증된 1페이지)만 가져온다. 즉 **지금 이 저장소에는 과거 데이터를 소급 수집하는
 경로가 대부분의 소스에서 없다.** 정기 수집이 매일 첫 화면을 훑어 쌓는 것이 주된 적재 방식이다.
 
-LH 청약플러스는 쪽을 끝까지 넘기지만 그것이 소급 수집이 되지는 않는다 — 목록 화면의 기본 조건이
-"공고중 + 최근 2개월"이라 끝까지 넘겨도 지금 열려 있는 공고가 전부다.
+복지로와 LH 청약플러스도 쪽을 넘기는 구조이지만 `fetch_all()`과 `fetch_today()`가 **같은
+함수로 수렴한다** — 그 사실은 각 수집기의 docstring과
+[`collector-integration.md`](./collector-integration.md)가 소유한다. LH 쪽은 소급 수집이
+되지도 않는다: 목록 화면의 기본 조건이 "공고중 + 최근 2개월"이라 끝까지 넘겨도 지금 열려 있는
+공고가 전부다.
 
 - 어느 소스가 그런지의 단일 진실은 코드다. 저장소 루트에서 아래를 돌리면 해당 소스가 전부 나온다
   (개수를 여기 적지 않는 이유는, 소스가 늘거나 구현이 채워지면 곧바로 낡기 때문이다).

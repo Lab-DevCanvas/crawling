@@ -296,6 +296,16 @@ class MarketingConfig:
     창(`lookback_days`)을 값으로 두는 이유: 수집이 며칠 밀린 날 창이 좁으면 **쓸 공고를 하나도
     찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 기계를 고치지 않고 창만 넓힐 수
     있어야 한다.
+
+    ## 왜 기계와 환경파일을 수집에서 물려받는가
+
+    마케팅 회차는 **수집과 같은 이미지를 같은 기계에서** 돌린다 — 쓸 것이 수집이 쌓은 원장이고,
+    그 원장에 닿는 비밀값이 그 기계의 환경파일에 있다. 그래서 같은 값을 비밀값 저장소에 한 벌
+    더 넣지 않고 수집 쪽 값을 물려받는다. 한 벌 더 넣으면 기계를 옮기는 날 한쪽만 고쳐지고,
+    **그때 마케팅은 없는 기계로 접속하며 조용히 실패한다.**
+
+    물려받지 않고 비워 두었던 대가가 실제로 있었다: 기계 이름이 비어 오케스트레이터가 자기
+    기계에서 컨테이너를 띄우려 들었고, 그 기계에는 이미지도 환경파일도 없다.
     """
 
     image: str
@@ -314,10 +324,12 @@ class MarketingConfig:
         return cls(
             image=_env("MARKETING_IMAGE", "taco-infocroll-api"),
             memory_limit=_env("MARKETING_MEMORY_LIMIT", "500m"),
-            env_file=_env("MARKETING_ENV_FILE", str(REPO_ROOT / ".env")),
-            project=_env("MARKETING_GCP_PROJECT", ""),
-            zone=_env("MARKETING_GCP_ZONE", ""),
-            vm_name=_env("MARKETING_VM_NAME", ""),
+            env_file=_env(
+                "MARKETING_ENV_FILE", _env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env"))
+            ),
+            project=_env("MARKETING_GCP_PROJECT", _env("COLLECTOR_GCP_PROJECT", "")),
+            zone=_env("MARKETING_GCP_ZONE", _env("COLLECTOR_GCP_ZONE", "")),
+            vm_name=_env("MARKETING_VM_NAME", _env("COLLECTOR_VM_NAME", "")),
             lookback_days=int(_env("MARKETING_LOOKBACK_DAYS", "3")),
             # **기본이 시험 실행이다.** 켜는 것은 사람이 한 번 정하는 일이고, 꺼 두는 쪽이
             # 틀렸을 때 싸다 — 켜 둔 채 틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다.

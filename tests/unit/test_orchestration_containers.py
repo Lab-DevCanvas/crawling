@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from scripts.orchestration.containers import (
@@ -223,7 +225,11 @@ def test_the_real_runner_does_not_raise_on_a_failing_command():
     # 자식이 **바이트를 직접** 쓴다. `print`로 쓰면 자식이 자기 로케일로 부호화하므로 이 테스트가
     # 기계에 따라 다른 것을 검증하게 된다 — 여기서 보려는 것은 우리 쪽 해독이다.
     result = run_subprocess(
-        ["python", "-c", "import sys; sys.stdout.buffer.write('나왔다'.encode()); sys.exit(3)"]
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write('나왔다'.encode()); sys.exit(3)",
+        ]
     )
 
     assert result.exit_code == 3
@@ -239,7 +245,7 @@ def test_the_real_runner_survives_undecodable_output():
     from scripts.orchestration.containers import run_subprocess
 
     result = run_subprocess(
-        ["python", "-c", r"import sys; sys.stdout.buffer.write(b'\xff\xfe'); sys.exit(0)"]
+        [sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'\xff\xfe'); sys.exit(0)"]
     )
 
     assert result.exit_code == 0

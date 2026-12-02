@@ -20,14 +20,23 @@ def test_no_remote_command_uses_a_literal_backslash_n_as_a_line_break():
     보지 않으므로(그냥 또 하나의 인자다) 사람이 로그를 읽을 때까지 드러나지 않는다.
 
     `printf`는 예외다 — 거기서는 `\n`이 **의도된 출력**이다.
+
+    세 배포 스크립트를 함께 보는 이유: 막으려는 것은 "이 파일의 결함"이 아니라 **원격 명령을
+    글자로 조립하는 자리의 결함**이고, 그 자리는 세 곳에 있다. 한 파일만 보던 동안 같은 부류가
+    다른 스크립트에서 다시 났다.
     """
-    script = (CRAWLING_ROOT / "scripts" / "gcp_deploy.sh").read_text(encoding="utf-8")
+    offenders: list[str] = []
+    for name in ("gcp_deploy.sh", "gcp_deploy_rag.sh", "gcp_deploy_airflow.sh"):
+        script = (CRAWLING_ROOT / "scripts" / name).read_text(encoding="utf-8")
+        offenders += [
+            f"{name}: {line.strip()}"
+            # 찾는 것은 **글자 두 개**(역슬래시와 n)다. 참 개행을 찾으면 줄로 쪼갠 뒤라 하나도
+            # 없고, 그래서 이 관문은 결함을 넣어도 통과하는 상태로 오래 있었다.
+            for line in script.splitlines()
+            if "\\n" in line and "printf" not in line
+        ]
 
-    offenders = [
-        line.strip() for line in script.splitlines() if "\n" in line and "printf" not in line
-    ]
-
-    assert not offenders, f"리터럴 \n이 명령에 섞였다: {offenders}"
+    assert not offenders, f"리터럴 역슬래시-n이 명령에 섞였다: {offenders}"
 
 
 def test_no_remote_command_contains_a_double_quote():
