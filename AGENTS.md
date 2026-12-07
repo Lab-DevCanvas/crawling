@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.7 · 최종 갱신: 2026-11-22
+> 버전: 3.8 · 최종 갱신: 2026-12-07
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -183,6 +183,8 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | **런타임에 읽는 선언 폴더** | `scripts/should_deploy.sh`의 배포 판정 경로 + `.dockerignore`에서 제외하지 않기 |
 | **새 검사기** | 관문이면 `.github/workflows/ci.yml` · `.pre-commit-config.yaml` · 이 문서의 명령 목록(세 자리 전부). 관문이 아니라 보고만 하는 스크립트는 `scripts/checks/registration.py`의 `GATE_EXEMPT`에 사유와 함께 등록한다 |
 | **새 DAG** | `tests/dags/test_dag_parsing.py`(올라가는지 보는 유일한 자리) + 개수를 적은 안내 문서 |
+| **새 진입점 스크립트**(`scripts/*.py`·`*.sh`) | [`docs/directory-structure.md`](docs/directory-structure.md)의 **트리**(책임표만으로는 부족하다 — 트리를 읽는 사람에게는 없는 스크립트가 된다) |
+| **마케팅 선언의 분야 이름**(`prefers`·꼬리말) | 이름의 단일 출처는 `src/core/services/refinement/categorization.py`의 `CATEGORY_CHOICES`(+ 재분류가 닿지 않은 `LEGACY_CATEGORIES`). 꼬리말은 분야 전부와 `default`를 덮어야 한다 |
 | **오케스트레이션이 넘기는 새 인자** | 그 인자를 받는 진입점의 `add_argument`(받지 않으면 그 DAG의 모든 회차가 인자 오류로 끝난다) |
 | **검색 축의 새 구현**(자르는 방식·낱말 일치·관련성 판정·질문 해석) | 등록표(`src/api/deps.py`의 조립표 또는 `src/core/services/chunking.py`) + 조합 선언(`pipelines/variants.toml`) + 자르는 방식이면 **청크 ID 골든**. 절차와 그 각각을 무엇이 검증하는지는 [`docs/rag-variants-plan.md`](docs/rag-variants-plan.md) §7이 소유하고, 그 일을 **실제로 하는 순서**는 [`docs/rag-variants-guide.md`](docs/rag-variants-guide.md)가 소유한다 — 등록하면 적합성 시험이 **저절로** 그 구현을 보고, 빠뜨리면 조립·기동이 거절한다 |
 
