@@ -217,3 +217,22 @@ def test_provider_status_is_preserved_without_error_body():
     result = asyncio.run(sync_once(Events(), store, Reader(), Limited(), CharChunker()))
     assert result["failed"] == 1
     assert store.fail.call_args.args[1:] == ("AIProviderError:429", "embedding")
+
+
+def test_the_summary_carries_every_key_the_orchestrator_reads():
+    """회차 요약의 **열 이름**이 색인 배선이 읽는 것과 같아야 한다.
+
+    배선은 이 함수가 돌려준 것을 그대로 출력한 글을 읽고(`scripts/run_search_sync.py`),
+    목록에 없는 키는 통째로 버린다. 이름이 하나라도 갈리면 **색인 회차가 전부 실패하거나**
+    그 수치만 조용히 0으로 읽힌다 — 실제로 `abandoned`가 그래서 한 번도 울리지 않았다.
+
+    전에는 서비스 **소스에 그 글자가 있는지** 봤다. 주석에만 있어도 통과했고, 키를 상수에서
+    만들면 멀쩡한 코드가 실패했다. 지금은 한 회차를 실제로 돌려 **돌아온 것**을 본다.
+    """
+    from scripts.orchestration.indexing import SUMMARY_KEYS
+
+    result = asyncio.run(sync_once(Events(), Store(), Reader(), Embed(), CharChunker()))
+
+    assert set(SUMMARY_KEYS) <= set(result), (
+        f"배선이 읽는 열이 요약에 없다: {sorted(set(SUMMARY_KEYS) - set(result))}"
+    )
