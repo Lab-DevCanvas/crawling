@@ -78,6 +78,31 @@ def no_outbound_network(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def database_fails_fast(monkeypatch):
+    """대역으로 바꾸지 못한 저장소 호출이 **기다리지 않고 바로 실패하게** 한다.
+
+    `no_outbound_network`가 소켓을 막아도 pymongo는 바로 포기하지 않는다 — 서버 선택 제한
+    (요청 경로 5초, 배치 경로 30초)이 다 지나야 실패한다. 그 사이 시험은 **통과하면서** 그
+    시간을 전부 쓴다. 담기 실패를 삼키는 자리(감사 기록, 지표 회차)가 그런 자리라, 아무도
+    모르는 채 전체 묶음의 절반 가까이가 기다림이었다.
+
+    제한을 테스트에서만 20밀리초로 줄인다. **결과는 같다** — 닿지 못하면 `PyMongoError`다.
+    바뀌는 것은 그 결론에 이르는 시간뿐이다. 진짜로 저장소가 필요한 시험은 가짜 DB를 꽂으므로
+    이 값에 닿지 않는다.
+
+    `lru_cache`를 비우는 이유: 앞선 시험이 만든 클라이언트가 남아 있으면 그것이 들고 있는 옛
+    제한이 계속 쓰인다.
+    """
+    monkeypatch.setenv("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "20")
+    monkeypatch.setenv("MONGODB_BATCH_SERVER_SELECTION_TIMEOUT_MS", "20")
+    for factory in (db_module.get_client, db_module.get_batch_client, db_module.get_trace_client):
+        factory.cache_clear()
+    yield
+    for factory in (db_module.get_client, db_module.get_batch_client, db_module.get_trace_client):
+        factory.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def reset_settings_cache():
     """테스트마다 `get_settings()` 캐시를 비운다.
 
