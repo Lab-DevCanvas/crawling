@@ -33,6 +33,14 @@ CATEGORY_CHOICES: tuple[str, ...] = (
     "startup-support",  # 창업지원
 )
 
+#: 이전 체계가 붙였고 **재분류가 아직 닿지 않은 문서에 남아 있는** 카테고리 이름.
+#:
+#: `CATEGORY_CHOICES`에 없지만 원장에는 실재한다. 그래서 선언(마케팅의 `prefers`처럼)이 이 값을
+#: 가리키는 것은 지금 정상이고, 재분류가 끝나는 날 그 선언에서 빼는 자리다. 목록으로 두는
+#: 이유: 이 사실이 문서 산문에만 있던 동안 "선언의 분야 이름이 실재하는가"를 기계가 볼 수
+#: 없었다 — 오타와 낡은 이름이 같은 모양이라 둘을 가릴 근거가 없었다.
+LEGACY_CATEGORIES: tuple[str, ...] = ("government-policy",)
+
 _TOOL_NAME = "classify_category"
 
 _TASK_INSTRUCTIONS = (

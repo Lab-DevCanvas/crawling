@@ -39,7 +39,9 @@ def database() -> Any:
     return mongomock.MongoClient()["taco"]
 
 
-def _store(database: Any, *, days_left: int | None = 20, fresh: bool = True) -> None:
+def _store(
+    database: Any, *, days_left: int | None = 20, fresh: bool = True, category: str = "contest"
+) -> None:
     """원장에 공고 한 건을 둔다. 회차가 보는 필드만 채운다."""
     now = datetime.now(UTC)
     end = "" if days_left is None else (now + timedelta(days=days_left)).date().isoformat()
@@ -49,7 +51,7 @@ def _store(database: Any, *, days_left: int | None = 20, fresh: bool = True) -> 
             "title": "공모전 하나",
             "summary": "요약 한 줄",
             "detail_url": "https://example.invalid/op-1",
-            "category": "contest",
+            "category": category,
             "period_end": end,
             "last_seen_at": now,
             "first_collected_at": now if fresh else now - timedelta(days=9),
@@ -178,3 +180,28 @@ def test_a_platform_without_a_publisher_is_refused_before_anything_goes_out(
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: {"x": _Posts("x")})
 
     assert _run(monkeypatch) == 2
+
+
+# --- 꼬리말은 선언에서 온다 -----------------------------------------------------
+
+
+def test_the_tail_comes_from_the_declaration(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """문구가 코드에 박혀 있으면 한 줄 고치는 일이 배포가 된다 — 그 약속을 글이 지키는지 본다."""
+    tails = run_round._declaration("hashtags.toml")
+    _store(database)
+    _run(monkeypatch, "--platform", "x")
+
+    assert tails["hashtags"]["contest"] in wired["x"].sent[0]
+
+
+def test_an_unknown_category_falls_back_to_the_declared_default(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """원장에는 선언에 없는 분야가 남아 있을 수 있다 — 그때 글 끝이 비면 그대로 올라간다."""
+    tails = run_round._declaration("hashtags.toml")
+    _store(database, category="재분류-이전-이름")
+    _run(monkeypatch, "--platform", "x")
+
+    assert tails["default"] in wired["x"].sent[0]
