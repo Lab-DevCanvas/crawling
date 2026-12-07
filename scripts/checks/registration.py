@@ -9,6 +9,8 @@
 | 새 런타임 선언 파일 | 배포 판정 경로 | 하나 중 하나 |
 | 새 검사기 | CI · pre-commit · 진입 문서 | 여덟 |
 | 새 DAG | 파싱 확인의 등록 목록 | 추적 수단 자체가 없었다 |
+| 마케팅 선언의 분야 이름 | 분야 이름의 단일 출처 | 낡은 이름 하나와 빠진 분야 셋 |
+| 새 진입점 스크립트 | 디렉터리 문서의 트리 | 일곱 |
 
 빠뜨려도 **아무것도 실패하지 않는다.** 그래서 사람이 물어볼 때까지 남아 있었고, 그 질문이 매번
 반복됐다. 이 검사기는 그 질문을 관문으로 바꾼다.
@@ -50,7 +52,7 @@ IGNORE_FILE = Path(".dockerignore")
 #:
 #: 이 폴더의 파일이 바뀌면 배포가 일어나야 한다 — 빠지면 선언만 바꾼 커밋이 배포되지 않고
 #: 서버가 옛 내용으로 계속 돈다. 실제로 그랬다.
-RUNTIME_DIRS: tuple[str, ...] = ("pipelines",)
+RUNTIME_DIRS: tuple[str, ...] = ("pipelines", "marketing")
 
 #: 디렉터리 문서에 적지 않는 최상위 폴더와 그 이유.
 STRUCTURE_EXEMPT: dict[str, str] = {
@@ -87,6 +89,16 @@ def _read(repo_root: Path, relative: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
+def _tree_block(document: str) -> str:
+    """디렉터리 문서의 **첫 울타리 블록** — 전체 트리가 사는 자리.
+
+    블록을 찾지 못하면 빈 문자열을 돌려준다. 그러면 모든 폴더가 위반이 되어 검사가 조용히
+    꺼지지 않는다 — 트리를 못 읽은 것과 트리에 다 적힌 것은 구별돼야 한다.
+    """
+    parts = document.split("```")
+    return parts[1] if len(parts) > 2 else ""
+
+
 def unregistered_directories(repo_root: Path) -> list[str]:
     """디렉터리 문서에 적히지 않은 최상위 폴더.
 
@@ -96,9 +108,13 @@ def unregistered_directories(repo_root: Path) -> list[str]:
     document = _read(repo_root, STRUCTURE_DOC)
     if not document:
         return [f"{STRUCTURE_DOC.as_posix()}를 읽을 수 없다 — 이 검사가 공회전한다"]
+    # **트리에서 찾는다.** 문서 어디에든 이름이 있으면 통과이던 동안, 책임표에만 적힌 폴더가
+    # 트리에서 빠진 채 남았다(`marketing/`이 그랬다). 완전함을 자임하는 것은 트리고, 트리를
+    # 읽는 사람은 거기 없는 폴더를 **없는 것으로 읽는다.**
+    tree = _tree_block(document)
     missing = []
     for name in _tracked_top_level_dirs(repo_root):
-        if name in STRUCTURE_EXEMPT or f"{name}/" in document:
+        if name in STRUCTURE_EXEMPT or f"{name}/" in tree:
             continue
         missing.append(
             f"최상위 폴더 `{name}/`가 {STRUCTURE_DOC.as_posix()}에 없다 — "
@@ -106,6 +122,32 @@ def unregistered_directories(repo_root: Path) -> list[str]:
             f"적지 않는 이유를 {__name__.rsplit('.', 1)[-1]}의 STRUCTURE_EXEMPT에 등록할 것"
         )
     return missing
+
+
+def unregistered_scripts(repo_root: Path) -> list[str]:
+    """디렉터리 문서의 트리에 **적히지 않은 진입점 스크립트.**
+
+    그 트리는 `scripts/`의 파일을 하나씩 적는다 — 어느 스크립트가 무엇을 하는지 거기서 찾기
+    때문이다. 빠뜨려도 아무것도 실패하지 않고, 실제로 일곱이 빠져 있었다. 그중 둘은 골든셋을
+    만들고 RAG 증거를 모으는 자리였다: 문서만 읽는 사람에게는 **그 일을 하는 수단이 없다.**
+    """
+    tree = _tree_block(_read(repo_root, STRUCTURE_DOC))
+    if not tree:
+        return [f"{STRUCTURE_DOC.as_posix()}의 트리를 읽을 수 없다 — 이 검사가 공회전한다"]
+    folder = repo_root / "scripts"
+    found = sorted(
+        path.name
+        for path in folder.glob("*")
+        if path.is_file() and path.suffix in (".py", ".sh") and path.name != "__init__.py"
+    )
+    if not found:
+        return ["`scripts/`에서 진입점을 하나도 찾지 못했다 — 폴더 이름이 바뀌면 이 검사가 꺼진다"]
+    return [
+        f"`scripts/{name}`이 {STRUCTURE_DOC.as_posix()}의 트리에 없다 — "
+        f"그 문서에서 수단을 찾는 사람에게는 없는 스크립트다"
+        for name in found
+        if name not in tree
+    ]
 
 
 def unregistered_runtime_dirs(repo_root: Path) -> list[str]:
@@ -240,6 +282,76 @@ def stale_exemptions(repo_root: Path) -> list[str]:
     return violations
 
 
+#: 마케팅 선언이 분야 이름을 쓰는 자리들.
+MARKETING_DIR = Path("marketing")
+PLATFORM_DECLARATION = MARKETING_DIR / "platforms.toml"
+HASHTAG_DECLARATION = MARKETING_DIR / "hashtags.toml"
+
+
+def _known_categories() -> tuple[str, ...]:
+    """지금 실재하는 분야 이름 — 선언된 것과, 재분류가 아직 닿지 않은 옛 이름."""
+    from src.core.services.refinement.categorization import (
+        CATEGORY_CHOICES,
+        LEGACY_CATEGORIES,
+    )
+
+    return tuple(CATEGORY_CHOICES) + tuple(LEGACY_CATEGORIES)
+
+
+def unknown_marketing_categories(repo_root: Path) -> list[str]:
+    """마케팅 선언이 **실재하지 않는 분야 이름**을 들고 있거나, 분야를 빠뜨린 것.
+
+    왜 이것이 조용한가: 분야 이름은 선언 안에서 그냥 글자다. 오타든 낡은 이름이든 그 이름과
+    맞는 공고가 **하나도 없을 뿐**이고, 그러면 그 플랫폼의 소재 풀이 비어 회차가 "소재를 찾지
+    못했다"로 끝난다 — 고칠 곳이 선언의 한 글자인데 그 사실이 어디에도 나오지 않는다.
+
+    꼬리말 쪽은 반대 방향으로 조용하다. 분야가 빠지면 기본 꼬리말로 떨어지므로 아무것도
+    실패하지 않고, 그 분야의 글만 매일 일반 문구를 달고 나간다.
+    """
+    import tomllib
+
+    known = set(_known_categories())
+    violations: list[str] = []
+    for relative in (PLATFORM_DECLARATION, HASHTAG_DECLARATION):
+        try:
+            declared = tomllib.loads(_read(repo_root, relative))
+        except (OSError, tomllib.TOMLDecodeError) as error:
+            violations.append(
+                f"{relative.as_posix()}를 읽지 못했다({type(error).__name__}) — "
+                f"읽지 못한 것을 통과로 넘기면 이 검사가 조용히 꺼진다"
+            )
+            continue
+        if relative == PLATFORM_DECLARATION:
+            for name, platform in declared.get("platforms", {}).items():
+                for category in platform.get("prefers", ()):
+                    if category not in known:
+                        violations.append(
+                            f"{relative.as_posix()}의 `{name}.prefers`에 실재하지 않는 분야 "
+                            f"`{category}`가 있다 — 그 이름과 맞는 공고는 하나도 없고, 회차는 "
+                            f"소재를 찾지 못한 것으로 끝난다. 이름의 단일 출처는 "
+                            f"`CATEGORY_CHOICES`다"
+                        )
+            continue
+        if not str(declared.get("default", "")).strip():
+            violations.append(
+                f"{relative.as_posix()}에 `default` 꼬리말이 없다 — 분야를 모르는 공고가 "
+                f"오는 순간 회차가 그 자리에서 죽는다"
+            )
+        tails = declared.get("hashtags", {})
+        for category in tails:
+            if category not in known:
+                violations.append(
+                    f"{relative.as_posix()}에 실재하지 않는 분야 `{category}`의 꼬리말이 있다"
+                )
+        for category in _known_categories():
+            if category not in tails:
+                violations.append(
+                    f"{relative.as_posix()}에 분야 `{category}`의 꼬리말이 없다 — 그 분야의 "
+                    f"글만 조용히 기본 꼬리말을 달고 나간다"
+                )
+    return violations
+
+
 #: 평가 지표 선언 파일의 자리. 검사기가 **가리킨 저장소**의 것을 읽어야 한다 — 설치된 모듈의
 #: 기본 경로를 읽으면 이 규칙이 `repo_root`를 보지 않게 되고, 그러면 빈 저장소에서도 통과한다.
 METRICS_DECLARATION = Path("pipelines") / "evaluation_metrics.toml"
@@ -351,6 +463,8 @@ RULES = {
     "평가 지표 등록": unregistered_metrics,
     "무예산 경로": budget_free_default,
     "기준선 정합": unbaselined_metrics,
+    "분야 이름": unknown_marketing_categories,
+    "스크립트 등록": unregistered_scripts,
 }
 
 
