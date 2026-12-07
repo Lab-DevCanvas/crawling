@@ -90,6 +90,12 @@ def client(writes, monkeypatch) -> TestClient:
     # 운영 저장소로 나간다(그물망이 실제로 그것을 잡았다).
     original_get_db = db_module.get_db
     monkeypatch.setattr(db_module, "get_db", lambda: recording)
+    # **이 모듈이 들고 있는 이름도 바꾼다.** 이 앱은 기동할 때 `get_db()`를 자기 이름으로
+    # 직접 부르는데(감사 원장), 그 호출은 위 두 줄에 걸리지 않는다 — 이름을 import 시점에
+    # 붙잡았기 때문이다. 걸리지 않는 동안 감사 기록이 **실제 저장소로** 나갔고, 요청마다
+    # 접속 시간제한(5초)을 기다려 이 파일 하나가 한 회차에 3분을 썼다. 더 나쁜 것은 그 쪽
+    # 손잡이로 나간 쓰기는 아래 그물망(기록 껍데기)에 **보이지 않는다**는 점이다.
+    monkeypatch.setattr(workbench_app, "get_db", lambda: recording)
     workbench_app.app.dependency_overrides[original_get_db] = lambda: recording
     with TestClient(workbench_app.app) as made:
         yield made
