@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.14 · 최종 갱신: 2026-11-22
+> 버전: 2.15 · 최종 갱신: 2026-12-07
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -168,15 +168,16 @@
 - **로그 파일명**은 대응 문서의 파일명을 따른다(`docs/testing.md` → `logs/testing.md`). 다만 그
   이름이 이미 다른 대응 문서의 로그이거나 여러 문서를 한 세트로 묶는 경우에는 그 문서군을
   가리키는 이름을 쓰고, 어디에 대응하는지는 인용 블록이 밝힌다 — `logs/AGENTS.md`(루트와 계층별
-  `AGENTS.md` 6개)와 `logs/cron.md`(`cron/README.md` — 파일명이 `docs/README.md`의 로그와
+  `AGENTS.md`를 한 세트로 묶는다)와 `logs/cron.md`(`cron/README.md` — 파일명이 `docs/README.md`의 로그와
   겹친다)가 그 경우다.
 
-`docs/*.md`와 파일명이 1:1로 맞지 않는 로그는 넷이다 — 특정 문서가 아니라 프로젝트 전반에 걸친
+`docs/*.md`와 파일명이 1:1로 맞지 않는 로그는 다섯이다 — 특정 문서가 아니라 프로젝트 전반에 걸친
 이력을 담아 **대응 문서가 없는** [`logs/migration.md`](../logs/migration.md)(디렉토리 구조
 재배치)와 [`logs/opportunity-collector.md`](../logs/opportunity-collector.md)(기능 범위 판단),
 그리고 `docs/` 밖의 문서를 대응 문서로 갖는 [`logs/AGENTS.md`](../logs/AGENTS.md)(루트
-`AGENTS.md`와 계층별 `AGENTS.md` 5개를 한 세트로 묶는다)와
-[`logs/cron.md`](../logs/cron.md)(`cron/README.md`). 대응 문서가 없는 로그는 위 둘 외에 만들지
+`AGENTS.md`와 계층별 `AGENTS.md` 5개를 한 세트로 묶는다),
+[`logs/cron.md`](../logs/cron.md)(`cron/README.md`), [`logs/marketing.md`](../logs/marketing.md)
+(`marketing/README.md`). 대응 문서가 없는 로그는 위 둘 외에 만들지
 않는다. 반대 방향으로는, 스크립트가 통째로 재생성하는 문서(`api-reference.md`)는 사람이 고치지
 않으므로 대응 로그를 두지 않는다.
 
