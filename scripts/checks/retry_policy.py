@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import ast
-import re
 from pathlib import Path
 from typing import Final
 
@@ -198,6 +197,3 @@ def rendered_table(repo_root: Path) -> str:
     for dag, task, retries, delay, limit in rows_from_code(repo_root):
         lines.append(f"| `{dag}` | `{task}` | {retries} | {delay} | {limit} |")
     return "\n".join(lines)
-
-
-_ = re  # 문서 표의 서식은 위에서 문자열로 다룬다 — 정규식은 쓰지 않는다.
