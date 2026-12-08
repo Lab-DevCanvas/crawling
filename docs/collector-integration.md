@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.14 · 최종 갱신: 2026-11-09
+> 버전: 2.15 · 최종 갱신: 2026-12-08
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -191,6 +191,7 @@ VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행�
 |---|---|---|
 | 항목 상세 1건 | `src/collectors/http.py`의 `get_detail()` | 일시 오류는 총 3회 지수 백오프, 404/410은 영구 실패, 그 밖의 4xx는 설정 오류, `Retry-After` 없는 429는 한도 소진으로 분류한다 |
 | 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다 |
+| 항목 1건(덧붙이는 상세) | 같은 곳 | 상세가 **값만 더하는** 소스(`detail_completes_item = False`)는 못 받아도 항목을 남기고, 실패는 똑같이 기록한다 — 값 하나를 못 얻었다고 이미 가진 항목을 버리지 않는다 |
 | HTTP 요청 1건(목록) | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
 | 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
 | 소스 하나 | `cron/collect_all.sh`의 루프(전체 실행 시에는 `run_all()`) | 그 소스의 컨테이너가 0이 아닌 코드로 끝나면 실패로 기록하고 **다음 소스로 넘어간다** — 한 소스 실패가 나머지 수집을 막지 않는다 |
@@ -205,6 +206,11 @@ cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 �
 있는지는 별도로 `.github/workflows/server-verify.yml`이 매일 확인한다([`ci-cd.md`](./ci-cd.md)).
 
 ## 4. 소스별 수집 흐름
+
+사람인은 상세에서 **기업 자체 주소**(메타 설명의 `홈페이지:` 줄)만 읽어 `homepage_url`에 둔다.
+공고별 외부 지원 링크는 사람인 `robots.txt`가 막은 경로를 거치므로 받지 않는다 — 그 판단은
+[소스별 수집 허용 범위](./source-crawl-policy.md)가 소유한다. 주소가 없으면 **비운다**(집계
+사이트 주소로 메우지 않는다). 그 값은 검색 뷰의 `search_official_url`로 간다.
 
 공모전 소스 allcon·linkareer는 상세 본문을 raw의 `detail_text`에 문단 단위로 보존한다. 링커리어는 요청한 공고 ID의 Apollo 객체와 그 본문 참조를 읽으며 이전 상세 형식도 지원한다. 목록 요약에는 본문 전체를 복사하지 않는다.
 
@@ -231,7 +237,7 @@ cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 �
 | `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(`activityTypeID` 필터만 다름) | 없음(목록별 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
 | `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `CampuspickActivityRaw` | `activity` |
 | `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
-| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 없음 | `source_job_id` | `SaraminRaw` | `job` |
+| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 자체 주소 하나를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
 | `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `JobkoreaRaw` | `job` |
 | `applyhome` | HTML 크롤 — 청약홈 APT 분양정보 목록의 서버 렌더링 표(`tr[data-pbno]`) | 있음: `pageIndex`. `fetch_today`는 1쪽, `fetch_all`은 마감 공고만 나오는 쪽을 만나면 멈춘다(상한 10쪽) | 없음(주택명 링크가 스크립트로 열려 상세를 GET으로 받을 주소가 HTML에 없다 — 필요한 필드는 목록에 다 있다) | `pblanc_no` | `ApplyhomeRaw` | `housing` |
 | `lh_apply` | HTML 크롤 — LH 청약플러스 공고 목록의 서버 렌더링 표. 메뉴 번호(`mi`)로 나뉜 임대(1026)·분양(1027) 두 목록을 한 collector가 순회 | 있음: `currPage`. 쪽이 빌 때까지(상한 20쪽) | 있음(공고마다 상세 1건 — 주택형·전용면적·보증금·월임대료가 목록에 전혀 없고 상세의 주택형별 표에만 있다) | `pan_id` | `LhApplyRaw` | `housing` |

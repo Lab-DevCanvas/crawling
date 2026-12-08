@@ -1553,6 +1553,7 @@ _필드 없음_
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `employment_type` | `string` 또는 `null` | 아니오 | 고용형태(사람인 달력 API는 제공 안 함 — 항상 null) |
 | `experience` | `string` 또는 `null` | 아니오 | 경력 조건 |
+| `homepage_url` | `string` 또는 `null` | 아니오 | 기업 자체 주소(상세 페이지의 메타 설명에서. 없으면 null) |
 | `job_category` | array of `string` 또는 `null` | 아니오 | 직무 분류(사람인 달력 API에 필드 없음 — 항상 빈 리스트) |
 | `location` | `string` 또는 `null` | 아니오 | 근무 지역 |
 | `source` | `string` | 예 | - |

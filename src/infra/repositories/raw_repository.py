@@ -308,6 +308,25 @@ class RawRepository:
         cursor = self._collection.find({field: {"$ne": None}}, {"source_native_id": 1, field: 1})
         return {doc["source_native_id"]: doc[field] for doc in cursor}
 
+    def native_ids_missing(self, field: str) -> list[str]:
+        """`field`가 없거나 비어 있는 문서의 원본 ID — 뒤늦게 필드를 채울 때 대상 목록이다."""
+        cursor = self._collection.find(
+            {"$or": [{field: {"$exists": False}}, {field: None}]}, {"source_native_id": 1}
+        ).sort("source_native_id", 1)
+        return [doc["source_native_id"] for doc in cursor]
+
+    def set_field(self, native_id: str, field: str, value: object) -> bool:
+        """문서 하나의 한 필드만 쓴다. 실제로 바뀌었는지를 돌려준다.
+
+        **버전 이력을 남기지 않는다.** 이력은 "원본이 바뀌었다"를 뜻하는 자리이고, 여기서 하는
+        일은 원본이 바뀐 것이 아니라 **처음부터 받아야 했던 값을 뒤늦게 채우는 것**이다. 이력에
+        섞으면 원본 변경 이력을 읽는 쪽이 사이트의 변화와 우리의 보충을 가릴 수 없다.
+        """
+        result = self._collection.update_one(
+            {"source_native_id": native_id}, {"$set": {field: value}}
+        )
+        return result.modified_count == 1
+
     def find_by_native_id(self, native_id: str, *, session=None) -> dict | None:
         return self._collection.find_one({"source_native_id": native_id}, session=session)
 

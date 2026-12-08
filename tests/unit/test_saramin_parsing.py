@@ -97,3 +97,50 @@ def test_parse_calendar_raises_on_invalid_json():
 
     with pytest.raises(RuntimeError):
         parser.parse_calendar("not json", "20260801")
+
+
+DETAIL_FIXTURE_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "fixtures", "saramin_detail.html"
+)
+
+
+def _load_detail_fixture() -> str:
+    with open(DETAIL_FIXTURE_PATH, encoding="utf-8") as f:
+        return f.read()
+
+
+def test_the_company_address_comes_off_the_real_detail_page():
+    """실제 저장본으로 본다 — 사람인은 메타 설명 한 줄에 `홈페이지:<주소>`를 적는다."""
+    assert parser.parse_homepage_url(_load_detail_fixture()) == "https://www.kakaogames.com"
+
+
+def test_a_posting_without_an_address_gives_nothing():
+    """없는 것을 사람인 주소로 메우면 그 필드는 '원문'을 뜻하지 못한다."""
+    html = '<meta name="description" content="(주)무홈페이지, 경력:신입, 마감일:2026-12-18" >'
+
+    assert parser.parse_homepage_url(html) is None
+
+
+def test_a_page_without_the_meta_line_gives_nothing():
+    """구조가 바뀌면 조용히 틀린 값을 만들지 말고 비운다 — 빈 값은 백필이 다시 집어 간다."""
+    assert parser.parse_homepage_url("<html><head></head></html>") is None
+
+
+def test_a_path_under_the_company_domain_is_kept():
+    """공고와 더 가까운 주소를 사이트가 줄 때가 있다 — 도메인만 남기지 않는다."""
+    html = '<meta name="description" content="회사, 홈페이지:jpg.josunhotel.com/main.do" >'
+
+    assert parser.parse_homepage_url(html) == "https://jpg.josunhotel.com/main.do"
+
+
+def test_the_aggregator_itself_is_not_an_origin_address():
+    """사람인이 자기 주소를 적는 경우가 있다. 그것을 원문으로 저장하면 뜻이 뒤집힌다."""
+    html = '<meta name="description" content="회사, 홈페이지:www.saramin.co.kr/recruit" >'
+
+    assert parser.parse_homepage_url(html) is None
+
+
+def test_text_that_is_not_an_address_is_refused():
+    html = '<meta name="description" content="회사, 홈페이지:추후 공지, 마감일:2026-12-18" >'
+
+    assert parser.parse_homepage_url(html) is None

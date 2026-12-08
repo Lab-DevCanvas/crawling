@@ -5,6 +5,21 @@
 그 항목의 기존 문서는 그대로 남는다 — 지난 회차의 상세를 이어 붙이지 않는다. 그 규칙을 수집기마다
 따로 구현하면 어느 하나만 어긋나므로, 항목별 시도·실패 기록·한도 중단을 `DetailTracker` 한 곳에 둔다.
 
+상세에는 두 종류가 있고, **어느 쪽인지는 수집기가 선언한다**(`detail_completes_item`):
+
+- **항목을 완성하는 상세** — 목록에 없는 필수 값(기간·분야)이 상세에만 있다. 못 받으면 그 항목을
+  뺀다(반쪽 항목은 저장하지 않는다). `enrich()`를 쓴다.
+- **항목에 덧붙이는 상세** — 목록만으로도 항목이 성립하고, 상세는 값을 더한다. 못 받으면 항목은
+  남고 덧붙일 값만 없다. `enrich_optional()`을 쓴다.
+
+둘을 가르는 이유: 덧붙이는 상세까지 "못 받으면 제외"로 다루면, **값을 하나 더 얻으려는 시도가
+실패했다는 이유로 이미 가진 항목을 버린다.** 사람인 채용은 목록(달력)에만 그 날짜의 공고가 실려
+있어, 한 회차에서 뺀 공고는 다음 날 달력에 없다 — 더 얻으려다 본체를 잃는다.
+
+**두 종류 모두 실패를 기록한다.** 덧붙이는 상세의 실패도 `failed`에 남고 회차 상태에 반영된다 —
+조용히 비는 것과 못 받은 것은 다르고, 그 차이를 지우면 "원문링크가 원래 없는 공고"와 "받다가
+실패한 공고"를 가를 수 없다.
+
 상태 기준은 **이번 회차의 대상**이다. 한도 때문에 시도하지 못한 항목은 대상이 아니라 "이연"으로 따로
 센다 — 전체를 기준으로 삼으면 한도가 있는 소스는 매일 부분수집이 되어 그 신호가 뜻을 잃는다.
 
@@ -121,6 +136,23 @@ class DetailTracker:
             if detail is not None:
                 complete.append({**item, **detail})
         return complete
+
+    def enrich_optional(
+        self,
+        items: list[dict],
+        native_id_of: Callable[[dict], str],
+        fetch_detail: Callable[[dict], dict],
+    ) -> list[dict]:
+        """각 항목에 상세를 합치되, **못 받은 항목도 그대로 돌려준다.**
+
+        덧붙이는 상세(모듈 머리글의 둘째 종류)를 받는 경로다. 실패는 `enrich()`와 똑같이
+        기록되므로 회차 상태에 드러난다 — 다만 항목을 버리지 않는다.
+        """
+        kept: list[dict] = []
+        for item in items:
+            detail = self.fetch(native_id_of(item), partial(fetch_detail, item))
+            kept.append({**item, **detail} if detail is not None else item)
+        return kept
 
     def record_failure(self, native_id: str, kind: FailureKind, reason: str) -> None:
         """이번 회차의 대상이었으나 받지 못한 항목을 기록한다."""
