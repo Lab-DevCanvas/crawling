@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.55 · 최종 갱신: 2026-12-09
+> 버전: 1.56 · 최종 갱신: 2026-12-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -291,6 +291,7 @@
 │   ├── check_doc_format.py         # 문서 헤더·이력 로그 서식 검사 진입점
 │   ├── report_marketing_ready.py   # 마케팅 발행에 필요한 키가 들어왔는지 보고(관문 아님)
 │   ├── triage_incident.py          # 역추적 → 손댈 파일·검색어·돌릴 시험(모델 없이)
+│   ├── propose_incident_fix.py     # 수정안을 만들고 경계를 판정해 파일로 남긴다(적용하지 않는다)
 │   ├── refresh_machine_env.sh     # 기계의 환경파일만 다시 쓴다(코드·컨테이너는 그대로)
 │   ├── check_retry_policy.py       # 작업 재시도·간격·작업 상한이 정책 표와 같은지 검사
 │   ├── check_token_transport.py    # 토큰 추출이 한 지점인지 검사 진입점
