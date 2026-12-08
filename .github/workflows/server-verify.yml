@@ -76,7 +76,11 @@ jobs:
           # 주소를 얻지 못하면 **그대로 멈춘다.** 빈 값을 넘기면 점검이 조용히 건너뛰어지고,
           # 그 침묵이 "오케스트레이터가 정상"으로 읽힌다.
           if [ -z "$address" ]; then
-            echo "오케스트레이터의 외부 주소를 얻지 못했다 — 기계가 꺼져 있거나 주소가 없다" >&2
+            # 아래 이슈·알림이 싣는 글은 `verification.log`에서 온다. 검증 단계에 닿기 전에
+            # 멈추면 그 파일이 없고, 그러면 알림이 "아무 글도 남기지 않았다"만 말한다 —
+            # 실제로 그렇게 이유 없는 이슈가 한 번 열렸다. 그래서 **멈추는 자리마다 그
+            # 파일에 이유를 적는다.**
+            echo "[FAIL] 오케스트레이터의 외부 주소를 얻지 못했다 — 기계가 꺼져 있거나 주소가 없다" | tee -a verification.log >&2
             exit 1
           fi
           echo "AIRFLOW_HEALTH_URL=http://${address}:8080/api/v2/monitor/health" >> "$GITHUB_ENV"
@@ -98,10 +102,19 @@ jobs:
           STALE_DAYS: "7"
         run: |
           set -euo pipefail
-          deployed=$(gcloud compute ssh taco-airflow-vm --project="$PROJECT_ID"             --zone=us-central1-a --quiet             --command='cat /opt/taco-airflow/deployed-revision' | tr -d '[:space:]')
+          # 표시를 붙여 **원격 명령의 출력만** 골라낸다. `gcloud compute ssh`는 러너에 열쇠가
+          # 없는 회차에 ssh-keygen을 돌리고 그 수다를 표준출력으로 쏟는다. 공백만 지워서 받으면
+          # 그 수다가 리비전 글자에 들러붙어, 멀쩡한 리비전이 "저장소에 없는 리비전"이 되고
+          # **손으로 올린 코드가 돈다**는 거짓 경보가 된다. 실제로 그렇게 한 번 울렸다.
+          raw=$(gcloud compute ssh taco-airflow-vm --project="$PROJECT_ID" --zone=us-central1-a --quiet --command='echo "deployed-revision=$(tr -d "[:space:]" < /opt/taco-airflow/deployed-revision)"')
+          deployed=$(echo "$raw" | sed -n 's/^deployed-revision=//p' | tail -1 | tr -d '[:space:]')
+          if [ -z "$deployed" ]; then
+            echo "[FAIL] 기계에서 배포 리비전을 읽지 못했다 — 파일이 없거나 ssh가 닿지 않았다" | tee -a verification.log >&2
+            exit 1
+          fi
           git fetch --quiet origin main
           if ! git cat-file -e "${deployed}^{commit}" 2>/dev/null; then
-            echo "배포된 리비전 ${deployed}이 이 저장소에 없다 — 손으로 올린 코드가 돌고 있다" >&2
+            echo "[FAIL] 배포된 리비전 ${deployed}이 이 저장소에 없다 — 손으로 올린 코드가 돌고 있다" | tee -a verification.log >&2
             exit 1
           fi
           behind=$(git rev-list --count "${deployed}..origin/main")
@@ -114,7 +127,7 @@ jobs:
           age_days=$(( ( $(date +%s) - merged_at ) / 86400 ))
           echo "가장 오래된 미배포 커밋: ${oldest} (${age_days}일 전)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$age_days" -ge "$STALE_DAYS" ]; then
-            echo "오케스트레이터가 ${behind}커밋 뒤처져 있고 가장 오래된 것이 ${age_days}일 됐다" >&2
+            echo "[FAIL] 오케스트레이터가 ${behind}커밋 뒤처져 있고 가장 오래된 것이 ${age_days}일 됐다" | tee -a verification.log >&2
             exit 1
           fi
 
@@ -139,6 +152,12 @@ jobs:
         run: |
           # `[FAIL]` 줄과 마지막 요약만 추린다. 전문을 실으면 이슈가 로그 덤프가 되고, 그러면
           # 다시 아무도 읽지 않는다.
+          # 파일이 없을 수도 있다 — 검증 단계에 닿기 전에 멈춘 회차다. 그때 `grep`과 `tail`이
+          # 실패하면 여는 표시만 쓰이고 닫는 표시가 빠져, 이 단계 자체가 "Matching delimiter
+          # not found"로 깨진다. 그러면 **이유가 하나도 실리지 않는다.**
+          if [ ! -s verification.log ]; then
+            echo "검증 단계에 닿기 전에 멈췄고 그 단계가 이유를 남기지 않았다" > verification.log
+          fi
           {
             echo 'lines<<REPORT_EOF'
             grep -E '^\[(FAIL|경고)\]' verification.log | head -20 || true
