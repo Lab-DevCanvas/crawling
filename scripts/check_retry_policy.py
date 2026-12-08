@@ -25,11 +25,14 @@ from scripts.checks.retry_policy import check_repo  # noqa: E402
 
 def main() -> int:
     violations = check_repo(CRAWLING_ROOT)
-    for message in violations:
-        print(f"[check_retry_policy] {message}")
     if violations:
+        # stdout에만 찍으면 CI 로그에서 정상 출력에 묻힌다 — 위반 내용 자체가 stderr로 가야 한다.
+        print(f"[check_retry_policy] 위반 {len(violations)}건 발견:", file=sys.stderr)
+        for violation in violations:
+            print(f"  - {violation}", file=sys.stderr)
         return 1
-    print("[check_retry_policy] 위반 없음")
+
+    print("[check_retry_policy] 위반 없음.")
     return 0
 
 
