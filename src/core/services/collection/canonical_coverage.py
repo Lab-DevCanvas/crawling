@@ -397,6 +397,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "saramin": frozenset(
         {
+            "application.official_url",
             "eligibility.experience_type",
             "opportunity_id",
             "organizations.name",
@@ -512,7 +513,8 @@ COVERAGE_NOTES: dict[str, str] = {
         "사이트가 본문을 이미 요약해 주므로 그 요약을 그대로 싣는다. 기관명 밖의 상세 필드는 없다"
     ),
     "saramin": (
-        "달력 응답이 고용형태와 직무 분류를 주지 않아 채용 상세가 비고, 경력 표기만 자격조건으로 간다"
+        "달력 응답이 고용형태와 직무 분류를 주지 않아 채용 상세가 비고, 경력 표기만 자격조건으로 간다. "
+        "채용 두 소스 중 기업 자체 주소가 오는 쪽이다 — 상세 페이지를 한 번 더 받아 얻는다"
     ),
     "jobkorea": (
         "채용 두 소스 중 고용형태·직무 분류가 실제로 오는 쪽이다 — 같은 도메인이라도 행이 다르다"

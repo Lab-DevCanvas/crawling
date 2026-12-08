@@ -25,10 +25,16 @@ SARAMIN_ITEM = {
     "detail_url": None,
     "location": None,
     "experience": None,
+    # 사람인만 상세에서 기업 자체 주소를 받는다 — 그래서 두 소스의 필드셋이 갈렸다.
+    "homepage_url": None,
     "employment_type": None,
     "job_category": [],
 }
-JOBKOREA_ITEM = {**SARAMIN_ITEM, "source": "jobkorea"}
+JOBKOREA_ITEM = {
+    key: value
+    for key, value in {**SARAMIN_ITEM, "source": "jobkorea"}.items()
+    if key != "homepage_url"
+}
 
 
 def test_to_raw_item_response_picks_model_by_source():

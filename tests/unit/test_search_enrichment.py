@@ -232,3 +232,19 @@ def test_allforyoung_explicit_application_link_resolves_host_difference(apply_ur
     if expected == 1:
         assert groups == {"a": [second]}
         assert retained[0] is first
+
+
+def test_saramin_shows_the_company_address_as_the_origin_link():
+    """집계 사이트에서 가져온 공고의 '원문'은 기업 자체 주소다."""
+    doc = {"source": "saramin", "detail_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view"}
+
+    enriched = enrich_search_document(doc, {"homepage_url": "https://company.example.com"})
+
+    assert enriched["search_official_url"] == "https://company.example.com"
+
+
+def test_saramin_without_a_company_address_leaves_the_origin_link_empty():
+    """집계 주소로 메우면 그 자리가 '원문'을 뜻하지 못한다 — 비우는 것이 정보다."""
+    doc = {"source": "saramin", "detail_url": "https://www.saramin.co.kr/zf_user/jobs/relay/view"}
+
+    assert enrich_search_document(doc, {})["search_official_url"] is None

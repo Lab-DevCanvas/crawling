@@ -4,6 +4,11 @@
 역할/범위: `client.py`(네트워크)와 `parser.py`(순수 파싱)를 엮는 얇은 층이다. API가 월 단위로
 응답하므로 "그 달을 받아 그날 키만 고른다"가 수집 흐름의 전부다.
 
+상세 조회는 **값을 덧붙이기만 한다.** 달력에는 기업 자체 주소가 없어 공고마다 상세를 한 번 더
+받는데, 그 요청이 실패해도 공고는 남는다(`detail_completes_item = False`) — 달력은 그 날짜에만
+그 공고를 싣기 때문에, 주소 하나를 더 얻으려다 공고를 버리면 그 공고는 다음 날 어디에도 없다.
+두 종류의 상세를 가르는 근거는 `src/collectors/outcome.py` 머리글이 소유한다.
+
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
 `src/core/services/collection/schema_mapping.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
 """
@@ -27,13 +32,29 @@ class SaraminCollector(BaseCollector):
     """`crawl_saramin()`을 BaseCollector 인터페이스로 감싸는 얇은 래퍼."""
 
     source = "saramin"
-    fetches_detail = False
+    fetches_detail = True
+    detail_completes_item = False
     result_namespace = source
 
     def fetch_today(self) -> list[dict]:
-        return crawl_saramin(today_kst())
+        return self._with_homepage(crawl_saramin(today_kst()))
 
     def fetch_all(self) -> list[dict]:
         # 현재 구현 범위는 월간 응답 중 오늘 일정 하나 — fetch_today와 동일하게 둔다.
         # 월 전체를 백필하려면 같은 월간 원본을 날짜 키별로 파싱하도록 확장하면 된다.
         return self.fetch_today()
+
+    def _with_homepage(self, items: list[dict]) -> list[dict]:
+        """공고마다 상세를 한 번 받아 기업 자체 주소를 덧붙인다."""
+        return self.details.enrich_optional(
+            items,
+            native_id_of=lambda item: str(item.get("source_job_id")),
+            fetch_detail=self._fetch_detail,
+        )
+
+    def _fetch_detail(self, item: dict) -> dict:
+        return {
+            "homepage_url": parser.parse_homepage_url(
+                client.fetch_detail_raw(str(item["source_job_id"]))
+            )
+        }

@@ -2,7 +2,13 @@
 항목 단위 원자 저장 — 상세까지 받은 항목만 저장하고, 못 받은 항목은 기록만 남긴다.
 
 역할/범위: 수집기마다 같은 규칙을 지키는지 **등록된 소스 전체**를 돌며 본다. 새 수집기는 `fetches_detail`을
-선언해야 하고, 참으로 선언했으면 아래 표에 항목을 더해야 한다 — 그러지 않으면 이 테스트가 실패한다.
+선언해야 하고, 참으로 선언했으면 아래 두 표 중 하나에 항목을 더해야 한다 — 그러지 않으면 이 테스트가
+실패한다.
+
+상세에는 두 종류가 있다(근거는 `src/collectors/outcome.py` 머리글이 소유한다). **항목을 완성하는**
+상세는 못 받으면 그 항목을 빼고(`DETAIL_SOURCES`), **덧붙이는** 상세는 못 받아도 항목을 남긴다
+(`ENRICHING_SOURCES`). 어느 쪽이든 **실패는 기록된다** — 조용히 비는 것과 못 받은 것을 가를 수
+있어야 하기 때문이다.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from src.collectors.housing.lh_apply import client as lh_client
 from src.collectors.housing.lh_apply import parser as lh_parser
 from src.collectors.job.jobkorea import client as jobkorea_client
 from src.collectors.job.jobkorea import parser as jobkorea_parser
+from src.collectors.job.saramin import client as saramin_client
 from src.collectors.outcome import (
     STATUS_FAILED,
     STATUS_PARTIAL,
@@ -109,7 +116,25 @@ def _stub_jobkorea(collector, monkeypatch) -> None:
     monkeypatch.setattr(jobkorea_parser, "parse_detail", lambda html, table: {"title": "제목"})
 
 
-#: 상세를 조회하는 소스 전체. `fetches_detail = True`인데 여기 없으면 아래 테스트가 실패한다.
+def _stub_saramin(collector, monkeypatch) -> None:
+    """달력 목록은 두 건, 그중 하나의 상세만 받아진다."""
+    from src.collectors.job.saramin import collector as saramin_collector
+
+    monkeypatch.setattr(
+        saramin_collector,
+        "crawl_saramin",
+        lambda target_date: _listing("source_job_id"),
+    )
+
+    def fetch_detail_raw(rec_idx: str) -> str:
+        if rec_idx == BAD:
+            raise ItemDetailError(FailureKind.TRANSIENT, "상세 페이지를 받지 못했다")
+        return '<meta name="description" content="회사, 홈페이지:example.com">'
+
+    monkeypatch.setattr(saramin_client, "fetch_detail_raw", fetch_detail_raw)
+
+
+#: 상세가 **항목을 완성하는** 소스. 못 받은 항목은 그 회차에서 빠진다.
 DETAIL_SOURCES = {
     "bokjiro": ("service_id", lambda c, m: _stub_method_collector(c, m, "service_id")),
     "linkareer": ("activity_id", lambda c, m: _stub_method_collector(c, m, "activity_id")),
@@ -135,9 +160,30 @@ def test_every_collector_declares_whether_it_fetches_details():
         assert "fetches_detail" in type(collector).__dict__, f"{source}가 선언하지 않았다"
 
 
-def test_every_detail_collector_is_covered_by_the_table():
+#: 상세가 **값을 덧붙이기만 하는** 소스. 못 받아도 항목은 남는다.
+ENRICHING_SOURCES = {
+    "saramin": ("source_job_id", _stub_saramin),
+}
+
+
+def test_every_detail_collector_is_covered_by_a_table():
     declared = {s for s, c in _all_collectors().items() if c.fetches_detail}
-    assert declared == set(DETAIL_SOURCES) | {"linkareer_activity"}
+    assert declared == set(DETAIL_SOURCES) | set(ENRICHING_SOURCES) | {"linkareer_activity"}
+
+
+def test_the_two_tables_do_not_overlap():
+    """한 소스가 두 표에 있으면 어느 계약을 지키는지 알 수 없다."""
+    assert not set(DETAIL_SOURCES) & set(ENRICHING_SOURCES)
+
+
+def test_every_collector_declares_which_kind_of_detail_it_fetches():
+    """선언과 표가 어긋나면, 코드는 항목을 버리는데 표는 남긴다고 말하는 상태가 된다."""
+    for source, collector in _all_collectors().items():
+        if not collector.fetches_detail:
+            continue
+        assert collector.detail_completes_item == (source not in ENRICHING_SOURCES), (
+            f"{source}의 선언과 표가 어긋난다"
+        )
 
 
 def test_a_collector_with_detail_code_cannot_declare_otherwise():
@@ -160,6 +206,29 @@ def test_an_item_without_its_detail_is_excluded_and_recorded(source, monkeypatch
     outcome = collector.outcome
     assert [f.native_id for f in outcome.failed] == [BAD]
     assert outcome.targets == 2
+    assert outcome.status == STATUS_PARTIAL
+
+
+@pytest.mark.parametrize("source", sorted(ENRICHING_SOURCES))
+def test_an_item_whose_extra_detail_failed_is_still_kept(source, monkeypatch):
+    """덧붙일 값을 못 받았다고 항목을 버리면, **더 얻으려다 이미 가진 것을 잃는다.**
+
+    사람인 달력은 그 날짜에만 그 공고를 싣는다 — 한 회차에서 뺀 공고는 다음 날 어디에도 없다.
+    """
+    key, stub = ENRICHING_SOURCES[source]
+    collector = _all_collectors()[source]
+    stub(collector, monkeypatch)
+
+    items = collector.run()
+
+    assert [item[key] for item in items] == [GOOD, BAD]
+    good, bad = items
+    assert good["homepage_url"] == "https://example.com"
+    assert (
+        "homepage_url" not in bad
+    )  # 조용히 None으로 채우지 않는다 — 없는 것과 못 받은 것은 다르다
+    outcome = collector.outcome
+    assert [f.native_id for f in outcome.failed] == [BAD]
     assert outcome.status == STATUS_PARTIAL
 
 

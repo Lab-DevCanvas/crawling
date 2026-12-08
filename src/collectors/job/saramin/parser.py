@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlsplit
 
 # 상세페이지 링크 형식(달력에서 유입된 트래픽임을 표시하는 t_category 포함).
 DETAIL_URL_TMPL = (
@@ -150,3 +151,41 @@ def parse_calendar(raw_json: str, date_key: str) -> list[dict]:
         results.append(_to_item(job))
 
     return results
+
+
+# 상세 페이지의 메타 설명에 실리는 기업 주소. 사람인은 이 줄에 `홈페이지:<주소>`를 적는다.
+# 예: `(주)카카오게임즈, [신입] ... , 마감일:2026-12-18, 홈페이지:www.kakaogames.com`
+_META_DESCRIPTION = re.compile(r'<meta\s+name="description"\s+content="([^"]*)"', re.I)
+_HOMEPAGE_IN_DESCRIPTION = re.compile(r"홈페이지\s*:\s*([^\",]+)")
+
+#: 기업 주소로 받아들이지 않는 호스트 — 사람인 자신과 그 계열 주소다. 이것을 걸러내지 않으면
+#: "원문 주소"라는 이름으로 집계 사이트 주소를 저장하게 된다.
+_AGGREGATOR_HOSTS = ("saramin.co.kr", "saraminimage.co.kr", "saramin-team.kr")
+
+
+def parse_homepage_url(html: str) -> str | None:
+    """상세 페이지 HTML에서 **기업 자체 주소**를 뽑는다. 없으면 None.
+
+    없을 때 None인 것이 중요하다 — 사람인 상세 주소로 메우지 않는다. 메우면 그 필드는 "원문"을
+    뜻하지 못하고, 읽는 쪽이 기업 공고와 집계 페이지를 가릴 수 없다.
+    """
+    description = _META_DESCRIPTION.search(html)
+    if description is None:
+        return None
+    found = _HOMEPAGE_IN_DESCRIPTION.search(description.group(1))
+    if found is None:
+        return None
+    return _absolute(found.group(1).strip())
+
+
+def _absolute(address: str) -> str | None:
+    """`www.example.com` 꼴에 스킴을 붙인다. 주소로 볼 수 없으면 None."""
+    if not address or " " in address:
+        return None
+    candidate = address if "://" in address else f"https://{address}"
+    parts = urlsplit(candidate)
+    if parts.scheme not in ("http", "https") or "." not in parts.netloc:
+        return None
+    if any(parts.netloc.endswith(host) for host in _AGGREGATOR_HOSTS):
+        return None
+    return candidate

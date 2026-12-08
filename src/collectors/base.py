@@ -29,7 +29,11 @@ BaseCollector — 모든 수집 모듈(정부정책 OpenAPI / 공모전 크롤�
 
 상세 조회가 있는 수집기: `fetches_detail = True`로 선언하고(모든 수집기가 명시적으로 선언한다 —
 빠뜨리면 `tests/unit/test_detail_atomicity.py`가 실패한다) `self.details.enrich(...)`로 상세를 합친다.
-상세를 받지 못한 항목은 반환 목록에서 빠지고 실패로 기록된다. 상세 요청은
+상세를 받지 못한 항목은 반환 목록에서 빠지고 실패로 기록된다.
+
+상세가 **항목을 완성하지 않고 값만 덧붙이는** 경우(목록만으로도 항목이 성립한다)에는
+`detail_completes_item = False`로 함께 선언하고 `self.details.enrich_optional(...)`을 쓴다 —
+항목은 남고 덧붙일 값만 빈다. 두 종류를 가르는 근거는 `src/collectors/outcome.py` 머리글이 소유한다. 상세 요청은
 `collector_http.get_detail()`로 보내고, 파서는 실패를 삼키지 말고 예외로 올린다
 (`src/collectors/outcome.py`).
 
@@ -101,6 +105,9 @@ class BaseCollector(ABC):
     result_namespace: str | None = None  # 같은 디렉터리의 collector끼리 결과 파일을 분리할 때 사용
     #: 항목마다 상세를 따로 조회하는가. 서브클래스가 반드시 선언한다.
     fetches_detail: bool = False
+    #: 그 상세가 **항목을 완성하는가.** 참이면 상세를 못 받은 항목은 그 회차에서 빠진다.
+    #: 거짓이면 항목은 남고 덧붙일 값만 빈다 — 두 종류의 차이는 `outcome.py` 머리글이 소유한다.
+    detail_completes_item: bool = True
     #: 수집 전에 저장소에서 읽은 값(`prepare()`)이 필요한가.
     uses_collection_context: bool = False
     #: 마지막 `run()`의 결과. 실행 전에는 `None`.

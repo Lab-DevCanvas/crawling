@@ -89,7 +89,16 @@ def enrich_search_document(document: dict, raw: dict) -> dict:
             doc["eligibility_description"] = " / ".join(
                 filter(None, [description, doc.get("eligibility_description")])
             )
-    if source in {"campuspick", "campuspick_activity", "linkareer", "linkareer_activity"}:
+    if source in {
+        "campuspick",
+        "campuspick_activity",
+        "linkareer",
+        "linkareer_activity",
+        "saramin",
+    }:
+        # 사람인은 집계 사이트이므로 이 자리의 뜻이 더 중요하다 — 기업 자체 주소만 들어가고,
+        # 없으면 비운다. 사람인 상세 주소는 `detail_url`에 이미 있고, 그것을 여기 또 넣으면
+        # "원문"이라는 이름이 뜻을 잃는다.
         doc["search_official_url"] = raw.get("homepage_url")
     elif source == "allforyoung":
         doc["search_official_url"] = raw.get("apply_url")
