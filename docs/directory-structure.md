@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.54 · 최종 갱신: 2026-12-09
+> 버전: 1.55 · 최종 갱신: 2026-12-09
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -276,6 +276,7 @@
 │   ├── infisical.py                # 비밀값 저장소에서 값을 받아오는 로직(로그인·조회 + 마스킹·환경파일 형식)
 │   ├── export_infisical_env.py     # 배포가 쓸 비밀값을 실행 환경으로 내보내는 진입점 — 자격증명 없으면 건너뛴다
 │   ├── checks/                     # 정적 규격 검사 규칙 구현 — 어떤 검사가 있고 무엇을 막는지의 목록은 docs/ci-cd.md가 소유한다(여기 다시 적으면 검사기를 더할 때마다 한쪽이 낡는다)
+│   ├── selfheal/                   # 장애를 모델 없이 좁히는 도구 — 역추적 읽기·영향 범위·시험 선발
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
@@ -289,6 +290,7 @@
 │   ├── check_workflow_secrets.py   # 워크플로가 저장소 비밀값을 직접 꺼내 쓰는지 검사 진입점
 │   ├── check_doc_format.py         # 문서 헤더·이력 로그 서식 검사 진입점
 │   ├── report_marketing_ready.py   # 마케팅 발행에 필요한 키가 들어왔는지 보고(관문 아님)
+│   ├── triage_incident.py          # 역추적 → 손댈 파일·검색어·돌릴 시험(모델 없이)
 │   ├── refresh_machine_env.sh     # 기계의 환경파일만 다시 쓴다(코드·컨테이너는 그대로)
 │   ├── check_retry_policy.py       # 작업 재시도·간격·작업 상한이 정책 표와 같은지 검사
 │   ├── check_token_transport.py    # 토큰 추출이 한 지점인지 검사 진입점
