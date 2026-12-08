@@ -214,3 +214,67 @@ def test_the_readiness_report_asks_for_exactly_what_the_publishers_need():
             assert any(key.endswith(field) for key in reported), (
                 f"{name}: 구현이 보는 `{field}`를 보고가 요구하지 않는다"
             )
+
+
+def test_the_readiness_report_runs_and_prints_without_values(monkeypatch, capsys):
+    """보고가 **값을 찍지 않는다.** 이 출력은 CI 로그나 알림으로 흘러갈 수 있다."""
+    from src.shared.config import Settings
+
+    filled = Settings(
+        _env_file=None,
+        marketing_threads_access_token="SECRET-THREADS",
+        marketing_threads_user_id="12345",
+        marketing_google_ai_api_key="SECRET-MODEL",
+    )
+    monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
+    monkeypatch.setattr(READY_REPORT, "get_settings", lambda: filled)
+
+    code = READY_REPORT.main()
+    printed = capsys.readouterr().out
+
+    assert code == 0, "보고는 관문이 아니다 — 비어 있는 키로 실패하면 안 된다"
+    assert "SECRET-THREADS" not in printed and "SECRET-MODEL" not in printed
+    assert "threads: 키가 다 들어왔다" in printed
+    assert "marketing_x_api_key" in printed, "비어 있는 키의 이름은 말해야 손을 쓸 수 있다"
+
+
+def test_the_report_says_what_is_left_when_the_keys_are_in(monkeypatch, capsys):
+    """키가 준비된 뒤에 남은 일이 하나(브레이크)라는 것을 말해야 한다."""
+    from src.shared.config import Settings
+
+    filled = Settings(
+        _env_file=None,
+        marketing_x_api_key="a",
+        marketing_x_api_secret="b",
+        marketing_x_access_token="c",
+        marketing_x_access_secret="d",
+    )
+    monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
+    monkeypatch.setattr(READY_REPORT, "get_settings", lambda: filled)
+
+    READY_REPORT.main()
+    printed = capsys.readouterr().out
+
+    assert "MARKETING_DRY_RUN=false" in printed
+    assert "걸려 있다" in printed
+
+
+def test_the_report_knows_when_publishing_is_live(monkeypatch, capsys):
+    from src.shared.config import Settings
+
+    live = Settings(
+        _env_file=None,
+        marketing_dry_run=False,
+        marketing_x_api_key="a",
+        marketing_x_api_secret="b",
+        marketing_x_access_token="c",
+        marketing_x_access_secret="d",
+    )
+    monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
+    monkeypatch.setattr(READY_REPORT, "get_settings", lambda: live)
+
+    READY_REPORT.main()
+    printed = capsys.readouterr().out
+
+    assert "지금 올라가는 곳: x" in printed
+    assert "풀렸다" in printed
