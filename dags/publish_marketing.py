@@ -82,7 +82,13 @@ DAG_ID = "publish_marketing"
     default_args={"on_failure_callback": ON_CRASH},
 )
 def publish_marketing() -> None:
-    @task
+    # 작업 수준 상한을 **회차 상한과 같은 값**으로 둔다. 회차 상한만 있으면 작업이 매달린
+    # 동안 워커 자리를 쥐고, 같은 자산으로 깨어난 색인 회차가 그 뒤에서 밀린다 — 회차는
+    # 결국 상한에 걸려 빨간불이 되지만 "왜 늦었나"는 아무 곳에도 남지 않는다.
+    #
+    # 새 값을 만들지 않는 이유: 작업이 회차보다 길 수 없으므로 같은 값이 정확한 상한이고,
+    # 글 몇 편을 만드는 데 실제로 얼마가 걸리는지의 관측값이 아직 없다.
+    @task(execution_timeout=CONFIG.timeout)
     def publish() -> dict[str, object]:
         """회차를 돌리고 그 결과를 돌려준다."""
         trace_id = trace_for_run(DAG_ID, "")
@@ -97,7 +103,7 @@ def publish_marketing() -> None:
             "dry_run": CONFIG.dry_run,
         }
 
-    @task
+    @task(execution_timeout=CONFIG.timeout)
     def verify(record: dict[str, object]) -> None:
         """회차가 제 일을 했는가.
 

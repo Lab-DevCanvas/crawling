@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 1.9 · 최종 갱신: 2026-11-22
+> 버전: 2.0 · 최종 갱신: 2026-12-08
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -268,6 +268,79 @@ def configure_logging(settings: Settings) -> None:
 application/problem+json`) — 상태코드/코드/detail만 다르고 바디 모양은 동일하다. 어떤 예외가 어떤
 상태코드로 나가는지는 [`exceptions.md`](./exceptions.md) §2 표에 있다.
 
+## 오케스트레이터 작업의 재시도 — **기본은 재시도하지 않는다**
+
+이 저장소의 오케스트레이터 작업은 **거의 전부 재시도가 0이다.** 그것은 빠뜨린 것이 아니라 고른
+정책이고, 이 절이 그 정책을 소유한다.
+
+**왜 0인가.** 재시도의 소유권을 저장소에 둔 자리가 있다 — 색인은 공고마다 시도 횟수를 작업 상태
+테이블에 세고, 한도를 넘기면 '포기'로 적는다. 여기에 Airflow 재시도를 겹치면 **같은 실패가 두 번
+세어져** 공고가 설계보다 빨리 포기 상태로 가고, 포기 상태를 읽는 곳은 아직 없어서 그 공고는 영구히
+미색인으로 남는다. 그동안 화면은 초록이다. 그래서 "재시도를 더하면 안전해진다"가 이 저장소에서는
+거짓이다.
+
+**무엇이 재시도되는가.** 둘뿐이다 — 소스 목록을 읽는 작업(`collect_sources.sources`)과 하루 요약을
+보내는 작업(`daily_digest.send`). 둘 다 **바깥에 한 번 말을 거는 일**이고, 실패가 일시적인 쪽이 더
+흔하며, 다시 해도 비용이 거의 들지 않는다. 반대로 수집·색인·판정·마케팅 회차는 다시 돌리면 **같은
+비용(공급자 호출·크롤링)을 다시 쓰고**, 그 실패는 대개 일시적이지 않다.
+
+**종료 코드 137(메모리 상한)과 124(시간 초과)는 재시도하지 않는다.** 재시도해도 같은 상한, 같은
+시간, 같은 자리에서 다시 죽는다 — 손 쓸 곳은 상한이거나 수집 방식이다. 둘을 구별해 기록하는 것은
+`scripts/orchestration/containers.py`가 소유한다.
+
+**재시도가 있으면 간격을 적는다.** 적지 않으면 Airflow 기본값에 기대게 되고, 그 기본값은 판을
+올릴 때 조용히 바뀐다.
+
+**컨테이너를 띄우는 작업에는 작업 상한을 둔다.** 회차 상한만 있으면 매달린 작업이 워커 자리를 쥔
+채 회차 상한까지 가고, 그 뒤에서 밀린 회차의 이유는 아무 곳에도 남지 않는다.
+
+### 지금 값 — 이 표를 이 문서가 소유한다
+
+`scripts/check_retry_policy.py`가 `dags/`를 읽어 이 표와 대조한다. 값을 바꾸는 사람은 **이 표를
+같이 고치지 않으면 통과하지 못한다.** 표에 없는 자리가 하나 있다 — `reindex_all.reindex`는
+`@task`가 아니라 원격 작업 연산자이고, 상한과 재시도를 그 연산자가 인자로 들고 있다.
+
+| DAG | 작업 | 재시도 | 간격 | 작업 상한 |
+|---|---|---|---|---|
+| `build_golden_set` | `build` | 0 | 없음 | CONFIG.timeout |
+| `build_golden_set` | `verify` | 0 | 없음 | 없음 |
+| `collect_sources` | `sources` | 1 | 10분 | 없음 |
+| `collect_sources` | `collect` | 0 | 10분 | CONFIG.source_timeout |
+| `collect_sources` | `record` | 0 | 10분 | 없음 |
+| `collect_sources` | `verify` | 0 | 10분 | 없음 |
+| `daily_digest` | `send` | 1 | 5분 | CONFIG.source_timeout |
+| `evaluate_pipelines` | `pipelines` | 0 | 없음 | CONFIG.timeout |
+| `evaluate_pipelines` | `evaluate` | 0 | 없음 | CONFIG.timeout |
+| `evaluate_pipelines` | `summarize` | 0 | 없음 | 없음 |
+| `evaluate_rag_suite` | `golden` | 0 | 없음 | GOLDEN.timeout |
+| `evaluate_rag_suite` | `evidence` | 0 | 없음 | EVIDENCE.timeout |
+| `evaluate_rag_suite` | `judge` | 0 | 없음 | JUDGE.timeout |
+| `evaluate_rag_suite` | `summarize` | 0 | 없음 | 없음 |
+| `evaluate_variants` | `compare` | 0 | 없음 | CONFIG.timeout |
+| `evaluate_variants` | `verify` | 0 | 없음 | 없음 |
+| `gather_rag_evidence` | `gather` | 0 | 없음 | CONFIG.timeout |
+| `gather_rag_evidence` | `verify` | 0 | 없음 | 없음 |
+| `index_changes` | `index` | CONFIG.task_retries | 없음 | CONFIG.timeout |
+| `index_changes` | `verify` | 0 | 없음 | 없음 |
+| `publish_marketing` | `publish` | 0 | 없음 | CONFIG.timeout |
+| `publish_marketing` | `verify` | 0 | 없음 | CONFIG.timeout |
+| `refine_activities` | `check_ready` | 0 | 없음 | CONFIG.timeout |
+| `refine_activities` | `refine` | 0 | 없음 | CONFIG.timeout |
+| `reindex_all` | `choices` | 0 | 없음 | 없음 |
+
+### 멈춤·크래시에서 돌아오는 경로
+
+| 무엇이 죽었나 | 무엇이 되살리나 | 재시도되나 |
+|---|---|---|
+| 작업 안의 컨테이너(상한·시간 초과·오류) | 되살리지 않는다 — 그 회차의 그 자리만 실패로 남는다 | 위 표대로(대개 아니오) |
+| 작업 프로세스가 매달림 | 작업 상한 → 그래도 안 되면 회차 상한(`dagrun_timeout`) | 위 표대로 |
+| Airflow 구성요소 하나(스케줄러·DAG 파서·API) | `deploy/airflow/run-components.sh`가 **나머지도 끝내고** 컨테이너를 재시작 정책에 맡긴다 — 반쪽 상태("화면은 초록인데 회차가 안 돈다")를 만들지 않는다 | 해당 없음 |
+| 컨테이너 자체 | Docker `--restart unless-stopped`(`scripts/gcp_deploy_airflow.sh`). `always`가 아닌 이유: 사람이 **의도적으로 멈춘** 컨테이너를 되살리지 않아야 한다 | 해당 없음 |
+| 기계 재부팅 | `systemctl enable --now docker`(`deploy/vm-startup/install-docker.sh`) → 위 정책이 컨테이너를 다시 띄운다 | 해당 없음 |
+| 오케스트레이터가 통째로 멈춤 | 기계 **밖에서** 보는 상시 검증(`.github/workflows/server-verify.yml`, 하루 한 번)이 원장 신선도로 알아채고 이슈를 연다 | 해당 없음 |
+
+감시자를 감시 대상 안에 두지 않는다 — 그래서 마지막 줄만 GitHub Actions에 있다.
+
 ## 실행 로그 보관 정책 — 1개월
 
 **실행 로그와 작업 이력은 1개월까지만 둔다.** 수집한 데이터와 버전 이력은 로그가 아니므로 이 정책의
@@ -279,6 +352,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | 오케스트레이터 작업 로그 파일 | `/opt/airflow/logs` | 하루 한 번 30일 지난 파일 삭제 (`deploy/airflow/run-components.sh`) |
 | 오케스트레이터 메타데이터 | SQLite | 하루 한 번 `airflow db clean` (같은 스크립트) |
 | 작업 이력·실패 기록 | MongoDB | 30일 TTL 인덱스 |
+| n8n 실행 기록 | 그 기계의 n8n 볼륨(SQLite) | `EXECUTIONS_DATA_PRUNE=true` + `EXECUTIONS_DATA_MAX_AGE=720`(30일) (`scripts/setup_n8n.sh`). 같은 스크립트가 실행 상한도 심는다 — n8n 기본값은 **무제한**이다 |
 | cron으로 되돌렸을 때의 수집 로그 | 사용자 홈의 로그 파일 | 하루 한 번 30일 지난 파일 삭제 (`scripts/gcp_deploy.sh`) |
 
 크기 상한을 먼저 넘으면 1개월이 되기 전에 오래된 것부터 지운다. 디스크를 다 쓰면 다음 배포가 빌드

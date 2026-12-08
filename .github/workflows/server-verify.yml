@@ -81,6 +81,43 @@ jobs:
           fi
           echo "AIRFLOW_HEALTH_URL=http://${address}:8080/api/v2/monitor/health" >> "$GITHUB_ENV"
 
+      # 배포된 리비전이 main에서 얼마나 뒤처졌는지 **기계 밖에서** 본다. 안쪽에 두면
+      # 오케스트레이터가 멈춘 날 이 점검도 함께 멈춘다.
+      #
+      # 왜 "1커밋 이상"으로 막지 않는가: 머지 직후마다 빨개지면 사람이 이 알림을 무시하게
+      # 되고, 무시되는 알림은 없는 것과 같다. 그래서 **뒤처진 커밋이 있고 그 상태가 이레를
+      # 넘겼을 때**만 실패시킨다 — 이레는 이 저장소의 다른 주기(하루 한 번 검증, 한 달 보관)와
+      # 겹치지 않는 가장 짧은 주 단위 창이다.
+      #
+      # 오케스트레이터만 보는 이유: API 쪽은 배포 워크플로가 끝에서 세 컨테이너의 리비전을
+      # 직접 맞춰 보고, 어긋나면 그 자리에서 실패한다. 오케스트레이터는 코드가 바뀐 회차에만
+      # 교체되므로 그 확인을 지나간다.
+      - name: 배포된 오케스트레이터 리비전이 main에서 얼마나 뒤처졌나
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          STALE_DAYS: "7"
+        run: |
+          set -euo pipefail
+          deployed=$(gcloud compute ssh taco-airflow-vm --project="$PROJECT_ID"             --zone=us-central1-a --quiet             --command='cat /opt/taco-airflow/deployed-revision' | tr -d '[:space:]')
+          git fetch --quiet origin main
+          if ! git cat-file -e "${deployed}^{commit}" 2>/dev/null; then
+            echo "배포된 리비전 ${deployed}이 이 저장소에 없다 — 손으로 올린 코드가 돌고 있다" >&2
+            exit 1
+          fi
+          behind=$(git rev-list --count "${deployed}..origin/main")
+          echo "배포: ${deployed} · main보다 ${behind}커밋 뒤" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$behind" -eq 0 ]; then exit 0; fi
+          # 뒤처진 구간의 **가장 오래된** 커밋이 언제 머지됐는지로 잰다 — 가장 최근 것으로
+          # 재면 머지가 잦은 주에는 영원히 이레를 넘기지 못한다.
+          oldest=$(git rev-list "${deployed}..origin/main" | tail -1)
+          merged_at=$(git show -s --format=%ct "$oldest")
+          age_days=$(( ( $(date +%s) - merged_at ) / 86400 ))
+          echo "가장 오래된 미배포 커밋: ${oldest} (${age_days}일 전)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$age_days" -ge "$STALE_DAYS" ]; then
+            echo "오케스트레이터가 ${behind}커밋 뒤처져 있고 가장 오래된 것이 ${age_days}일 됐다" >&2
+            exit 1
+          fi
+
       - name: Run verification
         id: verify
         env:

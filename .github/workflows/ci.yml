@@ -107,6 +107,9 @@ jobs:
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 
+      - name: 오케스트레이터 재시도·상한 정책 검사
+        run: python scripts/check_retry_policy.py
+
       # 이 검사는 리눅스 CI에서는 절대 실패할 수 없는 종류를 본다 — 깨지는 곳은 UTF-8이 아닌
       # 로컬 콘솔이다. 그래도 CI에 두는 이유: 그 구멍은 로컬에서만 드러나므로 아무도 고치지
       # 않은 채 들어오고, 들어온 뒤에는 "정상인데 빨간불"인 훅이 되어 사람을 훅 우회로 민다.

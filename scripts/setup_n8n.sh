@@ -26,6 +26,22 @@
 # 아니면 로그인이 되지 않는다.** 이 자리는 아직 인증서가 없는 평문 HTTP라, 끄지 않으면 화면이
 # 열려도 들어갈 수 없다. 인증서를 붙이는 날 이 줄을 지우는 것이 **되돌리는 방법**이다.
 #
+# ## 실행 상한과 기록 정리 — **워크플로가 생기기 전에 심는다**
+#
+# n8n의 기본 실행 상한은 **무제한**이다. 지금은 워크플로가 하나도 없어 피해가 0이고, 그래서
+# 가장 위험하다 — 사람이 화면에서 첫 워크플로를 엮는 순간, 매달린 실행이 끝나지 않고 아래
+# 메모리 상한을 향해 가는데 이 기계에는 Airflow가 함께 산다.
+#
+# `EXECUTIONS_TIMEOUT=1800`(30분): 이 기계의 다른 배치와 같은 자리에 둔다 — 수집 소스 하나의
+# 상한이 30분이고, 워크플로가 그보다 무거울 이유가 없다.
+# `EXECUTIONS_TIMEOUT_MAX=3600`: 이미지 기본값과 같은 값을 **적어 둔다.** 적지 않으면 판을
+# 올릴 때 조용히 바뀐다.
+# `EXECUTIONS_DATA_PRUNE=true` + `EXECUTIONS_DATA_MAX_AGE=720`(30일): 이 저장소의 "실행 로그
+# 1개월" 정책과 **같은 숫자**를 쓴다. 다른 숫자를 쓰면 정책이 둘이 된다.
+#
+# **알림은 사람이 엮어야 한다.** 워크플로의 실패는 `FAILURE_WEBHOOK_URL`로 가지 않는다 —
+# n8n은 오류 워크플로를 각 워크플로 설정에서 지정해야 한다. 그 절차는 배포 문서가 소유한다.
+#
 # ## 왜 상한을 거는가
 #
 # 이 기계에는 Airflow가 함께 산다. 상한이 없으면 워크플로 하나가 호스트 메모리를 먹고
@@ -61,6 +77,10 @@ docker run -d \
   -e N8N_BLOCK_ENV_ACCESS_IN_NODE=false \
   -e DB_SQLITE_POOL_SIZE=5 \
   -e N8N_GIT_NODE_DISABLE_BARE_REPOS=true \
+  -e EXECUTIONS_TIMEOUT=1800 \
+  -e EXECUTIONS_TIMEOUT_MAX=3600 \
+  -e EXECUTIONS_DATA_PRUNE=true \
+  -e EXECUTIONS_DATA_MAX_AGE=720 \
   -e GENERIC_TIMEZONE=Asia/Seoul \
   -e TZ=Asia/Seoul \
   --memory 1g \

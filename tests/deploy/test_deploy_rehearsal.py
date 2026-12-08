@@ -306,6 +306,20 @@ def test_long_running_containers_log_under_the_retention_policy(tmp_path):
     assert "MaxRetentionSec=1month" in sent
 
 
+def test_the_orchestrator_comes_back_by_itself(tmp_path):
+    """컨테이너가 죽거나 기계가 재부팅되면 **사람 손 없이** 돌아와야 한다.
+
+    `unless-stopped`을 고른 이유는 `always`와의 차이다 — 사람이 의도적으로 멈춘 컨테이너를
+    재부팅이 되살리면, 멈춰 둔 이유가 조용히 사라진다.
+
+    이 줄을 시험으로 두는 이유: 이 플래그를 지워도 **다음 재부팅까지 아무것도 빨개지지 않는다.**
+    그날 오케스트레이터가 올라오지 않고, 그 사실은 상시 검증이 최대 하루 뒤에 말한다.
+    """
+    result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
+
+    assert "--restart unless-stopped" in result.remote_commands()
+
+
 def test_the_orchestrator_state_lives_outside_the_release(tmp_path):
     """릴리스 폴더에 두면 **다음 배포에서 DAG의 멈춤 상태와 이력이 함께 사라진다.**"""
     result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)

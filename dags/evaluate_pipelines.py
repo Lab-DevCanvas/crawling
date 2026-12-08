@@ -103,7 +103,9 @@ CONTAINER = ContainerSpec(
 def evaluate_pipelines() -> None:
     """평가 한 회차."""
 
-    @task(retries=0)
+    # 선언을 묻는 호출도 컨테이너다 — 매달리면 워커 자리를 쥔 채 회차 상한까지 간다.
+    # 값은 같은 DAG의 판정 작업과 같게 둔다(관측값이 아직 없다).
+    @task(retries=0, execution_timeout=CONFIG.timeout)
     def pipelines() -> list[str]:
         """이번 회차에 돌 파이프라인 이름. 선언을 컨테이너에 묻는다."""
         listed = run_entrypoint(CONTAINER, PIPELINE_LIST_COMMAND)
