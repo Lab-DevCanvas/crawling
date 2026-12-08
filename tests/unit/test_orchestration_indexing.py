@@ -537,24 +537,10 @@ def test_the_lock_key_lives_in_one_place():
 
 
 # ---------------------------------------------------------------------------
-# 요약의 수치 이름이 **실제 진입점의 것과 같은가**
+# 요약의 수치 이름이 **실제 진입점의 것과 같은가** —
+# 그 계약은 회차를 한 번 실제로 돌려 보는 자리가 본다:
+# tests/unit/test_search_sync.py 의 test_the_summary_carries_every_key_the_orchestrator_reads
 # ---------------------------------------------------------------------------
-def test_the_summary_keys_match_what_the_service_actually_emits():
-    """합성한 요약으로만 보면 **이름이 갈려도 통과한다.**
-
-    요약을 만드는 쪽은 도메인 서비스고 읽는 쪽은 이 모듈이다. 이름이 하나라도 갈리면
-    `parse_summary`가 거절하고 **색인 회차가 전부 실패한다** — 그 실패는 돌려 보기 전까지
-    드러나지 않는다.
-    """
-    import inspect
-
-    from src.core.services import search_sync
-
-    source = inspect.getsource(search_sync.sync_once)
-    for key in SUMMARY_KEYS:
-        assert f'"{key}"' in source, f"서비스가 `{key}`를 내보내지 않는다"
-
-
 # ---------------------------------------------------------------------------
 # 예산이 바닥난 회차가 **초록으로 끝나지 않는다**
 # ---------------------------------------------------------------------------

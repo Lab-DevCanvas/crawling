@@ -45,6 +45,14 @@ def evaluate(monkeypatch):
     # RAG 정답집은 이제 **데이터베이스**에서 온다. 기본을 빈 집합으로 두어 이 시험들이 저장소에
     # 붙지 않게 한다 — 정답집이 필요한 시험은 각자 대역을 덮어쓴다.
     monkeypatch.setattr(module, "_rag_golden_set", lambda: ())
+    # 회차를 **데이터베이스에도** 담는 자리를 대역으로 바꾼다. 그 자리는 실패를 삼키므로
+    # 저장소가 없어도 시험은 통과했지만, 통과하기까지 접속 시간제한(30초)을 통째로 기다렸다 —
+    # 이 파일의 시험 여섯이 그렇게 **한 회차에 3분 넘게** 쓰고 있었다. 담는 동작 자체는 아래
+    # "회차를 데이터베이스에 담는다" 절이 대역 저장소로 직접 본다.
+    stacked: list[dict[str, Any]] = []
+    module.real_stack_round = module._stack_round
+    monkeypatch.setattr(module, "_stack_round", lambda **passed: stacked.append(passed))
+    module.stacked_rounds = stacked
     return module
 
 
@@ -319,3 +327,46 @@ def test_stale_evidence_fails_the_run(evaluate, tmp_path, capsys):
 
     assert _run(evaluate, tmp_path, path) == 1
     assert "전에 모인 것이다" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# 회차를 데이터베이스에 담는다 — 화면이 읽을 자리
+# ---------------------------------------------------------------------------
+def test_a_finished_round_is_handed_to_the_store(evaluate, tmp_path):
+    """담는 자리를 부르지 않으면 화면에 회차가 영원히 비어 있다 — 파일만 쌓인다."""
+    observations = _write(tmp_path / "obs.json", _sources())
+
+    _run(evaluate, tmp_path, observations)
+
+    assert len(evaluate.stacked_rounds) == 1
+    assert evaluate.stacked_rounds[0]["pipeline"] == "collection"
+
+
+def test_the_store_writes_a_round_document(evaluate, tmp_path, fake_db, monkeypatch):
+    """대역 저장소로 **실제 담는 경로**를 돌린다(위 시험들이 대역으로 바꾼 그 자리다)."""
+    import src.infra.db as infra_db
+
+    monkeypatch.setattr(infra_db, "get_batch_db", lambda: fake_db)
+    observations = _write(tmp_path / "obs.json", _sources())
+    _run(evaluate, tmp_path, observations)
+    passed = evaluate.stacked_rounds[0]
+
+    evaluate.real_stack_round(**passed)
+
+    assert fake_db["evaluation_metric_rounds"].count_documents({}) == 1
+
+
+def test_a_store_that_fails_does_not_fail_the_round(evaluate, tmp_path, monkeypatch, capsys):
+    """담지 못해 예외가 올라오면 이미 재고 판정한 회차를 다시 돌리게 된다 — RAG에서는 비용이다."""
+    import src.infra.db as infra_db
+
+    def refuse():
+        raise RuntimeError("저장소에 닿지 못했다")
+
+    monkeypatch.setattr(infra_db, "get_batch_db", refuse)
+    observations = _write(tmp_path / "obs.json", _sources())
+    _run(evaluate, tmp_path, observations)
+
+    evaluate.real_stack_round(**evaluate.stacked_rounds[0])
+
+    assert "담지 못했다" in capsys.readouterr().err

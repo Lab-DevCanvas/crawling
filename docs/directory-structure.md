@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.50 · 최종 갱신: 2026-12-01
+> 버전: 1.51 · 최종 갱신: 2026-12-07
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -257,6 +257,8 @@
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
+│   ├── inspect_search_trace.py     # 검색 요청의 단계 기록을 읽기 전용 JSON으로 본다(바깥으로 보내지 않는다)
+│   ├── preview_search_facts.py     # 공개 표본의 정제 제안을 검증해 파일로만 쓴다(DB에 쓰지 않는다)
 │   ├── console.py                  # 콘솔 출력 인코딩 고정 — 한국어를 출력하는 진입점이 전부 이것을 부른다
 │   ├── audit_trail.py              # 배치 회차의 경계(시작·끝)를 감사 원장에 남기는 컨텍스트 — 컨테이너 안에서 도는 쪽
 │   ├── daily_digest.py             # 지난 하루의 회차·실패를 감사 원장에서 세어 한 장으로 보낸다(보내지 못하면 종료 코드 1)
@@ -273,7 +275,7 @@
 │   ├── preview_contest_participation.py # 참가 장소·방식의 명시 근거만 읽는 오프라인 실험
 │   ├── infisical.py                # 비밀값 저장소에서 값을 받아오는 로직(로그인·조회 + 마스킹·환경파일 형식)
 │   ├── export_infisical_env.py     # 배포가 쓸 비밀값을 실행 환경으로 내보내는 진입점 — 자격증명 없으면 건너뛴다
-│   ├── checks/                     # 정적 규격 검사 규칙 구현(라우터 레이어/레이어 import/저장소 밖 참조/저장소 안 경로 실재/환경변수 직접 읽기/문서 서식/콘솔 인코딩/서버 주소 단일 출처/비밀값 키 정합)
+│   ├── checks/                     # 정적 규격 검사 규칙 구현 — 어떤 검사가 있고 무엇을 막는지의 목록은 docs/ci-cd.md가 소유한다(여기 다시 적으면 검사기를 더할 때마다 한쪽이 낡는다)
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
@@ -298,6 +300,8 @@
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
 │   ├── gen_openapi_spec.py         # FastAPI 앱 → openapi.json(저장소 루트) 재생성
 │   ├── gen_api_docs.py             # openapi.json → docs/api-reference.md(사람이 읽는 API 문서) 재생성
+│   ├── build_golden_set.py         # 골든셋 생성(질문·후보·라벨) — `--questions-only`는 공급자 호출 0
+│   ├── gather_rag_evidence.py      # 정답집 질문을 실제 검색에 돌려 증거 JSON을 만든다(질문마다 호출 = 비용)
 │   ├── dump_golden_set.py          # 정답집을 JSON으로 내려받는다(읽기 전용 — 되돌리는 쪽은 없다)
 │   ├── migrate_golden_set.py       # 파일에 있던 질문을 DB로 옮긴다(한 번·멱등 — 2026-11-10 완료)
 │   ├── apply_api_nginx.sh          # 앞단(nginx) 설정만 기계에 반영한다 — 인증서는 건드리지 않는다
@@ -320,6 +324,9 @@
 │   ├── setup_api_https.sh          # 그 기계 안에서 도는 쪽(nginx·인증서·갱신 타이머)
 │   ├── setup_rag_https.sh          # 검색 서버 쪽 같은 역할
 │   ├── smoke_image.sh              # 실제 이미지를 빌드해 띄우고 두 경로를 두드린다
+│   ├── report_ip.sh                # 기동·주소 변경 때마다 이 기계의 바깥 주소를 알린다
+│   ├── rag_on_ip_change.sh         # 주소가 바뀐 검색 기계가 인증서를 새 주소로 다시 받는다
+│   ├── setup_n8n.sh                # 오케스트레이터 기계에 n8n을 세운다 — **소유자 계정을 먼저** 만들어야 한다(docs/deployment-gcp.md)
 │   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
@@ -346,6 +353,11 @@
 │   │                               #   고치면 그 프로세스를 다시 띄워야 반영된다
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
+├── marketing/                      # 마케팅 회차가 **읽는 값** — 코드가 아니라 사람이 자주 바꾸는 문구와 기준이다
+│   ├── platforms.toml              #   플랫폼마다 지금 올릴 수 있는가·하루 몇 건·글자 수 상한·분야 선호
+│   ├── selection.toml              #   그날 무엇을 쓸 것인가 — 자리 셋의 뜻과 에이전트가 보는 기준
+│   ├── hashtags.toml               #   분야마다 글 끝에 붙는 꼬리말. 분야를 빠뜨리면 검사기가 막는다
+│   └── templates/                  #   플랫폼별 글 틀(자리표시자는 src/core/services/marketing/composing.py가 안다)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
 │   ├── baseline/                   #   기준선 — promote_evaluation_baseline.py로만 옮긴다
 │   ├── observations/               #   gather_evaluation_evidence.py가 쓰는 증거 파일(<파이프라인>.json) — 모은 시각(`gathered_at`)이 함께 실리고, 낡으면 판정이 거절한다
@@ -396,7 +408,7 @@
 | `pipelines/` | 검색 조합·평가 질문 선언과 모델 정보를 동봉한 사전 관심사 벡터. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 이미지에 들어가 API가 기동 시 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) — 그 파일만 바뀐 변경도 배포되어야 새 조합이 돈다 | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
 | `evaluation/` | 평가의 기준선과 회차 결과 — 기계가 쓴 키 정렬 JSON이라 차이가 "어느 숫자가 움직였나"로 읽힌다(근거는 [`evaluation-design.md`](./evaluation-design.md) 7절). API가 읽지 않으므로 런타임 선언이 아니다 | 손으로 쓴 값, 항목별 원본 출력 |
-| `marketing/` | 마케팅 자동화가 **읽는 값** — 플랫폼마다 올릴 수 있는 상태인가와 하루 몇 건인가(`platforms.toml`), 그날 무엇을 쓸 것인가(`selection.toml`), 플랫폼별 글 틀(`templates/`), n8n 워크플로를 내보낸 것을 둘 자리(`workflows/` — 지금은 비어 있고, 회차는 Airflow와 파이썬이 돌린다). 코드와 갈라 둔 이유는 **사람이 가장 자주 바꾸는 것이 문구**여서다 — 코드 안에 두면 문구 한 줄 고치는 일이 배포가 된다([`../marketing/README.md`](../marketing/README.md)) | 코드(그건 `src/core/services/marketing/`과 `scripts/marketing/`), 비밀값(그건 비밀값 저장소) |
+| `marketing/` | 마케팅 자동화가 **읽는 값** — 플랫폼마다 올릴 수 있는 상태인가와 하루 몇 건인가(`platforms.toml`), 그날 무엇을 쓸 것인가(`selection.toml`), 플랫폼별 글 틀(`templates/`), 분야마다 글 끝에 붙는 꼬리말(`hashtags.toml`). 코드와 갈라 둔 이유는 **사람이 가장 자주 바꾸는 것이 문구**여서다 — 코드 안에 두면 문구 한 줄 고치는 일이 배포가 된다([`../marketing/README.md`](../marketing/README.md)) | 코드(그건 `src/core/services/marketing/`과 `scripts/marketing/`), 비밀값(그건 비밀값 저장소) |
 | `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). 수집을 깨우는 일은 `dags/`가 넘겨받았고 **이 예약은 꺼져 있다** — 남겨 두는 이유는 되돌릴 때 읽을 것이기 때문이다(절차는 [`airflow-operations.md`](./airflow-operations.md) "되돌리기"). 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |

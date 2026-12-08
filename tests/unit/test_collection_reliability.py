@@ -225,6 +225,12 @@ def test_a_tracker_warning_holds_no_secret(capsys):
 # 저장소 연결
 # ---------------------------------------------------------------------------
 def test_the_batch_connection_waits_longer_than_the_api(monkeypatch):
+    # 이 시험만 `database_fails_fast`(conftest)의 짧은 제한을 **되돌린다** — 그 fixture는 닿지
+    # 못하는 저장소를 기다리지 않기 위해 두 제한을 같은 값으로 줄이고, 이 시험이 보려는 것은
+    # 바로 그 둘의 **차이**다. 선언이 정한 값을 보려면 환경 덮어쓰기를 걷어야 한다.
+    monkeypatch.delenv("MONGODB_SERVER_SELECTION_TIMEOUT_MS", raising=False)
+    monkeypatch.delenv("MONGODB_BATCH_SERVER_SELECTION_TIMEOUT_MS", raising=False)
+    get_settings.cache_clear()
     seen: dict[str, int] = {}
     monkeypatch.setattr(
         db_module,

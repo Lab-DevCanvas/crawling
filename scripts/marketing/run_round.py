@@ -201,16 +201,14 @@ def _publishers(settings: Any) -> dict[str, Any]:
     }
 
 
-#: 분야에서 꼬리말을 만든다. 공고마다 다른 말을 지어내지 않는 이유: 지어내면 매번 달라져
-#: 브랜드가 흐려지고, 그 한 줄 때문에 모델을 한 번 더 불러야 한다.
-HASHTAGS: dict[str, str] = {
-    "contest": "#공모전 #대학생",
-    "activity": "#대외활동 #대학생",
-    "job": "#채용 #취업",
-    "youth-policy": "#청년정책 #지원사업",
-    "housing": "#주거지원 #청년",
-    "government-policy": "#정부지원 #정책",
-}
+def _tail_for(category: str, declared: dict[str, Any]) -> str:
+    """그 분야의 꼬리말. 분야를 모르면 선언이 정한 기본값.
+
+    문구가 **코드 밖에 있는** 이유는 이 폴더의 다른 선언과 같다(`marketing/hashtags.toml`) —
+    꼬리말은 사람이 자주 바꾸는 말이고, 코드 안에 두면 그 한 줄을 고치는 일이 배포가 된다.
+    분야가 빠진 채로 도는 것은 `scripts/check_registration.py`가 막는다.
+    """
+    return str(declared["hashtags"].get(category) or declared["default"])
 
 
 def _summary_line(item: Item, *, model: Any, platform: str) -> str:
@@ -306,6 +304,7 @@ def main() -> int:
 
     platforms = _declaration("platforms.toml")["platforms"]
     slots = _declaration("selection.toml")["slots"]
+    tails = _declaration("hashtags.toml")
     settings = get_settings()
 
     # **선언이 틀린 것을 먼저 거절한다.** 원장을 읽은 뒤에 보면, 원장이 빈 날에는 선언 오류가
@@ -352,7 +351,7 @@ def main() -> int:
                 "summary_line": _summary_line(item, model=model, platform=name),
                 "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
                 "link": item.link,
-                "hashtags": HASHTAGS.get(item.category, "#대학생 #지원사업"),
+                "hashtags": _tail_for(item.category, tails),
             }
             try:
                 text = render(template, values, max_chars=int(declared["max_chars"]))

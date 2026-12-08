@@ -24,11 +24,13 @@ from scripts.checks.registration import (
     required_numeral,
     stale_exemptions,
     unbaselined_metrics,
+    unknown_marketing_categories,
     unregistered_checkers,
     unregistered_dags,
     unregistered_directories,
     unregistered_metrics,
     unregistered_runtime_dirs,
+    unregistered_scripts,
 )
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +63,26 @@ def test_an_unreadable_structure_document_is_a_violation(tmp_path):
     violations = unregistered_directories(tmp_path)
 
     assert any("읽을 수 없다" in message for message in violations)
+
+
+def test_a_folder_only_in_the_responsibility_table_is_a_violation(tmp_path, monkeypatch):
+    """책임표에만 적힌 폴더는 **트리를 읽는 사람에게 없다.** 실제로 그렇게 하나가 빠져 있었다."""
+    from scripts.checks import registration
+
+    monkeypatch.setattr(registration, "_tracked_top_level_dirs", lambda _root: ["marketing"])
+    (tmp_path / "docs").mkdir()
+    lines = [
+        "# 디렉토리 구조",
+        "",
+        "```",
+        "├── docs/",
+        "```",
+        "",
+        "| `marketing/` | 마케팅 회차가 읽는 값 | 코드 |",
+    ]
+    (tmp_path / "docs" / "directory-structure.md").write_text(chr(10).join(lines), encoding="utf-8")
+
+    assert any("marketing/" in m for m in unregistered_directories(tmp_path))
 
 
 def test_an_unreadable_wiring_site_is_a_violation(tmp_path):
@@ -194,3 +216,92 @@ def test_a_baseline_column_missing_from_the_declaration_is_a_violation(tmp_path)
 
     assert any("collection.removed_metric" in m for m in violations)
     assert not any("collection.duplicate_rate" in m for m in violations)
+
+
+# ---------------------------------------------------------------------------
+# 마케팅 선언의 분야 이름 — **글자가 어긋나도 아무것도 실패하지 않는다**
+# ---------------------------------------------------------------------------
+def _write_marketing(root: Path, *, prefers: str, tails: dict[str, str]) -> None:
+    folder = root / "marketing"
+    folder.mkdir(parents=True, exist_ok=True)
+    platform_lines = ["[platforms.x]", f"prefers = {prefers}"]
+    (folder / "platforms.toml").write_text(chr(10).join(platform_lines), encoding="utf-8")
+    tail_lines = ['default = "#대학생"', "", "[hashtags]"]
+    tail_lines += [f'"{name}" = "{tail}"' for name, tail in tails.items()]
+    (folder / "hashtags.toml").write_text(chr(10).join(tail_lines), encoding="utf-8")
+
+
+def _all_tails() -> dict[str, str]:
+    from scripts.checks.registration import _known_categories
+
+    return {name: "#꼬리말" for name in _known_categories()}
+
+
+def test_a_typo_in_prefers_is_a_violation(tmp_path):
+    """오타는 그 플랫폼의 소재 풀을 비우고, 회차는 "소재를 찾지 못했다"로 끝난다."""
+    _write_marketing(tmp_path, prefers='["contest", "youth-polcy"]', tails=_all_tails())
+
+    assert any("youth-polcy" in m for m in unknown_marketing_categories(tmp_path))
+
+
+def test_a_missing_tail_is_a_violation(tmp_path):
+    """빠진 분야는 조용히 기본 꼬리말로 떨어진다 — 아무것도 실패하지 않는다."""
+    tails = _all_tails()
+    tails.pop("housing")
+    _write_marketing(tmp_path, prefers='["contest"]', tails=tails)
+
+    assert any("housing" in m for m in unknown_marketing_categories(tmp_path))
+
+
+def test_a_legacy_category_is_allowed(tmp_path):
+    """재분류가 닿지 않은 옛 이름은 **원장에 실재한다** — 그것까지 막으면 검사가 틀린다."""
+    from src.core.services.refinement.categorization import LEGACY_CATEGORIES
+
+    _write_marketing(tmp_path, prefers=f'["{LEGACY_CATEGORIES[0]}"]', tails=_all_tails())
+
+    assert unknown_marketing_categories(tmp_path) == []
+
+
+def test_an_unreadable_marketing_declaration_is_a_violation(tmp_path):
+    """읽지 못한 것을 통과로 넘기면 이 규칙이 조용히 꺼진다."""
+    assert unknown_marketing_categories(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# 진입점 스크립트 — **문서에서 수단을 찾는 사람에게 없는 것**
+# ---------------------------------------------------------------------------
+def _write_tree(root: Path, tree: list[str]) -> None:
+    (root / "docs").mkdir(parents=True, exist_ok=True)
+    lines = ["# 디렉토리 구조", "", "```", *tree, "```"]
+    (root / "docs" / "directory-structure.md").write_text(chr(10).join(lines), encoding="utf-8")
+
+
+def test_a_script_missing_from_the_tree_is_a_violation(tmp_path):
+    """골든셋을 만드는 스크립트가 실제로 그렇게 빠져 있었다 — 아무것도 실패하지 않았다."""
+    _write_tree(tmp_path, ["│   ├── run_collectors.py"])
+    (tmp_path / "scripts").mkdir()
+    for name in ("run_collectors.py", "build_golden_set.py"):
+        (tmp_path / "scripts" / name).write_text("있음", encoding="utf-8")
+
+    violations = unregistered_scripts(tmp_path)
+
+    assert any("build_golden_set.py" in m for m in violations)
+    assert not any("run_collectors.py" in m for m in violations)
+
+
+def test_no_scripts_found_is_a_violation(tmp_path):
+    """하나도 못 찾았는데 통과하면, 폴더 이름이 바뀐 날 이 검사가 조용히 꺼진다."""
+    _write_tree(tmp_path, ["│   ├── run_collectors.py"])
+
+    assert any("하나도 찾지 못했다" in m for m in unregistered_scripts(tmp_path))
+
+
+def test_a_missing_default_tail_is_a_violation(tmp_path):
+    """기본 꼬리말이 없으면 분야를 모르는 공고가 오는 순간 회차가 그 자리에서 죽는다."""
+    folder = tmp_path / "marketing"
+    folder.mkdir()
+    (folder / "platforms.toml").write_text("[platforms.x]", encoding="utf-8")
+    body = [f'"{name}" = "#꼬리말"' for name in _all_tails()]
+    (folder / "hashtags.toml").write_text(chr(10).join(["[hashtags]", *body]), encoding="utf-8")
+
+    assert any("default" in m for m in unknown_marketing_categories(tmp_path))
