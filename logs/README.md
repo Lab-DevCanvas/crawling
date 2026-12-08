@@ -3,6 +3,12 @@
 > 대응 문서: [`../docs/README.md`](../docs/README.md). 이 파일은 로그다 — 현재 문서 작성 규범
 > 자체는 대응 문서를 본다.
 
+## 2026-12-08 — v2.17 자동 장애 수정 설계안을 목차에 올린다
+
+[`self-healing-plan.md`](../docs/self-healing-plan.md) 줄을 더했다. 아직 코드가 없는 설계안이라
+"현재 상태"를 말하는 다른 문서와 성격이 다르다 — 목차에 그 사실(코드 0줄)을 적어, 읽는 사람이
+구현된 것으로 오해하지 않게 했다.
+
 ## 2026-12-08 — v2.16 자동 마케팅 문서를 목차에 올린다
 
 [`marketing-automation.md`](../docs/marketing-automation.md) 줄을 더했다. 자동 마케팅에 대한
