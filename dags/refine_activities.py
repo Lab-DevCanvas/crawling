@@ -77,7 +77,10 @@ CONTAINER = ContainerSpec(
 def refine_activities() -> None:
     """정제 한 회차."""
 
-    @task(retries=0)
+    # 준비 상태를 묻는 것도 컨테이너다 — 상한을 같은 DAG의 본 작업과 같게 둔다.
+    # 더 짧게 잡을 근거(관측값)가 아직 없고, 없는 것보다 느슨한 상한이 낫다:
+    # 매달린 작업이 회차 전체를 쥐는 일은 이것으로 끊긴다.
+    @task(retries=0, execution_timeout=CONFIG.timeout)
     def check_ready() -> None:
         """돌릴 수 있는 상태인지 먼저 본다.
 

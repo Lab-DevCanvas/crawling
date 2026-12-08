@@ -93,7 +93,15 @@ CONTAINER = ContainerSpec(
 def daily_digest() -> None:
     """요약 한 장."""
 
-    @task(retries=1, execution_timeout=CONFIG.source_timeout)
+    # 간격을 **적어 둔다.** 적지 않으면 Airflow 기본값(5분)에 기대게 되고, 그 기본값은 판을
+    # 올릴 때 조용히 바뀐다 — 이 경로는 이미 실제로 재시도가 일어난 자리다. 5분으로 적는 이유는
+    # 지금 동작을 그대로 두기 위함이고(바꾸는 것은 값이 아니라 **값의 소유자**다), 수집 쪽
+    # 10분보다 짧은 것이 맞다: 이쪽은 웹훅 한 번이고 수집 한 회차보다 훨씬 짧다.
+    @task(
+        retries=1,
+        retry_delay=pendulum.duration(minutes=5),
+        execution_timeout=CONFIG.source_timeout,
+    )
     def send() -> None:
         """감사 원장을 세어 한 장을 보낸다.
 
