@@ -9,11 +9,14 @@
 둘의 실패가 서로를 막으면 안 된다. 마케팅이 글을 못 올려도 색인은 끝나야 하고, 색인이 밀려도
 마케팅은 어제 공고로 쓸 수 있다. 같은 자산에 매달아 **나란히** 깨운다.
 
-## 왜 기본이 시험 실행인가
+## 브레이크는 이 파일에 없다
 
-켜는 것은 사람이 한 번 정하는 일이다. 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채
-틀리면 **잘못된 글이 바깥에 올라가 되돌릴 수 없다.** 그래서 `MARKETING_DRY_RUN`을 명시적으로
-`false`로 두기 전까지는 만들기만 한다.
+`MARKETING_DRY_RUN`은 **회차 컨테이너가 자기 환경에서 읽는다.** 이 DAG가 읽어 넘기면 그 값이
+오케스트레이터 기계의 환경에 사는 셈이 되어, 브레이크를 푸는 일이 오케스트레이터 재시작을
+요구한다 — 비밀값 저장소에 값을 넣는 것만으로 켜지지 않는다.
+
+기본이 시험 실행인 것은 그대로다. 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채 틀리면
+**잘못된 글이 바깥에 올라가 되돌릴 수 없다.**
 """
 
 from __future__ import annotations
@@ -92,16 +95,11 @@ def publish_marketing() -> None:
     def publish() -> dict[str, object]:
         """회차를 돌리고 그 결과를 돌려준다."""
         trace_id = trace_for_run(DAG_ID, "")
-        command = build_marketing_command(
-            dry_run=CONFIG.dry_run,
-            lookback_days=CONFIG.lookback_days,
-        )
+        # 브레이크를 여기서 넘기지 않는다 — 회차가 자기 환경에서 읽는다(`_config.py` 참고).
+        command = build_marketing_command(lookback_days=CONFIG.lookback_days)
         result = run_entrypoint(CONTAINER, command, trace_id=trace_id)
         logger.info(result.stdout[-CONFIG.kept_output :])
-        return {
-            **entrypoint_record(result, kept=CONFIG.kept_output),
-            "dry_run": CONFIG.dry_run,
-        }
+        return entrypoint_record(result, kept=CONFIG.kept_output)
 
     @task(execution_timeout=CONFIG.timeout)
     def verify(record: dict[str, object]) -> None:

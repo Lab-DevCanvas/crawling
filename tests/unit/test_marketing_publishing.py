@@ -168,3 +168,49 @@ def test_an_unreachable_platform_is_a_failure_with_a_readable_reason(monkeypatch
 
     assert not result.posted and not result.skipped
     assert "닿지 못했다" in result.reason
+
+
+# --- 키 유무가 스위치다 -----------------------------------------------------------
+
+import importlib  # noqa: E402
+
+READY_REPORT = importlib.import_module("scripts.report_marketing_ready")
+
+
+def test_every_publisher_answers_whether_its_keys_arrived():
+    """회차는 이 답으로 올릴지 정한다. 없는 구현이 있으면 그 플랫폼에서 회차가 터진다."""
+    built = {
+        "threads": ThreadsPublisher(access_token="", user_id=""),
+        "instagram": InstagramPublisher(access_token="", account_id=""),
+        "linkedin": LinkedInPublisher(access_token="", author_urn=""),
+        "x": XPublisher(api_key="", api_secret="", access_token="", access_secret=""),
+    }
+    for name, publisher in built.items():
+        assert publisher.has_credentials() is False, f"{name}: 빈 값인데 준비됐다고 답했다"
+
+
+def test_a_filled_publisher_says_its_keys_arrived():
+    publisher = ThreadsPublisher(access_token="t", user_id="u")
+
+    assert publisher.has_credentials() is True
+
+
+def test_the_readiness_report_asks_for_exactly_what_the_publishers_need():
+    """보고가 요구하는 키와 구현이 보는 키가 다르면, **보고가 거짓말을 한다.**
+
+    실제로 위험한 방향은 "보고는 다 들어왔다는데 회차는 건너뛴다"다 — 그때 사람은 키가 아니라
+    코드를 의심하며 시간을 쓴다.
+    """
+    needed = {
+        "threads": ("access_token", "user_id"),
+        "instagram": ("access_token", "account_id"),
+        "linkedin": ("access_token", "author_urn"),
+        "x": ("api_key", "api_secret", "access_token", "access_secret"),
+    }
+    for name, fields in needed.items():
+        reported = READY_REPORT.REQUIRED[name]
+        assert len(reported) == len(fields), f"{name}: 보고가 요구하는 키 수가 다르다"
+        for field in fields:
+            assert any(key.endswith(field) for key in reported), (
+                f"{name}: 구현이 보는 `{field}`를 보고가 요구하지 않는다"
+            )
