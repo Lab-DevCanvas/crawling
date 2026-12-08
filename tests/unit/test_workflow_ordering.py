@@ -23,7 +23,9 @@ WORKFLOW_DIR = CRAWLING_ROOT / ".github" / "workflows"
 GATE = "CI"
 
 #: 배포와 **같은 묶음에 있어야** 하는 워크플로들 — 살아 있는 서버를 건드리거나 읽는 것들.
-SERIALIZED_WITH_DEPLOY = ("deploy-gcp.yml", "server-verify.yml")
+#: 살아 있는 서버를 건드리는 워크플로. 비밀값 갱신도 여기 든다 — 배포가 환경파일을 쓰는 중에
+#: 같은 파일을 쓰면 그 기계의 환경파일이 두 실행의 반쪽이 섞인 상태가 될 수 있다.
+SERIALIZED_WITH_DEPLOY = ("deploy-gcp.yml", "server-verify.yml", "secrets-refresh.yml")
 
 
 def _workflow(name: str) -> dict:

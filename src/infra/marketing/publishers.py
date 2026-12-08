@@ -13,6 +13,15 @@
 
 한 번 더 부르면 **같은 글이 두 번 올라갈 수 있다.** 플랫폼이 받아 놓고 응답만 늦은 경우를
 우리는 구별할 수 없다. 그래서 여기서는 한 번만 부르고, 다시 할지는 회차가 정한다.
+
+## 키가 들어왔는가가 스위치다
+
+각 구현은 `has_credentials()`로 **자기 키가 들어왔는지**를 답한다. 회차는 그 답을 보고 올릴지
+정한다 — 사람이 따로 켜는 값은 없다. 비밀값 저장소에 키를 넣는 것이 켜는 일이고, 그것이 유일한
+일이다.
+
+키가 없으면 `publish()`도 건너뛰기로 답하므로 **두 겹이다.** 회차가 먼저 묻는 이유는 보고에
+"키가 아직 없다"와 "올렸다"를 구별해 적기 위함이다.
 """
 
 from __future__ import annotations
@@ -62,6 +71,9 @@ class ThreadsPublisher:
     user_id: str
     platform: str = "threads"
 
+    def has_credentials(self) -> bool:
+        return bool(self.access_token and self.user_id)
+
     def publish(self, text: str) -> PublishResult:
         if not (self.access_token and self.user_id):
             return _skip(self.platform, "접속 값이 아직 없다")
@@ -107,6 +119,9 @@ class InstagramPublisher:
     account_id: str
     platform: str = "instagram"
 
+    def has_credentials(self) -> bool:
+        return bool(self.access_token and self.account_id)
+
     def publish(self, text: str) -> PublishResult:
         if not (self.access_token and self.account_id):
             return _skip(self.platform, "접속 값이 아직 없다")
@@ -120,6 +135,9 @@ class LinkedInPublisher:
     access_token: str
     author_urn: str
     platform: str = "linkedin"
+
+    def has_credentials(self) -> bool:
+        return bool(self.access_token and self.author_urn)
 
     def publish(self, text: str) -> PublishResult:
         if not (self.access_token and self.author_urn):
@@ -168,6 +186,9 @@ class XPublisher:
     access_token: str
     access_secret: str
     platform: str = "x"
+
+    def has_credentials(self) -> bool:
+        return all((self.api_key, self.api_secret, self.access_token, self.access_secret))
 
     def publish(self, text: str) -> PublishResult:
         if not all((self.api_key, self.api_secret, self.access_token, self.access_secret)):

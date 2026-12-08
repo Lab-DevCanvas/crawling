@@ -10,10 +10,19 @@
 
 ## 왜 올리지 못해도 종료 코드가 0인가
 
-올라가는 곳이 **네 곳 중 하나뿐인 것이 지금의 정상**이다. 셋은 앱 심사를 기다리고 있고
-(`marketing/platforms.toml`의 `publish_ready`가 그 상태를 소유한다), 나머지 하나도 비밀값이
-들어오기 전에는 건너뛴다. 그것을 실패로 끝내면 회차가 매일 빨간불이 되고, 그 빨간불은 한 달
-안에 아무도 보지 않게 된다.
+올라가는 곳이 **아직 하나도 없는 것이 지금의 정상**이다. 플랫폼은 **키가 비밀값 저장소에
+들어온 순간** 켜지고(`has_credentials()`), 그전에는 글만 만들어 알림으로 보낸다. 그것을 실패로
+끝내면 회차가 매일 빨간불이 되고, 그 빨간불은 한 달 안에 아무도 보지 않게 된다.
+
+## 켜는 일은 키를 넣는 것 하나다
+
+예전에는 선언의 `publish_ready`를 사람이 참으로 바꾸고 **배포까지 해야** 켜졌다. 선언은 이미지에
+실려 가므로 그 한 줄이 배포를 요구했고, "키만 넣으면 된다"가 사실이 아니었다. 지금은 키 유무가
+스위치다 — 심사를 기다리는 플랫폼은 선언의 `blocked_by`가 사람에게 알려 주되, **켜고 끄지는
+않는다**(심사가 끝났는지는 코드가 알 수 없고, 키를 넣는 사람은 안다).
+
+전체를 막는 브레이크는 하나 남아 있다 — `MARKETING_DRY_RUN`. 그 값도 비밀값 저장소에서 읽으므로
+켜는 일 역시 배포가 아니다.
 
 0이 아닌 코드로 끝나는 것은 **회차가 제 일을 못했을 때**다 — 소재를 하나도 찾지 못했거나,
 글을 한 편도 만들지 못했을 때. 그때는 손댈 곳이 있다.
@@ -295,7 +304,11 @@ def _pick_for(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="그날의 공고로 플랫폼별 글을 만들어 올린다")
-    parser.add_argument("--dry-run", action="store_true", help="올리지 않고 만들기만 한다")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="올리지 않고 만들기만 한다. 설정값(`MARKETING_DRY_RUN`)이 참이면 이 깃발 없이도 그렇다",
+    )
     parser.add_argument("--platform", default="", help="한 플랫폼만 돌린다")
     parser.add_argument("--lookback-days", type=int, default=3, help="원장에서 볼 창(일)")
     args = parser.parse_args()
@@ -306,6 +319,9 @@ def main() -> int:
     slots = _declaration("selection.toml")["slots"]
     tails = _declaration("hashtags.toml")
     settings = get_settings()
+    # 브레이크는 **둘 중 하나라도 참이면** 걸린다 — 깃발로 한 번 돌려 보는 것과, 설정값으로
+    # 늘 꺼 두는 것은 서로를 덮지 않아야 한다.
+    dry_run = args.dry_run or settings.marketing_dry_run
 
     # **선언이 틀린 것을 먼저 거절한다.** 원장을 읽은 뒤에 보면, 원장이 빈 날에는 선언 오류가
     # "쓸 공고가 없다"(종료 코드 1)로 덮여 손댈 곳이 엉뚱하게 가리켜진다.
@@ -359,11 +375,13 @@ def main() -> int:
                 report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
                 continue
             made += 1
-            if args.dry_run or not declared.get("publish_ready"):
+            publisher = publishers.get(name)
+            ready = publisher is not None and publisher.has_credentials()
+            if dry_run or not ready:
                 why = (
-                    "시험 실행"
-                    if args.dry_run
-                    else declared.get("blocked_by") or "아직 켜지지 않았다"
+                    "시험 실행(브레이크가 걸려 있다)"
+                    if dry_run
+                    else f"키가 아직 없다({declared.get('blocked_by') or '자격증명 미등록'})"
                 )
                 report.append(f"- `{name}` 올리지 않음({why}) · {item.title}")
                 print(f"--- {name} ---\n{text}\n")

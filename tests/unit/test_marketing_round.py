@@ -18,14 +18,23 @@ import pytest
 from scripts.marketing import run_round
 from src.core.ports.marketing_publisher import PublishResult
 from src.core.services.marketing.limits import POSTS_COLLECTION, month_key
+from src.shared.config import get_settings
 
 
 class _Posts:
-    """올리기만 하는 대역. 네트워크를 쓰지 않는다."""
+    """올리기만 하는 대역. 네트워크를 쓰지 않는다.
 
-    def __init__(self, platform: str) -> None:
+    `has_credentials()`가 있는 이유: 회차는 **키가 들어왔는지**를 구현에 물어 올릴지 정한다.
+    대역이 거짓을 돌려주면 "키가 아직 없다"로 보고되는 쪽을 볼 수 있다.
+    """
+
+    def __init__(self, platform: str, *, credentials: bool = True) -> None:
         self.platform = platform
         self.sent: list[str] = []
+        self._credentials = credentials
+
+    def has_credentials(self) -> bool:
+        return self._credentials
 
     def publish(self, text: str) -> PublishResult:
         self.sent.append(text)
@@ -60,7 +69,23 @@ def _store(
 
 
 @pytest.fixture
-def wired(monkeypatch: pytest.MonkeyPatch, database: Any) -> dict[str, _Posts]:
+def brake_released(monkeypatch: pytest.MonkeyPatch) -> None:
+    """전체 브레이크를 푼다 — **실제로 켜는 방법과 같은 방법으로.**
+
+    기본값이 "올리지 않는다"이므로, 올라가는 쪽을 보는 시험은 브레이크를 풀어야 한다. 코드를
+    고쳐 푸는 대신 환경값을 쓰는 이유: 운영에서 켜는 일이 환경값 하나이고, 시험이 다른 길로
+    켜면 그 길만 검증된다.
+    """
+    monkeypatch.setenv("MARKETING_DRY_RUN", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def wired(
+    monkeypatch: pytest.MonkeyPatch, database: Any, brake_released: None
+) -> dict[str, _Posts]:
     """회차가 바깥에 닿는 두 자리(원장·게시)를 대역으로 바꾼다."""
     built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
@@ -107,15 +132,48 @@ def test_dry_run_makes_text_without_posting(
     assert all(not stub.sent for stub in wired.values())
 
 
-def test_only_a_ready_platform_posts(
-    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+def test_only_a_platform_with_keys_posts(
+    monkeypatch: pytest.MonkeyPatch, database: Any, brake_released: None
 ) -> None:
-    """선언이 아직 켜지 않은 곳에는 올리지 않는다 — 앱 심사를 기다리는 것이 지금의 정상이다."""
+    """**키가 들어온 곳에만 올린다.** 켜는 일이 비밀값 저장소에서 끝나야 하기 때문이다.
+
+    선언에 사람이 켜는 칸을 두면 그 한 줄을 바꾸는 일이 배포가 된다(선언이 이미지에 실려 간다).
+    그래서 스위치를 키 유무로 옮겼고, 이 시험이 그 규칙을 지킨다.
+    """
+    built = {
+        "x": _Posts("x"),
+        "threads": _Posts("threads", credentials=False),
+        "instagram": _Posts("instagram", credentials=False),
+        "linkedin": _Posts("linkedin", credentials=False),
+    }
+    monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
+    monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
+    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
     _store(database)
+
     assert _run(monkeypatch) == 0
 
-    assert len(wired["x"].sent) == 1
-    assert not wired["threads"].sent and not wired["linkedin"].sent
+    assert len(built["x"].sent) == 1
+    assert not built["threads"].sent and not built["linkedin"].sent
+
+
+def test_the_brake_holds_by_default(monkeypatch: pytest.MonkeyPatch, database: Any) -> None:
+    """키가 다 있어도 **브레이크가 풀리기 전에는 나가지 않는다.**
+
+    기본값이 틀렸을 때의 비용이 비대칭이다 — 꺼 둔 채 틀리면 글이 안 올라갈 뿐이지만, 켜 둔 채
+    틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다.
+    """
+    built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
+    monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
+    monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
+    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
+    monkeypatch.delenv("MARKETING_DRY_RUN", raising=False)
+    get_settings.cache_clear()
+    _store(database)
+
+    assert _run(monkeypatch) == 0
+    assert all(not double.sent for double in built.values())
+    get_settings.cache_clear()
 
 
 def test_a_past_deadline_is_never_used(

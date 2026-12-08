@@ -22,6 +22,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from scripts.checks.registration import GATE_EXEMPT
+
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 AGENTS = CRAWLING_ROOT / "AGENTS.md"
 WORKFLOW = CRAWLING_ROOT / ".github" / "workflows" / "ci.yml"
@@ -77,10 +79,9 @@ def test_every_checker_file_is_reachable_from_one_of_the_two():
 
     unwired = on_disk - _checkers(WORKFLOW) - _checkers(AGENTS)
 
-    # 보고기는 관문이 아니다 — 준비 상태를 사람이 읽는 용도다.
-    assert unwired <= {"check_env_readiness"}, (
-        f"어디에도 걸리지 않은 검사기: {', '.join(sorted(unwired))}"
-    )
+    # 걸지 않는 이유가 등록된 것만 허용한다. 목록을 이 파일에 또 적지 않는 이유: 두 곳에
+    # 적으면 한쪽만 고쳐도 아무것도 깨지지 않고, 그때 둘 중 어느 쪽이 맞는지 알 수 없다.
+    assert unwired <= set(GATE_EXEMPT), f"어디에도 걸리지 않은 검사기: {', '.join(sorted(unwired))}"
 
 
 def _checker_order(path: Path) -> list[str]:

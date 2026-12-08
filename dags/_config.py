@@ -404,7 +404,6 @@ class MarketingConfig:
     zone: str
     vm_name: str
     lookback_days: int
-    dry_run: bool
     kept_output: int
     timeout: timedelta
 
@@ -420,9 +419,10 @@ class MarketingConfig:
             zone=_env("MARKETING_GCP_ZONE", _env("COLLECTOR_GCP_ZONE", "")),
             vm_name=_env("MARKETING_VM_NAME", _env("COLLECTOR_VM_NAME", "")),
             lookback_days=int(_env("MARKETING_LOOKBACK_DAYS", "3")),
-            # **기본이 시험 실행이다.** 켜는 것은 사람이 한 번 정하는 일이고, 꺼 두는 쪽이
-            # 틀렸을 때 싸다 — 켜 둔 채 틀리면 잘못된 글이 바깥에 올라가 되돌릴 수 없다.
-            dry_run=_env("MARKETING_DRY_RUN", "true").strip().lower() != "false",
+            # 브레이크(`MARKETING_DRY_RUN`)를 **여기서 읽지 않는다.** 읽으면 그 값이 이 기계의
+            # 환경에 사는 셈이 되어, 브레이크를 푸는 일이 오케스트레이터 재시작을 요구한다.
+            # 회차 컨테이너는 회차마다 새로 뜨므로 그쪽이 자기 환경에서 읽는다
+            # (`Settings.marketing_dry_run`) — 비밀값 저장소의 값이 다음 회차부터 그대로 듣는다.
             kept_output=int(_env("MARKETING_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
         )

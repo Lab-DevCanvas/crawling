@@ -19,7 +19,7 @@ DOCUMENT = CRAWLING_ROOT / "docs" / "marketing-automation.md"
 DECLARATION = CRAWLING_ROOT / "marketing" / "platforms.toml"
 
 #: 표를 여는 머리글. 바뀌면 이 시험이 표를 찾지 못하므로 함께 고친다.
-TABLE_HEADER = "| 플랫폼 | 지금 올리나 | 막는 것 | 글자 상한 | 회차당 | 선호 분야 | 월 상한 |"
+TABLE_HEADER = "| 플랫폼 | 사람이 먼저 할 일 | 글자 상한 | 회차당 | 선호 분야 | 월 상한 |"
 
 
 def _rows() -> dict[str, list[str]]:
@@ -50,11 +50,9 @@ def test_each_row_says_what_the_declaration_says():
     rows = _rows()
     for name, entry in _declared().items():
         cells = rows[entry["display_name"]]
-        ready, blocked, chars, per_round, prefers, cap = cells
-        said_yes = ready.strip("*") == "예"
-        assert said_yes is bool(entry["publish_ready"]), f"{name}: 발행 가능 여부가 어긋난다"
-        if not entry["publish_ready"]:
-            assert blocked.strip() == entry["blocked_by"], f"{name}: 막는 것이 어긋난다"
+        blocked, chars, per_round, prefers, cap = cells
+        if entry["blocked_by"]:
+            assert blocked.strip() == entry["blocked_by"], f"{name}: 사람이 먼저 할 일이 어긋난다"
         assert chars == str(entry["max_chars"]), f"{name}: 글자 상한이 어긋난다"
         assert per_round == str(entry["posts_per_round"]), f"{name}: 회차당 건수가 어긋난다"
         assert [part.strip() for part in prefers.split(",")] == list(entry["prefers"]), (
@@ -68,3 +66,11 @@ def test_each_row_says_what_the_declaration_says():
 def test_the_document_points_at_the_declaration_as_the_owner():
     """표가 선언을 베낀 것이라는 사실이 문서에 적혀 있어야 한다 — 없으면 표가 원본으로 읽힌다."""
     assert "marketing/platforms.toml" in DOCUMENT.read_text(encoding="utf-8")
+
+
+def test_the_declaration_has_no_switch_a_human_flips():
+    """켜는 칸을 선언에 두면, 켜는 일이 **배포**가 된다(선언은 이미지에 실려 간다)."""
+    for name, entry in _declared().items():
+        assert "publish_ready" not in entry, (
+            f"{name}: 켜는 칸이 선언에 돌아왔다 — 스위치는 비밀값 저장소의 키다"
+        )
