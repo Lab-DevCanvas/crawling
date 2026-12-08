@@ -68,7 +68,10 @@ def test_the_most_recent_question_comes_first():
     repository = _repository()
 
     # 같은 순간에 들어온 두 기록은 시각이 같아 순서가 정해지지 않는다 — 시계를 주입해 고정한다.
-    early = datetime(2026, 11, 8, 12, 0, tzinfo=UTC)
+    # **지금에서 거슬러** 잡는다. 날짜를 적어 두면 그 날이 보관 기간(TTL, 기본 30일)보다 오래
+    # 지나는 날 저장소가 두 기록을 지우고, 이 시험이 코드가 바뀌지 않았는데도 그날 깨진다
+    # — 실제로 적어 둔 날로부터 30일 뒤에 깨졌다.
+    early = datetime.now(UTC) - timedelta(minutes=2)
     repository.record(message="첫째", result_count=1, status="OK", asked_at=early)
     repository.record(
         message="둘째", result_count=1, status="OK", asked_at=early + timedelta(minutes=1)
