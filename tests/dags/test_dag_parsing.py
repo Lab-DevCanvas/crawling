@@ -362,8 +362,14 @@ def test_the_digest_dag_is_registered(dagbag):
     assert dagbag.dags["daily_digest"].schedule, "예정 실행이 없으면 하루 한 장이 오지 않는다"
 
 
-def test_the_digest_dag_has_one_task(dagbag):
-    assert list(dagbag.dags["daily_digest"].task_dict) == ["send"]
+def test_the_digest_dag_has_two_tasks(dagbag):
+    """한 장 보내기와 **되돌아온 고장** 보내기. 둘을 잇지 않는다 — 요약을 못 보낸 날에도
+    되돌아온 고장은 말해야 하고, 오히려 그런 날일수록 그렇다."""
+    tasks = dagbag.dags["daily_digest"].task_dict
+
+    assert sorted(tasks) == ["recurring", "send"]
+    assert tasks["send"].downstream_task_ids == set()
+    assert tasks["recurring"].upstream_task_ids == set()
 
 
 def test_the_reindex_command_is_a_template(dagbag):
