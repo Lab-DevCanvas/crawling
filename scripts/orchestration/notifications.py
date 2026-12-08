@@ -41,6 +41,7 @@ from typing import Final
 
 from scripts.orchestration import trace
 from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report
+from scripts.orchestration.incidents import record
 
 #: 받는 쪽이 한 번에 받는 글의 길이 상한. 넘기면 보내기가 거절된다.
 #:
@@ -362,6 +363,30 @@ def notify_incident(
     )
 
 
+def history_lines(
+    report: IncidentReport | None,
+    title: str,
+    *,
+    dag: str = "",
+    task: str = "",
+    trace_id: str = "",
+) -> list[str]:
+    """이 고장이 **몇 번째인지** 적어 둔 한 줄(처음이면 빈 목록).
+
+    여기서 세는 이유: 알림을 보내는 모든 자리가 이 모듈을 지난다. 부르는 자리마다 세면 어느
+    자리의 고장만 세어지지 않고, 그 누락은 "왜 저 알림에는 횟수가 없지"로만 드러난다.
+
+    지문이 없는 사고(예외를 꺼내지 못한 경우)는 세지 않는다 — 묶을 기준이 없으면 숫자가
+    "알림이 몇 통 왔나"가 되고, 그것은 이미 채널이 말해 준다.
+    """
+    if report is None:
+        return []
+    occurrence = record(
+        signature=report.signature, title=title, dag=dag, task=task, trace_id=trace_id
+    )
+    return [occurrence.headline] if occurrence.headline else []
+
+
 def fail_with_alert(
     target: WebhookTarget,
     title: str,
@@ -370,6 +395,8 @@ def fail_with_alert(
     *,
     report: IncidentReport | None = None,
     trace_id: str = "",
+    dag: str = "",
+    task: str = "",
 ) -> None:
     """사유가 있으면 **보내고 나서** 실패로 올린다. 없으면 아무것도 하지 않는다.
 
@@ -391,11 +418,12 @@ def fail_with_alert(
     """
     if not reason:
         return
+    lead = [reason, *history_lines(report, title, dag=dag, task=task, trace_id=trace_id)]
     if report is None:
-        delivery = notify(target, title, [reason], trace_id=trace_id)
+        delivery = notify(target, title, lead, trace_id=trace_id)
     else:
-        delivery = notify_incident(target, title, report, lead=[reason], trace_id=trace_id)
-    log_incident(logger, title, [reason], report, trace_id=trace_id, delivery=delivery)
+        delivery = notify_incident(target, title, report, lead=lead, trace_id=trace_id)
+    log_incident(logger, title, lead, report, trace_id=trace_id, delivery=delivery)
     raise RuntimeError(reason)
 
 
@@ -477,6 +505,7 @@ def crash_alert(target: WebhookTarget, logger: Logger):
             if error is None
             else exception_report(error, context=(f"작업: {dag_id}.{task_id}", f"추적: {trace_id}"))
         )
+        counted = history_lines(report, title, dag=dag_id, task=task_id, trace_id=trace_id)
         if report is None:
             delivery = notify(
                 target,
@@ -485,11 +514,13 @@ def crash_alert(target: WebhookTarget, logger: Logger):
                 trace_id=trace_id,
             )
         else:
-            delivery = notify_incident(target, title, report, lead=[lead], trace_id=trace_id)
+            delivery = notify_incident(
+                target, title, report, lead=[lead, *counted], trace_id=trace_id
+            )
         # 화면이 보는 자리에도 같은 것을 남긴다 — 이유는 `log_incident`에 있다. 작성 도구가
         # 죽은 작업의 예외를 따로 적어 주기는 하지만, **그것은 이 프로세스에서 터진 예외**이고
         # 원격에서 터진 사유나 추적 식별자는 거기 없다.
-        log_incident(logger, title, [lead], report, trace_id=trace_id, delivery=delivery)
+        log_incident(logger, title, [lead, *counted], report, trace_id=trace_id, delivery=delivery)
 
     return send
 

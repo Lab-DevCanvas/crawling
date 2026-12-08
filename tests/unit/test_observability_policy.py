@@ -197,3 +197,14 @@ def test_the_document_carries_no_operational_details():
     assert "discord.com" not in text
     assert "http://" not in text
     assert "gcloud " not in text
+
+
+def test_the_incident_retention_in_the_declaration_is_what_the_code_does():
+    """숫자를 두 곳에 적으면 한쪽만 고쳐도 아무것도 깨지지 않는다 — 그때 문서가 거짓이 된다."""
+    from scripts.orchestration import incidents
+
+    section = tomllib.loads(DECLARATION.read_text(encoding="utf-8"))["retention"]
+
+    assert section["incident_days"] == incidents.RETENTION_DAYS
+    assert section["incident_file"] == incidents.DEFAULT_LEDGER.name
+    assert section["incident_owner"] == "scripts/orchestration/incidents.py"

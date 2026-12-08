@@ -43,10 +43,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
+from scripts.orchestration.incidents import digest_lines  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
+    Severity,
     WebhookTarget,
     crash_alert,
     fail_with_alert,
+    notify,
 )
 from scripts.orchestration.remote import RemoteHost  # noqa: E402
 from scripts.orchestration.trace import trace_for_run  # noqa: E402
@@ -116,9 +119,33 @@ def daily_digest() -> None:
             if result.exit_code == 0
             else f"하루 요약을 보내지 못했다(종료 코드 {result.exit_code})"
         )
-        fail_with_alert(ALERT, "하루 요약 실패", reason, logger, trace_id=trace_id)
+        fail_with_alert(
+            ALERT, "하루 요약 실패", reason, logger, trace_id=trace_id, dag=DAG_ID, task="send"
+        )
+
+    # 이 작업은 **이 기계의 파일**을 읽는다(사고 이력). 컨테이너로 보내지 않는 이유: 이력이
+    # 오케스트레이터 기계에 있고, 보내려면 그 파일을 매번 실어 보내야 한다.
+    #
+    # 앞 작업과 잇지 않는다. 요약을 못 보낸 날에도 **되돌아온 고장은 말해야** 하고, 오히려
+    # 그런 날일수록 그렇다.
+    @task(retries=1, retry_delay=pendulum.duration(minutes=5))
+    def recurring() -> dict[str, object]:
+        """되돌아온 고장을 한 통으로 말한다 — 말할 것이 있을 때만.
+
+        이 자리가 비어 있었다. 같은 작업이 며칠 연속 실패해도 알림은 **그날의 사고 하나**로만
+        왔고, 사람은 열 통을 열 개의 고장으로 읽었다.
+        """
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        lines = digest_lines()
+        if not lines:
+            logger.info("되돌아온 고장 없음 — 보내지 않는다")
+            return {"streaks": 0, "sent": False}
+        delivery = notify(ALERT, "되돌아온 고장", lines, Severity.WARNING, trace_id=trace_id)
+        logger.info("되돌아온 고장 %d줄, 보내기 %s", len(lines) - 1, delivery.name)
+        return {"streaks": len(lines) - 1, "sent": True}
 
     send()
+    recurring()
 
 
 daily_digest()

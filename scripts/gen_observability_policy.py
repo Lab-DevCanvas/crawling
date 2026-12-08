@@ -167,6 +167,9 @@ def _retention(raw: dict[str, object]) -> list[str]:
         f" `{_text(section, 'machine_size_cap')}` (`{owner}`가 소유) |"
         f" {_text(section, 'machine_logs')} |",
         f"| 감사 원장 `{_text(section, 'ledger_collection')}` | {days}일 | {_text(section, 'ledger_expiry')} |",
+        f"| 사고 이력 `{_text(section, 'incident_file')}` |"
+        f" {section.get('incident_days')}일 (`{_text(section, 'incident_owner')}`가 소유) |"
+        f" {_text(section, 'incident_expiry')} |",
         "",
         "**기계 쪽 보관을 날짜로 환산해 적지 않는다.** 그 두 값의 소유자는 위 스크립트이고, 이",
         "문서는 그 글자를 그대로 옮긴다 — 환산한 숫자를 적어 두면 환산이 어긋난 것을 아무",
@@ -185,6 +188,8 @@ def _alerting(raw: dict[str, object]) -> list[str]:
     ]
     lines += [f"- {one}" for one in _items(section, "summary")]
     lines += [
+        "",
+        f"반복 여부: {_text(section, 'recurrence')}",
         "",
         f"첨부: {_text(section, 'attachment')} 상한은"
         f" {section.get('attachment_limit_characters')}자다.",
