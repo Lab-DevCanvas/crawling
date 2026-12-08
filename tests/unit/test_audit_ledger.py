@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -28,7 +28,11 @@ from src.core.types.audit_event import AuditEvent, AuditKind, AuditOutcome
 from src.infra.repositories.audit_repository import RETENTION_DAYS, AuditRepository
 
 KST = ZoneInfo("Asia/Seoul")
-NOW = datetime(2026, 11, 18, 9, 0, tzinfo=KST)
+#: 시각을 **지금에서 거슬러** 잡는다. 날짜를 적어 두면 그 날이 보관 기간(TTL)보다 오래
+#: 지나는 날 저장소가 문서를 지우고, 이 파일의 시험이 **코드가 바뀌지 않았는데도** 그날
+#: 깨진다 — `search_queries` 쪽에서 실제로 그렇게 깨졌다. 기간은 저장소가 소유한다
+#: (`RETENTION_DAYS`).
+NOW = (datetime.now(UTC) - timedelta(days=1)).astimezone(KST)
 
 
 def _event(**changes) -> AuditEvent:
