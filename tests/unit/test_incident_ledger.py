@@ -1,0 +1,158 @@
+"""사고 이력 — **같은 고장이 몇 번째인가**를 말할 수 있어야 한다.
+
+이 검사가 지키는 것: 셈이 틀리는 것보다, 셈 때문에 **알림이 막히는 것**이 나쁘다. 그래서
+"쓸 수 없는 자리", "깨진 줄", "보존 기간을 넘긴 줄"에서 무엇이 되는지를 함께 본다.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.orchestration import incidents
+
+
+@pytest.fixture
+def ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """시험용 이력 파일. 기본 경로를 가로채 **기계의 파일을 건드리지 않는다.**
+
+    기본값을 바꾸는 이유: 부르는 자리마다 경로를 넘기게 하면 배선이 그 경로를 들고 다녀야
+    하고, 알림을 보내는 모든 자리가 그 배선이 된다.
+    """
+    path = tmp_path / "state" / "incidents.jsonl"
+    monkeypatch.setattr(incidents, "DEFAULT_LEDGER", path)
+    return path
+
+
+def _at(day: str, hour: int = 9) -> dt.datetime:
+    return dt.datetime.fromisoformat(f"{day}T{hour:02d}:00:00+00:00")
+
+
+def test_the_first_one_says_nothing(ledger: Path):
+    """처음인 고장에 '1번째'를 붙이면 모든 알림에 소음이 한 줄 는다."""
+    first = incidents.record(signature="KeyError:abc", title="수집 실패", now=_at("2026-12-01"))
+
+    assert first.nth == 1
+    assert first.headline == ""
+    assert ledger.is_file()
+
+
+def test_the_same_fingerprint_is_counted(ledger: Path):
+    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        last = incidents.record(signature="KeyError:abc", title="수집 실패", now=_at(day))
+
+    assert last.nth == 3
+    assert last.days_seen == 3
+    assert last.first_seen == "2026-12-01"
+    assert "3번째" in last.headline
+
+
+def test_a_different_fingerprint_is_a_different_count(ledger: Path):
+    incidents.record(signature="KeyError:abc", title="가", now=_at("2026-12-01"))
+    other = incidents.record(signature="TimeoutError:xyz", title="나", now=_at("2026-12-01"))
+
+    assert other.nth == 1
+
+
+def test_old_lines_stop_counting(ledger: Path):
+    """보존 기간을 넘긴 고장을 계속 세면 '100번째'가 되고, 그 숫자는 아무 뜻이 없다."""
+    stale = _at("2026-01-01")
+    incidents.record(signature="KeyError:abc", title="오래된 것", now=stale)
+
+    now = incidents.record(signature="KeyError:abc", title="지금 것", now=_at("2026-12-01"))
+
+    assert now.nth == 1
+    body = ledger.read_text(encoding="utf-8")
+    assert "오래된 것" not in body, "보존 기간을 넘긴 줄이 남아 있다"
+
+
+def test_a_broken_line_does_not_stop_the_count(ledger: Path):
+    """한 줄이 깨졌다고 알림 경로가 막히면, 고장 하나가 둘이 된다."""
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text("{이건 JSON이 아니다\n", encoding="utf-8")
+
+    outcome = incidents.record(signature="KeyError:abc", title="수집 실패", now=_at("2026-12-01"))
+
+    assert outcome.nth == 1
+
+
+def test_an_unwritable_ledger_still_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """쓸 수 없으면 세는 일을 포기한다 — 알림은 나가야 한다."""
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("", encoding="utf-8")
+    monkeypatch.setattr(incidents, "DEFAULT_LEDGER", blocker / "incidents.jsonl")
+
+    outcome = incidents.record(signature="KeyError:abc", title="수집 실패")
+
+    assert outcome.nth == 1
+    assert outcome.headline == ""
+
+
+def _write(ledger: Path, rows: list[dict[str, str]]) -> None:
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(
+        "".join(f"{json.dumps(row, ensure_ascii=False)}\n" for row in rows), encoding="utf-8"
+    )
+
+
+def test_the_digest_says_nothing_when_nothing_came_back(ledger: Path):
+    """하루 한 장이 이미 '길이 살아 있다'를 말한다 — 같은 말을 두 통으로 보내지 않는다."""
+    _write(ledger, [{"at": "2026-12-08T09:00:00+00:00", "signature": "a", "title": "한 번뿐"}])
+
+    assert incidents.digest_lines(now=_at("2026-12-09")) == []
+
+
+def test_the_digest_reports_what_came_back(ledger: Path):
+    _write(
+        ledger,
+        [
+            {
+                "at": f"2026-12-0{day}T09:00:00+00:00",
+                "signature": "a",
+                "title": "사람인 실패",
+                "dag": "collect_sources",
+                "task": "collect",
+            }
+            for day in (5, 6, 7, 8)
+        ],
+    )
+
+    lines = incidents.digest_lines(now=_at("2026-12-09"))
+
+    assert lines, "나흘 연속 같은 고장을 말하지 않았다"
+    assert "되돌아온 고장 1가지" in lines[0]
+    assert "서로 다른 날 4일" in lines[1]
+    assert "collect_sources.collect" in lines[1]
+
+
+def test_many_in_one_day_also_counts_as_coming_back(ledger: Path):
+    """하루에 세 번 이상이면 한 회차의 연쇄가 아니라 **계속 터지는 상태**다."""
+    _write(
+        ledger,
+        [
+            {"at": f"2026-12-08T0{hour}:00:00+00:00", "signature": "b", "title": "색인 실패"}
+            for hour in (1, 2, 3)
+        ],
+    )
+
+    assert incidents.digest_lines(now=_at("2026-12-09"))
+
+
+def test_the_days_seen_order_wins(ledger: Path):
+    """열흘 동안 매일 한 번이, 하루에 쉰 번보다 먼저 와야 한다 — 손댈 종류가 그쪽이다."""
+    rows = [
+        {"at": f"2026-12-08T{hour:02d}:00:00+00:00", "signature": "burst", "title": "한 회차 연쇄"}
+        for hour in range(12)
+    ]
+    rows += [
+        {"at": f"2026-12-0{day}T09:00:00+00:00", "signature": "daily", "title": "매일 하나"}
+        for day in (4, 5, 6, 7)
+    ]
+    _write(ledger, rows)
+
+    lines = incidents.digest_lines(now=_at("2026-12-09"))
+
+    assert "매일 하나" in lines[1], lines

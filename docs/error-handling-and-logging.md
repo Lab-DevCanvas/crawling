@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.1 · 최종 갱신: 2026-12-08
+> 버전: 2.2 · 최종 갱신: 2026-12-09
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -287,9 +287,10 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 미색인으로 남는다. 그동안 화면은 초록이다. 그래서 "재시도를 더하면 안전해진다"가 이 저장소에서는
 거짓이다.
 
-**무엇이 재시도되는가.** 둘뿐이다 — 소스 목록을 읽는 작업(`collect_sources.sources`)과 하루 요약을
-보내는 작업(`daily_digest.send`). 둘 다 **바깥에 한 번 말을 거는 일**이고, 실패가 일시적인 쪽이 더
-흔하며, 다시 해도 비용이 거의 들지 않는다. 반대로 수집·색인·판정·마케팅 회차는 다시 돌리면 **같은
+**무엇이 재시도되는가.** 셋뿐이다 — 소스 목록을 읽는 작업(`collect_sources.sources`), 하루 요약을
+보내는 작업(`daily_digest.send`), 되돌아온 고장을 보내는 작업(`daily_digest.recurring`). 셋 다
+**바깥에 한 번 말을 거는 일**이고, 실패가 일시적인 쪽이 더 흔하며, 다시 해도 비용이 거의 들지
+않는다(되돌아온 고장을 세는 일은 그 기계의 파일을 한 번 읽는 것뿐이다). 반대로 수집·색인·판정·마케팅 회차는 다시 돌리면 **같은
 비용(공급자 호출·크롤링)을 다시 쓰고**, 그 실패는 대개 일시적이지 않다.
 
 **종료 코드 137(메모리 상한)과 124(시간 초과)는 재시도하지 않는다.** 재시도해도 같은 상한, 같은
@@ -317,6 +318,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `collect_sources` | `record` | 0 | 10분 | 없음 |
 | `collect_sources` | `verify` | 0 | 10분 | 없음 |
 | `daily_digest` | `send` | 1 | 5분 | CONFIG.source_timeout |
+| `daily_digest` | `recurring` | 1 | 5분 | 없음 |
 | `evaluate_pipelines` | `pipelines` | 0 | 없음 | CONFIG.timeout |
 | `evaluate_pipelines` | `evaluate` | 0 | 없음 | CONFIG.timeout |
 | `evaluate_pipelines` | `summarize` | 0 | 없음 | 없음 |

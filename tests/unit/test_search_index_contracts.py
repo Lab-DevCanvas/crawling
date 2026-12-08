@@ -1,6 +1,7 @@
 """색인 저장소의 세대 격리·최신 작업 보호·공고 단위 교체를 DB 경계에서 검증한다."""
 
 import asyncio
+import threading
 from dataclasses import asdict
 from unittest.mock import MagicMock
 
@@ -213,16 +214,26 @@ def test_cache_timeout_retries_are_bounded_and_do_not_log_exception_text(
         side_effect=[QueryCanceled("secret dsn")] * 2
         + ([{"a": [1, 0]}] if recover else [QueryCanceled("secret dsn")])
     )
-    sleep = MagicMock()
+    # **이 스레드가 쉰 것만 센다.** `...search_index_repository.time.sleep`에 꽂으면 그것은
+    # 모듈 하나가 아니라 **공용 `time` 모듈**이라, 같은 프로세스의 배경 스레드가 쉰 것까지
+    # 이 대역에 들어온다(저장소 드라이버의 감시 스레드가 0.5초씩 쉰다). 그러면 이 단언이
+    # 저장소 접속 유무에 따라 되기도 하고 안 되기도 한다 — 실제로 CI에서 그렇게 깨졌다.
+    waits: list[float] = []
+    main = threading.main_thread()
+
+    def spy(seconds: float) -> None:
+        if threading.current_thread() is main:
+            waits.append(seconds)
+
     monkeypatch.setattr(repo, "_cached_embeddings", read)
-    monkeypatch.setattr("src.infra.repositories.search_index_repository.time.sleep", sleep)
+    monkeypatch.setattr("src.infra.repositories.search_index_repository.time.sleep", spy)
     if recover:
         assert repo.cached_embeddings(["a"]) == {"a": [1, 0]}
     else:
         with pytest.raises(QueryCanceled):
             repo.cached_embeddings(["a"])
     assert read.call_count == 3
-    assert [call.args[0] for call in sleep.call_args_list] == [0.2, 0.4]
+    assert waits == [0.2, 0.4]
     assert "QueryCanceled" in caplog.text
     assert "secret dsn" not in caplog.text
 
