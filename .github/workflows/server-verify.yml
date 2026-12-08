@@ -34,7 +34,14 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
+      # **역사를 다 가져온다.** 기본값은 얕은 복제(깊이 1)이고, 그러면 아래 리비전 비교가
+      # 언제나 틀린다 — 배포된 리비전은 보통 main의 끝이 아니므로(오케스트레이터는 코드가
+      # 바뀐 회차에만 교체된다) 얕은 복제에는 그 커밋이 없고, `git cat-file`이 "없는 커밋"
+      # 이라 답한다. 멀쩡한 배포가 **손으로 올린 코드**로 읽힌 진짜 이유가 이것이었다.
+      # 뒤처진 커밋 수를 세는 `git rev-list --count`도 같은 역사를 필요로 한다.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
