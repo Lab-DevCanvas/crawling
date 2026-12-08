@@ -4522,6 +4522,18 @@
             "description": "경력 조건",
             "title": "Experience"
           },
+          "homepage_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기업 자체 주소(상세 페이지의 메타 설명에서. 없으면 null)",
+            "title": "Homepage Url"
+          },
           "job_category": {
             "anyOf": [
               {
