@@ -60,3 +60,14 @@ def test_the_deployed_revision_is_read_through_a_marker():
 
     assert "sed -n 's/^deployed-revision=//p'" in script, "표시로 골라내지 않는다"
     assert '-z "$deployed"' in script, "빈 값을 그대로 넘기면 비교가 뜻을 잃는다"
+
+
+def test_the_history_is_fetched_whole():
+    """얕은 복제에서는 '배포된 리비전이 저장소에 있는가'가 언제나 거짓이 된다 — 배포된
+    리비전은 보통 main의 끝이 아니기 때문이다. 깊이를 돌려놓으면 그 판정이 조용히
+    뒤집힌다."""
+    checkout = next(step for step in _steps() if "checkout" in str(step.get("uses", "")))
+
+    assert checkout.get("with", {}).get("fetch-depth") == 0, (
+        "역사를 다 가져오지 않으면 리비전 비교가 늘 실패한다"
+    )
