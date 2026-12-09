@@ -134,7 +134,6 @@ class Settings(BaseSettings):
     #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
     marketing_google_ai_api_key: str = ""
 
-
     marketing_instagram_access_token: str = ""
     marketing_instagram_account_id: str = ""
     marketing_threads_access_token: str = ""
