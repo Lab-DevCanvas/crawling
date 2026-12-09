@@ -59,7 +59,7 @@ FORBIDDEN_FILENAMES: Final[tuple[tuple[str, str, str], ...]] = (
 #:
 #: 거부 목록만으로는 안 되는 이유를 실제로 측정했다 — 거부 목록을 통과한 것들:
 #: `requirements.txt`(의존성 추가 → 다음 이미지에 들어간다), `Dockerfile`, `alembic.ini`,
-#: `.github/actions/`(워크플로만 막혀 있었다), `scripts/orchestration/notifications.py`
+#: 워크플로 폴더 밖의 액션 정의(막힌 것은 워크플로뿐이었다), `scripts/orchestration/notifications.py`
 #: (루프가 자기 보고 경로를 고친다), `src/shared/secret_scrub.py`(가리기를 없애면 모든 로그가
 #: 비밀값을 싣는다), 그리고 `../../../home/user/.bashrc`(경로 탈출).
 #:
