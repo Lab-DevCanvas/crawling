@@ -1,7 +1,7 @@
 > 버전: 1.0 · 최종 갱신: 2026-12-09
 > 역할/범위: **n8n 워크플로의 소스가 이 폴더라는 사실**과 그 이유를 소유한다. 기계·포트 사실은
-> [배포 구성](../docs/deployment-gcp.md), 마케팅 회차의 내용은
-> [자동 마케팅](../docs/marketing-automation.md)이 소유한다.
+> [배포 구성](../../docs/deployment-gcp.md), 마케팅 회차의 내용은
+> [자동 마케팅](../../docs/marketing-automation.md)이 소유한다.
 
 # n8n 워크플로 — **화면이 아니라 이 폴더가 소스다**
 

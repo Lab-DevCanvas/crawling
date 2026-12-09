@@ -63,13 +63,13 @@ gcloud compute scp deploy/n8n/run-round.sh "$COLLECTOR_VM":/tmp/run-round.sh \
 on_collector "sudo mkdir -p $(dirname ${WRAPPER}) && sudo mv /tmp/run-round.sh ${WRAPPER} && sudo chmod 755 ${WRAPPER} && sudo chown root:root ${WRAPPER}"
 
 say "④ 워크플로를 넣고 n8n을 다시 띄운다"
-gcloud compute scp n8n/workflows/marketing-publish.json "$AIRFLOW_VM":/tmp/marketing-publish.json \
+gcloud compute scp deploy/n8n/marketing-publish.json "$AIRFLOW_VM":/tmp/marketing-publish.json \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":/tmp/setup_n8n.sh \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 collector_ip=$(gcloud compute instances describe "$COLLECTOR_VM" --project="$GCP_PROJECT" \
   --zone="$COLLECTOR_ZONE" --format='value(networkInterfaces[0].networkIP)')
-on_airflow "sudo mkdir -p /opt/taco-n8n/workflows && sudo mv /tmp/marketing-publish.json /opt/taco-n8n/workflows/ && sudo chmod 644 /opt/taco-n8n/workflows/marketing-publish.json"
+on_airflow "sudo mkdir -p /opt/taco-n8n/workflows && sudo mv /tmp/marketing-publish.json /opt/taco-deploy/n8n/ && sudo chmod 644 /opt/taco-deploy/n8n/marketing-publish.json"
 on_airflow "chmod +x /tmp/setup_n8n.sh && sudo N8N_WEBHOOK_SECRET='${N8N_WEBHOOK_SECRET}' AUTOMATION_WEBHOOK_URL='${AUTOMATION_WEBHOOK_URL}' MARKETING_HOST='${collector_ip}' /tmp/setup_n8n.sh"
 # 넣기는 컨테이너가 다시 뜬 **뒤에** 한다 — 볼륨이 붙은 상태여야 들어간 것이 살아남는다.
 on_airflow "sudo docker exec taco-n8n n8n import:workflow --separate --input=/workflows 2>&1 | tail -5"

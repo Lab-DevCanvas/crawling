@@ -23,7 +23,7 @@ from scripts.orchestration.marketing import (
 )
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = CRAWLING_ROOT / "n8n" / "workflows" / "marketing-publish.json"
+WORKFLOW = CRAWLING_ROOT / "deploy" / "n8n" / "marketing-publish.json"
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 
 

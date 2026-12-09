@@ -286,7 +286,7 @@ sudo bash scripts/apply_api_nginx.sh integrated-info.kro.kr --apply   # 설치 +
 | 워크플로가 남는 자리 | 그 기계의 `/opt/taco-n8n` 볼륨 — 컨테이너를 다시 띄워도 살아남는다 |
 | 울타리 | **n8n 자기 로그인뿐이다**(평문 HTTP, 바깥에 열려 있다) |
 | 들고 있는 열쇠 | 수집 기계로 가는 전용 ssh 열쇠(`/opt/taco-n8n/keys`) — 그 열쇠로는 **발행 wrapper 하나만** 돌 수 있다(강제 명령) |
-| 워크플로의 소스 | 저장소 `n8n/workflows/` — 배포가 넣는다([`n8n/README.md`](../n8n/README.md)) |
+| 워크플로의 소스 | 저장소 `deploy/n8n/` — 배포가 넣는다([`deploy/n8n/README.md`](../deploy/n8n/README.md)) |
 | 실행 상한 | 30분(`EXECUTIONS_TIMEOUT=1800`), 상한의 상한 1시간. **n8n 기본값은 무제한**이라 적어 둔다 |
 | 실행 기록 보관 | 30일 — 숫자의 소유자는 [실행 로그 보관 정책](./error-handling-and-logging.md) |
 | 실패 알림 | **없다 — 사람이 엮어야 한다**(아래) |
