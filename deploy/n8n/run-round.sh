@@ -12,7 +12,12 @@
 set -euo pipefail
 
 IMAGE="${MARKETING_IMAGE:-taco-infocroll-api}"
-ENV_FILE="${MARKETING_ENV_FILE:-$HOME/crawling/.env}"
+# 환경파일은 **기계 공용 사본**을 읽는다(`/etc/taco/collector.env`, root:docker 640).
+#
+# 홈의 사본을 읽지 않는 이유: 그 사본은 **배포하는 사람의 홈**에 있고, 이 열쇠로 들어오는
+# 사용자는 그 사람이 아니다. 공용 사본은 docker 그룹이 읽을 수 있고 이 사용자는 그 그룹에
+# 속한다 — 즉 회차를 돌릴 권한과 값을 읽을 권한이 **같은 한 가지**로 묶인다.
+ENV_FILE="${MARKETING_ENV_FILE:-/etc/taco/collector.env}"
 MEMORY="${MARKETING_MEMORY_LIMIT:-500m}"
 STATE_DIR="${MARKETING_STATE_DIR:-$HOME/crawling/state}"
 
