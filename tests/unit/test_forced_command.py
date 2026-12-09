@@ -82,3 +82,19 @@ def test_the_imported_workflow_is_turned_on():
     """넣은 워크플로는 꺼진 채로 들어온다. 켜지 않으면 깨우는 주소가 응답하지 않고, 그
     상태는 Airflow 쪽에서 \"깨웠다\"로 보인다."""
     assert "--active=true" in WIRE
+
+
+def test_the_receipt_place_matches_on_both_sides():
+    """쪽지를 쓰는 쪽(회차)과 읽는 쪽(감시)이 **같은 파일**을 봐야 한다.
+
+    셸은 파이썬 상수를 수입할 수 없으므로 그 글자가 세 군데에 있다 — 회차 안의 경로, 감시가
+    보는 경로, 그리고 wrapper의 마운트. 어긋나면 감시는 영원히 "쪽지가 없다"를 말하고, 그
+    거짓은 **매일** 울린다.
+    """
+    from scripts.orchestration.marketing import MARKETING_STATE_CONTAINER
+
+    wrapper = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
+
+    assert f":{MARKETING_STATE_CONTAINER}" in wrapper, (
+        f"wrapper가 컨테이너 안의 쪽지 자리({MARKETING_STATE_CONTAINER})를 마운트하지 않는다"
+    )

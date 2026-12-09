@@ -255,3 +255,19 @@ def test_every_alert_the_workflow_sends_names_itself():
         names = {one["name"].lower() for one in headers}
         said = node["name"]
         assert "user-agent" in names, f"{said}이 자기 이름을 말하지 않는다"
+
+
+def test_the_wiring_names_the_same_workflow_the_definition_does():
+    """엮는 스크립트가 **이 워크플로만** 켠다. 전에는 `--all`로 기계의 모든 워크플로를 켰다 —
+    사람이 일부러 꺼 둔 것까지 함께.
+
+    그러려면 이름으로 찾아야 하고, 그 이름은 정의 파일이 소유한다. 어긋나면 넣기는 성공하고
+    켜기는 아무것도 찾지 못한다.
+    """
+    wiring = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+    document = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    webhook = next(node for node in document["nodes"] if node["type"].endswith("webhook"))
+
+    assert f'WORKFLOW_NAME="{document["name"]}"' in wiring
+    assert f'WEBHOOK_PATH="{webhook["parameters"]["path"]}"' in wiring
+    assert "--all --active=true" not in wiring, "기계의 모든 워크플로를 켠다"

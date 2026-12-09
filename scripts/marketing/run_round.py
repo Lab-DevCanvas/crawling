@@ -328,9 +328,9 @@ def _pick_for(
 #: 왜 파일인가: n8n이 회차를 돌리고 재시도까지 맡으므로, Airflow는 "보냈다"까지만 안다. 발행이
 #: 아예 돌지 못한 경우(컨테이너가 안 떴다, 웹훅이 안 왔다) 코드가 돌지 않았으니 코드는 말할 수
 #: 없다. 그 침묵을 깨려면 **돌았다는 흔적**이 기계에 남아야 하고, 감시는 그 흔적의 부재를 본다.
-#: 쪽지의 **이름**은 한 곳이 소유한다(`scripts/orchestration/marketing.py`) — 쓰는 쪽과 읽는
+#: 쪽지의 **자리와 이름**을 한 곳이 소유한다(`scripts/orchestration/marketing.py`) — 쓰는 쪽과 읽는
 #: 쪽이 각자 적으면 한쪽만 고쳐지고, 그 어긋남은 매일 울리는 거짓 침묵으로만 드러난다.
-RECEIPT = pathlib.Path("~/crawling/state").expanduser() / marketing.RECEIPT_NAME
+RECEIPT = pathlib.Path(marketing.MARKETING_STATE_CONTAINER) / marketing.RECEIPT_NAME
 
 
 def _leave_receipt(

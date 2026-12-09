@@ -136,6 +136,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
+| [마케팅 자동화](docs/marketing-automation.md) | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올리는** 회차 — 켜는 순서, 브레이크, 플랫폼을 더하는 절차, 3am에 어디를 보는가 |
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
@@ -166,6 +167,8 @@ src/core/ports/          # 교체 가능한 의존의 추상 인터페이스(typ
 src/infra/repositories/  # core/ports/의 Protocol을 구현하는 MongoDB 구체 클래스
 src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안 고침)
 scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)
+scripts/marketing/       # 바깥 플랫폼에 글을 올리는 회차의 진입점과, 그 회차가 아예 돌지
+                          # 못한 침묵을 보는 검사(docs/marketing-automation.md 참고)
 scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·원격 색인·알림·변형 비교) —
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
 dags/                    # Airflow DAG 열한 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
@@ -175,6 +178,10 @@ dags/                    # Airflow DAG 열한 개 + 값의 유일 진입점(_con
 pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
                           # API가 읽는 시점은 docs/directory-structure.md가 소유한다
                           # (그래서 배포 판정 경로에 들어 있다)
+marketing/               # 마케팅 회차가 읽는 선언 — 플랫폼별 상한, 그날 무엇을 쓸 것인가,
+                          # 글 틀, 분야별 꼬리말. 사람이 가장 자주 바꾸는 것이 문구여서 코드와 갈랐다
+deploy/n8n/              # n8n이 발행 회차를 돌리는 워크플로와 그 강제 명령(회차의 실제
+                          # 명령을 이 폴더가 소유한다)
 cron/                    # cron으로 되돌릴 때 쓰는 수집 루프와 절차(평소에는 쓰지 않는다)
 sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)

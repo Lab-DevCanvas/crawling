@@ -105,9 +105,9 @@ X만 미리 켜 둔 이유: X는 심사가 아니라 **비용** 문제라, 키�
 2. `python -m pytest tests/unit/test_marketing_round.py tests/unit/test_marketing_docs.py -q`
 3. 시험 실행으로 눈으로 확인한다: `python scripts/marketing/run_round.py --dry-run --platform <플랫폼>`
    (원장에 닿는 비밀값이 있는 기계에서 돌린다. 올리지 않고 글만 만들어 화면에 적는다.)
-4. **머지하고 배포한다.** 틀은 컨테이너에 마운트되지 않고 **이미지에 실려** 기계로 간다
-   (`dags/publish_marketing.py`의 `ContainerSpec`에 마운트가 없다). 배포 판정 경로에 `marketing/`이
-   들어 있어, 이 폴더만 고친 변경도 배포가 돈다.
+4. **머지하고 배포한다.** 틀은 컨테이너에 마운트되지 않고 **이미지에 실려** 기계로 간다 —
+   회차 컨테이너의 유일한 마운트는 쪽지를 두는 상태 폴더다(`deploy/n8n/run-round.sh`의 `-v`).
+   배포 판정 경로에 `marketing/`이 들어 있어, 이 폴더만 고친 변경도 배포가 돈다.
 
 꼬리말만 바꾸는 경우도 같다 — `marketing/hashtags.toml`을 고치고 배포한다. 분야 이름을 빠뜨리면
 검사기가 막는다(빠진 분야는 조용히 기본 꼬리말로 떨어지므로 아무것도 실패하지 않기 때문이다).
@@ -203,7 +203,7 @@ n8n **자신이** 죽은 경우에는 워크플로 안의 노드가 디스코드
 | `MARKETING_TIMEOUT_MINUTES` | `20` | 깨우는 작업을 끊는 시간(깨우는 쪽) |
 | `N8N_MARKETING_WEBHOOK_URL` | 없음 | **깨울 자리.** 비면 발행이 돌지 않고, 작업이 그 사실을 실패로 말한다(깨우는 쪽) |
 | `N8N_WEBHOOK_SECRET` | 없음 | 주소를 아는 것만으로 돌지 않게 하는 머리말 값. n8n과 이 기계가 같은 값을 들고 있어야 한다(깨우는 쪽) |
-| `MARKETING_IMAGE` / `MARKETING_MEMORY_LIMIT` / `MARKETING_ENV_FILE` / `MARKETING_TIME_LIMIT_SECONDS` | `taco-infocroll-api` / `500m` / `/etc/taco/collector.env` / `1500` | 회차를 담는 이미지·메모리·환경파일·시간 제한. **`deploy/n8n/run-round.sh`가 소유한다**(돌리는 쪽) |
+| `MARKETING_IMAGE` / `MARKETING_MEMORY_LIMIT` / `MARKETING_ENV_FILE` / `MARKETING_TIME_LIMIT_SECONDS` / `MARKETING_STATE_DIR` | `taco-infocroll-api` / `500m` / `/etc/taco/collector.env` / `1500` / `$HOME/crawling/state` | 회차를 담는 이미지·메모리·환경파일·시간 제한, 그리고 **쪽지를 두는 자리**. 마지막 값을 잘못 두면 침묵 감시가 매일 거짓으로 울린다. **`deploy/n8n/run-round.sh`가 소유한다**(돌리는 쪽) |
 
 플랫폼 자격증명은 전부 `MARKETING_` 접두사를 쓴다 — `..._THREADS_ACCESS_TOKEN`,
 `..._THREADS_USER_ID`, `..._INSTAGRAM_ACCESS_TOKEN`, `..._INSTAGRAM_ACCOUNT_ID`,
@@ -224,8 +224,10 @@ n8n **자신이** 죽은 경우에는 워크플로 안의 노드가 디스코드
 한다 — `n8n-wire` 워크플로를 손으로 실행하는 걸음이다(`scripts/wire_n8n.sh`). 그 걸음을
 하지 않으면 깨우는 작업이 `N8N_MARKETING_WEBHOOK_URL`이 비었다고 **실패로 말한다.**
 
-0. (한 번만) `n8n-wire` 워크플로를 손으로 실행한다. 끝나면 그 출력이 Production URL을
-   알려 주고, 그 주소를 `N8N_MARKETING_WEBHOOK_URL`로 비밀값 저장소에 넣는다.
+0. (한 번만) `n8n-wire` 워크플로를 손으로 실행한다. 끝나면 그 출력의 마지막 두 줄이 깨우는
+   주소를 적어 준다(`http://<n8n 기계>:5678/webhook/taco-marketing`). 그 주소를
+   `N8N_MARKETING_WEBHOOK_URL`로 비밀값 저장소에 넣는다. n8n 화면의 Webhook 노드도 같은
+   주소를 보여 준다(Production URL).
 1. 플랫폼 심사·승인을 받고 키를 얻는다(사람의 일, 코드 밖).
 2. 그 키를 비밀값 저장소에 넣는다 — 이름은 아래 표가 소유한다. **넣은 플랫폼만 켜진다.**
 3. 회차 보고에서 글을 확인한다(이 단계에서는 아직 `MARKETING_DRY_RUN`이 참이라 나가지 않는다).
@@ -246,11 +248,30 @@ n8n **자신이** 죽은 경우에는 워크플로 안의 노드가 디스코드
 2. `marketing/templates/<이름>.md`를 만든다 — 파일 이름이 플랫폼 이름이다(회차가 그 이름으로 찾는다).
 3. `src/infra/marketing/publishers.py`에 올리는 구현을 더하고, `scripts/marketing/run_round.py`의
    `_publishers()`에 짝지어 둔다. **짝이 없으면 회차가 종료 코드 2로 거절한다** — 선언만 늘고 구현이
-   없는 상태로 돌지 않는다.
-4. 위 [플랫폼 현황](#플랫폼-현황) 표에 줄을 더한다(어긋나면 시험이 막는다).
-5. `python -m pytest tests/unit/test_marketing_round.py tests/unit/test_registration_check.py -q`
+   없는 상태로 돌지 않는다. 구현은 `has_credentials()`를 가져야 한다(포트가 그것을 적고 있다).
+4. **비밀값이 기계까지 가는 길을 세 군데 더 적는다.** 하나라도 빠지면 키를 넣어도 닿지 않는다:
+   - `src/shared/config/settings.py`에 `marketing_<플랫폼>_*` 칸 — 없으면 `_publishers()`가
+     `AttributeError`로 죽는다.
+   - `.env.example`에 그 이름 — 기계의 환경파일은 **이 파일에서 만들어진다**
+     (`scripts/render_deploy_env.sh`). 여기 없는 이름은 비밀값 저장소에 넣어도 기계에 가지 않는다.
+   - `scripts/checks/infisical_parity.py` — 값이 아직 없는 키는 사유와 함께 적어야 관문이
+     초록이 된다.
+5. 위 [플랫폼 현황](#플랫폼-현황) 표에 줄을 더한다(어긋나면 시험이 막는다).
+6. `python -m pytest tests/unit/test_marketing_round.py tests/unit/test_registration_check.py -q`
 
-## 되돌리기
+## 3am — 어디를 보는가
+
+| 묻는 것 | 보는 곳 |
+|---|---|
+| 회차가 무엇을 왜 건너뛰었나 | 회차 기계에서 `journalctl -t taco-marketing`. 알림에 실린 추적 글자로 거를 수 있다 — 회차가 그 글자를 자기 로그에 적는다 |
+| 웹훅이 왔는가 | n8n 실행 기록(30일 보관). 오지 않았으면 Airflow의 `publish_marketing` 작업 로그 |
+| 무엇이 올라갔나 | 원장 `marketing_posts` — 플랫폼·소재·주소·시각 |
+| 같은 글이 두 번 올라갔나 | 같은 원장에서 `{platform, item_id}`가 둘인 줄. **지금은 그렇게 되지 않는다** — 고를 때와 올리기 직전에 두 번 본다. 두 줄이 보이면 그 두 겹이 뚫린 것이므로 알릴 것 |
+
+손으로 다시 돌릴 때: **n8n의 그 실행을 다시 돌리지 말고** 원장을 먼저 본다. 이미 올라간
+소재는 걸러지지만, 왜 깨졌는지 모르는 채 다시 돌리면 같은 자리에서 또 깨진다.
+
+## 되돌리기## 되돌리기
 
 - **발행만 멈추기**: `MARKETING_DRY_RUN=true`. 글은 계속 만들어 알림으로 온다.
 - **한 플랫폼만 멈추기**: 그 플랫폼의 키를 비밀값 저장소에서 지운다(배포 없이 다음 회차부터 멈춘다).

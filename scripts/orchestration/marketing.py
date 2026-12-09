@@ -186,3 +186,9 @@ def automation_webhook(*, automation: str, failure: str) -> str:
 
 MARKETING_STATE_HOST: Final = "/".join(("/home/taco-marketing", "crawling", "state"))
 MARKETING_STATE_CONTAINER: Final = "/root/crawling/state"
+
+#: 위 두 값과 **같은 자리를 가리켜야 하는 세 번째 글자**가 셸에 있다
+#: (`deploy/n8n/run-round.sh`의 `STATE_DIR`과 그 `-v` 마운트). 그 파일은 기계에서 도는
+#: 강제 명령이라 이 상수를 수입할 수 없다 — 그래서 시험이 둘을 대조한다
+#: (`tests/unit/test_forced_command.py`). 어긋나면 쓰는 쪽과 읽는 쪽이 다른 파일을 보고,
+#: 그 어긋남은 **매일 울리는 거짓 침묵**으로만 드러난다.
