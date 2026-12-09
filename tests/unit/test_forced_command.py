@@ -41,6 +41,14 @@ def test_the_wrapper_runs_only_the_round():
     assert "--n8n-execution-id" in WRAPPER, "실행 손잡이를 회차에 넘기지 않는다"
 
 
+def test_the_wrapper_reads_the_machine_wide_env_file():
+    """홈의 사본은 **배포하는 사람의 홈**에 있고, 이 열쇠로 들어오는 사용자는 그 사람이
+    아니다. 공용 사본을 읽어야 회차를 돌릴 권한과 값을 읽을 권한이 같은 하나로 묶인다
+    (docker 그룹)."""
+    assert "/etc/taco/collector.env" in WRAPPER
+    assert "$HOME/crawling/.env" not in WRAPPER
+
+
 def test_the_wrapper_mounts_the_state_so_the_receipt_survives():
     """쪽지가 컨테이너 안에만 남으면 컨테이너가 사라질 때 함께 사라지고, 침묵 감시는 매일
     거짓 알림을 울린다."""
