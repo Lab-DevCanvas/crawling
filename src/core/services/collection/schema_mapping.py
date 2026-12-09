@@ -237,6 +237,7 @@ def _jobkorea(item: dict) -> dict:
         "source_native_id": str(item.get("source_job_id")),
         "category": "job",
         "detail_url": item.get("detail_url"),
+        "application_url": item.get("application_url"),
         "summary": item.get("company"),
         **_judge_job_period(item),
     }

@@ -25,6 +25,7 @@ SOURCE = "jobkorea"
 # 노출하고 나머지를 `+N건`으로 줄이므로, 시작 공고 전체를 얻으려면 화면이 "더보기"에 쓰는 이
 # 엔드포인트를 호출해야 한다.
 CALENDAR_DAY_URL = "https://www.jobkorea.co.kr/starter/calendar/day"
+DETAIL_URL_TEMPLATE = "https://www.jobkorea.co.kr/recruit/gi_read/{native_id}"
 # 직무 코드→이름 룩업 테이블(CDN 정적 JSON).
 CLASSIFICATION_URL = (
     "https://cdn-assets.jobkorea.co.kr/code/client/"

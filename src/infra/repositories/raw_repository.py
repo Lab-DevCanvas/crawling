@@ -158,7 +158,13 @@ class RawRepository:
             return False
 
     def _claim_version_transition(
-        self, item: dict, existing: dict, native_id: str, content_hash: str
+        self,
+        item: dict,
+        existing: dict,
+        native_id: str,
+        content_hash: str,
+        *,
+        refresh_seen: bool = True,
     ) -> bool:
         """내용이 바뀐 것으로 보이는 `existing`을 다음 버전으로 교체하는 시도 — `_id`와
         `content_hash`가 우리가 방금 읽은 값 그대로일 때만 성공한다(낙관적 동시성 제어). 다른
@@ -176,7 +182,7 @@ class RawRepository:
                 "content_hash": content_hash,
                 "version": new_version,
                 "raw_id": f"{self._source}:{native_id}:v{new_version}",
-                "last_seen_at": now,
+                "last_seen_at": now if refresh_seen else existing.get("last_seen_at"),
             }
         }
         if stale:
@@ -200,6 +206,37 @@ class RawRepository:
         archived["raw_id"] = f"{self._source}:{doc['source_native_id']}:v{version}"
         archived["superseded_at"] = superseded_at
         self._versions_collection.insert_one(archived)
+
+    def application_url_candidates(
+        self, *, today: str, include_expired: bool, after: str, limit: int
+    ) -> list[dict]:
+        """보충 대상 원본을 ID 순으로 읽는다. 저장된 URL은 공통 문서 복구에도 쓴다."""
+        query: dict = {"source_native_id": {"$gt": after}}
+        if not include_expired:
+            query["$or"] = [
+                {"deadline": {"$gte": today}},
+                {"deadline": {"$in": [None, ""]}},
+            ]
+        return list(self._collection.find(query).sort("source_native_id", 1).limit(limit))
+
+    def fill_application_url(self, native_id: str, url: str | None) -> dict:
+        """미확인 필드만 채운다. 원본 이력·해시를 갱신하고 전체 수집 시각은 보존한다.
+
+        null은 확인된 '홈페이지 지원 없음'이다. 이미 확인된 값은 동시 수집 값까지 보존한다.
+        """
+        for _ in range(self._MAX_VERSION_TRANSITION_RETRIES):
+            existing = self.find_by_native_id(native_id)
+            if existing is None:
+                raise RuntimeError("보충할 원본이 사라졌다")
+            if "application_url" in existing and existing["application_url"] != "":
+                return existing
+            item = {key: value for key, value in existing.items() if key not in _META_FIELDS}
+            item["application_url"] = url
+            if self._claim_version_transition(
+                item, existing, native_id, self._content_hash(item), refresh_seen=False
+            ):
+                return item
+        raise RuntimeError("지원 URL 보충 중 원본 갱신 경합")
 
     def find_versions_by_native_id(self, native_id: str) -> list[dict]:
         """`native_id` 하나의 과거(교체된) 버전 전체를 오래된 순으로 반환한다 — 현재 최신 버전은

@@ -126,6 +126,38 @@ class ActivityRepository:
             count += 1
         return count
 
+    def fill_application_url(self, source: str, native_id: str, url: str, *, dry_run: bool) -> str:
+        """기존 공통 문서의 빈 URL만 채운다. 다른 필드·수집 시각은 보존한다."""
+        if get_settings().ai_index_events_enabled and not dry_run:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(
+                    lambda tx: self._fill_application_url(source, native_id, url, session=tx)
+                )
+        return self._fill_application_url(source, native_id, url, dry_run=dry_run)
+
+    def _fill_application_url(
+        self, source: str, native_id: str, url: str, *, dry_run: bool = False, session=None
+    ) -> str:
+        identity = {"source": source, "source_native_id": native_id}
+        doc = self._collection.find_one(identity, session=session)
+        if doc is None:
+            return "common_missing"
+        if doc.get("application_url"):
+            return "unchanged"
+        if dry_run:
+            return "would_fill"
+        result = self._collection.find_one_and_update(
+            {**identity, "application_url": {"$in": [None, ""]}},
+            {"$set": {"application_url": url}},
+            return_document=True,
+            session=session,
+        )
+        if result is None:
+            return "unchanged"
+        if get_settings().ai_index_events_enabled:
+            self._emit_search_event(result, session=session)
+        return "filled"
+
     def fill_missing_summaries(
         self, source: str, summaries: dict[str, str], *, dry_run: bool = False
     ) -> int:

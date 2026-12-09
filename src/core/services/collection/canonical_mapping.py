@@ -721,6 +721,7 @@ def _jobkorea(item: dict, title: str, context: MappingContext) -> Opportunity:
         title=title,
         period=_job_period(item, context),
         source_url=_text(item.get("detail_url")),
+        application=Application(apply_url=_text(item.get("application_url"))),
         organizations=_organizations((item.get("company"), OrganizationRole.EMPLOYER)),
         regions=_regions(_one(item.get("location")), RegionType.WORK),
         eligibility=Eligibility(

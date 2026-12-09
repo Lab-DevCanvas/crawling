@@ -97,3 +97,83 @@ def test_parse_detail_job_category_empty_when_classification_table_empty():
 def test_parse_detail_returns_defaults_on_empty_html():
     result = parser.parse_detail("<html></html>", {})
     assert result == parser.empty_detail()
+
+
+def test_homepage_url_from_real_response():
+    html = _load_fixture("jobkorea_homepage.html")
+    assert parser.extract_application_url(html, "50498095") == "https://dbgroup.recruiter.co.kr"
+    assert parser.parse_detail(html, {})["application_url"] == "https://dbgroup.recruiter.co.kr"
+
+
+def _application_html(data, key="JOBS", native_id="123"):
+    import json
+
+    stream = json.dumps({"queries": [{"queryKey": [key, native_id], "state": {"data": data}}]})
+    # 실제 전송처럼 JSON의 중간에서 청크가 끊겨도 복구된다.
+    return "".join(
+        "<script>self.__next_f.push([1," + json.dumps(part) + "])</script>"
+        for part in (stream[:17], stream[17:])
+    )
+
+
+def test_legacy_homepage_and_online_application():
+    for options, expected in [
+        (
+            [{"type": "HOMEPAGE", "contents": ["https://example.com/apply?a=1&b=2"]}],
+            "https://example.com/apply?a=1&b=2",
+        ),
+        ([{"type": "ONLINE", "contents": None}], None),
+    ]:
+        html = _application_html({"base": {"reception": {"receptionOptions": options}}})
+        assert parser.extract_application_url(html, "123") == expected
+
+
+def test_application_missing_or_invalid_is_failure_not_absence():
+    import pytest
+
+    for html in [
+        "",
+        _application_html({}, key="AI_RECOMMEND_LIST"),
+        _application_html({}, native_id="456"),
+        _application_html({"base": {"reception": {"receptionOptions": []}}}),
+        _application_html({"reception": {"applicationTypes": []}}, key="POSITION_JOB"),
+        '<script>self.__next_f.push([1,"bad\\x"])</script>',
+        _application_html(
+            {"base": {"reception": {"receptionOptions": [{"type": "HOMEPAGE", "contents": None}]}}}
+        ),
+    ]:
+        with pytest.raises(RuntimeError, match="지원 정보"):
+            parser.extract_application_url(html, "123")
+
+
+def test_homepage_url_validation():
+    import pytest
+
+    for urls in [
+        [None],
+        [""],
+        ["javascript:alert(1)"],
+        ["//example.com"],
+        ["https://user:password@example.com"],
+        ["https://example.com/a b"],
+        ["https://one.example", "https://two.example"],
+    ]:
+        html = _application_html(
+            {"base": {"reception": {"receptionOptions": [{"type": "HOMEPAGE", "contents": urls}]}}}
+        )
+        with pytest.raises(RuntimeError):
+            parser.extract_application_url(html, "123")
+
+
+def test_position_online_ignores_recommended_homepage():
+    html = _application_html({"reception": {"applicationTypes": ["ONLINE"]}}, "POSITION_JOB")
+    html += _application_html(
+        {"homepageApplicationOption": {"url": "https://wrong.example"}}, "AI_RECOMMEND_LIST"
+    )
+    assert parser.extract_application_url(html, "123") is None
+
+
+def test_job_id_is_case_insensitive():
+    assert (
+        parser.extract_job_id("https://www.jobkorea.co.kr/recruit/gi_read/50498095") == "50498095"
+    )
