@@ -24,11 +24,14 @@ set -euo pipefail
 : "${AIRFLOW_ZONE:?그 기계의 영역}"
 : "${COLLECTOR_VM:?회차를 돌릴 기계 이름}"
 : "${COLLECTOR_ZONE:?그 기계의 영역}"
-# 비밀값이 없으면 **엮지 않는다.** 빈 값으로 엮으면 n8n의 머리말 검사가 빈 글자와 비교하게
-# 되어, 머리말 없는 요청까지 통과한다 — 주소만 알면 발행이 도는 상태가 된다. 열린 쪽으로
-# 넘어지지 않게 닫힌 쪽으로 멈춘다.
-: "${N8N_WEBHOOK_SECRET:?깨우는 머리말 값}"
-: "${AUTOMATION_WEBHOOK_URL:?n8n이 죽었을 때 한 줄을 보낼 자리}"
+# 비밀값은 **마지막 단계에서만** 필요하다. 없으면 ①~③(ssh 신뢰 관계와 wrapper)까지 엮고
+# ④(n8n에 값을 들려주고 워크플로를 넣는 일)를 건너뛴다.
+#
+# 빈 값으로 ④를 하지 않는 이유: n8n의 머리말 검사가 빈 글자와 비교하게 되어 머리말 없는
+# 요청까지 통과한다 — 주소만 알면 발행이 도는 상태가 된다. 열린 쪽으로 넘어지지 않게
+# 닫힌 쪽으로 멈춘다. 워크플로 자체를 넣지 않으므로 깨울 주소도 생기지 않는다.
+N8N_WEBHOOK_SECRET="${N8N_WEBHOOK_SECRET:-}"
+AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-}"
 
 REMOTE_USER="taco-marketing"
 KEY_DIR="/opt/taco-n8n/keys"
@@ -64,6 +67,13 @@ say "③ wrapper 설치"
 gcloud compute scp deploy/n8n/run-round.sh "$COLLECTOR_VM":/tmp/run-round.sh \
   --project="$GCP_PROJECT" --zone="$COLLECTOR_ZONE" --quiet
 on_collector "sudo mkdir -p $(dirname ${WRAPPER}) && sudo mv /tmp/run-round.sh ${WRAPPER} && sudo chmod 755 ${WRAPPER} && sudo chown root:root ${WRAPPER}"
+
+if [ -z "$N8N_WEBHOOK_SECRET" ] || [ -z "$AUTOMATION_WEBHOOK_URL" ]; then
+  say "④ 건너뛴다 — N8N_WEBHOOK_SECRET / AUTOMATION_WEBHOOK_URL이 비밀값 저장소에 없다."
+  say "    둘을 넣은 뒤 이 워크플로를 한 번 더 돌리면 n8n이 그 값을 들고 다시 뜬다."
+  say "    지금까지 엮은 것(ssh 열쇠·강제 명령·wrapper)은 그대로 남는다."
+  exit 0
+fi
 
 say "④ 워크플로를 넣고 n8n을 다시 띄운다"
 gcloud compute scp deploy/n8n/marketing-publish.json "$AIRFLOW_VM":/tmp/marketing-publish.json \
