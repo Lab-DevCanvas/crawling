@@ -31,7 +31,7 @@ async def main(input_path: Path, output_path: Path, limit: int) -> None:
         settings.ai_provider_timeout_seconds,
         base_url=settings.google_generative_base_url,
     )
-    samples = json.loads(input_path.read_text())[:limit]
+    samples = json.loads(input_path.read_text(encoding="utf-8"))[:limit]
     rows = []
     for sample in samples:
         facts = await google.extract_search_facts(sample["text"])

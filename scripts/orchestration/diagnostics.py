@@ -64,6 +64,11 @@ SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "credential",
     "private_key",
     "access_key",
+    # 공공데이터 쪽 열쇠 이름. 이 저장소가 실제로 쓰는 이름이고, 그 요청 주소는 역추적에
+    # **질의 문자열째로** 실린다 — `GET https://…/getList?serviceKey=…`. `api_key`류만
+    # 적어 두면 이 이름이 걸리지 않는다.
+    "servicekey",
+    "service_key",
 )
 
 #: `이름=값` 또는 `"이름": "값"` 꼴에서 값을 집는다. 열쇠말이 이름 **안에** 있으면 걸린다

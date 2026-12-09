@@ -113,3 +113,82 @@ def test_every_boundary_carries_its_reason():
         assert why.strip(), prefix
     for folder, _name, why in guard.FORBIDDEN_FILENAMES:
         assert why.strip(), folder
+
+
+# --- 거부 목록만으로는 막히지 않던 것들 ---------------------------------------------
+#
+# 아래는 전부 **실제로 통과했던** 수정안이다. 금지할 것은 끝이 없고 손댈 곳은 작으므로,
+# 판정은 허용 목록으로 뒤집었다. 각 줄은 그 뒤집음이 되돌려지지 않게 한다.
+
+
+def _deletion(path: str) -> str:
+    """파일을 지우는 diff. `+++ /dev/null`이 그 표시다."""
+    return (
+        f"diff --git a/{path} b/{path}{chr(10)}deleted file mode 100644{chr(10)}"
+        f"--- a/{path}{chr(10)}+++ /dev/null{chr(10)}@@{chr(10)}-def test_x():{chr(10)}"
+    )
+
+
+def test_deleting_a_test_file_is_refused():
+    """지워진 파일은 `+++ b/…` 머리말을 갖지 않아 파일별 블록이 비고, 그 빈 블록이 "지운 줄이
+    없다"로 읽혔다. 그래서 **시험을 지우는 수정안이 통과했다** — 이 루프의 유일한 관문이
+    사라지는데 화면은 초록이다."""
+    verdict = guard.judge(_deletion(_joined("tests", "unit", "test_probe.py")))
+
+    assert not verdict.allowed
+    assert any("지운다" in reason for reason in verdict.reasons)
+
+
+@pytest.mark.parametrize(
+    ("segments", "why"),
+    [
+        (("tests", "conftest.py"), "시험 전체의 조립 — 한 줄로 수집이 멈춘다"),
+        (("requirements.txt",), "다음 이미지에 실릴 의존성"),
+        (("Dockerfile",), "이미지가 만들어지는 자리"),
+        (("alembic.ini",), "마이그레이션 설정"),
+        ((".github", "actions", "setup", "action.yml"), "관문이 쓰는 동작"),
+        (("src", "shared", "secret_scrub.py"), "모든 로그의 비밀값 가리기"),
+        (("scripts", "orchestration", "notifications.py"), "루프가 사람에게 말하는 유일한 길"),
+        (("cron", "whatever.sh"), "기계가 때마다 돌리는 자리"),
+    ],
+)
+def test_a_place_outside_the_allowed_roots_is_refused(segments, why):
+    """`why`는 사람이 읽기 위한 것이다 — 왜 이 자리가 위험한지."""
+    assert not guard.judge(_diff(_joined(*segments), removes=False)).allowed, why
+
+
+def test_a_path_that_leaves_the_repository_is_refused():
+    """`..`를 접두사 비교는 보지 못한다. 홈 폴더의 셸 설정까지 닿았다."""
+    escape = _joined("..", "..", "..", "home", "user", ".bashrc")
+
+    assert not guard.judge(_diff(escape, removes=False)).allowed
+
+
+def test_a_new_file_in_tests_must_be_a_test():
+    """ "`tests/` 아래는 더하기만 허용"으로는 부족하다. 이미 있는 조립 파일에 한 줄을
+    더하기만 해도 수집이 멈추고, 그러면 "시험이 통과했다"가 참이 되면서 고장은 남는다.
+    """
+    helper = _joined("tests", "unit", "helpers.py")
+
+    assert not guard.judge(_diff(helper, removes=False)).allowed
+
+
+def test_an_ordinary_fix_and_a_new_regression_test_still_pass():
+    """막는 쪽만 보면 **아무것도 통과하지 않는 관문**을 만들기 쉽다. 그 관문은 루프를 죽은
+    기능으로 만들고, 죽은 것은 아무도 고치지 않는다."""
+    fix = _diff(_joined("src", "collectors", "job", "saramin", "parser.py"))
+    added = _diff(_joined("tests", "unit", "test_regression_probe.py"), removes=False)
+
+    assert guard.judge(fix).allowed
+    assert guard.judge(added).allowed
+
+
+def test_the_prompt_and_the_guard_say_the_same_thing():
+    """프롬프트가 관문보다 느슨하면 모델이 거절될 수정안을 계속 만들고, 그 왕복은 **돈으로**
+    계산된다. 느슨한 쪽이 프롬프트라는 것은 조용히 드러나지 않는다."""
+    from scripts.selfheal import propose
+
+    for prefix in guard.ALLOWED_PREFIXES:
+        assert prefix in propose.RULES, f"프롬프트가 허용 자리({prefix})를 적지 않았다"
+    for forbidden, _why in guard.FORBIDDEN_FILES:
+        assert forbidden in propose.RULES, f"프롬프트가 금지 파일({forbidden})을 적지 않았다"

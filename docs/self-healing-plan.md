@@ -161,8 +161,14 @@ S-1·S-2·S-3·S-4는 **코드로 강제한다** — `scripts/selfheal/guard.py`
 경계를 **넘은** 안도 보낸다(경고로). 넘은 안을 조용히 버리면, 루프가 자꾸 어디를 넘으려 하는지
 아무도 모른 채 4단계로 넘어가게 된다 — 그 정보가 4단계의 전제를 정한다.
 
-비밀값은 어떤 알림에도 싣지 않는다. 그 규칙은 한 자리가 소유한다
-(`scripts/orchestration/notifications.py`).
+비밀값은 어떤 알림에도 싣지 않는다. 가리는 **규칙**은 `scripts/orchestration/diagnostics.py`의
+`redact`가 소유하고, 그것을 **부르는 자리**는 보내는 길목 하나다
+(`scripts/orchestration/notifications.py`의 `notify`).
+
+부르는 쪽마다 기억하게 하지 않는 이유: 그렇게 해 봤고 세 길 중 둘이 잊었다 — 사고 보고만
+가리기를 지나갔고, 발행 회차의 보고와 침묵 알림은 그대로 나갔다. 모델에게 보내는 글도 같은
+`redact`를 지나간다(`scripts/selfheal/propose.py`) — 역추적에는 요청 주소가 질의
+문자열째로 실린다.
 
 ## 7. 미결 — 복귀해서 보아야 할 것
 

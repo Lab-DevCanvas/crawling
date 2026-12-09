@@ -43,7 +43,17 @@ from typing import Final
 #: (`dags/_config.py`). 여기서 하나 더 읽으면 읽는 자리가 늘고, 그 대가로 얻는 것은
 #: "기계마다 경로를 바꿀 수 있다"뿐인데 기계는 셋 다 같은 배치로 만들어진다.
 #: 바꿀 필요가 생기면 부르는 쪽이 `ledger=`로 넘긴다.
-DEFAULT_LEDGER: Final = pathlib.Path("~/crawling/state/incidents.jsonl").expanduser()
+#:
+#: ## 왜 `/opt/airflow` 아래인가
+#:
+#: 이 파일은 **배포를 넘어 살아야 한다** — 보존 표는 90일을 적고 있고, 되돌아온 고장을
+#: 세는 일("같은 지문 10번째")은 그 90일이 실제로 있을 때만 뜻이 있다.
+#:
+#: 오케스트레이터 컨테이너에서 호스트로 이어진 자리는 `/opt/airflow` 하나뿐이다
+#: (`scripts/gcp_deploy_airflow.sh`의 `-v …/state:/opt/airflow`). 홈 디렉터리는 이어져
+#: 있지 않다 — 거기 두었을 때 이력은 **배포마다 0으로 돌아갔고**, 그러면 세 번째 재발도
+#: 늘 "처음"으로 보인다. 그 거짓은 조용하다: 셈이 1이어도 알림은 정상으로 보인다.
+DEFAULT_LEDGER: Final = pathlib.Path("/opt/airflow/state/incidents.jsonl")
 
 #: 이 기간이 지난 줄은 쓸 때 함께 버린다. 숫자의 근거는 보존 표가 소유한다.
 RETENTION_DAYS: Final = 90

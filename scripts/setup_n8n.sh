@@ -52,6 +52,14 @@ NAME="taco-n8n"
 IMAGE="n8nio/n8n:1.70.1"
 HOME_DIR="/opt/taco-n8n"
 
+# `--env-file <경로>`로 값을 받는다. 명령줄로 받지 않는 이유: sudo가 그 줄을 로그에 적고
+# 도는 동안 `ps`로 읽힌다. 파일은 읽은 뒤 부르는 쪽이 지운다.
+if [ "${1:-}" = "--env-file" ] && [ -n "${2:-}" ]; then
+  # shellcheck disable=SC1090 - 경로는 부르는 쪽이 만든 임시 파일이다
+  set -a; . "$2"; set +a
+  shift 2
+fi
+
 if [ "$(id -u)" -ne 0 ]; then
   echo "root 권한이 필요하다 — sudo 로 다시 실행한다" >&2
   exit 2
@@ -61,6 +69,23 @@ install -d -m 755 "$HOME_DIR"
 # 마운트할 자리를 **먼저** 만든다. 없는 경로를 마운트하면 도커가 빈 폴더를 만들고, 그 뒤에
 # 열쇠를 넣어도 컨테이너는 이미 다른 것을 보고 있다.
 install -d -m 755 /opt/taco-n8n/keys /opt/taco-n8n/workflows
+
+# 환경값을 **이미 떠 있는 컨테이너에서 이어받는다.**
+#
+# 왜 필요한가: 이 스크립트는 "여러 번 돌려도 된다"고 적혀 있고 실제로 그렇게 쓰인다(상한을
+# 하나 바꾸러 다시 돌리는 일). 그런데 비밀값을 넘기지 않고 다시 돌리면 컨테이너가 **빈
+# 머리말 값**을 들고 되살아나고, 워크플로는 볼륨에 살아남아 켜진 채로 남는다. 그러면 주소를
+# 아는 누구나 발행을 돌릴 수 있다. 그래서 넘기지 않은 값은 지우는 대신 이어받는다.
+#
+# (워크플로 쪽에도 같은 사고를 막는 조건이 하나 더 있다 — 머리말 값이 비어 있으면 아예
+#  통과시키지 않는다. 두 겹으로 막는 이유는 어느 한쪽만으로는 이 사고가 조용하기 때문이다.)
+inherit() {
+  docker inspect "$NAME" --format "{{range .Config.Env}}{{println .}}{{end}}" 2>/dev/null |
+    sed -n "s/^$1=//p" | head -1
+}
+N8N_WEBHOOK_SECRET="${N8N_WEBHOOK_SECRET:-$(inherit N8N_WEBHOOK_SECRET)}"
+AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-$(inherit AUTOMATION_WEBHOOK_URL)}"
+MARKETING_HOST="${MARKETING_HOST:-$(inherit MARKETING_HOST)}"
 
 docker volume create taco-n8n-data >/dev/null
 docker pull "$IMAGE" >/dev/null 2>&1 || true

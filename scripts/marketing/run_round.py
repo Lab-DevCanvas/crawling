@@ -44,7 +44,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
-from scripts.orchestration import links, notifications  # noqa: E402
+from scripts.orchestration import links, marketing, notifications, trace  # noqa: E402
 from scripts.orchestration.diagnostics import NEWLINE  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
@@ -295,7 +295,9 @@ def _pick_for(
 #: 왜 파일인가: n8n이 회차를 돌리고 재시도까지 맡으므로, Airflow는 "보냈다"까지만 안다. 발행이
 #: 아예 돌지 못한 경우(컨테이너가 안 떴다, 웹훅이 안 왔다) 코드가 돌지 않았으니 코드는 말할 수
 #: 없다. 그 침묵을 깨려면 **돌았다는 흔적**이 기계에 남아야 하고, 감시는 그 흔적의 부재를 본다.
-RECEIPT = pathlib.Path("~/crawling/state/marketing-last-round.json").expanduser()
+#: 쪽지의 **이름**은 한 곳이 소유한다(`scripts/orchestration/marketing.py`) — 쓰는 쪽과 읽는
+#: 쪽이 각자 적으면 한쪽만 고쳐지고, 그 어긋남은 매일 울리는 거짓 침묵으로만 드러난다.
+RECEIPT = pathlib.Path("~/crawling/state").expanduser() / marketing.RECEIPT_NAME
 
 
 def _leave_receipt(
@@ -375,11 +377,20 @@ def _report(
             ]
         ),
     )
+    # 추적 식별자를 **깨운 쪽과 같은 함수로** 만든다. 알림에서 Airflow 작업 로그로 돌아가는
+    # 유일한 손잡이이고, 여기서 따로 만들면 두 쪽의 글자가 달라져 같은 회차를 못 찾는다.
+    trace_id = trace.trace_for_run("publish_marketing", airflow_run_id) if airflow_run_id else ""
     return notifications.automation_report(
-        notifications.WebhookTarget(url=_webhook(settings)),
+        notifications.WebhookTarget(
+            url=marketing.automation_webhook(
+                automation=settings.automation_webhook_url,
+                failure=settings.failure_webhook_url,
+            )
+        ),
         logging.getLogger("marketing"),
         title=f"마케팅 발행 · {today.isoformat()}",
         lines=lines,
+        trace_id=trace_id,
         links=[
             links.n8n_execution(settings.n8n_base_url, execution_id=n8n_execution_id),
             links.airflow_run(
@@ -394,11 +405,6 @@ def _report(
         attachments=[attachment],
         severity=notifications.Severity.FAILURE if broke else notifications.Severity.SUCCESS,
     )
-
-
-def _webhook(settings: Any) -> str:
-    """자동화 내역이 갈 **한 자리.** 새 이름이 비면 기존 이름을 쓴다(설정 주석 참고)."""
-    return settings.automation_webhook_url.strip() or settings.failure_webhook_url.strip()
 
 
 def main() -> int:
@@ -463,67 +469,80 @@ def main() -> int:
     posted: list[tuple[str, str, str, str]] = []  # (플랫폼, 제목, 주소, 올린 글)
     broke: list[str] = []
 
-    for name in chosen_names:
-        declared = platforms[name]
-        template = (MARKETING / "templates" / f"{name}.md").read_text(encoding="utf-8")
-        picks = _pick_for(name, declared, slots, items, today=today, model=model)
+    # 회차 몸통을 감싸는 이유: **이미 올라간 글은 되돌릴 수 없다.**
+    #
+    # 중간에 예외가 나면 보고도 쪽지도 건너뛰는데, 그 상태에서 종료 코드가 0이 아니므로
+    # n8n이 회차를 **다시 돌린다**(재시도의 주인이 n8n이다). 그러면 방금 올라간 글이 한 번
+    # 더 올라간다. 그래서 무엇이 나든 보고와 쪽지는 먼저 남기고, 멈춘 사실은 그 뒤에 올린다.
+    broken_by: Exception | None = None
+    try:
+        for name in chosen_names:
+            declared = platforms[name]
+            template = (MARKETING / "templates" / f"{name}.md").read_text(encoding="utf-8")
+            picks = _pick_for(name, declared, slots, items, today=today, model=model)
 
-        # 선언이 정한 건수만큼만 올린다. 자리가 셋이어도 하루 한 건이 기본이다.
-        for slot_title, item in picks[: int(declared.get("posts_per_round", 1))]:
-            values = {
-                "slot_title": slot_title,
-                "title": item.title,
-                "summary_line": _summary_line(item, model=model, platform=name),
-                "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
-                "link": item.link,
-                "hashtags": _tail_for(item.category, tails),
-            }
-            try:
-                text = render(template, values, max_chars=int(declared["max_chars"]))
-            except TemplateError as error:
-                report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
-                continue
-            made += 1
-            publisher = publishers.get(name)
-            ready = publisher is not None and publisher.has_credentials()
-            if dry_run or not ready:
-                why = (
-                    "시험 실행(브레이크가 걸려 있다)"
-                    if dry_run
-                    else f"키가 아직 없다({declared.get('blocked_by') or '자격증명 미등록'})"
-                )
-                report.append(f"- `{name}` 올리지 않음({why}) · {item.title}")
-                print(f"--- {name} ---\n{text}\n")
-                continue
-            # **돈이 나가기 전에 상한을 본다.** 선언에 적힌 상한을 읽는 쪽이 없어, 시험 실행을
-            # 끄는 순간 상한 없이 도는 상태였다.
-            cap = cap_of(declared)
-            if cap > 0:
+            # 선언이 정한 건수만큼만 올린다. 자리가 셋이어도 하루 한 건이 기본이다.
+            for slot_title, item in picks[: int(declared.get("posts_per_round", 1))]:
+                values = {
+                    "slot_title": slot_title,
+                    "title": item.title,
+                    "summary_line": _summary_line(item, model=model, platform=name),
+                    "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
+                    "link": item.link,
+                    "hashtags": _tail_for(item.category, tails),
+                }
                 try:
-                    posted_count = _posted_this_month(database, name, today=today)
-                except Exception as error:  # noqa: BLE001
-                    # 세지 못하면 **올리지 않는다.** 모르는 채로 올리는 쪽이 비싸다.
-                    report.append(
-                        f"- `{name}` 건너뜀: 이번 달 게시 수를 세지 못했다"
-                        f"({type(error).__name__}) — 상한을 지킬 수 없어 올리지 않았다"
+                    text = render(template, values, max_chars=int(declared["max_chars"]))
+                except TemplateError as error:
+                    report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
+                    continue
+                made += 1
+                publisher = publishers.get(name)
+                ready = publisher is not None and publisher.has_credentials()
+                if dry_run or not ready:
+                    why = (
+                        "시험 실행(브레이크가 걸려 있다)"
+                        if dry_run
+                        else f"키가 아직 없다({declared.get('blocked_by') or '자격증명 미등록'})"
                     )
+                    report.append(f"- `{name}` 올리지 않음({why}) · {item.title}")
+                    print(f"--- {name} ---\n{text}\n")
                     continue
-                blocked = cap_reason(name, posted=posted_count, cap=cap)
-                if blocked:
-                    report.append(f"- `{name}` {blocked}")
-                    continue
+                # **돈이 나가기 전에 상한을 본다.** 선언에 적힌 상한을 읽는 쪽이 없어, 시험 실행을
+                # 끄는 순간 상한 없이 도는 상태였다.
+                cap = cap_of(declared)
+                if cap > 0:
+                    try:
+                        posted_count = _posted_this_month(database, name, today=today)
+                    except Exception as error:  # noqa: BLE001
+                        # 세지 못하면 **올리지 않는다.** 모르는 채로 올리는 쪽이 비싸다.
+                        report.append(
+                            f"- `{name}` 건너뜀: 이번 달 게시 수를 세지 못했다"
+                            f"({type(error).__name__}) — 상한을 지킬 수 없어 올리지 않았다"
+                        )
+                        continue
+                    blocked = cap_reason(name, posted=posted_count, cap=cap)
+                    if blocked:
+                        report.append(f"- `{name}` {blocked}")
+                        continue
 
-            result = publishers[name].publish(text)
-            results.append(result)
-            if result.posted:
-                _record_post(database, result, item, today=today)
-                report.append(f"- `{name}` 올림 · {item.title}\n  {result.url}")
-                posted.append((name, item.title, result.url, text))
-            elif result.skipped:
-                report.append(f"- `{name}` {result.reason}")
-            else:
-                report.append(f"- `{name}` **실패** — {result.reason}")
-                broke.append(f"- `{name}` 실패 — {result.reason} · {item.title}")
+                result = publishers[name].publish(text)
+                results.append(result)
+                if result.posted:
+                    _record_post(database, result, item, today=today)
+                    report.append(f"- `{name}` 올림 · {item.title}\n  {result.url}")
+                    posted.append((name, item.title, result.url, text))
+                elif result.skipped:
+                    report.append(f"- `{name}` {result.reason}")
+                else:
+                    report.append(f"- `{name}` **실패** — {result.reason}")
+                    broke.append(f"- `{name}` 실패 — {result.reason} · {item.title}")
+
+    except Exception as error:  # noqa: BLE001 - 무엇이 나든 보고와 쪽지가 먼저다
+        broken_by = error
+        stopped = f"회차가 중간에 멈췄다 — {type(error).__name__}: {error}"
+        report.append(f"- **{stopped}**")
+        broke.append(f"- {stopped}")
 
     _report(
         settings,
@@ -537,6 +556,9 @@ def main() -> int:
     )
     _leave_receipt(posted=posted, broke=broke, today=today)
     print("\n".join(report))
+    if broken_by is not None:
+        # 보고와 쪽지를 남긴 **뒤에** 올린다. 올리지 않으면 멈춘 회차가 초록으로 끝난다.
+        raise broken_by
     if made == 0:
         print("[marketing] produced no text at all")
         return 1

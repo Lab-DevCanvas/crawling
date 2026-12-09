@@ -10,6 +10,7 @@ from pathlib import Path
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 WIRE = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+SETUP = (CRAWLING_ROOT / "scripts" / "setup_n8n.sh").read_text(encoding="utf-8")
 WRAPPER = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
 
 
@@ -32,7 +33,7 @@ def test_the_private_key_never_leaves_the_machine():
 def test_the_wrapper_checks_what_it_was_given():
     """강제 명령으로 좁힌 것을, 검사 없는 한 줄이 다시 넓힌다 — 명령 주입 자리가 된다."""
     assert "SSH_ORIGINAL_COMMAND" in WRAPPER
-    assert "A-Za-z0-9_.:-" in WRAPPER, "식별자의 모양을 검사하지 않는다"
+    assert "A-Za-z0-9_.:+-" in WRAPPER, "식별자의 모양을 검사하지 않는다"
     assert "^[0-9]{1,3}$" in WRAPPER, "창(일)의 모양을 검사하지 않는다"
 
 
@@ -53,3 +54,31 @@ def test_the_wrapper_mounts_the_state_so_the_receipt_survives():
     """쪽지가 컨테이너 안에만 남으면 컨테이너가 사라질 때 함께 사라지고, 침묵 감시는 매일
     거짓 알림을 울린다."""
     assert "crawling/state" in WRAPPER
+
+
+# --- 넣은 것이 실제로 들어가는지 ----------------------------------------------------
+
+
+def test_the_workflow_is_put_where_n8n_reads_it():
+    """두 값이 어긋나면 복사는 성공하고 넣기는 빈 폴더를 읽어, **아무 일도 일어나지 않은 채**
+    초록으로 끝난다. 그러면 화면에 남아 있던 옛 워크플로가 계속 돌고, 저장소가 소스라는
+    문서의 약속이 조용히 거짓이 된다 — 실제로 한 번 그렇게 틀렸다."""
+    mount = [line for line in SETUP.splitlines() if ":/workflows" in line]
+    assert mount, "setup_n8n.sh가 워크플로 폴더를 붙이지 않는다"
+    host_dir = mount[0].split("-v")[1].split(":/workflows")[0].strip()
+
+    assert f'WORKFLOW_DIR="{host_dir}"' in WIRE, (
+        f"wire_n8n.sh가 넣는 자리와 n8n이 읽는 자리({host_dir})가 다르다"
+    )
+
+
+def test_a_failed_import_stops_the_wiring():
+    """`| tail`로 받으면 원격 셸의 종료 코드가 tail의 것이 되어, 넣기가 실패해도 엮기가
+    성공으로 끝난다."""
+    assert "Successfully imported" in WIRE, "넣은 결과를 확인하지 않는다"
+
+
+def test_the_imported_workflow_is_turned_on():
+    """넣은 워크플로는 꺼진 채로 들어온다. 켜지 않으면 깨우는 주소가 응답하지 않고, 그
+    상태는 Airflow 쪽에서 \"깨웠다\"로 보인다."""
+    assert "--active=true" in WIRE

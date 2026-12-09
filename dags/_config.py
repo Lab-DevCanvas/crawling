@@ -377,34 +377,19 @@ class RagEvidenceConfig:
 
 @dataclass(frozen=True)
 class MarketingConfig:
-    """마케팅 DAG가 쓰는 값 전부.
+    """마케팅 DAG가 쓰는 값 전부 — **깨우는 데 필요한 것만.**
 
-    기계 이름이 필요한 이유: 글을 만들고 올리는 일은 **저장소 코드와 비밀값이 있는 기계**에서
-    해야 한다. 오케스트레이터 기계에는 둘 다 없다.
+    기계 이름·이미지·환경파일이 여기 없는 이유: 이 DAG는 회차를 돌리지 않는다. n8n이 돌리고,
+    그 명령은 `deploy/n8n/run-round.sh`가 소유한다(그 값들은 그 파일의 기본값이다). 쓰지 않는
+    값을 여기 두었던 대가가 실제로 있었다 — 문서가 일곱 개의 환경변수를 "바꾸면 듣는다"고
+    적고 있었고, 바꿔도 아무 일도 일어나지 않았다.
 
     창(`lookback_days`)을 값으로 두는 이유: 수집이 며칠 밀린 날 창이 좁으면 **쓸 공고를 하나도
-    찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 기계를 고치지 않고 창만 넓힐 수
+    찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 회차를 고치지 않고 창만 넓힐 수
     있어야 한다.
-
-    ## 왜 기계와 환경파일을 수집에서 물려받는가
-
-    마케팅 회차는 **수집과 같은 이미지를 같은 기계에서** 돌린다 — 쓸 것이 수집이 쌓은 원장이고,
-    그 원장에 닿는 비밀값이 그 기계의 환경파일에 있다. 그래서 같은 값을 비밀값 저장소에 한 벌
-    더 넣지 않고 수집 쪽 값을 물려받는다. 한 벌 더 넣으면 기계를 옮기는 날 한쪽만 고쳐지고,
-    **그때 마케팅은 없는 기계로 접속하며 조용히 실패한다.**
-
-    물려받지 않고 비워 두었던 대가가 실제로 있었다: 기계 이름이 비어 오케스트레이터가 자기
-    기계에서 컨테이너를 띄우려 들었고, 그 기계에는 이미지도 환경파일도 없다.
     """
 
-    image: str
-    memory_limit: str
-    env_file: str
-    project: str
-    zone: str
-    vm_name: str
     lookback_days: int
-    kept_output: int
     timeout: timedelta
 
     #: n8n의 발행 워크플로를 깨우는 주소. **비면 깨울 수 없다** — 그 사실을 작업이 말한다.
@@ -418,20 +403,11 @@ class MarketingConfig:
     @classmethod
     def from_environment(cls) -> MarketingConfig:
         return cls(
-            image=_env("MARKETING_IMAGE", "taco-infocroll-api"),
-            memory_limit=_env("MARKETING_MEMORY_LIMIT", "500m"),
-            env_file=_env(
-                "MARKETING_ENV_FILE", _env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env"))
-            ),
-            project=_env("MARKETING_GCP_PROJECT", _env("COLLECTOR_GCP_PROJECT", "")),
-            zone=_env("MARKETING_GCP_ZONE", _env("COLLECTOR_GCP_ZONE", "")),
-            vm_name=_env("MARKETING_VM_NAME", _env("COLLECTOR_VM_NAME", "")),
             lookback_days=int(_env("MARKETING_LOOKBACK_DAYS", "3")),
             # 브레이크(`MARKETING_DRY_RUN`)를 **여기서 읽지 않는다.** 읽으면 그 값이 이 기계의
             # 환경에 사는 셈이 되어, 브레이크를 푸는 일이 오케스트레이터 재시작을 요구한다.
             # 회차 컨테이너는 회차마다 새로 뜨므로 그쪽이 자기 환경에서 읽는다
             # (`Settings.marketing_dry_run`) — 비밀값 저장소의 값이 다음 회차부터 그대로 듣는다.
-            kept_output=int(_env("MARKETING_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
             n8n_webhook_url=_env("N8N_MARKETING_WEBHOOK_URL", ""),
             n8n_webhook_secret=_env("N8N_WEBHOOK_SECRET", ""),

@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -41,7 +42,7 @@ from logging import Logger
 from typing import Final
 
 from scripts.orchestration import trace
-from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report
+from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report, redact
 from scripts.orchestration.incidents import record
 
 #: 받는 쪽이 한 번에 받는 글의 길이 상한. 넘기면 보내기가 거절된다.
@@ -52,6 +53,13 @@ MAX_CONTENT = 1900
 
 #: 잘렸다는 사실을 남기는 꼬리. 잘린 글을 전부로 읽으면 남은 실패를 못 본다.
 TRUNCATION_MARK: Final = "\n… (줄임)"
+
+#: 한 줄 안에서 자를 때 쓰는 표시 — **개행이 없다.**
+#:
+#: 개행이 든 표시를 한 줄에 붙이면 그 줄이 두 줄로 쪼개지고, 받는 쪽 모양을 만드는 자리에서
+#: "여러 줄이면 첫 줄을 머리말로 올린다"는 규칙이 걸려 **본문이 표시 몇 글자만 남는다.**
+#: 실제로 5000자 한 줄을 넣으면 본문이 6자가 되어 3000자 가까이 조용히 사라졌다.
+INLINE_TRUNCATION_MARK: Final = " … (줄임)"
 
 #: 보내기에 쓰는 제한 시간(초). 오래 매달려 있으면 작업이 끝나지 않는다.
 TIMEOUT_SECONDS: Final = 10
@@ -110,7 +118,7 @@ _PRESENTATION: Final[dict[Severity, tuple[int, str]]] = {
 MAX_DESCRIPTION: Final = 3900
 
 
-def _truncated(body: str, limit: int) -> str:
+def _truncated(body: str, limit: int, mark: str = TRUNCATION_MARK) -> str:
     """상한을 넘기면 자르고 **잘렸다는 사실을 남긴다.**
 
     자르는 쪽을 택한 이유는 `MAX_CONTENT`에 적혀 있다 — 길다는 이유로 아무것도 보내지 않는
@@ -118,7 +126,7 @@ def _truncated(body: str, limit: int) -> str:
     """
     if len(body) <= limit:
         return body
-    return body[: limit - len(TRUNCATION_MARK)] + TRUNCATION_MARK
+    return body[: limit - len(mark)] + mark
 
 
 def build_content(title: str, lines: list[str]) -> str:
@@ -159,8 +167,14 @@ def build_payload(
     # 반복은 읽는 사람에게 "알림이 같은 말을 두 번 한다"는 인상을 준다.
     #
     # 줄이 하나뿐이면 올리지 않는다: 상자 본문이 비면 받는 쪽이 그 상자를 거절한다.
-    if len(body) > 1 and body[0].strip():
-        headline = f"{headline} — {body[0].strip()}"
+    #
+    # **들어갈 때만 올린다.** 올린 줄은 상자에서 빠지고 평문은 `MAX_CONTENT`에서 잘리므로,
+    # 긴 줄을 올리면 그 줄의 뒷부분이 어디에도 남지 않는다 — 플랫폼이 거절 사유를 길게
+    # 돌려준 날 실제로 그 사유의 뒷부분이 사라졌다(2500자 줄이 1900자로 잘렸다).
+    first = body[0].strip() if body else ""
+    promoted = f"{headline} — {first}"
+    if len(body) > 1 and first and len(promoted) <= MAX_CONTENT:
+        headline = promoted
         body = body[1:]
     footer = " · ".join(
         part for part in (f"추적 {trace_id}" if trace_id else "", signature) if part
@@ -310,12 +324,26 @@ def notify(
     """
     if not target.enabled:
         return Delivery.DISABLED
-    payload = build_payload(title, lines, severity, trace_id=trace_id, signature=signature)
+    # **여기서 가린다.** 비밀값을 지우는 자리를 보내는 길목 하나로 둔다.
+    #
+    # 왜 부르는 쪽에 맡기지 않는가: 맡겨 봤고, 세 길 중 둘이 잊었다. 사고 보고만 가리기를
+    # 지나갔고, 발행 회차의 보고와 침묵 알림은 그대로 나갔다 — 그 보고에는 상대 서버가
+    # 돌려준 메시지가 실리고, 그 메시지에는 요청 주소가 질의 문자열째로 들어온다.
+    #
+    # 잊어서 새는 쪽과 두 번 가려서 손해 보는 쪽 중, 두 번 가리는 쪽을 고른다(이미 가려진
+    # 글을 다시 가려도 바뀌는 것이 없다).
+    safe_lines = [redact(line) for line in lines]
+    payload = build_payload(
+        redact(title), safe_lines, severity, trace_id=trace_id, signature=signature
+    )
     waited = 0.0
     for attempt in range(RETRY_LIMIT):
         try:
             _post(target.url.strip(), payload, attachments)
         except urllib.error.HTTPError as error:
+            # 거절된 응답도 **닫는다.** 닫지 않으면 거절 한 번에 소켓 하나가 남고, 하루에
+            # 여러 번 거절되는 상태(키가 틀렸다, 한도를 넘었다)가 그대로 누적된다.
+            error.close()
             if error.code != TOO_MANY_REQUESTS or attempt == RETRY_LIMIT - 1:
                 return Delivery.FAILED
             pause = _retry_after(error)
@@ -326,7 +354,11 @@ def notify(
                 return Delivery.FAILED
             waited += pause
             sleep(pause)
-        except (urllib.error.URLError, OSError, ValueError):
+        # `HTTPException`을 함께 잡는 이유: 응답을 받는 중에 연결이 끊기면
+        # (`BadStatusLine`·`IncompleteRead`) 그 예외는 `OSError`가 **아니다.** 그러면 이
+        # 함수가 "예외를 올리지 않는다"는 약속을 깨고 부르는 쪽을 통째로 멈춘다 — 발행 회차에서는
+        # 그 멈춤이 보고와 쪽지를 건너뛰게 만들어, 올라간 글이 한 번 더 올라가는 데까지 간다.
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
             return Delivery.FAILED
         else:
             return Delivery.SENT
@@ -621,7 +653,7 @@ def _chunks(lines: Sequence[str], limit: int) -> list[str]:
     current: list[str] = []
     length = 0
     for line in lines:
-        piece = line if len(line) <= limit else _truncated(line, limit)
+        piece = line if len(line) <= limit else _truncated(line, limit, INLINE_TRUNCATION_MARK)
         if current and length + len(piece) + 1 > limit:
             chunks.append(NEWLINE.join(current))
             current, length = [], 0
@@ -641,6 +673,7 @@ def automation_report(
     links: Sequence[Link] = (),
     attachments: Sequence[Attachment] = (),
     severity: Severity = Severity.SUCCESS,
+    trace_id: str = "",
 ) -> bool:
     """사람 손 없이 돈 일 하나를 보고한다. 보냈으면 참.
 
@@ -663,6 +696,9 @@ def automation_report(
             part.split(NEWLINE),
             severity,
             attachments=tuple(attachments) if index == 0 else (),
+            # 추적 식별자를 **모든 조각에** 싣는다. 나뉜 메시지 가운데 하나만 들고 있으면,
+            # 뒤쪽 조각을 본 사람이 같은 회차의 기록으로 돌아갈 길이 없다.
+            trace_id=trace_id,
         )
         if delivery is Delivery.SENT:
             sent = True

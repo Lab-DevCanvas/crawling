@@ -40,7 +40,7 @@ from datetime import timedelta
 
 import pendulum
 from airflow.exceptions import AirflowSkipException
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
@@ -74,7 +74,7 @@ TRIGGER_TIMEOUT = timedelta(seconds=60)
 
 @dag(
     dag_id=DAG_ID,
-    description="수집·색인이 끝나면 그날의 공고로 플랫폼별 글을 만들어 올린다",
+    description="수집이 끝나면 그날의 공고로 글을 만드는 회차를 n8n에게 깨운다",
     # 시각이 아니라 수집 회차에 매달린다 — 색인과 나란히 깨어난다.
     schedule=[COLLECTION_ROUND],
     start_date=pendulum.datetime(2026, 12, 1, tz="UTC"),
@@ -103,11 +103,14 @@ def publish_marketing() -> None:
         blocked = trigger_failure_reason(
             url=CONFIG.n8n_webhook_url, secret=CONFIG.n8n_webhook_secret
         )
-        trace_id = trace_for_run(DAG_ID, "")
+        # **진짜 회차 식별자를 쓴다.** 빈 글자를 넘기면 추적 식별자가 모든 회차에서 같은
+        # 값이 되고(해시의 입력이 같으므로), 알림에 붙는 Airflow 주소도 없는 회차를
+        # 가리킨다 — 둘 다 조용히 틀리므로 알림을 믿고 쓸 수 없게 된다.
+        run_id = str(get_current_context()["run_id"])
+        trace_id = trace_for_run(DAG_ID, run_id)
         fail_with_alert(ALERT, "마케팅 발행을 깨울 수 없다", blocked, logger, trace_id=trace_id)
         payload = trigger_payload(
-            run_id=trace_id,
-            revision="",
+            run_id=run_id,
             lookback_days=CONFIG.lookback_days,
         )
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

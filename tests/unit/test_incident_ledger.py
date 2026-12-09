@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from scripts.orchestration import incidents
+
+CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
@@ -156,3 +159,22 @@ def test_the_days_seen_order_wins(ledger: Path):
     lines = incidents.digest_lines(now=_at("2026-12-09"))
 
     assert "매일 하나" in lines[1], lines
+
+
+def test_the_ledger_lives_where_a_deploy_cannot_erase_it():
+    """이력은 **배포를 넘어 살아야 한다.** 보존 표는 90일을 적고 있고, 되돌아온 고장을 세는
+    일("같은 지문 10번째")은 그 90일이 실제로 있을 때만 뜻이 있다.
+
+    오케스트레이터 컨테이너에서 호스트로 이어진 자리는 하나뿐이다. 홈 디렉터리에 두었을 때
+    이력은 배포마다 0으로 돌아갔고, 그러면 세 번째 재발도 늘 "처음"으로 보인다 — 셈이 1이어도
+    알림은 정상으로 보이므로 그 거짓은 조용하다.
+    """
+    deploy = (CRAWLING_ROOT / "scripts" / "gcp_deploy_airflow.sh").read_text(encoding="utf-8")
+
+    mounted = re.findall(r"-v '?\$\w+/\w+:([^' ]+)", deploy)
+    assert mounted, "배포 스크립트에서 이어진 자리를 하나도 읽지 못했다 — 이 확인이 공회전한다"
+
+    ledger = incidents.DEFAULT_LEDGER.as_posix()
+    assert any(
+        ledger.startswith(place.rstrip("/") + "/") for place in mounted if place != "/repo"
+    ), f"이력({ledger})이 이어지지 않은 자리에 있다 — 이어진 자리: {mounted}"

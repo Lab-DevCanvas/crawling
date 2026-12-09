@@ -187,29 +187,45 @@ n8n **자신이** 죽은 경우에는 워크플로 안의 노드가 디스코드
 
 ## 값을 바꾸기 — 환경 변수
 
-회차를 깨우는 쪽(`dags/publish_marketing.py`)이 읽는 값. 비우면 괄호 안의 바탕값이 쓰인다.
+값을 읽는 자리가 **셋**이다. 어느 자리가 읽는지를 함께 적는다 — 이것을 섞어 적었던 동안,
+문서는 깨우는 쪽이 읽지 않는 값 일곱 개를 그 표에 적고 있었고 바꿔도 아무 일도 일어나지
+않았다.
+
+- **깨우는 쪽**(`dags/publish_marketing.py`, 오케스트레이터 기계의 `orchestrator.env`)
+- **돌리는 쪽**(`deploy/n8n/run-round.sh`, 회차 기계. 이 값들은 그 파일의 기본값이고,
+  바꾸려면 파일을 고쳐 배포한다 — 환경값으로 넣어도 n8n의 강제 명령 아래에서는 닿지 않는다)
+- **회차 안**(`Settings`, 회차 기계의 `/etc/taco/collector.env`)
 
 | 이름 | 바탕값 | 뜻 |
 |---|---|---|
 | `MARKETING_DRY_RUN` | `true` | **참이면 올리지 않는다.** 실제 발행을 켜는 마지막 스위치 |
 | `MARKETING_LOOKBACK_DAYS` | `3` | 원장에서 볼 창(일). 수집이 밀린 날 기계를 고치지 않고 창만 넓힐 수 있어야 한다 |
-| `MARKETING_IMAGE` | `taco-infocroll-api` | 회차를 담는 이미지 — **수집과 같은 이미지** |
-| `MARKETING_MEMORY_LIMIT` | `500m` | 컨테이너 메모리 상한 |
-| `MARKETING_TIMEOUT_MINUTES` | `20` | 회차 시간 제한 |
-| `MARKETING_KEPT_OUTPUT` | `4000` | 알림에 싣는 출력 길이 상한 |
-| `MARKETING_VM_NAME` / `_GCP_PROJECT` / `_GCP_ZONE` / `_ENV_FILE` | 수집 쪽 값을 물려받음 | 회차를 돌릴 기계. **물려받는 이유**는 기계를 옮기는 날 한쪽만 고쳐지는 사고를 막기 위함이다 |
+| `MARKETING_TIMEOUT_MINUTES` | `20` | 깨우는 작업을 끊는 시간(깨우는 쪽) |
+| `N8N_MARKETING_WEBHOOK_URL` | 없음 | **깨울 자리.** 비면 발행이 돌지 않고, 작업이 그 사실을 실패로 말한다(깨우는 쪽) |
+| `N8N_WEBHOOK_SECRET` | 없음 | 주소를 아는 것만으로 돌지 않게 하는 머리말 값. n8n과 이 기계가 같은 값을 들고 있어야 한다(깨우는 쪽) |
+| `MARKETING_IMAGE` / `MARKETING_MEMORY_LIMIT` / `MARKETING_ENV_FILE` / `MARKETING_TIME_LIMIT_SECONDS` | `taco-infocroll-api` / `500m` / `/etc/taco/collector.env` / `1500` | 회차를 담는 이미지·메모리·환경파일·시간 제한. **`deploy/n8n/run-round.sh`가 소유한다**(돌리는 쪽) |
 
 플랫폼 자격증명은 전부 `MARKETING_` 접두사를 쓴다 — `..._THREADS_ACCESS_TOKEN`,
 `..._THREADS_USER_ID`, `..._INSTAGRAM_ACCESS_TOKEN`, `..._INSTAGRAM_ACCOUNT_ID`,
 `..._LINKEDIN_ACCESS_TOKEN`, `..._LINKEDIN_AUTHOR_URN`, `..._X_API_KEY`, `..._X_API_SECRET`,
-`..._X_ACCESS_TOKEN`, `..._X_ACCESS_SECRET`, 그리고 `..._GOOGLE_AI_API_KEY`(요약·선택용 모델),
-`..._DISCORD_WEBHOOK_URL`. 값을 어디에 넣는지는
+`..._X_ACCESS_TOKEN`, `..._X_ACCESS_SECRET`, 그리고 `..._GOOGLE_AI_API_KEY`(요약·선택용 모델).
+
+**알림 주소는 `MARKETING_` 접두사를 쓰지 않는다** — 자동화 내역은 종류별로 나누지 않고 한
+자리로 가므로, 그 자리의 이름도 하나다: `AUTOMATION_WEBHOOK_URL`(비면 `FAILURE_WEBHOOK_URL`).
+전에 이 자리에 `MARKETING_DISCORD_WEBHOOK_URL`이 적혀 있었는데 **그 이름을 읽는 코드가
+없었다** — 그 이름으로 키를 넣으면 알림이 꺼진 채 조용하고, 그 침묵은 고장과 구별되지 않는다.
+
+값을 어디에 넣는지는
 [비밀값과 설정](./secrets-and-config.md)이 소유한다.
 
 ## 실제 발행을 켜는 순서 — **비밀값 저장소에서 끝난다**
 
-배포도 머지도 필요 없다. 두 가지를 비밀값 저장소에 넣으면 된다.
+**키만 넣어서는 켜지지 않는다.** 발행을 돌리는 것은 n8n이고, n8n은 **한 번 손으로 깔아야**
+한다 — `n8n-wire` 워크플로를 손으로 실행하는 걸음이다(`scripts/wire_n8n.sh`). 그 걸음을
+하지 않으면 깨우는 작업이 `N8N_MARKETING_WEBHOOK_URL`이 비었다고 **실패로 말한다.**
 
+0. (한 번만) `n8n-wire` 워크플로를 손으로 실행한다. 끝나면 그 출력이 Production URL을
+   알려 주고, 그 주소를 `N8N_MARKETING_WEBHOOK_URL`로 비밀값 저장소에 넣는다.
 1. 플랫폼 심사·승인을 받고 키를 얻는다(사람의 일, 코드 밖).
 2. 그 키를 비밀값 저장소에 넣는다 — 이름은 아래 표가 소유한다. **넣은 플랫폼만 켜진다.**
 3. 회차 보고에서 글을 확인한다(이 단계에서는 아직 `MARKETING_DRY_RUN`이 참이라 나가지 않는다).

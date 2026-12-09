@@ -26,10 +26,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
-from scripts.marketing.run_round import RECEIPT, _webhook  # noqa: E402
 from scripts.orchestration import links, notifications  # noqa: E402
-from scripts.orchestration.marketing import silence_reason  # noqa: E402
+from scripts.orchestration.marketing import (  # noqa: E402
+    MARKETING_STATE_CONTAINER,
+    RECEIPT_NAME,
+    automation_webhook,
+    silence_reason,
+)
 from src.shared.config.settings import get_settings  # noqa: E402
+
+#: 이 컨테이너에서 쪽지가 보이는 자리. 회차가 쓰는 자리와 **같은 상수**에서 만든다.
+#:
+#: 회차 모듈을 수입하지 않는 이유: 그 모듈은 저장소 코드와 발행 구현 전부를 끌고 들어온다.
+#: 그러면 발행 쪽 수입이 깨지는 날 **그것을 지켜보는 이 검사가 함께 죽는다** — 감시자가
+#: 감시 대상과 함께 넘어지면 감시가 아니다.
+RECEIPT = pathlib.Path(MARKETING_STATE_CONTAINER) / RECEIPT_NAME
 
 
 def _receipt() -> dict[str, object] | None:
@@ -51,7 +62,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[marketing] 침묵: {reason}")
     notifications.automation_report(
-        notifications.WebhookTarget(url=_webhook(settings)),
+        notifications.WebhookTarget(
+            url=automation_webhook(
+                automation=settings.automation_webhook_url,
+                failure=settings.failure_webhook_url,
+            )
+        ),
         logging.getLogger("marketing"),
         title="마케팅 발행이 보고하지 않았다",
         lines=[

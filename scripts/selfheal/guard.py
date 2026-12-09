@@ -28,6 +28,7 @@ diff가 들고 있다 — 지움(`-`)이 있는가로 본다.
 
 from __future__ import annotations
 
+import pathlib
 import re
 from dataclasses import dataclass
 from typing import Final
@@ -54,10 +55,53 @@ FORBIDDEN_FILENAMES: Final[tuple[tuple[str, str, str], ...]] = (
     ("scripts/", "check_", "검사 관문의 진입점 — 관문을 느슨하게 하는 쪽이 늘 더 쉽다"),
 )
 
+#: **손댈 수 있는 자리.** 여기 없는 경로는 전부 거절한다.
+#:
+#: 거부 목록만으로는 안 되는 이유를 실제로 측정했다 — 거부 목록을 통과한 것들:
+#: `requirements.txt`(의존성 추가 → 다음 이미지에 들어간다), `Dockerfile`, `alembic.ini`,
+#: `.github/actions/`(워크플로만 막혀 있었다), `scripts/orchestration/notifications.py`
+#: (루프가 자기 보고 경로를 고친다), `src/shared/secret_scrub.py`(가리기를 없애면 모든 로그가
+#: 비밀값을 싣는다), 그리고 `../../../home/user/.bashrc`(경로 탈출).
+#:
+#: 금지할 것은 **끝이 없고** 손댈 곳은 작다. 그래서 작은 쪽을 적는다.
+ALLOWED_PREFIXES: Final[tuple[str, ...]] = (
+    "src/collectors/",
+    "src/core/services/",
+    "src/core/types/",
+    "src/infra/",
+    "src/api/",
+    "src/shared/",
+    "scripts/marketing/",
+    "scripts/orchestration/",
+    "tests/",
+)
+
+#: 허용 자리 안에서도 막는 **파일**. 자리를 열면 함께 열리는 것들이다.
+#:
+#: `secret_scrub`은 모든 로그의 가리기를 소유하고, `notifications`는 이 루프가 사람에게
+#: 말하는 유일한 길이다 — 둘 중 하나를 고치면 루프가 **자기 감시를 끄는** 일이 된다.
+FORBIDDEN_FILES: Final[tuple[tuple[str, str], ...]] = (
+    ("src/shared/secret_scrub.py", "모든 로그의 비밀값 가리기 — 없애면 전부가 새어 나간다"),
+    (
+        "scripts/orchestration/notifications.py",
+        "루프가 사람에게 말하는 유일한 길 — 자기 감시를 끄는 길이기도 하다",
+    ),
+    ("tests/conftest.py", "시험 전체의 조립 — 여기 한 줄이면 수집이 멈춘다"),
+)
+
 #: 기존 줄을 지우거나 고칠 수 없는 자리. 더하는 것은 허용한다.
 APPEND_ONLY_PREFIXES: Final[tuple[tuple[str, str], ...]] = (
     ("tests/", "시험은 불변 — 재현 시험을 **더하는** 것은 허용한다"),
 )
+
+#: 시험 자리에서 **새로 만들 수 있는 파일의 이름**. 이름이 이렇게 시작하지 않는 파일은
+#: 더하는 것도 막는다.
+#:
+#: 왜 필요한가: "`tests/` 아래는 더하기만 허용"은 안전하지 않다. 이미 있는
+#: `tests/conftest.py`에 한 줄을 **더하기만** 해도 수집이 통째로 멈춘다
+#: (`collect_ignore_glob = ["*"]`). 그러면 이 루프의 유일한 관문인 "시험이 통과했다"가
+#: 참이 되면서 고장은 그대로 남는다.
+TEST_FILE_PREFIX: Final = "test_"
 
 #: 인시던트 하나에서 바꿀 수 있는 파일 수(S-4). 넘으면 중단하고 사람을 부른다 — 열 파일을
 #: 넘는 수정은 "이 고장을 고치는 일"이 아니라 설계 변경이고, 그것은 사람의 일이다.
@@ -113,6 +157,16 @@ def _blocks(diff: str) -> dict[str, list[str]]:
     return blocks
 
 
+def _deletes_a_file(diff: str) -> bool:
+    """파일을 지우는 diff인지.
+
+    `+++ /dev/null`로 드러난다. 이것을 보지 않으면 **삭제가 어떤 검사도 거치지 않는다** —
+    지워진 파일은 `+++ b/…` 머리말을 갖지 않으므로 파일별 블록이 비고, 그 빈 블록은
+    "지운 줄이 없다"로 읽힌다. 실제로 시험 파일 하나를 지우는 수정안이 통과했다.
+    """
+    return any(line.strip() == "+++ /dev/null" for line in diff.splitlines())
+
+
 def _removes_lines(lines: list[str]) -> bool:
     return any(line.startswith("-") and not line.startswith("---") for line in lines)
 
@@ -126,7 +180,29 @@ def judge(diff: str) -> Judgement:
     if not files:
         reasons.append("손대는 파일을 읽지 못했다 — diff가 아니거나 비어 있다")
 
+    if _deletes_a_file(diff):
+        reasons.append(
+            "파일을 지운다 — 지우기는 받지 않는다. 시험 하나를 지우면 이 루프의 유일한 관문이"
+            " 사라지고, 그 사라짐은 초록으로 보인다"
+        )
+
     for path in files:
+        if ".." in pathlib.PurePosixPath(path).parts or path.startswith("/"):
+            reasons.append(f"{path}: 저장소를 벗어나는 경로다")
+        if not any(path.startswith(prefix) for prefix in ALLOWED_PREFIXES):
+            reasons.append(
+                f"{path}: 손댈 수 있는 자리가 아니다 — 허용된 곳: {', '.join(ALLOWED_PREFIXES)}"
+            )
+        for forbidden, why in FORBIDDEN_FILES:
+            if path == forbidden:
+                reasons.append(f"{path}: 건드릴 수 없는 파일 — {why}")
+        if path.startswith("tests/") and not pathlib.PurePosixPath(path).name.startswith(
+            TEST_FILE_PREFIX
+        ):
+            reasons.append(
+                f"{path}: 시험 자리에서는 `{TEST_FILE_PREFIX}`로 시작하는 파일만 만들 수 있다"
+                " — 그 밖의 파일은 시험 전체의 동작을 바꾼다"
+            )
         for folder, name_prefix, why in FORBIDDEN_FILENAMES:
             if path.startswith(folder) and path[len(folder) :].startswith(name_prefix):
                 reasons.append(f"{path}: 건드릴 수 없는 자리({folder}{name_prefix}…) — {why}")

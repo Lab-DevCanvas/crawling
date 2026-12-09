@@ -180,8 +180,19 @@ def daily_digest() -> None:
         요약(`send`)과 **나란히** 둔다: 요약을 못 보냈다고 침묵 감시를 건너뛰면, 하루가
         조용한 날에 그 조용함의 뜻이 다시 둘이 된다(아무 일 없었다 / 둘 다 죽었다).
         """
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
         result = run_entrypoint(SILENCE_CONTAINER, SILENCE_ENTRYPOINT)
         logger.info(result.stdout[-2000:])
+        # **종료 코드를 본다.** 침묵을 찾았을 때도 이 진입점은 0으로 끝나므로(스스로 알림을
+        # 보낸다), 0이 아닌 값은 "검사가 아예 돌지 못했다"는 뜻이다. 그 상태를 초록으로 두면
+        # 발행을 지켜보는 유일한 장치가 **아무도 모르게 죽는다** — 감시자를 감시하는 자리가
+        # 여기밖에 없다.
+        reason = (
+            ""
+            if result.exit_code == 0
+            else f"발행 침묵 감시가 돌지 못했다(종료 코드 {result.exit_code})"
+        )
+        fail_with_alert(ALERT, "침묵 감시가 돌지 못했다", reason, logger, trace_id=trace_id)
 
     send()
     marketing_silence()

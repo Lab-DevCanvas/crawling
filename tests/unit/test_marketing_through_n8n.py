@@ -16,7 +16,6 @@ import pytest
 
 from scripts.orchestration.marketing import (
     GRACE_HOURS,
-    build_marketing_command,
     silence_reason,
     trigger_failure_reason,
     trigger_is_unset,
@@ -68,28 +67,14 @@ def test_a_half_configured_trigger_is_a_failure():
 
 
 def test_the_payload_carries_the_handles_back():
-    """회차 식별자와 리비전이 없으면 알림에서 실행 기록으로 돌아갈 길이 끊긴다."""
-    payload = trigger_payload(run_id="run-1", revision="abc123", lookback_days=3)
+    """회차 식별자가 없으면 알림에서 실행 기록으로 돌아갈 길이 끊긴다.
 
-    assert payload == {"airflow_run_id": "run-1", "revision": "abc123", "lookback_days": 3}
+    리비전을 싣지 않는 이유: 깨우는 쪽은 배포 리비전을 모르고, 중간의 어느 자리도 그것을
+    전달하지 않았다. 닿지 않는 값을 실어 두면 시험이 **배선이 있는 것처럼** 통과한다.
+    """
+    payload = trigger_payload(run_id="run-1", lookback_days=3)
 
-
-def test_the_round_command_passes_the_handles_on():
-    command = build_marketing_command(
-        lookback_days=3, n8n_execution_id="e9", airflow_run_id="run-1"
-    )
-
-    assert "--n8n-execution-id" in command
-    assert "e9" in command
-    assert "--airflow-run-id" in command
-
-
-def test_empty_handles_are_not_passed():
-    """빈 값을 넘기면 진입점이 빈 글자를 식별자로 받아 알림에 빈 링크를 만든다."""
-    assert "--n8n-execution-id" not in build_marketing_command(lookback_days=3)
-
-
-# --- 침묵 ----------------------------------------------------------------------
+    assert payload == {"airflow_run_id": "run-1", "lookback_days": 3}
 
 
 def test_a_round_that_reported_in_time_is_silent():
@@ -171,3 +156,69 @@ def test_the_workflow_uses_no_credential_store():
     document = json.loads(WORKFLOW.read_text(encoding="utf-8"))
 
     assert all("credentials" not in node for node in document["nodes"])
+
+
+# --- 깨우는 주소가 열려 있다는 전제 ----------------------------------------------
+#
+# n8n은 평문 HTTP로 바깥에 묶여 있고 울타리가 자기 로그인뿐이다. 그러므로 **웹훅 본문은
+# 전부 남이 보낸 글자**로 취급해야 한다 — 아래 셋이 그 전제를 지킨다.
+
+
+def test_request_values_cannot_escape_the_shell_command():
+    """본문 값이 `sh -c` 문자열에 그대로 끼어들면, 따옴표 하나로 n8n 컨테이너에서 명령이
+    돈다. 그 컨테이너는 수집 기계로 가는 비밀열쇠와 머리말 값을 들고 있다 — 즉 주입은
+    곧 기계 두 대다."""
+    document = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    runner = next(
+        node for node in document["nodes"] if node["type"] == "n8n-nodes-base.executeCommand"
+    )
+    command = runner["parameters"]["command"]
+
+    for value in ("airflow_run_id", "lookback_days", "$execution.id"):
+        assert value in command
+    assert command.count("replace(") >= 3, "본문 값을 걸러내지 않고 명령에 넣는다"
+    assert "[^A-Za-z0-9_.:+-]" in command, "식별자에서 허용 글자만 남기지 않는다"
+
+
+def test_an_empty_secret_authorizes_nothing():
+    """머리말 값이 비어 있을 때 \"같은가\"만 보면, 머리말 없는 요청이 통과한다. 그 상태는
+    컨테이너를 비밀값 없이 다시 띄우기만 해도 생긴다 — 그리고 조용하다.
+    """
+    document = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    gate = next(node for node in document["nodes"] if node["type"] == "n8n-nodes-base.if")
+    operations = [
+        condition["operator"]["operation"]
+        for condition in gate["parameters"]["conditions"]["conditions"]
+    ]
+
+    assert "notEmpty" in operations, "빈 머리말 값으로도 통과한다"
+    assert "equals" in operations
+    assert gate["parameters"]["conditions"]["combinator"] == "and"
+
+
+def test_the_setup_script_does_not_wipe_the_secret():
+    """`setup_n8n.sh`는 \"여러 번 돌려도 된다\"고 적혀 있고 실제로 그렇게 쓰인다. 값을 넘기지
+    않은 재실행이 머리말 값을 지우면, 워크플로는 볼륨에 켜진 채 남아 누구나 발행을 돌릴 수
+    있게 된다."""
+    setup = (CRAWLING_ROOT / "scripts" / "setup_n8n.sh").read_text(encoding="utf-8")
+
+    assert "docker inspect" in setup, "이미 떠 있는 컨테이너에서 값을 이어받지 않는다"
+    assert "N8N_WEBHOOK_SECRET:-$(inherit" in setup
+
+
+def test_secrets_are_not_passed_on_a_command_line():
+    """sudo는 받은 줄을 `/var/log/auth.log`에 적고, 도는 동안 같은 기계의 누구나 `ps`로
+    읽는다."""
+    wire = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+
+    assert "sudo N8N_WEBHOOK_SECRET=" not in wire
+    assert "--env-file" in wire
+
+
+def test_the_wrapper_accepts_a_real_airflow_run_id():
+    """Airflow 회차 식별자는 `scheduled__2026-12-10T03:00:00+00:00` 꼴이다. 허용 글자에서
+    `+`를 빼면 실제 회차를 전부 거부하고, 그 거부는 **발행이 한 번도 돌지 않는 모습**으로만
+    드러난다."""
+    wrapper = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
+
+    assert "A-Za-z0-9_.:+-" in wrapper

@@ -17,12 +17,6 @@ from datetime import date
 
 import pytest
 
-from scripts.orchestration.marketing import (
-    MARKETING_ENTRYPOINT,
-    build_marketing_command,
-    marketing_entrypoint_missing,
-    marketing_failure_reason,
-)
 from src.core.services.marketing.limits import cap_of, cap_reason, month_key
 from src.infra.marketing.publishers import (
     InstagramPublisher,
@@ -31,62 +25,9 @@ from src.infra.marketing.publishers import (
     XPublisher,
 )
 
-# --- 명령 조립 ------------------------------------------------------------------
 #
 # 이 셋이 고정하는 사실 하나: 이 빌더는 **진입점 argv만** 돌려준다. 도커 명령 전체를 돌려주던
 # 동안 배선이 그것을 다시 썰어야 했고, 기계 이름이 설정되면 원격 셸 한 줄이 되어 썰 수 없었다.
-
-
-def test_the_builder_returns_only_the_entrypoint() -> None:
-    command = build_marketing_command(dry_run=True, lookback_days=3)
-
-    assert command[: len(MARKETING_ENTRYPOINT)] == MARKETING_ENTRYPOINT
-    assert "docker" not in command, "컨테이너를 띄우는 일은 run_entrypoint가 한다"
-    assert "--dry-run" in command
-    assert list(command[-2:]) == ["--lookback-days", "3"]
-
-
-def test_a_zero_window_is_left_out() -> None:
-    """0을 넘기면 진입점이 '오늘 것만'으로 읽어 수집이 밀린 날 아무것도 쓰지 못한다."""
-    assert "--lookback-days" not in build_marketing_command(lookback_days=0)
-
-
-def test_a_wrong_entrypoint_shape_is_named() -> None:
-    assert marketing_entrypoint_missing(build_marketing_command()) == ""
-    assert "진입점" in marketing_entrypoint_missing(["bash", "-c", "echo"])
-
-
-@pytest.mark.parametrize(
-    ("record", "expected"),
-    [
-        ({"exit_code": 0}, ""),
-        ({"exit_code": 2}, "선언에 없는 플랫폼"),
-        ({"exit_code": 1}, "종료 코드 1"),
-    ],
-)
-def test_only_a_nonzero_exit_makes_the_round_red(record: dict, expected: str) -> None:
-    """몇 곳에 올렸는지는 실패의 기준이 아니다 — 올리지 못하는 곳이 있는 것이 지금의 정상이다."""
-    assert expected in marketing_failure_reason(record)
-
-
-def test_a_missing_machine_is_named_instead_of_the_docker_socket() -> None:
-    """고칠 것은 도커가 아니라 비어 있는 기계 이름이다.
-
-    실제로 이 회차가 그 말만 남기고 죽었고(`dial unix /var/run/docker.sock`), 그 말은 사실이지만
-    손댈 곳을 가리키지 않는다 — 오케스트레이터에는 일부러 도커가 없다.
-    """
-    said = marketing_failure_reason(
-        {
-            "exit_code": 1,
-            "output": "dial unix /var/run/docker.sock: connect: no such file or directory",
-        }
-    )
-
-    assert "기계 이름" in said
-    assert "VM_NAME" in said
-
-
-# --- 월 상한 -------------------------------------------------------------------
 
 
 def test_the_month_key_is_the_counting_bucket() -> None:
