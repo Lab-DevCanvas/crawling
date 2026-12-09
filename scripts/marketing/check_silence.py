@@ -16,6 +16,7 @@ n8n이 죽어 있었다)는 코드가 돌지 않았으니 코드가 말할 수 �
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import pathlib
@@ -34,6 +35,7 @@ from scripts.orchestration.marketing import (  # noqa: E402
     silence_reason,
 )
 from src.shared.config.settings import get_settings  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 #: 이 컨테이너에서 쪽지가 보이는 자리. 회차가 쓰는 자리와 **같은 상수**에서 만든다.
 #:
@@ -55,6 +57,13 @@ def main(argv: list[str] | None = None) -> int:
     force_utf8_output()
     load_env_file()
     settings = get_settings()
+    # 로그 모양을 **인자를 보기 전에** 세운다. 감시가 말한 것을 기계의 로그에서 찾을 수
+    # 없으면 감시가 아니다.
+    configure_logging(settings)
+    # 인자를 **받지 않는다.** 그래도 파서를 두는 이유: 틀린 인자로 불렸을 때 일을 시작하기
+    # 전에 거절해야 한다 — 거절하지 않으면 그 호출이 알림을 한 번 보낸다.
+    parser = argparse.ArgumentParser(description="발행 회차가 아예 돌지 못한 침묵을 본다")
+    parser.parse_args(argv)
     reason = silence_reason(_receipt(), now=datetime.now(UTC))
     if not reason:
         print("[marketing] 발행이 제때 보고했다 — 알리지 않는다")

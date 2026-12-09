@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
@@ -107,6 +109,9 @@ TEST_FILE_PREFIX: Final = "test_"
 #: 넘는 수정은 "이 고장을 고치는 일"이 아니라 설계 변경이고, 그것은 사람의 일이다.
 MAX_FILES: Final = 10
 
+#: git에게 diff를 읽어 달라고 기다리는 시간(초). 넘으면 거절한다.
+GIT_TIMEOUT_SECONDS: Final = 20
+
 _DIFF_HEADER = re.compile(r"^\+\+\+ b/(?P<path>.+)$", re.M)
 _OLD_HEADER = re.compile(r"^--- a/(?P<path>.+)$", re.M)
 
@@ -126,6 +131,98 @@ class Judgement:
         return f"받을 수 없다 — {len(self.reasons)}가지 이유"
 
 
+@dataclass(frozen=True)
+class Shape:
+    """diff가 실제로 무엇을 하는가 — **적용할 도구가 읽은 대로.**"""
+
+    #: 손대는 경로들. git이 정규화한 글자다.
+    paths: tuple[str, ...]
+    #: 지우거나 이름을 바꾸거나 권한을 바꾸거나 심볼릭 링크를 만드는가.
+    structural: tuple[str, ...]
+    #: 경로별로 **지운 줄 수**. git이 센 값이다.
+    #:
+    #: 직접 세지 않는 이유: 훅 본문에 `+++ b/<경로>`로 **읽히는 줄 하나를 더하면** 손으로 세는
+    #: 쪽은 그 뒤의 삭제를 엉뚱한 파일로 돌린다. 그렇게 해서 시험의 단정문을 `assert True`로
+    #: 바꾸는 수정안이 "더하기만 했다"로 통과했다 — 이 루프의 유일한 관문이 그 시험이다.
+    deleted: Mapping[str, int]
+    #: 읽지 못했으면 그 사유.
+    unreadable: str
+
+
+#: 경로 글자가 아니라 **파일의 성격**을 바꾸는 요약 줄들. git이 이 낱말로 적는다.
+#:
+#: 전부 거절하는 이유: 고장 하나를 고치는 최소 수정에 이런 것이 필요한 경우가 없고, 하나하나는
+#: 관문을 통째로 지나가는 길이다 — 이름 바꾸기는 **삭제이면서** `+++ /dev/null`을 남기지
+#: 않고(시험을 그렇게 치웠다), 권한 바꾸기는 검사 진입점을 실행 불가로 만들고, 심볼릭 링크는
+#: 허용된 자리에 금지된 자리로 가는 문을 만든다.
+STRUCTURAL_WORDS: Final[tuple[tuple[str, str], ...]] = (
+    ("delete mode", "파일을 지운다"),
+    ("rename", "파일 이름을 바꾼다 — 그것은 지우기이기도 하다"),
+    ("mode change", "실행 권한을 바꾼다"),
+    ("create mode 120000", "심볼릭 링크를 만든다"),
+    ("create mode 160000", "하위 저장소를 끼워 넣는다"),
+)
+
+
+def read_shape(diff: str, *, repo_root: pathlib.Path | None = None) -> Shape:
+    """diff를 **git으로** 읽는다.
+
+    ## 왜 직접 읽지 않는가
+
+    줄 단위 정규식으로 읽던 동안, 실제로 적용되는 것과 관문이 보는 것이 **달랐다.** 측정된
+    통과 사례: `w/`처럼 다른 접두사를 쓰면 그 파일이 목록에서 사라지고(열한 개를 숨겼는데
+    관문은 한 개로 셌다), 따옴표로 감싼 경로, 경로 뒤의 탭+날짜, 대소문자가 다른 경로,
+    이중 슬래시, 이름 바꾸기, 권한만 바꾸기, 심볼릭 링크 만들기 — 전부 통과했고 `git apply`는
+    전부 적용했다.
+
+    **적용하는 쪽이 읽는 대로 읽어야 한다.** 그래서 같은 도구에게 묻는다.
+
+    읽지 못하면 거절한다(`unreadable`) — 판정 불가를 허용으로 읽으면 관문이 조용히 꺼진다.
+    """
+    root = repo_root or pathlib.Path(__file__).resolve().parents[2]
+    try:
+        done = subprocess.run(
+            ["git", "apply", "--numstat", "--summary", "-"],
+            cwd=root,
+            input=diff.encode(),
+            capture_output=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return Shape((), (), {}, f"diff를 읽을 수 없다({type(error).__name__})")
+    if done.returncode != 0:
+        said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        return Shape(
+            (),
+            (),
+            {},
+            f"git이 이 diff를 읽지 못했다: {said[0] if said else chr(63)}",
+        )
+
+    paths: list[str] = []
+    structural: list[str] = []
+    deleted: dict[str, int] = {}
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        if not line:
+            continue
+        if line.startswith(" "):  # 요약 줄(`create mode …`, `rename …`)
+            for word, why in STRUCTURAL_WORDS:
+                if line.strip().startswith(word) or f" {word} " in line:
+                    structural.append(f"{why} — git: {line.strip()}")
+            continue
+        fields = line.split("\t")
+        if len(fields) >= 3 and fields[2]:
+            if fields[2] not in paths:
+                paths.append(fields[2])
+            try:
+                deleted[fields[2]] = deleted.get(fields[2], 0) + int(fields[1])
+            except ValueError:
+                # 이진 파일은 셈 자리에 `-`가 온다. 줄을 셀 수 없으니 **고친 것으로** 본다.
+                deleted[fields[2]] = deleted.get(fields[2], 0) + 1
+    return Shape(tuple(paths), tuple(structural), deleted, "")
+
+
 def changed_files(diff: str) -> tuple[str, ...]:
     """diff가 손대는 파일들. 새 파일(`/dev/null` → b/…)도 포함한다."""
     found: list[str] = []
@@ -140,23 +237,6 @@ def changed_files(diff: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _blocks(diff: str) -> dict[str, list[str]]:
-    """파일별 diff 줄들. 어느 파일에서 무엇을 지웠는지 보기 위해 가른다."""
-    blocks: dict[str, list[str]] = {}
-    current = ""
-    for line in diff.splitlines():
-        header = _DIFF_HEADER.match(line)
-        if header:
-            current = header.group("path").strip()
-            blocks.setdefault(current, [])
-            continue
-        if line.startswith("--- ") or line.startswith("diff --git"):
-            continue
-        if current:
-            blocks[current].append(line)
-    return blocks
-
-
 def _deletes_a_file(diff: str) -> bool:
     """파일을 지우는 diff인지.
 
@@ -167,18 +247,18 @@ def _deletes_a_file(diff: str) -> bool:
     return any(line.strip() == "+++ /dev/null" for line in diff.splitlines())
 
 
-def _removes_lines(lines: list[str]) -> bool:
-    return any(line.startswith("-") and not line.startswith("---") for line in lines)
-
-
 def judge(diff: str) -> Judgement:
     """수정안 하나를 판정한다. **부분 허용은 없다.**"""
-    files = changed_files(diff)
-    blocks = _blocks(diff)
+    shape = read_shape(diff)
+    files = shape.paths
     reasons: list[str] = []
 
-    if not files:
+    if shape.unreadable:
+        reasons.append(shape.unreadable)
+    elif not files:
         reasons.append("손대는 파일을 읽지 못했다 — diff가 아니거나 비어 있다")
+
+    reasons.extend(shape.structural)
 
     if _deletes_a_file(diff):
         reasons.append(
@@ -187,14 +267,17 @@ def judge(diff: str) -> Judgement:
         )
 
     for path in files:
+        # 대소문자를 접어 비교한다. 이 저장소의 개발 기계는 대소문자를 가리지 않는 파일
+        # 체계이고, 거기서 `Secret_Scrub.py`는 **실제 파일을 고친다** — 글자만 다르다.
+        folded = path.casefold()
         if ".." in pathlib.PurePosixPath(path).parts or path.startswith("/"):
             reasons.append(f"{path}: 저장소를 벗어나는 경로다")
-        if not any(path.startswith(prefix) for prefix in ALLOWED_PREFIXES):
+        if not any(folded.startswith(prefix.casefold()) for prefix in ALLOWED_PREFIXES):
             reasons.append(
                 f"{path}: 손댈 수 있는 자리가 아니다 — 허용된 곳: {', '.join(ALLOWED_PREFIXES)}"
             )
         for forbidden, why in FORBIDDEN_FILES:
-            if path == forbidden:
+            if folded == forbidden.casefold():
                 reasons.append(f"{path}: 건드릴 수 없는 파일 — {why}")
         if path.startswith("tests/") and not pathlib.PurePosixPath(path).name.startswith(
             TEST_FILE_PREFIX
@@ -204,13 +287,15 @@ def judge(diff: str) -> Judgement:
                 " — 그 밖의 파일은 시험 전체의 동작을 바꾼다"
             )
         for folder, name_prefix, why in FORBIDDEN_FILENAMES:
-            if path.startswith(folder) and path[len(folder) :].startswith(name_prefix):
+            if folded.startswith(folder.casefold()) and folded[len(folder) :].startswith(
+                name_prefix.casefold()
+            ):
                 reasons.append(f"{path}: 건드릴 수 없는 자리({folder}{name_prefix}…) — {why}")
         for prefix, why in FORBIDDEN_PREFIXES:
-            if path.startswith(prefix):
+            if folded.startswith(prefix.casefold()):
                 reasons.append(f"{path}: 건드릴 수 없는 자리({prefix}) — {why}")
         for prefix, why in APPEND_ONLY_PREFIXES:
-            if path.startswith(prefix) and _removes_lines(blocks.get(path, [])):
+            if folded.startswith(prefix.casefold()) and shape.deleted.get(path, 0) > 0:
                 reasons.append(f"{path}: 기존 줄을 지우거나 고쳤다 — {why}")
 
     if len(files) > MAX_FILES:

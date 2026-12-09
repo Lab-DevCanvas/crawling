@@ -17,7 +17,19 @@ from src.shared.errors.ai_search import AIProviderError
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 TRACEBACK = 'Traceback (most recent call last):\n  File "/app/src/api/main.py", line 3, in boot\n'
-SOME_DIFF = "--- a/src/api/main.py\n+++ b/src/api/main.py\n@@\n-a\n+b\n"
+#: 시험용 수정안. **훅 머리말의 범위를 제대로 적는다** — 비워 두었던 동안 판정은 통과하는데
+#: `git apply`는 이 글을 patch로 읽지 못했다. 관문이 적용하는 도구에게 물어보게 바꾸자
+#: 그 어긋남이 드러났다.
+SOME_DIFF = chr(10).join(
+    [
+        "--- a/src/api/main.py",
+        "+++ b/src/api/main.py",
+        "@@ -1 +1 @@",
+        "-a",
+        "+b",
+        "",
+    ]
+)
 
 
 def _settings(**extra: object) -> Settings:

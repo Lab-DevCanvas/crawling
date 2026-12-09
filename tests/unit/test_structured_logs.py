@@ -162,6 +162,10 @@ BATCH_ENTRYPOINTS = (
     ("scripts.daily_digest", ["--hours", "0"]),
     ("scripts.index_ai_search", ["--limit", "0"]),
     ("scripts.run_search_sync", ["--poll-seconds", "0"]),
+    # 마케팅 쪽 둘. 빠져 있던 동안 발행 회차의 모든 줄에 식별자가 없었고, 그 회차가 바로
+    # **바깥 플랫폼에 글을 올리는** 회차다.
+    ("scripts.marketing.run_round", ["--lookback-days", "x"]),
+    ("scripts.marketing.check_silence", ["--what-is-this"]),
 )
 
 

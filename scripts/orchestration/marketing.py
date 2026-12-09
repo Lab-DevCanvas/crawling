@@ -44,6 +44,26 @@ CADENCE_HOURS: Final = 24
 GRACE_HOURS: Final = 3
 
 
+#: 회차가 아무 사고 없이 끝났을 때 쪽지에 적는 글자. 이 글자일 때만 `posted: 0`을 묻지
+#: 않는다 — 그 밖의 상태는 사람이 알아야 하는 사유가 있다는 뜻이다.
+RAN_WITHOUT_TROUBLE: Final = "돌았다"
+
+#: 이 횟수만큼 연속으로 0건이면 알린다. 발행은 하루 두 번 깨어나므로 사흘에 해당한다.
+#:
+#: 하루 0건은 흔하다(쓸 공고가 없는 날, 브레이크가 걸린 날). 그것까지 알리면 알림이 매일
+#: 울리고, 매일 울리는 알림은 한 달 안에 아무도 읽지 않는다 — 그러면 정작 멈춘 날도 묻힌다.
+#: 반대로 아예 보지 않으면 **정상으로 보이면서 아무것도 하지 않는 상태**가 영원히 남는다.
+QUIET_ROUNDS_LIMIT: Final = 6
+
+
+def _as_int(value: object) -> int:
+    """쪽지의 숫자. 읽을 수 없으면 0으로 본다 — 모르는 쪽을 "일했다"로 읽지 않는다."""
+    try:
+        return int(str(value))
+    except (TypeError, ValueError):
+        return 0
+
+
 def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> str:
     """회차가 침묵했으면 그 사유, 아니면 빈 문자열.
 
@@ -54,6 +74,7 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
     limit = CADENCE_HOURS + GRACE_HOURS
     if not receipt:
         return f"발행이 돌았다는 흔적이 없다 — 쪽지가 비어 있다(하루 + {GRACE_HOURS}시간 기준)"
+
     stamp = str(receipt.get("finished_at", ""))
     try:
         finished = datetime.fromisoformat(stamp)
@@ -62,8 +83,28 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
     if finished.tzinfo is None:
         finished = finished.replace(tzinfo=UTC)
     hours = (now - finished).total_seconds() / 3600
-    if hours <= limit:
-        return ""
+    if hours > limit:
+        return (
+            f"발행이 {hours:.0f}시간 동안 보고하지 않았다 — 마지막 회차는 {stamp}"
+            f"(하루 + {GRACE_HOURS}시간을 넘겼다)"
+        )
+
+    # **제때 돌았다고 일한 것은 아니다.**
+    #
+    # 쪽지의 시각만 보던 동안, `posted: 0`이 매일 찍히는 상태가 영원히 초록이었다 — 브레이크가
+    # 걸려 있거나 키가 하나도 들어오지 않았거나 쓸 공고가 없는 날들이 그렇다. 그 셋은 모두
+    # 정상일 수 있지만, **며칠씩 이어지는 것은 정상이 아니다.**
+    #
+    # 왜 바로 알리지 않고 기다리는가: 하루 0건은 흔하다. 그것까지 알리면 알림이 매일 울리고,
+    # 매일 울리는 알림은 한 달 안에 아무도 읽지 않는다.
+    quiet = _as_int(receipt.get("quiet_rounds"))
+    if quiet >= QUIET_ROUNDS_LIMIT:
+        status = str(receipt.get("status", "")).strip() or "사유가 적혀 있지 않다"
+        return (
+            f"{quiet}회차 연속으로 한 편도 올리지 않았다 — 마지막 사유: {status}"
+            f"(마지막 회차 {stamp})"
+        )
+    return ""
     return (
         f"발행이 {hours:.0f}시간 동안 보고하지 않았다 — 마지막 회차는 {stamp}"
         f"(하루 + {GRACE_HOURS}시간을 넘겼다)"
@@ -80,9 +121,14 @@ TRIGGER_TIMEOUT_SECONDS: Final = 15.0
 def trigger_payload(*, run_id: str, lookback_days: int) -> dict[str, object]:
     """n8n에 넘기는 몸통.
 
-    회차 식별자와 리비전을 넘기는 이유: n8n이 그것을 그대로 회차에 전달하면, 알림에서 **어느
-    Airflow 회차가 깨운 발행인지**와 **어느 코드가 돌았는지**로 돌아갈 수 있다. 넘기지 않으면
-    알림과 실행 기록 사이의 길이 끊긴다.
+    회차 식별자를 넘기는 이유: n8n이 그것을 그대로 회차에 전달하면, 알림에서 **어느 Airflow
+    회차가 깨운 발행인지**로 돌아갈 수 있다. 넘기지 않으면 알림과 실행 기록 사이의 길이
+    끊긴다. 회차는 이 식별자로 추적 글자도 다시 만든다 — 그래서 알림의 글자로 그 기계의
+    로그를 거를 수 있다.
+
+    **리비전은 싣지 않는다.** 깨우는 쪽은 배포 리비전을 알지 못하고, 중간의 어느 자리도 그것을
+    전달하지 않았다. 닿지 않는 값을 실어 두면 시험이 배선이 있는 것처럼 통과한다 — 실제로
+    머리말만 그렇게 적혀 있었다.
     """
     return {
         "airflow_run_id": run_id,

@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import pathlib
 import sys
 import tomllib
@@ -78,6 +79,7 @@ from src.infra.marketing.publishers import (  # noqa: E402
     XPublisher,
 )
 from src.shared.config.settings import get_settings  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MARKETING = ROOT / "marketing"
@@ -95,7 +97,13 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
     """
     since = datetime.combine(today - timedelta(days=lookback_days), datetime.min.time(), tzinfo=UTC)
     found: list[Item] = []
-    for raw in database["common_activities"].find({"last_seen_at": {"$gte": since}}, limit=600):
+    # 정렬을 적는 이유: 상한만 두고 정렬을 비우면 창에 600건이 넘는 날 **후보가 회차마다
+    # 달라진다.** 그러면 같은 날 두 회차가 서로 다른 글을 고르고, 재시도가 원래와 다른 글을
+    # 올린다 — 무엇이 올라갈지 아무도 미리 말할 수 없는 상태가 된다.
+    rows = database["common_activities"].find(
+        {"last_seen_at": {"$gte": since}}, limit=600, sort=[("last_seen_at", -1)]
+    )
+    for raw in rows:
         end = str(raw.get("period_end") or "")
         deadline: date | None = None
         if len(end) == 10:
@@ -164,6 +172,28 @@ def _posted_this_month(database: Any, platform: str, *, today: date) -> int:
             {"platform": platform, "month": month_key(today)}
         )
     )
+
+
+def _already_posted(database: Any, platform: str) -> set[str]:
+    """그 플랫폼으로 **이미 올라간** 소재의 식별자들.
+
+    ## 왜 이것이 필요한가
+
+    원장에는 `item_id`가 처음부터 들어 있었는데 **읽는 쪽이 달 셈뿐이었다.** 그래서 같은
+    공고가 두 번 올라갔다:
+
+    - 수집은 하루 두 번 돈다(`0 3,9`). 발행은 그 회차에 매달려 있으므로 **하루 두 번** 깨어나고,
+      고르는 규칙은 결정적이다 — 아침에 고른 것을 저녁에 다시 고른다.
+    - n8n이 재시도의 주인이다(`maxTries: 3`). 회차가 중간에 깨지면 **이미 올라간 플랫폼까지**
+      다시 돈다.
+
+    둘 다 조용하다. 올라간 글은 되돌릴 수 없고, 같은 공고를 두 번 올리는 계정은 사람이 보기에
+    고장이 아니라 **스팸**이다.
+
+    달이 아니라 전체를 보는 이유: 같은 공고를 다음 달에 다시 올릴 이유가 없다.
+    """
+    rows = database[POSTS_COLLECTION].find({"platform": platform}, {"item_id": 1})
+    return {str(row.get("item_id", "")) for row in rows if row.get("item_id")}
 
 
 def _record_post(database: Any, result: PublishResult, item: Item, *, today: date) -> None:
@@ -276,7 +306,10 @@ def _pick_for(
         used.append(closing)
 
     if model is not None:
-        pool = candidates_for_choice(items, used, prefers=declared.get("prefers", ()))[:25]
+        # 후보를 `fitting`에서 고른다. `items` 전체를 주면 플랫폼 거르기가 **모델 자리에서만**
+        # 통째로 무력해진다 — 그 거르기는 그 플랫폼에 어울리지 않는 글이 나가지 않게 하려고
+        # 있는 것인데, 앞 두 자리에만 걸려 있었다.
+        pool = candidates_for_choice(fitting, used, prefers=declared.get("prefers", ()))[:25]
         if pool:
             asked = pick_prompt(
                 pool, criteria=slots[CHOSEN]["criteria"], platform=platform, today=today
@@ -301,13 +334,44 @@ RECEIPT = pathlib.Path("~/crawling/state").expanduser() / marketing.RECEIPT_NAME
 
 
 def _leave_receipt(
-    *, posted: list[tuple[str, str, str, str]], broke: list[str], today: date
+    *,
+    posted: int,
+    failed: int,
+    today: date,
+    status: str,
+    airflow_run_id: str = "",
 ) -> None:
     """돌았다는 흔적을 남긴다. 남기지 못해도 **회차를 실패시키지 않는다.**
 
     쪽지를 못 남겼다고 올라간 글을 되돌릴 수는 없다. 그 실패는 감시가 "침묵"으로 읽어 한 번
     더 알릴 뿐이고, 그쪽이 회차를 깨뜨리는 것보다 싸다.
+
+    ## 왜 모든 출구에서 남기는가
+
+    전에는 끝까지 간 한 길에서만 남겼다. 그래서 **수집이 밀려 쓸 공고가 없던 날**(실제로 있던
+    날이다) 회차는 이유를 알고 종료했는데, 쪽지가 없으니 다음 아침 감시는 "아예 돌지 못했다"고
+    알렸다 — 돌았고, 이유도 알고 있었다. 그 거짓은 사람을 n8n 쪽으로 보낸다.
+
+    ## 왜 `status`를 적는가
+
+    `posted: 0`은 두 가지다 — 올릴 것이 없었거나, 브레이크가 걸려 있거나. 감시가 그 둘을
+    가르지 못하면 "정상인데 아무것도 올라가지 않는 상태"가 영원히 초록으로 남는다.
     """
+    # 연속으로 0건인 회차를 **쪽지가 센다.** 감시는 날짜를 거슬러 볼 수 없으므로(쪽지 한 장이
+    # 전부다), 세는 일을 쓰는 쪽이 한다.
+    #
+    # 이것이 없으면 "정상인데 한 편도 올라가지 않는 상태"가 영원히 초록이다 — 브레이크가
+    # 걸려 있거나 키가 하나도 없거나 쓸 공고가 없는 날들이 그렇게 보인다. 하루 0건은 흔하고,
+    # 그것까지 알리면 알림이 매일 울려 아무도 읽지 않는다. 그래서 **이어질 때만** 센다.
+    quiet = 0
+    if posted == 0:
+        try:
+            before = json.loads(RECEIPT.read_text(encoding="utf-8"))
+            quiet = int(before.get("quiet_rounds", 0))
+        except (OSError, ValueError, TypeError):
+            quiet = 0
+        quiet += 1
+
     try:
         RECEIPT.parent.mkdir(parents=True, exist_ok=True)
         RECEIPT.write_text(
@@ -315,8 +379,11 @@ def _leave_receipt(
                 {
                     "finished_at": datetime.now(UTC).isoformat(),
                     "round_date": today.isoformat(),
-                    "posted": len(posted),
-                    "failed": len(broke),
+                    "posted": posted,
+                    "failed": failed,
+                    "status": status,
+                    "quiet_rounds": quiet,
+                    "airflow_run_id": airflow_run_id,
                 },
                 ensure_ascii=False,
             ),
@@ -335,7 +402,6 @@ def _report(
     report: list[str],
     n8n_execution_id: str = "",
     airflow_run_id: str = "",
-    revision: str = "",
 ) -> bool:
     """자동화 내역을 보고한다. 보냈으면 참.
 
@@ -399,7 +465,6 @@ def _report(
             links.repo_file(
                 settings.repo_base_url,
                 path="scripts/marketing/run_round.py",
-                revision=revision,
             ),
         ],
         attachments=[attachment],
@@ -407,7 +472,13 @@ def _report(
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    force_utf8_output()
+    load_env_file()
+    # 로그 모양을 **인자를 보기 전에** 세운다. 인자가 틀려 바로 끝나는 길에서도 그 사유가
+    # 거를 수 있는 줄로 남아야 한다 — 그 줄이 없으면 회차가 왜 아무것도 하지 않았는지
+    # 기계의 로그에서 찾을 수 없다.
+    configure_logging(get_settings())
     parser = argparse.ArgumentParser(description="그날의 공고로 플랫폼별 글을 만들어 올린다")
     parser.add_argument(
         "--dry-run",
@@ -416,15 +487,20 @@ def main() -> int:
     )
     parser.add_argument("--platform", default="", help="한 플랫폼만 돌린다")
     parser.add_argument("--lookback-days", type=int, default=3, help="원장에서 볼 창(일)")
-    # 돌린 쪽이 **자기 실행 손잡이를 넘겨 준다.** 회차 안에서는 자기를 부른 실행이 무엇인지
-    # 알 수 없고, 그 손잡이가 없으면 알림에서 실행 기록으로 돌아갈 길이 끊긴다.
     parser.add_argument("--n8n-execution-id", default="", help="이 회차를 돌린 n8n 실행 식별자")
     parser.add_argument("--airflow-run-id", default="", help="n8n을 깨운 Airflow 회차 식별자")
-    parser.add_argument("--revision", default="", help="돌고 있는 코드의 리비전")
-    args = parser.parse_args()
-    force_utf8_output()
-    load_env_file()
-
+    args = parser.parse_args(argv)
+    # 식별자가 정해지는 것은 회차 이름을 받은 **뒤**다. 그래서 모양을 세우는 일과 식별자를
+    # 붙이는 일을 가른다.
+    #
+    # 왜 여기서 만드는가: 알림의 식별자는 깨우는 쪽이 만들어 넘기는 구조인데, 발행은 n8n이
+    # 돌리므로 그 환경에는 아무것도 오지 않았다. 같은 함수로 **다시** 만들면 같은 글자가
+    # 되고(시험이 그 같음을 본다), 그제서야 알림의 글자로 이 기계의 로그를 거를 수 있다
+    # (`journalctl -t taco-marketing`).
+    if args.airflow_run_id:
+        os.environ["TRACE_ID"] = trace.trace_for_run("publish_marketing", args.airflow_run_id)
+        get_settings.cache_clear()
+        configure_logging(get_settings())
     platforms = _declaration("platforms.toml")["platforms"]
     slots = _declaration("selection.toml")["slots"]
     tails = _declaration("hashtags.toml")
@@ -440,6 +516,13 @@ def main() -> int:
     for broken in (_undeclared(chosen_names, platforms), _unpaired(platforms, publishers)):
         if broken:
             print(f"[marketing] {broken}")
+            _leave_receipt(
+                posted=0,
+                failed=0,
+                today=datetime.now(UTC).date(),
+                status=f"선언이 틀렸다 — {broken}"[:200],
+                airflow_run_id=args.airflow_run_id,
+            )
             return 2
 
     today = datetime.now(UTC).date()
@@ -451,7 +534,15 @@ def main() -> int:
         newest = database["common_activities"].find_one({}, sort=[("last_seen_at", -1)])
         seen = newest.get("last_seen_at") if newest else None
         where = f"원장의 마지막 수집은 {seen}" if seen else "원장이 비어 있다"
-        print(f"[marketing] 쓸 공고가 없다 — 창 {args.lookback_days}일, {where}")
+        empty = f"쓸 공고가 없다 — 창 {args.lookback_days}일, {where}"
+        print(f"[marketing] {empty}")
+        _leave_receipt(
+            posted=0,
+            failed=0,
+            today=today,
+            status=empty[:200],
+            airflow_run_id=args.airflow_run_id,
+        )
         return 1
 
     model = None
@@ -479,14 +570,33 @@ def main() -> int:
         for name in chosen_names:
             declared = platforms[name]
             template = (MARKETING / "templates" / f"{name}.md").read_text(encoding="utf-8")
-            picks = _pick_for(name, declared, slots, items, today=today, model=model)
+            # 이미 올린 소재는 **후보에서 뺀다.** 올리기 직전에만 막으면 그 회차는 글을 한 편도
+            # 올리지 않고 끝난다 — 막는 것이 목적이 아니라 **다음 공고를 올리는 것**이 목적이다.
+            try:
+                seen = _already_posted(database, name)
+            except Exception as error:  # noqa: BLE001
+                # 세지 못하면 올리지 않는다. 같은 글을 두 번 올리는 쪽이 비싸다.
+                report.append(
+                    f"- `{name}` 건너뜀: 이미 올린 소재를 읽지 못했다"
+                    f"({type(error).__name__}) — 중복을 막을 수 없어 올리지 않았다"
+                )
+                continue
+            fresh = [one for one in items if one.item_id not in seen]
+
+            # **돈을 쓰기 전에** 브레이크와 자격증명을 본다. 글을 만드는 일이 모델 호출이므로,
+            # 뒤에서 거르면 올리지도 않을 글에 매 회차 값을 치른다(플랫폼마다 두 번).
+            publisher = publishers.get(name)
+            ready = publisher is not None and publisher.has_credentials()
+            writer = None if (dry_run or not ready) else model
+
+            picks = _pick_for(name, declared, slots, fresh, today=today, model=writer)
 
             # 선언이 정한 건수만큼만 올린다. 자리가 셋이어도 하루 한 건이 기본이다.
             for slot_title, item in picks[: int(declared.get("posts_per_round", 1))]:
                 values = {
                     "slot_title": slot_title,
                     "title": item.title,
-                    "summary_line": _summary_line(item, model=model, platform=name),
+                    "summary_line": _summary_line(item, model=writer, platform=name),
                     "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
                     "link": item.link,
                     "hashtags": _tail_for(item.category, tails),
@@ -497,8 +607,6 @@ def main() -> int:
                     report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
                     continue
                 made += 1
-                publisher = publishers.get(name)
-                ready = publisher is not None and publisher.has_credentials()
                 if dry_run or not ready:
                     why = (
                         "시험 실행(브레이크가 걸려 있다)"
@@ -526,6 +634,12 @@ def main() -> int:
                         report.append(f"- `{name}` {blocked}")
                         continue
 
+                # 올리기 **직전**에 한 번 더 본다. 위의 걸러내기는 회차가 시작될 때의 모습이고,
+                # 재시도가 같은 회차를 겹쳐 돌리면 그 사이에 원장이 바뀐다.
+                if item.item_id in _already_posted(database, name):
+                    report.append(f"- `{name}` 건너뜀: 이미 올린 소재다 · {item.title}")
+                    continue
+
                 result = publishers[name].publish(text)
                 results.append(result)
                 if result.posted:
@@ -552,9 +666,14 @@ def main() -> int:
         report=report,
         n8n_execution_id=args.n8n_execution_id,
         airflow_run_id=args.airflow_run_id,
-        revision=args.revision,
     )
-    _leave_receipt(posted=posted, broke=broke, today=today)
+    _leave_receipt(
+        posted=len(posted),
+        failed=len(broke),
+        today=today,
+        status="깨짐" if broken_by is not None else marketing.RAN_WITHOUT_TROUBLE,
+        airflow_run_id=args.airflow_run_id,
+    )
     print("\n".join(report))
     if broken_by is not None:
         # 보고와 쪽지를 남긴 **뒤에** 올린다. 올리지 않으면 멈춘 회차가 초록으로 끝난다.

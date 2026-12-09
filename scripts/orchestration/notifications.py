@@ -294,6 +294,13 @@ def _post(url: str, payload: dict[str, object], attachments: tuple[Attachment, .
         return
 
 
+#: 받는 쪽의 5xx부터는 다시 보낸다.
+SERVER_ERROR: Final = 500
+
+#: 받는 쪽이 0초를 말했을 때 실제로 기다리는 시간. 0으로 다시 보내면 같은 거절을 받는다.
+MIN_RETRY_WAIT_SECONDS: Final = 1.0
+
+
 def _retry_after(error: urllib.error.HTTPError) -> float:
     """받는 쪽이 말해 준 대기 시간(초). 말해 주지 않았으면 기본값."""
     header = error.headers.get("Retry-After") if error.headers else None
@@ -333,24 +340,40 @@ def notify(
     # 잊어서 새는 쪽과 두 번 가려서 손해 보는 쪽 중, 두 번 가리는 쪽을 고른다(이미 가려진
     # 글을 다시 가려도 바뀌는 것이 없다).
     safe_lines = [redact(line) for line in lines]
+    # 붙임도 가린다. 가리기가 **길목 하나**라고 적어 두고 실제로는 몸통만 덮고 있었다 —
+    # 발행 회차의 붙임에는 보고 전문이 들어가고, 그 전문에는 어떤 예외든 그 글자 그대로
+    # 실린다(접속 문자열을 든 드라이버 오류가 그 자리에 온다). 같은 글자가 몸통에서는
+    # 가려지고 붙임에서는 그대로 나가던 상태였다.
+    safe_files = tuple(Attachment(name=one.name, text=redact(one.text)) for one in attachments)
     payload = build_payload(
         redact(title), safe_lines, severity, trace_id=trace_id, signature=signature
     )
     waited = 0.0
     for attempt in range(RETRY_LIMIT):
         try:
-            _post(target.url.strip(), payload, attachments)
+            _post(target.url.strip(), payload, safe_files)
         except urllib.error.HTTPError as error:
             # 거절된 응답도 **닫는다.** 닫지 않으면 거절 한 번에 소켓 하나가 남고, 하루에
             # 여러 번 거절되는 상태(키가 틀렸다, 한도를 넘었다)가 그대로 누적된다.
             error.close()
-            if error.code != TOO_MANY_REQUESTS or attempt == RETRY_LIMIT - 1:
+            # 429만 다시 보내던 자리. 받는 쪽의 5xx는 **일시적인 쪽이 보통**인데 한 번에
+            # 포기했다 — 그러면 그 순간의 사건이 아무에게도 가지 않는다("하나도 놓지 않는다"가
+            # 깨지는 자리다). 4xx는 다시 보내도 같은 답이 오므로 그대로 포기한다.
+            retryable = error.code == TOO_MANY_REQUESTS or error.code >= SERVER_ERROR
+            if not retryable or attempt == RETRY_LIMIT - 1:
                 return Delivery.FAILED
             pause = _retry_after(error)
             # 받는 쪽이 **남은 예산보다 긴 시간**을 말하면 포기한다. 예산만큼만 기다렸다가 다시
             # 보내면 같은 거절을 받을 것이 뻔하고, 그 사이 회차는 알림 하나에 붙들린다 —
             # 고치려던 문제보다 큰 문제가 된다.
-            if pause <= 0 or waited + pause > MAX_RETRY_WAIT_SECONDS:
+            # 0초를 **포기로 읽지 않는다.** 받는 쪽이 1초 미만 버킷을 0으로 적으면
+            # "다시 보내도 된다"는 뜻인데, 그것을 치명으로 읽어 알림을 버렸다.
+            #
+            # 0일 때만 바닥을 쓴다. 0.01초처럼 **작지만 말해 준 값**을 늘리면 그 말을 무시하는
+            # 것이 되고, 받는 쪽이 아는 자기 사정을 보내는 쪽이 덮어쓰는 셈이다.
+            if pause <= 0:
+                pause = MIN_RETRY_WAIT_SECONDS
+            if waited + pause > MAX_RETRY_WAIT_SECONDS:
                 return Delivery.FAILED
             waited += pause
             sleep(pause)

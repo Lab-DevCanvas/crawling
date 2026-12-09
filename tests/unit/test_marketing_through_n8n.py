@@ -222,3 +222,36 @@ def test_the_wrapper_accepts_a_real_airflow_run_id():
     wrapper = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
 
     assert "A-Za-z0-9_.:+-" in wrapper
+
+
+def test_a_rejected_wake_is_not_silence():
+    """머리말이 맞지 않으면 전에는 **조용히 성공으로** 끝났다(거짓 가지가 비어 있었다).
+
+    그 상태가 가장 비싼 이유: Airflow는 n8n이 받자마자 돌려주는 200만 보므로 초록이고,
+    아무것도 돌지 않고, 아무도 듣지 못한다. 유일한 신호는 다음 아침의 침묵 감시 — 하루 뒤다.
+    비밀값을 한쪽에서만 바꾸면 정확히 이 상태가 된다.
+    """
+    workflow = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    branches = workflow["connections"]["머리말이 맞는가"]["main"]
+
+    assert len(branches) == 2, "조건 노드의 두 가지가 다 있어야 한다"
+    assert branches[1], "거절된 요청이 가는 자리가 비어 있다 — 그 침묵이 하루를 먹는다"
+
+    said = branches[1][0]["node"]
+    node = next(one for one in workflow["nodes"] if one["name"] == said)
+    assert node["type"].endswith("httpRequest")
+    assert "거절" in node["parameters"]["jsonBody"]
+
+
+def test_every_alert_the_workflow_sends_names_itself():
+    """받는 쪽의 CDN이 기본 User-Agent를 1010으로 거절한 적이 있다 — 그래서 이 저장소의
+    알림은 **전부** 자기 이름을 말한다(`scripts/orchestration/notifications.py`). n8n이 보내는
+    것들만 그 규칙 밖에 있었고, 그중 하나는 `회차가 아예 돌지 못했다`를 알리는 유일한 길이다.
+    """
+    for node in json.loads(WORKFLOW.read_text(encoding="utf-8"))["nodes"]:
+        if not node["type"].endswith("httpRequest"):
+            continue
+        headers = node["parameters"].get("headerParameters", {}).get("parameters", [])
+        names = {one["name"].lower() for one in headers}
+        said = node["name"]
+        assert "user-agent" in names, f"{said}이 자기 이름을 말하지 않는다"

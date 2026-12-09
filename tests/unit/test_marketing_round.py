@@ -19,6 +19,7 @@ import mongomock
 import pytest
 
 from scripts.marketing import run_round
+from scripts.orchestration import marketing
 from src.core.ports.marketing_publisher import PublishResult
 from src.core.services.marketing.limits import POSTS_COLLECTION, month_key
 from src.shared.config import Settings, get_settings
@@ -329,14 +330,14 @@ def test_the_round_leaves_a_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(run_round, "RECEIPT", tmp_path / "receipt.json")
 
     run_round._leave_receipt(
-        posted=[("threads", "제목", "https://x.example/1", "글")],
-        broke=[],
-        today=date(2026, 12, 9),
+        posted=1, failed=0, today=date(2026, 12, 9), status=marketing.RAN_WITHOUT_TROUBLE
     )
 
     written = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
     assert written["posted"] == 1
     assert written["finished_at"]
+    assert written["status"] == marketing.RAN_WITHOUT_TROUBLE
+    assert written["quiet_rounds"] == 0, "올린 회차는 조용한 회차가 아니다"
 
 
 def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
@@ -349,7 +350,7 @@ def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
         pathlib.Path, "mkdir", lambda *_a, **_k: (_ for _ in ()).throw(OSError("막혔다"))
     )
 
-    run_round._leave_receipt(posted=[], broke=[], today=date(2026, 12, 9))
+    run_round._leave_receipt(posted=0, failed=0, today=date(2026, 12, 9), status="돌았다")
 
 
 def _settings_with_webhook():
@@ -357,4 +358,28 @@ def _settings_with_webhook():
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         automation_webhook_url="https://discord.example/api/webhooks/1/abc",
+    )
+
+
+def test_idle_rounds_are_counted_so_a_quiet_system_is_not_green_forever(tmp_path, monkeypatch):
+    """`posted: 0`이 매일 찍히는 상태가 영원히 초록이었다 — 브레이크가 걸려 있거나 키가
+    하나도 없거나 쓸 공고가 없는 날들이 그렇게 보인다. 날짜를 거슬러 볼 수 있는 자리가
+    없으므로(쪽지 한 장이 전부다) **쓰는 쪽이 센다.**
+    """
+    receipt = tmp_path / "receipt.json"
+    monkeypatch.setattr(run_round, "RECEIPT", receipt)
+
+    for _round in range(3):
+        run_round._leave_receipt(
+            posted=0, failed=0, today=date(2026, 12, 9), status="키가 아직 없다"
+        )
+
+    assert json.loads(receipt.read_text(encoding="utf-8"))["quiet_rounds"] == 3
+
+    run_round._leave_receipt(
+        posted=1, failed=0, today=date(2026, 12, 9), status=marketing.RAN_WITHOUT_TROUBLE
+    )
+
+    assert json.loads(receipt.read_text(encoding="utf-8"))["quiet_rounds"] == 0, (
+        "한 편이 올라간 회차가 셈을 0으로 돌려야 한다 — 그러지 않으면 셈이 영원히 자란다"
     )

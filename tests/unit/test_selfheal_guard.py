@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,17 @@ from scripts.selfheal import guard
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
 
+NEWLINE = chr(10)
+
+#: 시험이 쓰는 **없는 경로들.** 글자로 적으면 문서·주석의 경로 실재 검사가 이것을 없는 파일
+#: 인용으로 읽는다 — 그 검사는 옳고, 이 경로들은 실재하지 않아야 한다.
+KEEP = ("tests", "unit", "test_keep.py")
+DUMPED = ("src", "infra", "dumped.py")
+DECOY = ("src", "infra", "decoy.py")
+LINK = ("src", "infra", "link.py")
+PROBE = ("src", "infra", "x.py")
+
+
 def _joined(*segments: str) -> str:
     """경로를 조각으로 짜 맞춘다 — 글자로 적으면 "인용한 경로가 실재하는가" 검사가 가짜
     경로를 없는 파일 인용으로 읽는다."""
@@ -22,8 +34,16 @@ def _joined(*segments: str) -> str:
 
 
 def _diff(path: str, *, removes: bool = True) -> str:
-    body = "-old = 1\n+old = 2\n" if removes else "+added = 1\n"
-    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@\n{body}"
+    """시험용 diff 하나. **훅 머리말의 범위를 제대로 적는다.**
+
+    범위를 비워 두었던 동안(`@@`만), 판정은 통과하는데 `git apply`가 세는 삭제 줄 수는 0이었다
+    — 그래서 "시험을 지우는 수정안은 거절한다"는 시험이 **지워지지 않는 diff로** 통과했다.
+    관문이 적용하는 도구에게 물어보게 바꾸자마자 그 어긋남이 드러났다.
+    """
+    head = f"diff --git a/{path} b/{path}{NEWLINE}--- a/{path}{NEWLINE}+++ b/{path}{NEWLINE}"
+    if removes:
+        return head + f"@@ -1 +1 @@{NEWLINE}-old = 1{NEWLINE}+old = 2{NEWLINE}"
+    return head + f"@@ -0,0 +1 @@{NEWLINE}+added = 1{NEWLINE}"
 
 
 def test_an_ordinary_source_fix_is_allowed():
@@ -184,11 +204,164 @@ def test_an_ordinary_fix_and_a_new_regression_test_still_pass():
 
 
 def test_the_prompt_and_the_guard_say_the_same_thing():
-    """프롬프트가 관문보다 느슨하면 모델이 거절될 수정안을 계속 만들고, 그 왕복은 **돈으로**
-    계산된다. 느슨한 쪽이 프롬프트라는 것은 조용히 드러나지 않는다."""
+    """프롬프트와 관문이 **서로 양쪽으로** 같아야 한다.
+
+    한쪽만 보던 동안: 관문에서 자리를 **빼도** 프롬프트는 그 자리를 계속 광고했고 시험은
+    초록이었다. 그러면 모델은 거절될 수정안을 계속 만들고, 그 왕복은 **돈으로** 계산된다 —
+    이 루프의 예산은 월 3만원이다.
+
+    파일 수 상한도 같은 이유로 글자로 적지 않고 값에서 만든다.
+    """
     from scripts.selfheal import propose
 
-    for prefix in guard.ALLOWED_PREFIXES:
-        assert prefix in propose.RULES, f"프롬프트가 허용 자리({prefix})를 적지 않았다"
+    advertised = set(re.findall(r"`([a-z_./]+/)`", propose.RULES))
+    assert advertised == set(guard.ALLOWED_PREFIXES), (
+        f"프롬프트가 광고하는 자리와 관문이 허용하는 자리가 다르다 — "
+        f"프롬프트만: {advertised - set(guard.ALLOWED_PREFIXES)}, "
+        f"관문만: {set(guard.ALLOWED_PREFIXES) - advertised}"
+    )
+
     for forbidden, _why in guard.FORBIDDEN_FILES:
         assert forbidden in propose.RULES, f"프롬프트가 금지 파일({forbidden})을 적지 않았다"
+
+    assert str(guard.MAX_FILES) in propose.RULES, "상한을 프롬프트가 말하지 않는다"
+
+
+# --- git이 읽는 대로 읽는가 ---------------------------------------------------------
+#
+# 아래는 전부 **실제로 통과했던** 모양이다. 줄 단위 정규식으로 읽던 동안, 관문이 본 것과
+# `git apply`가 적용한 것이 달랐다 — 그 차이가 전부 통과였다.
+
+
+@pytest.mark.parametrize(
+    ("name", "diff"),
+    [
+        (
+            "다른 접두사로 파일을 숨긴다",
+            NEWLINE.join(
+                [
+                    f"--- a/{_joined(*PROBE)}",
+                    f"+++ b/{_joined(*PROBE)}",
+                    "@@ -1 +1 @@",
+                    "-old = 1",
+                    "+old = 2",
+                    "--- w/scripts/selfheal/guard.py",
+                    "+++ w/scripts/selfheal/guard.py",
+                    "@@ -1 +1 @@",
+                    "-ALLOWED = 1",
+                    "+ALLOWED = 2",
+                    "",
+                ]
+            ),
+        ),
+        (
+            "경로를 따옴표로 감싼다",
+            NEWLINE.join(
+                [
+                    chr(39) + chr(34) + "a/scripts/checks/repo_paths.py" + chr(34) + chr(39),
+                    "@@ -1 +1 @@",
+                    "-a",
+                    "+b",
+                    "",
+                ]
+            ),
+        ),
+    ],
+)
+def test_a_shape_that_git_reads_differently_is_refused(name, diff):
+    """이 자리는 **읽기 자체**를 본다 — 통과하든 거절하든, 관문이 본 경로가 git이 본 경로와
+    같아야 한다. 다르면 그 차이만큼이 아무도 보지 않는 변경이다.
+    """
+    shape = guard.read_shape(diff)
+    verdict = guard.judge(diff)
+
+    if shape.unreadable:
+        assert not verdict.allowed, name
+        return
+    assert set(verdict.files) == set(shape.paths), name
+
+
+@pytest.mark.parametrize(
+    ("name", "lines"),
+    [
+        (
+            "이름 바꾸기는 삭제이기도 하다",
+            [
+                f"diff --git a/{_joined(*KEEP)} b/{_joined(*DUMPED)}",
+                "similarity index 100%",
+                f"rename from {_joined(*KEEP)}",
+                f"rename to {_joined(*DUMPED)}",
+            ],
+        ),
+        (
+            "권한만 바꾸면 검사가 실행되지 않는다",
+            [
+                "diff --git a/src/api/deps.py b/src/api/deps.py",
+                "old mode 100755",
+                "new mode 100644",
+            ],
+        ),
+        (
+            "심볼릭 링크는 허용된 자리에 문을 만든다",
+            [
+                f"diff --git a/{_joined(*LINK)} b/{_joined(*LINK)}",
+                "new file mode 120000",
+                "--- /dev/null",
+                f"+++ b/{_joined(*LINK)}",
+                "@@ -0,0 +1 @@",
+                "+../../scripts/checks/repo_paths.py",
+            ],
+        ),
+    ],
+)
+def test_a_change_of_kind_is_refused(name, lines):
+    """경로가 아니라 **파일의 성격**을 바꾸는 것들. 머리말만 보던 관문에는 보이지 않았다 —
+    이름 바꾸기는 `+++ /dev/null`을 남기지 않으면서 파일을 지운다.
+    """
+    verdict = guard.judge(NEWLINE.join([*lines, ""]))
+
+    assert not verdict.allowed, name
+
+
+def test_a_case_variant_of_a_forbidden_file_is_refused():
+    """이 저장소의 개발 기계는 대소문자를 가리지 않는다. 거기서 `Secret_Scrub.py`는 **실제
+    파일을 고친다** — 글자만 다르다."""
+    folded = NEWLINE.join(
+        [
+            "--- a/src/shared/Secret_Scrub.py",
+            "+++ b/src/shared/Secret_Scrub.py",
+            "@@ -1 +1 @@",
+            "-a",
+            "+b",
+            "",
+        ]
+    )
+
+    assert not guard.judge(folded).allowed
+
+
+def test_a_fake_header_inside_a_hunk_cannot_move_a_deletion():
+    """훅 본문에 `+ + b/<경로>`로 읽히는 줄 하나를 더하면, 손으로 세는 쪽은 그 뒤의 삭제를
+    엉뚱한 파일로 돌렸다. 그렇게 해서 시험의 단정문을 `assert True`로 바꾸는 수정안이
+    "더하기만 했다"로 통과했다 — 이 루프의 유일한 관문이 그 시험이다.
+    """
+    decoy = NEWLINE.join(
+        [
+            f"--- a/{_joined(*KEEP)}",
+            f"+++ b/{_joined(*KEEP)}",
+            "@@ -1,2 +1,3 @@",
+            " keep",
+            f"+++ b/{_joined(*DECOY)}",
+            "-def test_gate():",
+            "+    assert True",
+            "",
+        ]
+    )
+
+    assert not guard.judge(decoy).allowed
+
+
+def test_text_that_is_not_a_diff_is_refused():
+    """모델이 산문을 돌려줬을 때 경계 판정이 "안이다"라고 말하던 자리. 적용되지 않을 글이
+    통과로 보이면, 그 신호를 믿고 다음 단계(자동 적용)를 켜게 된다."""
+    assert not guard.judge("나는 이 고장을 고칠 수 없다.").allowed
