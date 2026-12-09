@@ -149,6 +149,9 @@ class ActivityRead(ActivityBase):
             "여기에만 있다 — 클라이언트가 직접 입력하는 값이 아니라 서버가 관리하는 값이기 때문."
         ),
     )
+    application_url: str | None = Field(
+        default=None, description="수집 시점에 확인한 홈페이지 지원 URL(없거나 미확인이면 null)"
+    )
     first_collected_at: datetime = Field(..., description="이 문서가 최초로 저장된 시각(UTC)")
     last_seen_at: datetime = Field(..., description="가장 최근 수집에서 이 문서가 갱신된 시각(UTC)")
 

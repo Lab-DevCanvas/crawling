@@ -23,3 +23,5 @@ class JobkoreaRaw:
     job_category: list[
         str
     ]  # 직무 분류(상세페이지 RSC 페이로드의 jobClassificationCodes → CDN 룩업)
+
+    application_url: str | None = None  # 확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음

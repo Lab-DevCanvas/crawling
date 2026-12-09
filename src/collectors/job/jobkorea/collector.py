@@ -8,7 +8,7 @@
     1. 일간 상세 팝업 HTML을 받아(`client.fetch_day_raw`) `시작` 일정만 추린다(`parser.parse_day`).
        월간 달력은 하루 앞 6건만 노출하므로 일간 응답을 쓴다.
     2. 공고 ID 기준으로 중복을 제거한다.
-    3. 공고마다 상세페이지를 받아(`client.fetch_detail_raw`) 제목·마감일·지역·경력·고용형태·직무를
+    3. 공고마다 상세페이지를 받아(`client.fetch_detail_raw`) 제목·마감일·지역·경력·고용형태·직무·홈페이지 지원 주소를
        채운다(`parser.parse_detail`). 상세를 받지 못하면 그 공고는 이번 회차에서 제외하고
        계속 진행한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
 
@@ -93,6 +93,7 @@ def crawl_jobkorea(
                 "start_date": detail.get("start_date") or target_date.strftime("%Y-%m-%d"),
                 "deadline": detail.get("deadline"),
                 "detail_url": entry["detail_url"],
+                "application_url": detail.get("application_url"),
                 "location": detail.get("location"),
                 "experience": detail.get("experience"),
                 "employment_type": detail.get("employment_type"),

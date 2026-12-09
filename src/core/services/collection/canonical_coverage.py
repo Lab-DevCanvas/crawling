@@ -417,6 +417,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "jobkorea": frozenset(
         {
+            "application.apply_url",
             "eligibility.experience_type",
             "eligibility.min_experience_years",
             "job_details.employment_types",

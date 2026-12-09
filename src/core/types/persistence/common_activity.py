@@ -12,6 +12,12 @@ CommonActivity — `common_activities` 컬렉션 문서 하나의 구조(전 소
 — 두 정의가 어긋나지 않는지는 `tests/unit/test_common_activity_dto.py`가 필드명 집합 비교로
 자동 검증한다. 필드를 추가/삭제하면 이 파일과 `activity.py`를 같은 작업에서 함께 고친다.
 
+## `application_url`
+
+수집 시점에 원천에서 확인한 홈페이지 지원 주소다. 잡코리아 정규화가 raw의 값을 옮기며,
+옛 문서와 홈페이지 지원이 없는 문서는 None으로 읽는다. 원문 링크인 detail_url과 구분하고
+AI 정제 필드 application과 독립적으로 유지한다. 기존 공고 보충도 이 필드만 채운다.
+
 ## `opportunity_id`
 
 `f"{source}:{source_native_id}"` 형태의 파생 문자열이다 — Mongo `_id`(ObjectId, API 응답의
@@ -306,3 +312,5 @@ class CommonActivity:
     # 임베딩 — 위 클래스 docstring "embedding" 절 참고. 현재는 값을 채우지 않는 예약
     # 필드(항상 None) — 임베딩 생성은 건당 비용이 들어 도입 여부를 별도로 판단해야 한다.
     embedding: list[float] | None = None
+    # 수집 시점에 확인한 홈페이지 지원 URL. AI application과 독립이며 옛 문서는 None이다.
+    application_url: str | None = None

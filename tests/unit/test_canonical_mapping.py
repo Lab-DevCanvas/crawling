@@ -298,6 +298,7 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
     },
     "jobkorea": {
         "source": "jobkorea",
+        "application_url": "https://example.com/jobs/apply",
         "source_job_id": "45678901",
         "company": "테스트테크",
         "title": "2026 하반기 경력 프론트엔드 개발자 채용",

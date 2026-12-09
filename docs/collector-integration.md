@@ -1,12 +1,39 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.15 · 최종 갱신: 2026-12-08
+> 버전: 2.16 · 최종 갱신: 2026-12-09
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
 > 전체는 [`directory-structure.md`](./directory-structure.md), 컬렉션 스키마는
 > [`mongodb-schema.md`](./mongodb-schema.md), 환경변수 규칙은
 > [`secrets-and-config.md`](./secrets-and-config.md)를 본다.
+
+## 잡코리아 홈페이지 지원 URL 보충
+
+상세 HTML의 RSC 청크를 합쳐 대상 공고의 `POSITION_JOB` 접수 옵션을 읽는다. 해당 쿼리가
+없는 기존 공고는 `JOBS` 접수 옵션을 읽는다. 추천 공고는 제외한다. 확인된 홈페이지 지원
+주소를 `application_url`에 담고, 다른 지원 방식은 `null`로 둔다. 접수 구조 누락, 잘못된
+주소, 복수 목적지는 상세 실패다. 버튼 클릭이나 로그인은 필요하지 않다.
+필드의 저장·조회 의미는 [MongoDB 스키마](mongodb-schema.md)의 지원 URL 절이 소유한다.
+
+기존 공고는 새 수집기 버전을 배포한 뒤 다음 순서로 보충한다. 이전 버전의 수집기는 재수집할 때
+새 raw 필드를 지울 수 있다.
+
+```bash
+python scripts/backfill_jobkorea_application_urls.py --dry-run --limit 20
+python scripts/backfill_jobkorea_application_urls.py --limit 100 --delay 1
+```
+
+- 기본 대상은 마감일이 오늘(KST) 이후이거나 미상인 raw 공고다. `--include-expired`는 마감
+  공고도 포함한다. 상세 페이지가 사라졌으면 실패로 남긴다.
+- `--limit`는 ID 순으로 확인할 원본 수다. 마지막 요약의 `after`를 다음 실행의 `--after`로
+  넘겨 이어간다. 실패 항목은 그 ID 이전부터 재실행한다. 이미 확인된 URL은 재요청하지 않는다.
+- raw 필드 없음·빈 문자열은 미확인이라 상세를 조회한다. `null`은 확인된 홈페이지 지원 없음이다.
+  기존 URL은 공통 문서의 빈 값을 보충하는 데 재사용하므로 두 저장 사이 중단도 재실행으로 복구한다.
+- `--dry-run`도 원천 조회는 하지만 DB에는 쓰지 않는다. 항목별 JSON과 마지막 요약이 stdout에
+  나오므로 실행 로그를 보관한다. 실패·공통 문서 누락이 있으면 종료 코드 1이며 다음 항목은 계속한다.
+- raw의 다른 내용과 전체 수집 시각은 보존하고 URL 변경의 해시·버전 이력을 갱신한다.
+  공통 문서는 URL만 조건부 갱신하며, 검색 이벤트가 켜져 있으면 색인 이벤트도 남긴다.
 
 ## 1. BaseCollector 패턴
 

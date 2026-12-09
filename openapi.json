@@ -457,6 +457,18 @@
             ],
             "description": "AI가 추출한 지원 정보"
           },
+          "application_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "수집 시점에 확인한 홈페이지 지원 URL(없거나 미확인이면 null)",
+            "title": "Application Url"
+          },
           "benefits": {
             "description": "AI가 추출한 혜택 목록",
             "items": {
@@ -2984,6 +2996,18 @@
       "JobkoreaRawItem": {
         "description": "`raw_jobkorea` 문서 1건의 응답 타입.\n\n`JobkoreaRaw`(src/core/types/persistence/raw/jobkorea.py) 미러.",
         "properties": {
+          "application_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음",
+            "title": "Application Url"
+          },
           "company": {
             "anyOf": [
               {

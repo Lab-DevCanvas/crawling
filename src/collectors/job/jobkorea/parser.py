@@ -17,6 +17,7 @@
       data-sentry-component="QualificationItem" → 경력
       data-sentry-component="RecruitmentItem"  → 근무지주소(지역부만 추출), 고용형태
       RSC 페이로드(self.__next_f.push)의 "jobClassificationCodes" → 직무 코드 배열
+      JOBS/POSITION_JOB 쿼리의 접수 정보 → 홈페이지 지원 URL
 
 일간 일정에서는 회사명/공고 ID/상세 링크만 얻을 수 있고, 제목·마감일·지역·경력·고용형태는
 상세페이지를 따로 받아야 한다 — `collector.py`가 그 순서를 관리한다.
@@ -26,12 +27,12 @@ from __future__ import annotations
 
 import json
 import re
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
 _DATE_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})")
-_JOB_ID_RE = re.compile(r"GI_Read/(\d+)")
+_JOB_ID_RE = re.compile(r"GI_Read/(\d+)", re.IGNORECASE)
 # 주소에서 지역명이 끝나는 지점 판별(숫자·도로명 접미사 등)
 _ADDR_STOP_RE = re.compile(r"\d|로$|길$|대로$|번지$|호$|가$")
 # RSC 스트리밍 청크 — 상세페이지의 React Query 캐시가 이 안에 문자열로 들어 있다.
@@ -156,6 +157,74 @@ def extract_job_category(html_text: str, classification: dict) -> list:
     return [classification[c] for c in codes if c in classification]
 
 
+def extract_application_url(html_text: str, job_id: str | None = None) -> str | None:
+    """대상 공고의 RSC 쿼리에서 홈페이지 지원 주소를 읽는다.
+
+    추천 공고는 보지 않는다. 지원 방식이 확인된 비홈페이지 공고만 None을 반환하고,
+    구조 누락·잘못된 URL·복수 목적지는 실패시켜 미확인과 주소 없음을 구분한다.
+    분할된 RSC 청크는 합친 뒤 React Query 배열을 디코딩한다.
+    """
+    try:
+        stream = "".join(
+            json.loads('"' + match.group(1) + '"') for match in _RSC_CHUNK_RE.finditer(html_text)
+        )
+        queries = []
+        for match in re.finditer(r'"queries":\s*\[', stream):
+            values, _ = json.JSONDecoder().raw_decode(stream, match.end() - 1)
+            queries.extend(values)
+        selected = {}
+        for query in queries:
+            key = query.get("queryKey", [])
+            if len(key) != 2 or key[0] not in ("JOBS", "POSITION_JOB"):
+                continue
+            if job_id is not None and str(key[1]) != job_id:
+                continue
+            selected[key[0]] = query["state"]["data"]
+        if "POSITION_JOB" in selected:
+            reception = selected["POSITION_JOB"]["reception"]
+            types = reception["applicationTypes"]
+            if not isinstance(types, list) or not types:
+                raise ValueError("지원 방식이 없다")
+            urls = (
+                [reception["applicationOption"]["homepageApplicationOption"]["url"]]
+                if "HOMEPAGE" in types
+                else []
+            )
+        else:
+            options = selected["JOBS"]["base"]["reception"]["receptionOptions"]
+            if not isinstance(options, list) or not options:
+                raise ValueError("지원 방식이 없다")
+            urls = []
+            for option in options:
+                if not isinstance(option["type"], str) or not option["type"]:
+                    raise ValueError("지원 방식이 없다")
+                if option["type"] == "HOMEPAGE":
+                    contents = option["contents"]
+                    if not isinstance(contents, list) or not contents:
+                        raise ValueError("홈페이지 주소가 없다")
+                    urls.extend(contents)
+        valid = set()
+        for url in urls:
+            if not isinstance(url, str) or not url.strip():
+                raise ValueError("홈페이지 주소가 없다")
+            url = url.strip()
+            parts = urlsplit(url)
+            if (
+                parts.scheme not in ("http", "https")
+                or not parts.hostname
+                or parts.username
+                or parts.password
+                or any(char.isspace() or ord(char) < 32 for char in url)
+            ):
+                raise ValueError("홈페이지 주소 형식 오류")
+            valid.add(url)
+        if len(valid) > 1:
+            raise ValueError("홈페이지 주소가 여러 개다")
+        return next(iter(valid), None)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise RuntimeError("잡코리아 지원 정보 확인 실패") from exc
+
+
 def empty_detail() -> dict:
     """상세페이지 파싱 결과의 기본값(모든 필드가 비어 있음)."""
     return {
@@ -167,13 +236,14 @@ def empty_detail() -> dict:
         "experience": None,
         "employment_type": None,
         "job_category": [],
+        "application_url": None,
     }
 
 
 def parse_detail(html_text: str, classification: dict) -> dict:
     """상세페이지 HTML에서 공고 필드 전체를 추출한다.
 
-    반환 키: company, title, start_date, deadline, location, experience, employment_type, job_category.
+    반환 키: company, title, start_date, deadline, location, experience, employment_type, job_category, application_url.
     찾지 못한 필드는 `empty_detail()`의 기본값 그대로 남는다.
     """
     result = empty_detail()
@@ -193,6 +263,9 @@ def parse_detail(html_text: str, classification: dict) -> dict:
         if txt:
             result["title"] = txt
             break
+
+    if result["title"]:
+        result["application_url"] = extract_application_url(html_text)
 
     # ── 날짜: span("시작일"/"마감일") → 다음 형제 div > span ──
     for label, key in (("시작일", "start_date"), ("마감일", "deadline")):
