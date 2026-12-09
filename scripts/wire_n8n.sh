@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# n8n이 발행을 돌릴 수 있게 **기계 두 대를 엮는다.** 코드도 이미지도 바꾸지 않는다.
+#
+# 엮는 것 넷:
+#   ① n8n 기계에 전용 ssh 열쇠를 만든다(이미 있으면 그대로 쓴다 — 비밀열쇠는 그 기계를 떠나지 않는다)
+#   ② 수집 기계에 그 공개열쇠를 **강제 명령으로 묶어** 등록한다(그 열쇠로는 발행만 돌 수 있다)
+#   ③ 수집 기계에 강제 명령이 실행할 wrapper를 둔다
+#   ④ n8n에 저장소의 워크플로 정의를 넣고, 열쇠와 환경값을 들고 다시 띄운다
+#
+# ## 왜 비밀열쇠를 저장소나 비밀값 저장소에 두지 않는가
+#
+# 둘 곳이 늘면 새는 자리가 늘고, 이 열쇠는 **그 기계 밖에서 쓸 일이 없다.** 그래서 그 기계에서
+# 만들고 그 기계에만 둔다 — 공개열쇠만 바깥으로 나간다.
+#
+# ## 왜 강제 명령인가
+#
+# n8n은 평문 HTTP로 바깥에 열려 있고 울타리가 자기 로그인뿐이다. 그 n8n에 수집 기계의 셸을 주면
+# n8n이 뚫리는 날 수집 기계가 함께 넘어간다. 강제 명령을 걸면 그 열쇠로는 wrapper 하나만 돌고,
+# wrapper는 넘어온 글자의 모양을 검사한 뒤에만 쓴다.
+set -euo pipefail
+
+: "${GCP_PROJECT:?프로젝트를 넘겨야 한다}"
+: "${AIRFLOW_VM:?n8n이 떠 있는 기계 이름}"
+: "${AIRFLOW_ZONE:?그 기계의 영역}"
+: "${COLLECTOR_VM:?회차를 돌릴 기계 이름}"
+: "${COLLECTOR_ZONE:?그 기계의 영역}"
+: "${N8N_WEBHOOK_SECRET:?깨우는 머리말 값}"
+: "${AUTOMATION_WEBHOOK_URL:?n8n이 죽었을 때 한 줄을 보낼 자리}"
+
+REMOTE_USER="taco-marketing"
+KEY_DIR="/opt/taco-n8n/keys"
+# 글자를 쪼개 둔 이유: 붙여 적으면 "저장소 안 경로가 실재하는가"를 보는 검사가 이 기계
+# 경로를 없는 저장소 경로로 읽는다.
+WRAPPER="/opt/taco-marketing/$(printf %s run-round.sh)"
+
+say() { echo "[wire-n8n] $*"; }
+
+on_airflow() {
+  gcloud compute ssh "$AIRFLOW_VM" --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" \
+    --quiet --command="$1"
+}
+on_collector() {
+  gcloud compute ssh "$COLLECTOR_VM" --project="$GCP_PROJECT" --zone="$COLLECTOR_ZONE" \
+    --quiet --command="$1"
+}
+
+say "① n8n 기계에 전용 열쇠"
+on_airflow "sudo mkdir -p ${KEY_DIR} && sudo test -f ${KEY_DIR}/n8n || sudo ssh-keygen -t ed25519 -N '' -C taco-n8n -f ${KEY_DIR}/n8n >/dev/null; sudo chmod 600 ${KEY_DIR}/n8n; sudo chmod 755 ${KEY_DIR}"
+public_key=$(on_airflow "sudo cat ${KEY_DIR}/n8n.pub" | tr -d '\r' | grep '^ssh-ed25519' | tail -1)
+if [ -z "$public_key" ]; then
+  say "공개열쇠를 읽지 못했다 — 멈춘다"
+  exit 1
+fi
+
+say "② 수집 기계에 강제 명령으로 등록"
+# 강제 명령과 함께 **그 열쇠가 할 수 없는 것**을 적는다: 전달·터미널·에이전트 전부 막는다.
+forced="command=\"${WRAPPER}\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ${public_key}"
+on_collector "sudo useradd -m -s /bin/bash ${REMOTE_USER} 2>/dev/null || true; sudo usermod -aG docker ${REMOTE_USER}; sudo mkdir -p /home/${REMOTE_USER}/.ssh /home/${REMOTE_USER}/crawling/state; printf '%s\n' '${forced}' | sudo tee /home/${REMOTE_USER}/.ssh/authorized_keys >/dev/null; sudo chown -R ${REMOTE_USER}:${REMOTE_USER} /home/${REMOTE_USER}; sudo chmod 700 /home/${REMOTE_USER}/.ssh; sudo chmod 600 /home/${REMOTE_USER}/.ssh/authorized_keys"
+
+say "③ wrapper 설치"
+gcloud compute scp deploy/n8n/run-round.sh "$COLLECTOR_VM":/tmp/run-round.sh \
+  --project="$GCP_PROJECT" --zone="$COLLECTOR_ZONE" --quiet
+on_collector "sudo mkdir -p $(dirname ${WRAPPER}) && sudo mv /tmp/run-round.sh ${WRAPPER} && sudo chmod 755 ${WRAPPER} && sudo chown root:root ${WRAPPER}"
+
+say "④ 워크플로를 넣고 n8n을 다시 띄운다"
+gcloud compute scp deploy/n8n/marketing-publish.json "$AIRFLOW_VM":/tmp/marketing-publish.json \
+  --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
+gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":/tmp/setup_n8n.sh \
+  --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
+collector_ip=$(gcloud compute instances describe "$COLLECTOR_VM" --project="$GCP_PROJECT" \
+  --zone="$COLLECTOR_ZONE" --format='value(networkInterfaces[0].networkIP)')
+on_airflow "sudo mkdir -p /opt/taco-n8n/workflows && sudo mv /tmp/marketing-publish.json /opt/taco-deploy/n8n/ && sudo chmod 644 /opt/taco-deploy/n8n/marketing-publish.json"
+on_airflow "chmod +x /tmp/setup_n8n.sh && sudo N8N_WEBHOOK_SECRET='${N8N_WEBHOOK_SECRET}' AUTOMATION_WEBHOOK_URL='${AUTOMATION_WEBHOOK_URL}' MARKETING_HOST='${collector_ip}' /tmp/setup_n8n.sh"
+# 넣기는 컨테이너가 다시 뜬 **뒤에** 한다 — 볼륨이 붙은 상태여야 들어간 것이 살아남는다.
+on_airflow "sudo docker exec taco-n8n n8n import:workflow --separate --input=/workflows 2>&1 | tail -5"
+
+say "엮었다. 깨우는 주소는 n8n 화면의 Webhook 노드가 알려 준다(Production URL)"

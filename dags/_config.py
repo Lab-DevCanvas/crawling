@@ -407,6 +407,14 @@ class MarketingConfig:
     kept_output: int
     timeout: timedelta
 
+    #: n8n의 발행 워크플로를 깨우는 주소. **비면 깨울 수 없다** — 그 사실을 작업이 말한다.
+    #:
+    #: 발행을 n8n이 돌리는 이유: 글 몇 편을 올리는 일은 가볍고, 그 가벼운 일에 오케스트레이터
+    #: 워커 자리를 쥐게 하면 같은 자산으로 깨어난 색인 회차가 그 뒤에서 밀린다.
+    n8n_webhook_url: str
+    #: 그 주소를 아는 것만으로 발행이 돌지 않게 하는 머리말 값.
+    n8n_webhook_secret: str
+
     @classmethod
     def from_environment(cls) -> MarketingConfig:
         return cls(
@@ -425,6 +433,8 @@ class MarketingConfig:
             # (`Settings.marketing_dry_run`) — 비밀값 저장소의 값이 다음 회차부터 그대로 듣는다.
             kept_output=int(_env("MARKETING_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
+            n8n_webhook_url=_env("N8N_MARKETING_WEBHOOK_URL", ""),
+            n8n_webhook_secret=_env("N8N_WEBHOOK_SECRET", ""),
         )
 
 

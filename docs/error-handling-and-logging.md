@@ -319,6 +319,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `collect_sources` | `verify` | 0 | 10분 | 없음 |
 | `daily_digest` | `send` | 1 | 5분 | CONFIG.source_timeout |
 | `daily_digest` | `recurring` | 1 | 5분 | 없음 |
+| `daily_digest` | `marketing_silence` | 1 | 5분 | CONFIG.source_timeout |
 | `evaluate_pipelines` | `pipelines` | 0 | 없음 | CONFIG.timeout |
 | `evaluate_pipelines` | `evaluate` | 0 | 없음 | CONFIG.timeout |
 | `evaluate_pipelines` | `summarize` | 0 | 없음 | 없음 |
@@ -332,8 +333,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `gather_rag_evidence` | `verify` | 0 | 없음 | 없음 |
 | `index_changes` | `index` | CONFIG.task_retries | 없음 | CONFIG.timeout |
 | `index_changes` | `verify` | 0 | 없음 | 없음 |
-| `publish_marketing` | `publish` | 0 | 없음 | CONFIG.timeout |
-| `publish_marketing` | `verify` | 0 | 없음 | CONFIG.timeout |
+| `publish_marketing` | `wake` | 0 | 없음 | TRIGGER_TIMEOUT |
 | `refine_activities` | `check_ready` | 0 | 없음 | CONFIG.timeout |
 | `refine_activities` | `refine` | 0 | 없음 | CONFIG.timeout |
 | `reindex_all` | `choices` | 0 | 없음 | 없음 |

@@ -44,6 +44,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
 from scripts.orchestration.incidents import digest_lines  # noqa: E402
+from scripts.orchestration.marketing import (  # noqa: E402
+    MARKETING_STATE_CONTAINER,
+    MARKETING_STATE_HOST,
+)
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
     WebhookTarget,
@@ -63,6 +67,15 @@ DAG_ID = "daily_digest"
 #: 요약을 만드는 진입점. 컨테이너 안에서 돈다.
 DIGEST_ENTRYPOINT = ("python", "scripts/daily_digest.py")
 
+#: 발행이 **아무 말도 하지 않았는지** 보는 진입점.
+#:
+#: 이 DAG에 둔 이유: 발행은 n8n이 돌리고 재시도까지 n8n이 맡으므로, 회차가 **아예 돌지 못한**
+#: 경우에는 회차 코드가 돌지 않아 아무도 말하지 않는다. 그 침묵은 하루 단위로 보는 것이
+#: 맞고(발행은 하루 한 번 올릴 거리가 생긴다), 하루 단위로 모아 말하는 자리가 여기다.
+#:
+#: 쪽지가 **수집 기계에** 남으므로 그 기계에서 읽는다 — 오케스트레이터 기계에는 그 파일이 없다.
+SILENCE_ENTRYPOINT = ("python", "scripts/marketing/check_silence.py")
+
 #: KST 07:00 — 하루 두 번 도는 수집(KST 12:00·18:00)이 모두 끝난 뒤이고, 사람이 아침에 그
 #: 장을 먼저 보게 되는 시각이다. 밤중에 보내면 아침까지 다른 알림에 밀려 내려간다.
 SCHEDULE_UTC = "0 22 * * *"
@@ -76,6 +89,16 @@ CONTAINER = ContainerSpec(
     memory_limit=CONFIG.memory_limit,
     env_file=CONFIG.env_file,
     host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+)
+
+#: 침묵을 보는 컨테이너. 회차가 쪽지를 남기는 자리를 **같은 경로로** 붙인다 — 어긋나면
+#: 쪽지가 없는 것으로 읽혀 매일 거짓 침묵이 울리고, 그 알림은 곧 무시된다.
+SILENCE_CONTAINER = ContainerSpec(
+    image=CONFIG.image,
+    memory_limit=CONFIG.memory_limit,
+    env_file=CONFIG.env_file,
+    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+    mounts=((MARKETING_STATE_HOST, MARKETING_STATE_CONTAINER),),
 )
 
 
@@ -144,7 +167,24 @@ def daily_digest() -> None:
         logger.info("되돌아온 고장 %d줄, 보내기 %s", len(lines) - 1, delivery.name)
         return {"streaks": len(lines) - 1, "sent": True}
 
+    # 상한을 수집 한 소스와 같이 둔다 — 쪽지 하나를 읽는 일이므로 그보다 길 수 없고,
+    # 상한이 없으면 기계가 응답하지 않는 날 워커 자리를 회차 상한까지 쥔다.
+    @task(
+        retries=1,
+        retry_delay=pendulum.duration(minutes=5),
+        execution_timeout=CONFIG.source_timeout,
+    )
+    def marketing_silence() -> None:
+        """발행이 제때 보고했는지 본다. 보고했으면 아무것도 보내지 않는다.
+
+        요약(`send`)과 **나란히** 둔다: 요약을 못 보냈다고 침묵 감시를 건너뛰면, 하루가
+        조용한 날에 그 조용함의 뜻이 다시 둘이 된다(아무 일 없었다 / 둘 다 죽었다).
+        """
+        result = run_entrypoint(SILENCE_CONTAINER, SILENCE_ENTRYPOINT)
+        logger.info(result.stdout[-2000:])
+
     send()
+    marketing_silence()
     recurring()
 
 

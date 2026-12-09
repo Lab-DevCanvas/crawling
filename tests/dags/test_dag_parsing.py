@@ -362,14 +362,19 @@ def test_the_digest_dag_is_registered(dagbag):
     assert dagbag.dags["daily_digest"].schedule, "예정 실행이 없으면 하루 한 장이 오지 않는다"
 
 
-def test_the_digest_dag_has_two_tasks(dagbag):
-    """한 장 보내기와 **되돌아온 고장** 보내기. 둘을 잇지 않는다 — 요약을 못 보낸 날에도
-    되돌아온 고장은 말해야 하고, 오히려 그런 날일수록 그렇다."""
+def test_the_digest_dag_tasks_do_not_block_each_other(dagbag):
+    """하루에 한 번 모아서 말하는 셋: 요약, 되돌아온 고장, 발행의 침묵.
+
+    셋을 잇지 않는다 — 요약을 못 보낸 날에도 나머지 둘은 말해야 하고, 오히려 그런 날일수록
+    그렇다. 하루가 조용한 날에 그 조용함의 뜻이 둘이 되면(아무 일 없었다 / 전부 죽었다) 이
+    채널의 신호가 사라진다.
+    """
     tasks = dagbag.dags["daily_digest"].task_dict
 
-    assert sorted(tasks) == ["recurring", "send"]
-    assert tasks["send"].downstream_task_ids == set()
-    assert tasks["recurring"].upstream_task_ids == set()
+    assert sorted(tasks) == ["marketing_silence", "recurring", "send"]
+    for task in tasks.values():
+        assert task.upstream_task_ids == set(), f"{task.task_id}이 다른 작업을 기다린다"
+        assert task.downstream_task_ids == set(), f"{task.task_id}이 다른 작업을 막는다"
 
 
 def test_the_reindex_command_is_a_template(dagbag):
@@ -442,3 +447,12 @@ def test_the_marketing_dag_starts_awake(dagbag):
 
 def test_the_marketing_dag_runs_one_round_at_a_time(dagbag):
     assert dagbag.dags["publish_marketing"].max_active_runs == 1
+
+
+def test_the_marketing_dag_only_wakes_n8n(dagbag):
+    """회차를 **직접 돌리지 않는다.** 돌리면 재시도의 주인이 둘이 되고(Airflow와 n8n), 둘은
+    서로를 모른 채 같은 회차를 돌려 같은 글이 두 번 올라갈 수 있다."""
+    tasks = dagbag.dags["publish_marketing"].task_dict
+
+    assert sorted(tasks) == ["wake"]
+    assert tasks["wake"].retries == 0, "깨우기를 재시도하면 n8n이 두 번 깨어난다"

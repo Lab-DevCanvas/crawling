@@ -21,6 +21,7 @@
 """
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.env_file import load_env_file  # noqa: E402
+from scripts.orchestration import links, notifications  # noqa: E402
 from scripts.selfheal import guard, locate, propose  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 
@@ -63,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[propose] 수정안을 {args.out}에 적었다 (모델 {proposal.model})")
     print(f"[propose] 손대는 파일 {len(verdict.files)}개: {', '.join(verdict.files)}")
 
+    _report(settings, text=text, suspects=suspects, proposal=proposal, verdict=verdict)
+
     if not verdict.allowed:
         print("[propose] **경계를 넘었다 — 적용하지 않는다:**", file=sys.stderr)
         for reason in verdict.reasons:
@@ -71,6 +75,55 @@ def main(argv: list[str] | None = None) -> int:
 
     print("[propose] 경계 안이다. **적용하지 않았다** — 그림자 모드다(사람이 보고 판단한다).")
     return 0
+
+
+def _report(settings, *, text, suspects, proposal, verdict) -> bool:
+    """수정안이 실제로 만들어졌을 때 **한 번** 보고한다. 보냈으면 참.
+
+    ## 왜 수정안이 있을 때만인가
+
+    키가 없어 꺼져 있던 회차까지 보내면 그 알림은 매번 같은 말을 한다 — "꺼져 있다". 그런
+    알림은 며칠 안에 읽히지 않고, 그러면 정작 **진짜 수정안이 나온 날**도 묻힌다. 꺼졌는지
+    궁금할 때 보는 자리는 종료 코드와 이 명령의 출력이다.
+
+    ## 왜 사건당 한 번인가
+
+    단계마다 보내면 한 고장이 네 줄이 되고, 그 넷 가운데 사람이 행동할 수 있는 것은 마지막
+    하나다. 그래서 **루프가 이번에 도달한 마지막 상태**에서만 보낸다. 적용·머지·배포가
+    켜지면 종착점이 그쪽으로 옮겨갈 뿐, 메시지 수는 그대로 하나다.
+
+    diff를 첨부로 보내는 이유: 수정안 전문은 메시지 상한을 넘고, 잘라 보내면 **무엇을
+    바꾸는지**가 사라져 판단의 근거가 되지 못한다.
+    """
+    headline = next((row for row in reversed(text.strip().splitlines()) if row.strip()), "")
+    allowed = "경계 안 — 사람이 보고 판단한다" if verdict.allowed else "경계를 넘어 버렸다"
+    lines = [
+        f"고장: {headline.strip()[:300]}",
+        f"손댈 자리: {', '.join(suspects) or '없음'}",
+        f"수정안이 손대는 파일 {len(verdict.files)}개: {', '.join(verdict.files) or '없음'}",
+        f"판정: {allowed}",
+        *[f"- {reason}" for reason in verdict.reasons],
+        f"모델: {proposal.model}",
+        "",
+        "**적용하지 않았다** — 그림자 모드다(고치지도 머지하지도 배포하지도 않는다).",
+    ]
+    return notifications.automation_report(
+        notifications.WebhookTarget(
+            url=settings.automation_webhook_url.strip() or settings.failure_webhook_url.strip()
+        ),
+        logging.getLogger("selfheal"),
+        title="자동 수정안이 나왔다",
+        lines=lines,
+        links=[
+            links.repo_file(settings.repo_base_url, path="scripts/propose_incident_fix.py"),
+        ],
+        attachments=[
+            notifications.Attachment(name="incident-proposal.patch", text=proposal.diff),
+        ],
+        severity=(
+            notifications.Severity.SUCCESS if verdict.allowed else notifications.Severity.WARNING
+        ),
+    )
 
 
 if __name__ == "__main__":

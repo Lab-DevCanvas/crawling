@@ -32,10 +32,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import pathlib
 import sys
 import tomllib
-import urllib.request
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -43,7 +43,9 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
-from scripts.env_file import load_env_file  # noqa: E402
+from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
+from scripts.orchestration import links, notifications  # noqa: E402
+from scripts.orchestration.diagnostics import NEWLINE  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
     TemplateError,
@@ -239,20 +241,6 @@ def _summary_line(item: Item, *, model: Any, platform: str) -> str:
         return item.summary
 
 
-def _notify(webhook: str, lines: list[str]) -> None:
-    """마케팅 전용 채널로 알린다. 주소가 없으면 조용히 넘어간다(로컬·CI)."""
-    if not webhook:
-        return
-    body = json.dumps({"content": "\n".join(lines)[:1900]}).encode("utf-8")
-    request = urllib.request.Request(
-        webhook, data=body, headers={"Content-Type": "application/json"}, method="POST"
-    )
-    try:
-        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310
-    except Exception as error:  # noqa: BLE001
-        print(f"[marketing] alert failed: {type(error).__name__}")
-
-
 def _pick_for(
     platform: str,
     declared: dict[str, Any],
@@ -302,6 +290,117 @@ def _pick_for(
     return picks
 
 
+#: 회차가 끝났다고 남기는 쪽지. 침묵 감시가 이 파일을 읽는다.
+#:
+#: 왜 파일인가: n8n이 회차를 돌리고 재시도까지 맡으므로, Airflow는 "보냈다"까지만 안다. 발행이
+#: 아예 돌지 못한 경우(컨테이너가 안 떴다, 웹훅이 안 왔다) 코드가 돌지 않았으니 코드는 말할 수
+#: 없다. 그 침묵을 깨려면 **돌았다는 흔적**이 기계에 남아야 하고, 감시는 그 흔적의 부재를 본다.
+RECEIPT = pathlib.Path("~/crawling/state/marketing-last-round.json").expanduser()
+
+
+def _leave_receipt(
+    *, posted: list[tuple[str, str, str, str]], broke: list[str], today: date
+) -> None:
+    """돌았다는 흔적을 남긴다. 남기지 못해도 **회차를 실패시키지 않는다.**
+
+    쪽지를 못 남겼다고 올라간 글을 되돌릴 수는 없다. 그 실패는 감시가 "침묵"으로 읽어 한 번
+    더 알릴 뿐이고, 그쪽이 회차를 깨뜨리는 것보다 싸다.
+    """
+    try:
+        RECEIPT.parent.mkdir(parents=True, exist_ok=True)
+        RECEIPT.write_text(
+            json.dumps(
+                {
+                    "finished_at": datetime.now(UTC).isoformat(),
+                    "round_date": today.isoformat(),
+                    "posted": len(posted),
+                    "failed": len(broke),
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except OSError as error:
+        print(f"[marketing] 쪽지를 남기지 못했다: {type(error).__name__}")
+
+
+def _report(
+    settings: Any,
+    *,
+    today: date,
+    posted: list[tuple[str, str, str, str]],
+    broke: list[str],
+    report: list[str],
+    n8n_execution_id: str = "",
+    airflow_run_id: str = "",
+    revision: str = "",
+) -> bool:
+    """자동화 내역을 보고한다. 보냈으면 참.
+
+    ## 아무 일도 없었으면 조용하다
+
+    키가 없어 올라간 곳이 없고 실패도 없는 회차는 **보내지 않는다.** 그 회차의 내용은 "오늘도
+    아무것도 안 했다"뿐이고, 그것을 매일 보내면 받는 사람이 이 채널을 읽지 않게 된다. 켜졌는지
+    궁금할 때 보는 자리는 따로 있다(`scripts/report_marketing_ready.py`).
+
+    ## 올라간 글은 **주소와 내용까지** 싣는다
+
+    주소만 보내면 받는 사람이 눌러서 확인해야 하고, 내용만 보내면 그 글이 실제로 올라갔는지
+    확인할 길이 없다. 요약에는 둘 다 넣고, 올린 글 전문은 첨부로 보낸다 — 플랫폼 넷에 올린 날은
+    전문이 메시지 상한을 넘는다.
+    """
+    if not posted and not broke:
+        print("[marketing] 올라간 글도 실패도 없다 — 보고하지 않는다")
+        return False
+
+    lines = [f"올림 {len(posted)}건" + (f" · 실패 {len(broke)}건" if broke else "")]
+    for name, title, url, text in posted:
+        first = next((row for row in text.splitlines() if row.strip()), "")
+        lines.append(f"- `{name}` {title}")
+        lines.append(f"  {url}")
+        lines.append(f"  > {first[:160]}")
+    lines.extend(broke)
+
+    attachment = notifications.Attachment(
+        name=f"marketing-{today.isoformat()}.md",
+        text=NEWLINE.join(
+            [
+                *report,
+                "",
+                "## 올린 글 전문",
+                *[
+                    f"### {name} — {title}{NEWLINE}{url}{NEWLINE}{NEWLINE}{text}"
+                    for name, title, url, text in posted
+                ],
+            ]
+        ),
+    )
+    return notifications.automation_report(
+        notifications.WebhookTarget(url=_webhook(settings)),
+        logging.getLogger("marketing"),
+        title=f"마케팅 발행 · {today.isoformat()}",
+        lines=lines,
+        links=[
+            links.n8n_execution(settings.n8n_base_url, execution_id=n8n_execution_id),
+            links.airflow_run(
+                settings.airflow_base_url, dag_id="publish_marketing", run_id=airflow_run_id
+            ),
+            links.repo_file(
+                settings.repo_base_url,
+                path="scripts/marketing/run_round.py",
+                revision=revision,
+            ),
+        ],
+        attachments=[attachment],
+        severity=notifications.Severity.FAILURE if broke else notifications.Severity.SUCCESS,
+    )
+
+
+def _webhook(settings: Any) -> str:
+    """자동화 내역이 갈 **한 자리.** 새 이름이 비면 기존 이름을 쓴다(설정 주석 참고)."""
+    return settings.automation_webhook_url.strip() or settings.failure_webhook_url.strip()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="그날의 공고로 플랫폼별 글을 만들어 올린다")
     parser.add_argument(
@@ -311,6 +410,11 @@ def main() -> int:
     )
     parser.add_argument("--platform", default="", help="한 플랫폼만 돌린다")
     parser.add_argument("--lookback-days", type=int, default=3, help="원장에서 볼 창(일)")
+    # 돌린 쪽이 **자기 실행 손잡이를 넘겨 준다.** 회차 안에서는 자기를 부른 실행이 무엇인지
+    # 알 수 없고, 그 손잡이가 없으면 알림에서 실행 기록으로 돌아갈 길이 끊긴다.
+    parser.add_argument("--n8n-execution-id", default="", help="이 회차를 돌린 n8n 실행 식별자")
+    parser.add_argument("--airflow-run-id", default="", help="n8n을 깨운 Airflow 회차 식별자")
+    parser.add_argument("--revision", default="", help="돌고 있는 코드의 리비전")
     args = parser.parse_args()
     force_utf8_output()
     load_env_file()
@@ -353,6 +457,11 @@ def main() -> int:
     report: list[str] = [f"**마케팅 회차** · {today.isoformat()}"]
     results: list[PublishResult] = []
     made = 0
+    # 올라간 글과 진짜 실패를 **따로 센다.** 둘이 다 비면 이 회차는 아무 일도 하지 않았고,
+    # 그런 회차까지 보고하면 받는 사람은 며칠 안에 이 알림을 읽지 않게 된다 — 그러면 정작
+    # 올라간 글도 묻힌다.
+    posted: list[tuple[str, str, str, str]] = []  # (플랫폼, 제목, 주소, 올린 글)
+    broke: list[str] = []
 
     for name in chosen_names:
         declared = platforms[name]
@@ -409,12 +518,24 @@ def main() -> int:
             if result.posted:
                 _record_post(database, result, item, today=today)
                 report.append(f"- `{name}` 올림 · {item.title}\n  {result.url}")
+                posted.append((name, item.title, result.url, text))
             elif result.skipped:
                 report.append(f"- `{name}` {result.reason}")
             else:
                 report.append(f"- `{name}` **실패** — {result.reason}")
+                broke.append(f"- `{name}` 실패 — {result.reason} · {item.title}")
 
-    _notify(settings.marketing_discord_webhook_url, report)
+    _report(
+        settings,
+        today=today,
+        posted=posted,
+        broke=broke,
+        report=report,
+        n8n_execution_id=args.n8n_execution_id,
+        airflow_run_id=args.airflow_run_id,
+        revision=args.revision,
+    )
+    _leave_receipt(posted=posted, broke=broke, today=today)
     print("\n".join(report))
     if made == 0:
         print("[marketing] produced no text at all")

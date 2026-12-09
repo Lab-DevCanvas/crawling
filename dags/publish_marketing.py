@@ -1,8 +1,17 @@
 """수집·색인이 끝나면 **그날의 공고로 글을 만들어 올린다.**
 
-배선만 둔다 — 실제 일은 저장소 코드와 비밀값이 있는 기계의 컨테이너가 한다. 명령을 만드는
-자리는 `scripts/orchestration/marketing.py`, 글을 만드는 자리는
-`scripts/marketing/run_round.py`다.
+배선만 둔다 — 이 DAG는 **n8n을 깨우는 것으로 끝난다.** 실제 일(소재 고르기·글 만들기·올리기)은
+저장소 코드가 하고, 그 코드를 돌리고 실패하면 다시 돌리는 일은 n8n이 한다. 명령을 만드는 자리는
+`scripts/orchestration/marketing.py`, 글을 만드는 자리는 `scripts/marketing/run_round.py`다.
+
+## 왜 여기서 회차를 돌리지 않는가
+
+글 몇 편을 올리는 일은 가볍다. 그 가벼운 일에 오케스트레이터 워커 자리를 쥐게 하면, 같은 자산으로
+깨어난 색인 회차가 그 뒤에서 밀린다. 그래서 무거운 일(수집·색인)은 Airflow가, 가벼운 일(발행)은
+n8n이 맡는다.
+
+재시도의 주인도 n8n이다. 그래서 이 DAG는 **"보냈다"까지만 안다** — 그 뒤의 성공·실패는 회차가
+직접 알리고, 회차가 **아예 돌지 못한** 침묵은 `scripts/marketing/check_silence.py`가 본다.
 
 ## 왜 색인 DAG에 붙이지 않고 따로 두는가
 
@@ -21,9 +30,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import pathlib
 import sys
+import urllib.error
+import urllib.request
+from datetime import timedelta
 
 import pendulum
 from airflow.sdk import dag, task
@@ -32,16 +45,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
 from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
-from scripts.orchestration.containers import (  # noqa: E402
-    ContainerSpec,
-    RemoteHost,
-    entrypoint_record,
-    round_failure_report,
-    run_entrypoint,
-)
 from scripts.orchestration.marketing import (  # noqa: E402
-    build_marketing_command,
-    marketing_failure_reason,
+    TRIGGER_TIMEOUT_SECONDS,
+    trigger_failure_reason,
+    trigger_payload,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
@@ -55,15 +62,12 @@ logger = logging.getLogger(__name__)
 CONFIG = MarketingConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 ON_CRASH = crash_alert(ALERT, logger)
-CONTAINER = ContainerSpec(
-    image=CONFIG.image,
-    memory_limit=CONFIG.memory_limit,
-    env_file=CONFIG.env_file,
-    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
-    time_limit_seconds=int(CONFIG.timeout.total_seconds()),
-)
 
 DAG_ID = "publish_marketing"
+
+#: 깨우는 작업의 상한. 회차 상한(이십 분)을 쓰지 않는 이유: 깨우는 일은 한 번의 HTTP
+#: 호출이고, 그 자리를 이십 분 쥐고 있으면 색인 회차가 그만큼 기다린다.
+TRIGGER_TIMEOUT = timedelta(seconds=60)
 
 
 @dag(
@@ -85,44 +89,49 @@ DAG_ID = "publish_marketing"
     default_args={"on_failure_callback": ON_CRASH},
 )
 def publish_marketing() -> None:
-    # 작업 수준 상한을 **회차 상한과 같은 값**으로 둔다. 회차 상한만 있으면 작업이 매달린
-    # 동안 워커 자리를 쥐고, 같은 자산으로 깨어난 색인 회차가 그 뒤에서 밀린다 — 회차는
-    # 결국 상한에 걸려 빨간불이 되지만 "왜 늦었나"는 아무 곳에도 남지 않는다.
-    #
-    # 새 값을 만들지 않는 이유: 작업이 회차보다 길 수 없으므로 같은 값이 정확한 상한이고,
-    # 글 몇 편을 만드는 데 실제로 얼마가 걸리는지의 관측값이 아직 없다.
-    @task(execution_timeout=CONFIG.timeout)
-    def publish() -> dict[str, object]:
-        """회차를 돌리고 그 결과를 돌려준다."""
-        trace_id = trace_for_run(DAG_ID, "")
-        # 브레이크를 여기서 넘기지 않는다 — 회차가 자기 환경에서 읽는다(`_config.py` 참고).
-        command = build_marketing_command(lookback_days=CONFIG.lookback_days)
-        result = run_entrypoint(CONTAINER, command, trace_id=trace_id)
-        logger.info(result.stdout[-CONFIG.kept_output :])
-        return entrypoint_record(result, kept=CONFIG.kept_output)
-
-    @task(execution_timeout=CONFIG.timeout)
-    def verify(record: dict[str, object]) -> None:
-        """회차가 제 일을 했는가.
-
-        **몇 곳에 올렸는지는 보지 않는다** — 올리지 못하는 플랫폼이 있는 것이 지금의 정상이고,
-        그 내역은 회차가 마케팅 채널로 따로 알린다. 여기서 보는 것은 "소재를 찾고 글을
-        만들었는가"뿐이다.
-        """
-        fail_with_alert(
-            ALERT,
-            "마케팅 회차 실패",
-            marketing_failure_reason(record),
-            logger,
-            # 사유 한 줄은 **무엇이** 실패했는지만 말한다. 회차가 남긴 출력에는 어느 플랫폼이
-            # 어떤 말로 거절했는지가 들어 있고, 붙이지 않으면 기계에 접속해야 그것을 본다.
-            report=round_failure_report(
-                [record], what="마케팅 회차", filename="marketing-round-output.txt"
-            ),
-            trace_id=trace_for_run(DAG_ID, ""),
+    # 깨우는 일은 짧다 — 상한을 회차 상한과 같이 두면, n8n이 응답하지 않는 날 워커 자리가
+    # 이십 분 묶인다. 그 자리는 색인 회차가 기다리는 자리다.
+    @task(execution_timeout=TRIGGER_TIMEOUT)
+    def wake() -> None:
+        """n8n의 발행 워크플로를 한 번 깨운다. 그 뒤는 n8n의 일이다."""
+        blocked = trigger_failure_reason(
+            url=CONFIG.n8n_webhook_url, secret=CONFIG.n8n_webhook_secret
         )
+        trace_id = trace_for_run(DAG_ID, "")
+        fail_with_alert(ALERT, "마케팅 발행을 깨울 수 없다", blocked, logger, trace_id=trace_id)
+        payload = trigger_payload(
+            run_id=trace_id,
+            revision="",
+            lookback_days=CONFIG.lookback_days,
+        )
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        request = urllib.request.Request(  # noqa: S310 - 주소는 배포 환경이 넣는 값이다
+            CONFIG.n8n_webhook_url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                # 머리말로 신분을 증명한다 — 주소를 아는 것만으로 발행이 돌지 않게.
+                "X-Taco-Token": CONFIG.n8n_webhook_secret,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(  # noqa: S310
+                request, timeout=TRIGGER_TIMEOUT_SECONDS
+            ) as answer:
+                logger.info("n8n이 받았다: %s", answer.status)
+        except (urllib.error.URLError, OSError) as error:
+            # **깨우지 못한 것은 실패다.** 조용히 넘어가면 발행이 돌지 않은 날이 초록으로 남고,
+            # 그 초록은 침묵 감시가 하루 뒤에 뒤집는다 — 하루를 잃는다.
+            fail_with_alert(
+                ALERT,
+                "마케팅 발행을 깨우지 못했다",
+                f"n8n 웹훅 호출이 실패했다: {type(error).__name__}: {error}",
+                logger,
+                trace_id=trace_id,
+            )
 
-    verify(publish())
+    wake()
 
 
 publish_marketing()

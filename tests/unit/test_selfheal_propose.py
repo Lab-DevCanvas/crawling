@@ -204,3 +204,56 @@ def test_the_shadow_mode_cli_never_applies_what_it_made(tmp_path: Path, capsys, 
 def test_every_refusal_word_is_explained_in_the_rules(word: str):
     """규칙에 적지 않은 거절 글자는 모델이 쓸 이유가 없다."""
     assert word in propose.RULES
+
+
+# --- 알림 ------------------------------------------------------------------------
+
+
+def test_nothing_is_announced_when_the_loop_is_off(tmp_path: Path, monkeypatch) -> None:
+    """키가 없어 꺼진 회차까지 보내면 그 알림은 매번 같은 말을 한다 — 그러면 진짜 수정안이
+    나온 날도 묻힌다."""
+    sent: list[str] = []
+    path = tmp_path / "incident.txt"
+    path.write_text(TRACEBACK, encoding="utf-8")
+    monkeypatch.setattr("scripts.propose_incident_fix.get_settings", _settings)
+    monkeypatch.setattr("scripts.propose_incident_fix.load_env_file", lambda: None)
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.automation_report",
+        lambda *_a, **kwargs: sent.append(str(kwargs.get("title"))) or True,
+    )
+
+    code = propose_main(["--traceback", str(path), "--out", str(tmp_path / "o.patch")])
+
+    assert code == 3
+    assert sent == [], "꺼져 있다는 말을 알림으로 보냈다"
+
+
+def test_a_real_proposal_is_announced_once(tmp_path: Path, monkeypatch) -> None:
+    """사건당 한 번이다. 단계마다 보내면 한 고장이 네 줄이 되고, 그 넷 가운데 사람이 행동할
+    수 있는 것은 마지막 하나다."""
+    captured: list[dict] = []
+    path = tmp_path / "incident.txt"
+    path.write_text(TRACEBACK, encoding="utf-8")
+    monkeypatch.setattr(
+        "scripts.propose_incident_fix.get_settings",
+        lambda: _settings(selfheal_model_api_key="k"),
+    )
+    monkeypatch.setattr("scripts.propose_incident_fix.load_env_file", lambda: None)
+    monkeypatch.setattr(
+        propose,
+        "propose",
+        lambda **_kwargs: propose.Proposal(diff=SOME_DIFF, model="m", note="받았다"),
+    )
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.automation_report",
+        lambda *_a, **kwargs: captured.append(dict(kwargs)) or True,
+    )
+
+    code = propose_main(["--traceback", str(path), "--out", str(tmp_path / "o.patch")])
+
+    assert code == 0
+    assert len(captured) == 1, "한 사건에 여러 번 보냈다"
+    body = chr(10).join(str(line) for line in captured[0]["lines"])
+    assert "고장:" in body, "원인을 적지 않았다"
+    assert "판정:" in body, "경계 판정을 적지 않았다"
+    assert captured[0]["attachments"][0].text == SOME_DIFF, "diff를 첨부하지 않았다"

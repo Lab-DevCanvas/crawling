@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import json
+import pathlib
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import mongomock
@@ -18,7 +21,7 @@ import pytest
 from scripts.marketing import run_round
 from src.core.ports.marketing_publisher import PublishResult
 from src.core.services.marketing.limits import POSTS_COLLECTION, month_key
-from src.shared.config import get_settings
+from src.shared.config import Settings, get_settings
 
 
 class _Posts:
@@ -84,13 +87,21 @@ def brake_released(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def wired(
-    monkeypatch: pytest.MonkeyPatch, database: Any, brake_released: None
+    monkeypatch: pytest.MonkeyPatch,
+    database: Any,
+    brake_released: None,
+    tmp_path: Path,
 ) -> dict[str, _Posts]:
-    """회차가 바깥에 닿는 두 자리(원장·게시)를 대역으로 바꾼다."""
+    """회차가 바깥에 닿는 자리(원장·게시·알림·쪽지)를 대역으로 바꾼다.
+
+    쪽지 자리를 옮기는 이유: 옮기지 않으면 시험이 **사람의 홈 폴더에** 파일을 남긴다. 시험이
+    기계에 흔적을 남기면, 그 흔적 때문에 다음 시험의 결과가 달라지는 날이 온다.
+    """
     built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
-    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(run_round, "RECEIPT", tmp_path / "marketing-last-round.json")
     return built
 
 
@@ -148,7 +159,7 @@ def test_only_a_platform_with_keys_posts(
     }
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
-    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)
     _store(database)
 
     assert _run(monkeypatch) == 0
@@ -166,7 +177,7 @@ def test_the_brake_holds_by_default(monkeypatch: pytest.MonkeyPatch, database: A
     built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
-    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)
     monkeypatch.delenv("MARKETING_DRY_RUN", raising=False)
     get_settings.cache_clear()
     _store(database)
@@ -234,7 +245,7 @@ def test_a_platform_without_a_publisher_is_refused_before_anything_goes_out(
     """글을 만든 뒤 `KeyError`로 죽으면 앞의 플랫폼에는 이미 올라간 채 알림이 가지 않는다."""
     _store(database)
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
-    monkeypatch.setattr(run_round, "_notify", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: {"x": _Posts("x")})
 
     assert _run(monkeypatch) == 2
@@ -263,3 +274,87 @@ def test_an_unknown_category_falls_back_to_the_declared_default(
     _run(monkeypatch, "--platform", "x")
 
     assert tails["default"] in wired["x"].sent[0]
+
+
+# --- 보고와 쪽지 -----------------------------------------------------------------
+
+
+def test_a_round_that_did_nothing_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch, database: Any, tmp_path: Path
+) -> None:
+    """키가 없어 아무것도 올리지 못한 회차는 **조용하다.** 그 회차의 내용은 "오늘도 아무것도
+    안 했다"뿐이고, 그것을 매일 보내면 정작 올라간 글도 묻힌다."""
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.automation_report",
+        lambda *_args, **kwargs: sent.append(str(kwargs.get("title"))) or True,
+    )
+
+    outcome = run_round._report(
+        _settings_with_webhook(),
+        today=date(2026, 12, 9),
+        posted=[],
+        broke=[],
+        report=["**마케팅 회차**"],
+    )
+
+    assert outcome is False
+    assert sent == []
+
+
+def test_a_round_that_posted_sends_the_url_and_the_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """주소만 보내면 눌러서 확인해야 하고, 내용만 보내면 올라갔는지 알 수 없다."""
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        "scripts.orchestration.notifications.automation_report",
+        lambda *_args, **kwargs: captured.update(kwargs) or True,
+    )
+
+    run_round._report(
+        _settings_with_webhook(),
+        today=date(2026, 12, 9),
+        posted=[("threads", "제목", "https://threads.example/1", "올린 글 본문")],
+        broke=[],
+        report=["**마케팅 회차**"],
+        n8n_execution_id="e9",
+    )
+
+    body = chr(10).join(str(line) for line in captured["lines"])
+    assert "https://threads.example/1" in body
+    assert "올린 글 본문" in str(captured["attachments"][0].text)  # type: ignore[index]
+
+
+def test_the_round_leaves_a_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """쪽지가 없으면 침묵 감시가 **돌았는지 아닌지**를 판단할 근거를 잃는다."""
+    monkeypatch.setattr(run_round, "RECEIPT", tmp_path / "receipt.json")
+
+    run_round._leave_receipt(
+        posted=[("threads", "제목", "https://x.example/1", "글")],
+        broke=[],
+        today=date(2026, 12, 9),
+    )
+
+    written = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
+    assert written["posted"] == 1
+    assert written["finished_at"]
+
+
+def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """쪽지를 못 남겼다고 올라간 글을 되돌릴 수는 없다 — 그 실패는 회차를 깨뜨리지 않는다."""
+    blocked = tmp_path / "nope" / "receipt.json"
+    monkeypatch.setattr(run_round, "RECEIPT", blocked)
+    monkeypatch.setattr(
+        pathlib.Path, "mkdir", lambda *_a, **_k: (_ for _ in ()).throw(OSError("막혔다"))
+    )
+
+    run_round._leave_receipt(posted=[], broke=[], today=date(2026, 12, 9))
+
+
+def _settings_with_webhook():
+    """알림 주소만 들어 있는 설정. 한 자리로 모았다는 사실을 함께 지킨다."""
+    return Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        automation_webhook_url="https://discord.example/api/webhooks/1/abc",
+    )
