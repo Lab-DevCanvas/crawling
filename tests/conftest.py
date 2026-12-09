@@ -143,6 +143,25 @@ def client(fake_db, monkeypatch):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_politeness_waiting(monkeypatch):
+    """요청 간격을 0으로 둔다 — 시험은 상대 서버에 요청하지 않는다.
+
+    이 간격(기본 0.2초)은 **상대 서버의 레이트리밋을 지키기 위한 값**이다. 시험은 저장된
+    응답을 읽으므로 지켜야 할 상대가 없는데, 그 기다림은 그대로 일어난다 — 한 파일에서만
+    99번 자고 20초를 썼다(전체 시험 시간의 상당 부분이었다).
+
+    값을 지우는 것이 아니라 **환경변수로 덮는다**: 정책이 어디서 오는지는 그대로 두고
+    (`Settings` 한 곳), 시험 환경에서만 0이 된다. 간격이 정책대로 전달되는지는
+    `test_collector_http.py`가 설정값과 견주어 따로 본다 — 그래서 이 덮어쓰기가 그 검사를
+    무력화하지 않는다.
+    """
+    monkeypatch.setenv("COLLECTOR_REQUEST_INTERVAL_SECONDS", "0")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 def pytest_addoption(parser):
     """`--require-bash` — 배포 리허설을 **건너뛰지 못하게** 한다.
 
