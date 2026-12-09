@@ -275,6 +275,9 @@ class JobkoreaRawItem(BaseModel):
         default=None, description='고용형태(상세페이지 RecruitmentItem "고용형태")'
     )
     job_category: list[str] | None = None
+    application_url: str | None = Field(
+        default=None, description="확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음"
+    )
 
 
 class LhApplyRawItem(BaseModel):

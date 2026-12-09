@@ -936,6 +936,7 @@ _필드 없음_
 |---|---|---|---|
 | `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
 | `application` | [`ApplicationInfo`](#applicationinfo) 또는 `null` | 아니오 | AI가 추출한 지원 정보 |
+| `application_url` | `string` 또는 `null` | 아니오 | 수집 시점에 확인한 홈페이지 지원 URL(없거나 미확인이면 null) |
 | `benefits` | array of [`BenefitItem`](#benefititem) | 아니오 | AI가 추출한 혜택 목록 |
 | `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
@@ -1318,6 +1319,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `application_url` | `string` 또는 `null` | 아니오 | 확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음 |
 | `company` | `string` 또는 `null` | 아니오 | 회사명(상세페이지 h2, 없으면 달력의 회사명으로 대체) |
 | `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO, 상세페이지에서만 확인 가능) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
