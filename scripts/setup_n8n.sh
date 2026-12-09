@@ -58,6 +58,9 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 install -d -m 755 "$HOME_DIR"
+# 마운트할 자리를 **먼저** 만든다. 없는 경로를 마운트하면 도커가 빈 폴더를 만들고, 그 뒤에
+# 열쇠를 넣어도 컨테이너는 이미 다른 것을 보고 있다.
+install -d -m 755 /opt/taco-n8n/keys /opt/taco-n8n/workflows
 
 docker volume create taco-n8n-data >/dev/null
 docker pull "$IMAGE" >/dev/null 2>&1 || true
@@ -68,6 +71,8 @@ docker run -d \
   --restart unless-stopped \
   -p 0.0.0.0:5678:5678 \
   -v taco-n8n-data:/home/node/.n8n \
+  -v /opt/taco-n8n/keys:/keys:ro \
+  -v /opt/taco-n8n/workflows:/workflows:ro \
   -e N8N_HOST=0.0.0.0 \
   -e N8N_SECURE_COOKIE=false \
   -e N8N_PORT=5678 \
@@ -83,6 +88,9 @@ docker run -d \
   -e EXECUTIONS_DATA_MAX_AGE=720 \
   -e GENERIC_TIMEZONE=Asia/Seoul \
   -e TZ=Asia/Seoul \
+  -e N8N_WEBHOOK_SECRET="${N8N_WEBHOOK_SECRET:-}" \
+  -e AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-}" \
+  -e MARKETING_HOST="${MARKETING_HOST:-}" \
   --memory 1g \
   --cpus 1.0 \
   "$IMAGE" >/dev/null

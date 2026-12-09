@@ -34,6 +34,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from logging import Logger
@@ -568,3 +569,105 @@ def readiness(target: WebhookTarget) -> str:
     if target.enabled:
         return "알림: 켜짐"
     return "알림: 꺼짐 — 받을 주소가 설정되지 않았다. 설정하면 다시 켜진다"
+
+
+# ── 자동화 내역 보고 ────────────────────────────────────────────────────────────
+#
+# 사람 손 없이 돈 일은 **돌았다는 사실 자체가 전달되지 않는다.** 실패만 알리면 성공한 자동화는
+# 아무 흔적도 남기지 않고, 그러면 "요즘 저게 아직 도는가"를 아무도 확신하지 못한다.
+#
+# 그래서 알림 하나로 **무슨 작업이 무슨 내용으로 진행됐는지**까지 읽히게 한다. 셋이 필요하다:
+# 요약(사람이 읽을 몇 줄), 찾아갈 링크(실행 기록·저장소), 그리고 전문(첨부 파일). 요약만 보내면
+# 다시 로그를 열어야 하고, 전문만 보내면 읽히지 않는다.
+
+
+@dataclass(frozen=True)
+class Link:
+    """찾아갈 자리 하나. 주소가 없으면 **없다고 말한다** — 조용히 빠지지 않는다.
+
+    왜 빈 링크를 지우지 않는가: 링크가 없는 이유는 둘이다(그 작업에 그런 기록이 없다 / 주소
+    설정이 빠졌다). 조용히 지우면 둘이 같아 보이고, 설정이 빠진 것을 아무도 고치지 않는다.
+    """
+
+    label: str
+    url: str
+    #: 주소가 없을 때 적을 말. 비면 그 줄을 아예 쓰지 않는다(그 작업에 그 기록이 없는 경우).
+    absent: str = ""
+
+    def line(self) -> str:
+        if self.url.strip():
+            return f"- {self.label}: {self.url.strip()}"
+        if self.absent.strip():
+            return f"- {self.label}: {self.absent.strip()}"
+        return ""
+
+
+def link_lines(links: Sequence[Link]) -> list[str]:
+    """링크 묶음을 알림에 들어갈 줄들로. 하나도 없으면 빈 목록."""
+    written = [line for line in (link.line() for link in links) if line]
+    return ["**찾아갈 자리**", *written] if written else []
+
+
+def _chunks(lines: Sequence[str], limit: int) -> list[str]:
+    """줄들을 받는 쪽 상한에 맞게 **여러 덩어리로 나눈다.**
+
+    자르지 않고 나누는 이유: 자동화 내역은 "무엇을 했는지"의 목록이고, 그 목록의 뒤쪽을 자르면
+    **올라간 글 하나가 알림에서 사라진다.** 그 사라짐은 아무것도 실패시키지 않으므로 아무도
+    모른다. 길면 메시지를 더 보내는 쪽이 싸다.
+
+    한 줄이 혼자서 상한을 넘으면 그 줄만은 자른다 — 나눌 자리가 없다.
+    """
+    chunks: list[str] = []
+    current: list[str] = []
+    length = 0
+    for line in lines:
+        piece = line if len(line) <= limit else _truncated(line, limit)
+        if current and length + len(piece) + 1 > limit:
+            chunks.append(NEWLINE.join(current))
+            current, length = [], 0
+        current.append(piece)
+        length += len(piece) + 1
+    if current:
+        chunks.append(NEWLINE.join(current))
+    return chunks
+
+
+def automation_report(
+    target: WebhookTarget,
+    logger: Logger,
+    *,
+    title: str,
+    lines: Sequence[str],
+    links: Sequence[Link] = (),
+    attachments: Sequence[Attachment] = (),
+    severity: Severity = Severity.SUCCESS,
+) -> bool:
+    """사람 손 없이 돈 일 하나를 보고한다. 보냈으면 참.
+
+    부르는 쪽이 지켜야 하는 하나: **실제로 무슨 일이 일어났을 때만 부른다.** 아무것도 하지
+    않은 회차(키가 없어 꺼져 있었다, 시험 실행이었다)까지 보고하면 받는 사람은 며칠 안에 이
+    알림을 읽지 않게 되고, 그러면 정작 올라간 글도 묻힌다.
+
+    첨부는 첫 메시지에만 붙는다 — 전문은 한 벌이면 되고, 나뉜 뒤 메시지는 요약의 뒷부분이다.
+    """
+    if not target.enabled:
+        return False
+    body = [*lines, *link_lines(links)]
+    parts = _chunks(body, MAX_DESCRIPTION) or [title]
+    sent = False
+    for index, part in enumerate(parts):
+        suffix = "" if len(parts) == 1 else f" ({index + 1}/{len(parts)})"
+        delivery = notify(
+            target,
+            f"{title}{suffix}",
+            part.split(NEWLINE),
+            severity,
+            attachments=tuple(attachments) if index == 0 else (),
+        )
+        if delivery is Delivery.SENT:
+            sent = True
+        else:
+            # 보내지 못한 것을 **기록은 한다.** 알림이 못 나간 회차는 화면상 조용한 회차와
+            # 구별되지 않으므로, 기계 안에는 흔적이 남아야 한다.
+            logger.warning("자동화 보고를 보내지 못했다: %s (%s)", title, delivery.name)
+    return sent

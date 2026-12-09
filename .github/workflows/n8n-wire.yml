@@ -1,0 +1,52 @@
+name: Wire n8n to publish marketing
+
+# **손으로만 돈다.** 기계 두 대의 신뢰 관계(ssh 열쇠·강제 명령)를 바꾸는 일이므로, 머지마다
+# 자동으로 다시 엮지 않는다 — 엮는 일은 한 번이고, 바뀌는 것은 워크플로 정의뿐이다.
+on:
+  workflow_dispatch: {}
+
+# 배포와 같은 묶음에 둔다. 컨테이너를 다시 띄우는 동안 배포가 끼면 둘이 같은 자리를 만진다.
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  wire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: 비밀값 조회에 필요한 의존성만 설치
+        run: pip install httpx pydantic pydantic-settings
+
+      - name: Infisical에서 비밀값 받기
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: prod
+        run: python scripts/export_infisical_env.py
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: 기계 두 대를 엮는다
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          AIRFLOW_VM: taco-airflow-vm
+          AIRFLOW_ZONE: us-central1-a
+          COLLECTOR_VM: ${{ env.COLLECTOR_VM_NAME }}
+          COLLECTOR_ZONE: ${{ env.COLLECTOR_GCP_ZONE }}
+        run: bash scripts/wire_n8n.sh

@@ -39,8 +39,12 @@ DECLARED_ABSENT: dict[str, str] = {
     "MARKETING_GOOGLE_AI_API_KEY": (
         "마케팅 글을 쓰는 모델의 키다. 검색이 쓰는 키와 달라야 한도가 나뉜다. 넣으면 이 항목을 지울 것"
     ),
-    "MARKETING_DISCORD_WEBHOOK_URL": (
-        "마케팅 전용 알림 자리다. 실패 알림과 섞으면 장애 신호가 묻힌다. 넣으면 이 항목을 지울 것"
+    "N8N_MARKETING_WEBHOOK_URL": (
+        "n8n에 발행 워크플로를 넣은 뒤 그 화면이 알려 주는 주소다. 넣으면 이 항목을 지울 것"
+    ),
+    "N8N_WEBHOOK_SECRET": (
+        "아무 긴 무작위 글자면 된다. n8n 컨테이너와 오케스트레이터가 같은 값을 들고 있어야 한다."
+        " 넣으면 이 항목을 지울 것"
     ),
     "MARKETING_INSTAGRAM_ACCESS_TOKEN": (
         "전문 계정 전환과 앱 심사를 통과해야 발급된다. 넣으면 이 항목을 지울 것"

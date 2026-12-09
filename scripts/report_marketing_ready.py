@@ -48,7 +48,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 #: 플랫폼에 속하지 않지만 회차의 품질을 바꾸는 값.
 HELPFUL: dict[str, str] = {
     "marketing_google_ai_api_key": "한 줄 요약을 모델이 쓴다. 없으면 원문 요약을 그대로 쓴다",
-    "marketing_discord_webhook_url": "회차 보고를 받을 자리. 없으면 보고가 조용히 꺼진다",
+    "automation_webhook_url": "자동화 내역을 받을 자리. 비면 실패 알림 주소를 쓴다",
 }
 
 

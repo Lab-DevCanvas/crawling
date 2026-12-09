@@ -1,0 +1,130 @@
+{
+  "name": "taco-marketing-publish",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "taco-marketing",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-marketing",
+      "name": "Airflow가 깨운다",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -300,
+        0
+      ],
+      "webhookId": "taco-marketing"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.headers['x-taco-token'] }}",
+              "rightValue": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-token",
+      "name": "머리말이 맞는가",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ $execution.id }} {{ $json.body.airflow_run_id || \"\" }} {{ $json.body.lookback_days || 3 }}'",
+        "executeOnce": true
+      },
+      "id": "run-round",
+      "name": "회차를 돌린다",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        160,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 60000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AUTOMATION_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: \"[실패] n8n이 마케팅 발행을 돌리지 못했다 — 실행 \" + $execution.id + \" · \" + ($json.error || \"사유 없음\") }) }}",
+        "options": {}
+      },
+      "id": "say-it-died",
+      "name": "나 자신이 죽었다",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Airflow가 깨운다": {
+      "main": [
+        [
+          {
+            "node": "머리말이 맞는가",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "머리말이 맞는가": {
+      "main": [
+        [
+          {
+            "node": "회차를 돌린다",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "회차를 돌린다": {
+      "main": [
+        [],
+        [
+          {
+            "node": "나 자신이 죽었다",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "active": true
+}

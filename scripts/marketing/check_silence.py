@@ -1,0 +1,75 @@
+"""발행이 **아무 말도 하지 않았는지** 본다 — 돌지 못한 회차는 스스로 알릴 수 없다.
+
+실행:
+    python scripts/marketing/check_silence.py
+
+왜 이 자리가 따로 있는가: 발행은 n8n이 돌리고 재시도까지 n8n이 맡는다. 그래서 Airflow는
+"보냈다"까지만 알고, 회차가 **아예 돌지 못한** 경우(컨테이너가 안 떴다, 웹훅이 오지 않았다,
+n8n이 죽어 있었다)는 코드가 돌지 않았으니 코드가 말할 수 없다. 그 침묵을 깨는 유일한 방법은
+돌았다는 **흔적의 부재**를 보는 것이고, 흔적(쪽지)은 회차가 도는 기계에 남으므로 이 판단도
+그 기계에서 돌아야 한다.
+
+왜 이름이 `check_`가 아닌가: 관문이 아니다. 사람이 손대야 할 것을 알리는 자리이고, 침묵을
+찾았을 때도 **종료 코드는 0**이다 — 0이 아니면 회차 실패 알림과 침묵 알림이 겹쳐 같은 사실이
+두 번 온다.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import pathlib
+import sys
+from datetime import UTC, datetime
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
+from scripts.console import force_utf8_output  # noqa: E402
+from scripts.env_file import load_env_file  # noqa: E402
+from scripts.marketing.run_round import RECEIPT, _webhook  # noqa: E402
+from scripts.orchestration import links, notifications  # noqa: E402
+from scripts.orchestration.marketing import silence_reason  # noqa: E402
+from src.shared.config.settings import get_settings  # noqa: E402
+
+
+def _receipt() -> dict[str, object] | None:
+    """쪽지를 읽는다. 없거나 깨졌으면 **없는 것으로 본다** — 둘 다 "돌았다는 증거가 없다"다."""
+    try:
+        return dict(json.loads(RECEIPT.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    force_utf8_output()
+    load_env_file()
+    settings = get_settings()
+    reason = silence_reason(_receipt(), now=datetime.now(UTC))
+    if not reason:
+        print("[marketing] 발행이 제때 보고했다 — 알리지 않는다")
+        return 0
+
+    print(f"[marketing] 침묵: {reason}")
+    notifications.automation_report(
+        notifications.WebhookTarget(url=_webhook(settings)),
+        logging.getLogger("marketing"),
+        title="마케팅 발행이 보고하지 않았다",
+        lines=[
+            reason,
+            "",
+            "**무엇을 봐야 하나**",
+            "- n8n 실행 기록에 그 회차가 있는가(없으면 웹훅이 오지 않았다)",
+            "- 있는데 실패했는가(있으면 n8n이 재시도를 다 썼다)",
+        ],
+        links=[
+            links.n8n_execution(settings.n8n_base_url, execution_id="list"),
+            links.airflow_run(settings.airflow_base_url, dag_id="publish_marketing", run_id=""),
+            links.repo_file(settings.repo_base_url, path="scripts/marketing/check_silence.py"),
+        ],
+        severity=notifications.Severity.FAILURE,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
