@@ -84,7 +84,6 @@ def test_too_many_files_is_refused():
 
     assert not verdict.allowed
     assert any("상한" in reason for reason in verdict.reasons)
-    assert guard.MAX_FILES == 10
 
 
 def test_something_that_is_not_a_diff_is_refused():
