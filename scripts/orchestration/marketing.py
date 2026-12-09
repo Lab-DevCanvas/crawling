@@ -178,6 +178,19 @@ def trigger_payload(*, run_id: str, revision: str, lookback_days: int) -> dict[s
     }
 
 
+def trigger_is_unset(*, url: str, secret: str) -> bool:
+    """아직 **켜지 않은** 상태인지 — 주소도 머리말도 없으면 참.
+
+    켜지 않은 것과 반쯤 설정한 것을 가르는 이유: 둘을 같이 실패로 다루면, 키를 넣기 전까지
+    매일 한 번 빨간불이 켜진다. 사람이 이미 아는 사실을 매일 알리는 신호는 며칠 안에
+    무시되고, 그 무시는 **진짜 실패가 왔을 때도** 이어진다.
+
+    반대로 둘 다 조용히 넘기면 반쯤 설정한 상태(주소만 넣고 머리말을 잊은 날)가 묻힌다 —
+    그 쪽은 "넣었는데 안 돈다"가 되어 가장 찾기 어렵다. 그래서 가르는 것이다.
+    """
+    return not url.strip() and not secret.strip()
+
+
 def trigger_failure_reason(*, url: str, secret: str) -> str:
     """깨울 수 없는 상태면 그 사유, 아니면 빈 문자열.
 

@@ -19,6 +19,7 @@ from scripts.orchestration.marketing import (
     build_marketing_command,
     silence_reason,
     trigger_failure_reason,
+    trigger_is_unset,
     trigger_payload,
 )
 
@@ -51,6 +52,19 @@ def test_a_trigger_that_cannot_fire_says_so(url: str, secret: str, expected: str
     reason = trigger_failure_reason(url=url, secret=secret)
 
     assert expected in reason if expected else reason == ""
+
+
+def test_a_trigger_that_was_never_set_up_is_not_a_failure():
+    """켜지 않은 상태를 실패로 두면 키를 넣기 전까지 매일 빨간불이 켜지고, 사람이 이미 아는
+    사실을 매일 알리는 신호는 며칠 안에 무시된다 — 그 무시는 진짜 실패에도 이어진다."""
+    assert trigger_is_unset(url="", secret="")
+
+
+def test_a_half_configured_trigger_is_a_failure():
+    """주소만 넣고 머리말을 잊은 날을 조용히 넘기면 "넣었는데 안 돈다"가 되고, 그 쪽이
+    가장 찾기 어렵다."""
+    assert not trigger_is_unset(url="https://n8n.example/webhook/x", secret="")
+    assert trigger_failure_reason(url="https://n8n.example/webhook/x", secret="")
 
 
 def test_the_payload_carries_the_handles_back():

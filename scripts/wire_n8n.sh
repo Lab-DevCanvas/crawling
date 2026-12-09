@@ -24,6 +24,9 @@ set -euo pipefail
 : "${AIRFLOW_ZONE:?그 기계의 영역}"
 : "${COLLECTOR_VM:?회차를 돌릴 기계 이름}"
 : "${COLLECTOR_ZONE:?그 기계의 영역}"
+# 비밀값이 없으면 **엮지 않는다.** 빈 값으로 엮으면 n8n의 머리말 검사가 빈 글자와 비교하게
+# 되어, 머리말 없는 요청까지 통과한다 — 주소만 알면 발행이 도는 상태가 된다. 열린 쪽으로
+# 넘어지지 않게 닫힌 쪽으로 멈춘다.
 : "${N8N_WEBHOOK_SECRET:?깨우는 머리말 값}"
 : "${AUTOMATION_WEBHOOK_URL:?n8n이 죽었을 때 한 줄을 보낼 자리}"
 

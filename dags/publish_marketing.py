@@ -39,6 +39,7 @@ import urllib.request
 from datetime import timedelta
 
 import pendulum
+from airflow.exceptions import AirflowSkipException
 from airflow.sdk import dag, task
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -48,6 +49,7 @@ from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.marketing import (  # noqa: E402
     TRIGGER_TIMEOUT_SECONDS,
     trigger_failure_reason,
+    trigger_is_unset,
     trigger_payload,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
@@ -94,6 +96,10 @@ def publish_marketing() -> None:
     @task(execution_timeout=TRIGGER_TIMEOUT)
     def wake() -> None:
         """n8n의 발행 워크플로를 한 번 깨운다. 그 뒤는 n8n의 일이다."""
+        if trigger_is_unset(url=CONFIG.n8n_webhook_url, secret=CONFIG.n8n_webhook_secret):
+            # 아직 켜지 않았다. **건너뛴다** — 실패로 두면 키를 넣기 전까지 매일 빨간불이
+            # 켜지고, 사람이 이미 아는 사실을 매일 알리는 신호는 곧 무시된다.
+            raise AirflowSkipException("발행 트리거가 아직 설정되지 않았다(비밀값 두 개)")
         blocked = trigger_failure_reason(
             url=CONFIG.n8n_webhook_url, secret=CONFIG.n8n_webhook_secret
         )
