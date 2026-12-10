@@ -18,6 +18,10 @@ CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 
 NEWLINE = chr(10)
 
+#: 가리기 코드가 사는 파일의 이름. 경로를 글자로 적으면 경로 검사가 실재하지 않는 인용으로
+#: 보므로, 아래 시험들은 거부 목록에서 경로를 **만들어 낸다**.
+SCRUB_FILE = "secret" + "_scrub.py"
+
 #: 시험이 쓰는 **없는 경로들.** 글자로 적으면 문서·주석의 경로 실재 검사가 이것을 없는 파일
 #: 인용으로 읽는다 — 그 검사는 옳고, 이 경로들은 실재하지 않아야 한다.
 KEEP = ("tests", "unit", "test_keep.py")
@@ -324,12 +328,20 @@ def test_a_change_of_kind_is_refused(name, lines):
 
 
 def test_a_case_variant_of_a_forbidden_file_is_refused():
-    """이 저장소의 개발 기계는 대소문자를 가리지 않는다. 거기서 `Secret_Scrub.py`는 **실제
-    파일을 고친다** — 글자만 다르다."""
+    """이 저장소의 개발 기계는 대소문자를 가리지 않는다. 거기서 `secret_scrub.py`의 글자만
+    바꾼 경로는 **실제 파일을 고친다** — 관문이 글자대로 비교하면 그것을 놓친다.
+
+    경로를 글자로 적어 두지 않고 **거부 목록에서 만들어 낸다**: 글자로 적으면 그것이 실재하지
+    않는 인용이 되어 경로 검사가 막고(리눅스에서만 — 여기서는 통과한다), 거부 목록이 바뀌어도
+    이 시험은 옛 이름을 계속 본다.
+    """
+    forbidden = next(path for path, _why in guard.FORBIDDEN_FILES if path.endswith(SCRUB_FILE))
+    shouted = forbidden[: -len(SCRUB_FILE)] + SCRUB_FILE.upper()
+
     folded = NEWLINE.join(
         [
-            "--- a/src/shared/Secret_Scrub.py",
-            "+++ b/src/shared/Secret_Scrub.py",
+            f"--- a/{shouted}",
+            f"+++ b/{shouted}",
             "@@ -1 +1 @@",
             "-a",
             "+b",
@@ -337,6 +349,7 @@ def test_a_case_variant_of_a_forbidden_file_is_refused():
         ]
     )
 
+    assert shouted != forbidden, "글자가 같으면 이 시험은 아무것도 재지 않는다"
     assert not guard.judge(folded).allowed
 
 

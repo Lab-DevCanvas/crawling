@@ -28,6 +28,20 @@ from src.shared.config import get_settings
 _POOL_SIZE = 5
 _MAX_OVERFLOW = 2
 
+#: 커넥션을 몇 초 뒤에 **버리고 새로 맺는가**.
+#:
+#: 이 값이 없으면(SQLAlchemy 기본값 -1) 커넥션을 영원히 붙잡는다. 그런데 사이에 있는 연결
+#: 풀러는 제 기준으로 **먼저 끊는다** — pgbouncer의 `server_idle_timeout`은 기본 600초,
+#: `server_lifetime`은 3600초이고, 설정을 다시 읽거나 자동 생성된 데이터베이스가 만료되면
+#: 그 자리에서 클라이언트를 끊는다. 그때 풀러가 보내는 말이 `FATAL 08P01: database removed`다.
+#:
+#: 끊긴 커넥션은 우리 풀에 **살아 있는 것처럼 남아 있고**, 그것을 집은 사용자 요청이 500을
+#: 받는다. 실제로 2026-12-10 오후에 그렇게 났고, 알림은 DB가 사라진 것처럼 읽혔다.
+#:
+#: 그래서 풀러의 가장 짧은 기준보다 넉넉히 아래로 둔다. 이 값을 올릴 때는 풀러의
+#: `server_idle_timeout`을 먼저 확인할 것 — 그보다 크면 이 설정은 아무 일도 하지 않는다.
+_POOL_RECYCLE_SECONDS = 240
+
 
 def is_configured() -> bool:
     """관계형 저장소를 쓸 수 있는 상태인가 — 테스트와 CI가 건너뛸지 판단하는 기준."""
@@ -51,8 +65,16 @@ def get_engine() -> Engine:
         if url.startswith(prefix):
             url = "postgresql+psycopg://" + url[len(prefix) :]
             break
+    # `pool_pre_ping`과 `pool_recycle`은 **둘 다** 필요하다. 미리 찔러보기는 꺼낼 때 한 번
+    # 보는 것이어서 이미 끊긴 커넥션을 조용히 바꿔 주지만, 꺼낸 **뒤에** 끊기면 막지 못한다.
+    # 재활용은 애초에 풀러가 끊을 만큼 오래 붙잡지 않게 해 그 창을 좁힌다.
     return create_engine(
-        url, pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW, pool_pre_ping=True, future=True
+        url,
+        pool_size=_POOL_SIZE,
+        max_overflow=_MAX_OVERFLOW,
+        pool_pre_ping=True,
+        pool_recycle=_POOL_RECYCLE_SECONDS,
+        future=True,
     )
 
 

@@ -47,6 +47,7 @@ CI 연결은 `.github/workflows/ci.yml`과 `.pre-commit-config.yaml`에 있다 �
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from functools import cache
@@ -225,6 +226,36 @@ def _ignored_by_git(repo_root: Path, cited: str) -> bool:
     return completed.returncode == 0
 
 
+@cache
+def _names_in(folder: Path) -> frozenset[str]:
+    """그 폴더가 **실제로 가진 이름들**. 한 번 읽고 기억한다."""
+    try:
+        return frozenset(entry.name for entry in folder.iterdir())
+    except (FileNotFoundError, NotADirectoryError, PermissionError, OSError):
+        return frozenset()
+
+
+def _exists_as_written(base: Path, cited: str, *, anchor: Path) -> bool:
+    """`Path.exists()`를 쓰지 않는 이유: 개발 기계의 파일 시스템은 대소문자를 가리지 않아
+    `Src/Shared/Foo.py`에도 참을 준다. 그러면 **로컬 관문은 초록이고 CI만 빨갛다** — 실제로
+    그렇게 갈려서, 글자만 다른 인용이 로컬 검사를 통과해 올라갔다.
+
+    `..`를 먼저 접은 뒤, `anchor` 아래의 칸들을 **그 폴더가 가진 이름과 글자까지** 맞춘다.
+    `anchor` 밖으로 나간 경로는 이 저장소가 답할 수 있는 것이 아니므로 있는 그대로 본다.
+    """
+    candidate = Path(os.path.normpath(base / cited))
+    try:
+        inside = candidate.relative_to(anchor)
+    except ValueError:
+        return candidate.exists()
+    here = anchor
+    for segment in inside.parts:
+        if segment not in _names_in(here):
+            return False
+        here = here / segment
+    return True
+
+
 def _is_build_output(repo_root: Path, cited: str) -> bool:
     """빌드가 만드는 자리인가. 그 자리는 clone 직후에 없는 것이 정상이다."""
     return _ignored_by_git(repo_root, cited)
@@ -299,11 +330,14 @@ def check_file(repo_root: Path, path: Path, display: str | None = None) -> list[
             # 이웃으로 해석한다 — 코드 파일의 경로 인용은 아래 두 모양이 그대로 본다.
             if path.suffix.lower() != ".md":
                 continue
-            if (path.parent / cited).exists():
+            if _exists_as_written(path.parent, cited, anchor=repo_root):
                 continue
         elif (
-            (repo_root / cited).exists()
-            or any((repo_root / sub / cited).exists() for sub in SUBPROJECT_ROOTS)
+            _exists_as_written(repo_root, cited, anchor=repo_root)
+            or any(
+                _exists_as_written(repo_root / sub, cited, anchor=repo_root)
+                for sub in SUBPROJECT_ROOTS
+            )
             or _is_build_output(repo_root, cited)
         ):
             continue

@@ -22,6 +22,11 @@ from src.api.middleware.correlation import get_correlation_id
 from src.api.schemas.ai_search import AISearchStreamError
 from src.core.ports.alerting import AlertLevel
 from src.shared.errors.base import AppError
+from src.shared.errors.storage import (
+    RETRY_AFTER_SECONDS,
+    StorageUnavailableError,
+    connection_was_lost,
+)
 
 logger = logging.getLogger("taco_infocroll.api")
 
@@ -48,7 +53,14 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
-def _alert_about(request: Request, exc: Exception, correlation_id: str) -> None:
+def _alert_about(
+    request: Request,
+    exc: Exception,
+    correlation_id: str,
+    *,
+    title: str = "서버 오류",
+    level: AlertLevel = AlertLevel.FAILURE,
+) -> None:
     """서버 오류를 사람에게 알린다 — **응답을 막지 않는다.**
 
     왜 여기서 보내는가: 500은 "누가 봐야 하는 일"의 정의다. 로그에만 남기면 사람이 로그를 볼
@@ -78,9 +90,9 @@ def _alert_about(request: Request, exc: Exception, correlation_id: str) -> None:
     if alerts is None:
         return
     delivery = alerts.send_exception(
-        "서버 오류",
+        title,
         exc,
-        AlertLevel.FAILURE,
+        level,
         context=(
             f"경로: {request.method} {request.url.path}",
             f"요청 식별자: {correlation_id}",
@@ -109,6 +121,33 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         exc,
         correlation_id,
     )
+    if connection_was_lost(exc):
+        # **500이 아니다.** 500은 "우리 코드가 틀렸다"는 뜻이고 부르는 쪽은 다시 해도
+        # 소용없다고 읽는다. 커넥션이 죽은 것은 그 반대다 — 다시 하면 된다.
+        #
+        # 알림도 FAILURE가 아니다. 2026-12-10 오후에 이것이 FAILURE로 왔고, 사람은
+        # `database removed`를 "DB가 사라졌다"로 읽었다. DB는 살아 있었다. 손쓸 일이
+        # 없는 고장을 손쓰라고 부르면 **정작 손쓸 일이 왔을 때 믿지 않게 된다.**
+        #
+        # 조용히 삼키지도 않는다: 같은 것이 계속 오면 풀러나 서버가 정말 아픈 것이고,
+        # 그 판단은 횟수를 보는 사람이 한다(알림의 지문이 같은 것끼리 묶어 준다).
+        _alert_about(
+            request,
+            exc,
+            correlation_id,
+            title="저장소 연결 끊김",
+            level=AlertLevel.WARNING,
+        )
+        response = problem_response(
+            request=request,
+            status_code=StorageUnavailableError.http_status,
+            code=StorageUnavailableError.code,
+            detail="storage temporarily unavailable",
+            correlation_id=correlation_id,
+        )
+        response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
+        return response
+
     _alert_about(request, exc, correlation_id)
     return problem_response(
         request=request,
