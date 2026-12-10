@@ -5,6 +5,21 @@ on:
     branches: ["**"]
   pull_request:
 
+# 같은 브랜치에 연달아 밀면 앞의 실행을 버린다 — 지난 커밋의 결과는 아무도 보지 않고,
+# 버리지 않으면 느린 실행들이 줄을 서서 **지금 커밋의 판정이 가장 늦게** 나온다.
+#
+# `main`에서는 버리지 않는다: 이 워크플로의 성공이 배포를 깨우므로(`deploy-gcp.yml`의
+# `workflow_run`), 버린 실행은 **배포가 일어나지 않은 상태**를 만들고 그것을 말해 주는
+# 알림이 없다 — 아무것도 실패하지 않았고 서버만 옛 코드로 서 있는 부류의 고장이다.
+#
+# 한 커밋에 판정이 **둘**인 것(브랜치 푸시와 PR이 각각 돈다)은 이것으로 풀리지 않는다.
+# 둘은 다른 `github.ref`를 들고 있어 서로 다른 묶음이다. 방아쇠를 좁히면 풀리지만, 그러면
+# "검사를 받지 않은 가지"가 생긴다 — 그 거래는 사람이 고를 일이다
+# (`tests/unit/test_workflow_ordering.py`가 현재의 선택을 적고 있다).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
