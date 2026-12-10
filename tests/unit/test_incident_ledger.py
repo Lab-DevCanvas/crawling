@@ -68,8 +68,50 @@ def test_old_lines_stop_counting(ledger: Path):
     now = incidents.record(signature="KeyError:abc", title="지금 것", now=_at("2026-12-01"))
 
     assert now.nth == 1
+
+
+def test_writing_never_rewrites_the_file(ledger: Path):
+    """적는 쪽은 **덧붙이기만** 한다.
+
+    전에는 보존 기간을 넘긴 줄이 있는 날에만 파일을 다시 썼는데, 바로 그 날이 줄을 잃는
+    날이었다: 동시에 알리는 두 작업 중 하나가 읽은 뒤 다른 하나가 쓰면 먼저 쓴 줄이 통째로
+    사라진다. 사라지는 것이 **실패 기록**이라, 사라졌다는 사실조차 남지 않는다.
+
+    그래서 오래된 줄이 있어도 적는 쪽은 그것을 건드리지 않는다. 읽는 쪽이 기간으로 거르므로
+    판단은 그대로다.
+    """
+    incidents.record(signature="KeyError:abc", title="오래된 것", now=_at("2026-01-01"))
+    incidents.record(signature="KeyError:abc", title="지금 것", now=_at("2026-12-01"))
+
     body = ledger.read_text(encoding="utf-8")
-    assert "오래된 것" not in body, "보존 기간을 넘긴 줄이 남아 있다"
+
+    assert "오래된 것" in body, "적는 쪽이 파일을 다시 썼다 — 동시에 쓴 줄을 잃는 경로다"
+    assert "지금 것" in body
+
+
+def test_pruning_drops_what_is_too_old(ledger: Path):
+    """지우는 일은 하루 한 번 한 곳에서만 한다. 그 한 곳이 실제로 지우는지 — 지우지 않으면
+    이력이 조용히 늘고, 그 늘어남은 실패를 알리는 길 위에 있다.
+    """
+    incidents.record(signature="KeyError:abc", title="오래된 것", now=_at("2026-01-01"))
+    incidents.record(signature="KeyError:abc", title="지금 것", now=_at("2026-12-01"))
+
+    dropped = incidents.prune(ledger)
+
+    body = ledger.read_text(encoding="utf-8")
+    assert dropped == 1
+    assert "오래된 것" not in body
+    assert "지금 것" in body, "지울 것과 남길 것을 가르지 못했다"
+
+
+def test_pruning_nothing_leaves_the_file_alone(ledger: Path):
+    """버릴 것이 없으면 파일을 다시 쓰지 않는다 — 쓸 이유가 없는 쓰기는 줄을 잃을 기회만
+    만든다."""
+    incidents.record(signature="KeyError:abc", title="지금 것", now=_at("2026-12-01"))
+    before = ledger.read_text(encoding="utf-8")
+
+    assert incidents.prune(ledger) == 0
+    assert ledger.read_text(encoding="utf-8") == before
 
 
 def test_a_broken_line_does_not_stop_the_count(ledger: Path):

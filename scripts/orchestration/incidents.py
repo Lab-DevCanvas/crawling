@@ -52,6 +52,10 @@ from typing import Final
 #: 오케스트레이터 컨테이너에서 호스트로 이어진 자리는 `/opt/airflow` 하나뿐이다
 #: (`scripts/gcp_deploy_airflow.sh`의 `-v …/state:/opt/airflow`). 홈 디렉터리는 이어져
 #: 있지 않다 — 거기 두었을 때 이력은 **배포마다 0으로 돌아갔고**, 그러면 세 번째 재발도
+
+#: 줄 바꿈. 글자로 적는 이유는 이 저장소의 다른 표준 라이브러리 모듈과 같다 —
+#: 역슬래시가 도구를 지나며 사라지는 일이 있었다.
+NEWLINE = chr(10)
 #: 늘 "처음"으로 보인다. 그 거짓은 조용하다: 셈이 1이어도 알림은 정상으로 보인다.
 DEFAULT_LEDGER: Final = pathlib.Path("/opt/airflow/state/incidents.jsonl")
 
@@ -143,20 +147,49 @@ def record(
             "trace_id": trace_id,
         }
         path.parent.mkdir(parents=True, exist_ok=True)
-        # 줄이 줄어들 때(보존 기간을 넘긴 것이 있을 때)만 다시 쓴다. 그 밖에는 덧붙이기만
-        # 한다 — 매번 다시 쓰면 동시에 쓰는 두 작업이 서로의 줄을 지울 수 있다.
-        if len(rows) < len(_rows(path)):
-            body = "".join(f"{json.dumps(row, ensure_ascii=False)}\n" for row in [*rows, entry])
-            path.write_text(body, encoding="utf-8")
-        else:
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(f"{json.dumps(entry, ensure_ascii=False)}\n")
+        # **덧붙이기만 한다.** 전에는 보존 기간을 넘긴 줄이 있는 날에만 파일을 다시 썼는데,
+        # 바로 그 날이 줄을 잃는 날이었다: 동시에 알리는 두 작업 중 하나가 읽은 뒤 다른
+        # 하나가 쓰면, 먼저 쓴 줄이 통째로 사라진다. 사라지는 것은 **실패 기록**이고, 그것이
+        # 사라졌다는 사실은 아무 데도 남지 않는다.
+        #
+        # 그래서 지우는 일은 **하루 한 번 한 곳에서만** 한다(`prune()`). 그 사이 파일이
+        # 조금 길어지는 것은 읽는 쪽이 이미 기간으로 거르므로 판단을 바꾸지 않는다.
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{json.dumps(entry, ensure_ascii=False)}" + NEWLINE)
     except OSError:
         return Occurrence(signature=signature, nth=1, first_seen=stamp[:10], days_seen=1)
 
     days = {str(row.get("at", ""))[:10] for row in same} | {stamp[:10]}
     first = min(str(row.get("at", ""))[:10] for row in same) if same else stamp[:10]
     return Occurrence(signature=signature, nth=len(same) + 1, first_seen=first, days_seen=len(days))
+
+
+def prune(ledger: pathlib.Path | None = None) -> int:
+    """보존 기간을 넘긴 줄을 버리고, 버린 개수를 돌려준다.
+
+    ## 왜 적는 쪽이 하지 않는가
+
+    적는 일은 아무 때나 여러 작업이 동시에 한다. 그 자리에서 파일을 다시 쓰면 동시에 쓴 줄이
+    사라지고, **사라진 것이 실패 기록이라 사라졌다는 사실도 남지 않는다.** 그래서 적는 쪽은
+    덧붙이기만 하고, 지우는 일은 하루 한 번 도는 한 곳이 한다(`dags/daily_digest.py`).
+
+    그 하루 작업이 혼자 돈다는 보장은 오케스트레이터가 준다(같은 작업이 겹쳐 돌지 않는다).
+    그보다 강한 보장이 필요해지면 잠금 파일을 둘 자리가 여기다.
+
+    실패하면 0을 돌려준다 — 정리는 **디스크를 위한 일**이고, 그것 때문에 하루 요약이 막히면
+    손해가 거꾸로 커진다.
+    """
+    path = ledger_path(ledger)
+    try:
+        rows = _rows(path)
+        kept = _fresh(rows, today=dt.datetime.now(dt.UTC).date())
+        if len(kept) == len(rows):
+            return 0
+        body = "".join(f"{json.dumps(row, ensure_ascii=False)}" + NEWLINE for row in kept)
+        path.write_text(body, encoding="utf-8")
+    except OSError:
+        return 0
+    return len(rows) - len(kept)
 
 
 @dataclass(frozen=True)

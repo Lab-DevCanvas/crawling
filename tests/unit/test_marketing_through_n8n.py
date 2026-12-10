@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.orchestration import marketing
 from scripts.orchestration.marketing import (
     GRACE_HOURS,
     silence_reason,
@@ -271,3 +272,95 @@ def test_the_wiring_names_the_same_workflow_the_definition_does():
     assert f'WORKFLOW_NAME="{document["name"]}"' in wiring
     assert f'WEBHOOK_PATH="{webhook["parameters"]["path"]}"' in wiring
     assert "--all --active=true" not in wiring, "기계의 모든 워크플로를 켠다"
+
+
+def _finished(hours_ago: float, *, now: datetime) -> str:
+    return (now - timedelta(hours=hours_ago)).isoformat()
+
+
+def test_a_skipped_round_is_not_covered_by_the_next_one():
+    """**이 변경의 이유.** 발행은 하루 두 번 돈다. 아침 회차가 깨져도 저녁 회차가 쪽지를 새로
+    쓰면 마지막 시각이 젊어지고, 시각만 보던 감시는 조용했다 — 고장이 통째로 묻혔다.
+
+    운영자가 회차 단위로 보라고 정했다(2026-12-10). 그래서 지난 하루에 **몇 회차**가
+    보고했는지를 센다.
+    """
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    receipt = {
+        # 저녁 회차는 막 끝났다 — 시각만 보면 아무 문제가 없다.
+        "finished_at": _finished(1, now=now),
+        "posted": 1,
+        "quiet_rounds": 0,
+        # 그러나 그 앞의 회차는 이틀 전이다. 어제 아침 회차가 아예 깨어나지 못했다.
+        "recent_finishes": [_finished(1, now=now), _finished(48, now=now)],
+    }
+
+    reason = marketing.silence_reason(receipt, now=now)
+
+    assert reason, "저녁 회차가 아침의 침묵을 덮었다"
+    assert "회차" in reason
+
+
+def test_two_rounds_a_day_is_quiet():
+    """제대로 두 번 돈 날은 아무 말도 하지 않는다. 여기가 틀리면 알림이 매일 울리고, 매일
+    울리는 알림은 한 달 안에 아무도 읽지 않는다."""
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    receipt = {
+        "finished_at": _finished(1, now=now),
+        "posted": 1,
+        "quiet_rounds": 0,
+        # 수집은 `0 3,9`로 돈다 — 간격이 6시간과 18시간으로 고르지 않다. 그래서 간격이 아니라
+        # 개수를 센다. 간격에 상한을 두면 이 쪽지가 매일 거짓으로 울린다.
+        "recent_finishes": [
+            _finished(1, now=now),
+            _finished(7, now=now),
+            _finished(25, now=now),
+        ],
+    }
+
+    assert marketing.silence_reason(receipt, now=now) == ""
+
+
+def test_a_fresh_receipt_does_not_cry_wolf():
+    """배포 직후에는 지난 하루의 회차가 당연히 모자란다. 그때 알리면 **배포마다 거짓 알림이
+    온다** — 사고 이력이 배포마다 0으로 돌아가던 것과 같은 종류의 실수다."""
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    receipt = {
+        "finished_at": _finished(1, now=now),
+        "posted": 1,
+        "quiet_rounds": 0,
+        "recent_finishes": [_finished(1, now=now)],
+    }
+
+    assert marketing.silence_reason(receipt, now=now) == ""
+
+
+def test_an_old_receipt_without_the_history_still_works():
+    """이 칸이 생기기 전의 쪽지를 들고 배포되는 순간이 있다. 그때 터지거나 거짓으로 울리면,
+    고친 것이 그 자리에서 손해가 된다."""
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    receipt = {"finished_at": _finished(1, now=now), "posted": 1, "quiet_rounds": 0}
+
+    assert marketing.silence_reason(receipt, now=now) == ""
+
+
+def test_the_watchdog_expects_as_many_rounds_as_collection_actually_runs():
+    """감시가 기대하는 회차 수와 **수집이 실제로 도는 횟수**가 같아야 한다.
+
+    발행은 수집이 끝날 때 깨어난다. 수집 일정을 하루 세 번으로 바꾸고 이 값을 그대로 두면
+    감시는 한 회차가 빠져도 조용하다 — 어긋남이 조용한 쪽으로 기울어서, 고쳐야 할 날에
+    아무도 모른다.
+    """
+    schedule = next(
+        line
+        for line in (CRAWLING_ROOT / "dags" / "collect_sources.py")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.startswith("SCHEDULE_UTC")
+    )
+    hours = schedule.split('"')[1].split()[1]
+
+    assert len(hours.split(",")) == marketing.ROUNDS_PER_DAY, (
+        f"수집은 하루 {len(hours.split(','))}번 도는데 감시는 "
+        f"{marketing.ROUNDS_PER_DAY}번을 기대한다"
+    )

@@ -11,6 +11,7 @@ FastAPI 예외 핸들러 — `src/api/main.py`가 앱에 등록하는 함수들.
 """
 
 import logging
+from datetime import UTC, datetime
 
 from fastapi import Request
 from fastapi.encoders import jsonable_encoder
@@ -22,6 +23,7 @@ from src.api.middleware.correlation import get_correlation_id
 from src.api.schemas.ai_search import AISearchStreamError
 from src.core.ports.alerting import AlertLevel
 from src.shared.errors.base import AppError
+from src.shared.errors.digest import DailyDigest, digest_lines
 from src.shared.errors.storage import (
     RETRY_AFTER_SECONDS,
     StorageUnavailableError,
@@ -109,6 +111,38 @@ def _alert_about(
     )
 
 
+#: 등급 낮춘 사건을 하루 단위로 세는 자리.
+#:
+#: 프로세스 안에 둔다 — 이 기계는 사고 이력이 사는 파일에 쓸 수 없다. 그 대가와 이유는
+#: `src/shared/errors/digest.py`가 적는다.
+_DIGEST = DailyDigest()
+
+
+def _count_for_the_daily_digest(request: Request, exc: Exception, correlation_id: str) -> None:
+    """사건을 세고, 날이 바뀌었으면 지난 날의 요약을 보낸다.
+
+    개별 사건을 보내지 않는 이유는 위 주석에 있다. 보내는 것은 **센 것**이다.
+    """
+    logger.info(
+        "storage connection lost kind=%s correlationId=%s",
+        type(exc).__name__,
+        correlation_id,
+    )
+    finished = _DIGEST.add(type(exc).__name__, now=datetime.now(UTC))
+    if finished is None:
+        return
+    alerts = getattr(request.app.state, "alerts", None)
+    if alerts is None:
+        return
+    day, counted, kinds = finished
+    alerts.send(
+        "저장소 연결 끊김 — 하루 요약",
+        digest_lines(day, counted, kinds),
+        AlertLevel.WARNING,
+        trace_id=correlation_id,
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """`AppError`가 아닌 나머지 모든 예외(진짜 500) — 스택트레이스나 예외 메시지를 클라이언트에
     노출하지 않고 고정 메시지("internal server error")로 응답한다. 실제 예외는 correlationId와
@@ -130,14 +164,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         # 없는 고장을 손쓰라고 부르면 **정작 손쓸 일이 왔을 때 믿지 않게 된다.**
         #
         # 조용히 삼키지도 않는다: 같은 것이 계속 오면 풀러나 서버가 정말 아픈 것이고,
-        # 그 판단은 횟수를 보는 사람이 한다(알림의 지문이 같은 것끼리 묶어 준다).
-        _alert_about(
-            request,
-            exc,
-            correlation_id,
-            title="저장소 연결 끊김",
-            level=AlertLevel.WARNING,
-        )
+        # 그 판단은 횟수를 보는 사람이 한다. 그래서 **하루에 한 번** 센 것을 보낸다 —
+        # 등급이 낮아도 올 때마다 오면 채널은 똑같이 시끄럽고, 풀러가 설정을 다시 읽는
+        # 순간에는 여러 요청이 동시에 끊겨 한 사건이 알림 여러 개가 된다.
+        _count_for_the_daily_digest(request, exc, correlation_id)
         response = problem_response(
             request=request,
             status_code=StorageUnavailableError.http_status,

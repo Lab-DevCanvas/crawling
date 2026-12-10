@@ -378,3 +378,42 @@ def test_text_that_is_not_a_diff_is_refused():
     """모델이 산문을 돌려줬을 때 경계 판정이 "안이다"라고 말하던 자리. 적용되지 않을 글이
     통과로 보이면, 그 신호를 믿고 다음 단계(자동 적용)를 켜게 된다."""
     assert not guard.judge("나는 이 고장을 고칠 수 없다.").allowed
+
+
+def test_the_deny_list_is_the_only_thing_standing_in_front_of_these():
+    """거부 목록이 **혼자서** 일하는지.
+
+    허용 목록과 거부 목록이 겹치면, 거부 목록이 조용히 비어도 모든 시험이 초록일 수 있다 —
+    허용 목록이 대신 막아 주기 때문이다. 그런데 이 셋은 전부 허용 접두사 **안에** 있다.
+    `src/shared/`도 `scripts/orchestration/`도 `tests/`도 루프가 고칠 수 있는 자리다.
+
+    그러므로 이 셋을 지키는 것은 거부 목록뿐이고, 그것이 사라지면 루프는 자기 입을 막는 코드와
+    자기를 감시하는 코드를 고칠 수 있게 된다. 이 확인은 그 겹침이 사라지지 않도록 붙어 있다 —
+    겹침이 사라지면(허용 목록이 좁아지면) 이 시험이 먼저 깨져서 사람이 알게 된다.
+    """
+    for path, _why in guard.FORBIDDEN_FILES:
+        assert any(path.startswith(prefix) for prefix in guard.ALLOWED_PREFIXES), (
+            f"{path}는 허용 목록 밖이다 — 그렇다면 거부 목록 없이도 막히므로, "
+            "이 시험이 재려는 겹침이 더 이상 없다"
+        )
+
+
+@pytest.mark.parametrize("forbidden", [path for path, _why in guard.FORBIDDEN_FILES])
+def test_each_forbidden_file_is_refused_on_its_own(forbidden):
+    """하나씩 따로 본다. 묶어서 한 번만 확인하면 그중 하나가 목록에서 빠져도 나머지가
+    통과시켜 준다."""
+    diff = NEWLINE.join(
+        [
+            f"--- a/{forbidden}",
+            f"+++ b/{forbidden}",
+            "@@ -1 +1 @@",
+            "-a",
+            "+b",
+            "",
+        ]
+    )
+
+    verdict = guard.judge(diff)
+
+    assert not verdict.allowed, forbidden
+    assert verdict.reasons, "막았지만 이유를 적지 않았다"

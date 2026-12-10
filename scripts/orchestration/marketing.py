@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Final
 
 # ── 침묵 감시 ─────────────────────────────────────────────────────────────────
@@ -43,6 +43,13 @@ CADENCE_HOURS: Final = 24
 #: 거짓 침묵을 울리지 않기 위한 여유다.
 GRACE_HOURS: Final = 3
 
+#: 하루에 도는 발행 회차의 수.
+#:
+#: 발행은 수집이 끝날 때 깨어나고, 수집은 하루 두 번 돈다(`dags/collect_sources.py`의
+#: `SCHEDULE_UTC`). 이 값과 그 일정이 어긋나면 감시가 거짓으로 울리거나 고장을 놓치므로,
+#: 시험이 둘을 대조한다.
+ROUNDS_PER_DAY: Final = 2
+
 
 #: 회차가 아무 사고 없이 끝났을 때 쪽지에 적는 글자. 이 글자일 때만 `posted: 0`을 묻지
 #: 않는다 — 그 밖의 상태는 사람이 알아야 하는 사유가 있다는 뜻이다.
@@ -62,6 +69,47 @@ def _as_int(value: object) -> int:
         return int(str(value))
     except (TypeError, ValueError):
         return 0
+
+
+def _missing_rounds(receipt: Mapping[str, object], *, now: datetime) -> str:
+    """지난 하루에 보고한 회차가 모자라면 그 사유, 아니면 빈 문자열.
+
+    셈이 모자랄 때만 말한다. 많은 것은 말하지 않는다 — 손으로 한 번 더 돌린 날이 그렇고,
+    그것은 고장이 아니다.
+
+    ## 왜 이력이 짧으면 넘어가는가
+
+    배포 직후나 쪽지가 처음 생긴 날에는 지난 하루의 회차가 당연히 모자란다. 그때 알리면
+    **배포마다 거짓 알림이 온다** — 사고 이력이 배포마다 0으로 돌아가던 것과 같은 종류의
+    실수다. 그래서 하루보다 오래된 흔적이 있을 때만 센다: 그때부터는 "모자람"이 진짜다.
+    """
+    kept = receipt.get("recent_finishes")
+    if not isinstance(kept, list):
+        # 옛 쪽지다(이 칸이 생기기 전). 다음 회차가 쓰면 채워진다 — 그때까지는 위의 시각
+        # 확인만 일한다.
+        return ""
+    stamps: list[datetime] = []
+    for one in kept:
+        if not isinstance(one, str):
+            continue
+        try:
+            when = datetime.fromisoformat(one)
+        except ValueError:
+            continue
+        stamps.append(when if when.tzinfo else when.replace(tzinfo=UTC))
+
+    window = timedelta(hours=CADENCE_HOURS + GRACE_HOURS)
+    oldest_kept = min(stamps, default=now)
+    if now - oldest_kept < window:
+        return ""
+
+    reported = sum(1 for when in stamps if now - when <= window)
+    if reported >= ROUNDS_PER_DAY:
+        return ""
+    return (
+        f"지난 {CADENCE_HOURS + GRACE_HOURS}시간에 {reported}회차만 보고했다 — "
+        f"하루 {ROUNDS_PER_DAY}회차가 돌아야 한다. 한 회차가 아예 깨어나지 못했다"
+    )
 
 
 def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> str:
@@ -97,6 +145,17 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
     #
     # 왜 바로 알리지 않고 기다리는가: 하루 0건은 흔하다. 그것까지 알리면 알림이 매일 울리고,
     # 매일 울리는 알림은 한 달 안에 아무도 읽지 않는다.
+    # ## 회차 하나가 빠진 것을 본다
+    #
+    # 위의 두 확인은 **마지막 시각**만 본다. 그런데 발행은 하루 두 번 돈다 — 아침 회차가
+    # 깨져도 저녁 회차가 쪽지를 새로 써서 시각이 젊어지고, 위 확인은 조용하다. 고장이 통째로
+    # 묻힌다. 운영자가 "회차 단위로 보라"고 정한 것이 이 자리다(2026-12-10).
+    #
+    # 간격에 상한을 두지 않는 이유: 수집이 `0 3,9`로 돌아 간격이 6시간과 18시간으로 고르지
+    # 않다. 상한을 하나 두면 매일 거짓으로 울린다. 그래서 **개수**를 센다.
+    if missing := _missing_rounds(receipt, now=now):
+        return missing
+
     quiet = _as_int(receipt.get("quiet_rounds"))
     if quiet >= QUIET_ROUNDS_LIMIT:
         status = str(receipt.get("status", "")).strip() or "사유가 적혀 있지 않다"

@@ -14,6 +14,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import logging
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -136,23 +139,85 @@ def test_a_lost_connection_answers_503_and_says_when_to_come_back():
     assert "internal server error" not in answer.text
 
 
-def test_a_lost_connection_is_not_called_a_failure():
-    """등급이 내려가는가. 올라간 채로 두면 사람이 알림 전체를 믿지 않게 된다 — 그것이 이
-    변경의 이유다. 그렇다고 **보내지 않는 것은 아니다**: 같은 것이 계속 오면 풀러나 서버가
-    정말 아픈 것이고, 그 판단은 횟수를 보는 사람이 한다."""
+def test_a_lost_connection_does_not_ring_at_once():
+    """등급이 낮아도 **올 때마다 오면** 채널은 똑같이 시끄럽다. 풀러가 설정을 다시 읽는
+    순간에는 여러 요청이 동시에 끊겨, 한 사건이 알림 여러 개가 된다.
+
+    운영자 결정(2026-12-10): 이런 것은 하루 요약으로 묶는다.
+    """
     recorder = _LevelRecorder()
 
     with TestClient(
         _app_that_loses_its_connection(recorder), raise_server_exceptions=False
     ) as client:
+        for _ in range(5):
+            client.get("/boom")
+
+    assert recorder.exceptions == [], "개별 사건을 그때그때 보냈다"
+    assert recorder.sent == [], "요약도 아직 보낼 때가 아니다(같은 날이다)"
+
+
+def test_the_day_is_reported_once_the_day_turns():
+    """묶는 것과 **삼키는 것**은 다르다. 날이 바뀌면 센 것이 나가야 한다 — 나가지 않으면
+    "조용히 삼킨다"가 되고, 풀러가 정말 아픈 날을 아무도 모른다.
+
+    여기서 요약의 알맹이도 함께 고정한다: 날짜와 건수가 없으면 요약은 "뭔가 있었다"밖에
+    말하지 못한다.
+    """
+    from datetime import UTC, datetime
+
+    from src.shared.errors.digest import DailyDigest, digest_lines
+
+    digest = DailyDigest()
+    monday = datetime(2026, 12, 7, 23, 0, tzinfo=UTC)
+    tuesday = datetime(2026, 12, 8, 1, 0, tzinfo=UTC)
+
+    assert digest.add("ProtocolViolation", now=monday) is None, "첫 사건에 바로 보냈다"
+    assert digest.add("OperationalError", now=monday) is None
+
+    finished = digest.add("ProtocolViolation", now=tuesday)
+
+    assert finished is not None, "날이 바뀌었는데 지난 날을 보내지 않았다"
+    day, counted, kinds = finished
+    assert day.isoformat() == "2026-12-07"
+    assert counted == 2
+    assert kinds == {"ProtocolViolation": 1, "OperationalError": 1}
+
+    lines = digest_lines(day, counted, kinds)
+    assert any("2026-12-07" in line for line in lines)
+    assert any("2" in line for line in lines)
+
+
+def test_a_quiet_day_says_nothing():
+    """날짜만 바뀌었다고 "어제 0번"을 보내면, 그 알림이 매일 울리는 알림이 되어 사람이 채널
+    전체를 읽지 않게 된다. 이 저장소의 다른 알림도 같은 규칙을 따른다.
+    """
+
+    from src.shared.errors.digest import DailyDigest
+
+    digest = DailyDigest()
+
+    assert digest.pending() is None
+    assert digest.drain() is None
+
+
+def test_what_is_counted_is_not_lost_without_being_told():
+    """메모리에 모으므로 프로세스가 다시 뜨면 셈이 사라진다 — 그 대가는 받아들였다. 그래서
+    **적어도 로그에는** 남아야 한다. 남지 않으면 요약을 놓친 날의 사건이 어디에도 없다.
+    """
+    recorder = _LevelRecorder()
+
+    with (
+        TestClient(
+            _app_that_loses_its_connection(recorder), raise_server_exceptions=False
+        ) as client,
+        caplog_at_info() as records,
+    ):
         client.get("/boom")
 
-    assert len(recorder.exceptions) == 1, "조용히 삼켰다"
-    assert recorder.levels == [AlertLevel.WARNING], "서버 결함과 같은 등급으로 간다"
-    title, _exc, context, trace_id = recorder.exceptions[0]
-    assert title != "서버 오류", "서버 결함과 같은 제목으로 간다"
-    assert any("/boom" in line for line in context)
-    assert trace_id
+    assert any("storage connection lost" in one for one in records), (
+        "요약을 놓치면 이 사건은 어디에도 남지 않는다"
+    )
 
 
 def test_a_real_bug_still_shouts():
@@ -174,3 +239,25 @@ def test_a_real_bug_still_shouts():
     assert answer.status_code == 500
     assert "Retry-After" not in answer.headers
     assert recorder.levels == [AlertLevel.FAILURE]
+
+
+@contextlib.contextmanager
+def caplog_at_info():
+    """`logging`에 들어온 글을 모은다 — `caplog` 픽스처 대신 쓰는 이유: 이 확인이 보려는 것은
+    **특정 로거 하나**가 아니라 "어딘가에 남았는가"다."""
+    collected: list[str] = []
+
+    class _Catch(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            collected.append(record.getMessage())
+
+    handler = _Catch()
+    root = logging.getLogger()
+    before = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    try:
+        yield collected
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(before)

@@ -46,8 +46,14 @@ COLLECTOR_TIME_LIMIT_SECONDS="${COLLECTOR_TIME_LIMIT_SECONDS:-1740}"
 # `--memory-swap`을 `--memory`와 같게 둬 스왑 사용을 막는다. 이 VM에는 스왑이 없지만, 나중에
 # 스왑을 켜더라도 수집이 스왑으로 흘러들어가 디스크를 때리며 호스트를 느리게 만드는 일이
 # 없어야 한다(위 3번 사고의 증상이 정확히 그것이었다).
+# `--rm`은 컨테이너가 끝나면 그 **로그까지** 지운다. 그래서 기계의 journald로 보낸다 —
+# 꼬리표로 회차를 거를 수 있고, 보관 기간은 기계가 소유한다(`scripts/gcp_vm_ready.sh`).
+# 오케스트레이터 경로도 같은 값을 붙인다(`scripts/orchestration/containers.py`). 두 경로가
+# 다르면 "되돌렸을 때 결과가 전과 같다"를 말할 수 없고, 관문이 그 어긋남을 막는다.
 DOCKER_RUN_OPTS=(
   --rm
+  --log-driver journald
+  --log-opt "tag=$IMAGE_NAME"
   --memory="$COLLECTOR_MEMORY_LIMIT"
   --memory-swap="$COLLECTOR_MEMORY_LIMIT"
   --env-file "$ENV_FILE"

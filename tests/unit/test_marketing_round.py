@@ -86,6 +86,23 @@ def brake_released(monkeypatch: pytest.MonkeyPatch) -> None:
     get_settings.cache_clear()
 
 
+def _declared_platforms() -> tuple[str, ...]:
+    """회차가 **실제로 조립하는** 플랫폼 이름들.
+
+    글자로 박아 두지 않는 이유: 다섯 번째 플랫폼이 생기면 이 시험이 그것을 그냥 지나친다 —
+    대역이 넷뿐이니 새 플랫폼은 시험 안에서 아예 존재하지 않고, 모든 확인이 초록이다.
+
+    설정을 들여다보지 않는 대역을 넘기는 이유: `_publishers()`가 읽는 것은 이름뿐이고, 여기서
+    필요한 것도 이름뿐이다. 비밀값을 만들어 끼우면 이 시험이 설정 모양에 묶인다.
+    """
+
+    class _Anything:
+        def __getattr__(self, _name: str) -> str:
+            return ""
+
+    return tuple(run_round._publishers(_Anything()))
+
+
 @pytest.fixture
 def wired(
     monkeypatch: pytest.MonkeyPatch,
@@ -98,7 +115,7 @@ def wired(
     쪽지 자리를 옮기는 이유: 옮기지 않으면 시험이 **사람의 홈 폴더에** 파일을 남긴다. 시험이
     기계에 흔적을 남기면, 그 흔적 때문에 다음 시험의 결과가 달라지는 날이 온다.
     """
-    built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
+    built = {name: _Posts(name) for name in _declared_platforms()}
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
     monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)

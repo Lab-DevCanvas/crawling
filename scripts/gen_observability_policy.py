@@ -166,7 +166,13 @@ def _retention(raw: dict[str, object]) -> list[str]:
         f"| 컨테이너 출력 | `{_text(section, 'machine_retention')}`와"
         f" `{_text(section, 'machine_size_cap')}` (`{owner}`가 소유) |"
         f" {_text(section, 'machine_logs')} |",
+        f"| 배치 컨테이너 출력 | 같은 장치. 다만 **띄우는 자리가 로그 체계를 지정한다**"
+        f" — 꼬리표 `{_text(section, 'batch_tag')}`"
+        f" (`{_text(section, 'batch_owner')}`가 소유) |"
+        f" {_text(section, 'batch_logs')} |",
         f"| 감사 원장 `{_text(section, 'ledger_collection')}` | {days}일 | {_text(section, 'ledger_expiry')} |",
+        f"| 발행 이력 `{_text(section, 'posts_collection')}` | 지우지 않는다 |"
+        f" {_text(section, 'posts_expiry')} |",
         f"| 사고 이력 `{_text(section, 'incident_file')}` |"
         f" {section.get('incident_days')}일 (`{_text(section, 'incident_owner')}`가 소유) |"
         f" {_text(section, 'incident_expiry')} |",
