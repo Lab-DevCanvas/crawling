@@ -39,8 +39,12 @@ import urllib.request
 from datetime import timedelta
 
 import pendulum
-from airflow.exceptions import AirflowSkipException
 from airflow.sdk import dag, get_current_context, task
+
+# `airflow.exceptions`가 아니라 **`airflow.sdk.exceptions`**에서 받는다. 앞의 자리는 사용
+# 중단이고 다음 판에서 없어진다 — 기계의 작업 로그가 매 회차 그 경고를 적고 있었다
+# (2026-12-10에 실제로 확인했다). 없어지는 날 이 DAG는 **파싱부터** 실패한다.
+from airflow.sdk.exceptions import AirflowSkipException
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
