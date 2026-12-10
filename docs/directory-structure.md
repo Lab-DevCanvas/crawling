@@ -279,6 +279,7 @@
 │   ├── selfheal/                   # 장애를 모델 없이 좁히는 도구 — 역추적 읽기·영향 범위·시험 선발
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
+│   ├── check_declared_deps.py      # 선언되지 않은 묶음 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_repo_paths.py         # 저장소 안 경로 인용의 실재 여부 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_env_access.py         # 환경변수를 Settings 밖에서 직접 읽는지 검사 진입점(docs/ci-cd.md 참고)
