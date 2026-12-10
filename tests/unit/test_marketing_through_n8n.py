@@ -364,3 +364,46 @@ def test_the_watchdog_expects_as_many_rounds_as_collection_actually_runs():
         f"수집은 하루 {len(hours.split(','))}번 도는데 감시는 "
         f"{marketing.ROUNDS_PER_DAY}번을 기대한다"
     )
+
+
+def test_the_watchdog_is_quiet_while_publishing_is_off_on_purpose():
+    """**기계에서 찾은 것.** 깨우는 작업은 켜지지 않았으면 건너뛰는데, 감시는 그 사실을 몰랐다.
+
+    2026-12-10 기계 상태가 그랬다: 쪽지는 배선할 때 손으로 돌린 한 번(12-09 15:43)뿐이고 그
+    뒤 모든 회차가 "비밀값 두 개가 없다"로 건너뛰었다. 그대로 두면 **사람이 일부러 꺼 둔
+    상태를 두고 매일 "발행이 보고하지 않았다"가 온다.** 매일 울리는 알림은 며칠 안에
+    무시되고, 그 무시는 진짜 실패가 왔을 때도 이어진다.
+    """
+    assert marketing.watch_flags(url="", secret="") == (marketing.WATCH_FLAG_NOT_TURNED_ON,)
+
+
+def test_the_watchdog_watches_once_publishing_is_on():
+    """켜진 뒤에는 아무 깃발도 넘기지 않는다 — 그때부터 침묵은 진짜 고장이다.
+
+    반쯤 켠 상태(주소만 넣고 머리말을 잊은 날)도 감시한다: 그 쪽이 "넣었는데 안 돈다"가 되어
+    가장 찾기 어렵다.
+    """
+    assert marketing.watch_flags(url="http://보기:5678/webhook/x", secret="비밀") == ()
+    assert marketing.watch_flags(url="http://보기:5678/webhook/x", secret="") == ()
+    assert marketing.watch_flags(url="", secret="비밀") == ()
+
+
+def test_both_sides_spell_the_flag_the_same_way():
+    """넘기는 쪽과 받는 쪽이 **같은 글자**를 써야 한다. 어긋나면 감시 진입점이 모르는 인자로
+    불려 거절하고, 그 거절이 "감시가 돌지 못했다"는 알림이 되어 매일 온다 — 고치려던 것과
+    같은 종류의 소음이다."""
+    entrypoint = (CRAWLING_ROOT / "scripts" / "marketing" / "check_silence.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert "WATCH_FLAG_NOT_TURNED_ON" in entrypoint, "글자를 따로 적었다"
+    assert marketing.WATCH_FLAG_NOT_TURNED_ON.startswith("--")
+
+
+def test_a_dead_watchdog_is_not_green():
+    """침묵을 찾았을 때도 그 진입점은 0으로 끝난다(스스로 알린다). 그래서 0이 아닌 값만
+    "검사가 아예 돌지 못했다"는 뜻이고, 그것을 초록으로 두면 발행을 지켜보는 유일한 장치가
+    아무도 모르게 죽는다."""
+    assert marketing.watch_failure_reason(0) == ""
+    assert "1" in marketing.watch_failure_reason(1)
+    assert marketing.watch_failure_reason(2)

@@ -31,6 +31,7 @@ from scripts.orchestration import links, notifications  # noqa: E402
 from scripts.orchestration.marketing import (  # noqa: E402
     MARKETING_STATE_CONTAINER,
     RECEIPT_NAME,
+    WATCH_FLAG_NOT_TURNED_ON,
     automation_webhook,
     silence_reason,
 )
@@ -63,7 +64,17 @@ def main(argv: list[str] | None = None) -> int:
     # 인자를 **받지 않는다.** 그래도 파서를 두는 이유: 틀린 인자로 불렸을 때 일을 시작하기
     # 전에 거절해야 한다 — 거절하지 않으면 그 호출이 알림을 한 번 보낸다.
     parser = argparse.ArgumentParser(description="발행 회차가 아예 돌지 못한 침묵을 본다")
-    parser.parse_args(argv)
+    parser.add_argument(
+        WATCH_FLAG_NOT_TURNED_ON,
+        action="store_true",
+        help="발행을 아직 켜지 않았다 — 감시할 회차가 없으므로 조용히 끝낸다",
+    )
+    args = parser.parse_args(argv)
+    if args.not_turned_on:
+        # 깨우는 작업도 같은 이유로 건너뛴다. 사람이 **일부러 꺼 둔** 상태를 두고 매일
+        # 알리면, 그 알림은 며칠 안에 무시되고 그 무시는 진짜 실패에도 이어진다.
+        print("[marketing] 발행을 아직 켜지 않았다 — 감시할 회차가 없다")
+        return 0
     reason = silence_reason(_receipt(), now=datetime.now(UTC))
     if not reason:
         print("[marketing] 발행이 제때 보고했다 — 알리지 않는다")

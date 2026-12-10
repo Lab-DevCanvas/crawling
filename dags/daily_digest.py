@@ -41,12 +41,19 @@ from airflow.sdk import dag, get_current_context, task
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
+from dags._config import (  # noqa: E402
+    ROUND_MARGIN,
+    CollectionConfig,
+    MarketingConfig,
+    NotificationConfig,
+)
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
 from scripts.orchestration.incidents import digest_and_prune  # noqa: E402
 from scripts.orchestration.marketing import (  # noqa: E402
     MARKETING_STATE_CONTAINER,
     MARKETING_STATE_HOST,
+    watch_failure_reason,
+    watch_flags,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
@@ -185,18 +192,23 @@ def daily_digest() -> None:
         조용한 날에 그 조용함의 뜻이 다시 둘이 된다(아무 일 없었다 / 둘 다 죽었다).
         """
         trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
-        result = run_entrypoint(SILENCE_CONTAINER, SILENCE_ENTRYPOINT)
-        logger.info(result.stdout[-2000:])
-        # **종료 코드를 본다.** 침묵을 찾았을 때도 이 진입점은 0으로 끝나므로(스스로 알림을
-        # 보낸다), 0이 아닌 값은 "검사가 아예 돌지 못했다"는 뜻이다. 그 상태를 초록으로 두면
-        # 발행을 지켜보는 유일한 장치가 **아무도 모르게 죽는다** — 감시자를 감시하는 자리가
-        # 여기밖에 없다.
-        reason = (
-            ""
-            if result.exit_code == 0
-            else f"발행 침묵 감시가 돌지 못했다(종료 코드 {result.exit_code})"
+        # 아직 켜지 않았으면 감시도 조용히 끝낸다 — 깨우는 작업이 건너뛰는 것과 같은 이유다.
+        # 그 판단과 "감시 자체가 죽었는가"는 둘 다 `scripts/orchestration/marketing.py`가
+        # 소유한다(이 파일은 배선만 둔다).
+        trigger = MarketingConfig.from_environment()
+        result = run_entrypoint(
+            SILENCE_CONTAINER,
+            SILENCE_ENTRYPOINT,
+            *watch_flags(url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret),
         )
-        fail_with_alert(ALERT, "침묵 감시가 돌지 못했다", reason, logger, trace_id=trace_id)
+        logger.info(result.stdout[-2000:])
+        fail_with_alert(
+            ALERT,
+            "침묵 감시가 돌지 못했다",
+            watch_failure_reason(result.exit_code),
+            logger,
+            trace_id=trace_id,
+        )
 
     send()
     marketing_silence()
