@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
-from scripts.orchestration.incidents import digest_lines, prune  # noqa: E402
+from scripts.orchestration.incidents import digest_and_prune  # noqa: E402
 from scripts.orchestration.marketing import (  # noqa: E402
     MARKETING_STATE_CONTAINER,
     MARKETING_STATE_HOST,
@@ -159,18 +159,11 @@ def daily_digest() -> None:
         왔고, 사람은 열 통을 열 개의 고장으로 읽었다.
         """
         trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
-        lines = digest_lines()
-        # ## 왜 정리를 여기서 하는가
-        #
-        # 사고를 **적는** 쪽은 아무 때나 여러 작업이 동시에 한다. 그 자리에서 보존 기간을
-        # 넘긴 줄을 버리려고 파일을 다시 쓰면, 동시에 쓴 줄이 통째로 사라진다 — 사라지는 것이
-        # 실패 기록이라 사라졌다는 사실조차 남지 않는다. 그래서 적는 쪽은 덧붙이기만 하고,
-        # 지우는 일은 **하루 한 번 도는 이 자리**가 한다.
-        #
-        # 읽은 **뒤에** 지운다: 먼저 지우면 오늘의 요약이 어제까지의 줄을 못 보고 나간다.
-        dropped = prune()
-        if dropped:
-            logger.info("보존 기간을 넘긴 사고 %d줄을 버렸다", dropped)
+        # 묵은 줄을 버리는 일도 **이 자리가** 한다. 적는 쪽은 아무 때나 여러 작업이 동시에
+        # 하므로 거기서 파일을 다시 쓰면 동시에 쓴 줄을 잃는다 — 읽기와 버리기의 순서까지
+        # 포함해 그 규칙은 `digest_and_prune()`이 소유한다(이 파일은 배선만 둔다).
+        lines, dropped = digest_and_prune()
+        logger.info("보존 기간을 넘긴 사고 %d줄을 버렸다", dropped)
         if not lines:
             logger.info("되돌아온 고장 없음 — 보내지 않는다")
             return {"streaks": 0, "sent": False, "pruned": dropped}

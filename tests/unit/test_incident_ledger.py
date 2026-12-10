@@ -220,3 +220,21 @@ def test_the_ledger_lives_where_a_deploy_cannot_erase_it():
     assert any(
         ledger.startswith(place.rstrip("/") + "/") for place in mounted if place != "/repo"
     ), f"이력({ledger})이 이어지지 않은 자리에 있다 — 이어진 자리: {mounted}"
+
+
+def test_the_digest_reads_before_it_throws_away(ledger: Path):
+    """**순서가 이 함수의 존재 이유다.** 먼저 버리면 그날 요약이 어제까지의 줄을 못 보고
+    나간다 — 되돌아온 고장이 있었는데 "없다"로 조용해지는 것이 가장 비싼 결과다.
+
+    보존 기간 안쪽의 같은 고장 둘과 기간을 넘긴 줄 하나를 두고, 요약이 안쪽 둘을 **보고도**
+    묵은 줄이 버려졌는지 본다. 순서가 뒤집히면 둘 중 하나가 깨진다.
+    """
+    incidents.record(signature="KeyError:abc", title="묵은 것", now=_at("2026-01-01"))
+    incidents.record(signature="KeyError:abc", title="되돌아온 것", now=_at("2026-11-30"))
+    incidents.record(signature="KeyError:abc", title="또 왔다", now=_at("2026-12-01"))
+
+    lines, dropped = incidents.digest_and_prune(now=_at("2026-12-01"), ledger=ledger)
+
+    assert dropped == 1, "묵은 줄을 버리지 않았다"
+    assert lines, "되돌아온 고장을 요약이 보지 못했다 — 읽기 전에 버렸을 수 있다"
+    assert "묵은 것" not in ledger.read_text(encoding="utf-8")

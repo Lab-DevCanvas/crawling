@@ -171,7 +171,8 @@ def prune(ledger: pathlib.Path | None = None) -> int:
 
     적는 일은 아무 때나 여러 작업이 동시에 한다. 그 자리에서 파일을 다시 쓰면 동시에 쓴 줄이
     사라지고, **사라진 것이 실패 기록이라 사라졌다는 사실도 남지 않는다.** 그래서 적는 쪽은
-    덧붙이기만 하고, 지우는 일은 하루 한 번 도는 한 곳이 한다(`dags/daily_digest.py`).
+    덧붙이기만 하고, 지우는 일은 하루 한 번 도는 한 곳이 한다(`digest_and_prune()` —
+    그것을 부르는 자리는 `dags/daily_digest.py`다).
 
     그 하루 작업이 혼자 돈다는 보장은 오케스트레이터가 준다(같은 작업이 겹쳐 돌지 않는다).
     그보다 강한 보장이 필요해지면 잠금 파일을 둘 자리가 여기다.
@@ -263,6 +264,26 @@ def _worth_saying(streak: Streak) -> bool:
     이상 나온 것(한 회차의 연쇄가 아니라 계속 터지는 상태).
     """
     return streak.days >= 2 or streak.count >= 3
+
+
+def digest_and_prune(
+    *,
+    days: int = DIGEST_DAYS,
+    now: dt.datetime | None = None,
+    ledger: pathlib.Path | None = None,
+) -> tuple[list[str], int]:
+    """요약에 붙일 줄들과, 그 참에 버린 묵은 줄의 개수.
+
+    ## 왜 둘을 한 함수로 묶는가
+
+    순서가 중요하다 — **읽은 뒤에** 버려야 한다. 먼저 버리면 그날 요약이 어제까지의 줄을 못
+    보고 나간다. 그 순서를 부르는 쪽(DAG)에 맡기면 자리마다 다르게 틀릴 수 있고, DAG는
+    배선만 두는 자리여서 순서 같은 규칙을 들고 있을 곳이 아니다.
+
+    정리를 적는 쪽에서 하지 않는 이유는 `prune()`에 적혀 있다.
+    """
+    lines = digest_lines(days=days, now=now, ledger=ledger)
+    return lines, prune(ledger)
 
 
 def digest_lines(
