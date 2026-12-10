@@ -87,6 +87,9 @@ jobs:
       - name: 저장소 밖 참조 검사 (패턴 목록의 단일 출처는 scripts/checks/external_refs.py)
         run: python scripts/check_external_refs.py
 
+      - name: 선언되지 않은 묶음 검사 (대응표의 단일 출처는 scripts/checks/declared_deps.py)
+        run: python scripts/check_declared_deps.py
+
       - name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
         run: python scripts/check_repo_paths.py
 

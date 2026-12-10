@@ -38,6 +38,7 @@
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
+| 선언되지 않은 묶음 검사 | `python scripts/check_declared_deps.py` | 직접 들여오는 바깥 묶음이 모두 requirements에 선언돼 있는지 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다), 그리고 `.env`를 모듈 바닥에서 올리는 것(불러오기만 해도 프로세스 환경이 바뀐다) |
 | 토큰 추출 단일 지점 | `python scripts/check_token_transport.py` | `src/api/` 안에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 **지금 토큰을 어떻게 꺼내는가**를 보지 못한다 — 추출이 흩어진 상태는 TLS가 생겨 쿠키로 옮기려 할 때 비로소 드러나고, 그때 한 곳을 빠뜨리면 그 경로만 옛 방식으로 남는다 |
@@ -324,6 +325,7 @@ python scripts/check_router_schema_separation.py --rule inline_model  # 디버�
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
 python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
 python scripts/check_external_refs.py                        # 저장소 밖 참조
+python scripts/check_declared_deps.py                        # 선언되지 않은 묶음
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
@@ -348,6 +350,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 `DEFAULT_ROOTS`가 소유한다 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
+| 선언되지 않은 묶음 | `scripts/check_declared_deps.py` | `src`·`scripts`·`dags`·`tests`·`pipelines`가 직접 들여오는 바깥 묶음이 requirements 세 파일 중 하나에 선언돼 있는지. 함수 안에서 늦게 들여오는 것도 센다. 들여오는 이름과 묶음 이름이 다른 것(`bson`↔`pymongo`)은 `DISTRIBUTION_OF`가, 상위 묶음이 단단히 주어 선언하지 않는 것(`starlette`)은 `ALWAYS_PULLED_IN`이 단일 출처다 |
 | 관계형 저장소 스키마 | `alembic upgrade head` → `alembic check` → 되돌리기·재적용 | **실행마다 생성되는 PostgreSQL 서비스 DB에서만 돈다.** 공유 dev/prod 접속정보를 사용하지 않으며 포크 PR도 동일하게 검증한다. 모델만 보는 테스트로는 알 수 없는 것을 본다: 마이그레이션이 실제 DB에서 적용되는가(문법·의존 순서·제약), 적용 결과가 모델과 일치하는가, 그리고 되돌릴 수 있는가 |
 | 문서 헤더·이력 로그 서식 | `scripts/check_doc_format.py` | 현재 상태 문서가 버전·갱신일과 역할/범위 두 줄로 시작하는지, 이력 로그가 대응 문서 인용 블록으로 시작하고 항목 제목 서식과 날짜 역순을 지키는지. 규칙 본문은 `docs/README.md`가 소유하고 이 검사기는 그것을 기계가 확인할 수 있는 형태로만 옮긴다. 자동 생성 문서와 작업 서사 로그는 대상이 아니며 그 판정 근거는 `scripts/checks/doc_format.py`에 있다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크, 최상위 폴더를 뗀 표기)가 실재하는지. 뗀 표기는 "끝이 같은 파일이 저장소에 있는가"로 본다. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
