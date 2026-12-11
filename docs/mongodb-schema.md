@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.11 · 최종 갱신: 2026-12-11
+> 버전: 2.12 · 최종 갱신: 2026-12-11
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -181,7 +181,7 @@ SOURCE_REGISTRY: dict[str, SourceSpec] = {...}  # _build_registry()가 세 조�
 다른 기록의 보존 기간(실행 로그 1개월, 사고 이력 90일)과 **일부러 다르다** — 저것들은 사람이
 읽고 잊는 기록이고, 이것은 기계가 판단에 쓰는 기록이다.
 
-## `source_configs` — 소스 운영 관리(`SOURCE_REGISTRY`와는 다른 층위)## `source_configs` — 소스 운영 관리(`SOURCE_REGISTRY`와는 다른 층위)
+## `source_configs` — 소스 운영 관리(`SOURCE_REGISTRY`와는 다른 층위)
 
 `SOURCE_REGISTRY`가 "이 소스를 어떻게 파싱/정규화하는가"를 코드로 고정하는 **개발자용** 등록
 지점이라면, `source_configs` 컬렉션(`src/core/types/persistence/source_config.py`의 `SourceConfig`)은 "이

@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.58 · 최종 갱신: 2026-12-11
+> 버전: 1.59 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -280,6 +280,7 @@
 │   ├── check_router_schema_separation.py  # 라우터 레이어 규칙 검사 진입점 — CI가 실행
 │   ├── check_external_refs.py      # 저장소 밖 자료 참조 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_declared_deps.py      # 선언되지 않은 묶음 검사 진입점(docs/ci-cd.md 참고)
+│   ├── check_limitations_pointer.py # 막힘 문서 길 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_doc_freshness.py      # 문서 신선도 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_layer_imports.py      # 레이어 간 import 방향 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_repo_paths.py         # 저장소 안 경로 인용의 실재 여부 검사 진입점(docs/ci-cd.md 참고)

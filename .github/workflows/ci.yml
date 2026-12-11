@@ -107,6 +107,9 @@ jobs:
       - name: 문서 신선도 검사 (고친 문서가 판 머리말을 함께 올렸는지)
         run: python scripts/check_doc_freshness.py
 
+      - name: 막힘 문서 길 검사 (입구들이 limitations.md를 가리키는지)
+        run: python scripts/check_limitations_pointer.py
+
       - name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
         run: python scripts/check_repo_paths.py
 

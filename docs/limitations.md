@@ -1,6 +1,6 @@
 # 지금 못 하는 것 — 제약과 그 이유
 
-> 버전: 2.51 · 최종 갱신: 2026-12-11
+> 버전: 2.52 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소가 **지금** 하지 못하는 것을 종류를 가리지 않고 한곳에 모은다 — 코드는
 > 있는데 실행 조건이 없어 막힌 것(§1)과, 코드 자체가 아직 없는 것(§2) 둘 다다. 계획표가 아니라
 > 현재 사실의 목록이다 — "언제 할 것인가"는 적지 않고, "무엇이 채워지면 풀리는가"만 적는다. 각
@@ -138,10 +138,10 @@
 
 #### 서버 주소
 
-- `.github/workflows/server-verify.yml`의 `API_BASE_URL`, `scripts/verify_deployment.py`의 같은 이름
-  기본값, `sdk/src/config.ts`의 `DEFAULT_BASE_URL`이 포트를 든 주소를 들고 있다 — 그 주소는
-  고정이지만, 이름 붙은 주소로 옮기는 날 이 세 곳을 함께 고쳐야 한다. 같은 값인지는
-  `scripts/check_server_address.py`가 본다.
+- `.github/workflows/server-verify.yml`의 `API_BASE_URL`, `sdk/src/config.ts`의
+  `DEFAULT_BASE_URL`, 설정 기본값(`src/shared/config/settings.py`의 `api_base_url`)이 모두
+  **이름 붙은 주소**를 들고 있다. `scripts/verify_deployment.py`는 자기 기본값을 두지 않고 그
+  설정값을 읽는다 — 네 자리가 같은 값인지는 `scripts/check_server_address.py`가 본다.
 - 접속 정보와 VM 구성은 [`deployment-gcp.md`](./deployment-gcp.md)가 소유한다.
 - 일반 API는 두 주소로 함께 산다 — 이름 붙은 HTTPS 주소와 포트를 든 평문 주소다. 설정 기본값·SDK
   기본 주소·상시 검증은 **이름 쪽**을 쓰고, 포트를 든 주소는 쓰는 쪽이 남아 있을 수 있어 닫지
@@ -166,7 +166,7 @@
 전에는 아무것도 올라가지 않는다.** 켜는 순서는 [마케팅 자동화](marketing-automation.md)가
 소유한다.
 
-## 2. 구현 범위가 아직 좁아 코드가 없는 것## 2. 구현 범위가 아직 좁아 코드가 없는 것
+## 2. 구현 범위가 아직 좁아 코드가 없는 것
 
 §1과 달리 여기 항목은 막혀 있는 것이 아니라 **아직 짜지 않은 것**이다. 돈이나 합의를 기다릴 필요
 없이 언제든 구현할 수 있고, 지금 그 자리에 무엇이 있는지만 결정론적으로 적는다.

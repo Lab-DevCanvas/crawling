@@ -57,6 +57,12 @@ repos:
         # 금지 이름 목록이 사는 파일이 바뀌어도 돌아야 하므로 그 파일도 대상에 넣는다.
         files: ^(src/core/types/account/|src/api/schemas/account\.py|src/infra/postgres/account_tables\.py|src/core/services/account/profile\.py)
 
+      - id: limitations-pointer
+        name: 막힘 문서 길 검사 (입구들이 limitations.md를 가리키는지)
+        entry: python scripts/check_limitations_pointer.py
+        language: system
+        pass_filenames: false
+
       - id: doc-freshness
         name: 문서 신선도 검사 (고친 문서가 판 머리말을 함께 올렸는지)
         entry: python scripts/check_doc_freshness.py

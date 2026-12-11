@@ -1,11 +1,13 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.10 · 최종 갱신: 2026-12-11
+> 버전: 3.11 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
 > 상세는 `docs/`로 링크한다(같은 사실을 두 곳에서 관리하지 않기 위함). 계층 폴더 안에서의 판단
 > 기준은 각 폴더의 `AGENTS.md`가 갖는다(맨 아래 "계층별 `AGENTS.md`" 참고).
+
+> **지금 무엇이 막혀 있는지**는 [`docs/limitations.md`](docs/limitations.md)가 소유한다 — 작업을 시작하기 전에 그 문서를 읽는다.
 
 ## 이 저장소는 무엇인가
 
@@ -88,6 +90,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_declared_deps.py                        # 선언되지 않은 묶음
 python scripts/check_doc_freshness.py                        # 문서 신선도
+python scripts/check_limitations_pointer.py                  # 막힘 문서 길
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
@@ -164,6 +167,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 직접 들여오는 바깥 묶음은 모두 requirements에 선언한다(딸려 들어온 덕에 도는 묶음은, 끌어오던 쪽이 떼는 날 한꺼번에 깨진다) | `check_declared_deps.py` | [ci-cd](docs/ci-cd.md) |
 | 현재 상태 문서를 고치면 판 머리말과 짝이 되는 `logs/` 이력을 함께 올린다 | `check_doc_freshness.py` | [ci-cd](docs/ci-cd.md) |
+| 입구 문서(`README.md`·`AGENTS.md`·`docs/ci-cd.md`)는 `limitations.md`로 가는 길을 둔다(소유자만 알면 입구만 읽은 사람이 잘못된 전제로 일한다) | `check_limitations_pointer.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 배포 스크립트의 **원격 명령 안에는 리터럴 `
 `도 큰따옴표도 쓰지 않는다** — 그 명령은 큰따옴표 한 덩어리라, 셸이 오류로 잡지 않은 채 **뒤의 줄들이 통째로 사라진다** | `tests/unit/test_deploy_rehearsal.py`의 두 시험 | [배포](docs/deployment-gcp.md) |
