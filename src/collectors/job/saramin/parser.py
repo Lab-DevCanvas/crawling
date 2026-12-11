@@ -1,7 +1,7 @@
 """
-사람인 채용달력 API 응답의 **순수 파싱** — 네트워크 호출 없음.
+사람인 채용달력 API와 공개 모바일 상세의 **순수 파싱** — 네트워크 호출 없음.
 
-역할/범위: 원본 JSON 문자열만 받아 결과 목록을 돌려주므로 fixture(`tests/fixtures/
+역할/범위: 원본 JSON·HTML 문자열을 받아 결과를 돌려주므로 fixture(`tests/fixtures/
 saramin_calendar.json`)로 회귀 테스트할 수 있다. 네트워크 호출은 `client.py`, 호출 순서는
 `collector.py`가 맡는다.
 
@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+
+from bs4 import BeautifulSoup
 
 # 상세페이지 링크 형식(달력에서 유입된 트래픽임을 표시하는 t_category 포함).
 DETAIL_URL_TMPL = (
@@ -155,7 +157,6 @@ def parse_calendar(raw_json: str, date_key: str) -> list[dict]:
 
 # 상세 페이지의 메타 설명에 실리는 기업 주소. 사람인은 이 줄에 `홈페이지:<주소>`를 적는다.
 # 예: `(주)카카오게임즈, [신입] ... , 마감일:2026-12-18, 홈페이지:www.kakaogames.com`
-_META_DESCRIPTION = re.compile(r'<meta\s+name="description"\s+content="([^"]*)"', re.I)
 _HOMEPAGE_IN_DESCRIPTION = re.compile(r"홈페이지\s*:\s*([^\",]+)")
 
 #: 기업 주소로 받아들이지 않는 호스트 — 사람인 자신과 그 계열 주소다. 이것을 걸러내지 않으면
@@ -169,10 +170,11 @@ def parse_homepage_url(html: str) -> str | None:
     없을 때 None인 것이 중요하다 — 사람인 상세 주소로 메우지 않는다. 메우면 그 필드는 "원문"을
     뜻하지 못하고, 읽는 쪽이 기업 공고와 집계 페이지를 가릴 수 없다.
     """
-    description = _META_DESCRIPTION.search(html)
+    meta_tags = "".join(re.findall(r"<meta\b[^>]*>", html, re.I))
+    description = BeautifulSoup(meta_tags, "lxml").select_one('meta[name="description"]')
     if description is None:
         return None
-    found = _HOMEPAGE_IN_DESCRIPTION.search(description.group(1))
+    found = _HOMEPAGE_IN_DESCRIPTION.search(str(description.get("content", "")))
     if found is None:
         return None
     return _absolute(found.group(1).strip())
@@ -189,3 +191,51 @@ def _absolute(address: str) -> str | None:
     if any(parts.netloc.endswith(host) for host in _AGGREGATOR_HOSTS):
         return None
     return candidate
+
+
+def parse_application_url(html: str, rec_idx: str) -> str | None:
+    """모바일 접수방법에서 대상 공고의 외부 지원 주소만 추출한다.
+
+    기업 대표 주소·추천 공고·로그인/추적 경로는 대체값으로 쓰지 않는다.
+    정상 접수방법에서 홈페이지 지원이 없을 때만 None이고 구조 누락은 실패다.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    canonical = soup.select_one('link[rel="canonical"]')
+    href = str(canonical.get("href", "")) if canonical else ""
+    if parse_qs(urlsplit(href).query).get("rec_idx") != [rec_idx]:
+        raise ValueError("사람인 상세 공고 ID 불일치")
+    method = next(
+        (
+            el
+            for el in soup.select("dl.item_info")
+            if (label := el.find("dt")) is not None and label.get_text(strip=True) == "접수방법"
+        ),
+        None,
+    )
+    if method is None or not method.get_text(strip=True).removeprefix("접수방법"):
+        raise ValueError("사람인 접수방법 누락")
+    links = method.select("a.sri_link_homepage_apply")
+    if not links:
+        if "홈페이지" in method.get_text():
+            raise ValueError("사람인 홈페이지 지원 구조 변경")
+        return None
+    urls = set()
+    for link in links:
+        if str(link.get("data-rec_idx", "")) != rec_idx:
+            raise ValueError("사람인 지원 공고 ID 불일치")
+        url = str(link.get("data-href", "")).strip()
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if (
+            parts.scheme not in ("http", "https")
+            or not host
+            or parts.username
+            or parts.password
+            or any(c.isspace() for c in url)
+            or any(host == h or host.endswith("." + h) for h in _AGGREGATOR_HOSTS)
+        ):
+            raise ValueError("사람인 외부 지원 주소 오류")
+        urls.add(url)
+    if len(urls) != 1:
+        raise ValueError("사람인 지원 주소가 복수다")
+    return urls.pop()

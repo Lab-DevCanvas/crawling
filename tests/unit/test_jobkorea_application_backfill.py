@@ -37,6 +37,7 @@ def run(repositories, fetch, **kwargs):
         raw,
         activities,
         fetch,
+        source="jobkorea",
         today="2026-12-08",
         include_expired=kwargs.get("include_expired", False),
         after=kwargs.get("after", ""),

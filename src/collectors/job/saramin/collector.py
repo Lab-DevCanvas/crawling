@@ -4,7 +4,7 @@
 역할/범위: `client.py`(네트워크)와 `parser.py`(순수 파싱)를 엮는 얇은 층이다. API가 월 단위로
 응답하므로 "그 달을 받아 그날 키만 고른다"가 수집 흐름의 전부다.
 
-상세 조회는 **값을 덧붙이기만 한다.** 달력에는 기업 자체 주소가 없어 공고마다 상세를 한 번 더
+상세 조회는 **값을 덧붙이기만 한다.** 달력에는 기업·지원 주소가 없어 공고마다 상세를 한 번 더
 받는데, 그 요청이 실패해도 공고는 남는다(`detail_completes_item = False`) — 달력은 그 날짜에만
 그 공고를 싣기 때문에, 주소 하나를 더 얻으려다 공고를 버리면 그 공고는 다음 날 어디에도 없다.
 두 종류의 상세를 가르는 근거는 `src/collectors/outcome.py` 머리글이 소유한다.
@@ -45,7 +45,7 @@ class SaraminCollector(BaseCollector):
         return self.fetch_today()
 
     def _with_homepage(self, items: list[dict]) -> list[dict]:
-        """공고마다 상세를 한 번 받아 기업 자체 주소를 덧붙인다."""
+        """공고마다 모바일 상세를 한 번 받아 기업·지원 주소를 덧붙인다."""
         return self.details.enrich_optional(
             items,
             native_id_of=lambda item: str(item.get("source_job_id")),
@@ -53,8 +53,9 @@ class SaraminCollector(BaseCollector):
         )
 
     def _fetch_detail(self, item: dict) -> dict:
+        native_id = str(item["source_job_id"])
+        html = client.fetch_detail_raw(native_id)
         return {
-            "homepage_url": parser.parse_homepage_url(
-                client.fetch_detail_raw(str(item["source_job_id"]))
-            )
+            "homepage_url": parser.parse_homepage_url(html),
+            "application_url": parser.parse_application_url(html, native_id),
         }

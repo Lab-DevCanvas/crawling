@@ -397,6 +397,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "saramin": frozenset(
         {
+            "application.apply_url",
             "application.official_url",
             "eligibility.experience_type",
             "opportunity_id",

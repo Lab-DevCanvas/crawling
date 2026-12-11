@@ -1,4 +1,4 @@
-"""잡코리아 지원 URL 보충 정책. 외부 조회와 저장 구현은 호출자가 주입한다.
+"""채용 공고 지원 URL 보충 정책. 외부 조회와 저장 구현은 호출자가 주입한다.
 
 원본에 필드가 없으면 미확인, null이면 확인된 홈페이지 지원 없음이다.
 기존 URL은 재조회하지 않고 공통 문서에 동기화하므로 두 저장 사이 실패도 재실행으로 복구한다.
@@ -18,6 +18,7 @@ def backfill_application_urls(
     activities: ApplicationUrlActivityRepository,
     fetch_url: Callable[[str], str | None],
     *,
+    source: str,
     today: str,
     include_expired: bool,
     after: str,
@@ -52,7 +53,7 @@ def backfill_application_urls(
                 report({"native_id": native_id, "status": "no_homepage"})
                 continue
             counts["found"] += 1
-            status = activities.fill_application_url("jobkorea", native_id, url, dry_run=dry_run)
+            status = activities.fill_application_url(source, native_id, url, dry_run=dry_run)
             if status in ("filled", "would_fill"):
                 counts["filled"] += 1
             elif status == "common_missing":
