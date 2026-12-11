@@ -2,7 +2,7 @@
 
 ## 왜 이 확인이 필요한가
 
-맥락 없이 저장소를 읽은 엔지니어가 2026-12-10에 이것을 찾아냈다: `docs/ci-cd.md`는 스스로
+실제로 그랬다. `docs/ci-cd.md`는 스스로
 "자동 검사 장치의 단일 목차"라 자임하면서 **"워크플로 4개"**라고 적고 표에 넷만 들고 있었는데,
 실제로는 **여섯**이었다. 빠진 둘(`n8n-wire.yml`, `secrets-refresh.yml`)은 다른 문서들이
 "손으로 한 번 실행해야 하는 **필수 걸음**"으로 적고 있는 것이다. README도 그 "4개"를 복창했다.
@@ -43,20 +43,46 @@ NUMERALS = {
 
 #: 수를 말하는 꼴들. 아라비아 숫자(`워크플로 4개`)와 수사(`워크플로 네 개`) 둘 다 본다 —
 #: 실제로 틀려 있던 자리가 숫자 꼴이었다.
+#: 서술형 수사. `세`·`네`는 뒤에 이름이 붙는 꼴이고(`네 개`), `셋`·`넷`은 홀로 선다
+#: (`넷이 깨어 있다`). 한쪽만 보면 다른 꼴로 적힌 틀린 수가 눈에서 사라진다 — 실제로
+#: `docs/airflow-operations.md`가 "표의 **셋이** 깨어 있으며"로 틀린 수를 들고 있었고,
+#: `개`만 보던 검사는 그것을 지나쳤다.
+STANDALONE = "하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열"
+ATTRIBUTIVE = "한|두|세|네|다섯|여섯|일곱|여덟|아홉|열"
+
 CLAIM = re.compile(
-    r"워크플로 (한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)(?: ?개| 중|이 )",
+    rf"워크플로 (?:({ATTRIBUTIVE}|\d+) ?(?:개|중)|({STANDALONE})(?:이|가|은|는|다))",
 )
 
 #: 개수를 적는 안내 문서들.
+#: 홀로 서는 꼴의 수사. `NUMERALS`와 짝이다.
+STANDALONE_NUMERALS = {
+    1: "하나",
+    2: "둘",
+    3: "셋",
+    4: "넷",
+    5: "다섯",
+    6: "여섯",
+    7: "일곱",
+    8: "여덟",
+    9: "아홉",
+    10: "열",
+}
+
 WATCHED = ("README.md", "AGENTS.md", "docs/README.md", "docs/ci-cd.md")
 
 #: 워크플로 목차를 들고 있는 문서. 이 목차가 **모든 워크플로를 들고 있어야** 한다.
 INDEX_DOCUMENT = "docs/ci-cd.md"
 
 
+#: 워크플로 파일로 읽히는 확장자. **둘 다 본다** — 한쪽만 보면 다른 쪽으로 더한 워크플로가
+#: 이 확인의 눈에서 사라지고, 목차 누락을 막겠다는 확인이 바로 그 누락을 못 본다.
+WORKFLOW_SUFFIXES = ("*.yml", "*.yaml")
+
+
 def workflow_names() -> set[str]:
     """`.github/workflows/`가 실제로 들고 있는 파일 이름들."""
-    return {path.name for path in WORKFLOW_DIR.glob("*.yml")}
+    return {path.name for pattern in WORKFLOW_SUFFIXES for path in WORKFLOW_DIR.glob(pattern)}
 
 
 def test_the_count_is_readable():
@@ -68,16 +94,17 @@ def test_the_count_is_readable():
 def test_every_document_that_claims_a_count_says_the_right_one():
     """틀린 수가 적혀 있으면 처음 오는 사람이 목차에 없는 워크플로를 찾지 않는다."""
     count = len(workflow_names())
-    allowed = {NUMERALS[count], str(count)}
+    allowed = {NUMERALS[count], STANDALONE_NUMERALS[count], str(count)}
     wrong: list[str] = []
 
     for relative in WATCHED:
         path = CRAWLING_ROOT / relative
         if not path.is_file():
             continue
-        for claimed in set(CLAIM.findall(path.read_text(encoding="utf-8"))):
+        for groups in set(CLAIM.findall(path.read_text(encoding="utf-8"))):
+            claimed = next(one for one in groups if one)
             if claimed not in allowed:
-                wrong.append(f"{relative}: '워크플로 {claimed}개'(실제 {count}개)")
+                wrong.append(f"{relative}: '워크플로 {claimed}'(실제 {count}개)")
 
     assert not wrong, "문서가 틀린 워크플로 수를 말한다 — " + "; ".join(wrong)
 
@@ -140,7 +167,7 @@ def _wired_in(relative: str, marker: str) -> set[str]:
 
 
 def test_the_readme_states_the_real_wiring_count():
-    """**맥락 없는 엔지니어가 찾아낸 것.** README가 "열아홉 개가 양쪽에 걸려 있다"고 적었는데,
+    """**실제로 그랬다.** README가 "열아홉 개가 양쪽에 걸려 있다"고 적었는데,
     양쪽 다 걸린 것은 열일곱이고 하나는 CI 전용, 하나는 어느 쪽도 아니었다(배포 때 보고용).
 
     과장은 거짓보다 찾기 어렵다 — 읽는 사람이 "관문이 촘촘하다"는 결론까지는 맞게 내리고,

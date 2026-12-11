@@ -70,4 +70,4 @@ dedup 공간을 분리하기 위함이다. 모듈 파일명은 이 source명과 
 - [`docs/error-handling-and-logging.md`](../../docs/error-handling-and-logging.md) — 수집 계층의 실패 격리와 로깅
 - [`docs/testing.md`](../../docs/testing.md) — fixture 기반 파싱 회귀 테스트
 - [`docs/secrets-and-config.md`](../../docs/secrets-and-config.md) — 새 환경변수 추가 절차
-- [`cron/README.md`](../../cron/README.md) — 정기 수집 스케줄 등록
+- [`cron/README.md`](../../cron/README.md) — OS cron으로 수집을 돌리는 방법. **되돌릴 때만 쓴다** — 정기 수집은 오케스트레이터가 소유한다(`docs/airflow-operations.md`)

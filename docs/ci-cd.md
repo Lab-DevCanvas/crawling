@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.23 · 최종 갱신: 2026-11-22
+> 버전: 3.24 · 최종 갱신: 2026-12-10
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 6개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -10,10 +10,12 @@
 
 ## 워크플로 6개
 
-**둘은 스스로 돌지 않는다.** `n8n-wire.yml`은 손으로만 돌고(마케팅을 켜려면 **가장 먼저** 하는 일이다),
-`secrets-refresh.yml`은 하루 한 번 스스로 돌지만 손으로도 돌린다. 목차가 그 둘을 빠뜨리고
-있던 동안 "자동으로 다 돈다"고 읽을 수 있었고, 손으로 돌려야 켜지는 걸음은 아무도 돌리지
-않으면 **아무것도 실패하지 않은 채로** 켜지지 않는다.
+**하나는 손으로만 돈다.** `n8n-wire.yml`에는 시계가 없다(`workflow_dispatch`뿐) — 마케팅을
+켜려면 **가장 먼저** 사람이 한 번 돌려야 하는 걸음이다. `secrets-refresh.yml`은 하루 한 번
+스스로 돌고 손으로도 돌린다.
+
+목차가 그 둘을 빠뜨리고 있던 동안 "자동으로 다 돈다"고 읽을 수 있었고, 손으로 돌려야 켜지는
+걸음은 아무도 돌리지 않으면 **아무것도 실패하지 않은 채로** 켜지지 않는다.
 
 배포 변경 판정과 완료 검증은 [실제 실행 커밋 기준](./deployment-gcp.md#커밋-기준-배포)을 따른다.
 
@@ -22,7 +24,7 @@
 | [`ci.yml`](../.github/workflows/ci.yml) | PR, `main` push | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
 | [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
 | [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
-| [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00 | 배포된 서버를 외부에서 상시 검증 |
+| [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00, **배포 직후**(`workflow_run`), 손으로도 | 배포된 서버를 외부에서 상시 검증 — 시계에만 맡기면 방금 올린 것이 실제로 서 있는지 최대 하루 뒤에 안다 |
 | [`secrets-refresh.yml`](../.github/workflows/secrets-refresh.yml) | 매일 UTC 09:15, 손으로도 | 비밀값 저장소의 값을 기계들에 다시 내려 준다 |
 | [`n8n-wire.yml`](../.github/workflows/n8n-wire.yml) | **손으로만**(`workflow_dispatch`) | n8n에 발행 워크플로를 넣고 켠다 — 마케팅을 켜려면 **가장 먼저** 해야 한다 |
 
@@ -68,6 +70,7 @@
 | 수집 예약 중복 | `python scripts/check_duplicate_schedule.py` | 같은 일을 OS cron과 DAG가 **동시에** 깨우는 것. 둘이 함께 돌면 같은 소스를 두 번 긁고, 그 중복은 실패가 아니라 조용한 낭비로 남는다 |
 | 수집 경로 동일성 | `python scripts/check_collection_parity.py` | 수집을 깨우는 두 경로(cron·DAG)가 서로 다른 명령·다른 상한으로 갈라진 것 |
 | 색인 경로 동일성 | `python scripts/check_index_parity.py` | 색인을 깨우는 경로들이 갈라진 것 — 한쪽만 고치면 "고쳤는데 그대로"가 된다 |
+| 재시도 정책 | `python scripts/check_retry_policy.py` | 선언한 재시도 정책과 어긋난 DAG — 재시도의 소유권이 저장소에 있는 자리에 오케스트레이터 재시도를 겹치면 같은 실패가 두 번 세어진다 |
 | 등록 누락 | `python scripts/check_registration.py` | 새 구조물(폴더·DAG·비밀값·런타임 선언)을 만들고 **등록할 자리**에 적지 않은 것. 등록 자리가 여러 곳이라 사람이 기억하던 일을 기계로 옮긴 자리다 |
 | 문서 헤더·이력 로그 서식 | `python scripts/check_doc_format.py` | 문서 머리말과 `logs/` 이력 항목의 서식이 규격에서 벗어난 것 |
 | 프로필 최소수집 | `python scripts/check_profile_minimization.py` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)의 이름이 계정 계열 **선언**에 들어온 것. 입력 거절은 들어온 이름을 보는 것이고 애초에 그런 자리를 만드는 것은 막지 못한다 — 자리가 생기면 값을 넣는 경로도 곧 생긴다. 금지 이름 목록은 도메인이 소유하고 검사기는 그것을 읽는다 |
@@ -358,6 +361,7 @@ python scripts/check_console_encoding.py                     # 콘솔 출력 인
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
 python scripts/check_index_parity.py                         # 색인 경로 동일성(값·신원·울타리)
+python scripts/check_retry_policy.py                         # 재시도 정책
 python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 ```
 
@@ -366,6 +370,18 @@ python scripts/check_registration.py                         # 등록 누락(문
 않는다 — 설정이 두 곳에 있으면 어느 쪽이 실제로 적용되는지 읽는 사람이 알 수 없기 때문이다.
 
 ## 정적 검사 스크립트
+
+**열아홉 개 중 둘은 관문이 아니다.** 그 둘을 왜 걸지 않는지는 코드가 사유와 함께 들고 있고
+(`scripts/checks/registration.py`의 `GATE_EXEMPT`), 등록부 관문이 "걸거나 사유를 적어라"를
+강제한다:
+
+| 스크립트 | 어디서 도나 | 왜 관문이 아닌가 |
+|---|---|---|
+| `check_env_readiness.py` | 배포가 기계에서 한 번 돌려 **보고만** 한다(`scripts/gcp_deploy.sh`) | 관문이 아니라 보고기다 — 값을 빠뜨려 꺼진 기능이 있는 것은 전환 중의 정상 상태일 수 있다. 막으면 켜 나가는 중에 배포가 멈춘다 |
+| `check_infisical_parity.py` | CI만 | 비밀값 저장소 자격증명이 필요해 로컬에서 돌 수 없다 |
+
+그래서 **로컬에서 전부 초록이어도 `check_infisical_parity.py`는 아직 안 돌았다.** 그 하나는
+CI가 처음 본다.
 
 `scripts/checks/` 패키지가 규칙 구현을 갖고 있고, `scripts/check_*.py`가 CLI 진입점이다.
 
@@ -385,6 +401,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 | 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금이 뒤쪽을 **거절**하므로 데이터는 지켜지지만 그 DAG 회차가 매번 실패로 끝나고, 사유가 "종료 코드 1"뿐이어서 원인을 가리키지 않는다 — 고칠 곳은 코드가 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |
 | 수집 경로 동일성 | `scripts/check_collection_parity.py` | 지금 쓰는 셸 경로와 DAG 배선이 **다른 명령을 띄우는** 것. 전환 뒤 "결과가 전과 같다"를 말할 근거가 거기서 나온다. 축이 둘이다 — 모양(인자가 빠지거나 더해지는 것)과 값(두 경로가 각자 들고 있는 기본값). 모양만 보면 배선이 셸의 값을 받아 쓰므로 **값이 함께 흘러가 통과한다.** 셸을 지운 뒤에는 아무것도 요구하지 않는다(단일 출처는 `scripts/checks/collection_parity.py`) |
 | 색인 경로 동일성 | `scripts/check_index_parity.py` | 색인이 배포가 세운 묶음에 **닿지 못하는** 것. 축이 셋이다 — 값(묶음 이름·환경파일 집합·서비스 이름, 그 기계의 감시 유닛이 읽는 자리까지), 신원(배포가 특권으로 닿는 디렉터리를 비특권 셸이 들여다보는 것), 울타리(색인 명령이 보낼 모양을 검사받지 않고 나가는 것). 값만 보던 때 경로는 맞았는데 **신원이 틀려** 색인 회차가 전부 거절됐다. 골든은 지금 그 기계를 세우는 배포 셸이다(단일 출처는 `scripts/checks/index_parity.py`) |
+| 재시도 정책 | `scripts/check_retry_policy.py` | 선언한 정책과 어긋나는 재시도 설정. 이 저장소의 재시도는 **거의 전부 0**이고 그것은 고른 정책이다 — 색인은 재시도의 소유권을 저장소(작업 상태 테이블)에 두었고, 거기에 오케스트레이터 재시도를 겹치면 같은 실패가 두 번 세어져 공고가 설계보다 빨리 '포기'로 간다. 그 상태는 아무것도 빨갛게 만들지 않는다. 범위와 정책 표의 단일 출처는 `scripts/checks/retry_policy.py` |
 | 등록 누락 | `scripts/check_registration.py` | 새로 더한 구조물이 **등록되어야 하는 자리에** 등록됐는지 — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로와 이미지에, 새 검사기는 CI·pre-commit·`AGENTS.md` 세 자리 전부에, 새 DAG는 파싱 확인에. 이 저장소에서 반복된 결함의 **공통 원인 하나**를 막는다 — 빠뜨려도 아무것도 실패하지 않아 사람이 물어볼 때까지 남았다. 예외는 **이유와 함께** 등록하고, 가리키는 것이 사라지면 그것도 위반이다(부류와 예외의 단일 출처는 `scripts/checks/registration.py`의 `RULES`) 같은 검사기가 평가 지표도 본다 — `평가 지표 등록`(선언과 등록표의 구현이 한쪽에만 있는 지표), `무예산 경로`(예산이 필요한 지표가 기본 묶음에 구현을 얻은 것), `기준선 정합`(기준선에 있는데 선언에 없는 지표). |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과

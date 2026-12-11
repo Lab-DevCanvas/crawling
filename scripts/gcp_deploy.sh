@@ -4,7 +4,11 @@
 # 역할/범위: docs/deployment-gcp.md의 "제가(에이전트) 할 일" 단계를 gcloud CLI로 자동화한다.
 # 이 스크립트가 하는 일: Compute Engine API 활성화 → 방화벽 규칙 생성 → VM 생성(Docker
 # 자동 설치하는 startup-script 포함) → 저장소 파일을 VM으로 전송(.env는 전송하지 않음, 별도로 VM에서
-# 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → crontab 등록.
+# 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → 묵은 릴리스 정리.
+#
+# **수집 예약은 심지 않는다** — 그 일은 오케스트레이터가 넘겨받았고, 이 스크립트는 이미 심겨
+# 있던 수집 줄을 오히려 **치운다**(두 자리가 같은 수집을 깨우면 요청이 두 배로 간다). cron에
+# 심는 것은 로그 보관 하나뿐이다.
 #
 # 전제조건(사람이 먼저 해야 함, docs/deployment-gcp.md "사람이 직접 할 일" 참고):
 #   1. GCP 프로젝트 생성 + 결제 계정 연결(Always Free 한도 내에서는 과금 없음)
@@ -146,7 +150,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
 "
 
-echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
+echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + 묵은 수집 예약 정리"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   set -e
   cd ~/crawling
