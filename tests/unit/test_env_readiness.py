@@ -292,3 +292,17 @@ def test_the_report_covers_marketing_publishing():
     assert sum(1 for name in names if name.startswith("마케팅 발행")) == 4, (
         "플랫폼 넷을 각각 보고해야 한다 — 하나로 묶으면 어느 플랫폼이 비었는지 알 수 없다"
     )
+
+
+def test_the_report_says_where_it_looked():
+    """보고가 **어디를 보고 말하는지** 밝혀야 한다.
+
+    이 판정은 프로세스 환경변수와 저장소 `.env`만 읽고 비밀값 저장소는 보지 않는다. 그 사실을
+    적지 않으면 자기 기계에서 돌린 사람이 "값 없음"을 **서버의 사실로** 읽는다 — 서버에는 배포가
+    값을 넣어 주므로 같은 명령이 거기서는 다른 답을 낸다.
+    """
+    entry = (CRAWLING_ROOT / "scripts" / "check_env_readiness.py").read_text(encoding="utf-8")
+
+    assert "본 곳:" in entry, "보고가 값의 출처를 밝히지 않는다"
+    assert "비밀값 저장소는 보지 않는다" in entry
+    assert "_ENV_FILE" in entry, "출처를 글자로 박지 말고 실제 경로를 적을 것"
