@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/mongodb-schema.md`](../docs/mongodb-schema.md). 이 파일은 로그다 — 현재
 > 스키마/중복 방지 규칙은 대응 문서를 본다.
 
+## 2026-12-11 — v2.11 발행 이력 컬렉션을 적었다
+
+`marketing_posts`의 필드와 `(platform, item_id)` 유일 색인, 왜 `ensure_indexes()`가 아니라
+회차 시작에서 세우는지, 보존 기간(영구)을 적었다.
+
 ## 2026-12-09 — v2.10 수집 시점 홈페이지 지원 URL 계약
 
 수집 시점 홈페이지 지원 URL 계약를 추가했다.

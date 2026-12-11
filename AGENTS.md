@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.10 · 최종 갱신: 2026-12-10
+> 버전: 3.10 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -87,6 +87,7 @@ python scripts/check_router_schema_separation.py             # 라우터 레이�
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
 python scripts/check_declared_deps.py                        # 선언되지 않은 묶음
+python scripts/check_doc_freshness.py                        # 문서 신선도
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
@@ -162,6 +163,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 직접 들여오는 바깥 묶음은 모두 requirements에 선언한다(딸려 들어온 덕에 도는 묶음은, 끌어오던 쪽이 떼는 날 한꺼번에 깨진다) | `check_declared_deps.py` | [ci-cd](docs/ci-cd.md) |
+| 현재 상태 문서를 고치면 판 머리말과 짝이 되는 `logs/` 이력을 함께 올린다 | `check_doc_freshness.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 배포 스크립트의 **원격 명령 안에는 리터럴 `
 `도 큰따옴표도 쓰지 않는다** — 그 명령은 큰따옴표 한 덩어리라, 셸이 오류로 잡지 않은 채 **뒤의 줄들이 통째로 사라진다** | `tests/unit/test_deploy_rehearsal.py`의 두 시험 | [배포](docs/deployment-gcp.md) |

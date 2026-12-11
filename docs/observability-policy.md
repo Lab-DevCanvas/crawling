@@ -1,6 +1,6 @@
 # 관측·감사 정책 — 무엇을 남기고, 알림에 무엇을 싣는가
 
-> 버전: 1.1 · 최종 갱신: 2026-11-22
+> 버전: 1.3 · 최종 갱신: 2026-12-11
 > 역할/범위: **자동 생성 문서다**(`python scripts/gen_observability_policy.py`). 손으로 고치지
 > 않는다 — 정책의 단일 출처는 [`deploy/observability.toml`](../deploy/observability.toml)이고,
 > 그 숫자가 코드와 같은지는 시험이 대조한다. 어디에 어떤 기계가 있는지는

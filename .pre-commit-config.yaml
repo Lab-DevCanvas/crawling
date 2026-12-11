@@ -57,6 +57,14 @@ repos:
         # 금지 이름 목록이 사는 파일이 바뀌어도 돌아야 하므로 그 파일도 대상에 넣는다.
         files: ^(src/core/types/account/|src/api/schemas/account\.py|src/infra/postgres/account_tables\.py|src/core/services/account/profile\.py)
 
+      - id: doc-freshness
+        name: 문서 신선도 검사 (고친 문서가 판 머리말을 함께 올렸는지)
+        entry: python scripts/check_doc_freshness.py
+        language: system
+        pass_filenames: false
+        # `files:` 필터를 두지 않는다 — 무엇이 바뀌었는지는 검사기가 git에게 직접 묻는다.
+        # 여기에 경로 목록을 적으면 그 판단이 두 벌이 된다.
+
       - id: declared-deps
         name: 선언되지 않은 묶음 검사 (대응표의 단일 출처는 scripts/checks/declared_deps.py)
         entry: python scripts/check_declared_deps.py

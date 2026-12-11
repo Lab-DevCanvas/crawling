@@ -46,6 +46,11 @@ jobs:
           --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 문서 신선도 검사가 **비교 기준**(origin/main)과 커밋 날짜를 읽는다. 얕게 받으면
+          # 기준이 없어 그 검사가 사유를 적고 통과한다 — 돌지 않는 관문이 초록으로 보이는
+          # 상태가 되므로 전체를 받는다.
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -98,6 +103,9 @@ jobs:
 
       - name: 선언되지 않은 묶음 검사 (대응표의 단일 출처는 scripts/checks/declared_deps.py)
         run: python scripts/check_declared_deps.py
+
+      - name: 문서 신선도 검사 (고친 문서가 판 머리말을 함께 올렸는지)
+        run: python scripts/check_doc_freshness.py
 
       - name: 저장소 안 경로 실재 검사 (문서·주석이 없는 파일을 가리키지 않는지)
         run: python scripts/check_repo_paths.py
