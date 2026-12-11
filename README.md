@@ -19,13 +19,16 @@
 | **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열한 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
 | **마케팅 발행(n8n)** | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올린다.** Airflow가 깨우고 **n8n이 회차와 재시도를 맡는다** | `scripts/marketing/`, `marketing/`, `deploy/n8n/` | [마케팅 자동화](docs/marketing-automation.md) |
 | **평가 작업대** | 팀원이 평가 질문을 쓰고 정답을 매긴다(별도 앱·별도 포트) | `src/api/presenters/workbench_page.py` | [작업대 사용법](docs/workbench-guide.md) |
-| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 열아홉 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
+| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 열아홉 개 중 열일곱 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
 
 덩어리 사이의 **의존 방향**(어느 계층이 어느 계층을 부를 수 있는지)은 규칙이고 CI가 지킨다 —
 `scripts/checks/layer_imports.py`의 `LAYER_RULES`가 단일 출처다. 그 규칙과 끝내기 전 체크리스트는
 [`AGENTS.md`](AGENTS.md)에 있다.
 
 **지금 무엇이 켜져 있고 무엇이 키만 기다리는지**는 [제약](docs/limitations.md)이 소유한다.
+
+문서와 주석이 **자체 낱말**을 쓴다(회차·원장·관문·지문·쪽지…). 뜻은
+[용어집](docs/glossary.md)에 모여 있다 — 처음 읽을 때 한 번 보면 역추적할 일이 없다.
 
 ## 무엇부터 보면 되나
 
@@ -162,7 +165,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
-| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
+| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 6개(둘은 **손으로 한 번** 돌린다), pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
 | [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열한 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |

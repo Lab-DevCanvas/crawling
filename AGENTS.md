@@ -181,7 +181,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 **규칙에는 예외를 만들지 않는다.** 규칙을 지킬 수 없다고 판단되면 예외를 문서에 적는 대신, 코드가
 규칙을 지키게 바꾸거나 규칙 자체를 고친다.
 
-검사가 언제 어디서 도는지(CI 워크플로 4개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
+검사가 언제 어디서 도는지(워크플로 6개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
 
 ## 구조물을 더할 때 — 등록하지 않으면 그 자리는 검사 밖이다
 
@@ -323,7 +323,8 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | `.env` 규칙, `Settings` 단일 진입점, 비밀값 주입 | [secrets-and-config.md](docs/secrets-and-config.md) |
 | `Dockerfile` / `docker-compose.yml` 범위 | [docker.md](docs/docker.md) |
 | 실제 배포(GCP VM + OS cron)와 접속 정보 | [deployment-gcp.md](docs/deployment-gcp.md) |
-| 어떤 검사가 언제 도는지(워크플로 4개, pre-commit) | [ci-cd.md](docs/ci-cd.md) |
+| 문서·주석이 쓰는 자체 낱말의 뜻(회차·원장·관문·지문·쪽지·세대·조합·브레이크) | [glossary.md](docs/glossary.md) |
+| 어떤 검사가 언제 도는지(워크플로 6개, pre-commit) | [ci-cd.md](docs/ci-cd.md) |
 | FE SDK 사용법, 코드젠·npm 배포, 상시 서버 검증 | [sdk.md](docs/sdk.md) |
 | `/dashboard/sources`·`/metrics/summary` 각 필드의 계산 근거 | [operations-api.md](docs/operations-api.md) |
 | 지금 못 하는 것과 그 이유 | [limitations.md](docs/limitations.md) |

@@ -1,23 +1,30 @@
 # CI/CD · 자동 검사 도구
 
 > 버전: 3.23 · 최종 갱신: 2026-11-22
-> 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
+> 역할/범위: 이 저장소의 GitHub Actions 워크플로 6개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
 > **규칙 자체**는 여기서 정의하지 않는다 — 규칙 본문은 [`layer-responsibilities.md`](./layer-responsibilities.md),
 > [`coding-standards.md`](./coding-standards.md), [`testing.md`](./testing.md)에 있고 이 문서는
 > "그것을 무엇이 언제 검사하는가"만 다룬다.
 
-## 워크플로 4개
+## 워크플로 6개
+
+**둘은 스스로 돌지 않는다.** `n8n-wire.yml`은 손으로만 돌고(마케팅을 켜려면 **가장 먼저** 하는 일이다),
+`secrets-refresh.yml`은 하루 한 번 스스로 돌지만 손으로도 돌린다. 목차가 그 둘을 빠뜨리고
+있던 동안 "자동으로 다 돈다"고 읽을 수 있었고, 손으로 돌려야 켜지는 걸음은 아무도 돌리지
+않으면 **아무것도 실패하지 않은 채로** 켜지지 않는다.
 
 배포 변경 판정과 완료 검증은 [실제 실행 커밋 기준](./deployment-gcp.md#커밋-기준-배포)을 따른다.
 
 | 워크플로 | 트리거 | 하는 일 |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | 모든 브랜치 push, PR | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
+| [`ci.yml`](../.github/workflows/ci.yml) | PR, `main` push | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
 | [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
 | [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
 | [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00 | 배포된 서버를 외부에서 상시 검증 |
+| [`secrets-refresh.yml`](../.github/workflows/secrets-refresh.yml) | 매일 UTC 09:15, 손으로도 | 비밀값 저장소의 값을 기계들에 다시 내려 준다 |
+| [`n8n-wire.yml`](../.github/workflows/n8n-wire.yml) | **손으로만**(`workflow_dispatch`) | n8n에 발행 워크플로를 넣고 켠다 — 마케팅을 켜려면 **가장 먼저** 해야 한다 |
 
 ### `ci.yml` — 머지 전 관문
 

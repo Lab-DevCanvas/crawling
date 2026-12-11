@@ -3,7 +3,7 @@
 > 버전: 2.20 · 최종 갱신: 2026-12-09
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
-> 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
+> 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 예약은 **오케스트레이터가 소유한다**([Airflow 운영](./airflow-operations.md)) — OS cron([안내](../cron/README.md))은 되돌릴 때만 쓴다.
 
 ## 이 문서에서 확인할 내용
 
@@ -27,7 +27,7 @@ flowchart TD
   Front -->|일반 공고 조회| Main[메인 API]
   Front -->|AI 검색 · HTTPS · 서버 토큰| Proxy[RAG nginx]
   Proxy --> Rag[RAG API]
-  Crawl[메인 VM 수집 cron] -->|공고·변경 기록 저장| Mongo[(운영 MongoDB Atlas)]
+  Crawl[수집 회차 컨테이너<br/>오케스트레이터가 깨운다] -->|공고·변경 기록 저장| Mongo[(운영 MongoDB Atlas)]
   Main --> Mongo
   Rag -->|공고·원문 조회| Mongo
   Rag --> Vector[(RAG PostgreSQL · pgvector)]

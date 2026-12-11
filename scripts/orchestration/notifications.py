@@ -443,6 +443,24 @@ def history_lines(
     return [occurrence.headline] if occurrence.headline else []
 
 
+class AlreadyReported(RuntimeError):
+    """이 실패는 **이미 알렸다** — 작업을 실패로 올리기만 하면 된다.
+
+    ## 왜 보통 예외와 갈라야 하는가
+
+    판정하는 작업은 알림을 보낸 **뒤에** 실패로 올린다(먼저 올리면 그 자리에서 끝나 알림이
+    나가지 않는다). 그런데 그 올림이 작업을 실패시키므로 `on_failure_callback`도 깨어나고,
+    그쪽이 같은 실패를 **두 번째로** 알린다.
+
+    두 번 오는 것보다 나쁜 것은 두 번째 글이 **사실과 다르다**는 점이다: 그쪽은
+    "판정까지 가지 못했다"고 적는데, 방금 판정이 돌아 첫 알림을 보냈다. 받는 사람은 같은
+    고장을 두 개로 읽거나, 둘 중 어느 쪽이 맞는지 가리는 데 시간을 쓴다.
+
+    그래서 표식을 예외의 **종류**로 둔다. 글자를 맞춰 보는 쪽(사유가 같은지)은 사유 문장을
+    고치는 날 조용히 깨진다.
+    """
+
+
 def fail_with_alert(
     target: WebhookTarget,
     title: str,
@@ -468,6 +486,9 @@ def fail_with_alert(
     보내기 결과를 로그에 남기는 이유: 주소가 비면 조용히 꺼지므로, 꺼진 줄 모르고 "실패가
     없다"고 읽는 일을 막아야 한다.
 
+    올리는 예외가 `AlreadyReported`인 이유: 이 올림이 작업을 실패시켜
+    `on_failure_callback`을 깨우고, 표식이 없으면 그쪽이 같은 실패를 두 번째로 알린다.
+
     사고 보고를 받을 수 있게 한 이유: 사유 한 줄은 **무엇이 실패했는가**만 말한다. 왜 실패했는지
     (그 기계에서 터진 역추적, 실행 출력)는 보고가 들고 있고, 그것이 붙지 않으면 알림을 받고도
     기계에 접속해야 한다.
@@ -480,7 +501,7 @@ def fail_with_alert(
     else:
         delivery = notify_incident(target, title, report, lead=lead, trace_id=trace_id)
     log_incident(logger, title, lead, report, trace_id=trace_id, delivery=delivery)
-    raise RuntimeError(reason)
+    raise AlreadyReported(reason)
 
 
 def log_incident(
@@ -556,6 +577,18 @@ def crash_alert(target: WebhookTarget, logger: Logger):
         lead = f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다."
         trace_id = _trace_of(context, dag_id)
         error = _raised(context)
+        if isinstance(error, AlreadyReported):
+            # 판정하는 작업이 **이미 알렸다.** 여기서 또 보내면 같은 고장이 두 개로 보이고,
+            # 더 나쁘게는 이 자리의 글이 "판정까지 가지 못했다"라 사실과 다르다.
+            #
+            # 로그에는 한 줄 남긴다 — 알림이 오지 않은 것과 **보내지 않기로 한 것**을 나중에
+            # 가릴 수 있어야 한다. 그 구분이 없으면 "왜 알림이 하나뿐인가"를 다시 조사한다.
+            logger.info(
+                "%s: 판정이 이미 알렸으므로 죽음 알림을 보내지 않는다 (추적 %s)",
+                f"{dag_id}.{task_id}",
+                trace_id or "없음",
+            )
+            return
         report = (
             None
             if error is None

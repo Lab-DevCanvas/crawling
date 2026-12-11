@@ -33,7 +33,8 @@
 | [`observability-policy.md`](./observability-policy.md) | 관측·감사 정책 — 무엇을 어디에 얼마나 남기는가(경계·실패, 보존 기간), 한 사건을 엮는 추적 식별자, 알림에 싣는 요약과 역추적 첨부, 비밀값 가리기(선언에서 자동 생성) |
 | [`deployment-overview.md`](./deployment-overview.md) | 배포된 서버의 **구조** — 기계별 책임·입구·그 위에서 도는 것, 무엇이 무엇을 깨우는가(선언에서 자동 생성) |
 | [`deployment-gcp.md`](./deployment-gcp.md) | 실제 배포(GCP Compute Engine e2-micro Always Free VM), 팀원 접속 정보 |
-| [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 4개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
+| [`glossary.md`](./glossary.md) | 이 저장소가 자체적으로 쓰는 낱말의 뜻(회차·원장·관문·지문·쪽지·세대·조합·브레이크)과 문서 이름 규칙(`-plan` vs 현재 상태) |
+| [`ci-cd.md`](./ci-cd.md) | GitHub Actions 워크플로 6개, 커밋 전 로컬 검사(pre-commit), lint/타입/커버리지/정적 검사 도구 |
 | [`sdk.md`](./sdk.md) | FE SDK 설치·사용법, `sdk/` 코드젠·npm 배포 자동화, 상시 서버 검증(GitHub Actions) |
 | [`operations-api.md`](./operations-api.md) | 운영 조회 API 두 개(`GET /dashboard/sources`, `GET /metrics/summary`) — 왜 필요한가와 각 필드의 계산 근거 |
 | [`schema-redesign-plan.md`](./schema-redesign-plan.md) | 데이터 스키마 개편 계획 — 기획 요구사항의 검증 결과(채택·교정·보류)와 단계별 작업 순서. 개편이 끝나면 삭제되는 한시 문서 |
