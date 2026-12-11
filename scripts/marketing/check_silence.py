@@ -16,6 +16,7 @@ n8n이 죽어 있었다)는 코드가 돌지 않았으니 코드가 말할 수 �
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import pathlib
@@ -26,10 +27,23 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
-from scripts.marketing.run_round import RECEIPT, _webhook  # noqa: E402
 from scripts.orchestration import links, notifications  # noqa: E402
-from scripts.orchestration.marketing import silence_reason  # noqa: E402
+from scripts.orchestration.marketing import (  # noqa: E402
+    MARKETING_STATE_CONTAINER,
+    RECEIPT_NAME,
+    WATCH_FLAG_NOT_TURNED_ON,
+    automation_webhook,
+    silence_reason,
+)
 from src.shared.config.settings import get_settings  # noqa: E402
+from src.shared.observability.logging_setup import configure_logging  # noqa: E402
+
+#: 이 컨테이너에서 쪽지가 보이는 자리. 회차가 쓰는 자리와 **같은 상수**에서 만든다.
+#:
+#: 회차 모듈을 수입하지 않는 이유: 그 모듈은 저장소 코드와 발행 구현 전부를 끌고 들어온다.
+#: 그러면 발행 쪽 수입이 깨지는 날 **그것을 지켜보는 이 검사가 함께 죽는다** — 감시자가
+#: 감시 대상과 함께 넘어지면 감시가 아니다.
+RECEIPT = pathlib.Path(MARKETING_STATE_CONTAINER) / RECEIPT_NAME
 
 
 def _receipt() -> dict[str, object] | None:
@@ -44,6 +58,23 @@ def main(argv: list[str] | None = None) -> int:
     force_utf8_output()
     load_env_file()
     settings = get_settings()
+    # 로그 모양을 **인자를 보기 전에** 세운다. 감시가 말한 것을 기계의 로그에서 찾을 수
+    # 없으면 감시가 아니다.
+    configure_logging(settings)
+    # 인자를 **받지 않는다.** 그래도 파서를 두는 이유: 틀린 인자로 불렸을 때 일을 시작하기
+    # 전에 거절해야 한다 — 거절하지 않으면 그 호출이 알림을 한 번 보낸다.
+    parser = argparse.ArgumentParser(description="발행 회차가 아예 돌지 못한 침묵을 본다")
+    parser.add_argument(
+        WATCH_FLAG_NOT_TURNED_ON,
+        action="store_true",
+        help="발행을 아직 켜지 않았다 — 감시할 회차가 없으므로 조용히 끝낸다",
+    )
+    args = parser.parse_args(argv)
+    if args.not_turned_on:
+        # 깨우는 작업도 같은 이유로 건너뛴다. 사람이 **일부러 꺼 둔** 상태를 두고 매일
+        # 알리면, 그 알림은 며칠 안에 무시되고 그 무시는 진짜 실패에도 이어진다.
+        print("[marketing] 발행을 아직 켜지 않았다 — 감시할 회차가 없다")
+        return 0
     reason = silence_reason(_receipt(), now=datetime.now(UTC))
     if not reason:
         print("[marketing] 발행이 제때 보고했다 — 알리지 않는다")
@@ -51,7 +82,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[marketing] 침묵: {reason}")
     notifications.automation_report(
-        notifications.WebhookTarget(url=_webhook(settings)),
+        notifications.WebhookTarget(
+            url=automation_webhook(
+                automation=settings.automation_webhook_url,
+                failure=settings.failure_webhook_url,
+            )
+        ),
         logging.getLogger("marketing"),
         title="마케팅 발행이 보고하지 않았다",
         lines=[

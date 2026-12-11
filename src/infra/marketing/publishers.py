@@ -33,14 +33,14 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Final
 
-from src.core.ports.marketing_publisher import PublishResult
+from src.core.ports.marketing_publisher import SKIP_PREFIX, PublishResult
 
 #: 플랫폼이 느릴 때 회차 전체가 묶이지 않도록 끊는다.
 TIMEOUT_SECONDS: Final = 20
 
 
 def _skip(platform: str, what: str) -> PublishResult:
-    return PublishResult(platform=platform, posted=False, reason=f"건너뜀 — {what}")
+    return PublishResult(platform=platform, posted=False, reason=f"{SKIP_PREFIX} — {what}")
 
 
 def _call(url: str, *, data: dict[str, Any] | None, headers: dict[str, str]) -> dict[str, Any]:
@@ -196,7 +196,17 @@ class XPublisher:
         try:
             from requests_oauthlib import OAuth1Session
         except ImportError:
-            return _skip(self.platform, "서명에 쓰는 패키지가 이 환경에 없다")
+            # **건너뜀이 아니라 실패다.** 이 패키지는 `requirements.txt`에 선언되어 있으므로,
+            # 없다는 것은 이미지가 잘못 만들어졌다는 뜻이다. 건너뜀으로 읽히면 회차는 0으로
+            # 끝나고 보고서는 "키는 준비됐다"고 말한다 — 그 상태로 넘어간 적이 있다.
+            return PublishResult(
+                platform=self.platform,
+                posted=False,
+                reason=(
+                    "서명 패키지(requests-oauthlib)가 이 이미지에 없다 — "
+                    "`requirements.txt`에 있는데 설치되지 않았다. 이미지를 다시 만들 것"
+                ),
+            )
         try:
             session = OAuth1Session(
                 self.api_key,

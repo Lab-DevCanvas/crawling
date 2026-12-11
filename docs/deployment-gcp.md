@@ -1,9 +1,9 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.20 · 최종 갱신: 2026-12-09
+> 버전: 2.21 · 최종 갱신: 2026-12-11
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
-> 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 스케줄 등록은 [cron 안내](../cron/README.md)를 따른다.
+> 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 예약은 **오케스트레이터가 소유한다**([Airflow 운영](./airflow-operations.md)) — OS cron([안내](../cron/README.md))은 되돌릴 때만 쓴다.
 
 ## 이 문서에서 확인할 내용
 
@@ -27,7 +27,7 @@ flowchart TD
   Front -->|일반 공고 조회| Main[메인 API]
   Front -->|AI 검색 · HTTPS · 서버 토큰| Proxy[RAG nginx]
   Proxy --> Rag[RAG API]
-  Crawl[메인 VM 수집 cron] -->|공고·변경 기록 저장| Mongo[(운영 MongoDB Atlas)]
+  Crawl[수집 회차 컨테이너<br/>오케스트레이터가 깨운다] -->|공고·변경 기록 저장| Mongo[(운영 MongoDB Atlas)]
   Main --> Mongo
   Rag -->|공고·원문 조회| Mongo
   Rag --> Vector[(RAG PostgreSQL · pgvector)]
@@ -135,7 +135,7 @@ RAG 워커가 읽어 검색 DB에 반영한다. 워커의 조회 주기·사용�
 
 계정 생성·결제 정보 입력·브라우저 로그인은 AI 에이전트가 대신 할 수 없다(정책상 금지 — 과금 없는
 무료 티어여도 마찬가지). 반면 **`gcloud auth login`으로 로컬 CLI가 한 번 인증되고 나면, 그 뒤의
-VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `gcloud` CLI로 직접 실행할 수 있다.**
+VM 생성·방화벽 설정·배포는 전부 에이전트가 `gcloud` CLI로 직접 실행할 수 있다.**
 
 ### 1) 사람이 먼저 할 일 (아래 3가지, 순서대로)
 
@@ -156,7 +156,7 @@ VM 생성·방화벽 설정·배포·crontab 등록은 전부 에이전트가 `g
 ### 2) 그다음부터는 에이전트가 실행 (`scripts/gcp_deploy.sh`)
 
 로그인이 끝났다고 알려주면, 아래 명령 한 줄로 나머지(Compute Engine API 활성화 → 방화벽 규칙 →
-e2-small VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미지 빌드·컨테이너 실행 → crontab 등록)를
+e2-small VM 생성(Docker 자동 설치) → 저장소 파일 전송 → 이미지 빌드·컨테이너 실행)를
 전부 대신 실행한다:
 
 ```bash

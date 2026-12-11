@@ -19,6 +19,7 @@ import mongomock
 import pytest
 
 from scripts.marketing import run_round
+from scripts.orchestration import marketing
 from src.core.ports.marketing_publisher import PublishResult
 from src.core.services.marketing.limits import POSTS_COLLECTION, month_key
 from src.shared.config import Settings, get_settings
@@ -85,6 +86,23 @@ def brake_released(monkeypatch: pytest.MonkeyPatch) -> None:
     get_settings.cache_clear()
 
 
+def _declared_platforms() -> tuple[str, ...]:
+    """회차가 **실제로 조립하는** 플랫폼 이름들.
+
+    글자로 박아 두지 않는 이유: 다섯 번째 플랫폼이 생기면 이 시험이 그것을 그냥 지나친다 —
+    대역이 넷뿐이니 새 플랫폼은 시험 안에서 아예 존재하지 않고, 모든 확인이 초록이다.
+
+    설정을 들여다보지 않는 대역을 넘기는 이유: `_publishers()`가 읽는 것은 이름뿐이고, 여기서
+    필요한 것도 이름뿐이다. 비밀값을 만들어 끼우면 이 시험이 설정 모양에 묶인다.
+    """
+
+    class _Anything:
+        def __getattr__(self, _name: str) -> str:
+            return ""
+
+    return tuple(run_round._publishers(_Anything()))
+
+
 @pytest.fixture
 def wired(
     monkeypatch: pytest.MonkeyPatch,
@@ -97,7 +115,7 @@ def wired(
     쪽지 자리를 옮기는 이유: 옮기지 않으면 시험이 **사람의 홈 폴더에** 파일을 남긴다. 시험이
     기계에 흔적을 남기면, 그 흔적 때문에 다음 시험의 결과가 달라지는 날이 온다.
     """
-    built = {name: _Posts(name) for name in ("threads", "instagram", "linkedin", "x")}
+    built = {name: _Posts(name) for name in _declared_platforms()}
     monkeypatch.setattr(run_round, "get_batch_db", lambda: database)
     monkeypatch.setattr(run_round, "_publishers", lambda _settings: built)
     monkeypatch.setattr(run_round, "_report", lambda *_args, **_kwargs: False)
@@ -329,14 +347,14 @@ def test_the_round_leaves_a_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(run_round, "RECEIPT", tmp_path / "receipt.json")
 
     run_round._leave_receipt(
-        posted=[("threads", "제목", "https://x.example/1", "글")],
-        broke=[],
-        today=date(2026, 12, 9),
+        posted=1, failed=0, today=date(2026, 12, 9), status=marketing.RAN_WITHOUT_TROUBLE
     )
 
     written = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
     assert written["posted"] == 1
     assert written["finished_at"]
+    assert written["status"] == marketing.RAN_WITHOUT_TROUBLE
+    assert written["quiet_rounds"] == 0, "올린 회차는 조용한 회차가 아니다"
 
 
 def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
@@ -349,7 +367,7 @@ def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
         pathlib.Path, "mkdir", lambda *_a, **_k: (_ for _ in ()).throw(OSError("막혔다"))
     )
 
-    run_round._leave_receipt(posted=[], broke=[], today=date(2026, 12, 9))
+    run_round._leave_receipt(posted=0, failed=0, today=date(2026, 12, 9), status="돌았다")
 
 
 def _settings_with_webhook():
@@ -357,4 +375,28 @@ def _settings_with_webhook():
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         automation_webhook_url="https://discord.example/api/webhooks/1/abc",
+    )
+
+
+def test_idle_rounds_are_counted_so_a_quiet_system_is_not_green_forever(tmp_path, monkeypatch):
+    """`posted: 0`이 매일 찍히는 상태가 영원히 초록이었다 — 브레이크가 걸려 있거나 키가
+    하나도 없거나 쓸 공고가 없는 날들이 그렇게 보인다. 날짜를 거슬러 볼 수 있는 자리가
+    없으므로(쪽지 한 장이 전부다) **쓰는 쪽이 센다.**
+    """
+    receipt = tmp_path / "receipt.json"
+    monkeypatch.setattr(run_round, "RECEIPT", receipt)
+
+    for _round in range(3):
+        run_round._leave_receipt(
+            posted=0, failed=0, today=date(2026, 12, 9), status="키가 아직 없다"
+        )
+
+    assert json.loads(receipt.read_text(encoding="utf-8"))["quiet_rounds"] == 3
+
+    run_round._leave_receipt(
+        posted=1, failed=0, today=date(2026, 12, 9), status=marketing.RAN_WITHOUT_TROUBLE
+    )
+
+    assert json.loads(receipt.read_text(encoding="utf-8"))["quiet_rounds"] == 0, (
+        "한 편이 올라간 회차가 셈을 0으로 돌려야 한다 — 그러지 않으면 셈이 영원히 자란다"
     )

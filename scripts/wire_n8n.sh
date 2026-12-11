@@ -38,6 +38,13 @@ KEY_DIR="/opt/taco-n8n/keys"
 # 글자를 쪼개 둔 이유: 붙여 적으면 "저장소 안 경로가 실재하는가"를 보는 검사가 이 기계
 # 경로를 없는 저장소 경로로 읽는다.
 WRAPPER="/opt/taco-marketing/$(printf %s run-round.sh)"
+# n8n이 워크플로를 읽는 자리. `setup_n8n.sh`가 이 폴더를 컨테이너에 붙인다 — 한 글자라도
+# 어긋나면 넣기가 빈 폴더를 읽는다.
+WORKFLOW_DIR="/opt/taco-n8n/workflows"
+
+#: 워크플로의 이름과 웹훅 경로. **정의 파일과 같은 글자여야 한다** — 시험이 둘을 대조한다.
+WORKFLOW_NAME="taco-marketing-publish"
+WEBHOOK_PATH="taco-marketing"
 
 say() { echo "[wire-n8n] $*"; }
 
@@ -82,9 +89,53 @@ gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":/tmp/setup_n8n.sh \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 collector_ip=$(gcloud compute instances describe "$COLLECTOR_VM" --project="$GCP_PROJECT" \
   --zone="$COLLECTOR_ZONE" --format='value(networkInterfaces[0].networkIP)')
-on_airflow "sudo mkdir -p /opt/taco-n8n/workflows && sudo mv /tmp/marketing-publish.json /opt/taco-deploy/n8n/ && sudo chmod 644 /opt/taco-deploy/n8n/marketing-publish.json"
-on_airflow "chmod +x /tmp/setup_n8n.sh && sudo N8N_WEBHOOK_SECRET='${N8N_WEBHOOK_SECRET}' AUTOMATION_WEBHOOK_URL='${AUTOMATION_WEBHOOK_URL}' MARKETING_HOST='${collector_ip}' /tmp/setup_n8n.sh"
-# 넣기는 컨테이너가 다시 뜬 **뒤에** 한다 — 볼륨이 붙은 상태여야 들어간 것이 살아남는다.
-on_airflow "sudo docker exec taco-n8n n8n import:workflow --separate --input=/workflows 2>&1 | tail -5"
 
-say "엮었다. 깨우는 주소는 n8n 화면의 Webhook 노드가 알려 준다(Production URL)"
+# 깨우는 주소를 적어 주기 위한 **공인 주소**. 사설 주소로는 오케스트레이터가 부를 수 없다
+# — 두 기계가 같은 망에 있지 않다.
+airflow_ip=$(gcloud compute instances describe "$AIRFLOW_VM" --project="$GCP_PROJECT" \
+  --zone="$AIRFLOW_ZONE" --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
+# 넣는 자리는 n8n이 **읽는 자리**여야 한다. `setup_n8n.sh`가 그 폴더를 컨테이너의
+# `/workflows`로 붙인다 — 두 값이 어긋나면 복사는 성공하고 넣기는 빈 폴더를 읽어, 아무 일도
+# 일어나지 않은 채 초록으로 끝난다(실제로 그렇게 틀렸다).
+on_airflow "sudo mkdir -p ${WORKFLOW_DIR} && sudo mv /tmp/marketing-publish.json ${WORKFLOW_DIR}/ && sudo chmod 644 ${WORKFLOW_DIR}/marketing-publish.json"
+# 비밀값을 **명령줄로 넘기지 않는다.** 넘기면 sudo가 그 줄을 `/var/log/auth.log`에 적고,
+# 호출이 도는 동안 같은 기계의 누구나 `ps`로 읽는다. 대신 root만 읽는 파일로 옮기고,
+# 스크립트가 그 파일을 읽어 쓰고 지운다.
+env_file=$(mktemp)
+{
+  printf "N8N_WEBHOOK_SECRET=%s\n" "$N8N_WEBHOOK_SECRET"
+  printf "AUTOMATION_WEBHOOK_URL=%s\n" "$AUTOMATION_WEBHOOK_URL"
+  printf "MARKETING_HOST=%s\n" "$collector_ip"
+} > "$env_file"
+gcloud compute scp "$env_file" "$AIRFLOW_VM":/tmp/n8n-wire.env \
+  --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
+rm -f "$env_file"
+# 비밀값 파일을 **반드시** 지우되, 지우기의 성공이 설치의 성공을 덮지 않게 한다. `; rm`으로
+# 이으면 원격 셸의 종료 코드가 rm의 것이 되어 "n8n이 뜨지 않았다"(종료 1)가 사라진다 —
+# 그러면 사람은 두 줄 뒤의 "워크플로를 넣지 못했다"를 보고 엉뚱한 곳을 손댄다.
+on_airflow "chmod 600 /tmp/n8n-wire.env && chmod +x /tmp/setup_n8n.sh && sudo /tmp/setup_n8n.sh --env-file /tmp/n8n-wire.env; status=\$?; rm -f /tmp/n8n-wire.env; exit \$status"
+# 넣기는 컨테이너가 다시 뜬 **뒤에** 한다 — 볼륨이 붙은 상태여야 들어간 것이 살아남는다.
+# **넣은 결과를 본다.** `| tail`로 받으면 원격 셸의 종료 코드가 tail의 것이 되어, 넣기가
+# 실패해도 이 스크립트는 성공으로 끝난다.
+import_log=$(on_airflow "sudo docker exec taco-n8n n8n import:workflow --separate --input=/workflows")
+echo "$import_log" | tail -5
+if ! echo "$import_log" | grep -q "Successfully imported"; then
+  say "워크플로를 넣지 못했다 — 위 출력을 볼 것"
+  exit 1
+fi
+
+# 넣은 워크플로는 **꺼진 채로** 들어온다. 켜지 않으면 깨우는 주소가 응답하지 않는다.
+#
+# `--all`을 쓰지 않는 이유: 사람이 화면에서 **일부러 꺼 둔** 워크플로까지 함께 켜진다.
+# 이 스크립트가 책임지는 것은 이 워크플로 하나다.
+workflow_id=$(on_airflow "sudo docker exec taco-n8n n8n list:workflow" | grep -F "$WORKFLOW_NAME" | head -1 | cut -d"|" -f1)
+if [ -z "$workflow_id" ]; then
+  say "넣은 워크플로를 목록에서 찾지 못했다($WORKFLOW_NAME) — 켤 수 없다"
+  exit 1
+fi
+on_airflow "sudo docker exec taco-n8n n8n update:workflow --id=$workflow_id --active=true" >/dev/null
+
+# 주소를 **적어 준다.** 전에는 "화면에서 보라"고만 말했고, 문서는 "출력이 알려 준다"고
+# 적고 있었다 — 그 둘이 어긋난 자리가 이 기능 전체를 켜는 **단 하나의 손 작업**이었다.
+say "엮었다. 깨우는 주소(N8N_MARKETING_WEBHOOK_URL)는 아래다 — 비밀값 저장소에 넣을 것:"
+say "  http://${airflow_ip}:5678/webhook/${WEBHOOK_PATH}"

@@ -87,8 +87,32 @@ def test_the_verification_also_runs_right_after_a_deploy():
     )
 
 
-def test_the_gate_runs_on_every_branch():
-    """검사를 받지 않은 가지가 생기면 그 가지의 작업은 아무 확인 없이 쌓인다."""
+def test_one_commit_gets_one_verdict():
+    """한 커밋에 CI 판정은 **하나다.**
+
+    전에는 `push`가 모든 가지를 보아서, PR이 열린 가지의 커밋마다 판정이 둘이었다. 같은
+    검사 이름이 한쪽에서 초록, 다른 쪽에서 빨강으로 보이면 "전부 통과했는가"에 사람도
+    기계도 답할 수 없다 — 실제로 커밋 `71b717c`에서 그 상태가 되었다. 비용이 두 배인 것은
+    그다음 문제다(비공개 저장소라 분이 과금된다).
+
+    가지의 커밋은 `pull_request`가 본다. 아직 PR을 열지 않은 가지는 검사받지 않지만, PR을
+    여는 순간 한꺼번에 검사받고 PR 없이는 `main`에 닿을 길이 없다.
+    """
     ci = _workflow("ci.yml")
 
-    assert ci["triggers"]["push"]["branches"] == ["**"]
+    assert ci["triggers"]["push"]["branches"] == ["main"]
+    assert "pull_request" in ci["triggers"], (
+        "PR의 합친 결과를 보지 않으면 가지의 커밋은 아무 검사도 받지 않는다"
+    )
+
+
+def test_ci_does_not_throw_away_the_run_that_deploys():
+    """`main`의 실행은 버리지 않는다 — 그 성공이 배포를 깨운다.
+
+    버린 실행은 **배포가 일어나지 않은 상태**를 만들고, 아무것도 실패하지 않았으므로 그것을
+    말해 주는 알림이 없다. 서버만 옛 코드로 서 있게 된다.
+    """
+    group = _workflow("ci.yml")["concurrency"]
+
+    assert "github.ref" in group["group"], "갈라 두지 않으면 다른 가지끼리 서로를 버린다"
+    assert "refs/heads/main" in str(group["cancel-in-progress"])

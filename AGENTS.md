@@ -1,16 +1,25 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.9 · 최종 갱신: 2026-12-08
+> 버전: 3.11 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
 > 상세는 `docs/`로 링크한다(같은 사실을 두 곳에서 관리하지 않기 위함). 계층 폴더 안에서의 판단
 > 기준은 각 폴더의 `AGENTS.md`가 갖는다(맨 아래 "계층별 `AGENTS.md`" 참고).
 
+> **지금 무엇이 막혀 있는지**는 [`docs/limitations.md`](docs/limitations.md)가 소유한다 — 작업을 시작하기 전에 그 문서를 읽는다.
+
 ## 이 저장소는 무엇인가
 
 대학생 대상 공모전·정부 정책·대외활동·채용·주택청약 정보를 13개 소스에서 모아 MongoDB에 저장하고, FastAPI로
-조회 API를 제공하는 단일 저장소(모노레포)다. 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
+조회·검색 API를 제공하고, 그 과정을 스스로 돌리고 감시하는 단일 저장소(모노레포)다.
+
+**저장소에 들어 있는 덩어리 전부와 각자의 소유 문서는 [README의 지도](README.md#이-저장소에-무엇이-들어-있나)가
+소유한다** — 여덟 덩어리이고, 아래 데이터 흐름은 그중 네 개(수집·저장·정제·조회)만 설명한다. 나머지
+넷(RAG/AI 검색, 오케스트레이션, 마케팅 발행, 평가 작업대)을 데이터 흐름만 읽고 지나치면, 저장소의
+절반을 보지 못한 채로 고치게 된다. 지도를 두 벌로 두지 않으려고 여기에는 다시 적지 않는다.
+
+데이터 흐름은 **수집 → 저장 → 정제 → 조회 API** 한 방향이다:
 `src/collectors/`의 수집기가 사이트/OpenAPI에서 원본을 가져오고(collector 자신은 MongoDB를 모른다),
 `src/core/services/collection/crawl_runner.py`가 그 결과를 소스별 `raw_<source>` 컬렉션과 공통 스키마
 `common_activities`에 적재하며, `src/core/services/refinement/`의 정제 파이프라인이 AI 호출로 구조화·분류·중복
@@ -65,6 +74,11 @@ python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(�
 
 # 검증 — CI(.github/workflows/ci.yml)의 test 잡이 도는 것과 같은 순서·같은 명령
 python -m alembic upgrade head   # 관계형 저장소 스키마 적용(DATABASE_URL이 있을 때만)
+# 아래를 낱낱이 돌리는 대신 이것 하나로 **자동 검사와 같게** 돌릴 수 있다. 이 스크립트는
+# 명령을 베껴 들고 있지 않고 `.github/workflows/ci.yml`을 읽는다 — 관문이 늘어나면 여기도
+# 자동으로 늘어난다. 베낀 목록은 갈라지고, 이 저장소에서 실제로 아홉 개가 빠진 적이 있다.
+python scripts/verify_local.py
+
 python -m ruff check .
 python -m ruff format --check .
 python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다
@@ -74,6 +88,9 @@ python -m mypy src/ scripts/ dags/
 python scripts/check_router_schema_separation.py             # 라우터 레이어 규칙(구현된 규칙 전부)
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_external_refs.py                        # 저장소 밖 참조
+python scripts/check_declared_deps.py                        # 선언되지 않은 묶음
+python scripts/check_doc_freshness.py                        # 문서 신선도
+python scripts/check_limitations_pointer.py                  # 막힘 문서 길
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
@@ -148,6 +165,9 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 임포트는 항상 `src.`/`scripts.`/`tests.` 접두사가 붙은 절대 임포트다(상대 임포트 금지) | `ruff check .`의 TID252(`ban-relative-imports = "all"`) | [directory-structure](docs/directory-structure.md) |
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
+| 직접 들여오는 바깥 묶음은 모두 requirements에 선언한다(딸려 들어온 덕에 도는 묶음은, 끌어오던 쪽이 떼는 날 한꺼번에 깨진다) | `check_declared_deps.py` | [ci-cd](docs/ci-cd.md) |
+| 현재 상태 문서를 고치면 판 머리말과 짝이 되는 `logs/` 이력을 함께 올린다 | `check_doc_freshness.py` | [ci-cd](docs/ci-cd.md) |
+| 입구 문서(`README.md`·`AGENTS.md`·`docs/ci-cd.md`)는 `limitations.md`로 가는 길을 둔다(소유자만 알면 입구만 읽은 사람이 잘못된 전제로 일한다) | `check_limitations_pointer.py` | [ci-cd](docs/ci-cd.md) |
 | 문서·주석이 인용하는 저장소 안 경로는 실재해야 한다(구조를 옮기면 인용도 같은 작업에서 고친다) | `check_repo_paths.py` | [ci-cd](docs/ci-cd.md) |
 | 배포 스크립트의 **원격 명령 안에는 리터럴 `
 `도 큰따옴표도 쓰지 않는다** — 그 명령은 큰따옴표 한 덩어리라, 셸이 오류로 잡지 않은 채 **뒤의 줄들이 통째로 사라진다** | `tests/unit/test_deploy_rehearsal.py`의 두 시험 | [배포](docs/deployment-gcp.md) |
@@ -172,7 +192,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 **규칙에는 예외를 만들지 않는다.** 규칙을 지킬 수 없다고 판단되면 예외를 문서에 적는 대신, 코드가
 규칙을 지키게 바꾸거나 규칙 자체를 고친다.
 
-검사가 언제 어디서 도는지(CI 워크플로 4개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
+검사가 언제 어디서 도는지(워크플로 6개, pre-commit 훅)의 단일 목차는 [`docs/ci-cd.md`](docs/ci-cd.md)다.
 
 ## 구조물을 더할 때 — 등록하지 않으면 그 자리는 검사 밖이다
 
@@ -314,7 +334,8 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | `.env` 규칙, `Settings` 단일 진입점, 비밀값 주입 | [secrets-and-config.md](docs/secrets-and-config.md) |
 | `Dockerfile` / `docker-compose.yml` 범위 | [docker.md](docs/docker.md) |
 | 실제 배포(GCP VM + OS cron)와 접속 정보 | [deployment-gcp.md](docs/deployment-gcp.md) |
-| 어떤 검사가 언제 도는지(워크플로 4개, pre-commit) | [ci-cd.md](docs/ci-cd.md) |
+| 문서·주석이 쓰는 자체 낱말의 뜻(회차·원장·관문·지문·쪽지·세대·조합·브레이크) | [glossary.md](docs/glossary.md) |
+| 어떤 검사가 언제 도는지(워크플로 6개, pre-commit) | [ci-cd.md](docs/ci-cd.md) |
 | FE SDK 사용법, 코드젠·npm 배포, 상시 서버 검증 | [sdk.md](docs/sdk.md) |
 | `/dashboard/sources`·`/metrics/summary` 각 필드의 계산 근거 | [operations-api.md](docs/operations-api.md) |
 | 지금 못 하는 것과 그 이유 | [limitations.md](docs/limitations.md) |

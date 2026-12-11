@@ -21,6 +21,10 @@ ENV_FILE="${MARKETING_ENV_FILE:-/etc/taco/collector.env}"
 MEMORY="${MARKETING_MEMORY_LIMIT:-500m}"
 STATE_DIR="${MARKETING_STATE_DIR:-$HOME/crawling/state}"
 
+# 허용 글자에 `+`가 들어 있는 이유: Airflow 회차 식별자는
+# `scheduled__2026-12-10T03:00:00+00:00` 꼴이다. 빼면 **실제 회차를 전부 거부**하고,
+# 그 거부는 발행이 한 번도 돌지 않는 모습으로만 드러난다.
+
 # 넘어온 글자는 **강제 명령의 원래 인자**로 들어온다. 직접 인자로 받지 않는 이유: 강제 명령이
 # 걸린 열쇠에서는 사용자가 적은 명령이 이 변수로만 전달된다.
 read -r -a given <<<"${SSH_ORIGINAL_COMMAND:-}"
@@ -31,7 +35,7 @@ lookback="${given[2]:-3}"
 # **모양을 검사한다.** 넘어온 글자는 바깥에서 온 것이고, 검사 없이 명령에 넣으면 그 자리가
 # 명령 주입 자리가 된다 — 강제 명령을 걸어 좁힌 것을 그 한 줄로 다시 넓히는 셈이다.
 for value in "$execution" "$run_id"; do
-  if [[ -n "$value" && ! "$value" =~ ^[A-Za-z0-9_.:-]{1,80}$ ]]; then
+  if [[ -n "$value" && ! "$value" =~ ^[A-Za-z0-9_.:+-]{1,80}$ ]]; then
     echo "받을 수 없는 식별자다: ${value:0:40}" >&2
     exit 2
   fi
@@ -42,7 +46,19 @@ if [[ ! "$lookback" =~ ^[0-9]{1,3}$ ]]; then
 fi
 
 mkdir -p "$STATE_DIR"
-exec docker run --rm \
+# 시간 상한을 **여기서** 건다.
+#
+# n8n의 실행 상한(30분)은 n8n의 기다림만 끊는다 — ssh 쪽을 죽여도 이 기계에서 이미 뜬
+# 컨테이너는 계속 돈다. 그러면 n8n은 재시도로 두 번째 회차를 돌리고, 두 회차가 같은 글을
+# 함께 올린다. 그리고 한 시간 뒤 끝난 첫 회차가 쪽지를 남겨 침묵 감시까지 조용해진다.
+#
+# 25분으로 두는 이유: n8n이 포기하는 30분보다 **먼저** 끝나야 이 상한이 의미를 갖는다.
+TIME_LIMIT="${MARKETING_TIME_LIMIT_SECONDS:-1500}"
+
+# 출력을 기계의 로그 체계로 보낸다. `--rm`이 컨테이너를 지우면 그 안의 로그도 함께 사라지고,
+# 회차가 무엇을 왜 건너뛰었는지는 이 출력에만 있다.
+exec timeout --signal=TERM --kill-after=60 "$TIME_LIMIT" docker run --rm \
+  --log-driver journald --log-opt tag=taco-marketing \
   --memory="$MEMORY" --memory-swap="$MEMORY" \
   --env-file "$ENV_FILE" \
   -v "$STATE_DIR":/root/crawling/state \

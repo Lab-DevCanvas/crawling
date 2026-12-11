@@ -14,7 +14,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Final, Protocol
+
+#: 건너뜀으로 읽히는 말머리. **뜻을 정하는 이 자리가 글자를 소유한다.**
+#:
+#: 전에는 세 자리가 각자 적고 있었다(이 파일의 비교, 올리는 쪽의 문장 만들기, 상한 쪽의
+#: 상수). 글자를 한 군데에서 바꾸면 나머지에서 만든 건너뜀이 조용히 **실패로** 바뀌고,
+#: 그러면 기다리면 되는 것이 매일 네 건의 실패로 보고된다.
+SKIP_PREFIX: Final = "건너뜀"
 
 
 @dataclass(frozen=True)
@@ -36,7 +43,7 @@ class PublishResult:
         실패와 가른다. 실패는 손댈 곳이 있고, 건너뜀은 기다리면 되는 것이다 — 섞어 두면
         매일 네 건의 실패가 보고되어 그 보고를 아무도 보지 않게 된다.
         """
-        return not self.posted and self.reason.startswith("건너뜀")
+        return not self.posted and self.reason.startswith(SKIP_PREFIX)
 
 
 class MarketingPublisherPort(Protocol):
@@ -45,6 +52,19 @@ class MarketingPublisherPort(Protocol):
     @property
     def platform(self) -> str:
         """플랫폼 이름. 선언(`marketing/platforms.toml`)과 같은 글자를 쓴다."""
+        ...
+
+    def has_credentials(self) -> bool:
+        """이 플랫폼의 키가 들어왔는가.
+
+        회차가 **올리기 전에 묻는 것**이 이것이고, 그 답이 `False`면 글을 만들기만 한다.
+        선언에 켜는 칸이 없는 이유도 이것이다 — 키의 존재가 유일한 스위치다.
+
+        왜 포트가 이것을 적어야 하는가: 적지 않았던 동안, 이 약속만 만족하는 두 번째 구현은
+        **글을 만든 뒤에** `AttributeError`로 죽었다. 그러면 그 뒤의 플랫폼은 아예 돌지 않고
+        앞의 플랫폼에는 이미 글이 올라간 채다 — 선언과 구현의 짝을 회차 시작 전에 보는
+        검사가 있는 이유와 같은 사고인데, 다른 축에서 열려 있었다.
+        """
         ...
 
     def publish(self, text: str) -> PublishResult:

@@ -57,6 +57,29 @@ repos:
         # 금지 이름 목록이 사는 파일이 바뀌어도 돌아야 하므로 그 파일도 대상에 넣는다.
         files: ^(src/core/types/account/|src/api/schemas/account\.py|src/infra/postgres/account_tables\.py|src/core/services/account/profile\.py)
 
+      - id: limitations-pointer
+        name: 막힘 문서 길 검사 (입구들이 limitations.md를 가리키는지)
+        entry: python scripts/check_limitations_pointer.py
+        language: system
+        pass_filenames: false
+
+      - id: doc-freshness
+        name: 문서 신선도 검사 (고친 문서가 판 머리말을 함께 올렸는지)
+        entry: python scripts/check_doc_freshness.py
+        language: system
+        pass_filenames: false
+        # `files:` 필터를 두지 않는다 — 무엇이 바뀌었는지는 검사기가 git에게 직접 묻는다.
+        # 여기에 경로 목록을 적으면 그 판단이 두 벌이 된다.
+
+      - id: declared-deps
+        name: 선언되지 않은 묶음 검사 (대응표의 단일 출처는 scripts/checks/declared_deps.py)
+        entry: python scripts/check_declared_deps.py
+        language: system
+        pass_filenames: false
+        # `files:` 필터를 두지 않는다 — 들여오는 자리와 **선언하는 자리** 둘 다 봐야 하고,
+        # 둘 중 한쪽만 바뀌어도 위반이 생긴다(requirements에서 한 줄을 지우는 경우).
+        # 범위의 단일 출처는 scripts/checks/declared_deps.py의 DEFAULT_ROOTS다.
+
       - id: external-refs
         name: 저장소 밖 참조 검사 (패턴 목록의 단일 출처는 scripts/checks/external_refs.py)
         entry: python scripts/check_external_refs.py

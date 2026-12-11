@@ -1,112 +1,25 @@
-"""마케팅 회차를 깨우는 실행 모듈. **표준 라이브러리만 쓴다.**
+"""마케팅 발행을 **깨우고 지켜보는** 실행 모듈. 표준 라이브러리만 쓴다.
 
-역할/범위: 수집·색인이 끝난 뒤 그날의 공고로 글을 만들어 올리는 회차를 **다른 기계의
-컨테이너**로 띄운다. 이 모듈은 명령을 만들고 결과를 읽을 뿐, 글을 만들지도 올리지도 않는다.
+역할/범위: 발행을 깨울 수 있는 상태인지 판단하고(`trigger_*`), 회차가 아예 돌지 못한 침묵을
+판단한다(`silence_reason`). **회차를 돌리지 않는다** — 돌리는 것은 n8n이고, 그 명령은
+`deploy/n8n/run-round.sh`가 소유한다.
 
-오케스트레이터 환경에는 저장소 코드도 비밀값도 없다(`requirements-airflow.txt`). 그래서 일은
-코드와 비밀값이 있는 기계에서 한다 — 수집·색인과 같은 구조다.
+## 왜 이 모듈이 명령을 만들지 않는가
 
-## 왜 실패해도 회차를 빨갛게 하지 않는가
+전에는 여기서 컨테이너 명령을 만들었다. 발행의 주인이 n8n으로 간 뒤에도 그 코드가 남아
+있었고, 아무도 부르지 않는 채로 "진입점 글자를 이 모듈이 소유한다"고 적혀 있었다 —
+실제 명령은 wrapper에 있는데 소유자를 자처하는 코드가 따로 있었다. 두 벌이 있으면 한쪽만
+고쳐지고 아무것도 깨지지 않으므로, 부르지 않는 쪽을 지웠다.
 
-네 플랫폼 중 셋이 앱 심사를 기다리고 있어 **올리지 못하는 것이 정상**이다. 그것을 실패로
-끝내면 회차가 매일 빨간불이 되고, 그 빨간불은 한 달 안에 아무도 보지 않게 된다.
-
-빨간불이 되는 것은 **회차가 제 일을 못했을 때**다 — 소재를 하나도 찾지 못했거나 글을 한 편도
-만들지 못했을 때. 진입점이 그때만 0이 아닌 코드로 끝낸다.
+그 명령이 진입점과 어긋나지 않는지는 `tests/unit/test_entrypoint_flags.py`가 wrapper를 직접
+읽어서 본다 — **실제로 도는 글자**를 보는 쪽이 맞다.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Final
-
-from scripts.orchestration.containers import no_machine_hint
-
-#: 컨테이너 안에서 회차를 여는 자리. 진입점 글자를 이 모듈이 소유한다 — 부르는 쪽(배선)이
-#: 경로를 적으면 경로가 두 곳에 생기고, 한쪽만 고쳐도 아무것도 깨지지 않는다.
-MARKETING_ENTRYPOINT: Final = ("python", "scripts/marketing/run_round.py")
-
-#: 진입점이 이 코드로 끝나면 **선언이 틀렸다**는 뜻이다(선언에 없는 플랫폼을 불렀다).
-#: 손 쓸 곳이 다른 실패와 달라 따로 가른다.
-UNDECLARED_PLATFORM_EXIT_CODE: Final = 2
-
-
-def build_marketing_command(
-    *,
-    dry_run: bool = False,
-    platform: str = "",
-    lookback_days: int = 0,
-    n8n_execution_id: str = "",
-    airflow_run_id: str = "",
-    revision: str = "",
-) -> tuple[str, ...]:
-    """마케팅 회차의 **진입점 argv.** 컨테이너를 띄우는 일은 `run_entrypoint`가 한다.
-
-    창(`lookback_days`)을 0일 때 넘기지 않는 이유: 0을 넘기면 진입점이 "오늘 것만"으로 읽어
-    **수집이 하루라도 밀린 날 아무것도 쓰지 못한다.** 넘기지 않으면 진입점의 기본값이 쓰인다.
-
-    ## 왜 도커 명령까지 만들지 않는가
-
-    만들면 배선이 그것을 **다시 조립해야** 한다. 실제로 그랬고 그 대가가 셋이었다 — 기계
-    이름이 설정된 순간 명령이 원격 셸 한 줄이 되어 진입점을 떼어낼 수 없어 모든 회차가
-    `ValueError`로 죽고, 이 기계에서 돌 때도 컨테이너 시간 제한과 추적 식별자가 조용히
-    버려졌다. 그래서 다른 빌더들(`build_variant_command`·`build_golden_command`)과 **같은
-    모양**으로 둔다: 조립은 한 곳에서 한 번만 한다.
-    """
-    command: list[str] = [*MARKETING_ENTRYPOINT]
-    if dry_run:
-        command.append("--dry-run")
-    if platform.strip():
-        command += ["--platform", platform.strip()]
-    if lookback_days > 0:
-        command += ["--lookback-days", str(lookback_days)]
-    # 돌린 쪽의 **실행 손잡이**를 넘겨 준다. 회차는 자기를 부른 실행이 무엇인지 알 수 없고,
-    # 그 손잡이가 없으면 알림에서 실행 기록으로 돌아갈 길이 끊긴다.
-    for flag, value in (
-        ("--n8n-execution-id", n8n_execution_id),
-        ("--airflow-run-id", airflow_run_id),
-        ("--revision", revision),
-    ):
-        if value.strip():
-            command += [flag, value.strip()]
-    return tuple(command)
-
-
-def marketing_entrypoint_missing(command: Sequence[str]) -> str:
-    """진입점 argv의 모양이 틀렸으면 그 사유. 맞으면 빈 문자열.
-
-    이 자리가 필요한 이유: 이 목록은 그대로 컨테이너 안에서 돌아간다. 모양이 틀리면 컨테이너는
-    정상적으로 뜨고 **다른 것을 실행한 뒤 0으로 끝난다** — 회차는 초록이고 글은 나가지 않는다.
-    """
-    if tuple(command[: len(MARKETING_ENTRYPOINT)]) != MARKETING_ENTRYPOINT:
-        return f"진입점이 {MARKETING_ENTRYPOINT}로 시작하지 않는다: {list(command)[:3]}"
-    return ""
-
-
-def marketing_failure_reason(record: dict[str, object]) -> str:
-    """이 회차를 실패로 볼 이유. 없으면 빈 문자열.
-
-    몇 곳에 올렸는지는 **실패의 기준이 아니다** — 올리지 못하는 플랫폼이 있는 것이 지금의
-    정상이기 때문이다. 그 내역은 알림이 따로 전한다.
-
-    출력도 한 번 읽는 이유: 종료 코드가 같아도 손댈 곳이 전혀 다른 실패가 하나 있다(기계 이름이
-    비어 회차가 오케스트레이터 안에서 돈 경우). 그 경우를 가려내지 않으면 사람이 글 만드는 쪽을
-    뒤지게 된다.
-    """
-    exit_code = record.get("exit_code")
-    if not exit_code:
-        return ""
-    hint = no_machine_hint(str(record.get("output", "")))
-    if hint:
-        return f"마케팅 회차가 돌지 못했다 — {hint}"
-    if exit_code == UNDECLARED_PLATFORM_EXIT_CODE:
-        return (
-            "선언에 없는 플랫폼을 불렀다 — 고칠 곳은 코드가 아니라 "
-            "`marketing/platforms.toml`이거나 회차에 넘긴 값이다"
-        )
-    return f"마케팅 회차가 종료 코드 {exit_code}로 끝났다 — 소재나 글을 만들지 못했다"
-
 
 # ── 침묵 감시 ─────────────────────────────────────────────────────────────────
 #
@@ -130,6 +43,74 @@ CADENCE_HOURS: Final = 24
 #: 거짓 침묵을 울리지 않기 위한 여유다.
 GRACE_HOURS: Final = 3
 
+#: 하루에 도는 발행 회차의 수.
+#:
+#: 발행은 수집이 끝날 때 깨어나고, 수집은 하루 두 번 돈다(`dags/collect_sources.py`의
+#: `SCHEDULE_UTC`). 이 값과 그 일정이 어긋나면 감시가 거짓으로 울리거나 고장을 놓치므로,
+#: 시험이 둘을 대조한다.
+ROUNDS_PER_DAY: Final = 2
+
+
+#: 회차가 아무 사고 없이 끝났을 때 쪽지에 적는 글자. 이 글자일 때만 `posted: 0`을 묻지
+#: 않는다 — 그 밖의 상태는 사람이 알아야 하는 사유가 있다는 뜻이다.
+RAN_WITHOUT_TROUBLE: Final = "돌았다"
+
+#: 이 횟수만큼 연속으로 0건이면 알린다. 발행은 하루 두 번 깨어나므로 사흘에 해당한다.
+#:
+#: 하루 0건은 흔하다(쓸 공고가 없는 날, 브레이크가 걸린 날). 그것까지 알리면 알림이 매일
+#: 울리고, 매일 울리는 알림은 한 달 안에 아무도 읽지 않는다 — 그러면 정작 멈춘 날도 묻힌다.
+#: 반대로 아예 보지 않으면 **정상으로 보이면서 아무것도 하지 않는 상태**가 영원히 남는다.
+QUIET_ROUNDS_LIMIT: Final = 6
+
+
+def _as_int(value: object) -> int:
+    """쪽지의 숫자. 읽을 수 없으면 0으로 본다 — 모르는 쪽을 "일했다"로 읽지 않는다."""
+    try:
+        return int(str(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _missing_rounds(receipt: Mapping[str, object], *, now: datetime) -> str:
+    """지난 하루에 보고한 회차가 모자라면 그 사유, 아니면 빈 문자열.
+
+    셈이 모자랄 때만 말한다. 많은 것은 말하지 않는다 — 손으로 한 번 더 돌린 날이 그렇고,
+    그것은 고장이 아니다.
+
+    ## 왜 이력이 짧으면 넘어가는가
+
+    배포 직후나 쪽지가 처음 생긴 날에는 지난 하루의 회차가 당연히 모자란다. 그때 알리면
+    **배포마다 거짓 알림이 온다** — 사고 이력이 배포마다 0으로 돌아가던 것과 같은 종류의
+    실수다. 그래서 하루보다 오래된 흔적이 있을 때만 센다: 그때부터는 "모자람"이 진짜다.
+    """
+    kept = receipt.get("recent_finishes")
+    if not isinstance(kept, list):
+        # 옛 쪽지다(이 칸이 생기기 전). 다음 회차가 쓰면 채워진다 — 그때까지는 위의 시각
+        # 확인만 일한다.
+        return ""
+    stamps: list[datetime] = []
+    for one in kept:
+        if not isinstance(one, str):
+            continue
+        try:
+            when = datetime.fromisoformat(one)
+        except ValueError:
+            continue
+        stamps.append(when if when.tzinfo else when.replace(tzinfo=UTC))
+
+    window = timedelta(hours=CADENCE_HOURS + GRACE_HOURS)
+    oldest_kept = min(stamps, default=now)
+    if now - oldest_kept < window:
+        return ""
+
+    reported = sum(1 for when in stamps if now - when <= window)
+    if reported >= ROUNDS_PER_DAY:
+        return ""
+    return (
+        f"지난 {CADENCE_HOURS + GRACE_HOURS}시간에 {reported}회차만 보고했다 — "
+        f"하루 {ROUNDS_PER_DAY}회차가 돌아야 한다. 한 회차가 아예 깨어나지 못했다"
+    )
+
 
 def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> str:
     """회차가 침묵했으면 그 사유, 아니면 빈 문자열.
@@ -141,6 +122,7 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
     limit = CADENCE_HOURS + GRACE_HOURS
     if not receipt:
         return f"발행이 돌았다는 흔적이 없다 — 쪽지가 비어 있다(하루 + {GRACE_HOURS}시간 기준)"
+
     stamp = str(receipt.get("finished_at", ""))
     try:
         finished = datetime.fromisoformat(stamp)
@@ -149,8 +131,39 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
     if finished.tzinfo is None:
         finished = finished.replace(tzinfo=UTC)
     hours = (now - finished).total_seconds() / 3600
-    if hours <= limit:
-        return ""
+    if hours > limit:
+        return (
+            f"발행이 {hours:.0f}시간 동안 보고하지 않았다 — 마지막 회차는 {stamp}"
+            f"(하루 + {GRACE_HOURS}시간을 넘겼다)"
+        )
+
+    # **제때 돌았다고 일한 것은 아니다.**
+    #
+    # 쪽지의 시각만 보던 동안, `posted: 0`이 매일 찍히는 상태가 영원히 초록이었다 — 브레이크가
+    # 걸려 있거나 키가 하나도 들어오지 않았거나 쓸 공고가 없는 날들이 그렇다. 그 셋은 모두
+    # 정상일 수 있지만, **며칠씩 이어지는 것은 정상이 아니다.**
+    #
+    # 왜 바로 알리지 않고 기다리는가: 하루 0건은 흔하다. 그것까지 알리면 알림이 매일 울리고,
+    # 매일 울리는 알림은 한 달 안에 아무도 읽지 않는다.
+    # ## 회차 하나가 빠진 것을 본다
+    #
+    # 위의 두 확인은 **마지막 시각**만 본다. 그런데 발행은 하루 두 번 돈다 — 아침 회차가
+    # 깨져도 저녁 회차가 쪽지를 새로 써서 시각이 젊어지고, 위 확인은 조용하다. 고장이 통째로
+    # 묻힌다. 운영자가 "회차 단위로 보라"고 정한 것이 이 자리다(2026-12-10).
+    #
+    # 간격에 상한을 두지 않는 이유: 수집이 `0 3,9`로 돌아 간격이 6시간과 18시간으로 고르지
+    # 않다. 상한을 하나 두면 매일 거짓으로 울린다. 그래서 **개수**를 센다.
+    if missing := _missing_rounds(receipt, now=now):
+        return missing
+
+    quiet = _as_int(receipt.get("quiet_rounds"))
+    if quiet >= QUIET_ROUNDS_LIMIT:
+        status = str(receipt.get("status", "")).strip() or "사유가 적혀 있지 않다"
+        return (
+            f"{quiet}회차 연속으로 한 편도 올리지 않았다 — 마지막 사유: {status}"
+            f"(마지막 회차 {stamp})"
+        )
+    return ""
     return (
         f"발행이 {hours:.0f}시간 동안 보고하지 않았다 — 마지막 회차는 {stamp}"
         f"(하루 + {GRACE_HOURS}시간을 넘겼다)"
@@ -164,18 +177,62 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
 TRIGGER_TIMEOUT_SECONDS: Final = 15.0
 
 
-def trigger_payload(*, run_id: str, revision: str, lookback_days: int) -> dict[str, object]:
+def trigger_payload(*, run_id: str, lookback_days: int) -> dict[str, object]:
     """n8n에 넘기는 몸통.
 
-    회차 식별자와 리비전을 넘기는 이유: n8n이 그것을 그대로 회차에 전달하면, 알림에서 **어느
-    Airflow 회차가 깨운 발행인지**와 **어느 코드가 돌았는지**로 돌아갈 수 있다. 넘기지 않으면
-    알림과 실행 기록 사이의 길이 끊긴다.
+    회차 식별자를 넘기는 이유: n8n이 그것을 그대로 회차에 전달하면, 알림에서 **어느 Airflow
+    회차가 깨운 발행인지**로 돌아갈 수 있다. 넘기지 않으면 알림과 실행 기록 사이의 길이
+    끊긴다. 회차는 이 식별자로 추적 글자도 다시 만든다 — 그래서 알림의 글자로 그 기계의
+    로그를 거를 수 있다.
+
+    **리비전은 싣지 않는다.** 깨우는 쪽은 배포 리비전을 알지 못하고, 중간의 어느 자리도 그것을
+    전달하지 않았다. 닿지 않는 값을 실어 두면 시험이 배선이 있는 것처럼 통과한다 — 실제로
+    머리말만 그렇게 적혀 있었다.
     """
     return {
         "airflow_run_id": run_id,
-        "revision": revision,
         "lookback_days": lookback_days,
     }
+
+
+#: 아직 켜지 않은 상태라고 감시에게 알려 주는 깃발.
+#:
+#: 글자를 한 곳에 두는 이유: 깨우는 쪽(이 모듈)과 감시하는 진입점이 **같은 글자**를 써야
+#: 하고, 어긋나면 감시가 조용해져야 할 날에 울거나 그 반대가 된다. 시험이 둘을 대조한다.
+WATCH_FLAG_NOT_TURNED_ON: Final = "--not-turned-on"
+
+
+def watch_flags(*, url: str, secret: str) -> tuple[str, ...]:
+    """침묵 감시에게 넘길 인자.
+
+    ## 왜 이것이 필요한가
+
+    깨우는 작업은 켜지지 않았으면 **건너뛴다**(`trigger_is_unset`). 그런데 감시는 그 사실을
+    몰라서, 회차가 아예 돌지 않는 동안 쪽지가 낡아 간다 — 그러면 **사람이 일부러 꺼 둔
+    상태를 두고 매일 "발행이 보고하지 않았다"가 온다.** 2026-12-10 기계에서 실제로 그렇게
+    될 상태였다: 쪽지는 배선할 때 손으로 돌린 한 번(12-09)뿐이고 그 뒤 모든 회차가
+    건너뛰었다.
+
+    매일 울리는 알림은 며칠 안에 무시되고, 그 무시는 **진짜 실패가 왔을 때도** 이어진다 —
+    `trigger_is_unset`이 존재하는 이유와 같다. 그래서 그 판단을 감시에게도 넘긴다.
+
+    켜진 뒤에는 아무 깃발도 넘기지 않는다: 그때부터 침묵은 진짜 고장이다.
+    """
+    if trigger_is_unset(url=url, secret=secret):
+        return (WATCH_FLAG_NOT_TURNED_ON,)
+    return ()
+
+
+def watch_failure_reason(exit_code: int) -> str:
+    """침묵 감시 **자체가** 돌지 못했을 때의 사유 — 돌았으면 빈 글자.
+
+    침묵을 찾았을 때도 그 진입점은 0으로 끝난다(스스로 알림을 보낸다). 그래서 0이 아닌 값은
+    "검사가 아예 돌지 못했다"는 뜻이고, 그 상태를 초록으로 두면 발행을 지켜보는 유일한 장치가
+    **아무도 모르게 죽는다** — 감시자를 감시하는 자리가 여기밖에 없다.
+    """
+    if exit_code == 0:
+        return ""
+    return f"발행 침묵 감시가 돌지 못했다(종료 코드 {exit_code})"
 
 
 def trigger_is_unset(*, url: str, secret: str) -> bool:
@@ -211,5 +268,26 @@ def trigger_failure_reason(*, url: str, secret: str) -> str:
 #: 한쪽만 고쳐지고, 그 어긋남은 매일 울리는 거짓 침묵으로만 드러난다.
 #: 글자를 쪼개 둔 이유: 붙여 적으면 "저장소 안 경로가 실재하는가"를 보는 검사가 이 기계
 #: 경로를 없는 저장소 경로로 읽는다.
+#: 회차가 끝났다고 남기는 쪽지. **쪽지의 자리를 아는 곳을 하나로 둔다** — 쓰는 쪽(회차)과
+#: 읽는 쪽(침묵 감시)이 각자 적으면 한쪽만 고쳐지고, 그 어긋남은 매일 울리는 거짓 침묵으로만
+#: 드러난다.
+RECEIPT_NAME: Final = "marketing-last-round.json"
+
+
+def automation_webhook(*, automation: str, failure: str) -> str:
+    """자동화 내역을 보낼 자리. 전용 주소가 비면 실패 알림 주소를 쓴다.
+
+    한 곳에 두는 이유: 이 되돌림 규칙이 세 진입점에 각자 적혀 있었다(회차·침묵 감시·자동
+    수정). 한 군데만 고치면 나머지 둘은 조용히 다른 자리로 보내거나 아무 데도 보내지 않는다.
+    """
+    return automation.strip() or failure.strip()
+
+
 MARKETING_STATE_HOST: Final = "/".join(("/home/taco-marketing", "crawling", "state"))
 MARKETING_STATE_CONTAINER: Final = "/root/crawling/state"
+
+#: 위 두 값과 **같은 자리를 가리켜야 하는 세 번째 글자**가 셸에 있다
+#: (`deploy/n8n/run-round.sh`의 `STATE_DIR`과 그 `-v` 마운트). 그 파일은 기계에서 도는
+#: 강제 명령이라 이 상수를 수입할 수 없다 — 그래서 시험이 둘을 대조한다
+#: (`tests/unit/test_forced_command.py`). 어긋나면 쓰는 쪽과 읽는 쪽이 다른 파일을 보고,
+#: 그 어긋남은 **매일 울리는 거짓 침묵**으로만 드러난다.

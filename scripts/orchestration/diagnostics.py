@@ -64,6 +64,15 @@ SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "credential",
     "private_key",
     "access_key",
+    # 공공데이터 쪽 열쇠 이름. 이 저장소가 실제로 쓰는 이름이고, 그 요청 주소는 역추적에
+    # **질의 문자열째로** 실린다 — `GET https://…/getList?serviceKey=…`. `api_key`류만
+    # 적어 두면 이 이름이 걸리지 않는다.
+    "servicekey",
+    "service_key",
+    # 맨 `key`와 머리말 꼴. 측정해서 넣었다 — 가려지지 않던 두 모양이
+    # `…?key=<열쇠>`(질의 문자열)와 `x-goog-api-key: <열쇠>`(머리말)였고, 둘 다 이 저장소가
+    # 실제로 만드는 모양이다. 그 글자는 역추적에 실려 모델 제공자에게까지 간다.
+    "key",
 )
 
 #: `이름=값` 또는 `"이름": "값"` 꼴에서 값을 집는다. 열쇠말이 이름 **안에** 있으면 걸린다
@@ -206,6 +215,36 @@ def _chain(exc: BaseException) -> list[BaseException]:
     return chain
 
 
+def _sent_by_the_server(exc: BaseException) -> str:
+    """서버가 **실제로 보낸** 분류 필드 — 없으면 빈 글자.
+
+    왜 이것을 붙이는가: `database removed`는 우리 DB가 한 말이 아니라 사이에 있는 연결
+    풀러가 한 말인데, 그 문장만 보면 "DB가 사라졌다"로 읽힌다(2026-12-10 오후에 그렇게
+    읽혔고, DB는 살아 있었다).
+
+    그렇다고 "풀러가 끊었다"는 **설명을 적지 않는다.** 그 해석은 틀릴 수 있고, 틀린 설명은
+    읽는 사람을 원문보다 더 헷갈리게 한다. 대신 서버가 보낸 등급(`FATAL`)과 분류
+    코드(`08P01`)를 **그대로** 앞에 둔다 — 사람이 쓴 말이 아니라 기계가 보낸 값이고,
+    그 코드 하나로 이것이 연결 계층의 고장임이 드러난다.
+
+    드라이버를 import하지 않는다: 이 모듈은 표준 라이브러리만 쓴다(오케스트레이터 환경에
+    이 저장소의 의존성이 없다). 예외가 스스로 들고 있는 이름만 읽는다.
+    """
+    marks: list[str] = []
+    diagnostic = getattr(exc, "diag", None)
+    for name in ("severity_nonlocalized", "severity"):
+        severity = getattr(diagnostic, name, None)
+        if isinstance(severity, str) and severity:
+            marks.append(severity)
+            break
+    for name in ("sqlstate", "pgcode"):
+        state = getattr(exc, name, None)
+        if isinstance(state, str) and state:
+            marks.append(state)
+            break
+    return " ".join(marks)
+
+
 #: 가리는 함수 — 글 하나를 받아 가린 글을 돌려준다.
 Scrubber = Callable[[str], str]
 
@@ -231,7 +270,13 @@ def exception_report(
             f"종류: {type(exc).__name__}"
             + ("" if deepest is exc else f" ← {type(deepest).__name__}")
         ),
-        f"메시지: {_short(str(deepest) or str(exc)) or '(없음)'}",
+        # 메시지 줄은 **받은 말 그대로** 둔다. 앞에 붙는 것은 설명이 아니라 서버가 보낸
+        # 등급·코드다(`FATAL 08P01: database removed`).
+        _short(
+            "메시지: "
+            + (f"{sent}: " if (sent := _sent_by_the_server(deepest)) else "")
+            + (str(deepest) or str(exc) or "(없음)")
+        ),
         _short(f"터진 자리: {where}"),
     ]
     if len(chain) > 1:

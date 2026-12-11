@@ -57,7 +57,11 @@ def n8n_execution(base_url: str, *, execution_id: str) -> Link:
 
 
 def repo_file(base_url: str, *, path: str, revision: str = "") -> Link:
-    """저장소의 그 파일. 리비전을 알면 **그때의** 내용으로 간다."""
+    """저장소의 그 파일. 리비전을 알면 **그때의** 내용으로 간다.
+    리비전을 모르면 `HEAD`를 가리킨다 — **그때 돈 코드가 아니라 지금의 코드다.** 발행 회차는
+    리비전을 받지 못한다(깨우는 쪽이 배포 리비전을 알지 못한다), 그래서 그 알림의 저장소
+    링크는 "지금 이 파일"로 읽어야 한다.
+    """
     where = f"tree/{revision}/{path}" if revision else f"tree/HEAD/{path}"
     return Link(
         label="저장소",

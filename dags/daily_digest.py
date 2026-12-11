@@ -41,12 +41,19 @@ from airflow.sdk import dag, get_current_context, task
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dags._config import ROUND_MARGIN, CollectionConfig, NotificationConfig  # noqa: E402
+from dags._config import (  # noqa: E402
+    ROUND_MARGIN,
+    CollectionConfig,
+    MarketingConfig,
+    NotificationConfig,
+)
 from scripts.orchestration.containers import ContainerSpec, run_entrypoint  # noqa: E402
-from scripts.orchestration.incidents import digest_lines  # noqa: E402
+from scripts.orchestration.incidents import digest_and_prune  # noqa: E402
 from scripts.orchestration.marketing import (  # noqa: E402
     MARKETING_STATE_CONTAINER,
     MARKETING_STATE_HOST,
+    watch_failure_reason,
+    watch_flags,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
@@ -159,13 +166,17 @@ def daily_digest() -> None:
         왔고, 사람은 열 통을 열 개의 고장으로 읽었다.
         """
         trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
-        lines = digest_lines()
+        # 묵은 줄을 버리는 일도 **이 자리가** 한다. 적는 쪽은 아무 때나 여러 작업이 동시에
+        # 하므로 거기서 파일을 다시 쓰면 동시에 쓴 줄을 잃는다 — 읽기와 버리기의 순서까지
+        # 포함해 그 규칙은 `digest_and_prune()`이 소유한다(이 파일은 배선만 둔다).
+        lines, dropped = digest_and_prune()
+        logger.info("보존 기간을 넘긴 사고 %d줄을 버렸다", dropped)
         if not lines:
             logger.info("되돌아온 고장 없음 — 보내지 않는다")
-            return {"streaks": 0, "sent": False}
+            return {"streaks": 0, "sent": False, "pruned": dropped}
         delivery = notify(ALERT, "되돌아온 고장", lines, Severity.WARNING, trace_id=trace_id)
         logger.info("되돌아온 고장 %d줄, 보내기 %s", len(lines) - 1, delivery.name)
-        return {"streaks": len(lines) - 1, "sent": True}
+        return {"streaks": len(lines) - 1, "sent": True, "pruned": dropped}
 
     # 상한을 수집 한 소스와 같이 둔다 — 쪽지 하나를 읽는 일이므로 그보다 길 수 없고,
     # 상한이 없으면 기계가 응답하지 않는 날 워커 자리를 회차 상한까지 쥔다.
@@ -180,8 +191,24 @@ def daily_digest() -> None:
         요약(`send`)과 **나란히** 둔다: 요약을 못 보냈다고 침묵 감시를 건너뛰면, 하루가
         조용한 날에 그 조용함의 뜻이 다시 둘이 된다(아무 일 없었다 / 둘 다 죽었다).
         """
-        result = run_entrypoint(SILENCE_CONTAINER, SILENCE_ENTRYPOINT)
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        # 아직 켜지 않았으면 감시도 조용히 끝낸다 — 깨우는 작업이 건너뛰는 것과 같은 이유다.
+        # 그 판단과 "감시 자체가 죽었는가"는 둘 다 `scripts/orchestration/marketing.py`가
+        # 소유한다(이 파일은 배선만 둔다).
+        trigger = MarketingConfig.from_environment()
+        result = run_entrypoint(
+            SILENCE_CONTAINER,
+            SILENCE_ENTRYPOINT,
+            *watch_flags(url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret),
+        )
         logger.info(result.stdout[-2000:])
+        fail_with_alert(
+            ALERT,
+            "침묵 감시가 돌지 못했다",
+            watch_failure_reason(result.exit_code),
+            logger,
+            trace_id=trace_id,
+        )
 
     send()
     marketing_silence()

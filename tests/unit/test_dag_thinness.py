@@ -298,3 +298,22 @@ def test_every_dag_alerts_when_a_task_crashes(path):
         )
         return
     raise AssertionError(f"{path.name}에서 DAG 선언을 찾지 못했다")
+
+
+def test_no_dag_reaches_for_the_deprecated_exception_place():
+    """예외를 `airflow.exceptions`에서 받지 않는다 — 그 자리는 사용 중단이고 다음 판에서
+    없어진다.
+
+    기계의 작업 로그가 매 회차 그 경고를 적고 있었다(2026-12-10에 확인). 경고는 조용한
+    고장이다: 없어지는 날 그 DAG는 **파싱부터** 실패하고, 파싱이 실패한 DAG는 깨어나지
+    않으므로 "아무 일도 일어나지 않는" 상태가 된다 — 그것을 말해 주는 알림은 없다.
+    """
+    offenders = [
+        path.name
+        for path in _dag_files()
+        if "from airflow.exceptions import" in path.read_text(encoding="utf-8")
+    ]
+
+    assert not offenders, (
+        f"{offenders}가 사용 중단된 자리에서 예외를 받는다 — `airflow.sdk.exceptions`로 바꿀 것"
+    )

@@ -30,6 +30,14 @@
             {
               "operator": {
                 "type": "string",
+                "operation": "notEmpty"
+              },
+              "leftValue": "={{ $env.N8N_WEBHOOK_SECRET }}",
+              "rightValue": ""
+            },
+            {
+              "operator": {
+                "type": "string",
                 "operation": "equals"
               },
               "leftValue": "={{ $json.headers['x-taco-token'] }}",
@@ -50,7 +58,7 @@
     },
     {
       "parameters": {
-        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ $execution.id }} {{ $json.body.airflow_run_id || \"\" }} {{ $json.body.lookback_days || 3 }}'",
+        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ String($execution.id).replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.airflow_run_id || \"\").replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.lookback_days || 3).replace(/[^0-9]/g, \"\").slice(0, 3) || \"3\" }}'",
         "executeOnce": true
       },
       "id": "run-round",
@@ -73,7 +81,16 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ content: \"[실패] n8n이 마케팅 발행을 돌리지 못했다 — 실행 \" + $execution.id + \" · \" + ($json.error || \"사유 없음\") }) }}",
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "taco-n8n-alert/1.0"
+            }
+          ]
+        }
       },
       "id": "say-it-died",
       "name": "나 자신이 죽었다",
@@ -82,7 +99,40 @@
       "position": [
         420,
         160
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AUTOMATION_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: \"[실패] 마케팅 발행을 깨우려는 요청을 **거절했다**(머리말이 맞지 않는다) — 실행 \" + $execution.id + \". 비밀값이 한쪽에서만 바뀌었을 수 있다\" }) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "taco-n8n-alert/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "say-it-was-rejected",
+      "name": "머리말이 틀렸다",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -106,7 +156,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "머리말이 틀렸다",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "회차를 돌린다": {

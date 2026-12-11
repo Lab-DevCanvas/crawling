@@ -34,6 +34,9 @@ from pathlib import Path
 _VERSION_LINE = re.compile(r"^> 버전: \d+\.\d+ · 최종 갱신: \d{4}-\d{2}-\d{2}\s*$")
 _SCOPE_LINE = re.compile(r"^> 역할/범위:")
 
+#: 제목 줄. 제목이 두 번 붙은 자리를 찾는 데 쓴다.
+_HEADING = re.compile(r"^(#{1,6} )(.+)$")
+
 # 이력 로그가 시작해야 하는 인용 블록.
 _CORRESPONDING_LINE = re.compile(r"^> 대응 문서:")
 # 대응 문서가 없다고 선언한 로그 — 작업 서사 로그다.
@@ -131,6 +134,36 @@ def log_documents(tracked: list[str]) -> list[str]:
     return sorted(path for path in tracked if path.startswith("logs/") and path.endswith(".md"))
 
 
+def doubled_headings(path: Path, display: str) -> list[str]:
+    """제목이 **한 줄에 두 번** 붙은 자리.
+
+    문서를 고치는 편집이 앵커를 두 번 맞혀 만드는 사고다. 실제로 그렇게 세 문서가 깨진 채
+    커밋돼 이틀을 살았다 — 서식 검사가 머리말과 날짜 순서만 보고 **본문의 제목 줄은 보지
+    않았기 때문이다.** 사람이 읽으면 바로 보이는데 아무것도 실패하지 않았다.
+    """
+    found: list[str] = []
+    for number, line in enumerate(_lines(path), start=1):
+        match = _HEADING.match(line)
+        if not match:
+            continue
+        marker, body = match.group(1), match.group(2)
+        half, odd = divmod(len(body), 2)
+        # 두 가지 꼴을 본다: 글자가 통째로 두 번(`## 가가`)과 표식까지 두 번(`## 가## 가`).
+        twice = not odd and half > 0 and body[:half] == body[half:]
+        head, _, tail = body.partition(marker.strip() + " ")
+        with_marker = bool(head) and head == tail
+        if twice or with_marker:
+            found.append(
+                display
+                + ":"
+                + str(number)
+                + ": 제목이 한 줄에 두 번 붙어 있다 — `"
+                + line[:48]
+                + "`"
+            )
+    return found
+
+
 def check_repo(repo_root: Path, tracked: list[str]) -> list[str]:
     """커밋된 문서 전체를 검사해 위반 메시지 목록을 반환한다."""
     violations: list[str] = []
@@ -140,8 +173,11 @@ def check_repo(repo_root: Path, tracked: list[str]) -> list[str]:
             violations.extend(check_state_document(repo_root / display, display))
             continue
         violations.extend(check_state_document(repo_root / display, display))
+        violations.extend(doubled_headings(repo_root / display, display))
     for display in log_documents(tracked):
         violations.extend(check_log(repo_root / display, display))
+        # 로그에도 같은 사고가 난다 — 이력을 덧붙이는 편집이 같은 앵커를 쓴다.
+        violations.extend(doubled_headings(repo_root / display, display))
     return sorted(set(violations))
 
 
