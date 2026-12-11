@@ -72,6 +72,11 @@ python -m src.collectors.<category>.<site> # 수집기 하나만 단독 실행(�
 
 # 검증 — CI(.github/workflows/ci.yml)의 test 잡이 도는 것과 같은 순서·같은 명령
 python -m alembic upgrade head   # 관계형 저장소 스키마 적용(DATABASE_URL이 있을 때만)
+# 아래를 낱낱이 돌리는 대신 이것 하나로 **자동 검사와 같게** 돌릴 수 있다. 이 스크립트는
+# 명령을 베껴 들고 있지 않고 `.github/workflows/ci.yml`을 읽는다 — 관문이 늘어나면 여기도
+# 자동으로 늘어난다. 베낀 목록은 갈라지고, 이 저장소에서 실제로 아홉 개가 빠진 적이 있다.
+python scripts/verify_local.py
+
 python -m ruff check .
 python -m ruff format --check .
 python -m pytest --cov --cov-report=term-missing        # 커버리지 게이트가 정식 관문이다

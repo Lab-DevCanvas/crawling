@@ -93,6 +93,12 @@ python scripts/run_collectors.py
 # ANTHROPIC_API_KEY가 있어야 실제로 돌며, 지금은 그 키가 없다 — docs/limitations.md 참고.
 python scripts/run_refinement.py
 
+# **이것 하나만 쳐 보면 된다** — 자동 검사가 돌리는 것을 로컬에서 같게 돌린다.
+# 명령 목록을 들고 있지 않고 .github/workflows/ci.yml을 읽어 그대로 돌리므로, 관문이
+# 늘어나면 여기도 자동으로 늘어난다(docs/ci-cd.md 참고).
+python scripts/verify_local.py
+
+# 낱낱이 돌리고 싶을 때 — 위 명령이 이 전부를 포함한다.
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
 
