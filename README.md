@@ -1,9 +1,31 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.13 · 최종 갱신: 2026-11-22
-> 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
-> 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
-> 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
+> 버전: 1.14 · 최종 갱신: 2026-12-10
+> 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 모아 저장하고, 조회·검색 API로
+> 내보내고, 그 과정을 **스스로 돌리고 감시하는** 단일 저장소(모노레포)의 최상위 진입점이다.
+> 수집·저장·API만 있는 저장소가 아니다 — 아래 지도가 실제로 들어 있는 부분 시스템 전부를
+> 가리킨다. 이 문서만 읽고도 무엇이 어디에 있는지 알 수 있어야 한다.
+
+## 이 저장소에 무엇이 들어 있나
+
+여덟 덩어리다. **각 줄의 문서가 그 덩어리의 단일 출처**이고, 이 표는 길잡이다.
+
+| 덩어리 | 무엇을 하는가 | 코드 | 문서 |
+|---|---|---|---|
+| **수집(collector)** | 공고를 사이트·OpenAPI에서 모아 MongoDB에 넣는다 | `src/collectors/` | [collector 통합](docs/collector-integration.md) · [수집 정책](docs/source-crawl-policy.md) |
+| **정제(refinement)** | 모은 원본을 구조화·분류·중복병합·버전관리한다 | `pipelines/` | [데이터 정제](docs/data-refinement.md) |
+| **조회 API** | FastAPI로 항목·원본·작업 이력을 내보낸다 | `src/api/` | [API 참조](docs/api-reference.md) · [운영 API](docs/operations-api.md) |
+| **RAG / AI 검색** | 상황을 말하면 공고를 찾아 근거와 함께 돌려준다. **조합(변형)을 갈아끼울 수 있는 설계** — 자르는 방식·맞추는 방식·판정하는 주체를 따로 바꾼다 | `src/api/services/ai_search_service.py`, `deploy/rag-gcp/` | [RAG 안내](docs/rag-overview.md) · [AI 검색 계약](docs/ai-search.md) · [변형 가이드](docs/rag-variants-guide.md) |
+| **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열한 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
+| **마케팅 발행(n8n)** | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올린다.** Airflow가 깨우고 **n8n이 회차와 재시도를 맡는다** | `scripts/marketing/`, `marketing/`, `deploy/n8n/` | [마케팅 자동화](docs/marketing-automation.md) |
+| **평가 작업대** | 팀원이 평가 질문을 쓰고 정답을 매긴다(별도 앱·별도 포트) | `src/api/presenters/workbench_page.py` | [작업대 사용법](docs/workbench-guide.md) |
+| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 열아홉 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
+
+덩어리 사이의 **의존 방향**(어느 계층이 어느 계층을 부를 수 있는지)은 규칙이고 CI가 지킨다 —
+`scripts/checks/layer_imports.py`의 `LAYER_RULES`가 단일 출처다. 그 규칙과 끝내기 전 체크리스트는
+[`AGENTS.md`](AGENTS.md)에 있다.
+
+**지금 무엇이 켜져 있고 무엇이 키만 기다리는지**는 [제약](docs/limitations.md)이 소유한다.
 
 ## 무엇부터 보면 되나
 
