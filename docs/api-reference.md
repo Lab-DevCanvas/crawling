@@ -1550,6 +1550,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `application_url` | `string` 또는 `null` | 아니오 | 외부 홈페이지 지원 목적지(대표 홈페이지와 별개) |
 | `company` | `string` 또는 `null` | 아니오 | 회사명 |
 | `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
