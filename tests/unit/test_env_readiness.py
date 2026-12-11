@@ -220,3 +220,75 @@ def test_the_account_feature_requires_both_values_it_actually_needs():
     account = next(feature for feature in FEATURES if feature.name == "계정 로그인")
 
     assert set(account.required) == {"jwt_secret", "database_url"}
+
+
+def test_brake_fields_are_boolean():
+    """브레이크가 문자열이면 `"false"`가 참으로 읽혀, 풀어 둔 브레이크를 걸린 것으로 보고한다."""
+    for feature in FEATURES:
+        if feature.brake:
+            annotation = Settings.model_fields[feature.brake].annotation
+            assert annotation is bool, f"{feature.brake}는 bool이어야 한다(현재 {annotation})"
+
+
+def test_a_pulled_brake_reports_as_off():
+    """브레이크가 걸려 있으면 값이 다 있어도 **꺼짐**으로 보고한다.
+
+    안전을 위해 기본이 참인 브레이크가 있다(`marketing_dry_run` — 글만 만들고 올리지 않는다).
+    그것을 켜짐으로 보고하면, 사람은 글이 바깥에 올라가고 있다고 믿는다. 이 모듈이 막으려던
+    조용한 꺼짐이 보고 안에 생기는 것이다.
+    """
+    braked = _settings(
+        marketing_dry_run=True,
+        marketing_google_ai_api_key="있다",
+        marketing_x_api_key="있다",
+        marketing_x_api_secret="있다",
+    )
+
+    reported = {status.feature.name: status for status in describe(braked)}
+
+    assert reported["마케팅 글 작성"].state is FeatureState.READY
+    assert reported["마케팅 발행 — X"].state is FeatureState.OFF_BY_SWITCH
+
+
+def test_releasing_the_brake_turns_publishing_on():
+    """브레이크를 풀고 값이 다 있으면 켜짐이다 — 그러지 않으면 켤 방법이 없다는 뜻이 된다."""
+    live = _settings(
+        marketing_dry_run=False,
+        marketing_google_ai_api_key="있다",
+        marketing_x_api_key="있다",
+        marketing_x_api_secret="있다",
+    )
+
+    reported = {status.feature.name: status for status in describe(live)}
+
+    assert reported["마케팅 발행 — X"].state is FeatureState.READY
+
+
+def test_publishing_waits_for_the_writing():
+    """글을 못 만드는데 발행이 켜짐으로 보이면, 올라가지 않는 이유를 플랫폼 쪽에서 찾게 된다."""
+    no_writer = _settings(
+        marketing_dry_run=False,
+        marketing_google_ai_api_key="",
+        marketing_x_api_key="있다",
+        marketing_x_api_secret="있다",
+    )
+
+    reported = {status.feature.name: status for status in describe(no_writer)}
+
+    assert reported["마케팅 글 작성"].state is FeatureState.MISSING_VALUES
+    assert reported["마케팅 발행 — X"].state is FeatureState.BLOCKED_BY_FEATURE
+
+
+def test_the_report_covers_marketing_publishing():
+    """**기계에서 찾은 것.** 지금 실제로 키를 기다리는 기능이 보고에 없었다.
+
+    준비 상태 보고는 "키만 넣으면 돌아가는가"에 답하는 자리다. 마케팅 발행은 코드가 다 섰고
+    사람이 플랫폼 콘솔에서 키를 받아 오는 중인데, 그 기능이 보고에 한 줄도 없었다 — 보고를
+    끝까지 읽고 "다 됐다"고 결론 내릴 수 있는 상태였다.
+    """
+    names = {feature.name for feature in FEATURES}
+
+    assert "마케팅 글 작성" in names
+    assert sum(1 for name in names if name.startswith("마케팅 발행")) == 4, (
+        "플랫폼 넷을 각각 보고해야 한다 — 하나로 묶으면 어느 플랫폼이 비었는지 알 수 없다"
+    )

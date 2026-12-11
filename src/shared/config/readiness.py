@@ -113,6 +113,12 @@ class Feature:
     purpose: str
     required: tuple[str, ...]
     switch: str | None = None
+    #: 참일 때 기능을 **끄는** 설정(브레이크). `switch`의 반대다.
+    #:
+    #: 왜 따로 두는가: 안전을 위해 기본이 참인 브레이크가 있다(`marketing_dry_run`). 그것을
+    #: `switch`로 적으면 보고가 거꾸로 나오고, 브레이크가 걸린 상태를 "켜짐"이라고 말한다 —
+    #: 이 모듈이 막으려던 조용한 꺼짐이 보고 안에 생긴다.
+    brake: str | None = None
     #: 값이 없을 때 실제로 무엇이 일어나는가. 사람이 판단할 수 있게 적는다.
     when_absent: str = ""
     #: 값이 **쓸 수 있는 모양인지**까지 보는 필드 → 모양 이름.
@@ -253,6 +259,47 @@ FEATURES: tuple[Feature, ...] = (
         ),
     ),
     Feature(
+        name="마케팅 글 작성",
+        purpose="그날의 공고로 바깥 플랫폼에 올릴 글을 만든다.",
+        # 검색이 쓰는 키와 **다른 자리**다 — 섞으면 한도가 같이 깎이고 어느 쪽이 깎았는지
+        # 알 수 없다.
+        required=("marketing_google_ai_api_key",),
+        when_absent=("글을 한 편도 만들지 못한다. 회차는 돌지만 아무것도 올라가지 않는다."),
+    ),
+    Feature(
+        name="마케팅 발행 — Instagram",
+        purpose="만든 글을 Instagram에 올린다.",
+        required=("marketing_instagram_access_token", "marketing_instagram_account_id"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다. 나머지 플랫폼은 그대로 올린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — Threads",
+        purpose="만든 글을 Threads에 올린다.",
+        required=("marketing_threads_access_token", "marketing_threads_user_id"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — LinkedIn",
+        purpose="만든 글을 LinkedIn에 올린다.",
+        # LinkedIn은 글쓴이를 식별자로 받는다 — 토큰만 있으면 누구로 올릴지 정할 수 없다.
+        required=("marketing_linkedin_access_token", "marketing_linkedin_author_urn"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — X",
+        purpose="만든 글을 X에 올린다.",
+        required=("marketing_x_api_key", "marketing_x_api_secret"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
         name="공공데이터 계열 수집",
         purpose="정부 공개 API에서 정책·복지 정보를 받는다.",
         required=("data_go_kr_service_key_decoding",),
@@ -304,6 +351,14 @@ def describe(settings: Settings) -> list[FeatureStatus]:
         required_feature = feature.requires_feature
         if required_feature is not None and not by_name[required_feature].ready:
             status = FeatureStatus(feature=feature, state=FeatureState.BLOCKED_BY_FEATURE)
+            statuses.append(status)
+            by_name[feature.name] = status
+            continue
+
+        if feature.brake is not None and getattr(settings, feature.brake):
+            # 브레이크가 걸린 것은 **의도된 꺼짐**이다 — 스위치가 꺼진 것과 사람이 할 일이 같다
+            # (풀 작정이면 그 값을 바꾼다). 그래서 같은 상태로 보고한다.
+            status = FeatureStatus(feature=feature, state=FeatureState.OFF_BY_SWITCH)
             statuses.append(status)
             by_name[feature.name] = status
             continue
@@ -386,4 +441,6 @@ def declared_env_keys() -> set[str]:
         keys.update(feature.required)
         if feature.switch:
             keys.add(feature.switch)
+        if feature.brake:
+            keys.add(feature.brake)
     return {key.upper() for key in keys}
