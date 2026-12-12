@@ -194,3 +194,42 @@ def test_dotenv_through_the_module_name_is_also_caught(tmp_path: Path):
     target.write_text("import dotenv\n\ndotenv.load_dotenv('.env')\n", encoding="utf-8")
 
     assert len(check_file(target)) == 1
+
+
+class TestWhatCountsAsAConfigurationKey:
+    """이 규칙은 **저장소가 정의하는 설정 키**를 다룬다.
+
+    실행 호스트가 자기 사실을 알리려고 넣는 변수는 값을 정하는 쪽이 저장소가 아니므로
+    `Settings` 필드도 `.env.example` 줄도 만들 수 없다 — 그래서 대상이 아니다.
+    """
+
+    def test_reading_a_host_fact_by_name_is_not_a_violation(self, tmp_path):
+        source = tmp_path / "bootstrap.py"
+        source.write_text(
+            "import os\n"
+            "\n"
+            "def in_actions():\n"
+            '    return os.environ.get("GITHUB_ACTIONS") == "true"\n'
+            "\n"
+            "def in_ci():\n"
+            '    return bool(os.environ["CI"])\n',
+            encoding="utf-8",
+        )
+        assert check_file(source, display="bootstrap.py") == []
+
+    def test_a_repository_key_is_still_a_violation(self, tmp_path):
+        source = tmp_path / "leaky.py"
+        source.write_text(
+            'import os\n\ndef uri():\n    return os.environ["MONGODB_URI"]\n',
+            encoding="utf-8",
+        )
+        assert check_file(source, display="leaky.py"), "저장소 설정 키인데 통과했다"
+
+    def test_a_key_passed_as_a_variable_is_still_a_violation(self, tmp_path):
+        """무엇을 읽는지 알 수 없으면 봐주지 않는다 — 이름을 상수로 적은 읽기만 해당한다."""
+        source = tmp_path / "dynamic.py"
+        source.write_text(
+            "import os\n\ndef anything(name):\n    return os.environ.get(name)\n",
+            encoding="utf-8",
+        )
+        assert check_file(source, display="dynamic.py"), "변수 키인데 통과했다"
