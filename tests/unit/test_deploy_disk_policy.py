@@ -61,3 +61,30 @@ def test_the_orchestrator_deploy_keeps_only_a_few_past_releases() -> None:
     assert "releases/*/" in body and "rm -rf" in body, (
         "지난 릴리스를 정리하지 않는다 — 배포마다 쌓인다"
     )
+
+
+# ── 기반 이미지의 소유자는 하나다 ────────────────────────────────────────
+#
+# 2026-12-12: Dockerfile의 `ARG AIRFLOW_IMAGE`를 slim으로 바꿨는데 배포 스크립트가 같은 값을
+# 따로 적어 두고 `--build-arg`로 덮어썼다. 바뀐 값이 배포에 닿지 않았고 **아무 오류도 나지
+# 않았다** — 돌아가는 이미지를 직접 보지 않으면 드러나지 않는다.
+
+
+def test_dockerfile_owns_the_airflow_base_image():
+    """기반 이미지를 고르는 값은 Dockerfile에만 있다."""
+    dockerfile = (REPO_ROOT / "deploy" / "airflow" / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "ARG AIRFLOW_IMAGE=apache/airflow:" in dockerfile
+
+
+def test_the_airflow_deploy_does_not_hardcode_a_base_image():
+    """배포 스크립트는 기반 이미지 값을 적지 않는다 — 적으면 그쪽이 조용히 이긴다."""
+    script = (REPO_ROOT / "scripts" / "gcp_deploy_airflow.sh").read_text(encoding="utf-8")
+
+    offenders = [
+        line
+        for line in script.splitlines()
+        if "apache/airflow:" in line and not line.lstrip().startswith("#")
+    ]
+
+    assert offenders == [], f"기반 이미지를 적어 둔 줄이 있다: {offenders}"
