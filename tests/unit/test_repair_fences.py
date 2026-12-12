@@ -58,6 +58,11 @@ _MUST_BE_READ_ONLY = (
     "scripts/audit_trail.py",
     "dags/auto_repair.py",
     "dags/collect_sources.py",
+    # 깨우는 신호의 **결정**이 사는 자리들. 2차 감사에서 "무엇을 발행하는가"가 울타리 밖에
+    # 있다고 지적됐다 — 거기를 고치면 고리가 아무것도 깨우지 못하는 상태가 되고, 그 변경은
+    # 어떤 시험도 빨개뜨리지 않는다.
+    "scripts/orchestration/notifications.py",
+    "scripts/orchestration/remote.py",
 )
 
 #: 깊이에 상관없이 이름만으로 막아야 하는 자리. 같은 감사에서 뚫린 경로다 — 시험을 한 줄도

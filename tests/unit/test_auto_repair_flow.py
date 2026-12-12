@@ -18,6 +18,8 @@ import json
 import pytest
 
 from scripts.repair_round import (
+    ClaudeCli,
+    ModelCall,
     pytest_result,
     ModelReply,
     ProposedChange,
@@ -278,7 +280,9 @@ class TestTheWorkspaceIsNotLeftDirty:
             workspace=workspace,
             run_tests=lambda command: (ran.append(command), (True, ""))[1],
         )
-        assert outcome.blocked_because
+        # 울타리가 아니라 **증거가 없는 것**이다 — 울타리 수에 섞으면 조정 근거가 흐려진다.
+        assert outcome.refusal is not None
+        assert not outcome.blocked_because
         assert ran == [], "시험을 돌리기 전에 떨어뜨려야 한다"
 
     def test_a_blocked_round_leaves_no_changes_behind(self, workspace):
@@ -398,3 +402,33 @@ class TestTheInterpreterTheTestsRunOn:
 
         pytest_result(run, ["tests/unit/test_saramin_body.py"])
         assert seen[0][0] == sys.executable
+
+
+class TestHowTheModelIsCalled:
+    """모형에게 **도구를 주지 않는다.**
+
+    이 고리에서 모형이 하는 일은 글로 답하는 것뿐이고, 고치는 것은 제안 통로를 지난 뒤 집행부가
+    쓴다. 도구를 열어 두면 통로 밖에서 디스크를 만질 수 있고, 울타리는 제안에 적힌 본문만 본다 —
+    통로 밖의 변경은 아무 판정도 받지 않은 채 커밋된다.
+    """
+
+    def test_the_call_grants_no_tools_and_caps_the_turns(self, monkeypatch):
+        seen: dict[str, object] = {}
+
+        class Finished:
+            returncode = 0
+            stdout = '{"result": "{}"}'
+            stderr = ""
+
+        def fake_run(command, **kwargs):
+            seen["command"] = [str(part) for part in command]
+            return Finished()
+
+        monkeypatch.setattr("scripts.repair_round.subprocess.run", fake_run)
+        ClaudeCli(big_model="big-one", small_model="small-one")(
+            ModelCall(step="diagnose", size="big", prompt="무엇이 터졌는가")
+        )
+        command = seen["command"]
+        assert "--allowedTools" in command
+        assert command[command.index("--allowedTools") + 1] == ""
+        assert "--max-turns" in command

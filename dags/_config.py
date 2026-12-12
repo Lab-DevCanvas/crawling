@@ -580,19 +580,28 @@ class RepairConfig:
     project: str
     #: 저장소 의존성과 pytest가 들어 있는 해석기. 그 기계의 `python`이 그것이라고 가정하지 않는다.
     python: str
+    #: 회차에 넘길 입력을 적는 폴더. **작업 복사본 안이면 안 된다** — 입력은 회차가 시작되기
+    #: 전에 놓이므로, 안에 두면 기동 검사가 자기 입력을 지난 회차의 잔재로 보고 첫 회차부터
+    #: 거부한다. 그리고 통합 단계가 그 파일을 함께 커밋해 푸시한다.
+    io_dir: str
     #: 한 고장에 몇 번 시도했는지와, 마지막으로 검증을 통과한 리비전을 적어 두는 자리.
     #:
     #: 회차 밖에 적는 이유: 한 회차 안에서만 세면 그 수는 늘 1이고, 상한도 되돌리기도 재시도도
     #: 돌지 않는다. 검증을 통과하지 못한 리비전이 그대로 도는 것이 그 결과다.
     attempt_file: str
     accepted_file: str
+    #: 같은 고장을 몇 번 다시 깨웠는지. 시도 상한과 따로 센다 — 미룬 회차는 시도에 세지 않으므로,
+    #: 재발행만 세는 자리가 없으면 미룸이 10분마다 영원히 반복될 수 있다.
+    republish_file: str
 
     @classmethod
     def from_environment(cls) -> RepairConfig:
         return cls(
             big_model=_env("REPAIR_BIG_MODEL", "claude-opus-5-5"),
             small_model=_env("REPAIR_SMALL_MODEL", "claude-haiku-5-5"),
-            workspace=_env("REPAIR_WORKSPACE", "/opt/airflow/state/repair-workspace"),
+            # **명령이 도는 기계의 경로**다. 오케스트레이터 컨테이너의 경로를 적으면 그 기계에
+            # 그런 폴더가 없고, 결과는 영구 `cannot_start`다.
+            workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
             event_ledger=_env(
                 "REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"
             ),
@@ -603,6 +612,7 @@ class RepairConfig:
             container=_env("REPAIR_CONTAINER", "taco-api"),
             model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
             timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "45"))),
+            io_dir=_env("REPAIR_IO_DIR", "/tmp/taco-repair-io"),
             vm=_env("REPAIR_VM", "taco-crawling-vm"),
             zone=_env("REPAIR_ZONE", "us-central1-a"),
             project=_env("REPAIR_PROJECT", ""),
@@ -612,5 +622,8 @@ class RepairConfig:
             ),
             accepted_file=_env(
                 "REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"
+            ),
+            republish_file=_env(
+                "REPAIR_REPUBLISH_FILE", "/opt/airflow/state/repair-republished.json"
             ),
         )

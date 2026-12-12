@@ -214,6 +214,8 @@ class Launch:
     attempt_file: str = ""
     #: 마지막으로 검증을 통과한 리비전. 되돌아갈 자리가 없으면 되돌리기는 사람을 부른다.
     accepted_file: str = ""
+    #: 같은 고장을 몇 번 다시 깨웠는지. 시도 상한과 따로 센다(미룸은 시도에 세지 않는다).
+    republish_file: str = ""
     #: 되돌리기 줄이 돌아야 하는 기계. 오케스트레이터에는 그 컨테이너가 없다.
     vm: str = ""
     zone: str = ""
@@ -251,15 +253,16 @@ def next_event(launch: Launch) -> Step:
     events = repair_events.unread(ledger, marker)
     if not events:
         return Step({"idle": True})
-    # **집은 하나만** 읽은 자리로 넘긴다. 전체를 넘기면 나머지가 영구히 사라진다 — 유실은
-    # 아무것도 실패시키지 않으므로 드러나지 않는다.
-    repair_events.mark_read(1, ledger, marker)
+    # **집은 자리까지만** 읽은 자리로 넘긴다. 전체를 넘기면 나머지가 영구히 사라지고, 이벤트
+    # 수로 넘기면 깨진 줄이 섞였을 때 그 뒤 이벤트가 매 회차 다시 읽힌다 — 그래서 줄로 센다.
+    lines_consumed, first = events[0]
+    repair_events.mark_read(lines_consumed, ledger, marker)
     return Step(
         {
             "idle": False,
-            "event": events[0],
+            "event": first,
             # 이 고장의 지문. 시도 횟수를 **한 고장당** 세는 열쇠다.
-            "fingerprint": repair_events.fingerprint(events[0]),
+            "fingerprint": repair_events.fingerprint(first),
             "waiting": len(events) - 1,
         }
     )
@@ -292,12 +295,18 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
     if result.action == "deferred":
         # 한도에 막힌 회차는 **고장을 소비하지 않았다.** 이벤트는 이미 읽은 자리로 넘어갔으므로
         # 다시 발행해 다음 회차가 집게 한다 — 그러지 않으면 한도에 막힌 날의 고장이 사라진다.
-        _republish(launch, state)
+        again = _republish(launch, state)
         return Step(
             {"idle": True},
             "자동 수정 고리를 미뤘다",
-            result.reason,
-            "warning",
+            result.reason
+            + (
+                ""
+                if again
+                else f"{NEWLINE}이 고장은 다시 깨우지 않는다 — 재발행 상한 "
+                f"{MAX_REPUBLISH}회를 넘겼다. 사람이 볼 일이다."
+            ),
+            "warning" if again else "failure",
         )
     if result.action == "refused":
         return Step(
@@ -350,10 +359,16 @@ def deploy_and_verify(launch: Launch, state: dict[str, object]) -> Step:
             f"아니다 — 배포는 커밋된 HEAD를 묶으므로 이 배포는 다른 것을 올린다.",
             "failure",
         )
-    healthy, log = run(["bash", "scripts/gcp_deploy.sh"])
+    # 배포 스크립트는 프로젝트를 **인자로** 요구한다. 빼고 부르면 첫 줄에서 사용법 오류로
+    # 끝나고, 그 실패는 "기동하지 못했다"로 보여 고치려던 자리와 전혀 다른 곳을 보게 만든다.
+    healthy, log = run(["bash", "scripts/gcp_deploy.sh", launch.project])
     verified: bool | None = None
     if healthy:
-        verified, verify_log = run(["python", "-X", "utf8", "scripts/verify_deployment.py"])
+        # **회차와 같은 해석기로** 잰다. 성공 조건을 재는 자리가 다른 해석기로 돌면 저장소
+        # 의존성이 없어 `ModuleNotFoundError`가 나고, 그것이 "검증 실패"로 기록된다.
+        verified, verify_log = run(
+            [launch.python or "python", "-X", "utf8", "scripts/verify_deployment.py"]
+        )
         log += NEWLINE + verify_log
     return Step({**state, "healthy": healthy, "verified": verified, "log": log[-2000:]})
 
@@ -382,6 +397,8 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
         "image": launch.image,
         "vm": launch.vm,
         "zone": launch.zone,
+        "python": launch.python,
+        "trace_id": state.get("trace_id", ""),
     }
     result = _ask_settle(launch, run, asked)
     if result.action == "rollback":
@@ -395,7 +412,14 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
     if result.action == "retry":
         # **재시도는 다음 걸음이어야 한다.** 알림으로 끝내면 검증을 통과하지 못한 리비전이
         # 그대로 돌고 아무도 되돌리지 않는다. 같은 고장을 다시 발행해 다음 회차가 집게 한다.
-        _republish(launch, state)
+        if not _republish(launch, state):
+            return Step(
+                {"idle": False, "action": "escalate", "attempts": attempts},
+                "자동 수정 고리를 사람에게 넘긴다",
+                f"다시 시도해야 하는데 재발행 상한 {MAX_REPUBLISH}회를 넘겼다 — "
+                f"같은 고장을 10분마다 영원히 다시 돌리지 않는다.{NEWLINE}{result.reason}",
+                "failure",
+            )
     return Step(
         {"idle": False, "action": result.action, "attempts": attempts},
         f"자동 수정 고리 회차: {result.action}",
@@ -420,12 +444,15 @@ def _counts(path: str) -> dict[str, object]:
 
 
 def _write_counts(path: str, counts: dict[str, object]) -> None:
-    try:
-        target = pathlib.Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(counts, ensure_ascii=False), encoding="utf-8")
-    except OSError:
-        pass
+    """적는다. **실패를 삼키지 않는다.**
+
+    삼켰더니 상한이 조용히 죽었다: 상태 파일을 쓰지 못하면 시도 수가 늘 1로 돌아가고, 그러면
+    되돌리기도 사람 부르기도 영원히 닿지 않는다 — 아무 신호 없이. 상한을 지킬 수 없는 고리는
+    돌지 않는 쪽이 맞다.
+    """
+    target = pathlib.Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(counts, ensure_ascii=False), encoding="utf-8")
 
 
 def _bump_attempt(path: str, fingerprint: str) -> int:
@@ -451,23 +478,36 @@ def _last_accepted(path: str) -> str | None:
 
 
 def _remember_accepted(path: str, revision: str) -> None:
+    """마지막으로 받아들인 리비전을 적는다. 실패는 삼키지 않는다 — 되돌아갈 자리를 잃는다."""
     if not revision:
         return
-    try:
-        target = pathlib.Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(revision, encoding="utf-8")
-    except OSError:
-        pass
+    target = pathlib.Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(revision, encoding="utf-8")
 
 
-def _republish(launch: Launch, state: dict[str, object]) -> None:
-    """같은 고장을 다시 발행한다. 시도 수는 이미 올라가 있으므로 상한 밖에서 돌지 않는다."""
+#: 같은 고장을 다시 깨울 수 있는 횟수. 시도 상한과 **따로** 둔다 — 미룬 회차는 시도에 세지
+#: 않으므로, 재발행만 세는 자리가 없으면 미룸이 영원히 반복될 수 있다.
+MAX_REPUBLISH = 4
+
+
+def _republish(launch: Launch, state: dict[str, object]) -> bool:
+    """같은 고장을 다시 발행한다. 상한을 넘겼으면 발행하지 않고 `False`를 돌려준다.
+
+    상한을 두는 이유: 재발행은 **다음 회차를 부르는 일**이다. 세지 않으면 재발행으로 끝나는
+    결말(미룸, 재시도) 하나가 10분마다 영원히 같은 일을 다시 시킨다 — 고칠 수 없는 고장에
+    사람이 쓸 한도를 태우는 길이 그것이다.
+    """
     from scripts.orchestration import repair_events
 
     event = state.get("event")
-    if isinstance(event, dict):
-        repair_events.publish(dict(event), pathlib.Path(launch.event_ledger))
+    if not isinstance(event, dict):
+        return False
+    fingerprint = str(state.get("fingerprint", ""))
+    sent = _bump_attempt(launch.republish_file, fingerprint)
+    if sent > MAX_REPUBLISH:
+        return False
+    return repair_events.publish(dict(event), pathlib.Path(launch.event_ledger))
 
 
 def _head(run) -> str:  # noqa: ANN001

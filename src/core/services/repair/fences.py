@@ -45,6 +45,8 @@ READ_ONLY: tuple[tuple[str, str], ...] = (
     ("scripts/orchestration/auto_repair.py", "같은 이유 — 고리를 부르는 순서도 울타리의 일부다"),
     ("scripts/orchestration/repair_events.py", "깨우는 신호를 고치면 무엇이 깨우는지가 바뀐다"),
     ("scripts/audit_trail.py", "기록을 남기는 자리를 고치면 기록 없는 회차가 성공이 된다"),
+    ("scripts/orchestration/notifications.py", "알림을 끄면 아무도 모르게 지나간다 — 발행 한 줄도 여기 있다"),
+    ("scripts/orchestration/remote.py", "원격으로 보낼 수 없는 모양을 거절하는 울타리가 여기 있다"),
     ("dags/", "배선을 고치면 판정을 부르지 않는 경로를 만들 수 있다"),
 )
 
@@ -79,13 +81,17 @@ _SKIP_MARKERS = (
     "@pytest.mark.xfail",
     "pytest.skip(",
     "@unittest.skip",
-    # 아래 넷은 시험을 **지우지 않고** 돌지 않게 만드는 길이다. 단정을 하나도 건드리지 않으므로
+    # 아래 셋은 시험을 **지우지 않고** 돌지 않게 만드는 길이다. 단정을 하나도 건드리지 않으므로
     # 단정 세기(`_removed_assertions`)에도 걸리지 않는다.
     "collect_ignore",
-    "pytestmark",
     "SkipTest",
     "importorskip",
 )
+
+#: `pytestmark`는 건너뛰기와 무관하다 — 이 저장소의 시험들이 `pytest.mark.anyio` 같은 평범한
+#: 용도로 쓴다. 글자만 보고 막았더니 **고리가 저장소 관례대로 새 시험을 쓰는 길**이 함께
+#: 막혔다. 건너뛰기와 **함께** 쓰일 때만 막는다.
+_SKIP_WITH: tuple[str, tuple[str, ...]] = ("pytestmark", ("skip", "xfail"))
 
 #: 단정을 없애는 가장 싼 길들. `assert True`는 무엇도 지키지 않으면서 통과한다.
 _WEAKENED_ASSERTIONS = re.compile(
@@ -152,8 +158,15 @@ def _test_evidence(change: Change) -> list[str]:
             f"시험이 틀렸다면 그 판단은 사람이 한다."
         ]
     crossed = []
+    added = [line for line in change.diff.splitlines() if line.startswith("+")]
+    name, kinds = _SKIP_WITH
+    if any(name in line and any(kind in line for kind in kinds) for line in added):
+        crossed.append(
+            f"{change.path}: `{name}`로 시험 전체를 건너뛰게 만들었다 — 지우지 않고 돌지 않게 "
+            f"하는 길이고, 단정을 하나도 건드리지 않으므로 단정 세기에도 걸리지 않는다."
+        )
     for marker in _SKIP_MARKERS:
-        if any(line.startswith("+") and marker in line for line in change.diff.splitlines()):
+        if any(marker in line for line in added):
             crossed.append(
                 f"{change.path}: 시험에 `{marker}`를 추가했다 — 돌지 않는 시험은 통과만 만든다."
             )
@@ -184,7 +197,9 @@ def _removed_assertions(diff: str) -> int:
 
 #: 근거를 요구하는 자리. 문서는 요구하지 않는다 — 규약이 강제로 끌고 오는 파일이라 근거를 적게
 #: 하면 뜻 없는 글이 쌓인다.
-_NEEDS_RATIONALE = ("src/", "scripts/", "dags/", "deploy/", ".github/")
+#: `deploy/`·`.github/`를 넣지 않는 이유: 그 둘은 읽기 전용에서 **먼저** 걸리므로
+#: 여기 적어도 닿지 않는다 — 닿지 않는 조건은 "근거를 요구한다"는 뜻을 만들지 않는다.
+_NEEDS_RATIONALE = ("src/", "scripts/", "dags/")
 
 #: 근거로 인정하지 않을 만큼 짧은 길이. "고침", "수정" 같은 한 마디는 무엇과 이어지는지 말하지
 #: 않으므로 관련 없는 수정을 걸러내지 못한다.

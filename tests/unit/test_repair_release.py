@@ -335,3 +335,38 @@ class TestTheSignalThatTheQuotaIsGone:
     )
     def test_an_ordinary_failure_is_not_a_limit(self, output):
         assert not budget.quota_exhausted(output)
+
+
+class TestTheStatesThatCouldLoopForever:
+    """배포가 **구조적으로** 실패하는 상태에서 재시도가 영원히 반복되지 않는가.
+
+    처음에는 "배포하지 못했다"를 상한 밖의 재시도로 두었다. 배포 명령에 인자가 빠져 있으면 그
+    상태는 다시 시도해도 똑같이 실패하므로, 같은 고장에 모형 회차를 10분마다 다시 돌리며 사람이
+    쓸 한도를 태운다. "아직 안 해 봤다"가 아니라 "해 봤는데 안 됐다"이다.
+    """
+
+    def test_a_deploy_that_never_produced_a_revision_hits_the_cap(self):
+        spent = release.next_step(
+            release.ReleaseState(
+                revision="", healthy=False, attempts=budget.MAX_ATTEMPTS,
+                last_accepted="abc1234",
+            )
+        )
+        assert spent.action == "rollback"
+
+    def test_a_container_that_never_came_up_hits_the_cap(self):
+        spent = release.next_step(
+            release.ReleaseState(
+                revision="abc1234", healthy=False, attempts=budget.MAX_ATTEMPTS,
+                last_accepted=None,
+            )
+        )
+        assert spent.action == "rollback"
+        assert "돌아갈 통과 상태가 없다" in spent.reason
+
+    def test_the_first_failure_still_retries(self):
+        """상한을 지나되 한 번은 다시 해 본다 — 일시적인 실패를 영구로 보지 않는다."""
+        first = release.next_step(
+            release.ReleaseState(revision="abc1234", healthy=False, attempts=1)
+        )
+        assert first.action == "retry"

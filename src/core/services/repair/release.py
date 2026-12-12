@@ -41,9 +41,6 @@ from dataclasses import dataclass
 
 from src.core.services.repair import budget, diagnose, ledger, testgen
 
-#: 지금 돌고 있는 것을 가리는 태그와 되돌릴 자리를 가리는 태그. `scripts/gcp_deploy.sh`가 쓰는
-#: 이름과 같아야 한다 — 다르면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다.
-LIVE_TAG = "latest"
 ROLLBACK_TAG = "previous-release"
 
 
@@ -108,6 +105,18 @@ class Outcome:
     reason: str
 
 
+def _within_budget(state: ReleaseState, because: str) -> Outcome:
+    """상한을 지난 뒤에야 다시 시도한다. 상한을 다 썼으면 되돌리거나 사람을 부른다."""
+    decision = budget.decide(
+        budget.LoopState(
+            attempts=state.attempts,
+            last_accepted=state.last_accepted,
+            verified=bool(state.verified),
+        )
+    )
+    return Outcome(decision.action, f"{because} — {decision.reason}")
+
+
 def next_step(state: ReleaseState) -> Outcome:
     """배포 뒤 다음 걸음.
 
@@ -125,13 +134,17 @@ def next_step(state: ReleaseState) -> Outcome:
             "stop",
             "되돌리고 그 상태의 검증까지 통과했다 — 돌아가는 것이 마지막으로 검증된 상태다.",
         )
+    # **배포하지 못한 것도 실패다.** 처음에는 이 둘을 상한 밖의 `"retry"`로 두었는데, 배포가
+    # 구조적으로 실패하는 상태(인자가 빠졌다든지)에서는 그 재시도가 영원히 반복된다 — 같은
+    # 고장에 모형 회차를 10분마다 다시 돌리며 사람이 쓸 한도를 태운다. "아직 안 해 봤다"가
+    # 아니라 "해 봤는데 안 됐다"이므로 상한을 지난다.
     if not state.revision:
-        return Outcome("retry", "아직 배포하지 않았다")
+        return _within_budget(state, "배포된 리비전이 없다 — 배포 단계가 돌지 못했다")
     if not state.healthy:
-        return Outcome(
-            "retry",
+        return _within_budget(
+            state,
             f"{state.revision}이 기동하지 못했다 — 배포 스크립트가 "
-            f"{ROLLBACK_TAG}로 이미 되돌렸다. 검증 전이므로 다시 시도한다.",
+            f"{ROLLBACK_TAG}로 이미 되돌렸다",
         )
     if state.verified is None:
         return Outcome(
@@ -158,7 +171,7 @@ def next_step(state: ReleaseState) -> Outcome:
 
 
 def rollback_commands(
-    container: str, image: str, *, memory_limit: str = "1g"
+    container: str, image: str, *, memory_limit: str = "1g", python: str = "python"
 ) -> tuple[str, ...]:
     """되돌리기 절차. 배포 스크립트가 health 실패에서 하는 것과 **같은 순서**다.
 
@@ -172,6 +185,10 @@ def rollback_commands(
     사람도 같은 줄을 손으로 돌릴 수 있다 — 되돌리기가 고리 안에만 있으면 고리가 죽은 날 되돌릴
     방법이 없다.
 
+    `python`을 받는 이유: 되돌린 자리를 재는 검증이 **회차와 다른 해석기**로 돌면 저장소
+    의존성이 없어 `ModuleNotFoundError`로 끝나고, 그 실패는 "되돌린 자리도 검증을 통과하지
+    못했다"는 가장 나쁜 보고가 된다 — 실제로는 해석기를 잘못 고른 것뿐이다.
+
     `memory_limit`을 받는 이유: 배포가 세운 컨테이너에는 메모리 상한이 걸려 있다. 되돌린
     컨테이너에만 그것이 빠지면 되돌아간 자리가 배포된 자리와 다른 설정으로 돈다.
     """
@@ -183,7 +200,7 @@ def rollback_commands(
         f"--log-driver journald --memory={memory_limit} --memory-swap={memory_limit} "
         f"-p 8000:8000 --env-file .env {image}",
         "curl -fsS http://localhost:8000/health",
-        "PYTHONIOENCODING=utf-8 python -X utf8 scripts/verify_deployment.py",
+        f"PYTHONIOENCODING=utf-8 {python} -X utf8 scripts/verify_deployment.py",
     )
 
 

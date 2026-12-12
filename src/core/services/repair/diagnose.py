@@ -65,6 +65,30 @@ def in_repo(path: str) -> bool:
     return normalized.startswith(READABLE_PREFIXES)
 
 
+def nothing_writable(frames: list[Frame]) -> str | None:
+    """터진 자리가 전부 **고리가 바꿀 수 없는 곳**인가. 그러면 그 사유.
+
+    모형을 부르기 **전에** 본다. 뒤에 두면 큰 모형으로 진단까지 돌고 마지막에 울타리로 막힌다 —
+    토큰은 쓰고 결과는 "막혔다"뿐이다. 그리고 그 결말이 반복되면 울타리 수만 늘어 울타리를
+    조정할 근거가 흐려진다.
+
+    가장 흔한 모양: 배선(`dags/`)이나 집행부가 예외로 죽은 신호. 저장소 안이므로
+    `fix_target_missing`은 통과하지만 전부 읽기 전용이다.
+    """
+    inside = [frame.file for frame in frames if in_repo(frame.file)]
+    if not inside:
+        return None
+    from src.core.services.repair import fences
+
+    if all(fences.crossed_fences([fences.Change(path, rationale="x" * 30)]) for path in inside):
+        return (
+            "터진 자리가 전부 고리가 바꿀 수 없는 곳이다("
+            + ", ".join(inside[:3])
+            + ") — 모형을 부르기 전에 멈춘다. 여기를 고쳐야 하는 고장이라면 사람이 할 일이다."
+        )
+    return None
+
+
 def context_plan(frames: list[Frame], extra: tuple[str, ...] = ()) -> list[str]:
     """맥락으로 읽을 자리의 목록.
 

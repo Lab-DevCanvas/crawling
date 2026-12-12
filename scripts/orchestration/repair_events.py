@@ -35,6 +35,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import pathlib
+import re
 from types import TracebackType
 from typing import Final
 
@@ -115,6 +116,94 @@ def from_exception(
     }
 
 
+def failure_event(
+    summary: dict, *, empty: bool = False
+) -> dict | None:
+    """수집 회차의 실패를 **기계가 읽을 수 있는 사실**로. 성공이면 `None`.
+
+    이 함수가 **여기** 있는 이유: 무엇이 고리를 깨우는지를 정하는 자리이고, 그 결정은 고리가
+    바꿀 수 없어야 한다(`fences.READ_ONLY`가 이 파일을 막는다). 처음에는 수집 쪽 모듈에 뒀는데,
+    그 파일은 고리가 고쳐야 하는 자리이기도 해서 **고리가 자기를 깨우는 신호를 지울 수 있었다** —
+    그 변경은 어떤 시험도 빨개뜨리지 않는다.
+
+    사유 한 줄과 따로 두는 이유: 사람이 읽는 문장과 기계가 읽는 값은 수명이 다르다. 문장을
+    다듬는 날 값까지 바뀌면 분류가 조용히 틀리기 시작하고, 그 틀림은 아무것도 실패시키지 않는다.
+
+    `out_of_memory`를 따로 싣는 이유: 상한에 걸려 죽은 수집은 코드를 고쳐서 낫는 고장이 아니다.
+    그 구분이 값에 없으면 고리가 파서를 고치려 든다.
+    """
+    failed = summary.get("failed_sources")
+    failed_sources = [str(name) for name in failed] if isinstance(failed, list) else []
+    total = summary.get("total")
+    empty_round = not isinstance(total, int) or total <= 0
+    if not failed_sources and not empty_round:
+        return None
+    records = summary.get("records")
+    kinds: dict = {}
+    frames: list[dict] = []
+    if isinstance(records, list):
+        for record in records:
+            if not isinstance(record, dict) or record.get("ok"):
+                continue
+            source = str(record.get("source", ""))
+            kinds[source] = {
+                "exit_code": record.get("exit_code"),
+                "out_of_memory": bool(record.get("out_of_memory")),
+                "failed_items": record.get("failed_items"),
+            }
+            frames += frames_in(str(record.get("output", "")))
+    return {
+        "code": "COLLECTION_ROUND",
+        "details": {
+            "total": total,
+            "failed_sources": failed_sources,
+            "empty_round": empty_round,
+            "sources": kinds,
+        },
+        # **터진 자리**가 없으면 고리는 무엇을 읽어야 할지 모르고 손대지 않기로 한다. 원격
+        # 컨테이너가 남긴 역추적에서 저장소 안 자리를 긁어 온다 — 문구를 파싱하는 것이 아니라
+        # 파이썬 역추적의 고정된 모양(`File "...", line N, in f`)을 읽는 것이다.
+        "frames": frames[:MAX_FRAMES],
+    }
+
+
+#: 파이썬 역추적 한 줄의 모양. 이 모양은 언어가 정한 것이라 문구처럼 다듬어지지 않는다.
+_TRACEBACK_LINE = re.compile(r'File "([^"]+)", line (\d+), in (\S+)')
+
+
+def frames_in(output: str) -> list[dict]:
+    """원격 컨테이너가 남긴 출력에서 **저장소 안** 호출 자리를 긁어 온다.
+
+    터진 자리가 가장 뒤에 있으므로 뒤집어 돌려준다 — 고쳐야 할 곳이 거기다.
+    """
+    found = []
+    for match in _TRACEBACK_LINE.finditer(output):
+        path = _inside_repo(match.group(1))
+        if path:
+            found.append(
+                {"file": path, "line": int(match.group(2)), "function": match.group(3)}
+            )
+    return list(reversed(found))
+
+
+#: 저장소 안이라고 볼 수 있는 첫 칸. 컨테이너 안의 저장소 뿌리는 이 기계의 뿌리와 다르므로
+#: (`/repo/src/...`) 이 기계 경로를 기준으로 떼면 **아무 프레임도 남지 않는다** — 그러면 고리는
+#: 터진 자리를 모른 채 손대지 않기로 하고, 그 침묵이 "고칠 것이 없었다"처럼 보인다.
+_REPO_SEGMENTS = ("src/", "scripts/", "dags/", "tests/", "deploy/", "docs/")
+
+
+def _inside_repo(path: str) -> str:
+    """어느 기계의 경로든 저장소 안 상대 경로로. 저장소 밖이면 빈 글자."""
+    normalized = path.replace("\\", "/")
+    for segment in _REPO_SEGMENTS:
+        at = normalized.find("/" + segment)
+        if normalized.startswith(segment):
+            return normalized
+        if at >= 0:
+            return normalized[at + 1 :]
+    return ""
+
+
 def fingerprint(event: dict) -> str:
     """같은 고장인가를 가르는 지문.
 
@@ -161,22 +250,26 @@ def unread(
 ) -> list[dict[str, object]]:
     """아직 고리가 보지 않은 이벤트들, 발행된 순서로.
 
-    읽히지 않는 줄(모양이 깨진 줄)은 건너뛰지만 **읽은 수에는 센다** — 세지 않으면 그 한 줄이
-    영원히 맨 앞에 남아 같은 줄을 매 회차 다시 읽는다.
+    각 항목은 `(줄 수, 이벤트)`다. 줄 수는 읽은 자리에서 **그 이벤트까지 포함한** 줄의 수이고,
+    집은 쪽은 그만큼 표식을 옮긴다.
+
+    줄 수를 함께 돌려주는 이유: 읽히지 않는 줄(모양이 깨진 줄)은 건너뛰므로, 집은 **이벤트 수**로
+    표식을 옮기면 깨진 줄이 하나 섞였을 때 그 뒤 이벤트가 다시 맨 앞에 남아 매 회차 다시 읽힌다.
+    세는 단위가 줄이면 그런 일이 없다.
     """
     path = ledger or DEFAULT_LEDGER
     if not path.is_file():
         return []
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     fresh = lines[_read_count(marker or DEFAULT_MARKER) :]
-    events = []
-    for line in fresh:
+    events: list[tuple[int, dict]] = []
+    for position, line in enumerate(fresh, start=1):
         try:
             parsed = json.loads(line)
         except json.JSONDecodeError:
             continue
         if isinstance(parsed, dict):
-            events.append(parsed)
+            events.append((position, parsed))
     return events
 
 

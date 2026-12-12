@@ -69,15 +69,19 @@ class TestNotWakingTwiceOnTheSameEvent:
         repair_events.publish({"code": "A"}, ledger)
         repair_events.mark_read(1, ledger, marker)
         repair_events.publish({"code": "B"}, ledger)
-        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
+        assert [event["code"] for _, event in repair_events.unread(ledger, marker)] == ["B"]
 
     def test_a_broken_line_does_not_block_the_queue_forever(self, tmp_path):
-        """깨진 줄도 읽은 수에 센다 — 세지 않으면 맨 앞에 남아 매 회차 다시 읽는다."""
+        """깨진 줄은 건너뛰되 **줄 수로** 센다 — 이벤트 수로 세면 그 뒤 이벤트가 매 회차 다시
+        읽힌다(깨진 줄 하나가 표식을 영원히 한 칸 뒤에 묶어 둔다)."""
         ledger = tmp_path / "events.jsonl"
         marker = tmp_path / "events.read"
         ledger.write_text("{깨진 줄\n" + json.dumps({"code": "B"}) + "\n", encoding="utf-8")
-        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
-        repair_events.mark_read(2, ledger, marker)
+        waiting = repair_events.unread(ledger, marker)
+        assert [event["code"] for _, event in waiting] == ["B"]
+        # 그 이벤트는 **둘째 줄**이다. 집었으면 표식이 두 줄 앞으로 가야 한다.
+        assert waiting[0][0] == 2
+        repair_events.mark_read(waiting[0][0], ledger, marker)
         assert repair_events.unread(ledger, marker) == []
 
     def test_the_events_a_round_did_not_pick_are_not_lost(self, tmp_path):
@@ -88,9 +92,9 @@ class TestNotWakingTwiceOnTheSameEvent:
         for code in ("A", "B", "C"):
             repair_events.publish({"code": code}, ledger)
         repair_events.mark_read(1, ledger, marker)
-        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B", "C"]
+        assert [event["code"] for _, event in repair_events.unread(ledger, marker)] == ["B", "C"]
         repair_events.mark_read(1, ledger, marker)
-        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["C"]
+        assert [event["code"] for _, event in repair_events.unread(ledger, marker)] == ["C"]
 
     def test_the_marker_never_runs_past_what_was_published(self, tmp_path):
         ledger = tmp_path / "events.jsonl"

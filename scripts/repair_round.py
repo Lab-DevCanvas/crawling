@@ -57,8 +57,10 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.audit_trail import audited_repair, audited_round  # noqa: E402
+from src.core.services.repair.ledger import as_audit_detail  # noqa: E402
 from src.core.types.audit_event import AuditKind  # noqa: E402
 from src.core.services.repair.ledger import ACTOR  # noqa: E402
+from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 from src.core.services.repair import (  # noqa: E402
     budget,
@@ -71,6 +73,17 @@ from src.core.services.repair import (  # noqa: E402
 )
 
 #: 한 파일에서 맥락으로 읽을 글자 수의 상한.
+#: 이 저장소를 돌릴 수 있는 가장 낮은 해석기.
+#:
+#: 실제로 걸렸다: 3.11에서 돌렸더니 PEP 695 문법(`async def _run[T](...)`)에서 시험 수집이
+#: 통째로 터졌고, 그 빨강은 "고치기 전부터 빨갰다"로 읽혀 **모든 회차가 거절됐다**. 환경 문제가
+#: 판정 문제로 둔갑하는 자리이므로 기동 검사에서 본다.
+MINIMUM_PYTHON = (3, 12)
+
+#: 모형 한 번 호출에 허용할 왕복 수. 한 단계는 한 번 묻고 한 번 답하는 일이므로 여유를 조금만
+#: 둔다 — 왕복이 늘어난다는 것은 모형이 계획 밖의 일을 하고 있다는 뜻이다.
+MAX_MODEL_TURNS = 2
+
 MAX_CONTEXT_CHARS = 8000
 
 
@@ -126,6 +139,14 @@ class ClaudeCli:
                 model,
                 "--output-format",
                 "json",
+                # **도구를 주지 않는다.** 이 고리에서 모형이 하는 일은 글로 답하는 것뿐이고,
+                # 고치는 것은 제안 통로를 지난 뒤 이 쪽이 쓴다. 도구를 열어 두면 모형이 통로
+                # 밖에서 디스크를 만질 수 있고, 울타리는 제안에 적힌 본문만 본다 — 통로 밖의
+                # 변경은 아무 판정도 받지 않는다. 비대화형 기본 거부에 기대지 않고 못 박는다.
+                "--allowedTools",
+                "",
+                "--max-turns",
+                str(MAX_MODEL_TURNS),
             ],
             capture_output=True,
             text=True,
@@ -320,6 +341,9 @@ def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal |
     missing = diagnose.fix_target_missing(list(signal.frames))
     if missing:
         return Refusal(missing)
+    frozen = diagnose.nothing_writable(list(signal.frames))
+    if frozen:
+        return Refusal(frozen)
     return None
 
 
@@ -460,8 +484,6 @@ def observe_four_runs(
     workspace: Workspace,
     proposed: Sequence[ProposedChange],
     run: Runner,
-    *,
-    test_paths: Sequence[str] = (),
 ) -> testgen.Observations:
     """시험을 네 번 돌린다 — 표는 `src/core/services/repair/testgen.py` 머리말에 있다.
 
@@ -484,10 +506,10 @@ def observe_four_runs(
     suite_before = pytest_result(run)
     for change in tests:
         workspace.write(change)
-    new_before = pytest_result(run, test_paths or [change.path for change in tests])
+    new_before = pytest_result(run, [change.path for change in tests])
     for change in code:
         workspace.write(change)
-    new_after = pytest_result(run, test_paths or [change.path for change in tests])
+    new_after = pytest_result(run, [change.path for change in tests])
     suite_after = pytest_result(run)
     return testgen.Observations(
         new_tests_before_fix=new_before,
@@ -624,7 +646,8 @@ def one_round(
         observations = observe_four_runs(workspace, proposed, run_tests)
     except NoTestsProposed as problem:
         workspace.restore()
-        return Round(blocked_because=(str(problem),))
+        # 울타리가 아니라 증거가 없는 것이다. 울타리 수에 섞으면 울타리를 조정할 근거가 흐려진다.
+        return Round(refusal=Refusal(str(problem)))
     except BaseException:
         # **쓴 것을 반드시 되돌린다.** 거절된 회차의 수정이 디스크에 남으면 다음 회차의
         # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로
@@ -664,15 +687,53 @@ def credential_problem_now() -> str | None:
     )
 
 
-def integration_commands(branch: str, message: str) -> tuple[tuple[str, ...], ...]:
+#: 회차가 갈라져 나올 자리. 지난 회차의 가지에서 갈라지면 **거절된 커밋이 다음 배포에 함께
+#: 실린다** — 트리는 깨끗하고 기동 검사도 통과하므로 아무 신호가 없다.
+DEFAULT_BRANCH = "main"
+
+
+def preparation_commands(branch: str = DEFAULT_BRANCH) -> tuple[tuple[str, ...], ...]:
+    """회차를 시작하기 전에 작업 복사본을 **원격의 기준선으로** 돌린다.
+
+    파일만 되돌리는 것으로는 모자랐다: 통합이 커밋까지 간 뒤 밀기나 병합에서 실패하면 트리는
+    깨끗한데 복사본은 거절된 커밋을 얹은 가지에 남는다. 다음 회차가 그 가지에서 갈라지면
+    지난 회차의 거절된 변경이 함께 배포되고, 커밋-HEAD 대조도 통과한다(둘 다 새 커밋이다).
+    """
+    return (
+        ("git", "fetch", "--prune", "origin"),
+        ("git", "checkout", branch),
+        ("git", "reset", "--hard", f"origin/{branch}"),
+        ("git", "clean", "-fd"),
+    )
+
+
+def prepare(run: Runner, branch: str = DEFAULT_BRANCH) -> tuple[bool, str]:
+    """기준선으로 돌린다. 한 줄이라도 실패하면 거기서 멈춘다 — 절반 돌아간 복사본에서 도는
+    회차는 무엇을 고쳤는지 말해 주지 못한다."""
+    transcript = []
+    for command in preparation_commands(branch):
+        ok, output = run(command)
+        transcript.append(f"$ {' '.join(command)}{NEWLINE}{output}")
+        if not ok:
+            return False, NEWLINE.join(transcript)
+    return True, NEWLINE.join(transcript)
+
+
+def integration_commands(
+    branch: str, message: str, paths: Sequence[str] = ()
+) -> tuple[tuple[str, ...], ...]:
     """통합 절차. 순서를 값으로 두는 이유는 `release.rollback_commands`와 같다 — 고리가 죽은
     날에도 사람이 같은 줄을 손으로 돌릴 수 있어야 한다.
 
     `--squash`로 병합하는 이유: 한 고장에 한 커밋이면 되돌릴 단위와 기록 단위가 같아진다.
+
+    `git add -A`를 쓰지 않는 이유: 그것은 **선언되지 않은 파일까지** 싣는다. 울타리는 제안에
+    적힌 본문만 보므로, 제안 통로 밖에서 생긴 파일은 아무 판정도 받지 않은 채 커밋되고 배포된다.
+    울타리를 지난 경로만 더한다.
     """
     return (
         ("git", "checkout", "-b", branch),
-        ("git", "add", "-A"),
+        ("git", "add", "--", *paths),
         ("git", "commit", "-m", message),
         ("git", "push", "-u", "origin", branch),
         ("gh", "pr", "create", "--fill"),
@@ -680,11 +741,13 @@ def integration_commands(branch: str, message: str) -> tuple[tuple[str, ...], ..
     )
 
 
-def integrate(run: Runner, branch: str, message: str) -> tuple[bool, str]:
+def integrate(
+    run: Runner, branch: str, message: str, paths: Sequence[str] = ()
+) -> tuple[bool, str]:
     """통합한다. 한 줄이라도 실패하면 **거기서 멈추고** 그 출력을 돌려준다 — 이어서 돌리면
     절반 통합된 상태가 남고, 그 상태는 되돌릴 자리가 어디인지 말해 주지 않는다."""
     transcript = []
-    for command in integration_commands(branch, message):
+    for command in integration_commands(branch, message, paths):
         ok, output = run(command)
         transcript.append(f"$ {' '.join(command)}{NEWLINE}{output}")
         if not ok:
@@ -712,9 +775,18 @@ def environment_problem(
             f"{workspace}가 git 복사본이 아니다 — 고친 것을 커밋할 수 없고, 커밋되지 않은 수정은 "
             f"배포에 도달하지 못한다(배포는 커밋된 HEAD를 묶는다)."
         )
+    if sys.version_info < MINIMUM_PYTHON:
+        wanted = ".".join(str(part) for part in MINIMUM_PYTHON)
+        return (
+            f"해석기가 {sys.version.split()[0]}이다 — 이 저장소는 {wanted} 이상을 쓴다"
+            f"(PEP 695 문법). 낮은 해석기에서는 **시험 수집이 통째로 터지고**, 그 빨강은 "
+            f"'고치기 전부터 빨갰다'로 읽혀 모든 회차가 거절된다."
+        )
     needed = [
         ("git", "고친 것을 커밋해야 배포에 도달한다"),
         ("gh", "병합이 이 고리의 통합 단계다"),
+        ("gcloud", "배포와 되돌리기가 이 기계에서 그것을 부른다"),
+        ("docker", "되돌리기가 이미지 태그를 돌린다"),
     ]
     if needs_model:
         # 모형 없이 흐름만 돌릴 때는 부를 자리가 필요 없다 — 쓰지 않을 것을 요구하면 그 검사는
@@ -724,6 +796,20 @@ def environment_problem(
         found, _ = run(["sh", "-lc", f"command -v {tool}"])
         if not found:
             return f"{tool}가 이 자리에 없다 — {why}."
+    # 이름이 있는 것과 **쓸 수 있는 것**은 다르다. 아래 셋은 존재만으로는 모자라고, 없으면
+    # 전부 회차 중반에야 — 고치고 커밋하려는 순간에 — 드러난다.
+    named, _ = run(["git", "config", "user.email"])
+    if not named:
+        return (
+            "이 기계의 git에 사용자 이름·메일이 없다 — `git commit`이 실패한다. 새 기계의 "
+            "기본 상태이고, 그 실패는 고친 것을 커밋하려는 순간에야 드러난다."
+        )
+    signed_in, _ = run(["gh", "auth", "status"])
+    if not signed_in:
+        return (
+            "gh가 로그인돼 있지 않다 — 밀고 병합하는 단계에서 끊긴다. 있다는 것과 쓸 수 있다는 "
+            "것은 다르다."
+        )
     ok, _ = run([sys.executable, "-c", "import pytest"])
     if not ok:
         return (
@@ -750,7 +836,13 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     if round_outcome.refusal is not None:
         return {"action": "refused", "reason": round_outcome.refusal.reason}
     if round_outcome.blocked_because:
-        return {"action": "blocked", "reasons": list(round_outcome.blocked_because)}
+        return {
+            "action": "blocked",
+            "reasons": list(round_outcome.blocked_because),
+            # 울타리에 걸린 사유는 **울타리 열에** 적는다. 그 수가 울타리를 조정할 유일한
+            # 데이터이고, 다른 거절 사유와 섞이면 셀 수 없다.
+            "crossed_fences": list(round_outcome.blocked_because),
+        }
     run = round_outcome.run
     assert run is not None
     ok, reasons = release.may_merge(run, round_outcome.observations)
@@ -792,20 +884,31 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
     # 보존 기간이 지나면 "그 배포가 검증을 통과했는가"에 답할 자리가 없었다. 회차 기록과는
     # 같은 `trace_id`로 이어진다.
     with audited_round("repair_settle", kind=AuditKind.REPAIR, actor=ACTOR) as detail:
-        detail["trace_id"] = state.get("revision", "")
+        # 추적 식별자와 리비전을 **다른 열에** 적는다. 한 열에 섞으면 회차 기록과 이 기록이
+        # 이어지지 않는다 — 한쪽은 회차 추적, 한쪽은 커밋이 들어가기 때문이다.
+        detail["trace_id"] = state.get("trace_id", "")
+        detail["revision"] = state.get("revision", "")
         detail["deployed"] = bool(state.get("healthy"))
         detail["verified"] = state.get("verified")
         detail["rolled_back_because"] = (
             outcome.reason if outcome.action in ("rollback", "escalate") else ""
         )
         detail["outcome"] = outcome.action
+    lines = release.rollback_commands(
+        str(state.get("container", "")),
+        str(state.get("image", "")),
+        python=str(state.get("python") or "python"),
+    )
+    vm = str(state.get("vm", ""))
+    zone = str(state.get("zone", ""))
     return {
         "action": outcome.action,
         "reason": outcome.reason,
-        "rollback_commands": list(
-            release.rollback_commands(
-                str(state.get("container", "")), str(state.get("image", ""))
-            )
+        # 되돌리기는 **한 줄**로 내보낸다. 줄마다 따로 돌리면 `cd ~/crawling`이 다음 줄에
+        # 영향을 주지 않아 `--env-file .env`와 검증이 엉뚱한 자리에서 해석된다. 그리고 기계
+        # 이름이 있으면 그 기계로 감싼다 — 그 계약이 `remote_rollback`에 적혀 있다.
+        "rollback_commands": (
+            [release.remote_rollback(vm, zone, lines)] if vm else [" && ".join(lines)]
         ),
     }
 
@@ -864,6 +967,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             timeout=args.model_timeout,
         )
     )
+    # **기준선으로 먼저 돌린다.** 지난 회차가 거절된 커밋을 가지에 남겼을 수 있고, 거기서
+    # 갈라지면 그 변경이 이번 배포에 함께 실린다 — 트리는 깨끗하고 커밋-HEAD 대조도 통과한다.
+    based, based_log = prepare(run_shell)
+    if not based:
+        print(
+            json.dumps(
+                {
+                    "action": "cannot_start",
+                    "reason": "작업 복사본을 기준선으로 돌리지 못했다 — 그 상태에서 도는 회차는 "
+                    "무엇을 고쳤는지 말해 주지 못한다." + NEWLINE + based_log[-600:],
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 1
+
     trace_id = str(payload.get("trace_id", ""))
     try:
         outcome = one_round(
@@ -880,7 +999,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = _round_payload(outcome)
     if result["action"] == "merge_ok":
         result.update(_integrate_and_record(run_shell, trace_id, outcome))
-    _record(result, trace_id, outcome)
+    else:
+        # 받아들이지 못한 회차의 수정은 **디스크에 남기지 않는다.** 남으면 다음 회차의
+        # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 거절된다.
+        Workspace(root=root).restore()
+    try:
+        _record(result, trace_id, outcome)
+    except RepairLedgerIncomplete as incomplete:
+        # **판정의 출력이 기록 실패보다 먼저 나가야 한다.** 여기서 죽으면 거절된 회차가
+        # `crashed`로 접혀 "무엇이 왜 거절됐는지"가 알림에서 사라진다 — 울타리를 조정할
+        # 유일한 데이터가 그것이다.
+        result["ledger_incomplete"] = str(incomplete)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
@@ -900,6 +1029,7 @@ def _integrate_and_record(
     assert outcome.run is not None
     ok, transcript = integrate(
         run,
+        paths=[change.path for change in outcome.run.changes],
         branch=f"repair/{trace_id or 'unknown'}",
         message=(
             f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
@@ -928,7 +1058,9 @@ def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
     기록이 모자란 회차는 `audited_repair`가 성공으로 받아들이지 않는다.
     """
     action = str(result.get("action", ""))
-    if outcome.run is not None:
+    if outcome.run is not None and action == "integrated":
+        # `audited_repair`는 **받아들인 회차**에만 쓴다. 거절된 회차에 쓰면 "기록이 모자라다"와
+        # "회차를 받아들일 수 없다"가 한 예외로 섞이고, 그 예외가 판정의 출력을 삼킨다.
         with audited_repair(f"repair_{action}") as detail:
             detail["run"] = outcome.run
             detail["trace_id"] = trace_id
@@ -937,7 +1069,12 @@ def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
     with audited_round(f"repair_{action}", kind=AuditKind.REPAIR, actor=ACTOR) as detail:
         detail["trace_id"] = trace_id
         detail["reason"] = result.get("reason", "")
-        detail["crossed_fences"] = list(result.get("reasons") or [])
+        # 울타리에 걸린 사유와 그 밖의 거절 사유를 **다른 열에** 둔다. 한 열에 섞으면 울타리가
+        # 몇 번 걸렸는지를 셀 수 없고, 그 수가 울타리를 조정할 유일한 데이터다.
+        detail["crossed_fences"] = list(result.get("crossed_fences") or [])
+        detail["reasons"] = list(result.get("reasons") or [])
+        if outcome.run is not None:
+            detail.update(as_audit_detail(outcome.run))
 
 
 if __name__ == "__main__":
