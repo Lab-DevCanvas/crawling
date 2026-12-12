@@ -4,6 +4,12 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.62 같은 소스 재게시 병합 스크립트를 등록했다
+
+`scripts/merge_same_source_reposts.py`. 판정은 `refinement/dedup.py`가 소유하고 이 파일은
+적용만 한다. 왜 필요한지는
+[`logs/duplicate-merge-plan.md`](duplicate-merge-plan.md)가 소유한다.
+
 ## 2026-12-12 — v1.61 상세 본문 보충 스크립트를 등록했다
 
 `scripts/backfill_detail_text_summaries.py`. 이미 저장된 공고의 본문을 뒤늦게 받아 요약

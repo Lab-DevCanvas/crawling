@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.61 · 최종 갱신: 2026-12-12
+> 버전: 1.62 · 최종 갱신: 2026-12-12
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -309,6 +309,7 @@
 │   ├── backfill_saramin_origin_links.py  # 이미 저장된 사람인 공고에 기업 자체 주소를 뒤늦게 채운다
 │   ├── backfill_youthcenter_detail_urls.py # 청년센터 원문 주소를 정책번호로 채우고 옛 값(신청 사이트)을 application_url로 옮긴다
 │   ├── backfill_detail_text_summaries.py # 상세 본문을 뒤늦게 받아 요약 자리에 넣는다(링커리어 둘·올콘)
+│   ├── merge_same_source_reposts.py # 같은 소스가 다시 올린 같은 모집을 `merged_into`로 묶는다(AI 없음)
 │   ├── dump_fixture.py             # 응답 원문을 그대로 저장 — collector 파싱 fixture 갱신용(docs/testing.md)
 │   ├── gen_source_enum.py          # SOURCE_REGISTRY → src/shared/generated/raw_source_enum.py 재생성
 │   ├── gen_raw_item_schemas.py     # raw DTO → src/shared/generated/raw_item_schemas.py 재생성
