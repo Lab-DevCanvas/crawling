@@ -11,11 +11,14 @@
 
 from __future__ import annotations
 
+import sys
+
 import json
 
 import pytest
 
 from scripts.repair_round import (
+    pytest_result,
     ModelReply,
     ProposedChange,
     ScriptedModel,
@@ -376,3 +379,22 @@ class TestTheCredentialIsCheckedBeforeAnyWork:
         monkeypatch.delenv(budget.FORBIDDEN_CREDENTIAL, raising=False)
         monkeypatch.setenv(budget.LOOP_CREDENTIAL, "")
         assert credential_problem_now() is not None
+
+
+class TestTheInterpreterTheTestsRunOn:
+    """시험은 회차와 **같은 환경**에서 돌아야 한다.
+
+    `"python"`이라고 적었더니 실제 기계에 그 이름이 없어서(있는 것은 `python3`와 전용 해석기였다)
+    회차가 시험을 한 번도 돌리지 못하고 죽었다. 이름이 맞더라도 그것이 저장소 의존성이 든
+    해석기라는 보장이 없다 — 다른 해석기에서 돈 초록은 이 회차의 증거가 아니다.
+    """
+
+    def test_pytest_runs_on_this_very_interpreter(self):
+        seen: list[list[str]] = []
+
+        def run(command):
+            seen.append([str(part) for part in command])
+            return True, ""
+
+        pytest_result(run, ["tests/unit/test_saramin_body.py"])
+        assert seen[0][0] == sys.executable

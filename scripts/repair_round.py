@@ -237,7 +237,11 @@ def pytest_result(run: Runner, paths: Sequence[str] = ()) -> testgen.Result:
     **예외를 초록으로 바꾸지 않는다.** pytest가 수집 단계에서 터지면 종료 코드가 0이 아니고,
     그것은 빨강이다 — "시험이 없어서 통과했다"로 읽으면 시험을 지우는 길이 통과가 된다.
     """
-    passed, _ = run(["python", "-X", "utf8", "-m", "pytest", "-q", *paths])
+    # **이 회차를 돌리고 있는 해석기로** 돌린다. `"python"`이라고 적었더니 실제 기계에
+    # 그 이름이 없어서(있는 것은 `python3`와 전용 해석기였다) 회차가 시험을 한 번도 돌리지
+    # 못하고 죽었다. 그리고 이름이 맞더라도 그것이 저장소 의존성이 든 해석기라는 보장이 없다 —
+    # 시험은 회차와 **같은 환경**에서 돌아야 한다.
+    passed, _ = run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", *paths])
     return testgen.Result.GREEN if passed else testgen.Result.RED
 
 
@@ -694,7 +698,9 @@ def head_commit(run: Runner) -> str:
     return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
-def environment_problem(run: Runner, workspace: Path) -> str | None:
+def environment_problem(
+    run: Runner, workspace: Path, *, needs_model: bool = True
+) -> str | None:
     """이 자리에서 회차를 돌릴 수 있는가. 못 하면 그 사유.
 
     기동 전에 본다. 돌다가 알면 그 회차는 반쯤 일한 상태로 끝나고, 그 상태는 작업 복사본에
@@ -706,14 +712,24 @@ def environment_problem(run: Runner, workspace: Path) -> str | None:
             f"{workspace}가 git 복사본이 아니다 — 고친 것을 커밋할 수 없고, 커밋되지 않은 수정은 "
             f"배포에 도달하지 못한다(배포는 커밋된 HEAD를 묶는다)."
         )
-    for tool, why in (
+    needed = [
         ("git", "고친 것을 커밋해야 배포에 도달한다"),
         ("gh", "병합이 이 고리의 통합 단계다"),
-        ("claude", "모형을 부를 자리가 없으면 진단이 시작되지 않는다"),
-    ):
+    ]
+    if needs_model:
+        # 모형 없이 흐름만 돌릴 때는 부를 자리가 필요 없다 — 쓰지 않을 것을 요구하면 그 검사는
+        # 환경이 성한지가 아니라 다른 것을 말하게 된다. 자격증명 쪽도 같은 기준이다.
+        needed.append(("claude", "모형을 부를 자리가 없으면 진단이 시작되지 않는다"))
+    for tool, why in needed:
         found, _ = run(["sh", "-lc", f"command -v {tool}"])
         if not found:
             return f"{tool}가 이 자리에 없다 — {why}."
+    ok, _ = run([sys.executable, "-c", "import pytest"])
+    if not ok:
+        return (
+            f"이 해석기({sys.executable})에 pytest가 없다 — 시험을 돌릴 수 없으면 고친 것이 "
+            f"맞는지 확인할 길이 없고, 확인하지 못한 수정은 병합하지 않는다."
+        )
     clean, output = run(["git", "status", "--porcelain"])
     if clean and output.strip():
         return (
@@ -828,7 +844,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 자격증명과 환경을 **일 시작 전에** 본다. 모형 없이 흐름을 돌려 볼 때는 모형 자격증명을
     # 요구하지 않는다(그것이 이 모드의 목적이다) — 그 밖의 환경은 그대로 본다.
     problem = (credential_problem_now() if not args.scripted else None) or environment_problem(
-        run_shell, root
+        run_shell, root, needs_model=not args.scripted
     )
     if problem:
         print(json.dumps({"action": "cannot_start", "reason": problem}, ensure_ascii=False))
