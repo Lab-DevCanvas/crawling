@@ -125,7 +125,8 @@ class TestGuessingIsRefused:
             context_read=("src/collectors/job/saramin/parser.py",),
             changes=(Change("src/core/services/collection/<회차>.py", rationale=_RATIONALE),),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert not ok
         assert any("읽지 않은" in reason for reason in reasons)
 
@@ -141,7 +142,7 @@ class TestGuessingIsRefused:
                 ),
             ),
         )
-        ok, _ = diagnose.may_proceed(proposal)
+        ok, _, _ = diagnose.may_proceed(proposal)
         assert not ok
 
     def test_changing_a_file_that_was_read_is_allowed(self):
@@ -151,7 +152,8 @@ class TestGuessingIsRefused:
                 Change("src/collectors/job/saramin/parser.py", rationale=_RATIONALE),
             ),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert ok, reasons
 
     def test_a_new_test_file_does_not_have_to_be_read_first(self):
@@ -163,7 +165,8 @@ class TestGuessingIsRefused:
                 Change("tests/unit/test_saramin_body.py", is_new=True),
             ),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert ok, reasons
 
     def test_a_brand_new_code_file_is_refused(self):
@@ -173,7 +176,8 @@ class TestGuessingIsRefused:
             context_read=("src/collectors/job/saramin/parser.py",),
             changes=(Change("src/collectors/job/saramin/<새자리>.py", rationale=_RATIONALE, is_new=True),),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert not ok
         assert any("읽지 않은" in reason for reason in reasons)
 
@@ -182,7 +186,8 @@ class TestGuessingIsRefused:
             context_read=(),
             changes=(Change("tests/unit/test_<하나>.py", is_new=True),),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert not ok
         assert any("짐작" in reason for reason in reasons)
 
@@ -192,7 +197,8 @@ class TestGuessingIsRefused:
             context_read=("scripts/check_error_codes.py",),
             changes=(Change("scripts/check_error_codes.py", rationale=_RATIONALE),),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert not ok
         assert any("바꿀 수 없는 자리" in reason for reason in reasons)
 
@@ -205,6 +211,7 @@ class TestGuessingIsRefused:
                 Change("deploy/<묶음>.yml", rationale=_RATIONALE),
             ),
         )
-        ok, reasons = diagnose.may_proceed(proposal)
+        ok, crossed, others = diagnose.may_proceed(proposal)
+        reasons = crossed + others
         assert not ok
         assert len(reasons) >= 2

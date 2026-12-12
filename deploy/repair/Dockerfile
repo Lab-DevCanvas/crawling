@@ -18,11 +18,15 @@
 # 그래서 저장소 이미지를 밑으로 삼는다 — 해석기 판과 의존성이 **배포되는 것과 같아야** 하기
 # 때문이다. 고리가 재는 초록이 배포될 자리의 초록이어야 뜻이 있다.
 #
-# ## 왜 claude 명령줄은 여기 없는가
+# ## 도구는 이미지에, 자격증명은 바깥에
 #
-# 그것은 사람의 계정으로 받는 자격증명을 쓴다(`claude setup-token`). 이미지에 넣으면 그 토큰이
-# 이미지에 묶이거나 기동마다 네트워크를 타야 한다. 작업 복사본을 둔 기계에 사람이 한 번
-# 설치하고, 컨테이너에 그 실행 파일과 설정을 걸어 준다 — 어느 쪽이든 **사람이 한 번** 한다.
+# 모형 명령줄(`claude`)은 **이미지에 넣는다.** 넣지 않고 호스트에서 걸어 주려 했더니 그 실행
+# 파일이 자기 런타임을 함께 요구해 걸어 주는 것만으로는 돌지 않았고, 기동 검사는 "`claude`가
+# 이 자리에 없다"로 모든 회차를 거절했다.
+#
+# 자격증명은 반대로 **이미지에 넣지 않는다.** 그것은 사람의 구독에 달린 값이고, 이미지에
+# 박으면 이미지를 가진 누구나 쓸 수 있게 된다. 집행 쪽이 `--env-file`로 넣는다 — 명령줄에
+# 실으면 그 기계의 프로세스 목록과 작업 로그에 그대로 남는다.
 ARG BASE_IMAGE=taco-infocroll-api:latest
 FROM ${BASE_IMAGE}
 
@@ -31,8 +35,25 @@ USER root
 # `--no-install-recommends`인 이유: 이 이미지는 회차를 돌리는 데 쓰는 것뿐이고, 권하는 꾸러미가
 # 함께 들어오면 수집 기계의 디스크를 먹는다(그 기계의 보존 정책이 80%를 넘지 않게 잡혀 있다).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git gh \
+    && apt-get install -y --no-install-recommends git gh nodejs npm \
     && rm -rf /var/lib/apt/lists/*
+
+# 모형 명령줄. 판본을 고정하는 이유는 이 저장소가 제공자 판본을 고정하는 이유와 같다 —
+# 고정하지 않으면 이미지를 다시 만들 때마다 다른 판본이 조용히 들어오고, 고리의 행동이
+# 이미지를 만든 날짜에 달리게 된다.
+ARG CLAUDE_CLI_VERSION=2.1.34
+RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" \
+    && npm cache clean --force
+
+# 개발 의존성. 회차가 재는 초록은 **CI가 재는 초록과 같아야** 뜻이 있고, 이 저장소의 시험
+# 몇 개는 포맷터를 직접 부른다(생성 파일이 커밋된 것과 같은지 보는 시험들). 배포 이미지에는
+# 없는 것이 맞고 — 그래서 여기서 더한다. 그 기계에서 돌려 보니 `ruff`가 없어 시험 셋이
+# 빨갰고, 그 빨강은 고리에게 "고치기 전부터 빨갰다"로 읽혀 **모든 회차가 거절됐다.**
+#
+# 그래서 이 이미지는 **저장소 뿌리를 맥락으로** 만든다:
+#   sudo docker build -f deploy/repair/Dockerfile -t taco-repair-loop .
+COPY requirements.txt requirements-dev.txt /tmp/deps/
+RUN pip install --no-cache-dir -r /tmp/deps/requirements-dev.txt && rm -rf /tmp/deps
 
 # 작업 복사본은 **마운트로** 들어온다. 이미지에 복사하지 않는 이유: 고리가 고치는 것은 그
 # 복사본이고, 이미지에 박으면 고친 것이 컨테이너가 죽을 때 함께 사라진다.

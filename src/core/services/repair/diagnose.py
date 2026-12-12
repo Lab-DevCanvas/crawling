@@ -234,15 +234,18 @@ def unread_changes(proposal: Proposal) -> list[str]:
     return unread
 
 
-def may_proceed(proposal: Proposal) -> tuple[bool, list[str]]:
+def may_proceed(proposal: Proposal) -> tuple[bool, list[str], list[str]]:
     """그 변경 묶음을 시험 단계로 넘겨도 되는가, 아니면 그 사유들.
 
-    울타리(`fences.crossed_fences`)와 읽지 않은 파일을 **둘 다** 본다. 순서를 두지 않고 둘 다
-    모아 돌려주는 이유: 하나만 알려주면 고리가 그것만 고쳐 다시 와서 회차를 한 번 더 쓴다.
+    **울타리와 그 밖의 사유를 갈라 돌려준다**: `(넘겨도 되는가, 넘은 울타리, 그 밖의 사유)`.
+    합쳐 두었더니 "읽지 않고 썼다" 같은 사유가 울타리 수에 섞였고, 그 수는 울타리를 넓힐지
+    좁힐지 정하는 근거로 쓰기로 한 값이다 — 섞이면 그 근거가 흐려진다.
+
+    둘 다 모아 돌려주는 이유(한쪽에서 멈추지 않는 이유): 하나만 알려주면 고리가 그것만 고쳐
+    다시 와서 회차를 한 번 더 쓴다.
     """
-    reasons = fences.crossed_fences(list(proposal.changes)) + unread_changes(proposal)
+    crossed = fences.crossed_fences(list(proposal.changes))
+    others = unread_changes(proposal)
     if not proposal.context_read:
-        reasons.append(
-            "맥락으로 아무것도 읽지 않았다 — 읽지 않고 쓴 변경은 짐작이다."
-        )
-    return (not reasons), reasons
+        others.append("맥락으로 아무것도 읽지 않았다 — 읽지 않고 쓴 변경은 짐작이다.")
+    return (not crossed and not others), crossed, others

@@ -586,6 +586,16 @@ class RepairConfig:
     #: 그 컨테이너가 될 사용자. 걸어 준 복사본의 주인이어야 git이 "dubious ownership"으로
     #: 거절하지 않는다. 보호를 끄는 쪽보다 맞는 사용자로 도는 쪽이 문제에 더 가깝다.
     run_as: str
+    #: 고리의 자격증명이 든 파일(`CLAUDE_CODE_OAUTH_TOKEN` 등). 컨테이너에 `--env-file`로
+    #: 들어간다 — 명령줄에 실으면 프로세스 목록과 작업 로그에 남는다. 작업 복사본 **밖**이어야
+    #: 한다(안이면 기동 검사가 잔재로 보고, 통합 단계가 함께 커밋한다).
+    env_file: str
+    #: 사람이 그 기계에 만든 gh 로그인 폴더. 컨테이너의 집은 호스트의 집이 아니므로 걸어 주지
+    #: 않으면 기동 검사의 `gh auth status`에서 멈춘다.
+    gh_config: str
+    #: 배포가 도는 폴더. 되돌린 컨테이너는 **배포가 쓰는 `.env`**로 떠야 하고, 그 파일은
+    #: 고리의 작업 복사본이 아니라 이 자리에 있다.
+    deploy_dir: str
     #: 회차에 넘길 입력을 적는 폴더. **작업 복사본 안이면 안 된다** — 입력은 회차가 시작되기
     #: 전에 놓이므로, 안에 두면 기동 검사가 자기 입력을 지난 회차의 잔재로 보고 첫 회차부터
     #: 거부한다. 그리고 통합 단계가 그 파일을 함께 커밋해 푸시한다.
@@ -625,6 +635,9 @@ class RepairConfig:
             python=_env("REPAIR_PYTHON", ""),
             loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
             run_as=_env("REPAIR_RUN_AS", "1000:1000"),
+            env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
+            gh_config=_env("REPAIR_GH_CONFIG", ""),
+            deploy_dir=_env("REPAIR_DEPLOY_DIR", "/home/hik88/crawling"),
             attempt_file=_env(
                 "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
             ),

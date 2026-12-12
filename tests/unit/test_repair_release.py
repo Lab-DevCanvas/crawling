@@ -221,25 +221,45 @@ class TestTheRollbackItselfIsVerified:
         assert outcome.action == "escalate"
 
 
+def _rollback(container="taco-api", image="taco-crawling", **extra):
+    return release.rollback_commands(
+        container,
+        image,
+        deploy_dir="/home/u/crawling",
+        verify=["python", "-X", "utf8", "scripts/verify_deployment.py"],
+        **extra,
+    )
+
+
 class TestTheRollbackPathMatchesTheDeployScript:
     def test_it_rolls_back_through_the_image_tag(self):
-        commands = release.rollback_commands("taco-api", "taco-crawling")
-        assert any(f"taco-crawling:{release.ROLLBACK_TAG}" in line for line in commands)
-
-    def test_the_rollback_runs_where_the_container_is(self):
-        """이 줄을 오케스트레이터에서 돌리면 docker도 그 컨테이너도 없어 첫 줄에서 실패하고,
-        그 실패는 "되돌린 자리도 검증을 통과하지 못했다"는 가장 나쁜 보고로 바뀐다."""
-        one_line = release.remote_rollback(
-            "taco-crawling-vm", "us-central1-a", release.rollback_commands("taco-api", "x")
+        assert any(
+            f"taco-crawling:{release.ROLLBACK_TAG}" in part
+            for step in _rollback()
+            for part in step
         )
-        assert one_line.startswith("gcloud compute ssh")
-        assert "taco-crawling-vm" in one_line and "us-central1-a" in one_line
-        assert "verify_deployment.py" in one_line
+
+    def test_the_rollback_passes_the_fence_that_sends_it(self):
+        """**보내는 울타리를 실제로 지나게 한다.**
+
+        한때 `&&`로 이어 붙인 한 줄을 돌려주었다. 생김새만 보는 시험은 그것을 통과시켰지만,
+        그 줄을 그 기계로 보내는 울타리는 `&`를 거절한다 — 되돌리기가 집행 직전에 예외로 죽고,
+        검증을 통과하지 못한 리비전이 그대로 돌면서 아무도 되돌리지 않는다.
+        """
+        from scripts.orchestration.remote import RemoteHost, wherever
+
+        host = RemoteHost(project="p", zone="us-central1-a", name="taco-crawling-vm")
+        for step in _rollback():
+            sent = wherever(host, ["env", "-C", "/ws", *step])
+            assert sent[0] == "gcloud"
+
+    def test_the_rolled_back_container_uses_the_env_the_deploy_uses(self):
+        """작업 폴더에 기대면 고리의 작업 복사본에서 돌 때 그 파일이 없거나 다른 것이 잡힌다."""
+        assert any("--env-file" in step and "/home/u/crawling/.env" in step for step in _rollback())
 
     def test_the_rolled_back_container_keeps_the_memory_limit(self):
         """되돌린 자리만 상한이 빠지면 배포된 자리와 다른 설정으로 돈다."""
-        commands = release.rollback_commands("taco-api", "x", memory_limit="700m")
-        assert any("--memory=700m" in line for line in commands)
+        assert any("--memory=700m" in part for step in _rollback(memory_limit="700m") for part in step)
 
     def test_the_tag_names_are_the_ones_the_deploy_script_uses(self):
         """다른 이름을 쓰면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다."""
@@ -249,8 +269,7 @@ class TestTheRollbackPathMatchesTheDeployScript:
         assert f":{release.ROLLBACK_TAG}" in script
 
     def test_the_rollback_ends_with_the_verifier_not_with_health(self):
-        commands = release.rollback_commands("taco-api", "taco-crawling")
-        assert "verify_deployment.py" in commands[-1]
+        assert any("verify_deployment.py" in part for part in _rollback()[-1])
 
 
 class TestTheNamesTheLoopRollsBackWith:

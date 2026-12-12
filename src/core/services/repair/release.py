@@ -171,47 +171,57 @@ def next_step(state: ReleaseState) -> Outcome:
 
 
 def rollback_commands(
-    container: str, image: str, *, memory_limit: str = "1g", python: str = "python"
-) -> tuple[str, ...]:
+    container: str,
+    image: str,
+    *,
+    deploy_dir: str,
+    verify: Sequence[str],
+    memory_limit: str = "1g",
+) -> tuple[tuple[str, ...], ...]:
     """되돌리기 절차. 배포 스크립트가 health 실패에서 하는 것과 **같은 순서**다.
 
-    **이 줄들은 API가 도는 기계 안에서, `~/crawling`에서 돌아야 한다.** 그 계약을 글로 적는
-    이유: 한때 이 줄을 오케스트레이터에서 그대로 실행했다. 그곳에는 docker도 그 컨테이너도
-    없으므로 첫 줄에서 실패하고, 그 실패는 "되돌린 자리도 검증을 통과하지 못했다"는 가장 나쁜
-    보고로 바뀐다 — 안전하게 멈추는 것이 구조적으로 불가능해진다. 보내는 쪽은
-    `remote_rollback`으로 감싼다.
+    **셸 문장이 아니라 인자 목록으로** 돌려준다. 한때 `&&`로 이어 붙인 한 줄을 돌려주었는데,
+    그 줄을 그 기계로 보내는 울타리가 `&`를 거절한다 — 되돌리기가 집행 직전에 예외로 죽고,
+    그러면 검증을 통과하지 못한 리비전이 그대로 돌면서 아무도 되돌리지 않는다. 인자 목록은 그
+    울타리를 지나고, "한 줄이라도 실패하면 거기서 멈춘다"는 집행 쪽이 이미 한다. 감싸는 함수를
+    따로 두었던 자리이기도 하다 — 집행이 이미 그 기계로 보내므로 두 번 감싼 것이었다.
 
-    문장으로 두는 이유: 이 모듈은 판정만 하고 실행하지 않는다. 고리가 이 순서를 그대로 보내고,
-    사람도 같은 줄을 손으로 돌릴 수 있다 — 되돌리기가 고리 안에만 있으면 고리가 죽은 날 되돌릴
-    방법이 없다.
+    `deploy_dir`를 받는 이유: 되돌린 컨테이너는 배포가 쓰는 `.env`로 떠야 한다. 작업 폴더에
+    기대면 고리의 작업 복사본에서 돌 때 그 파일이 없거나 다른 것이 잡힌다.
 
-    `python`을 받는 이유: 되돌린 자리를 재는 검증이 **회차와 다른 해석기**로 돌면 저장소
-    의존성이 없어 `ModuleNotFoundError`로 끝나고, 그 실패는 "되돌린 자리도 검증을 통과하지
-    못했다"는 가장 나쁜 보고가 된다 — 실제로는 해석기를 잘못 고른 것뿐이다.
+    `verify`를 받는 이유: 되돌린 자리를 재는 검증은 **저장소 의존성이 있는 자리**에서 돌아야
+    한다. 어느 자리가 그런지는 집행 쪽이 알고, 이 모듈은 순서만 정한다 — 여기서 해석기 이름을
+    정하면 그 기계에 없는 이름이 박히고, 그 실패는 "되돌린 자리도 검증을 통과하지 못했다"는
+    가장 나쁜 보고가 된다.
 
     `memory_limit`을 받는 이유: 배포가 세운 컨테이너에는 메모리 상한이 걸려 있다. 되돌린
     컨테이너에만 그것이 빠지면 되돌아간 자리가 배포된 자리와 다른 설정으로 돈다.
+
+    사람도 같은 순서를 손으로 돌릴 수 있다 — 되돌리기가 고리 안에만 있으면 고리가 죽은 날
+    되돌릴 방법이 없다.
     """
     return (
-        "cd ~/crawling",
-        f"sudo docker tag {image}:{ROLLBACK_TAG} {image}",
-        f"sudo docker rm -f {container}",
-        f"sudo docker run -d --name {container} --restart unless-stopped "
-        f"--log-driver journald --memory={memory_limit} --memory-swap={memory_limit} "
-        f"-p 8000:8000 --env-file .env {image}",
-        "curl -fsS http://localhost:8000/health",
-        f"PYTHONIOENCODING=utf-8 {python} -X utf8 scripts/verify_deployment.py",
-    )
-
-
-def remote_rollback(vm: str, zone: str, lines: Sequence[str]) -> str:
-    """`rollback_commands`를 **그 줄들이 돌아야 하는 기계로** 보내는 한 줄.
-
-    감싸는 자리를 판정부에 두는 이유: 어느 기계에서 도는지가 되돌리기의 일부다. 보내는 쪽에
-    맡기면 집행하는 곳마다 다르게 감싸고, 그중 하나는 감싸지 않는다.
-    """
-    script = " && ".join(lines)
-    return (
-        f'gcloud compute ssh --quiet {vm} --zone={zone} '
-        f'--command="set -e && {script}"'
+        ("sudo", "docker", "tag", f"{image}:{ROLLBACK_TAG}", image),
+        ("sudo", "docker", "rm", "-f", container),
+        (
+            "sudo",
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            container,
+            "--restart",
+            "unless-stopped",
+            "--log-driver",
+            "journald",
+            f"--memory={memory_limit}",
+            f"--memory-swap={memory_limit}",
+            "-p",
+            "8000:8000",
+            "--env-file",
+            f"{deploy_dir}/.env",
+            image,
+        ),
+        ("curl", "-fsS", "http://localhost:8000/health"),
+        tuple(verify),
     )

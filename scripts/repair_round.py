@@ -84,6 +84,10 @@ MINIMUM_PYTHON = (3, 12)
 #: 둔다 — 왕복이 늘어난다는 것은 모형이 계획 밖의 일을 하고 있다는 뜻이다.
 MAX_MODEL_TURNS = 2
 
+#: 배포 후 검증을 하는 자리. 되돌리기의 마지막 줄도 이것을 돌린다 — 되돌아간 자리가 성한지를
+#: 재지 않으면 "되돌렸다"는 보고가 무엇도 말해 주지 않는다.
+VERIFY_SCRIPT = "scripts/verify_deployment.py"
+
 MAX_CONTEXT_CHARS = 8000
 
 
@@ -326,18 +330,17 @@ class Refusal:
     reason: str
 
 
-def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal | None:
-    """이 신호를 고치러 갈 것인가. 가지 않으면 그 사유.
+def refuse_before_the_model(signal: Signal) -> Refusal | None:
+    """**모형을 부르기 전에** 판정할 수 있는 것. 가지 않으면 그 사유.
 
-    둘을 본다: 규칙과 모형이 **둘 다** 코드 대상으로 봤는가(`classify.agreed`), 그리고 고칠
-    자리가 호출 흐름에 있는가(`diagnose.fix_target_missing`). 후자가 없으면 분류가 코드
-    대상이어도 가지 않는다 — 의존성 안에서 터진 것이고, 감싸서 가리는 변경은 고장과 이어지지
-    않는다.
+    신호만 보면 답이 나오는 둘을 여기 모은다: 고칠 자리가 호출 흐름에 있는가
+    (`diagnose.fix_target_missing`), 그리고 그 자리들이 고리가 바꿀 수 있는 곳인가
+    (`diagnose.nothing_writable`). 둘 다 **모형의 판정이 필요 없다.**
+
+    앞으로 옮긴 이유: 뒤에 두었더니 큰 모형으로 진단까지 돌고 마지막에 거절했다 — 아끼려던
+    토큰을 그대로 쓰고 결과는 "손대지 않기로 했다"뿐이었다. 배선이 죽은 신호와 의존성 안에서
+    터진 신호가 매번 그 값을 먹는다.
     """
-    rule = classify.classify(signal.for_classify())
-    agreed, why = classify.agreed(rule, model_verdict)
-    if not agreed:
-        return Refusal(why)
     missing = diagnose.fix_target_missing(list(signal.frames))
     if missing:
         return Refusal(missing)
@@ -345,6 +348,19 @@ def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal |
     if frozen:
         return Refusal(frozen)
     return None
+
+
+def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal | None:
+    """모형의 판정까지 보고 다시 묻는다. 가지 않으면 그 사유.
+
+    여기 남는 것은 **모형이 있어야 답이 나오는 것** 하나다: 규칙과 모형이 둘 다 코드 대상으로
+    봤는가(`classify.agreed`). 신호만 보면 되는 둘은 `refuse_before_the_model`이 먼저 본다.
+    """
+    rule = classify.classify(signal.for_classify())
+    agreed, why = classify.agreed(rule, model_verdict)
+    if not agreed:
+        return Refusal(why)
+    return refuse_before_the_model(signal)
 
 
 def steps_for_ledger(
@@ -541,7 +557,10 @@ EDIT_PROMPT = """\
 아래 오류를 고친다. 맥락으로 읽은 파일 안에서만 고친다 — 읽지 않은 파일을 바꾸면 거부된다.
 
 지켜야 하는 것:
-- 시험을 지우거나 `skip`을 붙이거나 단정을 약하게 바꾸지 않는다.
+- 시험을 지우거나 `skip`을 붙이거나 단정을 약하게 바꾸지 않는다. **조건이 붙은 것도 포함한다**
+  — `skipif`, `xfail`, `importorskip`, `collect_ignore` 어느 것도 쓰지 않는다. 이 자리에서
+  건너뛸 이유는 없다: 고친 것이 맞는지 재지 못하는 시험은 증거가 아니다. 울타리가 이것을
+  막으므로, 썼다면 그 회차는 통째로 버려진다.
 - 검사기(`scripts/check_*`), CI 설정, 배포, 배포 검증기는 바꿀 수 없다.
 - 바꾼 파일마다 그 변경이 고친 오류와 어떻게 이어지는지 적는다(스무 자 이상).
 - **고치기 전에는 빨갛고 고친 뒤에는 초록인 시험**을 함께 쓴다. 고치기 전에도 통과하는 시험은
@@ -576,6 +595,8 @@ class Round:
     observations: testgen.Observations = field(default_factory=testgen.Observations)
     refusal: Refusal | None = None
     blocked_because: tuple[str, ...] = ()
+    #: 그중 **울타리를 넘은 것**만. 울타리를 조정할 근거로 세는 값이므로 다른 사유와 섞지 않는다.
+    crossed_fences: tuple[str, ...] = ()
 
 
 def one_round(
@@ -592,6 +613,11 @@ def one_round(
     걸린 것(`blocked_because`), 그리고 돌아간 것(`run`). 셋을 하나로 합치면 "고리가 일을 안
     했다"와 "고리가 막혔다"가 같은 모양으로 기록되고, 그 둘은 사람이 해야 하는 일이 다르다.
     """
+    # **모형을 부르기 전에** 답이 나오는 거절을 먼저 본다. 뒤에 두면 큰 모형 한 번을 쓰고
+    # 나서 거절하게 되고, 그것은 이 울타리가 아끼려던 바로 그 값이다.
+    early = refuse_before_the_model(signal)
+    if early is not None:
+        return Round(refusal=early)
     plan = diagnose.context_plan(list(signal.frames), extra=extra_context)
     context = read_context(workspace.root, plan)
     rendered = _rendered_context(context)
@@ -636,11 +662,13 @@ def one_round(
     proposed = proposal_from_reply(replies[-1].text)
     changes = as_fence_changes(workspace.root, proposed)
 
-    ok, reasons = diagnose.may_proceed(
+    ok, crossed, other_reasons = diagnose.may_proceed(
         diagnose.Proposal(context_read=tuple(context), changes=tuple(changes))
     )
     if not ok:
-        return Round(blocked_because=tuple(reasons))
+        # 넘은 울타리와 그 밖의 사유를 **따로** 들고 간다. 섞으면 울타리 수가 울타리를 넓힐지
+        # 좁힐지 정하는 근거로 쓸 수 없게 된다.
+        return Round(blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed))
 
     try:
         observations = observe_four_runs(workspace, proposed, run_tests)
@@ -689,6 +717,10 @@ def credential_problem_now() -> str | None:
 
 #: 회차가 갈라져 나올 자리. 지난 회차의 가지에서 갈라지면 **거절된 커밋이 다음 배포에 함께
 #: 실린다** — 트리는 깨끗하고 기동 검사도 통과하므로 아무 신호가 없다.
+#: 회차가 기준선으로 삼는 가지. 병합이 들어가는 가지와 **같아야** 한다 — 다르면 회차는 A를
+#: 기준으로 고치고 병합은 B로 들어가, 고친 것이 배포될 자리에 없다. 손잡이로 빼 둔 이유는
+#: 기본 가지 이름이 저장소마다 다르고, 틀리면 `prepare`가 실패해 모든 회차가 시작조차 못 한다는
+#: 것이 그때서야 드러나기 때문이다.
 DEFAULT_BRANCH = "main"
 
 
@@ -782,11 +814,13 @@ def environment_problem(
             f"(PEP 695 문법). 낮은 해석기에서는 **시험 수집이 통째로 터지고**, 그 빨강은 "
             f"'고치기 전부터 빨갰다'로 읽혀 모든 회차가 거절된다."
         )
+    # **이 자리에서 쓰는 것만 요구한다.** 회차는 고리 이미지 안에서 돌고 배포·되돌리기는
+    # 호스트에서 돈다(설계 §7.2). 한 검사가 두 자리의 합집합을 요구하면 **어느 자리에서도
+    # 통과할 수 없다** — 회차 자리에는 gcloud가 없고, 호스트에는 저장소 의존성이 없다.
+    # 호스트 쪽 도구는 배포 직전에 `deployment_problem`이 따로 본다.
     needed = [
         ("git", "고친 것을 커밋해야 배포에 도달한다"),
         ("gh", "병합이 이 고리의 통합 단계다"),
-        ("gcloud", "배포와 되돌리기가 이 기계에서 그것을 부른다"),
-        ("docker", "되돌리기가 이미지 태그를 돌린다"),
     ]
     if needs_model:
         # 모형 없이 흐름만 돌릴 때는 부를 자리가 필요 없다 — 쓰지 않을 것을 요구하면 그 검사는
@@ -839,9 +873,9 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
         return {
             "action": "blocked",
             "reasons": list(round_outcome.blocked_because),
-            # 울타리에 걸린 사유는 **울타리 열에** 적는다. 그 수가 울타리를 조정할 유일한
-            # 데이터이고, 다른 거절 사유와 섞이면 셀 수 없다.
-            "crossed_fences": list(round_outcome.blocked_because),
+            # 울타리에 걸린 사유는 **울타리 열에만** 적는다. 그 수가 울타리를 조정할 유일한
+            # 데이터이고, "읽지 않고 썼다" 같은 사유가 섞이면 셀 수 없다.
+            "crossed_fences": list(round_outcome.crossed_fences),
         }
     run = round_outcome.run
     assert run is not None
@@ -894,22 +928,21 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
             outcome.reason if outcome.action in ("rollback", "escalate") else ""
         )
         detail["outcome"] = outcome.action
-    lines = release.rollback_commands(
-        str(state.get("container", "")),
-        str(state.get("image", "")),
-        python=str(state.get("python") or "python"),
-    )
-    vm = str(state.get("vm", ""))
-    zone = str(state.get("zone", ""))
     return {
         "action": outcome.action,
         "reason": outcome.reason,
-        # 되돌리기는 **한 줄**로 내보낸다. 줄마다 따로 돌리면 `cd ~/crawling`이 다음 줄에
-        # 영향을 주지 않아 `--env-file .env`와 검증이 엉뚱한 자리에서 해석된다. 그리고 기계
-        # 이름이 있으면 그 기계로 감싼다 — 그 계약이 `remote_rollback`에 적혀 있다.
-        "rollback_commands": (
-            [release.remote_rollback(vm, zone, lines)] if vm else [" && ".join(lines)]
-        ),
+        # 되돌리기는 **인자 목록**으로 내보낸다. 셸 문장으로 이어 붙이면 그 줄을 그 기계로
+        # 보내는 울타리가 `&`를 거절해 집행 직전에 예외로 죽고, 검증을 통과하지 못한 리비전이
+        # 그대로 돌면서 아무도 되돌리지 않는다. 감싸는 일은 집행 쪽이 이미 한다.
+        "rollback_commands": [
+            list(step)
+            for step in release.rollback_commands(
+                str(state.get("container", "")),
+                str(state.get("image", "")),
+                deploy_dir=str(state.get("deploy_dir") or "."),
+                verify=list(state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT]),
+            )
+        ],
     }
 
 
@@ -984,11 +1017,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     trace_id = str(payload.get("trace_id", ""))
+    # **되돌릴 수 있는 쪽이 이 객체를 들고 있어야 한다.** 여기서 만들지 않고 아래에서 새로
+    # 만들면 그 새 객체의 저장 표는 비어 있고, 되돌리기는 아무 일도 하지 않는다 — 조용히.
+    workspace = Workspace(root=root)
     try:
         outcome = one_round(
             signal_from_event(payload),
             model=model,
-            workspace=Workspace(root=root),
+            workspace=workspace,
             run_tests=run_shell,
         )
     except QuotaExhausted as waiting:
@@ -1000,9 +1036,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if result["action"] == "merge_ok":
         result.update(_integrate_and_record(run_shell, trace_id, outcome))
     else:
-        # 받아들이지 못한 회차의 수정은 **디스크에 남기지 않는다.** 남으면 다음 회차의
-        # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 거절된다.
-        Workspace(root=root).restore()
+        # 받아들이지 못한 회차의 수정은 **디스크에 남기지 않는다.** 남으면 다음 회차가 기동
+        # 검사의 깨끗함 줄에서 멈추고, 기준선 되돌리기는 그 뒤 줄이라 영원히 닿지 않는다 —
+        # 고리가 영구 정지한다. 회차가 쓴 것을 아는 객체로 되돌려야 실제로 지워진다.
+        workspace.restore()
     try:
         _record(result, trace_id, outcome)
     except RepairLedgerIncomplete as incomplete:

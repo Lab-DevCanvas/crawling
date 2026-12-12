@@ -15,8 +15,8 @@
 #    같으면 고리가 고치는 중인 파일로 배포가 돈다.
 git clone <저장소> /opt/taco/repair-workspace
 
-# 2. 회차가 돌 이미지
-sudo docker build -t taco-repair-loop deploy/repair
+# 2. 회차가 돌 이미지 — **저장소 뿌리에서** 만든다(개발 의존성 파일을 읽는다)
+sudo docker build -f deploy/repair/Dockerfile -t taco-repair-loop .
 
 # 3. 사람의 계정으로 하는 일 둘
 gh auth login

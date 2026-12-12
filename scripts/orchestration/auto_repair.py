@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import pathlib
 import subprocess
 from collections.abc import Sequence
@@ -159,6 +160,8 @@ def _runner(launch: Launch, timeout: int, *, inside: bool):
 #: 컨테이너 안에서 작업 복사본과 입력이 보이는 자리. 호스트 경로와 다르므로 회차에 넘기는
 #: `--workspace`와 `--input`도 이 자리를 가리켜야 한다.
 WORKSPACE_INSIDE = "/workspace"
+#: 배포 후 검증을 하는 자리. 회차 쪽과 같은 값을 쓴다.
+VERIFY_SCRIPT = "scripts/verify_deployment.py"
 IO_INSIDE = "/io"
 
 
@@ -176,6 +179,13 @@ def in_container(launch: Launch, arguments: Sequence[str]) -> list[str]:
     배포와 되돌리기는 이 길로 보내지 않는다 — 그쪽은 gcloud와 docker가 필요하고 그 둘은
     호스트에 있다.
     """
+    # 자격증명은 **파일로** 넣는다. 명령줄에 실으면 그 기계의 프로세스 목록과 작업 로그에
+    # 그대로 남는다 — 고리의 토큰은 사람의 구독에 달린 값이다.
+    secrets = ["--env-file", launch.env_file] if launch.env_file else []
+    # gh 로그인은 사람이 **호스트의 집**에 만든 것이고, 컨테이너의 집은 `/tmp`다. 걸어 주지
+    # 않으면 기동 검사의 `gh auth status`에서 멈춘다. 읽기 전용인 이유: 고리가 그 자격증명을
+    # 고쳐 쓸 일이 없다.
+    signed_in = ["-v", f"{launch.gh_config}:/tmp/.config/gh:ro"] if launch.gh_config else []
     return [
         "sudo",
         "docker",
@@ -187,6 +197,8 @@ def in_container(launch: Launch, arguments: Sequence[str]) -> list[str]:
         "HOME=/tmp",
         "-e",
         "PYTHONIOENCODING=utf-8",
+        *secrets,
+        *signed_in,
         "-v",
         f"{launch.workspace}:{WORKSPACE_INSIDE}",
         "-v",
@@ -291,6 +303,13 @@ class Launch:
     run_as: str = ""
     #: 회차에 넘길 입력을 적는 폴더. 작업 복사본 **밖**이어야 한다.
     io_dir: str = ""
+    #: 고리의 자격증명이 든 파일. 명령줄이 아니라 파일로 넣는다 — 명령줄은 프로세스 목록과
+    #: 작업 로그에 남는다.
+    env_file: str = ""
+    #: 사람이 호스트에 만든 gh 로그인 폴더. 컨테이너의 집은 호스트의 집이 아니다.
+    gh_config: str = ""
+    #: 배포가 도는 폴더. 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다.
+    deploy_dir: str = "."
 
 
 @dataclass(frozen=True)
@@ -406,6 +425,27 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
     )
 
 
+#: 배포와 되돌리기가 쓰는 것. **회차 자리가 아니라 그 기계의 호스트**에 있어야 한다.
+DEPLOYMENT_TOOLS: tuple[tuple[str, str], ...] = (
+    ("gcloud", "배포와 되돌리기를 그 기계로 보낸다"),
+    ("docker", "되돌리기가 이미지 태그를 돌리고 컨테이너를 다시 띄운다"),
+)
+
+
+def _deployment_problem(run) -> str | None:  # noqa: ANN001
+    """배포를 집행할 자리에 도구가 있는가. 없으면 그 사유.
+
+    회차 쪽 기동 검사와 **가른다**: 두 일이 다른 기계에서 돈다. 합쳐 두었더니 회차 자리에 없는
+    gcloud를 요구해 모든 회차가 시작조차 하지 못했다. 집행 쪽에 두는 이유는 이 검사가 보는
+    자리가 집행이 도는 자리이고, 이 모듈은 표준 라이브러리만 쓰기 때문이다.
+    """
+    for tool, why in DEPLOYMENT_TOOLS:
+        found, _ = run(["sh", "-lc", f"command -v {tool}"])
+        if not found:
+            return f"{tool}가 배포를 집행할 자리에 없다 — {why}."
+    return None
+
+
 def deploy_and_verify(launch: Launch, state: dict[str, object]) -> Step:
     """배포하고 **검증한다** — 한 걸음이다.
 
@@ -428,14 +468,20 @@ def deploy_and_verify(launch: Launch, state: dict[str, object]) -> Step:
             f"아니다 — 배포는 커밋된 HEAD를 묶으므로 이 배포는 다른 것을 올린다.",
             "failure",
         )
+    # 배포를 집행할 자리에 도구가 있는가 — **배포 직전에** 본다. 돌다가 알면 반쯤 배포된
+    # 상태가 남고, 그 실패는 "고치지 못했다"처럼 보인다.
+    missing = _deployment_problem(run)
+    if missing:
+        return Step({"idle": True}, "자동 수정 고리가 배포하지 못했다", missing, "failure")
     # 배포 스크립트는 프로젝트를 **인자로** 요구한다. 빼고 부르면 첫 줄에서 사용법 오류로
     # 끝나고, 그 실패는 "기동하지 못했다"로 보여 고치려던 자리와 전혀 다른 곳을 보게 만든다.
     healthy, log = run(["bash", "scripts/gcp_deploy.sh", launch.project])
     verified: bool | None = None
     if healthy:
-        # **회차와 같은 해석기로** 잰다. 성공 조건을 재는 자리가 다른 해석기로 돌면 저장소
-        # 의존성이 없어 `ModuleNotFoundError`가 나고, 그것이 "검증 실패"로 기록된다.
-        verified, verify_log = run(
+        # **저장소 의존성이 있는 자리에서** 잰다. 배포 후 검증은 `httpx`·`pymongo`와 이
+        # 저장소의 모듈을 들여오므로, 호스트에서 돌리면 `ModuleNotFoundError`가 나고 그것이
+        # "검증 실패"로 기록된다 — 회차를 이미지로 옮긴 바로 그 이유가 이쪽에도 걸린다.
+        verified, verify_log = round_runner(launch)(
             [launch.python or "python", "-X", "utf8", "scripts/verify_deployment.py"]
         )
         log += NEWLINE + verify_log
@@ -467,6 +513,11 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
         "vm": launch.vm,
         "zone": launch.zone,
         "python": launch.python,
+        # 되돌리기가 돌 자리와, 되돌아간 자리를 **무엇으로** 재는지. 판정부는 순서만 정하고
+        # 자리는 집행이 안다 — 판정부에서 해석기 이름을 정하면 그 기계에 없는 이름이 박히고,
+        # 그 실패가 "되돌린 자리도 성하지 않다"는 가장 나쁜 보고가 된다.
+        "deploy_dir": launch.deploy_dir,
+        "verify": _verify_argv(launch),
         "trace_id": state.get("trace_id", ""),
     }
     result = _ask_settle(launch, runner_for(launch), asked)
@@ -485,7 +536,8 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
             return Step(
                 {"idle": False, "action": "escalate", "attempts": attempts},
                 "자동 수정 고리를 사람에게 넘긴다",
-                f"다시 시도해야 하는데 재발행 상한 {MAX_REPUBLISH}회를 넘겼다 — "
+                str(state.get("republish_failed") or "")
+                + f"다시 시도해야 하는데 재발행 상한 {MAX_REPUBLISH}회를 넘겼다 — "
                 f"같은 고장을 10분마다 영원히 다시 돌리지 않는다.{NEWLINE}{result.reason}",
                 "failure",
             )
@@ -573,7 +625,14 @@ def _republish(launch: Launch, state: dict[str, object]) -> bool:
     if not isinstance(event, dict):
         return False
     fingerprint = str(state.get("fingerprint", ""))
-    sent = _bump_attempt(launch.republish_file, fingerprint)
+    try:
+        sent = _bump_attempt(launch.republish_file, fingerprint)
+    except OSError as unwritable:
+        # **여기서 죽지 않는다.** 쓰기 실패를 올리면 "미뤘다"는 통지가 사람에게 가기 전에
+        # 작업이 죽는다 — 한도에 막힌 날 아무도 그 사실을 모른다. 세지 못하면 다시 부르지
+        # 않는 쪽이 안전하고(상한을 지킬 수 없으면 돌지 않는다), 그 사유는 알림에 실린다.
+        state["republish_failed"] = f"재발행 수를 적지 못했다 — {unwritable}"
+        return False
     if sent > MAX_REPUBLISH:
         return False
     return repair_events.publish(dict(event), pathlib.Path(launch.event_ledger))
@@ -589,8 +648,15 @@ def _inside(launch: Launch, path: str) -> str:
     """호스트 경로를 **컨테이너 안에서 보이는 자리**로. 이미지를 쓰지 않으면 그대로다."""
     if not launch.loop_image:
         return path
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    return f"{IO_INSIDE}/{name}"
+    # **이름만 떼지 않는다.** 떼면 하위 폴더를 쓰는 날 조용히 어긋나고, 같은 이름의 다른 파일이면
+    # 더 나쁘다. 걸어 준 폴더 기준의 상대 경로로 옮기고, 그 폴더 밖이면 **터진다** — 조용히
+    # 엉뚱한 자리를 가리키는 것보다 낫다.
+    relative = os.path.relpath(path, launch.io_dir).replace(os.sep, "/")
+    if relative.startswith(".."):
+        raise ValueError(
+            f"{path}는 컨테이너에 걸어 준 {launch.io_dir} 밖이다 — 그 자리는 회차에서 보이지 않는다."
+        )
+    return f"{IO_INSIDE}/{relative}"
 
 
 def _inside_workspace(launch: Launch) -> str:
@@ -611,14 +677,28 @@ def _ask_settle(launch: Launch, run, asked: dict[str, object]) -> Result:  # noq
     )
 
 
+def _verify_argv(launch: Launch) -> list[str]:
+    """배포 후 검증을 **저장소 의존성이 있는 자리에서** 돌리는 명령.
+
+    되돌리기는 호스트에서 돌므로, 그 안에서 검증만은 고리 이미지로 들어가야 한다 — 검증은
+    `httpx`·`pymongo`와 이 저장소의 모듈을 들여오고 호스트에는 그것이 없다.
+    """
+    inner = [launch.python or "python", "-X", "utf8", VERIFY_SCRIPT]
+    return in_container(launch, inner) if launch.loop_image else inner
+
+
 def _roll_back(run, result: Result) -> tuple[bool, str]:  # noqa: ANN001
     """되돌린다. 한 줄이라도 실패하면 **거기서 멈춘다** — 이어서 돌리면 절반 되돌아간 상태가 남고,
     그 상태는 무엇이 도는지 말해 주지 않는다."""
     commands = result.payload.get("rollback_commands") or []
     transcript = []
-    for line in commands:  # type: ignore[union-attr]
-        ok, output = run(["bash", "-lc", str(line)])
-        transcript.append(f"$ {line}{NEWLINE}{output[-600:]}")
+    for step in commands:  # type: ignore[union-attr]
+        # 셸을 거치지 않는다. 한때 `bash -lc`로 이어 붙인 한 줄을 보냈는데, 그 줄을 그 기계로
+        # 보내는 울타리가 `&`를 거절해 되돌리기가 집행 직전에 예외로 죽었다 — 검증을 통과하지
+        # 못한 리비전이 그대로 돌면서 아무도 되돌리지 않는 상태다.
+        argv = [str(part) for part in step]
+        ok, output = run(argv)
+        transcript.append(f"$ {' '.join(argv)}{NEWLINE}{output[-600:]}")
         if not ok:
             return False, NEWLINE.join(transcript)
     return True, NEWLINE.join(transcript)

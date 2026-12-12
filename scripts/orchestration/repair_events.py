@@ -138,7 +138,13 @@ def failure_event(
     empty_round = not isinstance(total, int) or total <= 0
     if not failed_sources and not empty_round:
         return None
-    records = summary.get("records")
+    # 요약이 **실제로 쓰는 이름**을 읽는다: 소스별 기록은 `"sources"`에, 실패한 소스의 출력은
+    # `"failure_output"`에 따로 있다. 한때 `"records"`를 읽었는데 그런 키는 없어서 프레임이
+    # 언제나 비었고, 그러면 고리는 터진 자리를 모르니 **매번 손대지 않기로 했다** — 침묵이
+    # 초록 알림으로 바뀐 것뿐이었다. 긁는 함수는 맞게 쓰였고 먹이가 닿지 않았다.
+    records = summary.get("sources")
+    outputs = summary.get("failure_output")
+    outputs = outputs if isinstance(outputs, dict) else {}
     kinds: dict = {}
     frames: list[dict] = []
     if isinstance(records, list):
@@ -151,7 +157,7 @@ def failure_event(
                 "out_of_memory": bool(record.get("out_of_memory")),
                 "failed_items": record.get("failed_items"),
             }
-            frames += frames_in(str(record.get("output", "")))
+            frames += frames_in(str(outputs.get(source) or record.get("output") or ""))
     return {
         "code": "COLLECTION_ROUND",
         "details": {
@@ -247,7 +253,7 @@ def _read_count(marker: pathlib.Path) -> int:
 
 def unread(
     ledger: pathlib.Path | None = None, marker: pathlib.Path | None = None
-) -> list[dict[str, object]]:
+) -> list[tuple[int, dict[str, object]]]:
     """아직 고리가 보지 않은 이벤트들, 발행된 순서로.
 
     각 항목은 `(줄 수, 이벤트)`다. 줄 수는 읽은 자리에서 **그 이벤트까지 포함한** 줄의 수이고,

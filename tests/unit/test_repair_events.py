@@ -136,3 +136,51 @@ class TestTheCrashPathPublishes:
         )
         send({"task": None, "exception": _raise_and_catch(RuntimeError("터짐"))})
         assert published and published[0]["exception"] == "RuntimeError"
+
+
+class TestWhatWakesTheLoopFromACollectionFailure:
+    """수집 실패가 고리를 **실제로** 깨우는가.
+
+    손으로 쓴 요약 표를 넣는 시험은 이 종류의 어긋남을 영원히 잡지 못한다 — 한때 이벤트가
+    요약에 없는 키(`"records"`)를 읽어 프레임이 언제나 비었고, 프레임이 없으면 고리는 터진
+    자리를 모르니 매번 손대지 않기로 했다. 침묵이 초록 알림으로 바뀐 것뿐이었다. 그래서 이
+    시험은 **`summarize()`가 만든 진짜 요약**을 입력으로 쓴다.
+    """
+
+    def _summary(self, output: str):
+        from scripts.orchestration.containers import SourceOutcome, summarize
+
+        return summarize(
+            [
+                SourceOutcome(source="bokjiro", exit_code=1, collected=0, status="FAILED", output=output),
+                SourceOutcome(source="campuspick", exit_code=0, collected=12, status="OK", output=""),
+            ]
+        )
+
+    def test_the_event_carries_the_frame_the_traceback_names(self):
+        traceback = (
+            'Traceback (most recent call last):\n'
+            '  File "/repo/src/collectors/government_policy/bokjiro/bokjiro.py", line 42, in body\n'
+            '    return soup.select_one(".cont").text\n'
+            "AttributeError: 'NoneType' object has no attribute 'text'\n"
+        )
+        event = repair_events.failure_event(self._summary(traceback))
+        assert event is not None
+        assert event["frames"], "프레임이 비면 고리는 손대지 않기로 한다"
+        first = event["frames"][0]
+        # 컨테이너의 `/repo/...`가 이 저장소의 자리로 옮겨져야 고리가 그 파일을 찾는다.
+        assert first["file"] == "src/collectors/government_policy/bokjiro/bokjiro.py"
+        assert first["function"] == "body"
+
+    def test_the_event_carries_the_per_source_kind(self):
+        """상한에 걸려 죽은 수집은 코드를 고쳐서 낫지 않는다 — 그 구분이 값에 있어야 한다."""
+        event = repair_events.failure_event(self._summary("죽었다"))
+        assert event is not None
+        assert event["details"]["sources"]["bokjiro"]["exit_code"] == 1
+        assert "campuspick" not in event["details"]["sources"]
+
+    def test_a_round_where_nothing_failed_wakes_nobody(self):
+        from scripts.orchestration.containers import SourceOutcome, summarize
+
+        summary = summarize([SourceOutcome(source="bokjiro", exit_code=0, collected=3, status="OK")])
+        assert repair_events.failure_event(summary) is None

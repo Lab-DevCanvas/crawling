@@ -432,3 +432,96 @@ class TestHowTheModelIsCalled:
         assert "--allowedTools" in command
         assert command[command.index("--allowedTools") + 1] == ""
         assert "--max-turns" in command
+
+
+class TestWhatTheEntryPointLeavesBehind:
+    """**진입점**이 거절된 회차의 수정을 지우는지 본다.
+
+    `one_round`만 보는 시험으로는 이 틈이 잡히지 않았다: 회차 안에서 울타리에 걸린 경로는
+    스스로 되돌리지만, 시험까지 돌고 `not_merged`로 끝나는 경로는 코드와 새 시험을 **이미
+    디스크에 쓴 뒤** 정상 반환한다. 그 잔재가 남으면 다음 회차는 기동 검사의 깨끗함 줄에서
+    멈추고, 기준선 되돌리기는 그 뒤 줄이라 영원히 닿지 않는다 — 조용한 영구 정지다.
+    """
+
+    def test_a_rejected_round_restores_the_files_it_wrote(self, tmp_path, monkeypatch, capsys):
+        import json
+
+        from scripts import repair_round
+
+        (tmp_path / "lib").mkdir()
+        target = tmp_path / "lib" / "thing.py"
+        target.write_text("원본\n", encoding="utf-8")
+        scripted = tmp_path / "scripted.json"
+        scripted.write_text(json.dumps([]), encoding="utf-8")
+        event = tmp_path / "event.json"
+        event.write_text(
+            json.dumps({"code": "API_LOGIC_WRONG_RESULT", "frames": [], "details": {}}),
+            encoding="utf-8",
+        )
+
+        monkeypatch.setattr(repair_round, "environment_problem", lambda *a, **k: "")
+        monkeypatch.setattr(repair_round, "credential_problem_now", lambda: "")
+        monkeypatch.setattr(repair_round, "prepare", lambda run: (True, ""))
+        monkeypatch.setattr(repair_round, "_record", lambda *a, **k: None)
+
+        def write_then_reject(signal, *, model, workspace, run_tests):
+            # 네 번 돌리는 절차가 디스크에 쓰고 나서 거절로 끝나는 모양.
+            workspace.write(
+                repair_round.ProposedChange(
+                    path="lib/thing.py", content="고친 것\n", rationale="사유"
+                )
+            )
+            workspace.write(
+                repair_round.ProposedChange(
+                    path="lib/new_check.py", content="def test_x():\n    pass\n", rationale="사유"
+                )
+            )
+            return repair_round.Round(refusal=None, blocked_because=["시험이 통과하지 않았다"])
+
+        monkeypatch.setattr(repair_round, "one_round", write_then_reject)
+        repair_round.main(["round", "--input", str(event), "--workspace", str(tmp_path), "--scripted", str(scripted)])
+        capsys.readouterr()
+
+        assert target.read_text(encoding="utf-8") == "원본\n", "고친 것이 남았다"
+        assert not (tmp_path / "lib" / "new_check.py").exists(), "새 시험이 남았다"
+
+
+class TestWhatCostsNothingToRefuse:
+    """신호만 보면 답이 나오는 거절은 **모형을 부르기 전에** 나와야 한다.
+
+    뒤에 두었더니 큰 모형으로 진단까지 돌고 마지막에 거절했다 — 아끼려던 토큰을 그대로 쓰고
+    결과는 "손대지 않기로 했다"뿐이었다. 배선이 죽은 신호와 의존성 안에서 터진 신호가 매번
+    그 값을 먹는다.
+    """
+
+    def test_a_signal_with_no_in_repo_frame_never_reaches_the_model(self, workspace):
+        called: list[object] = []
+
+        def model(call):
+            called.append(call)
+            raise AssertionError("모형을 부르기 전에 거절해야 한다")
+
+        outcome = one_round(
+            _signal(frames=(diagnose.Frame("/usr/lib/python3/json/decoder.py", 7, "raw_decode"),)),
+            model=model,
+            workspace=workspace,
+            run_tests=lambda command: (True, ""),
+        )
+        assert outcome.refusal is not None
+        assert called == []
+
+    def test_a_signal_whose_frames_are_all_read_only_never_reaches_the_model(self, workspace):
+        called: list[object] = []
+
+        def model(call):
+            called.append(call)
+            raise AssertionError("모형을 부르기 전에 거절해야 한다")
+
+        outcome = one_round(
+            _signal(frames=(diagnose.Frame("scripts/check_env_access.py", 9, "main"),)),
+            model=model,
+            workspace=workspace,
+            run_tests=lambda command: (True, ""),
+        )
+        assert outcome.refusal is not None
+        assert called == []
