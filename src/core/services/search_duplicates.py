@@ -14,6 +14,14 @@ def _title(value: str) -> str:
     return re.sub(r"[^가-힣a-z0-9]", "", title)
 
 
+def normalized_duplicate_title(value: str | None) -> str:
+    """중복 판정에 쓰는 정규 제목. 이 저장소에서 이 질문의 답은 **여기 하나**다.
+
+    원장 병합(`src/core/services/refinement/dedup.py`)도 이 함수를 쓴다 — 같은 질문에 규칙이
+    둘이 되면 검색 결과와 원장이 서로 다른 건수를 말하고, 그 차이는 아무 검사도 보지 못한다.
+    """
+    return _title(value or "")
+
 def _specific_official_url(value: object) -> str | None:
     if not isinstance(value, str):
         return None

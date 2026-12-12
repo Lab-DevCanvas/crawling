@@ -43,7 +43,7 @@ MACHINE_AUTHOR: Final = "생성 파이프라인"
 class QuestionDeclarationError(AppError):
     """선언을 읽을 수 없다. 설정 오류이므로 회차를 거절한다."""
 
-    status_code = 500
+    http_status = 500
     code = "EVALUATION_QUESTION_DECLARATION"
 
 

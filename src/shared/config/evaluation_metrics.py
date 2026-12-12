@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Final
 
 from src.shared.config.settings import CRAWLING_ROOT
+from src.shared.errors.base import ConfigurationError
 
 
 class Direction(StrEnum):
@@ -91,8 +92,10 @@ REQUIRED_FIELDS: Final = (
 )
 
 
-class EvaluationMetricsError(ValueError):
+class EvaluationMetricsError(ConfigurationError):
     """선언을 읽을 수 없다. 메시지는 사람이 파일을 고칠 수 있을 만큼 구체적이어야 한다."""
+
+    code = "EVALUATION_METRICS_DECLARATION"
 
 
 @dataclass(frozen=True)

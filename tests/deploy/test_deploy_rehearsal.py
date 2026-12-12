@@ -297,13 +297,35 @@ def test_the_orchestrator_is_not_replaced_during_a_round(tmp_path):
     assert guard < sent.index("docker rm -f")
 
 
+def _declared_machine_retention() -> str:
+    """기계 쪽 보관 정책의 **선언된 값**. 글자를 시험에 박지 않으려고 읽는다."""
+    import tomllib
+
+    from dags._config import REPO_ROOT
+
+    with (REPO_ROOT / "deploy" / "observability.toml").open("rb") as declaration:
+        return str(tomllib.load(declaration)["retention"]["machine_retention"])
+
+
 def test_long_running_containers_log_under_the_retention_policy(tmp_path):
-    """기본 로그 방식은 교체 때 로그가 사라지고 보관 기간을 보장하지 못한다."""
+    """기본 로그 방식은 교체 때 로그가 사라지고 보관 기간을 보장하지 못한다.
+
+    보관 값을 **여기 적지 않는다.** 한때 `MaxRetentionSec=1month`를 글자로 박아 두었는데, 그
+    뒤 정책이 14일로 바뀌면서 이 시험만 늙어 빨개졌다 — 그 빨강은 CI 작업 1의 범위 안인데
+    Actions가 멈춰 있어 아무도 보지 못했고, 자동 수정 고리가 "고치기 전부터 빨갰다"로 모든
+    회차를 거절하면서 드러났다. 값의 소유자는 `deploy/observability.toml`이고
+    (`tests/unit/test_observability_policy.py`가 그 값과 소유 스크립트를 대조한다), 이 시험이
+    보는 것은 **배포가 그 정책을 실제로 기계에 올리는가**다 — 기계 준비 때 한 번 올리는 것과
+    배포마다 올리는 것은 다른 사실이다.
+    """
+    declared = _declared_machine_retention()
     result = rehearse("gcp_deploy_airflow.sh", "stub-project", tmp_path=tmp_path)
     sent = result.remote_commands()
 
     assert "--log-driver journald" in sent
-    assert "MaxRetentionSec=1month" in sent
+    assert declared in sent, (
+        f"배포가 선언된 보관 정책({declared})을 기계에 올리지 않는다 — 교체 때 로그가 사라진다"
+    )
 
 
 def test_the_orchestrator_comes_back_by_itself(tmp_path):

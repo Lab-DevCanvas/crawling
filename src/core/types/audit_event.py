@@ -46,6 +46,10 @@ class AuditKind(Enum):
     REQUEST = "request"
     #: 배치 회차 하나(수집·색인·전수 색인·검색 동기화). 시작과 끝을 남긴다.
     ROUND = "round"
+    #: 자동 수정 고리가 돈 회차 하나. 시작과 끝을 남긴다 — 끝을 적지 못하고 죽은 회차가
+    #: 눈에 보여야 한다. 사람이 한 일과 가리는 수단이 이 종류와 `actor`다
+    #: (`src/core/services/repair/ledger.py`).
+    REPAIR = "repair"
     #: **읽지 못한 종류.** 쓰는 자리가 없다 — 저장된 문서의 종류 값을 알아보지 못했을 때만 이
     #: 값이 된다(`src/infra/repositories/audit_repository.py`). 흔히 쓰이는 종류를 기본값으로
     #: 두면 읽지 못했다는 사실이 그 종류에 섞여 사라지고, 요약은 그 기록을 요청으로 센다.

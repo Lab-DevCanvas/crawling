@@ -19,6 +19,7 @@ import difflib
 import re
 from dataclasses import dataclass
 
+from src.core.services.search_duplicates import normalized_duplicate_title
 from src.core.services.refinement.value_normalization import normalize_regions
 from src.core.types.persistence.common_activity import CommonActivity
 
@@ -107,8 +108,11 @@ def find_duplicate_candidates(
     """서로 다른 소스의 활동 쌍 중 제목 유사도가 `threshold` 이상이고, 아래 충돌 검사를 전부
     통과한 후보를 찾는다.
 
-    - 같은 소스끼리는 비교하지 않는다(수집 단계의 (source, source_native_id) upsert가 이미
-      dedup을 보장함).
+    - 같은 소스끼리는 이 함수가 비교하지 않는다. 그 경우는
+      `find_same_source_repost_candidates()`가 따로 본다 — **upsert가 그것을 보장하지
+      않는다.** upsert는 `(source, source_native_id)`로 묶는데, 사이트가 같은 모집을 다시
+      올리면 원본 ID가 새로 붙어 우리 눈에 다른 공고가 된다(2026-12-12 측정에서 링커리어
+      대외활동의 한 모집이 그렇게 21~26건까지 쌓여 있었다).
     - 이미 다른 문서에 흡수된 문서(`merged_into`가 설정됨)는 이 함수가 보는 스냅샷 기준으로
       비교 대상에서 제외한다 — 같은 스냅샷 안에서 뻔한 재비교를 줄이기 위함이다. 다만 이 함수
       **자체는 연쇄 병합(복제본의 복제본)을 완전히 막지 못한다** — 여러 후보를 순차 적용하는
@@ -145,4 +149,67 @@ def find_duplicate_candidates(
                 candidates.append(
                     DuplicateCandidate(primary.opportunity_id, duplicate.opportunity_id, score)
                 )
+    return candidates
+
+
+#: 정규 제목이 이보다 짧으면 보지 않는다. 짧은 제목은 서로 다른 공고에서도 우연히 같아진다.
+#: 검색 결과를 묶는 규칙(`group_search_duplicates`)이 쓰는 값과 같은 숫자다.
+_MIN_TITLE_LENGTH = 12
+
+
+def find_same_source_repost_candidates(
+    activities: list[CommonActivity],
+) -> list[DuplicateCandidate]:
+    """**같은 소스가 같은 모집을 다시 올린 것**을 묶는다. AI를 쓰지 않는다.
+
+    ## 왜 이것이 따로 필요한가
+
+    수집 단계의 upsert는 `(source, source_native_id)`로 중복을 막는다. 그런데 사이트가 같은
+    모집을 날마다 다시 올리면서 **새 원본 ID**를 붙인다 — 그러면 우리에게는 다른 공고다.
+    2026-12-12 운영 데이터에서 한 동아리 모집이 링커리어 대외활동 하나에서 21~26건까지
+    쌓여 있었다(제목과 마감일이 같고 `period_start`만 달랐다).
+
+    ## 판정 — 교차 출처보다 **좁게** 본다
+
+    정규 제목이 같고(12자 이상), `category`가 같고, `period_end`가 있고 같은 것만 묶는다.
+    제목 유사도(`difflib`)를 쓰지 않는 이유: 같은 소스 안에서는 같은 모집이 **글자 그대로**
+    다시 올라오므로 느슨한 척도가 필요 없고, 느슨하게 보면 같은 사이트의 비슷한 다른 모집
+    ('1기'와 '2기')이 걸린다.
+
+    기관·지역·연도 충돌 검사를 쓰지 않는 이유: 그 셋은 양쪽에 신호가 있을 때만 판정하는데,
+    `organization`은 2단계(정제) 필드라 운영 데이터에서 전부 비어 있다 — 즉 지금 그 검사는
+    아무것도 걸러내지 못한다. 대신 **마감일이 같은 것**을 필수로 걸어 회차 차이를 막는다.
+
+    ## 어느 것을 남기는가
+
+    **가장 먼저 수집된 문서**(`first_collected_at`)를 뿌리로 둔다. 그 선택이 수집 순서에만
+    의존해서 몇 번 돌려도 같은 답이 나오기 때문이다 — '본문이 가장 긴 것'처럼 내용으로 고르면
+    보충이 돌 때마다 뿌리가 바뀐다. 시각이 같으면 `opportunity_id` 사전순으로 가른다.
+
+    `score`는 1.0으로 둔다. 느슨한 척도를 쓰지 않았으므로 "얼마나 닮았나"가 아니라 "조건을
+    다 만족했다"는 뜻이다.
+    """
+    buckets: dict[tuple[str, str, str, str], list[CommonActivity]] = {}
+    for activity in activities:
+        if activity.merged_into is not None:
+            continue
+        # 식별자가 없는 옛 문서는 묶을 수 없다 — 병합은 `opportunity_id`로 가리킨다.
+        if not activity.opportunity_id:
+            continue
+        title = normalized_duplicate_title(activity.title)
+        if len(title) < _MIN_TITLE_LENGTH or not activity.period_end or not activity.category:
+            continue
+        key = (activity.source, title, activity.category, activity.period_end)
+        buckets.setdefault(key, []).append(activity)
+
+    candidates: list[DuplicateCandidate] = []
+    for group in buckets.values():
+        if len(group) < 2:
+            continue
+        ordered = sorted(group, key=lambda a: (a.first_collected_at, a.opportunity_id))
+        root = ordered[0]
+        for duplicate in ordered[1:]:
+            candidates.append(
+                DuplicateCandidate(root.opportunity_id, duplicate.opportunity_id, 1.0)
+            )
     return candidates

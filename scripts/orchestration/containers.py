@@ -246,7 +246,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
     사흘 뒤에 "그날 무슨 일이 있었나"를 물으면 답할 자리가 없었다.
 
     그래서 journald로 보낸다. 기계가 보존 기간을 소유하고(`scripts/gcp_vm_ready.sh`가
-    1개월로 정한다), 꼬리표로 회차 종류를 가를 수 있다. 발행 회차는 이미 그렇게 돌고 있었고
+    14일로 정한다), 꼬리표로 회차 종류를 가를 수 있다. 발행 회차는 이미 그렇게 돌고 있었고
     (`deploy/n8n/run-round.sh`), 나머지만 빠져 있었다.
     """
     local = [
@@ -706,6 +706,7 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     if isinstance(failed, list) and failed:
         return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
     return None
+
 
 
 #: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.

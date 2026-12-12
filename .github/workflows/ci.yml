@@ -145,6 +145,9 @@ jobs:
       - name: 문서 헤더·이력 로그 서식 검사
         run: python scripts/check_doc_format.py
 
+      - name: 예외 코드 규칙 검사
+        run: python scripts/check_error_codes.py
+
       - name: 오케스트레이터 재시도·상한 정책 검사
         run: python scripts/check_retry_policy.py
 

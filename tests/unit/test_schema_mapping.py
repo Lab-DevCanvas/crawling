@@ -8,6 +8,8 @@ job(사람인/잡코리아) 2개 소스 + 주택청약(청약홈/LH) 2개 소스
 
 from datetime import date, datetime, timedelta
 
+import pytest
+
 from src.collectors.constants import KST
 from src.core.services.collection.schema_mapping import normalize_item
 
@@ -30,6 +32,7 @@ def test_linkareer_activity_maps_to_activity_category():
         "activity_id": "345069",
         "title": "서포터즈 모집",
         "organization": "LG전자",
+        "detail_text": "서포터즈 활동 안내 본문입니다.",
         "detail_url": "https://linkareer.com/activity/345069",
         "period_status": "ongoing",
         "period_start": None,
@@ -40,7 +43,8 @@ def test_linkareer_activity_maps_to_activity_category():
     assert result["category"] == "activity"
     assert result["source"] == "linkareer_activity"
     assert result["source_native_id"] == "345069"
-    assert result["summary"] == "LG전자"
+    # 기관명이 아니라 본문이 요약 자리에 들어간다 — 아래 전용 테스트가 그 계약을 소유한다.
+    assert result["summary"] == "서포터즈 활동 안내 본문입니다."
 
 
 def test_campuspick_activity_maps_to_activity_category():
@@ -93,11 +97,14 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates(monkeypatch):
         "start_date": _iso(_YESTERDAY),
         "deadline": _iso(_NEXT_MONTH),
         "detail_url": "https://saramin.co.kr/12345",
+        "detail_text": "서버 운영과 장애 대응을 맡습니다.",
     }
     result = normalize_item("saramin", raw)
     assert result["category"] == "job"
     assert result["source_native_id"] == "12345"
-    assert result["summary"] == "테스트기업"
+    # 요약은 본문에서 온다 — 회사 이름으로 메우지 않는다. 왜 그런지와 본문이 없는 경우는
+    # tests/unit/test_saramin_body.py가 소유한다.
+    assert result["summary"] == "서버 운영과 장애 대응을 맡습니다."
     assert result["period_status"] == "ongoing"
     assert result["period_end"] == _iso(_NEXT_MONTH)
 
@@ -226,3 +233,76 @@ def test_housing_sources_fill_the_same_common_fields_as_other_sources():
     assert applyhome is not None and lh_apply is not None
     assert set(applyhome) == set(lh_apply)
     assert applyhome["period_status"] == "unknown"
+
+
+def test_youthcenter_detail_url_points_at_the_policy_not_the_application_site():
+    """원문 자리에는 그 정책을 여는 주소가, 신청 자리에는 신청 사이트가 들어간다.
+
+    2026-12-12 전까지는 `apply_url`을 원문 자리에 넣고 있었다. 그 값은 보통 다른 기관의
+    홈페이지라서 1,286건 중 380건이 도메인 루트를 가리켰고 63건은 비어 있었다 — 누르면
+    정책이 아니라 그 기관 첫 화면이 열렸다. 두 주소는 뜻이 다르므로 자리도 다르다.
+    """
+    raw = {
+        "policy_id": "20260824005400113351",
+        "title": "희망사다리 장학사업",
+        "description": "설명",
+        "apply_url": "https://www.kosaf.go.kr",
+    }
+
+    mapped = normalize_item("youthcenter", raw)
+
+    assert mapped["detail_url"] == (
+        "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch"
+        "/ythPlcyDetail/20260824005400113351"
+    )
+    assert mapped["application_url"] == "https://www.kosaf.go.kr"
+
+
+def test_youthcenter_falls_back_to_the_reference_link_for_the_application_site():
+    """신청 주소가 없으면 참고 링크를 신청 자리에 둔다 — 원문 자리는 그대로 정책이다."""
+    raw = {"policy_id": "7", "title": "t", "apply_url": None, "ref_url": "https://example.test/a"}
+
+    mapped = normalize_item("youthcenter", raw)
+
+    assert mapped["application_url"] == "https://example.test/a"
+    assert mapped["detail_url"].endswith("/ythPlcyDetail/7")
+
+
+def test_youthcenter_without_a_policy_number_has_no_detail_url():
+    """정책번호가 없으면 만들 주소가 없다 — 없는 주소를 꾸며 내지 않는다."""
+    assert normalize_item("youthcenter", {"policy_id": None, "title": "t"})["detail_url"] is None
+
+
+@pytest.mark.parametrize(
+    ("source", "native_id_key", "old_fallback"),
+    (
+        ("linkareer", "activity_id", {"organization": "㈜어떤회사"}),
+        ("linkareer_activity", "activity_id", {"organization": "㈜어떤회사"}),
+        ("allcon", "contest_id", {"award": "대상 500만원"}),
+    ),
+)
+def test_summary_holds_the_body_not_the_organization_name(source, native_id_key, old_fallback):
+    """요약 자리에는 본문이 들어간다 — 2026-12-12까지 이 셋은 기관명·시상 내역을 넣고 있었다.
+
+    그 탓에 운영 데이터 13,961건 중 9,046건(64.8%)의 "내용 요약"이 회사 이름이었고, 전체의
+    49%가 10자 이하였다. 세 소스 모두 상세 응답을 **이미 받고 있었다** — 본문을 꺼내 쓰지
+    않았을 뿐이다.
+    """
+    raw = {native_id_key: "1", "title": "제목", "detail_text": "본문 설명입니다.", **old_fallback}
+
+    assert normalize_item(source, raw)["summary"] == "본문 설명입니다."
+
+
+@pytest.mark.parametrize(
+    ("source", "native_id_key", "old_fallback"),
+    (
+        ("linkareer", "activity_id", {"organization": "㈜어떤회사"}),
+        ("linkareer_activity", "activity_id", {"organization": "㈜어떤회사"}),
+        ("allcon", "contest_id", {"award": "대상 500만원"}),
+    ),
+)
+def test_summary_is_empty_when_there_is_no_body(source, native_id_key, old_fallback):
+    """본문이 없으면 비운다. 기관명으로 메우면 읽는 쪽이 요약이 없다는 것을 알 수 없다."""
+    raw = {native_id_key: "1", "title": "제목", **old_fallback}
+
+    assert normalize_item(source, raw)["summary"] is None

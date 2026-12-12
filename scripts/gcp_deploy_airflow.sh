@@ -52,9 +52,17 @@ CONTAINER_NAME="taco-airflow"
 # 이 상한 안에 무엇을 띄우는지와 그 근거는 deploy/airflow/run-components.sh가 소유한다.
 MEMORY_LIMIT="${AIRFLOW_MEMORY_LIMIT:-1500m}"
 
-# 기반 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 — 범위로
-# 열어 두면 로컬과 원격이 다른 것을 설치해 한쪽에서만 재현되는 실패가 생긴다.
-AIRFLOW_BASE_IMAGE="${AIRFLOW_IMAGE:-apache/airflow:3.3.2}"
+# 기반 이미지. **값을 여기 적지 않는다** — 소유자는 deploy/airflow/Dockerfile의 `ARG
+# AIRFLOW_IMAGE`이고, 거기에 왜 그 이미지인지도 적혀 있다. 여기에도 적어 두면 두 값이
+# 갈라지고, 갈라진 쪽이 조용히 이긴다(2026-12-12에 실제로 그랬다 — Dockerfile을 slim으로
+# 바꿨는데 이 줄이 덮어써서 배포에 닿지 않았고, 아무 오류도 나지 않았다).
+#
+# `AIRFLOW_IMAGE`를 환경에 주면 그것으로 덮어쓴다 — 그때만 `--build-arg`를 넘긴다.
+AIRFLOW_BASE_IMAGE="${AIRFLOW_IMAGE:-}"
+BUILD_ARGS=()
+if [ -n "$AIRFLOW_BASE_IMAGE" ]; then
+  BUILD_ARGS=(--build-arg "AIRFLOW_IMAGE=$AIRFLOW_BASE_IMAGE")
+fi
 
 # 실제로 띄우는 이미지는 그 기반 위에 requirements-airflow.txt를 설치한 것이다. 기반 이미지를
 # 그대로 띄우면 **고정해 둔 제공자 판본이 배포에 닿지 않는다**(deploy/airflow/Dockerfile).
@@ -185,6 +193,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   cd '$REMOTE_DIR'
   sudo ln -sfn 'releases/$REVISION' current
 
+  # 지난 릴리스를 **다섯 개만** 둔다. 되돌릴 판이 하나는 있어야 하므로 전부 지우지 않고,
+  # 전부 두면 배포마다 쌓인다 — 2026-12-12 서른두 벌이 남아 있었다. 지금 가리키고 있는 것은
+  # `current` 심링크가 지키므로 목록에서 빠지지 않는다(최신 다섯 안에 든다).
+  ls -1dt '$REMOTE_DIR'/releases/*/ 2>/dev/null | tail -n +6 | sudo xargs -r rm -rf
+
   # 오케스트레이터가 쓰는 상태(메타데이터·로그)를 릴리스 밖에 둔다 — 릴리스 폴더에 두면
   # 다음 배포에서 **DAG의 멈춤 상태와 이력이 함께 사라진다.**
   sudo mkdir -p '$REMOTE_DIR/state'
@@ -210,8 +223,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo mv '/tmp/taco-orchestrator-$REVISION.env' '$REMOTE_DIR/orchestrator.env'
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
 
-  sudo docker build \
-    --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \
+  sudo docker build ${BUILD_ARGS[*]:-} \
     -f '$REMOTE_DIR/current/deploy/airflow/Dockerfile' \
     -t '$AIRFLOW_IMAGE_TAG' '$REMOTE_DIR/current'
 
@@ -287,6 +299,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
 AIRFLOW_DEPLOY
 "
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"
 
 echo "[7/7] 남은 일 — 사람이 해야 하는 것"
 EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \

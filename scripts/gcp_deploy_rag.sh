@@ -246,3 +246,6 @@ systemctl enable --now taco-rag-watch.timer
 flock -u 9
 systemctl start taco-rag-cleanup.service
 RAG_DEPLOY
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"

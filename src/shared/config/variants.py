@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Final
 
 from src.shared.config.settings import CRAWLING_ROOT
+from src.shared.errors.base import ConfigurationError
 
 #: 선언 파일의 기본 위치. 테스트는 다른 경로를 넘긴다.
 DEFAULT_VARIANTS_PATH: Final = CRAWLING_ROOT / "pipelines" / "variants.toml"
@@ -106,12 +107,14 @@ CHUNK_STRATEGY_FIELDS: Final = "fields-v1"
 CHUNK_STRATEGY_CONTEXT: Final = "context-v1"
 
 
-class VariantDeclarationError(Exception):
+class VariantDeclarationError(ConfigurationError):
     """선언을 읽을 수 없거나 말이 되지 않는다.
 
     `AppError`를 쓰지 않는 이유: 이것은 요청 처리 중의 실패가 아니라 **기동·조립 시점의
     설정 오류**다. HTTP 상태로 번역할 대상이 아니고, 무엇을 고쳐야 하는지만 말하면 된다.
     """
+
+    code = "VARIANT_DECLARATION"
 
 
 @dataclass(frozen=True)
