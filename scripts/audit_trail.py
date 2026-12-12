@@ -30,10 +30,17 @@ from contextlib import contextmanager
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from src.core.services.repair.ledger import (
+    ACTOR,
+    RepairRun,
+    accepted,
+    as_audit_detail,
+)
 from src.core.types.audit_event import AuditEvent, AuditKind, AuditOutcome
 from src.infra.db import get_db
 from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
+from src.shared.errors.repair import RepairLedgerIncomplete
 from src.shared.observability.trace_context import current_trace_id, set_trace_id
 
 _KST = ZoneInfo("Asia/Seoul")
@@ -54,18 +61,26 @@ def adopt_inherited_trace() -> str:
 
 
 @contextmanager
-def audited_round(action: str, *, kind: AuditKind = AuditKind.ROUND) -> Iterator[dict[str, object]]:
+def audited_round(
+    action: str, *, kind: AuditKind = AuditKind.ROUND, actor: str = ""
+) -> Iterator[dict[str, object]]:
     """회차 하나의 시작과 끝을 남긴다. 넘겨주는 표에 수치를 담으면 끝 기록에 함께 들어간다.
 
     표를 넘겨주는 이유: 끝 기록에 "몇 건을 했는가"가 없으면 하루 요약이 회차 수만 셀 수 있다 —
     "스무 회차가 성공했다"는 큐가 비어 있었다는 뜻일 수도, 쉼 없이 일했다는 뜻일 수도 있다.
+
+    `actor`는 사람 요청이면 그 호출자, 기계가 스스로 한 일이면 비운다. 자동 수정 고리는 자기
+    이름을 적는다 — 한 배포를 사람이 했는지 고리가 했는지는 **같은 원장에서 비교해야** 답이 나오고,
+    그 비교의 유일한 수단이 이 값이다.
     """
     settings = get_settings()
     trace_id = adopt_inherited_trace()
     machine = settings.machine_role
     repository = _repository()
     detail: dict[str, object] = {}
-    _write(repository, trace_id, kind, action, AuditOutcome.STARTED, machine, None, {})
+    _write(
+        repository, trace_id, kind, action, AuditOutcome.STARTED, machine, None, {}, actor
+    )
     started = time.perf_counter()
     try:
         yield detail
@@ -79,6 +94,7 @@ def audited_round(action: str, *, kind: AuditKind = AuditKind.ROUND) -> Iterator
             machine,
             int((time.perf_counter() - started) * 1000),
             {**detail, "error": type(error).__name__},
+            actor,
         )
         raise
     _write(
@@ -90,6 +106,7 @@ def audited_round(action: str, *, kind: AuditKind = AuditKind.ROUND) -> Iterator
         machine,
         int((time.perf_counter() - started) * 1000),
         detail,
+        actor,
     )
 
 
@@ -111,6 +128,7 @@ def _write(
     machine: str,
     duration_ms: int | None,
     detail: dict[str, object],
+    actor: str = "",
 ) -> None:
     if repository is None:
         return
@@ -122,6 +140,7 @@ def _write(
                 kind=kind,
                 action=action,
                 outcome=outcome,
+                actor=actor,
                 machine=machine,
                 duration_ms=duration_ms,
                 detail=dict(detail),
@@ -129,3 +148,28 @@ def _write(
         )
     except Exception as error:  # noqa: BLE001 - 기록 실패가 회차를 깨뜨리지 않는다
         logger.warning("감사 기록을 남기지 못했다: %s/%s (%s)", action, outcome.value, error)
+
+
+@contextmanager
+def audited_repair(action: str) -> Iterator[dict[str, object]]:
+    """자동 수정 고리의 회차 하나를 남긴다 — 시작과 끝, 그리고 아홉 항목 전부.
+
+    `audited_round`를 종류만 바꿔 쓰지 않고 따로 두는 이유: 이 회차는 **기록이 모자라면 성공으로
+    받아들여지지 않는다**. 기록은 없어도 아무것도 실패하지 않으므로, 그 판정이 기록을 남기는
+    자리와 같은 곳에 있어야 한다. 떼어 두면 바쁜 회차에서 가장 먼저 빠지는 것이 그것이다.
+
+    쓰는 법: 표에 `RepairRun`을 `run` 키로 넣는다. 끝에 그 회차를 받아들일 수 있는지 보고,
+    받아들일 수 없으면 `RepairLedgerIncomplete`를 올린다 — 끝 기록은 실패로 남는다."""
+    with audited_round(action, kind=AuditKind.REPAIR, actor=ACTOR) as detail:
+        yield detail
+        run = detail.pop("run", None)
+        if not isinstance(run, RepairRun):
+            raise RepairLedgerIncomplete(
+                "회차 기록(`run`)을 넘기지 않았다 — 되짚을 수 없는 회차는 성공이 아니다"
+            )
+        detail.update(as_audit_detail(run))
+        ok, reasons = accepted(run)
+        if not ok:
+            raise RepairLedgerIncomplete(
+                "회차를 받아들일 수 없다: " + "; ".join(reasons), details={"reasons": reasons}
+            )
