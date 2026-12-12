@@ -56,6 +56,9 @@ from scripts.console import force_utf8_output  # noqa: E402
 
 force_utf8_output()
 
+from scripts.audit_trail import audited_repair, audited_round  # noqa: E402
+from src.core.types.audit_event import AuditKind  # noqa: E402
+from src.core.services.repair.ledger import ACTOR  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 from src.core.services.repair import (  # noqa: E402
     budget,
@@ -132,6 +135,14 @@ class ClaudeCli:
             check=False,
         )
         if completed.returncode != 0:
+            trouble = (completed.stderr or "") + (completed.stdout or "")
+            if budget.quota_exhausted(trouble):
+                # 한도는 코드를 고쳐서 낫지 않는다. 고장으로 세면 그 수가 상한을 먹어, 고칠 수
+                # 있는 고장이 올 때 남은 시도가 없다. 미루고 알린다 — 설계가 약속한 동작이다.
+                raise QuotaExhausted(
+                    "모형 한도에 막혔다 — 이 회차는 미룬다. 자격증명을 바꾸거나 한도가 "
+                    f"돌아온 뒤 다시 깨어난다: {trouble.strip()[:300]}"
+                )
             raise RuntimeError(
                 f"모형 호출이 종료 코드 {completed.returncode}로 끝났다: "
                 f"{(completed.stderr or '').strip()[:400]}"
@@ -230,6 +241,14 @@ def pytest_result(run: Runner, paths: Sequence[str] = ()) -> testgen.Result:
     return testgen.Result.GREEN if passed else testgen.Result.RED
 
 
+class QuotaExhausted(RuntimeError):
+    """모형 한도에 막혔다. 고장이 아니므로 시도 수에 세지 않는다."""
+
+
+class NoTestsProposed(RuntimeError):
+    """모형이 시험 변경을 하나도 내놓지 않았다. 네 번 돌리기 전에 멈춘다."""
+
+
 @dataclass(frozen=True)
 class Signal:
     """고리를 깨운 것. 분류용 값과 호출 흐름을 함께 들고 있다."""
@@ -311,6 +330,9 @@ def steps_for_ledger(
             model=reply.model or call.size,
             input_tokens=reply.input_tokens,
             output_tokens=reply.output_tokens,
+            # 계획과 대조하는 것은 **부른 쪽이 정한 크기**다. 모형이 돌려준 이름으로 대조하면
+            # 이름과 크기를 견주는 일이 되어 늘 어긋난다.
+            size=call.size,
         )
         for call, reply in zip(calls, replies)
     )
@@ -324,26 +346,9 @@ def records_for_ledger(changes: Sequence[fences.Change]) -> tuple[ledger.ChangeR
         for change in changes
     )
 
-
-def deploy_outcome(
-    state: release.ReleaseState,
-) -> tuple[str, str]:
-    """배포 뒤 다음 걸음과 그 사유. `release.next_step`을 그대로 쓴다 — 두 번째 판정을 여기
-    두지 않는다(길이 둘이면 한쪽에 조건을 더하는 날 다른 쪽이 그대로 남는다)."""
-    outcome = release.next_step(state)
-    return outcome.action, outcome.reason
-
-
-#: 모형이 수정안을 돌려주는 모양. 한 변경은 **바꾼 뒤의 전체 본문**이다.
-#:
-#: diff를 모형에게 받지 않고 여기서 계산하는 이유: 울타리가 diff를 보고 판정한다
-#: (`fences._test_evidence`는 지운 단정과 더한 단정을 센다). diff를 모형이 적으면 본문과 다른
-#: diff를 적는 것이 그 울타리를 넘는 가장 싼 길이 된다. 본문만 받고 diff를 저장소의 현재
-#: 내용과 비교해 만들면 그 길이 없다.
 PROPOSAL_FORMAT = """\
 {"changes": [{"path": "src/...", "content": "<바꾼 뒤의 전체 본문>",
   "rationale": "<이 변경이 고친 오류와 어떻게 이어지는지>", "kind": "code" 또는 "test"}]}"""
-
 
 @dataclass(frozen=True)
 class ProposedChange:
@@ -462,6 +467,15 @@ def observe_four_runs(
     """
     code = [change for change in proposed if change.kind != "test"]
     tests = [change for change in proposed if change.kind == "test"]
+    if not tests:
+        # 시험이 하나도 없으면 **무엇을 재야 하는지가 없다.** 빈 목록으로 pytest를 부르면 스위트
+        # 전체가 "새 시험"으로 측정되고, 그 색이 `revert_went_red`로 원장에 적힌다 — 다른 것을
+        # 재고 그 값을 이 회차의 증거라고 적는 상태다. 뒤의 판정이 어차피 거절하므로 여기서
+        # 떨어뜨리면 네 번 돌리는 값비싼 일도 아낀다.
+        raise NoTestsProposed(
+            "수정안에 시험 변경이 하나도 없다 — 고친 것을 지키는 유일한 장치가 시험이고, "
+            "없으면 무엇을 재야 하는지도 정해지지 않는다."
+        )
 
     suite_before = pytest_result(run)
     for change in tests:
@@ -602,7 +616,17 @@ def one_round(
     if not ok:
         return Round(blocked_because=tuple(reasons))
 
-    observations = observe_four_runs(workspace, proposed, run_tests)
+    try:
+        observations = observe_four_runs(workspace, proposed, run_tests)
+    except NoTestsProposed as problem:
+        workspace.restore()
+        return Round(blocked_because=(str(problem),))
+    except BaseException:
+        # **쓴 것을 반드시 되돌린다.** 거절된 회차의 수정이 디스크에 남으면 다음 회차의
+        # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로
+        # 거절된다 — 고리가 조용히 영구 정지한다.
+        workspace.restore()
+        raise
     return Round(
         run=ledger.RepairRun(
             trace_id=signal.trace_id,
@@ -664,21 +688,40 @@ def integrate(run: Runner, branch: str, message: str) -> tuple[bool, str]:
     return True, NEWLINE.join(transcript)
 
 
-def verify_deployment(run: Runner) -> tuple[bool, str]:
-    """배포 뒤 검증. **고리의 성공 조건이다** — 컨테이너가 떴는지가 아니라 이것이 통과하는 것이다."""
-    return run(["python", "-X", "utf8", "scripts/verify_deployment.py"])
+def head_commit(run: Runner) -> str:
+    """작업 복사본이 지금 가리키는 커밋. 비면 읽지 못한 것이다."""
+    ok, output = run(["git", "rev-parse", "HEAD"])
+    return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
-def rollback(run: Runner, container: str, image: str) -> tuple[bool, str]:
-    """되돌린다. 절차는 `release.rollback_commands`가 소유한다 — 여기서 다시 적으면 두 벌이 되고,
-    한쪽만 고쳐지는 날 배포가 아는 되돌리기와 고리가 아는 되돌리기가 어긋난다."""
-    transcript = []
-    for line in release.rollback_commands(container, image):
-        ok, output = run(["bash", "-lc", line])
-        transcript.append(f"$ {line}{NEWLINE}{output}")
-        if not ok:
-            return False, NEWLINE.join(transcript)
-    return True, NEWLINE.join(transcript)
+def environment_problem(run: Runner, workspace: Path) -> str | None:
+    """이 자리에서 회차를 돌릴 수 있는가. 못 하면 그 사유.
+
+    기동 전에 본다. 돌다가 알면 그 회차는 반쯤 일한 상태로 끝나고, 그 상태는 작업 복사본에
+    잔재를 남긴다. 그리고 "환경이 없어서 못 했다"가 "고칠 수 없었다"처럼 보인다 — 사람이 해야
+    하는 일이 전혀 다르다.
+    """
+    if not (workspace / ".git").exists():
+        return (
+            f"{workspace}가 git 복사본이 아니다 — 고친 것을 커밋할 수 없고, 커밋되지 않은 수정은 "
+            f"배포에 도달하지 못한다(배포는 커밋된 HEAD를 묶는다)."
+        )
+    for tool, why in (
+        ("git", "고친 것을 커밋해야 배포에 도달한다"),
+        ("gh", "병합이 이 고리의 통합 단계다"),
+        ("claude", "모형을 부를 자리가 없으면 진단이 시작되지 않는다"),
+    ):
+        found, _ = run(["sh", "-lc", f"command -v {tool}"])
+        if not found:
+            return f"{tool}가 이 자리에 없다 — {why}."
+    clean, output = run(["git", "status", "--porcelain"])
+    if clean and output.strip():
+        return (
+            "작업 복사본에 커밋되지 않은 변경이 남아 있다 — 지난 회차의 잔재일 수 있고, 그 위에서 "
+            "돌면 이번 회차가 남의 변경을 자기 것으로 커밋한다. "
+            "`git reset --hard && git clean -fd` 뒤에 다시 시작할 것."
+        )
+    return None
 
 
 def _round_payload(round_outcome: Round) -> dict[str, object]:
@@ -696,12 +739,12 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     assert run is not None
     ok, reasons = release.may_merge(run, round_outcome.observations)
     return {
-        "action": "ready" if ok else "not_merged",
+        "action": "merge_ok" if ok else "not_merged",
         "reasons": reasons,
         "detail": ledger.as_audit_detail(run),
         "trace_id": run.trace_id,
         "plan_violations": diagnose.model_plan_violations(
-            [(step.name, step.model) for step in run.steps]
+            [(step.name, step.size) for step in run.steps]
         ),
     }
 
@@ -729,6 +772,17 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
             last_accepted=state.get("last_accepted") or None,  # type: ignore[arg-type]
         )
     )
+    # 배포·검증·되돌리기 결과도 원장에 남긴다. 한때 이 셋은 알림 문장과 작업 로그에만 있었고,
+    # 보존 기간이 지나면 "그 배포가 검증을 통과했는가"에 답할 자리가 없었다. 회차 기록과는
+    # 같은 `trace_id`로 이어진다.
+    with audited_round("repair_settle", kind=AuditKind.REPAIR, actor=ACTOR) as detail:
+        detail["trace_id"] = state.get("revision", "")
+        detail["deployed"] = bool(state.get("healthy"))
+        detail["verified"] = state.get("verified")
+        detail["rolled_back_because"] = (
+            outcome.reason if outcome.action in ("rollback", "escalate") else ""
+        )
+        detail["outcome"] = outcome.action
     return {
         "action": outcome.action,
         "reason": outcome.reason,
@@ -769,12 +823,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(_settle_payload(payload), ensure_ascii=False))
         return 0
 
-    problem = credential_problem_now() if not args.scripted else None
+    root = Path(args.workspace).resolve()
+    run_shell = shell_runner(root)
+    # 자격증명과 환경을 **일 시작 전에** 본다. 모형 없이 흐름을 돌려 볼 때는 모형 자격증명을
+    # 요구하지 않는다(그것이 이 모드의 목적이다) — 그 밖의 환경은 그대로 본다.
+    problem = (credential_problem_now() if not args.scripted else None) or environment_problem(
+        run_shell, root
+    )
     if problem:
         print(json.dumps({"action": "cannot_start", "reason": problem}, ensure_ascii=False))
         return 1
 
-    root = Path(args.workspace).resolve()
     model: Model = (
         ScriptedModel(
             replies=[
@@ -789,14 +848,80 @@ def main(argv: Sequence[str] | None = None) -> int:
             timeout=args.model_timeout,
         )
     )
-    outcome = one_round(
-        signal_from_event(payload),
-        model=model,
-        workspace=Workspace(root=root),
-        run_tests=shell_runner(root),
-    )
-    print(json.dumps(_round_payload(outcome), ensure_ascii=False))
+    trace_id = str(payload.get("trace_id", ""))
+    try:
+        outcome = one_round(
+            signal_from_event(payload),
+            model=model,
+            workspace=Workspace(root=root),
+            run_tests=run_shell,
+        )
+    except QuotaExhausted as waiting:
+        # 미룬 회차는 **고장을 소비하지 않았다**. 시도 수를 올리지 않는 쪽이 부르는 쪽이고,
+        # 그 판단의 근거가 이 이름이다.
+        print(json.dumps({"action": "deferred", "reason": str(waiting)}, ensure_ascii=False))
+        return 0
+    result = _round_payload(outcome)
+    if result["action"] == "merge_ok":
+        result.update(_integrate_and_record(run_shell, trace_id, outcome))
+    _record(result, trace_id, outcome)
+    print(json.dumps(result, ensure_ascii=False))
     return 0
+
+
+def _integrate_and_record(
+    run: Runner, trace_id: str, outcome: Round
+) -> dict[str, object]:
+    """고친 것을 **커밋한다.** 이 단계가 없으면 그 수정은 배포에 도달하지 못한다.
+
+    배포는 `git archive`로 **커밋된 HEAD**를 묶는다. 파일만 고쳐 둔 회차는 수정 이전 상태를
+    배포하고, 배포 후 검증은 그 이전 상태를 보고 초록을 낸다 — 고리가 고치지 않은 것을 고쳤다고
+    기록하는, 이 고리에서 가장 조용한 거짓 성공이다.
+
+    그래서 커밋한 **SHA를 함께 돌려준다.** 배포하는 쪽이 그 SHA가 지금 HEAD인지 확인한 뒤에만
+    배포한다 — 그래야 "무엇이 배포됐는가"에 답할 수 있다.
+    """
+    assert outcome.run is not None
+    ok, transcript = integrate(
+        run,
+        branch=f"repair/{trace_id or 'unknown'}",
+        message=(
+            f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
+            f"추적: {trace_id}{NEWLINE}"
+            + NEWLINE.join(
+                f"- {change.path}: {change.rationale}" for change in outcome.run.changes
+            )
+        ),
+    )
+    return {
+        "action": "integrated" if ok else "not_integrated",
+        "commit": head_commit(run) if ok else "",
+        "integration_log": transcript[-2000:],
+    }
+
+
+def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
+    """회차를 **감사 원장에** 남긴다. 알림과 작업 로그는 보존 기간이 지나면 사라진다.
+
+    받아들여진 회차는 `audited_repair`로 남긴다 — 그쪽이 기록이 모자란 회차를 성공으로
+    받아들이지 않는 판정을 들고 있다. 손대지 않기로 한 회차와 울타리에 걸린 회차는 `RepairRun`이
+    없으므로 종류와 사유만 남긴다. **그 둘도 남겨야 한다**: 울타리가 몇 번 걸렸는지가 울타리를
+    조정할 유일한 데이터이고, 남기지 않으면 그 수를 셀 자리가 없다.
+
+    원장에 적지 못하는 것이 회차를 실패시키지는 않는다(`audited_round`가 경고로 남긴다) — 다만
+    기록이 모자란 회차는 `audited_repair`가 성공으로 받아들이지 않는다.
+    """
+    action = str(result.get("action", ""))
+    if outcome.run is not None:
+        with audited_repair(f"repair_{action}") as detail:
+            detail["run"] = outcome.run
+            detail["trace_id"] = trace_id
+            detail["commit"] = result.get("commit", "")
+        return
+    with audited_round(f"repair_{action}", kind=AuditKind.REPAIR, actor=ACTOR) as detail:
+        detail["trace_id"] = trace_id
+        detail["reason"] = result.get("reason", "")
+        detail["crossed_fences"] = list(result.get("reasons") or [])
 
 
 if __name__ == "__main__":

@@ -471,6 +471,7 @@ def fail_with_alert(
     trace_id: str = "",
     dag: str = "",
     task: str = "",
+    event: dict | None = None,
 ) -> None:
     """사유가 있으면 **보내고 나서** 실패로 올린다. 없으면 아무것도 하지 않는다.
 
@@ -495,6 +496,12 @@ def fail_with_alert(
     """
     if not reason:
         return
+    # 기계용 이벤트를 **같은 자리에서** 발행한다. 판정하는 작업은 실패를 예외로 올리지 않고
+    # 문장으로 알리므로, 발행이 예외 경로에만 있으면 고치려던 고장이 기계에 영원히 도달하지
+    # 않는다. 문구를 되읽는 대신 부르는 쪽이 아는 사실을 값으로 받는다 — 문구 파싱은 문구를
+    # 다듬는 날 조용히 깨진다.
+    if event:
+        repair_events.publish({**event, "trace_id": trace_id, "dag": dag or "", "task": task or ""})
     lead = [reason, *history_lines(report, title, dag=dag, task=task, trace_id=trace_id)]
     if report is None:
         delivery = notify(target, title, lead, trace_id=trace_id)
@@ -544,7 +551,7 @@ def log_incident(
     logger.error(NEWLINE.join(body))
 
 
-def crash_alert(target: WebhookTarget, logger: Logger):
+def crash_alert(target: WebhookTarget, logger: Logger, *, publish: bool = True):
     """작업이 **예외로 죽을 때** 보낼 콜백을 만든다.
 
     ## 왜 판정만으로 부족한가
@@ -556,6 +563,11 @@ def crash_alert(target: WebhookTarget, logger: Logger):
     그 경로로 죽는 것이 오히려 **더 심한 실패**다: 접속 수단이 없거나 인증이 끊겼거나 제한
     시간을 넘긴 경우이고, 판정 실패(수집 결과가 나빴다)보다 손을 써야 할 일이 크다. 가장 큰
     실패 부류가 알림 밖에 있었다.
+
+    `publish=False`로 부르는 자리: 자동 수정 고리 자신의 배선이다. 자기 실패를 발행하면 다음
+    회차가 **자기 집행부를 수리 대상으로 집는다** — 고치려는 고장과 고치는 도구가 같아지는
+    상태이고, 그 회차는 울타리에 걸리거나 더 나쁘게는 걸리지 않는다. 사람에게 가는 알림은
+    그대로 나간다.
 
     오케스트레이터가 이 함수를 작업 맥락과 함께 부른다. 그 맥락에서 꺼내는 것은 **작업 이름과
     터진 예외**뿐이다 — 더 꺼내면 오케스트레이터 판 올림에 따라 깨지고, 깨진 알림은 안 오는
@@ -592,7 +604,7 @@ def crash_alert(target: WebhookTarget, logger: Logger):
         # 같은 사실을 **기계용 경로로도** 낸다. 사람에게는 아래의 문장으로, 자동 수정 고리에게는
         # 값으로 — 문구를 다듬는 날 고리가 조용히 깨지는 것을 막는다(`repair_events` 머리말).
         # 발행이 실패해도 여기서 멈추지 않는다: 이 자리는 실패를 알리는 길 위다.
-        if error is not None:
+        if error is not None and publish:
             repair_events.publish(
                 repair_events.from_exception(
                     error, trace_id=trace_id, dag=dag_id, task=task_id

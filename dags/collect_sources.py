@@ -48,6 +48,7 @@ from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
     collection_failure_report,
+    failure_event,
     failure_reason,
     list_sources,
     record_failure_reason,
@@ -189,6 +190,10 @@ def collect_sources() -> None:
                 summary, context=(f"추적: {trace_id}", f"회차: {DAG_ID}")
             ),
             trace_id=trace_id,
+            dag=DAG_ID,
+            # 사람에게 가는 문장과 **같은 사실**을 기계에도 보낸다. 이 경로가 없으면 수집 실패는
+            # 예외가 아니라 결과로 돌아오므로 자동 수정 고리에 영원히 도달하지 않는다.
+            event=failure_event(summary),
         )
         # 기록 실패는 수집 실패와 **손 쓸 곳이 다르다**(저장소 쪽이다). 그래서 따로 올린다.
         fail_with_alert(

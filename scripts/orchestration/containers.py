@@ -708,6 +708,38 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     return None
 
 
+def failure_event(summary: dict[str, object]) -> dict[str, object] | None:
+    """이 회차의 실패를 **기계가 읽을 수 있는 사실**로. 성공이면 `None`.
+
+    사유 한 줄과 따로 두는 이유: 사람이 읽는 문장과 기계가 읽는 값은 수명이 다르다. 문장을
+    다듬는 날 값까지 바뀌면 분류가 조용히 틀리기 시작한다 — 그 틀림은 아무것도 실패시키지 않는다.
+
+    `out_of_memory`를 따로 싣는 이유: 상한에 걸려 죽은 수집은 코드를 고쳐서 낫는 고장이 아니다.
+    그 구분이 값에 없으면 고리가 파서를 고치려 든다.
+    """
+    if failure_reason(summary) is None:
+        return None
+    failed = summary.get("failed_sources")
+    records = summary.get("records")
+    kinds: dict[str, object] = {}
+    if isinstance(records, list):
+        for record in records:
+            if isinstance(record, dict) and not record.get("ok"):
+                kinds[str(record.get("source", ""))] = {
+                    "exit_code": record.get("exit_code"),
+                    "out_of_memory": bool(record.get("out_of_memory")),
+                    "failed_items": record.get("failed_items"),
+                }
+    return {
+        "code": "COLLECTION_ROUND",
+        "details": {
+            "total": summary.get("total"),
+            "failed_sources": list(failed) if isinstance(failed, list) else [],
+            "sources": kinds,
+        },
+    }
+
+
 #: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.
 REPORT_TAIL_LINES: Final = 4
 

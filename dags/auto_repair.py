@@ -46,7 +46,9 @@ logger = logging.getLogger(__name__)
 
 CONFIG = RepairConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
-ON_CRASH = crash_alert(ALERT, logger)
+# `publish=False`: 고리 자신의 실패를 기계 이벤트로 발행하지 않는다. 발행하면 다음 회차가
+# 자기 집행부를 수리 대상으로 집는다 — 사람에게 가는 알림은 그대로 나간다.
+ON_CRASH = crash_alert(ALERT, logger, publish=False)
 
 DAG_ID = "auto_repair"
 
@@ -60,8 +62,14 @@ LAUNCH = loop.Launch(
     model_timeout=CONFIG.model_timeout,
     image=CONFIG.image,
     container=CONFIG.container,
-    round_input=f"{CONFIG.workspace}/.repair-round-input.json",
-    settle_input=f"{CONFIG.workspace}/.repair-settle-input.json",
+    round_input=f"{CONFIG.workspace}/round-input.json",
+    settle_input=f"{CONFIG.workspace}/settle-input.json",
+    attempt_file=CONFIG.attempt_file,
+    accepted_file=CONFIG.accepted_file,
+    vm=CONFIG.vm,
+    zone=CONFIG.zone,
+    project=CONFIG.project,
+    python=CONFIG.python,
 )
 
 

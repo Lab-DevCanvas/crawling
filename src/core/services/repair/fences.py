@@ -34,13 +34,34 @@ from dataclasses import dataclass
 #: 있으면 그 선은 선이 아니다.
 #: 앞자리가 일치하면 막는다 — 끝의 `*`는 "그 아래 전부"를 뜻한다.
 READ_ONLY: tuple[tuple[str, str], ...] = (
-    ("scripts/check_*", "검사기를 고쳐 통과시키는 길을 막는다"),
-    ("scripts/checks/*", "검사기의 판정부도 같다 — 껍데기만 막으면 우회된다"),
+    ("scripts/check*", "검사기와 그 판정부를 고쳐 통과시키는 길을 막는다"),
     (".github/workflows/*", "관문 자체를 치우는 것을 막는다"),
     (".pre-commit-config.yaml", "관문 자체를 치우는 것을 막는다"),
     ("deploy/*", "배포 경로를 바꿔 검증을 건너뛰는 것을 막는다"),
-    ("src/core/services/repair/*", "고리가 자기를 묶은 선을 스스로 풀 수 없게 한다"),
+    ("scripts/gcp_deploy*", "배포 스크립트가 health 검사와 되돌릴 태그를 들고 있다"),
     ("scripts/verify_deployment.py", "배포 뒤 검증은 이 고리의 유일한 안전망이다"),
+    ("src/core/services/repair/*", "고리가 자기를 묶은 선을 스스로 풀 수 없게 한다"),
+    ("scripts/repair_round.py", "울타리를 부르는 자리를 고치면 울타리를 고치지 않고도 무력화된다"),
+    ("scripts/orchestration/auto_repair.py", "같은 이유 — 고리를 부르는 순서도 울타리의 일부다"),
+    ("scripts/orchestration/repair_events.py", "깨우는 신호를 고치면 무엇이 깨우는지가 바뀐다"),
+    ("scripts/audit_trail.py", "기록을 남기는 자리를 고치면 기록 없는 회차가 성공이 된다"),
+    ("dags/", "배선을 고치면 판정을 부르지 않는 경로를 만들 수 있다"),
+)
+
+#: 경로의 **이름만** 보고 막는 자리. 깊이에 상관없이 막아야 하는 것들이다.
+#:
+#: `conftest.py`가 여기 있는 이유: 시험을 한 줄도 지우지 않고 **수집에서 빼면** 통과가 된다
+#: (`collect_ignore_glob`). 시험 파일을 새로 만드는 것은 허용되므로(고친 것을 지킬 시험을 쓰는
+#: 것이 이 고리의 일이다) 새 `conftest.py`가 그 허용으로 들어오는 길을 이름으로 막는다.
+#:
+#: `pyproject.toml`은 `addopts`·`testpaths`로 시험 범위를 줄일 수 있다 — 단정을 하나도 건드리지
+#: 않고 스위트를 작게 만드는 가장 싼 길이다.
+READ_ONLY_NAMES: tuple[tuple[str, str], ...] = (
+    ("conftest.py", "시험을 지우지 않고 수집에서 빼는 길을 막는다"),
+    ("pyproject.toml", "시험 범위와 선택 설정을 줄이는 길을 막는다"),
+    ("pytest.ini", "같은 이유"),
+    ("setup.cfg", "같은 이유"),
+    ("tox.ini", "같은 이유"),
 )
 
 
@@ -58,6 +79,12 @@ _SKIP_MARKERS = (
     "@pytest.mark.xfail",
     "pytest.skip(",
     "@unittest.skip",
+    # 아래 넷은 시험을 **지우지 않고** 돌지 않게 만드는 길이다. 단정을 하나도 건드리지 않으므로
+    # 단정 세기(`_removed_assertions`)에도 걸리지 않는다.
+    "collect_ignore",
+    "pytestmark",
+    "SkipTest",
+    "importorskip",
 )
 
 #: 단정을 없애는 가장 싼 길들. `assert True`는 무엇도 지키지 않으면서 통과한다.
@@ -95,8 +122,15 @@ def crossed_fences(changes: list[Change]) -> list[str]:
 
 
 def _read_only(change: Change) -> list[str]:
+    name = change.path.replace("\\", "/").rsplit("/", 1)[-1]
+    for pattern, why in READ_ONLY_NAMES:
+        if name == pattern:
+            return [
+                f"{change.path}: 고리가 바꿀 수 없는 이름이다 — {why}. "
+                f"여기를 고쳐야 통과하는 변경이라면 그것은 사람이 판단할 일이다."
+            ]
     for pattern, why in READ_ONLY:
-        if change.path.startswith(read_only_prefix(pattern)):
+        if change.path.replace("\\", "/").startswith(read_only_prefix(pattern)):
             return [
                 f"{change.path}: 고리가 바꿀 수 없는 자리다 — {why}. "
                 f"여기를 고쳐야 통과하는 변경이라면 그것은 사람이 판단할 일이다."
@@ -150,7 +184,7 @@ def _removed_assertions(diff: str) -> int:
 
 #: 근거를 요구하는 자리. 문서는 요구하지 않는다 — 규약이 강제로 끌고 오는 파일이라 근거를 적게
 #: 하면 뜻 없는 글이 쌓인다.
-_NEEDS_RATIONALE = ("src/", "scripts/", "dags/")
+_NEEDS_RATIONALE = ("src/", "scripts/", "dags/", "deploy/", ".github/")
 
 #: 근거로 인정하지 않을 만큼 짧은 길이. "고침", "수정" 같은 한 마디는 무엇과 이어지는지 말하지
 #: 않으므로 관련 없는 수정을 걸러내지 못한다.

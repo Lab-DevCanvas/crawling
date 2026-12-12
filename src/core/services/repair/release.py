@@ -36,9 +36,10 @@ docker도 없다.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.core.services.repair import budget, ledger, testgen
+from src.core.services.repair import budget, diagnose, ledger, testgen
 
 #: 지금 돌고 있는 것을 가리는 태그와 되돌릴 자리를 가리는 태그. `scripts/gcp_deploy.sh`가 쓰는
 #: 이름과 같아야 한다 — 다르면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다.
@@ -59,6 +60,14 @@ def may_merge(
     reasons = list(reasons)
     reasons += testgen.evidence_problems(observations)
     reasons += testgen.missing_tests([change.path for change in run.changes])
+    # 진단을 싼 모형으로 돌린 회차는 그 뒤 전부가 헛될 수 있으므로 결과를 믿을 근거가 없다.
+    # 계획보다 큰 모형을 쓴 쪽은 막지 않는다 — 이유는 `diagnose.cheapened_diagnosis`에 있다.
+    too_expensive = budget.round_too_expensive(run.total_tokens)
+    if too_expensive:
+        reasons.append(too_expensive)
+    reasons += diagnose.cheapened_diagnosis(
+        [(step.name, step.size) for step in run.steps]
+    )
     return (not reasons), reasons
 
 
@@ -148,18 +157,44 @@ def next_step(state: ReleaseState) -> Outcome:
     return Outcome("rollback", decision.reason)
 
 
-def rollback_commands(container: str, image: str) -> tuple[str, ...]:
+def rollback_commands(
+    container: str, image: str, *, memory_limit: str = "1g"
+) -> tuple[str, ...]:
     """되돌리기 절차. 배포 스크립트가 health 실패에서 하는 것과 **같은 순서**다.
+
+    **이 줄들은 API가 도는 기계 안에서, `~/crawling`에서 돌아야 한다.** 그 계약을 글로 적는
+    이유: 한때 이 줄을 오케스트레이터에서 그대로 실행했다. 그곳에는 docker도 그 컨테이너도
+    없으므로 첫 줄에서 실패하고, 그 실패는 "되돌린 자리도 검증을 통과하지 못했다"는 가장 나쁜
+    보고로 바뀐다 — 안전하게 멈추는 것이 구조적으로 불가능해진다. 보내는 쪽은
+    `remote_rollback`으로 감싼다.
 
     문장으로 두는 이유: 이 모듈은 판정만 하고 실행하지 않는다. 고리가 이 순서를 그대로 보내고,
     사람도 같은 줄을 손으로 돌릴 수 있다 — 되돌리기가 고리 안에만 있으면 고리가 죽은 날 되돌릴
     방법이 없다.
+
+    `memory_limit`을 받는 이유: 배포가 세운 컨테이너에는 메모리 상한이 걸려 있다. 되돌린
+    컨테이너에만 그것이 빠지면 되돌아간 자리가 배포된 자리와 다른 설정으로 돈다.
     """
     return (
+        "cd ~/crawling",
         f"sudo docker tag {image}:{ROLLBACK_TAG} {image}",
         f"sudo docker rm -f {container}",
         f"sudo docker run -d --name {container} --restart unless-stopped "
-        f"--log-driver journald -p 8000:8000 --env-file .env {image}",
+        f"--log-driver journald --memory={memory_limit} --memory-swap={memory_limit} "
+        f"-p 8000:8000 --env-file .env {image}",
         "curl -fsS http://localhost:8000/health",
         "PYTHONIOENCODING=utf-8 python -X utf8 scripts/verify_deployment.py",
+    )
+
+
+def remote_rollback(vm: str, zone: str, lines: Sequence[str]) -> str:
+    """`rollback_commands`를 **그 줄들이 돌아야 하는 기계로** 보내는 한 줄.
+
+    감싸는 자리를 판정부에 두는 이유: 어느 기계에서 도는지가 되돌리기의 일부다. 보내는 쪽에
+    맡기면 집행하는 곳마다 다르게 감싸고, 그중 하나는 감싸지 않는다.
+    """
+    script = " && ".join(lines)
+    return (
+        f'gcloud compute ssh --quiet {vm} --zone={zone} '
+        f'--command="set -e && {script}"'
     )

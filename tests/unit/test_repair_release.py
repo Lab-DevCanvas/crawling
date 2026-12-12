@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from src.core.services.repair import budget, release, testgen
 from src.core.services.repair.ledger import ChangeRecord, ModelStep, RepairRun
 
@@ -25,7 +27,7 @@ def _run(**overrides) -> RepairRun:
         rule_verdict="code",
         model_verdict="code",
         context_read=("src/collectors/job/saramin/parser.py",),
-        steps=(ModelStep("diagnose", "big", 1000, 200),),
+        steps=(ModelStep("diagnose", "claude-opus-5-5", 1000, 200, size="big"),),
         changes=(
             ChangeRecord(
                 "src/collectors/job/saramin/parser.py",
@@ -92,6 +94,28 @@ class TestTheOneDoorToMerge:
         )
         assert not ok
         assert any("울타리" in reason for reason in reasons)
+
+    def test_a_diagnosis_run_on_the_cheap_model_blocks_the_merge(self):
+        """진단이 틀리면 그 뒤 전부가 헛되므로 그 회차의 결과를 믿을 근거가 없다."""
+        ok, reasons = release.may_merge(
+            _run(steps=(ModelStep("diagnose", "claude-haiku-5-5", 400, 80, size="small"),)),
+            GOOD_OBSERVATIONS,
+        )
+        assert not ok
+        assert any("진단" in reason for reason in reasons)
+
+    def test_using_the_big_model_for_the_edit_does_not_block_the_merge(self):
+        """비싸다는 이유로 맞게 고친 변경을 버리지 않는다 — 그쪽은 기록하고 알린다."""
+        ok, reasons = release.may_merge(
+            _run(
+                steps=(
+                    ModelStep("diagnose", "claude-opus-5-5", 1000, 200, size="big"),
+                    ModelStep("edit", "claude-opus-5-5", 900, 300, size="big"),
+                )
+            ),
+            GOOD_OBSERVATIONS,
+        )
+        assert ok, reasons
 
     def test_an_unverified_suite_run_blocks_the_merge(self):
         ok, _ = release.may_merge(_run(), testgen.Observations())
@@ -200,7 +224,22 @@ class TestTheRollbackItselfIsVerified:
 class TestTheRollbackPathMatchesTheDeployScript:
     def test_it_rolls_back_through_the_image_tag(self):
         commands = release.rollback_commands("taco-api", "taco-crawling")
-        assert f"taco-crawling:{release.ROLLBACK_TAG}" in commands[0]
+        assert any(f"taco-crawling:{release.ROLLBACK_TAG}" in line for line in commands)
+
+    def test_the_rollback_runs_where_the_container_is(self):
+        """이 줄을 오케스트레이터에서 돌리면 docker도 그 컨테이너도 없어 첫 줄에서 실패하고,
+        그 실패는 "되돌린 자리도 검증을 통과하지 못했다"는 가장 나쁜 보고로 바뀐다."""
+        one_line = release.remote_rollback(
+            "taco-crawling-vm", "us-central1-a", release.rollback_commands("taco-api", "x")
+        )
+        assert one_line.startswith("gcloud compute ssh")
+        assert "taco-crawling-vm" in one_line and "us-central1-a" in one_line
+        assert "verify_deployment.py" in one_line
+
+    def test_the_rolled_back_container_keeps_the_memory_limit(self):
+        """되돌린 자리만 상한이 빠지면 배포된 자리와 다른 설정으로 돈다."""
+        commands = release.rollback_commands("taco-api", "x", memory_limit="700m")
+        assert any("--memory=700m" in line for line in commands)
 
     def test_the_tag_names_are_the_ones_the_deploy_script_uses(self):
         """다른 이름을 쓰면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다."""
@@ -212,3 +251,87 @@ class TestTheRollbackPathMatchesTheDeployScript:
     def test_the_rollback_ends_with_the_verifier_not_with_health(self):
         commands = release.rollback_commands("taco-api", "taco-crawling")
         assert "verify_deployment.py" in commands[-1]
+
+
+class TestTheNamesTheLoopRollsBackWith:
+    """고리가 되돌릴 이름이 배포가 쓰는 이름과 같은가.
+
+    처음에 이미지 이름을 `taco-crawling`으로 적었는데 그 기계에 그런 이미지가 없었다. 되돌리기는
+    없는 태그를 걸려다 실패하고, **그 실패는 되돌려야 하는 순간에 처음 드러난다** — 고리가 사람을
+    부르려는 바로 그 자리다.
+    """
+
+    @staticmethod
+    def _declared(name: str) -> str:
+        import re
+
+        from dags._config import REPO_ROOT
+
+        script = (REPO_ROOT / "scripts" / "gcp_deploy.sh").read_text(encoding="utf-8")
+        found = re.search(rf'^{name}="([^"]+)"', script, re.M)
+        assert found, f"배포 스크립트에 {name}이 없다 — 이 시험의 전제가 깨졌다"
+        return found.group(1)
+
+    def test_the_image_name_matches_the_deploy_script(self):
+        from dags._config import RepairConfig
+
+        assert RepairConfig.from_environment().image == self._declared("IMAGE_NAME")
+
+    def test_the_container_name_matches_the_deploy_script(self):
+        from dags._config import RepairConfig
+
+        assert RepairConfig.from_environment().container == self._declared("CONTAINER_NAME")
+
+
+class TestARoundThatOutgrewItsPlan:
+    """한 회차가 쓸 수 있는 몫을 넘긴 회차를 받아들이지 않는다.
+
+    토큰을 아끼려는 것이 아니다. 넘겼다는 것은 맥락이 계획보다 커졌다는 뜻이고, 그 회차의
+    판단은 계획한 모양으로 내려지지 않았다.
+    """
+
+    def test_a_round_over_the_cap_may_not_merge(self):
+        ok, reasons = release.may_merge(
+            _run(
+                steps=(
+                    ModelStep(
+                        "diagnose",
+                        "claude-opus-5-5",
+                        budget.MAX_ROUND_TOKENS,
+                        1,
+                        size="big",
+                    ),
+                )
+            ),
+            GOOD_OBSERVATIONS,
+        )
+        assert not ok
+        assert any("한 회차 몫" in reason for reason in reasons)
+
+    def test_the_cap_exists_at_all(self):
+        """값이 미정이어도 상한은 있어야 한다 — 없으면 한 회차가 한도를 통째로 먹는다."""
+        assert budget.MAX_ROUND_TOKENS > 0
+        assert budget.round_too_expensive(budget.MAX_ROUND_TOKENS) is None
+
+
+class TestTheSignalThatTheQuotaIsGone:
+    """남은 한도를 수로 읽는 길이 없으므로, 실제로 관측되는 신호로 가린다."""
+
+    @pytest.mark.parametrize(
+        "output",
+        [
+            "Claude usage limit reached. Your limit will reset at 3pm.",
+            "Error: rate limit exceeded",
+            "monthly quota exhausted",
+            "한도에 도달했다",
+        ],
+    )
+    def test_a_limit_message_is_recognised(self, output):
+        assert budget.quota_exhausted(output)
+
+    @pytest.mark.parametrize(
+        "output",
+        ["ModuleNotFoundError: No module named 'bs4'", "exit code 1", ""],
+    )
+    def test_an_ordinary_failure_is_not_a_limit(self, output):
+        assert not budget.quota_exhausted(output)

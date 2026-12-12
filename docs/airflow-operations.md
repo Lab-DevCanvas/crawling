@@ -1,4 +1,4 @@
-> 버전: 1.27 · 최종 갱신: 2026-12-12
+> 버전: 1.28 · 최종 갱신: 2026-12-12
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -367,6 +367,12 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `REPAIR_CONTAINER` | 되돌릴 때 다시 띄울 컨테이너 이름 |
 | `REPAIR_MODEL_TIMEOUT_SECONDS` | 모형 한 번 호출을 끊는 시간 |
 | `REPAIR_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
+| `REPAIR_VM` | **회차가 도는 기계.** 비우면 오케스트레이터에서 돌고, 그곳의 저장소 사본은 읽기 전용이며 pytest도 의존성도 없다 — 고리가 한 줄도 고치지 못하고 빨간 알림만 쌓는다 |
+| `REPAIR_ZONE` | 그 기계의 구역 |
+| `REPAIR_PROJECT` | 그 기계의 프로젝트. 비우면 기본 프로젝트 |
+| `REPAIR_PYTHON` | 저장소 의존성과 pytest가 든 해석기의 경로. 비우면 그 기계의 `python`을 쓴다 — 그것이 그 해석기라고 가정하지 않는다 |
+| `REPAIR_ATTEMPT_FILE` | 한 고장에 몇 번 시도했는지 적어 두는 자리. **회차 밖에 있어야** 상한이 뜻을 갖는다 — 지우면 모든 고장이 첫 시도로 돌아간다 |
+| `REPAIR_ACCEPTED_FILE` | 마지막으로 검증을 통과한 리비전. 되돌릴 때 돌아갈 자리이고, 비면 되돌릴 곳이 없다는 뜻이다 |
 
 #### 전수 재색인
 

@@ -60,25 +60,43 @@ class TestNotWakingTwiceOnTheSameEvent:
         marker = tmp_path / "events.read"
         repair_events.publish({"code": "A"}, ledger)
         assert len(repair_events.unread(ledger, marker)) == 1
-        repair_events.mark_read(ledger, marker)
+        repair_events.mark_read(1, ledger, marker)
         assert repair_events.unread(ledger, marker) == []
 
     def test_an_event_published_after_the_mark_is_seen(self, tmp_path):
         ledger = tmp_path / "events.jsonl"
         marker = tmp_path / "events.read"
         repair_events.publish({"code": "A"}, ledger)
-        repair_events.mark_read(ledger, marker)
+        repair_events.mark_read(1, ledger, marker)
         repair_events.publish({"code": "B"}, ledger)
         assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
 
     def test_a_broken_line_does_not_block_the_queue_forever(self, tmp_path):
-        """세지 않으면 그 한 줄이 맨 앞에 남아 같은 줄을 매 회차 다시 읽는다."""
+        """깨진 줄도 읽은 수에 센다 — 세지 않으면 맨 앞에 남아 매 회차 다시 읽는다."""
         ledger = tmp_path / "events.jsonl"
         marker = tmp_path / "events.read"
         ledger.write_text("{깨진 줄\n" + json.dumps({"code": "B"}) + "\n", encoding="utf-8")
         assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
-        repair_events.mark_read(ledger, marker)
+        repair_events.mark_read(2, ledger, marker)
         assert repair_events.unread(ledger, marker) == []
+
+    def test_the_events_a_round_did_not_pick_are_not_lost(self, tmp_path):
+        """한 회차가 하나만 집는 설계와 겹쳐 나머지가 사라지던 자리다 — 유실은 아무것도
+        실패시키지 않으므로 드러나지 않는다."""
+        ledger = tmp_path / "events.jsonl"
+        marker = tmp_path / "events.read"
+        for code in ("A", "B", "C"):
+            repair_events.publish({"code": code}, ledger)
+        repair_events.mark_read(1, ledger, marker)
+        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B", "C"]
+        repair_events.mark_read(1, ledger, marker)
+        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["C"]
+
+    def test_the_marker_never_runs_past_what_was_published(self, tmp_path):
+        ledger = tmp_path / "events.jsonl"
+        marker = tmp_path / "events.read"
+        repair_events.publish({"code": "A"}, ledger)
+        assert repair_events.mark_read(99, ledger, marker) == 1
 
     def test_no_ledger_yet_is_not_an_error(self, tmp_path):
         assert repair_events.unread(tmp_path / "none.jsonl", tmp_path / "m") == []

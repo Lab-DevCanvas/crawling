@@ -52,13 +52,13 @@ def _model(verdict: str, changes: list[dict[str, str]]) -> ScriptedModel:
                 json.dumps({"verdict": verdict, "why": "선택자가 맞지 않는다"}),
                 input_tokens=900,
                 output_tokens=120,
-                model="big",
+                model="claude-opus-5-5",
             ),
             ModelReply(
                 json.dumps({"changes": changes}),
                 input_tokens=1200,
                 output_tokens=400,
-                model="small",
+                model="claude-haiku-5-5",
             ),
         ]
     )
@@ -89,7 +89,12 @@ class TestARoundThatGoesThrough:
                     "content": "def body(html):\n    return html\n",
                     "rationale": _RATIONALE,
                     "kind": "code",
-                }
+                },
+                {
+                    "path": _NEW_TEST,
+                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "kind": "test",
+                },
             ],
         )
         outcome = one_round(
@@ -110,13 +115,46 @@ class TestARoundThatGoesThrough:
                     "path": _PARSER,
                     "content": "def body(html):\n    return html\n",
                     "rationale": _RATIONALE,
-                }
+                },
+                {
+                    "path": _NEW_TEST,
+                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "kind": "test",
+                },
             ],
         )
         one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         assert [(call.step, call.size) for call in model.calls] == [
             ("diagnose", diagnose.BIG),
             ("edit", diagnose.SMALL),
+        ]
+
+    def test_a_round_that_followed_the_plan_reports_no_violation(self, workspace):
+        """기록에는 모형 **이름**이 남고 계획 비교는 **크기**로 한다. 한 칸에 둘을 섞었을 때는
+        계획을 지킨 회차가 매번 위반으로 잡혔고, 그 거짓 경보는 아무 결과도 없어 드러나지 않았다."""
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                },
+                {
+                    "path": _NEW_TEST,
+                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "kind": "test",
+                },
+            ],
+        )
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_always_green
+        )
+        sizes = [(step.name, step.size) for step in outcome.run.steps]
+        assert diagnose.model_plan_violations(sizes) == []
+        assert [step.model for step in outcome.run.steps] == [
+            "claude-opus-5-5",
+            "claude-haiku-5-5",
         ]
 
     def test_the_diff_is_computed_here_not_taken_from_the_model(self, workspace):
@@ -128,7 +166,12 @@ class TestARoundThatGoesThrough:
                     "path": _PARSER,
                     "content": "def body(html):\n    return html\n",
                     "rationale": _RATIONALE,
-                }
+                },
+                {
+                    "path": _NEW_TEST,
+                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "kind": "test",
+                },
             ],
         )
         outcome = one_round(
@@ -209,6 +252,72 @@ class TestRoundsThatStopEarly:
             one_round(
                 _signal(), model=model, workspace=workspace, run_tests=_always_green
             )
+
+
+class TestTheWorkspaceIsNotLeftDirty:
+    def test_a_fix_with_no_test_is_blocked_before_pytest_runs(self, workspace):
+        """빈 목록으로 pytest를 부르면 스위트 전체가 "새 시험"으로 측정되고, 그 색이 이 회차의
+        증거로 원장에 적힌다 — 다른 것을 재고 그 값을 증거라고 적는 상태다."""
+        ran: list[object] = []
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        outcome = one_round(
+            _signal(),
+            model=model,
+            workspace=workspace,
+            run_tests=lambda command: (ran.append(command), (True, ""))[1],
+        )
+        assert outcome.blocked_because
+        assert ran == [], "시험을 돌리기 전에 떨어뜨려야 한다"
+
+    def test_a_blocked_round_leaves_no_changes_behind(self, workspace):
+        """거절된 회차의 수정이 남으면 다음 회차의 "고치기 전 스위트"가 그 잔재 위에서 돌아
+        빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로 거절된다 — 조용한 영구 정지다."""
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return 짐작\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        assert "return None" in (workspace.root / _PARSER).read_text(encoding="utf-8")
+
+    def test_a_round_that_crashes_mid_way_also_restores(self, workspace):
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                },
+                {
+                    "path": _NEW_TEST,
+                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "kind": "test",
+                },
+            ],
+        )
+
+        def explode(_command):
+            raise RuntimeError("시험을 돌리다 죽었다")
+
+        with pytest.raises(RuntimeError):
+            one_round(_signal(), model=model, workspace=workspace, run_tests=explode)
+        assert "return None" in (workspace.root / _PARSER).read_text(encoding="utf-8")
+        assert not (workspace.root / _NEW_TEST).exists()
 
 
 class TestTheOrderOfTheFourRuns:

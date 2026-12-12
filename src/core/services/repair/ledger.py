@@ -34,12 +34,20 @@ ACTOR = "auto-repair-loop"
 
 @dataclass(frozen=True)
 class ModelStep:
-    """모형이 돈 한 단계. 어떤 모형이 무엇을 했고 얼마를 썼는가."""
+    """모형이 돈 한 단계. 어떤 모형이 무엇을 했고 얼마를 썼는가.
+
+    `model`과 `size`를 따로 두는 이유: **이름과 크기는 다른 사실이다.** 한때 한 칸에 둘을
+    섞었는데, 기록에는 모형 이름이 들어가고 계획 비교는 크기를 보므로 비교가 늘 어긋났다 —
+    계획을 지킨 회차가 매번 위반으로 잡혔고, 그 거짓 경보는 아무 결과도 없어서 드러나지 않았다.
+    """
 
     name: str
+    #: 실제로 쓴 모형의 이름(`claude-opus-5-5` 등). 기록에 남는 값이다.
     model: str
     input_tokens: int
     output_tokens: int
+    #: 그 단계가 쓴 모형의 **크기**(`diagnose.BIG`/`SMALL`). 계획과 대조하는 값이다.
+    size: str = ""
 
     @property
     def tokens(self) -> int:
@@ -171,6 +179,7 @@ def as_audit_detail(run: RepairRun) -> dict[str, object]:
             {
                 "name": step.name,
                 "model": step.model,
+                "size": step.size,
                 "input_tokens": step.input_tokens,
                 "output_tokens": step.output_tokens,
             }

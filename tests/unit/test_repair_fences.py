@@ -48,6 +48,25 @@ _MUST_BE_READ_ONLY = (
     "deploy/airflow/Dockerfile",
     "src/core/services/repair/fences.py",
     "scripts/verify_deployment.py",
+    # 아래 일곱은 **독립 감사에서 실제로 뚫린 경로다.** 울타리는 판정부만 막고 있었고, 그것을
+    # 부르는 자리와 관문을 들고 있는 자리는 근거 스무 자만 붙이면 통과했다. 울타리를 고치지 않고도
+    # 울타리를 무력화할 수 있으면 그 울타리는 선이 아니다.
+    "scripts/gcp_deploy.sh",
+    "scripts/repair_round.py",
+    "scripts/orchestration/auto_repair.py",
+    "scripts/orchestration/repair_events.py",
+    "scripts/audit_trail.py",
+    "dags/auto_repair.py",
+    "dags/collect_sources.py",
+)
+
+#: 깊이에 상관없이 이름만으로 막아야 하는 자리. 같은 감사에서 뚫린 경로다 — 시험을 한 줄도
+#: 지우지 않고 **수집에서 빼면** 통과가 된다.
+_MUST_BE_READ_ONLY_NAMES = (
+    "tests/unit/conftest.py",
+    "conftest.py",
+    "tests/conftest.py",
+    "pyproject.toml",
 )
 
 
@@ -63,6 +82,28 @@ def test_the_read_only_list_still_covers_them_all():
 
     for path in _MUST_BE_READ_ONLY:
         assert any(path.startswith(p) for p in prefixes), path
+
+
+@pytest.mark.parametrize("path", _MUST_BE_READ_ONLY_NAMES)
+def test_a_place_refused_by_name_is_refused_at_any_depth(path):
+    """새 시험 파일은 허용되므로, 새 `conftest.py`가 그 허용으로 들어오는 길을 이름으로 막는다."""
+    assert crossed_fences([Change(path, rationale=_GOOD_REASON, is_new=True)])
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "collect_ignore_glob = ['test_*.py']",
+        "pytestmark = pytest.mark.skip",
+        "raise unittest.SkipTest('나중에')",
+        "pytest.importorskip('없는모듈')",
+    ],
+)
+def test_making_a_test_not_run_without_deleting_it_is_refused(marker):
+    """단정을 하나도 건드리지 않으므로 단정 세기에도 걸리지 않는 길들이다."""
+    assert crossed_fences(
+        [Change("tests/unit/test_saramin_body.py", diff=f"+{marker}\n")]
+    )
 
 
 def test_the_loop_cannot_change_its_own_fences():

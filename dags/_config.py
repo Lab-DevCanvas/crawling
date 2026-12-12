@@ -561,13 +561,31 @@ class RepairConfig:
     #: 기계용 이벤트가 쌓이는 자리와 어디까지 읽었는지 적는 자리.
     event_ledger: str
     event_marker: str
-    #: 되돌릴 때 쓰는 이름. `scripts/gcp_deploy.sh`가 쓰는 것과 같아야 한다.
+    #: 되돌릴 때 쓰는 이름. `scripts/gcp_deploy.sh`의 `IMAGE_NAME`·`CONTAINER_NAME`과 **같은
+    #: 값이어야 한다** — 처음에 이미지 이름을 `taco-crawling`으로 적었는데 그 기계에 그런 이미지가
+    #: 없다. 되돌리기는 없는 태그를 걸려다 실패하고, 그 실패는 되돌려야 하는 순간에 처음 드러난다.
     image: str
     container: str
     #: 모형 한 번 호출에 허용할 시간(초).
     model_timeout: int
     #: 한 작업에 허용할 시간.
     timeout: timedelta
+    #: 회차가 **돌아야 하는 기계**. 비면 오케스트레이터에서 돈다.
+    #:
+    #: 기본값이 비어 있지 않은 이유: 오케스트레이터 컨테이너의 `/repo`는 읽기 전용이고 저장소
+    #: 의존성도 pytest도 없다. 그곳에서 회차를 돌리면 고리는 한 줄도 고치지 못하고 빨간 알림만
+    #: 쌓는다 — 그 상태는 "고리가 돈다"처럼 보인다.
+    vm: str
+    zone: str
+    project: str
+    #: 저장소 의존성과 pytest가 들어 있는 해석기. 그 기계의 `python`이 그것이라고 가정하지 않는다.
+    python: str
+    #: 한 고장에 몇 번 시도했는지와, 마지막으로 검증을 통과한 리비전을 적어 두는 자리.
+    #:
+    #: 회차 밖에 적는 이유: 한 회차 안에서만 세면 그 수는 늘 1이고, 상한도 되돌리기도 재시도도
+    #: 돌지 않는다. 검증을 통과하지 못한 리비전이 그대로 도는 것이 그 결과다.
+    attempt_file: str
+    accepted_file: str
 
     @classmethod
     def from_environment(cls) -> RepairConfig:
@@ -581,8 +599,18 @@ class RepairConfig:
             event_marker=_env(
                 "REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"
             ),
-            image=_env("REPAIR_IMAGE", "taco-crawling"),
+            image=_env("REPAIR_IMAGE", "taco-infocroll-api"),
             container=_env("REPAIR_CONTAINER", "taco-api"),
             model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
             timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "45"))),
+            vm=_env("REPAIR_VM", "taco-crawling-vm"),
+            zone=_env("REPAIR_ZONE", "us-central1-a"),
+            project=_env("REPAIR_PROJECT", ""),
+            python=_env("REPAIR_PYTHON", ""),
+            attempt_file=_env(
+                "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
+            ),
+            accepted_file=_env(
+                "REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"
+            ),
         )

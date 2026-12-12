@@ -18,7 +18,9 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import pathlib
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -39,10 +41,14 @@ def round_command(
     small_model: str = "",
     model_timeout: int = 0,
     scripted: str = "",
+    python: str = "",
 ) -> tuple[str, ...]:
     """회차 명령 한 줄. `scripted`를 주면 모형 없이 흐름만 돌린다."""
     command = [
-        "python",
+        # 해석기를 설정값으로 받는 이유: 회차는 저장소 의존성과 pytest를 쓴다. 그 둘이 있는
+        # 해석기가 어느 것인지는 기계마다 다르고, `python`이 그것이라고 가정하면 첫 회차가
+        # `ModuleNotFoundError`로 죽는다 — 그 실패는 "고칠 수 없었다"처럼 보인다.
+        python or "python",
         "-X",
         "utf8",
         ENTRYPOINT,
@@ -110,39 +116,84 @@ def run_round(
     return read_result(ok, output)
 
 
-def shell_runner(cwd: str, timeout: int = 3600):
-    """실제로 명령을 돌리는 `runner`. 이 폴더가 subprocess 밖의 것을 쓰지 않는 이유는 머리말에 있다."""
+def runner_for(launch: Launch, timeout: int = 3600):
+    """일이 **돌아야 하는 기계에서** 돌리는 `runner`.
+
+    기계 이름이 비면 이 기계에서 돈다. 비지 않으면 그 기계로 보낸다 — 작업 복사본과 pytest와
+    배포 도구가 있는 자리가 오케스트레이터가 아니기 때문이다. 오케스트레이터 컨테이너의
+    `/repo`는 읽기 전용이고 저장소 의존성도 없으므로, 거기서 회차를 돌리면 고리는 아무것도
+    고치지 못하고 빨간 알림만 쌓는다.
+
+    셸 한 줄로 만들지 않고 인자 목록 그대로 보내는 이유: 원격으로 보내는 울타리
+    (`remote.fence`)가 `&&`·`>`·`;`를 거절한다. 그 울타리는 오류 본문에 그런 글자가 섞여
+    들어오는 것도 막으므로, 작업 폴더는 셸이 아니라 `env -C`로 정한다.
+    """
+    from scripts.orchestration.remote import RemoteHost, wherever
+
+    host = RemoteHost(project=launch.project, zone=launch.zone, name=launch.vm)
 
     def run(command: Sequence[str]) -> tuple[bool, str]:
-        completed = subprocess.run(
-            list(command),
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-        return completed.returncode == 0, (completed.stdout or "") + (
-            completed.stderr or ""
-        )
+        inner = ["env", "-C", launch.workspace, *[str(part) for part in command]]
+        return _execute(wherever(host, inner), launch.workspace, timeout)
 
     return run
 
 
-def write_input(path: str, payload: dict[str, object]) -> str:
-    """회차에 넘길 값을 파일로 적는다.
+def put_file(run, path: str, payload: dict[str, object], python: str = "") -> str:  # noqa: ANN001
+    """회차에 넘길 값을 **일이 도는 기계에** 적는다. 적힌 경로를 돌려준다.
 
-    명령줄 인자로 넘기지 않는 이유: 이벤트에는 역추적과 메시지가 들어 있어 길고, 길이 상한에
-    걸리면 **잘린 이벤트로 회차가 돈다.** 잘린 자리는 오류를 내지 않고 맥락만 줄어든다.
+    오케스트레이터에 적으면 원격에서 도는 회차가 그 파일을 읽지 못한다 — 그 실패는
+    "입력이 없다"가 아니라 회차가 죽은 모양으로 나타난다.
+
+    base64로 싣는 이유: 오류 본문에는 어떤 글자든 올 수 있고, 원격 울타리는 그중 여럿을
+    거절한다. 글자를 가리지 않는 모양으로 바꿔 보내면 그 거절이 회차를 죽이지 않는다.
     """
-    import pathlib
+    encoded = base64.b64encode(
+        json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    ).decode("ascii")
+    # 두 번에 나누고 `;` 없이 적는 이유: 원격 울타리가 `;`도 거절한다. 한 줄에 두 문장을
+    # 넣으려면 `;`나 줄바꿈이 필요하므로, 폴더 만들기를 따로 돌린다.
+    parent = path.rsplit("/", 1)[0] if "/" in path else "."
+    run(["mkdir", "-p", parent])
+    ok, output = run(
+        [
+            python or "python3",
+            "-c",
+            "__import__('pathlib').Path(__import__('sys').argv[1])"
+            ".write_bytes(__import__('base64').b64decode(__import__('sys').argv[2]))",
+            path,
+            encoded,
+        ]
+    )
+    if not ok:
+        raise RuntimeError(f"회차 입력을 적지 못했다: {path}{NEWLINE}{output[-400:]}")
+    return path
 
-    target = pathlib.Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    return str(target)
+
+def shell_runner(cwd: str, timeout: int = 3600):
+    """이 기계에서 돌리는 `runner`. 이 폴더가 subprocess 밖의 것을 쓰지 않는 이유는 머리말에 있다."""
+
+    def run(command: Sequence[str]) -> tuple[bool, str]:
+        return _execute(command, cwd, timeout)
+
+    return run
+
+
+def _execute(command: Sequence[str], cwd: str, timeout: int) -> tuple[bool, str]:
+    completed = subprocess.run(
+        list(command),
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+    return completed.returncode == 0, (completed.stdout or "") + (
+        completed.stderr or ""
+    )
+
 
 
 @dataclass(frozen=True)
@@ -159,6 +210,16 @@ class Launch:
     container: str
     round_input: str
     settle_input: str
+    #: 한 고장에 몇 번 시도했는지 적어 두는 자리. 회차 밖에 있어야 상한이 뜻을 갖는다.
+    attempt_file: str = ""
+    #: 마지막으로 검증을 통과한 리비전. 되돌아갈 자리가 없으면 되돌리기는 사람을 부른다.
+    accepted_file: str = ""
+    #: 되돌리기 줄이 돌아야 하는 기계. 오케스트레이터에는 그 컨테이너가 없다.
+    vm: str = ""
+    zone: str = ""
+    project: str = ""
+    #: 저장소 의존성과 pytest가 있는 해석기. 비면 그 기계의 `python`을 쓴다.
+    python: str = ""
 
 
 @dataclass(frozen=True)
@@ -188,10 +249,20 @@ def next_event(launch: Launch) -> Step:
     ledger = pathlib.Path(launch.event_ledger)
     marker = pathlib.Path(launch.event_marker)
     events = repair_events.unread(ledger, marker)
-    repair_events.mark_read(ledger, marker)
     if not events:
         return Step({"idle": True})
-    return Step({"idle": False, "event": events[0], "waiting": len(events) - 1})
+    # **집은 하나만** 읽은 자리로 넘긴다. 전체를 넘기면 나머지가 영구히 사라진다 — 유실은
+    # 아무것도 실패시키지 않으므로 드러나지 않는다.
+    repair_events.mark_read(1, ledger, marker)
+    return Step(
+        {
+            "idle": False,
+            "event": events[0],
+            # 이 고장의 지문. 시도 횟수를 **한 고장당** 세는 열쇠다.
+            "fingerprint": repair_events.fingerprint(events[0]),
+            "waiting": len(events) - 1,
+        }
+    )
 
 
 def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> Step:
@@ -203,17 +274,31 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
     if state.get("idle"):
         return Step({"idle": True})
     event = dict(state.get("event") or {})  # type: ignore[arg-type]
+    run = runner_for(launch)
     result = run_round(
-        shell_runner(launch.workspace),
+        run,
         round_command(
             "round",
-            input_path=write_input(launch.round_input, {**event, "trace_id": trace_id}),
+            input_path=put_file(
+                run, launch.round_input, {**event, "trace_id": trace_id}, launch.python
+            ),
             workspace=launch.workspace,
             big_model=launch.big_model,
             small_model=launch.small_model,
             model_timeout=launch.model_timeout,
+            python=launch.python,
         ),
     )
+    if result.action == "deferred":
+        # 한도에 막힌 회차는 **고장을 소비하지 않았다.** 이벤트는 이미 읽은 자리로 넘어갔으므로
+        # 다시 발행해 다음 회차가 집게 한다 — 그러지 않으면 한도에 막힌 날의 고장이 사라진다.
+        _republish(launch, state)
+        return Step(
+            {"idle": True},
+            "자동 수정 고리를 미뤘다",
+            result.reason,
+            "warning",
+        )
     if result.action == "refused":
         return Step(
             {"idle": True},
@@ -221,7 +306,7 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
             result.reason,
             "success",
         )
-    if result.action != "ready":
+    if result.action != "integrated":
         return Step(
             {"idle": True},
             f"자동 수정 고리가 멈췄다: {result.action}",
@@ -232,6 +317,11 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
         {
             "idle": False,
             "trace_id": trace_id,
+            # 뒤 단계가 쓴다 — 지문은 시도 수를, 이벤트는 재시도 재발행을 위한 것이다.
+            "fingerprint": state.get("fingerprint", ""),
+            "event": state.get("event"),
+            # 고리가 커밋한 SHA. 배포하는 쪽이 **그 SHA가 지금 HEAD인지 확인한 뒤에만** 배포한다.
+            "commit": result.payload.get("commit", ""),
             "detail": result.payload.get("detail"),
             "plan_violations": result.payload.get("plan_violations"),
         }
@@ -246,7 +336,20 @@ def deploy_and_verify(launch: Launch, state: dict[str, object]) -> Step:
     """
     if state.get("idle"):
         return Step(dict(state))
-    run = shell_runner(launch.workspace)
+    run = runner_for(launch)
+    # **고리가 커밋한 것이 지금 HEAD인가.** 배포는 커밋된 HEAD를 묶으므로, 다른 것이 HEAD이면
+    # 배포되는 소스에 이번 수정이 없거나 남의 변경이 함께 실린다. 그 배포는 성공하고 검증도
+    # 통과할 수 있다 — 틀린 것을 검증한 초록이다.
+    committed = str(state.get("commit", ""))
+    head = _head(run)
+    if not committed or committed != head:
+        return Step(
+            {"idle": True},
+            "자동 수정 고리가 배포하지 않았다",
+            f"고리가 커밋한 {committed or '(없음)'}이 작업 복사본의 HEAD({head or '읽지 못함'})가 "
+            f"아니다 — 배포는 커밋된 HEAD를 묶으므로 이 배포는 다른 것을 올린다.",
+            "failure",
+        )
     healthy, log = run(["bash", "scripts/gcp_deploy.sh"])
     verified: bool | None = None
     if healthy:
@@ -263,28 +366,114 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
     """
     if state.get("idle"):
         return Step({"idle": True})
-    run = shell_runner(launch.workspace)
+    run = runner_for(launch)
+    # 한 고장에 몇 번째 시도인가. **회차 밖에 적어 둔다** — 한 회차 안에서만 세면 그 수는 늘
+    # 1이고, 상한도 되돌리기도 재시도도 돌지 않는다. 고장 지문이 같으면 같은 고장으로 센다.
+    fingerprint = str(state.get("fingerprint", ""))
+    attempts = _bump_attempt(launch.attempt_file, fingerprint)
     asked: dict[str, object] = {
-        "revision": state.get("trace_id", ""),
+        # 배포한 것은 커밋이다. 추적 식별자를 적으면 "무엇이 배포됐는가"에 틀린 답이 남는다.
+        "revision": state.get("commit", ""),
         "healthy": state.get("healthy"),
         "verified": state.get("verified"),
-        "attempts": 1,
+        "attempts": attempts,
+        "last_accepted": _last_accepted(launch.accepted_file),
         "container": launch.container,
         "image": launch.image,
+        "vm": launch.vm,
+        "zone": launch.zone,
     }
     result = _ask_settle(launch, run, asked)
     if result.action == "rollback":
         rolled, transcript = _roll_back(run, result)
         result = _ask_settle(launch, run, {**asked, "rollback_verified": rolled})
         result = Result(result.action, result.payload, transcript)
+    if result.action == "stop":
+        # 검증을 통과한 자리다. 다음 회차가 되돌아갈 곳이고, 이 고장의 시도 수는 끝났다.
+        _remember_accepted(launch.accepted_file, str(asked["revision"]))
+        _clear_attempt(launch.attempt_file, fingerprint)
+    if result.action == "retry":
+        # **재시도는 다음 걸음이어야 한다.** 알림으로 끝내면 검증을 통과하지 못한 리비전이
+        # 그대로 돌고 아무도 되돌리지 않는다. 같은 고장을 다시 발행해 다음 회차가 집게 한다.
+        _republish(launch, state)
     return Step(
-        {"idle": False, "action": result.action},
+        {"idle": False, "action": result.action, "attempts": attempts},
         f"자동 수정 고리 회차: {result.action}",
-        NEWLINE.join([result.reason, f"추적: {state.get('trace_id', '')}"]),
+        NEWLINE.join(
+            [
+                result.reason,
+                f"추적: {state.get('trace_id', '')}",
+                f"이 고장의 시도: {attempts}번째",
+            ]
+        ),
         "success"
         if result.action == "stop"
         else ("failure" if result.action in ("escalate", "crashed") else "warning"),
     )
+
+
+def _counts(path: str) -> dict[str, object]:
+    try:
+        return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_counts(path: str, counts: dict[str, object]) -> None:
+    try:
+        target = pathlib.Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(counts, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _bump_attempt(path: str, fingerprint: str) -> int:
+    counts = _counts(path)
+    now = int(counts.get(fingerprint, 0) or 0) + 1
+    counts[fingerprint] = now
+    _write_counts(path, counts)
+    return now
+
+
+def _clear_attempt(path: str, fingerprint: str) -> None:
+    counts = _counts(path)
+    if counts.pop(fingerprint, None) is not None:
+        _write_counts(path, counts)
+
+
+def _last_accepted(path: str) -> str | None:
+    """마지막으로 검증을 통과한 리비전. 없으면 되돌아갈 자리가 없다는 뜻이다."""
+    try:
+        return pathlib.Path(path).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _remember_accepted(path: str, revision: str) -> None:
+    if not revision:
+        return
+    try:
+        target = pathlib.Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(revision, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _republish(launch: Launch, state: dict[str, object]) -> None:
+    """같은 고장을 다시 발행한다. 시도 수는 이미 올라가 있으므로 상한 밖에서 돌지 않는다."""
+    from scripts.orchestration import repair_events
+
+    event = state.get("event")
+    if isinstance(event, dict):
+        repair_events.publish(dict(event), pathlib.Path(launch.event_ledger))
+
+
+def _head(run) -> str:  # noqa: ANN001
+    """작업 복사본의 지금 HEAD. 읽지 못하면 빈 글자다 — 그 상태는 배포로 가지 않는다."""
+    ok, output = run(["git", "rev-parse", "HEAD"])
+    return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
 def _ask_settle(launch: Launch, run, asked: dict[str, object]) -> Result:  # noqa: ANN001
@@ -292,8 +481,9 @@ def _ask_settle(launch: Launch, run, asked: dict[str, object]) -> Result:  # noq
         run,
         round_command(
             "settle",
-            input_path=write_input(launch.settle_input, asked),
+            input_path=put_file(run, launch.settle_input, asked, launch.python),
             workspace=launch.workspace,
+            python=launch.python,
         ),
     )
 

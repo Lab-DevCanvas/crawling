@@ -70,8 +70,36 @@ class TestTheCommandItBuilds:
 
     def test_the_event_goes_in_a_file_not_on_the_command_line(self, tmp_path):
         """이벤트에는 역추적이 들어 있어 길다. 길이 상한에 걸리면 잘린 이벤트로 회차가 돈다."""
-        path = loop.write_input(str(tmp_path / "in.json"), {"code": "A"})
-        assert json.loads(open(path, encoding="utf-8").read())["code"] == "A"
+        written: list[list[str]] = []
+
+        def run(command):
+            written.append([str(part) for part in command])
+            return True, ""
+
+        path = loop.put_file(run, str(tmp_path / "in.json"), {"code": "A"})
+        assert path == str(tmp_path / "in.json")
+        # 입력은 **일이 도는 기계에** 적혀야 한다. 오케스트레이터에 적으면 원격 회차가 읽지 못한다.
+        assert written[0][:2] == ["mkdir", "-p"]
+        assert written[1][0].startswith("python")
+        import base64
+
+        assert json.loads(base64.b64decode(written[1][-1]))["code"] == "A"
+
+    def test_the_input_survives_characters_the_remote_fence_refuses(self, tmp_path):
+        """오류 본문에는 어떤 글자든 온다 — 울타리가 거절하는 글자가 회차를 죽이면 안 된다."""
+        sent: list[list[str]] = []
+
+        def run(command):
+            sent.append([str(part) for part in command])
+            return True, ""
+
+        loop.put_file(
+            run, str(tmp_path / "in.json"), {"details": "a && b ; c > d | e $(f)"}
+        )
+        from scripts.orchestration.remote import fence
+
+        for command in sent:
+            fence(command)
 
 
 class TestWhatWakesTheLoop:
@@ -89,6 +117,11 @@ class TestWhatWakesTheLoop:
         step = loop.next_event(launch)
         assert step.state["event"]["code"] == "A"
         assert step.state["waiting"] == 2
+        # 센다는 말로는 부족하다 — 실제로 다음 회차가 집는지 본다. 세기만 하고 표식을 끝까지
+        # 옮기면 나머지는 영구히 사라진다.
+        assert loop.next_event(launch).state["event"]["code"] == "B"
+        assert loop.next_event(launch).state["event"]["code"] == "C"
+        assert loop.next_event(launch).state == {"idle": True}
 
 
 class TestWhatGetsAnnounced:

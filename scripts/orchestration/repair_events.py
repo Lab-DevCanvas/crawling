@@ -115,6 +115,23 @@ def from_exception(
     }
 
 
+def fingerprint(event: dict) -> str:
+    """같은 고장인가를 가르는 지문.
+
+    시도 횟수 상한은 **한 고장당** 세야 뜻이 있다. 회차마다 새로 세면 상한은 영원히 닿지 않고,
+    전부를 한 통에 세면 서로 다른 고장이 서로의 시도를 깎는다. 오류 종류와 **터진 첫 자리**로
+    가르는 이유: 같은 코드가 다른 파일에서 터지면 고쳐야 할 것이 다르다.
+
+    추적 식별자를 쓰지 않는 이유: 그것은 회차마다 다르다 — 그것으로 세면 늘 첫 시도다.
+    """
+    frames = event.get("frames") or []
+    first = frames[0] if isinstance(frames, list) and frames else {}
+    where = ""
+    if isinstance(first, dict):
+        where = f"{first.get('file', '')}:{first.get('function', '')}"
+    return f"{event.get('code', '')}|{event.get('http_status', '')}|{where}"
+
+
 def publish(event: dict[str, object], ledger: pathlib.Path | None = None) -> bool:
     """이벤트 한 줄을 덧붙인다. 썼으면 `True`.
 
@@ -164,20 +181,27 @@ def unread(
 
 
 def mark_read(
-    ledger: pathlib.Path | None = None, marker: pathlib.Path | None = None
+    consumed: int,
+    ledger: pathlib.Path | None = None,
+    marker: pathlib.Path | None = None,
 ) -> int:
-    """지금까지 발행된 줄 수를 읽은 자리로 적는다. 적힌 수를 돌려준다.
+    """**집은 수만큼** 읽은 자리를 앞으로 옮긴다. 옮겨진 자리를 돌려준다.
 
-    **회차를 시작할 때 적는다.** 끝에 적으면 회차가 중간에 죽을 때 같은 이벤트로 다시 깨어나고,
+    `consumed`를 요구하는 이유: 처음에는 발행된 줄 수 전체를 적었다. 그러면 한 회차가 하나만
+    집는 설계(한 고장에 상한 n을 지키기 위한 것)와 겹쳐 **나머지가 영구히 사라진다** — 세 개가
+    쌓인 회차에서 둘이 조용히 없어진다. 그 유실은 아무것도 실패시키지 않으므로 드러나지 않는다.
+
+    **회차를 시작할 때 옮긴다.** 끝에 옮기면 회차가 중간에 죽을 때 같은 이벤트로 다시 깨어나고,
     그 반복은 상한(`budget.MAX_ATTEMPTS`) 밖에서 돌기 때문에 멈추지 않는다.
     """
     path = ledger or DEFAULT_LEDGER
     target = marker or DEFAULT_MARKER
-    count = (
+    total = (
         len(path.read_text(encoding="utf-8", errors="replace").splitlines())
         if path.is_file()
         else 0
     )
+    moved = min(_read_count(target) + max(consumed, 0), total)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(str(count), encoding="utf-8")
-    return count
+    target.write_text(str(moved), encoding="utf-8")
+    return moved

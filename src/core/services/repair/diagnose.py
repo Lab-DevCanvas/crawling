@@ -131,6 +131,22 @@ MODEL_PLAN: tuple[PlannedStep, ...] = (
 )
 
 
+def cheapened_diagnosis(steps: list[tuple[str, str]]) -> list[str]:
+    """진단을 작은 모형으로 돌렸는가. 이것만 병합을 막는다.
+
+    둘을 가르는 이유: 계획보다 **큰** 모형을 쓴 것은 비용만의 문제이고, 그것으로 병합을 막으면
+    맞게 고친 변경을 비싸다는 이유로 버리게 된다. 반대로 진단을 싸게 돌린 것은 **그 뒤 전부가
+    헛될 수 있다**는 뜻이므로 그 회차의 결과를 믿을 근거가 없다.
+
+    그래서 큰 쪽은 기록하고 알리고(`model_plan_violations`), 싼 쪽은 막는다.
+    """
+    return [
+        problem
+        for problem in model_plan_violations(steps)
+        if problem.startswith(f"{MODEL_PLAN[0].name}:")
+    ]
+
+
 def model_plan_violations(steps: list[tuple[str, str]]) -> list[str]:
     """실제로 돈 단계들이 계획을 지켰는가. `steps`는 (단계 이름, 모형 크기)다.
 

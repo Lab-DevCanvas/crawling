@@ -60,7 +60,7 @@ def test_the_rule_cannot_open_it_either():
 # ── 환경은 코드를 고쳐서 낫지 않는다 ─────────────────────────────────
 
 
-@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
 def test_limits_and_outages_are_not_repair_targets(status):
     """재시도 횟수를 늘리거나 한도 검사를 지우는 쪽으로 가면 고장을 숨긴다."""
     assert classify(Signal(code="X", http_status=status)) is Verdict.ENVIRONMENT
