@@ -97,11 +97,14 @@ def test_saramin_maps_to_job_category_and_judges_period_from_dates(monkeypatch):
         "start_date": _iso(_YESTERDAY),
         "deadline": _iso(_NEXT_MONTH),
         "detail_url": "https://saramin.co.kr/12345",
+        "detail_text": "서버 운영과 장애 대응을 맡습니다.",
     }
     result = normalize_item("saramin", raw)
     assert result["category"] == "job"
     assert result["source_native_id"] == "12345"
-    assert result["summary"] == "테스트기업"
+    # 요약은 본문에서 온다 — 회사 이름으로 메우지 않는다. 왜 그런지와 본문이 없는 경우는
+    # tests/unit/test_saramin_body.py가 소유한다.
+    assert result["summary"] == "서버 운영과 장애 대응을 맡습니다."
     assert result["period_status"] == "ongoing"
     assert result["period_end"] == _iso(_NEXT_MONTH)
 

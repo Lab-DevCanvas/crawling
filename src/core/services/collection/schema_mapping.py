@@ -261,13 +261,17 @@ def _judge_job_period(item: dict) -> dict:
 
 
 def _saramin(item: dict) -> dict:
+    # 본문이 없으면 비운다 — 회사 이름으로 메우면 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+    # 사람인 공고의 다섯 중 하나는 본문이 그림이라 글자가 아예 없다(2026-12-12 측정에서 17%).
+    # 그때 그림 주소는 `body_image_urls`에 따로 남으므로, 요약이 비는 것과 본문이 없는 것이
+    # 구분된다.
     return {
         "title": item.get("title"),
         "source": "saramin",
         "source_native_id": str(item.get("source_job_id")),
         "category": "job",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("company"),
+        "summary": item.get("detail_text"),
         **_judge_job_period(item),
     }
 

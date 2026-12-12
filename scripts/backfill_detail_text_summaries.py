@@ -58,6 +58,15 @@ _SOURCES = {
         ).AllconCollector(),
         "contest_id",
     ),
+    # 사람인은 상세를 **두 주소**에서 받는다. 수집기의 `_fetch_detail`이 기업 주소와 본문을
+    # 함께 돌려주므로 여기서는 그 함수를 그대로 쓰면 된다 — 본문만 따로 받는 길을 또 만들면
+    # 두 곳이 갈라진다.
+    "saramin": (
+        lambda: __import__(
+            "src.collectors.job.saramin.collector", fromlist=["SaraminCollector"]
+        ).SaraminCollector(),
+        "source_job_id",
+    ),
 }
 
 
@@ -93,6 +102,12 @@ def main(argv: list[str] | None = None) -> int:
                 counts["fetched"] += 1
                 if not args.dry_run:
                     raw.set_field(native_id, "detail_text", body)
+                    # 본문이 그림인 공고는 글자가 없고 그림 주소만 있다. 그것을 버리면
+                    # "본문이 없다"와 "본문이 글자가 아니다"를 나중에 가릴 수 없다.
+                    if "body_image_urls" in detail:
+                        raw.set_field(
+                            native_id, "body_image_urls", detail["body_image_urls"]
+                        )
             except Exception as exc:
                 counts["failed"] += 1
                 # 예외 문자열에는 외부 주소가 섞일 수 있으므로 종류만 적는다.
