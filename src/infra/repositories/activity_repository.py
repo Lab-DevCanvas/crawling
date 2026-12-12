@@ -30,6 +30,7 @@ import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리
 이중으로 중복을 막는다.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from bson import ObjectId
@@ -173,6 +174,50 @@ class ActivityRepository:
                 self._collection.update_one({"_id": doc["_id"]}, {"$set": {"summary": summary}})
         return filled
 
+    def move_detail_url_to_application_url(
+        self,
+        source: str,
+        detail_url_for: Callable[[str], str | None],
+        *,
+        dry_run: bool = False,
+    ) -> dict[str, int]:
+        """원문 자리에 들어 있던 **신청 사이트 주소**를 신청 자리로 옮기고, 원문 자리에는
+        정책번호로 만든 원문 주소를 둔다.
+
+        왜 이 일이 필요한가: 청년센터 매핑이 `apply_url`(신청 사이트)을 원문 자리에 넣고
+        있었다 — 그 값은 보통 다른 기관의 홈페이지여서 누르면 정책이 아니라 첫 화면이 열렸다.
+        매핑을 고쳤지만 **이미 저장된 문서는 다음 수집에서 그 소재가 다시 올라올 때까지**
+        옛 값을 들고 있다. 마감된 정책은 다시 올라오지 않으므로 여기서 옮긴다.
+
+        옮기는 것이지 버리는 것이 아니다. 원문 자리의 옛 값은 신청 자리가 비어 있을 때만
+        그 자리로 간다 — 이미 신청 주소가 있으면 그것이 더 정확한 값이므로 덮지 않는다.
+
+        **같은 것을 두 번 돌려도 같은 결과다**: 원문 자리가 이미 만들어진 주소면 옮길 옛
+        값이 없다고 보고 건너뛴다. 중간에 멈춰도 다시 돌리면 이어진다.
+        """
+        counts = {"scanned": 0, "moved": 0, "detail_filled": 0, "skipped": 0}
+        fields = {"source_native_id": 1, "detail_url": 1, "application_url": 1}
+        for doc in self._collection.find({"source": source}, fields):
+            counts["scanned"] += 1
+            native_id = str(doc.get("source_native_id") or "")
+            wanted = detail_url_for(native_id)
+            if not wanted:
+                counts["skipped"] += 1
+                continue
+            old = doc.get("detail_url")
+            changes: dict[str, object] = {}
+            if old != wanted:
+                changes["detail_url"] = wanted
+                counts["detail_filled"] += 1
+                if old and not doc.get("application_url"):
+                    changes["application_url"] = old
+                    counts["moved"] += 1
+            if not changes:
+                counts["skipped"] += 1
+                continue
+            if not dry_run:
+                self._collection.update_one({"_id": doc["_id"]}, {"$set": changes})
+        return counts
     # ── 조회 ────────────────────────────────────────────────────────────
 
     def find_many(

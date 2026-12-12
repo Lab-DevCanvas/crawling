@@ -226,3 +226,41 @@ def test_housing_sources_fill_the_same_common_fields_as_other_sources():
     assert applyhome is not None and lh_apply is not None
     assert set(applyhome) == set(lh_apply)
     assert applyhome["period_status"] == "unknown"
+
+
+def test_youthcenter_detail_url_points_at_the_policy_not_the_application_site():
+    """원문 자리에는 그 정책을 여는 주소가, 신청 자리에는 신청 사이트가 들어간다.
+
+    2026-12-12 전까지는 `apply_url`을 원문 자리에 넣고 있었다. 그 값은 보통 다른 기관의
+    홈페이지라서 1,286건 중 380건이 도메인 루트를 가리켰고 63건은 비어 있었다 — 누르면
+    정책이 아니라 그 기관 첫 화면이 열렸다. 두 주소는 뜻이 다르므로 자리도 다르다.
+    """
+    raw = {
+        "policy_id": "20260824005400113351",
+        "title": "희망사다리 장학사업",
+        "description": "설명",
+        "apply_url": "https://www.kosaf.go.kr",
+    }
+
+    mapped = normalize_item("youthcenter", raw)
+
+    assert mapped["detail_url"] == (
+        "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch"
+        "/ythPlcyDetail/20260824005400113351"
+    )
+    assert mapped["application_url"] == "https://www.kosaf.go.kr"
+
+
+def test_youthcenter_falls_back_to_the_reference_link_for_the_application_site():
+    """신청 주소가 없으면 참고 링크를 신청 자리에 둔다 — 원문 자리는 그대로 정책이다."""
+    raw = {"policy_id": "7", "title": "t", "apply_url": None, "ref_url": "https://example.test/a"}
+
+    mapped = normalize_item("youthcenter", raw)
+
+    assert mapped["application_url"] == "https://example.test/a"
+    assert mapped["detail_url"].endswith("/ythPlcyDetail/7")
+
+
+def test_youthcenter_without_a_policy_number_has_no_detail_url():
+    """정책번호가 없으면 만들 주소가 없다 — 없는 주소를 꾸며 내지 않는다."""
+    assert normalize_item("youthcenter", {"policy_id": None, "title": "t"})["detail_url"] is None

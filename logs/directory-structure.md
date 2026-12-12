@@ -4,6 +4,12 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.60 청년센터 원문 주소 보충 스크립트를 등록했다
+
+`scripts/backfill_youthcenter_detail_urls.py`. 바깥을 부르지 않는다 — 주소가 정책번호에서
+만들어지므로 조회할 것이 없다. 왜 이 보충이 필요한지는
+[`logs/limitations.md`](limitations.md)가 소유한다.
+
 ## 2026-12-11 — v1.58 새 검사기 둘을 트리에 넣었다
 
 `scripts/check_declared_deps.py`(선언되지 않은 묶음)와 `scripts/check_doc_freshness.py`

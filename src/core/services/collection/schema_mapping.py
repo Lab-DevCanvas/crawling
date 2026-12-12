@@ -45,14 +45,47 @@ def _bokjiro(item: dict) -> dict:
     }
 
 
+_YOUTHCENTER_DETAIL_URL = (
+    "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/{policy_id}"
+)
+
+
+def youthcenter_detail_url(policy_id: object) -> str | None:
+    """온통청년 정책 하나의 **원문 주소**를 정책번호로 만든다.
+
+    ## 왜 원천이 주는 주소를 쓰지 않는가
+
+    `getPlcy`는 원문 주소를 주지 않는다. 주는 것은 `aplyUrlAddr`(신청 사이트)와
+    `refUrlAddr1`(참고 링크)이고, 둘 다 보통 **다른 기관의 홈페이지**다. 그것을 원문 자리에
+    넣고 있었던 탓에 2026-12-12 기준 1,286건 중 380건(31.1%)이 도메인 루트를 가리켰다 —
+    누르면 정책이 아니라 그 기관 홈페이지가 열렸고, 63건은 아예 비어 있었다.
+
+    정책번호로 만드는 이 주소는 그 정책 하나를 연다. 2026-12-12에 실제 정책번호 둘로
+    브라우저에서 확인했다(제목이 저장된 제목과 정확히 같았다). 서버가 돌려주는 HTML은
+    정책마다 같은 껍데기이고 내용은 화면에서 채워지므로, **받아온 바이트로는 확인할 수 없다** —
+    이 주소가 맞는지는 사람이 열어 보는 것으로만 확인된다.
+
+    `None`을 돌려주는 경우: 정책번호가 없을 때. 그때는 만들 주소가 없다.
+    """
+    if policy_id is None:
+        return None
+    text = str(policy_id).strip()
+    if not text:
+        return None
+    return _YOUTHCENTER_DETAIL_URL.format(policy_id=text)
+
 def _youthcenter(item: dict) -> dict:
+    policy_id = item.get("policy_id")
     return {
         "title": item.get("title"),
         "source": "youthcenter",
-        "source_native_id": str(item.get("policy_id")),
+        "source_native_id": str(policy_id),
         "category": _GOVERNMENT_POLICY_DEFAULT_CATEGORY,
-        "detail_url": item.get("apply_url") or item.get("ref_url"),
+        "detail_url": youthcenter_detail_url(policy_id),
         "summary": item.get("description") or item.get("support_content"),
+        # 원천이 주는 `apply_url`은 **신청 사이트**(보통 다른 기관의 홈페이지)이지 이 정책의
+        # 원문이 아니다. 그래서 그 자리에 둔다 — `application_url`의 뜻이 바로 그것이다.
+        "application_url": item.get("apply_url") or item.get("ref_url"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
