@@ -159,3 +159,53 @@ class TestWhatGetsAnnounced:
         monkeypatch.setattr(notifications, "notify", lambda *a, **k: None)
         loop.announce(None, None, loop.Step({}, "사람을 부른다", "되돌린 자리도 성하지 않다", "failure"))
         assert raised == ["사람을 부른다"]
+
+
+class TestWhereEachCommandRuns:
+    """회차와 배포는 **다른 자리에서** 돌아야 한다.
+
+    회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 어느 기계에도 다 있지 않아 이미지를 뒀고,
+    배포와 되돌리기는 gcloud·docker가 있는 호스트에서 돈다. 한 자리로 몰면 어느 한쪽이 반드시
+    자기 도구 없는 자리에서 돈다.
+    """
+
+    def _launch(self, **extra):
+        return loop.Launch(
+            workspace="/opt/taco/repair-workspace",
+            event_ledger="/state/e.jsonl",
+            event_marker="/state/e.read",
+            big_model="big",
+            small_model="small",
+            model_timeout=60,
+            image="taco-infocroll-api",
+            container="taco-api",
+            round_input="/io/round-input.json",
+            settle_input="/io/settle-input.json",
+            io_dir="/io",
+            **extra,
+        )
+
+    def test_the_round_runs_inside_the_image_with_the_workspace_mounted(self):
+        command = loop.in_container(
+            self._launch(loop_image="taco-repair-loop", run_as="1000:1000"),
+            ["python", "-X", "utf8", loop.ENTRYPOINT, "round"],
+        )
+        assert "taco-repair-loop" in command
+        assert f"/opt/taco/repair-workspace:{loop.WORKSPACE_INSIDE}" in command
+        # 진입점이 명령의 첫 칸과 겹치면 `python python ...`이 된다 — 이미지 뒤에 해석기
+        # 이름이 다시 오지 않아야 한다.
+        assert command[command.index("taco-repair-loop") + 1] != "python"
+        assert command[command.index("--entrypoint") + 1] == "python"
+        # 사용자를 주지 않으면 git이 걸어 준 복사본을 "dubious ownership"으로 거절한다.
+        assert command[command.index("--user") + 1] == "1000:1000"
+
+    def test_without_an_image_the_round_runs_where_the_workspace_is(self):
+        """이미지를 비우는 선택이 남아 있어야 한다 — 해석기 판이 맞는 기계라면 그대로 돈다."""
+        launch = self._launch(loop_image="")
+        assert loop._inside(launch, "/io/round-input.json") == "/io/round-input.json"
+        assert loop._inside_workspace(launch) == launch.workspace
+
+    def test_with_an_image_the_paths_point_inside_it(self):
+        launch = self._launch(loop_image="taco-repair-loop")
+        assert loop._inside(launch, "/io/round-input.json") == f"{loop.IO_INSIDE}/round-input.json"
+        assert loop._inside_workspace(launch) == loop.WORKSPACE_INSIDE

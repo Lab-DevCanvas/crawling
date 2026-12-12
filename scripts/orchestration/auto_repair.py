@@ -128,15 +128,78 @@ def runner_for(launch: Launch, timeout: int = 3600):
     (`remote.fence`)가 `&&`·`>`·`;`를 거절한다. 그 울타리는 오류 본문에 그런 글자가 섞여
     들어오는 것도 막으므로, 작업 폴더는 셸이 아니라 `env -C`로 정한다.
     """
+    return _runner(launch, timeout, inside=False)
+
+
+def round_runner(launch: Launch, timeout: int = 3600):
+    """회차를 돌리는 `runner`. 이미지가 정해져 있으면 **그 안에서** 돈다.
+
+    배포·검증·되돌리기와 가르는 이유: 그쪽은 gcloud와 docker가 필요하고 그 둘은 호스트에
+    있다. 회차 쪽은 저장소 의존성과 pytest와 맞는 해석기 판이 필요하고 그것은 이미지에 있다.
+    한 runner로 둘을 다 보내면 어느 한쪽이 반드시 자기 도구 없는 자리에서 돈다.
+    """
+    return _runner(launch, timeout, inside=True)
+
+
+def _runner(launch: Launch, timeout: int, *, inside: bool):
     from scripts.orchestration.remote import RemoteHost, wherever
 
     host = RemoteHost(project=launch.project, zone=launch.zone, name=launch.vm)
 
     def run(command: Sequence[str]) -> tuple[bool, str]:
-        inner = ["env", "-C", launch.workspace, *[str(part) for part in command]]
+        if inside and launch.loop_image:
+            inner = in_container(launch, command)
+        else:
+            inner = ["env", "-C", launch.workspace, *[str(part) for part in command]]
         return _execute(wherever(host, inner), launch.workspace, timeout)
 
     return run
+
+
+#: 컨테이너 안에서 작업 복사본과 입력이 보이는 자리. 호스트 경로와 다르므로 회차에 넘기는
+#: `--workspace`와 `--input`도 이 자리를 가리켜야 한다.
+WORKSPACE_INSIDE = "/workspace"
+IO_INSIDE = "/io"
+
+
+def in_container(launch: Launch, arguments: Sequence[str]) -> list[str]:
+    """회차를 **고리 이미지 안에서** 돌리는 명령.
+
+    호스트에서 그대로 돌리지 않는 이유: 회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 어느
+    자리에도 다 있지 않다. 호스트의 해석기는 이 저장소의 PEP 695 문법을 읽지 못해 **시험 수집이
+    통째로 터지고**, 그 빨강이 "고치기 전부터 빨갰다"로 읽혀 모든 회차가 거절된다.
+
+    `--user`로 호스트 사용자를 주는 이유: 빼면 git이 걸어 준 복사본을 "dubious ownership"으로
+    거절한다. 보호를 끄는 쪽(`safe.directory`)보다 맞는 사용자로 도는 쪽이 문제에 더 가깝다.
+    `HOME`을 함께 주는 이유는 그 사용자의 집이 이미지 안에 없어서다.
+
+    배포와 되돌리기는 이 길로 보내지 않는다 — 그쪽은 gcloud와 docker가 필요하고 그 둘은
+    호스트에 있다.
+    """
+    return [
+        "sudo",
+        "docker",
+        "run",
+        "--rm",
+        "--user",
+        f"{launch.run_as}",
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "PYTHONIOENCODING=utf-8",
+        "-v",
+        f"{launch.workspace}:{WORKSPACE_INSIDE}",
+        "-v",
+        f"{launch.io_dir}:{IO_INSIDE}",
+        "-w",
+        WORKSPACE_INSIDE,
+        # 진입점은 **부르려는 것 자체**로 바꾼다. 이미지의 진입점은 API를 띄우는 것이고,
+        # 여기에 `python`을 박으면 명령의 첫 칸과 겹쳐 `python python ...`이 된다.
+        "--entrypoint",
+        str(arguments[0]),
+        launch.loop_image,
+        *[str(part) for part in arguments[1:]],
+    ]
 
 
 def put_file(run, path: str, payload: dict[str, object], python: str = "") -> str:  # noqa: ANN001
@@ -222,6 +285,12 @@ class Launch:
     project: str = ""
     #: 저장소 의존성과 pytest가 있는 해석기. 비면 그 기계의 `python`을 쓴다.
     python: str = ""
+    #: 회차가 도는 이미지. 비면 그 기계에서 그대로 돈다(해석기 판이 맞는 기계에서만 뜻이 있다).
+    loop_image: str = ""
+    #: 그 컨테이너가 될 사용자. 걸어 준 복사본의 주인이어야 git이 거절하지 않는다.
+    run_as: str = ""
+    #: 회차에 넘길 입력을 적는 폴더. 작업 복사본 **밖**이어야 한다.
+    io_dir: str = ""
 
 
 @dataclass(frozen=True)
@@ -277,15 +346,15 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
     if state.get("idle"):
         return Step({"idle": True})
     event = dict(state.get("event") or {})  # type: ignore[arg-type]
-    run = runner_for(launch)
+    # 입력은 **호스트에** 적고(그 폴더를 컨테이너에 걸어 준다), 회차는 이미지 안에서 돈다.
+    put_file(runner_for(launch), launch.round_input, {**event, "trace_id": trace_id})
+    run = round_runner(launch)
     result = run_round(
         run,
         round_command(
             "round",
-            input_path=put_file(
-                run, launch.round_input, {**event, "trace_id": trace_id}, launch.python
-            ),
-            workspace=launch.workspace,
+            input_path=_inside(launch, launch.round_input),
+            workspace=_inside_workspace(launch),
             big_model=launch.big_model,
             small_model=launch.small_model,
             model_timeout=launch.model_timeout,
@@ -400,7 +469,7 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
         "python": launch.python,
         "trace_id": state.get("trace_id", ""),
     }
-    result = _ask_settle(launch, run, asked)
+    result = _ask_settle(launch, runner_for(launch), asked)
     if result.action == "rollback":
         rolled, transcript = _roll_back(run, result)
         result = _ask_settle(launch, run, {**asked, "rollback_verified": rolled})
@@ -516,13 +585,27 @@ def _head(run) -> str:  # noqa: ANN001
     return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
+def _inside(launch: Launch, path: str) -> str:
+    """호스트 경로를 **컨테이너 안에서 보이는 자리**로. 이미지를 쓰지 않으면 그대로다."""
+    if not launch.loop_image:
+        return path
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    return f"{IO_INSIDE}/{name}"
+
+
+def _inside_workspace(launch: Launch) -> str:
+    return WORKSPACE_INSIDE if launch.loop_image else launch.workspace
+
+
 def _ask_settle(launch: Launch, run, asked: dict[str, object]) -> Result:  # noqa: ANN001
+    """정산은 **판정만** 한다 — 집행하지 않으므로 이미지 안에서 돌 필요가 없다."""
+    put_file(run, launch.settle_input, asked, launch.python)
     return run_round(
-        run,
+        round_runner(launch),
         round_command(
             "settle",
-            input_path=put_file(run, launch.settle_input, asked, launch.python),
-            workspace=launch.workspace,
+            input_path=_inside(launch, launch.settle_input),
+            workspace=_inside_workspace(launch),
             python=launch.python,
         ),
     )

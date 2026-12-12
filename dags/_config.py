@@ -580,6 +580,12 @@ class RepairConfig:
     project: str
     #: 저장소 의존성과 pytest가 들어 있는 해석기. 그 기계의 `python`이 그것이라고 가정하지 않는다.
     python: str
+    #: 회차가 도는 이미지. 회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 **어느 기계에도** 다
+    #: 있지 않아서 둔다 — `deploy/repair/`가 그 이미지를 만든다. 비우면 그 기계에서 그대로 돈다.
+    loop_image: str
+    #: 그 컨테이너가 될 사용자. 걸어 준 복사본의 주인이어야 git이 "dubious ownership"으로
+    #: 거절하지 않는다. 보호를 끄는 쪽보다 맞는 사용자로 도는 쪽이 문제에 더 가깝다.
+    run_as: str
     #: 회차에 넘길 입력을 적는 폴더. **작업 복사본 안이면 안 된다** — 입력은 회차가 시작되기
     #: 전에 놓이므로, 안에 두면 기동 검사가 자기 입력을 지난 회차의 잔재로 보고 첫 회차부터
     #: 거부한다. 그리고 통합 단계가 그 파일을 함께 커밋해 푸시한다.
@@ -617,6 +623,8 @@ class RepairConfig:
             zone=_env("REPAIR_ZONE", "us-central1-a"),
             project=_env("REPAIR_PROJECT", ""),
             python=_env("REPAIR_PYTHON", ""),
+            loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
+            run_as=_env("REPAIR_RUN_AS", "1000:1000"),
             attempt_file=_env(
                 "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
             ),

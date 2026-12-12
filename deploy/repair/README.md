@@ -23,6 +23,25 @@ gh auth login
 claude setup-token        # 그 값은 CLAUDE_CODE_OAUTH_TOKEN으로 들어간다
 ```
 
+## 컨테이너를 어떻게 부르는가
+
+작업 복사본은 **호스트의 것**이고 컨테이너에 걸어 준다. 그때 **호스트 사용자로 돌린다**:
+
+```sh
+sudo docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v /opt/taco/repair-workspace:/workspace -w /workspace \
+  taco-repair-loop python -X utf8 scripts/repair_round.py round --input ... --workspace .
+```
+
+`--user`를 빼면 git이 그 복사본을 거절한다("dubious ownership") — 뿌리 사용자로 도는 프로세스가
+남의 것인 저장소를 만지는 것을 막는 git의 보호다. 실제로 그 상태에서 돌려 보니 **기준선
+되돌리기가 실패하고 시험 몇 개가 함께 빨개졌으며**, 그 빨강은 고리에게 "고치기 전부터 빨갰다"로
+읽혀 회차가 거절됐다 — 환경 문제가 판정 문제로 둔갑하는 모양이 또 나온 자리다.
+
+`safe.directory`를 이미지에 박아 그 보호를 끄는 쪽을 쓰지 않는 이유: 보호를 끄는 것보다 **맞는
+사용자로 도는 것**이 고치려는 문제에 더 가깝다. `HOME`을 함께 주는 이유는 그 사용자의 집이
+이미지 안에 없어서다.
+
 ## 왜 이 이미지로 돌리는가
 
 고리가 재는 초록은 **배포될 자리의 초록**이어야 뜻이 있다. 그래서 저장소 이미지를 밑으로 삼아
