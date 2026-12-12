@@ -79,3 +79,134 @@ def test_freshness_failure_says_the_window_and_the_total():
     message = str(caught.value)
     assert str(verify_deployment.FRESHNESS_WINDOW_HOURS) in message
     assert "2" in message
+
+
+# ── 실패하는 것이 증명되지 않았던 점검들 ─────────────────────────────────
+#
+# 2026-12-12 감사: 점검 열두 개 중 여섯 개는 **실패하는 모습이 한 번도 확인된 적이 없었다.**
+# 통과만 고정된 판정은 통과가 무엇을 뜻하는지 말해 주지 않는다 — 조건을 잘못 써서 늘 초록불인
+# 점검도 똑같이 통과만 한다. 아래가 그 여섯 개의 실패 경로를 고정한다.
+
+
+def test_an_expiring_certificate_is_refused():
+    """갱신이 멈춘 것을 잡는 유일한 자리다 — 기준보다 짧으면 반드시 실패여야 한다."""
+    now = datetime.now(UTC)
+    nearly_expired = now + timedelta(days=verify_deployment.CERTIFICATE_MIN_DAYS - 1)
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="인증서"):
+        verify_deployment.refuse_expiring_certificate("api.example.test", nearly_expired, now)
+
+
+def test_a_certificate_with_room_to_spare_passes(capsys):
+    now = datetime.now(UTC)
+    plenty = now + timedelta(days=verify_deployment.CERTIFICATE_MIN_DAYS + 10)
+
+    verify_deployment.refuse_expiring_certificate("api.example.test", plenty, now)
+
+    assert "[OK]" in capsys.readouterr().out
+
+
+def test_ledger_duplicates_are_reported():
+    """upsert나 유니크 인덱스가 깨지면 같은 공고가 두 문서가 된다."""
+    db = _database()
+    for _ in range(2):
+        db["common_activities"].insert_one({"source": "allcon", "source_native_id": "1"})
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="중복"):
+        verify_deployment.check_storage_duplicates(db)
+
+
+def test_raw_collection_duplicates_are_reported():
+    """최신본 컬렉션은 `source_native_id`가 유일해야 한다."""
+    db = _database()
+    db["common_activities"].insert_one({"source": "allcon", "source_native_id": "1"})
+    for _ in range(2):
+        db["raw_allcon"].insert_one({"source_native_id": "1"})
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="raw_allcon"):
+        verify_deployment.check_storage_duplicates(db)
+
+
+def test_a_repeated_version_in_the_history_is_reported():
+    """같은 항목의 같은 버전이 두 번 보존되면 롤백이 어느 쪽을 복원할지 결정할 수 없다."""
+    db = _database()
+    db["common_activities"].insert_one({"source": "allcon", "source_native_id": "1"})
+    for _ in range(2):
+        db["raw_allcon_versions"].insert_one({"source_native_id": "1", "version": 3})
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="version"):
+        verify_deployment.check_storage_duplicates(db)
+
+
+def test_history_collections_may_hold_the_same_item_many_times(capsys):
+    """이력에 같은 항목이 여러 버전으로 쌓이는 것은 **정상**이다 — 그것이 이력의 존재 이유다."""
+    db = _database()
+    db["common_activities"].insert_one({"source": "allcon", "source_native_id": "1"})
+    for version in (1, 2, 3):
+        db["raw_allcon_versions"].insert_one({"source_native_id": "1", "version": version})
+
+    verify_deployment.check_storage_duplicates(db)
+
+    assert "[OK]" in capsys.readouterr().out
+
+
+def test_a_silent_audit_trail_is_reported():
+    """기록을 남기는 쪽은 모든 실패를 일부러 삼킨다 — 그래서 끊긴 것을 밖에서 봐야 한다."""
+    db = _database()
+    long_ago = datetime.now(UTC) - timedelta(hours=verify_deployment.AUDIT_SILENCE_HOURS + 1)
+    db["audit_events"].insert_one({"at": long_ago})
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="감사 기록"):
+        verify_deployment.check_audit_trail(db)
+
+
+def test_an_audit_collection_that_never_existed_is_only_a_warning(capsys):
+    """이 점검은 그 기능이 배포되기 전에도 돈다 — 없는 것을 고장으로 알리면 안 된다."""
+    verify_deployment.check_audit_trail(_database())
+
+    assert "경고" in capsys.readouterr().out
+
+
+def test_a_broken_round_fails_the_source_check(monkeypatch):
+    """회차가 망가진 소스는 반드시 실패여야 한다 — 이 점검의 raise 경로다."""
+    monkeypatch.setattr(verify_deployment, "SOURCE_REGISTRY", {"allcon": object()})
+    monkeypatch.setattr(verify_deployment, "fetch_recent_rounds", lambda *a, **k: [])
+    monkeypatch.setattr(
+        verify_deployment,
+        "latest_seen_by_source",
+        lambda db: {"allcon": datetime.now(UTC)},
+    )
+
+    with pytest.raises(verify_deployment.VerificationFailure, match="수집이 망가진"):
+        verify_deployment.check_source_freshness(_database())
+
+
+# ── 점검이 실제로 돌도록 등록돼 있는가 ──────────────────────────────────
+#
+# 정의만 있고 `main()`이 부르지 않는 점검은 **가장 조용한 고장**이다. 코드가 있으니 읽는 사람은
+# 그것이 지켜 준다고 믿지만, 통과 결과에는 그 판정이 한 번도 들어가지 않는다.
+
+
+def test_every_check_is_actually_run():
+    import ast
+    import inspect
+
+    source = inspect.getsource(verify_deployment)
+    tree = ast.parse(source)
+
+    defined = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("check_")
+    }
+    main = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "main"
+    )
+    referenced = {
+        node.id for node in ast.walk(main) if isinstance(node, ast.Name)
+    }
+
+    assert defined, "점검 함수를 하나도 찾지 못했다 — 이 시험의 전제가 깨졌다"
+    assert defined <= referenced, f"정의됐지만 main()이 부르지 않는 점검: {sorted(defined - referenced)}"
