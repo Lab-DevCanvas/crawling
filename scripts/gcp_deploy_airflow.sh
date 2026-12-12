@@ -185,6 +185,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   cd '$REMOTE_DIR'
   sudo ln -sfn 'releases/$REVISION' current
 
+  # 지난 릴리스를 **다섯 개만** 둔다. 되돌릴 판이 하나는 있어야 하므로 전부 지우지 않고,
+  # 전부 두면 배포마다 쌓인다 — 2026-12-12 서른두 벌이 남아 있었다. 지금 가리키고 있는 것은
+  # `current` 심링크가 지키므로 목록에서 빠지지 않는다(최신 다섯 안에 든다).
+  ls -1dt '$REMOTE_DIR'/releases/*/ 2>/dev/null | tail -n +6 | sudo xargs -r rm -rf
+
   # 오케스트레이터가 쓰는 상태(메타데이터·로그)를 릴리스 밖에 둔다 — 릴리스 폴더에 두면
   # 다음 배포에서 **DAG의 멈춤 상태와 이력이 함께 사라진다.**
   sudo mkdir -p '$REMOTE_DIR/state'
@@ -287,6 +292,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
 AIRFLOW_DEPLOY
 "
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"
 
 echo "[7/7] 남은 일 — 사람이 해야 하는 것"
 EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \

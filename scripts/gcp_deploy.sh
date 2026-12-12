@@ -244,6 +244,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
 " || true
 
 
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"
+
 echo "=== 배포 완료 ==="
 echo "API 베이스 URL: http://${EXTERNAL_IP}:8000"
 echo "Swagger UI:    http://${EXTERNAL_IP}:8000/docs"

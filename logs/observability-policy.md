@@ -3,6 +3,12 @@
 > 대응 문서: [관측·감사 정책](../docs/observability-policy.md). 그 문서는 **생성물**이다 —
 > 정책이 바뀌면 선언(`deploy/observability.toml`)을 고치고 다시 생성한다.
 
+## 2026-12-12 — v1.4 디스크를 지키는 쪽으로 보관 정책을 다시 두었다
+
+기계 로그 보관 값을 14일·200MB로 바꾼 것을 원본(`deploy/observability.toml`)에 반영하고
+문서를 다시 생성했다. 바뀐 까닭은 대응 문서가 아니라
+[`logs/error-handling-and-logging.md`](error-handling-and-logging.md)가 소유한다.
+
 ## 2026-12-11 — v1.3 배치 컨테이너 로그와 발행 이력 보존
 
 선언에 `batch_owner`·`batch_tag`·`batch_logs`와 `posts_collection`·`posts_expiry`를 더했다.

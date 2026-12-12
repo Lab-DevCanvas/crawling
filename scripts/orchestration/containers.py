@@ -246,7 +246,7 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
     사흘 뒤에 "그날 무슨 일이 있었나"를 물으면 답할 자리가 없었다.
 
     그래서 journald로 보낸다. 기계가 보존 기간을 소유하고(`scripts/gcp_vm_ready.sh`가
-    1개월로 정한다), 꼬리표로 회차 종류를 가를 수 있다. 발행 회차는 이미 그렇게 돌고 있었고
+    14일로 정한다), 꼬리표로 회차 종류를 가를 수 있다. 발행 회차는 이미 그렇게 돌고 있었고
     (`deploy/n8n/run-round.sh`), 나머지만 빠져 있었다.
     """
     local = [
