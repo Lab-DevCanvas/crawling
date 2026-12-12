@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/README.md`](../docs/README.md). 이 파일은 로그다 — 현재 문서 작성 규범
 > 자체는 대응 문서를 본다.
 
+## 2026-12-12 — v2.23 자동 에러 수정 루프 계획을 등록했다
+
+`docs/auto-repair-loop-plan.md`. 구현 전에 미결 질문을 분리해 두는 문서이므로, 들어오는
+링크가 없으면 다음 세션이 찾지 못한다.
+
 ## 2026-12-12 — v2.22 중복 병합 설계안 줄을 더했다
 
 [`duplicate-merge-plan.md`](../docs/duplicate-merge-plan.md). 아직 코드가 없는 설계안이라
