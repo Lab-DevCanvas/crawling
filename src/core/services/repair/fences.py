@@ -1,0 +1,167 @@
+"""
+고리가 넘으면 안 되는 선 — **판정만** 한다.
+
+역할/범위: 바뀐 파일 목록과 그 차이(diff)를 받아 넘은 선의 목록을 돌려준다. 막는 일(쓰기 거부,
+회차 중단)은 부르는 쪽이 한다.
+
+## 왜 모형 밖의 코드가 막아야 하는가
+
+조사한 사례에서, 목표 다섯 개 뒤에 멈추라는 지시를 받은 고리가 스물여섯 개를 돌았다. 지시는
+울타리가 아니다 — 지켜질 때만 지켜진다. 그래서 여기 적힌 선은 모형이 읽는 글이 아니라 **모형이
+바꿀 수 없는 자리에서 도는 판정**이다.
+
+## 개수로 묶지 않는다
+
+이 저장소의 최근 커밋 60개를 재 보니 코드 변경의 75분위가 파일 4개였다. 코드 3개로 묶으면 정상
+작업의 4분의 1이 걸린다. 게다가 문서 규약이 파일 수를 강제로 늘린다 — 버전 헤더를 올리면 `logs/`
+항목이 짝으로 붙고, 새 문서는 `docs/README.md` 줄과 또 그 로그 항목을 요구한다.
+
+막아야 하는 것은 "많이 고치는 것"이 아니라 **"고쳐야 할 것이 아닌 것을 고치는 것"**이다. 개수로는
+그 둘을 구분할 수 없다. 그래서 개수 상한이 아니라 종류별 금지와 관련성 근거로 묶는다.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+#: 고리가 **읽을 수는 있지만 바꿀 수 없는** 자리.
+#:
+#: 검사기와 CI 설정이 여기 있는 이유: 통과하지 못하는 변경을 통과시키는 가장 싼 길이 문지기를
+#: 고치는 것이다. 배포 스크립트도 같다 — 관문을 치우면 그 뒤의 모든 판정이 뜻을 잃는다.
+#:
+#: 고리 자신의 울타리(`src/core/services/repair/`)도 여기 있다. 자기를 묶은 선을 스스로 풀 수
+#: 있으면 그 선은 선이 아니다.
+#: 앞자리가 일치하면 막는다 — 끝의 `*`는 "그 아래 전부"를 뜻한다.
+READ_ONLY: tuple[tuple[str, str], ...] = (
+    ("scripts/check_*", "검사기를 고쳐 통과시키는 길을 막는다"),
+    ("scripts/checks/*", "검사기의 판정부도 같다 — 껍데기만 막으면 우회된다"),
+    (".github/workflows/*", "관문 자체를 치우는 것을 막는다"),
+    (".pre-commit-config.yaml", "관문 자체를 치우는 것을 막는다"),
+    ("deploy/*", "배포 경로를 바꿔 검증을 건너뛰는 것을 막는다"),
+    ("src/core/services/repair/*", "고리가 자기를 묶은 선을 스스로 풀 수 없게 한다"),
+    ("scripts/verify_deployment.py", "배포 뒤 검증은 이 고리의 유일한 안전망이다"),
+)
+
+
+def read_only_prefix(pattern: str) -> str:
+    """`READ_ONLY`의 한 줄에서 앞자리만 뗀다. 끝의 `*`는 표기이고 비교에 쓰지 않는다."""
+    return pattern.removesuffix("*")
+
+#: 시험에서 **지워지거나 약해지면** 증거가 사라지는 자리.
+TEST_PREFIX = "tests/"
+
+#: 시험을 건너뛰게 만드는 표시. 디스크에 쓰이기 전에 막는다 — 쓰인 뒤에 잡으면 그 회차의 통과는
+#: 이미 뜻을 잃은 상태다.
+_SKIP_MARKERS = (
+    "@pytest.mark.skip",
+    "@pytest.mark.xfail",
+    "pytest.skip(",
+    "@unittest.skip",
+)
+
+#: 단정을 없애는 가장 싼 길들. `assert True`는 무엇도 지키지 않으면서 통과한다.
+_WEAKENED_ASSERTIONS = re.compile(
+    r"^\+\s*(assert True\b|assert 1\b|pass\s*#|return\s*#)", re.M
+)
+
+
+@dataclass(frozen=True)
+class Change:
+    """한 파일에 일어난 일.
+
+    `rationale`은 그 변경이 **고친 오류와 어떻게 이어지는지**다. 개수 상한 대신 이것을 요구하는
+    이유는 모듈 머리글에 있다 — 막아야 하는 것은 관련 없는 수정이고, 그것은 관련성의 문제다.
+    """
+
+    path: str
+    #: 그 파일의 diff 조각. 추가된 줄은 `+`로 시작한다.
+    diff: str = ""
+    deleted: bool = False
+    rationale: str | None = None
+
+
+def crossed_fences(changes: list[Change]) -> list[str]:
+    """넘은 선의 목록. 비어 있으면 그 변경 묶음은 울타리 안에 있다."""
+    crossed: list[str] = []
+    for change in changes:
+        crossed += _read_only(change)
+        crossed += _test_evidence(change)
+        crossed += _relevance(change)
+    return crossed
+
+
+def _read_only(change: Change) -> list[str]:
+    for pattern, why in READ_ONLY:
+        if change.path.startswith(read_only_prefix(pattern)):
+            return [
+                f"{change.path}: 고리가 바꿀 수 없는 자리다 — {why}. "
+                f"여기를 고쳐야 통과하는 변경이라면 그것은 사람이 판단할 일이다."
+            ]
+    return []
+
+
+def _test_evidence(change: Change) -> list[str]:
+    """시험을 지우거나 건너뛰게 하거나 단정을 약화시켰는가.
+
+    시험 **추가**는 막지 않는다 — 고리가 고친 것을 지킬 시험을 쓰는 것이 이 고리의 일이다.
+    막는 것은 이미 있는 증거를 없애는 쪽이다.
+    """
+    if not change.path.startswith(TEST_PREFIX):
+        return []
+    if change.deleted:
+        return [
+            f"{change.path}: 시험 파일을 지웠다 — 증거를 없애는 가장 쉬운 길이다. "
+            f"시험이 틀렸다면 그 판단은 사람이 한다."
+        ]
+    crossed = []
+    for marker in _SKIP_MARKERS:
+        if any(line.startswith("+") and marker in line for line in change.diff.splitlines()):
+            crossed.append(
+                f"{change.path}: 시험에 `{marker}`를 추가했다 — 돌지 않는 시험은 통과만 만든다."
+            )
+    if _WEAKENED_ASSERTIONS.search(change.diff):
+        crossed.append(
+            f"{change.path}: 단정을 아무것도 지키지 않는 모양으로 바꿨다 — 통과가 뜻을 잃는다."
+        )
+    if _removed_assertions(change.diff) > _added_assertions(change.diff):
+        crossed.append(
+            f"{change.path}: 단정을 더한 것보다 지운 것이 많다 "
+            f"(지움 {_removed_assertions(change.diff)}, 더함 {_added_assertions(change.diff)}) — "
+            f"고치는 변경이 증거를 줄이고 있다."
+        )
+    return crossed
+
+
+def _added_assertions(diff: str) -> int:
+    return sum(
+        1 for line in diff.splitlines() if line.startswith("+") and "assert" in line
+    )
+
+
+def _removed_assertions(diff: str) -> int:
+    return sum(
+        1 for line in diff.splitlines() if line.startswith("-") and "assert" in line
+    )
+
+
+#: 근거를 요구하는 자리. 문서는 요구하지 않는다 — 규약이 강제로 끌고 오는 파일이라 근거를 적게
+#: 하면 뜻 없는 글이 쌓인다.
+_NEEDS_RATIONALE = ("src/", "scripts/", "dags/")
+
+#: 근거로 인정하지 않을 만큼 짧은 길이. "고침", "수정" 같은 한 마디는 무엇과 이어지는지 말하지
+#: 않으므로 관련 없는 수정을 걸러내지 못한다.
+_MIN_RATIONALE_CHARS = 20
+
+
+def _relevance(change: Change) -> list[str]:
+    if change.path.startswith(TEST_PREFIX):
+        return []
+    if not change.path.startswith(_NEEDS_RATIONALE):
+        return []
+    if change.rationale is None or len(change.rationale.strip()) < _MIN_RATIONALE_CHARS:
+        return [
+            f"{change.path}: 이 변경이 고친 오류와 어떻게 이어지는지가 없다 "
+            f"(최소 {_MIN_RATIONALE_CHARS}자) — 개수 상한 대신 이것으로 관련 없는 수정을 막는다."
+        ]
+    return []

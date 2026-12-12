@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.63 · 최종 갱신: 2026-12-12
+> 버전: 1.64 · 최종 갱신: 2026-12-12
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -140,6 +140,9 @@
 │   │   │   │   ├── schema_mapping.py #    collector 결과 → common_activities 공통 스키마 매핑
 │   │   │   │   ├── canonical_mapping.py #  collector 결과 → canonical Opportunity 변환(규칙만, AI 호출 없음)
 │   │   │   │   └── canonical_coverage.py # 출처별로 어떤 canonical 필드를 채우는가의 표와 못 채우는 사유
+│   │   │   ├── repair/             #   자동 수정 고리의 울타리와 멈춤 조건 — docs/auto-repair-loop-plan.md
+│   │   │   │   ├── fences.py       #    고리가 바꿀 수 없는 자리·시험 증거 보호·관련성 근거 판정
+│   │   │   │   └── budget.py       #    재진입 상한과 자격증명 울타리(종량 키가 있으면 기동 거부)
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
 │   │   │       ├── structured_extractor.py  # 프롬프트 인젝션 방어를 소유하는 도메인 서비스
