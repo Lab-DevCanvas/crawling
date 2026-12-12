@@ -1,0 +1,128 @@
+"""
+고리를 부르는 자리 — 명령을 만들고, 결과를 읽고, 무엇을 알릴지 정한다.
+
+이 자리에서 조용히 지나갈 수 있는 것은 **회차가 죽은 것**이다. 판정을 내놓지 않은 출력을 빈
+결과로 읽으면 "처리할 이벤트가 없었다"와 같은 모양이 되고, 둘은 사람이 해야 하는 일이 다르다.
+"""
+
+from __future__ import annotations
+
+import json
+
+from scripts.orchestration import auto_repair as loop
+
+
+def _launch(tmp_path) -> loop.Launch:
+    return loop.Launch(
+        workspace=str(tmp_path),
+        event_ledger=str(tmp_path / "events.jsonl"),
+        event_marker=str(tmp_path / "events.read"),
+        big_model="big",
+        small_model="small",
+        model_timeout=60,
+        image="taco-crawling",
+        container="taco-api",
+        round_input=str(tmp_path / "in.json"),
+        settle_input=str(tmp_path / "settle.json"),
+    )
+
+
+class TestReadingTheRoundResult:
+    def test_a_verdict_is_read_from_the_last_json_line(self):
+        result = loop.read_result(True, "로그 한 줄\n" + json.dumps({"action": "ready"}))
+        assert result.action == "ready"
+
+    def test_an_output_with_no_verdict_is_a_crash_not_a_blank(self):
+        """빈 결과로 이어가면 모형이 돌다 죽은 것과 이벤트가 없던 것이 같은 모양으로 남는다."""
+        assert loop.read_result(False, "Traceback...").action == "crashed"
+
+    def test_broken_json_is_a_crash_too(self):
+        assert loop.read_result(True, "{깨진 줄").action == "crashed"
+
+    def test_several_reasons_come_back_as_lines(self):
+        result = loop.read_result(
+            True, json.dumps({"action": "blocked", "reasons": ["하나", "둘"]})
+        )
+        assert result.reason.splitlines() == ["하나", "둘"]
+
+
+class TestTheCommandItBuilds:
+    def test_the_entrypoint_exists_in_the_repository(self):
+        """옮겨지는 날 한쪽만 고쳐지면 DAG가 없는 파일을 부르고, 그 실패는 '조용히 돌지 않는
+        것'으로 보인다."""
+        from dags._config import REPO_ROOT
+
+        assert (REPO_ROOT / loop.ENTRYPOINT).is_file()
+
+    def test_the_models_are_passed_through(self, tmp_path):
+        command = loop.round_command(
+            "round",
+            input_path="in.json",
+            workspace=str(tmp_path),
+            big_model="big",
+            small_model="small",
+        )
+        assert "--big-model" in command and "big" in command
+
+    def test_the_settle_stage_needs_no_model(self, tmp_path):
+        command = loop.round_command("settle", input_path="s.json", workspace=str(tmp_path))
+        assert "--big-model" not in command
+
+    def test_the_event_goes_in_a_file_not_on_the_command_line(self, tmp_path):
+        """이벤트에는 역추적이 들어 있어 길다. 길이 상한에 걸리면 잘린 이벤트로 회차가 돈다."""
+        path = loop.write_input(str(tmp_path / "in.json"), {"code": "A"})
+        assert json.loads(open(path, encoding="utf-8").read())["code"] == "A"
+
+
+class TestWhatWakesTheLoop:
+    def test_no_event_means_an_idle_round(self, tmp_path):
+        step = loop.next_event(_launch(tmp_path))
+        assert step.state == {"idle": True}
+        assert step.title == "", "할 일이 없는 회차가 알림을 보내면 알림이 뜻을 잃는다"
+
+    def test_the_remaining_events_are_counted_not_dropped(self, tmp_path):
+        from scripts.orchestration import repair_events
+
+        launch = _launch(tmp_path)
+        for code in ("A", "B", "C"):
+            repair_events.publish({"code": code}, __import__("pathlib").Path(launch.event_ledger))
+        step = loop.next_event(launch)
+        assert step.state["event"]["code"] == "A"
+        assert step.state["waiting"] == 2
+
+
+class TestWhatGetsAnnounced:
+    def test_an_idle_round_announces_nothing(self, tmp_path):
+        sent: list[str] = []
+        state = loop.announce(None, None, loop.Step({"idle": True}))
+        assert state == {"idle": True}
+        assert sent == []
+
+    def test_a_refusal_is_announced_without_failing(self, tmp_path, monkeypatch):
+        """손대지 않기로 한 것은 고장이 아니다 — 빨간불로 바꾸면 빨간불이 뜻을 잃는다."""
+        from scripts.orchestration import notifications
+
+        sent: list[tuple[str, object]] = []
+        monkeypatch.setattr(
+            notifications, "notify", lambda target, title, lines, severity=None, **k: sent.append((title, severity))
+        )
+        monkeypatch.setattr(
+            notifications,
+            "fail_with_alert",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("거절로 실패시켰다")),
+        )
+        loop.announce(None, None, loop.Step({"idle": True}, "손대지 않는다", "거절이다", "success"))
+        assert sent and sent[0][1] is notifications.Severity.SUCCESS
+
+    def test_an_escalation_fails_the_task(self, monkeypatch):
+        from scripts.orchestration import notifications
+
+        raised: list[str] = []
+        monkeypatch.setattr(
+            notifications,
+            "fail_with_alert",
+            lambda target, title, reason, logger, **k: raised.append(title),
+        )
+        monkeypatch.setattr(notifications, "notify", lambda *a, **k: None)
+        loop.announce(None, None, loop.Step({}, "사람을 부른다", "되돌린 자리도 성하지 않다", "failure"))
+        assert raised == ["사람을 부른다"]

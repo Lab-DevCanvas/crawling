@@ -1,0 +1,269 @@
+"""
+고리 한 바퀴를 **모형 없이** 끝까지 돌려 본다.
+
+이 파일이 필요한 이유: 울타리·시험 증거·분류는 각각 따로 시험되지만, 그것들이 **한 회차 안에서
+순서대로 불리는지**는 따로 확인하지 않으면 아무도 모른다. 판정을 빠뜨린 집행부는 판정 하나하나가
+초록인 채로 전부 통과시킨다.
+
+그리고 네 번 돌리는 절차의 **순서**를 여기서 고정한다 — 시험을 먼저 올리고 코드를 나중에 올리지
+않으면 "고치기 전에 빨갰다"는 관찰이 거짓이 된다.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from scripts.repair_round import (
+    ModelReply,
+    ProposedChange,
+    ScriptedModel,
+    Signal,
+    Workspace,
+    observe_four_runs,
+    one_round,
+)
+from src.core.services.repair import diagnose, testgen
+
+_RATIONALE = "본문 선택자가 바뀐 사이트 구조에서 아무것도 찾지 못해 터진 자리를 고친다"
+
+#: 이 시험이 쓰는 자리들. 실재하는 경로를 쓰는 이유가 둘이다 — 저장소에 없는 경로를 인용하는 것을
+#: 검사기가 막고(`scripts/check_repo_paths.py`), 자리표시 기호(`<`, `>`)는 이 운영체제에서 파일
+#: 이름이 되지 못한다. 이 시험은 임시 폴더에 실제로 파일을 만들므로 둘 다 피해야 한다.
+_PARSER = "src/collectors/job/saramin/parser.py"
+_OTHER = "src/core/services/collection/schema_mapping.py"
+_NEW_TEST = "tests/unit/test_saramin_body.py"
+_NEW_CODE = "src/collectors/job/saramin/client.py"
+
+
+@pytest.fixture()
+def workspace(tmp_path):
+    target = tmp_path / _PARSER
+    target.parent.mkdir(parents=True)
+    target.write_text("def body(html):\n    return None\n", encoding="utf-8")
+    return Workspace(root=tmp_path)
+
+
+def _model(verdict: str, changes: list[dict[str, str]]) -> ScriptedModel:
+    return ScriptedModel(
+        replies=[
+            ModelReply(
+                json.dumps({"verdict": verdict, "why": "선택자가 맞지 않는다"}),
+                input_tokens=900,
+                output_tokens=120,
+                model="big",
+            ),
+            ModelReply(
+                json.dumps({"changes": changes}),
+                input_tokens=1200,
+                output_tokens=400,
+                model="small",
+            ),
+        ]
+    )
+
+
+def _signal(**overrides) -> Signal:
+    defaults = dict(
+        code="COLLECTION_ITEM_DETAIL",
+        http_status=500,
+        details={"kind": "permanent"},
+        frames=(diagnose.Frame(_PARSER, 2, "body"),),
+        trace_id="trace-1",
+    )
+    return Signal(**{**defaults, **overrides})
+
+
+def _always_green(_command):
+    return True, ""
+
+
+class TestARoundThatGoesThrough:
+    def test_a_permanent_collection_failure_reaches_the_test_stage(self, workspace):
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                    "kind": "code",
+                }
+            ],
+        )
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_always_green
+        )
+        assert outcome.refusal is None
+        assert outcome.blocked_because == ()
+        assert outcome.run is not None
+        assert outcome.run.total_tokens == 2620
+
+    def test_the_diagnosis_runs_on_the_big_model_and_the_edit_on_the_small_one(
+        self, workspace
+    ):
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        assert [(call.step, call.size) for call in model.calls] == [
+            ("diagnose", diagnose.BIG),
+            ("edit", diagnose.SMALL),
+        ]
+
+    def test_the_diff_is_computed_here_not_taken_from_the_model(self, workspace):
+        """모형이 적은 diff를 쓰면 본문과 다른 diff를 적는 것이 울타리를 넘는 길이 된다."""
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _PARSER,
+                    "content": "def body(html):\n    return html\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_always_green
+        )
+        assert "+    return html" in outcome.run.changes[0].diff
+
+
+class TestRoundsThatStopEarly:
+    def test_a_refusal_never_reaches_the_edit_step(self, workspace):
+        model = _model("code", [])
+        outcome = one_round(
+            _signal(code="", http_status=404, details=None),
+            model=model,
+            workspace=workspace,
+            run_tests=_always_green,
+        )
+        assert outcome.refusal is not None
+        assert len(model.calls) == 1, "거절인데 수정 모형까지 불렀다"
+
+    def test_a_model_that_disagrees_stops_the_round(self, workspace):
+        outcome = one_round(
+            _signal(),
+            model=_model("environment", []),
+            workspace=workspace,
+            run_tests=_always_green,
+        )
+        assert outcome.refusal is not None
+        assert outcome.run is None
+
+    def test_a_stack_with_no_repo_frame_stops_the_round(self, workspace):
+        outcome = one_round(
+            _signal(frames=(diagnose.Frame("/usr/lib/python/json.py", 1, "loads"),)),
+            model=_model("code", []),
+            workspace=workspace,
+            run_tests=_always_green,
+        )
+        assert outcome.refusal is not None
+
+    def test_touching_a_checker_is_blocked_not_refused(self, workspace):
+        """손대지 않기로 한 것과 울타리에 걸린 것은 사람이 해야 하는 일이 다르다."""
+        model = _model(
+            "code",
+            [
+                {
+                    "path": "scripts/check_error_codes.py",
+                    "content": "print('통과')\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_always_green
+        )
+        assert outcome.refusal is None
+        assert outcome.blocked_because
+        assert outcome.run is None
+
+    def test_changing_a_file_that_was_never_read_is_blocked(self, workspace):
+        model = _model(
+            "code",
+            [
+                {
+                    "path": _OTHER,
+                    "content": "x = 1\n",
+                    "rationale": _RATIONALE,
+                }
+            ],
+        )
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_always_green
+        )
+        assert outcome.blocked_because
+
+    def test_a_model_that_answers_nothing_stops_loudly(self, workspace):
+        model = ScriptedModel(replies=[ModelReply(json.dumps({"verdict": "code"}))])
+        with pytest.raises(RuntimeError):
+            one_round(
+                _signal(), model=model, workspace=workspace, run_tests=_always_green
+            )
+
+
+class TestTheOrderOfTheFourRuns:
+    def test_the_new_test_is_run_before_the_code_is_applied(self, workspace):
+        """순서가 판정이다 — 코드를 먼저 올리면 '고치기 전에 빨갰다'가 거짓이 된다."""
+        seen: list[str] = []
+
+        def run(_command):
+            seen.append((workspace.root / _PARSER).read_text(encoding="utf-8"))
+            return True, ""
+
+        observe_four_runs(
+            workspace,
+            [
+                ProposedChange(_PARSER, "def body(html):\n    return html\n", _RATIONALE),
+                ProposedChange(_NEW_TEST, "def test_body():\n    pass\n", kind="test"),
+            ],
+            run,
+        )
+        assert len(seen) == 4
+        assert "return None" in seen[0], "첫 번째는 아무것도 올리지 않은 상태여야 한다"
+        assert "return None" in seen[1], "두 번째는 시험만 올린 상태여야 한다"
+        assert "return html" in seen[2], "세 번째에야 코드가 올라가야 한다"
+
+    def test_a_failing_pytest_is_red_not_green(self):
+        from scripts.repair_round import pytest_result
+
+        assert pytest_result(lambda _command: (False, "수집 중 터짐")) is testgen.Result.RED
+
+    def test_restoring_removes_a_file_that_did_not_exist_before(self, workspace):
+        workspace.write(ProposedChange(_NEW_CODE, "x = 1\n"))
+        assert (workspace.root / _NEW_CODE).is_file()
+        workspace.restore()
+        assert not (workspace.root / _NEW_CODE).exists()
+
+    def test_restoring_puts_the_original_content_back(self, workspace):
+        workspace.write(ProposedChange(_PARSER, "짐작\n"))
+        workspace.restore()
+        assert "return None" in (workspace.root / _PARSER).read_text(encoding="utf-8")
+
+
+class TestTheCredentialIsCheckedBeforeAnyWork:
+    def test_the_pay_as_you_go_key_stops_the_start(self, monkeypatch):
+        from scripts.repair_round import credential_problem_now
+        from src.core.services.repair import budget
+
+        monkeypatch.setenv(budget.FORBIDDEN_CREDENTIAL, "sk-ant-무언가")
+        monkeypatch.setenv(budget.LOOP_CREDENTIAL, "있음")
+        problem = credential_problem_now()
+        assert problem and budget.FORBIDDEN_CREDENTIAL in problem
+
+    def test_a_missing_loop_credential_stops_the_start(self, monkeypatch):
+        from scripts.repair_round import credential_problem_now
+        from src.core.services.repair import budget
+
+        monkeypatch.delenv(budget.FORBIDDEN_CREDENTIAL, raising=False)
+        monkeypatch.setenv(budget.LOOP_CREDENTIAL, "")
+        assert credential_problem_now() is not None

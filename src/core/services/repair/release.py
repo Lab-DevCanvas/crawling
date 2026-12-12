@@ -1,0 +1,165 @@
+"""
+**병합·배포·배포 후 검증과 되돌리기** — 판정만 한다.
+
+역할/범위: 회차 기록과 배포 상태를 받아 병합해도 되는지, 다음에 무엇을 할지 정한다. 실제로
+병합하고 배포하고 되돌리는 일은 `scripts/gcp_deploy.sh`와 고리가 맡는다 — 여기에는 git도
+docker도 없다.
+
+## 병합으로 가는 길을 하나만 둔다
+
+`may_merge()` 하나만 병합을 허락한다. 길이 둘이면 한쪽에 조건을 더하는 날 다른 쪽이 그대로
+남고, 그 남은 길이 가장 싼 길이 된다. 그래서 울타리(`fences`)·시험 증거(`testgen`)·기록
+(`ledger`)을 **이 함수 안에서 모아** 본다.
+
+## 되돌리는 자리는 심링크가 아니라 이미지 태그다
+
+`scripts/gcp_deploy.sh`가 실제로 하는 일을 읽어 확인했다: 릴리스 디렉터리는 소스를 푸는 자리일
+뿐이고, 돌아가는 것을 가리는 것은 **도커 이미지 태그**다. 배포는 새 리비전을 올리기 전에 지금
+것을 `previous-release`로 태그하고, 기동 health가 실패하면 그 태그로 되돌려 다시 띄운다.
+
+그래서 이 고리의 되돌리기도 같은 자리를 쓴다. 다른 자리를 만들면 배포 스크립트가 아는 되돌리기와
+고리가 아는 되돌리기가 둘이 되고, 둘이 어긋난 날 어느 쪽이 돌고 있는지 아무도 모른다.
+
+## 배포 health 통과는 검증이 아니다
+
+배포 스크립트의 health 확인은 **컨테이너가 떴는지**만 본다. 고리의 성공 조건은
+`scripts/verify_deployment.py`가 통과하는 것이다 — 그쪽은 수집 신선도, 감사 기록, 인증서 만료,
+원장 중복까지 본다. 컨테이너가 멀쩡히 뜬 채로 수집이 멈춘 상태가 실제로 있었고(전례), health는
+그것을 초록으로 보고한다.
+
+## 되돌린 것도 검증해야 끝난다
+
+되돌리고 멈추는 것으로 끝내면 돌아간 자리가 정말 돌아가는지 아무도 확인하지 않은 상태로 사람이
+아침을 맞는다. 되돌리기의 검증까지 통과해야 "안전하게 멈춤"이고, 그것이 실패하면 그때는 고리가
+더 할 수 있는 일이 없다 — 가장 큰 소리로 알리고 멈춘다.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from src.core.services.repair import budget, ledger, testgen
+
+#: 지금 돌고 있는 것을 가리는 태그와 되돌릴 자리를 가리는 태그. `scripts/gcp_deploy.sh`가 쓰는
+#: 이름과 같아야 한다 — 다르면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다.
+LIVE_TAG = "latest"
+ROLLBACK_TAG = "previous-release"
+
+
+def may_merge(
+    run: ledger.RepairRun, observations: testgen.Observations
+) -> tuple[bool, list[str]]:
+    """병합해도 되는가, 아니면 그 사유들. **병합을 허락하는 유일한 자리다.**
+
+    `ledger.accepted`가 이미 울타리와 시험 통과와 기록을 보므로 여기서 다시 보지 않는다. 여기가
+    더하는 것은 **네 번 돌린 결과**(`testgen`)와 **코드를 고쳤으면 시험이 따라왔는지**다 —
+    원장은 "시험이 통과했다"는 한 글자만 들고 있어서, 그것이 무엇을 지키는 통과였는지는 모른다.
+    """
+    ok, reasons = ledger.accepted(run)
+    reasons = list(reasons)
+    reasons += testgen.evidence_problems(observations)
+    reasons += testgen.missing_tests([change.path for change in run.changes])
+    return (not reasons), reasons
+
+
+@dataclass(frozen=True)
+class ReleaseState:
+    """한 배포 시도가 지금 어디까지 왔는가."""
+
+    #: 이번에 올린 리비전. 배포하지 않았으면 비어 있다.
+    revision: str = ""
+    #: 배포 스크립트의 기동 health가 통과했는가.
+    healthy: bool = False
+    #: `scripts/verify_deployment.py`가 통과했는가. `None`은 돌리지 않았다는 뜻이다.
+    verified: bool | None = None
+    #: 되돌릴 자리(`previous-release` 태그)가 그 기계에 있는가.
+    rollback_available: bool = False
+    #: 되돌린 뒤의 검증 결과. 되돌리지 않았으면 `None`.
+    rollback_verified: bool | None = None
+    #: 지금까지 시도한 횟수.
+    attempts: int = 0
+    #: 마지막으로 모든 검사를 통과한 커밋.
+    last_accepted: str | None = None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """다음에 무엇을 할지와 그 사유.
+
+    `action`은 다섯 중 하나다:
+
+    - `"verify"` — 배포는 했고 검증을 아직 돌리지 않았다.
+    - `"stop"` — 검증까지 통과했다. 고리의 성공이다.
+    - `"retry"` — 상한 안이고 다른 접근으로 한 번 더 돈다.
+    - `"rollback"` — 상한을 다 썼다. 되돌린다.
+    - `"escalate"` — 고리가 더 할 수 있는 일이 없다. 사람을 부른다.
+    """
+
+    action: str
+    reason: str
+
+
+def next_step(state: ReleaseState) -> Outcome:
+    """배포 뒤 다음 걸음.
+
+    순서가 중요하다. **되돌리기의 검증을 가장 먼저 본다** — 되돌린 상태가 검증을 통과하지 못한
+    것은 이 고리에서 가장 나쁜 상태이고, 그것이 다른 판정에 묻히면 아무도 모르게 지나간다.
+    """
+    if state.rollback_verified is False:
+        return Outcome(
+            "escalate",
+            "되돌린 상태가 검증을 통과하지 못했다 — 돌아간 자리도 성한 자리가 아니다. "
+            "고리가 더 할 수 있는 일이 없고, 지금 무엇이 도는지부터 사람이 확인해야 한다.",
+        )
+    if state.rollback_verified is True:
+        return Outcome(
+            "stop",
+            "되돌리고 그 상태의 검증까지 통과했다 — 돌아가는 것이 마지막으로 검증된 상태다.",
+        )
+    if not state.revision:
+        return Outcome("retry", "아직 배포하지 않았다")
+    if not state.healthy:
+        return Outcome(
+            "retry",
+            f"{state.revision}이 기동하지 못했다 — 배포 스크립트가 "
+            f"{ROLLBACK_TAG}로 이미 되돌렸다. 검증 전이므로 다시 시도한다.",
+        )
+    if state.verified is None:
+        return Outcome(
+            "verify",
+            "컨테이너는 떴다. 그것은 검증이 아니다 — 멀쩡히 뜬 채로 수집이 멈춘 상태가 실제로 "
+            "있었고 health는 그것을 초록으로 본다.",
+        )
+    decision = budget.decide(
+        budget.LoopState(
+            attempts=state.attempts,
+            last_accepted=state.last_accepted,
+            verified=state.verified,
+        )
+    )
+    if decision.action != "rollback":
+        return Outcome(decision.action, decision.reason)
+    if not state.rollback_available:
+        return Outcome(
+            "escalate",
+            f"상한 {budget.MAX_ATTEMPTS}회를 다 썼는데 {ROLLBACK_TAG} 태그가 그 기계에 없다 — "
+            f"되돌릴 자리가 없다. 지금 도는 것은 검증을 통과하지 못한 리비전이다.",
+        )
+    return Outcome("rollback", decision.reason)
+
+
+def rollback_commands(container: str, image: str) -> tuple[str, ...]:
+    """되돌리기 절차. 배포 스크립트가 health 실패에서 하는 것과 **같은 순서**다.
+
+    문장으로 두는 이유: 이 모듈은 판정만 하고 실행하지 않는다. 고리가 이 순서를 그대로 보내고,
+    사람도 같은 줄을 손으로 돌릴 수 있다 — 되돌리기가 고리 안에만 있으면 고리가 죽은 날 되돌릴
+    방법이 없다.
+    """
+    return (
+        f"sudo docker tag {image}:{ROLLBACK_TAG} {image}",
+        f"sudo docker rm -f {container}",
+        f"sudo docker run -d --name {container} --restart unless-stopped "
+        f"--log-driver journald -p 8000:8000 --env-file .env {image}",
+        "curl -fsS http://localhost:8000/health",
+        "PYTHONIOENCODING=utf-8 python -X utf8 scripts/verify_deployment.py",
+    )

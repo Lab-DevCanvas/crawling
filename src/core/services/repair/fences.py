@@ -79,6 +79,9 @@ class Change:
     diff: str = ""
     deleted: bool = False
     rationale: str | None = None
+    #: 이 회차가 새로 만드는 파일인가. 없던 파일은 읽을 수 없으므로 "읽지 않고 고쳤다"는
+    #: 판정(`diagnose.unread_changes`)에서 제외된다.
+    is_new: bool = False
 
 
 def crossed_fences(changes: list[Change]) -> list[str]:

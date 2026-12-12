@@ -456,3 +456,40 @@ def test_the_marketing_dag_only_wakes_n8n(dagbag):
 
     assert sorted(tasks) == ["wake"]
     assert tasks["wake"].retries == 0, "깨우기를 재시도하면 n8n이 두 번 깨어난다"
+
+
+# ---------------------------------------------------------------------------
+# 자동 수정 DAG — 꺼진 채로 올라가고, 오류 이벤트로 깨어난다
+# ---------------------------------------------------------------------------
+def test_the_auto_repair_dag_is_registered(dagbag):
+    assert "auto_repair" in dagbag.dags
+
+
+def test_the_auto_repair_dag_arrives_paused(dagbag):
+    """이 고리는 저장소를 고치고 배포까지 한다. 배포된 순간부터 돌기 시작하면 사람이 "지금 켜도
+    되는가"를 판단할 자리가 없다."""
+    assert dagbag.dags["auto_repair"].is_paused_upon_creation is True
+
+
+def test_only_one_repair_run_is_active_at_a_time(dagbag):
+    """두 회차가 같은 작업 복사본을 고치면 서로의 변경을 덮는다."""
+    assert dagbag.dags["auto_repair"].max_active_runs == 1
+
+
+def test_no_repair_task_is_retried_by_the_orchestrator(dagbag):
+    """재진입 횟수는 `budget.MAX_ATTEMPTS`가 소유한다. 오케스트레이터가 또 세면 한 고장에
+    설계보다 많이 들어간다 — 상한이 뜻을 잃는다."""
+    repair = dagbag.dags["auto_repair"]
+    assert [task.retries for task in repair.tasks] == [0] * len(repair.tasks)
+
+
+def test_every_repair_task_has_a_timeout(dagbag):
+    """끝나지 않는 회차가 "도는 중"으로 남으면 회차 중복 금지 때문에 이후 모든 수정이 멈춘다."""
+    repair = dagbag.dags["auto_repair"]
+    assert all(task.execution_timeout is not None for task in repair.tasks)
+
+
+def test_deploying_and_verifying_are_one_task(dagbag):
+    """나누면 검증 작업이 건너뛰어지는 경로가 생기고, 그 경로로 끝난 회차는 **검증되지 않은
+    리비전이 도는 상태**인데 화면에서는 실패로만 보인다."""
+    assert dagbag.dags["auto_repair"].has_task("deploy_and_verify")

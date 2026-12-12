@@ -535,3 +535,54 @@ class IndexConfig:
             reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
             reindex_max_new_chunks=int(_env("REINDEX_MAX_NEW_CHUNKS", "10000")),
         )
+
+
+@dataclass(frozen=True)
+class RepairConfig:
+    """자동 수정 고리가 쓰는 값 전부.
+
+    고리를 **켜고 끄는 값을 따로 두지 않는다.** 자격증명이 없으면 기동 검사가 막으므로
+    (`src/core/services/repair/budget.py`의 `credential_problem`), 켜짐 여부를 묻는 자리가
+    하나다. 둘로 두면 "켜졌지만 돌지 않는다"와 "꺼졌다"가 구별되지 않고, 그 구별이 안 되는
+    상태에서 사람은 고리가 돌고 있다고 믿는다.
+
+    모형 이름을 값으로 받는 이유: 큰 모형과 작은 모형의 역할은 코드가 정하고
+    (`diagnose.MODEL_PLAN`), **어느 모형이 그 역할을 맡는지**는 바뀐다. 코드에 박으면 모형이
+    바뀔 때 고리의 판정부를 고쳐야 하는데 그 자리는 고리에게 읽기 전용이다.
+    """
+
+    #: 진단에 쓰는 모형. 진단이 틀리면 그 뒤 전부가 헛되므로 여기 쓰는 것이 가장 싸다.
+    big_model: str
+    #: 생성·정리·요약에 쓰는 모형.
+    small_model: str
+    #: 고리가 일하는 작업 복사본. **배포가 쓰는 디렉터리와 달라야 한다** — 같으면 고리가
+    #: 고치는 중인 파일로 배포가 돈다.
+    workspace: str
+    #: 기계용 이벤트가 쌓이는 자리와 어디까지 읽었는지 적는 자리.
+    event_ledger: str
+    event_marker: str
+    #: 되돌릴 때 쓰는 이름. `scripts/gcp_deploy.sh`가 쓰는 것과 같아야 한다.
+    image: str
+    container: str
+    #: 모형 한 번 호출에 허용할 시간(초).
+    model_timeout: int
+    #: 한 작업에 허용할 시간.
+    timeout: timedelta
+
+    @classmethod
+    def from_environment(cls) -> RepairConfig:
+        return cls(
+            big_model=_env("REPAIR_BIG_MODEL", "claude-opus-5-5"),
+            small_model=_env("REPAIR_SMALL_MODEL", "claude-haiku-5-5"),
+            workspace=_env("REPAIR_WORKSPACE", "/opt/airflow/state/repair-workspace"),
+            event_ledger=_env(
+                "REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"
+            ),
+            event_marker=_env(
+                "REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"
+            ),
+            image=_env("REPAIR_IMAGE", "taco-crawling"),
+            container=_env("REPAIR_CONTAINER", "taco-api"),
+            model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
+            timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "45"))),
+        )

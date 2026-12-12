@@ -41,7 +41,7 @@ from enum import Enum
 from logging import Logger
 from typing import Final
 
-from scripts.orchestration import trace
+from scripts.orchestration import repair_events, trace
 from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report, redact
 from scripts.orchestration.incidents import record
 
@@ -589,6 +589,15 @@ def crash_alert(target: WebhookTarget, logger: Logger):
                 trace_id or "없음",
             )
             return
+        # 같은 사실을 **기계용 경로로도** 낸다. 사람에게는 아래의 문장으로, 자동 수정 고리에게는
+        # 값으로 — 문구를 다듬는 날 고리가 조용히 깨지는 것을 막는다(`repair_events` 머리말).
+        # 발행이 실패해도 여기서 멈추지 않는다: 이 자리는 실패를 알리는 길 위다.
+        if error is not None:
+            repair_events.publish(
+                repair_events.from_exception(
+                    error, trace_id=trace_id, dag=dag_id, task=task_id
+                )
+            )
         report = (
             None
             if error is None

@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.67 자동 수정 고리의 남은 자리를 등록했다
+
+판정부 세 모듈(`diagnose`·`testgen`·`release`), 회차 진입점(`scripts/repair_round.py`), 배선(`dags/auto_repair.py`). 회차를 `scripts/orchestration/`에 두었다가 옮긴 이유는 `logs/auto-repair-loop-plan.md` v2.6에 있다 — 그 폴더는 `src.*`를 불러올 수 없다.
+
 ## 2026-12-12 — v1.66 고장 분류
 
 `src/core/services/repair/classify.py`를 트리에 올렸다. 4xx를 수정 대상에서 빼는 판정이 여기

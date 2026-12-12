@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.66 · 최종 갱신: 2026-12-12
+> 버전: 1.67 · 최종 갱신: 2026-12-12
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -144,6 +144,9 @@
 │   │   │   │   ├── classify.py     #    고칠 수 있는 고장인지 — code·상태로 가린다(4xx는 대상 아님)
 │   │   │   │   ├── fences.py       #    고리가 바꿀 수 없는 자리·시험 증거 보호·관련성 근거 판정
 │   │   │   │   ├── budget.py       #    재진입 상한과 자격증명 울타리(종량 키가 있으면 기동 거부)
+│   │   │   │   ├── diagnose.py     #    무엇을 읽고 고칠 것인가 — 읽지 않은 파일은 고치지 못한다
+│   │   │   │   ├── testgen.py      #    고리가 쓴 시험을 인정하는 조건 — 네 번 돌린 결과만 본다
+│   │   │   │   ├── release.py      #    병합·배포 후 검증·되돌리기 판정(되돌린 것도 검증해야 끝난다)
 │   │   │   │   └── ledger.py       #    한 회차의 아홉 항목 — 모자라면 성공으로 받아들이지 않는다
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
@@ -349,6 +352,7 @@
 │   ├── rag_on_ip_change.sh         # 주소가 바뀐 검색 기계가 인증서를 새 주소로 다시 받는다
 │   ├── setup_n8n.sh                # 오케스트레이터 기계에 n8n을 세운다 — **소유자 계정을 먼저** 만들어야 한다(docs/deployment-gcp.md)
 │   ├── should_deploy.sh            # 실행 리비전과 Git 누적 변경에 따른 배포 판정
+│   ├── repair_round.py             # 자동 수정 고리 한 회차 진입점 — 오케스트레이터가 명령으로 부른다
 │   └── verify_deployment.py        # 배포된 서버 외부 검증 — server-verify.yml이 실행(docs/ci-cd.md)
 ├── alembic.ini                     # 관계형 저장소 마이그레이션 설정(접속 문자열은 여기 두지 않는다)
 ├── migrations/                     # 관계형 저장소 스키마 마이그레이션 — 빈 DB에 테이블을 만드는 절차(데이터 이관이 아니다)
@@ -362,6 +366,7 @@
 │   ├── _assets.py                  # DAG끼리 이어지는 자산 이름 — DAG를 정의하지 않는다(식별자 중복 방지)
 │   ├── collect_sources.py          # 소스마다 컨테이너 하나로 순차 수집 → 소스별 이력 → 판정
 │   ├── index_changes.py            # 수집 회차가 끝나면(자산) 바뀐 공고를 벡터로 — 원격 기계에서 돈다
+│   ├── auto_repair.py              # 오류 이벤트로 깨어나 진단·수정·시험·배포·검증(멈춘 채로 올라간다)
 │   ├── refine_activities.py        # 정제(수동) — 공급자 키가 없어 첫 작업이 그 사실을 말하고 멈춘다
 │   ├── reindex_all.py              # 전수 색인(수동) — 조합·세대 거절→실행 순서가 들어 있다
 │   ├── evaluate_pipelines.py       # 파이프라인 평가(수동) — 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다

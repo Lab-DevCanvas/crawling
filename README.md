@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.17 · 최종 갱신: 2026-12-12
+> 버전: 1.18 · 최종 갱신: 2026-12-12
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 모아 저장하고, 조회·검색 API로
 > 내보내고, 그 과정을 **스스로 돌리고 감시하는** 단일 저장소(모노레포)의 최상위 진입점이다.
 > 수집·저장·API만 있는 저장소가 아니다 — 아래 지도가 실제로 들어 있는 부분 시스템 전부를
@@ -18,7 +18,7 @@
 | **정제(refinement)** | 모은 원본을 구조화·분류·중복병합·버전관리한다 | `pipelines/` | [데이터 정제](docs/data-refinement.md) |
 | **조회 API** | FastAPI로 항목·원본·작업 이력을 내보낸다 | `src/api/` | [API 참조](docs/api-reference.md) · [운영 API](docs/operations-api.md) |
 | **RAG / AI 검색** | 상황을 말하면 공고를 찾아 근거와 함께 돌려준다. **조합(변형)을 갈아끼울 수 있는 설계** — 자르는 방식·맞추는 방식·판정하는 주체를 따로 바꾼다 | `src/api/services/ai_search_service.py`, `deploy/rag-gcp/` | [RAG 안내](docs/rag-overview.md) · [AI 검색 계약](docs/ai-search.md) · [변형 가이드](docs/rag-variants-guide.md) |
-| **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열한 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
+| **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열두 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
 | **마케팅 발행(n8n)** | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올린다.** Airflow가 깨우고 **n8n이 회차와 재시도를 맡는다** | `scripts/marketing/`, `marketing/`, `deploy/n8n/` | [마케팅 자동화](docs/marketing-automation.md) |
 | **평가 작업대** | 팀원이 평가 질문을 쓰고 정답을 매긴다(별도 앱·별도 포트) | `src/api/presenters/workbench_page.py` | [작업대 사용법](docs/workbench-guide.md) |
 | **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 스물두 개 중 스무 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
@@ -176,7 +176,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 6개(하나는 **손으로만** 돈다), pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
-| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열한 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
+| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열두 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
 | [Airflow 설계안](docs/airflow-orchestration-plan.md) | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험 |
 | [구성 선택지](docs/orchestration-options.md) | 어느 기계 구성으로 운영할지 비교(회의 자료) |
 
@@ -204,7 +204,7 @@ scripts/marketing/       # 바깥 플랫폼에 글을 올리는 회차의 진입
                           # 못한 침묵을 보는 검사(docs/marketing-automation.md 참고)
 scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·원격 색인·알림·변형 비교) —
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
-dags/                    # Airflow DAG 열한 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
+dags/                    # Airflow DAG 열두 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
                           # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
                           # 전용 기계에 등록돼 있고, 어느 DAG가 깨어 있는지는
                           # docs/airflow-operations.md "깨어 있는 DAG"가 소유한다

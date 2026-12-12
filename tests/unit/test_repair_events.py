@@ -1,0 +1,116 @@
+"""
+고리를 깨우는 기계용 이벤트 — 발행과 읽기.
+
+사람용 알림 문구를 파싱하지 않기로 한 설계가 지켜지려면 **값이 실제로 발행되어야** 한다.
+여기서 보는 것은 그 발행이 예외 하나에서 분류가 쓸 값을 전부 꺼내는가, 그리고 같은 이벤트로
+두 번 깨어나지 않는가다.
+"""
+
+from __future__ import annotations
+
+import json
+
+from scripts.orchestration import repair_events
+from src.shared.errors.base import ValidationError
+
+
+def _raise_and_catch(error: BaseException) -> BaseException:
+    try:
+        raise error
+    except BaseException as caught:  # noqa: BLE001 — 역추적을 붙이는 것이 목적이다
+        return caught
+
+
+class TestWhatOneEventCarries:
+    def test_an_app_error_carries_the_values_the_rule_judges_by(self):
+        event = repair_events.from_exception(
+            _raise_and_catch(ValidationError("본문이 비었다")), trace_id="t-1"
+        )
+        assert event["code"]
+        assert event["http_status"] == 400
+        assert event["trace_id"] == "t-1"
+
+    def test_an_exception_outside_the_hierarchy_is_published_too(self):
+        """계층 밖에서 터진 것도 감지 범위다 — 화이트리스트를 두지 않는다."""
+        event = repair_events.from_exception(_raise_and_catch(KeyError("rec_idx")))
+        assert event["exception"] == "KeyError"
+        assert event["code"] == ""
+        assert event["http_status"] is None
+
+    def test_missing_values_are_left_missing_not_guessed(self):
+        """채워 넣으면 분류가 추측 위에 선다."""
+        event = repair_events.from_exception(_raise_and_catch(RuntimeError("터짐")))
+        assert event["details"] is None
+
+    def test_the_frame_where_it_broke_comes_first(self):
+        event = repair_events.from_exception(_raise_and_catch(RuntimeError("터짐")))
+        frames = event["frames"]
+        assert frames
+        assert frames[0]["function"] == "_raise_and_catch"
+
+    def test_repo_files_are_recorded_relative_to_the_root(self):
+        """경로가 절대 경로로 남으면 맥락을 모으는 쪽이 저장소 안 파일을 밖으로 본다."""
+        event = repair_events.from_exception(_raise_and_catch(RuntimeError("터짐")))
+        assert event["frames"][0]["file"].startswith("tests/")
+
+
+class TestNotWakingTwiceOnTheSameEvent:
+    def test_a_published_event_is_read_once(self, tmp_path):
+        ledger = tmp_path / "events.jsonl"
+        marker = tmp_path / "events.read"
+        repair_events.publish({"code": "A"}, ledger)
+        assert len(repair_events.unread(ledger, marker)) == 1
+        repair_events.mark_read(ledger, marker)
+        assert repair_events.unread(ledger, marker) == []
+
+    def test_an_event_published_after_the_mark_is_seen(self, tmp_path):
+        ledger = tmp_path / "events.jsonl"
+        marker = tmp_path / "events.read"
+        repair_events.publish({"code": "A"}, ledger)
+        repair_events.mark_read(ledger, marker)
+        repair_events.publish({"code": "B"}, ledger)
+        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
+
+    def test_a_broken_line_does_not_block_the_queue_forever(self, tmp_path):
+        """세지 않으면 그 한 줄이 맨 앞에 남아 같은 줄을 매 회차 다시 읽는다."""
+        ledger = tmp_path / "events.jsonl"
+        marker = tmp_path / "events.read"
+        ledger.write_text("{깨진 줄\n" + json.dumps({"code": "B"}) + "\n", encoding="utf-8")
+        assert [event["code"] for event in repair_events.unread(ledger, marker)] == ["B"]
+        repair_events.mark_read(ledger, marker)
+        assert repair_events.unread(ledger, marker) == []
+
+    def test_no_ledger_yet_is_not_an_error(self, tmp_path):
+        assert repair_events.unread(tmp_path / "none.jsonl", tmp_path / "m") == []
+
+
+class TestPublishingNeverBreaksTheAlertPath:
+    def test_an_unwritable_place_returns_false_instead_of_raising(self, tmp_path):
+        """이 호출은 실패를 알리는 길 위에 있다 — 여기서 터지면 사람용 알림도 함께 잃는다."""
+        blocked = tmp_path / "file.txt"
+        blocked.write_text("나는 파일이다", encoding="utf-8")
+        assert repair_events.publish({"code": "A"}, blocked / "under" / "e.jsonl") is False
+
+
+class TestTheCrashPathPublishes:
+    def test_the_crash_callback_publishes_a_machine_event(self, tmp_path, monkeypatch):
+        """발행이 죽음 경로에 실제로 걸려 있는가 — 걸려 있지 않으면 고리는 영원히 깨어나지 않는다."""
+        from scripts.orchestration import notifications
+
+        published: list[dict[str, object]] = []
+        monkeypatch.setattr(
+            notifications.repair_events,
+            "publish",
+            lambda event, ledger=None: published.append(event) or True,
+        )
+        monkeypatch.setattr(notifications, "notify_incident", lambda *a, **k: None)
+        monkeypatch.setattr(notifications, "notify", lambda *a, **k: None)
+        monkeypatch.setattr(notifications, "log_incident", lambda *a, **k: None)
+        monkeypatch.setattr(notifications, "history_lines", lambda *a, **k: [])
+        import logging
+
+        send = notifications.crash_alert(
+            notifications.WebhookTarget(url=""), logging.getLogger(__name__)
+        )
+        send({"task": None, "exception": _raise_and_catch(RuntimeError("터짐"))})
+        assert published and published[0]["exception"] == "RuntimeError"
