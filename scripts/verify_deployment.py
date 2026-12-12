@@ -101,6 +101,18 @@ def check_health() -> None:
     for container in CONTAINERS:
         if container.public_path is None:
             continue
+        if container.loopback_only:
+            # **바깥에서 두드릴 수 없는 것을 두드리지 않는다.** 이 컨테이너는 기계의 루프백에만
+            # 묶여 있어(`loopback_only`), 이 검증이 보는 주소에는 그 경로가 없다 — 운영 API의
+            # 포트로 물으면 404, nginx로 물으면 TLS가 없어 301이다. 그래서 이 점검은 컨테이너가
+            # 멀쩡해도 **반드시 실패**했다. 거짓 실패는 놓친 실패만큼 해롭다: 이 검증 결과로
+            # 배포를 되돌리는 자리가 있어서(자동 수정 고리), 멀쩡한 배포가 되돌려진다.
+            #
+            # 기동 직후의 상태는 배포 스크립트가 **그 기계에서** 루프백으로 확인한다. 이 검증이
+            # 메우지 못하는 것은 "뜬 뒤에 죽은 경우"이고, 그것은 기계 안에서 묻지 않으면 알 수
+            # 없다 — 이 검증에는 그 수단(ssh)이 없다.
+            print(f"[건너뜀] {container.name} — 기계의 루프백에만 열려 있어 바깥에서 닿지 않는다")
+            continue
         path = f"{container.public_path.rstrip('/')}/health"
         try:
             resp = httpx.get(f"{API_BASE_URL}{path}", timeout=10)
