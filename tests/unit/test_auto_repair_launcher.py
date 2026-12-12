@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+from dags._config import REPO_ROOT
 from scripts.orchestration import auto_repair as loop
 
 
@@ -209,3 +210,40 @@ class TestWhereEachCommandRuns:
         launch = self._launch(loop_image="taco-repair-loop")
         assert loop._inside(launch, "/io/round-input.json") == f"{loop.IO_INSIDE}/round-input.json"
         assert loop._inside_workspace(launch) == loop.WORKSPACE_INSIDE
+
+
+class TestWhatTheDeployNeedsBeyondTools:
+    """배포 자리에 **도구만** 있어서는 모자란다.
+
+    배포 스크립트는 없으면 멈추겠다고 선언한 환경값이 있고, 고리의 ssh 세션에는 사람의 셸
+    환경이 없다. 그 값이 비면 배포는 넷째 줄에서 끝나고, 그 실패는 고치려던 자리와 무관한
+    결말(재시도·되돌리기)로 흘러간다 — 환경 문제가 판정 문제로 둔갑하는 그 모양이다.
+    """
+
+    def test_the_guarded_names_come_from_the_deploy_script_itself(self):
+        """목록을 두 벌로 적으면 한쪽만 늘어나고, 늘어난 쪽이 조용히 이긴다."""
+        script = (REPO_ROOT / "scripts" / "gcp_deploy.sh").read_text(encoding="utf-8")
+
+        def run(command):
+            assert command[0] == "cat"
+            return True, script
+
+        names = loop._guarded_keys(run, ".")
+        assert names, "배포가 선언한 필수 환경값을 하나도 읽지 못했다"
+        for name in names:
+            assert f'"${{{name}}}' not in script or f"{name}:?" in script
+
+    def test_a_missing_guarded_value_stops_before_the_deploy_runs(self):
+        asked: list[list[str]] = []
+
+        def run(command):
+            asked.append([str(part) for part in command])
+            if command[0] == "cat":
+                return True, ': "${MONGODB_URI:?운영 담당자에게 받은 접속 문자열}"\n'
+            if command[0] == "sh" and "test -n" in command[-1]:
+                return False, ""
+            return True, ""
+
+        problem = loop._deployment_problem(run, "/opt/taco/repair-workspace")
+        assert problem is not None
+        assert "MONGODB_URI" in problem

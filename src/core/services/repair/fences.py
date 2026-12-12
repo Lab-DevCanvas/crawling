@@ -144,6 +144,19 @@ def _read_only(change: Change) -> list[str]:
     return []
 
 
+#: 단정 한 줄의 모양. `assert`와 pytest의 `raises`/`approx` 같은 꼴을 함께 센다.
+_ASSERTION = re.compile(r"(assert\b|pytest\.raises|\.assert_)")
+
+
+def _changes_an_expectation(diff: str) -> bool:
+    """지운 줄과 더한 줄 **둘 다** 단정인 짝이 있는가 — 기대를 고쳐 쓴 모양이다."""
+    removed = [line[1:].strip() for line in diff.splitlines() if line.startswith("-")]
+    inserted = [line[1:].strip() for line in diff.splitlines() if line.startswith("+")]
+    return any(_ASSERTION.match(line) for line in removed) and any(
+        _ASSERTION.match(line) for line in inserted
+    )
+
+
 def _test_evidence(change: Change) -> list[str]:
     """시험을 지우거나 건너뛰게 하거나 단정을 약화시켰는가.
 
@@ -159,6 +172,18 @@ def _test_evidence(change: Change) -> list[str]:
         ]
     crossed = []
     added = [line for line in change.diff.splitlines() if line.startswith("+")]
+    # **이미 있는 시험의 기대값을 바꾸는 것**이 가짜 초록으로 가는 가장 싼 길이다. 단정 수는
+    # 그대로이고 건너뛰기도 없으므로 아래의 어느 장치에도 걸리지 않는다 — 조건부 건너뛰기까지
+    # 막아 둔 울타리와 균형이 맞지 않았다. 실제로 그런 시험 하나가 저장소에 늙어 있었고
+    # (기대값이 `1month`, 정책은 `14day`), 고리가 그것을 바꿔 통과시킬 수 있었다.
+    #
+    # 시험을 **더하는 것**은 그대로 막지 않는다 — 그것이 이 고리의 일이다. 막는 것은 이미
+    # 사람이 적어 둔 기대를 고리가 혼자 고쳐 쓰는 쪽이다.
+    if not change.is_new and _changes_an_expectation(change.diff):
+        crossed.append(
+            f"{change.path}: 이미 있는 시험의 기대값을 바꿨다 — 고장을 고치는 대신 기대를 고치면 "
+            f"통과는 아무것도 뜻하지 않는다. 그 시험이 틀렸다면 그 판단은 사람이 한다."
+        )
     name, kinds = _SKIP_WITH
     if any(name in line and any(kind in line for kind in kinds) for line in added):
         crossed.append(

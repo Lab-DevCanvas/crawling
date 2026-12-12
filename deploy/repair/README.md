@@ -18,9 +18,20 @@ git clone <저장소> /opt/taco/repair-workspace
 # 2. 회차가 돌 이미지 — **저장소 뿌리에서** 만든다(개발 의존성 파일을 읽는다)
 sudo docker build -f deploy/repair/Dockerfile -t taco-repair-loop .
 
-# 3. 사람의 계정으로 하는 일 둘
+# 3. 사람의 계정으로 하는 일
 gh auth login
-claude setup-token        # 그 값은 CLAUDE_CODE_OAUTH_TOKEN으로 들어간다
+cd /opt/taco/repair-workspace
+gh auth setup-git --local   # **복사본에** 자격증명 도우미를 심는다 — 전역에 심으면 컨테이너가
+                            # 보지 못한다(그 집은 호스트의 집이 아니다)
+git config user.email <고리가 커밋할 메일>
+git config user.name  <고리가 커밋할 이름>
+
+# 4. 고리의 자격증명 파일. `claude setup-token`이 준 값을 여기 적는다.
+#    **배포용 `.env`를 그대로 가리키지 않는다** — 그 파일에는 종량 과금 키
+#    (`ANTHROPIC_API_KEY`)가 있을 수 있고, 그 키가 섞이면 기동 자체가 거부된다.
+#    고리는 구독 토큰으로만 돈다(그렇게 쓰기로 정한 값이다).
+printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "<붙여넣기>" | sudo tee /opt/taco/repair.env >/dev/null
+sudo chmod 600 /opt/taco/repair.env
 ```
 
 ## 컨테이너를 어떻게 부르는가

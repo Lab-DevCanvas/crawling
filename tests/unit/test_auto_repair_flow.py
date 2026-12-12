@@ -525,3 +525,49 @@ class TestWhatCostsNothingToRefuse:
         )
         assert outcome.refusal is not None
         assert called == []
+
+
+class TestWhenTheRepositoryWasAlreadyRed:
+    """고치기 전부터 빨간 저장소는 **회차의 잘못이 아니다** — 그리고 어느 시험인지 적혀야 한다.
+
+    이 결말을 따로 두는 이유는 실제로 겪은 일이다. 늙은 시험 하나가 저장소에 빨갛게 남아 있었고
+    (CI가 결제로 멈춰 아무도 보지 못했다), 고리는 "고치기 전부터 빨갰다"로 모든 회차를 거절했다.
+    그 사유에 시험 이름이 없어서 그 하나를 찾으려 저장소 전체를 손으로 돌려야 했다.
+    """
+
+    def _red_suite_round(self, workspace, outputs):
+        calls: list[list[str]] = []
+
+        def run(command):
+            calls.append([str(part) for part in command])
+            return outputs.pop(0) if outputs else (True, "")
+
+        return one_round(
+            _signal(),
+            model=_model(
+                "code",
+                [
+                    {"path": _PARSER, "content": "def body(html):\n    return html\n", "rationale": _RATIONALE, "kind": "code"},
+                    {"path": "tests/unit/<새로 만드는 시험>.py", "content": "def test_body():\n    assert body(\"<p>글</p>\") == \"글\"\n", "rationale": _RATIONALE, "kind": "test"},
+                ],
+            ),
+            workspace=workspace,
+            run_tests=run,
+        ), calls
+
+    def test_it_names_the_failing_tests_and_does_not_call_it_a_fence(self, workspace):
+        outcome, _ = self._red_suite_round(
+            workspace,
+            [(False, "FAILED tests/deploy/<어떤 시험>.py::test_policy\n1 failed, 400 passed\n")],
+        )
+        assert outcome.suite_already_red, "따로 난 결말이어야 한다"
+        assert "::test_policy" in outcome.suite_already_red
+        # 울타리도 아니고 "손대지 않기로 한 것"도 아니다 — 사람이 할 일이 전혀 다르다.
+        assert not outcome.crossed_fences
+        assert outcome.refusal is None
+
+    def test_it_stops_before_spending_the_other_three_runs(self, workspace):
+        """빨간 기준선 위에서 네 번을 더 돌려도 그 값은 증거가 되지 못한다."""
+        _, calls = self._red_suite_round(workspace, [(False, "FAILED a::b\n")])
+        pytest_runs = [call for call in calls if "pytest" in call]
+        assert len(pytest_runs) == 1, f"한 번만 돌려야 한다: {len(pytest_runs)}번 돌았다"

@@ -256,3 +256,41 @@ def test_the_loop_credential_alone_is_enough():
 def test_the_two_credentials_are_different_variables():
     """같은 값을 쓰면 고리와 정제 중 어느 쪽이 얼마를 썼는지 영원히 알 수 없다."""
     assert LOOP_CREDENTIAL != FORBIDDEN_CREDENTIAL
+
+
+class TestChangingWhatATestExpects:
+    """이미 있는 시험의 **기대값을 바꾸는 것**은 사람이 본다.
+
+    가짜 초록으로 가는 가장 싼 길이 이것이다 — 단정 수는 그대로이고 건너뛰기도 없으므로 다른
+    장치에 하나도 걸리지 않는다. 실제로 이 저장소에 기대값이 늙은 시험 하나가 빨갛게 남아
+    있었고(기대 `1month`, 정책 `14day`), 고리가 그것을 바꿔 통과시킬 수 있는 상태였다.
+    """
+
+    def test_rewriting_an_expected_value_is_blocked(self):
+        change = Change(
+            path="tests/unit/<이미 있는 시험>.py",
+            diff='-    assert "MaxRetentionSec=1month" in sent\n+    assert "MaxRetentionSec=14day" in sent\n',
+            rationale="정책 값이 바뀌었다",
+        )
+        crossed = crossed_fences([change])
+        assert crossed, "기대값만 바꾸는 변경이 통과했다"
+        assert "기대값" in crossed[0]
+
+    def test_a_brand_new_test_file_is_not_blocked(self):
+        """시험을 **더하는 것**은 이 고리의 일이다 — 막으면 고칠 길이 없어진다."""
+        change = Change(
+            path="tests/unit/<새로 만드는 시험>.py",
+            diff='+def test_body():\n+    assert body("<p>글</p>") == "글"\n',
+            rationale="고친 것을 지킨다",
+            is_new=True,
+        )
+        assert crossed_fences([change]) == []
+
+    def test_adding_an_assertion_to_an_existing_test_is_not_blocked(self):
+        """단정을 **더하는 것**은 증거를 늘린다 — 기대를 고쳐 쓰는 것과 다르다."""
+        change = Change(
+            path="tests/unit/<이미 있는 시험>.py",
+            diff='+    assert "SystemMaxUse=200M" in sent\n',
+            rationale="같은 정책의 다른 절반도 지킨다",
+        )
+        assert crossed_fences([change]) == []

@@ -257,6 +257,11 @@ def shell_runner(root: Path, timeout: int = 1800) -> Runner:
 
 
 def pytest_result(run: Runner, paths: Sequence[str] = ()) -> testgen.Result:
+    """색만 돌려준다. 어느 시험이 빨간지가 필요한 자리는 `pytest_report`를 쓴다."""
+    return pytest_report(run, paths)[0]
+
+
+def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Result, str]:
     """pytest 한 번의 결과를 `testgen.Result`로.
 
     **예외를 초록으로 바꾸지 않는다.** pytest가 수집 단계에서 터지면 종료 코드가 0이 아니고,
@@ -266,12 +271,36 @@ def pytest_result(run: Runner, paths: Sequence[str] = ()) -> testgen.Result:
     # 그 이름이 없어서(있는 것은 `python3`와 전용 해석기였다) 회차가 시험을 한 번도 돌리지
     # 못하고 죽었다. 그리고 이름이 맞더라도 그것이 저장소 의존성이 든 해석기라는 보장이 없다 —
     # 시험은 회차와 **같은 환경**에서 돌아야 한다.
-    passed, _ = run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", *paths])
-    return testgen.Result.GREEN if passed else testgen.Result.RED
+    # **출력을 버리지 않는다.** 가장 흔한 거절이 "고치기 전부터 빨갰다"인데, 어느 시험인지
+    # 적히지 않으면 사람이 그 하나를 찾으려 저장소 전체를 손으로 돌려야 한다 — 실제로 그랬다.
+    # 그 상태는 대개 환경 사실이고, 사람이 할 일이 회차 거절과 전혀 다르다.
+    passed, output = run(
+        [sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths]
+    )
+    return (testgen.Result.GREEN if passed else testgen.Result.RED), output
 
 
 class QuotaExhausted(RuntimeError):
     """모형 한도에 막혔다. 고장이 아니므로 시도 수에 세지 않는다."""
+
+
+class SuiteAlreadyRed(Exception):
+    """고치기 전부터 저장소의 시험이 빨갛다. **회차의 잘못이 아니다.**
+
+    따로 두는 이유: 이 상태는 거의 언제나 환경 사실이거나 늙은 시험이고, 사람이 할 일이 회차
+    거절과 전혀 다르다. 다른 거절과 같은 모양으로 내보내면 "고리가 매일 거절한다"만 남고 원인은
+    어디에도 적히지 않는다 — 실제로 그 하나를 찾으려 저장소 전체를 손으로 돌려야 했다.
+    """
+
+
+def _failing_tests(output: str, limit: int = 12) -> str:
+    """pytest 출력에서 **빨간 시험의 이름만** 뽑는다. 알림에 싣는 것이 목적이다."""
+    names = [line.strip() for line in output.splitlines() if line.startswith(("FAILED", "ERROR"))]
+    if not names:
+        names = [line for line in output.splitlines() if "error" in line.lower()][-limit:]
+    shown = names[:limit]
+    more = f"{NEWLINE}... 그리고 {len(names) - limit}개 더" if len(names) > limit else ""
+    return NEWLINE.join(shown) + more
 
 
 class NoTestsProposed(RuntimeError):
@@ -519,7 +548,11 @@ def observe_four_runs(
             "없으면 무엇을 재야 하는지도 정해지지 않는다."
         )
 
-    suite_before = pytest_result(run)
+    suite_before, suite_before_output = pytest_report(run)
+    if suite_before is testgen.Result.RED:
+        # 여기서 멈춘다. 네 번 돌리는 값비싼 일을 더 하지 않고, **어느 시험이 빨간지를**
+        # 들고 나간다 — 뒤의 판정이 어차피 거절하고, 그때는 이 출력이 남아 있지 않다.
+        raise SuiteAlreadyRed(_failing_tests(suite_before_output))
     for change in tests:
         workspace.write(change)
     new_before = pytest_result(run, [change.path for change in tests])
@@ -527,6 +560,7 @@ def observe_four_runs(
         workspace.write(change)
     new_after = pytest_result(run, [change.path for change in tests])
     suite_after = pytest_result(run)
+
     return testgen.Observations(
         new_tests_before_fix=new_before,
         new_tests_after_fix=new_after,
@@ -597,6 +631,8 @@ class Round:
     blocked_because: tuple[str, ...] = ()
     #: 그중 **울타리를 넘은 것**만. 울타리를 조정할 근거로 세는 값이므로 다른 사유와 섞지 않는다.
     crossed_fences: tuple[str, ...] = ()
+    #: 고치기 전부터 빨갰던 시험들. 비어 있지 않으면 이 회차는 아무것도 재지 못했다.
+    suite_already_red: str = ""
 
 
 def one_round(
@@ -676,6 +712,11 @@ def one_round(
         workspace.restore()
         # 울타리가 아니라 증거가 없는 것이다. 울타리 수에 섞으면 울타리를 조정할 근거가 흐려진다.
         return Round(refusal=Refusal(str(problem)))
+    except SuiteAlreadyRed as already:
+        workspace.restore()
+        # **회차의 잘못이 아니다.** 고치기 전부터 빨간 저장소를 들고 사람이 할 일은 이 회차를
+        # 다시 돌리는 것이 아니라 그 시험을 보는 것이다 — 그래서 결말을 따로 둔다.
+        return Round(suite_already_red=str(already))
     except BaseException:
         # **쓴 것을 반드시 되돌린다.** 거절된 회차의 수정이 디스크에 남으면 다음 회차의
         # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로
@@ -844,6 +885,16 @@ def environment_problem(
             "gh가 로그인돼 있지 않다 — 밀고 병합하는 단계에서 끊긴다. 있다는 것과 쓸 수 있다는 "
             "것은 다르다."
         )
+    # **밀 수 있는지를 실제로 묻는다.** `gh auth status`가 통과해도 밀지 못할 수 있다:
+    # `gh auth setup-git`이 심는 credential helper는 사용자 전역 `~/.gitconfig`에 들어가고,
+    # 컨테이너의 집은 그 집이 아니다. "있다"와 "쓸 수 있다"는 다르다 — 이 고리를 만드는 동안
+    # 세 번 걸린 모양이고, 여기서는 커밋을 남긴 뒤 밀기 단계에서 끊긴다.
+    reachable, _ = run(["git", "ls-remote", "--exit-code", "origin", "HEAD"])
+    if not reachable:
+        return (
+            "원격에 닿지 못한다 — 커밋은 남고 밀기·병합이 끊긴다. 복사본의 `.git/config`에 "
+            "자격증명 도우미가 있는지 보라(`gh auth setup-git --local`)."
+        )
     ok, _ = run([sys.executable, "-c", "import pytest"])
     if not ok:
         return (
@@ -869,6 +920,15 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     """
     if round_outcome.refusal is not None:
         return {"action": "refused", "reason": round_outcome.refusal.reason}
+    if round_outcome.suite_already_red:
+        # 다른 거절과 **같은 칸에 넣지 않는다.** 사람이 할 일이 전혀 다르고, 어느 시험인지가
+        # 여기 적혀야 그 하나를 찾으려 저장소 전체를 손으로 돌리지 않는다.
+        return {
+            "action": "suite_dirty",
+            "reason": "고치기 전부터 저장소의 시험이 빨갛다 — 이 회차는 아무것도 재지 못했다. "
+            "고리가 고칠 것이 아니라 그 시험을 사람이 봐야 한다.",
+            "failing_tests": round_outcome.suite_already_red,
+        }
     if round_outcome.blocked_because:
         return {
             "action": "blocked",

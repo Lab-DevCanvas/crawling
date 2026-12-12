@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import pathlib
 import subprocess
 from collections.abc import Sequence
@@ -214,11 +215,16 @@ def in_container(launch: Launch, arguments: Sequence[str]) -> list[str]:
     ]
 
 
-def put_file(run, path: str, payload: dict[str, object], python: str = "") -> str:  # noqa: ANN001
-    """회차에 넘길 값을 **일이 도는 기계에** 적는다. 적힌 경로를 돌려준다.
+def put_file(run, path: str, payload: dict[str, object]) -> str:  # noqa: ANN001
+    """회차에 넘길 값을 **일이 도는 기계의 호스트에** 적는다. 적힌 경로를 돌려준다.
 
     오케스트레이터에 적으면 원격에서 도는 회차가 그 파일을 읽지 못한다 — 그 실패는
     "입력이 없다"가 아니라 회차가 죽은 모양으로 나타난다.
+
+    해석기를 **받지 않는다.** 한때 `REPAIR_PYTHON`을 넘겼는데 그 값은 고리 이미지 **안**의
+    해석기를 가리키고, 이 함수는 호스트에서 돈다 — 그 경로가 호스트에 없으면 "입력을 적지
+    못했다"로 죽고, 그 실패는 배포가 끝난 뒤 정산 단계에서 터진다. 여기 필요한 것은 표준
+    라이브러리뿐이므로 그 기계의 `python3`로 충분하다.
 
     base64로 싣는 이유: 오류 본문에는 어떤 글자든 올 수 있고, 원격 울타리는 그중 여럿을
     거절한다. 글자를 가리지 않는 모양으로 바꿔 보내면 그 거절이 회차를 죽이지 않는다.
@@ -232,7 +238,7 @@ def put_file(run, path: str, payload: dict[str, object], python: str = "") -> st
     run(["mkdir", "-p", parent])
     ok, output = run(
         [
-            python or "python3",
+            "python3",
             "-c",
             "__import__('pathlib').Path(__import__('sys').argv[1])"
             ".write_bytes(__import__('base64').b64decode(__import__('sys').argv[2]))",
@@ -356,6 +362,30 @@ def next_event(launch: Launch) -> Step:
     )
 
 
+def _launch_problem(launch: Launch, run) -> str | None:  # noqa: ANN001
+    """컨테이너를 띄울 수 있는가. 못 하면 **그 손잡이의 이름을 적어** 그 사유.
+
+    기동 검사와 가르는 이유: 그쪽은 컨테이너 **안**에서 돌아서 자기가 뜰 수 있었는지를 볼 수
+    없다. 걸어 줄 파일이 없으면 `docker run`이 먼저 죽고, 그 모양은 사람에게 "고리가 멈췄다"로만
+    보인다 — 고쳐야 하는 것은 손잡이 하나인데.
+    """
+    if not launch.loop_image:
+        return None
+    needed = [
+        (launch.env_file, "REPAIR_ENV_FILE", "고리의 자격증명이 든 파일 — 없으면 모형을 부를 수 없다"),
+        (launch.gh_config, "REPAIR_GH_CONFIG", "gh 로그인 폴더 — 없으면 밀고 병합하는 단계에서 끊긴다"),
+        (launch.workspace, "REPAIR_WORKSPACE", "고리가 일하는 작업 복사본 — 사람이 한 번 만들어 둔다"),
+        (launch.deploy_dir, "REPAIR_DEPLOY_DIR", "배포가 도는 폴더 — 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다"),
+    ]
+    for value, knob, why in needed:
+        if not value:
+            return f"{knob}이 비어 있다 — {why}."
+        found, _ = run(["test", "-e", value])
+        if not found:
+            return f"{knob}이 가리키는 {value}가 그 기계에 없다 — {why}."
+    return None
+
+
 def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> Step:
     """회차를 돌리고 그 결과를 상태와 알림으로 바꾼다.
 
@@ -364,9 +394,22 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
     """
     if state.get("idle"):
         return Step({"idle": True})
+    host = runner_for(launch)
+    # **컨테이너를 띄우기 위한 조건은 여기서만 볼 수 있다.** 기동 검사는 컨테이너 안에서 도므로
+    # "그 컨테이너가 뜰 수 있는가"를 구조적으로 보지 못한다 — 걸어 줄 파일이 없으면 `docker
+    # run`이 먼저 죽고, 그 실패는 `cannot_start`가 아니라 `crashed`로 보고된다. 사람이 보는
+    # 사유가 "고리가 멈췄다: crashed"가 되는 자리다.
+    missing = _launch_problem(launch, host)
+    if missing:
+        return Step(
+            {"idle": True, "action": "cannot_start"},
+            "자동 수정 고리가 시작하지 못했다",
+            missing,
+            "failure",
+        )
     event = dict(state.get("event") or {})  # type: ignore[arg-type]
     # 입력은 **호스트에** 적고(그 폴더를 컨테이너에 걸어 준다), 회차는 이미지 안에서 돈다.
-    put_file(runner_for(launch), launch.round_input, {**event, "trace_id": trace_id})
+    put_file(host, launch.round_input, {**event, "trace_id": trace_id})
     run = round_runner(launch)
     result = run_round(
         run,
@@ -387,13 +430,7 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
         return Step(
             {"idle": True},
             "자동 수정 고리를 미뤘다",
-            result.reason
-            + (
-                ""
-                if again
-                else f"{NEWLINE}이 고장은 다시 깨우지 않는다 — 재발행 상한 "
-                f"{MAX_REPUBLISH}회를 넘겼다. 사람이 볼 일이다."
-            ),
+            result.reason + ("" if again else NEWLINE + _why_not_again(launch, state)),
             "warning" if again else "failure",
         )
     if result.action == "refused":
@@ -402,6 +439,15 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
             "자동 수정 고리가 손대지 않기로 했다",
             result.reason,
             "success",
+        )
+    if result.action == "suite_dirty":
+        # **고리가 고칠 것이 아니다.** 고치기 전부터 빨간 저장소에서는 어떤 회차도 증거를 만들
+        # 수 없다. 사유 대신 **어느 시험인지**를 실어 보낸다 — 그것이 사람이 할 일이다.
+        return Step(
+            {"idle": True, "action": "suite_dirty"},
+            "자동 수정 고리가 아무것도 재지 못했다",
+            result.reason + NEWLINE + str(result.payload.get("failing_tests", "")),
+            "failure",
         )
     if result.action != "integrated":
         return Step(
@@ -432,7 +478,26 @@ DEPLOYMENT_TOOLS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _deployment_problem(run) -> str | None:  # noqa: ANN001
+#: 배포 스크립트가 "없으면 멈춘다"고 선언하는 꼴: `: "${KEY:?사유}"`.
+_GUARD = re.compile(r'^:\s*"\$\{([A-Z_][A-Z0-9_]*):\?')
+
+
+def _guarded_keys(run, workspace: str) -> list[str]:  # noqa: ANN001
+    """배포 스크립트가 **없으면 멈추겠다고 선언한** 환경값의 이름들.
+
+    목록을 여기 적지 않고 그 스크립트에서 읽는 이유: 두 벌이 되면 한쪽만 늘어나고, 늘어난 쪽이
+    조용히 이긴다. 셸로 긁지 않고 파이썬으로 읽는 이유: 원격으로 보내는 울타리가 `$`·`>`·`|`를
+    거절하므로, 긁는 식을 명령줄에 실으면 그 울타리를 지나지 못한다.
+    """
+    found, output = run(["cat", f"{workspace}/scripts/gcp_deploy.sh"])
+    if not found:
+        return []
+    return [
+        match.group(1) for match in (_GUARD.match(line) for line in output.splitlines()) if match
+    ]
+
+
+def _deployment_problem(run, workspace: str = "") -> str | None:  # noqa: ANN001
     """배포를 집행할 자리에 도구가 있는가. 없으면 그 사유.
 
     회차 쪽 기동 검사와 **가른다**: 두 일이 다른 기계에서 돈다. 합쳐 두었더니 회차 자리에 없는
@@ -443,6 +508,16 @@ def _deployment_problem(run) -> str | None:  # noqa: ANN001
         found, _ = run(["sh", "-lc", f"command -v {tool}"])
         if not found:
             return f"{tool}가 배포를 집행할 자리에 없다 — {why}."
+    # **도구만으로는 모자란다.** 배포 스크립트는 없으면 멈추겠다고 선언한 환경값이 있고, 고리의
+    # ssh 세션에는 사람의 셸 환경이 없다. 그 값이 비면 배포는 넷째 줄에서 끝나고, 그 실패는
+    # 고치려던 자리와 무관한 결말(재시도·되돌리기)로 흘러간다.
+    for key in _guarded_keys(run, workspace or "."):
+        present, _ = run(["sh", "-lc", f'test -n "${key}"'])
+        if not present:
+            return (
+                f"{key}가 배포를 집행할 환경에 없다 — `scripts/gcp_deploy.sh`가 없으면 멈추겠다고 "
+                f"적어 둔 값이다. 그 기계의 배포 환경에 넣어야 한다."
+            )
     return None
 
 
@@ -470,7 +545,7 @@ def deploy_and_verify(launch: Launch, state: dict[str, object]) -> Step:
         )
     # 배포를 집행할 자리에 도구가 있는가 — **배포 직전에** 본다. 돌다가 알면 반쯤 배포된
     # 상태가 남고, 그 실패는 "고치지 못했다"처럼 보인다.
-    missing = _deployment_problem(run)
+    missing = _deployment_problem(run, launch.workspace)
     if missing:
         return Step({"idle": True}, "자동 수정 고리가 배포하지 못했다", missing, "failure")
     # 배포 스크립트는 프로젝트를 **인자로** 요구한다. 빼고 부르면 첫 줄에서 사용법 오류로
@@ -500,7 +575,19 @@ def settle(launch: Launch, state: dict[str, object]) -> Step:
     # 한 고장에 몇 번째 시도인가. **회차 밖에 적어 둔다** — 한 회차 안에서만 세면 그 수는 늘
     # 1이고, 상한도 되돌리기도 재시도도 돌지 않는다. 고장 지문이 같으면 같은 고장으로 센다.
     fingerprint = str(state.get("fingerprint", ""))
-    attempts = _bump_attempt(launch.attempt_file, fingerprint)
+    try:
+        attempts = _bump_attempt(launch.attempt_file, fingerprint)
+    except OSError as unwritable:
+        # **여기서 죽지 않는다.** 이 자리는 이미 배포가 끝난 뒤다. 죽으면 그 배포의 결과
+        # (검증을 통과했는지, 되돌려야 하는지)가 아무 데도 남지 않고, 검증되지 않은 리비전이
+        # 그대로 돌 수 있다. 회차 시작의 쓰기 실패("돌지 않는 쪽이 맞다")와는 무게가 다르다.
+        return Step(
+            {"idle": True, "action": "escalate"},
+            "자동 수정 고리를 사람에게 넘긴다",
+            f"배포까지 갔는데 시도 수를 적지 못했다 — {unwritable}. 지금 도는 리비전"
+            f"({state.get('commit', '(모름)')})이 검증을 통과했는지 이 고리는 더 말할 수 없다.",
+            "failure",
+        )
     asked: dict[str, object] = {
         # 배포한 것은 커밋이다. 추적 식별자를 적으면 "무엇이 배포됐는가"에 틀린 답이 남는다.
         "revision": state.get("commit", ""),
@@ -612,6 +699,23 @@ def _remember_accepted(path: str, revision: str) -> None:
 MAX_REPUBLISH = 4
 
 
+def _why_not_again(launch: Launch, state: dict[str, object]) -> str:
+    """다시 깨우지 않는 **진짜 사유**. 상한과 쓰기 실패는 사람이 할 일이 전혀 다르다.
+
+    둘을 한 문구로 적었더니 환경 실패가 상한 판정으로 둔갑했다 — 이 고리를 만드는 동안 계속
+    쫓던 바로 그 모양이다.
+    """
+    unwritable = str(state.get("republish_failed") or "")
+    if unwritable:
+        return (
+            f"{unwritable} — 몇 번째인지 셀 수 없으면 다시 깨우지 않는다(상한을 지킬 수 없는 "
+            f"고리는 돌지 않는 쪽이 맞다). 고쳐야 하는 것은 그 파일의 자리와 권한이다."
+        )
+    return (
+        f"이 고장은 다시 깨우지 않는다 — 재발행 상한 {MAX_REPUBLISH}회를 넘겼다. 사람이 볼 일이다."
+    )
+
+
 def _republish(launch: Launch, state: dict[str, object]) -> bool:
     """같은 고장을 다시 발행한다. 상한을 넘겼으면 발행하지 않고 `False`를 돌려준다.
 
@@ -665,7 +769,7 @@ def _inside_workspace(launch: Launch) -> str:
 
 def _ask_settle(launch: Launch, run, asked: dict[str, object]) -> Result:  # noqa: ANN001
     """정산은 **판정만** 한다 — 집행하지 않으므로 이미지 안에서 돌 필요가 없다."""
-    put_file(run, launch.settle_input, asked, launch.python)
+    put_file(run, launch.settle_input, asked)
     return run_round(
         round_runner(launch),
         round_command(

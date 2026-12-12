@@ -637,7 +637,10 @@ class RepairConfig:
             run_as=_env("REPAIR_RUN_AS", "1000:1000"),
             env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
             gh_config=_env("REPAIR_GH_CONFIG", ""),
-            deploy_dir=_env("REPAIR_DEPLOY_DIR", "/home/hik88/crawling"),
+            # 기본값을 두지 않는 이유: 이 자리는 기계와 계정에 달려 있고, 틀린 기본값은
+            # **되돌리는 순간에** 처음 드러난다(없는 `.env`로 컨테이너를 띄우려 한다). 비면
+            # 집행 쪽이 그 손잡이 이름을 적어 시작 전에 멈춘다.
+            deploy_dir=_env("REPAIR_DEPLOY_DIR", ""),
             attempt_file=_env(
                 "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
             ),
