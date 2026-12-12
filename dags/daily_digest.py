@@ -196,10 +196,16 @@ def daily_digest() -> None:
         # 그 판단과 "감시 자체가 죽었는가"는 둘 다 `scripts/orchestration/marketing.py`가
         # 소유한다(이 파일은 배선만 둔다).
         trigger = MarketingConfig.from_environment()
+        # 깃발은 진입점 **안에** 이어 붙인다 — `run_entrypoint`는 명령을 낱개 인자로 받지 않고
+        # 하나의 열로 받는다(다른 DAG의 호출부도 모두 그 모양이다).
         result = run_entrypoint(
             SILENCE_CONTAINER,
-            SILENCE_ENTRYPOINT,
-            *watch_flags(url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret),
+            (
+                *SILENCE_ENTRYPOINT,
+                *watch_flags(
+                    url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret
+                ),
+            ),
         )
         logger.info(result.stdout[-2000:])
         fail_with_alert(
