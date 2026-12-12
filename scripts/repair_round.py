@@ -360,8 +360,23 @@ class Refusal:
 
 
 def _rule_only_reason(rule: classify.Verdict) -> str:
-    """규칙만으로 거절할 때의 사유. 문구의 소유자는 판정부다 — 여기서 다시 쓰지 않는다."""
-    return classify.agreed(rule, rule)[1]
+    """규칙만으로 거절할 때의 사유.
+
+    판정부의 두-판정 문구를 빌려 쓰지 않는다. 빌려 썼더니 "둘이 동의하지 않았다(규칙=
+    environment, 모형=environment)"가 찍혔다 — 모형은 부른 적도 없는데 서로 다른 답을 냈다고
+    적힌 셈이다. 사람이 읽는 사유가 틀리면 그 사유로는 아무것도 고칠 수 없다.
+    """
+    if rule is classify.Verdict.REFUSAL:
+        return (
+            "규칙이 거절로 분류했다 — 서버가 제대로 거절한 것을 고치려 들면 그 검사를 "
+            "약화시키게 된다. 거절 뒤에 실제 결함이 있다면 그 판단은 사람이 한다. "
+            "모형은 부르지 않았다(결론을 바꿀 수 없는 자리다)."
+        )
+    return (
+        f"규칙이 코드 대상이 아니라고 했다({rule.value}) — 기계·한도·외부 쪽이고 저장소를 "
+        f"고쳐서 낫지 않는다. 모형은 부르지 않았다: 수정으로 가려면 규칙과 모형이 둘 다 코드 "
+        f"대상이라고 해야 하므로, 모형의 답이 무엇이든 결론은 같다."
+    )
 
 
 def refuse_before_the_model(signal: Signal) -> Refusal | None:

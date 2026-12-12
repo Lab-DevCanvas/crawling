@@ -574,3 +574,25 @@ class TestWhenTheRepositoryWasAlreadyRed:
         _, calls = self._red_suite_round(workspace, [(False, "FAILED a::b\n")])
         pytest_runs = [call for call in calls if "pytest" in call]
         assert len(pytest_runs) == 1, f"한 번만 돌려야 한다: {len(pytest_runs)}번 돌았다"
+
+
+class TestWhyARuleOnlyRefusalSays:
+    """규칙만으로 거절한 사유가 **사실과 같아야** 한다.
+
+    판정부의 두-판정 문구를 빌려 썼더니 "둘이 동의하지 않았다(규칙=environment,
+    모형=environment)"가 찍혔다 — 부른 적 없는 모형이 서로 다른 답을 냈다고 적힌 셈이다.
+    사람이 읽는 사유가 틀리면 그 사유로는 아무것도 고칠 수 없다.
+    """
+
+    def test_it_does_not_claim_the_two_verdicts_disagreed(self, workspace):
+        model = _model("code", [])
+        outcome = one_round(
+            _signal(code="RAG_UPSTREAM_UNAVAILABLE", http_status=503, details=None),
+            model=model,
+            workspace=workspace,
+            run_tests=_always_green,
+        )
+        assert model.calls == []
+        reason = outcome.refusal.reason
+        assert "동의하지 않았다" not in reason, f"부르지 않은 모형과 불일치했다고 적었다: {reason}"
+        assert "모형은 부르지 않았다" in reason
