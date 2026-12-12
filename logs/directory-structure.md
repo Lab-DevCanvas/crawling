@@ -4,6 +4,13 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.68 고리의 회차가 도는 이미지
+
+`deploy/repair/`를 더했다. 회차 하나가 쓰는 넷(저장소 의존성·pytest·git·gh)이 **어느 자리에도
+다 있지 않았다** — 오케스트레이터 컨테이너에는 쓰기 가능한 사본도 pytest도 없고, 수집 기계의
+호스트는 해석기가 3.11이라 PEP 695 문법에서 시험 수집이 터지고, 저장소 이미지에는 git·gh가
+없다. 저장소 이미지를 밑으로 삼는 이유: 고리가 재는 초록이 **배포될 자리의 초록**이어야 뜻이 있다.
+
 ## 2026-12-12 — v1.67 자동 수정 고리의 남은 자리를 등록했다
 
 판정부 세 모듈(`diagnose`·`testgen`·`release`), 회차 진입점(`scripts/repair_round.py`), 배선(`dags/auto_repair.py`). 회차를 `scripts/orchestration/`에 두었다가 옮긴 이유는 `logs/auto-repair-loop-plan.md` v2.6에 있다 — 그 폴더는 `src.*`를 불러올 수 없다.

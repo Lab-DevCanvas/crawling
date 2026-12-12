@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.67 · 최종 갱신: 2026-12-12
+> 버전: 1.68 · 최종 갱신: 2026-12-12
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -255,6 +255,7 @@
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
 ├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다
 ├── deploy/airflow/                # 오케스트레이터 이미지 — 공식 이미지 + 고정한 제공자 판본
+├── deploy/repair/                 # 자동 수정 고리의 회차가 도는 이미지 — 저장소 이미지 + git·gh
 ├── deploy/vm-startup/             # 기계를 만들 때 도는 설치 스크립트(두 배포가 같은 파일을 쓴다)
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
