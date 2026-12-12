@@ -4,6 +4,12 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.61 상세 본문 보충 스크립트를 등록했다
+
+`scripts/backfill_detail_text_summaries.py`. 이미 저장된 공고의 본문을 뒤늦게 받아 요약
+자리에 넣는다 — `--limit`으로 나눠 돌리는 것을 전제로 만들었다. 왜 필요한지는
+[`logs/limitations.md`](limitations.md)가 소유한다.
+
 ## 2026-12-12 — v1.60 청년센터 원문 주소 보충 스크립트를 등록했다
 
 `scripts/backfill_youthcenter_detail_urls.py`. 바깥을 부르지 않는다 — 주소가 정책번호에서

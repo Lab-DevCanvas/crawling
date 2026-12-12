@@ -218,6 +218,39 @@ class ActivityRepository:
             if not dry_run:
                 self._collection.update_one({"_id": doc["_id"]}, {"$set": changes})
         return counts
+    def replace_summaries_with_bodies(
+        self, source: str, bodies: dict[str, str], *, dry_run: bool = False
+    ) -> dict[str, int]:
+        """요약 자리에 **본문**을 넣는다 — 이미 값이 있어도 덮는다. 다른 필드는 쓰지 않는다.
+
+        `fill_missing_summaries()`와 일부러 다르다. 저것은 **비어 있는** 자리만 채운다. 여기서
+        고치는 문서들은 비어 있지 않았다 — 기관명·시상 내역이 요약 자리에 들어 있었고(2026-12-12
+        기준 9,046건), 비어 있지 않다는 이유로 저 메서드는 그것을 그대로 남긴다.
+
+        덮어쓰는 것이 안전한 까닭: 넣는 값은 그 공고의 상세 응답에서 온 본문이고, 지우는 값은
+        같은 원본의 **다른 필드**(기관명)라서 원본에 그대로 남아 있다 — 잃는 것이 없다.
+
+        `bodies`에 없는 원본 ID는 건드리지 않는다. 본문을 못 받은 공고의 요약을 비우면,
+        고치는 일이 지우는 일이 된다.
+        """
+        counts = {"matched": 0, "replaced": 0, "already": 0, "common_missing": 0}
+        for native_id, body in bodies.items():
+            if not body:
+                continue
+            doc = self._collection.find_one(
+                {"source": source, "source_native_id": native_id}, {"summary": 1}
+            )
+            if doc is None:
+                counts["common_missing"] += 1
+                continue
+            counts["matched"] += 1
+            if doc.get("summary") == body:
+                counts["already"] += 1
+                continue
+            counts["replaced"] += 1
+            if not dry_run:
+                self._collection.update_one({"_id": doc["_id"]}, {"$set": {"summary": body}})
+        return counts
     # ── 조회 ────────────────────────────────────────────────────────────
 
     def find_many(

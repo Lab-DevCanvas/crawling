@@ -61,9 +61,11 @@ import json
 import re
 
 import httpx
+from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.contest.detail_text import paragraph_text
 from src.collectors.http import DEFAULT_HEADERS, describe_error
 from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
@@ -156,7 +158,13 @@ class LinkareerActivityCollector(BaseCollector):
             end=activity.get("recruitCloseAt"),
             today=today_kst(),
         )
+        # 본문을 **같은 응답에서** 꺼낸다 — 상세 요청은 이미 하고 있었고, 꺼내지 않아
+        # 저장되지 않을 뿐이었다. 그 탓에 통합 문서의 `summary`가 설명 대신 기관명을 담았다.
+        raw_body = activity.get("detailText") or ""
         result = {
+            "detail_text": paragraph_text(BeautifulSoup(raw_body, "html.parser"))
+            if raw_body
+            else None,
             "categories": activity["categories"] or None,
             "targets": activity["targets"] or None,
             "benefits": activity["benefits"] or None,

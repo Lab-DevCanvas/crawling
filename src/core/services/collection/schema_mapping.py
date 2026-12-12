@@ -100,7 +100,10 @@ def _linkareer(item: dict) -> dict:
         "source_native_id": str(item.get("activity_id")),
         "category": "contest",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("organization"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -115,7 +118,10 @@ def _allcon(item: dict) -> dict:
         "source_native_id": str(item.get("contest_id")),
         "category": "contest",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("award"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -167,7 +173,10 @@ def _linkareer_activity(item: dict) -> dict:
         "source_native_id": str(item.get("activity_id")),
         "category": "activity",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("organization"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
