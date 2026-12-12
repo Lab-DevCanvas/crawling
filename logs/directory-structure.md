@@ -4,6 +4,11 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-12 — v1.63 예외 코드 검사기 등록
+
+`scripts/check_error_codes.py`를 트리에 올렸다. 이 문서에서 수단을 찾는 사람에게 없는 스크립트는
+없는 것과 같다.
+
 ## 2026-12-12 — v1.62 같은 소스 재게시 병합 스크립트를 등록했다
 
 `scripts/merge_same_source_reposts.py`. 판정은 `refinement/dedup.py`가 소유하고 이 파일은

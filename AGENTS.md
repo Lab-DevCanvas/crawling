@@ -100,6 +100,7 @@ python scripts/check_collection_parity.py                    # 수집 경로 동
 python scripts/check_index_parity.py                         # 색인 경로 동일성(값·신원·울타리)
 python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 python scripts/check_doc_format.py                           # 문서 헤더·이력 로그 서식
+python scripts/check_error_codes.py                          # 예외가 기계가 읽을 code를 들고 있는가
 python scripts/check_retry_policy.py                         # 작업 재시도·상한이 정책 표와 같은가
 python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
 python scripts/check_server_address.py                       # 서버 주소 표기 일치
@@ -175,6 +176,7 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 검증 명령 목록은 **CI와 같은 순서**로 적는다 | `tests/unit/test_agents_md_gate_list.py` | [ci-cd](docs/ci-cd.md) |
 | 기계가 낸 후보는 그 자체로 정답이 되지 않는다 — 평가가 읽는 정답집은 **사람의 판정만** 입력으로 받는다(후보가 정답이 되면 평가가 자기 출력을 자기 정답으로 채점한다) | `tests/unit/test_golden_set_repository.py`의 `test_candidates_are_not_an_input` | [evaluation-design](docs/evaluation-design.md) |
 | 현재 상태 문서는 버전·갱신일과 역할/범위 두 줄로 시작하고, 이력 로그는 대응 문서 인용 블록·항목 제목 서식·날짜 역순을 지킨다 | `check_doc_format.py` | [docs/README.md](docs/README.md) "로그 파일의 형식" |
+| `src/`의 모든 예외가 `AppError` 계층 안에 있고, 상태를 `status_code`가 아닌 `http_status`로 적으며, 두 예외가 같은 `code`를 쓰지 않는다 | `check_error_codes.py` | [docs/auto-repair-loop-plan.md](docs/auto-repair-loop-plan.md) "분류" |
 | 오케스트레이터 작업의 재시도·간격·작업 상한이 정책 표와 같고, 재시도가 있으면 간격이 적혀 있고, 컨테이너를 띄우는 작업에는 작업 상한이 있다 | `check_retry_policy.py` | [docs/error-handling-and-logging.md](docs/error-handling-and-logging.md) "오케스트레이터 작업의 재시도" |
 | 예외는 `src/shared/errors/`에 정의하고, HTTP 변환은 `src/api/errors/`가 한다 | `check_layer_imports.py`(도메인 계층의 `fastapi` 금지) + 리뷰 | [exceptions](docs/exceptions.md) |
 | 설정은 `src/shared/config`의 `Settings` 단일 진입점으로만 읽는다(`os.environ`/`os.getenv` 직접 읽기 금지). `.env`는 **실행할 때만** 올린다 — `load_dotenv()`를 모듈 바닥에 두면 불러오기만 해도 프로세스 환경이 바뀌므로, `scripts/env_file.py`의 `load_env_file()`을 `main()` 안에서 부른다. **환경이 갈린 곳에서는 그 환경의 "한 곳"이 진입점이다** — 오케스트레이터는 `dags/_config.py`, 회차 연기 이미지는 그 두 진입점(그 환경에는 `Settings`를 불러올 의존성이 없다) | `check_env_access.py`(범위와 제외 사유의 단일 출처는 `scripts/checks/env_access.py`) | [secrets-and-config](docs/secrets-and-config.md) |

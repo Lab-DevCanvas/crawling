@@ -113,6 +113,14 @@ repos:
         # 범위의 단일 출처는 scripts/checks/doc_format.py — 위와 같은 이유로 `files:` 필터를
         # 두지 않는다(검사기가 커밋된 문서 전체를 스스로 고른다).
 
+      - id: error-codes
+        name: 예외 코드 규칙 검사
+        entry: python scripts/check_error_codes.py
+        language: system
+        pass_filenames: false
+        # 범위의 단일 출처는 scripts/checks/error_codes.py — 위와 같은 이유로 `files:` 필터를
+        # 두지 않는다(검사기가 `src/` 전체를 스스로 훑는다).
+
       - id: retry-policy
         name: 오케스트레이터 재시도·상한 정책 검사
         entry: python scripts/check_retry_policy.py

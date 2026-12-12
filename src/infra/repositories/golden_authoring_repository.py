@@ -33,16 +33,21 @@ from src.core.types.golden import (
     RequiredFact,
 )
 
+from src.shared.errors.base import ConflictError, NotFoundError
 QUESTIONS = "evaluation_questions"
 CANDIDATES = "evaluation_candidates"
 
 
-class QuestionExists(Exception):
+class QuestionExists(ConflictError):
     """같은 식별자의 질문이 이미 있다."""
 
+    code = "EVALUATION_QUESTION_EXISTS"
 
-class QuestionMissing(Exception):
+
+class QuestionMissing(NotFoundError):
     """덮으려는 질문이 저장소에 없다 — 규칙이 통과시킨 전이가 닿을 대상이 사라진 상태다."""
+
+    code = "EVALUATION_QUESTION_MISSING"
 
 
 class QuestionRepository:

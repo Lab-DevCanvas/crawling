@@ -35,6 +35,7 @@ from typing import Literal
 
 from src.core.types.evaluation_label import ItemLabelRecord
 from src.core.types.golden import Answerability, Question
+from src.shared.errors.base import ValidationError
 
 #: 표에서 고칠 수 있는 질문의 열. 여기 없는 이름으로 온 수정은 거절한다 — 조용히 무시하면
 #: 화면은 저장됐다고 보여 주는데 값은 그대로인 상태가 된다.
@@ -48,8 +49,10 @@ _PURPOSE = ("match", "mismatch", "unknown")
 _ELIGIBILITY = ("met", "unmet", "unknown")
 
 
-class GridEditError(ValueError):
+class GridEditError(ValidationError):
     """고칠 수 없는 값이다. 메시지는 사람이 화면에서 바로 고칠 수 있을 만큼 구체적이어야 한다."""
+
+    code = "EVALUATION_GRID_EDIT"
 
 
 @dataclass(frozen=True)
