@@ -195,7 +195,10 @@ class TestRoundsThatStopEarly:
             run_tests=_always_green,
         )
         assert outcome.refusal is not None
-        assert len(model.calls) == 1, "거절인데 수정 모형까지 불렀다"
+        # **모형을 아예 부르지 않는다.** 수정 단계로 가려면 규칙과 모형이 둘 다 코드 대상이라고
+        # 해야 하므로, 규칙이 이미 거절이라고 하면 모형의 의견은 결론을 바꿀 수 없다 — 그 한 번이
+        # 공짜가 아니다(그 기계에서 503·504 신호마다 큰 모형 한 번씩 나가는 것을 확인했다).
+        assert model.calls == [], "결론을 바꿀 수 없는 자리에서 모형을 불렀다"
 
     def test_a_model_that_disagrees_stops_the_round(self, workspace):
         outcome = one_round(

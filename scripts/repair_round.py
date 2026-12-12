@@ -359,6 +359,11 @@ class Refusal:
     reason: str
 
 
+def _rule_only_reason(rule: classify.Verdict) -> str:
+    """규칙만으로 거절할 때의 사유. 문구의 소유자는 판정부다 — 여기서 다시 쓰지 않는다."""
+    return classify.agreed(rule, rule)[1]
+
+
 def refuse_before_the_model(signal: Signal) -> Refusal | None:
     """**모형을 부르기 전에** 판정할 수 있는 것. 가지 않으면 그 사유.
 
@@ -370,6 +375,14 @@ def refuse_before_the_model(signal: Signal) -> Refusal | None:
     토큰을 그대로 쓰고 결과는 "손대지 않기로 했다"뿐이었다. 배선이 죽은 신호와 의존성 안에서
     터진 신호가 매번 그 값을 먹는다.
     """
+    # **규칙만으로 답이 나오는 자리가 있다.** 수정 단계로 가려면 규칙과 모형이 둘 다 코드
+    # 대상이라고 해야 하므로, 규칙이 이미 코드가 아니라고 하면 모형의 의견은 결론을 바꿀 수
+    # 없다 — 모형은 규칙이 너무 쉽게 "코드"라고 한 것을 **되묻는** 자리이지, 아닌 것을 코드로
+    # 만드는 자리가 아니다. 그대로 두었더니 503·504처럼 분명한 환경 신호마다 큰 모형 한 번을
+    # 먹었다(그 기계에서 실제로 확인했다).
+    rule = classify.classify(signal.for_classify())
+    if rule is not classify.Verdict.CODE:
+        return Refusal(_rule_only_reason(rule))
     missing = diagnose.fix_target_missing(list(signal.frames))
     if missing:
         return Refusal(missing)
