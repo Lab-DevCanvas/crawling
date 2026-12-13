@@ -85,6 +85,27 @@ refuse_to_create_in_automation() {
 }
 REVISION="$(git rev-parse HEAD)"
 
+# 실패를 사람에게 알린다. 형제 둘(`gcp_deploy.sh`·`gcp_deploy_rag.sh`)은 알리는데 이 스크립트만
+# 알리지 않았다 — 오케스트레이터 배포가 실패하면 일정이 **옛 코드로 계속 돌고**, 아무도
+# 듣지 못한 채 "왜 새 DAG가 없나"로 한참 뒤에 드러난다.
+#
+# 지울 임시 파일은 **이 handler 안에서** 지운다. 따로 `trap`을 한 번 더 걸면 그것이 이 handler를
+# **덮어** 알림이 영구히 꺼진다(trap은 겹치지 않고 치환된다). 알림이 실패해도 종료 코드는
+# 바꾸지 않는다 — 원래 실패 위에 "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+TARBALL=""
+ORCHESTRATOR_ENV=""
+notify_deploy_failure() {
+  code=$?
+  rm -f "$TARBALL" "$ORCHESTRATOR_ENV"
+  if [ "$code" -ne 0 ]; then
+    python "$SCRIPT_DIR/notify_failure.py" --title '오케스트레이터 배포 실패' \
+      --line "커밋: $REVISION" --line "종료 코드: $code" \
+      --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
+  fi
+  exit "$code"
+}
+trap notify_deploy_failure EXIT
+
 echo "[1/7] gcloud 프로젝트 설정 확인"
 gcloud config set project "$PROJECT_ID"
 
@@ -148,7 +169,6 @@ echo "[5/7] 오케스트레이터가 읽는 것만 전송 (dags/ · scripts/ · 
 # (requirements-airflow.txt 참고) DAG는 `src.*`를 불러오지 않는다. 보내지 않는 것이 그 제약을
 # 기계 수준에서 한 번 더 지킨다 — 보내 두면 누군가 그것을 불러오는 코드를 쓸 수 있다.
 TARBALL="$(mktemp /tmp/taco-airflow-release.XXXXXX.tar.gz)"
-trap 'rm -f "$TARBALL"' EXIT
 git archive --format=tar.gz --output="$TARBALL" "$REVISION" \
   dags scripts pipelines requirements-airflow.txt deploy/airflow
 
@@ -178,7 +198,6 @@ echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는
 export COLLECTOR_VM_NAME COLLECTOR_GCP_ZONE COLLECTOR_GCP_PROJECT COLLECTOR_ENV_FILE
 ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
 chmod 600 "$ORCHESTRATOR_ENV"
-trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV"' EXIT
 bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"
 echo "  $(wc -l < "$ORCHESTRATOR_ENV")개 전달"
 gcloud compute scp --quiet "$ORCHESTRATOR_ENV" \

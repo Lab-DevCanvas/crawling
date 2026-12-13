@@ -102,8 +102,15 @@ REVISION="$(git rev-parse HEAD)"
 #
 # 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
 # "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+#
+# 지울 임시 파일은 **이 handler 안에서** 지운다. 따로 `trap`을 한 번 더 걸면 그것이 이 handler를
+# **덮어** 알림이 영구히 꺼진다(trap은 겹치지 않고 치환된다) — 그래서 배포가 실패해도 아무도
+# 듣지 못했다. 이름을 미리 비워 두는 이유: 아직 만들지 않은 파일 이름으로 handler가 들어와도
+# `rm -f`가 조용히 넘어가야 한다.
+ENV_TRANSFER=""
 notify_deploy_failure() {
   code=$?
+  rm -f "$TARBALL" "$ENV_TRANSFER"
   if [ "$code" -ne 0 ]; then
     python "$SCRIPT_DIR/notify_failure.py" --title '메인 API 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
   fi
@@ -127,7 +134,6 @@ rm -f "$TARBALL"
 # 권한을 먼저 좁힌 뒤 쓰고, 끝나면 지운다.
 ENV_TRANSFER="$(mktemp /tmp/taco-env.XXXXXX)"
 chmod 600 "$ENV_TRANSFER"
-trap 'rm -f "$ENV_TRANSFER"' EXIT
 
 bash "$(dirname "$0")/render_deploy_env.sh" "$(dirname "$0")/../.env.example" > "$ENV_TRANSFER"
 
