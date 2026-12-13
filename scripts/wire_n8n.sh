@@ -45,6 +45,8 @@ WORKFLOW_DIR="/opt/taco-n8n/workflows"
 #: 워크플로의 이름과 웹훅 경로. **정의 파일과 같은 글자여야 한다** — 시험이 둘을 대조한다.
 WORKFLOW_NAME="taco-marketing-publish"
 WEBHOOK_PATH="taco-marketing"
+#: 그 정의 파일. id는 여기서 읽는다 — 셸에 또 적으면 선언과 갈라진다.
+WORKFLOW_FILE="$(dirname "$0")/../deploy/n8n/marketing-publish.json"
 
 say() { echo "[wire-n8n] $*"; }
 
@@ -83,7 +85,7 @@ if [ -z "$N8N_WEBHOOK_SECRET" ] || [ -z "$AUTOMATION_WEBHOOK_URL" ]; then
 fi
 
 say "④ 워크플로를 넣고 n8n을 다시 띄운다"
-gcloud compute scp deploy/n8n/marketing-publish.json "$AIRFLOW_VM":/tmp/marketing-publish.json \
+gcloud compute scp "$WORKFLOW_FILE" "$AIRFLOW_VM":/tmp/marketing-publish.json \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":/tmp/setup_n8n.sh \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
@@ -128,11 +130,27 @@ fi
 #
 # `--all`을 쓰지 않는 이유: 사람이 화면에서 **일부러 꺼 둔** 워크플로까지 함께 켜진다.
 # 이 스크립트가 책임지는 것은 이 워크플로 하나다.
-workflow_id=$(on_airflow "sudo docker exec taco-n8n n8n list:workflow" | grep -F "$WORKFLOW_NAME" | head -1 | cut -d"|" -f1)
-if [ -z "$workflow_id" ]; then
-  say "넣은 워크플로를 목록에서 찾지 못했다($WORKFLOW_NAME) — 켤 수 없다"
+#
+# **이름으로 찾지 않고 선언이 쥔 id로 켠다.** 이름으로 찾아 `head -1`로 고르던 동안,
+# 넣기가 기존 것을 덮지 않고 같은 이름을 하나 더 만들었고(선언에 id가 없었다) 경로를 쥔
+# 쪽은 **먼저 켜진 우연한 하나**였다 — 그래서 고친 글이 올라갔는데도 옛 글이 나왔다.
+workflow_id=$(PYTHONIOENCODING=utf-8 python -X utf8 -c "import json,io,sys; print(json.load(io.open(sys.argv[1],encoding='utf-8'))['id'])" "$WORKFLOW_FILE")
+listing=$(on_airflow "sudo docker exec taco-n8n n8n list:workflow" | grep -F "$WORKFLOW_NAME" || true)
+if ! printf '%s\n' "$listing" | grep -q "^$workflow_id|"; then
+  say "넣은 워크플로를 그 id로 찾지 못했다($workflow_id) — 켤 수 없다"
+  printf '%s\n' "$listing" >&2
   exit 1
 fi
+# 같은 이름의 **나머지를 끈다.** id가 없던 동안 넣기가 만들어 둔 것들이 남아 있고, 같은 웹훅
+# 경로를 쥔 것이 둘 켜져 있으면 실제로 도는 쪽이 우연이 된다. 멈추고 사람을 기다리지 않는
+# 이유: 이 판의 n8n에는 지우는 명령이 없어서(`delete:workflow`가 없다) 멈추면 이 스크립트가
+# 영구히 돌지 못한다. 끄는 것으로 "하나만 돈다"는 보장은 그 자리에서 선다 — 남은 것은 꺼진
+# 채로 DB에 있고, 화면에서 지우는 것은 사람의 몫이다.
+extras=$(printf '%s\n' "$listing" | grep -v "^$workflow_id|" | cut -d"|" -f1 || true)
+for stray in $extras; do
+  say "같은 이름의 다른 워크플로를 끈다: $stray"
+  on_airflow "sudo docker exec taco-n8n n8n update:workflow --id=$stray --active=false" >/dev/null
+done
 on_airflow "sudo docker exec taco-n8n n8n update:workflow --id=$workflow_id --active=true" >/dev/null
 
 # 켠 **뒤에 한 번 더 다시 띄운다.** n8n은 깨우는 주소를 기동 때 등록하므로, 돌고 있는
