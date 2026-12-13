@@ -17,7 +17,7 @@ from pathlib import Path
 
 from scripts.infisical import Credentials, empty_keys, fetch_secrets, login, missing_keys
 from src.shared.config import Settings
-from src.shared.config.readiness import declared_env_keys, deploy_only_env_keys
+from src.shared.config.readiness import declared_env_keys, non_app_env_keys
 
 #: 검사하는 환경. 로컬 개발과 배포 서버가 쓰는 둘만 본다 — 쓰지 않는 환경이 비어 있는 것은
 #: 문제가 아니고, 그것까지 위반으로 보면 검사가 늘 빨간불이 된다.
@@ -217,11 +217,12 @@ def find_violations(repo_root: Path, credentials: Credentials) -> list[str]:
     # 기능 선언이 요구하는 키도 함께 본다. `.env.example`은 "이 저장소가 아는 키"를 말할 뿐
     # "어느 기능이 그 값을 필요로 하는가"는 말하지 않는다 — 그쪽은 기능 선언이 소유한다.
     expected |= declared_env_keys()
-    # `Settings` 필드가 **아닌데도** 코드가 아는 키가 있다: 배포 경로가 쓰는 값이다(배포
-    # 스크립트의 스위치, Compose가 조립에 쓰는 변수). 그 둘은 앱 설정이 아니므로 `Settings`에
-    # 필드를 만들 수 없고(만들면 아무도 읽지 않는 필드가 생긴다), 그렇다고 "모르는 키"도 아니다
+    # `Settings` 필드가 **아닌데도** 코드가 아는 키가 있다: 앱 밖의 환경이 쓰는 값이다(배포
+    # 스크립트의 스위치, Compose가 조립에 쓰는 변수, 오케스트레이터가 읽는 값). 그것들은 앱
+    # 설정이 아니므로 `Settings`에 필드를 만들 수 없고(만들면 아무도 읽지 않는 필드가
+    # 생긴다), 그렇다고 "모르는 키"도 아니다
     # — 선언 파일이 그 목록을 갖는다. 선언에 없는 키는 그대로 모르는 키로 본다.
-    known = {name.upper() for name in Settings.model_fields} | deploy_only_env_keys()
+    known = {name.upper() for name in Settings.model_fields} | non_app_env_keys()
     token = login(credentials)
     violations: list[str] = []
     for environment in CHECKED_ENVIRONMENTS:

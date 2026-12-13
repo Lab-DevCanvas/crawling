@@ -407,13 +407,18 @@ def shape_reason(field_name: str) -> str:
     return ""
 
 
-#: 앱의 설정 필드가 **아닌데도** 이 저장소가 아는 키 — 배포 경로가 읽는 값이다. 사유를 함께
-#: 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
+#: 앱의 설정 필드가 **아닌데도** 이 저장소가 아는 키 — **앱 밖의 환경**이 읽는 값이다. 사유를
+#: 함께 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
+#:
+#: 앱 밖의 환경은 둘이다. **배포 경로**(배포 스크립트의 스위치, Compose가 조립에 쓰는 변수)와
+#: **오케스트레이터 기계**(`dags/_config.py`가 읽는 값). 뒤쪽은 이 저장소의 의존성을 쓸 수 없어
+#: `Settings`를 불러올 수조차 없고, 그래서 그 환경의 "한 곳"은 `Settings`가 아니라 그 파일이다
+#: (루트 `AGENTS.md`의 설정 규칙이 그 갈림을 소유한다).
 #:
 #: 왜 `Settings` 필드로 만들지 않는가: 그러면 아무도 읽지 않는 필드가 생기고, "이 설정이 앱의
 #: 동작을 바꾼다"는 거짓이 된다. 그렇다고 모르는 키로 두면 비밀값 정합 검사가 매번 이것을
 #: 고아로 신고한다 — 그 신고가 쌓이면 사람이 검사 결과를 읽지 않게 된다.
-DEPLOY_ONLY_ENV_KEYS: Final[dict[str, str]] = {
+NON_APP_ENV_KEYS: Final[dict[str, str]] = {
     "RAG_POSTGRES_PASSWORD": (
         "PostgreSQL 컨테이너의 비밀번호이자 접속 문자열의 일부. 앱은 완성된 DSN을 받으므로 "
         "이 값 자체는 앱 설정이 아니다(Compose 파일이 직접 읽는다)"
@@ -426,12 +431,20 @@ DEPLOY_ONLY_ENV_KEYS: Final[dict[str, str]] = {
         "배포 후 '무엇이 도는가'를 대조할 기대 조합 이름. 배포 스크립트가 읽는다 — 비우면 "
         "선언의 기본값을 쓴다"
     ),
+    "N8N_MARKETING_WEBHOOK_URL": (
+        "발행 워크플로를 깨우는 주소. **오케스트레이터 기계**가 읽는다(`dags/_config.py`) — "
+        "회차 컨테이너는 이 값을 보지 않으므로 앱 설정이 아니다"
+    ),
+    "N8N_WEBHOOK_SECRET": (
+        "그 주소를 아는 것만으로 발행이 돌지 않게 하는 머리말 값. 오케스트레이터가 보내고 "
+        "n8n이 맞춰 보는 값이라 양쪽 다 앱 밖이다(`scripts/wire_n8n.sh`가 n8n에 들려준다)"
+    ),
 }
 
 
-def deploy_only_env_keys() -> set[str]:
-    """배포 경로가 읽는, 앱 설정이 아닌 키 이름."""
-    return set(DEPLOY_ONLY_ENV_KEYS)
+def non_app_env_keys() -> set[str]:
+    """앱 밖의 환경(배포 경로·오케스트레이터)이 읽는, 앱 설정이 아닌 키 이름."""
+    return set(NON_APP_ENV_KEYS)
 
 
 def declared_env_keys() -> set[str]:
