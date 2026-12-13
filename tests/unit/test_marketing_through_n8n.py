@@ -427,3 +427,29 @@ def test_a_rejected_wake_names_which_of_the_three_causes_it_was():
     # 누가 깨웠는지, 그리고 그것이 오케스트레이터였는지.
     assert "user-agent" in body
     assert "airflow_run_id" in body
+
+
+def test_the_workflow_declares_its_own_id():
+    """id가 선언에 없으면 n8n이 넣을 때마다 **새 워크플로를 만든다.**
+
+    그러면 같은 웹훅 경로를 쥔 워크플로가 둘이 되고, 실제로 도는 쪽은 "먼저 켜진 하나"라는
+    우연이 된다 — 고친 글을 올려도 옛 글이 계속 나가고, 그 어긋남은 알림 문구를 눈으로
+    대조해야만 드러난다. 실제로 그 상태가 됐다.
+    """
+    workflow = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+
+    assert workflow["id"], "워크플로 선언에 id가 없다 — 넣기가 덮지 않고 또 만든다"
+
+
+def test_the_wiring_turns_it_on_by_that_id():
+    """이름으로 찾아 하나를 고르면 그 우연이 되돌아온다 — 선언이 쥔 id로 켠다."""
+    wire = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+
+    code = [line for line in wire.splitlines() if not line.lstrip().startswith("#")]
+    assigns = [line for line in code if line.startswith("workflow_id=")]
+
+    assert len(assigns) == 1, f"id를 정하는 자리가 하나가 아니다: {assigns}"
+    # 선언 파일에서 읽어야 한다 — 셸에 또 적으면 선언과 갈라지고, 이름으로 찾으면 우연이 된다.
+    assert "WORKFLOW_FILE" in assigns[0], assigns[0]
+    # 같은 이름의 나머지는 **꺼야 한다.** 둘이 켜져 있으면 경로를 쥔 쪽이 다시 우연이 된다.
+    assert "--active=false" in wire
