@@ -558,16 +558,21 @@ def parse_summary(result: CommandResult) -> dict[str, object]:
         missing = [key for key in SUMMARY_KEYS if not isinstance(parsed.get(key), int)]
         if missing:
             raise MalformedSummary(f"요약에 빠진 수치가 있다: {', '.join(missing)}")
-        for table in (FAILURE_KEY, ABANDONED_KEY):
-            if not isinstance(parsed.get(table), list):
-                raise MalformedSummary(f"요약에 실패 사유 표가 없다: {table}")
+        if not isinstance(parsed.get(FAILURE_KEY), list):
+            raise MalformedSummary(f"요약에 실패 사유 표가 없다: {FAILURE_KEY}")
+        # 포기 표가 **없는 것은 거절하지 않는다.** 요약을 내놓는 쪽은 다른 기계의 컨테이너이고
+        # 두 기계는 따로 배포되므로, 오케스트레이터가 먼저 올라가는 창이 늘 있다. 거절하면 그
+        # 창 동안 **모든 색인 회차가 죽는다**. 없으면 "포기 사유를 모른다"로 내려앉는 쪽이
+        # 맞다 — 포기 **건수**는 수치로 오고 그 수치가 알림을 울리는 조건이므로, 사유를 몰라도
+        # 포기가 조용해지지는 않는다.
+        abandoned = parsed.get(ABANDONED_KEY)
         return {
             **{key: int(parsed[key]) for key in SUMMARY_KEYS},
             # 수치가 아니라 표라 따로 싣는다. 버리면 사유가 배선에 닿지 못하고, 그것이
             # `abandoned`에서 이미 한 번 일어났다.
             FAILURE_KEY: parsed[FAILURE_KEY],
             TRUNCATED_KEY: int(parsed.get(TRUNCATED_KEY) or 0),
-            ABANDONED_KEY: parsed[ABANDONED_KEY],
+            ABANDONED_KEY: abandoned if isinstance(abandoned, list) else [],
             ABANDONED_TRUNCATED_KEY: int(parsed.get(ABANDONED_TRUNCATED_KEY) or 0),
         }
     # 사유에 **마지막 출력을 함께 적는다.** 이 예외는 작업을 죽이고, 죽은 작업의 알림에는
@@ -719,7 +724,13 @@ def drain_index(
     """
     if max_passes < 1:
         raise ValueError("max_passes는 1 이상이어야 한다")
-    total: dict[str, object] = {**dict.fromkeys(SUMMARY_KEYS, 0), FAILURE_KEY: [], TRUNCATED_KEY: 0}
+    total: dict[str, object] = {
+        **dict.fromkeys(SUMMARY_KEYS, 0),
+        FAILURE_KEY: [],
+        TRUNCATED_KEY: 0,
+        ABANDONED_KEY: [],
+        ABANDONED_TRUNCATED_KEY: 0,
+    }
     command = build_index_command(host, target, max_new_per_day=max_new_per_day, trace_id=trace_id)
     passes = 0
     for _ in range(max_passes):
@@ -908,11 +919,18 @@ def abandonment_reason(record: dict[str, object]) -> str:
     # **사유를 함께 싣는다.** 전에는 개수만 말하고 "실패 기록에서 사유를 보라"로 끝났다 — 그
     # 글을 받은 사람이 할 수 있는 일은 기계에 접속하는 것뿐이었고, 그 수고 때문에 알림을 봐도
     # 미루게 된다. 사유 표는 **이미 이 기록 안에 들어 있었다**(`parse_summary`가 요약에서
-    # 필수로 받는다) — 손에 쥔 증거를 쓰지 않고 있었다.
-    return (
+    # 읽어 싣는다) — 손에 쥔 증거를 쓰지 않고 있었다.
+    head = (
         f"{abandoned}건을 포기했다 — 다시 시도하지 않으므로 그 공고는 색인되지 않는다. "
         f"사람이 손대야 한다"
-    ) + _detail_of(record, ABANDONED_KEY, ABANDONED_TRUNCATED_KEY)
+    )
+    if detail := _detail_of(record, ABANDONED_KEY, ABANDONED_TRUNCATED_KEY):
+        return head + detail
+    # 표가 비어 있을 때만 **기록이 사는 자리를 가리킨다.** 요약을 내놓는 쪽이 아직 그 표를
+    # 싣지 않는 판일 수 있고(두 기계는 따로 배포된다), 그때 손잡이를 하나도 주지 않으면 받는
+    # 사람이 어디서부터 볼지 정할 수 없다. 표가 있으면 이 줄을 붙이지 않는다 — 사유가 이미
+    # 눈앞에 있는데 "가서 보라"를 덧붙이면 그 줄이 소음이 된다.
+    return head + " — 사유는 실패 기록(rag_sync_failures)에 있다"
 
 
 def abandonment_report(

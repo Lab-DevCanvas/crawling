@@ -10,6 +10,8 @@ import pytest
 
 from scripts.orchestration.containers import CommandResult
 from scripts.orchestration.indexing import (
+    ABANDONED_KEY,
+    ABANDONED_TRUNCATED_KEY,
     BATCH_FLAG,
     BUDGET_FLAG,
     CHOICE_ENTRYPOINT,
@@ -58,7 +60,13 @@ TARGET = ComposeTarget(
 def _summary(**values):
     # 사유 표도 요약에 실린다 — 수치만 담으면 배선이 그 요약을 거절한다(그래야 사유가 조용히
     # 사라지지 않는다).
-    base = {**dict.fromkeys(SUMMARY_KEYS, 0), FAILURE_KEY: [], TRUNCATED_KEY: 0}
+    base = {
+        **dict.fromkeys(SUMMARY_KEYS, 0),
+        FAILURE_KEY: [],
+        TRUNCATED_KEY: 0,
+        ABANDONED_KEY: [],
+        ABANDONED_TRUNCATED_KEY: 0,
+    }
     base.update(values)
     return base
 

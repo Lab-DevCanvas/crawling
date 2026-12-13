@@ -396,3 +396,34 @@ class TestWhatThePublishedAbandonmentSays:
         from scripts.orchestration.indexing import abandonment_report
 
         assert abandonment_report({**self._record(), "abandoned": 0}) is None
+
+
+def test_a_summary_without_the_abandoned_table_still_parses():
+    """포기 표는 뒤에 생겼고, 요약을 내놓는 쪽은 **다른 기계의 컨테이너**다.
+
+    두 기계는 따로 배포되므로 오케스트레이터가 먼저 올라가는 창이 늘 있다. 그 창에서 거절하면
+    **모든 색인 회차가 죽는다** — 사유를 더 싣겠다고 한 변경이 회차를 전부 멈추는 것은
+    그 변경이 막으려던 것보다 나쁘다. 포기 건수는 수치로 오므로 알림은 그대로 울린다.
+    """
+    import json
+
+    from scripts.orchestration.indexing import CommandResult, parse_summary
+
+    old = {
+        "received": 5,
+        "done": 4,
+        "failed": 1,
+        "embedded": 4,
+        "reused": 0,
+        "deferred": 0,
+        "abandoned": 1,
+        "failure_kinds": [],
+        "failure_kinds_truncated": 0,
+    }
+
+    record = parse_summary(CommandResult(exit_code=0, stdout=json.dumps(old)))
+
+    assert record["abandoned"] == 1
+    assert record[ABANDONED_KEY] == []
+    # 그래도 포기 알림은 울린다 — 건수가 조건이고, 사유만 비어 있다.
+    assert abandonment_reason(record)
