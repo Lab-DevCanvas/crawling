@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.16 · 최종 갱신: 2026-12-09
+> 버전: 2.17 · 최종 갱신: 2026-12-11
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -506,3 +506,35 @@ monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_cra
 공고 저장 시 변경 작업을 원장과 함께 커밋하고 별도 RAG 워커가 처리할 수 있다.
 크롤링 프로세스에서는 임베딩 API를 호출하지 않는다. 활성화 조건·재시도·원장 읽기 권한은
 [AI 검색 문서](./ai-search.md)의 크롤링 연동 증분 색인이 소유한다.
+
+## 상세 본문과 조건 보존
+
+잡코리아는 대상 공고의 `JOBS`, `POSITION_JOB`, `POSITION_JOB_POSITIONS` RSC 쿼리를
+복원해 기간·근무지·경력·고용형태를 읽는다. 기존 HTML 표도 지원한다. 포지션별 제목과 조건은
+`positions`로 분리하고 `position_count`와 실제 수집 개수를 함께 표시한다. 일부 포지션의 경력
+연수를 전체 지원자 조건으로 쓰지 않는다. 제목이나 주요 조건 전체가 없으면 상세 실패로 기록한다.
+링커리어 대외활동도 공모전과 같은 본문 파서를 사용해 `detail_text`를 저장한다.
+온통청년의 두 사업기간 필드가 모두 비어 있으면 기타 사업기간의 완전한 날짜 범위를 읽는다.
+이는 신청기간이 아니라 사업기간이며, 기간이 모호한 문구는 미상으로 남긴다.
+
+`collected_content.py`의 소스별 허용 목록이 원문 설명과 표시용 조건을 공통 문서에 옮긴다.
+모든 등록 소스에 명시적 매핑을 요구하는 테스트가 있고, 담당자 연락처 같은 임의 raw 필드는
+그대로 공개하지 않는다. AI 자격조건·표준 지역·정제 결과는 이 경로가 채우지 않는다.
+필드 계약은 [MongoDB 스키마](./mongodb-schema.md)를 따른다.
+
+### 기존 공고 보충
+
+```bash
+python scripts/backfill_collected_content.py --source jobkorea --dry-run --limit 20
+python scripts/backfill_collected_content.py --source jobkorea --apply --limit 100
+python scripts/backfill_collected_content.py --source linkareer_activity --apply --limit 100
+python scripts/backfill_collected_content.py --source youthcenter --apply --limit 100
+```
+
+기본은 쓰지 않는 미리보기다. 잡코리아·링커리어 대외활동의 누락 상세는 원천에서 재조회하고,
+다른 소스는 저장된 raw를 사용한다. 원본의 빈 필드만 보충하고 이력·해시를 갱신하며 수집 시각과
+이미 있는 값은 보존한다. 온통청년은 명확한 날짜 범위가 있는 미상 기간만 보충한다.
+공통 문서는 빈 `collected_content`와 미상 기간만 보충한다. AI 필드는 보존하고, 검색 이벤트가
+켜져 있으면 공통 문서 변경과 같은 트랜잭션에서 이벤트를 발행한다.
+마감 공고도 포함하며, `--after`에 직전 요약의 ID를 넣어 다음 묶음을 진행한다. 실패 항목은
+ID별로 보고하고 종료 코드 1을 반환하므로 재실행한다. 수집기와 같은 제한 속도를 존중한다.

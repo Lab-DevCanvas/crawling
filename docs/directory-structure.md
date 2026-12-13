@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.57 · 최종 갱신: 2026-12-09
+> 버전: 1.58 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -301,6 +301,7 @@
 │   ├── check_collection_parity.py  # 셸 수집 경로와 DAG 배선이 같은 명령을 띄우는지 검사 진입점
 │   ├── check_index_parity.py       # 배포가 세운 묶음과 색인 배선이 같은 신원으로 닿는지 검사 진입점(값·신원·울타리)
 │   ├── check_registration.py       # 새로 더한 구조물이 등록될 자리에 전부 등록됐는지 검사 진입점
+│   ├── backfill_collected_content.py # 누락 상세와 원문 표시 내용 보충(기본 미리보기)
 │   ├── backfill_jobkorea_application_urls.py # 잡코리아 홈페이지 지원 주소 보충
 │   ├── backfill_bokjiro_summary.py # 복지로 공통 문서의 빈 summary를 원본 요약으로 한 번 채운다
 │   ├── backfill_saramin_origin_links.py  # 이미 저장된 사람인 공고에 기업 자체 주소를 뒤늦게 채운다
@@ -493,3 +494,8 @@ RAG IP HTTPS 초기 설정은 `scripts/setup_rag_https.sh`가 담당하며, 호�
 지원 URL 보충 정책은 `src/core/services/collection/application_url_backfill.py`, 저장 계약은
 `src/core/ports/application_url_backfill.py`에 둔다. 실행 스크립트가 기존 원본·공통 리포지토리를
 조립한다. 사용법은 [수집 표준](collector-integration.md)을 따른다.
+
+상세 본문 보충 정책은 `src/core/services/collection/collected_content_backfill.py`, 저장 계약은
+`src/core/ports/collected_content_backfill.py`, 표시용 원문 매핑은
+`src/core/services/collection/collected_content.py`에 둔다. 잡코리아의 RSC 복원과 구조화 조건 파싱은
+`src/collectors/job/jobkorea/rsc.py`와 `src/collectors/job/jobkorea/structured_detail.py`가 맡는다.
