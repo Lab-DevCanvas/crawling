@@ -507,6 +507,17 @@
             "description": "AI 카테고리 재분류 신뢰도(0~1)",
             "title": "Category Confidence"
           },
+          "collected_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CollectedContent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원문에서 직접 수집한 설명과 조건"
+          },
           "detail_url": {
             "anyOf": [
               {
@@ -2236,6 +2247,55 @@
         "title": "CampuspickRawItem",
         "type": "object"
       },
+      "CollectedContent": {
+        "description": "수집 원문의 본문과 공개 조건. 기존 문서는 비어 있을 수 있다.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/CollectedFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          }
+        },
+        "title": "CollectedContent",
+        "type": "object"
+      },
+      "CollectedFact": {
+        "description": "원문에서 수집한 표시용 조건. 자격 판정 결과가 아니다.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "title": "CollectedFact",
+        "type": "object"
+      },
       "CollectionFailureListResponse": {
         "properties": {
           "items": {
@@ -3032,6 +3092,17 @@
             "description": "공고 마감일(ISO, 상세페이지에서만 확인 가능)",
             "title": "Deadline"
           },
+          "detail_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail Text"
+          },
           "detail_url": {
             "anyOf": [
               {
@@ -3093,6 +3164,34 @@
             ],
             "description": "근무 지역(상세페이지 RecruitmentItem \"근무지주소\"에서 지역만 추출)",
             "title": "Location"
+          },
+          "position_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원천 전체 포지션 수. 받은 목록보다 많을 수 있다",
+            "title": "Position Count"
+          },
+          "positions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원천 포지션별 경력·근무지·업무·자격조건",
+            "title": "Positions"
           },
           "source": {
             "const": "jobkorea",
@@ -3443,6 +3542,18 @@
             ],
             "description": "(상세) 분야 목록",
             "title": "Categories"
+          },
+          "detail_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "상세 공고 본문(문단 보존)",
+            "title": "Detail Text"
           },
           "detail_url": {
             "anyOf": [
