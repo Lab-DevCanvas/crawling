@@ -177,3 +177,28 @@ def test_job_id_is_case_insensitive():
     assert (
         parser.extract_job_id("https://www.jobkorea.co.kr/recruit/gi_read/50498095") == "50498095"
     )
+
+
+def test_position_layout_without_server_rendered_conditions():
+    result = parser.parse_detail(_load_fixture("jobkorea_positions.html"), {}, "50513204")
+    assert result["deadline"] == "2026-12-23"
+    assert result["start_date"] == "2026-12-10"
+    assert result["location"] == "서울 용산구"
+    assert result["experience"] == "신입·경력"
+    assert result["employment_type"] == "정규직"
+    assert len(result["positions"]) == result["position_count"] == 9
+    assert result["positions"][0]["experience"] == "경력 15년 이상"
+    assert result.get("detail_text") is None  # 이미지 본문을 텍스트로 추정하지 않는다.
+
+
+def test_queries_are_scoped_to_requested_job():
+    import pytest
+
+    from src.collectors.job.jobkorea.rsc import job_queries
+
+    html = _application_html({"title": "target"}) + _application_html(
+        {"title": "other"}, native_id="456"
+    )
+    assert job_queries(html, "123")["JOBS"]["title"] == "target"
+    with pytest.raises(ValueError, match="모호"):
+        job_queries(html)

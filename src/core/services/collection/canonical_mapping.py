@@ -548,6 +548,7 @@ def _linkareer_activity(item: dict, title: str, context: MappingContext) -> Oppo
         native_id=_native_id(item, "activity_id"),
         legacy_category="activity",
         title=title,
+        description=_text(item.get("detail_text")),
         period=_period(
             period_status=item.get("period_status"),
             start=item.get("period_start"),
@@ -719,6 +720,7 @@ def _jobkorea(item: dict, title: str, context: MappingContext) -> Opportunity:
         native_id=_native_id(item, "source_job_id"),
         legacy_category="job",
         title=title,
+        description=_text(item.get("detail_text")),
         period=_job_period(item, context),
         source_url=_text(item.get("detail_url")),
         application=Application(apply_url=_text(item.get("application_url"))),

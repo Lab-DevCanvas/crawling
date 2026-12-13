@@ -233,6 +233,23 @@ class EligibilityRule:
 
 
 @dataclass
+class CollectedFact:
+    """출처에서 직접 수집한 표시용 조건. AI 자격 판정과 독립이다."""
+
+    key: str
+    label: str
+    value: str
+
+
+@dataclass
+class CollectedContent:
+    """수집된 원문 설명과 조건. 이미지 본문을 텍스트로 추측하지 않는다."""
+
+    description: str | None = None
+    facts: list[CollectedFact] = field(default_factory=list)
+
+
+@dataclass
 class CommonActivity:
     opportunity_id: (
         str  # f"{source}:{source_native_id}" — 소스 무관 단일 안정 식별자(normalize_item()이 채움)
@@ -314,3 +331,4 @@ class CommonActivity:
     embedding: list[float] | None = None
     # 수집 시점에 확인한 홈페이지 지원 URL. AI application과 독립이며 옛 문서는 None이다.
     application_url: str | None = None
+    collected_content: CollectedContent | None = None

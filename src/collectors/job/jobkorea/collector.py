@@ -31,13 +31,19 @@ from src.shared.errors.collection import FailureKind, ItemDetailError
 
 
 def fetch_detail(url: str, classification: ClassificationTable) -> dict:
-    """상세페이지를 조회해 필드를 추출한다. 제목조차 없으면 구조가 바뀐 것이므로 실패로 올린다."""
+    """상세페이지를 조회해 필드를 추출한다. 제목 또는 주요 조건 전체가 없으면 구조 실패로 올린다."""
     try:
-        detail = parser.parse_detail(client.fetch_detail_raw(url), classification.as_dict())
+        detail = parser.parse_detail(
+            client.fetch_detail_raw(url), classification.as_dict(), parser.extract_job_id(url)
+        )
     except RuntimeError as e:
         raise ItemDetailError(FailureKind.PERMANENT, describe_error(e)) from e
     if not detail.get("title"):
         raise ItemDetailError(FailureKind.PERMANENT, "상세페이지에서 제목을 찾지 못했다")
+    if not any(
+        detail.get(key) for key in ("deadline", "location", "experience", "employment_type")
+    ):
+        raise ItemDetailError(FailureKind.PERMANENT, "상세 주요 조건을 모두 찾지 못했다")
     return detail
 
 
@@ -98,6 +104,9 @@ def crawl_jobkorea(
                 "experience": detail.get("experience"),
                 "employment_type": detail.get("employment_type"),
                 "job_category": detail.get("job_category", []),
+                "detail_text": detail.get("detail_text"),
+                "positions": detail.get("positions", []),
+                "position_count": detail.get("position_count"),
             }
         )
 

@@ -5,7 +5,7 @@ jobkorea(잡코리아, 신입공채 달력) raw 데이터 타입 — `raw_jobkor
 타입으로 명시한다.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -25,3 +25,9 @@ class JobkoreaRaw:
     ]  # 직무 분류(상세페이지 RSC 페이로드의 jobClassificationCodes → CDN 룩업)
 
     application_url: str | None = None  # 확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음
+
+    detail_text: str | None = (
+        None  # 원천이 제공하는 텍스트 본문. 이미지 전용 본문은 추정하지 않는다
+    )
+    positions: list[dict] = field(default_factory=list)  # 원천 포지션별 경력·근무지·업무·자격조건
+    position_count: int | None = None  # 원천 전체 포지션 수. 받은 목록보다 많을 수 있다

@@ -126,6 +126,68 @@ class ActivityRepository:
             count += 1
         return count
 
+    def fill_collected_content(
+        self, source: str, native_id: str, content: dict | None, period: dict, *, dry_run: bool
+    ) -> str:
+        """빈 수집 본문과 미상 기간만 보충한다. AI 결과와 수집 시각은 보존한다."""
+        if get_settings().ai_index_events_enabled and not dry_run:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(
+                    lambda tx: self._fill_collected_content(
+                        source, native_id, content, period, session=tx
+                    )
+                )
+        return self._fill_collected_content(source, native_id, content, period, dry_run=dry_run)
+
+    def _fill_collected_content(
+        self,
+        source: str,
+        native_id: str,
+        content: dict | None,
+        period: dict,
+        *,
+        dry_run: bool = False,
+        session=None,
+    ) -> str:
+        identity = {"source": source, "source_native_id": native_id}
+        doc = self._collection.find_one(identity, session=session)
+        if doc is None:
+            return "common_missing"
+        patch = {}
+        if content and not doc.get("collected_content"):
+            patch["collected_content"] = content
+        if doc.get("period_status") == "unknown" and period.get("period_status") not in (
+            None,
+            "unknown",
+        ):
+            patch.update(
+                {
+                    k: period[k]
+                    for k in ("period_status", "period_start", "period_end", "raw_period_text")
+                    if k in period
+                }
+            )
+        if not patch:
+            return "unchanged"
+        if dry_run:
+            return "would_fill"
+        result = self._collection.find_one_and_update(
+            {
+                **identity,
+                "collected_content": doc.get("collected_content"),
+                "period_status": doc.get("period_status"),
+                "last_seen_at": doc.get("last_seen_at"),
+            },
+            {"$set": patch},
+            return_document=True,
+            session=session,
+        )
+        if result is None:
+            return "conflict"
+        if get_settings().ai_index_events_enabled:
+            self._emit_search_event(result, session=session)
+        return "filled"
+
     def fill_application_url(self, source: str, native_id: str, url: str, *, dry_run: bool) -> str:
         """기존 공통 문서의 빈 URL만 채운다. 다른 필드·수집 시각은 보존한다."""
         if get_settings().ai_index_events_enabled and not dry_run:

@@ -113,7 +113,11 @@ def _stub_jobkorea(collector, monkeypatch) -> None:
         return ""
 
     monkeypatch.setattr(jobkorea_client, "fetch_detail_raw", fetch_detail_raw)
-    monkeypatch.setattr(jobkorea_parser, "parse_detail", lambda html, table: {"title": "제목"})
+    monkeypatch.setattr(
+        jobkorea_parser,
+        "parse_detail",
+        lambda html, table, job_id=None: {"title": "제목", "location": "서울"},
+    )
 
 
 def _stub_saramin(collector, monkeypatch) -> None:

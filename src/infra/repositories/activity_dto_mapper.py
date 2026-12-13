@@ -16,6 +16,8 @@ from src.core.services.refinement.quality_gate import PUBLISHED
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
+    CollectedContent,
+    CollectedFact,
     CommonActivity,
     CrossSourceRef,
     EligibilityCondition,
@@ -36,6 +38,7 @@ from src.core.types.persistence.schema_versions import (
 # 결과를 그대로 쓰면 안 된다.
 _SPECIAL_FIELDS = frozenset(
     {
+        "collected_content",
         "organization",
         "application",
         "benefits",
@@ -80,6 +83,15 @@ def to_dto(doc: dict) -> CommonActivity:
     kwargs["also_available_on"] = [
         CrossSourceRef(**ref) for ref in (doc.get("also_available_on") or [])
     ]
+    content = doc.get("collected_content")
+    kwargs["collected_content"] = (
+        CollectedContent(
+            description=content.get("description"),
+            facts=[CollectedFact(**fact) for fact in content.get("facts", [])],
+        )
+        if content
+        else None
+    )
     organization = doc.get("organization")
     kwargs["organization"] = OrganizationInfo(**organization) if organization else None
     application = doc.get("application")

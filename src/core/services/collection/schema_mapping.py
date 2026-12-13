@@ -14,6 +14,7 @@ Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
 from collections.abc import Callable
 
 from src.collectors.period import judge_period, today_kst
+from src.core.services.collection.collected_content import collected_content
 
 CategoryValue = (
     str  # 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES
@@ -271,5 +272,6 @@ def normalize_item(source: str, item: dict) -> dict | None:
     if normalizer is None:
         return None
     normalized = normalizer(item)
+    normalized["collected_content"] = collected_content(source, item)
     normalized["opportunity_id"] = f"{source}:{normalized['source_native_id']}"
     return normalized

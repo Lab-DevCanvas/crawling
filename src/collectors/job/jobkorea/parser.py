@@ -17,7 +17,8 @@
       data-sentry-component="QualificationItem" → 경력
       data-sentry-component="RecruitmentItem"  → 근무지주소(지역부만 추출), 고용형태
       RSC 페이로드(self.__next_f.push)의 "jobClassificationCodes" → 직무 코드 배열
-      JOBS/POSITION_JOB 쿼리의 접수 정보 → 홈페이지 지원 URL
+      대상 JOBS/POSITION_JOB/POSITION_JOB_POSITIONS → 기간·공통 조건·포지션별 조건·지원 URL
+      이미지 본문은 텍스트로 추측하지 않는다.
 
 일간 일정에서는 회사명/공고 ID/상세 링크만 얻을 수 있고, 제목·마감일·지역·경력·고용형태는
 상세페이지를 따로 받아야 한다 — `collector.py`가 그 순서를 관리한다.
@@ -30,6 +31,9 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
+
+from src.collectors.job.jobkorea.rsc import job_queries
+from src.collectors.job.jobkorea.structured_detail import structured_detail
 
 _DATE_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})")
 _JOB_ID_RE = re.compile(r"GI_Read/(\d+)", re.IGNORECASE)
@@ -165,21 +169,7 @@ def extract_application_url(html_text: str, job_id: str | None = None) -> str | 
     분할된 RSC 청크는 합친 뒤 React Query 배열을 디코딩한다.
     """
     try:
-        stream = "".join(
-            json.loads('"' + match.group(1) + '"') for match in _RSC_CHUNK_RE.finditer(html_text)
-        )
-        queries = []
-        for match in re.finditer(r'"queries":\s*\[', stream):
-            values, _ = json.JSONDecoder().raw_decode(stream, match.end() - 1)
-            queries.extend(values)
-        selected = {}
-        for query in queries:
-            key = query.get("queryKey", [])
-            if len(key) != 2 or key[0] not in ("JOBS", "POSITION_JOB"):
-                continue
-            if job_id is not None and str(key[1]) != job_id:
-                continue
-            selected[key[0]] = query["state"]["data"]
+        selected = job_queries(html_text, job_id)
         if "POSITION_JOB" in selected:
             reception = selected["POSITION_JOB"]["reception"]
             types = reception["applicationTypes"]
@@ -237,13 +227,16 @@ def empty_detail() -> dict:
         "employment_type": None,
         "job_category": [],
         "application_url": None,
+        "detail_text": None,
+        "positions": [],
+        "position_count": None,
     }
 
 
-def parse_detail(html_text: str, classification: dict) -> dict:
+def parse_detail(html_text: str, classification: dict, job_id: str | None = None) -> dict:
     """상세페이지 HTML에서 공고 필드 전체를 추출한다.
 
-    반환 키: company, title, start_date, deadline, location, experience, employment_type, job_category, application_url.
+    반환 키는 empty_detail()과 같다. 다중 포지션의 조건을 공고 전체 조건으로 합치지 않는다.
     찾지 못한 필드는 `empty_detail()`의 기본값 그대로 남는다.
     """
     result = empty_detail()
@@ -265,7 +258,7 @@ def parse_detail(html_text: str, classification: dict) -> dict:
             break
 
     if result["title"]:
-        result["application_url"] = extract_application_url(html_text)
+        result["application_url"] = extract_application_url(html_text, job_id)
 
     # ── 날짜: span("시작일"/"마감일") → 다음 형제 div > span ──
     for label, key in (("시작일", "start_date"), ("마감일", "deadline")):
@@ -295,6 +288,19 @@ def parse_detail(html_text: str, classification: dict) -> dict:
     if recruit.get("고용형태"):
         result["employment_type"] = recruit["고용형태"]
 
+    try:
+        queries = job_queries(html_text, job_id)
+        if queries:
+            structured = structured_detail(queries, classification)
+            for key, value in structured.items():
+                if value not in (None, [], ""):
+                    result[key] = value
+            if result.get("location"):
+                result["location"] = " · ".join(
+                    extract_region(value) or value for value in result["location"].split(" · ")
+                )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("잡코리아 상세 구조 확인 실패") from exc
     return result
 
 

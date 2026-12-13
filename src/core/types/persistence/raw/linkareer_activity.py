@@ -32,3 +32,5 @@ class LinkareerActivityRaw:
     manager_name: str | None  # (상세) 담당자명
     manager_email: str | None  # (상세) 담당자 이메일
     manager_phone: str | None  # (상세) 담당자 전화번호
+
+    detail_text: str | None = None  # 상세 공고 본문(문단 보존)

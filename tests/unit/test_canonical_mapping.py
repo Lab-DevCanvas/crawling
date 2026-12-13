@@ -174,6 +174,7 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
         "raw_period_text": "2026-10-01 ~ 2026-11-30",
     },
     "linkareer_activity": {
+        "detail_text": "지원조건과 상세 본문",
         "source": "linkareer_activity",
         "sub_category": "activity",
         "activity_id": "350011",
@@ -297,6 +298,9 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
         "job_category": [],
     },
     "jobkorea": {
+        "positions": [],
+        "position_count": None,
+        "detail_text": "지원조건과 상세 본문",
         "source": "jobkorea",
         "application_url": "https://example.com/jobs/apply",
         "source_job_id": "45678901",

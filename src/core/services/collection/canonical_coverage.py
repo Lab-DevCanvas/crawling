@@ -329,6 +329,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "linkareer_activity": frozenset(
         {
+            "description",
             "application.official_url",
             "benefits.benefit_text",
             "contact.email",
@@ -417,6 +418,7 @@ COVERAGE: dict[str, frozenset[str]] = {
     ),
     "jobkorea": frozenset(
         {
+            "description",
             "application.apply_url",
             "eligibility.experience_type",
             "eligibility.min_experience_years",
