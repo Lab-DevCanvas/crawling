@@ -407,3 +407,23 @@ def test_a_dead_watchdog_is_not_green():
     assert marketing.watch_failure_reason(0) == ""
     assert "1" in marketing.watch_failure_reason(1)
     assert marketing.watch_failure_reason(2)
+
+
+def test_a_rejected_wake_names_which_of_the_three_causes_it_was():
+    """거절 알림이 "맞지 않는다"로 끝나면 **셋 중 무엇인지** 알 수 없고, 셋의 처방이 다르다:
+    이 기계의 값이 비었는가(여기에 값을 다시 들려준다), 머리말이 안 왔는가(오케스트레이터가
+    값을 못 받았다), 왔는데 다른가(한쪽만 바꿨다). 거기에 **깨운 쪽**까지 있어야 사람이
+    손으로 두드려 본 탐침과 오케스트레이터의 실제 회차를 구별할 수 있다 — 실제로 그 둘을
+    구별할 수 없어 없는 고장을 쫓은 적이 있다.
+    """
+    workflow = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    said = workflow["connections"]["머리말이 맞는가"]["main"][1][0]["node"]
+    node = next(one for one in workflow["nodes"] if one["name"] == said)
+    body = node["parameters"]["jsonBody"]
+
+    # 세 원인을 가르는 두 갈림 — 이 기계의 값, 그리고 요청의 머리말.
+    assert "$env.N8N_WEBHOOK_SECRET" in body
+    assert "x-taco-token" in body
+    # 누가 깨웠는지, 그리고 그것이 오케스트레이터였는지.
+    assert "user-agent" in body
+    assert "airflow_run_id" in body

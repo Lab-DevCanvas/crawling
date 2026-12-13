@@ -110,7 +110,7 @@
         "url": "={{ $env.AUTOMATION_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content: \"[실패] 마케팅 발행을 깨우려는 요청을 **거절했다**(머리말이 맞지 않는다) — 실행 \" + $execution.id + \". 비밀값이 한쪽에서만 바뀌었을 수 있다\" }) }}",
+        "jsonBody": "={{ JSON.stringify({ content: \"[실패] 마케팅 발행을 깨우려는 요청을 **거절했다** — 실행 \" + $execution.id + \"\\n\" + \"- 원인: \" + (!$env.N8N_WEBHOOK_SECRET ? \"이 기계가 맞춰 볼 값이 비어 있다 — 머리말이 무엇이든 전부 거절된다. 값을 다시 들려줘야 한다(scripts/wire_n8n.sh)\" : !$json.headers['x-taco-token'] ? \"요청에 머리말(x-taco-token)이 아예 없다 — 오케스트레이터가 그 값을 받지 못했거나, 깨운 쪽이 오케스트레이터가 아니다\" : \"머리말은 왔지만 이 기계가 맞춰 보는 값과 다르다 — 한쪽에서만 비밀값을 바꿨다\") + \"\\n- 깨운 쪽: \" + ($json.headers['user-agent'] || \"밝히지 않았다\") + ($json.headers['x-forwarded-for'] ? \" (\" + $json.headers['x-forwarded-for'] + \")\" : \"\") + \"\\n- 회차: \" + (($json.body || {}).airflow_run_id || \"없다 — 오케스트레이터는 회차 식별자를 늘 함께 보내므로, 없으면 오케스트레이터가 깨운 것이 아니다\") }) }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

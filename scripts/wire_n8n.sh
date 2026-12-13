@@ -135,6 +135,25 @@ if [ -z "$workflow_id" ]; then
 fi
 on_airflow "sudo docker exec taco-n8n n8n update:workflow --id=$workflow_id --active=true" >/dev/null
 
+# 켠 **뒤에 한 번 더 다시 띄운다.** n8n은 깨우는 주소를 기동 때 등록하므로, 돌고 있는
+# 과정은 방금 켠 워크플로를 모른다 — 주소는 404로 답하고, 그 404는 "엮었다"를 출력한
+# 직후에 나타난다. 실제로 그 때문에 엮기가 성공했는데 발행이 돌지 않았다.
+on_airflow "sudo docker restart taco-n8n" >/dev/null
+# 이 두드림은 머리말이 없으므로 거절되고, 그 거절이 알림 한 통을 낳는다. 맞는 머리말을
+# 보내면 **실제 회차가 돌아** 버리므로 그쪽을 고를 수 없다. 대신 두드리는 쪽이 자기 이름을
+# 밝혀(`taco-wire-probe`) 알림이 "배선이 주소를 확인했다"로 읽히게 한다.
+# 등록이 끝나기 전에 두드리면 멀쩡한 배선도 404로 보인다. 기동을 기다려 **주소가 답하는
+# 것까지 확인한다** — 여기서 확인하지 않으면 그 확인은 사람의 몫으로 남는다.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  code=$(on_airflow "curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:5678/webhook/$WEBHOOK_PATH -H 'Content-Type: application/json' -H 'User-Agent: taco-wire-probe/1.0' --data '{}' --max-time 10 || true")
+  if [ "$code" != "404" ] && [ -n "$code" ]; then break; fi
+  sleep 5
+done
+if [ "$code" = "404" ] || [ -z "$code" ]; then
+  say "켠 워크플로가 주소를 등록하지 않았다(응답 ${code:-없음}) — 위 출력을 볼 것"
+  exit 1
+fi
+
 # 주소를 **적어 준다.** 전에는 "화면에서 보라"고만 말했고, 문서는 "출력이 알려 준다"고
 # 적고 있었다 — 그 둘이 어긋난 자리가 이 기능 전체를 켜는 **단 하나의 손 작업**이었다.
 say "엮었다. 깨우는 주소(N8N_MARKETING_WEBHOOK_URL)는 아래다 — 비밀값 저장소에 넣을 것:"
