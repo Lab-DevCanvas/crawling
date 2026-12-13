@@ -202,3 +202,9 @@ def test_queries_are_scoped_to_requested_job():
     assert job_queries(html, "123")["JOBS"]["title"] == "target"
     with pytest.raises(ValueError, match="모호"):
         job_queries(html)
+
+
+def test_structured_summary_does_not_erase_legacy_career_range():
+    html = _load_fixture("jobkorea_positions.html")
+    html += '<div data-sentry-component="QualificationItem"><span>경력</span><div>경력 3년 이상</div></div>'
+    assert parser.parse_detail(html, {}, "50513204")["experience"] == "경력 3년 이상"

@@ -293,7 +293,10 @@ def parse_detail(html_text: str, classification: dict, job_id: str | None = None
         if queries:
             structured = structured_detail(queries, classification)
             for key, value in structured.items():
-                if value not in (None, [], ""):
+                if value not in (None, [], "") and (
+                    not result.get(key)
+                    or key in ("job_category", "positions", "position_count", "detail_text")
+                ):
                     result[key] = value
             if result.get("location"):
                 result["location"] = " · ".join(
