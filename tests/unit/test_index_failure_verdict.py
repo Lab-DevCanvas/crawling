@@ -16,12 +16,20 @@
 from __future__ import annotations
 
 from scripts.orchestration.indexing import (
+    ABANDONED_KEY,
+    ABANDONED_TRUNCATED_KEY,
     FAILURE_KEY,
     TRUNCATED_KEY,
     abandonment_reason,
     index_advisories,
     index_failure_note,
     index_failure_reason,
+)
+from src.core.services.search_failures import (
+    ABANDONED_KEY as SRC_ABANDONED_KEY,
+)
+from src.core.services.search_failures import (
+    ABANDONED_TRUNCATED_KEY as SRC_ABANDONED_TRUNCATED_KEY,
 )
 from src.core.services.search_failures import (
     FAILURE_KEY as SRC_FAILURE_KEY,
@@ -53,6 +61,8 @@ def test_both_sides_name_the_same_keys():
     """배선은 `src/`를 불러올 수 없어 키를 글자로 적는다 — 한쪽만 고치면 사유가 안 보인다."""
     assert FAILURE_KEY == SRC_FAILURE_KEY
     assert TRUNCATED_KEY == SRC_TRUNCATED_KEY
+    assert ABANDONED_KEY == SRC_ABANDONED_KEY
+    assert ABANDONED_TRUNCATED_KEY == SRC_ABANDONED_TRUNCATED_KEY
 
 
 # --- 판정 ----------------------------------------------------------------------
@@ -237,6 +247,8 @@ def test_the_parser_keeps_the_abandoned_count():
         "abandoned": 1,
         FAILURE_KEY: [],
         TRUNCATED_KEY: 0,
+        ABANDONED_KEY: [],
+        ABANDONED_TRUNCATED_KEY: 0,
     }
     parsed = parse_summary(CommandResult(exit_code=0, stdout=json.dumps(payload) + "\n"))
 
@@ -300,6 +312,8 @@ def test_tables_from_several_passes_stay_within_the_cap():
         "abandoned": 0,
         FAILURE_KEY: [],
         TRUNCATED_KEY: 0,
+        ABANDONED_KEY: [],
+        ABANDONED_TRUNCATED_KEY: 0,
     }
     for start in range(3):
         one = dict.fromkeys(
@@ -315,3 +329,70 @@ def test_tables_from_several_passes_stay_within_the_cap():
     assert len(kinds) <= MAX_KINDS
     # 같은 종류가 여러 회차에 나왔으면 건수가 합쳐진다 — 따로 세면 "한 번뿐"으로 보인다.
     assert max(int(one["count"]) for one in kinds) == 3
+
+
+# --- 포기 알림이 어느 단계에서 왜 포기했는지 말한다 ----------------------------------
+
+
+def _marked(*failures: tuple[str, str, str, str, bool]) -> dict[str, object]:
+    """사유 원장을 채운다 — (종류, 단계, 식별자, 메시지, 포기했는가)."""
+    ledger = FailureLedger()
+    for kind, stage, item_id, message, abandoned in failures:
+        ledger.record(kind=kind, stage=stage, item_id=item_id, message=message, abandoned=abandoned)
+    return dict(ledger.payload())
+
+
+class TestWhatThePublishedAbandonmentSays:
+    """이 묶음이 지키는 요구: 알림이 "실패함"에서 끝나지 않고 **어느 단계에서 왜**를 말한다."""
+
+    def _record(self) -> dict[str, object]:
+        return {
+            "received": 9,
+            "done": 6,
+            "failed": 3,
+            "embedded": 6,
+            "reused": 0,
+            "deferred": 2,
+            "abandoned": 1,
+            "exhausted": False,
+            "passes": 1,
+            **_marked(
+                ("AIProviderError:503", "embedding", "linkareer:1", "quota exceeded", True),
+                ("TimeoutError", "source_read", "allcon:7", "read timed out", False),
+            ),
+        }
+
+    def test_the_reason_names_the_stage_and_the_message(self):
+        reason = abandonment_reason(self._record())
+
+        assert "1건을 포기했다" in reason
+        # 요구의 알맹이 — 단계와 메시지가 함께 와야 어디를 볼지 정할 수 있다.
+        assert "embedding 단계" in reason
+        assert "quota exceeded" in reason
+
+    def test_the_reason_leaves_out_failures_that_were_not_abandoned(self):
+        """포기분만 본론에 둔다 — 정황을 섞으면 "이 건이 왜 포기됐나"가 흐려진다."""
+        reason = abandonment_reason(self._record())
+
+        assert "TimeoutError" not in reason
+
+    def test_nothing_is_dropped_when_the_box_cannot_hold_it(self):
+        """상자에서 밀린 겹은 **전문 첨부**에 그대로 있다 — 버리면 사후 조회도 못 한다."""
+        from scripts.orchestration.indexing import abandonment_report
+
+        report = abandonment_report(self._record(), context=("추적: t-1",))
+
+        assert report is not None
+        # 본론은 상자에.
+        assert any("embedding 단계" in line for line in report.summary)
+        # 정황과 경고는 첨부에.
+        assert "TimeoutError" in report.full
+        assert "read timed out" in report.full
+        assert "미뤄졌다" in report.full
+        assert "추적: t-1" in report.full
+
+    def test_there_is_no_report_when_nothing_was_abandoned(self):
+        """포기가 없으면 보고도 없다 — 빈 보고를 보내면 평소마다 알림이 울린다."""
+        from scripts.orchestration.indexing import abandonment_report
+
+        assert abandonment_report({**self._record(), "abandoned": 0}) is None

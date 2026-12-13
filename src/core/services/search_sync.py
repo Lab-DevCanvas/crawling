@@ -6,6 +6,7 @@ from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePor
 from src.core.services.search_failures import FailureLedger
 from src.core.services.search_indexing import prepare_chunks
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
+from src.shared.secret_scrub import scrub
 
 
 async def sync_once(
@@ -76,15 +77,31 @@ async def sync_once(
             summary["deferred"] += 1
             break
         except Exception as exc:
-            # 외부 응답 본문/공고/비밀값 대신 예외 종류만 남긴다.
+            # 작업 상태 표에는 예외 **종류만** 남긴다. 그 열은 100자이고 재시도가 성공하면
+            # 덮여 지워지는 자리라, 긴 글을 둘 곳이 아니다.
             reason = type(exc).__name__
             if isinstance(exc, AIProviderError) and exc.status_code is not None:
                 reason += f":{exc.status_code}"
-            if store.fail(job, reason, stage):
-                # 포기한 작업은 다시 집어 들지 않는다 — 여기서 세지 않으면 그 공고는 영구히
-                # 미색인으로 남고 회차는 초록으로 끝난다.
+            # 포기한 작업은 다시 집어 들지 않는다 — 여기서 세지 않으면 그 공고는 영구히
+            # 미색인으로 남고 회차는 초록으로 끝난다.
+            #
+            # 이 값은 **같은 호출이 그 자리에서 돌려준다** — 포기는 시도 횟수가 소진될 때
+            # 확정되고 그 판정이 실패 기록과 한 트랜잭션에 있다. 그래서 사유 원장에 포기
+            # 여부를 나중에 덮어쓰는 경로가 필요하지 않다.
+            abandoned = store.fail(job, reason, stage)
+            if abandoned:
                 summary["abandoned"] += 1
             summary["failed"] += 1
-            failures.record(kind=reason, stage=stage, item_id=str(job["detail_id"]))
+            # 메시지를 함께 남긴다. 종류만으로는 **어느 단계에서** 터졌는지는 알아도 왜
+            # 터졌는지가 보이지 않아, 알림을 받은 사람이 기계에 접속해야 했다. 비밀값은
+            # 나가는 길목에서 지운다 — 외부 키는 URL 쿼리에 실려 다니므로 HTTP 예외의
+            # 문구에 그대로 들어 있다.
+            failures.record(
+                kind=reason,
+                stage=stage,
+                item_id=str(job["detail_id"]),
+                message=scrub(str(exc)),
+                abandoned=abandoned,
+            )
     summary.update(failures.payload())
     return summary
