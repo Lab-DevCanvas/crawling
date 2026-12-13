@@ -52,7 +52,13 @@ from pathlib import Path
 from typing import Final
 
 from scripts.orchestration.containers import CommandResult, Runner, run_subprocess
-from scripts.orchestration.diagnostics import IncidentReport, command_report
+from scripts.orchestration.diagnostics import (
+    NEWLINE,
+    IncidentReport,
+    command_report,
+    failure_lines,
+    reason_report,
+)
 from scripts.orchestration.remote import RemoteHost, wherever
 from scripts.orchestration.trace import docker_env_args
 
@@ -552,14 +558,17 @@ def parse_summary(result: CommandResult) -> dict[str, object]:
         missing = [key for key in SUMMARY_KEYS if not isinstance(parsed.get(key), int)]
         if missing:
             raise MalformedSummary(f"요약에 빠진 수치가 있다: {', '.join(missing)}")
-        if not isinstance(parsed.get(FAILURE_KEY), list):
-            raise MalformedSummary(f"요약에 실패 사유 표가 없다: {FAILURE_KEY}")
+        for table in (FAILURE_KEY, ABANDONED_KEY):
+            if not isinstance(parsed.get(table), list):
+                raise MalformedSummary(f"요약에 실패 사유 표가 없다: {table}")
         return {
             **{key: int(parsed[key]) for key in SUMMARY_KEYS},
             # 수치가 아니라 표라 따로 싣는다. 버리면 사유가 배선에 닿지 못하고, 그것이
             # `abandoned`에서 이미 한 번 일어났다.
             FAILURE_KEY: parsed[FAILURE_KEY],
             TRUNCATED_KEY: int(parsed.get(TRUNCATED_KEY) or 0),
+            ABANDONED_KEY: parsed[ABANDONED_KEY],
+            ABANDONED_TRUNCATED_KEY: int(parsed.get(ABANDONED_TRUNCATED_KEY) or 0),
         }
     # 사유에 **마지막 출력을 함께 적는다.** 이 예외는 작업을 죽이고, 죽은 작업의 알림에는
     # 역추적만 실린다 — 역추적은 "요약을 못 읽었다"까지만 말하고 왜 못 읽었는지는 출력에만
@@ -602,38 +611,60 @@ def _add(total: dict[str, object], summary: dict[str, object]) -> None:
 
 
 def _merge_kinds(total: dict[str, object], summary: dict[str, object]) -> None:
-    """여러 회차의 사유 표를 하나로 합친다.
+    """여러 회차의 사유 표를 하나로 합친다 — 회차 전체와 포기분 **둘 다**.
 
     한 회차가 큐를 다 비우지 못해 **여러 번 돌리므로**, 같은 종류가 회차마다 따로 나온다.
     이어 붙이면 종류 수가 회차 수만큼 늘어 선언한 최악 크기가 깨진다 — 그래서 한 회차 안에서와
     **같은 규칙**으로 다시 묶고 다시 자른다.
+
+    두 표가 같은 함수를 지나게 한 이유: 합치는 규칙이 두 벌이 되면 두 표가 서로 다른 기준으로
+    잘리고, 그러면 "포기분이 회차 전체의 부분집합"이라는 관계가 합치는 과정에서 깨진다.
     """
+    _merge_one(total, summary, FAILURE_KEY, TRUNCATED_KEY)
+    _merge_one(total, summary, ABANDONED_KEY, ABANDONED_TRUNCATED_KEY)
+
+
+def _merge_one(
+    total: dict[str, object], summary: dict[str, object], key: str, truncated_key: str
+) -> None:
+    """사유 표 한 쌍(표와 잘린 수)을 합친다."""
     counts: dict[tuple[str, str], int] = {}
     samples: dict[tuple[str, str], list[str]] = {}
+    messages: dict[tuple[str, str], str] = {}
     dropped = 0
     for source in (total, summary):
-        rows = source.get(FAILURE_KEY)
+        rows = source.get(key)
         for one in rows if isinstance(rows, list) else ():
             if not isinstance(one, dict):
                 continue
-            key = (str(one.get("kind", "")), str(one.get("stage", "")))
+            row_key = (str(one.get("kind", "")), str(one.get("stage", "")))
             raw = one.get("count", 0)
-            counts[key] = counts.get(key, 0) + (raw if isinstance(raw, int) else 0)
-            kept = samples.setdefault(key, [])
+            counts[row_key] = counts.get(row_key, 0) + (raw if isinstance(raw, int) else 0)
+            kept = samples.setdefault(row_key, [])
             for sample in one.get("samples") or ():
                 if len(kept) >= MAX_FAILURE_SAMPLES:
                     break
                 text = str(sample)
                 if text not in kept:
                     kept.append(text)
-        value = source.get(TRUNCATED_KEY)
+            # 먼저 본 메시지를 지킨다 — 저장소 쪽 원장과 같은 규칙이다(먼저 터진 쪽이 원인에
+            # 가깝고, 뒤는 그 결과일 수 있다).
+            if (message := str(one.get("message") or "")) and row_key not in messages:
+                messages[row_key] = message
+        value = source.get(truncated_key)
         dropped += value if isinstance(value, int) else 0
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0][0], item[0][1]))
-    total[FAILURE_KEY] = [
-        {"kind": kind, "stage": stage, "count": count, "samples": samples.get((kind, stage), [])}
+    total[key] = [
+        {
+            "kind": kind,
+            "stage": stage,
+            "count": count,
+            "samples": samples.get((kind, stage), []),
+            "message": messages.get((kind, stage), ""),
+        }
         for (kind, stage), count in ordered[:MAX_FAILURE_KINDS]
     ]
-    total[TRUNCATED_KEY] = dropped + max(0, len(ordered) - MAX_FAILURE_KINDS)
+    total[truncated_key] = dropped + max(0, len(ordered) - MAX_FAILURE_KINDS)
 
 
 @dataclass(frozen=True)
@@ -727,6 +758,9 @@ def drain_index(
 #: 쓰는 것과 같은 방법이다.
 FAILURE_KEY = "failure_kinds"
 TRUNCATED_KEY = "failure_kinds_truncated"
+#: 같은 요약이 싣는 **포기분만 추린** 사유 표. 같은 시험이 저쪽과 이쪽의 글자를 대조한다.
+ABANDONED_KEY = "abandoned_kinds"
+ABANDONED_TRUNCATED_KEY = "abandoned_kinds_truncated"
 
 #: 사유 표의 상한. 회차를 여러 번 돌려 표를 합칠 때 다시 쓰이므로 이 쪽에도 있어야 한다 —
 #: 같은 값이라는 것은 위와 같은 시험이 막는다. 최악 크기의 근거는 `src/core/services/
@@ -812,24 +846,19 @@ def index_advisories(record: dict[str, object]) -> tuple[str, ...]:
 
 
 def _failure_detail(record: dict[str, object]) -> str:
-    """요약에 실려 온 사유를 글로. 없으면 빈 문자열.
+    """회차 전체 사유를 글로. 없으면 빈 문자열.
 
     글을 만드는 자리를 하나로 두는 이유: 빨간불과 로그가 각자 꾸미면 같은 사건이 다른 말로
-    보이고, 그러면 알림과 로그를 맞춰 읽을 수 없다. 모양은 `search_failures.describe`가 갖는다.
+    보이고, 그러면 알림과 로그를 맞춰 읽을 수 없다. **서식은 이 모듈이 갖지 않는다** —
+    알림 전부가 같은 모양을 쓰게 `diagnostics.failure_lines`가 소유한다.
     """
-    kinds = record.get(FAILURE_KEY)
-    if not isinstance(kinds, list) or not kinds:
-        return ""
-    lines = [
-        f"- {one.get('kind', '?')} ({one.get('stage', '?')} 단계) {one.get('count', 0)}건"
-        + (f" 예: {', '.join(one.get('samples') or [])}" if one.get("samples") else "")
-        for one in kinds
-        if isinstance(one, dict)
-    ]
-    truncated = record.get(TRUNCATED_KEY)
-    if isinstance(truncated, int) and truncated:
-        lines.append(f"- 그 밖에 {truncated}종류가 더 있다(요약에서 잘렸다)")
-    return "\n" + "\n".join(lines)
+    return _detail_of(record, FAILURE_KEY, TRUNCATED_KEY)
+
+
+def _detail_of(record: dict[str, object], key: str, truncated_key: str) -> str:
+    """사유 표 한 쌍을 앞에 줄바꿈이 붙은 글로. 표가 비면 빈 문자열."""
+    lines = failure_lines(record.get(key), record.get(truncated_key))
+    return (NEWLINE + NEWLINE.join(lines)) if lines else ""
 
 
 def worker_failure_reason(result: CommandResult, *, running: bool) -> str:
@@ -874,12 +903,66 @@ def abandonment_reason(record: dict[str, object]) -> str:
     못한다.**
     """
     abandoned = record.get("abandoned")
-    if isinstance(abandoned, int) and abandoned:
-        return (
-            f"{abandoned}건을 포기했다 — 다시 시도하지 않으므로 그 공고는 색인되지 않는다. "
-            f"실패 기록(rag_sync_failures)에서 사유를 보고 사람이 손대야 한다"
-        )
-    return ""
+    if not (isinstance(abandoned, int) and abandoned):
+        return ""
+    # **사유를 함께 싣는다.** 전에는 개수만 말하고 "실패 기록에서 사유를 보라"로 끝났다 — 그
+    # 글을 받은 사람이 할 수 있는 일은 기계에 접속하는 것뿐이었고, 그 수고 때문에 알림을 봐도
+    # 미루게 된다. 사유 표는 **이미 이 기록 안에 들어 있었다**(`parse_summary`가 요약에서
+    # 필수로 받는다) — 손에 쥔 증거를 쓰지 않고 있었다.
+    return (
+        f"{abandoned}건을 포기했다 — 다시 시도하지 않으므로 그 공고는 색인되지 않는다. "
+        f"사람이 손대야 한다"
+    ) + _detail_of(record, ABANDONED_KEY, ABANDONED_TRUNCATED_KEY)
+
+
+def abandonment_report(
+    record: dict[str, object], *, context: tuple[str, ...] = ()
+) -> IncidentReport | None:
+    """포기 사건을 보고로 바꾼다 — 본론은 상자에, 나머지 겹은 **첨부로**. 포기가 없으면 `None`.
+
+    ## 왜 보고가 필요한가 — 알림 하나에 네 겹이 들어온다
+
+    포기분 사유(본론)·회차 전체 사유(정황)·종류마다의 메시지·경고(미뤄짐·회차 상한·일시 실패).
+    넷을 모두 상자에 넣으면 받는 쪽 상한에서 **뒤쪽이 잘리고**, 잘린 자리가 하필 원인일 수 있다.
+
+    그래서 본론만 상자에 끝까지 지키고 나머지는 전문 파일로 보낸다. **아무것도 버리지 않는다** —
+    버리는 쪽을 고르면 "알림은 짧지만 사후 조회도 못 하는" 상태가 된다.
+
+    역추적을 만들지 않는 이유: 포기는 **회차가 정상으로 끝났는데** 사람이 손대야 하는 사건이다.
+    터진 예외도 실패한 명령도 없고, 증거는 수치와 사유 표뿐이다.
+    """
+    lead = abandonment_reason(record)
+    if not lead:
+        return None
+    return reason_report(
+        lead=lead.split(NEWLINE),
+        sections=[
+            (
+                "회차 전체 실패 사유",
+                failure_lines(record.get(FAILURE_KEY), record.get(TRUNCATED_KEY)),
+            ),
+            # 경고는 **머리말만** 싣는다. 일시 실패 경고가 같은 사유 표를 끌고 오는데, 그
+            # 표는 바로 위 절에 이미 있다 — 한 첨부에 두 번 적으면 읽는 사람이 서로 다른 표로
+            # 착각하고 견주려 한다.
+            ("경고", [line.split(NEWLINE, 1)[0] for line in index_advisories(record)]),
+            ("회차 수치", [f"- {key}: {record.get(key)}" for key in SUMMARY_KEYS]),
+        ],
+        # 같은 종류·같은 단계의 포기가 반복되는지를 사람이 알아야 한다. 개수를 지문에 넣지
+        # 않는 이유: 개수는 회차마다 달라 같은 고장이 매번 다른 지문이 된다.
+        signature_mark=_abandonment_mark(record),
+        signature_kind="IndexAbandoned",
+        filename="index-abandoned.txt",
+        context=context,
+    )
+
+
+def _abandonment_mark(record: dict[str, object]) -> str:
+    """포기를 묶는 짧은 글자 — 가장 많은 종류와 단계에서 나온다."""
+    rows = record.get(ABANDONED_KEY)
+    for one in rows if isinstance(rows, list) else ():
+        if isinstance(one, dict):
+            return f"{one.get('kind', '?')}@{one.get('stage', '?')}"
+    return "unknown"
 
 
 def pending_reason(record: dict[str, object]) -> str:

@@ -355,3 +355,78 @@ def command_report(
         filename="command-output.txt",
         context=tuple(context),
     )
+
+
+#: 사유 표 한 줄의 길이 상한. 요약 한 줄과 같은 자리에 쓰이므로 같은 값을 쓴다 — 따로 두면
+#: 어떤 줄은 상자에서 잘리고 어떤 줄은 살아남아, 길이가 내용의 함수가 아니라 자리의 함수가 된다.
+MAX_REASON_LINE: Final = MAX_SUMMARY_LINE
+
+
+def failure_lines(kinds: object, truncated: object) -> list[str]:
+    """실패 사유 표를 **사람이 읽는 줄들**로 바꾼다 — 알림 전부가 쓰는 한 자리.
+
+    ## 왜 여기인가
+
+    이 서식은 색인 배선 안에 색인 전용으로 살았다. 그러면 같은 모양을 쓰려는 다음 알림(수집·
+    마케팅·자동 수정)이 자기 모듈에 베껴 적고, 베낀 것은 한쪽만 고쳐진다 — 그 어긋남은 "어떤
+    알림에는 단계가 없다"로만 드러난다. 담는 모양은 저장소 코드가 소유하고
+    (`src/core/services/search_failures.py`), **보이는 모양은 여기가 소유한다.** 두 모듈이
+    서로를 불러올 수 없어서(오케스트레이터 환경에는 저장소 의존성이 없다) 자리가 갈린 것이고,
+    갈린 자리마다 하나씩만 있어야 한다.
+
+    ## 한 줄에 무엇을 적는가
+
+    종류 · 단계 · 건수 · 메시지 · 표본. **단계와 메시지가 이 함수가 생긴 이유다** — 전에는
+    "실패함"에서 끝나 어디를 볼지 정할 수 없었다.
+
+    받는 모양을 `object`로 느슨하게 두는 이유: 이 표는 오케스트레이터 작업 사이를 건너오며
+    타입이 지워진다. 모양이 어긋난 값을 **버리고 빈 묶음을 돌려주지 않는다** — 빈 묶음은
+    "실패가 없었다"로 읽히므로, 읽을 수 없는 칸만 건너뛰고 읽은 것은 싣는다.
+    """
+    lines: list[str] = []
+    for one in kinds if isinstance(kinds, list) else ():
+        if not isinstance(one, dict):
+            continue
+        head = f"- {one.get('kind', '?')} ({one.get('stage', '?')} 단계) {one.get('count', 0)}건"
+        if message := str(one.get("message") or ""):
+            head += f" — {message}"
+        if samples := [str(s) for s in one.get("samples") or ()]:
+            head += f" 예: {', '.join(samples)}"
+        lines.append(_short(head, MAX_REASON_LINE))
+    # 잘린 사실을 적는다. 적지 않으면 읽는 사람이 **이게 전부라고 믿는다.**
+    if isinstance(truncated, int) and truncated:
+        lines.append(f"- 그 밖에 {truncated}종류가 더 있다(요약에서 잘렸다)")
+    return lines
+
+
+def reason_report(
+    *,
+    lead: list[str],
+    sections: list[tuple[str, list[str]]],
+    signature_kind: str,
+    signature_mark: str,
+    filename: str,
+    context: tuple[str, ...] = (),
+) -> IncidentReport:
+    """수치와 사유만 있는 사건을 보고로 바꾼다 — **역추적이 없는** 사건용.
+
+    `exception_report`·`command_report`와 나란히 두는 셋째 길이다. 앞의 둘은 증거가 역추적이나
+    실행 출력이지만, 포기처럼 "회차가 정상으로 끝났는데 사람이 손대야 하는" 사건에는 그 둘이
+    없다. 증거가 수치와 사유 표뿐이고, 그래도 **상자에 들어가지 않는 양**이 된다.
+
+    `lead`는 상자에 **끝까지 남는 본론**이고, `sections`는 넘칠 때 첨부로 밀려나는 겹들이다.
+    아무것도 버리지 않는다 — 상자에 못 들어간 것은 전문 파일에 그대로 있다. 버리는 쪽을 고르면
+    "알림은 짧지만 사후 조회도 못 하는" 상태가 되고, 그것은 이 모듈이 생긴 이유와 반대다.
+    """
+    full_lines: list[str] = [*context, *lead]
+    for heading, body in sections:
+        if not body:
+            continue
+        full_lines.extend(["", f"--- {heading} ---", *body])
+    return IncidentReport(
+        summary=[_short(line) for line in lead],
+        full=NEWLINE.join(full_lines)[:MAX_FULL_TEXT],
+        signature=_signature(signature_kind, _short(signature_mark, 120)),
+        filename=filename,
+        context=tuple(context),
+    )

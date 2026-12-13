@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from src.shared.config import CRAWLING_ROOT
-from src.shared.config.readiness import Settings, deploy_only_env_keys
+from src.shared.config.readiness import Settings, non_app_env_keys
 
 DECLARATION = Path(CRAWLING_ROOT) / "deploy" / "rag-gcp" / "env.keys"
 RENDERER = Path(CRAWLING_ROOT) / "scripts" / "render_rag_env.sh"
@@ -31,7 +31,7 @@ _KEY_RE = re.compile(r"^(#?)\s*([A-Z][A-Z0-9_]*)=")
 #: 앱의 설정 필드가 아닌데 선언해도 되는 키 — 사유와 함께 `src/shared/config/readiness.py`가
 #: 소유한다. 여기서 사본을 두지 않는 이유: 두 곳에 적으면 한쪽만 늘어나고, 그때 비밀값 정합
 #: 검사와 이 시험이 서로 다른 답을 낸다.
-COMPOSE_ONLY = deploy_only_env_keys()
+NON_APP = non_app_env_keys()
 
 
 def _declared() -> list[tuple[str, bool]]:
@@ -53,7 +53,7 @@ def test_every_declared_key_is_read_by_something():
     compose_text = COMPOSE.read_text(encoding="utf-8")
 
     for key, _ in _declared():
-        used_by_compose = key in COMPOSE_ONLY and f"${{{key}" in compose_text
+        used_by_compose = key in NON_APP and f"${{{key}" in compose_text
         assert key in fields or used_by_compose, (
             f"{key}는 앱 설정 필드도 아니고 Compose가 읽는 값도 아니다 — "
             f"읽는 곳이 없는 비밀값을 그 기계에 두지 않는다"
