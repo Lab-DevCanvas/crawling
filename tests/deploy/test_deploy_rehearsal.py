@@ -580,7 +580,13 @@ def test_the_release_archive_and_the_remote_payload_are_both_sent(tmp_path):
     assert any("rag-release-" in argument for argument in _uploaded(result)), (
         f"릴리스 묶음을 올리지 않았다: {result.subcommands}"
     )
-    assert "sudo bash -s --" in result.remote_commands()
+    # 시키는 쪽은 **올려 둔 본문을 root로 돌린다.** 본문을 `bash -s`의 입력으로 흘려 넣지
+    # 않는다 — 윈도우의 ssh 구현이 그 입력 자리를 가로채 본문을 삼키고, 원격 셸이 아무것도
+    # 하지 않은 채 끝난다.
+    assert "sudo bash /tmp/rag-deploy-" in result.remote_commands()
+    assert any("rag-deploy-" in argument for argument in _uploaded(result)), (
+        f"시킬 본문을 올리지 않았다: {result.subcommands}"
+    )
 
 
 def test_without_the_switch_no_env_file_is_uploaded(tmp_path):
