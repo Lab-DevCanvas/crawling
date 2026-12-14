@@ -105,8 +105,7 @@ DETAIL_HEADERS = {
 #: 그래서 공고 페이지만 받으면 본문을 영원히 얻지 못한다 — 실제로 1,100여 건의 요약이 회사
 #: 이름 몇 글자로 남아 있었다. 머리 없는 브라우저는 필요하지 않다: 이것은 평범한 GET이다.
 BODY_URL_TMPL = (
-    "https://www.saramin.co.kr/zf_user/jobs/relay/view-detail"
-    "?rec_idx={rec_idx}&rec_seq=0"
+    "https://www.saramin.co.kr/zf_user/jobs/relay/view-detail?rec_idx={rec_idx}&rec_seq=0"
 )
 
 

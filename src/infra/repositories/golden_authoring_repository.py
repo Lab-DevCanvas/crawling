@@ -32,8 +32,8 @@ from src.core.types.golden import (
     RequiredEvidence,
     RequiredFact,
 )
-
 from src.shared.errors.base import ConflictError, NotFoundError
+
 QUESTIONS = "evaluation_questions"
 CANDIDATES = "evaluation_candidates"
 

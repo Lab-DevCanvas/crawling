@@ -21,8 +21,8 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import pathlib
+import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -110,9 +110,7 @@ def read_result(ok: bool, output: str) -> Result:
     )
 
 
-def run_round(
-    runner, command: Sequence[str]
-) -> Result:  # noqa: ANN001 — 돌리는 쪽을 주입받는다
+def run_round(runner, command: Sequence[str]) -> Result:  # noqa: ANN001 — 돌리는 쪽을 주입받는다
     """명령을 돌리고 결과를 읽는다. `runner`는 (명령) → (통과했는가, 출력)이다."""
     ok, output = runner(list(command))
     return read_result(ok, output)
@@ -229,9 +227,9 @@ def put_file(run, path: str, payload: dict[str, object]) -> str:  # noqa: ANN001
     base64로 싣는 이유: 오류 본문에는 어떤 글자든 올 수 있고, 원격 울타리는 그중 여럿을
     거절한다. 글자를 가리지 않는 모양으로 바꿔 보내면 그 거절이 회차를 죽이지 않는다.
     """
-    encoded = base64.b64encode(
-        json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    ).decode("ascii")
+    encoded = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode(
+        "ascii"
+    )
     # 두 번에 나누고 `;` 없이 적는 이유: 원격 울타리가 `;`도 거절한다. 한 줄에 두 문장을
     # 넣으려면 `;`나 줄바꿈이 필요하므로, 폴더 만들기를 따로 돌린다.
     parent = path.rsplit("/", 1)[0] if "/" in path else "."
@@ -271,10 +269,7 @@ def _execute(command: Sequence[str], cwd: str, timeout: int) -> tuple[bool, str]
         timeout=timeout,
         check=False,
     )
-    return completed.returncode == 0, (completed.stdout or "") + (
-        completed.stderr or ""
-    )
-
+    return completed.returncode == 0, (completed.stdout or "") + (completed.stderr or "")
 
 
 @dataclass(frozen=True)
@@ -372,10 +367,26 @@ def _launch_problem(launch: Launch, run) -> str | None:  # noqa: ANN001
     if not launch.loop_image:
         return None
     needed = [
-        (launch.env_file, "REPAIR_ENV_FILE", "고리의 자격증명이 든 파일 — 없으면 모형을 부를 수 없다"),
-        (launch.gh_config, "REPAIR_GH_CONFIG", "gh 로그인 폴더 — 없으면 밀고 병합하는 단계에서 끊긴다"),
-        (launch.workspace, "REPAIR_WORKSPACE", "고리가 일하는 작업 복사본 — 사람이 한 번 만들어 둔다"),
-        (launch.deploy_dir, "REPAIR_DEPLOY_DIR", "배포가 도는 폴더 — 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다"),
+        (
+            launch.env_file,
+            "REPAIR_ENV_FILE",
+            "고리의 자격증명이 든 파일 — 없으면 모형을 부를 수 없다",
+        ),
+        (
+            launch.gh_config,
+            "REPAIR_GH_CONFIG",
+            "gh 로그인 폴더 — 없으면 밀고 병합하는 단계에서 끊긴다",
+        ),
+        (
+            launch.workspace,
+            "REPAIR_WORKSPACE",
+            "고리가 일하는 작업 복사본 — 사람이 한 번 만들어 둔다",
+        ),
+        (
+            launch.deploy_dir,
+            "REPAIR_DEPLOY_DIR",
+            "배포가 도는 폴더 — 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다",
+        ),
     ]
     for value, knob, why in needed:
         if not value:

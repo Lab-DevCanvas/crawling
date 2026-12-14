@@ -78,9 +78,7 @@ def audited_round(
     machine = settings.machine_role
     repository = _repository()
     detail: dict[str, object] = {}
-    _write(
-        repository, trace_id, kind, action, AuditOutcome.STARTED, machine, None, {}, actor
-    )
+    _write(repository, trace_id, kind, action, AuditOutcome.STARTED, machine, None, {}, actor)
     started = time.perf_counter()
     try:
         yield detail

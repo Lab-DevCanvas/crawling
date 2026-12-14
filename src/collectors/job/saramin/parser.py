@@ -28,11 +28,11 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
 from src.collectors.contest.detail_text import paragraph_text
-from urllib.parse import urlsplit
 
 # 상세페이지 링크 형식(달력에서 유입된 트래픽임을 표시하는 t_category 포함).
 DETAIL_URL_TMPL = (
@@ -221,8 +221,7 @@ def parse_body(html: str) -> dict[str, object]:
     images = [
         _absolute_image(src)
         for element in body.select("img[src]")
-        if (src := str(element.get("src") or "").strip())
-        and not _CHROME_IMAGE.search(src)
+        if (src := str(element.get("src") or "").strip()) and not _CHROME_IMAGE.search(src)
     ]
     text = paragraph_text(body)
     if text is not None and len(text) < _MIN_BODY_CHARS:

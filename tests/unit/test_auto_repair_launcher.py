@@ -94,9 +94,7 @@ class TestTheCommandItBuilds:
             sent.append([str(part) for part in command])
             return True, ""
 
-        loop.put_file(
-            run, str(tmp_path / "in.json"), {"details": "a && b ; c > d | e $(f)"}
-        )
+        loop.put_file(run, str(tmp_path / "in.json"), {"details": "a && b ; c > d | e $(f)"})
         from scripts.orchestration.remote import fence
 
         for command in sent:
@@ -138,7 +136,9 @@ class TestWhatGetsAnnounced:
 
         sent: list[tuple[str, object]] = []
         monkeypatch.setattr(
-            notifications, "notify", lambda target, title, lines, severity=None, **k: sent.append((title, severity))
+            notifications,
+            "notify",
+            lambda target, title, lines, severity=None, **k: sent.append((title, severity)),
         )
         monkeypatch.setattr(
             notifications,
@@ -158,7 +158,9 @@ class TestWhatGetsAnnounced:
             lambda target, title, reason, logger, **k: raised.append(title),
         )
         monkeypatch.setattr(notifications, "notify", lambda *a, **k: None)
-        loop.announce(None, None, loop.Step({}, "사람을 부른다", "되돌린 자리도 성하지 않다", "failure"))
+        loop.announce(
+            None, None, loop.Step({}, "사람을 부른다", "되돌린 자리도 성하지 않다", "failure")
+        )
         assert raised == ["사람을 부른다"]
 
 

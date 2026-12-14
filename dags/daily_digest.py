@@ -202,9 +202,7 @@ def daily_digest() -> None:
             SILENCE_CONTAINER,
             (
                 *SILENCE_ENTRYPOINT,
-                *watch_flags(
-                    url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret
-                ),
+                *watch_flags(url=trigger.n8n_webhook_url, secret=trigger.n8n_webhook_secret),
             ),
         )
         logger.info(result.stdout[-2000:])

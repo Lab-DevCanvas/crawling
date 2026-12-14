@@ -53,7 +53,7 @@ def _page() -> str:
 def test_both_collectors_keep_the_body_from_the_detail_response(collector) -> None:
     # 한쪽은 정적 메서드이고 다른 쪽은 인스턴스 메서드다 — 묶는 방식의 차이는 이 질문과
     # 무관하므로 둘 다 통하는 길로 부른다.
-    parse = getattr(collector.__new__(collector), "_parse_detail")
+    parse = collector.__new__(collector)._parse_detail
     parsed = parse(_page(), ACTIVITY_ID)
 
     assert parsed["detail_text"], "상세 응답의 본문을 버린다 — 요약 자리에 넣을 것이 없어진다"

@@ -2,9 +2,7 @@
 교차 출처 중복 제거(src/core/services/refinement/dedup.py) 테스트 — 해피/엣지 케이스.
 """
 
-from datetime import UTC, datetime
-
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from src.core.services.refinement.dedup import (
     find_duplicate_candidates,
@@ -308,59 +306,69 @@ def test_running_it_twice_on_the_same_input_gives_the_same_answer():
 
 def test_a_different_deadline_is_a_different_round():
     """마감일이 다르면 다른 회차다 — 제목이 같아도 묶지 않는다."""
-    found = find_same_source_repost_candidates([
-        _repost("linkareer_activity:100", days=0, period_end="2026-11-20"),
-        _repost("linkareer_activity:200", days=2, period_end="2026-12-20"),
-    ])
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0, period_end="2026-11-20"),
+            _repost("linkareer_activity:200", days=2, period_end="2026-12-20"),
+        ]
+    )
 
     assert found == []
 
 
 def test_short_titles_are_not_grouped():
     """짧은 제목은 서로 다른 공고에서도 우연히 같아진다."""
-    found = find_same_source_repost_candidates([
-        _repost("linkareer_activity:100", days=0, title="모집 공고"),
-        _repost("linkareer_activity:200", days=2, title="모집 공고"),
-    ])
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0, title="모집 공고"),
+            _repost("linkareer_activity:200", days=2, title="모집 공고"),
+        ]
+    )
 
     assert found == []
 
 
 def test_documents_from_different_sources_are_left_to_the_cross_source_rule():
     """이 함수는 **같은 소스만** 본다 — 소스가 걸친 판정은 보류 중이다."""
-    found = find_same_source_repost_candidates([
-        _repost("linkareer_activity:100", days=0),
-        _activity(
-            opportunity_id="allforyoung:900",
-            source="allforyoung",
-            title=_TITLE,
-            period_end="2026-11-20",
-        ),
-    ])
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0),
+            _activity(
+                opportunity_id="allforyoung:900",
+                source="allforyoung",
+                title=_TITLE,
+                period_end="2026-11-20",
+            ),
+        ]
+    )
 
     assert found == []
 
 
 def test_already_merged_documents_are_skipped():
     """이미 흡수된 문서를 다시 뿌리로 세우면 사슬이 꼬인다."""
-    found = find_same_source_repost_candidates([
-        _repost("linkareer_activity:100", days=0, merged_into="linkareer_activity:1"),
-        _repost("linkareer_activity:200", days=2),
-    ])
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0, merged_into="linkareer_activity:1"),
+            _repost("linkareer_activity:200", days=2),
+        ]
+    )
 
     assert found == []
 
 
 def test_documents_without_an_identifier_are_skipped():
     """병합은 `opportunity_id`로 가리킨다 — 그것이 없는 옛 문서는 묶을 수 없다."""
-    found = find_same_source_repost_candidates([
-        _repost("linkareer_activity:100", days=0),
-        _activity(
-            opportunity_id=None,
-            source="linkareer_activity",
-            title=_TITLE,
-            period_end="2026-11-20",
-        ),
-    ])
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0),
+            _activity(
+                opportunity_id=None,
+                source="linkareer_activity",
+                title=_TITLE,
+                period_end="2026-11-20",
+            ),
+        ]
+    )
 
     assert found == []

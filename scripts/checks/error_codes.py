@@ -87,9 +87,7 @@ def _declared_codes(source: str, where: str) -> dict[str, list[str]]:
     found: dict[str, list[str]] = defaultdict(list)
     for node in _exception_classes(ast.parse(source)):
         for statement in _assigned(node, "code"):
-            if isinstance(statement.value, ast.Constant) and isinstance(
-                statement.value.value, str
-            ):
+            if isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str):
                 found[statement.value.value].append(f"{where} {node.name}")
     return dict(found)
 

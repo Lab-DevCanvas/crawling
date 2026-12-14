@@ -115,7 +115,9 @@ def missing_records(run: RepairRun) -> list[str]:
     """회차 기록에서 빠진 것. 비어 있으면 되짚을 수 있는 기록이다."""
     missing: list[str] = []
     if not run.trace_id:
-        missing.append("추적 식별자가 없다 — 사람 기록과 엮을 수 없고, 이 회차는 어디에도 닿지 않는다")
+        missing.append(
+            "추적 식별자가 없다 — 사람 기록과 엮을 수 없고, 이 회차는 어디에도 닿지 않는다"
+        )
     if not run.trigger:
         missing.append("무엇으로 깨어났는지가 없다")
     if not run.rule_verdict or not run.model_verdict:
@@ -154,9 +156,7 @@ def accepted(run: RepairRun) -> tuple[bool, list[str]]:
             "되돌려 빨개지는지 확인하지 않았다 — 확인하지 않은 시험은 통과로 세지 않는다"
         )
     elif not run.revert_went_red:
-        reasons.append(
-            "고친 코드를 되돌려도 시험이 통과했다 — 그 시험은 아무것도 지키지 않는다"
-        )
+        reasons.append("고친 코드를 되돌려도 시험이 통과했다 — 그 시험은 아무것도 지키지 않는다")
     reasons += missing_records(run)
     return (not reasons), reasons
 
@@ -186,9 +186,7 @@ def as_audit_detail(run: RepairRun) -> dict[str, object]:
             for step in run.steps
         ],
         "total_tokens": run.total_tokens,
-        "changed": [
-            {"path": change.path, "rationale": change.rationale} for change in run.changes
-        ],
+        "changed": [{"path": change.path, "rationale": change.rationale} for change in run.changes],
         "tests_passed": run.tests_passed,
         "revert_went_red": run.revert_went_red,
         "deployed": run.deployed,

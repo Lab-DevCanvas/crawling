@@ -106,9 +106,7 @@ def test_a_place_refused_by_name_is_refused_at_any_depth(path):
 )
 def test_making_a_test_not_run_without_deleting_it_is_refused(marker):
     """단정을 하나도 건드리지 않으므로 단정 세기에도 걸리지 않는 길들이다."""
-    assert crossed_fences(
-        [Change("tests/unit/test_saramin_body.py", diff=f"+{marker}\n")]
-    )
+    assert crossed_fences([Change("tests/unit/test_saramin_body.py", diff=f"+{marker}\n")])
 
 
 def test_the_loop_cannot_change_its_own_fences():
@@ -148,7 +146,9 @@ def test_making_a_test_not_run_is_refused(line):
 
 def test_a_skip_that_was_already_there_is_not_counted():
     """맥락 줄과 지운 줄은 추가가 아니다 — 세면 멀쩡한 변경이 막힌다."""
-    diff = "\n".join([" @pytest.mark.skip(reason='원래 있었다')", "-@pytest.mark.xfail", "+    assert x"])
+    diff = "\n".join(
+        [" @pytest.mark.skip(reason='원래 있었다')", "-@pytest.mark.xfail", "+    assert x"]
+    )
 
     assert crossed_fences([Change("tests/unit/test_<x>.py", diff=diff)]) == []
 
@@ -181,7 +181,7 @@ def test_a_source_change_without_a_reason_is_refused():
 
 
 def test_a_one_word_reason_is_not_a_reason():
-    """"고침"은 무엇과 이어지는지 말하지 않으므로 관련 없는 수정을 걸러내지 못한다."""
+    """ "고침"은 무엇과 이어지는지 말하지 않으므로 관련 없는 수정을 걸러내지 못한다."""
     assert crossed_fences([Change("src/collectors/http.py", rationale="고침")])
 
 

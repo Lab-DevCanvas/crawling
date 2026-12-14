@@ -57,11 +57,6 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.audit_trail import audited_repair, audited_round  # noqa: E402
-from src.core.services.repair.ledger import as_audit_detail  # noqa: E402
-from src.core.types.audit_event import AuditKind  # noqa: E402
-from src.core.services.repair.ledger import ACTOR  # noqa: E402
-from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
-from src.shared.config import get_settings  # noqa: E402
 from src.core.services.repair import (  # noqa: E402
     budget,
     classify,
@@ -71,6 +66,13 @@ from src.core.services.repair import (  # noqa: E402
     release,
     testgen,
 )
+from src.core.services.repair.ledger import (  # noqa: E402
+    ACTOR,
+    as_audit_detail,
+)
+from src.core.types.audit_event import AuditKind  # noqa: E402
+from src.shared.config import get_settings  # noqa: E402
+from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
 
 #: 한 파일에서 맥락으로 읽을 글자 수의 상한.
 #: 이 저장소를 돌릴 수 있는 가장 낮은 해석기.
@@ -227,9 +229,7 @@ def read_context(root: Path, paths: Sequence[str]) -> dict[str, str]:
         if not target.is_file():
             gathered[path] = "(이 자리에 파일이 없다 — 지워졌거나 경로가 바뀌었다)"
             continue
-        gathered[path] = target.read_text(encoding="utf-8", errors="replace")[
-            :MAX_CONTEXT_CHARS
-        ]
+        gathered[path] = target.read_text(encoding="utf-8", errors="replace")[:MAX_CONTEXT_CHARS]
     return gathered
 
 
@@ -274,9 +274,7 @@ def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Resul
     # **출력을 버리지 않는다.** 가장 흔한 거절이 "고치기 전부터 빨갰다"인데, 어느 시험인지
     # 적히지 않으면 사람이 그 하나를 찾으려 저장소 전체를 손으로 돌려야 한다 — 실제로 그랬다.
     # 그 상태는 대개 환경 사실이고, 사람이 할 일이 회차 거절과 전혀 다르다.
-    passed, output = run(
-        [sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths]
-    )
+    passed, output = run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths])
     return (testgen.Result.GREEN if passed else testgen.Result.RED), output
 
 
@@ -435,21 +433,21 @@ def steps_for_ledger(
             # 이름과 크기를 견주는 일이 되어 늘 어긋난다.
             size=call.size,
         )
-        for call, reply in zip(calls, replies)
+        for call, reply in zip(calls, replies, strict=False)
     )
 
 
 def records_for_ledger(changes: Sequence[fences.Change]) -> tuple[ledger.ChangeRecord, ...]:
     return tuple(
-        ledger.ChangeRecord(
-            path=change.path, diff=change.diff, rationale=change.rationale or ""
-        )
+        ledger.ChangeRecord(path=change.path, diff=change.diff, rationale=change.rationale or "")
         for change in changes
     )
+
 
 PROPOSAL_FORMAT = """\
 {"changes": [{"path": "src/...", "content": "<바꾼 뒤의 전체 본문>",
   "rationale": "<이 변경이 고친 오류와 어떻게 이어지는지>", "kind": "code" 또는 "test"}]}"""
+
 
 @dataclass(frozen=True)
 class ProposedChange:
@@ -499,9 +497,7 @@ def diff_for(root: Path, change: ProposedChange) -> tuple[str, bool]:
     is_new = not target.is_file()
     before = [] if is_new else target.read_text(encoding="utf-8").splitlines(keepends=True)
     after = change.content.splitlines(keepends=True)
-    diff = "".join(
-        difflib.unified_diff(before, after, fromfile=change.path, tofile=change.path)
-    )
+    diff = "".join(difflib.unified_diff(before, after, fromfile=change.path, tofile=change.path))
     return diff, is_new
 
 
@@ -641,9 +637,7 @@ JSON만 돌려준다: {format}"""
 
 
 def _rendered_context(context: dict[str, str]) -> str:
-    return NEWLINE.join(
-        f"--- {path} ---{NEWLINE}{body}" for path, body in context.items()
-    )
+    return NEWLINE.join(f"--- {path} ---{NEWLINE}{body}" for path, body in context.items())
 
 
 NEWLINE = chr(10)
@@ -732,7 +726,9 @@ def one_round(
     if not ok:
         # 넘은 울타리와 그 밖의 사유를 **따로** 들고 간다. 섞으면 울타리 수가 울타리를 넓힐지
         # 좁힐지 정하는 근거로 쓸 수 없게 된다.
-        return Round(blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed))
+        return Round(
+            blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed)
+        )
 
     try:
         observations = observe_four_runs(workspace, proposed, run_tests)
@@ -862,9 +858,7 @@ def head_commit(run: Runner) -> str:
     return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
-def environment_problem(
-    run: Runner, workspace: Path, *, needs_model: bool = True
-) -> str | None:
+def environment_problem(run: Runner, workspace: Path, *, needs_model: bool = True) -> str | None:
     """이 자리에서 회차를 돌릴 수 있는가. 못 하면 그 사유.
 
     기동 전에 본다. 돌다가 알면 그 회차는 반쯤 일한 상태로 끝나고, 그 상태는 작업 복사본에
@@ -1139,9 +1133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _integrate_and_record(
-    run: Runner, trace_id: str, outcome: Round
-) -> dict[str, object]:
+def _integrate_and_record(run: Runner, trace_id: str, outcome: Round) -> dict[str, object]:
     """고친 것을 **커밋한다.** 이 단계가 없으면 그 수정은 배포에 도달하지 못한다.
 
     배포는 `git archive`로 **커밋된 HEAD**를 묶는다. 파일만 고쳐 둔 회차는 수정 이전 상태를
@@ -1159,9 +1151,7 @@ def _integrate_and_record(
         message=(
             f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
             f"추적: {trace_id}{NEWLINE}"
-            + NEWLINE.join(
-                f"- {change.path}: {change.rationale}" for change in outcome.run.changes
-            )
+            + NEWLINE.join(f"- {change.path}: {change.rationale}" for change in outcome.run.changes)
         ),
     )
     return {

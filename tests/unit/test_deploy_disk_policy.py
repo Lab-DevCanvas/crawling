@@ -44,9 +44,7 @@ def test_every_deploy_reads_the_disk_when_it_is_done(script) -> None:
     )
 
 
-def test_the_retention_policy_caps_the_journal_and_keeps_a_second_copy_from_growing() -> (
-    None
-):
+def test_the_retention_policy_caps_the_journal_and_keeps_a_second_copy_from_growing() -> None:
     policy = _text(READY)
     assert "SystemMaxUse=" in policy, "journal 크기 상한이 없다"
     assert "MaxRetentionSec=" in policy, "journal 보관 기간이 없다"

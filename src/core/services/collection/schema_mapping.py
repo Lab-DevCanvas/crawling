@@ -75,6 +75,7 @@ def youthcenter_detail_url(policy_id: object) -> str | None:
         return None
     return _YOUTHCENTER_DETAIL_URL.format(policy_id=text)
 
+
 def _youthcenter(item: dict) -> dict:
     policy_id = item.get("policy_id")
     return {

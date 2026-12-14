@@ -152,14 +152,18 @@ class TestWhatWakesTheLoopFromACollectionFailure:
 
         return summarize(
             [
-                SourceOutcome(source="bokjiro", exit_code=1, collected=0, status="FAILED", output=output),
-                SourceOutcome(source="campuspick", exit_code=0, collected=12, status="OK", output=""),
+                SourceOutcome(
+                    source="bokjiro", exit_code=1, collected=0, status="FAILED", output=output
+                ),
+                SourceOutcome(
+                    source="campuspick", exit_code=0, collected=12, status="OK", output=""
+                ),
             ]
         )
 
     def test_the_event_carries_the_frame_the_traceback_names(self):
         traceback = (
-            'Traceback (most recent call last):\n'
+            "Traceback (most recent call last):\n"
             '  File "/repo/src/collectors/government_policy/bokjiro/bokjiro.py", line 42, in body\n'
             '    return soup.select_one(".cont").text\n'
             "AttributeError: 'NoneType' object has no attribute 'text'\n"
@@ -182,5 +186,7 @@ class TestWhatWakesTheLoopFromACollectionFailure:
     def test_a_round_where_nothing_failed_wakes_nobody(self):
         from scripts.orchestration.containers import SourceOutcome, summarize
 
-        summary = summarize([SourceOutcome(source="bokjiro", exit_code=0, collected=3, status="OK")])
+        summary = summarize(
+            [SourceOutcome(source="bokjiro", exit_code=0, collected=3, status="OK")]
+        )
         assert repair_events.failure_event(summary) is None

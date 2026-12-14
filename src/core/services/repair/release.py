@@ -44,9 +44,7 @@ from src.core.services.repair import budget, diagnose, ledger, testgen
 ROLLBACK_TAG = "previous-release"
 
 
-def may_merge(
-    run: ledger.RepairRun, observations: testgen.Observations
-) -> tuple[bool, list[str]]:
+def may_merge(run: ledger.RepairRun, observations: testgen.Observations) -> tuple[bool, list[str]]:
     """병합해도 되는가, 아니면 그 사유들. **병합을 허락하는 유일한 자리다.**
 
     `ledger.accepted`가 이미 울타리와 시험 통과와 기록을 보므로 여기서 다시 보지 않는다. 여기가
@@ -62,9 +60,7 @@ def may_merge(
     too_expensive = budget.round_too_expensive(run.total_tokens)
     if too_expensive:
         reasons.append(too_expensive)
-    reasons += diagnose.cheapened_diagnosis(
-        [(step.name, step.size) for step in run.steps]
-    )
+    reasons += diagnose.cheapened_diagnosis([(step.name, step.size) for step in run.steps])
     return (not reasons), reasons
 
 
@@ -143,8 +139,7 @@ def next_step(state: ReleaseState) -> Outcome:
     if not state.healthy:
         return _within_budget(
             state,
-            f"{state.revision}이 기동하지 못했다 — 배포 스크립트가 "
-            f"{ROLLBACK_TAG}로 이미 되돌렸다",
+            f"{state.revision}이 기동하지 못했다 — 배포 스크립트가 {ROLLBACK_TAG}로 이미 되돌렸다",
         )
     if state.verified is None:
         return Outcome(

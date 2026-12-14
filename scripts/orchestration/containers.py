@@ -708,7 +708,6 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     return None
 
 
-
 #: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.
 REPORT_TAIL_LINES: Final = 4
 

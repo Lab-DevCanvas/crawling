@@ -280,6 +280,7 @@ class ActivityRepository:
             if not dry_run:
                 self._collection.update_one({"_id": doc["_id"]}, {"$set": changes})
         return counts
+
     def replace_summaries_with_bodies(
         self, source: str, bodies: dict[str, str], *, dry_run: bool = False
     ) -> dict[str, int]:
@@ -313,6 +314,7 @@ class ActivityRepository:
             if not dry_run:
                 self._collection.update_one({"_id": doc["_id"]}, {"$set": {"summary": body}})
         return counts
+
     # ── 조회 ────────────────────────────────────────────────────────────
 
     def find_many(

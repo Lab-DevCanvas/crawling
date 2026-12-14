@@ -101,9 +101,7 @@ class TestWhatGoesInTheLedger:
     def test_an_already_green_test_is_recorded_as_false(self):
         assert (
             revert_went_red(
-                Observations(
-                    new_tests_before_fix=Result.GREEN, new_tests_after_fix=Result.GREEN
-                )
+                Observations(new_tests_before_fix=Result.GREEN, new_tests_after_fix=Result.GREEN)
             )
             is False
         )
@@ -111,9 +109,7 @@ class TestWhatGoesInTheLedger:
     def test_not_running_it_is_recorded_as_unknown_not_as_pass(self):
         """`None`이어야 한다 — 원장이 `None`을 통과로 세지 않는다."""
         assert revert_went_red(Observations()) is None
-        assert (
-            revert_went_red(Observations(new_tests_before_fix=Result.RED)) is None
-        )
+        assert revert_went_red(Observations(new_tests_before_fix=Result.RED)) is None
 
 
 class TestCodeDragsTestsAlong:
