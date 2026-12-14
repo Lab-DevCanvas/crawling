@@ -26,6 +26,7 @@ import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
 NEWLINE = chr(10)
 
@@ -418,7 +419,7 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
             missing,
             "failure",
         )
-    event = dict(state.get("event") or {})  # type: ignore[arg-type]
+    event = dict(cast(dict[str, object], state.get("event") or {}))
     # 입력은 **호스트에** 적고(그 폴더를 컨테이너에 걸어 준다), 회차는 이미지 안에서 돈다.
     put_file(host, launch.round_input, {**event, "trace_id": trace_id})
     run = round_runner(launch)
@@ -676,7 +677,7 @@ def _write_counts(path: str, counts: dict[str, object]) -> None:
 
 def _bump_attempt(path: str, fingerprint: str) -> int:
     counts = _counts(path)
-    now = int(counts.get(fingerprint, 0) or 0) + 1
+    now = int(cast(int | str, counts.get(fingerprint, 0) or 0)) + 1
     counts[fingerprint] = now
     _write_counts(path, counts)
     return now
@@ -807,7 +808,7 @@ def _roll_back(run, result: Result) -> tuple[bool, str]:  # noqa: ANN001
     그 상태는 무엇이 도는지 말해 주지 않는다."""
     commands = result.payload.get("rollback_commands") or []
     transcript = []
-    for step in commands:  # type: ignore[union-attr]
+    for step in cast(list[list[str]], commands):
         # 셸을 거치지 않는다. 한때 `bash -lc`로 이어 붙인 한 줄을 보냈는데, 그 줄을 그 기계로
         # 보내는 울타리가 `&`를 거절해 되돌리기가 집행 직전에 예외로 죽었다 — 검증을 통과하지
         # 못한 리비전이 그대로 돌면서 아무도 되돌리지 않는 상태다.

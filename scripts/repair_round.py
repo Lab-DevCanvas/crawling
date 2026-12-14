@@ -45,7 +45,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 # 이 파일을 `python scripts/repair_round.py`로 직접 부르면 sys.path[0]이 `scripts/`가 되어
 # `from src...`가 실패한다 — 이 저장소의 다른 스크립트와 같은 관례로 뿌리를 맨 앞에 넣는다.
@@ -337,12 +337,12 @@ def signal_from_event(event: dict[str, object]) -> Signal:
             line=int(frame.get("line", 0) or 0),
             function=str(frame.get("function", "")),
         )
-        for frame in event.get("frames", [])  # type: ignore[union-attr]
+        for frame in cast(list[dict], event.get("frames", []))
     )
     status = event.get("http_status")
     return Signal(
         code=str(event.get("code", "")),
-        http_status=int(status) if status is not None else None,
+        http_status=int(cast(int | str, status)) if status is not None else None,
         details=event.get("details"),  # type: ignore[arg-type]
         exception=str(event.get("exception", "")),
         frames=frames,
@@ -992,7 +992,7 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
                 if state.get("rollback_verified") is None
                 else bool(state.get("rollback_verified"))
             ),
-            attempts=int(state.get("attempts", 0) or 0),
+            attempts=int(cast(int | str, state.get("attempts", 0) or 0)),
             last_accepted=state.get("last_accepted") or None,  # type: ignore[arg-type]
         )
     )
@@ -1022,7 +1022,9 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
                 str(state.get("container", "")),
                 str(state.get("image", "")),
                 deploy_dir=str(state.get("deploy_dir") or "."),
-                verify=list(state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT]),
+                verify=list(
+                    cast(list[str], state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT])
+                ),
             )
         ],
     }
@@ -1186,8 +1188,8 @@ def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
         detail["reason"] = result.get("reason", "")
         # 울타리에 걸린 사유와 그 밖의 거절 사유를 **다른 열에** 둔다. 한 열에 섞으면 울타리가
         # 몇 번 걸렸는지를 셀 수 없고, 그 수가 울타리를 조정할 유일한 데이터다.
-        detail["crossed_fences"] = list(result.get("crossed_fences") or [])
-        detail["reasons"] = list(result.get("reasons") or [])
+        detail["crossed_fences"] = list(cast(list[str], result.get("crossed_fences") or []))
+        detail["reasons"] = list(cast(list[str], result.get("reasons") or []))
         if outcome.run is not None:
             detail.update(as_audit_detail(outcome.run))
 
