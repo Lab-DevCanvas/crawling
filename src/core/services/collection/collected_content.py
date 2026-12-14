@@ -12,7 +12,10 @@ SOURCE_CONTENT_FIELDS: dict[str, tuple[str | None, tuple[tuple[str, str], ...]]]
             ("job_category", "직무"),
         ),
     ),
-    "saramin": (None, (("company", "기업"), ("location", "근무지"), ("experience", "경력"))),
+    "saramin": (
+        "detail_text",
+        (("company", "기업"), ("location", "근무지"), ("experience", "경력")),
+    ),
     "linkareer": (
         "detail_text",
         (
