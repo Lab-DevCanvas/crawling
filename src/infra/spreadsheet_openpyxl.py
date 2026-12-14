@@ -25,9 +25,13 @@ from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
 
+from src.shared.errors.base import NotFoundError
 
-class SheetMissing(ValueError):
+
+class SheetMissing(NotFoundError):
     """찾는 장이 그 파일에 없다."""
+
+    code = "SPREADSHEET_SHEET_MISSING"
 
 
 class OpenpyxlSpreadsheet:

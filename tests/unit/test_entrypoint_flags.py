@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -149,7 +150,6 @@ def _every_builder() -> list[tuple[str, tuple[str, ...], str]]:
         build_variant_command,
         pipeline_command,
     )
-    from scripts.orchestration.marketing import build_marketing_command
 
     return [
         (
@@ -171,11 +171,6 @@ def _every_builder() -> list[tuple[str, tuple[str, ...], str]]:
             "gather_rag_evidence",
             build_rag_evidence_command(variant="baseline", limit=5, gating_only=True),
             "scripts/gather_rag_evidence.py",
-        ),
-        (
-            "publish_marketing",
-            build_marketing_command(dry_run=True, platform="x", lookback_days=3),
-            "scripts/marketing/run_round.py",
         ),
     ]
 
@@ -200,4 +195,29 @@ def test_every_round_passes_only_flags_its_entrypoint_accepts(
     assert not unknown, (
         f"{name}: {entrypoint}가 받지 않는 인자를 넘긴다: {', '.join(sorted(unknown))} — "
         f"받는 것: {', '.join(sorted(accepted))}"
+    )
+
+
+def test_the_wrapper_passes_only_flags_the_round_accepts() -> None:
+    """발행 회차의 명령은 **셸 wrapper가 소유한다**(n8n이 그것을 ssh로 돌린다). 그러므로
+    진입점과 어긋나는지도 그 파일을 직접 읽어서 봐야 한다 — 파이썬 쪽에 같은 명령을 한 벌 더
+    두고 그것을 검사하면, 실제로 도는 글자는 아무도 보지 않는다(실제로 그렇게 됐다).
+
+    어긋나면 `argparse`가 종료 코드 2로 끝내고, 회차는 **한 건도 하지 않고** 실패한다.
+    """
+    entrypoint = "scripts/marketing/run_round.py"
+    wrapper = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
+
+    accepted = accepted_flags(entrypoint)
+    assert accepted, "진입점에서 받는 인자를 하나도 읽지 못했다 — 이 확인이 공회전한다"
+
+    # 진입점 **뒤쪽만** 본다. 앞쪽에는 docker와 timeout의 인자가 있고, 그것들은 진입점이
+    # 받을 이유가 없다.
+    arguments = wrapper[wrapper.index("run_round.py") :]
+    passed = set(re.findall(r"\s(--[a-z][a-z0-9-]*)", arguments))
+    assert passed, "wrapper가 진입점에 넘기는 인자를 하나도 읽지 못했다"
+
+    unknown = passed - accepted
+    assert not unknown, (
+        f"wrapper가 {entrypoint}가 받지 않는 인자를 넘긴다: {chr(44).join(sorted(unknown))}"
     )

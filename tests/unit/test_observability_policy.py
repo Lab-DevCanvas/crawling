@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-import re
+import ast
 import tomllib
 from pathlib import Path
 
@@ -40,7 +40,21 @@ WRITER_EXCLUDED = (
     LEDGER_READER,
 )
 
-_KIND_USE = re.compile(r"AuditKind\.([A-Z_]+)")
+def _kinds_used_in(source: str) -> set[str]:
+    """그 파일의 **코드가** 쓰는 감사 종류 이름들.
+
+    정규식으로 찾던 것을 구문 나무로 바꿨다. 글자로 찾으면 독스트링 산문에 적힌
+    `AuditKind.REPAIR` 한 줄이 쓰임으로 세어진다 — 2026-12-12에 실제로 그랬다. 쓰는 자리가
+    없는 종류가 선언에 들어가고, 아래 시험은 그것을 통과시켰다."""
+    used: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "AuditKind"
+        ):
+            used.add(node.attr)
+    return used
 
 
 def _writer_sources() -> dict[str, set[Path]]:
@@ -55,7 +69,7 @@ def _writer_sources() -> dict[str, set[Path]]:
             relative = path.relative_to(CRAWLING_ROOT).as_posix()
             if relative in WRITER_EXCLUDED:
                 continue
-            for name in _KIND_USE.findall(path.read_text(encoding="utf-8")):
+            for name in _kinds_used_in(path.read_text(encoding="utf-8")):
                 found.setdefault(name, set()).add(path)
     return found
 

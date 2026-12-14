@@ -275,3 +275,25 @@ def test_enums_module_is_the_only_source_of_values():
         assert f'"{member.value}"' not in source, (
             f"{member.value} — 값 목록을 저장 모델에 다시 적지 않는다(어휘 모듈이 단일 출처)"
         )
+
+
+def test_the_pool_does_not_hold_a_connection_past_the_poolers_patience():
+    """커넥션을 **얼마나 오래 붙잡는가.**
+
+    이 값이 없으면(SQLAlchemy 기본 -1) 영원히 붙잡는다. 그런데 사이에 있는 연결 풀러는 제
+    기준으로 먼저 끊는다 — pgbouncer의 `server_idle_timeout`은 기본 600초다. 끊긴 커넥션은
+    우리 풀에 살아 있는 것처럼 남고, 그것을 집은 사용자 요청이 오류를 받는다. 2026-12-10
+    오후에 실제로 그렇게 났다.
+
+    `pool_pre_ping`만으로는 모자란다: 그것은 꺼낼 때 한 번 보는 것이어서, 꺼낸 **뒤에**
+    끊기면 막지 못한다. 둘 다 있어야 하고, 재활용 간격이 풀러의 기준보다 커지면 이 설정은
+    아무 일도 하지 않는다.
+    """
+    from src.infra.postgres import engine as pg_engine
+
+    #: pgbouncer `server_idle_timeout`의 기본값.
+    pooler_patience = 600
+
+    assert 0 < pg_engine._POOL_RECYCLE_SECONDS < pooler_patience, (
+        "재활용 간격이 풀러가 끊는 시간보다 짧아야 한다"
+    )

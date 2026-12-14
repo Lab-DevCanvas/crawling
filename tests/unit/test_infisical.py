@@ -42,12 +42,26 @@ def test_credentials_need_all_three():
     assert Credentials("proj", "id", "secret").configured
 
 
-def test_every_non_empty_value_is_masked():
+def test_every_non_empty_value_is_masked(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     lines = mask_lines({"A": "alpha", "B": "beta"})
     assert lines == ["::add-mask::alpha", "::add-mask::beta"]
 
 
-def test_empty_values_are_not_masked():
+def test_nothing_is_printed_outside_github_actions(monkeypatch):
+    """`::add-mask::<값>`은 Actions에게만 지시다 — 그 밖에서는 **값을 찍는 줄**이다.
+
+    가리려고 만든 장치가 값을 내보내는 가장 확실한 길이 됐다: 사람이나 에이전트가 환경을
+    확인하려고 손으로 돌리면 비밀값 전체가 터미널과 그 기록에 남는다. 실제로 그렇게 샜다.
+    """
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert mask_lines({"A": "alpha", "B": "beta"}) == []
+    monkeypatch.setenv("GITHUB_ACTIONS", "false")
+    assert mask_lines({"A": "alpha"}) == []
+
+
+def test_empty_values_are_not_masked(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
     """빈 문자열을 가리게 하면 로그의 모든 줄바꿈 자리가 치환돼 로그를 읽을 수 없게 된다."""
     assert mask_lines({"A": "", "B": "beta"}) == ["::add-mask::beta"]
 

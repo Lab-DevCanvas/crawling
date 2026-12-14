@@ -15,6 +15,7 @@ CLI 진입점은 두 개다(둘 다 이 모듈을 쓴다):
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -110,7 +111,15 @@ def mask_lines(secrets: dict[str, str]) -> list[str]:
 
     빈 값은 가리라고 지시하지 않는다. 빈 문자열을 가리게 하면 로그의 모든 줄바꿈 자리가
     치환돼 로그를 읽을 수 없게 된다.
+
+    **그 로그를 읽는 쪽이 GitHub Actions일 때만 낸다.** `::add-mask::<값>`은 Actions에게만
+    지시이고, 그 밖에서는 **값을 그대로 찍는 줄**이다. 사람이 손으로 돌리거나 에이전트가
+    환경을 확인하려고 돌리면, 가리려고 만든 장치가 값을 터미널·기록으로 내보내는 가장 확실한
+    길이 된다(실제로 그렇게 샜다). 여기서 막는다 — 부르는 쪽마다 기억하게 하면 언젠가 한 곳이
+    잊는다.
     """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return []
     return [f"::add-mask::{value}" for value in secrets.values() if value]
 
 

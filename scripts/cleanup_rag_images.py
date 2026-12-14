@@ -68,7 +68,7 @@ def verify(images: list[dict], containers: list[dict]) -> None:
 
 
 def retired_revisions() -> set[str]:
-    values = json.loads(STATE.read_text()) if STATE.exists() else []
+    values = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else []
     if not isinstance(values, list) or any(
         not isinstance(value, str) or not re.fullmatch("[0-9a-f]{40}", value) for value in values
     ):

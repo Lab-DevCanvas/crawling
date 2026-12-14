@@ -66,8 +66,10 @@ _ENV_ARGS = re.compile(r'^ENV_ARGS="([^"]*)"', re.MULTILINE)
 _COMPOSE_CALL = re.compile(
     r"docker compose \$ENV_ARGS -f (\S+) -p (\S+) --profile (\S+)",
 )
-#: 배포가 그 디렉터리를 특권으로 만지는 표시.
-_PRIVILEGED = "sudo bash -s --"
+#: 배포가 그 디렉터리를 특권으로 만지는 표시. 본문을 `bash -s`의 입력으로 흘려 넣던 때는
+#: `sudo bash -s --`였고, 윈도우의 ssh 구현이 그 입력 자리를 가로채 본문을 삼키는 바람에
+#: 올려서 실행하는 형태로 바뀌었다 — 표시도 그 자리를 따라간다.
+_PRIVILEGED = "sudo bash /tmp/rag-deploy-"
 _ENVIRONMENT_FILE = re.compile(r"^EnvironmentFile=-?(\S+)", re.MULTILINE)
 
 

@@ -33,7 +33,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.env_file import load_env_file  # noqa: E402
-from scripts.orchestration import links, notifications  # noqa: E402
+from scripts.orchestration import links, marketing, notifications  # noqa: E402
 from scripts.selfheal import guard, locate, propose  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 
@@ -109,7 +109,10 @@ def _report(settings, *, text, suspects, proposal, verdict) -> bool:
     ]
     return notifications.automation_report(
         notifications.WebhookTarget(
-            url=settings.automation_webhook_url.strip() or settings.failure_webhook_url.strip()
+            url=marketing.automation_webhook(
+                automation=settings.automation_webhook_url,
+                failure=settings.failure_webhook_url,
+            )
         ),
         logging.getLogger("selfheal"),
         title="자동 수정안이 나왔다",

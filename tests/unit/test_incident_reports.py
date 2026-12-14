@@ -193,3 +193,54 @@ def test_a_command_report_without_output_still_says_what_happened():
 
     assert "137" in "\n".join(report.summary)
     assert report.signature
+
+
+class _Diagnostic:
+    """psycopg가 예외에 달아 주는 `diag`."""
+
+    severity_nonlocalized = "FATAL"
+
+
+class _ServerSaidSo(Exception):
+    """드라이버가 올리는 예외의 모양. 진짜 드라이버를 쓰지 않는 이유: 이 모듈은 **표준
+    라이브러리만** 쓰고, 예외가 들고 있는 이름만 읽도록 지었다."""
+
+    sqlstate = "08P01"
+    diag = _Diagnostic()
+
+
+def _message_line(error: BaseException) -> str:
+    report = exception_report(error)
+    return next(line for line in report.summary if line.startswith("메시지: "))
+
+
+def test_the_message_carries_the_code_the_server_sent():
+    """`database removed`만 적으면 **"우리 DB가 사라졌다"로 읽힌다.** 2026-12-10 오후에
+    그렇게 읽혔고, DB는 살아 있었다 — 그 말은 사이에 있는 연결 풀러가 한 것이다.
+
+    그래서 서버가 보낸 등급과 분류 코드를 앞에 둔다. 사람이 쓴 설명이 아니라 **기계가 보낸
+    값**이고, 그 코드 하나로 이것이 연결 계층의 고장임이 드러난다.
+    """
+    line = _message_line(_ServerSaidSo("database removed"))
+
+    assert line == "메시지: FATAL 08P01: database removed"
+
+
+def test_the_message_is_not_explained_in_prose():
+    """해석을 적지 않는다. 운영자의 판단이다 — 틀릴 수 있는 설명은 원문보다 더 헷갈리게 하고,
+    "풀러가 끊었다, DB는 살아 있다" 같은 문장은 읽는 사람에게 모순으로 보인다.
+
+    그래서 붙는 것은 **코드뿐**이어야 한다. 이 확인이 없으면 다음 사람이 친절하게 한 줄
+    덧붙이고, 그 줄은 틀린 날에도 똑같이 단정적으로 적혀 있다.
+    """
+    line = _message_line(_ServerSaidSo("database removed"))
+
+    assert line.endswith("database removed"), "원문 뒤에 무언가를 덧붙였다"
+    for invented in ("풀러", "살아", "아마", "일시적", "추정", "것으로 보인다"):
+        assert invented not in line, f"설명을 적었다: {invented}"
+
+
+def test_a_message_without_a_code_is_left_exactly_as_it_came():
+    """코드가 없는 예외(우리 코드가 올린 것)에는 아무것도 붙지 않는다 — 빈 자리가 `: `로
+    남으면 사람은 무언가 잘렸다고 읽는다."""
+    assert _message_line(RuntimeError("의존이 죽었다")) == "메시지: 의존이 죽었다"

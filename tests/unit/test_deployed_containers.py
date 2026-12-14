@@ -90,8 +90,13 @@ def test_the_front_door_routes_every_public_path():
             assert container.public_path in config
 
 
-def test_the_standing_verification_knocks_on_every_public_container(monkeypatch):
-    """상시 검증이 목록을 **순회**하는지 본다 — 하나만 두드리면 다른 하나의 죽음이 조용하다."""
+def test_the_standing_verification_knocks_on_every_container_it_can_reach(monkeypatch):
+    """상시 검증이 목록을 **순회**하는지 본다 — 하나만 두드리면 다른 하나의 죽음이 조용하다.
+
+    루프백에만 열린 컨테이너는 두드리지 않는다. 바깥에서는 그 경로가 없어(운영 포트로는 404,
+    앞단으로는 TLS가 없어 301) 컨테이너가 멀쩡해도 반드시 실패했고, 거짓 실패는 놓친 실패만큼
+    해롭다 — 이 결과로 배포를 되돌리는 자리가 있어서 멀쩡한 배포가 되돌려진다.
+    """
     import httpx
 
     from scripts import verify_deployment
@@ -112,9 +117,13 @@ def test_the_standing_verification_knocks_on_every_public_container(monkeypatch)
     expected = {
         f"{container.public_path.rstrip('/')}/health"
         for container in CONTAINERS
-        if container.public_path is not None
+        if container.public_path is not None and not container.loopback_only
     }
     assert {url.replace(verify_deployment.API_BASE_URL, "") for url in knocked} == expected
+    assert expected, "두드릴 대상이 하나도 없으면 이 검증은 아무것도 지키지 않는다"
+    for container in CONTAINERS:
+        if container.loopback_only and container.public_path:
+            assert f"{container.public_path.rstrip('/')}/health" not in expected
 
 
 def test_the_front_door_routes_the_path_without_a_trailing_slash():

@@ -29,14 +29,17 @@ import dataclasses
 
 from src.core.services.evaluation.judgements import person
 from src.core.types.golden import Question, QuestionStatus
+from src.shared.errors.base import ValidationError
 
 
-class QuestionRuleError(Exception):
+class QuestionRuleError(ValidationError):
     """질문에 할 수 없는 일을 요청했다.
 
     `AppError`를 쓰지 않는 이유: 이것은 도메인 규칙의 거절이고, HTTP 상태로 번역하는 일은 그것을
     부르는 쪽(작업대 서비스)의 몫이다.
     """
+
+    code = "EVALUATION_QUESTION_RULE"
 
 
 def promote(question: Question, *, by: str) -> Question:

@@ -3,6 +3,21 @@
 > 대응 문서: [관측·감사 정책](../docs/observability-policy.md). 그 문서는 **생성물**이다 —
 > 정책이 바뀌면 선언(`deploy/observability.toml`)을 고치고 다시 생성한다.
 
+## 2026-12-12 — v1.4 디스크를 지키는 쪽으로 보관 정책을 다시 두었다
+
+기계 로그 보관 값을 14일·200MB로 바꾼 것을 원본(`deploy/observability.toml`)에 반영하고
+문서를 다시 생성했다. 바뀐 까닭은 대응 문서가 아니라
+[`logs/error-handling-and-logging.md`](error-handling-and-logging.md)가 소유한다.
+
+## 2026-12-11 — v1.3 배치 컨테이너 로그와 발행 이력 보존
+
+선언에 `batch_owner`·`batch_tag`·`batch_logs`와 `posts_collection`·`posts_expiry`를 더했다.
+배치 컨테이너 로그는 journald로 보내고(컨테이너가 사라져도 남는다), 발행 이력은 영구
+보관한다. 생성 문서는 손으로 고치지 않는다 — 선언을 고치고 다시 생성했다.
+
+판 어긋남도 닫았다: 이 로그가 v1.2를 적고 있는데 선언은 1.1이어서, 생성 문서의 머리말이
+로그보다 뒤처져 있었다.
+
 ## 2026-12-09 — v1.2 사고 이력(90일)과 반복 보고를 선언에 더했다
 
 자동 장애 수정 루프의 1단계가 사고를 지문별로 세기 시작했다(`scripts/orchestration/incidents.py`).

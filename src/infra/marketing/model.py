@@ -39,16 +39,27 @@ def gemini_caller(api_key: str) -> Callable[[str], str]:
             # 마케팅 문구는 매번 조금씩 달라도 되지만, 사실을 지어내면 안 된다. 낮게 둔다.
             "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512},
         }
+        # 열쇠를 **머리말로** 보낸다. 질의 문자열에 실으면 그 주소가 예외 메시지와 역추적에
+        # 그대로 들어오고, 그 역추적은 자동 수정이 모델에게 보내는 글이 된다 — 열쇠가
+        # 제공자에게 평문으로 가는 길이 된다.
         request = urllib.request.Request(
-            f"{ENDPOINT}/{MODEL}:generateContent?key={api_key}",
+            f"{ENDPOINT}/{MODEL}:generateContent",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
             answered = json.loads(response.read().decode("utf-8"))
         candidates = answered.get("candidates") or []
         if not candidates:
+            return ""
+        # **끊긴 답은 쓰지 않는다.** 상한에 걸려 끊기면 문장이 중간에서 멈추고, 그 반 문장이
+        # 그대로 바깥 플랫폼에 올라간다 — 되돌릴 수 없다. 빈 글자를 돌려주면 부르는 쪽이
+        # 사람이 쓴 요약으로 되돌아간다.
+        if candidates[0].get("finishReason") not in (None, "STOP"):
             return ""
         parts = (candidates[0].get("content") or {}).get("parts") or []
         return "".join(str(part.get("text", "")) for part in parts).strip()

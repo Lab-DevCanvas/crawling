@@ -64,6 +64,15 @@ SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "credential",
     "private_key",
     "access_key",
+    # 공공데이터 쪽 열쇠 이름. 이 저장소가 실제로 쓰는 이름이고, 그 요청 주소는 역추적에
+    # **질의 문자열째로** 실린다 — `GET https://…/getList?serviceKey=…`. `api_key`류만
+    # 적어 두면 이 이름이 걸리지 않는다.
+    "servicekey",
+    "service_key",
+    # 맨 `key`와 머리말 꼴. 측정해서 넣었다 — 가려지지 않던 두 모양이
+    # `…?key=<열쇠>`(질의 문자열)와 `x-goog-api-key: <열쇠>`(머리말)였고, 둘 다 이 저장소가
+    # 실제로 만드는 모양이다. 그 글자는 역추적에 실려 모델 제공자에게까지 간다.
+    "key",
 )
 
 #: `이름=값` 또는 `"이름": "값"` 꼴에서 값을 집는다. 열쇠말이 이름 **안에** 있으면 걸린다
@@ -206,6 +215,36 @@ def _chain(exc: BaseException) -> list[BaseException]:
     return chain
 
 
+def _sent_by_the_server(exc: BaseException) -> str:
+    """서버가 **실제로 보낸** 분류 필드 — 없으면 빈 글자.
+
+    왜 이것을 붙이는가: `database removed`는 우리 DB가 한 말이 아니라 사이에 있는 연결
+    풀러가 한 말인데, 그 문장만 보면 "DB가 사라졌다"로 읽힌다(2026-12-10 오후에 그렇게
+    읽혔고, DB는 살아 있었다).
+
+    그렇다고 "풀러가 끊었다"는 **설명을 적지 않는다.** 그 해석은 틀릴 수 있고, 틀린 설명은
+    읽는 사람을 원문보다 더 헷갈리게 한다. 대신 서버가 보낸 등급(`FATAL`)과 분류
+    코드(`08P01`)를 **그대로** 앞에 둔다 — 사람이 쓴 말이 아니라 기계가 보낸 값이고,
+    그 코드 하나로 이것이 연결 계층의 고장임이 드러난다.
+
+    드라이버를 import하지 않는다: 이 모듈은 표준 라이브러리만 쓴다(오케스트레이터 환경에
+    이 저장소의 의존성이 없다). 예외가 스스로 들고 있는 이름만 읽는다.
+    """
+    marks: list[str] = []
+    diagnostic = getattr(exc, "diag", None)
+    for name in ("severity_nonlocalized", "severity"):
+        severity = getattr(diagnostic, name, None)
+        if isinstance(severity, str) and severity:
+            marks.append(severity)
+            break
+    for name in ("sqlstate", "pgcode"):
+        state = getattr(exc, name, None)
+        if isinstance(state, str) and state:
+            marks.append(state)
+            break
+    return " ".join(marks)
+
+
 #: 가리는 함수 — 글 하나를 받아 가린 글을 돌려준다.
 Scrubber = Callable[[str], str]
 
@@ -231,7 +270,13 @@ def exception_report(
             f"종류: {type(exc).__name__}"
             + ("" if deepest is exc else f" ← {type(deepest).__name__}")
         ),
-        f"메시지: {_short(str(deepest) or str(exc)) or '(없음)'}",
+        # 메시지 줄은 **받은 말 그대로** 둔다. 앞에 붙는 것은 설명이 아니라 서버가 보낸
+        # 등급·코드다(`FATAL 08P01: database removed`).
+        _short(
+            "메시지: "
+            + (f"{sent}: " if (sent := _sent_by_the_server(deepest)) else "")
+            + (str(deepest) or str(exc) or "(없음)")
+        ),
         _short(f"터진 자리: {where}"),
     ]
     if len(chain) > 1:
@@ -308,5 +353,80 @@ def command_report(
         full=full,
         signature=_signature("CommandFailure", _short(marker, 120)),
         filename="command-output.txt",
+        context=tuple(context),
+    )
+
+
+#: 사유 표 한 줄의 길이 상한. 요약 한 줄과 같은 자리에 쓰이므로 같은 값을 쓴다 — 따로 두면
+#: 어떤 줄은 상자에서 잘리고 어떤 줄은 살아남아, 길이가 내용의 함수가 아니라 자리의 함수가 된다.
+MAX_REASON_LINE: Final = MAX_SUMMARY_LINE
+
+
+def failure_lines(kinds: object, truncated: object) -> list[str]:
+    """실패 사유 표를 **사람이 읽는 줄들**로 바꾼다 — 알림 전부가 쓰는 한 자리.
+
+    ## 왜 여기인가
+
+    이 서식은 색인 배선 안에 색인 전용으로 살았다. 그러면 같은 모양을 쓰려는 다음 알림(수집·
+    마케팅·자동 수정)이 자기 모듈에 베껴 적고, 베낀 것은 한쪽만 고쳐진다 — 그 어긋남은 "어떤
+    알림에는 단계가 없다"로만 드러난다. 담는 모양은 저장소 코드가 소유하고
+    (`src/core/services/search_failures.py`), **보이는 모양은 여기가 소유한다.** 두 모듈이
+    서로를 불러올 수 없어서(오케스트레이터 환경에는 저장소 의존성이 없다) 자리가 갈린 것이고,
+    갈린 자리마다 하나씩만 있어야 한다.
+
+    ## 한 줄에 무엇을 적는가
+
+    종류 · 단계 · 건수 · 메시지 · 표본. **단계와 메시지가 이 함수가 생긴 이유다** — 전에는
+    "실패함"에서 끝나 어디를 볼지 정할 수 없었다.
+
+    받는 모양을 `object`로 느슨하게 두는 이유: 이 표는 오케스트레이터 작업 사이를 건너오며
+    타입이 지워진다. 모양이 어긋난 값을 **버리고 빈 묶음을 돌려주지 않는다** — 빈 묶음은
+    "실패가 없었다"로 읽히므로, 읽을 수 없는 칸만 건너뛰고 읽은 것은 싣는다.
+    """
+    lines: list[str] = []
+    for one in kinds if isinstance(kinds, list) else ():
+        if not isinstance(one, dict):
+            continue
+        head = f"- {one.get('kind', '?')} ({one.get('stage', '?')} 단계) {one.get('count', 0)}건"
+        if message := str(one.get("message") or ""):
+            head += f" — {message}"
+        if samples := [str(s) for s in one.get("samples") or ()]:
+            head += f" 예: {', '.join(samples)}"
+        lines.append(_short(head, MAX_REASON_LINE))
+    # 잘린 사실을 적는다. 적지 않으면 읽는 사람이 **이게 전부라고 믿는다.**
+    if isinstance(truncated, int) and truncated:
+        lines.append(f"- 그 밖에 {truncated}종류가 더 있다(요약에서 잘렸다)")
+    return lines
+
+
+def reason_report(
+    *,
+    lead: list[str],
+    sections: list[tuple[str, list[str]]],
+    signature_kind: str,
+    signature_mark: str,
+    filename: str,
+    context: tuple[str, ...] = (),
+) -> IncidentReport:
+    """수치와 사유만 있는 사건을 보고로 바꾼다 — **역추적이 없는** 사건용.
+
+    `exception_report`·`command_report`와 나란히 두는 셋째 길이다. 앞의 둘은 증거가 역추적이나
+    실행 출력이지만, 포기처럼 "회차가 정상으로 끝났는데 사람이 손대야 하는" 사건에는 그 둘이
+    없다. 증거가 수치와 사유 표뿐이고, 그래도 **상자에 들어가지 않는 양**이 된다.
+
+    `lead`는 상자에 **끝까지 남는 본론**이고, `sections`는 넘칠 때 첨부로 밀려나는 겹들이다.
+    아무것도 버리지 않는다 — 상자에 못 들어간 것은 전문 파일에 그대로 있다. 버리는 쪽을 고르면
+    "알림은 짧지만 사후 조회도 못 하는" 상태가 되고, 그것은 이 모듈이 생긴 이유와 반대다.
+    """
+    full_lines: list[str] = [*context, *lead]
+    for heading, body in sections:
+        if not body:
+            continue
+        full_lines.extend(["", f"--- {heading} ---", *body])
+    return IncidentReport(
+        summary=[_short(line) for line in lead],
+        full=NEWLINE.join(full_lines)[:MAX_FULL_TEXT],
+        signature=_signature(signature_kind, _short(signature_mark, 120)),
+        filename=filename,
         context=tuple(context),
     )

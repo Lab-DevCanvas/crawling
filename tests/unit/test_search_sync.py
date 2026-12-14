@@ -236,3 +236,52 @@ def test_the_summary_carries_every_key_the_orchestrator_reads():
     assert set(SUMMARY_KEYS) <= set(result), (
         f"배선이 읽는 열이 요약에 없다: {sorted(set(SUMMARY_KEYS) - set(result))}"
     )
+
+
+class TestWhatTheSummarySaysAboutAFailure:
+    """사유 표가 **단계·원인·포기 여부**를 싣는가 — 알림이 "실패함"에서 끝나지 않는 근거."""
+
+    def _row(self, *, abandoned: bool) -> dict:
+        from src.core.services.search_failures import FAILURE_KEY
+
+        class Broken:
+            async def embed(self, *args, **kwargs):
+                raise RuntimeError("serviceKey=abcdefghijklmnopqrstuvwxyz 로 호출이 거절됐다")
+
+        store = Store()
+        store.fail = lambda job, reason, stage: abandoned
+        result = asyncio.run(sync_once(Events(), store, Reader(), Broken(), CharChunker()))
+        rows = result[FAILURE_KEY]
+        assert isinstance(rows, list) and rows
+        return rows[0]
+
+    def test_the_message_rides_along_with_the_stage(self):
+        row = self._row(abandoned=False)
+
+        assert row["stage"] == "embedding"
+        assert "거절됐다" in row["message"]
+
+    def test_a_key_in_the_message_is_masked(self):
+        """외부 키는 URL 쿼리에 실려 다녀 예외 문구에 그대로 들어 있다 — 나가는 길목에서 지운다."""
+        row = self._row(abandoned=False)
+
+        assert "abcdefghijklmnopqrstuvwxyz" not in row["message"]
+
+    def test_the_abandoned_table_follows_what_the_store_reported(self):
+        """포기 여부는 **저장소가 그 자리에서 돌려준 값**이다 — 나중에 덮어쓰지 않는다."""
+        assert self._abandoned_rows(abandoned=True)
+        assert self._abandoned_rows(abandoned=False) == []
+
+    def _abandoned_rows(self, *, abandoned: bool) -> list:
+        from src.core.services.search_failures import ABANDONED_KEY
+
+        class Broken:
+            async def embed(self, *args, **kwargs):
+                raise RuntimeError("boom")
+
+        store = Store()
+        store.fail = lambda job, reason, stage: abandoned
+        result = asyncio.run(sync_once(Events(), store, Reader(), Broken(), CharChunker()))
+        rows = result[ABANDONED_KEY]
+        assert isinstance(rows, list)
+        return rows

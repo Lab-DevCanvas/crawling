@@ -30,14 +30,14 @@ from src.shared.errors.base import AppError
 class RunNotAllowed(AppError):
     """작업대가 깨울 수 없는 회차다."""
 
-    status_code = 400
+    http_status = 400
     code = "RUN_NOT_ALLOWED"
 
 
 class OrchestratorUnavailable(AppError):
     """오케스트레이터를 끼우지 못했다 — 주소나 자격증명이 없다."""
 
-    status_code = 503
+    http_status = 503
     code = "ORCHESTRATOR_UNAVAILABLE"
 
 

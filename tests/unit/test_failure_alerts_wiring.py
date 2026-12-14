@@ -19,7 +19,7 @@ ENTRY_POINT = "scripts/notify_failure.py"
 
 @pytest.mark.parametrize(
     "script",
-    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh"],
+    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh", "scripts/gcp_deploy_airflow.sh"],
 )
 def test_every_deploy_script_reports_its_own_failure(script):
     """되돌림 분기 하나에만 붙이면 **그 앞에서 죽는 경우**가 조용히 끝난다 — `trap`으로 건다."""
@@ -31,7 +31,7 @@ def test_every_deploy_script_reports_its_own_failure(script):
 
 @pytest.mark.parametrize(
     "script",
-    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh"],
+    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh", "scripts/gcp_deploy_airflow.sh"],
 )
 def test_the_alert_does_not_change_the_exit_code(script):
     """원래 실패 위에 "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다."""
@@ -270,3 +270,25 @@ def test_a_nonzero_docker_exit_is_empty(monkeypatch):
     )
 
     assert watch_rag_machine._docker("inspect") == ""
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["scripts/gcp_deploy_rag.sh", "scripts/gcp_deploy.sh", "scripts/gcp_deploy_airflow.sh"],
+)
+def test_nothing_overwrites_the_handler_that_reports_the_failure(script):
+    """`trap`은 **겹치지 않고 치환된다.** 임시 파일을 지우려고 `trap`을 한 번 더 걸면 그것이
+    알림 handler를 덮어 알림이 영구히 꺼지고, 그 꺼짐은 아무것도 실패시키지 않으므로
+    **배포가 실패한 날에만** 드러난다 — 실제로 두 스크립트가 그 상태였고, 그래서 RAG 배포가
+    조용히 실패했다. 지울 것은 handler 안에서 지운다.
+
+    위의 배선 시험은 handler가 **걸려 있는지**만 보고, 그 뒤에 덮이는 것은 보지 못했다.
+    """
+    text = (CRAWLING_ROOT / script).read_text(encoding="utf-8")
+    installs = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip().startswith("trap ") and line.rstrip().endswith("EXIT")
+    ]
+
+    assert len(installs) <= 1, f"{script}에 EXIT trap이 둘 이상이다 — 뒤가 앞을 덮는다: {installs}"

@@ -28,6 +28,10 @@ from __future__ import annotations
 
 import json
 import re
+
+from bs4 import BeautifulSoup
+
+from src.collectors.contest.detail_text import paragraph_text
 from urllib.parse import urlsplit
 
 # 상세페이지 링크 형식(달력에서 유입된 트래픽임을 표시하는 t_category 포함).
@@ -176,6 +180,54 @@ def parse_homepage_url(html: str) -> str | None:
     if found is None:
         return None
     return _absolute(found.group(1).strip())
+
+
+#: 본문 자리. `client.BODY_URL_TMPL`이 주는 문서에서 이 요소 안이 상세요강이다.
+_BODY_SELECTOR = ".user_content"
+
+#: 본문 이미지로 세지 않는 주소. 머리글 틀·아이콘·꾸밈은 본문이 아니다.
+_CHROME_IMAGE = re.compile(r"/template/|icon|logo|btn|spr_|sprite|blank|bullet", re.I)
+
+#: 이 아래면 본문을 글자로 전하지 않는 것으로 본다. 사람인 본문 자리에는 글자가 없어도 "지원"
+#: 같은 짧은 라벨이 남는다 — 그것을 본문으로 저장하면 요약이 있는 것처럼 보이는데 아무 내용이
+#: 없다. 2026-12-12 측정에서 글자 본문은 중위 529자였고 이미지뿐인 쪽은 한 자릿수였다.
+_MIN_BODY_CHARS = 200
+
+
+def _absolute_image(src: str) -> str:
+    """본문 이미지 주소를 절대 주소로 만든다.
+
+    상대 주소를 그대로 저장하면 저장된 값만 가진 쪽에서는 아무것도 열 수 없다 — 어느 사이트의
+    `/a/b.jpg`인지가 그 값 안에 없다."""
+    if src.startswith("//"):
+        return f"https:{src}"
+    if src.startswith("/"):
+        return f"https://www.saramin.co.kr{src}"
+    return src
+
+
+def parse_body(html: str) -> dict[str, object]:
+    """본문 문서에서 **글자 본문과 본문 이미지 주소**를 뽑는다.
+
+    둘을 함께 돌려주는 이유: 사람인 공고의 다섯 중 하나는 본문이 그림 한 장이다(2026-12-12에
+    100건을 재 보니 17건). 그때 글자만 찾으면 결과가 비는데, 본문이 **없는** 것이 아니라
+    **글자가 아닌** 것이므로 읽는 쪽이 두 경우를 가릴 수 있어야 한다.
+
+    `detail_text`는 글자가 충분할 때만 채운다 — 모자라면 `None`이다. 짧은 라벨을 본문으로
+    저장하면 요약이 있는 것처럼 보이는데 아무 내용이 없다.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    body = soup.select_one(_BODY_SELECTOR) or soup
+    images = [
+        _absolute_image(src)
+        for element in body.select("img[src]")
+        if (src := str(element.get("src") or "").strip())
+        and not _CHROME_IMAGE.search(src)
+    ]
+    text = paragraph_text(body)
+    if text is not None and len(text) < _MIN_BODY_CHARS:
+        text = None
+    return {"detail_text": text, "body_image_urls": images}
 
 
 def _absolute(address: str) -> str | None:

@@ -158,11 +158,13 @@ class LinkareerActivityCollector(BaseCollector):
             end=activity.get("recruitCloseAt"),
             today=today_kst(),
         )
+        # 본문을 **같은 응답에서** 꺼낸다 — 상세 요청은 이미 하고 있었고, 꺼내지 않아
+        # 저장되지 않을 뿐이었다. 그 탓에 통합 문서의 `summary`가 설명 대신 기관명을 담았다.
+        raw_body = activity.get("detailText") or ""
         result = {
-            "detail_text": paragraph_text(
-                BeautifulSoup(activity.get("detailText") or "", "html.parser")
-            )
-            or None,
+            "detail_text": paragraph_text(BeautifulSoup(raw_body, "html.parser"))
+            if raw_body
+            else None,
             "categories": activity["categories"] or None,
             "targets": activity["targets"] or None,
             "benefits": activity["benefits"] or None,

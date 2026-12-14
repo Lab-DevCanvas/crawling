@@ -28,6 +28,10 @@ from scripts.console import force_utf8_output  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 from src.shared.config.readiness import FEATURES  # noqa: E402
 
+#: 값을 읽는 자리. 설정이 어디서 값을 받는지는 `src/shared/config/settings.py`가 소유한다 —
+#: 여기서는 **보고에 적기 위해** 그 경로를 다시 말할 뿐이다.
+_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 force_utf8_output()
 
 
@@ -42,7 +46,13 @@ def main(argv: list[str] | None = None) -> int:
 
     lines, incomplete = evaluate(get_settings())
 
+    # **어디를 보고 말하는지 밝힌다.** 이 판정은 이 프로세스의 환경변수와 저장소 `.env`만
+    # 읽는다 — 비밀값 저장소를 들여다보지 않는다. 그 사실을 적지 않으면 자기 기계에서
+    # 돌린 사람이 "값 없음"을 **서버의 사실로** 읽는다. 서버에는 배포가 값을 넣어 주므로
+    # 같은 명령이 거기서는 다른 답을 낸다(그래서 `scripts/gcp_deploy.sh`가 서버에서 이것을
+    # 한 번 더 돌린다). 값이 저장소에 실제로 있는지는 `check_infisical_parity`가 본다.
     print("[check_env_readiness] 기능별 준비 상태")
+    print(f"  (본 곳: 이 프로세스의 환경변수와 {_ENV_FILE} — 비밀값 저장소는 보지 않는다)")
     for line in lines:
         print(line)
 

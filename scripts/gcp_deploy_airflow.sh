@@ -6,7 +6,9 @@
 # 컨테이너를 띄운다. 기존 두 기계(조회·수집, 색인)는 **건드리지 않는다.**
 #
 # 이 스크립트가 하지 않는 것:
-#   - 기존 기계의 설정 변경. 수집 cron도 상시 색인 워커도 그대로 둔다.
+#   - 기존 기계의 설정 변경. 그 기계를 세우는 일은 scripts/gcp_deploy.sh가 소유한다.
+#     (수집 cron과 상시 색인 워커는 전환이 끝나 지금 없다 — 수집 예약은 오케스트레이터가,
+#      색인은 수집 회차에 매달린 DAG가 넘겨받았다.)
 #   - DAG 켜기. 수집 DAG 외에는 멈춘 상태로 등록되고, 켜는 일은 사람이 화면이나 명령으로 한다
 #     (왜 코드가 아닌지는 docs/airflow-operations.md "전환"이 소유한다).
 #
@@ -50,9 +52,17 @@ CONTAINER_NAME="taco-airflow"
 # 이 상한 안에 무엇을 띄우는지와 그 근거는 deploy/airflow/run-components.sh가 소유한다.
 MEMORY_LIMIT="${AIRFLOW_MEMORY_LIMIT:-1500m}"
 
-# 기반 이미지. 버전을 정확히 고정하는 이유는 requirements-airflow.txt에 적혀 있다 — 범위로
-# 열어 두면 로컬과 원격이 다른 것을 설치해 한쪽에서만 재현되는 실패가 생긴다.
-AIRFLOW_BASE_IMAGE="${AIRFLOW_IMAGE:-apache/airflow:3.3.2}"
+# 기반 이미지. **값을 여기 적지 않는다** — 소유자는 deploy/airflow/Dockerfile의 `ARG
+# AIRFLOW_IMAGE`이고, 거기에 왜 그 이미지인지도 적혀 있다. 여기에도 적어 두면 두 값이
+# 갈라지고, 갈라진 쪽이 조용히 이긴다(2026-12-12에 실제로 그랬다 — Dockerfile을 slim으로
+# 바꿨는데 이 줄이 덮어써서 배포에 닿지 않았고, 아무 오류도 나지 않았다).
+#
+# `AIRFLOW_IMAGE`를 환경에 주면 그것으로 덮어쓴다 — 그때만 `--build-arg`를 넘긴다.
+AIRFLOW_BASE_IMAGE="${AIRFLOW_IMAGE:-}"
+BUILD_ARGS=()
+if [ -n "$AIRFLOW_BASE_IMAGE" ]; then
+  BUILD_ARGS=(--build-arg "AIRFLOW_IMAGE=$AIRFLOW_BASE_IMAGE")
+fi
 
 # 실제로 띄우는 이미지는 그 기반 위에 requirements-airflow.txt를 설치한 것이다. 기반 이미지를
 # 그대로 띄우면 **고정해 둔 제공자 판본이 배포에 닿지 않는다**(deploy/airflow/Dockerfile).
@@ -74,6 +84,27 @@ refuse_to_create_in_automation() {
   fi
 }
 REVISION="$(git rev-parse HEAD)"
+
+# 실패를 사람에게 알린다. 형제 둘(`gcp_deploy.sh`·`gcp_deploy_rag.sh`)은 알리는데 이 스크립트만
+# 알리지 않았다 — 오케스트레이터 배포가 실패하면 일정이 **옛 코드로 계속 돌고**, 아무도
+# 듣지 못한 채 "왜 새 DAG가 없나"로 한참 뒤에 드러난다.
+#
+# 지울 임시 파일은 **이 handler 안에서** 지운다. 따로 `trap`을 한 번 더 걸면 그것이 이 handler를
+# **덮어** 알림이 영구히 꺼진다(trap은 겹치지 않고 치환된다). 알림이 실패해도 종료 코드는
+# 바꾸지 않는다 — 원래 실패 위에 "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+TARBALL=""
+ORCHESTRATOR_ENV=""
+notify_deploy_failure() {
+  code=$?
+  rm -f "$TARBALL" "$ORCHESTRATOR_ENV"
+  if [ "$code" -ne 0 ]; then
+    python "$SCRIPT_DIR/notify_failure.py" --title '오케스트레이터 배포 실패' \
+      --line "커밋: $REVISION" --line "종료 코드: $code" \
+      --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
+  fi
+  exit "$code"
+}
+trap notify_deploy_failure EXIT
 
 echo "[1/7] gcloud 프로젝트 설정 확인"
 gcloud config set project "$PROJECT_ID"
@@ -138,7 +169,6 @@ echo "[5/7] 오케스트레이터가 읽는 것만 전송 (dags/ · scripts/ · 
 # (requirements-airflow.txt 참고) DAG는 `src.*`를 불러오지 않는다. 보내지 않는 것이 그 제약을
 # 기계 수준에서 한 번 더 지킨다 — 보내 두면 누군가 그것을 불러오는 코드를 쓸 수 있다.
 TARBALL="$(mktemp /tmp/taco-airflow-release.XXXXXX.tar.gz)"
-trap 'rm -f "$TARBALL"' EXIT
 git archive --format=tar.gz --output="$TARBALL" "$REVISION" \
   dags scripts pipelines requirements-airflow.txt deploy/airflow
 
@@ -168,7 +198,6 @@ echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는
 export COLLECTOR_VM_NAME COLLECTOR_GCP_ZONE COLLECTOR_GCP_PROJECT COLLECTOR_ENV_FILE
 ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
 chmod 600 "$ORCHESTRATOR_ENV"
-trap 'rm -f "$TARBALL" "$ORCHESTRATOR_ENV"' EXIT
 bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"
 echo "  $(wc -l < "$ORCHESTRATOR_ENV")개 전달"
 gcloud compute scp --quiet "$ORCHESTRATOR_ENV" \
@@ -182,6 +211,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   rm -f '/tmp/taco-airflow-$REVISION.tar.gz'
   cd '$REMOTE_DIR'
   sudo ln -sfn 'releases/$REVISION' current
+
+  # 지난 릴리스를 **다섯 개만** 둔다. 되돌릴 판이 하나는 있어야 하므로 전부 지우지 않고,
+  # 전부 두면 배포마다 쌓인다 — 2026-12-12 서른두 벌이 남아 있었다. 지금 가리키고 있는 것은
+  # `current` 심링크가 지키므로 목록에서 빠지지 않는다(최신 다섯 안에 든다).
+  ls -1dt '$REMOTE_DIR'/releases/*/ 2>/dev/null | tail -n +6 | sudo xargs -r rm -rf
 
   # 오케스트레이터가 쓰는 상태(메타데이터·로그)를 릴리스 밖에 둔다 — 릴리스 폴더에 두면
   # 다음 배포에서 **DAG의 멈춤 상태와 이력이 함께 사라진다.**
@@ -208,8 +242,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo mv '/tmp/taco-orchestrator-$REVISION.env' '$REMOTE_DIR/orchestrator.env'
   sudo chmod 600 '$REMOTE_DIR/orchestrator.env'
 
-  sudo docker build \
-    --build-arg AIRFLOW_IMAGE='$AIRFLOW_BASE_IMAGE' \
+  sudo docker build ${BUILD_ARGS[*]:-} \
     -f '$REMOTE_DIR/current/deploy/airflow/Dockerfile' \
     -t '$AIRFLOW_IMAGE_TAG' '$REMOTE_DIR/current'
 
@@ -285,6 +318,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
   sudo docker inspect '$CONTAINER_NAME' --format '{{.Name}} {{.State.Status}}'
 AIRFLOW_DEPLOY
 "
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"
 
 echo "[7/7] 남은 일 — 사람이 해야 하는 것"
 EXTERNAL_IP=$(gcloud compute instances describe "$VM_NAME" --zone="$ZONE" \

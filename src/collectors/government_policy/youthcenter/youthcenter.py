@@ -46,6 +46,11 @@ fetch_all()은 페이지 사이에 간격을 둔다 — 간격 없이 연속 호
   "screening_method": "...",            // 심사(선정) 방법 서술(없으면 null)
   "apply_url": "https://...",           // 실제 신청 페이지 링크(없으면 null)
   "ref_url": "https://...",             // 참고(공고 원문 등) 링크(없으면 null)
+
+// 이 응답에 **정책 원문 주소는 없다.** `apply_url`·`ref_url`은 둘 다 보통 다른 기관의
+// 홈페이지이고, 그것을 원문 자리에 넣고 있었던 탓에 저장된 1,286건 중 443건이 정책으로
+// 가는 길을 주지 못했다(2026-12-12). 원문 주소는 `policy_id`로 만든다 —
+// `src/core/services/collection/schema_mapping.py`의 `youthcenter_detail_url()`이 소유한다.
   "submit_documents": "...",            // 제출서류 안내(없으면 null)
   "supervising_org": "...",             // 소관기관명
   "operating_org": "...",               // 운영기관명(없으면 null)

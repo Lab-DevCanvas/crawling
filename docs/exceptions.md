@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.5 · 최종 갱신: 2026-11-02
+> 버전: 1.6 · 최종 갱신: 2026-12-11
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -168,6 +168,7 @@ src/shared/errors/
 | 클래스 | 모듈 | HTTP / 코드 | 의미 |
 |---|---|---|---|
 | `ServiceUnavailableError` | `src/shared/errors/base.py` | 503 / SERVICE_UNAVAILABLE | 기능·외부 의존성 사용 불가 베이스 |
+| `StorageUnavailableError` | `src/shared/errors/storage.py` | 503 / STORAGE_UNAVAILABLE | 저장소 커넥션이 죽었다 — 잠시 뒤 다시 하면 될 일. **라우터가 올리는 예외가 아니다**: 중앙 핸들러가 처리되지 않은 예외의 사슬에서 연결 계층 SQLSTATE를 보고 500 대신 이것으로 답한다(`Retry-After` 포함) |
 | `TooManyRequestsError` | `src/shared/errors/base.py` | 429 / TOO_MANY_REQUESTS | 용량 제한 베이스 |
 | `AISearchUnavailableError` | `src/shared/errors/ai_search.py` | 503 / AI_SEARCH_UNAVAILABLE | 검색 비활성·저장소·시간 초과 |
 | `AIProviderError` | `src/shared/errors/ai_search.py` | 503 / AI_PROVIDER_UNAVAILABLE | 모델 호출/출력 검증 실패 |

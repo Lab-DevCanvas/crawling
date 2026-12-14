@@ -56,10 +56,10 @@ def test_preview_limit_and_no_write_to_source(tmp_path, monkeypatch):
     monkeypatch.setattr(preview_search_facts, "GoogleAI", lambda *args, **kwargs: Model())
     monkeypatch.setattr(preview_search_facts.asyncio, "sleep", no_wait)
     asyncio.run(preview_search_facts.main(input_path, output_path, 1))
-    rows = json.loads(output_path.read_text())
+    rows = json.loads(output_path.read_text(encoding="utf-8"))
     assert len(rows) == 1 and rows[0]["status"] == "preview_only"
     assert rows[0]["validated"]["requires_semantic_review"]
-    assert input_path.read_text() == content
+    assert input_path.read_text(encoding="utf-8") == content
 
 
 def test_three_turn_verifier_uses_returned_ids(monkeypatch):

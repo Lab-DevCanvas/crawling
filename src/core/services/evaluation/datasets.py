@@ -26,7 +26,7 @@ from src.shared.errors.base import AppError
 class DatasetError(AppError):
     """질문 묶음을 읽을 수 없다. 설정 오류이므로 회차를 거절한다."""
 
-    status_code = 500
+    http_status = 500
     code = "EVALUATION_DATASET"
 
 

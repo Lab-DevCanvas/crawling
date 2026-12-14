@@ -46,14 +46,47 @@ def _bokjiro(item: dict) -> dict:
     }
 
 
+_YOUTHCENTER_DETAIL_URL = (
+    "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/{policy_id}"
+)
+
+
+def youthcenter_detail_url(policy_id: object) -> str | None:
+    """온통청년 정책 하나의 **원문 주소**를 정책번호로 만든다.
+
+    ## 왜 원천이 주는 주소를 쓰지 않는가
+
+    `getPlcy`는 원문 주소를 주지 않는다. 주는 것은 `aplyUrlAddr`(신청 사이트)와
+    `refUrlAddr1`(참고 링크)이고, 둘 다 보통 **다른 기관의 홈페이지**다. 그것을 원문 자리에
+    넣고 있었던 탓에 2026-12-12 기준 1,286건 중 380건(31.1%)이 도메인 루트를 가리켰다 —
+    누르면 정책이 아니라 그 기관 홈페이지가 열렸고, 63건은 아예 비어 있었다.
+
+    정책번호로 만드는 이 주소는 그 정책 하나를 연다. 2026-12-12에 실제 정책번호 둘로
+    브라우저에서 확인했다(제목이 저장된 제목과 정확히 같았다). 서버가 돌려주는 HTML은
+    정책마다 같은 껍데기이고 내용은 화면에서 채워지므로, **받아온 바이트로는 확인할 수 없다** —
+    이 주소가 맞는지는 사람이 열어 보는 것으로만 확인된다.
+
+    `None`을 돌려주는 경우: 정책번호가 없을 때. 그때는 만들 주소가 없다.
+    """
+    if policy_id is None:
+        return None
+    text = str(policy_id).strip()
+    if not text:
+        return None
+    return _YOUTHCENTER_DETAIL_URL.format(policy_id=text)
+
 def _youthcenter(item: dict) -> dict:
+    policy_id = item.get("policy_id")
     return {
         "title": item.get("title"),
         "source": "youthcenter",
-        "source_native_id": str(item.get("policy_id")),
+        "source_native_id": str(policy_id),
         "category": _GOVERNMENT_POLICY_DEFAULT_CATEGORY,
-        "detail_url": item.get("apply_url") or item.get("ref_url"),
+        "detail_url": youthcenter_detail_url(policy_id),
         "summary": item.get("description") or item.get("support_content"),
+        # 원천이 주는 `apply_url`은 **신청 사이트**(보통 다른 기관의 홈페이지)이지 이 정책의
+        # 원문이 아니다. 그래서 그 자리에 둔다 — `application_url`의 뜻이 바로 그것이다.
+        "application_url": item.get("apply_url") or item.get("ref_url"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -68,7 +101,10 @@ def _linkareer(item: dict) -> dict:
         "source_native_id": str(item.get("activity_id")),
         "category": "contest",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("organization"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -83,7 +119,10 @@ def _allcon(item: dict) -> dict:
         "source_native_id": str(item.get("contest_id")),
         "category": "contest",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("award"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -135,7 +174,10 @@ def _linkareer_activity(item: dict) -> dict:
         "source_native_id": str(item.get("activity_id")),
         "category": "activity",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("organization"),
+        # 요약 자리에는 **본문**을 넣는다. 전에는 기관명(`organization`)을 넣고 있었고, 그래서
+        # 통합 문서의 "내용 요약"이 회사 이름이었다. 본문이 없으면 비운다 — 기관명으로 메우면
+        # 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -220,13 +262,17 @@ def _judge_job_period(item: dict) -> dict:
 
 
 def _saramin(item: dict) -> dict:
+    # 본문이 없으면 비운다 — 회사 이름으로 메우면 읽는 쪽이 요약이 없다는 것을 알 수 없다.
+    # 사람인 공고의 다섯 중 하나는 본문이 그림이라 글자가 아예 없다(2026-12-12 측정에서 17%).
+    # 그때 그림 주소는 `body_image_urls`에 따로 남으므로, 요약이 비는 것과 본문이 없는 것이
+    # 구분된다.
     return {
         "title": item.get("title"),
         "source": "saramin",
         "source_native_id": str(item.get("source_job_id")),
         "category": "job",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("company"),
+        "summary": item.get("detail_text"),
         **_judge_job_period(item),
     }
 

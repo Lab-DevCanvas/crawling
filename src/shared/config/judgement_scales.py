@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Final
 
 from src.shared.config.settings import CRAWLING_ROOT
+from src.shared.errors.base import ConfigurationError
 
 #: 선언 파일의 기본 위치. 테스트는 다른 경로를 넘긴다.
 DEFAULT_SCALES_PATH: Final = CRAWLING_ROOT / "pipelines" / "judgement_scales.toml"
@@ -32,8 +33,10 @@ DEFAULT_SCALES_PATH: Final = CRAWLING_ROOT / "pipelines" / "judgement_scales.tom
 ACTIVE_SCALE: Final = "binary"
 
 
-class JudgementScaleError(ValueError):
+class JudgementScaleError(ConfigurationError):
     """선언을 읽을 수 없거나 모양이 맞지 않다. 무엇을 고쳐야 하는지만 말한다."""
+
+    code = "JUDGEMENT_SCALE_DECLARATION"
 
 
 @dataclass(frozen=True)

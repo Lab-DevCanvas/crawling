@@ -313,9 +313,10 @@ def test_every_verdict_delegates_the_send_then_fail_order():
         called = _calls_in(path, function)
 
         assert "fail_with_alert" in called, f"{path.name}:{function}"
-        assert "RuntimeError" not in called, (
-            f"{path.name}:{function}이 직접 올린다 — 순서가 다시 그 자리의 문제가 된다"
-        )
+        for raiser in ("RuntimeError", "AlreadyReported"):
+            assert raiser not in called, (
+                f"{path.name}:{function}이 직접 올린다 — 순서가 다시 그 자리의 문제가 된다"
+            )
 
 
 def test_the_order_is_right_where_it_lives():
@@ -331,7 +332,10 @@ def test_the_order_is_right_where_it_lives():
     found = []
     for node in ast.walk(body):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id in {"notify", "RuntimeError"}:
+            # 올리는 예외는 `AlreadyReported`다 — 죽음 콜백이 같은 실패를 두 번째로 알리지
+            # 않게 하는 표식이고, 표식을 예외의 **종류**로 둔 이유는 사유 글자를 맞춰 보는 쪽이
+            # 사유 문장을 고치는 날 조용히 깨지기 때문이다.
+            if node.func.id in {"notify", "AlreadyReported"}:
                 kind = "notify" if node.func.id == "notify" else "raise"
                 found.append((node.lineno, node.col_offset, kind))
     # 줄 위치로 정렬한다 — `ast.walk`는 원문 순서를 보장하지 않는다.
@@ -482,8 +486,10 @@ def test_the_dag_tells_a_person_when_a_job_is_abandoned():
     """
     source = DAG_FILE.read_text(encoding="utf-8")
 
-    assert "abandonment_reason" in source, "DAG가 포기를 판정하지 않는다"
-    assert "notify(" in source, "DAG가 포기를 알리지 않는다 — 로그만 남으면 아무도 보지 않는다"
+    assert "abandonment_report" in source, "DAG가 포기를 판정하지 않는다"
+    assert "notify_incident(" in source, (
+        "DAG가 포기를 알리지 않는다 — 로그만 남으면 아무도 보지 않는다"
+    )
 
 
 def test_abandonment_does_not_turn_the_round_red():
@@ -499,7 +505,7 @@ def test_abandonment_does_not_turn_the_round_red():
         for node in ast.walk(tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     }
-    assert "notify" in failing_calls
+    assert failing_calls & {"notify", "notify_incident"}
 
     # 포기를 다루는 가지 안에서 실패로 올리는 호출이 일어나면 안 된다.
     for node in ast.walk(tree):

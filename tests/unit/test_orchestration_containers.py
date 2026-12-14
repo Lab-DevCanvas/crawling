@@ -605,3 +605,42 @@ def test_the_result_line_carries_status_and_counts():
     outcome = collect_source(spec, "a", runner=lambda _: CommandResult(0, line, ""))
 
     assert (outcome.status, outcome.failed_items, outcome.deferred_items) == ("PARTIAL", 1, 5)
+
+
+def test_a_batch_container_leaves_its_log_on_the_machine():
+    """`--rm`은 컨테이너가 끝나면 그 **로그까지** 지운다.
+
+    알림에 실리는 것은 요약과 역추적이고, 그 사이의 출력 — 어느 소재를 왜 건너뛰었는지, 몇
+    건에서 느려졌는지 — 은 사라졌다. 사람이 사흘 뒤에 "그날 무슨 일이 있었나"를 물으면 답할
+    자리가 없었다. 발행 회차는 이미 journald로 보내고 있었고(`deploy/n8n/run-round.sh`),
+    나머지 회차만 빠져 있었다.
+    """
+    command = build_command(SPEC, "python", "x.py")
+
+    assert "--log-driver" in command
+    assert command[command.index("--log-driver") + 1] == "journald"
+
+
+def test_each_round_can_be_sifted_out_of_the_machines_log():
+    """꼬리표가 없으면 모든 회차의 줄이 한 덩어리로 섞인다 — 그러면 기계에 로그가 남아도
+    읽는 사람이 무엇을 거를지 알 수 없다."""
+    spec = ContainerSpec(
+        image="asia-northeast3-docker.pkg.dev/p/r/taco-infocroll-api:abc123",
+        memory_limit="400m",
+        env_file=".env.test",
+    )
+    command = build_command(spec, "python", "x.py")
+
+    tag = command[command.index("--log-opt") + 1]
+
+    assert tag == "tag=taco-infocroll-api", "등록소 주소나 판이 꼬리표에 섞였다"
+
+
+def test_the_log_tag_never_comes_out_empty():
+    """비면 그 회차의 줄만 조용히 섞인다 — 가장 찾기 어려운 고장이다."""
+    spec = ContainerSpec(image="taco:latest", memory_limit="1m", env_file="e")
+
+    command = build_command(spec, "python", "x.py")
+    tag = command[command.index("--log-opt") + 1]
+
+    assert tag.startswith("tag=") and len(tag) > len("tag=")
