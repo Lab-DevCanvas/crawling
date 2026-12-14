@@ -708,7 +708,10 @@ def _saramin(item: dict, title: str, context: MappingContext) -> Opportunity:
         # 기업 자체 주소는 집계 사이트 주소(`source_url`)와 **다른 자리**에 둔다. 한 자리에
         # 섞으면 읽는 쪽이 기업 공고와 집계 페이지를 가릴 수 없다. 없으면 비운다 — 집계
         # 주소로 메우지 않는다.
-        application=Application(official_url=_text(item.get("homepage_url"))),
+        application=Application(
+            official_url=_text(item.get("homepage_url")),
+            apply_url=_text(item.get("application_url")),
+        ),
     )
 
 

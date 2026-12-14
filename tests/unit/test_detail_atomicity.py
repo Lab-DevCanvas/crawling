@@ -133,7 +133,11 @@ def _stub_saramin(collector, monkeypatch) -> None:
     def fetch_detail_raw(rec_idx: str) -> str:
         if rec_idx == BAD:
             raise ItemDetailError(FailureKind.TRANSIENT, "상세 페이지를 받지 못했다")
-        return '<meta name="description" content="회사, 홈페이지:example.com">'
+        return (
+            '<meta name="description" content="회사, 홈페이지:example.com">'
+            f'<link rel="canonical" href="https://www.saramin.co.kr/zf_user/jobs/view?rec_idx={rec_idx}">'
+            '<dl class="item_info"><dt>접수방법</dt><dd>사람인 입사지원</dd></dl>'
+        )
 
     monkeypatch.setattr(saramin_client, "fetch_detail_raw", fetch_detail_raw)
 

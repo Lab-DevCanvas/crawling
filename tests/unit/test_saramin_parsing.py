@@ -8,6 +8,8 @@ tests/fixtures/saramin_calendar.json(실제 응답 저장본)을 _parse_calendar
 import json
 import os
 
+import pytest
+
 from src.collectors.job.saramin import parser
 
 FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "fixtures", "saramin_calendar.json")
@@ -144,3 +146,152 @@ def test_text_that_is_not_an_address_is_refused():
     html = '<meta name="description" content="회사, 홈페이지:추후 공지, 마감일:2026-12-18" >'
 
     assert parser.parse_homepage_url(html) is None
+
+
+@pytest.fixture
+def application_html():
+    from pathlib import Path
+
+    return (Path(__file__).parents[1] / "fixtures/saramin_application.html").read_text()
+
+
+def test_application_url_is_separate_from_company_homepage(application_html):
+    assert parser.parse_application_url(application_html, "55808166") == "http://dream.kolon.com/"
+    assert parser.parse_homepage_url(application_html) == "https://www.kolonls.co.kr"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "/job-search/render-homepage",
+        "javascript:alert(1)",
+        "https://saramin.co.kr/apply",
+        "https://m.saramin.co.kr/apply",
+        "https://user:pass@example.com",
+    ],
+)
+def test_invalid_application_destination_fails(application_html, value):
+    with pytest.raises(ValueError):
+        parser.parse_application_url(
+            application_html.replace("http://dream.kolon.com/", value), "55808166"
+        )
+
+
+def test_missing_method_and_wrong_identity_are_not_confirmed_absence(application_html):
+    with pytest.raises(ValueError):
+        parser.parse_application_url("<html></html>", "55808166")
+    with pytest.raises(ValueError):
+        parser.parse_application_url(application_html, "123")
+    with pytest.raises(ValueError):
+        parser.parse_application_url(application_html.replace("접수방법", "지원방법"), "55808166")
+    with pytest.raises(ValueError):
+        parser.parse_application_url(
+            application_html.replace('data-rec_idx="55808166"', 'data-rec_idx="123"'), "55808166"
+        )
+
+
+def test_no_homepage_and_recommended_job_are_ignored(application_html):
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(application_html, "lxml")
+    link = soup.select_one("a.sri_link_homepage_apply")
+    link.replace_with("사람인 입사지원")
+    soup.append(link)
+    assert parser.parse_application_url(str(soup), "55808166") is None
+
+
+def test_ambiguous_and_missing_homepage_link_fail(application_html):
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(application_html, "lxml")
+    link = soup.select_one("a.sri_link_homepage_apply")
+    link["class"] = "changed"
+    with pytest.raises(ValueError):
+        parser.parse_application_url(str(soup), "55808166")
+    link["class"] = "sri_link_homepage_apply"
+    from copy import copy
+
+    other = copy(link)
+    other["data-href"] = "https://example.com/other"
+    link.parent.append(other)
+    with pytest.raises(ValueError):
+        parser.parse_application_url(str(soup), "55808166")
+
+
+def test_saramin_collector_and_backfill_use_mobile_detail(monkeypatch, application_html):
+    from unittest.mock import Mock
+
+    from scripts import backfill_saramin_application_urls as cli
+    from src.collectors.job.saramin import client
+    from src.collectors.job.saramin.collector import SaraminCollector
+
+    get = Mock(return_value=Mock(text=application_html))
+    monkeypatch.setattr(client.collector_http, "get_detail", get)
+    detail = SaraminCollector()._fetch_detail({"source_job_id": "55808166"})
+    assert detail["application_url"] == "http://dream.kolon.com/"
+    assert (
+        get.call_args_list[0].args[0] == "https://m.saramin.co.kr/job-search/view?rec_idx=55808166"
+    )
+    assert get.call_args_list[1].args[0] == client.BODY_URL_TMPL.format(rec_idx="55808166")
+    assert cli.fetch_application_url("55808166") == detail["application_url"]
+    with pytest.raises(ValueError):
+        cli.fetch_application_url("../bad")
+
+
+def test_saramin_backfill_does_not_touch_jobkorea():
+    import mongomock
+
+    from src.core.services.collection.application_url_backfill import backfill_application_urls
+    from src.core.services.collection.schema_mapping import normalize_item
+    from src.infra.repositories.activity_repository import ActivityRepository
+    from src.infra.repositories.raw_repository import RawRepository
+
+    db = mongomock.MongoClient().db
+    raw = RawRepository(db, "saramin")
+    activities = ActivityRepository(db)
+    item = {"source": "saramin", "source_job_id": "123", "title": "공고"}
+    raw.upsert_one(item)
+    activities.upsert_one(normalize_item("saramin", item))
+    activities.upsert_one(normalize_item("jobkorea", {**item, "source": "jobkorea"}))
+    result = backfill_application_urls(
+        raw,
+        activities,
+        lambda _: "https://example.com/apply",
+        source="saramin",
+        today="2026-12-11",
+        include_expired=False,
+        after="",
+        limit=10,
+        delay=0,
+        dry_run=False,
+        report=lambda _: None,
+    )
+    assert result["filled"] == 1
+    assert (
+        db.common_activities.find_one({"source": "saramin"})["application_url"]
+        == "https://example.com/apply"
+    )
+    assert not db.common_activities.find_one({"source": "jobkorea"}).get("application_url")
+
+
+def test_saramin_cli_preview_failure_and_validation(monkeypatch, capsys):
+    from unittest.mock import Mock
+
+    import mongomock
+
+    from scripts import backfill_saramin_application_urls as cli
+
+    db = mongomock.MongoClient().db
+    db.raw_saramin.insert_one({"source_native_id": "123", "source_job_id": "123"})
+    db.common_activities.insert_one({"source": "saramin", "source_native_id": "123"})
+    monkeypatch.setattr(cli, "load_env_file", lambda: None)
+    monkeypatch.setattr(cli, "get_batch_db", lambda: db)
+    monkeypatch.setattr(cli, "fetch_application_url", lambda _: "https://example.com")
+    assert cli.main(["--dry-run", "--limit", "1", "--delay", "0"]) == 0
+    assert '"dry_run": true' in capsys.readouterr().out
+    monkeypatch.setattr(cli, "fetch_application_url", Mock(side_effect=RuntimeError))
+    assert cli.main(["--limit", "1", "--delay", "0"]) == 1
+    for args in [["--limit", "0"], ["--delay", "-1"], ["--delay", "nan"]]:
+        with pytest.raises(SystemExit):
+            cli.main(args)

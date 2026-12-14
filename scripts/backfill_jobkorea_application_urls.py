@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         RawRepository(db, "jobkorea", ensure_indexes=False),
         ActivityRepository(db),
         fetch_application_url,
+        source="jobkorea",
         today=today_kst().isoformat(),
         include_expired=args.include_expired,
         after=args.after,

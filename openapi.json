@@ -4597,6 +4597,18 @@
       "SaraminRawItem": {
         "description": "`raw_saramin` 문서 1건의 응답 타입.\n\n`SaraminRaw`(src/core/types/persistence/raw/saramin.py) 미러.",
         "properties": {
+          "application_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "외부 홈페이지 지원 목적지(대표 홈페이지와 별개)",
+            "title": "Application Url"
+          },
           "company": {
             "anyOf": [
               {

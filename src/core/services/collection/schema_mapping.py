@@ -270,6 +270,7 @@ def _saramin(item: dict) -> dict:
     return {
         "title": item.get("title"),
         "source": "saramin",
+        "application_url": item.get("application_url"),
         "source_native_id": str(item.get("source_job_id")),
         "category": "job",
         "detail_url": item.get("detail_url"),

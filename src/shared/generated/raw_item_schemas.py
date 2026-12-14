@@ -420,6 +420,9 @@ class SaraminRawItem(BaseModel):
     homepage_url: str | None = Field(
         default=None, description="기업 자체 주소(상세 페이지의 메타 설명에서. 없으면 null)"
     )
+    application_url: str | None = Field(
+        default=None, description="외부 홈페이지 지원 목적지(대표 홈페이지와 별개)"
+    )
     employment_type: str | None = Field(
         default=None, description="고용형태(사람인 달력 API는 제공 안 함 — 항상 null)"
     )
