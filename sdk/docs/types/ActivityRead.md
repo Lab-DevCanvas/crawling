@@ -16,6 +16,7 @@ API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 �
 | `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `category_classified_at` | `string` \| `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
 | `category_confidence` | `number` \| `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1) |
+| `collected_content` | [`CollectedContent`](../types/CollectedContent.md) \| `null` | 아니오 | 원문에서 직접 수집한 설명과 조건 |
 | `detail_url` | `string` \| `null` | 아니오 | 원본 상세 페이지 URL |
 | `eligibility_classified_at` | `string` \| `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
 | `eligibility_confidence` | `number` \| `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |

@@ -278,6 +278,13 @@ class JobkoreaRawItem(BaseModel):
     application_url: str | None = Field(
         default=None, description="확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음"
     )
+    detail_text: str | None = None
+    positions: list[dict] | None = Field(
+        default=None, description="원천 포지션별 경력·근무지·업무·자격조건"
+    )
+    position_count: int | None = Field(
+        default=None, description="원천 전체 포지션 수. 받은 목록보다 많을 수 있다"
+    )
 
 
 class LhApplyRawItem(BaseModel):
@@ -392,6 +399,7 @@ class LinkareerActivityRawItem(BaseModel):
     manager_name: str | None = Field(default=None, description="(상세) 담당자명")
     manager_email: str | None = Field(default=None, description="(상세) 담당자 이메일")
     manager_phone: str | None = Field(default=None, description="(상세) 담당자 전화번호")
+    detail_text: str | None = Field(default=None, description="상세 공고 본문(문단 보존)")
 
 
 class SaraminRawItem(BaseModel):
@@ -411,6 +419,9 @@ class SaraminRawItem(BaseModel):
     experience: str | None = Field(default=None, description="경력 조건")
     homepage_url: str | None = Field(
         default=None, description="기업 자체 주소(상세 페이지의 메타 설명에서. 없으면 null)"
+    )
+    application_url: str | None = Field(
+        default=None, description="외부 홈페이지 지원 목적지(대표 홈페이지와 별개)"
     )
     employment_type: str | None = Field(
         default=None, description="고용형태(사람인 달력 API는 제공 안 함 — 항상 null)"

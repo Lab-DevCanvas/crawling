@@ -618,12 +618,8 @@ class RepairConfig:
             # **명령이 도는 기계의 경로**다. 오케스트레이터 컨테이너의 경로를 적으면 그 기계에
             # 그런 폴더가 없고, 결과는 영구 `cannot_start`다.
             workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
-            event_ledger=_env(
-                "REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"
-            ),
-            event_marker=_env(
-                "REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"
-            ),
+            event_ledger=_env("REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"),
+            event_marker=_env("REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"),
             image=_env("REPAIR_IMAGE", "taco-infocroll-api"),
             container=_env("REPAIR_CONTAINER", "taco-api"),
             model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
@@ -641,12 +637,8 @@ class RepairConfig:
             # **되돌리는 순간에** 처음 드러난다(없는 `.env`로 컨테이너를 띄우려 한다). 비면
             # 집행 쪽이 그 손잡이 이름을 적어 시작 전에 멈춘다.
             deploy_dir=_env("REPAIR_DEPLOY_DIR", ""),
-            attempt_file=_env(
-                "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
-            ),
-            accepted_file=_env(
-                "REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"
-            ),
+            attempt_file=_env("REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"),
+            accepted_file=_env("REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"),
             republish_file=_env(
                 "REPAIR_REPUBLISH_FILE", "/opt/airflow/state/repair-republished.json"
             ),

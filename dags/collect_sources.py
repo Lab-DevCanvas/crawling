@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
 from dags._config import CollectionConfig, NotificationConfig  # noqa: E402
+from scripts.orchestration import repair_events
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
@@ -55,7 +56,6 @@ from scripts.orchestration.containers import (  # noqa: E402
     summarize_records,
     warning_reasons,
 )
-from scripts.orchestration import repair_events
 from scripts.orchestration.notifications import (  # noqa: E402
     WebhookTarget,
     crash_alert,

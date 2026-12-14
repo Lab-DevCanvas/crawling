@@ -122,6 +122,6 @@ def agreed(rule: Verdict, model: Verdict) -> tuple[bool, str]:
     if rule is Verdict.CODE and model is Verdict.CODE:
         return True, "규칙과 모형이 모두 코드 대상으로 봤다"
     return False, (
-        f"둘이 동의하지 않았다(규칙={rule.value}, 모형={model.value}) — 거짓 \"고칠 수 있음\"은 "
+        f'둘이 동의하지 않았다(규칙={rule.value}, 모형={model.value}) — 거짓 "고칠 수 있음"은 '
         f"예산을 태우고 엉뚱한 수정을 배포까지 보낸다"
     )

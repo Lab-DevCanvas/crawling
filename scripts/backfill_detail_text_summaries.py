@@ -105,9 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                     # 본문이 그림인 공고는 글자가 없고 그림 주소만 있다. 그것을 버리면
                     # "본문이 없다"와 "본문이 글자가 아니다"를 나중에 가릴 수 없다.
                     if "body_image_urls" in detail:
-                        raw.set_field(
-                            native_id, "body_image_urls", detail["body_image_urls"]
-                        )
+                        raw.set_field(native_id, "body_image_urls", detail["body_image_urls"])
             except Exception as exc:
                 counts["failed"] += 1
                 # 예외 문자열에는 외부 주소가 섞일 수 있으므로 종류만 적는다.
@@ -119,17 +117,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
     bodies = {
-        native_id: body
-        for native_id, body in raw.field_by_native_id("detail_text").items()
-        if body
+        native_id: body for native_id, body in raw.field_by_native_id("detail_text").items() if body
     }
-    moved = activities.replace_summaries_with_bodies(
-        args.source, bodies, dry_run=args.dry_run
-    )
+    moved = activities.replace_summaries_with_bodies(args.source, bodies, dry_run=args.dry_run)
     print(
         json.dumps(
-            {"source": args.source, **counts, "bodies": len(bodies), **moved,
-             "dry_run": args.dry_run},
+            {
+                "source": args.source,
+                **counts,
+                "bodies": len(bodies),
+                **moved,
+                "dry_run": args.dry_run,
+            },
             ensure_ascii=False,
         )
     )

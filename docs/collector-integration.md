@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.16 · 최종 갱신: 2026-12-09
+> 버전: 2.19 · 최종 갱신: 2026-12-14
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -8,7 +8,7 @@
 > [`mongodb-schema.md`](./mongodb-schema.md), 환경변수 규칙은
 > [`secrets-and-config.md`](./secrets-and-config.md)를 본다.
 
-## 잡코리아 홈페이지 지원 URL 보충
+## 채용 홈페이지 지원 URL 보충
 
 상세 HTML의 RSC 청크를 합쳐 대상 공고의 `POSITION_JOB` 접수 옵션을 읽는다. 해당 쿼리가
 없는 기존 공고는 `JOBS` 접수 옵션을 읽는다. 추천 공고는 제외한다. 확인된 홈페이지 지원
@@ -16,12 +16,18 @@
 주소, 복수 목적지는 상세 실패다. 버튼 클릭이나 로그인은 필요하지 않다.
 필드의 저장·조회 의미는 [MongoDB 스키마](mongodb-schema.md)의 지원 URL 절이 소유한다.
 
+사람인은 공개 모바일 상세의 접수방법 `a.sri_link_homepage_apply`에서 대상 공고 ID와
+`data-href`를 확인한다. 기업 대표 홈페이지와 별도로 보존하며 로그인·지원 추적 경로를
+요청하지 않는다. 접수방법이 없거나 ID·외부 주소가 잘못되면 미확인 실패로 남긴다.
+
 기존 공고는 새 수집기 버전을 배포한 뒤 다음 순서로 보충한다. 이전 버전의 수집기는 재수집할 때
 새 raw 필드를 지울 수 있다.
 
 ```bash
 python scripts/backfill_jobkorea_application_urls.py --dry-run --limit 20
 python scripts/backfill_jobkorea_application_urls.py --limit 100 --delay 1
+python scripts/backfill_saramin_application_urls.py --dry-run --limit 20
+python scripts/backfill_saramin_application_urls.py --limit 100 --delay 1
 ```
 
 - 기본 대상은 마감일이 오늘(KST) 이후이거나 미상인 raw 공고다. `--include-expired`는 마감
@@ -264,7 +270,7 @@ cron은 이 실패를 재실행하지 않는다(다음 정기 실행이 같은 �
 | `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(`activityTypeID` 필터만 다름) | 없음(목록별 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
 | `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `CampuspickActivityRaw` | `activity` |
 | `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
-| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 자체 주소 하나를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
+| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 대표 주소와 홈페이지 지원 주소를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
 | `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `JobkoreaRaw` | `job` |
 | `applyhome` | HTML 크롤 — 청약홈 APT 분양정보 목록의 서버 렌더링 표(`tr[data-pbno]`) | 있음: `pageIndex`. `fetch_today`는 1쪽, `fetch_all`은 마감 공고만 나오는 쪽을 만나면 멈춘다(상한 10쪽) | 없음(주택명 링크가 스크립트로 열려 상세를 GET으로 받을 주소가 HTML에 없다 — 필요한 필드는 목록에 다 있다) | `pblanc_no` | `ApplyhomeRaw` | `housing` |
 | `lh_apply` | HTML 크롤 — LH 청약플러스 공고 목록의 서버 렌더링 표. 메뉴 번호(`mi`)로 나뉜 임대(1026)·분양(1027) 두 목록을 한 collector가 순회 | 있음: `currPage`. 쪽이 빌 때까지(상한 20쪽) | 있음(공고마다 상세 1건 — 주택형·전용면적·보증금·월임대료가 목록에 전혀 없고 상세의 주택형별 표에만 있다) | `pan_id` | `LhApplyRaw` | `housing` |
@@ -506,3 +512,35 @@ monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_cra
 공고 저장 시 변경 작업을 원장과 함께 커밋하고 별도 RAG 워커가 처리할 수 있다.
 크롤링 프로세스에서는 임베딩 API를 호출하지 않는다. 활성화 조건·재시도·원장 읽기 권한은
 [AI 검색 문서](./ai-search.md)의 크롤링 연동 증분 색인이 소유한다.
+
+## 상세 본문과 조건 보존
+
+잡코리아는 대상 공고의 `JOBS`, `POSITION_JOB`, `POSITION_JOB_POSITIONS` RSC 쿼리를
+복원해 기간·근무지·경력·고용형태를 읽는다. 기존 HTML 표에 구체적인 경력 연수가 있으면 그 값을 우선한다. 포지션별 제목과 조건은
+`positions`로 분리하고 `position_count`와 실제 수집 개수를 함께 표시한다. 일부 포지션의 경력
+연수를 전체 지원자 조건으로 쓰지 않는다. 제목이나 주요 조건 전체가 없으면 상세 실패로 기록한다.
+링커리어 대외활동도 공모전과 같은 본문 파서를 사용해 `detail_text`를 저장한다.
+온통청년의 두 사업기간 필드가 모두 비어 있으면 기타 사업기간의 완전한 날짜 범위를 읽는다.
+이는 신청기간이 아니라 사업기간이며, 기간이 모호한 문구는 미상으로 남긴다.
+
+`collected_content.py`의 소스별 허용 목록이 원문 설명과 표시용 조건을 공통 문서에 옮긴다.
+모든 등록 소스에 명시적 매핑을 요구하는 테스트가 있고, 담당자 연락처 같은 임의 raw 필드는
+그대로 공개하지 않는다. AI 자격조건·표준 지역·정제 결과는 이 경로가 채우지 않는다.
+필드 계약은 [MongoDB 스키마](./mongodb-schema.md)를 따른다.
+
+### 기존 공고 보충
+
+```bash
+python scripts/backfill_collected_content.py --source jobkorea --dry-run --limit 20
+python scripts/backfill_collected_content.py --source jobkorea --apply --limit 100
+python scripts/backfill_collected_content.py --source linkareer_activity --apply --limit 100
+python scripts/backfill_collected_content.py --source youthcenter --apply --limit 100
+```
+
+기본은 쓰지 않는 미리보기다. 잡코리아·링커리어 대외활동의 누락 상세는 원천에서 재조회하고,
+다른 소스는 저장된 raw를 사용한다. 원본의 빈 필드만 보충하고 이력·해시를 갱신하며 수집 시각과
+이미 있는 값은 보존한다. 온통청년은 명확한 날짜 범위가 있는 미상 기간만 보충한다.
+공통 문서는 빈 `collected_content`와 미상 기간만 보충한다. AI 필드는 보존하고, 검색 이벤트가
+켜져 있으면 공통 문서 변경과 같은 트랜잭션에서 이벤트를 발행한다.
+마감 공고도 포함하며, `--after`에 직전 요약의 ID를 넣어 다음 묶음을 진행한다. 실패 항목은
+ID별로 보고하고 종료 코드 1을 반환하므로 재실행한다. 수집기와 같은 제한 속도를 존중한다.

@@ -28,7 +28,8 @@ fetch_all()은 페이지 사이에 간격을 둔다 — 간격 없이 연속 호
 기간 판정(src/collectors/period.py 공용 로직):
     bizPrdBgngYmd/bizPrdEndYmd(사업기간)로 판정한다. 값이 공백/빈 문자열인 경우가 많은데(API가 그대로
     그렇게 줌 — 코드 결함 아님), 이때는 bizPrdEtcCn(예: "연중")에 "상시/수시/연중" 등의 표현이 있으면
-    always_open으로, 그것도 없으면 unknown으로 보수적으로 저장한다(제외하지 않음). period_status가
+    always_open으로 저장한다. 두 날짜 필드가 모두 비어 있으면 기타 사업기간의 완전한 날짜 범위를
+    먼저 읽고, 날짜 범위도 상시 표현도 없으면 unknown으로 보수적으로 저장한다(제외하지 않음). period_status가
     "expired"(오늘 이전에 이미 종료)로 판정된 항목만 저장에서 제외한다.
 
 출력 데이터 구조 예시(필드별 의미 포함 — 실제 데이터를 보지 않아도 구조 파악 가능):
@@ -76,7 +77,13 @@ import httpx
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.constants import OPEN_API_MAX_PAGES, OPEN_API_PAGE_SIZE
-from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
+from src.collectors.period import (
+    has_always_open_hint,
+    is_expired,
+    judge_period,
+    parse_period_range_text,
+    today_kst,
+)
 
 API_URL = "https://www.youthcenter.go.kr/go/ythip/getPlcy"
 
@@ -125,6 +132,16 @@ class YouthcenterCollector(BaseCollector):
         bgng = policy.get("bizPrdBgngYmd")
         end = policy.get("bizPrdEndYmd")
         etc = (policy.get("bizPrdEtcCn") or "").strip()
+
+        text_start, text_end = parse_period_range_text(etc)
+        if (
+            not str(bgng or "").strip()
+            and not str(end or "").strip()
+            and text_start
+            and text_end
+            and text_start <= text_end
+        ):
+            bgng, end = text_start, text_end
 
         period = judge_period(
             start=bgng,

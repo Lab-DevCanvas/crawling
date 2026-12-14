@@ -17,6 +17,7 @@ from src.api.presenters.raw_presenter import (
 
 SARAMIN_ITEM = {
     "source": "saramin",
+    "application_url": "https://example.com/apply",
     "source_job_id": "1",
     "company": "테스트기업",
     "title": "백엔드 개발자",

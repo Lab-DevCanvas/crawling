@@ -45,7 +45,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 # 이 파일을 `python scripts/repair_round.py`로 직접 부르면 sys.path[0]이 `scripts/`가 되어
 # `from src...`가 실패한다 — 이 저장소의 다른 스크립트와 같은 관례로 뿌리를 맨 앞에 넣는다.
@@ -57,11 +57,6 @@ from scripts.console import force_utf8_output  # noqa: E402
 force_utf8_output()
 
 from scripts.audit_trail import audited_repair, audited_round  # noqa: E402
-from src.core.services.repair.ledger import as_audit_detail  # noqa: E402
-from src.core.types.audit_event import AuditKind  # noqa: E402
-from src.core.services.repair.ledger import ACTOR  # noqa: E402
-from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
-from src.shared.config import get_settings  # noqa: E402
 from src.core.services.repair import (  # noqa: E402
     budget,
     classify,
@@ -71,6 +66,13 @@ from src.core.services.repair import (  # noqa: E402
     release,
     testgen,
 )
+from src.core.services.repair.ledger import (  # noqa: E402
+    ACTOR,
+    as_audit_detail,
+)
+from src.core.types.audit_event import AuditKind  # noqa: E402
+from src.shared.config import get_settings  # noqa: E402
+from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
 
 #: 한 파일에서 맥락으로 읽을 글자 수의 상한.
 #: 이 저장소를 돌릴 수 있는 가장 낮은 해석기.
@@ -227,9 +229,7 @@ def read_context(root: Path, paths: Sequence[str]) -> dict[str, str]:
         if not target.is_file():
             gathered[path] = "(이 자리에 파일이 없다 — 지워졌거나 경로가 바뀌었다)"
             continue
-        gathered[path] = target.read_text(encoding="utf-8", errors="replace")[
-            :MAX_CONTEXT_CHARS
-        ]
+        gathered[path] = target.read_text(encoding="utf-8", errors="replace")[:MAX_CONTEXT_CHARS]
     return gathered
 
 
@@ -274,9 +274,7 @@ def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Resul
     # **출력을 버리지 않는다.** 가장 흔한 거절이 "고치기 전부터 빨갰다"인데, 어느 시험인지
     # 적히지 않으면 사람이 그 하나를 찾으려 저장소 전체를 손으로 돌려야 한다 — 실제로 그랬다.
     # 그 상태는 대개 환경 사실이고, 사람이 할 일이 회차 거절과 전혀 다르다.
-    passed, output = run(
-        [sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths]
-    )
+    passed, output = run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths])
     return (testgen.Result.GREEN if passed else testgen.Result.RED), output
 
 
@@ -339,12 +337,12 @@ def signal_from_event(event: dict[str, object]) -> Signal:
             line=int(frame.get("line", 0) or 0),
             function=str(frame.get("function", "")),
         )
-        for frame in event.get("frames", [])  # type: ignore[union-attr]
+        for frame in cast(list[dict], event.get("frames", []))
     )
     status = event.get("http_status")
     return Signal(
         code=str(event.get("code", "")),
-        http_status=int(status) if status is not None else None,
+        http_status=int(cast(int | str, status)) if status is not None else None,
         details=event.get("details"),  # type: ignore[arg-type]
         exception=str(event.get("exception", "")),
         frames=frames,
@@ -435,21 +433,21 @@ def steps_for_ledger(
             # 이름과 크기를 견주는 일이 되어 늘 어긋난다.
             size=call.size,
         )
-        for call, reply in zip(calls, replies)
+        for call, reply in zip(calls, replies, strict=False)
     )
 
 
 def records_for_ledger(changes: Sequence[fences.Change]) -> tuple[ledger.ChangeRecord, ...]:
     return tuple(
-        ledger.ChangeRecord(
-            path=change.path, diff=change.diff, rationale=change.rationale or ""
-        )
+        ledger.ChangeRecord(path=change.path, diff=change.diff, rationale=change.rationale or "")
         for change in changes
     )
+
 
 PROPOSAL_FORMAT = """\
 {"changes": [{"path": "src/...", "content": "<바꾼 뒤의 전체 본문>",
   "rationale": "<이 변경이 고친 오류와 어떻게 이어지는지>", "kind": "code" 또는 "test"}]}"""
+
 
 @dataclass(frozen=True)
 class ProposedChange:
@@ -499,9 +497,7 @@ def diff_for(root: Path, change: ProposedChange) -> tuple[str, bool]:
     is_new = not target.is_file()
     before = [] if is_new else target.read_text(encoding="utf-8").splitlines(keepends=True)
     after = change.content.splitlines(keepends=True)
-    diff = "".join(
-        difflib.unified_diff(before, after, fromfile=change.path, tofile=change.path)
-    )
+    diff = "".join(difflib.unified_diff(before, after, fromfile=change.path, tofile=change.path))
     return diff, is_new
 
 
@@ -641,9 +637,7 @@ JSON만 돌려준다: {format}"""
 
 
 def _rendered_context(context: dict[str, str]) -> str:
-    return NEWLINE.join(
-        f"--- {path} ---{NEWLINE}{body}" for path, body in context.items()
-    )
+    return NEWLINE.join(f"--- {path} ---{NEWLINE}{body}" for path, body in context.items())
 
 
 NEWLINE = chr(10)
@@ -732,7 +726,9 @@ def one_round(
     if not ok:
         # 넘은 울타리와 그 밖의 사유를 **따로** 들고 간다. 섞으면 울타리 수가 울타리를 넓힐지
         # 좁힐지 정하는 근거로 쓸 수 없게 된다.
-        return Round(blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed))
+        return Round(
+            blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed)
+        )
 
     try:
         observations = observe_four_runs(workspace, proposed, run_tests)
@@ -862,9 +858,7 @@ def head_commit(run: Runner) -> str:
     return output.strip().splitlines()[-1] if ok and output.strip() else ""
 
 
-def environment_problem(
-    run: Runner, workspace: Path, *, needs_model: bool = True
-) -> str | None:
+def environment_problem(run: Runner, workspace: Path, *, needs_model: bool = True) -> str | None:
     """이 자리에서 회차를 돌릴 수 있는가. 못 하면 그 사유.
 
     기동 전에 본다. 돌다가 알면 그 회차는 반쯤 일한 상태로 끝나고, 그 상태는 작업 복사본에
@@ -998,7 +992,7 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
                 if state.get("rollback_verified") is None
                 else bool(state.get("rollback_verified"))
             ),
-            attempts=int(state.get("attempts", 0) or 0),
+            attempts=int(cast(int | str, state.get("attempts", 0) or 0)),
             last_accepted=state.get("last_accepted") or None,  # type: ignore[arg-type]
         )
     )
@@ -1028,7 +1022,9 @@ def _settle_payload(state: dict[str, object]) -> dict[str, object]:
                 str(state.get("container", "")),
                 str(state.get("image", "")),
                 deploy_dir=str(state.get("deploy_dir") or "."),
-                verify=list(state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT]),
+                verify=list(
+                    cast(list[str], state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT])
+                ),
             )
         ],
     }
@@ -1139,9 +1135,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _integrate_and_record(
-    run: Runner, trace_id: str, outcome: Round
-) -> dict[str, object]:
+def _integrate_and_record(run: Runner, trace_id: str, outcome: Round) -> dict[str, object]:
     """고친 것을 **커밋한다.** 이 단계가 없으면 그 수정은 배포에 도달하지 못한다.
 
     배포는 `git archive`로 **커밋된 HEAD**를 묶는다. 파일만 고쳐 둔 회차는 수정 이전 상태를
@@ -1159,9 +1153,7 @@ def _integrate_and_record(
         message=(
             f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
             f"추적: {trace_id}{NEWLINE}"
-            + NEWLINE.join(
-                f"- {change.path}: {change.rationale}" for change in outcome.run.changes
-            )
+            + NEWLINE.join(f"- {change.path}: {change.rationale}" for change in outcome.run.changes)
         ),
     )
     return {
@@ -1196,8 +1188,8 @@ def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
         detail["reason"] = result.get("reason", "")
         # 울타리에 걸린 사유와 그 밖의 거절 사유를 **다른 열에** 둔다. 한 열에 섞으면 울타리가
         # 몇 번 걸렸는지를 셀 수 없고, 그 수가 울타리를 조정할 유일한 데이터다.
-        detail["crossed_fences"] = list(result.get("crossed_fences") or [])
-        detail["reasons"] = list(result.get("reasons") or [])
+        detail["crossed_fences"] = list(cast(list[str], result.get("crossed_fences") or []))
+        detail["reasons"] = list(cast(list[str], result.get("reasons") or []))
         if outcome.run is not None:
             detail.update(as_audit_detail(outcome.run))
 

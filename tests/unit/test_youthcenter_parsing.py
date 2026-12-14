@@ -87,3 +87,33 @@ def test_parse_policy_maps_optional_fields_to_none_when_blank():
     item = next(i for i in items if i["policy_id"] == "20260824005400213350")
     # aplyUrlAddr가 빈 문자열이면 None으로 정규화된다
     assert item["apply_url"] is None
+
+
+@pytest.mark.parametrize("text", ["2026-01-01~2026-12-31", "2026-02-01 ~ 2026-12-31"])
+def test_business_period_date_range_fallback(text, frozen_today):
+    result = YouthcenterCollector._parse_policy(
+        {"bizPrdBgngYmd": " ", "bizPrdEndYmd": "", "bizPrdEtcCn": text}
+    )
+    assert result["period_status"] == "ongoing"
+    assert result["period_end"] == "2026-12-31"
+    assert result["raw_period_text"] == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["학기중", "프로그램별 상이", "3개월", "※ 지원결정 : 2026. 9. 14.", "2026-12-31~2026-01-01"],
+)
+def test_business_period_ambiguous_text_stays_unknown(text, frozen_today):
+    result = YouthcenterCollector._parse_policy({"bizPrdEtcCn": text})
+    assert result["period_status"] == "unknown"
+
+
+def test_explicit_business_dates_take_precedence(frozen_today):
+    result = YouthcenterCollector._parse_policy(
+        {
+            "bizPrdBgngYmd": "20260801",
+            "bizPrdEndYmd": "20260901",
+            "bizPrdEtcCn": "2026-01-01~2026-12-31",
+        }
+    )
+    assert result["period_end"] == "2026-09-01"

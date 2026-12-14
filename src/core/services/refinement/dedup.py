@@ -19,8 +19,8 @@ import difflib
 import re
 from dataclasses import dataclass
 
-from src.core.services.search_duplicates import normalized_duplicate_title
 from src.core.services.refinement.value_normalization import normalize_regions
+from src.core.services.search_duplicates import normalized_duplicate_title
 from src.core.types.persistence.common_activity import CommonActivity
 
 

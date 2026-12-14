@@ -174,6 +174,7 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
         "raw_period_text": "2026-10-01 ~ 2026-11-30",
     },
     "linkareer_activity": {
+        "detail_text": "지원조건과 상세 본문",
         "source": "linkareer_activity",
         "sub_category": "activity",
         "activity_id": "350011",
@@ -292,11 +293,15 @@ MAXIMAL_RAW_ITEMS: dict[str, dict] = {
         "experience": "신입",
         # 상세 페이지에서 받는 기업 자체 주소. 달력에는 없다.
         "homepage_url": "https://testsoft.example.com",
+        "application_url": "https://testsoft.example.com/jobs/123",
         # 달력 API가 고용형태와 직무 분류를 내려주지 않는다 — 이 소스는 항상 비어 있다.
         "employment_type": None,
         "job_category": [],
     },
     "jobkorea": {
+        "positions": [],
+        "position_count": None,
+        "detail_text": "지원조건과 상세 본문",
         "source": "jobkorea",
         "application_url": "https://example.com/jobs/apply",
         "source_job_id": "45678901",

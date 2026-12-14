@@ -4,7 +4,7 @@
 역할/범위: `client.py`(네트워크)와 `parser.py`(순수 파싱)를 엮는 얇은 층이다. API가 월 단위로
 응답하므로 "그 달을 받아 그날 키만 고른다"가 수집 흐름의 전부다.
 
-상세 조회는 **값을 덧붙이기만 한다.** 달력에는 기업 자체 주소도 본문도 없어 공고마다 상세를 더
+기업 홈페이지와 지원 링크는 모바일 상세에서, 본문은 별도 상세요강에서 읽는다.
 받는데, 그 요청이 실패해도 공고는 남는다(`detail_completes_item = False`) — 달력은 그 날짜에만
 그 공고를 싣기 때문에, 주소 하나를 더 얻으려다 공고를 버리면 그 공고는 다음 날 어디에도 없다.
 두 종류의 상세를 가르는 근거는 `src/collectors/outcome.py` 머리글이 소유한다.
@@ -45,7 +45,7 @@ class SaraminCollector(BaseCollector):
         return self.fetch_today()
 
     def _with_homepage(self, items: list[dict]) -> list[dict]:
-        """공고마다 상세를 한 번 받아 기업 자체 주소를 덧붙인다."""
+        """공고마다 모바일 상세를 한 번 받아 기업·지원 주소를 덧붙인다."""
         return self.details.enrich_optional(
             items,
             native_id_of=lambda item: str(item.get("source_job_id")),
@@ -53,17 +53,12 @@ class SaraminCollector(BaseCollector):
         )
 
     def _fetch_detail(self, item: dict) -> dict:
-        """상세 요청 **두 번**으로 기업 주소와 본문을 함께 덧붙인다.
-
-        왜 두 번인가: 두 값이 서로 다른 주소에 있다. 기업 주소는 공고 페이지의 메타에 있고,
-        본문은 그 페이지가 빈 iframe으로 비워 둔 다른 주소에 있다(`client.BODY_URL_TMPL`).
-        공고 페이지만 받으면 본문을 영원히 얻지 못한다.
-
-        본문 요청이 실패해도 기업 주소는 남긴다 — 이 상세는 값을 덧붙이기만 하므로
-        (`detail_completes_item = False`) 한쪽 실패로 다른 쪽을 버릴 이유가 없다."""
+        """모바일 상세에서 두 주소를 읽고 별도 본문을 덧붙인다."""
         native_id = str(item["source_job_id"])
+        html = client.fetch_detail_raw(native_id)
         enriched: dict = {
-            "homepage_url": parser.parse_homepage_url(client.fetch_detail_raw(native_id))
+            "homepage_url": parser.parse_homepage_url(html),
+            "application_url": parser.parse_application_url(html, native_id),
         }
         try:
             enriched.update(parser.parse_body(client.fetch_body_raw(native_id)))

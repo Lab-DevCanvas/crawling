@@ -81,18 +81,14 @@ def test_a_broken_declaration_stays_a_target_even_at_an_environment_status():
 
 def test_a_permanent_collection_failure_is_a_repair_target():
     """사이트 구조가 바뀌어 파싱이 깨진 경우가 여기다."""
-    signal = Signal(
-        code="COLLECTION_ITEM_DETAIL", http_status=500, details={"kind": "permanent"}
-    )
+    signal = Signal(code="COLLECTION_ITEM_DETAIL", http_status=500, details={"kind": "permanent"})
 
     assert classify(signal) is Verdict.CODE
 
 
 def test_a_transient_collection_failure_is_not():
     """다음 회차에 나으므로 고칠 것이 없다."""
-    signal = Signal(
-        code="COLLECTION_ITEM_DETAIL", http_status=500, details={"kind": "transient"}
-    )
+    signal = Signal(code="COLLECTION_ITEM_DETAIL", http_status=500, details={"kind": "transient"})
 
     assert classify(signal) is Verdict.ENVIRONMENT
 

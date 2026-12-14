@@ -40,6 +40,7 @@ WRITER_EXCLUDED = (
     LEDGER_READER,
 )
 
+
 def _kinds_used_in(source: str) -> set[str]:
     """그 파일의 **코드가** 쓰는 감사 종류 이름들.
 

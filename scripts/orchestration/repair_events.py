@@ -99,7 +99,7 @@ def from_exception(
     추측해 채우지 않는다 — 분류가 "모르는 것은 시도한다"로 다루므로, 채워 넣으면 그 자리의
     판정이 추측 위에 선다.
     """
-    stamp = (now or dt.datetime.now(dt.timezone.utc)).isoformat()
+    stamp = (now or dt.datetime.now(dt.UTC)).isoformat()
     status = getattr(error, "http_status", None)
     details = getattr(error, "details", None)
     return {
@@ -116,9 +116,7 @@ def from_exception(
     }
 
 
-def failure_event(
-    summary: dict, *, empty: bool = False
-) -> dict | None:
+def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
     """수집 회차의 실패를 **기계가 읽을 수 있는 사실**로. 성공이면 `None`.
 
     이 함수가 **여기** 있는 이유: 무엇이 고리를 깨우는지를 정하는 자리이고, 그 결정은 고리가
@@ -186,9 +184,7 @@ def frames_in(output: str) -> list[dict]:
     for match in _TRACEBACK_LINE.finditer(output):
         path = _inside_repo(match.group(1))
         if path:
-            found.append(
-                {"file": path, "line": int(match.group(2)), "function": match.group(3)}
-            )
+            found.append({"file": path, "line": int(match.group(2)), "function": match.group(3)})
     return list(reversed(found))
 
 

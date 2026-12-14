@@ -548,6 +548,7 @@ def _linkareer_activity(item: dict, title: str, context: MappingContext) -> Oppo
         native_id=_native_id(item, "activity_id"),
         legacy_category="activity",
         title=title,
+        description=_text(item.get("detail_text")),
         period=_period(
             period_status=item.get("period_status"),
             start=item.get("period_start"),
@@ -707,7 +708,10 @@ def _saramin(item: dict, title: str, context: MappingContext) -> Opportunity:
         # 기업 자체 주소는 집계 사이트 주소(`source_url`)와 **다른 자리**에 둔다. 한 자리에
         # 섞으면 읽는 쪽이 기업 공고와 집계 페이지를 가릴 수 없다. 없으면 비운다 — 집계
         # 주소로 메우지 않는다.
-        application=Application(official_url=_text(item.get("homepage_url"))),
+        application=Application(
+            official_url=_text(item.get("homepage_url")),
+            apply_url=_text(item.get("application_url")),
+        ),
     )
 
 
@@ -719,6 +723,7 @@ def _jobkorea(item: dict, title: str, context: MappingContext) -> Opportunity:
         native_id=_native_id(item, "source_job_id"),
         legacy_category="job",
         title=title,
+        description=_text(item.get("detail_text")),
         period=_job_period(item, context),
         source_url=_text(item.get("detail_url")),
         application=Application(apply_url=_text(item.get("application_url"))),

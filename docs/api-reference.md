@@ -941,6 +941,7 @@ _필드 없음_
 | `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
 | `category_classified_at` | `string` 또는 `null` | 아니오 | 카테고리가 마지막으로 재분류된 시각(UTC) |
 | `category_confidence` | `number` 또는 `null` | 아니오 | AI 카테고리 재분류 신뢰도(0~1) |
+| `collected_content` | [`CollectedContent`](#collectedcontent) 또는 `null` | 아니오 | 원문에서 직접 수집한 설명과 조건 |
 | `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
 | `eligibility_classified_at` | `string` 또는 `null` | 아니오 | 자격조건이 마지막으로 구조화된 시각(UTC) |
 | `eligibility_confidence` | `number` 또는 `null` | 아니오 | 자격조건 구조화 신뢰도(0~1) |
@@ -1137,6 +1138,21 @@ _필드 없음_
 | `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
 | `view_count` | `string` 또는 `null` | 아니오 | (상세) 조회수 |
 
+### `CollectedContent`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `description` | `string` 또는 `null` | 아니오 | - |
+| `facts` | array of [`CollectedFact`](#collectedfact) | 아니오 | - |
+
+### `CollectedFact`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `key` | `string` | 예 | - |
+| `label` | `string` | 예 | - |
+| `value` | `string` | 예 | - |
+
 ### `CollectionFailureListResponse`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1322,11 +1338,14 @@ _필드 없음_
 | `application_url` | `string` 또는 `null` | 아니오 | 확인된 홈페이지 지원 주소. null은 홈페이지 지원 없음 |
 | `company` | `string` 또는 `null` | 아니오 | 회사명(상세페이지 h2, 없으면 달력의 회사명으로 대체) |
 | `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO, 상세페이지에서만 확인 가능) |
+| `detail_text` | `string` 또는 `null` | 아니오 | - |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `employment_type` | `string` 또는 `null` | 아니오 | 고용형태(상세페이지 RecruitmentItem "고용형태") |
 | `experience` | `string` 또는 `null` | 아니오 | 경력 조건(상세페이지 QualificationItem "경력") |
 | `job_category` | array of `string` 또는 `null` | 아니오 | - |
 | `location` | `string` 또는 `null` | 아니오 | 근무 지역(상세페이지 RecruitmentItem "근무지주소"에서 지역만 추출) |
+| `position_count` | `integer` 또는 `null` | 아니오 | 원천 전체 포지션 수. 받은 목록보다 많을 수 있다 |
+| `positions` | array of `object` 또는 `null` | 아니오 | 원천 포지션별 경력·근무지·업무·자격조건 |
 | `source` | `string` | 예 | - |
 | `source_job_id` | `string` 또는 `null` | 아니오 | 잡코리아 내부 공고 ID(GI_Read/{id}) |
 | `start_date` | `string` 또는 `null` | 아니오 | 공고 시작일(ISO, 상세 없으면 달력 조회일로 대체) |
@@ -1367,6 +1386,7 @@ _필드 없음_
 | `activity_id` | `string` 또는 `null` | 아니오 | 링커리어 내부 활동 ID |
 | `benefits` | array of `string` 또는 `null` | 아니오 | (상세) 혜택 내역 목록 |
 | `categories` | array of `string` 또는 `null` | 아니오 | (상세) 분야 목록 |
+| `detail_text` | `string` 또는 `null` | 아니오 | 상세 공고 본문(문단 보존) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |
 | `homepage_url` | `string` 또는 `null` | 아니오 | (상세) 주최기관 홈페이지 |
 | `manager_email` | `string` 또는 `null` | 아니오 | (상세) 담당자 이메일 |
@@ -1550,6 +1570,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `application_url` | `string` 또는 `null` | 아니오 | 외부 홈페이지 지원 목적지(대표 홈페이지와 별개) |
 | `company` | `string` 또는 `null` | 아니오 | 회사명 |
 | `deadline` | `string` 또는 `null` | 아니오 | 공고 마감일(ISO) |
 | `detail_url` | `string` 또는 `null` | 아니오 | 상세페이지 링크 |

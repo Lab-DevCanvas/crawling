@@ -18,6 +18,21 @@ from src.core.types.persistence.schema_versions import (
 )
 
 
+class CollectedFact(BaseModel):
+    """원문에서 수집한 표시용 조건. 자격 판정 결과가 아니다."""
+
+    key: str
+    label: str
+    value: str
+
+
+class CollectedContent(BaseModel):
+    """수집 원문의 본문과 공개 조건. 기존 문서는 비어 있을 수 있다."""
+
+    description: str | None = None
+    facts: list[CollectedFact] = Field(default_factory=list)
+
+
 class CrossSourceRef(BaseModel):
     """같은 활동을 볼 수 있는 다른 출처 하나 — `src/core/types/persistence/common_activity.py`의
     `CrossSourceRef` dataclass와 동일한 필드 — 어떤 문서끼리 같은 활동으로 묶이는지는
@@ -139,6 +154,9 @@ class ActivityCreate(ActivityBase):
 class ActivityRead(ActivityBase):
     """API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 함께 내려준다."""
 
+    collected_content: CollectedContent | None = Field(
+        default=None, description="원문에서 직접 수집한 설명과 조건"
+    )
     id: str = Field(..., description="Mongo _id를 문자열로 변환한 값")
     opportunity_id: str = Field(
         ...,

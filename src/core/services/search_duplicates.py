@@ -22,6 +22,7 @@ def normalized_duplicate_title(value: str | None) -> str:
     """
     return _title(value or "")
 
+
 def _specific_official_url(value: object) -> str | None:
     if not isinstance(value, str):
         return None

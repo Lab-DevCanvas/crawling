@@ -606,9 +606,7 @@ def crash_alert(target: WebhookTarget, logger: Logger, *, publish: bool = True):
         # 발행이 실패해도 여기서 멈추지 않는다: 이 자리는 실패를 알리는 길 위다.
         if error is not None and publish:
             repair_events.publish(
-                repair_events.from_exception(
-                    error, trace_id=trace_id, dag=dag_id, task=task_id
-                )
+                repair_events.from_exception(error, trace_id=trace_id, dag=dag_id, task=task_id)
             )
         report = (
             None

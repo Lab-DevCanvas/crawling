@@ -207,6 +207,42 @@ class RawRepository:
         archived["superseded_at"] = superseded_at
         self._versions_collection.insert_one(archived)
 
+    def detail_candidates(self, *, after: str, limit: int) -> list[dict]:
+        """본문 보충 후보를 원본 ID 순으로 읽는다. 마감 공고도 포함한다."""
+        return list(
+            self._collection.find({"source_native_id": {"$gt": after}})
+            .sort("source_native_id", 1)
+            .limit(limit)
+        )
+
+    def fill_missing_details(self, native_id: str, patch: dict) -> dict:
+        """빈 상세 필드만 보충하고 raw 이력·해시를 갱신한다. 수집 시각과 동시 수집 값은 보존한다."""
+        if set(patch) & _META_FIELDS or "source" in patch:
+            raise ValueError("상세 보충에 저장 메타 필드를 쓸 수 없다")
+        for _ in range(self._MAX_VERSION_TRANSITION_RETRIES):
+            existing = self.find_by_native_id(native_id)
+            if existing is None:
+                raise RuntimeError("보충할 원본이 사라졌다")
+            item = {k: v for k, v in existing.items() if k not in _META_FIELDS}
+            additions = {
+                k: v
+                for k, v in patch.items()
+                if (
+                    not item.get(k)
+                    or (k == "period_status" and item.get(k) == "unknown")
+                    or (k == "period_basis" and item.get(k) == "no_period_data")
+                )
+                and v not in (None, "", [], {})
+            }
+            if not additions:
+                return existing
+            item.update(additions)
+            if self._claim_version_transition(
+                item, existing, native_id, self._content_hash(item), refresh_seen=False
+            ):
+                return {**item, "source_native_id": native_id}
+        raise RuntimeError("상세 보충 중 원본 갱신 경합")
+
     def application_url_candidates(
         self, *, today: str, include_expired: bool, after: str, limit: int
     ) -> list[dict]:

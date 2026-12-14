@@ -51,7 +51,27 @@ def test_parse_detail_extracts_fields(monkeypatch):
 
     assert result["period_status"] == "ongoing"
     assert result["period_end"] == "2026-11-15"
+    assert result["detail_text"] is None
     assert result["categories"] == ["학술"]
     assert result["targets"] == ["대학생", "직장인/일반인"]
     for key in ("benefits", "regions", "homepage_url"):
         assert key in result
+
+
+@pytest.mark.parametrize("referenced", [True, False])
+def test_detail_body_preserves_paragraphs_and_inline_text(referenced):
+    import json
+
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(_read("linkareer_activity_detail.html"), "html.parser")
+    payload = json.loads(soup.find("script").string)
+    state = payload["props"]["pageProps"]["__APOLLO_STATE__"]
+    body = "<p>대학<strong>생</strong> 모집</p><p>지원방법<br>온라인 접수</p>"
+    state["Activity:360881"]["detailText"] = {"__ref": "Text:1"} if referenced else body
+    state["Text:1"] = {"text": body}
+    html = '<script id="__NEXT_DATA__">' + json.dumps(payload) + "</script>"
+    assert (
+        LinkareerActivityCollector()._parse_detail(html, "360881")["detail_text"]
+        == "대학생 모집\n지원방법\n온라인 접수"
+    )

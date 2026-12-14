@@ -45,7 +45,10 @@ READ_ONLY: tuple[tuple[str, str], ...] = (
     ("scripts/orchestration/auto_repair.py", "같은 이유 — 고리를 부르는 순서도 울타리의 일부다"),
     ("scripts/orchestration/repair_events.py", "깨우는 신호를 고치면 무엇이 깨우는지가 바뀐다"),
     ("scripts/audit_trail.py", "기록을 남기는 자리를 고치면 기록 없는 회차가 성공이 된다"),
-    ("scripts/orchestration/notifications.py", "알림을 끄면 아무도 모르게 지나간다 — 발행 한 줄도 여기 있다"),
+    (
+        "scripts/orchestration/notifications.py",
+        "알림을 끄면 아무도 모르게 지나간다 — 발행 한 줄도 여기 있다",
+    ),
     ("scripts/orchestration/remote.py", "원격으로 보낼 수 없는 모양을 거절하는 울타리가 여기 있다"),
     ("dags/", "배선을 고치면 판정을 부르지 않는 경로를 만들 수 있다"),
 )
@@ -71,6 +74,7 @@ def read_only_prefix(pattern: str) -> str:
     """`READ_ONLY`의 한 줄에서 앞자리만 뗀다. 끝의 `*`는 표기이고 비교에 쓰지 않는다."""
     return pattern.removesuffix("*")
 
+
 #: 시험에서 **지워지거나 약해지면** 증거가 사라지는 자리.
 TEST_PREFIX = "tests/"
 
@@ -94,9 +98,7 @@ _SKIP_MARKERS = (
 _SKIP_WITH: tuple[str, tuple[str, ...]] = ("pytestmark", ("skip", "xfail"))
 
 #: 단정을 없애는 가장 싼 길들. `assert True`는 무엇도 지키지 않으면서 통과한다.
-_WEAKENED_ASSERTIONS = re.compile(
-    r"^\+\s*(assert True\b|assert 1\b|pass\s*#|return\s*#)", re.M
-)
+_WEAKENED_ASSERTIONS = re.compile(r"^\+\s*(assert True\b|assert 1\b|pass\s*#|return\s*#)", re.M)
 
 
 @dataclass(frozen=True)
@@ -209,15 +211,11 @@ def _test_evidence(change: Change) -> list[str]:
 
 
 def _added_assertions(diff: str) -> int:
-    return sum(
-        1 for line in diff.splitlines() if line.startswith("+") and "assert" in line
-    )
+    return sum(1 for line in diff.splitlines() if line.startswith("+") and "assert" in line)
 
 
 def _removed_assertions(diff: str) -> int:
-    return sum(
-        1 for line in diff.splitlines() if line.startswith("-") and "assert" in line
-    )
+    return sum(1 for line in diff.splitlines() if line.startswith("-") and "assert" in line)
 
 
 #: 근거를 요구하는 자리. 문서는 요구하지 않는다 — 규약이 강제로 끌고 오는 파일이라 근거를 적게

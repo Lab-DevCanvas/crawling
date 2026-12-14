@@ -21,11 +21,12 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import pathlib
+import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
 NEWLINE = chr(10)
 
@@ -110,9 +111,7 @@ def read_result(ok: bool, output: str) -> Result:
     )
 
 
-def run_round(
-    runner, command: Sequence[str]
-) -> Result:  # noqa: ANN001 — 돌리는 쪽을 주입받는다
+def run_round(runner, command: Sequence[str]) -> Result:  # noqa: ANN001 — 돌리는 쪽을 주입받는다
     """명령을 돌리고 결과를 읽는다. `runner`는 (명령) → (통과했는가, 출력)이다."""
     ok, output = runner(list(command))
     return read_result(ok, output)
@@ -229,9 +228,9 @@ def put_file(run, path: str, payload: dict[str, object]) -> str:  # noqa: ANN001
     base64로 싣는 이유: 오류 본문에는 어떤 글자든 올 수 있고, 원격 울타리는 그중 여럿을
     거절한다. 글자를 가리지 않는 모양으로 바꿔 보내면 그 거절이 회차를 죽이지 않는다.
     """
-    encoded = base64.b64encode(
-        json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    ).decode("ascii")
+    encoded = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode(
+        "ascii"
+    )
     # 두 번에 나누고 `;` 없이 적는 이유: 원격 울타리가 `;`도 거절한다. 한 줄에 두 문장을
     # 넣으려면 `;`나 줄바꿈이 필요하므로, 폴더 만들기를 따로 돌린다.
     parent = path.rsplit("/", 1)[0] if "/" in path else "."
@@ -271,10 +270,7 @@ def _execute(command: Sequence[str], cwd: str, timeout: int) -> tuple[bool, str]
         timeout=timeout,
         check=False,
     )
-    return completed.returncode == 0, (completed.stdout or "") + (
-        completed.stderr or ""
-    )
-
+    return completed.returncode == 0, (completed.stdout or "") + (completed.stderr or "")
 
 
 @dataclass(frozen=True)
@@ -372,10 +368,26 @@ def _launch_problem(launch: Launch, run) -> str | None:  # noqa: ANN001
     if not launch.loop_image:
         return None
     needed = [
-        (launch.env_file, "REPAIR_ENV_FILE", "고리의 자격증명이 든 파일 — 없으면 모형을 부를 수 없다"),
-        (launch.gh_config, "REPAIR_GH_CONFIG", "gh 로그인 폴더 — 없으면 밀고 병합하는 단계에서 끊긴다"),
-        (launch.workspace, "REPAIR_WORKSPACE", "고리가 일하는 작업 복사본 — 사람이 한 번 만들어 둔다"),
-        (launch.deploy_dir, "REPAIR_DEPLOY_DIR", "배포가 도는 폴더 — 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다"),
+        (
+            launch.env_file,
+            "REPAIR_ENV_FILE",
+            "고리의 자격증명이 든 파일 — 없으면 모형을 부를 수 없다",
+        ),
+        (
+            launch.gh_config,
+            "REPAIR_GH_CONFIG",
+            "gh 로그인 폴더 — 없으면 밀고 병합하는 단계에서 끊긴다",
+        ),
+        (
+            launch.workspace,
+            "REPAIR_WORKSPACE",
+            "고리가 일하는 작업 복사본 — 사람이 한 번 만들어 둔다",
+        ),
+        (
+            launch.deploy_dir,
+            "REPAIR_DEPLOY_DIR",
+            "배포가 도는 폴더 — 되돌린 컨테이너가 쓸 `.env`가 그 자리에 있다",
+        ),
     ]
     for value, knob, why in needed:
         if not value:
@@ -407,7 +419,7 @@ def attempt_round(launch: Launch, state: dict[str, object], trace_id: str) -> St
             missing,
             "failure",
         )
-    event = dict(state.get("event") or {})  # type: ignore[arg-type]
+    event = dict(cast(dict[str, object], state.get("event") or {}))
     # 입력은 **호스트에** 적고(그 폴더를 컨테이너에 걸어 준다), 회차는 이미지 안에서 돈다.
     put_file(host, launch.round_input, {**event, "trace_id": trace_id})
     run = round_runner(launch)
@@ -665,7 +677,7 @@ def _write_counts(path: str, counts: dict[str, object]) -> None:
 
 def _bump_attempt(path: str, fingerprint: str) -> int:
     counts = _counts(path)
-    now = int(counts.get(fingerprint, 0) or 0) + 1
+    now = int(cast(int | str, counts.get(fingerprint, 0) or 0)) + 1
     counts[fingerprint] = now
     _write_counts(path, counts)
     return now
@@ -796,7 +808,7 @@ def _roll_back(run, result: Result) -> tuple[bool, str]:  # noqa: ANN001
     그 상태는 무엇이 도는지 말해 주지 않는다."""
     commands = result.payload.get("rollback_commands") or []
     transcript = []
-    for step in commands:  # type: ignore[union-attr]
+    for step in cast(list[list[str]], commands):
         # 셸을 거치지 않는다. 한때 `bash -lc`로 이어 붙인 한 줄을 보냈는데, 그 줄을 그 기계로
         # 보내는 울타리가 `&`를 거절해 되돌리기가 집행 직전에 예외로 죽었다 — 검증을 통과하지
         # 못한 리비전이 그대로 돌면서 아무도 되돌리지 않는 상태다.

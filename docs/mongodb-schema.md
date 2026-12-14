@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.13 · 최종 갱신: 2026-12-12
+> 버전: 2.15 · 최종 갱신: 2026-12-14
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -412,7 +412,7 @@ class CommonActivity:
 
 ## 수집 시점 홈페이지 지원 URL
 
-`raw_jobkorea.application_url`은 원천에 등록된 홈페이지 지원 목적지다. 필드 없음은 미확인,
+`raw_jobkorea.application_url`과 `raw_saramin.application_url`은 원천에 등록된 홈페이지 지원 목적지다. 필드 없음은 미확인,
 `null`은 홈페이지 지원이 없다고 확인한 상태다. 상세 확인 실패는 필드를 채우지 않는다.
 `common_activities.application_url`과 조회 응답은 같은 주소를 담고, 기존 문서는 기본값
 `null`로 읽는다. `detail_url`은 원문 공고 주소로 유지한다. AI가 채우는 `application`과
@@ -420,7 +420,7 @@ class CommonActivity:
 
 조회·정렬 조건이 아니므로 별도 인덱스는 없다. 기본값이 있는 하위호환 추가라 스키마 버전은
 유지한다. 보충은 raw의 해시·버전 이력을 갱신하되 다른 내용과 전체 수집 시각을 보존한다.
-실행 절차는 [수집 표준](collector-integration.md)의 잡코리아 보충 절이 소유한다.
+실행 절차는 [수집 표준](collector-integration.md)의 채용 홈페이지 지원 URL 보충 절이 소유한다.
 
 ## `common_activities`에 필드를 하나 추가하는 절차
 
@@ -929,3 +929,11 @@ revision을 함께 넣어 오래된 전체 데이터가 새 변경을 덮어쓰�
 저장 이벤트마다 `$setOnInsert`를 사용하므로 재시도로 보관 기한이 늘어나지 않는다.
 요청 전체를 덮어쓰지 않아 완료 전에 실패해도 이미 적힌 단계가 남는다. TTL 삭제는 즉시 실행을
 보장하지 않는다. 동작과 조회 명령은 [AI 검색](ai-search.md)의 오류 원인 추적 절을 따른다.
+
+## 수집 원문 표시 모델
+
+`CommonActivity.collected_content`는 AI 정제와 독립적인 선택 필드다. 기존 문서는 `null`이다.
+`description`에는 수집된 본문을, `facts`에는 공개 가능한 원문 조건을 `{key, label, value}`로
+담는다. 표준 지역 코드나 자격 충족 여부로 해석하지 않는다. API `ActivityRead`와 저장 DTO는
+같은 구조이며, 중첩 DTO 복원은 `activity_dto_mapper.py`가 맡는다. 수집 매핑과 기존 데이터 보충은
+[수집 연동 표준](./collector-integration.md)의 절차를 따른다.
