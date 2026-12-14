@@ -113,6 +113,12 @@ class Feature:
     purpose: str
     required: tuple[str, ...]
     switch: str | None = None
+    #: 참일 때 기능을 **끄는** 설정(브레이크). `switch`의 반대다.
+    #:
+    #: 왜 따로 두는가: 안전을 위해 기본이 참인 브레이크가 있다(`marketing_dry_run`). 그것을
+    #: `switch`로 적으면 보고가 거꾸로 나오고, 브레이크가 걸린 상태를 "켜짐"이라고 말한다 —
+    #: 이 모듈이 막으려던 조용한 꺼짐이 보고 안에 생긴다.
+    brake: str | None = None
     #: 값이 없을 때 실제로 무엇이 일어나는가. 사람이 판단할 수 있게 적는다.
     when_absent: str = ""
     #: 값이 **쓸 수 있는 모양인지**까지 보는 필드 → 모양 이름.
@@ -253,6 +259,47 @@ FEATURES: tuple[Feature, ...] = (
         ),
     ),
     Feature(
+        name="마케팅 글 작성",
+        purpose="그날의 공고로 바깥 플랫폼에 올릴 글을 만든다.",
+        # 검색이 쓰는 키와 **다른 자리**다 — 섞으면 한도가 같이 깎이고 어느 쪽이 깎았는지
+        # 알 수 없다.
+        required=("marketing_google_ai_api_key",),
+        when_absent=("글을 한 편도 만들지 못한다. 회차는 돌지만 아무것도 올라가지 않는다."),
+    ),
+    Feature(
+        name="마케팅 발행 — Instagram",
+        purpose="만든 글을 Instagram에 올린다.",
+        required=("marketing_instagram_access_token", "marketing_instagram_account_id"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다. 나머지 플랫폼은 그대로 올린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — Threads",
+        purpose="만든 글을 Threads에 올린다.",
+        required=("marketing_threads_access_token", "marketing_threads_user_id"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — LinkedIn",
+        purpose="만든 글을 LinkedIn에 올린다.",
+        # LinkedIn은 글쓴이를 식별자로 받는다 — 토큰만 있으면 누구로 올릴지 정할 수 없다.
+        required=("marketing_linkedin_access_token", "marketing_linkedin_author_urn"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
+        name="마케팅 발행 — X",
+        purpose="만든 글을 X에 올린다.",
+        required=("marketing_x_api_key", "marketing_x_api_secret"),
+        brake="marketing_dry_run",
+        requires_feature="마케팅 글 작성",
+        when_absent="그 플랫폼만 건너뛰고 알린다.",
+    ),
+    Feature(
         name="공공데이터 계열 수집",
         purpose="정부 공개 API에서 정책·복지 정보를 받는다.",
         required=("data_go_kr_service_key_decoding",),
@@ -308,6 +355,14 @@ def describe(settings: Settings) -> list[FeatureStatus]:
             by_name[feature.name] = status
             continue
 
+        if feature.brake is not None and getattr(settings, feature.brake):
+            # 브레이크가 걸린 것은 **의도된 꺼짐**이다 — 스위치가 꺼진 것과 사람이 할 일이 같다
+            # (풀 작정이면 그 값을 바꾼다). 그래서 같은 상태로 보고한다.
+            status = FeatureStatus(feature=feature, state=FeatureState.OFF_BY_SWITCH)
+            statuses.append(status)
+            by_name[feature.name] = status
+            continue
+
         if feature.switch is not None and not getattr(settings, feature.switch):
             # 스위치가 꺼져 있으면 값은 보지 않는다. 끌 작정인 기능의 빈 값까지 함께 보고하면
             # "꺼짐(스위치)"인데 채워야 할 값이 있다는 뜻으로 읽혀 혼동을 준다.
@@ -352,13 +407,18 @@ def shape_reason(field_name: str) -> str:
     return ""
 
 
-#: 앱의 설정 필드가 **아닌데도** 이 저장소가 아는 키 — 배포 경로가 읽는 값이다. 사유를 함께
-#: 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
+#: 앱의 설정 필드가 **아닌데도** 이 저장소가 아는 키 — **앱 밖의 환경**이 읽는 값이다. 사유를
+#: 함께 적는다: 이유 없는 예외는 영구히 남아 그 자리를 다시 검사 밖으로 만든다.
+#:
+#: 앱 밖의 환경은 둘이다. **배포 경로**(배포 스크립트의 스위치, Compose가 조립에 쓰는 변수)와
+#: **오케스트레이터 기계**(`dags/_config.py`가 읽는 값). 뒤쪽은 이 저장소의 의존성을 쓸 수 없어
+#: `Settings`를 불러올 수조차 없고, 그래서 그 환경의 "한 곳"은 `Settings`가 아니라 그 파일이다
+#: (루트 `AGENTS.md`의 설정 규칙이 그 갈림을 소유한다).
 #:
 #: 왜 `Settings` 필드로 만들지 않는가: 그러면 아무도 읽지 않는 필드가 생기고, "이 설정이 앱의
 #: 동작을 바꾼다"는 거짓이 된다. 그렇다고 모르는 키로 두면 비밀값 정합 검사가 매번 이것을
 #: 고아로 신고한다 — 그 신고가 쌓이면 사람이 검사 결과를 읽지 않게 된다.
-DEPLOY_ONLY_ENV_KEYS: Final[dict[str, str]] = {
+NON_APP_ENV_KEYS: Final[dict[str, str]] = {
     "RAG_POSTGRES_PASSWORD": (
         "PostgreSQL 컨테이너의 비밀번호이자 접속 문자열의 일부. 앱은 완성된 DSN을 받으므로 "
         "이 값 자체는 앱 설정이 아니다(Compose 파일이 직접 읽는다)"
@@ -371,12 +431,20 @@ DEPLOY_ONLY_ENV_KEYS: Final[dict[str, str]] = {
         "배포 후 '무엇이 도는가'를 대조할 기대 조합 이름. 배포 스크립트가 읽는다 — 비우면 "
         "선언의 기본값을 쓴다"
     ),
+    "N8N_MARKETING_WEBHOOK_URL": (
+        "발행 워크플로를 깨우는 주소. **오케스트레이터 기계**가 읽는다(`dags/_config.py`) — "
+        "회차 컨테이너는 이 값을 보지 않으므로 앱 설정이 아니다"
+    ),
+    "N8N_WEBHOOK_SECRET": (
+        "그 주소를 아는 것만으로 발행이 돌지 않게 하는 머리말 값. 오케스트레이터가 보내고 "
+        "n8n이 맞춰 보는 값이라 양쪽 다 앱 밖이다(`scripts/wire_n8n.sh`가 n8n에 들려준다)"
+    ),
 }
 
 
-def deploy_only_env_keys() -> set[str]:
-    """배포 경로가 읽는, 앱 설정이 아닌 키 이름."""
-    return set(DEPLOY_ONLY_ENV_KEYS)
+def non_app_env_keys() -> set[str]:
+    """앱 밖의 환경(배포 경로·오케스트레이터)이 읽는, 앱 설정이 아닌 키 이름."""
+    return set(NON_APP_ENV_KEYS)
 
 
 def declared_env_keys() -> set[str]:
@@ -386,4 +454,6 @@ def declared_env_keys() -> set[str]:
         keys.update(feature.required)
         if feature.switch:
             keys.add(feature.switch)
+        if feature.brake:
+            keys.add(feature.brake)
     return {key.upper() for key in keys}

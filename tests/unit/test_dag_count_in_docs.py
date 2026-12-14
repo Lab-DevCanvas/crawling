@@ -52,6 +52,29 @@ NUMERALS = {
 #: 검사의 눈에서 사라진다 — 실제로 그렇게 두 문서가 전환 전의 수를 들고 있었다.
 CLAIM = re.compile(r"DAG (한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)(?: 개| 중|이 )")
 
+#: **표를 가리키며** 수를 말하는 꼴. `DAG`라는 낱말도 `개`도 없어서 위 표현이 지나친다 —
+#: 실제로 `docs/airflow-operations.md`가 같은 문서 안에서 "위 표의 **셋이** 깨어 있으며"와
+#: "위 표의 **넷**"을 둘 다 말하고 있었고, 어느 관문도 그것을 잡지 못했다. 맥락 없이 저장소를
+#: 어느 관문도 그것을 잡지 못했고, 사람 눈으로만 드러났다.
+#:
+#: 깨어 있는 DAG 수는 전체 수와 다르므로 **전체와 대조하지 않는다** — 대조하는 상대는
+#: `is_paused_upon_creation=False`인 DAG의 수다.
+AWAKE_CLAIM = re.compile(r"표의 (하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열)(?:이|가|만|은|는)?")
+
+#: 홀로 서는 꼴의 수사.
+STANDALONE_NUMERALS = {
+    1: "하나",
+    2: "둘",
+    3: "셋",
+    4: "넷",
+    5: "다섯",
+    6: "여섯",
+    7: "일곱",
+    8: "여덟",
+    9: "아홉",
+    10: "열",
+}
+
 #: 개수를 적는 안내 문서들.
 WATCHED = (
     "README.md",
@@ -185,3 +208,52 @@ def test_at_least_one_document_states_the_count():
     ]
 
     assert stated, "DAG 개수를 적은 안내 문서가 없다"
+
+
+def _awake_count() -> int:
+    """깨어난 채로 태어나는 DAG의 수 — `is_paused_upon_creation=False`인 것."""
+    found = 0
+    for path in sorted(DAGS_DIR.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            target = node.func
+            if not (isinstance(target, ast.Name) and target.id == "dag"):
+                continue
+            for keyword in node.keywords:
+                if (
+                    keyword.arg == "is_paused_upon_creation"
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value is False
+                ):
+                    found += 1
+    return found
+
+
+def test_the_awake_count_is_readable():
+    """셀 수 없으면 아래 확인이 조용히 통과한다."""
+    assert _awake_count() >= 1
+    assert _awake_count() in STANDALONE_NUMERALS, f"수사 목록에 없다: {_awake_count()}"
+
+
+def test_no_document_misstates_how_many_are_awake():
+    """**사람 눈으로만 잡히던 부류.** 표를 가리키며 수를 말하는 꼴은 `DAG`도 `개`도 없어서
+    기존 확인이 지나쳤다.
+
+    실제로 `docs/airflow-operations.md`가 한 문서 안에서 "표의 셋이 깨어 있으며"와 "표의 넷"을
+    둘 다 말하고 있었다. 깨어 있는 수가 틀리면 읽는 사람은 **지금 돌고 있는 것**을 잘못 안다 —
+    멈춘 줄 알고 손으로 돌리면 겹치고, 돌는 줄 알고 두면 아무도 그 일을 하지 않는다.
+    """
+    expected = STANDALONE_NUMERALS[_awake_count()]
+    wrong: list[str] = []
+
+    for relative in WATCHED:
+        path = CRAWLING_ROOT / relative
+        if not path.is_file():
+            continue
+        for claimed in set(AWAKE_CLAIM.findall(path.read_text(encoding="utf-8"))):
+            if claimed != expected:
+                wrong.append(f"{relative}: '표의 {claimed}'(깨어 있는 것은 {expected})")
+
+    assert not wrong, "문서가 깨어 있는 DAG 수를 틀리게 말한다 — " + "; ".join(wrong)

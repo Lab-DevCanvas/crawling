@@ -1,9 +1,36 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.13 · 최종 갱신: 2026-11-22
-> 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 여러 사이트에서 모아 MongoDB에
-> 저장하고, FastAPI로 조회 API를 제공하는 단일 저장소(모노레포)의 최상위 진입점이다. 데이터
-> 수집(collector) 계층, API 서버 계층, MongoDB 저장 계층이 한 저장소 안에 함께 있다.
+> 버전: 1.18 · 최종 갱신: 2026-12-12
+> 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 모아 저장하고, 조회·검색 API로
+> 내보내고, 그 과정을 **스스로 돌리고 감시하는** 단일 저장소(모노레포)의 최상위 진입점이다.
+> 수집·저장·API만 있는 저장소가 아니다 — 아래 지도가 실제로 들어 있는 부분 시스템 전부를
+> 가리킨다. 이 문서만 읽고도 무엇이 어디에 있는지 알 수 있어야 한다.
+
+> **지금 무엇이 막혀 있는지**는 [`docs/limitations.md`](docs/limitations.md)가 소유한다 — 자동 검사가 멈춰 있는 동안도 그 문서가 말한다.
+
+## 이 저장소에 무엇이 들어 있나
+
+여덟 덩어리다. **각 줄의 문서가 그 덩어리의 단일 출처**이고, 이 표는 길잡이다.
+
+| 덩어리 | 무엇을 하는가 | 코드 | 문서 |
+|---|---|---|---|
+| **수집(collector)** | 공고를 사이트·OpenAPI에서 모아 MongoDB에 넣는다 | `src/collectors/` | [collector 통합](docs/collector-integration.md) · [수집 정책](docs/source-crawl-policy.md) |
+| **정제(refinement)** | 모은 원본을 구조화·분류·중복병합·버전관리한다 | `pipelines/` | [데이터 정제](docs/data-refinement.md) |
+| **조회 API** | FastAPI로 항목·원본·작업 이력을 내보낸다 | `src/api/` | [API 참조](docs/api-reference.md) · [운영 API](docs/operations-api.md) |
+| **RAG / AI 검색** | 상황을 말하면 공고를 찾아 근거와 함께 돌려준다. **조합(변형)을 갈아끼울 수 있는 설계** — 자르는 방식·맞추는 방식·판정하는 주체를 따로 바꾼다 | `src/api/services/ai_search_service.py`, `deploy/rag-gcp/` | [RAG 안내](docs/rag-overview.md) · [AI 검색 계약](docs/ai-search.md) · [변형 가이드](docs/rag-variants-guide.md) |
+| **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열두 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
+| **마케팅 발행(n8n)** | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올린다.** Airflow가 깨우고 **n8n이 회차와 재시도를 맡는다** | `scripts/marketing/`, `marketing/`, `deploy/n8n/` | [마케팅 자동화](docs/marketing-automation.md) |
+| **평가 작업대** | 팀원이 평가 질문을 쓰고 정답을 매긴다(별도 앱·별도 포트) | `src/api/presenters/workbench_page.py` | [작업대 사용법](docs/workbench-guide.md) |
+| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 스물두 개 중 스무 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
+
+덩어리 사이의 **의존 방향**(어느 계층이 어느 계층을 부를 수 있는지)은 규칙이고 CI가 지킨다 —
+`scripts/checks/layer_imports.py`의 `LAYER_RULES`가 단일 출처다. 그 규칙과 끝내기 전 체크리스트는
+[`AGENTS.md`](AGENTS.md)에 있다.
+
+**지금 무엇이 켜져 있고 무엇이 키만 기다리는지**는 [제약](docs/limitations.md)이 소유한다.
+
+문서와 주석이 **자체 낱말**을 쓴다(회차·원장·관문·지문·쪽지…). 뜻은
+[용어집](docs/glossary.md)에 모여 있다 — 처음 읽을 때 한 번 보면 역추적할 일이 없다.
 
 ## 무엇부터 보면 되나
 
@@ -68,6 +95,12 @@ python scripts/run_collectors.py
 # ANTHROPIC_API_KEY가 있어야 실제로 돌며, 지금은 그 키가 없다 — docs/limitations.md 참고.
 python scripts/run_refinement.py
 
+# **이것 하나만 쳐 보면 된다** — 자동 검사가 돌리는 것을 로컬에서 같게 돌린다.
+# 명령 목록을 들고 있지 않고 .github/workflows/ci.yml을 읽어 그대로 돌리므로, 관문이
+# 늘어나면 여기도 자동으로 늘어난다(docs/ci-cd.md 참고).
+python scripts/verify_local.py
+
+# 낱낱이 돌리고 싶을 때 — 위 명령이 이 전부를 포함한다.
 # 테스트(mongomock, 실제 MongoDB 불필요)
 pytest -q
 
@@ -136,13 +169,14 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [설정/비밀관리](docs/secrets-and-config.md) | **비밀값이 어디에 사는가(Infisical)**, `.env`와의 관계와 우선순위, 배포 주입 경로, `Settings` 단일 진입점, 새 키 추가 절차 |
 | [Docker](docs/docker.md) | `Dockerfile` / `docker-compose.yml` 사용법 |
 | [운영 조회 API](docs/operations-api.md) | `GET /dashboard/sources`(소스별 운영 상태), `GET /metrics/summary`(서비스 지표 스냅샷)의 필드별 계산 근거 |
+| [마케팅 자동화](docs/marketing-automation.md) | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올리는** 회차 — 켜는 순서, 브레이크, 플랫폼을 더하는 절차, 3am에 어디를 보는가 |
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
-| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 4개, pre-commit 설치법, lint/타입/커버리지/정적 검사 |
+| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 6개(하나는 **손으로만** 돈다), pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
-| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열한 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
+| [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열두 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |
 | [Airflow 설계안](docs/airflow-orchestration-plan.md) | **왜** 그렇게 설계했는지 — 경계·메모리 배분·검증 관문·단계별 순서·위험 |
 | [구성 선택지](docs/orchestration-options.md) | 어느 기계 구성으로 운영할지 비교(회의 자료) |
 
@@ -166,15 +200,21 @@ src/core/ports/          # 교체 가능한 의존의 추상 인터페이스(typ
 src/infra/repositories/  # core/ports/의 Protocol을 구현하는 MongoDB 구체 클래스
 src/shared/generated/    # 코드젠 산출물(RawSource Enum 등, 손으로 안 고침)
 scripts/                 # 실행 스크립트(collector 일괄 실행, 정제 배치 실행, 생성물 재생성, 정적 검사)
+scripts/marketing/       # 바깥 플랫폼에 글을 올리는 회차의 진입점과, 그 회차가 아예 돌지
+                          # 못한 침묵을 보는 검사(docs/marketing-automation.md 참고)
 scripts/orchestration/   # DAG가 부르는 실행 모듈(컨테이너 실행·원격 색인·알림·변형 비교) —
                           # 표준 라이브러리만 쓴다(오케스트레이터 환경에 이 저장소 의존성이 없다)
-dags/                    # Airflow DAG 열한 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
+dags/                    # Airflow DAG 열두 개 + 값의 유일 진입점(_config.py)·자산 이름(_assets.py).
                           # **배선만 둔다** — 로직은 scripts/orchestration/에, 실제 일은 컨테이너 안에서.
                           # 전용 기계에 등록돼 있고, 어느 DAG가 깨어 있는지는
                           # docs/airflow-operations.md "깨어 있는 DAG"가 소유한다
 pipelines/               # 사람이 손으로 고치는 선언 — 검색 조합(variants.toml)과 평가 질문 집합.
                           # API가 읽는 시점은 docs/directory-structure.md가 소유한다
                           # (그래서 배포 판정 경로에 들어 있다)
+marketing/               # 마케팅 회차가 읽는 선언 — 플랫폼별 상한, 그날 무엇을 쓸 것인가,
+                          # 글 틀, 분야별 꼬리말. 사람이 가장 자주 바꾸는 것이 문구여서 코드와 갈랐다
+deploy/n8n/              # n8n이 발행 회차를 돌리는 워크플로와 그 강제 명령(회차의 실제
+                          # 명령을 이 폴더가 소유한다)
 cron/                    # cron으로 되돌릴 때 쓰는 수집 루프와 절차(평소에는 쓰지 않는다)
 sdk/                     # openapi.json에서 코드젠되는 TypeScript FE SDK
 tests/                   # pytest (unit + api, mongomock 사용)

@@ -4,7 +4,7 @@
 역할/범위: `client.py`(네트워크)와 `parser.py`(순수 파싱)를 엮는 얇은 층이다. API가 월 단위로
 응답하므로 "그 달을 받아 그날 키만 고른다"가 수집 흐름의 전부다.
 
-상세 조회는 **값을 덧붙이기만 한다.** 달력에는 기업·지원 주소가 없어 공고마다 상세를 한 번 더
+기업 홈페이지와 지원 링크는 모바일 상세에서, 본문은 별도 상세요강에서 읽는다.
 받는데, 그 요청이 실패해도 공고는 남는다(`detail_completes_item = False`) — 달력은 그 날짜에만
 그 공고를 싣기 때문에, 주소 하나를 더 얻으려다 공고를 버리면 그 공고는 다음 날 어디에도 없다.
 두 종류의 상세를 가르는 근거는 `src/collectors/outcome.py` 머리글이 소유한다.
@@ -53,9 +53,15 @@ class SaraminCollector(BaseCollector):
         )
 
     def _fetch_detail(self, item: dict) -> dict:
+        """모바일 상세에서 두 주소를 읽고 별도 본문을 덧붙인다."""
         native_id = str(item["source_job_id"])
         html = client.fetch_detail_raw(native_id)
-        return {
+        enriched: dict = {
             "homepage_url": parser.parse_homepage_url(html),
             "application_url": parser.parse_application_url(html, native_id),
         }
+        try:
+            enriched.update(parser.parse_body(client.fetch_body_raw(native_id)))
+        except Exception:  # noqa: BLE001 — 본문을 못 받아도 기업 주소는 남긴다
+            enriched.update({"detail_text": None, "body_image_urls": []})
+        return enriched

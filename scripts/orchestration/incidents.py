@@ -43,7 +43,21 @@ from typing import Final
 #: (`dags/_config.py`). 여기서 하나 더 읽으면 읽는 자리가 늘고, 그 대가로 얻는 것은
 #: "기계마다 경로를 바꿀 수 있다"뿐인데 기계는 셋 다 같은 배치로 만들어진다.
 #: 바꿀 필요가 생기면 부르는 쪽이 `ledger=`로 넘긴다.
-DEFAULT_LEDGER: Final = pathlib.Path("~/crawling/state/incidents.jsonl").expanduser()
+#:
+#: ## 왜 `/opt/airflow` 아래인가
+#:
+#: 이 파일은 **배포를 넘어 살아야 한다** — 보존 표는 90일을 적고 있고, 되돌아온 고장을
+#: 세는 일("같은 지문 10번째")은 그 90일이 실제로 있을 때만 뜻이 있다.
+#:
+#: 오케스트레이터 컨테이너에서 호스트로 이어진 자리는 `/opt/airflow` 하나뿐이다
+#: (`scripts/gcp_deploy_airflow.sh`의 `-v …/state:/opt/airflow`). 홈 디렉터리는 이어져
+#: 있지 않다 — 거기 두었을 때 이력은 **배포마다 0으로 돌아갔고**, 그러면 세 번째 재발도
+
+#: 줄 바꿈. 글자로 적는 이유는 이 저장소의 다른 표준 라이브러리 모듈과 같다 —
+#: 역슬래시가 도구를 지나며 사라지는 일이 있었다.
+NEWLINE = chr(10)
+#: 늘 "처음"으로 보인다. 그 거짓은 조용하다: 셈이 1이어도 알림은 정상으로 보인다.
+DEFAULT_LEDGER: Final = pathlib.Path("/opt/airflow/state/incidents.jsonl")
 
 #: 이 기간이 지난 줄은 쓸 때 함께 버린다. 숫자의 근거는 보존 표가 소유한다.
 RETENTION_DAYS: Final = 90
@@ -133,20 +147,50 @@ def record(
             "trace_id": trace_id,
         }
         path.parent.mkdir(parents=True, exist_ok=True)
-        # 줄이 줄어들 때(보존 기간을 넘긴 것이 있을 때)만 다시 쓴다. 그 밖에는 덧붙이기만
-        # 한다 — 매번 다시 쓰면 동시에 쓰는 두 작업이 서로의 줄을 지울 수 있다.
-        if len(rows) < len(_rows(path)):
-            body = "".join(f"{json.dumps(row, ensure_ascii=False)}\n" for row in [*rows, entry])
-            path.write_text(body, encoding="utf-8")
-        else:
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(f"{json.dumps(entry, ensure_ascii=False)}\n")
+        # **덧붙이기만 한다.** 전에는 보존 기간을 넘긴 줄이 있는 날에만 파일을 다시 썼는데,
+        # 바로 그 날이 줄을 잃는 날이었다: 동시에 알리는 두 작업 중 하나가 읽은 뒤 다른
+        # 하나가 쓰면, 먼저 쓴 줄이 통째로 사라진다. 사라지는 것은 **실패 기록**이고, 그것이
+        # 사라졌다는 사실은 아무 데도 남지 않는다.
+        #
+        # 그래서 지우는 일은 **하루 한 번 한 곳에서만** 한다(`prune()`). 그 사이 파일이
+        # 조금 길어지는 것은 읽는 쪽이 이미 기간으로 거르므로 판단을 바꾸지 않는다.
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{json.dumps(entry, ensure_ascii=False)}" + NEWLINE)
     except OSError:
         return Occurrence(signature=signature, nth=1, first_seen=stamp[:10], days_seen=1)
 
     days = {str(row.get("at", ""))[:10] for row in same} | {stamp[:10]}
     first = min(str(row.get("at", ""))[:10] for row in same) if same else stamp[:10]
     return Occurrence(signature=signature, nth=len(same) + 1, first_seen=first, days_seen=len(days))
+
+
+def prune(ledger: pathlib.Path | None = None) -> int:
+    """보존 기간을 넘긴 줄을 버리고, 버린 개수를 돌려준다.
+
+    ## 왜 적는 쪽이 하지 않는가
+
+    적는 일은 아무 때나 여러 작업이 동시에 한다. 그 자리에서 파일을 다시 쓰면 동시에 쓴 줄이
+    사라지고, **사라진 것이 실패 기록이라 사라졌다는 사실도 남지 않는다.** 그래서 적는 쪽은
+    덧붙이기만 하고, 지우는 일은 하루 한 번 도는 한 곳이 한다(`digest_and_prune()` —
+    그것을 부르는 자리는 `dags/daily_digest.py`다).
+
+    그 하루 작업이 혼자 돈다는 보장은 오케스트레이터가 준다(같은 작업이 겹쳐 돌지 않는다).
+    그보다 강한 보장이 필요해지면 잠금 파일을 둘 자리가 여기다.
+
+    실패하면 0을 돌려준다 — 정리는 **디스크를 위한 일**이고, 그것 때문에 하루 요약이 막히면
+    손해가 거꾸로 커진다.
+    """
+    path = ledger_path(ledger)
+    try:
+        rows = _rows(path)
+        kept = _fresh(rows, today=dt.datetime.now(dt.UTC).date())
+        if len(kept) == len(rows):
+            return 0
+        body = "".join(f"{json.dumps(row, ensure_ascii=False)}" + NEWLINE for row in kept)
+        path.write_text(body, encoding="utf-8")
+    except OSError:
+        return 0
+    return len(rows) - len(kept)
 
 
 @dataclass(frozen=True)
@@ -220,6 +264,26 @@ def _worth_saying(streak: Streak) -> bool:
     이상 나온 것(한 회차의 연쇄가 아니라 계속 터지는 상태).
     """
     return streak.days >= 2 or streak.count >= 3
+
+
+def digest_and_prune(
+    *,
+    days: int = DIGEST_DAYS,
+    now: dt.datetime | None = None,
+    ledger: pathlib.Path | None = None,
+) -> tuple[list[str], int]:
+    """요약에 붙일 줄들과, 그 참에 버린 묵은 줄의 개수.
+
+    ## 왜 둘을 한 함수로 묶는가
+
+    순서가 중요하다 — **읽은 뒤에** 버려야 한다. 먼저 버리면 그날 요약이 어제까지의 줄을 못
+    보고 나간다. 그 순서를 부르는 쪽(DAG)에 맡기면 자리마다 다르게 틀릴 수 있고, DAG는
+    배선만 두는 자리여서 순서 같은 규칙을 들고 있을 곳이 아니다.
+
+    정리를 적는 쪽에서 하지 않는 이유는 `prune()`에 적혀 있다.
+    """
+    lines = digest_lines(days=days, now=now, ledger=ledger)
+    return lines, prune(ledger)
 
 
 def digest_lines(

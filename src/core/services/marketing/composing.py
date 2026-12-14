@@ -21,6 +21,7 @@ import html
 import re
 from collections.abc import Mapping
 from typing import Final
+from src.shared.errors.base import ConfigurationError
 
 #: 틀이 쓸 수 있는 자리. 틀에 이 밖의 이름이 있으면 **채우지 않고 거절한다** — 조용히 빈칸으로
 #: 두면 그 글이 그대로 올라간다.
@@ -40,8 +41,10 @@ _SLOT = re.compile(r"\{\{\s*([^}\s][^}]*?)\s*\}\}")
 _COMMENT = re.compile(r"<!--.*?-->\s*", re.DOTALL)
 
 
-class TemplateError(Exception):
+class TemplateError(ConfigurationError):
     """틀이 모르는 자리를 쓰거나, 값이 모자란다."""
+
+    code = "MARKETING_TEMPLATE"
 
 
 def clean_text(raw: str) -> str:

@@ -100,6 +100,7 @@ def test_empty_environment_is_a_failure_not_a_silent_success(cli, monkeypatch, c
 def test_mask_directives_come_before_the_key_names_are_printed(cli, monkeypatch, capsys):
     """순서가 뒤집히면 그 사이에 찍힌 값이 공개 로그에 그대로 남는다."""
     _with_credentials(cli, monkeypatch, secrets=SECRETS)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
 
     assert cli.main(["--environment", "prod"]) == 0
     out = capsys.readouterr().out
@@ -107,6 +108,25 @@ def test_mask_directives_come_before_the_key_names_are_printed(cli, monkeypatch,
     assert out.index("::add-mask::") < out.index("2개 내보냈다")
     for value in SECRETS.values():
         assert f"::add-mask::{value}" in out
+
+
+def test_no_value_is_printed_when_this_is_not_github_actions(cli, monkeypatch, capsys):
+    """Actions 밖에서는 **값이 한 글자도** 나오지 않는다 — 키 이름만이다.
+
+    `::add-mask::<값>`은 Actions에게만 지시이고, 사람의 터미널에서는 값을 찍는 줄이다.
+    확인하려고 손으로 돌리는 것이 비밀값을 기록으로 내보내는 길이어서는 안 된다.
+    """
+    _with_credentials(cli, monkeypatch, secrets=SECRETS)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+    assert cli.main(["--environment", "prod"]) == 0
+    out = capsys.readouterr().out
+
+    assert "::add-mask::" not in out
+    for value in SECRETS.values():
+        assert value not in out, "값이 찍혔다"
+    for key in SECRETS:
+        assert key in out, "키 이름은 보여야 한다"
 
 
 def test_env_file_receives_the_values_only_when_asked(cli, monkeypatch, tmp_path, capsys):

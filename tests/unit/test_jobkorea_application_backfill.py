@@ -174,7 +174,7 @@ def test_cli_preview_and_validation(repositories, monkeypatch, capsys):
 
 
 def test_fetch_uses_fixed_origin_and_checks_id(monkeypatch):
-    html = (cli.CRAWLING_ROOT / "tests/fixtures/jobkorea_homepage.html").read_text()
+    html = (cli.CRAWLING_ROOT / "tests/fixtures/jobkorea_homepage.html").read_text(encoding="utf-8")
     fetch = Mock(return_value=html)
     monkeypatch.setattr(cli, "fetch_detail_raw", fetch)
     assert cli.fetch_application_url("50498095") == "https://dbgroup.recruiter.co.kr"

@@ -28,6 +28,17 @@ class AppError(Exception):
         super().__init__(detail)
 
 
+class ConfigurationError(AppError):
+    """저장소가 들고 있는 선언·설정·틀을 읽을 수 없을 때(500).
+
+    요청이 아니라 **배포된 것 자체**가 잘못된 경우다. 400으로 돌려주면 부르는 쪽이 값을 고쳐
+    다시 시도하게 되는데, 고칠 것은 저장소 안에 있으므로 몇 번을 다시 보내도 같은 답이 온다.
+    """
+
+    http_status = 500
+    code = "CONFIGURATION_INVALID"
+
+
 class NotFoundError(AppError):
     """리소스가 존재하지 않을 때(404)."""
 

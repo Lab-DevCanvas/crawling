@@ -17,7 +17,7 @@ from pathlib import Path
 
 from scripts.infisical import Credentials, empty_keys, fetch_secrets, login, missing_keys
 from src.shared.config import Settings
-from src.shared.config.readiness import declared_env_keys, deploy_only_env_keys
+from src.shared.config.readiness import declared_env_keys, non_app_env_keys
 
 #: 검사하는 환경. 로컬 개발과 배포 서버가 쓰는 둘만 본다 — 쓰지 않는 환경이 비어 있는 것은
 #: 문제가 아니고, 그것까지 위반으로 보면 검사가 늘 빨간불이 된다.
@@ -28,6 +28,13 @@ CHECKED_ENVIRONMENTS: tuple[str, ...] = ("dev", "prod")
 #: 이유를 함께 적게 한 것은 "임시로 넣어 둔 예외"가 영구히 남는 것을 막기 위함이다. 값을 구하면
 #: Infisical에 넣고 여기서 지운다 — 지우지 않으면 그 키가 빠진 것을 검사가 영원히 눈감아 준다.
 DECLARED_ABSENT: dict[str, str] = {
+    # --- 자동 수정 고리: 자격증명을 사람이 만든다 (2026-12-12) ---
+    "CLAUDE_CODE_OAUTH_TOKEN": (
+        "자동 수정 고리의 구독 자격증명이다. `claude setup-token`으로 **사람이** 만들어야 "
+        "하고(브라우저 로그인이 필요하다) 기계가 대신 만들 수 없다. 없는 동안 고리는 기동을 "
+        "거부하므로(src/core/services/repair/budget.py) 비어 있는 것이 안전한 상태다 — "
+        "다른 기능은 이 값을 보지 않는다. 넣으면 이 항목을 지울 것"
+    ),
     # --- 마케팅 자동화: 사람이 플랫폼 콘솔에서 받아 오는 중이다 (2026-12-01) ---
     #
     # 코드는 섰다 — 선정·조판·게시·알림과 선언·틀까지. 비어 있는 것은 **플랫폼이 내주는
@@ -36,6 +43,11 @@ DECLARED_ABSENT: dict[str, str] = {
     #
     # 그래서 **없다고 기동이 막히지 않는다.** 비어 있는 플랫폼은 회차가 건너뛰고 알린다 —
     # 받아 온 순서대로 켜 나갈 수 있어야 하기 때문이다. 아래 항목은 **넣으면 지울 것**이다.
+    "MARKETING_DRY_RUN": (
+        "전체 브레이크다. 없는 것이 **안전한 상태**다 — 코드의 기본값이 참이라(글만 만들고 "
+        "올리지 않는다) 값이 없으면 아무것도 바깥에 올라가지 않는다. 올릴 준비가 됐을 때 "
+        "거짓으로 넣는다"
+    ),
     "MARKETING_GOOGLE_AI_API_KEY": (
         "마케팅 글을 쓰는 모델의 키다. 검색이 쓰는 키와 달라야 한도가 나뉜다. 넣으면 이 항목을 지울 것"
     ),
@@ -205,11 +217,12 @@ def find_violations(repo_root: Path, credentials: Credentials) -> list[str]:
     # 기능 선언이 요구하는 키도 함께 본다. `.env.example`은 "이 저장소가 아는 키"를 말할 뿐
     # "어느 기능이 그 값을 필요로 하는가"는 말하지 않는다 — 그쪽은 기능 선언이 소유한다.
     expected |= declared_env_keys()
-    # `Settings` 필드가 **아닌데도** 코드가 아는 키가 있다: 배포 경로가 쓰는 값이다(배포
-    # 스크립트의 스위치, Compose가 조립에 쓰는 변수). 그 둘은 앱 설정이 아니므로 `Settings`에
-    # 필드를 만들 수 없고(만들면 아무도 읽지 않는 필드가 생긴다), 그렇다고 "모르는 키"도 아니다
+    # `Settings` 필드가 **아닌데도** 코드가 아는 키가 있다: 앱 밖의 환경이 쓰는 값이다(배포
+    # 스크립트의 스위치, Compose가 조립에 쓰는 변수, 오케스트레이터가 읽는 값). 그것들은 앱
+    # 설정이 아니므로 `Settings`에 필드를 만들 수 없고(만들면 아무도 읽지 않는 필드가
+    # 생긴다), 그렇다고 "모르는 키"도 아니다
     # — 선언 파일이 그 목록을 갖는다. 선언에 없는 키는 그대로 모르는 키로 본다.
-    known = {name.upper() for name in Settings.model_fields} | deploy_only_env_keys()
+    known = {name.upper() for name in Settings.model_fields} | non_app_env_keys()
     token = login(credentials)
     violations: list[str] = []
     for environment in CHECKED_ENVIRONMENTS:

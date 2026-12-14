@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Final
 
 from src.shared.config.settings import CRAWLING_ROOT
+from src.shared.errors.base import ConfigurationError
 
 #: 정답집 폴더의 기본 위치. 테스트는 다른 경로를 넘긴다.
 DEFAULT_GOLDEN_DIR: Final = CRAWLING_ROOT / "pipelines" / "golden"
@@ -49,12 +50,14 @@ _REFINEMENT_FILENAME: Final = "refinement.toml"
 LABEL_RELEVANT: Final = "O"
 
 
-class GoldenSetError(ValueError):
+class GoldenSetError(ConfigurationError):
     """정답집을 읽을 수 없거나 말이 되지 않는다.
 
     `AppError`를 쓰지 않는 이유: 요청 처리 중의 실패가 아니라 평가를 돌리기 전의 입력 오류다.
     HTTP 상태로 번역할 대상이 아니고, 어느 파일의 무엇을 고쳐야 하는지만 말하면 된다.
     """
+
+    code = "REFINEMENT_GOLDEN_SET_DECLARATION"
 
 
 @dataclass(frozen=True)

@@ -1,27 +1,54 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.23 · 최종 갱신: 2026-11-22
-> 역할/범위: 이 저장소의 GitHub Actions 워크플로 4개가 각각 언제 무엇을 검사하는지, 그리고 같은
+> 버전: 3.25 · 최종 갱신: 2026-12-11
+> 역할/범위: 이 저장소의 GitHub Actions 워크플로 6개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
 > **규칙 자체**는 여기서 정의하지 않는다 — 규칙 본문은 [`layer-responsibilities.md`](./layer-responsibilities.md),
 > [`coding-standards.md`](./coding-standards.md), [`testing.md`](./testing.md)에 있고 이 문서는
 > "그것을 무엇이 언제 검사하는가"만 다룬다.
 
-## 워크플로 4개
+> 아래 장치가 **지금 실제로 도는지**는 [`limitations.md`](./limitations.md)가 소유한다 — 이 문서는 무엇이 어떻게 걸려 있는지를 말하고, 그것이 멈춰 있는지는 그쪽이 말한다.
+
+## 워크플로 6개
+
+**하나는 손으로만 돈다.** `n8n-wire.yml`에는 시계가 없다(`workflow_dispatch`뿐) — 마케팅을
+켜려면 **가장 먼저** 사람이 한 번 돌려야 하는 걸음이다. `secrets-refresh.yml`은 하루 한 번
+스스로 돌고 손으로도 돌린다.
+
+목차가 그 둘을 빠뜨리고 있던 동안 "자동으로 다 돈다"고 읽을 수 있었고, 손으로 돌려야 켜지는
+걸음은 아무도 돌리지 않으면 **아무것도 실패하지 않은 채로** 켜지지 않는다.
 
 배포 변경 판정과 완료 검증은 [실제 실행 커밋 기준](./deployment-gcp.md#커밋-기준-배포)을 따른다.
 
 | 워크플로 | 트리거 | 하는 일 |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | 모든 브랜치 push, PR | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
+| [`ci.yml`](../.github/workflows/ci.yml) | PR, `main` push | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
 | [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
 | [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
-| [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00 | 배포된 서버를 외부에서 상시 검증 |
+| [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00, **배포 직후**(`workflow_run`), 손으로도 | 배포된 서버를 외부에서 상시 검증 — 시계에만 맡기면 방금 올린 것이 실제로 서 있는지 최대 하루 뒤에 안다 |
+| [`secrets-refresh.yml`](../.github/workflows/secrets-refresh.yml) | 매일 UTC 09:15, 손으로도 | 비밀값 저장소의 값을 기계들에 다시 내려 준다 |
+| [`n8n-wire.yml`](../.github/workflows/n8n-wire.yml) | **손으로만**(`workflow_dispatch`) | n8n에 발행 워크플로를 넣고 켠다 — 마케팅을 켜려면 **가장 먼저** 해야 한다 |
 
 ### `ci.yml` — 머지 전 관문
 
 `test` 잡이 아래를 순서대로 실행한다. 하나라도 실패하면 브랜치가 빨간불이 된다.
+
+#### 언제 도는가 — 한 커밋에 판정은 하나다
+
+- 가지의 커밋은 **`pull_request`가** 본다. 그쪽이 **합친 결과**를 보므로 머지 판정에 맞다 —
+  가지 끝만 통과하고 합치면 깨지는 경우를 잡는다.
+- `push`는 **`main`만** 본다. 그 성공이 배포를 깨운다(`deploy-gcp.yml`의 `workflow_run`).
+- 같은 가지에 연달아 밀면 앞의 실행을 버린다(`concurrency`). `main`은 예외다 — 버린 실행은
+  **배포가 일어나지 않은 상태**를 만들고, 아무것도 실패하지 않았으므로 알림이 없다.
+
+전에는 `push`가 모든 가지를 보아서 PR이 열린 가지의 커밋마다 CI가 **두 번** 돌았다. 비용이
+두 배인 것보다 나쁜 것은 신호가 흐려지는 것이었다: 같은 검사 이름이 한 실행에서는 초록, 다른
+실행에서는 빨강으로 보여 "전부 통과했는가"에 답할 수 없다.
+
+남는 구멍: PR을 아직 열지 않은 가지는 검사를 받지 않는다. 그 작업은 PR을 여는 순간 한꺼번에
+검사받고, PR 없이는 `main`에 닿을 길이 없다. 기계가 보는 자리는
+`tests/unit/test_workflow_ordering.py`다.
 
 표가 아니라 **`.github/workflows/ci.yml`이 실제 목록을 소유한다** — 이 표는 그것을 사람이 읽을
 수 있게 옮긴 것이다. 한동안 이 표가 관문 아홉 개를 빠뜨리고 없는 스텝 하나를 적은 채로 있었고,
@@ -38,12 +65,16 @@
 | 라우터 레이어 규칙 | `python scripts/check_router_schema_separation.py` | 라우터가 자기 책임 범위를 벗어난 것(구현된 규칙 전부 — 규칙 집합은 하나뿐이다) |
 | 레이어 import 방향 | `python scripts/check_layer_imports.py` | 도메인 계층이 저장 기술·HTTP를 import하는 것 등 레이어 간 역방향 의존 |
 | 저장소 밖 참조 검사 | `python scripts/check_external_refs.py` | 문서·주석이 저장소 밖 자료를 근거로 삼지 않는지 |
+| 선언되지 않은 묶음 검사 | `python scripts/check_declared_deps.py` | 직접 들여오는 바깥 묶음이 모두 requirements에 선언돼 있는지 |
+| 문서 신선도 검사 | `python scripts/check_doc_freshness.py` | 고친 문서가 판 머리말을 함께 올렸는지 — 모양만 맞고 날짜가 뒤처진 문서를 다음 사람이 현재 사실로 읽는다 |
+| 막힘 문서 길 검사 | `python scripts/check_limitations_pointer.py` | 입구 문서들이 `limitations.md`를 가리키는지 — 소유자만 알고 입구는 모르면, 입구만 읽은 사람이 잘못된 전제로 일한다 |
 | 저장소 안 경로 실재 검사 | `python scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로가 실재하지 않는 것(구조를 옮기고 인용을 안 고친 것) |
 | 환경변수 직접 읽기 검사 | `python scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(그 키는 `.env.example`에 나타나지 않는다), 그리고 `.env`를 모듈 바닥에서 올리는 것(불러오기만 해도 프로세스 환경이 바뀐다) |
 | 토큰 추출 단일 지점 | `python scripts/check_token_transport.py` | `src/api/` 안에서 요청 헤더를 직접 들여다보는 것. 동작 테스트는 응답이 같으면 통과하므로 **지금 토큰을 어떻게 꺼내는가**를 보지 못한다 — 추출이 흩어진 상태는 TLS가 생겨 쿠키로 옮기려 할 때 비로소 드러나고, 그때 한 곳을 빠뜨리면 그 경로만 옛 방식으로 남는다 |
 | 수집 예약 중복 | `python scripts/check_duplicate_schedule.py` | 같은 일을 OS cron과 DAG가 **동시에** 깨우는 것. 둘이 함께 돌면 같은 소스를 두 번 긁고, 그 중복은 실패가 아니라 조용한 낭비로 남는다 |
 | 수집 경로 동일성 | `python scripts/check_collection_parity.py` | 수집을 깨우는 두 경로(cron·DAG)가 서로 다른 명령·다른 상한으로 갈라진 것 |
 | 색인 경로 동일성 | `python scripts/check_index_parity.py` | 색인을 깨우는 경로들이 갈라진 것 — 한쪽만 고치면 "고쳤는데 그대로"가 된다 |
+| 재시도 정책 | `python scripts/check_retry_policy.py` | 선언한 재시도 정책과 어긋난 DAG — 재시도의 소유권이 저장소에 있는 자리에 오케스트레이터 재시도를 겹치면 같은 실패가 두 번 세어진다 |
 | 등록 누락 | `python scripts/check_registration.py` | 새 구조물(폴더·DAG·비밀값·런타임 선언)을 만들고 **등록할 자리**에 적지 않은 것. 등록 자리가 여러 곳이라 사람이 기억하던 일을 기계로 옮긴 자리다 |
 | 문서 헤더·이력 로그 서식 | `python scripts/check_doc_format.py` | 문서 머리말과 `logs/` 이력 항목의 서식이 규격에서 벗어난 것 |
 | 프로필 최소수집 | `python scripts/check_profile_minimization.py` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)의 이름이 계정 계열 **선언**에 들어온 것. 입력 거절은 들어온 이름을 보는 것이고 애초에 그런 자리를 만드는 것은 막지 못한다 — 자리가 생기면 값을 넣는 경로도 곧 생긴다. 금지 이름 목록은 도메인이 소유하고 검사기는 그것을 읽는다 |
@@ -324,6 +355,9 @@ python scripts/check_router_schema_separation.py --rule inline_model  # 디버�
 python scripts/gen_source_enum.py                            # 생성 Enum 재생성
 python scripts/gen_raw_item_schemas.py                       # 소스별 raw 응답 모델 재생성
 python scripts/check_external_refs.py                        # 저장소 밖 참조
+python scripts/check_declared_deps.py                        # 선언되지 않은 묶음
+python scripts/check_doc_freshness.py                        # 문서 신선도
+python scripts/check_limitations_pointer.py                  # 막힘 문서 길
 python scripts/check_repo_paths.py                           # 저장소 안 경로 실재 여부
 python scripts/check_layer_imports.py                        # 레이어 import 방향
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
@@ -333,6 +367,7 @@ python scripts/check_console_encoding.py                     # 콘솔 출력 인
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
 python scripts/check_index_parity.py                         # 색인 경로 동일성(값·신원·울타리)
+python scripts/check_retry_policy.py                         # 재시도 정책
 python scripts/check_registration.py                         # 등록 누락(문서·CI·배포 판정)
 ```
 
@@ -342,12 +377,27 @@ python scripts/check_registration.py                         # 등록 누락(문
 
 ## 정적 검사 스크립트
 
+**스물한 개 중 둘은 관문이 아니다.** 그 둘을 왜 걸지 않는지는 코드가 사유와 함께 들고 있고
+(`scripts/checks/registration.py`의 `GATE_EXEMPT`), 등록부 관문이 "걸거나 사유를 적어라"를
+강제한다:
+
+| 스크립트 | 어디서 도나 | 왜 관문이 아닌가 |
+|---|---|---|
+| `check_env_readiness.py` | 배포가 기계에서 한 번 돌려 **보고만** 한다(`scripts/gcp_deploy.sh`) | 관문이 아니라 보고기다 — 값을 빠뜨려 꺼진 기능이 있는 것은 전환 중의 정상 상태일 수 있다. 막으면 켜 나가는 중에 배포가 멈춘다. **보고는 이 프로세스의 환경변수와 저장소 `.env`만 읽고 비밀값 저장소는 보지 않는다**(출처를 보고 첫 줄에 적는다) — 그래서 자기 기계에서 돌린 "값 없음"은 서버의 사실이 아니다. 서버의 답은 배포가 거기서 한 번 더 돌려 얻는다 |
+| `check_infisical_parity.py` | CI만 | 비밀값 저장소 자격증명이 필요해 로컬에서 돌 수 없다 |
+
+그래서 **로컬에서 전부 초록이어도 `check_infisical_parity.py`는 아직 안 돌았다.** 그 하나는
+CI가 처음 본다.
+
 `scripts/checks/` 패키지가 규칙 구현을 갖고 있고, `scripts/check_*.py`가 CLI 진입점이다.
 
 | 검사기 | 진입점 | 규칙 |
 |---|---|---|
 | 라우터 레이어 규칙 | `scripts/check_router_schema_separation.py` | 라우터가 책임 범위를 벗어난 것(규칙 목록의 단일 출처는 `scripts/checks/router_rules.py`의 `RULES`와 그 모듈 docstring 표). 규칙 집합은 하나뿐이고 `--rule`은 디버깅용으로 한 규칙만 돌려보는 수단이다 |
 | 저장소 밖 참조 | `scripts/check_external_refs.py` | 요구사항 관리 티켓 코드, 저장소 밖 문서·스프레드시트, 회차 번호가 붙은 인터뷰 참조, 저장소 밖 결정권자 인용, 저장소 밖 설계 산출물(seed) 참조, 다른 저장소·프로젝트 이름, 외부 협업 도구 페이지, clone하면 성립하지 않는 상위 경로 표기, 저장소 밖 작업 프로세스 용어(패턴 목록의 단일 출처는 `scripts/checks/external_refs.py`의 `PATTERNS`). 범위는 `DEFAULT_ROOTS`가 소유한다 — `logs/`도 `sdk/`(`.ts`/`.mjs`/`.json`)도 루트 설정 파일도 포함한다 |
+| 선언되지 않은 묶음 | `scripts/check_declared_deps.py` | `src`·`scripts`·`dags`·`tests`·`pipelines`가 직접 들여오는 바깥 묶음이 requirements 세 파일 중 하나에 선언돼 있는지. 함수 안에서 늦게 들여오는 것도 센다. 들여오는 이름과 묶음 이름이 다른 것(`bson`↔`pymongo`)은 `DISTRIBUTION_OF`가, 상위 묶음이 단단히 주어 선언하지 않는 것(`starlette`)은 `ALWAYS_PULLED_IN`이 단일 출처다 |
+| 문서 신선도 | `scripts/check_doc_freshness.py` | 고쳤는데 판 머리말을 올리지 않은 현재 상태 문서. 비교 기준(`origin/main`)과 달라진 문서만 보므로 전에 쌓인 것은 막지 않는다 — 새로 쌓이는 것을 멈추는 것이 먼저다. 기준을 찾지 못하면 사유를 적고 통과한다(얕게 받은 저장소에서는 알 수 없는 것이고, 알 수 없을 때 위반을 만들면 사람이 할 수 있는 일이 없다) |
+| 막힘 문서 길 | `scripts/check_limitations_pointer.py` | 입구 문서에 `limitations.md`로 가는 길이 없는 것. **내용은 보지 않는다** — 막힘의 내용을 입구에 베끼면 바뀔 때마다 여러 문서를 함께 고쳐야 하고, 걷어내는 것을 잊으면 거짓이 남는다. 링크는 한 번 걸면 내용이 어떻게 바뀌어도 낡지 않는다 |
 | 관계형 저장소 스키마 | `alembic upgrade head` → `alembic check` → 되돌리기·재적용 | **실행마다 생성되는 PostgreSQL 서비스 DB에서만 돈다.** 공유 dev/prod 접속정보를 사용하지 않으며 포크 PR도 동일하게 검증한다. 모델만 보는 테스트로는 알 수 없는 것을 본다: 마이그레이션이 실제 DB에서 적용되는가(문법·의존 순서·제약), 적용 결과가 모델과 일치하는가, 그리고 되돌릴 수 있는가 |
 | 문서 헤더·이력 로그 서식 | `scripts/check_doc_format.py` | 현재 상태 문서가 버전·갱신일과 역할/범위 두 줄로 시작하는지, 이력 로그가 대응 문서 인용 블록으로 시작하고 항목 제목 서식과 날짜 역순을 지키는지. 규칙 본문은 `docs/README.md`가 소유하고 이 검사기는 그것을 기계가 확인할 수 있는 형태로만 옮긴다. 자동 생성 문서와 작업 서사 로그는 대상이 아니며 그 판정 근거는 `scripts/checks/doc_format.py`에 있다 |
 | 저장소 안 경로 실재 | `scripts/check_repo_paths.py` | 문서·주석이 인용한 저장소 안 경로(최상위 폴더로 시작하는 표기, 마크다운 상대 링크, 최상위 폴더를 뗀 표기)가 실재하는지. 뗀 표기는 "끝이 같은 파일이 저장소에 있는가"로 본다. 인정하는 최상위 폴더 이름은 손으로 적지 않고 커밋된 내용에서 읽는다. 검사 범위와 제외 사유(`logs/`, 자리표시자, `KNOWN_ABSENT`)의 단일 출처는 `scripts/checks/repo_paths.py` |
@@ -359,6 +409,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 | 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금이 뒤쪽을 **거절**하므로 데이터는 지켜지지만 그 DAG 회차가 매번 실패로 끝나고, 사유가 "종료 코드 1"뿐이어서 원인을 가리키지 않는다 — 고칠 곳은 코드가 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |
 | 수집 경로 동일성 | `scripts/check_collection_parity.py` | 지금 쓰는 셸 경로와 DAG 배선이 **다른 명령을 띄우는** 것. 전환 뒤 "결과가 전과 같다"를 말할 근거가 거기서 나온다. 축이 둘이다 — 모양(인자가 빠지거나 더해지는 것)과 값(두 경로가 각자 들고 있는 기본값). 모양만 보면 배선이 셸의 값을 받아 쓰므로 **값이 함께 흘러가 통과한다.** 셸을 지운 뒤에는 아무것도 요구하지 않는다(단일 출처는 `scripts/checks/collection_parity.py`) |
 | 색인 경로 동일성 | `scripts/check_index_parity.py` | 색인이 배포가 세운 묶음에 **닿지 못하는** 것. 축이 셋이다 — 값(묶음 이름·환경파일 집합·서비스 이름, 그 기계의 감시 유닛이 읽는 자리까지), 신원(배포가 특권으로 닿는 디렉터리를 비특권 셸이 들여다보는 것), 울타리(색인 명령이 보낼 모양을 검사받지 않고 나가는 것). 값만 보던 때 경로는 맞았는데 **신원이 틀려** 색인 회차가 전부 거절됐다. 골든은 지금 그 기계를 세우는 배포 셸이다(단일 출처는 `scripts/checks/index_parity.py`) |
+| 재시도 정책 | `scripts/check_retry_policy.py` | 선언한 정책과 어긋나는 재시도 설정. 이 저장소의 재시도는 **거의 전부 0**이고 그것은 고른 정책이다 — 색인은 재시도의 소유권을 저장소(작업 상태 테이블)에 두었고, 거기에 오케스트레이터 재시도를 겹치면 같은 실패가 두 번 세어져 공고가 설계보다 빨리 '포기'로 간다. 그 상태는 아무것도 빨갛게 만들지 않는다. 범위와 정책 표의 단일 출처는 `scripts/checks/retry_policy.py` |
 | 등록 누락 | `scripts/check_registration.py` | 새로 더한 구조물이 **등록되어야 하는 자리에** 등록됐는지 — 새 최상위 폴더는 디렉터리 문서에, 런타임 선언 폴더는 배포 판정 경로와 이미지에, 새 검사기는 CI·pre-commit·`AGENTS.md` 세 자리 전부에, 새 DAG는 파싱 확인에. 이 저장소에서 반복된 결함의 **공통 원인 하나**를 막는다 — 빠뜨려도 아무것도 실패하지 않아 사람이 물어볼 때까지 남았다. 예외는 **이유와 함께** 등록하고, 가리키는 것이 사라지면 그것도 위반이다(부류와 예외의 단일 출처는 `scripts/checks/registration.py`의 `RULES`) 같은 검사기가 평가 지표도 본다 — `평가 지표 등록`(선언과 등록표의 구현이 한쪽에만 있는 지표), `무예산 경로`(예산이 필요한 지표가 기본 묶음에 구현을 얻은 것), `기준선 정합`(기준선에 있는데 선언에 없는 지표). |
 
 검사기들이 "어떤 파일을 보는가"(확장자 없는 루트 파일 처리, 커밋되지 않는 코드젠·빌드 산출물과

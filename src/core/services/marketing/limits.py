@@ -25,12 +25,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Final
 
+from src.core.ports.marketing_publisher import SKIP_PREFIX
+
 #: 올린 글을 남기는 원장. 세는 일과 되짚는 일을 같은 기록이 맡는다.
 POSTS_COLLECTION: Final = "marketing_posts"
 
 #: 상한에 걸려 넘긴 것은 **실패가 아니다** — 기다리면 다음 달에 풀린다. 그래서 건너뜀으로
-#: 읽히는 말머리를 쓴다(`PublishResult.skipped`가 이 말머리를 본다).
-SKIP_PREFIX: Final = "건너뜀"
+#: 읽히는 말머리를 쓴다. 그 말머리의 주인은 뜻을 정하는 자리다
+#: (`src/core/ports/marketing_publisher.py`) — 여기서 한 벌 더 적으면 한쪽만 바뀌는 날
+#: 건너뜀이 실패로 보고된다.
 
 
 def month_key(day: date) -> str:

@@ -10,6 +10,7 @@ RAG_DIR="/home/johnhan/rag-pilot"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/gcp_vm_ready.sh
 source "$SCRIPT_DIR/gcp_vm_ready.sh"
+RAG_ENV_RENDERED="" remote_script=""
 ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
 # 실패를 사람에게 알린다. `trap`으로 거는 이유: 되돌림 분기 하나에만 붙이면 그 앞에서 죽는
 # 경우(인자 오류, scp 실패, 렌더러 거절)는 조용히 끝난다 — 배포가 실패했다는 사실을 아무도
@@ -17,8 +18,14 @@ ARCHIVE="$(mktemp /tmp/rag-release.XXXXXX)"
 #
 # 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
 # "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+#
+# 지울 임시 파일은 **이 handler 안에서** 지운다. 따로 `trap`을 한 번 더 걸면 그것이 이 handler를
+# **덮어** 알림이 영구히 꺼진다(trap은 겹치지 않고 치환된다) — 그래서 배포가 실패해도 아무도
+# 듣지 못했다. 이름을 미리 비워 두는 이유: 아직 만들지 않은 파일 이름으로 handler가 들어와도
+# `rm -f`가 조용히 넘어가야 한다.
 notify_deploy_failure() {
   code=$?
+  rm -f "$ARCHIVE" "$RAG_ENV_RENDERED" "$remote_script"
   if [ "$code" -ne 0 ]; then
     python "$SCRIPT_DIR/notify_failure.py" --title 'RAG 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
   fi
@@ -28,7 +35,6 @@ trap notify_deploy_failure EXIT
 
 RAG_ENV_RENDERED="$(mktemp /tmp/rag-env.XXXXXX)"
 chmod 600 "$RAG_ENV_RENDERED"
-trap 'rm -f "$ARCHIVE" "$RAG_ENV_RENDERED"' EXIT
 git archive --format=tar.gz --output="$ARCHIVE" "$REVISION"
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$ARCHIVE" "$VM_NAME:/tmp/rag-release-$REVISION.tgz"
 
@@ -68,8 +74,14 @@ else
 fi
 gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
   --command="$LOG_RETENTION_REMOTE_COMMAND"
-gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
-  --command="sudo bash -s -- '$RAG_DIR' '$REVISION' '${EXPECTED_SEARCH_VARIANT:-}'" <<'RAG_DEPLOY'
+
+# 아래 본문을 **파일로 올려서 실행한다.** `bash -s`의 입력으로 흘려 넣지 않는 이유:
+# 윈도우의 ssh 구현(plink)이 그 입력 자리에 호스트 열쇠 질문의 답(`y`)을 먼저 써 넣어
+# 본문을 밀어내고, 원격 셸은 `y: command not found`로 끝난다. 그러면 **배포가 아무것도
+# 하지 않았는데** 로그에는 그 한 줄만 남아 사람이 어디를 볼지 알 수 없다 — 실제로 그랬다.
+# 파일로 올리면 어느 기계에서 배포하든 본문이 그대로 간다.
+remote_script="$(mktemp /tmp/rag-deploy.XXXXXX.sh)"
+cat >"$remote_script" <<'RAG_DEPLOY'
 set -euo pipefail
 RAG_DIR="$1"
 REVISION="$2"
@@ -246,3 +258,11 @@ systemctl enable --now taco-rag-watch.timer
 flock -u 9
 systemctl start taco-rag-cleanup.service
 RAG_DEPLOY
+gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$remote_script" \
+  "$VM_NAME:/tmp/rag-deploy-$REVISION.sh"
+# 지우기의 성공이 배포의 성공을 덮지 않게 종료 코드를 따로 들고 나온다.
+gcloud compute ssh --project="$PROJECT_ID" --zone="$ZONE" --quiet "$VM_NAME" \
+  --command="sudo bash /tmp/rag-deploy-$REVISION.sh '$RAG_DIR' '$REVISION' '${EXPECTED_SEARCH_VARIANT:-}'; status=\$?; rm -f /tmp/rag-deploy-$REVISION.sh; exit \$status"
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"

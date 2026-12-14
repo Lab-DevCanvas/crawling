@@ -93,6 +93,17 @@ DETAIL_HEADERS = {
     "Referer": "https://www.saramin.co.kr/",
 }
 
+#: 본문(상세요강)을 주는 주소. **공고 페이지에는 본문 글자가 없다** — 그 페이지는 본문 자리에
+#: 빈 iframe만 두고, 그 iframe이 이 주소를 불러 채운다. 2026-12-12에 공고 100건을 재 보니
+#: 그중 82건이 여기서 글자 본문을 주고 17건은 이미지뿐이었다(1건은 만료되어 404).
+#:
+#: 그래서 공고 페이지만 받으면 본문을 영원히 얻지 못한다 — 실제로 1,100여 건의 요약이 회사
+#: 이름 몇 글자로 남아 있었다. 머리 없는 브라우저는 필요하지 않다: 이것은 평범한 GET이다.
+BODY_URL_TMPL = (
+    "https://www.saramin.co.kr/zf_user/jobs/relay/view-detail"
+    "?rec_idx={rec_idx}&rec_seq=0"
+)
+
 
 def fetch_detail_raw(rec_idx: str) -> str:
     """공고 하나의 상세 페이지 HTML을 반환한다.
@@ -102,5 +113,18 @@ def fetch_detail_raw(rec_idx: str) -> str:
     """
     response = collector_http.get_detail(
         DETAIL_URL_TMPL.format(rec_idx=rec_idx), source=SOURCE, headers=DETAIL_HEADERS
+    )
+    return response.text
+
+
+def fetch_body_raw(rec_idx: str) -> str:
+    """공고 하나의 **본문**(상세요강) HTML을 반환한다.
+
+    공고 페이지와 다른 주소다 — 이유는 `BODY_URL_TMPL`에 적혀 있다. 예외를 빈 값으로 바꾸지
+    않는 이유는 `fetch_detail_raw()`와 같다."""
+    response = collector_http.get_detail(
+        BODY_URL_TMPL.format(rec_idx=rec_idx),
+        source=SOURCE,
+        headers={**DETAIL_HEADERS, "Referer": DETAIL_URL_TMPL.format(rec_idx=rec_idx)},
     )
     return response.text

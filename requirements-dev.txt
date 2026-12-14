@@ -6,3 +6,10 @@
 # 달라지므로, 느슨하게 두면 로컬 훅은 통과하고 CI의 `ruff format --check`만 실패한다.
 ruff==0.16.8        # lint + format, 설정은 pyproject.toml의 [tool.ruff]
 pre-commit>=4.0     # 커밋 전 검사 훅, 설정은 .pre-commit-config.yaml
+
+# 시험 네 개가 워크플로 파일을 읽어 방아쇠와 묶음을 고정한다
+# (`tests/unit/test_workflow_ordering.py`, `test_should_deploy.py`, `test_verify_local.py`,
+# `test_server_verify_reasons.py`). 전에는 선언이 없었고, `pre-commit`이 딸려 끌어온 덕에
+# 돌고 있었다 — 그것이 pyyaml을 떼는 날 시험 네 개가 **한꺼번에** 깨지고, 그 깨짐은 우리가
+# 고친 것과 아무 상관이 없어 찾는 데 가장 오래 걸리는 부류다.
+pyyaml>=6.0         # 워크플로 파일을 읽는 시험이 쓴다

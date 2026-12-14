@@ -207,6 +207,25 @@ MAX_FAILURE_OUTPUT: Final = 20_000
 Runner = Callable[[Sequence[str]], CommandResult]
 
 
+#: 기계의 로그에서 이 저장소의 회차를 찾는 꼬리표의 머리. 발행 회차가 쓰는 `taco-marketing`과
+#: 같은 모양이어야 한다 — 읽는 사람이 한 가지 규칙만 알면 되게.
+LOG_TAG_PREFIX: Final = "taco-"
+
+
+def _log_tag(spec: ContainerSpec) -> str:
+    """journald에서 이 회차를 거를 꼬리표.
+
+    이미지 이름에서 만드는 이유: 회차마다 이름을 따로 받으면 부르는 쪽이 하나를 빠뜨렸을 때
+    꼬리표가 비고, 그러면 그 회차의 줄만 조용히 섞인다. 이미지는 **항상 있다.**
+    """
+    name = spec.image.rsplit("/", 1)[-1].split(":", 1)[0] or "batch"
+    # 이미지 이름이 이미 머리를 달고 있으면 두 번 붙이지 않는다 — `taco-taco-…`는 사람이
+    # 오타로 읽고, 거르는 규칙을 두 가지로 만든다.
+    if name.startswith(LOG_TAG_PREFIX):
+        return name
+    return LOG_TAG_PREFIX + name
+
+
 def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> list[str]:
     """컨테이너를 띄우는 명령을 만든다.
 
@@ -219,12 +238,28 @@ def build_command(spec: ContainerSpec, *arguments: str, trace_id: str = "") -> l
     추적 식별자를 환경으로 넣는 이유: 그 컨테이너가 남기는 로그와 감사 기록이 이 회차와 같은
     글자를 적어야, 알림 하나로 양쪽을 찾을 수 있다. 덮는 값과 **섞지 않는다** — 덮는 값은
     허용 목록이 지키는 설정값이고, 이것은 설정이 아니라 사건의 이름이다.
+
+    ## 로그를 기계에 남기는 이유
+
+    `--rm`은 컨테이너가 끝나면 그 **로그까지** 지운다. 알림에 실리는 것은 요약과 역추적이고,
+    그 사이의 출력 — 어느 소재를 왜 건너뛰었는지, 몇 건에서 느려졌는지 — 은 사라졌다. 사람이
+    사흘 뒤에 "그날 무슨 일이 있었나"를 물으면 답할 자리가 없었다.
+
+    그래서 journald로 보낸다. 기계가 보존 기간을 소유하고(`scripts/gcp_vm_ready.sh`가
+    14일로 정한다), 꼬리표로 회차 종류를 가를 수 있다. 발행 회차는 이미 그렇게 돌고 있었고
+    (`deploy/n8n/run-round.sh`), 나머지만 빠져 있었다.
     """
     local = [
         *(["sudo"] if spec.sudo else []),
         "docker",
         "run",
         "--rm",
+        # `--rm`이 지우는 로그를 기계에 남긴다(위 docstring). 꼬리표가 없으면 모든 회차의
+        # 줄이 한 덩어리로 섞여, 읽는 사람이 무엇을 거를지 알 수 없다.
+        "--log-driver",
+        "journald",
+        "--log-opt",
+        f"tag={_log_tag(spec)}",
         f"--memory={spec.memory_limit}",
         f"--memory-swap={spec.memory_limit}",
         "--env-file",
@@ -671,6 +706,7 @@ def failure_reason(summary: dict[str, object]) -> str | None:
     if isinstance(failed, list) and failed:
         return f"실패한 소스가 있다: {', '.join(str(name) for name in failed)}"
     return None
+
 
 
 #: 보고 요약에 실을 꼬리 줄 수. 상자는 좁으므로 **마지막 몇 줄**만 — 원인은 보통 끝에 있다.

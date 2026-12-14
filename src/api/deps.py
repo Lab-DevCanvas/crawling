@@ -904,7 +904,9 @@ def get_interest_similarity_service() -> "InterestSimilarityService":
     if not settings.ai_search_enabled or not settings.ai_postgres_dsn:
         raise AISearchUnavailableError("관심사 비교 서버가 준비되지 않았습니다.")
     artifact = json.loads(
-        (Path(__file__).resolve().parents[2] / "pipelines/interest_embeddings.json").read_text()
+        (Path(__file__).resolve().parents[2] / "pipelines/interest_embeddings.json").read_text(
+            encoding="utf-8"
+        )
     )
     index = SearchIndexRepository(
         settings.ai_postgres_dsn,

@@ -377,34 +377,19 @@ class RagEvidenceConfig:
 
 @dataclass(frozen=True)
 class MarketingConfig:
-    """마케팅 DAG가 쓰는 값 전부.
+    """마케팅 DAG가 쓰는 값 전부 — **깨우는 데 필요한 것만.**
 
-    기계 이름이 필요한 이유: 글을 만들고 올리는 일은 **저장소 코드와 비밀값이 있는 기계**에서
-    해야 한다. 오케스트레이터 기계에는 둘 다 없다.
+    기계 이름·이미지·환경파일이 여기 없는 이유: 이 DAG는 회차를 돌리지 않는다. n8n이 돌리고,
+    그 명령은 `deploy/n8n/run-round.sh`가 소유한다(그 값들은 그 파일의 기본값이다). 쓰지 않는
+    값을 여기 두었던 대가가 실제로 있었다 — 문서가 일곱 개의 환경변수를 "바꾸면 듣는다"고
+    적고 있었고, 바꿔도 아무 일도 일어나지 않았다.
 
     창(`lookback_days`)을 값으로 두는 이유: 수집이 며칠 밀린 날 창이 좁으면 **쓸 공고를 하나도
-    찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 기계를 고치지 않고 창만 넓힐 수
+    찾지 못한다.** 실제로 서버가 멈춰 있던 날 그렇게 비었다. 회차를 고치지 않고 창만 넓힐 수
     있어야 한다.
-
-    ## 왜 기계와 환경파일을 수집에서 물려받는가
-
-    마케팅 회차는 **수집과 같은 이미지를 같은 기계에서** 돌린다 — 쓸 것이 수집이 쌓은 원장이고,
-    그 원장에 닿는 비밀값이 그 기계의 환경파일에 있다. 그래서 같은 값을 비밀값 저장소에 한 벌
-    더 넣지 않고 수집 쪽 값을 물려받는다. 한 벌 더 넣으면 기계를 옮기는 날 한쪽만 고쳐지고,
-    **그때 마케팅은 없는 기계로 접속하며 조용히 실패한다.**
-
-    물려받지 않고 비워 두었던 대가가 실제로 있었다: 기계 이름이 비어 오케스트레이터가 자기
-    기계에서 컨테이너를 띄우려 들었고, 그 기계에는 이미지도 환경파일도 없다.
     """
 
-    image: str
-    memory_limit: str
-    env_file: str
-    project: str
-    zone: str
-    vm_name: str
     lookback_days: int
-    kept_output: int
     timeout: timedelta
 
     #: n8n의 발행 워크플로를 깨우는 주소. **비면 깨울 수 없다** — 그 사실을 작업이 말한다.
@@ -418,20 +403,11 @@ class MarketingConfig:
     @classmethod
     def from_environment(cls) -> MarketingConfig:
         return cls(
-            image=_env("MARKETING_IMAGE", "taco-infocroll-api"),
-            memory_limit=_env("MARKETING_MEMORY_LIMIT", "500m"),
-            env_file=_env(
-                "MARKETING_ENV_FILE", _env("COLLECTOR_ENV_FILE", str(REPO_ROOT / ".env"))
-            ),
-            project=_env("MARKETING_GCP_PROJECT", _env("COLLECTOR_GCP_PROJECT", "")),
-            zone=_env("MARKETING_GCP_ZONE", _env("COLLECTOR_GCP_ZONE", "")),
-            vm_name=_env("MARKETING_VM_NAME", _env("COLLECTOR_VM_NAME", "")),
             lookback_days=int(_env("MARKETING_LOOKBACK_DAYS", "3")),
             # 브레이크(`MARKETING_DRY_RUN`)를 **여기서 읽지 않는다.** 읽으면 그 값이 이 기계의
             # 환경에 사는 셈이 되어, 브레이크를 푸는 일이 오케스트레이터 재시작을 요구한다.
             # 회차 컨테이너는 회차마다 새로 뜨므로 그쪽이 자기 환경에서 읽는다
             # (`Settings.marketing_dry_run`) — 비밀값 저장소의 값이 다음 회차부터 그대로 듣는다.
-            kept_output=int(_env("MARKETING_KEPT_OUTPUT", "4000")),
             timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
             n8n_webhook_url=_env("N8N_MARKETING_WEBHOOK_URL", ""),
             n8n_webhook_secret=_env("N8N_WEBHOOK_SECRET", ""),
@@ -558,4 +534,120 @@ class IndexConfig:
             ssh_conn_id=_env("INDEX_SSH_CONN_ID", "taco_index_vm"),
             reindex_batch_limit=int(_env("REINDEX_BATCH_LIMIT", "100")),
             reindex_max_new_chunks=int(_env("REINDEX_MAX_NEW_CHUNKS", "10000")),
+        )
+
+
+@dataclass(frozen=True)
+class RepairConfig:
+    """자동 수정 고리가 쓰는 값 전부.
+
+    고리를 **켜고 끄는 값을 따로 두지 않는다.** 자격증명이 없으면 기동 검사가 막으므로
+    (`src/core/services/repair/budget.py`의 `credential_problem`), 켜짐 여부를 묻는 자리가
+    하나다. 둘로 두면 "켜졌지만 돌지 않는다"와 "꺼졌다"가 구별되지 않고, 그 구별이 안 되는
+    상태에서 사람은 고리가 돌고 있다고 믿는다.
+
+    모형 이름을 값으로 받는 이유: 큰 모형과 작은 모형의 역할은 코드가 정하고
+    (`diagnose.MODEL_PLAN`), **어느 모형이 그 역할을 맡는지**는 바뀐다. 코드에 박으면 모형이
+    바뀔 때 고리의 판정부를 고쳐야 하는데 그 자리는 고리에게 읽기 전용이다.
+    """
+
+    #: 진단에 쓰는 모형. 진단이 틀리면 그 뒤 전부가 헛되므로 여기 쓰는 것이 가장 싸다.
+    big_model: str
+    #: 생성·정리·요약에 쓰는 모형.
+    small_model: str
+    #: 고리가 일하는 작업 복사본. **배포가 쓰는 디렉터리와 달라야 한다** — 같으면 고리가
+    #: 고치는 중인 파일로 배포가 돈다.
+    workspace: str
+    #: 기계용 이벤트가 쌓이는 자리와 어디까지 읽었는지 적는 자리.
+    event_ledger: str
+    event_marker: str
+    #: 되돌릴 때 쓰는 이름. `scripts/gcp_deploy.sh`의 `IMAGE_NAME`·`CONTAINER_NAME`과 **같은
+    #: 값이어야 한다** — 처음에 이미지 이름을 `taco-crawling`으로 적었는데 그 기계에 그런 이미지가
+    #: 없다. 되돌리기는 없는 태그를 걸려다 실패하고, 그 실패는 되돌려야 하는 순간에 처음 드러난다.
+    image: str
+    container: str
+    #: 모형 한 번 호출에 허용할 시간(초).
+    model_timeout: int
+    #: 한 작업에 허용할 시간.
+    timeout: timedelta
+    #: 회차가 **돌아야 하는 기계**. 비면 오케스트레이터에서 돈다.
+    #:
+    #: 기본값이 비어 있지 않은 이유: 오케스트레이터 컨테이너의 `/repo`는 읽기 전용이고 저장소
+    #: 의존성도 pytest도 없다. 그곳에서 회차를 돌리면 고리는 한 줄도 고치지 못하고 빨간 알림만
+    #: 쌓는다 — 그 상태는 "고리가 돈다"처럼 보인다.
+    vm: str
+    zone: str
+    project: str
+    #: 저장소 의존성과 pytest가 들어 있는 해석기. 그 기계의 `python`이 그것이라고 가정하지 않는다.
+    python: str
+    #: 회차가 도는 이미지. 회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 **어느 기계에도** 다
+    #: 있지 않아서 둔다 — `deploy/repair/`가 그 이미지를 만든다. 비우면 그 기계에서 그대로 돈다.
+    loop_image: str
+    #: 그 컨테이너가 될 사용자. 걸어 준 복사본의 주인이어야 git이 "dubious ownership"으로
+    #: 거절하지 않는다. 보호를 끄는 쪽보다 맞는 사용자로 도는 쪽이 문제에 더 가깝다.
+    run_as: str
+    #: 고리의 자격증명이 든 파일(`CLAUDE_CODE_OAUTH_TOKEN` 등). 컨테이너에 `--env-file`로
+    #: 들어간다 — 명령줄에 실으면 프로세스 목록과 작업 로그에 남는다. 작업 복사본 **밖**이어야
+    #: 한다(안이면 기동 검사가 잔재로 보고, 통합 단계가 함께 커밋한다).
+    env_file: str
+    #: 사람이 그 기계에 만든 gh 로그인 폴더. 컨테이너의 집은 호스트의 집이 아니므로 걸어 주지
+    #: 않으면 기동 검사의 `gh auth status`에서 멈춘다.
+    gh_config: str
+    #: 배포가 도는 폴더. 되돌린 컨테이너는 **배포가 쓰는 `.env`**로 떠야 하고, 그 파일은
+    #: 고리의 작업 복사본이 아니라 이 자리에 있다.
+    deploy_dir: str
+    #: 회차에 넘길 입력을 적는 폴더. **작업 복사본 안이면 안 된다** — 입력은 회차가 시작되기
+    #: 전에 놓이므로, 안에 두면 기동 검사가 자기 입력을 지난 회차의 잔재로 보고 첫 회차부터
+    #: 거부한다. 그리고 통합 단계가 그 파일을 함께 커밋해 푸시한다.
+    io_dir: str
+    #: 한 고장에 몇 번 시도했는지와, 마지막으로 검증을 통과한 리비전을 적어 두는 자리.
+    #:
+    #: 회차 밖에 적는 이유: 한 회차 안에서만 세면 그 수는 늘 1이고, 상한도 되돌리기도 재시도도
+    #: 돌지 않는다. 검증을 통과하지 못한 리비전이 그대로 도는 것이 그 결과다.
+    attempt_file: str
+    accepted_file: str
+    #: 같은 고장을 몇 번 다시 깨웠는지. 시도 상한과 따로 센다 — 미룬 회차는 시도에 세지 않으므로,
+    #: 재발행만 세는 자리가 없으면 미룸이 10분마다 영원히 반복될 수 있다.
+    republish_file: str
+
+    @classmethod
+    def from_environment(cls) -> RepairConfig:
+        return cls(
+            big_model=_env("REPAIR_BIG_MODEL", "claude-opus-5-5"),
+            small_model=_env("REPAIR_SMALL_MODEL", "claude-haiku-5-5"),
+            # **명령이 도는 기계의 경로**다. 오케스트레이터 컨테이너의 경로를 적으면 그 기계에
+            # 그런 폴더가 없고, 결과는 영구 `cannot_start`다.
+            workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
+            event_ledger=_env(
+                "REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"
+            ),
+            event_marker=_env(
+                "REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"
+            ),
+            image=_env("REPAIR_IMAGE", "taco-infocroll-api"),
+            container=_env("REPAIR_CONTAINER", "taco-api"),
+            model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
+            timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "45"))),
+            io_dir=_env("REPAIR_IO_DIR", "/tmp/taco-repair-io"),
+            vm=_env("REPAIR_VM", "taco-crawling-vm"),
+            zone=_env("REPAIR_ZONE", "us-central1-a"),
+            project=_env("REPAIR_PROJECT", ""),
+            python=_env("REPAIR_PYTHON", ""),
+            loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
+            run_as=_env("REPAIR_RUN_AS", "1000:1000"),
+            env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
+            gh_config=_env("REPAIR_GH_CONFIG", ""),
+            # 기본값을 두지 않는 이유: 이 자리는 기계와 계정에 달려 있고, 틀린 기본값은
+            # **되돌리는 순간에** 처음 드러난다(없는 `.env`로 컨테이너를 띄우려 한다). 비면
+            # 집행 쪽이 그 손잡이 이름을 적어 시작 전에 멈춘다.
+            deploy_dir=_env("REPAIR_DEPLOY_DIR", ""),
+            attempt_file=_env(
+                "REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"
+            ),
+            accepted_file=_env(
+                "REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"
+            ),
+            republish_file=_env(
+                "REPAIR_REPUBLISH_FILE", "/opt/airflow/state/repair-republished.json"
+            ),
         )

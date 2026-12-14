@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from src.shared.config.judgement_scales import Scale
+from src.shared.errors.base import ValidationError
 
 
 @dataclass(frozen=True)
@@ -71,8 +72,10 @@ class FoldedQuestion:
         return self.relevant | self.irrelevant
 
 
-class JudgementError(Exception):
+class JudgementError(ValidationError):
     """접을 수 없는 판정이 들어왔다."""
+
+    code = "EVALUATION_JUDGEMENT"
 
 
 def person(judged_by: str) -> str:

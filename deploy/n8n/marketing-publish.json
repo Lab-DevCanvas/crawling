@@ -1,4 +1,5 @@
 {
+  "id": "taco-marketing-publish",
   "name": "taco-marketing-publish",
   "nodes": [
     {
@@ -30,6 +31,14 @@
             {
               "operator": {
                 "type": "string",
+                "operation": "notEmpty"
+              },
+              "leftValue": "={{ $env.N8N_WEBHOOK_SECRET }}",
+              "rightValue": ""
+            },
+            {
+              "operator": {
+                "type": "string",
                 "operation": "equals"
               },
               "leftValue": "={{ $json.headers['x-taco-token'] }}",
@@ -50,7 +59,7 @@
     },
     {
       "parameters": {
-        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ $execution.id }} {{ $json.body.airflow_run_id || \"\" }} {{ $json.body.lookback_days || 3 }}'",
+        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ String($execution.id).replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.airflow_run_id || \"\").replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.lookback_days || 3).replace(/[^0-9]/g, \"\").slice(0, 3) || \"3\" }}'",
         "executeOnce": true
       },
       "id": "run-round",
@@ -73,7 +82,16 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ content: \"[실패] n8n이 마케팅 발행을 돌리지 못했다 — 실행 \" + $execution.id + \" · \" + ($json.error || \"사유 없음\") }) }}",
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "taco-n8n-alert/1.0"
+            }
+          ]
+        }
       },
       "id": "say-it-died",
       "name": "나 자신이 죽었다",
@@ -82,7 +100,40 @@
       "position": [
         420,
         160
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AUTOMATION_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: \"[실패] 마케팅 발행을 깨우려는 요청을 **거절했다** — 실행 \" + $execution.id + \"\\n\" + \"- 원인: \" + (!$env.N8N_WEBHOOK_SECRET ? \"이 기계가 맞춰 볼 값이 비어 있다 — 머리말이 무엇이든 전부 거절된다. 값을 다시 들려줘야 한다(scripts/wire_n8n.sh)\" : !$json.headers['x-taco-token'] ? \"요청에 머리말(x-taco-token)이 아예 없다 — 오케스트레이터가 그 값을 받지 못했거나, 깨운 쪽이 오케스트레이터가 아니다\" : \"머리말은 왔지만 이 기계가 맞춰 보는 값과 다르다 — 한쪽에서만 비밀값을 바꿨다\") + \"\\n- 깨운 쪽: \" + ($json.headers['user-agent'] || \"밝히지 않았다\") + ($json.headers['x-forwarded-for'] ? \" (\" + $json.headers['x-forwarded-for'] + \")\" : \"\") + \"\\n- 회차: \" + (($json.body || {}).airflow_run_id || \"없다 — 오케스트레이터는 회차 식별자를 늘 함께 보내므로, 없으면 오케스트레이터가 깨운 것이 아니다\") }) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "taco-n8n-alert/1.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "say-it-was-rejected",
+      "name": "머리말이 틀렸다",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -106,7 +157,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "머리말이 틀렸다",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "회차를 돌린다": {

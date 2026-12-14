@@ -351,6 +351,11 @@ class Settings(BaseSettings):
     # 2단계(데이터 정제) — AI 구조화 추출/카테고리 분류/자격조건 변환/중복판정/품질게이트가
     # 전부 이 키로 Claude API를 직접 호출한다.
     anthropic_api_key: str = ""
+    # 자동 수정 고리가 쓰는 구독 자격증명(`claude setup-token`). 위의 종량 과금 키와
+    # **다른 값**이어야 한다 — 같으면 둘의 비용을 영원히 가릴 수 없다. 그리고 고리 환경에서는
+    # 위의 키가 비어 있어야 한다(있으면 그것이 우선해 구독으로 돌 줄 알았던 고리가 종량으로
+    # 돈다). 그 검사는 `src/core/services/repair/budget.py`가 소유한다.
+    claude_code_oauth_token: str = ""
     anthropic_model: str = "claude-haiku-4-5-20251001"  # 실측 정확도/비용 보고 조정 가능(설정값)
     # 품질 게이트 임계값 — 보수적으로(높게) 잡고 실제 데이터를 관찰하며 조정한다.
     # 하드코딩 매직넘버가 아니라 설정값으로 둔다.

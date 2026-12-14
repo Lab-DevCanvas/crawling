@@ -25,10 +25,13 @@ from typing import Any
 
 from src.core.services.evaluation.rag import StageCall, StageObservation
 from src.shared.config.variants import OBSERVED_STAGE_ORDER
+from src.shared.errors.base import ConflictError
 
 
-class StageOrderError(Exception):
+class StageOrderError(ConflictError):
     """적힌 단계 이름이 선언에 없거나, 선언된 순서를 거스른다."""
+
+    code = "EVALUATION_STAGE_ORDER"
 
 
 def order_problem(names: Sequence[str]) -> str | None:

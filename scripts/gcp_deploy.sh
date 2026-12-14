@@ -4,7 +4,11 @@
 # 역할/범위: docs/deployment-gcp.md의 "제가(에이전트) 할 일" 단계를 gcloud CLI로 자동화한다.
 # 이 스크립트가 하는 일: Compute Engine API 활성화 → 방화벽 규칙 생성 → VM 생성(Docker
 # 자동 설치하는 startup-script 포함) → 저장소 파일을 VM으로 전송(.env는 전송하지 않음, 별도로 VM에서
-# 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → crontab 등록.
+# 직접 생성) → VM에서 Docker 이미지 빌드·컨테이너 실행 → 묵은 릴리스 정리.
+#
+# **수집 예약은 심지 않는다** — 그 일은 오케스트레이터가 넘겨받았고, 이 스크립트는 이미 심겨
+# 있던 수집 줄을 오히려 **치운다**(두 자리가 같은 수집을 깨우면 요청이 두 배로 간다). cron에
+# 심는 것은 로그 보관 하나뿐이다.
 #
 # 전제조건(사람이 먼저 해야 함, docs/deployment-gcp.md "사람이 직접 할 일" 참고):
 #   1. GCP 프로젝트 생성 + 결제 계정 연결(Always Free 한도 내에서는 과금 없음)
@@ -98,8 +102,15 @@ REVISION="$(git rev-parse HEAD)"
 #
 # 알림이 실패해도 종료 코드를 바꾸지 않는다(그 진입점이 늘 0으로 끝난다) — 원래 실패 위에
 # "알림도 실패"가 덮이면 사람이 보는 사유가 바뀐다.
+#
+# 지울 임시 파일은 **이 handler 안에서** 지운다. 따로 `trap`을 한 번 더 걸면 그것이 이 handler를
+# **덮어** 알림이 영구히 꺼진다(trap은 겹치지 않고 치환된다) — 그래서 배포가 실패해도 아무도
+# 듣지 못했다. 이름을 미리 비워 두는 이유: 아직 만들지 않은 파일 이름으로 handler가 들어와도
+# `rm -f`가 조용히 넘어가야 한다.
+ENV_TRANSFER=""
 notify_deploy_failure() {
   code=$?
+  rm -f "$TARBALL" "$ENV_TRANSFER"
   if [ "$code" -ne 0 ]; then
     python "$SCRIPT_DIR/notify_failure.py" --title '메인 API 배포 실패'       --line "커밋: $REVISION" --line "종료 코드: $code"       --line '자세한 사유는 배포 로그를 볼 것(이 알림은 사유를 추측하지 않는다).' || true
   fi
@@ -123,7 +134,6 @@ rm -f "$TARBALL"
 # 권한을 먼저 좁힌 뒤 쓰고, 끝나면 지운다.
 ENV_TRANSFER="$(mktemp /tmp/taco-env.XXXXXX)"
 chmod 600 "$ENV_TRANSFER"
-trap 'rm -f "$ENV_TRANSFER"' EXIT
 
 bash "$(dirname "$0")/render_deploy_env.sh" "$(dirname "$0")/../.env.example" > "$ENV_TRANSFER"
 
@@ -146,7 +156,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
 "
 
-echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + crontab 등록"
+echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + 묵은 수집 예약 정리"
 gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   set -e
   cd ~/crawling
@@ -239,6 +249,9 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo docker run --rm --env-file .env $IMAGE_NAME python scripts/check_env_readiness.py || true
 " || true
 
+
+echo "[디스크] 배포가 끝난 기계의 여유를 본다"
+require_disk_headroom "$VM_NAME" "$ZONE"
 
 echo "=== 배포 완료 ==="
 echo "API 베이스 URL: http://${EXTERNAL_IP}:8000"

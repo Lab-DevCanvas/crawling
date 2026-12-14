@@ -8,11 +8,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import urllib.error
 from types import SimpleNamespace
 
 import pytest
 
+from scripts.orchestration import notifications
 from scripts.orchestration.notifications import (
     MAX_CONTENT,
     MAX_DESCRIPTION,
@@ -344,3 +346,82 @@ def test_the_sender_name_carries_no_identity():
 
     for forbidden in ("taco", "infocroll", "@", "http"):
         assert forbidden not in name, f"보내는 쪽 이름에 {forbidden}이 들어 있다"
+
+
+# ---------------------------------------------------------------------------
+# 같은 고장이 두 번 가지 않는가
+# ---------------------------------------------------------------------------
+
+
+def _crash_context(error: BaseException | None) -> dict[str, object]:
+    """오케스트레이터가 죽음 콜백에 넘기는 맥락의 모양."""
+    return {
+        "task_instance": None,
+        "task": "judge",
+        "dag": "collect_sources",
+        "exception": error,
+        "run_id": "run-1",
+    }
+
+
+def test_a_judged_failure_is_not_alerted_twice(monkeypatch, caplog):
+    """판정이 알린 실패를 죽음 콜백이 **다시** 알리지 않는다.
+
+    판정하는 작업은 알림을 보낸 뒤에 실패로 올린다(먼저 올리면 알림이 나가지 않는다). 그 올림이
+    작업을 실패시키므로 `on_failure_callback`도 깨어난다 — 표식이 없으면 같은 고장이 두 개로
+    온다.
+
+    두 번 오는 것보다 나쁜 것은 두 번째 글이 사실과 다르다는 점이다: 그쪽은 "판정까지 가지
+    못했다"고 적는데, 방금 판정이 돌아 첫 알림을 보냈다.
+    """
+    sent: list[str] = []
+    monkeypatch.setattr(
+        notifications,
+        "notify",
+        lambda *args, **kwargs: sent.append(args[1]) or notifications.Delivery.SENT,
+    )
+    monkeypatch.setattr(
+        notifications,
+        "notify_incident",
+        lambda *args, **kwargs: sent.append(args[1]) or notifications.Delivery.SENT,
+    )
+
+    with caplog.at_level(logging.INFO):
+        notifications.crash_alert(
+            notifications.WebhookTarget(url="https://x.invalid"), logging.getLogger("t")
+        )(_crash_context(notifications.AlreadyReported("수집이 한 건도 들어오지 않았다")))
+
+    assert sent == [], f"같은 고장을 두 번째로 알렸다: {sent}"
+    assert "이미 알렸" in caplog.text, (
+        "보내지 않기로 한 것을 로그에 남기지 않으면, 알림이 오지 않은 것과 가릴 수 없다"
+    )
+
+
+def test_a_crash_before_the_judging_still_alerts(monkeypatch):
+    """판정이 **돌지 못한** 실패는 그대로 알린다 — 그 쪽이 오히려 더 심한 고장이다.
+
+    접속 수단이 없거나 인증이 끊겼거나 제한 시간을 넘긴 경우다. 중복을 막다가 이것까지 막으면,
+    가장 큰 실패 부류가 알림 밖으로 나간다.
+    """
+    sent: list[str] = []
+    monkeypatch.setattr(
+        notifications,
+        "notify_incident",
+        lambda *args, **kwargs: sent.append(args[1]) or notifications.Delivery.SENT,
+    )
+    monkeypatch.setattr(
+        notifications,
+        "notify",
+        lambda *args, **kwargs: sent.append(args[1]) or notifications.Delivery.SENT,
+    )
+
+    notifications.crash_alert(
+        notifications.WebhookTarget(url="https://x.invalid"), logging.getLogger("t")
+    )(_crash_context(ConnectionError("원격 접속이 끊겼다")))
+
+    assert len(sent) == 1, "판정이 못 돈 실패가 알림 밖으로 나갔다"
+
+
+def test_the_marker_is_a_kind_not_a_message():
+    """표식은 예외의 **종류**다 — 사유 글자를 맞춰 보면 문장을 고치는 날 조용히 깨진다."""
+    assert issubclass(notifications.AlreadyReported, RuntimeError)

@@ -32,6 +32,12 @@
 의존성이 없고(각각 오케스트레이터 환경과 두 파일뿐인 연기 이미지), 그 환경의 "한 곳"이 바로
 그 파일이다. 그 밖은 검출 대상 코드를 담고 있어야 하는 이 검사기 자신·테스트·위반 픽스처다.
 
+**규칙의 범위**: 이 규칙이 다루는 것은 **이 저장소가 정의하는 설정 키**다. 실행 호스트가 자기
+사실을 알리려고 넣는 변수(`HOST_DEFINED`: `GITHUB_ACTIONS`, `CI`)는 값을 정하는 쪽이 저장소가
+아니므로 `Settings` 필드도 `.env.example` 줄도 만들 수 없고, 그래서 대상이 아니다. 파일 단위
+유예가 아니라 **무엇이 설정 키인가**의 정의다 — 이름을 상수로 적은 읽기만 해당하고, 키를
+변수로 넘기면 무엇을 읽는지 알 수 없으므로 그대로 위반이다.
+
 ## `.env`를 **언제** 올리는가
 
 같은 구멍이 반대 방향으로도 난다. `load_dotenv()`를 모듈 바닥에 두면 그 파일을 **불러오기만
@@ -98,6 +104,30 @@ EXEMPT: frozenset[str] = frozenset(
         "tests/unit/test_rag_env_declaration.py",
     }
 )
+
+
+#: **이 저장소가 정의하지 않는** 변수들. 실행 호스트가 자기 사실을 알리려고 넣는 것이고,
+#: 값을 정하는 쪽도 저장소가 아니다 — `Settings` 필드로도 `.env.example`로도 만들 수 없다.
+#: 그래서 이 규칙의 대상이 아니다. 규칙은 "저장소의 설정 키를 읽는 곳을 하나로 고정한다"이고,
+#: 호스트가 자기를 밝히는 신호는 설정 키가 아니다.
+HOST_DEFINED: frozenset[str] = frozenset({"GITHUB_ACTIONS", "CI"})
+
+
+def _only_reads_host_facts(node: ast.Attribute, parents: dict[int, ast.AST]) -> bool:
+    """그 접근이 `HOST_DEFINED` 변수 하나만 읽는가.
+
+    `os.environ.get("GITHUB_ACTIONS")`과 `os.environ["CI"]` 둘 다 본다. 키를 변수로 넘기는
+    꼴(`os.environ.get(name)`)은 무엇을 읽는지 여기서 알 수 없으므로 봐주지 않는다.
+    """
+    parent = parents.get(id(node))
+    key: ast.expr | None = None
+    if isinstance(parent, ast.Subscript):
+        key = parent.slice
+    elif isinstance(parent, ast.Attribute) and parent.attr in {"get", "setdefault"}:
+        call = parents.get(id(parent))
+        if isinstance(call, ast.Call) and call.args:
+            key = call.args[0]
+    return isinstance(key, ast.Constant) and key.value in HOST_DEFINED
 
 
 def _violation(label: str, lineno: int, expression: str) -> str:
@@ -200,6 +230,8 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
                 node.attr == "environ" and _writes_environ(node, parents)
             )
             if not writing:
+                if _only_reads_host_facts(node, parents):
+                    continue
                 violations.append(_violation(label, node.lineno, expression))
             elif collected:
                 violations.append(_write_violation(label, node.lineno, expression))
