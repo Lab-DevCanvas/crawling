@@ -107,9 +107,7 @@ def decide(state: LoopState) -> Decision:
     if state.verified:
         return Decision("stop", "배포 뒤 검증까지 통과했다")
     if state.attempts < MAX_ATTEMPTS:
-        return Decision(
-            "retry", f"{state.attempts + 1}번째 시도 (상한 {MAX_ATTEMPTS})"
-        )
+        return Decision("retry", f"{state.attempts + 1}번째 시도 (상한 {MAX_ATTEMPTS})")
     if state.last_accepted is None:
         return Decision(
             "rollback",

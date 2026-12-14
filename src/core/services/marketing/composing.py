@@ -21,6 +21,7 @@ import html
 import re
 from collections.abc import Mapping
 from typing import Final
+
 from src.shared.errors.base import ConfigurationError
 
 #: 틀이 쓸 수 있는 자리. 틀에 이 밖의 이름이 있으면 **채우지 않고 거절한다** — 조용히 빈칸으로

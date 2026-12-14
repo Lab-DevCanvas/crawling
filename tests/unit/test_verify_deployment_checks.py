@@ -200,13 +200,11 @@ def test_every_check_is_actually_run():
         if isinstance(node, ast.FunctionDef) and node.name.startswith("check_")
     }
     main = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "main"
+        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "main"
     )
-    referenced = {
-        node.id for node in ast.walk(main) if isinstance(node, ast.Name)
-    }
+    referenced = {node.id for node in ast.walk(main) if isinstance(node, ast.Name)}
 
     assert defined, "점검 함수를 하나도 찾지 못했다 — 이 시험의 전제가 깨졌다"
-    assert defined <= referenced, f"정의됐지만 main()이 부르지 않는 점검: {sorted(defined - referenced)}"
+    assert defined <= referenced, (
+        f"정의됐지만 main()이 부르지 않는 점검: {sorted(defined - referenced)}"
+    )

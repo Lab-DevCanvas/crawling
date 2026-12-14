@@ -230,7 +230,9 @@ def test_saramin_collector_and_backfill_use_mobile_detail(monkeypatch, applicati
     monkeypatch.setattr(client.collector_http, "get_detail", get)
     detail = SaraminCollector()._fetch_detail({"source_job_id": "55808166"})
     assert detail["application_url"] == "http://dream.kolon.com/"
-    assert get.call_args_list[0].args[0] == "https://m.saramin.co.kr/job-search/view?rec_idx=55808166"
+    assert (
+        get.call_args_list[0].args[0] == "https://m.saramin.co.kr/job-search/view?rec_idx=55808166"
+    )
     assert get.call_args_list[1].args[0] == client.BODY_URL_TMPL.format(rec_idx="55808166")
     assert cli.fetch_application_url("55808166") == detail["application_url"]
     with pytest.raises(ValueError):

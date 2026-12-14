@@ -52,9 +52,7 @@ class TestTheOneDoorToMerge:
         assert ok, reasons
 
     def test_a_run_that_never_went_red_may_not_merge(self):
-        ok, _ = release.may_merge(
-            _run(revert_went_red=None), GOOD_OBSERVATIONS
-        )
+        ok, _ = release.may_merge(_run(revert_went_red=None), GOOD_OBSERVATIONS)
         assert not ok
 
     def test_a_test_that_was_already_green_blocks_the_merge(self):
@@ -124,9 +122,7 @@ class TestTheOneDoorToMerge:
 
 class TestWhatHappensAfterDeploying:
     def test_a_container_that_came_up_is_not_yet_verified(self):
-        outcome = release.next_step(
-            release.ReleaseState(revision="abc123", healthy=True)
-        )
+        outcome = release.next_step(release.ReleaseState(revision="abc123", healthy=True))
         assert outcome.action == "verify"
 
     def test_passing_the_verifier_is_the_success_condition(self):
@@ -143,9 +139,7 @@ class TestWhatHappensAfterDeploying:
 
     def test_a_failed_verification_inside_the_cap_is_retried(self):
         outcome = release.next_step(
-            release.ReleaseState(
-                revision="abc123", healthy=True, verified=False, attempts=1
-            )
+            release.ReleaseState(revision="abc123", healthy=True, verified=False, attempts=1)
         )
         assert outcome.action == "retry"
 
@@ -234,9 +228,7 @@ def _rollback(container="taco-api", image="taco-crawling", **extra):
 class TestTheRollbackPathMatchesTheDeployScript:
     def test_it_rolls_back_through_the_image_tag(self):
         assert any(
-            f"taco-crawling:{release.ROLLBACK_TAG}" in part
-            for step in _rollback()
-            for part in step
+            f"taco-crawling:{release.ROLLBACK_TAG}" in part for step in _rollback() for part in step
         )
 
     def test_the_rollback_passes_the_fence_that_sends_it(self):
@@ -259,7 +251,9 @@ class TestTheRollbackPathMatchesTheDeployScript:
 
     def test_the_rolled_back_container_keeps_the_memory_limit(self):
         """되돌린 자리만 상한이 빠지면 배포된 자리와 다른 설정으로 돈다."""
-        assert any("--memory=700m" in part for step in _rollback(memory_limit="700m") for part in step)
+        assert any(
+            "--memory=700m" in part for step in _rollback(memory_limit="700m") for part in step
+        )
 
     def test_the_tag_names_are_the_ones_the_deploy_script_uses(self):
         """다른 이름을 쓰면 배포가 아는 되돌리기와 고리가 아는 되돌리기가 둘이 된다."""
@@ -367,7 +361,9 @@ class TestTheStatesThatCouldLoopForever:
     def test_a_deploy_that_never_produced_a_revision_hits_the_cap(self):
         spent = release.next_step(
             release.ReleaseState(
-                revision="", healthy=False, attempts=budget.MAX_ATTEMPTS,
+                revision="",
+                healthy=False,
+                attempts=budget.MAX_ATTEMPTS,
                 last_accepted="abc1234",
             )
         )
@@ -376,7 +372,9 @@ class TestTheStatesThatCouldLoopForever:
     def test_a_container_that_never_came_up_hits_the_cap(self):
         spent = release.next_step(
             release.ReleaseState(
-                revision="abc1234", healthy=False, attempts=budget.MAX_ATTEMPTS,
+                revision="abc1234",
+                healthy=False,
+                attempts=budget.MAX_ATTEMPTS,
                 last_accepted=None,
             )
         )

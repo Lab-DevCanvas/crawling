@@ -35,9 +35,7 @@ def _imported_names(tree: ast.Module) -> dict[str, str]:
     """그 파일이 오케스트레이터에서 들여온 이름 → 어느 모듈에서 왔는지."""
     found: dict[str, str] = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
-            WATCHED_PREFIX
-        ):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(WATCHED_PREFIX):
             for alias in node.names:
                 found[alias.asname or alias.name] = node.module or ""
     return found
@@ -62,9 +60,7 @@ def _problem(call: ast.Call, signature: inspect.Signature) -> str:
     ):
         return "별표로 펼친 인자를 넘기는데 받는 쪽에 `*arguments`가 없다"
     positional = [object()] * len(call.args)
-    keywords = {
-        keyword.arg: object() for keyword in call.keywords if keyword.arg is not None
-    }
+    keywords = {keyword.arg: object() for keyword in call.keywords if keyword.arg is not None}
     if any(keyword.arg is None for keyword in call.keywords):
         return ""  # `**무엇`은 열어 볼 수 없다 — 셀 수 있는 것만 본다.
     try:
@@ -74,9 +70,7 @@ def _problem(call: ast.Call, signature: inspect.Signature) -> str:
     return ""
 
 
-@pytest.mark.parametrize(
-    "dag_file", sorted(DAG_DIRECTORY.glob("*.py")), ids=lambda path: path.name
-)
+@pytest.mark.parametrize("dag_file", sorted(DAG_DIRECTORY.glob("*.py")), ids=lambda path: path.name)
 def test_every_orchestrator_call_binds_to_its_real_signature(dag_file: Path) -> None:
     tree = ast.parse(dag_file.read_text(encoding="utf-8"))
     origins = _imported_names(tree)

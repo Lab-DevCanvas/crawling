@@ -221,8 +221,7 @@ def parse_body(html: str) -> dict[str, object]:
     images = [
         _absolute_image(src)
         for element in body.select("img[src]")
-        if (src := str(element.get("src") or "").strip())
-        and not _CHROME_IMAGE.search(src)
+        if (src := str(element.get("src") or "").strip()) and not _CHROME_IMAGE.search(src)
     ]
     text = paragraph_text(body)
     if text is not None and len(text) < _MIN_BODY_CHARS:

@@ -23,7 +23,10 @@ def _frame(path: str) -> diagnose.Frame:
 class TestWhatGetsRead:
     def test_the_frame_where_it_broke_comes_first(self):
         plan = diagnose.context_plan(
-            [_frame("src/collectors/job/saramin/parser.py"), _frame("src/core/services/collection/<회차>.py")]
+            [
+                _frame("src/collectors/job/saramin/parser.py"),
+                _frame("src/core/services/collection/<회차>.py"),
+            ]
         )
         assert plan[0] == "src/collectors/job/saramin/parser.py"
 
@@ -109,9 +112,7 @@ class TestWhichModelRunsWhere:
 
     def test_a_run_that_followed_the_plan_is_silent(self):
         assert (
-            diagnose.model_plan_violations(
-                [(step.name, step.size) for step in diagnose.MODEL_PLAN]
-            )
+            diagnose.model_plan_violations([(step.name, step.size) for step in diagnose.MODEL_PLAN])
             == []
         )
 
@@ -148,9 +149,7 @@ class TestGuessingIsRefused:
     def test_changing_a_file_that_was_read_is_allowed(self):
         proposal = diagnose.Proposal(
             context_read=("src/collectors/job/saramin/parser.py",),
-            changes=(
-                Change("src/collectors/job/saramin/parser.py", rationale=_RATIONALE),
-            ),
+            changes=(Change("src/collectors/job/saramin/parser.py", rationale=_RATIONALE),),
         )
         ok, crossed, others = diagnose.may_proceed(proposal)
         reasons = crossed + others
@@ -174,7 +173,9 @@ class TestGuessingIsRefused:
         만들어 거기에 고친 것을 적으면 된다."""
         proposal = diagnose.Proposal(
             context_read=("src/collectors/job/saramin/parser.py",),
-            changes=(Change("src/collectors/job/saramin/<새자리>.py", rationale=_RATIONALE, is_new=True),),
+            changes=(
+                Change("src/collectors/job/saramin/<새자리>.py", rationale=_RATIONALE, is_new=True),
+            ),
         )
         ok, crossed, others = diagnose.may_proceed(proposal)
         reasons = crossed + others

@@ -11,16 +11,14 @@
 
 from __future__ import annotations
 
-import sys
-
 import json
+import sys
 
 import pytest
 
 from scripts.repair_round import (
     ClaudeCli,
     ModelCall,
-    pytest_result,
     ModelReply,
     ProposedChange,
     ScriptedModel,
@@ -28,6 +26,7 @@ from scripts.repair_round import (
     Workspace,
     observe_four_runs,
     one_round,
+    pytest_result,
 )
 from src.core.services.repair import diagnose, testgen
 
@@ -102,17 +101,13 @@ class TestARoundThatGoesThrough:
                 },
             ],
         )
-        outcome = one_round(
-            _signal(), model=model, workspace=workspace, run_tests=_always_green
-        )
+        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         assert outcome.refusal is None
         assert outcome.blocked_because == ()
         assert outcome.run is not None
         assert outcome.run.total_tokens == 2620
 
-    def test_the_diagnosis_runs_on_the_big_model_and_the_edit_on_the_small_one(
-        self, workspace
-    ):
+    def test_the_diagnosis_runs_on_the_big_model_and_the_edit_on_the_small_one(self, workspace):
         model = _model(
             "code",
             [
@@ -152,9 +147,7 @@ class TestARoundThatGoesThrough:
                 },
             ],
         )
-        outcome = one_round(
-            _signal(), model=model, workspace=workspace, run_tests=_always_green
-        )
+        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         sizes = [(step.name, step.size) for step in outcome.run.steps]
         assert diagnose.model_plan_violations(sizes) == []
         assert [step.model for step in outcome.run.steps] == [
@@ -179,9 +172,7 @@ class TestARoundThatGoesThrough:
                 },
             ],
         )
-        outcome = one_round(
-            _signal(), model=model, workspace=workspace, run_tests=_always_green
-        )
+        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         assert "+    return html" in outcome.run.changes[0].diff
 
 
@@ -231,9 +222,7 @@ class TestRoundsThatStopEarly:
                 }
             ],
         )
-        outcome = one_round(
-            _signal(), model=model, workspace=workspace, run_tests=_always_green
-        )
+        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         assert outcome.refusal is None
         assert outcome.blocked_because
         assert outcome.run is None
@@ -249,17 +238,13 @@ class TestRoundsThatStopEarly:
                 }
             ],
         )
-        outcome = one_round(
-            _signal(), model=model, workspace=workspace, run_tests=_always_green
-        )
+        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
         assert outcome.blocked_because
 
     def test_a_model_that_answers_nothing_stops_loudly(self, workspace):
         model = ScriptedModel(replies=[ModelReply(json.dumps({"verdict": "code"}))])
         with pytest.raises(RuntimeError):
-            one_round(
-                _signal(), model=model, workspace=workspace, run_tests=_always_green
-            )
+            one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
 
 
 class TestTheWorkspaceIsNotLeftDirty:
@@ -482,7 +467,17 @@ class TestWhatTheEntryPointLeavesBehind:
             return repair_round.Round(refusal=None, blocked_because=["시험이 통과하지 않았다"])
 
         monkeypatch.setattr(repair_round, "one_round", write_then_reject)
-        repair_round.main(["round", "--input", str(event), "--workspace", str(tmp_path), "--scripted", str(scripted)])
+        repair_round.main(
+            [
+                "round",
+                "--input",
+                str(event),
+                "--workspace",
+                str(tmp_path),
+                "--scripted",
+                str(scripted),
+            ]
+        )
         capsys.readouterr()
 
         assert target.read_text(encoding="utf-8") == "원본\n", "고친 것이 남았다"
@@ -550,8 +545,18 @@ class TestWhenTheRepositoryWasAlreadyRed:
             model=_model(
                 "code",
                 [
-                    {"path": _PARSER, "content": "def body(html):\n    return html\n", "rationale": _RATIONALE, "kind": "code"},
-                    {"path": "tests/unit/<새로 만드는 시험>.py", "content": "def test_body():\n    assert body(\"<p>글</p>\") == \"글\"\n", "rationale": _RATIONALE, "kind": "test"},
+                    {
+                        "path": _PARSER,
+                        "content": "def body(html):\n    return html\n",
+                        "rationale": _RATIONALE,
+                        "kind": "code",
+                    },
+                    {
+                        "path": "tests/unit/<새로 만드는 시험>.py",
+                        "content": 'def test_body():\n    assert body("<p>글</p>") == "글"\n',
+                        "rationale": _RATIONALE,
+                        "kind": "test",
+                    },
                 ],
             ),
             workspace=workspace,
