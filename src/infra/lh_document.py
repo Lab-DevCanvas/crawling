@@ -9,13 +9,16 @@ from src.collectors.housing.lh_apply.client import FILE_URL
 
 
 def notice_url(attachments: list[dict]) -> str | None:
-    for file in attachments:
+    for file in sorted(attachments, key=lambda x: "공고" not in x.get("file_name", "")):
         name = file.get("file_name", "")
         url = file.get("url", "")
         if (
-            "공고" in name
+            any(token in name for token in ("공고", "모집", "분양광고문"))
             and name.lower().endswith(".pdf")
-            and not any(t in name for t in ("양식", "제출서류", "신청서"))
+            and not any(
+                t in name
+                for t in ("양식", "제출서류", "신청서", "팸플릿", "팜플렛", "매뉴얼", "서식")
+            )
             and re.fullmatch(re.escape(FILE_URL) + r"\?fileid=[a-zA-Z0-9_-]+", url)
         ):
             return url

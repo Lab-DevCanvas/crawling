@@ -42,6 +42,8 @@ def test_pdf(monkeypatch):
     ]
     assert lh.notice_url(files[:2]) is None
     assert lh.notice_url(files) == url
+    assert lh.notice_url([{"file_name": "입주자모집.pdf", "url": url}]) == url
+    assert lh.notice_url([{"file_name": "모집신청서.pdf", "url": url}]) is None
     assert lh.extract_intro(b"html") is None
     stream = MagicMock()
     monkeypatch.setattr(lh.httpx, "stream", stream)
