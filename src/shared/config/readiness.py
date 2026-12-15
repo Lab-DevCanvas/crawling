@@ -300,6 +300,17 @@ FEATURES: tuple[Feature, ...] = (
         when_absent="그 플랫폼만 건너뛰고 알린다.",
     ),
     Feature(
+        name="마케팅 기록 — Notion 일지",
+        purpose="그날 무엇이 어떻게 올라갔는지 바깥 표에 하루 한 줄로 남긴다.",
+        # 표의 식별자는 비밀이 아니라 선언(`marketing/journal.toml`)이므로 여기 적지 않는다 —
+        # 이 자리는 **비밀값이 들어왔는가**만 본다.
+        required=("notion_token",),
+        # 브레이크를 적지 않는 이유: 시험 실행인 날에도 일지는 남아야 한다. 오히려 그때가
+        # 사람이 글을 눈으로 확인하는 날이다.
+        requires_feature="마케팅 글 작성",
+        when_absent="발행은 그대로 돌고 일지만 비어 있다. 회차 보고가 그 사실을 한 줄로 말한다.",
+    ),
+    Feature(
         name="공공데이터 계열 수집",
         purpose="정부 공개 API에서 정책·복지 정보를 받는다.",
         required=("data_go_kr_service_key_decoding",),

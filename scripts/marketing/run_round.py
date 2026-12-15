@@ -47,12 +47,14 @@ from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
 from scripts.orchestration import links, marketing, notifications, trace  # noqa: E402
 from scripts.orchestration.diagnostics import NEWLINE  # noqa: E402
+from src.core.ports.marketing_journal import SKIPPED, PlatformEntry  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
     TemplateError,
     clean_text,
     render,
 )
+from src.core.services.marketing.journal import entry_for, round_entry  # noqa: E402
 from src.core.services.marketing.limits import (  # noqa: E402
     POSTS_COLLECTION,
     cap_of,
@@ -72,6 +74,7 @@ from src.core.services.marketing.selection import (  # noqa: E402
     pick_prompt,
 )
 from src.infra.db import get_batch_db  # noqa: E402
+from src.infra.marketing.notion_journal import journal_from  # noqa: E402
 from src.infra.marketing.publishers import (  # noqa: E402
     InstagramPublisher,
     LinkedInPublisher,
@@ -572,6 +575,7 @@ def main(argv: list[str] | None = None) -> int:
     platforms = _declaration("platforms.toml")["platforms"]
     slots = _declaration("selection.toml")["slots"]
     tails = _declaration("hashtags.toml")
+    journal_declared = _declaration("journal.toml")
     settings = get_settings()
     # 브레이크는 **둘 중 하나라도 참이면** 걸린다 — 깃발로 한 번 돌려 보는 것과, 설정값으로
     # 늘 꺼 두는 것은 서로를 덮지 않아야 한다.
@@ -636,6 +640,9 @@ def main(argv: list[str] | None = None) -> int:
     # 중간에 예외가 나면 보고도 쪽지도 건너뛰는데, 그 상태에서 종료 코드가 0이 아니므로
     # n8n이 회차를 **다시 돌린다**(재시도의 주인이 n8n이다). 그러면 방금 올라간 글이 한 번
     # 더 올라간다. 그래서 무엇이 나든 보고와 쪽지는 먼저 남기고, 멈춘 사실은 그 뒤에 올린다.
+    # 일지에 남길 것. **보고와 따로 모은다** — 보고는 사람이 읽는 글이고 이것은 표의 칸이다.
+    # 같은 것을 글에서 되뽑으려 하면 글을 바꿀 때마다 표가 조용히 깨진다.
+    noted: list[PlatformEntry] = []
     broken_by: Exception | None = None
     try:
         for name in chosen_names:
@@ -650,6 +657,13 @@ def main(argv: list[str] | None = None) -> int:
                 report.append(
                     f"- `{name}` 건너뜀: 이미 올린 소재를 읽지 못했다"
                     f"({type(error).__name__}) — 중복을 막을 수 없어 올리지 않았다"
+                )
+                noted.append(
+                    PlatformEntry(
+                        platform=name,
+                        state=SKIPPED,
+                        reason=f"이미 올린 소재를 읽지 못했다({type(error).__name__})",
+                    )
                 )
                 continue
             fresh = [one for one in items if one.item_id not in seen]
@@ -676,6 +690,15 @@ def main(argv: list[str] | None = None) -> int:
                     text = render(template, values, max_chars=int(declared["max_chars"]))
                 except TemplateError as error:
                     report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
+                    noted.append(
+                        PlatformEntry(
+                            platform=name,
+                            state=SKIPPED,
+                            title=item.title,
+                            item_id=item.item_id,
+                            reason=f"글을 만들지 못했다 — {error}",
+                        )
+                    )
                     continue
                 made += 1
                 if dry_run or not ready:
@@ -685,6 +708,19 @@ def main(argv: list[str] | None = None) -> int:
                         else f"키가 아직 없다({declared.get('blocked_by') or '자격증명 미등록'})"
                     )
                     report.append(f"- `{name}` 올리지 않음({why}) · {item.title}")
+                    # 올리지 않은 날에도 **만든 글을 그대로** 일지에 남긴다. 사람이 브레이크를
+                    # 풀기 전에 눈으로 확인하는 것이 바로 이 글이다.
+                    noted.append(
+                        entry_for(
+                            name,
+                            result=None,
+                            dry_run=dry_run,
+                            has_credentials=ready,
+                            title=item.title,
+                            body=text,
+                            item_id=item.item_id,
+                        )
+                    )
                     print(f"--- {name} ---\n{text}\n")
                     continue
                 # **돈이 나가기 전에 상한을 본다.** 선언에 적힌 상한을 읽는 쪽이 없어, 시험 실행을
@@ -699,20 +735,60 @@ def main(argv: list[str] | None = None) -> int:
                             f"- `{name}` 건너뜀: 이번 달 게시 수를 세지 못했다"
                             f"({type(error).__name__}) — 상한을 지킬 수 없어 올리지 않았다"
                         )
+                        noted.append(
+                            PlatformEntry(
+                                platform=name,
+                                state=SKIPPED,
+                                title=item.title,
+                                body=text,
+                                item_id=item.item_id,
+                                reason=f"이번 달 게시 수를 세지 못했다({type(error).__name__})",
+                            )
+                        )
                         continue
                     blocked = cap_reason(name, posted=posted_count, cap=cap)
                     if blocked:
                         report.append(f"- `{name}` {blocked}")
+                        noted.append(
+                            PlatformEntry(
+                                platform=name,
+                                state=SKIPPED,
+                                title=item.title,
+                                body=text,
+                                item_id=item.item_id,
+                                reason=blocked,
+                            )
+                        )
                         continue
 
                 # 올리기 **직전**에 한 번 더 본다. 위의 걸러내기는 회차가 시작될 때의 모습이고,
                 # 재시도가 같은 회차를 겹쳐 돌리면 그 사이에 원장이 바뀐다.
                 if item.item_id in _already_posted(database, name):
                     report.append(f"- `{name}` 건너뜀: 이미 올린 소재다 · {item.title}")
+                    noted.append(
+                        PlatformEntry(
+                            platform=name,
+                            state=SKIPPED,
+                            title=item.title,
+                            item_id=item.item_id,
+                            reason="이미 올린 소재다",
+                        )
+                    )
                     continue
 
                 result = publishers[name].publish(text)
                 results.append(result)
+                noted.append(
+                    entry_for(
+                        name,
+                        result=result,
+                        dry_run=False,
+                        has_credentials=True,
+                        title=item.title,
+                        body=text,
+                        item_id=item.item_id,
+                    )
+                )
                 if result.posted:
                     _record_post(database, result, item, today=today)
                     report.append(f"- `{name}` 올림 · {item.title}\n  {result.url}")
@@ -728,6 +804,30 @@ def main(argv: list[str] | None = None) -> int:
         stopped = f"회차가 중간에 멈췄다 — {type(error).__name__}: {error}"
         report.append(f"- **{stopped}**")
         broke.append(f"- {stopped}")
+
+    # 일지는 보고보다 **먼저** 남긴다. 보고가 실패해도 기록은 남아야 하고, 기록의 성패를
+    # 보고에 한 줄로 실어야 하기 때문이다 — 순서를 뒤집으면 "노션에 남았나"를 알 길이 없다.
+    journal = journal_from(
+        token=settings.notion_token,
+        database_id=str(journal_declared["database"]["id"]),
+        properties={k: str(v) for k, v in journal_declared["properties"].items()},
+        columns={k: str(v) for k, v in journal_declared["columns"].items()},
+    )
+    written = journal.record(
+        round_entry(
+            today,
+            tuple(noted),
+            trace_url=links.n8n_execution(
+                settings.n8n_base_url, execution_id=args.n8n_execution_id
+            ).url,
+        )
+    )
+    if written.recorded:
+        report.append(f"- 일지에 남겼다 — {written.url}")
+    elif noted:
+        # 남길 것이 있었는데 남기지 못한 때만 말한다. 아무 일도 없던 회차까지 말하면
+        # 매 회차 같은 줄이 붙어 보고에서 읽히지 않게 된다.
+        report.append(f"- **일지에 남기지 못했다** — {written.reason}")
 
     _report(
         settings,

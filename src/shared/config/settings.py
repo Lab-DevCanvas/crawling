@@ -131,7 +131,14 @@ class Settings(BaseSettings):
     #: 읽으면 비밀값 저장소의 값이 **다음 회차부터** 그대로 듣는다.
     marketing_dry_run: bool = True
 
-    #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
+    #: 올린 글을 바깥 일지(Notion)에 남기는 토큰. 비면 **일지만** 꺼지고 발행은 그대로 돈다.
+    #:
+    #: 표의 식별자를 여기 두지 않는 이유: 그것은 비밀이 아니라 선언이다
+    #: (`marketing/journal.toml`). 비밀이 아닌 것을 비밀값 저장소에 두면 표를 옮길 때마다
+    #: 배포가 아니라 비밀값 갱신을 해야 한다.
+    notion_token: str = ""
+
+    #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
     marketing_google_ai_api_key: str = ""
 
     marketing_instagram_access_token: str = ""
