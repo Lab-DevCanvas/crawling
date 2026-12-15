@@ -14,8 +14,10 @@ from src.core.ports.poster_ocr import PosterOCR
 from src.core.services.collection.collected_content import collected_content
 from src.infra.db import get_batch_db
 from src.infra.repositories.activity_repository import ActivityRepository
+from src.infra.repositories.poster_repository import BudgetedOCR
 from src.infra.repositories.raw_repository import RawRepository
 from src.infra.vision_ocr import VisionOCR, download_poster
+from src.shared.config import get_settings
 
 
 def review(image: bytes, engine: PosterOCR, folder: Path, approved: str | None) -> str:
@@ -57,9 +59,13 @@ def main() -> None:
         urls = item.get("body_image_urls") or []
         if len(urls) != 1:
             parser.error("단일 이미지 공고만 지원")
+        limit = get_settings().poster_ocr_monthly_limit
+        engine: PosterOCR = VisionOCR()
+        if limit > 0:
+            engine = BudgetedOCR(db, engine, limit)
         text = review(
             download_poster(urls[0]),
-            VisionOCR(),
+            engine,
             Path.home() / ".cache" / "saramin-ocr",
             args.apply,
         )

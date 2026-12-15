@@ -62,7 +62,9 @@ def test_vision(monkeypatch):
         vision,
         "get_settings",
         lambda: Mock(
-            google_cloud_project="project", google_vision_base_url="https://example.org/v1"
+            google_vision_api_key="",
+            google_cloud_project="project",
+            google_vision_base_url="https://example.org/v1",
         ),
     )
     monkeypatch.setattr(vision.google.auth, "default", lambda **kw: (Mock(token="token"), None))
@@ -137,3 +139,20 @@ def test_download(monkeypatch):
     response.iter_bytes.return_value = [b"html"]
     with pytest.raises(ValueError):
         vision.download_poster(url)
+
+
+def test_restricted_key(monkeypatch):
+    settings = Mock(
+        google_vision_api_key="test-only", google_vision_base_url="https://vision.googleapis.com/v1"
+    )
+    monkeypatch.setattr(vision, "get_settings", lambda: settings)
+    post = Mock()
+    post.return_value.json.return_value = {"responses": [{"fullTextAnnotation": {"text": "채용"}}]}
+    monkeypatch.setattr(vision.httpx, "post", post)
+    assert vision.VisionOCR().recognize(b"x") == "채용"
+    assert post.call_args.kwargs["headers"] == {"X-Goog-Api-Key": "test-only"}
+    assert "test-only" not in post.call_args.args[0]
+    settings.google_vision_base_url = "https://example.org"
+    with pytest.raises(ValueError):
+        vision.VisionOCR().recognize(b"x")
+    post.assert_called_once()

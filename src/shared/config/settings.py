@@ -182,6 +182,7 @@ class Settings(BaseSettings):
     #
     # 두 주소는 **서로 다른 서비스**다. 생성·임베딩과 재정렬은 호스트도 인증 방식도 다르다.
     google_generative_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    google_vision_api_key: str = ""
     poster_ocr_monthly_limit: int = 0
     google_vision_base_url: str = "https://vision.googleapis.com/v1"
     google_ranking_base_url: str = "https://discoveryengine.googleapis.com/v1"
