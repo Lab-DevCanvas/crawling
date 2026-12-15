@@ -123,6 +123,36 @@ def _print_sources() -> int:
     return 0
 
 
+def _check_sources(source: str) -> None:
+    """수집 성공 뒤 한정된 표본을 순환 점검한다. 점검 장애는 수집 결과와 분리한다."""
+    import time
+    from collections import Counter
+
+    from src.collectors.availability import SOURCES, probe
+    from src.collectors.http import request_policy
+    from src.collectors.period import today_kst
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    if source not in SOURCES:
+        return
+    try:
+        repo = ActivityRepository(get_batch_db())
+        rows = repo.availability_candidates(source, today_kst().isoformat(), int(time.time()))
+        counts: Counter[str] = Counter()
+        start = time.monotonic()
+        unknown = 0
+        for row in rows:
+            if time.monotonic() - start > 100 or unknown >= 3:
+                break
+            state = probe(source, row["source_native_id"])
+            unknown = unknown + 1 if state == "unknown" else 0
+            counts[repo.record_availability(row, state, int(time.time()))] += 1
+            time.sleep(max(0.65, request_policy(source).interval_seconds))
+        print(f"[availability] {source} {dict(counts)} unknown_streak={unknown}")
+    except Exception as exc:
+        print(f"[availability] {source} {type(exc).__name__}", file=sys.stderr)
+
+
 def _poster_options(source: str | None = None) -> dict:
     from src.core.services.collection.poster import PosterEnricher
     from src.infra.lh_document import read_notice
@@ -187,6 +217,8 @@ def _run_one_unaudited(source: str) -> int:
         print(f"[run_collectors] {source} 실패: {reason}", file=sys.stderr)
         _print_result_line(source, result)
         return 1
+    if status == "SUCCESS":
+        _check_sources(source)
     if status == "PARTIAL":
         print(
             f"[run_collectors] {source}: 부분수집 — 대상 {result['targets']}건 중 "
@@ -214,6 +246,8 @@ def _run_all_unaudited(detail: dict[str, object]) -> int:
     summary = run_all(_prepared_storage(), **_poster_options())
 
     for source, result in summary["results"].items():
+        if result.get("status") == "SUCCESS":
+            _check_sources(source)
         print(
             f"[run_collectors] {source}: raw {result['raw_count']}건, common {result['common_count']}건 적재 완료"
         )

@@ -94,7 +94,7 @@ class ActivityService:
 
     def get_activity(self, activity_id: str) -> dict:
         doc = self._repository.find_by_id(activity_id)
-        if doc is None:
+        if doc is None or doc.get("source_unavailable"):
             raise ActivityNotFoundError(activity_id)
         return doc
 

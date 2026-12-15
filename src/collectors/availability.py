@@ -1,0 +1,57 @@
+"""공개 상세 주소만 한 번 조회한다. 차단·장애·다른 상세로의 이동은 판정하지 않는다."""
+
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+from src.collectors import http
+from src.collectors.contest.allcon.allcon import DETAIL_URL_TMPL as ALLCON
+from src.collectors.contest.linkareer.linkareer import DETAIL_URL_TMPL as LINKAREER
+from src.collectors.linkareer_detail import parse_activity
+
+SOURCES = {"linkareer": LINKAREER, "linkareer_activity": LINKAREER, "allcon": ALLCON}
+
+
+def classify(source: str, native_id: str, status: int, location: str, html: str) -> str:
+    if status in (404, 410):
+        return "gone"
+    if status in (301, 302) and source in ("linkareer", "linkareer_activity"):
+        if (
+            location.strip()
+            and urljoin(LINKAREER.format(id=native_id), location) == "https://linkareer.com/"
+        ):
+            return "home"
+    if status != 200:
+        return "unknown"
+    if source == "allcon":
+        soup = BeautifulSoup(html, "html.parser")
+        if soup.select_one("#contest_body"):
+            return "live"
+        if (
+            soup.title
+            and "오류안내" in soup.title.get_text()
+            and "게시물이 존재하지 않습니다" in soup.get_text()
+        ):
+            return "deleted"
+    elif source in ("linkareer", "linkareer_activity"):
+        try:
+            if parse_activity(html, native_id):
+                return "live"
+        except Exception:
+            return "unknown"
+    return "unknown"
+
+
+def probe(source: str, native_id: str) -> str:
+    if source not in SOURCES or not native_id.isascii() or not native_id.isdigit():
+        return "unknown"
+    try:
+        r = http.get(
+            SOURCES[source].format(id=native_id),
+            source=source,
+            headers=http.DEFAULT_HEADERS,
+            follow_redirects=False,
+        )
+        return classify(source, native_id, r.status_code, r.headers.get("location", ""), r.text)
+    except Exception:
+        return "unknown"

@@ -55,6 +55,7 @@ def build_filter_query(
         # 적용하지 않는다 — "REVIEW_REQUIRED만 보고 싶다"는 요청에 레거시 문서까지 섞이면 안 된다.
         query["publish_status"] = publish_status
     elif not include_unpublished:
+        query["source_unavailable"] = {"$ne": True}
         # 일반 조회·검색은 공개 문서만 노출한다. 단, `publish_status` 필드 자체가 없는 레거시
         # 문서(이 필드가 추가되기 전에 저장됐거나 정제 배치를 아직 한 번도 안 거친 문서)까지
         # 숨기면 안 된다 — "정보가 없다"를 "품질이 나쁘다"로 취급하지 않는다는 원칙
