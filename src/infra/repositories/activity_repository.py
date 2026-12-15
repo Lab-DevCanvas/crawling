@@ -105,6 +105,12 @@ class ActivityRepository:
                     "processing_version": CURRENT_PROCESSING_VERSION,
                 },
                 "$setOnInsert": {"first_collected_at": now},
+                **(
+                    {"$unset": {"source_check": "", "source_unavailable": ""}}
+                    if activity["source"] in ("linkareer", "linkareer_activity", "allcon")
+                    and activity.get("detail_url")
+                    else {}
+                ),
             },
             upsert=True,
             return_document=True,
@@ -126,6 +132,89 @@ class ActivityRepository:
             self.upsert_one(activity)
             count += 1
         return count
+
+    def availability_candidates(self, source: str, today: str, now: int) -> list[dict]:
+        """유효 기간 안에서 지난 확인이 오래된 공고부터 순환한다. 재확인과 복구 몫을 따로 둔다."""
+        base = {
+            "source": source,
+            "merged_into": None,
+            "$or": [{"period_end": {"$gte": today}}, {"period_end": {"$in": [None, ""]}}],
+        }
+        projection = {
+            "source": 1,
+            "source_native_id": 1,
+            "last_seen_at": 1,
+            "source_check": 1,
+            "source_unavailable": 1,
+        }
+
+        def pick(extra: dict, size: int) -> list[dict]:
+            return list(
+                self._collection.find({**base, **extra}, projection)
+                .sort([("source_check.at", 1), ("_id", 1)])
+                .limit(size)
+            )
+
+        visible = {"source_unavailable": {"$ne": True}}
+        pending = pick(
+            {
+                **visible,
+                "source_check.signal": {"$in": ["gone", "home", "deleted"]},
+                "source_check.at": {"$lte": now - 600},
+            },
+            15,
+        )
+        fresh = pick({**visible, "source_check.signal": {"$nin": ["gone", "home", "deleted"]}}, 20)
+        hidden = pick({"source_unavailable": True}, 10)
+        return pending + fresh + hidden
+
+    def record_availability(self, snapshot: dict, signal: str, now: int) -> str:
+        """직전 판정·수집 시각이 동일한 경우에만 반영하고, 노출 변경과 검색 이벤트를 함께 저장한다."""
+        old = snapshot.get("source_check") or {}
+        if now <= old.get("at", 0):
+            return "stale"
+        hidden = bool(snapshot.get("source_unavailable"))
+        before = hidden
+        if signal == "live":
+            hidden = False
+        elif signal in ("gone", "home", "deleted"):
+            if old.get("signal") == signal:
+                gap = now - old["at"]
+                if gap < 600:
+                    return "early"
+                if gap <= 3 * 86400:
+                    hidden = True
+        else:
+            signal = "unknown"
+        query = {
+            "_id": snapshot["_id"],
+            "last_seen_at": snapshot.get("last_seen_at"),
+            "source_check": snapshot.get("source_check"),
+            "source_unavailable": snapshot.get("source_unavailable"),
+        }
+        patch: dict = {"$set": {"source_check": {"signal": signal, "at": now}}}
+        if hidden:
+            patch["$set"]["source_unavailable"] = True
+        elif before:
+            patch["$unset"] = {"source_unavailable": ""}
+        emit = before != hidden and get_settings().ai_index_events_enabled
+
+        def write(session=None):
+            doc = self._collection.find_one_and_update(
+                query, patch, session=session, return_document=True
+            )
+            if not doc:
+                return "stale"
+            if emit:
+                self._emit_search_event(doc, session=session)
+            if before == hidden:
+                return "checked"
+            return "hidden" if hidden else "restored"
+
+        if emit:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(write)
+        return write()
 
     def fill_collected_content(
         self, source: str, native_id: str, content: dict | None, period: dict, *, dry_run: bool

@@ -72,7 +72,9 @@ required_conditions=['전공 무관'], preferences=['비대면']이다.
 def document_version(document: dict) -> str:
     """조회 메타 시각을 제외한 원장 내용의 서명. 공개/병합/정제 변경도 포함한다."""
     content = {
-        k: v for k, v in document.items() if k not in {"_id", "last_seen_at", "_search_score"}
+        k: v
+        for k, v in document.items()
+        if k not in {"_id", "last_seen_at", "_search_score", "source_check"}
     }
     return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -250,6 +252,8 @@ def eligibility(document: dict, profile: SearchProfile) -> EligibilityStatus:
 
 def matches(document: dict, intent: SearchIntent, today: date) -> bool:
     """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
+    if document.get("source_unavailable"):
+        return False
     if document.get("publish_status", "PUBLISHED") != "PUBLISHED" or document.get("merged_into"):
         return False
     f = intent.filters

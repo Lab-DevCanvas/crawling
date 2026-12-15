@@ -135,6 +135,7 @@ class ActivityRetriever:
                     if d is not None
                     and d.get("publish_status", "PUBLISHED") == "PUBLISHED"
                     and not d.get("merged_into")
+                    and not d.get("source_unavailable")
                 ]
             )
 
