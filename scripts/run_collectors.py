@@ -123,16 +123,21 @@ def _print_sources() -> int:
     return 0
 
 
-def _poster_options() -> dict:
+def _poster_options(source: str | None = None) -> dict:
     from src.core.services.collection.poster import PosterEnricher
+    from src.infra.lh_document import read_notice
     from src.infra.repositories.poster_repository import BudgetedOCR
     from src.infra.vision_ocr import VisionOCR, download_poster
 
     limit = get_settings().poster_ocr_monthly_limit
-    if limit <= 0:
+    if limit <= 0 and source not in ("lh_apply", None):
         return {}
     return {
-        "posters": PosterEnricher(download_poster, BudgetedOCR(get_batch_db(), VisionOCR(), limit))
+        "posters": PosterEnricher(
+            download_poster,
+            BudgetedOCR(get_batch_db(), VisionOCR(), limit) if limit > 0 else None,
+            read_notice,
+        )
     }
 
 
@@ -163,7 +168,7 @@ def _run_one(source: str) -> int:
 
 def _run_one_unaudited(source: str) -> int:
     try:
-        result = run_source(_prepared_storage(), source, **_poster_options())
+        result = run_source(_prepared_storage(), source, **_poster_options(source))
     except UnknownSourceError:
         print(f"[run_collectors] 등록되지 않은 소스: {source}", file=sys.stderr)
         print(f"[run_collectors] {USAGE} — 이름 목록은 --list", file=sys.stderr)

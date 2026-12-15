@@ -13,6 +13,8 @@
 추출 필드(상세): title, organization, start_date/end_at(ISO 날짜), apply_url, description(사이트가
 이미 요약해서 제공하는 평문 텍스트), tags
 
+상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+
 실행법:
     cd <저장소 루트>
     pip install -r requirements.txt
@@ -54,8 +56,11 @@ fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여�
 import json
 import re
 
+from bs4 import BeautifulSoup
+
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.contest.detail_text import body_fields
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
 from src.shared.errors.collection import FailureKind, ItemDetailError
@@ -86,6 +91,33 @@ def _extract_json_after(chunk_text: str, marker: str):
         return obj
     except ValueError:
         return None
+
+
+def editor_fields(payload: dict) -> dict:
+    """HTML이 참조값이면 편집기 노드에서 글과 이미지 주소를 순서대로 읽는다."""
+    html = payload.get("content_html")
+    if isinstance(html, str) and html.strip() and not re.fullmatch(r"\$[a-zA-Z0-9]+", html.strip()):
+        return body_fields(BeautifulSoup(html, "html.parser"), "description")
+    stack = [payload.get("content")]
+    parts = []
+    urls = []
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == "text" and isinstance(node.get("text"), str):
+            parts.append(node["text"])
+        if node.get("type") == "image":
+            url = (node.get("attrs") or {}).get("src")
+            if isinstance(url, str) and url.startswith("https://"):
+                urls.append(url)
+        children = node.get("content")
+        if isinstance(children, list):
+            stack.extend(reversed(children))
+    text = "\n".join(parts).strip()
+    if text or not urls:
+        return {"description": text or None}
+    return {"description": None, "body_image_urls": list(dict.fromkeys(urls))}
 
 
 class AllforyoungCollector(BaseCollector):
@@ -161,6 +193,8 @@ class AllforyoungCollector(BaseCollector):
                 "description": payload.get("description") or None,
                 "tags": tags or None,
             }
+            if not str(payload.get("description") or "").strip():
+                result.update(editor_fields(payload))
             result.update(period)
             return result
 

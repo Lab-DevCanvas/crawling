@@ -1,4 +1,4 @@
-"""공개 채용 이미지 다운로드와 Google Vision 문서 인식. 재시도로 중복 청구하지 않는다."""
+"""공개 공고 이미지 다운로드와 Google Vision 문서 인식. 재시도로 중복 청구하지 않는다."""
 
 import base64
 
@@ -12,6 +12,8 @@ from src.shared.config import get_settings
 def download_poster(url: str) -> bytes:
     if not url.startswith(
         (
+            "https://media-cdn.linkareer.com/",
+            "https://cdn.allforyoung.com/media/editor/",
             "https://pds.saramin.co.kr/recruit/",
             "https://imgraph.jobkorea.co.kr/images/",
             "https://file1.jobkorea.co.kr/",
@@ -19,14 +21,19 @@ def download_poster(url: str) -> bytes:
         )
     ):
         raise ValueError("허용되지 않은 이미지 주소")
+    referer = "https://www.jobkorea.co.kr/"
+    if url.startswith("https://media-cdn.linkareer.com/"):
+        referer = "https://linkareer.com/"
+    elif url.startswith("https://cdn.allforyoung.com/"):
+        referer = "https://www.allforyoung.com/"
+    elif url.startswith("https://pds.saramin.co.kr/"):
+        referer = "https://www.saramin.co.kr/"
     data = bytearray()
     with httpx.stream(
         "GET",
         url,
         headers={
-            "Referer": "https://www.saramin.co.kr/"
-            if url.startswith("https://pds.saramin.co.kr/")
-            else "https://www.jobkorea.co.kr/",
+            "Referer": referer,
             "User-Agent": "Mozilla/5.0",
         },
         timeout=25,

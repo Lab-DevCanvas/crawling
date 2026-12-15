@@ -76,7 +76,10 @@ SOURCE_CONTENT_FIELDS: dict[str, tuple[str | None, tuple[tuple[str, str], ...]]]
             ("winner_announce_date", "당첨자 발표일"),
         ),
     ),
-    "lh_apply": (None, (("region", "지역"), ("notice_type", "공고유형"), ("status", "공고상태"))),
+    "lh_apply": (
+        "detail_text",
+        (("region", "지역"), ("notice_type", "공고유형"), ("status", "공고상태")),
+    ),
 }
 
 
