@@ -30,6 +30,7 @@ from src.collectors.base import BaseCollector
 from src.collectors.factory import build_collectors
 from src.collectors.outcome import STATUS_FAILED, CollectionOutcome, CollectorContext
 from src.core.ports.crawl_storage import CrawlStoragePort
+from src.core.services.collection.poster import PosterEnricher
 from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 from src.shared.secret_scrub import scrub
@@ -63,7 +64,12 @@ def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: ob
     } | fields
 
 
-def _collect_and_store(storage: CrawlStoragePort, source: str, collector: BaseCollector) -> dict:
+def _collect_and_store(
+    storage: CrawlStoragePort,
+    source: str,
+    collector: BaseCollector,
+    posters: PosterEnricher | None = None,
+) -> dict:
     """수집하고 저장해 요약을 돌려준다. 저장이 실패해도 예외가 아니라 `FAILED` 요약이다."""
     if collector.uses_collection_context:
         collector.prepare(
@@ -73,6 +79,8 @@ def _collect_and_store(storage: CrawlStoragePort, source: str, collector: BaseCo
             )
         )
     items = collector.run(mode="today")
+    if posters:
+        posters.enrich(source, items)
     outcome = cast(CollectionOutcome, collector.outcome)
     try:
         raw_count, common_count = store_collector_result(storage, source, items)
@@ -90,7 +98,9 @@ def _collect_and_store(storage: CrawlStoragePort, source: str, collector: BaseCo
     return _summary(storage, outcome, raw_count=raw_count, common_count=common_count)
 
 
-def run_source(storage: CrawlStoragePort, source: str) -> dict:
+def run_source(
+    storage: CrawlStoragePort, source: str, *, posters: PosterEnricher | None = None
+) -> dict:
     """단일 소스 collector를 실행하고 적재까지 완료한 뒤 요약 dict를 반환한다.
 
     등록되지 않은 source면 `UnknownSourceError`, 운영자가 명시적으로 비활성화한 소스면
@@ -106,10 +116,10 @@ def run_source(storage: CrawlStoragePort, source: str) -> dict:
     if not storage.is_source_enabled(source):
         raise SourceDisabledError(source)
 
-    return _collect_and_store(storage, source, cast(BaseCollector, collector))
+    return _collect_and_store(storage, source, cast(BaseCollector, collector), posters)
 
 
-def run_all(storage: CrawlStoragePort) -> dict:
+def run_all(storage: CrawlStoragePort, *, posters: PosterEnricher | None = None) -> dict:
     """전체 소스를 순차 실행한다. 한 소스가 실패해도 나머지는 계속 실행하고, 소스별 성공 결과·
     실패 사유·(운영자가 비활성화해) 건너뛴 소스를 모아 반환한다."""
     results: dict[str, dict] = {}
@@ -121,7 +131,7 @@ def run_all(storage: CrawlStoragePort) -> dict:
             skipped.append(source)
             continue
         try:
-            summary = _collect_and_store(storage, source, cast(BaseCollector, collector))
+            summary = _collect_and_store(storage, source, cast(BaseCollector, collector), posters)
         except Exception as e:  # noqa: BLE001 — 한 소스 실패가 전체를 막지 않게 흡수
             failures[source] = scrub(str(e))
             continue

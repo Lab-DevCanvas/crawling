@@ -1,0 +1,73 @@
+"""공개 채용 이미지 다운로드와 Google Vision 문서 인식. 재시도로 중복 청구하지 않는다."""
+
+import base64
+
+import google.auth
+import httpx
+from google.auth.transport.requests import Request
+
+from src.shared.config import get_settings
+
+
+def download_poster(url: str) -> bytes:
+    if not url.startswith(
+        (
+            "https://pds.saramin.co.kr/recruit/",
+            "https://imgraph.jobkorea.co.kr/images/",
+            "https://file1.jobkorea.co.kr/",
+            "https://file2.jobkorea.co.kr/",
+        )
+    ):
+        raise ValueError("허용되지 않은 이미지 주소")
+    data = bytearray()
+    with httpx.stream(
+        "GET",
+        url,
+        headers={
+            "Referer": "https://www.saramin.co.kr/"
+            if url.startswith("https://pds.saramin.co.kr/")
+            else "https://www.jobkorea.co.kr/",
+            "User-Agent": "Mozilla/5.0",
+        },
+        timeout=25,
+        follow_redirects=False,
+    ) as response:
+        response.raise_for_status()
+        for chunk in response.iter_bytes(65536):
+            data.extend(chunk)
+            if len(data) > 7_000_000:
+                raise ValueError("이미지 크기 초과")
+    if not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+        raise ValueError("PNG 또는 JPEG가 아님")
+    return bytes(data)
+
+
+class VisionOCR:
+    def recognize(self, image: bytes) -> str:
+        settings = get_settings()
+        if not settings.google_cloud_project:
+            raise ValueError("GOOGLE_CLOUD_PROJECT 필요")
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(Request())
+        response = httpx.post(
+            settings.google_vision_base_url.rstrip("/") + "/images:annotate",
+            headers={
+                "Authorization": f"Bearer {creds.token}",
+                "x-goog-user-project": settings.google_cloud_project,
+            },
+            json={
+                "requests": [
+                    {
+                        "image": {"content": base64.b64encode(image).decode()},
+                        "features": [{"type": "DOCUMENT_TEXT_DETECTION"}],
+                        "imageContext": {"languageHints": ["ko", "en"]},
+                    }
+                ]
+            },
+            timeout=60,
+        )
+        response.raise_for_status()
+        result = response.json()["responses"][0]
+        if "error" in result:
+            raise ValueError("이미지 인식 실패")
+        return str(result.get("fullTextAnnotation", {}).get("text", "")).strip()
