@@ -138,7 +138,8 @@ class Settings(BaseSettings):
     #: 배포가 아니라 비밀값 갱신을 해야 한다.
     notion_token: str = ""
 
-    #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
+    #: 마케팅 글을 쓰는 모델의 키. **검색이 쓰는 키와 다른 것**이라 한도가 나뉜다.
+
     marketing_google_ai_api_key: str = ""
 
     marketing_instagram_access_token: str = ""
