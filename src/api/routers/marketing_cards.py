@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
 
+from src.api.responses.card_image import CardImageResponse
 from src.shared.errors.base import NotFoundError
 
 router = APIRouter(prefix="/marketing/cards", tags=["marketing"])
@@ -42,8 +42,11 @@ def _directory() -> Path:
     return Path(str(document["output"]["directory"]))
 
 
-@router.get("/{name}")
-def card(name: str) -> FileResponse:
+# `status_code`를 적는 이유: FastAPI는 응답 클래스의 `__init__`에서 `status_code` 인자를 찾아
+# 기본값을 읽는다. 그 인자가 없는 좁은 클래스에서는 **스펙 생성 자체가 터진다**(`UnboundLocalError`)
+# — 생성기가 돌지 않으면 SDK도 문서도 함께 멈춘다. 여기 적으면 그 추측이 필요 없다.
+@router.get("/{name}", response_class=CardImageResponse, status_code=200)
+def card(name: str) -> CardImageResponse:
     """카드 한 장. 없으면 없다고 답한다 — 만들어 주지 않는다."""
     if not NAME.match(name):
         raise NotFoundError("그런 카드가 없습니다.")
@@ -54,4 +57,4 @@ def card(name: str) -> FileResponse:
         resolved.relative_to(_directory().resolve())
     except (OSError, ValueError) as error:
         raise NotFoundError("그런 카드가 없습니다.") from error
-    return FileResponse(resolved, media_type="image/png")
+    return CardImageResponse(resolved)

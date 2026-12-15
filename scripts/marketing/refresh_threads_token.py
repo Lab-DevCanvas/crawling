@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.console import force_utf8_output  # noqa: E402
 from scripts.infisical import (  # noqa: E402
     Credentials,
     InfisicalError,
@@ -58,6 +59,7 @@ def _refreshed(token: str) -> tuple[str, int]:
 
 
 def main() -> int:
+    force_utf8_output()
     parser = argparse.ArgumentParser(description="Threads 긴 토큰을 갱신한다")
     parser.add_argument("--environment", default="prod")
     parser.add_argument(
