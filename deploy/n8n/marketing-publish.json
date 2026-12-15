@@ -59,7 +59,7 @@
     },
     {
       "parameters": {
-        "command": "ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ String($execution.id).replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.airflow_run_id || \"\").replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.lookback_days || 3).replace(/[^0-9]/g, \"\").slice(0, 3) || \"3\" }}'",
+        "command": "=ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 taco-marketing@{{ $env.MARKETING_HOST }} '{{ String($execution.id).replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.airflow_run_id || \"\").replace(/[^A-Za-z0-9_.:+-]/g, \"\").slice(0, 80) }} {{ String($json.body.lookback_days || 3).replace(/[^0-9]/g, \"\").slice(0, 3) || \"3\" }}'",
         "executeOnce": true
       },
       "id": "run-round",

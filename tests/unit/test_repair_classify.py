@@ -129,3 +129,31 @@ def test_the_class_name_does_not_decide():
     other = classify(Signal(code="INTERNAL_ERROR", http_status=500, exception="그 밖의 이름"))
 
     assert one is other
+
+
+@pytest.mark.parametrize("status", [402, 408, 507, 511])
+def test_a_machine_or_billing_failure_is_not_a_repair_target(status):
+    """결제·시간 초과·저장 공간·망 인증은 **코드를 고쳐서 낫지 않는다.**
+
+    402가 이 목록에 있는 이유: Google AI가 402로 거절해 색인 200건이 통째로 실패한 날이 있었고,
+    그때 이 분류가 상태코드를 **열거**하고 있어서 402는 어느 집합에도 없었다 — 결제 문제를
+    "고치라"고 고리에 넘기면, 고리가 할 수 있는 일은 돈을 내는 것이 아니라 그 호출을 지우거나
+    실패를 삼키는 것뿐이다.
+    """
+    assert classify(Signal(http_status=status)) is Verdict.ENVIRONMENT
+
+
+@pytest.mark.parametrize("status", [405, 410, 413, 415, 423, 428, 431, 451])
+def test_a_refusal_nobody_listed_is_still_a_refusal(status):
+    """적어 두지 않은 4xx도 거절이다.
+
+    여섯 개만 적어 두었던 동안 나머지 4xx는 "모르는 오류"로 떨어져 **코드 대상**이 됐다. 거절을
+    고치려 들면 고리가 통과시킬 수 있는 가장 싼 길은 그 검사를 약화시키는 것이므로, 다음에 생길
+    4xx도 처음부터 이쪽에 떨어져야 한다.
+    """
+    assert classify(Signal(http_status=status)) is Verdict.REFUSAL
+
+
+def test_our_own_server_error_is_still_attempted():
+    """500은 **이 서버가 실패한 것**이다 — 범위로 가르기 시작한 뒤에도 그대로 시도한다."""
+    assert classify(Signal(http_status=500)) is Verdict.CODE

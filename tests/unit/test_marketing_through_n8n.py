@@ -453,3 +453,43 @@ def test_the_wiring_turns_it_on_by_that_id():
     assert "WORKFLOW_FILE" in assigns[0], assigns[0]
     # 같은 이름의 나머지는 **꺼야 한다.** 둘이 켜져 있으면 경로를 쥔 쪽이 다시 우연이 된다.
     assert "--active=false" in wire
+
+
+def _expression_fields(value: object, path: str = "") -> list[tuple[str, str]]:
+    """`{{ }}`를 품은 모든 파라미터를 경로와 함께 모은다."""
+    if isinstance(value, dict):
+        found: list[tuple[str, str]] = []
+        for key, inner in value.items():
+            found += _expression_fields(inner, f"{path}.{key}")
+        return found
+    if isinstance(value, list):
+        found = []
+        for index, inner in enumerate(value):
+            found += _expression_fields(inner, f"{path}[{index}]")
+        return found
+    if isinstance(value, str) and "{{" in value:
+        return [(path, value)]
+    return []
+
+
+def test_every_expression_field_is_marked_as_an_expression():
+    """`{{ }}`를 품은 값은 **반드시 `=`로 시작해야 한다.**
+
+    n8n은 맨 앞이 `=`일 때만 그 값을 계산한다. 없으면 글자 그대로 쓴다 — 그래서 ssh 명령의
+    호스트 자리가 literal `{{ $env.MARKETING_HOST }}`가 되어 `hostname contains invalid
+    characters`로 죽었다. 실제로 그 상태로 운영에 올라가 발행이 한 번도 돌지 못했다.
+
+    한 자리만 보지 않고 **전부 훑는** 이유: 빠뜨린 `=`는 넣기에서도 켜기에서도 드러나지
+    않는다. 워크플로가 올라가고 활성이 되고 주소가 200으로 답한 뒤, 실제로 그 노드가 실행될
+    때에만 터진다. 그때는 이미 깨운 쪽이 성공으로 끝난 뒤다.
+    """
+    workflow = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+
+    plain = [
+        f"{node['name']}{path}"
+        for node in workflow["nodes"]
+        for path, value in _expression_fields(node.get("parameters", {}))
+        if not value.startswith("=")
+    ]
+
+    assert not plain, f"식을 품었는데 `=`로 시작하지 않는 자리: {plain}"
