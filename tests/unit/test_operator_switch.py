@@ -70,6 +70,10 @@ CALLER_ONLY: frozenset[tuple[str, str]] = frozenset(
 PUBLIC: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/health"),
+        # 카드 그림은 **인증 없이** 내놓는다 — Meta가 우리 토큰을 들고 오지 않으므로 인증을
+        # 걸면 그림을 가져가지 못하고 게시가 거절된다. 이미 올라간 게시물의 그림은 Instagram
+        # 에서도 공개라, 같은 그림이 이쪽에서도 공개인 것은 새로 생기는 노출이 아니다.
+        ("GET", "/marketing/cards/{name}"),
         ("GET", "/activities"),
         ("GET", "/activities/search"),
         ("GET", "/activities/{activity_id}"),

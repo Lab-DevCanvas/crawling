@@ -173,7 +173,7 @@ infisical run --env=dev -- python scripts/run_collectors.py
 | [현재 제약](docs/limitations.md) | 지금 못 하는 것과 그 이유 — 실행 조건이 없어 막힌 것(Claude API 키, 정제 배치 미실행, 임베딩, 브라우저 로그인에 남은 값, 인증서 기관)과 아직 코드가 없는 것(collector `fetch_all()` 등) |
 | [API 레퍼런스(자동 생성)](docs/api-reference.md) | `openapi.json`으로부터 생성된 엔드포인트/스키마 목록 — 손으로 고치지 않음 |
 | [실배포(GCP)](docs/deployment-gcp.md) | 팀원이 접속할 실제 서버 배포 방법, 접속 주소(이름 붙은 HTTPS 주소와 포트를 든 주소), 인증서와 자동 갱신, 오케스트레이터 기계 |
-| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 6개(하나는 **손으로만** 돈다), pre-commit 설치법, lint/타입/커버리지/정적 검사 |
+| [CI/CD · 자동 검사](docs/ci-cd.md) | GitHub Actions 워크플로 7개(하나는 **손으로만** 돈다), pre-commit 설치법, lint/타입/커버리지/정적 검사 |
 | [FE SDK · 상시 검증](docs/sdk.md) | [`@kang_the_conquoror/crawling-sdk`](https://www.npmjs.com/package/@kang_the_conquoror/crawling-sdk) 설치·사용법, `sdk/` 코드젠·npm 자동 배포, GitHub Actions 서버 검증 스케줄러 |
 | [cron 스케줄링](cron/README.md) | 오케스트레이터에서 cron으로 되돌릴 때 쓰는 절차. 평소에는 쓰지 않는다 |
 | [Airflow 운영](docs/airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열두 개가 무엇을 깨우는지, **어느 DAG가 깨어 있는지**, 소스 하나만 다시 돌리는 방법, 조합을 갈아끼우는 방법, 전환 때 짝으로 움직여야 하는 것 |

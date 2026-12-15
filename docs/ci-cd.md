@@ -1,7 +1,7 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.25 · 최종 갱신: 2026-12-11
-> 역할/범위: 이 저장소의 GitHub Actions 워크플로 6개가 각각 언제 무엇을 검사하는지, 그리고 같은
+> 버전: 3.26 · 최종 갱신: 2026-12-11
+> 역할/범위: 이 저장소의 GitHub Actions 워크플로 7개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
 > **규칙 자체**는 여기서 정의하지 않는다 — 규칙 본문은 [`layer-responsibilities.md`](./layer-responsibilities.md),
@@ -10,7 +10,7 @@
 
 > 아래 장치가 **지금 실제로 도는지**는 [`limitations.md`](./limitations.md)가 소유한다 — 이 문서는 무엇이 어떻게 걸려 있는지를 말하고, 그것이 멈춰 있는지는 그쪽이 말한다.
 
-## 워크플로 6개
+## 워크플로 7개
 
 **하나는 손으로만 돈다.** `n8n-wire.yml`에는 시계가 없다(`workflow_dispatch`뿐) — 마케팅을
 켜려면 **가장 먼저** 사람이 한 번 돌려야 하는 걸음이다. `secrets-refresh.yml`은 하루 한 번
@@ -29,6 +29,7 @@
 | [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00, **배포 직후**(`workflow_run`), 손으로도 | 배포된 서버를 외부에서 상시 검증 — 시계에만 맡기면 방금 올린 것이 실제로 서 있는지 최대 하루 뒤에 안다 |
 | [`secrets-refresh.yml`](../.github/workflows/secrets-refresh.yml) | 매일 UTC 09:15, 손으로도 | 비밀값 저장소의 값을 기계들에 다시 내려 준다 |
 | [`n8n-wire.yml`](../.github/workflows/n8n-wire.yml) | **손으로만**(`workflow_dispatch`) | n8n에 발행 워크플로를 넣고 켠다 — 마케팅을 켜려면 **가장 먼저** 해야 한다 |
+| [`threads-token.yml`](../.github/workflows/threads-token.yml) | 주 1회(UTC 월 18:40), 손으로도 | Threads의 긴 토큰을 갱신해 비밀값 저장소에 덮어쓴다 — 그 토큰은 60일이면 끊기고, 끊긴 날 보이는 것은 그날의 발행 한 건이 실패하는 것뿐이다 |
 
 ### `ci.yml` — 머지 전 관문
 
