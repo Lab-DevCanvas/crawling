@@ -181,7 +181,9 @@ def test_unwritable_counters_escalate(monkeypatch, launch, state):
 def test_local_transport_preserves_unicode_and_reports_write_errors(launch):
     run = loop.runner_for(launch)
     loop.put_file(run, launch.round_input, {"message": "공고 오류"})
-    assert json.loads(Path(launch.round_input).read_text(encoding="utf-8")) == {"message": "공고 오류"}
+    assert json.loads(Path(launch.round_input).read_text(encoding="utf-8")) == {
+        "message": "공고 오류"
+    }
     with pytest.raises(RuntimeError):
         loop.put_file(lambda cmd: (False, "failed"), "input", {})
     assert loop.run_round(loop.round_runner(launch), ["false"]).action == "crashed"
