@@ -180,6 +180,7 @@ try {
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |
 | `GET /dashboard/sources` | `getDashboardSources()` | Get Dashboard Sources | - |
 | `GET /health` | `getHealth()` | Health | - |
+| `GET /marketing/cards/{name}` | `getMarketingCard()` | Card | 422 |
 | `GET /metrics/summary` | `getMetricsSummary()` | Get Metrics Summary | - |
 | `GET /raw/{source}` | `listRawItems()` | List Raw Items | 422 |
 | `DELETE /raw/{source}/{native_id}` | `deleteRawItem()` | Delete Raw Item | 404, 422 |

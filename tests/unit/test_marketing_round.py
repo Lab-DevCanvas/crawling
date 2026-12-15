@@ -35,13 +35,17 @@ class _Posts:
     def __init__(self, platform: str, *, credentials: bool = True) -> None:
         self.platform = platform
         self.sent: list[str] = []
+        #: 그림 자리로 무엇이 넘어왔는가. 한 플랫폼(Instagram)만 그림이 있어야 올라가므로,
+        #: 나머지는 빈 글자를 받고 버린다 — 그 사실을 볼 수 있어야 한다.
+        self.pictures: list[str] = []
         self._credentials = credentials
 
     def has_credentials(self) -> bool:
         return self._credentials
 
-    def publish(self, text: str) -> PublishResult:
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
         self.sent.append(text)
+        self.pictures.append(image_url)
         return PublishResult(
             platform=self.platform, posted=True, url=f"https://example.invalid/{len(self.sent)}"
         )

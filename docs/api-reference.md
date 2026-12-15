@@ -601,6 +601,25 @@ Get Crawl Job
 |---|---|
 | 200 | [`HealthResponse`](#healthresponse) |
 
+### `GET /marketing/cards/{name}`
+
+태그: marketing
+
+카드 한 장. 없으면 없다고 답한다 — 만들어 주지 않는다.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `name` | path | 예 | `string` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | - |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
 ### `GET /metrics/summary`
 
 태그: metrics

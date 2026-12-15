@@ -45,6 +45,11 @@ FIREWALL_RULE_NAME="taco-allow-api-8000"
 CONTAINER_NAME="taco-api"
 IMAGE_NAME="taco-infocroll-api"
 
+# Instagram 카드 그림이 **기계에 쌓이는 자리.** 컨테이너 안에만 쓰면 `--rm`과 함께 사라지고,
+# 사라지면 이미 올라간 게시물의 그림이 깨진다. 컨테이너 안에서 보이는 경로는 선언
+# (`marketing/cards.toml`)이 쥔다 — 그 둘이 어긋나지 않는지는 시험이 본다.
+CARDS_DIR="/opt/taco/marketing-cards"
+
 # 평가 작업대 컨테이너. **같은 이미지를 다른 실행 명령으로** 띄운다 — 이미지 이름이 같아야
 # 아래 이미지 정리 루프가 작업대 세대까지 함께 치운다. 이름·포트의 단일 출처는
 # src/shared/config/containers.py이고, 그것과 이 파일이 어긋나지 않는지는 시험이 본다.
@@ -154,6 +159,22 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   # docker 그룹에만 열어 둔다: 컨테이너를 띄울 수 있는 신원과 같은 범위다.
   sudo install -d -m 755 /etc/taco
   sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
+  # 고리의 자격증명만 **따로** 둔다(`/opt/taco/repair.env`).
+  #
+  # 왜 쪼개는가: 자동 수정 고리의 컨테이너는 이 파일 하나를 통째로 받는다. 수집용 환경파일을
+  # 그대로 주면 고리가 DB 비밀번호도, 플랫폼 토큰도, 결제가 걸린 키도 함께 들고 돈다 — 고리는
+  # 모형이 쓴 코드를 실행하는 자리이므로 그 폭이 그대로 위험이 된다. 그래서 고리가 쓰는 한
+  # 가지만 넣는다.
+  #
+  # 특히 `ANTHROPIC_API_KEY`가 섞이면 안 된다 — 그 변수는 구독 자격증명보다 우선해서, 구독으로
+  # 돌 줄 알았던 고리가 종량 과금으로 돌고 그 사실은 청구서가 올 때까지 아무 신호도 내지 않는다.
+  sudo install -d -m 755 /opt/taco
+  if grep -q '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env; then
+    umask 077
+    grep '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env > /tmp/taco-repair.env
+    sudo install -m 640 -o root -g docker /tmp/taco-repair.env /opt/taco/repair.env
+    rm -f /tmp/taco-repair.env
+  fi
 "
 
 echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + 묵은 수집 예약 정리"
@@ -167,8 +188,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo docker tag $IMAGE_NAME:$REVISION $IMAGE_NAME
   $LOG_RETENTION_REMOTE_COMMAND
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
+  # 카드 그림 폴더. **회차 컨테이너가 쓰고 API가 읽는다** — 둘이 같은 폴더를 보지 않으면
+  # 회차가 그린 그림을 Meta가 가져갈 수 없고, Instagram만 매일 건너뛴다. API 쪽은 읽기만
+  # 하면 되므로 읽기 전용으로 건다.
+  sudo mkdir -p $CARDS_DIR && sudo chmod 755 $CARDS_DIR
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
     --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
+    -v $CARDS_DIR:/app/marketing-cards:ro \
     -p 8000:8000 --env-file .env $IMAGE_NAME
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if curl -fsS http://localhost:8000/health >/dev/null; then break; fi
@@ -179,6 +205,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     sudo docker tag $IMAGE_NAME:previous-release $IMAGE_NAME
     sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
       --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
+      -v $CARDS_DIR:/app/marketing-cards:ro \
       -p 8000:8000 --env-file .env $IMAGE_NAME
     exit 1
   fi

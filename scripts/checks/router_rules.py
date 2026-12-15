@@ -135,6 +135,10 @@ def _find_inline_models(tree: ast.AST, path: Path) -> list[str]:
 #: `HTMLResponse`를 넣는 이유: 사람이 브라우저로 여는 화면(`src/api/routers/workbench.py`)은
 #: JSON 모델이 아니라 문서 한 장을 돌려준다. 모델이 없으니 `response_model=`을 적을 수 없고,
 #: 대신 `response_class=` 선언을 요구받는다 — 문서가 그 경로를 HTML로 적게 하려는 같은 이유다.
+#: `CardImageResponse`를 넣는 이유(2026-12-15): 그림 한 장에도 JSON 모델이 없다. 같은 모양으로
+#: 이름이 붙은 좁은 클래스(`src/api/responses/card_image.py`)를 두어, 면제가 "카드 그림"에만
+#: 걸리게 했다 — 범용 `FileResponse`를 넣었다면 아무 핸들러나 기계의 어떤 파일이든 돌려줘도
+#: 통과했을 것이다.
 #: `SpreadsheetResponse`를 넣는 이유(2026-11-25): 엑셀 파일 하나에는 JSON 모델이 없다. 그래서
 #: `response_model=`을 적을 수 없고, 대신 `response_class=` 선언을 요구받는다 — 문서가 그 경로를
 #: 파일로 적게 하려는 같은 이유다.
@@ -143,7 +147,7 @@ def _find_inline_models(tree: ast.AST, path: Path) -> list[str]:
 #: 그것이 이 규칙이 막으려던 것이다. 이름이 붙은 좁은 클래스(`src/api/responses/spreadsheet.py`)를
 #: 두어 면제가 엑셀 내려받기에만 걸리게 했다.
 BODILESS_RESPONSE_CLASSES: frozenset[str] = frozenset(
-    {"RedirectResponse", "HTMLResponse", "SpreadsheetResponse"}
+    {"RedirectResponse", "HTMLResponse", "SpreadsheetResponse", "CardImageResponse"}
 )
 
 

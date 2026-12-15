@@ -67,6 +67,16 @@ class MarketingPublisherPort(Protocol):
         """
         ...
 
-    def publish(self, text: str) -> PublishResult:
-        """올린다. **올리지 못해도 올리지 않는다** — 값으로 돌려준다."""
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+        """올린다. **올리지 못해도 던지지 않는다** — 값으로 돌려준다.
+
+        `image_url`이 **모든 구현에 있는 이유**: 한 플랫폼(Instagram)은 그림이 없으면 올라가지
+        않는데, 회차는 플랫폼마다 다른 모양으로 부를 수 없다. 글만으로 올라가는 구현은 이 값을
+        받고 버린다 — 받지 않게 두면 회차가 플랫폼 이름으로 분기해야 하고, 그 분기는 플랫폼이
+        하나 늘 때마다 늘어난다.
+
+        그림을 **여기서 만들지 않는 이유**: 만들면 올리는 쪽이 글꼴과 폴더와 공개 주소까지 알게
+        되고, "플랫폼 API를 아는 유일한 자리"라는 경계가 무너진다. 만드는 일은
+        `MarketingCardPort`가 한다.
+        """
         ...

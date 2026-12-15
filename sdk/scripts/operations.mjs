@@ -79,4 +79,8 @@ export const OPERATION_NAMES = {
     name: "updateActivityPublishStatus",
     group: "activities",
   },
+  // 마케팅 카드 그림. 이 경로를 **실제로 쓰는 쪽은 Meta**이고 SDK 사용자가 아니다 — 그래도
+  // 이름을 등록하는 이유는, 공개 스펙에 있는 경로를 생성기가 추측으로 이름 짓게 두지 않기
+  // 위해서다(그것이 이 목록이 존재하는 이유다).
+  card_marketing_cards__name__get: { name: "getMarketingCard", group: "marketing" },
 };

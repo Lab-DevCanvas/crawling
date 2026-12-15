@@ -20,6 +20,10 @@ IMAGE="${MARKETING_IMAGE:-taco-infocroll-api}"
 ENV_FILE="${MARKETING_ENV_FILE:-/etc/taco/collector.env}"
 MEMORY="${MARKETING_MEMORY_LIMIT:-500m}"
 STATE_DIR="${MARKETING_STATE_DIR:-$HOME/crawling/state}"
+# Instagram 카드 그림이 **쌓이는 자리.** 기계의 폴더를 걸지 않으면 그린 그림이 `--rm`과 함께
+# 사라지고, Meta가 가져갈 주소가 없어 그 플랫폼만 매일 건너뛴다. API 컨테이너가 같은 폴더를
+# 읽기 전용으로 걸어 바깥에 내놓는다(`scripts/gcp_deploy.sh`).
+CARDS_DIR="${MARKETING_CARDS_DIR:-/opt/taco/marketing-cards}"
 
 # 허용 글자에 `+`가 들어 있는 이유: Airflow 회차 식별자는
 # `scheduled__2026-12-10T03:00:00+00:00` 꼴이다. 빼면 **실제 회차를 전부 거부**하고,
@@ -45,7 +49,7 @@ if [[ ! "$lookback" =~ ^[0-9]{1,3}$ ]]; then
   exit 2
 fi
 
-mkdir -p "$STATE_DIR"
+mkdir -p "$STATE_DIR" "$CARDS_DIR"
 # 시간 상한을 **여기서** 건다.
 #
 # n8n의 실행 상한(30분)은 n8n의 기다림만 끊는다 — ssh 쪽을 죽여도 이 기계에서 이미 뜬
@@ -62,6 +66,7 @@ exec timeout --signal=TERM --kill-after=60 "$TIME_LIMIT" docker run --rm \
   --memory="$MEMORY" --memory-swap="$MEMORY" \
   --env-file "$ENV_FILE" \
   -v "$STATE_DIR":/root/crawling/state \
+  -v "$CARDS_DIR":/app/marketing-cards \
   "$IMAGE" \
   python scripts/marketing/run_round.py \
   --lookback-days "$lookback" \

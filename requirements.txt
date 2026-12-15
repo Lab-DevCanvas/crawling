@@ -70,3 +70,5 @@ requests-oauthlib==2.0.0
 
 # LH 공고문 텍스트 추출
 pypdfium2==5.15.2
+# Instagram 카드 그림 — 글자는 글꼴이 그린다(모형은 한글을 뭉갠다)
+pillow==12.2.0

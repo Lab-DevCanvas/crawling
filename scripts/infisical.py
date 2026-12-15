@@ -63,11 +63,13 @@ class Credentials:
         return bool(self.project_id and self.client_id and self.client_secret)
 
 
-def _request(url: str, *, data: bytes | None = None, token: str | None = None) -> dict:
+def _request(
+    url: str, *, data: bytes | None = None, token: str | None = None, method: str | None = None
+) -> dict:
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, data=data, headers=headers)
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
             return json.load(response)
@@ -100,6 +102,36 @@ def fetch_secrets(token: str, project_id: str, environment: str) -> dict[str, st
     )
     response = _request(url, token=token)
     return {item["secretKey"]: item["secretValue"] for item in response.get("secrets", [])}
+
+
+def store_secret(token: str, project_id: str, environment: str, name: str, value: str) -> None:
+    """비밀값 하나를 **덮어쓴다.** 돌려주는 것은 없고, 거절되면 던진다.
+
+    쓰는 자리를 여기 하나로 두는 이유: 부르는 쪽마다 요청 모양을 적으면 그중 하나가 `type`을
+    빠뜨리거나 경로를 달리 적는 날이 오고, 그 어긋남은 **값이 조용히 다른 자리에 들어가는**
+    모습으로 드러난다. 그때 읽는 쪽은 예전 값을 계속 읽는다.
+
+    확인을 부르는 쪽에 맡기지 않는다 — 쓰고 나서 되읽어 같은 값인지 보는 일까지 여기서 한다.
+    자동으로 도는 갱신에서 "썼다고 했는데 안 들어간" 경우가 가장 비싸다.
+    """
+    payload = json.dumps(
+        {
+            "workspaceId": project_id,
+            "environment": environment,
+            "secretPath": "/",
+            "secretValue": value,
+            "type": "shared",
+        }
+    ).encode()
+    url = f"{API_ROOT}/v3/secrets/raw/{name}"
+    # **고치기를 먼저 해 본다.** 만들기(POST)는 이미 있는 이름을 400으로 거절하고, 자동으로 도는
+    # 갱신이 고치는 것은 거의 언제나 **이미 있는** 값이다. 없을 때만 만든다.
+    try:
+        _request(url, data=payload, token=token, method="PATCH")
+    except InfisicalError:
+        _request(url, data=payload, token=token, method="POST")
+    if fetch_secrets(token, project_id, environment).get(name) != value:
+        raise InfisicalError(f"{name}을 썼는데 되읽은 값이 다르다 — 쓰이지 않았다")
 
 
 def mask_lines(secrets: dict[str, str]) -> list[str]:
