@@ -93,6 +93,33 @@ def _extract_json_after(chunk_text: str, marker: str):
         return None
 
 
+def editor_fields(payload: dict) -> dict:
+    """HTML이 참조값이면 편집기 노드에서 글과 이미지 주소를 순서대로 읽는다."""
+    html = payload.get("content_html")
+    if isinstance(html, str) and html.strip() and not re.fullmatch(r"\$[a-zA-Z0-9]+", html.strip()):
+        return body_fields(BeautifulSoup(html, "html.parser"), "description")
+    stack = [payload.get("content")]
+    parts = []
+    urls = []
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == "text" and isinstance(node.get("text"), str):
+            parts.append(node["text"])
+        if node.get("type") == "image":
+            url = (node.get("attrs") or {}).get("src")
+            if isinstance(url, str) and url.startswith("https://"):
+                urls.append(url)
+        children = node.get("content")
+        if isinstance(children, list):
+            stack.extend(reversed(children))
+    text = "\n".join(parts).strip()
+    if text or not urls:
+        return {"description": text or None}
+    return {"description": None, "body_image_urls": list(dict.fromkeys(urls))}
+
+
 class AllforyoungCollector(BaseCollector):
     source = "allforyoung"
     fetches_detail = True
@@ -167,12 +194,7 @@ class AllforyoungCollector(BaseCollector):
                 "tags": tags or None,
             }
             if not str(payload.get("description") or "").strip():
-                result.update(
-                    body_fields(
-                        BeautifulSoup(payload.get("content_html") or "", "html.parser"),
-                        "description",
-                    )
-                )
+                result.update(editor_fields(payload))
             result.update(period)
             return result
 

@@ -71,3 +71,14 @@ def test_hosts(monkeypatch, domain):
     assert download_poster("https://" + domain + "/poster.jpg")
     with pytest.raises(ValueError):
         download_poster("https://" + domain.split("/")[0] + ".invalid/img")
+
+
+def test_editor_reference():
+    from src.collectors.activity.allforyoung.allforyoung import editor_fields
+
+    img = {"type": "image", "attrs": {"src": "https://cdn.allforyoung.com/media/editor/test"}}
+    doc = {"content_html": "$41", "content": {"type": "doc", "content": [img, img]}}
+    assert editor_fields(doc) == {"description": None, "body_image_urls": [img["attrs"]["src"]]}
+    doc["content"]["content"].append({"type": "text", "text": "지원 조건"})
+    assert editor_fields(doc) == {"description": "지원 조건"}
+    assert editor_fields({"content_html": "<p>안내</p>"}) == {"description": "안내"}
