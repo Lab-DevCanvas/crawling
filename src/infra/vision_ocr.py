@@ -45,16 +45,25 @@ def download_poster(url: str) -> bytes:
 class VisionOCR:
     def recognize(self, image: bytes) -> str:
         settings = get_settings()
-        if not settings.google_cloud_project:
-            raise ValueError("GOOGLE_CLOUD_PROJECT 필요")
-        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        creds.refresh(Request())
-        response = httpx.post(
-            settings.google_vision_base_url.rstrip("/") + "/images:annotate",
-            headers={
+        base = settings.google_vision_base_url.rstrip("/")
+        if settings.google_vision_api_key:
+            if base != "https://vision.googleapis.com/v1":
+                raise ValueError("Vision 키는 공식 API에서만 사용 가능")
+            headers = {"X-Goog-Api-Key": settings.google_vision_api_key}
+        else:
+            if not settings.google_cloud_project:
+                raise ValueError("GOOGLE_CLOUD_PROJECT 필요")
+            creds, _ = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+            creds.refresh(Request())
+            headers = {
                 "Authorization": f"Bearer {creds.token}",
                 "x-goog-user-project": settings.google_cloud_project,
-            },
+            }
+        response = httpx.post(
+            base + "/images:annotate",
+            headers=headers,
             json={
                 "requests": [
                     {
