@@ -157,6 +157,12 @@ class ActivityRepository:
         patch = {}
         if content and not doc.get("collected_content"):
             patch["collected_content"] = content
+        elif (
+            content
+            and content.get("description")
+            and not doc["collected_content"].get("description")
+        ):
+            patch["collected_content.description"] = content["description"]
         if doc.get("period_status") == "unknown" and period.get("period_status") not in (
             None,
             "unknown",

@@ -123,6 +123,19 @@ def _print_sources() -> int:
     return 0
 
 
+def _poster_options() -> dict:
+    from src.core.services.collection.poster import PosterEnricher
+    from src.infra.repositories.poster_repository import BudgetedOCR
+    from src.infra.vision_ocr import VisionOCR, download_poster
+
+    limit = get_settings().poster_ocr_monthly_limit
+    if limit <= 0:
+        return {}
+    return {
+        "posters": PosterEnricher(download_poster, BudgetedOCR(get_batch_db(), VisionOCR(), limit))
+    }
+
+
 def _prepared_storage() -> MongoCrawlStorage:
     """인덱스를 보장한 저장소. 재시도 횟수를 저장과 함께 세려고 같은 정책 객체를 넘긴다."""
     retry = StorageRetry()
@@ -150,7 +163,7 @@ def _run_one(source: str) -> int:
 
 def _run_one_unaudited(source: str) -> int:
     try:
-        result = run_source(_prepared_storage(), source)
+        result = run_source(_prepared_storage(), source, **_poster_options())
     except UnknownSourceError:
         print(f"[run_collectors] 등록되지 않은 소스: {source}", file=sys.stderr)
         print(f"[run_collectors] {USAGE} — 이름 목록은 --list", file=sys.stderr)
@@ -193,7 +206,7 @@ def _run_all() -> int:
 
 
 def _run_all_unaudited(detail: dict[str, object]) -> int:
-    summary = run_all(_prepared_storage())
+    summary = run_all(_prepared_storage(), **_poster_options())
 
     for source, result in summary["results"].items():
         print(

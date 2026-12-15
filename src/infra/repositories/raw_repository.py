@@ -215,7 +215,9 @@ class RawRepository:
             .limit(limit)
         )
 
-    def fill_missing_details(self, native_id: str, patch: dict) -> dict:
+    def fill_missing_details(
+        self, native_id: str, patch: dict, *, expected_images: list[str] | None = None
+    ) -> dict:
         """빈 상세 필드만 보충하고 raw 이력·해시를 갱신한다. 수집 시각과 동시 수집 값은 보존한다."""
         if set(patch) & _META_FIELDS or "source" in patch:
             raise ValueError("상세 보충에 저장 메타 필드를 쓸 수 없다")
@@ -224,6 +226,8 @@ class RawRepository:
             if existing is None:
                 raise RuntimeError("보충할 원본이 사라졌다")
             item = {k: v for k, v in existing.items() if k not in _META_FIELDS}
+            if expected_images is not None and existing.get("body_image_urls") != expected_images:
+                raise ValueError("인식 중 원본 이미지가 변경됨")
             additions = {
                 k: v
                 for k, v in patch.items()

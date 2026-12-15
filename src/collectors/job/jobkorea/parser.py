@@ -233,6 +233,24 @@ def empty_detail() -> dict:
     }
 
 
+def description_frame(soup: BeautifulSoup) -> tuple[str, list[str]]:
+    """상세 설명 프레임의 본문과 이미지만 읽는다. 부모 문서의 로고는 제외한다."""
+    frame = soup.select_one('iframe[data-sentry-component="PositionDescriptionFrame"][srcdoc]')
+    if not frame:
+        return "", []
+    doc = BeautifulSoup(str(frame["srcdoc"]), "lxml")
+    for node in doc.select("script,style,noscript,template"):
+        node.decompose()
+    urls = list(
+        dict.fromkeys(
+            str(i["src"]).strip()
+            for i in doc.select("img[src]")
+            if str(i["src"]).startswith("https://")
+        )
+    )
+    return doc.get_text("\n", strip=True), urls
+
+
 def parse_detail(html_text: str, classification: dict, job_id: str | None = None) -> dict:
     """상세페이지 HTML에서 공고 필드 전체를 추출한다.
 
@@ -304,6 +322,11 @@ def parse_detail(html_text: str, classification: dict, job_id: str | None = None
                 )
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError("잡코리아 상세 구조 확인 실패") from exc
+    text, urls = description_frame(soup)
+    if urls:
+        result["body_image_urls"] = urls
+    if not result.get("detail_text") and len(text) >= 80:
+        result["detail_text"] = text
     return result
 
 

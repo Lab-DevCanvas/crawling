@@ -9,8 +9,8 @@
        월간 달력은 하루 앞 6건만 노출하므로 일간 응답을 쓴다.
     2. 공고 ID 기준으로 중복을 제거한다.
     3. 공고마다 상세페이지를 받아(`client.fetch_detail_raw`) 제목·마감일·지역·경력·고용형태·직무·홈페이지 지원 주소를
-       채운다(`parser.parse_detail`). 상세를 받지 못하면 그 공고는 이번 회차에서 제외하고
-       계속 진행한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
+       채우고 설명 프레임의 글과 이미지 주소를 추출한다(`parser.parse_detail`).
+       상세를 받지 못하면 그 공고는 이번 회차에서 제외한다 — 한 공고의 실패가 하루치 수집 전체를 버리게 두지 않는다.
 
 기간 판정(`judge_period`)은 여기서 하지 않는다. 채용 소스는 raw에 start_date/deadline 원문만 넣고
 `src/core/services/collection/schema_mapping.py`가 정규화 시점에 판정한다(`docs/collector-integration.md` 참고).
@@ -105,6 +105,11 @@ def crawl_jobkorea(
                 "employment_type": detail.get("employment_type"),
                 "job_category": detail.get("job_category", []),
                 "detail_text": detail.get("detail_text"),
+                **(
+                    {"body_image_urls": detail["body_image_urls"]}
+                    if detail.get("body_image_urls")
+                    else {}
+                ),
                 "positions": detail.get("positions", []),
                 "position_count": detail.get("position_count"),
             }
