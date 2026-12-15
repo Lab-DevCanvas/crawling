@@ -257,3 +257,28 @@ def test_a_relative_link_inside_markdown_is_still_judged(tmp_path):
 
     assert len(violations) == 1, violations
     assert "no_such_file.md" in violations[0]
+
+
+def test_a_url_route_is_not_read_as_a_repo_path(tmp_path):
+    """API가 여는 **길**은 저장소 경로가 아니다.
+
+    최상위 폴더 이름과 겹치는 길을 열면(`/marketing/cards`) 검사기가 "실재하지 않는 경로"로
+    보고했다. 그 보고를 따르면 **맞는 코드를 고치게 된다** — 규칙이 틀린 자리다.
+    """
+    module = tmp_path / "router.py"
+    module.write_text('router = APIRouter(prefix="/marketing/cards")', encoding="utf-8")
+
+    assert check_file(REPO_ROOT, module) == []
+
+
+def test_a_relative_citation_after_a_slash_is_still_checked(tmp_path):
+    """`../`로 시작하는 인용은 **여전히 본다** — 그쪽은 진짜 저장소 경로다.
+
+    위의 완화가 여기까지 번지면 규칙이 할 수 있는 일을 통째로 잃는다.
+    """
+    module = tmp_path / "harness.mjs"
+    module.write_text('import("../../sdk/src/no_such.ts");', encoding="utf-8")
+
+    violations = check_file(REPO_ROOT, module)
+
+    assert len(violations) == 1, violations

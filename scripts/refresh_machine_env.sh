@@ -40,5 +40,21 @@ gcloud compute ssh --quiet --project="$PROJECT_ID" --zone="$ZONE" "$VM_NAME" --c
   chmod 600 ~/crawling/.env
   sudo install -d -m 755 /etc/taco
   sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
+  # 고리의 자격증명만 **따로** 둔다(`/opt/taco/repair.env`).
+  #
+  # 왜 쪼개는가: 자동 수정 고리의 컨테이너는 이 파일 하나를 통째로 받는다. 수집용 환경파일을
+  # 그대로 주면 고리가 DB 비밀번호도, 플랫폼 토큰도, 결제가 걸린 키도 함께 들고 돈다 — 고리는
+  # 모형이 쓴 코드를 실행하는 자리이므로 그 폭이 그대로 위험이 된다. 그래서 고리가 쓰는 한
+  # 가지만 넣는다.
+  #
+  # 특히 `ANTHROPIC_API_KEY`가 섞이면 안 된다 — 그 변수는 구독 자격증명보다 우선해서, 구독으로
+  # 돌 줄 알았던 고리가 종량 과금으로 돌고 그 사실은 청구서가 올 때까지 아무 신호도 내지 않는다.
+  sudo install -d -m 755 /opt/taco
+  if grep -q '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env; then
+    umask 077
+    grep '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env > /tmp/taco-repair.env
+    sudo install -m 640 -o root -g docker /tmp/taco-repair.env /opt/taco/repair.env
+    rm -f /tmp/taco-repair.env
+  fi
 "
 echo "[2/2] 환경파일 교체 완료 — 다음 회차부터 새 값이 듣는다(컨테이너는 재시작하지 않았다)"

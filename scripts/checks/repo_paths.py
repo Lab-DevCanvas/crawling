@@ -101,9 +101,19 @@ def tracked_dir_names(repo_root: Path) -> frozenset[str]:
 
 @cache
 def bare_path_pattern(repo_root: Path) -> re.Pattern[str]:
-    """`src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기를 찾는 정규식."""
+    """`src/...` 처럼 최상위 폴더명으로 시작하는 경로 표기를 찾는 정규식.
+
+    **앞 글자를 본다.** 아래 `NON_ROOT_PATH`가 같은 이유로 이미 두고 있는 뒤돌아보기인데, 이쪽에
+    빠져 있었다. 실제로 걸렸다: API가 여는 길(`prefix="/marketing/cards"`)은 URL이고 저장소에 그런
+    폴더가 있을 이유가 없는데, 최상위 폴더 이름과 겹친다는 이유로 "실재하지 않는 경로"로 보고됐다.
+    그 보고를 따르면 맞는 코드를 고치게 된다.
+
+    다만 `/`를 **무조건** 막을 수는 없다. `../../sdk/src/x.ts` 같은 상대 인용도 `/` 뒤에 오고,
+    그쪽은 진짜 저장소 경로다. 그래서 가르는 기준이 그 `/` **앞 글자**다 — 점이면 상대 경로이고
+    (`../`, `./`), 점이 아니면 절대 경로이거나 주소다(`"/marketing`, `https://host/src`).
+    """
     names = "|".join(re.escape(name) for name in top_level_dirs(repo_root))
-    return re.compile(rf"(?:{names})(?:/[A-Za-z0-9_.<>{{}}*-]+)+/?")
+    return re.compile(rf"(?<![\w.\\~-])(?<![^.]/)(?:{names})(?:/[A-Za-z0-9_.<>{{}}*-]+)+/?")
 
 
 # 마크다운 상대 링크 `](./x.md)` / `](../x/y.md)` — 앵커(`#...`)는 떼고 본다.

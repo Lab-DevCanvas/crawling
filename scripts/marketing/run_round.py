@@ -47,6 +47,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
 from scripts.orchestration import links, marketing, notifications, trace  # noqa: E402
 from scripts.orchestration.diagnostics import NEWLINE  # noqa: E402
+from src.core.ports.marketing_card import CardRequest  # noqa: E402
 from src.core.ports.marketing_journal import SKIPPED, PlatformEntry  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
@@ -74,6 +75,7 @@ from src.core.services.marketing.selection import (  # noqa: E402
     pick_prompt,
 )
 from src.infra.db import get_batch_db  # noqa: E402
+from src.infra.marketing.cards import cards_from  # noqa: E402
 from src.infra.marketing.notion_journal import journal_from  # noqa: E402
 from src.infra.marketing.publishers import (  # noqa: E402
     InstagramPublisher,
@@ -502,6 +504,11 @@ def _report(
 
 
 #: 중복 발행을 **원장이** 막는 인덱스의 이름.
+#: 그림이 없으면 올라가지 않는 플랫폼. 이름으로 가르는 이유: 구현마다 "나는 그림이 필요한가"를
+#: 묻게 하면 그 답을 쥔 쪽이 둘이 된다(선언과 구현). 지금 그런 플랫폼은 하나뿐이고, 둘째가
+#: 생기는 날 이 상수가 집합이 된다.
+NEEDS_PICTURE: Final = "instagram"
+
 POSTS_INDEX_NAME: Final = "uniq_platform_item"
 
 #: 쪽지에 남기는 지난 회차 시각의 개수.
@@ -576,6 +583,9 @@ def main(argv: list[str] | None = None) -> int:
     slots = _declaration("selection.toml")["slots"]
     tails = _declaration("hashtags.toml")
     journal_declared = _declaration("journal.toml")
+    # 카드 그림은 **한 플랫폼만** 쓴다. 선언을 읽지 못해도 회차는 돌아야 하므로, 읽지 못한
+    # 사실을 든 채로 도는 구현이 돌아온다 — 조용히 성공하지 않는다.
+    cards = cards_from(_declaration("cards.toml"))
     settings = get_settings()
     # 브레이크는 **둘 중 하나라도 참이면** 걸린다 — 깃발로 한 번 돌려 보는 것과, 설정값으로
     # 늘 꺼 두는 것은 서로를 덮지 않아야 한다.
@@ -776,7 +786,40 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     continue
 
-                result = publishers[name].publish(text)
+                # **그림이 있어야 올라가는 플랫폼**은 올리기 전에 카드를 만든다. 만들지 못하면
+                # 그 플랫폼만 건너뛴다 — 그림은 하나만 쓰는 것이므로 나머지를 멈출 이유가 없다.
+                picture = ""
+                if name == NEEDS_PICTURE:
+                    card = cards.card_for(
+                        CardRequest(
+                            slot_title=slot_title,
+                            title=item.title,
+                            deadline=values["deadline"],
+                            category=item.category,
+                            item_id=item.item_id,
+                            day=today.isoformat(),
+                        )
+                    )
+                    if not card.made:
+                        report.append(f"- `{name}` 건너뜀: 그림을 만들지 못했다 — {card.reason}")
+                        noted.append(
+                            PlatformEntry(
+                                platform=name,
+                                state=SKIPPED,
+                                title=item.title,
+                                body=text,
+                                item_id=item.item_id,
+                                reason=f"그림을 만들지 못했다 — {card.reason}",
+                            )
+                        )
+                        continue
+                    picture = card.url
+                    if not card.model_background:
+                        # 떨어진 사실을 남긴다 — 조용히 떨어지면 "왜 요즘 배경이 다 똑같지"를
+                        # 아무도 설명하지 못한다. 선언이 템플릿이면 이것이 정상이다.
+                        report.append(f"- `{name}` 배경은 템플릿으로 그렸다")
+
+                result = publishers[name].publish(text, image_url=picture)
                 results.append(result)
                 noted.append(
                     entry_for(

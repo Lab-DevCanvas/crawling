@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +39,17 @@ from src.core.ports.marketing_publisher import SKIP_PREFIX, PublishResult
 #: 플랫폼이 느릴 때 회차 전체가 묶이지 않도록 끊는다.
 TIMEOUT_SECONDS: Final = 20
 
+#: Instagram이 사는 Graph API 버전. 실제로 어느 버전이 응답하는지 확인해서 적은 값이다 —
+#: 다음 버전이 열리면 여기만 바꾼다. 없는 버전을 적으면 `Unknown path components`로 거절된다.
+GRAPH_VERSION: Final = "v27.0"
+
+#: Meta가 그림을 가져가는 동안 기다리는 횟수. 넘기면 **실패로 끝낸다** — 무한히 기다리면
+#: 회차의 시간 제한에 걸려 그 뒤의 플랫폼이 아예 돌지 못한다.
+IMAGE_WAIT_TRIES: Final = 10
+
+#: 한 번 기다리는 길이.
+IMAGE_WAIT_SECONDS: Final = 3
+
 
 def _skip(platform: str, what: str) -> PublishResult:
     return PublishResult(platform=platform, posted=False, reason=f"{SKIP_PREFIX} — {what}")
@@ -47,6 +59,14 @@ def _call(url: str, *, data: dict[str, Any] | None, headers: dict[str, str]) -> 
     """JSON 한 번 주고받기. 본문을 **사유에 싣지 않는다** — 토큰이 섞여 돌아올 수 있다."""
     body = None if data is None else json.dumps(data).encode("utf-8")
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+        text = response.read().decode("utf-8")
+    return json.loads(text) if text.strip().startswith("{") else {}
+
+
+def _read(url: str) -> dict[str, Any]:
+    """GET 한 번. 담은 그림이 준비됐는지 묻는 데만 쓴다."""
+    request = urllib.request.Request(url, method="GET")
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
         text = response.read().decode("utf-8")
     return json.loads(text) if text.strip().startswith("{") else {}
@@ -74,7 +94,8 @@ class ThreadsPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.user_id)
 
-    def publish(self, text: str) -> PublishResult:
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+        del image_url  # 이 플랫폼은 글만으로 올라간다.
         if not (self.access_token and self.user_id):
             return _skip(self.platform, "접속 값이 아직 없다")
         base = f"https://graph.threads.net/v1.0/{self.user_id}"
@@ -108,11 +129,18 @@ class ThreadsPublisher:
 
 @dataclass(frozen=True)
 class InstagramPublisher:
-    """Instagram — Threads와 같은 두 걸음이지만 **글만 올릴 수 없다.**
+    """Instagram — **그림이 있어야 올라간다.** 담고, 준비를 기다리고, 올린다.
 
-    이 플랫폼은 사진이나 영상이 있어야 올라간다. 그래서 지금은 **항상 건너뛴다** — 이미지를
-    만드는 자리를 두기 전에는 올릴 수 없고, 억지로 올리려 하면 매일 같은 실패가 쌓인다.
-    이미지를 더하는 날 이 클래스가 바뀐다.
+    ## 왜 그림을 주소로 받는가
+
+    게시 API는 **파일 업로드를 받지 않는다.** 공개 주소를 주면 Meta가 직접 가져간다. 그래서 이
+    구현은 그림을 그리지도, 올리지도 않는다 — 이미 공개인 주소 하나만 받는다.
+
+    ## 왜 사이에 기다리는 걸음이 있는가
+
+    Meta가 그 주소에서 그림을 가져가는 동안 담은 것(container)은 아직 준비되지 않았다. 그 상태로
+    게시하면 거절된다. 그래서 준비됐는지 물어 짧게 기다리되, **횟수에 상한을 둔다** — 무한히
+    기다리면 회차의 시간 제한에 걸려 그 뒤의 플랫폼이 아예 돌지 못한다.
     """
 
     access_token: str
@@ -122,10 +150,67 @@ class InstagramPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.account_id)
 
-    def publish(self, text: str) -> PublishResult:
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
         if not (self.access_token and self.account_id):
             return _skip(self.platform, "접속 값이 아직 없다")
-        return _skip(self.platform, "이 플랫폼은 이미지가 있어야 올라간다. 이미지 생성이 아직 없다")
+        if not image_url:
+            # **건너뜀이다.** 그림을 만들지 못한 날은 올릴 수 없고, 그것은 손댈 곳이 그림 쪽에
+            # 있다는 뜻이지 이 플랫폼이 실패했다는 뜻이 아니다.
+            return _skip(self.platform, "올릴 그림이 없다")
+
+        root = f"https://graph.facebook.com/{GRAPH_VERSION}"
+        headers = {"Content-Type": "application/json"}
+        try:
+            holding = urllib.parse.urlencode(
+                {"image_url": image_url, "caption": text, "access_token": self.access_token}
+            )
+            held = _call(f"{root}/{self.account_id}/media?{holding}", data=None, headers=headers)
+            container = str(held.get("id", ""))
+            if not container:
+                return PublishResult(
+                    platform=self.platform,
+                    posted=False,
+                    reason="담은 그림의 식별자가 돌아오지 않았다",
+                )
+
+            asking = urllib.parse.urlencode(
+                {"fields": "status_code", "access_token": self.access_token}
+            )
+            state = ""
+            for attempt in range(IMAGE_WAIT_TRIES):
+                state = str(_read(f"{root}/{container}?{asking}").get("status_code", ""))
+                if state in ("FINISHED", "ERROR"):
+                    break
+                if attempt < IMAGE_WAIT_TRIES - 1:
+                    time.sleep(IMAGE_WAIT_SECONDS)
+            if state != "FINISHED":
+                return PublishResult(
+                    platform=self.platform,
+                    posted=False,
+                    reason=(
+                        f"담은 그림이 준비되지 않았다(상태 {state or '모름'}) — "
+                        f"{IMAGE_WAIT_TRIES}번 기다린 뒤 그만뒀다. 그림 주소가 "
+                        "바깥에서 읽히는지 볼 것"
+                    ),
+                )
+
+            publishing = urllib.parse.urlencode(
+                {"creation_id": container, "access_token": self.access_token}
+            )
+            posted = _call(
+                f"{root}/{self.account_id}/media_publish?{publishing}",
+                data=None,
+                headers=headers,
+            )
+            post_id = str(posted.get("id", ""))
+            return PublishResult(
+                platform=self.platform,
+                posted=bool(post_id),
+                url=f"https://www.instagram.com/p/{post_id}" if post_id else "",
+                reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
+            )
+        except Exception as error:  # noqa: BLE001 — 어떤 실패든 회차를 멈추지 않는다
+            return _failed(self.platform, error)
 
 
 @dataclass(frozen=True)
@@ -139,7 +224,8 @@ class LinkedInPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.author_urn)
 
-    def publish(self, text: str) -> PublishResult:
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+        del image_url  # 이 플랫폼은 글만으로 올라간다.
         if not (self.access_token and self.author_urn):
             return _skip(self.platform, "접속 값이 아직 없다")
         try:
@@ -190,7 +276,8 @@ class XPublisher:
     def has_credentials(self) -> bool:
         return all((self.api_key, self.api_secret, self.access_token, self.access_secret))
 
-    def publish(self, text: str) -> PublishResult:
+    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+        del image_url  # 이 플랫폼은 글만으로 올라간다.
         if not all((self.api_key, self.api_secret, self.access_token, self.access_secret)):
             return _skip(self.platform, "접속 값이 아직 없다")
         try:

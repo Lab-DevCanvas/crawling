@@ -41,6 +41,7 @@ from src.api.routers import (
     auth,
     crawl_jobs,
     dashboard,
+    marketing_cards,
     meta,
     metrics,
     raw,
@@ -178,6 +179,9 @@ app.include_router(source_configs.router, dependencies=_OPERATOR_ONLY)
 app.include_router(dashboard.router, dependencies=_OPERATOR_ONLY)
 app.include_router(metrics.router, dependencies=_OPERATOR_ONLY)
 app.include_router(meta.router)
+# 카드 그림은 **인증 없이** 내놓는다 — Meta가 우리 토큰을 들고 오지 않으므로 인증을 걸면
+# 그림을 가져가지 못하고 게시가 거절된다. 폴더 안쪽만, `.png`만 내놓는다.
+app.include_router(marketing_cards.router)
 
 # 판정 화면은 이 앱에 없다. 질문을 쓰고 정답을 매기는 자리는 **평가 작업대**(별도 컨테이너,
 # `src/api/workbench.py`)로 옮겼다 — 운영 API에 인증 없는 입구를 두지 않으려는 것이 그 분리의

@@ -1,0 +1,44 @@
+name: Refresh Threads token
+
+# Threads의 긴 토큰을 갱신해 비밀값 저장소에 덮어쓴다.
+#
+# 왜 있는가: 이 토큰은 **60일이면 끊긴다.** 끊긴 날 달라지는 것은 그날의 발행 한 건이 실패하는
+# 것뿐이고, 그 실패는 다른 실패와 똑같이 생겼다. 사람이 60일을 기억해 손으로 바꾸는 일로 두면
+# 언젠가 반드시 잊는다.
+#
+# 왜 주 1회인가: 갱신하면 다시 60일이 된다. 7일 주기면 한 번 건너뛰어도(네트워크, 플랫폼 점검,
+# 워크플로가 밀리는 날) 토큰이 산다. 수명이 주기의 두 배가 못 되는 날은 작업이 경고로 끝난다 —
+# 플랫폼이 수명을 줄이면 겉으로는 아무것도 달라지지 않기 때문이다.
+#
+# 기계에 내려보내지 않는다. 그 걸음은 매일 도는 `secrets-refresh`가 하고, 새 토큰은 60일짜리라
+# 하루 늦게 닿아도 아무 일도 일어나지 않는다. 여기서 같이 하면 이 작업이 "비밀값 하나만 바꾸는"
+# 좁은 일이 아니게 된다.
+on:
+  schedule:
+    - cron: "40 18 * * 1" # KST 월요일 03:40 — 어느 회차와도 겹치지 않는 시각
+  workflow_dispatch: {}
+
+# 비밀값 저장소에 쓰는 동안 같은 값을 읽어 내려보내는 일이 겹치지 않게 한다.
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: 토큰을 갱신하고 저장한다
+        env:
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/marketing/refresh_threads_token.py --environment prod --every-days 7
