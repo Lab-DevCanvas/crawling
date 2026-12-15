@@ -24,12 +24,14 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 저장을 다시 시도하는 일은 저장소 구현(`src/infra/retry.py`)의 몫이고, 수집은 다시 돌리지 않는다.
 """
 
+import logging
 from typing import cast
 
 from src.collectors.base import BaseCollector
 from src.collectors.factory import build_collectors
 from src.collectors.outcome import STATUS_FAILED, CollectionOutcome, CollectorContext
 from src.core.ports.crawl_storage import CrawlStoragePort
+from src.core.services.collection.collected_content import SOURCE_CONTENT_FIELDS
 from src.core.services.collection.poster import PosterEnricher
 from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
@@ -46,6 +48,18 @@ def store_collector_result(
     테스트할 수 있게 분리해둔 것(tests/unit/test_crawl_runner.py 참고)."""
     raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
+    field = SOURCE_CONTENT_FIELDS.get(source, (None, ()))[0]
+    if field and normalized:
+        missing = sum(
+            not (doc.get("collected_content") or {}).get("description") for doc in normalized
+        )
+        if missing:
+            logging.getLogger(__name__).warning(
+                "missing collected description source=%s missing=%s total=%s",
+                source,
+                missing,
+                len(normalized),
+            )
     common_count = storage.store_activities(normalized)
     return raw_count, common_count
 

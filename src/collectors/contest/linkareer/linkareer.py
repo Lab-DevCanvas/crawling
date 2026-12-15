@@ -7,6 +7,8 @@
 추출 필드(상세, 신규): 접수시작일, 대회 시작/종료일, 분야(categories), 응모대상(targets), 시상내역
 (benefits), 모집규모, 홈페이지 URL, 담당자명/이메일/전화, 지역
 
+상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+
 실행법:
     cd <저장소 루트>
     pip install -r requirements.txt
@@ -59,7 +61,7 @@ from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
-from src.collectors.contest.detail_text import paragraph_text
+from src.collectors.contest.detail_text import body_fields
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
@@ -139,9 +141,7 @@ class LinkareerCollector(BaseCollector):
         )
         raw_body = activity.get("detailText") or ""
         result = {
-            "detail_text": paragraph_text(BeautifulSoup(raw_body, "html.parser"))
-            if raw_body
-            else None,
+            **body_fields(BeautifulSoup(raw_body, "html.parser")),
             "categories": activity["categories"] or None,
             "targets": activity["targets"] or None,
             "benefits": activity["benefits"] or None,

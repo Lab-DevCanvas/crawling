@@ -13,3 +13,20 @@ def paragraph_text(body: Tag) -> str | None:
         block.insert_before("\n")
         block.insert_after("\n")
     return "\n".join(line.strip() for line in body.get_text().splitlines() if line.strip()) or None
+
+
+def body_fields(body: Tag, field: str = "detail_text") -> dict:
+    """본문 밖의 썸네일은 제외하고, 글자가 없는 경우에만 인식 후보를 남긴다."""
+    text = paragraph_text(body)
+    result: dict = {field: text}
+    if not text:
+        urls = list(
+            dict.fromkeys(
+                str(i["src"]).strip()
+                for i in body.select("img[src]")
+                if str(i["src"]).startswith("https://")
+            )
+        )
+        if urls:
+            result["body_image_urls"] = urls
+    return result

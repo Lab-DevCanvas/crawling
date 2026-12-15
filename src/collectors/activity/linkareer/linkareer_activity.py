@@ -18,6 +18,8 @@ source는 기존 공모전 collector(source="linkareer")와 겹치지 않도록 
 추출 필드(상세): 접수시작일, 대회 시작/종료일 등 — 기존 linkareer.py의 _fetch_detail()과 동일한
 __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공통).
 
+상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+
 실행법:
     cd <저장소 루트>
     pip install -r requirements.txt
@@ -65,7 +67,7 @@ from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
-from src.collectors.contest.detail_text import paragraph_text
+from src.collectors.contest.detail_text import body_fields
 from src.collectors.http import DEFAULT_HEADERS, describe_error
 from src.collectors.linkareer_detail import parse_activity
 from src.collectors.period import is_expired, judge_period, today_kst
@@ -162,9 +164,7 @@ class LinkareerActivityCollector(BaseCollector):
         # 저장되지 않을 뿐이었다. 그 탓에 통합 문서의 `summary`가 설명 대신 기관명을 담았다.
         raw_body = activity.get("detailText") or ""
         result = {
-            "detail_text": paragraph_text(BeautifulSoup(raw_body, "html.parser"))
-            if raw_body
-            else None,
+            **body_fields(BeautifulSoup(raw_body, "html.parser")),
             "categories": activity["categories"] or None,
             "targets": activity["targets"] or None,
             "benefits": activity["benefits"] or None,

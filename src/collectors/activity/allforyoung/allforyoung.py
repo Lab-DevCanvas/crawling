@@ -13,6 +13,8 @@
 추출 필드(상세): title, organization, start_date/end_at(ISO 날짜), apply_url, description(사이트가
 이미 요약해서 제공하는 평문 텍스트), tags
 
+상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+
 실행법:
     cd <저장소 루트>
     pip install -r requirements.txt
@@ -54,8 +56,11 @@ fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여�
 import json
 import re
 
+from bs4 import BeautifulSoup
+
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
+from src.collectors.contest.detail_text import body_fields
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import has_always_open_hint, is_expired, judge_period, today_kst
 from src.shared.errors.collection import FailureKind, ItemDetailError
@@ -161,6 +166,13 @@ class AllforyoungCollector(BaseCollector):
                 "description": payload.get("description") or None,
                 "tags": tags or None,
             }
+            if not str(payload.get("description") or "").strip():
+                result.update(
+                    body_fields(
+                        BeautifulSoup(payload.get("content_html") or "", "html.parser"),
+                        "description",
+                    )
+                )
             result.update(period)
             return result
 

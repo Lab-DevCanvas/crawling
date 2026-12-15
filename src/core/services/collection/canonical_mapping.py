@@ -654,6 +654,7 @@ def _lh_apply(item: dict, title: str, context: MappingContext) -> Opportunity:
             raw_text=item.get("raw_period_text"),
         ),
         source_url=_text(item.get("detail_url")),
+        description=_text(item.get("detail_text")),
         summary=_space_joined(item.get("region"), item.get("notice_type")),
         summary_source=SummarySource.RULE,
         raw_categories=_raw_categories(item.get("notice_board"), item.get("notice_type")),

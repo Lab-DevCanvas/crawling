@@ -88,7 +88,7 @@ def test_run_all_returns_one_when_any_source_failed(cli, monkeypatch):
     monkeypatch.setattr(
         cli,
         "run_all",
-        lambda storage: {"results": {}, "failures": {"bokjiro": "429"}, "skipped": []},
+        lambda storage, *, posters: {"results": {}, "failures": {"bokjiro": "429"}, "skipped": []},
     )
     assert cli.main([]) == 1
 
@@ -97,7 +97,7 @@ def test_run_all_returns_zero_when_all_succeeded(cli, monkeypatch):
     monkeypatch.setattr(
         cli,
         "run_all",
-        lambda storage: {
+        lambda storage, *, posters: {
             "results": {"saramin": {"raw_count": 1, "common_count": 1}},
             "failures": {},
             "skipped": [],
@@ -116,7 +116,7 @@ def test_disabled_sources_are_listed_separately_from_failures(cli, monkeypatch, 
     monkeypatch.setattr(
         cli,
         "run_all",
-        lambda storage: {
+        lambda storage, *, posters: {
             "results": {"saramin": {"raw_count": 1, "common_count": 1}},
             "failures": {},
             "skipped": ["bokjiro", "applyhome"],
