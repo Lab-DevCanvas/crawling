@@ -82,7 +82,7 @@ def test_attempt_keeps_trace_and_only_deploys_integrated(monkeypatch, launch, st
     step = loop.attempt_round(launch, state, "trace")
     assert step.level == level
     assert step.state["idle"] is (action != "integrated")
-    assert json.loads(Path(launch.round_input).read_text())["trace_id"] == "trace"
+    assert json.loads(Path(launch.round_input).read_text(encoding="utf-8"))["trace_id"] == "trace"
     if action == "integrated":
         assert step.state["commit"] == "abc"
 
@@ -139,7 +139,7 @@ def test_settle_retries_then_accepts_and_clears_only_this_failure(monkeypatch, l
     assert loop.settle(launch, state).state["attempts"] == 2
     assert loop._last_accepted(launch.accepted_file) == "abc"
     assert loop._counts(launch.attempt_file) == {"other": 1}
-    assert json.loads(Path(launch.settle_input).read_text())["trace_id"] == "trace"
+    assert json.loads(Path(launch.settle_input).read_text(encoding="utf-8"))["trace_id"] == "trace"
 
 
 def test_rollback_stops_on_first_failure_and_reports_it(monkeypatch, launch, state):
@@ -181,7 +181,9 @@ def test_unwritable_counters_escalate(monkeypatch, launch, state):
 def test_local_transport_preserves_unicode_and_reports_write_errors(launch):
     run = loop.runner_for(launch)
     loop.put_file(run, launch.round_input, {"message": "공고 오류"})
-    assert json.loads(Path(launch.round_input).read_text()) == {"message": "공고 오류"}
+    assert json.loads(Path(launch.round_input).read_text(encoding="utf-8")) == {
+        "message": "공고 오류"
+    }
     with pytest.raises(RuntimeError):
         loop.put_file(lambda cmd: (False, "failed"), "input", {})
     assert loop.run_round(loop.round_runner(launch), ["false"]).action == "crashed"

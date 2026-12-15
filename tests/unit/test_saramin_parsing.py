@@ -152,7 +152,9 @@ def test_text_that_is_not_an_address_is_refused():
 def application_html():
     from pathlib import Path
 
-    return (Path(__file__).parents[1] / "fixtures/saramin_application.html").read_text()
+    return (Path(__file__).parents[1] / "fixtures/saramin_application.html").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_application_url_is_separate_from_company_homepage(application_html):
