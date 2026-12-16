@@ -169,7 +169,11 @@ class OpportunityRow(Base):
         Integer, default=CURRENT_SCHEMA_VERSION, server_default=str(CURRENT_SCHEMA_VERSION)
     )
     processing_version: Mapped[int] = mapped_column(
-        Integer, default=CURRENT_PROCESSING_VERSION, server_default=str(CURRENT_PROCESSING_VERSION)
+        # DB 기본값은 첫 버전으로 고정한다. 버전을 적지 않은 행은 다시 처리할 대상으로 남아야 하고,
+        # 상수를 따르게 하면 버전을 올릴 때마다 테이블 변경이 필요하다.
+        Integer,
+        default=CURRENT_PROCESSING_VERSION,
+        server_default="1",
     )
 
     sources: Mapped[list["OpportunitySourceRow"]] = relationship(
