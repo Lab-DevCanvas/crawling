@@ -75,6 +75,25 @@ class Settings(BaseSettings):
     #: 쌓인다. 꺼진 것과 보낸 것의 구별은 보내는 쪽이 값으로 돌려준다.
     failure_webhook_url: str = ""
 
+    # --- 오류 추적(Sentry) ---
+    #
+    # 주소(DSN)가 스위치다. 비면 SDK를 불러오지도 않는다. 환경 이름은 `api_env`를 그대로 쓴다 —
+    # 같은 사실을 두 값이 가지면 한쪽만 바뀐다.
+    #: 프로젝트의 수신 주소.
+    sentry_dsn: str = ""
+    #: 조직의 주소 이름. 알림에 싣는 사건 링크를 만드는 데만 쓴다. 비면 링크 없이 식별자만 싣는다.
+    sentry_org_slug: str = ""
+    #: 오류 가운데 보내는 비율(0~1). 한도가 모자랄 때 낮춘다. 보내지 않은 오류의 알림에는 링크가 없다.
+    sentry_sample_rate: float = Field(default=1.0, ge=0, le=1)
+
+    # --- 제품 분석(PostHog) ---
+    #
+    # 키가 스위치다. 무엇을 보내는지는 여기가 아니라 선언(`pipelines/product_events.toml`)이 정한다.
+    #: 프로젝트 키(`phc_`로 시작). 관리용 개인 키가 아니다.
+    posthog_api_key: str = ""
+    #: 수신 주소. 프로젝트를 만든 지역을 따른다(미국·유럽이 다르다).
+    posthog_host: str = "https://us.i.posthog.com"
+
     #: **자동화 내역이 전부 가는 한 자리.** 비면 위 실패 주소를 쓴다.
     #:
     #: 자리를 하나로 둔 이유: 종류별로 채널을 나누면 "어디를 봐야 하는가"가 늘어나고, 늘어난

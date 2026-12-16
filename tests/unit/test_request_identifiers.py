@@ -14,6 +14,8 @@
 그래서 기계가 본다.
 """
 
+import ast
+
 from starlette.requests import Request
 
 from src.api.middleware.correlation import UNKNOWN_CORRELATION_ID, get_correlation_id
@@ -39,7 +41,12 @@ def test_the_search_route_hands_the_correlation_id_to_the_search():
 def test_the_streaming_route_hands_over_the_same_identifier():
     """스트림 경로는 응답 본문이 조각으로 나가므로 **로그만이 유일한 단서**다."""
     source = _router_source()
-    stream_call = next(line for line in source.splitlines() if "search_stream(" in line)
+    call = next(
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "search_stream"
+    )
+    stream_call = ast.unparse(call)
 
     assert "get_correlation_id(http_request)" in stream_call
 

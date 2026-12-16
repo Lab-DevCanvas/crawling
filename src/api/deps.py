@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
@@ -24,6 +24,7 @@ from src.api.services.crawl_job_service import CrawlJobService
 from src.api.services.raw_service import RawService
 from src.api.services.source_config_service import SourceConfigService
 from src.core.ports.decision import DecisionPort
+from src.core.ports.product_analytics import ProductAnalyticsPort
 from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
@@ -438,11 +439,31 @@ def get_search_trace_repository():
         return None
 
 
-def get_ai_search_service(db: Database = Depends(get_db)) -> AISearchService:
+def build_product_analytics() -> ProductAnalyticsPort | None:
+    """제품 이벤트를 보내는 수단. 키가 비면 `None`이다.
+
+    기동 수명이 한 번 만들어 앱 상태에 둔다(`src/api/main.py`). 요청마다 만들면 보내는 스레드가
+    요청 수만큼 생긴다.
+    """
+    from src.infra.product_analytics_posthog import build_posthog_analytics
+    from src.shared.config import get_settings
+
+    return build_posthog_analytics(get_settings())
+
+
+def get_product_analytics(request: Request) -> ProductAnalyticsPort | None:
+    """기동 때 만들어 둔 수단을 꺼낸다."""
+    return getattr(request.app.state, "analytics", None)
+
+
+def get_ai_search_service(
+    db: Database = Depends(get_db),
+    analytics: ProductAnalyticsPort | None = Depends(get_product_analytics),
+) -> AISearchService:
     """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
     from src.shared.config import get_settings
 
-    return build_ai_search_service(db, get_settings().search_variant)
+    return build_ai_search_service(db, get_settings().search_variant, analytics=analytics)
 
 
 def build_ai_search_service(
@@ -452,6 +473,7 @@ def build_ai_search_service(
     stage_recorder: object | None = None,
     call_recorder: object | None = None,
     trace_source: str = "operational",
+    analytics: ProductAnalyticsPort | None = None,
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
 
@@ -584,6 +606,9 @@ def build_ai_search_service(
         # 공급자 호출 시간을 평가 회차로 내보내는 자리. 운영 호출은 넘기지 않으므로 None이고,
         # 그러면 그 기록은 일어나지 않는다 — 요청마다 메모리에 쌓이는 것을 막는다.
         call_recorder=call_recorder,  # type: ignore[arg-type]
+        # 제품 이벤트. **요청 경로만** 넘긴다 — 평가가 같은 조립을 쓰므로 여기서 스스로 만들면
+        # 평가 회차의 질문 수백 건이 사용자의 검색으로 세어진다.
+        analytics=analytics,
         # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
         trace_store=get_search_trace_repository(),
         trace_metadata={

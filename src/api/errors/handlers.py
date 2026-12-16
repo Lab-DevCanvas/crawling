@@ -22,6 +22,7 @@ from src.api.errors.problem_details import problem_response
 from src.api.middleware.correlation import get_correlation_id
 from src.api.schemas.ai_search import AISearchStreamError
 from src.core.ports.alerting import AlertLevel
+from src.core.ports.error_tracking import TrackedError
 from src.shared.errors.base import AppError
 from src.shared.errors.digest import DailyDigest, digest_lines
 from src.shared.errors.storage import (
@@ -55,11 +56,44 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
+def track_unexpected(request: Request, exc: Exception) -> TrackedError | None:
+    """예상하지 못한 오류를 추적 서비스에 남긴다 — **남기는 함수는 이것 하나다.**
+
+    부르는 곳은 둘이다: 아래 중앙 핸들러와, 응답이 이미 시작돼 그 핸들러에 닿지 못하는 검색
+    스트림(`src/api/streams/ai_search.py`). 한 오류는 둘 중 한 곳만 지나므로 두 번 남지 않는다.
+
+    `AppError`와 커넥션 끊김은 남기지 않는다. 앞의 것은 우리가 정한 응답이고, 뒤의 것은 손쓸 일이
+    아니라 하루 요약이 센다.
+    """
+    errors = getattr(request.app.state, "errors", None)
+    if errors is None or isinstance(exc, AppError) or connection_was_lost(exc):
+        return None
+    return errors.capture(
+        exc,
+        trace_id=get_correlation_id(request),
+        # 실제 경로가 아니라 **틀**을 적는다. 실제 경로에는 식별자가 들어 있다.
+        tags={
+            "method": request.method,
+            "route": str(getattr(request.scope.get("route"), "path", "unmatched")),
+        },
+    )
+
+
+def _tracked_line(tracked: TrackedError | None) -> tuple[str, ...]:
+    """알림에 더할 줄. 추적이 꺼져 있으면 줄을 더하지 않는다."""
+    if tracked is None:
+        return ()
+    if tracked.url:
+        return (f"Sentry: {tracked.url}",)
+    return (f"Sentry 사건: {tracked.event_id} (SENTRY_ORG_SLUG가 비어 링크가 없다)",)
+
+
 def _alert_about(
     request: Request,
     exc: Exception,
     correlation_id: str,
     *,
+    tracked: TrackedError | None = None,
     title: str = "서버 오류",
     level: AlertLevel = AlertLevel.FAILURE,
 ) -> None:
@@ -98,6 +132,7 @@ def _alert_about(
         context=(
             f"경로: {request.method} {request.url.path}",
             f"요청 식별자: {correlation_id}",
+            *_tracked_line(tracked),
         ),
         trace_id=correlation_id,
     )
@@ -178,7 +213,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
         return response
 
-    _alert_about(request, exc, correlation_id)
+    # 추적이 먼저다. 사건 식별자가 있어야 알림이 그 사건을 가리킬 수 있다.
+    _alert_about(request, exc, correlation_id, tracked=track_unexpected(request, exc))
     return problem_response(
         request=request,
         status_code=500,
