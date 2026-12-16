@@ -291,6 +291,7 @@ class AISearchService:
         request_id: str,
         progress: Callable[[str], Awaitable[None]],
     ) -> SearchResult:
+        deadline = time.monotonic() + self.timeout
         await progress("interpreting")
         interpreting_started = time.monotonic()
         intent = resolve_intent(
@@ -325,6 +326,7 @@ class AISearchService:
         await progress("searching")
         references = intent.use_previous_results or bool(intent.reference_indices)
         started = time.monotonic()
+        keyword_full = False
         if references:
             ids = (
                 [command.previous_result_ids[i - 1] for i in intent.reference_indices]
@@ -341,7 +343,7 @@ class AISearchService:
             # 요청한 식별자가 들어오고, 원장에 아직 남아 있는 것이 나간다.
             entered = tuple(ids)
         else:
-            candidates = await self._retrieve(intent, result)
+            candidates, keyword_full = await self._retrieve(intent, result)
             # 출발점이라 들어온 것이 없다. 찾아낸 것을 그대로 들어온 것으로 두면 단계 지표가
             # 맡는 범위가 "찾았는데 잃은 것"으로 분명해진다 — 못 찾은 것은 재현율이 말한다.
             entered = self._marks(candidates)
@@ -352,32 +354,66 @@ class AISearchService:
         started, entered = time.monotonic(), self._marks(candidates)
         # Vector index only supplies IDs/versions; current ledger is the authority for all content.
         await record("freshness", "started")
-        fresh = {
-            c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in candidates])
-        }
-        candidates = [
-            fresh[c.detail_id]
-            for c in candidates
-            if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
-        ]
+
+        async def refresh(batch: list[SearchCandidate]) -> list[SearchCandidate]:
+            fresh = {
+                c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in batch])
+            }
+            return [
+                fresh[c.detail_id]
+                for c in batch
+                if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
+            ]
+
+        profile = merged_profile(command, intent)
+        check_age = not references and intent.profile.age is not None
+
+        def rejection(candidate: SearchCandidate) -> list[str]:
+            if not candidate_matches(candidate, intent, now.date()):
+                return ["structured_filter"]
+            if intent.require_eligible or check_age:
+                eligible = eligibility(candidate.document, profile)
+                if intent.require_eligible and eligible != "eligible":
+                    return ["eligibility_" + eligible]
+                if check_age and eligible == "ineligible":
+                    return ["profile_age"]
+            return []
+
+        seen = {c.detail_id for c in candidates}
+        candidates = await refresh(candidates)
+        # 기존 순위와 생성 시간을 보전하고, 더 읽을 가능성이 있는 키워드 경로만 한 번 확장한다.
+        if (
+            not references
+            and keyword_full
+            and intent.mode == "recommend"
+            and sum(not rejection(c) for c in candidates) < command.limit
+            and deadline - time.monotonic() > self.timeout / 2
+        ):
+            try:
+                async with asyncio.timeout(min(3.0, (deadline - time.monotonic()) / 3)):
+                    wider = await self.keyword.retrieve(intent, 80)
+                    extra = []
+                    for item in wider:
+                        if item.detail_id not in seen:
+                            seen.add(item.detail_id)
+                            extra.append(item)
+                            if len(extra) == 40:
+                                break
+                    if extra:
+                        candidates.extend(await refresh(extra))
+                        retrieved_count += len(extra)
+                        entered += self._marks(extra)
+                await record("keyword_expansion", "completed", {"count": len(extra)})
+            except (TimeoutError, AISearchUnavailableError) as exc:
+                await record("keyword_expansion", "failed", {"error_type": type(exc).__name__})
         await self._observe(request_id, "freshness", entered, candidates, started)
         fresh_count = len(candidates)
-        profile = merged_profile(command, intent)
         started, entered = time.monotonic(), self._marks(candidates)
         await record("filter", "started")
         filtered = []
         decisions = []
-        check_age = not references and intent.profile.age is not None
         for candidate in candidates:
-            removal_reasons = []
-            if not candidate_matches(candidate, intent, now.date()):
-                removal_reasons.append("structured_filter")
-            elif intent.require_eligible or check_age:
-                eligible = eligibility(candidate.document, profile)
-                if intent.require_eligible and eligible != "eligible":
-                    removal_reasons.append("eligibility_" + eligible)
-                elif check_age and eligible == "ineligible":
-                    removal_reasons.append("profile_age")
+            removal_reasons = rejection(candidate)
             decisions.append({"id": candidate.detail_id, "removed_by": removal_reasons})
             if not removal_reasons:
                 filtered.append(candidate)
@@ -588,7 +624,7 @@ class AISearchService:
             dict(Counter(c.document.get("category") or "unknown" for c in candidates)),
         )
 
-    async def _retrieve(self, intent, result: SearchResult) -> list[SearchCandidate]:
+    async def _retrieve(self, intent, result: SearchResult) -> tuple[list[SearchCandidate], bool]:
         async def run_stage(stage, operation):
             started = time.monotonic()
             try:
@@ -651,4 +687,6 @@ class AISearchService:
             result.retrieval_mode = "hybrid"
         # 최신성·마감·명시 조건을 검사하기 전에 후보를 30개로 잘라 버리지 않는다.
         # 각 검색기는 최대 40건이므로 합집합도 최대 80건으로 제한된다.
-        return fuse(rankings, limit=sum(len(ranking) for ranking in rankings))
+        return fuse(rankings, limit=sum(len(ranking) for ranking in rankings)), len(
+            outcomes[0]
+        ) == 40

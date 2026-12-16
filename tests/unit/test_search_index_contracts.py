@@ -306,7 +306,9 @@ def test_missing_or_mismatched_payload_is_not_returned(monkeypatch, payloads):
 
 @pytest.mark.parametrize("index,warmed", [(None, 0), ((123, True), 10), ((123, False), None)])
 def test_warming_only_reads_valid_active_index(monkeypatch, index, warmed):
-    repo, connection = repository(monkeypatch, [(None, []), (index, []), (None, []), ((10,), [])])
+    repo, connection = repository(
+        monkeypatch, [(None, []), (index, []), (None, []), (None, []), ((10,), [])]
+    )
     if warmed is None:
         with pytest.raises(ValueError, match="invalid"):
             repo.warm_vector_index()

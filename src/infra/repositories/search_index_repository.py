@@ -184,7 +184,7 @@ class SearchIndexRepository:
         return f"rag_chunks_cosine_{suffix}"
 
     def warm_vector_index(self) -> int:
-        """배포 준비에서 활성 인덱스를 공유 버퍼에 읽는다. 요청 경로에서는 호출하지 않는다."""
+        """배포 준비에서 청크 테이블과 활성 인덱스를 공유 버퍼에 읽는다. 요청 경로에서는 호출하지 않는다."""
         with self._connect() as connection:
             connection.execute("SET LOCAL statement_timeout = '60s'")
             row = connection.execute(
@@ -196,6 +196,12 @@ class SearchIndexRepository:
             if not row[1]:
                 raise ValueError("vector index is invalid")
             connection.execute("CREATE EXTENSION IF NOT EXISTS pg_prewarm")
+            # HNSW도 행 가시성과 ID 확인에 힙을 읽는다. 테이블이 커져도 버퍼의 1/4까지만 예열한다.
+            connection.execute("""SELECT pg_prewarm('rag_chunks', 'buffer', 'main', 0,
+                LEAST(pg_relation_size('rag_chunks') / current_setting('block_size')::bigint,
+                      (SELECT setting::bigint / 4 FROM pg_settings WHERE name='shared_buffers')) - 1)
+                WHERE pg_relation_size('rag_chunks') > 0
+                """)
             warmed = connection.execute("SELECT pg_prewarm(%s::regclass)", (row[0],)).fetchone()
             return int(warmed[0])
 
