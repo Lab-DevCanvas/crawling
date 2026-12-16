@@ -25,6 +25,7 @@ collector 실행 + 적재 재사용 로직 — `scripts/run_collectors.py`(cron 
 """
 
 import logging
+from dataclasses import dataclass
 from typing import cast
 
 from src.collectors.base import BaseCollector
@@ -32,6 +33,7 @@ from src.collectors.factory import build_collectors
 from src.collectors.outcome import STATUS_FAILED, CollectionOutcome, CollectorContext
 from src.core.ports.crawl_storage import CrawlStoragePort
 from src.core.services.collection.collected_content import SOURCE_CONTENT_FIELDS
+from src.core.services.collection.field_contract import contract_violations
 from src.core.services.collection.poster import PosterEnricher
 from src.core.services.collection.schema_mapping import normalize_item
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
@@ -40,12 +42,22 @@ from src.shared.secret_scrub import scrub
 __all__ = ["build_collectors", "run_all", "run_source", "store_collector_result"]
 
 
+@dataclass(frozen=True)
+class StoredResult:
+    """적재 결과. `quality_issues`는 최소 채움 비율에 미달한 필드의 사유다."""
+
+    raw_count: int
+    common_count: int
+    quality_issues: list[str]
+
+
 def store_collector_result(
     storage: CrawlStoragePort, source: str, items: list[dict]
-) -> tuple[int, int]:
-    """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재하고
-    (raw건수, common건수)를 반환한다. 네트워크 호출(collector.run()) 없이 이 저장 로직만
-    테스트할 수 있게 분리해둔 것(tests/unit/test_crawl_runner.py 참고)."""
+) -> StoredResult:
+    """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재한다.
+    최소 채움 비율에 미달해도 저장은 한다 — 원본이 있어야 고친 뒤 다시 변환할 수 있다.
+    네트워크 호출(collector.run()) 없이 이 저장 로직만 테스트할 수 있게 분리해둔
+    것이다(tests/unit/test_crawl_runner.py 참고)."""
     raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
     field = SOURCE_CONTENT_FIELDS.get(source, (None, ()))[0]
@@ -61,7 +73,7 @@ def store_collector_result(
                 len(normalized),
             )
     common_count = storage.store_activities(normalized)
-    return raw_count, common_count
+    return StoredResult(raw_count, common_count, contract_violations(source, normalized))
 
 
 def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: object) -> dict:
@@ -75,6 +87,7 @@ def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: ob
         "failed": len(outcome.failed),
         "deferred": outcome.deferred,
         "storage_retries": storage.storage_retries(),
+        "quality_issues": list(outcome.notes),
     } | fields
 
 
@@ -97,7 +110,7 @@ def _collect_and_store(
         posters.enrich(source, items)
     outcome = cast(CollectionOutcome, collector.outcome)
     try:
-        raw_count, common_count = store_collector_result(storage, source, items)
+        stored = store_collector_result(storage, source, items)
         storage.store_failures(
             source,
             [
@@ -109,7 +122,13 @@ def _collect_and_store(
             storage.mark_quota_exhausted(source)
     except Exception as e:  # noqa: BLE001 — 저장 실패를 결과로 남긴다(위 머리말)
         return _summary(storage, outcome, status=STATUS_FAILED, error=scrub(str(e)))
-    return _summary(storage, outcome, raw_count=raw_count, common_count=common_count)
+    return _summary(
+        storage,
+        outcome,
+        raw_count=stored.raw_count,
+        common_count=stored.common_count,
+        quality_issues=[*outcome.notes, *stored.quality_issues],
+    )
 
 
 def run_source(

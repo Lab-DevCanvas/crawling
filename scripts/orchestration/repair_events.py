@@ -171,6 +171,35 @@ def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
     }
 
 
+def quality_event(summary: dict) -> dict | None:
+    """수집 데이터의 품질 문제를 기계가 읽는 사실로. 문제가 없으면 `None`.
+
+    예외가 없는 문제라 역추적에서 자리를 찾을 수 없다. 원인은 그 소스의 수집기에 있으므로 수집기
+    파일을 자리로 적는다.
+    """
+    issues = summary.get("quality_issues")
+    if not isinstance(issues, dict) or not issues:
+        return None
+    return {
+        "code": "COLLECTION_QUALITY",
+        "details": {"sources": {str(name): found for name, found in issues.items()}},
+        "frames": [
+            {"file": _collector_file(str(name)), "line": 1, "function": str(name)}
+            for name in issues
+        ][:MAX_FRAMES],
+    }
+
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _collector_file(source: str) -> str:
+    """그 소스의 수집기 파일. 찾지 못하면 채움 기준 파일을 가리킨다."""
+    for path in sorted((_REPO_ROOT / "src" / "collectors").rglob(f"{source}.py")):
+        return path.relative_to(_REPO_ROOT).as_posix()
+    return "src/core/services/collection/field_contract.py"
+
+
 #: 파이썬 역추적 한 줄의 모양. 이 모양은 언어가 정한 것이라 문구처럼 다듬어지지 않는다.
 _TRACEBACK_LINE = re.compile(r'File "([^"]+)", line (\d+), in (\S+)')
 

@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.24 · 최종 갱신: 2026-12-16
+> 버전: 2.25 · 최종 갱신: 2026-12-17
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -284,7 +284,7 @@ LH 정기 수집은 OCR 한도와 독립적으로 공고 첨부 중 파일명에
 | source | 수집 방식 | 페이징 | 상세 조회 | 고유 ID 필드 | raw DTO | 수집 시점 category |
 |---|---|---|---|---|---|---|
 | `bokjiro` | 정부 OpenAPI(XML) — 목록 `NationalWelfarelistV001`, 상세 `NationalWelfaredetailedV001` | 있음: `fetch_today`·`fetch_all` 모두 totalCount까지 순회 | 있음(항목마다 상세 API 1건, 키당 하루 100건 — 받은 지 오래된 순으로 받고 남은 한도가 0이면 멈춘다) | `service_id` | `BokjiroRaw` | `youth-policy` |
-| `youthcenter` | 정부 OpenAPI(JSON) — `getPlcy` 목록 | 있음: `fetch_today`는 1페이지(100건), `fetch_all`은 totCount까지 순회 | 없음(목록 응답 자체가 상세 수준) | `policy_id` | `YouthcenterRaw` | `youth-policy` |
+| `youthcenter` | 정부 OpenAPI(JSON) — `getPlcy` 목록 | 있음: `fetch_today`·`fetch_all` 모두 totCount까지 순회(약 40쪽) | 없음(목록 응답 자체가 상세 수준) | `policy_id` | `YouthcenterRaw` | `youth-policy` |
 | `linkareer` | HTML 크롤 — `/list/contest`의 `__NEXT_DATA__`(Apollo 캐시) | 없음(목록 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerContestRaw` | `contest` |
 | `allcon` | AJAX 엔드포인트 POST(`ajax.contest_list.php`) + 상세 HTML | 없음(1페이지만 — 응답의 totalPage가 광고 조인 때문에 검증되지 않음) | 조건부(목록 상태 텍스트로 "마감"이면 상세를 건너뛰고 제외) | `contest_id` | `AllconRaw` | `contest` |
 | `campuspick` | HTML 크롤 — `/contest`의 SSR fallback(`#seo-fallback`) | 없음(fallback에 담긴 항목만) | 있음(목록에 기간 정보가 전혀 없어 필수) | `contest_id` | `CampuspickContestRaw` | `contest` |
@@ -294,7 +294,7 @@ LH 정기 수집은 OCR 한도와 독립적으로 공고 첨부 중 파일명에
 | `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
 | `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 대표 주소와 홈페이지 지원 주소를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
 | `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `JobkoreaRaw` | `job` |
-| `applyhome` | HTML 크롤 — 청약홈 APT 분양정보 목록의 서버 렌더링 표(`tr[data-pbno]`) | 있음: `pageIndex`. `fetch_today`는 1쪽, `fetch_all`은 마감 공고만 나오는 쪽을 만나면 멈춘다(상한 10쪽) | 없음(주택명 링크가 스크립트로 열려 상세를 GET으로 받을 주소가 HTML에 없다 — 필요한 필드는 목록에 다 있다) | `pblanc_no` | `ApplyhomeRaw` | `housing` |
+| `applyhome` | HTML 크롤 — 청약홈 APT 분양정보 목록의 서버 렌더링 표(`tr[data-pbno]`) | 있음: `pageIndex`. `fetch_today`는 1쪽, `fetch_all`은 마감 공고만 나오는 쪽을 만나면 멈춘다(상한 10쪽) | 없음(필요한 필드는 목록에 다 있다. 원문 주소는 공고번호로 만든다) | `pblanc_no` | `ApplyhomeRaw` | `housing` |
 | `lh_apply` | HTML 크롤 — LH 청약플러스 공고 목록의 서버 렌더링 표. 메뉴 번호(`mi`)로 나뉜 임대(1026)·분양(1027) 두 목록을 한 collector가 순회 | 있음: `currPage`. 쪽이 빌 때까지(상한 20쪽) | 있음(공고마다 상세 1건 — 주택형·전용면적·보증금·월임대료가 목록에 전혀 없고 상세의 주택형별 표에만 있다) | `pan_id` | `LhApplyRaw` | `housing` |
 
 **기간 판정 시점의 차이**: 대부분의 소스는 collector 단계에서 `src/collectors/period.py`의
@@ -542,15 +542,51 @@ monkeypatch해 실제 네트워크 호출 없이 검증)와 `tests/unit/test_cra
 `positions`로 분리하고 `position_count`와 실제 수집 개수를 함께 표시한다. 일부 포지션의 경력
 연수를 전체 지원자 조건으로 쓰지 않는다. 제목이나 주요 조건 전체가 없으면 상세 실패로 기록한다.
 링커리어 대외활동도 공모전과 같은 본문 파서를 사용해 `detail_text`를 저장한다.
-온통청년의 두 사업기간 필드가 모두 비어 있으면 기타 사업기간의 완전한 날짜 범위를 읽는다.
-이는 신청기간이 아니라 사업기간이며, 기간이 모호한 문구는 미상으로 남긴다.
+온통청년은 신청기간 구분을 우선해 기간을 판정한다(특정기간은 신청기간, 마감은 종료, 상시는
+사업기간). 구분이 없을 때만 사업기간으로 판정하고, 두 사업기간 필드가 모두 비어 있으면 기타
+사업기간의 완전한 날짜 범위를 읽는다. 모호한 문구는 미상으로 남긴다.
 
 `collected_content.py`의 소스별 허용 목록이 원문 설명과 표시용 조건을 공통 문서에 옮긴다.
 모든 등록 소스에 명시적 매핑을 요구하는 테스트가 있고, 담당자 연락처 같은 임의 raw 필드는
-그대로 공개하지 않는다. AI 자격조건·표준 지역·정제 결과는 이 경로가 채우지 않는다.
+그대로 공개하지 않는다. 표준 지역·기관·자격조건은 이 경로가 아니라 아래 "구조화 공통 필드"가 채운다.
 필드 계약은 [MongoDB 스키마](./mongodb-schema.md)를 따른다.
 
+### 구조화 공통 필드
+
+기관·지역·혜택·분류·지원 정보·자격조건은 AI 정제를 기다리지 않고 수집 시점에 채운다. 원본의
+구조화된 값에서 규칙으로 확정되는 것만 옮기고, 해석이 필요한 값은 비워 둔다.
+
+| 역할 | 파일 |
+|---|---|
+| 소스별로 원본의 어느 필드를 읽는가 | `src/core/services/collection/canonical_mapping.py` |
+| 그 결과를 공통 문서의 필드로 바꾼다 | `src/core/services/collection/structured_fields.py` |
+| 어느 소스가 어느 필드를 채우는가 | `src/core/services/collection/canonical_coverage.py` |
+| 실제로 얼마나 채워져야 하는가 | `src/core/services/collection/field_contract.py` |
+
+정제가 만든 값은 재수집이 바꾸지 않는다(`ActivityRepository`). 나이와 거주지역은 온통청년만 코드로
+주므로 자동 판정 규칙도 그 소스만 만든다. 추가 조건에 예외(군 복무, 관내 대학 재학 등)가 적혀
+있으면 자동으로 부적격을 판정하지 않고 확인할 조건으로 담는다.
+
+### 수집 품질 기준
+
+수집이 성공해도 원천 구조가 바뀌면 특정 필드가 비게 된다. 회차마다 다음을 확인하고, 문제가 있으면
+`collect_sources`의 `verify_quality`가 실패로 끝나며 알림과 자동 수정 이벤트(`COLLECTION_QUALITY`)를
+보낸다. 이때도 원본과 공통 문서는 저장한다.
+
+- 소스별 필드의 최소 채움 비율(`field_contract.py`, 20건 이상 수집한 회차만)
+- 온통청년 응답의 선언하지 않은 필드와 코드표에 없는 코드
+
 ### 기존 공고 보충
+
+구조화 공통 필드는 아래 명령으로 채운다. 기본은 미리보기이고, 빈 값만 채우며, 다시 실행해도 된다.
+
+```bash
+python scripts/backfill_structured_fields.py
+python scripts/backfill_structured_fields.py --source bokjiro --limit 20 --apply
+python scripts/backfill_structured_fields.py --apply
+```
+
+본문과 미상 기간은 아래 명령으로 채운다.
 
 ```bash
 python scripts/backfill_collected_content.py --source jobkorea --dry-run --limit 20

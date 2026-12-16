@@ -51,8 +51,10 @@ from src.core.ports.marketing_card import CardRequest  # noqa: E402
 from src.core.ports.marketing_journal import SKIPPED, PlatformEntry  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
+    LENGTH_RULES,
     TemplateError,
     clean_text,
+    deadline_text,
     one_line,
     render,
 )
@@ -117,7 +119,8 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
                 deadline = date.fromisoformat(end)
             except ValueError:
                 deadline = None
-        if deadline is not None and deadline < today:
+        # 마감일 없이 마감된 공고(신청이 끝난 상시 사업 등)는 상태로만 알 수 있다.
+        if raw.get("period_status") == "expired" or (deadline is not None and deadline < today):
             continue
         first = raw.get("first_collected_at")
         is_new = bool(first and getattr(first, "date", lambda: None)() == today)
@@ -130,6 +133,7 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
                 category=str(raw.get("category") or "").strip(),
                 deadline=deadline,
                 is_new=is_new,
+                always_open=raw.get("period_status") == "always_open",
             )
         )
     return [one for one in found if one.title and one.link]
@@ -725,12 +729,17 @@ def main(argv: list[str] | None = None) -> int:
                     "summary_line": _summary_line(
                         item, model=writer, platform=name, troubles=troubles
                     ),
-                    "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
+                    "deadline": deadline_text(item.deadline, always_open=item.always_open),
                     "link": item.link,
                     "hashtags": _tail_for(item.category, tails),
                 }
                 try:
-                    text = render(template, values, max_chars=int(declared["max_chars"]))
+                    text = render(
+                        template,
+                        values,
+                        max_chars=int(declared["max_chars"]),
+                        measure=LENGTH_RULES[declared.get("length_rule", "characters")],
+                    )
                 except TemplateError as error:
                     report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
                     noted.append(

@@ -3,6 +3,10 @@
 > 대응 문서: [`../docs/error-handling-and-logging.md`](../docs/error-handling-and-logging.md). 이
 > 파일은 로그다 — 현재 API 계약은 대응 문서를 본다.
 
+## 2026-12-17 — v2.8 수집 품질 판정 작업의 재시도 정책
+
+`collect_sources`의 `verify_quality`를 표에 추가했다. 기록된 요약으로 판정하므로 재시도하지 않는다.
+
 ## 2026-12-12 — v2.7 자동 수정 DAG의 재시도 정책 네 줄
 
 작업 넷 모두 재시도 0이다. 재진입 횟수는 `budget.MAX_ATTEMPTS`가 소유하므로 오케스트레이터가 또 세면 한 고장에 설계보다 많이 들어가고 상한이 뜻을 잃는다.

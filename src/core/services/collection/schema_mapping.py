@@ -6,6 +6,9 @@ Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
 새 collector를 추가하면 이 파일에 매핑 함수 하나를 추가하고 SOURCE_NORMALIZERS에 등록하면 된다
 (docs/collector-integration.md "신규 collector 추가 체크리스트" 참고).
 
+기관·지역·혜택·분류·지원 정보·자격조건처럼 원본의 구조화된 값에서 확정되는 필드는
+`structured_fields.py`가 만들고 `normalize_item()`이 함께 넣는다.
+
 원칙: 여기서 다루지 않는 필드(예: bokjiro의 selection_criteria, linkareer의 benefits 등 사이트별 상세
 필드)는 버리지 않는다 — raw 컬렉션에 원본 그대로 보존되므로, common 컬렉션은 "조회/필터링에 쓰는
 정규화된 뷰"로만 존재한다.
@@ -13,8 +16,10 @@ Collector 원본 아이템 → 공통 Activity 딕셔너리 정규화.
 
 from collections.abc import Callable
 
+from src.collectors.housing.applyhome.applyhome import detail_url as applyhome_detail_url
 from src.collectors.period import judge_period, today_kst
 from src.core.services.collection.collected_content import collected_content
+from src.core.services.collection.structured_fields import structured_fields
 
 CategoryValue = (
     str  # 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES
@@ -193,7 +198,7 @@ def _campuspick_activity(item: dict) -> dict:
         "source_native_id": str(item.get("activity_id")),
         "category": "activity",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("detail_text") or item.get("organization"),
+        "summary": item.get("detail_text"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -208,7 +213,7 @@ def _allforyoung(item: dict) -> dict:
         "source_native_id": str(item.get("post_id")),
         "category": "activity",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("description") or item.get("organization"),
+        "summary": item.get("description"),
         "period_status": item.get("period_status", "unknown"),
         "period_start": item.get("period_start"),
         "period_end": item.get("period_end"),
@@ -222,7 +227,8 @@ def _applyhome(item: dict) -> dict:
         "source": "applyhome",
         "source_native_id": str(item.get("pblanc_no")),
         "category": _HOUSING_CATEGORY,
-        "detail_url": item.get("detail_url"),
+        # 주소를 저장하기 전에 수집한 원본에도 공고번호는 있다.
+        "detail_url": item.get("detail_url") or applyhome_detail_url(item.get("pblanc_no")),
         "summary": " ".join(
             part
             for part in (item.get("region"), item.get("supply_type"), item.get("constructor"))
@@ -321,5 +327,6 @@ def normalize_item(source: str, item: dict) -> dict | None:
         return None
     normalized = normalizer(item)
     normalized["collected_content"] = collected_content(source, item)
+    normalized.update(structured_fields(source, item, normalized["category"]))
     normalized["opportunity_id"] = f"{source}:{normalized['source_native_id']}"
     return normalized

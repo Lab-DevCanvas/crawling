@@ -101,8 +101,7 @@ class ApplyhomeRawItem(BaseModel):
     )
     winner_announce_date: str | None = Field(default=None, description="당첨자발표 원문")
     detail_url: str | None = Field(
-        default=None,
-        description="상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고)",
+        default=None, description="공고번호로 만든 상세 주소(collector docstring 참고)"
     )
     period_status: str | None = Field(
         default=None,
@@ -449,23 +448,58 @@ class YouthcenterRawItem(BaseModel):
     screening_method: str | None = Field(default=None, description="심사(선정) 방법 서술")
     apply_url: str | None = Field(default=None, description="실제 신청 페이지 링크")
     ref_url: str | None = Field(default=None, description="참고(공고 원문 등) 링크")
+    ref_url_2: str | None = Field(default=None, description="두 번째 참고 링크")
     submit_documents: str | None = Field(default=None, description="제출서류 안내")
+    etc_notes: str | None = Field(default=None, description="기타 안내 서술")
     supervising_org: str | None = Field(default=None, description="소관기관명")
     operating_org: str | None = Field(default=None, description="운영기관명")
+    registrant_top_org_code: str | None = Field(
+        default=None, description="등록기관이 속한 최상위 기관 코드"
+    )
+    registrant_top_org: str | None = Field(
+        default=None, description="등록기관이 속한 최상위 기관명(시도 등)"
+    )
+    registrant_org: str | None = Field(default=None, description="등록기관명")
     support_scale_count: str | None = Field(default=None, description="지원 규모(인원/건수 등)")
     target_min_age: str | None = Field(default=None, description="지원대상 최소연령")
     target_max_age: str | None = Field(default=None, description="지원대상 최대연령")
     additional_qualification: str | None = Field(default=None, description="추가 자격조건 서술")
+    excluded_target: str | None = Field(default=None, description="참여 제한 대상 서술")
+    region_codes: str | None = Field(default=None, description="거주지역 법정동 코드(쉼표 구분)")
+    school_codes: str | None = Field(default=None, description="학력 조건 코드(쉼표 구분)")
+    job_codes: str | None = Field(default=None, description="취업상태 조건 코드(쉼표 구분)")
+    major_codes: str | None = Field(default=None, description="전공 조건 코드(쉼표 구분)")
+    special_codes: str | None = Field(default=None, description="특화분야 조건 코드(쉼표 구분)")
+    marriage_code: str | None = Field(default=None, description="혼인상태 조건 코드")
+    income_code: str | None = Field(default=None, description="소득 조건 구분 코드")
+    income_min: str | None = Field(default=None, description="최소 연소득(만원)")
+    income_max: str | None = Field(default=None, description="최대 연소득(만원)")
+    income_text: str | None = Field(default=None, description="소득 조건 기타 서술")
+    provision_code: str | None = Field(default=None, description="정책 제공 방법 코드")
+    apply_period_code: str | None = Field(
+        default=None, description="신청기간 구분 코드(특정기간/상시/마감)"
+    )
+    apply_period_text: str | None = Field(
+        default=None, description='신청기간 원문("YYYYMMDD ~ YYYYMMDD", 여러 회차 가능)'
+    )
+    business_period_code: str | None = Field(default=None, description="사업기간 구분 코드")
+    business_period_start: str | None = Field(default=None, description="사업 시작일 원문")
+    business_period_end: str | None = Field(default=None, description="사업 종료일 원문")
+    business_period_text: str | None = Field(default=None, description="기타 사업기간 원문")
     view_count: str | None = Field(default=None, description="조회수")
     first_registered_at: str | None = Field(default=None, description="정책 최초 등록 일시")
     last_modified_at: str | None = Field(default=None, description="정책 최종 수정 일시")
     period_status: str | None = Field(
         default=None, description="ongoing/upcoming/always_open/unknown/expired"
     )
-    period_start: str | None = Field(default=None, description="bizPrdBgngYmd 기반")
-    period_end: str | None = Field(default=None, description="bizPrdEndYmd 기반")
+    period_start: str | None = Field(
+        default=None, description="판정에 쓴 기간(신청기간 우선)의 시작일"
+    )
+    period_end: str | None = Field(
+        default=None, description="판정에 쓴 기간(신청기간 우선)의 종료일"
+    )
     period_basis: str | None = None
-    raw_period_text: str | None = Field(default=None, description="bizPrdEtcCn 등")
+    raw_period_text: str | None = Field(default=None, description="판정 근거가 된 원문")
 
 
 # `source` 값으로 어느 모델인지 가려내는 판별 유니온 — API 응답 모델(재수출: src/api/schemas/raw.py).

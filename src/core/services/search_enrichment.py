@@ -3,7 +3,7 @@
 import copy
 import re
 
-from src.core.services.refinement.value_normalization import normalize_regions, parse_krw_amount
+from src.core.services.refinement.value_normalization import parse_krw_amount, regions_in_texts
 
 # 각 수집처 DTO에서 의미가 확인된 필드만 읽는다. 기관 소재지는 활동 지역으로 쓰지 않는다.
 _SOURCE_FIELDS: dict[str, tuple[str | None, str | None, str | None, str | None]] = {
@@ -38,7 +38,10 @@ def enrich_search_document(document: dict, raw: dict) -> dict:
         names = _texts(raw.get(org))
         if names:
             doc["organization"] = {"name": " / ".join(names)}
-    if source in _SOURCE_FIELDS and not doc.get("benefits"):
+    # 수집 단계의 혜택은 원문만 담는다. 총액·개인별 범위는 여기서 원문을 다시 읽어 붙인다.
+    # 정제가 만든 혜택은 그대로 둔다.
+    collected_only = bool(benefit and _texts(raw.get(benefit)) and not doc.get("refined_at"))
+    if source in _SOURCE_FIELDS and (collected_only or not doc.get("benefits")):
         values = _texts(raw.get(benefit)) if benefit else []
         if not any("총" in value and "상금" in value for value in values):
             text = "\n".join(_texts(raw.get("title")) + _texts(raw.get("detail_text")))
@@ -68,11 +71,7 @@ def enrich_search_document(document: dict, raw: dict) -> dict:
     if not doc.get("eligibility_description") and target:
         doc["eligibility_description"] = " / ".join(_texts(raw.get(target))) or None
     if not doc.get("regions") and region:
-        values = _texts(raw.get(region))
-        values = [value for value in values if not re.search(r"제외|이외|아닌|불가", value)]
-        doc["regions"] = normalize_regions(
-            [part.strip() for v in values for part in re.split(r"[,/·]", v)]
-        )
+        doc["regions"] = regions_in_texts(_texts(raw.get(region)))
     if source == "youthcenter":
         bounds = []
         for key in ("target_min_age", "target_max_age"):

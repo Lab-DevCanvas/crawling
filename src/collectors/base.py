@@ -227,4 +227,5 @@ class BaseCollector(ABC):
             # 상세가 없는 수집기는 받은 항목이 곧 대상이다.
             targets=tracker.targets if self.fetches_detail else len(items),
             quota_exhausted=tracker.quota_exhausted,
+            notes=list(tracker.notes),
         )
