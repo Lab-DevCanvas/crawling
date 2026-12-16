@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.18 · 최종 갱신: 2026-12-17
+> 버전: 2.19 · 최종 갱신: 2026-12-17
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -510,7 +510,7 @@ class CommonActivity:
   "source_native_id": "912345",                // 출처 사이트 원본 ID(문자열 고정)
   "category": "contest",                        // 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES(8종)
   "detail_url": "https://www.linkareer.com/activity/912345",
-  "summary": "OO대학교",                        // 내용 요약 (공통 필드 ③)
+  "summary": "대학생을 대상으로 아이디어를 공모합니다. …", // 본문. 없으면 null이며 기관명을 넣지 않는다 (공통 필드 ③)
   "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
   "period_start": null,
   "period_end": "2026-09-30",
