@@ -100,14 +100,27 @@ def test_sync_queue_atomic_replace_delete_budget_and_retry():
             ).fetchall()
         assert failures == [(1, 1, "embedding", "AIProviderError:429")]
         assert {c.detail_id for c in asyncio.run(r.search([1.0, 0.0], 5))} == {"a", "b"}
-        r.ingest([{"detail_id": "a", "revision": 3}])
+        r.ingest(
+            [
+                {"detail_id": "new-old", "revision": 3},
+                {"detail_id": "b", "revision": 4},
+                {"detail_id": "new-recent", "revision": 5},
+            ]
+        )
+        # 색인에 없는 공고가 먼저이고, 그 안에서는 최근 변경이 먼저다.
+        assert [job["detail_id"] for job in r.pending(5)] == ["new-recent", "new-old", "b"]
+        for job in r.pending(5):
+            if job["detail_id"] != "b":
+                r.finish(job, [])
+        r.finish(r.pending(5)[0], [("b-again", candidate("b"), [0.0, 1.0])])
+        r.ingest([{"detail_id": "a", "revision": 6}])
         r.finish(r.pending(5)[0], [])
         assert [c.detail_id for c in asyncio.run(r.search([1.0, 0.0], 5))] == ["b"]
         assert not r.reserve("2026-10-06", 0)
         assert r.reserve("2026-10-06", 1)
         assert not r.reserve("2026-10-06", 1)
         assert r.reserve("2026-10-07", 1)
-        r.ingest([{"detail_id": "a", "revision": 4}])
+        r.ingest([{"detail_id": "a", "revision": 7}])
         r.defer(r.pending(5)[0])
         assert r.pending(5) == []
     finally:

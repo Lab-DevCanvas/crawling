@@ -8,6 +8,9 @@ from src.core.services.search_indexing import prepare_chunks
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
 from src.shared.secret_scrub import scrub
 
+#: 공급자가 계정 자체를 거절한 응답(인증·결제·권한).
+ACCOUNT_REFUSALS = frozenset({401, 402, 403})
+
 
 async def sync_once(
     events: SearchEventReaderPort,
@@ -77,6 +80,20 @@ async def sync_once(
             summary["deferred"] += 1
             break
         except Exception as exc:
+            if isinstance(exc, AIProviderError) and exc.status_code in ACCOUNT_REFUSALS:
+                # 공고가 아니라 계정의 문제라 다음 작업도 같은 이유로 실패한다. 계속하면 하루
+                # 한도와 공고별 시도 횟수를 모두 쓰고, 정상 공고가 포기 상태가 된다.
+                store.defer(job)
+                summary["failed"] += 1
+                summary["deferred"] += 1
+                failures.record(
+                    kind=f"{type(exc).__name__}:{exc.status_code}",
+                    stage=stage,
+                    item_id=str(job["detail_id"]),
+                    message=scrub(str(exc)),
+                    abandoned=False,
+                )
+                break
             # 작업 상태 표에는 예외 **종류만** 남긴다. 그 열은 100자이고 재시도가 성공하면
             # 덮여 지워지는 자리라, 긴 글을 둘 곳이 아니다.
             reason = type(exc).__name__

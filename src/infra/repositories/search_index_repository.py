@@ -459,10 +459,17 @@ class SearchIndexRepository:
             )
 
     def pending(self, limit: int) -> list[dict]:
+        """다음에 처리할 작업. 색인에 아직 없는 공고를 먼저, 그 안에서는 최근 변경부터 고른다.
+
+        오래된 순으로 처리하면 기존 공고를 한꺼번에 고친 뒤 하루 한도를 그 재색인이 모두 쓰고,
+        새 공고는 밀린 양이 끝날 때까지 벡터 검색에 나오지 않는다. 이미 색인된 공고는 이전
+        벡터로 계속 검색되므로 나중에 처리해도 된다."""
         with self._connect() as c:
             rows = c.execute(
-                """SELECT detail_id,revision FROM rag_sync_jobs WHERE generation=%s
-                AND state='pending' AND available_at<=now() ORDER BY revision LIMIT %s""",
+                """SELECT detail_id,revision FROM rag_sync_jobs j WHERE generation=%s
+                AND state='pending' AND available_at<=now()
+                ORDER BY EXISTS(SELECT 1 FROM rag_chunks k WHERE k.generation=j.generation
+                    AND k.detail_id=j.detail_id), revision DESC LIMIT %s""",
                 (self.generation, limit),
             ).fetchall()
             return [{"detail_id": i, "revision": r} for i, r in rows]

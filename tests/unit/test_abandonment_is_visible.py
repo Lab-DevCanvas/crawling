@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -21,6 +21,7 @@ from src.core.services.chunking import CharChunker
 from src.core.services.search_sync import sync_once
 from src.infra.repositories.search_index_repository import SearchIndexRepository
 from src.shared.config.variants import CHUNK_STRATEGY_CHAR
+from src.shared.errors.ai_search import AIProviderError
 
 THRESHOLD = SearchIndexRepository.GIVE_UP_AFTER
 
@@ -133,6 +134,22 @@ def test_a_retryable_failure_is_not_counted_as_abandonment():
 
     assert summary["abandoned"] == 0
     assert summary["failed"] == 1
+
+
+@pytest.mark.parametrize("status", [401, 402, 403])
+def test_an_account_refusal_stops_the_round_without_spending_attempts(status):
+    """계정이 거절되면 다음 공고도 실패한다. 공고별 시도 횟수를 쓰지 않고 회차를 멈춘다."""
+    store = _Store(abandons=True)
+    store.pending = lambda limit: [{"detail_id": i, "revision": 1} for i in "abc"]
+    store.defer = MagicMock()
+    reader = MagicMock()
+    reader.reload = AsyncMock(side_effect=AIProviderError("거절", status_code=status))
+
+    summary = asyncio.run(sync_once(_Events(), store, reader, MagicMock(), CharChunker()))
+
+    store.defer.assert_called_once()
+    assert (summary["failed"], summary["deferred"], summary["abandoned"]) == (1, 1, 0)
+    assert summary["failure_kinds"]
 
 
 # ---------------------------------------------------------------------------
