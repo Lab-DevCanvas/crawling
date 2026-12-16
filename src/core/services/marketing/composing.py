@@ -60,6 +60,29 @@ def clean_text(raw: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(raw or "")).strip()
 
 
+#: 모델 없이 쓰는 요약과 모델이 낸 한 문장의 상한. 한 문장으로 읽히는 길이다.
+SUMMARY_MAX_CHARS: Final = 140
+
+
+def one_line(raw: str, *, limit: int = SUMMARY_MAX_CHARS) -> str:
+    """글을 **한 줄 요약 자리에 들어갈 길이**로 줄인다.
+
+    원장의 요약은 공고 전문인 경우가 있다(수천 자). 플랫폼의 글자 상한은 2천 자를 넘기도 해서,
+    상한에만 맡기면 전문이 그대로 게시된다. 문장이 끝나는 자리에서 자르고, 그런 자리가 없으면
+    말줄임표로 끝낸다.
+    """
+    text = clean_text(raw)
+    if len(text) <= limit:
+        return text
+    window = text[:limit]
+    ends = [match.end() for match in re.finditer(r"[.!?](?=[\s\"'”’]|$)", window)]
+    # 너무 앞에서 끝나는 문장은 내용을 담지 못한다.
+    if ends and ends[-1] >= limit // 3:
+        return window[: ends[-1]].strip()
+    cut = window[: limit - 1]
+    return (cut[: cut.rfind(" ")] if " " in cut[limit // 2 :] else cut).rstrip() + "…"
+
+
 def placeholders_in(template: str) -> list[str]:
     """틀이 쓰는 자리 이름들, 나온 순서대로."""
     return _SLOT.findall(_COMMENT.sub("", template))

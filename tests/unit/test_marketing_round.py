@@ -404,3 +404,63 @@ def test_idle_rounds_are_counted_so_a_quiet_system_is_not_green_forever(tmp_path
     assert json.loads(receipt.read_text(encoding="utf-8"))["quiet_rounds"] == 0, (
         "한 편이 올라간 회차가 셈을 0으로 돌려야 한다 — 그러지 않으면 셈이 영원히 자란다"
     )
+
+
+# --- 요약 한 줄 -----------------------------------------------------------------
+
+
+def test_a_failing_model_never_puts_the_whole_notice_into_the_post() -> None:
+    """모델이 실패해도 글은 나가되, 공고 전문이 아니라 짧은 앞부분이어야 하고 실패가 적혀야 한다."""
+    long = "대학생 누구나 참가할 수 있는 환경 공모전이다. " + "세부 안내를 길게 적는다 " * 200
+    troubles: list[str] = []
+
+    class _Notice:
+        title = "환경 공모전"
+        summary = long
+
+    def refuse(_prompt: str) -> str:
+        raise RuntimeError("없는 모델")
+
+    line = run_round._summary_line(_Notice(), model=refuse, platform="threads", troubles=troubles)
+
+    assert line and len(line) <= 140
+    assert troubles and "threads" in troubles[0]
+    # 요청 내용이 섞일 수 있는 본문은 싣지 않는다.
+    assert "없는 모델" not in troubles[0]
+
+
+def test_a_working_model_leaves_no_trouble() -> None:
+    class _Notice:
+        title = "환경 공모전"
+        summary = "원문"
+
+    troubles: list[str] = []
+    line = run_round._summary_line(
+        _Notice(),
+        model=lambda _p: "대학생 환경 공모전, 상금 백만 원.",
+        platform="x",
+        troubles=troubles,
+    )
+
+    assert line == "대학생 환경 공모전, 상금 백만 원."
+    assert troubles == []
+
+
+def test_a_degraded_round_is_reported_even_when_nothing_was_posted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[Any] = []
+    monkeypatch.setattr(
+        run_round.notifications, "automation_report", lambda *_a, **k: sent.append(k) or True
+    )
+
+    assert run_round._report(
+        run_round.get_settings(),
+        today=run_round.date(2026, 12, 16),
+        posted=[],
+        broke=[],
+        troubles=["`x` 요약 모델 호출 실패(HTTPError 404)"],
+        report=[],
+    )
+    assert sent[0]["severity"] is run_round.notifications.Severity.WARNING
+    assert any("404" in line for line in sent[0]["lines"])

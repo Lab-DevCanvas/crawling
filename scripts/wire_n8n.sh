@@ -35,6 +35,9 @@ AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-}"
 
 REMOTE_USER="taco-marketing"
 KEY_DIR="/opt/taco-n8n/keys"
+# 열쇠의 주인은 **n8n 컨테이너 안의 사용자**여야 한다. root가 주인이면 600인 열쇠를 n8n이 읽지
+# 못해 모든 회차가 ssh 단계에서 거절되는데, 웹훅은 여전히 200으로 답한다.
+N8N_UID=1000
 # 글자를 쪼개 둔 이유: 붙여 적으면 "저장소 안 경로가 실재하는가"를 보는 검사가 이 기계
 # 경로를 없는 저장소 경로로 읽는다.
 WRAPPER="/opt/taco-marketing/$(printf %s run-round.sh)"
@@ -60,7 +63,7 @@ on_collector() {
 }
 
 say "① n8n 기계에 전용 열쇠"
-on_airflow "sudo mkdir -p ${KEY_DIR} && sudo test -f ${KEY_DIR}/n8n || sudo ssh-keygen -t ed25519 -N '' -C taco-n8n -f ${KEY_DIR}/n8n >/dev/null; sudo chmod 600 ${KEY_DIR}/n8n; sudo chmod 755 ${KEY_DIR}"
+on_airflow "sudo mkdir -p ${KEY_DIR} && sudo test -f ${KEY_DIR}/n8n || sudo ssh-keygen -t ed25519 -N '' -C taco-n8n -f ${KEY_DIR}/n8n >/dev/null; sudo chown ${N8N_UID}:${N8N_UID} ${KEY_DIR}/n8n; sudo chmod 600 ${KEY_DIR}/n8n; sudo chmod 755 ${KEY_DIR}"
 public_key=$(on_airflow "sudo cat ${KEY_DIR}/n8n.pub" | tr -d '\r' | grep '^ssh-ed25519' | tail -1)
 if [ -z "$public_key" ]; then
   say "공개열쇠를 읽지 못했다 — 멈춘다"
@@ -171,6 +174,19 @@ if [ "$code" = "404" ] || [ -z "$code" ]; then
   say "켠 워크플로가 주소를 등록하지 않았다(응답 ${code:-없음}) — 위 출력을 볼 것"
   exit 1
 fi
+
+# **n8n이 실제로 회차 기계까지 닿는가.** 웹훅이 답하는 것은 n8n이 떠 있다는 뜻일 뿐이다.
+#
+# 맞는 식별자를 보내면 진짜 회차가 돌아 글이 게시되므로, wrapper가 **모양 검사에서 거절하는**
+# 식별자를 보낸다. 거절 문구가 돌아오면 열쇠·네트워크·강제 명령이 전부 통한 것이다. ssh 자체의
+# 실패(255)와 wrapper의 거절(2)은 종료 코드로 가린다.
+probe=$(on_airflow "sudo docker exec -u ${N8N_UID} taco-n8n ssh -i /keys/n8n -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=15 ${REMOTE_USER}@${collector_ip} 'probe,only' 2>&1; echo \"exit=\$?\"" || true)
+if ! printf '%s\n' "$probe" | grep -q "^exit=2" || ! printf '%s\n' "$probe" | grep -q "받을 수 없는 식별자다"; then
+  say "n8n이 회차 기계에 닿지 못한다 — 발행이 돌지 않는다"
+  printf '%s\n' "$probe" >&2
+  exit 1
+fi
+say "n8n이 회차 기계까지 닿는 것을 확인했다(게시는 하지 않았다)"
 
 # 주소를 **적어 준다.** 전에는 "화면에서 보라"고만 말했고, 문서는 "출력이 알려 준다"고
 # 적고 있었다 — 그 둘이 어긋난 자리가 이 기능 전체를 켜는 **단 하나의 손 작업**이었다.

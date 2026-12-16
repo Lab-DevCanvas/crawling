@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -493,3 +494,24 @@ def test_every_expression_field_is_marked_as_an_expression():
     ]
 
     assert not plain, f"식을 품었는데 `=`로 시작하지 않는 자리: {plain}"
+
+
+def test_the_key_belongs_to_the_user_n8n_runs_as():
+    """root가 주인인 600 열쇠는 n8n이 읽지 못한다 — 웹훅은 200인데 발행은 한 번도 돌지 않는다."""
+    wire = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+
+    assert "sudo chown ${N8N_UID}:${N8N_UID} ${KEY_DIR}/n8n" in wire
+    assert "\nN8N_UID=1000\n" in wire
+
+
+def test_the_wiring_proves_n8n_can_reach_the_round_without_posting():
+    """확인용 식별자가 wrapper의 모양 검사를 **통과하면** 배선할 때마다 글이 게시된다."""
+    wire = (CRAWLING_ROOT / "scripts" / "wire_n8n.sh").read_text(encoding="utf-8")
+    wrapper = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
+
+    sent = re.search(r"\$\{REMOTE_USER\}@\$\{collector_ip\} '([^']+)'", wire)
+    shape = re.search(r"=~ (\^\[A-Za-z0-9\S+\$) \]\]", wrapper)
+    assert sent and shape
+    assert not re.match(shape.group(1), sent.group(1))
+    assert "받을 수 없는 식별자다" in wrapper
+    assert "docker exec -u ${N8N_UID} taco-n8n ssh" in wire

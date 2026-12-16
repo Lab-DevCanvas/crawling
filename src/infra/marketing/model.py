@@ -18,14 +18,36 @@
 from __future__ import annotations
 
 import json
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any, Final
 
 #: 마케팅 글은 짧다. 같은 급의 빠른 모델을 쓴다.
-MODEL: Final = "gemini-2.5-flash"
+MODEL: Final = "gemini-3.5-flash-lite"
 ENDPOINT: Final = "https://generativelanguage.googleapis.com/v1beta/models"
 TIMEOUT_SECONDS: Final = 30
+#: 잠시 뒤에 다시 부르면 풀리는 응답. 그 밖의 거절(없는 모델·틀린 키)은 다시 불러도 같다.
+TRANSIENT: Final = frozenset({429, 500, 502, 503, 504})
+#: 다시 부르기 전에 기다리는 초. 길이가 곧 재시도 횟수다.
+RETRY_DELAYS: Final = (2.0, 8.0, 20.0)
+
+
+def _send(request: urllib.request.Request) -> Any:
+    """한 번 보내고, 일시적인 거절이면 간격을 늘려 다시 보낸다. 끝까지 안 되면 그대로 올린다."""
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            if delay is None or error.code not in TRANSIENT:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if delay is None:
+                raise
+        time.sleep(delay)
+    raise AssertionError("도달하지 않는다")  # pragma: no cover
 
 
 def gemini_caller(api_key: str) -> Callable[[str], str]:
@@ -51,8 +73,7 @@ def gemini_caller(api_key: str) -> Callable[[str], str]:
             },
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-            answered = json.loads(response.read().decode("utf-8"))
+        answered = _send(request)
         candidates = answered.get("candidates") or []
         if not candidates:
             return ""
