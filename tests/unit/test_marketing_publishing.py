@@ -13,8 +13,10 @@
 from __future__ import annotations
 
 import io
+import sys
 import urllib.error
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -283,10 +285,11 @@ def test_an_unreadable_address_does_not_undo_a_post(monkeypatch) -> None:
 
 @pytest.mark.parametrize("token", ["AAAAbearer", "oauth2-user-token", ""])
 def test_a_token_of_the_wrong_kind_is_named_before_calling_x(monkeypatch, token: str) -> None:
-    monkeypatch.setattr("requests_oauthlib.OAuth1Session", lambda *_a, **_k: pytest.fail("불렀다"))
-    result = XPublisher(
-        api_key="k", api_secret="s", access_token=token, access_secret="a"
-    ).publish("글")
+    fake = SimpleNamespace(OAuth1Session=lambda *_a, **_k: pytest.fail("불렀다"))
+    monkeypatch.setitem(sys.modules, "requests_oauthlib", fake)
+    result = XPublisher(api_key="k", api_secret="s", access_token=token, access_secret="a").publish(
+        "글"
+    )
 
     assert not result.posted
     assert result.skipped if not token else "OAuth 1.0a" in result.reason
