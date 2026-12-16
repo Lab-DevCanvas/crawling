@@ -1,4 +1,4 @@
-> 버전: 1.35 · 최종 갱신: 2026-12-17
+> 버전: 1.36 · 최종 갱신: 2026-12-17
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -371,7 +371,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `REPAIR_ATTEMPT_FILE` | 고장마다 병합한 커밋의 목록. 개수가 시도 수이고, 되돌릴 때 이 커밋들을 되돌린다. 지우면 모든 고장이 첫 시도로 계산된다 |
 | `REPAIR_REPUBLISH_FILE` | 같은 고장을 다시 깨운 횟수. 한도 때문에 미룬 회차는 시도에 세지 않으므로 따로 센다
 | `REPAIR_DELIVERY_FILE` | 병합했지만 배포·검증 결과를 확인하지 못한 커밋. 이 파일이 있으면 회차는 새 이벤트를 처리하지 않고 결과부터 확인한다 |
-| `REPAIR_LOOP_IMAGE` | 회차가 실행되는 이미지(`deploy/repair/Dockerfile`). 배포가 만들고, 의존성이나 Dockerfile이 바뀌었을 때만 다시 만든다 |
+| `REPAIR_LOOP_IMAGE` | 회차가 실행되는 이미지(`deploy/repair/Dockerfile`). 배포가 만들고, 의존성이나 Dockerfile이 바뀌었을 때만 다시 만든다. 모형을 바꾸면 이 이미지의 `claude`가 그 모형을 지원하는지 확인한다(`deploy/repair/Dockerfile`의 `CLAUDE_CLI_VERSION`) |
 | `REPAIR_ENV_FILE` | 고리의 자격증명이 든 파일. 배포와 비밀값 전달이 `CLAUDE_CODE_OAUTH_TOKEN`과 `GH_TOKEN` 두 줄만 쓴다. 컨테이너에 `--env-file`로 전달하므로 프로세스 목록과 작업 로그에 값이 남지 않는다 |
 | `REPAIR_RUN_AS` | 컨테이너의 사용자(`uid:gid`). 작업 복사본의 소유자와 같아야 git이 거절하지 않는다
 | `REPAIR_MEMORY_LIMIT` | 컨테이너의 메모리 상한. 같은 기계에서 사용자 API가 실행되므로 제한한다 |
