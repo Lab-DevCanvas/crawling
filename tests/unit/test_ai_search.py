@@ -1363,3 +1363,22 @@ def test_scholarship_retrieval_does_not_require_missing_category():
     repository.find_many.assert_called_once_with(
         keyword="장학", keyword_match="text", category=None, limit=40
     )
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_expand_keyword_once_after_expiry_filter(fail):
+    class Paged(Backend):
+        async def retrieve(self, intent, limit):
+            limits.append(limit)
+            if fail and limit > 40:
+                raise AISearchUnavailableError()
+            return self.candidates[:limit]
+
+    limits = []
+    backend = Paged()
+    backend.candidates = [candidate(str(i)) for i in range(43)]
+    for item in backend.candidates[:39] + backend.candidates[41:42]:
+        item.document["period_end"] = "2020-01-01"
+    result = asyncio.run(service(backend).search(SearchCommand("IT 공모전 찾아줘")))
+    assert limits == [40, 80]
+    assert [c.detail_id for c in result.results] == (["39"] if fail else ["39", "40", "42"])

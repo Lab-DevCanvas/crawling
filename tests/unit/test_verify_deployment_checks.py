@@ -208,3 +208,27 @@ def test_every_check_is_actually_run():
     assert defined <= referenced, (
         f"정의됐지만 main()이 부르지 않는 점검: {sorted(defined - referenced)}"
     )
+
+
+@pytest.mark.parametrize("status", [502, 401, 200, 422])
+def test_rag_proxy_requires_backend_validation(monkeypatch, status):
+    httpx = verify_deployment.httpx
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: httpx.Response(status, json={}))
+    with pytest.raises(verify_deployment.VerificationFailure):
+        verify_deployment.check_rag_proxy()
+
+
+def test_rag_proxy_empty_request(monkeypatch):
+    def post(url, **kwargs):
+        assert kwargs["json"] == {}
+        return verify_deployment.httpx.Response(
+            422,
+            json={
+                "code": "REQUEST_VALIDATION_FAILED",
+                "instance": "/ai/search",
+                "detail": "request validation failed: body.message: Field required",
+            },
+        )
+
+    monkeypatch.setattr(verify_deployment.httpx, "post", post)
+    verify_deployment.check_rag_proxy()

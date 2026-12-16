@@ -8,6 +8,7 @@
      상태도 함께 본다). 컨테이너 목록의 단일 출처는 `src/shared/config/containers.py`다 —
      하나를 더하면 이 점검이 저절로 그것까지 두드린다. 숫자를 박아 두면 새 컨테이너가 아예
      뜨지 않아도 이 검증이 초록으로 끝난다.
+  1-1. 프론트 검색 프록시를 거쳐 RAG 입력 검증 응답이 오는지
   2. common_activities에 최근 N시간 이내 last_seen_at을 가진 문서가 있는지(데이터가 계속 쌓이는지)
   2-1. **소스마다** 최근 수집 회차가 망가지지 않았는지 — 전체 합계는 소스 하나가 죽은 것을 가리지 못한다
   3. common_activities/raw_<source> 각각에 저장 레벨 중복(동일 upsert 키 두 건 이상)이 없는지
@@ -89,6 +90,33 @@ SOURCE_FRESHNESS_HOURS: dict[str, int] = {}
 
 class VerificationFailure(Exception):
     pass
+
+
+def check_rag_proxy() -> None:
+    """빈 요청으로 프론트·TLS·서버 인증을 검증한다. 검색과 모델 호출은 시작하지 않는다."""
+    try:
+        response = httpx.post(
+            "https://integrated-information-portal.vercel.app/api/ai/search",
+            json={},
+            timeout=15,
+            follow_redirects=False,
+        )
+    except httpx.HTTPError as exc:
+        raise VerificationFailure(f"RAG 프론트 연결 실패: {type(exc).__name__}") from None
+    if response.status_code == 422:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if (
+            isinstance(body, dict)
+            and body.get("instance") == "/ai/search"
+            and body.get("code") == "REQUEST_VALIDATION_FAILED"
+            and "body.message" in str(body.get("detail"))
+        ):
+            print("[OK] RAG 프론트 연결")
+            return
+    raise VerificationFailure(f"RAG 프록시 입력 검증 응답 불일치: HTTP {response.status_code}")
 
 
 def check_health() -> None:
@@ -687,9 +715,9 @@ def report_cross_source_semantic_duplicates(db) -> None:
 def main() -> None:
     failures: list[str] = []
 
-    # DB를 보지 않는 점검 둘. 같은 모양으로 돌려 하나가 실패해도 다른 하나가 돌게 한다 —
+    # DB를 보지 않는 점검. 같은 모양으로 돌려 하나가 실패해도 다른 하나가 돌게 한다 —
     # 인증서가 만료돼 health가 실패하면 그 원인(인증서)이 함께 보여야 한다.
-    for reachable_check in (check_health, check_certificate, check_orchestrator):
+    for reachable_check in (check_health, check_certificate, check_orchestrator, check_rag_proxy):
         try:
             reachable_check()
         except VerificationFailure as e:
