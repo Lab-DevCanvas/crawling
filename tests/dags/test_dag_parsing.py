@@ -449,12 +449,18 @@ def test_the_marketing_dag_runs_one_round_at_a_time(dagbag):
     assert dagbag.dags["publish_marketing"].max_active_runs == 1
 
 
-def test_the_marketing_dag_only_wakes_n8n(dagbag):
+def test_the_marketing_dag_wakes_n8n_and_confirms_the_round(dagbag):
     """회차를 **직접 돌리지 않는다.** 돌리면 재시도의 주인이 둘이 되고(Airflow와 n8n), 둘은
     서로를 모른 채 같은 회차를 돌려 같은 글이 두 번 올라갈 수 있다."""
     tasks = dagbag.dags["publish_marketing"].task_dict
 
-    assert sorted(tasks) == ["wake"]
+    assert sorted(tasks) == ["confirm", "wake"]
+    assert tasks["confirm"].upstream_task_ids == {"wake"}
+    # 기다리는 동안 워커를 차지하면 같은 때 시작한 색인 회차가 밀린다.
+    assert tasks["confirm"].mode == "reschedule"
+    assert (
+        dagbag.dags["publish_marketing"].dagrun_timeout.total_seconds() > tasks["confirm"].timeout
+    )
     assert tasks["wake"].retries == 0, "깨우기를 재시도하면 n8n이 두 번 깨어난다"
 
 
@@ -489,7 +495,7 @@ def test_every_repair_task_has_a_timeout(dagbag):
     assert all(task.execution_timeout is not None for task in repair.tasks)
 
 
-def test_deploying_and_verifying_are_one_task(dagbag):
-    """나누면 검증 작업이 건너뛰어지는 경로가 생기고, 그 경로로 끝난 회차는 **검증되지 않은
-    리비전이 도는 상태**인데 화면에서는 실패로만 보인다."""
-    assert dagbag.dags["auto_repair"].has_task("deploy_and_verify")
+def test_the_repair_dag_never_deploys(dagbag):
+    """배포는 GitHub Actions가 하고 실행 중인 회차가 끝나기를 기다린다. 고리가 같은 회차에서
+    배포를 실행하거나 기다리면 서로를 기다리게 된다."""
+    assert sorted(dagbag.dags["auto_repair"].task_dict) == ["repair", "settle", "wake"]

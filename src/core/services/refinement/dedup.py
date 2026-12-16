@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass
 
 from src.core.services.refinement.value_normalization import normalize_regions
-from src.core.services.search_duplicates import normalized_duplicate_title
+from src.core.services.search_duplicates import normalized_duplicate_title, normalized_organization
 from src.core.types.persistence.common_activity import CommonActivity
 
 
@@ -42,12 +42,13 @@ def title_similarity(a: str | None, b: str | None) -> float:
 def _organizations_conflict(a: CommonActivity, b: CommonActivity) -> bool:
     """두 문서 다 주관기관 정보가 있는데 기관명이 다르면 명백히 다른 활동이다 —
     제목이 비슷해도(예: "청년 인턴 채용") 기관이 다르면 병합 후보에서 제외한다. 둘 중 하나라도
-    기관 정보가 없으면 판단을 보류한다(제목 유사도만으로 판단)."""
+    기관 정보가 없으면 판단을 보류한다(제목 유사도만으로 판단). 법인 표기("(주)", "주식회사",
+    "㈜")의 차이는 같은 기관으로 본다."""
     name_a = a.organization.name if a.organization else None
     name_b = b.organization.name if b.organization else None
     if not name_a or not name_b:
         return False
-    return _normalize_title(name_a) != _normalize_title(name_b)
+    return normalized_organization(name_a) != normalized_organization(name_b)
 
 
 # "2026 하계 인턴십" vs "2026 동계 인턴십", "2026 청년 채용" vs "2027 청년 채용"처럼 제목이

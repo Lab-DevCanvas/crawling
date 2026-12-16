@@ -57,6 +57,9 @@ def _default_args(decorator: ast.Call) -> dict[str, ast.AST]:
 def _decorator(node: ast.FunctionDef, name: str) -> ast.expr | None:
     for decorator in node.decorator_list:
         called = decorator.func if isinstance(decorator, ast.Call) else decorator
+        # `@task.sensor(...)`처럼 종류를 붙인 장식자도 같은 작업이다.
+        if isinstance(called, ast.Attribute) and isinstance(called.value, ast.Name):
+            called = called.value if called.value.id == name else called
         if isinstance(called, ast.Name) and called.id == name:
             return decorator
         if isinstance(called, ast.Attribute) and called.attr == name:

@@ -1,7 +1,7 @@
 """발행을 **n8n이 돌린다**는 사실이 코드에 실제로 서 있는지.
 
 이 검사가 지키는 셋:
-1. DAG는 **깨우고 끝낸다** — 회차를 직접 돌리면 가벼운 일이 오케스트레이터 워커를 쥔다.
+1. DAG는 **깨우고 결과만 확인한다** — 회차를 직접 돌리면 가벼운 일이 오케스트레이터 워커를 쥔다.
 2. 깨울 수 없는 상태를 **초록으로 두지 않는다** — 그 침묵이 이 설계에서 가장 비싸다.
 3. 회차가 아예 돌지 못한 침묵을 **하루 + 유예** 기준으로 잡는다.
 """
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from dags._config import MarketingConfig
 from scripts.orchestration import marketing
 from scripts.orchestration.marketing import (
     GRACE_HOURS,
@@ -23,6 +24,7 @@ from scripts.orchestration.marketing import (
     trigger_is_unset,
     trigger_payload,
 )
+from scripts.orchestration.remote import RemoteHost
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = CRAWLING_ROOT / "deploy" / "n8n" / "marketing-publish.json"
@@ -515,6 +517,90 @@ def test_the_wiring_proves_n8n_can_reach_the_round_without_posting():
     assert not re.match(shape.group(1), sent.group(1))
     assert "받을 수 없는 식별자다" in wrapper
     assert "docker exec -u ${N8N_UID} taco-n8n ssh" in wire
+
+
+# --- 깨운 회차의 결과 확인 --------------------------------------------------------
+
+RUN_ID = "asset_triggered__2026-12-17T01:02:03+00:00_ab/c"
+LIMIT = timedelta(minutes=35)
+
+
+def _receipt(**changes: object) -> dict[str, object]:
+    return {
+        "airflow_run_id": marketing.handed_over_run_id(RUN_ID),
+        "status": marketing.RAN_WITHOUT_TROUBLE,
+        "posted": 0,
+        "failed": 0,
+        "problems": [],
+        "error": None,
+        **changes,
+    }
+
+
+def _confirm(
+    monkeypatch: pytest.MonkeyPatch, receipt: dict[str, object] | None, minutes: int = 5
+) -> marketing.Confirmation:
+    monkeypatch.setattr(marketing, "read_receipt", lambda _host: (receipt, ""))
+    host = RemoteHost(project="p", zone="z", name="collector")
+    return marketing.confirm_round(host, RUN_ID, waited=timedelta(minutes=minutes), limit=LIMIT)
+
+
+def test_the_run_id_is_compared_the_way_n8n_hands_it_over():
+    """n8n이 바꾼 글자를 여기서 바꾸지 않으면 자기 회차의 기록을 남의 것으로 읽는다."""
+    command = WORKFLOW.read_text(encoding="utf-8")
+    assert "airflow_run_id" in command and "[^A-Za-z0-9_.:+-]" in command
+    assert "slice(0, 80)" in command
+    assert "/" not in marketing.handed_over_run_id(RUN_ID)
+    assert len(marketing.handed_over_run_id("x" * 200)) == 80
+
+
+def test_a_round_without_credentials_is_not_a_failure(monkeypatch: pytest.MonkeyPatch):
+    """글만 만들고 올리지 않은 회차는 실패를 세지 않은 채 끝까지 진행한다."""
+    assert _confirm(monkeypatch, _receipt()) == marketing.Confirmation(True)
+
+
+def test_a_round_with_nothing_to_post_is_not_a_failure(monkeypatch: pytest.MonkeyPatch):
+    status = f"{marketing.NOTHING_TO_POST} — 창 3일"
+    assert _confirm(monkeypatch, _receipt(status=status)) == marketing.Confirmation(True)
+
+
+def test_a_refused_post_fails_at_once_and_points_at_the_publisher(monkeypatch: pytest.MonkeyPatch):
+    found = _confirm(monkeypatch, _receipt(failed=1, problems=["threads: 401"]))
+
+    assert found.settled and "threads: 401" in found.reason
+    assert found.event is not None and found.event["code"] == "MARKETING_PUBLISH_FAILED"
+    assert (CRAWLING_ROOT / found.event["frames"][0]["file"]).is_file()
+
+
+def test_a_crashed_round_waits_for_the_retry_and_then_hands_over_its_error(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    error = {"code": "", "exception": "KeyError", "message": "m", "details": None, "frames": [1]}
+    receipt = _receipt(status="깨짐", error=error)
+
+    assert not _confirm(monkeypatch, receipt).settled
+    found = _confirm(monkeypatch, receipt, minutes=36)
+    assert found.settled and found.event is not None
+    assert found.event["exception"] == "KeyError" and found.event["frames"] == [1]
+
+
+@pytest.mark.parametrize("receipt", [None, _receipt(airflow_run_id="other")])
+def test_a_round_that_left_nothing_fails_at_the_limit(
+    monkeypatch: pytest.MonkeyPatch, receipt: dict[str, object] | None
+):
+    assert not _confirm(monkeypatch, receipt).settled
+    found = _confirm(monkeypatch, receipt, minutes=36)
+
+    assert found.settled and "35분" in found.reason
+    assert found.event is not None and found.event["code"] == "MARKETING_ROUND_MISSING"
+
+
+def test_the_default_wait_covers_one_whole_round():
+    """회차 하나의 상한보다 짧으면 정상 회차를 실패로 알린다."""
+    script = (CRAWLING_ROOT / "deploy" / "n8n" / "run-round.sh").read_text(encoding="utf-8")
+    found = re.search(r"TIME_LIMIT[A-Z_]*:-(\d+)", script)
+    assert found, "회차의 상한을 읽지 못했다"
+    assert MarketingConfig.from_environment().timeout > timedelta(seconds=int(found.group(1)))
 
 
 def test_wiring_does_not_reuse_remote_temporary_names():

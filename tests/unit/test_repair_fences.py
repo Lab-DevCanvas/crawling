@@ -12,6 +12,7 @@ import pytest
 
 from src.core.services.repair.budget import (
     FORBIDDEN_CREDENTIAL,
+    GITHUB_CREDENTIAL,
     LOOP_CREDENTIAL,
     MAX_ATTEMPTS,
     LoopState,
@@ -214,25 +215,18 @@ def test_the_cap_is_the_agreed_number():
 
 
 def test_the_loop_retries_below_the_cap():
-    assert decide(LoopState(attempts=0, last_accepted="a")).action == "retry"
-    assert decide(LoopState(attempts=_AGREED_CAP - 1, last_accepted="a")).action == "retry"
+    assert decide(LoopState(attempts=0)).action == "retry"
+    assert decide(LoopState(attempts=_AGREED_CAP - 1)).action == "retry"
 
 
 def test_the_cap_is_enforced_in_code_not_asked_for():
     """지시는 울타리가 아니다 — 상한을 넘은 상태에서는 재시도가 나오지 않아야 한다."""
-    assert decide(LoopState(attempts=_AGREED_CAP, last_accepted="a")).action == "rollback"
-    assert decide(LoopState(attempts=_AGREED_CAP + 7, last_accepted="a")).action == "rollback"
-
-
-def test_the_last_accepted_state_is_kept():
-    """고치려던 고장보다 고치다 만 상태가 더 나쁘다."""
-    decision = decide(LoopState(attempts=_AGREED_CAP, last_accepted="abc123"))
-
-    assert "abc123" in decision.reason
+    assert decide(LoopState(attempts=_AGREED_CAP)).action == "rollback"
+    assert decide(LoopState(attempts=_AGREED_CAP + 7)).action == "rollback"
 
 
 def test_verification_stops_the_loop():
-    assert decide(LoopState(attempts=1, last_accepted="a", verified=True)).action == "stop"
+    assert decide(LoopState(attempts=1, verified=True)).action == "stop"
 
 
 # ── 자격증명 울타리 ──────────────────────────────────────────────────
@@ -249,8 +243,11 @@ def test_no_credential_at_all_refuses_startup():
     assert credential_problem({}) is not None
 
 
-def test_the_loop_credential_alone_is_enough():
-    assert credential_problem({LOOP_CREDENTIAL: "y"}) is None
+def test_both_the_model_and_the_github_credentials_are_needed():
+    """GitHub 토큰이 없으면 모형을 부른 뒤에야 밀 수 없다는 것을 안다."""
+    problem = credential_problem({LOOP_CREDENTIAL: "y"})
+    assert problem is not None and GITHUB_CREDENTIAL in problem
+    assert credential_problem({LOOP_CREDENTIAL: "y", GITHUB_CREDENTIAL: "z"}) is None
 
 
 def test_the_two_credentials_are_different_variables():

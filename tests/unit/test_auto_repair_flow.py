@@ -389,7 +389,19 @@ class TestTheInterpreterTheTestsRunOn:
             return True, ""
 
         pytest_result(run, ["tests/unit/test_saramin_body.py"])
-        assert seen[0][0] == sys.executable
+        assert sys.executable in seen[0]
+
+    def test_the_tests_do_not_receive_the_credentials(self):
+        """시험은 모형이 쓴 코드를 실행한다. 토큰을 주면 그 코드가 main에 쓸 수 있다."""
+        seen: list[list[str]] = []
+        pytest_result(lambda command: (seen.append(list(command)) or True, ""), ["tests/unit"])
+        assert seen[0][: seen[0].index(sys.executable)] == [
+            "env",
+            "-u",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "-u",
+            "GH_TOKEN",
+        ]
 
 
 class TestHowTheModelIsCalled:
