@@ -37,7 +37,7 @@ def _specific_official_url(value: object) -> str | None:
         return None
 
 
-def _organization(value: str) -> str:
+def normalized_organization(value: str) -> str:
     """기관 식별자를 보존하며 법인 표기만 제거한다."""
     value = unicodedata.normalize("NFKC", value).lower()
     value = re.sub(r"주식회사|\(주\)|㈜|\(사\)|사단법인", "", value)
@@ -76,7 +76,7 @@ def group_search_duplicates(
             if (
                 org
                 and other_org
-                and _organization(org) != _organization(other_org)
+                and normalized_organization(org) != normalized_organization(other_org)
                 and not same_official
             ):
                 continue

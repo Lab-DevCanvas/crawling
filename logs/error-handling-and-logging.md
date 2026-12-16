@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/error-handling-and-logging.md`](../docs/error-handling-and-logging.md). 이
 > 파일은 로그다 — 현재 API 계약은 대응 문서를 본다.
 
+## 2026-12-17 — v2.9 재시도 정책 표의 작업 변경
+
+`auto_repair`의 `deploy_and_verify`를 제거하고 `publish_marketing`의 `confirm`을 추가했다. 검사기가
+`@task.sensor`로 선언한 작업도 읽게 했다. 읽지 못하면 그 작업의 재시도 정책이 검사에서 제외된다.
+
 ## 2026-12-17 — v2.8 수집 품질 판정 작업의 재시도 정책
 
 `collect_sources`의 `verify_quality`를 표에 추가했다. 기록된 요약으로 판정하므로 재시도하지 않는다.

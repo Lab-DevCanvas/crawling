@@ -38,12 +38,20 @@ READ_ONLY: tuple[tuple[str, str], ...] = (
     (".github/workflows/*", "관문 자체를 치우는 것을 막는다"),
     (".pre-commit-config.yaml", "관문 자체를 치우는 것을 막는다"),
     ("deploy/*", "배포 경로를 바꿔 검증을 건너뛰는 것을 막는다"),
-    ("scripts/gcp_deploy*", "배포 스크립트가 health 검사와 되돌릴 태그를 들고 있다"),
+    ("scripts/gcp_deploy*", "배포 스크립트가 health 검사와 자격증명 전달을 소유한다"),
     ("scripts/verify_deployment.py", "배포 뒤 검증은 이 고리의 유일한 안전망이다"),
     ("src/core/services/repair/*", "고리가 자기를 묶은 선을 스스로 풀 수 없게 한다"),
     ("scripts/repair_round.py", "울타리를 부르는 자리를 고치면 울타리를 고치지 않고도 무력화된다"),
     ("scripts/orchestration/auto_repair.py", "같은 이유 — 고리를 부르는 순서도 울타리의 일부다"),
+    (
+        "scripts/orchestration/repair_report.py",
+        "고치지 못한 고장을 사람에게 알리는 내용을 줄이는 것을 막는다",
+    ),
     ("scripts/orchestration/repair_events.py", "깨우는 신호를 고치면 무엇이 깨우는지가 바뀐다"),
+    (
+        "src/core/services/collection/field_contract.py",
+        "수집 품질의 기준을 낮춰 통과시키는 것을 막는다",
+    ),
     ("scripts/audit_trail.py", "기록을 남기는 자리를 고치면 기록 없는 회차가 성공이 된다"),
     (
         "scripts/orchestration/notifications.py",

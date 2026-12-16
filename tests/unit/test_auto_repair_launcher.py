@@ -7,25 +7,17 @@
 
 from __future__ import annotations
 
+import ast
+import dataclasses
 import json
 
-from dags._config import REPO_ROOT
+import pytest
+
+from dags._config import REPO_ROOT, RepairConfig
 from scripts.orchestration import auto_repair as loop
-
-
-def _launch(tmp_path) -> loop.Launch:
-    return loop.Launch(
-        workspace=str(tmp_path),
-        event_ledger=str(tmp_path / "events.jsonl"),
-        event_marker=str(tmp_path / "events.read"),
-        big_model="big",
-        small_model="small",
-        model_timeout=60,
-        image="taco-crawling",
-        container="taco-api",
-        round_input=str(tmp_path / "in.json"),
-        settle_input=str(tmp_path / "settle.json"),
-    )
+from scripts.orchestration import repair_report
+from scripts.orchestration.remote import fence
+from tests.repair import launch_at as _launch
 
 
 class TestReadingTheRoundResult:
@@ -51,23 +43,7 @@ class TestTheCommandItBuilds:
     def test_the_entrypoint_exists_in_the_repository(self):
         """옮겨지는 날 한쪽만 고쳐지면 DAG가 없는 파일을 부르고, 그 실패는 '조용히 돌지 않는
         것'으로 보인다."""
-        from dags._config import REPO_ROOT
-
         assert (REPO_ROOT / loop.ENTRYPOINT).is_file()
-
-    def test_the_models_are_passed_through(self, tmp_path):
-        command = loop.round_command(
-            "round",
-            input_path="in.json",
-            workspace=str(tmp_path),
-            big_model="big",
-            small_model="small",
-        )
-        assert "--big-model" in command and "big" in command
-
-    def test_the_settle_stage_needs_no_model(self, tmp_path):
-        command = loop.round_command("settle", input_path="s.json", workspace=str(tmp_path))
-        assert "--big-model" not in command
 
     def test_the_event_goes_in_a_file_not_on_the_command_line(self, tmp_path):
         """이벤트에는 역추적이 들어 있어 길다. 길이 상한에 걸리면 잘린 이벤트로 회차가 돈다."""
@@ -95,8 +71,6 @@ class TestTheCommandItBuilds:
             return True, ""
 
         loop.put_file(run, str(tmp_path / "in.json"), {"details": "a && b ; c > d | e $(f)"})
-        from scripts.orchestration.remote import fence
-
         for command in sent:
             fence(command)
 
@@ -164,88 +138,86 @@ class TestWhatGetsAnnounced:
         assert raised == ["사람을 부른다"]
 
 
-class TestWhereEachCommandRuns:
-    """회차와 배포는 **다른 자리에서** 돌아야 한다.
+class TestTheContainerItStarts:
+    def _command(self, tmp_path) -> list[str]:
+        return loop.in_container(_launch(tmp_path), ["python", loop.ENTRYPOINT, "settle"])
 
-    회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 어느 기계에도 다 있지 않아 이미지를 뒀고,
-    배포와 되돌리기는 gcloud·docker가 있는 호스트에서 돈다. 한 자리로 몰면 어느 한쪽이 반드시
-    자기 도구 없는 자리에서 돈다.
-    """
+    def test_the_remote_host_accepts_every_character(self, tmp_path):
+        """원격으로 보내는 명령의 검사를 통과하지 못하면 회차가 시작 전에 예외로 끝난다."""
+        fence(self._command(tmp_path))
 
-    def _launch(self, **extra):
-        return loop.Launch(
-            workspace="/opt/taco/repair-workspace",
-            event_ledger="/state/e.jsonl",
-            event_marker="/state/e.read",
-            big_model="big",
-            small_model="small",
-            model_timeout=60,
-            image="taco-infocroll-api",
-            container="taco-api",
-            round_input="/io/round-input.json",
-            settle_input="/io/settle-input.json",
-            io_dir="/io",
-            **extra,
-        )
-
-    def test_the_round_runs_inside_the_image_with_the_workspace_mounted(self):
-        command = loop.in_container(
-            self._launch(loop_image="taco-repair-loop", run_as="1000:1000"),
-            ["python", "-X", "utf8", loop.ENTRYPOINT, "round"],
-        )
-        assert "taco-repair-loop" in command
-        assert f"/opt/taco/repair-workspace:{loop.WORKSPACE_INSIDE}" in command
-        # 진입점이 명령의 첫 칸과 겹치면 `python python ...`이 된다 — 이미지 뒤에 해석기
-        # 이름이 다시 오지 않아야 한다.
-        assert command[command.index("taco-repair-loop") + 1] != "python"
-        assert command[command.index("--entrypoint") + 1] == "python"
-        # 사용자를 주지 않으면 git이 걸어 준 복사본을 "dubious ownership"으로 거절한다.
+    def test_it_runs_the_image_as_the_owner_of_the_workspace(self, tmp_path):
+        command = self._command(tmp_path)
         assert command[command.index("--user") + 1] == "1000:1000"
+        assert f"/opt/taco/repair-workspace:{loop.WORKSPACE_INSIDE}" in command
+        # 이미지 이름 뒤는 `timeout`의 인자다 — 제한 시간, 그다음이 실행할 명령이다.
+        image = command.index("taco-repair-loop")
+        assert command[image - 1] == "timeout"
+        assert command[image + 1 :] == ["3300", "python", loop.ENTRYPOINT, "settle"]
 
-    def test_without_an_image_the_round_runs_where_the_workspace_is(self):
-        """이미지를 비우는 선택이 남아 있어야 한다 — 해석기 판이 맞는 기계라면 그대로 돈다."""
-        launch = self._launch(loop_image="")
-        assert loop._inside(launch, "/io/round-input.json") == "/io/round-input.json"
-        assert loop._inside_workspace(launch) == launch.workspace
+    def test_credentials_come_from_the_file_only(self, tmp_path):
+        command = self._command(tmp_path)
+        assert command[command.index("--env-file") + 1] == "/opt/taco/repair.env"
+        assert not any(part.startswith(("GH_TOKEN", "CLAUDE_CODE")) for part in command)
 
-    def test_with_an_image_the_paths_point_inside_it(self):
-        launch = self._launch(loop_image="taco-repair-loop")
-        assert loop._inside(launch, "/io/round-input.json") == f"{loop.IO_INSIDE}/round-input.json"
-        assert loop._inside_workspace(launch) == loop.WORKSPACE_INSIDE
+    def test_git_asks_gh_for_the_token(self, tmp_path):
+        command = self._command(tmp_path)
+        assert f"GIT_CONFIG_COUNT={len(loop.GIT_SETTINGS)}" in command
+        assert "GIT_CONFIG_VALUE_0=!gh auth git-credential" in command
+
+    def test_the_api_on_the_same_machine_is_protected(self, tmp_path):
+        command = self._command(tmp_path)
+        assert "--memory=900m" in command and "--oom-score-adj=500" in command
 
 
-class TestWhatTheDeployNeedsBeyondTools:
-    """배포 자리에 **도구만** 있어서는 모자란다.
+class TestTheWiringPassesEverything:
+    """DAG가 `Launch`의 필드를 빠뜨리면 고리는 이미지 밖에서 실행돼 시작하지 못한다."""
 
-    배포 스크립트는 없으면 멈추겠다고 선언한 환경값이 있고, 고리의 ssh 세션에는 사람의 셸
-    환경이 없다. 그 값이 비면 배포는 넷째 줄에서 끝나고, 그 실패는 고치려던 자리와 무관한
-    결말(재시도·되돌리기)로 흘러간다 — 환경 문제가 판정 문제로 둔갑하는 그 모양이다.
-    """
+    @staticmethod
+    def _launch_call() -> ast.Call:
+        source = (REPO_ROOT / "dags" / "auto_repair.py").read_text(encoding="utf-8")
+        calls = [
+            node
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "Launch"
+        ]
+        assert len(calls) == 1
+        return calls[0]
 
-    def test_the_guarded_names_come_from_the_deploy_script_itself(self):
-        """목록을 두 벌로 적으면 한쪽만 늘어나고, 늘어난 쪽이 조용히 이긴다."""
-        script = (REPO_ROOT / "scripts" / "gcp_deploy.sh").read_text(encoding="utf-8")
+    def test_the_dag_passes_every_field(self):
+        call = self._launch_call()
+        assert not call.args, "이름 없이 넘기면 어느 필드를 넘겼는지 확인할 수 없다"
+        passed = {keyword.arg for keyword in call.keywords}
+        assert passed == {field.name for field in dataclasses.fields(loop.Launch)}
 
-        def run(command):
-            assert command[0] == "cat"
-            return True, script
+    def test_no_field_has_a_default(self):
+        """기본값이 있으면 배선이 빠뜨려도 DAG가 그대로 올라간다."""
+        for field in dataclasses.fields(loop.Launch):
+            assert field.default is dataclasses.MISSING, field.name
 
-        names = loop._guarded_keys(run, ".")
-        assert names, "배포가 선언한 필수 환경값을 하나도 읽지 못했다"
-        for name in names:
-            assert f'"${{{name}}}' not in script or f"{name}:?" in script
+    def test_every_value_the_dag_reads_exists(self):
+        known = {field.name for field in dataclasses.fields(RepairConfig)}
+        read = {
+            node.attr
+            for node in ast.walk(self._launch_call())
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "CONFIG"
+        }
+        assert read <= known
 
-    def test_a_missing_guarded_value_stops_before_the_deploy_runs(self):
-        asked: list[list[str]] = []
 
-        def run(command):
-            asked.append([str(part) for part in command])
-            if command[0] == "cat":
-                return True, ': "${MONGODB_URI:?운영 담당자에게 받은 접속 문자열}"\n'
-            if command[0] == "sh" and "test -n" in command[-1]:
-                return False, ""
-            return True, ""
+class TestTheReportForAHuman:
+    EVENT = {"dag": "collect", "task": "run", "code": "X", "http_status": 402, "message": "거절"}
 
-        problem = loop._deployment_problem(run, "/opt/taco/repair-workspace")
-        assert problem is not None
-        assert "MONGODB_URI" in problem
+    @pytest.mark.parametrize("stopped_by", sorted(repair_report._GUIDES))
+    def test_it_always_has_the_five_items(self, stopped_by):
+        report = repair_report.diagnose(self.EVENT, stopped_by, ["근거 한 줄"])
+        for item in ("증상", "확인한 것과 근거", "모르는 것", "시도한 것", "다음 행동"):
+            assert f"**{item}**" in report
+        assert "- 근거 한 줄" in report and "collect.run" in report
+
+    def test_an_environment_failure_names_what_to_check(self):
+        assert "결제" in repair_report.diagnose(self.EVENT, "environment", ["사유"])

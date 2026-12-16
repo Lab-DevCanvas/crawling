@@ -50,10 +50,13 @@ RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CLI_
 # 없는 것이 맞고 — 그래서 여기서 더한다. 그 기계에서 돌려 보니 `ruff`가 없어 시험 셋이
 # 빨갰고, 그 빨강은 고리에게 "고치기 전부터 빨갰다"로 읽혀 **모든 회차가 거절됐다.**
 #
-# 그래서 이 이미지는 **저장소 뿌리를 맥락으로** 만든다:
-#   sudo docker build -f deploy/repair/Dockerfile -t taco-repair-loop .
+# 저장소 최상위 폴더를 맥락으로 만든다. 만드는 일은 `deploy/repair/prepare.sh`가 한다.
 COPY requirements.txt requirements-dev.txt /tmp/deps/
 RUN pip install --no-cache-dir -r /tmp/deps/requirements-dev.txt && rm -rf /tmp/deps
+
+# 컨테이너는 작업 복사본의 소유자(1000)로 실행된다. 이름 없는 사용자로 실행하면 사용자 정보를
+# 묻는 도구가 실패한다.
+RUN useradd --uid 1000 --create-home repair
 
 # 작업 복사본은 **마운트로** 들어온다. 이미지에 복사하지 않는 이유: 고리가 고치는 것은 그
 # 복사본이고, 이미지에 박으면 고친 것이 컨테이너가 죽을 때 함께 사라진다.

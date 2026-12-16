@@ -2,6 +2,9 @@
 
 import json
 
+import pytest
+
+from dags._config import REPO_ROOT
 from scripts.orchestration import repair_events
 from scripts.orchestration.containers import (
     CommandResult,
@@ -11,9 +14,11 @@ from scripts.orchestration.containers import (
     quality_reason,
     summarize_records,
 )
+from scripts.repair_round import refuse_before_the_model, signal_from_event
 from scripts.run_collectors import RESULT_PREFIX
 from src.core.services.collection.field_contract import MIN_FILL, contract_violations
 from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
+from src.core.services.repair.classify import Verdict, classify
 
 
 def _documents(count: int, **changes) -> list[dict]:
@@ -66,6 +71,20 @@ def test_quality_issue_reaches_the_round_judgement_and_the_repair_event():
     assert event is not None
     assert event["code"] == "COLLECTION_QUALITY"
     assert event["frames"][0]["file"] == "src/collectors/housing/applyhome/applyhome.py"
+
+
+@pytest.mark.parametrize("source", sorted(SOURCE_NORMALIZERS))
+def test_the_loop_treats_a_quality_issue_of_every_source_as_code(source):
+    """고리가 거절하면 품질 미달은 알림으로만 남는다. 수집기 파일이 없는 이벤트는 거절된다."""
+    event = repair_events.quality_event({"quality_issues": {source: ["region 0%"]}})
+    assert event is not None
+    signal = signal_from_event(event)
+
+    assert classify(signal.for_classify()) is Verdict.CODE
+    assert refuse_before_the_model(signal) is None
+    for frame in event["frames"]:
+        assert (REPO_ROOT / frame["file"]).is_file()
+        assert "src/collectors/" in frame["file"]
 
 
 def test_a_clean_round_raises_nothing():

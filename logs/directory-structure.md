@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-17 — v1.73 자동 수정 고리의 새 파일
+
+`delivery.py`, `repair_report.py`, `deploy/repair/prepare.sh`를 추가하고 고리의 설명을 새 동작에 맞췄다.
+
 ## 2026-12-17 — v1.72 구조화 필드 보충 명령
 
 `scripts/backfill_structured_fields.py`를 추가하고 청약홈 설명을 고쳤다.

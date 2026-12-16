@@ -42,8 +42,10 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -60,6 +62,7 @@ from scripts.audit_trail import audited_repair, audited_round  # noqa: E402
 from src.core.services.repair import (  # noqa: E402
     budget,
     classify,
+    delivery,
     diagnose,
     fences,
     ledger,
@@ -86,9 +89,16 @@ MINIMUM_PYTHON = (3, 12)
 #: 둔다 — 왕복이 늘어난다는 것은 모형이 계획 밖의 일을 하고 있다는 뜻이다.
 MAX_MODEL_TURNS = 2
 
-#: 배포 후 검증을 하는 자리. 되돌리기의 마지막 줄도 이것을 돌린다 — 되돌아간 자리가 성한지를
-#: 재지 않으면 "되돌렸다"는 보고가 무엇도 말해 주지 않는다.
-VERIFY_SCRIPT = "scripts/verify_deployment.py"
+#: PR의 CI가 등록되기를 기다리는 시간과 간격(초). 가지를 민 직후에는 검사가 아직 없다.
+CHECKS_APPEAR_SECONDS = 300
+CHECKS_POLL_SECONDS = 15
+#: 등록된 CI가 끝나기를 기다리는 시간(초). 평소 4분 안팎이다.
+CHECKS_TIMEOUT_SECONDS = 1800
+
+#: 병합 뒤 순서대로 실행되는 workflow 파일과 그 실행을 시작하는 이벤트.
+CI_WORKFLOW = ("ci.yml", "push")
+DEPLOY_WORKFLOW = ("deploy-gcp.yml", "workflow_run")
+VERIFY_WORKFLOW = ("server-verify.yml", "workflow_run")
 
 MAX_CONTEXT_CHARS = 8000
 
@@ -238,19 +248,22 @@ Runner = Callable[[Sequence[str]], tuple[bool, str]]
 
 
 def shell_runner(root: Path, timeout: int = 1800) -> Runner:
-    """실제로 명령을 돌리는 `Runner`."""
+    """실제로 명령을 돌리는 `Runner`. 시간을 넘긴 명령은 실패로 돌려준다."""
 
     def run(command: Sequence[str]) -> tuple[bool, str]:
-        completed = subprocess.run(
-            list(command),
-            cwd=root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
+        try:
+            completed = subprocess.run(
+                list(command),
+                cwd=root,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return False, f"ERROR {' '.join(list(command)[:4])} — {timeout}초 안에 끝나지 않았다"
         return completed.returncode == 0, (completed.stdout or "") + (completed.stderr or "")
 
     return run
@@ -274,7 +287,14 @@ def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Resul
     # **출력을 버리지 않는다.** 가장 흔한 거절이 "고치기 전부터 빨갰다"인데, 어느 시험인지
     # 적히지 않으면 사람이 그 하나를 찾으려 저장소 전체를 손으로 돌려야 한다 — 실제로 그랬다.
     # 그 상태는 대개 환경 사실이고, 사람이 할 일이 회차 거절과 전혀 다르다.
-    passed, output = run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths])
+    #
+    # 모형이 쓴 코드가 실행되므로 자격증명을 환경에서 뺀다.
+    hidden = [
+        part for name in (budget.LOOP_CREDENTIAL, budget.GITHUB_CREDENTIAL) for part in ("-u", name)
+    ]
+    passed, output = run(
+        ["env", *hidden, sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths]
+    )
     return (testgen.Result.GREEN if passed else testgen.Result.RED), output
 
 
@@ -355,6 +375,8 @@ class Refusal:
     """고리가 이 신호에 손대지 않는다는 판정과 그 사유. 실패가 아니라 **정상 종료**다."""
 
     reason: str
+    #: 규칙 쪽 판정. 알림이 사람이 할 일을 고르는 데 쓴다.
+    verdict: str = ""
 
 
 def _rule_only_reason(rule: classify.Verdict) -> str:
@@ -395,7 +417,7 @@ def refuse_before_the_model(signal: Signal) -> Refusal | None:
     # 먹었다(그 기계에서 실제로 확인했다).
     rule = classify.classify(signal.for_classify())
     if rule is not classify.Verdict.CODE:
-        return Refusal(_rule_only_reason(rule))
+        return Refusal(_rule_only_reason(rule), verdict=rule.value)
     missing = diagnose.fix_target_missing(list(signal.frames))
     if missing:
         return Refusal(missing)
@@ -776,6 +798,7 @@ def credential_problem_now() -> str | None:
         {
             budget.FORBIDDEN_CREDENTIAL: settings.anthropic_api_key,
             budget.LOOP_CREDENTIAL: settings.claude_code_oauth_token,
+            budget.GITHUB_CREDENTIAL: settings.gh_token,
         }
     )
 
@@ -794,21 +817,24 @@ def preparation_commands(branch: str = DEFAULT_BRANCH) -> tuple[tuple[str, ...],
 
     파일만 되돌리는 것으로는 모자랐다: 통합이 커밋까지 간 뒤 밀기나 병합에서 실패하면 트리는
     깨끗한데 복사본은 거절된 커밋을 얹은 가지에 남는다. 다음 회차가 그 가지에서 갈라지면
-    지난 회차의 거절된 변경이 함께 배포되고, 커밋-HEAD 대조도 통과한다(둘 다 새 커밋이다).
+    지난 회차의 거절된 변경이 함께 배포된다.
+
+    `--force`와 `-x`를 주는 이유: 중간에 끊긴 회차가 남긴 변경과 git이 무시하는 파일까지 지워야
+    사람이 정리하지 않아도 다음 회차가 깨끗한 상태에서 시작한다.
     """
     return (
         ("git", "fetch", "--prune", "origin"),
-        ("git", "checkout", branch),
+        ("git", "checkout", "--force", branch),
         ("git", "reset", "--hard", f"origin/{branch}"),
-        ("git", "clean", "-fd"),
+        ("git", "clean", "-fdx"),
     )
 
 
-def prepare(run: Runner, branch: str = DEFAULT_BRANCH) -> tuple[bool, str]:
-    """기준선으로 돌린다. 한 줄이라도 실패하면 거기서 멈춘다 — 절반 돌아간 복사본에서 도는
-    회차는 무엇을 고쳤는지 말해 주지 못한다."""
+def run_in_order(run: Runner, commands: Sequence[Sequence[str]]) -> tuple[bool, str]:
+    """순서대로 돌리고, 한 줄이라도 실패하면 거기서 멈춘다 — 절반만 적용된 상태에서 이어 가면
+    그 결과가 무엇을 뜻하는지 알 수 없다."""
     transcript = []
-    for command in preparation_commands(branch):
+    for command in commands:
         ok, output = run(command)
         transcript.append(f"$ {' '.join(command)}{NEWLINE}{output}")
         if not ok:
@@ -816,46 +842,113 @@ def prepare(run: Runner, branch: str = DEFAULT_BRANCH) -> tuple[bool, str]:
     return True, NEWLINE.join(transcript)
 
 
-def integration_commands(
-    branch: str, message: str, paths: Sequence[str] = ()
-) -> tuple[tuple[str, ...], ...]:
-    """통합 절차. 순서를 값으로 두는 이유는 `release.rollback_commands`와 같다 — 고리가 죽은
-    날에도 사람이 같은 줄을 손으로 돌릴 수 있어야 한다.
+def prepare(run: Runner, branch: str = DEFAULT_BRANCH) -> tuple[bool, str]:
+    """작업 복사본을 원격의 기준선으로 돌린다."""
+    return run_in_order(run, preparation_commands(branch))
 
-    `--squash`로 병합하는 이유: 한 고장에 한 커밋이면 되돌릴 단위와 기록 단위가 같아진다.
+
+def commit_commands(branch: str, message: str, paths: Sequence[str]) -> tuple[tuple[str, ...], ...]:
+    """고친 것을 새 가지에 커밋한다.
 
     `git add -A`를 쓰지 않는 이유: 그것은 **선언되지 않은 파일까지** 싣는다. 울타리는 제안에
-    적힌 본문만 보므로, 제안 통로 밖에서 생긴 파일은 아무 판정도 받지 않은 채 커밋되고 배포된다.
-    울타리를 지난 경로만 더한다.
+    적힌 본문만 보므로, 제안 밖에서 생긴 파일은 아무 판정도 받지 않은 채 커밋되고 배포된다.
     """
     return (
         ("git", "checkout", "-b", branch),
         ("git", "add", "--", *paths),
         ("git", "commit", "-m", message),
-        ("git", "push", "-u", "origin", branch),
-        ("gh", "pr", "create", "--fill"),
-        ("gh", "pr", "merge", "--squash", "--delete-branch"),
     )
 
 
-def integrate(
-    run: Runner, branch: str, message: str, paths: Sequence[str] = ()
+def revert_commands(
+    branch: str, commits: Sequence[str], message: str
+) -> tuple[tuple[str, ...], ...]:
+    """병합한 커밋들을 새 가지에서 되돌린다. 나중에 병합한 것부터 되돌려야 충돌하지 않는다."""
+    return (
+        ("git", "checkout", "-b", branch),
+        ("git", "revert", "--no-commit", *reversed(commits)),
+        ("git", "commit", "-m", message),
+    )
+
+
+def wait_for_checks(
+    run: Runner, branch: str, *, sleep: Callable[[float], None] = time.sleep
 ) -> tuple[bool, str]:
-    """통합한다. 한 줄이라도 실패하면 **거기서 멈추고** 그 출력을 돌려준다 — 이어서 돌리면
-    절반 통합된 상태가 남고, 그 상태는 되돌릴 자리가 어디인지 말해 주지 않는다."""
-    transcript = []
-    for command in integration_commands(branch, message, paths):
-        ok, output = run(command)
-        transcript.append(f"$ {' '.join(command)}{NEWLINE}{output}")
-        if not ok:
-            return False, NEWLINE.join(transcript)
-    return True, NEWLINE.join(transcript)
+    """PR의 CI가 끝날 때까지 기다린다. 전부 통과했을 때만 `True`다.
+
+    가지를 민 직후에는 검사가 등록되지 않아 `gh`가 실패로 끝난다. 그 상태를 CI 실패와 구분해
+    정해진 시간만큼 다시 묻는다.
+    """
+    command = ["gh", "pr", "checks", branch, "--watch", "--fail-fast", "--interval", "20"]
+    for _ in range(CHECKS_APPEAR_SECONDS // CHECKS_POLL_SECONDS):
+        passed, output = run(command)
+        if passed or "no checks reported" not in output:
+            return passed, output
+        sleep(CHECKS_POLL_SECONDS)
+    return False, f"{CHECKS_APPEAR_SECONDS}초 안에 PR의 CI가 등록되지 않았다"
 
 
-def head_commit(run: Runner) -> str:
-    """작업 복사본이 지금 가리키는 커밋. 비면 읽지 못한 것이다."""
-    ok, output = run(["git", "rev-parse", "HEAD"])
-    return output.strip().splitlines()[-1] if ok and output.strip() else ""
+@dataclass(frozen=True)
+class Merge:
+    """PR 하나가 남긴 것. `commit`이 비어 있으면 병합되지 않았다."""
+
+    commit: str
+    pull_request: str
+    log: str
+
+    def as_payload(self, done: str, undone: str) -> dict[str, object]:
+        return {
+            "action": done if self.commit else undone,
+            "commit": self.commit,
+            "pull_request": self.pull_request,
+            "reason": "" if self.commit else self.log[-1500:],
+        }
+
+
+def _pull_request(run: Runner, branch: str) -> dict[str, object]:
+    found, output = run(["gh", "pr", "view", branch, "--json", "url,state,mergeCommit"])
+    return json.loads(_json_block(output)) if found else {}
+
+
+def merge_through_pull_request(
+    run: Runner,
+    commands: Sequence[Sequence[str]],
+    branch: str,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Merge:
+    """커밋을 만들고 PR을 열어, **CI가 통과했을 때만** 병합한다.
+
+    main에 병합되면 GitHub Actions가 배포한다. CI를 기다리지 않으면 시험에 실패한 코드가 main에
+    남고, 그 뒤의 모든 배포가 막힌다.
+
+    병합 여부는 병합 명령의 종료 코드가 아니라 PR의 상태로 판단한다. 병합된 뒤 응답만 실패하면
+    종료 코드로는 "병합하지 않았다"가 되고, 배포된 커밋을 아무도 확인하지 않게 된다.
+
+    CI가 실패한 PR은 닫지 않고 남긴다 — 무엇이 실패했는지 사람이 그 화면에서 본다.
+    """
+    opened, log = run_in_order(
+        run,
+        (
+            *commands,
+            ("git", "push", "--set-upstream", "origin", branch),
+            ("gh", "pr", "create", "--base", DEFAULT_BRANCH, "--head", branch, "--fill"),
+        ),
+    )
+    if not opened:
+        return Merge("", "", log)
+    url = str(_pull_request(run, branch).get("url") or "")
+    passed, checks = wait_for_checks(run, branch, sleep=sleep)
+    if not passed:
+        return Merge("", url, f"PR의 CI가 통과하지 않아 병합하지 않았다.{NEWLINE}{checks}")
+    _, output = run(["gh", "pr", "merge", branch, "--squash"])
+    merged = _pull_request(run, branch)
+    commit = str(cast(dict, merged.get("mergeCommit") or {}).get("oid") or "")
+    if merged.get("state") != "MERGED" or not commit:
+        return Merge("", url, f"CI는 통과했는데 병합되지 않았다.{NEWLINE}{output}")
+    # 가지를 지우지 못해도 병합은 끝났으므로 결과를 바꾸지 않는다.
+    run(["git", "push", "origin", "--delete", branch])
+    return Merge(commit, url, output)
 
 
 def environment_problem(run: Runner, workspace: Path, *, needs_model: bool = True) -> str | None:
@@ -877,58 +970,36 @@ def environment_problem(run: Runner, workspace: Path, *, needs_model: bool = Tru
             f"(PEP 695 문법). 낮은 해석기에서는 **시험 수집이 통째로 터지고**, 그 빨강은 "
             f"'고치기 전부터 빨갰다'로 읽혀 모든 회차가 거절된다."
         )
-    # **이 자리에서 쓰는 것만 요구한다.** 회차는 고리 이미지 안에서 돌고 배포·되돌리기는
-    # 호스트에서 돈다(설계 §7.2). 한 검사가 두 자리의 합집합을 요구하면 **어느 자리에서도
-    # 통과할 수 없다** — 회차 자리에는 gcloud가 없고, 호스트에는 저장소 의존성이 없다.
-    # 호스트 쪽 도구는 배포 직전에 `deployment_problem`이 따로 본다.
     needed = [
         ("git", "고친 것을 커밋해야 배포에 도달한다"),
         ("gh", "병합이 이 고리의 통합 단계다"),
     ]
     if needs_model:
-        # 모형 없이 흐름만 돌릴 때는 부를 자리가 필요 없다 — 쓰지 않을 것을 요구하면 그 검사는
-        # 환경이 성한지가 아니라 다른 것을 말하게 된다. 자격증명 쪽도 같은 기준이다.
-        needed.append(("claude", "모형을 부를 자리가 없으면 진단이 시작되지 않는다"))
+        # 모형 없이 흐름만 돌릴 때는 모형 명령줄이 필요 없다.
+        needed.append(("claude", "모형을 부르지 못하면 진단이 시작되지 않는다"))
     for tool, why in needed:
         found, _ = run(["sh", "-lc", f"command -v {tool}"])
         if not found:
-            return f"{tool}가 이 자리에 없다 — {why}."
-    # 이름이 있는 것과 **쓸 수 있는 것**은 다르다. 아래 셋은 존재만으로는 모자라고, 없으면
-    # 전부 회차 중반에야 — 고치고 커밋하려는 순간에 — 드러난다.
+            return f"{tool}가 고리 이미지에 없다 — {why}."
     named, _ = run(["git", "config", "user.email"])
     if not named:
+        return "git에 사용자 이름·메일이 없다 — `git commit`이 실패한다."
+    # **밀 수 있는지를 실제로 묻는다.** 공개 저장소는 읽기가 인증 없이 되므로 읽어 보는 것으로는
+    # 토큰이 유효한지 알 수 없고, `gh auth status`는 토큰이 만료돼도 성공으로 끝나는 판이 있다.
+    # 모의 밀기는 쓰기 권한을 요구하고 원격에는 아무것도 남기지 않는다.
+    pushable, output = run(
+        ["git", "push", "--dry-run", "origin", "HEAD:refs/heads/repair/permission-check"]
+    )
+    if not pushable:
         return (
-            "이 기계의 git에 사용자 이름·메일이 없다 — `git commit`이 실패한다. 새 기계의 "
-            "기본 상태이고, 그 실패는 고친 것을 커밋하려는 순간에야 드러난다."
-        )
-    signed_in, _ = run(["gh", "auth", "status"])
-    if not signed_in:
-        return (
-            "gh가 로그인돼 있지 않다 — 밀고 병합하는 단계에서 끊긴다. 있다는 것과 쓸 수 있다는 "
-            "것은 다르다."
-        )
-    # **밀 수 있는지를 실제로 묻는다.** `gh auth status`가 통과해도 밀지 못할 수 있다:
-    # `gh auth setup-git`이 심는 credential helper는 사용자 전역 `~/.gitconfig`에 들어가고,
-    # 컨테이너의 집은 그 집이 아니다. "있다"와 "쓸 수 있다"는 다르다 — 이 고리를 만드는 동안
-    # 세 번 걸린 모양이고, 여기서는 커밋을 남긴 뒤 밀기 단계에서 끊긴다.
-    reachable, _ = run(["git", "ls-remote", "--exit-code", "origin", "HEAD"])
-    if not reachable:
-        return (
-            "원격에 닿지 못한다 — 커밋은 남고 밀기·병합이 끊긴다. 복사본의 `.git/config`에 "
-            "자격증명 도우미가 있는지 보라(`gh auth setup-git --local`)."
+            f"{budget.GITHUB_CREDENTIAL}으로 원격에 밀 수 없다 — 토큰이 만료됐거나 쓰기 권한이 "
+            f"없다. 필요한 권한은 docs/secrets-and-config.md에 있다. {output.strip()[-300:]}"
         )
     ok, _ = run([sys.executable, "-c", "import pytest"])
     if not ok:
         return (
             f"이 해석기({sys.executable})에 pytest가 없다 — 시험을 돌릴 수 없으면 고친 것이 "
             f"맞는지 확인할 길이 없고, 확인하지 못한 수정은 병합하지 않는다."
-        )
-    clean, output = run(["git", "status", "--porcelain"])
-    if clean and output.strip():
-        return (
-            "작업 복사본에 커밋되지 않은 변경이 남아 있다 — 지난 회차의 잔재일 수 있고, 그 위에서 "
-            "돌면 이번 회차가 남의 변경을 자기 것으로 커밋한다. "
-            "`git reset --hard && git clean -fd` 뒤에 다시 시작할 것."
         )
     return None
 
@@ -941,7 +1012,11 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     다르다.
     """
     if round_outcome.refusal is not None:
-        return {"action": "refused", "reason": round_outcome.refusal.reason}
+        return {
+            "action": "refused",
+            "reason": round_outcome.refusal.reason,
+            "verdict": round_outcome.refusal.verdict,
+        }
     if round_outcome.suite_already_red:
         # 다른 거절과 **같은 칸에 넣지 않는다.** 사람이 할 일이 전혀 다르고, 어느 시험인지가
         # 여기 적혀야 그 하나를 찾으려 저장소 전체를 손으로 돌리지 않는다.
@@ -973,75 +1048,113 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     }
 
 
-def _settle_payload(state: dict[str, object]) -> dict[str, object]:
-    """배포·검증 결과를 받아 다음 걸음과 되돌리기 절차를 적는다.
-
-    되돌리기 절차를 **값으로 함께 내보내는** 이유: 오케스트레이터는 `src.*`를 불러올 수 없으므로
-    그 순서를 스스로 알 수 없다. 저쪽에 글자로 적으면 배포가 아는 되돌리기와 고리가 아는
-    되돌리기가 둘이 되고, 한쪽만 고쳐지는 날 어느 쪽이 돌고 있는지 아무도 모른다.
-    """
-    verified = state.get("verified")
-    outcome = release.next_step(
-        release.ReleaseState(
-            revision=str(state.get("revision", "")),
-            healthy=bool(state.get("healthy")),
-            verified=None if verified is None else bool(verified),
-            rollback_available=bool(state.get("rollback_available", True)),
-            rollback_verified=(
-                None
-                if state.get("rollback_verified") is None
-                else bool(state.get("rollback_verified"))
-            ),
-            attempts=int(cast(int | str, state.get("attempts", 0) or 0)),
-            last_accepted=state.get("last_accepted") or None,  # type: ignore[arg-type]
+def workflow_runs(run: Runner, workflow: tuple[str, str]) -> list[delivery.WorkflowRun]:
+    """main에서 실행된 최근 workflow 목록. 조회하지 못하면 예외로 올린다 — 빈 목록으로 두면
+    조회 실패가 "아직 실행되지 않았다"로 기록된다."""
+    name, event = workflow
+    fields = "headSha,status,conclusion,createdAt,updatedAt,url"
+    command = ["gh", "run", "list", "--workflow", name, "--branch", DEFAULT_BRANCH]
+    ok, output = run([*command, "--event", event, "--limit", "30", "--json", fields])
+    if not ok:
+        raise RuntimeError(f"{name}의 실행 기록을 조회하지 못했다: {output.strip()[-300:]}")
+    return [
+        delivery.WorkflowRun(
+            head_sha=item["headSha"],
+            status=item["status"],
+            conclusion=item["conclusion"] or "",
+            created_at=datetime.fromisoformat(item["createdAt"]),
+            updated_at=datetime.fromisoformat(item["updatedAt"]),
+            url=item["url"],
         )
-    )
-    # 배포·검증·되돌리기 결과도 원장에 남긴다. 한때 이 셋은 알림 문장과 작업 로그에만 있었고,
-    # 보존 기간이 지나면 "그 배포가 검증을 통과했는가"에 답할 자리가 없었다. 회차 기록과는
-    # 같은 `trace_id`로 이어진다.
+        for item in json.loads(output)
+    ]
+
+
+def _settle_payload(
+    state: dict[str, object], run: Runner, *, now: datetime | None = None
+) -> dict[str, object]:
+    """병합한 커밋의 배포·검증 결과를 확인하고 다음 동작을 정한다.
+
+    결과가 아직 없으면 기다리지 않고 `"pending"`으로 끝낸다. 오케스트레이터 배포는 실행 중인 DAG
+    회차가 끝나기를 기다리므로, 여기서 기다리면 배포와 고리가 서로를 기다리게 된다.
+    """
+    commit = str(state["commit"])
+    try:
+        result = delivery.judge(
+            commit,
+            ci=workflow_runs(run, CI_WORKFLOW),
+            deploys=workflow_runs(run, DEPLOY_WORKFLOW),
+            verifications=workflow_runs(run, VERIFY_WORKFLOW),
+        )
+    except RuntimeError as unreadable:
+        # 일시적인 조회 실패로 배포 결과를 단정하지 않는다. 계속 실패하면 기다리는 시간의
+        # 상한에 걸려 사람에게 넘어간다.
+        result = delivery.Delivery(pending=True, evidence=(str(unreadable),))
+    evidence = list(result.evidence)
+    merged_at = datetime.fromisoformat(str(state["merged_at"]))
+    if result.pending and not delivery.overdue(merged_at, now or datetime.now(UTC)):
+        return {"action": "pending", "reason": "배포·검증이 끝나지 않았다", "evidence": evidence}
+    if result.pending:
+        hours = delivery.DEADLINE.total_seconds() / 3600
+        outcome = release.Outcome(
+            "escalate",
+            f"병합 뒤 {hours:.0f}시간이 지났는데 배포·검증 결과가 없다 — {commit[:12]}이 "
+            f"배포됐는지 사람이 확인해야 한다.",
+        )
+    else:
+        outcome = release.next_step(
+            release.ReleaseState(
+                revision=commit,
+                healthy=result.healthy,
+                verified=result.verified,
+                attempts=int(cast(int | str, state.get("attempts", 0) or 0)),
+                is_revert=bool(state.get("is_revert")),
+            )
+        )
     with audited_round("repair_settle", kind=AuditKind.REPAIR, actor=ACTOR) as detail:
         # 추적 식별자와 리비전을 **다른 열에** 적는다. 한 열에 섞으면 회차 기록과 이 기록이
         # 이어지지 않는다 — 한쪽은 회차 추적, 한쪽은 커밋이 들어가기 때문이다.
         detail["trace_id"] = state.get("trace_id", "")
-        detail["revision"] = state.get("revision", "")
-        detail["deployed"] = bool(state.get("healthy"))
-        detail["verified"] = state.get("verified")
+        detail["revision"] = commit
+        detail["deployed"] = result.healthy
+        detail["verified"] = result.verified
         detail["rolled_back_because"] = (
             outcome.reason if outcome.action in ("rollback", "escalate") else ""
         )
         detail["outcome"] = outcome.action
-    return {
-        "action": outcome.action,
-        "reason": outcome.reason,
-        # 되돌리기는 **인자 목록**으로 내보낸다. 셸 문장으로 이어 붙이면 그 줄을 그 기계로
-        # 보내는 울타리가 `&`를 거절해 집행 직전에 예외로 죽고, 검증을 통과하지 못한 리비전이
-        # 그대로 돌면서 아무도 되돌리지 않는다. 감싸는 일은 집행 쪽이 이미 한다.
-        "rollback_commands": [
-            list(step)
-            for step in release.rollback_commands(
-                str(state.get("container", "")),
-                str(state.get("image", "")),
-                deploy_dir=str(state.get("deploy_dir") or "."),
-                verify=list(
-                    cast(list[str], state.get("verify") or ["python", "-X", "utf8", VERIFY_SCRIPT])
-                ),
-            )
-        ],
-    }
+    return {"action": outcome.action, "reason": outcome.reason, "evidence": evidence}
+
+
+def _revert_payload(state: dict[str, object], run: Runner) -> dict[str, object]:
+    """이 고장에 병합했던 커밋을 모두 되돌리는 PR을 만들어 병합한다."""
+    commits = [str(commit) for commit in cast(list[str], state["commits"])]
+    based, log = prepare(run)
+    if not based:
+        return {"action": "not_reverted", "reason": log[-1500:]}
+    branch = f"repair/revert-{commits[-1][:12]}"
+    message = (
+        f"revert: 자동 수정 고리 — 배포 후 검증을 통과하지 못한 수정을 되돌린다{NEWLINE}{NEWLINE}"
+        f"추적: {state.get('trace_id', '')}{NEWLINE}"
+        + NEWLINE.join(f"- 되돌린 커밋: {commit}" for commit in commits)
+    )
+    merged = merge_through_pull_request(run, revert_commands(branch, commits, message), branch)
+    return merged.as_payload("reverted", "not_reverted")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """`round`는 한 바퀴를 돌고, `settle`은 배포 결과로 다음 걸음을 정한다.
+    """`round`는 고쳐서 병합하고, `settle`은 배포 결과로 다음 동작을 정하고, `revert`는 되돌린다.
 
-    둘을 한 진입점에 두는 이유: 판정부를 불러오는 자리가 하나여야 한다. 둘로 두면 한쪽이 판정부의
+    셋을 한 진입점에 두는 이유: 판정부를 불러오는 자리가 하나여야 한다. 둘로 두면 한쪽이 판정부의
     새 조건을 받지 못한 채로 남는다.
     """
     import argparse
 
     parser = argparse.ArgumentParser(description="자동 수정 고리 한 회차")
-    parser.add_argument("stage", choices=["round", "settle"])
+    parser.add_argument("stage", choices=["round", "settle", "revert"])
     parser.add_argument(
-        "--input", required=True, help="이벤트(round) 또는 배포 상태(settle)가 담긴 JSON 파일"
+        "--input",
+        required=True,
+        help="이벤트(round) 또는 병합 기록(settle·revert)이 담긴 JSON 파일",
     )
     parser.add_argument("--workspace", default=".", help="고리가 일하는 작업 복사본")
     parser.add_argument("--big-model", default="claude-opus-5-5")
@@ -1055,12 +1168,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    if args.stage == "settle":
-        print(json.dumps(_settle_payload(payload), ensure_ascii=False))
+    root = Path(args.workspace).resolve()
+    run_shell = shell_runner(root, timeout=CHECKS_TIMEOUT_SECONDS)
+    if args.stage != "round":
+        follow = _settle_payload if args.stage == "settle" else _revert_payload
+        print(json.dumps(follow(payload, run_shell), ensure_ascii=False))
         return 0
 
-    root = Path(args.workspace).resolve()
-    run_shell = shell_runner(root)
     # 자격증명과 환경을 **일 시작 전에** 본다. 모형 없이 흐름을 돌려 볼 때는 모형 자격증명을
     # 요구하지 않는다(그것이 이 모드의 목적이다) — 그 밖의 환경은 그대로 본다.
     problem = (credential_problem_now() if not args.scripted else None) or environment_problem(
@@ -1085,7 +1199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     )
     # **기준선으로 먼저 돌린다.** 지난 회차가 거절된 커밋을 가지에 남겼을 수 있고, 거기서
-    # 갈라지면 그 변경이 이번 배포에 함께 실린다 — 트리는 깨끗하고 커밋-HEAD 대조도 통과한다.
+    # 갈라지면 그 변경이 이번 배포에 함께 실린다.
     based, based_log = prepare(run_shell)
     if not based:
         print(
@@ -1120,9 +1234,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if result["action"] == "merge_ok":
         result.update(_integrate_and_record(run_shell, trace_id, outcome))
     else:
-        # 받아들이지 못한 회차의 수정은 **디스크에 남기지 않는다.** 남으면 다음 회차가 기동
-        # 검사의 깨끗함 줄에서 멈추고, 기준선 되돌리기는 그 뒤 줄이라 영원히 닿지 않는다 —
-        # 고리가 영구 정지한다. 회차가 쓴 것을 아는 객체로 되돌려야 실제로 지워진다.
+        # 받아들이지 못한 회차의 수정은 **디스크에 남기지 않는다.**
         workspace.restore()
     try:
         _record(result, trace_id, outcome)
@@ -1136,31 +1248,21 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _integrate_and_record(run: Runner, trace_id: str, outcome: Round) -> dict[str, object]:
-    """고친 것을 **커밋한다.** 이 단계가 없으면 그 수정은 배포에 도달하지 못한다.
+    """고친 것을 PR로 병합하고 **병합 커밋**을 돌려준다.
 
-    배포는 `git archive`로 **커밋된 HEAD**를 묶는다. 파일만 고쳐 둔 회차는 수정 이전 상태를
-    배포하고, 배포 후 검증은 그 이전 상태를 보고 초록을 낸다 — 고리가 고치지 않은 것을 고쳤다고
-    기록하는, 이 고리에서 가장 조용한 거짓 성공이다.
-
-    그래서 커밋한 **SHA를 함께 돌려준다.** 배포하는 쪽이 그 SHA가 지금 HEAD인지 확인한 뒤에만
-    배포한다 — 그래야 "무엇이 배포됐는가"에 답할 수 있다.
+    배포는 main의 커밋을 기준으로 하므로, 병합되지 않은 수정은 배포되지 않는다. 배포와 검증의
+    결과는 이 커밋으로 찾는다.
     """
     assert outcome.run is not None
-    ok, transcript = integrate(
-        run,
-        paths=[change.path for change in outcome.run.changes],
-        branch=f"repair/{trace_id or 'unknown'}",
-        message=(
-            f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
-            f"추적: {trace_id}{NEWLINE}"
-            + NEWLINE.join(f"- {change.path}: {change.rationale}" for change in outcome.run.changes)
-        ),
+    branch = f"repair/{trace_id or 'unknown'}"
+    message = (
+        f"fix: 자동 수정 고리 — {outcome.run.trigger}{NEWLINE}{NEWLINE}"
+        f"추적: {trace_id}{NEWLINE}"
+        + NEWLINE.join(f"- {change.path}: {change.rationale}" for change in outcome.run.changes)
     )
-    return {
-        "action": "integrated" if ok else "not_integrated",
-        "commit": head_commit(run) if ok else "",
-        "integration_log": transcript[-2000:],
-    }
+    paths = [change.path for change in outcome.run.changes]
+    merged = merge_through_pull_request(run, commit_commands(branch, message, paths), branch)
+    return merged.as_payload("integrated", "not_integrated")
 
 
 def _record(result: dict[str, object], trace_id: str, outcome: Round) -> None:
