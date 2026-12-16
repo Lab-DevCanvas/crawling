@@ -81,6 +81,23 @@ def test_summary_holding_the_organization_name_is_replaced():
     assert database.common_activities.find_one()["summary"] is None
 
 
+def test_empty_summary_is_filled_after_the_body_is_recovered():
+    item = {
+        "source": "linkareer_activity",
+        "activity_id": "1",
+        "title": "서포터즈",
+        "organization": "어떤 회사",
+        "detail_text": "활동 안내 본문",
+    }
+    database, raw, activities = _database("linkareer_activity", item, summary=None)
+    _run("linkareer_activity", raw, activities)
+    assert database.common_activities.find_one()["summary"] == "활동 안내 본문"
+
+    database.common_activities.update_one({}, {"$set": {"summary": "이미 있는 요약"}})
+    _run("linkareer_activity", raw, activities)
+    assert database.common_activities.find_one()["summary"] == "이미 있는 요약"
+
+
 def test_missing_common_document_is_counted_not_created():
     database, raw, activities = _database("applyhome", _APPLYHOME)
     database.common_activities.delete_many({})

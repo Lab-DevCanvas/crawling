@@ -301,7 +301,7 @@ class ActivityRepository:
         return "filled"
 
     def fill_structured_fields(self, normalized: dict, *, dry_run: bool) -> str:
-        """기존 공통 문서의 빈 구조화 필드와 원문 주소를 채운다. 이미 있는 값과 수집 시각은
+        """기존 공통 문서의 빈 구조화 필드·요약·원문 주소를 채운다. 이미 있는 값과 수집 시각은
         바꾸지 않는다. 예외는 하나다 — 요약에 기관명이 들어간 문서는 본문 요약으로 바꾼다."""
         if get_settings().ai_index_events_enabled and not dry_run:
             with self._db.client.start_session() as session:
@@ -323,7 +323,7 @@ class ActivityRepository:
         candidates = self._without_refined_fields(
             {
                 field: normalized.get(field)
-                for field in (*EXTRACTED_FIELDS, *ELIGIBILITY_FIELDS, "detail_url")
+                for field in (*EXTRACTED_FIELDS, *ELIGIBILITY_FIELDS, "detail_url", "summary")
             },
             identity,
             session=session,
