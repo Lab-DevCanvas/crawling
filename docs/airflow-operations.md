@@ -375,6 +375,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `REPAIR_ENV_FILE` | 고리의 자격증명이 든 파일. 배포와 비밀값 전달이 `CLAUDE_CODE_OAUTH_TOKEN`과 `GH_TOKEN` 두 줄만 쓴다. 컨테이너에 `--env-file`로 전달하므로 프로세스 목록과 작업 로그에 값이 남지 않는다 |
 | `REPAIR_RUN_AS` | 컨테이너의 사용자(`uid:gid`). 작업 복사본의 소유자와 같아야 git이 거절하지 않는다
 | `REPAIR_MEMORY_LIMIT` | 컨테이너의 메모리 상한. 같은 기계에서 사용자 API가 실행되므로 제한한다 |
+| `REPAIR_PROJECT` | 고리가 실행되는 기계의 프로젝트. 비우면 `COLLECTOR_GCP_PROJECT`를 쓴다 |
 | `REPAIR_IO_DIR` | 회차에 넘길 입력을 적는 폴더. 작업 복사본 밖이어야 입력 파일이 커밋되지 않는다 |
 
 #### 전수 재색인
