@@ -53,6 +53,7 @@ from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
     TemplateError,
     clean_text,
+    one_line,
     render,
 )
 from src.core.services.marketing.journal import entry_for, round_entry  # noqa: E402
@@ -261,23 +262,39 @@ def _tail_for(category: str, declared: dict[str, Any]) -> str:
     return str(declared["hashtags"].get(category) or declared["default"])
 
 
-def _summary_line(item: Item, *, model: Any, platform: str) -> str:
-    """한 줄 요약. 모델이 없거나 실패하면 **원문 요약을 그대로 쓴다.**
+def _summary_line(item: Item, *, model: Any, platform: str, troubles: list[str]) -> str:
+    """한 줄 요약. 모델이 없거나 실패하면 **원문 요약의 앞부분**을 쓴다.
 
-    비워 두지 않는 이유: 비면 글에 구멍이 생기고 그 글이 그대로 올라간다. 원문 요약은 사람이
-    쓴 것이라 그대로 써도 뜻이 통한다.
+    비워 두지 않는 이유: 비면 빈 줄이 남은 글이 그대로 게시된다. 원문을 통째로 쓰지 않는 이유:
+    원장의 요약이 공고 전문인 경우가 있어, 수천 자가 한 줄 요약 자리에 들어간다.
+
+    실패는 `troubles`에 적는다. 적지 않으면 모델이 계속 실패해도 글은 나가므로, 제공자가 모델을
+    내린 날부터 문구 품질이 떨어진 사실을 아무도 알 수 없다.
     """
+    fallback = one_line(item.summary)
     if model is None:
-        return item.summary
+        return fallback
     try:
         asked = (
             f"아래 공고를 {platform}에 올릴 **한 문장**으로 줄인다. 과장하지 않고, "
             f"없는 사실을 더하지 않는다. 문장 하나만 답한다.\n\n"
             f"제목: {item.title}\n요약: {item.summary}"
         )
-        return str(model(asked)).strip() or item.summary
-    except Exception:  # noqa: BLE001 — 글을 못 만드는 것보다 원문을 쓰는 것이 낫다
-        return item.summary
+        written = one_line(str(model(asked)))
+    except Exception as error:  # noqa: BLE001 — 글을 못 만드는 것보다 원문을 쓰는 것이 낫다
+        troubles.append(f"`{platform}` 요약 모델 호출 실패({_why(error)}) — 원문 앞부분을 썼다")
+        return fallback
+    if not written:
+        troubles.append(
+            f"`{platform}` 요약 모델이 쓸 수 있는 답을 주지 않았다 — 원문 앞부분을 썼다"
+        )
+    return written or fallback
+
+
+def _why(error: Exception) -> str:
+    """예외의 종류와 응답 번호. 본문을 싣지 않는 이유: 요청 내용이 섞여 들어올 수 있다."""
+    code = getattr(error, "code", None)
+    return f"{type(error).__name__} {code}" if isinstance(code, int) else type(error).__name__
 
 
 def _pick_for(
@@ -288,6 +305,7 @@ def _pick_for(
     *,
     today: date,
     model: Any,
+    troubles: list[str],
 ) -> list[tuple[str, Item]]:
     """그 플랫폼이 오늘 쓸 소재를 자리 순서대로 고른다."""
     used: list[Item] = []
@@ -325,8 +343,9 @@ def _pick_for(
             )
             try:
                 picked = item_by_id(pool, str(model(asked)))
-            except Exception:  # noqa: BLE001 — 모델이 죽어도 앞 두 자리는 살아 있다
+            except Exception as error:  # noqa: BLE001 — 모델이 죽어도 앞 두 자리는 살아 있다
                 picked = None
+                troubles.append(f"`{platform}` 소재 선택 모델 호출 실패({_why(error)})")
             if picked is not None:
                 picks.append((slots[CHOSEN]["title"], picked))
     return picks
@@ -431,6 +450,7 @@ def _report(
     posted: list[tuple[str, str, str, str]],
     broke: list[str],
     report: list[str],
+    troubles: Sequence[str] = (),
     n8n_execution_id: str = "",
     airflow_run_id: str = "",
 ) -> bool:
@@ -448,7 +468,7 @@ def _report(
     확인할 길이 없다. 요약에는 둘 다 넣고, 올린 글 전문은 첨부로 보낸다 — 플랫폼 넷에 올린 날은
     전문이 메시지 상한을 넘는다.
     """
-    if not posted and not broke:
+    if not posted and not broke and not troubles:
         print("[marketing] 올라간 글도 실패도 없다 — 보고하지 않는다")
         return False
 
@@ -459,6 +479,7 @@ def _report(
         lines.append(f"  {url}")
         lines.append(f"  > {first[:160]}")
     lines.extend(broke)
+    lines.extend(f"- {trouble}" for trouble in troubles)
 
     attachment = notifications.Attachment(
         name=f"marketing-{today.isoformat()}.md",
@@ -499,8 +520,14 @@ def _report(
             ),
         ],
         attachments=[attachment],
-        severity=notifications.Severity.FAILURE if broke else notifications.Severity.SUCCESS,
+        severity=_severity(broke, troubles),
     )
+
+
+def _severity(broke: Sequence[str], troubles: Sequence[str]) -> notifications.Severity:
+    if broke:
+        return notifications.Severity.FAILURE
+    return notifications.Severity.WARNING if troubles else notifications.Severity.SUCCESS
 
 
 #: 중복 발행을 **원장이** 막는 인덱스의 이름.
@@ -644,6 +671,8 @@ def main(argv: list[str] | None = None) -> int:
     # 올라간 글도 묻힌다.
     posted: list[tuple[str, str, str, str]] = []  # (플랫폼, 제목, 주소, 올린 글)
     broke: list[str] = []
+    #: 글은 나갔지만 모델이 실패해 품질이 떨어진 자리.
+    troubles: list[str] = []
 
     # 회차 몸통을 감싸는 이유: **이미 올라간 글은 되돌릴 수 없다.**
     #
@@ -684,14 +713,18 @@ def main(argv: list[str] | None = None) -> int:
             ready = publisher is not None and publisher.has_credentials()
             writer = None if (dry_run or not ready) else model
 
-            picks = _pick_for(name, declared, slots, fresh, today=today, model=writer)
+            picks = _pick_for(
+                name, declared, slots, fresh, today=today, model=writer, troubles=troubles
+            )
 
             # 선언이 정한 건수만큼만 올린다. 자리가 셋이어도 하루 한 건이 기본이다.
             for slot_title, item in picks[: int(declared.get("posts_per_round", 1))]:
                 values = {
                     "slot_title": slot_title,
                     "title": item.title,
-                    "summary_line": _summary_line(item, model=writer, platform=name),
+                    "summary_line": _summary_line(
+                        item, model=writer, platform=name, troubles=troubles
+                    ),
                     "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
                     "link": item.link,
                     "hashtags": _tail_for(item.category, tails),
@@ -848,6 +881,8 @@ def main(argv: list[str] | None = None) -> int:
         report.append(f"- **{stopped}**")
         broke.append(f"- {stopped}")
 
+    report.extend(f"- {trouble}" for trouble in troubles)
+
     # 일지는 보고보다 **먼저** 남긴다. 보고가 실패해도 기록은 남아야 하고, 기록의 성패를
     # 보고에 한 줄로 실어야 하기 때문이다 — 순서를 뒤집으면 "노션에 남았나"를 알 길이 없다.
     journal = journal_from(
@@ -877,6 +912,7 @@ def main(argv: list[str] | None = None) -> int:
         today=today,
         posted=posted,
         broke=broke,
+        troubles=troubles,
         report=report,
         n8n_execution_id=args.n8n_execution_id,
         airflow_run_id=args.airflow_run_id,
