@@ -128,6 +128,10 @@ class Model(Protocol):
     def __call__(self, call: ModelCall) -> ModelReply: ...
 
 
+class ModelUnavailable(RuntimeError):
+    """모형을 부르지 못했다. 고장을 진단하지 않았으므로 시작하지 못한 회차로 다룬다."""
+
+
 @dataclass
 class ClaudeCli:
     """`claude -p`로 부른다.
@@ -158,7 +162,9 @@ class ClaudeCli:
                 # **도구를 주지 않는다.** 이 고리에서 모형이 하는 일은 글로 답하는 것뿐이고,
                 # 고치는 것은 제안 통로를 지난 뒤 이 쪽이 쓴다. 도구를 열어 두면 모형이 통로
                 # 밖에서 디스크를 만질 수 있고, 울타리는 제안에 적힌 본문만 본다 — 통로 밖의
-                # 변경은 아무 판정도 받지 않는다. 비대화형 기본 거부에 기대지 않고 못 박는다.
+                # 변경은 아무 판정도 받지 않는다. `--tools`는 도구를 목록에서 빼고(호출마다 들어가는
+                # 도구 설명도 함께 빠진다), `--allowedTools`는 남은 것의 자동 승인을 막는다.
+                "--tools=",
                 "--allowedTools",
                 "",
                 "--max-turns",
@@ -180,11 +186,20 @@ class ClaudeCli:
                     "모형 한도에 막혔다 — 이 회차는 미룬다. 자격증명을 바꾸거나 한도가 "
                     f"돌아온 뒤 다시 깨어난다: {trouble.strip()[:300]}"
                 )
-            raise RuntimeError(
-                f"모형 호출이 종료 코드 {completed.returncode}로 끝났다: "
-                f"{(completed.stderr or '').strip()[:400]}"
+            raise ModelUnavailable(
+                f"`{model}` 호출이 종료 코드 {completed.returncode}로 끝났다: "
+                f"{_cli_error(completed.stdout, completed.stderr)}"
             )
         return _reply_from_cli(completed.stdout, model)
+
+
+def _cli_error(stdout: str | None, stderr: str | None) -> str:
+    """명령줄이 실패한 사유. JSON 출력에서는 사유가 표준 오류가 아니라 `result`에 있다."""
+    try:
+        said = str(json.loads(stdout or "").get("result") or "")
+    except (ValueError, AttributeError):
+        said = stdout or ""
+    return " ".join(part.strip() for part in (said, stderr or "") if part.strip())[:600]
 
 
 def _reply_from_cli(stdout: str, model: str) -> ModelReply:
@@ -201,7 +216,11 @@ def _reply_from_cli(stdout: str, model: str) -> ModelReply:
     usage = payload.get("usage") or {}
     return ModelReply(
         text=payload.get("result", ""),
-        input_tokens=int(usage.get("input_tokens", 0)),
+        # `input_tokens`에는 캐시를 거친 입력이 빠져 있다. 더하지 않으면 원장의 비용이 실제보다 작다.
+        input_tokens=sum(
+            int(usage.get(kind) or 0)
+            for kind in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        ),
         output_tokens=int(usage.get("output_tokens", 0)),
         model=payload.get("model") or model,
     )
@@ -1230,6 +1249,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 그 판단의 근거가 이 이름이다.
         print(json.dumps({"action": "deferred", "reason": str(waiting)}, ensure_ascii=False))
         return 0
+    except ModelUnavailable as unavailable:
+        # 첫 호출 뒤에 실패했으면 디스크에 쓴 수정이 있을 수 있다.
+        workspace.restore()
+        print(
+            json.dumps({"action": "cannot_start", "reason": str(unavailable)}, ensure_ascii=False)
+        )
+        return 1
     result = _round_payload(outcome)
     if result["action"] == "merge_ok":
         result.update(_integrate_and_record(run_shell, trace_id, outcome))

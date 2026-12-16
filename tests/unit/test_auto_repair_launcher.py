@@ -32,6 +32,12 @@ class TestReadingTheRoundResult:
     def test_broken_json_is_a_crash_too(self):
         assert loop.read_result(True, "{깨진 줄").action == "crashed"
 
+    def test_the_report_of_a_crashed_round_carries_its_output(self):
+        """원인은 컨테이너의 출력에만 있다. 빠지면 사람이 서버에서 같은 명령을 다시 실행해야 한다."""
+        crashed = loop.read_result(False, "RuntimeError: the real cause")
+        step = loop._stopped({"code": "X"}, "멈췄다", crashed)
+        assert "the real cause" in step.message and step.level == "failure"
+
     def test_several_reasons_come_back_as_lines(self):
         result = loop.read_result(
             True, json.dumps({"action": "blocked", "reasons": ["하나", "둘"]})

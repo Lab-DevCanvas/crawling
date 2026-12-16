@@ -322,6 +322,9 @@ def _stopped(event: dict[str, object], title: str, result: Result) -> Step:
     environment = result.action == "refused" and result.payload.get("verdict") == "environment"
     level = "warning" if environment else "success" if result.action == "refused" else "failure"
     evidence = [result.reason or result.output[-1500:]]
+    if result.action == "crashed" and result.output.strip():
+        # 판정을 내지 못한 회차의 원인은 컨테이너의 출력에만 있다.
+        evidence.append(f"출력의 끝부분: {result.output.strip()[-1500:]}")
     for key, label in (("failing_tests", "실패한 시험"), ("pull_request", "PR")):
         if result.payload.get(key):
             evidence.append(f"{label}: {result.payload[key]}")

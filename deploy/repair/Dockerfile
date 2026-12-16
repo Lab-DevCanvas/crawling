@@ -41,7 +41,10 @@ RUN apt-get update \
 # 모형 명령줄. 판본을 고정하는 이유는 이 저장소가 제공자 판본을 고정하는 이유와 같다 —
 # 고정하지 않으면 이미지를 다시 만들 때마다 다른 판본이 조용히 들어오고, 고리의 행동이
 # 이미지를 만든 날짜에 달리게 된다.
-ARG CLAUDE_CLI_VERSION=2.1.34
+#
+# 모형마다 지원하는 최소 판이 있다. `dags/_config.py`에서 모형을 바꾸면 이 판으로 그 모형이
+# 호출되는지 확인하고, 거절되면 이 값도 올린다.
+ARG CLAUDE_CLI_VERSION=2.1.345
 RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" \
     && npm cache clean --force
 
