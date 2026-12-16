@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.5 · 최종 갱신: 2026-11-16
+> 버전: 2.6 · 최종 갱신: 2026-12-16
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -184,6 +184,8 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
    저장소 비밀값에는 넣지 않는다 — 값이 두 곳에 살면 어긋난다(위 "비밀값의 단일 출처" 절).
    넣는 것을 잊으면 CI의 정합 검사가 잡는다. 값을 아직 구할 수 없으면
    `scripts/checks/infisical_parity.py`의 `DECLARED_ABSENT`에 **이유와 함께** 등록한다.
+   운영에서만 의미가 있는 값(`SENTRY_*`·`POSTHOG_*`)도 같은 목록에 등록하고 prod에만 넣는다 —
+   무엇을 넣는지는 [제품 분석](./product-analytics.md) 9절이 소유한다.
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).
