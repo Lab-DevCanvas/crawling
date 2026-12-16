@@ -16,6 +16,7 @@ import sys
 
 import pytest
 
+from scripts import repair_round
 from scripts.repair_round import (
     ClaudeCli,
     ModelCall,
@@ -431,7 +432,39 @@ class TestHowTheModelIsCalled:
         command = seen["command"]
         assert "--allowedTools" in command
         assert command[command.index("--allowedTools") + 1] == ""
+        assert "--tools=" in command
         assert "--max-turns" in command
+
+    def test_a_failed_call_says_why(self, monkeypatch):
+        """JSON 출력의 실패 사유는 표준 출력에 있다. 표준 오류만 보면 사유가 빈칸이 된다."""
+
+        class Refused:
+            returncode = 1
+            stdout = '{"is_error": true, "result": "version 9 or newer is required"}'
+            stderr = ""
+
+        monkeypatch.setattr("scripts.repair_round.subprocess.run", lambda *_a, **_k: Refused())
+        with pytest.raises(repair_round.ModelUnavailable, match="version 9 or newer"):
+            ClaudeCli(big_model="big-one", small_model="small-one")(
+                ModelCall(step="diagnose", size="big", prompt="p")
+            )
+
+    def test_the_reason_for_stopping_carries_the_diagnosis(self):
+        """원인은 모형이 쓴 진단에만 있다. 빠지면 사람은 두 판정이 달랐다는 것만 알게 된다."""
+        refusal = repair_round.should_attempt(
+            repair_round.Signal(code="MARKETING_PUBLISH_FAILED", frames=()),
+            repair_round.classify.Verdict.ENVIRONMENT,
+            "토큰이 무효다",
+        )
+        assert refusal is not None
+        assert "토큰이 무효다" in refusal.reason and refusal.verdict == "environment"
+
+    def test_cached_input_counts_as_input(self):
+        usage = (
+            '{"input_tokens": 2, "cache_creation_input_tokens": 30, "cache_read_input_tokens": 400}'
+        )
+        reply = repair_round._reply_from_cli(f'{{"result": "x", "usage": {usage}}}', "m")
+        assert reply.input_tokens == 432
 
 
 class TestWhatTheEntryPointLeavesBehind:

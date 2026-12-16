@@ -44,9 +44,8 @@ class _Guide:
 _GUIDES: dict[str, _Guide] = {
     "environment": _Guide(
         "외부 원인이 언제 해소되는지, 같은 원인으로 실패한 다른 작업이 있는지",
-        "수정하지 않았다. 코드를 고쳐서 해결되는 종류가 아니라고 규칙으로 판정했고 모형은 "
-        "부르지 않았다.",
-        "실패한 작업의 로그에서 어느 외부 서비스가 실패했는지 확인한다.",
+        "수정하지 않았다. 코드를 고쳐서 해결되는 종류가 아니라고 판정했다.",
+        "위 근거에 적힌 외부 서비스나 계정의 상태를 확인하고 처리한 뒤 실패한 작업을 다시 실행한다.",
     ),
     "refused": _Guide(
         "거절 뒤에 실제 결함이 있는지",
@@ -109,7 +108,7 @@ def _symptom(event: dict[str, object]) -> str:
     if status:
         line += f"(HTTP {status})"
     message = str(event.get("message") or "").strip()
-    return f"{line}: {message[:300]}" if message else line
+    return f"{line}: {message[:800]}" if message else line
 
 
 def diagnose(

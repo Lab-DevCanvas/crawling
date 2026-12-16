@@ -128,6 +128,10 @@ class Model(Protocol):
     def __call__(self, call: ModelCall) -> ModelReply: ...
 
 
+class ModelUnavailable(RuntimeError):
+    """모형을 부르지 못했다. 고장을 진단하지 않았으므로 시작하지 못한 회차로 다룬다."""
+
+
 @dataclass
 class ClaudeCli:
     """`claude -p`로 부른다.
@@ -158,7 +162,9 @@ class ClaudeCli:
                 # **도구를 주지 않는다.** 이 고리에서 모형이 하는 일은 글로 답하는 것뿐이고,
                 # 고치는 것은 제안 통로를 지난 뒤 이 쪽이 쓴다. 도구를 열어 두면 모형이 통로
                 # 밖에서 디스크를 만질 수 있고, 울타리는 제안에 적힌 본문만 본다 — 통로 밖의
-                # 변경은 아무 판정도 받지 않는다. 비대화형 기본 거부에 기대지 않고 못 박는다.
+                # 변경은 아무 판정도 받지 않는다. `--tools`는 도구를 목록에서 빼고(호출마다 들어가는
+                # 도구 설명도 함께 빠진다), `--allowedTools`는 남은 것의 자동 승인을 막는다.
+                "--tools=",
                 "--allowedTools",
                 "",
                 "--max-turns",
@@ -180,11 +186,20 @@ class ClaudeCli:
                     "모형 한도에 막혔다 — 이 회차는 미룬다. 자격증명을 바꾸거나 한도가 "
                     f"돌아온 뒤 다시 깨어난다: {trouble.strip()[:300]}"
                 )
-            raise RuntimeError(
-                f"모형 호출이 종료 코드 {completed.returncode}로 끝났다: "
-                f"{(completed.stderr or '').strip()[:400]}"
+            raise ModelUnavailable(
+                f"`{model}` 호출이 종료 코드 {completed.returncode}로 끝났다: "
+                f"{_cli_error(completed.stdout, completed.stderr)}"
             )
         return _reply_from_cli(completed.stdout, model)
+
+
+def _cli_error(stdout: str | None, stderr: str | None) -> str:
+    """명령줄이 실패한 사유. JSON 출력에서는 사유가 표준 오류가 아니라 `result`에 있다."""
+    try:
+        said = str(json.loads(stdout or "").get("result") or "")
+    except (ValueError, AttributeError):
+        said = stdout or ""
+    return " ".join(part.strip() for part in (said, stderr or "") if part.strip())[:600]
 
 
 def _reply_from_cli(stdout: str, model: str) -> ModelReply:
@@ -201,7 +216,11 @@ def _reply_from_cli(stdout: str, model: str) -> ModelReply:
     usage = payload.get("usage") or {}
     return ModelReply(
         text=payload.get("result", ""),
-        input_tokens=int(usage.get("input_tokens", 0)),
+        # `input_tokens`에는 캐시를 거친 입력이 빠져 있다. 더하지 않으면 원장의 비용이 실제보다 작다.
+        input_tokens=sum(
+            int(usage.get(kind) or 0)
+            for kind in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        ),
         output_tokens=int(usage.get("output_tokens", 0)),
         model=payload.get("model") or model,
     )
@@ -375,7 +394,7 @@ class Refusal:
     """고리가 이 신호에 손대지 않는다는 판정과 그 사유. 실패가 아니라 **정상 종료**다."""
 
     reason: str
-    #: 규칙 쪽 판정. 알림이 사람이 할 일을 고르는 데 쓴다.
+    #: 멈추게 한 판정(규칙이 코드 대상으로 봤으면 모형의 판정). 알림이 사람이 할 일을 고르는 데 쓴다.
     verdict: str = ""
 
 
@@ -427,16 +446,22 @@ def refuse_before_the_model(signal: Signal) -> Refusal | None:
     return None
 
 
-def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal | None:
+def should_attempt(
+    signal: Signal, model_verdict: classify.Verdict, diagnosis: str = ""
+) -> Refusal | None:
     """모형의 판정까지 보고 다시 묻는다. 가지 않으면 그 사유.
 
     여기 남는 것은 **모형이 있어야 답이 나오는 것** 하나다: 규칙과 모형이 둘 다 코드 대상으로
     봤는가(`classify.agreed`). 신호만 보면 되는 둘은 `refuse_before_the_model`이 먼저 본다.
+
+    모형이 쓴 진단(`diagnosis`)을 사유에 싣는다. 사람이 이어서 처리할 때 필요한 원인이 거기에만 있다.
     """
     rule = classify.classify(signal.for_classify())
     agreed, why = classify.agreed(rule, model_verdict)
     if not agreed:
-        return Refusal(why)
+        stopped_by = rule if rule is not classify.Verdict.CODE else model_verdict
+        reason = f"모형의 진단: {diagnosis}{NEWLINE}{why}" if diagnosis else why
+        return Refusal(reason, verdict=stopped_by.value)
     return refuse_before_the_model(signal)
 
 
@@ -722,7 +747,7 @@ def one_round(
     verdict_text = json.loads(_json_block(replies[0].text))
     model_verdict = classify.Verdict(verdict_text["verdict"])
 
-    refusal = should_attempt(signal, model_verdict)
+    refusal = should_attempt(signal, model_verdict, str(verdict_text.get("why", "")))
     if refusal is not None:
         return Round(refusal=refusal)
 
@@ -1230,6 +1255,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 그 판단의 근거가 이 이름이다.
         print(json.dumps({"action": "deferred", "reason": str(waiting)}, ensure_ascii=False))
         return 0
+    except ModelUnavailable as unavailable:
+        # 첫 호출 뒤에 실패했으면 디스크에 쓴 수정이 있을 수 있다.
+        workspace.restore()
+        print(
+            json.dumps({"action": "cannot_start", "reason": str(unavailable)}, ensure_ascii=False)
+        )
+        return 1
     result = _round_payload(outcome)
     if result["action"] == "merge_ok":
         result.update(_integrate_and_record(run_shell, trace_id, outcome))
