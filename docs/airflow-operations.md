@@ -1,4 +1,4 @@
-> 버전: 1.32 · 최종 갱신: 2026-12-17
+> 버전: 1.33 · 최종 갱신: 2026-12-17
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -344,7 +344,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `INDEX_COMPOSE_PROFILE` | 띄울 묶음 갈래 |
 | `INDEX_ENV_FILES` | 그 묶음이 읽을 환경파일들 |
 | `INDEX_SERVICE` | 띄울 컨테이너 이름 |
-| `INDEX_MAX_NEW_PER_DAY` | 하루 임베딩 예산 |
+| `INDEX_MAX_NEW_PER_DAY` | 하루 임베딩 예산. 색인에 없는 공고, 최근 변경 순으로 쓴다. 공급자가 계정을 거절하면(401·402·403) 남은 작업을 시도하지 않고 회차를 실패로 끝낸다 |
 | `INDEX_MAX_PASSES` | 한 회차에 돌릴 최대 횟수. 상한이 없으면 변경이 계속 들어올 때 끝나지 않는다 |
 | `INDEX_TIMEOUT_MINUTES` | 작업을 끊는 시간 |
 | `INDEX_TASK_RETRIES` | 재시도 소유권. 0이 기본 — 올릴 때는 저장소 쪽 백오프를 **함께** 줄인다 |
