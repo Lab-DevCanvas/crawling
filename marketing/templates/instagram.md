@@ -11,7 +11,7 @@ Instagram은 첫 두 줄만 펼쳐 보이므로 **가장 중요한 말을 맨 �
 
 {{ summary_line }}
 
-지원 마감은 {{ deadline }}입니다.
+{{ deadline }}
 자세한 내용은 프로필 링크에서 확인하세요.
 
 {{ link }}

@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import date
 from typing import Final
 
 from src.shared.errors.base import ConfigurationError
@@ -106,7 +107,38 @@ def _tidy(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
-def render(template: str, values: Mapping[str, str], *, max_chars: int) -> str:
+#: 게시물 길이를 재는 방법. 이름은 플랫폼 선언(`marketing/platforms.toml`)의 `length_rule`이 쓴다.
+_URL = re.compile(r"https?://\S+")
+_X_URL_LENGTH = 23
+_X_SINGLE_WEIGHT = ((0, 4351), (8192, 8205), (8208, 8223), (8242, 8247))
+
+
+def x_length(text: str) -> int:
+    """X가 세는 길이. 한글은 두 자, 주소는 길이와 관계없이 23자로 센다."""
+    without_urls, urls = _URL.subn("", text)
+    return urls * _X_URL_LENGTH + sum(
+        1 if any(low <= ord(char) <= high for low, high in _X_SINGLE_WEIGHT) else 2
+        for char in without_urls
+    )
+
+
+LENGTH_RULES: dict[str, Callable[[str], int]] = {"characters": len, "x": x_length}
+
+
+def deadline_text(deadline: date | None, *, always_open: bool) -> str:
+    """마감 안내 문구. 마감일을 모르는 공고를 상시 모집으로 적지 않는다."""
+    if deadline is not None:
+        return f"마감 {deadline.isoformat()}"
+    return "상시 모집" if always_open else "마감일은 원문에서 확인"
+
+
+def render(
+    template: str,
+    values: Mapping[str, str],
+    *,
+    max_chars: int,
+    measure: Callable[[str], int] = len,
+) -> str:
     """틀을 채워 글 한 편으로. 상한을 넘으면 요약 줄을 줄여 맞춘다.
 
     요약을 줄여도 넘으면 **거절한다.** 그 상태에서 더 줄일 수 있는 것은 링크나 마감뿐인데,
@@ -124,17 +156,15 @@ def render(template: str, values: Mapping[str, str], *, max_chars: int) -> str:
 
     summary = values.get("summary_line", "")
     text = fill(summary)
-    if len(text) <= max_chars:
+    if measure(text) <= max_chars:
         return text
 
-    # 요약을 한 글자씩 줄이는 대신, 넘친 만큼에 말줄임표 한 자를 더해 **한 번에** 자른다.
-    over = len(text) - max_chars
-    shortened = summary[: max(0, len(summary) - over - 1)].rstrip()
-    if shortened:
-        shortened += "…"
-    text = fill(shortened)
-    if len(text) > max_chars:
+    # 글자마다 세는 길이가 다를 수 있어 한 글자씩 줄인다. 요약은 짧아서 부담이 없다.
+    while summary and measure(text) > max_chars:
+        summary = summary[:-1].rstrip()
+        text = fill(summary + "…" if summary else "")
+    if measure(text) > max_chars:
         raise TemplateError(
-            f"요약을 지워도 {len(text)}자로 상한 {max_chars}자를 넘는다 — 틀의 고정 문구가 길다"
+            f"요약을 지워도 {measure(text)}자로 상한 {max_chars}자를 넘는다 — 틀의 고정 문구가 길다"
         )
     return text

@@ -112,12 +112,10 @@ def test_store_collector_result_populates_raw_and_common_with_timestamps(db):
         }
     ]
 
-    raw_count, common_count = crawl_runner.store_collector_result(
-        MongoCrawlStorage(db), "linkareer", items
-    )
+    stored = crawl_runner.store_collector_result(MongoCrawlStorage(db), "linkareer", items)
 
-    assert raw_count == 1
-    assert common_count == 1
+    assert stored.raw_count == 1
+    assert stored.common_count == 1
     common_doc = db["common_activities"].find_one({"source": "linkareer", "source_native_id": "1"})
     assert common_doc is not None
     assert common_doc["first_collected_at"] is not None
@@ -128,10 +126,10 @@ def test_store_collector_result_populates_raw_and_common_with_timestamps(db):
 def test_store_collector_result_skips_common_for_unregistered_source(db):
     items = [{"source": "data_go_kr", "title": "제목", "detail_url": "https://example.com/x"}]
 
-    raw_count, common_count = crawl_runner.store_collector_result(
+    stored = crawl_runner.store_collector_result(
         MongoCrawlStorage(db), "unregistered_source", items
     )
 
-    assert raw_count == 1
-    assert common_count == 0
+    assert stored.raw_count == 1
+    assert stored.common_count == 0
     assert db["common_activities"].count_documents({}) == 0

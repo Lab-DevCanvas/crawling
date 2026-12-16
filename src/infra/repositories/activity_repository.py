@@ -36,6 +36,7 @@ from datetime import UTC, datetime
 from bson import ObjectId
 from pymongo.database import Database
 
+from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
 from src.core.services.search_policy import document_version
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
@@ -85,14 +86,29 @@ class ActivityRepository:
         fingerprint = document_version(document) + ":" + str((raw or {}).get("content_hash", ""))
         SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
 
+    def _without_refined_fields(self, activity: dict, identity: dict, *, session=None) -> dict:
+        """정제가 채운 필드를 수집 값에서 뺀다. 재수집은 하루에도 여러 번 실행되므로, 빼지 않으면
+        정제 결과가 다음 회차에 규칙 값으로 바뀐다."""
+        refined = self._collection.find_one(
+            identity, {"refined_at": 1, "eligibility_classified_at": 1}, session=session
+        )
+        protected: set[str] = set()
+        if refined and refined.get("refined_at"):
+            protected.update(EXTRACTED_FIELDS)
+        if refined and refined.get("eligibility_classified_at"):
+            protected.update(ELIGIBILITY_FIELDS)
+        return {key: value for key, value in activity.items() if key not in protected}
+
     def _upsert_one(self, activity: dict, *, session=None) -> str:
         now = datetime.now(UTC)
         # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — 정규화 단계가 이미
         # 같은 값을 채워 보내지만, 클라이언트가 직접 이 값을 실어 보내는 경우까지 대비해 여기서
         # 한 번 더 확정한다(`src/api/schemas/activity.py`의 ActivityRead.opportunity_id 설명 참고).
         opportunity_id = f"{activity['source']}:{activity['source_native_id']}"
+        identity = {"source": activity["source"], "source_native_id": activity["source_native_id"]}
+        activity = self._without_refined_fields(activity, identity, session=session)
         result = self._collection.find_one_and_update(
-            {"source": activity["source"], "source_native_id": activity["source_native_id"]},
+            identity,
             {
                 "$set": {
                     **activity,
@@ -275,6 +291,56 @@ class ActivityRepository:
                 "last_seen_at": doc.get("last_seen_at"),
             },
             {"$set": patch},
+            return_document=True,
+            session=session,
+        )
+        if result is None:
+            return "conflict"
+        if get_settings().ai_index_events_enabled:
+            self._emit_search_event(result, session=session)
+        return "filled"
+
+    def fill_structured_fields(self, normalized: dict, *, dry_run: bool) -> str:
+        """기존 공통 문서의 빈 구조화 필드와 원문 주소를 채운다. 이미 있는 값과 수집 시각은
+        바꾸지 않는다. 예외는 하나다 — 요약에 기관명이 들어간 문서는 본문 요약으로 바꾼다."""
+        if get_settings().ai_index_events_enabled and not dry_run:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(
+                    lambda tx: self._fill_structured_fields(normalized, session=tx)
+                )
+        return self._fill_structured_fields(normalized, dry_run=dry_run)
+
+    def _fill_structured_fields(
+        self, normalized: dict, *, dry_run: bool = False, session=None
+    ) -> str:
+        identity = {
+            "source": normalized["source"],
+            "source_native_id": normalized["source_native_id"],
+        }
+        doc = self._collection.find_one(identity, session=session)
+        if doc is None:
+            return "common_missing"
+        candidates = self._without_refined_fields(
+            {
+                field: normalized.get(field)
+                for field in (*EXTRACTED_FIELDS, *ELIGIBILITY_FIELDS, "detail_url")
+            },
+            identity,
+            session=session,
+        )
+        patch = {
+            field: value for field, value in candidates.items() if value and not doc.get(field)
+        }
+        organization = (normalized.get("organization") or {}).get("name")
+        if organization and doc.get("summary") == organization != normalized.get("summary"):
+            patch["summary"] = normalized.get("summary")
+        if not patch:
+            return "unchanged"
+        if dry_run:
+            return "would_fill"
+        result = self._collection.find_one_and_update(
+            {**identity, **{field: doc.get(field) for field in patch}},
+            {"$set": {**patch, "processing_version": CURRENT_PROCESSING_VERSION}},
             return_document=True,
             session=session,
         )

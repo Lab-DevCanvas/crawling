@@ -159,6 +159,8 @@ class SourceOutcome:
     failed_items: int = 0
     #: 한도 때문에 다음 회차로 넘긴 항목 수. 실패가 아니다.
     deferred_items: int = 0
+    #: 저장한 데이터의 품질 문제(최소 채움 비율 미달, 선언하지 않은 원천 필드). 수집 성공과 별개다.
+    quality_issues: tuple[str, ...] = ()
     #: **실패한** 소스가 남긴 출력. 성공한 소스에는 비워 둔다.
     #:
     #: ## 왜 담는가
@@ -193,6 +195,7 @@ class SourceOutcome:
             "status": self.status,
             "failed_items": self.failed_items,
             "deferred_items": self.deferred_items,
+            "quality_issues": list(self.quality_issues),
             "output": self.output[-MAX_FAILURE_OUTPUT:],
         }
 
@@ -459,6 +462,12 @@ def _count(parsed: Mapping[str, object], key: str) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
+def _messages(parsed: Mapping[str, object], key: str) -> tuple[str, ...]:
+    """결과 줄의 사유 목록. 없거나 목록이 아니면 빈 값."""
+    value = parsed.get(key)
+    return tuple(str(one) for one in value) if isinstance(value, list) else ()
+
+
 def collected_count(stdout: str) -> int | None:
     """그 소스가 몇 건을 가져왔는지. 말하지 않았으면 `None`.
 
@@ -499,6 +508,7 @@ def collect_source(
         status=status if isinstance(status, str) else None,
         failed_items=_count(parsed, "failed"),
         deferred_items=_count(parsed, "deferred"),
+        quality_issues=_messages(parsed, "quality_issues"),
         # 실패한 소스만 출력을 들고 나간다 — 이유는 그 칸의 설명에 있다. 표준 오류를 앞에
         # 두는 이유: 파이썬은 역추적을 그쪽에 쓰고, 그것이 사유의 알맹이다.
         output=("" if result.exit_code == 0 else "\n".join([result.stderr, result.stdout]).strip()),
@@ -544,6 +554,11 @@ def summarize(outcomes: Sequence[SourceOutcome]) -> dict[str, object]:
         "out_of_memory_sources": out_of_memory,
         "empty_sources": empty,
         "partial_sources": partial,
+        "quality_issues": {
+            outcome.source: list(outcome.quality_issues)
+            for outcome in outcomes
+            if outcome.quality_issues
+        },
     }
 
 
@@ -570,6 +585,7 @@ def outcome_from_record(record: Mapping[str, object]) -> SourceOutcome:
         status=status if isinstance(status, str) else None,
         failed_items=_count(record, "failed_items"),
         deferred_items=_count(record, "deferred_items"),
+        quality_issues=_messages(record, "quality_issues"),
         output=output if isinstance(output := record.get("output"), str) else "",
     )
 
@@ -671,6 +687,21 @@ def partial_reason(summary: Mapping[str, object]) -> str:
         names = ", ".join(str(name) for name in partial)
         return f"일부 항목을 받지 못한 소스 {len(partial)}개: {names}"
     return ""
+
+
+def quality_reason(summary: Mapping[str, object]) -> str:
+    """수집은 성공했지만 저장한 데이터가 기준에 미달한 이유. 없으면 빈 문자열.
+
+    경고로 남기지 않고 실패로 다룬다. 최소 비율은 실제 비율보다 낮게 정해 두었으므로
+    (`src/core/services/collection/field_contract.py`) 미달은 원천 구조가 바뀌었다는 뜻이고, 고칠
+    때까지 매 회차 빈 값이 저장된다.
+    """
+    issues = summary.get("quality_issues")
+    if not isinstance(issues, Mapping) or not issues:
+        return ""
+    return "; ".join(
+        f"{source}: {', '.join(str(one) for one in found)}" for source, found in issues.items()
+    )
 
 
 def warning_reasons(summary: Mapping[str, object]) -> list[str]:

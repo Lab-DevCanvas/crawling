@@ -66,13 +66,23 @@ REGION_CODES: dict[str, str] = {
     "전국단위": "NATIONWIDE",
 }
 
+#: 표준 코드 → 짧은 한국어 이름. 같은 코드의 별칭 중 맨 앞의 것이다.
+REGION_NAMES: dict[str, str] = {}
+for _name, _code in REGION_CODES.items():
+    REGION_NAMES.setdefault(_code, _name)
+
 # "수도권"처럼 한 단어가 여러 표준 코드로 펼쳐지는 예외 — 위 1:1 매핑으로는 표현이 안 된다.
 _MULTI_REGION_ALIASES: dict[str, list[str]] = {
     "수도권": ["SEOUL", "GYEONGGI", "INCHEON"],
+    "전남광주": ["GWANGJU", "JEONNAM"],
 }
 
-# 긴 표기(예: "서울특별시")부터 먼저 매칭해야 짧은 표기("서울")가 그 앞부분만 잘라먹는 오매칭을
-# 피할 수 있다 — 길이 내림차순으로 정렬해둔다.
+# 부정 표현이 있는 후보는 지역 조건으로 읽지 않는다("수도권 제외"를 수도권으로 읽게 된다).
+_NEGATED_REGION = re.compile(r"제외|이외|아닌|불가")
+_REGION_SEPARATOR = re.compile(r"[,/·]")
+
+# 한 후보에 여러 별칭이 있으면 가장 앞의 것을 고르고, 시작 위치가 같으면 긴 것을 고른다 —
+# "경기 광주시"는 경기이고 "서울특별시"는 "서울"이 아니라 전체 표기로 읽어야 한다.
 _SORTED_ALIASES = sorted(
     [*REGION_CODES.keys(), *_MULTI_REGION_ALIASES.keys()],
     key=len,
@@ -86,15 +96,26 @@ def normalize_regions(raw_regions: list[str]) -> list[str]:
     "서울 전역"처럼 접미사가 붙어도 인식한다."""
     codes: list[str] = []
     for candidate in raw_regions:
-        for alias in _SORTED_ALIASES:
-            if alias not in candidate:
-                continue
-            matched_codes = _MULTI_REGION_ALIASES.get(alias) or [REGION_CODES[alias]]
-            for code in matched_codes:
-                if code not in codes:
-                    codes.append(code)
-            break  # 이 후보는 처리 끝 — 같은 후보 안에서 더 짧은 별칭에 다시 안 걸리게 한다
+        found = [alias for alias in _SORTED_ALIASES if alias in candidate]
+        if not found:
+            continue
+        alias = min(found, key=lambda name: (candidate.index(name), -len(name)))
+        for code in _MULTI_REGION_ALIASES.get(alias) or [REGION_CODES[alias]]:
+            if code not in codes:
+                codes.append(code)
     return codes
+
+
+def regions_in_texts(texts: list[str]) -> list[str]:
+    """구분 기호로 여러 지역을 담은 원문 값을 나눠 표준 코드로 바꾼다. 부정 표현이 있는 값은
+    읽지 않는다."""
+    parts = [
+        part.strip()
+        for text in texts
+        if not _NEGATED_REGION.search(text)
+        for part in _REGION_SEPARATOR.split(text)
+    ]
+    return normalize_regions(parts)
 
 
 # 하나의 교대(|) 패턴으로 합쳐 re.search()가 "텍스트상 가장 먼저 나오는 매치"를 자연스럽게

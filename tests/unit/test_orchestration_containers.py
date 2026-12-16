@@ -176,6 +176,7 @@ def test_a_successful_source_is_marked_ok():
         "status": None,
         "failed_items": 0,
         "deferred_items": 0,
+        "quality_issues": [],
         # 성공한 소스는 출력을 들고 나가지 않는다 — 수치가 이미 말해 준다. 열세 소스의 출력을
         # 전부 작업 사이로 나르면 그 값이 회차마다 오케스트레이터 저장소에 쌓인다.
         "output": "",

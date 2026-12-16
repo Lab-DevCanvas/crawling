@@ -14,7 +14,7 @@ Threads는 짧고 말을 거는 투가 맞는다. 긴 설명은 읽히지 않는
 
 {{ summary_line }}
 
-마감 {{ deadline }}
+{{ deadline }}
 {{ link }}
 
 {{ hashtags }}

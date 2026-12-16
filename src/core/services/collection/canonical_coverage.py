@@ -81,9 +81,9 @@ BLOCKED: dict[str, tuple[Blocker, str]] = {
         Blocker.NEEDS_AI,
         "소득 요건은 '기준중위소득 150% 이하'처럼 서술로만 있고 비율을 숫자로 내려주는 사이트가 없다",
     ),
-    "eligibility_rules": (
-        Blocker.NEEDS_AI,
-        "판정 규칙 트리는 자연어 자격조건을 조건식으로 바꾼 결과다 — 규칙 변환 자체가 해석이다",
+    "eligibility_rules.groups.conditions.negate": (
+        Blocker.FIXED_BY_DEFAULT,
+        "코드로 오는 자격 조건은 모두 허용 조건이다. 제외 조건은 서술로만 있어 확인할 조건에 담는다",
     ),
     "benefits.benefit_types": (
         Blocker.NEEDS_AI,
@@ -186,6 +186,7 @@ COVERAGE: dict[str, frozenset[str]] = {
             "application.documents.name",
             "application.documents.url",
             "application.official_url",
+            "benefits.benefit_text",
             "contact.phone",
             "description",
             "eligibility.additional_conditions",
@@ -197,6 +198,8 @@ COVERAGE: dict[str, frozenset[str]] = {
             "period.period_type",
             "period.raw_period_text",
             "raw_categories",
+            "regions.sido",
+            "regions.type",
             "sources.last_seen_at",
             "sources.source",
             "sources.source_native_id",
@@ -211,19 +214,29 @@ COVERAGE: dict[str, frozenset[str]] = {
         {
             "application.apply_url",
             "application.official_url",
+            "benefits.benefit_text",
             "description",
             "eligibility.additional_conditions",
             "eligibility.age_restriction_type",
             "eligibility.max_age",
             "eligibility.min_age",
+            "eligibility_rules.groups.conditions.evidence",
+            "eligibility_rules.groups.conditions.field_name",
+            "eligibility_rules.groups.conditions.operator",
+            "eligibility_rules.groups.conditions.value",
+            "eligibility_rules.manual_checks",
             "opportunity_id",
             "organizations.name",
             "organizations.role",
+            "period.activity_end_date",
+            "period.activity_start_date",
             "period.application_end_date",
             "period.application_start_date",
             "period.period_type",
             "period.raw_period_text",
             "raw_categories",
+            "regions.sido",
+            "regions.type",
             "sources.last_seen_at",
             "sources.source",
             "sources.source_native_id",
@@ -457,6 +470,7 @@ COVERAGE: dict[str, frozenset[str]] = {
             "sources.last_seen_at",
             "sources.source",
             "sources.source_native_id",
+            "sources.source_url",
             "summary",
             "summary_source",
             "title",
@@ -468,6 +482,8 @@ COVERAGE: dict[str, frozenset[str]] = {
             "application.documents.name",
             "application.documents.url",
             "opportunity_id",
+            "organizations.name",
+            "organizations.role",
             "period.application_end_date",
             "period.application_start_date",
             "period.period_type",
@@ -491,11 +507,13 @@ COVERAGE: dict[str, frozenset[str]] = {
 #: 소스 → 그 행을 읽는 사람이 알아야 할 것. 행이 유독 얇거나 두꺼운 이유를 적는다.
 COVERAGE_NOTES: dict[str, str] = {
     "bokjiro": (
-        "소관부처만 기관으로 싣는다. 지원대상·선정기준은 서술이라 자격조건 원문으로만 들어가고, "
+        "소관부처만 기관으로 싣는다. 중앙부처 서비스 목록이라 특정 지역 표현이 없으면 전국으로 "
+        "본다. 지원대상·선정기준은 서술이라 자격조건 원문으로만 들어가고, "
         "신청방법 설명은 담을 자리가 없다"
     ),
     "youthcenter": (
-        "지원 연령을 숫자 필드로 내려주는 유일한 출처다 — 규칙만으로 나이 범위를 채우는 자리는 여기뿐이다"
+        "지원 연령과 거주지역을 숫자·코드로 내려주는 유일한 출처라 자동 판정 규칙까지 채운다. "
+        "학력·취업상태 같은 나머지 코드는 사람이 확인할 조건으로 담는다"
     ),
     "linkareer": (
         "활동 기간을 접수 기간과 따로 내려주는 유일한 출처이고, 담당자 연락처도 여기에만 있다"
@@ -523,8 +541,10 @@ COVERAGE_NOTES: dict[str, str] = {
     "jobkorea": (
         "채용 두 소스 중 고용형태·직무 분류가 실제로 오는 쪽이다 — 같은 도메인이라도 행이 다르다"
     ),
-    "applyhome": ("주택명 링크를 GET으로 열 수 없어 출처 상세 주소가 비는 유일한 출처다"),
-    "lh_apply": ("기관명을 싣는 필드가 없어 기관 자리가 빈다. 첨부 공고문은 주소만 보존한다"),
+    "applyhome": ("출처 상세 주소는 공고번호로 만든다. 자격조건은 첨부 공고문에만 있어 비어 있다"),
+    "lh_apply": (
+        "한국토지주택공사의 사이트라 기관이 모든 공고에서 같다. 첨부 공고문은 주소만 보존한다"
+    ),
 }
 
 

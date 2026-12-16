@@ -10,7 +10,7 @@ LinkedIn 글 틀.
 
 {{ summary_line }}
 
-지원 마감: {{ deadline }}
+{{ deadline }}
 자세히 보기: {{ link }}
 
 {{ hashtags }}

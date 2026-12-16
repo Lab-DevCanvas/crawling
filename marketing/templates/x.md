@@ -8,5 +8,5 @@ X 글 틀.
 
 {{ summary_line }}
 
-마감 {{ deadline }}
+{{ deadline }}
 {{ link }} {{ hashtags }}

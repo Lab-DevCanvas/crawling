@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.17 · 최종 갱신: 2026-12-15
+> 버전: 2.18 · 최종 갱신: 2026-12-17
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -372,6 +372,11 @@ judge_period()를 collector 단계에서 호출하지 않고 `start_date`/`deadl
 `period_basis`를 제외한 4개 필드(`period_status`/`period_start`/`period_end`/`raw_period_text`)만
 채운다 — 나머지 소스도 이 4개만 복사하므로 소스 전체가 같은 필드 집합을 유지한다
 (`period_basis`는 raw 컬렉션에만 남는 판정 근거 메모).
+
+`organization`·`application`·`benefits`·`regions`·`tags`·`eligibility_rule`은 수집 시점에 원본의 구조화된
+값으로 채운다. 정제가 채운 문서(`refined_at`, 자격조건은 `eligibility_classified_at`이 있는 문서)에서는
+재수집이 이 필드를 바꾸지 않는다. 규칙으로 만든 자격조건은 `eligibility_confidence`가 1.0이고
+`eligibility_classified_at`이 비어 있어 정제 결과와 구분된다.
 
 ## 소스별 raw DTO와 마찬가지로, common_activities도 `CommonActivity` 타입이 유일 진실이다
 
