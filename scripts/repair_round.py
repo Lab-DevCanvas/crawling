@@ -394,7 +394,7 @@ class Refusal:
     """고리가 이 신호에 손대지 않는다는 판정과 그 사유. 실패가 아니라 **정상 종료**다."""
 
     reason: str
-    #: 규칙 쪽 판정. 알림이 사람이 할 일을 고르는 데 쓴다.
+    #: 멈추게 한 판정(규칙이 코드 대상으로 봤으면 모형의 판정). 알림이 사람이 할 일을 고르는 데 쓴다.
     verdict: str = ""
 
 
@@ -446,16 +446,22 @@ def refuse_before_the_model(signal: Signal) -> Refusal | None:
     return None
 
 
-def should_attempt(signal: Signal, model_verdict: classify.Verdict) -> Refusal | None:
+def should_attempt(
+    signal: Signal, model_verdict: classify.Verdict, diagnosis: str = ""
+) -> Refusal | None:
     """모형의 판정까지 보고 다시 묻는다. 가지 않으면 그 사유.
 
     여기 남는 것은 **모형이 있어야 답이 나오는 것** 하나다: 규칙과 모형이 둘 다 코드 대상으로
     봤는가(`classify.agreed`). 신호만 보면 되는 둘은 `refuse_before_the_model`이 먼저 본다.
+
+    모형이 쓴 진단(`diagnosis`)을 사유에 싣는다. 사람이 이어서 처리할 때 필요한 원인이 거기에만 있다.
     """
     rule = classify.classify(signal.for_classify())
     agreed, why = classify.agreed(rule, model_verdict)
     if not agreed:
-        return Refusal(why)
+        stopped_by = rule if rule is not classify.Verdict.CODE else model_verdict
+        reason = f"모형의 진단: {diagnosis}{NEWLINE}{why}" if diagnosis else why
+        return Refusal(reason, verdict=stopped_by.value)
     return refuse_before_the_model(signal)
 
 
@@ -741,7 +747,7 @@ def one_round(
     verdict_text = json.loads(_json_block(replies[0].text))
     model_verdict = classify.Verdict(verdict_text["verdict"])
 
-    refusal = should_attempt(signal, model_verdict)
+    refusal = should_attempt(signal, model_verdict, str(verdict_text.get("why", "")))
     if refusal is not None:
         return Round(refusal=refusal)
 
