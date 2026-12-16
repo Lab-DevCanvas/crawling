@@ -108,3 +108,29 @@ def test_probe(monkeypatch):
     assert not call.call_args.kwargs["follow_redirects"]
     call.side_effect = TimeoutError()
     assert probe("linkareer", "123") == "unknown"
+
+
+@pytest.mark.parametrize(
+    "source,url",
+    [
+        ("saramin", "https://www.saramin.co.kr/zf_user/jobs/view?rec_idx=123"),
+        ("campuspick", "https://www.campuspick.com/contest/view?id=123"),
+        ("campuspick_activity", "https://www.campuspick.com/activity/view?id=123"),
+        ("allforyoung", "https://www.allforyoung.com/posts/123"),
+    ],
+)
+def test_canonical_identity(source, url):
+    page = f'<link rel="canonical" href="{url}">'
+    assert classify(source, "123", 200, "", page) == "live"
+    assert classify(source, "12", 200, "", page) == "unknown"
+    assert classify(source, "123", 302, "/recruit/inspection-view", "") == "unknown"
+    assert classify(source, "123", 404, "", "") == "gone"
+
+
+def test_job_identity():
+    import json
+
+    data = json.dumps({"queries": [{"queryKey": ["JOBS", 123], "state": {"data": {"id": 123}}}]})
+    page = f"<script>self.__next_f.push([1,{json.dumps(data)}])</script>"
+    assert classify("jobkorea", "123", 200, "", page) == "live"
+    assert classify("jobkorea", "12", 200, "", page) == "unknown"
