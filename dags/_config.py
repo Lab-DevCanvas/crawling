@@ -607,7 +607,7 @@ class RepairConfig:
             # 비밀값 저장소에 고리용 프로젝트가 있으면 그 값을, 없으면 수집 기계의 값을 쓴다.
             project=_env("REPAIR_PROJECT", _env("COLLECTOR_GCP_PROJECT", "")),
             workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
-            io_dir=_env("REPAIR_IO_DIR", "/tmp/taco-repair-io"),
+            io_dir=_env("REPAIR_IO_DIR", "/opt/taco/repair-io"),
             env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
             loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
             run_as=_env("REPAIR_RUN_AS", "1000:1000"),

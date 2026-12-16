@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.7 · 최종 갱신: 2026-12-17
+> 버전: 2.8 · 최종 갱신: 2026-12-17
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -253,7 +253,7 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
 | `MARKETING_THREADS_ACCESS_TOKEN` | Threads 게시 | 발행 회차 | Meta 개발자 콘솔 | 60일. `threads-token.yml`이 자동 갱신 |
 | `MARKETING_INSTAGRAM_ACCESS_TOKEN` | Instagram 게시 | 발행 회차 | Meta 비즈니스의 시스템 사용자 | 만료 없는 토큰으로 발급 |
 | `MARKETING_LINKEDIN_ACCESS_TOKEN` | LinkedIn 게시(미발급) | 발행 회차 | LinkedIn 개발자 콘솔 | 발급할 때 표시되는 만료일 전에 재발급 |
-| `MARKETING_X_API_KEY` · `MARKETING_X_API_SECRET` · `MARKETING_X_ACCESS_TOKEN` · `MARKETING_X_ACCESS_SECRET` | X 게시(미발급) | 발행 회차 | X 개발자 콘솔. 네 값이 모두 필요하다 | 정해진 만료 없음 |
+| `MARKETING_X_API_KEY` · `MARKETING_X_API_SECRET` · `MARKETING_X_ACCESS_TOKEN` · `MARKETING_X_ACCESS_SECRET` | X 게시 | 발행 회차 | X 개발자 콘솔의 Keys and tokens. OAuth 1.0a의 네 값이 모두 필요하다(Bearer Token이나 OAuth 2.0 토큰이 아니다) | 정해진 만료 없음 |
 
 ### 오류 추적과 제품 분석
 

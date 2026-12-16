@@ -9,6 +9,7 @@ set -euo pipefail
 
 IMAGE="taco-repair-loop"
 WORKSPACE="/opt/taco/repair-workspace"
+IO_DIR="/opt/taco/repair-io"
 OWNER="1000:1000"
 REPOSITORY="https://github.com/Lab-DevCanvas/crawling.git"
 INPUTS_LABEL="taco.repair.inputs"
@@ -37,5 +38,8 @@ else
     --entrypoint git "$IMAGE" clone --quiet "$REPOSITORY" /workspace
   echo "  작업 복사본: 새로 만들었다"
 fi
+# 회차의 입력을 적는 폴더. 오케스트레이터의 계정은 docker 묶음에 속한다. `/tmp` 아래에 두면 먼저
+# 만든 계정이 소유자가 되어 다른 계정이 쓰지 못한다.
+sudo install -d -o root -g docker -m 2775 "$IO_DIR"
 # 작업 복사본에 비밀값 파일이 있으면 모형이 쓴 코드가 읽을 수 있다.
 sudo rm -f "$WORKSPACE/.env"

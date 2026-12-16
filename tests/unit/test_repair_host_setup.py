@@ -26,6 +26,7 @@ def test_the_prepared_names_are_the_ones_the_loop_uses():
     config = RepairConfig.from_environment()
     assert _declared("IMAGE") == config.loop_image
     assert _declared("WORKSPACE") == config.workspace
+    assert _declared("IO_DIR") == config.io_dir
     assert _declared("OWNER") == config.run_as
 
 

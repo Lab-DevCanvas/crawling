@@ -72,10 +72,59 @@ def _read(url: str) -> dict[str, Any]:
     return json.loads(text) if text.strip().startswith("{") else {}
 
 
+#: Meta 오류 번호의 뜻과 할 일. 번호는 Graph API와 Threads API가 함께 쓴다.
+_META_MEANINGS: Final[dict[int, str]] = {
+    4: "앱의 호출 한도를 넘었다",
+    10: "앱에 이 동작의 권한이 없다. 개발자 콘솔에서 앱의 권한을 확인할 것",
+    17: "계정의 호출 한도를 넘었다",
+    190: "토큰이 만료됐거나 무효다. 다시 발급할 것",
+    200: "앱의 권한이 없거나 접근이 차단됐다. 개발자 콘솔에서 앱과 계정의 상태를 확인할 것",
+    368: "정책 위반으로 계정이 일시 차단됐다. 계정의 알림을 확인할 것",
+}
+
+
+def _refusal(status: int, body: bytes) -> str:
+    """거절을 상태코드와 **오류 번호**로 설명한다.
+
+    본문의 문장은 싣지 않는다. 토큰이 섞여 돌아올 수 있고 이 사유는 알림 채널로 나간다. 번호만
+    남겨도 토큰 만료와 앱 차단처럼 할 일이 다른 거절을 구별할 수 있다.
+    """
+    reason = f"플랫폼이 {status}로 거절했다"
+    try:
+        error = json.loads(body).get("error")
+    except (ValueError, AttributeError):
+        error = None
+    code = error.get("code") if isinstance(error, dict) else None
+    if isinstance(error, dict) and isinstance(code, int):
+        subcode = error.get("error_subcode")
+        number = f"{code}/{subcode}" if isinstance(subcode, int) else str(code)
+        meaning = _META_MEANINGS.get(code, "")
+        return f"{reason}(오류 {number})" + (f" — {meaning}" if meaning else "")
+    if status == 401:
+        return f"{reason} — 키나 토큰이 유효하지 않다. 다시 발급할 것"
+    return reason
+
+
+def _permalink(url: str, access_token: str) -> str:
+    """올린 글의 공개 주소. 게시 응답에는 번호만 있고, 공개 주소는 그 번호로 만들 수 없다.
+
+    읽지 못하면 빈 글자를 돌려준다. 글은 이미 올라갔으므로 실패로 바꾸면 다시 올리게 된다.
+    """
+    asking = urllib.parse.urlencode({"fields": "permalink", "access_token": access_token})
+    try:
+        return str(_read(f"{url}?{asking}").get("permalink", ""))
+    except Exception:  # noqa: BLE001 — 주소를 읽지 못한 것이 게시 결과를 바꾸지 않는다
+        return ""
+
+
 def _failed(platform: str, error: Exception) -> PublishResult:
     """실패를 사람이 읽을 수 있는 한 줄로. 응답 본문은 싣지 않는다."""
     if isinstance(error, urllib.error.HTTPError):
-        reason = f"플랫폼이 {error.code}로 거절했다"
+        try:
+            body = error.read()
+        except Exception:  # noqa: BLE001 — 본문을 읽지 못해도 상태코드는 알린다
+            body = b""
+        reason = _refusal(error.code, body)
     elif isinstance(error, urllib.error.URLError):
         reason = "플랫폼에 닿지 못했다"
     else:
@@ -120,7 +169,11 @@ class ThreadsPublisher:
             return PublishResult(
                 platform=self.platform,
                 posted=bool(post_id),
-                url=f"https://www.threads.net/@/post/{post_id}" if post_id else "",
+                url=(
+                    _permalink(f"https://graph.threads.net/v1.0/{post_id}", self.access_token)
+                    if post_id
+                    else ""
+                ),
                 reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
             )
         except Exception as error:  # noqa: BLE001 — 어떤 실패든 회차를 멈추지 않는다
@@ -206,7 +259,7 @@ class InstagramPublisher:
             return PublishResult(
                 platform=self.platform,
                 posted=bool(post_id),
-                url=f"https://www.instagram.com/p/{post_id}" if post_id else "",
+                url=_permalink(f"{root}/{post_id}", self.access_token) if post_id else "",
                 reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
             )
         except Exception as error:  # noqa: BLE001 — 어떤 실패든 회차를 멈추지 않는다
@@ -280,6 +333,17 @@ class XPublisher:
         del image_url  # 이 플랫폼은 글만으로 올라간다.
         if not all((self.api_key, self.api_secret, self.access_token, self.access_secret)):
             return _skip(self.platform, "접속 값이 아직 없다")
+        # OAuth 1.0a의 Access Token은 `<계정 번호>-<글자>` 모양이다. Bearer Token이나 OAuth 2.0
+        # 토큰을 넣으면 401만 돌아와 어느 값이 틀렸는지 알 수 없으므로 부르기 전에 확인한다.
+        if not self.access_token.partition("-")[0].isdigit() or "-" not in self.access_token:
+            return PublishResult(
+                platform=self.platform,
+                posted=False,
+                reason=(
+                    "Access Token이 OAuth 1.0a 형식이 아니다 — X 개발자 콘솔의 Keys and tokens에서 "
+                    "API Key·Secret과 Access Token·Secret 네 값을 다시 발급해 넣을 것"
+                ),
+            )
         try:
             from requests_oauthlib import OAuth1Session
         except ImportError:
@@ -310,7 +374,7 @@ class XPublisher:
                 return PublishResult(
                     platform=self.platform,
                     posted=False,
-                    reason=f"플랫폼이 {response.status_code}로 거절했다",
+                    reason=_refusal(response.status_code, response.content),
                 )
             post_id = str((response.json().get("data") or {}).get("id", ""))
             return PublishResult(
