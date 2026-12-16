@@ -23,7 +23,7 @@ def launch_at(folder: Path) -> Launch:
         zone="us-central1-a",
         project="p",
         workspace="/opt/taco/repair-workspace",
-        io_dir="/tmp/taco-repair-io",
+        io_dir="/opt/taco/repair-io",
         env_file="/opt/taco/repair.env",
         loop_image="taco-repair-loop",
         run_as="1000:1000",

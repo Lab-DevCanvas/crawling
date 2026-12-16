@@ -1,4 +1,4 @@
-> 버전: 1.33 · 최종 갱신: 2026-12-17
+> 버전: 1.34 · 최종 갱신: 2026-12-17
 > 역할/범위: 오케스트레이터(Airflow)로 옮긴 파이프라인의 **구조와 사용법, 되돌리는 방법**을
 > 소유한다. 왜 그렇게 설계했는지는 [Airflow 오케스트레이션 설계안](./airflow-orchestration-plan.md)이,
 > 어느 구성으로 운영할지의 선택지는 [구성 선택지](./orchestration-options.md)가, 지금 돌고 있는
@@ -376,7 +376,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `REPAIR_RUN_AS` | 컨테이너의 사용자(`uid:gid`). 작업 복사본의 소유자와 같아야 git이 거절하지 않는다
 | `REPAIR_MEMORY_LIMIT` | 컨테이너의 메모리 상한. 같은 기계에서 사용자 API가 실행되므로 제한한다 |
 | `REPAIR_PROJECT` | 고리가 실행되는 기계의 프로젝트. 비우면 `COLLECTOR_GCP_PROJECT`를 쓴다 |
-| `REPAIR_IO_DIR` | 회차에 넘길 입력을 적는 폴더. 작업 복사본 밖이어야 입력 파일이 커밋되지 않는다 |
+| `REPAIR_IO_DIR` | 회차에 넘길 입력을 적는 폴더. 작업 복사본 밖이어야 입력 파일이 커밋되지 않는다. 배포가 docker 묶음이 쓸 수 있게 만든다 |
 
 #### 전수 재색인
 

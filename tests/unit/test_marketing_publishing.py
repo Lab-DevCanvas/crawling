@@ -12,12 +12,14 @@
 
 from __future__ import annotations
 
+import io
 import urllib.error
 from datetime import date
 
 import pytest
 
 from src.core.services.marketing.limits import cap_of, cap_reason, month_key
+from src.infra.marketing import publishers as PUBLISHERS
 from src.infra.marketing.publishers import (
     InstagramPublisher,
     LinkedInPublisher,
@@ -219,3 +221,72 @@ def test_the_report_knows_when_publishing_is_live(monkeypatch, capsys):
 
     assert "지금 올라가는 곳: x" in printed
     assert "풀렸다" in printed
+
+
+# --------------------------------------------------------------------------------------
+# 거절 사유와 게시물 주소
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (b'{"error":{"code":200,"error_subcode":5258005,"message":"EAAG-token"}}', "200/5258005"),
+        (b'{"error":{"code":190,"message":"EAAG-token"}}', "다시 발급"),
+        (b"not json", "400"),
+        (b"[]", "400"),
+    ],
+)
+def test_a_refusal_names_the_platform_error_number(monkeypatch, body: bytes, expected: str) -> None:
+    """번호가 없으면 토큰 만료와 앱 차단이 같은 '400'으로 보여 할 일을 알 수 없다."""
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise urllib.error.HTTPError("https://graph.threads.net/", 400, "", None, io.BytesIO(body))
+
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    result = ThreadsPublisher(access_token="t", user_id="1").publish("글")
+
+    assert expected in result.reason
+    assert "EAAG" not in result.reason
+
+
+@pytest.mark.parametrize(
+    ("publisher", "permalink"),
+    [
+        (ThreadsPublisher(access_token="t", user_id="1"), "https://www.threads.com/@a/post/Abc"),
+        (InstagramPublisher(access_token="t", account_id="1"), "https://www.instagram.com/p/Abc/"),
+    ],
+)
+def test_the_reported_address_is_the_one_the_platform_gives(monkeypatch, publisher, permalink):
+    """게시 응답의 번호로 만든 주소는 열리지 않는다."""
+    monkeypatch.setattr(PUBLISHERS, "_call", lambda *_a, **_k: {"id": "17900"})
+    monkeypatch.setattr(
+        PUBLISHERS, "_read", lambda _url: {"status_code": "FINISHED", "permalink": permalink}
+    )
+    result = publisher.publish("글", image_url="https://example.com/a.png")
+
+    assert result.posted and result.url == permalink
+
+
+def test_an_unreadable_address_does_not_undo_a_post(monkeypatch) -> None:
+    """글은 이미 올라갔다. 실패로 바꾸면 다음 회차가 같은 글을 다시 올린다."""
+
+    def unreadable(_url: str) -> dict[str, object]:
+        raise TimeoutError
+
+    monkeypatch.setattr(PUBLISHERS, "_call", lambda *_a, **_k: {"id": "17900"})
+    monkeypatch.setattr(PUBLISHERS, "_read", unreadable)
+    result = ThreadsPublisher(access_token="t", user_id="1").publish("글")
+
+    assert result.posted and result.url == ""
+
+
+@pytest.mark.parametrize("token", ["AAAAbearer", "oauth2-user-token", ""])
+def test_a_token_of_the_wrong_kind_is_named_before_calling_x(monkeypatch, token: str) -> None:
+    monkeypatch.setattr("requests_oauthlib.OAuth1Session", lambda *_a, **_k: pytest.fail("불렀다"))
+    result = XPublisher(
+        api_key="k", api_secret="s", access_token=token, access_secret="a"
+    ).publish("글")
+
+    assert not result.posted
+    assert result.skipped if not token else "OAuth 1.0a" in result.reason
