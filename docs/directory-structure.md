@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.72 · 최종 갱신: 2026-12-17
+> 버전: 1.73 · 최종 갱신: 2026-12-17
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -147,6 +147,7 @@
 │   │   │   │   ├── diagnose.py     #    무엇을 읽고 고칠 것인가 — 읽지 않은 파일은 고치지 못한다
 │   │   │   │   ├── testgen.py      #    고리가 쓴 시험을 인정하는 조건 — 네 번 돌린 결과만 본다
 │   │   │   │   ├── release.py      #    병합·배포 후 검증·되돌리기 판정(되돌린 것도 검증해야 끝난다)
+│   │   │   │   ├── delivery.py     #    병합한 커밋의 배포·검증 결과를 GitHub Actions 실행 기록으로 판정
 │   │   │   │   └── ledger.py       #    한 회차의 아홉 항목 — 모자라면 성공으로 받아들이지 않는다
 │   │   │   └── refinement/          #   AI 데이터 정제 파이프라인 — docs/data-refinement.md
 │   │   │       ├── text_extraction.py
@@ -255,7 +256,7 @@
 ├── deploy/rag-maintenance/        # RAG 이미지 보관 보조 systemd 서비스·타이머
 ├── deploy/api-https/              # 일반 API 앞단 — 이름 기반 HTTPS·갱신. 질의 문자열을 로그에 남기지 않는다
 ├── deploy/airflow/                # 오케스트레이터 이미지 — 공식 이미지 + 고정한 제공자 판본
-├── deploy/repair/                 # 자동 수정 고리의 회차가 도는 이미지 — 저장소 이미지 + git·gh
+├── deploy/repair/                 # 자동 수정 고리의 이미지와, 배포가 그 이미지·작업 복사본을 준비하는 `prepare.sh`
 ├── deploy/vm-startup/             # 기계를 만들 때 도는 설치 스크립트(두 배포가 같은 파일을 쓴다)
 ├── scripts/
 │   ├── run_search_sync.py           # 변경 큐 소비 워커
@@ -371,7 +372,7 @@
 │   ├── _assets.py                  # DAG끼리 이어지는 자산 이름 — DAG를 정의하지 않는다(식별자 중복 방지)
 │   ├── collect_sources.py          # 소스마다 컨테이너 하나로 순차 수집 → 소스별 이력 → 판정
 │   ├── index_changes.py            # 수집 회차가 끝나면(자산) 바뀐 공고를 벡터로 — 원격 기계에서 돈다
-│   ├── auto_repair.py              # 오류 이벤트로 깨어나 진단·수정·시험·배포·검증(멈춘 채로 올라간다)
+│   ├── auto_repair.py              # 오류 이벤트로 깨어나 진단·수정·시험·병합하고 배포 결과를 확인(멈춘 채로 올라간다)
 │   ├── refine_activities.py        # 정제(수동) — 공급자 키가 없어 첫 작업이 그 사실을 말하고 멈춘다
 │   ├── reindex_all.py              # 전수 색인(수동) — 조합·세대 거절→실행 순서가 들어 있다
 │   ├── evaluate_pipelines.py       # 파이프라인 평가(수동) — 선언된 파이프라인을 매핑된 작업으로 하나씩 재고 판정한다
@@ -434,7 +435,7 @@
 | `src/shared/observability/` | 로그의 **모양과 레벨을 고르는 유일한 자리**(`logging_setup.py`), 기계가 거를 수 있는 한 줄 JSON 포맷터, 이 프로세스의 추적 식별자. API 서버만 쓰는 것이 아니라 **배치 컨테이너도 같은 모양으로 적어야** 알림이 들고 온 식별자로 그 기계의 줄을 거를 수 있다([`error-handling-and-logging.md`](./error-handling-and-logging.md)) | 무엇을 로그로 남길지의 판단(그건 각 계층), 감사 원장에 쓰는 일(그건 `src/infra/repositories/audit_repository.py`) |
 | `src/shared/generated/` | 여러 계층이 함께 참조하는 코드젠 산출물 — `RawSource` Enum(`raw_source_enum.py`)과 소스별 raw 응답 스키마(`raw_item_schemas.py`) | 손으로 고치는 코드(재생성되면 덮어써짐) |
 | `scripts/` | 사람이나 스케줄러가 직접 실행하는 엔트리포인트 스크립트 + 배치 경로의 조립(구체 구현체를 만들어 `src/core/services/`의 실행 함수에 주입) | 재사용 가능한 로직 자체(로직은 src/에 두고 여기선 호출만) |
-| `scripts/orchestration/` | DAG가 부르는 실행 모듈 — 컨테이너 명령 만들기·원격 색인·실패 알림·변형 비교. **표준 라이브러리만 쓴다**: 오케스트레이터는 이 저장소와 환경을 공유할 수 없어(`requirements-airflow.txt`) 여기에 `src.*`나 저장 기술이 들어오면 DAG가 뜨지 않는다(`tests/unit/test_dag_thinness.py`가 막는다) | 저장소 코드·저장 기술 import, DAG 정의 자체(그건 `dags/`) |
+| `scripts/orchestration/` | DAG가 부르는 실행 모듈 — 컨테이너 명령 만들기·원격 색인·실패 알림·변형 비교·자동 수정 고리 호출과 진단 리포트(`repair_report.py`). **표준 라이브러리만 쓴다**: 오케스트레이터는 이 저장소와 환경을 공유할 수 없어(`requirements-airflow.txt`) 여기에 `src.*`나 저장 기술이 들어오면 DAG가 뜨지 않는다(`tests/unit/test_dag_thinness.py`가 막는다) | 저장소 코드·저장 기술 import, DAG 정의 자체(그건 `dags/`) |
 | `scripts/marketing/` | 마케팅 회차의 진입점 — 소재 고르기부터 글 만들기·올리기·보고까지 한 회차를 끝까지 도는 `run_round.py`와, 그 회차가 **아예 돌지 못한** 침묵을 보는 `check_silence.py`. 침묵 감시가 회차 모듈을 수입하지 않는 이유: 그러면 발행 쪽 수입이 깨지는 날 **그것을 지켜보는 검사가 함께 죽는다** | 글을 고르고 만드는 규칙 자체(그건 `src/core/services/marketing/`), 올리는 구현(그건 `src/infra/marketing/`) |
 | `deploy/n8n/` | n8n이 발행 회차를 돌리는 데 쓰는 것 — 워크플로 정의(`marketing-publish.json`)와 그 워크플로가 ssh로 실행하는 **강제 명령**(`run-round.sh`). 회차의 실제 명령(이미지·메모리·시간 제한)을 이 파일이 소유한다. 저장소에 두는 이유: n8n 화면에서 고친 것은 기록이 남지 않고, 그 기계를 다시 만드는 날 사라진다 | 비밀값(그건 비밀값 저장소), 회차 코드(그건 `scripts/marketing/`) |
 | `dags/` | **배선만** — 어떤 작업이 어떤 순서로 돌고 주기·재시도·동시 실행 수가 얼마인가. 값은 `_config.py`가, 자산 이름은 `_assets.py`가 소유한다. 쓰는 방법은 [`airflow-operations.md`](./airflow-operations.md), 근거는 [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | 실제 하는 일(그건 컨테이너 안에서 — `scripts/orchestration/`이 명령을 만든다), 판단 로직, 저장소 코드 import |

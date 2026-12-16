@@ -36,7 +36,9 @@ for deployed in "$@"; do
   # `marketing/`이 목록에 있는 이유는 `pipelines/`와 같다 — 글 틀과 플랫폼 선언이 **이미지에
   # 들어가고 회차가 그것을 읽는다.** 빠뜨렸던 동안 "문구만 바꾸면 다음 회차부터 반영된다"는
   # 약속이 성립하지 않았다: 틀을 고친 커밋이 배포를 일으키지 않아 서버는 옛 문구로 계속 돌았다.
-  if grep -Eq '^(src/|scripts/|cron/|pipelines/|marketing/|deploy/rag-maintenance/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
+  #
+  # `deploy/repair/`가 목록에 있는 이유: 고리 이미지와 작업 복사본을 배포가 준비한다.
+  if grep -Eq '^(src/|scripts/|cron/|pipelines/|marketing/|deploy/rag-maintenance/|deploy/repair/|requirements(-dev)?\.txt$|Dockerfile$|\.env\.example$|docker-compose\.rag-gcp\.yml$|\.github/workflows/deploy-gcp\.yml$)' <<< "$files"; then
     needed=true
   fi
 done

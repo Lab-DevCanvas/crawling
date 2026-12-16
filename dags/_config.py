@@ -390,6 +390,8 @@ class MarketingConfig:
     """
 
     lookback_days: int
+    #: 깨운 뒤 발행 회차의 결과를 기다리는 시간. 회차 하나의 상한(25분,
+    #: `deploy/n8n/run-round.sh`)보다 길어야 한다.
     timeout: timedelta
 
     #: n8n의 발행 워크플로를 깨우는 주소. **비면 깨울 수 없다** — 그 사실을 작업이 말한다.
@@ -408,7 +410,7 @@ class MarketingConfig:
             # 환경에 사는 셈이 되어, 브레이크를 푸는 일이 오케스트레이터 재시작을 요구한다.
             # 회차 컨테이너는 회차마다 새로 뜨므로 그쪽이 자기 환경에서 읽는다
             # (`Settings.marketing_dry_run`) — 비밀값 저장소의 값이 다음 회차부터 그대로 듣는다.
-            timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "20"))),
+            timeout=timedelta(minutes=int(_env("MARKETING_TIMEOUT_MINUTES", "35"))),
             n8n_webhook_url=_env("N8N_MARKETING_WEBHOOK_URL", ""),
             n8n_webhook_secret=_env("N8N_WEBHOOK_SECRET", ""),
         )
@@ -555,91 +557,58 @@ class RepairConfig:
     big_model: str
     #: 생성·정리·요약에 쓰는 모형.
     small_model: str
-    #: 고리가 일하는 작업 복사본. **배포가 쓰는 디렉터리와 달라야 한다** — 같으면 고리가
-    #: 고치는 중인 파일로 배포가 돈다.
-    workspace: str
-    #: 기계용 이벤트가 쌓이는 자리와 어디까지 읽었는지 적는 자리.
-    event_ledger: str
-    event_marker: str
-    #: 되돌릴 때 쓰는 이름. `scripts/gcp_deploy.sh`의 `IMAGE_NAME`·`CONTAINER_NAME`과 **같은
-    #: 값이어야 한다** — 처음에 이미지 이름을 `taco-crawling`으로 적었는데 그 기계에 그런 이미지가
-    #: 없다. 되돌리기는 없는 태그를 걸려다 실패하고, 그 실패는 되돌려야 하는 순간에 처음 드러난다.
-    image: str
-    container: str
     #: 모형 한 번 호출에 허용할 시간(초).
     model_timeout: int
-    #: 한 작업에 허용할 시간.
+    #: 한 작업에 허용할 시간. 전체 시험 두 번, 모형 호출 두 번, PR의 CI 대기를 포함한다. 병합 뒤의
+    #: 배포와 검증은 다음 회차가 확인하므로 포함하지 않는다.
     timeout: timedelta
-    #: 회차가 **돌아야 하는 기계**. 비면 오케스트레이터에서 돈다.
-    #:
-    #: 기본값이 비어 있지 않은 이유: 오케스트레이터 컨테이너의 `/repo`는 읽기 전용이고 저장소
-    #: 의존성도 pytest도 없다. 그곳에서 회차를 돌리면 고리는 한 줄도 고치지 못하고 빨간 알림만
-    #: 쌓는다 — 그 상태는 "고리가 돈다"처럼 보인다.
+    #: 이벤트와 회차 사이에 남겨야 하는 기록. 오케스트레이터의 파일이다.
+    event_ledger: str
+    event_marker: str
+    attempt_file: str
+    republish_file: str
+    delivery_file: str
+    #: 고리가 실행되는 기계. 수집 컨테이너와 **같은 기계**이므로 같은 환경값을 읽는다 — 배포가 채워
+    #: 보내는 이름이 하나여야 한쪽만 비는 일이 없다.
     vm: str
     zone: str
     project: str
-    #: 저장소 의존성과 pytest가 들어 있는 해석기. 그 기계의 `python`이 그것이라고 가정하지 않는다.
-    python: str
-    #: 회차가 도는 이미지. 회차가 쓰는 넷(저장소 의존성·pytest·git·gh)이 **어느 기계에도** 다
-    #: 있지 않아서 둔다 — `deploy/repair/`가 그 이미지를 만든다. 비우면 그 기계에서 그대로 돈다.
-    loop_image: str
-    #: 그 컨테이너가 될 사용자. 걸어 준 복사본의 주인이어야 git이 "dubious ownership"으로
-    #: 거절하지 않는다. 보호를 끄는 쪽보다 맞는 사용자로 도는 쪽이 문제에 더 가깝다.
-    run_as: str
-    #: 고리의 자격증명이 든 파일(`CLAUDE_CODE_OAUTH_TOKEN` 등). 컨테이너에 `--env-file`로
-    #: 들어간다 — 명령줄에 실으면 프로세스 목록과 작업 로그에 남는다. 작업 복사본 **밖**이어야
-    #: 한다(안이면 기동 검사가 잔재로 보고, 통합 단계가 함께 커밋한다).
-    env_file: str
-    #: 사람이 그 기계에 만든 gh 로그인 폴더. 컨테이너의 집은 호스트의 집이 아니므로 걸어 주지
-    #: 않으면 기동 검사의 `gh auth status`에서 멈춘다.
-    gh_config: str
-    #: 배포가 도는 폴더. 되돌린 컨테이너는 **배포가 쓰는 `.env`**로 떠야 하고, 그 파일은
-    #: 고리의 작업 복사본이 아니라 이 자리에 있다.
-    deploy_dir: str
-    #: 회차에 넘길 입력을 적는 폴더. **작업 복사본 안이면 안 된다** — 입력은 회차가 시작되기
-    #: 전에 놓이므로, 안에 두면 기동 검사가 자기 입력을 지난 회차의 잔재로 보고 첫 회차부터
-    #: 거부한다. 그리고 통합 단계가 그 파일을 함께 커밋해 푸시한다.
-    io_dir: str
-    #: 한 고장에 몇 번 시도했는지와, 마지막으로 검증을 통과한 리비전을 적어 두는 자리.
+    #: 아래는 **그 기계의 경로**다. 오케스트레이터 컨테이너의 경로가 아니다.
     #:
-    #: 회차 밖에 적는 이유: 한 회차 안에서만 세면 그 수는 늘 1이고, 상한도 되돌리기도 재시도도
-    #: 돌지 않는다. 검증을 통과하지 못한 리비전이 그대로 도는 것이 그 결과다.
-    attempt_file: str
-    accepted_file: str
-    #: 같은 고장을 몇 번 다시 깨웠는지. 시도 상한과 따로 센다 — 미룬 회차는 시도에 세지 않으므로,
-    #: 재발행만 세는 자리가 없으면 미룸이 10분마다 영원히 반복될 수 있다.
-    republish_file: str
+    #: 고리가 고치는 작업 복사본. 배포 스크립트가 준비한다.
+    workspace: str
+    #: 회차에 넘길 입력을 적는 폴더. 작업 복사본 안에 두면 고리가 그 파일까지 커밋할 수 있다.
+    io_dir: str
+    #: 고리의 자격증명이 든 파일. 배포 스크립트가 쓴다.
+    env_file: str
+    #: 고리가 실행되는 이미지(`deploy/repair/Dockerfile`). 배포 스크립트가 만든다.
+    loop_image: str
+    #: 컨테이너의 사용자. 작업 복사본의 소유자와 같아야 git이 거절하지 않는다.
+    run_as: str
+    #: 컨테이너의 메모리 상한. 같은 기계에서 사용자 API가 실행된다.
+    memory_limit: str
 
     @classmethod
     def from_environment(cls) -> RepairConfig:
         return cls(
             big_model=_env("REPAIR_BIG_MODEL", "claude-opus-5-5"),
             small_model=_env("REPAIR_SMALL_MODEL", "claude-haiku-5-5"),
-            # **명령이 도는 기계의 경로**다. 오케스트레이터 컨테이너의 경로를 적으면 그 기계에
-            # 그런 폴더가 없고, 결과는 영구 `cannot_start`다.
-            workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
+            model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
+            timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "120"))),
             event_ledger=_env("REPAIR_EVENT_LEDGER", "/opt/airflow/state/repair-events.jsonl"),
             event_marker=_env("REPAIR_EVENT_MARKER", "/opt/airflow/state/repair-events.read"),
-            image=_env("REPAIR_IMAGE", "taco-infocroll-api"),
-            container=_env("REPAIR_CONTAINER", "taco-api"),
-            model_timeout=int(_env("REPAIR_MODEL_TIMEOUT_SECONDS", "900")),
-            timeout=timedelta(minutes=int(_env("REPAIR_TIMEOUT_MINUTES", "45"))),
-            io_dir=_env("REPAIR_IO_DIR", "/tmp/taco-repair-io"),
-            vm=_env("REPAIR_VM", "taco-crawling-vm"),
-            zone=_env("REPAIR_ZONE", "us-central1-a"),
-            project=_env("REPAIR_PROJECT", ""),
-            python=_env("REPAIR_PYTHON", ""),
-            loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
-            run_as=_env("REPAIR_RUN_AS", "1000:1000"),
-            env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
-            gh_config=_env("REPAIR_GH_CONFIG", ""),
-            # 기본값을 두지 않는 이유: 이 자리는 기계와 계정에 달려 있고, 틀린 기본값은
-            # **되돌리는 순간에** 처음 드러난다(없는 `.env`로 컨테이너를 띄우려 한다). 비면
-            # 집행 쪽이 그 손잡이 이름을 적어 시작 전에 멈춘다.
-            deploy_dir=_env("REPAIR_DEPLOY_DIR", ""),
             attempt_file=_env("REPAIR_ATTEMPT_FILE", "/opt/airflow/state/repair-attempts.json"),
-            accepted_file=_env("REPAIR_ACCEPTED_FILE", "/opt/airflow/state/repair-accepted.txt"),
             republish_file=_env(
                 "REPAIR_REPUBLISH_FILE", "/opt/airflow/state/repair-republished.json"
             ),
+            delivery_file=_env("REPAIR_DELIVERY_FILE", "/opt/airflow/state/repair-delivery.json"),
+            vm=_env("COLLECTOR_VM_NAME", ""),
+            zone=_env("COLLECTOR_GCP_ZONE", ""),
+            project=_env("COLLECTOR_GCP_PROJECT", ""),
+            workspace=_env("REPAIR_WORKSPACE", "/opt/taco/repair-workspace"),
+            io_dir=_env("REPAIR_IO_DIR", "/tmp/taco-repair-io"),
+            env_file=_env("REPAIR_ENV_FILE", "/opt/taco/repair.env"),
+            loop_image=_env("REPAIR_LOOP_IMAGE", "taco-repair-loop"),
+            run_as=_env("REPAIR_RUN_AS", "1000:1000"),
+            memory_limit=_env("REPAIR_MEMORY_LIMIT", "900m"),
         )

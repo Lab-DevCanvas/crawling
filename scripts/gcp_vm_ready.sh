@@ -31,6 +31,16 @@
 # 쓰는 곳은 원격 명령 안이라 한 줄로 둔다.
 LOG_RETENTION_REMOTE_COMMAND="sudo mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\\nStorage=persistent\\nMaxRetentionSec=14day\\nSystemMaxUse=200M\\nForwardToSyslog=no\\n' | sudo tee /etc/systemd/journald.conf.d/taco-retention.conf >/dev/null && sudo systemctl restart systemd-journald && sudo journalctl --vacuum-size=200M >/dev/null 2>&1; sudo rm -f /var/log/syslog.* /var/log/user.log.* >/dev/null 2>&1; sudo truncate -s 0 /var/log/syslog /var/log/user.log >/dev/null 2>&1 || true"
 
+# 자동 수정 고리의 자격증명 두 개를 `~/crawling/.env`에서 **빼서** `/opt/taco/repair.env`에 쓴다.
+#
+# 따로 두는 이유: 고리의 컨테이너는 모형이 쓴 코드를 실행하므로 고리가 쓰는 값만 받아야 한다.
+# 특히 `ANTHROPIC_API_KEY`가 들어가면 구독 자격증명보다 우선해 종량 과금으로 실행된다.
+#
+# 원래 파일에서 지우는 이유: 그 파일은 API·수집·마케팅 컨테이너가 받는다. 저장소에 쓸 수 있는
+# 토큰이 바깥에서 접속하는 컨테이너에 있을 이유가 없다.
+REPAIR_CREDENTIAL_LINES='^(CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN)='
+REPAIR_CREDENTIALS_REMOTE_COMMAND="( umask 077 && cd ~/crawling && grep -E '$REPAIR_CREDENTIAL_LINES' .env > .env.repair && grep -vE '$REPAIR_CREDENTIAL_LINES' .env > .env.rest && sudo install -d -m 755 /opt/taco && sudo install -m 640 -o root -g docker .env.repair /opt/taco/repair.env && rm -f .env.repair && mv .env.rest .env ) || { echo '고리 자격증명을 나누지 못했다' >&2; exit 1; }"
+
 # 배포가 끝난 기계의 디스크를 **읽어서 말한다.**
 #
 # 왜 80%에서 멈추지 않는가: 고장이 수리를 막게 되기 때문이다 — 디스크가 81%인 날에 운영 API의

@@ -1,8 +1,8 @@
 """마케팅 발행을 **깨우고 지켜보는** 실행 모듈. 표준 라이브러리만 쓴다.
 
-역할/범위: 발행을 깨울 수 있는 상태인지 판단하고(`trigger_*`), 회차가 아예 돌지 못한 침묵을
-판단한다(`silence_reason`). **회차를 돌리지 않는다** — 돌리는 것은 n8n이고, 그 명령은
-`deploy/n8n/run-round.sh`가 소유한다.
+역할/범위: 발행을 깨울 수 있는 상태인지 판단하고(`trigger_*`), 깨운 회차의 결과를 확인하고
+(`confirmation`), 회차가 아예 실행되지 않은 상태를 판단한다(`silence_reason`).
+**회차를 돌리지 않는다** — 돌리는 것은 n8n이고, 그 명령은 `deploy/n8n/run-round.sh`가 소유한다.
 
 ## 왜 이 모듈이 명령을 만들지 않는가
 
@@ -17,17 +17,24 @@
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
+from scripts.orchestration import repair_events
+from scripts.orchestration.containers import run_subprocess
+from scripts.orchestration.remote import RemoteHost, wherever
+
 # ── 침묵 감시 ─────────────────────────────────────────────────────────────────
 #
-# 발행을 n8n이 돌리고 재시도까지 맡으므로, Airflow는 **"보냈다"까지만 안다.** 그래서 한 가지
-# 경우가 아무에게도 가지 않는다 — 회차가 **아예 돌지 못한** 경우다(컨테이너가 안 떴다, 웹훅이
-# 오지 않았다, n8n이 죽어 있었다). 코드가 돌지 않았으니 코드는 말할 수 없다.
+# 깨운 회차의 결과는 아래의 `confirmation`이 확인한다. 여기서 보는 것은 **깨우는 일 자체가 없던
+# 날**이다(DAG가 멈춰 있거나 수집 회차가 끝나지 않은 날). 그때는 확인할 회차가 없으므로 아무
+# 작업도 실패하지 않는다.
 #
-# 그 침묵을 깨는 방법은 하나다: 돌았다는 **흔적의 부재**를 보는 것. 회차는 끝날 때 쪽지를
+# 방법은 하나다: 돌았다는 **흔적의 부재**를 보는 것. 회차는 끝날 때 쪽지를
 # 남기고, 이 판단은 그 쪽지가 너무 오래됐는지만 본다.
 #
 # ## 왜 "예상 시각"을 여기서 다시 적지 않는가
@@ -164,10 +171,101 @@ def silence_reason(receipt: Mapping[str, object] | None, *, now: datetime) -> st
             f"(마지막 회차 {stamp})"
         )
     return ""
-    return (
-        f"발행이 {hours:.0f}시간 동안 보고하지 않았다 — 마지막 회차는 {stamp}"
-        f"(하루 + {GRACE_HOURS}시간을 넘겼다)"
+
+
+# ── 깨운 회차의 결과 확인 ─────────────────────────────────────────────────────
+#
+# n8n은 요청을 받자마자 200으로 답하고 회차를 나중에 실행한다. 그래서 웹훅의 응답으로는 발행이
+# 됐는지 알 수 없고, 회차가 끝날 때 남기는 기록을 읽어야 안다.
+
+#: 올릴 공고가 없어 끝난 회차의 상태에 적는 첫머리. 실패가 아니다.
+NOTHING_TO_POST: Final = "쓸 공고가 없다"
+
+
+def handed_over_run_id(run_id: str) -> str:
+    """회차 기록에 적히는 Airflow 식별자. n8n이 넘기기 전에 바꾸는 것과 **같게** 바꾼다."""
+    return re.sub(r"[^A-Za-z0-9_.:+-]", "", run_id)[:80]
+
+
+def receipt_of(receipt: Mapping[str, object] | None, run_id: str) -> Mapping[str, object] | None:
+    """이 Airflow 회차가 깨운 발행의 기록. 다른 회차의 기록이면 `None`."""
+    if receipt and receipt.get("airflow_run_id") == handed_over_run_id(run_id):
+        return receipt
+    return None
+
+
+def round_failure_reason(receipt: Mapping[str, object]) -> str:
+    """발행 회차가 실패했으면 그 사유, 아니면 빈 문자열.
+
+    자격증명이 없어 글만 만든 플랫폼은 회차가 실패로 세지 않으므로 여기서도 실패가 아니다.
+    """
+    status = str(receipt.get("status", ""))
+    problems = receipt.get("problems")
+    listed = [str(one) for one in problems] if isinstance(problems, list) else []
+    if status == RAN_WITHOUT_TROUBLE and not _as_int(receipt.get("failed")):
+        return ""
+    if status.startswith(NOTHING_TO_POST):
+        return ""
+    return "\n".join([f"발행 회차가 실패했다 — {status}", *listed])
+
+
+def confirmation(
+    receipt: Mapping[str, object] | None, *, unread: str, waited: timedelta, limit: timedelta
+) -> tuple[bool, str]:
+    """깨운 회차의 결과가 정해졌는가와, 실패면 그 사유. (정해졌는가, 사유).
+
+    회차가 0이 아닌 종료 코드로 끝나면 n8n이 다시 실행한다. 그래서 예외나 선언 오류로 끝난 기록은
+    제한 시간까지 더 기다려 다시 실행한 결과를 본다. 끝까지 진행한 회차는 다시 실행되지 않는다.
+    """
+    expired = waited >= limit
+    if receipt is None:
+        if not expired:
+            return False, ""
+        minutes = int(limit.total_seconds() // 60)
+        return True, (
+            f"n8n을 깨웠으나 {minutes}분 안에 발행 회차의 결과가 남지 않았다. n8n 실행 기록과 "
+            f"회차 기계의 로그(`journalctl -t taco-marketing`)를 확인할 것. {unread}".strip()
+        )
+    reason = round_failure_reason(receipt)
+    if reason and receipt.get("status") != RAN_WITHOUT_TROUBLE and not expired:
+        return False, ""
+    return True, reason
+
+
+@dataclass(frozen=True)
+class Confirmation:
+    """깨운 회차를 한 번 확인한 결과."""
+
+    settled: bool
+    #: 실패면 사람에게 알릴 사유.
+    reason: str = ""
+    #: 실패면 자동 수정 고리에 발행할 이벤트.
+    event: dict | None = None
+
+
+def confirm_round(
+    host: RemoteHost, run_id: str, *, waited: timedelta, limit: timedelta
+) -> Confirmation:
+    """회차 기계의 기록을 읽어 이 Airflow 회차가 깨운 발행이 끝났는지 확인한다."""
+    latest, unread = read_receipt(host)
+    receipt = receipt_of(latest, run_id)
+    settled, reason = confirmation(receipt, unread=unread, waited=waited, limit=limit)
+    event = repair_events.marketing_event(dict(receipt) if receipt else None, reason)
+    return Confirmation(settled, reason, event)
+
+
+def read_receipt(host: RemoteHost) -> tuple[Mapping[str, object] | None, str]:
+    """회차 기계에서 마지막 기록을 읽는다. (기록, 읽지 못한 사유)."""
+    found = run_subprocess(
+        wherever(host, ["sudo", "cat", f"{MARKETING_STATE_HOST}/{RECEIPT_NAME}"])
     )
+    if found.exit_code != 0:
+        return None, f"기록을 읽지 못했다: {found.stderr.strip()[-300:]}"
+    try:
+        loaded = json.loads(found.stdout[found.stdout.index("{") :])
+    except ValueError:
+        return None, "기록이 JSON이 아니다"
+    return (loaded if isinstance(loaded, dict) else None), ""
 
 
 # ── n8n 깨우기 ────────────────────────────────────────────────────────────────

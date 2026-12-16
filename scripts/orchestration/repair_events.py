@@ -174,8 +174,7 @@ def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
 def quality_event(summary: dict) -> dict | None:
     """수집 데이터의 품질 문제를 기계가 읽는 사실로. 문제가 없으면 `None`.
 
-    예외가 없는 문제라 역추적에서 자리를 찾을 수 없다. 원인은 그 소스의 수집기에 있으므로 수집기
-    파일을 자리로 적는다.
+    예외가 없는 문제라 역추적이 없다. 원인은 그 소스의 수집기에 있으므로 수집기 파일을 적는다.
     """
     issues = summary.get("quality_issues")
     if not isinstance(issues, dict) or not issues:
@@ -184,20 +183,47 @@ def quality_event(summary: dict) -> dict | None:
         "code": "COLLECTION_QUALITY",
         "details": {"sources": {str(name): found for name, found in issues.items()}},
         "frames": [
-            {"file": _collector_file(str(name)), "line": 1, "function": str(name)}
+            {"file": path, "line": 1, "function": str(name)}
             for name in issues
+            for path in _collector_files(str(name))
         ][:MAX_FRAMES],
     }
 
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+#: 게시 요청을 만드는 파일. 플랫폼이 요청을 거절하면 예외가 없으므로 이 파일을 적는다.
+_PUBLISHER_FILE = "src/infra/marketing/publishers.py"
 
 
-def _collector_file(source: str) -> str:
-    """그 소스의 수집기 파일. 찾지 못하면 채움 기준 파일을 가리킨다."""
-    for path in sorted((_REPO_ROOT / "src" / "collectors").rglob(f"{source}.py")):
-        return path.relative_to(_REPO_ROOT).as_posix()
-    return "src/core/services/collection/field_contract.py"
+def marketing_event(receipt: dict | None, reason: str) -> dict | None:
+    """발행 회차의 실패를 기계가 읽는 사실로. 실패가 아니면 `None`.
+
+    회차가 예외로 끝났으면 회차가 기록한 예외를 그대로 쓴다. 결과를 남기지 않은 회차는 어느
+    코드가 실패했는지 알 수 없으므로 파일을 적지 않는다 — 고리는 손대지 않고 사람에게 알린다.
+    """
+    if not reason:
+        return None
+    if receipt is None:
+        return {"code": "MARKETING_ROUND_MISSING", "message": reason, "details": None, "frames": []}
+    error = receipt.get("error")
+    if isinstance(error, dict):
+        return {**error, "details": error.get("details") or {"reason": reason}}
+    return {
+        "code": "MARKETING_PUBLISH_FAILED",
+        "message": reason,
+        "details": {"problems": receipt.get("problems") or [reason]},
+        "frames": [{"file": _PUBLISHER_FILE, "line": 1, "function": "publish"}],
+    }
+
+
+def _collector_files(source: str) -> list[str]:
+    """그 소스의 수집기 파일. 한 파일짜리와 `<소스>/parser.py` 모양의 패키지를 모두 찾는다."""
+    collectors = REPO_ROOT / "src" / "collectors"
+    found = sorted(collectors.rglob(f"{source}.py")) or [
+        path
+        for name in ("parser.py", "collector.py")
+        for path in sorted(collectors.glob(f"*/{source}/{name}"))
+    ]
+    return [path.relative_to(REPO_ROOT).as_posix() for path in found]
 
 
 #: 파이썬 역추적 한 줄의 모양. 이 모양은 언어가 정한 것이라 문구처럼 다듬어지지 않는다.

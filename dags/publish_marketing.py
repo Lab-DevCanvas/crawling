@@ -1,6 +1,6 @@
 """수집·색인이 끝나면 **그날의 공고로 글을 만들어 올린다.**
 
-배선만 둔다 — 이 DAG는 **n8n을 깨우는 것으로 끝난다.** 실제 일(소재 고르기·글 만들기·올리기)은
+배선만 둔다 — 이 DAG는 **n8n을 깨우고 그 회차의 결과를 확인한다.** 실제 일(소재 고르기·글 만들기·올리기)은
 저장소 코드가 하고, 그 코드를 돌리고 실패하면 다시 돌리는 일은 n8n이 한다. 명령을 만드는 자리는
 `scripts/orchestration/marketing.py`, 글을 만드는 자리는 `scripts/marketing/run_round.py`다.
 
@@ -10,8 +10,10 @@
 깨어난 색인 회차가 그 뒤에서 밀린다. 그래서 무거운 일(수집·색인)은 Airflow가, 가벼운 일(발행)은
 n8n이 맡는다.
 
-재시도의 주인도 n8n이다. 그래서 이 DAG는 **"보냈다"까지만 안다** — 그 뒤의 성공·실패는 회차가
-직접 알리고, 회차가 **아예 돌지 못한** 침묵은 `scripts/marketing/check_silence.py`가 본다.
+재시도도 n8n이 한다. n8n은 요청을 받자마자 200으로 답하므로 깨운 것만으로는 발행이 됐는지 알 수
+없다. 그래서 `confirm` 작업이 회차가 남긴 기록을 읽어, 실패했거나 제한 시간 안에 결과가 없으면 작업을
+실패로 끝내고 알림과 자동 수정 이벤트를 보낸다. 기다리는 동안 워커를 차지하지 않도록 확인할 때만
+실행되는 센서로 둔다.
 
 ## 왜 색인 DAG에 붙이지 않고 따로 두는가
 
@@ -49,9 +51,15 @@ from airflow.sdk.exceptions import AirflowSkipException
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import MarketingConfig, NotificationConfig  # noqa: E402
+from dags._config import (  # noqa: E402
+    ROUND_MARGIN,
+    CollectionConfig,
+    MarketingConfig,
+    NotificationConfig,
+)
 from scripts.orchestration.marketing import (  # noqa: E402
     TRIGGER_TIMEOUT_SECONDS,
+    confirm_round,
     trigger_failure_reason,
     trigger_is_unset,
     trigger_payload,
@@ -61,19 +69,26 @@ from scripts.orchestration.notifications import (  # noqa: E402
     crash_alert,
     fail_with_alert,
 )
+from scripts.orchestration.remote import RemoteHost  # noqa: E402
 from scripts.orchestration.trace import trace_for_run  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 CONFIG = MarketingConfig.from_environment()
+#: 발행 회차가 실행되고 기록을 남기는 기계 — 수집 컨테이너와 같은 기계다.
+COLLECTOR = CollectionConfig.from_environment()
+ROUND_HOST = RemoteHost(project=COLLECTOR.project, zone=COLLECTOR.zone, name=COLLECTOR.vm_name)
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 ON_CRASH = crash_alert(ALERT, logger)
 
 DAG_ID = "publish_marketing"
 
-#: 깨우는 작업의 상한. 회차 상한(이십 분)을 쓰지 않는 이유: 깨우는 일은 한 번의 HTTP
-#: 호출이고, 그 자리를 이십 분 쥐고 있으면 색인 회차가 그만큼 기다린다.
+#: 깨우는 작업의 상한. 깨우는 일은 한 번의 HTTP 호출이다.
 TRIGGER_TIMEOUT = timedelta(seconds=60)
+
+#: 결과를 확인하는 간격과, 한 번 확인하는 작업의 상한.
+CONFIRM_INTERVAL = timedelta(minutes=2)
+CONFIRM_POKE_TIMEOUT = timedelta(minutes=3)
 
 
 @dag(
@@ -87,9 +102,8 @@ TRIGGER_TIMEOUT = timedelta(seconds=60)
     # 않는다 — 글이 만들어지는 것을 매일 보면서 문구를 다듬으라는 뜻이다.
     is_paused_upon_creation=False,
     max_active_runs=1,
-    # 회차가 끝나지 않고 매달려 있으면 다음 회차가 영영 오지 않는다. 글 몇 편을 만드는 일이라
-    # 넉넉히 잡아도 짧다.
-    dagrun_timeout=CONFIG.timeout,
+    # 회차가 끝나지 않으면 다음 회차가 시작되지 않는다.
+    dagrun_timeout=CONFIG.timeout + ROUND_MARGIN,
     tags=["marketing"],
     # 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
     default_args={"on_failure_callback": ON_CRASH},
@@ -99,7 +113,7 @@ def publish_marketing() -> None:
     # 이십 분 묶인다. 그 자리는 색인 회차가 기다리는 자리다.
     @task(execution_timeout=TRIGGER_TIMEOUT)
     def wake() -> None:
-        """n8n의 발행 워크플로를 한 번 깨운다. 그 뒤는 n8n의 일이다."""
+        """n8n의 발행 워크플로를 한 번 깨운다."""
         if trigger_is_unset(url=CONFIG.n8n_webhook_url, secret=CONFIG.n8n_webhook_secret):
             # 아직 켜지 않았다. **건너뛴다** — 실패로 두면 키를 넣기 전까지 매일 빨간불이
             # 켜지고, 사람이 이미 아는 사실을 매일 알리는 신호는 곧 무시된다.
@@ -134,8 +148,6 @@ def publish_marketing() -> None:
             ) as answer:
                 logger.info("n8n이 받았다: %s", answer.status)
         except (urllib.error.URLError, OSError) as error:
-            # **깨우지 못한 것은 실패다.** 조용히 넘어가면 발행이 돌지 않은 날이 초록으로 남고,
-            # 그 초록은 침묵 감시가 하루 뒤에 뒤집는다 — 하루를 잃는다.
             fail_with_alert(
                 ALERT,
                 "마케팅 발행을 깨우지 못했다",
@@ -144,7 +156,35 @@ def publish_marketing() -> None:
                 trace_id=trace_id,
             )
 
-    wake()
+    # `timeout`은 아래 판정이 먼저 끝나도록 한 번의 간격만큼 길게 둔다.
+    @task.sensor(
+        mode="reschedule",
+        poke_interval=CONFIRM_INTERVAL.total_seconds(),
+        timeout=(CONFIG.timeout + CONFIRM_INTERVAL * 2).total_seconds(),
+        execution_timeout=CONFIRM_POKE_TIMEOUT,
+    )
+    def confirm() -> bool:
+        """깨운 회차의 결과를 확인한다. 실패했으면 알리고 작업을 실패로 끝낸다."""
+        run = get_current_context()["dag_run"]
+        found = confirm_round(
+            ROUND_HOST,
+            str(run.run_id),
+            waited=pendulum.now("UTC") - run.start_date,
+            limit=CONFIG.timeout,
+        )
+        fail_with_alert(
+            ALERT,
+            "마케팅 발행이 실패했다",
+            found.reason,
+            logger,
+            trace_id=trace_for_run(DAG_ID, str(run.run_id)),
+            dag=DAG_ID,
+            task="confirm",
+            event=found.event,
+        )
+        return found.settled
+
+    wake() >> confirm()
 
 
 publish_marketing()

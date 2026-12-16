@@ -4,6 +4,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from src.core.services.refinement.dedup import (
     find_duplicate_candidates,
     find_same_source_repost_candidates,
@@ -125,6 +127,22 @@ def test_conflicting_organizations_disqualify_even_with_identical_titles():
     ]
 
     assert find_duplicate_candidates(activities, threshold=0.85) == []
+
+
+@pytest.mark.parametrize("notation", ["(주)가나다", "주식회사 가나다", "㈜가나다", "가나다(주)"])
+def test_a_corporate_notation_is_not_a_different_organization(notation):
+    """소스마다 법인 표기가 달라, 글자 그대로 비교하면 같은 공고를 묶지 못한다."""
+    activities = [
+        _activity(
+            opportunity_id=f"{source}:1",
+            source=source,
+            title="청년 인턴 채용",
+            organization=OrganizationInfo(name=name, evidence="e"),
+        )
+        for source, name in (("linkareer", "가나다"), ("campuspick", notation))
+    ]
+
+    assert len(find_duplicate_candidates(activities, threshold=0.85)) == 1
 
 
 def test_missing_organization_on_either_side_does_not_block_matching():
