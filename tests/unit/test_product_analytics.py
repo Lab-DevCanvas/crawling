@@ -195,8 +195,13 @@ def test_a_stuck_service_delays_neither_the_caller_nor_the_shutdown(monkeypatch)
         analytics.track("plan.created", {"result_count": 1})
     assert time.monotonic() - started < 0.3, "대기열이 차면 기다린다"
     analytics.close()
-    assert time.monotonic() - started < 2
+    waited = time.monotonic() - started
+    # 스레드를 남기지 않는다 — 시험이 끝난 뒤 로그를 쓰면 pytest가 읽는 출력 파일이 깨지고, 그
+    # 뒤의 시험이 전부 실패한다.
     release.set()
+    analytics._sender.join(10)
+    assert not analytics._sender.is_alive()
+    assert waited < 2
 
 
 # --- API 호출 하나 ---
