@@ -515,3 +515,11 @@ def test_the_wiring_proves_n8n_can_reach_the_round_without_posting():
     assert not re.match(shape.group(1), sent.group(1))
     assert "받을 수 없는 식별자다" in wrapper
     assert "docker exec -u ${N8N_UID} taco-n8n ssh" in wire
+
+
+def test_wiring_does_not_reuse_remote_temporary_names():
+    """다른 계정이 만든 같은 이름의 파일은 덮어쓸 수 없어 배선이 실패한다."""
+    script = (Path(__file__).parents[2] / "scripts/wire_n8n.sh").read_text(encoding="utf-8")
+    uploads = re.findall(r'_VM":"?([^"\s]+)', script)
+    assert uploads
+    assert all(target.startswith("${STAGE}") for target in uploads)
