@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.73 · 최종 갱신: 2026-12-17
+> 버전: 1.74 · 최종 갱신: 2026-12-17
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -239,6 +239,7 @@
 │       │   ├── variants.py         #     pipelines/variants.toml을 읽는 유일한 해석 지점 — 기동 시 한 번 읽고 캐시한다
 │       │   ├── refinement_golden_set.py #  pipelines/golden/refinement.toml을 읽는다(검색 답변 정답집은 DB에 있다)
 │       │   ├── evaluation_metrics.py #   pipelines/evaluation_metrics.toml을 읽는 유일한 해석 지점
+│       │   ├── product_events.py   #     pipelines/product_events.toml을 읽는 유일한 해석 지점
 │       ├── errors/                 #   전 계층이 공유하는 예외 계층(fastapi를 import하지 않음) — docs/exceptions.md
 │       │   ├── base.py             #     AppError + 상태코드별 구체 서브클래스
 │       │   └── <도메인>.py          #     activity/raw/crawl_job/source_config/crawl/refinement
@@ -311,6 +312,7 @@
 │   ├── check_retry_policy.py       # 작업 재시도·간격·작업 상한이 정책 표와 같은지 검사
 │   ├── check_token_transport.py    # 토큰 추출이 한 지점인지 검사 진입점
 │   ├── check_profile_minimization.py # 프로필 최소수집 검사 진입점
+│   ├── check_product_events.py     # 제품 분석 이벤트가 선언과 같은지 검사 진입점
 │   ├── check_duplicate_schedule.py # 같은 일을 깨우는 자리가 둘 다 켜져 있지 않은지 검사 진입점
 │   ├── check_collection_parity.py  # 셸 수집 경로와 DAG 배선이 같은 명령을 띄우는지 검사 진입점
 │   ├── check_index_parity.py       # 배포가 세운 묶음과 색인 배선이 같은 신원으로 닿는지 검사 진입점(값·신원·울타리)
@@ -383,6 +385,7 @@
 │   │                               #   API가 **기동 시 한 번** 읽는다(프로세스당 1회 — 읽는 자리가
 │   │                               #   src/shared/config/variants.py이고 결과를 캐시한다). 선언을
 │   │                               #   고치면 그 프로세스를 다시 띄워야 반영된다
+│   ├── product_events.toml         # 제품 분석 이벤트 선언 — 이름·속성·식별 수준·내보내지 않는 이름(docs/product-analytics.md)
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── marketing/                      # 마케팅 회차가 **읽는 값** — 코드가 아니라 사람이 자주 바꾸는 문구와 기준이다

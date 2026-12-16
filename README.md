@@ -1,6 +1,6 @@
 # TACO InfoCroll — crawling / API 서버
 
-> 버전: 1.19 · 최종 갱신: 2026-12-16
+> 버전: 1.20 · 최종 갱신: 2026-12-16
 > 역할/범위: 대학생 대상 공모전·정부 정책·대외활동·채용 정보를 모아 저장하고, 조회·검색 API로
 > 내보내고, 그 과정을 **스스로 돌리고 감시하는** 단일 저장소(모노레포)의 최상위 진입점이다.
 > 수집·저장·API만 있는 저장소가 아니다 — 아래 지도가 실제로 들어 있는 부분 시스템 전부를
@@ -21,7 +21,7 @@
 | **오케스트레이션(Airflow)** | 수집·색인·요약을 **자산(asset)으로 엮어** 스스로 돌린다. DAG 열두 개 중 깨어 있는 것만 돈다 | `dags/`, `scripts/orchestration/` | [Airflow 운영](docs/airflow-operations.md) · [설계안](docs/airflow-orchestration-plan.md) |
 | **마케팅 발행(n8n)** | 그날의 공고로 글을 만들어 **바깥 플랫폼에 올린다.** Airflow가 깨우고 **n8n이 회차와 재시도를 맡는다** | `scripts/marketing/`, `marketing/`, `deploy/n8n/` | [마케팅 자동화](docs/marketing-automation.md) |
 | **평가 작업대** | 팀원이 평가 질문을 쓰고 정답을 매긴다(별도 앱·별도 포트) | `src/api/presenters/workbench_page.py` | [작업대 사용법](docs/workbench-guide.md) |
-| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 스물두 개 중 스무 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
+| **관문(CI/CD·hook)** | 어기면 **머지가 막히는** 규칙들. 정적 검사 스크립트 스물세 개 중 스물한 개가 CI와 pre-commit **양쪽**에 걸려 있다 | `.github/workflows/`, `scripts/check_*.py`, `.pre-commit-config.yaml` | [CI/CD · 자동 검사](docs/ci-cd.md) |
 
 덩어리 사이의 **의존 방향**(어느 계층이 어느 계층을 부를 수 있는지)은 규칙이고 CI가 지킨다 —
 `scripts/checks/layer_imports.py`의 `LAYER_RULES`가 단일 출처다. 그 규칙과 끝내기 전 체크리스트는

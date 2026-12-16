@@ -53,23 +53,32 @@ AI_PROVIDER_SDKS: tuple[str, ...] = ("anthropic", "openai", "google.generativeai
 # `src/core/ports/spreadsheet.py`의 계약만 본다.
 FILE_FORMAT_LIBRARIES: tuple[str, ...] = ("openpyxl", "xlsxwriter", "pandas")
 
+# 관측 서비스 SDK — "이 계층은 오류와 이벤트가 어느 서비스로 가는지 모른다"는 규칙의 단일 출처.
+#
+# 앞의 셋과 따로 둔 이유: 이것은 **무엇이 바깥으로 나가는가**의 문제다. SDK를 여러 곳에서 부르면
+# 본문을 지우는 일도 그 곳마다 해야 하고, 한 곳이 빠뜨리면 사용자의 글이 나간다. 부르는 곳은
+# `src/infra/`뿐이다. `posthog`는 지금 쓰지 않지만(직접 보낸다) 도입하더라도 같은 규칙을 따르므로
+# 미리 적는다.
+TELEMETRY_SDKS: tuple[str, ...] = ("sentry_sdk", "posthog")
+
 # (대상 경로, 금지 import 접두사, 이유) — 레이어 import 규칙의 단일 출처.
 # 대상 경로는 디렉터리(그 아래 전체) 또는 파일 하나다.
 LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     (
         "src/api/routers",
-        (*STORAGE_DRIVERS, "src.infra"),
+        (*STORAGE_DRIVERS, *TELEMETRY_SDKS, "src.infra"),
         "라우터는 HTTP 계약만 다룬다 — 저장소 구현을 알면 안 된다",
     ),
     (
         "src/api/streams",
-        (*STORAGE_DRIVERS, *AI_PROVIDER_SDKS, "src.infra", "src.api.routers"),
+        (*STORAGE_DRIVERS, *TELEMETRY_SDKS, *AI_PROVIDER_SDKS, "src.infra", "src.api.routers"),
         "스트림은 HTTP 전송 수명만 관리하며 검색 정책과 저장 구현을 갖지 않는다",
     ),
     (
         "src/api/services",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             *FILE_FORMAT_LIBRARIES,
             "fastapi",
             "src.api.routers",
@@ -81,6 +90,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/presenters",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "fastapi",
             "src.api.routers",
             "src.api.services",
@@ -91,7 +101,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/api/schemas",
-        (*STORAGE_DRIVERS, "src.infra", "src.api.routers", "src.api.services"),
+        (*STORAGE_DRIVERS, *TELEMETRY_SDKS, "src.infra", "src.api.routers", "src.api.services"),
         "요청/응답 모델은 DB 저장 형식과 별개로 정의한다",
     ),
     (
@@ -99,6 +109,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/responses",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -112,6 +123,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/params",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -124,6 +136,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/errors",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -137,6 +150,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/middleware",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "src.infra",
             "src.api",
             "src.core",
@@ -151,6 +165,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/api/auth",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             "src.infra",
             "src.api.routers",
             "src.api.services",
@@ -163,6 +178,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/core",
         (
             *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
             *AI_PROVIDER_SDKS,
             *FILE_FORMAT_LIBRARIES,
             "fastapi",
@@ -183,7 +199,7 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "src/infra/alerting.py",
         # 저장 드라이버 금지를 **여기에도 적는다.** 파일 규칙이 폴더 규칙을 가리므로(가장
         # 구체적인 규칙 하나만 적용된다), 빠뜨리면 이 파일만 그 금지 밖으로 나간다.
-        (*STORAGE_DRIVERS, "fastapi", "src.api"),
+        (*STORAGE_DRIVERS, *TELEMETRY_SDKS, "fastapi", "src.api"),
         "알림 보내기의 한 벌을 쓰는 유일한 자리 — 그 모양을 두 곳에서 관리하지 않는다",
     ),
     (
@@ -193,12 +209,20 @@ LAYER_RULES: tuple[tuple[str, tuple[str, ...], str], ...] = (
     ),
     (
         "src/collectors",
-        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.infra"),
+        (*STORAGE_DRIVERS, *TELEMETRY_SDKS, "fastapi", "src.api", "src.infra"),
         "수집기는 순수 수집·파싱만 하고 저장은 호출자가 한다",
     ),
     (
         "src/shared",
-        (*STORAGE_DRIVERS, "fastapi", "src.api", "src.core", "src.infra", "src.collectors"),
+        (
+            *STORAGE_DRIVERS,
+            *TELEMETRY_SDKS,
+            "fastapi",
+            "src.api",
+            "src.core",
+            "src.infra",
+            "src.collectors",
+        ),
         "shared는 전 계층이 함께 쓰는 바닥이라 다른 계층을 하나도 모른다",
     ),
 )

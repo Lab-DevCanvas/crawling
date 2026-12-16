@@ -68,6 +68,12 @@ python-multipart==0.0.29
 # 네 플랫폼 중 유일하게 키만 넣으면 켜지는 자리여서, 그 거짓이 가장 비싼 자리였다.
 requests-oauthlib==2.0.0
 
+# 예상하지 못한 오류를 모으는 Sentry 클라이언트. 이 패키지를 import하는 파일은
+# `src/infra/error_tracking_sentry.py` 하나다. 3판은 설정 이름이 달라 상한을 둔다 — 설정이 바뀌면
+# 무엇이 바깥으로 나가는지도 바뀌므로, 올릴 때는 `tests/unit/test_error_tracking.py`로 나가는 칸을
+# 다시 확인한다.
+sentry-sdk>=2.78,<3
+
 # LH 공고문 텍스트 추출
 pypdfium2==5.15.2
 # Instagram 카드 그림 — 글자는 글꼴이 그린다(모형은 한글을 뭉갠다)

@@ -85,11 +85,28 @@ def _is_google_client_id(value: str) -> bool:
     )
 
 
+def _is_sentry_dsn(value: str) -> bool:
+    """`https://<공개 키>@<호스트>/<프로젝트 번호>` 모양인가."""
+    parsed = urlparse(value)
+    return (
+        parsed.scheme in {"http", "https"}
+        and bool(parsed.username and parsed.hostname)
+        and parsed.path.rsplit("/", 1)[-1].isdigit()
+    )
+
+
+def _is_posthog_project_key(value: str) -> bool:
+    """수신용 프로젝트 키인가. 관리용 개인 키(`phx_`)는 수신 주소가 받지 않는다."""
+    return value.startswith("phc_") and len(value) > len("phc_")
+
+
 #: 모양 이름 → 판정 함수. 선언에서 이름으로 가리킨다.
 SHAPE_CHECKS = {
     "absolute_https": _is_absolute_https,
     "origin_list": _is_origin_list,
     "google_client_id": _is_google_client_id,
+    "sentry_dsn": _is_sentry_dsn,
+    "posthog_project_key": _is_posthog_project_key,
 }
 
 #: 사람에게 보여 줄 모양 설명.
@@ -97,6 +114,8 @@ SHAPE_REASONS = {
     "absolute_https": "`https://호스트/경로` 모양이어야 한다",
     "origin_list": '출처를 담은 JSON 배열이어야 한다(예: ["https://example.com"])',
     "google_client_id": "`.apps.googleusercontent.com`으로 끝나는 제공자 발급 식별자여야 한다",
+    "sentry_dsn": "`https://공개키@호스트/프로젝트번호` 모양이어야 한다",
+    "posthog_project_key": "`phc_`로 시작하는 프로젝트 키여야 한다(개인 키가 아니다)",
 }
 
 
@@ -196,6 +215,22 @@ FEATURES: tuple[Feature, ...] = (
         when_absent=(
             "실패가 화면과 종료 코드에만 남는다. 아무도 보지 않으면 실패가 쌓인 채로 지나간다."
         ),
+    ),
+    Feature(
+        name="오류 추적",
+        purpose="예상하지 못한 서버 오류와 배치 중단을 Sentry에 모은다.",
+        # 조직 이름이 없어도 오류는 쌓이지만 알림의 링크가 빠진다. 링크가 이 기능의 절반이라
+        # 함께 요구한다.
+        required=("sentry_dsn", "sentry_org_slug"),
+        shapes=(("sentry_dsn", "sentry_dsn"),),
+        when_absent="오류가 로그와 알림에만 남는다. 같은 오류가 몇 번째인지 모아 보지 못한다.",
+    ),
+    Feature(
+        name="제품 분석",
+        purpose="API 호출과 검색 결과를 본문 없이 PostHog에 센다.",
+        required=("posthog_api_key", "posthog_host"),
+        shapes=(("posthog_api_key", "posthog_project_key"), ("posthog_host", "absolute_https")),
+        when_absent="이벤트를 보내지 않는다. 어느 기능이 쓰이는지 수치로 보지 못한다.",
     ),
     Feature(
         name="계정 로그인",

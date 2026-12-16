@@ -778,12 +778,14 @@ def test_the_request_path_delegates_to_the_named_assembly(monkeypatch, tmp_path,
 
     called: list[str] = []
     monkeypatch.setattr(
-        deps, "build_ai_search_service", lambda db, name: called.append(name) or "조립됨"
+        deps,
+        "build_ai_search_service",
+        lambda db, name, *, analytics: called.append(name) or "조립됨",
     )
     monkeypatch.setenv("SEARCH_VARIANT", "keyword-only")
     get_settings.cache_clear()
 
-    deps.get_ai_search_service(fake_db)
+    deps.get_ai_search_service(fake_db, None)
 
     assert called == ["keyword-only"]
 

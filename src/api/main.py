@@ -27,7 +27,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
-from src.api.deps import verify_search_assembly
+from src.api.deps import build_product_analytics, verify_search_assembly
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
@@ -47,10 +47,12 @@ from src.api.routers import (
     raw,
     source_configs,
 )
+from src.api.services.request_analytics import measure_requests
 from src.api.services.request_audit import audit_requests
 from src.infra.alerting import WebhookAlerts
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
+from src.infra.error_tracking_sentry import build_error_tracker
 from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
 from src.shared.errors.ai_search import SearchVariantSetupError
@@ -102,7 +104,14 @@ async def lifespan(_app: FastAPI):
     # 없는 환경에서 앱을 import하는 것조차 실패한다.
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
+    # 오류 추적과 제품 분석. 값이 비면 `None`이고, 그러면 아무것도 보내지 않는다.
+    _app.state.errors = build_error_tracker(settings, sends_messages=False)
+    _app.state.analytics = build_product_analytics()
     yield
+    # 남은 것을 보낸다. 둘 다 기다리는 시간에 상한이 있어 종료가 늦어지지 않는다.
+    for sender in (_app.state.analytics, _app.state.errors):
+        if sender is not None:
+            sender.close()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -143,6 +152,8 @@ async def _refuse_cross_site_writes(request, call_next):
     return await call_next(request)
 
 
+# 제품 이벤트. 작업대에는 끼우지 않는다 — 팀이 쓰는 도구라 그 호출이 사용자의 사용량에 섞인다.
+app.add_middleware(BaseHTTPMiddleware, dispatch=measure_requests)
 # **상관관계 미들웨어보다 먼저 적는다.** 나중에 더한 것이 바깥에서 돌므로, 이렇게 적으면
 # 식별자를 세우는 쪽이 먼저 돌고 감사 기록이 그 값을 그대로 쓴다 — 순서가 뒤집히면 식별자가
 # 둘이 되고, 알림에 적힌 글자로 감사 기록을 찾을 수 없게 된다.

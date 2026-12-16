@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.28 · 최종 갱신: 2026-12-16
+> 버전: 3.29 · 최종 갱신: 2026-12-16
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 7개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -79,6 +79,7 @@
 | 등록 누락 | `python scripts/check_registration.py` | 새 구조물(폴더·DAG·비밀값·런타임 선언)을 만들고 **등록할 자리**에 적지 않은 것. 등록 자리가 여러 곳이라 사람이 기억하던 일을 기계로 옮긴 자리다 |
 | 문서 헤더·이력 로그 서식 | `python scripts/check_doc_format.py` | 문서 머리말과 `logs/` 이력 항목의 서식이 규격에서 벗어난 것 |
 | 프로필 최소수집 | `python scripts/check_profile_minimization.py` | 받지 않기로 한 값(주민등록번호·계좌·증빙서류 등)의 이름이 계정 계열 **선언**에 들어온 것. 입력 거절은 들어온 이름을 보는 것이고 애초에 그런 자리를 만드는 것은 막지 못한다 — 자리가 생기면 값을 넣는 경로도 곧 생긴다. 금지 이름 목록은 도메인이 소유하고 검사기는 그것을 읽는다 |
+| 제품 분석 이벤트 선언 | `python scripts/check_product_events.py` | 외부 분석 서비스로 보내는 이벤트가 선언(`pipelines/product_events.toml`)과 다른 것 — 선언에 없는 이름·속성, 변수로 넘긴 이름, 보내는 코드가 없는 선언 |
 | 콘솔 출력 인코딩 가드 | `python scripts/check_console_encoding.py` | 한국어를 출력하는 스크립트가 출력 인코딩을 고정하지 않은 것 — 리눅스 CI에서는 절대 터지지 않고 **UTF-8이 아닌 로컬 콘솔에서만** 깨지므로, 고치는 사람 없이 들어와 "정상인데 빨간불"인 훅이 된다 |
 | 배포 서버 주소 단일 출처 | `python scripts/check_server_address.py` | 여러 자리가 각자 들고 있는 배포 서버 주소가 서로 어긋난 것, 또는 등록되지 않은 새 자리가 주소를 든 것. 주소는 고정 IP가 아니라 바뀌는데, 빠뜨린 자리 중 가장 나쁜 곳은 패키지로 배포되는 SDK의 기본 주소다 — 그쪽은 FE가 설치한 뒤에 드러난다 |
 | 워크플로의 비밀값 직접 사용 | `python scripts/check_workflow_secrets.py` | 워크플로가 `secrets.<이름>`으로 비밀값을 직접 꺼내 쓰는 것. 그러면 같은 값이 두 곳에 살고, 어긋났을 때 어느 쪽이 쓰였는지 추적할 수 없다. 허용되는 것은 비밀값 저장소 접속용 부트스트랩과 배포 수단 자격증명뿐이다 |
@@ -366,6 +367,7 @@ python scripts/check_layer_imports.py                        # 레이어 import 
 python scripts/check_env_access.py                           # 환경변수 직접 읽기(Settings 우회)
 python scripts/check_token_transport.py                      # 토큰 추출 단일 지점
 python scripts/check_profile_minimization.py                 # 프로필 최소수집
+python scripts/check_product_events.py                       # 제품 분석 이벤트 선언
 python scripts/check_console_encoding.py                     # 콘솔 출력 인코딩 고정
 python scripts/check_duplicate_schedule.py                   # 수집 예약 중복(cron과 DAG)
 python scripts/check_collection_parity.py                    # 수집 경로 동일성(셸과 DAG)
@@ -380,7 +382,7 @@ python scripts/check_registration.py                         # 등록 누락(문
 
 ## 정적 검사 스크립트
 
-**스물한 개 중 둘은 관문이 아니다.** 그 둘을 왜 걸지 않는지는 코드가 사유와 함께 들고 있고
+**스물세 개 중 둘은 관문이 아니다.** 그 둘을 왜 걸지 않는지는 코드가 사유와 함께 들고 있고
 (`scripts/checks/registration.py`의 `GATE_EXEMPT`), 등록부 관문이 "걸거나 사유를 적어라"를
 강제한다:
 
@@ -407,6 +409,7 @@ CI가 처음 본다.
 | 레이어 import 방향 | `scripts/check_layer_imports.py` | 레이어별 금지 import(단일 출처는 `scripts/checks/layer_imports.py`의 `LAYER_RULES`). `src/` 아래에 규칙도 없고 비대상 등록(`UNRULED_FILES`)도 없는 파일이 있으면 그것도 위반이다 — 새 폴더가 조용히 검사 밖에 놓이지 않는다 |
 | 토큰 추출 단일 지점 | `scripts/check_token_transport.py` | `src/api/` 안에서 `request.headers`를 읽거나 `Authorization` 헤더 이름을 쓰는 것. 응답 헤더에 값을 **싣는** 것은 대상이 아니고(상관관계 ID가 그렇게 들어간다), `src/infra/`도 아니다(거기서 그 헤더는 외부 공급자에게 보내는 것이라 방향이 반대다). docstring 언급은 위반이 아니다 — 설계 근거를 적을 자리가 사라지면 안 된다. 제외되는 한 자리와 그 이유의 단일 출처는 `scripts/checks/token_transport.py` |
 | 프로필 최소수집 | `scripts/check_profile_minimization.py` | 계정 어휘·요청 모델·관계형 테이블 선언에 금지 이름이 들어온 것(부분 일치로 본다 — 완전 일치로만 보면 이름을 조금 바꿔 빠져나간다). 금지 목록을 읽지 못하면 **통과시키지 않고 실패한다** — 조용히 통과하면 이름이 바뀐 순간 아무것도 검사하지 않는 상태로 영원히 초록불이 된다. 마이그레이션은 훑지 않는다: 그것은 테이블 선언에서 생성되고 두 쪽의 일치를 관계형 스키마 검증이 확인한다 |
+| 제품 분석 이벤트 선언 | `scripts/check_product_events.py` | `.track(...)` 호출의 이름·속성이 선언과 같은지, 속성에 내보내지 않기로 한 이름이 없는지, 선언한 서버 이벤트를 실제로 보내는지. 규칙은 `scripts/checks/product_events.py`, 이유는 [`product-analytics.md`](./product-analytics.md) 5절에 있다 |
 | 환경변수 직접 읽기 | `scripts/check_env_access.py` | `Settings` 밖에서 `os.environ`/`os.getenv`로 설정을 읽는 것(`ast` 기반이라 docstring 언급은 잡지 않는다)과, `load_dotenv()`를 모듈 바닥에 두는 것 — 그 자리에 두면 그 파일을 **불러오기만 해도** `.env`가 프로세스 환경에 들어앉고 되돌려지지 않아, 같은 프로세스의 뒷 코드가 자기가 주지 않은 설정을 본다(`scripts/env_file.py`의 `load_env_file()`을 `main()` 안에서 부른다). 범위(`src/`·`scripts/`·`tests/`)와 제외 사유(단일 진입점인 `src/shared/config/settings.py` 자신)의 단일 출처는 `scripts/checks/env_access.py` |
 | 콘솔 출력 인코딩 | `scripts/check_console_encoding.py` | 한국어를 출력하는 진입점이 `force_utf8_output()`을 부르지 않는 것. 부르지 않으면 윈도우 기본 코드페이지에서 그 출력이 죽어 **하던 일은 끝났는데 종료 코드만 1이 되는** 관문이 된다. 검사 범위는 `scripts/`와 회차 연기 이미지의 진입점이다 — 죽는 조건은 무엇이 출력되는가이지 파일이 어느 폴더에 있는가가 아니다(단일 출처는 `scripts/checks/console_encoding.py`의 `WATCHED_DIRS`) |
 | 수집 예약 중복 | `scripts/check_duplicate_schedule.py` | 같은 일을 깨우는 자리가 **둘 다 켜져 있는** 것. 저장소에 둘 다 있는 것은 전환 중의 정상 상태이므로, 활성 crontab 항목이 있으면 수집 DAG가, 배포 스크립트가 상시 색인 워커를 띄우면 색인 DAG가 멈춘 상태로 태어나야 한다. 색인 쪽은 저장소 잠금이 뒤쪽을 **거절**하므로 데이터는 지켜지지만 그 DAG 회차가 매번 실패로 끝나고, 사유가 "종료 코드 1"뿐이어서 원인을 가리키지 않는다 — 고칠 곳은 코드가 아니라 배포 상태인데 화면은 코드가 틀렸다고 말한다(단일 출처는 `scripts/checks/duplicate_schedule.py`) |

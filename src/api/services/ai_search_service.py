@@ -19,6 +19,7 @@ from src.core.ports.ai_search import (
     RerankerPort,
     VectorRetrieverPort,
 )
+from src.core.ports.product_analytics import ProductAnalyticsPort
 from src.core.ports.search_query_log import SearchQueryLogPort
 from src.core.ports.search_stages import (
     SearchCallRecorderPort,
@@ -45,6 +46,7 @@ from src.core.types.ai_search import (
     SearchCandidate,
     SearchCard,
     SearchCommand,
+    SearchFilters,
     SearchResult,
 )
 from src.shared.errors.ai_search import (
@@ -58,6 +60,11 @@ from src.shared.errors.ai_search import (
 from src.shared.errors.base import AppError
 
 logger = logging.getLogger("taco_infocroll.api")
+
+
+def _condition_count(filters: SearchFilters) -> int:
+    """채워진 조건의 수. 조건의 값은 바깥으로 나가지 않는다."""
+    return sum(value not in (None, False) for value in asdict(filters).values())
 
 
 class SearchAdmission:
@@ -109,6 +116,7 @@ class AISearchService:
         call_recorder: SearchCallRecorderPort | None = None,
         trace_store: SearchTracePort | None = None,
         trace_metadata: dict | None = None,
+        analytics: ProductAnalyticsPort | None = None,
     ):
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
@@ -122,6 +130,8 @@ class AISearchService:
         self.call_recorder = call_recorder
         self.trace_store = trace_store
         self.trace_metadata = trace_metadata or {}
+        #: 제품 이벤트를 남기는 수단. 요청 경로만 넘긴다.
+        self.analytics = analytics
 
     async def search(
         self,
@@ -194,11 +204,14 @@ class AISearchService:
                 trace.storage_status,
             )
             self._remember(command, result)
+            self._announce(command, result)
             return result
         except asyncio.CancelledError:
+            self._announce_unfinished(command, "cancelled")
             await record(trace.stage, "cancelled")
             raise
         except Exception as exc:
+            self._announce_unfinished(command, "failed")
             error = exc
             if isinstance(exc, AIProviderError) and exc.status_code == 429:
                 error = AIProviderLimitError()
@@ -239,6 +252,51 @@ class AISearchService:
             )
         except Exception:  # noqa: BLE001 - 기록 실패가 검색을 깨뜨리지 않게 한다
             logger.warning("검색 질문 기록 실패", exc_info=True)
+
+    def _announce(self, command: SearchCommand, result: SearchResult) -> None:
+        """끝난 검색을 제품 이벤트로 남긴다. **질문과 답변은 넘기지 않고 세어 둔 값만 넘긴다.**"""
+        if self.analytics is None:
+            return
+        found = len(result.results)
+        conditions = _condition_count(result.interpreted_filters)
+        try:
+            self.analytics.track(
+                "search.submitted",
+                {
+                    "status": result.status,
+                    "mode": result.mode,
+                    "result_count": found,
+                    "condition_count": conditions,
+                },
+            )
+            if result.status == "no_results":
+                self.analytics.track(
+                    "search.empty", {"mode": result.mode, "condition_count": conditions}
+                )
+            if command.history or command.previous_result_ids:
+                self.analytics.track(
+                    "search.refined", {"status": result.status, "condition_count": conditions}
+                )
+            if result.mode == "compare":
+                self.analytics.track(
+                    "compare.started", {"status": result.status, "result_count": found}
+                )
+            if result.plan:
+                self.analytics.track("plan.created", {"result_count": found})
+        except Exception:  # noqa: BLE001 - 분석 실패가 검색을 깨뜨리지 않게 한다
+            logger.warning("제품 이벤트 기록 실패", exc_info=True)
+
+    def _announce_unfinished(self, command: SearchCommand, status: str) -> None:
+        """결과 없이 끝난 검색. 유형과 결과 수는 모르므로 적지 않는다."""
+        if self.analytics is None:
+            return
+        try:
+            self.analytics.track(
+                "search.submitted",
+                {"status": status, "condition_count": _condition_count(command.filters)},
+            )
+        except Exception:  # noqa: BLE001 - 분석 실패가 원래 실패를 가리지 않게 한다
+            logger.warning("제품 이벤트 기록 실패", exc_info=True)
 
     def _marks(self, candidates: list[SearchCandidate]) -> tuple[str, ...]:
         """단계에 들어온 후보의 식별자. 적을 자리가 없으면 만들지 않는다."""

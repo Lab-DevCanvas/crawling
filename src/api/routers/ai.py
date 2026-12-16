@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, Request
 from starlette.responses import StreamingResponse
 
 from src.api.deps import get_ai_search_service, get_interest_similarity_service
+from src.api.errors.handlers import track_unexpected
 from src.api.middleware.correlation import get_correlation_id
 from src.api.presenters.ai_search_presenter import to_search_command, to_search_response
 from src.api.presenters.interest_similarity import to_similarity_response
@@ -29,7 +30,12 @@ async def search_ai(
 ) -> AISearchResponse | StreamingResponse:
     """공개 공고를 검색하여 근거 있는 추천·비교·지원 계획을 반환한다."""
     if "text/event-stream" in accept:
-        return search_stream(service, to_search_command(request), get_correlation_id(http_request))
+        return search_stream(
+            service,
+            to_search_command(request),
+            get_correlation_id(http_request),
+            on_error=lambda exc: track_unexpected(http_request, exc),
+        )
     result = await service.search(
         to_search_command(request), request_id=get_correlation_id(http_request)
     )

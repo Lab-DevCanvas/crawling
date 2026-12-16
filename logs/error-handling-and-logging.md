@@ -3,6 +3,11 @@
 > 대응 문서: [`../docs/error-handling-and-logging.md`](../docs/error-handling-and-logging.md). 이
 > 파일은 로그다 — 현재 API 계약은 대응 문서를 본다.
 
+## 2026-12-17 — v2.10 예상하지 못한 오류를 Sentry에도 남긴다
+
+알림은 사건마다 한 통이라 같은 오류가 몇 번째인지 모아 보지 못한다. 남기는 함수를 하나로 두고, 무엇을
+보내지 않는지와 예외 메시지를 빼는 이유를 적었다.
+
 ## 2026-12-17 — v2.9 재시도 정책 표의 작업 변경
 
 `auto_repair`의 `deploy_and_verify`를 제거하고 `publish_marketing`의 `confirm`을 추가했다. 검사기가

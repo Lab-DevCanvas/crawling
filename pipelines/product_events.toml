@@ -1,0 +1,115 @@
+# 제품 분석 이벤트의 **선언** — 무엇을 이벤트로 보고, 거기에 무엇을 실을 수 있는가.
+#
+# 읽는 코드는 `src/shared/config/product_events.py` 하나다. 여기에 없는 이름·속성을 보내는 코드는
+# `scripts/check_product_events.py`가 CI에서 거절하고, 실행 중에는 보내는 쪽이 버린다.
+# 설계와 각 값의 근거는 docs/product-analytics.md가 소유한다.
+
+# --- 식별 수준 ---
+#
+# none | device | account. **이 값을 올리는 것은 코드 변경이 아니라 결정이다** — 한 번 보낸
+# 식별자는 외부 서비스에 지워 달라고 해야 지워지고, none을 넘는 순간 동의가 먼저 필요하다.
+# 동의를 받는 절차가 없는 동안에는 none이 아닌 값으로 두면 전송이 꺼진다.
+[identity]
+mode = "none"
+
+# --- 축 ---
+#
+# 축은 "무엇을 알고 싶은가"이고 이벤트는 그 답을 만드는 재료다. 축 없는 이벤트는 거절한다.
+[axes]
+where_they_leave = "검색에서 지원까지의 어느 단계에서 떠나는가"
+what_they_seek = "어떤 조건이 많고 어떤 질문이 빈 결과로 끝나는가"
+feature_usage = "무엇이 쓰이고 무엇이 안 쓰이는가"
+
+# --- 내보내지 않는 것 ---
+#
+# 속성 이름을 `_`로 나눈 낱말 가운데 하나라도 여기 있으면 선언을 읽는 시점에 거절한다. 계정
+# 계열이 받지 않기로 한 이름(주민등록번호·전화번호 등)은 검사기가 그 목록을 직접 읽어 함께 본다.
+[forbidden]
+words = [
+  # 사람이 쓴 글과 응답 본문
+  "message", "query", "question", "answer", "prompt", "text", "body", "content", "keyword", "keywords", "history",
+  # 프로필 값
+  "profile", "age", "region", "regions", "residence", "education", "employment", "income", "interest",
+  # 자격 판정 결과
+  "eligible", "eligibility",
+  # 사람을 가리키는 값과 자격증명 — 식별은 위 [identity]가 정하고 이벤트가 싣지 않는다
+  "account", "user", "email", "name", "ip", "session", "cookie", "token", "device",
+  # 공고 원문
+  "title", "url", "summary", "description",
+]
+
+# --- 속성 ---
+#
+# 종류는 셋뿐이고 **자유로운 글을 담는 종류가 없다.** 이름만 막으면 멀쩡한 이름에 본문을 넣는
+# 실수가 남으므로, 값의 모양까지 선언이 정한다.
+#   count  — 0 이상의 정수
+#   choice — `values`에 적은 것 가운데 하나
+#   route  — 경로 틀(`/activities/{activity_id}`). 실제 경로가 아니다
+[properties.route]
+kind = "route"
+
+[properties.method]
+kind = "choice"
+values = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]
+
+[properties.status_code]
+kind = "count"
+
+[properties.latency_ms]
+kind = "count"
+
+[properties.result_count]
+kind = "count"
+
+[properties.condition_count]
+kind = "count"
+
+# 앞의 넷은 검색 결과가 스스로 말하는 상태이고, 뒤의 둘은 결과가 나오지 않은 끝이다.
+[properties.status]
+kind = "choice"
+values = ["ok", "needs_clarification", "no_results", "degraded", "failed", "cancelled"]
+
+[properties.mode]
+kind = "choice"
+values = ["recommend", "compare", "plan"]
+
+# --- 이벤트 ---
+#
+# `owner`는 누가 보내는가다(backend | frontend). 서버는 자기 것이 아닌 이벤트를 보내지 않는다.
+# 프런트엔드가 보낼 이벤트는 그 속성을 함께 정한 뒤 여기에 더한다 — 정하지 않은 것을 미리 적으면
+# 빈 선언이 결정처럼 읽힌다.
+[events."api.request"]
+axis = "feature_usage"
+owner = "backend"
+properties = ["route", "method", "status_code", "latency_ms"]
+description = "공개 API가 요청 하나에 응답을 시작했다. health 점검과 사전 요청(OPTIONS)은 세지 않는다"
+
+[events."search.submitted"]
+axis = "what_they_seek"
+owner = "backend"
+properties = ["status", "mode", "result_count", "condition_count"]
+description = "사용자가 검색을 보냈고 그 검색이 끝났다. 실패와 도중 취소도 센다(그때는 유형과 결과 수가 없다)"
+
+[events."search.empty"]
+axis = "what_they_seek"
+owner = "backend"
+properties = ["mode", "condition_count"]
+description = "검색이 정상으로 끝났는데 조건에 맞는 공고가 하나도 없었다"
+
+[events."search.refined"]
+axis = "what_they_seek"
+owner = "backend"
+properties = ["status", "condition_count"]
+description = "앞선 대화나 직전 결과를 이어받은 검색이 끝났다"
+
+[events."compare.started"]
+axis = "feature_usage"
+owner = "backend"
+properties = ["status", "result_count"]
+description = "비교를 요청한 검색이 끝났다"
+
+[events."plan.created"]
+axis = "feature_usage"
+owner = "backend"
+properties = ["result_count"]
+description = "지원 계획이 실제로 만들어졌다. 계획을 요청했지만 만들지 못한 것은 세지 않는다"

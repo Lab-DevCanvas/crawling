@@ -57,6 +57,13 @@ repos:
         # 금지 이름 목록이 사는 파일이 바뀌어도 돌아야 하므로 그 파일도 대상에 넣는다.
         files: ^(src/core/types/account/|src/api/schemas/account\.py|src/infra/postgres/account_tables\.py|src/core/services/account/profile\.py)
 
+      - id: product-events
+        name: 제품 분석 이벤트 선언 검사 (선언 밖의 이름·속성이 바깥으로 나가지 않는지)
+        entry: python scripts/check_product_events.py
+        language: system
+        pass_filenames: false
+        # 선언과 코드 양쪽을 견주므로 `files:` 필터를 두지 않는다 — 한쪽만 고친 커밋에서 건너뛴다.
+
       - id: limitations-pointer
         name: 막힘 문서 길 검사 (입구들이 limitations.md를 가리키는지)
         entry: python scripts/check_limitations_pointer.py

@@ -171,7 +171,7 @@ def test_every_built_stage_reaches_the_service(fake_db, monkeypatch):
         for name, variant in catalog.variants.items():
             monkeypatch.setenv("SEARCH_VARIANT", name)
             get_settings.cache_clear()
-            service = deps.get_ai_search_service(fake_db)
+            service = deps.get_ai_search_service(fake_db, None)
             for stage, attribute in STAGE_ATTRIBUTES.items():
                 if variant.uses(stage):
                     assert getattr(service, attribute) is not None, (

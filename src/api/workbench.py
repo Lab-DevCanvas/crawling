@@ -43,6 +43,7 @@ from src.api.routers import dashboard, workbench
 from src.api.services.request_audit import audit_requests
 from src.infra.alerting import WebhookAlerts
 from src.infra.db import get_db
+from src.infra.error_tracking_sentry import build_error_tracker
 from src.infra.repositories.audit_repository import AuditRepository
 from src.shared.config import get_settings
 from src.shared.config.containers import CONTAINERS
@@ -80,7 +81,11 @@ async def lifespan(_app: FastAPI):
     _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
+    # 오류 추적도 같은 이유로 여기서 만든다. 제품 분석은 만들지 않는다(`src/api/main.py`의 사유).
+    _app.state.errors = build_error_tracker(settings, sends_messages=False)
     yield
+    if _app.state.errors is not None:
+        _app.state.errors.close()
 
 
 app = FastAPI(

@@ -13,6 +13,8 @@ USABLE_BY_SHAPE: dict[str, str] = {
     "absolute_https": "https://example.com/callback",
     "google_client_id": "123-abc.apps.googleusercontent.com",
     "origin_list": '["https://example.com"]',
+    "sentry_dsn": "https://public@example.com/1",
+    "posthog_project_key": "phc_example",
 }
 
 

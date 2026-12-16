@@ -94,6 +94,8 @@ def audited_round(
             {**detail, "error": type(error).__name__},
             actor,
         )
+        if isinstance(error, Exception):
+            _track_crash(error, action, trace_id)
         raise
     _write(
         repository,
@@ -106,6 +108,30 @@ def audited_round(
         detail,
         actor,
     )
+
+
+def _track_crash(error: Exception, action: str, trace_id: str) -> None:
+    """회차를 멈춘 오류를 추적 서비스에 남긴다. 값이 없으면 아무 일도 하지 않는다.
+
+    여기서 남기는 이유: 수집·색인·검색 동기화가 모두 이 경계 안에서 돈다. 진입점마다
+    적으면 새 배치가 빠뜨린다. 소스 하나의 수집 실패처럼 회차가 스스로 처리한 실패는 여기까지 오지
+    않으며 회차 보고가 알린다.
+
+    구현을 함수 안에서 들여오는 이유: 값이 없는 회차가 그 묶음을 요구하지 않게 한다.
+    """
+    try:
+        from src.infra.error_tracking_sentry import build_error_tracker
+
+        tracker = build_error_tracker(get_settings(), sends_messages=True)
+        if tracker is None:
+            return
+        tracked = tracker.capture(error, trace_id=trace_id, tags={"action": action})
+        # 이 프로세스는 곧 끝난다. 기다리지 않으면 보내기 전에 사라진다.
+        tracker.close()
+        if tracked is not None:
+            logger.error("Sentry에 회차 중단을 남겼다: %s", tracked.url or tracked.event_id)
+    except Exception as failure:  # noqa: BLE001 - 추적 실패가 원래 오류를 가리지 않는다
+        logger.warning("회차 중단을 추적 서비스에 남기지 못했다: %s", type(failure).__name__)
 
 
 def _repository() -> AuditRepository | None:
