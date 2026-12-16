@@ -683,7 +683,7 @@
             "type": "string"
           },
           "processing_version": {
-            "default": 1,
+            "default": 2,
             "description": "이 문서를 만든 수집·정규화 파이프라인(normalize_item())의 버전 — 정제 배치 결과 버전인 refinement_version과는 다른 축.",
             "title": "Processing Version",
             "type": "integer"
@@ -1390,7 +1390,7 @@
                 "type": "null"
               }
             ],
-            "description": "상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고)",
+            "description": "공고번호로 만든 상세 주소(collector docstring 참고)",
             "title": "Detail Url"
           },
           "house_kind": {
@@ -5562,6 +5562,30 @@
             "description": "신청 방법 서술",
             "title": "Apply Method"
           },
+          "apply_period_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "신청기간 구분 코드(특정기간/상시/마감)",
+            "title": "Apply Period Code"
+          },
+          "apply_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "신청기간 원문(\"YYYYMMDD ~ YYYYMMDD\", 여러 회차 가능)",
+            "title": "Apply Period Text"
+          },
           "apply_url": {
             "anyOf": [
               {
@@ -5573,6 +5597,54 @@
             ],
             "description": "실제 신청 페이지 링크",
             "title": "Apply Url"
+          },
+          "business_period_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "사업기간 구분 코드",
+            "title": "Business Period Code"
+          },
+          "business_period_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "사업 종료일 원문",
+            "title": "Business Period End"
+          },
+          "business_period_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "사업 시작일 원문",
+            "title": "Business Period Start"
+          },
+          "business_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기타 사업기간 원문",
+            "title": "Business Period Text"
           },
           "category_large": {
             "anyOf": [
@@ -5610,6 +5682,30 @@
             "description": "정책 설명 전문",
             "title": "Description"
           },
+          "etc_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기타 안내 서술",
+            "title": "Etc Notes"
+          },
+          "excluded_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "참여 제한 대상 서술",
+            "title": "Excluded Target"
+          },
           "first_registered_at": {
             "anyOf": [
               {
@@ -5621,6 +5717,66 @@
             ],
             "description": "정책 최초 등록 일시",
             "title": "First Registered At"
+          },
+          "income_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "소득 조건 구분 코드",
+            "title": "Income Code"
+          },
+          "income_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "최대 연소득(만원)",
+            "title": "Income Max"
+          },
+          "income_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "최소 연소득(만원)",
+            "title": "Income Min"
+          },
+          "income_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "소득 조건 기타 서술",
+            "title": "Income Text"
+          },
+          "job_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "취업상태 조건 코드(쉼표 구분)",
+            "title": "Job Codes"
           },
           "keyword": {
             "anyOf": [
@@ -5645,6 +5801,30 @@
             ],
             "description": "정책 최종 수정 일시",
             "title": "Last Modified At"
+          },
+          "major_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "전공 조건 코드(쉼표 구분)",
+            "title": "Major Codes"
+          },
+          "marriage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "혼인상태 조건 코드",
+            "title": "Marriage Code"
           },
           "operating_org": {
             "anyOf": [
@@ -5678,7 +5858,7 @@
                 "type": "null"
               }
             ],
-            "description": "bizPrdEndYmd 기반",
+            "description": "판정에 쓴 기간(신청기간 우선)의 종료일",
             "title": "Period End"
           },
           "period_start": {
@@ -5690,7 +5870,7 @@
                 "type": "null"
               }
             ],
-            "description": "bizPrdBgngYmd 기반",
+            "description": "판정에 쓴 기간(신청기간 우선)의 시작일",
             "title": "Period Start"
           },
           "period_status": {
@@ -5717,6 +5897,18 @@
             "description": "온통청년 내부 정책 번호",
             "title": "Policy Id"
           },
+          "provision_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "정책 제공 방법 코드",
+            "title": "Provision Code"
+          },
           "raw_period_text": {
             "anyOf": [
               {
@@ -5726,7 +5918,7 @@
                 "type": "null"
               }
             ],
-            "description": "bizPrdEtcCn 등",
+            "description": "판정 근거가 된 원문",
             "title": "Raw Period Text"
           },
           "ref_url": {
@@ -5740,6 +5932,78 @@
             ],
             "description": "참고(공고 원문 등) 링크",
             "title": "Ref Url"
+          },
+          "ref_url_2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "두 번째 참고 링크",
+            "title": "Ref Url 2"
+          },
+          "region_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "거주지역 법정동 코드(쉼표 구분)",
+            "title": "Region Codes"
+          },
+          "registrant_org": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "등록기관명",
+            "title": "Registrant Org"
+          },
+          "registrant_top_org": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "등록기관이 속한 최상위 기관명(시도 등)",
+            "title": "Registrant Top Org"
+          },
+          "registrant_top_org_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "등록기관이 속한 최상위 기관 코드",
+            "title": "Registrant Top Org Code"
+          },
+          "school_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "학력 조건 코드(쉼표 구분)",
+            "title": "School Codes"
           },
           "screening_method": {
             "anyOf": [
@@ -5757,6 +6021,18 @@
             "const": "youthcenter",
             "title": "Source",
             "type": "string"
+          },
+          "special_codes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "특화분야 조건 코드(쉼표 구분)",
+            "title": "Special Codes"
           },
           "submit_documents": {
             "anyOf": [

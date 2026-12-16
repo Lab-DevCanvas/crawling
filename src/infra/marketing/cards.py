@@ -146,7 +146,7 @@ class TemplateCards:
 
         pen.text(
             (MARGIN, height - MARGIN - int(self.font_paths["foot_size"]) * 2 - 16),
-            f"마감 · {request.deadline}",
+            request.deadline,
             font=foot_font,
             fill=accent,
         )

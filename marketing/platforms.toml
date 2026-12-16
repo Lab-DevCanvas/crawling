@@ -47,6 +47,8 @@ display_name = "X"
 blocked_by = ""
 posts_per_round = 1
 max_chars = 280
+# X는 한글을 두 자로, 주소를 23자로 센다. 글자 수로 재면 상한을 넘긴 글이 거절된다.
+length_rule = "x"
 prefers = ["contest", "activity", "job"]
 # 한 달에 이 건수를 넘기지 않는다. 넘기면 그날은 건너뛰고 알린다.
 monthly_post_cap = 30

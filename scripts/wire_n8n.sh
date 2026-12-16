@@ -51,6 +51,10 @@ WEBHOOK_PATH="taco-marketing"
 #: 그 정의 파일. id는 여기서 읽는다 — 셸에 또 적으면 선언과 갈라진다.
 WORKFLOW_FILE="$(dirname "$0")/../deploy/n8n/marketing-publish.json"
 
+# 원격에 잠시 두는 파일의 이름 앞부분. **실행마다 다르게** 한다 — `/tmp`에서는 다른 계정이 만든
+# 파일을 덮어쓸 수 없어서, 이름이 같으면 먼저 실행한 계정만 이 스크립트를 다시 실행할 수 있다.
+STAGE="/tmp/taco-wire-$(date +%s)-$$"
+
 say() { echo "[wire-n8n] $*"; }
 
 on_airflow() {
@@ -76,9 +80,9 @@ forced="command=\"${WRAPPER}\",no-port-forwarding,no-agent-forwarding,no-X11-for
 on_collector "sudo useradd -m -s /bin/bash ${REMOTE_USER} 2>/dev/null || true; sudo usermod -aG docker ${REMOTE_USER}; sudo mkdir -p /home/${REMOTE_USER}/.ssh /home/${REMOTE_USER}/crawling/state; printf '%s\n' '${forced}' | sudo tee /home/${REMOTE_USER}/.ssh/authorized_keys >/dev/null; sudo chown -R ${REMOTE_USER}:${REMOTE_USER} /home/${REMOTE_USER}; sudo chmod 700 /home/${REMOTE_USER}/.ssh; sudo chmod 600 /home/${REMOTE_USER}/.ssh/authorized_keys"
 
 say "③ wrapper 설치"
-gcloud compute scp deploy/n8n/run-round.sh "$COLLECTOR_VM":/tmp/run-round.sh \
+gcloud compute scp deploy/n8n/run-round.sh "$COLLECTOR_VM":"${STAGE}-wrapper" \
   --project="$GCP_PROJECT" --zone="$COLLECTOR_ZONE" --quiet
-on_collector "sudo mkdir -p $(dirname ${WRAPPER}) && sudo mv /tmp/run-round.sh ${WRAPPER} && sudo chmod 755 ${WRAPPER} && sudo chown root:root ${WRAPPER}"
+on_collector "sudo mkdir -p $(dirname ${WRAPPER}) && sudo mv ${STAGE}-wrapper ${WRAPPER} && sudo chmod 755 ${WRAPPER} && sudo chown root:root ${WRAPPER}"
 
 if [ -z "$N8N_WEBHOOK_SECRET" ] || [ -z "$AUTOMATION_WEBHOOK_URL" ]; then
   say "④ 건너뛴다 — N8N_WEBHOOK_SECRET / AUTOMATION_WEBHOOK_URL이 비밀값 저장소에 없다."
@@ -88,9 +92,9 @@ if [ -z "$N8N_WEBHOOK_SECRET" ] || [ -z "$AUTOMATION_WEBHOOK_URL" ]; then
 fi
 
 say "④ 워크플로를 넣고 n8n을 다시 띄운다"
-gcloud compute scp "$WORKFLOW_FILE" "$AIRFLOW_VM":/tmp/marketing-publish.json \
+gcloud compute scp "$WORKFLOW_FILE" "$AIRFLOW_VM":"${STAGE}-workflow.json" \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
-gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":/tmp/setup_n8n.sh \
+gcloud compute scp scripts/setup_n8n.sh "$AIRFLOW_VM":"${STAGE}-setup.sh" \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 collector_ip=$(gcloud compute instances describe "$COLLECTOR_VM" --project="$GCP_PROJECT" \
   --zone="$COLLECTOR_ZONE" --format='value(networkInterfaces[0].networkIP)')
@@ -102,7 +106,7 @@ airflow_ip=$(gcloud compute instances describe "$AIRFLOW_VM" --project="$GCP_PRO
 # 넣는 자리는 n8n이 **읽는 자리**여야 한다. `setup_n8n.sh`가 그 폴더를 컨테이너의
 # `/workflows`로 붙인다 — 두 값이 어긋나면 복사는 성공하고 넣기는 빈 폴더를 읽어, 아무 일도
 # 일어나지 않은 채 초록으로 끝난다(실제로 그렇게 틀렸다).
-on_airflow "sudo mkdir -p ${WORKFLOW_DIR} && sudo mv /tmp/marketing-publish.json ${WORKFLOW_DIR}/ && sudo chmod 644 ${WORKFLOW_DIR}/marketing-publish.json"
+on_airflow "sudo mkdir -p ${WORKFLOW_DIR} && sudo mv ${STAGE}-workflow.json ${WORKFLOW_DIR}/marketing-publish.json && sudo chmod 644 ${WORKFLOW_DIR}/marketing-publish.json"
 # 비밀값을 **명령줄로 넘기지 않는다.** 넘기면 sudo가 그 줄을 `/var/log/auth.log`에 적고,
 # 호출이 도는 동안 같은 기계의 누구나 `ps`로 읽는다. 대신 root만 읽는 파일로 옮기고,
 # 스크립트가 그 파일을 읽어 쓰고 지운다.
@@ -112,13 +116,13 @@ env_file=$(mktemp)
   printf "AUTOMATION_WEBHOOK_URL=%s\n" "$AUTOMATION_WEBHOOK_URL"
   printf "MARKETING_HOST=%s\n" "$collector_ip"
 } > "$env_file"
-gcloud compute scp "$env_file" "$AIRFLOW_VM":/tmp/n8n-wire.env \
+gcloud compute scp "$env_file" "$AIRFLOW_VM":"${STAGE}.env" \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
 rm -f "$env_file"
 # 비밀값 파일을 **반드시** 지우되, 지우기의 성공이 설치의 성공을 덮지 않게 한다. `; rm`으로
 # 이으면 원격 셸의 종료 코드가 rm의 것이 되어 "n8n이 뜨지 않았다"(종료 1)가 사라진다 —
 # 그러면 사람은 두 줄 뒤의 "워크플로를 넣지 못했다"를 보고 엉뚱한 곳을 손댄다.
-on_airflow "chmod 600 /tmp/n8n-wire.env && chmod +x /tmp/setup_n8n.sh && sudo /tmp/setup_n8n.sh --env-file /tmp/n8n-wire.env; status=\$?; rm -f /tmp/n8n-wire.env; exit \$status"
+on_airflow "chmod 600 ${STAGE}.env && sudo bash ${STAGE}-setup.sh --env-file ${STAGE}.env; status=\$?; rm -f ${STAGE}.env ${STAGE}-setup.sh; exit \$status"
 # 넣기는 컨테이너가 다시 뜬 **뒤에** 한다 — 볼륨이 붙은 상태여야 들어간 것이 살아남는다.
 # **넣은 결과를 본다.** `| tail`로 받으면 원격 셸의 종료 코드가 tail의 것이 되어, 넣기가
 # 실패해도 이 스크립트는 성공으로 끝난다.

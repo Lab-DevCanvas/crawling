@@ -24,14 +24,18 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any, Final
 
-#: 마케팅 글은 짧다. 같은 급의 빠른 모델을 쓴다.
-MODEL: Final = "gemini-3.5-flash-lite"
+#: 마케팅 글은 짧다. 같은 급의 빠른 모델을 앞에서부터 쓴다. 하나가 과부하이거나 제공이 끝나도
+#: 다음 모델이 답하면 글의 품질이 유지된다.
+MODELS: Final = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 ENDPOINT: Final = "https://generativelanguage.googleapis.com/v1beta/models"
 TIMEOUT_SECONDS: Final = 30
 #: 잠시 뒤에 다시 부르면 풀리는 응답. 그 밖의 거절(없는 모델·틀린 키)은 다시 불러도 같다.
 TRANSIENT: Final = frozenset({429, 500, 502, 503, 504})
 #: 다시 부르기 전에 기다리는 초. 길이가 곧 재시도 횟수다.
 RETRY_DELAYS: Final = (2.0, 8.0, 20.0)
+#: 다음 모델로 넘어가도 되는 거절. 없는 모델(404)은 일시적이지 않지만 다른 모델은 답할 수 있다.
+#: 틀린 키(401·403)나 잘못된 요청(400)은 모델을 바꿔도 같으므로 바로 올린다.
+NEXT_MODEL: Final = TRANSIENT | {404}
 
 
 def _send(request: urllib.request.Request) -> Any:
@@ -50,6 +54,20 @@ def _send(request: urllib.request.Request) -> Any:
     raise AssertionError("도달하지 않는다")  # pragma: no cover
 
 
+def _ask_in_order(requests: list[urllib.request.Request]) -> Any:
+    """앞 모델부터 묻고, 다른 모델이 답할 수 있는 실패면 다음 모델에 묻는다. 모두 실패하면
+    마지막 실패를 올린다."""
+    for request in requests[:-1]:
+        try:
+            return _send(request)
+        except urllib.error.HTTPError as error:
+            if error.code not in NEXT_MODEL:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            pass
+    return _send(requests[-1])
+
+
 def gemini_caller(api_key: str) -> Callable[[str], str]:
     """글을 주면 글을 돌려주는 함수. 키가 비어 있으면 만들지 않는다."""
     if not api_key:
@@ -64,16 +82,20 @@ def gemini_caller(api_key: str) -> Callable[[str], str]:
         # 열쇠를 **머리말로** 보낸다. 질의 문자열에 실으면 그 주소가 예외 메시지와 역추적에
         # 그대로 들어오고, 그 역추적은 자동 수정이 모델에게 보내는 글이 된다 — 열쇠가
         # 제공자에게 평문으로 가는 길이 된다.
-        request = urllib.request.Request(
-            f"{ENDPOINT}/{MODEL}:generateContent",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
+        answered = _ask_in_order(
+            [
+                urllib.request.Request(
+                    f"{ENDPOINT}/{model}:generateContent",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": api_key,
+                    },
+                    method="POST",
+                )
+                for model in MODELS
+            ]
         )
-        answered = _send(request)
         candidates = answered.get("candidates") or []
         if not candidates:
             return ""

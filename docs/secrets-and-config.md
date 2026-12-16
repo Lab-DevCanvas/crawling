@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.6 · 최종 갱신: 2026-12-16
+> 버전: 2.7 · 최종 갱신: 2026-12-17
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -18,8 +18,9 @@
 - 키 이름만 있는 템플릿은 저장소 루트의 `.env.example`(git 커밋 대상) — 새 팀원/agent가 어떤
   키가 필요한지 바로 알 수 있게 한다.
 - 새 환경변수를 쓰는 코드를 추가하면 **반드시 `.env.example`에도 키 이름을 함께 추가**한다.
-  `.env.example`의 키 집합은 `Settings`의 필드 집합과 1:1로 대응한다(필드명 = 키 이름 소문자) —
-  어느 키가 있는지는 `.env.example` 자체가 목록이므로 여기에 다시 나열하지 않는다.
+  `.env.example`의 키 집합은 `Settings`의 필드 집합과 1:1로 대응한다(필드명 = 키 이름 소문자).
+  일반 설정값의 목록은 `.env.example`이고, 이 문서는 **발급받아야 하는 토큰과 키**만 아래
+  "토큰과 키 명세"에 정리한다.
 
 ## 팀 공유 MongoDB: Atlas 무료 클러스터(M0)
 
@@ -176,6 +177,91 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
 키 이름은 모든 단계에서 `.env.example`과 **같은 이름**을 쓴다 — 코드가 변수명을 그대로 참조하므로
 한 단계에서 이름이 어긋나면 값이 조용히 기본값으로 떨어진다.
 
+## 토큰과 키 명세
+
+발급받거나 만료되는 값만 적는다. 따로 적지 않은 값의 보관 위치는 **Infisical `prod`**이고, 배포와
+매일 실행되는 비밀값 전달(`secrets-refresh.yml`)이 서버의 환경파일로 옮긴다. `dev`에 넣지 않는 값과
+그 이유는 `scripts/checks/infisical_parity.py`에 있다. "정해진 만료 없음"은 발급처가 만료일을 두지
+않는다는 뜻이며, 유출이 의심되면 같은 화면에서 폐기하고 새로 발급한다.
+
+### 비밀값 저장소와 배포
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 | 보관 위치 |
+|---|---|---|---|---|---|
+| `INFISICAL_CLIENT_ID` · `INFISICAL_CLIENT_SECRET` (`INFISICAL_PROJECT_ID`는 식별자) | 비밀값 저장소 접속 | CI와 배포 workflow, `scripts/infisical.py` | Infisical의 Machine Identity(Universal Auth) | 사용 횟수를 제한하지 않고 발급한다(위 절). 만료일을 두었으면 그 전에 새로 발급 | GitHub Secrets, 로컬 `.env` |
+| `GCP_WIF_PROVIDER` · `GCP_SA_EMAIL` (`GCP_PROJECT_ID`는 식별자) | GitHub Actions의 GCP 인증 | 배포 workflow | GCP Workload Identity Federation | 저장된 키가 없다. 실행마다 단기 토큰을 발급한다 | GitHub Secrets |
+| npm 배포 권한 | SDK 배포 | `sdk-publish.yml` | npm의 신뢰 배포(OIDC) 설정 | 저장된 토큰이 없다 | 없음 |
+
+### 자동 수정 고리
+
+두 값은 수집 서버의 `/opt/taco/repair.env`(root:docker, 640)에만 쓴다. 배포와 비밀값 전달이 API와
+수집 컨테이너가 받는 환경파일에서 이 두 줄을 제거한다.
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | 모형 호출(구독) | 고리 컨테이너의 `claude` | 로컬에서 `claude setup-token` 실행 | 1년. 만료 전에 같은 명령으로 다시 발급 |
+| `GH_TOKEN` | 가지 push, PR 생성·병합, workflow 결과 조회 | 고리 컨테이너의 `git`·`gh` | GitHub Settings → Developer settings → Personal access tokens | 발급할 때 정한 만료일. 만료 전에 다시 발급해 값을 교체 |
+
+`GH_TOKEN`에 필요한 권한은 이 저장소 하나에 대한 다음 권한이다.
+
+- **Fine-grained 토큰**: Contents 읽기·쓰기, Pull requests 읽기·쓰기, Actions 읽기. 조직 저장소이므로
+  Resource owner를 조직으로 정하고, 조직이 승인을 요구하면 승인까지 받아야 한다.
+- **Classic 토큰**: `public_repo`.
+- Workflow 수정 권한은 주지 않는다. 고리는 CI 설정을 바꿀 수 없다.
+
+고리가 만드는 병합 커밋의 작성자는 토큰을 발급한 계정이다. 토큰이 만료되면 고리는 시작 검사에서
+멈추고 그 사실을 알린다.
+
+### 저장소 접속
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `MONGODB_URI` | 원장 접속(계정 비밀번호 포함) | API, 수집, 배치 | MongoDB Atlas의 Database Access | 정해진 만료 없음 |
+| `SEARCH_TRACE_MONGODB_URI` | 검색 진단 기록의 쓰기 접속(선택) | 검색 API | 위와 같음 | 위와 같음 |
+| `DATABASE_URL` | PostgreSQL 접속(비밀번호 포함) | 관계형 저장소 쓰기 | PostgreSQL 제공자의 접속 정보 화면 | 정해진 만료 없음 |
+| `AI_POSTGRES_DSN` · `RAG_POSTGRES_PASSWORD` | 벡터 저장소 접속 | 검색·색인, RAG 기계의 Compose | 직접 정한다 | 정해진 만료 없음. 바꾸면 DB 계정의 비밀번호도 함께 변경 |
+
+### 수집과 AI
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `DATA_GO_KR_SERVICE_KEY_DECODING` | 공공데이터 계열 수집 | `src/collectors/`의 공공데이터 소스 | data.go.kr의 활용신청 | API마다 활용 기간이 있다. 마이페이지에서 확인하고 연장 신청 |
+| `YOUTHCENTER_API_KEY` | 청년정책 수집 | `youthcenter` 수집기 | 온통청년 오픈API 신청 | 신청 화면에서 확인 |
+| `ANTHROPIC_API_KEY` | 2단계 정제(종량 과금) | 정제 배치 | Anthropic Console의 API keys | 정해진 만료 없음. **고리에는 전달하지 않는다** |
+| `GOOGLE_AI_STUDIO_API_KEY` | 검색의 질문 해석·생성·임베딩 | 검색 API, 색인 | Google AI Studio | 정해진 만료 없음 |
+| `MARKETING_GOOGLE_AI_API_KEY` | 마케팅 글 작성 | 발행 회차 | Google AI Studio. 검색 키와 다른 키로 발급해 한도를 나눈다 | 정해진 만료 없음 |
+| `SELFHEAL_MODEL_API_KEY` | 장애 분석 명령의 모델 호출(선택) | `scripts/triage_incident.py` | Google AI Studio. 위 둘과 다른 키로 발급 | 정해진 만료 없음 |
+| `GOOGLE_VISION_API_KEY` | 포스터 글자 인식(선택) | `src/infra/vision_ocr.py` | Google Cloud Console의 API 키 | 정해진 만료 없음 |
+| `DECISION_API_KEY` | 분류·결정 전용 모델(선택) | 검색 조합 | 해당 모델 제공자 | 제공자 화면에서 확인 |
+
+### 로그인과 오케스트레이터
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `JWT_SECRET` | 로그인 토큰 서명 | API | 직접 만든다(긴 임의 문자열) | 정해진 만료 없음. 바꾸면 발급된 로그인이 모두 무효 |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | 브라우저 로그인의 코드 교환 | API | Google Cloud Console의 OAuth 클라이언트 | 정해진 만료 없음 |
+| `ORCHESTRATOR_API_USER` · `ORCHESTRATOR_API_PASSWORD` | 작업대가 평가 회차를 실행 | API | 오케스트레이터의 로그인 계정 | 정해진 만료 없음 |
+
+### 알림과 마케팅
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `FAILURE_WEBHOOK_URL` · `AUTOMATION_WEBHOOK_URL` | 실패 알림과 자동화 보고. 주소를 알면 누구나 보낼 수 있으므로 비밀값이다 | 모든 작업, n8n | Discord 채널의 웹훅 설정 | 정해진 만료 없음 |
+| `N8N_MARKETING_WEBHOOK_URL` · `N8N_WEBHOOK_SECRET` | 발행 회차 요청 | `publish_marketing`, n8n | 주소는 `n8n-wire` workflow의 출력, 비밀값은 직접 만든 임의 문자열 | 정해진 만료 없음. 비밀값을 바꾸면 `n8n-wire`를 다시 실행 |
+| n8n의 ssh 키 | n8n이 회차 기계에서 정해진 명령 하나를 실행 | n8n 컨테이너의 `/keys/n8n` | `scripts/wire_n8n.sh`가 생성 | 정해진 만료 없음. 보관 위치는 오케스트레이터 기계다 |
+| `NOTION_TOKEN` | 발행 일지 기록 | 발행 회차 | Notion의 integration 설정 | 정해진 만료 없음 |
+| `MARKETING_THREADS_ACCESS_TOKEN` | Threads 게시 | 발행 회차 | Meta 개발자 콘솔 | 60일. `threads-token.yml`이 자동 갱신 |
+| `MARKETING_INSTAGRAM_ACCESS_TOKEN` | Instagram 게시 | 발행 회차 | Meta 비즈니스의 시스템 사용자 | 만료 없는 토큰으로 발급 |
+| `MARKETING_LINKEDIN_ACCESS_TOKEN` | LinkedIn 게시(미발급) | 발행 회차 | LinkedIn 개발자 콘솔 | 발급할 때 표시되는 만료일 전에 재발급 |
+| `MARKETING_X_API_KEY` · `MARKETING_X_API_SECRET` · `MARKETING_X_ACCESS_TOKEN` · `MARKETING_X_ACCESS_SECRET` | X 게시(미발급) | 발행 회차 | X 개발자 콘솔. 네 값이 모두 필요하다 | 정해진 만료 없음 |
+
+### 오류 추적과 제품 분석
+
+| 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
+|---|---|---|---|---|
+| `SENTRY_DSN` (`SENTRY_ORG_SLUG`는 식별자) | 오류 전송 | API, 수집, 배치 | Sentry 프로젝트의 Client Keys | 정해진 만료 없음 |
+| `POSTHOG_API_KEY` | 제품 이벤트 전송 | API | PostHog의 Project API key(`phc_`로 시작) | 정해진 만료 없음 |
+
 ## 새 환경변수를 추가할 때 체크리스트
 
 1. `.env.example`에 키 이름 + 한 줄 설명 추가.
@@ -188,7 +274,8 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
    무엇을 넣는지는 [제품 분석](./product-analytics.md) 9절이 소유한다.
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
-5. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).
+5. 발급받는 토큰이나 키면 위 "토큰과 키 명세"에 한 줄을 추가한다.
+6. 이 값을 쓰는 모듈의 docstring에도 "필요 환경변수" 항목으로 반영(`docs/coding-standards.md` §6).
 
 ## 배포 시 선택 설정 전달
 

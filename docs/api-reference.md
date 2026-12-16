@@ -1065,7 +1065,7 @@ _필드 없음_
 | `application_period` | `string` 또는 `null` | 아니오 | 청약기간 원문("시작 ~ 종료" 한 문자열) |
 | `constructor` | `string` 또는 `null` | 아니오 | 시공사 |
 | `contact` | `string` 또는 `null` | 아니오 | 문의처 전화번호 |
-| `detail_url` | `string` 또는 `null` | 아니오 | 상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고) |
+| `detail_url` | `string` 또는 `null` | 아니오 | 공고번호로 만든 상세 주소(collector docstring 참고) |
 | `house_kind` | `string` 또는 `null` | 아니오 | 주택구분 원문(민영/국민) |
 | `notice_date` | `string` 또는 `null` | 아니오 | 모집공고일 원문 |
 | `pblanc_no` | `string` 또는 `null` | 아니오 | 사이트가 공고에 부여한 번호(목록 행의 data-pbno) — dedup 키 |
@@ -1767,23 +1767,46 @@ _필드 없음_
 |---|---|---|---|
 | `additional_qualification` | `string` 또는 `null` | 아니오 | 추가 자격조건 서술 |
 | `apply_method` | `string` 또는 `null` | 아니오 | 신청 방법 서술 |
+| `apply_period_code` | `string` 또는 `null` | 아니오 | 신청기간 구분 코드(특정기간/상시/마감) |
+| `apply_period_text` | `string` 또는 `null` | 아니오 | 신청기간 원문("YYYYMMDD ~ YYYYMMDD", 여러 회차 가능) |
 | `apply_url` | `string` 또는 `null` | 아니오 | 실제 신청 페이지 링크 |
+| `business_period_code` | `string` 또는 `null` | 아니오 | 사업기간 구분 코드 |
+| `business_period_end` | `string` 또는 `null` | 아니오 | 사업 종료일 원문 |
+| `business_period_start` | `string` 또는 `null` | 아니오 | 사업 시작일 원문 |
+| `business_period_text` | `string` 또는 `null` | 아니오 | 기타 사업기간 원문 |
 | `category_large` | `string` 또는 `null` | 아니오 | 대분류 |
 | `category_medium` | `string` 또는 `null` | 아니오 | 중분류 |
 | `description` | `string` 또는 `null` | 아니오 | 정책 설명 전문 |
+| `etc_notes` | `string` 또는 `null` | 아니오 | 기타 안내 서술 |
+| `excluded_target` | `string` 또는 `null` | 아니오 | 참여 제한 대상 서술 |
 | `first_registered_at` | `string` 또는 `null` | 아니오 | 정책 최초 등록 일시 |
+| `income_code` | `string` 또는 `null` | 아니오 | 소득 조건 구분 코드 |
+| `income_max` | `string` 또는 `null` | 아니오 | 최대 연소득(만원) |
+| `income_min` | `string` 또는 `null` | 아니오 | 최소 연소득(만원) |
+| `income_text` | `string` 또는 `null` | 아니오 | 소득 조건 기타 서술 |
+| `job_codes` | `string` 또는 `null` | 아니오 | 취업상태 조건 코드(쉼표 구분) |
 | `keyword` | `string` 또는 `null` | 아니오 | 정책 키워드(사이트 분류 태그) |
 | `last_modified_at` | `string` 또는 `null` | 아니오 | 정책 최종 수정 일시 |
+| `major_codes` | `string` 또는 `null` | 아니오 | 전공 조건 코드(쉼표 구분) |
+| `marriage_code` | `string` 또는 `null` | 아니오 | 혼인상태 조건 코드 |
 | `operating_org` | `string` 또는 `null` | 아니오 | 운영기관명 |
 | `period_basis` | `string` 또는 `null` | 아니오 | - |
-| `period_end` | `string` 또는 `null` | 아니오 | bizPrdEndYmd 기반 |
-| `period_start` | `string` 또는 `null` | 아니오 | bizPrdBgngYmd 기반 |
+| `period_end` | `string` 또는 `null` | 아니오 | 판정에 쓴 기간(신청기간 우선)의 종료일 |
+| `period_start` | `string` 또는 `null` | 아니오 | 판정에 쓴 기간(신청기간 우선)의 시작일 |
 | `period_status` | `string` 또는 `null` | 아니오 | ongoing/upcoming/always_open/unknown/expired |
 | `policy_id` | `string` 또는 `null` | 아니오 | 온통청년 내부 정책 번호 |
-| `raw_period_text` | `string` 또는 `null` | 아니오 | bizPrdEtcCn 등 |
+| `provision_code` | `string` 또는 `null` | 아니오 | 정책 제공 방법 코드 |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 판정 근거가 된 원문 |
 | `ref_url` | `string` 또는 `null` | 아니오 | 참고(공고 원문 등) 링크 |
+| `ref_url_2` | `string` 또는 `null` | 아니오 | 두 번째 참고 링크 |
+| `region_codes` | `string` 또는 `null` | 아니오 | 거주지역 법정동 코드(쉼표 구분) |
+| `registrant_org` | `string` 또는 `null` | 아니오 | 등록기관명 |
+| `registrant_top_org` | `string` 또는 `null` | 아니오 | 등록기관이 속한 최상위 기관명(시도 등) |
+| `registrant_top_org_code` | `string` 또는 `null` | 아니오 | 등록기관이 속한 최상위 기관 코드 |
+| `school_codes` | `string` 또는 `null` | 아니오 | 학력 조건 코드(쉼표 구분) |
 | `screening_method` | `string` 또는 `null` | 아니오 | 심사(선정) 방법 서술 |
 | `source` | `string` | 예 | - |
+| `special_codes` | `string` 또는 `null` | 아니오 | 특화분야 조건 코드(쉼표 구분) |
 | `submit_documents` | `string` 또는 `null` | 아니오 | 제출서류 안내 |
 | `supervising_org` | `string` 또는 `null` | 아니오 | 소관기관명 |
 | `support_content` | `string` 또는 `null` | 아니오 | 지원 내용 상세 서술 |

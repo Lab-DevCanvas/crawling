@@ -36,10 +36,12 @@ class Item:
     summary: str
     link: str
     category: str
-    #: 마감일. 상시 모집이면 None이다.
+    #: 마감일. 상시 모집이거나 확인되지 않으면 None이다.
     deadline: date | None
     #: 이번 회차에 처음 들어온 것인가.
     is_new: bool
+    #: 원천이 상시 모집이라고 밝혔는가. 마감일을 모르는 공고와 구분한다.
+    always_open: bool = False
 
 
 def _days_left(item: Item, today: date) -> int | None:

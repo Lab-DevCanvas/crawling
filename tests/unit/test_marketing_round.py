@@ -361,6 +361,38 @@ def test_the_round_leaves_a_receipt(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert written["quiet_rounds"] == 0, "올린 회차는 조용한 회차가 아니다"
 
 
+def test_the_receipt_carries_the_error_that_stopped_the_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """깨운 DAG는 다른 기계에서 실행되므로, 예외는 이 기록으로만 전달된다."""
+    monkeypatch.setattr(run_round, "RECEIPT", tmp_path / "receipt.json")
+    try:
+        raise KeyError("slot")
+    except KeyError as error:
+        run_round._leave_receipt(
+            posted=0, failed=0, today=date(2026, 12, 9), status="깨짐", error=error
+        )
+
+    written = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
+    assert written["error"]["exception"] == "KeyError"
+    assert written["error"]["frames"][0]["file"] == "tests/unit/test_marketing_round.py"
+
+
+def test_a_round_that_made_no_text_says_so_in_the_receipt(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> str:
+        raise run_round.TemplateError("틀이 깨졌다")
+
+    monkeypatch.setattr(run_round, "render", broken)
+    _store(database)
+
+    assert _run(monkeypatch, "--dry-run", "--platform", "x") == 1
+    written = json.loads(run_round.RECEIPT.read_text(encoding="utf-8"))
+    assert written["status"] != marketing.RAN_WITHOUT_TROUBLE
+    assert "틀이 깨졌다" in written["problems"][0]
+
+
 def test_a_receipt_that_cannot_be_written_does_not_break_the_round(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

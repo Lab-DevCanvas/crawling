@@ -1,5 +1,5 @@
 """
-자동 수정 DAG — 기계용 이벤트로 깨어나 진단·수정·시험·병합·배포·검증까지 한 바퀴 돈다.
+자동 수정 DAG — 기계용 이벤트로 깨어나 진단·수정·시험·병합하고, 배포·검증 결과를 확인한다.
 
 **이 파일에는 배선만 둔다.** 판정은 `src/core/services/repair/`가, 회차의 일은
 `scripts/repair_round.py`가, 부르는 순서는 `scripts/orchestration/auto_repair.py`가, 값은
@@ -14,6 +14,11 @@
 장치가 고장을 가리게 된다.
 
 그래서 짧은 주기로 깨어나 발행된 이벤트가 있는지 본다. 없으면 아무것도 하지 않고 끝난다.
+
+## 왜 병합과 결과 확인이 다른 회차인가
+
+배포와 검증은 GitHub Actions가 하고, 오케스트레이터 배포는 실행 중인 회차가 끝나기를 기다린다.
+같은 회차에서 배포를 기다리면 서로를 기다리게 된다(`scripts/orchestration/auto_repair.py`).
 
 ## 왜 한 회차에 한 이벤트만 보는가
 
@@ -52,31 +57,32 @@ ON_CRASH = crash_alert(ALERT, logger, publish=False)
 
 DAG_ID = "auto_repair"
 
-#: 회차를 부르는 데 필요한 값. 배선이 값을 고르지 않고 그대로 넘긴다.
+#: 고리를 실행하는 데 필요한 값. 배선이 값을 고르지 않고 그대로 넘긴다.
 LAUNCH = loop.Launch(
-    workspace=CONFIG.workspace,
     event_ledger=CONFIG.event_ledger,
     event_marker=CONFIG.event_marker,
+    attempt_file=CONFIG.attempt_file,
+    republish_file=CONFIG.republish_file,
+    delivery_file=CONFIG.delivery_file,
     big_model=CONFIG.big_model,
     small_model=CONFIG.small_model,
     model_timeout=CONFIG.model_timeout,
-    image=CONFIG.image,
-    container=CONFIG.container,
-    round_input=f"{CONFIG.io_dir}/round-input.json",
-    settle_input=f"{CONFIG.io_dir}/settle-input.json",
-    attempt_file=CONFIG.attempt_file,
-    accepted_file=CONFIG.accepted_file,
-    republish_file=CONFIG.republish_file,
+    task_timeout=int(CONFIG.timeout.total_seconds()),
     vm=CONFIG.vm,
     zone=CONFIG.zone,
     project=CONFIG.project,
-    python=CONFIG.python,
+    workspace=CONFIG.workspace,
+    io_dir=CONFIG.io_dir,
+    env_file=CONFIG.env_file,
+    loop_image=CONFIG.loop_image,
+    run_as=CONFIG.run_as,
+    memory_limit=CONFIG.memory_limit,
 )
 
 
 @dag(
     dag_id=DAG_ID,
-    description="오류 이벤트로 깨어나 진단·수정·시험·배포·검증까지 돈다",
+    description="오류 이벤트로 깨어나 수정을 병합하고 배포·검증 결과를 확인한다",
     # 시각으로 깨우는 이유는 머리말에 있다. 설계가 "시각을 가리지 않고 바로" 돌기로 정했으므로
     # 시간대를 비워 두지 않는다 — 이벤트가 없으면 아무것도 하지 않고 끝난다.
     schedule="*/10 * * * *",
@@ -87,7 +93,7 @@ LAUNCH = loop.Launch(
     is_paused_upon_creation=True,
     # 두 회차가 같은 작업 복사본을 고치면 서로의 변경을 덮는다.
     max_active_runs=1,
-    dagrun_timeout=CONFIG.timeout * 4,
+    dagrun_timeout=CONFIG.timeout * 3,
     default_args={"on_failure_callback": ON_CRASH},
     tags=["repair"],
 )
@@ -96,26 +102,21 @@ def auto_repair() -> None:
 
     @task(retries=0, execution_timeout=CONFIG.timeout)
     def wake() -> dict[str, object]:
-        """발행된 이벤트가 있는지 본다."""
+        """결과를 확인할 병합이 있는지, 없으면 발행된 이벤트가 있는지 본다."""
         return loop.announce(ALERT, logger, loop.next_event(LAUNCH))
 
     @task(retries=0, execution_timeout=CONFIG.timeout)
     def repair(state: dict[str, object]) -> dict[str, object]:
-        """진단·수정·시험까지 한 바퀴 — 저장소 환경에서 도는 회차를 부른다."""
+        """진단·수정·시험을 거쳐 CI를 통과한 수정만 병합한다."""
         trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
         return loop.announce(ALERT, logger, loop.attempt_round(LAUNCH, state, trace_id))
 
     @task(retries=0, execution_timeout=CONFIG.timeout)
-    def deploy_and_verify(state: dict[str, object]) -> dict[str, object]:
-        """배포하고 검증한다 — 둘을 나누지 않는 이유는 그 함수에 있다."""
-        return loop.announce(ALERT, logger, loop.deploy_and_verify(LAUNCH, state))
-
-    @task(retries=0, execution_timeout=CONFIG.timeout)
     def settle(state: dict[str, object]) -> None:
-        """멈출지, 다시 들어갈지, 되돌릴지 — 판정은 회차 쪽이 한다."""
+        """앞 회차가 병합한 커밋의 배포·검증 결과로 끝낼지, 다시 시도할지, 되돌릴지 정한다."""
         loop.announce(ALERT, logger, loop.settle(LAUNCH, state))
 
-    settle(deploy_and_verify(repair(wake())))
+    settle(repair(wake()))
 
 
 auto_repair()

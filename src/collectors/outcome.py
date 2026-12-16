@@ -77,6 +77,8 @@ class CollectionOutcome:
     deferred: int = 0
     targets: int = 0
     quota_exhausted: bool = False
+    #: 원천의 구조가 기대와 달라졌다는 신호(선언하지 않은 필드 등). 수집 상태와는 별개다.
+    notes: list[str] = field(default_factory=list)
 
     @property
     def status(self) -> str:
@@ -95,6 +97,12 @@ class DetailTracker:
         self.deferred = 0
         self.targets = 0
         self.quota_exhausted = False
+        self.notes: list[str] = []
+
+    def note(self, message: str) -> None:
+        """원천의 구조가 기대와 다르다는 사실을 기록한다. 같은 내용은 한 번만 남긴다."""
+        if message not in self.notes:
+            self.notes.append(message)
 
     def fetch(self, native_id: str, fetch_detail: Callable[[], dict]) -> dict | None:
         """상세 하나를 받는다. 받지 못했으면 이유를 기록하고 `None`을 돌려준다.

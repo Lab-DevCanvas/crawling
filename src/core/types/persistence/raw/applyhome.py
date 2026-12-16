@@ -22,7 +22,7 @@ class ApplyhomeRaw:
     notice_date: str | None  # 모집공고일 원문
     application_period: str | None  # 청약기간 원문("시작 ~ 종료" 한 문자열)
     winner_announce_date: str | None  # 당첨자발표 원문
-    detail_url: str | None  # 상세 주소를 HTML에서 얻을 수 없어 항상 None(collector docstring 참고)
+    detail_url: str | None  # 공고번호로 만든 상세 주소(collector docstring 참고)
     period_status: str  # ongoing/upcoming/always_open/unknown/expired (expired는 저장에서 제외)
     period_start: str | None  # 청약기간 시작일
     period_end: str | None  # 청약기간 종료일

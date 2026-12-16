@@ -45,14 +45,22 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
-from scripts.orchestration import links, marketing, notifications, trace  # noqa: E402
-from scripts.orchestration.diagnostics import NEWLINE  # noqa: E402
+from scripts.orchestration import (  # noqa: E402
+    links,
+    marketing,
+    notifications,
+    repair_events,
+    trace,
+)
+from scripts.orchestration.diagnostics import NEWLINE, redact  # noqa: E402
 from src.core.ports.marketing_card import CardRequest  # noqa: E402
 from src.core.ports.marketing_journal import SKIPPED, PlatformEntry  # noqa: E402
 from src.core.ports.marketing_publisher import PublishResult  # noqa: E402
 from src.core.services.marketing.composing import (  # noqa: E402
+    LENGTH_RULES,
     TemplateError,
     clean_text,
+    deadline_text,
     one_line,
     render,
 )
@@ -117,7 +125,8 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
                 deadline = date.fromisoformat(end)
             except ValueError:
                 deadline = None
-        if deadline is not None and deadline < today:
+        # 마감일 없이 마감된 공고(신청이 끝난 상시 사업 등)는 상태로만 알 수 있다.
+        if raw.get("period_status") == "expired" or (deadline is not None and deadline < today):
             continue
         first = raw.get("first_collected_at")
         is_new = bool(first and getattr(first, "date", lambda: None)() == today)
@@ -130,6 +139,7 @@ def _items(database: Any, *, today: date, lookback_days: int) -> list[Item]:
                 category=str(raw.get("category") or "").strip(),
                 deadline=deadline,
                 is_new=is_new,
+                always_open=raw.get("period_status") == "always_open",
             )
         )
     return [one for one in found if one.title and one.link]
@@ -361,6 +371,14 @@ def _pick_for(
 RECEIPT = pathlib.Path(marketing.MARKETING_STATE_CONTAINER) / marketing.RECEIPT_NAME
 
 
+def _as_event(error: Exception | None) -> dict[str, object] | None:
+    """회차를 멈춘 예외를 자동 수정 이벤트의 모양으로. 문구에 든 비밀값은 가린다."""
+    if error is None:
+        return None
+    event = repair_events.from_exception(error)
+    return {**event, "message": redact(str(event["message"]))}
+
+
 def _leave_receipt(
     *,
     posted: int,
@@ -368,6 +386,8 @@ def _leave_receipt(
     today: date,
     status: str,
     airflow_run_id: str = "",
+    problems: Sequence[str] = (),
+    error: Exception | None = None,
 ) -> None:
     """돌았다는 흔적을 남긴다. 남기지 못해도 **회차를 실패시키지 않는다.**
 
@@ -434,6 +454,9 @@ def _leave_receipt(
                     "quiet_rounds": quiet,
                     "recent_finishes": history,
                     "airflow_run_id": airflow_run_id,
+                    # 깨운 DAG가 이 둘로 알림과 자동 수정 이벤트를 만든다.
+                    "problems": [redact(one)[:300] for one in problems[:5]],
+                    "error": _as_event(error),
                 },
                 ensure_ascii=False,
             ),
@@ -646,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         newest = database["common_activities"].find_one({}, sort=[("last_seen_at", -1)])
         seen = newest.get("last_seen_at") if newest else None
         where = f"원장의 마지막 수집은 {seen}" if seen else "원장이 비어 있다"
-        empty = f"쓸 공고가 없다 — 창 {args.lookback_days}일, {where}"
+        empty = f"{marketing.NOTHING_TO_POST} — 창 {args.lookback_days}일, {where}"
         print(f"[marketing] {empty}")
         _leave_receipt(
             posted=0,
@@ -671,6 +694,8 @@ def main(argv: list[str] | None = None) -> int:
     # 올라간 글도 묻힌다.
     posted: list[tuple[str, str, str, str]] = []  # (플랫폼, 제목, 주소, 올린 글)
     broke: list[str] = []
+    #: 글을 만들지 못한 플랫폼.
+    unmade: list[str] = []
     #: 글은 나갔지만 모델이 실패해 품질이 떨어진 자리.
     troubles: list[str] = []
 
@@ -697,6 +722,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"- `{name}` 건너뜀: 이미 올린 소재를 읽지 못했다"
                     f"({type(error).__name__}) — 중복을 막을 수 없어 올리지 않았다"
                 )
+                unmade.append(report[-1])
                 noted.append(
                     PlatformEntry(
                         platform=name,
@@ -725,14 +751,20 @@ def main(argv: list[str] | None = None) -> int:
                     "summary_line": _summary_line(
                         item, model=writer, platform=name, troubles=troubles
                     ),
-                    "deadline": item.deadline.isoformat() if item.deadline else "상시 모집",
+                    "deadline": deadline_text(item.deadline, always_open=item.always_open),
                     "link": item.link,
                     "hashtags": _tail_for(item.category, tails),
                 }
                 try:
-                    text = render(template, values, max_chars=int(declared["max_chars"]))
+                    text = render(
+                        template,
+                        values,
+                        max_chars=int(declared["max_chars"]),
+                        measure=LENGTH_RULES[declared.get("length_rule", "characters")],
+                    )
                 except TemplateError as error:
                     report.append(f"- `{name}` 글을 만들지 못했다 — {error}")
+                    unmade.append(report[-1])
                     noted.append(
                         PlatformEntry(
                             platform=name,
@@ -917,20 +949,28 @@ def main(argv: list[str] | None = None) -> int:
         n8n_execution_id=args.n8n_execution_id,
         airflow_run_id=args.airflow_run_id,
     )
+    nothing_made = made == 0 and bool(unmade)
+    status = marketing.RAN_WITHOUT_TROUBLE
+    if broken_by is not None:
+        status = "깨짐"
+    elif nothing_made:
+        status = "글을 한 편도 만들지 못했다"
     _leave_receipt(
         posted=len(posted),
         failed=len(broke),
         today=today,
-        status="깨짐" if broken_by is not None else marketing.RAN_WITHOUT_TROUBLE,
+        status=status,
         airflow_run_id=args.airflow_run_id,
+        problems=broke or (unmade if nothing_made else ()),
+        error=broken_by,
     )
     print("\n".join(report))
     if broken_by is not None:
         # 보고와 쪽지를 남긴 **뒤에** 올린다. 올리지 않으면 멈춘 회차가 초록으로 끝난다.
         raise broken_by
-    if made == 0:
-        # 한 편도 만들지 못한 것은 **고장이다**(종료 코드 1). 올릴 것이 없던 날은 위에서
-        # 이미 0으로 끝났으므로, 여기까지 왔는데 0편이면 만드는 쪽이 전부 실패한 것이다.
+    if nothing_made:
+        # 만들려던 글이 전부 실패한 것은 **고장이다**(종료 코드 1). 공고를 이미 모두 올려서 만들
+        # 것이 없던 회차는 고장이 아니다.
         print("[marketing] 글을 한 편도 만들지 못했다")
         return 1
     return 0

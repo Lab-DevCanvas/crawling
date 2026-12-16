@@ -444,6 +444,7 @@ def _summary(**fields) -> dict:
         "failed": 0,
         "deferred": 0,
         "storage_retries": 0,
+        "quality_issues": [],
     } | fields
 
 
@@ -461,6 +462,7 @@ def test_the_result_line_carries_the_contract(cli, monkeypatch, capsys):
         "failed": 0,
         "deferred": 361,
         "storage_retries": 1,
+        "quality_issues": [],
     }
 
 

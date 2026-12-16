@@ -18,11 +18,11 @@
       src/collectors/housing/applyhome/res/results_YYYY-MM-DD.json에 추가로 남는다(커밋하지 않는다).
 
 비고:
-- **상세 페이지는 조회하지 않는다.** 목록의 주택명 링크는 `href="#b"`이고 실제 이동은 외부
-  스크립트가 처리해, 상세를 GET으로 열 수 있는 주소가 HTML에 없다. 필요한 필드(분양·임대 구분,
-  청약기간, 당첨자발표일 등)는 목록 행에 모두 들어 있어 목록만으로 충분하다.
-- 그래서 `detail_url`은 항상 None이다 — 목록 URL은 이 공고 하나를 가리키는 주소가 아니라서
-  대신 넣지 않는다.
+- **상세 페이지는 조회하지 않는다.** 필요한 필드(분양·임대 구분, 청약기간, 당첨자발표일 등)는
+  목록 행에 모두 들어 있어 목록만으로 충분하다.
+- 목록의 주택명 링크는 `href="#b"`이고 실제 이동은 외부 스크립트가 처리한다. 그 스크립트가 여는
+  상세 화면은 주택관리번호(`data-hmno`)와 공고번호(`data-pbno`)를 받는 GET 주소로도 열리므로
+  `detail_url`은 두 번호로 만든다(`DETAIL_URL`). 번호가 없으면 만들지 않는다.
 - 이 목록은 마감된 과거 공고까지 날짜 역순으로 모두 담는 게시판이다(저장 시점에 29쪽). 그래서
   청약기간 원문을 파싱해 오늘(KST) 기준으로 판정하고 이미 끝난(expired) 공고는 저장에서 제외한다.
 - `fetch_all()`은 쪽을 넘기며 "그 쪽의 공고가 전부 마감"인 쪽을 만나면 멈춘다 — 목록이 모집공고일
@@ -41,7 +41,7 @@
   "notice_date": "2026-10-02",        // 모집공고일 원문
   "application_period": "2026-10-12 ~ 2026-10-14",  // 청약기간 원문
   "winner_announce_date": "2026-10-20",             // 당첨자발표 원문
-  "detail_url": null,                 // 위 비고 참고
+  "detail_url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?...",  // 위 비고 참고
   "period_status": "ongoing",         // 청약기간 판정 결과(expired는 저장 제외)
   "period_start": "2026-10-12",
   "period_end": "2026-10-14",
@@ -60,6 +60,10 @@ from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.period import is_expired, judge_period, parse_period_range_text, today_kst
 
 LIST_URL = "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancListView.do"
+DETAIL_URL = (
+    "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do"
+    "?houseManageNo={house_no}&pblancNo={pblanc_no}"
+)
 
 # 쪽 넘김 루프의 안전장치 — 목록이 모집공고일 역순이라 정상적으로는 첫 몇 쪽에서 멈춘다.
 # 정렬이 바뀌거나 마감 판정이 실패해도 게시판 전체를 무한정 긁지 않도록 상한을 둔다.
@@ -116,8 +120,7 @@ class ApplyhomeCollector(BaseCollector):
 
             item["title"] = _row_title(row, cells[3])
             item["contact"] = _contact(cells[5])
-            # 상세 주소가 HTML에 없다(모듈 docstring 참고).
-            item["detail_url"] = None
+            item["detail_url"] = detail_url(row.get("data-pbno"), row.get("data-hmno"))
 
             start, end = parse_period_range_text(item["application_period"])
             item.update(
@@ -149,6 +152,15 @@ class ApplyhomeCollector(BaseCollector):
     def fetch_all(self) -> list[dict]:
         """마감 공고만 나오는 쪽을 만날 때까지 쪽을 넘기며 조회한다(상한 `_MAX_PAGES`쪽)."""
         return self._fetch_pages(max_pages=_MAX_PAGES)
+
+
+def detail_url(pblanc_no: object, house_no: object = None) -> str | None:
+    """공고 하나를 여는 주소. 주택관리번호를 모르면 공고번호와 같은 값으로 본다 — 목록에서 두
+    번호는 같은 값이다."""
+    number = str(pblanc_no or "").strip()
+    if not number:
+        return None
+    return DETAIL_URL.format(house_no=str(house_no or "").strip() or number, pblanc_no=number)
 
 
 def _row_title(row: Tag, title_cell: Tag) -> str | None:

@@ -51,6 +51,7 @@ from scripts.orchestration.containers import (  # noqa: E402
     collection_failure_report,
     failure_reason,
     list_sources,
+    quality_reason,
     record_failure_reason,
     record_summary,
     summarize_records,
@@ -200,8 +201,28 @@ def collect_sources() -> None:
             ALERT, "수집 이력 기록 실패", record_failure_reason(summary), logger, trace_id=trace_id
         )
 
+    @task(retries=0)
+    def verify_quality(summary: dict[str, object]) -> None:
+        """저장한 데이터가 소스별 최소 채움 비율을 지켰는지 판정한다.
+
+        `verify`와 나눈 이유: 실패한 소스가 하나라도 있으면 `verify`는 거기서 끝나므로, 같은
+        작업에 두면 다른 소스의 품질 문제가 알려지지 않는다.
+        """
+        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        fail_with_alert(
+            ALERT,
+            "수집 데이터 품질 저하",
+            quality_reason(summary),
+            logger,
+            trace_id=trace_id,
+            dag=DAG_ID,
+            event=repair_events.quality_event(summary),
+        )
+
     names = sources()
-    verify(record(collect.expand(source=names), expected=names))
+    summary = record(collect.expand(source=names), expected=names)
+    verify(summary)
+    verify_quality(summary)
 
 
 collect_sources()

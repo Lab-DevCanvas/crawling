@@ -154,27 +154,13 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   rm -f ~/taco_crawling_deploy.tar.gz
   mv /tmp/taco-deploy-$REVISION.env ~/crawling/.env
   chmod 600 ~/crawling/.env
+  # 고리의 자격증명은 이 파일에서 빼서 따로 둔다 — 아래에서 수집용 파일로 복사되기 전에 뺀다.
+  $REPAIR_CREDENTIALS_REMOTE_COMMAND
   # 같은 값을 **기계 수준 경로**에도 둔다. 오케스트레이터가 이 기계에서 수집 컨테이너를 띄울 때
   # 쓰는 경로다 — 그쪽은 다른 신원으로 들어오므로 이 사용자 홈의 파일(600)을 읽을 수 없다.
   # docker 그룹에만 열어 둔다: 컨테이너를 띄울 수 있는 신원과 같은 범위다.
   sudo install -d -m 755 /etc/taco
   sudo install -m 640 -o root -g docker ~/crawling/.env /etc/taco/collector.env
-  # 고리의 자격증명만 **따로** 둔다(`/opt/taco/repair.env`).
-  #
-  # 왜 쪼개는가: 자동 수정 고리의 컨테이너는 이 파일 하나를 통째로 받는다. 수집용 환경파일을
-  # 그대로 주면 고리가 DB 비밀번호도, 플랫폼 토큰도, 결제가 걸린 키도 함께 들고 돈다 — 고리는
-  # 모형이 쓴 코드를 실행하는 자리이므로 그 폭이 그대로 위험이 된다. 그래서 고리가 쓰는 한
-  # 가지만 넣는다.
-  #
-  # 특히 `ANTHROPIC_API_KEY`가 섞이면 안 된다 — 그 변수는 구독 자격증명보다 우선해서, 구독으로
-  # 돌 줄 알았던 고리가 종량 과금으로 돌고 그 사실은 청구서가 올 때까지 아무 신호도 내지 않는다.
-  sudo install -d -m 755 /opt/taco
-  if grep -q '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env; then
-    umask 077
-    grep '^CLAUDE_CODE_OAUTH_TOKEN=' ~/crawling/.env > /tmp/taco-repair.env
-    sudo install -m 640 -o root -g docker /tmp/taco-repair.env /opt/taco/repair.env
-    rm -f /tmp/taco-repair.env
-  fi
 "
 
 echo "[6/6] VM에서 이미지 빌드 + 컨테이너 실행 + 묵은 수집 예약 정리"
@@ -276,6 +262,14 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo docker run --rm --env-file .env $IMAGE_NAME python scripts/check_env_readiness.py || true
 " || true
 
+echo "[고리] 자동 수정 고리의 이미지와 작업 복사본을 준비한다"
+# 사용자 API는 이미 배포됐으므로, 준비가 실패하면 배포를 실패로 끝내지 않고 따로 알린다.
+if ! gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" \
+    --command="bash ~/crawling/releases/$REVISION/deploy/repair/prepare.sh"; then
+  python "$SCRIPT_DIR/notify_failure.py" --title '자동 수정 고리 준비 실패' \
+    --line "커밋: $REVISION" \
+    --line '사용자 API 배포는 끝났다. 사유는 배포 로그의 [고리] 단계에 있다.' || true
+fi
 
 echo "[디스크] 배포가 끝난 기계의 여유를 본다"
 require_disk_headroom "$VM_NAME" "$ZONE"

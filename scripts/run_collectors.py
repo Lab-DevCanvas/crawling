@@ -107,6 +107,7 @@ def _print_result_line(source: str, result: dict) -> None:
                 "failed": int(result.get("failed", 0)),
                 "deferred": int(result.get("deferred", 0)),
                 "storage_retries": int(result.get("storage_retries", 0)),
+                "quality_issues": [str(one) for one in result.get("quality_issues") or []],
             },
             ensure_ascii=False,
         )

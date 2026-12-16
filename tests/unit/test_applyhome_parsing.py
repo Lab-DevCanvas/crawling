@@ -48,9 +48,17 @@ def test_parse_list_strips_phone_display_symbols(items):
     assert items[0]["contact"] == "1551-6013"
 
 
-def test_parse_list_leaves_detail_url_empty(items):
-    """목록의 주택명 링크가 스크립트로 열려 상세 주소가 HTML에 없다 — 목록 URL을 대신 넣지 않는다."""
-    assert all(item["detail_url"] is None for item in items)
+def test_parse_list_builds_detail_url_from_the_notice_number(items):
+    """목록의 링크는 스크립트로 열리므로 공고번호로 만든 상세 주소를 넣는다."""
+    assert items[0]["detail_url"] == (
+        "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do"
+        "?houseManageNo=2026000498&pblancNo=2026000498"
+    )
+
+
+def test_detail_url_is_empty_without_a_notice_number():
+    assert applyhome.detail_url(None) is None
+    assert applyhome.detail_url(" ") is None
 
 
 def test_parse_list_judges_period_from_application_period(items):

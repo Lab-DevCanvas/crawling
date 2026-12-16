@@ -200,7 +200,7 @@ def test_applyhome_maps_to_housing_category():
     assert result["category"] == "housing"
     assert result["source_native_id"] == "2026000498"
     assert result["opportunity_id"] == "applyhome:2026000498"
-    assert result["detail_url"] is None
+    assert result["detail_url"].endswith("houseManageNo=2026000498&pblancNo=2026000498")
     assert result["summary"] == "충남 분양주택 아이파크현대산업개발 주식회사"
     assert "period_basis" not in result
 

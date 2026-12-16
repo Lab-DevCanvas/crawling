@@ -21,15 +21,15 @@ Collector 원본 아이템 → canonical Opportunity 변환(규칙만, AI 호출
 
 ## 기존 경로를 건드리지 않는다
 
-`schema_mapping.py`의 `common_activities` 경로는 그대로 돈다 — 조회 API가 지금 그 경로에서만
-응답을 만들기 때문이다. 이 파일은 그 옆에 새 구조를 **추가로** 만들 수단이고, 수집
-오케스트레이션에 아직 연결되어 있지 않다. 두 경로가 같은 항목을 가리키는지는
+제목·요약·원문 주소 같은 `common_activities`의 기본 필드는 `schema_mapping.py`가 그대로 만든다.
+기관·지역·혜택·자격조건처럼 원본의 구조화된 값에서 확정되는 필드는 이 파일의 결과를
+`structured_fields.py`가 옮겨 같은 문서에 넣는다. 두 경로가 같은 항목을 가리키는지는
 `tests/unit/test_canonical_mapping.py`가 식별 필드로 고정한다.
 
 ## AI 없이 채울 수 있는 것만 채운다
 
 지금 이 저장소에는 모델을 호출할 수단이 없다. 그래서 해석이 필요한 값(분야, 지원대상 enum,
-자격 판정 규칙, 활동 방식, 근거 문장)은 **비워 둔다** — 비어 있다는 사실 자체가 옆 파일의 표에
+서술형 자격조건의 판정 규칙, 활동 방식, 근거 문장)은 **비워 둔다** — 비어 있다는 사실 자체가 옆 파일의 표에
 사유와 함께 적혀 있어서, "빠뜨린 것"과 "아직 채울 수단이 없는 것"이 구분된다.
 
 ## 모르는 값을 그럴듯한 값으로 바꾸지 않는다
@@ -47,8 +47,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from src.collectors.government_policy.youthcenter import codes as youth_codes
 from src.collectors.period import judge_period, parse_date_flexible
-from src.core.services.refinement.value_normalization import normalize_regions
+from src.core.services.refinement.value_normalization import (
+    REGION_NAMES,
+    normalize_regions,
+    regions_in_texts,
+)
 from src.core.types.opportunity.enums import (
     LEGACY_CATEGORY_TO_TYPE,
     AgeRestrictionType,
@@ -65,6 +70,9 @@ from src.core.types.opportunity.models import (
     Contact,
     DocumentRef,
     Eligibility,
+    EligibilityCondition,
+    EligibilityRuleGroup,
+    EligibilityRuleSet,
     JobDetails,
     Opportunity,
     OpportunitySource,
@@ -139,7 +147,8 @@ def _organizations(*candidates: tuple[object, OrganizationRole]) -> list[Organiz
 def _regions(candidates: list[str] | None, region_type: RegionType) -> list[RegionRef]:
     """원문 지역 표기를 표준 코드로 바꾼다. 어느 표기에도 걸리지 않는 후보는 **버린다** —
     전국으로 넓히면 그 공고가 지역 필터 전체에 걸리고, 그 추측이 판정에 쓰인다."""
-    return [RegionRef(type=region_type, sido=code) for code in normalize_regions(candidates or [])]
+    texts = [text for text in candidates or [] if isinstance(text, str)]
+    return [RegionRef(type=region_type, sido=code) for code in regions_in_texts(texts)]
 
 
 def _one(value: object) -> list[str]:
@@ -300,6 +309,7 @@ def _build(
     raw_categories: list[str] | None = None,
     regions: list[RegionRef] | None = None,
     eligibility: Eligibility | None = None,
+    eligibility_rules: EligibilityRuleSet | None = None,
     benefits: Benefits | None = None,
     application: Application | None = None,
     job_details: JobDetails | None = None,
@@ -335,6 +345,7 @@ def _build(
         raw_categories=raw_categories or [],
         regions=regions or [],
         eligibility=eligibility if eligibility is not None else Eligibility(),
+        eligibility_rules=eligibility_rules,
         benefits=benefits if benefits is not None else Benefits(),
         application=application if application is not None else Application(),
         job_details=job_details,
@@ -346,6 +357,22 @@ def _build(
 # ---------------------------------------------------------------------------
 # 소스별 변환
 # ---------------------------------------------------------------------------
+
+
+def _central_government_regions(*texts: object) -> list[RegionRef]:
+    """중앙부처 복지서비스의 지역. 이 목록에는 중앙부처가 전국을 대상으로 운영하는 서비스만 있다.
+    특정 지역만 대상으로 하는 서비스는 이름이나 요약에 그 지역이 있으므로, 지역을 가리키는 표현이
+    있으면 전국으로 적지 않고 비워 둔다."""
+    text = " ".join(t for t in (_text(value) for value in texts) if t is not None)
+    if normalize_regions([text]) or _LOCAL_AREA.search(text):
+        return []
+    return [RegionRef(type=RegionType.ELIGIBILITY, sido="NATIONWIDE")]
+
+
+#: 시도 이름 없이 특정 지역을 가리키는 표현.
+_LOCAL_AREA = re.compile(
+    r"서해\s*5도|접경|폐광|댐\s*주변|발전소\s*주변|특별재난|도서민|도서\s*(?:지역|주민)|낙도|섬"
+)
 
 
 def _bokjiro(item: dict, title: str, context: MappingContext) -> Opportunity:
@@ -379,6 +406,8 @@ def _bokjiro(item: dict, title: str, context: MappingContext) -> Opportunity:
                 if text is not None
             ]
         ),
+        regions=_central_government_regions(title, item.get("summary")),
+        benefits=Benefits(benefit_text=_text(item.get("service_content"))),
         application=Application(
             official_url=_text(item.get("detail_url")),
             documents=_documents(item.get("forms"), name_key="name"),
@@ -387,10 +416,126 @@ def _bokjiro(item: dict, title: str, context: MappingContext) -> Opportunity:
     )
 
 
+#: 부서 이름만 있는 기관명("지역경제과"). 어느 기관의 부서인지 알 수 없어 상위 기관을 붙인다.
+_DEPARTMENT_ONLY = re.compile(r"\S+(?:과|팀|담당관|정책관)")
+_CITY = re.compile(r"\S+(?:시|군|구)")
+
+#: 시도 기관 코드 → 이름. 등록기관의 상위 기관 이름이 비어 있고 코드만 있는 정책에 쓴다.
+_PROVINCE_ORGS = {
+    "5690000": "세종특별자치시",
+    "6110000": "서울특별시",
+    "6130000": "전남광주통합특별시",
+    "6260000": "부산광역시",
+    "6270000": "대구광역시",
+    "6280000": "인천광역시",
+    "6290000": "광주광역시",
+    "6300000": "대전광역시",
+    "6310000": "울산광역시",
+    "6410000": "경기도",
+    "6430000": "충청북도",
+    "6440000": "충청남도",
+    "6460000": "전라남도",
+    "6470000": "경상북도",
+    "6480000": "경상남도",
+    "6500000": "제주특별자치도",
+    "6530000": "강원특별자치도",
+    "6540000": "전북특별자치도",
+}
+
+
+def _youth_organization(item: dict, field: str) -> str | None:
+    """기관명. 부서 이름만 있으면 등록기관의 시군구나 시도를 앞에 붙인다."""
+    name = _text(item.get(field))
+    if name is None or not _DEPARTMENT_ONLY.fullmatch(name):
+        return name
+    unit = (_text(item.get("registrant_org")) or "").split()
+    if len(unit) >= 2 and _CITY.fullmatch(unit[1]):
+        return f"{unit[0]} {unit[1]} {name}"
+    parent = _text(item.get("registrant_top_org")) or _PROVINCE_ORGS.get(
+        _text(item.get("registrant_top_org_code")) or ""
+    )
+    return f"{parent} {name}" if parent else name
+
+
+def _youth_income(item: dict) -> str | None:
+    """소득 조건 서술. 금액 단위는 만원이다."""
+    if "연소득" in youth_codes.restrictions("income_code", item.get("income_code")):
+        low, high = _int(item.get("income_min")) or 0, _int(item.get("income_max")) or 0
+        if high and low <= high:
+            return (
+                f"연소득 {low:,}만원 이상 {high:,}만원 이하" if low else f"연소득 {high:,}만원 이하"
+            )
+    text = _text(item.get("income_text"))
+    return text if text and re.search(r"\w", text) else None
+
+
+#: 추가 조건 서술이 나이를 다시 다루는 표현. 군 복무 기간만큼 상한을 늘리는 정책 등이 있어,
+#: 이때는 나이 숫자만으로 부적격을 판정하지 않는다.
+_AGE_EXCEPTION = re.compile(r"\d\s*세|나이|연령|병역|군\s*복무|의무\s*복무|제대")
+#: 거주하지 않아도 되는 경우를 함께 적은 표현(관내 대학·직장, 부모 거주 등). 위와 같은 이유다.
+_RESIDENCE_EXCEPTION = re.compile(r"소재|생활권|근무|재직|재학|직장|사업장|부모|또는|혹은")
+
+
+def _youth_rules(
+    item: dict, regions: list[str], min_age: int | None, max_age: int | None
+) -> EligibilityRuleSet | None:
+    """온통청년이 코드로 주는 자격 조건. 나이와 거주지역은 자동 판정 규칙으로, 나머지는 사람이
+    확인할 조건으로 담는다 — 프로필이 쓰는 어휘와 코드표의 어휘가 달라 비교할 수 없다."""
+    groups: list[EligibilityRuleGroup] = []
+    checks: list[str] = []
+    extra = _text(item.get("additional_qualification"))
+    if min_age is not None or max_age is not None:
+        low = f"{min_age}세 이상" if min_age is not None else ""
+        high = f"{max_age}세 이하" if max_age is not None else ""
+        evidence = " ".join(part for part in ("연령", low, high) if part)
+        if extra and _AGE_EXCEPTION.search(extra):
+            checks.append(evidence)
+        else:
+            groups.append(_rule_group("age", "BETWEEN", [min_age, max_age], evidence))
+    if regions and "NATIONWIDE" not in regions:
+        evidence = "거주지역 " + ", ".join(REGION_NAMES[code] for code in regions)
+        if extra and _RESIDENCE_EXCEPTION.search(extra):
+            checks.append(evidence)
+        else:
+            groups.append(_rule_group("region", "IN", regions, evidence))
+    for label, field in (
+        ("학력", "school_codes"),
+        ("취업상태", "job_codes"),
+        ("전공", "major_codes"),
+        ("특화분야", "special_codes"),
+        ("혼인상태", "marriage_code"),
+    ):
+        names = youth_codes.restrictions(field, item.get(field))
+        if names:
+            checks.append(f"{label}: {', '.join(names)}")
+    income = _youth_income(item)
+    if income:
+        checks.append(f"소득: {income}")
+    if extra:
+        checks.append(extra)
+    excluded = _text(item.get("excluded_target"))
+    if excluded and re.search(r"\w", excluded):
+        checks.append(f"참여 제한: {excluded}")
+    return EligibilityRuleSet(groups=groups, manual_checks=checks) if groups or checks else None
+
+
+def _rule_group(field: str, operator: str, value: list, evidence: str) -> EligibilityRuleGroup:
+    return EligibilityRuleGroup(
+        conditions=[
+            EligibilityCondition(
+                field_name=field, operator=operator, value=value, evidence=evidence
+            )
+        ]
+    )
+
+
 def _youthcenter(item: dict, title: str, context: MappingContext) -> Opportunity:
     restriction, min_age, max_age = _age_eligibility(
         item.get("target_min_age"), item.get("target_max_age")
     )
+    regions = youth_codes.region_codes(item.get("region_codes"))
+    # 상시 신청 정책의 날짜는 사업기간이다. 신청 마감일로 옮기면 없는 마감일이 생긴다.
+    always = item.get("apply_period_code") == youth_codes.APPLY_PERIOD_ALWAYS
     return _build(
         context=context,
         source="youthcenter",
@@ -398,18 +543,20 @@ def _youthcenter(item: dict, title: str, context: MappingContext) -> Opportunity
         legacy_category="youth-policy",
         title=title,
         period=_period(
-            period_status=item.get("period_status"),
-            start=item.get("period_start"),
-            end=item.get("period_end"),
+            period_status="always_open" if always else item.get("period_status"),
+            start=None if always else item.get("period_start"),
+            end=None if always else item.get("period_end"),
             raw_text=item.get("raw_period_text"),
+            activity_start=item.get("business_period_start"),
+            activity_end=item.get("business_period_end"),
         ),
         source_url=_text(item.get("apply_url")) or _text(item.get("ref_url")),
         summary=_text(item.get("description")),
         summary_source=SummarySource.SOURCE,
         description=_text(item.get("support_content")),
         organizations=_organizations(
-            (item.get("supervising_org"), OrganizationRole.SUPERVISING),
-            (item.get("operating_org"), OrganizationRole.OPERATING),
+            (_youth_organization(item, "supervising_org"), OrganizationRole.SUPERVISING),
+            (_youth_organization(item, "operating_org"), OrganizationRole.OPERATING),
         ),
         raw_categories=_raw_categories(
             item.get("keyword"), item.get("category_large"), item.get("category_medium")
@@ -422,6 +569,9 @@ def _youthcenter(item: dict, title: str, context: MappingContext) -> Opportunity
                 text for text in (_text(item.get("additional_qualification")),) if text is not None
             ],
         ),
+        eligibility_rules=_youth_rules(item, regions, min_age, max_age),
+        regions=[RegionRef(type=RegionType.ELIGIBILITY, sido=code) for code in regions],
+        benefits=Benefits(benefit_text=_text(item.get("support_content"))),
         application=Application(
             apply_url=_text(item.get("apply_url")),
             official_url=_text(item.get("ref_url")),
@@ -640,6 +790,9 @@ def _applyhome(item: dict, title: str, context: MappingContext) -> Opportunity:
     )
 
 
+_LH_NAME = "한국토지주택공사"
+
+
 def _lh_apply(item: dict, title: str, context: MappingContext) -> Opportunity:
     return _build(
         context=context,
@@ -655,6 +808,8 @@ def _lh_apply(item: dict, title: str, context: MappingContext) -> Opportunity:
         ),
         source_url=_text(item.get("detail_url")),
         description=_text(item.get("detail_text")),
+        # 한국토지주택공사의 청약 사이트라 모든 공고의 공급 주체가 같다.
+        organizations=_organizations((_LH_NAME, OrganizationRole.SUPERVISING)),
         summary=_space_joined(item.get("region"), item.get("notice_type")),
         summary_source=SummarySource.RULE,
         raw_categories=_raw_categories(item.get("notice_board"), item.get("notice_type")),

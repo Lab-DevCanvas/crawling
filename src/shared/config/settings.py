@@ -386,6 +386,8 @@ class Settings(BaseSettings):
     # 위의 키가 비어 있어야 한다(있으면 그것이 우선해 구독으로 돌 줄 알았던 고리가 종량으로
     # 돈다). 그 검사는 `src/core/services/repair/budget.py`가 소유한다.
     claude_code_oauth_token: str = ""
+    # 자동 수정 고리가 가지를 밀고 PR을 만들고 병합하는 데 쓰는 GitHub 토큰. `gh`와 git이 읽는다.
+    gh_token: str = ""
     anthropic_model: str = "claude-haiku-4-5-20251001"  # 실측 정확도/비용 보고 조정 가능(설정값)
     # 품질 게이트 임계값 — 보수적으로(높게) 잡고 실제 데이터를 관찰하며 조정한다.
     # 하드코딩 매직넘버가 아니라 설정값으로 둔다.

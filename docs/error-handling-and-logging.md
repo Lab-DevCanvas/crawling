@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.8 · 최종 갱신: 2026-12-16
+> 버전: 2.10 · 최종 갱신: 2026-12-17
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -329,7 +329,6 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 |---|---|---|---|---|
 | `auto_repair` | `wake` | 0 | 없음 | CONFIG.timeout |
 | `auto_repair` | `repair` | 0 | 없음 | CONFIG.timeout |
-| `auto_repair` | `deploy_and_verify` | 0 | 없음 | CONFIG.timeout |
 | `auto_repair` | `settle` | 0 | 없음 | CONFIG.timeout |
 | `build_golden_set` | `build` | 0 | 없음 | CONFIG.timeout |
 | `build_golden_set` | `verify` | 0 | 없음 | 없음 |
@@ -337,6 +336,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `collect_sources` | `collect` | 0 | 10분 | CONFIG.source_timeout |
 | `collect_sources` | `record` | 0 | 10분 | 없음 |
 | `collect_sources` | `verify` | 0 | 10분 | 없음 |
+| `collect_sources` | `verify_quality` | 0 | 10분 | 없음 |
 | `daily_digest` | `send` | 1 | 5분 | CONFIG.source_timeout |
 | `daily_digest` | `recurring` | 1 | 5분 | 없음 |
 | `daily_digest` | `marketing_silence` | 1 | 5분 | CONFIG.source_timeout |
@@ -354,6 +354,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `index_changes` | `index` | CONFIG.task_retries | 없음 | CONFIG.timeout |
 | `index_changes` | `verify` | 0 | 없음 | 없음 |
 | `publish_marketing` | `wake` | 0 | 없음 | TRIGGER_TIMEOUT |
+| `publish_marketing` | `confirm` | 0 | 없음 | CONFIRM_POKE_TIMEOUT |
 | `refine_activities` | `check_ready` | 0 | 없음 | CONFIG.timeout |
 | `refine_activities` | `refine` | 0 | 없음 | CONFIG.timeout |
 | `reindex_all` | `choices` | 0 | 없음 | 없음 |

@@ -83,8 +83,6 @@ class LoopState:
 
     #: 지금까지 시도한 횟수.
     attempts: int
-    #: 마지막으로 모든 검사를 통과한 상태의 커밋. 포기할 때 여기로 돌아간다.
-    last_accepted: str | None
     #: 배포 뒤 검증까지 통과했는가.
     verified: bool = False
 
@@ -101,27 +99,24 @@ class Decision:
 def decide(state: LoopState) -> Decision:
     """다시 들어갈지, 멈출지, 되돌릴지.
 
-    상한을 다 썼을 때 **마지막으로 통과한 상태를 지키는** 이유: 고치려던 고장보다 고치다 만 상태가
-    더 나쁘다. 조사한 사례가 같은 결론이었다 — 예산이 끝나면 마지막으로 받아들인 상태를 남긴다.
+    상한을 다 쓰면 병합한 수정을 **되돌리는** 이유: 고치려던 고장보다 고치다 만 상태가 더 나쁘다.
     """
     if state.verified:
         return Decision("stop", "배포 뒤 검증까지 통과했다")
     if state.attempts < MAX_ATTEMPTS:
-        return Decision("retry", f"{state.attempts + 1}번째 시도 (상한 {MAX_ATTEMPTS})")
-    if state.last_accepted is None:
-        return Decision(
-            "rollback",
-            f"상한 {MAX_ATTEMPTS}회를 다 썼고 돌아갈 통과 상태가 없다 — 아무것도 반영하지 않는다",
-        )
+        return Decision("retry", f"{state.attempts + 1}번째 시도를 한다(상한 {MAX_ATTEMPTS})")
     return Decision(
         "rollback",
-        f"상한 {MAX_ATTEMPTS}회를 다 썼다 — {state.last_accepted}로 되돌리고 사람에게 넘긴다",
+        f"상한 {MAX_ATTEMPTS}회를 다 썼다 — 병합한 수정을 되돌리고 사람에게 넘긴다",
     )
 
 
 #: 고리의 자격증명이 들어 있어야 하는 변수. 정제 배치와 **다른 값**을 쓴다 — 둘의 비용을 따로
 #: 보기 위해서다. 같은 값을 쓰면 어느 쪽이 얼마를 썼는지 영원히 알 수 없다.
 LOOP_CREDENTIAL = "CLAUDE_CODE_OAUTH_TOKEN"
+
+#: 가지를 밀고 PR을 만들고 병합하는 데 쓰는 토큰. `gh`가 이 이름을 직접 읽는다.
+GITHUB_CREDENTIAL = "GH_TOKEN"
 
 #: 고리 환경에서 **비어 있어야 하는** 변수.
 #:
@@ -146,5 +141,10 @@ def credential_problem(environment: dict[str, str]) -> str | None:
         return (
             f"{LOOP_CREDENTIAL}가 비어 있다 — 고리가 쓸 자격증명이 없다. 정제 배치와 다른 값을 "
             f"넣는다(같은 값이면 둘의 비용을 가릴 수 없다)."
+        )
+    if not environment.get(GITHUB_CREDENTIAL):
+        return (
+            f"{GITHUB_CREDENTIAL}이 비어 있다 — 고친 것을 밀고 병합할 수 없다. 비밀값 저장소의 "
+            f"운영 환경에 등록하고 다시 배포할 것."
         )
     return None
