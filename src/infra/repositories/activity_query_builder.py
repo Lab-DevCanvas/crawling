@@ -13,7 +13,9 @@ DB를 안 쓰므로 이 파일의 함수들은 Mongo 없이 단위 테스트할 
 from __future__ import annotations
 
 import re
+from datetime import date
 
+from src.core.services.activity_period import EXPIRED, today_kst
 from src.core.services.refinement.quality_gate import PUBLISHED
 from src.core.types.persistence.keyword_search import KEYWORD_SEARCH_FIELDS
 
@@ -39,7 +41,7 @@ def build_filter_query(
     if category:
         query["category"] = category
     if period_status:
-        query["period_status"] = period_status
+        query.update(build_period_status_clause(period_status, today_kst()))
     if region:
         # regions는 배열 필드라 스칼라 값과 비교하면 Mongo가 자동으로 "배열이 이 값을 포함하는지"로
         # 해석한다.
@@ -63,6 +65,17 @@ def build_filter_query(
         # 논리). $exists: False로 그 경우를 명시적으로 함께 포함시킨다.
         query["$or"] = [{"publish_status": PUBLISHED}, {"publish_status": {"$exists": False}}]
     return query
+
+
+def build_period_status_clause(period_status: str, today: date) -> dict:
+    """읽는 날 기준의 기간 상태로 거르는 조건(`activity_period.current_period_status`와 같은 판정).
+
+    `$or`를 쓰지 않는다. 공개 여부와 키워드 조건이 같은 자리를 쓰므로 서로를 덮는다.
+    """
+    ended = {"$gt": "", "$lt": today.isoformat()}
+    if period_status == EXPIRED:
+        return {"$nor": [{"period_status": {"$ne": EXPIRED}, "period_end": {"$not": ended}}]}
+    return {"period_status": period_status, "$nor": [{"period_end": ended}]}
 
 
 def build_deadline_clause(deadline_before: str | None, deadline_after: str | None) -> dict | None:

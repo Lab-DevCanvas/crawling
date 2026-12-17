@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from src.api.schemas.activity import ActivityListResponse, ActivityRead, ActivitySearchResponse
+from src.core.services.activity_period import current_period_status, today_kst
 
 
 def to_activity_read(doc: Mapping[str, Any]) -> ActivityRead:
@@ -18,9 +19,15 @@ def to_activity_read(doc: Mapping[str, Any]) -> ActivityRead:
 
     `opportunity_id`가 없는 문서(이 필드가 생기기 전에 저장돼 아직 재수집을 거치지 않은 문서)는
     `ActivityRepository.upsert_one()`이 저장할 때와 같은 규칙(`f"{source}:{source_native_id}"`)으로
-    즉석 계산해 채운다. 재수집이 한 번 지나가면 DB에 실제 값이 저장돼 이 보정은 쓰이지 않는다."""
+    즉석 계산해 채운다. 재수집이 한 번 지나가면 DB에 실제 값이 저장돼 이 보정은 쓰이지 않는다.
+
+    `period_status`는 읽는 날 기준으로 다시 판정한다(`src/core/services/activity_period.py`)."""
     fields = {k: v for k, v in doc.items() if k != "_id"}
     fields.setdefault("opportunity_id", f"{fields['source']}:{fields['source_native_id']}")
+    if fields.get("period_status"):
+        fields["period_status"] = current_period_status(
+            fields["period_status"], fields.get("period_end"), today_kst()
+        )
     return ActivityRead(id=str(doc["_id"]), **fields)
 
 
