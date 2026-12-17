@@ -5,15 +5,17 @@
 받았는지**만 확인하고, 읽을 수 없으면 진짜 진입점과 같은 종료 코드로 실패한다.
 
 실행:
-    python scripts/record_pipeline_run.py '<요약 JSON>'
+    python scripts/record_pipeline_run.py --encoded <압축해 base64로 바꾼 요약 JSON>
 
 환경으로 바꾸는 것:
     STUB_RECORD_FAILS   비어 있지 않으면 저장 실패(종료 코드 1)로 끝낸다
 """
 
+import base64
 import json
 import os
 import sys
+import zlib
 from pathlib import Path
 
 
@@ -41,12 +43,12 @@ MALFORMED_EXIT = 2
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("[stub] 요약 JSON 하나를 인자로 받는다", file=sys.stderr)
+    if len(sys.argv) != 3 or sys.argv[1] != "--encoded":
+        print("[stub] `--encoded`와 부호화한 요약 하나를 인자로 받는다", file=sys.stderr)
         return MALFORMED_EXIT
     try:
-        summary = json.loads(sys.argv[1])
-    except json.JSONDecodeError as exc:
+        summary = json.loads(zlib.decompress(base64.b64decode(sys.argv[2])))
+    except (ValueError, zlib.error) as exc:
         print(f"[stub] 요약을 읽을 수 없다: {exc}", file=sys.stderr)
         return MALFORMED_EXIT
     sources = summary.get("sources")
