@@ -43,12 +43,12 @@ TIMEOUT_SECONDS: Final = 20
 #: 다음 버전이 열리면 여기만 바꾼다. 없는 버전을 적으면 `Unknown path components`로 거절된다.
 GRAPH_VERSION: Final = "v27.0"
 
-#: Meta가 그림을 가져가는 동안 기다리는 횟수. 넘기면 **실패로 끝낸다** — 무한히 기다리면
+#: 담은 것(container)이 준비되기를 기다리는 횟수. 넘기면 **실패로 끝낸다** — 무한히 기다리면
 #: 회차의 시간 제한에 걸려 그 뒤의 플랫폼이 아예 돌지 못한다.
-IMAGE_WAIT_TRIES: Final = 10
+CONTAINER_WAIT_TRIES: Final = 10
 
 #: 한 번 기다리는 길이.
-IMAGE_WAIT_SECONDS: Final = 3
+CONTAINER_WAIT_SECONDS: Final = 3
 
 
 def _skip(platform: str, what: str) -> PublishResult:
@@ -77,6 +77,7 @@ _META_MEANINGS: Final[dict[int, str]] = {
     4: "앱의 호출 한도를 넘었다",
     10: "앱에 이 동작의 권한이 없다. 개발자 콘솔에서 앱의 권한을 확인할 것",
     17: "계정의 호출 한도를 넘었다",
+    24: "게시할 미디어를 찾지 못했다. 담은 것이 준비되기 전이거나 만료됐다",
     190: "토큰이 만료됐거나 무효다. 다시 발급할 것",
     200: "앱의 권한이 없거나 접근이 차단됐다. 개발자 콘솔에서 앱과 계정의 상태를 확인할 것",
     368: "정책 위반으로 계정이 일시 차단됐다. 계정의 알림을 확인할 것",
@@ -103,6 +104,23 @@ def _refusal(status: int, body: bytes) -> str:
     if status == 401:
         return f"{reason} — 키나 토큰이 유효하지 않다. 다시 발급할 것"
     return reason
+
+
+def _container_state(url: str, access_token: str, field: str) -> str:
+    """담은 것이 준비될 때까지 짧게 기다리고 마지막 상태를 돌려준다.
+
+    준비되기 전에 게시하면 거절된다. Threads는 이때 "그런 미디어가 없다"(24/4279009)고 답한다.
+    상태를 담는 필드의 이름은 플랫폼마다 다르다.
+    """
+    asking = urllib.parse.urlencode({"fields": field, "access_token": access_token})
+    state = ""
+    for attempt in range(CONTAINER_WAIT_TRIES):
+        state = str(_read(f"{url}?{asking}").get(field, ""))
+        if state in ("FINISHED", "ERROR", "EXPIRED"):
+            break
+        if attempt < CONTAINER_WAIT_TRIES - 1:
+            time.sleep(CONTAINER_WAIT_SECONDS)
+    return state
 
 
 def _permalink(url: str, access_token: str) -> str:
@@ -134,7 +152,7 @@ def _failed(platform: str, error: Exception) -> PublishResult:
 
 @dataclass(frozen=True)
 class ThreadsPublisher:
-    """Threads — **두 번 나눠 올린다.** 먼저 담고(container), 그 다음 올린다(publish)."""
+    """Threads — 담고(container), 준비를 기다리고, 올린다(publish)."""
 
     access_token: str
     user_id: str
@@ -160,6 +178,15 @@ class ThreadsPublisher:
                     platform=self.platform,
                     posted=False,
                     reason="담은 글의 식별자가 돌아오지 않았다",
+                )
+            state = _container_state(
+                f"https://graph.threads.net/v1.0/{container}", self.access_token, "status"
+            )
+            if state != "FINISHED":
+                return PublishResult(
+                    platform=self.platform,
+                    posted=False,
+                    reason=f"담은 글이 준비되지 않았다(상태 {state or '모름'})",
                 )
             publishing = urllib.parse.urlencode(
                 {"creation_id": container, "access_token": self.access_token}
@@ -226,23 +253,14 @@ class InstagramPublisher:
                     reason="담은 그림의 식별자가 돌아오지 않았다",
                 )
 
-            asking = urllib.parse.urlencode(
-                {"fields": "status_code", "access_token": self.access_token}
-            )
-            state = ""
-            for attempt in range(IMAGE_WAIT_TRIES):
-                state = str(_read(f"{root}/{container}?{asking}").get("status_code", ""))
-                if state in ("FINISHED", "ERROR"):
-                    break
-                if attempt < IMAGE_WAIT_TRIES - 1:
-                    time.sleep(IMAGE_WAIT_SECONDS)
+            state = _container_state(f"{root}/{container}", self.access_token, "status_code")
             if state != "FINISHED":
                 return PublishResult(
                     platform=self.platform,
                     posted=False,
                     reason=(
                         f"담은 그림이 준비되지 않았다(상태 {state or '모름'}) — "
-                        f"{IMAGE_WAIT_TRIES}번 기다린 뒤 그만뒀다. 그림 주소가 "
+                        f"{CONTAINER_WAIT_TRIES}번까지 기다렸다. 그림 주소가 "
                         "바깥에서 읽히는지 볼 것"
                     ),
                 )

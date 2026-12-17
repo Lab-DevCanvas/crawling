@@ -2,15 +2,16 @@
 사람인 달력 API 파싱 회귀 테스트.
 
 tests/fixtures/saramin_calendar.json(실제 응답 저장본)을 _parse_calendar()에 넣어 검증한다.
-네트워크 호출 없음(_fetch_calendar_raw는 다루지 않음 — docs/testing.md unit 원칙).
+네트워크 호출 없음 — 응답이 필요한 시험은 가짜 응답을 쓴다.
 """
 
 import json
 import os
 
+import httpx
 import pytest
 
-from src.collectors.job.saramin import parser
+from src.collectors.job.saramin import client, parser
 
 FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "fixtures", "saramin_calendar.json")
 
@@ -18,6 +19,19 @@ FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "fixtures", "sarami
 def _load_fixture() -> str:
     with open(FIXTURE_PATH, encoding="utf-8") as f:
         return f.read()
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [("<p>시스템 점검을 진행합니다</p>", "점검 중"), ("없음", "^HTTP 404 응답$")],
+)
+def test_maintenance_is_not_reported_as_a_missing_address(monkeypatch, body, message):
+    """점검 중의 404를 그냥 404로 알리면 주소가 바뀐 것으로 읽혀 엉뚱한 코드를 고치게 된다."""
+    monkeypatch.setattr(
+        client.collector_http, "get", lambda *_a, **_k: httpx.Response(404, text=body)
+    )
+    with pytest.raises(RuntimeError, match=message):
+        client.fetch_calendar_raw("202612")
 
 
 def test_parse_calendar_extracts_open_jobs_for_date_key():
