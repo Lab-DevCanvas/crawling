@@ -1025,7 +1025,7 @@ _필드 없음_
 | `raw_period_text` | `string` 또는 `null` | 아니오 | 상세페이지 접수기간 원문(예: "26.08.11 ~ 26.11.25") |
 | `source` | `string` | 예 | - |
 | `sponsor` | `string` 또는 `null` | 아니오 | (상세) 후원/협찬 기관 |
-| `status` | `string` 또는 `null` | 아니오 | 목록 화면의 진행상태 원문(D-day 포함, 참고용) |
+| `status` | `string` 또는 `null` | 아니오 | 목록 화면의 진행상태("접수중"/"접수예정", D-day 제외) |
 | `target` | `string` 또는 `null` | 아니오 | (상세) 응모대상 |
 | `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
 | `view_count` | `string` 또는 `null` | 아니오 | 조회수 |
