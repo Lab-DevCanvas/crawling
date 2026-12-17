@@ -79,6 +79,9 @@ def fetch_calendar_raw(month_str: str) -> str:
         raise RuntimeError(f"HTTP 요청 실패: {e}") from e
 
     if resp.status_code != 200:
+        # 사이트는 점검 중에도 404를 준다. 구별하지 않으면 주소가 바뀐 것으로 읽힌다.
+        if "시스템 점검" in resp.text:
+            raise RuntimeError(f"사람인이 시스템 점검 중이다(HTTP {resp.status_code})")
         raise RuntimeError(f"HTTP {resp.status_code} 응답")
 
     return resp.text

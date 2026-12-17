@@ -35,10 +35,20 @@ def test_parse_list_extracts_items():
     assert first["source"] == "allcon"
     assert first["contest_id"]
     assert first["title"]
-    # 목록에는 날짜가 없고 D-day 문구만 있다("접수중D-91") — 그래서 목록만으로는 판정할 수
+    # 목록에는 날짜가 없고 상태와 D-day 문구만 있다 — 그래서 목록만으로는 판정할 수
     # 없고 상세를 봐야 한다. 전체 열거형 집합과 비교하던 예전 단언은 무엇이 와도 참이었다.
     assert first["period_status"] == "unknown"
     assert first["period_basis"] == "list_status_text"
+
+
+def test_list_badges_and_countdown_stay_out_of_the_values():
+    """목록의 "새글" 배지가 제목에 붙거나, D-day 때문에 같은 공고가 날마다 달라지지 않는다."""
+    items = AllconCollector._parse_list(
+        (_FIXTURES / "allcon_list.json").read_text(encoding="utf-8")
+    )
+    assert "2026 재생에너지의 날 기념 AI 숏폼 공모전" in [item["title"] for item in items]
+    assert not [item["title"] for item in items if "새글" in item["title"]]
+    assert {item["status"] for item in items} <= {"접수중", "접수예정", "마감"}
 
 
 def test_parse_detail_extracts_fields():

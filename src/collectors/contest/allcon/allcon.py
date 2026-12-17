@@ -36,7 +36,7 @@ fetch_all()은 현재 fetch_today()와 동일 — 안전하게 검증된 1페이
   "contest_id": "541185",               // 올콘 내부 공모전 ID(cl_srl)
   "title": "...",                       // 공모전 제목
   "category": "과학·공학·학술",           // 분야
-  "status": "접수중D-98",                 // 목록 화면의 진행상태 원문(D-day 포함 — 정확한 날짜는 period_* 필드)
+  "status": "접수중",                     // 목록 화면의 진행상태(매일 바뀌는 D-day는 뺀다 — 날짜는 period_* 필드)
   "view_count": "1691",                 // 조회수
   "detail_url": "https://...",          // 상세페이지 링크
   "period_status": "ongoing",           // 기간 판정 결과 — src/collectors/period.py 참고
@@ -77,8 +77,14 @@ def _strip_tags(html: str) -> str:
     return re.sub(r"<[^>]+>", "", html or "").strip()
 
 
+def _first_element_text(html: str, tag: str) -> str:
+    """첫 `tag` 요소의 글자만 읽는다. 목록 칸에는 값 뒤에 "새글" 배지나 D-day가 따라붙는다."""
+    match = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", html or "", re.DOTALL)
+    return _strip_tags(match.group(1) if match else html)
+
+
 def _judge_from_status_text(status: str) -> dict:
-    """목록의 status 텍스트("접수중D-99"/"접수예정D-49"/"마감" 등)로 1차 기간 판정을 만든다.
+    """목록의 status 텍스트("접수중"/"접수예정"/"마감" 등)로 1차 기간 판정을 만든다.
     정확한 날짜가 아니라 대략적인 상태 문구이므로, 상세페이지 조회 전 "명백히 마감"만 걸러내는 용도다."""
     if "마감" in status or "종료" in status:
         return {
@@ -128,12 +134,12 @@ class AllconCollector(BaseCollector):
             title_html = row.get("cl_title", "")
             link_match = re.search(r"href='([^']+)'", title_html)
             detail_url = f"https://www.all-con.co.kr{link_match.group(1)}" if link_match else None
-            status = _strip_tags(row.get("cl_status", ""))
+            status = _first_element_text(row.get("cl_status", ""), "span")
 
             item = {
                 "source": "allcon",
                 "contest_id": row.get("cl_srl"),
-                "title": _strip_tags(title_html),
+                "title": _first_element_text(title_html, "a"),
                 "category": _strip_tags(row.get("cl_cate", "")),
                 "status": status,
                 "view_count": row.get("cl_view"),

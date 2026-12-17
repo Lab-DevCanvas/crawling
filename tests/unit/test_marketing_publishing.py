@@ -263,18 +263,56 @@ def test_the_reported_address_is_the_one_the_platform_gives(monkeypatch, publish
     """게시 응답의 번호로 만든 주소는 열리지 않는다."""
     monkeypatch.setattr(PUBLISHERS, "_call", lambda *_a, **_k: {"id": "17900"})
     monkeypatch.setattr(
-        PUBLISHERS, "_read", lambda _url: {"status_code": "FINISHED", "permalink": permalink}
+        PUBLISHERS,
+        "_read",
+        lambda _url: {"status": "FINISHED", "status_code": "FINISHED", "permalink": permalink},
     )
     result = publisher.publish("글", image_url="https://example.com/a.png")
 
     assert result.posted and result.url == permalink
 
 
+@pytest.mark.parametrize(
+    ("publisher", "field"),
+    [
+        (ThreadsPublisher(access_token="t", user_id="1"), "status"),
+        (InstagramPublisher(access_token="t", account_id="1"), "status_code"),
+    ],
+)
+@pytest.mark.parametrize(("last", "posts"), [("FINISHED", True), ("ERROR", False)])
+def test_nothing_is_published_before_the_container_is_ready(
+    monkeypatch, publisher, field, last, posts
+):
+    """준비되기 전에 게시하면 플랫폼이 "그런 미디어가 없다"고 거절한다."""
+    states = iter(["IN_PROGRESS", "IN_PROGRESS", last])
+    steps: list[str] = []
+
+    def read(url: str) -> dict[str, object]:
+        if "permalink" in url:
+            return {"permalink": "https://example.com/p"}
+        steps.append(next(states))
+        return {field: steps[-1]}
+
+    def call(url: str, **_kwargs: object) -> dict[str, object]:
+        steps.append("publish" if "publish?" in url else "hold")
+        return {"id": "17900"}
+
+    monkeypatch.setattr(PUBLISHERS, "_read", read)
+    monkeypatch.setattr(PUBLISHERS, "_call", call)
+    monkeypatch.setattr(PUBLISHERS.time, "sleep", lambda _seconds: None)
+    result = publisher.publish("글", image_url="https://example.com/a.png")
+
+    assert result.posted is posts
+    assert steps == ["hold", "IN_PROGRESS", "IN_PROGRESS", last] + ["publish"] * posts
+
+
 def test_an_unreadable_address_does_not_undo_a_post(monkeypatch) -> None:
     """글은 이미 올라갔다. 실패로 바꾸면 다음 회차가 같은 글을 다시 올린다."""
 
-    def unreadable(_url: str) -> dict[str, object]:
-        raise TimeoutError
+    def unreadable(url: str) -> dict[str, object]:
+        if "permalink" in url:
+            raise TimeoutError
+        return {"status": "FINISHED"}
 
     monkeypatch.setattr(PUBLISHERS, "_call", lambda *_a, **_k: {"id": "17900"})
     monkeypatch.setattr(PUBLISHERS, "_read", unreadable)

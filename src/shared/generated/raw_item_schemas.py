@@ -25,7 +25,7 @@ class AllconRawItem(BaseModel):
     title: str | None = Field(default=None, description="공모전 제목")
     category: str | None = Field(default=None, description="분야")
     status: str | None = Field(
-        default=None, description="목록 화면의 진행상태 원문(D-day 포함, 참고용)"
+        default=None, description='목록 화면의 진행상태("접수중"/"접수예정", D-day 제외)'
     )
     view_count: str | None = Field(default=None, description="조회수")
     detail_url: str | None = Field(default=None, description="상세페이지 링크")
