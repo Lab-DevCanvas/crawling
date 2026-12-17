@@ -7,8 +7,9 @@ docs/testing.md unit 원칙).
 """
 
 import os
+import tracemalloc
 
-from src.collectors.job.jobkorea import client, parser
+from src.collectors.job.jobkorea import client, parser, rsc
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
@@ -208,3 +209,25 @@ def test_structured_summary_does_not_erase_legacy_career_range():
     html = _load_fixture("jobkorea_positions.html")
     html += '<div data-sentry-component="QualificationItem"><span>경력</span><div>경력 3년 이상</div></div>'
     assert parser.parse_detail(html, {}, "50513204")["experience"] == "경력 3년 이상"
+
+
+# ── 큰 상세페이지 ─────────────────────────────────────────────────
+
+
+def test_a_multi_megabyte_chunk_is_read_without_building_a_backtrack_stack():
+    """본문에 그림을 글로 넣은 공고는 조각 하나가 4MB를 넘는다. 되돌아갈 자리를 글자마다 쌓으면
+    그 조각 하나가 수집 컨테이너의 메모리 상한을 다 쓴다."""
+    body = 'a\\"b' * 1_000_000
+    html = f'<script>self.__next_f.push([1,"{body}"])</script>'
+
+    tracemalloc.start()
+    [match] = rsc.RSC_CHUNK.finditer(html)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert match.end(1) - match.start(1) == len(body)
+    assert peak < 40_000_000
+
+
+def test_a_chunk_without_an_end_is_not_matched():
+    assert rsc.RSC_CHUNK.search('self.__next_f.push([1,"끝나지 않는 글') is None

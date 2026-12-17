@@ -197,3 +197,11 @@ def test_explicit_business_dates_take_precedence(frozen_today):
         }
     )
     assert result["period_end"] == "2026-09-01"
+
+
+def test_the_keyword_order_does_not_depend_on_the_response():
+    """API는 같은 정책의 키워드를 호출마다 다른 순서로 돌려준다."""
+    sorted_list = youthcenter_module._sorted_list
+
+    assert sorted_list("취업, 교육지원,대출") == sorted_list("대출,취업,교육지원")
+    assert sorted_list(None) is None

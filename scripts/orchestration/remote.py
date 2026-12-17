@@ -69,14 +69,22 @@ class RemoteHost:
         return bool(self.name.strip())
 
 
+#: 거절 사유에 적을 앞뒤 글자 수. 인자 전체를 적으면 알림이 앞부분만 싣고 잘려, 정작 문제의 글자가
+#: 어디서 왔는지 보이지 않는다.
+CONTEXT_CHARS = 80
+
+
 def fence(arguments: Sequence[str]) -> None:
     """원격으로 보낼 수 없는 모양이면 거절한다."""
-    for argument in arguments:
+    for position, argument in enumerate(arguments):
         for forbidden in FORBIDDEN_CHARACTERS:
-            if forbidden in argument:
+            at = argument.find(forbidden)
+            if at >= 0:
+                around = argument[max(at - CONTEXT_CHARS, 0) : at + CONTEXT_CHARS]
                 raise RemoteCommandRefused(
-                    f"원격으로 보낼 수 없는 글자가 인자에 있다({forbidden!r}): {argument!r} — "
-                    f"셸이 그 자리에서 명령을 갈라 보내려던 것과 다른 일이 돈다"
+                    f"원격으로 보낼 수 없는 글자가 {position + 1}번째 인자에 있다({forbidden!r}): "
+                    f"…{around!r}… — 셸이 그 자리에서 명령을 갈라 보내려던 것과 다른 일이 돈다. "
+                    f"부르는 쪽이 그 값을 부호화해 보내야 한다"
                 )
 
 

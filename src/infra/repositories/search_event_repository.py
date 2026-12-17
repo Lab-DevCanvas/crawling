@@ -37,6 +37,11 @@ class SearchEventRepository:
             session=session,
         )
 
+    def fingerprints(self, detail_ids: list[str]) -> dict[str, str]:
+        """공고 ID → 마지막으로 기록한 서명. 기록이 없는 공고는 빠진다."""
+        cursor = self.collection.find({"_id": {"$in": detail_ids}}, {"fingerprint": 1})
+        return {doc["_id"]: doc["fingerprint"] for doc in cursor}
+
     def after(self, revision: int, limit: int = 100) -> list[dict]:
         return list(
             self.collection.find({"kind": "event", "revision": {"$gt": revision}}, {"_id": 0})

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 
 import pytest
 
@@ -169,3 +170,46 @@ def test_a_storage_failure_does_not_crash_the_command(monkeypatch, capsys):
 
     assert main([json.dumps(_summary(_row("alpha")))]) == 1
     assert "기록하지 못했다" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# 실패한 소스의 출력이 들어 있는 요약도 기계를 건너온다
+# ---------------------------------------------------------------------------
+def test_a_failed_round_survives_the_trip_to_the_other_machine(recorded):
+    """출력에는 주소의 `&`, 줄바꿈, 셸 문법이 그대로 들어 있다. 그 글자 때문에 명령이 거절되면
+    **실패한 회차일수록** 기록이 남지 않는다."""
+    from scripts.orchestration.containers import (
+        CommandResult,
+        ContainerSpec,
+        SourceOutcome,
+        record_summary,
+        summarize,
+    )
+    from scripts.orchestration.remote import RemoteHost
+
+    output = "GET https://x.example/?a=1&b=2 | $(whoami) `id`; 실패\n" * 2000
+    summary = summarize(
+        [SourceOutcome(source=f"source{n}", exit_code=137, output=output) for n in range(14)]
+    )
+    sent: list[list[str]] = []
+    record_summary(
+        ContainerSpec(
+            image="image",
+            memory_limit="400m",
+            env_file="/etc/taco.env",
+            host=RemoteHost(project="p", zone="z", name="vm"),
+        ),
+        summary,
+        runner=lambda command: (sent.append(list(command)), CommandResult(0, ""))[1],
+    )
+
+    remote = sent[0][-1].removeprefix("--command=")
+    assert len(remote) < 100_000
+    arguments = shlex.split(remote)
+    assert main(arguments[arguments.index("--encoded") :]) == 0
+    assert recorded.count_documents({}) == 14
+
+
+def test_a_broken_encoded_summary_is_reported_not_raised(recorded):
+    assert main(["--encoded", "이것은 부호화한 값이 아니다"]) != 0
+    assert main(["--encoded", "AAAA"]) != 0

@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.26 · 최종 갱신: 2026-12-17
+> 버전: 2.27 · 최종 갱신: 2026-12-18
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -148,9 +148,13 @@ src/collectors/factory.py: build_collectors()      # 소스명 → collector 인
 
 `upsert`의 실제 동작은 raw와 common이 다르다. `ActivityRepository.upsert_one()`은
 `(source, source_native_id)` 키로 `find_one_and_update(..., upsert=True)` 한 번이지만,
-`RawRepository.upsert_one()`(`src/infra/repositories/raw_repository.py`)은 `content_hash`를 비교해
+`RawRepository.upsert_one()`(`src/infra/repositories/raw_repository.py`)은 원문 내용을 비교해
 원문이 바뀌었을 때만 갱신하고 교체 직전 문서를 `raw_<source>_versions`에 보존한다 — 자세한 내용은
 [`mongodb-schema.md`](./mongodb-schema.md)가 소유한다.
+
+여러 건을 저장하는 `upsert_many()`는 둘 다 **묶음으로 읽어 달라진 것만** `upsert_one()`으로 쓰고,
+그대로인 것은 마지막 확인 시각만 한 번에 갱신한다. 전체 목록을 매번 받는 소스는 수천 건 중 대부분이
+그대로여서, 건마다 DB를 오가면 그것만으로 작업 제한 시간을 넘긴다.
 
 이 흐름을 두 진입점이 공유한다:
 

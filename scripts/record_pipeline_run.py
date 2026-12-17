@@ -3,6 +3,10 @@
 
 사용법:
     python scripts/record_pipeline_run.py '<요약 JSON>'
+    python scripts/record_pipeline_run.py --encoded <압축해 base64로 바꾼 요약 JSON>
+
+오케스트레이터는 두 번째 모양으로 부른다. 요약에는 실패한 소스의 출력이 들어 있고, 그 안의 `&` 같은
+글자는 원격 명령에 실을 수 없다(`scripts/orchestration/containers.py`의 `encode_summary`).
 
 ## 왜 이 스크립트가 따로 있는가
 
@@ -31,8 +35,11 @@
 
 from __future__ import annotations
 
+import argparse
+import base64
 import json
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -44,8 +51,6 @@ force_utf8_output()
 from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.crawl_job_repository import CrawlJobRepository  # noqa: E402
 from src.shared.secret_scrub import scrub  # noqa: E402
-
-USAGE = "사용법: python scripts/record_pipeline_run.py '<요약 JSON>'"
 
 
 class MalformedSummary(ValueError):
@@ -121,13 +126,24 @@ def record(summary: dict[str, object]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print(USAGE, file=sys.stderr)
+    parser = argparse.ArgumentParser(description="수집 실행의 결과를 작업 이력에 남긴다")
+    parser.add_argument("summary", nargs="?", help="요약 JSON")
+    parser.add_argument("--encoded", help="zlib으로 압축해 base64로 바꾼 요약 JSON")
+    try:
+        args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    if (args.summary is None) == (args.encoded is None):
+        print("[record_pipeline_run] 요약 하나를 넘겨야 한다", file=sys.stderr)
         return 2
     try:
-        summary = json.loads(args[0])
-    except ValueError as exc:
+        text = (
+            zlib.decompress(base64.b64decode(args.encoded, validate=True)).decode("utf-8")
+            if args.encoded is not None
+            else args.summary
+        )
+        summary = json.loads(text)
+    except (ValueError, zlib.error) as exc:
         print(f"[record_pipeline_run] 요약을 읽을 수 없다: {exc}", file=sys.stderr)
         return 2
     if not isinstance(summary, dict):

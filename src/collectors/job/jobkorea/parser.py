@@ -32,15 +32,13 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from src.collectors.job.jobkorea.rsc import job_queries
+from src.collectors.job.jobkorea.rsc import RSC_CHUNK, job_queries
 from src.collectors.job.jobkorea.structured_detail import structured_detail
 
 _DATE_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})")
 _JOB_ID_RE = re.compile(r"GI_Read/(\d+)", re.IGNORECASE)
 # 주소에서 지역명이 끝나는 지점 판별(숫자·도로명 접미사 등)
 _ADDR_STOP_RE = re.compile(r"\d|로$|길$|대로$|번지$|호$|가$")
-# RSC 스트리밍 청크 — 상세페이지의 React Query 캐시가 이 안에 문자열로 들어 있다.
-_RSC_CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.DOTALL)
 
 
 def parse_date(date_str: str) -> str | None:
@@ -140,7 +138,7 @@ def extract_job_category(html_text: str, classification: dict) -> list:
     룩업 테이블에 없는 코드는 버린다(테이블이 비어 있으면 빈 목록).
     """
     codes: list = []
-    for m in _RSC_CHUNK_RE.finditer(html_text):
+    for m in RSC_CHUNK.finditer(html_text):
         try:
             inner = json.loads('"' + m.group(1) + '"')
         except (ValueError, UnicodeDecodeError):

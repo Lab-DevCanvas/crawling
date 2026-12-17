@@ -33,11 +33,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import json
 import pathlib
 import re
 from types import TracebackType
 from typing import Final
+
+from scripts.orchestration.diagnostics import redact
 
 #: 이 파일은 `<저장소>/scripts/orchestration/`에 있다.
 REPO_ROOT: Final = pathlib.Path(__file__).resolve().parents[2]
@@ -53,6 +56,12 @@ NEWLINE = chr(10)
 
 #: 한 이벤트에 담을 호출 흐름의 깊이. 터진 자리에 가까운 쪽부터 센다.
 MAX_FRAMES = 20
+
+#: 실패한 소스의 출력에서 이벤트에 싣는 길이. 오류 문구는 출력의 끝에 있다.
+MAX_OUTPUT_TAIL = 1_500
+
+#: 상한에 걸려 끝난 종료 코드 → 걸린 상한.
+_LIMITS: Final = {137: "memory", 124: "time"}
 
 
 def _relative(path: str) -> str:
@@ -116,6 +125,10 @@ def from_exception(
     }
 
 
+def _limit_of(exit_code: object) -> str:
+    return _LIMITS.get(exit_code, "") if isinstance(exit_code, int) else ""
+
+
 def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
     """수집 회차의 실패를 **기계가 읽을 수 있는 사실**로. 성공이면 `None`.
 
@@ -127,8 +140,9 @@ def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
     사유 한 줄과 따로 두는 이유: 사람이 읽는 문장과 기계가 읽는 값은 수명이 다르다. 문장을
     다듬는 날 값까지 바뀌면 분류가 조용히 틀리기 시작하고, 그 틀림은 아무것도 실패시키지 않는다.
 
-    `out_of_memory`를 따로 싣는 이유: 상한에 걸려 죽은 수집은 코드를 고쳐서 낫는 고장이 아니다.
-    그 구분이 값에 없으면 고리가 파서를 고치려 든다.
+    `limit`을 따로 싣는 이유: 메모리나 시간 상한에 걸린 수집은 고치는 방법이 다르다. 틀린 파싱을
+    찾는 것이 아니라 **같은 결과를 더 적은 메모리나 왕복으로** 만들어야 한다. 그 구분이 값에 없으면
+    고리가 파서의 동작을 바꾸려 든다.
     """
     failed = summary.get("failed_sources")
     failed_sources = [str(name) for name in failed] if isinstance(failed, list) else []
@@ -144,18 +158,33 @@ def failure_event(summary: dict, *, empty: bool = False) -> dict | None:
     outputs = summary.get("failure_output")
     outputs = outputs if isinstance(outputs, dict) else {}
     kinds: dict = {}
-    frames: list[dict] = []
+    per_source: list[list[dict]] = []
     if isinstance(records, list):
         for record in records:
             if not isinstance(record, dict) or record.get("ok"):
                 continue
             source = str(record.get("source", ""))
+            output = str(outputs.get(source) or record.get("output") or "")
             kinds[source] = {
                 "exit_code": record.get("exit_code"),
-                "out_of_memory": bool(record.get("out_of_memory")),
+                "limit": _limit_of(record.get("exit_code")),
                 "failed_items": record.get("failed_items"),
+                "output_tail": redact(output)[-MAX_OUTPUT_TAIL:],
             }
-            frames += frames_in(str(outputs.get(source) or record.get("output") or ""))
+            # 출력에 호출 흐름이 없거나 상한에 걸린 자리가 저장·전송 쪽이어도, 원인은 그 소스가
+            # 일하는 방식에 있을 수 있으므로 수집기 파일을 함께 적는다.
+            per_source.append(
+                frames_in(output)[:MAX_FRAMES]
+                + [
+                    {"file": path, "line": 1, "function": source}
+                    for path in _collector_files(source)
+                ]
+            )
+    # 여러 소스가 함께 실패하면 번갈아 담는다. 이어 붙이면 앞 소스의 깊은 흐름이 상한을 다 써
+    # 뒤 소스의 자리가 하나도 남지 않는다.
+    frames = [
+        frame for row in itertools.zip_longest(*per_source) for frame in row if frame is not None
+    ]
     return {
         "code": "COLLECTION_ROUND",
         "details": {
@@ -227,20 +256,33 @@ def _collector_files(source: str) -> list[str]:
 
 
 #: 파이썬 역추적 한 줄의 모양. 이 모양은 언어가 정한 것이라 문구처럼 다듬어지지 않는다.
-_TRACEBACK_LINE = re.compile(r'File "([^"]+)", line (\d+), in (\S+)')
+#: `line N` 뒤에 쉼표가 없는 것은 `faulthandler`가 적은 줄이다(`scripts/limit_watch.py`).
+_TRACEBACK_LINE = re.compile(r'File "([^"]+)", line (\d+)(,?) in (\S+)')
+
+#: `faulthandler`가 호출 흐름 하나를 시작하는 줄.
+_DUMP_HEADER = "(most recent call first):"
 
 
 def frames_in(output: str) -> list[dict]:
     """원격 컨테이너가 남긴 출력에서 **저장소 안** 호출 자리를 긁어 온다.
 
-    터진 자리가 가장 뒤에 있으므로 뒤집어 돌려준다 — 고쳐야 할 곳이 거기다.
+    고쳐야 할 곳이 터진 자리이므로 그쪽부터 돌려준다. 역추적은 터진 자리를 가장 뒤에 적어 뒤집고,
+    `faulthandler`는 가장 앞에 적으므로 그대로 둔다. 상한에 걸린 기록이 여럿이면 마지막 것이 끝나기
+    직전의 자리다.
     """
-    found = []
+    raised: list[dict] = []
+    dumped: list[dict] = []
+    last_dump = output.rfind(_DUMP_HEADER)
     for match in _TRACEBACK_LINE.finditer(output):
         path = _inside_repo(match.group(1))
-        if path:
-            found.append({"file": path, "line": int(match.group(2)), "function": match.group(3)})
-    return list(reversed(found))
+        if not path:
+            continue
+        frame = {"file": path, "line": int(match.group(2)), "function": match.group(4)}
+        if match.group(3):
+            raised.append(frame)
+        elif match.start() > last_dump:
+            dumped.append(frame)
+    return list(reversed(raised)) + dumped
 
 
 #: 저장소 안이라고 볼 수 있는 첫 칸. 컨테이너 안의 저장소 뿌리는 이 기계의 뿌리와 다르므로

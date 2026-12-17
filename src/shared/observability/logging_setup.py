@@ -58,3 +58,8 @@ def configure_logging(settings: Settings) -> None:
 
     # DB 드라이버의 DEBUG에는 검색어·원문 응답이 포함될 수 있어 로컬에서도 억제한다.
     logging.getLogger("pymongo").setLevel(logging.WARNING)
+
+    # HTTP 클라이언트의 INFO는 요청 주소 전체를 적는다. 공공 API는 인증키를 주소에 싣고, 이 로그는
+    # 비밀값을 지우는 스트림(`scrubbed_output`)보다 먼저 만들어져 키가 그대로 남는다.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

@@ -77,7 +77,6 @@ from src.core.types.audit_event import AuditKind  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
 from src.shared.errors.repair import RepairLedgerIncomplete  # noqa: E402
 
-#: 한 파일에서 맥락으로 읽을 글자 수의 상한.
 #: 이 저장소를 돌릴 수 있는 가장 낮은 해석기.
 #:
 #: 실제로 걸렸다: 3.11에서 돌렸더니 PEP 695 문법(`async def _run[T](...)`)에서 시험 수집이
@@ -100,7 +99,16 @@ CI_WORKFLOW = ("ci.yml", "push")
 DEPLOY_WORKFLOW = ("deploy-gcp.yml", "workflow_run")
 VERIFY_WORKFLOW = ("server-verify.yml", "workflow_run")
 
-MAX_CONTEXT_CHARS = 8000
+#: 한 파일에서 맥락으로 읽을 글자 수의 상한. 더 큰 파일은 앞부분과 터진 자리 주변만 싣는다.
+MAX_CONTEXT_CHARS = 30_000
+#: 한 회차가 맥락으로 읽을 글자 수의 상한. 넘으면 뒤의 파일을 싣지 않는다. 진단과 수정이 같은 맥락을
+#: 많으면 세 번 읽으므로 `budget.MAX_ROUND_TOKENS`의 3분의 1보다 작아야 한다.
+MAX_TOTAL_CONTEXT_CHARS = 100_000
+#: 큰 파일을 발췌할 때 앞부분의 줄 수(불러오기와 상수)와 터진 줄 앞뒤의 줄 수.
+EXCERPT_HEAD_LINES = 60
+EXCERPT_AROUND_LINES = 120
+#: 쓸 수 없는 수정안을 돌려받았을 때 사유를 붙여 다시 묻는 횟수.
+MAX_EDIT_RETRIES = 1
 
 
 @dataclass(frozen=True)
@@ -247,18 +255,55 @@ class ScriptedModel:
         return self.replies[len(self.calls) - 1]
 
 
-def read_context(root: Path, paths: Sequence[str]) -> dict[str, str]:
+def excerpt(text: str, lines_of_interest: Sequence[int]) -> str:
+    """상한을 넘는 파일에서 앞부분과 `lines_of_interest` 주변만 남긴다. 생략한 자리를 표시한다.
+
+    앞에서부터 자르면 정작 터진 줄이 빠지고, 모형은 보지 못한 코드를 짐작해 고친다.
+    """
+    lines = text.splitlines(keepends=True)
+    kept = set(range(min(EXCERPT_HEAD_LINES, len(lines))))
+    size = sum(len(lines[index]) for index in kept)
+    for line in lines_of_interest:
+        for index in range(line - 1 - EXCERPT_AROUND_LINES, line + EXCERPT_AROUND_LINES):
+            if index in kept or not 0 <= index < len(lines):
+                continue
+            size += len(lines[index])
+            if size > MAX_CONTEXT_CHARS:
+                break
+            kept.add(index)
+    shown: list[str] = []
+    previous = -1
+    for index in [*sorted(kept), len(lines)]:
+        if index > previous + 1:
+            shown.append(f"(… {previous + 2}~{index}번째 줄 생략 …){NEWLINE}")
+        if index < len(lines):
+            shown.append(lines[index])
+        previous = index
+    return "".join(shown)
+
+
+def read_context(
+    root: Path, paths: Sequence[str], frames: Sequence[diagnose.Frame] = ()
+) -> dict[str, str]:
     """맥락으로 읽는다. 없는 파일은 **조용히 건너뛰지 않고 그 사실을 값으로 남긴다.**
 
-    사라진 파일이 그냥 빠지면 모형은 그 자리가 원래 없다고 보고 짐작으로 고친다.
+    사라진 파일이 그냥 빠지면 모형은 그 자리가 원래 없다고 보고 짐작으로 고친다. 전체 상한을 넘어
+    싣지 못한 파일은 결과에서 빠지고, 읽지 않은 파일이므로 바꿀 수도 없다.
     """
     gathered: dict[str, str] = {}
+    total = 0
     for path in paths:
         target = root / path
         if not target.is_file():
             gathered[path] = "(이 자리에 파일이 없다 — 지워졌거나 경로가 바뀌었다)"
             continue
-        gathered[path] = target.read_text(encoding="utf-8", errors="replace")[:MAX_CONTEXT_CHARS]
+        text = target.read_text(encoding="utf-8", errors="replace")
+        if len(text) > MAX_CONTEXT_CHARS:
+            text = excerpt(text, [frame.line for frame in frames if frame.file == path])
+        total += len(text)
+        if gathered and total > MAX_TOTAL_CONTEXT_CHARS:
+            break
+        gathered[path] = text
     return gathered
 
 
@@ -352,6 +397,8 @@ class Signal:
     http_status: int | None = None
     details: dict[str, object] | None = None
     exception: str = ""
+    #: 오류가 남긴 문장. 분류에는 쓰지 않고(문구는 바뀐다) 모형이 원인을 찾는 데만 쓴다.
+    message: str = ""
     frames: tuple[diagnose.Frame, ...] = ()
     trace_id: str = ""
 
@@ -384,6 +431,7 @@ def signal_from_event(event: dict[str, object]) -> Signal:
         http_status=int(cast(int | str, status)) if status is not None else None,
         details=event.get("details"),  # type: ignore[arg-type]
         exception=str(event.get("exception", "")),
+        message=str(event.get("message") or ""),
         frames=frames,
         trace_id=str(event.get("trace_id", "")),
     )
@@ -492,8 +540,16 @@ def records_for_ledger(changes: Sequence[fences.Change]) -> tuple[ledger.ChangeR
 
 
 PROPOSAL_FORMAT = """\
-{"changes": [{"path": "src/...", "content": "<바꾼 뒤의 전체 본문>",
-  "rationale": "<이 변경이 고친 오류와 어떻게 이어지는지>", "kind": "code" 또는 "test"}]}"""
+{"changes": [
+  {"path": "<이미 있는 파일>", "edits": [{"old": "<파일에 있는 그대로의 글>", "new": "<바꿀 글>"}],
+   "rationale": "<이 변경이 고친 오류와 어떻게 이어지는지>", "kind": "code" 또는 "test"},
+  {"path": "<새 파일>", "content": "<전체 본문>", "rationale": "...", "kind": "test"}]}
+`old`는 그 파일에 **정확히 한 번** 나와야 한다. 들여쓰기와 줄바꿈까지 그대로 옮기고, 한 번만 나오도록
+앞뒤 줄을 포함한다."""
+
+
+class ProposalUnusable(RuntimeError):
+    """수정안을 파일에 적용할 수 없다. 사유를 붙여 다시 물으면 나을 수 있다."""
 
 
 @dataclass(frozen=True)
@@ -507,29 +563,67 @@ class ProposedChange:
     kind: str = "code"
 
 
-def proposal_from_reply(text: str) -> list[ProposedChange]:
+def proposal_from_reply(text: str, root: Path) -> list[ProposedChange]:
     """모형의 답에서 수정안을 꺼낸다. 모양이 아니면 **예외로 멈춘다** — 빈 수정안으로 이어가면
     그 회차가 "바꾼 것이 없다"로 기록되고, 모형이 답을 못 낸 것과 구별되지 않는다."""
-    payload = json.loads(_json_block(text))
+    try:
+        payload = json.loads(_json_block(text))
+    except ValueError as broken:
+        raise ProposalUnusable(f"답이 올바른 JSON이 아니다: {broken}") from broken
     changes = payload.get("changes")
     if not isinstance(changes, list) or not changes:
-        raise RuntimeError("수정안에 변경이 하나도 없다")
-    return [
-        ProposedChange(
-            path=str(item["path"]).replace("\\", "/"),
-            content=str(item["content"]),
+        raise ProposalUnusable("수정안에 변경이 하나도 없다")
+    proposed: dict[str, ProposedChange] = {}
+    for item in changes:
+        if not isinstance(item, dict) or not item.get("path"):
+            raise ProposalUnusable("변경에 `path`가 없다")
+        path = str(item["path"]).replace("\\", "/")
+        if path in proposed:
+            raise ProposalUnusable(f"{path}: 한 파일의 변경은 한 항목에 모아야 한다")
+        proposed[path] = ProposedChange(
+            path=path,
+            content=_content_after(root, path, item),
             rationale=str(item.get("rationale", "")),
-            kind=str(item.get("kind", "code")),
+            # 시험인지는 경로로 정한다. 표시가 틀리면 코드가 "시험"으로 먼저 올라가 네 번 돌리는
+            # 절차가 다른 것을 잰다.
+            kind="test" if path.startswith(fences.TEST_PREFIX) else "code",
         )
-        for item in changes
-    ]
+    return list(proposed.values())
+
+
+def _content_after(root: Path, path: str, item: dict[str, object]) -> str:
+    """변경을 적용한 뒤의 본문. 파일에 쓰지 않는다."""
+    target = root / path
+    before = target.read_text(encoding="utf-8") if target.is_file() else None
+    edits = item.get("edits")
+    if not isinstance(edits, list) or not edits:
+        if "content" not in item:
+            raise ProposalUnusable(f"{path}: `edits`도 `content`도 없다")
+        if before is not None and len(before) > MAX_CONTEXT_CHARS:
+            raise ProposalUnusable(
+                f"{path}: 일부만 보여 준 파일을 통째로 바꿀 수 없다 — 보지 못한 부분이 사라진다. "
+                f"`edits`로 바꿀 것"
+            )
+        return str(item["content"])
+    if before is None:
+        raise ProposalUnusable(f"{path}: 없는 파일에는 `edits`를 쓸 수 없다")
+    after = before
+    for edit in edits:
+        old = str(edit.get("old", "")) if isinstance(edit, dict) else ""
+        found = after.count(old) if old else 0
+        if found != 1:
+            raise ProposalUnusable(
+                f"{path}: `old`가 파일에 {found}번 나온다(정확히 한 번이어야 한다): {old[:200]!r}"
+            )
+        after = after.replace(old, str(edit.get("new", "")))
+    return after
 
 
 def _json_block(text: str) -> str:
     """답에서 JSON 덩어리만. 모형이 앞뒤에 글을 붙이는 것을 실패로 만들지 않는다."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
-        raise RuntimeError(f"답에서 JSON을 찾지 못했다: {text[:200]}")
+        raise ProposalUnusable(f"답에서 JSON을 찾지 못했다: {text[:200]}")
     return text[start : end + 1]
 
 
@@ -650,6 +744,14 @@ DIAGNOSE_PROMPT = """\
 
 거절을 code로 보지 말 것. 거절을 "고치면" 그 검사가 약해지고, 오류와 함께 울타리가 사라진다.
 
+메모리나 시간 상한에 걸린 것(`limit`이 memory나 time)은, 코드가 같은 일을 더 적은 메모리나 더 적은
+왕복으로 할 수 있으면 code다. 그때는 무엇이 메모리나 시간을 쓰는지 자리를 집어 적는다. 상한 자체가
+작거나 외부 사이트가 느려서 걸린 것이면 environment다.
+
+`읽기 전용`이라고 적힌 파일은 고칠 수 없다. 거기를 고쳐야만 낫는 오류라면 environment로 답하고 어디를
+어떻게 고쳐야 하는지 적는다 — 사람이 이어받는다. 그 파일을 **부르는 쪽**이 잘못 부른 것이면 부르는 쪽이
+고칠 자리다.
+
 신호:
 {signal}
 
@@ -666,7 +768,9 @@ EDIT_PROMPT = """\
   — `skipif`, `xfail`, `importorskip`, `collect_ignore` 어느 것도 쓰지 않는다. 이 자리에서
   건너뛸 이유는 없다: 고친 것이 맞는지 재지 못하는 시험은 증거가 아니다. 울타리가 이것을
   막으므로, 썼다면 그 회차는 통째로 버려진다.
-- 검사기(`scripts/check_*`), CI 설정, 배포, 배포 검증기는 바꿀 수 없다.
+- 다음은 바꿀 수 없다. 하나라도 바꾸면 회차가 통째로 버려진다: {read_only}
+- 메모리나 시간 상한에 걸린 오류는 **같은 결과를** 더 적은 메모리나 왕복으로 얻게 고친다. 상한을
+  늘리거나, 수집하는 항목·필드를 줄이거나, 결과를 자르지 않는다.
 - 바꾼 파일마다 그 변경이 고친 오류와 어떻게 이어지는지 적는다(스무 자 이상).
 - **고치기 전에는 빨갛고 고친 뒤에는 초록인 시험**을 함께 쓴다. 고치기 전에도 통과하는 시험은
   인정되지 않는다.
@@ -682,9 +786,24 @@ EDIT_PROMPT = """\
 
 JSON만 돌려준다: {format}"""
 
+RETRY_PROMPT = """\
+{prompt}
+
+앞서 낸 수정안은 적용하지 못했다. 사유:
+{problem}
+
+같은 조건으로 전체 수정안을 다시 낸다."""
+
 
 def _rendered_context(context: dict[str, str]) -> str:
-    return NEWLINE.join(f"--- {path} ---{NEWLINE}{body}" for path, body in context.items())
+    return NEWLINE.join(
+        f"--- {path}{' (읽기 전용)' if fences.is_read_only(path) else ''} ---{NEWLINE}{body}"
+        for path, body in context.items()
+    )
+
+
+def _read_only_list() -> str:
+    return ", ".join(f"`{pattern}`" for pattern, _ in (*fences.READ_ONLY, *fences.READ_ONLY_NAMES))
 
 
 NEWLINE = chr(10)
@@ -724,7 +843,7 @@ def one_round(
     if early is not None:
         return Round(refusal=early)
     plan = diagnose.context_plan(list(signal.frames), extra=extra_context)
-    context = read_context(workspace.root, plan)
+    context = read_context(workspace.root, plan, signal.frames)
     rendered = _rendered_context(context)
     described = json.dumps(
         {
@@ -732,6 +851,8 @@ def one_round(
             "http_status": signal.http_status,
             "details": signal.details,
             "exception": signal.exception,
+            "message": signal.message,
+            "frames": [f"{one.file}:{one.line} {one.function}" for one in signal.frames],
         },
         ensure_ascii=False,
     )
@@ -751,20 +872,24 @@ def one_round(
     if refusal is not None:
         return Round(refusal=refusal)
 
-    calls.append(
-        ModelCall(
-            "edit",
-            diagnose.SMALL,
-            EDIT_PROMPT.format(
-                signal=described,
-                diagnosis=verdict_text.get("why", ""),
-                context=rendered,
-                format=PROPOSAL_FORMAT,
-            ),
-        )
+    edit_prompt = EDIT_PROMPT.format(
+        signal=described,
+        diagnosis=verdict_text.get("why", ""),
+        context=rendered,
+        read_only=_read_only_list(),
+        format=PROPOSAL_FORMAT,
     )
-    replies.append(model(calls[-1]))
-    proposed = proposal_from_reply(replies[-1].text)
+    prompt = edit_prompt
+    for attempt in range(MAX_EDIT_RETRIES + 1):
+        calls.append(ModelCall("edit", diagnose.SMALL, prompt))
+        replies.append(model(calls[-1]))
+        try:
+            proposed = proposal_from_reply(replies[-1].text, workspace.root)
+            break
+        except ProposalUnusable as problem:
+            if attempt == MAX_EDIT_RETRIES:
+                return Round(refusal=Refusal(f"모형의 수정안을 적용할 수 없다: {problem}"))
+            prompt = RETRY_PROMPT.format(prompt=edit_prompt, problem=problem)
     changes = as_fence_changes(workspace.root, proposed)
 
     ok, crossed, other_reasons = diagnose.may_proceed(

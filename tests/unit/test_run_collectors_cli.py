@@ -38,6 +38,8 @@ def cli(monkeypatch):
     monkeypatch.setattr(module, "get_batch_db", lambda: object())
     monkeypatch.setattr(module, "ensure_indexes", lambda db=None: None)
     monkeypatch.setattr(module, "MongoCrawlStorage", lambda db, retry=None: object())
+    # 시험 프로세스의 신호 처리를 바꾸지 않는다.
+    monkeypatch.setattr(module, "watch_limits", lambda: None)
     return module
 
 
@@ -128,3 +130,27 @@ def test_disabled_sources_are_listed_separately_from_failures(cli, monkeypatch, 
 
     assert "건너뛴 소스: bokjiro, applyhome" in out
     assert "전체 소스 성공(비활성화된 소스 제외)" in out
+
+
+def test_a_crash_leaves_the_place_it_happened(cli, monkeypatch, capsys):
+    """사유 한 줄만 남기면 자동 수정 고리가 어느 코드를 읽어야 하는지 알 수 없다."""
+
+    def _raise(storage, source):
+        raise ValueError("형식이 다르다")
+
+    monkeypatch.setattr(cli, "run_source", _raise)
+    assert cli.main(["saramin"]) == 1
+
+    err = capsys.readouterr().err
+    assert "Traceback (most recent call last)" in err
+    assert "in _raise" in err
+
+
+def test_request_addresses_are_not_logged(cli, monkeypatch):
+    """공공 API는 인증키를 주소에 싣는다. HTTP 클라이언트의 요청 로그가 켜져 있으면 키가 남는다."""
+    import logging
+
+    monkeypatch.setattr(cli, "build_collectors", lambda: {})
+    logging.getLogger("httpx").setLevel(logging.NOTSET)
+    cli.main(["--list"])
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
