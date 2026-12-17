@@ -162,7 +162,6 @@ class ClaudeCli:
             [
                 self.executable,
                 "-p",
-                call.prompt,
                 "--model",
                 model,
                 "--output-format",
@@ -178,6 +177,8 @@ class ClaudeCli:
                 "--max-turns",
                 str(MAX_MODEL_TURNS),
             ],
+            # 인자로 넘기지 않는다. 리눅스는 인자 하나를 128KB로 제한하고, 한글 맥락은 그보다 크다.
+            input=call.prompt,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -578,12 +579,19 @@ def proposal_from_reply(text: str, root: Path) -> list[ProposedChange]:
         if not isinstance(item, dict) or not item.get("path"):
             raise ProposalUnusable("변경에 `path`가 없다")
         path = str(item["path"]).replace("\\", "/")
-        if path in proposed:
-            raise ProposalUnusable(f"{path}: 한 파일의 변경은 한 항목에 모아야 한다")
+        # 한 파일의 변경을 여러 항목으로 나눠 낼 수 있다. 앞 항목을 적용한 본문에 이어서 적용한다.
+        earlier = proposed.get(path)
+        target = root / path
+        before = (
+            earlier.content
+            if earlier
+            else (target.read_text(encoding="utf-8") if target.is_file() else None)
+        )
+        reasons = [earlier.rationale if earlier else "", str(item.get("rationale", ""))]
         proposed[path] = ProposedChange(
             path=path,
-            content=_content_after(root, path, item),
-            rationale=str(item.get("rationale", "")),
+            content=_content_after(path, before, item),
+            rationale=NEWLINE.join(reason for reason in reasons if reason),
             # 시험인지는 경로로 정한다. 표시가 틀리면 코드가 "시험"으로 먼저 올라가 네 번 돌리는
             # 절차가 다른 것을 잰다.
             kind="test" if path.startswith(fences.TEST_PREFIX) else "code",
@@ -591,10 +599,8 @@ def proposal_from_reply(text: str, root: Path) -> list[ProposedChange]:
     return list(proposed.values())
 
 
-def _content_after(root: Path, path: str, item: dict[str, object]) -> str:
-    """변경을 적용한 뒤의 본문. 파일에 쓰지 않는다."""
-    target = root / path
-    before = target.read_text(encoding="utf-8") if target.is_file() else None
+def _content_after(path: str, before: str | None, item: dict[str, object]) -> str:
+    """`before`에 변경을 적용한 본문. 파일에 쓰지 않는다."""
     edits = item.get("edits")
     if not isinstance(edits, list) or not edits:
         if "content" not in item:
@@ -771,6 +777,10 @@ EDIT_PROMPT = """\
 - 다음은 바꿀 수 없다. 하나라도 바꾸면 회차가 통째로 버려진다: {read_only}
 - 메모리나 시간 상한에 걸린 오류는 **같은 결과를** 더 적은 메모리나 왕복으로 얻게 고친다. 상한을
   늘리거나, 수집하는 항목·필드를 줄이거나, 결과를 자르지 않는다.
+- **진단이 짚은 주된 원인을 먼저 고친다.** 곁가지 개선만 하면 고장은 그대로 남는다. 원인을 고치는 데
+  필요하지 않은 변경은 하지 않는다.
+- 시험은 **그 원인을** 재현한다. 메모리면 문제의 크기와 같은 입력을 넣고 `tracemalloc`의 최고치를,
+  왕복이면 호출 횟수를 잰다. 함수가 몇 번 불렸는지 같은 간접 증거로 메모리 문제를 대신하지 않는다.
 - 바꾼 파일마다 그 변경이 고친 오류와 어떻게 이어지는지 적는다(스무 자 이상).
 - **고치기 전에는 빨갛고 고친 뒤에는 초록인 시험**을 함께 쓴다. 고치기 전에도 통과하는 시험은
   인정되지 않는다.

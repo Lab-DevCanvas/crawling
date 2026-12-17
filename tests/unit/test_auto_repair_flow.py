@@ -423,6 +423,7 @@ class TestHowTheModelIsCalled:
 
         def fake_run(command, **kwargs):
             seen["command"] = [str(part) for part in command]
+            seen["input"] = kwargs.get("input")
             return Finished()
 
         monkeypatch.setattr("scripts.repair_round.subprocess.run", fake_run)
@@ -434,6 +435,9 @@ class TestHowTheModelIsCalled:
         assert command[command.index("--allowedTools") + 1] == ""
         assert "--tools=" in command
         assert "--max-turns" in command
+        # 인자 하나는 128KB를 넘지 못하므로 질문은 표준 입력으로 간다.
+        assert seen["input"] == "무엇이 터졌는가"
+        assert "무엇이 터졌는가" not in command
 
     def test_a_failed_call_says_why(self, monkeypatch):
         """JSON 출력의 실패 사유는 표준 출력에 있다. 표준 오류만 보면 사유가 빈칸이 된다."""

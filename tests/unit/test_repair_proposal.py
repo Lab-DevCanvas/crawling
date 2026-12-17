@@ -74,6 +74,18 @@ def test_edits_change_only_what_they_name(root):
     assert change.content == "def body(html):\n    return html\n"
 
 
+def test_changes_to_one_file_can_come_in_parts(root):
+    [change] = proposal_from_reply(
+        _reply(
+            {"path": _TARGET, "edits": [{"old": "html", "new": "text"}], "rationale": "이름"},
+            {"path": _TARGET, "edits": [{"old": "None", "new": "text"}], "rationale": "반환"},
+        ),
+        root,
+    )
+    assert change.content == "def body(text):\n    return text\n"
+    assert change.rationale == "이름\n반환"
+
+
 @pytest.mark.parametrize("old", ["없는 글", "", "n"])
 def test_an_edit_that_does_not_name_one_place_is_unusable(root, old):
     with pytest.raises(ProposalUnusable):
