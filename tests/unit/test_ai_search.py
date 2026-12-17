@@ -955,16 +955,13 @@ def test_explicit_age_excludes_known_mismatch_without_marking_others_eligible():
 
 
 def test_reader_enriches_fields_with_raw_evidence_and_preserves_ledger_version():
-    class Raw:
-        def find_raw_document(self, source, source_native_id):
-            return {
-                "content_hash": "v1",
-                "data": {"host": "기관", "target": "대학생", "award": "총 상금 100만원"},
-            }
-
-    reader = ActivityRetriever(None, Raw())
+    reader = ActivityRetriever(None, None)
+    raw = {
+        "content_hash": "v1",
+        "data": {"host": "기관", "target": "대학생", "award": "총 상금 100만원"},
+    }
     original = {"_id": "a", "title": "공모전", "source": "allcon", "source_native_id": "1"}
-    item = reader._candidate(original)
+    item = reader._candidate(original, raw)
     assert item.source_version == document_version(original) + ":v1"
     assert item.document["organization"]["name"] == "기관"
     assert "host: 기관" in item.evidence[-1].original_quote
@@ -1382,3 +1379,36 @@ def test_expand_keyword_once_after_expiry_filter(fail):
     result = asyncio.run(service(backend).search(SearchCommand("IT 공모전 찾아줘")))
     assert limits == [40, 80]
     assert [c.detail_id for c in result.results] == (["39"] if fail else ["39", "40", "42"])
+
+
+def test_reload_batches_sources_and_keeps_order(fake_db, monkeypatch):
+    from unittest.mock import Mock
+
+    repo = ActivityRepository(fake_db)
+    raw = MongoRawDocumentReader(fake_db)
+    reader = ActivityRetriever(repo, raw)
+    ids = []
+    for source, native in [("allcon", "a"), ("allcon", "b"), ("thinkyou", "a")]:
+        ids.append(
+            str(
+                fake_db.common_activities.insert_one(
+                    {"source": source, "source_native_id": native, "title": "공모전"}
+                ).inserted_id
+            )
+        )
+        fake_db["raw_" + source].insert_one(
+            {"source_native_id": native, "content_hash": source + native, "data": {}}
+        )
+    reads = Mock(wraps=raw.find_raw_documents)
+    monkeypatch.setattr(raw, "find_raw_documents", reads)
+    common = Mock(wraps=fake_db.common_activities.find)
+    monkeypatch.setattr(fake_db.common_activities, "find", common)
+    rows = asyncio.run(reader.reload([ids[2], ids[0], ids[2], "invalid", ids[1]]))
+    assert [row.detail_id for row in rows] == [ids[2], ids[0], ids[1]]
+    assert [row.source_version.split(":")[-1] for row in rows] == [
+        "thinkyoua",
+        "allcona",
+        "allconb",
+    ]
+    assert common.call_count == 1
+    assert reads.call_count == 2

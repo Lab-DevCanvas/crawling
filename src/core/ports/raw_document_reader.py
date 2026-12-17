@@ -12,6 +12,10 @@ from typing import Protocol
 
 
 class RawDocumentReaderPort(Protocol):
+    def find_raw_documents(self, source: str, ids: list[str]) -> dict[str, dict]:
+        """한 소스의 최신 원문을 고유 ID별로 읽는다."""
+        ...
+
     def find_raw_document(self, source: str, native_id: str) -> dict | None:
         """해당 소스의 원본 문서를 소스 고유 ID로 찾는다. 없으면 None."""
         ...
