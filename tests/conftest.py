@@ -52,6 +52,22 @@ def _blocking(original):
     return guarded
 
 
+def _accept_sort(original):
+    """드라이버가 묶음 쓰기에 새로 넘기는 `sort`를 받아 준다. 대역은 이 인자를 모르고, 정렬을 지정한
+    쓰기를 흉내 내지도 못하므로 값이 있으면 거절한다."""
+
+    def add_update(*arguments, sort=None, **keywords):
+        assert sort is None, "mongomock은 묶음 쓰기의 정렬을 지원하지 않는다"
+        return original(*arguments, **keywords)
+
+    return add_update
+
+
+mongomock.collection.BulkOperationBuilder.add_update = _accept_sort(
+    mongomock.collection.BulkOperationBuilder.add_update
+)
+
+
 @pytest.fixture(autouse=True)
 def no_outbound_network(monkeypatch, request):
     """테스트가 **저장소 바깥으로 말을 걸지 못하게** 막는다.

@@ -24,6 +24,7 @@ import json
 from dataclasses import fields as dataclass_fields
 from datetime import UTC, datetime
 
+from pymongo import UpdateOne
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
@@ -41,6 +42,24 @@ _META_FIELDS = frozenset(
         "last_seen_at",
     }
 )
+
+#: 원문이 그대로여도 조회할 때마다 바뀌는 필드. 새 버전을 만들지 않고 현재 문서에 최신 값만 쓴다.
+#: 버전으로 쌓으면 조회수 하나 때문에 본문 전체가 하루 두 번 복제된다.
+_VOLATILE_FIELDS = frozenset({"view_count", "raw_dday"})
+
+#: 쉼표로 이은 분류 목록. 사이트가 호출마다 순서를 바꿔 돌려주므로 순서는 내용으로 보지 않는다.
+_UNORDERED_FIELDS = frozenset(
+    {"keyword", "life_cycle", "interest_theme", "target_characteristic", "provision_method"}
+)
+
+#: 한 번에 읽고 쓰는 문서 수.
+_BATCH_SIZE = 200
+
+
+def _comparable(field: str, value: object) -> object:
+    if field in _UNORDERED_FIELDS and isinstance(value, str):
+        return sorted(part.strip() for part in value.split(","))
+    return value
 
 
 class RawRepository:
@@ -77,15 +96,35 @@ class RawRepository:
 
     @staticmethod
     def _content_hash(item: dict) -> str:
-        """collector가 반환한 원본 item 전체의 sha256 — 재수집 시 내용이 실제로 바뀌었는지 판별하는
-        용도. `json.dumps(..., sort_keys=True)`로 키 순서와 무관하게 값이 같으면
-        항상 같은 해시가 나오게 한다. datetime 등 JSON으로 직렬화 안 되는 값이 섞여 있어도(예: 일부
+        """원본 item의 sha256 — 재수집 시 내용이 실제로 바뀌었는지 판별하는 용도. 저장소가 관리하는
+        필드와 `_VOLATILE_FIELDS`는 빼고 `_UNORDERED_FIELDS`는 순서를 무시한다.
+        `json.dumps(..., sort_keys=True)`로 키 순서와 무관하게 값이 같으면 항상 같은 해시가 나오게 한다.
+        datetime 등 JSON으로 직렬화 안 되는 값이 섞여 있어도(예: 일부
         collector가 datetime을 미리 넣는 경우) 실패하지 않도록 default=str로 문자열화한다.
 
-        내용이 같으면(재수집인데 아무것도 안 바뀐 경우) 같은 해시가 나오므로, `upsert_one()`이
-        이 값을 직전 저장값과 비교해 "진짜로 바뀐 재수집"만 버전 이력에 남긴다(아래 참고)."""
-        serialized = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        "바뀌었는가"는 저장된 `content_hash`가 아니라 저장된 **문서에서 다시 계산한 값**과 비교한다
+        (`_unchanged()`). 저장된 값은 그 버전을 만들 때의 계산 규칙을 따르므로, 규칙이 바뀐 뒤 그
+        값과 비교하면 모든 문서가 한꺼번에 새 버전이 된다."""
+        content = {
+            key: _comparable(key, value)
+            for key, value in item.items()
+            if key not in _META_FIELDS and key not in _VOLATILE_FIELDS
+        }
+        serialized = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
         return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+    def _unchanged(self, existing: dict, content_hash: str) -> bool:
+        return self._content_hash(existing) == content_hash
+
+    @staticmethod
+    def _seen_update(item: dict, existing: dict, now: datetime) -> dict:
+        """내용이 같은 재수집에서 쓸 값 — 마지막 확인 시각과 달라진 `_VOLATILE_FIELDS`."""
+        changed = {
+            key: item[key]
+            for key in _VOLATILE_FIELDS
+            if key in item and item[key] != existing.get(key)
+        }
+        return {"$set": {**changed, "last_seen_at": now}}
 
     # upsert_one()이 "내용 변경으로 인한 버전 전환" 경합(_claim_version_transition())을 재시도하는
     # 최대 횟수 — 동시에 같은 (source, native_id)를 여러 프로세스가 upsert하는 극히 드문 경우에만
@@ -100,7 +139,7 @@ class RawRepository:
         **버전 관리**: 내용이 실제로 바뀐 재수집이면(직전 `content_hash`와 다르면), 교체되기 직전
         상태를 `raw_<source>_versions`로 옮겨 보존한 뒤 `version`을 1 증가시켜 저장한다. 내용이
         같으면(흔한 경우 — 하루 2회 재수집해도 대부분 안 바뀜) `version`은 그대로 두고
-        `last_seen_at`만 갱신한다 — 매번 재수집할 때마다 동일한 버전을 계속 쌓지 않기 위함
+        `last_seen_at`과 조회수 같은 변동 필드만 갱신한다 — 매번 재수집할 때마다 동일한 버전을 계속 쌓지 않기 위함
         (같은 (source, source_native_id)는 새 레코드가 아니라 새 버전으로 처리한다).
 
         **동시성**: "내용이 바뀌었는지" 판단은 읽고-쓰는 두 단계라 그 자체로는 원자적이지 않지만,
@@ -119,11 +158,11 @@ class RawRepository:
                     return native_id
                 continue  # 그 사이 다른 프로세스가 먼저 insert함 — 다시 읽어서 재시도
 
-            if existing.get("content_hash") == content_hash:
-                # 내용 동일 — last_seen_at만 갱신. 여러 프로세스가 동시에 해도 결과가 같은 값을
-                # 같은 방향으로만 쓰므로(멱등) 낙관적 잠금 없이도 안전하다.
+            if self._unchanged(existing, content_hash):
+                # 내용 동일. 여러 프로세스가 동시에 해도 같은 방향으로만 쓰므로(멱등) 낙관적 잠금
+                # 없이도 안전하다.
                 self._collection.update_one(
-                    {"_id": existing["_id"]}, {"$set": {"last_seen_at": datetime.now(UTC)}}
+                    {"_id": existing["_id"]}, self._seen_update(item, existing, datetime.now(UTC))
                 )
                 return native_id
 
@@ -370,10 +409,37 @@ class RawRepository:
         return True
 
     def upsert_many(self, items: list[dict]) -> int:
-        """여러 건을 순차 upsert하고 처리 건수를 반환한다. 데모/초기 규모(사이트당 수십~수백 건)에서는
-        순차 upsert로 충분히 빠르다 — 건수가 커지면 bulk_write(UpdateOne(..., upsert=True) 목록)로
-        교체(`ActivityRepository.upsert_many()`와 동일한 확장 메모)."""
-        return sum(1 for item in items if self.upsert_one(item))
+        """여러 건을 upsert하고 처리 건수를 반환한다.
+
+        내용이 같은 항목은 묶음으로 읽고 한 번에 쓴다. 전체 목록을 매번 받는 소스는 수천 건 중
+        대부분이 그대로인데, 건마다 왕복하면 그 왕복만으로 작업 제한 시간을 넘긴다. 새 항목과 바뀐
+        항목은 버전 이력과 경합 처리가 필요하므로 `upsert_one()`을 거친다."""
+        for start in range(0, len(items), _BATCH_SIZE):
+            batch = {self._native_id(item): item for item in items[start : start + _BATCH_SIZE]}
+            stored = {
+                doc["source_native_id"]: doc
+                for doc in self._collection.find({"source_native_id": {"$in": list(batch)}})
+            }
+            now = datetime.now(UTC)
+            seen = []
+            for native_id, item in batch.items():
+                existing = stored.get(native_id)
+                if existing is not None and self._unchanged(existing, self._content_hash(item)):
+                    seen.append(
+                        UpdateOne({"_id": existing["_id"]}, self._seen_update(item, existing, now))
+                    )
+                else:
+                    self.upsert_one(item)
+            if seen:
+                self._collection.bulk_write(seen, ordered=False)
+        return len(items)
+
+    def content_hashes(self, native_ids: list[str]) -> dict[str, str]:
+        """원본 ID → 저장된 `content_hash`."""
+        cursor = self._collection.find(
+            {"source_native_id": {"$in": native_ids}}, {"source_native_id": 1, "content_hash": 1}
+        )
+        return {doc["source_native_id"]: str(doc.get("content_hash", "")) for doc in cursor}
 
     def find_many(self, *, skip: int = 0, limit: int = 50) -> tuple[list[dict], int]:
         total = self._collection.count_documents({})

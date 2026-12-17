@@ -190,3 +190,59 @@ class TestWhatWakesTheLoopFromACollectionFailure:
             [SourceOutcome(source="bokjiro", exit_code=0, collected=3, status="OK")]
         )
         assert repair_events.failure_event(summary) is None
+
+
+class TestAFailureWithALimit:
+    """메모리·시간 상한에 걸린 수집은 예외가 없다. 남은 출력과 수집기 파일로 고칠 자리를 알린다."""
+
+    _DUMP = (
+        "[limit_watch] 메모리 310MB / 상한 400MB — 실행하던 자리:\n"
+        "Current thread 0x1 (most recent call first):\n"
+        '  File "/app/src/collectors/http.py", line 9 in early\n'
+        "[limit_watch] 메모리 370MB / 상한 400MB — 실행하던 자리:\n"
+        "Current thread 0x1 (most recent call first):\n"
+        '  File "/usr/lib/python3.13/re/__init__.py", line 1 in finditer\n'
+        '  File "/app/src/collectors/job/jobkorea/rsc.py", line 30 in job_queries\n'
+        '  File "/app/scripts/run_collectors.py", line 200 in _run_one\n'
+    )
+
+    @staticmethod
+    def _event(*rows: tuple[str, int, str]):
+        from scripts.orchestration.containers import SourceOutcome, summarize
+
+        event = repair_events.failure_event(
+            summarize([SourceOutcome(source=s, exit_code=c, output=o) for s, c, o in rows])
+        )
+        assert event is not None
+        return event
+
+    def test_the_last_dump_gives_the_place(self):
+        event = self._event(("jobkorea", 137, self._DUMP))
+
+        assert event["frames"][0] == {
+            "file": "src/collectors/job/jobkorea/rsc.py",
+            "line": 30,
+            "function": "job_queries",
+        }
+        assert event["details"]["sources"]["jobkorea"]["limit"] == "memory"
+        assert "370MB" in event["details"]["sources"]["jobkorea"]["output_tail"]
+
+    def test_no_output_still_points_at_the_collector(self):
+        event = self._event(("youthcenter", 124, ""))
+
+        assert event["details"]["sources"]["youthcenter"]["limit"] == "time"
+        assert [frame["file"] for frame in event["frames"]] == [
+            "src/collectors/government_policy/youthcenter/youthcenter.py"
+        ]
+
+    def test_one_deep_source_does_not_hide_another(self):
+        deep = "".join(f'  File "/app/src/a{n}.py", line 1, in f\n' for n in range(50))
+        event = self._event(("jobkorea", 1, deep), ("youthcenter", 124, ""))
+
+        files = [frame["file"] for frame in event["frames"]]
+        assert "src/collectors/government_policy/youthcenter/youthcenter.py" in files[:2]
+
+    def test_secrets_in_the_output_do_not_reach_the_event(self):
+        event = self._event(("youthcenter", 1, "GET /list?apiKeyNm=abcdef123456&page=1"))
+
+        assert "abcdef123456" not in str(event)

@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.74 · 최종 갱신: 2026-12-17
+> 버전: 1.75 · 최종 갱신: 2026-12-18
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -297,6 +297,7 @@
 │   ├── check_repo_paths.py         # 저장소 안 경로 인용의 실재 여부 검사 진입점(docs/ci-cd.md 참고)
 │   ├── check_env_access.py         # 환경변수를 Settings 밖에서 직접 읽는지 검사 진입점(docs/ci-cd.md 참고)
 │   ├── env_file.py                 # 스크립트가 .env를 올리는 시점을 정한다(진입점 안에서만)
+│   ├── limit_watch.py              # 메모리·시간 상한에 걸리기 직전의 실행 위치를 남긴다
 │   ├── check_console_encoding.py   # 한국어를 출력하는 스크립트가 출력 인코딩을 고정했는지 검사 진입점
 │   ├── check_server_address.py     # 배포 서버 주소를 든 자리가 전부 같은 값인지 검사 진입점
 │   ├── check_infisical_parity.py   # 저장소가 요구하는 비밀값 키가 Infisical에 다 있는지 검사 진입점

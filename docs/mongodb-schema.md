@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.19 · 최종 갱신: 2026-12-17
+> 버전: 2.20 · 최종 갱신: 2026-12-18
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -531,7 +531,7 @@ class CommonActivity:
   "source_native_id": "WLF00000123",             // 인덱스용으로 문자열 사본을 추가로 저장
   "title": "...", "department": "...", "target_detail": "...",  // 이하 원본 필드 전부 그대로
   "period_status": "ongoing", "period_start": null, "period_end": "2026-09-30",
-  "content_hash": "sha256:...",                 // 원본 item 전체의 해시(재수집 시 실제 변경 여부 판별용)
+  "content_hash": "sha256:...",                 // 이 버전을 만들 때의 원본 해시(변동 필드 제외)
   "version": 2,                                  // 이 native_id에 대해 몇 번째로 다른 내용인지
   "raw_id": "bokjiro:WLF00000123:v2",           // f"{source}:{source_native_id}:v{version}" — 이 버전 자체의 고유 ID
   "first_collected_at": "2026-08-24T10:00:00Z", // 이 native_id를 처음 발견한 시각(버전이 바뀌어도 안 바뀜)
@@ -560,10 +560,19 @@ TTL 인덱스가 3일 뒤에 지운다.
 
 ## `raw_<source>_versions` — 원문 버전 이력(교체되기 직전 상태만 보존)
 
-재수집한 내용이 직전과 다르면(`content_hash`가 바뀌면), `RawRepository.upsert_one()`이 **교체되기
+재수집한 내용이 직전과 다르면 `RawRepository.upsert_one()`이 **교체되기
 직전의 상태**를 `raw_<source>_versions` 컬렉션으로 옮겨 보존한 뒤 `raw_<source>`의 `version`을
 1 올린다. 내용이 같으면(하루 2회 재수집해도 대부분은 안 바뀐다) 버전은 그대로 두고
 `last_seen_at`만 갱신한다 — 매번 동일한 버전을 이력에 쌓지 않기 위함이다.
+
+다음은 "다른 내용"으로 보지 않는다(목록의 단일 출처는 `raw_repository.py`의 상수다):
+
+- **조회수와 남은 날짜**(`view_count`, `raw_dday`): 원문이 그대로여도 조회할 때마다 바뀐다. 새 버전을
+  만들지 않고 현재 문서에 최신 값만 쓴다.
+- **쉼표로 이은 분류 목록의 순서**(`keyword`, `life_cycle` 등): 사이트가 호출마다 순서를 바꿔 돌려준다.
+
+비교는 저장된 `content_hash`가 아니라 저장된 문서에서 다시 계산한 값으로 한다. 저장된 값은 그 버전을
+만들 때의 규칙을 따르므로, 규칙을 바꾼 날 모든 문서가 새 버전이 되지 않게 하기 위함이다.
 
 ```jsonc
 // raw_bokjiro_versions 컬렉션 문서 하나 — 더 이상 최신이 아닌 과거 버전

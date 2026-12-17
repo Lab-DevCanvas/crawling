@@ -118,3 +118,14 @@ def test_the_memory_ceiling_survives_the_trip():
 
     assert "--memory=400m" in line
     assert "--memory-swap=400m" in line
+
+
+def test_the_refusal_names_the_place_in_a_long_argument():
+    """알림은 사유의 앞부분만 싣는다. 인자 전체를 적으면 문제의 글자가 잘려 나간다."""
+    with pytest.raises(RemoteCommandRefused) as raised:
+        as_remote_shell(["python", "x.py", "가" * 30_000 + "?a=1&b=2"])
+
+    message = str(raised.value)
+    assert "3번째 인자" in message
+    assert "?a=1&b=2" in message
+    assert len(message) < 500

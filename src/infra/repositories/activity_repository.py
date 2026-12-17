@@ -33,7 +33,7 @@ import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from bson import ObjectId
+from bson import ObjectId, decode, encode
 from pymongo.database import Database
 
 from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
@@ -57,6 +57,12 @@ from src.infra.repositories.raw_repository import RawRepository
 from src.infra.repositories.search_event_repository import SearchEventRepository
 from src.shared.config import get_settings
 
+#: 본문이 실제로 있으면 "원문이 사라졌다"는 점검 결과를 지우는 소스.
+_REVIVED_BY_COLLECTION = ("linkareer", "linkareer_activity", "allcon")
+
+#: 한 번에 읽고 비교하는 문서 수.
+_BATCH_SIZE = 200
+
 
 class ActivityRepository:
     def __init__(self, db: Database):
@@ -79,11 +85,16 @@ class ActivityRepository:
                 return session.with_transaction(lambda tx: self._upsert_one(activity, session=tx))
         return self._upsert_one(activity)
 
+    @staticmethod
+    def _search_fingerprint(document: dict, raw_hash: str) -> str:
+        """검색 색인이 이 문서를 다시 볼지 정하는 서명. 원문의 해시를 함께 담는다."""
+        return document_version(document) + ":" + raw_hash
+
     def _emit_search_event(self, document: dict, *, session=None) -> None:
         raw = RawRepository(self._db, document["source"], ensure_indexes=False).find_by_native_id(
             document["source_native_id"], session=session
         )
-        fingerprint = document_version(document) + ":" + str((raw or {}).get("content_hash", ""))
+        fingerprint = self._search_fingerprint(document, str((raw or {}).get("content_hash", "")))
         SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
 
     def _without_refined_fields(self, activity: dict, identity: dict, *, session=None) -> dict:
@@ -92,6 +103,10 @@ class ActivityRepository:
         refined = self._collection.find_one(
             identity, {"refined_at": 1, "eligibility_classified_at": 1}, session=session
         )
+        return self._drop_refined(activity, refined)
+
+    @staticmethod
+    def _drop_refined(activity: dict, refined: dict | None) -> dict:
         protected: set[str] = set()
         if refined and refined.get("refined_at"):
             protected.update(EXTRACTED_FIELDS)
@@ -99,32 +114,34 @@ class ActivityRepository:
             protected.update(ELIGIBILITY_FIELDS)
         return {key: value for key, value in activity.items() if key not in protected}
 
-    def _upsert_one(self, activity: dict, *, session=None) -> str:
-        now = datetime.now(UTC)
+    @staticmethod
+    def _stored_fields(activity: dict) -> dict:
+        """수집이 문서에 확정하는 값. 마지막 확인 시각은 쓸 때마다 달라지므로 따로 쓴다."""
         # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — 정규화 단계가 이미
         # 같은 값을 채워 보내지만, 클라이언트가 직접 이 값을 실어 보내는 경우까지 대비해 여기서
         # 한 번 더 확정한다(`src/api/schemas/activity.py`의 ActivityRead.opportunity_id 설명 참고).
-        opportunity_id = f"{activity['source']}:{activity['source_native_id']}"
+        return {
+            **activity,
+            "opportunity_id": f"{activity['source']}:{activity['source_native_id']}",
+            # 스키마/처리 버전은 신규·재수집 upsert 모두 항상 현재 값으로 덮어쓴다
+            # (opportunity_id와 동일한 "서버가 매번 재확정" 패턴) — "필수 저장"을 문서
+            # 하나하나가 아니라 쓰기 경로 자체가 보장한다.
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "processing_version": CURRENT_PROCESSING_VERSION,
+        }
+
+    def _upsert_one(self, activity: dict, *, session=None) -> str:
+        now = datetime.now(UTC)
         identity = {"source": activity["source"], "source_native_id": activity["source_native_id"]}
         activity = self._without_refined_fields(activity, identity, session=session)
         result = self._collection.find_one_and_update(
             identity,
             {
-                "$set": {
-                    **activity,
-                    "opportunity_id": opportunity_id,
-                    "last_seen_at": now,
-                    # 스키마/처리 버전은 신규·재수집 upsert 모두 항상 현재 값으로 덮어쓴다
-                    # (opportunity_id와 동일한 "서버가 매번 재확정" 패턴) — "필수 저장"을 문서
-                    # 하나하나가 아니라 쓰기 경로 자체가 보장한다.
-                    "schema_version": CURRENT_SCHEMA_VERSION,
-                    "processing_version": CURRENT_PROCESSING_VERSION,
-                },
+                "$set": {**self._stored_fields(activity), "last_seen_at": now},
                 "$setOnInsert": {"first_collected_at": now},
                 **(
                     {"$unset": {"source_check": "", "source_unavailable": ""}}
-                    if activity["source"] in ("linkareer", "linkareer_activity", "allcon")
-                    and activity.get("detail_url")
+                    if self._clears_source_check(activity)
                     else {}
                 ),
             },
@@ -138,16 +155,72 @@ class ActivityRepository:
         return str(result["_id"])
 
     def upsert_many(self, activities: list[dict]) -> int:
-        """여러 건을 순차 upsert하고 처리 건수를 반환한다.
+        """여러 건을 upsert하고 처리 건수를 반환한다.
 
-        데모/초기 규모(사이트당 수십~수백 건)에서는 순차 upsert로 충분히 빠르다. 건수가 커지면
-        bulk_write(UpdateOne(..., upsert=True) 목록)로 교체 — 이 메서드의 시그니처는 그대로 유지 가능.
+        다시 써도 결과가 같은 문서는 묶음으로 읽어 가려내고 마지막 확인 시각만 한 번에 쓴다. 건마다
+        트랜잭션을 열면 왕복이 여섯 번이 넘어, 전체 목록을 매번 받는 소스가 작업 제한 시간을 넘긴다.
+        나머지는 검색 변경 기록과 함께 `upsert_one()`이 쓴다.
         """
-        count = 0
-        for activity in activities:
-            self.upsert_one(activity)
-            count += 1
-        return count
+        for start in range(0, len(activities), _BATCH_SIZE):
+            batch = activities[start : start + _BATCH_SIZE]
+            settled = self._settled(batch)
+            for activity in batch:
+                if (activity["source"], activity["source_native_id"]) not in settled:
+                    self.upsert_one(activity)
+            if settled:
+                self._collection.update_many(
+                    {"_id": {"$in": list(settled.values())}},
+                    {"$set": {"last_seen_at": datetime.now(UTC)}},
+                )
+        return len(activities)
+
+    @staticmethod
+    def _clears_source_check(activity: dict) -> bool:
+        return activity["source"] in _REVIVED_BY_COLLECTION and bool(activity.get("detail_url"))
+
+    def _settled(self, batch: list[dict]) -> dict[tuple[str, str], ObjectId]:
+        """다시 써도 문서와 검색 변경 기록이 달라지지 않는 공고 → 문서 `_id`."""
+        by_source: dict[str, list[str]] = {}
+        for activity in batch:
+            by_source.setdefault(activity["source"], []).append(activity["source_native_id"])
+        stored: dict[tuple[str, str], dict] = {}
+        raw_hashes: dict[tuple[str, str], str] = {}
+        events_enabled = get_settings().ai_index_events_enabled
+        for source, native_ids in by_source.items():
+            for doc in self._collection.find(
+                {"source": source, "source_native_id": {"$in": native_ids}}
+            ):
+                stored[source, doc["source_native_id"]] = doc
+            if events_enabled:
+                raw = RawRepository(self._db, source, ensure_indexes=False)
+                for native_id, value in raw.content_hashes(native_ids).items():
+                    raw_hashes[source, native_id] = value
+
+        same: dict[tuple[str, str], dict] = {}
+        for activity in batch:
+            key = (activity["source"], activity["source_native_id"])
+            doc = stored.get(key)
+            if doc is None or (
+                self._clears_source_check(activity)
+                and ("source_check" in doc or "source_unavailable" in doc)
+            ):
+                continue
+            wanted = self._stored_fields(self._drop_refined(activity, doc))
+            current = {field: doc[field] for field in wanted if field in doc}
+            # 저장소가 바꾸는 표현(시각의 자릿수와 시간대)까지 맞춘 뒤 비교한다.
+            if decode(encode(wanted)) == decode(encode(current)):
+                same[key] = doc
+        if events_enabled and same:
+            recorded = SearchEventRepository(self._db).fingerprints(
+                [str(doc["_id"]) for doc in same.values()]
+            )
+            same = {
+                key: doc
+                for key, doc in same.items()
+                if recorded.get(str(doc["_id"]))
+                == self._search_fingerprint(doc, raw_hashes.get(key, ""))
+            }
+        return {key: doc["_id"] for key, doc in same.items()}
 
     def availability_candidates(self, source: str, today: str, now: int) -> list[dict]:
         """유효 기간 안에서 지난 확인이 오래된 공고부터 순환한다. 재확인과 복구 몫을 따로 둔다."""

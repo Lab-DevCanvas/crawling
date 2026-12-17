@@ -137,6 +137,11 @@ def crossed_fences(changes: list[Change]) -> list[str]:
     return crossed
 
 
+def is_read_only(path: str) -> bool:
+    """고리가 바꿀 수 없는 파일인가."""
+    return bool(_read_only(Change(path)))
+
+
 def _read_only(change: Change) -> list[str]:
     name = change.path.replace("\\", "/").rsplit("/", 1)[-1]
     for pattern, why in READ_ONLY_NAMES:

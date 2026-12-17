@@ -7,6 +7,8 @@ upsert/find/delete의 기본 동작은 tests/api/test_activities.py가 HTTP 계�
 보는 계약은 이 클래스 하나라는 것을 이 테스트가 함께 고정한다.
 """
 
+import datetime
+
 import mongomock
 import pytest
 
@@ -721,3 +723,118 @@ def test_upsert_stamps_the_current_version_constants(db, monkeypatch):
     stored = db.common_activities.find_one({})
     assert stored["schema_version"] == 7
     assert stored["processing_version"] == 9
+
+
+@pytest.fixture
+def singles(monkeypatch):
+    """하나씩 쓴 공고의 원본 ID."""
+    written: list[str] = []
+    original = ActivityRepository.upsert_one
+
+    def spy(self, activity):
+        written.append(activity["source_native_id"])
+        return original(self, activity)
+
+    monkeypatch.setattr(ActivityRepository, "upsert_one", spy)
+    return written
+
+
+def _many(count: int = 3) -> list[dict]:
+    return [{**SAMPLE_ACTIVITY, "source_native_id": str(n)} for n in range(count)]
+
+
+def test_upsert_many_rewrites_only_what_differs(db, singles):
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many())
+    singles.clear()
+
+    changed = _many()
+    changed[1]["title"] = "바뀐 제목"
+    assert repo.upsert_many(changed) == 3
+
+    assert singles == ["1"]
+    assert db["common_activities"].find_one({"source_native_id": "1"})["title"] == "바뀐 제목"
+
+
+def test_upsert_many_still_records_that_the_activity_was_seen(db, singles):
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many(1))
+    old = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+    db["common_activities"].update_one({}, {"$set": {"last_seen_at": old}})
+    singles.clear()
+
+    repo.upsert_many(_many(1))
+
+    assert singles == []
+    assert db["common_activities"].find_one({})["last_seen_at"].replace(tzinfo=datetime.UTC) > old
+
+
+def test_refined_values_do_not_count_as_a_difference(db, singles):
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many(1))
+    db["common_activities"].update_one(
+        {},
+        {
+            "$set": {
+                "refined_at": datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
+                "summary": "정제한 요약",
+            }
+        },
+    )
+    singles.clear()
+
+    repo.upsert_many(_many(1))
+
+    assert db["common_activities"].find_one({})["summary"] == (
+        "정제한 요약" if "summary" in activity_repository.EXTRACTED_FIELDS else "테스트용 요약"
+    )
+
+
+def test_a_document_missing_server_fields_is_rewritten(db, singles):
+    """예전 구조로 저장된 문서는 내용이 같아도 다시 써야 빠진 값이 채워진다."""
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many(1))
+    db["common_activities"].update_one({}, {"$unset": {"opportunity_id": ""}})
+    singles.clear()
+
+    repo.upsert_many(_many(1))
+
+    assert singles == ["0"]
+    assert db["common_activities"].find_one({})["opportunity_id"] == "linkareer:0"
+
+
+def test_a_source_that_comes_back_clears_the_unavailable_mark(db, singles):
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many(1))
+    db["common_activities"].update_one({}, {"$set": {"source_check": {"state": "gone"}}})
+    singles.clear()
+
+    repo.upsert_many(_many(1))
+
+    assert singles == ["0"]
+    assert "source_check" not in db["common_activities"].find_one({})
+
+
+def test_a_missing_search_event_is_not_skipped(db, singles, monkeypatch):
+    """원문만 바뀌었거나 변경 기록이 빠진 공고는 건너뛰면 검색 색인이 영영 따라오지 못한다."""
+    settings = activity_repository.get_settings().model_copy(
+        update={"ai_index_events_enabled": True}
+    )
+    monkeypatch.setattr(activity_repository, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        ActivityRepository,
+        "upsert_one",
+        lambda self, activity: (
+            singles.append(activity["source_native_id"]),
+            self._upsert_one(activity),
+        )[1],
+    )
+    repo = ActivityRepository(db)
+    repo.upsert_many(_many(2))
+    singles.clear()
+    repo.upsert_many(_many(2))
+    assert singles == []
+
+    db["raw_linkareer"].insert_one({"source_native_id": "1", "content_hash": "new"})
+    repo.upsert_many(_many(2))
+    assert singles == ["1"]

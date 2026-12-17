@@ -23,9 +23,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
+import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -511,7 +513,15 @@ def collect_source(
         quality_issues=_messages(parsed, "quality_issues"),
         # 실패한 소스만 출력을 들고 나간다 — 이유는 그 칸의 설명에 있다. 표준 오류를 앞에
         # 두는 이유: 파이썬은 역추적을 그쪽에 쓰고, 그것이 사유의 알맹이다.
-        output=("" if result.exit_code == 0 else "\n".join([result.stderr, result.stdout]).strip()),
+        # 길이 상한은 뒤에서 자르므로, 표준 출력이 길면 앞의 역추적이 먼저 사라진다. 그래서 각각
+        # 절반까지만 싣는다.
+        output=(
+            ""
+            if result.exit_code == 0
+            else "\n".join(
+                text[-MAX_FAILURE_OUTPUT // 2 :] for text in (result.stderr, result.stdout)
+            ).strip()
+        ),
     )
     # 사유를 내보내는 자리를 결과를 아는 쪽에 둔다. 부르는 쪽(배선)에 두면 그 판단이
     # 어느 검사도 받지 않는 자리로 새고, 실제로 그렇게 됐다가 검사기가 잡았다.
@@ -632,6 +642,33 @@ def _report(headline: str, result: CommandResult) -> None:
             print(tail, file=sys.stderr)
 
 
+#: 이력에 남기는 소스별 출력의 길이. 전문은 알림 첨부와 작업 로그에 있다.
+MAX_RECORDED_OUTPUT: Final = 2_000
+
+#: 요약을 부호화해 넘긴다는 표시. 받는 쪽은 `scripts/record_pipeline_run.py`다.
+ENCODED_SUMMARY_FLAG: Final = "--encoded"
+
+
+def encode_summary(summary: Mapping[str, object]) -> str:
+    """요약을 명령 인자로 안전하게 보낼 글자로 바꾼다.
+
+    실패한 소스의 출력에는 어떤 글자든 올 수 있다. JSON 그대로 보내면 주소의 `&` 하나를 원격
+    울타리가 거절해, **소스가 실패한 회차일수록** 기록과 판정이 함께 사라진다. 인자 하나의 길이에도
+    상한이 있으므로(리눅스 128KB) 출력의 꼬리만 남기고 압축한다.
+    """
+    slim = {key: value for key, value in summary.items() if key != "failure_output"}
+    rows = summary.get("sources")
+    if isinstance(rows, list):
+        slim["sources"] = [
+            {**row, "output": str(row.get("output") or "")[-MAX_RECORDED_OUTPUT:]}
+            if isinstance(row, dict)
+            else row
+            for row in rows
+        ]
+    packed = zlib.compress(json.dumps(slim, ensure_ascii=False).encode("utf-8"))
+    return base64.b64encode(packed).decode("ascii")
+
+
 def record_summary(
     spec: ContainerSpec, summary: dict[str, object], *, runner: Runner = run_subprocess
 ) -> CommandResult:
@@ -645,7 +682,8 @@ def record_summary(
             spec,
             "python",
             RECORD_ENTRYPOINT,
-            json.dumps(summary, ensure_ascii=False),
+            ENCODED_SUMMARY_FLAG,
+            encode_summary(summary),
         )
     )
     # **성공해도 내보낸다.** 버리면 몇 건을 남겼는지가 사라지고, "이력을 남겼다"만 남는다 —

@@ -282,3 +282,62 @@ def test_delete_by_native_id_also_removes_version_history(db):
 
     repo.delete_by_native_id("1")
     assert repo.find_versions_by_native_id("1") == []
+
+
+def _versions(db, source: str) -> int:
+    return db[f"raw_{source}_versions"].count_documents({})
+
+
+def test_a_view_count_change_updates_the_document_without_a_new_version(db):
+    repo = RawRepository(db, "linkareer")
+    repo.upsert_one({"activity_id": 1, "title": "a", "view_count": 10})
+    repo.upsert_one({"activity_id": 1, "title": "a", "view_count": 25})
+
+    stored = repo.find_by_native_id("1")
+    assert stored["view_count"] == 25
+    assert stored["version"] == 1
+    assert _versions(db, "linkareer") == 0
+
+
+def test_the_order_of_a_comma_list_is_not_a_change(db):
+    repo = RawRepository(db, "bokjiro")
+    repo.upsert_one({"service_id": "W1", "life_cycle": "아동, 청년"})
+    repo.upsert_one({"service_id": "W1", "life_cycle": "청년, 아동"})
+    assert _versions(db, "bokjiro") == 0
+
+    repo.upsert_one({"service_id": "W1", "life_cycle": "청년"})
+    assert _versions(db, "bokjiro") == 1
+
+
+def test_a_hash_from_an_older_rule_does_not_start_a_new_version(db):
+    """저장된 해시와 비교하면 계산 규칙이 바뀐 날 모든 문서가 새 버전이 된다."""
+    repo = RawRepository(db, "linkareer")
+    repo.upsert_one({"activity_id": 1, "title": "a"})
+    db["raw_linkareer"].update_one({}, {"$set": {"content_hash": "older-rule"}})
+    repo.upsert_one({"activity_id": 1, "title": "a"})
+
+    assert repo.find_by_native_id("1")["content_hash"] == "older-rule"
+    assert _versions(db, "linkareer") == 0
+
+
+def test_upsert_many_touches_only_new_and_changed_items_one_by_one(db, monkeypatch):
+    repo = RawRepository(db, "linkareer")
+    items = [{"activity_id": n, "title": str(n), "view_count": 1} for n in range(5)]
+    repo.upsert_many(items)
+    before = repo.find_by_native_id("0")["last_seen_at"]
+
+    singles: list[int] = []
+    original = repo.upsert_one
+    monkeypatch.setattr(
+        repo, "upsert_one", lambda item: (singles.append(item["activity_id"]), original(item))[1]
+    )
+    again = [{**item, "view_count": 2} for item in items]
+    again[3]["title"] = "바뀐 제목"
+    again.append({"activity_id": 9, "title": "새 항목"})
+
+    assert repo.upsert_many(again) == 6
+    assert singles == [3, 9]
+    assert repo.find_by_native_id("0")["view_count"] == 2
+    assert repo.find_by_native_id("0")["last_seen_at"] >= before
+    assert repo.find_by_native_id("3")["version"] == 2
+    assert _versions(db, "linkareer") == 1

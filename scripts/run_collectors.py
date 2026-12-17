@@ -29,7 +29,8 @@ collector 실행 + MongoDB 적재 CLI — 수집을 돌리는 단일 진입점. 
 종료 코드: 실패한 소스가 하나라도 있으면 1, 없으면 0. 일부 항목만 받지 못한 부분수집(`PARTIAL`)은
 0이고 결과 줄과 경고로 드러난다. 등록되지 않은 소스 이름을 넘기면 2.
 운영자가 비활성화(`SourceConfig.enabled=False`)한 소스는 실패가 아니므로 0이다 — cron 로그에서
-"꺼둔 소스"와 "깨진 소스"가 구분돼야 하기 때문이다.
+"꺼둔 소스"와 "깨진 소스"가 구분돼야 하기 때문이다. 시간 제한에 걸리면 124, 메모리 상한에 걸리면
+137이고, 그 직전에 실행하던 자리가 표준 오류에 남는다(`scripts/limit_watch.py`).
 
 예약: 하루 두 번(KST 12:00/18:00) 돈다. 그 시각을 가진 자리는 수집 DAG이고
 (docs/airflow-operations.md), 같은 시각의 cron 항목은 꺼진 채로 남아 있다
@@ -51,6 +52,7 @@ docs/mongodb-schema.md "중복 방지 키" 참고).
 
 import json
 import sys
+import traceback
 from pathlib import Path
 
 CRAWLING_ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +64,7 @@ force_utf8_output()
 
 from scripts.audit_trail import audited_round  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
+from scripts.limit_watch import watch_limits  # noqa: E402
 from src.core.services.collection.crawl_runner import (  # noqa: E402
     build_collectors,
     run_all,
@@ -210,6 +213,8 @@ def _run_one_unaudited(source: str) -> int:
         return 0
     except Exception as e:  # noqa: BLE001 — cron 로그에 사유를 남기고 종료 코드로만 알린다
         print(f"[run_collectors] {source} 실패(전체 재시도 소진): {scrub(str(e))}", file=sys.stderr)
+        # 호출 흐름이 없으면 자동 수정 고리가 어느 코드를 읽어야 하는지 알 수 없다.
+        print(scrub(traceback.format_exc()), file=sys.stderr)
         return 1
 
     status = result.get("status", "SUCCESS")
@@ -298,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         if args[0].startswith("-"):
             print(f"[run_collectors] 알 수 없는 옵션: {args[0]}. {USAGE}", file=sys.stderr)
             return 2
+        watch_limits()
         return _run_one(args[0])
 
 

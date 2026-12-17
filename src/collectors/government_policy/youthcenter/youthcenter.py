@@ -242,6 +242,7 @@ class YouthcenterCollector(BaseCollector):
         item: dict = {"source": "youthcenter"}
         for key, field in STORED_KEYS.items():
             item[field] = _clean(policy.get(key))
+        item["keyword"] = _sorted_list(item["keyword"])
         item.update(_judge_policy_period(item, today_kst()))
         return item
 
@@ -303,6 +304,12 @@ class YouthcenterCollector(BaseCollector):
 def _clean(value: object) -> str | None:
     """앞뒤 공백을 떼고, 빈 값은 None으로 바꾼다."""
     return str(value).strip() or None if value is not None else None
+
+
+def _sorted_list(text: str | None) -> str | None:
+    """쉼표로 이은 키워드를 가나다순으로 맞춘다. API가 호출마다 순서를 바꿔 돌려주므로, 그대로 두면
+    달라진 것이 없는 정책이 매 회차 바뀐 것으로 저장된다."""
+    return ",".join(sorted(part.strip() for part in text.split(","))) if text else text
 
 
 def _apply_rounds(text: str | None) -> list[tuple[date, date]]:
