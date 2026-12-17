@@ -423,6 +423,7 @@ class TestHowTheModelIsCalled:
 
         def fake_run(command, **kwargs):
             seen["command"] = [str(part) for part in command]
+            seen["input"] = kwargs.get("input")
             return Finished()
 
         monkeypatch.setattr("scripts.repair_round.subprocess.run", fake_run)
@@ -434,6 +435,9 @@ class TestHowTheModelIsCalled:
         assert command[command.index("--allowedTools") + 1] == ""
         assert "--tools=" in command
         assert "--max-turns" in command
+        # 인자 하나는 128KB를 넘지 못하므로 질문은 표준 입력으로 간다.
+        assert seen["input"] == "무엇이 터졌는가"
+        assert "무엇이 터졌는가" not in command
 
     def test_a_failed_call_says_why(self, monkeypatch):
         """JSON 출력의 실패 사유는 표준 출력에 있다. 표준 오류만 보면 사유가 빈칸이 된다."""
@@ -527,6 +531,48 @@ class TestWhatTheEntryPointLeavesBehind:
 
         assert target.read_text(encoding="utf-8") == "원본\n", "고친 것이 남았다"
         assert not (tmp_path / "lib" / "new_check.py").exists(), "새 시험이 남았다"
+
+
+class TestTheRoundRunsTheCodeItJustFetched:
+    """기준선을 맞추며 고리 자신의 파일이 바뀌면, 바뀐 코드로 다시 시작해야 한다."""
+
+    class Restarted(Exception):
+        pass
+
+    @pytest.mark.parametrize(
+        ("heads", "own_copy", "restarts"),
+        [(["a", "b"], True, True), (["a", "a"], True, False), (["a", "b"], False, False)],
+    )
+    def test_it_restarts_only_when_its_own_files_changed(
+        self, tmp_path, monkeypatch, heads, own_copy, restarts
+    ):
+        seen = iter(heads)
+
+        def run(command):
+            return (True, next(seen) if "rev-parse" in command else "")
+
+        def restart():
+            raise self.Restarted
+
+        def started(*_args, **_kwargs):
+            raise repair_round.QuotaExhausted("회차가 시작됐다")
+
+        event = tmp_path / "event.json"
+        event.write_text('{"code": "X", "frames": [], "details": {}}', encoding="utf-8")
+        scripted = tmp_path / "scripted.json"
+        scripted.write_text("[]", encoding="utf-8")
+        monkeypatch.setattr(repair_round, "environment_problem", lambda *a, **k: "")
+        monkeypatch.setattr(repair_round, "shell_runner", lambda *a, **k: run)
+        monkeypatch.setattr(repair_round, "_runs_from", lambda _root: own_copy)
+        monkeypatch.setattr(repair_round, "_restart", restart)
+        monkeypatch.setattr(repair_round, "one_round", started)
+        arguments = ["round", "--input", str(event), "--workspace", str(tmp_path)]
+        arguments += ["--scripted", str(scripted)]
+        if restarts:
+            with pytest.raises(self.Restarted):
+                repair_round.main(arguments)
+        else:
+            assert repair_round.main(arguments) == 0
 
 
 class TestWhatCostsNothingToRefuse:
