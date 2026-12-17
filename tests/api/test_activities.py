@@ -15,7 +15,7 @@ SAMPLE_ACTIVITY = {
     "summary": "테스트용 요약",
     "period_status": "ongoing",
     "period_start": None,
-    "period_end": "2026-12-31",
+    "period_end": "2099-12-31",
     "raw_period_text": None,
 }
 
@@ -315,3 +315,40 @@ def test_update_publish_status_returns_404_when_activity_id_not_found(client):
     )
 
     assert res.status_code == 404
+
+
+def _put_three_periods(client):
+    for native_id, status, end in (
+        ("ended", "ongoing", "2020-01-01"),
+        ("open", "ongoing", "2099-12-31"),
+        ("marked", "expired", None),
+    ):
+        client.put(
+            "/activities",
+            json={
+                **SAMPLE_ACTIVITY,
+                "source_native_id": native_id,
+                "period_status": status,
+                "period_end": end,
+            },
+        )
+
+
+def test_an_activity_past_its_deadline_is_not_ongoing(client):
+    """마감된 공고는 다시 수집되지 않아 저장된 상태가 "진행 중"으로 남는다."""
+    _put_three_periods(client)
+
+    listed = client.get("/activities", params={"period_status": "ongoing"}).json()
+    assert [item["source_native_id"] for item in listed["items"]] == ["open"]
+
+    expired = client.get("/activities", params={"period_status": "expired"}).json()
+    assert {item["source_native_id"] for item in expired["items"]} == {"ended", "marked"}
+    assert {item["period_status"] for item in expired["items"]} == {"expired"}
+
+
+def test_search_results_show_the_same_judgement(client):
+    _put_three_periods(client)
+
+    found = client.get("/activities/search").json()
+    shown = {item["source_native_id"]: item["period_status"] for item in found["items"]}
+    assert shown == {"ended": "expired", "open": "ongoing", "marked": "expired"}

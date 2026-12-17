@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.20 · 최종 갱신: 2026-12-18
+> 버전: 2.21 · 최종 갱신: 2026-12-18
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -511,7 +511,7 @@ class CommonActivity:
   "category": "contest",                        // 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES(8종)
   "detail_url": "https://www.linkareer.com/activity/912345",
   "summary": "대학생을 대상으로 아이디어를 공모합니다. …", // 본문. 없으면 null이며 기관명을 넣지 않는다 (공통 필드 ③)
-  "period_status": "ongoing",                    // 시간(기간) 판정 결과 (공통 필드 ②)
+  "period_status": "ongoing",                    // 마지막으로 수집한 날의 기간 판정 (공통 필드 ②)
   "period_start": null,
   "period_end": "2026-09-30",
   "raw_period_text": null,
@@ -692,6 +692,11 @@ Compute Engine e2-micro + OS cron)", `docs/secrets-and-config.md` "팀 공유 Mo
 쓰게 했다 — 형태소 분석 수준의 한국어 검색은 아니지만 이 규모(수천 건)에서는 충분하다.
 
 ### 키워드+필터 검색 — 별도 검색 컴포넌트 없이 `find_many()` 경로 확장
+
+**기간 상태는 읽는 날 기준으로 다시 판정한다**(`src/core/services/activity_period.py`). 마감된 공고는 사이트
+목록에서 사라져 다시 수집되지 않으므로 저장된 `period_status`는 "진행 중"으로 남는다. 목록·검색의 필터,
+API 응답, 지표가 모두 `period_end`가 지난 공고를 `expired`로 다룬다. 저장값을 고쳐 쓰지 않는 것은 문서가
+바뀌면 검색 색인이 그 공고를 다시 처리하기 때문이다.
 
 `ActivityRepository.find_many()`/`find_many_typed()`는 `source`/`category`/`period_status`/
 `publish_status` 필터에 더해 `region`(필터)과 `keyword`(텍스트 검색)를 받는다. 필터 조건 조립은

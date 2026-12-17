@@ -14,9 +14,12 @@ MetricsRepository — `common_activities` 컬렉션 전체를 대상으로 한 �
 `docs/operations-api.md`가 소유한다.
 """
 
+from datetime import date
 from typing import Any
 
 from pymongo.database import Database
+
+from src.core.services.activity_period import EXPIRED
 
 
 class MetricsRepository:
@@ -40,6 +43,28 @@ class MetricsRepository:
             for doc in self._collection.aggregate(pipeline)
             if doc["_id"] is not None
         }
+
+    def count_by_period_status(self, today: date) -> dict[str, int]:
+        """읽는 날 기준의 기간 상태별 건수. 저장된 상태로 세면 마감된 공고가 진행 중으로 잡힌다."""
+        ended_with: dict[str, int] = {
+            doc["_id"]: doc["count"]
+            for doc in self._collection.aggregate(
+                [
+                    {
+                        "$match": {
+                            "period_status": {"$nin": [None, EXPIRED]},
+                            "period_end": {"$gt": "", "$lt": today.isoformat()},
+                        }
+                    },
+                    {"$group": {"_id": "$period_status", "count": {"$sum": 1}}},
+                ]
+            )
+        }
+        counts = self.count_by_field("period_status")
+        for status, ended in ended_with.items():
+            counts[status] -= ended
+            counts[EXPIRED] = counts.get(EXPIRED, 0) + ended
+        return {status: count for status, count in counts.items() if count}
 
     def refinement_coverage(self) -> dict[str, int]:
         """AI 정제 진행률 — `refinement_confidence`가 채워졌는지(정제 완료 여부) 기준."""

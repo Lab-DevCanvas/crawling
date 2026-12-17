@@ -33,7 +33,7 @@ SAMPLE_ACTIVITY = {
     "summary": "테스트용 요약",
     "period_status": "ongoing",
     "period_start": None,
-    "period_end": "2026-12-31",
+    "period_end": "2099-12-31",
     "raw_period_text": None,
 }
 

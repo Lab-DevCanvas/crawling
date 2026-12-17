@@ -1,6 +1,6 @@
 # 운영 조회 API — `/dashboard` · `/metrics`
 
-> 버전: 1.1 · 최종 갱신: 2026-11-02
+> 버전: 1.2 · 최종 갱신: 2026-12-18
 > 역할/범위: 운영자가 "지금 수집 파이프라인이 어떤 상태인가"를 보기 위해 쓰는 집계 엔드포인트
 > 두 개(`GET /dashboard/sources`, `GET /metrics/summary`)가 왜 존재하고 각 필드가 무엇을 근거로
 > 계산되는지를 다룬다. 요청/응답 스키마와 예시 바디는 자동 생성 문서
@@ -63,7 +63,7 @@
 | 필드 | 계산 근거 |
 |---|---|
 | `total_activities` | `common_activities` 전체 문서 수 |
-| `by_category` / `by_period_status` / `by_source` | `CommonActivity`의 `category`/`period_status`/`source` 필드 값별 문서 수(`src/core/types/persistence/common_activity.py`). 값이 없는 문서는 세지 않는다 |
+| `by_category` / `by_period_status` / `by_source` | `CommonActivity`의 `category`/`period_status`/`source` 필드 값별 문서 수(`src/core/types/persistence/common_activity.py`). 값이 없는 문서는 세지 않는다. `by_period_status`는 마감일이 지난 문서를 `expired`로 센다 |
 | `refinement_coverage` | AI 데이터 정제 진행률 — `refinement_confidence`가 채워진 문서(`refined`)와 아직 정제되지 않은 문서(`not_yet_refined`)로 나눈다 |
 | `merged_duplicates` | 교차 출처 자동 병합으로 다른 문서에 흡수된(`merged_into`가 채워진) 문서 수 |
 

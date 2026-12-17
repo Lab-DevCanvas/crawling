@@ -6,6 +6,8 @@ MetricsRepository(src/infra/repositories/metrics_repository.py) 최소 테스트
 (4) merged_duplicates_count가 merged_into 유무로 정확히 세는지 확인한다.
 """
 
+from datetime import date
+
 import mongomock
 import pytest
 
@@ -72,3 +74,15 @@ def test_merged_duplicates_count(db):
     _insert(db, opportunity_id="b", source_native_id="2", merged_into=None)
     repo = MetricsRepository(db)
     assert repo.merged_duplicates_count() == 1
+
+
+def test_period_status_is_counted_as_of_the_given_day(db):
+    _insert(db, period_end="2026-12-17")
+    _insert(db, period_end="2026-12-18")
+    _insert(db, period_end=None)
+    _insert(db, period_status="upcoming", period_end="2026-12-01")
+    _insert(db, period_status="expired", period_end="2026-12-01")
+
+    counts = MetricsRepository(db).count_by_period_status(date(2026, 12, 18))
+
+    assert counts == {"ongoing": 2, "expired": 3}

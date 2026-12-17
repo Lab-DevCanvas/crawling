@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-18 — v1.76 기간 상태 판정 파일 등록
+
+`src/core/services/activity_period.py`를 트리에 더했다.
+
 ## 2026-12-18 — v1.75 상한 감시 파일 등록
 
 `scripts/limit_watch.py`를 트리에 더했다.
