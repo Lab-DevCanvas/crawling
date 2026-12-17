@@ -1,6 +1,6 @@
 {
   "name": "@kang_the_conquoror/crawling-sdk",
-  "version": "5.10.0",
+  "version": "5.10.1",
   "description": "TACO InfoCroll crawling API용 FE SDK — openapi.json으로부터 완전 코드젠(타입/에러/재시도/문서)됨. 인증은 손으로 쓴 계층이 맡는다.",
   "type": "module",
   "main": "./dist/index.js",
