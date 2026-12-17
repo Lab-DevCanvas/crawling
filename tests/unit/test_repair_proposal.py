@@ -119,7 +119,17 @@ def _signal() -> Signal:
     )
 
 
-def _run(root, *edit_replies: str):
+def _red_until_fixed(root):
+    """새 시험은 코드를 고치기 전에만 빨갛고 기존 시험은 늘 초록인 실행기."""
+
+    def run(command):
+        fixed = "return html" in (root / _TARGET).read_text(encoding="utf-8")
+        return (False, f"FAILED {_NEW_TEST}") if _NEW_TEST in command and not fixed else (True, "")
+
+    return run
+
+
+def _run(root, *edit_replies: str, run_tests=None):
     model = ScriptedModel(
         replies=[
             ModelReply(json.dumps({"verdict": "code", "why": "선택자가 맞지 않는다"})),
@@ -130,7 +140,7 @@ def _run(root, *edit_replies: str):
         _signal(),
         model=model,
         workspace=Workspace(root=root),
-        run_tests=lambda _command: (True, ""),
+        run_tests=run_tests or _red_until_fixed(root),
     )
     return outcome, model
 
@@ -165,9 +175,65 @@ def test_an_unusable_proposal_is_asked_again_with_the_reason(root):
     assert "파일에 0번 나온다" in model.calls[2].prompt
 
 
-def test_a_second_unusable_proposal_ends_the_round(root):
-    outcome, model = _run(root, "답이 아니다", "역시 아니다")
+def test_a_round_stops_asking_after_the_last_retry(root):
+    answers = ["답이 아니다"] * (repair_round.MAX_EDIT_RETRIES + 1)
+    outcome, model = _run(root, *answers)
 
     assert outcome.refusal is not None
-    assert len(model.calls) == 3
+    assert len(model.calls) == 1 + len(answers)
     assert "return None" in (root / _TARGET).read_text(encoding="utf-8")
+
+
+_BROKEN_TEST = "tests/unit/test_saramin_parsing.py"
+
+
+def _breaks_an_old_test(root, seen):
+    """고친 뒤에 기존 시험 하나가, 그 시험의 준비 단계를 맞추기 전까지 빨간 실행기."""
+    healthy = _red_until_fixed(root)
+
+    def run(command):
+        seen.append(list(command))
+        fixed = "return html" in (root / _TARGET).read_text(encoding="utf-8")
+        adjusted = "ready" in (root / _BROKEN_TEST).read_text(encoding="utf-8")
+        if fixed and not adjusted and _NEW_TEST not in command:
+            return False, f"FAILED {_BROKEN_TEST}::test_old - KeyError: 'status'"
+        return healthy(command)
+
+    return run
+
+
+@pytest.fixture()
+def old_test(root):
+    target = root / _BROKEN_TEST
+    target.parent.mkdir(parents=True)
+    target.write_text("FAKE = {}\n\n\ndef test_old():\n    assert FAKE == FAKE\n", encoding="utf-8")
+    return target
+
+
+def test_a_fix_that_breaks_an_old_test_is_asked_again_with_that_test(root, old_test):
+    adjusting = json.loads(_GOOD)["changes"] + [
+        {
+            "path": _BROKEN_TEST,
+            "edits": [{"old": "FAKE = {}", "new": 'FAKE = {"ready": True}'}],
+            "rationale": "새 호출이 읽는 값을 가짜 응답에 더한다 — 단정은 그대로 둔다",
+        }
+    ]
+    seen: list[list[str]] = []
+    outcome, model = _run(
+        root, _GOOD, _reply(*adjusting), run_tests=_breaks_an_old_test(root, seen)
+    )
+
+    asked = model.calls[2].prompt
+    assert "KeyError: 'status'" in asked and "assert FAKE == FAKE" in asked
+    assert outcome.run is not None and outcome.run.tests_passed and outcome.run.revert_went_red
+    whole_suite_before_fix = seen[0]
+    assert seen.count(whole_suite_before_fix) == 3, "기준선의 전체 시험은 한 번만 돌린다"
+
+
+def test_a_fix_that_keeps_breaking_old_tests_names_them(root, old_test):
+    answers = [_GOOD] * (repair_round.MAX_EDIT_RETRIES + 1)
+    outcome, _ = _run(root, *answers, run_tests=_breaks_an_old_test(root, []))
+    payload = repair_round._round_payload(outcome)
+
+    assert payload["action"] == "not_merged"
+    assert f"{_BROKEN_TEST}::test_old" in payload["failing_tests"]

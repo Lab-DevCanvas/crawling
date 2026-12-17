@@ -67,6 +67,8 @@ class Observations:
     suite_before_fix: Result = Result.NOT_RUN
     #: 기존 시험 전체를 고친 뒤 코드에서 돌린 결과. 초록이어야 한다.
     suite_after_fix: Result = Result.NOT_RUN
+    #: 고친 뒤에 빨간 시험의 이름과 사유. 판정에는 쓰지 않고, 다시 고칠 때와 사람에게 알릴 때 쓴다.
+    failures: str = ""
 
 
 def _expect(actual: Result, wanted: Result, what: str, why: str) -> list[str]:
