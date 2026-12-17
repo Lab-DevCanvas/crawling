@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
@@ -668,6 +668,30 @@ def _content_after(path: str, before: str | None, item: dict[str, object]) -> st
     return after
 
 
+def tidied(root: Path, change: ProposedChange) -> ProposedChange:
+    """CI가 요구하는 서식으로 맞춘다. 저절로 고쳐지지 않는 지적이 남으면 수정안을 돌려보낸다.
+
+    맞추지 않으면 시험을 모두 통과한 수정도 PR의 서식 검사에서 막혀 병합되지 않는다.
+    """
+    if not change.path.endswith(".py"):
+        return change
+    content = change.content
+    for action in (["check", "--fix", "--quiet", "--output-format", "concise"], ["format"]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *action, "--stdin-filename", change.path, "-"],
+            cwd=root,
+            input=content.encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if done.returncode != 0:
+            said = done.stderr.decode("utf-8", "replace").strip()
+            raise ProposalUnusable(f"{change.path}: 서식 검사를 통과하지 못한다{NEWLINE}{said}")
+        content = done.stdout.decode("utf-8")
+    return replace(change, content=content)
+
+
 def _json_block(text: str) -> str:
     """답에서 JSON 덩어리만. 모형이 앞뒤에 글을 붙이는 것을 실패로 만들지 않는다."""
     start, end = text.find("{"), text.rfind("}")
@@ -970,7 +994,10 @@ def one_round(
         calls.append(ModelCall("edit", diagnose.SMALL, prompt))
         replies.append(model(calls[-1]))
         try:
-            proposed = proposal_from_reply(replies[-1].text, workspace.root)
+            proposed = [
+                tidied(workspace.root, change)
+                for change in proposal_from_reply(replies[-1].text, workspace.root)
+            ]
         except ProposalUnusable as problem:
             if last:
                 return Round(refusal=Refusal(f"모형의 수정안을 적용할 수 없다: {problem}"))

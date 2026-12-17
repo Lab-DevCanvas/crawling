@@ -39,6 +39,10 @@ _RATIONALE = "본문 선택자가 바뀐 사이트 구조에서 아무것도 찾
 _PARSER = "src/collectors/job/saramin/parser.py"
 _OTHER = "src/core/services/collection/schema_mapping.py"
 _NEW_TEST = "tests/unit/test_saramin_body.py"
+_TEST_BODY = (
+    "from src.collectors.job.saramin.parser import body\n\n\n"
+    "def test_body():\n    assert body('<p>글</p>')\n"
+)
 _NEW_CODE = "src/collectors/job/saramin/client.py"
 
 
@@ -109,7 +113,7 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -133,7 +137,7 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -159,7 +163,7 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -186,7 +190,7 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -302,7 +306,7 @@ class TestTheWorkspaceIsNotLeftDirty:
             [
                 {
                     "path": _PARSER,
-                    "content": "def body(html):\n    return 짐작\n",
+                    "content": "def body(html):\n    return '짐작'\n",
                     "rationale": _RATIONALE,
                 }
             ],
@@ -321,7 +325,7 @@ class TestTheWorkspaceIsNotLeftDirty:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -664,7 +668,7 @@ class TestWhenTheRepositoryWasAlreadyRed:
                     },
                     {
                         "path": "tests/unit/<새로 만드는 시험>.py",
-                        "content": 'def test_body():\n    assert body("<p>글</p>") == "글"\n',
+                        "content": _TEST_BODY,
                         "rationale": _RATIONALE,
                         "kind": "test",
                     },

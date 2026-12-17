@@ -24,6 +24,10 @@ from src.core.services.repair import diagnose
 
 _TARGET = "src/collectors/job/saramin/parser.py"
 _NEW_TEST = "tests/unit/test_saramin_body.py"
+_TEST_BODY = (
+    "from src.collectors.job.saramin.parser import body\n\n\n"
+    "def test_body():\n    assert body('<p>글</p>')\n"
+)
 _RATIONALE = "본문 선택자가 바뀐 구조에서 아무것도 찾지 못해 터진 자리를 고친다"
 
 
@@ -151,7 +155,7 @@ _GOOD = _reply(
         "edits": [{"old": "return None", "new": "return html"}],
         "rationale": _RATIONALE,
     },
-    {"path": _NEW_TEST, "content": "def test_body():\n    assert body('<p>글</p>')\n"},
+    {"path": _NEW_TEST, "content": _TEST_BODY},
 )
 
 
@@ -165,6 +169,22 @@ def test_the_model_sees_the_message_and_what_it_cannot_change(root):
         assert "원격으로 보낼 수 없는 글자" in call.prompt
         assert "scripts/orchestration/remote.py (읽기 전용)" in call.prompt
     assert "`dags/`" in model.calls[1].prompt
+
+
+def test_the_change_is_formatted_before_it_is_tested(root):
+    """서식이 어긋나면 시험을 통과한 수정도 PR의 CI에서 막힌다."""
+    change = repair_round.ProposedChange(_TARGET, "import os\nx = {'a':1}\n", _RATIONALE)
+
+    assert repair_round.tidied(root, change).content == 'x = {"a": 1}\n'
+
+
+@pytest.mark.parametrize("content", ["def broken(:\n", "print(undefined_name)\n"])
+def test_what_the_formatter_cannot_fix_goes_back_to_the_model(root, content):
+    bad = _reply({"path": _TARGET, "content": content, "rationale": _RATIONALE})
+    outcome, model = _run(root, bad, _GOOD)
+
+    assert outcome.run is not None
+    assert "서식 검사를 통과하지 못한다" in model.calls[2].prompt
 
 
 def test_an_unusable_proposal_is_asked_again_with_the_reason(root):
@@ -206,7 +226,9 @@ def _breaks_an_old_test(root, seen):
 def old_test(root):
     target = root / _BROKEN_TEST
     target.parent.mkdir(parents=True)
-    target.write_text("FAKE = {}\n\n\ndef test_old():\n    assert FAKE == FAKE\n", encoding="utf-8")
+    target.write_text(
+        "FAKE = {}\n\n\ndef test_old():\n    assert len(FAKE) < 2\n", encoding="utf-8"
+    )
     return target
 
 
@@ -224,7 +246,7 @@ def test_a_fix_that_breaks_an_old_test_is_asked_again_with_that_test(root, old_t
     )
 
     asked = model.calls[2].prompt
-    assert "KeyError: 'status'" in asked and "assert FAKE == FAKE" in asked
+    assert "KeyError: 'status'" in asked and "assert len(FAKE) < 2" in asked
     assert outcome.run is not None and outcome.run.tests_passed and outcome.run.revert_went_red
     whole_suite_before_fix = seen[0]
     assert seen.count(whole_suite_before_fix) == 3, "기준선의 전체 시험은 한 번만 돌린다"
