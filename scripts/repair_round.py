@@ -40,6 +40,7 @@ JSON을 읽을 뿐**이고(`scripts/orchestration/auto_repair.py`), 실제 일�
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -1007,6 +1008,26 @@ def prepare(run: Runner, branch: str = DEFAULT_BRANCH) -> tuple[bool, str]:
     return run_in_order(run, preparation_commands(branch))
 
 
+def _head(run: Runner) -> str:
+    return run(("git", "rev-parse", "HEAD"))[1].strip()
+
+
+def _runs_from(root: Path) -> bool:
+    """이 프로그램이 작업 복사본 안의 파일로 실행됐는가."""
+    return Path(__file__).resolve().is_relative_to(root)
+
+
+def _restart() -> None:
+    """같은 인자로 처음부터 다시 실행한다.
+
+    기준선을 맞추면 디스크의 이 프로그램도 바뀌지만, 이미 읽어 들인 코드는 그대로다. 다시 시작하지
+    않으면 배포한 뒤의 첫 회차가 고치기 전의 고리로 실행된다.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
+
+
 def commit_commands(branch: str, message: str, paths: Sequence[str]) -> tuple[tuple[str, ...], ...]:
     """고친 것을 새 가지에 커밋한다.
 
@@ -1360,6 +1381,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     # **기준선으로 먼저 돌린다.** 지난 회차가 거절된 커밋을 가지에 남겼을 수 있고, 거기서
     # 갈라지면 그 변경이 이번 배포에 함께 실린다.
+    before = _head(run_shell)
     based, based_log = prepare(run_shell)
     if not based:
         print(
@@ -1373,6 +1395,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 1
+
+    if _runs_from(root) and _head(run_shell) != before:
+        _restart()
 
     trace_id = str(payload.get("trace_id", ""))
     # **되돌릴 수 있는 쪽이 이 객체를 들고 있어야 한다.** 여기서 만들지 않고 아래에서 새로
