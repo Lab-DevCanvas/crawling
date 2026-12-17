@@ -9,12 +9,16 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
+from scripts.orchestration.containers import ENCODED_SUMMARY_FLAG, encode_summary
+
 STUB_DIR = Path(__file__).resolve().parents[1] / "dags" / "stub"
+
+#: 연기 기록기를 배선과 같은 모양으로 부르는 인자. 뒤에 부호화한 요약이 온다.
+RECORD = (str(STUB_DIR / "record_pipeline_run.py"), ENCODED_SUMMARY_FLAG)
 
 #: 연기 수집기가 내보내는 소스 이름. 이미지 안의 기본값과 같아야 한다.
 STUB_SOURCES = ("alpha", "beta", "gamma")
@@ -40,7 +44,7 @@ def test_the_stub_lists_only_names_on_the_list_channel():
 def test_the_stub_record_refuses_a_summary_without_sources():
     """진짜 진입점과 같은 종료 코드로 거절해야 배선의 분기가 같은 모양으로 돈다."""
     result = subprocess.run(  # noqa: S603
-        [sys.executable, str(STUB_DIR / "record_pipeline_run.py"), json.dumps({"total": 1})],
+        [sys.executable, *RECORD, encode_summary({"total": 1})],
         capture_output=True,
         check=False,
         encoding="utf-8",
@@ -97,7 +101,7 @@ def test_a_source_can_be_made_to_fail():
 def test_the_stub_record_accepts_a_summary_with_sources():
     summary = {"sources": [{"source": "alpha", "ok": True}], "total": 1}
     result = subprocess.run(  # noqa: S603
-        [sys.executable, str(STUB_DIR / "record_pipeline_run.py"), json.dumps(summary)],
+        [sys.executable, *RECORD, encode_summary(summary)],
         capture_output=True,
         check=True,
         encoding="utf-8",
@@ -109,7 +113,7 @@ def test_the_stub_record_accepts_a_summary_with_sources():
 
 def test_the_stub_record_refuses_text_that_is_not_a_summary():
     result = subprocess.run(  # noqa: S603
-        [sys.executable, str(STUB_DIR / "record_pipeline_run.py"), "요약아님"],
+        [sys.executable, *RECORD, "요약아님"],
         capture_output=True,
         check=False,
         encoding="utf-8",
