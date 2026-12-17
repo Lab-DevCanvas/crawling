@@ -45,7 +45,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
@@ -109,7 +109,7 @@ MAX_TOTAL_CONTEXT_CHARS = 100_000
 EXCERPT_HEAD_LINES = 60
 EXCERPT_AROUND_LINES = 120
 #: 쓸 수 없는 수정안을 돌려받았을 때 사유를 붙여 다시 묻는 횟수.
-MAX_EDIT_RETRIES = 1
+MAX_EDIT_RETRIES = 2
 
 
 @dataclass(frozen=True)
@@ -340,7 +340,9 @@ def pytest_result(run: Runner, paths: Sequence[str] = ()) -> testgen.Result:
     return pytest_report(run, paths)[0]
 
 
-def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Result, str]:
+def pytest_report(
+    run: Runner, paths: Sequence[str] = (), *, traceback: str = "no"
+) -> tuple[testgen.Result, str]:
     """pytest 한 번의 결과를 `testgen.Result`로.
 
     **예외를 초록으로 바꾸지 않는다.** pytest가 수집 단계에서 터지면 종료 코드가 0이 아니고,
@@ -359,7 +361,18 @@ def pytest_report(run: Runner, paths: Sequence[str] = ()) -> tuple[testgen.Resul
         part for name in (budget.LOOP_CREDENTIAL, budget.GITHUB_CREDENTIAL) for part in ("-u", name)
     ]
     passed, output = run(
-        ["env", *hidden, sys.executable, "-X", "utf8", "-m", "pytest", "-q", "--tb=no", *paths]
+        [
+            "env",
+            *hidden,
+            sys.executable,
+            "-X",
+            "utf8",
+            "-m",
+            "pytest",
+            "-q",
+            f"--tb={traceback}",
+            *paths,
+        ]
     )
     return (testgen.Result.GREEN if passed else testgen.Result.RED), output
 
@@ -375,6 +388,35 @@ class SuiteAlreadyRed(Exception):
     거절과 전혀 다르다. 다른 거절과 같은 모양으로 내보내면 "고리가 매일 거절한다"만 남고 원인은
     어디에도 적히지 않는다 — 실제로 그 하나를 찾으려 저장소 전체를 손으로 돌려야 했다.
     """
+
+
+#: 빨간 시험의 사유로 모형에게 보여 줄 길이. 사유는 출력의 끝에 있다.
+MAX_FAILURE_CHARS = 12_000
+
+
+def _failing_files(output: str) -> list[str]:
+    """pytest 출력에서 빨간 시험이 든 파일. 순서를 지키고 겹치지 않게 돌려준다."""
+    found = [
+        line.split(" ", 1)[1].split("::")[0].split(" ")[0]
+        for line in output.splitlines()
+        if line.startswith(("FAILED ", "ERROR "))
+    ]
+    return list(dict.fromkeys(path for path in found if path.startswith(fences.TEST_PREFIX)))
+
+
+def _broken_test_files(root: Path, failures: str) -> dict[str, str]:
+    """빨간 시험이 든 파일의 본문. 되돌린 뒤에 부르므로 고리가 새로 쓴 시험은 나오지 않는다."""
+    bodies: dict[str, str] = {}
+    room = MAX_TOTAL_CONTEXT_CHARS
+    for path in _failing_files(failures):
+        target = root / path
+        if not target.is_file():
+            continue
+        body = target.read_text(encoding="utf-8")
+        if len(body) <= room:
+            bodies[path] = body
+            room -= len(body)
+    return bodies
 
 
 def _failing_tests(output: str, limit: int = 12) -> str:
@@ -626,6 +668,30 @@ def _content_after(path: str, before: str | None, item: dict[str, object]) -> st
     return after
 
 
+def tidied(root: Path, change: ProposedChange) -> ProposedChange:
+    """CI가 요구하는 서식으로 맞춘다. 저절로 고쳐지지 않는 지적이 남으면 수정안을 돌려보낸다.
+
+    맞추지 않으면 시험을 모두 통과한 수정도 PR의 서식 검사에서 막혀 병합되지 않는다.
+    """
+    if not change.path.endswith(".py"):
+        return change
+    content = change.content
+    for action in (["check", "--fix", "--quiet", "--output-format", "concise"], ["format"]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *action, "--stdin-filename", change.path, "-"],
+            cwd=root,
+            input=content.encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if done.returncode != 0:
+            said = done.stderr.decode("utf-8", "replace").strip()
+            raise ProposalUnusable(f"{change.path}: 서식 검사를 통과하지 못한다{NEWLINE}{said}")
+        content = done.stdout.decode("utf-8")
+    return replace(change, content=content)
+
+
 def _json_block(text: str) -> str:
     """답에서 JSON 덩어리만. 모형이 앞뒤에 글을 붙이는 것을 실패로 만들지 않는다."""
     start, end = text.find("{"), text.rfind("}")
@@ -701,8 +767,12 @@ def observe_four_runs(
     workspace: Workspace,
     proposed: Sequence[ProposedChange],
     run: Runner,
+    *,
+    suite_before: testgen.Result = testgen.Result.NOT_RUN,
 ) -> testgen.Observations:
     """시험을 네 번 돌린다 — 표는 `src/core/services/repair/testgen.py` 머리말에 있다.
+
+    같은 기준선에서 이미 본 `suite_before`를 넘기면 그 한 번은 다시 돌리지 않는다.
 
     순서가 판정이다. **고치기 전에 새 시험이 빨간지를 먼저 본다**: 시험만 올리고 코드는 올리지
     않은 상태에서 돌린다. 코드를 함께 올린 뒤에 "되돌려 보는" 쪽으로 하면 되돌리기가 완전했는지를
@@ -720,7 +790,9 @@ def observe_four_runs(
             "없으면 무엇을 재야 하는지도 정해지지 않는다."
         )
 
-    suite_before, suite_before_output = pytest_report(run)
+    suite_before_output = ""
+    if suite_before is testgen.Result.NOT_RUN:
+        suite_before, suite_before_output = pytest_report(run)
     if suite_before is testgen.Result.RED:
         # 여기서 멈춘다. 네 번 돌리는 값비싼 일을 더 하지 않고, **어느 시험이 빨간지를**
         # 들고 나간다 — 뒤의 판정이 어차피 거절하고, 그때는 이 출력이 남아 있지 않다.
@@ -730,14 +802,23 @@ def observe_four_runs(
     new_before = pytest_result(run, [change.path for change in tests])
     for change in code:
         workspace.write(change)
-    new_after = pytest_result(run, [change.path for change in tests])
-    suite_after = pytest_result(run)
+    new_after, new_after_output = pytest_report(run, [change.path for change in tests])
+    suite_after, suite_after_output = pytest_report(run)
+    red_output = new_after_output if new_after is testgen.Result.RED else ""
+    red_output += suite_after_output if suite_after is testgen.Result.RED else ""
+    failures = ""
+    if red_output:
+        # 사유는 빨간 파일만 다시 돌려 얻는다. 전체를 자세히 돌리면 출력이 길어 사유가 묻힌다.
+        files = _failing_files(red_output)
+        detail = pytest_report(run, files, traceback="short")[1] if files else red_output
+        failures = _failing_tests(red_output) + NEWLINE + detail[-MAX_FAILURE_CHARS:]
 
     return testgen.Observations(
         new_tests_before_fix=new_before,
         new_tests_after_fix=new_after,
         suite_before_fix=suite_before,
         suite_after_fix=suite_after,
+        failures=failures,
     )
 
 
@@ -797,10 +878,26 @@ EDIT_PROMPT = """\
 
 JSON만 돌려준다: {format}"""
 
+RED_TESTS = """\
+{reasons}
+
+앞서 낸 수정안:
+{proposal}
+
+빨간 시험과 사유:
+{failures}
+
+기존 시험이 빨간 것이면 먼저 수정안이 지켜야 할 동작을 깼는지 본다. 깼으면 코드를 고친다. 시험이 쓰는
+가짜 응답이나 준비 단계가 새 호출 순서에 맞지 않아 빨간 것이면 그 준비 단계를 맞춘다. 시험이 확인하는
+값과 단정은 바꾸지 않는다.
+
+빨간 시험의 파일:
+{files}"""
+
 RETRY_PROMPT = """\
 {prompt}
 
-앞서 낸 수정안은 적용하지 못했다. 사유:
+앞서 낸 수정안은 받아들여지지 않았고 저장소는 고치기 전으로 되돌렸다. 사유:
 {problem}
 
 같은 조건으로 전체 수정안을 다시 낸다."""
@@ -891,45 +988,69 @@ def one_round(
         format=PROPOSAL_FORMAT,
     )
     prompt = edit_prompt
+    suite_before = testgen.Result.NOT_RUN
     for attempt in range(MAX_EDIT_RETRIES + 1):
+        last = attempt == MAX_EDIT_RETRIES
         calls.append(ModelCall("edit", diagnose.SMALL, prompt))
         replies.append(model(calls[-1]))
         try:
-            proposed = proposal_from_reply(replies[-1].text, workspace.root)
-            break
+            proposed = [
+                tidied(workspace.root, change)
+                for change in proposal_from_reply(replies[-1].text, workspace.root)
+            ]
         except ProposalUnusable as problem:
-            if attempt == MAX_EDIT_RETRIES:
+            if last:
                 return Round(refusal=Refusal(f"모형의 수정안을 적용할 수 없다: {problem}"))
             prompt = RETRY_PROMPT.format(prompt=edit_prompt, problem=problem)
-    changes = as_fence_changes(workspace.root, proposed)
+            continue
+        changes = as_fence_changes(workspace.root, proposed)
 
-    ok, crossed, other_reasons = diagnose.may_proceed(
-        diagnose.Proposal(context_read=tuple(context), changes=tuple(changes))
-    )
-    if not ok:
-        # 넘은 울타리와 그 밖의 사유를 **따로** 들고 간다. 섞으면 울타리 수가 울타리를 넓힐지
-        # 좁힐지 정하는 근거로 쓸 수 없게 된다.
-        return Round(
-            blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed)
+        ok, crossed, other_reasons = diagnose.may_proceed(
+            diagnose.Proposal(context_read=tuple(context), changes=tuple(changes))
         )
+        if not ok:
+            # 넘은 울타리와 그 밖의 사유를 **따로** 들고 간다. 섞으면 울타리 수가 울타리를 넓힐지
+            # 좁힐지 정하는 근거로 쓸 수 없게 된다.
+            return Round(
+                blocked_because=tuple(crossed) + tuple(other_reasons), crossed_fences=tuple(crossed)
+            )
 
-    try:
-        observations = observe_four_runs(workspace, proposed, run_tests)
-    except NoTestsProposed as problem:
+        try:
+            observations = observe_four_runs(
+                workspace, proposed, run_tests, suite_before=suite_before
+            )
+        except NoTestsProposed as problem:
+            workspace.restore()
+            # 울타리가 아니라 증거가 없는 것이다. 울타리 수에 섞으면 울타리를 조정할 근거가 흐려진다.
+            return Round(refusal=Refusal(str(problem)))
+        except SuiteAlreadyRed as already:
+            workspace.restore()
+            # **회차의 잘못이 아니다.** 고치기 전부터 빨간 저장소를 들고 사람이 할 일은 이 회차를
+            # 다시 돌리는 것이 아니라 그 시험을 보는 것이다 — 그래서 결말을 따로 둔다.
+            return Round(suite_already_red=str(already))
+        except BaseException:
+            # **쓴 것을 반드시 되돌린다.** 거절된 회차의 수정이 디스크에 남으면 다음 회차의
+            # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로
+            # 거절된다 — 고리가 조용히 영구 정지한다.
+            workspace.restore()
+            raise
+        reasons = testgen.evidence_problems(observations)
+        if not reasons or last:
+            break
         workspace.restore()
-        # 울타리가 아니라 증거가 없는 것이다. 울타리 수에 섞으면 울타리를 조정할 근거가 흐려진다.
-        return Round(refusal=Refusal(str(problem)))
-    except SuiteAlreadyRed as already:
-        workspace.restore()
-        # **회차의 잘못이 아니다.** 고치기 전부터 빨간 저장소를 들고 사람이 할 일은 이 회차를
-        # 다시 돌리는 것이 아니라 그 시험을 보는 것이다 — 그래서 결말을 따로 둔다.
-        return Round(suite_already_red=str(already))
-    except BaseException:
-        # **쓴 것을 반드시 되돌린다.** 거절된 회차의 수정이 디스크에 남으면 다음 회차의
-        # "고치기 전 스위트"가 그 잔재 위에서 돌아 빨개지고, 그 뒤 모든 회차가 "원래 빨갰다"로
-        # 거절된다 — 고리가 조용히 영구 정지한다.
-        workspace.restore()
-        raise
+        suite_before = observations.suite_before_fix
+        # 깨진 시험의 파일도 읽은 것으로 친다. 넣지 않으면 그 준비 단계를 고칠 수 없다.
+        broken = _broken_test_files(workspace.root, observations.failures)
+        context.update(broken)
+        prompt = RETRY_PROMPT.format(
+            prompt=edit_prompt,
+            problem=RED_TESTS.format(
+                reasons=NEWLINE.join(reasons),
+                proposal=_json_block(replies[-1].text),
+                failures=observations.failures or "(없음)",
+                files=_rendered_context(broken) or "(없음)",
+            ),
+        )
     return Round(
         run=ledger.RepairRun(
             trace_id=signal.trace_id,
@@ -1221,6 +1342,7 @@ def _round_payload(round_outcome: Round) -> dict[str, object]:
     return {
         "action": "merge_ok" if ok else "not_merged",
         "reasons": reasons,
+        "failing_tests": _failing_tests(round_outcome.observations.failures),
         "detail": ledger.as_audit_detail(run),
         "trace_id": run.trace_id,
         "plan_violations": diagnose.model_plan_violations(

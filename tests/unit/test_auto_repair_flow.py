@@ -39,6 +39,10 @@ _RATIONALE = "본문 선택자가 바뀐 사이트 구조에서 아무것도 찾
 _PARSER = "src/collectors/job/saramin/parser.py"
 _OTHER = "src/core/services/collection/schema_mapping.py"
 _NEW_TEST = "tests/unit/test_saramin_body.py"
+_TEST_BODY = (
+    "from src.collectors.job.saramin.parser import body\n\n\n"
+    "def test_body():\n    assert body('<p>글</p>')\n"
+)
 _NEW_CODE = "src/collectors/job/saramin/client.py"
 
 
@@ -84,6 +88,18 @@ def _always_green(_command):
     return True, ""
 
 
+def _red_until_fixed(workspace):
+    """새 시험은 코드를 고치기 전에만 빨갛고 기존 시험은 늘 초록인 실행기."""
+
+    def run(command):
+        fixed = "return html" in (workspace.root / _PARSER).read_text(encoding="utf-8")
+        if _NEW_TEST in command and not fixed:
+            return False, f"FAILED {_NEW_TEST}::test_body"
+        return True, ""
+
+    return run
+
+
 class TestARoundThatGoesThrough:
     def test_a_permanent_collection_failure_reaches_the_test_stage(self, workspace):
         model = _model(
@@ -97,12 +113,14 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
         )
-        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_red_until_fixed(workspace)
+        )
         assert outcome.refusal is None
         assert outcome.blocked_because == ()
         assert outcome.run is not None
@@ -119,12 +137,14 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
         )
-        one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_red_until_fixed(workspace)
+        )
         assert [(call.step, call.size) for call in model.calls] == [
             ("diagnose", diagnose.BIG),
             ("edit", diagnose.SMALL),
@@ -143,12 +163,14 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
         )
-        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_red_until_fixed(workspace)
+        )
         sizes = [(step.name, step.size) for step in outcome.run.steps]
         assert diagnose.model_plan_violations(sizes) == []
         assert [step.model for step in outcome.run.steps] == [
@@ -168,12 +190,14 @@ class TestARoundThatGoesThrough:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
         )
-        outcome = one_round(_signal(), model=model, workspace=workspace, run_tests=_always_green)
+        outcome = one_round(
+            _signal(), model=model, workspace=workspace, run_tests=_red_until_fixed(workspace)
+        )
         assert "+    return html" in outcome.run.changes[0].diff
 
 
@@ -282,7 +306,7 @@ class TestTheWorkspaceIsNotLeftDirty:
             [
                 {
                     "path": _PARSER,
-                    "content": "def body(html):\n    return 짐작\n",
+                    "content": "def body(html):\n    return '짐작'\n",
                     "rationale": _RATIONALE,
                 }
             ],
@@ -301,7 +325,7 @@ class TestTheWorkspaceIsNotLeftDirty:
                 },
                 {
                     "path": _NEW_TEST,
-                    "content": "def test_body():\n    assert body('<p>글</p>')\n",
+                    "content": _TEST_BODY,
                     "kind": "test",
                 },
             ],
@@ -644,7 +668,7 @@ class TestWhenTheRepositoryWasAlreadyRed:
                     },
                     {
                         "path": "tests/unit/<새로 만드는 시험>.py",
-                        "content": 'def test_body():\n    assert body("<p>글</p>") == "글"\n',
+                        "content": _TEST_BODY,
                         "rationale": _RATIONALE,
                         "kind": "test",
                     },
