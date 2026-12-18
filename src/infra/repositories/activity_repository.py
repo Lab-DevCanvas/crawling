@@ -613,6 +613,13 @@ class ActivityRepository:
             limit=limit,
         )
 
+    def find_by_ids(self, ids: list[str]) -> list[dict]:
+        keys = dict.fromkeys(ObjectId(i) for i in ids if ObjectId.is_valid(i))
+        if not keys:
+            return []
+        rows = {d["_id"]: d for d in self._collection.find({"_id": {"$in": list(keys)}})}
+        return [rows[key] for key in keys if key in rows]
+
     def find_by_id(self, activity_id: str) -> dict | None:
         if not ObjectId.is_valid(activity_id):
             return None

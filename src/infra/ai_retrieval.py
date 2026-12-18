@@ -29,11 +29,10 @@ class ActivityRetriever:
         #: 관련도 순위가 없고 색인을 타지 못한다. 그 차이는 순위 합성에 들어가는 신호를 바꾼다.
         self.keyword_match = keyword_match
 
-    def _candidate(self, document: dict) -> SearchCandidate:
+    def _candidate(self, document: dict, raw: dict | None) -> SearchCandidate:
         detail_id = str(document["_id"])
         # JSON roundtrip makes storage-specific IDs and dates portable without leaking them to core.
         doc = json.loads(json.dumps(document, default=str))
-        raw = self.raw.find_raw_document(doc["source"], doc["source_native_id"])
         source_text = extract_raw_text(doc["source"], raw.get("data", raw)) if raw else ""
         raw_version = str((raw or {}).get("content_hash", ""))
         version = document_version(doc) + ":" + raw_version
@@ -81,9 +80,20 @@ class ActivityRetriever:
         return SearchCandidate(detail_id, doc, version, evidence)
 
     def _candidates(self, documents: list[dict]) -> list[SearchCandidate]:
-        """원격 원문 읽기를 최대 8개로 제한하고 입력 순서를 보존한다."""
+        """수집처별로 원문을 묶어 읽고 검색 순서대로 근거를 조립한다."""
+        groups: dict[str, set[str]] = {}
+        for doc in documents:
+            groups.setdefault(doc["source"], set()).add(doc["source_native_id"])
         with ThreadPoolExecutor(max_workers=8) as pool:
-            return list(pool.map(self._candidate, documents))
+            jobs = {
+                source: pool.submit(self.raw.find_raw_documents, source, list(ids))
+                for source, ids in groups.items()
+            }
+            raw = {source: job.result() for source, job in jobs.items()}
+        return [
+            self._candidate(doc, raw[doc["source"]].get(doc["source_native_id"]))
+            for doc in documents
+        ]
 
     async def retrieve(self, intent: SearchIntent, limit: int) -> list[SearchCandidate]:
         def read():
@@ -126,8 +136,7 @@ class ActivityRetriever:
 
     async def reload(self, ids: list[str]) -> list[SearchCandidate]:
         def read():
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                docs = list(pool.map(self.repository.find_by_id, dict.fromkeys(ids)))
+            docs = self.repository.find_by_ids(ids)
             return self._candidates(
                 [
                     d

@@ -470,6 +470,10 @@ class RawRepository:
         )
         return result.modified_count == 1
 
+    def find_by_native_ids(self, ids: list[str]) -> dict[str, dict]:
+        rows = self._collection.find({"source_native_id": {"$in": ids}})
+        return {row["source_native_id"]: row for row in rows}
+
     def find_by_native_id(self, native_id: str, *, session=None) -> dict | None:
         return self._collection.find_one({"source_native_id": native_id}, session=session)
 
