@@ -14,6 +14,8 @@
 한 번 더 부르면 **같은 글이 두 번 올라갈 수 있다.** 플랫폼이 받아 놓고 응답만 늦은 경우를
 우리는 구별할 수 없다. 그래서 여기서는 한 번만 부르고, 다시 할지는 회차가 정한다.
 
+다만 Threads가 '담은 글이 아직 없다'(24/4279009)고 답한 거절은 **글이 올라가지 않았다는 확정 응답**이라, 그 경우만 짧게 기다려 다시 부른다(`_until_ready`). 준비 상태를 묻는 자리(`_container_state`)도 같은 거절을 기다림으로 본다.
+
 ## 키가 들어왔는가가 스위치다
 
 각 구현은 `has_credentials()`로 **자기 키가 들어왔는지**를 답한다. 회차는 그 답을 보고 올릴지
@@ -26,11 +28,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -106,6 +110,49 @@ def _refusal(status: int, body: bytes) -> str:
     return reason
 
 
+def _error_body(error: urllib.error.HTTPError) -> bytes:
+    """거절 본문을 읽는다. 읽지 못하면 빈 본문으로 본다."""
+    try:
+        return error.read()
+    except Exception:  # noqa: BLE001 — 본문이 없어도 거절은 거절이다
+        return b""
+
+
+def _with_body(error: urllib.error.HTTPError, body: bytes) -> urllib.error.HTTPError:
+    """본문을 읽어 버린 거절을 같은 사유를 가진 채 다시 만든다. 실패 사유는 본문을 읽어 짓는다."""
+    return urllib.error.HTTPError(error.url, error.code, error.msg, error.hdrs, io.BytesIO(body))
+
+
+def _is_not_ready(body: bytes) -> bool:
+    """Threads가 '담은 글이 아직 보이지 않는다'(24/4279009)고 답했는가."""
+    try:
+        error = json.loads(body).get("error")
+    except (ValueError, AttributeError):
+        return False
+    return (
+        isinstance(error, dict)
+        and error.get("code") == 24
+        and error.get("error_subcode") == 4279009
+    )
+
+
+def _until_ready(call: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """'아직 보이지 않는다'(24/4279009) 거절에만 짧게 기다려 다시 부른다. 횟수는 CONTAINER_WAIT_TRIES.
+
+    이 거절은 글이 올라가지 않았다는 확정 응답이라 다시 불러도 같은 글이 두 번 올라가지 않는다.
+    그 밖의 거절은 기다리지 않고 그대로 던진다.
+    """
+    for _ in range(CONTAINER_WAIT_TRIES - 1):
+        try:
+            return call()
+        except urllib.error.HTTPError as error:
+            body = _error_body(error)
+            if not _is_not_ready(body):
+                raise _with_body(error, body) from error
+        time.sleep(CONTAINER_WAIT_SECONDS)
+    return call()  # 마지막 시도다 — 여기서 거절되면 그대로 실패로 끝난다
+
+
 def _container_state(url: str, access_token: str, field: str) -> str:
     """담은 것이 준비될 때까지 짧게 기다리고 마지막 상태를 돌려준다.
 
@@ -115,7 +162,13 @@ def _container_state(url: str, access_token: str, field: str) -> str:
     asking = urllib.parse.urlencode({"fields": field, "access_token": access_token})
     state = ""
     for attempt in range(CONTAINER_WAIT_TRIES):
-        state = str(_read(f"{url}?{asking}").get(field, ""))
+        try:
+            state = str(_read(f"{url}?{asking}").get(field, ""))
+        except urllib.error.HTTPError as error:
+            body = _error_body(error)
+            if not _is_not_ready(body):
+                raise _with_body(error, body) from error
+            state = ""  # 담은 것이 아직 보이지 않는 틈이다 — 기다렸다가 다시 묻는다
         if state in ("FINISHED", "ERROR", "EXPIRED"):
             break
         if attempt < CONTAINER_WAIT_TRIES - 1:
@@ -191,7 +244,9 @@ class ThreadsPublisher:
             publishing = urllib.parse.urlencode(
                 {"creation_id": container, "access_token": self.access_token}
             )
-            posted = _call(f"{base}/threads_publish?{publishing}", data=None, headers=headers)
+            posted = _until_ready(
+                lambda: _call(f"{base}/threads_publish?{publishing}", data=None, headers=headers)
+            )
             post_id = str(posted.get("id", ""))
             return PublishResult(
                 platform=self.platform,
