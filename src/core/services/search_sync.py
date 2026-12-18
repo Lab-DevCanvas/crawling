@@ -39,6 +39,8 @@ async def sync_once(
         "failed": 0,
         "embedded": 0,
         "reused": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
         "deferred": 0,
         # `abandoned`가 필요한 이유: 몇 번 실패한 작업은 더 집어 들지 않는데, 그 상태를
         # **읽는 곳이 하나도 없었다.** 그래서 그 공고는 영구히 미색인으로 남고 회차는
@@ -63,6 +65,9 @@ async def sync_once(
             chunks = await prepare_chunks(candidates, chunker)
             stage = "cache_read"
             cached = store.cached_embeddings(list(chunks))
+            # 첫 누락에서 한도에 걸려도 뒤쪽 청크의 적중 여부까지 기록한다.
+            summary["cache_hits"] += len(cached)
+            summary["cache_misses"] += len(chunks) - len(cached)
             records = []
             for key, (candidate, text) in chunks.items():
                 if key in cached:

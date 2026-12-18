@@ -320,3 +320,21 @@ def test_budget_does_not_block_event_pages_or_cached_documents():
     assert result["received"] == store.cursor() == 501
     assert result["done"] == result["deferred"] == budget.calls == 1
     assert "501" not in store.jobs and "1" in store.jobs and result["reused"] > 0
+
+
+def test_cache_counts_include_chunks_after_budget_stop():
+    from src.core.services.search_indexing import prepare_chunks
+
+    class Budget:
+        async def embed(self, *args, **kwargs):
+            raise AISearchLimitError()
+
+    store, reader = Store(), Reader()
+    reader.document = copy.deepcopy(candidate())
+    reader.document.evidence[0].original_quote = "가" * 1800
+    chunks = asyncio.run(prepare_chunks([reader.document], CharChunker()))
+    store.cache[list(chunks)[-1]] = [1.0, 0.0]
+    result = asyncio.run(sync_once(Events(), store, reader, Budget(), CharChunker()))
+    assert result["cache_hits"] == result["cache_misses"] == 1
+    assert result["reused"] == result["embedded"] == result["done"] == 0
+    assert result["deferred"] == 1
