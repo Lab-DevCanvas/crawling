@@ -300,30 +300,26 @@ def test_a_summary_without_the_reason_table_is_refused():
 
 def test_tables_from_several_passes_stay_within_the_cap():
     """한 회차가 큐를 다 비우지 못해 여러 번 돌리므로, 이어 붙이면 최악 크기가 깨진다."""
-    from scripts.orchestration.indexing import _add
+    from scripts.orchestration.indexing import SUMMARY_KEYS, _add
 
     total: dict[str, object] = {
-        "received": 0,
-        "done": 0,
-        "failed": 0,
-        "embedded": 0,
-        "reused": 0,
-        "deferred": 0,
-        "abandoned": 0,
+        **dict.fromkeys(SUMMARY_KEYS, 0),
         FAILURE_KEY: [],
         TRUNCATED_KEY: 0,
         ABANDONED_KEY: [],
         ABANDONED_TRUNCATED_KEY: 0,
     }
     for start in range(3):
-        one = dict.fromkeys(
-            ("received", "done", "failed", "embedded", "reused", "deferred", "abandoned"), 0
-        )
+        one = dict.fromkeys(SUMMARY_KEYS, 0)
+        one["cache_hits"] = 2
+        one["cache_misses"] = 1
         _add(
             total,
             {**one, **_ledger(*[(f"Kind{n}", "embed", f"a:{n}") for n in range(start, start + 4)])},
         )
 
+    assert total["cache_hits"] == 6
+    assert total["cache_misses"] == 3
     kinds = total[FAILURE_KEY]
     assert isinstance(kinds, list)
     assert len(kinds) <= MAX_KINDS
