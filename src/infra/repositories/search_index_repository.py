@@ -474,6 +474,18 @@ class SearchIndexRepository:
             ).fetchall()
             return [{"detail_id": i, "revision": r} for i, r in rows]
 
+    def indexed_pending(self, limit: int) -> list[dict]:
+        """이미 벡터가 있는 대기 공고만 조회한다. 실제 재사용 여부는 청크 해시로 확인한다."""
+        with self._connect() as c:
+            rows = c.execute(
+                """SELECT detail_id, revision FROM rag_sync_jobs j WHERE generation=%s
+                AND state='pending' AND available_at<=now()
+                AND EXISTS(SELECT 1 FROM rag_chunks k WHERE k.generation=j.generation
+                    AND k.detail_id=j.detail_id) ORDER BY revision DESC LIMIT %s""",
+                (self.generation, limit),
+            ).fetchall()
+            return [{"detail_id": i, "revision": r} for i, r in rows]
+
     def reserve(self, day: str, maximum: int) -> bool:
         if maximum < 1:
             return False

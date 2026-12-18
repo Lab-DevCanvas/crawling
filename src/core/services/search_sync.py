@@ -18,15 +18,23 @@ async def sync_once(
     reader: KeywordRetrieverPort,
     embedding: EmbeddingPort,
     chunker: ChunkerPort,
-    limit: int = 10,
+    limit: int = 20,
 ) -> dict[str, int]:
-    incoming = events.after(store.cursor(), 100)
-    store.ingest(incoming)
+    # 작업 예산과 독립적으로 수신하되 계속 유입돼도 처리 단계로 넘어간다.
+    received = 0
+    for _ in range(20):
+        incoming = events.after(store.cursor(), 500)
+        if not incoming:
+            break
+        store.ingest(incoming)
+        received += len(incoming)
+        if len(incoming) < 500:
+            break
     # `deferred`가 필요한 이유: 한도에 걸려 미뤄진 작업은 실패도 완료도 아니라 다른 세 수치가
     # 모두 0이 된다. 그러면 **"할 일이 없었다"와 "할 일이 있었지만 한도 때문에 못 했다"가 같은
     # 모양**이 되고, 부르는 쪽은 큐가 비었다고 판단해 초록으로 끝낸다 — 큐는 그대로다.
     summary = {
-        "received": len(incoming),
+        "received": received,
         "done": 0,
         "failed": 0,
         "embedded": 0,
@@ -46,7 +54,9 @@ async def sync_once(
         # 가려야 하고, 한 번 빠뜨리면 그 회차의 사유가 조용히 안 보인다.
         summary.update(failures.payload())
         return summary
-    for job in jobs:
+    cache_only = False
+    while jobs:
+        job = jobs.pop(0)
         stage = "source_read"
         try:
             candidates = await reader.reload([job["detail_id"]])
@@ -59,6 +69,8 @@ async def sync_once(
                     vector = cached[key]
                     summary["reused"] += 1
                 else:
+                    if cache_only:
+                        raise AISearchLimitError()
                     stage = "embedding"
                     vector = await embedding.embed(text, document=True)
                     stage = "checkpoint"
@@ -78,7 +90,10 @@ async def sync_once(
         except AISearchLimitError:
             store.defer(job)
             summary["deferred"] += 1
-            break
+            if not cache_only:
+                # 한도 소진 후에는 원문이 그대로인 기존 공고와 삭제만 처리한다.
+                cache_only = True
+                jobs = store.indexed_pending(limit)
         except Exception as exc:
             if isinstance(exc, AIProviderError) and exc.status_code in ACCOUNT_REFUSALS:
                 # 공고가 아니라 계정의 문제라 다음 작업도 같은 이유로 실패한다. 계속하면 하루

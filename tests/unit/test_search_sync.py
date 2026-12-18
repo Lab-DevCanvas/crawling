@@ -87,6 +87,9 @@ class Store:
             self.jobs[e["detail_id"]] = e
             self.offset = max(self.offset, e["revision"])
 
+    def indexed_pending(self, limit):
+        return [job for key, job in self.jobs.items() if key in self.records][:limit]
+
     def pending(self, limit):
         return list(self.jobs.values())[:limit]
 
@@ -285,3 +288,35 @@ class TestWhatTheSummarySaysAboutAFailure:
         rows = result[ABANDONED_KEY]
         assert isinstance(rows, list)
         return rows
+
+
+def test_budget_does_not_block_event_pages_or_cached_documents():
+    class Pages:
+        def after(self, revision, limit):
+            return [
+                {"detail_id": str(i), "revision": i}
+                for i in range(revision + 1, min(revision + limit, 501) + 1)
+            ]
+
+    class Budget:
+        calls = 0
+
+        async def embed(self, *args, **kwargs):
+            self.calls += 1
+            raise AISearchLimitError()
+
+    class Documents:
+        async def reload(self, ids):
+            return [candidate(ids[0])]
+
+    store = Store()
+    store.records["501"] = []
+    from src.core.services.search_indexing import prepare_chunks
+
+    chunks = asyncio.run(prepare_chunks([candidate("501")], CharChunker()))
+    store.cache = dict.fromkeys(chunks, [1.0, 0.0])
+    budget = Budget()
+    result = asyncio.run(sync_once(Pages(), store, Documents(), budget, CharChunker(), limit=1))
+    assert result["received"] == store.cursor() == 501
+    assert result["done"] == result["deferred"] == budget.calls == 1
+    assert "501" not in store.jobs and "1" in store.jobs and result["reused"] > 0
