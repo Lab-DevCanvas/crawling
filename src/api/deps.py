@@ -146,7 +146,11 @@ def get_ai_admission():
 
 from functools import lru_cache  # noqa: E402
 
-from src.api.services.ai_search_service import AISearchService, SearchAdmission  # noqa: E402
+from src.api.services.ai_search_service import (  # noqa: E402
+    AISearchService,
+    SearchAdmission,
+    SearchDecisionCache,
+)
 
 
 @lru_cache
@@ -456,6 +460,9 @@ def get_product_analytics(request: Request) -> ProductAnalyticsPort | None:
     return getattr(request.app.state, "analytics", None)
 
 
+_search_decisions = SearchDecisionCache()
+
+
 def get_ai_search_service(
     db: Database = Depends(get_db),
     analytics: ProductAnalyticsPort | None = Depends(get_product_analytics),
@@ -463,7 +470,9 @@ def get_ai_search_service(
     """요청 경로가 쓰는 조합으로 검색을 조립한다 — 이름은 설정이 고른다."""
     from src.shared.config import get_settings
 
-    return build_ai_search_service(db, get_settings().search_variant, analytics=analytics)
+    return build_ai_search_service(
+        db, get_settings().search_variant, analytics=analytics, decision_cache=_search_decisions
+    )
 
 
 def build_ai_search_service(
@@ -473,6 +482,7 @@ def build_ai_search_service(
     stage_recorder: object | None = None,
     call_recorder: object | None = None,
     trace_source: str = "operational",
+    decision_cache: SearchDecisionCache | None = None,
     analytics: ProductAnalyticsPort | None = None,
 ) -> AISearchService:
     """**이름으로** 조합을 조립한다.
@@ -609,6 +619,7 @@ def build_ai_search_service(
         # 제품 이벤트. **요청 경로만** 넘긴다 — 평가가 같은 조립을 쓰므로 여기서 스스로 만들면
         # 평가 회차의 질문 수백 건이 사용자의 검색으로 세어진다.
         analytics=analytics,
+        decision_cache=decision_cache,
         # 운영 진단 기록. 담는 자리를 Port 뒤에 두어 검색 경로가 저장 기술을 모르게 한다.
         trace_store=get_search_trace_repository(),
         trace_metadata={

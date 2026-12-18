@@ -1,12 +1,17 @@
 """추천·비교·지원 계획의 검색/생성 조정. 모든 외부 동작은 주입된 Port를 사용한다."""
 
 import asyncio
+import hashlib
+import json
 import logging
 import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
+from copy import deepcopy
+from dataclasses import asdict, replace
 from datetime import datetime
+from threading import Lock
+from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -67,6 +72,39 @@ def _condition_count(filters: SearchFilters) -> int:
     return sum(value not in (None, False) for value in asdict(filters).values())
 
 
+class SearchDecisionCache:
+    """운영 프로세스에서 짧게 공유한다. 키에는 요청 원문 대신 해시만 둔다."""
+
+    def __init__(self):
+        self.entries: dict[bytes, tuple[float, Any]] = {}
+        self.lock = Lock()
+
+    @staticmethod
+    def key(*parts: object) -> bytes:
+        return hashlib.sha256(
+            json.dumps(parts, ensure_ascii=False, sort_keys=True).encode()
+        ).digest()
+
+    def get(self, key: bytes):
+        with self.lock:
+            item = self.entries.get(key)
+            if item and item[0] > time.monotonic():
+                return deepcopy(item[1])
+            self.entries.pop(key, None)
+            return None
+
+    def put(self, key: bytes, value: Any) -> None:
+        with self.lock:
+            now = time.monotonic()
+            self.entries.pop(key, None)
+            while self.entries:
+                oldest = next(iter(self.entries))
+                if len(self.entries) < 256 and self.entries[oldest][0] > now:
+                    break
+                del self.entries[oldest]
+            self.entries[key] = (now + 120, deepcopy(value))
+
+
 class SearchAdmission:
     """단일 프로세스 로컬 파일럿 한도. 다중 worker 배포에는 공유 한도 저장소가 필요하다."""
 
@@ -117,7 +155,9 @@ class AISearchService:
         trace_store: SearchTracePort | None = None,
         trace_metadata: dict | None = None,
         analytics: ProductAnalyticsPort | None = None,
+        decision_cache: SearchDecisionCache | None = None,
     ):
+        self.decision_cache = decision_cache
         self.interpreter, self.keyword, self.generator = interpreter, keyword, generator
         self.admission, self.enabled, self.timeout = admission, enabled, timeout
         self.embedding, self.vector, self.reranker = embedding, vector, reranker
@@ -352,11 +392,22 @@ class AISearchService:
         deadline = time.monotonic() + self.timeout
         await progress("interpreting")
         interpreting_started = time.monotonic()
-        intent = resolve_intent(
-            followup_intent(command) or await self.interpreter.interpret(command, now.isoformat()),
-            command,
-            now.date(),
-        )
+        cache = self.decision_cache
+        if command.profile is not None or command.history or command.previous_result_ids:
+            cache = None
+        parsed = followup_intent(command)
+        if parsed is not None:
+            cache = None
+        if cache:
+            request = replace(command, conversation_id=None, message_id=None)
+            query_key = cache.key(self.trace_metadata, now.date().isoformat(), asdict(request))
+            parsed = cache.get(query_key)
+            await record("interpret_cache", "miss" if parsed is None else "hit")
+        if parsed is None:
+            parsed = await self.interpreter.interpret(command, now.isoformat())
+            if cache:
+                cache.put(query_key, parsed)
+        intent = resolve_intent(parsed, command, now.date())
         await record(
             "interpreting",
             "completed",
@@ -493,8 +544,26 @@ class AISearchService:
                 pool = relevance_pool(candidates, intent)
                 self._log_categories(request_id, "pool", pool)
                 await record("relevance", "started")
-                selected = await self.relevance.select_relevant(command, intent, pool)
+                selected = None
+                if cache:
+                    # 매 조회마다 달라지는 확인 시각만 제외한다. 순위와 실제 인용 문구도 키에 포함한다.
+                    evidence = [
+                        (
+                            c.detail_id,
+                            c.source_version,
+                            [asdict(replace(e, verified_at="")) for e in c.evidence],
+                        )
+                        for c in pool
+                    ]
+                    relevance_key = cache.key(query_key.hex(), asdict(intent), evidence)
+                    selected = cache.get(relevance_key)
+                    await record("relevance_cache", "miss" if selected is None else "hit")
+                hit = selected is not None
+                if selected is None:
+                    selected = await self.relevance.select_relevant(command, intent, pool)
                 candidates = relevant_candidates(selected, pool, command.message)
+                if cache and not hit and candidates and selected.grounded:
+                    cache.put(relevance_key, selected)
             except AIProviderError as exc:
                 await record(
                     "relevance",
