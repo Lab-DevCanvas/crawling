@@ -776,18 +776,20 @@ def test_the_request_path_delegates_to_the_named_assembly(monkeypatch, tmp_path,
     """두 자리가 각자 조립하면 한쪽만 고쳐진다."""
     from src.api import deps
 
-    called: list[str] = []
+    called = []
     monkeypatch.setattr(
         deps,
         "build_ai_search_service",
-        lambda db, name, *, analytics: called.append(name) or "조립됨",
+        lambda db, name, *, analytics, decision_cache: (
+            called.append((name, decision_cache)) or "조립됨"
+        ),
     )
     monkeypatch.setenv("SEARCH_VARIANT", "keyword-only")
     get_settings.cache_clear()
 
     deps.get_ai_search_service(fake_db, None)
 
-    assert called == ["keyword-only"]
+    assert called == [("keyword-only", deps._search_decisions)]
 
 
 @pytest.mark.parametrize(

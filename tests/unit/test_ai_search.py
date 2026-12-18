@@ -1412,3 +1412,47 @@ def test_reload_batches_sources_and_keeps_order(fake_db, monkeypatch):
     ]
     assert common.call_count == 1
     assert reads.call_count == 2
+
+
+def test_decision_cache_revalidates_evidence_and_skips_personalized_inputs():
+    from unittest.mock import AsyncMock
+
+    from src.api.services.ai_search_service import SearchDecisionCache
+    from src.core.types.ai_search import RelevanceSelection, RelevantCandidate
+
+    backend = Backend()
+    backend.interpret = AsyncMock(wraps=backend.interpret)
+    backend.select_relevant = AsyncMock(
+        return_value=RelevanceSelection(
+            [RelevantCandidate("a", ["a:e"], "직접 관련", "데이터 분석")]
+        )
+    )
+    cache = SearchDecisionCache()
+
+    def run(**kwargs):
+        search = service(backend, relevance=backend, decision_cache=cache)
+        return asyncio.run(search.search(SearchCommand("추천", **kwargs)))
+
+    assert run().status == "ok"
+    backend.candidates[0].evidence[0].verified_at = "changed"
+    assert run().status == "ok"
+    assert backend.interpret.await_count == backend.select_relevant.await_count == 1
+    assert backend.reloads == 4
+    backend.candidates[0].evidence[0].original_quote += " 신규"
+    assert run().status == "ok"
+    assert backend.select_relevant.await_count == 2
+    assert run(profile=SearchProfile(age=22)).status == "ok"
+    assert backend.interpret.await_count == 2
+    assert backend.select_relevant.await_count == 3
+
+
+def test_decision_cache_expiry_and_copy(monkeypatch):
+    from src.api.services.ai_search_service import SearchDecisionCache
+
+    cache = SearchDecisionCache()
+    monkeypatch.setattr("time.monotonic", lambda: 10)
+    cache.put(b"key", ["first"])
+    cache.get(b"key").clear()
+    assert cache.get(b"key") == ["first"]
+    monkeypatch.setattr("time.monotonic", lambda: 130)
+    assert cache.get(b"key") is None
