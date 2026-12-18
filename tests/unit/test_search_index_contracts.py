@@ -319,3 +319,12 @@ def test_warming_only_reads_valid_active_index(monkeypatch, index, warmed):
         assert connection.execute.call_args.args[1] == (123,)
     else:
         assert connection.execute.call_count == 2
+
+
+def test_cache_only_scan_rotates_deferred_jobs(monkeypatch):
+    repo, connection = repository(monkeypatch, [(None, [("a", 9)])])
+    assert repo.indexed_pending(5) == [{"detail_id": "a", "revision": 9}]
+    sql, params = connection.execute.call_args.args
+    assert "available_at<=now()" in sql
+    assert "ORDER BY available_at, revision DESC" in sql
+    assert params == ("generation", 5)
