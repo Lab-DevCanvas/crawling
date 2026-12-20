@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-20 — v1.77 마케팅 선언 등록
+
+`marketing/` 아래 `selection.toml`을 지우고 `digest.toml`·`cards.toml`을 등록했다.
+
 ## 2026-12-18 — v1.76 기간 상태 판정 파일 등록
 
 `src/core/services/activity_period.py`를 트리에 더했다.

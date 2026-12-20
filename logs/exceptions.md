@@ -3,6 +3,10 @@
 > 대응 문서: [`../docs/exceptions.md`](../docs/exceptions.md). 이 파일은 로그다 — 현재 예외
 > 카탈로그와 배치 규칙은 대응 문서를 본다.
 
+## 2026-12-20 — v1.7 마케팅 발행 예외
+
+플랫폼이 담은 것을 준비하지 못할 때 쓰던 예외가 발행 모듈 안에 정의돼 있었다. 이를 `src/shared/errors/marketing.py`로 옮기고 표에 넣었다(`MARKETING_CONTAINER_NOT_READY`).
+
 ## 2026-12-11 — v1.6 저장소를 못 쓰는 상태를 표에 넣었다
 
 `STORAGE_UNAVAILABLE`(503) 줄을 더했다. 커넥션 풀러가 끊은 것은 서버 결함이 아니라 잠깐
