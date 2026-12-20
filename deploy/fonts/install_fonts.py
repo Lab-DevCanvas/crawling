@@ -35,7 +35,7 @@ def main(argv: list[str]) -> int:
         with urllib.request.urlopen(BASE + name, timeout=60) as response:  # noqa: S310
             data = response.read()
         if hashlib.sha256(data).hexdigest() != digest:
-            print(f"{name}의 지문이 다르다 — 설치하지 않는다", file=sys.stderr)
+            sys.stderr.write(f"{name}의 지문이 다르다 — 설치하지 않는다\n")
             return 1
         (target / name).write_bytes(data)
     return 0
