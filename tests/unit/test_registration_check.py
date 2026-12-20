@@ -221,7 +221,9 @@ def test_a_baseline_column_missing_from_the_declaration_is_a_violation(tmp_path)
 # ---------------------------------------------------------------------------
 # 마케팅 선언의 분야 이름 — **글자가 어긋나도 아무것도 실패하지 않는다**
 # ---------------------------------------------------------------------------
-def _write_marketing(root: Path, *, prefers: str, tails: dict[str, str]) -> None:
+def _write_marketing(
+    root: Path, *, prefers: str, tails: dict[str, str], labels: list[str] | None = None
+) -> None:
     folder = root / "marketing"
     folder.mkdir(parents=True, exist_ok=True)
     platform_lines = ["[platforms.x]", f"prefers = {prefers}"]
@@ -229,6 +231,10 @@ def _write_marketing(root: Path, *, prefers: str, tails: dict[str, str]) -> None
     tail_lines = ['default = "#대학생"', "", "[hashtags]"]
     tail_lines += [f'"{name}" = "{tail}"' for name, tail in tails.items()]
     (folder / "hashtags.toml").write_text(chr(10).join(tail_lines), encoding="utf-8")
+    label_lines = []
+    for name in _all_tails() if labels is None else labels:
+        label_lines += [f'[labels."{name}"]', 'name = "이름"', ""]
+    (folder / "digest.toml").write_text(chr(10).join(label_lines), encoding="utf-8")
 
 
 def _all_tails() -> dict[str, str]:
@@ -251,6 +257,14 @@ def test_a_missing_tail_is_a_violation(tmp_path):
     _write_marketing(tmp_path, prefers='["contest"]', tails=tails)
 
     assert any("housing" in m for m in unknown_marketing_categories(tmp_path))
+
+
+def test_a_missing_label_is_a_violation(tmp_path):
+    """표시 이름이 빠진 분야는 게시물과 카드에 영문 이름 그대로 찍힌다 — 아무것도 실패하지 않는다."""
+    labels = [name for name in _all_tails() if name != "housing"]
+    _write_marketing(tmp_path, prefers='["contest"]', tails=_all_tails(), labels=labels)
+
+    assert any("housing" in m and "표시 이름" in m for m in unknown_marketing_categories(tmp_path))
 
 
 def test_a_legacy_category_is_allowed(tmp_path):

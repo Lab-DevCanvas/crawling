@@ -286,6 +286,7 @@ def stale_exemptions(repo_root: Path) -> list[str]:
 MARKETING_DIR = Path("marketing")
 PLATFORM_DECLARATION = MARKETING_DIR / "platforms.toml"
 HASHTAG_DECLARATION = MARKETING_DIR / "hashtags.toml"
+DIGEST_DECLARATION = MARKETING_DIR / "digest.toml"
 
 
 def _known_categories() -> tuple[str, ...]:
@@ -305,14 +306,14 @@ def unknown_marketing_categories(repo_root: Path) -> list[str]:
     맞는 공고가 **하나도 없을 뿐**이고, 그러면 그 플랫폼의 소재 풀이 비어 회차가 "소재를 찾지
     못했다"로 끝난다 — 고칠 곳이 선언의 한 글자인데 그 사실이 어디에도 나오지 않는다.
 
-    꼬리말 쪽은 반대 방향으로 조용하다. 분야가 빠지면 기본 꼬리말로 떨어지므로 아무것도
-    실패하지 않고, 그 분야의 글만 매일 일반 문구를 달고 나간다.
+    꼬리말과 표시 이름 쪽은 반대 방향으로 조용하다. 분야가 빠지면 기본 꼬리말로, 영문 이름으로
+    떨어지므로 아무것도 실패하지 않고, 그 분야의 글만 매일 그 모양으로 나간다.
     """
     import tomllib
 
     known = set(_known_categories())
     violations: list[str] = []
-    for relative in (PLATFORM_DECLARATION, HASHTAG_DECLARATION):
+    for relative in (PLATFORM_DECLARATION, HASHTAG_DECLARATION, DIGEST_DECLARATION):
         try:
             declared = tomllib.loads(_read(repo_root, relative))
         except (OSError, tomllib.TOMLDecodeError) as error:
@@ -331,6 +332,20 @@ def unknown_marketing_categories(repo_root: Path) -> list[str]:
                             f"소재를 찾지 못한 것으로 끝난다. 이름의 단일 출처는 "
                             f"`CATEGORY_CHOICES`다"
                         )
+            continue
+        if relative == DIGEST_DECLARATION:
+            labels = declared.get("labels", {})
+            for category in labels:
+                if category not in known:
+                    violations.append(
+                        f"{relative.as_posix()}에 실재하지 않는 분야 `{category}`의 표시 이름이 있다"
+                    )
+            for category in _known_categories():
+                if category not in labels:
+                    violations.append(
+                        f"{relative.as_posix()}에 분야 `{category}`의 표시 이름이 없다 — 그 분야는 "
+                        f"게시물과 카드에 영문 이름 그대로 찍힌다"
+                    )
             continue
         if not str(declared.get("default", "")).strip():
             violations.append(

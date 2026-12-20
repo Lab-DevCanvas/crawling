@@ -31,10 +31,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
 from src.core.ports.marketing_publisher import SKIP_PREFIX, PublishResult
+from src.shared.errors.marketing import MarketingContainerNotReadyError
 
 #: 플랫폼이 느릴 때 회차 전체가 묶이지 않도록 끊는다.
 TIMEOUT_SECONDS: Final = 20
@@ -150,9 +152,24 @@ def _failed(platform: str, error: Exception) -> PublishResult:
     return PublishResult(platform=platform, posted=False, reason=reason)
 
 
+#: 카드뉴스 한 벌의 최대 장수. 두 플랫폼 모두 열 장이 상한이다(Threads는 스무 장까지 받지만
+#: 같은 벌을 두 곳에 올리므로 낮은 쪽에 맞춘다).
+CAROUSEL_MAX: Final = 10
+
+
+def _ready_or_raise(url: str, access_token: str, field: str, what: str) -> None:
+    state = _container_state(url, access_token, field)
+    if state != "FINISHED":
+        raise MarketingContainerNotReadyError(
+            f"{what}이 준비되지 않았다(상태 {state or '모름'}) — {CONTAINER_WAIT_TRIES}번까지 "
+            "기다렸다. 그림 주소가 바깥에서 읽히는지 볼 것"
+        )
+
+
 @dataclass(frozen=True)
 class ThreadsPublisher:
-    """Threads — 담고(container), 준비를 기다리고, 올린다(publish)."""
+    """Threads — 담고(container), 준비를 기다리고, 올린다(publish). 그림이 여러 장이면 넘겨 보는
+    묶음으로, 댓글이 있으면 본문 아래에 이어 붙인다."""
 
     access_token: str
     user_id: str
@@ -161,60 +178,91 @@ class ThreadsPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.user_id)
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
-        del image_url  # 이 플랫폼은 글만으로 올라간다.
+    def _hold(self, **fields: str) -> str:
+        holding = urllib.parse.urlencode({**fields, "access_token": self.access_token})
+        held = _call(
+            f"https://graph.threads.net/v1.0/{self.user_id}/threads?{holding}",
+            data=None,
+            headers={"Content-Type": "application/json"},
+        )
+        container = str(held.get("id", ""))
+        if not container:
+            raise MarketingContainerNotReadyError("담은 글의 식별자가 돌아오지 않았다")
+        _ready_or_raise(
+            f"https://graph.threads.net/v1.0/{container}", self.access_token, "status", "담은 글"
+        )
+        return container
+
+    def _release(self, container: str) -> str:
+        publishing = urllib.parse.urlencode(
+            {"creation_id": container, "access_token": self.access_token}
+        )
+        posted = _call(
+            f"https://graph.threads.net/v1.0/{self.user_id}/threads_publish?{publishing}",
+            data=None,
+            headers={"Content-Type": "application/json"},
+        )
+        return str(posted.get("id", ""))
+
+    def publish(
+        self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
+    ) -> PublishResult:
         if not (self.access_token and self.user_id):
             return _skip(self.platform, "접속 값이 아직 없다")
-        base = f"https://graph.threads.net/v1.0/{self.user_id}"
-        headers = {"Content-Type": "application/json"}
+        pictures = list(images)[:CAROUSEL_MAX]
         try:
-            holding = urllib.parse.urlencode(
-                {"media_type": "TEXT", "text": text, "access_token": self.access_token}
-            )
-            held = _call(f"{base}/threads?{holding}", data=None, headers=headers)
-            container = str(held.get("id", ""))
-            if not container:
-                return PublishResult(
-                    platform=self.platform,
-                    posted=False,
-                    reason="담은 글의 식별자가 돌아오지 않았다",
+            if len(pictures) >= 2:
+                children = [
+                    self._hold(media_type="IMAGE", image_url=url, is_carousel_item="true")
+                    for url in pictures
+                ]
+                container = self._hold(
+                    media_type="CAROUSEL", children=",".join(children), text=text
                 )
-            state = _container_state(
-                f"https://graph.threads.net/v1.0/{container}", self.access_token, "status"
-            )
-            if state != "FINISHED":
-                return PublishResult(
-                    platform=self.platform,
-                    posted=False,
-                    reason=f"담은 글이 준비되지 않았다(상태 {state or '모름'})",
-                )
-            publishing = urllib.parse.urlencode(
-                {"creation_id": container, "access_token": self.access_token}
-            )
-            posted = _call(f"{base}/threads_publish?{publishing}", data=None, headers=headers)
-            post_id = str(posted.get("id", ""))
-            return PublishResult(
-                platform=self.platform,
-                posted=bool(post_id),
-                url=(
-                    _permalink(f"https://graph.threads.net/v1.0/{post_id}", self.access_token)
-                    if post_id
-                    else ""
-                ),
-                reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
-            )
+            elif pictures:
+                container = self._hold(media_type="IMAGE", image_url=pictures[0], text=text)
+            else:
+                container = self._hold(media_type="TEXT", text=text)
+            post_id = self._release(container)
+        except MarketingContainerNotReadyError as error:
+            return PublishResult(platform=self.platform, posted=False, reason=str(error))
         except Exception as error:  # noqa: BLE001 — 어떤 실패든 회차를 멈추지 않는다
             return _failed(self.platform, error)
+        if not post_id:
+            return PublishResult(
+                platform=self.platform, posted=False, reason="올린 글의 식별자가 돌아오지 않았다"
+            )
+
+        # 본문은 이미 올라갔다. 댓글이 실패해도 결과를 실패로 바꾸지 않고 사유에만 적는다.
+        trouble = ""
+        parent = post_id
+        for reply in replies:
+            try:
+                parent = (
+                    self._release(self._hold(media_type="TEXT", text=reply, reply_to_id=parent))
+                    or parent
+                )
+            except Exception as error:  # noqa: BLE001
+                trouble = f"댓글을 달지 못했다({type(error).__name__})"
+                break
+        return PublishResult(
+            platform=self.platform,
+            posted=True,
+            url=_permalink(f"https://graph.threads.net/v1.0/{post_id}", self.access_token),
+            reason=trouble,
+            post_id=post_id,
+        )
 
 
 @dataclass(frozen=True)
 class InstagramPublisher:
-    """Instagram — **그림이 있어야 올라간다.** 담고, 준비를 기다리고, 올린다.
+    """Instagram — **그림이 있어야 올라간다.** 담고, 준비를 기다리고, 올린다. 그림이 여러 장이면
+    넘겨 보는 묶음(카드뉴스)으로 올린다.
 
     ## 왜 그림을 주소로 받는가
 
     게시 API는 **파일 업로드를 받지 않는다.** 공개 주소를 주면 Meta가 직접 가져간다. 그래서 이
-    구현은 그림을 그리지도, 올리지도 않는다 — 이미 공개인 주소 하나만 받는다.
+    구현은 그림을 그리지도, 올리지도 않는다 — 이미 공개인 주소만 받는다.
 
     ## 왜 사이에 기다리는 걸음이 있는가
 
@@ -230,58 +278,61 @@ class InstagramPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.account_id)
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+    def _hold(self, **fields: str) -> str:
+        root = f"https://graph.facebook.com/{GRAPH_VERSION}"
+        holding = urllib.parse.urlencode({**fields, "access_token": self.access_token})
+        held = _call(
+            f"{root}/{self.account_id}/media?{holding}",
+            data=None,
+            headers={"Content-Type": "application/json"},
+        )
+        container = str(held.get("id", ""))
+        if not container:
+            raise MarketingContainerNotReadyError("담은 그림의 식별자가 돌아오지 않았다")
+        _ready_or_raise(f"{root}/{container}", self.access_token, "status_code", "담은 그림")
+        return container
+
+    def publish(
+        self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
+    ) -> PublishResult:
+        del replies  # 이 플랫폼의 글에는 댓글을 붙이지 않는다(주소가 눌리지 않는다).
         if not (self.access_token and self.account_id):
             return _skip(self.platform, "접속 값이 아직 없다")
-        if not image_url:
+        pictures = list(images)[:CAROUSEL_MAX]
+        if not pictures:
             # **건너뜀이다.** 그림을 만들지 못한 날은 올릴 수 없고, 그것은 손댈 곳이 그림 쪽에
             # 있다는 뜻이지 이 플랫폼이 실패했다는 뜻이 아니다.
             return _skip(self.platform, "올릴 그림이 없다")
 
         root = f"https://graph.facebook.com/{GRAPH_VERSION}"
-        headers = {"Content-Type": "application/json"}
         try:
-            holding = urllib.parse.urlencode(
-                {"image_url": image_url, "caption": text, "access_token": self.access_token}
-            )
-            held = _call(f"{root}/{self.account_id}/media?{holding}", data=None, headers=headers)
-            container = str(held.get("id", ""))
-            if not container:
-                return PublishResult(
-                    platform=self.platform,
-                    posted=False,
-                    reason="담은 그림의 식별자가 돌아오지 않았다",
+            if len(pictures) >= 2:
+                children = [self._hold(image_url=url, is_carousel_item="true") for url in pictures]
+                container = self._hold(
+                    media_type="CAROUSEL", children=",".join(children), caption=text
                 )
-
-            state = _container_state(f"{root}/{container}", self.access_token, "status_code")
-            if state != "FINISHED":
-                return PublishResult(
-                    platform=self.platform,
-                    posted=False,
-                    reason=(
-                        f"담은 그림이 준비되지 않았다(상태 {state or '모름'}) — "
-                        f"{CONTAINER_WAIT_TRIES}번까지 기다렸다. 그림 주소가 "
-                        "바깥에서 읽히는지 볼 것"
-                    ),
-                )
-
+            else:
+                container = self._hold(image_url=pictures[0], caption=text)
             publishing = urllib.parse.urlencode(
                 {"creation_id": container, "access_token": self.access_token}
             )
             posted = _call(
                 f"{root}/{self.account_id}/media_publish?{publishing}",
                 data=None,
-                headers=headers,
+                headers={"Content-Type": "application/json"},
             )
-            post_id = str(posted.get("id", ""))
-            return PublishResult(
-                platform=self.platform,
-                posted=bool(post_id),
-                url=_permalink(f"{root}/{post_id}", self.access_token) if post_id else "",
-                reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
-            )
+        except MarketingContainerNotReadyError as error:
+            return PublishResult(platform=self.platform, posted=False, reason=str(error))
         except Exception as error:  # noqa: BLE001 — 어떤 실패든 회차를 멈추지 않는다
             return _failed(self.platform, error)
+        post_id = str(posted.get("id", ""))
+        return PublishResult(
+            platform=self.platform,
+            posted=bool(post_id),
+            url=_permalink(f"{root}/{post_id}", self.access_token) if post_id else "",
+            reason="" if post_id else "올린 글의 식별자가 돌아오지 않았다",
+            post_id=post_id,
+        )
 
 
 @dataclass(frozen=True)
@@ -295,8 +346,10 @@ class LinkedInPublisher:
     def has_credentials(self) -> bool:
         return bool(self.access_token and self.author_urn)
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
-        del image_url  # 이 플랫폼은 글만으로 올라간다.
+    def publish(
+        self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
+    ) -> PublishResult:
+        del images, replies  # 이 플랫폼은 글 한 편만으로 올라간다.
         if not (self.access_token and self.author_urn):
             return _skip(self.platform, "접속 값이 아직 없다")
         try:
@@ -347,8 +400,10 @@ class XPublisher:
     def has_credentials(self) -> bool:
         return all((self.api_key, self.api_secret, self.access_token, self.access_secret))
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
-        del image_url  # 이 플랫폼은 글만으로 올라간다.
+    def publish(
+        self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
+    ) -> PublishResult:
+        del images, replies  # 이 플랫폼은 글 한 편만으로 올라간다.
         if not all((self.api_key, self.api_secret, self.access_token, self.access_secret)):
             return _skip(self.platform, "접속 값이 아직 없다")
         # OAuth 1.0a의 Access Token은 `<계정 번호>-<글자>` 모양이다. Bearer Token이나 OAuth 2.0

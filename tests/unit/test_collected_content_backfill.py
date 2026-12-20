@@ -56,7 +56,7 @@ def test_preview_then_fill_preserves_history_timestamps_and_ai(repos):
     fetch = Mock(
         return_value={
             "company": "덮어쓰지 않는다",
-            "deadline": "2099-01-01",
+            "deadline": "2098-01-01",
             "location": "서울",
             "positions": [{"title": "개발", "experience": "경력 3년 이상"}],
             "position_count": 1,
@@ -72,7 +72,7 @@ def test_preview_then_fill_preserves_history_timestamps_and_ai(repos):
     assert updated["version"] == before_raw["version"] + 1
     assert updated["last_seen_at"] == before_raw["last_seen_at"]
     assert raw.find_versions_by_native_id("123")[0]["content_hash"] == before_raw["content_hash"]
-    assert common["period_end"] == "2099-01-01"
+    assert common["period_end"] == "2098-01-01"
     assert common["tags"] == ["AI 결과"]
     assert common["refinement_confidence"] == 0.9
     assert common["last_seen_at"] == before_common["last_seen_at"]
@@ -138,7 +138,7 @@ def test_youthcenter_stored_range_fills_only_unknown_period():
         "title": "사업",
         "period_status": "unknown",
         "period_basis": "no_period_data",
-        "raw_period_text": "2026-01-01~2099-12-31",
+        "raw_period_text": "2026-01-01~2098-12-31",
     }
     raw.upsert_one(item)
     activities.upsert_one(normalize_item("youthcenter", item))
@@ -154,5 +154,5 @@ def test_youthcenter_stored_range_fills_only_unknown_period():
         report=lambda _: None,
     )
     assert result["filled"] == 1
-    assert raw.find_by_native_id("1")["period_end"] == "2099-12-31"
-    assert db.common_activities.find_one()["period_end"] == "2099-12-31"
+    assert raw.find_by_native_id("1")["period_end"] == "2098-12-31"
+    assert db.common_activities.find_one()["period_end"] == "2098-12-31"

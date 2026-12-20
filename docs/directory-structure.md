@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.76 · 최종 갱신: 2026-12-18
+> 버전: 1.77 · 최종 갱신: 2026-12-20
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -391,8 +391,9 @@
 │   ├── required_fields.toml        # 소스별 필수 필드·게시 시각 필드 선언 — 수집 평가의 채움률·신선도 기준
 │   └── evaluation_metrics.toml     # 평가 지표 선언 — 무엇을 재고 얼마나 나빠지면 막는가(docs/evaluation-design.md)
 ├── marketing/                      # 마케팅 회차가 **읽는 값** — 코드가 아니라 사람이 자주 바꾸는 문구와 기준이다
-│   ├── platforms.toml              #   플랫폼마다 지금 올릴 수 있는가·하루 몇 건·글자 수 상한·분야 선호
-│   ├── selection.toml              #   그날 무엇을 쓸 것인가 — 자리 셋의 뜻과 에이전트가 보는 기준
+│   ├── platforms.toml              #   플랫폼마다 글자 수 상한·글 모양·분야 순서·카드뉴스와 댓글 링크
+│   ├── digest.toml                 #   하루 한 편 모음의 선정 기준·브랜드·분야 표시 이름과 색
+│   ├── cards.toml                  #   카드뉴스의 크기·색·글꼴·고정 문구
 │   ├── hashtags.toml               #   분야마다 글 끝에 붙는 꼬리말. 분야를 빠뜨리면 검사기가 막는다
 │   └── templates/                  #   플랫폼별 글 틀(자리표시자는 src/core/services/marketing/composing.py가 안다)
 ├── evaluation/                     # 평가 산출물 — 기계가 쓰고 커밋된다(API는 읽지 않는다). **첫 회차가 만든다**(빈 폴더를 커밋하지 않는다)
@@ -447,7 +448,7 @@
 | `pipelines/` | 검색 조합·평가 질문 선언과 모델 정보를 동봉한 사전 관심사 벡터. **커밋되므로 "무엇이 도는가"가 git 이력에 남는다**(환경변수로 하면 서버에 들어가 봐야 안다). `variants.toml`은 이미지에 들어가 API가 기동 시 읽으므로 **배포 판정 경로에 포함된다**(`scripts/should_deploy.sh`) — 그 파일만 바뀐 변경도 배포되어야 새 조합이 돈다 | 코드, 비밀값(그건 비밀값 저장소), 기계마다 다른 값(그건 환경변수) |
 | `sdk/` | `openapi.json`에서 코드젠되는 TypeScript FE SDK([`sdk.md`](./sdk.md)). `tests/`는 배포 판정(버전 증가 폭·해시 대상)만 고정한다 | 백엔드 동작 테스트(그건 `tests/`), 생성물 수정(덮어써짐) |
 | `evaluation/` | 평가의 기준선과 회차 결과 — 기계가 쓴 키 정렬 JSON이라 차이가 "어느 숫자가 움직였나"로 읽힌다(근거는 [`evaluation-design.md`](./evaluation-design.md) 7절). API가 읽지 않으므로 런타임 선언이 아니다 | 손으로 쓴 값, 항목별 원본 출력 |
-| `marketing/` | 마케팅 자동화가 **읽는 값** — 플랫폼마다 올릴 수 있는 상태인가와 하루 몇 건인가(`platforms.toml`), 그날 무엇을 쓸 것인가(`selection.toml`), 플랫폼별 글 틀(`templates/`), 분야마다 글 끝에 붙는 꼬리말(`hashtags.toml`). 코드와 갈라 둔 이유는 **사람이 가장 자주 바꾸는 것이 문구**여서다 — 코드 안에 두면 문구 한 줄 고치는 일이 배포가 된다([`../marketing/README.md`](../marketing/README.md)) | 코드(그건 `src/core/services/marketing/`과 `scripts/marketing/`), 비밀값(그건 비밀값 저장소) |
+| `marketing/` | 마케팅 자동화가 **읽는 값** — 플랫폼마다 어떤 모양으로 올리는가(`platforms.toml`), 그날 무엇을 몇 건 쓸 것인가(`digest.toml`), 카드뉴스의 모양(`cards.toml`), 플랫폼별 글 틀(`templates/`), 분야마다 글 끝에 붙는 꼬리말(`hashtags.toml`). 코드와 갈라 둔 이유는 **사람이 가장 자주 바꾸는 것이 문구**여서다 — 코드 안에 두면 문구 한 줄 고치는 일이 배포가 된다([`../marketing/README.md`](../marketing/README.md)) | 코드(그건 `src/core/services/marketing/`과 `scripts/marketing/`), 비밀값(그건 비밀값 저장소) |
 | `cron/` | 배포 서버 OS cron 스케줄 정의와 **수집을 어떤 프로세스 경계에서 돌리는지**([`../cron/README.md`](../cron/README.md)). 수집을 깨우는 일은 `dags/`가 넘겨받았고 **이 예약은 꺼져 있다** — 남겨 두는 이유는 되돌릴 때 읽을 것이기 때문이다(절차는 [`airflow-operations.md`](./airflow-operations.md) "되돌리기"). 둘이 동시에 켜지는 것은 검사기가 막는다 | 무엇을 어떻게 수집·저장하는지(그건 `scripts/run_collectors.py` → `src/core/services/collection/`) |
 | `tests/` | pytest 테스트([`testing.md`](./testing.md)) | 프로덕션 코드 |
 | `docs/` | 팀 표준 문서 | 실제 코드(문서 안 코드 블록은 예시일 뿐, 실행되는 소스 아님) |

@@ -34,3 +34,11 @@ def test_always_open_when_hint_present():
 def test_unknown_when_no_period_data():
     result = judge_period(today=TODAY)
     assert result["period_status"] == PeriodStatus.UNKNOWN
+
+
+def test_a_far_future_end_means_no_end():
+    """`2099-12-31`은 마감일이 아니라 "종료일 없음"이다 — 날짜로 두면 마감일로 읽힌다."""
+    result = judge_period(end="2099-12-31", today=TODAY)
+
+    assert result["period_status"] == PeriodStatus.ALWAYS_OPEN
+    assert result["period_end"] is None

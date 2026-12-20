@@ -10,9 +10,9 @@
 
 ## 글자 수 상한을 어떻게 지키는가
 
-플랫폼마다 상한이 다르고 X는 280자로 빠듯하다. 넘칠 때 **뒤에서 자르지 않는다** — 뒤에는
-링크와 마감이 있어서 자르면 정작 필요한 것이 사라진다. 대신 **요약 줄부터 줄인다.** 요약은
-줄어도 뜻이 남고, 링크는 줄면 못 쓴다.
+플랫폼마다 상한이 다르고 X는 280자로 빠듯하다. 넘칠 때 **뒤에서 자르지 않는다** — 자르면
+공고 하나가 반쯤 잘린 채 나간다. 이 함수는 넘치면 거절하고, 부르는 쪽
+(`digest_text.py`)이 **공고 수를 줄여** 다시 맞춘다.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable, Mapping
-from datetime import date
 from typing import Final
 
 from src.shared.errors.base import ConfigurationError
@@ -28,12 +27,13 @@ from src.shared.errors.base import ConfigurationError
 #: 틀이 쓸 수 있는 자리. 틀에 이 밖의 이름이 있으면 **채우지 않고 거절한다** — 조용히 빈칸으로
 #: 두면 그 글이 그대로 올라간다.
 PLACEHOLDERS: Final = (
-    "slot_title",
-    "title",
-    "summary_line",
-    "deadline",
-    "link",
+    "date",
+    "headline",
+    "count_line",
+    "sections",
+    "links",
     "hashtags",
+    "brand",
 )
 
 # 자리 이름을 **ASCII로 좁히지 않는다.** 좁히면 다른 글자로 쓴 자리가 검사에도 치환에도
@@ -125,13 +125,6 @@ def x_length(text: str) -> int:
 LENGTH_RULES: dict[str, Callable[[str], int]] = {"characters": len, "x": x_length}
 
 
-def deadline_text(deadline: date | None, *, always_open: bool) -> str:
-    """마감 안내 문구. 마감일을 모르는 공고를 상시 모집으로 적지 않는다."""
-    if deadline is not None:
-        return f"마감 {deadline.isoformat()}"
-    return "상시 모집" if always_open else "마감일은 원문에서 확인"
-
-
 def render(
     template: str,
     values: Mapping[str, str],
@@ -139,32 +132,12 @@ def render(
     max_chars: int,
     measure: Callable[[str], int] = len,
 ) -> str:
-    """틀을 채워 글 한 편으로. 상한을 넘으면 요약 줄을 줄여 맞춘다.
-
-    요약을 줄여도 넘으면 **거절한다.** 그 상태에서 더 줄일 수 있는 것은 링크나 마감뿐인데,
-    그 둘이 없는 글은 올려 봐야 읽는 사람이 할 수 있는 일이 없다.
-    """
+    """틀을 채워 글 한 편으로. 상한을 넘으면 **거절한다** — 줄이는 일은 부르는 쪽이 한다."""
     check(template)
     missing = sorted(set(placeholders_in(template)) - set(values))
     if missing:
         raise TemplateError(f"값이 없는 자리가 있다: {', '.join(missing)}")
-
-    def fill(summary: str) -> str:
-        filled = dict(values)
-        filled["summary_line"] = summary
-        return _tidy(_SLOT.sub(lambda m: filled.get(m.group(1), ""), _COMMENT.sub("", template)))
-
-    summary = values.get("summary_line", "")
-    text = fill(summary)
-    if measure(text) <= max_chars:
-        return text
-
-    # 글자마다 세는 길이가 다를 수 있어 한 글자씩 줄인다. 요약은 짧아서 부담이 없다.
-    while summary and measure(text) > max_chars:
-        summary = summary[:-1].rstrip()
-        text = fill(summary + "…" if summary else "")
+    text = _tidy(_SLOT.sub(lambda m: values.get(m.group(1), ""), _COMMENT.sub("", template)))
     if measure(text) > max_chars:
-        raise TemplateError(
-            f"요약을 지워도 {measure(text)}자로 상한 {max_chars}자를 넘는다 — 틀의 고정 문구가 길다"
-        )
+        raise TemplateError(f"{measure(text)}자로 상한 {max_chars}자를 넘는다")
     return text

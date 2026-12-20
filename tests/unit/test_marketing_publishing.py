@@ -267,7 +267,7 @@ def test_the_reported_address_is_the_one_the_platform_gives(monkeypatch, publish
         "_read",
         lambda _url: {"status": "FINISHED", "status_code": "FINISHED", "permalink": permalink},
     )
-    result = publisher.publish("글", image_url="https://example.com/a.png")
+    result = publisher.publish("글", images=("https://example.com/a.png",))
 
     assert result.posted and result.url == permalink
 
@@ -300,7 +300,7 @@ def test_nothing_is_published_before_the_container_is_ready(
     monkeypatch.setattr(PUBLISHERS, "_read", read)
     monkeypatch.setattr(PUBLISHERS, "_call", call)
     monkeypatch.setattr(PUBLISHERS.time, "sleep", lambda _seconds: None)
-    result = publisher.publish("글", image_url="https://example.com/a.png")
+    result = publisher.publish("글", images=("https://example.com/a.png",))
 
     assert result.posted is posts
     assert steps == ["hold", "IN_PROGRESS", "IN_PROGRESS", last] + ["publish"] * posts
@@ -331,3 +331,68 @@ def test_a_token_of_the_wrong_kind_is_named_before_calling_x(monkeypatch, token:
 
     assert not result.posted
     assert result.skipped if not token else "OAuth 1.0a" in result.reason
+
+
+@pytest.mark.parametrize(
+    ("publisher", "field"),
+    [
+        (ThreadsPublisher(access_token="t", user_id="1"), "status"),
+        (InstagramPublisher(access_token="t", account_id="1"), "status_code"),
+    ],
+)
+def test_several_pictures_go_up_as_one_swipeable_post(monkeypatch, publisher, field):
+    """여러 장은 **한 게시물**(넘겨 보는 묶음)로 올라간다 — 장마다 따로 올리면 피드가 도배된다."""
+    holds: list[str] = []
+
+    def call(url: str, **_kwargs: object) -> dict[str, object]:
+        holds.append(url)
+        return {"id": f"c{len(holds)}"}
+
+    monkeypatch.setattr(PUBLISHERS, "_call", call)
+    monkeypatch.setattr(PUBLISHERS, "_read", lambda _url: {field: "FINISHED", "permalink": "p"})
+    pictures = tuple(f"https://example.com/{index}.png" for index in range(3))
+
+    result = publisher.publish("글", images=pictures)
+
+    assert result.posted
+    children = [url for url in holds if "is_carousel_item=true" in url]
+    carousel = [url for url in holds if "media_type=CAROUSEL" in url]
+    published = [url for url in holds if "publish?" in url]
+    assert len(children) == 3 and len(carousel) == 1 and len(published) == 1
+    assert "children=c1%2Cc2%2Cc3" in carousel[0]
+
+
+def test_threads_links_go_under_the_post_as_a_chain_of_replies(monkeypatch):
+    sent: list[str] = []
+
+    def call(url: str, **_kwargs: object) -> dict[str, object]:
+        sent.append(url)
+        return {"id": f"id{len(sent)}"}
+
+    monkeypatch.setattr(PUBLISHERS, "_call", call)
+    monkeypatch.setattr(PUBLISHERS, "_read", lambda _url: {"status": "FINISHED", "permalink": "p"})
+
+    result = ThreadsPublisher(access_token="t", user_id="1").publish(
+        "본문", replies=("링크 하나", "링크 둘")
+    )
+
+    assert result.posted and result.post_id == "id2"
+    replies = [url for url in sent if "reply_to_id=" in url]
+    assert "reply_to_id=id2" in replies[0], "첫 댓글이 본문에 달리지 않았다"
+    assert "reply_to_id=id4" in replies[1], "둘째 댓글이 첫 댓글에 이어지지 않았다"
+
+
+def test_a_failed_reply_does_not_undo_the_post(monkeypatch):
+    """본문은 이미 바깥에 있다. 실패로 바꾸면 다음 회차가 같은 본문을 다시 올린다."""
+
+    def call(url: str, **_kwargs: object) -> dict[str, object]:
+        if "reply_to_id=" in url:
+            raise TimeoutError
+        return {"id": "17900"}
+
+    monkeypatch.setattr(PUBLISHERS, "_call", call)
+    monkeypatch.setattr(PUBLISHERS, "_read", lambda _url: {"status": "FINISHED", "permalink": "p"})
+
+    result = ThreadsPublisher(access_token="t", user_id="1").publish("본문", replies=("링크",))
+
+    assert result.posted and "댓글" in result.reason

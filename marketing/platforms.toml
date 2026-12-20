@@ -1,4 +1,5 @@
-# 플랫폼마다 **무엇이 가능하고 하루 몇 건을 올리는가.**
+# 플랫폼마다 **무엇이 가능하고 어떤 모양으로 올리는가.** 모든 플랫폼이 하루 한 편, 공고 여러 건을
+# 묶은 모음을 올린다(몇 건을 어떻게 고르는가는 `digest.toml`).
 #
 # 이 파일이 선언을 소유한다 — 코드에 숫자를 박지 않는다. 심사가 끝나거나 빈도를 바꾸고 싶을 때
 # 코드를 고치지 않고 이 파일만 고친다.
@@ -14,41 +15,51 @@
 
 [meta]
 # 선언이 바뀐 날. 코드가 읽지 않고 사람이 읽는다.
-updated = "2026-12-09"
+updated = "2026-12-20"
 
 [platforms.threads]
 display_name = "Threads"
 # 막는 것: publish 권한에 앱 심사가 필요하다. 심사 전에는 초대된 테스터만 올릴 수 있다.
 blocked_by = "앱 심사 대기"
-posts_per_round = 1
 max_chars = 500
-# 이 플랫폼 독자에게 맞는 분야. 에이전트가 고를 때 본다.
-prefers = ["contest", "activity"]
+# 분야를 보여 줄 순서. 앞의 분야가 먼저 실리고 글에서도 먼저 나온다.
+prefers = ["contest", "activity", "job", "internship", "scholarship", "youth-policy", "startup-support", "housing", "government-policy"]
+# 글 모양: `full`(공고마다 주최·대상·혜택·마감) 또는 `compact`(제목과 남은 날 한 줄).
+style = "compact"
+# 카드뉴스를 함께 올리는가. 못 만들면 글만 올린다.
+cards = true
+# 원문 주소를 본문 아래 **댓글로** 잇는가. 본문 500자에 주소까지 넣으면 공고가 두세 건밖에 안 들어간다.
+link_replies = true
 
 [platforms.instagram]
 display_name = "Instagram"
 # 막는 것: 전문(비즈니스) 계정과 콘텐츠 게시 권한, 그리고 앱 심사가 모두 필요하다.
 blocked_by = "전문 계정 전환 + 앱 심사 대기"
-posts_per_round = 1
 max_chars = 2200
-prefers = ["contest", "activity"]
+prefers = ["contest", "activity", "job", "internship", "scholarship", "youth-policy", "startup-support", "housing", "government-policy"]
+style = "full"
+cards = true
+# 그림이 없으면 올라가지 않는 플랫폼이다. 카드뉴스를 못 만들면 그날은 건너뛴다.
+needs_picture = true
 
 [platforms.linkedin]
 display_name = "LinkedIn"
 # 막는 것: 개발 등급 승인 뒤 표준 등급을 따로 신청해야 하고 화면 녹화를 제출한다.
 blocked_by = "표준 등급 승인 대기"
-posts_per_round = 1
 max_chars = 3000
-prefers = ["job", "youth-policy", "government-policy"]
+prefers = ["job", "internship", "youth-policy", "startup-support", "contest", "activity", "scholarship", "housing", "government-policy"]
+style = "full"
 
 [platforms.x]
 display_name = "X"
 # X는 앱 심사가 아니라 돈 문제라 키가 들어오는 순간 올라간다. 비용은 아래 월 상한이 막는다.
 blocked_by = ""
-posts_per_round = 1
 max_chars = 280
 # X는 한글을 두 자로, 주소를 23자로 센다. 글자 수로 재면 상한을 넘긴 글이 거절된다.
 length_rule = "x"
-prefers = ["contest", "activity", "job"]
+# 280자에는 다섯 건이 들어가지 않는 날이 많다. 이 플랫폼만 세 건이면 올린다.
+min_size = 3
+prefers = ["contest", "activity", "job", "internship", "scholarship", "youth-policy", "startup-support", "housing", "government-policy"]
+style = "compact"
 # 한 달에 이 건수를 넘기지 않는다. 넘기면 그날은 건너뛰고 알린다.
 monthly_post_cap = 30
