@@ -1,6 +1,6 @@
 # 예외 카탈로그 · 배치 규칙
 
-> 버전: 1.6 · 최종 갱신: 2026-12-11
+> 버전: 1.7 · 최종 갱신: 2026-12-20
 > 역할/범위: 이 저장소에 존재하는 예외 클래스 전체 목록과, 새 예외를 어디에 어떤 모양으로 추가할지에
 > 대한 규칙을 정의한다. "예외를 어디서 잡고 어떻게 로그로 남기는지"와 에러 응답 포맷(RFC 9457
 > Problem Details)은 [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 다룬다.
@@ -22,6 +22,7 @@ src/shared/errors/
 ├── refinement.py      # 데이터 정제(AI 호출)
 ├── ai_search.py       # AI 검색(제한·공급자)
 ├── evaluation.py      # 판정 화면의 거절(없는 질문·담을 수 없는 판정)
+├── marketing.py       # 마케팅 발행(플랫폼이 담은 것을 준비하지 못함)
 └── account.py         # 계정·인증·인가
 ```
 
@@ -85,8 +86,9 @@ src/shared/errors/
 | `UnknownSourceError` | `errors/crawl.py` | 422 | `UNPROCESSABLE_ENTITY` | 등록된 collector가 없는 source명이 요청됨 |
 | `SourceDisabledError` | `errors/crawl.py` | 409 | `CONFLICT` | 운영자가 비활성화한 소스가 실행 요청됨 |
 | `RefinementAIError` | `errors/refinement.py` | 500 | `INTERNAL_ERROR` | Claude API 호출/응답 파싱 실패(SDK 재시도 소진 포함) |
+| `MarketingContainerNotReadyError` | `errors/marketing.py` | 503 | `MARKETING_CONTAINER_NOT_READY` | Threads·Instagram이 담은 글·그림을 정해진 횟수 안에 준비하지 못했다(회차 안에서만 난다) |
 
-마지막 세 개는 HTTP 요청 경로 밖(cron 실행, 백그라운드 작업, 정제 배치)에서도 발생한다. 그 경로에는
+마지막 네 개는 HTTP 요청 경로 밖(cron 실행, 백그라운드 작업, 정제 배치)에서도 발생한다. 그 경로에는
 중앙 핸들러가 없으므로 `http_status`가 실제로 쓰이지 않고, 호출부가 직접 처리한다 — 어느 호출부가
 무엇을 하는지는 [`error-handling-and-logging.md`](./error-handling-and-logging.md) §3 요약 표에 있다.
 

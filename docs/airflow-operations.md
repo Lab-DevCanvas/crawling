@@ -485,8 +485,8 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 목록이므로 거기에는 적지 않는다. 회차를 돌리는 쪽(`MARKETING_*`)은 n8n이 ssh로 들어가
 쓰는 값이고, DAG는 이제 깨우는 일만 한다.
 
-어느 플랫폼에 올릴 수 있는지, 하루 몇 건인지, 무엇을 쓸 것인지는 **환경변수가 아니라 선언**이
-소유한다(`marketing/platforms.toml`, `marketing/selection.toml`). 문구를 고치는 일이 배포가
+어느 플랫폼에 어떤 모양으로 올리는지, 무엇을 몇 건 쓸 것인지는 **환경변수가 아니라 선언**이
+소유한다(`marketing/platforms.toml`, `marketing/digest.toml`). 문구를 고치는 일이 배포가
 되지 않게 하려는 것이다 — 자세한 것은 [`../marketing/README.md`](../marketing/README.md).
 
 #### 알림

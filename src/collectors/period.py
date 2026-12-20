@@ -39,6 +39,10 @@ class PeriodStatus:
     EXPIRED = "expired"
 
 
+#: 이 해 이후의 종료일은 날짜가 아니라 "종료일 없음"이라는 표시로 읽는다(예: `2099-12-31`).
+OPEN_ENDED_YEAR = 2099
+
+
 def today_kst() -> date:
     return datetime.now(KST).date()
 
@@ -116,6 +120,9 @@ def judge_period(
     """
     start_d = parse_date_flexible(start)
     end_d = parse_date_flexible(end)
+    if end_d is not None and end_d.year >= OPEN_ENDED_YEAR:
+        # "끝이 없다"를 먼 날짜로 적어 보내는 소스가 있다. 날짜로 두면 마감일로 읽힌다.
+        end_d, always_open_hint = None, True
 
     if end_d is not None:
         status = PeriodStatus.EXPIRED if end_d < today else PeriodStatus.ONGOING

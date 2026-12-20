@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
-from datetime import date
 from email.message import Message
 from typing import Any
 
@@ -13,7 +12,7 @@ import pytest
 
 from src.core.services.marketing.composing import (
     SUMMARY_MAX_CHARS,
-    deadline_text,
+    TemplateError,
     one_line,
     render,
     x_length,
@@ -96,18 +95,8 @@ def test_x_counts_hangul_twice_and_links_as_a_fixed_length() -> None:
     assert x_length("https://example.com/" + "a" * 200) == 23
 
 
-def test_a_post_is_shortened_by_the_platforms_own_count() -> None:
-    text = render(
-        "{{ title }} {{ summary_line }}",
-        {"title": "제목", "summary_line": "가" * 100},
-        max_chars=50,
-        measure=x_length,
-    )
-    assert x_length(text) <= 50
-    assert text.endswith("…")
-
-
-def test_an_unknown_deadline_is_not_called_always_open() -> None:
-    assert deadline_text(None, always_open=False) == "마감일은 원문에서 확인"
-    assert deadline_text(None, always_open=True) == "상시 모집"
-    assert deadline_text(date(2026, 12, 19), always_open=False) == "마감 2026-12-19"
+def test_a_post_over_the_platforms_own_count_is_refused() -> None:
+    """상한을 넘는 글은 **자르지 않고 거절한다** — 줄이는 일은 공고 수를 줄이는 쪽이 한다."""
+    with pytest.raises(TemplateError):
+        render("{{ headline }}", {"headline": "가" * 30}, max_chars=50, measure=x_length)
+    assert render("{{ headline }}", {"headline": "가" * 25}, max_chars=50, measure=x_length)

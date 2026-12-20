@@ -4,7 +4,7 @@
 전부 거기 있었다. 그중 둘은 틀리면 **매일 초록인데 아무 글도 나가지 않는** 상태가 된다 — 이
 저장소가 반복해 당한 부류라, 종료 코드 0/1/2를 글자로 묶어 둔다.
 
-모델은 부르지 않는다(비밀값이 없으면 `None`이고, 그때도 앞 두 자리는 살아 있어야 한다).
+회차는 플랫폼마다 **하루 한 편**, 공고 여러 건을 묶은 모음을 올린다.
 """
 
 from __future__ import annotations
@@ -35,19 +35,24 @@ class _Posts:
     def __init__(self, platform: str, *, credentials: bool = True) -> None:
         self.platform = platform
         self.sent: list[str] = []
-        #: 그림 자리로 무엇이 넘어왔는가. 한 플랫폼(Instagram)만 그림이 있어야 올라가므로,
-        #: 나머지는 빈 글자를 받고 버린다 — 그 사실을 볼 수 있어야 한다.
-        self.pictures: list[str] = []
+        #: 그림 자리로 무엇이 넘어왔는가(카드뉴스 주소들).
+        self.pictures: list[tuple[str, ...]] = []
+        #: 댓글로 이어 붙인 글.
+        self.replies: list[tuple[str, ...]] = []
         self._credentials = credentials
 
     def has_credentials(self) -> bool:
         return self._credentials
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+    def publish(self, text: str, *, images=(), replies=()) -> PublishResult:
         self.sent.append(text)
-        self.pictures.append(image_url)
+        self.pictures.append(tuple(images))
+        self.replies.append(tuple(replies))
         return PublishResult(
-            platform=self.platform, posted=True, url=f"https://example.invalid/{len(self.sent)}"
+            platform=self.platform,
+            posted=True,
+            url=f"https://example.invalid/{self.platform}/{len(self.sent)}",
+            post_id=f"{self.platform}-{len(self.sent)}",
         )
 
 
@@ -56,23 +61,37 @@ def database() -> Any:
     return mongomock.MongoClient()["taco"]
 
 
+#: 원장에 두는 기본 건수. 모음 하나를 채울 만큼(`digest.toml`의 `min_size` 이상).
+STORED = 6
+
+
 def _store(
-    database: Any, *, days_left: int | None = 20, fresh: bool = True, category: str = "contest"
+    database: Any,
+    *,
+    days_left: int | None = 5,
+    fresh: bool = False,
+    category: str = "contest",
+    count: int = STORED,
 ) -> None:
-    """원장에 공고 한 건을 둔다. 회차가 보는 필드만 채운다."""
+    """원장에 공고 여러 건을 둔다. 회차가 보는 필드만 채운다. 분야를 섞어 한 분야 상한에 걸리지
+    않게 한다."""
     now = datetime.now(UTC)
     end = "" if days_left is None else (now + timedelta(days=days_left)).date().isoformat()
-    database["common_activities"].insert_one(
-        {
-            "opportunity_id": "op-1",
-            "title": "공모전 하나",
-            "summary": "요약 한 줄",
-            "detail_url": "https://example.invalid/op-1",
-            "category": category,
-            "period_end": end,
-            "last_seen_at": now,
-            "first_collected_at": now if fresh else now - timedelta(days=9),
-        }
+    categories = [category, "job", "youth-policy"]
+    database["common_activities"].insert_many(
+        [
+            {
+                "opportunity_id": f"op-{index}",
+                "title": f"공모전 {index}",
+                "summary": "요약 한 줄",
+                "detail_url": f"https://example.invalid/op-{index}",
+                "category": categories[index % len(categories)],
+                "period_end": end,
+                "last_seen_at": now,
+                "first_collected_at": now if fresh else now - timedelta(days=9),
+            }
+            for index in range(count)
+        ]
     )
 
 
@@ -186,7 +205,7 @@ def test_only_a_platform_with_keys_posts(
 
     assert _run(monkeypatch) == 0
 
-    assert len(built["x"].sent) == 1
+    assert len(built["x"].sent) == 1, "하루 한 편"
     assert not built["threads"].sent and not built["linkedin"].sent
 
 
@@ -228,8 +247,10 @@ def test_what_went_out_is_recorded(
     _run(monkeypatch, "--platform", "x")
 
     written = list(database[POSTS_COLLECTION].find({}))
-    assert len(written) == 1
-    assert written[0]["platform"] == "x"
+    # 실린 공고마다 한 줄, 한 편은 같은 열쇠로 묶인다 — 다음 날 같은 공고가 다시 실리지 않게.
+    assert len(written) >= 1
+    assert {row["platform"] for row in written} == {"x"}
+    assert len({row["post_key"] for row in written}) == 1
     assert written[0]["month"] == month_key(datetime.now(UTC).date())
 
 
@@ -282,9 +303,10 @@ def test_the_tail_comes_from_the_declaration(
     """문구가 코드에 박혀 있으면 한 줄 고치는 일이 배포가 된다 — 그 약속을 글이 지키는지 본다."""
     tails = run_round._declaration("hashtags.toml")
     _store(database)
-    _run(monkeypatch, "--platform", "x")
+    _run(monkeypatch, "--platform", "threads")
 
-    assert tails["hashtags"]["contest"] in wired["x"].sent[0]
+    for tag in tails["hashtags"]["contest"].split():
+        assert tag in wired["threads"].sent[0]
 
 
 def test_an_unknown_category_falls_back_to_the_declared_default(
@@ -293,9 +315,10 @@ def test_an_unknown_category_falls_back_to_the_declared_default(
     """원장에는 선언에 없는 분야가 남아 있을 수 있다 — 그때 글 끝이 비면 그대로 올라간다."""
     tails = run_round._declaration("hashtags.toml")
     _store(database, category="재분류-이전-이름")
-    _run(monkeypatch, "--platform", "x")
+    _run(monkeypatch, "--platform", "threads")
 
-    assert tails["default"] in wired["x"].sent[0]
+    for tag in tails["default"].split():
+        assert tag in wired["threads"].sent[0]
 
 
 # --- 보고와 쪽지 -----------------------------------------------------------------
@@ -384,7 +407,7 @@ def test_a_round_that_made_no_text_says_so_in_the_receipt(
     def broken(*_args: Any, **_kwargs: Any) -> str:
         raise run_round.TemplateError("틀이 깨졌다")
 
-    monkeypatch.setattr(run_round, "render", broken)
+    monkeypatch.setattr(run_round, "compose", broken)
     _store(database)
 
     assert _run(monkeypatch, "--dry-run", "--platform", "x") == 1
@@ -438,44 +461,93 @@ def test_idle_rounds_are_counted_so_a_quiet_system_is_not_green_forever(tmp_path
     )
 
 
-# --- 요약 한 줄 -----------------------------------------------------------------
+# --- 하루 한 편 · 카드뉴스 · 원장 읽기 -------------------------------------------
 
 
-def test_a_failing_model_never_puts_the_whole_notice_into_the_post() -> None:
-    """모델이 실패해도 글은 나가되, 공고 전문이 아니라 짧은 앞부분이어야 하고 실패가 적혀야 한다."""
-    long = "대학생 누구나 참가할 수 있는 환경 공모전이다. " + "세부 안내를 길게 적는다 " * 200
-    troubles: list[str] = []
+def test_a_platform_posts_once_a_day(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """수집은 하루 두 번 돈다. 낮 회차가 올렸으면 저녁 회차는 쉰다."""
+    _store(database, count=12)
 
-    class _Notice:
-        title = "환경 공모전"
-        summary = long
+    _run(monkeypatch, "--platform", "threads")
+    _run(monkeypatch, "--platform", "threads")
 
-    def refuse(_prompt: str) -> str:
-        raise RuntimeError("없는 모델")
-
-    line = run_round._summary_line(_Notice(), model=refuse, platform="threads", troubles=troubles)
-
-    assert line and len(line) <= 140
-    assert troubles and "threads" in troubles[0]
-    # 요청 내용이 섞일 수 있는 본문은 싣지 않는다.
-    assert "없는 모델" not in troubles[0]
+    assert len(wired["threads"].sent) == 1
 
 
-def test_a_working_model_leaves_no_trouble() -> None:
-    class _Notice:
-        title = "환경 공모전"
-        summary = "원문"
+def test_one_post_carries_several_items(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    _store(database)
+    _run(monkeypatch, "--platform", "threads")
 
-    troubles: list[str] = []
-    line = run_round._summary_line(
-        _Notice(),
-        model=lambda _p: "대학생 환경 공모전, 상금 백만 원.",
-        platform="x",
-        troubles=troubles,
-    )
+    assert len(wired["threads"].sent) == 1
+    assert database[POSTS_COLLECTION].count_documents({"platform": "threads"}) >= 5
+    assert wired["threads"].replies[0], "원문 주소를 댓글로 잇지 않았다"
 
-    assert line == "대학생 환경 공모전, 상금 백만 원."
-    assert troubles == []
+
+def test_a_picture_platform_gets_the_whole_deck(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    from src.core.ports.marketing_card import Deck
+
+    class _Deck:
+        def deck_for(self, request):
+            return Deck(
+                urls=tuple(f"https://cards.test/{i}.png" for i in range(len(request.slides) + 2))
+            )
+
+    monkeypatch.setattr(run_round, "cards_from", lambda _declared: _Deck())
+    _store(database)
+    _run(monkeypatch, "--platform", "instagram")
+
+    assert len(wired["instagram"].pictures[0]) >= 7, "표지·공고·마무리가 한 벌로 가지 않았다"
+
+
+def test_no_deck_means_no_instagram_post(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """그림이 없으면 올라가지 않는 플랫폼은 그날 건너뛴다(실패로 올리지 않는다)."""
+    from src.core.ports.marketing_card import Deck
+
+    class _NoDeck:
+        def deck_for(self, request):
+            return Deck(reason="글꼴이 없다")
+
+    monkeypatch.setattr(run_round, "cards_from", lambda _declared: _NoDeck())
+    _store(database)
+
+    assert _run(monkeypatch, "--platform", "instagram") == 0
+    assert wired["instagram"].sent == []
+
+
+def test_too_few_items_skip_the_day_without_failing(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    _store(database, count=2)
+
+    assert _run(monkeypatch, "--platform", "threads") == 0
+    assert wired["threads"].sent == []
+
+
+def test_items_only_for_teenagers_are_not_read() -> None:
+    raw = {
+        "opportunity_id": "a",
+        "title": "청소년 캠프 모집",
+        "detail_url": "https://example.invalid/a",
+        "period_end": "2099-01-01",
+        "eligibility_rule": {"manual_checks": ["청소년"]},
+    }
+
+    assert run_round._item_from(raw, today=date(2026, 12, 20)) is None
+
+
+def test_a_listing_address_loses_its_listing_parameters() -> None:
+    link = "https://www.all-con.co.kr/view/contest/1?page=1&sortname=cl_order&sortorder=asc&t=1&ct=&sc="
+
+    assert run_round._tidy_link(link) == "https://www.all-con.co.kr/view/contest/1?t=1"
+    assert run_round._tidy_link("https://example.invalid/a") == "https://example.invalid/a"
 
 
 def test_a_degraded_round_is_reported_even_when_nothing_was_posted(

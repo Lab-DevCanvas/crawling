@@ -10,12 +10,16 @@ LABEL org.opencontainers.image.revision=$BUILD_REVISION
 
 WORKDIR /app
 
-# 한글 글꼴. **Instagram 카드의 제목이 읽히는 유일한 이유**가 이것이다 — 없으면 Pillow가 기본
-# 글꼴로 그리고 거기에는 한글이 없어서 제목 자리에 네모가 찍힌다. 글꼴 파일을 저장소에 두지 않는
-# 이유는 배포본이고 저장소가 공개라서다(글꼴에는 저마다의 재배포 조건이 있다).
+# 한글 글꼴. **카드뉴스의 글자가 읽히는 유일한 이유**가 이것이다 — 없으면 Pillow가 기본 글꼴로
+# 그리고 거기에는 한글이 없어서 글자 자리에 네모가 찍힌다. 카드는 Pretendard(SIL OFL) 네 굵기를
+# 쓰고(`marketing/cards.toml`의 `[font]`), 판을 고정하고 내려받은 파일의 지문을 확인한다 — 같은
+# 판이 아니면 이미지를 만들지 않는다. 글꼴 파일을 저장소에 두지 않는 이유는 배포본이라서다.
+COPY deploy/fonts/install_fonts.py /tmp/install_fonts.py
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-nanum \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && python /tmp/install_fonts.py /usr/share/fonts/opentype/pretendard \
+    && rm /tmp/install_fonts.py
 
 # 시스템 의존성 캐시를 레이어로 분리 — requirements.txt만 바뀌지 않으면 재빌드 시 pip install을 건너뛴다.
 COPY requirements.txt ./

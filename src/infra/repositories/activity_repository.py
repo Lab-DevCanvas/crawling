@@ -37,6 +37,7 @@ from bson import ObjectId, decode, encode
 from pymongo.database import Database
 
 from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
+from src.core.services.collection.titles import tidy_title
 from src.core.services.search_policy import document_version
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
@@ -120,8 +121,10 @@ class ActivityRepository:
         # opportunity_id는 항상 서버가 source+source_native_id로 재계산한다 — 정규화 단계가 이미
         # 같은 값을 채워 보내지만, 클라이언트가 직접 이 값을 실어 보내는 경우까지 대비해 여기서
         # 한 번 더 확정한다(`src/api/schemas/activity.py`의 ActivityRead.opportunity_id 설명 참고).
+        tidied = {"title": tidy_title(activity["title"])} if "title" in activity else {}
         return {
             **activity,
+            **tidied,
             "opportunity_id": f"{activity['source']}:{activity['source_native_id']}",
             # 스키마/처리 버전은 신규·재수집 upsert 모두 항상 현재 값으로 덮어쓴다
             # (opportunity_id와 동일한 "서버가 매번 재확정" 패턴) — "필수 저장"을 문서

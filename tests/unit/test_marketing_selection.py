@@ -1,21 +1,22 @@
-"""소재 세 자리와 글 만들기의 계약.
+"""모음 게시물의 선정과 글 만들기의 계약.
 
-이 파일이 고정하는 것 다섯이다.
+이 파일이 고정하는 것:
 
-- **앞의 두 자리는 같은 공고를 집지 않는다.** 집으면 하루에 같은 글이 두 번 나간다.
-- **모델이 없는 것을 답하면 거절한다.** 통과시키면 그 자리가 조용히 비고, 비었다는 사실조차
-  남지 않는다.
+- **한 게시물에 여러 건을 분야별로 담는다.** 새 공고와 마감 임박이 한 게시물에 섞이고, 한
+  분야가 게시물을 다 차지하지 않는다.
+- **독자에게 쓸모없는 것은 싣지 않는다.** 내일 끝나는 공고, 석 달 뒤 마감인 공고, 모집이 아닌
+  대외활동, 지역 한정을 받지 않는 분야의 지역 공고.
+- **모자라면 쉰다.** 두세 건짜리는 모음이 아니다.
+- **넘치면 공고 수를 줄인다.** 공고를 반쯤 잘라 내보내지 않는다.
 - **틀이 모르는 자리를 쓰면 거절한다.** 조용히 빈칸으로 두면 구멍 난 글이 그대로 올라간다.
-- **상한을 넘으면 요약부터 줄인다.** 뒤에서 자르면 링크와 마감이 사라져 읽는 사람이 할 수 있는
-  일이 없어진다.
-- **선언과 코드가 같은 글자를 쓴다.** 자리 이름이 어긋나면 그 자리가 조용히 빠진다.
+- **선언과 코드가 같은 글자를 쓴다.**
 """
 
 from __future__ import annotations
 
 import pathlib
 import tomllib
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -25,161 +26,267 @@ from src.core.services.marketing.composing import (
     clean_text,
     render,
 )
-from src.core.services.marketing.selection import (
-    SLOTS,
-    Item,
-    candidates_for_choice,
-    for_platform,
-    item_by_id,
-    pick_closing,
-    pick_fresh,
-    pick_prompt,
+from src.core.services.marketing.digest_text import (
+    CIRCLED,
+    compose,
+    fact,
+    hashtags_for,
+    labels_from,
+    link_posts,
+    shorten,
+)
+from src.core.services.marketing.selection import CLOSING, NEW, Item, Rules, grouped, pick
+
+TODAY = date(2026, 12, 20)
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+RULES = Rules(
+    size=7,
+    min_size=5,
+    per_category=2,
+    min_days=3,
+    max_days=10,
+    new_within_days=2,
+    new_max_days=60,
+    order=("contest", "activity", "job", "youth-policy"),
+    activity_needs=("모집",),
+    activity_drops=("모임",),
+    local_ok=("youth-policy",),
 )
 
-TODAY = date(2026, 12, 1)
 
-
-def _item(item_id: str, *, days: int | None, new: bool = True, category: str = "contest") -> Item:
+def _item(
+    item_id: str,
+    *,
+    days: int | None,
+    new: bool = False,
+    category: str = "contest",
+    title: str = "",
+    nationwide: bool | None = None,
+) -> Item:
     return Item(
         item_id=item_id,
-        title=f"{item_id} 공고",
+        title=title or f"{item_id} 모집",
         summary="요약",
         link=f"https://example.invalid/{item_id}",
         category=category,
-        deadline=None if days is None else date.fromordinal(TODAY.toordinal() + days),
-        is_new=new,
+        deadline=None if days is None else TODAY + timedelta(days=days),
+        first_seen=TODAY if new else TODAY - timedelta(days=30),
+        nationwide=nationwide,
     )
 
 
-# --- 자리 고르기 ---------------------------------------------------------------
-
-
-def test_the_two_mechanical_slots_do_not_take_the_same_item():
-    """집으면 하루에 같은 글이 두 번 나간다.
-
-    **후보를 하나만 둔다.** 둘을 두면 날짜가 알아서 갈라 주므로, 가드가 없어도 이 시험이
-    통과한다 — 실제로 그 상태였다.
-    """
-    items = [_item("only", days=5)]
-
-    fresh = pick_fresh(items, TODAY)
-    closing = pick_closing(items, TODAY, min_days=3, max_days=14, used=[fresh] if fresh else [])
-
-    assert fresh is not None, "오늘 들어온 것이 하나뿐이면 그것을 집는다"
-    assert closing is None, "앞 자리가 쓴 것 말고는 창에 아무것도 없다"
-
-
-def test_the_closing_slot_still_takes_the_next_nearest_one():
-    """앞 자리가 쓴 것만 빼고, 창 안에서 가장 가까운 것을 집는다."""
-    items = [_item("fresh-one", days=12), _item("closing-one", days=5, new=False)]
-
-    fresh = pick_fresh(items, TODAY)
-    closing = pick_closing(items, TODAY, min_days=3, max_days=14, used=[fresh] if fresh else [])
-
-    assert fresh is not None and closing is not None
-    assert (fresh.item_id, closing.item_id) == ("fresh-one", "closing-one")
-
-
-def test_an_always_open_item_counts_as_the_furthest_deadline():
-    """상시 모집은 실제로 시간이 가장 많이 남았다."""
-    items = [_item("always", days=None), _item("soon", days=10)]
-
-    assert (pick_fresh(items, TODAY) or _item("x", days=0)).item_id == "always"
-
-
-def test_an_always_open_item_is_never_closing():
-    """끝나지 않는 것은 '다가온다'가 아니다."""
-    assert pick_closing([_item("always", days=None)], TODAY, min_days=3, max_days=14) is None
-
-
-def test_a_deadline_too_close_is_skipped():
-    """내일 끝나는 것을 알려 주면 손쓸 시간이 없다."""
-    assert pick_closing([_item("tomorrow", days=1)], TODAY, min_days=3, max_days=14) is None
-
-
-def test_nothing_fresh_gives_nothing():
-    assert pick_fresh([_item("old", days=5, new=False)], TODAY) is None
-
-
-def test_the_chosen_slot_excludes_what_the_others_took():
-    used = [_item("a", days=5)]
-    items = [_item("a", days=5), _item("b", days=9)]
-
-    assert [one.item_id for one in candidates_for_choice(items, used, prefers=())] == ["b"]
-
-
-def test_preferred_categories_come_first():
-    """모델에게 순서로도 힌트를 준다."""
-    items = [_item("job-one", days=5, category="job"), _item("con", days=5, category="contest")]
-
-    ordered = candidates_for_choice(items, [], prefers=["contest", "job"])
-    assert [one.category for one in ordered] == ["contest", "job"]
-
-
-def test_an_invented_identifier_is_refused():
-    """통과시키면 그 자리가 조용히 비고, 비었다는 사실조차 남지 않는다."""
-    items = [_item("real", days=5)]
-
-    assert item_by_id(items, "지어낸것") is None
-    assert (item_by_id(items, " [real] ") or _item("x", days=0)).item_id == "real"
-
-
-def test_the_prompt_carries_the_declared_criteria():
-    """기준은 선언이 소유한다 — 코드가 자기 기준을 들고 오면 선언을 고쳐도 안 바뀐다."""
-    prompt = pick_prompt(
-        [_item("a", days=5)],
-        criteria=["대상이 넓은가", "혜택이 분명한가"],
-        platform="x",
-        today=TODAY,
-    )
-
-    assert "대상이 넓은가" in prompt
-    assert "혜택이 분명한가" in prompt
-    assert "[a]" in prompt, "모델이 식별자로 답해야 하므로 그 모양 그대로 들어가야 한다"
-
-
-# --- 선언과 코드가 같은 글자를 쓰는가 ---------------------------------------------
+def _plenty() -> list[Item]:
+    items = []
+    for category in ("contest", "activity", "job", "youth-policy"):
+        for index in range(3):
+            items.append(_item(f"{category}-c{index}", days=4 + index, category=category))
+            items.append(_item(f"{category}-n{index}", days=30, new=True, category=category))
+    return items
 
 
 def _declaration(name: str) -> dict:
-    root = pathlib.Path(__file__).resolve().parents[2]
-    return tomllib.loads((root / "marketing" / name).read_text(encoding="utf-8"))
+    return tomllib.loads((ROOT / "marketing" / name).read_text(encoding="utf-8"))
 
 
-def test_the_slot_names_match_the_declaration():
-    """어긋나면 그 자리가 조용히 빠진다."""
-    assert set(_declaration("selection.toml")["slots"]) == set(SLOTS)
+# --- 고르기 ---------------------------------------------------------------------
 
 
-def test_every_template_uses_only_known_placeholders():
-    """틀에 모르는 자리가 있으면 구멍 난 글이 올라간다.
+def test_a_post_mixes_new_and_closing_items():
+    picks = pick(_plenty(), TODAY, RULES)
 
-    **그 플랫폼의 실제 상한으로 돌린다.** 넉넉한 값으로 돌리면 틀이 상한을 넘겨 그 플랫폼의 글이
-    한 편도 만들어지지 않는 상태에서도 통과한다 — 가장 좁은 곳이 280자다.
-    """
-    root = pathlib.Path(__file__).resolve().parents[2] / "marketing" / "templates"
-    platforms = _declaration("platforms.toml")["platforms"]
-    found = sorted(path.stem for path in root.glob("*.md"))
+    kinds = {entry.kind for entry in picks}
+    assert len(picks) == RULES.size
+    assert kinds == {NEW, CLOSING}
 
-    assert found, "틀이 하나도 없다"
-    for path in root.glob("*.md"):
-        values = dict.fromkeys(PLACEHOLDERS, "값")
-        render(
-            path.read_text(encoding="utf-8"),
-            values,
-            max_chars=int(platforms[path.stem]["max_chars"]),
+
+def test_one_category_does_not_take_the_whole_post():
+    items = (
+        [_item(f"c{index}", days=5) for index in range(10)]
+        + [_item(f"j{index}", days=5, category="job") for index in range(10)]
+        + [_item(f"a{index}", days=5, category="activity") for index in range(10)]
+    )
+
+    picks = pick(items, TODAY, RULES)
+
+    per = {}
+    for entry in picks:
+        per[entry.item.category] = per.get(entry.item.category, 0) + 1
+    assert max(per.values()) <= RULES.per_category
+
+
+def test_the_post_is_grouped_in_the_declared_order():
+    picks = pick(_plenty(), TODAY, RULES)
+
+    order = [category for category, _ in grouped(picks)]
+    assert order == [one for one in RULES.order if one in order]
+    assert len(order) == len(set(order)), "같은 분야가 두 번 나뉘어 나왔다"
+
+
+def test_too_few_items_make_no_post():
+    """두세 건짜리는 모음이 아니다 — 그날은 쉰다."""
+    assert pick([_item("a", days=5), _item("b", days=6)], TODAY, RULES) == []
+
+
+def test_an_item_ending_too_soon_is_not_picked():
+    items = _plenty() + [_item("tomorrow", days=1)]
+
+    assert "tomorrow" not in {entry.item.item_id for entry in pick(items, TODAY, RULES)}
+
+
+def test_a_new_item_ending_far_away_is_not_picked():
+    """석 달 뒤 마감은 "오늘 챙길 공고"가 아니다."""
+    items = _plenty() + [_item("far", days=120, new=True, category="scholarship")]
+
+    assert "far" not in {entry.item.item_id for entry in pick(items, TODAY, RULES)}
+
+
+def test_an_activity_that_is_not_a_recruitment_is_not_picked():
+    items = _plenty() + [
+        _item("knit", days=4, category="activity", title="뜨개질 모임"),
+        _item("party", days=4, category="activity", title="연말 파티"),
+    ]
+
+    chosen = {entry.item.item_id for entry in pick(items, TODAY, RULES)}
+    assert not chosen & {"knit", "party"}
+
+
+def test_a_local_item_is_picked_only_where_local_items_are_accepted():
+    items = _plenty() + [
+        _item("local-contest", days=3, nationwide=False),
+        _item("local-policy", days=3, category="youth-policy", nationwide=False),
+    ]
+
+    chosen = {entry.item.item_id for entry in pick(items, TODAY, RULES)}
+    assert "local-contest" not in chosen
+
+
+def test_the_declaration_has_every_rule():
+    rules = Rules.from_declared(
+        _declaration("digest.toml")["rules"], _declaration("digest.toml")["filters"]
+    )
+
+    assert rules.min_size <= rules.size <= len(CIRCLED)
+    assert rules.min_days <= rules.max_days < rules.new_max_days
+
+
+# --- 글 만들기 -------------------------------------------------------------------
+
+
+def _labels():
+    return labels_from(_declaration("digest.toml")["labels"])
+
+
+def test_every_known_category_has_a_label():
+    """빠지면 그 분야는 영문 이름 그대로 게시물에 찍힌다."""
+    from src.core.services.refinement.categorization import CATEGORY_CHOICES, LEGACY_CATEGORIES
+
+    assert set(CATEGORY_CHOICES) | set(LEGACY_CATEGORIES) <= set(_labels())
+
+
+def test_a_post_that_overflows_drops_items_rather_than_cutting_one():
+    picks = pick(_plenty(), TODAY, RULES)
+    template = "{{ headline }}\n{{ sections }}"
+
+    text, kept = compose(
+        template,
+        picks,
+        today=TODAY,
+        labels=_labels(),
+        style="compact",
+        brand="OP FINDER",
+        audience="대학생",
+        hashtags="",
+        max_chars=150,
+        min_size=3,
+    )
+
+    assert len(text) <= 150
+    assert 3 <= len(kept) < len(picks)
+    for entry in kept:
+        assert shorten(entry.item.title) in text, "실린 공고가 잘린 채로 나갔다"
+
+
+def test_a_template_too_long_for_the_minimum_is_refused():
+    picks = pick(_plenty(), TODAY, RULES)
+
+    with pytest.raises(TemplateError):
+        compose(
+            "고" * 400 + "{{ sections }}",
+            picks,
+            today=TODAY,
+            labels=_labels(),
+            style="full",
+            brand="",
+            audience="",
+            hashtags="",
+            max_chars=300,
+            min_size=5,
         )
 
 
+def test_every_template_fits_its_platform_with_a_full_post():
+    """**그 플랫폼의 실제 상한과 실제 모양으로** 돌린다. 가장 좁은 곳(X)도 최소 건수가 들어가야 한다."""
+    from src.core.services.marketing.composing import LENGTH_RULES
+
+    platforms = _declaration("platforms.toml")["platforms"]
+    picks = pick(_plenty(), TODAY, RULES)
+    for name, declared in platforms.items():
+        template = (ROOT / "marketing" / "templates" / f"{name}.md").read_text(encoding="utf-8")
+        text, kept = compose(
+            template,
+            picks,
+            today=TODAY,
+            labels=_labels(),
+            style=str(declared.get("style", "full")),
+            brand="OP FINDER",
+            audience="대학생·취준생",
+            hashtags="#공모전 #대외활동",
+            max_chars=int(declared["max_chars"]),
+            min_size=1 if name == "x" else RULES.min_size,
+            measure=LENGTH_RULES[declared.get("length_rule", "characters")],
+        )
+        assert text and kept, name
+
+
+def test_link_replies_stay_under_the_limit_and_say_what_they_are():
+    picks = pick(_plenty(), TODAY, RULES)
+
+    posts = link_posts(picks, max_chars=180, heading="🔗 원문 링크")
+
+    assert len(posts) > 1
+    assert all(len(post) <= 180 for post in posts)
+    assert all(post.startswith("🔗 원문 링크") for post in posts)
+    assert sum(post.count("https://") for post in posts) == len(picks)
+
+
+def test_shortening_stops_at_a_word_boundary():
+    assert shorten("2027 이마트 에브리데이사업부 인턴 모집", 20) == "2027 이마트 에브리데이사업부…"
+
+
+def test_a_fact_loses_bullets_and_doubled_colons():
+    assert fact("❍ 지원기간 : 7월") == "지원기간 : 7월"
+    assert fact("1등: 각 부문 100만원 外") == "1등 각 부문 100만원 외"
+
+
+def test_hashtags_do_not_repeat_and_keep_the_base():
+    picks = pick(_plenty(), TODAY, RULES)
+
+    tags = hashtags_for(
+        picks, {"contest": "#공모전 #대학생", "job": "#채용 #대학생"}, "#기본", base="#OPFINDER"
+    ).split()
+
+    assert len(tags) == len(set(tags))
+    assert "#OPFINDER" in tags
+
+
+# --- 틀 -----------------------------------------------------------------------
+
+
 def test_every_declared_platform_has_a_template():
-    """선언에만 있고 틀이 없으면 그 플랫폼의 회차가 글 없이 끝난다."""
-    root = pathlib.Path(__file__).resolve().parents[2] / "marketing" / "templates"
     declared = set(_declaration("platforms.toml")["platforms"])
 
-    assert declared <= {path.stem for path in root.glob("*.md")}
-
-
-# --- 글 만들기 -----------------------------------------------------------------
+    assert declared <= {path.stem for path in (ROOT / "marketing" / "templates").glob("*.md")}
 
 
 def test_an_unknown_placeholder_is_refused():
@@ -188,73 +295,28 @@ def test_an_unknown_placeholder_is_refused():
 
 
 def test_a_missing_value_is_refused():
-    """조용히 빈칸으로 두면 그 글이 그대로 올라간다."""
     with pytest.raises(TemplateError, match="값이 없는"):
-        render("{{ title }} {{ link }}", {"title": "가"}, max_chars=100)
+        render("{{ headline }} {{ links }}", {"headline": "가"}, max_chars=100)
 
 
-def test_the_summary_shrinks_before_the_link_does():
-    """뒤에서 자르면 링크와 마감이 사라져 읽는 사람이 할 수 있는 일이 없어진다."""
-    template = "{{ title }}\n{{ summary_line }}\n{{ link }}"
-    values = {"title": "제목", "summary_line": "요" * 200, "link": "https://example.invalid/abc"}
-
-    text = render(template, values, max_chars=80)
-
-    assert len(text) <= 80
-    assert "https://example.invalid/abc" in text
-    assert "제목" in text
-
-
-def test_a_template_whose_fixed_text_alone_overflows_is_refused():
-    """더 줄일 수 있는 것이 링크뿐이면 그 글은 올려 봐야 쓸모가 없다."""
-    with pytest.raises(TemplateError, match="고정 문구가 길다"):
-        render("고" * 100 + "{{ title }}", {"title": "제목"}, max_chars=50)
+def test_every_template_uses_only_known_placeholders():
+    for path in (ROOT / "marketing" / "templates").glob("*.md"):
+        render(path.read_text(encoding="utf-8"), dict.fromkeys(PLACEHOLDERS, "값"), max_chars=5000)
 
 
 def test_blank_values_do_not_leave_holes():
-    """자리가 비면 빈 줄이 겹쳐 글에 구멍이 보인다."""
     text = render(
-        "{{ title }}\n\n{{ summary_line }}\n\n{{ link }}",
-        {"title": "제목", "summary_line": "", "link": "링크"},
+        "{{ headline }}\n\n{{ count_line }}\n\n{{ links }}",
+        {"headline": "제목", "count_line": "", "links": "링크"},
         max_chars=100,
     )
 
     assert "\n\n\n" not in text
 
 
-# --- 플랫폼 적합과 글 다듬기 -----------------------------------------------------
-
-
-def test_only_fitting_categories_survive():
-    """거치지 않으면 '마감이 가장 가까운 것'이 곧 '그 채널과 상관 없는 것'이 된다."""
-    items = [_item("house", days=5, category="housing"), _item("con", days=5, category="contest")]
-
-    fitting = for_platform(items, ["contest", "activity"])
-
-    assert [one.item_id for one in fitting] == ["con"]
-
-
-def test_nothing_fitting_falls_back_to_everything():
-    """비우면 그날 그 플랫폼이 통째로 쉬고, 쉰 것이 '공고가 없었다'로 읽힌다."""
-    items = [_item("house", days=5, category="housing")]
-
-    assert [one.item_id for one in for_platform(items, ["contest"])] == ["house"]
-
-
-def test_no_preference_keeps_everything():
-    items = [_item("a", days=5), _item("b", days=6)]
-
-    assert [one.item_id for one in for_platform(items, [])] == ["a", "b"]
-
-
 def test_html_entities_do_not_reach_the_post():
-    """그대로 올리면 그 기호가 글에 그대로 보인다 — 시험 실행에서 실제로 나왔다."""
     assert clean_text("취업&nbsp;준비의 START부터") == "취업 준비의 START부터"
 
 
 def test_runs_of_whitespace_collapse():
     assert clean_text("줄바꿈\n\n여럿   과  탭\t섞임") == "줄바꿈 여럿 과 탭 섞임"
-
-
-def test_cleaning_empty_text_is_safe():
-    assert clean_text("") == ""

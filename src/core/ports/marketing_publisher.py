@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
@@ -35,6 +36,8 @@ class PublishResult:
     url: str = ""
     #: 올리지 못했으면 왜인지. **사람이 읽고 손댈 수 있는 말**이어야 한다.
     reason: str = ""
+    #: 올라간 글의 플랫폼 식별자. 지우거나 댓글을 다는 데 쓴다.
+    post_id: str = ""
 
     @property
     def skipped(self) -> bool:
@@ -67,13 +70,18 @@ class MarketingPublisherPort(Protocol):
         """
         ...
 
-    def publish(self, text: str, *, image_url: str = "") -> PublishResult:
+    def publish(
+        self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
+    ) -> PublishResult:
         """올린다. **올리지 못해도 던지지 않는다** — 값으로 돌려준다.
 
-        `image_url`이 **모든 구현에 있는 이유**: 한 플랫폼(Instagram)은 그림이 없으면 올라가지
-        않는데, 회차는 플랫폼마다 다른 모양으로 부를 수 없다. 글만으로 올라가는 구현은 이 값을
-        받고 버린다 — 받지 않게 두면 회차가 플랫폼 이름으로 분기해야 하고, 그 분기는 플랫폼이
-        하나 늘 때마다 늘어난다.
+        `images`가 **모든 구현에 있는 이유**: 그림이 있어야 올라가는 플랫폼(Instagram)과 그림을
+        곁들이는 플랫폼(Threads)이 있는데, 회차는 플랫폼마다 다른 모양으로 부를 수 없다. 그림을
+        쓰지 않는 구현은 받고 버린다. 두 장 이상이면 넘겨 보는 묶음(카드뉴스)으로 올린다.
+
+        `replies`는 본문 아래에 **이어 붙이는 댓글**이다. 본문 상한이 빠듯한 플랫폼(Threads)이
+        원문 주소를 댓글로 싣는다. 댓글을 쓰지 않는 구현은 받고 버린다. 본문이 올라간 뒤 댓글이
+        실패해도 결과는 "올라감"이다 — 본문은 이미 바깥에 있고, 실패로 바꾸면 다시 올리게 된다.
 
         그림을 **여기서 만들지 않는 이유**: 만들면 올리는 쪽이 글꼴과 폴더와 공개 주소까지 알게
         되고, "플랫폼 API를 아는 유일한 자리"라는 경계가 무너진다. 만드는 일은
