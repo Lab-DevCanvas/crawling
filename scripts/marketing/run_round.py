@@ -121,6 +121,8 @@ _NOT_FOR_READERS: Final = frozenset({"청소년", "초등학생", "중학생", "
 _EMOJI: Final = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d]")
 #: 혜택 칸에 넣지 않는 혜택 종류.
 _NOT_A_BENEFIT: Final = frozenset({"지원내용"})
+#: 혜택이라고 적혀 와도 읽는 사람에게 아무것도 알려 주지 않는 값. 칸을 비운다.
+_EMPTY_BENEFITS: Final = frozenset({"기타", "없음", "-", "미정", "추후 공지", "추후공지"})
 #: 대상 글자 앞에 붙어 오는 머리말. 칸 이름(`대상`)과 겹친다.
 _TARGET_PREFIXES: Final = ("경력 조건:", "자격:")
 
@@ -178,7 +180,14 @@ def _item_from(raw: dict[str, Any], *, today: date) -> Item | None:
         for one in (raw.get("benefits") or [])
         if isinstance(one, dict) and one.get("type") not in _NOT_A_BENEFIT
     ]
-    benefit = next((str(one.get("amount") or "") for one in benefits if one.get("amount")), "")
+    benefit = next(
+        (
+            str(one["amount"]).strip()
+            for one in benefits
+            if one.get("amount") and str(one["amount"]).strip() not in _EMPTY_BENEFITS
+        ),
+        "",
+    )
     regions = raw.get("regions") or []
     first = raw.get("first_collected_at")
     return Item(
@@ -290,11 +299,14 @@ def _posted_today(database: Any, platform: str, *, today: date) -> bool:
 
     수집은 하루 두 번 돌고 발행은 거기에 매달려 있다. 낮 회차가 올렸으면 저녁 회차는 쉬고,
     낮 회차가 실패했으면 저녁 회차가 다시 해 본다 — 날짜 하나로 둘이 갈린다.
+
+    모음 한 편(`post_key`가 있는 기록)만 센다. 공고 한 건짜리 예전 게시물은 그날의 모음이 아니다.
     """
     start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
     return (
         database[POSTS_COLLECTION].count_documents(
-            {"platform": platform, "posted_at": {"$gte": start}}, limit=1
+            {"platform": platform, "posted_at": {"$gte": start}, "post_key": {"$exists": True}},
+            limit=1,
         )
         > 0
     )
