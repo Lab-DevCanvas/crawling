@@ -568,3 +568,30 @@ def test_a_degraded_round_is_reported_even_when_nothing_was_posted(
     )
     assert sent[0]["severity"] is run_round.notifications.Severity.WARNING
     assert any("404" in line for line in sent[0]["lines"])
+
+
+def test_an_old_single_item_post_does_not_count_as_todays_digest(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """공고 한 건짜리 예전 게시물은 그날의 모음이 아니다 — 그것 때문에 모음이 하루 밀리지 않는다."""
+    database[POSTS_COLLECTION].insert_one(
+        {"platform": "threads", "posted_at": datetime.now(UTC), "item_id": "old:1"}
+    )
+    _store(database)
+
+    _run(monkeypatch, "--platform", "threads")
+
+    assert len(wired["threads"].sent) == 1
+
+
+@pytest.mark.parametrize("empty", ["기타", " 없음 ", "-"])
+def test_an_empty_benefit_is_left_out(empty: str) -> None:
+    raw = {
+        "opportunity_id": "a",
+        "title": "공모전 모집",
+        "detail_url": "https://example.invalid/a",
+        "period_end": "2027-01-10",
+        "benefits": [{"type": "상금", "amount": empty}],
+    }
+
+    assert run_round._item_from(raw, today=date(2026, 12, 20)).benefit == ""
