@@ -30,6 +30,8 @@ style = "compact"
 cards = true
 # 원문 주소를 본문 아래 **댓글로** 잇는가. 본문 500자에 주소까지 넣으면 공고가 두세 건밖에 안 들어간다.
 link_replies = true
+# 댓글 한 편에 넣는 주소의 최대 개수. Threads는 주소가 다섯 개를 넘는 글을 거절한다(오류 100/4279111).
+links_per_reply = 5
 
 [platforms.instagram]
 display_name = "Instagram"

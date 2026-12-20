@@ -188,23 +188,27 @@ def link_lines(picks: Sequence[Pick]) -> list[str]:
     ]
 
 
-def link_posts(picks: Sequence[Pick], *, max_chars: int, heading: str) -> list[str]:
+def link_posts(
+    picks: Sequence[Pick], *, max_chars: int, heading: str, max_links: int | None = None
+) -> list[str]:
     """원문 주소를 상한에 맞춰 여러 편으로 나눈다. 댓글로 이어 붙이는 데 쓴다.
 
-    이어지는 댓글도 혼자 보일 수 있으므로 머리말(`… (이어서)`)을 붙인다. 머리말까지 넣고 상한을
-    지킨다. 주소 한 줄이 상한보다 길면 그 줄은 혼자 한 편이 된다(주소는 자를 수 없다).
+    이어지는 댓글도 혼자 보일 수 있으므로 머리말(`… (이어서)`)을 붙인다. 머리말까지 넣고 글자
+    상한을 지키고, 한 편의 주소는 `max_links`개까지만 넣는다(주소 개수를 따로 거절하는 플랫폼이
+    있다). 주소 한 줄이 상한보다 길면 그 줄은 혼자 한 편이 된다(주소는 자를 수 없다).
     """
     follow = f"{heading} (이어서)"
+    limit = max_links if max_links and max_links > 0 else len(picks) or 1
     posts: list[str] = []
-    current = ""
+    current, count = "", 0
     for line in link_lines(picks):
         head = heading if not posts else follow
         candidate = f"{current}\n\n{line}" if current else f"{head}\n\n{line}"
-        if len(candidate) > max_chars and current:
+        if current and (len(candidate) > max_chars or count >= limit):
             posts.append(current)
-            current = f"{follow}\n\n{line}"
+            current, count = f"{follow}\n\n{line}", 1
         else:
-            current = candidate
+            current, count = candidate, count + 1
     if current:
         posts.append(current)
     return posts

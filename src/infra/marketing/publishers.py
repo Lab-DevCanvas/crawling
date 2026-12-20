@@ -80,6 +80,7 @@ _META_MEANINGS: Final[dict[int, str]] = {
     10: "앱에 이 동작의 권한이 없다. 개발자 콘솔에서 앱의 권한을 확인할 것",
     17: "계정의 호출 한도를 넘었다",
     24: "게시할 미디어를 찾지 못했다. 담은 것이 준비되기 전이거나 만료됐다",
+    100: "보낸 값을 받지 않았다. Threads는 주소가 다섯 개를 넘는 글을 이 번호(100/4279111)로 거절한다",
     190: "토큰이 만료됐거나 무효다. 다시 발급할 것",
     200: "앱의 권한이 없거나 접근이 차단됐다. 개발자 콘솔에서 앱과 계정의 상태를 확인할 것",
     368: "정책 위반으로 계정이 일시 차단됐다. 계정의 알림을 확인할 것",
@@ -243,7 +244,7 @@ class ThreadsPublisher:
                     or parent
                 )
             except Exception as error:  # noqa: BLE001
-                trouble = f"댓글을 달지 못했다({type(error).__name__})"
+                trouble = f"댓글을 달지 못했다 — {_failed(self.platform, error).reason}"
                 break
         return PublishResult(
             platform=self.platform,

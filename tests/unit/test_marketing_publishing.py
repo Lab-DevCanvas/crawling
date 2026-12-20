@@ -396,3 +396,4 @@ def test_a_failed_reply_does_not_undo_the_post(monkeypatch):
     result = ThreadsPublisher(access_token="t", user_id="1").publish("본문", replies=("링크",))
 
     assert result.posted and "댓글" in result.reason
+    assert "TimeoutError" in result.reason, "무엇이 막혔는지 사유에 남아야 한다"
