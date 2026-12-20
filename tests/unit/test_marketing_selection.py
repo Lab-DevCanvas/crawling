@@ -320,3 +320,12 @@ def test_html_entities_do_not_reach_the_post():
 
 def test_runs_of_whitespace_collapse():
     assert clean_text("줄바꿈\n\n여럿   과  탭\t섞임") == "줄바꿈 여럿 과 탭 섞임"
+
+
+def test_link_replies_respect_a_per_post_link_cap():
+    """Threads는 주소가 다섯 개를 넘는 글을 거절한다 — 일곱 건이면 두 편으로 나뉘어야 한다."""
+    picks = pick(_plenty(), TODAY, RULES)
+
+    posts = link_posts(picks, max_chars=5000, heading="🔗 원문 링크", max_links=5)
+
+    assert [post.count("https://") for post in posts] == [5, len(picks) - 5]

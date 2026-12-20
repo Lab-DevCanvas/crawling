@@ -874,7 +874,12 @@ def main(argv: list[str] | None = None) -> int:
             headline_title = text.splitlines()[0]
             item_ids = ",".join(entry.item.item_id for entry in picks)
             replies = (
-                link_posts(picks, max_chars=int(declared["max_chars"]), heading="🔗 원문 링크")
+                link_posts(
+                    picks,
+                    max_chars=int(declared["max_chars"]),
+                    heading="🔗 원문 링크",
+                    max_links=int(declared.get("links_per_reply", len(picks))),
+                )
                 if declared.get("link_replies")
                 else []
             )
