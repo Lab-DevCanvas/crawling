@@ -188,3 +188,12 @@ def test_fetch_all_walks_to_the_end_and_returns_only_what_is_missing(one_list):
 
     assert [one["activity_id"] for one in collector.run(mode="all")] == ["1"]
     assert lister.asked == [1, 2, 3, 4]
+
+
+def test_a_later_page_with_only_other_kinds_is_the_end_of_the_list():
+    """목록 뒤쪽에는 다른 유형의 광고만 남는다. 첫 쪽이 그러면 구조가 바뀐 것이다."""
+    html = _mixed_list([6, 6])
+
+    assert LinkareerActivityCollector()._parse_list(html, "activity", 35) == []
+    with pytest.raises(RuntimeError):
+        LinkareerActivityCollector()._parse_list(html, "activity")

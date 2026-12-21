@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.30 · 최종 갱신: 2026-12-21
+> 버전: 2.31 · 최종 갱신: 2026-12-21
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -98,7 +98,7 @@ python -m src.collectors.<category>.<site>     # 예: python -m src.collectors.c
 | `collector_http_timeout_seconds` | `COLLECTOR_HTTP_TIMEOUT_SECONDS` | `15.0` | `http.get()`/`http.post()` |
 | `collector_request_retry_count` | `COLLECTOR_REQUEST_RETRY_COUNT` | `1` | 요청 1건 단위 재시도(복지로 상세, 온통청년 페이지) |
 | `collector_request_retry_delay_seconds` | `COLLECTOR_REQUEST_RETRY_DELAY_SECONDS` | `2.0` | 위 재시도 사이 대기 |
-| `collector_request_interval_seconds` | `COLLECTOR_REQUEST_INTERVAL_SECONDS` | `0.2` | 연속 요청 사이 대기(레이트리밋 회피) |
+| `collector_request_interval_seconds` | `COLLECTOR_REQUEST_INTERVAL_SECONDS` | `0.2` | 연속 요청 사이 대기(레이트리밋 회피). 링커리어 둘은 1초, 온통청년은 0.5초다 |
 | `collector_detail_max_attempts` | `COLLECTOR_DETAIL_MAX_ATTEMPTS` | `3` | `http.get_detail()` — 일시 오류 시 총 시도 횟수 |
 | `collector_detail_backoff_seconds` | `COLLECTOR_DETAIL_BACKOFF_SECONDS` | `2.0` | 위 재시도의 첫 대기(지수 백오프) |
 | `collector_retry_after_max_seconds` | `COLLECTOR_RETRY_AFTER_MAX_SECONDS` | `120.0` | 이보다 긴 `Retry-After`는 한도 소진으로 본다 |
@@ -228,7 +228,7 @@ VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행�
 | 실패 층위 | 담당 | 동작 |
 |---|---|---|
 | 항목 상세 1건 | `src/collectors/http.py`의 `get_detail()` | 일시 오류는 총 3회 지수 백오프, 404/410은 영구 실패, 그 밖의 4xx는 설정 오류, `Retry-After` 없는 429는 한도 소진으로 분류한다 |
-| 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다 |
+| 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다. 일시 오류가 연달아 10건이면 사이트가 거절하는 것으로 보고 멈춘 뒤, 남은 항목을 다음 회차로 미룬다 |
 | 항목 1건(덧붙이는 상세) | 같은 곳 | 상세가 **값만 더하는** 소스(`detail_completes_item = False`)는 못 받아도 항목을 남기고, 실패는 똑같이 기록한다 — 값 하나를 못 얻었다고 이미 가진 항목을 버리지 않는다 |
 | HTTP 요청 1건(목록) | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
 | 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
