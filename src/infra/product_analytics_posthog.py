@@ -6,6 +6,9 @@
 요청 경로는 대기열에 넣기만 하고 돌아간다. 보내는 일은 뒤의 스레드 하나가 하며, 대기열이 가득 차거나
 전송이 실패하면 그 이벤트를 버리고 로그에 남긴다. 다시 보내지 않는 이유: 집계에서 몇 건이 빠지는
 손해보다, 서비스가 멈춘 동안 쌓인 것이 차지하는 메모리의 손해가 크다.
+
+본문을 가리는 일(`src/shared/pii_mask.py`)도 그 스레드가 나가기 직전에 한다. 한 곳에서 가려야 새
+이벤트를 더한 사람이 빠뜨릴 수 없다.
 """
 
 from __future__ import annotations
@@ -14,7 +17,8 @@ import logging
 import queue
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import uuid4
@@ -27,8 +31,10 @@ from src.shared.config.product_events import (
     IdentityMode,
     ProductEventCatalog,
     ProductEventRejectedError,
+    PropertyKind,
     load_product_events,
 )
+from src.shared.pii_mask import mask
 
 logger = logging.getLogger("taco_infocroll.observability")
 
@@ -41,6 +47,37 @@ QUEUE_LIMIT: Final = 1000
 SEND_TIMEOUT_SECONDS: Final = 5.0
 #: 끝낼 때 남은 것을 보내며 기다리는 상한(초).
 CLOSE_TIMEOUT_SECONDS: Final = 3.0
+
+
+_TRAITS: Final = frozenset({PropertyKind.TRAITS})
+
+
+@dataclass(frozen=True)
+class _Waiting:
+    """보내기를 기다리는 이벤트 하나. 아직 가리지 않은 값이라 이 프로세스 밖으로 나가지 않는다."""
+
+    event: str
+    properties: dict[str, Any]
+    #: 비어 있으면 익명이다.
+    account_id: str
+    at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+
+class _OnePerson(ProductAnalyticsPort):
+    """한 사람의 이벤트로 남기는 창구. 보내는 일은 전부 원래 구현이 한다."""
+
+    def __init__(self, sender: PostHogAnalytics, account_id: str) -> None:
+        self._sender = sender
+        self._account_id = account_id
+
+    def track(self, event: str, properties: Mapping[str, object]) -> None:
+        self._sender._enqueue(event, properties, account_id=self._account_id)
+
+    def for_person(self, account_id: str) -> ProductAnalyticsPort:
+        return self._sender.for_person(account_id)
+
+    def close(self) -> None:
+        """끝내는 것은 원래 구현의 일이다."""
 
 
 class PostHogAnalytics(ProductAnalyticsPort):
@@ -58,15 +95,25 @@ class PostHogAnalytics(ProductAnalyticsPort):
         self._address = f"{host.rstrip('/')}/batch/"
         self._catalog = catalog
         self._client = httpx.Client(timeout=SEND_TIMEOUT_SECONDS, transport=transport)
-        self._waiting: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=QUEUE_LIMIT)
+        self._waiting: queue.Queue[_Waiting] = queue.Queue(maxsize=QUEUE_LIMIT)
         self._closing = threading.Event()
         self._sender = threading.Thread(target=self._run, name="product-analytics", daemon=True)
         self._sender.start()
 
     def track(self, event: str, properties: Mapping[str, object]) -> None:
+        self._enqueue(event, properties, account_id="")
+
+    def for_person(self, account_id: str) -> ProductAnalyticsPort:
+        if self._catalog.identity is not IdentityMode.ACCOUNT or not account_id:
+            return self
+        return _OnePerson(self, account_id)
+
+    def _enqueue(self, event: str, properties: Mapping[str, object], *, account_id: str) -> None:
         try:
             self._catalog.check(event, properties)
-            self._waiting.put_nowait(_wire(event, properties))
+            if not account_id:
+                properties = self._catalog.without_personal(properties)
+            self._waiting.put_nowait(_Waiting(event, dict(properties), account_id))
         except ProductEventRejectedError as error:
             logger.error("제품 이벤트를 버렸다(선언과 다르다): %s", error.detail)
         except queue.Full:
@@ -87,11 +134,12 @@ class PostHogAnalytics(ProductAnalyticsPort):
     def _collect(self) -> list[dict[str, Any]]:
         """한 묶음을 모은다. 끝내는 중이면 기다리지 않고 있는 것만 꺼낸다."""
         batch: list[dict[str, Any]] = []
+        traits = {name for name, one in self._catalog.properties.items() if one.kind in _TRAITS}
         deadline = time.monotonic() + BATCH_SECONDS
         while len(batch) < BATCH_SIZE:
             try:
                 # 짧게 끊어 기다린다. 길게 기다리면 끝내라는 표시를 그만큼 늦게 본다.
-                batch.append(self._waiting.get(timeout=0.2))
+                batch.append(_wire(self._waiting.get(timeout=0.2), traits))
             except queue.Empty:
                 if self._closing.is_set() or time.monotonic() >= deadline:
                     break
@@ -114,19 +162,26 @@ class PostHogAnalytics(ProductAnalyticsPort):
             )
 
 
-def _wire(event: str, properties: Mapping[str, object]) -> dict[str, Any]:
+def _wire(one: _Waiting, traits: Set[str]) -> dict[str, Any]:
     """PostHog가 받는 모양. 바깥으로 나가는 값은 이 표가 전부다."""
+    properties = mask(one.properties)
+    person: dict[str, Any] = {}
+    if one.account_id:
+        for name in traits & properties.keys():
+            person.update(properties[name])
     return {
-        "event": event,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "event": one.event,
+        "timestamp": one.at,
         "properties": {
             **properties,
-            # 수신 쪽이 요구하는 칸이라 채우되, 이벤트마다 새로 만들어 서로 이어지지 않게 한다.
-            "distinct_id": str(uuid4()),
-            # 이 둘이 없으면 수신 쪽이 이벤트마다 사람을 하나씩 만들고, 우리 서버의 위치를 그
-            # 사람의 위치로 적는다.
-            "$process_person_profile": False,
+            # 로그인하지 않은 요청에는 이벤트마다 새 값을 만들어 서로 이어지지 않게 한다. 수신 쪽이
+            # 요구하는 칸이라 비울 수 없다.
+            "distinct_id": one.account_id or str(uuid4()),
+            # 익명 이벤트에 이것이 없으면 수신 쪽이 이벤트마다 사람을 하나씩 만든다.
+            "$process_person_profile": bool(one.account_id),
+            # 이것이 없으면 우리 서버의 위치를 그 사람의 위치로 적는다.
             "$geoip_disable": True,
+            **({"$set": person} if person else {}),
         },
     }
 
@@ -137,13 +192,9 @@ def build_posthog_analytics(settings: Settings) -> PostHogAnalytics | None:
         return None
     try:
         catalog = load_product_events()
-        if catalog.identity is not IdentityMode.NONE:
-            # 동의를 받는 절차도 식별자를 받는 경로도 없다. 식별자 없이 보내면 선언과 실제가
-            # 어긋나므로 보내지 않는다.
-            logger.error(
-                "제품 분석을 켜지 않았다: 식별 수준 '%s'는 동의를 받는 절차가 먼저다",
-                catalog.identity.value,
-            )
+        if catalog.identity is IdentityMode.DEVICE:
+            # 기기 식별자를 받는 경로가 없다. 식별자 없이 보내면 선언과 실제가 어긋난다.
+            logger.error("제품 분석을 켜지 않았다: 식별 수준 'device'는 아직 만들지 않았다")
             return None
         host = httpx.URL(settings.posthog_host.strip())
         if host.scheme not in {"http", "https"} or not host.host:

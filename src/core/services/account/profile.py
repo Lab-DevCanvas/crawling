@@ -27,10 +27,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 
 from src.core.ports.account_repository import AccountRepositoryPort
+from src.core.ports.product_analytics import ProductAnalyticsPort
 from src.core.types.account.models import (
     EligibilityFacts,
     Preferences,
@@ -113,6 +114,14 @@ def completeness(facts: EligibilityFacts) -> ProfileCompleteness:
     )
 
 
+def _traits(facts: EligibilityFacts, preferences: Preferences) -> dict[str, object]:
+    """제품 분석에서 사람을 나누어 볼 특성. 비운 칸도 `None`으로 적어 전에 적은 값을 지운다."""
+    return {
+        **{name: value or None for name, value in asdict(facts).items()},
+        **{name: value or None for name, value in asdict(preferences).items()},
+    }
+
+
 class ProfileService:
     """프로필 조회·저장·삭제와 스냅샷 발급.
 
@@ -126,7 +135,9 @@ class ProfileService:
         accounts: AccountRepositoryPort,
         now: Callable[[], datetime],
         new_id: Callable[[], str],
+        analytics: ProductAnalyticsPort | None = None,
     ) -> None:
+        self._analytics = analytics
         self._accounts = accounts
         self._now = now
         self._new_id = new_id
@@ -172,11 +183,25 @@ class ProfileService:
             updated_at=self._now(),
         )
         await self._accounts.save_profile(profile)
+        if self._analytics is not None:
+            self._analytics.track(
+                "profile.saved",
+                {
+                    "filled_count": completeness(eligibility_facts).filled,
+                    "traits": _traits(eligibility_facts, preferences),
+                },
+            )
         return profile
 
     async def delete(self, account_id: str) -> bool:
         """프로필만 지운다 — 계정은 남는다."""
-        return await self._accounts.delete_profile(account_id)
+        deleted = await self._accounts.delete_profile(account_id)
+        if self._analytics is not None:
+            # 특성을 전부 빈 값으로 덮는다. 이벤트만 남기면 지운 프로필이 바깥에 그대로 있다.
+            self._analytics.track(
+                "profile.deleted", {"traits": _traits(EligibilityFacts(), Preferences())}
+            )
+        return deleted
 
     async def take_snapshot(self, account_id: str) -> ProfileSnapshot:
         """지금 자격 사실을 굳혀 둔다.

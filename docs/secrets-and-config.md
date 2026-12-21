@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.8 · 최종 갱신: 2026-12-17
+> 버전: 2.9 · 최종 갱신: 2026-12-21
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -260,7 +260,7 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
 | 이름 | 용도 | 쓰는 곳 | 발급처 | 만료·갱신 |
 |---|---|---|---|---|
 | `SENTRY_DSN` (`SENTRY_ORG_SLUG`는 식별자) | 오류 전송 | API, 수집, 배치 | Sentry 프로젝트의 Client Keys | 정해진 만료 없음 |
-| `POSTHOG_API_KEY` | 제품 이벤트 전송 | API | PostHog의 Project API key(`phc_`로 시작) | 정해진 만료 없음 |
+| `POSTHOG_API_KEY` | 제품 이벤트 전송. 동의 절차가 생긴 뒤에 넣는다 | API | PostHog의 Project API key(`phc_`로 시작) | 정해진 만료 없음 |
 
 ## 새 환경변수를 추가할 때 체크리스트
 
@@ -271,7 +271,7 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
    넣는 것을 잊으면 CI의 정합 검사가 잡는다. 값을 아직 구할 수 없으면
    `scripts/checks/infisical_parity.py`의 `DECLARED_ABSENT`에 **이유와 함께** 등록한다.
    운영에서만 의미가 있는 값(`SENTRY_*`·`POSTHOG_*`)도 같은 목록에 등록하고 prod에만 넣는다 —
-   무엇을 넣는지는 [제품 분석](./product-analytics.md) 9절이 소유한다.
+   무엇을 넣고 어떻게 반영하는지는 [제품 분석](./product-analytics.md) 9절이 소유한다.
 4. `src/shared/config/settings.py`의 `Settings`에 필드 추가(필드명은 환경변수명을 소문자로 바꾼
    것과 일치해야 한다 — 예: `YOUTHCENTER_API_KEY` → `youthcenter_api_key`).
 5. 발급받는 토큰이나 키면 위 "토큰과 키 명세"에 한 줄을 추가한다.

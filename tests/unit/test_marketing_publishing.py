@@ -13,9 +13,11 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
 import urllib.error
 from datetime import date
+from email.message import Message
 from types import SimpleNamespace
 
 import pytest
@@ -191,7 +193,7 @@ def test_the_report_says_what_is_left_when_the_keys_are_in(monkeypatch, capsys):
         _env_file=None,
         marketing_x_api_key="a",
         marketing_x_api_secret="b",
-        marketing_x_access_token="c",
+        marketing_x_access_token="123-c",
         marketing_x_access_secret="d",
     )
     monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
@@ -212,7 +214,7 @@ def test_the_report_knows_when_publishing_is_live(monkeypatch, capsys):
         marketing_dry_run=False,
         marketing_x_api_key="a",
         marketing_x_api_secret="b",
-        marketing_x_access_token="c",
+        marketing_x_access_token="123-c",
         marketing_x_access_secret="d",
     )
     monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
@@ -322,7 +324,7 @@ def test_an_unreadable_address_does_not_undo_a_post(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("token", ["AAAAbearer", "oauth2-user-token", ""])
-def test_a_token_of_the_wrong_kind_is_named_before_calling_x(monkeypatch, token: str) -> None:
+def test_a_token_of_the_wrong_kind_is_not_ready(monkeypatch, token: str) -> None:
     fake = SimpleNamespace(OAuth1Session=lambda *_a, **_k: pytest.fail("불렀다"))
     monkeypatch.setitem(sys.modules, "requests_oauthlib", fake)
     result = XPublisher(api_key="k", api_secret="s", access_token=token, access_secret="a").publish(
@@ -330,7 +332,7 @@ def test_a_token_of_the_wrong_kind_is_named_before_calling_x(monkeypatch, token:
     )
 
     assert not result.posted
-    assert result.skipped if not token else "OAuth 1.0a" in result.reason
+    assert result.skipped, "쓸 수 없는 키는 실패가 아니라 아직 준비되지 않은 것이다"
 
 
 @pytest.mark.parametrize(
@@ -397,3 +399,47 @@ def test_a_failed_reply_does_not_undo_the_post(monkeypatch):
 
     assert result.posted and "댓글" in result.reason
     assert "TimeoutError" in result.reason, "무엇이 막혔는지 사유에 남아야 한다"
+
+
+def test_the_report_names_a_key_of_the_wrong_kind(monkeypatch, capsys):
+    from src.shared.config import Settings
+
+    wrong = Settings(
+        _env_file=None,
+        marketing_x_api_key="a",
+        marketing_x_api_secret="b",
+        marketing_x_access_token="SECRET-BEARER",
+        marketing_x_access_secret="d",
+    )
+    monkeypatch.setattr(READY_REPORT, "load_env_file", lambda: None)
+    monkeypatch.setattr(READY_REPORT, "get_settings", lambda: wrong)
+
+    READY_REPORT.main()
+    printed = capsys.readouterr().out
+
+    assert "x: 아직 아니다 — 값의 모양이 틀렸다 (marketing_x_access_token" in printed
+    assert "SECRET-BEARER" not in printed
+
+
+@pytest.mark.parametrize(
+    ("code", "subcode", "posts"), [(24, 4279009, True), (24, 1, False), (190, 4279009, False)]
+)
+def test_only_a_post_not_visible_yet_is_waited_for(monkeypatch, code, subcode, posts) -> None:
+    answers = iter(["거절", {"status": "FINISHED"}, {"permalink": "https://t/1"}])
+
+    def read(url: str) -> dict[str, object]:
+        answer = next(answers)
+        if answer == "거절":
+            body = json.dumps({"error": {"code": code, "error_subcode": subcode}}).encode()
+            raise urllib.error.HTTPError(url, 400, "Bad Request", Message(), io.BytesIO(body))
+        return answer
+
+    monkeypatch.setattr(PUBLISHERS, "_call", lambda *_a, **_k: {"id": "17900"})
+    monkeypatch.setattr(PUBLISHERS, "_read", read)
+    monkeypatch.setattr(PUBLISHERS.time, "sleep", lambda _seconds: None)
+
+    result = ThreadsPublisher(access_token="t", user_id="1").publish("글")
+
+    assert result.posted is posts
+    if not posts:
+        assert f"{code}/{subcode}" in result.reason, "거절 사유가 사라지면 할 일을 알 수 없다"

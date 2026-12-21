@@ -1,0 +1,13 @@
+[Unit]
+Description=Restart Airflow or n8n when the process is alive but no longer working
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# 알림 주소는 그 기계의 설정 파일에서 읽는다. 유닛 파일은 저장소에 있으므로 값을 적지 않는다.
+EnvironmentFile=-/opt/taco-airflow/orchestrator.env
+# 연속 실패 횟수를 이어서 센다(/var/lib/taco-watch).
+StateDirectory=taco-watch
+ExecStart=/usr/bin/python3 /opt/taco-airflow/current/scripts/watch_orchestrator_machine.py
+TimeoutStartSec=5min

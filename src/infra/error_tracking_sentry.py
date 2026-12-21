@@ -116,6 +116,7 @@ class SentryErrors(ErrorTrackerPort):
         sample_rate: float,
         environment: str,
         machine: str,
+        release: str,
         sends_messages: bool,
         transport: Transport | None = None,
     ) -> None:
@@ -133,6 +134,8 @@ class SentryErrors(ErrorTrackerPort):
             sample_rate=sample_rate,
             environment=environment,
             server_name=machine or "unknown",
+            # 비면 SDK가 작업 폴더의 git에서 스스로 찾으므로 값을 항상 준다.
+            release=release or "unknown",
             default_integrations=False,
             auto_enabling_integrations=False,
             send_default_pii=False,
@@ -185,6 +188,7 @@ def build_error_tracker(settings: Settings, *, sends_messages: bool) -> SentryEr
             sample_rate=settings.sentry_sample_rate,
             environment=settings.api_env,
             machine=settings.machine_role,
+            release=settings.build_revision,
             sends_messages=sends_messages,
         )
     except Exception as error:  # noqa: BLE001 - 잘못 적은 주소가 기동을 막지 않는다

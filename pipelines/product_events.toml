@@ -6,11 +6,12 @@
 
 # --- 식별 수준 ---
 #
-# none | device | account. **이 값을 올리는 것은 코드 변경이 아니라 결정이다** — 한 번 보낸
-# 식별자는 외부 서비스에 지워 달라고 해야 지워지고, none을 넘는 순간 동의가 먼저 필요하다.
-# 동의를 받는 절차가 없는 동안에는 none이 아닌 값으로 두면 전송이 꺼진다.
+# none | device | account. account는 로그인한 요청을 그 계정의 이벤트로 묶고, 로그인하지 않은 요청은
+# 익명으로 둔다. **이 값을 바꾸는 것은 코드 변경이 아니라 결정이다** — 한 번 보낸 식별자는 외부
+# 서비스에 지워 달라고 해야 지워진다. account로 키를 넣으려면 사용자의 동의를 먼저 받아야 한다.
+# device는 기기 식별자를 받는 경로가 없어 아직 쓸 수 없다(전송이 꺼진다).
 [identity]
-mode = "none"
+mode = "account"
 
 # --- 축 ---
 #
@@ -19,11 +20,13 @@ mode = "none"
 where_they_leave = "검색에서 지원까지의 어느 단계에서 떠나는가"
 what_they_seek = "어떤 조건이 많고 어떤 질문이 빈 결과로 끝나는가"
 feature_usage = "무엇이 쓰이고 무엇이 안 쓰이는가"
+who_does_what = "어떤 특성을 가진 사람이 무엇을 하고 다시 돌아오는가"
 
-# --- 내보내지 않는 것 ---
+# --- 익명으로 내보내지 않는 것 ---
 #
-# 속성 이름을 `_`로 나눈 낱말 가운데 하나라도 여기 있으면 선언을 읽는 시점에 거절한다. 계정
-# 계열이 받지 않기로 한 이름(주민등록번호·전화번호 등)은 검사기가 그 목록을 직접 읽어 함께 본다.
+# 모두에게서 나가는 속성(count·choice·route)의 이름을 `_`로 나눈 낱말 가운데 하나라도 여기 있으면
+# 선언을 읽는 시점에 거절한다. 로그인한 사람에게만 싣는 종류는 아래 [속성] 절의 규칙이 막는다.
+# 계정 계열이 받지 않기로 한 이름(주민등록번호·전화번호 등)은 종류와 무관하게 검사기가 거절한다.
 [forbidden]
 words = [
   # 사람이 쓴 글과 응답 본문
@@ -40,11 +43,17 @@ words = [
 
 # --- 속성 ---
 #
-# 종류는 셋뿐이고 **자유로운 글을 담는 종류가 없다.** 이름만 막으면 멀쩡한 이름에 본문을 넣는
-# 실수가 남으므로, 값의 모양까지 선언이 정한다.
+# 모두에게서 나가는 종류. 자유로운 글을 담을 수 없다.
 #   count  — 0 이상의 정수
 #   choice — `values`에 적은 것 가운데 하나
 #   route  — 경로 틀(`/activities/{activity_id}`). 실제 경로가 아니다
+#
+# **로그인한 사람의 이벤트에만** 실리는 종류. 익명 이벤트에서는 보내는 쪽이 이 칸을 뺀다. 자격증명과
+# 개인을 특정하는 값은 나가기 직전에 가린다(`src/shared/pii_mask.py`).
+#   trace  — 추적 식별자. 같은 값으로 우리 로그와 오류 추적을 찾는다
+#   text   — 사람이 쓴 짧은 글
+#   body   — 요청·응답 본문(JSON)
+#   traits — 그 사람에게 붙이는 특성. 사람별 화면과 특성별 비교에 쓴다
 [properties.route]
 kind = "route"
 
@@ -73,6 +82,27 @@ values = ["ok", "needs_clarification", "no_results", "degraded", "failed", "canc
 kind = "choice"
 values = ["recommend", "compare", "plan"]
 
+[properties.filled_count]
+kind = "count"
+
+[properties.trace_id]
+kind = "trace"
+
+[properties.user_agent]
+kind = "text"
+
+[properties.search_text]
+kind = "text"
+
+[properties.request_body]
+kind = "body"
+
+[properties.response_body]
+kind = "body"
+
+[properties.traits]
+kind = "traits"
+
 # --- 이벤트 ---
 #
 # `owner`는 누가 보내는가다(backend | frontend). 서버는 자기 것이 아닌 이벤트를 보내지 않는다.
@@ -81,13 +111,13 @@ values = ["recommend", "compare", "plan"]
 [events."api.request"]
 axis = "feature_usage"
 owner = "backend"
-properties = ["route", "method", "status_code", "latency_ms"]
-description = "공개 API가 요청 하나에 응답을 시작했다. health 점검과 사전 요청(OPTIONS)은 세지 않는다"
+properties = ["route", "method", "status_code", "latency_ms", "trace_id", "user_agent", "request_body", "response_body"]
+description = "공개 API가 요청 하나에 응답했다. health 점검과 사전 요청(OPTIONS)은 세지 않는다"
 
 [events."search.submitted"]
 axis = "what_they_seek"
 owner = "backend"
-properties = ["status", "mode", "result_count", "condition_count"]
+properties = ["status", "mode", "result_count", "condition_count", "search_text"]
 description = "사용자가 검색을 보냈고 그 검색이 끝났다. 실패와 도중 취소도 센다(그때는 유형과 결과 수가 없다)"
 
 [events."search.empty"]
@@ -113,3 +143,15 @@ axis = "feature_usage"
 owner = "backend"
 properties = ["result_count"]
 description = "지원 계획이 실제로 만들어졌다. 계획을 요청했지만 만들지 못한 것은 세지 않는다"
+
+[events."profile.saved"]
+axis = "who_does_what"
+owner = "backend"
+properties = ["filled_count", "traits"]
+description = "로그인한 사람이 프로필을 저장했다. 그 값이 사람의 특성이 된다"
+
+[events."profile.deleted"]
+axis = "who_does_what"
+owner = "backend"
+properties = ["traits"]
+description = "로그인한 사람이 프로필을 지웠다. 사람의 특성도 함께 빈다"

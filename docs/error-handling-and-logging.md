@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.11 · 최종 갱신: 2026-12-18
+> 버전: 2.12 · 최종 갱신: 2026-12-21
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -197,7 +197,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 | 무엇 | 어떻게 |
 |---|---|
 | 알림과 연결 | 알림에 `Sentry: <주소>` 줄을 더한다. 사건의 `trace_id` 태그가 알림·로그·응답의 요청 식별자와 같다 |
-| 보내는 것 | 예외의 종류, 터진 위치와 주변 소스, 경로 틀, 메서드, 기계 이름, 환경 이름 |
+| 보내는 것 | 예외의 종류, 터진 위치와 주변 소스, 경로 틀, 메서드, 기계 이름, 환경 이름, 배포된 커밋(`release`) |
 | 보내지 않는 것 | 요청 본문·쿠키·헤더·질의 문자열·사용자·지역 변수. 보낼 항목만 옮기므로 SDK가 새 항목을 더해도 나가지 않는다 |
 | 예외 메시지 | 요청을 받는 프로세스에서는 **보내지 않는다.** 검증 오류와 저장소 오류의 메시지에는 입력값이 그대로 들어간다. 메시지는 `trace_id`로 로그에서 찾는다 |
 | 배치 | 감사 경계(`scripts/audit_trail.py`의 `audited_round`)를 지난 예외만 남긴다. 사용자 입력이 없으므로 메시지는 비밀값만 지우고 보낸다 |
@@ -371,10 +371,12 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | 작업 프로세스가 매달림 | 작업 상한 → 그래도 안 되면 회차 상한(`dagrun_timeout`) | 위 표대로 |
 | Airflow 구성요소 하나(스케줄러·DAG 파서·API) | `deploy/airflow/run-components.sh`가 **나머지도 끝내고** 컨테이너를 재시작 정책에 맡긴다 — 반쪽 상태("화면은 초록인데 회차가 안 돈다")를 만들지 않는다 | 해당 없음 |
 | 컨테이너 자체 | Docker `--restart unless-stopped`(`scripts/gcp_deploy_airflow.sh`). `always`가 아닌 이유: 사람이 **의도적으로 멈춘** 컨테이너를 되살리지 않아야 한다 | 해당 없음 |
+| 컨테이너는 살아 있는데 응답이 없음 | 그 기계의 `taco-orchestrator-watch.timer`(1분마다, `scripts/watch_orchestrator_machine.py`). 연달아 실패할 때만 다시 띄우고 알린다. 횟수와 예외는 [Airflow 운영](./airflow-operations.md) "멈추거나 죽었을 때"가 소유한다 | 해당 없음 |
 | 기계 재부팅 | `systemctl enable --now docker`(`deploy/vm-startup/install-docker.sh`) → 위 정책이 컨테이너를 다시 띄운다 | 해당 없음 |
 | 오케스트레이터가 통째로 멈춤 | 기계 **밖에서** 보는 상시 검증(`.github/workflows/server-verify.yml`, 하루 한 번)이 원장 신선도로 알아채고 이슈를 연다 | 해당 없음 |
 
-감시자를 감시 대상 안에 두지 않는다 — 그래서 마지막 줄만 GitHub Actions에 있다.
+감시자를 감시 대상 안에 두지 않는다 — 그래서 멈춘 컨테이너는 컨테이너 밖에서, 기계 전체의 멈춤은 기계
+밖(GitHub Actions)에서 본다.
 
 ## 알림을 받았을 때 — **어디부터 볼지 기계가 먼저 말한다**
 

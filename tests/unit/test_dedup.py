@@ -8,10 +8,12 @@ import pytest
 
 from src.core.services.refinement.dedup import (
     find_duplicate_candidates,
+    find_mismatched_reposts,
     find_same_source_repost_candidates,
     title_similarity,
 )
 from src.core.types.persistence.common_activity import CommonActivity, OrganizationInfo
+from src.core.types.persistence.repost_subject import RepostSubject
 
 _NOW = datetime.now(UTC)
 
@@ -285,15 +287,15 @@ def test_one_sided_temporal_or_region_signal_does_not_block_merge():
 _TITLE = "일본어는 핑계고 6기 신입부원 모집"
 
 
-def _repost(opportunity_id: str, *, days: int, title: str = _TITLE, **kwargs):
+def _repost(opportunity_id: str, *, days: int, title: str = _TITLE, **kwargs) -> RepostSubject:
     """같은 모집이 `days`일 뒤에 다시 올라온 문서."""
-    return _activity(
+    values = {"category": "activity", "period_end": "2026-11-20"} | kwargs
+    return RepostSubject(
         opportunity_id=opportunity_id,
-        source="linkareer_activity",
+        source=opportunity_id.split(":", 1)[0],
         title=title,
-        period_end=kwargs.pop("period_end", "2026-11-20"),
         first_collected_at=_NOW + timedelta(days=days),
-        **kwargs,
+        **values,
     )
 
 
@@ -351,12 +353,7 @@ def test_documents_from_different_sources_are_left_to_the_cross_source_rule():
     found = find_same_source_repost_candidates(
         [
             _repost("linkareer_activity:100", days=0),
-            _activity(
-                opportunity_id="allforyoung:900",
-                source="allforyoung",
-                title=_TITLE,
-                period_end="2026-11-20",
-            ),
+            _repost("allforyoung:900", days=1),
         ]
     )
 
@@ -375,18 +372,68 @@ def test_already_merged_documents_are_skipped():
     assert found == []
 
 
-def test_documents_without_an_identifier_are_skipped():
-    """병합은 `opportunity_id`로 가리킨다 — 그것이 없는 옛 문서는 묶을 수 없다."""
+_POLICY = "전세보증금반환보증 보증료 지원사업"
+
+
+def _policy(number: int, organization: str, region: str, **kwargs) -> RepostSubject:
+    values = {"category": "youth-policy", "title": _POLICY, "days": number} | kwargs
+    return _repost(f"youthcenter:{number}", organization=organization, regions=(region,), **values)
+
+
+@pytest.mark.parametrize("category", ["youth-policy", "housing", "job", "처음 보는 분류"])
+def test_the_same_program_name_in_another_place_is_another_program(category):
+    """충청남도와 경상북도가 같은 이름으로 낸 사업을 묶으면 한 지역의 공고가 목록에서 사라진다."""
     found = find_same_source_repost_candidates(
         [
-            _repost("linkareer_activity:100", days=0),
-            _activity(
-                opportunity_id=None,
-                source="linkareer_activity",
-                title=_TITLE,
-                period_end="2026-11-20",
-            ),
+            _policy(1, "충청남도 도시건축과", "CHUNGNAM", category=category),
+            _policy(2, "경상북도 지방정부전략국", "GYEONGBUK", category=category),
         ]
     )
 
     assert found == []
+
+
+def test_cities_of_one_province_are_told_apart():
+    found = find_same_source_repost_candidates(
+        [
+            _policy(1, "강원특별자치도 강릉시", "GANGWON"),
+            _policy(2, "강원특별자치도 삼척시", "GANGWON"),
+        ]
+    )
+
+    assert found == []
+
+
+def test_a_different_department_of_the_same_government_is_the_same_program():
+    """담당 부서는 올릴 때마다 다르게 적힌다."""
+    found = find_same_source_repost_candidates(
+        [
+            _policy(1, "경상북도", "GYEONGBUK"),
+            _policy(2, "경상북도 지방정부전략국", "GYEONGBUK"),
+        ]
+    )
+
+    assert [one.duplicate_opportunity_id for one in found] == ["youthcenter:2"]
+
+
+def test_an_organizer_who_spells_the_name_differently_is_still_one_recruitment():
+    found = find_same_source_repost_candidates(
+        [
+            _repost("linkareer_activity:100", days=0, organization="서울메아리"),
+            _repost("linkareer_activity:200", days=2, organization="메아리 등산동아리"),
+        ]
+    )
+
+    assert len(found) == 1
+
+
+def test_wrongly_merged_documents_are_found():
+    root = _policy(1, "충청남도 도시건축과", "CHUNGNAM")
+    wrong = _policy(2, "경상북도", "GYEONGBUK", merged_into=root.opportunity_id)
+    right = _policy(3, "충청남도", "CHUNGNAM", merged_into=root.opportunity_id)
+    other_source = _repost("bokjiro:4", days=4, category="housing", merged_into="youthcenter:1")
+    orphan = _policy(5, "제주특별자치도", "JEJU", merged_into="youthcenter:999")
+
+    found = find_mismatched_reposts([root, wrong, right, other_source, orphan])
+
+    assert found == [wrong.opportunity_id]

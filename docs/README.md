@@ -1,6 +1,6 @@
 # docs/ — 팀 코드·디렉토리 표준 문서 목차
 
-> 버전: 2.28 · 최종 갱신: 2026-12-20
+> 버전: 2.29 · 최종 갱신: 2026-12-21
 > 역할/범위: 이 저장소의 모든 표준 문서(디렉토리 구조, 레이어 책임, MongoDB 스키마, collector 연동,
 > 데이터 정제, 예외·에러 처리·로깅, 테스트, 설정/비밀관리, Docker, 배포, CI/CD, SDK, 운영 API,
 > 현재 제약)의 목차이자, 앞으로 문서를 추가/수정할 때 지켜야 할 작성 원칙을 정의한다. 실제 구현 방법이나 코드 예시는 각 개별 문서에
@@ -50,16 +50,17 @@
 | [`evaluation-design.md`](./evaluation-design.md) | 네 파이프라인(수집·정제·색인·RAG)을 **정량으로** 재는 환경의 설계 — 지표 정의, 정답집의 출처와 모양, 관문의 판정 규칙, 배치와 기계 검사. 사용자 행동 분석은 범위 밖이다 |
 | [`evaluation-reference.md`](./evaluation-reference.md) | 평가 지표 선언(`pipelines/evaluation_metrics.toml`)을 파이프라인별 표로 옮긴 **자동 생성** 레퍼런스 — 지표별 방향·최소 표본·잡음 바닥·차단 경계 |
 | [`evaluation-workbench-plan.md`](./evaluation-workbench-plan.md) | 팀이 원격에서 함께 데이터를 보고 질문을 쓰고 정답을 매겨 골든셋을 만드는 **작업대의 계획**, 그 골든셋으로 조합을 겨루는 평가 흐름의 계획. 확정된 결정·지울 것·대가 |
-| [`product-analytics.md`](./product-analytics.md) | 제품 분석(PostHog)의 설계와 동작 — 이벤트 선언, 식별 수준, 내보내지 않는 값, 그리고 **Sentry와 PostHog를 켜는 순서**. 키를 넣기 전에는 꺼져 있다 |
+| [`product-analytics.md`](./product-analytics.md) | 제품 분석(PostHog)의 설계와 동작 — 이벤트 선언, 로그인한 사람의 식별, 가리는 값, PostHog에서 보는 방법, 그리고 **Sentry와 PostHog를 켜는 순서**. 키를 넣기 전에는 꺼져 있다 |
 | [`rag-quality-evaluation.md`](./rag-quality-evaluation.md) | 운영 공고 대상 30개 진단 질문의 품질 평가와 개선 우선순위 |
 | [`rag-design-plan.md`](./rag-design-plan.md) | AI 공고 검색 RAG 설계 초안 — 검색·근거·대화 API 계약, 색인 갱신, 단계별 구현과 평가 기준. 미확정 제안을 포함 |
 | [`pipeline-orchestration-research.md`](./pipeline-orchestration-research.md) | 파이프라인을 오케스트레이터로 옮기기 전에 사실로 확인한 것 — 실제 VM 자원, Airflow가 요구하는 메모리, 파이프라인 정의의 보관 형식, 이미 있는 교체 수단. 조사 노트이고 설계안이 아니다 |
 | [`orchestration-options.md`](./orchestration-options.md) | 파이프라인을 어느 구성으로 운영할지 비교하는 회의 자료 — 현재 구성과 선택지 여섯의 그림, 축별 비교, 각 구성이 열어야 하는 권한, 색인 기여가 어떻게 달라지는가. **기계 구성은 안 D로 결정됐다(9.5절)** — 나머지는 회의 안건이다 |
+| [`automation-map.md`](./automation-map.md) | **자동화 지도** — 수집·복구·자동 수정·마케팅·분석이 어디서 시작해 어느 코드를 지나고, 어느 시험이 지키고, 운영에서 어디를 보는가. 처음 보는 사람이 먼저 여는 문서 |
 | [`airflow-operations.md`](./airflow-operations.md) | 오케스트레이터로 옮긴 파이프라인의 **구조·사용법·되돌리기**. DAG 열두 개, **어느 DAG가 깨어 있는지**(그 목록의 소유 문서), 화면에서 무엇을 보는지, 값을 바꾸는 자리, 전환 때 짝으로 움직일 것, **DAG를 하나 더 붙이는 절차** |
 | [`marketing-automation.md`](./marketing-automation.md) | 자동 마케팅의 **현재 형태** — 지금 올릴 수 있는 플랫폼과 막는 것, 플랫폼별 글 틀과 **바꾸는 절차**(틀은 이미지에 실려 가므로 배포가 필요하다), 하루 한 편 모음을 고르는 기준과 카드뉴스, 회차의 종료 코드, 발행을 켜는 순서, 플랫폼을 더하는 절차. **발행은 n8n이 돌린다**(Airflow가 수집을 마치고 깨운다), 알림에 무엇이 실리나, 회차가 아예 돌지 못한 침묵을 보는 자리 |
 | [`../deploy/n8n/README.md`](../deploy/n8n/README.md) | n8n 워크플로 정의가 **저장소에 사는 이유**와 배포가 넣는 방식, 화면에서 고친 것의 수명, 쓰는 환경값, 자격증명을 쓰지 않는 이유 |
 | [`self-healing-plan.md`](./self-healing-plan.md) | 치명적 오류가 났을 때 사람 손 없이 원인을 찾아 고치고 배포까지 가는 루프. **1·2단계 완료, 3단계 절반** — 사고를 지문별로 세고, 역추적에서 손댈 파일·돌릴 시험을 모델 없이 고르고, 수정안을 만들어 경계를 코드로 판정한다(적용은 하지 않는다). 문답으로 확정한 결정 일곱 가지(전자동·월 3만원·Infisical·범위·검색 수단), 안전 경계 일곱 가지(**시험과 검사 관문은 루프가 고칠 수 없다**), 비용 모델, 구축 순서, 미결. 쓰는 방법은 `error-handling-and-logging.md` |
-| [`duplicate-merge-plan.md`](./duplicate-merge-plan.md) | 같은 공고가 여러 문서로 쌓이는 것을 **AI 없이** 자동으로 묶을 수 있는지 재어 본 값과 결론 — 같은 소스가 다시 올린 것(214 그룹, 330건 감소)은 본문까지 일치해 가능하고, 소스가 걸친 것(772 그룹)은 판별자가 없어 보류를 권한다(기관 필드가 2단계라 비어 있고, 본문은 사이트마다 다시 쓰인다). 사람이 결정할 것 셋 |
+| [`duplicate-merge-plan.md`](./duplicate-merge-plan.md) | 같은 공고가 여러 문서로 쌓이는 것을 **AI 없이** 묶는 규칙 — 같은 소스가 다시 올린 것은 수집 회차마다 묶고(정책·주거·채용은 기관과 지역까지 같아야 한다), 소스가 걸친 것은 판별자가 없어 보류한다 |
 | [auto-repair-loop-plan.md](auto-repair-loop-plan.md) | 자동 에러 수정 루프 — 작업 순위와 사람이 먼저 답해야 하는 것 |
 | [`source-crawl-policy.md`](./source-crawl-policy.md) | 수집 대상 사이트가 **자동 접근을 어디까지 허용하는지** — `robots.txt`가 밝힌 의사와 그에 따라 우리가 받는 경로. **인크루트를 받지 않는 이유**(전부 금지)와 새 소스를 더할 때의 확인 순서 |
 | [`airflow-orchestration-plan.md`](./airflow-orchestration-plan.md) | Airflow로 옮기는 **설계와 그 근거** — 경계·메모리 배분·DAG 구성·변형 선언·검증 관문·단계별 순서·위험. 지금 어느 DAG가 깨어 있는지는 [`airflow-operations.md`](./airflow-operations.md)가 소유한다 |

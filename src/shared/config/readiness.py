@@ -100,6 +100,15 @@ def _is_posthog_project_key(value: str) -> bool:
     return value.startswith("phc_") and len(value) > len("phc_")
 
 
+def is_x_access_token(value: str) -> bool:
+    """X의 OAuth 1.0a Access Token(`<계정 번호>-<글자>`)인가.
+
+    Bearer Token이나 OAuth 2.0 토큰을 넣으면 X는 401만 돌려줘 어느 값이 틀렸는지 알 수 없다.
+    """
+    account, dash, rest = value.partition("-")
+    return account.isdigit() and bool(dash and rest)
+
+
 #: 모양 이름 → 판정 함수. 선언에서 이름으로 가리킨다.
 SHAPE_CHECKS = {
     "absolute_https": _is_absolute_https,
@@ -107,6 +116,7 @@ SHAPE_CHECKS = {
     "google_client_id": _is_google_client_id,
     "sentry_dsn": _is_sentry_dsn,
     "posthog_project_key": _is_posthog_project_key,
+    "x_access_token": is_x_access_token,
 }
 
 #: 사람에게 보여 줄 모양 설명.
@@ -116,6 +126,10 @@ SHAPE_REASONS = {
     "google_client_id": "`.apps.googleusercontent.com`으로 끝나는 제공자 발급 식별자여야 한다",
     "sentry_dsn": "`https://공개키@호스트/프로젝트번호` 모양이어야 한다",
     "posthog_project_key": "`phc_`로 시작하는 프로젝트 키여야 한다(개인 키가 아니다)",
+    "x_access_token": (
+        "`계정번호-글자` 모양의 OAuth 1.0a Access Token이어야 한다. X 개발자 콘솔의 Keys and tokens에서 "
+        "API Key·Secret과 Access Token·Secret 네 값을 다시 발급해 넣을 것"
+    ),
 }
 
 
@@ -329,7 +343,13 @@ FEATURES: tuple[Feature, ...] = (
     Feature(
         name="마케팅 발행 — X",
         purpose="만든 글을 X에 올린다.",
-        required=("marketing_x_api_key", "marketing_x_api_secret"),
+        required=(
+            "marketing_x_api_key",
+            "marketing_x_api_secret",
+            "marketing_x_access_token",
+            "marketing_x_access_secret",
+        ),
+        shapes=(("marketing_x_access_token", "x_access_token"),),
         brake="marketing_dry_run",
         requires_feature="마케팅 글 작성",
         when_absent="그 플랫폼만 건너뛰고 알린다.",
@@ -449,6 +469,17 @@ def shape_reason(field_name: str) -> str:
     for feature in FEATURES:
         for name, shape in feature.shapes:
             if name == field_name:
+                return SHAPE_REASONS[shape]
+    return ""
+
+
+def shape_problem(field_name: str, value: str) -> str:
+    """값이 들어 있지만 쓸 수 없는 모양이면 그 이유. 쓸 수 있거나 비어 있으면 빈 글자."""
+    if _is_blank(value):
+        return ""
+    for feature in FEATURES:
+        for name, shape in feature.shapes:
+            if name == field_name and not SHAPE_CHECKS[shape](value):
                 return SHAPE_REASONS[shape]
     return ""
 

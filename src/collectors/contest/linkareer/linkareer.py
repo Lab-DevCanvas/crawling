@@ -54,9 +54,6 @@ fetch_all()은 현재 fetch_today()와 동일 — 전체 페이지 수집은 후
 }
 """
 
-import json
-import re
-
 from bs4 import BeautifulSoup
 
 from src.collectors import http as collector_http
@@ -64,15 +61,11 @@ from src.collectors.base import BaseCollector
 from src.collectors.contest.detail_text import body_fields
 from src.collectors.http import DEFAULT_HEADERS
 from src.collectors.linkareer_detail import parse_activity
+from src.collectors.linkareer_list import list_url, listed_activities
 from src.collectors.period import is_expired, judge_period, today_kst
 
-LIST_URL = "https://linkareer.com/list/contest"
+LIST_URL = list_url("contest")
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
-
-_ACTIVITIES_KEY_PREFIX = 'activities({"filterBy":{"activityTypeID":"3"'
-_NEXT_DATA_RE = re.compile(
-    r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', re.S
-)
 
 
 class LinkareerCollector(BaseCollector):
@@ -86,27 +79,8 @@ class LinkareerCollector(BaseCollector):
 
     @staticmethod
     def _parse_list(html: str) -> list[dict]:
-        m = _NEXT_DATA_RE.search(html)
-        if not m:
-            raise RuntimeError("링커리어 __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음")
-
-        next_data = json.loads(m.group(1))
-        apollo = next_data["props"]["pageProps"]["__APOLLO_STATE__"]
-
-        activities_key = next(
-            (k for k in apollo["ROOT_QUERY"] if k.startswith(_ACTIVITIES_KEY_PREFIX)),
-            None,
-        )
-        if activities_key is None:
-            raise RuntimeError(
-                "링커리어 공모전 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
-            )
-
-        nodes = apollo["ROOT_QUERY"][activities_key]["nodes"]
-
         items = []
-        for node in nodes:
-            activity = apollo.get(node.get("__ref", ""), {})
+        for activity in listed_activities(html, "contest"):
             activity_id = activity.get("id")
             period = judge_period(end=activity.get("recruitCloseAt"), today=today_kst())
             item = {

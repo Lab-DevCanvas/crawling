@@ -17,6 +17,7 @@ from src.core.types.ai_search import SearchProfile
 from src.shared.config import CRAWLING_ROOT
 from src.shared.config.product_events import (
     DEFAULT_EVENTS_PATH,
+    TEXT_LIMIT,
     UNMATCHED_ROUTE,
     IdentityMode,
     ProductEventDeclarationError,
@@ -38,19 +39,37 @@ def _with(old: str, new: str) -> str:
     return SHIPPED.replace(old, new, 1)
 
 
-def test_the_shipped_declaration_identifies_nobody():
-    assert load_product_events().identity is IdentityMode.NONE
+def test_the_shipped_declaration_identifies_signed_in_people():
+    assert load_product_events().identity is IdentityMode.ACCOUNT
+
+
+def test_only_signed_in_events_can_carry_what_people_write():
+    """사람이 쓴 글과 본문을 담는 속성은 전부 익명 이벤트에서 빠지는 종류여야 한다."""
+    catalog = load_product_events()
+    personal = {name for name, one in catalog.properties.items() if one.personal}
+
+    assert personal == {
+        "trace_id",
+        "user_agent",
+        "search_text",
+        "request_body",
+        "response_body",
+        "traits",
+    }
+    assert (
+        catalog.without_personal(dict.fromkeys(catalog.properties, 1)).keys().isdisjoint(personal)
+    )
 
 
 @pytest.mark.parametrize(
     ("old", "new", "reason"),
     [
-        ('mode = "none"', 'mode = "everyone"', "mode를 모른다"),
+        ('mode = "account"', 'mode = "everyone"', "mode를 모른다"),
         ('axis = "feature_usage"', 'axis = "curiosity"', "축이"),
         ('owner = "backend"', 'owner = "someone"', "owner를 모른다"),
         ('properties = ["route", ', 'properties = ["nowhere", ', "[properties]에 없다"),
         ('properties = ["route", ', 'properties = ["method", ', "같은 값이 둘"),
-        ('kind = "route"', 'kind = "text"', "kind를 모른다"),
+        ('kind = "route"', 'kind = "essay"', "kind를 모른다"),
         ('values = ["recommend", "compare", "plan"]', "values = []", "비어 있다"),
         ('description = "공개 API가', 'note = "공개 API가', "description이 없다"),
         ("[identity]", "[identity", "읽을 수 없다"),
@@ -71,7 +90,7 @@ PROFILE_FIELDS = [
 @pytest.mark.parametrize("name", [*PROFILE_FIELDS, "query_text", "message", "answer", "user_email"])
 def test_a_property_that_names_private_content_is_refused(tmp_path, name):
     """프로필 필드는 **코드의 정의에서** 가져온다 — 필드가 늘면 금지 목록도 늘어야 한다."""
-    with pytest.raises(ProductEventDeclarationError, match="내보내지 않기로 한"):
+    with pytest.raises(ProductEventDeclarationError, match="익명으로 내보내지 않기로 한"):
         load_product_events(
             _written(tmp_path, SHIPPED + f'\n[properties.{name}]\nkind = "count"\n')
         )
@@ -88,6 +107,10 @@ def test_a_property_that_names_private_content_is_refused(tmp_path, name):
         ("search.submitted", {"result_count": -1}),
         ("api.request", {"route": "/activities?q=청년"}),
         ("api.request", {"route": "서울 청년 지원금"}),
+        ("api.request", {"trace_id": "서울 청년"}),
+        ("api.request", {"request_body": 3}),
+        ("search.submitted", {"search_text": "가" * (TEXT_LIMIT + 1)}),
+        ("profile.saved", {"traits": {"age_band": {"깊은": "값"}}}),
     ],
 )
 def test_an_event_outside_the_declaration_is_rejected(event, properties):
@@ -125,9 +148,10 @@ def repo(tmp_path):
     (tmp_path / "scripts").mkdir()
     profile = Path("src/core/services/account/profile.py")
     (tmp_path / profile).parent.mkdir(parents=True)
-    (tmp_path / profile).write_text(
-        (CRAWLING_ROOT / profile).read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    # 금지 목록만 옮긴다. 파일을 통째로 옮기면 거기서 보내는 이벤트가 이 작은 선언에 없어 걸린다.
+    source = (CRAWLING_ROOT / profile).read_text(encoding="utf-8")
+    fragments = source[source.index("FORBIDDEN_INPUT_FRAGMENTS") :].split("\n)\n")[0] + "\n)\n"
+    (tmp_path / profile).write_text(fragments, encoding="utf-8")
     declare(tmp_path)
     return tmp_path
 

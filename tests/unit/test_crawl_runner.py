@@ -133,3 +133,41 @@ def test_store_collector_result_skips_common_for_unregistered_source(db):
     assert stored.raw_count == 1
     assert stored.common_count == 0
     assert db["common_activities"].count_documents({}) == 0
+
+
+def _reposted(native_id: str) -> dict:
+    return _sample_item(native_id) | {"title": "대학생 숏폼 영상 아이디어 공모전 참가자 모집"}
+
+
+def test_a_repost_is_merged_in_the_round_that_collected_it(db, monkeypatch):
+    storage = MongoCrawlStorage(db)
+    for native_id in ("1", "2"):
+        fake = _FakeCollector("linkareer", items=[_reposted(native_id)])
+        monkeypatch.setattr(crawl_runner, "build_collectors", lambda fake=fake: {"linkareer": fake})
+        summary = crawl_runner.run_source(storage, "linkareer")
+
+    assert summary["merged_reposts"] == 1
+    second = db["common_activities"].find_one({"source_native_id": "2"})
+    assert second["merged_into"] == "linkareer:1"
+
+    # 흡수된 공고를 사이트가 계속 보여 줘도 다시 갈라지지 않는다.
+    again = crawl_runner.run_source(storage, "linkareer")
+    assert again["merged_reposts"] == 0
+    assert db["common_activities"].find_one({"source_native_id": "2"})["merged_into"]
+
+
+def test_a_failed_merge_keeps_the_collection_and_is_reported(db, monkeypatch):
+    fake = _FakeCollector("linkareer", items=[_sample_item("1")])
+    monkeypatch.setattr(crawl_runner, "build_collectors", lambda: {"linkareer": fake})
+    storage = MongoCrawlStorage(db)
+
+    def broken(source):
+        raise RuntimeError("조회 실패")
+
+    monkeypatch.setattr(storage, "repost_subjects", broken)
+
+    summary = crawl_runner.run_source(storage, "linkareer")
+
+    assert summary["common_count"] == 1
+    assert summary["merged_reposts"] == 0
+    assert any("재게시" in one for one in summary["quality_issues"])

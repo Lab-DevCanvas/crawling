@@ -234,7 +234,8 @@ def _run_one_unaudited(source: str) -> int:
 
     print(
         f"[run_collectors] {source}: raw {result['raw_count']}건, "
-        f"common {result['common_count']}건 적재 완료"
+        f"common {result['common_count']}건 적재 완료, "
+        f"재게시 {result.get('merged_reposts', 0)}건 묶음"
     )
     _print_result_line(source, result)
     return 0

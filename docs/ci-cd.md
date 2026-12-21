@@ -1,6 +1,6 @@
 # CI/CD · 자동 검사 도구
 
-> 버전: 3.29 · 최종 갱신: 2026-12-16
+> 버전: 3.30 · 최종 갱신: 2026-12-21
 > 역할/범위: 이 저장소의 GitHub Actions 워크플로 7개가 각각 언제 무엇을 검사하는지, 그리고 같은
 > 검사를 로컬에서 먼저 돌리는 방법(pre-commit, 정적 검사 스크립트, lint/타입/커버리지 설정)을
 > 한곳에 모은다. "규격을 어기면 자동으로 걸리는" 장치의 단일 목차다. 각 검사가 강제하는
@@ -24,7 +24,7 @@
 | 워크플로 | 트리거 | 하는 일 |
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | PR, `main` push | lint·테스트·커버리지·타입·레이어 규칙·생성물 드리프트 검사 + SDK 코드젠 검사 |
-| [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`) | 서버 영향 변경일 때만 GCP VM에 재배포 |
+| [`deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml) | `main`의 CI 성공 시(`workflow_run`), 손으로도 | 서버 영향 변경일 때만 GCP VM에 재배포. **손으로 실행하면** 같은 커밋이라도 다시 띄운다 — 비밀값만 바꿨을 때 쓴다 |
 | [`sdk-publish.yml`](../.github/workflows/sdk-publish.yml) | `main`의 CI 성공 시(`workflow_run`) | TypeScript SDK 버전 판단 + npm 배포 |
 | [`server-verify.yml`](../.github/workflows/server-verify.yml) | 매일 UTC 10:00, **배포 직후**(`workflow_run`), 손으로도 | 배포된 서버를 외부에서 상시 검증 — 시계에만 맡기면 방금 올린 것이 실제로 서 있는지 최대 하루 뒤에 안다 |
 | [`secrets-refresh.yml`](../.github/workflows/secrets-refresh.yml) | 매일 UTC 09:15, 손으로도 | 비밀값 저장소의 값을 기계들에 다시 내려 준다 |
@@ -191,7 +191,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | 문서가 낡은 상태를 말함 | `tests/unit/test_collection_state_in_docs.py` | CI |
 
 **기계가 막지 못하는 것**: 사람이 운영 컨테이너에 직접 접속해 검증 명령을 치는 일은 규칙으로만 막는다.
-그래도 회차 상한이 그 결과를 끊는다. 실패 알림은 웹훅 주소가 정해지기 전까지 외부 검증 이슈로만 드러난다.
+그래도 회차 상한이 그 결과를 끊는다. 실패는 Discord 알림으로도 온다.
 
 ### `deploy-gcp.yml` — 배포 게이트
 
@@ -210,16 +210,17 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 않는다.
 
 `workflow_run` 트리거에는 `paths` 필터를 쓸 수 없으므로, "서버 동작에 영향을 주는 변경일 때만
-배포한다"는 조건은 워크플로 안의 판정 스텝이 대신한다 — 직전에 성공한 배포 커밋과 diff해서
+배포한다"는 조건은 워크플로 안의 판정 스텝이 대신한다 — 실행 중인 컨테이너의 커밋과 diff해서
 `src/`·`scripts/`·`cron/`·`pipelines/`·`deploy/rag-maintenance/`·`requirements.txt`
 ·`requirements-dev.txt`·`Dockerfile`·`.env.example`·`docker-compose.rag-gcp.yml`·이 워크플로
 자신이 바뀌었을 때만 배포하고, 그 외(`docs/`·`logs/`·`sdk/`만 바뀐 변경)는 건너뛴다.
-경로 목록의 단일 출처는 `scripts/should_deploy.sh`다 — 여기 적힌 것은 그 목록의 설명이다. 판단 기준이 될 직전 배포 기록이 없으면
+경로 목록의 단일 출처는 `scripts/should_deploy.sh`다 — 여기 적힌 것은 그 목록의 설명이다. 실행 중인 컨테이너의 커밋을 알 수 없으면
 건너뛰지 않고 배포한다 — 서버가 낡은 채로 남는 쪽이 불필요한 재시작보다 위험하기 때문이다.
 
-직전 배포 커밋을 조회하려면 Actions API를 읽어야 하므로 이 워크플로는 `permissions`에
-`actions: read`를 명시한다. `GITHUB_TOKEN` 자체는 GitHub가 실행마다 자동 발급해 등록할 비밀값이
-없지만, `permissions` 블록이 없으면 저장소 기본 권한(읽기 전용)만 받아 그 조회가 403으로 실패한다.
+**손으로 실행하는 길**(`workflow_dispatch`)은 경로 판정을 건너뛰고 항상 배포한다. 컨테이너는 뜰 때만
+환경을 읽으므로, 비밀값 저장소에 키를 넣은 뒤 실행 중인 API가 그 값을 쓰게 하는 방법이 이것이다. `main`이
+아니거나 그 커밋의 CI가 통과하지 않았으면 거절한다. 그 결과를 읽으려고 `permissions`에 `actions: read`를
+둔다.
 
 배포 스텝 앞에 **비밀값을 Infisical에서 받아 실행 환경으로 내보내는 단계**가 있다
 (`scripts/export_infisical_env.py --environment prod`). 내보내기 전에 값을 로그에서 가리라고 먼저
@@ -316,6 +317,7 @@ Publisher 등록, 계정 2FA)가 있다 — [`sdk.md`](./sdk.md)의 "npm 배포 
      보인다. 갱신 시각만 보는 점검은 이 상태를 정상으로 넘긴다.
   6. 오케스트레이터 스케줄러가 건강한지 — 수집 시각 점검은 최대 30시간 늦게 알린다.
 - 실패가 이어지면 새 이슈를 열지 않고 열린 이슈에 이어 적는다. 하나의 사고가 하나의 이슈로 남는다.
+  검증이 다시 통과하면 그 이슈를 닫는다.
 - 정보성 점검(실패시키지 않음, 로그만 남김): 제목이 같은데 `source`가 다른 문서 그룹을 찾아 보고한다.
 
 ## 로컬에서 먼저 돌리기

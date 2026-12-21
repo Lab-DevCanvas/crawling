@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import time
 import urllib.error
@@ -36,6 +37,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from src.core.ports.marketing_publisher import SKIP_PREFIX, PublishResult
+from src.shared.config.readiness import is_x_access_token
 from src.shared.errors.marketing import MarketingContainerNotReadyError
 
 #: 플랫폼이 느릴 때 회차 전체가 묶이지 않도록 끊는다.
@@ -109,6 +111,18 @@ def _refusal(status: int, body: bytes) -> str:
     return reason
 
 
+def _not_visible_yet(body: bytes) -> bool:
+    """Threads가 "담은 글이 아직 보이지 않는다"(24/4279009)고 답했는가."""
+    try:
+        error = json.loads(body).get("error")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(error, dict) and (error.get("code"), error.get("error_subcode")) == (
+        24,
+        4279009,
+    )
+
+
 def _container_state(url: str, access_token: str, field: str) -> str:
     """담은 것이 준비될 때까지 짧게 기다리고 마지막 상태를 돌려준다.
 
@@ -118,7 +132,15 @@ def _container_state(url: str, access_token: str, field: str) -> str:
     asking = urllib.parse.urlencode({"fields": field, "access_token": access_token})
     state = ""
     for attempt in range(CONTAINER_WAIT_TRIES):
-        state = str(_read(f"{url}?{asking}").get(field, ""))
+        try:
+            state = str(_read(f"{url}?{asking}").get(field, ""))
+        except urllib.error.HTTPError as error:
+            # 담은 직후에는 담은 것 자체가 아직 보이지 않을 수 있다. 그 답만 기다림으로 본다.
+            body = error.read()
+            if not _not_visible_yet(body):
+                raise urllib.error.HTTPError(
+                    error.url, error.code, error.msg, error.hdrs, io.BytesIO(body)
+                ) from error
         if state in ("FINISHED", "ERROR", "EXPIRED"):
             break
         if attempt < CONTAINER_WAIT_TRIES - 1:
@@ -399,25 +421,22 @@ class XPublisher:
     platform: str = "x"
 
     def has_credentials(self) -> bool:
-        return all((self.api_key, self.api_secret, self.access_token, self.access_secret))
+        """네 값이 다 있고 Access Token이 **쓸 수 있는 종류**인가.
+
+        종류가 다른 토큰은 몇 번을 불러도 거절된다. 실패로 세면 매 회차가 실패로 끝나 다른
+        플랫폼의 진짜 실패가 그 속에 묻히므로, 키가 아직 없는 것과 같게 다룬다. 어느 값을 다시
+        받아야 하는지는 준비 상태 보고(`scripts/report_marketing_ready.py`)가 말한다.
+        """
+        return all((self.api_key, self.api_secret, self.access_secret)) and is_x_access_token(
+            self.access_token
+        )
 
     def publish(
         self, text: str, *, images: Sequence[str] = (), replies: Sequence[str] = ()
     ) -> PublishResult:
         del images, replies  # 이 플랫폼은 글 한 편만으로 올라간다.
-        if not all((self.api_key, self.api_secret, self.access_token, self.access_secret)):
-            return _skip(self.platform, "접속 값이 아직 없다")
-        # OAuth 1.0a의 Access Token은 `<계정 번호>-<글자>` 모양이다. Bearer Token이나 OAuth 2.0
-        # 토큰을 넣으면 401만 돌아와 어느 값이 틀렸는지 알 수 없으므로 부르기 전에 확인한다.
-        if not self.access_token.partition("-")[0].isdigit() or "-" not in self.access_token:
-            return PublishResult(
-                platform=self.platform,
-                posted=False,
-                reason=(
-                    "Access Token이 OAuth 1.0a 형식이 아니다 — X 개발자 콘솔의 Keys and tokens에서 "
-                    "API Key·Secret과 Access Token·Secret 네 값을 다시 발급해 넣을 것"
-                ),
-            )
+        if not self.has_credentials():
+            return _skip(self.platform, "쓸 수 있는 접속 값이 아직 없다")
         try:
             from requests_oauthlib import OAuth1Session
         except ImportError:

@@ -1,6 +1,7 @@
 """기존 공고 보충 CLI의 미리보기, 부분 실패 및 재실행을 가짜 DB로 검증한다."""
 
 import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -85,31 +86,49 @@ def test_youth_migration_preserves_destination(db):
     assert db.common_activities.find_one() == row
 
 
-def test_repost_preview_limits_source_and_reports_failed_merges(db, monkeypatch, capsys):
-    repo = Mock()
-    repo.find_many_typed.return_value = (
-        [SimpleNamespace(source=s) for s in ["jobkorea", "saramin"]],
-        2,
-    )
-    monkeypatch.setattr(reposts, "ActivityRepository", lambda _: repo)
+def _policy(key: str, organization: str, region: str, day: int, merged_into: str | None = None):
+    return {
+        "opportunity_id": f"youthcenter:{key}",
+        "source": "youthcenter",
+        "source_native_id": key,
+        "title": "전세보증금반환보증 보증료 지원사업",
+        "category": "youth-policy",
+        "period_end": "2026-12-31",
+        "first_collected_at": datetime(2026, 12, day, tzinfo=UTC),
+        "organization": {"name": organization},
+        "regions": [region],
+        "merged_into": merged_into,
+    }
 
-    def find(rows):
-        assert [row.source for row in rows] == ["jobkorea"]
-        return [
-            SimpleNamespace(
-                primary_opportunity_id="jobkorea:1",
-                duplicate_opportunity_id=f"jobkorea:{i}",
-                similarity=1.0,
-            )
-            for i in (2, 3)
+
+def test_repost_command_releases_wrong_merges_and_merges_what_is_left(db, capsys):
+    db.common_activities.insert_many(
+        [
+            _policy("1", "충청남도 도시건축과", "CHUNGNAM", 1),
+            _policy("2", "경상북도", "GYEONGBUK", 2, merged_into="youthcenter:1"),
+            _policy("3", "경상북도 지방정부전략국", "GYEONGBUK", 3, merged_into="youthcenter:1"),
         ]
+    )
 
-    monkeypatch.setattr(reposts, "find_same_source_repost_candidates", find)
-    args = ["--source", "jobkorea"]
-    assert reposts.main([*args, "--dry-run"]) == 0
-    repo.merge_documents.assert_not_called()
-    assert json.loads(capsys.readouterr().out)["would_merge"] == 2
-    repo.merge_documents.side_effect = [True, False]
-    assert reposts.main(args) == 1
-    report = json.loads(capsys.readouterr().out)
-    assert report["merged"] == report["failed"] == 1
+    def roots():
+        return {d["source_native_id"]: d.get("merged_into") for d in db.common_activities.find()}
+
+    before = roots()
+    assert reposts.main(["--dry-run", "--source", "youthcenter"]) == 0
+    assert roots() == before
+    assert json.loads(capsys.readouterr().out)["would_release"] == 2
+
+    assert reposts.main(["--source", "youthcenter"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["released"], result["merged"]) == (2, 1)
+    assert roots() == {"1": None, "2": None, "3": "youthcenter:2"}
+
+    assert reposts.main(["--source", "youthcenter"]) == 0
+    assert json.loads(capsys.readouterr().out)["merged"] == 0
+
+
+def test_a_repost_that_could_not_be_merged_fails_the_command(db, monkeypatch):
+    db.common_activities.insert_many([_policy(str(i), "경상북도", "GYEONGBUK", i) for i in (1, 2)])
+    monkeypatch.setattr(reposts.ActivityRepository, "merge_documents", lambda *a, **k: False)
+
+    assert reposts.main(["--source", "youthcenter"]) == 1

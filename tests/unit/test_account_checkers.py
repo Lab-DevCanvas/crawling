@@ -154,18 +154,31 @@ def test_the_real_repository_is_clean():
 @pytest.mark.parametrize(
     "source",
     [
-        'value = request.headers.get("x")',
+        'value = request.headers.get("Authorization")',
+        'value = request.headers.get("cookie")',
+        "value = request.headers.get(name)",
+        'value = request.cookies.get("theme")',
         "value = request.headers",
         "value = req.headers[0]",
     ],
-    ids=["get", "attribute", "subscript"],
+    ids=["get", "raw-cookie-header", "computed-name", "cookie", "attribute", "subscript"],
 )
 def test_reading_request_headers_is_reported(tmp_path, source):
     path = _write(tmp_path, "router.py", f"def handler(request):\n    {source}\n")
 
     violations = check_transport_file(path, display="router.py")
 
-    assert violations and "직접 읽는다" in violations[0]
+    assert any("직접 읽는다" in one for one in violations)
+
+
+def test_reading_a_header_that_cannot_hold_a_token_is_not_reported(tmp_path):
+    path = _write(
+        tmp_path,
+        "router.py",
+        'def handler(request):\n    x = request.headers.get("content-type")\n',
+    )
+
+    assert check_transport_file(path, display="router.py") == []
 
 
 def test_writing_response_headers_is_not_reported(tmp_path):

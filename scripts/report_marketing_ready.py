@@ -30,6 +30,7 @@ import tomllib  # noqa: E402
 
 from scripts.env_file import load_env_file  # noqa: E402
 from src.shared.config import get_settings  # noqa: E402
+from src.shared.config.readiness import shape_problem  # noqa: E402
 
 #: 플랫폼마다 올리는 데 **반드시 있어야 하는** 설정 이름. 짝이 하나라도 비면 그 플랫폼은
 #: 올리지 않는다(구현의 `has_credentials()`와 같은 규칙 — 그 일치는 아래 시험이 지킨다).
@@ -61,11 +62,18 @@ def main() -> int:
     ready_names = []
     for name, keys in REQUIRED.items():
         missing = [key for key in keys if not str(getattr(settings, key, "") or "").strip()]
+        misshapen = [
+            f"{key}: {why}"
+            for key in keys
+            if (why := shape_problem(key, str(getattr(settings, key, "") or "").strip()))
+        ]
         entry = declared["platforms"].get(name, {})
         if missing:
             blocked = entry.get("blocked_by") or ""
             tail = f" · 사람이 먼저 할 일: {blocked}" if blocked else ""
             print(f"  - {name}: 아직 아니다 — {len(missing)}개 비었다 ({', '.join(missing)}){tail}")
+        elif misshapen:
+            print(f"  - {name}: 아직 아니다 — 값의 모양이 틀렸다 ({'; '.join(misshapen)})")
         else:
             ready_names.append(name)
             print(f"  - {name}: 키가 다 들어왔다")

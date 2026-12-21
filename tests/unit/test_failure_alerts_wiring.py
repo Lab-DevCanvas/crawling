@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -58,18 +61,35 @@ def test_the_machine_watcher_is_installed_and_scheduled():
 
     assert "watch_rag_machine.py" in deploy, "감시 스크립트를 올리지 않는다"
     assert "taco-rag-watch.timer" in deploy, "감시 타이머를 켜지 않는다"
-    # 보내는 한 벌이 없으면 기계에서 import가 실패하고, 그 실패는 타이머 로그에만 남는다 —
-    # 그때 사라지는 것은 이 기계의 알림 전부다.
-    #
-    # **한 벌은 모듈 하나가 아니다.** 역추적을 만드는 모듈과 식별자 모듈을 함께 올리지 않으면
-    # 같은 모양으로 깨진다. 패키지 표지까지 봐야 하는 이유: 경로를 그대로 둔 채 표지를
-    # 빠뜨리면 `scripts.orchestration.*`로 불러올 수 없다.
-    for module in ("notifications.py", "diagnostics.py", "trace.py", "__init__.py"):
-        assert module in deploy, f"보내는 한 벌의 {module}을 함께 올리지 않는다"
-    # 저장소와 **같은 경로 모양**으로 올려야 그 모듈들이 서로를 `scripts.orchestration.*`로
-    # 부를 수 있다. 평평하게 놓으면 불러오기가 깨지고, 그 깨짐은 타이머가 처음 도는 순간에만
-    # 드러난다 — 그때 사라지는 것은 그 기계의 알림 전부다.
-    assert "scripts/orchestration" in deploy, "설치 경로가 저장소의 모양과 다르다"
+    assert '"$SENDER"/*.py' in deploy, "보내는 묶음을 통째로 올리지 않는다"
+    assert "systemctl start taco-rag-watch.service" in deploy, "올린 감시가 도는지 확인하지 않는다"
+
+
+@pytest.mark.parametrize("watcher", ["watch_rag_machine.py", "watch_orchestrator_machine.py"])
+def test_an_installed_watcher_runs_without_our_dependencies(tmp_path, watcher):
+    """기계에 설치되는 모양 그대로 옮겨 실제로 돌린다.
+
+    그 기계에는 이 저장소의 패키지가 없다. `-S`로 설치된 패키지를 가리면 표준 라이브러리 밖의
+    불러오기와 빠진 모듈이 여기서 드러난다. 드러나지 않으면 감시가 조용히 죽은 채로 남는다.
+    """
+    package = tmp_path / "scripts"
+    shutil.copytree(CRAWLING_ROOT / "scripts/orchestration", package / "orchestration")
+    shutil.copy(CRAWLING_ROOT / "scripts/console.py", package)
+    # RAG 기계는 감시를 묶음 바깥에 둔다. 오케스트레이터 기계는 저장소 모양 그대로다.
+    home = tmp_path if watcher == "watch_rag_machine.py" else package
+    shutil.copy(CRAWLING_ROOT / "scripts" / watcher, home)
+
+    done = subprocess.run(
+        [sys.executable, "-S", str(home / watcher), "--dry-run"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={"PYTHONUTF8": "1"},
+        timeout=60,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.parametrize("unit", ["taco-rag-watch.service", "taco-rag-watch.timer"])

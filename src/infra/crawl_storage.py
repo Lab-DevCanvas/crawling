@@ -13,6 +13,7 @@ from datetime import datetime
 
 from pymongo.database import Database
 
+from src.core.types.persistence.repost_subject import RepostSubject
 from src.infra.repositories.activity_repository import ActivityRepository
 from src.infra.repositories.collection_failure_repository import CollectionFailureRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -34,6 +35,16 @@ class MongoCrawlStorage:
 
     def store_activities(self, activities: list[dict]) -> int:
         return self._retry.call(lambda: ActivityRepository(self._db).upsert_many(activities))
+
+    def repost_subjects(self, source: str) -> list[RepostSubject]:
+        return self._retry.call(lambda: ActivityRepository(self._db).repost_subjects(source))
+
+    def merge_repost(self, primary: str, duplicate: str, *, confidence: float) -> bool:
+        return self._retry.call(
+            lambda: ActivityRepository(self._db).merge_documents(
+                primary, duplicate, confidence=confidence
+            )
+        )
 
     def store_failures(self, source: str, failures: list[dict]) -> int:
         return self._retry.call(

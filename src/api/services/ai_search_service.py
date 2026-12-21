@@ -54,6 +54,7 @@ from src.core.types.ai_search import (
     SearchFilters,
     SearchResult,
 )
+from src.shared.config.product_events import TEXT_LIMIT
 from src.shared.errors.ai_search import (
     AIProviderError,
     AIProviderLimitError,
@@ -294,7 +295,7 @@ class AISearchService:
             logger.warning("검색 질문 기록 실패", exc_info=True)
 
     def _announce(self, command: SearchCommand, result: SearchResult) -> None:
-        """끝난 검색을 제품 이벤트로 남긴다. **질문과 답변은 넘기지 않고 세어 둔 값만 넘긴다.**"""
+        """끝난 검색을 제품 이벤트로 남긴다. 질문은 로그인한 사람의 것만 바깥으로 나간다(선언이 정한다)."""
         if self.analytics is None:
             return
         found = len(result.results)
@@ -307,6 +308,7 @@ class AISearchService:
                     "mode": result.mode,
                     "result_count": found,
                     "condition_count": conditions,
+                    "search_text": command.message[:TEXT_LIMIT],
                 },
             )
             if result.status == "no_results":
@@ -333,7 +335,11 @@ class AISearchService:
         try:
             self.analytics.track(
                 "search.submitted",
-                {"status": status, "condition_count": _condition_count(command.filters)},
+                {
+                    "status": status,
+                    "condition_count": _condition_count(command.filters),
+                    "search_text": command.message[:TEXT_LIMIT],
+                },
             )
         except Exception:  # noqa: BLE001 - 분석 실패가 원래 실패를 가리지 않게 한다
             logger.warning("제품 이벤트 기록 실패", exc_info=True)

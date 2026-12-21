@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     sentry_org_slug: str = ""
     #: 오류 가운데 보내는 비율(0~1). 한도가 모자랄 때 낮춘다. 보내지 않은 오류의 알림에는 링크가 없다.
     sentry_sample_rate: float = Field(default=1.0, ge=0, le=1)
+    #: 이 프로세스가 도는 커밋. 사람이 넣지 않는다 — 이미지를 만들 때 `Dockerfile`이 넣는다.
+    build_revision: str = ""
 
     # --- 제품 분석(PostHog) ---
     #
