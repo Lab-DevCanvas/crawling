@@ -107,10 +107,10 @@ class LinkareerActivityCollector(BaseCollector):
         resp.raise_for_status()
         return resp.text
 
-    def _parse_list(self, html: str, sub_category: str) -> list[dict]:
+    def _parse_list(self, html: str, sub_category: str, page: int = 1) -> list[dict]:
         """목록 HTML을 항목으로 바꾸는 순수 함수 — 네트워크 호출 없음."""
         items = []
-        for activity in listed_activities(html, sub_category):
+        for activity in listed_activities(html, sub_category, page):
             activity_id = activity.get("id")
             period = judge_period(end=activity.get("recruitCloseAt"), today=today_kst())
             item = {
@@ -127,7 +127,7 @@ class LinkareerActivityCollector(BaseCollector):
         return items
 
     def _fetch_list(self, sub_category: str, page: int = 1) -> list[dict]:
-        return self._parse_list(self._fetch_list_raw(sub_category, page), sub_category)
+        return self._parse_list(self._fetch_list_raw(sub_category, page), sub_category, page)
 
     def _walk_list(self, sub_category: str, *, everything: bool) -> list[dict]:
         """목록 하나를 앞쪽부터 넘기며 모은다.

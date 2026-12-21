@@ -27,7 +27,7 @@ def list_url(slug: str, page: int = 1) -> str:
     return base if page == 1 else f"{base}?page={page}"
 
 
-def listed_activities(html: str, slug: str) -> list[dict]:
+def listed_activities(html: str, slug: str, page: int = 1) -> list[dict]:
     """목록 HTML에서 그 목록의 유형에 맞는 활동만 꺼낸다(순수 함수).
 
     목록을 찾지 못하면 `RuntimeError`, 구조가 기대와 다르면 `KeyError`·`ValueError`를 던진다.
@@ -47,7 +47,8 @@ def listed_activities(html: str, slug: str) -> list[dict]:
         state.get(node.get("__ref", ""), {}) for node in state["ROOT_QUERY"][queries[0]]["nodes"]
     ]
     wanted = [one for one in listed if str(one.get("activityTypeID")) == TYPE_IDS[slug]]
-    if listed and not wanted:
+    # 뒤쪽 쪽에는 다른 유형의 광고만 남는 것이 정상이다. 목록이 끝났다는 뜻이다.
+    if listed and not wanted and page == 1:
         raise RuntimeError(
             f"링커리어({slug}) 목록 {len(listed)}건에 이 유형의 활동이 없음 — 유형 표기가 바뀌었을 수 있음"
         )

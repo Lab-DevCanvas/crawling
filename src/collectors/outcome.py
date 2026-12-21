@@ -20,6 +20,9 @@
 조용히 비는 것과 못 받은 것은 다르고, 그 차이를 지우면 "원문링크가 원래 없는 공고"와 "받다가
 실패한 공고"를 가를 수 없다.
 
+**연달아 실패하면 멈춘다.** 상대 서버가 우리를 거절하기 시작했을 때 남은 수백 건을 계속 부르면 거절이
+길어지고 회차 시간만 쓴다. 남은 항목은 한도 소진과 같이 이연으로 센다.
+
 상태 기준은 **이번 회차의 대상**이다. 한도 때문에 시도하지 못한 항목은 대상이 아니라 "이연"으로 따로
 센다 — 전체를 기준으로 삼으면 한도가 있는 소스는 매일 부분수집이 되어 그 신호가 뜻을 잃는다.
 
@@ -47,6 +50,11 @@ STATUS_FAILED = "FAILED"
 
 #: 상세 응답의 모양이 기대와 다를 때 파서에서 나는 예외. 구조 변경이므로 항목 실패로 분류한다.
 _PARSE_ERRORS = (ValueError, KeyError, TypeError, AttributeError, IndexError)
+
+
+#: 일시 오류가 이만큼 이어지면 그 회차의 상세 수집을 멈춘다. 항목 몇 건이 깨진 것과 서버가 거절하는 것을
+#: 가르는 수이고, 요청마다 이미 여러 번 시도한 뒤의 실패만 센다.
+CONSECUTIVE_FAILURE_LIMIT = 10
 
 
 @dataclass(frozen=True)
@@ -93,6 +101,7 @@ class DetailTracker:
     def __init__(self, source: str):
         self._source = source
         self._requested = False
+        self._failures_in_a_row = 0
         self.failed: list[FailedItem] = []
         self.deferred = 0
         self.targets = 0
@@ -109,7 +118,7 @@ class DetailTracker:
 
         `SourceConfigError`는 잡지 않는다. 다른 항목도 같은 이유로 실패하므로 소스를 끝내야 한다.
         """
-        if self.quota_exhausted:
+        if self.quota_exhausted or self._failures_in_a_row >= CONSECUTIVE_FAILURE_LIMIT:
             self.deferred += 1
             return None
         # 첫 요청 앞에서는 기다리지 않는다. 간격은 상대 서버의 레이트리밋을 지키기 위한 값이다.
@@ -124,10 +133,13 @@ class DetailTracker:
             return None
         except ItemDetailError as e:
             self.record_failure(native_id, e.kind, e.reason)
+            self._count_refusal(e.kind)
             return None
         except _PARSE_ERRORS as e:
             self.record_failure(native_id, FailureKind.PERMANENT, describe_error(e))
+            self._count_refusal(FailureKind.PERMANENT)
             return None
+        self._failures_in_a_row = 0
         self.targets += 1
         return detail
 
@@ -167,6 +179,17 @@ class DetailTracker:
         self.targets += 1
         self.failed.append(FailedItem(native_id, kind, reason))
         print(f"  [{self._source}] WARN: 상세 수집 실패({native_id}, {kind.value}): {reason}")
+
+    def _count_refusal(self, kind: FailureKind) -> None:
+        """이어진 일시 오류를 센다. 서버가 답은 한 오류(없는 글, 바뀐 구조)는 거절이 아니다."""
+        self._failures_in_a_row = (
+            self._failures_in_a_row + 1 if kind is FailureKind.TRANSIENT else 0
+        )
+        if self._failures_in_a_row == CONSECUTIVE_FAILURE_LIMIT:
+            self.note(
+                f"상세 {CONSECUTIVE_FAILURE_LIMIT}건이 연달아 실패해 멈췄다 — "
+                "사이트가 요청을 거절하는 것일 수 있다. 남은 항목은 다음 회차로 미룬다"
+            )
 
     def stop_for_quota(self) -> None:
         """한도를 다 썼다. 이후 항목은 호출하지 않고 이연으로 센다."""

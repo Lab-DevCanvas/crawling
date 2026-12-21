@@ -31,6 +31,7 @@ from src.collectors.job.jobkorea import client as jobkorea_client
 from src.collectors.job.jobkorea import parser as jobkorea_parser
 from src.collectors.job.saramin import client as saramin_client
 from src.collectors.outcome import (
+    CONSECUTIVE_FAILURE_LIMIT,
     STATUS_FAILED,
     STATUS_PARTIAL,
     STATUS_SUCCESS,
@@ -601,3 +602,43 @@ def test_a_changed_item_loses_fields_it_no_longer_has(db):
     assert "old_field" not in current
     assert current["version"] == 2
     assert db["raw_bokjiro_versions"].find_one({"service_id": "a"})["old_field"] == "옛값"
+
+
+# --- 상대 서버가 거절하기 시작했을 때 ---
+
+
+def _tracked(monkeypatch, outcomes):
+    """실제 이름 없는 소스로 상세를 차례로 받는다. 부른 횟수와 추적기를 돌려준다."""
+    monkeypatch.setattr("src.collectors.outcome.time.sleep", lambda _: None)
+    tracker, calls = DetailTracker("linkareer"), []
+
+    def fetch(item):
+        calls.append(item)
+        kind = outcomes[len(calls) - 1] if len(calls) <= len(outcomes) else FailureKind.TRANSIENT
+        if kind is None:
+            return {"body": "글"}
+        raise ItemDetailError(kind, "HTTP 500")
+
+    items = [{"id": str(one)} for one in range(60)]
+    kept = tracker.enrich(items, lambda one: one["id"], fetch)
+    return tracker, calls, kept
+
+
+def test_a_refusing_server_is_left_alone_and_the_rest_waits(monkeypatch):
+    tracker, calls, kept = _tracked(monkeypatch, [None, None])
+
+    assert len(calls) == 2 + CONSECUTIVE_FAILURE_LIMIT
+    assert len(kept) == 2  # 이미 받은 것은 저장된다
+    assert tracker.deferred == 60 - len(calls)
+    assert any("멈췄다" in note for note in tracker.notes)
+
+
+@pytest.mark.parametrize("between", [None, FailureKind.PERMANENT])
+def test_scattered_failures_do_not_stop_the_round(monkeypatch, between):
+    """사이에 답이 온 항목이 있으면 거절이 아니다."""
+    run = [FailureKind.TRANSIENT] * (CONSECUTIVE_FAILURE_LIMIT - 1)
+    tracker, calls, _ = _tracked(monkeypatch, ([*run, between] * 6)[:60])
+
+    assert len(calls) == 60
+    assert tracker.deferred == 0
+    assert not tracker.notes

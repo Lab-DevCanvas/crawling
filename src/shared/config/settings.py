@@ -375,6 +375,9 @@ class Settings(BaseSettings):
             "request_retry_count": 2.0,
             "request_retry_delay_seconds": 3.0,
         },
+        # 짧은 간격으로 수백 건을 이어서 받으면 그 주소의 상세 요청을 한동안 전부 500으로 거절한다.
+        "linkareer": {"request_interval_seconds": 1.0},
+        "linkareer_activity": {"request_interval_seconds": 1.0},
         # 달력/상세 페이지가 무거워 기본 타임아웃으로는 간헐적으로 끊긴다.
         "jobkorea": {"http_timeout_seconds": 20.0},
         "saramin": {"http_timeout_seconds": 20.0},
