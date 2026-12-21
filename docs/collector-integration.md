@@ -228,7 +228,7 @@ VM 홈 디렉터리의 로그 파일에 덧붙이는 것"이 전부다. 실행�
 | 실패 층위 | 담당 | 동작 |
 |---|---|---|
 | 항목 상세 1건 | `src/collectors/http.py`의 `get_detail()` | 일시 오류는 총 3회 지수 백오프, 404/410은 영구 실패, 그 밖의 4xx는 설정 오류, `Retry-After` 없는 429는 한도 소진으로 분류한다 |
-| 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다 일시 오류가 연달아 10건이면 사이트가 거절하는 것으로 보고 멈춘 뒤, 남은 항목을 다음 회차로 미룬다 |
+| 항목 1건 | `DetailTracker`(`src/collectors/outcome.py`) | 상세를 못 받으면 **그 항목을 저장하지 않고** `collection_failures`에 남긴다. 기존 문서는 그대로 둔다. 한도 소진이면 호출을 멈추고 남은 항목을 이연으로 센다. 일시 오류가 연달아 10건이면 사이트가 거절하는 것으로 보고 멈춘 뒤, 남은 항목을 다음 회차로 미룬다 |
 | 항목 1건(덧붙이는 상세) | 같은 곳 | 상세가 **값만 더하는** 소스(`detail_completes_item = False`)는 못 받아도 항목을 남기고, 실패는 똑같이 기록한다 — 값 하나를 못 얻었다고 이미 가진 항목을 버리지 않는다 |
 | HTTP 요청 1건(목록) | `src/collectors/http.py`의 `get()`/`post()` | `request_policy(source)`의 요청 단위 재시도 횟수만큼 그 요청만 다시 보낸다(§2-1) |
 | 수집 1회 전체 | `BaseCollector.run()` | `collector_run_retry_count`회까지 `fetch_today()` 전체를 다시 시도하고(사이 대기 `collector_run_retry_delay_seconds`), 모두 실패하면 마지막 예외를 다시 던진다 |
