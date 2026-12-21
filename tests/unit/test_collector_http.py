@@ -22,7 +22,7 @@ def _clear_settings_cache():
 
 
 def test_request_policy_uses_settings_defaults_for_unlisted_source():
-    policy = collector_http.request_policy("linkareer")
+    policy = collector_http.request_policy("allcon")
     settings = get_settings()
 
     assert policy.timeout_seconds == settings.collector_http_timeout_seconds
@@ -34,7 +34,7 @@ def test_request_policy_uses_settings_defaults_for_unlisted_source():
 def test_request_policy_applies_source_override():
     """소스별로 값이 다른 부분(온통청년의 긴 타임아웃/넓은 간격)이 하나로 뭉개지지 않아야 한다."""
     youthcenter = collector_http.request_policy("youthcenter")
-    default = collector_http.request_policy("linkareer")
+    default = collector_http.request_policy("allcon")
 
     assert youthcenter.timeout_seconds == 30.0
     assert youthcenter.interval_seconds == 0.5
