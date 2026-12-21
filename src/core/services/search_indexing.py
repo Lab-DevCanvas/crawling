@@ -2,11 +2,16 @@
 
 import asyncio
 import hashlib
-from dataclasses import dataclass
+import json
+import re
+from collections.abc import Container, Iterator
+from dataclasses import dataclass, replace
+from itertools import product
 
 from src.core.ports.ai_search import EmbeddingPort, SearchIndexWriterPort
 from src.core.ports.chunking import ChunkerPort
 from src.core.types.ai_search import SearchCandidate
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR
 from src.shared.errors.ai_search import AIProviderError
 
 
@@ -18,21 +23,78 @@ class IndexSummary:
     reused: int
 
 
+ChunkMap = dict[str, tuple[SearchCandidate, str]]
+
+
+def _inputs(candidate: SearchCandidate) -> Iterator[SearchCandidate]:
+    """실제 마감일이 있으면 상태 배지의 잔여일만 제거하고 빈 목록의 과거 표기도 허용한다."""
+    evidence = candidate.evidence
+    if not evidence or evidence[0].evidence_id != f"{candidate.detail_id}:fields":
+        yield candidate
+        return
+    try:
+        fields = json.loads(evidence[0].original_quote)
+    except ValueError:
+        yield candidate
+        return
+    if not isinstance(fields, dict):
+        yield candidate
+        return
+    tail = evidence[1:]
+    if fields.get("period_end") and candidate.document.get("source") in ("allcon", "lh_apply"):
+        tail = [
+            replace(
+                e,
+                original_quote=re.sub(
+                    r"(?m)^(status: (?:접수중|접수예정|공고중)) *D-[0-9]{1,4}$",
+                    r"\1",
+                    e.original_quote,
+                ),
+            )
+            if e.kind == "source_text"
+            else e
+            for e in tail
+        ]
+    keys = [k for k in ("benefits", "regions") if k in fields and fields[k] in (None, [])]
+    empty: list[str] = []
+    for values in product((None, empty), repeat=len(keys)):
+        variant = dict(zip(keys, values, strict=True))
+        first = evidence[0]
+        if any(fields[k] != v for k, v in variant.items()):
+            first = replace(first, original_quote=json.dumps(fields | variant, ensure_ascii=False))
+        yield replace(candidate, evidence=[first, *tail])
+
+
+async def chunk_options(candidate: SearchCandidate, chunker: ChunkerPort) -> list[ChunkMap]:
+    """표기별로 공고 전체를 자른다. 저장할 근거는 항상 최신 원본이다."""
+    options = []
+    for item in _inputs(candidate) if chunker.name == CHUNK_STRATEGY_CHAR else (candidate,):
+        chunks: ChunkMap = {}
+        for chunk in await chunker.cut(item):
+            digest = hashlib.sha256(chunk.encode()).hexdigest()
+            chunks[f"{candidate.detail_id}:{chunker.name}:{digest}"] = (candidate, chunk)
+        options.append(chunks)
+    return options
+
+
+def select_chunks(options: list[ChunkMap], cached: Container[str]) -> ChunkMap:
+    """누락이 가장 적은 단일 표기를 고른다. 동률이면 빈 값을 null로 통일한다."""
+    return min(options, key=lambda option: sum(key not in cached for key in option))
+
+
 async def prepare_chunks(
-    candidates: list[SearchCandidate], chunker: ChunkerPort
+    candidates: list[SearchCandidate], chunker: ChunkerPort, cached: Container[str] = ()
 ) -> dict[str, tuple[SearchCandidate, str]]:
     """사전 점검과 실제 색인에서 동일한 청크 ID·텍스트를 사용한다.
 
-    **ID는 여기서만 만든다.** 모양이 `{공고}:{전략}:{내용 SHA-256}`이고 그것이 임베딩 캐시의
+    **ID는 chunk_options에서만 만든다.** 모양이 `{공고}:{전략}:{내용 SHA-256}`이고 그것이 임베딩 캐시의
     키다 — 전략마다 따로 만들면 한 전략의 ID 모양이 달라져도 아무것도 실패하지 않고, 그때
     이전에 만든 벡터를 아무도 찾지 못해 전량을 다시 임베딩한다. 전략은 **어떻게 자르는가**와
     **자기 이름**만 정한다.
     """
     chunks: dict[str, tuple[SearchCandidate, str]] = {}
     for candidate in candidates:
-        for chunk in await chunker.cut(candidate):
-            digest = hashlib.sha256(chunk.encode()).hexdigest()
-            chunks[f"{candidate.detail_id}:{chunker.name}:{digest}"] = (candidate, chunk)
+        chunks.update(select_chunks(await chunk_options(candidate, chunker), cached))
     return chunks
 
 
@@ -52,7 +114,7 @@ async def index_candidates(
     cached = await asyncio.to_thread(store.cached_embeddings)
     records: dict[str, tuple[str, SearchCandidate, list[float]]] = {}
     embedded = reused = 0
-    for chunk_id, (candidate, chunk) in (await prepare_chunks(candidates, chunker)).items():
+    for chunk_id, (candidate, chunk) in (await prepare_chunks(candidates, chunker, cached)).items():
         if chunk_id in cached:
             vector = cached[chunk_id]
             reused += 1

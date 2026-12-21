@@ -74,8 +74,8 @@ async def run(
         candidates = (
             await reader.scan() if all_documents else await reader.retrieve(SearchIntent(""), limit)
         )
-        chunks = await prepare_chunks(candidates, chunker)
         cached = repository.cached_embeddings()
+        chunks = await prepare_chunks(candidates, chunker, cached)
         new = {key: value for key, value in chunks.items() if key not in cached}
         print(
             json.dumps(

@@ -354,3 +354,43 @@ def test_no_two_strategies_share_a_golden():
     flattened = [value for golden in _GOLDENS_BY_STRATEGY.values() for value in golden]
 
     assert len(flattened) == len(set(flattened))
+
+
+def test_stable_countdown_preserves_original_and_real_changes():
+    fields = {"period_end": "2026-12-31", "benefits": [], "regions": None}
+
+    def run(status, data=fields, body="D-7 교육"):
+        c = _field_candidate(data, f"status: 접수중 {status}\ndetail_text: {body}")
+        c.document["source"] = "allcon"
+        return asyncio.run(prepare_chunks([c], CharChunker()))
+
+    before = run("D-10")
+    after = run("D-9", fields | {"benefits": None, "regions": []})
+    assert before.keys() == after.keys()
+    original, text = next(iter(after.values()))
+    assert "D-9" in original.evidence[1].original_quote and "D-9" not in text
+    assert "D-7 교육" in text
+    assert run("D-9", body="D-6 교육").keys() != before.keys()
+    for key, value in (
+        ("period_end", "2027-01-01"),
+        ("regions", ["서울"]),
+        ("benefits", ["장학금"]),
+        ("eligibility_description", "대학생"),
+    ):
+        assert run("D-9", fields | {key: value}).keys() != before.keys()
+    unknown = fields | {"period_end": None}
+    assert run("D-10", unknown).keys() != run("D-9", unknown).keys()
+
+
+def test_keep_exact_legacy_empty_array_hash_across_chunk_boundaries():
+    import hashlib
+
+    legacy = _field_candidate({"benefits": [], "regions": None}, "본문" * 1800)
+    old = {
+        f"x:char-v1:{hashlib.sha256(t.encode()).hexdigest()}"
+        for t in asyncio.run(CharChunker().cut(legacy))
+    }
+    fresh = _field_candidate({"benefits": None, "regions": []}, "본문" * 1800)
+    selected = asyncio.run(prepare_chunks([fresh], CharChunker(), old))
+    assert selected.keys() == old
+    assert all(c is fresh for c, _ in selected.values())

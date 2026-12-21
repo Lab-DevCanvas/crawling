@@ -4,7 +4,7 @@ from src.core.ports.ai_search import EmbeddingPort, KeywordRetrieverPort
 from src.core.ports.chunking import ChunkerPort
 from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePort
 from src.core.services.search_failures import FailureLedger
-from src.core.services.search_indexing import prepare_chunks
+from src.core.services.search_indexing import chunk_options, select_chunks
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
 from src.shared.secret_scrub import scrub
 
@@ -62,9 +62,12 @@ async def sync_once(
         stage = "source_read"
         try:
             candidates = await reader.reload([job["detail_id"]])
-            chunks = await prepare_chunks(candidates, chunker)
+            options = [await chunk_options(c, chunker) for c in candidates]
             stage = "cache_read"
-            cached = store.cached_embeddings(list(chunks))
+            keys = list(dict.fromkeys(k for group in options for option in group for k in option))
+            cached = store.cached_embeddings(keys)
+            chunks = {k: v for group in options for k, v in select_chunks(group, cached).items()}
+            cached = {k: v for k, v in cached.items() if k in chunks}
             # 첫 누락에서 한도에 걸려도 뒤쪽 청크의 적중 여부까지 기록한다.
             summary["cache_hits"] += len(cached)
             summary["cache_misses"] += len(chunks) - len(cached)
