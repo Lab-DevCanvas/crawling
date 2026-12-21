@@ -101,6 +101,19 @@ def test_the_verification_also_runs_right_after_a_deploy():
     )
 
 
+def test_a_recovered_server_closes_its_issue():
+    """열린 채 남으면 다음 고장이 새 이슈가 아니라 이미 고쳐진 이슈의 댓글로 묻힌다."""
+    steps = [
+        step for job in _workflow("server-verify.yml")["jobs"].values() for step in job["steps"]
+    ]
+    closing = next(step for step in steps if 'state: "closed"' in str(step.get("with", {})))
+    opening = next(step for step in steps if "issues.create({" in str(step.get("with", {})))
+
+    assert closing["if"] == "success()"
+    assert opening["if"] == "failure()"
+    assert "server-verify-failure" in closing["with"]["script"]
+
+
 def test_one_commit_gets_one_verdict():
     """한 커밋에 CI 판정은 **하나다.**
 
