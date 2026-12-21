@@ -257,6 +257,8 @@ def test_releasing_the_brake_turns_publishing_on():
         marketing_google_ai_api_key="있다",
         marketing_x_api_key="있다",
         marketing_x_api_secret="있다",
+        marketing_x_access_token="1234567890-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789Ab",
+        marketing_x_access_secret="있다",
     )
 
     reported = {status.feature.name: status for status in describe(live)}

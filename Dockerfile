@@ -27,8 +27,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# 리비전은 이미지 라벨과 같은 값이다. 앱은 자기 이미지의 라벨을 읽을 수 없어 환경변수로도 넣는다.
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONIOENCODING=utf-8
+    PYTHONIOENCODING=utf-8 \
+    BUILD_REVISION=$BUILD_REVISION
 
 EXPOSE 8000
 

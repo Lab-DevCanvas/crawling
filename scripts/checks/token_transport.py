@@ -21,8 +21,12 @@
 
 | 위반 | 왜 |
 |---|---|
-| `request.headers`를 읽는다 | 토큰을 어디서 꺼내는지 아는 자리가 둘이 된다 |
+| `request.headers`나 `request.cookies`를 읽는다 | 토큰을 어디서 꺼내는지 아는 자리가 둘이 된다 |
 | `"Authorization"` 문자열을 쓴다 | 헤더 이름을 아는 자리가 둘이 되고, 바꿀 때 한쪽이 남는다 |
+
+**토큰과 무관한 헤더를 이름으로 읽는 것은 대상이 아니다.** `request.headers.get("content-type")`처럼
+이름을 글자 그대로 적은 읽기는 토큰의 자리를 아는 일이 아니다. 헤더 묶음을 통째로 넘기거나 이름을
+변수로 적으면 무엇을 읽는지 알 수 없으므로 그대로 위반이다. 쿠키는 이름과 무관하게 위반이다.
 
 **응답 헤더는 대상이 아니다.** `response.headers[...]`로 값을 **싣는** 것은 다른 일이고, 실제로
 상관관계 ID를 그렇게 넣는다. 그래서 이름이 `request`인 대상의 `.headers`만 본다.
@@ -80,6 +84,26 @@ HEADER_NAME = "authorization"
 COOKIE_NAMES: frozenset[str] = frozenset({"taco_access", "taco_refresh"})
 
 
+def _reads_another_header(node: ast.Attribute, parents: dict[int, ast.AST]) -> bool:
+    """토큰이 아닌 헤더 하나를 글자 그대로 적은 이름으로 읽는가."""
+    getter = parents.get(id(node))
+    call = parents.get(id(getter)) if isinstance(getter, ast.Attribute) else None
+    if (
+        node.attr != "headers"
+        or not isinstance(getter, ast.Attribute)
+        or getter.attr != "get"
+        or not isinstance(call, ast.Call)
+        or not call.args
+    ):
+        return False
+    name = call.args[0]
+    return (
+        isinstance(name, ast.Constant)
+        and isinstance(name.value, str)
+        and name.value.lower() not in {HEADER_NAME, "cookie"}
+    )
+
+
 def _docstring_nodes(tree: ast.AST) -> set[int]:
     """docstring인 문자열 노드의 id. 설계 근거를 적는 글은 위반이 아니다."""
     ids: set[int] = set()
@@ -104,6 +128,7 @@ def check_file(path: Path, *, display: str) -> list[str]:
         return [f"{display}: 파싱 실패({exc})"]
 
     skip = _docstring_nodes(tree)
+    parents = {id(child): one for one in ast.walk(tree) for child in ast.iter_child_nodes(one)}
     violations: list[str] = []
     for node in ast.walk(tree):
         if (
@@ -111,6 +136,7 @@ def check_file(path: Path, *, display: str) -> list[str]:
             and node.attr in CARRIER_ATTRIBUTES
             and isinstance(node.value, ast.Name)
             and node.value.id in REQUEST_NAMES
+            and not _reads_another_header(node, parents)
         ):
             violations.append(
                 f"{display}:{node.lineno}: `{node.value.id}.{node.attr}`를 직접 읽는다 — "

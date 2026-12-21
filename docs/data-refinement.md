@@ -1,6 +1,6 @@
 # 데이터 정제 파이프라인 — `src/core/services/`
 
-> 버전: 2.11 · 최종 갱신: 2026-10-09
+> 버전: 2.12 · 최종 갱신: 2026-12-21
 > 역할/범위: raw 문서(비정형 원문)를 AI로 읽어 `common_activities`의 정제 필드를 채우는
 > `src/core/services/` 패키지가 지금 무엇을 어떻게 하는지를 모듈 단위로 설명한다. 아직 구현되지
 > 않은 부분은 맨 아래 "아직 구현되지 않음" 절에 모아 둔다. 레이어 경계(수집/정제/API)의 원칙은
@@ -146,6 +146,9 @@ age/region/education/employment/income/date 6종이다.
   처리한다.
 
 ## 교차 출처 중복 판정 — `dedup.py`
+
+같은 소스가 다시 올린 공고를 묶는 규칙은 여기가 아니라
+[중복 병합](./duplicate-merge-plan.md)이 소유한다. 그쪽은 정제 배치 없이 수집 회차마다 돈다.
 
 `find_duplicate_candidates(activities, threshold) -> list[DuplicateCandidate]`가 서로 다른
 소스의 활동 쌍 중 제목이 비슷한 것을 찾는다. 유사도 임계값 이상이면 사람 확인 없이 자동으로

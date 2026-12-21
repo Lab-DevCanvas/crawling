@@ -58,6 +58,7 @@ def _tracker(wire: Envelopes, **changes) -> SentryErrors:
         "sample_rate": 1.0,
         "environment": "prod",
         "machine": "taco-crawling-vm",
+        "release": "abc123",
         "sends_messages": False,
         **changes,
     }
@@ -129,6 +130,14 @@ def test_one_failure_is_one_event_joined_to_its_alert():
         "Sentry: https://sentry.io/organizations/taco/issues/?query=id%3A" + event["event_id"]
         in alerts.contexts[0]
     )
+
+
+def test_the_event_names_the_deployed_commit():
+    wire = Envelopes()
+    _break(_api(_tracker(wire)))
+    _break(_api(_tracker(wire, release="")))
+
+    assert [one["release"] for one in wire.events] == ["abc123", "unknown"]
 
 
 def test_nothing_the_user_sent_leaves_the_process():

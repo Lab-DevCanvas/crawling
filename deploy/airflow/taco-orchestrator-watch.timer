@@ -1,0 +1,10 @@
+[Unit]
+Description=Check every minute whether Airflow and n8n are still working
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

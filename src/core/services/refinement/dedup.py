@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.core.services.refinement.value_normalization import normalize_regions
 from src.core.services.search_duplicates import normalized_duplicate_title, normalized_organization
 from src.core.types.persistence.common_activity import CommonActivity
+from src.core.types.persistence.repost_subject import RepostSubject
 
 
 def _normalize_title(title: str | None) -> str:
@@ -158,8 +160,45 @@ def find_duplicate_candidates(
 _MIN_TITLE_LENGTH = 12
 
 
+#: 제목과 마감일만으로 같은 모집이라고 볼 수 있는 분류. 주최자가 직접 글을 올리므로 같은 제목은 같은
+#: 모집이고, 기관 이름의 차이는 올릴 때마다 달라진 표기다("서울메아리"와 "메아리 등산동아리").
+_TITLE_IS_ENOUGH = frozenset({"activity", "contest"})
+
+#: 기관 이름에서 자치단체로 읽는 낱말의 끝 글자.
+_LOCAL_GOVERNMENT = ("도", "시", "군", "구")
+
+
+def _issuer(organization: str) -> str:
+    """공고를 낸 곳. 자치단체는 부서를 떼고 시·군·구까지만 본다.
+
+    같은 사업의 담당 부서는 바뀌어 적히지만("경상북도"와 "경상북도 지방정부전략국"), 시·군·구가
+    다르면 다른 사업이다.
+    """
+    words = organization.split()
+    if not words or not words[0].endswith(_LOCAL_GOVERNMENT):
+        return normalized_organization(organization)
+    kept = [words[0]]
+    for word in words[1:]:
+        if not word.endswith(_LOCAL_GOVERNMENT):
+            break
+        kept.append(word)
+    return "".join(kept)
+
+
+def _placement(one: RepostSubject) -> tuple[str, tuple[str, ...]]:
+    """제목이 같아도 서로 다른 공고임을 가르는 값 — 어디의 누가 냈는가.
+
+    정책·주택·채용에는 여러 지역과 회사가 **같은 이름으로** 내는 공고가 흔하다("전세보증금반환보증
+    보증료 지원사업"을 충청남도와 경상북도가 각각 낸다). 분류를 모르는 문서도 이쪽으로 본다 —
+    잘못 묶으면 공고 하나가 목록에서 사라지고, 묶지 않으면 두 번 보일 뿐이다.
+    """
+    if one.category in _TITLE_IS_ENOUGH:
+        return "", ()
+    return _issuer(one.organization), tuple(sorted(one.regions))
+
+
 def find_same_source_repost_candidates(
-    activities: list[CommonActivity],
+    activities: Sequence[RepostSubject],
 ) -> list[DuplicateCandidate]:
     """**같은 소스가 같은 모집을 다시 올린 것**을 묶는다. AI를 쓰지 않는다.
 
@@ -167,19 +206,13 @@ def find_same_source_repost_candidates(
 
     수집 단계의 upsert는 `(source, source_native_id)`로 중복을 막는다. 그런데 사이트가 같은
     모집을 날마다 다시 올리면서 **새 원본 ID**를 붙인다 — 그러면 우리에게는 다른 공고다.
-    2026-12-12 운영 데이터에서 한 동아리 모집이 링커리어 대외활동 하나에서 21~26건까지
-    쌓여 있었다(제목과 마감일이 같고 `period_start`만 달랐다).
 
     ## 판정 — 교차 출처보다 **좁게** 본다
 
-    정규 제목이 같고(12자 이상), `category`가 같고, `period_end`가 있고 같은 것만 묶는다.
-    제목 유사도(`difflib`)를 쓰지 않는 이유: 같은 소스 안에서는 같은 모집이 **글자 그대로**
-    다시 올라오므로 느슨한 척도가 필요 없고, 느슨하게 보면 같은 사이트의 비슷한 다른 모집
-    ('1기'와 '2기')이 걸린다.
-
-    기관·지역·연도 충돌 검사를 쓰지 않는 이유: 그 셋은 양쪽에 신호가 있을 때만 판정하는데,
-    `organization`은 2단계(정제) 필드라 운영 데이터에서 전부 비어 있다 — 즉 지금 그 검사는
-    아무것도 걸러내지 못한다. 대신 **마감일이 같은 것**을 필수로 걸어 회차 차이를 막는다.
+    정규 제목이 같고(12자 이상), `category`가 같고, `period_end`가 있고 같은 것만 묶는다. 정책·주택·
+    채용은 낸 기관과 지역까지 같아야 한다(`_placement`). 제목 유사도(`difflib`)를 쓰지 않는 이유:
+    같은 소스 안에서는 같은 모집이 **글자 그대로** 다시 올라오므로 느슨한 척도가 필요 없고, 느슨하게
+    보면 같은 사이트의 비슷한 다른 모집('1기'와 '2기')이 걸린다.
 
     ## 어느 것을 남기는가
 
@@ -190,17 +223,20 @@ def find_same_source_repost_candidates(
     `score`는 1.0으로 둔다. 느슨한 척도를 쓰지 않았으므로 "얼마나 닮았나"가 아니라 "조건을
     다 만족했다"는 뜻이다.
     """
-    buckets: dict[tuple[str, str, str, str], list[CommonActivity]] = {}
+    buckets: dict[tuple[object, ...], list[RepostSubject]] = {}
     for activity in activities:
         if activity.merged_into is not None:
-            continue
-        # 식별자가 없는 옛 문서는 묶을 수 없다 — 병합은 `opportunity_id`로 가리킨다.
-        if not activity.opportunity_id:
             continue
         title = normalized_duplicate_title(activity.title)
         if len(title) < _MIN_TITLE_LENGTH or not activity.period_end or not activity.category:
             continue
-        key = (activity.source, title, activity.category, activity.period_end)
+        key = (
+            activity.source,
+            title,
+            activity.category,
+            activity.period_end,
+            *_placement(activity),
+        )
         buckets.setdefault(key, []).append(activity)
 
     candidates: list[DuplicateCandidate] = []
@@ -214,3 +250,20 @@ def find_same_source_repost_candidates(
                 DuplicateCandidate(root.opportunity_id, duplicate.opportunity_id, 1.0)
             )
     return candidates
+
+
+def find_mismatched_reposts(activities: Sequence[RepostSubject]) -> list[str]:
+    """이미 묶여 있지만 **낸 기관이나 지역이 달라** 묶이면 안 되는 문서의 식별자.
+
+    같은 소스 안에서 묶인 것만 본다. 소스가 걸친 병합은 다른 판정(`find_duplicate_candidates()`)의
+    결과다.
+    """
+    known = {one.opportunity_id: one for one in activities}
+    return [
+        one.opportunity_id
+        for one in activities
+        if one.merged_into is not None
+        and (root := known.get(one.merged_into)) is not None
+        and root.source == one.source
+        and _placement(root) != _placement(one)
+    ]

@@ -36,6 +36,7 @@ from src.core.services.collection.collected_content import SOURCE_CONTENT_FIELDS
 from src.core.services.collection.field_contract import contract_violations
 from src.core.services.collection.poster import PosterEnricher
 from src.core.services.collection.schema_mapping import normalize_item
+from src.core.services.refinement.dedup import find_same_source_repost_candidates
 from src.shared.errors.crawl import SourceDisabledError, UnknownSourceError
 from src.shared.secret_scrub import scrub
 
@@ -76,6 +77,21 @@ def store_collector_result(
     return StoredResult(raw_count, common_count, contract_violations(source, normalized))
 
 
+def merge_reposts(storage: CrawlStoragePort, source: str) -> int:
+    """이 소스가 같은 모집을 새 번호로 다시 올린 문서를 먼저 올라온 문서에 묶는다. 묶은 건수를 돌려준다.
+
+    저장 직후에 하는 이유: 색인과 발행이 이 회차 뒤에 깨어나므로, 여기서 묶어 두면 둘 다 같은 공고를
+    한 번만 본다.
+    """
+    candidates = find_same_source_repost_candidates(storage.repost_subjects(source))
+    return sum(
+        storage.merge_repost(
+            one.primary_opportunity_id, one.duplicate_opportunity_id, confidence=one.similarity
+        )
+        for one in candidates
+    )
+
+
 def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: object) -> dict:
     """소스 하나의 결과 요약."""
     return {
@@ -88,6 +104,7 @@ def _summary(storage: CrawlStoragePort, outcome: CollectionOutcome, **fields: ob
         "deferred": outcome.deferred,
         "storage_retries": storage.storage_retries(),
         "quality_issues": list(outcome.notes),
+        "merged_reposts": 0,
     } | fields
 
 
@@ -122,12 +139,19 @@ def _collect_and_store(
             storage.mark_quota_exhausted(source)
     except Exception as e:  # noqa: BLE001 — 저장 실패를 결과로 남긴다(위 머리말)
         return _summary(storage, outcome, status=STATUS_FAILED, error=scrub(str(e)))
+    issues = [*outcome.notes, *stored.quality_issues]
+    merged = 0
+    try:
+        merged = merge_reposts(storage, source)
+    except Exception as e:  # noqa: BLE001 — 수집과 저장은 이미 끝났다. 중복이 남은 것만 알린다
+        issues.append(f"재게시 공고를 묶지 못했다: {type(e).__name__}: {scrub(str(e))}")
     return _summary(
         storage,
         outcome,
         raw_count=stored.raw_count,
         common_count=stored.common_count,
-        quality_issues=[*outcome.notes, *stored.quality_issues],
+        quality_issues=issues,
+        merged_reposts=merged,
     )
 
 

@@ -887,7 +887,7 @@ def main(argv: list[str] | None = None) -> int:
                 why = (
                     "시험 실행(브레이크가 걸려 있다)"
                     if dry_run
-                    else f"키가 아직 없다({declared.get('blocked_by') or '자격증명 미등록'})"
+                    else f"쓸 수 있는 키가 아직 없다({declared.get('blocked_by') or '자격증명이 없거나 모양이 틀렸다'})"
                 )
                 report.append(f"- `{name}` 올리지 않음({why}) · {headline_title}")
                 # 올리지 않은 날에도 **만든 글을 그대로** 일지에 남긴다. 사람이 브레이크를 풀기

@@ -82,8 +82,8 @@ DECLARED_ABSENT: dict[str, str] = {
         "prod에는 들어왔다. dev에는 넣지 않는다 — 실제 계정의 식별자다"
     ),
     "MARKETING_THREADS_ACCESS_TOKEN": (
-        "prod에는 들어왔다(장기 토큰, 약 60일). **갱신하지 않으면 그때 조용히 멈춘다** — "
-        "갱신 구현은 아직 없다. dev에는 넣지 않는다 — 실제 계정에 올리는 값이다"
+        "prod에는 들어왔다(장기 토큰, 약 60일). `threads-token.yml`이 매주 갱신한다. "
+        "dev에는 넣지 않는다 — 실제 계정에 올리는 값이다"
     ),
     "MARKETING_THREADS_USER_ID": ("prod에는 들어왔다. dev에는 넣지 않는다 — 실제 계정의 식별자다"),
     "MARKETING_LINKEDIN_ACCESS_TOKEN": (

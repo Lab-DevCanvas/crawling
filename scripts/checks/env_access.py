@@ -98,6 +98,9 @@ EXEMPT: frozenset[str] = frozenset(
         # 한 곳이 진입점이다"가 그대로 해당한다. 여기서 읽는 키는 하나(`FAILURE_WEBHOOK_URL`)
         # 이고 `.env.example`에 이미 있다.
         "scripts/watch_rag_machine.py",
+        # 오케스트레이터 기계의 감시도 같다. 그 기계의 시스템 파이썬에는 `Settings`의 의존성이 없다.
+        # 읽는 키는 `FAILURE_WEBHOOK_URL`과 systemd가 넣는 `STATE_DIRECTORY`다.
+        "scripts/watch_orchestrator_machine.py",
         # 자식 셸에게 넘길 **프로세스 환경을 만드는** 시험이다. 설정을 읽는 것이 아니라
         # 렌더러에게 줄 환경을 꾸미는 것이고(선언한 키만 지우고 채운다), 환경을 통째로
         # 비우면 셸과 `sed`가 그 환경에서 죽어 렌더러의 결함처럼 보인다.

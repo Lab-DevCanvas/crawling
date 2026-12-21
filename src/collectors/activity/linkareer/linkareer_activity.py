@@ -4,7 +4,7 @@
 방식: https://linkareer.com/list/{activity|education|club} 정적 SSR 데이터(__NEXT_DATA__ 내
 Apollo 캐시) 파싱 + 상세페이지(https://linkareer.com/activity/{id})의 __NEXT_DATA__ 파싱.
 기존 `src/collectors/contest/linkareer/linkareer.py`(공모전, activityTypeID=3)와 같은 사이트·같은
-파싱 패턴이며, `activityTypeID` 쿼리 필터만 다르다:
+파싱 패턴이며, 싣는 활동의 유형(`activityTypeID`)만 다르다:
     activityTypeID=1 → /list/activity  (대외활동)
     activityTypeID=2 → /list/club      (동아리)
     activityTypeID=6 → /list/education (교육)
@@ -31,8 +31,9 @@ __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공
       `COLLECTOR_SAVE_LOCAL_JSON=1`일 때만 디버그용으로
       src/collectors/activity/linkareer/res/results_YYYY-MM-DD.json에도 남긴다(커밋하지 않는다).
 
-비고: 각 목록 페이지 첫 화면(SSR)에 담긴 항목만 조회한다(페이지네이션 파라미터는 미조사, 기존
-linkareer.py와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TODO: 페이지네이션 확장 여지.
+비고: 목록은 최신순으로 한 쪽에 20건이다. 정기 회차는 첫 쪽을 모두 읽고, 처음 보는 공고가 있는 동안만
+다음 쪽으로 넘긴다(상한 `MAX_PAGES`). `fetch_all()`은 목록이 끝날 때까지 넘기며 저장돼 있지 않은
+공고만 돌려준다.
 
 출력 데이터 구조 예시(필드별 의미 포함):
 {
@@ -59,8 +60,7 @@ linkareer.py와 동일한 제약). fetch_all()은 fetch_today()와 동일 — TO
 }
 """
 
-import json
-import re
+import time
 
 import httpx
 from bs4 import BeautifulSoup
@@ -68,66 +68,49 @@ from bs4 import BeautifulSoup
 from src.collectors import http as collector_http
 from src.collectors.base import BaseCollector
 from src.collectors.contest.detail_text import body_fields
-from src.collectors.http import DEFAULT_HEADERS, describe_error
+from src.collectors.http import DEFAULT_HEADERS, describe_error, request_policy
 from src.collectors.linkareer_detail import parse_activity
+from src.collectors.linkareer_list import list_url, listed_activities
+from src.collectors.outcome import CollectorContext
 from src.collectors.period import is_expired, judge_period, today_kst
 from src.shared.errors.collection import FailureKind
 
 DETAIL_URL_TMPL = "https://linkareer.com/activity/{id}"
 
-# sub_category → (목록 페이지 slug, activityTypeID) — 실제 목록 페이지에서 확인한 값.
-LIST_TARGETS = {
-    "activity": "activity",
-    "education": "education",
-    "club": "club",
-}
+#: 목록을 읽다가 날 수 있는 오류. 연결 오류와 구조가 달라진 오류를 함께 잡는다.
+_LIST_ERRORS = (httpx.HTTPError, RuntimeError, KeyError, ValueError)
 
-_NEXT_DATA_RE = re.compile(
-    r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', re.S
-)
+#: 하위 카테고리이자 목록 주소의 이름. 유형 번호는 `src/collectors/linkareer_list.py`가 안다.
+SUB_CATEGORIES = ("activity", "education", "club")
+
+#: 정기 회차가 목록 하나에서 넘기는 쪽의 상한. 회차 사이에 올라온 공고가 한 쪽(20건)을 넘어도 놓치지
+#: 않되, 처음 보는 공고가 계속 나와도 한 회차가 끝없이 길어지지 않게 한다.
+MAX_PAGES = 5
+#: 전체 조회(`fetch_all()`)의 상한. 모집 중인 공고만 나오는 목록이라 여기에 닿기 전에 끝난다.
+MAX_PAGES_ALL = 100
 
 
 class LinkareerActivityCollector(BaseCollector):
     source = "linkareer_activity"
     fetches_detail = True
+    uses_collection_context = True
 
-    def _fetch_list_raw(self, slug: str) -> str:
-        url = f"https://linkareer.com/list/{slug}"
-        resp = collector_http.get(url, source=self.source, headers=DEFAULT_HEADERS)
+    def __init__(self) -> None:
+        self._known_ids: frozenset[str] = frozenset()
+
+    def prepare(self, context: CollectorContext) -> None:
+        """이미 저장된 활동 번호를 받는다. 새 공고가 없는 쪽에서 넘기기를 멈추는 데 쓴다."""
+        self._known_ids = frozenset(context.last_collected)
+
+    def _fetch_list_raw(self, slug: str, page: int = 1) -> str:
+        resp = collector_http.get(list_url(slug, page), source=self.source, headers=DEFAULT_HEADERS)
         resp.raise_for_status()
         return resp.text
 
-    def _parse_list(self, html: str, sub_category: str, slug: str) -> list[dict]:
-        """__NEXT_DATA__ 파싱만 하는 순수 함수 — 네트워크 호출 없음."""
-        m = _NEXT_DATA_RE.search(html)
-        if not m:
-            raise RuntimeError(
-                f"링커리어({slug}) __NEXT_DATA__ 파싱 실패 — 페이지 구조가 바뀌었을 수 있음"
-            )
-
-        next_data = json.loads(m.group(1))
-        apollo = next_data["props"]["pageProps"]["__APOLLO_STATE__"]
-
-        # activityTypeID가 filterBy의 첫 키로 오는 쿼리를 찾는다(사이트/공모전 collector와 동일 방식,
-        # education 목록은 filterBy에 필드가 더 많지만 activityTypeID가 여전히 첫 키로 옴).
-        activities_key = next(
-            (
-                k
-                for k in apollo["ROOT_QUERY"]
-                if k.startswith('activities({"filterBy":{"activityTypeID":')
-            ),
-            None,
-        )
-        if activities_key is None:
-            raise RuntimeError(
-                f"링커리어({slug}) 목록 쿼리 키를 찾지 못함 — 페이지 구조가 바뀌었을 수 있음"
-            )
-
-        nodes = apollo["ROOT_QUERY"][activities_key]["nodes"]
-
+    def _parse_list(self, html: str, sub_category: str) -> list[dict]:
+        """목록 HTML을 항목으로 바꾸는 순수 함수 — 네트워크 호출 없음."""
         items = []
-        for node in nodes:
-            activity = apollo.get(node.get("__ref", ""), {})
+        for activity in listed_activities(html, sub_category):
             activity_id = activity.get("id")
             period = judge_period(end=activity.get("recruitCloseAt"), today=today_kst())
             item = {
@@ -136,17 +119,58 @@ class LinkareerActivityCollector(BaseCollector):
                 "activity_id": activity_id,
                 "title": activity.get("title"),
                 "organization": activity.get("organizationName"),
-                "detail_url": f"https://linkareer.com/activity/{activity_id}"
-                if activity_id
-                else None,
+                "detail_url": DETAIL_URL_TMPL.format(id=activity_id) if activity_id else None,
                 "view_count": activity.get("viewCount"),
             }
             item.update(period)
             items.append(item)
         return items
 
-    def _fetch_list(self, sub_category: str, slug: str) -> list[dict]:
-        return self._parse_list(self._fetch_list_raw(slug), sub_category, slug)
+    def _fetch_list(self, sub_category: str, page: int = 1) -> list[dict]:
+        return self._parse_list(self._fetch_list_raw(sub_category, page), sub_category)
+
+    def _walk_list(self, sub_category: str, *, everything: bool) -> list[dict]:
+        """목록 하나를 앞쪽부터 넘기며 모은다.
+
+        첫 쪽은 이미 아는 공고까지 모두 돌려준다(내용이 바뀌었을 수 있다). 그 뒤의 쪽에서는 처음
+        보는 공고만 더하고, 처음 보는 공고가 없는 쪽을 만나면 멈춘다. 전체 조회는 목록이 끝날 때까지
+        넘긴다.
+        """
+        items = {str(one["activity_id"]): one for one in self._fetch_list(sub_category)}
+        if not items:
+            raise RuntimeError(f"링커리어({sub_category}) 목록이 비어 있음")
+        fresh = [key for key in items if key not in self._known_ids]
+        for page in range(2, (MAX_PAGES_ALL if everything else MAX_PAGES) + 1):
+            if not fresh and not everything:
+                break
+            time.sleep(request_policy(self.source).interval_seconds)
+            try:
+                rows = {
+                    str(one["activity_id"]): one for one in self._fetch_list(sub_category, page)
+                }
+            except _LIST_ERRORS as error:
+                # 앞쪽에서 얻은 공고는 살린다. 받지 못한 쪽은 실패로 남긴다.
+                self._record_list_failure(f"list:{sub_category}:{page}", error)
+                break
+            fresh = [key for key in rows if key not in self._known_ids and key not in items]
+            items.update({key: rows[key] for key in fresh})
+            if not rows:
+                break
+        return list(items.values())
+
+    def _record_list_failure(self, native_id: str, error: Exception) -> None:
+        """목록을 읽지 못한 사실을 남긴다.
+
+        연결 문제는 다음 회차에 나을 수 있다. 구조가 달라진 것은 고칠 때까지 매 회차 그 목록이
+        빠지므로 데이터 품질 문제로 알린다.
+        """
+        broken = not isinstance(error, httpx.HTTPError)
+        reason = describe_error(error)
+        self.details.record_failure(
+            native_id, FailureKind.PERMANENT if broken else FailureKind.TRANSIENT, reason
+        )
+        if broken:
+            self.details.note(f"목록을 읽지 못해 통째로 빠졌다({native_id}): {reason}")
 
     def _fetch_detail_raw(self, activity_id: str) -> str:
         url = DETAIL_URL_TMPL.format(id=activity_id)
@@ -181,19 +205,19 @@ class LinkareerActivityCollector(BaseCollector):
         activity_id = item["activity_id"]
         return self._parse_detail(self._fetch_detail_raw(activity_id), activity_id)
 
-    def _fetch(self) -> list[dict]:
+    def _fetch(self, *, everything: bool = False) -> list[dict]:
         all_items: list[dict] = []
-        for sub_category, slug in LIST_TARGETS.items():
+        for sub_category in SUB_CATEGORIES:
             try:
-                items = self._fetch_list(sub_category, slug)
-            except (httpx.HTTPError, RuntimeError, KeyError, ValueError) as e:
+                items = self._walk_list(sub_category, everything=everything)
+            except _LIST_ERRORS as error:
                 # 한 하위 목록이 실패해도 나머지 목록은 계속 수집한다. 대신 이번 회차의 실패로
                 # 남겨, 목록이 통째로 빠진 회차가 성공으로 보이지 않게 한다.
-                self.details.record_failure(
-                    f"list:{sub_category}", FailureKind.TRANSIENT, describe_error(e)
-                )
+                self._record_list_failure(f"list:{sub_category}", error)
                 continue
             alive = [item for item in items if not is_expired(item["period_status"])]
+            if everything:
+                alive = [one for one in alive if str(one["activity_id"]) not in self._known_ids]
             complete = self.details.enrich(
                 alive, lambda i: str(i["activity_id"]), self._fetch_detail
             )
@@ -201,9 +225,9 @@ class LinkareerActivityCollector(BaseCollector):
         return all_items
 
     def fetch_today(self) -> list[dict]:
-        """activity/education/club 3개 목록의 첫 화면(SSR)을 모두 조회해 마감되지 않은 항목만 반환."""
+        """세 목록의 첫 쪽과, 그 뒤에 이어지는 처음 보는 공고를 조회해 마감되지 않은 것만 반환한다."""
         return self._fetch()
 
     def fetch_all(self) -> list[dict]:
-        """TODO: 페이지네이션 미구현 — 현재는 fetch_today()와 동일하게 각 목록의 첫 화면만 반환."""
-        return self._fetch()
+        """세 목록을 끝까지 넘겨 저장돼 있지 않은 공고만 반환한다(빠진 기간을 메우는 용도)."""
+        return self._fetch(everything=True)

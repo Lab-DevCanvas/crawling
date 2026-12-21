@@ -14,6 +14,8 @@ Port를 셋으로 쪼개지 않고 하나로 둔다.
 from datetime import datetime
 from typing import Protocol
 
+from src.core.types.persistence.repost_subject import RepostSubject
+
 
 class CrawlStoragePort(Protocol):
     def is_source_enabled(self, source: str) -> bool:
@@ -26,6 +28,14 @@ class CrawlStoragePort(Protocol):
 
     def store_activities(self, activities: list[dict]) -> int:
         """공통 스키마로 정규화된 문서를 공통 저장소에 upsert하고 처리 건수를 반환한다."""
+        ...
+
+    def repost_subjects(self, source: str) -> list[RepostSubject]:
+        """이 소스의 공고 전부에서 재게시 판정에 필요한 값만 읽는다. 식별자가 없는 문서는 뺀다."""
+        ...
+
+    def merge_repost(self, primary: str, duplicate: str, *, confidence: float) -> bool:
+        """`duplicate`를 `primary`에 흡수시킨다. 문서는 지우지 않고 되돌릴 수 있다."""
         ...
 
     def store_failures(self, source: str, failures: list[dict]) -> int:

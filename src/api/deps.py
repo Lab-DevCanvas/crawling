@@ -456,8 +456,10 @@ def build_product_analytics() -> ProductAnalyticsPort | None:
 
 
 def get_product_analytics(request: Request) -> ProductAnalyticsPort | None:
-    """기동 때 만들어 둔 수단을 꺼낸다."""
-    return getattr(request.app.state, "analytics", None)
+    """기동 때 만들어 둔 수단을 꺼낸다. 로그인한 요청이면 그 사람의 이벤트로 남는다."""
+    from src.api.services.request_analytics import analytics_of
+
+    return analytics_of(request)
 
 
 _search_decisions = SearchDecisionCache()
@@ -773,11 +775,19 @@ def _identity_providers(
     return tuple(OidcIdentityProvider(config) for config in configs)
 
 
-def get_profile_service(accounts=Depends(get_account_repository, scope="function")):
+def get_profile_service(
+    accounts=Depends(get_account_repository, scope="function"),
+    analytics: ProductAnalyticsPort | None = Depends(get_product_analytics),
+):
     """프로필 정책에 저장 구현을 끼운다."""
     from src.core.services.account.profile import ProfileService
 
-    return ProfileService(accounts=_accounts_or_unavailable(accounts), now=_now, new_id=_new_id)
+    return ProfileService(
+        accounts=_accounts_or_unavailable(accounts),
+        now=_now,
+        new_id=_new_id,
+        analytics=analytics,
+    )
 
 
 def get_account_service(accounts=Depends(get_account_repository, scope="function")):

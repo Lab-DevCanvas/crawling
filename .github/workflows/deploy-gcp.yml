@@ -11,6 +11,9 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  # **코드 변경 없이 다시 배포한다.** 비밀값은 컨테이너가 뜰 때 읽히므로, 키를 넣은 뒤 실행 중인 API가
+  # 그 값을 쓰게 하려면 다시 띄워야 한다. 같은 경로로 띄워야 health 확인과 되돌리기가 함께 돈다.
+  workflow_dispatch: {}
 
 # 코드를 읽는 권한과, 배포 인증에 쓸 OIDC 토큰을 받을 권한만 필요하다. 배포 기준은 Actions
 # 실행 기록이 아니라 서버 컨테이너다.
@@ -19,8 +22,10 @@ on:
 # 실행에 대해 서명한 짧은 수명의 토큰을 받아 GCP에 제시하고, GCP가 그것을 서비스 계정으로
 # 바꿔 준다. 키를 두지 않으므로 새어 나갈 키도 없고, 그 신뢰는 **저장소 이름에 묶여 있다**
 # (공급자에 `assertion.repository` 조건이 걸려 있다).
+# `actions: read`는 손으로 깨운 배포가 그 커밋의 CI 결과를 확인하는 데 쓴다.
 permissions:
   contents: read
+  actions: read
   id-token: write
 
 # 겹치는 두 push가 동시에 배포를 시도하면 컨테이너 재시작이 경쟁할 수 있다 — 항상 직렬로.
@@ -31,13 +36,27 @@ concurrency:
 jobs:
   deploy:
     # CI가 실패/취소된 커밋은 여기서 걸러진다.
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     steps:
+      - name: 손으로 깨운 배포도 CI를 통과한 커밋만 올린다
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
+          if [ "$passed" -lt 1 ]; then
+            echo "이 커밋의 CI가 아직 통과하지 않았다: $GITHUB_SHA" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           # CI가 검증한 바로 그 커밋을 배포한다(그 사이 main이 더 나갔더라도).
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           # 아래 경로 판정이 직전 배포 커밋까지 거슬러 diff해야 하므로 전체 이력이 필요하다.
           fetch-depth: 0
 
@@ -57,7 +76,8 @@ jobs:
         id: changed
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          REDEPLOY: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
@@ -84,7 +104,11 @@ jobs:
           # 컨테이너 **수를 센다.** 목록의 단일 출처는 src/shared/config/containers.py이고,
           # 이 숫자가 그것과 어긋나지 않는지는 tests/unit/test_deployed_containers.py가 본다.
           if [ "${#revisions[@]}" -ne 3 ]; then echo '실행 컨테이너 확인 실패'; exit 1; fi
-          bash scripts/should_deploy.sh "$HEAD_SHA" "${revisions[@]}" >> "$GITHUB_OUTPUT"
+          if [ "${REDEPLOY:-false}" = true ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            bash scripts/should_deploy.sh "$HEAD_SHA" "${revisions[@]}" >> "$GITHUB_OUTPUT"
+          fi
 
       # 비밀값은 **Infisical 한 곳**에서 받는다. 예전에는 같은 값이 저장소 비밀값으로도 등록돼
       # 있었는데, 두 곳에 사는 값은 어긋날 수 있고 어긋났을 때 어느 쪽이 쓰였는지 추적이 어렵다.
@@ -135,14 +159,14 @@ jobs:
         env:
           EXPECTED_SEARCH_VARIANT: ${{ env.EXPECTED_SEARCH_VARIANT }}
           RAG_ENV_FROM_INFISICAL: ${{ env.RAG_ENV_FROM_INFISICAL }}
-        run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha }}"
+        run: bash ./scripts/gcp_deploy_rag.sh "${{ secrets.GCP_PROJECT_ID }}" "${{ github.event.workflow_run.head_sha || github.sha }}"
 
       # 오케스트레이터는 코드가 바뀌었을 때만 교체한다. 손으로만 올리면 저장소의 DAG와 돌고 있는 DAG가
       # 소리 없이 갈라진다. 실행 중인 회차는 스크립트가 끝나기를 기다리고, 기계를 새로 만들지는 않는다.
       - name: 오케스트레이터 코드 배포
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           AIRFLOW_DEPLOY_EXISTING_ONLY: "1"
         run: |
           set -euo pipefail
@@ -161,7 +185,7 @@ jobs:
         if: steps.changed.outputs.deploy == 'true'
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           PROJECT_ID="$(printf '%s' "$PROJECT_ID" | tr -d '[:space:]')"
@@ -184,6 +208,6 @@ jobs:
         if: failure()
         run: |
           python scripts/notify_failure.py --title "배포 실패" \
-            --line "커밋: ${{ github.event.workflow_run.head_sha }}" \
+            --line "커밋: ${{ github.event.workflow_run.head_sha || github.sha }}" \
             --line "회차: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --line "서버에는 아직 옛 버전이 돌고 있다 — 사유는 위 회차 로그를 볼 것."

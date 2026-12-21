@@ -17,7 +17,7 @@ _SAMPLE_ITEM = {"title": "sample", "period_status": "ongoing"}
 
 def test_linkareer_activity_collector_contract(monkeypatch, tmp_path):
     collector = LinkareerActivityCollector()
-    monkeypatch.setattr(collector, "_fetch", lambda: [_SAMPLE_ITEM])
+    monkeypatch.setattr(collector, "_fetch", lambda *, everything=False: [_SAMPLE_ITEM])
     monkeypatch.setattr(collector, "_module_dir", lambda: str(tmp_path))
 
     assert collector.source == "linkareer_activity"

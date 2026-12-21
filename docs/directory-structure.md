@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.78 · 최종 갱신: 2026-12-21
+> 버전: 1.79 · 최종 갱신: 2026-12-21
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -232,6 +232,7 @@
 │   │   └── raw_document_reader.py   # MongoRawDocumentReader — RawDocumentReaderPort의 MongoDB 구현
 │   └── shared/                       # 모든 계층이 import해도 되는 최하위 계층(cross-cutting 코드)
 │       ├── secret_scrub.py         #   글에서 비밀값을 지우는 단일 지점 + 표준 출력·오류 래퍼
+│       ├── pii_mask.py             #   바깥 서비스로 나가는 본문에서 자격증명·개인 식별 정보를 가린다
 │       ├── identifiers.py          #   요청 식별자의 공용 값(서비스가 미들웨어를 역참조하지 않게)
 │       ├── config/                 #   Settings(pydantic-settings) — 환경변수 단일 진입점, docs/secrets-and-config.md
 │       │   ├── containers.py       #     배포되는 컨테이너 목록(이름·포트·상한·공개 경로)의 단일 출처 — 배포·배포검증·상시검증·앞단이 이것을 순회한다
@@ -282,6 +283,7 @@
 │   ├── orchestrator_env_names.py   # 오케스트레이터가 읽는 환경값 이름만 뽑는다(dags/_config.py에서)
 │   ├── verify_local.py             # 자동 검증이 돌리는 것을 로컬에서 같게 돌린다
 │   ├── watch_rag_machine.py        # 검색 기계가 죽어가는 중인지 기계 안에서 보고 알린다(systemd 타이머가 부른다)
+│   ├── watch_orchestrator_machine.py # Airflow·n8n이 살아 있는데 멈췄으면 다시 띄우고 알린다(systemd 타이머가 부른다)
 │   ├── mutation_sweep.py           # 조합의 보호장치가 실제로 막는지 결함을 심어 확인한다(관문이 아니다)
 │   ├── preview_contest_frames.py   # 공모전 단계별 장소·행동 구조화 실험(운영 데이터에 쓰지 않는다)
 │   ├── preview_contest_participation.py # 참가 장소·방식의 명시 근거만 읽는 오프라인 실험

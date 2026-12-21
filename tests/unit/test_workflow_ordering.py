@@ -53,6 +53,20 @@ def test_the_deploy_runs_only_when_the_gate_passed():
     assert "workflow_run.conclusion == 'success'" in source
 
 
+def test_a_deploy_started_by_hand_still_needs_a_passed_gate():
+    """키만 바꾼 뒤 다시 띄우는 길이 관문을 우회하는 길이 되면 안 된다."""
+    deploy = _workflow("deploy-gcp.yml")
+    job = deploy["jobs"]["deploy"]
+    first = job["steps"][0]
+
+    assert "workflow_dispatch" in deploy["triggers"]
+    assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert first["if"] == "github.event_name == 'workflow_dispatch'"
+    assert "workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" in first["run"]
+    assert "exit 1" in first["run"]
+    assert deploy["permissions"]["actions"] == "read"
+
+
 @pytest.mark.parametrize("name", SERIALIZED_WITH_DEPLOY)
 def test_everything_that_touches_the_live_server_shares_one_group(name):
     """묶음 이름이 다르면 **둘은 서로를 모른 채 함께 돈다.**"""

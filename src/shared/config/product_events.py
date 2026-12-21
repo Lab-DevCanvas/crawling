@@ -43,11 +43,29 @@ class IdentityMode(StrEnum):
 
 
 class PropertyKind(StrEnum):
-    """속성 값의 모양. **자유로운 글을 담는 종류가 없다.**"""
+    """속성 값의 모양."""
 
     COUNT = "count"
     CHOICE = "choice"
     ROUTE = "route"
+    #: 추적 식별자. 우리 로그·오류 추적과 잇는 열쇠다.
+    TRACE = "trace"
+    #: 사람이 쓴 짧은 글.
+    TEXT = "text"
+    #: 요청·응답 본문(JSON).
+    BODY = "body"
+    #: 그 사람에게 붙이는 특성. 이벤트뿐 아니라 사람에도 적혀, 특성별로 나누어 볼 수 있다.
+    TRAITS = "traits"
+
+
+#: **로그인한 사람의 이벤트에만** 실을 수 있는 종류. 무엇이 들어올지 선언이 다 정할 수 없다.
+_PERSONAL_KINDS: Final = frozenset(
+    {PropertyKind.TRACE, PropertyKind.TEXT, PropertyKind.BODY, PropertyKind.TRAITS}
+)
+
+#: 짧은 글의 상한(자).
+TEXT_LIMIT: Final = 2000
+_TRACE = re.compile(r"[A-Za-z0-9_\-]{1,64}")
 
 
 class ProductEventDeclarationError(ConfigurationError):
@@ -70,7 +88,19 @@ class EventProperty:
     kind: PropertyKind
     values: tuple[str, ...] = ()
 
+    @property
+    def personal(self) -> bool:
+        """로그인한 사람의 이벤트에만 싣는 속성인가."""
+        return self.kind in _PERSONAL_KINDS
+
     def accepts(self, value: object) -> bool:
+        if self.kind is PropertyKind.BODY:
+            return value is None or isinstance(value, dict | list | str)
+        if self.kind is PropertyKind.TRAITS:
+            return isinstance(value, dict) and all(
+                isinstance(name, str) and (one is None or isinstance(one, str | list))
+                for name, one in value.items()
+            )
         if self.kind is PropertyKind.COUNT:
             # `bool`은 `int`의 하위 종류라 따로 막는다 — 참/거짓이 1/0으로 세어진다.
             return isinstance(value, int) and not isinstance(value, bool) and value >= 0
@@ -78,6 +108,10 @@ class EventProperty:
             return False
         if self.kind is PropertyKind.CHOICE:
             return value in self.values
+        if self.kind is PropertyKind.TEXT:
+            return len(value) <= TEXT_LIMIT
+        if self.kind is PropertyKind.TRACE:
+            return _TRACE.fullmatch(value) is not None
         return value == UNMATCHED_ROUTE or _ROUTE.fullmatch(value) is not None
 
 
@@ -99,6 +133,12 @@ class ProductEventCatalog:
     identity: IdentityMode
     properties: Mapping[str, EventProperty]
     events: Mapping[str, ProductEvent]
+
+    def without_personal(self, properties: Mapping[str, object]) -> dict[str, object]:
+        """로그인하지 않은 요청이 실을 수 있는 속성만 남긴다."""
+        return {
+            name: value for name, value in properties.items() if not self.properties[name].personal
+        }
 
     def check(self, event: str, properties: Mapping[str, object]) -> None:
         """서버가 보내려는 이벤트 하나가 선언에 맞는지 본다. 맞지 않으면 올린다."""
@@ -132,10 +172,6 @@ def _texts(value: object, where: str) -> tuple[str, ...]:
 
 
 def _property(name: str, body: object, forbidden: frozenset[str]) -> EventProperty:
-    if blocked := forbidden & set(name.lower().split("_")):
-        raise ProductEventDeclarationError(
-            f"속성 '{name}'에 내보내지 않기로 한 이름이 들어 있다: {', '.join(sorted(blocked))}"
-        )
     if not isinstance(body, dict):
         raise ProductEventDeclarationError(f"속성 '{name}'이 표 형태가 아니다")
     try:
@@ -144,6 +180,13 @@ def _property(name: str, body: object, forbidden: frozenset[str]) -> EventProper
         raise ProductEventDeclarationError(
             f"속성 '{name}'의 kind를 모른다 — 쓸 수 있는 값: {', '.join(PropertyKind)}"
         ) from error
+    # 로그인한 사람에게만 싣는 속성은 이름이 아니라 종류로 막힌다. 나머지는 모두에게서 나가므로 이름을
+    # 본다.
+    if kind not in _PERSONAL_KINDS and (blocked := forbidden & set(name.lower().split("_"))):
+        raise ProductEventDeclarationError(
+            f"속성 '{name}'에 익명으로 내보내지 않기로 한 이름이 들어 있다: "
+            f"{', '.join(sorted(blocked))}"
+        )
     if kind is not PropertyKind.CHOICE:
         return EventProperty(name, kind)
     values = _texts(body.get("values"), f"속성 '{name}'의 values")

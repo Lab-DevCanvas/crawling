@@ -642,6 +642,18 @@ def proposal_from_reply(text: str, root: Path) -> list[ProposedChange]:
     return list(proposed.values())
 
 
+def diagnosis_from_reply(text: str) -> tuple[classify.Verdict, str]:
+    """진단 답에서 판정과 근거를 읽는다. 읽을 수 없으면 `ProposalUnusable`."""
+    try:
+        payload = json.loads(_json_block(text))
+    except json.JSONDecodeError as broken:
+        raise ProposalUnusable(f"답이 올바른 JSON이 아니다: {broken}") from broken
+    verdict = payload.get("verdict") if isinstance(payload, dict) else None
+    if verdict not in {one.value for one in classify.Verdict}:
+        raise ProposalUnusable(f"`verdict`가 정해진 세 값이 아니다: {str(verdict)[:50]}")
+    return classify.Verdict(verdict), str(payload.get("why", ""))
+
+
 def _content_after(path: str, before: str | None, item: dict[str, object]) -> str:
     """`before`에 변경을 적용한 본문. 파일에 쓰지 않는다."""
     edits = item.get("edits")
@@ -848,6 +860,14 @@ DIAGNOSE_PROMPT = """\
 
 JSON만 돌려준다: {{"verdict": "code|environment|refusal", "why": "<한 문단>"}}"""
 
+DIAGNOSE_AGAIN_PROMPT = """\
+{prompt}
+
+앞서 낸 답은 읽을 수 없었다. 사유:
+{problem}
+
+도구를 부르거나 설명을 붙이지 말고 위에 적은 모양의 JSON만 다시 낸다."""
+
 EDIT_PROMPT = """\
 아래 오류를 고친다. 맥락으로 읽은 파일 안에서만 고친다 — 읽지 않은 파일을 바꾸면 거부된다.
 
@@ -965,24 +985,34 @@ def one_round(
         ensure_ascii=False,
     )
 
-    calls = [
-        ModelCall(
-            "diagnose",
-            diagnose.BIG,
-            DIAGNOSE_PROMPT.format(signal=described, context=rendered),
-        )
-    ]
+    diagnose_prompt = DIAGNOSE_PROMPT.format(signal=described, context=rendered)
+    calls = [ModelCall("diagnose", diagnose.BIG, diagnose_prompt)]
     replies = [model(calls[0])]
-    verdict_text = json.loads(_json_block(replies[0].text))
-    model_verdict = classify.Verdict(verdict_text["verdict"])
+    try:
+        model_verdict, why = diagnosis_from_reply(replies[0].text)
+    except ProposalUnusable as problem:
+        # 모형은 가끔 판정 대신 다른 글을 적는다. 사유를 알려 한 번 더 묻고, 그래도 읽지 못하면
+        # 회차를 깨뜨리지 않고 "손대지 않음"으로 끝내 사람에게 넘긴다.
+        calls.append(
+            ModelCall(
+                "diagnose",
+                diagnose.BIG,
+                DIAGNOSE_AGAIN_PROMPT.format(prompt=diagnose_prompt, problem=problem),
+            )
+        )
+        replies.append(model(calls[-1]))
+        try:
+            model_verdict, why = diagnosis_from_reply(replies[-1].text)
+        except ProposalUnusable as still:
+            return Round(refusal=Refusal(f"모형의 진단을 읽을 수 없다: {still}"))
 
-    refusal = should_attempt(signal, model_verdict, str(verdict_text.get("why", "")))
+    refusal = should_attempt(signal, model_verdict, why)
     if refusal is not None:
         return Round(refusal=refusal)
 
     edit_prompt = EDIT_PROMPT.format(
         signal=described,
-        diagnosis=verdict_text.get("why", ""),
+        diagnosis=why,
         context=rendered,
         read_only=_read_only_list(),
         format=PROPOSAL_FORMAT,

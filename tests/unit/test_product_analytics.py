@@ -11,16 +11,27 @@ import json
 import threading
 import time
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import StreamingResponse
 
-from src.api.deps import build_product_analytics, get_ai_search_service, get_product_analytics
+from src.api.deps import (
+    build_product_analytics,
+    get_ai_search_service,
+    get_product_analytics,
+    get_token_codec,
+)
 from src.api.main import app as real_app
-from src.api.services.request_analytics import measure_requests
+from src.api.services.request_analytics import BODY_LIMIT_BYTES, measure_requests
+from src.core.ports.token_codec import TokenClaims, TokenKind
+from src.core.services.account.profile import ProfileService
+from src.core.types.account.models import EligibilityFacts, Preferences
 from src.core.types.ai_search import SearchCommand, SearchFilters, SearchHistory
 from src.infra import product_analytics_posthog as posthog
 from src.infra.product_analytics_posthog import PostHogAnalytics
@@ -72,6 +83,9 @@ class Recorder:
         self._catalog.check(event, properties)
         self.events.append((event, dict(properties)))
 
+    def for_person(self, account_id):
+        return self
+
     def close(self):
         pass
 
@@ -81,6 +95,9 @@ class Broken:
 
     def track(self, event, properties):
         raise RuntimeError("분석이 죽었다")
+
+    def for_person(self, account_id):
+        return self
 
     def close(self):
         pass
@@ -110,11 +127,10 @@ def test_a_key_turns_it_on(monkeypatch):
     built.close()
 
 
-@pytest.mark.parametrize("mode", [IdentityMode.DEVICE, IdentityMode.ACCOUNT])
-def test_raising_the_identity_level_alone_sends_nothing(monkeypatch, mode):
-    """동의를 받는 절차가 없는데 선언만 올리면, 식별자 없이 보내는 대신 꺼진다."""
+def test_an_identity_level_without_an_implementation_sends_nothing(monkeypatch):
+    """기기 식별자를 받는 경로가 없는데 선언만 바꾸면, 식별자 없이 보내는 대신 꺼진다."""
     monkeypatch.setenv("POSTHOG_API_KEY", "phc_test")
-    raised = replace(load_product_events(), identity=mode)
+    raised = replace(load_product_events(), identity=IdentityMode.DEVICE)
     monkeypatch.setattr(posthog, "load_product_events", lambda: raised)
     assert build_product_analytics() is None
 
@@ -294,7 +310,7 @@ def _search(backend, command, analytics) -> None:
     asyncio.run(service(backend, analytics=analytics).search(command))
 
 
-def test_a_search_is_described_without_its_text():
+def test_an_anonymous_search_is_described_without_its_text():
     wire = Wire()
     analytics = wire.analytics()
     command = SearchCommand(
@@ -333,7 +349,9 @@ def test_a_failed_search_is_counted_as_failed():
     backend.fail = True
     with pytest.raises(AISearchUnavailableError):
         _search(backend, SearchCommand("추천"), recorder)
-    assert recorder.events == [("search.submitted", {"status": "failed", "condition_count": 0})]
+    assert recorder.events == [
+        ("search.submitted", {"status": "failed", "condition_count": 0, "search_text": "추천"})
+    ]
 
 
 def test_a_cancelled_search_is_counted_as_cancelled():
@@ -354,7 +372,9 @@ def test_a_cancelled_search_is_counted_as_cancelled():
             await task
 
     asyncio.run(leave())
-    assert recorder.events == [("search.submitted", {"status": "cancelled", "condition_count": 0})]
+    assert recorder.events == [
+        ("search.submitted", {"status": "cancelled", "condition_count": 0, "search_text": "추천"})
+    ]
 
 
 def test_a_broken_sender_does_not_break_the_search():
@@ -384,3 +404,175 @@ def test_the_request_path_hands_the_sender_to_the_search(client, monkeypatch):
     from src.infra import db as db_module
 
     assert get_ai_search_service(db_module.get_db(), recorder).analytics is recorder
+
+
+# --- 로그인한 사람 ---
+
+ACCOUNT = "acc-7f3a"
+
+
+def _signed(account_id: str = ACCOUNT, kind: TokenKind = TokenKind.ACCESS) -> dict[str, str]:
+    token = get_token_codec().sign(
+        TokenClaims(account_id=account_id, session_id="s1", kind=kind),
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def signing(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", "test-secret-that-is-long-enough-for-hs256")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _echo_api(analytics) -> TestClient:
+    client = _api(analytics)
+    app = client.app
+
+    @app.post("/echo")
+    def echo(payload: dict) -> dict:
+        return {"received": payload, "access_token": "letmein"}
+
+    @app.post("/auth/refresh")
+    def refresh(payload: dict) -> dict:
+        return {"value": "letmein"}
+
+    @app.get("/stream")
+    def stream() -> StreamingResponse:
+        return StreamingResponse(iter(["data: letmein\n\n"]), media_type="text/event-stream")
+
+    @app.get("/large")
+    def large() -> dict:
+        return {"rows": ["letmein"] * BODY_LIMIT_BYTES}
+
+    return client
+
+
+def test_a_signed_in_call_belongs_to_the_account_and_carries_masked_bodies(signing):
+    wire = Wire()
+    analytics = wire.analytics()
+    sent = {
+        "message": "월세 지원 알려줘 010-1234-5678 990101-1234567 me@example.com",
+        "password": "letmein",
+        "nested": [{"refreshToken": "letmein", "count": 3}],
+    }
+    response = _echo_api(analytics).post("/echo", json=sent, headers=_signed())
+    analytics.close()
+
+    assert response.json() == {"received": sent, "access_token": "letmein"}, "응답이 바뀌었다"
+    (event,) = wire.events
+    seen = event["properties"]
+    assert (seen["distinct_id"], seen["$process_person_profile"]) == (ACCOUNT, True)
+    assert "월세 지원 알려줘" in seen["request_body"]["message"]
+    assert seen["request_body"]["nested"] == [{"refreshToken": "***REDACTED***", "count": 3}]
+    assert seen["response_body"]["received"]["password"] == "***REDACTED***"
+    for hidden in ("letmein", "010-1234-5678", "990101-1234567", "me@example.com"):
+        assert hidden not in wire.text
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer broken"}])
+def test_a_call_without_a_valid_login_carries_no_body_and_no_person(signing, headers):
+    wire = Wire()
+    analytics = wire.analytics()
+    _echo_api(analytics).post("/echo", json={"message": SECRET}, headers=headers)
+    analytics.close()
+
+    (event,) = wire.events
+    assert set(event["properties"]) == {
+        "route",
+        "method",
+        "status_code",
+        "latency_ms",
+        "distinct_id",
+        "$process_person_profile",
+        "$geoip_disable",
+    }
+    assert event["properties"]["$process_person_profile"] is False
+
+
+def test_a_refresh_token_does_not_name_the_person(signing):
+    wire = Wire()
+    analytics = wire.analytics()
+    _echo_api(analytics).get("/things/1", headers=_signed(kind=TokenKind.REFRESH))
+    analytics.close()
+    assert ACCOUNT not in wire.text
+
+
+def test_credentials_streams_and_large_bodies_never_leave(signing):
+    wire = Wire()
+    analytics = wire.analytics()
+    client = _echo_api(analytics)
+    client.post("/auth/refresh", json={"code": "letmein"}, headers=_signed())
+    assert client.get("/stream", headers=_signed()).text == "data: letmein\n\n"
+    assert len(client.get("/large", headers=_signed()).json()["rows"]) == BODY_LIMIT_BYTES
+    client.post("/echo", json={"rows": ["letmein"] * BODY_LIMIT_BYTES}, headers=_signed())
+    analytics.close()
+
+    refresh, stream, large, echo = [one["properties"] for one in wire.events]
+    assert refresh["request_body"] is None and refresh["response_body"] is None
+    assert stream["response_body"] is None
+    assert large["response_body"]["truncated"] is True
+    assert large["response_body"]["size_bytes"] > BODY_LIMIT_BYTES
+    assert echo["request_body"]["truncated"] is True
+    assert "letmein" not in wire.text
+
+
+def test_a_signed_in_search_carries_the_question(signing):
+    """검색어는 로그인한 사람의 것만 나간다. 익명 검색은 위의 시험이 막는다."""
+    wire = Wire()
+    analytics = wire.analytics()
+    _search(Backend(), SearchCommand("부산 월세 지원"), analytics.for_person(ACCOUNT))
+    analytics.close()
+
+    seen = wire.events[0]["properties"]
+    assert (seen["distinct_id"], seen["search_text"]) == (ACCOUNT, "부산 월세 지원")
+
+
+def test_a_saved_profile_becomes_the_traits_of_the_person():
+    wire = Wire()
+    analytics = wire.analytics()
+    accounts = AsyncMock()
+    accounts.get_profile.return_value = None
+    profiles = ProfileService(
+        accounts=accounts,
+        now=lambda: datetime.now(UTC),
+        new_id=lambda: "p1",
+        analytics=analytics.for_person(ACCOUNT),
+    )
+    facts = EligibilityFacts(residence_regions=["BUSAN"])
+    asyncio.run(profiles.save(ACCOUNT, eligibility_facts=facts, preferences=Preferences()))
+    asyncio.run(profiles.delete(ACCOUNT))
+    analytics.close()
+
+    saved, deleted = [one["properties"]["$set"] for one in wire.events]
+    assert saved["residence_regions"] == ["BUSAN"] and saved["age_band"] is None
+    assert saved.keys() == deleted.keys() and set(deleted.values()) == {None}
+
+
+def test_an_identity_level_of_none_keeps_everyone_anonymous():
+    wire = Wire()
+    analytics = wire.analytics()
+    analytics._catalog = replace(load_product_events(), identity=IdentityMode.NONE)
+    analytics.for_person(ACCOUNT).track("search.submitted", {"status": "ok", "search_text": SECRET})
+    analytics.close()
+    assert ACCOUNT not in wire.text and "search_text" not in wire.text
+
+
+def test_the_search_route_receives_the_sender_bound_to_the_person(signing):
+    seen = []
+
+    class Bound(Recorder):
+        def for_person(self, account_id):
+            seen.append(account_id)
+            return self
+
+    app = _api(Bound()).app
+
+    @app.get("/probe")
+    def probe(analytics=Depends(get_product_analytics)) -> dict:
+        return {}
+
+    TestClient(app).get("/probe", headers=_signed())
+    assert seen and set(seen) == {ACCOUNT}

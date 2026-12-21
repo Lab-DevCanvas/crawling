@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.29 · 최종 갱신: 2026-12-20
+> 버전: 2.30 · 최종 갱신: 2026-12-21
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -294,7 +294,7 @@ LH 정기 수집은 OCR 한도와 독립적으로 공고 첨부 중 파일명에
 | `allcon` | AJAX 엔드포인트 POST(`ajax.contest_list.php`) + 상세 HTML | 없음(1페이지만 — 응답의 totalPage가 광고 조인 때문에 검증되지 않음) | 조건부(목록 상태 텍스트로 "마감"이면 상세를 건너뛰고 제외) | `contest_id` | `AllconRaw` | `contest` |
 | `campuspick` | HTML 크롤 — `/contest`의 SSR fallback(`#seo-fallback`) | 없음(fallback에 담긴 항목만) | 있음(목록에 기간 정보가 전혀 없어 필수) | `contest_id` | `CampuspickContestRaw` | `contest` |
 | `data_go_kr` | HTML 크롤 — 공공데이터포털 예선전 목록의 `.item` 카드 | 없음(카드가 1페이지에 모두 나옴) | 없음(상세 링크가 기관별 사이트로 흩어져 일반 파서 불가) | 없음(해시 폴백, 허용목록 등재) | `DataGoKrRaw` | `contest` |
-| `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(`activityTypeID` 필터만 다름) | 없음(목록별 첫 화면) | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
+| `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(목록 읽기는 공모전과 같은 `src/collectors/linkareer_list.py`) | 있음: `fetch_today`는 목록마다 최대 5쪽(아는 공고만 나오면 멈춘다), `fetch_all`은 끝까지 순회하며 저장하지 않은 것만 받는다 | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
 | `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `CampuspickActivityRaw` | `activity` |
 | `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
 | `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 대표 주소와 홈페이지 지원 주소를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |

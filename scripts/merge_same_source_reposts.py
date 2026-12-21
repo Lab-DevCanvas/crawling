@@ -1,21 +1,21 @@
-"""**같은 소스가 같은 모집을 다시 올린 문서**를 하나로 묶는다. AI를 쓰지 않는다.
+"""**같은 소스가 같은 모집을 다시 올린 문서**를 하나로 묶고, 잘못 묶인 것을 되돌린다. AI를 쓰지 않는다.
 
 실행법:
     python scripts/merge_same_source_reposts.py --dry-run
     python scripts/merge_same_source_reposts.py --dry-run --source linkareer_activity
     python scripts/merge_same_source_reposts.py
 
-왜 필요한가: 수집 단계의 upsert는 `(source, source_native_id)`로 중복을 막는데, 사이트가 같은
-모집을 날마다 다시 올리면서 **새 원본 ID**를 붙인다 — 그러면 우리에게는 다른 공고다.
-2026-12-12 운영 데이터에서 한 동아리 모집이 링커리어 대외활동 하나에서 21~26건까지 쌓여 있었다.
+정기 회차에서는 소스를 저장한 직후 같은 판정이 자동으로 돈다
+(`src/core/services/collection/crawl_runner.py`의 `merge_reposts()`). 이 스크립트는 판정 규칙을 바꾼 뒤
+기존 문서 전체에 다시 적용할 때 쓴다 — 지금 규칙으로는 묶이면 안 되는 문서를 먼저 떼어 내고, 남은
+재게시를 묶는다.
 
 **지우지 않는다.** 흡수된 문서는 그대로 남고 `merged_into`가 뿌리를 가리킬 뿐이다 — 목록
 조회가 기본적으로 가리고(`include_merged`로 볼 수 있다), 잘못 묶으면 되돌릴 수 있다
 (`ActivityRepository.unmerge_document()`).
 
-판정과 뿌리 선택은 `src/core/services/refinement/dedup.py`의
-`find_same_source_repost_candidates()`가 소유한다 — 왜 그 조건인지도 거기 적혀 있다.
-소스가 걸친 병합은 **이 스크립트가 하지 않는다**(판별자가 없어 보류 중이다 —
+판정과 뿌리 선택은 `src/core/services/refinement/dedup.py`가 소유한다 — 왜 그 조건인지도 거기 적혀
+있다. 소스가 걸친 병합은 **이 스크립트가 하지 않는다**(판별자가 없어 보류 중이다 —
 `docs/duplicate-merge-plan.md`).
 """
 
@@ -31,14 +31,11 @@ sys.path.insert(0, str(CRAWLING_ROOT))
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402
 from src.core.services.refinement.dedup import (  # noqa: E402
+    find_mismatched_reposts,
     find_same_source_repost_candidates,
 )
 from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.repositories.activity_repository import ActivityRepository  # noqa: E402
-
-#: 한 번에 읽어 들일 문서 수 상한. 전부 한 번에 읽는 이유: 판정이 **그룹 전체**를 봐야 하고,
-#: 쪼개서 읽으면 같은 모집의 일부가 다른 묶음에 떨어져 뿌리가 둘로 갈린다.
-_FETCH_LIMIT = 100_000
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,11 +49,15 @@ def main(argv: list[str] | None = None) -> int:
 
     load_env_file()
     repo = ActivityRepository(get_batch_db())
-    activities, _ = repo.find_many_typed(limit=_FETCH_LIMIT, include_unpublished=True)
-    if args.source:
-        activities = [a for a in activities if a.source == args.source]
+    subjects = repo.repost_subjects(args.source)
+    mismatched = find_mismatched_reposts(subjects)
+    released = 0
+    if mismatched and not args.dry_run:
+        released = sum(repo.unmerge_document(one) for one in mismatched)
+        # 떼어 낸 문서끼리 서로 재게시일 수 있어 다시 읽는다.
+        subjects = repo.repost_subjects(args.source)
 
-    candidates = find_same_source_repost_candidates(activities)
+    candidates = find_same_source_repost_candidates(subjects)
     by_source = Counter(c.duplicate_opportunity_id.split(":", 1)[0] for c in candidates)
     roots = {c.primary_opportunity_id for c in candidates}
 
@@ -75,7 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     print(
         json.dumps(
             {
-                "scanned": len(activities),
+                "scanned": len(subjects),
+                "would_release" if args.dry_run else "released": (
+                    len(mismatched) if args.dry_run else released
+                ),
                 "groups": len(roots),
                 "would_merge" if args.dry_run else "merged": len(candidates)
                 if args.dry_run
@@ -87,7 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             ensure_ascii=False,
         )
     )
-    return 1 if failed else 0
+    incomplete = not args.dry_run and released < len(mismatched)
+    return 1 if failed or incomplete else 0
 
 
 if __name__ == "__main__":

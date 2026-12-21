@@ -301,6 +301,14 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="sudo bash <<'AIR
     '$AIRFLOW_IMAGE_TAG' \
     bash /repo/deploy/airflow/run-components.sh
 
+  # 재시작 정책은 죽은 컨테이너만 되살린다. 살아 있는데 멈춘 것은 이 감시가 찾아 다시 띄운다.
+  sudo install -m 644 '$REMOTE_DIR/current/deploy/airflow/taco-orchestrator-watch.service' \
+    '$REMOTE_DIR/current/deploy/airflow/taco-orchestrator-watch.timer' /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now taco-orchestrator-watch.timer
+  # 감시가 실제로 도는지 여기서 확인한다. 깨진 감시는 스스로 알리지 못한다.
+  sudo systemctl start taco-orchestrator-watch.service
+
   # 지난 판이 남긴 떠도는 이미지를 치운다. 이 기계의 디스크는 10GB이고 이미지 하나가 3GB를
   # 넘으므로 몇 번만 배포해도 디스크가 찬다 — 그러면 다음 배포가 빌드 중에 실패한다.
   # **컨테이너가 뜬 뒤에** 치우는 이유: 전에 치우면 기동이 실패했을 때 되돌릴 판이 사라진다.

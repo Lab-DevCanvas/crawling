@@ -51,6 +51,7 @@ from src.core.types.persistence.common_activity import (
     EligibilityRule,
     OrganizationInfo,
 )
+from src.core.types.persistence.repost_subject import RepostSubject
 from src.core.types.persistence.schema_versions import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,
@@ -975,6 +976,41 @@ class ActivityRepository:
             return session.with_transaction(update)
 
     # ── 병합/원복(위임) ──────────────────────────────────────────────────
+
+    def repost_subjects(self, source: str = "") -> list[RepostSubject]:
+        """재게시 판정에 필요한 칸만 읽는다. `source`가 비면 전체 소스다.
+
+        본문을 읽지 않으므로 전체를 한 번에 올려도 메모리를 거의 쓰지 않는다. 판정이 그룹 전체를
+        봐야 해서 쪼개 읽을 수 없다.
+        """
+        query: dict = {"opportunity_id": {"$nin": [None, ""]}}
+        if source:
+            query["source"] = source
+        fields = (
+            "opportunity_id",
+            "source",
+            "title",
+            "category",
+            "period_end",
+            "first_collected_at",
+            "organization.name",
+            "regions",
+            "merged_into",
+        )
+        return [
+            RepostSubject(
+                opportunity_id=doc["opportunity_id"],
+                source=doc["source"],
+                title=doc.get("title"),
+                category=doc.get("category"),
+                period_end=doc.get("period_end"),
+                first_collected_at=doc["first_collected_at"],
+                organization=(doc.get("organization") or {}).get("name") or "",
+                regions=tuple(str(one) for one in doc.get("regions") or ()),
+                merged_into=doc.get("merged_into") or None,
+            )
+            for doc in self._collection.find(query, dict.fromkeys(fields, 1))
+        ]
 
     def merge_documents(
         self, primary_opportunity_id: str, duplicate_opportunity_id: str, *, confidence: float

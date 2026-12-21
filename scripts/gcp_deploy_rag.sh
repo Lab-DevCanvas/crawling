@@ -238,17 +238,13 @@ install -m 644 "releases/$REVISION/scripts/watch_rag_machine.py" /opt/taco-rag-m
 # `scripts.orchestration.*` 경로로 부르기 때문에 평평한 설치본에서 **불러오기가 깨진다.**
 # 그 깨짐은 타이머가 처음 도는 순간에만 드러나고, 그때 사라지는 것은 이 기계의 알림 전부다.
 #
-# 중간 디렉터리에 패키지 표지를 만들지 않는다 — 파이썬이 표지 없는 디렉터리도 묶음으로 읽는다
-# (저장소의 `scripts`가 바로 그 꼴이다). 올리는 이름을 **글자로 적는** 이유: 반복문으로 돌리면
-# 이 스크립트에 그 이름이 남지 않고, 그러면 "무엇을 올리는가"를 보는 시험이 공회전한다.
+# 올리는 이름을 하나씩 적지 않고 **묶음 전체를** 올린다. 적어 두면 보내는 모듈이 새 모듈을 부르기
+# 시작한 날 그 파일만 빠지고, 감시가 불러오기에서 죽어 이 기계의 알림이 통째로 사라진다.
 MAINTENANCE=/opt/taco-rag-maintenance
 SENDER="releases/$REVISION/scripts/orchestration"
 DEST="$MAINTENANCE/scripts/orchestration"
 install -d -m 755 "$DEST"
-install -m 644 "$SENDER/__init__.py" "$DEST/__init__.py"
-install -m 644 "$SENDER/notifications.py" "$DEST/notifications.py"
-install -m 644 "$SENDER/diagnostics.py" "$DEST/diagnostics.py"
-install -m 644 "$SENDER/trace.py" "$DEST/trace.py"
+install -m 644 "$SENDER"/*.py "$DEST/"
 install -m 644 "releases/$REVISION/scripts/console.py" "$MAINTENANCE/scripts/console.py"
 install -m 644 "releases/$REVISION/deploy/rag-maintenance/"*.service \
   "releases/$REVISION/deploy/rag-maintenance/"*.timer /etc/systemd/system/
@@ -257,6 +253,8 @@ systemctl enable --now taco-rag-cleanup.timer
 systemctl enable --now taco-rag-watch.timer
 flock -u 9
 systemctl start taco-rag-cleanup.service
+# 감시가 실제로 도는지 여기서 확인한다. 타이머에 맡기면 깨진 감시가 조용히 실패를 되풀이한다.
+systemctl start taco-rag-watch.service
 RAG_DEPLOY
 gcloud compute scp --project="$PROJECT_ID" --zone="$ZONE" --quiet "$remote_script" \
   "$VM_NAME:/tmp/rag-deploy-$REVISION.sh"

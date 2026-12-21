@@ -15,6 +15,7 @@ USABLE_BY_SHAPE: dict[str, str] = {
     "origin_list": '["https://example.com"]',
     "sentry_dsn": "https://public@example.com/1",
     "posthog_project_key": "phc_example",
+    "x_access_token": "123-example",
 }
 
 

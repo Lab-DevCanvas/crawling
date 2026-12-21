@@ -148,6 +148,13 @@ done
     assert subprocess.run([posix_bash(), "-c", verify], cwd=repo, env=env).returncode != 0
     env["RUNNING_SHA"] = target
     subprocess.run([posix_bash(), "-c", verify], cwd=repo, env=env, check=True)
+    # 같은 커밋이 이미 돌면 배포하지 않지만, 손으로 깨우면 새 비밀값을 읽도록 다시 띄운다.
+    for redeploy, expected in (("false", "deploy=false\n"), ("true", "deploy=true\n")):
+        output.unlink()
+        subprocess.run(
+            [posix_bash(), "-c", decision], cwd=repo, env={**env, "REDEPLOY": redeploy}, check=True
+        )
+        assert output.read_text(encoding="utf-8") == expected
     output.unlink()
     subprocess.run([posix_bash(), "-c", decision], cwd=repo, env=env, check=True)
     assert output.read_text(encoding="utf-8") == "deploy=false\n"

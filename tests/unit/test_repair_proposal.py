@@ -259,3 +259,32 @@ def test_a_fix_that_keeps_breaking_old_tests_names_them(root, old_test):
 
     assert payload["action"] == "not_merged"
     assert f"{_BROKEN_TEST}::test_old" in payload["failing_tests"]
+
+
+_CODE_VERDICT = json.dumps({"verdict": "code", "why": "선택자가 맞지 않는다"})
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    ["<tool_call>파일을 읽는다</tool_call>", '{"verdict": ', '{"verdict": "maybe"}', "{}"],
+)
+def test_an_unreadable_diagnosis_is_asked_again_with_the_reason(root, unreadable):
+    model = ScriptedModel(replies=[ModelReply(text) for text in (unreadable, _CODE_VERDICT, _GOOD)])
+    outcome = one_round(
+        _signal(), model=model, workspace=Workspace(root=root), run_tests=_red_until_fixed(root)
+    )
+
+    assert outcome.run is not None
+    assert [call.size for call in model.calls[:2]] == [model.calls[0].size] * 2
+    assert "읽을 수 없었다" in model.calls[1].prompt
+
+
+def test_a_diagnosis_that_stays_unreadable_ends_the_round_without_a_crash(root):
+    model = ScriptedModel(replies=[ModelReply("답이 아니다")] * 2)
+
+    outcome = one_round(
+        _signal(), model=model, workspace=Workspace(root=root), run_tests=_red_until_fixed(root)
+    )
+
+    assert outcome.refusal is not None and "진단을 읽을 수 없다" in outcome.refusal.reason
+    assert len(model.calls) == 2
