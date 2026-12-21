@@ -25,6 +25,7 @@ API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 �
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
+| `main_category` | [`MainCategory`](../types/MainCategory.md) \| `null` | 아니오 | 탐색 대분류 |
 | `merge_confidence` | `number` \| `null` | 아니오 | 병합 판정 신뢰도(제목 유사도, 0~1) |
 | `merged_at` | `string` \| `null` | 아니오 | 병합된 시각(UTC) |
 | `merged_into` | `string` \| `null` | 아니오 | 이 문서가 흡수된 대상의 opportunity_id — 있으면 이 문서는 복제본 |
@@ -47,6 +48,7 @@ API 응답 스키마 — DB의 _id를 문자열 id로, 수집/수정 시각을 �
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
 | `status` | `string` \| `null` | 아니오 | OPEN \| CLOSED \| CANCELLED \| UNKNOWN — period_status와 다른 축 |
+| `sub_categories` | `string`[] | 아니오 | 탐색 중분류 코드 목록 |
 | `summary` | `string` \| `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
 | `tags` | `string`[] | 아니오 | AI가 추출한 검색용 태그 |
 | `title` | `string` | 예 | 활동/공고 이름 |

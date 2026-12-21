@@ -175,6 +175,7 @@ try {
 | `GET /auth/{provider}/callback` | `undefined()` | Finish Login | 307, 401, 409, 422, 503 |
 | `POST /auth/{provider}/login` | `logIn()` | Log In | 401, 409, 422, 503 |
 | `GET /auth/{provider}/start` | `undefined()` | Start Login | 307, 422, 503 |
+| `GET /categories` | `listCategories()` | List Categories | - |
 | `POST /crawl-jobs` | `triggerCrawl()` | Trigger Crawl | 409, 422 |
 | `GET /crawl-jobs/failures` | `listCollectionFailures()` | List Collection Failures | 422 |
 | `GET /crawl-jobs/{job_id}` | `getCrawlJob()` | Get Crawl Job | 404, 422 |

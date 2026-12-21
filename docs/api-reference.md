@@ -151,6 +151,8 @@ List Activities
 |---|---|---|---|---|
 | `source` | query | 아니오 | `string` 또는 `null` | 예: 'linkareer', 'bokjiro' |
 | `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(8종 카테고리 체계) |
+| `main_category` | query | 아니오 | [`MainCategory`](#maincategory) 또는 `null` | 탐색 대분류 |
+| `sub_categories` | query | 아니오 | array of `string` 또는 `null` | 중분류 코드 반복 지정 시 하나 이상 일치 |
 | `period_status` | query | 아니오 | `string` 또는 `null` | ongoing | upcoming | always_open | unknown |
 | `include_merged` | query | 아니오 | `boolean` | 기본값 False는 다른 문서에 흡수된 복제본을 목록에서 숨긴다(병합의 목적). True로 주면 복제본까지 전부 보여준다(운영자가 병합 현황을 점검하거나 원복 대상을 찾을 때 사용 — 기존 API 소비자 입장에서는 동작 변화 없음, 기본값이 False라 명시적으로 켜야만 보임). |
 | `include_unpublished` | query | 아니오 | `boolean` | 기본값 False는 publish_status가 PUBLISHED인 문서만 보여준다(정제 신뢰도가 임계값 미만이거나 정제할 원문이 없어 REVIEW_REQUIRED로 표시된 문서, 관리자가 수동으로 HIDDEN 지정한 문서는 숨김). **동작 변경 주의**: 정제 배치가 실행된 이후에는 이 필터로 GET /activities의 노출 건수가 이전보다 줄어들 수 있다(REVIEW_REQUIRED 판정을 받은 문서만큼). True로 주면 관리자가 전체(REVIEW_REQUIRED/HIDDEN 포함)를 본다. |
@@ -221,6 +223,8 @@ publish_status가 REVIEW_REQUIRED인 문서만 모은 관리자 품질 검토 �
 |---|---|---|---|---|
 | `query` | query | 아니오 | `string` 또는 `null` | 검색어 — 제목/기관명/요약 대상(검색용 텍스트 색인 사용) |
 | `category` | query | 아니오 | `string` 또는 `null` | 예: 'contest', 'youth-policy'(8종 카테고리 체계) |
+| `main_category` | query | 아니오 | [`MainCategory`](#maincategory) 또는 `null` | 탐색 대분류 |
+| `sub_categories` | query | 아니오 | array of `string` 또는 `null` | 중분류 코드 반복 지정 시 하나 이상 일치 |
 | `region` | query | 아니오 | `string` 또는 `null` | 표준 지역 코드, 예: 'SEOUL' |
 | `deadline_before` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이전(포함)에 마감하는 공고만 |
 | `deadline_after` | query | 아니오 | `string` 또는 `null` | ISO 날짜(YYYY-MM-DD) — 이 날짜 이후(포함)에 마감하는 공고만 |
@@ -499,6 +503,18 @@ Refresh 토큰을 **쿠키에서 먼저** 찾고, 없으면 바디에서 받는�
 | 307 | - |
 | 422 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /categories`
+
+태그: activities
+
+대분류별 공개 공고 수와 중분류별 건수. 한 공고가 여러 중분류에 포함될 수 있다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`CategoriesResponse`](#categoriesresponse) |
 
 ### `POST /crawl-jobs`
 
@@ -969,6 +985,7 @@ _필드 없음_
 | `first_collected_at` | `string` | 예 | 이 문서가 최초로 저장된 시각(UTC) |
 | `id` | `string` | 예 | Mongo _id를 문자열로 변환한 값 |
 | `last_seen_at` | `string` | 예 | 가장 최근 수집에서 이 문서가 갱신된 시각(UTC) |
+| `main_category` | [`MainCategory`](#maincategory) 또는 `null` | 아니오 | 탐색 대분류 |
 | `merge_confidence` | `number` 또는 `null` | 아니오 | 병합 판정 신뢰도(제목 유사도, 0~1) |
 | `merged_at` | `string` 또는 `null` | 아니오 | 병합된 시각(UTC) |
 | `merged_into` | `string` 또는 `null` | 아니오 | 이 문서가 흡수된 대상의 opportunity_id — 있으면 이 문서는 복제본 |
@@ -991,6 +1008,7 @@ _필드 없음_
 | `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
 | `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
 | `status` | `string` 또는 `null` | 아니오 | OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축 |
+| `sub_categories` | array of `string` | 아니오 | 탐색 중분류 코드 목록 |
 | `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
 | `tags` | array of `string` | 아니오 | AI가 추출한 검색용 태그 |
 | `title` | `string` | 예 | 활동/공고 이름 |
@@ -1156,6 +1174,29 @@ _필드 없음_
 | `source` | `string` | 예 | - |
 | `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
 | `view_count` | `string` 또는 `null` | 아니오 | (상세) 조회수 |
+
+### `CategoriesResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `items` | array of [`CategoryGroup`](#categorygroup) | 예 | - |
+
+### `CategoryCount`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `code` | `string` | 예 | - |
+| `count` | `integer` | 예 | - |
+| `label` | `string` | 예 | - |
+
+### `CategoryGroup`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `code` | `string` | 예 | - |
+| `count` | `integer` | 예 | - |
+| `label` | `string` | 예 | - |
+| `sub_categories` | array of [`CategoryCount`](#categorycount) | 예 | - |
 
 ### `CollectedContent`
 
@@ -1464,6 +1505,10 @@ _필드 없음_
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `revoked_sessions` | `integer` | 예 | - |
+
+### `MainCategory`
+
+_필드 없음_
 
 ### `MetricsSummaryResponse`
 
