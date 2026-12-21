@@ -598,6 +598,17 @@
             "title": "Last Seen At",
             "type": "string"
           },
+          "main_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MainCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "탐색 대분류"
+          },
           "merge_confidence": {
             "anyOf": [
               {
@@ -804,6 +815,14 @@
             ],
             "description": "OPEN | CLOSED | CANCELLED | UNKNOWN — period_status와 다른 축",
             "title": "Status"
+          },
+          "sub_categories": {
+            "description": "탐색 중분류 코드 목록",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sub Categories",
+            "type": "array"
           },
           "summary": {
             "anyOf": [
@@ -2245,6 +2264,76 @@
           "source"
         ],
         "title": "CampuspickRawItem",
+        "type": "object"
+      },
+      "CategoriesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryGroup"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CategoriesResponse",
+        "type": "object"
+      },
+      "CategoryCount": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "count"
+        ],
+        "title": "CategoryCount",
+        "type": "object"
+      },
+      "CategoryGroup": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sub_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "title": "Sub Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "count",
+          "sub_categories"
+        ],
+        "title": "CategoryGroup",
         "type": "object"
       },
       "CollectedContent": {
@@ -4092,6 +4181,18 @@
         ],
         "title": "LogoutResponse",
         "type": "object"
+      },
+      "MainCategory": {
+        "enum": [
+          "CONTEST",
+          "ACTIVITY",
+          "EDUCATION",
+          "JOB",
+          "POLICY",
+          "STARTUP"
+        ],
+        "title": "MainCategory",
+        "type": "string"
       },
       "MetricsSummaryResponse": {
         "properties": {
@@ -6635,6 +6736,47 @@
             }
           },
           {
+            "description": "탐색 대분류",
+            "in": "query",
+            "name": "main_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MainCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "탐색 대분류",
+              "title": "Main Category"
+            }
+          },
+          {
+            "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+            "in": "query",
+            "name": "sub_categories",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^(CONTEST_IDEA|CONTEST_AI_SOFTWARE|CONTEST_RESEARCH|CONTEST_DESIGN|CONTEST_ARTS|CONTEST_WRITING|CONTEST_STARTUP|CONTEST_SOCIAL_POLICY|ACTIVITY_SUPPORTERS|ACTIVITY_REVIEW|ACTIVITY_EVENT|ACTIVITY_GROWTH|ACTIVITY_MEDIA|ACTIVITY_VOLUNTEER|ACTIVITY_MENTORING|ACTIVITY_CLUB|ACTIVITY_GLOBAL|EDUCATION_TECH|EDUCATION_JOB|EDUCATION_BOOTCAMP|EDUCATION_PRACTICE|EDUCATION_EXAM|EDUCATION_LANGUAGE|JOB_RECRUIT|JOB_INTERN|JOB_TRAINING|JOB_VISIT|JOB_FAIR|JOB_COUNSELING|POLICY_WELFARE|POLICY_GENERAL|POLICY_FAMILY|POLICY_PARTICIPATION|POLICY_SCHOLARSHIP|POLICY_FINANCE|POLICY_HOUSING|POLICY_EMPLOYMENT|POLICY_HEALTH|STARTUP_TRAINING|STARTUP_EARLY|STARTUP_BUSINESS|STARTUP_RD|STARTUP_INVEST|STARTUP_RESEARCH|STARTUP_SPACE)$",
+                    "type": "string"
+                  },
+                  "maxItems": 45,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+              "title": "Sub Categories"
+            }
+          },
+          {
             "description": "ongoing | upcoming | always_open | unknown",
             "in": "query",
             "name": "period_status",
@@ -6864,6 +7006,47 @@
               ],
               "description": "예: 'contest', 'youth-policy'(8종 카테고리 체계)",
               "title": "Category"
+            }
+          },
+          {
+            "description": "탐색 대분류",
+            "in": "query",
+            "name": "main_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MainCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "탐색 대분류",
+              "title": "Main Category"
+            }
+          },
+          {
+            "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+            "in": "query",
+            "name": "sub_categories",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^(CONTEST_IDEA|CONTEST_AI_SOFTWARE|CONTEST_RESEARCH|CONTEST_DESIGN|CONTEST_ARTS|CONTEST_WRITING|CONTEST_STARTUP|CONTEST_SOCIAL_POLICY|ACTIVITY_SUPPORTERS|ACTIVITY_REVIEW|ACTIVITY_EVENT|ACTIVITY_GROWTH|ACTIVITY_MEDIA|ACTIVITY_VOLUNTEER|ACTIVITY_MENTORING|ACTIVITY_CLUB|ACTIVITY_GLOBAL|EDUCATION_TECH|EDUCATION_JOB|EDUCATION_BOOTCAMP|EDUCATION_PRACTICE|EDUCATION_EXAM|EDUCATION_LANGUAGE|JOB_RECRUIT|JOB_INTERN|JOB_TRAINING|JOB_VISIT|JOB_FAIR|JOB_COUNSELING|POLICY_WELFARE|POLICY_GENERAL|POLICY_FAMILY|POLICY_PARTICIPATION|POLICY_SCHOLARSHIP|POLICY_FINANCE|POLICY_HOUSING|POLICY_EMPLOYMENT|POLICY_HEALTH|STARTUP_TRAINING|STARTUP_EARLY|STARTUP_BUSINESS|STARTUP_RD|STARTUP_INVEST|STARTUP_RESEARCH|STARTUP_SPACE)$",
+                    "type": "string"
+                  },
+                  "maxItems": 45,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+              "title": "Sub Categories"
             }
           },
           {
@@ -7753,6 +7936,28 @@
         "summary": "Start Login",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/categories": {
+      "get": {
+        "description": "대분류별 공개 공고 수와 중분류별 건수. 한 공고가 여러 중분류에 포함될 수 있다.",
+        "operationId": "list_categories_categories_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Categories",
+        "tags": [
+          "activities"
         ]
       }
     },
