@@ -155,7 +155,14 @@ class GoogleAI:
         )
 
     async def _structured(
-        self, model: str, system: str, data: dict, contract: type[T], *, schema: dict | None = None
+        self,
+        model: str,
+        system: str,
+        data: dict,
+        contract: type[T],
+        *,
+        schema: dict | None = None,
+        max_output_tokens: int = 4096,
     ) -> T:
         adapter = TypeAdapter(contract)
         started = time.monotonic()
@@ -178,7 +185,7 @@ class GoogleAI:
                         schema if schema is not None else adapter.json_schema()
                     ),
                     "temperature": 0.1,
-                    "maxOutputTokens": 4096,
+                    "maxOutputTokens": max_output_tokens,
                     **(
                         {"thinkingConfig": {"thinkingBudget": 0}}
                         if model.startswith("gemini-2.5-flash")
@@ -222,6 +229,18 @@ class GoogleAI:
             return adapter.validate_json(text)
         except (KeyError, IndexError, TypeError, ValueError, ValidationError):
             raise AIProviderError("Google AI 구조화 응답 검증에 실패했습니다.") from None
+
+    async def structured_object(
+        self, system: str, user: str, schema: dict, max_output_tokens: int
+    ) -> dict:
+        return await self._structured(
+            self.query_model,
+            system,
+            {"document": user},
+            dict,
+            schema=schema,
+            max_output_tokens=max_output_tokens,
+        )
 
     async def interpret(self, command: SearchCommand, as_of: str) -> SearchIntent:
         request = asdict(command)

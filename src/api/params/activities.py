@@ -14,6 +14,16 @@
 from typing import Annotated
 
 from fastapi import Query
+from pydantic import Field
+
+from src.core.services.collection.taxonomy import RULES, MainCategory
+
+MainCategoryQuery = Annotated[MainCategory | None, Query(description="탐색 대분류")]
+SubCode = Annotated[str, Field(pattern="^(" + "|".join(RULES) + ")$")]
+SubCategoriesQuery = Annotated[
+    list[SubCode] | None,
+    Query(description="중분류 코드 반복 지정 시 하나 이상 일치", max_length=len(RULES)),
+]
 
 # --- 공통(목록·검토 큐·검색이 공유) ---
 

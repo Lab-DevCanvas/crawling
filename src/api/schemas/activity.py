@@ -12,6 +12,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from src.core.services.collection.taxonomy import MainCategory
 from src.core.types.persistence.schema_versions import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,
@@ -157,6 +158,8 @@ class ActivityRead(ActivityBase):
     collected_content: CollectedContent | None = Field(
         default=None, description="원문에서 직접 수집한 설명과 조건"
     )
+    main_category: MainCategory | None = Field(None, description="탐색 대분류")
+    sub_categories: list[str] = Field(default_factory=list, description="탐색 중분류 코드 목록")
     id: str = Field(..., description="Mongo _id를 문자열로 변환한 값")
     opportunity_id: str = Field(
         ...,
@@ -302,3 +305,17 @@ class ActivityPublishStatusUpdate(BaseModel):
         ...,
         description="PUBLISHED | REVIEW_REQUIRED | HIDDEN 중 하나. 그 외 값은 400으로 거부된다.",
     )
+
+
+class CategoryCount(BaseModel):
+    code: str
+    label: str
+    count: int
+
+
+class CategoryGroup(CategoryCount):
+    sub_categories: list[CategoryCount]
+
+
+class CategoriesResponse(BaseModel):
+    items: list[CategoryGroup]

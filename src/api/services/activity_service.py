@@ -27,11 +27,16 @@ class ActivityService:
     def __init__(self, repository: ActivityRepositoryPort):
         self._repository = repository
 
+    def category_counts(self) -> dict[str, int]:
+        return self._repository.category_counts()
+
     def list_activities(
         self,
         *,
         source: str | None,
         category: str | None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None,
         region: str | None = None,
         keyword: str | None = None,
@@ -49,6 +54,8 @@ class ActivityService:
         return self._repository.find_many(
             source=source,
             category=category,
+            main_category=main_category,
+            sub_categories=sub_categories,
             period_status=period_status,
             region=region,
             keyword=keyword,
@@ -63,6 +70,8 @@ class ActivityService:
         *,
         query: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         region: str | None = None,
         deadline_before: str | None = None,
         deadline_after: str | None = None,
@@ -80,6 +89,8 @@ class ActivityService:
         try:
             return self._repository.find_many_cursor(
                 category=category,
+                main_category=main_category,
+                sub_categories=sub_categories,
                 region=region,
                 keyword=query,
                 eligibility_field=eligibility_field,

@@ -30,14 +30,19 @@ import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리
 이중으로 중복을 막는다.
 """
 
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime
+from itertools import islice
 
 from bson import ObjectId, decode, encode
 from pymongo.database import Database
 
+from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
 from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
+from src.core.services.collection.taxonomy import RAW_FIELDS, classify
 from src.core.services.collection.titles import tidy_title
+from src.core.services.refinement.category_fallback import CategoryFallback, reuse_fallback
 from src.core.services.search_policy import document_version
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
@@ -52,6 +57,7 @@ from src.core.types.persistence.schema_versions import (
 )
 from src.infra.repositories.activity_dto_mapper import to_dto
 from src.infra.repositories.activity_merge_repository import ActivityMergeRepository
+from src.infra.repositories.activity_query_builder import build_filter_query
 from src.infra.repositories.activity_refinement_writer import ActivityRefinementWriter
 from src.infra.repositories.activity_search_repository import ActivitySearchRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -102,12 +108,19 @@ class ActivityRepository:
         """정제가 채운 필드를 수집 값에서 뺀다. 재수집은 하루에도 여러 번 실행되므로, 빼지 않으면
         정제 결과가 다음 회차에 규칙 값으로 바뀐다."""
         refined = self._collection.find_one(
-            identity, {"refined_at": 1, "eligibility_classified_at": 1}, session=session
+            identity,
+            {"refined_at": 1, "eligibility_classified_at": 1, "_category_ai": 1},
+            session=session,
         )
         return self._drop_refined(activity, refined)
 
     @staticmethod
     def _drop_refined(activity: dict, refined: dict | None) -> dict:
+        activity = dict(activity)
+        if "main_category" not in activity:
+            activity.update(classify(activity))
+        activity.pop("_category_ai", None)
+        reuse_fallback(activity, activity, (refined or {}).get("_category_ai"))
         protected: set[str] = set()
         if refined and refined.get("refined_at"):
             protected.update(EXTRACTED_FIELDS)
@@ -137,16 +150,19 @@ class ActivityRepository:
         now = datetime.now(UTC)
         identity = {"source": activity["source"], "source_native_id": activity["source_native_id"]}
         activity = self._without_refined_fields(activity, identity, session=session)
+        unset = (
+            {"source_check": "", "source_unavailable": ""}
+            if self._clears_source_check(activity)
+            else {}
+        )
+        if "_category_ai" not in activity:
+            unset["_category_ai"] = ""
         result = self._collection.find_one_and_update(
             identity,
             {
                 "$set": {**self._stored_fields(activity), "last_seen_at": now},
                 "$setOnInsert": {"first_collected_at": now},
-                **(
-                    {"$unset": {"source_check": "", "source_unavailable": ""}}
-                    if self._clears_source_check(activity)
-                    else {}
-                ),
+                **({"$unset": unset} if unset else {}),
             },
             upsert=True,
             return_document=True,
@@ -554,11 +570,137 @@ class ActivityRepository:
 
     # ── 조회 ────────────────────────────────────────────────────────────
 
+    def category_counts(self) -> dict[str, int]:
+        """대분류와 중분류 조합별 공개 건수를 집계한 후 코드별로 합산한다."""
+        rows = self._collection.aggregate(
+            [
+                {"$match": build_filter_query()},
+                {
+                    "$group": {
+                        "_id": {"main": "$main_category", "subs": "$sub_categories"},
+                        "count": {"$sum": 1},
+                    }
+                },
+            ]
+        )
+        counts: Counter[str] = Counter()
+        for row in rows:
+            key = row["_id"]
+            if key.get("main"):
+                counts[key["main"]] += row["count"]
+                for sub in set(key.get("subs") or []):
+                    counts[sub] += row["count"]
+        return dict(counts)
+
+    def backfill_categories(
+        self, *, apply: bool, limit: int, fallback: CategoryFallback | None = None
+    ) -> dict:
+        """원본을 묶어 읽어 탐색 분류만 보충한다. 재수집과 경합한 문서는 건너뛴다."""
+        stats: Counter[str] = Counter()
+        sources: dict[str, Counter[str]] = defaultdict(Counter)
+        fields = (
+            "summary",
+            "_category_ai",
+            "source",
+            "source_native_id",
+            "category",
+            "title",
+            "main_category",
+            "sub_categories",
+            "last_seen_at",
+        )
+        docs = self._collection.find({}, dict.fromkeys(fields, 1)).sort("_id", 1).limit(limit)
+        while batch := list(islice(docs, 500)):
+            by_source: dict[str, list[dict]] = defaultdict(list)
+            for doc in batch:
+                by_source[doc["source"]].append(doc)
+            for source, items in by_source.items():
+                raw = {}
+                if source in SOURCE_NORMALIZERS:
+                    ids = [d["source_native_id"] for d in items]
+                    raw = {
+                        r["source_native_id"]: r
+                        for r in self._db[f"raw_{source}"].find(
+                            {"source_native_id": {"$in": ids}},
+                            dict.fromkeys(
+                                (
+                                    "source_native_id",
+                                    *RAW_FIELDS,
+                                ),
+                                1,
+                            ),
+                        )
+                    }
+                for item in items:
+                    result = classify(item, raw.get(item["source_native_id"]))
+                    detail = sources[source]
+                    detail["total"] += 1
+                    if result["sub_categories"]:
+                        detail["rule"] += 1
+                    elif reuse_fallback(item, result, item.get("_category_ai")):
+                        detail["cached"] += 1
+                    elif fallback and fallback.fill(item, result):
+                        detail["ai"] += 1
+                    else:
+                        detail["without_sub"] += 1
+                    stats["total"] += 1
+                    stats[result["main_category"] or "unknown"] += 1
+                    stats.update(result["sub_categories"])
+                    if not result["sub_categories"]:
+                        stats["without_sub"] += 1
+                    if item.get("_category_ai") == result.get("_category_ai") and all(
+                        item.get(k) == v for k, v in result.items()
+                    ):
+                        continue
+                    stats["changed"] += 1
+                    if apply:
+                        stats["updated" if self._save_categories(item, result) else "conflict"] += 1
+        if fallback:
+            stats["ai_calls"] = fallback.calls
+            stats["ai_errors"] = fallback.errors
+            if fallback.error_status:
+                stats["ai_error_status"] = fallback.error_status
+        return {**stats, "sources": dict(sources)}
+
+    def _save_categories(self, item: dict, result: dict) -> bool:
+        def update(session=None):
+            doc = self._collection.find_one_and_update(
+                {
+                    k: item.get(k)
+                    for k in (
+                        "_id",
+                        "last_seen_at",
+                        "_category_ai",
+                        "summary",
+                        "category",
+                        "title",
+                        "main_category",
+                        "sub_categories",
+                    )
+                },
+                {
+                    "$set": result,
+                    **({} if "_category_ai" in result else {"$unset": {"_category_ai": ""}}),
+                },
+                return_document=True,
+                session=session,
+            )
+            if doc and get_settings().ai_index_events_enabled:
+                self._emit_search_event(doc, session=session)
+            return doc is not None
+
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(update)
+        return update()
+
     def find_many(
         self,
         *,
         source: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
@@ -572,6 +714,8 @@ class ActivityRepository:
         return self._search.find_many(
             source=source,
             category=category,
+            main_category=main_category,
+            sub_categories=sub_categories,
             period_status=period_status,
             region=region,
             keyword=keyword,
@@ -588,6 +732,8 @@ class ActivityRepository:
         *,
         source: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
@@ -603,6 +749,8 @@ class ActivityRepository:
         return self._search.find_many_cursor(
             source=source,
             category=category,
+            main_category=main_category,
+            sub_categories=sub_categories,
             period_status=period_status,
             region=region,
             keyword=keyword,
@@ -660,6 +808,8 @@ class ActivityRepository:
         *,
         source: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
@@ -672,6 +822,8 @@ class ActivityRepository:
         docs, total = self.find_many(
             source=source,
             category=category,
+            main_category=main_category,
+            sub_categories=sub_categories,
             period_status=period_status,
             region=region,
             keyword=keyword,

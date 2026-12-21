@@ -44,6 +44,7 @@ _SPECIAL_FIELDS = frozenset(
         "benefits",
         "also_available_on",
         "regions",
+        "sub_categories",
         "tags",
         "eligibility_rule",
         "refinement_version",
@@ -98,6 +99,7 @@ def to_dto(doc: dict) -> CommonActivity:
     kwargs["application"] = ApplicationInfo(**application) if application else None
     kwargs["benefits"] = [BenefitItem(**b) for b in (doc.get("benefits") or [])]
     kwargs["regions"] = list(doc.get("regions") or [])
+    kwargs["sub_categories"] = list(doc.get("sub_categories") or [])
     kwargs["tags"] = list(doc.get("tags") or [])
     kwargs["eligibility_rule"] = _eligibility_rule_from_doc(doc.get("eligibility_rule"))
     kwargs["refinement_version"] = doc.get("refinement_version") or 1

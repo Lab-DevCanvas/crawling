@@ -10,8 +10,16 @@
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from src.api.schemas.activity import ActivityListResponse, ActivityRead, ActivitySearchResponse
+from src.api.schemas.activity import (
+    ActivityListResponse,
+    ActivityRead,
+    ActivitySearchResponse,
+    CategoriesResponse,
+    CategoryCount,
+    CategoryGroup,
+)
 from src.core.services.activity_period import current_period_status, today_kst
+from src.core.services.collection.taxonomy import LABELS, RULES
 
 
 def to_activity_read(doc: Mapping[str, Any]) -> ActivityRead:
@@ -46,4 +54,22 @@ def to_activity_search_response(
     마지막 페이지다."""
     return ActivitySearchResponse(
         items=[to_activity_read(d) for d in docs], next_cursor=next_cursor
+    )
+
+
+def to_categories_response(counts: dict[str, int]) -> CategoriesResponse:
+    return CategoriesResponse(
+        items=[
+            CategoryGroup(
+                code=main,
+                label=label,
+                count=counts.get(main, 0),
+                sub_categories=[
+                    CategoryCount(code=code, label=name, count=counts.get(code, 0))
+                    for code, (name, _) in RULES.items()
+                    if code.startswith(f"{main}_")
+                ],
+            )
+            for main, label in LABELS.items()
+        ]
     )

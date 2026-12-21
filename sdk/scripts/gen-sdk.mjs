@@ -76,9 +76,14 @@ function paramTsType(param) {
   // enum 파라미터(예: /raw/{source}의 source)는 $ref로 다른 스키마(RawSource 등)를 가리킨다 —
   // 이걸 놓치면 string으로 떨어져서 enum 타입 안전성이 조용히 사라진다(리뷰에서 발견된 버그).
   if (schema.$ref) return refToTsType(schemaRefName(schema));
-  const types = schema.anyOf ? schema.anyOf.map((s) => s.type) : [schema.type];
-  const tsUnion = types
-    .map((t) => (t === "integer" || t === "number" ? "number" : t === "boolean" ? "boolean" : t === "null" ? "undefined" : "string"))
+  const tsUnion = (schema.anyOf ?? [schema])
+    .map((member) => {
+      if (member.$ref) return refToTsType(schemaRefName(member));
+      if (member.type === "array") return `Array<${paramTsType({ schema: member.items })}>`;
+      if (member.type === "integer" || member.type === "number") return "number";
+      if (member.type === "boolean") return "boolean";
+      return member.type === "null" ? "undefined" : "string";
+    })
     .filter((t, i, arr) => arr.indexOf(t) === i)
     .join(" | ");
   return tsUnion || "string";

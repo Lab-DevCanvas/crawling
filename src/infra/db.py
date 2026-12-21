@@ -148,6 +148,8 @@ def ensure_indexes(db: Database | None = None) -> None:
 SEARCH_INDEX_NAMES: Final = (
     "idx_text_search",
     "idx_category",
+    "idx_main_category",
+    "idx_sub_categories",
     "idx_regions",
     "idx_period_status",
     "idx_period_range",
@@ -183,6 +185,8 @@ def _ensure_search_indexes(db: Database) -> None:
     # 날짜·지역·카테고리 필터는 각각 단일 필드 인덱스로 충분하다(조합 필터는 검색 API가 실제로
     # 어떤 조합을 자주 쓰는지 관찰한 뒤 복합 인덱스로 최적화해도 늦지 않다 — 지금은 각 필드가
     # 독립적으로도 자주 걸릴 후보라 단일 인덱스부터).
+    col.create_index("main_category", name="idx_main_category")
+    col.create_index("sub_categories", name="idx_sub_categories")
     col.create_index("category", name="idx_category")
     col.create_index("regions", name="idx_regions")
     col.create_index("period_status", name="idx_period_status")

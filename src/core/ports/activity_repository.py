@@ -23,11 +23,15 @@ from typing import Protocol
 
 
 class ActivityRepositoryPort(Protocol):
+    def category_counts(self) -> dict[str, int]: ...
+
     def find_many(
         self,
         *,
         source: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,
@@ -48,6 +52,8 @@ class ActivityRepositoryPort(Protocol):
         *,
         source: str | None = None,
         category: str | None = None,
+        main_category: str | None = None,
+        sub_categories: list[str] | None = None,
         period_status: str | None = None,
         region: str | None = None,
         keyword: str | None = None,

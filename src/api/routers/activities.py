@@ -28,6 +28,7 @@ from src.api.params.activities import (
     IncludeMergedQuery,
     LimitQuery,
     ListIncludeUnpublishedQuery,
+    MainCategoryQuery,
     PageQuery,
     PageSizeQuery,
     PeriodStatusQuery,
@@ -35,6 +36,7 @@ from src.api.params.activities import (
     SearchIncludeUnpublishedQuery,
     SearchTextQuery,
     SourceQuery,
+    SubCategoriesQuery,
 )
 from src.api.presenters.activity_presenter import (
     to_activity_list_response,
@@ -71,6 +73,8 @@ OPERATOR_ONLY = [Depends(require_operator)]
 def list_activities(
     source: SourceQuery = None,
     category: CategoryQuery = None,
+    main_category: MainCategoryQuery = None,
+    sub_categories: SubCategoriesQuery = None,
     period_status: PeriodStatusQuery = None,
     include_merged: IncludeMergedQuery = False,
     include_unpublished: ListIncludeUnpublishedQuery = False,
@@ -81,6 +85,8 @@ def list_activities(
     docs, total = service.list_activities(
         source=source,
         category=category,
+        main_category=main_category,
+        sub_categories=sub_categories,
         period_status=period_status,
         include_merged=include_merged,
         include_unpublished=include_unpublished,
@@ -108,6 +114,8 @@ def list_review_queue(
 def search_activities(
     query: SearchTextQuery = None,
     category: CategoryQuery = None,
+    main_category: MainCategoryQuery = None,
+    sub_categories: SubCategoriesQuery = None,
     region: RegionQuery = None,
     deadline_before: DeadlineBeforeQuery = None,
     deadline_after: DeadlineAfterQuery = None,
@@ -128,6 +136,8 @@ def search_activities(
     docs, next_cursor = service.search_activities(
         query=query,
         category=category,
+        main_category=main_category,
+        sub_categories=sub_categories,
         region=region,
         deadline_before=deadline_before,
         deadline_after=deadline_after,

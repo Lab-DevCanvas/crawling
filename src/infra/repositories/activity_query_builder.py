@@ -28,6 +28,8 @@ def build_filter_query(
     *,
     source: str | None = None,
     category: str | None = None,
+    main_category: str | None = None,
+    sub_categories: list[str] | None = None,
     period_status: str | None = None,
     region: str | None = None,
     publish_status: str | None = None,
@@ -38,6 +40,10 @@ def build_filter_query(
     query: dict = {}
     if source:
         query["source"] = source
+    if main_category:
+        query["main_category"] = main_category
+    if sub_categories:
+        query["sub_categories"] = {"$in": sub_categories}
     if category:
         query["category"] = category
     if period_status:

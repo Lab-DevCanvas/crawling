@@ -271,6 +271,8 @@ class CommonActivity:
     raw_period_text: str | None  # 원본 기간 텍스트(검증용 원본 보존, 대부분 소스는 None)
     first_collected_at: datetime  # 이 문서가 처음 저장된 시각(UTC, 재수집돼도 안 바뀜)
     last_seen_at: datetime  # 가장 최근 수집에서 이 문서가 갱신된 시각(UTC)
+    main_category: str | None = None
+    sub_categories: list[str] = field(default_factory=list)
     also_available_on: list[CrossSourceRef] = field(
         default_factory=list
     )  # 이 활동을 볼 수 있는 다른 출처 목록(중복 자동 매칭으로 채워짐, 위 설명 참고)

@@ -20,6 +20,7 @@ from src.collectors.housing.applyhome.applyhome import detail_url as applyhome_d
 from src.collectors.period import judge_period, today_kst
 from src.core.services.collection.collected_content import collected_content
 from src.core.services.collection.structured_fields import structured_fields
+from src.core.services.collection.taxonomy import classify
 
 CategoryValue = (
     str  # 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES
@@ -329,4 +330,5 @@ def normalize_item(source: str, item: dict) -> dict | None:
     normalized["collected_content"] = collected_content(source, item)
     normalized.update(structured_fields(source, item, normalized["category"]))
     normalized["opportunity_id"] = f"{source}:{normalized['source_native_id']}"
+    normalized.update(classify(normalized, item))
     return normalized

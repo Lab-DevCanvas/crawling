@@ -109,7 +109,7 @@ function authHeader(options: RequestOptions): Record<string, string> {
 export interface RequestOptions {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
-  query?: Record<string, string | number | boolean | undefined>;
+  query?: Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>;
   body?: unknown;
   /**
    * 이 요청에는 토큰을 붙이지 않고 401에 갱신도 걸지 않는다.
@@ -131,7 +131,11 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]
   }
   if (query) {
     for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+      if (Array.isArray(value)) {
+        for (const entry of value) url.searchParams.append(key, String(entry));
+      } else if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
     }
   }
   return url.toString();

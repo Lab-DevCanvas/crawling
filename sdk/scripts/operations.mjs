@@ -43,6 +43,7 @@ export const OPERATION_NAMES = {
   interest_similarities_ai_interest_similarities_post: { name: "interestSimilarities", group: "ai" },
   search_ai_ai_search_post: { name: "searchAI", group: "ai" },
   health_health_get: { name: "getHealth", group: "health" },
+  list_categories_categories_get: { name: "listCategories", group: "activities" },
   list_activities_activities_get: { name: "listActivities", group: "activities" },
   search_activities_activities_search_get: { name: "searchActivities", group: "activities" },
   upsert_activity_activities_put: { name: "upsertActivity", group: "activities" },

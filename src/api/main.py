@@ -39,6 +39,7 @@ from src.api.routers import (
     activities,
     ai,
     auth,
+    categories,
     crawl_jobs,
     dashboard,
     marketing_cards,
@@ -183,6 +184,7 @@ _OPERATOR_ONLY = [Depends(require_operator)]
 app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(activities.router)
+app.include_router(categories.router)
 app.include_router(ai.router)
 app.include_router(raw.router)
 app.include_router(crawl_jobs.router, dependencies=_OPERATOR_ONLY)
