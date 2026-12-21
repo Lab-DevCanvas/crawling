@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.21 · 최종 갱신: 2026-12-18
+> 버전: 2.22 · 최종 갱신: 2026-12-21
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -653,6 +653,42 @@ fixture" 절)이 깨진다. 대신 원자성이 실제로 필요한 지점만 �
 저장됐는데 common 쓰기가 실패한 문서"가 남을 수 있다는 것이고, 그런 문서는 다음 수집에서 같은
 raw를 다시 정규화해 복구된다.
 
+## 공고 탐색 분류
+
+`main_category`는 대표 대분류 하나, `sub_categories`는 그 안에서 일치하는 중분류 코드 배열이다.
+코드·한글 이름과 규칙은 [탐색 분류 모듈](../src/core/services/collection/taxonomy.py)이 관리한다.
+수집 시 원본 목록 구분과 분야, 제목, 경력 조건 등을 사용한다. 학비 보조, 아이디어톤, 채용 행사처럼
+제목에서 목적이 분명하면 수집 목록과 다른 대분류에 배정할 수 있다. 일반복지와 청년복지를 구분하며
+체험단과 글쓰기 공고에는 독립된 중분류를 부여한다. 기존 `category`와 AI 정제 결과는
+그대로 유지한다. 대분류 미확정은 null, 중분류 근거가 없으면 빈 배열로 반환한다.
+
+- `GET /categories`는 공개 목록의 기본 조건으로 집계하며, 공고가 없는 분류도 0건으로 반환한다.
+  마감 공고도 포함한다. 중분류가 없거나 여러 개인 공고가 있어 하위 건수 합계는 상위 건수와 다를 수 있다.
+- `GET /activities`와 `GET /activities/search`에서 `main_category=CONTEST&sub_categories=CONTEST_IDEA&sub_categories=CONTEST_DESIGN`은
+  공모전 중 아이디어 또는 디자인에 해당하는 공고를 찾는다. 다른 필터와는 모두 함께 만족해야 한다.
+- 기존 공고는 재수집 또는 분류 보충 전까지 새 필터·집계에서 빠진다.
+  `python scripts/backfill_categories.py`로 전체 원장의 분포와 변경 예정 건수를 확인한다.
+  `--limit 500`은 앞 500건만 확인한다. `--apply`를 붙이면 바뀐 탐색 분류와 관련 근거만 저장하고 수집 시각을 유지한다.
+  동시 변경으로 건너뛴 건은 `conflict`에 집계되며 다시 실행하면 된다.
+  전체 원장에는 비공개·병합 공고도 있으므로 공개 건수와 다를 수 있다.
+
+### 중분류 보충과 소스별 분포
+
+집계의 `sources`에는 소스별 전체 건수(`total`), 규칙 일치(`rule`), 이전 AI 판정 재사용(`cached`),
+신규 AI 판정(`ai`), 중분류 미확정(`without_sub`)이 나온다. 0인 항목은 생략한다.
+
+기본 AI 호출 수는 0이다. `--ai-limit 3`을 추가하면 대분류가 있고 중분류가 비어 있는 공고에
+최대 세 번 호출한다. **미리보기에서도 비용이 발생할 수 있다.** 제목과 요약에서 URL·연락처 패턴을
+가리고 앞 1,800자까지 보낸다. [검증 규칙](../src/core/services/refinement/category_fallback.py)은
+전체 중분류 중 하나와 모델 신뢰도 0.85 이상, 원문에 있는 4~180자 인용을 요구한다. 인용에 해당
+중분류의 규칙과 일치하는 표현이 있어야 한다. 중분류 코드에서 대분류를 결정하므로 규칙 단계의
+대분류도 바뀔 수 있다. 인용 일치만으로 대상이나 목적의 정확성이 보장되지는 않는다. 공급자 오류가
+나면 추가 호출을 중단하되 규칙 처리는 계속한다. 종료 코드는 1이며 `ai_errors`와 가능한 경우
+`ai_error_status`로 확인한다. 이미 저장한 결과를 되돌리지는 않는다.
+
+내부 필드 `_category_ai`는 코드·인용·신뢰도·입력 해시를 저장한다. 재수집 시 규칙이 우선이며
+규칙 단계의 대분류와 전송 대상 텍스트가 같을 때만 이전 판정을 현재 기준으로 다시 검증한다. 공개 응답에는 근거를 싣지 않는다.
+
 ## 검색 인덱스 — 별도 검색 엔진 없이 MongoDB 네이티브 인덱스로 구현
 
 "색인 문서 스키마 / 인덱서 워커 / 재색인 명령"이라는 구성은 보통 별도
@@ -671,6 +707,8 @@ Compute Engine e2-micro + OS cron)", `docs/secrets-and-config.md` "팀 공유 Mo
 | 인덱스 | 필드 | 용도 |
 |---|---|---|
 | `idx_text_search` | `title`/`organization.name`/`summary` (복합 텍스트 인덱스, weights 10/5/1) | 제목·기관·본문 요약 텍스트 색인 — 필드와 가중치는 표에 다시 적었을 뿐이고 **값의 출처는 `src/core/types/persistence/keyword_search.py`**(아래 설명) |
+| `idx_main_category` | `main_category` | 탐색 대분류 |
+| `idx_sub_categories` | `sub_categories` | 중분류 배열 |
 | `idx_category` | `category` | 카테고리 필터 |
 | `idx_regions` | `regions`(배열) | 지역 필터 — 스칼라 값으로 쿼리하면 Mongo가 배열 포함 여부로 자동 해석 |
 | `idx_period_status` | `period_status` | 날짜(기간 상태) 필터 |

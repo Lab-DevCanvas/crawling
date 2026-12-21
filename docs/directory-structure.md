@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.77 · 최종 갱신: 2026-12-20
+> 버전: 1.78 · 최종 갱신: 2026-12-21
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -319,6 +319,7 @@
 │   ├── check_collection_parity.py  # 셸 수집 경로와 DAG 배선이 같은 명령을 띄우는지 검사 진입점
 │   ├── check_index_parity.py       # 배포가 세운 묶음과 색인 배선이 같은 신원으로 닿는지 검사 진입점(값·신원·울타리)
 │   ├── check_registration.py       # 새로 더한 구조물이 등록될 자리에 전부 등록됐는지 검사 진입점
+│   ├── backfill_categories.py # 탐색 대분류와 중분류 보충(기본 미리보기)
 │   ├── backfill_collected_content.py # 누락 상세와 원문 표시 내용 보충(기본 미리보기)
 │   ├── backfill_jobkorea_application_urls.py # 잡코리아 홈페이지 지원 주소 보충
 │   ├── backfill_saramin_ocr.py           # 사람인 포스터 검토와 본문 보충
