@@ -1,4 +1,4 @@
-> 버전: 1.0 · 최종 갱신: 2026-12-21
+> 버전: 1.1 · 최종 갱신: 2026-12-22
 > 역할/범위: 자동화가 **어디서 시작해 어느 코드를 지나고 무엇이 지키는지** 한 장으로 짚는 지도.
 > 각 자동화의 규칙과 값은 여기서 정하지 않는다 — 마지막 칸의 문서가 소유한다.
 
@@ -75,11 +75,11 @@ flowchart LR
 
 | | |
 |---|---|
-| 시작 | 공개 API의 요청마다. 배치는 `scripts/audit_trail.py`를 지난 예외만 |
-| 지나는 코드 | 오류 `src/api/errors/handlers.py` → `src/infra/error_tracking_sentry.py`. 사용 `src/api/services/request_analytics.py` → `src/infra/product_analytics_posthog.py` |
+| 시작 | 공개 API의 요청마다(오류·걸린 시간 10% 표본). 배치는 `scripts/audit_trail.py`를 지난 예외만. 수집 회차가 끝날 때마다 정기 감시 소식 |
+| 지나는 코드 | 오류 `src/api/errors/handlers.py` → `src/infra/error_tracking_sentry.py`. 걸린 시간 `src/api/services/request_tracing.py` → 같은 구현. 정기 감시 `dags/collect_sources.py` → `scripts/orchestration/cron_monitor.py`. 사용 `src/api/services/request_analytics.py` → `src/infra/product_analytics_posthog.py` |
 | 무엇이 나가는가 | `pipelines/product_events.toml`의 선언, 가리기 `src/shared/pii_mask.py` |
-| 지키는 시험 | `test_error_tracking.py` · `test_product_analytics.py` · `test_product_events.py` · `test_pii_mask.py`, 선언 검사 `scripts/check_product_events.py` |
-| 켜는 방법 | 값을 넣고 배포 워크플로를 한 번 실행한다 |
+| 지키는 시험 | `test_error_tracking.py` · `test_request_tracing.py` · `test_cron_monitor.py` · `test_product_analytics.py` · `test_product_events.py` · `test_pii_mask.py`, 선언 검사 `scripts/check_product_events.py` |
+| 켜는 방법 | 값을 넣고 배포 워크플로를 한 번 실행한다(운영은 켜져 있다) |
 | 문서 | [제품 분석](./product-analytics.md) 9절 |
 
 ## 3. 고장이 났을 때 따라가는 순서
