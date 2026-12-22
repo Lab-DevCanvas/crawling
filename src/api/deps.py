@@ -26,6 +26,7 @@ from src.api.services.source_config_service import SourceConfigService
 from src.core.ports.decision import DecisionPort
 from src.core.ports.product_analytics import ProductAnalyticsPort
 from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
+from src.infra.activity_cache import ActivityCache, redis_client
 from src.infra.crawl_runner import MongoCrawlRunner
 from src.infra.db import get_db
 from src.infra.repositories.activity_repository import ActivityRepository
@@ -64,8 +65,12 @@ def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepositor
 
 def get_activity_service(
     repository: ActivityRepository = Depends(get_activity_repository),
+    db: Database = Depends(get_db),
 ) -> ActivityService:
-    return ActivityService(repository)
+    from src.shared.config import get_settings
+
+    url = get_settings().activity_redis_url
+    return ActivityService(repository, ActivityCache(db, redis_client(url)) if url else None)
 
 
 def get_raw_repository(source: RawSource, db: Database = Depends(get_db)) -> RawRepository:

@@ -89,6 +89,8 @@ def _machine_section(machine_id: str, body: dict[str, object]) -> list[str]:
 def _describe(container: object) -> str:
     """컨테이너를 **무슨 일을 하는가**로 적는다 — 이름만 적으면 처음 보는 사람에게 뜻이 없다."""
     app = getattr(container, "app", None)
+    if getattr(container, "name", None) == "taco-redis":
+        return "Redis 공개 공고 캐시"
     if app == "src.api.main:app":
         return "공개 API(검색·조회)"
     if app == "src.api.workbench:app":
@@ -126,7 +128,7 @@ def render() -> str:
     machines: dict[str, dict[str, object]] = machines_raw if isinstance(machines_raw, dict) else {}
     flows_raw = raw.get("flows")
     flows: list[dict[str, object]] = flows_raw if isinstance(flows_raw, list) else []
-    version = "1.0"
+    version = "1.1"
     updated = _updated(raw)
     lines = [_HEADER.format(version=version, updated=updated).rstrip()]
     for machine_id, body in machines.items():

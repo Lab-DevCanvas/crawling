@@ -16,6 +16,7 @@ uvicorn[standard]==0.52.4
 pydantic==2.13.4
 pydantic-settings==2.15.0
 pymongo>=4.8
+redis>=5,<6
 dnspython>=2.0  # mongodb+srv:// 접속 문자열(Atlas 등) 파싱에 필요
 anthropic>=0.40  # 2단계 AI 구조화 추출/카테고리 분류/자격조건 변환/중복판정/품질게이트(Claude API 직접 호출)
 

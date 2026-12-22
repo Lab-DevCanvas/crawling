@@ -118,6 +118,15 @@ def test_the_collection_dag_declares_that_asset_as_an_outlet(dagbag):
     assert COLLECTION_ROUND.name in names
 
 
+def test_cache_runs_only_after_index_verification(dagbag):
+    dag = dagbag.dags["index_changes"]
+    assert dag.get_task("verify").upstream_task_ids == {"index"}
+    cache = dag.get_task("refresh_cache")
+    assert cache.upstream_task_ids == {"verify"}
+    assert cache.trigger_rule == "all_success"
+    assert cache.retries == 1
+
+
 def test_the_index_task_is_not_retried_by_the_orchestrator(dagbag):
     """재시도와 포기 판단은 작업 상태를 들고 있는 저장소가 소유한다. 여기서 또 세면 같은 실패가
     두 번 세어져 설계보다 빨리 포기 상태에 닿는다."""

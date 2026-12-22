@@ -1,0 +1,122 @@
+"""공개 캐시의 응답 동일성, 교체 순서, 장애와 운영자 변경을 검증한다."""
+
+from unittest.mock import Mock
+
+import pytest
+from redis.exceptions import ConnectionError
+
+from scripts import refresh_activity_cache
+from scripts.orchestration.containers import CommandResult, ContainerSpec
+from scripts.orchestration.containers import refresh_activity_cache as run_refresh
+from src.infra.activity_cache import ActivityCache, invalidate
+from src.infra.repositories.activity_repository import ActivityRepository
+from src.shared.config import get_settings
+from tests.api.test_activities import SAMPLE_ACTIVITY
+
+
+@pytest.fixture
+def cache(monkeypatch, fake_db):
+    values = {}
+    redis = Mock()
+    redis.get.side_effect = values.get
+    redis.set.side_effect = lambda name, value, ex: values.update({name: value})
+    redis.exists.side_effect = lambda *keys: sum(key in values for key in keys)
+    monkeypatch.setattr(get_settings(), "activity_redis_url", "redis://test")
+    monkeypatch.setattr("src.api.deps.redis_client", lambda url: redis)
+    monkeypatch.setattr(refresh_activity_cache, "redis_client", lambda url: redis)
+    monkeypatch.setattr(refresh_activity_cache, "get_batch_db", lambda: fake_db)
+    return redis
+
+
+def test_prepared_pages_match_api(client, cache, monkeypatch):
+    client.put("/activities", json=SAMPLE_ACTIVITY).raise_for_status()
+    paths = [
+        "/activities?page=1&page_size=100",
+        "/activities?page_size=1",
+        "/activities?category=contest&page_size=25",
+        "/categories",
+        "/activities",
+        "/activities?main_category=CONTEST",
+    ]
+    expected = [client.get(url).json() for url in paths]
+    cache.reset_mock()
+    refresh_activity_cache.refresh()
+    assert cache.set.call_count == 14
+    with monkeypatch.context() as patch:
+        for method in ("category_counts", "find_many"):
+            patch.setattr(ActivityRepository, method, Mock(side_effect=AssertionError))
+        assert [client.get(url).json() for url in paths] == expected
+    for params in ("page=2", "page_size=2", "period_status=ongoing", "source=other"):
+        client.get("/activities?" + params).raise_for_status()
+    assert cache.set.call_count == 18
+    for params in ("include_unpublished=true", "include_merged=true"):
+        client.get("/activities?" + params).raise_for_status()
+    assert cache.set.call_count == 18
+
+
+def test_hide_during_outage(client, cache):
+    created = client.put("/activities", json=SAMPLE_ACTIVITY).json()
+    assert client.get("/activities").json()["total"] == 1
+    old = cache.get.side_effect
+    cache.get.side_effect = ConnectionError()
+    client.patch(
+        f"/activities/{created['id']}/publish-status", json={"publish_status": "HIDDEN"}
+    ).raise_for_status()
+    assert client.get("/activities").json()["total"] == 0
+    cache.get.side_effect = old
+    assert client.get("/activities").json()["total"] == 0
+
+
+def test_refresh_failure_and_concurrent_change(cache, fake_db):
+    store = ActivityCache(fake_db, cache)
+    refresh_activity_cache.refresh()
+    old = store._version()
+    cache.set.side_effect = ConnectionError()
+    with pytest.raises(ConnectionError):
+        refresh_activity_cache.refresh()
+    assert store._version() == old
+    assert store.read("other", 60, lambda: {"x": 1}) == {"x": 1}
+    cache.set.side_effect = lambda *args, **kwargs: invalidate(fake_db)
+    cache.exists.side_effect = lambda *keys: len(keys)
+    with pytest.raises(RuntimeError, match="버전 변경"):
+        refresh_activity_cache.refresh()
+
+
+def test_refresh_command():
+    runner = Mock(return_value=CommandResult(exit_code=1, stdout="", stderr=""))
+    with pytest.raises(RuntimeError):
+        run_refresh(ContainerSpec("api", "400m", ".env"), trace_id="index-123", runner=runner)
+    command = runner.call_args.args[0]
+    assert "taco-cache" in command
+    assert any(part.endswith("=index-123") for part in command)
+    assert command[-3:] == ["python", "-m", "scripts.refresh_activity_cache"]
+
+
+def test_new_round_switches_pages_together(client, cache, fake_db):
+    refresh_activity_cache.refresh()
+    before = client.get("/categories").json()
+    repo = ActivityRepository(fake_db)
+    activity_id = repo.upsert_one(SAMPLE_ACTIVITY)
+    assert client.get("/categories").json() == before
+    assert client.get("/activities").json()["total"] == 0
+
+    cache.exists.side_effect = lambda *keys: len(keys) - 1
+    with pytest.raises(RuntimeError, match="검증 실패"):
+        refresh_activity_cache.refresh()
+    assert client.get("/activities").json()["total"] == 0
+
+    cache.exists.side_effect = lambda *keys: len(keys)
+    refresh_activity_cache.refresh()
+    assert client.get("/categories").json() != before
+    assert client.get("/activities").json()["total"] == 1
+    client.delete(f"/activities/{activity_id}").raise_for_status()
+    assert client.get("/activities").json()["total"] == 0
+    assert client.get("/categories").json() == before
+
+
+def test_subcategory_order_does_not_split_cache(client, cache):
+    codes = ["CONTEST_DESIGN", "CONTEST_AI_SOFTWARE"]
+    for group in (codes, codes[::-1], codes + codes):
+        client.get("/activities", params={"sub_categories": group}).raise_for_status()
+    assert cache.set.call_count == 1
+    assert cache.set.call_args.kwargs["ex"] == 21600

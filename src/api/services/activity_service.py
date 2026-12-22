@@ -2,11 +2,15 @@
 ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 계층.
 
 역할/범위: "무엇을, 왜" 하는지(예: 페이지네이션 상한 강제, 존재하지 않는 ID 처리)는 여기서 결정한다.
-"어떻게 DB에서 가져오는지"는 모른다(ActivityRepository에 위임). 지금은 로직이 얇지만, 앞으로 여러
-리포지토리를 조합하거나 캐싱/알림 등이 붙을 자리를 미리 분리해둔 것 — 라우터가 비대해지는 것을 막는다.
+"어떻게 DB에서 가져오는지"는 모른다(ActivityRepository에 위임). 공개 목록과 분류 집계에만 공유 캐시를 적용한다.
 """
 
+import json
+from hashlib import sha256
+
+from src.core.ports.activity_cache import ActivityCachePort
 from src.core.ports.activity_repository import ActivityRepositoryPort
+from src.core.services.activity_period import today_kst
 from src.core.services.refinement.quality_gate import HIDDEN, PUBLISHED, REVIEW_REQUIRED
 from src.shared.errors.activity import (
     ActivityNotFoundError,
@@ -24,11 +28,14 @@ ALLOWED_PUBLISH_STATUSES = {PUBLISHED, REVIEW_REQUIRED, HIDDEN}
 
 
 class ActivityService:
-    def __init__(self, repository: ActivityRepositoryPort):
+    def __init__(self, repository: ActivityRepositoryPort, cache: ActivityCachePort | None):
+        self._cache = cache
         self._repository = repository
 
     def category_counts(self) -> dict[str, int]:
-        return self._repository.category_counts()
+        if self._cache is None:
+            return self._repository.category_counts()
+        return self._cache.read("categories", 86400, self._repository.category_counts)
 
     def list_activities(
         self,
@@ -51,19 +58,40 @@ class ActivityService:
         메서드까지만 준비해둔다."""
         page_size = min(page_size, MAX_PAGE_SIZE)
         skip = max(page - 1, 0) * page_size
-        return self._repository.find_many(
-            source=source,
-            category=category,
-            main_category=main_category,
-            sub_categories=sub_categories,
-            period_status=period_status,
-            region=region,
-            keyword=keyword,
-            include_merged=include_merged,
-            include_unpublished=include_unpublished,
-            skip=skip,
-            limit=page_size,
-        )
+
+        def load() -> dict:
+            items, total = self._repository.find_many(
+                source=source,
+                category=category,
+                main_category=main_category,
+                sub_categories=sub_categories,
+                period_status=period_status,
+                region=region,
+                keyword=keyword,
+                include_merged=include_merged,
+                include_unpublished=include_unpublished,
+                skip=skip,
+                limit=page_size,
+            )
+            return {"items": items, "total": total}
+
+        if self._cache is None or include_unpublished or include_merged or keyword or region:
+            result = load()
+        else:
+            filters = [
+                source,
+                category,
+                main_category,
+                sorted(set(sub_categories or [])),
+                period_status,
+                today_kst().isoformat() if period_status else None,
+                skip,
+                page_size,
+            ]
+            digest = sha256(json.dumps(filters).encode()).hexdigest()
+            ttl = 3600 if skip or period_status else 21600 if sub_categories else 86400
+            result = self._cache.read(f"list:{digest}", ttl, load)
+        return result["items"], result["total"]
 
     def search_activities(
         self,
@@ -111,7 +139,7 @@ class ActivityService:
 
     def create_or_update_activity(self, activity: dict) -> dict:
         """단건 upsert 후 최신 문서를 반환한다(수동 등록/수정용 CRUD 엔드포인트에서 사용)."""
-        activity_id = self._repository.upsert_one(activity)
+        activity_id = self._repository.upsert_one(activity, manual=True)
         doc = self._repository.find_by_id(activity_id)
         assert doc is not None  # 방금 upsert한 문서라 반드시 존재함
         return doc

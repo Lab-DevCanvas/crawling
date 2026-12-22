@@ -44,6 +44,7 @@ def _env(name: str, default: str) -> str:
 
 #: 회차 상한을 작업 제한 시간보다 늘리는 폭. 앞뒤 준비 작업이 돌 시간이다.
 ROUND_MARGIN: Final = timedelta(minutes=15)
+CACHE_REFRESH_RETRIES: Final = 1
 
 #: 컨테이너 시간 제한을 작업 제한 시간보다 앞당기는 폭(초).
 CONTAINER_TIME_LIMIT_MARGIN_SECONDS: Final = 60

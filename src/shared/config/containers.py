@@ -62,6 +62,12 @@ CONTAINERS: Final[tuple[DeployedContainer, ...]] = (
         public_path="/",
     ),
     DeployedContainer(
+        name="taco-redis",
+        memory_env="REDIS_MEMORY_LIMIT",
+        machine="taco-crawling-vm",
+        revision_checked=False,
+    ),
+    DeployedContainer(
         name="taco-workbench",
         machine="taco-crawling-vm",
         app="src.api.workbench:app",

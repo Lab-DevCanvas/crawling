@@ -1,13 +1,14 @@
 """
-색인 DAG — 수집이 끝나면 바뀐 공고를 벡터 저장소에 반영한다.
+색인 DAG — 수집이 끝나면 바뀐 공고를 벡터 저장소에 반영하고 검증 성공 후 공개 캐시를 교체한다.
 
-**이 파일에는 배선만 둔다.** 실제로 하는 일은 `scripts/orchestration/indexing.py`에, 값은
+**이 파일에는 배선만 둔다.** 색인과 캐시 실행은 `scripts/orchestration/indexing.py`와
+`scripts/orchestration/containers.py`에, 값은
 `dags/_config.py`에 있다. 이 디렉터리는 레이어 검사기(`src/`만 본다)에 걸리지 않으므로,
 로직을 여기 두면 어느 검사도 닿지 않는 코드가 된다.
 
 ## 왜 시각이 아니라 수집에 매달리는가
 
-지금은 워커가 상시 떠서 짧은 주기로 변경 큐를 확인한다. 그 구조에는 두 가지가 없다:
+상시 워커 방식은 짧은 주기로 변경 큐를 확인한다. 그 구조에는 두 가지가 없다:
 회차의 경계가 없어 **"지금 색인이 돌고 있나"를 밖에서 알 수 없고**, 수집과 색인이 서로를
 모르므로 **"이번 수집의 변경이 색인에 들어갔나"를 이어서 볼 수 없다.**
 
@@ -20,7 +21,7 @@
 매단다 — 어떤 소스가 실패해 그 회차가 빨간불이 되어도, **성공한 소스가 만든 변경은 색인해야
 한다.** 판정에 매달면 소스 하나의 실패가 나머지 소스의 변경까지 색인에서 빠뜨린다.
 
-## 재시도를 두지 않는다
+## 색인 자체는 재시도하지 않는다
 
 재시도와 포기 판단은 작업 상태를 들고 있는 저장소가 소유한다. 이유와 옮기는 방법은
 `dags/_config.py`의 `IndexConfig.task_retries`에 적혀 있다.
@@ -39,7 +40,14 @@ from airflow.sdk import dag, get_current_context, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import ROUND_MARGIN, IndexConfig, NotificationConfig  # noqa: E402
+from dags._config import (  # noqa: E402
+    CACHE_REFRESH_RETRIES,
+    ROUND_MARGIN,
+    CollectionConfig,
+    IndexConfig,
+    NotificationConfig,
+)
+from scripts.orchestration.containers import ContainerSpec, refresh_activity_cache  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
@@ -62,6 +70,7 @@ from scripts.orchestration.trace import trace_for_run  # noqa: E402
 logger = logging.getLogger(__name__)
 
 CONFIG = IndexConfig.from_environment()
+COLLECTION = CollectionConfig.from_environment()
 ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
@@ -83,7 +92,7 @@ DAG_ID = "index_changes"
 
 @dag(
     dag_id=DAG_ID,
-    description="수집이 끝나면 바뀐 공고를 벡터 저장소에 반영한다",
+    description="수집 후 변경 공고를 임베딩하고 검증이 끝나면 공개 캐시를 갱신한다",
     # 시각이 아니라 수집 회차에 매달린다 — 위 머리말 참고.
     schedule=[COLLECTION_ROUND],
     start_date=pendulum.datetime(2026, 10, 1, tz="UTC"),
@@ -93,15 +102,16 @@ DAG_ID = "index_changes"
     # 뒤쪽을 거절해 실패가 아닌 것이 매 회차 빨간불이 되므로, 그 배타는 기계가 지킨다
     # (`scripts/check_duplicate_schedule.py`).
     #
-    # 바뀐 것: 색인 지연이 10초에서 **수집 회차마다 한 번**으로 늘어난다. 새 공고는 다음 수집이
-    # 끝날 때까지 검색에 없다 — 수집이 하루 한 번이라 사실상 같은 주기이고, 대신 "무엇이 언제
-    # 색인됐는가"가 회차 하나로 묶여 보인다.
+    # 바뀐 것: 색인 지연이 10초에서 **수집 회차마다 한 번**으로 늘어난다. 변경 색인과 캐시 갱신을
+    # 같은 회차로 추적한다.
     is_paused_upon_creation=False,
     # 같은 큐를 두 회차가 동시에 보지 않는다. 저장소 잠금이 뒤쪽을 거절하므로 그 회차는
     # 실패로 끝나고, 실패가 아닌 것이 빨간불이 된다.
     max_active_runs=1,
     # 끝나지 않는 회차가 다음 회차를 영원히 막지 않게 스케줄러가 재는 상한을 둔다.
-    dagrun_timeout=CONFIG.timeout * (CONFIG.task_retries + 1) + ROUND_MARGIN,
+    dagrun_timeout=CONFIG.timeout * (CONFIG.task_retries + 1)
+    + ROUND_MARGIN
+    + COLLECTION.source_timeout * (CACHE_REFRESH_RETRIES + 1),
     # 작업이 예외로 죽으면 판정이 건너뛰어져 알림이 가지 않는다 — 그 경로를 덮는다.
     default_args={"on_failure_callback": ON_CRASH},
     tags=["indexing"],
@@ -162,7 +172,27 @@ def index_changes() -> None:
             trace_id=trace_id,
         )
 
-    verify(index())
+    @task(
+        retries=CACHE_REFRESH_RETRIES,
+        retry_delay=pendulum.duration(minutes=1),
+        execution_timeout=COLLECTION.source_timeout,
+    )
+    def refresh_cache() -> None:
+        """벡터 저장소가 아닌 API 기계의 내부망에서 실행한다."""
+        refresh_activity_cache(
+            ContainerSpec(
+                image=COLLECTION.image,
+                memory_limit=COLLECTION.memory_limit,
+                env_file=COLLECTION.env_file,
+                host=RemoteHost(
+                    project=COLLECTION.project, zone=COLLECTION.zone, name=COLLECTION.vm_name
+                ),
+                time_limit_seconds=COLLECTION.container_time_limit_seconds,
+            ),
+            trace_id=trace_for_run(DAG_ID, get_current_context()["run_id"]),
+        )
+
+    verify(index()) >> refresh_cache()
 
 
 index_changes()

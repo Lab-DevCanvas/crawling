@@ -31,7 +31,7 @@ from pathlib import Path
 # 새 저장소를 도입하면 그 드라이버 이름을 **여기에만** 더한다(규칙 항목마다 되풀이 적지 않는다).
 # 관계형 저장소를 함께 쓰기로 했으므로(docs/schema-redesign-plan.md) 그 드라이버도 여기 있다 —
 # 구조화 데이터를 관계형 저장소에 두더라도 도메인 계층이 그 사실을 알아서는 안 된다.
-STORAGE_DRIVERS: tuple[str, ...] = ("pymongo", "bson", "sqlalchemy", "psycopg", "alembic")
+STORAGE_DRIVERS: tuple[str, ...] = ("redis", "pymongo", "bson", "sqlalchemy", "psycopg", "alembic")
 
 # AI 공급자 SDK — "이 계층은 어느 AI를 쓰는지 모른다"는 규칙이 가리키는 대상의 단일 출처.
 # 공급자를 더하면 그 SDK 이름을 **여기에만** 더한다.

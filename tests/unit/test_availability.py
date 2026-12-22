@@ -42,7 +42,7 @@ def test_html():
 def test_hide_restore():
     db = mongomock.MongoClient().test
     repo = ActivityRepository(db)
-    svc = ActivityService(repo)
+    svc = ActivityService(repo, cache=None)
     item = {
         "source": "linkareer",
         "source_native_id": "1",

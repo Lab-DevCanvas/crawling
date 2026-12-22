@@ -65,6 +65,7 @@ TARBALL="/tmp/taco_crawling_deploy.tar.gz"
 # SSH조차 받지 않는 상태가 된다(2026-09-19 실제 사고, cron/README.md "사고 이력" 참고).
 # 상한 안에서 죽으면 아래 `--restart unless-stopped`가 컨테이너를 되살린다.
 API_MEMORY_LIMIT="${API_MEMORY_LIMIT:-300m}"
+REDIS_MEMORY_LIMIT="${REDIS_MEMORY_LIMIT:-128m}"
 
 : "${MONGODB_URI:?MONGODB_URI 환경변수가 필요하다 (운영 담당자에게 받은 Atlas 접속 문자열)}"
 
@@ -173,6 +174,12 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   fi
   sudo docker tag $IMAGE_NAME:$REVISION $IMAGE_NAME
   $LOG_RETENTION_REMOTE_COMMAND
+  sudo docker network inspect taco-cache >/dev/null 2>&1 || sudo docker network create taco-cache
+  if sudo docker container inspect taco-redis >/dev/null 2>&1; then
+    sudo docker start taco-redis
+  else
+    sudo docker run -d --name taco-redis --network taco-cache --restart unless-stopped --memory=$REDIS_MEMORY_LIMIT --memory-swap=$REDIS_MEMORY_LIMIT redis:7-alpine redis-server --save '' --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+  fi
   sudo docker rm -f $CONTAINER_NAME 2>/dev/null || true
   # 카드 그림 폴더. **회차 컨테이너가 쓰고 API가 읽는다** — 둘이 같은 폴더를 보지 않으면
   # 회차가 그린 그림을 Meta가 가져갈 수 없고, Instagram만 매일 건너뛴다. API 쪽은 읽기만
@@ -181,7 +188,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
   sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
     --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
     -v $CARDS_DIR:/app/marketing-cards:ro \
-    -p 8000:8000 --env-file .env $IMAGE_NAME
+    -p 8000:8000 --network taco-cache --env-file .env -e ACTIVITY_REDIS_URL=redis://taco-redis:6379/0 $IMAGE_NAME
   for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
     if curl -fsS --max-time 5 http://localhost:8000/health >/dev/null; then break; fi
     sleep 3
@@ -192,7 +199,7 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
       --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
       -v $CARDS_DIR:/app/marketing-cards:ro \
-      -p 8000:8000 --env-file .env $IMAGE_NAME
+      -p 8000:8000 --network taco-cache --env-file .env -e ACTIVITY_REDIS_URL=redis://taco-redis:6379/0 $IMAGE_NAME
     exit 1
   fi
   # 평가 작업대 — **loopback에만** 묶는다. 바깥에 열면 nginx를 우회하는 입구가 하나 더 생기고,

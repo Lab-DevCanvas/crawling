@@ -29,7 +29,7 @@ import subprocess
 import sys
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from scripts.orchestration.diagnostics import (
@@ -667,6 +667,28 @@ def encode_summary(summary: Mapping[str, object]) -> str:
         ]
     packed = zlib.compress(json.dumps(slim, ensure_ascii=False).encode("utf-8"))
     return base64.b64encode(packed).decode("ascii")
+
+
+def refresh_activity_cache(
+    spec: ContainerSpec, *, trace_id: str, runner: Runner = run_subprocess
+) -> None:
+    """수집 기계의 내부망에서만 공개 캐시를 갱신한다."""
+    result = runner(
+        build_command(
+            replace(
+                spec,
+                network="taco-cache",
+                overrides=((*spec.overrides, ("ACTIVITY_REDIS_URL", "redis://taco-redis:6379/0"))),
+            ),
+            "python",
+            "-m",
+            "scripts.refresh_activity_cache",
+            trace_id=trace_id,
+        )
+    )
+    _report(f"[cache] trace={sanitize(trace_id)} exit={result.exit_code}", result)
+    if result.exit_code:
+        raise RuntimeError("공개 공고 캐시 갱신 실패")
 
 
 def record_summary(

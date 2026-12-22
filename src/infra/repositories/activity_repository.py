@@ -57,6 +57,7 @@ from src.core.types.persistence.schema_versions import (
     CURRENT_PROCESSING_VERSION,
     CURRENT_SCHEMA_VERSION,
 )
+from src.infra.activity_cache import invalidate
 from src.infra.repositories.activity_dto_mapper import to_dto
 from src.infra.repositories.activity_merge_repository import ActivityMergeRepository
 from src.infra.repositories.activity_query_builder import build_filter_query
@@ -83,16 +84,23 @@ class ActivityRepository:
 
     # ── 쓰기(수집 파이프라인) ────────────────────────────────────────────
 
-    def upsert_one(self, activity: dict) -> str:
+    def upsert_one(self, activity: dict, *, manual: bool = False) -> str:
         """(source, source_native_id) 기준으로 upsert. 반환값은 문서의 _id(문자열).
 
         신규 문서면 first_collected_at을 지금 시각으로 채우고, 기존 문서면 그대로 두고 last_seen_at만
         갱신한다 — "언제 처음 발견했는지"는 재수집돼도 덮어쓰지 않는다(감사 추적 목적).
         """
+
+        def write(session=None):
+            activity_id = self._upsert_one(activity, session=session)
+            if manual:
+                invalidate(self._db, session=session)
+            return activity_id
+
         if get_settings().ai_index_events_enabled:
             with self._db.client.start_session() as session:
-                return session.with_transaction(lambda tx: self._upsert_one(activity, session=tx))
-        return self._upsert_one(activity)
+                return session.with_transaction(write)
+        return write()
 
     @staticmethod
     def _search_fingerprint(document: dict, raw_hash: str) -> str:
@@ -319,6 +327,7 @@ class ActivityRepository:
                 self._emit_search_event(doc, session=session)
             if before == hidden:
                 return "checked"
+            invalidate(self._db, session=session)
             return "hidden" if hidden else "restored"
 
         if emit:
@@ -374,6 +383,8 @@ class ActivityRepository:
             )
             if doc and get_settings().ai_index_events_enabled:
                 self._emit_search_event(doc, session=session)
+            if doc:
+                invalidate(self._db, session=session)
             return doc is not None
 
         if get_settings().ai_index_events_enabled:
@@ -751,6 +762,8 @@ class ActivityRepository:
             )
             if doc and get_settings().ai_index_events_enabled:
                 self._emit_search_event(doc, session=session)
+            if doc:
+                invalidate(self._db, session=session)
             return doc is not None
 
         if get_settings().ai_index_events_enabled:
@@ -857,6 +870,8 @@ class ActivityRepository:
             result = self._collection.delete_one({"_id": ObjectId(activity_id)}, session=session)
             if result.deleted_count and get_settings().ai_index_events_enabled:
                 SearchEventRepository(self._db).emit(activity_id, "deleted", session=session)
+            if result.deleted_count:
+                invalidate(self._db, session=session)
             return result.deleted_count == 1
 
         if get_settings().ai_index_events_enabled:
@@ -984,12 +999,16 @@ class ActivityRepository:
     def apply_publish_status(
         self, opportunity_id: str, *, publish_status: str, quality_issues: list[str]
     ) -> bool:
-        return self._refine(
+        changed = self._refine(
             "apply_publish_status",
             opportunity_id,
             publish_status=publish_status,
             quality_issues=quality_issues,
         )
+
+        if changed:
+            invalidate(self._db)
+        return changed
 
     def set_publish_status(self, activity_id: str, *, publish_status: str) -> bool:
         """관리자 품질 검토 화면이 Mongo `_id`(`activity_id`)로 지정한 문서의 `publish_status`를
@@ -1015,6 +1034,8 @@ class ActivityRepository:
             if doc and get_settings().ai_index_events_enabled:
                 assert doc is not None
                 self._emit_search_event(doc, session=session)
+            if doc:
+                invalidate(self._db, session=session)
             return doc is not None
 
         if get_settings().ai_index_events_enabled:
@@ -1024,11 +1045,16 @@ class ActivityRepository:
 
     def _merge_change(self, method: str, *args, **kwargs) -> bool:
         if not get_settings().ai_index_events_enabled:
-            return bool(getattr(self._merge, method)(*args, **kwargs))
+            changed = bool(getattr(self._merge, method)(*args, **kwargs))
+            if changed:
+                invalidate(self._db)
+            return changed
 
         def update(session):
             merger = ActivityMergeRepository(self._collection, session=session)
             result = getattr(merger, method)(*args, **kwargs)
+            if merger.changed:
+                invalidate(self._db, session=session)
             for opportunity_id in merger.changed:
                 doc = self._collection.find_one({"opportunity_id": opportunity_id}, session=session)
                 if doc:

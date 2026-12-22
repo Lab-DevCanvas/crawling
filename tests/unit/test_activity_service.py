@@ -31,7 +31,7 @@ SAMPLE_ACTIVITY = {
 @pytest.fixture
 def service():
     db = mongomock.MongoClient()["taco_infocroll_test"]
-    return ActivityService(ActivityRepository(db))
+    return ActivityService(ActivityRepository(db), cache=None)
 
 
 def test_list_review_queue_only_returns_review_required(service):
