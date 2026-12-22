@@ -341,6 +341,8 @@ class ActivityRepository:
             # 소스와 원본 ID의 복합 유니크 인덱스 순서로 읽어 본문 전체 정렬을 피한다.
             .sort([("source", 1), ("source_native_id", 1)])
             .limit(limit)
+            # 건별 색인 이벤트를 기록하는 동안 서버 커서가 만료되지 않도록 작게 읽는다.
+            .batch_size(50)
         )
         last = after
         for row in cursor:
