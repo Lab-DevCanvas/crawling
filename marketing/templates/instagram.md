@@ -2,8 +2,12 @@
 Instagram 글 틀. 카드뉴스(표지 + 공고별 한 장 + 마무리)와 함께 올라간다.
 
 첫 두 줄만 펼쳐 보이므로 **무엇의 모음인지를 맨 앞에** 둔다. 번호는 카드의 장 번호와 같다.
-Instagram 글의 주소는 눌리지 않으므로 주소를 싣지 않는다.
-쓸 수 있는 자리표시자: date · headline · count_line · sections · links · hashtags · brand
+Instagram 글의 주소는 눌리지 않는다. 그래도 서비스 주소(`site_url`)는 **반드시** 싣는다 — 복사해
+열 수 있고, 마무리 장의 주소와 같은 글자라 읽는 사람이 같은 곳으로 찾아간다. 공고 원문 주소는
+길고 여럿이라 싣지 않는다.
+꼬리말은 선언(`platforms.toml`의 `max_hashtags`)대로 다섯 개까지다.
+쓸 수 있는 자리표시자: date · headline · count_line · sections · links · hashtags · brand · tagline · site_url
+(`site_url`은 빠뜨리면 글을 만들지 않는다)
 -->
 📌 {{ headline }}
 {{ date }} · {{ count_line }}
@@ -13,7 +17,10 @@ Instagram 글의 주소는 눌리지 않으므로 주소를 싣지 않는다.
 
 {{ sections }}
 
-🔎 지원 방법과 자세한 조건은 공고명으로 검색해 원문에서 확인하세요.
+🔎 지원 방법과 자세한 조건은 원문에서 확인하세요.
+
+✅ {{ brand }} — {{ tagline }}
+👉 더 많은 공고 보기 · 공고명 검색: {{ site_url }}
 매일 새 공고와 마감 임박 공고를 모아 올려요. 팔로우하고 받아보세요!
 
 {{ hashtags }}

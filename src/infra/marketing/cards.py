@@ -9,7 +9,8 @@
 - **표지**: 무엇의 모음인지(대상과 건수)를 크게. 피드와 프로필 격자에서 이것만 보인다.
 - **공고 한 장**: 분야 표시와 남은 날을 맨 위에, 제목을 가장 크게, 그 아래 주최·대상·혜택·접수
   기간. 장마다 번호가 있어 글의 번호와 맞춰 볼 수 있다.
-- **마무리**: 행동 하나(저장)만 권한다.
+- **마무리**: 저장을 권하고, 서비스가 무엇인지(이름과 한 줄 소개)와 **서비스 주소**를 적는다.
+  공고 장 바닥에도 서비스 주소가 있다 — 한 장만 캡처되어 퍼져도 어디서 왔는지 남는다.
 
 4:5 세로(1080×1350)다. 피드에서 가장 크게 보이는 비율이다. 글자는 가장자리 여백 안에만 둔다 —
 미리보기와 격자에서 가장자리가 깎인다.
@@ -22,6 +23,11 @@
 ## 왜 파일을 지우지 않는가
 
 올라간 게시물이 그 주소를 가리킨다. 지우면 **이미 올라간 게시물의 이미지가 깨진다.**
+
+## 왜 서비스 주소가 없으면 만들지 않는가
+
+카드가 서비스로 데려가는 길은 그 주소뿐이다. 없이 그리면 카드는 멀쩡해 보이고 올라가는 데도
+문제가 없어서, 주소가 빠진 채로 매일 올라가도 아무도 모른다. 글꼴과 같이 사유로 돌려준다.
 
 ## 왜 글꼴이 없으면 만들지 않는가
 
@@ -122,6 +128,11 @@ def _short(text: str, font: ImageFont.FreeTypeFont, width: int) -> str:
     return kept.rstrip(" ,·|-") + "…"
 
 
+def address(url: str) -> str:
+    """그림에 적는 주소. 눌리지 않는 자리라 `https://`와 끝의 `/`는 읽는 사람에게 소음이다."""
+    return url.split("://", 1)[-1].rstrip("/")
+
+
 def _tint(color: str, amount: float) -> str:
     """색을 흰색 쪽으로 `amount`만큼 옅게."""
     red, green, blue = (int(color[index : index + 2], 16) for index in (1, 3, 5))
@@ -142,6 +153,8 @@ class DeckCards:
     # ── 바깥에서 부르는 자리 ─────────────────────────────────────────────
 
     def deck_for(self, request: DeckRequest) -> Deck:
+        if not request.site_url.startswith(("https://", "http://")):
+            return Deck(reason="서비스 주소가 없다 — 서비스로 가는 길이 없는 카드는 그리지 않았다")
         for weight in WEIGHTS:
             path = Path(str(self.font_paths.get(weight, "")))
             if not path.is_file():
@@ -175,6 +188,12 @@ class DeckCards:
 
     def _f(self, weight: str, size: int) -> ImageFont.FreeTypeFont:
         return _font(str(self.font_paths[weight]), size)
+
+    def _fit(self, text: str, weight: str, size: int, width: int) -> ImageFont.FreeTypeFont:
+        """한 줄에 들도록 글자 크기를 줄인다. 주소는 낱말로 끊거나 줄임표로 맺을 수 없다."""
+        while size > 20 and self._f(weight, size).getlength(text) > width:
+            size -= 2
+        return self._f(weight, size)
 
     def _blank(self, color: str) -> tuple[Image.Image, ImageDraw.ImageDraw]:
         picture = Image.new("RGB", (int(self.canvas["width"]), int(self.canvas["height"])), color)
@@ -278,7 +297,15 @@ class DeckCards:
             teaser = _short(_drawable(slide.title), teaser_font, right - MARGIN - 190)
             pen.text((MARGIN, top), f"{index:02d}", font=number_font, fill=point)
             pen.text((MARGIN + 62, top), teaser, font=teaser_font, fill=light)
-            pen.text((right, top), slide.d_day, font=number_font, fill=soft, anchor="ra")
+            # 마감 임박은 밝은 경고색 — 표지에서 "급한 것"이 먼저 눈에 걸려야 한다.
+            closing = slide.kind == "closing"
+            pen.text(
+                (right, top),
+                slide.d_day,
+                font=number_font,
+                fill=str(self.canvas["urgent_on_dark"]) if closing else soft,
+                anchor="ra",
+            )
             top += step
         pen.line((MARGIN, bottom - 40, right, bottom - 40), fill="#2E3350", width=2)
         pen.text(
@@ -420,11 +447,13 @@ class DeckCards:
             fill=slide.color,
             anchor="lm",
         )
+        brand_width = int(self._f("heavy", 30).getlength(request.brand)) + 40
+        site = address(request.site_url)
         pen.text(
             (right, bottom),
-            str(self.copy["slide_footer"]),
-            font=self._f("medium", 28),
-            fill=faint,
+            site,
+            font=self._fit(site, "medium", 28, width - brand_width),
+            fill=muted,
             anchor="rm",
         )
         return picture
@@ -436,31 +465,57 @@ class DeckCards:
         soft = str(self.canvas["on_dark_muted"])
         picture, pen = self._blank(dark)
         right = self._width - MARGIN
+        pad = 44
 
+        # 위: 저장을 권하는 말과 이 계정이 하는 일. 아래: 서비스가 무엇이고 어디 있는지.
         title_lines = str(self.copy["outro_title"]).splitlines()
         points = list(self.copy["outro_points"])
-        block = len(title_lines) * 124 + 70 + len(points) * 84
-        top = max(180, (self._height - 260 - block) // 2)
-        big = self._f("heavy", 96)
+        link_height = 176
+        block = len(title_lines) * 118 + 56 + len(points) * 76 + 48 + link_height
+        bottom = self._height - 250
+        # 위 여백과 바닥 구분선 사이 가운데에 둔다.
+        top = max(110, 110 + (bottom - 40 - 110 - block) // 2)
+        big = self._f("heavy", 92)
         for line in title_lines:
             pen.text((MARGIN, top), line, font=big, fill=light)
-            top += 124
-        top += 70
-        row_font = self._f("medium", 40)
+            top += 118
+        top += 56
+        row_font = self._f("medium", 38)
         for line in points:
-            pen.ellipse((MARGIN, top + 4, MARGIN + 44, top + 48), fill=point)
-            pen.line((MARGIN + 11, top + 27, MARGIN + 19, top + 36), fill=dark, width=5)
-            pen.line((MARGIN + 19, top + 36, MARGIN + 34, top + 17), fill=dark, width=5)
-            pen.text((MARGIN + 70, top), str(line), font=row_font, fill=light)
-            top += 84
+            pen.ellipse((MARGIN, top + 2, MARGIN + 42, top + 44), fill=point)
+            pen.line((MARGIN + 10, top + 24, MARGIN + 18, top + 33), fill=dark, width=5)
+            pen.line((MARGIN + 18, top + 33, MARGIN + 32, top + 15), fill=dark, width=5)
+            pen.text((MARGIN + 66, top), str(line), font=row_font, fill=light)
+            top += 76
+        top += 48
 
-        bottom = self._height - 200
-        pen.line((MARGIN, bottom - 50, right, bottom - 50), fill="#2E3350", width=2)
-        pen.text((MARGIN, bottom), request.brand, font=self._f("heavy", 48), fill=point)
+        # 서비스 주소. 이 게시물에서 읽는 사람이 **갈 수 있는 곳**은 여기 하나다.
+        pen.rounded_rectangle(
+            (MARGIN, top, right, top + link_height), radius=28, fill=str(self.canvas["panel_dark"])
+        )
         pen.text(
-            (MARGIN, bottom + 70),
+            (MARGIN + pad, top + 42),
+            str(self.copy["outro_link_label"]),
+            font=self._f("bold", 32),
+            fill=soft,
+        )
+        site = address(request.site_url)
+        pen.text(
+            (MARGIN + pad, top + 98),
+            site,
+            font=self._fit(site, "heavy", 42, right - MARGIN - pad * 2),
+            fill=point,
+        )
+
+        pen.line((MARGIN, bottom - 40, right, bottom - 40), fill="#2E3350", width=2)
+        pen.text((MARGIN, bottom), request.brand, font=self._f("heavy", 48), fill=point)
+        tagline_font = self._f("medium", 31)
+        tagline = _short(_drawable(request.tagline), tagline_font, right - MARGIN)
+        pen.text((MARGIN, bottom + 68), tagline, font=tagline_font, fill=light)
+        pen.text(
+            (MARGIN, bottom + 118),
             str(self.copy["outro_footer"]),
-            font=self._f("medium", 34),
+            font=self._f("medium", 30),
             fill=soft,
         )
         return picture

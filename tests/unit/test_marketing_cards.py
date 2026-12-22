@@ -21,6 +21,7 @@ from src.infra.marketing.cards import (
     DisabledCards,
     _drawable,
     _wrapped,
+    address,
     cards_from,
 )
 from src.infra.marketing.publishers import InstagramPublisher
@@ -90,6 +91,8 @@ def _request(**changes) -> DeckRequest:
         "slides": (_slide(), _slide(kind="new", d_day="D-30", region="서울")),
         "key": "a,b",
         "brand": "OP FINDER",
+        "tagline": "공모전·대외활동·채용·청년정책을 매일 모아 주는 서비스",
+        "site_url": "https://site.example.test",
     }
     values.update(changes)
     return DeckRequest(**values)
@@ -103,6 +106,47 @@ def test_a_missing_font_does_not_make_a_deck(tmp_path, declared):
 
     assert not deck.made and "글꼴" in deck.reason
     assert not list(tmp_path.glob("*.png")), "그리지 않기로 했는데 파일이 남았다"
+
+
+def test_a_deck_without_the_site_link_is_not_made(tmp_path, declared):
+    """주소 없는 카드는 멀쩡해 보여서 조용히 올라간다 — 그리지 않고 사유를 돌려준다."""
+    deck = _maker(tmp_path, declared, dict.fromkeys(WEIGHTS, "/없는/글꼴.otf")).deck_for(
+        _request(site_url="")
+    )
+
+    assert not deck.made and "서비스 주소" in deck.reason
+
+
+def test_the_closing_and_every_item_card_draw_the_site_link(
+    tmp_path, declared, any_font, monkeypatch
+):
+    """마무리 장에는 주소와 서비스 소개가, 공고 장 바닥에는 주소가 **실제로 그려진다.**"""
+    from PIL import ImageDraw
+
+    drawn: list[str] = []
+    original = ImageDraw.ImageDraw.text
+
+    def recording(self, xy, text, *args, **kwargs):
+        drawn.append(str(text))
+        return original(self, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", recording)
+    maker = _maker(tmp_path, declared, any_font)
+    request = _request()
+
+    maker.outro(request)
+    assert address(request.site_url) in drawn
+    assert request.tagline in drawn
+    for slide in request.slides:
+        drawn.clear()
+        maker.slide(request, slide, number=1, total=len(request.slides))
+        assert address(request.site_url) in drawn
+
+
+def test_the_drawn_address_drops_the_scheme():
+    assert address("https://integrated-information-portal.vercel.app/") == (
+        "integrated-information-portal.vercel.app"
+    )
 
 
 def test_a_deck_has_a_cover_every_slide_and_a_closing(tmp_path, declared, any_font):

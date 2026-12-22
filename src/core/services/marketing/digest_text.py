@@ -12,6 +12,8 @@
 - 공고마다 **주최 · 대상 · 혜택 · 마감**만 적는다. 원장의 요약 전문을 싣지 않는다 — 읽히지
   않는다.
 - 마감은 날짜와 남은 날을 함께 적는다(`12/27(토) 마감 · D-7`).
+- **글마다 서비스 이름·한 줄 소개·주소가 실린다.** 게시물이 읽는 사람을 서비스로 데려가는 길이
+  이것뿐이라, 주소가 비었거나 틀이 그 자리를 빠뜨리면 글을 만들지 않고 거절한다.
 
 ## 넘치면 무엇을 줄이는가
 
@@ -27,7 +29,14 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final
 
-from src.core.services.marketing.composing import TemplateError, clean_text, one_line, render
+from src.core.services.marketing.composing import (
+    REQUIRED_PLACEHOLDERS,
+    TemplateError,
+    clean_text,
+    one_line,
+    placeholders_in,
+    render,
+)
 from src.core.services.marketing.selection import CLOSING, Pick, grouped
 
 WEEKDAYS: Final = "월화수목금토일"
@@ -230,6 +239,8 @@ def compose(
     brand: str,
     audience: str,
     hashtags: str,
+    site_url: str,
+    tagline: str,
     max_chars: int,
     min_size: int,
     measure: Callable[[str], int] = len,
@@ -237,9 +248,11 @@ def compose(
     """글 한 편과 실제로 실린 공고들. 넘치면 뒤에서부터 공고를 뺀다.
 
     `min_size`건 밑으로 줄어야 맞으면 **거절한다** — 그만큼 짧은 틀이라면 틀을 고칠 일이다.
+    서비스 주소가 비었거나 틀이 주소 자리를 쓰지 않아도 거절한다.
     """
     if style not in STYLES:
         raise TemplateError(f"모르는 글 모양 `{style}` — 쓸 수 있는 것: {', '.join(STYLES)}")
+    require_site(template, site_url)
     kept = list(picks)
     last: TemplateError | None = None
     while len(kept) >= max(1, min_size):
@@ -251,6 +264,8 @@ def compose(
             "links": "\n\n".join(link_lines(kept)),
             "hashtags": hashtags,
             "brand": brand,
+            "tagline": tagline,
+            "site_url": site_url,
         }
         try:
             return render(template, values, max_chars=max_chars, measure=measure), kept
@@ -262,21 +277,48 @@ def compose(
     raise TemplateError(f"공고를 {min_size}건으로 줄여도 넘친다 — {last}")
 
 
+def require_site(template: str, site_url: str) -> None:
+    """게시물이 서비스 주소를 싣는지 본다. 아니면 올린다.
+
+    조용히 빠지는 길이 둘이다 — 설정이 비는 것과 틀이 그 자리를 지우는 것. 어느 쪽이든 글은
+    멀쩡해 보이고 올라가는 데도 문제가 없어서, 거절하지 않으면 아무도 모른다.
+    """
+    if not site_url.startswith(("https://", "http://")):
+        raise TemplateError(
+            "서비스 주소(`MARKETING_SITE_URL`)가 비었거나 주소 모양이 아니다 — 주소 없는 글은 만들지 않는다"
+        )
+    used = set(placeholders_in(template))
+    missing = [name for name in REQUIRED_PLACEHOLDERS if name not in used]
+    if missing:
+        raise TemplateError(f"틀이 꼭 써야 하는 자리를 쓰지 않는다: {', '.join(missing)}")
+
+
 def hashtags_for(
     picks: Sequence[Pick],
     tails: Mapping[str, str],
     default: str,
     *,
     base: str = "",
-    limit: int = 15,
+    limit: int,
 ) -> str:
-    """실린 분야들의 꼬리말을 겹치지 않게 모으고, 늘 붙는 꼬리말(`base`)을 뒤에 더한다."""
-    seen: list[str] = []
+    """실린 분야들의 꼬리말을 겹치지 않게 모으고, 늘 붙는 꼬리말(`base`)을 뒤에 더한 뒤 `limit`개로 자른다.
+
+    분야마다 **첫 꼬리말부터 돌아가며** 모은다. 분야 꼬리말의 첫째가 그 분야를 가리키는 말이고
+    (`#공모전`) 둘째는 넓은 말(`#대학생`)이라, 개수 상한이 빠듯한 플랫폼에서도 실린 분야가 먼저
+    남는다. 상한은 플랫폼 선언(`max_hashtags`)이 쥔다 — Instagram은 다섯 개를 넘는 꼬리말을 받지
+    않고, Threads는 첫 꼬리말 하나만 주제로 읽는다.
+    """
+    rows: list[list[str]] = []
     for entry in picks:
-        for tag in (tails.get(entry.item.category) or default).split():
-            if tag not in seen:
-                seen.append(tag)
+        row = (tails.get(entry.item.category) or default).split()
+        if row not in rows:
+            rows.append(row)
+    seen: list[str] = []
+    for depth in range(max((len(row) for row in rows), default=0)):
+        for row in rows:
+            if depth < len(row) and row[depth] not in seen:
+                seen.append(row[depth])
     for tag in base.split():
         if tag not in seen:
             seen.append(tag)
-    return " ".join(seen[:limit])
+    return " ".join(seen[: max(limit, 0)])
