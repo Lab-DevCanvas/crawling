@@ -16,8 +16,8 @@ from scripts.orchestration.notifications import (
 )
 
 BASES = LinkBases(
-    airflow="http://10.0.0.1:8080/",
-    n8n="http://10.0.0.1:5678",
+    airflow="http://airflow.example/",
+    n8n="http://n8n.example",
     repo="https://github.com/example/repo",
 )
 
@@ -40,8 +40,8 @@ def test_every_alert_gets_the_three_homes(posted):
 
     text = _description(posted[0])
     assert "**찾아갈 자리**" in text
-    assert "- Airflow: http://10.0.0.1:8080" in text
-    assert "- n8n: http://10.0.0.1:5678" in text
+    assert "- Airflow: http://airflow.example" in text
+    assert "- n8n: http://n8n.example" in text
     assert "- 저장소: https://github.com/example/repo" in text
 
 
@@ -53,7 +53,7 @@ def test_a_single_line_alert_keeps_its_line_as_the_headline(posted):
 
 
 def test_an_address_already_in_the_body_is_not_repeated():
-    lines = ["- Airflow 회차: http://10.0.0.1:8080/dags/x/runs/1"]
+    lines = ["- Airflow 회차: http://airflow.example/dags/x/runs/1"]
     written = home_lines(BASES, lines)
     assert not any(line.startswith("- Airflow:") for line in written)
     assert any(line.startswith("- n8n:") for line in written)
@@ -128,8 +128,10 @@ def test_a_crashed_task_alert_links_its_own_run(posted):
     send({"task_instance": Instance(), "run_id": "scheduled__2026-12-22T03:00:00+00:00"})
 
     text = _description(posted[0])
-    assert "- Airflow 회차: http://10.0.0.1:8080/dags/collect_sources/runs/scheduled__2026" in text
-    assert "- Airflow: http://10.0.0.1:8080\n" not in text + "\n"
+    assert (
+        "- Airflow 회차: http://airflow.example/dags/collect_sources/runs/scheduled__2026" in text
+    )
+    assert "- Airflow: http://airflow.example\n" not in text + "\n"
 
 
 def test_every_dag_builds_its_alert_target_from_the_config():
