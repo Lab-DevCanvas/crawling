@@ -1,15 +1,32 @@
 """변경 작업을 공고별로 색인한다. 완료 벡터 재사용·최신 버전 확인·실패 격리를 담당한다."""
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from src.core.ports.ai_search import EmbeddingPort, KeywordRetrieverPort
 from src.core.ports.chunking import ChunkerPort
 from src.core.ports.search_sync import SearchEventReaderPort, SearchSyncStorePort
 from src.core.services.search_failures import FailureLedger
 from src.core.services.search_indexing import chunk_options, select_chunks
+from src.core.services.search_policy import is_closed
+from src.core.types.ai_search import SearchCandidate
 from src.shared.errors.ai_search import AIProviderError, AISearchLimitError
 from src.shared.secret_scrub import scrub
 
 #: 공급자가 계정 자체를 거절한 응답(인증·결제·권한).
 ACCOUNT_REFUSALS = frozenset({401, 402, 403})
+
+
+async def _read_batch(
+    reader: KeywordRetrieverPort, jobs: list[dict]
+) -> dict[str, SearchCandidate] | None:
+    """묶음 조회 실패 시 단건 조회로 돌아가 실패를 공고별로 격리한다."""
+    if len(jobs) < 2:
+        return None
+    try:
+        return {c.detail_id: c for c in await reader.reload([job["detail_id"] for job in jobs])}
+    except Exception:
+        return None
 
 
 async def sync_once(
@@ -39,6 +56,7 @@ async def sync_once(
         "failed": 0,
         "embedded": 0,
         "reused": 0,
+        "skipped_closed": 0,
         "cache_hits": 0,
         "cache_misses": 0,
         "deferred": 0,
@@ -57,11 +75,41 @@ async def sync_once(
         summary.update(failures.payload())
         return summary
     cache_only = False
+    batch = await _read_batch(reader, jobs)
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+    if batch is not None:
+        # 미색인 우선으로 뽑은 창 안에서 모집 중인 공고를 먼저 처리한다.
+        def priority(job: dict) -> int:
+            item = batch.get(job["detail_id"]) if batch is not None else None
+            if not item or is_closed(item.document, today):
+                return 0
+            return 1 if item.document.get("period_status") in ("ongoing", "always_open") else 2
+
+        jobs.sort(key=priority)
     while jobs:
         job = jobs.pop(0)
         stage = "source_read"
         try:
-            candidates = await reader.reload([job["detail_id"]])
+            detail_id = job["detail_id"]
+            if batch is None:
+                candidates = await reader.reload([detail_id])
+            else:
+                candidates = [batch[detail_id]] if detail_id in batch else []
+            if candidates and is_closed(candidates[0].document, today):
+                stage = "source_recheck"
+                current = await reader.reload([detail_id])
+                if not current:
+                    stage = "finish"
+                    store.finish(job, [])
+                    summary["done"] += 1
+                    continue
+                if not is_closed(current[0].document, today):
+                    raise ValueError("source reopened")
+                stage = "finish"
+                store.skip_closed(job)
+                summary["skipped_closed"] += 1
+                summary["done"] += 1
+                continue
             options = [await chunk_options(c, chunker) for c in candidates]
             stage = "cache_read"
             keys = list(dict.fromkeys(k for group in options for option in group for k in option))
@@ -102,6 +150,7 @@ async def sync_once(
                 # 한도 소진 후에는 원문이 그대로인 기존 공고와 삭제만 처리한다.
                 cache_only = True
                 jobs = store.indexed_pending(limit)
+                batch = await _read_batch(reader, jobs)
         except Exception as exc:
             if isinstance(exc, AIProviderError) and exc.status_code in ACCOUNT_REFUSALS:
                 # 공고가 아니라 계정의 문제라 다음 작업도 같은 이유로 실패한다. 계속하면 하루

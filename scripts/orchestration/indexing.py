@@ -115,6 +115,7 @@ SUMMARY_KEYS: Final = (
     "failed",
     "embedded",
     "reused",
+    "skipped_closed",
     "cache_hits",
     "cache_misses",
     "deferred",
@@ -558,6 +559,7 @@ def parse_summary(result: CommandResult) -> dict[str, object]:
         except json.JSONDecodeError:
             continue
         # 워커와 오케스트레이터 배포 사이에는 이전 요약도 들어온다.
+        parsed.setdefault("skipped_closed", 0)
         parsed.setdefault("cache_hits", 0)
         parsed.setdefault("cache_misses", 0)
         missing = [key for key in SUMMARY_KEYS if not isinstance(parsed.get(key), int)]

@@ -250,6 +250,14 @@ def eligibility(document: dict, profile: SearchProfile) -> EligibilityStatus:
     return "unknown" if unknown else "eligible"
 
 
+def is_closed(document: dict, today: date) -> bool:
+    """한국 날짜 기준 마감 당일은 포함하고 명시된 종료일을 기간 상태보다 우선한다."""
+    if document.get("status") in ("CLOSED", "CANCELLED"):
+        return True
+    end = parse_date(document.get("period_end"))
+    return end < today if end else document.get("period_status") == "expired"
+
+
 def matches(document: dict, intent: SearchIntent, today: date) -> bool:
     """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
     if document.get("source_unavailable"):
@@ -276,11 +284,8 @@ def matches(document: dict, intent: SearchIntent, today: date) -> bool:
     ):
         return False
     start, end = parse_date(document.get("period_start")), parse_date(document.get("period_end"))
-    if not f.include_expired:
-        if document.get("status") in ("CLOSED", "CANCELLED") or (end and end < today):
-            return False
-        if not end and document.get("period_status") == "expired":
-            return False
+    if not f.include_expired and is_closed(document, today):
+        return False
     if (
         intent.date_type == "available"
         and (intent.date_expression != "none")

@@ -99,6 +99,9 @@ class Store:
     def checkpoint(self, key, vector):
         self.cache[key] = vector
 
+    def skip_closed(self, job):
+        del self.jobs[job["detail_id"]]
+
     def finish(self, job, records):
         self.records[job["detail_id"]] = records
         del self.jobs[job["detail_id"]]
@@ -338,3 +341,58 @@ def test_cache_counts_include_chunks_after_budget_stop():
     assert result["cache_hits"] == result["cache_misses"] == 1
     assert result["reused"] == result["embedded"] == result["done"] == 0
     assert result["deferred"] == 1
+
+
+def test_closed_keeps_history_without_spending_and_rechecks_visibility():
+    class State:
+        calls = 0
+
+        async def reload(self, ids):
+            self.calls += 1
+            return [closed] if self.calls == 1 else current
+
+    closed = candidate()
+    closed.document["period_end"] = "2000-01-01"
+    for current in ([closed], [], [candidate()]):
+        store = Store()
+        store.records["a"] = ["previous"]
+        result = asyncio.run(sync_once(Events(), store, State(), Embed(), CharChunker()))
+        assert result["embedded"] == result["cache_misses"] == 0
+        assert result["skipped_closed"] == int(current == [closed])
+        assert result["failed"] == int(current == [candidate()])
+        assert store.records["a"] == (["previous"] if current else [])
+
+
+@pytest.mark.parametrize("broken", [True, False])
+def test_new_open_postings_precede_unknown_and_batch_failure_is_isolated(broken):
+    class Batch:
+        async def reload(self, ids):
+            if len(ids) > 1 and broken:
+                raise RuntimeError("batch")
+            rows = [candidate(i) for i in ids]
+            for item in rows:
+                if item.detail_id == "a":
+                    item.document["period_status"] = "unknown"
+            return rows
+
+    store = Store()
+    store.jobs = {
+        "a": {"detail_id": "a", "revision": 1},
+        "b": {"detail_id": "b", "revision": 2},
+    }
+    result = asyncio.run(sync_once(Events(), store, Batch(), Embed(), CharChunker()))
+    assert result["done"] == 2
+    assert list(store.records) == (["a", "b"] if broken else ["b", "a"])
+
+
+def test_deadline_day_remains_open_and_explicit_closure_wins():
+    from datetime import date
+
+    from src.core.services.search_policy import is_closed
+
+    today = date(2026, 12, 22)
+    doc = {"period_end": today.isoformat(), "period_status": "expired"}
+    assert not is_closed(doc, today)
+    assert is_closed(doc | {"status": "CANCELLED"}, today)
+    assert is_closed({"period_status": "expired"}, today)
+    assert not is_closed({"period_end": "unknown"}, today)

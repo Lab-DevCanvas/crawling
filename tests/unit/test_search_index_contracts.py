@@ -328,3 +328,12 @@ def test_cache_only_scan_rotates_deferred_jobs(monkeypatch):
     assert "available_at<=now()" in sql
     assert "ORDER BY available_at, revision DESC" in sql
     assert params == ("generation", 5)
+
+
+def test_skip_closed_only_updates_matching_revision(monkeypatch):
+    repo, connection = repository(monkeypatch, [(IDENTITY, []), (None, [])])
+    repo.skip_closed({"detail_id": "a", "revision": 8})
+    assert connection.execute.call_count == 2
+    sql, args = connection.execute.call_args.args
+    assert "UPDATE rag_sync_jobs" in sql and "revision=%s" in sql and "state='pending'" in sql
+    assert args == ("generation", "a", 8)

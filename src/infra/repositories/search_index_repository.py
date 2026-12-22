@@ -498,6 +498,17 @@ class SearchIndexRepository:
             ).fetchone()
             return row is not None and maximum > 0
 
+    def skip_closed(self, job: dict) -> None:
+        """지난 공고 검색용 벡터를 보존하고 확인한 변경 회차만 완료한다."""
+        with self._connect() as c:
+            if self._generation_identity(c) != self.identity:
+                raise ValueError("active generation mismatch")
+            c.execute(
+                """UPDATE rag_sync_jobs SET state='done',error=NULL WHERE generation=%s
+                AND detail_id=%s AND revision=%s AND state='pending'""",
+                (self.generation, job["detail_id"], job["revision"]),
+            )
+
     def finish(self, job: dict, records: list[tuple[str, SearchCandidate, list[float]]]) -> None:
         """공고 하나의 청크 교체·삭제와 작업 완료를 한 트랜잭션으로 처리한다."""
         for _, candidate, vector in records:
