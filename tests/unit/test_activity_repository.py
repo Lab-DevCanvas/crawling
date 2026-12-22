@@ -731,9 +731,9 @@ def singles(monkeypatch):
     written: list[str] = []
     original = ActivityRepository.upsert_one
 
-    def spy(self, activity):
+    def spy(self, activity, *, raw_hash=None):
         written.append(activity["source_native_id"])
-        return original(self, activity)
+        return original(self, activity, raw_hash=raw_hash)
 
     monkeypatch.setattr(ActivityRepository, "upsert_one", spy)
     return written
@@ -824,9 +824,9 @@ def test_a_missing_search_event_is_not_skipped(db, singles, monkeypatch):
     monkeypatch.setattr(
         ActivityRepository,
         "upsert_one",
-        lambda self, activity: (
+        lambda self, activity, *, raw_hash=None: (
             singles.append(activity["source_native_id"]),
-            self._upsert_one(activity),
+            self._upsert_one(activity, raw_hash=raw_hash),
         )[1],
     )
     repo = ActivityRepository(db)

@@ -82,7 +82,7 @@ class ActivityRepository:
 
     # ── 쓰기(수집 파이프라인) ────────────────────────────────────────────
 
-    def upsert_one(self, activity: dict) -> str:
+    def upsert_one(self, activity: dict, *, raw_hash: str | None = None) -> str:
         """(source, source_native_id) 기준으로 upsert. 반환값은 문서의 _id(문자열).
 
         신규 문서면 first_collected_at을 지금 시각으로 채우고, 기존 문서면 그대로 두고 last_seen_at만
@@ -90,19 +90,27 @@ class ActivityRepository:
         """
         if get_settings().ai_index_events_enabled:
             with self._db.client.start_session() as session:
-                return session.with_transaction(lambda tx: self._upsert_one(activity, session=tx))
-        return self._upsert_one(activity)
+                return session.with_transaction(
+                    lambda tx: self._upsert_one(activity, session=tx, raw_hash=raw_hash)
+                )
+        return self._upsert_one(activity, raw_hash=raw_hash)
 
     @staticmethod
     def _search_fingerprint(document: dict, raw_hash: str) -> str:
         """검색 색인이 이 문서를 다시 볼지 정하는 서명. 원문의 해시를 함께 담는다."""
         return document_version(document) + ":" + raw_hash
 
-    def _emit_search_event(self, document: dict, *, session=None) -> None:
-        raw = RawRepository(self._db, document["source"], ensure_indexes=False).find_by_native_id(
-            document["source_native_id"], session=session
-        )
-        fingerprint = self._search_fingerprint(document, str((raw or {}).get("content_hash", "")))
+    def _emit_search_event(
+        self, document: dict, *, session=None, raw_hash: str | None = None
+    ) -> None:
+        """검색 변경 기록을 남긴다. `raw_hash`를 주면 원문을 다시 읽지 않는다. 배치 경로는 시작 때
+        소스마다 한 번 읽은 해시를 넘긴다(건마다 읽으면 왕복이 공고 수만큼 늘어난다)."""
+        if raw_hash is None:
+            raw = RawRepository(
+                self._db, document["source"], ensure_indexes=False
+            ).find_by_native_id(document["source_native_id"], session=session)
+            raw_hash = str((raw or {}).get("content_hash", ""))
+        fingerprint = self._search_fingerprint(document, raw_hash)
         SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
 
     def _without_refined_fields(self, activity: dict, identity: dict, *, session=None) -> dict:
@@ -147,7 +155,7 @@ class ActivityRepository:
             "processing_version": CURRENT_PROCESSING_VERSION,
         }
 
-    def _upsert_one(self, activity: dict, *, session=None) -> str:
+    def _upsert_one(self, activity: dict, *, session=None, raw_hash: str | None = None) -> str:
         now = datetime.now(UTC)
         identity = {"source": activity["source"], "source_native_id": activity["source_native_id"]}
         activity = self._without_refined_fields(activity, identity, session=session)
@@ -171,7 +179,7 @@ class ActivityRepository:
         )
         assert result is not None  # upsert=True + return_document=True는 항상 문서를 반환한다
         if get_settings().ai_index_events_enabled:
-            self._emit_search_event(result, session=session)
+            self._emit_search_event(result, session=session, raw_hash=raw_hash)
         return str(result["_id"])
 
     def upsert_many(self, activities: list[dict]) -> int:
@@ -183,10 +191,12 @@ class ActivityRepository:
         """
         for start in range(0, len(activities), _BATCH_SIZE):
             batch = activities[start : start + _BATCH_SIZE]
-            settled = self._settled(batch)
+            raw_hashes = self._raw_hashes(batch)
+            settled = self._settled(batch, raw_hashes)
             for activity in batch:
-                if (activity["source"], activity["source_native_id"]) not in settled:
-                    self.upsert_one(activity)
+                key = (activity["source"], activity["source_native_id"])
+                if key not in settled:
+                    self.upsert_one(activity, raw_hash=raw_hashes.get(key, ""))
             if settled:
                 self._collection.update_many(
                     {"_id": {"$in": list(settled.values())}},
@@ -198,23 +208,36 @@ class ActivityRepository:
     def _clears_source_check(activity: dict) -> bool:
         return activity["source"] in _REVIVED_BY_COLLECTION and bool(activity.get("detail_url"))
 
-    def _settled(self, batch: list[dict]) -> dict[tuple[str, str], ObjectId]:
+    def _raw_hashes(self, batch: list[dict]) -> dict[tuple[str, str], str]:
+        """공고 → 저장된 원문 해시. 검색 변경 기록을 켠 때만 읽고, 소스마다 한 번만 읽는다."""
+        if not get_settings().ai_index_events_enabled:
+            return {}
+        by_source: dict[str, list[str]] = {}
+        for activity in batch:
+            by_source.setdefault(activity["source"], []).append(activity["source_native_id"])
+        hashes: dict[tuple[str, str], str] = {}
+        for source, native_ids in by_source.items():
+            raw = RawRepository(self._db, source, ensure_indexes=False)
+            for native_id, value in raw.content_hashes(native_ids).items():
+                hashes[source, native_id] = value
+        return hashes
+
+    def _settled(
+        self, batch: list[dict], raw_hashes: dict[tuple[str, str], str] | None = None
+    ) -> dict[tuple[str, str], ObjectId]:
         """다시 써도 문서와 검색 변경 기록이 달라지지 않는 공고 → 문서 `_id`."""
+        if raw_hashes is None:
+            raw_hashes = self._raw_hashes(batch)
         by_source: dict[str, list[str]] = {}
         for activity in batch:
             by_source.setdefault(activity["source"], []).append(activity["source_native_id"])
         stored: dict[tuple[str, str], dict] = {}
-        raw_hashes: dict[tuple[str, str], str] = {}
         events_enabled = get_settings().ai_index_events_enabled
         for source, native_ids in by_source.items():
             for doc in self._collection.find(
                 {"source": source, "source_native_id": {"$in": native_ids}}
             ):
                 stored[source, doc["source_native_id"]] = doc
-            if events_enabled:
-                raw = RawRepository(self._db, source, ensure_indexes=False)
-                for native_id, value in raw.content_hashes(native_ids).items():
-                    raw_hashes[source, native_id] = value
 
         same: dict[tuple[str, str], dict] = {}
         for activity in batch:
