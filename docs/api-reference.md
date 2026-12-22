@@ -181,6 +181,42 @@ List Activities
 | 200 | [`ActivityRead`](#activityread) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
 
+### `GET /activities/browse`
+
+태그: activities
+
+공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.
+
+**파라미터**
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| `main_category` | query | 아니오 | [`MainCategory`](#maincategory) 또는 `null` | 탐색 대분류 |
+| `sub_categories` | query | 아니오 | array of `string` 또는 `null` | 중분류 코드 반복 지정 시 하나 이상 일치 |
+| `page` | query | 아니오 | `integer` | - |
+| `page_size` | query | 아니오 | `integer` | - |
+| `include_expired` | query | 아니오 | `boolean` | - |
+| `today_only` | query | 아니오 | `boolean` | - |
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`BrowseResponse`](#browseresponse) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `GET /activities/home`
+
+태그: activities
+
+최근 공고 100건과 오늘 신규 공고 첫 20건 및 각 전체 건수.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`HomeResponse`](#homeresponse) |
+
 ### `GET /activities/review-queue`
 
 태그: activities
@@ -932,6 +968,32 @@ Update Policy Status
 |---|---|---|---|
 | `nickname` | `string` | 예 | - |
 
+### `ActivityCard`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `also_available_on` | array of [`CrossSourceRef`](#crosssourceref) | 아니오 | 이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다. |
+| `application_url` | `string` 또는 `null` | 아니오 | - |
+| `category` | `string` | 예 | 대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다. |
+| `collected_content` | [`CollectedContent`](#collectedcontent) 또는 `null` | 아니오 | - |
+| `detail_url` | `string` 또는 `null` | 아니오 | 원본 상세 페이지 URL |
+| `eligibility_confidence` | `number` 또는 `null` | 아니오 | - |
+| `eligibility_rule` | [`EligibilityRule`](#eligibilityrule) 또는 `null` | 아니오 | - |
+| `first_collected_at` | `string` | 예 | - |
+| `id` | `string` | 예 | - |
+| `last_seen_at` | `string` | 예 | - |
+| `main_category` | [`MainCategory`](#maincategory) 또는 `null` | 아니오 | - |
+| `period_end` | `string` 또는 `null` | 아니오 | 종료일(ISO), 없으면 None |
+| `period_start` | `string` 또는 `null` | 아니오 | 시작일(ISO), 없으면 None |
+| `period_status` | `string` | 예 | ongoing | upcoming | always_open | unknown | expired |
+| `raw_period_text` | `string` 또는 `null` | 아니오 | 원본 기간 텍스트(검증용 원본 보존) |
+| `regions` | array of `string` | 아니오 | - |
+| `source` | `string` | 예 | 데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro') |
+| `source_native_id` | `string` | 예 | 출처 사이트 원본 ID(문자열로 통일 보관) |
+| `sub_categories` | array of `string` | 아니오 | - |
+| `summary` | `string` 또는 `null` | 아니오 | 내용 요약(각 소스의 설명/요약 필드에서 매핑) |
+| `title` | `string` | 예 | 활동/공고 이름 |
+
 ### `ActivityCreate`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1135,6 +1197,16 @@ _필드 없음_
 | `target_detail` | `string` 또는 `null` | 아니오 | (상세) 지원대상 상세조건 서술 |
 | `title` | `string` 또는 `null` | 아니오 | 서비스명 |
 
+### `BrowseResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `categories` | `object` | 예 | - |
+| `items` | array of [`ActivityCard`](#activitycard) | 예 | - |
+| `page` | `integer` | 예 | - |
+| `page_size` | `integer` | 예 | - |
+| `total` | `integer` | 예 | - |
+
 ### `CampuspickActivityRawItem`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1174,6 +1246,13 @@ _필드 없음_
 | `source` | `string` | 예 | - |
 | `title` | `string` 또는 `null` | 아니오 | 공모전 제목 |
 | `view_count` | `string` 또는 `null` | 아니오 | (상세) 조회수 |
+
+### `CardPage`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `items` | array of [`ActivityCard`](#activitycard) | 예 | - |
+| `total` | `integer` | 예 | - |
 
 ### `CategoriesResponse`
 
@@ -1371,6 +1450,13 @@ _필드 없음_
 |---|---|---|---|
 | `env` | `string` | 예 | 실행 환경 이름(`API_ENV` 설정값). |
 | `status` | `string` | 예 | 서버가 요청을 처리할 수 있으면 `ok`. |
+
+### `HomeResponse`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `latest` | [`CardPage`](#cardpage) | 예 | - |
+| `today` | [`CardPage`](#cardpage) | 예 | - |
 
 ### `IdentityProvider`
 

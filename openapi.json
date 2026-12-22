@@ -279,6 +279,198 @@
         "title": "AccountUpdate",
         "type": "object"
       },
+      "ActivityCard": {
+        "description": "목록 카드. 본문과 내부 정제 정보는 상세 조회에서 제공한다.",
+        "properties": {
+          "also_available_on": {
+            "description": "이 활동을 볼 수 있는 다른 출처 목록(교차 출처 병합용 필드). src/core/services/refinement/dedup.py의 find_duplicate_candidates()가 자동으로 중복을 판정해 흡수하는 쪽(primary) 문서에 채운다 — src/core/types/persistence/common_activity.py의 also_available_on 설명 참고. 병합된 적 없는 활동은 기본값인 빈 리스트다.",
+            "items": {
+              "$ref": "#/components/schemas/CrossSourceRef"
+            },
+            "title": "Also Available On",
+            "type": "array"
+          },
+          "application_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Url"
+          },
+          "category": {
+            "description": "대분류 — 허용값의 유일 진실은 src/core/services/refinement/categorization.py의 CATEGORY_CHOICES다(contest/activity/job/internship/scholarship/youth-policy/housing/startup-support). 재분류 배치가 아직 닿지 않은 문서에는 그 이전 체계의 값('government-policy' 등)이 남아 있을 수 있다.",
+            "title": "Category",
+            "type": "string"
+          },
+          "collected_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CollectedContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 상세 페이지 URL",
+            "title": "Detail Url"
+          },
+          "eligibility_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Confidence"
+          },
+          "eligibility_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_collected_at": {
+            "format": "date-time",
+            "title": "First Collected At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "main_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MainCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "종료일(ISO), 없으면 None",
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작일(ISO), 없으면 None",
+            "title": "Period Start"
+          },
+          "period_status": {
+            "description": "ongoing | upcoming | always_open | unknown | expired",
+            "title": "Period Status",
+            "type": "string"
+          },
+          "raw_period_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원본 기간 텍스트(검증용 원본 보존)",
+            "title": "Raw Period Text"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "source": {
+            "description": "데이터 출처(collector의 source 값, 예: 'linkareer', 'bokjiro')",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_native_id": {
+            "description": "출처 사이트 원본 ID(문자열로 통일 보관)",
+            "title": "Source Native Id",
+            "type": "string"
+          },
+          "sub_categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sub Categories",
+            "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "내용 요약(각 소스의 설명/요약 필드에서 매핑)",
+            "title": "Summary"
+          },
+          "title": {
+            "description": "활동/공고 이름",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "source",
+          "source_native_id",
+          "category",
+          "period_status",
+          "id",
+          "first_collected_at",
+          "last_seen_at"
+        ],
+        "title": "ActivityCard",
+        "type": "object"
+      },
       "ActivityCreate": {
         "description": "수집 파이프라인(scripts/run_collectors.py)이 upsert할 때 사용하는 입력 스키마.",
         "properties": {
@@ -1904,6 +2096,45 @@
         "title": "BokjiroRawItem",
         "type": "object"
       },
+      "BrowseResponse": {
+        "properties": {
+          "categories": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityCard"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "page",
+          "page_size",
+          "categories"
+        ],
+        "title": "BrowseResponse",
+        "type": "object"
+      },
       "CampuspickActivityRawItem": {
         "description": "`raw_campuspick_activity` 문서 1건의 응답 타입.\n\n`CampuspickActivityRaw`(src/core/types/persistence/raw/campuspick_activity.py) 미러.",
         "properties": {
@@ -2264,6 +2495,27 @@
           "source"
         ],
         "title": "CampuspickRawItem",
+        "type": "object"
+      },
+      "CardPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityCard"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "CardPage",
         "type": "object"
       },
       "CategoriesResponse": {
@@ -3095,6 +3347,22 @@
           "env"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HomeResponse": {
+        "properties": {
+          "latest": {
+            "$ref": "#/components/schemas/CardPage"
+          },
+          "today": {
+            "$ref": "#/components/schemas/CardPage"
+          }
+        },
+        "required": [
+          "latest",
+          "today"
+        ],
+        "title": "HomeResponse",
         "type": "object"
       },
       "IdentityProvider": {
@@ -6930,6 +7198,146 @@
           }
         },
         "summary": "Upsert Activity",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/browse": {
+      "get": {
+        "description": "공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.",
+        "operationId": "browse_activities_activities_browse_get",
+        "parameters": [
+          {
+            "description": "탐색 대분류",
+            "in": "query",
+            "name": "main_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MainCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "탐색 대분류",
+              "title": "Main Category"
+            }
+          },
+          {
+            "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+            "in": "query",
+            "name": "sub_categories",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^(CONTEST_IDEA|CONTEST_AI_SOFTWARE|CONTEST_RESEARCH|CONTEST_DESIGN|CONTEST_ARTS|CONTEST_WRITING|CONTEST_STARTUP|CONTEST_SOCIAL_POLICY|ACTIVITY_SUPPORTERS|ACTIVITY_REVIEW|ACTIVITY_EVENT|ACTIVITY_GROWTH|ACTIVITY_MEDIA|ACTIVITY_VOLUNTEER|ACTIVITY_MENTORING|ACTIVITY_CLUB|ACTIVITY_GLOBAL|EDUCATION_TECH|EDUCATION_JOB|EDUCATION_BOOTCAMP|EDUCATION_PRACTICE|EDUCATION_EXAM|EDUCATION_LANGUAGE|JOB_RECRUIT|JOB_INTERN|JOB_TRAINING|JOB_VISIT|JOB_FAIR|JOB_COUNSELING|POLICY_WELFARE|POLICY_GENERAL|POLICY_FAMILY|POLICY_PARTICIPATION|POLICY_SCHOLARSHIP|POLICY_FINANCE|POLICY_HOUSING|POLICY_EMPLOYMENT|POLICY_HEALTH|STARTUP_TRAINING|STARTUP_EARLY|STARTUP_BUSINESS|STARTUP_RD|STARTUP_INVEST|STARTUP_RESEARCH|STARTUP_SPACE)$",
+                    "type": "string"
+                  },
+                  "maxItems": 45,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "중분류 코드 반복 지정 시 하나 이상 일치",
+              "title": "Sub Categories"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_expired",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Expired",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "today_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Today Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Browse Activities",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/home": {
+      "get": {
+        "description": "최근 공고 100건과 오늘 신규 공고 첫 20건 및 각 전체 건수.",
+        "operationId": "activity_home_activities_home_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Activity Home",
         "tags": [
           "activities"
         ]
