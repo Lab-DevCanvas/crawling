@@ -19,10 +19,23 @@ Protocol을 타입 힌트로 참조하게 해서, 서비스가 "MongoDB로 구�
 바꾸지 않고 타입 힌트만 추가하는 이번 작업 범위(런타임 동작 변경 없음)에 정확히 들어맞는다.
 """
 
+from datetime import date
 from typing import Protocol
 
 
 class ActivityRepositoryPort(Protocol):
+    def card_page(
+        self,
+        *,
+        day: date,
+        main: str | None,
+        subs: list[str],
+        include_expired: bool,
+        today_only: bool,
+        skip: int,
+        limit: int,
+    ) -> dict: ...
+
     def category_counts(self) -> dict[str, int]: ...
 
     def find_many(

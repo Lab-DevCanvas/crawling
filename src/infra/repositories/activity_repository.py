@@ -32,8 +32,9 @@ import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리
 
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import islice
+from zoneinfo import ZoneInfo
 
 from bson import ObjectId, decode, encode
 from pymongo.database import Database
@@ -644,6 +645,44 @@ class ActivityRepository:
         return counts
 
     # ── 조회 ────────────────────────────────────────────────────────────
+
+    def card_page(
+        self,
+        *,
+        day: date,
+        main: str | None,
+        subs: list[str],
+        include_expired: bool,
+        today_only: bool,
+        skip: int,
+        limit: int,
+    ) -> dict:
+        """공개 필터를 먼저 적용하고 같은 시각의 공고는 고유 ID로 정렬한다."""
+        query = build_filter_query(main_category=main, sub_categories=subs)
+        if not include_expired:
+            query["period_status"] = {"$ne": "expired"}
+            query["$nor"] = [{"period_end": {"$gt": "", "$lt": day.isoformat()}}]
+        if today_only:
+            start = datetime.combine(day, time.min, ZoneInfo("Asia/Seoul"))
+            query["first_collected_at"] = {"$gte": start, "$lt": start + timedelta(days=1)}
+        order = "first_collected_at" if today_only else "last_seen_at"
+        fields = (
+            "title source source_native_id category detail_url summary period_status period_start "
+            "period_end raw_period_text main_category sub_categories regions application_url "
+            "eligibility_rule eligibility_confidence collected_content.activity_mode "
+            "collected_content.activity_regions first_collected_at last_seen_at"
+        ).split()
+        rows = (
+            self._collection.find(query, dict.fromkeys(fields, 1))
+            .sort([(order, -1), ("_id", -1)])
+            .skip(skip)
+            .limit(limit)
+        )
+        items = list(rows)
+        for row in items:
+            if row.get("summary"):
+                row["summary"] = row["summary"][:141]
+        return {"items": items, "total": self._collection.count_documents(query)}
 
     def category_counts(self) -> dict[str, int]:
         """대분류와 중분류 조합별 공개 건수를 집계한 후 코드별로 합산한다."""

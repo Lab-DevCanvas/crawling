@@ -75,6 +75,8 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         # 에서도 공개라, 같은 그림이 이쪽에서도 공개인 것은 새로 생기는 노출이 아니다.
         ("GET", "/marketing/cards/{name}"),
         ("GET", "/categories"),
+        ("GET", "/activities/home"),
+        ("GET", "/activities/browse"),
         ("GET", "/activities"),
         ("GET", "/activities/search"),
         ("GET", "/activities/{activity_id}"),

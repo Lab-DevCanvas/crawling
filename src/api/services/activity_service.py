@@ -32,6 +32,56 @@ class ActivityService:
         self._cache = cache
         self._repository = repository
 
+    def home(self) -> dict:
+        """한 버전의 최근 공고와 한국 시간 기준 오늘 처음 수집된 공고."""
+        day = today_kst()
+
+        def load() -> dict:
+            return {
+                name: self._repository.card_page(
+                    day=day,
+                    main=None,
+                    subs=[],
+                    include_expired=True,
+                    today_only=name == "today",
+                    skip=0,
+                    limit=size,
+                )
+                for name, size in (("latest", 100), ("today", 20))
+            }
+
+        return self._cache.read(f"home:{day}", 86400, load) if self._cache else load()
+
+    def browse(
+        self,
+        *,
+        main: str | None = None,
+        subs: list[str] | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        include_expired: bool = False,
+        today_only: bool = False,
+    ) -> dict:
+        day = today_kst()
+        codes = sorted(set(subs or []))
+
+        def load() -> dict:
+            return self._repository.card_page(
+                day=day,
+                main=main,
+                subs=codes,
+                include_expired=include_expired,
+                today_only=today_only,
+                skip=(page - 1) * page_size,
+                limit=page_size,
+            )
+
+        if not self._cache:
+            return load()
+        filters = [str(day), main, codes, page, page_size, include_expired, today_only]
+        key = sha256(json.dumps(filters).encode()).hexdigest()
+        return self._cache.read(f"browse:{key}", 86400 if page == 1 else 3600, load)
+
     def category_counts(self) -> dict[str, int]:
         if self._cache is None:
             return self._repository.category_counts()

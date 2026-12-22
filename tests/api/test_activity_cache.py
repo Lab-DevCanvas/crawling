@@ -31,6 +31,9 @@ def cache(monkeypatch, fake_db):
 def test_prepared_pages_match_api(client, cache, monkeypatch):
     client.put("/activities", json=SAMPLE_ACTIVITY).raise_for_status()
     paths = [
+        "/activities/home",
+        "/activities/browse",
+        "/activities/browse?main_category=CONTEST",
         "/activities?page=1&page_size=100",
         "/activities?page_size=1",
         "/activities?category=contest&page_size=25",
@@ -41,17 +44,17 @@ def test_prepared_pages_match_api(client, cache, monkeypatch):
     expected = [client.get(url).json() for url in paths]
     cache.reset_mock()
     refresh_activity_cache.refresh()
-    assert cache.set.call_count == 14
+    assert cache.set.call_count == 22
     with monkeypatch.context() as patch:
-        for method in ("category_counts", "find_many"):
+        for method in ("category_counts", "find_many", "card_page"):
             patch.setattr(ActivityRepository, method, Mock(side_effect=AssertionError))
         assert [client.get(url).json() for url in paths] == expected
     for params in ("page=2", "page_size=2", "period_status=ongoing", "source=other"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 18
+    assert cache.set.call_count == 26
     for params in ("include_unpublished=true", "include_merged=true"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 18
+    assert cache.set.call_count == 26
 
 
 def test_hide_during_outage(client, cache):
@@ -120,3 +123,64 @@ def test_subcategory_order_does_not_split_cache(client, cache):
         client.get("/activities", params={"sub_categories": group}).raise_for_status()
     assert cache.set.call_count == 1
     assert cache.set.call_args.kwargs["ex"] == 21600
+
+
+def test_card_visibility_and_pages(client, fake_db, cache):
+    from datetime import UTC, datetime
+
+    for i in range(6):
+        client.put(
+            "/activities", json={**SAMPLE_ACTIVITY, "source_native_id": str(i)}
+        ).raise_for_status()
+    col = fake_db.common_activities
+    col.update_many(
+        {},
+        {
+            "$set": {
+                "last_seen_at": datetime(2025, 1, 1, tzinfo=UTC),
+                "main_category": "CONTEST",
+                "sub_categories": ["CONTEST_DESIGN"],
+            }
+        },
+    )
+    for i, patch in enumerate(
+        [
+            {"publish_status": "HIDDEN"},
+            {"source_unavailable": True},
+            {"merged_into": "x"},
+            {"period_end": "2020-01-01"},
+        ]
+    ):
+        col.update_one({"source_native_id": str(i)}, {"$set": patch})
+    path = "/activities/browse?main_category=CONTEST&sub_categories=CONTEST_DESIGN&page_size=1"
+    pages = [client.get(path + f"&page={i}").json() for i in (1, 2, 3)]
+    assert [p["total"] for p in pages] == [2, 2, 2]
+    assert [p["items"][0]["source_native_id"] for p in pages[:2]] == ["5", "4"]
+    assert pages[2]["items"] == []
+    assert client.get(path + "&include_expired=true").json()["total"] == 3
+    assert client.get("/activities/home").json()["latest"]["total"] == 3
+    assert client.get("/activities/browse?page=0").status_code == 422
+
+
+def test_home_day_rollover(client, fake_db, cache, monkeypatch):
+    from datetime import UTC, date, datetime
+
+    for i in range(2):
+        client.put(
+            "/activities", json={**SAMPLE_ACTIVITY, "source_native_id": str(i)}
+        ).raise_for_status()
+        fake_db.common_activities.update_one(
+            {"source_native_id": str(i)},
+            {"$set": {"first_collected_at": datetime(2026, 1, 1, 14 + i, tzinfo=UTC)}},
+        )
+    for i in range(2):
+        monkeypatch.setattr(
+            "src.api.services.activity_service.today_kst", lambda i=i: date(2026, 1, 1 + i)
+        )
+        home = client.get("/activities/home").json()
+        assert home["today"]["total"] == 1
+        assert home["today"]["items"][0]["source_native_id"] == str(i)
+        assert (
+            client.get("/activities/browse?today_only=true&include_expired=true").json()["items"]
+            == home["today"]["items"]
+        )

@@ -6,7 +6,12 @@
 
 from scripts.console import force_utf8_output
 from scripts.env_file import load_env_file
-from src.api.presenters.activity_presenter import to_activity_list_response, to_categories_response
+from src.api.presenters.activity_presenter import (
+    to_activity_list_response,
+    to_browse_response,
+    to_categories_response,
+    to_home_response,
+)
 from src.api.services.activity_service import ActivityService
 from src.core.services.collection.taxonomy import MainCategory
 from src.infra.activity_cache import ActivityCache, StagingCache, redis_client
@@ -25,6 +30,9 @@ def refresh() -> None:
     def populate(stage: StagingCache) -> None:
         service = ActivityService(repository, stage)
         to_categories_response(service.category_counts())
+        to_home_response(service.home())
+        for main in [None, *MainCategory]:
+            to_browse_response(service.browse(main=main), 1, 20)
         # 홈 최신 목록, 카테고리 목록과 전체 건수, 분야별 추천 후보를 미리 준비한다.
         for group, category, size in [
             (None, None, 100),

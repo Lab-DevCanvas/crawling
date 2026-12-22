@@ -11,7 +11,7 @@
 (오프셋 페이지네이션)와 별개 경로다. `GET /activities/{activity_id}`(상세 조회)는 정규화값+출처+
 갱신시각+근거(evidence)를 포함한 `ActivityRead`를 그대로 반환한다.
 
-라우트 등록 순서 주의: FastAPI는 등록 순서대로 경로를 매칭하므로 `/review-queue`와 `/search`는
+라우트 등록 순서 주의: FastAPI는 등록 순서대로 경로를 매칭하므로 `/home`, `/browse`, `/review-queue`와 `/search`는
 반드시 `/{activity_id}`보다 먼저 등록한다.
 """
 
@@ -42,6 +42,8 @@ from src.api.presenters.activity_presenter import (
     to_activity_list_response,
     to_activity_read,
     to_activity_search_response,
+    to_browse_response,
+    to_home_response,
 )
 from src.api.responses.activities import (
     INVALID_CURSOR_RESPONSE,
@@ -55,6 +57,8 @@ from src.api.schemas.activity import (
     ActivityPublishStatusUpdate,
     ActivityRead,
     ActivitySearchResponse,
+    BrowseResponse,
+    HomeResponse,
 )
 from src.api.services.activity_service import ActivityService
 
@@ -94,6 +98,34 @@ def list_activities(
         page_size=page_size,
     )
     return to_activity_list_response(docs, total)
+
+
+@router.get("/home", response_model=HomeResponse)
+def activity_home(service: ActivityService = Depends(get_activity_service)) -> HomeResponse:
+    """최근 공고 100건과 오늘 신규 공고 첫 20건 및 각 전체 건수."""
+    return to_home_response(service.home())
+
+
+@router.get("/browse", response_model=BrowseResponse)
+def browse_activities(
+    main_category: MainCategoryQuery = None,
+    sub_categories: SubCategoriesQuery = None,
+    page: PageQuery = 1,
+    page_size: PageSizeQuery = 20,
+    include_expired: bool = False,
+    today_only: bool = False,
+    service: ActivityService = Depends(get_activity_service),
+) -> BrowseResponse:
+    """공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준."""
+    data = service.browse(
+        main=main_category,
+        subs=sub_categories,
+        page=page,
+        page_size=page_size,
+        include_expired=include_expired,
+        today_only=today_only,
+    )
+    return to_browse_response(data, page, page_size)
 
 
 @router.get("/review-queue", response_model=ActivityListResponse, dependencies=OPERATOR_ONLY)

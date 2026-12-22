@@ -326,3 +326,34 @@ class CategoryGroup(CategoryCount):
 
 class CategoriesResponse(BaseModel):
     items: list[CategoryGroup]
+
+
+class ActivityCard(ActivityBase):
+    """목록 카드. 본문과 내부 정제 정보는 상세 조회에서 제공한다."""
+
+    id: str
+    main_category: MainCategory | None = None
+    sub_categories: list[str] = Field(default_factory=list)
+    regions: list[str] = Field(default_factory=list)
+    application_url: str | None = None
+    eligibility_rule: EligibilityRule | None = None
+    eligibility_confidence: float | None = None
+    collected_content: CollectedContent | None = None
+    first_collected_at: datetime
+    last_seen_at: datetime
+
+
+class CardPage(BaseModel):
+    total: int
+    items: list[ActivityCard]
+
+
+class HomeResponse(BaseModel):
+    latest: CardPage
+    today: CardPage
+
+
+class BrowseResponse(CardPage):
+    page: int
+    page_size: int
+    categories: dict[str, str]

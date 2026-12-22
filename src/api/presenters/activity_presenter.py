@@ -11,12 +11,16 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from src.api.schemas.activity import (
+    ActivityCard,
     ActivityListResponse,
     ActivityRead,
     ActivitySearchResponse,
+    BrowseResponse,
+    CardPage,
     CategoriesResponse,
     CategoryCount,
     CategoryGroup,
+    HomeResponse,
 )
 from src.core.services.activity_period import current_period_status, today_kst
 from src.core.services.collection.taxonomy import LABELS, RULES
@@ -72,4 +76,28 @@ def to_categories_response(counts: dict[str, int]) -> CategoriesResponse:
             )
             for main, label in LABELS.items()
         ]
+    )
+
+
+def _cards(data: dict) -> CardPage:
+    items = []
+    for row in data["items"]:
+        fields = {k: v for k, v in row.items() if k != "_id"}
+        fields["period_status"] = current_period_status(
+            fields["period_status"], fields.get("period_end"), today_kst()
+        )
+        items.append(ActivityCard(id=str(row["_id"]), **fields))
+    return CardPage(total=data["total"], items=items)
+
+
+def to_home_response(data: dict) -> HomeResponse:
+    return HomeResponse(latest=_cards(data["latest"]), today=_cards(data["today"]))
+
+
+def to_browse_response(data: dict, page: int, page_size: int) -> BrowseResponse:
+    cards = _cards(data)
+    labels = {main.value: label for main, label in LABELS.items()}
+    labels.update({code: rule[0] for code, rule in RULES.items()})
+    return BrowseResponse(
+        items=cards.items, total=cards.total, page=page, page_size=page_size, categories=labels
     )
