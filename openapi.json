@@ -2339,6 +2339,31 @@
       "CollectedContent": {
         "description": "수집 원문의 본문과 공개 조건. 기존 문서는 비어 있을 수 있다.",
         "properties": {
+          "activity_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ONLINE",
+                  "OFFLINE",
+                  "HYBRID"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "활동 진행 방식. 미상 또는 상충 시 null",
+            "title": "Activity Mode"
+          },
+          "activity_regions": {
+            "description": "수집한 활동·근무 장소의 시도 코드. 거주 자격과 구분한다.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Activity Regions",
+            "type": "array"
+          },
           "description": {
             "anyOf": [
               {

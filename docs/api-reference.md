@@ -1202,6 +1202,8 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `activity_mode` | `string` 또는 `null` | 아니오 | 활동 진행 방식. 미상 또는 상충 시 null |
+| `activity_regions` | array of `string` | 아니오 | 수집한 활동·근무 장소의 시도 코드. 거주 자격과 구분한다. |
 | `description` | `string` 또는 `null` | 아니오 | - |
 | `facts` | array of [`CollectedFact`](#collectedfact) | 아니오 | - |
 
