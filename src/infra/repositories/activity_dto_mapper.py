@@ -88,6 +88,8 @@ def to_dto(doc: dict) -> CommonActivity:
     kwargs["collected_content"] = (
         CollectedContent(
             description=content.get("description"),
+            activity_regions=list(content.get("activity_regions") or []),
+            activity_mode=content.get("activity_mode"),
             facts=[CollectedFact(**fact) for fact in content.get("facts", [])],
         )
         if content

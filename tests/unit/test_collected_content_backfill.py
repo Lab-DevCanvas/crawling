@@ -156,3 +156,36 @@ def test_youthcenter_stored_range_fills_only_unknown_period():
     assert result["filled"] == 1
     assert raw.find_by_native_id("1")["period_end"] == "2098-12-31"
     assert db.common_activities.find_one()["period_end"] == "2098-12-31"
+
+
+def test_activity_only_backfill_is_offline_and_repeatable(repos, monkeypatch):
+    db, _, repo = repos
+    db.common_activities.update_one(
+        {},
+        {
+            "$set": {
+                "collected_content": {
+                    "description": "근무지: 경기 수원시\n근무형태: 재택",
+                    "facts": [],
+                }
+            }
+        },
+    )
+    monkeypatch.setattr(cli, "get_batch_db", lambda: db)
+    monkeypatch.setattr(cli, "load_env_file", lambda: None)
+    args = ["--activity-only", "--source", "all"]
+    before = db.common_activities.find_one()
+    assert cli.main(args) == 0
+    assert before == db.common_activities.find_one()
+    assert cli.main([*args, "--apply"]) == 0
+    content = db.common_activities.find_one()["collected_content"]
+    assert content == before["collected_content"] | {
+        "activity_regions": ["GYEONGGI"],
+        "activity_mode": "ONLINE",
+    }
+    assert not repo._save_activity_fields(before, {"collected_content.activity_mode": "HYBRID"})
+    assert not repo.backfill_activity_fields("jobkorea", after="", limit=1, dry_run=True).get(
+        "would_fill"
+    )
+    with pytest.raises(SystemExit):
+        cli.main(["--source", "all", "--apply"])

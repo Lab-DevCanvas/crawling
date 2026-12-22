@@ -247,6 +247,8 @@ class CollectedContent:
 
     description: str | None = None
     facts: list[CollectedFact] = field(default_factory=list)
+    activity_regions: list[str] = field(default_factory=list)
+    activity_mode: str | None = None
 
 
 @dataclass

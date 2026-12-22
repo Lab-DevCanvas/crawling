@@ -1,5 +1,7 @@
 """수집 원문의 공개 가능한 설명·조건만 공통 조회 모델로 옮긴다. AI 자격 판정은 하지 않는다."""
 
+from src.core.services.collection.activity_fields import activity_fields
+
 # 소스마다 본문과 공개 조건의 허용 목록을 명시한다. 임의 raw 필드나 담당자 연락처는 노출하지 않는다.
 SOURCE_CONTENT_FIELDS: dict[str, tuple[str | None, tuple[tuple[str, str], ...]]] = {
     "jobkorea": (
@@ -127,4 +129,7 @@ def collected_content(source: str, item: dict) -> dict | None:
                 }
             )
     description = _text(item.get(body)) if body else None
-    return {"description": description, "facts": facts} if description or facts else None
+    if not description and not facts:
+        return None
+    content = {"description": description, "facts": facts}
+    return {**content, **activity_fields(content)}

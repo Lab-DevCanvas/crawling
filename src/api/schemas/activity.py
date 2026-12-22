@@ -9,6 +9,7 @@
 """
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,12 @@ class CollectedContent(BaseModel):
 
     description: str | None = None
     facts: list[CollectedFact] = Field(default_factory=list)
+    activity_regions: list[str] = Field(
+        default_factory=list, description="수집한 활동·근무 장소의 시도 코드. 거주 자격과 구분한다."
+    )
+    activity_mode: Literal["ONLINE", "OFFLINE", "HYBRID"] | None = Field(
+        default=None, description="활동 진행 방식. 미상 또는 상충 시 null"
+    )
 
 
 class CrossSourceRef(BaseModel):

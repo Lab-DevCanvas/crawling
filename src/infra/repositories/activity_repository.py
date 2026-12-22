@@ -38,6 +38,7 @@ from itertools import islice
 from bson import ObjectId, decode, encode
 from pymongo.database import Database
 
+from src.core.services.collection.activity_fields import activity_fields
 from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
 from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
 from src.core.services.collection.taxonomy import RAW_FIELDS, classify
@@ -325,6 +326,58 @@ class ActivityRepository:
                 return session.with_transaction(write)
         return write()
 
+    def backfill_activity_fields(
+        self, source: str, *, after: str, limit: int, dry_run: bool
+    ) -> dict:
+        """저장된 공개 원문으로 누락된 활동 조건만 보충한다. 원문 변경 경합은 덮어쓰지 않는다."""
+        query: dict = {"collected_content": {"$type": "object"}, "source_native_id": {"$gt": after}}
+        if source != "all":
+            query["source"] = source
+        elif after:
+            raise ValueError("전체 소스에는 단일 소스 커서를 쓸 수 없습니다.")
+        counts: Counter[str] = Counter()
+        cursor = (
+            self._collection.find(query, {"collected_content": 1, "source_native_id": 1})
+            .sort([("source_native_id", 1), ("_id", 1)])
+            .limit(limit)
+        )
+        last = after
+        for row in cursor:
+            last = row["source_native_id"]
+            counts["scanned"] += 1
+            content = row["collected_content"]
+            patch = {
+                f"collected_content.{k}": v
+                for k, v in activity_fields(content).items()
+                if not content.get(k)
+            }
+            if not patch:
+                continue
+            if not dry_run and not self._save_activity_fields(row, patch):
+                counts["conflict"] += 1
+                continue
+            counts["would_fill" if dry_run else "filled"] += 1
+            for key in patch:
+                counts[key.split(".")[-1]] += 1
+        return {**counts, "after": last if source != "all" else None, "dry_run": dry_run}
+
+    def _save_activity_fields(self, row: dict, patch: dict) -> bool:
+        def update(session=None):
+            doc = self._collection.find_one_and_update(
+                {"_id": row["_id"], "collected_content": row["collected_content"]},
+                {"$set": patch},
+                return_document=True,
+                session=session,
+            )
+            if doc and get_settings().ai_index_events_enabled:
+                self._emit_search_event(doc, session=session)
+            return doc is not None
+
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(update)
+        return update()
+
     def fill_collected_content(
         self, source: str, native_id: str, content: dict | None, period: dict, *, dry_run: bool
     ) -> str:
@@ -361,6 +414,13 @@ class ActivityRepository:
             and not doc["collected_content"].get("description")
         ):
             patch["collected_content.description"] = content["description"]
+        if doc.get("collected_content"):
+            current = dict(doc["collected_content"])
+            if "collected_content.description" in patch:
+                current["description"] = patch["collected_content.description"]
+            for key, value in activity_fields(current).items():
+                if not current.get(key):
+                    patch[f"collected_content.{key}"] = value
         if doc.get("period_status") == "unknown" and period.get("period_status") not in (
             None,
             "unknown",

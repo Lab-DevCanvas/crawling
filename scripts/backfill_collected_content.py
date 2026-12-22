@@ -1,6 +1,8 @@
 """기존 공고의 원문 본문·조건과 미상 기간을 보충한다.
 
 실행법: python scripts/backfill_collected_content.py --source jobkorea --dry-run --limit 20
+활동 조건만 보충: python scripts/backfill_collected_content.py --activity-only --source all --limit 100
+이 모드는 공통 문서 안의 본문과 공개 조건만 읽는다. 외부 사이트를 방문하지 않는다.
 로직 위치: src/core/services/collection/collected_content_backfill.py.
 잡코리아·링커리어 대외활동은 누락 상세를 재조회하고, 다른 소스는 저장된 raw를 사용한다.
 --apply를 지정한 경우에만 저장한다. --after로 ID 순서의 다음 묶음을 진행한다.
@@ -35,7 +37,8 @@ from src.infra.repositories.raw_repository import RawRepository  # noqa: E402
 def main(argv: list[str] | None = None) -> int:
     force_utf8_output()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", choices=sorted(SOURCE_CONTENT_FIELDS), required=True)
+    parser.add_argument("--source", choices=[*sorted(SOURCE_CONTENT_FIELDS), "all"], required=True)
+    parser.add_argument("--activity-only", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
@@ -45,8 +48,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.limit < 1 or not math.isfinite(args.delay) or args.delay < 0:
         parser.error("limit은 양수, delay는 유한한 0 이상이어야 한다")
+    if args.source == "all" and (not args.activity_only or args.after):
+        parser.error("all은 --activity-only와 함께 --after 없이 실행한다")
     load_env_file()
     db = get_batch_db()
+    if args.activity_only:
+        stats = ActivityRepository(db).backfill_activity_fields(
+            args.source, after=args.after, limit=args.limit, dry_run=not args.apply
+        )
+        print(json.dumps(stats, ensure_ascii=False))
+        return 1 if stats.get("conflict") else 0
     table = ClassificationTable()
     linkareer = LinkareerActivityCollector()
 

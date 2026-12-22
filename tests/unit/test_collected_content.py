@@ -50,3 +50,71 @@ def test_list_and_invalid_values_do_not_leak_raw_objects():
         "description": None,
         "facts": [{"key": "apply_methods", "label": "신청방법", "value": "온라인 · 방문"}],
     }
+
+
+def test_activity_fields_survive_dto_and_api():
+    from src.api.schemas.activity import CollectedContent
+
+    result = normalize_item(
+        "linkareer_activity",
+        {
+            "activity_id": "1",
+            "title": "교육",
+            "regions": ["지역 제한없음"],
+            "detail_text": "📍 교육 장소 : 서울특별시 강남구\n• 수업방식 : 오프라인",
+        },
+    )
+    assert result is not None
+    content = result["collected_content"]
+    dto = to_dto(result).collected_content
+    assert dto and dto.activity_regions == ["SEOUL"] and dto.activity_mode == "OFFLINE"
+    parsed = CollectedContent.model_validate(content)
+    assert (
+        parsed.activity_mode == dto.activity_mode
+        and parsed.activity_regions == dto.activity_regions
+    )
+
+
+def test_activity_fields_accept_only_explicit_evidence():
+    from src.core.services.collection.activity_fields import activity_fields
+
+    def parse(text):
+        return activity_fields({"description": text})
+
+    assert parse("교육은 100% 비대면") == {"activity_mode": "ONLINE"}
+    assert parse("활동 형태: 온라인 + 오프라인\n활동 지역: 서울 · 경기") == {
+        "activity_mode": "HYBRID",
+        "activity_regions": ["SEOUL", "GYEONGGI"],
+    }
+    assert parse("진행 방식: 온·오프라인 병행") == {"activity_mode": "HYBRID"}
+    assert parse("활동 지역: 전국") == {"activity_regions": ["NATIONWIDE"]}
+    for text in (
+        "온라인 접수\n기관 주소: 서울",
+        "방식: 온라인",
+        "활동 방식: 온라인 또는 오프라인 선택",
+        "근무지: 수도권 제외",
+        "장소: 면접 부산",
+        "근무형태: 정규직",
+        "활동 지역: 서울\n활동 지역: 부산",
+        "활동방식: 대면\n수업방식: 재택",
+    ):
+        assert parse(text) == {}
+
+
+def test_recollection_removes_obsolete_activity_fields(fake_db):
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    repo = ActivityRepository(fake_db)
+    raw = {
+        "source_job_id": "123",
+        "title": "공고",
+        "location": "서울전체",
+        "detail_text": "근무 형태: 재택",
+    }
+    repo.upsert_one(normalize_item("jobkorea", raw))
+    assert fake_db.common_activities.find_one()["collected_content"]["activity_mode"] == "ONLINE"
+    repo.upsert_one(
+        normalize_item("jobkorea", raw | {"location": "부산", "detail_text": "새 본문"})
+    )
+    updated = fake_db.common_activities.find_one()["collected_content"]
+    assert updated["activity_regions"] == ["BUSAN"] and "activity_mode" not in updated
