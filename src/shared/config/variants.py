@@ -106,6 +106,9 @@ CHUNK_STRATEGY_FIELDS: Final = "fields-v1"
 #: 조각마다 **그 공고가 무엇인지**를 앞에 붙이는 전략의 이름.
 CHUNK_STRATEGY_CONTEXT: Final = "context-v1"
 
+#: 구조화 조건과 본문을 독립적으로 자르는 전략.
+CHUNK_STRATEGY_SPLIT: Final = "split-v1"
+
 
 class VariantDeclarationError(ConfigurationError):
     """선언을 읽을 수 없거나 말이 되지 않는다.

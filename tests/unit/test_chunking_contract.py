@@ -18,7 +18,7 @@ import asyncio
 
 import pytest
 
-from src.core.services.chunking import CharChunker
+from src.core.services.chunking import CharChunker, SplitChunker
 from src.core.services.search_indexing import prepare_chunks
 from src.core.types.ai_search import Evidence, SearchCandidate
 
@@ -333,6 +333,10 @@ def test_the_context_strategy_takes_the_inner_strategy_as_an_argument():
 # 일이 강제되는 것이고, 그것이 의도다.
 # ---------------------------------------------------------------------------
 _GOLDENS_BY_STRATEGY = {
+    "split-v1": (
+        f"{_DETAIL_ID}:split-v1:594e677388a8bd5b2c118ac006c68e76e08aa33c749cedf0fc6f623a7bda935b",
+        f"{_DETAIL_ID}:split-v1:2e50d6a497a7ad398bf3c30bef81374e398385b3b756980c9ac1348077074626",
+    ),
     "char-v1": _GOLDEN,
     "fields-v1": _FIELDS_GOLDEN,
     "context-v1": _CONTEXT_GOLDEN,
@@ -394,3 +398,31 @@ def test_keep_exact_legacy_empty_array_hash_across_chunk_boundaries():
     selected = asyncio.run(prepare_chunks([fresh], CharChunker(), old))
     assert selected.keys() == old
     assert all(c is fresh for c, _ in selected.values())
+
+
+def test_split_golden():
+    chunks = asyncio.run(prepare_chunks([_rich_candidate()], SplitChunker()))
+    assert tuple(chunks) == _GOLDENS_BY_STRATEGY["split-v1"]
+
+
+def test_split_reuses_long_body_when_conditions_change():
+    def chunks(age, day, body="장학금"):
+        c = _field_candidate(
+            {"period_end": "2027-02-01", "eligibility_description": f"{age}세 이상"},
+            f"status: 접수중 D-{day}\ntarget_min_age: {age}\ndetail_text: {body}" + "공고" * 1700,
+        )
+        c.document["source"] = "allcon"
+        return asyncio.run(prepare_chunks([c], SplitChunker()))
+
+    before = chunks(19, 10)
+    assert len(before) == 4
+    assert before.keys() == chunks(19, 9).keys()
+    assert len(before.keys() & chunks(21, 9).keys()) == 3
+    assert next(iter(before)) == next(iter(chunks(19, 9, "지원금")))
+    assert all(len(text) <= 1600 for _, text in before.values())
+
+
+def test_split_does_not_embed_empty_conditions():
+    for value in ([], None):
+        candidate = _field_candidate({"benefits": value}, "detail_text: 대학생")
+        assert asyncio.run(SplitChunker().cut(candidate)) == ["detail_text: 대학생"]

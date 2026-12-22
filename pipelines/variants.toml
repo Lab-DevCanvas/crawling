@@ -256,3 +256,24 @@ vector_retriever = "search_index"
 relevance = "grounded"
 reranker = "google"
 generator = "google"
+
+
+[variants.split-chunking]
+description = """
+구조화 필드와 원문의 명시적 지원 조건을 본문과 분리해 조건만 바뀌면 본문 벡터를 재사용한다.
+별도 색인 세대가 필요하다. 본문 문장 안에 섞인 조건은 본문으로 유지한다.
+"""
+
+[variants.split-chunking.index]
+model = "gemini-embedding-001"
+dimension = 768
+chunker = "split-v1"
+
+[variants.split-chunking.stages]
+query_interpreter = "google"
+keyword_retriever = "activity"
+embedding = "google"
+vector_retriever = "search_index"
+relevance = "grounded"
+reranker = "google"
+generator = "google"

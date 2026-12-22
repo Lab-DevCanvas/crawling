@@ -22,6 +22,7 @@ from src.shared.config.variants import (
     CHUNK_STRATEGY_CHAR,
     CHUNK_STRATEGY_CONTEXT,
     CHUNK_STRATEGY_FIELDS,
+    CHUNK_STRATEGY_SPLIT,
 )
 
 #: 단락의 경계 — 빈 줄 하나. 원문 추출이 단락을 이 모양으로 남긴다.
@@ -124,6 +125,57 @@ def _pack(pieces: list[str], size: int) -> list[str]:
     return chunks
 
 
+class SplitChunker:
+    """구조화 정보와 원문의 조건 줄을 본문과 독립적으로 묶어 변경 범위를 제한한다.
+
+    원문 추출기가 붙인 필드명만 분류한다. 문장 안의 나이·날짜는 추측해 지우지 않는다.
+    """
+
+    name = CHUNK_STRATEGY_SPLIT
+    size: Final = 1600
+    condition_keys: Final = frozenset(
+        {
+            "target",
+            "targets",
+            "target_detail",
+            "target_characteristic",
+            "target_min_age",
+            "target_max_age",
+            "additional_qualification",
+            "excluded_target",
+            "region_codes",
+            "region",
+            "regions",
+            "location",
+            "experience",
+            "education",
+            "status",
+            "apply_period_text",
+            "apply_period_code",
+            "award",
+            "benefits",
+            "support_content",
+            "service_content",
+        }
+    )
+
+    async def cut(self, candidate: SearchCandidate) -> list[str]:
+        fields: list[str] = []
+        body: list[str] = []
+        for evidence in candidate.evidence:
+            if evidence.kind == "structured_field":
+                fields.extend(
+                    line for line in _field_lines(evidence.original_quote) if line.strip()
+                )
+                continue
+            for line in evidence.original_quote.splitlines():
+                key, sep, _ = line.partition(":")
+                group = fields if sep and key in self.condition_keys else body
+                if line.strip():
+                    group.append(line)
+        return _pack(fields, self.size) + _pack(body, self.size)
+
+
 class ContextChunker:
     """조각마다 **그 공고가 무엇인지**를 앞에 붙인다.
 
@@ -179,6 +231,7 @@ class ContextChunker:
 CHUNKERS: Final[dict[str, Callable[[], ChunkerPort]]] = {
     CharChunker.name: CharChunker,
     FieldChunker.name: FieldChunker,
+    SplitChunker.name: SplitChunker,
     ContextChunker.name: ContextChunker,
 }
 

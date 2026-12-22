@@ -11,7 +11,7 @@ from itertools import product
 from src.core.ports.ai_search import EmbeddingPort, SearchIndexWriterPort
 from src.core.ports.chunking import ChunkerPort
 from src.core.types.ai_search import SearchCandidate
-from src.shared.config.variants import CHUNK_STRATEGY_CHAR
+from src.shared.config.variants import CHUNK_STRATEGY_CHAR, CHUNK_STRATEGY_SPLIT
 from src.shared.errors.ai_search import AIProviderError
 
 
@@ -26,8 +26,11 @@ class IndexSummary:
 ChunkMap = dict[str, tuple[SearchCandidate, str]]
 
 
-def _inputs(candidate: SearchCandidate) -> Iterator[SearchCandidate]:
+def _inputs(candidate: SearchCandidate, strategy: str) -> Iterator[SearchCandidate]:
     """실제 마감일이 있으면 상태 배지의 잔여일만 제거하고 빈 목록의 과거 표기도 허용한다."""
+    if strategy not in (CHUNK_STRATEGY_CHAR, CHUNK_STRATEGY_SPLIT):
+        yield candidate
+        return
     evidence = candidate.evidence
     if not evidence or evidence[0].evidence_id != f"{candidate.detail_id}:fields":
         yield candidate
@@ -55,6 +58,10 @@ def _inputs(candidate: SearchCandidate) -> Iterator[SearchCandidate]:
             else e
             for e in tail
         ]
+    if strategy == CHUNK_STRATEGY_SPLIT:
+        # 필드 변환에서 빈 목록과 null을 모두 생략하므로 표기 조합을 만들지 않는다.
+        yield replace(candidate, evidence=[evidence[0], *tail])
+        return
     keys = [k for k in ("benefits", "regions") if k in fields and fields[k] in (None, [])]
     empty: list[str] = []
     for values in product((None, empty), repeat=len(keys)):
@@ -68,7 +75,7 @@ def _inputs(candidate: SearchCandidate) -> Iterator[SearchCandidate]:
 async def chunk_options(candidate: SearchCandidate, chunker: ChunkerPort) -> list[ChunkMap]:
     """표기별로 공고 전체를 자른다. 저장할 근거는 항상 최신 원본이다."""
     options = []
-    for item in _inputs(candidate) if chunker.name == CHUNK_STRATEGY_CHAR else (candidate,):
+    for item in _inputs(candidate, chunker.name):
         chunks: ChunkMap = {}
         for chunk in await chunker.cut(item):
             digest = hashlib.sha256(chunk.encode()).hexdigest()
