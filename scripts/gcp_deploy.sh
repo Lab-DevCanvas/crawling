@@ -182,11 +182,11 @@ gcloud compute ssh --quiet "$VM_NAME" --zone="$ZONE" --command="
     --memory=$API_MEMORY_LIMIT --memory-swap=$API_MEMORY_LIMIT \
     -v $CARDS_DIR:/app/marketing-cards:ro \
     -p 8000:8000 --env-file .env $IMAGE_NAME
-  for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -fsS http://localhost:8000/health >/dev/null; then break; fi
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+    if curl -fsS --max-time 5 http://localhost:8000/health >/dev/null; then break; fi
     sleep 3
   done
-  if ! curl -fsS http://localhost:8000/health >/dev/null; then
+  if ! curl -fsS --max-time 5 http://localhost:8000/health >/dev/null; then
     sudo docker rm -f $CONTAINER_NAME || true
     sudo docker tag $IMAGE_NAME:previous-release $IMAGE_NAME
     sudo docker run -d --name $CONTAINER_NAME --restart unless-stopped --log-driver journald \
