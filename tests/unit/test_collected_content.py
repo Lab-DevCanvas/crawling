@@ -118,3 +118,35 @@ def test_recollection_removes_obsolete_activity_fields(fake_db):
     )
     updated = fake_db.common_activities.find_one()["collected_content"]
     assert updated["activity_regions"] == ["BUSAN"] and "activity_mode" not in updated
+
+
+def test_activity_mode_from_participation_context():
+    from src.core.services.collection.activity_fields import activity_fields
+
+    for text, expected in (
+        ("교육은 비대면으로 진행합니다.", "ONLINE"),
+        ("수업은 비 대면으로 진행됩니다", "ONLINE"),
+        ("진행 방식: 구글 미트", "ONLINE"),
+        ("정기 오프라인 모임 필수", "OFFLINE"),
+        ("활동 장소: 서울 본관 2층 강의실", "OFFLINE"),
+        ("온·오프라인 병행", "HYBRID"),
+        ("근무 형태: 재택근무 + 출근 필수", "HYBRID"),
+        ("온라인으로 진행되는 면접", None),
+        ("지원 방법: 온라인으로 진행", None),
+        ("온라인 교육 신청", None),
+        ("모든 지원은 온라인으로 진행되며 참가비는 없습니다.", None),
+        ("본선 참가를 위한 온라인 교육을 진행합니다.", None),
+        ("창업 기초를 다지는 사전 온라인 교육", None),
+        ("격주 대면 / 비대면 병행", "HYBRID"),
+        ("오프라인 활동 가능자 우대", None),
+        ("오프라인 모임 없음", None),
+        ("교육 장소: 서울", None),
+        ("교육 장소: 온라인 강의실", "ONLINE"),
+        ("교육 장소: 추후 협의", None),
+        ("온라인 교육\n오프라인 활동", None),
+        ("온라인 교육 콘텐츠 제작", None),
+        ("활동 방식: 비대면 또는 대면", None),
+    ):
+        assert activity_fields({"description": text}).get("activity_mode") == expected, text
+    fact = {"key": "location", "label": "근무지", "value": "재택근무"}
+    assert activity_fields({"facts": [fact]}) == {"activity_mode": "ONLINE"}
