@@ -12,15 +12,15 @@
 
 ## 단계별로 무엇이 다른가
 
-| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-then-grounded | fields-chunking | keyword-only | substring-keyword |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 질문 해석 | google | google | google | google | decision_raw | decision_llm | google | google | google | google |
-| 낱말 검색 | activity | activity | activity | activity | activity | activity | activity | activity | activity | activity_substring |
-| 질문 임베딩 | google | google | google | google | google | google | google | google | — | google |
-| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index |
-| 재정렬 | google | google | google | google | google | google | google | google | — | google |
-| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | decision_then_grounded | grounded | grounded | grounded |
-| 답 생성 | google | google | google | google | google | google | google | google | google | google |
+| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-then-grounded | fields-chunking | keyword-only | split-chunking | substring-keyword |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 질문 해석 | google | google | google | google | decision_raw | decision_llm | google | google | google | google | google |
+| 낱말 검색 | activity | activity | activity | activity | activity | activity | activity | activity | activity | activity | activity_substring |
+| 질문 임베딩 | google | google | google | google | google | google | google | google | — | google | google |
+| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index | search_index |
+| 재정렬 | google | google | google | google | google | google | google | google | — | google | google |
+| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | decision_then_grounded | grounded | grounded | grounded | grounded |
+| 답 생성 | google | google | google | google | google | google | google | google | google | google | google |
 
 ## 조합마다 무엇을 포기하고 무엇을 얻는가
 
@@ -128,6 +128,16 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 - 쓰지 않는 단계: 질문 임베딩, 벡터 검색, 재정렬
 
 
+### split-chunking
+
+`split-chunking:73538d23053c`
+
+구조화 필드와 원문의 명시적 지원 조건을 본문과 분리해 조건만 바뀌면 본문 벡터를 재사용한다.
+별도 색인 세대가 필요하다. 본문 문장 안에 섞인 조건은 본문으로 유지한다.
+
+- 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `split-v1`
+
+
 ### substring-keyword
 
 `substring-keyword:f1426b3e2001`
@@ -148,6 +158,7 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 
 - `context-chunking`
 - `fields-chunking`
+- `split-chunking`
 
 
 ## 무엇으로 재는가 — 질문 묶음
