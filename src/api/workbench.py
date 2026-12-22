@@ -78,7 +78,7 @@ async def lifespan(_app: FastAPI):
     # 핸들러가 보낼 곳을 찾지 못해 **조용히 넘어갔다** — 운영 앱과 같은 핸들러를 쓰면서 같은
     # 알림을 받지 못하는 상태였고, 그 사실은 아무것도 실패시키지 않는다.
     settings = get_settings()
-    _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
+    _app.state.alerts = WebhookAlerts.from_settings(settings)
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
     # 오류 추적도 같은 이유로 여기서 만든다. 제품 분석은 만들지 않는다(`src/api/main.py`의 사유).

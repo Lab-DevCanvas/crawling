@@ -50,6 +50,7 @@ from src.api.routers import (
 )
 from src.api.services.request_analytics import measure_requests
 from src.api.services.request_audit import audit_requests
+from src.api.services.request_tracing import trace_requests
 from src.infra.alerting import WebhookAlerts
 from src.infra.auth.session_store_mongo import ensure_session_indexes
 from src.infra.db import ensure_indexes, get_db
@@ -100,13 +101,15 @@ async def lifespan(_app: FastAPI):
     # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 가릴 값을
     # 매번 다시 모은다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고 끄는 스위치를 따로 두지
     # 않는다(값이 스위치다).
-    _app.state.alerts = WebhookAlerts(settings.failure_webhook_url)
+    _app.state.alerts = WebhookAlerts.from_settings(settings)
     # 감사 원장. **여기서 만든다** — 모듈을 불러오는 것만으로 저장소 연결이 생기면, 저장소가
     # 없는 환경에서 앱을 import하는 것조차 실패한다.
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
     # 오류 추적과 제품 분석. 값이 비면 `None`이고, 그러면 아무것도 보내지 않는다.
     _app.state.errors = build_error_tracker(settings, sends_messages=False)
+    # 요청의 걸린 시간도 같은 수단이 남긴다(주소 하나, 클라이언트 하나).
+    _app.state.tracer = _app.state.errors
     _app.state.analytics = build_product_analytics()
     yield
     # 남은 것을 보낸다. 둘 다 기다리는 시간에 상한이 있어 종료가 늦어지지 않는다.
@@ -154,6 +157,7 @@ async def _refuse_cross_site_writes(request, call_next):
 
 
 # 제품 이벤트. 작업대에는 끼우지 않는다 — 팀이 쓰는 도구라 그 호출이 사용자의 사용량에 섞인다.
+app.add_middleware(BaseHTTPMiddleware, dispatch=trace_requests)
 app.add_middleware(BaseHTTPMiddleware, dispatch=measure_requests)
 # **상관관계 미들웨어보다 먼저 적는다.** 나중에 더한 것이 바깥에서 돌므로, 이렇게 적으면
 # 식별자를 세우는 쪽이 먼저 돌고 감사 기록이 그 값을 그대로 쓴다 — 순서가 뒤집히면 식별자가

@@ -33,10 +33,11 @@ import http.client
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import Enum
 from logging import Logger
 from typing import Final
@@ -76,10 +77,61 @@ class Delivery(Enum):
 
 
 @dataclass(frozen=True)
+class LinkBases:
+    """알림마다 붙는 **찾아갈 자리**의 뿌리 주소 — 오케스트레이터 화면, n8n 화면, 저장소.
+
+    ## 왜 보낼 곳에 함께 두는가
+
+    링크를 부르는 자리마다 붙이게 하면, 새 알림을 더한 사람이 붙이는 것을 잊고 그 알림만
+    "어디를 봐야 하는지" 모르는 알림이 된다. 보내는 길목(`notify`)은 하나이므로, 뿌리 주소를
+    보낼 곳에 실어 두면 **모든 알림이 같은 자리를 저절로 단다.**
+
+    값은 읽지 않고 **받는다** — 오케스트레이터는 `dags/_config.py`, 컨테이너는 `Settings`,
+    기계 감시는 그 기계의 환경 파일이 각자의 "한 곳"에서 읽어 넘긴다.
+    """
+
+    airflow: str = ""
+    n8n: str = ""
+    repo: str = ""
+
+    @classmethod
+    def of(cls, source: object) -> LinkBases:
+        """설정 묶음(`Settings`처럼 `airflow_base_url`·`n8n_base_url`·`repo_base_url`을 가진 것)에서.
+
+        이름으로 꺼내는 이유: 이 모듈은 저장소 설정을 불러올 수 없다(머리말 — 오케스트레이터
+        환경에는 그 의존성이 없다). 그래서 모양만 맞으면 받는다.
+        """
+        return cls(
+            airflow=str(getattr(source, "airflow_base_url", "") or ""),
+            n8n=str(getattr(source, "n8n_base_url", "") or ""),
+            repo=str(getattr(source, "repo_base_url", "") or ""),
+        )
+
+    @classmethod
+    def from_mapping(cls, values: Mapping[str, str]) -> LinkBases:
+        """환경 파일을 읽은 사전에서 — 기계 감시처럼 설정 계층 없이 도는 자리가 쓴다."""
+        return cls(
+            airflow=values.get("AIRFLOW_BASE_URL", ""),
+            n8n=values.get("N8N_BASE_URL", ""),
+            repo=values.get("REPO_BASE_URL", ""),
+        )
+
+    def homes(self) -> tuple[tuple[str, str, str], ...]:
+        """(이름, 주소, 설정 키) — 알림 끝에 붙는 순서 그대로."""
+        return (
+            ("Airflow", self.airflow.strip().rstrip("/"), "AIRFLOW_BASE_URL"),
+            ("n8n", self.n8n.strip().rstrip("/"), "N8N_BASE_URL"),
+            ("저장소", self.repo.strip().rstrip("/"), "REPO_BASE_URL"),
+        )
+
+
+@dataclass(frozen=True)
 class WebhookTarget:
     """보낼 곳. 주소가 비면 꺼진 것이다."""
 
     url: str
+    #: 모든 알림 끝에 붙는 뿌리 주소. 비어 있으면 "비어 있다"고 적는다(`home_lines`).
+    bases: LinkBases = field(default_factory=LinkBases)
 
     @property
     def enabled(self) -> bool:
@@ -129,6 +181,29 @@ def _truncated(body: str, limit: int, mark: str = TRUNCATION_MARK) -> str:
     return body[: limit - len(mark)] + mark
 
 
+def home_lines(bases: LinkBases, lines: Sequence[str]) -> list[str]:
+    """알림 끝에 붙일 뿌리 주소 줄들.
+
+    **이미 본문에 그 시스템의 주소가 있으면 다시 적지 않는다** — 회차 보고는 그 회차의 화면
+    주소를 이미 들고 있고, 같은 곳을 두 번 적으면 어느 것이 그 회차인지 헷갈린다. 비어 있는
+    주소는 지우지 않고 **비어 있다고** 적는다(이유는 `Link` 머리말). 본문이 이미 그 키 이름을
+    말했으면(회차 보고의 빈 링크 줄) 다시 적지 않는다.
+    """
+    text = NEWLINE.join(lines)
+    written: list[str] = []
+    for label, url, key in bases.homes():
+        if url and url in text:
+            continue
+        if not url and key in text:
+            continue
+        written.append(
+            f"- {label}: {url}"
+            if url
+            else f"- {label}: 주소 설정이 비어 있다({key}를 비밀값 저장소에 넣으면 링크가 붙는다)"
+        )
+    return ["**찾아갈 자리**", *written] if written else []
+
+
 def build_content(title: str, lines: list[str]) -> str:
     """평문으로 읽는 받는 쪽에 보낼 글."""
     return _truncated("\n".join([f"**{title}**", *lines]), MAX_CONTENT)
@@ -141,6 +216,7 @@ def build_payload(
     *,
     trace_id: str = "",
     signature: str = "",
+    tail: Sequence[str] = (),
 ) -> dict[str, object]:
     """보낼 몸통 — 상자와 평문을 **함께** 담되, 같은 글을 두 번 적지 않는다.
 
@@ -179,8 +255,14 @@ def build_payload(
     footer = " · ".join(
         part for part in (f"추적 {trace_id}" if trace_id else "", signature) if part
     )
+    # 꼬리(찾아갈 자리)는 머리말 올리기 **뒤에** 붙인다 — 앞에 섞이면 본문이 한 줄뿐인 알림에서
+    # "찾아갈 자리"라는 소제목이 머리말로 올라간다. 본문이 길어 잘려도 꼬리는 남긴다: 잘린
+    # 알림일수록 찾아갈 곳이 필요하다.
+    tail_text = NEWLINE.join(tail)
+    room = MAX_DESCRIPTION - (len(tail_text) + 1 if tail_text else 0)
+    main = _truncated(NEWLINE.join(body) or title, room)
     embed: dict[str, object] = {
-        "description": _truncated(NEWLINE.join(body) or title, MAX_DESCRIPTION),
+        "description": NEWLINE.join(part for part in (main, tail_text) if part),
         "color": color,
     }
     if footer:
@@ -339,6 +421,8 @@ def notify(
     #
     # 잊어서 새는 쪽과 두 번 가려서 손해 보는 쪽 중, 두 번 가리는 쪽을 고른다(이미 가려진
     # 글을 다시 가려도 바뀌는 것이 없다).
+    # 뿌리 주소는 **보내는 길목에서** 붙인다 — 부르는 자리에 맡기면 새 알림이 잊는다.
+    tail = [redact(line) for line in home_lines(target.bases, [title, *lines])]
     safe_lines = [redact(line) for line in lines]
     # 붙임도 가린다. 가리기가 **길목 하나**라고 적어 두고 실제로는 몸통만 덮고 있었다 —
     # 발행 회차의 붙임에는 보고 전문이 들어가고, 그 전문에는 어떤 예외든 그 글자 그대로
@@ -346,7 +430,7 @@ def notify(
     # 가려지고 붙임에서는 그대로 나가던 상태였다.
     safe_files = tuple(Attachment(name=one.name, text=redact(one.text)) for one in attachments)
     payload = build_payload(
-        redact(title), safe_lines, severity, trace_id=trace_id, signature=signature
+        redact(title), safe_lines, severity, trace_id=trace_id, signature=signature, tail=tail
     )
     waited = 0.0
     for attempt in range(RETRY_LIMIT):
@@ -588,6 +672,9 @@ def crash_alert(target: WebhookTarget, logger: Logger, *, publish: bool = True):
         title = f"{dag_id} 작업이 죽었다"
         lead = f"작업 `{task_id}`가 예외로 끝났다 — 판정까지 가지 못했다."
         trace_id = _trace_of(context, dag_id)
+        # 그 회차의 화면으로 바로 가는 줄. 붙으면 끝의 "찾아갈 자리"는 Airflow를 다시 적지 않는다.
+        run_url = _run_url(target.bases, context, dag_id)
+        where = [f"- Airflow 회차: {run_url}"] if run_url else []
         error = _raised(context)
         if isinstance(error, AlreadyReported):
             # 판정하는 작업이 **이미 알렸다.** 여기서 또 보내면 같은 고장이 두 개로 보이고,
@@ -618,12 +705,12 @@ def crash_alert(target: WebhookTarget, logger: Logger, *, publish: bool = True):
             delivery = notify(
                 target,
                 title,
-                [lead, "맥락에서 예외를 꺼내지 못했다 — 그 작업의 로그를 본다."],
+                [lead, "맥락에서 예외를 꺼내지 못했다 — 그 작업의 로그를 본다.", *where],
                 trace_id=trace_id,
             )
         else:
             delivery = notify_incident(
-                target, title, report, lead=[lead, *counted], trace_id=trace_id
+                target, title, report, lead=[lead, *counted, *where], trace_id=trace_id
             )
         # 화면이 보는 자리에도 같은 것을 남긴다 — 이유는 `log_incident`에 있다. 작성 도구가
         # 죽은 작업의 예외를 따로 적어 주기는 하지만, **그것은 이 프로세스에서 터진 예외**이고
@@ -643,6 +730,17 @@ def _raised(context: object) -> BaseException | None:
         return None
     raised = context.get("exception")
     return raised if isinstance(raised, BaseException) else None
+
+
+def _run_url(bases: LinkBases, context: object, dag_id: str) -> str:
+    """그 회차의 Airflow 화면 주소. 뿌리 주소나 회차 식별자가 없으면 빈 글자."""
+    base = bases.airflow.strip().rstrip("/")
+    if not base or not isinstance(context, dict):
+        return ""
+    run = context.get("run_id") or getattr(context.get("dag_run"), "run_id", "")
+    if not run:
+        return ""
+    return f"{base}/dags/{dag_id}/runs/{urllib.parse.quote(str(run), safe='')}"
 
 
 def _trace_of(context: object, dag_id: str) -> str:

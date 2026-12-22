@@ -46,7 +46,6 @@ from scripts.orchestration.evaluation import (  # noqa: E402
     stage_failure_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
 )
@@ -55,7 +54,7 @@ from scripts.orchestration.notifications import (  # noqa: E402
 logger = logging.getLogger(__name__)
 
 CONFIG = GoldenSetConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 ON_CRASH = crash_alert(ALERT, logger)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,

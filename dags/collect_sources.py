@@ -43,7 +43,7 @@ from airflow.sdk import dag, get_current_context, task
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
-from dags._config import CollectionConfig, NotificationConfig  # noqa: E402
+from dags._config import CollectionConfig, CronMonitorConfig, NotificationConfig  # noqa: E402
 from scripts.orchestration import repair_events
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
@@ -57,8 +57,8 @@ from scripts.orchestration.containers import (  # noqa: E402
     summarize_records,
     warning_reasons,
 )
+from scripts.orchestration.cron_monitor import Schedule, dag_callbacks  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
 )
@@ -69,13 +69,29 @@ from scripts.orchestration.trace import trace_for_run  # noqa: E402
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
 SCHEDULE_UTC = "0 3,9 * * *"
 
+#: 바깥 감시에서 이 회차를 부르는 이름.
+DAG_MONITOR_SLUG = "collect-sources"
+
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
 
 CONFIG = CollectionConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
+#: 회차가 끝날 때 바깥 감시에 보내는 소식. 그 시각에 소식이 없으면 **바깥이** 알린다 — 스케줄러가
+#: 멈춘 날에는 우리 쪽 알림이 하나도 나가지 않기 때문이다. 스케줄은 위 값을 그대로 넘긴다.
+ON_ROUND_OK, ON_ROUND_FAILED = dag_callbacks(
+    CronMonitorConfig.from_environment().target(),
+    DAG_MONITOR_SLUG,
+    Schedule(
+        crontab=SCHEDULE_UTC,
+        timezone="UTC",
+        checkin_margin=30,
+        max_runtime=int(CONFIG.round_timeout.total_seconds() // 60),
+    ),
+    logger,
+)
 CONTAINER = ContainerSpec(
     image=CONFIG.image,
     memory_limit=CONFIG.memory_limit,
@@ -107,6 +123,8 @@ DAG_ID = "collect_sources"
     # 여기서 한 번 더 막는 이유는 **상한을 한 곳에서 지우면 다른 곳이 남아 있어야** 하기 때문이다.
     max_active_tasks=CONFIG.max_concurrent_sources,
     tags=["collection"],
+    on_success_callback=ON_ROUND_OK,
+    on_failure_callback=ON_ROUND_FAILED,
     default_args={
         "retries": 1,
         "retry_delay": pendulum.duration(minutes=10),

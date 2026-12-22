@@ -75,6 +75,12 @@ def track_unexpected(request: Request, exc: Exception) -> TrackedError | None:
         tags={
             "method": request.method,
             "route": str(getattr(request.scope.get("route"), "path", "unmatched")),
+            # 누구의 요청인가 — 제품 분석이 이미 정한 계정 식별자(내부 무작위 값)만 싣는다.
+            **(
+                {"account": account}
+                if (account := str(getattr(request.state, "analytics_account_id", "") or ""))
+                else {}
+            ),
         },
     )
 

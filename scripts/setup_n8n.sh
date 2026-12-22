@@ -86,6 +86,10 @@ inherit() {
 N8N_WEBHOOK_SECRET="${N8N_WEBHOOK_SECRET:-$(inherit N8N_WEBHOOK_SECRET)}"
 AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-$(inherit AUTOMATION_WEBHOOK_URL)}"
 MARKETING_HOST="${MARKETING_HOST:-$(inherit MARKETING_HOST)}"
+# 알림 끝에 붙는 찾아갈 자리 — n8n이 스스로 죽었을 때 보내는 글에도 같은 주소가 붙는다.
+N8N_BASE_URL="${N8N_BASE_URL:-$(inherit N8N_BASE_URL)}"
+AIRFLOW_BASE_URL="${AIRFLOW_BASE_URL:-$(inherit AIRFLOW_BASE_URL)}"
+REPO_BASE_URL="${REPO_BASE_URL:-$(inherit REPO_BASE_URL)}"
 
 docker volume create taco-n8n-data >/dev/null
 docker pull "$IMAGE" >/dev/null 2>&1 || true
@@ -116,6 +120,9 @@ docker run -d \
   -e N8N_WEBHOOK_SECRET="${N8N_WEBHOOK_SECRET:-}" \
   -e AUTOMATION_WEBHOOK_URL="${AUTOMATION_WEBHOOK_URL:-}" \
   -e MARKETING_HOST="${MARKETING_HOST:-}" \
+  -e N8N_BASE_URL="${N8N_BASE_URL:-}" \
+  -e AIRFLOW_BASE_URL="${AIRFLOW_BASE_URL:-}" \
+  -e REPO_BASE_URL="${REPO_BASE_URL:-}" \
   --memory 1g \
   --cpus 1.0 \
   "$IMAGE" >/dev/null

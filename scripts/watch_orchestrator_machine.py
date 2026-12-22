@@ -44,6 +44,7 @@ from scripts.console import force_utf8_output  # noqa: E402
 from scripts.orchestration.diagnostics import redact  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
     Attachment,
+    LinkBases,
     Severity,
     WebhookTarget,
     notify,
@@ -165,7 +166,9 @@ def _load(path: Path) -> dict[str, dict[str, float]]:
 def _tell(one: Watched, problem: str, outcome: str, logs: str) -> None:
     """알림 주소는 환경에서 읽는다. 이 기계에는 저장소의 설정 계층을 올릴 의존성이 없다."""
     delivery = notify(
-        WebhookTarget(url=os.environ.get("FAILURE_WEBHOOK_URL", "")),
+        WebhookTarget(
+            url=os.environ.get("FAILURE_WEBHOOK_URL", ""), bases=LinkBases.from_mapping(os.environ)
+        ),
         f"{one.name} 멈춤 감지",
         [f"{problem} — {one.limit}분 동안 이어졌다", outcome],
         Severity.WARNING,

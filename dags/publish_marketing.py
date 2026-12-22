@@ -65,7 +65,6 @@ from scripts.orchestration.marketing import (  # noqa: E402
     trigger_payload,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
 )
@@ -78,7 +77,7 @@ CONFIG = MarketingConfig.from_environment()
 #: 발행 회차가 실행되고 기록을 남기는 기계 — 수집 컨테이너와 같은 기계다.
 COLLECTOR = CollectionConfig.from_environment()
 ROUND_HOST = RemoteHost(project=COLLECTOR.project, zone=COLLECTOR.zone, name=COLLECTOR.vm_name)
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 ON_CRASH = crash_alert(ALERT, logger)
 
 DAG_ID = "publish_marketing"

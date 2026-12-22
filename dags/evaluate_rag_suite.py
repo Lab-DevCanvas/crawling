@@ -62,7 +62,6 @@ from scripts.orchestration.evaluation import (  # noqa: E402
     suite_failure_reason,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
 )
@@ -73,7 +72,7 @@ logger = logging.getLogger(__name__)
 GOLDEN = GoldenSetConfig.from_environment()
 EVIDENCE = RagEvidenceConfig.from_environment()
 JUDGE = PipelineEvaluationConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 ON_CRASH = crash_alert(ALERT, logger)
 
 
