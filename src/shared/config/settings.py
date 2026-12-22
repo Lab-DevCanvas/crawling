@@ -152,6 +152,11 @@ class Settings(BaseSettings):
     #: 읽으면 비밀값 저장소의 값이 **다음 회차부터** 그대로 듣는다.
     marketing_dry_run: bool = True
 
+    #: 게시물마다 싣는 **우리 서비스 주소.** 글(Threads·Instagram 등)과 카드뉴스 마무리 장,
+    #: 공고 장의 바닥에 들어간다. 게시물이 읽는 사람을 서비스로 데려가는 유일한 길이라, 비거나
+    #: 틀이 이 자리를 빠뜨리면 글을 만들지 않고 그 사실을 회차 보고에 적는다.
+    marketing_site_url: str = "https://integrated-information-portal.vercel.app"
+
     #: 올린 글을 바깥 일지(Notion)에 남기는 토큰. 비면 **일지만** 꺼지고 발행은 그대로 돈다.
     #:
     #: 표의 식별자를 여기 두지 않는 이유: 그것은 비밀이 아니라 선언이다

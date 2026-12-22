@@ -24,8 +24,12 @@ height = 1350
 dark = "#141829"
 on_dark = "#FFFFFF"
 on_dark_muted = "#B9BED3"
-# 표지의 강조색(건수, 서비스 이름).
+# 표지의 강조색(건수, 서비스 이름, 마무리의 서비스 주소).
 point = "#FFD43B"
+# 어두운 바탕 위의 마감 임박 표시(표지의 남은 날). 종이 위의 `urgent`는 어두운 바탕에서 묻힌다.
+urgent_on_dark = "#FF8787"
+# 마무리의 서비스 주소 칸 바탕.
+panel_dark = "#232946"
 # 공고 장의 바탕과 글자.
 paper = "#FFFFFF"
 ink = "#1A1D24"
@@ -63,9 +67,10 @@ row_kind = "구분"
 region_mark = "지역 "
 row_benefit = "혜택"
 row_period = "접수"
-slide_footer = "공고명으로 검색 · 원문 확인"
 banner_label = "마감"
-# 마무리. 행동은 하나(저장)만 권한다.
+# 공고 장의 바닥에는 서비스 이름과 서비스 주소가 들어간다(주소는 설정 `MARKETING_SITE_URL`).
+# 마무리. 저장을 권하고, 서비스가 무엇인지와 어디 있는지를 적는다 — 한 줄 소개는
+# `digest.toml`의 `[brand]`가, 주소는 설정이 쥔다.
 outro_title = """놓치기 전에
 저장해 두세요"""
 outro_points = [
@@ -73,4 +78,5 @@ outro_points = [
   "마감 임박 공고를 먼저 골라 드려요",
   "분야별로 나눠 한눈에 정리해요",
 ]
-outro_footer = "저장 · 공유하고 친구에게도 알려 주세요"
+outro_link_label = "더 많은 공고 · 검색은 여기서"
+outro_footer = "취준 중인 친구에게도 공유해 주세요"

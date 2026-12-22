@@ -303,10 +303,18 @@ def test_the_tail_comes_from_the_declaration(
     """문구가 코드에 박혀 있으면 한 줄 고치는 일이 배포가 된다 — 그 약속을 글이 지키는지 본다."""
     tails = run_round._declaration("hashtags.toml")
     _store(database)
-    _run(monkeypatch, "--platform", "threads")
+    # 꼬리말을 다섯 개까지 받는 플랫폼에서 본다 — Threads는 선언대로 첫 하나만 싣는다.
+    _run(monkeypatch, "--platform", "linkedin")
 
-    for tag in tails["hashtags"]["contest"].split():
-        assert tag in wired["threads"].sent[0]
+    declared = {
+        tag
+        for line in [*tails["hashtags"].values(), tails["default"], tails["base"]]
+        for tag in line.split()
+    }
+    posted = [word for word in wired["linkedin"].sent[0].split() if word.startswith("#")]
+
+    assert tails["hashtags"]["contest"].split()[0] in posted, "실린 분야의 꼬리말이 없다"
+    assert set(posted) <= declared, "선언에 없는 꼬리말이 붙었다"
 
 
 def test_an_unknown_category_falls_back_to_the_declared_default(
@@ -315,10 +323,10 @@ def test_an_unknown_category_falls_back_to_the_declared_default(
     """원장에는 선언에 없는 분야가 남아 있을 수 있다 — 그때 글 끝이 비면 그대로 올라간다."""
     tails = run_round._declaration("hashtags.toml")
     _store(database, category="재분류-이전-이름")
-    _run(monkeypatch, "--platform", "threads")
+    _run(monkeypatch, "--platform", "linkedin")
 
     for tag in tails["default"].split():
-        assert tag in wired["threads"].sent[0]
+        assert tag in wired["linkedin"].sent[0]
 
 
 # --- 보고와 쪽지 -----------------------------------------------------------------
@@ -503,6 +511,49 @@ def test_a_picture_platform_gets_the_whole_deck(
     _run(monkeypatch, "--platform", "instagram")
 
     assert len(wired["instagram"].pictures[0]) >= 7, "표지·공고·마무리가 한 벌로 가지 않았다"
+
+
+def test_every_post_and_deck_carry_the_site_link(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """**올라가는 글과 카드 모두** 서비스 주소를 싣는다 — 설정의 값 그대로.
+
+    회차를 끝까지 돌려 본다. 글을 만드는 함수만 보면, 회차가 그 함수에 주소를 넘기지 않는
+    배선 실수를 잡지 못한다.
+    """
+    from src.core.ports.marketing_card import Deck
+
+    asked: list[Any] = []
+
+    class _Deck:
+        def deck_for(self, request):
+            asked.append(request)
+            return Deck(urls=("https://cards.test/1.png",))
+
+    monkeypatch.setenv("MARKETING_SITE_URL", "https://site.example.test")
+    get_settings.cache_clear()
+    monkeypatch.setattr(run_round, "cards_from", lambda _declared: _Deck())
+    _store(database)
+    _run(monkeypatch, "--platform", "threads")
+    _run(monkeypatch, "--platform", "instagram")
+
+    for name in ("threads", "instagram"):
+        assert wired[name].sent, f"{name}에 올라간 글이 없다"
+        assert "https://site.example.test" in wired[name].sent[0], f"{name} 글에 주소가 없다"
+    assert asked and all(one.site_url == "https://site.example.test" for one in asked)
+    assert all(one.tagline for one in asked), "카드에 서비스 소개가 넘어가지 않았다"
+
+
+def test_an_empty_site_link_posts_nothing(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """주소가 비면 글을 만들지 않는다 — 주소 없는 게시물이 조용히 나가지 않는다."""
+    monkeypatch.setenv("MARKETING_SITE_URL", "")
+    get_settings.cache_clear()
+    _store(database)
+    _run(monkeypatch, "--platform", "threads")
+
+    assert wired["threads"].sent == []
 
 
 def test_no_deck_means_no_instagram_post(

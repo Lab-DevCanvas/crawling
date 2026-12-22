@@ -15,7 +15,7 @@
 
 [meta]
 # 선언이 바뀐 날. 코드가 읽지 않고 사람이 읽는다.
-updated = "2026-12-20"
+updated = "2026-12-22"
 
 [platforms.threads]
 display_name = "Threads"
@@ -32,6 +32,9 @@ cards = true
 link_replies = true
 # 댓글 한 편에 넣는 주소의 최대 개수. Threads는 주소가 다섯 개를 넘는 글을 거절한다(오류 100/4279111).
 links_per_reply = 5
+# 글 끝 꼬리말의 최대 개수. Threads는 첫 꼬리말 **하나만** 주제(토픽)로 읽고 나머지는 눌리지
+# 않는 글자로 남아 500자만 먹는다.
+max_hashtags = 1
 
 [platforms.instagram]
 display_name = "Instagram"
@@ -43,6 +46,8 @@ style = "full"
 cards = true
 # 그림이 없으면 올라가지 않는 플랫폼이다. 카드뉴스를 못 만들면 그날은 건너뛴다.
 needs_picture = true
+# Instagram은 한 게시물의 꼬리말을 다섯 개까지만 받는다(2025-12부터). 넘기면 거절되거나 잘린다.
+max_hashtags = 5
 
 [platforms.linkedin]
 display_name = "LinkedIn"
@@ -51,6 +56,8 @@ blocked_by = "표준 등급 승인 대기"
 max_chars = 3000
 prefers = ["job", "internship", "youth-policy", "startup-support", "contest", "activity", "scholarship", "housing", "government-policy"]
 style = "full"
+# 꼬리말은 찾아 들어오는 말 몇 개면 충분하다. 많으면 광고 글로 읽힌다.
+max_hashtags = 5
 
 [platforms.x]
 display_name = "X"
@@ -65,3 +72,5 @@ prefers = ["contest", "activity", "job", "internship", "scholarship", "youth-pol
 style = "compact"
 # 한 달에 이 건수를 넘기지 않는다. 넘기면 그날은 건너뛰고 알린다.
 monthly_post_cap = 30
+# 지금 틀은 꼬리말을 싣지 않는다. 280자에서 꼬리말은 공고 한 건과 맞바꾼다.
+max_hashtags = 2

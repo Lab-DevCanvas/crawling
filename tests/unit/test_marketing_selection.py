@@ -10,6 +10,8 @@
 - **넘치면 공고 수를 줄인다.** 공고를 반쯤 잘라 내보내지 않는다.
 - **틀이 모르는 자리를 쓰면 거절한다.** 조용히 빈칸으로 두면 구멍 난 글이 그대로 올라간다.
 - **선언과 코드가 같은 글자를 쓴다.**
+- **글마다 서비스 주소가 실린다.** 주소가 비거나 틀이 그 자리를 빠뜨리면 글을 만들지 않는다.
+- **꼬리말은 플랫폼 상한까지만 싣고, 실린 분야의 말이 먼저 남는다.**
 """
 
 from __future__ import annotations
@@ -38,6 +40,8 @@ from src.core.services.marketing.digest_text import (
 from src.core.services.marketing.selection import CLOSING, NEW, Item, Rules, grouped, pick
 
 TODAY = date(2026, 12, 20)
+SITE = "https://site.example.test"
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 RULES = Rules(
@@ -186,7 +190,7 @@ def test_every_known_category_has_a_label():
 
 def test_a_post_that_overflows_drops_items_rather_than_cutting_one():
     picks = pick(_plenty(), TODAY, RULES)
-    template = "{{ headline }}\n{{ sections }}"
+    template = "{{ headline }}\n{{ sections }}\n{{ site_url }}"
 
     text, kept = compose(
         template,
@@ -197,6 +201,8 @@ def test_a_post_that_overflows_drops_items_rather_than_cutting_one():
         brand="OP FINDER",
         audience="대학생",
         hashtags="",
+        tagline="",
+        site_url=SITE,
         max_chars=150,
         min_size=3,
     )
@@ -212,7 +218,7 @@ def test_a_template_too_long_for_the_minimum_is_refused():
 
     with pytest.raises(TemplateError):
         compose(
-            "고" * 400 + "{{ sections }}",
+            "고" * 400 + "{{ sections }}{{ site_url }}",
             picks,
             today=TODAY,
             labels=_labels(),
@@ -220,6 +226,8 @@ def test_a_template_too_long_for_the_minimum_is_refused():
             brand="",
             audience="",
             hashtags="",
+            tagline="",
+            site_url=SITE,
             max_chars=300,
             min_size=5,
         )
@@ -242,11 +250,14 @@ def test_every_template_fits_its_platform_with_a_full_post():
             brand="OP FINDER",
             audience="대학생·취준생",
             hashtags="#공모전 #대외활동",
+            tagline="공모전·대외활동·채용·청년정책을 매일 모아 주는 서비스",
+            site_url=SITE,
             max_chars=int(declared["max_chars"]),
             min_size=1 if name == "x" else RULES.min_size,
             measure=LENGTH_RULES[declared.get("length_rule", "characters")],
         )
         assert text and kept, name
+        assert SITE in text, f"{name} 글에 서비스 주소가 없다"
 
 
 def test_link_replies_stay_under_the_limit_and_say_what_they_are():
@@ -273,11 +284,82 @@ def test_hashtags_do_not_repeat_and_keep_the_base():
     picks = pick(_plenty(), TODAY, RULES)
 
     tags = hashtags_for(
-        picks, {"contest": "#공모전 #대학생", "job": "#채용 #대학생"}, "#기본", base="#OPFINDER"
+        picks,
+        {"contest": "#공모전 #대학생", "job": "#채용 #대학생"},
+        "#기본",
+        base="#OPFINDER",
+        limit=30,
     ).split()
 
     assert len(tags) == len(set(tags))
     assert "#OPFINDER" in tags
+
+
+def test_hashtags_stop_at_the_cap_and_keep_each_field_first():
+    """상한이 빠듯해도 **실린 분야를 가리키는 말**이 먼저 남는다(넓은 말·늘 붙는 말은 뒤로)."""
+    picks = pick(_plenty(), TODAY, RULES)
+    tails = {"contest": "#공모전 #대학생", "job": "#채용 #취업", "activity": "#대외활동 #대학생"}
+    fields = [tails[c].split()[0] for c, _ in grouped(picks) if c in tails]
+
+    tags = hashtags_for(picks, tails, "#기본", base="#OPFINDER", limit=len(fields)).split()
+
+    assert tags == fields
+
+
+def test_every_platform_declares_its_hashtag_cap():
+    """Instagram은 다섯 개를 넘는 꼬리말을 받지 않는다. 상한이 빠진 플랫폼은 회차가 멈춘다."""
+    platforms = _declaration("platforms.toml")["platforms"]
+
+    for name, declared in platforms.items():
+        assert int(declared["max_hashtags"]) >= 1, name
+    assert int(platforms["instagram"]["max_hashtags"]) <= 5
+
+
+# --- 서비스 주소 ----------------------------------------------------------------
+
+
+def _compose_with(template: str, site_url: str = SITE):
+    return compose(
+        template,
+        pick(_plenty(), TODAY, RULES),
+        today=TODAY,
+        labels=_labels(),
+        style="compact",
+        brand="OP FINDER",
+        audience="대학생",
+        hashtags="",
+        tagline="소개",
+        site_url=site_url,
+        max_chars=5000,
+        min_size=1,
+    )
+
+
+def test_a_template_without_the_site_link_is_refused():
+    """틀에서 주소 자리를 지워도 글은 멀쩡해 보인다 — 그래서 만들지 않는다."""
+    with pytest.raises(TemplateError, match="site_url"):
+        _compose_with("{{ headline }}\n{{ sections }}")
+
+
+@pytest.mark.parametrize("site_url", ["", "   ", "integrated.example"])
+def test_an_empty_or_malformed_site_link_is_refused(site_url: str):
+    with pytest.raises(TemplateError, match="MARKETING_SITE_URL"):
+        _compose_with("{{ sections }}\n{{ site_url }}", site_url)
+
+
+def test_the_site_link_comes_from_settings_with_the_service_as_default():
+    from src.shared.config.settings import Settings
+
+    assert Settings.model_fields["marketing_site_url"].default == (
+        "https://integrated-information-portal.vercel.app"
+    )
+
+
+def test_the_brand_declares_what_the_service_is():
+    """처음 본 사람이 이 계정이 무엇인지 알 수 있어야 한다 — 이름만으로는 모른다."""
+    brand = _declaration("digest.toml")["brand"]
+
+    assert brand["name"] and brand["tagline"].strip()
 
 
 # --- 틀 -----------------------------------------------------------------------

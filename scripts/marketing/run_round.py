@@ -402,9 +402,17 @@ def _period_text(entry: Pick) -> str:
 
 
 def _deck_request(
-    picks: Sequence[Pick], *, today: date, labels: dict[str, Label], digest: dict[str, Any]
+    picks: Sequence[Pick],
+    *,
+    today: date,
+    labels: dict[str, Label],
+    digest: dict[str, Any],
+    site_url: str,
 ) -> DeckRequest:
-    """고른 공고들을 카드뉴스 요청으로. 장의 순서는 글의 번호와 같다."""
+    """고른 공고들을 카드뉴스 요청으로. 장의 순서는 글의 번호와 같다.
+
+    서비스 주소와 한 줄 소개를 함께 싣는다 — 마무리 장과 공고 장 바닥이 그것을 그린다.
+    """
     categories = tuple(
         (label_of(category, labels).name, label_of(category, labels).color, len(entries))
         for category, entries in grouped(picks)
@@ -443,6 +451,8 @@ def _deck_request(
         slides=slides,
         key=",".join(entry.item.item_id for entry in picks),
         brand=str(digest["brand"]["name"]),
+        tagline=str(digest["brand"]["tagline"]),
+        site_url=site_url,
     )
 
 
@@ -855,11 +865,14 @@ def main(argv: list[str] | None = None) -> int:
                     style=str(declared.get("style", "full")),
                     brand=str(digest["brand"]["name"]),
                     audience=str(digest["brand"]["audience"]),
+                    tagline=str(digest["brand"]["tagline"]),
+                    site_url=settings.marketing_site_url,
                     hashtags=hashtags_for(
                         picks,
                         tails["hashtags"],
                         str(tails["default"]),
                         base=str(tails.get("base", "")),
+                        limit=int(declared["max_hashtags"]),
                     ),
                     max_chars=int(declared["max_chars"]),
                     # 글자 상한이 빠듯한 플랫폼(X)은 선언이 더 적은 건수를 허락한다.
@@ -935,7 +948,13 @@ def main(argv: list[str] | None = None) -> int:
             images: tuple[str, ...] = ()
             if declared.get("cards"):
                 deck = cards.deck_for(
-                    _deck_request(picks, today=today, labels=labels, digest=digest)
+                    _deck_request(
+                        picks,
+                        today=today,
+                        labels=labels,
+                        digest=digest,
+                        site_url=settings.marketing_site_url,
+                    )
                 )
                 if not deck.made and declared.get("needs_picture"):
                     skip(f"그림을 만들지 못했다 — {deck.reason}", title=headline_title, body=text)

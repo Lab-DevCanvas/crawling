@@ -23,7 +23,8 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class Slide:
-    """공고 한 장에 들어갈 것. **주소는 없다** — 그림에 주소를 적지 않는다(눌리지 않는다)."""
+    """공고 한 장에 들어갈 것. **원문 주소는 없다** — 그림의 주소는 눌리지 않고, 원문 주소는 길다.
+    그림에 적는 주소는 서비스 주소 하나다(`DeckRequest.site_url`)."""
 
     #: 분야 이름(`공모전` 등)과 색.
     category: str
@@ -64,6 +65,11 @@ class DeckRequest:
     #: 이 벌을 가르는 열쇠. 같은 열쇠면 같은 파일 이름이 되어 재시도가 새 파일을 쌓지 않는다.
     key: str = ""
     brand: str = ""
+    #: 서비스가 무엇인지 한 줄. 마무리 장에 서비스 이름과 함께 그린다.
+    tagline: str = ""
+    #: 우리 서비스 주소. 마무리 장과 공고 장 바닥에 그린다 — **비어 있으면 그리지 않고 사유를
+    #: 돌려준다.** 주소 없는 카드가 조용히 올라가면 게시물이 서비스로 가는 길을 잃는다.
+    site_url: str = ""
     extra: dict[str, str] = field(default_factory=dict)
 
 
