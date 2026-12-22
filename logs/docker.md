@@ -2,6 +2,10 @@
 
 > 대응 문서: [`../docs/docker.md`](../docs/docker.md). 이 파일은 로그다 — 현재 사용법 자체는 대응 문서를 본다.
 
+## 2026-12-22 — v1.2 로컬 Redis
+
+Compose 내부 캐시와 로컬 사전 생성 명령을 추가했다.
+
 ## 2026-09-19 — v1.1 헤더 규격 확인
 
 `docs/` 전면 정비에서 이 문서의 서술을 `Dockerfile`·`docker-compose.yml` 실제 내용과 전수 대조했고

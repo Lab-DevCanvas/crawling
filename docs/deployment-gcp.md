@@ -1,6 +1,6 @@
 # 서버 구조·배포·RAG 디스크 운영
 
-> 버전: 2.23 · 최종 갱신: 2026-12-22
+> 버전: 2.24 · 최종 갱신: 2026-12-22
 > 역할/범위: 메인·RAG 서버의 역할과 호출 경로, 통합 판단, GCP 배포, 디스크 보존 정책과
 > 자동 정리 운영을 소유한다. 사고 원인·해결 수치·설치 검증은 [배포 이력](../logs/deployment-gcp.md)에,
 > 검색 알고리즘은 [AI 검색](./ai-search.md)에 둔다. 수집 예약은 **오케스트레이터가 소유한다**([Airflow 운영](./airflow-operations.md)) — OS cron([안내](../cron/README.md))은 되돌릴 때만 쓴다.
@@ -29,6 +29,8 @@ flowchart TD
   Proxy --> Rag[RAG API]
   Crawl[수집 회차 컨테이너<br/>오케스트레이터가 깨운다] -->|공고·변경 기록 저장| Mongo[(운영 MongoDB Atlas)]
   Main --> Mongo
+  Main --> Cache[(Redis)]
+  Air -->|색인 검증 성공 후| Warm[메인 VM 캐시 갱신] --> Cache
   Rag -->|공고·원문 조회| Mongo
   Rag --> Vector[(RAG PostgreSQL · pgvector)]
   Rag --> AI[Gemini API]
@@ -174,6 +176,7 @@ API URL을 콘솔에 출력한다.
 |---|---|
 | VM 이름 / zone / 머신 타입 | `taco-crawling-vm` / `us-central1-a` / `e2-small` (`scripts/gcp_deploy.sh`) |
 | OS / 타임존 | Debian 12 기본 이미지 / **UTC**(Asia/Seoul 아님 — 크론 시각 계산은 [`../cron/README.md`](../cron/README.md)) |
+| 공개 캐시 | `taco-redis`는 호스트 포트를 열지 않는다. API와 갱신 컨테이너가 `taco-cache` 네트워크에서 접근한다. API 배포를 먼저 마친 뒤 갱신 DAG를 배포한다. |
 | 컨테이너 이름 | `taco-api`(운영 API, 8000), `taco-workbench`(평가 작업대, 8002 — **loopback에만** 묶이고 앞단이 `/workbench/`를 넘긴다) |
 | API 베이스 URL | `https://integrated-info.kro.kr` |
 | 이름의 출처 | 무료 하위 도메인 서비스 |

@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.12 · 최종 갱신: 2026-12-21
+> 버전: 2.13 · 최종 갱신: 2026-12-22
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -357,6 +357,7 @@ application/problem+json`) — 상태코드/코드/detail만 다르고 바디 �
 | `gather_rag_evidence` | `verify` | 0 | 없음 | 없음 |
 | `index_changes` | `index` | CONFIG.task_retries | 없음 | CONFIG.timeout |
 | `index_changes` | `verify` | 0 | 없음 | 없음 |
+| `index_changes` | `refresh_cache` | CACHE_REFRESH_RETRIES | 1분 | COLLECTION.source_timeout |
 | `publish_marketing` | `wake` | 0 | 없음 | TRIGGER_TIMEOUT |
 | `publish_marketing` | `confirm` | 0 | 없음 | CONFIRM_POKE_TIMEOUT |
 | `refine_activities` | `check_ready` | 0 | 없음 | CONFIG.timeout |

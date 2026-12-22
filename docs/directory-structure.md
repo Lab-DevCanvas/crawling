@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.79 · 최종 갱신: 2026-12-21
+> 버전: 1.80 · 최종 갱신: 2026-12-22
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -165,6 +165,7 @@
 │   │   │       └── refinement_runner.py
 │   │   └── ports/                   #   저장·AI 등 교체 가능한 의존의 추상 인터페이스(typing.Protocol) — 상위 계층이
 │   │       │                        #   구체 클래스 대신 이 Protocol만 참조한다(docs/architecture.md)
+│   │       ├── activity_cache.py                # ActivityCachePort
 │   │       ├── activity_repository.py           # ActivityRepositoryPort
 │   │       ├── activity_refinement_repository.py # ActivityRefinementRepositoryPort — 정제 배치가 쓰는 공통 활동 저장소 계약
 │   │       ├── raw_repository.py                # RawRepositoryPort
@@ -225,6 +226,7 @@
 │   │   ├── ai_ranking.py            # Google Ranking API 재정렬
 │   │   ├── ai_retrieval.py          #   기존 공고 저장소의 후보·근거 어댑터
 │   │   ├── ai_decision.py           # 결정 모델 어댑터 — 선택지 밖의 답을 거절한다
+│   │   ├── activity_cache.py        # Redis 조회와 활성 버전 관리
 │   │   ├── db.py                    # MongoClient 싱글턴 + 인덱스 생성(API 서버와 배치 스크립트가 함께 쓴다)
 │   │   ├── crawl_runner.py          # MongoCrawlRunner — CrawlRunnerPort의 MongoDB 구현
 │   │   ├── crawl_storage.py         # MongoCrawlStorage — CrawlStoragePort의 MongoDB 구현(소스별 RawRepository 생성)
@@ -267,6 +269,7 @@
 │   ├── build_vector_index.py       # 기존 세대의 HNSW 조회 인덱스 생성
 │   ├── seed_ai_demo.py              # 로컬 전용 합성 공고
 │   ├── verify_ai_local.py           # 실제 API 3턴 로컬 검증
+│   ├── refresh_activity_cache.py   # 색인 검증 후 공개 캐시 갱신
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
 │   ├── reindex_search.py           # 검색 인덱스 재생성(docs/mongodb-schema.md "재색인 명령")
@@ -437,7 +440,7 @@
 | `src/core/types/persistence/` | MongoDB 문서 구조를 그대로 타입으로 명시하는 dataclass(유일 진실)와, 저장 기술과 무관한 문서 계약 상수(스키마/처리 버전, 키워드 검색 대상 필드) | pydantic 스키마(그건 `src/api/schemas/`), 인프라 코드 |
 | `src/core/services/` | 검색 정책·표본 색인 로직과 두 배치 하위 패키지를 갖는다 — `collection/`은 수집 오케스트레이션(`crawl_runner.py`)과 두 갈래의 규칙 정규화(`schema_mapping.py` — 개편 전 공통 스키마, `canonical_mapping.py`+`canonical_coverage.py` — canonical 구조), `refinement/`는 2단계 데이터 정제 파이프라인(AI 구조화 추출/분류/자격구조화/중복제거). API 서버와 `scripts/` 양쪽에서 재사용 | MongoDB 쿼리 문법(그건 `src/infra/repositories/`), FastAPI 관련 코드 |
 | `src/core/ports/` | 저장·AI 등 교체 가능한 의존의 추상 인터페이스(`typing.Protocol`) — API 서비스와 배치 실행기가 구체 구현 대신 참조 | 구체 구현 코드(그건 `src/infra/`) |
-| `src/infra/` | `core/ports/`의 Protocol을 만족하는 저장소 구체 구현 — 문서 저장소 쪽(`repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py`)과 관계형 저장소 쪽(`postgres/`). **저장 기술 이름이 저장소에서 등장해도 되는 유일한 폴더다** | 비즈니스 규칙(그건 `src/api/services/`) |
+| `src/infra/` | `core/ports/`의 Protocol을 만족하는 저장소 구체 구현 — 문서 저장소 쪽(`repositories/`, `db.py`, `crawl_runner.py`, `crawl_storage.py`, `raw_document_reader.py`)과 관계형 저장소 쪽(`postgres/`), 공개 캐시(`activity_cache.py`). **저장 기술 이름이 저장소에서 등장해도 되는 유일한 폴더다** | 비즈니스 규칙(그건 `src/api/services/`) |
 | `migrations/` | 관계형 저장소의 스키마를 어떤 순서로 만들고 바꾸는가 — 빈 DB에 테이블을 만드는 절차다 | 데이터를 옮기는 코드(그런 경로는 두지 않는다 — 원본이 문서 저장소에 남아 언제든 다시 만들 수 있다) |
 | `src/shared/config/` | 환경변수를 읽는 단일 진입점(`Settings`/`get_settings()`) — 모든 계층이 여기서만 설정값을 가져온다([`secrets-and-config.md`](./secrets-and-config.md)) | 특정 계층에만 필요한 상수·비즈니스 규칙 |
 | `src/shared/errors/` | 전 계층이 공유하는 예외 계층([`exceptions.md`](./exceptions.md)) — 순수 파이썬이라 API 서버 없이 실행되는 모듈도 쓴다 | 예외를 HTTP 응답으로 바꾸는 코드(그건 `src/api/errors/`) |

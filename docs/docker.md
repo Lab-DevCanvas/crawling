@@ -1,6 +1,6 @@
 # Docker 표준
 
-> 버전: 1.1 · 최종 갱신: 2026-09-18
+> 버전: 1.2 · 최종 갱신: 2026-12-22
 > 역할/범위: `Dockerfile`과 `docker-compose.yml`이 무엇을 위한 것인지, 어떻게 실행하는지,
 > 무엇이 범위에 포함되지 않는지를 정의한다. 비밀값을 컨테이너에 어떻게 주입하는지는
 > [`secrets-and-config.md`](./secrets-and-config.md)와 함께 본다.
@@ -8,7 +8,7 @@
 ## 이 파일들의 범위
 
 - **목적**: 로컬 데모/팀 공유 — 팀원이 Python 버전이나 의존성을 직접 맞추지 않고도
-  `docker compose up`만으로 API 서버 + MongoDB를 동시에 띄워볼 수 있게 한다. 실제 배포도 이
+  `docker compose up`만으로 API 서버 + MongoDB + Redis를 동시에 띄워볼 수 있게 한다. 실제 배포도 이
   `Dockerfile`을 그대로 재사용한다(`docs/deployment-gcp.md` 참고) — 배포용 별도 이미지는 없다.
 - **범위 밖**: ECS/K8s 등 컨테이너 오케스트레이션, 멀티스테이지 최적화, 프로덕션 보안 하드닝. 실제
   클라우드 배포처(GCP Compute Engine e2-micro VM + `docker run` 단일 컨테이너)는 이미
@@ -38,28 +38,11 @@ CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
 - `.dockerignore`로 `.env`, `__pycache__`, `res/`(용량이 크고 이미지에 넣을 이유가 없음)를
   빌드 컨텍스트에서 제외한다.
 
-## docker-compose.yml — 로컬 데모(API + MongoDB)
+## docker-compose.yml — 로컬 데모(API + MongoDB + Redis)
 
-```yaml
-services:
-  mongo:
-    image: mongo:7
-    ports: ["27017:27017"]
-    volumes: ["mongo_data:/data/db"]
-
-  api:
-    build: .
-    ports: ["8000:8000"]
-    environment:
-      MONGODB_URI: mongodb://mongo:27017
-      MONGODB_DB_NAME: taco_infocroll
-      API_ENV: local
-    env_file: [".env"]
-    depends_on: [mongo]
-
-volumes:
-  mongo_data:
-```
+[Compose 구성](../docker-compose.yml)은 API에 `ACTIVITY_REDIS_URL`을 주입한다.
+Redis 포트는 호스트에 공개하지 않는다. 단독 API 실행 시 이 설정을 비워 두면 캐시가 꺼진다.
+로컬에서 캐시를 미리 채우려면 적재 후 `docker compose run --rm api python -m scripts.refresh_activity_cache`를 실행한다.
 
 - `mongo` 서비스는 오프라인/네트워크 제한 환경을 위한 대체 옵션이다 — 팀 공유 기본값은 MongoDB
   Atlas 무료 클러스터이고(`secrets-and-config.md` "팀 공유 MongoDB" 절), Atlas를 쓸 때는 `.env`의
