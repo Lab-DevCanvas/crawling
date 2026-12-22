@@ -32,6 +32,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Final
 
+from scripts.orchestration.cron_monitor import CronTarget
+from scripts.orchestration.notifications import LinkBases, WebhookTarget
 from scripts.orchestration.overrides import parse as parse_overrides
 
 #: 이 파일은 `<저장소>/dags/`에 있다.
@@ -418,6 +420,28 @@ class MarketingConfig:
 
 
 @dataclass(frozen=True)
+class CronMonitorConfig:
+    """정해진 시각의 회차가 **돌았는지** 바깥 감시에 알릴 곳(`scripts/orchestration/cron_monitor.py`).
+
+    오류 추적과 같은 주소(DSN)를 쓴다 — 감시가 같은 프로젝트에 붙어야 오류와 한 화면에서 보인다.
+    비면 꺼진다.
+    """
+
+    dsn: str
+    environment: str
+
+    @classmethod
+    def from_environment(cls) -> CronMonitorConfig:
+        return cls(
+            dsn=_env("SENTRY_DSN", ""),
+            environment=_env("API_ENV", "production") or "production",
+        )
+
+    def target(self) -> CronTarget:
+        return CronTarget(dsn=self.dsn, environment=self.environment)
+
+
+@dataclass(frozen=True)
 class NotificationConfig:
     """실패를 보낼 곳.
 
@@ -427,10 +451,28 @@ class NotificationConfig:
     """
 
     webhook_url: str
+    #: 알림마다 붙는 찾아갈 자리의 뿌리 주소(오케스트레이터 화면·n8n 화면·저장소).
+    airflow_base_url: str = ""
+    n8n_base_url: str = ""
+    repo_base_url: str = ""
 
     @classmethod
     def from_environment(cls) -> NotificationConfig:
-        return cls(webhook_url=_env("FAILURE_WEBHOOK_URL", ""))
+        return cls(
+            webhook_url=_env("FAILURE_WEBHOOK_URL", ""),
+            airflow_base_url=_env("AIRFLOW_BASE_URL", ""),
+            n8n_base_url=_env("N8N_BASE_URL", ""),
+            repo_base_url=_env("REPO_BASE_URL", ""),
+        )
+
+    def target(self) -> WebhookTarget:
+        """보낼 곳 — 뿌리 주소까지 실은 채로. DAG는 이것 하나로 알림 대상을 만든다."""
+        return WebhookTarget(
+            url=self.webhook_url,
+            bases=LinkBases(
+                airflow=self.airflow_base_url, n8n=self.n8n_base_url, repo=self.repo_base_url
+            ),
+        )
 
 
 @dataclass(frozen=True)

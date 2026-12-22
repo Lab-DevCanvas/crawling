@@ -42,6 +42,7 @@ from scripts.orchestration.evaluation import (  # noqa: E402
     run_variants,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
+    LinkBases,
     Severity,
     WebhookTarget,
     notify,
@@ -242,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.summary:
         # 보내기 실패가 회차를 실패시키지 않는다 — 회차는 이미 끝났고 비용도 이미 썼다.
-        target = WebhookTarget(url=get_settings().failure_webhook_url)
+        settings = get_settings()
+        target = WebhookTarget(url=settings.failure_webhook_url, bases=LinkBases.of(settings))
         dataset_name = args.dataset or load_catalog().default
         delivery = notify(
             target,

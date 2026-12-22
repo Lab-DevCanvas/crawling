@@ -33,11 +33,13 @@ from __future__ import annotations
 from scripts.orchestration.diagnostics import exception_report
 from scripts.orchestration.notifications import (
     Attachment,
+    LinkBases,
     Severity,
     WebhookTarget,
     notify,
 )
 from src.core.ports.alerting import AlertAttachment, AlertDelivery, AlertLevel, AlertPort
+from src.shared.config import Settings
 from src.shared.secret_scrub import scrub
 
 #: 도메인의 심각도를 보내는 쪽의 심각도로 옮긴다. 두 열거형을 하나로 합치지 않는 이유:
@@ -57,8 +59,13 @@ _DELIVERIES = {
 class WebhookAlerts(AlertPort):
     """주소가 비면 **조용히 꺼진다** — 그 사실은 값으로 돌려준다."""
 
-    def __init__(self, url: str) -> None:
-        self._target = WebhookTarget(url=url)
+    def __init__(self, url: str, *, bases: LinkBases | None = None) -> None:
+        self._target = WebhookTarget(url=url, bases=bases or LinkBases())
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> WebhookAlerts:
+        """설정에서 보낼 곳과 **찾아갈 자리의 뿌리 주소**를 함께 받는다 — 앱 조립 지점이 쓴다."""
+        return cls(settings.failure_webhook_url, bases=LinkBases.of(settings))
 
     def send(
         self,

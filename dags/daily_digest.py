@@ -57,7 +57,6 @@ from scripts.orchestration.marketing import (  # noqa: E402
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
     notify,
@@ -88,7 +87,7 @@ SILENCE_ENTRYPOINT = ("python", "scripts/marketing/check_silence.py")
 SCHEDULE_UTC = "0 22 * * *"
 
 CONFIG = CollectionConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 요약을 못 보낸 것은 요약이 없는 것과 같다.
 ON_CRASH = crash_alert(ALERT, logger)
 CONTAINER = ContainerSpec(

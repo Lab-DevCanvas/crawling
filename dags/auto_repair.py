@@ -42,7 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dags._config import NotificationConfig, RepairConfig  # noqa: E402
 from scripts.orchestration import auto_repair as loop  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
-    WebhookTarget,
     crash_alert,
 )
 from scripts.orchestration.trace import trace_for_run  # noqa: E402
@@ -50,7 +49,7 @@ from scripts.orchestration.trace import trace_for_run  # noqa: E402
 logger = logging.getLogger(__name__)
 
 CONFIG = RepairConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 # `publish=False`: 고리 자신의 실패를 기계 이벤트로 발행하지 않는다. 발행하면 다음 회차가
 # 자기 집행부를 수리 대상으로 집는다 — 사람에게 가는 알림은 그대로 나간다.
 ON_CRASH = crash_alert(ALERT, logger, publish=False)

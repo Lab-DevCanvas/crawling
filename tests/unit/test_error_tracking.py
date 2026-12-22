@@ -147,7 +147,10 @@ def test_nothing_the_user_sent_leaves_the_process():
     for hidden in (SECRET, json.dumps(SECRET)[1:-1], "letmein", "q="):
         assert hidden not in wire.text
     event = wire.events[0]
-    assert not {"request", "user", "breadcrumbs", "extra", "contexts", "modules"} & set(event)
+    assert not {"request", "user", "breadcrumbs", "extra", "modules"} & set(event)
+    # 문맥 칸은 **추적 식별자만** 들고 나간다 — 오류를 그 요청의 걸린 시간과 잇는 손잡이다.
+    assert set(event["contexts"]) == {"trace"}
+    assert set(event["contexts"]["trace"]) == {"trace_id", "span_id"}
     value = event["exception"]["values"][-1]
     assert (value["type"], value["value"]) == ("RuntimeError", WITHHELD_MESSAGE)
     frames = value["stacktrace"]["frames"]

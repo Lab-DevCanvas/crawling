@@ -112,7 +112,8 @@ def _report(settings, *, text, suspects, proposal, verdict) -> bool:
             url=marketing.automation_webhook(
                 automation=settings.automation_webhook_url,
                 failure=settings.failure_webhook_url,
-            )
+            ),
+            bases=notifications.LinkBases.of(settings),
         ),
         logging.getLogger("selfheal"),
         title="자동 수정안이 나왔다",

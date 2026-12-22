@@ -35,6 +35,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
+
+      # 갱신 진입점은 저장소의 설정 계층(`Settings`)을 불러온다 — 설치 없이 돌면 첫 import에서
+      # 죽는다. 실제로 그렇게 죽은 회차가 있었고, 알림이 없어 토큰이 끊길 때까지 몰랐을 것이다.
+      - name: 의존성 설치
+        run: pip install -r requirements.txt
 
       - name: 토큰을 갱신하고 저장한다
         env:
@@ -42,3 +48,20 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
         run: python scripts/marketing/refresh_threads_token.py --environment prod --every-days 7
+
+      # 이 작업이 죽으면 60일 뒤 발행이 끊긴다 — 그 날까지 아무도 모르지 않도록 사람에게 알린다.
+      # 알림 주소는 비밀값 저장소에 있으므로 실패했을 때만 내려받는다(내려받은 값은 다음 단계부터 보인다).
+      - name: 알림 주소를 받는다
+        if: failure()
+        env:
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+        run: python scripts/export_infisical_env.py --environment prod --env-file "$GITHUB_ENV"
+
+      - name: 갱신 실패를 알린다
+        if: failure()
+        run: |
+          python scripts/notify_failure.py --title "Threads 토큰 갱신 실패" \
+            --line "회차: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --line "그대로 두면 토큰이 끊기는 날 Threads 발행이 멈춘다 — 위 회차 로그를 보고 다시 돌린다."

@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     sentry_org_slug: str = ""
     #: 오류 가운데 보내는 비율(0~1). 한도가 모자랄 때 낮춘다. 보내지 않은 오류의 알림에는 링크가 없다.
     sentry_sample_rate: float = Field(default=1.0, ge=0, le=1)
+    #: 요청의 걸린 시간을 남기는 비율(0~1). 성공한 요청까지 표본으로 남겨 느려지는 경로를 찾는다.
+    #: 무료 한도(한 달 스팬 수)를 넘지 않도록 운영에서는 낮게 둔다.
+    sentry_traces_sample_rate: float = Field(default=0.1, ge=0, le=1)
     #: 이 프로세스가 도는 커밋. 사람이 넣지 않는다 — 이미지를 만들 때 `Dockerfile`이 넣는다.
     build_revision: str = ""
 

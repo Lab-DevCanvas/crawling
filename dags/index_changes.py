@@ -59,7 +59,6 @@ from scripts.orchestration.indexing import (  # noqa: E402
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
-    WebhookTarget,
     crash_alert,
     fail_with_alert,
     notify_incident,
@@ -71,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 CONFIG = IndexConfig.from_environment()
 COLLECTION = CollectionConfig.from_environment()
-ALERT = WebhookTarget(url=NotificationConfig.from_environment().webhook_url)
+ALERT = NotificationConfig.from_environment().target()
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
 HOST = RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name)
