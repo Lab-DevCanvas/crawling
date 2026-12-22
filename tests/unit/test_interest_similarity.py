@@ -69,3 +69,24 @@ def test_normalization_reuses_vectors_and_preserves_response_keys():
     service = InterestSimilarityService(Store(), {"AI": [1.0]}, Custom())
     asyncio.run(service.compare(["ＡＩ", "  Robot   Design ", "robot design"], ["a"]))
     assert calls == ["관심 분야: robot design"]
+
+
+def test_preset_vectors_and_composition_are_consistent():
+    import json
+    import math
+    from pathlib import Path
+
+    artifact = json.loads(
+        (Path(__file__).resolve().parents[2] / "pipelines/interest_embeddings.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert artifact["task"] == "RETRIEVAL_QUERY"
+    assert artifact["queries"].keys() == artifact["vectors"].keys()
+    for vector in artifact["vectors"].values():
+        assert len(vector) == artifact["dimension"]
+        assert math.hypot(*vector) == pytest.approx(1.0)
+    for name, parts in artifact["compositions"].items():
+        assert parts[0]["query"] == artifact["queries"][name]
+        assert all(p["query"].strip() and p["weight"] > 0 for p in parts)
+        assert sum(p["weight"] for p in parts) == pytest.approx(1.0)
