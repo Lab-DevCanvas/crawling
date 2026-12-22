@@ -72,7 +72,9 @@ def test_a_report_that_already_named_the_missing_key_does_not_say_it_twice():
 
 def test_the_tail_survives_a_long_body():
     tail = home_lines(BASES, [])
-    payload = build_payload("t", ["첫 줄", "x" * (MAX_DESCRIPTION * 2)], Severity.FAILURE, tail=tail)
+    payload = build_payload(
+        "t", ["첫 줄", "x" * (MAX_DESCRIPTION * 2)], Severity.FAILURE, tail=tail
+    )
     description = _description(payload)
     assert len(description) <= MAX_DESCRIPTION
     assert description.endswith("- 저장소: https://github.com/example/repo")
