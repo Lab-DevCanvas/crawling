@@ -140,3 +140,16 @@ def test_every_dag_builds_its_alert_target_from_the_config():
 
     for path in Path("dags").glob("*.py"):
         assert "WebhookTarget(url=" not in path.read_text(encoding="utf-8"), path
+
+
+@pytest.mark.parametrize("key", ["N8N_BASE_URL", "AIRFLOW_BASE_URL", "REPO_BASE_URL"])
+def test_n8n_receives_the_bases_for_its_own_alerts(key):
+    """n8n의 자기 실패 알림도 같은 자리를 단다 — 엮는 스크립트가 넘기고, 설치가 컨테이너에 싣는다."""
+    from pathlib import Path
+
+    wire = Path("scripts/wire_n8n.sh").read_text(encoding="utf-8")
+    setup = Path("scripts/setup_n8n.sh").read_text(encoding="utf-8")
+    workflow = Path("deploy/n8n/marketing-publish.json").read_text(encoding="utf-8")
+    assert f'printf "{key}=%s\\n"' in wire
+    assert f'-e {key}="${{{key}:-}}"' in setup
+    assert f"$env.{key}" in workflow

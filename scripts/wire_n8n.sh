@@ -115,6 +115,10 @@ env_file=$(mktemp)
   printf "N8N_WEBHOOK_SECRET=%s\n" "$N8N_WEBHOOK_SECRET"
   printf "AUTOMATION_WEBHOOK_URL=%s\n" "$AUTOMATION_WEBHOOK_URL"
   printf "MARKETING_HOST=%s\n" "$collector_ip"
+  # n8n이 스스로 죽었을 때 보내는 알림 끝의 찾아갈 자리. 비어 있으면 그 줄에 "비어 있다"고 적힌다.
+  printf "N8N_BASE_URL=%s\n" "${N8N_BASE_URL:-}"
+  printf "AIRFLOW_BASE_URL=%s\n" "${AIRFLOW_BASE_URL:-}"
+  printf "REPO_BASE_URL=%s\n" "${REPO_BASE_URL:-}"
 } > "$env_file"
 gcloud compute scp "$env_file" "$AIRFLOW_VM":"${STAGE}.env" \
   --project="$GCP_PROJECT" --zone="$AIRFLOW_ZONE" --quiet
