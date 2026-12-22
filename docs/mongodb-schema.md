@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.22 · 최종 갱신: 2026-12-21
+> 버전: 2.23 · 최종 갱신: 2026-12-22
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -989,9 +989,12 @@ revision을 함께 넣어 오래된 전체 데이터가 새 변경을 덮어쓰�
 
 ## 수집 원문 표시 모델
 
-`CommonActivity.collected_content`는 AI 정제와 독립적인 선택 필드다. 기존 문서는 `null`이다.
+`CommonActivity.collected_content`는 AI 정제와 독립적인 선택 필드다. 기존 문서는 값이 없을 수 있다.
 `description`에는 수집된 본문을, `facts`에는 공개 가능한 원문 조건을 `{key, label, value}`로
-담는다. 표준 지역 코드나 자격 충족 여부로 해석하지 않는다. API `ActivityRead`와 저장 DTO는
+담는다. 같은 객체의 `activity_regions`는 활동·근무·공급 장소의 시도 코드 배열이며 전국은
+`NATIONWIDE`, 미상·상충은 빈 배열로 응답한다. `activity_mode`는 `ONLINE`, `OFFLINE`,
+`HYBRID` 중 하나이며 미상·상충은 `null`로 응답한다. 원장에는 확인된 키만 저장한다.
+최상위 `regions`와 거주 자격은 변경하지 않는다. API `ActivityRead`와 저장 DTO는
 같은 구조이며, 중첩 DTO 복원은 `activity_dto_mapper.py`가 맡는다. 수집 매핑과 기존 데이터 보충은
 [수집 연동 표준](./collector-integration.md)의 절차를 따른다.
 
