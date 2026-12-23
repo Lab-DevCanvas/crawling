@@ -772,6 +772,8 @@ class ActivityRepository:
         if fallback:
             stats["ai_calls"] = fallback.calls
             stats["ai_errors"] = fallback.errors
+            for reason, count in fallback.rejections.items():
+                stats[f"ai_rejected_{reason}"] = count
             if fallback.error_status:
                 stats["ai_error_status"] = fallback.error_status
         return {**stats, "sources": dict(sources)}

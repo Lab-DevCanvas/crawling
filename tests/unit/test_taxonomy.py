@@ -6,6 +6,7 @@ from src.core.services.collection.taxonomy import RULES, classify
 def test_all_subcategories_have_reachable_examples():
     cases = {
         "contest": {
+            "CONTEST_SPORTS": "대학생 풋살 대회",
             "CONTEST_ARTS": "국제 음악 콩쿠르",
             "CONTEST_WRITING": "청소년 백일장",
             "CONTEST_IDEA": "서비스 기획 공모전",
@@ -16,6 +17,8 @@ def test_all_subcategories_have_reachable_examples():
             "CONTEST_SOCIAL_POLICY": "정책 제안 공모",
         },
         "activity": {
+            "ACTIVITY_LECTURE": "진로 특강",
+            "ACTIVITY_PANEL": "청년 모니터링단",
             "ACTIVITY_EVENT": "지역 청년 포럼",
             "ACTIVITY_REVIEW": "제품 체험단",
             "ACTIVITY_GROWTH": "자기계발 캠프",
@@ -47,6 +50,9 @@ def test_all_subcategories_have_reachable_examples():
             "POLICY_FINANCE": "청년 수당",
             "POLICY_HOUSING": "월세 지원",
             "POLICY_EMPLOYMENT": "직업 훈련",
+            "POLICY_SPACE": "청년센터 운영",
+            "POLICY_CULTURE": "청년예술 지원사업",
+            "STARTUP_SUPPORT": "청년 창업기업 육성",
             "POLICY_HEALTH": "심리 상담",
             "STARTUP_EARLY": "초기창업패키지",
             "STARTUP_BUSINESS": "기술 사업화 지원",
@@ -98,3 +104,20 @@ def test_general_welfare_is_separate_from_youth():
     assert classify(
         {"category": "activity", "title": "AI Rookie Camp"}, {"sub_category": "education"}
     )["sub_categories"] == ["EDUCATION_TECH"]
+
+
+def test_extended_terms_and_false_positives():
+    for title, category, expected in [
+        ("국제 음악 콩쿨", "contest", "CONTEST_ARTS"),
+        ("클라우드 보안 교육", "activity", "EDUCATION_TECH"),
+        ("과정평가형 국가자격", "activity", "EDUCATION_EXAM"),
+        ("청년 웨비나", "activity", "ACTIVITY_EVENT"),
+        ("계약직 사원 모집", "job", "JOB_RECRUIT"),
+    ]:
+        assert expected in classify({"title": title, "category": category})["sub_categories"]
+    for title, category in [
+        ("박람회 운영요원 모집", "activity"),
+        ("마포청년창업지원센터 공지", "activity"),
+        ("청년센터 소식", "youth-policy"),
+    ]:
+        assert not classify({"title": title, "category": category})["sub_categories"]

@@ -39,7 +39,7 @@ def test_public_categories(client, fake_db):
     col.update_one({"source_native_id": "3"}, {"$set": {"publish_status": "HIDDEN"}})
     col.update_one({"source_native_id": "4"}, {"$set": {"merged_into": "other"}})
     groups = client.get("/categories").json()["items"]
-    assert len(groups) == 6 and sum(len(g["sub_categories"]) for g in groups) == 45
+    assert len(groups) == 6 and sum(len(g["sub_categories"]) for g in groups) == 51
     contest = next(g for g in groups if g["code"] == "CONTEST")
     assert contest["count"] == 3
     assert sum(s["count"] for s in contest["sub_categories"]) == 3
