@@ -24,12 +24,13 @@ def test_embedded(source, field):
     img = '<img src="https://media-cdn.linkareer.com/poster">'
     item = body_fields(BeautifulSoup(img + img, "html.parser"), field)
     plain = body_fields(BeautifulSoup("원문" + img, "html.parser"), field)
-    assert plain == {field: "원문"}
+    assert plain == {field: "원문", "body_image_urls": item["body_image_urls"]}
     engine = Mock()
-    engine.recognize.return_value = "참가 조건입니다. " * 20
+    engine.recognize.side_effect = ["참가 조건입니다. " * 20, "진행 방식: 온라인"]
     PosterEnricher(lambda url: b"poster", engine).enrich(source, [item, plain])
     assert collected_content(source, item)["description"].startswith("참가 조건")
-    engine.recognize.assert_called_once()
+    assert engine.recognize.call_count == 2
+    assert collected_content(source, plain)["activity_mode"] == "ONLINE"
     assert plain[field] == "원문"
 
 
@@ -82,5 +83,8 @@ def test_editor_reference():
     doc = {"content_html": "$41", "content": {"type": "doc", "content": [img, img]}}
     assert editor_fields(doc) == {"description": None, "body_image_urls": [img["attrs"]["src"]]}
     doc["content"]["content"].append({"type": "text", "text": "지원 조건"})
-    assert editor_fields(doc) == {"description": "지원 조건"}
+    assert editor_fields(doc) == {
+        "description": "지원 조건",
+        "body_image_urls": [img["attrs"]["src"]],
+    }
     assert editor_fields({"content_html": "<p>안내</p>"}) == {"description": "안내"}

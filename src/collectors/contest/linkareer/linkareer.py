@@ -7,7 +7,7 @@
 추출 필드(상세, 신규): 접수시작일, 대회 시작/종료일, 분야(categories), 응모대상(targets), 시상내역
 (benefits), 모집규모, 홈페이지 URL, 담당자명/이메일/전화, 지역
 
-상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+상세 HTML에 텍스트가 있어도 본문 이미지 주소를 body_image_urls에 보존한다.
 
 실행법:
     cd <저장소 루트>

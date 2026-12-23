@@ -18,7 +18,7 @@ source는 기존 공모전 collector(source="linkareer")와 겹치지 않도록 
 추출 필드(상세): 접수시작일, 대회 시작/종료일 등 — 기존 linkareer.py의 _fetch_detail()과 동일한
 __NEXT_DATA__ 구조(활동 유형이 달라도 Activity 상세 스키마는 공통).
 
-상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+상세 HTML에 텍스트가 있어도 본문 이미지 주소를 body_image_urls에 보존한다.
 
 실행법:
     cd <저장소 루트>

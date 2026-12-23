@@ -1,9 +1,13 @@
-"""PDF와 이미지 공고의 빈 본문만 보충한다. 인식 실패는 기본 공고 저장을 막지 않는다."""
+"""PDF와 이미지 공고의 빈 본문과 미확인 참여 방식을 보충한다. 인식 실패는 기본 공고 저장을 막지 않는다."""
 
 import logging
 from collections.abc import Callable
 
 from src.core.ports.poster_ocr import PosterOCR
+from src.core.services.collection.activity_fields import activity_fields
+from src.core.services.collection.collected_content import collected_content
+
+PRIORITY_SOURCES = frozenset({"linkareer", "linkareer_activity", "allforyoung"})
 
 
 class PosterEnricher:
@@ -12,7 +16,10 @@ class PosterEnricher:
         download: Callable[[str], bytes],
         engine: PosterOCR | None,
         notice: Callable[[list[dict]], str | None] | None = None,
+        *,
+        priority_engine: PosterOCR | None = None,
     ):
+        self.priority_engine = priority_engine
         self.notice = notice
         self.download = download
         self.engine = engine
@@ -32,24 +39,32 @@ class PosterEnricher:
                     )
             return
         field = "description" if source == "allforyoung" else "detail_text"
-        if self.engine is None or source not in (
+        priority = source in PRIORITY_SOURCES
+        engine = (
+            self.priority_engine if priority and self.priority_engine is not None else self.engine
+        )
+        if engine is None or source not in (
             "saramin",
             "jobkorea",
-            "linkareer",
-            "linkareer_activity",
-            "allforyoung",
+            *PRIORITY_SOURCES,
         ):
             return
         for item in items:
-            urls = item.get("body_image_urls") or []
-            if item.get(field) or not 1 <= len(urls) <= 4:
+            urls = list(dict.fromkeys(item.get("body_image_urls") or []))
+            if not 1 <= len(urls) <= 4:
+                continue
+            if item.get(field) and (
+                not priority or (collected_content(source, item) or {}).get("activity_mode")
+            ):
                 continue
             try:
-                parts = [
-                    self.engine.recognize(self.download(url)).strip() for url in dict.fromkeys(urls)
-                ]
+                parts = [engine.recognize(self.download(url)).strip() for url in urls]
                 body = "\n".join(dict.fromkeys(parts)).strip()
-                if 80 <= len(body) < 60000:
+                if priority and (item.get(field) or len(body) < 80) and len(body) < 60000:
+                    mode = activity_fields({"description": body}).get("activity_mode")
+                    if mode:
+                        item["poster_activity_mode"] = mode
+                elif 80 <= len(body) < 60000:
                     item[field] = body
             except Exception as e:
                 logging.getLogger(__name__).warning(

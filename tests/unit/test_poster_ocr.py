@@ -88,7 +88,7 @@ def test_monthly_cap_and_cache():
     db = mongomock.MongoClient().db
     engine = Mock()
     engine.recognize.return_value = "본문"
-    capped = BudgetedOCR(db, engine, 1)
+    capped = BudgetedOCR(db, engine, 1, priority=True)
     assert capped.recognize(b"1") == capped.recognize(b"1") == "본문"
     with pytest.raises(ValueError, match="한도"):
         capped.recognize(b"2")
@@ -190,3 +190,48 @@ def test_poster_mode_through_collection(text, mode):
     result = collected_content("linkareer_activity", item)
     assert result and result["description"] == body
     assert result.get("activity_mode") == mode
+
+
+def test_priority_budget_and_cache():
+    from src.collectors.period import today_kst
+    from src.infra.repositories.poster_repository import BudgetedOCR
+
+    db = mongomock.MongoClient().db
+    engine = Mock()
+    engine.recognize.return_value = "본문"
+    jobs = BudgetedOCR(db, engine, 800)
+    events = BudgetedOCR(db, engine, 800, priority=True)
+    month = today_kst().strftime("budget-%Y-%m")
+    db.poster_ocr.insert_one({"_id": month, "used": 199})
+    jobs.recognize(b"a")
+    with pytest.raises(ValueError, match="한도"):
+        jobs.recognize(b"b")
+    assert events.recognize(b"b") == "본문"
+    assert jobs.recognize(b"b") == "본문"
+    assert db.poster_ocr.find_one({"_id": month}) == {
+        "_id": month,
+        "used": 201,
+        "standard_used": 200,
+    }
+    db.poster_ocr.update_one({"_id": month}, {"$set": {"used": 799}})
+    events.recognize(b"c")
+    with pytest.raises(ValueError, match="한도"):
+        events.recognize(b"d")
+    assert engine.recognize.call_count == 3
+
+
+def test_priority_routing():
+    from src.core.services.collection.collected_content import collected_content
+    from src.core.services.collection.poster import PosterEnricher
+
+    jobs, events = Mock(), Mock()
+    events.recognize.return_value = "참여 방식: 오프라인"
+    worker = PosterEnricher(lambda url: b"img", jobs, priority_engine=events)
+    known = {"detail_text": "진행 방식: 온라인", "body_image_urls": ["url"]}
+    unknown = {"detail_text": "상세 공고", "body_image_urls": ["url"]}
+    worker.enrich("linkareer", [known, unknown])
+    worker.enrich("saramin", [dict(known)])
+    jobs.recognize.assert_not_called()
+    events.recognize.assert_called_once()
+    assert collected_content("linkareer", unknown)["activity_mode"] == "OFFLINE"
+    assert collected_content("linkareer", known)["activity_mode"] == "ONLINE"

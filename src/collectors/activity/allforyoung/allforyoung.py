@@ -13,7 +13,7 @@
 추출 필드(상세): title, organization, start_date/end_at(ISO 날짜), apply_url, description(사이트가
 이미 요약해서 제공하는 평문 텍스트), tags
 
-상세 HTML에 텍스트가 없으면 본문 이미지 주소를 body_image_urls에 보존한다.
+상세 HTML에 텍스트가 있어도 본문 이미지 주소를 body_image_urls에 보존한다.
 
 실행법:
     cd <저장소 루트>
@@ -115,9 +115,9 @@ def editor_fields(payload: dict) -> dict:
         if isinstance(children, list):
             stack.extend(reversed(children))
     text = "\n".join(parts).strip()
-    if text or not urls:
+    if not urls:
         return {"description": text or None}
-    return {"description": None, "body_image_urls": list(dict.fromkeys(urls))}
+    return {"description": text or None, "body_image_urls": list(dict.fromkeys(urls))}
 
 
 class AllforyoungCollector(BaseCollector):
@@ -193,8 +193,11 @@ class AllforyoungCollector(BaseCollector):
                 "description": payload.get("description") or None,
                 "tags": tags or None,
             }
+            editor = editor_fields(payload)
             if not str(payload.get("description") or "").strip():
-                result.update(editor_fields(payload))
+                result.update(editor)
+            elif editor.get("body_image_urls"):
+                result["body_image_urls"] = editor["body_image_urls"]
             result.update(period)
             return result
 

@@ -129,7 +129,15 @@ def collected_content(source: str, item: dict) -> dict | None:
                 }
             )
     description = _text(item.get(body)) if body else None
-    if not description and not facts:
+    if (
+        not description
+        and not facts
+        and item.get("poster_activity_mode") not in ("ONLINE", "OFFLINE", "HYBRID")
+    ):
         return None
     content = {"description": description, "facts": facts}
-    return {**content, **activity_fields(content)}
+    conditions = activity_fields(content)
+    mode = item.get("poster_activity_mode")
+    if mode in ("ONLINE", "OFFLINE", "HYBRID"):
+        conditions.setdefault("activity_mode", mode)
+    return {**content, **conditions}

@@ -171,6 +171,9 @@ def _poster_options(source: str | None = None) -> dict:
             download_poster,
             BudgetedOCR(get_batch_db(), VisionOCR(), limit) if limit > 0 else None,
             read_notice,
+            priority_engine=BudgetedOCR(get_batch_db(), VisionOCR(), limit, priority=True)
+            if limit > 0
+            else None,
         )
     }
 
