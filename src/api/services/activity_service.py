@@ -19,6 +19,7 @@ from src.shared.errors.activity import (
     InvalidPublishStatusError,
 )
 
+HOME_CATEGORIES = ("contest", "government-policy", "activity", "job")
 MAX_PAGE_SIZE = 100
 
 # 관리자가 publish_status에 수동으로 지정할 수 있는 값 전체(품질 게이트가 자동으로 매기는
@@ -31,6 +32,33 @@ class ActivityService:
     def __init__(self, repository: ActivityRepositoryPort, cache: ActivityCachePort | None):
         self._cache = cache
         self._repository = repository
+
+    def member_candidates(self, account_id: str, revision: str, interests: list[str]) -> dict:
+        """캐시는 공고와 선택한 점수만 보관한다. 계정·프로필 원문은 넣지 않는다."""
+
+        def load() -> dict:
+            items = [
+                row
+                for kind in HOME_CATEGORIES
+                for row in self._repository.find_many(category=kind, limit=25)[0]
+            ]
+            return {"items": items, "presets": [], "scores": {}}
+
+        bundle = self._cache.read("candidates:1", 86400, load) if self._cache else load()
+        selected = [name for name in interests if name in bundle["presets"]]
+
+        def match() -> dict:
+            return {
+                key: {name: values[name] for name in selected if name in values}
+                for key, values in bundle["scores"].items()
+            }
+
+        scores = {}
+        if selected:
+            identity = json.dumps([account_id, revision, selected, bundle["generation"]])
+            key = "personal:" + sha256(identity.encode()).hexdigest()
+            scores = self._cache.read(key, 1800, match) if self._cache else match()
+        return {"items": bundle["items"], "similarities": scores, "prepared": selected}
 
     def home(self) -> dict:
         """한 버전의 최근 공고와 한국 시간 기준 오늘 처음 수집된 공고."""

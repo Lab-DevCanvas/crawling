@@ -101,3 +101,12 @@ def to_browse_response(data: dict, page: int, page_size: int) -> BrowseResponse:
     return BrowseResponse(
         items=cards.items, total=cards.total, page=page, page_size=page_size, categories=labels
     )
+
+
+def to_home_candidates(items: list[dict]) -> list[ActivityCard]:
+    """제목 이외의 적합도 판정에도 쓰이는 본문과 조건을 보존한다."""
+    return [
+        card
+        for card in _cards({"items": items, "total": len(items)}).items
+        if card.period_status != "expired"
+    ]

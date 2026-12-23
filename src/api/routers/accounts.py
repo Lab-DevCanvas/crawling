@@ -19,6 +19,7 @@
 (`src/api/auth/dependencies.py`).
 """
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -27,6 +28,7 @@ from src.api.auth.cookies import clear_tokens
 from src.api.auth.dependencies import AuthenticatedCaller, require_caller
 from src.api.deps import (
     get_account_service,
+    get_activity_service,
     get_profile_service,
     get_withdrawal_service,
     get_workspace_service,
@@ -34,6 +36,7 @@ from src.api.deps import (
 from src.api.presenters.account_presenter import (
     to_account_read,
     to_eligibility_facts,
+    to_member_home,
     to_preferences,
     to_profile_delete_response,
     to_profile_read,
@@ -48,12 +51,14 @@ from src.api.responses.accounts import (
 from src.api.schemas.account import (
     AccountRead,
     AccountUpdate,
+    MemberHomeRead,
     ProfileDeleteResponse,
     ProfileRead,
     ProfileUpdate,
 )
 from src.api.schemas.workspace import WorkspaceRead, WorkspaceUpdate
 from src.api.services.account_service import AccountService
+from src.api.services.activity_service import ActivityService
 from src.core.services.account.profile import ProfileService, reject_forbidden_fields
 from src.core.services.account.withdrawal import WithdrawalService
 from src.core.services.account.workspace import WorkspaceService
@@ -111,6 +116,27 @@ async def get_my_account(
     토큰에 역할을 싣지 않는 이유: 싣으면 권한을 뺏어도 만료까지 그 토큰이 운영자로 남는다.
     """
     return to_account_read(await service.get_account(caller.account_id))
+
+
+@router.get("/me/home", response_model=MemberHomeRead, responses=PROFILE_RESPONSES)
+async def get_my_home(
+    response: Response,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    accounts: AccountService = Depends(get_account_service),
+    profiles: ProfileService = Depends(get_profile_service),
+    activities: ActivityService = Depends(get_activity_service),
+) -> MemberHomeRead:
+    """홈 초기화에 필요한 본인 정보와 추천 후보를 한 번에 읽는다."""
+    response.headers["Cache-Control"] = "private, no-store"
+    account = await accounts.get_account(caller.account_id)
+    profile = await profiles.get(caller.account_id)
+    data = await asyncio.to_thread(
+        activities.member_candidates,
+        caller.account_id,
+        profile.updated_at.isoformat(),
+        profile.preferences.interest_categories,
+    )
+    return to_member_home(account, profile, data)
 
 
 @router.get("/me/profile", response_model=ProfileRead, responses=PROFILE_RESPONSES)

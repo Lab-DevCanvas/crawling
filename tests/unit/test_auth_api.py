@@ -470,3 +470,24 @@ def test_saving_gives_the_profile_an_identifier(auth_client):
     saved = auth_client.put("/accounts/me/profile", json={}, headers=bearer(tokens)).json()
 
     assert saved["profile_id"] != ""
+
+
+def test_member_home_is_private_and_reflects_profile_changes(auth_client):
+    path = "/accounts/me/home"
+    assert auth_client.get(path).status_code == 401
+    headers = bearer(log_in(auth_client))
+    result = auth_client.get(path, headers=headers)
+    assert result.status_code == 200
+    assert "no-store" in result.headers["cache-control"]
+    assert result.json()["account"] == auth_client.get("/accounts/me", headers=headers).json()
+    auth_client.put(
+        "/accounts/me/profile",
+        headers=headers,
+        json={"preferences": {"interest_categories": ["개발"]}},
+    ).raise_for_status()
+    updated = auth_client.get(path, headers=headers).json()
+    assert updated["profile"]["preferences"]["interest_categories"] == ["개발"]
+    auth_client.delete("/accounts/me/profile", headers=headers).raise_for_status()
+    assert not auth_client.get(path, headers=headers).json()["profile"]["preferences"][
+        "interest_categories"
+    ]

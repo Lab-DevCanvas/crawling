@@ -35,6 +35,7 @@ export const OPERATION_NAMES = {
   update_my_account_accounts_me_patch: { name: "updateMyAccount", group: "accounts" },
   delete_my_account_accounts_me_delete: { name: "deleteMyAccount", group: "accounts" },
   get_my_account_accounts_me_get: { name: "getMyAccount", group: "accounts" },
+  get_my_home_accounts_me_home_get: { name: "getMyHome", group: "accounts" },
   get_my_profile_accounts_me_profile_get: { name: "getMyProfile", group: "accounts" },
   save_my_profile_accounts_me_profile_put: { name: "saveMyProfile", group: "accounts" },
   delete_my_profile_accounts_me_profile_delete: { name: "deleteMyProfile", group: "accounts" },

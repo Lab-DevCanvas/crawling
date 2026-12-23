@@ -10,9 +10,11 @@
 한 자리에 두면 "필드를 하나 더할 때 고칠 곳"이 하나다.
 """
 
+from src.api.presenters.activity_presenter import to_home_candidates
 from src.api.schemas.account import (
     AccountRead,
     EligibilityFactsModel,
+    MemberHomeRead,
     PreferencesModel,
     ProfileCompletenessModel,
     ProfileDeleteResponse,
@@ -110,4 +112,14 @@ def to_profile_read(profile: UserProfile) -> ProfileRead:
             missing=list(result.missing),
         ),
         updated_at=profile.updated_at,
+    )
+
+
+def to_member_home(account: Account, profile: UserProfile, data: dict) -> MemberHomeRead:
+    return MemberHomeRead(
+        account=to_account_read(account),
+        profile=to_profile_read(profile),
+        items=to_home_candidates(data["items"]),
+        similarities=data["similarities"],
+        prepared=data["prepared"],
     )

@@ -51,7 +51,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from scripts.orchestration.containers import CommandResult, Runner, run_subprocess
+from scripts.orchestration.containers import (
+    CommandResult,
+    ContainerSpec,
+    Runner,
+    refresh_activity_cache,
+    run_subprocess,
+)
 from scripts.orchestration.diagnostics import (
     NEWLINE,
     IncidentReport,
@@ -247,6 +253,49 @@ def build_index_argv(
         BUDGET_FLAG,
         str(max_new_per_day),
     ]
+
+
+def refresh_home(
+    host: RemoteHost,
+    target: ComposeTarget,
+    *,
+    spec: ContainerSpec,
+    trace_id: str,
+    runner: Runner = run_subprocess,
+) -> None:
+    """사전 계산 실패도 공개 캐시 교체 후 Airflow 재시도를 요청한다."""
+    try:
+        matrix = prepare_home_scores(host, target, trace_id=trace_id, runner=runner)
+    except Exception:
+        refresh_activity_cache(spec, trace_id=trace_id, runner=runner)
+        raise
+    refresh_activity_cache(spec, matrix=matrix, trace_id=trace_id, runner=runner)
+
+
+def prepare_home_scores(
+    host: RemoteHost, target: ComposeTarget, *, trace_id: str, runner: Runner = run_subprocess
+) -> str:
+    """공개 후보의 점수만 전달한다. 계정 데이터는 색인 기계에 보내지 않는다."""
+    args = [
+        *_compose_argv(target),
+        "run",
+        "--rm",
+        "--no-deps",
+        *docker_env_args(trace_id),
+        target.service,
+        "python",
+        "-m",
+        "scripts.prepare_home_scores",
+    ]
+    result = runner(wherever(host, args))
+    for line in result.stdout.splitlines():
+        if not result.exit_code and line.startswith("HOME_MATRIX="):
+            value = line.removeprefix("HOME_MATRIX=")
+            if 0 < len(value) < 90000 and all(
+                c.isascii() and (c.isalnum() or c in "_=-") for c in value
+            ):
+                return value
+    raise RuntimeError("home score preparation failed")
 
 
 def build_index_command(

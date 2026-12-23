@@ -59,6 +59,7 @@ CALLER_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("PATCH", "/accounts/me"),
         ("DELETE", "/accounts/me"),
         ("GET", "/accounts/me/profile"),
+        ("GET", "/accounts/me/home"),
         ("GET", "/accounts/me/workspace"),
         ("PUT", "/accounts/me/workspace"),
         ("PUT", "/accounts/me/profile"),

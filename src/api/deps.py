@@ -689,7 +689,7 @@ def get_session_store(db: Database = Depends(get_db)):
     return MongoSessionStore(db, clock=_now)
 
 
-def get_account_repository():
+def get_account_repository(request: Request):
     """계정·프로필 저장 구현. 관계형 저장소 설정이 없으면 `None`을 돌려준다.
 
     예외를 던지지 않는 이유: 이 provider는 **보호가 꺼진 요청 경로에서도** 해석된다(FastAPI가
@@ -711,7 +711,9 @@ def get_account_repository():
         yield None
         return
     with session_scope() as session:
-        yield PostgresAccountRepository(session)
+        yield PostgresAccountRepository(
+            session, prefetch_profile=request.url.path == "/accounts/me/home"
+        )
 
 
 def _accounts_or_unavailable(accounts):

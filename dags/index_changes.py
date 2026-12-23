@@ -47,7 +47,7 @@ from dags._config import (  # noqa: E402
     IndexConfig,
     NotificationConfig,
 )
-from scripts.orchestration.containers import ContainerSpec, refresh_activity_cache  # noqa: E402
+from scripts.orchestration.containers import ContainerSpec  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
@@ -56,6 +56,7 @@ from scripts.orchestration.indexing import (  # noqa: E402
     index_advisories,
     index_failure_reason,
     index_failure_report,
+    refresh_home,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
     Severity,
@@ -177,9 +178,11 @@ def index_changes() -> None:
         execution_timeout=COLLECTION.source_timeout,
     )
     def refresh_cache() -> None:
-        """벡터 저장소가 아닌 API 기계의 내부망에서 실행한다."""
-        refresh_activity_cache(
-            ContainerSpec(
+        """색인 기계의 사전 계산 결과와 공개 후보를 API 기계에서 함께 갱신한다."""
+        refresh_home(
+            HOST,
+            TARGET,
+            spec=ContainerSpec(
                 image=COLLECTION.image,
                 memory_limit=COLLECTION.memory_limit,
                 env_file=COLLECTION.env_file,

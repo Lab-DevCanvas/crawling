@@ -670,7 +670,7 @@ def encode_summary(summary: Mapping[str, object]) -> str:
 
 
 def refresh_activity_cache(
-    spec: ContainerSpec, *, trace_id: str, runner: Runner = run_subprocess
+    spec: ContainerSpec, *, matrix: str = "", trace_id: str, runner: Runner = run_subprocess
 ) -> None:
     """수집 기계의 내부망에서만 공개 캐시를 갱신한다."""
     result = runner(
@@ -683,6 +683,7 @@ def refresh_activity_cache(
             "python",
             "-m",
             "scripts.refresh_activity_cache",
+            *([f"--matrix={matrix}"] if matrix else []),
             trace_id=trace_id,
         )
     )

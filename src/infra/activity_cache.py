@@ -47,7 +47,8 @@ class ActivityCache:
         status = "error"
         try:
             try:
-                name = self._key(self._version(), key)
+                # 개인 점수 키 자체에 공개 후보 세대가 있어 버전 조회를 반복하지 않는다.
+                name = self._key("member" if key.startswith("personal:") else self._version(), key)
                 data = self.client.get(name)
                 if isinstance(data, bytes):
                     value = BSON(data).decode()

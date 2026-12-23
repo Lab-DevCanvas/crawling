@@ -86,8 +86,10 @@ class PostgresAccountRepository:
     트랜잭션이어야 하는 경우가 있고, 그 경계는 호출부(`session_scope()`)만 안다.
     """
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, prefetch_profile: bool = False) -> None:
         self._session = session
+        self._prefetch_profile = prefetch_profile
+        self._profiles: dict[str, UserProfileRow | None] = {}
 
     async def _run[T](self, work: Callable[[], T]) -> T:
         return await asyncio.to_thread(work)
@@ -108,6 +110,17 @@ class PostgresAccountRepository:
 
     async def find_by_id(self, account_id: str) -> Account | None:
         def read() -> Account | None:
+            if self._prefetch_profile:
+                # 인증된 홈 요청의 수명 안에서만 한 번 재사용한다.
+                pair = self._session.execute(
+                    select(AccountRow, UserProfileRow)
+                    .outerjoin(UserProfileRow, UserProfileRow.account_id == AccountRow.id)
+                    .where(AccountRow.id == account_id)
+                ).one_or_none()
+                if pair is None:
+                    return None
+                self._profiles[account_id] = pair[1]
+                return _account_to_domain(pair[0])
             row = self._session.get(AccountRow, account_id)
             return _account_to_domain(row) if row is not None else None
 
@@ -163,9 +176,13 @@ class PostgresAccountRepository:
 
     async def get_profile(self, account_id: str) -> UserProfile | None:
         def read() -> UserProfile | None:
-            row = self._session.scalars(
-                select(UserProfileRow).where(UserProfileRow.account_id == account_id)
-            ).one_or_none()
+            row = (
+                self._profiles.pop(account_id)
+                if account_id in self._profiles
+                else self._session.scalars(
+                    select(UserProfileRow).where(UserProfileRow.account_id == account_id)
+                ).one_or_none()
+            )
             if row is None:
                 return None
             return UserProfile(

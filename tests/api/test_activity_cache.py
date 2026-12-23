@@ -44,17 +44,17 @@ def test_prepared_pages_match_api(client, cache, monkeypatch):
     expected = [client.get(url).json() for url in paths]
     cache.reset_mock()
     refresh_activity_cache.refresh()
-    assert cache.set.call_count == 22
+    assert cache.set.call_count == 23
     with monkeypatch.context() as patch:
         for method in ("category_counts", "find_many", "card_page"):
             patch.setattr(ActivityRepository, method, Mock(side_effect=AssertionError))
         assert [client.get(url).json() for url in paths] == expected
     for params in ("page=2", "page_size=2", "period_status=ongoing", "source=other"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 26
+    assert cache.set.call_count == 27
     for params in ("include_unpublished=true", "include_merged=true"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 26
+    assert cache.set.call_count == 27
 
 
 def test_hide_during_outage(client, cache):
@@ -184,3 +184,55 @@ def test_home_day_rollover(client, fake_db, cache, monkeypatch):
             client.get("/activities/browse?today_only=true&include_expired=true").json()["items"]
             == home["today"]["items"]
         )
+
+
+def test_member_scores_are_versioned_by_profile_and_account(client, fake_db, cache):
+    import base64
+    import json
+    import zlib
+
+    from src.api.services.activity_service import ActivityService
+
+    item = client.put("/activities", json={**SAMPLE_ACTIVITY, "category": "contest"}).json()["id"]
+    service = ActivityService(ActivityRepository(fake_db), ActivityCache(fake_db, cache))
+    matrix = {
+        "ids": [item],
+        "scores": {item: {"개발": 0.8, "디자인": 0.6}},
+        "presets": ["개발", "디자인"],
+    }
+    refresh_activity_cache.refresh(
+        base64.urlsafe_b64encode(zlib.compress(json.dumps(matrix).encode())).decode()
+    )
+    cache.reset_mock()
+    for owner, revision in [("a", "1"), ("a", "1"), ("b", "1"), ("a", "2")]:
+        data = service.member_candidates(owner, revision, ["개발"])
+        assert data["similarities"] == {item: {"개발": 0.8}}
+    assert cache.set.call_count == 3
+    assert service.member_candidates("a", "3", ["디자인"])["similarities"] == {
+        item: {"디자인": 0.6}
+    }
+    assert not service.member_candidates("a", "4", [])["similarities"]
+    invalidate(fake_db)
+    assert not service.member_candidates("a", "1", ["개발"])["prepared"]
+
+
+def test_score_task_transfers_only_matrix_and_refreshes_on_error():
+    from scripts.orchestration.indexing import ComposeTarget, RemoteHost, refresh_home
+
+    target = ComposeTarget("/app", "compose.yml", "demo", (), "sync-worker", "sync")
+    host = RemoteHost("", "", "")
+    spec = ContainerSpec("api", "400m", ".env")
+    for valid in (True, False):
+        runner = Mock(
+            side_effect=[
+                CommandResult(0, "HOME_MATRIX=abc=" if valid else "invalid", ""),
+                CommandResult(0, "", ""),
+            ]
+        )
+        if valid:
+            refresh_home(host, target, spec=spec, trace_id="index-123", runner=runner)
+            assert "--matrix=abc=" in runner.call_args.args[0]
+        else:
+            with pytest.raises(RuntimeError):
+                refresh_home(host, target, spec=spec, trace_id="index-123", runner=runner)
+        assert "scripts.refresh_activity_cache" in runner.call_args.args[0]

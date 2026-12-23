@@ -23,6 +23,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from src.api.schemas.activity import ActivityCard
 from src.core.types.account.enums import (
     ActivityMode,
     AgeBand,
@@ -126,6 +127,16 @@ class ProfileRead(BaseModel):
     preferences: PreferencesModel
     completeness: ProfileCompletenessModel
     updated_at: datetime
+
+
+class MemberHomeRead(BaseModel):
+    """인증한 본인의 홈에서 사용하는 계정과 추천 후보 및 준비된 관심사 점수."""
+
+    account: AccountRead
+    profile: ProfileRead
+    items: list[ActivityCard]
+    similarities: dict[str, dict[str, float]]
+    prepared: list[str]
 
 
 class ProfileDeleteResponse(BaseModel):
