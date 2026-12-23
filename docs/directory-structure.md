@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.80 · 최종 갱신: 2026-12-22
+> 버전: 1.81 · 최종 갱신: 2026-12-23
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -269,6 +269,7 @@
 │   ├── build_vector_index.py       # 기존 세대의 HNSW 조회 인덱스 생성
 │   ├── seed_ai_demo.py              # 로컬 전용 합성 공고
 │   ├── verify_ai_local.py           # 실제 API 3턴 로컬 검증
+│   ├── prepare_home_scores.py     # 색인 기계에서 기본 관심 분야별 홈 후보 유사도 계산
 │   ├── refresh_activity_cache.py   # 색인 검증 후 공개 캐시 갱신
 │   ├── run_collectors.py           # 전체 collector 실행 + Mongo 적재 (cron 진입점, 얇은 CLI 래퍼 — 실제 로직은 src/core/services/collection/crawl_runner.py)
 │   ├── run_refinement.py           # 2단계 정제 배치 실행(사람이 수동 실행 — docs/data-refinement.md)
