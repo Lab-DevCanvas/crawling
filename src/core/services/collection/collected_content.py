@@ -140,4 +140,11 @@ def collected_content(source: str, item: dict) -> dict | None:
     mode = item.get("poster_activity_mode")
     if mode in ("ONLINE", "OFFLINE", "HYBRID"):
         conditions.setdefault("activity_mode", mode)
+        if (
+            mode != "ONLINE"
+            and conditions["activity_mode"] == mode
+            and item.get("poster_activity_regions")
+            and conditions.get("activity_regions") in (None, ["NATIONWIDE"])
+        ):
+            conditions["activity_regions"] = item["poster_activity_regions"]
     return {**content, **conditions}

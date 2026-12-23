@@ -150,3 +150,24 @@ def test_activity_mode_from_participation_context():
         assert activity_fields({"description": text}).get("activity_mode") == expected, text
     fact = {"key": "location", "label": "근무지", "value": "재택근무"}
     assert activity_fields({"facts": [fact]}) == {"activity_mode": "ONLINE"}
+
+
+def test_physical_sites_require_venue_context():
+    from src.core.services.collection.activity_fields import activity_fields
+
+    for text in (
+        "교육 장소 서울 강남구 테헤란로 123",
+        "활동 장소\n서울 본교 캠퍼스",
+        "수업 주소: 서울 교육센터",
+    ):
+        assert activity_fields({"description": text}) == {
+            "activity_mode": "OFFLINE",
+            "activity_regions": ["SEOUL"],
+        }
+    for text in (
+        "주최: 서울 대학교",
+        "교육 장소: 서울",
+        "면접 장소: 부산 캠퍼스",
+        "교육 장소: 가상 캠퍼스",
+    ):
+        assert "activity_mode" not in activity_fields({"description": text})

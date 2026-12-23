@@ -70,8 +70,11 @@ class PosterEnricher:
             if parts:
                 body = "\n".join(dict.fromkeys(parts)).strip()
                 if priority and (item.get(field) or len(body) < 80) and len(body) < 60000:
-                    mode = activity_fields({"description": body}).get("activity_mode")
+                    evidence = activity_fields({"description": body})
+                    mode = evidence.get("activity_mode")
                     if mode:
                         item["poster_activity_mode"] = mode
+                        if mode != "ONLINE" and evidence.get("activity_regions"):
+                            item["poster_activity_regions"] = evidence["activity_regions"]
                 elif 80 <= len(body) < 60000:
                     item[field] = body

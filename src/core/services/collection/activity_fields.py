@@ -114,6 +114,36 @@ def _poster_modes(lines: list[str]) -> set[str]:
     return modes
 
 
+_SITE = re.compile(
+    r"캠퍼스|대학교|연수원|교육원|교육센터|교육관|훈련원|학원|[가-힣0-9]{1,30}(?:로|길)\s*\d+"
+)
+_SITE_LABEL = re.compile(
+    r"^(활동|교육|강의|수업|모임|개최|행사|근무|진행)\s*(장소|주소|장)(?:\s*[:：|｜]\s*|\s+)(.+)$"
+)
+
+
+def _venue_lines(lines: list[str]) -> list[str]:
+    """주소와 표에서 다음 줄로 이어지는 장소를 같은 형식으로 읽는다."""
+    result = []
+    pending = ""
+    for line in lines:
+        clean = re.sub(r"^[\W_ㆍ]+", "", line).strip()
+        match = _SITE_LABEL.fullmatch(clean)
+        if match:
+            result.append(f"{match[1]}장소: {match[3]}")
+        elif (
+            pending
+            and not re.search(r"[:：]|홈페이지|문의|기관명|주최|지원|접수|신청", clean)
+            and (_SITE.search(clean) or _ROOM.search(clean))
+        ):
+            result.append(f"{pending}: {clean}")
+        else:
+            result.append(line)
+        key = re.sub(r"[\s:：|｜]", "", clean)
+        pending = key if key.endswith("장소") and key != "장소" and _VENUE.fullmatch(key) else ""
+    return result
+
+
 def activity_fields(content: dict) -> dict:
     """같은 입력을 신규 수집과 기존 공고 보충에 쓴다. 상충하는 장소나 방식은 비워 둔다."""
     locations = []
@@ -127,7 +157,7 @@ def activity_fields(content: dict) -> dict:
                 modes.add(_mode(fact["value"]))
     physical = False
     lines = (content.get("description") or "").splitlines()
-    for line in lines:
+    for line in _venue_lines(lines):
         clean = re.sub(r"^[\W_ㆍ]+", "", line)
         whole = _WHOLE.fullmatch(clean)
         parts = re.split(r"[:：]", clean, maxsplit=1)
@@ -152,9 +182,12 @@ def activity_fields(content: dict) -> dict:
             venue
             and key != "장소"
             and key.endswith("장소")
-            and _ROOM.search(value)
+            and (_ROOM.search(value) or _SITE.search(value))
             and not _SKIP.search(value)
-            and not re.search(r"가상|메타버스|온라인|비\s*대면|원격|화상", value)
+            and not re.search(
+                r"가상|메타버스|온라인|비\s*대면|원격|화상|홈페이지|사이트|https?://|문의|주최|수강권|플랫폼",
+                value,
+            )
         ):
             physical = True
         if mode:

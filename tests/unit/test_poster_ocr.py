@@ -258,3 +258,17 @@ def test_regular_poster_filter(monkeypatch):
     assert download.call_count == 3
     engine.recognize.assert_called_once()
     assert item["poster_activity_mode"] == "ONLINE"
+
+
+def test_poster_supplies_missing_region_and_preserves_text():
+    from src.core.services.collection.collected_content import collected_content
+    from src.core.services.collection.poster import PosterEnricher
+
+    engine = Mock()
+    engine.recognize.return_value = "교육 장소: 부산 해운대구 센텀로 123"
+    item = {"detail_text": "교육 안내", "body_image_urls": ["poster"]}
+    PosterEnricher(lambda url: b"img", engine).enrich("linkareer_activity", [item])
+    result = collected_content("linkareer_activity", item)
+    assert result["activity_regions"] == ["BUSAN"]
+    assert result["activity_mode"] == "OFFLINE"
+    assert result["description"] == "교육 안내"
