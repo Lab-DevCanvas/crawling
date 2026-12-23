@@ -14,6 +14,11 @@
 한 번 더 부르면 **같은 글이 두 번 올라갈 수 있다.** 플랫폼이 받아 놓고 응답만 늦은 경우를
 우리는 구별할 수 없다. 그래서 여기서는 한 번만 부르고, 다시 할지는 회차가 정한다.
 
+예외는 하나다. 담은 것이 아직 보이지 않는다는 거절
+(24/4279009)은 **아무것도 올리지 않았다**는 뜻이라 다시 불러도
+두 번 올라가지 않는다. 그 경우만 짧게 기다려 다시 부른다
+(`_until_visible`). 다른 실패는 여전히 한 번만 부른다.
+
 ## 키가 들어왔는가가 스위치다
 
 각 구현은 `has_credentials()`로 **자기 키가 들어왔는지**를 답한다. 회차는 그 답을 보고 올릴지
@@ -32,7 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -123,6 +128,26 @@ def _not_visible_yet(body: bytes) -> bool:
     )
 
 
+def _until_visible(attempt: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """담은 것이 아직 보이지 않는다는 거절만 기다려 다시 부른다.
+
+    이 거절은 아무것도 올리지 않았다는 뜻이다. 다시 불러도
+    같은 글이 두 번 올라가지 않는다. 횟수는 CONTAINER_WAIT_TRIES를 넘지 않는다.
+    다른 거절과 끝까지 보이지 않은 경우는 그대로 던진다.
+    """
+    for number in range(1, CONTAINER_WAIT_TRIES + 1):
+        try:
+            return attempt()
+        except urllib.error.HTTPError as error:
+            body = error.read()
+            if number == CONTAINER_WAIT_TRIES or not _not_visible_yet(body):
+                raise urllib.error.HTTPError(
+                    error.url, error.code, error.msg, error.hdrs, io.BytesIO(body)
+                ) from error
+        time.sleep(CONTAINER_WAIT_SECONDS)
+    raise AssertionError("재시도 루프가 값을 돌려주지 않고 끝났다")
+
+
 def _container_state(url: str, access_token: str, field: str) -> str:
     """담은 것이 준비될 때까지 짧게 기다리고 마지막 상태를 돌려준다.
 
@@ -203,10 +228,12 @@ class ThreadsPublisher:
 
     def _hold(self, **fields: str) -> str:
         holding = urllib.parse.urlencode({**fields, "access_token": self.access_token})
-        held = _call(
-            f"https://graph.threads.net/v1.0/{self.user_id}/threads?{holding}",
-            data=None,
-            headers={"Content-Type": "application/json"},
+        held = _until_visible(
+            lambda: _call(
+                f"https://graph.threads.net/v1.0/{self.user_id}/threads?{holding}",
+                data=None,
+                headers={"Content-Type": "application/json"},
+            )
         )
         container = str(held.get("id", ""))
         if not container:
@@ -220,10 +247,12 @@ class ThreadsPublisher:
         publishing = urllib.parse.urlencode(
             {"creation_id": container, "access_token": self.access_token}
         )
-        posted = _call(
-            f"https://graph.threads.net/v1.0/{self.user_id}/threads_publish?{publishing}",
-            data=None,
-            headers={"Content-Type": "application/json"},
+        posted = _until_visible(
+            lambda: _call(
+                f"https://graph.threads.net/v1.0/{self.user_id}/threads_publish?{publishing}",
+                data=None,
+                headers={"Content-Type": "application/json"},
+            )
         )
         return str(posted.get("id", ""))
 
