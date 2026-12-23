@@ -156,3 +156,37 @@ def test_restricted_key(monkeypatch):
     with pytest.raises(ValueError):
         vision.VisionOCR().recognize(b"x")
     post.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("text", "mode"),
+    [
+        ("진 행 방 식\n온 라 인", "ONLINE"),
+        ("온라인 라이브", "ONLINE"),
+        ("온오프라인 하이브리드 워크샵", "HYBRID"),
+        ("교육장소 서울시 마포구 신촌로 12 교육학원", "OFFLINE"),
+        ("교육 장소\n본관 3층 강의실", "OFFLINE"),
+        ("활동 방식 | 온 · 오 프 라 인 병행", "HYBRID"),
+        ("진행방식\n온라인 접수", None),
+        ("교육 장소\n온라인 강의 수료증", None),
+        ("신청 방법\n온라인\n오리엔테이션 온라인 필수", None),
+        ("교육 장소\n서울시 마포구", None),
+        ("진행 방식\n비대면 심사", None),
+        ("활동 방식\n온라인\n교육 방식\n오프라인", None),
+        ("진행 방식\n온라인 또는 오프라인", None),
+        ("활동 방식: 비대면\n오프라인 특강", "ONLINE"),
+    ],
+)
+def test_poster_mode_through_collection(text, mode):
+    from src.core.services.collection.collected_content import collected_content
+    from src.core.services.collection.poster import PosterEnricher
+
+    engine = Mock()
+    body = "포스터 공고 안내문" * 10 + "\n" + text
+    engine.recognize.return_value = body
+    item = {"body_image_urls": ["poster", "poster"]}
+    PosterEnricher(lambda url: b"image", engine).enrich("linkareer_activity", [item])
+    engine.recognize.assert_called_once()
+    result = collected_content("linkareer_activity", item)
+    assert result and result["description"] == body
+    assert result.get("activity_mode") == mode

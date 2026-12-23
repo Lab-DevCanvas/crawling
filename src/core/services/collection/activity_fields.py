@@ -60,6 +60,60 @@ def _places(value: str) -> list[str]:
     return normalize_regions(_PLACE.findall(value))
 
 
+_POSTER_LABEL = re.compile(
+    r"^(활동|진행|교육|수업|강의|모임|행사|개최|근무|운영)(방식|형태|장소)[:：|｜\-]?(.*)$"
+)
+_POSTER_TITLE = re.compile(
+    r"(?:무료[·ㆍ]?)?(?:온라인라이브|(?:온[·ㆍ/]?오프라인)?하이브리드워크[숍샵]|"
+    r"(?:온라인|오프라인|비대면|대면|온[·ㆍ/]?오프라인)(?:특강|워크[숍샵]|세미나|부트캠프))"
+)
+_POSTER_ADDRESS = re.compile(r"(?:로|길)\d+(?:-\d+)?.*(?:학원|센터|대학교|캠퍼스|교육관)")
+
+
+def _poster_modes(lines: list[str]) -> set[str]:
+    """표의 바로 다음 줄까지만 연결한다. 주소나 단독 온라인 표기는 근거가 아니다."""
+    modes: set[str] = set()
+    pending = ""
+    for line in lines:
+        compact = re.sub(r"\s+", "", line).strip("•●■◆▶[]【】-:：|｜")
+        label = _POSTER_LABEL.fullmatch(compact)
+        key, value = pending, compact
+        pending = ""
+        if label:
+            key, value = label[1] + label[2], label[3]
+            if not value:
+                pending = key
+                continue
+        if not key and not _POSTER_TITLE.fullmatch(value):
+            continue
+        if (
+            _PHASE.search(value)
+            or _UNCERTAIN.search(value)
+            or re.search(
+                r"수료|검사|테스트|발표|전형|상담|채널|홍보|마케팅|플랫폼|콘텐츠|채용|결제|제작|경험|판매|직무|우대|선택|가능|예정|불참|미참여|행사장소|지원",
+                value,
+            )
+        ):
+            continue
+        if key and not re.match(
+            r"(?:100%|전면|모두)?(?:온라인|오프라인|비대면|대면|온[·ㆍ/]?오프라인|하이브리드|재택근무|화상회의|zoom|구글미트)",
+            value,
+            re.I,
+        ):
+            if (
+                key.endswith("장소")
+                and not _SKIP.search(value)
+                and not re.search(r"온라인|비대면|가상|화상|원격|메타버스", value)
+                and (_ROOM.search(value) or _POSTER_ADDRESS.search(value))
+            ):
+                modes.add("OFFLINE")
+            continue
+        mode = _mode(value)
+        if mode:
+            modes.add(mode)
+    return modes
+
+
 def activity_fields(content: dict) -> dict:
     """같은 입력을 신규 수집과 기존 공고 보충에 쓴다. 상충하는 장소나 방식은 비워 둔다."""
     locations = []
@@ -72,7 +126,8 @@ def activity_fields(content: dict) -> dict:
             ):
                 modes.add(_mode(fact["value"]))
     physical = False
-    for line in (content.get("description") or "").splitlines():
+    lines = (content.get("description") or "").splitlines()
+    for line in lines:
         clean = re.sub(r"^[\W_ㆍ]+", "", line)
         whole = _WHOLE.fullmatch(clean)
         parts = re.split(r"[:：]", clean, maxsplit=1)
@@ -109,6 +164,8 @@ def activity_fields(content: dict) -> dict:
     result: dict = {}
     if physical and not modes:
         modes.add("OFFLINE")
+    if not modes:
+        modes.update(_poster_modes(lines))
     if len(modes) == 1:
         result["activity_mode"] = next(iter(modes))
     specific = [codes for codes in locations if codes and "NATIONWIDE" not in codes]
