@@ -4487,6 +4487,50 @@
         "title": "MainCategory",
         "type": "string"
       },
+      "MemberHomeRead": {
+        "description": "인증한 본인의 홈에서 사용하는 계정과 추천 후보 및 준비된 관심사 점수.",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountRead"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityCard"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "prepared": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Prepared",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRead"
+          },
+          "similarities": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Similarities",
+            "type": "object"
+          }
+        },
+        "required": [
+          "account",
+          "profile",
+          "items",
+          "similarities",
+          "prepared"
+        ],
+        "title": "MemberHomeRead",
+        "type": "object"
+      },
       "MetricsSummaryResponse": {
         "properties": {
           "by_category": {
@@ -6709,6 +6753,48 @@
           }
         },
         "summary": "Update My Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/accounts/me/home": {
+      "get": {
+        "description": "홈 초기화에 필요한 본인 정보와 추천 후보를 한 번에 읽는다.",
+        "operationId": "get_my_home_accounts_me_home_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberHomeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get My Home",
         "tags": [
           "accounts"
         ]
