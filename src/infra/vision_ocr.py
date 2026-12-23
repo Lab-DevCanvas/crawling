@@ -1,10 +1,14 @@
 """공개 공고 이미지 다운로드와 Google Vision 문서 인식. 재시도로 중복 청구하지 않는다."""
 
 import base64
+import re
+from io import BytesIO
+from urllib.parse import unquote, urlsplit
 
 import google.auth
 import httpx
 from google.auth.transport.requests import Request
+from PIL import Image
 
 from src.shared.config import get_settings
 
@@ -47,6 +51,23 @@ def download_poster(url: str) -> bytes:
     if not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
         raise ValueError("PNG 또는 JPEG가 아님")
     return bytes(data)
+
+
+def poster_candidate(url: str) -> bytes | None:
+    """정기 수집에서만 장식 이미지와 가로 배너를 인식 요청 전에 제외한다."""
+    name = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    if re.search(
+        r"(?:^|[._ -])(?:logo|icon|banner|divider|spacer|button|로고|배너|아이콘)\d*(?:[._ -]|$)",
+        name,
+        re.I,
+    ):
+        return None
+    data = download_poster(url)
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as image:
+        width, height = image.size
+    if min(width, height) < 180 or width >= height * 4:
+        return None
+    return data
 
 
 class VisionOCR:

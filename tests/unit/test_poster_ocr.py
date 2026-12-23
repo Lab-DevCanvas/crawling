@@ -235,3 +235,26 @@ def test_priority_routing():
     events.recognize.assert_called_once()
     assert collected_content("linkareer", unknown)["activity_mode"] == "OFFLINE"
     assert collected_content("linkareer", known)["activity_mode"] == "ONLINE"
+
+
+def test_regular_poster_filter(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from src.core.services.collection.poster import PosterEnricher
+
+    def png(size):
+        out = BytesIO()
+        Image.new("RGB", size).save(out, "PNG")
+        return out.getvalue()
+
+    download = Mock(side_effect=[png((100, 100)), png((1200, 200)), png((400, 900))])
+    monkeypatch.setattr(vision, "download_poster", download)
+    engine = Mock()
+    engine.recognize.return_value = "교육방식: 온라인"
+    item = {"detail_text": "안내", "body_image_urls": ["site-logo.png", "small", "wide", "poster"]}
+    PosterEnricher(vision.poster_candidate, engine).enrich("linkareer", [item])
+    assert download.call_count == 3
+    engine.recognize.assert_called_once()
+    assert item["poster_activity_mode"] == "ONLINE"

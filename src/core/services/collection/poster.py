@@ -13,7 +13,7 @@ PRIORITY_SOURCES = frozenset({"linkareer", "linkareer_activity", "allforyoung"})
 class PosterEnricher:
     def __init__(
         self,
-        download: Callable[[str], bytes],
+        download: Callable[[str], bytes | None],
         engine: PosterOCR | None,
         notice: Callable[[list[dict]], str | None] | None = None,
         *,
@@ -57,8 +57,17 @@ class PosterEnricher:
                 not priority or (collected_content(source, item) or {}).get("activity_mode")
             ):
                 continue
-            try:
-                parts = [engine.recognize(self.download(url)).strip() for url in urls]
+            parts = []
+            for url in urls:
+                try:
+                    image = self.download(url)
+                    if image:
+                        parts.append(engine.recognize(image).strip())
+                except Exception as exc:
+                    logging.getLogger(__name__).warning(
+                        "poster skipped %s %s", source, type(exc).__name__
+                    )
+            if parts:
                 body = "\n".join(dict.fromkeys(parts)).strip()
                 if priority and (item.get(field) or len(body) < 80) and len(body) < 60000:
                     mode = activity_fields({"description": body}).get("activity_mode")
@@ -66,10 +75,3 @@ class PosterEnricher:
                         item["poster_activity_mode"] = mode
                 elif 80 <= len(body) < 60000:
                     item[field] = body
-            except Exception as e:
-                logging.getLogger(__name__).warning(
-                    "poster OCR skipped %s %s %s",
-                    source,
-                    item.get("source_job_id") or item.get("activity_id") or item.get("post_id"),
-                    type(e).__name__,
-                )

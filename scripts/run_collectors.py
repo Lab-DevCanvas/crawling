@@ -161,14 +161,14 @@ def _poster_options(source: str | None = None) -> dict:
     from src.core.services.collection.poster import PosterEnricher
     from src.infra.lh_document import read_notice
     from src.infra.repositories.poster_repository import BudgetedOCR
-    from src.infra.vision_ocr import VisionOCR, download_poster
+    from src.infra.vision_ocr import VisionOCR, poster_candidate
 
     limit = get_settings().poster_ocr_monthly_limit
     if limit <= 0 and source not in ("lh_apply", None):
         return {}
     return {
         "posters": PosterEnricher(
-            download_poster,
+            poster_candidate,
             BudgetedOCR(get_batch_db(), VisionOCR(), limit) if limit > 0 else None,
             read_notice,
             priority_engine=BudgetedOCR(get_batch_db(), VisionOCR(), limit, priority=True)
