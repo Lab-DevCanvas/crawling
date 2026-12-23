@@ -57,6 +57,20 @@
 | 404 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
+### `GET /accounts/me/home`
+
+태그: accounts
+
+홈 초기화에 필요한 본인 정보와 추천 후보를 한 번에 읽는다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`MemberHomeRead`](#memberhomeread) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `GET /accounts/me/profile`
 
 태그: accounts
@@ -1597,6 +1611,16 @@ _필드 없음_
 ### `MainCategory`
 
 _필드 없음_
+
+### `MemberHomeRead`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `account` | [`AccountRead`](#accountread) | 예 | - |
+| `items` | array of [`ActivityCard`](#activitycard) | 예 | - |
+| `prepared` | array of `string` | 예 | - |
+| `profile` | [`ProfileRead`](#profileread) | 예 | - |
+| `similarities` | `object` | 예 | - |
 
 ### `MetricsSummaryResponse`
 
