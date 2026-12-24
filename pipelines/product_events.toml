@@ -222,7 +222,13 @@ description = "AI 검색에 질문을 보냈다. 질문의 글은 서버의 `sea
 axis = "where_they_leave"
 owner = "frontend"
 properties = ["error_code", "wait_ms", "trace_id"]
-description = "AI 검색이 화면에서 실패했다. 취소와 연결 끊김도 센다"
+description = "AI 검색이 화면에서 실패했다. 연결 끊김도 센다. 사용자가 취소한 것은 `chat.cancelled`다"
+
+[events."chat.cancelled"]
+axis = "where_they_leave"
+owner = "frontend"
+properties = ["wait_ms"]
+description = "답을 기다리다 취소했다. 얼마나 기다리면 떠나는지 보여 준다"
 
 [events."filter.changed"]
 axis = "what_they_seek"
@@ -276,4 +282,4 @@ description = "로그인했다. 이 순간부터 그 브라우저의 앞선 행�
 axis = "who_does_what"
 owner = "frontend"
 properties = []
-description = "로그아웃했다"
+description = "로그아웃을 눌렀다. 세션이 저절로 끝난 것은 세지 않는다"
