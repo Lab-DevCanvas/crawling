@@ -1,4 +1,4 @@
-"""오류를 남기고 알리는 일을 **응답 뒤로** 미룬다.
+"""오류를 알리는 일을 **응답 뒤로** 미룬다.
 
 알림은 바깥 서비스를 기다린다. 응답이 그것을 기다리면 받는 쪽이 느린 날 오류 응답이 몇 초씩 늦고,
 같은 스레드를 나눠 쓰는 멀쩡한 요청까지 밀린다. 그래서 줄에 세우고 스레드 하나가 차례로 보낸다.
@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 from typing import Final
 
@@ -41,11 +42,12 @@ class ReportQueue:
 
     def close(self) -> None:
         """남은 것을 정해진 시간 안에서만 보내고 끝낸다."""
+        until = time.monotonic() + CLOSE_TIMEOUT_SECONDS
         try:
             self._waiting.put(None, timeout=CLOSE_TIMEOUT_SECONDS)
         except queue.Full:
             pass
-        self._worker.join(CLOSE_TIMEOUT_SECONDS)
+        self._worker.join(max(0.0, until - time.monotonic()))
         if self._worker.is_alive():
             logger.warning("오류 보고를 다 보내지 못하고 끝낸다: %d건", self._waiting.qsize())
 

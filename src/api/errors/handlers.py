@@ -296,14 +296,11 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 def _report(request: Request, exc: Exception, correlation_id: str) -> None:
     """남기고 알린다. **추적이 먼저다** — 사건 식별자가 있어야 알림이 그 사건을 가리킬 수 있다.
 
-    바깥으로 보내는 일이라 응답은 이것을 기다리지 않는다(`delivery.py`). 줄이 없는 앱(시험)에서는 그
-    자리에서 보낸다.
+    남기는 것은 바로 한다. 추적 도구가 자기 스레드로 보내므로 기다리지 않고, 알림이 밀려도 사건은
+    빠지지 않는다. 알림은 바깥 서비스를 기다리는 일이라 응답 뒤로 미룬다(`delivery.py`).
     """
-
-    def report() -> None:
-        _alert_about(request, exc, correlation_id, tracked=track_error(request, exc))
-
-    _later(request, report)
+    tracked = track_error(request, exc)
+    _later(request, lambda: _alert_about(request, exc, correlation_id, tracked=tracked))
 
 
 def _later(request: Request, send: Callable[[], None]) -> None:

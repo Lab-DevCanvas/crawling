@@ -37,8 +37,25 @@ _VALUES: Final = (
     (re.compile(r"(['\"]input['\"]: )[^\n]*"), r"\1…"),
     # 관계형 저장소: 질의의 값, 제약 위반의 값, 읽지 못한 값
     (re.compile(r"\[parameters: [^\n]*"), "[parameters: …]"),
-    (re.compile(r"(Key \([^)\n]*\)=\()[^\n]*"), r"\1…)"),
-    (re.compile(r"(Failing row contains \()[^\n]*"), r"\1…)"),
+    # 값에 줄바꿈이 들어 있을 수 있어, 이어지는 질의나 역추적이 나올 때까지 비운다.
+    (
+        re.compile(
+            r"(Key \([^)\n]*\)=\(|Failing row contains \()"
+            r".*?(?=\n\[SQL|\n\[parameters|\nTraceback|\Z)",
+            re.DOTALL,
+        ),
+        r"\1…)",
+    ),
+    (re.compile(r"(\bToken |\bvalue )\"[^\n]*(?= is (?:invalid|out of range))"), r"\1…"),
+    (re.compile(r"(CONTEXT:\s+JSON data, line \d+: )[^\n]*"), r"\1…"),
+    # 언어가 스스로 내는 변환 오류
+    (
+        re.compile(
+            r"(invalid literal for int\(\)[^:\n]*: |could not convert string to \w+: |time data )"
+            r"[^\n]*"
+        ),
+        r"\1…",
+    ),
     (
         re.compile(
             r"((?:invalid input|out of range|malformed)[^:\n]*: )[\"'][^\n]*", re.IGNORECASE
@@ -54,11 +71,21 @@ _VALUES: Final = (
         ),
         rf"\1: {MASK}",
     ),
-    (re.compile(r"\b(bearer|basic)\s+[\w.~+/=-]{8,}", re.IGNORECASE), rf"\1 {MASK}"),
+    (re.compile(r"\b(bearer)\s+[\w.~+/=-]{8,}", re.IGNORECASE), rf"\1 {MASK}"),
+    # `basic authentication`처럼 평범한 낱말이 이어지는 것은 값이 아니다.
+    (
+        re.compile(r"\b(basic)\s+(?=[a-z]*(?-i:[A-Z0-9+/=]))[\w.~+/=-]{8,}", re.IGNORECASE),
+        rf"\1 {MASK}",
+    ),
+    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{4,}(?:\.[\w-]*)?"), MASK),
+    (re.compile(r"(://[^\s/@:]*:)[^\s/@]+@"), rf"\1{MASK}@"),
     (
         re.compile(
             # 낱말의 첫 글자에서만 맞춰 본다. 가운데마다 맞춰 보면 긴 글에서 오래 걸린다.
-            r"(?<![\w-])(?=[\w-]*(?:password|passwd|secret|token|api[_-]?key|session))"
+            r"(?<![\w-])(?=[\w-]*(?:password|passwd|pwd|passphrase|secret|token|api[_-]?key"
+            r"|session[_-]?(?:id|key)|session[\"']?\s*=))"
+            # `max_tokens=8192`는 개수다.
+            r"(?![\w-]*tokens[\"']?\s*[=:]\s*\d{1,7}\b)"
             r"([\w-]+[\"']?\s*[=:]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s,;&)}\]]+)",
             re.IGNORECASE,
         ),

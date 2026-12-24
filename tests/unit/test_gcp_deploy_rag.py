@@ -60,6 +60,7 @@ def test_remote_deployment_health_controls_cleanup(
         file.chmod(0o755)
     root = tmp_path / "release root"
     root.mkdir()
+    (root / ".env.rag-infisical").write_text("A=1\nBUILD_REVISION=old\n", encoding="utf-8")
     revision = "a" * 40
     log = tmp_path / "calls"
     result = subprocess.run(
@@ -82,6 +83,8 @@ def test_remote_deployment_health_controls_cleanup(
             "DB_EXIT": "0" if db_ready else "1",
         },
     )
+    env_file = (root / ".env.rag-infisical").read_text(encoding="utf-8")
+    assert env_file.count("BUILD_REVISION=") == 1 and f"BUILD_REVISION={revision}" in env_file
     calls = log.read_text(encoding="utf-8")
     assert "--wait --wait-timeout 60 postgres" in calls
     if db_ready:
@@ -148,6 +151,7 @@ def test_the_running_variant_is_recorded_and_can_refuse_the_deploy(
         file.chmod(0o755)
     root = tmp_path / "release root"
     root.mkdir()
+    (root / ".env.rag-infisical").write_text("A=1\nBUILD_REVISION=old\n", encoding="utf-8")
     log = tmp_path / "calls"
     result = subprocess.run(
         [posix_bash(), "-s", "--", str(root), "a" * 40, expected],

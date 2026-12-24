@@ -600,6 +600,8 @@ def _report(
         return False
 
     lines = [f"올림 {len(posted)}건" + (f" · 실패 {len(broke)}건" if broke else "")]
+    # 맨 앞에 둔다. 보고가 길어 여러 조각으로 나뉘어도 첫 조각이 이미 남은 사건을 가리킨다.
+    lines.extend(events)
     for name, title, url, text in posted:
         first = next((row for row in text.splitlines() if row.strip()), "")
         lines.append(f"- `{name}` {title}")
@@ -607,7 +609,6 @@ def _report(
         lines.append(f"  > {first[:160]}")
     lines.extend(broke)
     lines.extend(f"- {trouble}" for trouble in troubles)
-    lines.extend(events)
 
     attachment = notifications.Attachment(
         name=f"marketing-{today.isoformat()}.md",
