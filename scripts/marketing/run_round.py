@@ -49,6 +49,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
+from scripts.marketing.story_round import STORY_KIND, StoryRound  # noqa: E402
 from scripts.orchestration import (  # noqa: E402
     error_events,
     links,
@@ -96,6 +97,11 @@ from src.core.services.marketing.selection import (  # noqa: E402
     grouped,
     pick,
 )
+from src.core.services.marketing.stories import (  # noqa: E402
+    rules_from,
+    stories_from,
+    tracked_link,
+)
 from src.core.services.refinement.value_normalization import REGION_NAMES  # noqa: E402
 from src.infra.db import get_batch_db  # noqa: E402
 from src.infra.marketing.cards import cards_from  # noqa: E402
@@ -106,6 +112,7 @@ from src.infra.marketing.publishers import (  # noqa: E402
     ThreadsPublisher,
     XPublisher,
 )
+from src.infra.marketing.story_cards import story_cards_from  # noqa: E402
 from src.shared.config.settings import get_settings  # noqa: E402
 from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
@@ -302,12 +309,18 @@ def _posted_today(database: Any, platform: str, *, today: date) -> bool:
     수집은 하루 두 번 돌고 발행은 거기에 매달려 있다. 낮 회차가 올렸으면 저녁 회차는 쉬고,
     낮 회차가 실패했으면 저녁 회차가 다시 해 본다 — 날짜 하나로 둘이 갈린다.
 
-    모음 한 편(`post_key`가 있는 기록)만 센다. 공고 한 건짜리 예전 게시물은 그날의 모음이 아니다.
+    모음 한 편(`post_key`가 있는 기록)만 센다. 공고 한 건짜리 예전 게시물과 서비스 이야기는 그날의
+    모음이 아니다.
     """
     start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
     return (
         database[POSTS_COLLECTION].count_documents(
-            {"platform": platform, "posted_at": {"$gte": start}, "post_key": {"$exists": True}},
+            {
+                "platform": platform,
+                "posted_at": {"$gte": start},
+                "post_key": {"$exists": True},
+                "kind": {"$ne": STORY_KIND},
+            },
             limit=1,
         )
         > 0
@@ -730,6 +743,75 @@ def _ensure_no_double_posting(database: Any) -> str:
     return ""
 
 
+def _tell_stories(
+    names: Sequence[str],
+    *,
+    platforms: dict[str, Any],
+    publishers: dict[str, Any],
+    settings: Any,
+    database: Any,
+    brand: str,
+    dry_run: bool,
+    report: list[str],
+    noted: list[PlatformEntry],
+    posted: list[tuple[str, str, str, str]],
+    broke: list[str],
+    troubles: list[str],
+) -> None:
+    """때가 된 플랫폼에 서비스 이야기 하나씩을 올리고, 공고 모음과 같은 보고에 싣는다."""
+    if not names:
+        return
+    try:
+        declared = _declaration("stories.toml")
+        round_ = StoryRound(
+            database=database,
+            stories=stories_from(declared, platforms=names),
+            rules=rules_from(declared["rules"]),
+            cards=story_cards_from(
+                declared, _declaration("cards.toml"), screens=MARKETING / "screens"
+            ),
+            brand=brand,
+            site_url=settings.marketing_site_url,
+        )
+    except Exception as error:  # noqa: BLE001 - 공고 모음은 이미 올라갔다. 회차를 깨지 않는다
+        troubles.append(f"이야기 선언을 읽지 못했다 — {_why(error)}: {error}")
+        return
+    for name in names:
+        publisher = publishers[name]
+        live = publisher.has_credentials() and not dry_run
+        try:
+            outcome = round_.run(name, platforms[name], publisher if live else None)
+        except Exception as error:  # noqa: BLE001 - 이야기 하나가 회차와 다른 플랫폼을 막지 않는다
+            troubles.append(f"`{name}` 이야기를 올리지 못했다 — {_why(error)}")
+            continue
+        if outcome.result is None:
+            report.append(f"- `{name}` 이야기: {outcome.title} {outcome.note}".rstrip())
+            if outcome.trouble:
+                troubles.append(f"`{name}` {outcome.title} {outcome.note}")
+            if not live and outcome.text:
+                print(f"--- {name} 이야기 ---\n{outcome.text}\n")
+            continue
+        noted.append(
+            entry_for(
+                name,
+                result=outcome.result,
+                dry_run=False,
+                has_credentials=True,
+                title=outcome.title,
+                body=outcome.text,
+                item_id=outcome.title,
+            )
+        )
+        if outcome.result.posted:
+            report.append(f"- `{name}` 올림 · {outcome.title}\n  {outcome.result.url}")
+            posted.append((name, outcome.title, outcome.result.url, outcome.text))
+            if note := outcome.note or outcome.result.reason:
+                troubles.append(f"`{name}` {outcome.title} {note}")
+        else:
+            report.append(f"- `{name}` **실패** — {outcome.result.reason} · {outcome.title}")
+            broke.append(f"- `{name}` 실패 — {outcome.result.reason} · {outcome.title}")
+
+
 def main(argv: list[str] | None = None) -> int:
     force_utf8_output()
     load_env_file()
@@ -895,7 +977,11 @@ def main(argv: list[str] | None = None) -> int:
                     brand=str(digest["brand"]["name"]),
                     audience=str(digest["brand"]["audience"]),
                     tagline=str(digest["brand"]["tagline"]),
-                    site_url=settings.marketing_site_url,
+                    site_url=(
+                        tracked_link(settings.marketing_site_url, source=name, campaign="digest")
+                        if declared.get("links_open") and settings.marketing_site_url
+                        else settings.marketing_site_url
+                    ),
                     hashtags=hashtags_for(
                         picks,
                         tails["hashtags"],
@@ -1018,6 +1104,21 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 report.append(f"- `{name}` **실패** — {result.reason}")
                 broke.append(f"- `{name}` 실패 — {result.reason} · {headline_title}")
+
+        _tell_stories(
+            [name for name in chosen_names if platforms[name].get("stories")],
+            platforms=platforms,
+            publishers=publishers,
+            settings=settings,
+            database=database,
+            brand=str(digest["brand"]["name"]),
+            dry_run=dry_run,
+            report=report,
+            noted=noted,
+            posted=posted,
+            broke=broke,
+            troubles=troubles,
+        )
 
     except Exception as error:  # noqa: BLE001 - 무엇이 나든 보고와 쪽지가 먼저다
         broken_by = error

@@ -1,0 +1,364 @@
+# 서비스가 **무엇을 해 주는지** 보여 주는 게시물(서비스 이야기)의 선언.
+#
+# 매일 올리는 공고 모음은 "이 계정이 쓸모 있다"를 보여 준다. 그것만으로는 서비스에 들어와야 할 이유가
+# 생기지 않는다 — 공고는 게시물에서 이미 다 읽었기 때문이다. 이야기는 그 이유를 만든다: 읽는 사람이
+# 겪는 불편 하나에서 시작해, 실제 화면으로 어떻게 풀리는지 보여 주고, 해 볼 일 하나로 맺는다.
+#
+# ## 글을 쓰는 규칙
+#
+# - 게시물 하나에 이야기 하나. 표지는 서비스 이름이 아니라 **읽는 사람의 상황**으로 연다.
+# - 화면은 실제 서비스를 찍은 것만 쓴다. 만들어 낸 화면·후기·숫자를 쓰지 않는다. 시험용 계정에 값을
+#   꾸며 넣고 찍은 것도 만들어 낸 화면이다 — 로그인이 필요한 기능은 실제 계정의 화면이 생기면 더한다.
+# - 되는 것만 적는다. 로그인해야 되는 기능이면 그렇게 적는다.
+# - 해 볼 일은 하나다. 주소는 `path`가 가리키는 그 기능의 화면으로 보낸다.
+
+[meta]
+updated = "2026-12-25"
+
+[rules]
+# 며칠에 한 편인가. 매일이면 광고 계정이 된다 — 공고 모음(정보)이 대부분이어야 한다.
+every_days = 4
+# 같은 이야기를 다시 올리기까지의 최소 날수.
+repeat_after_days = 20
+# 같은 날 공고 모음이 올라간 뒤 이 시간이 지나야 올린다. 두 게시물이 붙어 나가면 서로를 밀어낸다.
+hours_after_digest = 3
+
+[copy]
+swipe = "넘겨서 보기"
+outro_label = "여기서 바로 해 볼 수 있어요"
+outro_follow = "마감 임박 공고도 매일 올려요. 팔로우해 두면 편해요"
+
+# 이야기의 그림에 쓰는 색. 서비스 화면의 색을 따른다 — 게시물에서 들어온 사람이 같은 곳이라고 안다.
+[canvas]
+width = 1080
+height = 1350
+accent = "#4F39F6"
+accent_dark = "#2A1B9A"
+accent_soft = "#ECE9FF"
+on_accent = "#FFFFFF"
+on_accent_soft = "#D6D0FF"
+highlight = "#FFE066"
+paper = "#F6F6FB"
+card = "#FFFFFF"
+ink = "#17181F"
+muted = "#5C6370"
+frame = "#17181F"
+# 화면에서 눈여겨볼 곳을 두르는 선.
+mark = "#FF922B"
+
+# 실제 화면. `until`이 지나면 그 화면을 쓰는 이야기는 **올리지 않고** 보고가 알린다 — 화면에 찍힌 날짜가
+# 오래되면 멈춘 서비스로 보인다. 다시 찍어 파일을 바꾸고 날짜를 미룬다.
+[screens.answer]
+file = "answer.png"
+until = 2027-06-30
+[screens.answer_cards]
+file = "answer_cards.png"
+until = 2027-01-15
+[screens.compare_pick]
+file = "compare_pick.png"
+until = 2027-01-22
+[screens.compare]
+file = "compare.png"
+until = 2027-01-22
+[screens.calendar]
+file = "calendar.png"
+until = 2027-01-25
+[screens.category]
+file = "category.png"
+until = 2027-06-30
+[screens.unknown]
+file = "unknown.png"
+until = 2027-06-30
+
+# ── 이야기 ────────────────────────────────────────────────────────────────
+# 처음에는 적힌 순서대로, 그 뒤로는 올린 지 가장 오래된 것부터 돈다. 날짜가 있는 이야기를 앞에 둔다.
+# 장의 종류: cover(표지) · text(글) · chat(질문 말풍선) · screen(실제 화면) · outro(맺음)
+# `*별표*`로 감싼 말이 강조색으로 그려진다.
+
+[[stories]]
+id = "ask"
+path = "/search"
+hashtags = "#대외활동 #서포터즈 #공모전 #대학생 #취준생"
+threads = """
+‘서포터즈’라고 검색하면 너무 많고,
+‘마케팅 서포터즈 대학생’이라고 치면 안 나오고…
+
+그래서 저희는 그냥 문장으로 물어보게 만들었어요.
+
+“대학생이 할 수 있는 마케팅 서포터즈 찾아줘”
+
+이러면 조건에 맞는 공고를 골라서 뭐 하는 활동인지까지 알려줘요. 가입 안 해도 돼요.
+
+👉 {link}
+
+써보고 별로였던 점 있으면 댓글로 알려주세요. 고칠게요 🙏"""
+instagram = """
+검색어를 바꿔 가며 열 번쯤 다시 검색해 본 적 있다면, 문장으로 물어보세요.
+
+예시 👉 “대학생이 할 수 있는 마케팅 서포터즈 찾아줘”
+조건에 맞는 공고를 골라서, 무슨 활동인지까지 정리해 줘요. 회원가입 없이 됩니다.
+
+🔗 {link}
+
+💬 요즘 어떤 활동을 찾고 있나요?"""
+[[stories.slides]]
+kind = "cover"
+kicker = "공고 검색이 답답했다면"
+title = "검색어 말고\n*문장으로*\n물어보세요"
+screen = "answer"
+[[stories.slides]]
+kind = "text"
+title = "검색창 앞에서\n이런 적 있죠"
+lines = ["‘서포터즈’로 치면 너무 많이 나오고", "단어를 더 붙이면 하나도 안 나오고", "결국 사이트를 하나씩 다 열어 보고"]
+[[stories.slides]]
+kind = "chat"
+title = "이제 친구한테 묻듯이\n그대로 적으면 돼요"
+lines = ["대학생이 할 수 있는 마케팅 서포터즈 찾아줘"]
+note = "실제로 이 문장을 그대로 넣어 봤어요"
+[[stories.slides]]
+kind = "screen"
+title = "뭐 하는 활동인지까지\n*한 번에* 정리해 줘요"
+screen = "answer"
+note = "위 질문에 돌아온 실제 답변 화면"
+[[stories.slides]]
+kind = "outro"
+title = "지금 찾는 활동,\n한 문장으로\n물어보세요"
+note = "회원가입 없이 바로 쓸 수 있어요"
+
+[[stories]]
+id = "calendar"
+path = "/calendar"
+hashtags = "#공모전일정 #대외활동 #공모전 #대학생 #취준생"
+threads = """
+1월에 마감하는 공모전을 달력으로 보면 이런 모양이에요.
+
+공고 하나씩 볼 땐 몰랐는데, 모아 놓으면 언제 바쁠지 보여서 계획 세우기 편해요.
+
+공모전, 대외활동, 장학금처럼 골라서 볼 수 있고 가입 없이 열려요.
+
+👉 {link}
+
+1월에 노리는 거 있어요?"""
+instagram = """
+1월 마감 공모전을 달력 한 장으로 보면 언제 바빠질지 보여요.
+
+공모전 · 대외활동 · 장학금 · 청년정책을 골라서 시작일과 마감일을 달력으로 볼 수 있어요. 회원가입 없이 됩니다.
+
+🔗 {link}
+
+💬 1월에 노리고 있는 공고가 있나요?"""
+[[stories.slides]]
+kind = "cover"
+kicker = "새해 계획 세우는 중이라면"
+title = "1월에 마감\n*몰린 주*,\n미리 보기"
+screen = "calendar"
+[[stories.slides]]
+kind = "text"
+title = "하나씩 보면\n안 보이는 것"
+lines = ["같은 주에 마감이 몰려 있는지", "시험 기간과 겹치는지", "지금 시작하면 며칠이 남는지"]
+[[stories.slides]]
+kind = "screen"
+title = "시작일과 마감일을\n*달력에서* 바로 봐요"
+screen = "calendar"
+top = 400
+note = "공모전만 골라 본 2027년 1월"
+[[stories.slides]]
+kind = "outro"
+title = "이번 달 마감부터\n한눈에\n확인하세요"
+note = "회원가입 없이 바로 볼 수 있어요"
+
+[[stories]]
+id = "prompts"
+path = "/search"
+hashtags = "#공모전 #서포터즈 #대외활동추천 #대학생 #취준생"
+threads = """
+OP FINDER에 그대로 붙여 넣으면 되는 질문 3개
+
+1. 대학생이 할 수 있는 마케팅 서포터즈 찾아줘
+2. 상금 있는 아이디어 공모전 추천해줘
+3. 대학생 디자인 공모전 추천해줘
+
+‘누가 + 어떤 분야 + 무엇을’이 들어가면 원하는 답에 가까워져요. 가입 없이 돼요.
+
+👉 {link}
+
+더 좋은 질문 만들었으면 댓글로 공유해 주세요!"""
+instagram = """
+뭐라고 물어봐야 할지 모르겠다면, 그대로 복사해서 쓰세요.
+
+1️⃣ 대학생이 할 수 있는 마케팅 서포터즈 찾아줘
+2️⃣ 상금 있는 아이디어 공모전 추천해줘
+3️⃣ 대학생 디자인 공모전 추천해줘
+
+‘누가 + 어떤 분야 + 무엇을’을 넣으면 원하는 답에 가까워져요. 회원가입 없이 됩니다.
+
+🔗 {link}
+
+🔖 저장해 두고 공고 찾을 때 꺼내 쓰세요."""
+[[stories.slides]]
+kind = "cover"
+kicker = "저장해 두고 꺼내 쓰는"
+title = "공고 찾을 때\n그대로 쓰는\n*질문 3개*"
+screen = "answer_cards"
+[[stories.slides]]
+kind = "chat"
+title = "활동을 찾을 땐\n*누가* 할 건지 넣기"
+lines = ["대학생이 할 수 있는 마케팅 서포터즈 찾아줘"]
+note = "대상 · 분야 · 활동 종류를 한 문장에"
+[[stories.slides]]
+kind = "chat"
+title = "공모전은\n*뭘 얻을지* 넣기"
+lines = ["상금 있는 아이디어 공모전 추천해줘"]
+note = "상금·수료증·활동비처럼 원하는 걸 그대로"
+[[stories.slides]]
+kind = "chat"
+title = "전공이 있다면\n*분야*를 콕 집기"
+lines = ["대학생 디자인 공모전 추천해줘"]
+note = "디자인 · 영상 · 개발 · 마케팅처럼"
+[[stories.slides]]
+kind = "screen"
+title = "고른 이유까지\n*함께* 알려 줘요"
+screen = "answer_cards"
+note = "‘상금 있는 아이디어 공모전 추천해줘’의 실제 결과"
+[[stories.slides]]
+kind = "outro"
+title = "하나 골라서\n그대로\n붙여 넣어 보세요"
+note = "회원가입 없이 바로 쓸 수 있어요"
+
+[[stories]]
+id = "compare"
+path = "/search"
+hashtags = "#공모전 #대외활동 #공모전추천 #대학생 #취준생"
+threads = """
+공모전 두 개 중에 뭐 낼지 고민될 때, 탭 여러 개 띄워 놓고 왔다 갔다 하잖아요.
+
+공고를 골라 비교를 누르면 마감일, 지원 조건, 상금, 주의할 점을 같은 순서로 정리해 주는 기능을 만들었어요.
+
+화면은 디자인 공모전 2개를 비교한 거예요. 가입 없이 써볼 수 있어요.
+
+👉 {link}
+
+공모전 고를 때 제일 먼저 보는 게 뭐예요? 상금? 마감? 경쟁률?"""
+instagram = """
+나가고 싶은 공모전이 여러 개일 때, 탭을 왔다 갔다 하지 않아도 돼요.
+
+공고를 골라 비교를 누르면 마감일 · 지원 조건 · 혜택 · 확인할 점을 같은 순서로 정리해 줘요. 회원가입 없이 됩니다.
+
+🔗 {link}
+
+💬 공모전 고를 때 제일 먼저 보는 건 뭐예요? 상금, 마감, 경쟁률?"""
+[[stories.slides]]
+kind = "cover"
+kicker = "공모전 두 개가 다 끌릴 때"
+title = "뭐 낼지\n고민하다\n*마감 지났다면*"
+screen = "compare"
+[[stories.slides]]
+kind = "text"
+title = "공고마다 적는 순서가\n다 달라서 그래요"
+lines = ["상금은 맨 위, 자격은 맨 아래", "주의 사항은 첨부파일 안에", "탭 다섯 개를 왔다 갔다 하다 지치고"]
+[[stories.slides]]
+kind = "screen"
+title = "마음에 드는 공고를\n*골라 담고*"
+screen = "compare_pick"
+note = "검색 결과에서 ‘비교에 담기’를 누르면 돼요"
+[[stories.slides]]
+kind = "screen"
+title = "마감 · 조건 · 상금 · 주의할 점을\n*같은 순서로* 정리해요"
+screen = "compare"
+note = "방금 담은 공모전 2개를 비교한 실제 화면"
+[[stories.slides]]
+kind = "outro"
+title = "고민되는 공고,\n같은 순서로 놓고\n골라 보세요"
+note = "회원가입 없이 바로 쓸 수 있어요"
+
+[[stories]]
+id = "honest"
+path = "/categories"
+hashtags = "#공모전 #지원사업 #청년정책 #대학생 #취준생"
+threads = """
+자격 되는 줄 알고 일주일 준비했는데, 마지막에 안 되는 걸 알면 제일 허무하잖아요.
+
+그래서 OP FINDER는 공고에 안 적힌 조건을 아는 척 채우지 않아요. ‘원문 확인 필요’라고 남겨둬서, 준비 시작하기 전에 뭘 먼저 확인해야 하는지 보이게 했어요.
+
+👉 {link}
+
+자격 조건 잘못 읽어서 날린 경험, 있으세요?"""
+instagram = """
+자격이 되는 줄 알고 준비했는데, 마지막에 안 되는 걸 알면 제일 허무하죠.
+
+OP FINDER는 공고에 적히지 않은 조건을 짐작해서 채우지 않고 ‘원문 확인 필요’로 남겨요. 준비를 시작하기 전에 무엇을 먼저 확인할지 알 수 있어요. 회원가입 없이 볼 수 있습니다.
+
+🔗 {link}
+
+💬 자격 조건을 잘못 읽어서 놓친 적 있나요?"""
+[[stories.slides]]
+kind = "cover"
+kicker = "지원 전에 꼭 확인할 것"
+title = "자격 되는 줄 알고\n*일주일*\n준비했는데"
+screen = "unknown"
+[[stories.slides]]
+kind = "text"
+title = "나중에 알게 되면\n제일 아까운 것"
+lines = ["재학생만 된다거나", "경력 조건이 있다거나", "참가비가 따로 있다거나"]
+[[stories.slides]]
+kind = "screen"
+title = "공고에 없는 조건은\n*‘원문 확인 필요’*로 남겨요"
+screen = "unknown"
+mark = [565, 965]
+note = "실제 공고 상세 화면 — 짐작해서 채우지 않아요"
+[[stories.slides]]
+kind = "text"
+title = "준비 시작 전에\n이 순서로 보세요"
+lines = ["모집 기간과 지역을 먼저 보고", "‘확인 필요’는 원문에서 확인하고", "되는 공고에만 시간을 쓰기"]
+numbered = true
+[[stories.slides]]
+kind = "outro"
+title = "확인할 조건부터\n먼저 보세요"
+note = "회원가입 없이 바로 볼 수 있어요"
+
+[[stories]]
+id = "category"
+path = "/categories?main_category=ACTIVITY"
+hashtags = "#대외활동 #대학생활 #서포터즈 #기자단 #봉사활동"
+threads = """
+대외활동 하면 서포터즈랑 공모전만 떠올리게 되는데, 나눠 보면 생각보다 많아요.
+
+기자단, 해외 교류, 멘토링, 봉사, 행사 스태프, 체험단…
+
+분야를 눌러서 종류별로 볼 수 있게 정리해 뒀어요. 그냥 구경만 해도 “이런 것도 있네” 싶을 거예요. 가입은 필요 없어요.
+
+👉 {link}
+
+해봤던 활동 중에 “이건 진짜 추천” 하는 거 있어요?"""
+instagram = """
+대외활동 = 서포터즈? 나눠 보면 생각보다 종류가 많아요.
+
+기자단, 해외 교류, 멘토링, 봉사, 행사, 체험단까지. 분야를 누르면 지금 모집 중인 공고를 종류별로 볼 수 있어요. 회원가입 없이 됩니다.
+
+🔗 {link}
+
+💬 해 본 활동 중에 추천하고 싶은 게 있다면 알려 주세요."""
+[[stories.slides]]
+kind = "cover"
+kicker = "이번 방학에 뭐 하지?"
+title = "서포터즈 말고도\n*이런 활동*이\n있어요"
+screen = "category"
+[[stories.slides]]
+kind = "text"
+title = "아는 이름만\n검색하게 되니까"
+lines = ["늘 보던 서포터즈, 늘 보던 공모전", "나머지는 있는 줄도 모르고 지나가고", "알았을 땐 이미 모집이 끝나 있고"]
+[[stories.slides]]
+kind = "screen"
+title = "분야를 누르면\n*종류별로* 펼쳐져요"
+screen = "category"
+top = 462
+note = "대외활동을 눌렀을 때의 화면"
+[[stories.slides]]
+kind = "text"
+title = "방학에 해 볼 만한\n활동 찾는 순서"
+lines = ["궁금한 분야를 하나 누르고", "처음 보는 종류를 골라 보고", "마감이 남은 것부터 열어 보기"]
+numbered = true
+[[stories.slides]]
+kind = "outro"
+title = "몰랐던 활동을\n하나만\n찾아보세요"
+note = "회원가입 없이 바로 볼 수 있어요"

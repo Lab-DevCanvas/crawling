@@ -646,3 +646,49 @@ def test_an_empty_benefit_is_left_out(empty: str) -> None:
     }
 
     assert run_round._item_from(raw, today=date(2026, 12, 20)).benefit == ""
+
+
+def test_a_story_goes_out_in_a_later_round_and_does_not_block_the_digest(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """아침 회차는 공고 모음을, 저녁 회차는 때가 된 이야기를 올린다."""
+    from src.core.ports.marketing_card import Deck
+
+    class _Stories:
+        def story_for(self, request):
+            return Deck(urls=("https://cards.test/1.png",))
+
+    monkeypatch.setattr(run_round, "story_cards_from", lambda *_a, **_k: _Stories())
+    _store(database)
+    _run(monkeypatch, "--platform", "threads")
+    assert len(wired["threads"].sent) == 1, "모음을 올린 직후에는 이야기를 올리지 않는다"
+
+    posts = database[POSTS_COLLECTION]
+    posts.update_many({}, {"$set": {"posted_at": datetime.now(UTC) - timedelta(days=1)}})
+    posts.update_many({}, {"$set": {"kind": "old"}})
+    monkeypatch.setattr(run_round, "_posted_today", lambda *_a, **_k: True)
+    assert _run(monkeypatch, "--platform", "threads") == 0
+    assert "utm_campaign=story-" in wired["threads"].sent[-1]
+    assert posts.count_documents({"kind": "story"}) == 1
+
+
+def test_a_story_is_not_todays_digest(database: Any) -> None:
+    now = datetime.now(UTC)
+    database[POSTS_COLLECTION].insert_one(
+        {"platform": "threads", "posted_at": now, "post_key": "s", "kind": "story"}
+    )
+    assert not run_round._posted_today(database, "threads", today=now.date())
+
+
+def test_a_broken_story_does_not_break_the_round(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """회차가 깨지면 재시도가 돌고, 이미 올린 공고 모음까지 고장으로 보고된다."""
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise ValueError("틀린 선언")
+
+    monkeypatch.setattr(run_round, "stories_from", broken)
+    _store(database)
+    assert _run(monkeypatch, "--platform", "threads") == 0
+    assert len(wired["threads"].sent) == 1

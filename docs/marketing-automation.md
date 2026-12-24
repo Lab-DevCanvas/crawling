@@ -1,4 +1,4 @@
-> 버전: 4.3 · 최종 갱신: 2026-12-22
+> 버전: 5.0 · 최종 갱신: 2026-12-25
 > 역할/범위: **자동 마케팅의 현재 형태**를 소유한다 — 지금 지원하는 플랫폼과 상태, 플랫폼별
 > 틀과 바꾸는 방법, 모음을 고르는 기준, 회차가 도는 경로, n8n이 무엇이고 무엇이 아닌지,
 > 그리고 늘리거나 되돌리는 절차. 왜 그렇게 설계했는지와 선언의 세부는
@@ -18,6 +18,7 @@
 | 서비스 이름과 한 줄 소개 | `marketing/digest.toml`의 `[brand]` | 같은 파일 |
 | 그날 무엇을 쓰나 | `marketing/digest.toml` | 같은 파일. 분야 표시 이름 누락은 `scripts/check_registration.py`가 막는다 |
 | 카드뉴스의 모양 | `marketing/cards.toml` | 같은 파일 |
+| 서비스 이야기의 글·화면·순서 | `marketing/stories.toml`, `marketing/screens/` | 같은 파일. 모양은 `tests/unit/test_marketing_stories.py`가 지킨다 |
 | 플랫폼별 글 틀 | `marketing/templates/<플랫폼>.md` | 같은 파일. 자리표시자 목록은 `src/core/services/marketing/composing.py`의 `PLACEHOLDERS` |
 | 회차 진입점 | `scripts/marketing/run_round.py` | 같은 파일 |
 | 올리는 구현 | `src/infra/marketing/publishers.py` | 같은 파일 |
@@ -77,12 +78,12 @@ n8n 화면은 **평문 HTTP로 바깥에 열려 있고 울타리가 자기 로�
 <!-- 이 표는 marketing/platforms.toml을 따라간다. 선언을 고치면 이 표도 고쳐야 하고,
      어긋나면 tests/unit/test_marketing_docs.py가 막는다. -->
 
-| 플랫폼 | 사람이 먼저 할 일 | 글자 상한 | 글 모양 | 분야 순서 | 월 상한 |
-|---|---|---|---|---|---|
-| Threads | 앱 심사 대기 | 500 | compact | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 없음 |
-| Instagram | 전문 계정 전환 + 앱 심사 대기 | 2200 | full | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 없음 |
-| LinkedIn | 표준 등급 승인 대기 | 3000 | full | job, internship, youth-policy, startup-support, contest, activity, scholarship, housing, government-policy | 없음 |
-| X | — (돈 문제뿐이다) | 280 | compact | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 30건 |
+| 플랫폼 | 사람이 먼저 할 일 | 글자 상한 | 글 모양 | 분야 순서 | 월 상한 | 서비스 이야기 |
+|---|---|---|---|---|---|---|
+| Threads | 앱 심사 대기 | 500 | compact | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 없음 | 실제 화면만 |
+| Instagram | 전문 계정 전환 + 앱 심사 대기 | 2200 | full | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 없음 | 그림 전부 |
+| LinkedIn | 표준 등급 승인 대기 | 3000 | full | job, internship, youth-policy, startup-support, contest, activity, scholarship, housing, government-policy | 없음 | — |
+| X | — (돈 문제뿐이다) | 280 | compact | contest, activity, job, internship, scholarship, youth-policy, startup-support, housing, government-policy | 30건 | — |
 
 **켜는 스위치는 키다.** 플랫폼은 그 자격증명이 비밀값 저장소에 들어온 순간 올리기 시작하고, 그전
 까지는 글만 만들어 알림으로 보낸다. 선언에 사람이 켜는 칸은 **없다** — 예전에는 있었고, 그 칸
@@ -97,9 +98,36 @@ X만 미리 켜 둔 이유: X는 심사가 아니라 **비용** 문제라, 키�
 있다. 키가 없으면 회차가 그 플랫폼을 건너뛰고 알리므로 켜 두어도 키 없이 돈이 나가지 않고, 비용은
 월 상한이 막는다. **이번 달 게시 수를 세지 못하면 올리지 않는다** — 모르는 채로 올리는 쪽이 비싸다.
 
+## 두 가지 게시물 — 공고 모음과 서비스 이야기
+
+| | 공고 모음 | 서비스 이야기 |
+|---|---|---|
+| 하는 일 | 매일 쓸모 있는 계정이 된다 | **서비스에 들어올 이유**를 만든다 |
+| 내용 | 그날의 공고 5~7건 | 읽는 사람의 불편 하나 → 실제 화면 → 해 볼 일 하나 |
+| 빈도 | 하루 한 편 | `every_days`일에 한 편, 모음을 올린 뒤 `hours_after_digest`시간이 지난 회차에 |
+| 선언 | `digest.toml` · `templates/` · `cards.toml` | `stories.toml` · `screens/` |
+
+공고만 올리면 읽는 사람은 게시물에서 볼일을 다 본다. 이야기만 올리면 광고 계정이 된다. 그래서 정보가
+대부분이고 이야기가 사이에 섞인다.
+
+**이야기의 순서**: 올린 적 없는 것을 선언한 순서대로 먼저, 그 뒤로는 올린 지 가장 오래된 것. 같은
+이야기는 `repeat_after_days`일이 지나야 다시 나온다. 원장(`marketing_posts`)에 `kind: "story"`로 남아
+공고 모음의 하루 한 편과 서로를 막지 않고, 월 상한은 둘을 합쳐 센다.
+
+**쓰는 규칙**: 표지는 서비스 이름이 아니라 읽는 사람의 상황으로 연다. 화면은 실제 서비스를 찍은 것만
+쓴다. 만들어 낸 후기·숫자·마감 압박을 쓰지 않는다. 로그인이 필요하면 그렇게 적는다. Threads에는 글이
+앞서고 실제 화면만 곁들인다(카드뉴스 한 벌은 광고로 읽힌다).
+
+**화면에는 유효 기간이 있다**(`[screens.*]`의 `until`). 화면에 보이는 마감일 가운데 가장 이른 날로 적는다.
+지나면 그 화면을 쓰는 이야기는 쉬고, 이야기가 모자라게 되기 열흘 전부터 이야기를 올린 회차의 보고가 알린다. 다시 찍는 방법: 390×1100 크기의 화면을 세 배 밀도로 찍어 필요한 곳만
+가로 900픽셀로 잘라 `marketing/screens/`에 같은 이름으로 넣고 `until`을 미룬다.
+
+**어느 게시물이 데려왔는지**: 글 속 주소가 눌리는 플랫폼(`links_open`)은 주소에 `utm_source`(플랫폼)와
+`utm_campaign`(`digest` 또는 `story-<이름>`)을 붙인다. 읽는 법은 [제품 분석](./product-analytics.md)이 소유한다.
+
 ## 플랫폼별 틀
 
-모든 플랫폼이 **하루 한 편**, 공고 5~7건을 분야별로 묶은 모음을 올린다. 틀이 쓸 수 있는 자리는
+공고 모음은 모든 플랫폼이 **하루 한 편**, 5~7건을 분야별로 묶어 올린다. 틀이 쓸 수 있는 자리는
 아홉이다 — `date` · `headline` · `count_line` · `sections` · `links` · `hashtags` · `brand` ·
 `tagline` · `site_url`. 그 밖의 이름을 쓰면 **채우지 않고 거절한다**: 조용히 빈칸으로 두면 `{{ }}`가
 그대로 올라간다.
@@ -310,9 +338,9 @@ Instagram은 **글만으로 올라가지 않는다.** 사진이나 영상이 반
 
 | 장 | 담는 것 |
 |---|---|
-| 표지 | 대상(`대학생·취준생 필독`), "오늘 챙길 공고 N건", 갈래 건수, 분야 칩, **실린 공고 전부의 제목과 남은 날**(마감 임박은 밝은 경고색) — 피드와 격자에서는 이 장만 보인다 |
+| 표지 | 대상(`대학생·취준생, 아직 낼 수 있어요`), "마감 전에 챙길 공고 N건", 갈래 건수, 분야 칩, **실린 공고 전부의 제목과 남은 날**(마감 임박은 밝은 경고색) — 피드와 격자에서는 이 장만 보인다 |
 | 공고 한 장 | 분야·갈래·지역 표시 → 남은 날(가장 큰 글자, 자리 고정) → 제목 → 주최 → 조건 칸(대상·혜택·접수) → 마감 띠 → 바닥에 서비스 이름과 **서비스 주소**. 장 번호가 글의 번호와 같다 |
-| 마무리 | 저장을 권하는 말과 이 계정이 하는 일, **서비스 주소 칸**, 서비스 이름과 한 줄 소개, 공유 권유 |
+| 마무리 | 이 공고들에 원하는 것이 없을 때 서비스에서 할 수 있는 일(그대로 적을 질문 하나, 비교, 가입 없음), **서비스 주소 칸**, 서비스 이름과 한 줄 소개, 저장 권유 |
 
 색·글꼴·고정 문구는 `marketing/cards.toml`이, 분야의 이름과 색은 `marketing/digest.toml`의
 `[labels]`가, 서비스 소개는 같은 파일의 `[brand]`가, 주소는 설정 `MARKETING_SITE_URL`이 소유한다.

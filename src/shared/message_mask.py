@@ -30,6 +30,13 @@ PERSONAL_SHAPES: Final = (
     re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}"),
 )
 
+#: 저장소가 거절한 행의 값. 값에 줄바꿈이 들어 있을 수 있어, 이어지는 질의나 역추적이 나올 때까지다.
+_ROW: Final = re.compile(
+    r"(Key \([^)\n]*\)=\(|Failing row contains \()"
+    r".*?(?=\n\[SQL|\n\[parameters|\nTraceback|\Z)",
+    re.DOTALL,
+)
+
 #: 값이 붙는 자리와 남길 글. 값 안에 닫는 괄호나 쉼표가 있을 수 있어 **줄 끝까지** 비운다.
 _VALUES: Final = (
     # 검증 오류: `[type=..., input_value='...', input_type=str]`, `{'loc': ..., 'input': {...}}`
@@ -37,15 +44,7 @@ _VALUES: Final = (
     (re.compile(r"(['\"]input['\"]: )[^\n]*"), r"\1…"),
     # 관계형 저장소: 질의의 값, 제약 위반의 값, 읽지 못한 값
     (re.compile(r"\[parameters: [^\n]*"), "[parameters: …]"),
-    # 값에 줄바꿈이 들어 있을 수 있어, 이어지는 질의나 역추적이 나올 때까지 비운다.
-    (
-        re.compile(
-            r"(Key \([^)\n]*\)=\(|Failing row contains \()"
-            r".*?(?=\n\[SQL|\n\[parameters|\nTraceback|\Z)",
-            re.DOTALL,
-        ),
-        r"\1…)",
-    ),
+    (_ROW, r"\1…)"),
     (re.compile(r"(\bToken |\bvalue )\"[^\n]*(?= is (?:invalid|out of range))"), r"\1…"),
     (re.compile(r"(CONTEXT:\s+JSON data, line \d+: )[^\n]*"), r"\1…"),
     # 언어가 스스로 내는 변환 오류
@@ -107,3 +106,8 @@ def mask_message(text: str, *, limit: int = READ_LIMIT) -> str:
     for pattern, left in _VALUES:
         text = pattern.sub(left, text)
     return mask_personal(text)
+
+
+def mask_lines(text: str) -> str:
+    """로그처럼 여러 줄인 글. 줄마다 가려, 한 줄의 값이 뒤의 줄을 모두 지우지 않게 한다."""
+    return "\n".join(mask_message(line) for line in _ROW.sub(r"\1…)", text).splitlines())

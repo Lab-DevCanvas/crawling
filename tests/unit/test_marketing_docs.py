@@ -19,7 +19,9 @@ DOCUMENT = CRAWLING_ROOT / "docs" / "marketing-automation.md"
 DECLARATION = CRAWLING_ROOT / "marketing" / "platforms.toml"
 
 #: 표를 여는 머리글. 바뀌면 이 시험이 표를 찾지 못하므로 함께 고친다.
-TABLE_HEADER = "| 플랫폼 | 사람이 먼저 할 일 | 글자 상한 | 글 모양 | 분야 순서 | 월 상한 |"
+TABLE_HEADER = (
+    "| 플랫폼 | 사람이 먼저 할 일 | 글자 상한 | 글 모양 | 분야 순서 | 월 상한 | 서비스 이야기 |"
+)
 
 
 def _rows() -> dict[str, list[str]]:
@@ -50,11 +52,13 @@ def test_each_row_says_what_the_declaration_says():
     rows = _rows()
     for name, entry in _declared().items():
         cells = rows[entry["display_name"]]
-        blocked, chars, style, prefers, cap = cells
+        blocked, chars, style, prefers, cap, stories = cells
         if entry["blocked_by"]:
             assert blocked.strip() == entry["blocked_by"], f"{name}: 사람이 먼저 할 일이 어긋난다"
         assert chars == str(entry["max_chars"]), f"{name}: 글자 상한이 어긋난다"
         assert style == str(entry.get("style", "full")), f"{name}: 글 모양이 어긋난다"
+        told = {"deck": "그림 전부", "screens": "실제 화면만"}.get(entry.get("stories", ""), "—")
+        assert stories == told, f"{name}: 서비스 이야기를 올리는 방식이 어긋난다"
         assert [part.strip() for part in prefers.split(",")] == list(entry["prefers"]), (
             f"{name}: 분야 순서가 어긋난다"
         )
