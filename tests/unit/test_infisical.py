@@ -328,3 +328,20 @@ def module_environments() -> tuple[str, ...]:
     from scripts.checks.infisical_parity import CHECKED_ENVIRONMENTS
 
     return tuple(CHECKED_ENVIRONMENTS)
+
+
+def test_every_request_names_itself(monkeypatch):
+    """표준 라이브러리의 기본 이름으로 나가면 앞단의 봇 차단이 403으로 거절한다."""
+    from scripts import infisical
+
+    seen = []
+
+    def fake_open(request, timeout):
+        seen.append(request.get_header("User-agent"))
+        return io.BytesIO(json.dumps({"accessToken": "t", "secrets": []}).encode())
+
+    monkeypatch.setattr(infisical.urllib.request, "urlopen", fake_open)
+    token = infisical.login(infisical.Credentials("p", "i", "s"))
+    infisical.fetch_secrets(token, "p", "prod")
+    assert seen == [infisical.USER_AGENT] * 2
+    assert "urllib" not in infisical.USER_AGENT.lower()
