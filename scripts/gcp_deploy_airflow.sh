@@ -195,7 +195,9 @@ echo "[5-1/7] 오케스트레이터 환경값 전달 (값은 출력하지 않는
 # 홈의 환경파일은 그 사용자만 읽을 수 있어서, 다른 신원으로 들어온 쪽에서는 보이지 않는다 —
 # 실제로 그 때문에 수집 작업이 멈췄다.
 : "${COLLECTOR_ENV_FILE:=/etc/taco/collector.env}"
-export COLLECTOR_VM_NAME COLLECTOR_GCP_ZONE COLLECTOR_GCP_PROJECT COLLECTOR_ENV_FILE
+# 오류 사건에 적을 판. 저장소의 값이 아니라 **지금 배포하는 커밋**이다.
+BUILD_REVISION="$REVISION"
+export COLLECTOR_VM_NAME COLLECTOR_GCP_ZONE COLLECTOR_GCP_PROJECT COLLECTOR_ENV_FILE BUILD_REVISION
 ORCHESTRATOR_ENV="$(mktemp /tmp/taco-orchestrator.XXXXXX)"
 chmod 600 "$ORCHESTRATOR_ENV"
 bash "$SCRIPT_DIR/render_orchestrator_env.sh" >"$ORCHESTRATOR_ENV"

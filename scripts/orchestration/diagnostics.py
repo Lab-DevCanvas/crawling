@@ -85,8 +85,11 @@ _NAME_PATTERN: Final = "|".join(SECRET_KEYWORDS)
 #: 남는다** — 값이 공백에서 끊기기 때문이다.
 _SCHEME_WORDS: Final = ("bearer", "basic", "token", "digest")
 
+#: 이름은 **그 낱말의 첫 글자에서만** 맞춰 본다. 가운데 글자마다 다시 맞춰 보면 띄어쓰기 없는 긴 글
+#: 하나를 가리는 데 분 단위가 걸리고, 그동안 프로세스 전체가 멈춘다.
 _ASSIGNMENT = re.compile(
-    r"(?P<lead>[A-Za-z0-9_.-]*(?:" + _NAME_PATTERN + r")[A-Za-z0-9_.-]*"
+    r"(?<![A-Za-z0-9_.-])(?=[A-Za-z0-9_.-]*(?:" + _NAME_PATTERN + r"))"
+    r"(?P<lead>[A-Za-z0-9_.-]+"
     r"[\"']?\s*[:=]\s*)(?P<quote>[\"']?)"
     r"(?P<scheme>(?:" + "|".join(_SCHEME_WORDS) + r")\s+)?"
     r"(?P<value>[^\s,;)\]}]+?)(?P=quote)(?=[\s,;)\]}]|$)",
@@ -95,7 +98,7 @@ _ASSIGNMENT = re.compile(
 
 #: `스킴://사용자:비밀@호스트` 꼴의 비밀 부분. 접속 문자열이 역추적에 그대로 실리는 가장 흔한 길.
 _URL_CREDENTIALS = re.compile(
-    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<user>[^/\s:@]+):[^/\s@]+@"
+    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]{0,31}://)(?P<user>[^/\s:@]+):[^/\s@]+@"
 )
 
 #: 이 길이 미만의 비밀값은 글자 그대로 치환하지 않는다. 짧은 값은 평범한 글에도 흔히 들어 있어

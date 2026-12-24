@@ -28,7 +28,8 @@ from src.api.deps import (
     get_token_codec,
 )
 from src.api.main import app as real_app
-from src.api.services.request_analytics import BODY_LIMIT_BYTES, measure_requests
+from src.api.services.request_analytics import BODY_LIMIT_BYTES, client_kind, measure_requests
+from src.core.ports.product_analytics import Visitor
 from src.core.ports.token_codec import TokenClaims, TokenKind
 from src.core.services.account.profile import ProfileService
 from src.core.types.account.models import EligibilityFacts, Preferences
@@ -51,11 +52,11 @@ class Wire:
         self.requests: list[httpx.Request] = []
         self._answer = answer
 
-    def analytics(self) -> PostHogAnalytics:
+    def analytics(self, catalog=None) -> PostHogAnalytics:
         return PostHogAnalytics(
             "phc_test",
             "https://posthog.invalid/",
-            load_product_events(),
+            catalog or load_product_events(),
             transport=httpx.MockTransport(self._handle),
         )
 
@@ -83,8 +84,13 @@ class Recorder:
         self._catalog.check(event, properties)
         self.events.append((event, dict(properties)))
 
-    def for_person(self, account_id):
+    def for_visitor(self, visitor):
         return self
+
+    visitor_id = ""
+
+    def links(self):
+        return {}
 
     def close(self):
         pass
@@ -96,11 +102,21 @@ class Broken:
     def track(self, event, properties):
         raise RuntimeError("분석이 죽었다")
 
-    def for_person(self, account_id):
+    def for_visitor(self, visitor):
         return self
+
+    visitor_id = ""
+
+    def links(self):
+        return {}
 
     def close(self):
         pass
+
+
+ACCOUNT = "acc-7f3a"
+DEVICE = "0193f1d2-aaaa-7bbb-8ccc-0123456789ab"
+SESSION = "0193f1d2-dddd-7eee-8fff-0123456789ab"
 
 
 # --- 켜고 끄기 ---
@@ -127,12 +143,14 @@ def test_a_key_turns_it_on(monkeypatch):
     built.close()
 
 
-def test_an_identity_level_without_an_implementation_sends_nothing(monkeypatch):
-    """기기 식별자를 받는 경로가 없는데 선언만 바꾸면, 식별자 없이 보내는 대신 꺼진다."""
-    monkeypatch.setenv("POSTHOG_API_KEY", "phc_test")
-    raised = replace(load_product_events(), identity=IdentityMode.DEVICE)
-    monkeypatch.setattr(posthog, "load_product_events", lambda: raised)
-    assert build_product_analytics() is None
+def test_the_device_level_never_names_the_account():
+    wire = Wire()
+    analytics = wire.analytics(replace(load_product_events(), identity=IdentityMode.DEVICE))
+    both = Visitor(account_id=ACCOUNT, device_id=DEVICE)
+    analytics.for_visitor(both).track("search.empty", {"mode": "plan"})
+    analytics.close()
+    assert wire.events[0]["properties"]["distinct_id"] == DEVICE
+    assert ACCOUNT not in wire.text
 
 
 def test_a_broken_declaration_turns_it_off_instead_of_failing(monkeypatch):
@@ -262,8 +280,7 @@ def test_a_call_leaves_the_route_template_and_no_content():
     assert [(p["route"], p["method"], p["status_code"]) for p in seen] == [
         ("/things/{thing_id}", "GET", 200),
         ("/boom", "POST", 500),
-        ("unmatched", "GET", 404),
-    ]
+    ], "라우터에 없는 경로(주소를 훑는 프로그램)는 세지 않는다"
     assert all(p["latency_ms"] >= 0 for p in seen)
     for hidden in (SECRET, json.dumps(SECRET)[1:-1], "letmein"):
         assert hidden not in wire.text
@@ -408,8 +425,6 @@ def test_the_request_path_hands_the_sender_to_the_search(client, monkeypatch):
 
 # --- 로그인한 사람 ---
 
-ACCOUNT = "acc-7f3a"
-
 
 def _signed(account_id: str = ACCOUNT, kind: TokenKind = TokenKind.ACCESS) -> dict[str, str]:
     token = get_token_codec().sign(
@@ -485,6 +500,7 @@ def test_a_call_without_a_valid_login_carries_no_body_and_no_person(signing, hea
         "method",
         "status_code",
         "latency_ms",
+        "client_kind",
         "distinct_id",
         "$process_person_profile",
         "$geoip_disable",
@@ -523,7 +539,11 @@ def test_a_signed_in_search_carries_the_question(signing):
     """검색어는 로그인한 사람의 것만 나간다. 익명 검색은 위의 시험이 막는다."""
     wire = Wire()
     analytics = wire.analytics()
-    _search(Backend(), SearchCommand("부산 월세 지원"), analytics.for_person(ACCOUNT))
+    _search(
+        Backend(),
+        SearchCommand("부산 월세 지원"),
+        analytics.for_visitor(Visitor(account_id=ACCOUNT)),
+    )
     analytics.close()
 
     seen = wire.events[0]["properties"]
@@ -539,7 +559,7 @@ def test_a_saved_profile_becomes_the_traits_of_the_person():
         accounts=accounts,
         now=lambda: datetime.now(UTC),
         new_id=lambda: "p1",
-        analytics=analytics.for_person(ACCOUNT),
+        analytics=analytics.for_visitor(Visitor(account_id=ACCOUNT)),
     )
     facts = EligibilityFacts(residence_regions=["BUSAN"])
     asyncio.run(profiles.save(ACCOUNT, eligibility_facts=facts, preferences=Preferences()))
@@ -555,7 +575,9 @@ def test_an_identity_level_of_none_keeps_everyone_anonymous():
     wire = Wire()
     analytics = wire.analytics()
     analytics._catalog = replace(load_product_events(), identity=IdentityMode.NONE)
-    analytics.for_person(ACCOUNT).track("search.submitted", {"status": "ok", "search_text": SECRET})
+    analytics.for_visitor(Visitor(account_id=ACCOUNT)).track(
+        "search.submitted", {"status": "ok", "search_text": SECRET}
+    )
     analytics.close()
     assert ACCOUNT not in wire.text and "search_text" not in wire.text
 
@@ -564,8 +586,8 @@ def test_the_search_route_receives_the_sender_bound_to_the_person(signing):
     seen = []
 
     class Bound(Recorder):
-        def for_person(self, account_id):
-            seen.append(account_id)
+        def for_visitor(self, visitor):
+            seen.append(visitor.account_id)
             return self
 
     app = _api(Bound()).app
@@ -576,3 +598,107 @@ def test_the_search_route_receives_the_sender_bound_to_the_person(signing):
 
     TestClient(app).get("/probe", headers=_signed())
     assert seen and set(seen) == {ACCOUNT}
+
+
+# --- 화면이 붙인 식별자 ---
+
+
+def _from_browser(**extra: str) -> dict[str, str]:
+    return {
+        "X-POSTHOG-DISTINCT-ID": DEVICE,
+        "X-POSTHOG-SESSION-ID": SESSION,
+        "User-Agent": "Mozilla/5.0 (iPhone)",
+        **extra,
+    }
+
+
+def test_a_visitor_who_never_logged_in_is_one_person_across_calls(signing):
+    """화면이 남긴 이벤트와 서버가 남긴 이벤트가 같은 사람·같은 방문으로 이어져야 한다."""
+    wire = Wire()
+    analytics = wire.analytics()
+    client = _echo_api(analytics)
+    client.get("/things/1", headers=_from_browser())
+    client.post("/echo", json={"message": SECRET}, headers=_from_browser())
+    analytics.close()
+
+    seen = [one["properties"] for one in wire.events]
+    assert {one["distinct_id"] for one in seen} == {DEVICE}
+    assert {one["$session_id"] for one in seen} == {SESSION}
+    assert {one["client_kind"] for one in seen} == {"browser"}
+    assert all(one["$process_person_profile"] for one in seen)
+    assert all("trace_id" in one for one in seen)
+    assert SECRET not in wire.text, "본문은 로그인한 사람의 것만 읽는다"
+
+
+def test_the_account_wins_over_the_device(signing):
+    wire = Wire()
+    analytics = wire.analytics()
+    _echo_api(analytics).get("/things/1", headers=_from_browser(**_signed()))
+    analytics.close()
+    assert wire.events[0]["properties"]["distinct_id"] == ACCOUNT
+    assert wire.events[0]["properties"]["$session_id"] == SESSION
+
+
+def test_a_made_up_identifier_is_ignored():
+    wire = Wire()
+    analytics = wire.analytics()
+    headers = {"X-POSTHOG-DISTINCT-ID": "admin@example.com", "X-POSTHOG-SESSION-ID": "x" * 500}
+    _api(analytics).get("/things/1", headers=headers)
+    analytics.close()
+    seen = wire.events[0]["properties"]
+    assert seen["$process_person_profile"] is False
+    assert "$session_id" not in seen and "admin" not in wire.text
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "kind"),
+    [
+        ("Mozilla/5.0 (Windows NT 10.0) Chrome/140", "browser"),
+        ("Mozilla/5.0 (compatible; Googlebot/2.1)", "bot"),
+        ("facebookexternalhit/1.1", "bot"),
+        ("python-httpx/0.28", "program"),
+        ("node", "program"),
+        ("", "program"),
+    ],
+)
+def test_people_and_programs_are_counted_apart(user_agent, kind):
+    assert client_kind(user_agent) == kind
+
+
+def test_a_stream_is_timed_until_it_ends():
+    recorder = Recorder()
+    client = _api(recorder)
+
+    @client.app.get("/slow")
+    def slow() -> StreamingResponse:
+        def parts():
+            yield "data: 1\n\n"
+            time.sleep(0.05)
+            yield "data: 2\n\n"
+
+        return StreamingResponse(parts(), media_type="text/event-stream")
+
+    assert client.get("/slow").text.count("data") == 2
+    ((name, seen),) = recorder.events
+    assert name == "api.request" and seen["latency_ms"] >= 50
+
+
+def test_the_links_open_the_person_and_the_recording():
+    wire = Wire()
+    analytics = PostHogAnalytics(
+        "phc_test",
+        "https://us.i.posthog.com",
+        load_product_events(),
+        project_id="42",
+        transport=httpx.MockTransport(lambda _request: httpx.Response(200)),
+    )
+    visitor = Visitor(device_id=DEVICE, session_id=SESSION)
+    assert analytics.for_visitor(visitor).links() == {
+        "PostHog 사람": f"https://us.posthog.com/project/42/person/{DEVICE}",
+        "PostHog 화면 녹화": f"https://us.posthog.com/project/42/replay/{SESSION}",
+    }
+    assert analytics.links() == {}
+    analytics.close()
+    nameless = wire.analytics()
+    assert nameless.for_visitor(visitor).links() == {}, "번호가 없으면 틀린 주소를 만들지 않는다"
+    nameless.close()

@@ -10,8 +10,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Protocol
+
+from src.shared.observability.trail import Step
 
 
 class RequestTracerPort(Protocol):
@@ -27,10 +29,12 @@ class RequestTracerPort(Protocol):
         finished_at: float,
         trace_id: str,
         tags: Mapping[str, str],
+        trail: Iterable[Step] = (),
     ) -> bool:
         """요청 하나를 남긴다. 표본에 들어 실제로 남겼으면 참. **예외를 올리지 않는다.**
 
         `started_at`·`finished_at`은 유닉스 시각(초)이다. 표본을 고르는 일은 구현이 한다 — 부르는
-        쪽이 고르면 비율을 바꾸려고 호출하는 자리를 전부 고쳐야 한다.
+        쪽이 고르면 비율을 바꾸려고 호출하는 자리를 전부 고쳐야 한다. `trail`의 걸음 가운데 시간이 있는
+        것(저장소·바깥 호출)은 요청 안의 구간이 된다.
         """
         ...

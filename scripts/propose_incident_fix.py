@@ -108,12 +108,12 @@ def _report(settings, *, text, suspects, proposal, verdict) -> bool:
         "**적용하지 않았다** — 그림자 모드다(고치지도 머지하지도 배포하지도 않는다).",
     ]
     return notifications.automation_report(
-        notifications.WebhookTarget(
+        notifications.WebhookTarget.of(
+            settings,
             url=marketing.automation_webhook(
                 automation=settings.automation_webhook_url,
                 failure=settings.failure_webhook_url,
             ),
-            bases=notifications.LinkBases.of(settings),
         ),
         logging.getLogger("selfheal"),
         title="자동 수정안이 나왔다",

@@ -43,22 +43,22 @@ def test_the_shipped_declaration_identifies_signed_in_people():
     assert load_product_events().identity is IdentityMode.ACCOUNT
 
 
-def test_only_signed_in_events_can_carry_what_people_write():
-    """사람이 쓴 글과 본문을 담는 속성은 전부 익명 이벤트에서 빠지는 종류여야 한다."""
+def test_only_known_visitors_can_carry_what_people_write():
+    """사람이 쓴 글은 익명 이벤트에서, 본문과 특성은 로그인하지 않은 이벤트에서 빠져야 한다."""
     catalog = load_product_events()
-    personal = {name for name, one in catalog.properties.items() if one.personal}
+    # 화면만 보내는 속성은 서버의 익명 이벤트에 실릴 수 없으므로 서버 것만 본다.
+    ours = [one for one in catalog.events.values() if one.owner == "backend"]
+    everything = {name: 1 for one in ours for name in one.properties}
 
-    assert personal == {
-        "trace_id",
-        "user_agent",
-        "search_text",
-        "request_body",
-        "response_body",
-        "traits",
-    }
-    assert (
-        catalog.without_personal(dict.fromkeys(catalog.properties, 1)).keys().isdisjoint(personal)
-    )
+    def kept(**who):
+        return set(catalog.allowed(everything, **who))
+
+    signed_in = kept(signed_in=True, known=True)
+    device = kept(signed_in=False, known=True)
+    anonymous = kept(signed_in=False, known=False)
+    assert signed_in == set(everything)
+    assert signed_in - device == {"request_body", "response_body", "traits"}
+    assert device - anonymous == {"trace_id", "user_agent", "search_text"}
 
 
 @pytest.mark.parametrize(

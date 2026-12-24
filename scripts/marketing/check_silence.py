@@ -82,11 +82,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[marketing] 침묵: {reason}")
     notifications.automation_report(
-        notifications.WebhookTarget(
+        notifications.WebhookTarget.of(
+            settings,
             url=automation_webhook(
                 automation=settings.automation_webhook_url,
                 failure=settings.failure_webhook_url,
-            )
+            ),
         ),
         logging.getLogger("marketing"),
         title="마케팅 발행이 보고하지 않았다",

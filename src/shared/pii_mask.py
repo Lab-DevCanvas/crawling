@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any, Final
 
-MASK: Final = "***REDACTED***"
+from src.shared.message_mask import MASK, mask_personal
 
 #: 이름에 이 조각이 들어 있으면 값을 지운다(대소문자·밑줄·붙임표 무시).
 _SECRET_NAMES: Final = re.compile(
@@ -22,23 +22,13 @@ _SECRET_NAMES: Final = re.compile(
     r"phone|birth|email|nickname",
 )
 
-#: 글 안에서 지우는 모양. 긴 숫자부터 본다. 짧은 규칙이 먼저면 긴 번호의 앞부분만 지워진다.
-_SHAPES: Final = (
-    re.compile(r"(?<!\d)\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}(?!\d)"),
-    re.compile(r"(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)"),
-    re.compile(r"(?<!\d)01[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)"),
-    re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
-)
-
 #: 이보다 깊은 값은 읽지 않고 지운다. 깊게 겹친 입력이 보내는 스레드를 멈추지 않게 한다.
 _MAX_DEPTH: Final = 20
 
 
 def mask_text(text: str) -> str:
     """글에서 개인을 특정하는 번호와 메일 주소를 지운다."""
-    for shape in _SHAPES:
-        text = shape.sub(MASK, text)
-    return text
+    return mask_personal(text)
 
 
 def mask(value: Any, *, _depth: int = 0) -> Any:

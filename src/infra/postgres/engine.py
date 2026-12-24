@@ -14,14 +14,17 @@
 무엇을 어떻게 채워야 하는지까지 적어서 **즉시 실패**한다.
 """
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
+from typing import Any, Final
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.shared.config import get_settings
+from src.shared.observability import trail
 
 # 무료 인스턴스는 동시 접속 수가 넉넉하지 않다. 커넥션을 오래 붙잡지 않도록 작게 잡고,
 # 끊긴 커넥션을 재사용해 첫 질의가 실패하는 것을 막는다(`pool_pre_ping`).
@@ -41,6 +44,9 @@ _MAX_OVERFLOW = 2
 #: 그래서 풀러의 가장 짧은 기준보다 넉넉히 아래로 둔다. 이 값을 올릴 때는 풀러의
 #: `server_idle_timeout`을 먼저 확인할 것 — 그보다 크면 이 설정은 아무 일도 하지 않는다.
 _POOL_RECYCLE_SECONDS = 240
+
+#: 걸음에 적는 질의문의 길이.
+STATEMENT_LIMIT: Final = 200
 
 
 def is_configured() -> bool:
@@ -68,7 +74,7 @@ def get_engine() -> Engine:
     # `pool_pre_ping`과 `pool_recycle`은 **둘 다** 필요하다. 미리 찔러보기는 꺼낼 때 한 번
     # 보는 것이어서 이미 끊긴 커넥션을 조용히 바꿔 주지만, 꺼낸 **뒤에** 끊기면 막지 못한다.
     # 재활용은 애초에 풀러가 끊을 만큼 오래 붙잡지 않게 해 그 창을 좁힌다.
-    return create_engine(
+    engine = create_engine(
         url,
         pool_size=_POOL_SIZE,
         max_overflow=_MAX_OVERFLOW,
@@ -76,6 +82,32 @@ def get_engine() -> Engine:
         pool_recycle=_POOL_RECYCLE_SECONDS,
         future=True,
     )
+    _leave_trail(engine)
+    return engine
+
+
+def _leave_trail(engine: Engine) -> None:
+    """질의문의 앞부분을 요청이 지나온 길에 남긴다. 값은 자리표시자로 따로 넘어가므로 질의문에 없다.
+    실패한 질의도 남긴다 — 찾는 것이 바로 그것이다."""
+
+    def leave(context: Any, statement: str, level: str) -> None:
+        if begun := getattr(context, "_trail_started", None):
+            elapsed = (time.perf_counter() - begun[1]) * 1000
+            name = " ".join(statement.split())[:STATEMENT_LIMIT]
+            trail.add(trail.Step("db", name, begun[0], elapsed, level, {"store": "postgresql"}))
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def started(_conn, _cursor, _statement, _parameters, context, _many):  # noqa: ANN001, ANN202
+        if context is not None:
+            context._trail_started = (time.time(), time.perf_counter())
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def finished(_conn, _cursor, statement, _parameters, context, _many):  # noqa: ANN001, ANN202
+        leave(context, statement, "info")
+
+    @event.listens_for(engine, "handle_error")
+    def failed(caught):  # noqa: ANN001, ANN202
+        leave(caught.execution_context, caught.statement or "", "error")
 
 
 @lru_cache(maxsize=1)

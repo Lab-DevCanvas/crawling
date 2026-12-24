@@ -32,6 +32,7 @@ import logging
 from src.shared.config import Settings
 from src.shared.observability.json_logs import JsonFormatter
 from src.shared.observability.trace_context import set_trace_id
+from src.shared.observability.trail import TrailHandler
 
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 
@@ -46,6 +47,9 @@ def configure_logging(settings: Settings) -> None:
     if settings.api_env != HUMAN_READABLE_ENV:
         for handler in logging.getLogger().handlers:
             handler.setFormatter(JsonFormatter())
+
+    # 우리 로그를 요청이 지나온 길에도 남긴다. 모양을 정하는 줄 뒤에 붙인다 — 이것은 쓰지 않고 모은다.
+    logging.getLogger().addHandler(TrailHandler(level=logging.INFO))
 
     # 이 프로세스가 사건의 한가운데에서 시작됐으면(배치 컨테이너) 그 식별자를 물려받는다.
     # 받지 않으면 그 프로세스의 모든 줄이 "식별자 없음"으로 남아, 깨운 쪽의 알림과 이어지지

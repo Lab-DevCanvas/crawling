@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.orchestration.diagnostics import NEWLINE, redact  # noqa: E402
+from scripts.orchestration.error_events import ErrorEvents  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
     Attachment,
     LinkBases,
@@ -168,7 +169,9 @@ def main(argv: list[str] | None = None) -> int:
     # 주소는 환경에서 읽는다. 이 기계에는 이 저장소의 설정 계층을 올릴 의존성이 없다 —
     # 규칙이 말하는 "읽는 곳 하나"가 이 기계에서는 이 파일이다.
     target = WebhookTarget(
-        url=os.environ.get("FAILURE_WEBHOOK_URL", ""), bases=LinkBases.from_mapping(os.environ)
+        url=os.environ.get("FAILURE_WEBHOOK_URL", ""),
+        bases=LinkBases.from_mapping(os.environ),
+        errors=ErrorEvents.from_mapping(os.environ),
     )
     # 컨테이너 쪽 문제가 있을 때만 로그를 받아 붙인다. 디스크만 차 가는 경우에는 로그가 사유를
     # 말해 주지 않고, 그때 로그를 받으면 **차 가는 디스크에 글을 더 쓰는** 일이 된다.
@@ -178,7 +181,12 @@ def main(argv: list[str] | None = None) -> int:
         else ()
     )
     delivery = notify(
-        target, "RAG 기계 상태 경고", problems, Severity.WARNING, attachments=attachments
+        target,
+        "RAG 기계 상태 경고",
+        problems,
+        Severity.WARNING,
+        attachments=attachments,
+        track=True,
     )
     print(f"[watch] 알림: {delivery.value}")
     return 0

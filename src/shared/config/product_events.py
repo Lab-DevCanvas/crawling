@@ -59,9 +59,10 @@ class PropertyKind(StrEnum):
 
 
 #: **로그인한 사람의 이벤트에만** 실을 수 있는 종류. 무엇이 들어올지 선언이 다 정할 수 없다.
-_PERSONAL_KINDS: Final = frozenset(
-    {PropertyKind.TRACE, PropertyKind.TEXT, PropertyKind.BODY, PropertyKind.TRAITS}
-)
+_ACCOUNT_KINDS: Final = frozenset({PropertyKind.BODY, PropertyKind.TRAITS})
+
+#: **누구의 것인지 아는 이벤트에만**(계정이나 기기) 실을 수 있는 종류.
+_PERSONAL_KINDS: Final = _ACCOUNT_KINDS | {PropertyKind.TRACE, PropertyKind.TEXT}
 
 #: 짧은 글의 상한(자).
 TEXT_LIMIT: Final = 2000
@@ -88,10 +89,11 @@ class EventProperty:
     kind: PropertyKind
     values: tuple[str, ...] = ()
 
-    @property
-    def personal(self) -> bool:
-        """로그인한 사람의 이벤트에만 싣는 속성인가."""
-        return self.kind in _PERSONAL_KINDS
+    def allowed_for(self, *, signed_in: bool, known: bool) -> bool:
+        """이 방문자의 이벤트에 실어도 되는가."""
+        if self.kind in _ACCOUNT_KINDS:
+            return signed_in
+        return known or self.kind not in _PERSONAL_KINDS
 
     def accepts(self, value: object) -> bool:
         if self.kind is PropertyKind.BODY:
@@ -134,10 +136,14 @@ class ProductEventCatalog:
     properties: Mapping[str, EventProperty]
     events: Mapping[str, ProductEvent]
 
-    def without_personal(self, properties: Mapping[str, object]) -> dict[str, object]:
-        """로그인하지 않은 요청이 실을 수 있는 속성만 남긴다."""
+    def allowed(
+        self, properties: Mapping[str, object], *, signed_in: bool, known: bool
+    ) -> dict[str, object]:
+        """이 방문자의 이벤트에 실을 수 있는 속성만 남긴다."""
         return {
-            name: value for name, value in properties.items() if not self.properties[name].personal
+            name: value
+            for name, value in properties.items()
+            if self.properties[name].allowed_for(signed_in=signed_in, known=known)
         }
 
     def check(self, event: str, properties: Mapping[str, object]) -> None:
@@ -180,7 +186,7 @@ def _property(name: str, body: object, forbidden: frozenset[str]) -> EventProper
         raise ProductEventDeclarationError(
             f"속성 '{name}'의 kind를 모른다 — 쓸 수 있는 값: {', '.join(PropertyKind)}"
         ) from error
-    # 로그인한 사람에게만 싣는 속성은 이름이 아니라 종류로 막힌다. 나머지는 모두에게서 나가므로 이름을
+    # 아는 방문자에게만 싣는 속성은 이름이 아니라 종류로 막힌다. 나머지는 모두에게서 나가므로 이름을
     # 본다.
     if kind not in _PERSONAL_KINDS and (blocked := forbidden & set(name.lower().split("_"))):
         raise ProductEventDeclarationError(

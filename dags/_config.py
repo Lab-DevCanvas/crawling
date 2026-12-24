@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Final
 
 from scripts.orchestration.cron_monitor import CronTarget
+from scripts.orchestration.error_events import ErrorEvents
 from scripts.orchestration.notifications import LinkBases, WebhookTarget
 from scripts.orchestration.overrides import parse as parse_overrides
 
@@ -455,6 +456,12 @@ class NotificationConfig:
     airflow_base_url: str = ""
     n8n_base_url: str = ""
     repo_base_url: str = ""
+    #: 실패 알림을 오류 추적의 사건으로도 남길 곳. 비면 남기지 않는다.
+    sentry_dsn: str = ""
+    sentry_org_slug: str = ""
+    api_env: str = "production"
+    #: 배포된 커밋. 사건이 어느 판에서 났는지 말한다. 배포 스크립트가 넣는다.
+    build_revision: str = ""
 
     @classmethod
     def from_environment(cls) -> NotificationConfig:
@@ -463,6 +470,10 @@ class NotificationConfig:
             airflow_base_url=_env("AIRFLOW_BASE_URL", ""),
             n8n_base_url=_env("N8N_BASE_URL", ""),
             repo_base_url=_env("REPO_BASE_URL", ""),
+            sentry_dsn=_env("SENTRY_DSN", ""),
+            sentry_org_slug=_env("SENTRY_ORG_SLUG", ""),
+            api_env=_env("API_ENV", "production"),
+            build_revision=_env("BUILD_REVISION", ""),
         )
 
     def target(self) -> WebhookTarget:
@@ -472,6 +483,7 @@ class NotificationConfig:
             bases=LinkBases(
                 airflow=self.airflow_base_url, n8n=self.n8n_base_url, repo=self.repo_base_url
             ),
+            errors=ErrorEvents.of(self),
         )
 
 

@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
+
+from src.shared.observability.trail import Step
 
 
 @dataclass(frozen=True)
@@ -25,12 +27,19 @@ class ErrorTrackerPort(Protocol):
     """오류를 남긴다."""
 
     def capture(
-        self, exc: BaseException, *, trace_id: str, tags: Mapping[str, str]
+        self,
+        exc: BaseException,
+        *,
+        trace_id: str,
+        tags: Mapping[str, str],
+        trail: Iterable[Step] = (),
+        details: Mapping[str, Mapping[str, object]] | None = None,
     ) -> TrackedError | None:
         """오류 하나를 남긴다. 남기지 않았으면 `None`이다. **예외를 올리지 않는다.**
 
         `tags`에는 우리가 정한 값(경로 틀, 메서드, 회차 이름)만 넣는다. 사용자가 보낸 값은 넣지
-        않는다.
+        않는다. `trail`은 오류 전에 지나온 걸음, `details`는 이름 붙은 묶음(요청·오류의 세부)이다.
+        글은 구현이 가려서 내보낸다.
         """
         ...
 

@@ -28,6 +28,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
 from src.api.deps import build_product_analytics, verify_search_assembly
+from src.api.errors.delivery import ReportQueue
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
@@ -107,11 +108,15 @@ async def lifespan(_app: FastAPI):
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
     # 오류 추적과 제품 분석. 값이 비면 `None`이고, 그러면 아무것도 보내지 않는다.
-    _app.state.errors = build_error_tracker(settings, sends_messages=False)
+    _app.state.errors = build_error_tracker(settings)
     # 요청의 걸린 시간도 같은 수단이 남긴다(주소 하나, 클라이언트 하나).
     _app.state.tracer = _app.state.errors
     _app.state.analytics = build_product_analytics()
+    # 오류 보고가 응답을 붙들지 않게 하는 줄. 추적보다 먼저 닫는다 — 남은 보고가 추적을 쓴다.
+    reports = _app.state.reports = ReportQueue()
     yield
+    reports.close()
+    _app.state.reports = None
     # 남은 것을 보낸다. 둘 다 기다리는 시간에 상한이 있어 종료가 늦어지지 않는다.
     for sender in (_app.state.analytics, _app.state.errors):
         if sender is not None:

@@ -32,6 +32,7 @@ from typing import Any
 import httpx
 
 from src.shared.errors.ai_search import AIProviderError
+from src.shared.observability import trail
 
 #: 모델 이름에 허용하는 문자. 설정에서 온 값이 주소 경로로 들어가므로, 경로를 벗어나게 만드는
 #: 문자가 섞이면 엉뚱한 엔드포인트로 요청이 나간다 — 보내기 전에 거절한다.
@@ -68,7 +69,8 @@ async def post_json(
     """
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            response = await client.post(url, headers=headers, json=payload)
+            with trail.timed("http", f"POST {provider}"):
+                response = await client.post(url, headers=headers, json=payload)
             response.raise_for_status()
             result = response.json()
             if not isinstance(result, dict):
