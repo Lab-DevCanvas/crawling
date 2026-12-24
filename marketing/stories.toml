@@ -53,13 +53,13 @@ file = "answer.png"
 until = 2027-06-30
 [screens.answer_cards]
 file = "answer_cards.png"
-until = 2027-02-28
+until = 2027-01-15
 [screens.compare_pick]
 file = "compare_pick.png"
-until = 2027-02-28
+until = 2027-01-22
 [screens.compare]
 file = "compare.png"
-until = 2027-02-28
+until = 2027-01-22
 [screens.calendar]
 file = "calendar.png"
 until = 2027-01-25
@@ -232,9 +232,9 @@ hashtags = "#공모전 #대외활동 #공모전추천 #대학생 #취준생"
 threads = """
 공모전 두 개 중에 뭐 낼지 고민될 때, 탭 여러 개 띄워 놓고 왔다 갔다 하잖아요.
 
-공고를 골라서 “비교해줘” 하면 마감일, 지원 조건, 상금, 주의할 점을 같은 순서로 정리해 주는 기능을 만들었어요.
+공고를 골라 비교를 누르면 마감일, 지원 조건, 상금, 주의할 점을 같은 순서로 정리해 주는 기능을 만들었어요.
 
-화면은 AI 영상 공모전을 비교한 거예요. 가입 없이 써볼 수 있어요.
+화면은 디자인 공모전 2개를 비교한 거예요. 가입 없이 써볼 수 있어요.
 
 👉 {link}
 
@@ -265,7 +265,7 @@ note = "검색 결과에서 ‘비교에 담기’를 누르면 돼요"
 kind = "screen"
 title = "마감 · 조건 · 상금 · 주의할 점을\n*같은 순서로* 정리해요"
 screen = "compare"
-note = "AI 영상 공모전을 비교한 실제 화면"
+note = "방금 담은 공모전 2개를 비교한 실제 화면"
 [[stories.slides]]
 kind = "outro"
 title = "고민되는 공고,\n같은 순서로 놓고\n골라 보세요"
@@ -304,7 +304,7 @@ lines = ["재학생만 된다거나", "경력 조건이 있다거나", "참가�
 kind = "screen"
 title = "공고에 없는 조건은\n*‘원문 확인 필요’*로 남겨요"
 screen = "unknown"
-mark = [545, 965]
+mark = [565, 965]
 note = "실제 공고 상세 화면 — 짐작해서 채우지 않아요"
 [[stories.slides]]
 kind = "text"
