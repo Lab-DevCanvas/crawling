@@ -46,7 +46,11 @@ MAX_LINES_TEXT: Final = 8000
 MAX_ATTACHMENT: Final = 180_000
 
 #: 추적 서비스의 사건 주소. 이 모듈과 서버의 구현이 같은 모양을 만든다.
-_LINK = re.compile(r"https://sentry\.io/organizations/[\w%-]+/issues/\?query=id%3A[0-9a-f]{32}")
+#: 알림에 적는 사건 한 줄. 조직 이름이 없으면 주소 대신 식별자만 적는다.
+_LINK = re.compile(
+    r"https://sentry\.io/organizations/[\w%-]+/issues/\?query=id%3A[0-9a-f]{32}"
+    r"|Sentry 사건: [0-9a-f]{32}"
+)
 _FRAME = re.compile(r'^\s*File "(?P<file>[^"]+)", line (?P<line>\d+), in (?P<name>.+)$')
 _RAISED = re.compile(
     r"^(?P<type>(?:[A-Za-z_]\w*\.)*[A-Z]\w*"
@@ -129,8 +133,9 @@ class ErrorEvents:
 
 
 def known_links(texts: Sequence[str]) -> list[str]:
-    """이미 남은 사건들의 주소, 나온 순서대로 겹치지 않게. 한 회차에서 여러 소스가 실패하면 여럿이다."""
-    return list(dict.fromkeys(link for text in texts for link in _LINK.findall(text)))
+    """이미 남은 사건들을 가리키는 줄, 나온 순서대로 겹치지 않게. 한 회차에서 여러 소스가 실패하면 여럿이다."""
+    found = dict.fromkeys(one for text in texts for one in _LINK.findall(text))
+    return [f"Sentry: {one}" if one.startswith("https") else one for one in found]
 
 
 def _last_traceback(text: str) -> tuple[list[dict[str, object]], str, str]:
@@ -277,7 +282,7 @@ def _record(
     if known_links(lines):
         return []
     if reuse and (known := known_links([text for _, text in files])):
-        return [f"Sentry: {one}" for one in known[-MAX_KNOWN_LINKS:]]
+        return known[-MAX_KNOWN_LINKS:]
     where = parse_dsn(events.dsn) if events.dsn.strip() else None
     if where is None:
         return []

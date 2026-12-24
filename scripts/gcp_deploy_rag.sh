@@ -98,11 +98,13 @@ cd "$RAG_DIR"
 if [ -f "/tmp/rag-env-$REVISION" ]; then
   install -m 600 -o root -g root "/tmp/rag-env-$REVISION" "$RAG_DIR/.env.rag-infisical"
   rm -f "/tmp/rag-env-$REVISION"
-  # 기계 감시가 오류 사건에 적을 판. 컨테이너는 이미지에 든 같은 값을 쓴다.
-  printf '\nBUILD_REVISION=%s\n' "$REVISION" >> "$RAG_DIR/.env.rag-infisical"
 elif [ ! -f "$RAG_DIR/.env.rag-infisical" ]; then
   install -m 600 -o root -g root /dev/null "$RAG_DIR/.env.rag-infisical"
 fi
+# 기계 감시가 오류 사건에 적을 판. 설정을 새로 올리지 않은 배포에서도 바꾼다 — 남은 옛 값이
+# 이미지에 든 값을 가리면 새 오류가 옛 배포의 것으로 적힌다.
+sed -i '/^BUILD_REVISION=/d' "$RAG_DIR/.env.rag-infisical"
+printf '\nBUILD_REVISION=%s\n' "$REVISION" >> "$RAG_DIR/.env.rag-infisical"
 # `--env-file`은 compose 파일의 `${}` 치환을 채운다. **컨테이너 환경은 compose의 `env_file`이**
 # 채우므로 그쪽에도 같은 파일이 적혀 있어야 한다(전에는 치환에 쓰이는 네 키만 전달됐다).
 ENV_ARGS="--env-file .env.rag-gcp --env-file .env.rag-source-runtime --env-file .env.rag-infisical"

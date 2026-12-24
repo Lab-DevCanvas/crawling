@@ -35,6 +35,19 @@ def test_the_two_copies_are_identical():
         ),
         ("duplicate key\nDETAIL:  Key (nickname)=(길동 (a)) already exists.", "길동", "nickname"),
         ("DETAIL:  Failing row contains (1, 길동, x).", "길동", "Failing row"),
+        ("Failing row contains (1, a\n길동, x).\n[SQL: INSERT]", "길동", "INSERT"),
+        ("Key (memo)=(a\n길동) already exists.", "길동", "memo"),
+        ('DETAIL:  Token "길동" is invalid.', "길동", "is invalid"),
+        ("CONTEXT:  JSON data, line 1: 길동", "길동", "JSON data"),
+        ('value "99999999" is out of range for type integer', "99999999", "out of range"),
+        ("invalid literal for int() with base 10: '길동'", "길동", "base 10"),
+        ("could not convert string to float: '길동'", "길동", "float"),
+        ("time data '길동' does not match", "길동", "time data"),
+        ("sent eyJhbGciOiJIUzI1.eyJzdWIiOiIxIn0.abc-def on", "eyJzdWIi", "sent"),
+        ("db pwd=hunter22 passphrase: opensesame x", "hunter22", "pwd"),
+        ("db pwd=hunter22 passphrase: opensesame x", "opensesame", "passphrase"),
+        ("GET https://me:hunter22@host/x", "hunter22", "host/x"),
+        ("sent Basic dXNlcjpwYXNz", "dXNlcjpwYXNz", "Basic"),
         ('invalid input syntax for type uuid: "길동"', "길동", "uuid"),
         (
             "(psycopg) boom\n[SQL: SELECT 1]\n[parameters: ('길동]', 1)]\n(Background on this)",
@@ -69,3 +82,10 @@ def test_a_long_message_does_not_stall_the_process(piece: str):
         mask(text)
     assert time.perf_counter() - began < 5
     assert MASK
+
+
+@pytest.mark.parametrize(
+    "text", ["basic authentication failed", "max_tokens=8192 exceeded", "session: closed"]
+)
+def test_ordinary_words_survive(text):
+    assert mask_message(text) == text

@@ -113,9 +113,9 @@ async def lifespan(_app: FastAPI):
     _app.state.tracer = _app.state.errors
     _app.state.analytics = build_product_analytics()
     # 오류 보고가 응답을 붙들지 않게 하는 줄. 추적보다 먼저 닫는다 — 남은 보고가 추적을 쓴다.
-    _app.state.reports = ReportQueue()
+    reports = _app.state.reports = ReportQueue()
     yield
-    _app.state.reports.close()
+    reports.close()
     _app.state.reports = None
     # 남은 것을 보낸다. 둘 다 기다리는 시간에 상한이 있어 종료가 늦어지지 않는다.
     for sender in (_app.state.analytics, _app.state.errors):
