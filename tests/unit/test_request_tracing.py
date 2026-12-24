@@ -15,6 +15,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.api.services.request_tracing import trace_requests
 from src.infra.error_tracking_sentry import sentry_trace_id
+from src.shared.observability import trail
+from src.shared.observability.trail import Step
 from tests.unit.test_error_tracking import Envelopes, _tracker
 
 TRACE = str(uuid.uuid4())
@@ -38,7 +40,7 @@ def test_a_sampled_request_leaves_only_the_chosen_fields():
     wire = Envelopes()
     tracker = _tracker(wire, traces_sample_rate=1.0)
 
-    assert _record(tracker, tags={"machine": "m", "account": "acc-1"}) is True
+    assert _record(tracker, tags={"machine": "m", "visitor": "acc-1"}) is True
     tracker.close()
 
     (event,) = wire.events
@@ -50,7 +52,7 @@ def test_a_sampled_request_leaves_only_the_chosen_fields():
     assert event["tags"]["trace_id"] == TRACE
     # 사람은 계정 식별자로만 — 태그가 아니라 사용자 칸에 간다(화면이 "영향받은 사람"을 센다).
     assert event["user"] == {"id": "acc-1"}
-    assert "account" not in event["tags"]
+    assert "visitor" not in event["tags"]
     # 요청 주소·질의·본문은 만들지 않았으므로 칸 자체가 없다.
     assert "request" not in event
 
@@ -80,7 +82,7 @@ def test_an_error_carries_the_same_trace_as_its_request():
     try:
         raise RuntimeError("부서졌다")
     except RuntimeError as error:
-        tracker.capture(error, trace_id=TRACE, tags={"route": "/x", "account": "acc-9"})
+        tracker.capture(error, trace_id=TRACE, tags={"route": "/x", "visitor": "acc-9"})
     _record(tracker)
     tracker.close()
 
@@ -90,7 +92,7 @@ def test_an_error_carries_the_same_trace_as_its_request():
         == request_event["contexts"]["trace"]["trace_id"]
     )
     assert error_event["user"] == {"id": "acc-9"}
-    assert "account" not in error_event["tags"]
+    assert "visitor" not in error_event["tags"]
 
 
 def test_a_run_identifier_maps_to_a_stable_sentry_trace():
@@ -125,6 +127,12 @@ def _app(tracer) -> FastAPI:
     @app.get("/boom")
     def boom() -> dict[str, str]:
         raise RuntimeError("터졌다")
+
+    @app.get("/steps")
+    def steps() -> dict[str, str]:
+        with trail.timed("db", "find common_activities"):
+            pass
+        return {}
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=trace_requests)
     app.add_middleware(CorrelationIdMiddleware)
@@ -165,3 +173,36 @@ def test_a_crashed_request_is_still_recorded_as_a_server_error():
 def test_without_a_tracer_the_request_just_passes():
     response = TestClient(_app(None)).get("/items/1")
     assert response.status_code == 200
+
+
+def test_what_the_request_did_becomes_its_spans():
+    wire = Envelopes()
+    tracker = _tracker(wire, traces_sample_rate=1.0)
+    steps = [
+        Step("db", "find common_activities", 1_700_000_000.05, 120.0),
+        Step("log", "읽었다", 1_700_000_000.2),
+        Step("http", "POST embedding", 1_700_000_000.2, 40.0, "error"),
+    ]
+    _record(tracker, trail=steps)
+    (event,) = wire.events
+    root = event["contexts"]["trace"]
+    assert [(one["op"], one["description"], one["status"]) for one in event["spans"]] == [
+        ("db", "find common_activities", "ok"),
+        ("http.client", "POST embedding", "internal_error"),
+    ]
+    assert {one["parent_span_id"] for one in event["spans"]} == {root["span_id"]}
+    assert {one["trace_id"] for one in event["spans"]} == {root["trace_id"]}
+    assert round(event["spans"][0]["timestamp"] - event["spans"][0]["start_timestamp"], 3) == 0.12
+
+
+def test_steps_taken_in_a_worker_thread_reach_the_tracer():
+    """동기 경로는 다른 스레드에서 돈다. 거기서 남긴 걸음이 사라지면 구간이 늘 비어 있다."""
+    tracer = _Tracer()
+    TestClient(_app(tracer)).get("/steps")
+    assert [one.message for one in tracer.calls[0]["trail"]] == ["find common_activities"]
+
+
+def test_paths_no_route_serves_are_not_recorded():
+    tracer = _Tracer()
+    TestClient(_app(tracer)).get("/wp-login.php")
+    assert tracer.calls == []

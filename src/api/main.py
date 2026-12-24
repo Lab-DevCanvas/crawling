@@ -107,7 +107,7 @@ async def lifespan(_app: FastAPI):
     _app.state.audit = AuditRepository(get_db())
     _app.state.machine_role = settings.machine_role
     # 오류 추적과 제품 분석. 값이 비면 `None`이고, 그러면 아무것도 보내지 않는다.
-    _app.state.errors = build_error_tracker(settings, sends_messages=False)
+    _app.state.errors = build_error_tracker(settings)
     # 요청의 걸린 시간도 같은 수단이 남긴다(주소 하나, 클라이언트 하나).
     _app.state.tracer = _app.state.errors
     _app.state.analytics = build_product_analytics()

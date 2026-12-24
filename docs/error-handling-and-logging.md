@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.14 · 최종 갱신: 2026-12-22
+> 버전: 2.15 · 최종 갱신: 2026-12-25
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -180,6 +180,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         exc,
         correlation_id,
     )
+    await run_in_threadpool(_report, request, exc, correlation_id)  # 추적에 남기고 알린다
     return problem_response(
         request=request,
         status_code=500,
@@ -189,18 +190,22 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 ```
 
-**Sentry에는 한 번만 남긴다.** 남기는 함수는 `src/api/errors/handlers.py`의 `track_unexpected()`
-하나이고, 위 핸들러와 검색 스트림(`src/api/streams/ai_search.py`)이 부른다. 스트림은 응답이 이미
-시작돼 위 핸들러를 지나지 않는다. SDK의 자동 수집은 전부 껐다 — 켜면 같은 오류가 로그를 통해 한 번 더
-남는다. `AppError`와 저장소 커넥션 끊김은 남기지 않는다.
+**5xx로 답한 오류는 전부 Sentry에 한 번 남고, 그 주소를 단 알림이 한 통 간다.** 이름을 붙인
+`AppError`라도 5xx면 우리 쪽의 고장이라 똑같이 다룬다. 남기는 함수는 `src/api/errors/handlers.py`의
+`track_error()` 하나이고, 두 핸들러와 검색 스트림(`src/api/streams/ai_search.py`)이 지난다. 스트림은
+응답이 이미 시작돼 핸들러를 지나지 않으므로 `report_stream_error()`로 들어온다. SDK의 자동 수집은 전부
+껐다 — 켜면 같은 오류가 로그를 통해 한 번 더 남는다. 4xx와 저장소 커넥션 끊김은 남기지 않는다.
 
 | 무엇 | 어떻게 |
 |---|---|
 | 알림과 연결 | 알림에 `Sentry: <주소>` 줄을 더한다. 사건의 `trace_id` 태그가 알림·로그·응답의 요청 식별자와 같다 |
-| 보내는 것 | 예외의 종류, 터진 위치와 주변 소스, 경로 틀, 메서드, 기계 이름, 환경 이름, 배포된 커밋(`release`) |
-| 보내지 않는 것 | 요청 본문·쿠키·헤더·질의 문자열·사용자·지역 변수. 보낼 항목만 옮기므로 SDK가 새 항목을 더해도 나가지 않는다 |
-| 예외 메시지 | 요청을 받는 프로세스에서는 **보내지 않는다.** 검증 오류와 저장소 오류의 메시지에는 입력값이 그대로 들어간다. 메시지는 `trace_id`로 로그에서 찾는다 |
-| 배치 | 감사 경계(`scripts/audit_trail.py`의 `audited_round`)를 지난 예외만 남긴다. 사용자 입력이 없으므로 메시지는 비밀값만 지우고 보낸다 |
+| 보내는 것 | 예외의 종류와 메시지, 터진 위치와 주변 소스, 경로 틀, 메서드, 상태, 오류 코드와 세부(`details`), 기계 이름, 환경 이름, 배포된 커밋(`release`), 방문자의 무작위 식별자 |
+| 지나온 길 | 오류 전에 그 요청이 한 일을 시각·걸린 시간과 함께 싣는다(breadcrumbs): 우리 로그, 저장소 명령과 모음 이름, 바깥 모델 호출. 모으는 곳은 `src/shared/observability/trail.py`이고 저장소의 조건·문서는 담지 않는다 |
+| 보내지 않는 것 | 요청 본문·쿠키·헤더·질의 문자열·지역 변수. 보낼 항목만 옮기므로 SDK가 새 항목을 더해도 나가지 않는다 |
+| 메시지를 가리는 규칙 | 서버의 비밀값, 전화번호·주민등록번호·카드번호·메일 주소의 모양, 그리고 검증 오류와 저장소 오류가 메시지에 붙이는 입력값 자리를 지운다. 규칙이 모르는 형태의 글은 남을 수 있다 |
+| 그 사람의 행동 | 방문자를 아는 요청이면 알림과 사건에 PostHog의 사람 화면과 화면 녹화 주소를 단다(`POSTHOG_PROJECT_ID`가 있을 때) |
+| 배치 | 감사 경계(`scripts/audit_trail.py`의 `audited_round`)를 지난 예외를 남기고 그 주소를 로그에 적는다 |
+| 나머지 실패 알림 | 오케스트레이터의 작업, 기계 감시, 배포 검증, 발행 회차의 실패는 알림을 보내는 길목(`scripts/orchestration/notifications.py`의 `notify()`)이 사건을 만들어 주소를 단다(`scripts/orchestration/error_events.py`). 보고에 배치가 남긴 주소가 이미 있으면 새로 만들지 않고 그 주소를 쓴다 |
 
 전송 실패는 로그에 남기고 응답과 알림에 영향을 주지 않는다. 켜는 방법은
 [제품 분석](./product-analytics.md) 9절이 소유한다.

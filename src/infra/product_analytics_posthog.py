@@ -18,14 +18,15 @@ import queue
 import threading
 import time
 from collections.abc import Mapping, Set
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
 
-from src.core.ports.product_analytics import ProductAnalyticsPort
+from src.core.ports.product_analytics import ProductAnalyticsPort, Visitor
 from src.shared.config import Settings
 from src.shared.config.product_events import (
     IdentityMode,
@@ -59,22 +60,25 @@ class _Waiting:
     event: str
     properties: dict[str, Any]
     #: 비어 있으면 익명이다.
-    account_id: str
+    visitor: Visitor
     at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class _OnePerson(ProductAnalyticsPort):
     """한 사람의 이벤트로 남기는 창구. 보내는 일은 전부 원래 구현이 한다."""
 
-    def __init__(self, sender: PostHogAnalytics, account_id: str) -> None:
+    def __init__(self, sender: PostHogAnalytics, visitor: Visitor) -> None:
         self._sender = sender
-        self._account_id = account_id
+        self._visitor = visitor
 
     def track(self, event: str, properties: Mapping[str, object]) -> None:
-        self._sender._enqueue(event, properties, account_id=self._account_id)
+        self._sender._enqueue(event, properties, visitor=self._visitor)
 
-    def for_person(self, account_id: str) -> ProductAnalyticsPort:
-        return self._sender.for_person(account_id)
+    def for_visitor(self, visitor: Visitor) -> ProductAnalyticsPort:
+        return self._sender.for_visitor(visitor)
+
+    def links(self) -> Mapping[str, str]:
+        return self._sender._links_of(self._visitor)
 
     def close(self) -> None:
         """끝내는 것은 원래 구현의 일이다."""
@@ -89,11 +93,18 @@ class PostHogAnalytics(ProductAnalyticsPort):
         host: str,
         catalog: ProductEventCatalog,
         *,
+        project_id: str = "",
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._api_key = api_key
         self._address = f"{host.rstrip('/')}/batch/"
         self._catalog = catalog
+        # 수신 주소와 화면 주소는 이름만 다르다(`us.i.posthog.com` → `us.posthog.com`).
+        self._screen = (
+            f"{host.rstrip('/').replace('.i.posthog.com', '.posthog.com')}/project/{project_id}"
+            if project_id
+            else ""
+        )
         self._client = httpx.Client(timeout=SEND_TIMEOUT_SECONDS, transport=transport)
         self._waiting: queue.Queue[_Waiting] = queue.Queue(maxsize=QUEUE_LIMIT)
         self._closing = threading.Event()
@@ -101,19 +112,33 @@ class PostHogAnalytics(ProductAnalyticsPort):
         self._sender.start()
 
     def track(self, event: str, properties: Mapping[str, object]) -> None:
-        self._enqueue(event, properties, account_id="")
+        self._enqueue(event, properties, visitor=Visitor())
 
-    def for_person(self, account_id: str) -> ProductAnalyticsPort:
-        if self._catalog.identity is not IdentityMode.ACCOUNT or not account_id:
+    def for_visitor(self, visitor: Visitor) -> ProductAnalyticsPort:
+        if self._catalog.identity is IdentityMode.NONE:
             return self
-        return _OnePerson(self, account_id)
+        if self._catalog.identity is IdentityMode.DEVICE:
+            visitor = replace(visitor, account_id="")
+        return _OnePerson(self, visitor) if visitor.id else self
 
-    def _enqueue(self, event: str, properties: Mapping[str, object], *, account_id: str) -> None:
+    def links(self) -> Mapping[str, str]:
+        return {}
+
+    def _links_of(self, visitor: Visitor) -> Mapping[str, str]:
+        if not self._screen:
+            return {}
+        found = {"PostHog 사람": f"{self._screen}/person/{quote(visitor.id, safe='')}"}
+        if visitor.session_id:
+            found["PostHog 화면 녹화"] = f"{self._screen}/replay/{visitor.session_id}"
+        return found
+
+    def _enqueue(self, event: str, properties: Mapping[str, object], *, visitor: Visitor) -> None:
         try:
             self._catalog.check(event, properties)
-            if not account_id:
-                properties = self._catalog.without_personal(properties)
-            self._waiting.put_nowait(_Waiting(event, dict(properties), account_id))
+            allowed = self._catalog.allowed(
+                properties, signed_in=bool(visitor.account_id), known=bool(visitor.id)
+            )
+            self._waiting.put_nowait(_Waiting(event, allowed, visitor))
         except ProductEventRejectedError as error:
             logger.error("제품 이벤트를 버렸다(선언과 다르다): %s", error.detail)
         except queue.Full:
@@ -166,7 +191,7 @@ def _wire(one: _Waiting, traits: Set[str]) -> dict[str, Any]:
     """PostHog가 받는 모양. 바깥으로 나가는 값은 이 표가 전부다."""
     properties = mask(one.properties)
     person: dict[str, Any] = {}
-    if one.account_id:
+    if one.visitor.account_id:
         for name in traits & properties.keys():
             person.update(properties[name])
     return {
@@ -174,11 +199,13 @@ def _wire(one: _Waiting, traits: Set[str]) -> dict[str, Any]:
         "timestamp": one.at,
         "properties": {
             **properties,
-            # 로그인하지 않은 요청에는 이벤트마다 새 값을 만들어 서로 이어지지 않게 한다. 수신 쪽이
+            # 누구인지 모르는 요청에는 이벤트마다 새 값을 만들어 서로 이어지지 않게 한다. 수신 쪽이
             # 요구하는 칸이라 비울 수 없다.
-            "distinct_id": one.account_id or str(uuid4()),
+            "distinct_id": one.visitor.id or str(uuid4()),
             # 익명 이벤트에 이것이 없으면 수신 쪽이 이벤트마다 사람을 하나씩 만든다.
-            "$process_person_profile": bool(one.account_id),
+            "$process_person_profile": bool(one.visitor.id),
+            # 같은 방문의 화면 이벤트·녹화와 한 줄로 이어진다.
+            **({"$session_id": one.visitor.session_id} if one.visitor.session_id else {}),
             # 이것이 없으면 우리 서버의 위치를 그 사람의 위치로 적는다.
             "$geoip_disable": True,
             **({"$set": person} if person else {}),
@@ -192,15 +219,16 @@ def build_posthog_analytics(settings: Settings) -> PostHogAnalytics | None:
         return None
     try:
         catalog = load_product_events()
-        if catalog.identity is IdentityMode.DEVICE:
-            # 기기 식별자를 받는 경로가 없다. 식별자 없이 보내면 선언과 실제가 어긋난다.
-            logger.error("제품 분석을 켜지 않았다: 식별 수준 'device'는 아직 만들지 않았다")
-            return None
         host = httpx.URL(settings.posthog_host.strip())
         if host.scheme not in {"http", "https"} or not host.host:
             logger.error("제품 분석을 켜지 못했다: POSTHOG_HOST가 주소 모양이 아니다")
             return None
-        return PostHogAnalytics(settings.posthog_api_key.strip(), str(host), catalog)
+        return PostHogAnalytics(
+            settings.posthog_api_key.strip(),
+            str(host),
+            catalog,
+            project_id=settings.posthog_project_id.strip(),
+        )
     except Exception as error:  # noqa: BLE001 - 잘못된 선언이나 주소가 기동을 막지 않는다
         logger.error("제품 분석을 켜지 못했다: %s", type(error).__name__)
         return None

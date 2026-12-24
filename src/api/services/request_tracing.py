@@ -4,8 +4,11 @@
 사람의 본문까지), 이쪽은 **서버의 느림**을 본다(본문 없이 시간만). 같은 함수에 두면 한쪽을 끌 때
 다른 쪽도 꺼진다.
 
+걸음 모으기(`src/shared/observability/trail.py`)도 여기서 시작한다. 요청의 저장소·바깥 호출이 걸린 시간의
+구간이 되고, 오류가 나면 중앙 핸들러가 같은 걸음을 오류 추적에 넘긴다.
+
 수단은 앱 상태(`app.state.tracer`)에서 꺼낸다 — 값이 없으면(주소가 비었다) 통과시키기만 한다. 누구의
-요청인지는 제품 분석이 이미 정한 값(`request.state.analytics_account_id`)을 읽는다. 여기서 토큰을 다시
+요청인지는 제품 분석이 이미 정한 값(`visitor_of()`)을 읽는다. 여기서 토큰을 다시
 풀면 요청마다 서명 확인이 두 번 돈다.
 """
 
@@ -16,8 +19,16 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from src.api.middleware.correlation import get_correlation_id
-from src.api.services.request_analytics import COUNTED_METHODS, route_template
+from src.api.services.request_analytics import (
+    COUNTED_METHODS,
+    is_stream,
+    route_template,
+    visitor_of,
+    when_done,
+)
 from src.api.services.request_audit import QUIET_PATHS, SERVER_ERROR
+from src.shared.config.product_events import UNMATCHED_ROUTE
+from src.shared.observability import trail
 
 
 async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]]) -> Any:
@@ -25,17 +36,17 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
     tracer = getattr(request.app.state, "tracer", None)
     if tracer is None or request.method not in COUNTED_METHODS or request.url.path in QUIET_PATHS:
         return await call_next(request)
+    request.state.trail = steps = trail.begin()
     started = time.time()
-    status = SERVER_ERROR
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        # 터진 요청도 남긴다 — 느려서 끊긴 요청이 바로 찾고 싶은 것이다.
-        account = str(getattr(request.state, "analytics_account_id", "") or "")
+
+    def record(status: int) -> None:
+        # 라우터에 없는 경로는 뺀다. 주소를 훑는 프로그램의 요청이라 느린 경로를 찾는 데 쓸 수 없고
+        # 한도만 먹는다.
+        route, visitor = route_template(request), visitor_of(request).id
+        if route == UNMATCHED_ROUTE:
+            return
         tracer.record_request(
-            route=route_template(request),
+            route=route,
             method=request.method,
             status=status,
             started_at=started,
@@ -43,6 +54,21 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
             trace_id=get_correlation_id(request),
             tags={
                 "machine": str(getattr(request.app.state, "machine_role", "") or "unknown"),
-                **({"account": account} if account else {}),
+                **({"visitor": visitor} if visitor else {}),
             },
+            trail=tuple(steps),
         )
+
+    try:
+        response = await call_next(request)
+    except BaseException:
+        # 터진 요청도 남긴다 — 느려서 끊긴 요청이 바로 찾고 싶은 것이다.
+        record(SERVER_ERROR)
+        raise
+    if is_stream(response):
+        response.body_iterator = when_done(
+            response.body_iterator, lambda: record(response.status_code)
+        )
+    else:
+        record(response.status_code)
+    return response

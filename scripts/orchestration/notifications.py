@@ -42,8 +42,9 @@ from enum import Enum
 from logging import Logger
 from typing import Final
 
-from scripts.orchestration import repair_events, trace
+from scripts.orchestration import error_events, repair_events, trace
 from scripts.orchestration.diagnostics import NEWLINE, IncidentReport, exception_report, redact
+from scripts.orchestration.error_events import ErrorEvents
 from scripts.orchestration.incidents import record
 
 #: 받는 쪽이 한 번에 받는 글의 길이 상한. 넘기면 보내기가 거절된다.
@@ -132,6 +133,18 @@ class WebhookTarget:
     url: str
     #: 모든 알림 끝에 붙는 뿌리 주소. 비어 있으면 "비어 있다"고 적는다(`home_lines`).
     bases: LinkBases = field(default_factory=LinkBases)
+    #: 실패 알림을 오류 추적의 사건으로도 남길 곳. 비면 남기지 않는다. API 서버는 비워 둔다 — 자기
+    #: 구현이 예외 객체에서 더 자세한 사건을 이미 남긴다.
+    errors: ErrorEvents = field(default_factory=ErrorEvents)
+
+    @classmethod
+    def of(cls, source: object, *, url: str = "") -> WebhookTarget:
+        """설정 묶음에서 보낼 곳·찾아갈 자리·사건을 남길 곳을 함께 만든다."""
+        return cls(
+            url=url or str(getattr(source, "failure_webhook_url", "") or ""),
+            bases=LinkBases.of(source),
+            errors=ErrorEvents.of(source),
+        )
 
     @property
     def enabled(self) -> bool:
@@ -401,9 +414,14 @@ def notify(
     attachments: tuple[Attachment, ...] = (),
     trace_id: str = "",
     signature: str = "",
+    track: bool | None = None,
     sleep=time.sleep,
 ) -> Delivery:
     """알림을 보낸다. **예외를 올리지 않는다** — 이유는 머리말에 있다.
+
+    실패 알림은 오류 추적의 사건으로도 남고 그 주소가 본문에 붙는다(`error_events.py`). `track`을
+    주면 심각도와 관계없이 그 값을 따른다 — 경고로 보내지만 고장인 것(멈춘 컨테이너)이 있고, 경고이지만
+    고장이 아닌 것(하루 요약)이 있다. 웹훅 주소가 비어 있어도 사건은 남긴다: 둘은 서로의 전제가 아니다.
 
     심각도의 기본값이 실패인 이유: 지금 부르는 자리가 전부 실패를 알리고, 기본값이 그보다
     약하면 **실제 실패가 경고로 보이는** 쪽으로 조용히 기울어진다.
@@ -411,8 +429,6 @@ def notify(
     기다리는 함수를 인자로 받는 이유: 시험이 실제로 기다리면 그 시험이 느려지고, 느린 시험은
     결국 지워진다.
     """
-    if not target.enabled:
-        return Delivery.DISABLED
     # **여기서 가린다.** 비밀값을 지우는 자리를 보내는 길목 하나로 둔다.
     #
     # 왜 부르는 쪽에 맡기지 않는가: 맡겨 봤고, 세 길 중 둘이 잊었다. 사고 보고만 가리기를
@@ -429,6 +445,20 @@ def notify(
     # 실린다(접속 문자열을 든 드라이버 오류가 그 자리에 온다). 같은 글자가 몸통에서는
     # 가려지고 붙임에서는 그대로 나가던 상태였다.
     safe_files = tuple(Attachment(name=one.name, text=redact(one.text)) for one in attachments)
+    # 사건의 주소는 **맨 위**에 둔다. 본문이 상한에 걸려 잘려도 이 줄은 남아야 한다.
+    if severity is Severity.FAILURE if track is None else track:
+        tracked = error_events.record(
+            target.errors,
+            redact(title),
+            safe_lines,
+            files=[(one.name, one.text) for one in safe_files],
+            trace_id=trace_id,
+            signature=signature,
+        )
+        if tracked:
+            safe_lines = [*safe_lines[:1], tracked, *safe_lines[1:]]
+    if not target.enabled:
+        return Delivery.DISABLED
     payload = build_payload(
         redact(title), safe_lines, severity, trace_id=trace_id, signature=signature, tail=tail
     )
@@ -872,6 +902,8 @@ def automation_report(
             # 추적 식별자를 **모든 조각에** 싣는다. 나뉜 메시지 가운데 하나만 들고 있으면,
             # 뒤쪽 조각을 본 사람이 같은 회차의 기록으로 돌아갈 길이 없다.
             trace_id=trace_id,
+            # 나뉜 조각마다 사건을 만들면 고장 하나가 조각 수만큼 세어진다.
+            track=None if index == 0 else False,
         )
         if delivery is Delivery.SENT:
             sent = True

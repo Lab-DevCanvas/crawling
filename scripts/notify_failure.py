@@ -33,7 +33,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
-    LinkBases,
     Severity,
     WebhookTarget,
     notify,
@@ -64,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     # 주소는 설정 한 곳에서 읽는다(`FAILURE_WEBHOOK_URL`). 이 진입점은 CI 러너와 개발기에서
     # 불리고 그곳에는 설정 계층이 있다 — 기계 안에서 도는 감시는 이 파일을 쓰지 않는다.
     settings = get_settings()
-    target = WebhookTarget(url=settings.failure_webhook_url, bases=LinkBases.of(settings))
+    target = WebhookTarget.of(settings)
     severity = Severity.WARNING if args.warning else Severity.FAILURE
     delivery = notify(target, args.title, args.line, severity)
     print(f"[notify_failure] {delivery.value}")

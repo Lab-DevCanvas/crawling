@@ -38,7 +38,7 @@ def search_stream(
                 await queue.put(("result", to_search_response(result).model_dump_json()))
             except Exception as exc:
                 if on_error is not None:
-                    on_error(exc)
+                    await asyncio.to_thread(on_error, exc)
                 payload = search_stream_error(exc).model_copy(update={"request_id": request_id})
                 await queue.put(("error", payload.model_dump_json()))
 

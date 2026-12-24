@@ -122,7 +122,7 @@ def _track_crash(error: Exception, action: str, trace_id: str) -> None:
     try:
         from src.infra.error_tracking_sentry import build_error_tracker
 
-        tracker = build_error_tracker(get_settings(), sends_messages=True)
+        tracker = build_error_tracker(get_settings())
         if tracker is None:
             return
         tracked = tracker.capture(error, trace_id=trace_id, tags={"action": action})

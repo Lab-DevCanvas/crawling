@@ -41,7 +41,6 @@ sys.path.insert(0, str(CRAWLING_ROOT))
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.orchestration.notifications import (  # noqa: E402
     Delivery,
-    LinkBases,
     Severity,
     WebhookTarget,
     notify,
@@ -146,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     # 실패가 있었으면 **경고 색**으로 보낸다. 성공 색으로 보내면 "요약이 왔다"는 안심이
     # 실패를 덮는다 — 색을 보고 판단할 수 있어야 색이 뜻을 갖는다.
     severity = Severity.WARNING if failures else Severity.SUCCESS
-    target = WebhookTarget(url=settings.failure_webhook_url, bases=LinkBases.of(settings))
+    target = WebhookTarget.of(settings)
     print(readiness(target))
     delivery = notify(target, "하루 요약", lines, severity)
     print(f"[daily_digest] {delivery.value}")

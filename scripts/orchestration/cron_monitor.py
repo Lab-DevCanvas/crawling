@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Final
 
+from scripts.orchestration.error_events import parse_dsn
+
 #: 소식을 보내는 데 쓰는 제한 시간(초). 회차 끝에서 오래 매달리지 않는다.
 TIMEOUT_SECONDS: Final = 10
 
@@ -67,14 +69,11 @@ class CronTarget:
 
     def url(self, monitor_slug: str) -> str:
         """`https://<키>@<수신 호스트>/<프로젝트>` → 그 감시의 소식 주소. 모양이 틀리면 빈 글자."""
-        parts = urllib.parse.urlsplit(self.dsn.strip())
-        project = parts.path.strip("/")
-        key = parts.username or ""
-        if not (parts.scheme and parts.hostname and project.isdigit() and key):
+        where = parse_dsn(self.dsn)
+        if where is None:
             return ""
-        host = parts.hostname + (f":{parts.port}" if parts.port else "")
         slug = urllib.parse.quote(monitor_slug, safe="")
-        return f"{parts.scheme}://{host}/api/{project}/cron/{slug}/{key}/"
+        return f"{where.origin}/api/{where.project}/cron/{slug}/{where.key}/"
 
 
 def payload(status: CheckIn, schedule: Schedule, *, environment: str) -> dict[str, object]:

@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     posthog_api_key: str = ""
     #: 수신 주소. 프로젝트를 만든 지역을 따른다(미국·유럽이 다르다).
     posthog_host: str = "https://us.i.posthog.com"
+    #: 프로젝트 번호(화면 주소 `project/` 다음의 숫자). 알림에 그 사람의 화면 링크를 싣는 데만 쓴다.
+    #: 비면 링크 없이 보낸다.
+    posthog_project_id: str = ""
 
     #: **자동화 내역이 전부 가는 한 자리.** 비면 위 실패 주소를 쓴다.
     #:

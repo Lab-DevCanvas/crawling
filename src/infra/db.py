@@ -28,6 +28,7 @@ from src.core.types.persistence.keyword_search import (
     KEYWORD_SEARCH_FIELD_WEIGHTS,
     KEYWORD_SEARCH_FIELDS,
 )
+from src.infra.mongo_trail import CommandTrail
 from src.shared.config import get_settings
 
 logger = logging.getLogger("taco_infocroll.api")
@@ -69,7 +70,9 @@ def get_client() -> MongoClient:
     멈춘 것처럼 보이지 않고 빠르게 에러로 알 수 있게 하기 위함이다."""
     settings = get_settings()
     return MongoClient(
-        settings.mongodb_uri, serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms
+        settings.mongodb_uri,
+        serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms,
+        event_listeners=[CommandTrail()],
     )
 
 

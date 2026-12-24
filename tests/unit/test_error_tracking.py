@@ -12,6 +12,7 @@ import sys
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from sentry_sdk.transport import Transport
 
 from scripts import audit_trail
@@ -21,9 +22,10 @@ from src.api.main import app as real_app
 from src.api.middleware.correlation import CorrelationIdMiddleware
 from src.core.ports.alerting import AlertDelivery
 from src.infra import error_tracking_sentry as tracking
-from src.infra.error_tracking_sentry import WITHHELD_MESSAGE, SentryErrors, build_error_tracker
+from src.infra.error_tracking_sentry import SentryErrors, build_error_tracker
 from src.shared.config import Settings
-from src.shared.errors.base import AppError
+from src.shared.errors.base import AppError, NotFoundError, ServiceUnavailableError
+from src.shared.observability.trail import Step
 from tests.unit.test_ai_search import Backend, service
 
 DSN = "https://public@sentry.invalid/42"
@@ -59,7 +61,6 @@ def _tracker(wire: Envelopes, **changes) -> SentryErrors:
         "environment": "prod",
         "machine": "taco-crawling-vm",
         "release": "abc123",
-        "sends_messages": False,
         **changes,
     }
     return SentryErrors(DSN, transport=wire, **settings)
@@ -78,6 +79,10 @@ class Alerts:
         return AlertDelivery.SENT
 
 
+class _Down(ServiceUnavailableError):
+    code = "AI_DOWN"
+
+
 def _api(errors, alerts=None) -> TestClient:
     app = FastAPI()
     app.add_middleware(CorrelationIdMiddleware)
@@ -92,7 +97,11 @@ def _api(errors, alerts=None) -> TestClient:
 
     @app.get("/known")
     def known() -> None:
-        raise AppError("정해 둔 응답")
+        raise NotFoundError("정해 둔 응답")
+
+    @app.get("/named")
+    def named() -> None:
+        raise _Down("모델이 답하지 않는다", details={"provider": "embedding", "token": "letmein"})
 
     @app.get("/lost")
     def lost() -> None:
@@ -123,8 +132,11 @@ def test_one_failure_is_one_event_joined_to_its_alert():
     assert event["tags"] == {
         "method": "POST",
         "route": "/things/{thing_id}",
+        "status": "500",
+        "machine": "unknown",
         "trace_id": trace_id,
     }
+    assert event["transaction"] == "POST /things/{thing_id}"
     assert alerts.traces == [trace_id]
     assert (
         "Sentry: https://sentry.io/organizations/taco/issues/?query=id%3A" + event["event_id"]
@@ -140,22 +152,82 @@ def test_the_event_names_the_deployed_commit():
     assert [one["release"] for one in wire.events] == ["abc123", "unknown"]
 
 
-def test_nothing_the_user_sent_leaves_the_process():
+def test_the_request_itself_never_leaves_but_the_reason_does():
     wire = Envelopes()
     _break(_api(_tracker(wire)))
 
-    for hidden in (SECRET, json.dumps(SECRET)[1:-1], "letmein", "q="):
+    for hidden in ("letmein", "q="):
         assert hidden not in wire.text
     event = wire.events[0]
-    assert not {"request", "user", "breadcrumbs", "extra", "modules"} & set(event)
-    # 문맥 칸은 **추적 식별자만** 들고 나간다 — 오류를 그 요청의 걸린 시간과 잇는 손잡이다.
+    assert not {"request", "user", "extra", "modules"} & set(event)
     assert set(event["contexts"]) == {"trace"}
     assert set(event["contexts"]["trace"]) == {"trace_id", "span_id"}
     value = event["exception"]["values"][-1]
-    assert (value["type"], value["value"]) == ("RuntimeError", WITHHELD_MESSAGE)
+    assert value["type"] == "RuntimeError"
+    assert value["value"].startswith("처리하지 못했다"), "이유를 읽을 수 없으면 목록이 쓸모없다"
     frames = value["stacktrace"]["frames"]
     assert frames[-1]["function"] == "boom", "어디서 터졌는지는 남아야 한다"
     assert all("vars" not in frame for frame in frames)
+
+
+class _Form(BaseModel):
+    age: int
+
+
+def _validation_error() -> Exception:
+    try:
+        _Form(age="서울 사는 스물셋")
+    except ValueError as error:
+        return error
+    raise AssertionError
+
+
+@pytest.mark.parametrize(
+    ("error", "kept", "gone"),
+    [
+        (_validation_error(), "int_parsing", "스물셋"),
+        (RuntimeError("전화 010-1234-5678, 메일 a@b.co"), "전화", "1234-5678"),
+        (
+            RuntimeError("(x) boom\n[SQL: SELECT 1]\n[parameters: ('홍길동',)]"),
+            "SELECT 1",
+            "홍길동",
+        ),
+        (RuntimeError('E11000 dup key: { email: "홍길동" }'), "E11000", "홍길동"),
+    ],
+    ids=["pydantic", "personal numbers", "sql", "mongo"],
+)
+def test_the_reason_leaves_without_the_values_in_it(error, kept, gone):
+    wire = Envelopes()
+    _tracker(wire).capture(error, trace_id="t", tags={"action": "x"})
+    value = wire.events[0]["exception"]["values"][-1]["value"]
+    assert kept in value and gone not in value
+
+
+def test_the_steps_before_the_failure_are_on_the_event():
+    wire = Envelopes()
+    steps = [
+        Step("log", "질문을 읽었다 010-1234-5678", 1_700_000_000.0),
+        Step("db", "find common_activities", 1_700_000_001.0, 12.34, "info", {"store": "mongodb"}),
+    ]
+    _tracker(wire).capture(RuntimeError("x"), trace_id="t", tags={}, trail=steps)
+    crumbs = wire.events[0]["breadcrumbs"]["values"]
+    assert [one["category"] for one in crumbs] == ["log", "db"]
+    assert crumbs[1]["data"] == {"store": "mongodb", "duration_ms": 12.3}
+    assert "1234-5678" not in wire.text
+
+
+def test_a_failure_we_named_ourselves_is_tracked_and_alerted():
+    """5xx로 답하기로 정한 오류도 우리 쪽의 고장이다. 이름이 있다고 조용하면 아무도 모른다."""
+    wire, alerts = Envelopes(), Alerts()
+    response = _api(_tracker(wire), alerts).get("/named")
+    assert response.status_code == 503
+    (event,) = wire.events
+    assert event["tags"]["error_code"] == "AI_DOWN" and event["tags"]["status"] == "503"
+    assert event["contexts"]["error"] == {
+        "code": "AI_DOWN",
+        "details": {"provider": "embedding", "token": "***REDACTED***"},
+    }
+    assert any(event["event_id"] in line for line in alerts.contexts[0])
 
 
 def test_only_listed_fields_survive_whatever_the_sdk_adds():
@@ -173,8 +245,7 @@ def test_only_listed_fields_survive_whatever_the_sdk_adds():
             "breadcrumbs": {"values": [{"message": SECRET}]},
             "a_new_field": SECRET,
             "exception": {"values": [{"type": "E", "stacktrace": {"frames": [{"vars": SECRET}]}}]},
-        },
-        sends_messages=True,
+        }
     )
     assert SECRET not in json.dumps(sent, ensure_ascii=False)
 
@@ -213,21 +284,21 @@ def test_the_alert_and_the_response_do_not_depend_on_tracking(tracker):
 
 def test_a_search_that_breaks_mid_stream_is_tracked_once(client):
     """응답이 이미 시작된 검색은 중앙 핸들러에 닿지 않는다 — 그 오류만 조용히 사라지지 않게 한다."""
-    wire, backend = Envelopes(), Backend()
+    wire, backend, alerts = Envelopes(), Backend(), Alerts()
 
     async def broken(command, as_of):
         raise KeyError(SECRET)
 
     backend.interpret = broken
     real_app.dependency_overrides[get_ai_search_service] = lambda: service(backend)
-    real_app.state.errors = _tracker(wire)
+    real_app.state.errors, real_app.state.alerts = _tracker(wire), alerts
     response = client.post(
         "/ai/search", json={"message": SECRET}, headers={"Accept": "text/event-stream"}
     )
     assert "INTERNAL_ERROR" in response.text
     assert len(wire.sent) == 1
     assert wire.events[0]["tags"]["route"] == "/ai/search"
-    assert SECRET not in wire.text
+    assert len(alerts.contexts) == 1, "가장 많이 쓰이는 기능의 고장이 알림 없이 지나가면 안 된다"
 
 
 # --- 켜고 끄기 ---
@@ -240,16 +311,16 @@ def _settings(**values) -> Settings:
 def test_without_a_key_the_sdk_is_never_loaded(monkeypatch):
     for name in [one for one in sys.modules if one.startswith("sentry_sdk")]:
         monkeypatch.delitem(sys.modules, name)
-    assert build_error_tracker(_settings(sentry_dsn=""), sends_messages=False) is None
+    assert build_error_tracker(_settings(sentry_dsn="")) is None
     assert not [one for one in sys.modules if one.startswith("sentry_sdk")]
 
 
 def test_a_wrong_key_turns_it_off_instead_of_failing():
-    assert build_error_tracker(_settings(sentry_dsn="nonsense"), sends_messages=False) is None
+    assert build_error_tracker(_settings(sentry_dsn="nonsense")) is None
 
 
 def test_a_key_turns_it_on():
-    tracker = build_error_tracker(_settings(sentry_dsn=DSN), sends_messages=False)
+    tracker = build_error_tracker(_settings(sentry_dsn=DSN))
     assert isinstance(tracker, SentryErrors)
     options = tracker._client.options
     assert options["send_default_pii"] is False
@@ -267,7 +338,7 @@ def test_a_crashed_round_is_tracked_with_secrets_removed(monkeypatch):
     monkeypatch.setattr(
         tracking,
         "build_error_tracker",
-        lambda settings, *, sends_messages: _tracker(wire, sends_messages=sends_messages),
+        lambda settings: _tracker(wire),
     )
     # 값을 줄 안에 적지 않는다 — 소스의 앞뒤 줄은 사건에 실리므로 적으면 이 시험이 스스로 내보낸다.
     key = "abcdef" * 4
@@ -281,7 +352,7 @@ def test_a_crashed_round_is_tracked_with_secrets_removed(monkeypatch):
 
 
 def test_a_crashed_round_keeps_its_own_error_when_tracking_breaks(monkeypatch):
-    def broken(settings, *, sends_messages):
+    def broken(settings):
         raise RuntimeError("추적이 죽었다")
 
     monkeypatch.setattr(audit_trail, "_repository", lambda: None)

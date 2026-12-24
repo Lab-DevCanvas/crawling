@@ -235,7 +235,7 @@ def test_the_batch_connection_waits_longer_than_the_api(monkeypatch):
     monkeypatch.setattr(
         db_module,
         "MongoClient",
-        lambda uri, serverSelectionTimeoutMS: seen.update(timeout=serverSelectionTimeoutMS),
+        lambda uri, serverSelectionTimeoutMS, **_: seen.update(timeout=serverSelectionTimeoutMS),
     )
     db_module.get_client.cache_clear()
     db_module.get_batch_client.cache_clear()

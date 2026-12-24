@@ -14,6 +14,7 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -33,10 +34,16 @@ from src.shared.errors.storage import (
 
 logger = logging.getLogger("taco_infocroll.api")
 
+#: 이 코드부터는 우리 쪽의 고장이다.
+SERVER_ERROR = 500
+
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     """`AppError`와 그 모든 서브클래스를 Problem Details 응답으로 변환한다 — 라우터가 도메인 예외를
-    `try/except`로 일일이 잡아 변환하지 않게 하는 단일 지점이다."""
+    `try/except`로 일일이 잡아 변환하지 않게 하는 단일 지점이다.
+
+    5xx로 답하는 것은 이름이 있어도 **우리 쪽의 고장**이다. 예상하지 못한 오류와 똑같이 추적에 남기고
+    알린다. 저장소 끊김만 예외다 — 하루 요약이 센다(`unhandled_exception_handler`의 사유)."""
     correlation_id = get_correlation_id(request)
     logger.warning(
         "app error on %s %s: [%s] %s (correlationId=%s)",
@@ -46,6 +53,8 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         exc.detail,
         correlation_id,
     )
+    if exc.http_status >= SERVER_ERROR and not isinstance(exc, StorageUnavailableError):
+        await run_in_threadpool(_report, request, exc, correlation_id)
     return problem_response(
         request=request,
         status_code=exc.http_status,
@@ -56,18 +65,22 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
-def track_unexpected(request: Request, exc: Exception) -> TrackedError | None:
-    """예상하지 못한 오류를 추적 서비스에 남긴다 — **남기는 함수는 이것 하나다.**
+def track_error(request: Request, exc: Exception) -> TrackedError | None:
+    """서버의 오류를 추적 서비스에 남긴다 — **남기는 함수는 이것 하나다.**
 
     부르는 곳은 둘이다: 아래 중앙 핸들러와, 응답이 이미 시작돼 그 핸들러에 닿지 못하는 검색
     스트림(`src/api/streams/ai_search.py`). 한 오류는 둘 중 한 곳만 지나므로 두 번 남지 않는다.
 
-    `AppError`와 커넥션 끊김은 남기지 않는다. 앞의 것은 우리가 정한 응답이고, 뒤의 것은 손쓸 일이
-    아니라 하루 요약이 센다.
+    4xx로 답하는 `AppError`와 커넥션 끊김은 남기지 않는다. 앞의 것은 우리가 정한 응답이고, 뒤의 것은
+    손쓸 일이 아니라 하루 요약이 센다.
     """
     errors = getattr(request.app.state, "errors", None)
-    if errors is None or isinstance(exc, AppError) or connection_was_lost(exc):
+    if errors is None or connection_was_lost(exc) or isinstance(exc, StorageUnavailableError):
         return None
+    named = exc if isinstance(exc, AppError) else None
+    if named is not None and named.http_status < SERVER_ERROR:
+        return None
+    links = _visitor_links(request)
     return errors.capture(
         exc,
         trace_id=get_correlation_id(request),
@@ -75,14 +88,27 @@ def track_unexpected(request: Request, exc: Exception) -> TrackedError | None:
         tags={
             "method": request.method,
             "route": str(getattr(request.scope.get("route"), "path", "unmatched")),
-            # 누구의 요청인가 — 제품 분석이 이미 정한 계정 식별자(내부 무작위 값)만 싣는다.
+            "status": str(named.http_status if named else SERVER_ERROR),
+            "machine": str(getattr(request.app.state, "machine_role", "") or "unknown"),
+            **({"error_code": named.code} if named else {}),
+            # 누구의 요청인가 — 제품 분석이 이미 정한 무작위 식별자만 싣는다.
             **(
-                {"account": account}
-                if (account := str(getattr(request.state, "analytics_account_id", "") or ""))
+                {"visitor": visitor}
+                if (visitor := str(getattr(request.state, "visitor_id", "") or ""))
                 else {}
             ),
         },
+        trail=tuple(getattr(request.state, "trail", ())),
+        details={
+            **({"error": {"code": named.code, "details": named.details}} if named else {}),
+            **({"posthog": links} if links else {}),
+        },
     )
+
+
+def _visitor_links(request: Request) -> dict[str, str]:
+    """이 오류를 겪은 방문자의 행동을 여는 주소. 분석이 꺼졌거나 누구인지 모르면 비어 있다."""
+    return dict(getattr(request.state, "visitor_links", None) or {})
 
 
 def _tracked_line(tracked: TrackedError | None) -> tuple[str, ...]:
@@ -139,6 +165,7 @@ def _alert_about(
             f"경로: {request.method} {request.url.path}",
             f"요청 식별자: {correlation_id}",
             *_tracked_line(tracked),
+            *(f"{name}: {url}" for name, url in _visitor_links(request).items()),
         ),
         trace_id=correlation_id,
     )
@@ -219,8 +246,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
         return response
 
-    # 추적이 먼저다. 사건 식별자가 있어야 알림이 그 사건을 가리킬 수 있다.
-    _alert_about(request, exc, correlation_id, tracked=track_unexpected(request, exc))
+    await run_in_threadpool(_report, request, exc, correlation_id)
     return problem_response(
         request=request,
         status_code=500,
@@ -262,6 +288,30 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         correlation_id=correlation_id,
         details={"errors": errors},
     )
+
+
+def _report(request: Request, exc: Exception, correlation_id: str) -> None:
+    """남기고 알린다. **추적이 먼저다** — 사건 식별자가 있어야 알림이 그 사건을 가리킬 수 있다.
+
+    바깥으로 보내는 일이라 부르는 쪽이 다른 스레드에서 부른다. 요청을 처리하는 줄에서 기다리면 알림 한
+    통이 가는 동안 다른 요청이 전부 멈춘다.
+    """
+    _alert_about(request, exc, correlation_id, tracked=track_error(request, exc))
+
+
+def report_stream_error(request: Request, exc: Exception) -> None:
+    """응답이 이미 시작된 뒤 터진 오류를 남기고 알린다.
+
+    중앙 핸들러는 응답이 시작되기 전의 오류만 본다. 검색은 늘 흐름으로 답하므로, 여기서 알리지 않으면
+    **가장 많이 쓰이는 기능의 고장만** 알림이 오지 않는다.
+    """
+    if isinstance(exc, AppError) and exc.http_status < SERVER_ERROR:
+        return
+    correlation_id = get_correlation_id(request)
+    if connection_was_lost(exc) or isinstance(exc, StorageUnavailableError):
+        _count_for_the_daily_digest(request, exc, correlation_id)
+        return
+    _report(request, exc, correlation_id)
 
 
 def search_stream_error(exc: Exception) -> AISearchStreamError:

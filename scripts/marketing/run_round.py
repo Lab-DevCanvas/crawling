@@ -623,11 +623,12 @@ def _report(
     # 유일한 손잡이이고, 여기서 따로 만들면 두 쪽의 글자가 달라져 같은 회차를 못 찾는다.
     trace_id = trace.trace_for_run("publish_marketing", airflow_run_id) if airflow_run_id else ""
     return notifications.automation_report(
-        notifications.WebhookTarget(
+        notifications.WebhookTarget.of(
+            settings,
             url=marketing.automation_webhook(
                 automation=settings.automation_webhook_url,
                 failure=settings.failure_webhook_url,
-            )
+            ),
         ),
         logging.getLogger("marketing"),
         title=f"마케팅 발행 · {today.isoformat()}",
