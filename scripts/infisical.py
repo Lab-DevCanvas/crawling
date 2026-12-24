@@ -23,6 +23,11 @@ from dataclasses import dataclass
 API_ROOT = "https://app.infisical.com/api"
 _TIMEOUT_SECONDS = 25
 
+#: 우리가 누구인지 밝히는 이름. 비워 두면 표준 라이브러리의 기본 이름(`Python-urllib/…`)이 나가고,
+#: Infisical 앞단의 봇 차단이 그 이름을 403(`error code: 1010`)으로 거절한다 — 자격증명은 멀쩡한데
+#: 배포·비밀값 갱신·서버 검증이 한꺼번에 멈춘다.
+USER_AGENT = "taco-secrets/1.0"
+
 
 class InfisicalError(RuntimeError):
     """Infisical 호출이 실패했다. 메시지는 사람이 바로 고칠 수 있는 말로 적는다."""
@@ -37,6 +42,10 @@ _HINTS: dict[str, str] = {
     "usage limit": (
         "자격증명의 **사용 횟수 제한이 소진됐다.** 새 Client Secret을 만들 때 사용 횟수를 "
         "제한 없음으로 두어야 한다 — CI는 푸시마다, 배포는 배포마다 한 번씩 쓴다."
+    ),
+    "error code: 1010": (
+        "자격증명 문제가 아니다 — Infisical 앞단이 **요청의 이름(User-Agent)**을 막았다. "
+        "`scripts/infisical.py`의 USER_AGENT를 볼 것."
     ),
     "Unauthorized": "자격증명이 거부됐다 — 프로젝트 권한과 Client ID/Secret 짝이 맞는지 확인할 것.",
 }
@@ -66,7 +75,7 @@ class Credentials:
 def _request(
     url: str, *, data: bytes | None = None, token: str | None = None, method: str | None = None
 ) -> dict:
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
