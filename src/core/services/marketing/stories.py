@@ -10,13 +10,16 @@ import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from src.core.ports.marketing_story import SCREEN, SLIDE_KINDS, StorySlide
 from src.shared.errors.base import ConfigurationError
 
 #: 글에서 서비스 주소가 들어갈 자리. 없는 글은 읽는 사람을 어디로도 데려가지 못한다.
 LINK_SLOT = "{link}"
+
+#: 이야기가 모자라게 될 날보다 며칠 먼저 말하는가. 화면을 다시 찍을 시간이다.
+NOTICE_DAYS: Final = 10
 
 
 class StoryError(ConfigurationError):
@@ -137,12 +140,16 @@ def choose(
 
 
 def running_out(stories: Sequence[Story], *, rules: StoryRules, today: date) -> str:
-    """남은 이야기로 한 바퀴를 채우지 못하면 사람이 할 일. 채우면 빈 글자."""
-    old = [one.id for one in stories if one.until is not None and one.until < today]
+    """곧 남은 이야기로 한 바퀴를 채우지 못하면 사람이 할 일. 채우면 빈 글자.
+
+    오늘이 아니라 `NOTICE_DAYS` 뒤를 본다. 비고 나서 말하면 다시 찍는 동안 올릴 것이 없다.
+    """
+    soon = today + timedelta(days=NOTICE_DAYS)
+    old = [one.id for one in stories if one.until is not None and one.until < soon]
     if (len(stories) - len(old)) * rules.every_days >= rules.repeat_after_days:
         return ""
     return (
-        f"화면이 오래돼 쉬는 이야기가 있어 올릴 것이 모자란다({', '.join(old) or '선언이 적다'}) — "
+        f"화면의 날짜가 다 돼 곧 올릴 이야기가 모자란다({', '.join(old) or '선언이 적다'}) — "
         "`marketing/screens`를 다시 찍고 `stories.toml`의 날짜를 미룬다"
     )
 

@@ -17,6 +17,7 @@ from src.core.ports.marketing_publisher import PublishResult
 from src.core.ports.marketing_story import COVER, OUTRO, SCREEN, StoryRequest
 from src.core.services.marketing.limits import POSTS_COLLECTION
 from src.core.services.marketing.stories import (
+    NOTICE_DAYS,
     Story,
     StoryError,
     StoryRules,
@@ -83,7 +84,7 @@ def test_stories_fill_a_whole_turn_until_the_screens_get_old():
     """한 바퀴가 쉬는 날수보다 짧으면 올릴 이야기가 없는 날이 온다."""
     rules = rules_from(DECLARED["rules"])
     soonest = sorted(one.until for one in STORIES if one.until)[1]
-    assert running_out(STORIES, rules=rules, today=soonest) == ""
+    assert running_out(STORIES, rules=rules, today=soonest - timedelta(days=NOTICE_DAYS)) == ""
     assert "stories.toml" in running_out(STORIES, rules=rules, today=date(2030, 1, 1))
 
 
@@ -194,6 +195,23 @@ def test_without_pictures_or_when_refused_nothing_is_remembered():
     refused = _round(database, _Cards()).run("threads", PLATFORMS["threads"], _Publisher(False))
     assert not refused.result.posted
     assert database[POSTS_COLLECTION].count_documents({}) == 0
+
+
+def test_the_notice_comes_before_the_first_empty_day():
+    """이야기가 비는 날보다 먼저 올린 날에 알려야 화면을 다시 찍을 수 있다."""
+    rules, posted, told = rules_from(DECLARED["rules"]), {}, None
+    day = datetime(2026, 12, 25, 9, tzinfo=UTC)
+    for _ in range(120):
+        rested = not posted or day - max(posted.values()) >= timedelta(days=rules.every_days)
+        if rested:
+            found = choose(STORIES, last_posted=posted, rules=rules, now=day)
+            if found is None:
+                break
+            posted[found.id] = day
+            if told is None and running_out(STORIES, rules=rules, today=day.date()):
+                told = day
+        day += timedelta(days=1)
+    assert told and told < day
 
 
 def test_a_thin_supply_is_told_once_when_a_story_goes_out():
