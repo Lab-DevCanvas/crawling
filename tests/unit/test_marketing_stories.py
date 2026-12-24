@@ -22,6 +22,7 @@ from src.core.services.marketing.stories import (
     StoryRules,
     choose,
     rules_from,
+    running_out,
     shown_slides,
     stories_from,
     story_text,
@@ -78,10 +79,12 @@ def test_every_declared_screen_is_a_file():
             assert shot.width == 900
 
 
-def test_stories_do_not_run_out_before_they_may_repeat():
+def test_stories_fill_a_whole_turn_until_the_screens_get_old():
     """한 바퀴가 쉬는 날수보다 짧으면 올릴 이야기가 없는 날이 온다."""
     rules = rules_from(DECLARED["rules"])
-    assert len(STORIES) * rules.every_days >= rules.repeat_after_days
+    soonest = sorted(one.until for one in STORIES if one.until)[1]
+    assert running_out(STORIES, rules=rules, today=soonest) == ""
+    assert "stories.toml" in running_out(STORIES, rules=rules, today=date(2030, 1, 1))
 
 
 @pytest.mark.parametrize(
@@ -193,12 +196,22 @@ def test_without_pictures_or_when_refused_nothing_is_remembered():
     assert database[POSTS_COLLECTION].count_documents({}) == 0
 
 
-def test_running_out_of_stories_asks_a_person():
-    far = datetime(2030, 1, 1, tzinfo=UTC)
-    outcome = _round(mongomock.MongoClient()["x"], _Cards(), far).run(
+def test_a_thin_supply_is_told_once_when_a_story_goes_out():
+    late = max(one.until for one in STORIES if one.until)
+    now = datetime(late.year, late.month, late.day, 9, tzinfo=UTC)
+    outcome = _round(mongomock.MongoClient()["x"], _Cards(), now).run(
         "threads", PLATFORMS["threads"], _Publisher()
     )
-    assert outcome.trouble and "stories.toml" in outcome.note
+    assert outcome.result.posted and outcome.trouble and "stories.toml" in outcome.note
+    empty = _round(mongomock.MongoClient()["x"], _Cards(), now + timedelta(days=1)).run(
+        "threads", PLATFORMS["threads"], _Publisher()
+    )
+    assert empty.result is None and not empty.trouble
+
+
+def test_a_path_with_a_filter_keeps_it():
+    link = tracked_link(SITE, path="/c?a=1", source="threads", campaign="x")
+    assert link == f"{SITE}/c?a=1&utm_source=threads&utm_campaign=x"
 
 
 # ── 그림 ──────────────────────────────────────────────────────────────────

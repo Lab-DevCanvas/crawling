@@ -61,7 +61,8 @@ class StoryCards:
         if lost := next((path for path in needed if not path.is_file()), None):
             return Deck(reason=f"그릴 재료가 없다({lost})")
 
-        seed = f"{request.day}/{request.story_id}/{len(request.slides)}".encode()
+        # 내용이 바뀌면 이름도 바뀐다. 같은 날 고친 그림이 옛 파일에 가려지지 않는다.
+        seed = repr(request).encode()
         stem = f"{request.day}-{hashlib.sha256(seed).hexdigest()[:12]}"
         names = [f"{stem}-{index:02d}.png" for index in range(1, len(request.slides) + 1)]
         targets = [self.directory / name for name in names]
@@ -149,7 +150,7 @@ class StoryCards:
         )
         total = len(request.slides)
         left = self._right - total * 26 + 12
-        for index in range(1, total + 1):
+        for index in range(1, total + 1) if total > 1 else ():
             pen.ellipse(
                 (left, 85, left + 14, 99),
                 fill=self._c("accent") if index == number else self._c("on_accent_soft"),

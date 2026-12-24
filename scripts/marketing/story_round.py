@@ -21,7 +21,7 @@ from src.core.services.marketing.stories import (
     Story,
     StoryRules,
     choose,
-    expired,
+    running_out,
     shown_slides,
     story_text,
     tracked_link,
@@ -72,13 +72,7 @@ class StoryRound:
             self.stories, last_posted=self._told(platform), rules=self.rules, now=self.now
         )
         if story is None:
-            resting = ", ".join(expired(self.stories, today=self.now.date())) or "없음"
-            return StoryOutcome(
-                platform,
-                note=f"올릴 이야기가 없다. 화면이 오래돼 쉬는 이야기: {resting} — "
-                "`marketing/screens`를 다시 찍고 `stories.toml`의 날짜를 미룬다",
-                trouble=True,
-            )
+            return StoryOutcome(platform, note="올린 지 얼마 안 된 이야기뿐이라 쉰다")
         if publisher and (cap := cap_of(declared)):
             posted = self.database[POSTS_COLLECTION].distinct(
                 "post_key", {"platform": platform, "month": month_key(self.now.date())}
@@ -117,8 +111,13 @@ class StoryRound:
         if not publisher:
             return StoryOutcome(platform, story, text, note=f"그림 {len(deck.urls)}장")
         result = publisher.publish(text, images=deck.urls, replies=[])
-        lost = self._record(platform, story, result) if result.posted else ""
-        return StoryOutcome(platform, story, text, result, note=lost, trouble=bool(lost))
+        if not result.posted:
+            return StoryOutcome(platform, story, text, result)
+        # 이야기가 모자란 것은 올린 날에만 말한다. 회차마다 말하면 알림을 아무도 읽지 않는다.
+        note = self._record(platform, story, result) or running_out(
+            self.stories, rules=self.rules, today=self.now.date()
+        )
+        return StoryOutcome(platform, story, text, result, note=note, trouble=bool(note))
 
     def _last(self, platform: str) -> tuple[datetime | None, datetime | None]:
         """마지막 이야기와 마지막 공고 모음을 올린 때."""

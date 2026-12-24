@@ -678,3 +678,17 @@ def test_a_story_is_not_todays_digest(database: Any) -> None:
         {"platform": "threads", "posted_at": now, "post_key": "s", "kind": "story"}
     )
     assert not run_round._posted_today(database, "threads", today=now.date())
+
+
+def test_a_broken_story_does_not_break_the_round(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any
+) -> None:
+    """회차가 깨지면 재시도가 돌고, 이미 올린 공고 모음까지 고장으로 보고된다."""
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise ValueError("틀린 선언")
+
+    monkeypatch.setattr(run_round, "stories_from", broken)
+    _store(database)
+    assert _run(monkeypatch, "--platform", "threads") == 0
+    assert len(wired["threads"].sent) == 1

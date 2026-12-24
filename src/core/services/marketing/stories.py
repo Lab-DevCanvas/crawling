@@ -136,15 +136,22 @@ def choose(
     return min(rested, key=lambda one: last_posted[one.id], default=None)
 
 
-def expired(stories: Sequence[Story], *, today: date) -> list[str]:
-    """날이 지나 쉬는 이야기들의 이름."""
-    return [one.id for one in stories if one.until is not None and one.until < today]
+def running_out(stories: Sequence[Story], *, rules: StoryRules, today: date) -> str:
+    """남은 이야기로 한 바퀴를 채우지 못하면 사람이 할 일. 채우면 빈 글자."""
+    old = [one.id for one in stories if one.until is not None and one.until < today]
+    if (len(stories) - len(old)) * rules.every_days >= rules.repeat_after_days:
+        return ""
+    return (
+        f"화면이 오래돼 쉬는 이야기가 있어 올릴 것이 모자란다({', '.join(old) or '선언이 적다'}) — "
+        "`marketing/screens`를 다시 찍고 `stories.toml`의 날짜를 미룬다"
+    )
 
 
 def tracked_link(site_url: str, *, path: str = "/", source: str, campaign: str) -> str:
     """어느 게시물이 데려왔는지 알 수 있는 주소. 눌리는 플랫폼에서만 쓴다."""
     query = urllib.parse.urlencode({"utm_source": source, "utm_campaign": campaign})
-    return f"{site_url.rstrip('/')}{path if path != '/' else ''}?{query}"
+    joined = "&" if "?" in path else "?"
+    return f"{site_url.rstrip('/')}{path if path != '/' else ''}{joined}{query}"
 
 
 def story_text(story: Story, platform: str, *, link: str, max_hashtags: int, max_chars: int) -> str:

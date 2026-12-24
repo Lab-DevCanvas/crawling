@@ -761,19 +761,29 @@ def _tell_stories(
     """때가 된 플랫폼에 서비스 이야기 하나씩을 올리고, 공고 모음과 같은 보고에 싣는다."""
     if not names:
         return
-    declared = _declaration("stories.toml")
-    round_ = StoryRound(
-        database=database,
-        stories=stories_from(declared, platforms=names),
-        rules=rules_from(declared["rules"]),
-        cards=story_cards_from(declared, _declaration("cards.toml"), screens=MARKETING / "screens"),
-        brand=brand,
-        site_url=settings.marketing_site_url,
-    )
+    try:
+        declared = _declaration("stories.toml")
+        round_ = StoryRound(
+            database=database,
+            stories=stories_from(declared, platforms=names),
+            rules=rules_from(declared["rules"]),
+            cards=story_cards_from(
+                declared, _declaration("cards.toml"), screens=MARKETING / "screens"
+            ),
+            brand=brand,
+            site_url=settings.marketing_site_url,
+        )
+    except Exception as error:  # noqa: BLE001 - 공고 모음은 이미 올라갔다. 회차를 깨지 않는다
+        troubles.append(f"이야기 선언을 읽지 못했다 — {_why(error)}: {error}")
+        return
     for name in names:
         publisher = publishers[name]
         live = publisher.has_credentials() and not dry_run
-        outcome = round_.run(name, platforms[name], publisher if live else None)
+        try:
+            outcome = round_.run(name, platforms[name], publisher if live else None)
+        except Exception as error:  # noqa: BLE001 - 이야기 하나가 회차와 다른 플랫폼을 막지 않는다
+            troubles.append(f"`{name}` 이야기를 올리지 못했다 — {_why(error)}")
+            continue
         if outcome.result is None:
             report.append(f"- `{name}` 이야기: {outcome.title} {outcome.note}".rstrip())
             if outcome.trouble:
