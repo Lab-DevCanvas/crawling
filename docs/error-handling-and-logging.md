@@ -180,7 +180,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         exc,
         correlation_id,
     )
-    _report(request, exc, correlation_id)  # 추적에 남기고 알린다. 응답은 기다리지 않는다(`delivery.py`)
+    _report(
+        request, exc, correlation_id
+    )  # 추적에 남기고 알린다. 응답은 기다리지 않는다(`delivery.py`)
     return problem_response(
         request=request,
         status_code=500,
