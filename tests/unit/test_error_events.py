@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
+import traceback
 import urllib.error
 
 import pytest
@@ -186,3 +188,57 @@ def test_both_senders_make_the_same_link():
 @pytest.mark.parametrize("dsn", ["", "nonsense", "https://sentry.invalid/42", "https://k@h/x"])
 def test_an_unusable_address_is_off(dsn):
     assert error_events.parse_dsn(dsn) is None
+
+
+@pytest.mark.parametrize(
+    "broken", ["https://k@h:notaport/1", "https://k@o1.ingest.sentry.io/1"], ids=["port", "answer"]
+)
+def test_a_broken_tracker_never_stops_the_alert(monkeypatch, broken):
+    def answer(*_args, **_kwargs):
+        raise http.client.BadStatusLine("nonsense")
+
+    monkeypatch.setattr(error_events.urllib.request, "urlopen", answer)
+    assert error_events.record(ErrorEvents(dsn=broken), "제목", ["\ud800 깨진 글자"]) == []
+
+
+def test_old_log_links_are_not_taken_for_this_failure(sent):
+    old = "https://sentry.io/organizations/x/issues/?query=id%3A" + "a" * 32
+    events = ErrorEvents(dsn=DSN, org_slug="x")
+    kept = error_events.record(events, "제목", ["사유"], files=[("log", old)])
+    fresh = error_events.record(events, "제목", ["사유"], files=[("log", old)], reuse=False)
+    assert kept == [f"Sentry: {old}"]
+    assert fresh and old not in fresh[0]
+
+
+def test_every_linked_failure_of_a_round_is_shown(sent):
+    links = [f"https://sentry.io/organizations/x/issues/?query=id%3A{c * 32}" for c in "abc"]
+    found = error_events.record(
+        ErrorEvents(dsn=DSN), "제목", ["사유"], files=[("log", "\n".join([*links, links[0]]))]
+    )
+    assert found == [f"Sentry: {one}" for one in links]
+
+
+def test_a_grouped_exception_keeps_its_type_and_place():
+    try:
+        try:
+            raise ValueError("안쪽")
+        except ValueError as inner:
+            raise ExceptionGroup("묶음", [inner]) from None
+    except ExceptionGroup as group:
+        text = "".join(traceback.format_exception(group))
+    event = error_events.build_event(ErrorEvents(), "제목", ["사유"], full=text)
+    found = event["exception"]["values"][0]
+    assert found["type"] == "ValueError"
+    assert found["stacktrace"]["frames"]
+
+
+def test_personal_values_do_not_leave_with_the_event(sent):
+    error_events.record(
+        ErrorEvents(dsn=DSN, org_slug="x"),
+        "제목",
+        ["010-1234-5678 a@example.com"],
+        files=[("log", "input_value='홍길동', input_type=str")],
+    )
+    body = sent["events"][-1].data.decode()
+    for gone in ("1234-5678", "example.com"):
+        assert gone not in body

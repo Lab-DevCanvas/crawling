@@ -33,6 +33,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from src.api.errors.delivery import ReportQueue
 from src.api.errors.handlers import (
     app_error_handler,
     unhandled_exception_handler,
@@ -83,7 +84,9 @@ async def lifespan(_app: FastAPI):
     _app.state.machine_role = settings.machine_role
     # 오류 추적도 같은 이유로 여기서 만든다. 제품 분석은 만들지 않는다(`src/api/main.py`의 사유).
     _app.state.errors = build_error_tracker(settings)
+    _app.state.reports = ReportQueue()
     yield
+    _app.state.reports.close()
     if _app.state.errors is not None:
         _app.state.errors.close()
 

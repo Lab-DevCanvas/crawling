@@ -28,8 +28,8 @@ SDK의 기본값은 프레임워크·로그·HTTP 호출에 통합을 켜 오류
 from __future__ import annotations
 
 import logging
+import math
 import random
-import re
 import uuid
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -38,8 +38,9 @@ from urllib.parse import quote
 from src.core.ports.error_tracking import ErrorTrackerPort, TrackedError
 from src.core.ports.request_tracing import RequestTracerPort
 from src.shared.config import Settings
+from src.shared.message_mask import READ_LIMIT, mask_message
 from src.shared.observability.trail import Step
-from src.shared.pii_mask import mask, mask_text
+from src.shared.pii_mask import mask
 from src.shared.secret_scrub import scrub
 
 if TYPE_CHECKING:
@@ -53,16 +54,6 @@ CLOSE_TIMEOUT_SECONDS: Final = 2.0
 
 #: 글 하나의 길이 상한. 추적 서비스가 제 기준으로 자르기 전에 우리가 자른다.
 TEXT_LIMIT: Final = 1000
-
-#: 라이브러리가 메시지에 **입력값을 붙이는 자리**. 자리의 이름은 남기고 값만 비운다.
-_INPUT_VALUES: Final = (
-    # 검증 오류: `[type=..., input_value='...', input_type=str]`
-    (re.compile(r"input_value=.*?(?=, input_type=)", re.DOTALL), "input_value=…"),
-    # 관계형 저장소: `[parameters: (...)]`
-    (re.compile(r"\[parameters: .*?\]\s*(?=\(Background|$)", re.DOTALL), "[parameters: …]"),
-    # 문서 저장소: 거절된 문서와 겹친 값
-    (re.compile(r"(full error: |dup key: ).*", re.DOTALL), r"\1…"),
-)
 
 #: 힌트에서 우리가 건넨 것을 담는 칸.
 _ADDED: Final = "taco_added"
@@ -106,21 +97,23 @@ def _scrub_all(texts: list[str]) -> list[str]:
 
 def _readable(texts: list[str]) -> list[str]:
     """나갈 글로 바꾼다 — 비밀값·개인 번호·입력값을 가리고 길이를 자른다."""
-    ready = []
-    for text in _scrub_all(texts):
-        for pattern, left in _INPUT_VALUES:
-            text = pattern.sub(left, text)
-        ready.append(mask_text(text)[:TEXT_LIMIT])
-    return ready
+    # **먼저 자른다.** 메시지의 길이는 우리가 정하지 못하고, 가리는 시간은 길이에 따라 는다.
+    cut = [text[:READ_LIMIT] for text in texts]
+    return [mask_message(text)[:TEXT_LIMIT] for text in _scrub_all(cut)]
 
 
 def _readable_values(value: Any) -> Any:
-    """묶음 안의 글을 모두 `_readable()`에 통과시킨다."""
+    """묶음 안의 글을 모두 `_readable()`에 통과시킨다. 전송 형식이 모르는 값은 글로 바꾼다 — 그대로 두면
+    사건 전체가 조용히 버려지고 알림에는 없는 사건의 주소가 남는다."""
     if isinstance(value, dict):
-        return {name: _readable_values(one) for name, one in value.items()}
-    if isinstance(value, list):
+        return {str(name): _readable_values(one) for name, one in value.items()}
+    if isinstance(value, list | tuple | set | frozenset):
         return [_readable_values(one) for one in value]
-    return _readable([value])[0] if isinstance(value, str) else value
+    if value is None or isinstance(value, bool | int):
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    return _readable([str(value)])[0]
 
 
 def _breadcrumbs(trail: Iterable[Step]) -> list[dict[str, Any]]:

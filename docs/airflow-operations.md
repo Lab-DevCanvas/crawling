@@ -512,6 +512,7 @@ PYTHONPATH=. python -m pytest tests/dags -q --noconftest
 | `AIRFLOW_BASE_URL`·`N8N_BASE_URL`·`REPO_BASE_URL` | 모든 알림 끝에 붙는 찾아갈 자리의 뿌리 주소. 비면 그 줄에 "비어 있다"고 적힌다 |
 | `SENTRY_DSN` | 실패 알림을 오류 추적의 사건으로도 남길 곳이자, 수집 회차가 끝날 때 정기 감시(Sentry Crons) 소식을 보낼 곳. 비면 둘 다 보내지 않는다 |
 | `SENTRY_ORG_SLUG` | 실패 알림에 그 사건의 주소를 적는 데 쓴다. 비면 사건 번호만 적힌다 |
+| `BUILD_REVISION` | 오류 사건에 적는 배포 판(커밋). **배포 스크립트가 넣는다** — 비밀값 저장소에 적지 않는다 |
 | `API_ENV` | 사건과 정기 감시 소식의 환경 이름(API 서버와 같은 값). 비면 `production` |
 
 동시 실행 수를 올리는 일은 주의가 필요하다. 수집 컨테이너는 각자 상한을 갖지만 **동시에 돌면

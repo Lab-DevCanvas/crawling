@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -17,6 +19,7 @@ from sentry_sdk.transport import Transport
 
 from scripts import audit_trail
 from src.api.deps import get_ai_search_service
+from src.api.errors.delivery import ReportQueue
 from src.api.errors.handlers import app_error_handler, unhandled_exception_handler
 from src.api.main import app as real_app
 from src.api.middleware.correlation import CorrelationIdMiddleware
@@ -292,9 +295,12 @@ def test_a_search_that_breaks_mid_stream_is_tracked_once(client):
     backend.interpret = broken
     real_app.dependency_overrides[get_ai_search_service] = lambda: service(backend)
     real_app.state.errors, real_app.state.alerts = _tracker(wire), alerts
+    # 보고는 응답 뒤에 간다. 줄을 닫으면 남은 것을 보낸 뒤에 돌아온다.
+    real_app.state.reports = ReportQueue()
     response = client.post(
         "/ai/search", json={"message": SECRET}, headers={"Accept": "text/event-stream"}
     )
+    real_app.state.reports.close()
     assert "INTERNAL_ERROR" in response.text
     assert len(wire.sent) == 1
     assert wire.events[0]["tags"]["route"] == "/ai/search"
@@ -359,3 +365,12 @@ def test_a_crashed_round_keeps_its_own_error_when_tracking_breaks(monkeypatch):
     monkeypatch.setattr(tracking, "build_error_tracker", broken)
     with pytest.raises(ValueError, match="원래 오류"), audit_trail.audited_round("collect.all"):
         raise ValueError("원래 오류")
+
+
+def test_details_of_any_type_reach_the_event():
+    """전송 형식이 모르는 값 하나가 사건 전체를 버리면, 알림은 없는 사건의 주소를 가리킨다."""
+    wire = Envelopes()
+    tracker = _tracker(wire)
+    odd = {"at": datetime.now(UTC), "id": uuid4(), "set": {1}, "raw": b"x", "nan": float("nan")}
+    assert tracker.capture(ValueError("x"), trace_id="t", tags={}, details={"error": odd})
+    assert set(wire.events[0]["contexts"]["error"]) == set(odd)

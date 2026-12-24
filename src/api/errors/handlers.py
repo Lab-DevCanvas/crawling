@@ -11,10 +11,10 @@ FastAPI 예외 핸들러 — `src/api/main.py`가 앱에 등록하는 함수들.
 """
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -54,7 +54,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         correlation_id,
     )
     if exc.http_status >= SERVER_ERROR and not isinstance(exc, StorageUnavailableError):
-        await run_in_threadpool(_report, request, exc, correlation_id)
+        _report(request, exc, correlation_id)
     return problem_response(
         request=request,
         status_code=exc.http_status,
@@ -203,11 +203,14 @@ def _count_for_the_daily_digest(request: Request, exc: Exception, correlation_id
     if alerts is None:
         return
     day, counted, kinds = finished
-    alerts.send(
-        "저장소 연결 끊김 — 하루 요약",
-        digest_lines(day, counted, kinds),
-        AlertLevel.WARNING,
-        trace_id=correlation_id,
+    _later(
+        request,
+        lambda: alerts.send(
+            "저장소 연결 끊김 — 하루 요약",
+            digest_lines(day, counted, kinds),
+            AlertLevel.WARNING,
+            trace_id=correlation_id,
+        ),
     )
 
 
@@ -246,7 +249,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
         return response
 
-    await run_in_threadpool(_report, request, exc, correlation_id)
+    _report(request, exc, correlation_id)
     return problem_response(
         request=request,
         status_code=500,
@@ -293,10 +296,23 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 def _report(request: Request, exc: Exception, correlation_id: str) -> None:
     """남기고 알린다. **추적이 먼저다** — 사건 식별자가 있어야 알림이 그 사건을 가리킬 수 있다.
 
-    바깥으로 보내는 일이라 부르는 쪽이 다른 스레드에서 부른다. 요청을 처리하는 줄에서 기다리면 알림 한
-    통이 가는 동안 다른 요청이 전부 멈춘다.
+    바깥으로 보내는 일이라 응답은 이것을 기다리지 않는다(`delivery.py`). 줄이 없는 앱(시험)에서는 그
+    자리에서 보낸다.
     """
-    _alert_about(request, exc, correlation_id, tracked=track_error(request, exc))
+
+    def report() -> None:
+        _alert_about(request, exc, correlation_id, tracked=track_error(request, exc))
+
+    _later(request, report)
+
+
+def _later(request: Request, send: Callable[[], None]) -> None:
+    """응답을 붙들지 않고 보낸다. 줄이 없는 앱(시험)에서는 그 자리에서 보낸다."""
+    reports = getattr(request.app.state, "reports", None)
+    if reports is None:
+        send()
+    else:
+        reports.submit(send)
 
 
 def report_stream_error(request: Request, exc: Exception) -> None:

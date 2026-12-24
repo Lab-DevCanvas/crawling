@@ -38,6 +38,7 @@ import pathlib
 import re
 import sys
 import tomllib
+import traceback
 import urllib.parse
 from collections.abc import Sequence
 from dataclasses import replace
@@ -49,6 +50,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from scripts.console import force_utf8_output  # noqa: E402
 from scripts.env_file import load_env_file  # noqa: E402  (아래에서 다시 적지 않는다)
 from scripts.orchestration import (  # noqa: E402
+    error_events,
     links,
     marketing,
     notifications,
@@ -575,6 +577,7 @@ def _report(
     broke: list[str],
     report: list[str],
     troubles: Sequence[str] = (),
+    events: Sequence[str] = (),
     n8n_execution_id: str = "",
     airflow_run_id: str = "",
 ) -> bool:
@@ -604,6 +607,7 @@ def _report(
         lines.append(f"  > {first[:160]}")
     lines.extend(broke)
     lines.extend(f"- {trouble}" for trouble in troubles)
+    lines.extend(events)
 
     attachment = notifications.Attachment(
         name=f"marketing-{today.isoformat()}.md",
@@ -646,6 +650,29 @@ def _report(
         ],
         attachments=[attachment],
         severity=_severity(broke, troubles),
+    )
+
+
+def _failure_events(
+    settings: Any,
+    broke: Sequence[str],
+    error: Exception | None,
+    *,
+    airflow_run_id: str,
+) -> list[str]:
+    """이 회차의 실패를 오류 추적에 **한 번** 남기고, 보고와 쪽지에 함께 적을 줄을 돌려준다.
+
+    같은 실패를 두 곳이 알린다 — 이 회차의 보고와, 쪽지를 읽은 깨운 쪽(`publish_marketing`)이다. 주소를
+    쪽지에 실어 두면 깨운 쪽은 새 사건을 만들지 않고 같은 사건을 가리킨다.
+    """
+    if not broke:
+        return []
+    return error_events.record(
+        error_events.ErrorEvents.of(settings),
+        "마케팅 발행이 실패했다",
+        list(broke),
+        files=[("traceback.txt", "".join(traceback.format_exception(error)))] if error else [],
+        trace_id=trace.trace_for_run("publish_marketing", airflow_run_id) if airflow_run_id else "",
     )
 
 
@@ -1023,12 +1050,14 @@ def main(argv: list[str] | None = None) -> int:
         # 매 회차 같은 줄이 붙어 보고에서 읽히지 않게 된다.
         report.append(f"- **일지에 남기지 못했다** — {written.reason}")
 
+    events = _failure_events(settings, broke, broken_by, airflow_run_id=args.airflow_run_id)
     _report(
         settings,
         today=today,
         posted=posted,
         broke=broke,
         troubles=troubles,
+        events=events,
         report=report,
         n8n_execution_id=args.n8n_execution_id,
         airflow_run_id=args.airflow_run_id,
@@ -1045,7 +1074,7 @@ def main(argv: list[str] | None = None) -> int:
         today=today,
         status=status,
         airflow_run_id=args.airflow_run_id,
-        problems=broke or (unmade if nothing_made else ()),
+        problems=[*events, *broke] or (unmade if nothing_made else ()),
         error=broken_by,
     )
     print("\n".join(report))

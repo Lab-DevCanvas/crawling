@@ -454,9 +454,9 @@ def notify(
             files=[(one.name, one.text) for one in safe_files],
             trace_id=trace_id,
             signature=signature,
+            reuse=track is None,
         )
-        if tracked:
-            safe_lines = [*safe_lines[:1], tracked, *safe_lines[1:]]
+        safe_lines = [*safe_lines[:1], *tracked, *safe_lines[1:]]
     if not target.enabled:
         return Delivery.DISABLED
     payload = build_payload(
@@ -886,7 +886,7 @@ def automation_report(
 
     첨부는 첫 메시지에만 붙는다 — 전문은 한 벌이면 되고, 나뉜 뒤 메시지는 요약의 뒷부분이다.
     """
-    if not target.enabled:
+    if not target.enabled and severity is not Severity.FAILURE:
         return False
     body = [*lines, *link_lines(links)]
     parts = _chunks(body, MAX_DESCRIPTION) or [title]

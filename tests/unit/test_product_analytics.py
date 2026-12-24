@@ -87,6 +87,8 @@ class Recorder:
     def for_visitor(self, visitor):
         return self
 
+    visitor_id = ""
+
     def links(self):
         return {}
 
@@ -102,6 +104,8 @@ class Broken:
 
     def for_visitor(self, visitor):
         return self
+
+    visitor_id = ""
 
     def links(self):
         return {}

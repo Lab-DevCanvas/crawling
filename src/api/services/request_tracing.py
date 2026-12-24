@@ -28,6 +28,7 @@ from src.api.services.request_analytics import (
 )
 from src.api.services.request_audit import QUIET_PATHS, SERVER_ERROR
 from src.shared.config.product_events import UNMATCHED_ROUTE
+from src.shared.errors.storage import StorageUnavailableError, connection_was_lost
 from src.shared.observability import trail
 
 
@@ -61,9 +62,11 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
 
     try:
         response = await call_next(request)
-    except BaseException:
-        # 터진 요청도 남긴다 — 느려서 끊긴 요청이 바로 찾고 싶은 것이다.
-        record(SERVER_ERROR)
+    except BaseException as error:
+        # 터진 요청도 남긴다 — 느려서 끊긴 요청이 바로 찾고 싶은 것이다. 응답은 바깥에서 만들어지므로
+        # 바깥이 낼 코드를 같은 판정으로 적는다.
+        lost = isinstance(error, Exception) and connection_was_lost(error)
+        record(StorageUnavailableError.http_status if lost else SERVER_ERROR)
         raise
     if is_stream(response):
         response.body_iterator = when_done(

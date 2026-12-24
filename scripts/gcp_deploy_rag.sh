@@ -98,6 +98,8 @@ cd "$RAG_DIR"
 if [ -f "/tmp/rag-env-$REVISION" ]; then
   install -m 600 -o root -g root "/tmp/rag-env-$REVISION" "$RAG_DIR/.env.rag-infisical"
   rm -f "/tmp/rag-env-$REVISION"
+  # 기계 감시가 오류 사건에 적을 판. 컨테이너는 이미지에 든 같은 값을 쓴다.
+  printf '\nBUILD_REVISION=%s\n' "$REVISION" >> "$RAG_DIR/.env.rag-infisical"
 elif [ ! -f "$RAG_DIR/.env.rag-infisical" ]; then
   install -m 600 -o root -g root /dev/null "$RAG_DIR/.env.rag-infisical"
 fi

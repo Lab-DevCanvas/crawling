@@ -23,16 +23,18 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import re
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
+
+from scripts.orchestration.message_mask import mask_message, mask_personal
 
 #: 사건 하나를 보내는 제한 시간(초). 알림이 이것을 기다린다.
 TIMEOUT_SECONDS: Final = 5
@@ -47,10 +49,15 @@ MAX_ATTACHMENT: Final = 180_000
 _LINK = re.compile(r"https://sentry\.io/organizations/[\w%-]+/issues/\?query=id%3A[0-9a-f]{32}")
 _FRAME = re.compile(r'^\s*File "(?P<file>[^"]+)", line (?P<line>\d+), in (?P<name>.+)$')
 _RAISED = re.compile(
-    r"^(?P<type>(?:[A-Za-z_]\w*\.)*[A-Z]\w*(?:Error|Exception|Exit|Interrupt|Timeout|Warning|Failed))"
+    r"^(?P<type>(?:[A-Za-z_]\w*\.)*[A-Z]\w*"
+    r"(?:Error|Exception|ExceptionGroup|Exit|Interrupt|Timeout|Warning|Failed))"
     r"(?::\s*(?P<value>.*))?$"
 )
 _TRACEBACK_HEAD: Final = "Traceback (most recent call last)"
+#: 묶인 예외(`ExceptionGroup`)의 역추적은 줄마다 이 표시를 앞에 단다.
+_GROUP_MARK = re.compile(r"^\s*[|+] ?")
+#: 알림 한 통에 적는 사건 주소의 상한.
+MAX_KNOWN_LINKS: Final = 5
 
 
 @dataclass(frozen=True)
@@ -93,10 +100,14 @@ class ErrorEvents:
     @classmethod
     def of(cls, source: object) -> ErrorEvents:
         """설정 묶음에서. 이름으로 꺼내는 이유는 `LinkBases.of`와 같다."""
+        environment = environment_name(str(getattr(source, "api_env", "") or ""))
+        # 배포와 검증은 저장소의 작업 기계에서 돈다. 거기서 알리는 고장은 전부 운영의 고장이다.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            environment = "production"
         return cls(
             dsn=str(getattr(source, "sentry_dsn", "") or ""),
             org_slug=str(getattr(source, "sentry_org_slug", "") or ""),
-            environment=environment_name(str(getattr(source, "api_env", "") or "")),
+            environment=environment,
             release=str(getattr(source, "build_revision", "") or ""),
         )
 
@@ -117,10 +128,9 @@ class ErrorEvents:
         )
 
 
-def known_link(texts: Sequence[str]) -> str:
-    """이미 남은 사건의 주소가 글에 있으면 그 주소. 여럿이면 마지막 것(가장 나중의 고장)."""
-    found = [link for text in texts for link in _LINK.findall(text)]
-    return found[-1] if found else ""
+def known_links(texts: Sequence[str]) -> list[str]:
+    """이미 남은 사건들의 주소, 나온 순서대로 겹치지 않게. 한 회차에서 여러 소스가 실패하면 여럿이다."""
+    return list(dict.fromkeys(link for text in texts for link in _LINK.findall(text)))
 
 
 def _last_traceback(text: str) -> tuple[list[dict[str, object]], str, str]:
@@ -130,7 +140,10 @@ def _last_traceback(text: str) -> tuple[list[dict[str, object]], str, str]:
     """
     if _TRACEBACK_HEAD not in text:
         return [], "", ""
-    lines = text[text.rfind(_TRACEBACK_HEAD) :].splitlines()[1:]
+    start = text.rfind(_TRACEBACK_HEAD)
+    lines = text[start:].splitlines()[1:]
+    if text[text.rfind("\n", 0, start) + 1 : start].strip(" +-|") == "" and "|" in text[:start]:
+        lines = [_GROUP_MARK.sub("", line) for line in lines]
     frames: list[dict[str, object]] = []
     for index, line in enumerate(lines):
         if found := _FRAME.match(line):
@@ -143,7 +156,7 @@ def _last_traceback(text: str) -> tuple[list[dict[str, object]], str, str]:
                     "lineno": int(found["line"]),
                     "function": found["name"].strip(),
                     "in_app": "site-packages" not in path and "/lib/python" not in path,
-                    **({"context_line": following} if following else {}),
+                    **({"context_line": mask_personal(following[:400])} if following else {}),
                 }
             )
         elif frames and (raised := _RAISED.match(line.strip())) and not line.startswith("  "):
@@ -166,12 +179,13 @@ def build_event(
     signature: str = "",
     now: float | None = None,
 ) -> dict[str, object]:
-    """사건 하나의 몸통. **이미 가린 글을 받는다** — 가리는 일은 알림과 한 번만 한다."""
+    """사건 하나의 몸통. 비밀값은 보내는 길목이 이미 가렸다. 여기서는 **입력값과 개인 번호**를 더 가린다
+    — 알림은 우리 채널로 가지만 사건은 바깥 서비스에 쌓인다."""
     frames, kind, value = _last_traceback(full)
     reason = next((one.strip() for one in lines if one.strip()), title)
     exception: dict[str, object] = {
         "type": kind or title,
-        "value": (value or reason)[:MAX_VALUE],
+        "value": mask_message(value or reason)[:MAX_VALUE],
         "mechanism": {"type": "alert", "handled": True},
     }
     if frames:
@@ -194,7 +208,10 @@ def build_event(
         "exception": {"values": [exception]},
         "contexts": {
             "trace": {"trace_id": trace.hex, "span_id": uuid.uuid4().hex[:16]},
-            "alert": {"title": title, "body": "\n".join(lines)[:MAX_LINES_TEXT]},
+            "alert": {
+                "title": title,
+                "body": "\n".join(mask_message(one) for one in lines)[:MAX_LINES_TEXT],
+            },
         },
     }
 
@@ -204,10 +221,13 @@ def _envelope(event: Mapping[str, object], files: Sequence[tuple[str, str]]) -> 
     parts = [
         json.dumps({"event_id": event["event_id"]}).encode(),
         json.dumps({"type": "event"}).encode(),
-        json.dumps(event, ensure_ascii=False).encode(),
+        # 글자 그대로가 아니라 이스케이프로 담는다. 짝 잃은 대체 문자가 섞인 출력도 그대로 실린다.
+        json.dumps(event).encode(),
     ]
     for name, text in files:
-        body = text.encode("utf-8")[:MAX_ATTACHMENT]
+        # 붙임은 줄마다 가린다. 통째로 가리면 "이 자리부터 끝까지" 규칙이 뒤의 역추적까지 지운다.
+        shown = "\n".join(mask_message(line) for line in text[:MAX_ATTACHMENT].splitlines())
+        body = shown.encode("utf-8", errors="replace")
         head = {
             "type": "attachment",
             "length": len(body),
@@ -226,19 +246,41 @@ def record(
     files: Sequence[tuple[str, str]] = (),
     trace_id: str = "",
     signature: str = "",
-) -> str:
-    """사건을 남기고 **알림에 적을 한 줄**을 돌려준다. 남기지 못했으면 빈 글자.
+    reuse: bool = True,
+) -> list[str]:
+    """사건을 남기고 **알림에 적을 줄**을 돌려준다. 남기지 못했으면 비어 있다.
 
-    이미 남은 사건의 주소가 보고에 있으면 새로 남기지 않고 그 주소를 돌려준다. 본문이 이미 그 주소를
-    적었으면 줄을 더하지 않는다.
+    이미 남은 사건의 주소가 보고에 있으면 새로 남기지 않고 그 주소들을 돌려준다. 본문이 이미 주소를
+    적었으면 줄을 더하지 않는다. `reuse`가 거짓이면 붙임의 주소를 믿지 않는다 — 기계 감시의 붙임은 그
+    회차의 기록이 아니라 **지난 로그**라 다른 고장의 주소가 들어 있을 수 있다.
+
+    **예외를 올리지 않는다.** 알림이 이 함수를 지나서 나가므로, 여기서 터지면 알림까지 사라진다.
     """
-    if known_link(lines):
-        return ""
-    if known := known_link([text for _, text in files]):
-        return f"Sentry: {known}"
+    try:
+        return _record(
+            events, title, lines, files=files, trace_id=trace_id, signature=signature, reuse=reuse
+        )
+    except Exception:  # noqa: BLE001 - 추적은 알림의 전제가 아니다
+        return []
+
+
+def _record(
+    events: ErrorEvents,
+    title: str,
+    lines: Sequence[str],
+    *,
+    files: Sequence[tuple[str, str]],
+    trace_id: str,
+    signature: str,
+    reuse: bool,
+) -> list[str]:
+    if known_links(lines):
+        return []
+    if reuse and (known := known_links([text for _, text in files])):
+        return [f"Sentry: {one}" for one in known[-MAX_KNOWN_LINKS:]]
     where = parse_dsn(events.dsn) if events.dsn.strip() else None
     if where is None:
-        return ""
+        return []
     event = build_event(
         events,
         title,
@@ -259,11 +301,8 @@ def record(
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS):  # noqa: S310
-            pass
-    except (urllib.error.URLError, OSError, ValueError):
-        return ""
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS):  # noqa: S310
+        pass
     event_id = str(event["event_id"])
     link = events.link(event_id)
-    return f"Sentry: {link}" if link else f"Sentry 사건: {event_id}"
+    return [f"Sentry: {link}" if link else f"Sentry 사건: {event_id}"]

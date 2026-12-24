@@ -460,6 +460,8 @@ class NotificationConfig:
     sentry_dsn: str = ""
     sentry_org_slug: str = ""
     api_env: str = "production"
+    #: 배포된 커밋. 사건이 어느 판에서 났는지 말한다. 배포 스크립트가 넣는다.
+    build_revision: str = ""
 
     @classmethod
     def from_environment(cls) -> NotificationConfig:
@@ -471,6 +473,7 @@ class NotificationConfig:
             sentry_dsn=_env("SENTRY_DSN", ""),
             sentry_org_slug=_env("SENTRY_ORG_SLUG", ""),
             api_env=_env("API_ENV", "production"),
+            build_revision=_env("BUILD_REVISION", ""),
         )
 
     def target(self) -> WebhookTarget:

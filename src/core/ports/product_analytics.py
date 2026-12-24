@@ -45,6 +45,11 @@ class ProductAnalyticsPort(Protocol):
         """이 방문자의 이벤트로 남기는 수단. 식별 수준이 허락하지 않으면 익명으로 남긴다."""
         ...
 
+    @property
+    def visitor_id(self) -> str:
+        """이 수단이 남기는 이벤트의 주인. 식별 수준이 허락한 값이고, 익명이면 비어 있다."""
+        ...
+
     def links(self) -> Mapping[str, str]:
         """이 방문자를 화면에서 여는 주소(이름 → 주소). 누구인지 모르거나 만들 수 없으면 비어 있다."""
         ...

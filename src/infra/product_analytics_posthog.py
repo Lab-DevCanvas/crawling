@@ -77,6 +77,10 @@ class _OnePerson(ProductAnalyticsPort):
     def for_visitor(self, visitor: Visitor) -> ProductAnalyticsPort:
         return self._sender.for_visitor(visitor)
 
+    @property
+    def visitor_id(self) -> str:
+        return self._visitor.id
+
     def links(self) -> Mapping[str, str]:
         return self._sender._links_of(self._visitor)
 
@@ -120,6 +124,10 @@ class PostHogAnalytics(ProductAnalyticsPort):
         if self._catalog.identity is IdentityMode.DEVICE:
             visitor = replace(visitor, account_id="")
         return _OnePerson(self, visitor) if visitor.id else self
+
+    @property
+    def visitor_id(self) -> str:
+        return ""
 
     def links(self) -> Mapping[str, str]:
         return {}

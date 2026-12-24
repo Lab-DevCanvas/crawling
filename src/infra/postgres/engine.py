@@ -18,7 +18,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -87,8 +87,14 @@ def get_engine() -> Engine:
 
 
 def _leave_trail(engine: Engine) -> None:
-    """질의를 요청이 지나온 길에 남긴다. 동사와 표 이름까지만 적는다 — 값은 질의문에 없지만 긴 질의문은
-    걸음 목록을 읽을 수 없게 만든다."""
+    """질의문의 앞부분을 요청이 지나온 길에 남긴다. 값은 자리표시자로 따로 넘어가므로 질의문에 없다.
+    실패한 질의도 남긴다 — 찾는 것이 바로 그것이다."""
+
+    def leave(context: Any, statement: str, level: str) -> None:
+        if begun := getattr(context, "_trail_started", None):
+            elapsed = (time.perf_counter() - begun[1]) * 1000
+            name = " ".join(statement.split())[:STATEMENT_LIMIT]
+            trail.add(trail.Step("db", name, begun[0], elapsed, level, {"store": "postgresql"}))
 
     @event.listens_for(engine, "before_cursor_execute")
     def started(_conn, _cursor, _statement, _parameters, context, _many):  # noqa: ANN001, ANN202
@@ -97,10 +103,11 @@ def _leave_trail(engine: Engine) -> None:
 
     @event.listens_for(engine, "after_cursor_execute")
     def finished(_conn, _cursor, statement, _parameters, context, _many):  # noqa: ANN001, ANN202
-        if begun := getattr(context, "_trail_started", None):
-            elapsed = (time.perf_counter() - begun[1]) * 1000
-            name = " ".join(statement.split())[:STATEMENT_LIMIT]
-            trail.add(trail.Step("db", name, begun[0], elapsed, "info", {"store": "postgresql"}))
+        leave(context, statement, "info")
+
+    @event.listens_for(engine, "handle_error")
+    def failed(caught):  # noqa: ANN001, ANN202
+        leave(caught.execution_context, caught.statement or "", "error")
 
 
 @lru_cache(maxsize=1)

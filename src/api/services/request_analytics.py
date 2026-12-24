@@ -113,9 +113,10 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
         session_id=_browser_id(request.headers.get("x-posthog-session-id")),
     )
     request.state.visitor = visitor
-    # 오류 핸들러는 제품 분석을 모른다. 알림에 적을 값만 요청에 실어 둔다.
-    request.state.visitor_id = visitor.id
+    # 오류 핸들러는 제품 분석을 모른다. 알림에 적을 값만 요청에 실어 둔다. 식별자는 **식별 수준이
+    # 허락한 것**이라 분석이 정한 값을 쓴다.
     bound = analytics_of(request)
+    request.state.visitor_id = bound.visitor_id if bound is not None else ""
     request.state.visitor_links = bound.links() if bound is not None else {}
     reads_bodies = bool(visitor.account_id) and not request.url.path.startswith(BODILESS_PREFIXES)
     call = _Call(request, time.perf_counter())
