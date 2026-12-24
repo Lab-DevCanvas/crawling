@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts.orchestration.diagnostics import redact
-from src.shared.message_mask import MASK, mask_message, mask_personal
+from src.shared.message_mask import MASK, mask_lines, mask_message, mask_personal
 from src.shared.secret_scrub import scrub
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,3 +89,9 @@ def test_a_long_message_does_not_stall_the_process(piece: str):
 )
 def test_ordinary_words_survive(text):
     assert mask_message(text) == text
+
+
+def test_a_log_keeps_its_other_lines():
+    log = "Failing row contains (1, a\n길동, x).\nTraceback (most recent call last):\nE11000 dup key: { a: 1 }\n끝"
+    shown = mask_lines(log)
+    assert "길동" not in shown and "Traceback" in shown and shown.endswith("끝")

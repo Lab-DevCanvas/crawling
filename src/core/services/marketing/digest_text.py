@@ -144,7 +144,7 @@ def count_line(picks: Sequence[Pick]) -> str:
 
 def headline(picks: Sequence[Pick], *, audience: str) -> str:
     """표지 제목과 같은 말을 쓴다 — 그림과 글이 다른 말을 하면 같은 게시물로 읽히지 않는다."""
-    return f"{audience} 필독 · 오늘 챙길 공고 {len(picks)}건"
+    return f"{audience}, 마감 전에 챙길 공고 {len(picks)}건"
 
 
 def full_sections(picks: Sequence[Pick], today: date, labels: Mapping[str, Label]) -> str:

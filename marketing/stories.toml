@@ -257,7 +257,7 @@ lines = ["늘 보던 서포터즈, 늘 보던 공모전", "나머지는 있는 �
 kind = "screen"
 title = "분야를 누르면\n*종류별로* 펼쳐져요"
 screen = "category"
-top = 500
+top = 462
 note = "대외활동을 눌렀을 때의 화면"
 [[stories.slides]]
 kind = "text"

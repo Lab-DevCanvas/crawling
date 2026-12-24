@@ -34,7 +34,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from scripts.orchestration.message_mask import mask_message, mask_personal
+from scripts.orchestration.message_mask import mask_lines, mask_message, mask_personal
 
 #: 사건 하나를 보내는 제한 시간(초). 알림이 이것을 기다린다.
 TIMEOUT_SECONDS: Final = 5
@@ -231,7 +231,7 @@ def _envelope(event: Mapping[str, object], files: Sequence[tuple[str, str]]) -> 
     ]
     for name, text in files:
         # 붙임은 줄마다 가린다. 통째로 가리면 "이 자리부터 끝까지" 규칙이 뒤의 역추적까지 지운다.
-        shown = "\n".join(mask_message(line) for line in text[:MAX_ATTACHMENT].splitlines())
+        shown = mask_lines(text[:MAX_ATTACHMENT])
         body = shown.encode("utf-8", errors="replace")
         head = {
             "type": "attachment",
