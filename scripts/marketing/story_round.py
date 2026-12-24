@@ -61,7 +61,7 @@ class StoryRound:
     site_url: str
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 
-    def run(self, platform: str, declared: Mapping[str, Any], publisher: Any) -> StoryOutcome:
+    def run(self, platform: str, declared: dict[str, Any], publisher: Any) -> StoryOutcome:
         """`publisher`가 없으면 글과 그림을 만들기만 한다."""
         last_story, last_digest = self._last(platform)
         if publisher and (

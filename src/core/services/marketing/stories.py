@@ -13,13 +13,16 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from src.core.ports.marketing_story import SCREEN, SLIDE_KINDS, StorySlide
+from src.shared.errors.base import ConfigurationError
 
 #: 글에서 서비스 주소가 들어갈 자리. 없는 글은 읽는 사람을 어디로도 데려가지 못한다.
 LINK_SLOT = "{link}"
 
 
-class StoryError(ValueError):
+class StoryError(ConfigurationError):
     """선언이 틀렸다. 고칠 곳은 `marketing/stories.toml`이다."""
+
+    code = "MARKETING_STORY"
 
 
 @dataclass(frozen=True)

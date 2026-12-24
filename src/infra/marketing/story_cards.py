@@ -27,7 +27,10 @@ _EMPHASIS: Final = re.compile(r"(\*[^*]+\*)")
 
 
 def _rounded(
-    picture: Image.Image, radius: int, *, corners: tuple[bool, ...] = (True,) * 4
+    picture: Image.Image,
+    radius: int,
+    *,
+    corners: tuple[bool, bool, bool, bool] = (True, True, True, True),
 ) -> Image.Image:
     size = (picture.width * _SMOOTH, picture.height * _SMOOTH)
     mask = Image.new("L", size, 0)
