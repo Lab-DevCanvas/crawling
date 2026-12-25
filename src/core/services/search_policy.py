@@ -280,58 +280,69 @@ def may_match(document: dict, intent: SearchIntent, today: date) -> bool:
     return matches(document, replace(intent, filters=relaxed), today)
 
 
-def matches(document: dict, intent: SearchIntent, today: date) -> bool:
-    """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
-    if document.get("source_unavailable"):
-        return False
-    if document.get("publish_status", "PUBLISHED") != "PUBLISHED" or document.get("merged_into"):
-        return False
+def _fits_category(document: dict, asked: str | None) -> bool:
+    """찾는 유형인가. 원장의 분류가 다른 이름으로 담은 것은 제목까지 본다."""
+    category, title = document.get("category"), document.get("title") or ""
+    if not asked:
+        return True
+    if asked == "internship":
+        return category in {"internship", "job", "activity"} and bool(
+            re.search(r"인턴|\bintern(?:ship)?\b", title, re.I)
+        )
+    if asked == "scholarship" and category != "scholarship":
+        return category in {"activity", "youth-policy", "government-policy"} and bool(
+            re.search(r"장학|\bscholarship\b", title, re.I)
+        )
+    if asked in ("youth-policy", "government-policy"):
+        return category in POLICY_CATEGORIES
+    return category == asked
+
+
+def _fits_period(document: dict, intent: SearchIntent, today: date) -> bool:
+    """모집 기간이 질문의 날짜 조건에 맞는가."""
     f = intent.filters
-    if f.category == "internship":
-        if document.get("category") not in {"internship", "job", "activity"}:
-            return False
-        if not re.search(r"인턴|\bintern(?:ship)?\b", document.get("title") or "", re.I):
-            return False
-    elif f.category == "scholarship" and document.get("category") != "scholarship":
-        if document.get("category") not in {"activity", "youth-policy", "government-policy"}:
-            return False
-        if not re.search(r"장학|\bscholarship\b", document.get("title") or "", re.I):
-            return False
-    elif f.category in ("youth-policy", "government-policy"):
-        if document.get("category") not in POLICY_CATEGORIES:
-            return False
-    elif f.category and document.get("category") != f.category:
-        return False
-    if (
-        f.region
-        and f.region not in (document.get("regions") or [])
-        and "NATIONWIDE" not in (document.get("regions") or [])
-    ):
-        return False
-    start, end = parse_date(document.get("period_start")), parse_date(document.get("period_end"))
     if not f.include_expired and is_closed(document, today):
         return False
-    if (
-        intent.date_type == "available"
-        and (intent.date_expression != "none")
-        and start
-        and start > today
-    ):
+    start, end = parse_date(document.get("period_start")), parse_date(document.get("period_end"))
+    wants_open = intent.date_type == "available"
+    if wants_open and intent.date_expression != "none" and start and start > today:
         return False
     if f.deadline_before and (not end or end > date.fromisoformat(f.deadline_before)):
         return False
-    if f.deadline_after:
-        always = document.get("period_status") == "always_open" and intent.date_type == "available"
-        if not always and (not end or end < date.fromisoformat(f.deadline_after)):
-            return False
+    if not f.deadline_after or (wants_open and document.get("period_status") == "always_open"):
+        return True
+    return bool(end and end >= date.fromisoformat(f.deadline_after))
+
+
+def _fits_benefit(document: dict, lowest: int | None, highest: int | None) -> bool:
+    """가장 큰 혜택 금액이 범위 안인가."""
+    if lowest is None and highest is None:
+        return True
     amounts = [
         b["amount_krw"]
         for b in document.get("benefits") or []
         if isinstance(b.get("amount_krw"), (int, float))
     ]
-    if f.min_benefit is not None and (not amounts or max(amounts) < f.min_benefit):
+    if not amounts:
         return False
-    return not (f.max_benefit is not None and (not amounts or max(amounts) > f.max_benefit))
+    return (lowest is None or max(amounts) >= lowest) and (
+        highest is None or max(amounts) <= highest
+    )
+
+
+def matches(document: dict, intent: SearchIntent, today: date) -> bool:
+    """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
+    if document.get("source_unavailable") or document.get("merged_into"):
+        return False
+    if document.get("publish_status", "PUBLISHED") != "PUBLISHED":
+        return False
+    f, regions = intent.filters, document.get("regions") or []
+    return (
+        _fits_category(document, f.category)
+        and (not f.region or f.region in regions or "NATIONWIDE" in regions)
+        and _fits_period(document, intent, today)
+        and _fits_benefit(document, f.min_benefit, f.max_benefit)
+    )
 
 
 def fuse(rankings: list[list[SearchCandidate]], limit: int = 30) -> list[SearchCandidate]:

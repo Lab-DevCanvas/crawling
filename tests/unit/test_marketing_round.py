@@ -692,3 +692,22 @@ def test_a_broken_story_does_not_break_the_round(
     _store(database)
     assert _run(monkeypatch, "--platform", "threads") == 0
     assert len(wired["threads"].sent) == 1
+
+
+@pytest.mark.parametrize("name", ["journal.toml", "hashtags.toml", "cards.toml"])
+def test_a_broken_declaration_stops_the_round_before_anything_is_posted(
+    monkeypatch: pytest.MonkeyPatch, wired: dict, database: Any, name: str
+) -> None:
+    """게시한 뒤에 깨지면 보고 없이 끝나고 회차가 다시 돌아 같은 글을 또 올릴 수 있다."""
+    read = run_round._declaration
+
+    def broken(asked: str) -> dict[str, Any]:
+        if asked == name:
+            raise ValueError(name)
+        return read(asked)
+
+    monkeypatch.setattr(run_round, "_declaration", broken)
+    _store(database)
+    with pytest.raises(ValueError, match=name):
+        _run(monkeypatch, "--platform", "threads")
+    assert wired["threads"].sent == []

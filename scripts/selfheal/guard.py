@@ -247,6 +247,42 @@ def _deletes_a_file(diff: str) -> bool:
     return any(line.strip() == "+++ /dev/null" for line in diff.splitlines())
 
 
+def _path_problems(path: str, *, removed_lines: int) -> list[str]:
+    """파일 하나를 받을 수 없는 이유 전부. 비어 있으면 손대도 되는 자리다."""
+    reasons: list[str] = []
+    # 대소문자를 접어 비교한다. 이 저장소의 개발 기계는 대소문자를 가리지 않는 파일
+    # 체계이고, 거기서 `Secret_Scrub.py`는 **실제 파일을 고친다** — 글자만 다르다.
+    folded = path.casefold()
+    if ".." in pathlib.PurePosixPath(path).parts or path.startswith("/"):
+        reasons.append(f"{path}: 저장소를 벗어나는 경로다")
+    if not any(folded.startswith(prefix.casefold()) for prefix in ALLOWED_PREFIXES):
+        reasons.append(
+            f"{path}: 손댈 수 있는 자리가 아니다 — 허용된 곳: {', '.join(ALLOWED_PREFIXES)}"
+        )
+    for forbidden, why in FORBIDDEN_FILES:
+        if folded == forbidden.casefold():
+            reasons.append(f"{path}: 건드릴 수 없는 파일 — {why}")
+    if path.startswith("tests/") and not pathlib.PurePosixPath(path).name.startswith(
+        TEST_FILE_PREFIX
+    ):
+        reasons.append(
+            f"{path}: 시험 자리에서는 `{TEST_FILE_PREFIX}`로 시작하는 파일만 만들 수 있다"
+            " — 그 밖의 파일은 시험 전체의 동작을 바꾼다"
+        )
+    for folder, name_prefix, why in FORBIDDEN_FILENAMES:
+        if folded.startswith(folder.casefold()) and folded[len(folder) :].startswith(
+            name_prefix.casefold()
+        ):
+            reasons.append(f"{path}: 건드릴 수 없는 자리({folder}{name_prefix}…) — {why}")
+    for prefix, why in FORBIDDEN_PREFIXES:
+        if folded.startswith(prefix.casefold()):
+            reasons.append(f"{path}: 건드릴 수 없는 자리({prefix}) — {why}")
+    for prefix, why in APPEND_ONLY_PREFIXES:
+        if folded.startswith(prefix.casefold()) and removed_lines > 0:
+            reasons.append(f"{path}: 기존 줄을 지우거나 고쳤다 — {why}")
+    return reasons
+
+
 def judge(diff: str) -> Judgement:
     """수정안 하나를 판정한다. **부분 허용은 없다.**"""
     shape = read_shape(diff)
@@ -267,36 +303,7 @@ def judge(diff: str) -> Judgement:
         )
 
     for path in files:
-        # 대소문자를 접어 비교한다. 이 저장소의 개발 기계는 대소문자를 가리지 않는 파일
-        # 체계이고, 거기서 `Secret_Scrub.py`는 **실제 파일을 고친다** — 글자만 다르다.
-        folded = path.casefold()
-        if ".." in pathlib.PurePosixPath(path).parts or path.startswith("/"):
-            reasons.append(f"{path}: 저장소를 벗어나는 경로다")
-        if not any(folded.startswith(prefix.casefold()) for prefix in ALLOWED_PREFIXES):
-            reasons.append(
-                f"{path}: 손댈 수 있는 자리가 아니다 — 허용된 곳: {', '.join(ALLOWED_PREFIXES)}"
-            )
-        for forbidden, why in FORBIDDEN_FILES:
-            if folded == forbidden.casefold():
-                reasons.append(f"{path}: 건드릴 수 없는 파일 — {why}")
-        if path.startswith("tests/") and not pathlib.PurePosixPath(path).name.startswith(
-            TEST_FILE_PREFIX
-        ):
-            reasons.append(
-                f"{path}: 시험 자리에서는 `{TEST_FILE_PREFIX}`로 시작하는 파일만 만들 수 있다"
-                " — 그 밖의 파일은 시험 전체의 동작을 바꾼다"
-            )
-        for folder, name_prefix, why in FORBIDDEN_FILENAMES:
-            if folded.startswith(folder.casefold()) and folded[len(folder) :].startswith(
-                name_prefix.casefold()
-            ):
-                reasons.append(f"{path}: 건드릴 수 없는 자리({folder}{name_prefix}…) — {why}")
-        for prefix, why in FORBIDDEN_PREFIXES:
-            if folded.startswith(prefix.casefold()):
-                reasons.append(f"{path}: 건드릴 수 없는 자리({prefix}) — {why}")
-        for prefix, why in APPEND_ONLY_PREFIXES:
-            if folded.startswith(prefix.casefold()) and shape.deleted.get(path, 0) > 0:
-                reasons.append(f"{path}: 기존 줄을 지우거나 고쳤다 — {why}")
+        reasons.extend(_path_problems(path, removed_lines=shape.deleted.get(path, 0)))
 
     if len(files) > MAX_FILES:
         reasons.append(

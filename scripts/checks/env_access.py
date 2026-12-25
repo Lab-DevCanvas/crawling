@@ -203,23 +203,10 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
     except (UnicodeDecodeError, OSError, SyntaxError):
         return []
 
-    # `import os as _o` 같은 별칭을 먼저 모은다. 이름을 `"os"`로 고정해 두면 별칭 한 줄로 검사가
-    # 꺼진다 — 실제로 그 한 줄이 통째로 구멍이었다.
-    os_names = {"os"}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "os" and alias.asname:
-                    os_names.add(alias.asname)
-
+    os_names = _names_of_os(tree)
     # 부모를 미리 모아 둔다 — `os.environ["X"] = v`가 읽기인지 쓰기인지는 **그 접근을 감싼
     # 문장**이 정하고, ast는 자식에서 부모로 올라가는 길을 주지 않는다.
-    parents: dict[int, ast.AST] = {}
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            parents[id(child)] = node
-
-    collected = collected_by_pytest(label)
+    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     violations: list[str] = []
     for node in ast.walk(tree):
         if (
@@ -228,16 +215,7 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
             and isinstance(node.value, ast.Name)
             and node.value.id in os_names
         ):
-            expression = f"os.{node.attr}"
-            writing = node.attr in OS_ENV_WRITE_ATTRS or (
-                node.attr == "environ" and _writes_environ(node, parents)
-            )
-            if not writing:
-                if _only_reads_host_facts(node, parents):
-                    continue
-                violations.append(_violation(label, node.lineno, expression))
-            elif collected:
-                violations.append(_write_violation(label, node.lineno, expression))
+            violations.extend(_attribute_violations(label, node, parents))
         elif (
             isinstance(node, ast.Call)
             and _called_name(node.func) == "load_dotenv"
@@ -245,17 +223,50 @@ def check_file(path: Path, display: str | None = None) -> list[str]:
         ):
             violations.append(_dotenv_violation(label, node.lineno))
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
-            for alias in node.names:
-                if alias.name not in OS_ENV_ATTRS:
-                    continue
-                expression = f"from os import {alias.name}"
-                if alias.name in OS_ENV_WRITE_ATTRS:
-                    if collected:
-                        violations.append(_write_violation(label, node.lineno, expression))
-                else:
-                    # 이름만 들여온 뒤 어떻게 쓸지는 여기서 알 수 없다 — 읽기로 본다.
-                    violations.append(_violation(label, node.lineno, expression))
+            violations.extend(_import_violations(label, node))
     return sorted(set(violations))
+
+
+def _names_of_os(tree: ast.AST) -> set[str]:
+    """`os`를 가리키는 이름 전부. `"os"`로 고정해 두면 `import os as _o` 한 줄로 검사가 꺼진다."""
+    aliases = {
+        alias.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "os" and alias.asname
+    }
+    return {"os", *aliases}
+
+
+def _attribute_violations(
+    label: str, node: ast.Attribute, parents: dict[int, ast.AST]
+) -> list[str]:
+    """`os.environ`·`os.getenv` 꼴의 접근 하나."""
+    expression = f"os.{node.attr}"
+    writing = node.attr in OS_ENV_WRITE_ATTRS or (
+        node.attr == "environ" and _writes_environ(node, parents)
+    )
+    if writing:
+        written = _write_violation(label, node.lineno, expression)
+        return [written] if collected_by_pytest(label) else []
+    if _only_reads_host_facts(node, parents):
+        return []
+    return [_violation(label, node.lineno, expression)]
+
+
+def _import_violations(label: str, node: ast.ImportFrom) -> list[str]:
+    """`from os import ...` 한 줄. 들여온 뒤 어떻게 쓸지는 알 수 없으므로 읽기로 본다."""
+    found = []
+    for alias in node.names:
+        if alias.name not in OS_ENV_ATTRS:
+            continue
+        expression = f"from os import {alias.name}"
+        if alias.name not in OS_ENV_WRITE_ATTRS:
+            found.append(_violation(label, node.lineno, expression))
+        elif collected_by_pytest(label):
+            found.append(_write_violation(label, node.lineno, expression))
+    return found
 
 
 def check_repo(repo_root: Path, roots: tuple[str, ...] = DEFAULT_ROOTS) -> list[str]:
