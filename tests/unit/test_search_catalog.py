@@ -1,6 +1,7 @@
 """목차에서 먼저 거르고 고르기 — 조건 적용 시점, 갱신, 실패했을 때의 동작."""
 
 import asyncio
+import threading
 from datetime import date, timedelta
 
 import pytest
@@ -175,3 +176,41 @@ def test_warming_uses_the_shared_catalog_and_survives_a_broken_ledger(fake_db, m
     deps.warm_search_catalog(fake_db)
     deps.warm_search_catalog(fake_db)
     assert len(calls) == 2, "실패한 뒤에는 다시 읽고, 만든 뒤에는 함께 쓴다"
+
+
+def test_new_postings_appear_without_a_restart():
+    documents, clock = [_posting("a", "해커톤")], [0.0]
+    catalog = OpenPostingCatalog(lambda: list(documents), clock=lambda: clock[0])
+    assert _ranked(catalog, "해커톤") == ["a"]
+    documents.append(_posting("b", "해커톤"))
+    clock[0] = REFRESH_SECONDS + 1
+    _ranked(catalog, "해커톤")
+    for thread in threading.enumerate():
+        if thread.name == "search-catalog":
+            thread.join(5)
+    assert _ranked(catalog, "해커톤") == ["a", "b"]
+
+
+class _Ledger:
+    def __init__(self):
+        self.asked = []
+
+    async def retrieve(self, intent, limit):
+        self.asked.append(intent)
+        return []
+
+
+def test_expired_postings_are_asked_from_the_ledger():
+    ledger = _Ledger()
+    retriever = CatalogRetriever(ledger, _catalog(_posting("a", "해커톤")))
+    intent = SearchIntent("해커톤", ["해커톤"], filters=SearchFilters(include_expired=True))
+    assert asyncio.run(retriever.retrieve(intent, 5)) == []
+    assert asyncio.run(retriever.within(intent)) is None
+    assert ledger.asked == [intent]
+
+
+def test_scholarship_question_finds_titles_that_only_say_scholarship():
+    titles = _posting("a", "푸른재단 장학생 선발", category="scholarship", period_end="2099-01-01")
+    retriever = CatalogRetriever(_Ledger(), _catalog(titles))
+    intent = SearchIntent("등록금", ["등록금"], filters=SearchFilters(category="scholarship"))
+    assert [c.detail_id for c in asyncio.run(retriever.retrieve(intent, 5))] == ["a"]

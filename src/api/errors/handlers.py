@@ -68,8 +68,8 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 def track_error(request: Request, exc: Exception) -> TrackedError | None:
     """서버의 오류를 추적 서비스에 남긴다 — **남기는 함수는 이것 하나다.**
 
-    부르는 곳은 둘이다: 아래 중앙 핸들러와, 응답이 이미 시작돼 그 핸들러에 닿지 못하는 검색
-    스트림(`src/api/streams/ai_search.py`). 한 오류는 둘 중 한 곳만 지나므로 두 번 남지 않는다.
+    아래 중앙 핸들러와, 그 핸들러에 닿지 않는 오류를 넘기는 검색 경로가 부른다. 검색은 응답이 이미
+    시작됐거나(`src/api/streams/ai_search.py`) 답을 내면서 삼킨 거절을 넘긴다. 한 오류는 한 곳만 지난다.
 
     4xx로 답하는 `AppError`와 커넥션 끊김은 남기지 않는다. 앞의 것은 우리가 정한 응답이고, 뒤의 것은
     손쓸 일이 아니라 하루 요약이 센다.
