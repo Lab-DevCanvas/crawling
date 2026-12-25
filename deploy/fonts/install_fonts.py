@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -28,12 +29,30 @@ FILES = {
 }
 
 
+#: 다시 받기 전에 쉬는 시간(초). 받는 곳이 잠깐 붐비면 배포 전체가 멈추므로 몇 번 더 해 본다.
+WAITS = (3, 10, 30)
+
+
+def _download(url: str) -> bytes:
+    """파일 하나. 연결 실패와 잠깐의 거절(5xx·429)은 다시 받고, 없는 파일은 바로 실패한다."""
+    for wait in (*WAITS, None):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310
+                return response.read()
+        except OSError as error:
+            code = getattr(error, "code", 503)
+            if wait is None or (code < 500 and code != 429):
+                raise
+            sys.stderr.write(f"다시 받는다({type(error).__name__} {code}): {url}\n")
+            time.sleep(wait)
+    raise AssertionError("닿지 않는다")
+
+
 def main(argv: list[str]) -> int:
     target = Path(argv[1])
     target.mkdir(parents=True, exist_ok=True)
     for name, digest in FILES.items():
-        with urllib.request.urlopen(BASE + name, timeout=60) as response:  # noqa: S310
-            data = response.read()
+        data = _download(BASE + name)
         if hashlib.sha256(data).hexdigest() != digest:
             sys.stderr.write(f"{name}의 지문이 다르다 — 설치하지 않는다\n")
             return 1
