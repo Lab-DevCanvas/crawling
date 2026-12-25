@@ -42,6 +42,8 @@ class SearchTrace:
         #: 끼우면 요청마다 메모리에 쌓이고, 그 쓸모는 한 회차 안에서만 있다.
         self.call_recorder = call_recorder
         self.events: list[SearchTraceEvent] = []
+        #: 저장소에 담긴 이벤트 수. 이 뒤의 것이 아직 메모리에만 있다.
+        self.saved = 0
         self.started = time.monotonic()
         self.stage = "admission"
         self.stage_starts: dict[str, float] = {}
@@ -63,16 +65,25 @@ class SearchTrace:
         )
         self.events.append(event)
         self._export_call(stage, elapsed_ms)
-        if self.store is None or self.storage_status == "failed":
+
+    async def flush(self) -> None:
+        """모아 둔 이벤트를 한 번에 저장한다. 새로 모인 것이 없으면 아무것도 하지 않는다.
+
+        단계마다 저장하면 저장소 왕복 시간이 단계 수만큼 검색에 더해진다. 그래서 요청이 끝날 때
+        한 번만 쓴다.
+        """
+        pending = self.events[self.saved :]
+        if self.store is None or self.storage_status == "failed" or not pending:
             return
         try:
             async with asyncio.timeout(2.0):
                 await self.store.append(
                     self.request_id,
-                    event,
+                    pending,
                     conversation_id=self.conversation_id,
                     message_id=self.message_id,
                 )
+            self.saved += len(pending)
         except Exception as exc:  # noqa: BLE001 - 진단 저장 장애가 검색을 깨뜨리지 않는다
             self.storage_status = "failed"
             logger.warning(

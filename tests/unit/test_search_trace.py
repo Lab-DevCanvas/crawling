@@ -17,8 +17,11 @@ class Store:
     def __init__(self):
         self.rows = []
 
-    async def append(self, request_id, event, **links):
-        self.rows.append({"request_id": request_id, **asdict(event), **links})
+        self.calls = 0
+
+    async def append(self, request_id, events, **links):
+        self.calls += 1
+        self.rows += [{"request_id": request_id, **asdict(event), **links} for event in events]
 
 
 def test_request_records_interpretation_candidates_generation_and_links():
@@ -37,6 +40,41 @@ def test_request_records_interpretation_candidates_generation_and_links():
     assert complete["generating"]["data"]["claims"]
     assert store.rows[-1]["stage"] == "result"
     assert active_trace.get() is None
+
+
+def test_a_search_writes_its_whole_record_in_one_call():
+    """단계마다 쓰면 저장소까지의 왕복이 단계 수만큼 사용자의 대기 시간에 더해진다."""
+    store = Store()
+    asyncio.run(service(Backend(), trace_store=store).search(SearchCommand("추천")))
+    assert len(store.rows) > 5
+    assert store.calls == 1
+
+
+def test_cancellation_while_saving_keeps_the_record():
+    """답을 만든 뒤 저장하는 사이에 끊겨도 그 요청의 기록이 사라지지 않는다."""
+
+    async def run():
+        saving = asyncio.Event()
+
+        class SlowOnce(Store):
+            async def append(self, request_id, events, **links):
+                if not saving.is_set():
+                    saving.set()
+                    await asyncio.Event().wait()
+                await super().append(request_id, events, **links)
+
+        store = SlowOnce()
+        task = asyncio.create_task(
+            service(Backend(), trace_store=store).search(SearchCommand("추천"))
+        )
+        await saving.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert [r["sequence"] for r in store.rows] == list(range(len(store.rows)))
+        assert [r["status"] for r in store.rows[-2:]] == ["ok", "cancelled"]
+
+    asyncio.run(run())
 
 
 def test_clarification_is_recorded_as_early_result_not_missing_search():
@@ -140,7 +178,8 @@ def test_repository_idempotence_ttl_and_message_lookup():
     async def run():
         trace = SearchTrace("r", repository, "c", "m")
         await trace.record("request", "started", {"message": "api_key=hidden"})
-        await repository.append("r", trace.events[0], conversation_id="c", message_id="m")
+        await trace.flush()
+        await repository.append("r", trace.events, conversation_id="c", message_id="m")
 
     asyncio.run(run())
     rows = repository.read(message_id="m")
@@ -210,16 +249,16 @@ def test_trace_repository_initialization_cannot_break_search(monkeypatch):
 
 def test_storage_cold_start_can_exceed_half_a_second():
     class WarmingStore(Store):
-        async def append(self, request_id, event, **links):
-            if not self.rows:
-                await asyncio.sleep(0.6)
-            await super().append(request_id, event, **links)
+        async def append(self, request_id, events, **links):
+            await asyncio.sleep(0.6)
+            await super().append(request_id, events, **links)
 
     async def run():
         store = WarmingStore()
         trace = SearchTrace("cold", store)
         await trace.record("request", "started")
         await trace.record("result", "ok")
+        await trace.flush()
         assert trace.storage_status == "stored"
         assert len(store.rows) == 2
 
@@ -229,7 +268,7 @@ def test_storage_cold_start_can_exceed_half_a_second():
 # ---------------------------------------------------------------------------
 # 기록을 **끌 수 있는가**
 #
-# 이 기록은 요청마다 단계 수만큼 문서를 쓴다. 보존 기간이 있어도 쓰기 부하와 저장 비용이 늘고,
+# 이 기록은 요청마다 단계 수만큼 문서를 남긴다. 보존 기간이 있어도 쓰기 부하와 저장 비용이 늘고,
 # 그 기계가 좁아졌을 때 "검색을 살리려면 기록을 먼저 끈다"는 선택지가 있어야 한다. 스위치가
 # 아무것도 하지 않으면 그 선택지가 **있다고 믿는 상태**가 된다.
 # ---------------------------------------------------------------------------
