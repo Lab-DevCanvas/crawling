@@ -18,6 +18,10 @@ class QueryInterpreterPort(Protocol):
 
 class KeywordRetrieverPort(Protocol):
     async def retrieve(self, intent: SearchIntent, limit: int) -> list[SearchCandidate]: ...
+    async def within(self, intent: SearchIntent) -> list[str] | None:
+        """조건에 맞을 수 있는 공고 번호. 미리 알 수 없으면 `None`이고, 그러면 뽑은 뒤에 거른다."""
+        ...
+
     async def reload(self, ids: list[str]) -> list[SearchCandidate]: ...
 
 
@@ -26,7 +30,11 @@ class EmbeddingPort(Protocol):
 
 
 class VectorRetrieverPort(Protocol):
-    async def search(self, vector: list[float], limit: int) -> list[SearchCandidate]: ...
+    async def search(
+        self, vector: list[float], limit: int, within: list[str] | None = None
+    ) -> list[SearchCandidate]:
+        """가까운 공고. `within`이 있으면 **그 안에서만** 찾는다."""
+        ...
 
 
 class RerankerPort(Protocol):

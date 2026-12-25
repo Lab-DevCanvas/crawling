@@ -55,7 +55,16 @@ _STOPWORDS = frozenset(
         "어떤",
         "요즘",
         "최근",
+        "있는",
+        "하는",
+        "같은",
+        "이번",
     }
+)
+
+#: 찾아 달라는 말의 활용형. 어미가 끝없이 바뀌어 목록으로는 다 적을 수 없으므로 앞머리로 본다.
+_REQUEST = re.compile(
+    r"(?:찾아|찾는|추천|알려|있어|있을|있으면|싶|해주|주세|받을|지원[가할해받]|신청[가할해])"
 )
 
 #: 낱말로 보기에 너무 짧은 조각. 한 글자는 거의 모든 글에 들어 있다.
@@ -79,7 +88,7 @@ def rule_keywords(message: str) -> list[str]:
     ]
     words: list[str] = []
     for word in tokens:
-        if word in _STOPWORDS or word in words:
+        if word in _STOPWORDS or word in words or _REQUEST.match(word):
             continue
         words.append(word)
     if not words:
@@ -87,7 +96,8 @@ def rule_keywords(message: str) -> list[str]:
         # 돌려주고, 그러면 검색이 아니라 목록이 된다 — 결과만 보면 드러나지 않는다. 불용어만
         # 남은 질문("요즘 추천 공고 좀 알려줘")에서는 그 불용어라도 쓰는 쪽이 낫다: 적어도
         # 그 말이 들어간 공고를 찾는다.
-        words = list(dict.fromkeys(tokens))
+        rest = [word for word in tokens if word not in _STOPWORDS] or tokens
+        words = list(dict.fromkeys(rest))
     if not words:
         # 토큰조차 없는 질문("뭐?")이 남는다. 글자가 적어 걸러진 조각이라도 쓴다 — 그것도
         # 없으면 질문 전체를 한 낱말로 쓴다. 아무것도 돌려주지 않는 길만 남기지 않는다.
@@ -127,6 +137,15 @@ def _strip_particle(word: str) -> str:
         if word.endswith(particle) and len(word) - len(particle) >= _MIN_KEYWORD:
             return word[: -len(particle)]
     return word
+
+
+def plain_intent(command: SearchCommand) -> SearchIntent:
+    """모델 없이 만든 해석 — 질문의 낱말만 쓴다.
+
+    유형·지역·나이는 추측하지 않는다. 잘못 고른 조건은 맞는 공고를 통째로 빼지만, 빠뜨린 조건은
+    순위만 흐린다.
+    """
+    return SearchIntent(semantic_query=command.message, keywords=rule_keywords(command.message))
 
 
 class DecisionInterpreter:

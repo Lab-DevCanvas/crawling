@@ -2,16 +2,19 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from src.core.ports.activity_repository import ActivityRepositoryPort
 from src.core.ports.raw_document_reader import RawDocumentReaderPort
+from src.core.services.activity_period import today_kst
 from src.core.services.refinement.text_extraction import extract_raw_text
 from src.core.services.search_enrichment import enrich_search_document
 from src.core.services.search_policy import document_version, fuse
 from src.core.types.ai_search import Evidence, SearchCandidate, SearchIntent
+from src.infra.search_catalog import OpenPostingCatalog
 from src.shared.errors.ai_search import AISearchUnavailableError
 
 
@@ -119,6 +122,9 @@ class ActivityRetriever:
         except Exception:
             raise AISearchUnavailableError("공고 검색 저장소를 조회할 수 없습니다.") from None
 
+    async def within(self, intent: SearchIntent) -> list[str] | None:
+        return None
+
     async def scan(self, page_size: int = 100) -> list[SearchCandidate]:
         """공개·미병합 원장을 불변 ID 커서로 전수 조회한다. MongoDB에는 쓰지 않는다."""
         if not 1 <= page_size <= 1000:
@@ -152,3 +158,42 @@ class ActivityRetriever:
             return await asyncio.to_thread(read)
         except Exception:
             raise AISearchUnavailableError("공고 최신 상태를 확인할 수 없습니다.") from None
+
+
+class CatalogRetriever:
+    """목차에서 고르고 원장에서 확인하는 검색기.
+
+    조건을 먼저 적용하므로 지난 공고가 후보 자리를 차지하지 않는다. 돌려주는 후보에는 근거가
+    없다 — 부르는 쪽이 `reload`로 원장을 다시 읽어 채운다. 지난 공고까지 찾는 질문은 목차에 없는
+    것을 묻는 것이라 `ledger`가 그대로 맡는다.
+    """
+
+    def __init__(self, ledger: ActivityRetriever, catalog: OpenPostingCatalog):
+        self.ledger = ledger
+        self.catalog = catalog
+
+    async def within(self, intent: SearchIntent) -> list[str] | None:
+        if intent.filters.include_expired:
+            return None
+        return await self._read(lambda: self.catalog.allowed(intent, today_kst()))
+
+    async def retrieve(self, intent: SearchIntent, limit: int) -> list[SearchCandidate]:
+        if intent.filters.include_expired:
+            return await self.ledger.retrieve(intent, limit)
+        keywords = list(intent.keywords)
+        if intent.filters.category == "scholarship":
+            keywords.append("장학")
+        rows = await self._read(
+            lambda: self.catalog.rank(" ".join(keywords), intent, today_kst(), limit)
+        )
+        return [SearchCandidate(key, document, "") for key, document in rows]
+
+    async def reload(self, ids: list[str]) -> list[SearchCandidate]:
+        return await self.ledger.reload(ids)
+
+    @staticmethod
+    async def _read[T](read: Callable[[], T]) -> T:
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            raise AISearchUnavailableError("공고 검색 저장소를 조회할 수 없습니다.") from None

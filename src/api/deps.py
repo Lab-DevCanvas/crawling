@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from src.core.ports.orchestrator import OrchestratorPort
     from src.infra.repositories.dashboard_repository import DashboardRepository
     from src.infra.repositories.metrics_repository import MetricsRepository
+    from src.infra.search_catalog import OpenPostingCatalog
 
 
 def get_activity_repository(db: Database = Depends(get_db)) -> ActivityRepository:
@@ -190,6 +191,8 @@ _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
         # 한국어를 놓치는 것을 재 보려면 고를 수 있어야 한다. 공개 조회 경로는 기본값을
         # 그대로 쓰므로 이 선택은 AI 검색에만 적용된다.
         "activity_substring": lambda parts: parts.keyword_substring(),
+        # 모집 중인 공고의 목차에서 조건을 먼저 적용하고 고른다. 벡터 검색의 범위도 함께 좁힌다.
+        "catalog": lambda parts: parts.keyword_catalog(),
     },
     "embedding": {"google": lambda parts: parts.google},
     "vector_retriever": {"search_index": lambda parts: parts.vector()},
@@ -351,6 +354,7 @@ class _SearchParts:
     google: object
     keyword: object
     _keyword_substring: Callable[[], object]
+    _keyword_catalog: Callable[[], object]
     _vector: Callable[[], object]
     _reranker: Callable[[], object]
     _relevance: Callable[[], object]
@@ -362,6 +366,9 @@ class _SearchParts:
 
     def keyword_substring(self) -> object:
         return self._keyword_substring()
+
+    def keyword_catalog(self) -> object:
+        return self._keyword_catalog()
 
     def vector(self) -> object:
         return self._vector()
@@ -469,6 +476,35 @@ def get_product_analytics(request: Request) -> ProductAnalyticsPort | None:
 
 _search_decisions = SearchDecisionCache()
 
+#: 데이터베이스마다 하나인 목차. 요청마다 만들면 모집 중인 공고를 요청마다 전부 읽는다.
+_search_catalogs: dict[tuple[int, str], "OpenPostingCatalog"] = {}
+
+
+def get_search_catalog(db: Database) -> "OpenPostingCatalog":
+    """이 프로세스가 함께 쓰는 모집 중 공고의 목차."""
+    from src.core.services.activity_period import today_kst
+    from src.infra.search_catalog import OpenPostingCatalog
+
+    return _search_catalogs.setdefault(
+        (id(db.client), db.name),
+        OpenPostingCatalog(lambda: ActivityRepository(db).open_postings(today_kst())),
+    )
+
+
+def warm_search_catalog(db: Database) -> None:
+    """목차를 미리 만든다. 실패해도 첫 검색이 다시 시도하므로 기동을 막지 않는다."""
+    from src.shared.config import get_settings
+
+    if (
+        _active_variant(get_settings().search_variant).implementation("keyword_retriever")
+        != "catalog"
+    ):
+        return
+    try:
+        get_search_catalog(db).refresh()
+    except Exception as error:  # noqa: BLE001 - 저장소가 늦게 떠도 서버는 뜬다
+        logging.getLogger(__name__).warning("검색 목차 준비 실패: %s", type(error).__name__)
+
 
 def get_ai_search_service(
     db: Database = Depends(get_db),
@@ -526,7 +562,7 @@ def build_ai_search_service(
     )
     from src.infra.ai_google import GENERATOR, GoogleAI
     from src.infra.ai_ranking import GoogleReranker
-    from src.infra.ai_retrieval import ActivityRetriever
+    from src.infra.ai_retrieval import ActivityRetriever, CatalogRetriever
     from src.infra.raw_document_reader import MongoRawDocumentReader
     from src.infra.repositories.search_index_repository import SearchIndexRepository
     from src.shared.config import get_settings
@@ -560,6 +596,10 @@ def build_ai_search_service(
         ),
         # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
         # 하는 것은 모델이고, 그것은 선언이 소유한다.
+        _keyword_catalog=lambda: CatalogRetriever(
+            ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
+            get_search_catalog(db),
+        ),
         _vector=lambda: SearchIndexRepository(
             s.ai_postgres_dsn,
             s.search_index_generation,

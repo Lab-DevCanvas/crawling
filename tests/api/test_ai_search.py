@@ -1,7 +1,10 @@
 """AI 엔드포인트 등록·요청 검증·오류 응답 계약."""
 
+import pytest
+
 from src.api.deps import get_ai_search_service
 from src.api.main import app
+from src.shared.errors.ai_search import AIProviderError
 from tests.unit.test_ai_search import Backend, service
 
 
@@ -86,8 +89,34 @@ def test_json_failure_links_internal_trace(client):
 
     backend.interpret = fail
     app.dependency_overrides[get_ai_search_service] = lambda: service(backend, trace_store=store)
-    response = client.post("/ai/search", json={"message": "추천"})
+    # 앞선 결과를 가리키는 질문은 낱말로 대신 답할 수 없어 실패로 끝난다.
+    response = client.post(
+        "/ai/search", json={"message": "추천", "previous_result_ids": ["a" * 24]}
+    )
     assert response.status_code == 503
     assert response.json()["details"]["request_id"] == store.rows[-1]["request_id"]
     assert store.rows[-1]["status"] == "failed"
     assert "trace" not in response.json()["details"]
+
+
+@pytest.mark.parametrize("accept", ["application/json", "text/event-stream"])
+def test_answer_without_the_model_still_reports_the_outage(client, monkeypatch, accept):
+    """모델 없이 답을 냈다고 해서 장애 알림까지 사라지면, 아무도 모르는 채로 품질이 떨어져 있다."""
+    reported = []
+    monkeypatch.setattr(
+        "src.api.routers.ai.report_stream_error", lambda _, exc: reported.append(exc)
+    )
+    backend = Backend()
+
+    async def refuse(*args):
+        raise AIProviderError("credits", status_code=402)
+
+    backend.interpret = refuse
+    app.dependency_overrides[get_ai_search_service] = lambda: service(backend)
+
+    response = client.post("/ai/search", json={"message": "추천"}, headers={"Accept": accept})
+
+    assert response.status_code == 200
+    assert '"status":"degraded"' in response.text
+    assert "fault" not in response.text
+    assert [exc.status_code for exc in reported] == [402]

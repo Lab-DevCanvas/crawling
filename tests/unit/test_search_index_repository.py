@@ -45,6 +45,8 @@ def test_local_generation_atomicity_reuse_and_contract():
         }
         results = asyncio.run(repository.search([1.0, 0.0], 2))
         assert [c.detail_id for c in results] == ["a", "b"]
+        scoped = asyncio.run(repository.search([1.0, 0.0], 2, ["b", "missing"]))
+        assert [c.detail_id for c in scoped] == ["b"]
         # Duplicate keys fail inside the transaction; the previous generation survives.
         with pytest.raises(UniqueViolation):
             repository.replace([("dup", candidate(), [1.0, 0.0]), ("dup", candidate(), [0.0, 1.0])])

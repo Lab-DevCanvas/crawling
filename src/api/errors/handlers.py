@@ -313,7 +313,7 @@ def _later(request: Request, send: Callable[[], None]) -> None:
 
 
 def report_stream_error(request: Request, exc: Exception) -> None:
-    """응답이 이미 시작된 뒤 터진 오류를 남기고 알린다.
+    """중앙 핸들러에 닿지 않는 오류를 남기고 알린다 — 응답이 시작된 뒤 터졌거나, 대신 답을 냈거나.
 
     중앙 핸들러는 응답이 시작되기 전의 오류만 본다. 검색은 늘 흐름으로 답하므로, 여기서 알리지 않으면
     **가장 많이 쓰이는 기능의 고장만** 알림이 오지 않는다.

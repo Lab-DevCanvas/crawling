@@ -172,6 +172,9 @@ class SearchResult:
     retrieval_mode: Literal["keyword", "hybrid", "hybrid_rerank"] = "keyword"
     warnings: list[str] = field(default_factory=list)
     clarifying_question: str | None = None
+    #: 답은 냈지만 그 과정에서 공급자가 거절한 오류. **응답에 싣지 않는다** — 대신 답한 사실이
+    #: 장애를 가리지 않도록 부르는 쪽이 운영자에게 알린다.
+    fault: Exception | None = None
 
 
 @dataclass

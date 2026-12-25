@@ -305,7 +305,7 @@ def test_retrieval_failure_records_cause_type_without_exception_text():
             return [1.0, 0.0]
 
     class BrokenVector:
-        async def search(self, vector, limit):
+        async def search(self, vector, limit, within=None):
             try:
                 raise UndefinedColumn("secret DSN")
             except UndefinedColumn as cause:

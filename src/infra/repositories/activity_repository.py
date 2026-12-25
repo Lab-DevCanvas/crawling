@@ -882,6 +882,9 @@ class ActivityRepository:
             limit=limit,
         )
 
+    def open_postings(self, today: date) -> list[dict]:
+        return self._search.open_postings(today)
+
     def find_by_ids(self, ids: list[str]) -> list[dict]:
         keys = dict.fromkeys(ObjectId(i) for i in ids if ObjectId.is_valid(i))
         if not keys:

@@ -1,6 +1,6 @@
 # 검색 조합 명세 — 지금 무엇이 있는가
 
-> 버전: 1.0 · 최종 갱신: 2026-11-18
+> 버전: 1.0 · 최종 갱신: 2026-12-25
 > 역할/범위: **자동 생성 문서다**(`python scripts/gen_variants_reference.py`). 손으로 고치지
 > 않는다 — 조합과 그 설명은 [`pipelines/variants.toml`](../pipelines/variants.toml)이, 질문
 > 묶음은 [`pipelines/evaluation_datasets.toml`](../pipelines/evaluation_datasets.toml)이
@@ -12,23 +12,24 @@
 
 ## 단계별로 무엇이 다른가
 
-| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-then-grounded | fields-chunking | keyword-only | split-chunking | substring-keyword |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 질문 해석 | google | google | google | google | decision_raw | decision_llm | google | google | google | google | google |
-| 낱말 검색 | activity | activity | activity | activity | activity | activity | activity | activity | activity | activity | activity_substring |
-| 질문 임베딩 | google | google | google | google | google | google | google | google | — | google | google |
-| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index | search_index |
-| 재정렬 | google | google | google | google | google | google | google | google | — | google | google |
-| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | decision_then_grounded | grounded | grounded | grounded | grounded |
-| 답 생성 | google | google | google | google | google | google | google | google | google | google | google |
+| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-then-grounded | fields-chunking | keyword-only | scoped | split-chunking | substring-keyword |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 질문 해석 | google | google | google | google | decision_raw | decision_llm | google | google | google | google | google | google |
+| 낱말 검색 | activity | activity | activity | activity | activity | activity | activity | activity | activity | catalog | activity | activity_substring |
+| 질문 임베딩 | google | google | google | google | google | google | google | google | — | google | google | google |
+| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index | search_index | search_index |
+| 재정렬 | google | google | google | google | google | google | google | google | — | google | google | google |
+| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | decision_then_grounded | grounded | grounded | grounded | grounded | grounded |
+| 답 생성 | google | google | google | google | google | google | google | google | google | google | google | google |
 
 ## 조합마다 무엇을 포기하고 무엇을 얻는가
 
-### baseline (운영 기본값)
+### baseline
 
 `baseline:9e8f04302ba0`
 
-지금 운영에서 도는 조합. 모든 단계를 한 공급자가 맡는다.
+처음 운영하던 조합. 상위 40건을 먼저 뽑고 조건은 나중에 적용한다. 지난 공고가 자리를 차지해 맞는
+공고가 있어도 결과가 비는 일이 잦다. `scoped`와 견줄 기준으로 남긴다.
 
 - 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `char-v1`
 
@@ -110,10 +111,9 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 
 `fields-chunking:dc675727e900`
 
-자르는 방식만 바꾼 조합 — 글자 수 대신 **필드·단락 경계**로 자른다. 단계 구현은 운영과 같다.
+자르는 방식만 바꾼 조합 — 글자 수 대신 **필드·단락 경계**로 자른다. 단계 구현은 `baseline`과 같다.
 이 조합으로 색인하려면 **새 세대 이름**이 필요하다(같은 세대로 돌리면 옛 청크가 지워지고,
-전략이 다른 벡터는 세대 대조에서 거절된다). 그래서 이 선언은 비교용이고, 운영 기본값은
-`baseline`이다.
+전략이 다른 벡터는 세대 대조에서 거절된다). 그래서 이 선언은 비교용이다.
 
 - 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `fields-v1`
 
@@ -126,6 +126,17 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 실제로 나아지는지 확인할 기준이 없으면 "좋아졌다"를 말할 수 없다.
 
 - 쓰지 않는 단계: 질문 임베딩, 벡터 검색, 재정렬
+
+
+### scoped (운영 기본값)
+
+`scoped:ccd25ddafa39`
+
+지금 운영에서 도는 조합. **조건을 먼저 적용하고 그 안에서 찾는다** — 모집 중인 공고의 목차에서
+조건에 맞는 것을 추린 뒤, 낱말 순위(두 글자 조각)와 벡터 순위를 그 안에서만 매긴다. 색인 세대는
+`baseline`과 같아 다시 임베딩하지 않는다. 대가는 새 공고가 목차에 최대 10분 늦게 보이는 것이다.
+
+- 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `char-v1`
 
 
 ### split-chunking

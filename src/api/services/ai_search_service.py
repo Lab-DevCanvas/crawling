@@ -8,8 +8,8 @@ import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
-from dataclasses import asdict, replace
-from datetime import datetime
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date, datetime
 from threading import Lock
 from typing import Any
 from uuid import uuid4
@@ -32,6 +32,7 @@ from src.core.ports.search_stages import (
 )
 from src.core.ports.search_trace import SearchTracePort
 from src.core.services.search_duplicates import group_search_duplicates
+from src.core.services.search_interpretation_decision import plain_intent
 from src.core.services.search_policy import (
     candidate_matches,
     clear_invalid_plan_dates,
@@ -48,10 +49,13 @@ from src.core.services.search_policy import (
 from src.core.services.search_trace import SearchTrace, active_trace, record
 from src.core.types.ai_search import (
     DuplicateSource,
+    GeneratedAnswer,
     SearchCandidate,
     SearchCard,
     SearchCommand,
     SearchFilters,
+    SearchIntent,
+    SearchProfile,
     SearchResult,
 )
 from src.shared.config.product_events import TEXT_LIMIT
@@ -134,6 +138,63 @@ class SearchAdmission:
 
     def leave(self) -> None:
         self.active -= 1
+
+
+@dataclass
+class _SearchRun:
+    """검색 한 번이 단계 사이에 들고 다니는 것. 단계 메서드가 읽고 고친다."""
+
+    command: SearchCommand
+    today: date
+    as_of: str
+    request_id: str
+    #: 이 시각(단조 시계)까지 끝내야 한다.
+    deadline: float
+    intent: SearchIntent
+    result: SearchResult
+    profile: SearchProfile
+    #: 이 요청에 캐시를 써도 될 때만 있다. 개인 조건이나 앞선 대화가 있으면 쓰지 않는다.
+    cache: SearchDecisionCache | None
+    query_key: bytes
+    #: 모델이 질문을 해석하지 못해 낱말만으로 찾는 중. 판정·재정렬·문장 생성을 건너뛴다.
+    words_only: bool
+    candidates: list[SearchCandidate] = field(default_factory=list)
+    duplicates: dict[str, list[SearchCandidate]] = field(default_factory=dict)
+    #: 답을 내기 직전에 다시 읽은 원장.
+    final: dict[str, SearchCandidate] = field(default_factory=dict)
+    keyword_full: bool = False
+    retrieved_count: int = 0
+    fresh_count: int = 0
+    matched_count: int = 0
+
+    @property
+    def references(self) -> bool:
+        """새로 찾지 않고 앞선 결과를 가리키는 질문인가."""
+        return self.intent.use_previous_results or bool(self.intent.reference_indices)
+
+    def ask(self, question: str) -> SearchResult:
+        """결과 대신 되묻는다."""
+        self.result.status = "needs_clarification"
+        self.result.answer = self.result.clarifying_question = question
+        return self.result
+
+    def rejection(self, candidate: SearchCandidate) -> list[str]:
+        """이 후보를 빼야 하는 이유. 비어 있으면 통과다."""
+        if not candidate_matches(candidate, self.intent, self.today):
+            return ["structured_filter"]
+        check_age = not self.references and self.intent.profile.age is not None
+        if self.intent.require_eligible or check_age:
+            eligible = eligibility(candidate.document, self.profile)
+            if self.intent.require_eligible and eligible != "eligible":
+                return ["eligibility_" + eligible]
+            if check_age and eligible == "ineligible":
+                return ["profile_age"]
+        return []
+
+    def still_current(self, candidate: SearchCandidate) -> bool:
+        """다시 읽은 원장에서도 내용이 그대로인가."""
+        latest = self.final.get(candidate.detail_id)
+        return latest is not None and latest.source_version == candidate.source_version
 
 
 class AISearchService:
@@ -395,25 +456,71 @@ class AISearchService:
         request_id: str,
         progress: Callable[[str], Awaitable[None]],
     ) -> SearchResult:
+        """단계를 순서대로 부른다. 단계가 결과를 확정하면(되묻기·결과 없음) 거기서 끝난다."""
         deadline = time.monotonic() + self.timeout
         await progress("interpreting")
-        interpreting_started = time.monotonic()
+        run = await self._interpret(command, now, request_id, deadline)
+        if run.intent.unresolved_conditions:
+            return run.ask(" ".join(run.intent.unresolved_conditions))
+        await progress("searching")
+        if not await self._collect(run):
+            return run.ask("대상 공고를 먼저 검색하거나 선택해주세요.")
+        await progress("filtering")
+        await self._confirm(run)
+        await self._filter(run)
+        await self._judge(run)
+        await self._rerank(run)
+        await self._order(run)
+        if not run.candidates:
+            return self._nothing_found(run)
+        if run.intent.mode == "compare" and len(run.candidates) < 2:
+            return run.ask("비교하려면 확인 가능한 공고가 두 개 이상 필요합니다.")
+        await progress("generating")
+        generated = await self._generate(run)
+        await progress("verifying")
+        generated = await self._recheck(run, generated)
+        return self._compose(run, generated)
+
+    async def _interpret(
+        self, command: SearchCommand, now: datetime, request_id: str, deadline: float
+    ) -> _SearchRun:
+        """질문을 검색 조건으로 바꾼다. 모델이 답하지 못하면 질문의 낱말로 대신한다."""
+        started = time.monotonic()
         cache = self.decision_cache
         if command.profile is not None or command.history or command.previous_result_ids:
             cache = None
         parsed = followup_intent(command)
         if parsed is not None:
             cache = None
+        query_key = b""
         if cache:
             request = replace(command, conversation_id=None, message_id=None)
             query_key = cache.key(self.trace_metadata, now.date().isoformat(), asdict(request))
             parsed = cache.get(query_key)
             await record("interpret_cache", "miss" if parsed is None else "hit")
+        words_only, fault = False, None
         if parsed is None:
-            parsed = await self.interpreter.interpret(command, now.isoformat())
+            try:
+                parsed = await self.interpreter.interpret(command, now.isoformat())
+            except AIProviderError as exc:
+                # 한도(429)는 잠시 뒤 풀리므로 그대로 알린다. 앞선 결과를 가리키는 질문은 낱말로
+                # 대신할 수 없다 — "그중 두 번째"를 낱말로 찾으면 엉뚱한 공고가 나온다.
+                if exc.status_code == 429 or command.previous_result_ids:
+                    raise
+                logger.error(
+                    "ai_search_words_only request_id=%s provider_status=%s",
+                    request_id,
+                    exc.status_code,
+                )
+                await record("interpreting", "failed", {"provider_status": exc.status_code})
+                parsed, words_only, cache = plain_intent(command), True, None
+                fault = exc
             if cache:
                 cache.put(query_key, parsed)
         intent = resolve_intent(parsed, command, now.date())
+        if words_only:
+            # 유형 조건이 없으므로 "공모전" 같은 유형 낱말이 순위를 가르는 유일한 신호다.
+            intent.keywords = parsed.keywords
         await record(
             "interpreting",
             "completed",
@@ -427,149 +534,128 @@ class AISearchService:
                 "mode": intent.mode,
                 "reference_indices": intent.reference_indices,
                 "use_previous_results": intent.use_previous_results,
+                "words_only": words_only,
             },
-            (time.monotonic() - interpreting_started) * 1000,
+            (time.monotonic() - started) * 1000,
         )
         result = SearchResult(
-            request_id, now.isoformat(), "ok", "", intent.filters, mode=intent.mode
+            request_id, now.isoformat(), "ok", "", intent.filters, mode=intent.mode, fault=fault
         )
-        if intent.unresolved_conditions:
-            result.status = "needs_clarification"
-            result.clarifying_question = " ".join(intent.unresolved_conditions)
-            result.answer = result.clarifying_question
-            return result
-        await progress("searching")
-        references = intent.use_previous_results or bool(intent.reference_indices)
+        if words_only:
+            result.warnings.append(
+                "AI가 질문을 해석하지 못해 낱말이 맞는 공고만 표시합니다. "
+                "대상과 조건은 원문에서 확인해주세요."
+            )
+        return _SearchRun(
+            command=command,
+            today=now.date(),
+            as_of=now.isoformat(),
+            request_id=request_id,
+            deadline=deadline,
+            intent=intent,
+            result=result,
+            profile=merged_profile(command, intent),
+            cache=cache,
+            query_key=query_key,
+            words_only=words_only,
+        )
+
+    async def _collect(self, run: _SearchRun) -> bool:
+        """후보를 모은다. 앞선 결과를 가리키는데 그 결과가 없으면 `False`."""
         started = time.monotonic()
-        keyword_full = False
-        if references:
+        intent, command = run.intent, run.command
+        if run.references:
             ids = (
                 [command.previous_result_ids[i - 1] for i in intent.reference_indices]
                 if intent.reference_indices
                 else command.previous_result_ids
             )
             if not ids:
-                result.status = "needs_clarification"
-                result.answer = result.clarifying_question = (
-                    "대상 공고를 먼저 검색하거나 선택해주세요."
-                )
-                return result
-            candidates = await self.keyword.reload(ids)
+                return False
+            run.candidates = await self.keyword.reload(ids)
             # 요청한 식별자가 들어오고, 원장에 아직 남아 있는 것이 나간다.
             entered = tuple(ids)
         else:
-            candidates, keyword_full = await self._retrieve(intent, result)
+            run.candidates, run.keyword_full = await self._retrieve(run)
             # 출발점이라 들어온 것이 없다. 찾아낸 것을 그대로 들어온 것으로 두면 단계 지표가
             # 맡는 범위가 "찾았는데 잃은 것"으로 분명해진다 — 못 찾은 것은 재현율이 말한다.
-            entered = self._marks(candidates)
-        await self._observe(request_id, "retrieval", entered, candidates, started)
-        self._log_categories(request_id, "retrieved", candidates)
-        await progress("filtering")
-        retrieved_count = len(candidates)
-        started, entered = time.monotonic(), self._marks(candidates)
-        # Vector index only supplies IDs/versions; current ledger is the authority for all content.
+            entered = self._marks(run.candidates)
+        await self._observe(run.request_id, "retrieval", entered, run.candidates, started)
+        self._log_categories(run.request_id, "retrieved", run.candidates)
+        return True
+
+    async def _ledger(self, batch: list[SearchCandidate]) -> list[SearchCandidate]:
+        """후보를 원장의 지금 내용으로 바꾼다. 원장에 없는 것은 빠진다.
+
+        벡터를 만든 뒤에 공고가 바뀌었어도 빼지 않는다. 벡터는 "비슷한가"를 고르는 데만 쓰였고
+        조건·근거·답변은 모두 여기서 읽은 내용으로 다시 판정한다. 바뀐 것을 빼면 재색인이 밀린
+        동안 대부분의 공고가 검색에서 사라진다.
+        """
+        fresh = {c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in batch])}
+        return [fresh[c.detail_id] for c in batch if c.detail_id in fresh]
+
+    async def _confirm(self, run: _SearchRun) -> None:
+        """원장의 지금 내용으로 바꾸고, 쓸 후보가 모자라면 낱말 검색을 한 번 넓힌다."""
+        started, entered = time.monotonic(), self._marks(run.candidates)
+        run.retrieved_count = len(run.candidates)
         await record("freshness", "started")
-
-        async def refresh(batch: list[SearchCandidate]) -> list[SearchCandidate]:
-            fresh = {
-                c.detail_id: c for c in await self.keyword.reload([c.detail_id for c in batch])
-            }
-            return [
-                fresh[c.detail_id]
-                for c in batch
-                if c.detail_id in fresh and c.source_version == fresh[c.detail_id].source_version
-            ]
-
-        profile = merged_profile(command, intent)
-        check_age = not references and intent.profile.age is not None
-
-        def rejection(candidate: SearchCandidate) -> list[str]:
-            if not candidate_matches(candidate, intent, now.date()):
-                return ["structured_filter"]
-            if intent.require_eligible or check_age:
-                eligible = eligibility(candidate.document, profile)
-                if intent.require_eligible and eligible != "eligible":
-                    return ["eligibility_" + eligible]
-                if check_age and eligible == "ineligible":
-                    return ["profile_age"]
-            return []
-
-        seen = {c.detail_id for c in candidates}
-        candidates = await refresh(candidates)
+        seen = {c.detail_id for c in run.candidates}
+        run.candidates = await self._ledger(run.candidates)
         # 기존 순위와 생성 시간을 보전하고, 더 읽을 가능성이 있는 키워드 경로만 한 번 확장한다.
         if (
-            not references
-            and keyword_full
-            and intent.mode == "recommend"
-            and sum(not rejection(c) for c in candidates) < command.limit
-            and deadline - time.monotonic() > self.timeout / 2
+            not run.references
+            and run.keyword_full
+            and run.intent.mode == "recommend"
+            and sum(not run.rejection(c) for c in run.candidates) < run.command.limit
+            and run.deadline - time.monotonic() > self.timeout / 2
         ):
             try:
-                async with asyncio.timeout(min(3.0, (deadline - time.monotonic()) / 3)):
-                    wider = await self.keyword.retrieve(intent, 80)
-                    extra = []
-                    for item in wider:
-                        if item.detail_id not in seen:
-                            seen.add(item.detail_id)
-                            extra.append(item)
-                            if len(extra) == 40:
-                                break
+                async with asyncio.timeout(min(3.0, (run.deadline - time.monotonic()) / 3)):
+                    wider = await self.keyword.retrieve(run.intent, 80)
+                    extra = [c for c in wider if c.detail_id not in seen][:40]
                     if extra:
-                        candidates.extend(await refresh(extra))
-                        retrieved_count += len(extra)
+                        run.candidates.extend(await self._ledger(extra))
+                        run.retrieved_count += len(extra)
                         entered += self._marks(extra)
                 await record("keyword_expansion", "completed", {"count": len(extra)})
             except (TimeoutError, AISearchUnavailableError) as exc:
                 await record("keyword_expansion", "failed", {"error_type": type(exc).__name__})
-        await self._observe(request_id, "freshness", entered, candidates, started)
-        fresh_count = len(candidates)
-        started, entered = time.monotonic(), self._marks(candidates)
+        await self._observe(run.request_id, "freshness", entered, run.candidates, started)
+        run.fresh_count = len(run.candidates)
+
+    async def _filter(self, run: _SearchRun) -> None:
+        """조건에 어긋나는 후보와 같은 공고의 사본을 뺀다."""
+        started, entered = time.monotonic(), self._marks(run.candidates)
         await record("filter", "started")
-        filtered = []
-        decisions = []
-        for candidate in candidates:
-            removal_reasons = rejection(candidate)
-            decisions.append({"id": candidate.detail_id, "removed_by": removal_reasons})
-            if not removal_reasons:
-                filtered.append(candidate)
-        candidates = filtered
-        await record("filter_decisions", "completed", {"decisions": decisions})
-        await self._observe(request_id, "filter", entered, candidates, started)
-        self._log_categories(request_id, "matched", candidates)
-        matched_count = len(candidates)
-        duplicate_groups: dict[str, list[SearchCandidate]] = {}
-        if not references:
-            started, entered = time.monotonic(), self._marks(candidates)
-            candidates, duplicate_groups = group_search_duplicates(candidates)
-            await self._observe(request_id, "duplicates", entered, candidates, started)
+        verdicts = [(c, run.rejection(c)) for c in run.candidates]
+        run.candidates = [c for c, reasons in verdicts if not reasons]
+        await record(
+            "filter_decisions",
+            "completed",
+            {"decisions": [{"id": c.detail_id, "removed_by": r} for c, r in verdicts]},
+        )
+        await self._observe(run.request_id, "filter", entered, run.candidates, started)
+        self._log_categories(run.request_id, "matched", run.candidates)
+        run.matched_count = len(run.candidates)
+        if not run.references:
+            started, entered = time.monotonic(), self._marks(run.candidates)
+            run.candidates, run.duplicates = group_search_duplicates(run.candidates)
+            await self._observe(run.request_id, "duplicates", entered, run.candidates, started)
+
+    async def _judge(self, run: _SearchRun) -> None:
+        """질문을 직접 충족하는 후보만 남긴다. 판정하지 못하면 아무것도 통과시키지 않는다."""
+        intent = run.intent
         if intent.required_conditions and self.relevance is None:
             raise AISearchUnavailableError("자연어 조건을 검증하는 검색 기능을 사용할 수 없습니다.")
-        if self.relevance and candidates and (not references or intent.required_conditions):
-            started, entered = time.monotonic(), self._marks(candidates)
+        if (
+            self.relevance
+            and run.candidates
+            and not run.words_only
+            and (not run.references or intent.required_conditions)
+        ):
+            started, entered = time.monotonic(), self._marks(run.candidates)
             try:
-                pool = relevance_pool(candidates, intent)
-                self._log_categories(request_id, "pool", pool)
-                await record("relevance", "started")
-                selected = None
-                if cache:
-                    # 매 조회마다 달라지는 확인 시각만 제외한다. 순위와 실제 인용 문구도 키에 포함한다.
-                    evidence = [
-                        (
-                            c.detail_id,
-                            c.source_version,
-                            [asdict(replace(e, verified_at="")) for e in c.evidence],
-                        )
-                        for c in pool
-                    ]
-                    relevance_key = cache.key(query_key.hex(), asdict(intent), evidence)
-                    selected = cache.get(relevance_key)
-                    await record("relevance_cache", "miss" if selected is None else "hit")
-                hit = selected is not None
-                if selected is None:
-                    selected = await self.relevance.select_relevant(command, intent, pool)
-                candidates = relevant_candidates(selected, pool, command.message)
-                if cache and not hit and candidates and selected.grounded:
-                    cache.put(relevance_key, selected)
+                run.candidates = await self._relevant(run)
             except AIProviderError as exc:
                 await record(
                     "relevance",
@@ -578,102 +664,141 @@ class AISearchService:
                 )
                 if exc.status_code == 429:
                     raise
-                logger.warning("ai_relevance request_id=%s error=%s", request_id, str(exc))
-                candidates = []
-                result.warnings.append(
+                logger.warning("ai_relevance request_id=%s error=%s", run.request_id, str(exc))
+                run.candidates = []
+                run.result.fault = exc
+                run.result.warnings.append(
                     "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
                 )
-            await self._observe(request_id, "relevance", entered, candidates, started)
+            await self._observe(run.request_id, "relevance", entered, run.candidates, started)
         logger.info(
             "ai_search_candidates request_id=%s retrieved=%d fresh=%d matched=%d relevant=%d",
-            request_id,
-            retrieved_count,
-            fresh_count,
-            matched_count,
-            len(candidates),
+            run.request_id,
+            run.retrieved_count,
+            run.fresh_count,
+            run.matched_count,
+            len(run.candidates),
         )
-        self._log_categories(request_id, "relevant", candidates)
-        if self.reranker and candidates and not references:
-            started, entered = time.monotonic(), self._marks(candidates)
-            try:
-                await record("reranker", "started")
-                ranked = await self.reranker.rerank(intent.semantic_query, candidates[:30], 10)
-                allowed = {c.detail_id: c for c in candidates}
-                if (
-                    not ranked
-                    or len({c.detail_id for c in ranked}) != len(ranked)
-                    or any(c.detail_id not in allowed for c in ranked)
-                ):
-                    raise AIProviderError()
-                candidates = [allowed[c.detail_id] for c in ranked]
-                if result.retrieval_mode == "hybrid":
-                    result.retrieval_mode = "hybrid_rerank"
-            except AIProviderError as exc:
-                await record(
-                    "reranker",
-                    "failed",
-                    {"error_type": type(exc).__name__, "provider_status": exc.status_code},
+        self._log_categories(run.request_id, "relevant", run.candidates)
+
+    async def _relevant(self, run: _SearchRun) -> list[SearchCandidate]:
+        """판정기를 부르거나, 같은 후보·같은 질문의 앞선 판정을 다시 쓴다."""
+        assert self.relevance is not None
+        pool = relevance_pool(run.candidates, run.intent)
+        self._log_categories(run.request_id, "pool", pool)
+        await record("relevance", "started")
+        selected, key = None, b""
+        if run.cache:
+            # 매 조회마다 달라지는 확인 시각만 제외한다. 순위와 실제 인용 문구도 키에 포함한다.
+            evidence = [
+                (
+                    c.detail_id,
+                    c.source_version,
+                    [asdict(replace(e, verified_at="")) for e in c.evidence],
                 )
-                if exc.status_code == 429:
-                    raise
-                result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
-            await self._observe(request_id, "reranker", entered, candidates, started)
-        if intent.sort == "deadline":
-            candidates.sort(key=lambda c: str(c.document.get("period_end") or "9999"))
-        elif intent.sort == "benefit":
-            candidates.sort(
+                for c in pool
+            ]
+            key = run.cache.key(run.query_key.hex(), asdict(run.intent), evidence)
+            selected = run.cache.get(key)
+            await record("relevance_cache", "miss" if selected is None else "hit")
+        hit = selected is not None
+        if selected is None:
+            selected = await self.relevance.select_relevant(run.command, run.intent, pool)
+        chosen = relevant_candidates(selected, pool, run.command.message)
+        if run.cache and not hit and chosen and selected.grounded:
+            run.cache.put(key, selected)
+        return chosen
+
+    async def _rerank(self, run: _SearchRun) -> None:
+        """앞자리를 다시 매긴다. 실패하면 앞선 순위를 그대로 쓴다."""
+        if not self.reranker or not run.candidates or run.references or run.words_only:
+            return
+        started, entered = time.monotonic(), self._marks(run.candidates)
+        try:
+            await record("reranker", "started")
+            ranked = await self.reranker.rerank(run.intent.semantic_query, run.candidates[:30], 10)
+            allowed = {c.detail_id: c for c in run.candidates}
+            if (
+                not ranked
+                or len({c.detail_id for c in ranked}) != len(ranked)
+                or any(c.detail_id not in allowed for c in ranked)
+            ):
+                raise AIProviderError()
+            run.candidates = [allowed[c.detail_id] for c in ranked]
+            if run.result.retrieval_mode == "hybrid":
+                run.result.retrieval_mode = "hybrid_rerank"
+        except AIProviderError as exc:
+            await record(
+                "reranker",
+                "failed",
+                {"error_type": type(exc).__name__, "provider_status": exc.status_code},
+            )
+            if exc.status_code == 429:
+                raise
+            run.result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
+        await self._observe(run.request_id, "reranker", entered, run.candidates, started)
+
+    async def _order(self, run: _SearchRun) -> None:
+        """질문이 원한 순서로 세우고 보여 줄 수만 남긴다."""
+        if run.intent.sort == "deadline":
+            run.candidates.sort(key=lambda c: str(c.document.get("period_end") or "9999"))
+        elif run.intent.sort == "benefit":
+            run.candidates.sort(
                 key=lambda c: max(
                     [b.get("amount_krw") or 0 for b in c.document.get("benefits", [])] or [0]
                 ),
                 reverse=True,
             )
-        started, entered = time.monotonic(), self._marks(candidates)
-        candidates = (
-            candidates[: command.limit]
-            if references
-            else relevance_pool(candidates, intent, command.limit)
+        started, entered = time.monotonic(), self._marks(run.candidates)
+        run.candidates = (
+            run.candidates[: run.command.limit]
+            if run.references
+            else relevance_pool(run.candidates, run.intent, run.command.limit)
         )
-        await self._observe(request_id, "limit", entered, candidates, started)
-        self._log_categories(request_id, "final", candidates)
-        if not candidates:
-            result.status = "degraded" if result.warnings else "no_results"
+        await self._observe(run.request_id, "limit", entered, run.candidates, started)
+        self._log_categories(run.request_id, "final", run.candidates)
+
+    @staticmethod
+    def _nothing_found(run: _SearchRun) -> SearchResult:
+        """결과가 없는 답. **못 찾은 것과 처리에 실패한 것을 가른다.**"""
+        result = run.result
+        result.status = "degraded" if result.warnings else "no_results"
+        result.answer = (
+            "검색 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+            if result.warnings
+            else "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다."
+        )
+        if run.intent.required_conditions and not result.warnings:
             result.answer = (
-                "검색 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
-                if result.warnings
-                else "현재 확인 가능한 공고 중 조건에 맞는 결과를 찾지 못했습니다."
+                "검색한 후보의 근거에서 요청하신 필수 조건을 모두 확인할 수 있는 공고를 "
+                "찾지 못했습니다. 조건이 미기재된 공고는 충족으로 판단하지 않았습니다."
             )
-            if intent.required_conditions and not result.warnings:
-                result.answer = (
-                    "검색한 후보의 근거에서 요청하신 필수 조건을 모두 확인할 수 있는 공고를 "
-                    "찾지 못했습니다. 조건이 미기재된 공고는 충족으로 판단하지 않았습니다."
-                )
-            return result
-        if intent.mode == "compare" and len(candidates) < 2:
-            result.status = "needs_clarification"
-            result.answer = result.clarifying_question = (
-                "비교하려면 확인 가능한 공고가 두 개 이상 필요합니다."
-            )
-            return result
-        await progress("generating")
+        return result
+
+    async def _generate(self, run: _SearchRun) -> GeneratedAnswer | None:
+        """답변 문장을 만든다. 만들지 못하거나 근거와 어긋나면 `None`이고 공고만 보여 준다."""
+        if run.words_only:
+            return None
+        intent, candidates, result = run.intent, run.candidates, run.result
         try:
-            # Leave time for final ledger recheck and a deterministic fallback.
+            # 끝의 원장 재확인과 문장 없는 답을 만들 시간을 남긴다.
             async with asyncio.timeout(max(1, self.timeout / 2)):
                 generated = await self.generator.generate(
-                    command, intent, candidates, now.isoformat()
+                    run.command, intent, candidates, run.as_of
                 )
             await record("generating", "completed", asdict(generated))
             await record("generation_validation", "started")
             if intent.mode == "plan":
-                schedule_plan_dates(generated, candidates, now.date())
-            if clear_invalid_plan_dates(generated, candidates, now.date()):
+                schedule_plan_dates(generated, candidates, run.today)
+            if clear_invalid_plan_dates(generated, candidates, run.today):
                 result.warnings.append("공고 기간으로 확인할 수 없는 제안 날짜를 제외했습니다.")
-            validate_generated(generated, candidates, now.date(), intent.mode)
+            validate_generated(generated, candidates, run.today, intent.mode)
         except (AIProviderError, TimeoutError) as exc:
             if isinstance(exc, AIProviderError) and exc.status_code == 429:
                 raise
             logger.warning(
                 "ai_generation request_id=%s error=%s reason=%s",
-                request_id,
+                run.request_id,
                 type(exc).__name__,
                 str(exc),
             )
@@ -681,32 +806,42 @@ class AISearchService:
             await record(
                 trace.stage if trace else "generating", "failed", {"error_type": type(exc).__name__}
             )
-            generated = None
+            # 상태 코드가 있으면 공급자의 거절이고, 없으면 문장이 근거와 어긋나 우리가 버린 것이다.
+            if isinstance(exc, AIProviderError) and exc.status_code is not None:
+                result.fault = exc
             result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
-        if generated is not None:
-            await record("generation_validation", "completed")
-        await progress("verifying")
-        started, entered = time.monotonic(), self._marks(candidates)
-        final_ids = [c.detail_id for c in candidates]
-        final_ids.extend(
-            d.detail_id for c in candidates for d in duplicate_groups.get(c.detail_id, [])
-        )
+            return None
+        await record("generation_validation", "completed")
+        return generated
+
+    async def _recheck(
+        self, run: _SearchRun, generated: GeneratedAnswer | None
+    ) -> GeneratedAnswer | None:
+        """처리하는 동안 바뀐 공고를 뺀다. 하나라도 빠지면 그것을 근거로 쓴 문장도 버린다."""
+        started, entered = time.monotonic(), self._marks(run.candidates)
+        ids = [c.detail_id for c in run.candidates]
+        ids.extend(d.detail_id for c in run.candidates for d in run.duplicates.get(c.detail_id, []))
         await record("recheck", "started")
-        final = {c.detail_id: c for c in await self.keyword.reload(final_ids)}
+        run.final = {c.detail_id: c for c in await self.keyword.reload(ids)}
         unchanged = [
             c
-            for c in candidates
-            if c.detail_id in final
-            and c.source_version == final[c.detail_id].source_version
-            and candidate_matches(final[c.detail_id], intent, now.date())
+            for c in run.candidates
+            if run.still_current(c)
+            and candidate_matches(run.final[c.detail_id], run.intent, run.today)
         ]
-        if len(unchanged) != len(candidates):
+        if len(unchanged) != len(run.candidates):
             generated = None
-            result.warnings.append("처리 중 변경된 공고를 제외했습니다. 다시 검색해주세요.")
-        candidates = unchanged
-        await self._observe(request_id, "recheck", entered, candidates, started)
+            run.result.warnings.append("처리 중 변경된 공고를 제외했습니다. 다시 검색해주세요.")
+        run.candidates = unchanged
+        await self._observe(run.request_id, "recheck", entered, run.candidates, started)
+        return generated
+
+    @staticmethod
+    def _compose(run: _SearchRun, generated: GeneratedAnswer | None) -> SearchResult:
+        """화면에 보낼 카드와 답변을 채운다."""
+        result = run.result
         reasons = {r.detail_id: r for r in generated.recommendations} if generated else {}
-        for c in candidates:
+        for c in run.candidates:
             d = c.document
             reason = reasons.get(c.detail_id)
             result.results.append(
@@ -721,7 +856,7 @@ class AISearchService:
                     reason.reason
                     if reason
                     else "검색 조건으로 찾은 공고입니다. 세부 자격은 원문에서 확인해주세요.",
-                    eligibility(d, profile),
+                    eligibility(d, run.profile),
                     reason.citation_ids if reason else [e.evidence_id for e in c.evidence],
                     regions=d.get("regions") or [],
                     eligibility_description=d.get("eligibility_description"),
@@ -731,19 +866,21 @@ class AISearchService:
                             duplicate.document.get("source", ""),
                             duplicate.document.get("detail_url"),
                         )
-                        for duplicate in duplicate_groups.get(c.detail_id, [])
-                        if duplicate.detail_id in final
-                        and duplicate.source_version == final[duplicate.detail_id].source_version
+                        for duplicate in run.duplicates.get(c.detail_id, [])
+                        if run.still_current(duplicate)
                     ],
                 )
             )
-        result.citations = [e for c in candidates for e in c.evidence]
+        result.citations = [e for c in run.candidates for e in c.evidence]
         if generated:
             result.claims = generated.claims
             result.comparisons, result.plan = generated.comparisons, generated.plan
             result.answer = "\n".join(c.text for c in generated.claims)
         else:
-            result.answer = f"현재 확인 가능한 공고 {len(candidates)}건을 표시합니다. 생성 설명은 제공하지 못했습니다."
+            result.answer = (
+                f"현재 확인 가능한 공고 {len(run.candidates)}건을 표시합니다. "
+                "생성 설명은 제공하지 못했습니다."
+            )
         if result.warnings:
             result.status = "degraded"
         return result
@@ -757,7 +894,9 @@ class AISearchService:
             dict(Counter(c.document.get("category") or "unknown" for c in candidates)),
         )
 
-    async def _retrieve(self, intent, result: SearchResult) -> tuple[list[SearchCandidate], bool]:
+    async def _retrieve(self, run: _SearchRun) -> tuple[list[SearchCandidate], bool]:
+        intent, result = run.intent, run.result
+
         async def run_stage(stage, operation):
             started = time.monotonic()
             try:
@@ -792,11 +931,15 @@ class AISearchService:
 
         async def vector_search():
             assert self.embedding is not None and self.vector is not None
-            vector = await run_stage("embedding", self.embedding.embed(intent.semantic_query))
-            return await run_stage("vector", self.vector.search(vector, 40))
+            vector, within = await asyncio.gather(
+                run_stage("embedding", self.embedding.embed(intent.semantic_query)),
+                self.keyword.within(intent),
+            )
+            return await run_stage("vector", self.vector.search(vector, 40, within))
 
         tasks = [run_stage("keyword", self.keyword.retrieve(intent, 40))]
-        if self.embedding and self.vector:
+        # 해석이 막힌 계정은 임베딩도 막혀 있다. 낱말만 쓴다고 이미 알렸으므로 부르지 않는다.
+        if self.embedding and self.vector and not run.words_only:
             tasks.append(vector_search())
         outcomes = await asyncio.gather(*tasks, return_exceptions=True)
         rankings = []

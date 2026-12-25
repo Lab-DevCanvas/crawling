@@ -83,6 +83,9 @@ class Backend:
     async def interpret(self, command, as_of):
         return self.intent
 
+    async def within(self, intent):
+        return None
+
     async def retrieve(self, intent, limit):
         if self.fail:
             raise AISearchUnavailableError()
@@ -393,7 +396,7 @@ def test_vector_and_rerank_fallbacks():
         async def embed(self, text, *, document=False):
             return [1.0]
 
-        async def search(self, vector, limit):
+        async def search(self, vector, limit, within=None):
             raise AISearchUnavailableError()
 
         async def rerank(self, query, candidates, limit):
@@ -1202,6 +1205,9 @@ def test_topic_representative_reaches_final_cards_and_stages_log_only_counts(cap
 @pytest.mark.parametrize("stage", ["keyword", "embedding", "vector"])
 def test_retrieval_failure_logs_safe_stage_without_sensitive_exception_text(stage, caplog):
     class FailingBackend(Backend):
+        async def within(self, intent):
+            return None
+
         async def retrieve(self, intent, limit):
             if stage == "keyword":
                 raise AISearchUnavailableError("secret-keyword")
@@ -1214,7 +1220,7 @@ def test_retrieval_failure_logs_safe_stage_without_sensitive_exception_text(stag
             return [1.0]
 
     class Vector:
-        async def search(self, vector, limit):
+        async def search(self, vector, limit, within=None):
             if stage == "vector":
                 try:
                     raise TimeoutError("secret-dsn")
@@ -1365,6 +1371,9 @@ def test_scholarship_retrieval_does_not_require_missing_category():
 @pytest.mark.parametrize("fail", [False, True])
 def test_expand_keyword_once_after_expiry_filter(fail):
     class Paged(Backend):
+        async def within(self, intent):
+            return None
+
         async def retrieve(self, intent, limit):
             limits.append(limit)
             if fail and limit > 40:
@@ -1456,3 +1465,80 @@ def test_decision_cache_expiry_and_copy(monkeypatch):
     assert cache.get(b"key") == ["first"]
     monkeypatch.setattr("time.monotonic", lambda: 130)
     assert cache.get(b"key") is None
+
+
+class _ScopedBackend(Backend):
+    """먼저 거르는 검색기. 벡터가 가리키는 공고의 원장 내용이 그 뒤 바뀌어 있다."""
+
+    async def within(self, intent):
+        return ["a"]
+
+
+def test_vector_hit_survives_a_later_ledger_change_and_uses_current_content():
+    """재색인이 밀린 공고를 버리면 검색에서 사라진다. 내용은 늘 원장의 지금 것을 쓴다."""
+    backend = _ScopedBackend()
+    seen = []
+
+    class Vector:
+        async def search(self, vector, limit, within=None):
+            seen.append(within)
+            return [SearchCandidate("a", {"title": "옛 제목"}, "old-version")]
+
+    class Embedding:
+        async def embed(self, text, *, document=False):
+            return [1.0]
+
+    async def nothing(intent, limit):
+        return []
+
+    backend.retrieve = nothing
+    result = asyncio.run(
+        service(backend, embedding=Embedding(), vector=Vector()).search(SearchCommand("데이터"))
+    )
+    assert seen == [["a"]]
+    assert [card.title for card in result.results] == ["데이터 분석 공모전"]
+    assert result.status == "ok"
+
+
+def test_search_answers_with_words_when_the_model_refuses():
+    backend = Backend()
+    asked = []
+
+    async def refuse(command, as_of):
+        raise AIProviderError(status_code=402)
+
+    async def remember(intent, limit):
+        asked.append(intent.keywords)
+        return backend.candidates
+
+    class Never:
+        async def __getattr__(self, name):
+            raise AssertionError("모델이 막힌 동안 다른 모델 단계를 부르지 않는다")
+
+    backend.interpret, backend.retrieve = refuse, remember
+    search = service(
+        backend, embedding=Never(), vector=Never(), reranker=Never(), relevance=Never()
+    )
+    result = asyncio.run(search.search(SearchCommand("데이터 분석 공모전 추천해줘")))
+    assert result.status == "degraded"
+    assert [card.detail_id for card in result.results] == ["a", "b"]
+    assert asked[0] == ["데이터", "분석", "공모전"]
+    assert result.claims == []
+    assert len(result.warnings) == 1 and "낱말" in result.warnings[0]
+    assert result.fault.status_code == 402
+
+
+@pytest.mark.parametrize(
+    ("status", "previous"), [(429, []), (402, ["a"])], ids=["limit", "follow-up"]
+)
+def test_words_do_not_replace_a_limit_or_a_follow_up(status, previous):
+    backend = Backend()
+
+    async def refuse(command, as_of):
+        raise AIProviderError(status_code=status)
+
+    backend.interpret = refuse
+    with pytest.raises((AIProviderError, AISearchLimitError)):
+        asyncio.run(
+            service(backend).search(SearchCommand("그중 두 번째", previous_result_ids=previous))
+        )
