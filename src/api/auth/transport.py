@@ -62,6 +62,11 @@ REFRESH_COOKIE = "taco_refresh"
 #: 토큰에만 적용되면, 그 옆에 같은 일을 하는 자리가 조용히 생긴다.
 STATE_COOKIE = "taco_oauth_state"
 
+#: 방문자를 세는 번호가 담긴 쿠키. 권한과 무관하고 이름·메일이 없다.
+VISITOR_COOKIE = "taco_visitor"
+#: 로그인한 사람의 번호 앞에 붙는 표시. 로그인 전의 번호와 가려야 두 계정을 합치지 않는다.
+VISITOR_ACCOUNT_MARK = "a."
+
 
 def _from_header(request: Request) -> str:
     raw = request.headers.get(AUTHORIZATION_HEADER, "")
@@ -74,7 +79,7 @@ def _from_header(request: Request) -> str:
 
 def extract_access_token(request: Request) -> str:
     """요청에서 Access 토큰을 꺼낸다. 없거나 모양이 틀리면 401로 거부한다."""
-    token = request.cookies.get(ACCESS_COOKIE, "").strip() or _from_header(request)
+    token = peek_access_token(request)
     if not token:
         raise UnauthenticatedError("인증이 필요합니다.")
     return token
@@ -102,3 +107,19 @@ def extract_login_state(request: Request) -> str:
     둘 중 하나만 고치면 통과하는 길이 생긴다.
     """
     return request.cookies.get(STATE_COOKIE, "")
+
+
+def peek_access_token(request: Request) -> str:
+    """Access 토큰. 없으면 빈 글자다. **인증에 쓰지 않는다** — 누구의 요청인지 셀 때만 쓴다."""
+    return request.cookies.get(ACCESS_COOKIE, "").strip() or _from_header(request)
+
+
+def peek_refresh_token(request: Request) -> str:
+    """쿠키로 온 Refresh 토큰. 없으면 빈 글자다. **인증에 쓰지 않는다.**"""
+    return request.cookies.get(REFRESH_COOKIE, "").strip()
+
+
+def extract_visitor(request: Request) -> tuple[str, bool]:
+    """방문자 쿠키의 번호와, 그것이 로그인한 사람의 번호인가."""
+    raw = request.cookies.get(VISITOR_COOKIE, "").strip()
+    return raw.removeprefix(VISITOR_ACCOUNT_MARK), raw.startswith(VISITOR_ACCOUNT_MARK)

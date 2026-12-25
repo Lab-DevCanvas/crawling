@@ -6,8 +6,8 @@
 
 # --- 식별 수준 ---
 #
-# none | device | account. 뒤의 것이 앞의 것을 품는다. device는 화면이 요청에 붙인 기기 식별자로 묶고,
-# account는 로그인한 요청이면 계정으로, 아니면 기기 식별자로 묶는다. 둘 다 없으면 익명이다.
+# none | device | account. 뒤의 것이 앞의 것을 품는다. device는 브라우저의 번호로 묶고,
+# account는 로그인한 요청이면 계정으로, 아니면 브라우저의 번호로 묶는다. 둘 다 없으면 익명이다.
 # **이 값을 바꾸는 것은 코드 변경이 아니라 결정이다** — 한 번 보낸 식별자는 외부 서비스에 지워 달라고
 # 해야 지워진다. 서버는 동의 여부를 확인하지 않는다.
 [identity]
@@ -95,6 +95,12 @@ kind = "trace"
 kind = "choice"
 values = ["browser", "bot", "program"]
 
+# 그 번호를 무엇으로 알았는가. 확실한 것만 골라 셀 수 있게 한다. network는 주소와 브라우저가 같은 두 사람을
+# 하나로 셀 수 있고, conversation은 같은 사람의 새 대화를 다른 사람으로 센다.
+[properties.known_by]
+kind = "choice"
+values = ["account", "browser_tool", "cookie", "conversation", "network", "none"]
+
 [properties.user_agent]
 kind = "text"
 
@@ -149,7 +155,7 @@ kind = "count"
 [events."api.request"]
 axis = "feature_usage"
 owner = "backend"
-properties = ["route", "method", "status_code", "latency_ms", "client_kind", "trace_id", "user_agent", "request_body", "response_body"]
+properties = ["route", "method", "status_code", "latency_ms", "client_kind", "known_by", "trace_id", "user_agent", "request_body", "response_body"]
 description = "공개 API가 요청 하나에 응답했다. health 점검과 사전 요청(OPTIONS)은 세지 않는다"
 
 [events."search.submitted"]

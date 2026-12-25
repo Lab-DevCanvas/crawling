@@ -4,10 +4,8 @@
 되짚는 기록이라 실제 경로를 담는다. 이쪽은 바깥으로 나가므로 **경로 틀**만 담는다. 같은 함수에 두면
 한쪽에 더한 값이 다른 쪽으로 나간다.
 
-**누구의 요청인가**도 여기서 한 번 정한다(`request.state.visitor`). 로그인한 요청이면 그 계정의 이벤트로
-묶고 요청·응답 본문을 함께 넘긴다. 로그인하지 않았어도 화면이 붙인 기기·방문 식별자가 오면 그것으로 묶어,
-화면에서 한 일과 서버가 한 일이 한 흐름으로 이어지게 한다. 본문은 계정의 것만 읽는다. 가리는 일은 보내는
-쪽이 한다.
+누구의 요청인지는 `src/api/services/visitor_identity.py`가 정하고, 여기서는 그 답을 요청에 한 번 묶는다
+(`request.state.visitor`). 본문은 로그인한 요청의 것만 넘긴다. 가리는 일은 보내는 쪽이 한다.
 
 라우터에 없는 경로로 온 요청은 남기지 않는다. 우리 화면은 그런 경로를 부르지 않고, 주소를 훑는 프로그램이
 하루 수백 건씩 부른다 — 섞이면 사용량이 그만큼 부풀어 보인다. 감사 기록에는 남는다.
@@ -21,11 +19,18 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
 from src.api.services.request_audit import QUIET_PATHS, SERVER_ERROR
+from src.api.services.visitor_identity import (
+    as_uuid,
+    from_conversation,
+    remember_visitor,
+    resolve_visitor,
+)
 from src.core.ports.product_analytics import ProductAnalyticsPort, Visitor
 from src.shared.config.product_events import TEXT_LIMIT, UNMATCHED_ROUTE
 from src.shared.errors.storage import StorageUnavailableError, connection_was_lost
@@ -42,9 +47,9 @@ BODY_LIMIT_BYTES = 32 * 1024
 #: 본문을 아예 넘기지 않는 경로. 자격증명을 주고받는 것이 그 경로의 일이라 가리는 규칙에 맡기지 않는다.
 BODILESS_PREFIXES: tuple[str, ...] = ("/auth/",)
 
+#: 대화 식별자가 본문에 실려 오는 경로.
+SEARCH_PREFIX = "/ai/search"
 
-#: 브라우저가 만든 식별자의 모양(uuid). 다른 글자를 받으면 누구나 원하는 글을 우리 집계에 적을 수 있다.
-_BROWSER_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 #: 부른 쪽의 종류를 가르는 이름 조각. 사람이 쓰는 화면과 프로그램을 나누어 센다.
 _BOTS = re.compile(r"bot|crawl|spider|slurp|preview|facebookexternalhit|headless", re.IGNORECASE)
@@ -61,12 +66,6 @@ def visitor_of(request: Any) -> Visitor:
     """이 요청을 보낸 쪽. 아직 정하지 않았거나 모르면 빈 값이다."""
     found = getattr(request.state, "visitor", None)
     return found if isinstance(found, Visitor) else Visitor()
-
-
-def _browser_id(raw: object) -> str:
-    """화면이 붙인 식별자. 모양이 다르면 없는 것으로 본다."""
-    value = str(raw or "").strip()
-    return value if _BROWSER_ID.fullmatch(value) else ""
 
 
 def route_template(request: Any) -> str:
@@ -106,18 +105,18 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
         or request.url.path in QUIET_PATHS
     ):
         return await call_next(request)
-    # 머리말의 이름은 공급자의 브라우저 도구가 정했다.
-    visitor = Visitor(
-        account_id=_account_of(request),
-        device_id=_browser_id(request.headers.get("x-posthog-distinct-id")),
-        session_id=_browser_id(request.headers.get("x-posthog-session-id")),
-    )
+    browser = client_kind(str(request.headers.get("user-agent", ""))) == "browser"
+    visitor = resolve_visitor(request, browser=browser)
+    if not visitor.id and request.url.path.startswith(SEARCH_PREFIX):
+        visitor = from_conversation(visitor, await _request_body(request))
     request.state.visitor = visitor
     # 오류 핸들러는 제품 분석을 모른다. 알림에 적을 값만 요청에 실어 둔다. 식별자는 **식별 수준이
     # 허락한 것**이라 분석이 정한 값을 쓴다.
     bound = analytics_of(request)
     request.state.visitor_id = bound.visitor_id if bound is not None else ""
     request.state.visitor_links = bound.links() if bound is not None else {}
+    if bound is not None and visitor.earlier_id:
+        _absorb(bound, visitor.earlier_id)
     reads_bodies = bool(visitor.account_id) and not request.url.path.startswith(BODILESS_PREFIXES)
     call = _Call(request, time.perf_counter())
     if reads_bodies:
@@ -131,6 +130,9 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
         _track(call)
         raise
     call.answered(response.status_code)
+    # 식별 수준이 허락한 번호가 아니면 쿠키도 심지 않는다.
+    if visitor.id and request.state.visitor_id == visitor.id:
+        remember_visitor(request, response, visitor)
     if reads_bodies and _is_json(response.headers.get("content-type")):
         response.body_iterator = _recorded(response.body_iterator, call)
     elif is_stream(response):
@@ -140,21 +142,37 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
     return response
 
 
-def _account_of(request: Any) -> str:
-    """로그인한 요청이면 계정 식별자. 아니거나 확인할 수 없으면 빈 글자.
-
-    서명만 확인한다. 세션이 살아 있는지는 묻지 않는다 — 권한을 주는 판정이 아니라 이벤트의 주인을
-    적는 일이고, 요청마다 저장소를 한 번 더 부를 값어치가 없다.
-    """
-    from src.api.auth.transport import extract_access_token
-    from src.api.deps import get_token_codec
-    from src.core.ports.token_codec import TokenKind
-
+def _absorb(analytics: ProductAnalyticsPort, earlier_id: str) -> None:
+    """앞선 번호를 계정에 합친다. 실패해도 요청으로 전하지 않는다."""
     try:
-        claims = get_token_codec().verify(extract_access_token(request))
-    except Exception:  # noqa: BLE001 - 로그인하지 않은 요청이거나 인증이 설정되지 않은 서버다
-        return ""
-    return claims.account_id if claims.kind is TokenKind.ACCESS else ""
+        analytics.absorb(earlier_id)
+    except Exception as error:  # noqa: BLE001 - 분석 실패가 요청을 깨뜨리지 않는다
+        logger.warning("앞선 번호를 합치지 못했다: %s", type(error).__name__)
+
+
+#: 이미 합친 대화. 저장할 때마다 같은 신호를 다시 보내지 않게 한다.
+_absorbed: OrderedDict[str, None] = OrderedDict()
+ABSORBED_LIMIT = 10_000
+
+
+def absorb_conversations(request: Any, conversation_ids: Iterable[str]) -> None:
+    """로그인한 사람이 저장한 대화의 검색을 그 사람의 것으로 합친다.
+
+    검색을 받는 기계는 계정을 모르므로 대화 식별자로 이벤트를 남긴다. 그 대화가 누구의 것인지는 저장할 때
+    처음 드러난다.
+    """
+    analytics = analytics_of(request)
+    account = visitor_of(request).account_id
+    if analytics is None or not account:
+        return
+    for raw in conversation_ids:
+        number = as_uuid(raw)
+        if not number or number in _absorbed:
+            continue
+        _absorbed[number] = None
+        if len(_absorbed) > ABSORBED_LIMIT:
+            _absorbed.popitem(last=False)
+        _absorb(analytics, number)
 
 
 def is_stream(response: Any) -> bool:
@@ -238,6 +256,7 @@ def _track(call: _Call) -> None:
                 "latency_ms": call.latency_ms,
                 "trace_id": str(getattr(call.request.state, "correlation_id", "") or "none"),
                 "client_kind": client_kind(user_agent),
+                "known_by": visitor_of(call.request).source.value,
                 "user_agent": user_agent,
                 "request_body": call.request_body,
                 "response_body": call.response_body,

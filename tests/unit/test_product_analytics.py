@@ -89,6 +89,9 @@ class Recorder:
 
     visitor_id = ""
 
+    def absorb(self, earlier_id):
+        pass
+
     def links(self):
         return {}
 
@@ -106,6 +109,9 @@ class Broken:
         return self
 
     visitor_id = ""
+
+    def absorb(self, earlier_id):
+        pass
 
     def links(self):
         return {}
@@ -501,6 +507,7 @@ def test_a_call_without_a_valid_login_carries_no_body_and_no_person(signing, hea
         "status_code",
         "latency_ms",
         "client_kind",
+        "known_by",
         "distinct_id",
         "$process_person_profile",
         "$geoip_disable",

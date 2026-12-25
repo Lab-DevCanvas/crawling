@@ -26,7 +26,7 @@ from uuid import uuid4
 
 import httpx
 
-from src.core.ports.product_analytics import ProductAnalyticsPort, Visitor
+from src.core.ports.product_analytics import ProductAnalyticsPort, Visitor, VisitorSource
 from src.shared.config import Settings
 from src.shared.config.product_events import (
     IdentityMode,
@@ -50,6 +50,9 @@ SEND_TIMEOUT_SECONDS: Final = 5.0
 CLOSE_TIMEOUT_SECONDS: Final = 3.0
 
 
+#: 두 번호가 같은 사람이라고 알리는 수신 쪽의 약속된 이름. 우리 이벤트가 아니라 선언에 없다.
+IDENTIFY: Final = "$identify"
+
 _TRAITS: Final = frozenset({PropertyKind.TRAITS})
 
 
@@ -61,6 +64,8 @@ class _Waiting:
     properties: dict[str, Any]
     #: 비어 있으면 익명이다.
     visitor: Visitor
+    #: 이 방문자에게 합칠 앞선 번호. 합치라는 신호에만 있다.
+    earlier_id: str = ""
     at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
@@ -80,6 +85,9 @@ class _OnePerson(ProductAnalyticsPort):
     @property
     def visitor_id(self) -> str:
         return self._visitor.id
+
+    def absorb(self, earlier_id: str) -> None:
+        self._sender._absorb(self._visitor, earlier_id)
 
     def links(self) -> Mapping[str, str]:
         return self._sender._links_of(self._visitor)
@@ -122,12 +130,17 @@ class PostHogAnalytics(ProductAnalyticsPort):
         if self._catalog.identity is IdentityMode.NONE:
             return self
         if self._catalog.identity is IdentityMode.DEVICE:
-            visitor = replace(visitor, account_id="")
+            # 접근 토큰 없이 알아낸 계정 번호는 기기 칸에 들어 있다. 그것도 계정이다.
+            by_token = visitor.source is VisitorSource.ACCOUNT and not visitor.account_id
+            visitor = Visitor() if by_token else replace(visitor, account_id="")
         return _OnePerson(self, visitor) if visitor.id else self
 
     @property
     def visitor_id(self) -> str:
         return ""
+
+    def absorb(self, earlier_id: str) -> None:
+        """익명 창구에는 합칠 계정이 없다."""
 
     def links(self) -> Mapping[str, str]:
         return {}
@@ -151,6 +164,14 @@ class PostHogAnalytics(ProductAnalyticsPort):
             logger.error("제품 이벤트를 버렸다(선언과 다르다): %s", error.detail)
         except queue.Full:
             logger.warning("제품 이벤트를 버렸다(대기열이 가득 찼다): %s", event)
+
+    def _absorb(self, visitor: Visitor, earlier_id: str) -> None:
+        if not visitor.account_id or not earlier_id or earlier_id == visitor.account_id:
+            return
+        try:
+            self._waiting.put_nowait(_Waiting(IDENTIFY, {}, visitor, earlier_id))
+        except queue.Full:
+            logger.warning("앞선 번호를 계정에 합치지 못했다(대기열이 가득 찼다)")
 
     def close(self) -> None:
         self._closing.set()
@@ -217,6 +238,7 @@ def _wire(one: _Waiting, traits: Set[str]) -> dict[str, Any]:
             # 이것이 없으면 우리 서버의 위치를 그 사람의 위치로 적는다.
             "$geoip_disable": True,
             **({"$set": person} if person else {}),
+            **({"$anon_distinct_id": one.earlier_id} if one.earlier_id else {}),
         },
     }
 

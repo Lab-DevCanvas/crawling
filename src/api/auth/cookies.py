@@ -30,7 +30,13 @@ from datetime import UTC, datetime
 
 from fastapi import Response
 
-from src.api.auth.transport import ACCESS_COOKIE, REFRESH_COOKIE, STATE_COOKIE
+from src.api.auth.transport import (
+    ACCESS_COOKIE,
+    REFRESH_COOKIE,
+    STATE_COOKIE,
+    VISITOR_ACCOUNT_MARK,
+    VISITOR_COOKIE,
+)
 
 #: 쿠키를 보낼 경로. 저장소 전체로 두는 이유: 보호된 경로가 `/accounts`·`/activities` 등 여러
 #: 묶음에 흩어져 있어, 좁히면 그중 하나가 쿠키를 받지 못한다.
@@ -41,6 +47,9 @@ COOKIE_PATH = "/"
 #: 짧게 두는 이유: 길게 두면 공격자가 미리 만들어 둔 흐름을 **나중에** 피해자에게 밟게 할
 #: 창이 그만큼 길어진다.
 STATE_MAX_AGE = 600
+
+#: 방문자 번호의 수명(초). 브라우저가 허락하는 가장 긴 값(400일)이다.
+VISITOR_MAX_AGE = 400 * 24 * 60 * 60
 
 
 def _max_age(expires_at: datetime) -> int | None:
@@ -147,3 +156,34 @@ def clear_tokens(response: Response, *, cross_site: bool) -> None:
             secure=cross_site,
             samesite=same_site,  # type: ignore[arg-type]
         )
+
+
+def attach_visitor(response: Response, number: str, *, is_account: bool, cross_site: bool) -> None:
+    """방문자를 세는 번호를 심는다. 토큰이 아니어서 이 값으로는 아무것도 열리지 않는다."""
+    response.set_cookie(
+        VISITOR_COOKIE,
+        f"{VISITOR_ACCOUNT_MARK if is_account else ''}{number}",
+        max_age=VISITOR_MAX_AGE,
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+    )
+
+
+def clear_visitor(response: Response, *, cross_site: bool) -> None:
+    """방문자 번호를 치운다 — 탈퇴가 부른다. 로그아웃은 부르지 않는다."""
+    response.delete_cookie(
+        VISITOR_COOKIE,
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+    )
+
+
+def sets_visitor(response: Response) -> bool:
+    """이 응답이 방문자 번호를 이미 심거나 치우는가."""
+    return any(
+        value.startswith(f"{VISITOR_COOKIE}=") for value in response.headers.getlist("set-cookie")
+    )
