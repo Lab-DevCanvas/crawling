@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from scripts.orchestration.containers import ContainerSpec, no_machine_hint, run_entrypoint
-from src.core.services.evaluation.ranking import ndcg
+from scripts.orchestration.ranking import ndcg
 
 #: 순위를 볼 깊이. 검색 한 번이 보여 주는 가장 많은 공고 수다.
 RANKING_DEPTH: Final = 10
