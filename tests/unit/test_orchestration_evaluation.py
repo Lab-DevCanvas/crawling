@@ -17,6 +17,9 @@ from scripts.orchestration.evaluation import (
     evaluation_failure_reason,
     run_variants,
 )
+from src.core.services.evaluation.dataset_catalog import load_catalog
+from src.core.services.evaluation.datasets import DatasetError, load_from_file, parse_jsonl
+from src.shared.config.settings import CRAWLING_ROOT
 
 # ---------------------------------------------------------------------------
 # 비교표의 모양
@@ -162,3 +165,39 @@ def test_a_failed_answer_counts_as_choosing_nothing():
     )
 
     assert record["scores"]["baseline"]["found"] == 0
+
+
+def test_a_good_item_at_the_top_scores_higher_than_at_the_bottom():
+    question = Question("q", "질문", ("a",), grades={"a": 3, "b": 1, "c": 0})
+    order = {"위": ["a", "b", "c"], "아래": ["c", "b", "a"], "없음": []}
+    scores = run_variants(list(order), [question], lambda name, q: {"selected": order[name]})[
+        "scores"
+    ]
+    assert scores["위"]["ndcg"] == 1.0
+    assert 0 < scores["아래"]["ndcg"] < 1
+    assert scores["없음"]["ndcg"] == 0
+
+
+def test_without_grades_or_a_right_answer_the_ranking_is_not_scored():
+    ungraded = Question("q1", "질문", ("a",))
+    nothing_right = Question("q2", "질문", (), grades={"a": 0})
+    for question in (ungraded, nothing_right):
+        record = run_variants(["조합"], [question], lambda name, q: {"selected": ["a"]})
+        assert record["scores"]["조합"]["ndcg"] is None
+
+
+def test_the_graded_dataset_agrees_with_itself():
+    """등급과 기대 답이 어긋나면 두 점수가 서로 다른 말을 한다."""
+    declared = load_catalog().get("search-graded-2026-12")
+    rows = load_from_file(CRAWLING_ROOT / declared.path)
+    assert len({row.text for row in rows}) == len(rows) == 85
+    for row in rows:
+        assert set(row.expected_ids or ()) == {
+            item for item, grade in row.grades.items() if grade >= 2
+        }
+
+
+@pytest.mark.parametrize("grades", ['{"a": 4}', '{"a": true}', '["a"]'])
+def test_a_wrong_grade_is_refused(grades):
+    with pytest.raises(DatasetError, match="grades"):
+        parse_jsonl([f'{{"id": "q", "question": "질문", "grades": {grades}}}'])

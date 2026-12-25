@@ -101,7 +101,7 @@ def _questions(db, dataset_name: str) -> list[Question]:
         ]
     loader = FILE_KINDS[declaration.kind]
     return [
-        Question(id=row.id, text=row.text, expected_ids=row.expected_ids)
+        Question(id=row.id, text=row.text, expected_ids=row.expected_ids, grades=row.grades)
         for row in loader(CRAWLING_ROOT / declaration.path)
     ]
 
@@ -124,6 +124,7 @@ def _summarize(record: dict[str, object], dataset_name: str) -> list[str]:
             lines.append(
                 f"  {name}: 기대 {value['found']}/{value['expected_total']} 적중, "
                 f"빈 답 기대 {value['correctly_empty']}/{value['empty_expected']}"
+                + (f", 순위 점수 {value['ndcg']:.2f}" if value.get("ndcg") is not None else "")
             )
     else:
         lines.append("  기대 답이 붙은 질문이 없어 지표는 재지 않았다(나란히 보기만).")

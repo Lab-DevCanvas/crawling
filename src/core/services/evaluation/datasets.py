@@ -33,6 +33,20 @@ class DatasetError(AppError):
 #: 파일에서 읽을 때 한 줄이 가져야 하는 칸. `expected_ids`는 없어도 된다(라벨 없는 묶음).
 _REQUIRED_FIELDS = ("id", "question")
 
+#: 가장 높은 등급. 3은 "바로 그 공고", 2는 "맞는 공고", 1은 "관련은 있으나 맞지 않음"이다.
+MAX_GRADE = 3
+
+
+def _grades(raw: object, number: int) -> dict[str, int] | None:
+    """공고별 등급. 범위를 벗어난 값 하나가 순위 점수 전체를 틀리게 하므로 거절한다."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not all(
+        type(grade) is int and 0 <= grade <= MAX_GRADE for grade in raw.values()
+    ):
+        raise DatasetError(f"{number}번째 줄의 grades가 0~{MAX_GRADE}의 정수표가 아니다")
+    return {str(item): grade for item, grade in raw.items()}
+
 
 def parse_jsonl(lines: Iterable[str]) -> tuple[DatasetQuestion, ...]:
     """한 줄에 한 질문인 파일을 읽는다.
@@ -70,6 +84,7 @@ def parse_jsonl(lines: Iterable[str]) -> tuple[DatasetQuestion, ...]:
                 # **없는 것과 빈 것을 가른다**: 없으면 "아직 모른다", 빈 목록이면 "하나도
                 # 나오지 않아야 한다".
                 expected_ids=None if expected is None else tuple(str(one) for one in expected),
+                grades=_grades(row.get("grades"), number),
             )
         )
     if not questions:

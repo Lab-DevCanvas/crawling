@@ -22,11 +22,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from scripts.orchestration.containers import ContainerSpec, no_machine_hint, run_entrypoint
+from src.core.services.evaluation.ranking import ndcg
+
+#: 순위를 볼 깊이. 검색 한 번이 보여 주는 가장 많은 공고 수다.
+RANKING_DEPTH: Final = 10
 
 
 class EvaluationError(Exception):
@@ -42,6 +46,8 @@ class Question:
     #: 이 질문에 **나와야 하는** 공고 식별자. `None`은 "아직 모른다"이고 빈 튜플은 "하나도
     #: 나오지 않아야 한다"다 — 그 둘을 합치면 빈 결과가 정답인 질문을 잴 수 없다.
     expected_ids: tuple[str, ...] | None = None
+    #: 공고별 등급(0~3). 있으면 순위까지 잰다.
+    grades: Mapping[str, int] | None = None
 
 
 #: 검색 한 번. 변형 이름과 질문을 받아 사람이 읽을 결과를 돌려준다.
@@ -103,11 +109,11 @@ class _Answered:
             record["expected"] = list(self.question.expected_ids)
         return record
 
-    def selected(self, variant: str) -> set[str]:
-        """그 조합이 고른 공고 식별자. 실패한 답은 아무것도 고르지 않은 것으로 센다."""
+    def selected(self, variant: str) -> list[str]:
+        """그 조합이 고른 공고 식별자(순위순). 실패한 답은 아무것도 고르지 않은 것으로 센다."""
         answer = self.answers.get(variant, {})
         chosen = answer.get("selected", [])
-        return set(chosen) if isinstance(chosen, list) else set()
+        return chosen if isinstance(chosen, list) else []
 
 
 def compare(
@@ -119,24 +125,26 @@ def compare(
     return run_variants(variants, questions, search)
 
 
-def score_rows(variants: Sequence[str], rows: Sequence[_Answered]) -> dict[str, dict[str, int]]:
+def score_rows(
+    variants: Sequence[str], rows: Sequence[_Answered]
+) -> dict[str, dict[str, int | float | None]]:
     """기대 답이 적힌 질문만으로 조합별 지표를 센다. 하나도 없으면 빈 표.
 
     **라벨이 없는 질문을 0점으로 세지 않는다.** 그렇게 하면 "아직 라벨을 안 붙였다"가 "그 조합이
     틀렸다"로 보이고, 라벨을 붙이는 동안 모든 조합이 나빠 보인다.
 
-    재는 것은 둘뿐이다 — 기대한 것 중 몇 개가 나왔는가, 기대가 빈 질문에서 정말 비었는가. 그
-    이상은 사람이 표를 보고 판단한다: 점수를 더 만들면 그 점수에 맞추는 평가가 된다.
+    재는 것은 셋이다 — 기대한 것 중 몇 개가 나왔는가, 기대가 빈 질문에서 정말 비었는가, 등급이 적힌
+    질문에서 좋은 것이 위에 있는가(`ndcg`). 그 이상은 사람이 표를 보고 판단한다.
     """
     labelled = [row for row in rows if row.question.expected_ids is not None]
     if not labelled:
         return {}
-    scores: dict[str, dict[str, int]] = {}
+    scores: dict[str, dict[str, int | float | None]] = {}
     for name in variants:
         found = expected_total = empty_expected = empty_correct = 0
         for row in labelled:
             expected = set(row.question.expected_ids or ())
-            selected = row.selected(name)
+            selected = set(row.selected(name))
             if expected:
                 expected_total += len(expected)
                 found += len(expected & selected)
@@ -149,8 +157,21 @@ def score_rows(variants: Sequence[str], rows: Sequence[_Answered]) -> dict[str, 
             "found": found,
             "empty_expected": empty_expected,
             "correctly_empty": empty_correct,
+            "ndcg": _ranking_score(name, labelled),
         }
     return scores
+
+
+def _ranking_score(variant: str, rows: Sequence[_Answered]) -> float | None:
+    """등급이 적힌 질문의 순위 점수 평균. 등급이 없으면 `None`이고 0점이 아니다."""
+    values = [
+        value
+        for row in rows
+        if row.question.grades
+        and (value := ndcg(row.selected(variant), row.question.grades, depth=RANKING_DEPTH))
+        is not None
+    ]
+    return round(sum(values) / len(values), 4) if values else None
 
 
 def evaluation_failure_reason(record: dict[str, object]) -> str:
