@@ -1122,13 +1122,14 @@ def _why_empty(database: Any, rules: Rules) -> str:
     )
 
 
-def _write_journal(notes: _Notes, settings: Any, *, today: date, n8n_execution_id: str) -> None:
+def _write_journal(
+    notes: _Notes, settings: Any, declared: dict[str, Any], *, today: date, n8n_execution_id: str
+) -> None:
     """일지는 보고보다 **먼저** 남긴다.
 
     보고가 실패해도 기록은 남아야 하고, 기록의 성패를 보고에 한 줄로 실어야 한다. 순서를 뒤집으면
     "노션에 남았나"를 알 길이 없다.
     """
-    declared = _declaration("journal.toml")
     journal = journal_from(
         token=settings.notion_token,
         database_id=str(declared["database"]["id"]),
@@ -1183,12 +1184,13 @@ def _wrap_up(
     broken_by: Exception | None,
     settings: Any,
     args: argparse.Namespace,
+    journal: dict[str, Any],
     *,
     today: date,
 ) -> None:
     """일지, 알림, 쪽지 순으로 남긴다."""
     notes.report.extend(f"- {trouble}" for trouble in notes.troubles)
-    _write_journal(notes, settings, today=today, n8n_execution_id=args.n8n_execution_id)
+    _write_journal(notes, settings, journal, today=today, n8n_execution_id=args.n8n_execution_id)
     events = _failure_events(settings, notes.broke, broken_by, airflow_run_id=args.airflow_run_id)
     _report(
         settings,
@@ -1239,6 +1241,14 @@ def main(argv: list[str] | None = None) -> int:
     rules = Rules.from_declared(digest["rules"], digest.get("filters"))
     if args.lookback_days > 0:
         rules = replace(rules, new_within_days=max(rules.new_within_days, args.lookback_days))
+    # 선언은 **원장을 읽기 전에 모두** 읽는다. 게시한 뒤에 읽다가 깨지면 보고도 쪽지도 남지 않고,
+    # n8n이 회차를 다시 돌린다.
+    labels = labels_from(digest["labels"])
+    tails = _declaration("hashtags.toml")
+    journal = _declaration("journal.toml")
+    # 카드뉴스는 선언에 `cards = true`인 플랫폼만 쓴다. 선언을 읽지 못해도 회차는 돌아야 하므로,
+    # 읽지 못한 사실을 든 채로 도는 구현이 돌아온다 — 조용히 성공하지 않는다.
+    cards = cards_from(_declaration("cards.toml"))
     settings = get_settings()
     publishers = _publishers(settings)
     names = [args.platform] if args.platform else list(platforms)
@@ -1266,12 +1276,10 @@ def main(argv: list[str] | None = None) -> int:
     work = _DigestRound(
         platforms=platforms,
         digest=digest,
-        tails=_declaration("hashtags.toml"),
-        labels=labels_from(digest["labels"]),
+        tails=tails,
+        labels=labels,
         rules=rules,
-        # 카드뉴스는 선언에 `cards = true`인 플랫폼만 쓴다. 선언을 읽지 못해도 회차는 돌아야
-        # 하므로, 읽지 못한 사실을 든 채로 도는 구현이 돌아온다 — 조용히 성공하지 않는다.
-        cards=cards_from(_declaration("cards.toml")),
+        cards=cards,
         settings=settings,
         publishers=publishers,
         database=database,
@@ -1283,7 +1291,7 @@ def main(argv: list[str] | None = None) -> int:
         notes=notes,
     )
     broken_by = _run_platforms(work, names)
-    _wrap_up(notes, broken_by, settings, args, today=today)
+    _wrap_up(notes, broken_by, settings, args, journal, today=today)
     if broken_by is not None:
         # 보고와 쪽지를 남긴 **뒤에** 올린다. 올리지 않으면 멈춘 회차가 초록으로 끝난다.
         raise broken_by
