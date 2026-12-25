@@ -65,6 +65,9 @@ def cli():
 
 def test_without_credentials_it_skips_instead_of_failing(cli, monkeypatch, capsys):
     """실패로 만들면 Infisical을 쓰지 않는 실행에서 CI 전체가 막힌다."""
+    # 개발 기계의 `.env`를 먼저 읽은 시험이 있으면 자격증명이 환경에 남아 있다.
+    for name in ("INFISICAL_CLIENT_ID", "INFISICAL_CLIENT_SECRET"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(cli, "get_settings", lambda: Settings(_env_file=None))
     monkeypatch.setattr(
         cli, "login", lambda credentials: pytest.fail("자격증명이 없으면 로그인하면 안 된다")
