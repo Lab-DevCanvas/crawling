@@ -43,8 +43,11 @@
 
 from __future__ import annotations
 
+import hmac
+
 from fastapi import Request
 
+from src.shared.config import get_settings
 from src.shared.errors.base import UnauthenticatedError
 
 #: 토큰을 싣는 헤더와 그 접두어. 값이 아니라 **이름**이라 코드가 갖는다(규격이 정한 것이다).
@@ -120,6 +123,17 @@ def peek_refresh_token(request: Request) -> str:
 
 
 def extract_visitor(request: Request) -> tuple[str, bool]:
-    """방문자 쿠키의 번호와, 그것이 로그인한 사람의 번호인가."""
-    raw = request.cookies.get(VISITOR_COOKIE, "").strip()
-    return raw.removeprefix(VISITOR_ACCOUNT_MARK), raw.startswith(VISITOR_ACCOUNT_MARK)
+    """방문자 쿠키의 번호와, 그것이 로그인한 사람의 번호인가. 우리가 준 값이 아니면 빈 글자다."""
+    value, _, seal = request.cookies.get(VISITOR_COOKIE, "").strip().rpartition(".")
+    expected = visitor_seal(value)
+    if not expected or not hmac.compare_digest(seal.encode(), expected.encode()):
+        return "", False
+    return value.removeprefix(VISITOR_ACCOUNT_MARK), value.startswith(VISITOR_ACCOUNT_MARK)
+
+
+def visitor_seal(value: str) -> str:
+    """우리가 준 번호라는 표시. 없으면 남의 번호를 적어 두 사람을 하나로 합칠 수 있다."""
+    secret = get_settings().jwt_secret
+    if not secret or not value:
+        return ""
+    return hmac.new(secret.encode(), f"visitor-cookie:{value}".encode(), "sha256").hexdigest()[:32]

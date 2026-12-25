@@ -36,6 +36,7 @@ from src.api.auth.transport import (
     STATE_COOKIE,
     VISITOR_ACCOUNT_MARK,
     VISITOR_COOKIE,
+    visitor_seal,
 )
 
 #: 쿠키를 보낼 경로. 저장소 전체로 두는 이유: 보호된 경로가 `/accounts`·`/activities` 등 여러
@@ -160,9 +161,12 @@ def clear_tokens(response: Response, *, cross_site: bool) -> None:
 
 def attach_visitor(response: Response, number: str, *, is_account: bool, cross_site: bool) -> None:
     """방문자를 세는 번호를 심는다. 토큰이 아니어서 이 값으로는 아무것도 열리지 않는다."""
+    value = f"{VISITOR_ACCOUNT_MARK if is_account else ''}{number}"
+    if not (seal := visitor_seal(value)):
+        return
     response.set_cookie(
         VISITOR_COOKIE,
-        f"{VISITOR_ACCOUNT_MARK if is_account else ''}{number}",
+        f"{value}.{seal}",
         max_age=VISITOR_MAX_AGE,
         path=COOKIE_PATH,
         httponly=True,
