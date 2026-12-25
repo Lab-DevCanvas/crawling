@@ -169,48 +169,51 @@ def extract_application_url(html_text: str, job_id: str | None = None) -> str | 
     try:
         selected = job_queries(html_text, job_id)
         if "POSITION_JOB" in selected:
-            reception = selected["POSITION_JOB"]["reception"]
-            types = reception["applicationTypes"]
-            if not isinstance(types, list) or not types:
-                raise ValueError("지원 방식이 없다")
-            urls = (
-                [reception["applicationOption"]["homepageApplicationOption"]["url"]]
-                if "HOMEPAGE" in types
-                else []
-            )
+            urls = _position_homepages(selected["POSITION_JOB"]["reception"])
         else:
-            options = selected["JOBS"]["base"]["reception"]["receptionOptions"]
-            if not isinstance(options, list) or not options:
-                raise ValueError("지원 방식이 없다")
-            urls = []
-            for option in options:
-                if not isinstance(option["type"], str) or not option["type"]:
-                    raise ValueError("지원 방식이 없다")
-                if option["type"] == "HOMEPAGE":
-                    contents = option["contents"]
-                    if not isinstance(contents, list) or not contents:
-                        raise ValueError("홈페이지 주소가 없다")
-                    urls.extend(contents)
-        valid = set()
-        for url in urls:
-            if not isinstance(url, str) or not url.strip():
-                raise ValueError("홈페이지 주소가 없다")
-            url = url.strip()
-            parts = urlsplit(url)
-            if (
-                parts.scheme not in ("http", "https")
-                or not parts.hostname
-                or parts.username
-                or parts.password
-                or any(char.isspace() or ord(char) < 32 for char in url)
-            ):
-                raise ValueError("홈페이지 주소 형식 오류")
-            valid.add(url)
+            urls = _listed_homepages(selected["JOBS"]["base"]["reception"]["receptionOptions"])
+        valid = {_checked_homepage(url) for url in urls}
         if len(valid) > 1:
             raise ValueError("홈페이지 주소가 여러 개다")
         return next(iter(valid), None)
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise RuntimeError("잡코리아 지원 정보 확인 실패") from exc
+
+
+def _filled_list(value: object, missing: str) -> list:
+    if not isinstance(value, list) or not value:
+        raise ValueError(missing)
+    return value
+
+
+def _position_homepages(reception: dict) -> list:
+    """포지션별 공고의 홈페이지 지원 주소."""
+    if "HOMEPAGE" not in _filled_list(reception["applicationTypes"], "지원 방식이 없다"):
+        return []
+    return [reception["applicationOption"]["homepageApplicationOption"]["url"]]
+
+
+def _listed_homepages(options: object) -> list:
+    """일반 공고의 홈페이지 지원 주소."""
+    urls: list = []
+    for option in _filled_list(options, "지원 방식이 없다"):
+        if not isinstance(option["type"], str) or not option["type"]:
+            raise ValueError("지원 방식이 없다")
+        if option["type"] == "HOMEPAGE":
+            urls.extend(_filled_list(option["contents"], "홈페이지 주소가 없다"))
+    return urls
+
+
+def _checked_homepage(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("홈페이지 주소가 없다")
+    url = value.strip()
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("홈페이지 주소 형식 오류")
+    if parts.username or parts.password or any(c.isspace() or ord(c) < 32 for c in url):
+        raise ValueError("홈페이지 주소 형식 오류")
+    return url
 
 
 def empty_detail() -> dict:

@@ -37,65 +37,51 @@ def _careers(items: list, *, ranges: bool) -> str | None:
     return "·".join(dict.fromkeys(labels)) or None
 
 
+def _addresses(places: list) -> str | None:
+    """근무지 주소를 겹치지 않게 잇는다."""
+    found = (place.get("address") or place.get("fullAddress") or "" for place in places)
+    return " · ".join(dict.fromkeys(found)) or None
+
+
+def _position(position: dict) -> dict:
+    """포지션 하나의 조건."""
+    requirement = position.get("requirement") or {}
+    condition = position.get("workCondition") or {}
+    info = position.get("jobDescriptionField") or {}
+    employments = (position.get("overview") or {}).get("employmentTypes") or []
+    return {
+        "title": position.get("positionTitle"),
+        "experience": _careers(requirement.get("careers") or [], ranges=True),
+        "location": _addresses(condition.get("locationAttributes") or []),
+        "employment_type": "·".join(_EMPLOYMENTS.get(x, x) for x in employments) or None,
+        "duty": info.get("duty"),
+        "qualification": info.get("qualification"),
+        "preference": info.get("preference"),
+    }
+
+
 def structured_detail(queries: dict, classification: dict) -> dict:
     """공통 조건과 포지션별 조건을 구분한다. 포지션 하나의 경력을 전체 조건으로 쓰지 않는다."""
     base = (queries.get("JOBS") or {}).get("base") or {}
     overview = base.get("overview") or {}
     recruitment = overview.get("recruitment") or {}
+    workplace = (base.get("workCondition") or {}).get("workplace") or {}
     position_job = queries.get("POSITION_JOB") or {}
-    reception = position_job.get("reception") or {}
-    period = reception.get("applicationPeriod") or {}
-    locations = ((base.get("workCondition") or {}).get("workplace") or {}).get(
-        "locationAttributes"
-    ) or []
-    description = (position_job.get("jobDescription") or {}).get("textContent")
-    positions = []
-    for page in (queries.get("POSITION_JOB_POSITIONS") or {}).get("pages", []):
-        for position in page.get("content", []):
-            requirement = position.get("requirement") or {}
-            condition = position.get("workCondition") or {}
-            info = position.get("jobDescriptionField") or {}
-            positions.append(
-                {
-                    "title": position.get("positionTitle"),
-                    "experience": _careers(requirement.get("careers") or [], ranges=True),
-                    "location": " · ".join(
-                        dict.fromkeys(
-                            x.get("address") or x.get("fullAddress") or ""
-                            for x in condition.get("locationAttributes") or []
-                        )
-                    )
-                    or None,
-                    "employment_type": "·".join(
-                        _EMPLOYMENTS.get(x, x)
-                        for x in (position.get("overview") or {}).get("employmentTypes") or []
-                    )
-                    or None,
-                    "duty": info.get("duty"),
-                    "qualification": info.get("qualification"),
-                    "preference": info.get("preference"),
-                }
-            )
-    count = (position_job.get("metadata") or {}).get("positionCount")
+    period = (position_job.get("reception") or {}).get("applicationPeriod") or {}
+    pages = (queries.get("POSITION_JOB_POSITIONS") or {}).get("pages", [])
+    codes = (overview.get("category") or {}).get("jobClassificationCodes", [])
+    employments = "·".join(
+        _EMPLOYMENTS.get(x.get("employmentType"), x.get("employmentType", ""))
+        for x in overview.get("employments") or []
+    )
     return {
         "start_date": _date(period.get("from") or recruitment.get("applicationStartAt")),
         "deadline": _date(period.get("to") or recruitment.get("applicationEndAt")),
-        "location": " · ".join(
-            dict.fromkeys(x.get("address") or x.get("fullAddress") or "" for x in locations)
-        )
-        or None,
+        "location": _addresses(workplace.get("locationAttributes") or []),
         "experience": _careers((base.get("requirement") or {}).get("careers") or [], ranges=False),
-        "employment_type": "·".join(
-            _EMPLOYMENTS.get(x.get("employmentType"), x.get("employmentType", ""))
-            for x in overview.get("employments") or []
-        )
-        or None,
-        "job_category": [
-            classification[c]
-            for c in (overview.get("category") or {}).get("jobClassificationCodes", [])
-            if c in classification
-        ],
-        "detail_text": description or None,
-        "positions": positions,
-        "position_count": count,
+        "employment_type": employments or None,
+        "job_category": [classification[c] for c in codes if c in classification],
+        "detail_text": (position_job.get("jobDescription") or {}).get("textContent") or None,
+        "positions": [_position(one) for page in pages for one in page.get("content", [])],
+        "position_count": (position_job.get("metadata") or {}).get("positionCount"),
     }

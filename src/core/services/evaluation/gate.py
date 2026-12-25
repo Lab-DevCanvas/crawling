@@ -105,6 +105,22 @@ def expected_metrics(
     )
 
 
+def _unusable(name: str, spec: MetricSpec, value: MetricValue) -> str | None:
+    """이 값으로는 하락을 판정할 수 없는 사유. 쓸 수 있으면 `None`이다."""
+    if value.spec.name != name:
+        return f"값이 `{value.spec.name}`의 명세를 싣고 왔다 — 다른 지표의 임계로 판정될 수 있다"
+    if value.sample_size < spec.min_sample_size:
+        return (
+            f"표본 {value.sample_size}개로 최소 {spec.min_sample_size}개에 못 미친다"
+            " — 재지 못한 것이지 나빠지지 않은 것이 아니다"
+        )
+    if not math.isfinite(value.value):
+        # NaN은 모든 비교가 거짓이라 **잡음 바닥도 차단 경계도 넘지 못한다** — 재는 쪽이
+        # 0으로 나눈 회차가 조용히 통과한다.
+        return f"값이 수가 아니다({value.value}) — 재는 쪽이 깨졌다"
+    return None
+
+
 def judge(
     *,
     declared: Mapping[str, MetricSpec],
@@ -168,64 +184,34 @@ def judge(
         failures.append(f"선언에 없는 지표: {', '.join(unexpected)}")
 
     for name in sorted(actual & expected):
-        value = measured[name]
         # **선언이 임계를 소유한다.** 값이 실어 온 명세를 쓰면 재는 쪽이 자기 임계를 들고 올 수
-        # 있고, 그러면 관문이 재는 쪽에 끌려간다. 이름이 어긋난 값은 다른 지표의 임계로
-        # 판정되는 것이라 그 자체가 실패다.
-        spec = declared[name]
-        if value.spec.name != name:
-            failures.append(
-                f"{name}: 값이 `{value.spec.name}`의 명세를 싣고 왔다 — 다른 지표의 임계로"
-                " 판정될 수 있다"
-            )
-            breached |= previous_breaches & {name}
-            continue
-
-        # --- 덮개: 표본이 모자라지 않은가 ---
-        if value.sample_size < spec.min_sample_size:
-            failures.append(
-                f"{name}: 표본 {value.sample_size}개로 최소 {spec.min_sample_size}개에 못 미친다"
-                " — 재지 못한 것이지 나빠지지 않은 것이 아니다"
-            )
+        # 있고, 그러면 관문이 재는 쪽에 끌려간다.
+        spec, value = declared[name], measured[name]
+        if problem := _unusable(name, spec, value):
+            failures.append(f"{name}: {problem}")
             # 재지 못한 회차가 **차단 사슬을 끊지 않게** 지난 회차의 돌파를 이어 간다. 끊기면
             # 돌파 → 표본 부족 → 돌파가 "연속 두 회차"로 세어지지 않아, 고장이 계속되는 동안
             # 관문이 영원히 경고에만 머문다.
             breached |= previous_breaches & {name}
             continue
-
-        if not math.isfinite(value.value):
-            # NaN은 모든 비교가 거짓이라 **잡음 바닥도 차단 경계도 넘지 못한다** — 재는 쪽이
-            # 0으로 나눈 회차가 조용히 통과한다.
-            failures.append(f"{name}: 값이 수가 아니다({value.value}) — 재는 쪽이 깨졌다")
-            breached |= previous_breaches & {name}
-            continue
-
         if name not in baseline:
             warnings.append(f"{name}: 기준선이 없어 하락을 판정하지 않았다")
             continue
 
         reference = baseline[name]
-        drop = spec.drop_from(reference, value.value)
+        drop, limit = spec.drop_from(reference, value.value), spec.block_threshold(reference)
         if drop <= spec.noise_floor:
             continue
-
-        limit = spec.block_threshold(reference)
-        if drop > limit:
-            breached.add(name)
-            if name in previous_breaches:
-                failures.append(
-                    f"{name}: {reference:g} -> {value.value:g} (하락 {drop:g},"
-                    f" 차단 경계 {limit:g})를 **연속 두 회차** 넘었다"
-                )
-            else:
-                warnings.append(
-                    f"{name}: {reference:g} -> {value.value:g} (하락 {drop:g},"
-                    f" 차단 경계 {limit:g})를 넘었다 — 다음 회차도 넘으면 실패시킨다"
-                )
+        change = f"{name}: {reference:g} -> {value.value:g} (하락 {drop:g},"
+        if drop <= limit:
+            warnings.append(f"{change} 잡음 바닥 {spec.noise_floor:g})")
+            continue
+        breached.add(name)
+        if name in previous_breaches:
+            failures.append(f"{change} 차단 경계 {limit:g})를 **연속 두 회차** 넘었다")
         else:
             warnings.append(
-                f"{name}: {reference:g} -> {value.value:g} (하락 {drop:g},"
-                f" 잡음 바닥 {spec.noise_floor:g})"
+                f"{change} 차단 경계 {limit:g})를 넘었다 — 다음 회차도 넘으면 실패시킨다"
             )
 
     if failures:
