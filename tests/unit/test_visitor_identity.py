@@ -14,9 +14,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from src.api.auth.cookies import attach_tokens, clear_tokens, clear_visitor
 from src.api.auth.transport import ACCESS_COOKIE, REFRESH_COOKIE, VISITOR_COOKIE
 from src.api.deps import get_token_codec
-from src.api.services import request_analytics, visitor_identity
+from src.api.services import visitor_identity
 from src.api.services.request_analytics import absorb_conversations, measure_requests
-from src.api.services.visitor_identity import NewcomerNumbers
+from src.api.services.visitor_identity import Claims, NewcomerNumbers
 from src.core.ports.token_codec import TokenClaims, TokenKind
 from src.shared.config import get_settings
 from src.shared.config.product_events import IdentityMode, load_product_events
@@ -40,7 +40,7 @@ def clock(monkeypatch):
     get_settings.cache_clear()
     clock = Clock()
     monkeypatch.setattr(visitor_identity, "_newcomers", NewcomerNumbers(clock))
-    request_analytics._absorbed.clear()
+    monkeypatch.setattr(visitor_identity, "_claims", Claims())
     yield clock
     get_settings.cache_clear()
 
@@ -293,3 +293,118 @@ def test_the_device_level_neither_sends_nor_stores_the_account(clock):
     browser.get("/page")
     site.seen()
     assert ACCOUNT not in site.wire.text and VISITOR_COOKIE not in browser.cookies
+
+
+def test_a_number_already_joined_to_an_account_is_not_given_out_again(clock):
+    """탈퇴하고 곧바로 다른 계정으로 들어와도 앞 계정에 합친 번호를 쓰지 않는다."""
+    site = Site()
+    browser = site.browser()
+    browser.get("/page")
+    browser.post(f"/login/{ACCOUNT}")
+    browser.get("/page")
+    browser.delete("/me")
+    browser.get("/page")
+    browser.post(f"/login/{OTHER}")
+    browser.get("/page")
+    merges = _merges(site.seen())
+    assert [account for _, account in merges] == [ACCOUNT, OTHER]
+    assert merges[0][0] != merges[1][0]
+
+
+def test_two_people_who_share_a_first_number_are_not_merged(clock):
+    site = Site()
+    first, second = site.browser(), site.browser()
+    first.get("/page")
+    second.get("/page")
+    for browser, account in ((first, ACCOUNT), (second, OTHER)):
+        browser.post(f"/login/{account}")
+        browser.get("/page")
+    events = site.seen()
+    assert [account for _, account in _merges(events)] == [ACCOUNT]
+    assert _numbers(events)[-1] == OTHER
+
+
+def test_refusing_later_joins_nothing(clock):
+    site = Site()
+    browser = site.browser()
+    browser.get("/page")
+    browser.headers["Sec-GPC"] = "1"
+    browser.post(f"/login/{ACCOUNT}")
+    browser.get("/page")
+    browser.put("/workspace", json={"ids": [str(uuid4())]})
+    assert _merges(site.seen()) == []
+
+
+@pytest.mark.parametrize("mark", ["", "a."])
+def test_a_forged_cookie_cannot_pull_in_someone_else(clock, mark):
+    site = Site()
+    for value in (OTHER, str(uuid4())):
+        browser = site.browser(
+            Cookie=f"{VISITOR_COOKIE}={mark}{value}.{'0' * 32}",
+            Authorization=f"Bearer {_token(ACCOUNT)}",
+        )
+        browser.get("/page")
+    assert _merges(site.seen()) == [] and OTHER not in site.wire.text
+
+
+def test_someone_elses_account_number_is_refused_everywhere(clock):
+    site = Site()
+    owner = site.browser(Authorization=f"Bearer {_token(ACCOUNT)}")
+    owner.put("/workspace", json={"ids": [OTHER]})
+    site.browser(**{"X-POSTHOG-DISTINCT-ID": OTHER}).get("/page")
+    site.seen()
+    assert all(OTHER not in (a, b) for a, b in _merges(site.wire.events))
+    assert OTHER not in _numbers(site.wire.events)
+
+
+def test_a_conversation_belongs_to_the_first_account_that_saves_it(clock):
+    site, conversation = Site(), str(uuid4())
+    for account in (ACCOUNT, OTHER):
+        owner = site.browser(Authorization=f"Bearer {_token(account)}")
+        owner.put("/workspace", json={"ids": [conversation]})
+    assert _merges(site.seen()) == [(conversation, ACCOUNT)]
+
+
+def test_a_later_visitor_on_a_known_network_gets_a_cookie(clock):
+    site = Site()
+    site.browser().get("/page")
+    clock.now = 100
+    late = site.browser()
+    late.get("/page")
+    late.get("/page")
+    late.get("/page", headers={"X-Forwarded-For": "198.51.100.20"})
+    events = site.seen()
+    assert _sources(events)[1:] == ["network", "cookie", "cookie"]
+    assert _numbers(events)[2] == _numbers(events)[3]
+
+
+@pytest.mark.parametrize("headers", [{"Sec-GPC": "1"}, {"DNT": "1"}, {"User-Agent": "Googlebot/2"}])
+def test_a_conversation_is_not_a_way_around_refusing(clock, headers):
+    site = Site()
+    body = {"message": "월세", "conversation_id": str(uuid4())}
+    TestClient(site.app, headers={"User-Agent": PHONE, **headers}).post("/ai/search", json=body)
+    assert _sources(site.seen()) == ["none"]
+
+
+def test_a_refresh_only_visit_keeps_the_earlier_number_for_the_merge(clock):
+    site = Site()
+    browser = site.browser()
+    browser.get("/page")
+    browser.cookies.set(REFRESH_COOKIE, _token(ACCOUNT, TokenKind.REFRESH))
+    browser.get("/page")
+    browser.get("/page", headers={"Authorization": f"Bearer {_token(ACCOUNT)}"})
+    events = site.seen()
+    assert _merges(events) == [(_numbers(events)[0], ACCOUNT)]
+
+
+def test_a_deeply_nested_body_does_not_break_the_request(clock):
+    server = TestClient(Site().app, headers={"User-Agent": PHONE}, raise_server_exceptions=False)
+    answer = server.post(
+        "/ai/search", content="[" * 30_000, headers={"Content-Type": "application/json"}
+    )
+    assert answer.status_code < 500
+
+
+def test_a_failure_to_identify_does_not_break_the_request(clock, monkeypatch):
+    monkeypatch.setattr(visitor_identity, "_fingerprint", lambda _request: 1 / 0)
+    assert Site().browser().get("/page").status_code == 200

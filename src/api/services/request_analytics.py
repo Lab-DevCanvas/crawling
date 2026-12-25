@@ -19,7 +19,6 @@ import json
 import logging
 import re
 import time
-from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -27,7 +26,9 @@ from typing import Any
 from src.api.services.request_audit import QUIET_PATHS, SERVER_ERROR
 from src.api.services.visitor_identity import (
     as_uuid,
+    claim,
     from_conversation,
+    refuses_tracking,
     remember_visitor,
     resolve_visitor,
 )
@@ -105,18 +106,14 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
         or request.url.path in QUIET_PATHS
     ):
         return await call_next(request)
-    browser = client_kind(str(request.headers.get("user-agent", ""))) == "browser"
-    visitor = resolve_visitor(request, browser=browser)
-    if not visitor.id and request.url.path.startswith(SEARCH_PREFIX):
-        visitor = from_conversation(visitor, await _request_body(request))
-    request.state.visitor = visitor
+    visitor = request.state.visitor = await _who(request)
     # 오류 핸들러는 제품 분석을 모른다. 알림에 적을 값만 요청에 실어 둔다. 식별자는 **식별 수준이
     # 허락한 것**이라 분석이 정한 값을 쓴다.
     bound = analytics_of(request)
     request.state.visitor_id = bound.visitor_id if bound is not None else ""
     request.state.visitor_links = bound.links() if bound is not None else {}
     if bound is not None and visitor.earlier_id:
-        _absorb(bound, visitor.earlier_id)
+        _absorb(bound, visitor.earlier_id, visitor.account_id)
     reads_bodies = bool(visitor.account_id) and not request.url.path.startswith(BODILESS_PREFIXES)
     call = _Call(request, time.perf_counter())
     if reads_bodies:
@@ -142,17 +139,31 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
     return response
 
 
-def _absorb(analytics: ProductAnalyticsPort, earlier_id: str) -> None:
-    """앞선 번호를 계정에 합친다. 실패해도 요청으로 전하지 않는다."""
+async def _who(request: Any) -> Visitor:
+    """누구의 요청인가. 정하지 못하면 익명으로 두고 요청은 그대로 처리한다."""
     try:
-        analytics.absorb(earlier_id)
+        kind = client_kind(str(request.headers.get("user-agent", "")))
+        visitor = resolve_visitor(request, browser=kind == "browser")
+        if (
+            not visitor.id
+            and request.url.path.startswith(SEARCH_PREFIX)
+            and kind != "bot"
+            and not refuses_tracking(request)
+        ):
+            visitor = from_conversation(visitor, await _request_body(request))
+        return visitor
+    except Exception as error:  # noqa: BLE001 - 분석 실패가 요청을 깨뜨리지 않는다
+        logger.warning("방문자를 정하지 못했다: %s", type(error).__name__)
+        return Visitor()
+
+
+def _absorb(analytics: ProductAnalyticsPort, earlier_id: str, account_id: str) -> None:
+    """앞선 번호를 계정에 **한 번만** 합친다. 실패해도 요청으로 전하지 않는다."""
+    try:
+        if claim(earlier_id, account_id):
+            analytics.absorb(earlier_id)
     except Exception as error:  # noqa: BLE001 - 분석 실패가 요청을 깨뜨리지 않는다
         logger.warning("앞선 번호를 합치지 못했다: %s", type(error).__name__)
-
-
-#: 이미 합친 대화. 저장할 때마다 같은 신호를 다시 보내지 않게 한다.
-_absorbed: OrderedDict[str, None] = OrderedDict()
-ABSORBED_LIMIT = 10_000
 
 
 def absorb_conversations(request: Any, conversation_ids: Iterable[str]) -> None:
@@ -163,16 +174,11 @@ def absorb_conversations(request: Any, conversation_ids: Iterable[str]) -> None:
     """
     analytics = analytics_of(request)
     account = visitor_of(request).account_id
-    if analytics is None or not account:
+    if analytics is None or not account or refuses_tracking(request):
         return
     for raw in conversation_ids:
-        number = as_uuid(raw)
-        if not number or number in _absorbed:
-            continue
-        _absorbed[number] = None
-        if len(_absorbed) > ABSORBED_LIMIT:
-            _absorbed.popitem(last=False)
-        _absorb(analytics, number)
+        if number := as_uuid(raw):
+            _absorb(analytics, number, account)
 
 
 def is_stream(response: Any) -> bool:
@@ -220,7 +226,8 @@ def _parsed(raw: bytes, size: int) -> object:
         return _too_large(size)
     try:
         value = json.loads(raw) if raw else None
-    except ValueError:
+    except (ValueError, RecursionError):
+        # 지나치게 깊이 겹친 본문은 ValueError가 아니라 RecursionError로 실패한다.
         return None
     return value if isinstance(value, dict | list | str) else None
 
