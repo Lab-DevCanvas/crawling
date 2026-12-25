@@ -1,12 +1,15 @@
 """관련성·자연어 필수 조건 판정. 구절 ID의 소유 관계와 조건별 근거를 검증한다."""
 
 from dataclasses import asdict
+from typing import NamedTuple
 
 from src.core.ports.ai_search import RelevancePort, RelevanceSelectionPort
 from src.core.services.search_trace import record
 from src.core.types.ai_search import (
+    FragmentSelection,
     RelevanceSelection,
     RelevantCandidate,
+    RelevantFragment,
     SearchCandidate,
     SearchCommand,
     SearchIntent,
@@ -69,6 +72,107 @@ intent.required_conditions가 비어 있으므로 조건 판정을 수행하지 
 """
 
 
+class _Fragment(NamedTuple):
+    """모델이 고를 수 있는 원문 구절 하나와 그 주인."""
+
+    detail_id: str
+    evidence_id: str
+    quote: str
+
+
+def _split_evidence(
+    candidates: list[SearchCandidate],
+) -> tuple[list[dict], dict[str, _Fragment]]:
+    """근거를 짧은 구절로 나눈다. 모델에 보낼 모양과, 돌아온 식별자를 되찾을 표를 함께 준다."""
+    fragments: dict[str, _Fragment] = {}
+    data = []
+    for ci, candidate in enumerate(candidates):
+        excerpts = []
+        for ei, evidence in enumerate(candidate.evidence):
+            text = evidence.original_quote
+            # 연속 부분 문자열을 그대로 보존한다. 겹침은 경계에 걸린 짧은 문장을 보완한다.
+            for start in range(0, len(text), 320):
+                quote = text[start : start + 400]
+                if not quote.strip():
+                    continue
+                fragment_id = f"c{ci}e{ei}p{start // 320}"
+                fragments[fragment_id] = _Fragment(candidate.detail_id, evidence.evidence_id, quote)
+                excerpts.append({"fragment_id": fragment_id, "text": quote, "kind": evidence.kind})
+        data.append({"candidate_id": f"c{ci}", "fragments": excerpts})
+    return data, fragments
+
+
+def _chosen_fragment(
+    choice: RelevantFragment, fragments: dict[str, _Fragment], seen: set[str]
+) -> _Fragment:
+    """모델이 고른 구절. 없는 구절이거나 같은 공고를 두 번 골랐으면 거절한다."""
+    fragment = fragments.get(choice.fragment_id)
+    if fragment is None or not choice.reason.strip():
+        raise AIProviderError("관련성 판정의 원문 구절 선택이 올바르지 않습니다.")
+    if fragment.detail_id in seen:
+        raise AIProviderError("관련성 판정의 공고 선택이 중복되었습니다.")
+    return fragment
+
+
+def _verify_conditions(
+    choice: RelevantFragment, detail_id: str, fragments: dict[str, _Fragment], required: int
+) -> tuple[bool, list[str]]:
+    """필수 조건이 모두 충족됐는가와 그 근거. 근거가 그 공고의 것이 아니면 거절한다."""
+    statuses: dict[int, str] = {}
+    citations: list[str] = []
+    for check in choice.conditions:
+        index = check.condition_index
+        if index in statuses or not 0 <= index < required:
+            raise AIProviderError("검색 조건 판정의 대상이 올바르지 않습니다.")
+        statuses[index] = check.status
+        if check.status != "unknown" and not check.fragment_ids:
+            raise AIProviderError("검색 조건 판정에 근거가 없습니다.")
+        for fragment_id in check.fragment_ids:
+            fragment = fragments.get(fragment_id)
+            if fragment is None or fragment.detail_id != detail_id:
+                raise AIProviderError("검색 조건의 근거가 해당 공고에 속하지 않습니다.")
+            citations.append(fragment.evidence_id)
+    return all(statuses.get(i) == "supported" for i in range(required)), citations
+
+
+async def _record_decisions(selection: FragmentSelection, fragments: dict[str, _Fragment]) -> None:
+    await record(
+        "condition_verification",
+        "received",
+        {
+            "decisions": [
+                {
+                    "candidate_id": fragments[choice.fragment_id].detail_id
+                    if choice.fragment_id in fragments
+                    else None,
+                    "reason": choice.reason,
+                    "conditions": [
+                        {
+                            **asdict(check),
+                            "evidence": [fragments.get(i) for i in check.fragment_ids],
+                        }
+                        for check in choice.conditions
+                    ],
+                }
+                for choice in selection.selected
+            ],
+        },
+    )
+
+
+async def _record_ignored(detail_id: str, choice: RelevantFragment) -> None:
+    """묻지 않은 조건에 답한 것은 쓰지 않고 그 사실만 남긴다."""
+    await record(
+        "condition_verification",
+        "ignored",
+        {
+            "candidate_id": detail_id,
+            "reason_code": "no_required_conditions",
+            "condition_indices": [check.condition_index for check in choice.conditions],
+        },
+    )
+
+
 class GroundedRelevanceJudge:
     def __init__(self, selector: RelevanceSelectionPort):
         self.selector = selector
@@ -76,107 +180,46 @@ class GroundedRelevanceJudge:
     async def select_relevant(
         self, command: SearchCommand, intent: SearchIntent, candidates: list[SearchCandidate]
     ) -> RelevanceSelection:
-        fragments: dict[str, tuple[str, str, str]] = {}
-        data = []
-        for ci, candidate in enumerate(candidates):
-            excerpts = []
-            for ei, evidence in enumerate(candidate.evidence):
-                text = evidence.original_quote
-                # 연속 부분 문자열을 그대로 보존한다. 겹침은 경계에 걸린 짧은 문장을 보완한다.
-                for start in range(0, len(text), 320):
-                    quote = text[start : start + 400]
-                    if not quote.strip():
-                        continue
-                    fragment_id = f"c{ci}e{ei}p{start // 320}"
-                    fragments[fragment_id] = (candidate.detail_id, evidence.evidence_id, quote)
-                    excerpts.append(
-                        {"fragment_id": fragment_id, "text": quote, "kind": evidence.kind}
-                    )
-            data.append({"candidate_id": f"c{ci}", "fragments": excerpts})
+        data, fragments = _split_evidence(candidates)
         selection = await self.selector.select_fragments(
             INSTRUCTIONS
             + (CONDITION_INSTRUCTIONS if intent.required_conditions else NO_CONDITION_INSTRUCTIONS),
             {"question": command.message, "intent": asdict(intent), "candidates": data},
         )
-        await record(
-            "condition_verification",
-            "received",
-            {
-                "decisions": [
-                    {
-                        "candidate_id": fragments.get(choice.fragment_id, (None,))[0],
-                        "reason": choice.reason,
-                        "conditions": [
-                            {
-                                **asdict(check),
-                                "evidence": [fragments.get(i) for i in check.fragment_ids],
-                            }
-                            for check in choice.conditions
-                        ],
-                    }
-                    for choice in selection.selected
-                ],
-            },
-        )
-        selected = []
-        seen = set()
-        rejected = set()
-        failures = []
+        await _record_decisions(selection, fragments)
+        selected: list[RelevantCandidate] = []
+        seen: set[str] = set()
+        rejected: set[str] = set()
+        failures: list[AIProviderError] = []
         for choice in selection.selected:
             try:
-                if choice.fragment_id not in fragments or not choice.reason.strip():
-                    raise AIProviderError("관련성 판정의 원문 구절 선택이 올바르지 않습니다.")
-                detail_id, evidence_id, quote = fragments[choice.fragment_id]
-                if detail_id in seen:
-                    raise AIProviderError("관련성 판정의 공고 선택이 중복되었습니다.")
-                seen.add(detail_id)
-                checks = {}
-                citations = [evidence_id]
-                checks_to_validate = choice.conditions if intent.required_conditions else []
+                fragment = _chosen_fragment(choice, fragments, seen)
+                seen.add(fragment.detail_id)
                 if choice.conditions and not intent.required_conditions:
-                    await record(
-                        "condition_verification",
-                        "ignored",
-                        {
-                            "candidate_id": detail_id,
-                            "reason_code": "no_required_conditions",
-                            "condition_indices": [
-                                check.condition_index for check in choice.conditions
-                            ],
-                        },
+                    await _record_ignored(fragment.detail_id, choice)
+                    supported, citations = True, [fragment.evidence_id]
+                else:
+                    supported, cited = _verify_conditions(
+                        choice, fragment.detail_id, fragments, len(intent.required_conditions)
                     )
-                for check in checks_to_validate:
-                    index = check.condition_index
-                    if index in checks or not 0 <= index < len(intent.required_conditions):
-                        raise AIProviderError("검색 조건 판정의 대상이 올바르지 않습니다.")
-                    checks[index] = check.status
-                    if check.status != "unknown" and not check.fragment_ids:
-                        raise AIProviderError("검색 조건 판정에 근거가 없습니다.")
-                    for fragment_id in check.fragment_ids:
-                        fragment = fragments.get(fragment_id)
-                        if fragment is None or fragment[0] != detail_id:
-                            raise AIProviderError("검색 조건의 근거가 해당 공고에 속하지 않습니다.")
-                        citations.append(fragment[1])
+                    citations = list(dict.fromkeys([fragment.evidence_id, *cited]))
                 # 누락·미상·불충족은 추천 자격이 아니다. 다른 후보의 검증은 계속한다.
-                if any(
-                    checks.get(i) != "supported" for i in range(len(intent.required_conditions))
-                ):
-                    continue
-                selected.append(
-                    RelevantCandidate(
-                        detail_id, list(dict.fromkeys(citations)), choice.reason, quote
+                if supported:
+                    selected.append(
+                        RelevantCandidate(
+                            fragment.detail_id, citations, choice.reason, fragment.quote
+                        )
                     )
-                )
             except AIProviderError as exc:
                 failures.append(exc)
-                candidate_id = fragments.get(choice.fragment_id, (None,))[0]
-                if candidate_id is not None:
-                    rejected.add(candidate_id)
+                known = fragments.get(choice.fragment_id)
+                if known is not None:
+                    rejected.add(known.detail_id)
                 await record(
                     "condition_verification",
                     "rejected",
                     {
-                        "candidate_id": candidate_id,
+                        "candidate_id": known.detail_id if known else None,
                         "reason_code": "invalid_condition_evidence",
                         "condition_indices": [check.condition_index for check in choice.conditions],
                     },

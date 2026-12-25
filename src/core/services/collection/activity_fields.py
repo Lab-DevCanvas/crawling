@@ -1,6 +1,7 @@
 """공개 수집 필드와 본문의 활동 장소·진행 문맥에서 확인한 참여 방식만 정규화한다."""
 
 import re
+from dataclasses import dataclass
 
 from src.core.services.refinement.value_normalization import REGION_CODES, normalize_regions
 
@@ -144,67 +145,92 @@ def _venue_lines(lines: list[str]) -> list[str]:
     return result
 
 
+def _fact_fields(facts: list[dict]) -> tuple[list[list[str]], set[str | None]]:
+    """출처가 칸으로 나눠 준 장소와 활동 방식."""
+    locations, modes = [], set()
+    for fact in facts:
+        if fact.get("key") not in ("location", "regions", "region"):
+            continue
+        locations.append(_places(fact["value"]))
+        if fact.get("label") in ("근무지", "활동지역") and re.fullmatch(
+            rf"(?:{_REMOTE}|{_LOCAL}|{_BOTH}|재택근무)", fact["value"].strip(), re.I
+        ):
+            modes.add(_mode(fact["value"]))
+    return locations, modes
+
+
+@dataclass(frozen=True)
+class _VenueLine:
+    """장소나 방식을 말하는 본문 한 줄."""
+
+    value: str
+    #: `장소:`처럼 앞에 붙은 이름. 없으면 비어 있다.
+    key: str = ""
+    names_venue: bool = False
+    #: 이름표 없이 문장으로 말한 것. 방식만 믿고 장소로는 쓰지 않는다.
+    is_statement: bool = False
+
+    def is_physical(self) -> bool:
+        """사람이 가야 하는 곳을 적었는가."""
+        return bool(
+            self.names_venue
+            and self.key != "장소"
+            and self.key.endswith("장소")
+            and (_ROOM.search(self.value) or _SITE.search(self.value))
+            and not _SKIP.search(self.value)
+            and not _NOT_A_PLACE.search(self.value)
+        )
+
+
+#: 장소 칸에 적혔지만 가야 하는 곳이 아닌 것.
+_NOT_A_PLACE = re.compile(
+    r"가상|메타버스|온라인|비\s*대면|원격|화상|홈페이지|사이트|https?://|문의|주최|수강권|플랫폼"
+)
+
+
+def _read_line(line: str) -> _VenueLine | None:
+    """한 줄을 읽는다. 장소나 방식을 말하지 않거나 확실하지 않으면 `None`이다."""
+    clean = re.sub(r"^[\W_ㆍ]+", "", line)
+    parts = re.split(r"[:：]", clean, maxsplit=1)
+    key = re.sub(r"\s+", "", parts[0]) if len(parts) == 2 else ""
+    if whole := _WHOLE.fullmatch(clean):
+        found = _VenueLine(whole[1], key)
+    elif _VENUE.fullmatch(key) or _FORMAT.fullmatch(key):
+        found = _VenueLine(parts[1], key, names_venue=bool(_VENUE.fullmatch(key)))
+    elif not _PHASE.search(clean) and _STATEMENT.search(clean):
+        found = _VenueLine(clean, key, is_statement=True)
+    else:
+        return None
+    return None if _PHASE.search(found.value) or _UNCERTAIN.search(found.value) else found
+
+
+def _agreed_regions(locations: list[list[str]]) -> list[str] | None:
+    """말한 곳마다 같은 지역이면 그 지역. 서로 다르면 비워 둔다."""
+    specific = [codes for codes in locations if codes and "NATIONWIDE" not in codes]
+    if specific:
+        agreed = all(set(codes) == set(specific[0]) for codes in specific)
+        return specific[0] if agreed else None
+    return ["NATIONWIDE"] if ["NATIONWIDE"] in locations else None
+
+
 def activity_fields(content: dict) -> dict:
     """같은 입력을 신규 수집과 기존 공고 보충에 쓴다. 상충하는 장소나 방식은 비워 둔다."""
-    locations = []
-    modes = set()
-    for fact in content.get("facts") or []:
-        if fact.get("key") in ("location", "regions", "region"):
-            locations.append(_places(fact["value"]))
-            if fact.get("label") in ("근무지", "활동지역") and re.fullmatch(
-                rf"(?:{_REMOTE}|{_LOCAL}|{_BOTH}|재택근무)", fact["value"].strip(), re.I
-            ):
-                modes.add(_mode(fact["value"]))
-    physical = False
+    locations, modes = _fact_fields(content.get("facts") or [])
     lines = (content.get("description") or "").splitlines()
-    for line in _venue_lines(lines):
-        clean = re.sub(r"^[\W_ㆍ]+", "", line)
-        whole = _WHOLE.fullmatch(clean)
-        parts = re.split(r"[:：]", clean, maxsplit=1)
-        key = re.sub(r"\s+", "", parts[0]) if len(parts) == 2 else ""
-        statement = False
-        if whole:
-            value = whole[1]
-            venue = False
-        elif _VENUE.fullmatch(key) or _FORMAT.fullmatch(key):
-            venue = bool(_VENUE.fullmatch(key))
-            value = parts[1]
-        elif not _PHASE.search(clean) and _STATEMENT.search(clean):
-            statement = True
-            value = clean
-            venue = False
-        else:
-            continue
-        if _PHASE.search(value) or _UNCERTAIN.search(value):
-            continue
-        mode = _mode(value)
-        if (
-            venue
-            and key != "장소"
-            and key.endswith("장소")
-            and (_ROOM.search(value) or _SITE.search(value))
-            and not _SKIP.search(value)
-            and not re.search(
-                r"가상|메타버스|온라인|비\s*대면|원격|화상|홈페이지|사이트|https?://|문의|주최|수강권|플랫폼",
-                value,
-            )
-        ):
-            physical = True
+    found = [one for line in _venue_lines(lines) if (one := _read_line(line))]
+    for one in found:
+        mode = _mode(one.value)
         if mode:
             modes.add(mode)
-        if venue or (not statement and mode == "OFFLINE"):
-            locations.append(_places(value))
-    result: dict = {}
-    if physical and not modes:
+        if one.names_venue or (not one.is_statement and mode == "OFFLINE"):
+            locations.append(_places(one.value))
+    if not modes and any(one.is_physical() for one in found):
         modes.add("OFFLINE")
     if not modes:
         modes.update(_poster_modes(lines))
+    result: dict = {}
     if len(modes) == 1:
         result["activity_mode"] = next(iter(modes))
-    specific = [codes for codes in locations if codes and "NATIONWIDE" not in codes]
-    if specific:
-        if all(set(codes) == set(specific[0]) for codes in specific):
-            result["activity_regions"] = specific[0]
-    elif ["NATIONWIDE"] in locations:
-        result["activity_regions"] = ["NATIONWIDE"]
+    if regions := _agreed_regions(locations):
+        result["activity_regions"] = regions
     return result

@@ -249,6 +249,32 @@ def description_frame(soup: BeautifulSoup) -> tuple[str, list[str]]:
     return doc.get_text("\n", strip=True), urls
 
 
+def _labelled_date(soup: BeautifulSoup, label: str) -> str | None:
+    """`시작일`·`마감일` 글자 옆 칸의 날짜. 구조가 다르면 없는 것으로 본다."""
+    span = next((one for one in soup.find_all("span") if one.get_text(strip=True) == label), None)
+    label_container = span.parent if span else None  # <div class="flex-none">
+    date_container = label_container.find_next_sibling("div") if label_container else None
+    date_span = date_container.find("span") if date_container else None
+    return date_span.get_text(strip=True) if date_span else None
+
+
+#: 화면에서 읽은 값이 있어도 구조화된 값으로 바꾸는 칸. 화면은 여러 직무를 섞어 보여 준다.
+_STRUCTURED_FIRST = ("job_category", "positions", "position_count", "detail_text")
+
+
+def _prefer_structured(result: dict, structured: dict) -> None:
+    """페이지에 함께 실려 온 구조화 값으로 빈 칸을 채우고 지역 이름을 맞춘다."""
+    for key, value in structured.items():
+        if value in (None, [], ""):
+            continue
+        if not result.get(key) or key in _STRUCTURED_FIRST:
+            result[key] = value
+    if result.get("location"):
+        result["location"] = " · ".join(
+            extract_region(value) or value for value in result["location"].split(" · ")
+        )
+
+
 def parse_detail(html_text: str, classification: dict, job_id: str | None = None) -> dict:
     """상세페이지 HTML에서 공고 필드 전체를 추출한다.
 
@@ -278,19 +304,8 @@ def parse_detail(html_text: str, classification: dict, job_id: str | None = None
 
     # ── 날짜: span("시작일"/"마감일") → 다음 형제 div > span ──
     for label, key in (("시작일", "start_date"), ("마감일", "deadline")):
-        for span in soup.find_all("span"):
-            if span.get_text(strip=True) != label:
-                continue
-            label_container = span.parent  # <div class="flex-none">
-            if label_container is None:
-                break
-            date_container = label_container.find_next_sibling("div")
-            if date_container is None:
-                break
-            date_span = date_container.find("span")
-            if date_span:
-                result[key] = parse_date(date_span.get_text(strip=True))
-            break
+        if written := _labelled_date(soup, label):
+            result[key] = parse_date(written)
 
     # ── 자격 조건 (QualificationItem) ────────────────────────
     qual = extract_qualification_items(soup)
@@ -307,17 +322,7 @@ def parse_detail(html_text: str, classification: dict, job_id: str | None = None
     try:
         queries = job_queries(html_text, job_id)
         if queries:
-            structured = structured_detail(queries, classification)
-            for key, value in structured.items():
-                if value not in (None, [], "") and (
-                    not result.get(key)
-                    or key in ("job_category", "positions", "position_count", "detail_text")
-                ):
-                    result[key] = value
-            if result.get("location"):
-                result["location"] = " · ".join(
-                    extract_region(value) or value for value in result["location"].split(" · ")
-                )
+            _prefer_structured(result, structured_detail(queries, classification))
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError("잡코리아 상세 구조 확인 실패") from exc
     text, urls = description_frame(soup)

@@ -311,60 +311,81 @@ def unknown_marketing_categories(repo_root: Path) -> list[str]:
     """
     import tomllib
 
-    known = set(_known_categories())
     violations: list[str] = []
-    for relative in (PLATFORM_DECLARATION, HASHTAG_DECLARATION, DIGEST_DECLARATION):
+    for relative, problems in (
+        (PLATFORM_DECLARATION, _platform_problems),
+        (HASHTAG_DECLARATION, _hashtag_problems),
+        (DIGEST_DECLARATION, _label_problems),
+    ):
+        where = relative.as_posix()
         try:
             declared = tomllib.loads(_read(repo_root, relative))
         except (OSError, tomllib.TOMLDecodeError) as error:
             violations.append(
-                f"{relative.as_posix()}를 읽지 못했다({type(error).__name__}) — "
+                f"{where}를 읽지 못했다({type(error).__name__}) — "
                 f"읽지 못한 것을 통과로 넘기면 이 검사가 조용히 꺼진다"
             )
             continue
-        if relative == PLATFORM_DECLARATION:
-            for name, platform in declared.get("platforms", {}).items():
-                for category in platform.get("prefers", ()):
-                    if category not in known:
-                        violations.append(
-                            f"{relative.as_posix()}의 `{name}.prefers`에 실재하지 않는 분야 "
-                            f"`{category}`가 있다 — 그 이름과 맞는 공고는 하나도 없고, 회차는 "
-                            f"소재를 찾지 못한 것으로 끝난다. 이름의 단일 출처는 "
-                            f"`CATEGORY_CHOICES`다"
-                        )
-            continue
-        if relative == DIGEST_DECLARATION:
-            labels = declared.get("labels", {})
-            for category in labels:
-                if category not in known:
-                    violations.append(
-                        f"{relative.as_posix()}에 실재하지 않는 분야 `{category}`의 표시 이름이 있다"
-                    )
-            for category in _known_categories():
-                if category not in labels:
-                    violations.append(
-                        f"{relative.as_posix()}에 분야 `{category}`의 표시 이름이 없다 — 그 분야는 "
-                        f"게시물과 카드에 영문 이름 그대로 찍힌다"
-                    )
-            continue
-        if not str(declared.get("default", "")).strip():
-            violations.append(
-                f"{relative.as_posix()}에 `default` 꼬리말이 없다 — 분야를 모르는 공고가 "
-                f"오는 순간 회차가 그 자리에서 죽는다"
-            )
-        tails = declared.get("hashtags", {})
-        for category in tails:
-            if category not in known:
-                violations.append(
-                    f"{relative.as_posix()}에 실재하지 않는 분야 `{category}`의 꼬리말이 있다"
-                )
-        for category in _known_categories():
-            if category not in tails:
-                violations.append(
-                    f"{relative.as_posix()}에 분야 `{category}`의 꼬리말이 없다 — 그 분야의 "
-                    f"글만 조용히 기본 꼬리말을 달고 나간다"
-                )
+        violations.extend(problems(where, declared))
     return violations
+
+
+def _platform_problems(where: str, declared: dict) -> list[str]:
+    known = set(_known_categories())
+    return [
+        f"{where}의 `{name}.prefers`에 실재하지 않는 분야 `{category}`가 있다 — 그 이름과 맞는 "
+        f"공고는 하나도 없고, 회차는 소재를 찾지 못한 것으로 끝난다. 이름의 단일 출처는 "
+        f"`CATEGORY_CHOICES`다"
+        for name, platform in declared.get("platforms", {}).items()
+        for category in platform.get("prefers", ())
+        if category not in known
+    ]
+
+
+def _label_problems(where: str, declared: dict) -> list[str]:
+    return _coverage_problems(
+        where,
+        declared.get("labels", {}),
+        noun="표시 이름",
+        subject="표시 이름이",
+        consequence="그 분야는 게시물과 카드에 영문 이름 그대로 찍힌다",
+    )
+
+
+def _hashtag_problems(where: str, declared: dict) -> list[str]:
+    missing_default = (
+        []
+        if str(declared.get("default", "")).strip()
+        else [
+            f"{where}에 `default` 꼬리말이 없다 — 분야를 모르는 공고가 "
+            f"오는 순간 회차가 그 자리에서 죽는다"
+        ]
+    )
+    return missing_default + _coverage_problems(
+        where,
+        declared.get("hashtags", {}),
+        noun="꼬리말",
+        subject="꼬리말이",
+        consequence="그 분야의 글만 조용히 기본 꼬리말을 달고 나간다",
+    )
+
+
+def _coverage_problems(
+    where: str, written: dict, *, noun: str, subject: str, consequence: str
+) -> list[str]:
+    """분야마다 하나씩 있어야 하는 표에서 모르는 이름과 빠진 이름."""
+    known = _known_categories()
+    unknown = [
+        f"{where}에 실재하지 않는 분야 `{category}`의 {subject} 있다"
+        for category in written
+        if category not in set(known)
+    ]
+    missing = [
+        f"{where}에 분야 `{category}`의 {noun}이 없다 — {consequence}"
+        for category in known
+        if category not in written
+    ]
+    return unknown + missing
 
 
 #: 평가 지표 선언 파일의 자리. 검사기가 **가리킨 저장소**의 것을 읽어야 한다 — 설치된 모듈의

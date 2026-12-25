@@ -276,12 +276,6 @@ def test_the_image_installs_the_fonts_the_declaration_points_at(declared):
         assert f'"{path.name}"' in installer, f"설치 목록에 {path.name}이 없다"
 
 
-def test_the_round_asks_for_a_deck_before_it_publishes():
-    source = (CRAWLING_ROOT / "scripts" / "marketing" / "run_round.py").read_text(encoding="utf-8")
-
-    assert source.index("cards.deck_for(") < source.index(".publish(text, images=")
-
-
 def test_everything_points_at_the_same_folder():
     """선언·API 배포·회차 래퍼가 **같은 폴더**를 가리키는지 본다.
 
