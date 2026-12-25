@@ -320,7 +320,9 @@ def test_two_people_who_share_a_first_number_are_not_merged(clock):
         browser.post(f"/login/{account}")
         browser.get("/page")
     events = site.seen()
-    assert [account for _, account in _merges(events)] == [ACCOUNT]
+    merges = _merges(events)
+    assert [account for _, account in merges] == [ACCOUNT, OTHER]
+    assert merges[0][0] != merges[1][0], "같은 번호를 두 계정에 합쳤다"
     assert _numbers(events)[-1] == OTHER
 
 
@@ -405,6 +407,27 @@ def test_a_deeply_nested_body_does_not_break_the_request(clock):
     assert answer.status_code < 500
 
 
-def test_a_failure_to_identify_does_not_break_the_request(clock, monkeypatch):
-    monkeypatch.setattr(visitor_identity, "_fingerprint", lambda _request: 1 / 0)
+@pytest.mark.parametrize("broken", ["_fingerprint", "refuses_tracking"])
+def test_a_failure_to_identify_does_not_break_the_request(clock, monkeypatch, broken):
+    monkeypatch.setattr(visitor_identity, broken, lambda _request: 1 / 0)
     assert Site().browser().get("/page").status_code == 200
+
+
+def test_a_failure_to_plant_the_cookie_does_not_break_the_response(clock, monkeypatch):
+    monkeypatch.setattr("src.api.auth.cookies.attach_visitor", lambda *_a, **_k: 1 / 0)
+    assert Site().browser().get("/page").status_code == 200
+
+
+def test_a_stranger_holding_a_joined_number_gets_a_new_one(clock):
+    """같은 망에서 함께 처음 와 번호가 같았던 사람은 앞 사람의 계정으로 세지 않는다."""
+    site = Site()
+    member, stranger = site.browser(), site.browser()
+    member.get("/page")
+    stranger.get("/page")
+    member.post(f"/login/{ACCOUNT}")
+    member.get("/page")
+    clock.now = 90_000
+    for _ in range(3):
+        stranger.get("/page")
+    joined, *_, second, third = _numbers(site.seen())
+    assert second == third != joined

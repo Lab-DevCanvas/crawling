@@ -126,6 +126,10 @@ class Claims:
                 self._owners.popitem(last=False)
         return True
 
+    def taken(self, number: str) -> bool:
+        with self._lock:
+            return number in self._owners
+
 
 _claims = Claims()
 
@@ -198,7 +202,8 @@ def resolve_visitor(request: Any, *, browser: bool) -> Visitor:
         return Visitor(device_id=tool, session_id=session, source=VisitorSource.BROWSER_TOOL)
     if refuses:
         return Visitor()
-    if cookie:
+    # 계정에 합친 번호를 로그인하지 않은 다른 브라우저가 들고 있으면 새 번호를 준다.
+    if cookie and (cookie_is_account or not _claims.taken(cookie)):
         return Visitor(device_id=cookie, session_id=session, source=VisitorSource.COOKIE)
     if browser and (fingerprint := _fingerprint(request)):
         number, source = _newcomers.number(fingerprint)
@@ -235,8 +240,8 @@ def remember_visitor(request: Any, response: Any, visitor: Visitor) -> None:
             return
         planted = visitor.id
     elif visitor.source is VisitorSource.COOKIE:
-        # 이미 있는 쿠키는 건드리지 않는다. 계정 번호라는 표시를 지우면 다음 계정에 합쳐진다.
-        planted = "" if number else visitor.id
+        # 쿠키에서 온 번호면 다시 심지 않는다. 계정 번호라는 표시를 지우면 다음 계정에 합쳐진다.
+        planted = "" if number == visitor.id else visitor.id
     elif visitor.source is VisitorSource.NETWORK:
         planted = _newcomers.next_number(visitor.id)
     else:
