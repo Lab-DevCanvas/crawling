@@ -108,3 +108,44 @@ def test_the_whole_search_follows_the_ranking():
     assert asyncio.run(found.search(command)).results
     empty = asyncio.run(nothing.search(command))
     assert (empty.status, empty.results) == ("no_results", [])
+
+
+def test_nothing_fits_is_not_a_failure_even_when_meaning_search_is_down():
+    """의미 검색이 멈췄어도 후보를 보고 내린 판단이다. 다시 시도하라고 하지 않는다."""
+    from tests.unit.test_ai_search import Backend, service
+
+    class Down:
+        async def embed(self, text, *, document=False):
+            raise AIProviderError(status_code=402)
+
+    class Unlikely:
+        async def decide(self, state, questions):
+            return {q.name: Verdict(YES, 0.01) for q in questions}
+
+    down = Down()
+    searched = service(
+        Backend(), embedding=down, vector=down, reranker=DecisionReranker(Unlikely())
+    )
+    empty = asyncio.run(searched.search(SearchCommand("데이터 분석 공모전 추천해줘")))
+    assert (empty.status, empty.results) == ("degraded", [])
+    assert "찾지 못했습니다" in empty.answer
+
+
+@pytest.mark.parametrize(("final", "kept"), [(False, ["a", "job"]), (True, ["a", "b"])])
+def test_each_kind_keeps_a_place_unless_the_order_is_final(final, kept):
+    from tests.unit.test_ai_search import Backend, candidate, service
+
+    class Same:
+        final_order = final
+
+        async def rerank(self, query, candidates, limit):
+            return candidates[:limit]
+
+    backend = Backend()
+    job = candidate("job")
+    job.document["category"] = "job"
+    backend.candidates = [candidate("a"), candidate("b"), job]
+    found = asyncio.run(
+        service(backend, reranker=Same()).search(SearchCommand("데이터 추천", limit=2))
+    )
+    assert [result.detail_id for result in found.results] == kept

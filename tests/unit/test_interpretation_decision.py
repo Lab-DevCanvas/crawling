@@ -12,8 +12,10 @@ import pytest
 from src.core.ports.decision import NO, YES, Verdict, YesNo
 from src.core.services.search_interpretation_decision import (
     _CATEGORY_MEANINGS,
+    _MAX_TOPICS,
     DecisionInterpreter,
     DecisionWithGeneratedQuery,
+    _topics,
     rule_keywords,
 )
 from src.core.types.ai_search import SearchCommand, SearchFilters, SearchIntent
@@ -228,3 +230,10 @@ def test_a_blank_question_has_no_keywords():
     질문에 공백 한 칸을 낱말로 넣는 구현도 맞는 것이 된다.
     """
     assert rule_keywords("   ") == []
+
+
+def test_when_topics_overflow_the_likeliest_stay_in_the_order_they_were_said():
+    words = [f"낱말{n}" for n in range(_MAX_TOPICS + 2)]
+    verdicts = [Verdict(YES, 0.6), Verdict(YES, 0.55), *[Verdict(YES, 0.9)] * _MAX_TOPICS]
+    assert _topics(words, verdicts) == words[2:]
+    assert _topics(words, [Verdict(NO, 0.1)] * len(words)) == []

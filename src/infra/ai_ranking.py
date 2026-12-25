@@ -13,6 +13,8 @@ _DEPTH = 30
 
 
 class GoogleReranker:
+    final_order = False
+
     def __init__(
         self,
         project: str,

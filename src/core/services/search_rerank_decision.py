@@ -61,6 +61,8 @@ def posting_card(candidate: SearchCandidate) -> dict[str, object]:
 class DecisionReranker:
     """`RerankerPort` 구현. 확률이 같으면 앞선 순위를 지킨다."""
 
+    final_order = True
+
     def __init__(self, decision: DecisionPort):
         self.decision = decision
 

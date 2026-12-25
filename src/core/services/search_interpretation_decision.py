@@ -24,7 +24,7 @@ import re
 from collections.abc import Callable
 
 from src.core.ports.ai_search import QueryInterpreterPort
-from src.core.ports.decision import YES, Choice, DecisionPort, Question, YesNo
+from src.core.ports.decision import YES, Choice, DecisionPort, Question, Verdict, YesNo
 from src.core.services.refinement.value_normalization import REGION_NAMES
 from src.core.types.ai_search import SearchCommand, SearchFilters, SearchIntent
 
@@ -176,6 +176,16 @@ _REGION_CONFIDENCE = 0.7
 #: 낱말마다 묻기 전에 뽑아 둘 수. 모델이 추려 주므로 룰만 쓸 때보다 넉넉히 뽑는다.
 _ASKED_KEYWORDS = 10
 
+#: 남길 주제어의 수. 검색 조건이 받는 낱말 수와 같다.
+_MAX_TOPICS = 6
+
+
+def _topics(words: list[str], verdicts: list[Verdict]) -> list[str]:
+    """주제어라고 한 낱말. 검색이 쓰는 수보다 많으면 확률이 큰 것을 남기고 말한 순서를 지킨다."""
+    said = [n for n, verdict in enumerate(verdicts) if verdict.value == YES]
+    likely = sorted(said, key=lambda n: -(verdicts[n].confidence or 0))[:_MAX_TOPICS]
+    return [words[n] for n in sorted(likely)]
+
 
 class DecisionInterpreter:
     """조건은 **분류**로 고르고, 벡터 질의는 사용자 문장을 그대로 쓴다.
@@ -267,7 +277,7 @@ class DecisionInterpreter:
     async def interpret(self, command: SearchCommand, as_of: str) -> SearchIntent:
         words = self.keywords(command.message)
         verdicts = await self.decision.decide(command.message, self._questions(words))
-        topics = [w for n, w in enumerate(words) if verdicts[f"word_{n}"].value == YES]
+        topics = _topics(words, [verdicts[f"word_{n}"] for n in range(len(words))])
         region = verdicts["region"]
         certain = (region.confidence or 0) >= _REGION_CONFIDENCE
         category = verdicts["category"].value if self.categories else _ANY

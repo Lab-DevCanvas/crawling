@@ -399,6 +399,8 @@ def test_vector_and_rerank_fallbacks():
         async def search(self, vector, limit, within=None):
             raise AISearchUnavailableError()
 
+        final_order = False
+
         async def rerank(self, query, candidates, limit):
             raise AIProviderError()
 

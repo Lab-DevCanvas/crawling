@@ -38,6 +38,9 @@ class VectorRetrieverPort(Protocol):
 
 
 class RerankerPort(Protocol):
+    #: 이 순서가 최종인가. 거짓이면 뒤에서 유형마다 한 자리씩 남겨 둔다.
+    final_order: bool
+
     async def rerank(
         self, query: str, candidates: list[SearchCandidate], limit: int
     ) -> list[SearchCandidate]:
