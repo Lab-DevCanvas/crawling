@@ -750,9 +750,10 @@ class AISearchService:
                 reverse=True,
             )
         started, entered = time.monotonic(), self._marks(run.candidates)
+        # 낱말로만 찾을 때는 유형별로 한 자리씩 주지 않는다. 판정이 없어 무관한 공고가 그대로 남는다.
         run.candidates = (
             run.candidates[: run.command.limit]
-            if run.references
+            if run.references or run.words_only
             else relevance_pool(run.candidates, run.intent, run.command.limit)
         )
         await self._observe(run.request_id, "limit", entered, run.candidates, started)
