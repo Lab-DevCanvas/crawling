@@ -4,6 +4,10 @@
 > 현재 디렉토리 트리와 네이밍 규칙은 대응 문서를 본다. 이 파일이 생기기 전의 구조 이전 이력은
 > [`migration.md`](./migration.md)에 있다.
 
+## 2026-12-25 — v1.83 순위 재채점 도구
+
+- `scripts/score_search_runs.py`를 트리에 더했다.
+
 ## 2026-12-25 — v1.82 분류 모델 재정렬 모듈
 
 - `src/core/services/search_rerank_decision.py`를 트리에 더했다.
