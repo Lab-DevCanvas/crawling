@@ -243,7 +243,6 @@ def test_one_supported_condition_does_not_override_another_condition(second):
 def test_invalid_candidate_does_not_discard_independent_valid_candidate():
     from src.core.services.search_trace import SearchTrace, active_trace
     from src.core.types.ai_search import ConditionEvidence
-    from tests.unit.test_search_trace import Store
 
     class MixedSelector:
         async def select_fragments(self, instructions, data):
@@ -259,8 +258,8 @@ def test_invalid_candidate_does_not_discard_independent_valid_candidate():
             )
 
     async def run():
-        store = Store()
-        token = active_trace.set(SearchTrace("mixed", store))
+        trace = SearchTrace("mixed", None)
+        token = active_trace.set(trace)
         try:
             result = await GroundedRelevanceJudge(MixedSelector()).select_relevant(
                 SearchCommand("무료"),
@@ -270,9 +269,9 @@ def test_invalid_candidate_does_not_discard_independent_valid_candidate():
         finally:
             active_trace.reset(token)
         assert [item.detail_id for item in result.selected] == ["b"]
-        rejected = [r for r in store.rows if r["status"] == "rejected"]
-        assert rejected[0]["data"]["candidate_id"] == "a"
-        assert rejected[0]["data"]["condition_indices"] == [7]
+        rejected = [e for e in trace.events if e.status == "rejected"]
+        assert rejected[0].data["candidate_id"] == "a"
+        assert rejected[0].data["condition_indices"] == [7]
 
     asyncio.run(run())
 
@@ -305,7 +304,6 @@ def test_unsolicited_condition_does_not_reject_relevant_candidate(preferences, s
     from src.core.services.search_relevance import CONDITION_INSTRUCTIONS, NO_CONDITION_INSTRUCTIONS
     from src.core.services.search_trace import SearchTrace, active_trace
     from src.core.types.ai_search import ConditionEvidence
-    from tests.unit.test_search_trace import Store
 
     class UnsolicitedSelector:
         async def select_fragments(self, instructions, data):
@@ -320,8 +318,8 @@ def test_unsolicited_condition_does_not_reject_relevant_candidate(preferences, s
             )
 
     async def run():
-        store = Store()
-        token = active_trace.set(SearchTrace("no-conditions", store))
+        trace = SearchTrace("no-conditions", None)
+        token = active_trace.set(trace)
         try:
             result = await GroundedRelevanceJudge(UnsolicitedSelector()).select_relevant(
                 SearchCommand("서울 데이터 분석 인턴 모집"),
@@ -332,8 +330,8 @@ def test_unsolicited_condition_does_not_reject_relevant_candidate(preferences, s
             active_trace.reset(token)
         assert [item.detail_id for item in result.selected] == ["a"]
         assert result.selected[0].citation_ids == ["a:e"]
-        ignored = [row for row in store.rows if row["status"] == "ignored"]
-        assert ignored[0]["data"] == {
+        ignored = [e for e in trace.events if e.status == "ignored"]
+        assert ignored[0].data == {
             "candidate_id": "a",
             "reason_code": "no_required_conditions",
             "condition_indices": [0],

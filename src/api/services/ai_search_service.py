@@ -311,6 +311,7 @@ class AISearchService:
                 },
                 (time.monotonic() - trace.started) * 1000,
             )
+            await trace.flush()
             logger.info(
                 "ai_search request_id=%s status=%s count=%d trace_storage=%s",
                 request_id,
@@ -351,6 +352,8 @@ class AISearchService:
             if admitted:
                 self.admission.leave()
             active_trace.reset(token)
+            # 실패·취소·시간 초과로 끝난 요청의 기록은 여기서 저장된다.
+            await trace.flush()
 
     def _remember(self, command: SearchCommand, result: SearchResult) -> None:
         """실사용 질문을 남긴다. **실패를 삼킨다.**
