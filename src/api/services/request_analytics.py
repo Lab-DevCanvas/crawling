@@ -129,7 +129,7 @@ async def measure_requests(request: Any, call_next: Callable[[Any], Awaitable[An
     call.answered(response.status_code)
     # 식별 수준이 허락한 번호가 아니면 쿠키도 심지 않는다.
     if visitor.id and request.state.visitor_id == visitor.id:
-        remember_visitor(request, response, visitor)
+        _remember(request, response, visitor)
     if reads_bodies and _is_json(response.headers.get("content-type")):
         response.body_iterator = _recorded(response.body_iterator, call)
     elif is_stream(response):
@@ -155,6 +155,14 @@ async def _who(request: Any) -> Visitor:
     except Exception as error:  # noqa: BLE001 - 분석 실패가 요청을 깨뜨리지 않는다
         logger.warning("방문자를 정하지 못했다: %s", type(error).__name__)
         return Visitor()
+
+
+def _remember(request: Any, response: Any, visitor: Visitor) -> None:
+    """쿠키를 심는다. 실패해도 응답은 그대로 나간다."""
+    try:
+        remember_visitor(request, response, visitor)
+    except Exception as error:  # noqa: BLE001 - 분석 실패가 요청을 깨뜨리지 않는다
+        logger.warning("방문자 쿠키를 심지 못했다: %s", type(error).__name__)
 
 
 def _absorb(analytics: ProductAnalyticsPort, earlier_id: str, account_id: str) -> None:
