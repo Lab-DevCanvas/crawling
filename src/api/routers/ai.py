@@ -39,6 +39,8 @@ async def search_ai(
     result = await service.search(
         to_search_command(request), request_id=get_correlation_id(http_request)
     )
+    if result.fault is not None:
+        report_stream_error(http_request, result.fault)
     return to_search_response(result)
 
 

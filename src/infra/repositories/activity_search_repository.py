@@ -14,10 +14,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 from bson import ObjectId
 from pymongo.collection import Collection
 
+from src.core.services.activity_period import EXPIRED
 from src.infra.repositories.activity_query_builder import (
     ELIGIBILITY_FIELD_PATH,
     build_deadline_clause,
@@ -27,6 +29,24 @@ from src.infra.repositories.activity_query_builder import (
 )
 
 logger = logging.getLogger("taco_infocroll.api")
+
+#: 검색 목차가 읽는 필드 — 조건 판정(`search_policy.matches`)이 보는 것과 색인할 글이다.
+CATALOG_FIELDS = (
+    "title",
+    "organization.name",
+    "summary",
+    "eligibility_description",
+    "category",
+    "regions",
+    "status",
+    "publish_status",
+    "merged_into",
+    "source_unavailable",
+    "period_start",
+    "period_end",
+    "period_status",
+    "benefits.amount_krw",
+)
 
 
 class ActivitySearchRepository:
@@ -113,6 +133,17 @@ class ActivitySearchRepository:
         total = self._collection.count_documents(regex_query)
         cursor = self._collection.find(regex_query).sort("last_seen_at", -1).skip(skip).limit(limit)
         return list(cursor), total
+
+    def open_postings(self, today: date) -> list[dict]:
+        """모집 중인 공개 공고의 검색용 필드. 본문·자격 규칙은 싣지 않아 전체를 한 번에 읽는다."""
+        query = build_filter_query()
+        query["status"] = {"$nin": ["CLOSED", "CANCELLED"]}
+        # 마감일이 있으면 그 날짜가, 없으면 기간 상태가 말한다(`search_policy.is_closed`와 같은 판정).
+        query["$nor"] = [
+            {"period_end": {"$gt": "", "$lt": today.isoformat()}},
+            {"period_end": {"$in": [None, ""]}, "period_status": EXPIRED},
+        ]
+        return list(self._collection.find(query, dict.fromkeys(CATALOG_FIELDS, 1)))
 
     def find_many_cursor(
         self,

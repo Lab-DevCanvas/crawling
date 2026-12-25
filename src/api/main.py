@@ -18,6 +18,7 @@ FastAPI 앱 엔트리포인트.
 """
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -27,7 +28,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.api.auth.csrf import refuse_cross_site_writes
 from src.api.auth.dependencies import require_operator
-from src.api.deps import build_product_analytics, verify_search_assembly
+from src.api.deps import build_product_analytics, verify_search_assembly, warm_search_catalog
 from src.api.errors.delivery import ReportQueue
 from src.api.errors.handlers import (
     app_error_handler,
@@ -65,6 +66,13 @@ from src.shared.observability.logging_setup import configure_logging
 settings = get_settings()
 
 
+def _warm_search() -> None:
+    try:
+        warm_search_catalog(get_db())
+    except SearchVariantSetupError:
+        pass  # 기동 확인이 이미 알렸다.
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging(settings)
@@ -99,6 +107,9 @@ async def lifespan(_app: FastAPI):
     except SearchVariantSetupError as error:
         _app.state.search_variant_error = str(error)
         logger.error("검색 조합을 조립할 수 없습니다(health가 실패한다): %s", error)
+    # 첫 검색이 목차를 만드는 시간을 기다리지 않게 뒤에서 미리 만든다.
+    if settings.ai_search_enabled:
+        threading.Thread(target=_warm_search, name="search-catalog-warm", daemon=True).start()
     # 서버 오류를 사람에게 알리는 수단. **여기서 한 번 만든다** — 요청마다 만들면 가릴 값을
     # 매번 다시 모은다. 주소가 비면 보내는 쪽이 조용히 꺼지므로, 켜고 끄는 스위치를 따로 두지
     # 않는다(값이 스위치다).

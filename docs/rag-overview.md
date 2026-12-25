@@ -1,4 +1,4 @@
-> 버전: 1.4 · 최종 갱신: 2026-12-08
+> 버전: 1.5 · 최종 갱신: 2026-12-25
 > 역할/범위: RAG 작업 전체를 읽기 위한 통합 안내서다. **지금 어떤 조합이 돌고 있고 모듈을 어떻게
 > 갈아끼우며, 품질을 무엇으로 재고 그 정답집이 어디에 쌓이는지**를 여기서 출발해 찾는다. 세부 동작은
 > 소유 문서에 연결하고, 실행 이력은 [누적 작업 기록](../logs/rag-delivery.md), 향후 작업은
@@ -44,12 +44,12 @@ flowchart TD
 단일 출처는 `pipelines/variants.toml`이고, 축별 선택지의 전체 표는
 [조합 레퍼런스](./rag-variants-reference.md)가 **자동 생성**으로 들고 있다.
 
-운영이 쓰는 조합은 **`baseline`** 하나다(선언의 `default`). 축별로:
+운영이 쓰는 조합은 **`scoped`** 하나다(선언의 `default`). 축별로:
 
-| 축 | `baseline`의 값 | 바꿀 수 있나 |
+| 축 | `scoped`의 값 | 바꿀 수 있나 |
 |---|---|---|
 | 질의 해석 `query_interpreter` | `google` | 예 — `decision_raw`·`decision_llm` 선택지 있음 |
-| 키워드 검색 `keyword_retriever` | `activity` | 예 — `activity_substring` |
+| 키워드 검색 `keyword_retriever` | `catalog` | 예 — `activity`·`activity_substring`. `catalog`만 벡터 검색의 범위까지 함께 좁힌다 |
 | 임베딩 `embedding` | `google` | 예 — `none`(키워드만 쓰는 조합) |
 | 벡터 검색 `vector_retriever` | `search_index` | 예 — `none` |
 | 적합성 판정 `relevance` | `grounded` | 예 — `decision_fragment`·`decision_binary`·`decision_then_grounded` |
@@ -58,9 +58,9 @@ flowchart TD
 | 색인 모델·차원 | `gemini-embedding-001` / 768 | 예 — 바꾸면 **세대를 새로 만들어야** 한다 |
 | 자르기 `chunker` | `char-v1` | 예 — `fields-v1`·`context-v1` |
 
-선언에 이름이 붙어 있는 조합은 열 개다(`baseline`, `keyword-only`, `fields-chunking`,
+선언에 이름이 붙어 있는 조합은 여럿이다(`scoped`, `baseline`, `keyword-only`, `fields-chunking`,
 `substring-keyword`, `decision-fragment`, `decision-binary`, `decision-then-grounded`,
-`decision-interpreter`, `decision-interpreter-llm`, `context-chunking`). **이 목록과 축별 값의
+`decision-interpreter`, `decision-interpreter-llm`, `context-chunking`, `split-chunking`). **이 목록과 축별 값의
 소유자는 선언 파일이다** — 위 표는 길잡이이고, 정확한 값은 선언과 자동 생성 레퍼런스를 본다.
 
 ## 모듈을 갈아끼우는 법 — 세 갈래

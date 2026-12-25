@@ -5,7 +5,7 @@ import copy
 import hashlib
 import json
 import re
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, timedelta
 
 from src.core.services.refinement.value_normalization import normalize_regions
@@ -40,7 +40,7 @@ CHUNGBUK/CHUNGNAM/JEONBUK/JEONNAM/GYEONGBUK/GYEONGNAM/JEJU/NATIONWIDE 코드다.
 현행 regions는 지역 역할이 구분되지 않는다. 거주/근무/활동 장소를 구분하는 조건은
 region 필터로 추측하지 말고 required_conditions에 역할까지 보존한다.
 category는 한 유형만 명시적으로 요구할 때만 설정한다. 공모전=contest, 대외활동·교육=activity,
-채용 공고=job, 인턴=internship, 장학금=scholarship, 정책=government-policy다.
+채용 공고=job, 인턴=internship, 장학금=scholarship, 정책·지원금·수당=youth-policy다.
 여러 유형을 함께 요청하면 category=null로 두고 semantic_query에 모두 보존한다.
 취업 희망·취업 준비는 목적이며 채용 공고만 달라는 뜻이 아니다. 이를 job 필터로 바꾸지 마라.
 예: 'IT 관련 취업을 희망하는데 공모전이나 정책, 취업 관련을 찾아줘'는 추천 요청이며
@@ -258,6 +258,28 @@ def is_closed(document: dict, today: date) -> bool:
     return end < today if end else document.get("period_status") == "expired"
 
 
+#: "정책"을 찾는 질문이 보아야 하는 분류. 분류 체계의 정책 묶음 중 자기 조건이 따로 있는
+#: 장학금만 뺀 것이다. 옛 값 하나만 보면 새 분류로 옮겨 간 거의 모든 정책이 결과에서 빠진다.
+POLICY_CATEGORIES = frozenset({"youth-policy", "government-policy", "housing"})
+
+
+def may_match(document: dict, intent: SearchIntent, today: date) -> bool:
+    """본문을 읽기 전의 판정 — **확실히 어긋나는 것만** 거른다.
+
+    지역·혜택이 비어 있는 공고는 통과시킨다. 그 값은 본문에서 채워질 수 있고
+    (`candidate_matches`), 여기서 빼면 확인할 기회 자체가 사라진다.
+    """
+    f = intent.filters
+    has_amount = any(b.get("amount_krw") is not None for b in document.get("benefits") or [])
+    relaxed = replace(
+        f,
+        region=f.region if document.get("regions") else None,
+        min_benefit=f.min_benefit if has_amount else None,
+        max_benefit=f.max_benefit if has_amount else None,
+    )
+    return matches(document, replace(intent, filters=relaxed), today)
+
+
 def matches(document: dict, intent: SearchIntent, today: date) -> bool:
     """명시 필터에서 미상 값을 통과시키지 않는다. 공개·병합 정책은 항상 강제한다."""
     if document.get("source_unavailable"):
@@ -275,12 +297,15 @@ def matches(document: dict, intent: SearchIntent, today: date) -> bool:
             return False
         if not re.search(r"장학|\bscholarship\b", document.get("title") or "", re.I):
             return False
+    elif f.category in ("youth-policy", "government-policy"):
+        if document.get("category") not in POLICY_CATEGORIES:
+            return False
     elif f.category and document.get("category") != f.category:
         return False
     if (
         f.region
-        and f.region not in document.get("regions", [])
-        and "NATIONWIDE" not in document.get("regions", [])
+        and f.region not in (document.get("regions") or [])
+        and "NATIONWIDE" not in (document.get("regions") or [])
     ):
         return False
     start, end = parse_date(document.get("period_start")), parse_date(document.get("period_end"))
@@ -301,7 +326,7 @@ def matches(document: dict, intent: SearchIntent, today: date) -> bool:
             return False
     amounts = [
         b["amount_krw"]
-        for b in document.get("benefits", [])
+        for b in document.get("benefits") or []
         if isinstance(b.get("amount_krw"), (int, float))
     ]
     if f.min_benefit is not None and (not amounts or max(amounts) < f.min_benefit):

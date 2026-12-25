@@ -71,6 +71,9 @@ class _Backend:
     async def interpret(self, command, as_of):
         return self.intent
 
+    async def within(self, intent):
+        return None
+
     async def retrieve(self, intent, limit):
         return list(self.candidates)
 

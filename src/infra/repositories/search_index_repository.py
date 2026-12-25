@@ -351,8 +351,32 @@ class SearchIndexRepository:
         except Exception:
             raise AISearchUnavailableError("관심사 비교 색인에 연결하지 못했습니다.") from None
 
-    async def search(self, vector: list[float], limit: int) -> list[SearchCandidate]:
+    def _search_within(self, vector: list[float], limit: int, ids: list[str]) -> list[str]:
+        """정해진 공고 안에서 가까운 순. **전부 비교한다.**
+
+        근사 색인은 가까운 청크를 먼저 뽑고 조건으로 거르므로, 조건에 맞는 공고가 드물면 자리가
+        비어 돌아온다. 모집 중인 공고는 몇천 건이라 모두 비교해도 수십 ms다.
+        """
+        with self._connect() as connection:
+            connection.read_only = True
+            if self._generation_identity(connection) != self.identity:
+                raise ValueError("index generation not ready or model/chunking mismatch")
+            connection.execute("SELECT set_config('jit', 'off', true)")
+            rows = connection.execute(
+                """SELECT detail_id FROM rag_chunks WHERE generation=%s AND detail_id=ANY(%s)
+                   GROUP BY detail_id ORDER BY MIN(embedding <=> %s::vector), detail_id LIMIT %s""",
+                (self.generation, ids, self._vector(vector), limit),
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    async def search(
+        self, vector: list[float], limit: int, within: list[str] | None = None
+    ) -> list[SearchCandidate]:
         def read():
+            if within is not None:
+                # 번호만 준다. 본문은 부르는 쪽이 원장에서 읽는다.
+                found = self._search_within(vector, limit, within) if within else []
+                return [SearchCandidate(detail_id, {}, "") for detail_id in found]
             from psycopg import IsolationLevel, sql
 
             with self._connect() as connection:

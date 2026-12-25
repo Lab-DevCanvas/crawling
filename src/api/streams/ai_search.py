@@ -21,7 +21,7 @@ def search_stream(
     *,
     on_error: Callable[[Exception], object] | None = None,
 ) -> StreamingResponse:
-    """`on_error`는 검색이 터졌을 때 한 번 불린다. 응답이 이미 시작돼 중앙 핸들러가 보지 못하는
+    """`on_error`는 검색이 터졌거나 공급자 없이 답했을 때 한 번 불린다. 응답이 이미 시작돼 중앙 핸들러가 보지 못하는
     오류를 부르는 쪽이 남기기 위한 것이다."""
     request_id = request_id or str(uuid4())
 
@@ -35,6 +35,8 @@ def search_stream(
         async def produce():
             try:
                 result = await service.search(command, progress=progress, request_id=request_id)
+                if on_error is not None and result.fault is not None:
+                    on_error(result.fault)
                 await queue.put(("result", to_search_response(result).model_dump_json()))
             except Exception as exc:
                 if on_error is not None:
