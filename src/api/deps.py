@@ -594,12 +594,12 @@ def build_ai_search_service(
         _keyword_substring=lambda: ActivityRetriever(
             ActivityRepository(db), MongoRawDocumentReader(db), keyword_match="substring"
         ),
-        # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
-        # 하는 것은 모델이고, 그것은 선언이 소유한다.
         _keyword_catalog=lambda: CatalogRetriever(
             ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db)),
             get_search_catalog(db),
         ),
+        # 세대 이름은 배포가 소유한다(표본 원장과 운영 원장이 서로 다른 세대를 쓴다). 맞아야
+        # 하는 것은 모델이고, 그것은 선언이 소유한다.
         _vector=lambda: SearchIndexRepository(
             s.ai_postgres_dsn,
             s.search_index_generation,

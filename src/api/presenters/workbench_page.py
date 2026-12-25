@@ -774,6 +774,7 @@ function summarizeScores(scores) {
   return Object.entries(scores || {}).map(
     ([name, v]) => name + " " + v.found + "/" + v.expected_total
       + (v.empty_expected ? " (빈 답 " + v.correctly_empty + "/" + v.empty_expected + ")" : "")
+      + (v.ndcg != null ? " 순위 " + v.ndcg.toFixed(2) : "")
   ).join(" · ");
 }
 

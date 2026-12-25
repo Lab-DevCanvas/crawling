@@ -12,7 +12,7 @@ from src.core.ports.raw_document_reader import RawDocumentReaderPort
 from src.core.services.activity_period import today_kst
 from src.core.services.refinement.text_extraction import extract_raw_text
 from src.core.services.search_enrichment import enrich_search_document
-from src.core.services.search_policy import document_version, fuse
+from src.core.services.search_policy import POLICY_CATEGORIES, document_version, fuse
 from src.core.types.ai_search import Evidence, SearchCandidate, SearchIntent
 from src.infra.search_catalog import OpenPostingCatalog
 from src.shared.errors.ai_search import AISearchUnavailableError
@@ -105,13 +105,15 @@ class ActivityRetriever:
             if intent.filters.category == "scholarship":
                 # 원장의 기존 정책·활동 분류에 들어 있는 장학 공고도 검증할 기회를 준다.
                 keywords = list(dict.fromkeys(["장학", *intent.keywords]))
+            # 원장의 분류 값 하나로 좁힐 수 없는 유형이다. 부르는 쪽이 `matches`로 거른다.
+            spans_categories = (
+                intent.filters.category in {"internship", "scholarship"} | POLICY_CATEGORIES
+            )
             for keyword in keywords:
                 docs, _ = self.repository.find_many(
                     keyword=keyword,
                     keyword_match=self.keyword_match,
-                    category=None
-                    if intent.filters.category in {"internship", "scholarship"}
-                    else intent.filters.category,
+                    category=None if spans_categories else intent.filters.category,
                     limit=limit,
                 )
                 rankings.append([SearchCandidate(str(d["_id"]), d, "") for d in docs])

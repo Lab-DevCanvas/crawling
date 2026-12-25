@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 
@@ -27,6 +28,8 @@ class DatasetQuestion:
     #: 이 질문에 **나와야 하는** 공고 식별자. `None`은 "아직 모른다"이고 빈 튜플은 "하나도
     #: 나오지 않아야 한다"다 — 그 둘을 합치면 빈 결과가 정답인 질문을 잴 수 없다.
     expected_ids: tuple[str, ...] | None = None
+    #: 공고별 등급(0~3). 있으면 순위까지 잰다. 적지 않은 공고는 아직 보지 않은 것이다.
+    grades: Mapping[str, int] | None = None
 
     @property
     def is_labelled(self) -> bool:

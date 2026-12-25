@@ -197,6 +197,15 @@ class _SearchRun:
         return latest is not None and latest.source_version == candidate.source_version
 
 
+def _note_refusal(result: SearchResult, error: BaseException) -> None:
+    """공급자가 거절한 단계를 결과에 남긴다. 답은 나가지만 부르는 쪽이 그 거절을 알린다.
+
+    상태 코드가 없으면 거절이 아니라 모델의 답이 근거와 어긋나 우리가 버린 것이다. 장애로 알리지 않는다.
+    """
+    if isinstance(error, AIProviderError) and error.status_code is not None:
+        result.fault = error
+
+
 class AISearchService:
     def __init__(
         self,
@@ -666,7 +675,7 @@ class AISearchService:
                     raise
                 logger.warning("ai_relevance request_id=%s error=%s", run.request_id, str(exc))
                 run.candidates = []
-                run.result.fault = exc
+                _note_refusal(run.result, exc)
                 run.result.warnings.append(
                     "질문과 공고의 관련성을 확인하지 못했습니다. 다시 시도해주세요."
                 )
@@ -735,6 +744,7 @@ class AISearchService:
             )
             if exc.status_code == 429:
                 raise
+            _note_refusal(run.result, exc)
             run.result.warnings.append("재정렬 실패로 기존 검색 순위를 사용했습니다.")
         await self._observe(run.request_id, "reranker", entered, run.candidates, started)
 
@@ -807,9 +817,7 @@ class AISearchService:
             await record(
                 trace.stage if trace else "generating", "failed", {"error_type": type(exc).__name__}
             )
-            # 상태 코드가 있으면 공급자의 거절이고, 없으면 문장이 근거와 어긋나 우리가 버린 것이다.
-            if isinstance(exc, AIProviderError) and exc.status_code is not None:
-                result.fault = exc
+            _note_refusal(result, exc)
             result.warnings.append("답변 생성 또는 근거 검증 실패로 공고 정보만 표시합니다.")
             return None
         await record("generation_validation", "completed")
@@ -948,6 +956,7 @@ class AISearchService:
             if isinstance(outcome, AIProviderError) and outcome.status_code == 429:
                 raise outcome
             if isinstance(outcome, BaseException):
+                _note_refusal(result, outcome)
                 result.warnings.append(
                     "키워드 검색 실패"
                     if index == 0

@@ -1542,3 +1542,50 @@ def test_words_do_not_replace_a_limit_or_a_follow_up(status, previous):
         asyncio.run(
             service(backend).search(SearchCommand("그중 두 번째", previous_result_ids=previous))
         )
+
+
+@pytest.mark.parametrize("stage", ["embedding", "relevance", "reranker", "generate"])
+@pytest.mark.parametrize("status", [402, None])
+def test_a_refused_stage_is_reported_but_a_rejected_answer_is_not(stage, status):
+    backend = Backend()
+
+    async def refuse(*args, **kwargs):
+        raise AIProviderError(status_code=status)
+
+    class Part:
+        embed = rerank = select_relevant = refuse
+
+    if stage == "generate":
+        backend.generate = refuse
+        search = service(backend)
+    elif stage == "embedding":
+        search = service(backend, embedding=Part(), vector=Part())
+    else:
+        search = service(backend, **{stage: Part()})
+    result = asyncio.run(search.search(SearchCommand("데이터")))
+    assert result.status == "degraded"
+    assert (result.fault is not None) == (status is not None)
+
+
+def test_words_are_not_remembered_as_the_interpretation():
+    from src.api.services.ai_search_service import SearchDecisionCache
+
+    backend, cache, answered = Backend(), SearchDecisionCache(), []
+
+    async def recover(command, as_of):
+        answered.append(command)
+        if len(answered) == 1:
+            raise AIProviderError(status_code=402)
+        return backend.intent
+
+    backend.interpret = recover
+    search = service(backend, decision_cache=cache)
+    assert asyncio.run(search.search(SearchCommand("데이터"))).fault is not None
+    assert asyncio.run(search.search(SearchCommand("데이터"))).fault is None
+    assert len(answered) == 2
+
+
+def test_old_and_new_policy_values_do_not_conflict():
+    parsed = SearchIntent("월세", filters=SearchFilters(category="youth-policy"))
+    asked = SearchCommand("월세", filters=SearchFilters(category="government-policy"))
+    assert resolve_intent(parsed, asked, date(2026, 12, 25)).unresolved_conditions == []

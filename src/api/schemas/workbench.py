@@ -26,6 +26,9 @@ class VariantRoundScore(BaseModel):
     found: int = Field(description="그중 실제로 나온 수")
     empty_expected: int = Field(description="아무것도 나오지 않아야 하는 질문 수")
     correctly_empty: int = Field(description="그중 실제로 비어 있던 수")
+    ndcg: float | None = Field(
+        default=None, description="상위 10건의 순위 점수(0~1). 등급이 적힌 묶음에서만 잰다"
+    )
 
 
 class VariantRoundRead(BaseModel):

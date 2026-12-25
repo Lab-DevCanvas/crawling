@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from src.api.auth.cookies import clear_tokens
+from src.api.auth.cookies import clear_tokens, clear_visitor
 from src.api.auth.dependencies import AuthenticatedCaller, require_caller
 from src.api.deps import (
     get_account_service,
@@ -59,6 +59,7 @@ from src.api.schemas.account import (
 from src.api.schemas.workspace import WorkspaceRead, WorkspaceUpdate
 from src.api.services.account_service import AccountService
 from src.api.services.activity_service import ActivityService
+from src.api.services.request_analytics import absorb_conversations
 from src.core.services.account.profile import ProfileService, reject_forbidden_fields
 from src.core.services.account.withdrawal import WithdrawalService
 from src.core.services.account.workspace import WorkspaceService
@@ -193,15 +194,16 @@ async def get_my_workspace(
 @router.put("/me/workspace", response_model=WorkspaceRead, responses=WORKSPACE_WRITE_RESPONSES)
 async def save_my_workspace(
     payload: WorkspaceUpdate,
+    request: Request,
     caller: AuthenticatedCaller = Depends(require_caller),
     service: WorkspaceService = Depends(get_workspace_service),
 ) -> WorkspaceRead:
     """다른 탭의 변경을 덮어쓰지 않고 본인 작업공간을 저장한다."""
-    return to_workspace_read(
-        await service.save(
-            caller.account_id, payload.revision, payload.data.model_dump(mode="json")
-        )
+    saved = await service.save(
+        caller.account_id, payload.revision, payload.data.model_dump(mode="json")
     )
+    absorb_conversations(request, [one.id for one in payload.data.conversations])
+    return to_workspace_read(saved)
 
 
 @router.patch("/me", response_model=AccountRead, responses=PROFILE_WRITE_RESPONSES)
@@ -223,3 +225,5 @@ async def delete_my_account(
     """본인의 계정·프로필·스냅샷·작업공간과 모든 세션을 삭제한다."""
     await service.withdraw(caller.account_id)
     clear_tokens(response, cross_site=get_settings().oauth_cookie_cross_site)
+    # 지운 계정의 번호로 앞으로의 방문이 이어지지 않게 한다.
+    clear_visitor(response, cross_site=get_settings().oauth_cookie_cross_site)
