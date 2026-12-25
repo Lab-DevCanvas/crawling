@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 import io
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 import pytest
 
-from deploy.fonts import install_fonts
+#: 이미지를 만들 때만 도는 스크립트라 패키지가 아니다. 경로로 읽는다.
+_SPEC = importlib.util.spec_from_file_location(
+    "install_fonts", Path(__file__).parents[2] / "deploy" / "fonts" / "install_fonts.py"
+)
+assert _SPEC and _SPEC.loader
+install_fonts = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(install_fonts)
 
 
 def _answers(monkeypatch, *answers) -> list[str]:
