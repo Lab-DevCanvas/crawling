@@ -50,40 +50,36 @@ def group_search_duplicates(
     """정규 제목·카테고리·마감일이 같고 기관 충돌이 없는 후보를 첫 후보에 묶는다."""
     retained: list[SearchCandidate] = []
     groups: dict[str, list[SearchCandidate]] = {}
+    #: 같은 행사일 수 있는 것끼리 모은 대표들. 기관은 이 안에서만 견준다.
+    primaries: dict[tuple, list[SearchCandidate]] = {}
     for candidate in candidates:
-        doc = candidate.document
-        title = _title(doc.get("title") or "")
-        duplicate_of = None
-        for primary in retained:
-            other = primary.document
-            if not doc.get("source") or not other.get("source"):
-                continue
-            if len(title) < 12 or title != _title(other.get("title") or ""):
-                continue
-            if not doc.get("period_end") or doc["period_end"] != other.get("period_end"):
-                continue
-            if not doc.get("category") or doc.get("category") != other.get("category"):
-                continue
-            org = (doc.get("organization") or {}).get("name")
-            other_org = (other.get("organization") or {}).get("name")
-            official = _specific_official_url(doc.get("search_official_url"))
-            same_official = official and official == _specific_official_url(
-                other.get("search_official_url")
-            )
-            if not org or not other_org:
-                if not same_official:
-                    continue
-            if (
-                org
-                and other_org
-                and normalized_organization(org) != normalized_organization(other_org)
-                and not same_official
-            ):
-                continue
-            duplicate_of = primary.detail_id
-            break
-        if duplicate_of:
-            groups.setdefault(duplicate_of, []).append(candidate)
-        else:
-            retained.append(candidate)
+        key = _event_key(candidate.document)
+        alike = primaries.setdefault(key, []) if key else []
+        primary = next((p for p in alike if _same_host(candidate.document, p.document)), None)
+        if primary:
+            groups.setdefault(primary.detail_id, []).append(candidate)
+            continue
+        retained.append(candidate)
+        alike.append(candidate)
     return retained, groups
+
+
+def _event_key(doc: dict) -> tuple | None:
+    """같은 행사인지 견줄 값. 하나라도 비었거나 제목이 짧아 흔하면 중복을 판정하지 않는다."""
+    title = _title(doc.get("title") or "")
+    end, category = doc.get("period_end"), doc.get("category")
+    if len(title) < 12 or not (doc.get("source") and end and category):
+        return None
+    return title, end, category
+
+
+def _same_host(doc: dict, other: dict) -> bool:
+    """공식 주소가 같거나, 양쪽에 적힌 기관이 같다."""
+    official = _specific_official_url(doc.get("search_official_url"))
+    if official and official == _specific_official_url(other.get("search_official_url")):
+        return True
+    org = (doc.get("organization") or {}).get("name")
+    other_org = (other.get("organization") or {}).get("name")
+    if not org or not other_org:
+        return False
+    return normalized_organization(org) == normalized_organization(other_org)

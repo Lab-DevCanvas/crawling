@@ -9,28 +9,53 @@ import asyncio
 
 import pytest
 
-from src.core.ports.decision import Verdict
+from src.core.ports.decision import NO, YES, Verdict, YesNo
 from src.core.services.search_interpretation_decision import (
+    _CATEGORY_MEANINGS,
+    _MAX_TOPICS,
     DecisionInterpreter,
     DecisionWithGeneratedQuery,
+    _topics,
     rule_keywords,
 )
 from src.core.types.ai_search import SearchCommand, SearchFilters, SearchIntent
+from src.core.types.opportunity.enums import SEARCH_FILTER_CATEGORIES
 
 CATEGORIES = ("activity", "contest", "housing", "job", "youth-policy")
 
 
+#: 답을 정하지 않은 질문의 답 — "말하지 않았다"에 해당하는 값들.
+UNSAID = {
+    "region": "none",
+    "sort": "relevance",
+    "date_expression": "none",
+    "date_type": "available",
+    "category": "지정하지 않음",
+}
+
+
 class Decision:
-    def __init__(self, answers: dict[str, str]):
-        self.answers = answers
-        self.calls = 0
+    """정해 둔 답을 돌려주는 가짜 결정 모델. 낱말은 `topics`에 든 것만 주제어라고 답한다."""
+
+    def __init__(self, answers: dict[str, str] | None = None, topics=(), confidence=0.99):
+        self.answers = answers or {}
+        self.topics = topics
+        self.confidence = confidence
+        self.calls: list[tuple] = []
 
     async def decide(self, state, questions):
-        self.calls += 1
-        return {
-            question.name: Verdict(self.answers.get(question.name, question.options[-1]))
-            for question in questions
-        }
+        self.calls.append(questions)
+        return {question.name: self._answer(question) for question in questions}
+
+    def _answer(self, question):
+        if question.name == "require_eligible":
+            return Verdict(self.answers.get(question.name, NO), 0.9)
+        if isinstance(question, YesNo):
+            topic = any(f"'{word}'" in question.instructions for word in self.topics)
+            return Verdict(YES if topic else NO, 0.9 if topic else 0.1)
+        value = self.answers.get(question.name, UNSAID[question.name])
+        assert value in question.options, f"{question.name}에 없는 선택지: {value}"
+        return Verdict(value, self.confidence)
 
 
 def _interpret(judge, message="청년 월세 지원 정책 알려줘"):
@@ -44,6 +69,7 @@ def test_the_enumerations_come_from_the_classifier():
             "sort": "deadline",
             "date_type": "deadline",
             "require_eligible": "yes",
+            "date_expression": "this_week",
         }
     )
 
@@ -53,8 +79,9 @@ def test_the_enumerations_come_from_the_classifier():
     assert intent.sort == "deadline"
     assert intent.date_type == "deadline"
     assert intent.require_eligible is True
-    # 질문 넷이 **한 번의 호출**로 나간다.
-    assert decision.calls == 1
+    assert intent.date_expression == "this_week"
+    # 모든 질문이 **한 번의 호출**로 나간다.
+    assert len(decision.calls) == 1
 
 
 def test_not_choosing_a_category_means_no_filter():
@@ -64,6 +91,42 @@ def test_not_choosing_a_category_means_no_filter():
     intent = _interpret(DecisionInterpreter(decision, CATEGORIES))
 
     assert intent.filters.category is None
+
+
+def test_without_a_category_list_the_category_is_neither_asked_nor_filtered():
+    """유형을 하나로 좁히면 다른 유형에 올라온 맞는 공고를 놓친다."""
+    decision = Decision()
+
+    intent = _interpret(DecisionInterpreter(decision))
+
+    assert intent.filters.category is None
+    assert "category" not in {question.name for question in decision.calls[0]}
+
+
+def test_every_searchable_category_has_a_meaning():
+    """뜻이 없으면 모델이 영어 이름만 보고 고른다."""
+    assert set(_CATEGORY_MEANINGS) >= SEARCH_FILTER_CATEGORIES
+
+
+def test_the_region_is_a_filter_only_when_the_model_is_sure():
+    """잘못 고른 지역은 맞는 공고를 통째로 뺀다."""
+    sure = Decision({"region": "SEOUL"}, confidence=0.9)
+    unsure = Decision({"region": "SEOUL"}, confidence=0.5)
+
+    assert _interpret(DecisionInterpreter(sure)).filters.region == "SEOUL"
+    assert _interpret(DecisionInterpreter(unsure)).filters.region is None
+    assert _interpret(DecisionInterpreter(Decision())).filters.region is None
+
+
+def test_only_topic_words_are_kept():
+    message = "대학생이 할 수 있는 마케팅 서포터즈"
+
+    kept = _interpret(DecisionInterpreter(Decision(topics=("마케팅", "서포터즈"))), message)
+    none_left = _interpret(DecisionInterpreter(Decision()), message)
+
+    assert kept.keywords == ["마케팅", "서포터즈"]
+    # 모델이 전부 버려도 낱말을 비우지 않는다.
+    assert none_left.keywords == rule_keywords(message)
 
 
 def test_the_query_sentence_is_the_users_own_words():
@@ -167,3 +230,10 @@ def test_a_blank_question_has_no_keywords():
     질문에 공백 한 칸을 낱말로 넣는 구현도 맞는 것이 된다.
     """
     assert rule_keywords("   ") == []
+
+
+def test_when_topics_overflow_the_likeliest_stay_in_the_order_they_were_said():
+    words = [f"낱말{n}" for n in range(_MAX_TOPICS + 2)]
+    verdicts = [Verdict(YES, 0.6), Verdict(YES, 0.55), *[Verdict(YES, 0.9)] * _MAX_TOPICS]
+    assert _topics(words, verdicts) == words[2:]
+    assert _topics(words, [Verdict(NO, 0.1)] * len(words)) == []

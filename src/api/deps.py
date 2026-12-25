@@ -205,7 +205,11 @@ _STAGE_FACTORIES: dict[str, dict[str, Callable[["_SearchParts"], object]]] = {
         # 분류로 걸러낸 뒤 통과분만 기존 판정기에 넘긴다. 계약은 그대로, 호출은 둘.
         "decision_then_grounded": lambda parts: parts.decision_then_grounded(),
     },
-    "reranker": {"google": lambda parts: parts.reranker()},
+    "reranker": {
+        "google": lambda parts: parts.reranker(),
+        # 분류 모델이 후보마다 매긴 확률로 줄 세운다. 후보 전부를 본다.
+        "decision_ranked": lambda parts: parts.decision_reranker(),
+    },
     "generator": {"google": lambda parts: parts.google},
 }
 
@@ -295,7 +299,7 @@ def verify_search_assembly() -> str:
                 _decision(settings)
                 break
     # **선언이 아니라 지금 도는 것**을 가리킨다 — 기능 스위치가 끈 단계를 함께 넘긴다.
-    return variant_fingerprint(variant, _vetoed_stages(settings))
+    return variant_fingerprint(variant, _vetoed_stages(variant, settings))
 
 
 def _active_variant(requested: str) -> SearchVariant:
@@ -363,6 +367,7 @@ class _SearchParts:
     _decision_fragment: Callable[[], object]
     _decision_binary: Callable[[], object]
     _decision_then_grounded: Callable[[], object]
+    _decision_reranker: Callable[[], object]
 
     def keyword_substring(self) -> object:
         return self._keyword_substring()
@@ -394,21 +399,30 @@ class _SearchParts:
     def decision_then_grounded(self) -> object:
         return self._decision_then_grounded()
 
+    def decision_reranker(self) -> object:
+        return self._decision_reranker()
 
-def _vetoed_stages(settings: object) -> tuple[str, ...]:
+
+def _vetoed_stages(variant: SearchVariant, settings: object) -> tuple[str, ...]:
     """기능 스위치가 **끄고 있는** 단계들.
 
     조립과 지문이 같은 답을 봐야 한다. 두 곳에서 따로 판정하면 "지문은 재정렬이 돈다고 하는데
     실제로는 꺼져 있다"가 다시 생긴다.
+
+    분류 모델을 쓰는 구현은 여기서 끄지 않는다. 그 스위치는 `DECISION_ENABLED`이고, 꺼져 있으면
+    단계를 비우는 대신 조립을 거절한다(`_decision`).
     """
     return tuple(
-        stage for stage, switch in _STAGE_SWITCHES.items() if not getattr(settings, switch)
+        stage
+        for stage, switch in _STAGE_SWITCHES.items()
+        if not getattr(settings, switch)
+        and not variant.implementation(stage).startswith("decision_")
     )
 
 
 def _build_stages(variant: SearchVariant, settings: object, parts: "_SearchParts") -> dict:
     """선언이 고른 구현을 단계마다 만든다 — 스위치는 끄는 것만 한다."""
-    off = set(_vetoed_stages(settings))
+    off = set(_vetoed_stages(variant, settings))
     built: dict[str, object | None] = {}
     for stage, factories in _STAGE_FACTORIES.items():
         vetoed = stage in off
@@ -560,6 +574,7 @@ def build_ai_search_service(
         FragmentDecisionJudge,
         TwoStageJudge,
     )
+    from src.core.services.search_rerank_decision import DecisionReranker
     from src.infra.ai_google import GENERATOR, GoogleAI
     from src.infra.ai_ranking import GoogleReranker
     from src.infra.ai_retrieval import ActivityRetriever, CatalogRetriever
@@ -619,7 +634,7 @@ def build_ai_search_service(
         _relevance=lambda: GroundedRelevanceJudge(google),
         # 고를 수 있는 공고 유형은 **도메인 선언이 소유한다** — 조립이 목록을 적으면 선언에
         # 유형이 늘어도 이 조합은 영원히 옛 목록으로 고른다.
-        _decision_interpreter=lambda: DecisionInterpreter(_decision(s), _CATEGORY_OPTIONS),
+        _decision_interpreter=lambda: DecisionInterpreter(_decision(s)),
         _decision_with_generated_query=lambda: DecisionWithGeneratedQuery(
             _decision(s), google, _CATEGORY_OPTIONS
         ),
@@ -634,6 +649,7 @@ def build_ai_search_service(
             TwoStageJudge(BinaryDecisionJudge(_decision(s)), GroundedRelevanceJudge(google)),
             GroundedRelevanceJudge(google),
         ),
+        _decision_reranker=lambda: DecisionReranker(_decision(s)),
     )
     stages = _build_stages(variant, s, parts)
 

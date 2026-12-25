@@ -27,6 +27,8 @@
 
 from __future__ import annotations
 
+import ssl
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -53,6 +55,16 @@ def ranking_url(base_url: str, project: str) -> str:
     )
 
 
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """모든 호출이 함께 쓰는 TLS 설정.
+
+    클라이언트를 만들 때마다 인증서 묶음을 다시 읽으면 그동안 이벤트 루프가 멈춰, 같은 프로세스의
+    다른 요청까지 기다린다.
+    """
+    return httpx.create_ssl_context()
+
+
 async def post_json(
     url: str,
     payload: dict[str, Any],
@@ -68,7 +80,7 @@ async def post_json(
     있고, 그것이 로그를 타고 퍼진다. 상태코드만 전한다.
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=timeout, transport=transport, verify=_tls()) as client:
             with trail.timed("http", f"POST {provider}"):
                 response = await client.post(url, headers=headers, json=payload)
             response.raise_for_status()

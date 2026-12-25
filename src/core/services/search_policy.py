@@ -114,6 +114,25 @@ def followup_intent(command: SearchCommand) -> SearchIntent | None:
     return intent
 
 
+def _contradictions(intent: SearchIntent, command: SearchCommand) -> list[str]:
+    """그대로는 찾을 수 없는 조건들. 사용자에게 되묻는 말이다."""
+    f, asked = intent.filters, []
+    if any(value and parse_date(value) is None for value in (f.deadline_after, f.deadline_before)):
+        asked.append("날짜를 YYYY-MM-DD로 지정해주세요.")
+    if f.deadline_before and f.deadline_after and f.deadline_before < f.deadline_after:
+        asked.append("시작일보다 종료일이 빠릅니다.")
+    if f.min_benefit is not None and f.max_benefit is not None and f.min_benefit > f.max_benefit:
+        asked.append("최소 혜택이 최대 혜택보다 큽니다.")
+    if f.category and f.category not in SEARCH_FILTER_CATEGORIES:
+        asked.append("지원하지 않는 공고 유형입니다.")
+    shown = len(command.previous_result_ids)
+    if len(intent.reference_indices) > 10 or any(
+        i < 1 or i > shown for i in intent.reference_indices
+    ):
+        asked.append("비교하거나 확인할 공고를 다시 선택해주세요.")
+    return asked
+
+
 def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) -> SearchIntent:
     """모델 조건의 허용 범위와 UI 조건 충돌 검사. 상대 날짜는 서버에서 계산한다."""
     intent = copy.deepcopy(intent)
@@ -149,20 +168,7 @@ def resolve_intent(intent: SearchIntent, command: SearchCommand, today: date) ->
         intent.filters.deadline_after = today.isoformat()
         if intent.date_type == "deadline":
             intent.filters.deadline_before = end.isoformat()
-    for value in (intent.filters.deadline_after, intent.filters.deadline_before):
-        if value and parse_date(value) is None:
-            intent.unresolved_conditions.append("날짜를 YYYY-MM-DD로 지정해주세요.")
-    f = intent.filters
-    if f.deadline_before and f.deadline_after and f.deadline_before < f.deadline_after:
-        intent.unresolved_conditions.append("시작일보다 종료일이 빠릅니다.")
-    if f.min_benefit is not None and f.max_benefit is not None and f.min_benefit > f.max_benefit:
-        intent.unresolved_conditions.append("최소 혜택이 최대 혜택보다 큽니다.")
-    if f.category and f.category not in SEARCH_FILTER_CATEGORIES:
-        intent.unresolved_conditions.append("지원하지 않는 공고 유형입니다.")
-    if len(intent.reference_indices) > 10 or any(
-        i < 1 or i > len(command.previous_result_ids) for i in intent.reference_indices
-    ):
-        intent.unresolved_conditions.append("비교하거나 확인할 공고를 다시 선택해주세요.")
+    intent.unresolved_conditions += _contradictions(intent, command)
     return intent
 
 

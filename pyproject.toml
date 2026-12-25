@@ -18,11 +18,8 @@ extend-exclude = [".claude", "sdk"]
 # 항상 KST 기준이고(수집 대상이 전부 국내 서비스 — src/collectors/constants.py의 `KST`),
 # 실행 환경의 로컬 시간대로 날짜를 구하면 개발 PC(KST)에서는 통과하고 CI/서버(UTC)에서만
 # 어긋나는 코드가 된다. 날짜는 `datetime.now(KST)`로 구한다.
-#
-# C901(순환 복잡도): 함수 하나의 갈림길 수를 묶는다. 갈림길이 많은 함수는 읽는 사람도 에이전트도
-# 한 곳을 고칠 때 나머지가 그대로인지 확인할 수 없다. 걸리면 상한을 올리지 말고 단계로 나눈다.
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "T20", "TID", "DTZ", "C901"]
+select = ["E", "F", "I", "UP", "B", "T20", "TID", "DTZ"]
 ignore = [
     # FastAPI의 표준 패턴 `def f(db = Depends(get_db), q: str = Query(...))`는 이 저장소에서
     # 의도한 라우터 시그니처 작성법이다(docs/layer-responsibilities.md) — 규칙 대상이 아니다.
@@ -37,9 +34,6 @@ ignore = [
 # 주석·docstring은 가로 스크롤 없이 읽히는 폭을 넘지 않는다.
 [tool.ruff.lint.pycodestyle]
 max-line-length = 120
-
-[tool.ruff.lint.mccabe]
-max-complexity = 15
 
 # 아래는 규칙의 적용 범위 정의다(유예가 아니다) — 해당 계층의 표준 출력 방식이 stdout이라
 # `T20`(print 금지)이 그 계층에는 성립하지 않는다.

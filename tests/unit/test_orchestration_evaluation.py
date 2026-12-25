@@ -190,7 +190,7 @@ def test_the_graded_dataset_agrees_with_itself():
     """등급과 기대 답이 어긋나면 두 점수가 서로 다른 말을 한다."""
     declared = load_catalog().get("search-graded-2026-12")
     rows = load_from_file(CRAWLING_ROOT / declared.path)
-    assert len({row.text for row in rows}) == len(rows) == 85
+    assert len({row.text for row in rows}) == len(rows) == 127
     for row in rows:
         assert set(row.expected_ids or ()) == {
             item for item, grade in row.grades.items() if grade >= 2

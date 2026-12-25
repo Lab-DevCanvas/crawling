@@ -8,8 +8,13 @@ from src.core.types.ai_search import SearchCandidate
 from src.infra.ai_endpoints import post_json, ranking_url
 from src.shared.errors.ai_search import AIProviderError
 
+#: 한 번에 보내는 후보 수.
+_DEPTH = 30
+
 
 class GoogleReranker:
+    final_order = False
+
     def __init__(
         self,
         project: str,
@@ -54,7 +59,7 @@ class GoogleReranker:
                                 "title": c.document.get("title", ""),
                                 "content": "\n".join(e.original_quote for e in c.evidence)[:3000],
                             }
-                            for c in candidates
+                            for c in candidates[:_DEPTH]
                         ],
                     },
                     headers={"Authorization": f"Bearer {access_token}"},
@@ -63,7 +68,10 @@ class GoogleReranker:
                     provider="Google Ranking API",
                 )
                 by_id = {c.detail_id: c for c in candidates}
-                return [by_id[r["id"]] for r in result["records"]]
+                ranked = [by_id[r["id"]] for r in result["records"]]
+                if not ranked:
+                    raise ValueError("순서가 비었습니다")
+                return ranked
         except AIProviderError:
             # 공통 전송이 이미 상태코드까지 담아 만든 예외다 — 다시 감싸면 그 정보가 사라진다.
             # 호출부는 이 예외의 **타입만** 보고 기존 순위로 되돌아가므로 통과시켜도 동작은 같다.

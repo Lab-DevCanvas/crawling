@@ -75,6 +75,17 @@ _REVIVED_BY_COLLECTION = ("linkareer", "linkareer_activity", "allcon")
 _BATCH_SIZE = 200
 
 
+def _fill_sub_categories(item: dict, result: dict, fallback: CategoryFallback | None) -> str:
+    """세부 분류를 규칙·지난 AI 답·새 AI 답 순서로 채우고, 무엇이 채웠는지 돌려준다."""
+    if result["sub_categories"]:
+        return "rule"
+    if reuse_fallback(item, result, item.get("_category_ai")):
+        return "cached"
+    if fallback and fallback.fill(item, result):
+        return "ai"
+    return "without_sub"
+
+
 class ActivityRepository:
     def __init__(self, db: Database):
         self._db = db
@@ -729,42 +740,18 @@ class ActivityRepository:
             for doc in batch:
                 by_source[doc["source"]].append(doc)
             for source, items in by_source.items():
-                raw = {}
-                if source in SOURCE_NORMALIZERS:
-                    ids = [d["source_native_id"] for d in items]
-                    raw = {
-                        r["source_native_id"]: r
-                        for r in self._db[f"raw_{source}"].find(
-                            {"source_native_id": {"$in": ids}},
-                            dict.fromkeys(
-                                (
-                                    "source_native_id",
-                                    *RAW_FIELDS,
-                                ),
-                                1,
-                            ),
-                        )
-                    }
+                raw = self._raw_for_categories(source, items)
                 for item in items:
                     result = classify(item, raw.get(item["source_native_id"]))
-                    detail = sources[source]
-                    detail["total"] += 1
-                    if result["sub_categories"]:
-                        detail["rule"] += 1
-                    elif reuse_fallback(item, result, item.get("_category_ai")):
-                        detail["cached"] += 1
-                    elif fallback and fallback.fill(item, result):
-                        detail["ai"] += 1
-                    else:
-                        detail["without_sub"] += 1
+                    sources[source]["total"] += 1
+                    sources[source][_fill_sub_categories(item, result, fallback)] += 1
                     stats["total"] += 1
                     stats[result["main_category"] or "unknown"] += 1
                     stats.update(result["sub_categories"])
                     if not result["sub_categories"]:
                         stats["without_sub"] += 1
-                    if item.get("_category_ai") == result.get("_category_ai") and all(
-                        item.get(k) == v for k, v in result.items()
-                    ):
+                    # `result`에 없는 `_category_ai`는 지워야 할 값이라 따로 견준다.
+                    if all(item.get(k) == result.get(k) for k in {*result, "_category_ai"}):
                         continue
                     stats["changed"] += 1
                     if apply:
@@ -777,6 +764,17 @@ class ActivityRepository:
             if fallback.error_status:
                 stats["ai_error_status"] = fallback.error_status
         return {**stats, "sources": dict(sources)}
+
+    def _raw_for_categories(self, source: str, items: list[dict]) -> dict[str, dict]:
+        """분류에 쓰는 원본 필드를 한 번에 읽는다."""
+        if source not in SOURCE_NORMALIZERS:
+            return {}
+        ids = [item["source_native_id"] for item in items]
+        found = self._db[f"raw_{source}"].find(
+            {"source_native_id": {"$in": ids}},
+            dict.fromkeys(("source_native_id", *RAW_FIELDS), 1),
+        )
+        return {row["source_native_id"]: row for row in found}
 
     def _save_categories(self, item: dict, result: dict) -> bool:
         def update(session=None):

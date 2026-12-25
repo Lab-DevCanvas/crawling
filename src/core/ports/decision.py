@@ -11,14 +11,15 @@ DecisionPort — 글을 쓰지 않고 **정해진 선택지와 확률만** 답�
 한 번의 호출로 판정할 수 있고, 거기서 비용과 지연의 이득이 나온다. 한 건씩 묻는 계약을
 만들면 그 이득이 사라지므로, 이 Port의 유일한 연산이 **묶음**이다.
 
-## 확률은 기록만 한다
+## 확률은 **순서를 세우는 데** 쓰고, 옳고 그름의 증거로 쓰지 않는다
 
-독립 평가에서 **틀린 답에도 확신이 높게 나온다**는 보고가 있다. 그래서 확률을 임계값으로 써서
-"자동 통과/사람 확인"을 가르지 않는다. 담아 두는 이유는 나중에 우리 자료로 그 분포를 재기
-위해서다 — 재 보기 전에 그 값을 믿고 분기하면, 틀린 답을 확신과 함께 통과시킨다.
+확률은 우리 정답집의 등급과 같은 방향으로 움직인다(높을수록 맞는 공고가 많다). 그래서 후보를
+줄 세우는 값으로는 쓸 수 있다. 그러나 낮은 확률에도 맞는 공고가 섞여 있어, 한 건씩 자르는
+임계값으로 쓰면 맞는 공고를 잃는다. 잰 값은 `docs/ai-search.md`가 갖는다.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -32,6 +33,25 @@ class Choice:
     instructions: str
     #: 고를 수 있는 값들. **서버가 정한 목록**이고, 답이 이 안에 없으면 거절한다.
     options: tuple[str, ...]
+    #: 선택지의 뜻. 이름만으로 뜻이 분명하지 않은 선택지에 적는다. 없으면 이름이 곧 뜻이다.
+    meanings: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class YesNo:
+    """예/아니오의 **확률**을 묻는 질문. 답의 `confidence`가 "예"의 확률이다."""
+
+    name: str
+    #: 답이 "예"일 때 확률이 높아지도록 적는다. 조건은 하나만 묻는다.
+    instructions: str
+    yes: str = ""
+    no: str = ""
+
+
+#: `YesNo`의 답이 갖는 값.
+YES, NO = "yes", "no"
+
+Question = Choice | YesNo
 
 
 @dataclass(frozen=True)
@@ -39,12 +59,14 @@ class Verdict:
     """질문 하나의 답."""
 
     value: str
-    #: 모델이 말한 확신. **분기에 쓰지 않는다**(위 docstring).
+    #: `Choice`는 고른 값의 확신, `YesNo`는 "예"의 확률.
     confidence: float | None = None
 
 
 class DecisionPort(Protocol):
-    async def decide(self, state: str, questions: tuple[Choice, ...]) -> dict[str, Verdict]:
+    async def decide(
+        self, state: str | dict, questions: tuple[Question, ...]
+    ) -> dict[str, Verdict]:
         """상태 하나를 주고 질문들을 **한 번에** 묻는다.
 
         답에 없는 질문 이름이나 선택지 밖의 값은 구현이 거절한다 — 모델이 고르지 않은 것을

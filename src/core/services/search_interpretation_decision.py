@@ -8,9 +8,9 @@
 
 | 값 | 분류로 되는가 |
 |---|---|
-| 공고 유형·정렬·기간 종류·자격 요구 | 된다(선택지가 선언에 있다) |
+| 공고 유형·지역·정렬·기간·자격 요구 | 된다(선택지가 정해져 있다) |
 | 벡터 질의 문장 | **안 된다** — 쓰지 못한다 |
-| 낱말 목록 | **안 된다** — 아래 룰이 뽑는다 |
+| 낱말 목록 | 뽑지는 못한다 — 아래 룰이 뽑고, **주제어인지**를 모델이 고른다 |
 | 되묻는 문장, 마감일·금액 같은 수치 조건, 이전 결과 번호 | **안 된다**(포기한다) |
 
 ## 낱말이 비면 검색이 "최신 목록"이 된다
@@ -24,7 +24,8 @@ import re
 from collections.abc import Callable
 
 from src.core.ports.ai_search import QueryInterpreterPort
-from src.core.ports.decision import Choice, DecisionPort
+from src.core.ports.decision import YES, Choice, DecisionPort, Question, Verdict, YesNo
+from src.core.services.refinement.value_normalization import REGION_NAMES
 from src.core.types.ai_search import SearchCommand, SearchFilters, SearchIntent
 
 #: 공고 유형 선택지에 쓰는 "고르지 않음".
@@ -74,7 +75,7 @@ _MIN_KEYWORD = 2
 _MAX_KEYWORDS = 4
 
 
-def rule_keywords(message: str) -> list[str]:
+def rule_keywords(message: str, limit: int = _MAX_KEYWORDS) -> list[str]:
     """질문에서 낱말을 뽑는다 — **모델 없이.**
 
     한국어는 조사가 붙어 있어 공백으로 끊으면 "장학금을" 같은 조각이 나온다. 조사를 떼는 일은
@@ -104,7 +105,7 @@ def rule_keywords(message: str) -> list[str]:
         words = [word for word in re.split(r"[^0-9A-Za-z가-힣]+", message) if word] or [
             message.strip()
         ]
-    return [word for word in words[:_MAX_KEYWORDS] if word]
+    return [word for word in words[:limit] if word]
 
 
 #: 떼어 보는 조사 꼬리. 긴 것을 먼저 본다 — "으로"를 보기 전에 "로"를 떼면 "으"가 남는다.
@@ -148,63 +149,149 @@ def plain_intent(command: SearchCommand) -> SearchIntent:
     return SearchIntent(semantic_query=command.message, keywords=rule_keywords(command.message))
 
 
-class DecisionInterpreter:
-    """필터는 **분류**로 고르고, 벡터 질의는 사용자 문장을 그대로 쓴다.
+#: 공고 유형 선택지의 뜻. 고를 수 있는 값의 목록은 도메인 선언이 갖고, 여기는 뜻만 적는다.
+_CATEGORY_MEANINGS = {
+    "contest": "공모전, 경진대회, 해커톤처럼 겨루어 상을 받는 것",
+    "activity": "서포터즈, 봉사, 캠프, 교육, 강연 같은 대외활동·프로그램",
+    "job": "채용, 신입·경력·계약직 일자리",
+    "internship": "인턴, 현장실습",
+    "scholarship": "장학금, 학자금",
+    "youth-policy": "청년을 대상으로 한 지원금, 월세, 수당, 대출 같은 정책",
+    "government-policy": "정부·지자체의 지원금, 수당, 대출 같은 정책",
+    "housing": "임대주택, 분양, 입주자 모집",
+    "startup-support": "창업 자금, 창업 공간, 창업 교육",
+    _ANY: "종류를 말하지 않았거나 둘 이상을 함께 찾는다",
+}
 
-    생성 모델 호출이 **완전히 사라지는** 조합이다. 그래서 비용·지연의 이득이 가장 크고, 동시에
-    포기하는 것도 가장 많다(되묻기, 수치 조건, 이전 결과 참조, 질의 문장 다듬기). 문장을 다듬지
-    않으면 벡터 검색이 얼마나 나빠지는지를 재는 것이 이 조합의 쓸모다.
+_NO_REGION = "none"
+
+#: 지역 선택지. 전국은 "지역을 말하지 않음"과 같으므로 고르게 하지 않는다.
+_REGIONS = {code: name for code, name in REGION_NAMES.items() if code != "NATIONWIDE"} | {
+    _NO_REGION: "사는 곳이나 지역을 말하지 않았다"
+}
+
+#: 지역으로 걸러도 되는 확신. 잘못 고른 지역은 맞는 공고를 통째로 뺀다.
+_REGION_CONFIDENCE = 0.7
+
+#: 낱말마다 묻기 전에 뽑아 둘 수. 모델이 추려 주므로 룰만 쓸 때보다 넉넉히 뽑는다.
+_ASKED_KEYWORDS = 10
+
+#: 남길 주제어의 수. 검색 조건이 받는 낱말 수와 같다.
+_MAX_TOPICS = 6
+
+
+def _topics(words: list[str], verdicts: list[Verdict]) -> list[str]:
+    """주제어라고 한 낱말. 검색이 쓰는 수보다 많으면 확률이 큰 것을 남기고 말한 순서를 지킨다."""
+    said = [n for n, verdict in enumerate(verdicts) if verdict.value == YES]
+    likely = sorted(said, key=lambda n: -(verdicts[n].confidence or 0))[:_MAX_TOPICS]
+    return [words[n] for n in sorted(likely)]
+
+
+class DecisionInterpreter:
+    """조건은 **분류**로 고르고, 벡터 질의는 사용자 문장을 그대로 쓴다.
+
+    질문을 해석하는 생성 모델 호출이 사라진다. 포기하는 것은 되묻기, 마감일·금액 같은 수치 조건,
+    이전 결과 참조, 질의 문장 다듬기다.
+
+    낱말은 룰이 넉넉히 뽑고 모델이 주제어만 남긴다. "대학생이 할 수 있는"처럼 흔한 말이 낱말로
+    남으면 그 말이 든 공고가 주제가 맞는 공고를 밀어낸다.
     """
 
     def __init__(
         self,
         decision: DecisionPort,
-        categories: tuple[str, ...],
-        keywords: Callable[[str], list[str]] = rule_keywords,
+        categories: tuple[str, ...] = (),
+        keywords: Callable[[str], list[str]] | None = None,
     ):
         self.decision = decision
-        #: 고를 수 있는 공고 유형 — **도메인 선언이 소유한다.** 여기 적으면 두 곳이 되고,
-        #: 선언에 유형이 늘어도 이 조합은 영원히 옛 목록으로 고른다.
+        #: 고를 수 있는 공고 유형. 비우면 유형을 묻지도 거르지도 않는다 — 유형을 하나로 좁히면
+        #: 교육을 대외활동에 올린 것처럼 다른 유형에 있는 맞는 공고를 놓친다.
         self.categories = categories
-        self.keywords = keywords
+        self.keywords = keywords or (lambda message: rule_keywords(message, _ASKED_KEYWORDS))
 
-    def _questions(self) -> tuple[Choice, ...]:
-        return (
+    def _questions(self, words: list[str]) -> tuple[Question, ...]:
+        asked: list[Question] = [
             Choice(
-                name="category",
-                instructions="질문이 특정 공고 유형을 분명히 가리키면 그 유형을 고른다.",
-                options=(*self.categories, _ANY),
+                name="region",
+                instructions="이 질문이 말한 지역은?",
+                options=tuple(_REGIONS),
+                meanings=_REGIONS,
             ),
             Choice(
                 name="sort",
-                instructions=(
-                    "질문이 원하는 정렬. 마감이 급한 것을 찾으면 deadline, "
-                    "혜택 크기를 찾으면 benefit, 그 밖에는 relevance."
-                ),
+                instructions="이 질문이 원하는 순서는?",
                 options=("relevance", "deadline", "benefit"),
+                meanings={
+                    "relevance": "순서를 말하지 않았다",
+                    "deadline": "마감이 가까운 것부터 보고 싶어 한다",
+                    "benefit": "상금이나 지원액이 큰 것부터 보고 싶어 한다",
+                },
+            ),
+            Choice(
+                name="date_expression",
+                instructions="이 질문이 말한 기간은?",
+                options=("none", "this_week", "this_month"),
+                meanings={
+                    "none": "기간을 말하지 않았거나 '1월까지'처럼 다른 때를 말했다",
+                    "this_week": "이번 주",
+                    "this_month": "이번 달",
+                },
             ),
             Choice(
                 name="date_type",
-                instructions="질문의 기간이 마감일을 뜻하면 deadline, 지금 지원 가능한지를 뜻하면 available.",
-                options=("deadline", "available"),
+                instructions="이 질문의 기간은 무엇을 가리키는가?",
+                options=("available", "deadline"),
+                meanings={
+                    "available": "그 기간에 지원할 수 있는 공고를 찾거나, 기간을 말하지 않았다",
+                    "deadline": "그 기간 안에 마감하는 공고를 찾는다",
+                },
             ),
-            Choice(
+            YesNo(
                 name="require_eligible",
-                instructions="질문이 '내가 지원할 수 있는 것'을 분명히 요구하면 yes.",
-                options=("yes", "no"),
+                instructions="질문이 '나' 또는 '내 조건'에 맞는 공고만 달라고 분명히 말했는가?",
+                yes="'내 조건에 맞는', '내가 지원할 수 있는'처럼 자기 조건으로 걸러 달라고 했다",
+                no="'지원할 수 있는', '대학생이 할 수 있는'처럼 일반적인 말이거나 그런 말이 없다",
             ),
-        )
+        ]
+        if self.categories:
+            asked.append(
+                Choice(
+                    name="category",
+                    instructions="이 질문이 찾는 공고의 종류는?",
+                    options=(*self.categories, _ANY),
+                    meanings=_CATEGORY_MEANINGS,
+                )
+            )
+        asked += [
+            YesNo(
+                name=f"word_{index}",
+                instructions=(
+                    f"'{word}'은(는) 찾는 공고의 제목이나 본문에 적혀 있을 핵심 주제어인가? "
+                    "사람을 가리키는 흔한 말이나 부탁하는 말투면 아니다."
+                ),
+            )
+            for index, word in enumerate(words)
+        ]
+        return tuple(asked)
 
     async def interpret(self, command: SearchCommand, as_of: str) -> SearchIntent:
-        verdicts = await self.decision.decide(command.message, self._questions())
-        category = verdicts["category"].value
+        words = self.keywords(command.message)
+        verdicts = await self.decision.decide(command.message, self._questions(words))
+        topics = _topics(words, [verdicts[f"word_{n}"] for n in range(len(words))])
+        region = verdicts["region"]
+        certain = (region.confidence or 0) >= _REGION_CONFIDENCE
+        category = verdicts["category"].value if self.categories else _ANY
         return SearchIntent(
-            # 사용자의 문장을 **그대로** 쓴다. 다듬지 않는 것이 이 조합의 성질이다.
             semantic_query=command.message,
-            keywords=self.keywords(command.message),
-            filters=SearchFilters(category=None if category == _ANY else category),
-            date_type="deadline" if verdicts["date_type"].value == "deadline" else "available",
-            require_eligible=verdicts["require_eligible"].value == "yes",
+            # 하나도 남지 않으면 뽑은 낱말을 그대로 쓴다. 낱말이 비면 검색이 목록이 된다.
+            keywords=topics or words[:_MAX_KEYWORDS],
+            filters=SearchFilters(
+                category=None if category == _ANY else category,
+                region=region.value if certain and region.value != _NO_REGION else None,
+            ),
+            date_expression=verdicts["date_expression"].value,  # type: ignore[arg-type]
+            date_type=verdicts["date_type"].value,  # type: ignore[arg-type]
+            require_eligible=verdicts["require_eligible"].value == YES,
             sort=verdicts["sort"].value,  # type: ignore[arg-type]
         )
 
@@ -214,11 +301,11 @@ class DecisionWithGeneratedQuery:
 
     호출이 둘로 남으므로 비용 이득은 없다 — 바꾸는 것은 "열거형을 누가 고르는가"뿐이다. 분류
     모델이 그 일을 더 안정적으로 하는지(생성 모델이 유형을 잘못 고르는 일이 있는지)를 재는
-    조합이고, 정확도 위험은 가장 작다.
+    조합이고, 정확도 위험은 가장 작다. 낱말은 생성 모델의 것을 쓰므로 묻지 않는다.
     """
 
     def __init__(self, decision: DecisionPort, generated: QueryInterpreterPort, categories):
-        self.filters = DecisionInterpreter(decision, categories)
+        self.filters = DecisionInterpreter(decision, categories, keywords=lambda message: [])
         self.generated = generated
 
     async def interpret(self, command: SearchCommand, as_of: str) -> SearchIntent:
