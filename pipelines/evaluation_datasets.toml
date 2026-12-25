@@ -38,5 +38,5 @@ description = """라벨이 붙은 **모양 보기용** 묶음. 외부 데이터�
 [datasets.search-graded-2026-12]
 kind = "jsonl"
 path = "pipelines/datasets/search-graded-2026-12.jsonl"
-description = """질문 85개와 공고별 등급(0~3). 조합의 순위를 견줄 때 쓴다. 등급은 기계가 매겼고
+description = """질문 127개와 공고별 등급(0~3). 조합의 순위를 견줄 때 쓴다. 등급은 기계가 매겼고
 한계는 docs/rag-quality-evaluation.md의 2026-12-25 절에 있다. 관문의 정답집이 아니다."""

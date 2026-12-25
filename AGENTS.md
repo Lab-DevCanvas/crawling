@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.16 · 최종 갱신: 2026-12-25
+> 버전: 3.17 · 최종 갱신: 2026-12-25
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -165,7 +165,6 @@ cd sdk && npm ci && npm run codegen && npx tsc -p tsconfig.json --noEmit
 | 도메인 계층은 벤더 SDK를 import하지 않는다(구현은 `src/infra/`에 둔다) | `check_layer_imports.py`(`AI_PROVIDER_SDKS`, `STORAGE_DRIVERS`) | [architecture](docs/architecture.md) |
 | 엔드포인트 주소·인증을 도메인에 두지 않고, 주소의 기본값은 `Settings`가 갖는다 | 리뷰 — 검사기는 SDK import만 막는다 | [architecture](docs/architecture.md) |
 | 임포트는 항상 `src.`/`scripts.`/`tests.` 접두사가 붙은 절대 임포트다(상대 임포트 금지) | `ruff check .`의 TID252(`ban-relative-imports = "all"`) | [directory-structure](docs/directory-structure.md) |
-| 함수 하나의 갈림길은 15개까지다. 넘으면 상한을 올리거나 `noqa`를 달지 말고 단계로 나눈다 | `ruff check .`의 `C901` | [coding-standards](docs/coding-standards.md) |
 | "지금/오늘"은 시간대를 명시해 KST로 구한다(`date.today()`/`datetime.now()` 금지) | `ruff check .`의 `DTZ`(DTZ005/DTZ011) | [coding-standards](docs/coding-standards.md) |
 | 저장소 밖 자료를 참조하지 않는다(다른 저장소·프로젝트 이름, 저장소 밖 문서·경로, 요구사항 관리 티켓 코드, 저장소 밖 인터뷰 기록, 저장소 밖 설계 산출물) | `check_external_refs.py` | [ci-cd](docs/ci-cd.md) |
 | 직접 들여오는 바깥 묶음은 모두 requirements에 선언한다(딸려 들어온 덕에 도는 묶음은, 끌어오던 쪽이 떼는 날 한꺼번에 깨진다) | `check_declared_deps.py` | [ci-cd](docs/ci-cd.md) |

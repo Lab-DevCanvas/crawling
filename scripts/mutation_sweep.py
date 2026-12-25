@@ -86,9 +86,16 @@ MUTATIONS = [
     (
         "선택지 밖의 답을 통과시킨다",
         "src/infra/ai_decision.py",
-        "            if not isinstance(value, str) or value not in question.options:",
-        "            if not isinstance(value, str):",
+        "        if value not in question.options:",
+        "        if value is None:",
         "tests/unit/test_ai_decision_adapter.py",
+    ),
+    (
+        "맞는 공고가 없어도 후보를 내놓는다",
+        "src/core/services/search_rerank_decision.py",
+        "        if not likelihoods or max(likelihoods) < _NOTHING_FITS:",
+        "        if not likelihoods:",
+        "tests/unit/test_rerank_decision.py",
     ),
     (
         "O/X 판정이 근거를 댈 수 있다고 선언한다",

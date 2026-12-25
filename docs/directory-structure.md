@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.81 · 최종 갱신: 2026-12-23
+> 버전: 1.82 · 최종 갱신: 2026-12-25
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -123,6 +123,7 @@
 │   │   │   ├── search_relevance.py   #   관련성 정책·원문 구절 선택 검증
 │   │   │   ├── chunking.py         #   근거를 어떻게 자를지 — 전략들과 등록표
 │   │   │   ├── search_relevance_decision.py  # 분류 모델로 관련성을 판정하는 전략 셋
+│   │   │   ├── search_rerank_decision.py     # 분류 모델의 확률로 후보를 줄 세운다
 │   │   │   ├── search_interpretation_decision.py  # 분류 모델로 질문을 해석하는 전략 둘
 │   │   │   ├── search_trace.py       # 요청 범위 실행 기록·저장 실패 격리
 │   │   │   ├── activity_period.py    #   기간 상태를 읽는 날 기준으로 판정
