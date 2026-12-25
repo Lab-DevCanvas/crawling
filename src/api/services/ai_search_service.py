@@ -158,6 +158,8 @@ class _SearchRun:
     query_key: bytes
     #: 모델이 질문을 해석하지 못해 낱말만으로 찾는 중. 판정·재정렬·문장 생성을 건너뛴다.
     words_only: bool
+    #: 재정렬 모델이 순서를 정했다.
+    ranked: bool = False
     candidates: list[SearchCandidate] = field(default_factory=list)
     duplicates: dict[str, list[SearchCandidate]] = field(default_factory=dict)
     #: 답을 내기 직전에 다시 읽은 원장.
@@ -719,21 +721,19 @@ class AISearchService:
         return chosen
 
     async def _rerank(self, run: _SearchRun) -> None:
-        """앞자리를 다시 매긴다. 실패하면 앞선 순위를 그대로 쓴다."""
+        """앞자리를 다시 매긴다. 실패하면 앞선 순위를 그대로 쓰고, 빈 답이면 맞는 공고가 없는 것이다."""
         if not self.reranker or not run.candidates or run.references or run.words_only:
             return
         started, entered = time.monotonic(), self._marks(run.candidates)
         try:
             await record("reranker", "started")
-            ranked = await self.reranker.rerank(run.intent.semantic_query, run.candidates[:30], 10)
+            ranked = await self.reranker.rerank(run.intent.semantic_query, run.candidates, 10)
             allowed = {c.detail_id: c for c in run.candidates}
-            if (
-                not ranked
-                or len({c.detail_id for c in ranked}) != len(ranked)
-                or any(c.detail_id not in allowed for c in ranked)
+            if len({c.detail_id for c in ranked}) != len(ranked) or any(
+                c.detail_id not in allowed for c in ranked
             ):
                 raise AIProviderError()
-            run.candidates = [allowed[c.detail_id] for c in ranked]
+            run.candidates, run.ranked = [allowed[c.detail_id] for c in ranked], True
             if run.result.retrieval_mode == "hybrid":
                 run.result.retrieval_mode = "hybrid_rerank"
         except AIProviderError as exc:
@@ -761,9 +761,10 @@ class AISearchService:
             )
         started, entered = time.monotonic(), self._marks(run.candidates)
         # 낱말로만 찾을 때는 유형별로 한 자리씩 주지 않는다. 판정이 없어 무관한 공고가 그대로 남는다.
+        # 모델이 순서를 정했을 때도 주지 않는다. 그 순서를 유형이 다르다는 이유로 뒤집게 된다.
         run.candidates = (
             run.candidates[: run.command.limit]
-            if run.references or run.words_only
+            if run.references or run.words_only or run.ranked
             else relevance_pool(run.candidates, run.intent, run.command.limit)
         )
         await self._observe(run.request_id, "limit", entered, run.candidates, started)

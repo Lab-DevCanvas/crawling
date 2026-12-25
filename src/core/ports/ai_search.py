@@ -40,7 +40,12 @@ class VectorRetrieverPort(Protocol):
 class RerankerPort(Protocol):
     async def rerank(
         self, query: str, candidates: list[SearchCandidate], limit: int
-    ) -> list[SearchCandidate]: ...
+    ) -> list[SearchCandidate]:
+        """앞자리 `limit`건을 새 순서로 돌려준다. 몇 건까지 볼지는 구현이 정한다.
+
+        빈 목록은 "맞는 공고가 없다"는 판단이다. 순서를 매기지 못했으면 예외로 알린다.
+        """
+        ...
 
 
 class GeneratorPort(Protocol):

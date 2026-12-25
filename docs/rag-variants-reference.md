@@ -12,15 +12,15 @@
 
 ## 단계별로 무엇이 다른가
 
-| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-then-grounded | fields-chunking | keyword-only | scoped | split-chunking | substring-keyword |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 질문 해석 | google | google | google | google | decision_raw | decision_llm | google | google | google | google | google | google |
-| 낱말 검색 | activity | activity | activity | activity | activity | activity | activity | activity | activity | catalog | activity | activity_substring |
-| 질문 임베딩 | google | google | google | google | google | google | google | google | — | google | google | google |
-| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index | search_index | search_index |
-| 재정렬 | google | google | google | google | google | google | google | google | — | google | google | google |
-| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | decision_then_grounded | grounded | grounded | grounded | grounded | grounded |
-| 답 생성 | google | google | google | google | google | google | google | google | google | google | google | google |
+| 단계 | baseline | context-chunking | decision-binary | decision-fragment | decision-interpreter | decision-interpreter-llm | decision-ranked | decision-then-grounded | fields-chunking | keyword-only | scoped | split-chunking | substring-keyword |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 질문 해석 | google | google | google | google | decision_raw | decision_llm | decision_raw | google | google | google | google | google | google |
+| 낱말 검색 | activity | activity | activity | activity | activity | activity | catalog | activity | activity | activity | catalog | activity | activity_substring |
+| 질문 임베딩 | google | google | google | google | google | google | google | google | google | — | google | google | google |
+| 벡터 검색 | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | search_index | — | search_index | search_index | search_index |
+| 재정렬 | google | google | google | google | google | google | decision_ranked | google | google | — | google | google | google |
+| 관련성 판정 | grounded | grounded | decision_binary | decision_fragment | grounded | grounded | — | decision_then_grounded | grounded | grounded | grounded | grounded | grounded |
+| 답 생성 | google | google | google | google | google | google | google | google | google | google | google | google | google |
 
 ## 조합마다 무엇을 포기하고 무엇을 얻는가
 
@@ -76,11 +76,11 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 
 `decision-interpreter:71658106992f`
 
-질문 해석을 **분류 모델**이 하는 조합 — 공고 유형·정렬·기간 종류·자격 요구를 고르게 하고,
+질문 해석을 **분류 모델**이 하는 조합 — 지역·정렬·기간·자격 요구를 고르게 하고,
 벡터 질의는 **사용자 문장을 그대로** 쓴다. 생성 모델 호출이 완전히 사라진다(그래서 비용·지연의
 이득을 기대하지만 **재 보기 전까지는 기대다**). 포기하는 것은 분명하다: 되묻기, 마감일·금액 같은 수치 조건, 이전 결과 번호,
-질의 문장 다듬기. 낱말은 **룰 기반 추출**이 뽑는다 — 낱말이 비면 검색이 "최신 목록"이 되므로
-그 추출이 이 조합의 전제다.
+질의 문장 다듬기. 낱말은 **룰 기반 추출**이 뽑고 모델이 주제어만 남긴다 — 낱말이 비면 검색이
+"최신 목록"이 되므로 그 추출이 이 조합의 전제다.
 
 - 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `char-v1`
 
@@ -94,6 +94,20 @@ ID가 안정된다 — 모델이 맥락을 쓰면 ID가 매번 흔들려 캐시�
 잘못 고르는 일이 있는지를 재는 용도다. 포기하는 것이 없어 정확도 위험이 가장 작을 것으로 **기대한다**(측정 전이다).
 
 - 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `char-v1`
+
+
+### decision-ranked
+
+`decision-ranked:3cebdb1f88a5`
+
+분류 모델이 **질문을 해석하고 후보를 줄 세우는** 조합. 지역과 주제어를 골라 `scoped`와 같은 방식으로
+찾고, 벡터 질의는 사용자 문장을 그대로 쓴다. 찾은 후보 전부(최대 80건)에 "찾는 공고인가"의 확률을
+매겨 그 순서로 보여 준다. 생성 모델은 답변 문장에만 쓰이므로, 생성·임베딩 공급자가 멈춰도 낱말로
+찾은 후보를 같은 방식으로 줄 세워 보여 준다. 포기하는 것은 되묻기, 마감일·금액 같은 수치 조건,
+이전 결과 참조, 공고마다의 원문 구절 대조다. `DECISION_ENABLED`와 키가 있어야 조립된다.
+
+- 색인: `gemini-embedding-001` 768차원 · 자르는 방식 `char-v1`
+- 쓰지 않는 단계: 관련성 판정
 
 
 ### decision-then-grounded
