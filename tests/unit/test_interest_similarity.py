@@ -90,3 +90,17 @@ def test_preset_vectors_and_composition_are_consistent():
         assert parts[0]["query"] == artifact["queries"][name]
         assert all(p["query"].strip() and p["weight"] > 0 for p in parts)
         assert sum(p["weight"] for p in parts) == pytest.approx(1.0)
+
+
+def test_provider_failure_preserves_other_interests():
+    from unittest.mock import AsyncMock
+
+    from src.shared.errors.ai_search import AIProviderError
+
+    cache = AsyncMock()
+    cache.interest_embedding.side_effect = AIProviderError(status_code=402)
+    store = AsyncMock()
+    service = InterestSimilarityService(store, {"데이터 분석": [1.0]}, cache)
+    asyncio.run(service.compare(["기타", "데이터", "데이터분석"], ["a"]))
+    store.similarities.assert_awaited_once_with({"데이터": [1.0], "데이터분석": [1.0]}, ["a"])
+    assert asyncio.run(service.compare(["기타"], ["a"])) == {}

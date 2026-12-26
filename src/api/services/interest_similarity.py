@@ -3,7 +3,11 @@
 import unicodedata
 
 from src.core.ports.interest_similarity import InterestEmbeddingCachePort, InterestSimilarityPort
-from src.shared.errors.ai_search import AISearchLimitError, AISearchUnavailableError
+from src.shared.errors.ai_search import (
+    AIProviderError,
+    AISearchLimitError,
+    AISearchUnavailableError,
+)
 
 
 def normalize_interest(value: str) -> str:
@@ -32,9 +36,14 @@ class InterestSimilarityService:
                 continue
             if key not in resolved:
                 vector = self.vectors.get(key)
+                if vector is None and key.replace(" ", "") in ("데이터", "데이터분석"):
+                    vector = self.vectors.get("데이터 분석")
                 if vector is None:
                     try:
                         vector = await self.custom.interest_embedding("관심 분야: " + key)
+                    except AIProviderError:
+                        # 공급자 장애는 해당 관심사만 미조회로 남긴다.
+                        vector = None
                     except AISearchLimitError:
                         raise
                     except Exception as exc:
