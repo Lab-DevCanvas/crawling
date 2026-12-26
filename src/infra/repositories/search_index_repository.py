@@ -489,6 +489,8 @@ class SearchIndexRepository:
         새 공고는 밀린 양이 끝날 때까지 벡터 검색에 나오지 않는다. 이미 색인된 공고는 이전
         벡터로 계속 검색되므로 나중에 처리해도 된다."""
         with self._connect() as c:
+            # 대량 변경 직후 큐 정렬은 온라인 검색의 5초 제한과 분리한다.
+            c.execute("SET LOCAL statement_timeout = '30s'")
             rows = c.execute(
                 """SELECT detail_id,revision FROM rag_sync_jobs j WHERE generation=%s
                 AND state='pending' AND available_at<=now()
@@ -501,6 +503,8 @@ class SearchIndexRepository:
     def indexed_pending(self, limit: int) -> list[dict]:
         """기존 색인 중 처리 가능 시각이 오래된 순으로 조회해 연기한 공고의 반복 검사를 줄인다."""
         with self._connect() as c:
+            # 대량 변경 직후 큐 정렬은 온라인 검색의 5초 제한과 분리한다.
+            c.execute("SET LOCAL statement_timeout = '30s'")
             rows = c.execute(
                 """SELECT detail_id, revision FROM rag_sync_jobs j WHERE generation=%s
                 AND state='pending' AND available_at<=now()

@@ -162,11 +162,13 @@ def test_ingest_uses_max_cursor_and_generation_scoped_jobs(monkeypatch):
 
 def test_pending_budget_and_cursor_contracts(monkeypatch):
     repo, connection = repository(
-        monkeypatch, [(None, []), ((8,), []), (None, [("a", 9)]), ((1,), []), (None, [])]
+        monkeypatch,
+        [(None, []), ((8,), []), (None, []), (None, [("a", 9)]), ((1,), []), (None, [])],
     )
     assert repo.cursor() == 0
     assert repo.cursor() == 8
     assert repo.pending(5) == [{"detail_id": "a", "revision": 9}]
+    assert connection.execute.call_args_list[-2].args == ("SET LOCAL statement_timeout = '30s'",)
     assert not repo.reserve("2026-10-09", 0)
     assert repo.reserve("2026-10-09", 2)
     assert not repo.reserve("2026-10-09", 2)
@@ -322,8 +324,9 @@ def test_warming_only_reads_valid_active_index(monkeypatch, index, warmed):
 
 
 def test_cache_only_scan_rotates_deferred_jobs(monkeypatch):
-    repo, connection = repository(monkeypatch, [(None, [("a", 9)])])
+    repo, connection = repository(monkeypatch, [(None, []), (None, [("a", 9)])])
     assert repo.indexed_pending(5) == [{"detail_id": "a", "revision": 9}]
+    assert connection.execute.call_args_list[-2].args == ("SET LOCAL statement_timeout = '30s'",)
     sql, params = connection.execute.call_args.args
     assert "available_at<=now()" in sql
     assert "ORDER BY available_at, revision DESC" in sql

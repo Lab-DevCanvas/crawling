@@ -836,10 +836,23 @@ MAX_FAILURE_KINDS = 5
 MAX_FAILURE_SAMPLES = 3
 
 
+def _account_refusal(record: dict[str, object]) -> str:
+    """계정 거절로 미룬 작업과 내부 일일 예산 소진을 구분한다."""
+    rows = record.get(FAILURE_KEY)
+    if isinstance(rows, list):
+        for row in rows:
+            kind = row.get("kind") if isinstance(row, dict) else None
+            if kind == "AIProviderError:402":
+                return "임베딩 공급자가 결제를 요구했다(HTTP 402). 선불 잔액과 결제 상태를 확인한다"
+            if kind in ("AIProviderError:401", "AIProviderError:403"):
+                return f"임베딩 공급자가 계정을 거절했다({kind}). 인증과 권한을 확인한다"
+    return ""
+
+
 def index_failure_reason(record: dict[str, object]) -> str:
     """이 회차를 실패로 볼 이유. 없으면 빈 문자열.
 
-    빨간불이 되는 것은 **둘**이다 — 실행 자체가 깨진 것과, 회차가 아무것도 색인하지 못한 것.
+    실행 오류, 공급자의 계정 거절, 작업 전부 실패를 구분한다.
 
     ## 한 건의 일시 실패로는 빨간불을 켜지 않는다 (2026-11-25에 뒤집었다)
 
@@ -867,6 +880,8 @@ def index_failure_reason(record: dict[str, object]) -> str:
     exit_code = record.get("exit_code")
     if exit_code:
         return f"색인 실행이 종료 코드 {exit_code}로 끝났다{_failure_detail(record)}"
+    if refusal := _account_refusal(record):
+        return refusal + _failure_detail(record)
     failed = record.get("failed")
     done = record.get("done")
     if isinstance(failed, int) and failed and isinstance(done, int) and done == 0:
@@ -909,6 +924,8 @@ def index_advisories(record: dict[str, object]) -> tuple[str, ...]:
 
     포기는 여기 담지 않는다 — 그것만 알림까지 나가므로 부르는 쪽이 따로 다룬다.
     """
+    if _account_refusal(record):
+        return ()
     return tuple(line for line in (pending_reason(record), index_failure_note(record)) if line)
 
 
@@ -1047,7 +1064,7 @@ def pending_reason(record: dict[str, object]) -> str:
     남고 **무엇을 고쳐야 하는지가 사라진다.**
     """
     deferred = record.get("deferred")
-    if isinstance(deferred, int) and deferred:
+    if isinstance(deferred, int) and deferred and not _account_refusal(record):
         return (
             f"하루 임베딩 예산에 걸려 {deferred}건이 미뤄졌다 — 큐에 남은 변경이 있고, "
             f"더 돌려도 같은 한도에 걸린다"

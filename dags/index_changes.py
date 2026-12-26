@@ -1,5 +1,5 @@
 """
-색인 DAG — 수집이 끝나면 바뀐 공고를 벡터 저장소에 반영하고 검증 성공 후 공개 캐시를 교체한다.
+색인 DAG — 수집이 끝나면 바뀐 공고를 벡터 저장소에 반영하고 검증 결과와 무관하게 검증 종료 후 공개 캐시를 교체한다.
 
 **이 파일에는 배선만 둔다.** 색인과 캐시 실행은 `scripts/orchestration/indexing.py`와
 `scripts/orchestration/containers.py`에, 값은
@@ -34,6 +34,7 @@ import sys
 from pathlib import Path
 
 import pendulum
+from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import dag, get_current_context, task
 
 # 이유는 `dags/collect_sources.py`의 같은 줄에 있다.
@@ -173,6 +174,7 @@ def index_changes() -> None:
         )
 
     @task(
+        trigger_rule="all_done",
         retries=CACHE_REFRESH_RETRIES,
         retry_delay=pendulum.duration(minutes=1),
         execution_timeout=COLLECTION.source_timeout,
@@ -194,7 +196,13 @@ def index_changes() -> None:
             trace_id=trace_for_run(DAG_ID, get_current_context()["run_id"]),
         )
 
-    verify(index()) >> refresh_cache()
+    verified = verify(index())
+    refreshed = refresh_cache()
+    verified >> refreshed
+    # Airflow는 마지막 작업으로 회차를 판정한다. 캐시 성공으로 검증 실패를 가리지 않는다.
+    complete = EmptyOperator(task_id="complete")
+    verified >> complete
+    refreshed >> complete
 
 
 index_changes()

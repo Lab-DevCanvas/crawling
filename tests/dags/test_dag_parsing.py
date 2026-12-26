@@ -118,12 +118,16 @@ def test_the_collection_dag_declares_that_asset_as_an_outlet(dagbag):
     assert COLLECTION_ROUND.name in names
 
 
-def test_cache_runs_only_after_index_verification(dagbag):
+def test_cache_runs_after_failed_verification_without_masking_failure(dagbag):
     dag = dagbag.dags["index_changes"]
     assert dag.get_task("verify").upstream_task_ids == {"index"}
     cache = dag.get_task("refresh_cache")
     assert cache.upstream_task_ids == {"verify"}
-    assert cache.trigger_rule == "all_success"
+    assert cache.trigger_rule == "all_done"
+    complete = dag.get_task("complete")
+    assert complete.upstream_task_ids == {"verify", "refresh_cache"}
+    assert complete.trigger_rule == "all_success"
+    assert not complete.downstream_task_ids
     assert cache.retries == 1
 
 

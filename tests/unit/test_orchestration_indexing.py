@@ -33,6 +33,7 @@ from scripts.orchestration.indexing import (
     build_worker_argv,
     declared_default_variant,
     drain_index,
+    index_advisories,
     index_failure_reason,
     is_drained,
     parse_summary,
@@ -719,3 +720,13 @@ def test_reading_the_choice_runs_the_entrypoint_in_the_same_bundle():
     assert argv[-len(CHOICE_ENTRYPOINT) :] == list(CHOICE_ENTRYPOINT)
     assert TARGET.service in argv
     assert "--rm" in argv and "--no-deps" in argv
+
+
+@pytest.mark.parametrize("code", [401, 402, 403])
+@pytest.mark.parametrize("done", [0, 3])
+def test_account_refusal_is_not_daily_budget_exhaustion(code, done):
+    record = _summary(done=done, deferred=1, failed=1)
+    record[FAILURE_KEY] = [{"kind": f"AIProviderError:{code}", "stage": "embedding", "count": 1}]
+    assert str(code) in index_failure_reason(record)
+    assert not pending_reason(record)
+    assert not index_advisories(record)
