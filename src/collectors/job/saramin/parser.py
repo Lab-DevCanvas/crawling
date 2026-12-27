@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 from bs4 import BeautifulSoup
 
 from src.collectors.contest.detail_text import paragraph_text
+from src.shared.errors.collection import FailureKind, ItemDetailError
 
 # 상세페이지 링크 형식(달력에서 유입된 트래픽임을 표시하는 t_category 포함).
 DETAIL_URL_TMPL = (
@@ -74,8 +75,8 @@ def build_detail_url(rec_idx) -> str | None:
     return DETAIL_URL_TMPL.format(rec_idx=rec_idx)
 
 
-def _load_day_jobs(raw_json: str, date_key: str) -> list[dict]:
-    """응답 JSON에서 date_key 날짜의 일정 목록만 꺼낸다. 응답 자체가 오류면 RuntimeError."""
+def _load_days(raw_json: str) -> dict[str, list[dict]]:
+    """응답 JSON에서 날짜 키별 일정 목록을 꺼낸다. 응답 자체가 오류면 RuntimeError."""
     try:
         data = json.loads(raw_json)
     except Exception as e:
@@ -90,7 +91,7 @@ def _load_day_jobs(raw_json: str, date_key: str) -> list[dict]:
         raise RuntimeError("응답에 'data.list' 없음 또는 빈 값 (응답 구조 변경 의심)")
 
     print(f"[Saramin] 달력 로드 완료: {len(job_list_by_date)}개 날짜 키")
-    return job_list_by_date.get(date_key) or []
+    return job_list_by_date
 
 
 def _closing_job_ids(day_jobs: list[dict]) -> set[str]:
@@ -126,11 +127,26 @@ def parse_calendar(raw_json: str, date_key: str) -> list[dict]:
 
     같은 날 마감되는 공고와 중복 공고 번호는 제외한다(위 모듈 docstring "특이사항" 참고).
     """
-    day_jobs = _load_day_jobs(raw_json, date_key)
+    day_jobs = _load_days(raw_json).get(date_key) or []
     if not day_jobs:
         print(f"[Saramin] INFO: {date_key} 날짜 데이터 없음")
-        return []
+    return _opening_items(day_jobs)
 
+
+def parse_open_between(raw_json: str, first_key: str, last_key: str) -> list[dict]:
+    """first_key부터 last_key까지(양 끝 포함) 시작했고 last_key에 아직 마감되지 않은 공고."""
+    last_day = fmt_date(last_key) or ""
+    return [
+        item
+        for date_key, day_jobs in _load_days(raw_json).items()
+        if first_key <= date_key <= last_key
+        for item in _opening_items(day_jobs or [])
+        if not item["deadline"] or item["deadline"] >= last_day
+    ]
+
+
+def _opening_items(day_jobs: list[dict]) -> list[dict]:
+    """하루치 일정에서 시작 공고만 raw 저장 형식으로 옮긴다."""
     closing_ids = _closing_job_ids(day_jobs)
 
     results: list[dict] = []
@@ -247,6 +263,9 @@ def parse_application_url(html: str, rec_idx: str) -> str | None:
 
     기업 대표 주소·추천 공고·로그인/추적 경로는 대체값으로 쓰지 않는다.
     정상 접수방법에서 홈페이지 지원이 없을 때만 None이고 구조 누락은 실패다.
+
+    공고 자체가 어긋나면 `ValueError`, 그 공고가 맞는데 지원 주소만 읽지 못하면
+    `ItemDetailError`다. 뒤의 경우 같은 상세의 다른 값은 믿을 수 있다.
     """
     soup = BeautifulSoup(html, "lxml")
     canonical = soup.select_one('link[rel="canonical"]')
@@ -266,7 +285,7 @@ def parse_application_url(html: str, rec_idx: str) -> str | None:
     links = method.select("a.sri_link_homepage_apply")
     if not links:
         if "홈페이지" in method.get_text():
-            raise ValueError("사람인 홈페이지 지원 구조 변경")
+            raise ItemDetailError(FailureKind.PERMANENT, "사람인 홈페이지 지원 구조 변경")
         return None
     urls = set()
     for link in links:
@@ -275,13 +294,21 @@ def parse_application_url(html: str, rec_idx: str) -> str | None:
         url = str(link.get("data-href", "")).strip()
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
-        # 접수방법에 명시된 기업 채용관의 HTTPS 루트만 허용한다.
+        # 접수방법에 명시된 기업 채용관은 첫 화면과 그 기업의 지원 화면
+        # (`/service/<기업>/…`)만 허용한다.
         tenant = re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.saramin\.co\.kr", host)
         recruitment_site = (
             tenant is not None
             and host.split(".")[0]
             not in {"www", "m", "api", "login", "calendar", "auth", "help", "company"}
-            and url.lower() in {f"https://{host}", f"https://{host}/"}
+            and parts.scheme == "https"
+            and parts.netloc.lower() == host
+            and not parts.query
+            and not parts.fragment
+            and (
+                parts.path in {"", "/"} or parts.path.startswith(f"/service/{host.split('.')[0]}/")
+            )
+            and ".." not in parts.path
         )
         if (
             parts.scheme not in ("http", "https")
@@ -294,8 +321,8 @@ def parse_application_url(html: str, rec_idx: str) -> str | None:
                 and any(host == h or host.endswith("." + h) for h in _AGGREGATOR_HOSTS)
             )
         ):
-            raise ValueError("사람인 외부 지원 주소 오류")
+            raise ItemDetailError(FailureKind.PERMANENT, "사람인 외부 지원 주소 오류")
         urls.add(url)
     if len(urls) != 1:
-        raise ValueError("사람인 지원 주소가 복수다")
+        raise ItemDetailError(FailureKind.PERMANENT, "사람인 지원 주소가 복수다")
     return urls.pop()
