@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from src.collectors.job.saramin import client, parser
+from src.shared.errors.collection import ItemDetailError
 
 FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "fixtures", "saramin_calendar.json")
 
@@ -188,7 +189,7 @@ def test_application_url_is_separate_from_company_homepage(application_html):
     ],
 )
 def test_invalid_application_destination_fails(application_html, value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ItemDetailError):
         parser.parse_application_url(
             application_html.replace("http://dream.kolon.com/", value), "55808166"
         )
@@ -223,7 +224,7 @@ def test_ambiguous_and_missing_homepage_link_fail(application_html):
     soup = BeautifulSoup(application_html, "lxml")
     link = soup.select_one("a.sri_link_homepage_apply")
     link["class"] = "changed"
-    with pytest.raises(ValueError):
+    with pytest.raises(ItemDetailError):
         parser.parse_application_url(str(soup), "55808166")
     link["class"] = "sri_link_homepage_apply"
     from copy import copy
@@ -231,7 +232,7 @@ def test_ambiguous_and_missing_homepage_link_fail(application_html):
     other = copy(link)
     other["data-href"] = "https://example.com/other"
     link.parent.append(other)
-    with pytest.raises(ValueError):
+    with pytest.raises(ItemDetailError):
         parser.parse_application_url(str(soup), "55808166")
 
 
@@ -322,6 +323,17 @@ def test_saramin_tenant_recruitment_root(application_html):
         "https://m.saramin.co.kr",
         url + "/login",
         url + "?redirect=x",
+        url + "/service/other-company/1/apply",
+        url + "/service/hyundai-specialsteel-pohang/../login",
+        "http://hyundai-specialsteel-pohang.saramin.co.kr",
+        "https://www.saramin.co.kr/service/www/1",
     ]:
-        with pytest.raises(ValueError):
+        with pytest.raises(ItemDetailError):
             parser.parse_application_url(html.replace(url, other), "55808166")
+
+
+def test_saramin_tenant_application_page(application_html):
+    """채용관은 첫 화면이 아니라 그 기업의 지원 화면을 바로 가리키기도 한다."""
+    url = "https://koenergy.saramin.co.kr/service/koenergy/4044/applicant/apply/index.asp"
+    html = application_html.replace("http://dream.kolon.com/", url)
+    assert parser.parse_application_url(html, "55808166") == url
