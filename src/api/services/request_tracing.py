@@ -21,6 +21,7 @@ from typing import Any
 from src.api.middleware.correlation import get_correlation_id
 from src.api.services.request_analytics import (
     COUNTED_METHODS,
+    client_kind,
     is_stream,
     route_template,
     visitor_of,
@@ -55,6 +56,9 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
             trace_id=get_correlation_id(request),
             tags={
                 "machine": str(getattr(request.app.state, "machine_role", "") or "unknown"),
+                # 사람이 느낀 시간만 골라 보게 한다. 패키지 검사 프로그램이 1분에 수백 번 부르면
+                # 그 분의 시간이 전체 분포를 끌어올린다.
+                "client_kind": client_kind(str(request.headers.get("user-agent", ""))),
                 **({"visitor": visitor} if visitor else {}),
             },
             trail=tuple(steps),
