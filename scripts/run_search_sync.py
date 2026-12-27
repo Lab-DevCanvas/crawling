@@ -68,7 +68,7 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
         if not locked:
             raise RuntimeError("worker already running")
         while True:
-            result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker)
+            result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker, limit=100)
             if once or any(result.values()):
                 print(json.dumps(result), flush=True)
             if once:

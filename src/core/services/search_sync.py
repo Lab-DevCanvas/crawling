@@ -1,4 +1,4 @@
-"""변경 작업을 공고별로 색인한다. 완료 벡터 재사용·최신 버전 확인·실패 격리를 담당한다."""
+"""변경 작업의 원문 재확인을 묶고 공고별로 색인한다. 완료 벡터 재사용·최신 버전 확인·실패 격리를 담당한다."""
 
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -55,6 +55,11 @@ def _versions(candidates: list[SearchCandidate]) -> list[tuple[str, str]]:
     return [(c.detail_id, c.source_version) for c in candidates]
 
 
+_Prepared = tuple[
+    dict, list[SearchCandidate], list[tuple[str, SearchCandidate, list[float]]] | None
+]
+
+
 class _SyncRound:
     """색인 회차 하나. 작업을 하나씩 처리하며 요약과 실패 사유를 모은다."""
 
@@ -98,61 +103,74 @@ class _SyncRound:
         }
 
     async def run(self, limit: int) -> dict[str, int]:
-        if jobs := self._store.pending(limit):
-            batch = self._batch = await _read_batch(self._reader, jobs)
-            if batch is not None:
-                jobs.sort(key=lambda job: _priority(job, batch, self._today))
-        while jobs:
-            job = jobs.pop(0)
-            self._stage = "source_read"
-            try:
-                await self._index(job)
-            except AISearchLimitError:
-                self._store.defer(job)
-                self._summary["deferred"] += 1
-                if not self._cache_only:
-                    # 한도 소진 후에는 원문이 그대로인 기존 공고와 삭제만 처리한다.
-                    self._cache_only = True
-                    jobs = self._store.indexed_pending(limit)
-                    self._batch = await _read_batch(self._reader, jobs)
-            except Exception as exc:
-                if isinstance(exc, AIProviderError) and exc.status_code in ACCOUNT_REFUSALS:
-                    self._stop_for_account(job, exc)
-                    break
-                self._fail(job, exc)
-        # 빈 회차에도 **같은 키를 둔다.** 없으면 읽는 쪽이 "사유가 없다"와 "그 키가 없다"를
-        # 가려야 하고, 한 번 빠뜨리면 그 회차의 사유가 조용히 안 보인다.
+        jobs = self._store.pending(limit)
+        stopped = False
+        while jobs and not stopped:
+            group, jobs = jobs[:20], jobs[20:]
+            self._batch = await _read_batch(self._reader, group)
+            if self._batch is not None:
+                group.sort(key=lambda job: _priority(job, self._batch or {}, self._today))
+            ready: list[_Prepared] = []
+            cache_scan = False
+            for job in group:
+                self._stage = "source_read"
+                try:
+                    ready.append(await self._prepare(job))
+                except AISearchLimitError:
+                    self._store.defer(job)
+                    self._summary["deferred"] += 1
+                    if not self._cache_only:
+                        cache_scan = True
+                        break
+                except Exception as exc:
+                    if isinstance(exc, AIProviderError) and exc.status_code in ACCOUNT_REFUSALS:
+                        self._stop_for_account(job, exc)
+                        stopped = True
+                        break
+                    self._fail(job, exc)
+            await self._commit_group(ready)
+            if cache_scan:
+                self._cache_only = True
+                jobs = self._store.indexed_pending(limit)
         return {**self._summary, **self._failures.payload()}
 
-    async def _index(self, job: dict) -> None:
-        """공고 하나를 읽고 벡터를 갖춰 끝낸다."""
+    async def _prepare(self, job: dict) -> _Prepared:
         detail_id = job["detail_id"]
         if self._batch is None:
             candidates = await self._reader.reload([detail_id])
         else:
             candidates = [self._batch[detail_id]] if detail_id in self._batch else []
         if candidates and is_closed(candidates[0].document, self._today):
-            await self._close(job)
-            return
-        records = await self._vectors(candidates)
-        self._stage = "source_recheck"
-        if _versions(candidates) != _versions(await self._reader.reload([detail_id])):
-            raise ValueError("source changed during embedding")
-        self._finish(job, records)
+            return job, candidates, None
+        return job, candidates, await self._vectors(candidates)
 
-    async def _close(self, job: dict) -> None:
-        """마감된 공고는 벡터를 만들지 않는다. 그사이 다시 열렸으면 실패로 두어 다음에 다시 본다."""
-        self._stage = "source_recheck"
-        current = await self._reader.reload([job["detail_id"]])
-        if not current:
-            self._finish(job, [])
-            return
-        if not is_closed(current[0].document, self._today):
-            raise ValueError("source reopened")
-        self._stage = "finish"
-        self._store.skip_closed(job)
-        self._summary["skipped_closed"] += 1
-        self._summary["done"] += 1
+    async def _commit_group(self, ready: list[_Prepared]) -> None:
+        """임베딩 후 최신 공개 상태를 다시 읽는다. 묶음 조회 오류는 단건으로 격리한다."""
+        current = await _read_batch(self._reader, [job for job, _, _ in ready])
+        for job, previous, records in ready:
+            self._stage = "source_recheck"
+            try:
+                key = job["detail_id"]
+                if current is None:
+                    latest = await self._reader.reload([key])
+                else:
+                    latest = [current[key]] if key in current else []
+                if records is None:
+                    if not latest:
+                        self._finish(job, [])
+                    elif not is_closed(latest[0].document, self._today):
+                        raise ValueError("source reopened")
+                    else:
+                        self._stage = "finish"
+                        self._store.skip_closed(job)
+                        self._summary["skipped_closed"] += 1
+                        self._summary["done"] += 1
+                else:
+                    if _versions(previous) != _versions(latest):
+                        raise ValueError("source changed during embedding")
+                    self._finish(job, records)
+            except Exception as exc:
+                self._fail(job, exc)
 
     def _finish(self, job: dict, records: list[tuple[str, SearchCandidate, list[float]]]) -> None:
         self._stage = "finish"

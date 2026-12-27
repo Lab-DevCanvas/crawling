@@ -396,3 +396,25 @@ def test_deadline_day_remains_open_and_explicit_closure_wins():
     assert is_closed(doc | {"status": "CANCELLED"}, today)
     assert is_closed({"period_status": "expired"}, today)
     assert not is_closed({"period_end": "unknown"}, today)
+
+
+def test_batch_rechecks_closed_and_reopened_without_extra_embeddings():
+    class Documents:
+        calls = 0
+
+        async def reload(self, ids):
+            self.calls += 1
+            rows = [candidate(i) for i in ids]
+            for item in rows:
+                if self.calls != 2 or item.detail_id != "a":
+                    item.document["period_end"] = "2000-01-01"
+            return rows
+
+    reader = Documents()
+    store = Store()
+    store.jobs = {i: {"detail_id": i, "revision": 1} for i in "abcdefghijklmnopqrst"}
+    result = asyncio.run(sync_once(Events(), store, reader, Embed(), CharChunker()))
+    assert reader.calls == 2
+    assert result["skipped_closed"] == 19
+    assert result["failed"] == 1 and list(store.jobs) == ["a"]
+    assert result["embedded"] == 0
