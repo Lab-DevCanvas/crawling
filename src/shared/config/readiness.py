@@ -521,6 +521,11 @@ NON_APP_ENV_KEYS: Final[dict[str, str]] = {
         "그 주소를 아는 것만으로 발행이 돌지 않게 하는 머리말 값. 오케스트레이터가 보내고 "
         "n8n이 맞춰 보는 값이라 양쪽 다 앱 밖이다(`scripts/wire_n8n.sh`가 n8n에 들려준다)"
     ),
+    "POSTHOG_PERSONAL_API_KEY": (
+        "쌓인 제품 분석 기록을 조회하고 대시보드를 고치는 운영자의 개인 키. 앱은 보내기만 하는 "
+        "`POSTHOG_API_KEY`를 쓴다. **서버에 전달하지 않는다** — 모든 이용자의 기록을 읽을 수 있어 "
+        "배포 틀(`.env.example`, `deploy/rag-gcp/env.keys`)에 적지 않는다"
+    ),
 }
 
 
