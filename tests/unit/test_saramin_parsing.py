@@ -311,3 +311,17 @@ def test_saramin_cli_preview_failure_and_validation(monkeypatch, capsys):
     for args in [["--limit", "0"], ["--delay", "-1"], ["--delay", "nan"]]:
         with pytest.raises(SystemExit):
             cli.main(args)
+
+
+def test_saramin_tenant_recruitment_root(application_html):
+    url = "https://hyundai-specialsteel-pohang.saramin.co.kr"
+    html = application_html.replace("http://dream.kolon.com/", url)
+    assert parser.parse_application_url(html, "55808166") == url
+    for other in [
+        "https://www.saramin.co.kr/",
+        "https://m.saramin.co.kr",
+        url + "/login",
+        url + "?redirect=x",
+    ]:
+        with pytest.raises(ValueError):
+            parser.parse_application_url(html.replace(url, other), "55808166")

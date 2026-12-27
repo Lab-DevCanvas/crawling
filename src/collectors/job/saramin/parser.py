@@ -275,13 +275,24 @@ def parse_application_url(html: str, rec_idx: str) -> str | None:
         url = str(link.get("data-href", "")).strip()
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
+        # 접수방법에 명시된 기업 채용관의 HTTPS 루트만 허용한다.
+        tenant = re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.saramin\.co\.kr", host)
+        recruitment_site = (
+            tenant is not None
+            and host.split(".")[0]
+            not in {"www", "m", "api", "login", "calendar", "auth", "help", "company"}
+            and url.lower() in {f"https://{host}", f"https://{host}/"}
+        )
         if (
             parts.scheme not in ("http", "https")
             or not host
             or parts.username
             or parts.password
             or any(c.isspace() for c in url)
-            or any(host == h or host.endswith("." + h) for h in _AGGREGATOR_HOSTS)
+            or (
+                not recruitment_site
+                and any(host == h or host.endswith("." + h) for h in _AGGREGATOR_HOSTS)
+            )
         ):
             raise ValueError("사람인 외부 지원 주소 오류")
         urls.add(url)
