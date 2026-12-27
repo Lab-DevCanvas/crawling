@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import random
 import uuid
+from unittest.mock import MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.api.middleware.correlation import CorrelationIdMiddleware
+from src.api.services.request_analytics import measure_requests
 from src.api.services.request_tracing import trace_requests
 from src.infra.error_tracking_sentry import sentry_trace_id
 from src.shared.observability import trail
@@ -111,9 +113,10 @@ class _Tracer:
         return True
 
 
-def _app(tracer) -> FastAPI:
+def _app(tracer, analytics=None) -> FastAPI:
     app = FastAPI()
     app.state.tracer = tracer
+    app.state.analytics = analytics
     app.state.machine_role = "taco-crawling-vm"
 
     @app.get("/items/{item_id}")
@@ -135,6 +138,7 @@ def _app(tracer) -> FastAPI:
         return {}
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=trace_requests)
+    app.add_middleware(BaseHTTPMiddleware, dispatch=measure_requests)
     app.add_middleware(CorrelationIdMiddleware)
     return app
 
@@ -162,6 +166,18 @@ def test_the_caller_kind_is_recorded_so_people_can_be_told_from_programs():
     client.get("/items/1", headers={"user-agent": "node"})
 
     assert [call["tags"]["client_kind"] for call in tracer.calls] == ["browser", "program"]
+
+
+def test_a_person_behind_the_web_server_is_told_apart_from_a_program():
+    tracer = _Tracer()
+    client = TestClient(_app(tracer, analytics=MagicMock()))
+    seen = {"user-agent": "node", "x-posthog-distinct-id": str(uuid.uuid4())}
+
+    client.get("/items/1", headers=seen)
+    client.get("/items/1", headers={"user-agent": "node"})
+
+    assert [call["tags"]["client_kind"] for call in tracer.calls] == ["program", "program"]
+    assert [call["tags"]["known_by"] for call in tracer.calls] == ["browser_tool", "none"]
 
 
 def test_quiet_paths_are_not_recorded():

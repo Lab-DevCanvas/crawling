@@ -1,11 +1,79 @@
-> 버전: 4.3 · 최종 갱신: 2026-12-27
-> 역할/범위: 사용자·제품 행동 분석(PostHog)의 설계와 현재 동작. 무엇을 이벤트로 보는가, 그
-> 선언을 누가 소유하는가, 식별 수준, 내보내는 값과 가리는 값, 보는 방법, 그리고 **운영자가 이 기능과 오류
-> 추적(Sentry)을 켜는 순서**(9절)를 소유한다. 파이프라인 품질 평가는 범위 밖이고
-> [`evaluation-design.md`](./evaluation-design.md)가, 오류를 어떻게 처리하고 남기는지는
-> [`error-handling-and-logging.md`](./error-handling-and-logging.md)가 소유한다.
+> 버전: 5.0 · 최종 갱신: 2026-12-27
+> 역할/범위: **사용자가 무엇을 하는지(PostHog)와 서비스가 잘 도는지(Sentry)를 보는 문서다.** 기획자와
+> 개발자가 함께 읽는다. 0절은 처음 보는 사람을 위한 요약이고, 1~8절은 사용 기록의 설계와 읽는 법, 9절은
+> 두 도구를 켜고 확인하는 순서다. 오류를 처리하는 규칙은
+> [`error-handling-and-logging.md`](./error-handling-and-logging.md)가, 파이프라인 품질 평가는
+> [`evaluation-design.md`](./evaluation-design.md)가 소유한다.
 
-# 제품 분석 — 화면에서 한 일과 서버가 한 일을 한 사람의 흐름으로 잇는다
+# 제품 분석과 오류 추적 — 사용자의 흐름과 서비스의 상태를 한곳에서 본다
+
+## 0. 한눈에 보기
+
+| | PostHog | Sentry |
+|---|---|---|
+| 답하는 질문 | 누가 와서 무엇을 하고 어디서 떠나는가 | 무엇이 고장 났고 어디가 느린가 |
+| 목적 | 나중에 물을 질문에 답할 수 있게 서비스에서 일어난 일을 전부 남긴다 | 오류의 원인을 끝까지 따라갈 수 있게 하고, 모든 실패 알림에 그 기록의 주소를 단다 |
+| 기록 하나 | 이벤트. 예: "공고 상세를 열었다" | 사건. 예: "검색 API가 503으로 답했다" |
+| 주로 보는 사람 | 기획자, 개발자 | 개발자 |
+
+두 도구는 **방문자 번호**와 **추적 식별자**(`trace_id`)로 이어진다. 오류 알림에서 그 사람이 직전에 무엇을
+했는지로 바로 갈 수 있다.
+
+```mermaid
+flowchart LR
+  U([사용자]) --> W[화면]
+  W -->|이동·클릭·녹화·화면 이벤트| PH[(PostHog)]
+  W -->|요청 + 방문자 번호| API[API 서버]
+  API -->|요청·검색·프로필 이벤트| PH
+  API -->|오류, 요청 시간 10%| SE[(Sentry)]
+  B[수집·색인·발행 회차] -->|실패, 회차의 시작과 끝| SE
+  SE -->|5분마다 상태 확인| API
+  API -->|실패 알림 + 두 도구의 주소| DC[Discord]
+  B -->|실패 알림 + Sentry 주소| DC
+  PH --> PM([기획자])
+  SE --> DEV([개발자])
+  DC --> DEV
+```
+
+### 먼저 볼 지표
+
+| 묶음 | 지표 | 뜻 | 어디서 |
+|---|---|---|---|
+| 이용자와 재방문 | 하루·한 주 이용자 수 | `$pageview`를 남긴 서로 다른 방문자 수 | PostHog |
+| | 재방문율 | 처음 온 주의 방문자 가운데 다음 주에 다시 온 비율 | PostHog |
+| 검색에서 지원까지 | 상세 도달률 | 방문자 가운데 `opportunity.viewed`까지 간 비율 | PostHog |
+| | 지원 이동률 | 상세를 본 사람 가운데 `apply.clicked`까지 간 비율 | PostHog |
+| 검색 품질 | 빈 결과 비율 | `search.empty` ÷ `search.submitted` | PostHog |
+| | 다시 물은 비율 | `search.refined` ÷ `search.submitted` | PostHog |
+| | 검색 실패율 | `status`가 `failed`인 `search.submitted`의 비율 | PostHog |
+| | 답을 기다린 시간 | `results.shown`의 `wait_ms` | PostHog |
+| 서비스 안정성 | 오류 수와 겪은 사람 수 | 운영 환경의 사건 수, 그 사건의 방문자 수 | Sentry |
+| | 요청 시간 p95 | 100번 가운데 95번은 이 시간 안에 답했다. 사람의 요청만 센다(아래 "조심할 것") | Sentry |
+| | 수집 회차 성공 | 하루 두 번의 회차가 제때 시작해 성공으로 끝났는가 | Sentry Crons |
+| | 서버 가동 | `/health`가 답하는가 | Sentry Uptime |
+
+지원 이동률은 **모집 기관의 화면으로 나간 비율**이다. 실제로 지원했는지는 우리가 알 수 없다.
+
+### 대시보드
+
+| 이름 | 무엇이 있나 |
+|---|---|
+| [서비스 안정성(Sentry)](https://op-finder.sentry.io/dashboard/11255104/) | 오류 수, 오류를 겪은 방문자, 사람이 기다린 시간, 느린 API와 저장소 호출, 호출자 종류 |
+| [이용자·여정·검색 품질(PostHog)](https://us.posthog.com/dashboard/2565337) | 하루·한 주 이용자, 재방문율, 홍보 글로 온 방문자, 방문에서 지원까지, 검색의 빈 결과·다시 물음·실패, 기다린 시간, 로그인 이용자가 부른 기능 |
+
+### 숫자를 읽을 때 조심할 것
+
+- **`api.request`의 건수를 이용량으로 읽지 않는다.** 대부분이 프로그램의 호출이다. SDK를 npm에 올릴 때마다
+  몇 분 안에 바깥의 자동 프로그램이 API를 1분에 200번 넘게 부른다.
+- **사람의 요청은 `known_by`가 `account`·`browser_tool`·`cookie`인 것이다.** `client_kind = browser`만으로
+  거르면 안 된다. 화면 서버가 대신 부른 요청은 사람의 것이어도 `program`으로 남는다. Sentry에서는
+  `(client_kind:browser OR known_by:[account,browser_tool,cookie])`로 거른다.
+- **화면이 번호를 붙이지 않으면, 로그인하지 않은 사람이 화면 서버를 거쳐 보낸 요청은 프로그램과 구별되지
+  않는다.** 이때 로그인하지 않은 이용자의 수는 서버 기록으로 알 수 없다.
+- **Sentry의 요청 수는 전체가 아니라 10% 표본이다.** 요청이 적은 API의 p95는 몇 건으로 정해지므로 건수를
+  함께 본다.
+- **저장소 연결이 끊긴 503은 Sentry에 없다.** 다시 하면 되는 일이라 하루 요약이 센다.
+- 이용자 수는 **브라우저 수**에 가깝다. 로그인하지 않은 한 사람이 휴대폰과 노트북을 쓰면 둘로 센다(4절).
 
 ## 1. 지금 상태
 
@@ -35,13 +103,33 @@
 축은 "무엇을 알고 싶은가"이고 이벤트는 그 답을 만드는 재료다. 축 없이 이벤트를 늘리면 아무도
 보지 않는 대시보드가 된다.
 
-| 축 | 알고 싶은 것 | 이벤트 |
+| 축 | 알고 싶은 것 | 답하는 방법 |
 |---|---|---|
-| 어디서 떠나는가 | 검색 → 결과 → 상세 → 지원의 깔때기에서 어느 칸에서 사라지나 | `chat.sent` · `results.shown` · `chat.failed` · `opportunity.viewed` · `apply.clicked` |
-| 무엇을 찾는가 | 어떤 조건이 많고, 어떤 질문이 빈 결과로 끝나나 | `search.submitted`(조건 파생값) · `search.empty` · `search.refined` · `filter.changed` |
-| 기능 사용량 | 추천·비교·계획 중 무엇이 쓰이고 무엇이 안 쓰이나 | `api.request` · `compare.started` · `plan.created` · 저장·계획·비교에 넣고 뺀 것(`opportunity.saved` 등 여섯). 유형별 비율은 `search.submitted`의 `mode`로 계산한다 |
-| 누가 무엇을 하나 | 어떤 특성의 사람이 무엇을 하나 | `profile.saved`(그 사람의 특성) · `profile.deleted`. 나머지 이벤트를 이 특성으로 나누어 본다 |
-| 돌아오는가 | 한 번 쓴 사람이 다시 오나 | 별도 이벤트가 없다 — 같은 방문자의 이벤트 사이 간격으로 계산한다. 로그인하지 않아도 같은 브라우저면 이어진다 |
+| 어디서 떠나는가 | 검색 → 결과 → 상세 → 지원의 어느 칸에서 사라지나 | 아래 여정의 칸마다 남은 사람 수를 센다 |
+| 무엇을 찾는가 | 어떤 조건이 많고, 어떤 질문이 빈 결과로 끝나나 | 검색 이벤트를 유형·조건 수·상태로 나눈다 |
+| 기능 사용량 | 추천·비교·계획 중 무엇이 쓰이고 무엇이 안 쓰이나 | `search.submitted`의 `mode`와 저장·계획·비교 이벤트를 센다 |
+| 누가 무엇을 하나 | 어떤 특성의 사람이 무엇을 하나 | 다른 이벤트를 프로필의 특성으로 나눈다 |
+| 돌아오는가 | 한 번 쓴 사람이 다시 오나 | 같은 방문자의 이벤트 사이 간격으로 계산한다. 별도 이벤트가 없다 |
+
+사용자의 여정과 칸마다 남는 이벤트:
+
+```mermaid
+flowchart TD
+  A[홈·목록에 들어온다<br/>$pageview] --> F[필터를 바꾼다<br/>filter.changed]
+  A --> Q[AI에게 묻는다<br/>chat.sent]
+  F --> V[공고 상세를 연다<br/>opportunity.viewed]
+  Q --> S{서버가 검색을 끝낸다<br/>search.submitted}
+  S -->|결과 있음| R[답이 화면에 나온다<br/>results.shown]
+  S -->|결과 없음| E[search.empty]
+  S -->|실패| X[chat.failed]
+  Q -->|기다리다 취소| C[chat.cancelled]
+  E -->|다시 묻는다| N[search.refined]
+  R -->|다시 묻는다| N
+  R --> V
+  V --> K[저장·계획·비교에 담는다<br/>opportunity.saved · plan.added · compare.added]
+  V --> P[모집 기관으로 나간다<br/>apply.clicked]
+  K --> P
+```
 
 상세를 떠난 때는 이벤트가 아니다. 브라우저 도구가 화면을 떠날 때마다 `$pageleave`와 머문 시간을 남긴다.
 
@@ -50,7 +138,63 @@
 쌓인다. 축으로 적어 두는 이유는 이 답이 **식별 수준에 걸려 있다**는 사실을 남기기 위해서다(4절).
 선언 파일에는 이 축이 `who_does_what`에 합쳐져 있다.
 
-### 2.1 이벤트 선언의 모양
+### 2.1 이벤트 전부
+
+이름과 속성의 단일 출처는 선언 파일이다. 이 표에 빠진 이벤트가 있으면 CI가 막는다
+(`scripts/check_product_events.py`).
+
+**서버가 보내는 것**
+
+| 이벤트 | 언제 | 함께 남는 값 |
+|---|---|---|
+| `api.request` | 공개 API가 요청 하나에 답했다 | 경로 틀, 메서드, 상태 코드, 걸린 시간, 부른 쪽의 종류, 방문자를 안 방법. 아는 방문자면 추적 식별자와 기기 정보, 로그인했으면 본문까지 |
+| `search.submitted` | 검색이 끝났다. 실패와 취소도 센다 | 상태, 유형, 결과 수, 조건 수, 검색어 |
+| `search.empty` | 정상으로 끝났는데 맞는 공고가 없었다 | 유형, 조건 수 |
+| `search.refined` | 앞선 대화나 결과를 이어받은 검색이 끝났다 | 상태, 조건 수 |
+| `compare.started` | 비교를 요청한 검색이 끝났다 | 상태, 결과 수 |
+| `plan.created` | 지원 계획이 실제로 만들어졌다 | 결과 수 |
+| `profile.saved` | 로그인한 사람이 프로필을 저장했다 | 채운 칸 수, 그 사람의 특성 |
+| `profile.deleted` | 프로필을 지웠다 | 빈 특성(사람에게 붙은 값도 함께 빈다) |
+
+**화면이 보내는 것**
+
+| 이벤트 | 언제 | 함께 남는 값 |
+|---|---|---|
+| `opportunity.viewed` | 공고 상세를 열었다 | 공고 번호, 분야, 마감까지 남은 날 |
+| `apply.clicked` | 모집 기관의 지원 화면으로 나갔다 | 공고 번호, 분야, 마감까지 남은 날 |
+| `chat.sent` | AI 검색에 질문을 보냈다 | 몇 번째 말인지, 글자 수, 비교함의 공고 수 |
+| `results.shown` | 답이 화면에 나왔다 | 상태, 유형, 결과 수, 기다린 시간, 추적 식별자 |
+| `chat.failed` | AI 검색이 화면에서 실패했다. 연결 끊김도 센다 | 오류 코드, 기다린 시간, 추적 식별자 |
+| `chat.cancelled` | 답을 기다리다 취소했다 | 기다린 시간 |
+| `filter.changed` | 분류·지역·마감·검색어 필터를 바꾸고 멈췄다 | 필터 수, 고른 필터 |
+| `opportunity.saved` · `opportunity.unsaved` | 공고를 저장했다 · 뺐다 | 공고 번호 |
+| `plan.added` · `plan.removed` | 지원 계획에 넣었다 · 뺐다 | 공고 번호 |
+| `compare.added` · `compare.removed` | 비교함에 넣었다 · 뺐다 | 공고 번호, 비교함의 공고 수 |
+| `login.completed` | 로그인했다. 그 전의 행동이 계정에 합쳐진다 | 없음 |
+| `logout.completed` | 로그아웃을 눌렀다 | 없음 |
+
+이동·클릭·머문 시간·화면 오류·성능·녹화는 PostHog의 브라우저 도구가 스스로 모은다. 이름이 `$`로 시작한다.
+
+헷갈리기 쉬운 짝:
+
+| 비슷해 보이는 둘 | 차이 |
+|---|---|
+| `chat.sent`와 `search.submitted` | 앞은 화면이 질문을 **보낸** 때, 뒤는 서버의 검색이 **끝난** 때다. 차이가 크면 요청이 서버에 닿지 못한 것이다 |
+| `plan.added`와 `plan.created` | 앞은 공고를 계획 목록에 담은 것, 뒤는 AI가 지원 계획을 만들어 준 것이다 |
+| `compare.added`와 `compare.started` | 앞은 비교함에 담은 것, 뒤는 AI에게 비교를 맡긴 것이다 |
+
+검색의 상태(`status`):
+
+| 값 | 뜻 |
+|---|---|
+| `ok` | 조건에 맞는 공고를 찾았다 |
+| `needs_clarification` | 조건이 모자라 되물었다 |
+| `no_results` | 맞는 공고가 없다 |
+| `degraded` | AI를 쓰지 못해 낱말 검색 등 줄인 방식으로 답했다 |
+| `failed` | 오류로 답하지 못했다 |
+| `cancelled` | 끝나기 전에 끊겼다 |
+
+### 2.2 이벤트 선언의 모양
 
 ```
 [events."search.submitted"]
@@ -77,6 +221,24 @@ description = "사용자가 검색을 보냈다"
 
 둘 다 보내되 **같은 선언 하나**를 읽는다. 선언이 둘이 되면 같은 이벤트 이름에 속성이 서로 다른
 두 정의가 생기고, 그것은 분석에서 조용히 섞인다.
+
+```mermaid
+sequenceDiagram
+  participant W as 화면
+  participant A as API
+  participant Q as 대기열
+  participant P as PostHog
+  participant S as Sentry
+  W->>A: 요청 (방문자 번호, 방문 번호)
+  A->>A: 방문자를 정한다 (4절)
+  A->>A: 요청을 처리한다
+  A-->>W: 응답
+  A->>Q: api.request (기다리지 않는다)
+  A->>S: 걸린 시간 (10% 표본, 같은 trace_id)
+  Note over Q: 모아서 개인정보를 가린다
+  Q->>P: 최대 50건씩 전송
+  Note over A,S: 5xx면 오류 사건을 남기고 두 도구의 주소를 단 알림을 보낸다
+```
 
 ### 3.1 서버 쪽 구성
 
@@ -127,6 +289,24 @@ mode = "account"     # none | device | account
 | `conversation` | AI 검색인데 위의 것이 없다 | 대화 식별자 |
 | `network` | 쿠키를 돌려주지 않는 브라우저다 | 접속 주소·브라우저 이름·언어를 비밀값으로 섞은 번호 |
 | `none` | 로봇·프로그램이거나 추적을 거부한 브라우저다. 대화 식별자를 보낸 프로그램은 `conversation`이다 | 요청마다 새 난수. 사람 기록을 만들지 않는다 |
+
+```mermaid
+flowchart TD
+  R[요청이 왔다] --> L{로그인했나}
+  L -->|예| AC[계정 번호<br/>account]
+  L -->|아니오| T{화면이 번호를 붙였나}
+  T -->|예| BT[화면의 번호<br/>browser_tool]
+  T -->|아니오| D{추적을 거부했나}
+  D -->|예| NO[요청마다 새 번호<br/>none]
+  D -->|아니오| CK{우리 쿠키가 있나}
+  CK -->|예| CO[쿠키의 번호<br/>cookie]
+  CK -->|아니오| BR{브라우저인가}
+  BR -->|처음 온 브라우저| CO
+  BR -->|쿠키를 안 돌려주는 브라우저| NE[접속 정보로 만든 번호<br/>network]
+  BR -->|아니오| CV{AI 검색의 대화 번호가 있나}
+  CV -->|예| CN[대화 번호<br/>conversation]
+  CV -->|아니오| NO
+```
 
 **로그인하면 그 전의 행동이 계정에 합쳐진다.** 쿠키의 번호를 계정의 앞선 번호로 알리고(`$identify`) 쿠키를
 계정 번호로 바꾼다. 그래서 로그아웃한 뒤에도 같은 번호다. 같은 브라우저에서 다른 계정으로 로그인하면
@@ -213,12 +393,14 @@ mode = "account"     # none | device | account
 - **만족도를 직접 묻는 화면.** 지금은 8절의 대신 보는 수치만 있다.
 - **보관 기간.**
 
-## 8. PostHog에서 무엇을 어떻게 보는가
+## 8. 무엇을 어떻게 보는가
+
+### 8.1 PostHog
 
 | 알고 싶은 것 | 만드는 화면 | 설정 |
 |---|---|---|
 | 하루·한 주·한 달에 몇 명이 쓰나 | Trends | `$pageview`, Unique users, 간격을 날·주·월로. 시험 배포를 빼려면 `app_environment = production` |
-| 어떤 기능이 쓰이나 | Trends | `api.request`를 `route`로 나누고 `client_kind = browser`로 거른다 |
+| 어떤 기능이 쓰이나 | Trends | `api.request`를 `route`로 나누고 `known_by`를 `account`·`browser_tool`·`cookie`로 거른다 |
 | 어떤 사람이 무엇을 하나 | Trends | 위 화면을 사람 특성(`age_band`·`residence_regions`·`interests` 등)으로 나눈다 |
 | 한 사람이 어떤 순서로 썼나 | Persons → 그 사람 → Events | 오류 알림의 `PostHog 사람` 주소가 바로 이 화면이다 |
 | 그때 화면에서 무엇을 봤나 | Session replay | 알림의 `PostHog 화면 녹화` 주소, 또는 이벤트의 재생 단추 |
@@ -233,8 +415,35 @@ mode = "account"     # none | device | account
 빈 결과와 다시 물은 비율은 **만족도를 대신 보는 수치**다. 결과가 마음에 들었는지는 알려 주지 않는다.
 그것을 재려면 묻는 화면과 받는 엔드포인트가 필요하고, 둘 다 없다.
 
-이벤트를 더하는 순서는 하나다: 선언에 축과 속성을 적고, 보내는 코드 한 줄을 넣는다. 선언과 코드가
-어긋나면 CI가 막는다.
+### 8.2 Sentry
+
+| 알고 싶은 것 | 어디서 | 거르는 값 |
+|---|---|---|
+| 알림이 온 그 오류 | 알림의 `Sentry:` 주소 | 없음 |
+| 지금 해결되지 않은 고장 | Issues | `is:unresolved environment:production` |
+| 어느 배포에서 생겼나 | 사건의 `release`와 First seen | `release`는 배포된 커밋이다 |
+| 오류 직전에 무엇을 했나 | 사건의 Breadcrumbs | 우리 로그, 저장소 호출, 바깥 모델 호출이 시각순으로 있다 |
+| 그 사람이 무엇을 하다 겪었나 | 사건의 `posthog` 칸, 또는 알림의 `PostHog 사람` 주소 | 방문자를 아는 요청에만 있다 |
+| 느린 API | 대시보드의 "느린 API" 또는 Explore → Traces | `(client_kind:browser OR known_by:[account,browser_tool,cookie])` |
+| 한 요청 안에서 무엇이 느렸나 | Explore → Traces에서 요청 하나 | `db`는 저장소, `http.client`는 바깥 호출 |
+| 수집 회차가 돌았나 | Crons의 `collect-sources` | 아래 표 |
+
+회차의 상태:
+
+| 상태 | 뜻 | 먼저 볼 곳 |
+|---|---|---|
+| Okay | 제때 시작해 성공했다 | 없음 |
+| Failed | 끝났지만 실패한 소스가 있다 | Discord의 "수집 회차 실패" 알림 |
+| Missed | 예정 시각에서 30분 안에 시작하지 않았다 | Airflow가 떠 있는지. 이때는 Discord 알림이 없다 |
+| Timed out | 시작했지만 제한 시간 안에 끝나지 않았다 | Airflow의 그 회차 |
+
+**Missed와 서버 가동 중단은 Discord로 오지 않는다.** Sentry의 알림 규칙이 조직 구성원에게 메일을 보낸다. Discord로 받으려면
+Sentry 화면에서 Discord 연동을 켜야 한다.
+
+### 8.3 이벤트를 더하는 법
+
+이벤트를 더하는 순서는 하나다: 선언에 축과 속성을 적고, 보내는 코드 한 줄을 넣고, 2.1절의 표에
+한 줄을 더한다. 셋이 어긋나면 CI가 막는다.
 
 ## 9. 운영자가 할 일 — 계정을 만들고 값을 넣는다
 
@@ -265,7 +474,7 @@ mode = "account"     # none | device | account
 | 무엇 | 어디서 | 무엇을 보는가 |
 |---|---|---|
 | 오류 | API의 중앙 핸들러, 배치의 감사 기록, 그 밖의 실패 알림이 나가는 길목 | 같은 오류의 횟수·처음 본 때·배포(`release`)·영향받은 방문자 수, 오류 전에 지나온 길. 실패 알림마다 이 사건의 주소가 달린다 |
-| 요청의 걸린 시간 | API의 미들웨어(`src/api/services/request_tracing.py`) | 경로 틀별 느린 요청과, 그 안에서 저장소·바깥 호출이 쓴 시간. 표본 비율은 `SENTRY_TRACES_SAMPLE_RATE`. 사람이 느낀 시간은 `client_kind:browser`로 걸러 본다. 오류와 **같은 추적 식별자**를 달아 한 화면에서 이어진다 |
+| 요청의 걸린 시간 | API의 미들웨어(`src/api/services/request_tracing.py`) | 경로 틀별 느린 요청과, 그 안에서 저장소·바깥 호출이 쓴 시간. 표본 비율은 `SENTRY_TRACES_SAMPLE_RATE`. 부른 쪽의 종류(`client_kind`)와 방문자를 안 방법(`known_by`)을 달아, 사람이 느낀 시간만 걸러 볼 수 있다. 오류와 **같은 추적 식별자**를 달아 한 화면에서 이어진다 |
 | 정기 작업 감시 | 수집 DAG의 회차 시작·끝 콜백(`scripts/orchestration/cron_monitor.py`) | 정해진 시각에서 30분 안에 시작 소식이 없거나, 제한 시간 안에 끝나지 않거나, 실패하면 Sentry가 알린다. **스케줄러가 멈춘 날**처럼 우리 쪽 알림이 하나도 나가지 않는 경우를 잡는다 |
 | 가동 상태 감시 | Sentry가 5분마다 공개 API의 `/health`를 부른다 | 세 번 연달아 실패하면 내려간 것으로 본다 |
 
