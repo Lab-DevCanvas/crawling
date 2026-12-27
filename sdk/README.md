@@ -163,6 +163,7 @@ try {
 | `GET /activities` | `listActivities()` | List Activities | 422 |
 | `PUT /activities` | `upsertActivity()` | Upsert Activity | 422 |
 | `GET /activities/browse` | `browseActivities()` | Browse Activities | 422 |
+| `GET /activities/calendar` | `activityCalendar()` | Activity Calendar | - |
 | `GET /activities/home` | `activityHome()` | Activity Home | - |
 | `GET /activities/review-queue` | `listReviewQueueActivities()` | List Review Queue | 422 |
 | `GET /activities/search` | `searchActivities()` | Search Activities | 400, 422 |

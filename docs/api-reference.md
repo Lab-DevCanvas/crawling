@@ -199,7 +199,7 @@ List Activities
 
 태그: activities
 
-공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.
+공개 공고 카드와 분류명. 제목·기관·요약에서 검색어를 찾는다. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.
 
 **파라미터**
 
@@ -211,6 +211,7 @@ List Activities
 | `page_size` | query | 아니오 | `integer` | - |
 | `include_expired` | query | 아니오 | `boolean` | - |
 | `today_only` | query | 아니오 | `boolean` | - |
+| `keyword` | query | 아니오 | `string` 또는 `null` | 제목·기관·요약 부분 일치 |
 
 **응답**
 
@@ -218,6 +219,18 @@ List Activities
 |---|---|
 | 200 | [`BrowseResponse`](#browseresponse) |
 | 422 | [`HTTPValidationError`](#httpvalidationerror) |
+
+### `GET /activities/calendar`
+
+태그: activities
+
+달력용 공개 공고를 공모전·정책·대외활동·채용별 최대 25건씩 제공한다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`ActivityListResponse`](#activitylistresponse) |
 
 ### `GET /activities/home`
 
