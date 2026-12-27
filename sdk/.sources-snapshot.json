@@ -1,4 +1,4 @@
 {
   "comment": "직전 npm 배포 시점의 손-작성 SDK 소스 해시. scripts/sources-hash.mjs가 계산한다.",
-  "hash": "deb0b294169cdaeaaaa7fcb4cdd0794212e5b7d49815cfdd9f2b406c36cd4c77"
+  "hash": "66dfc22c3580d66f047b9231d069e9ff287f84d3138815cb6005b808fe23d894"
 }

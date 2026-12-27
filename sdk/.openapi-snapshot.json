@@ -7291,7 +7291,7 @@
     },
     "/activities/browse": {
       "get": {
-        "description": "공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.",
+        "description": "공개 공고 카드와 분류명. 제목·기관·요약에서 검색어를 찾는다. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준.",
         "operationId": "browse_activities_activities_browse_get",
         "parameters": [
           {
@@ -7377,6 +7377,25 @@
               "title": "Today Only",
               "type": "boolean"
             }
+          },
+          {
+            "description": "제목·기관·요약 부분 일치",
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "제목·기관·요약 부분 일치",
+              "title": "Keyword"
+            }
           }
         ],
         "responses": {
@@ -7402,6 +7421,28 @@
           }
         },
         "summary": "Browse Activities",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/activities/calendar": {
+      "get": {
+        "description": "달력용 공개 공고를 공모전·정책·대외활동·채용별 최대 25건씩 제공한다.",
+        "operationId": "activity_calendar_activities_calendar_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Activity Calendar",
         "tags": [
           "activities"
         ]
