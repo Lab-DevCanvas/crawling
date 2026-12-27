@@ -1,6 +1,6 @@
 # AGENTS.md — 이 저장소에서 작업하는 에이전트를 위한 진입점
 
-> 버전: 3.17 · 최종 갱신: 2026-12-25
+> 버전: 3.18 · 최종 갱신: 2026-12-27
 > 역할/범위: 이 저장소를 처음 여는 에이전트가 **가장 먼저 읽는 문서**다. 무엇을 하는 저장소인지,
 > 어떤 명령으로 개발·검증하는지, 어기면 CI가 막는 규칙이 무엇인지, 작업을 끝내기 전에 무엇을
 > 확인해야 하는지를 한곳에 모은다. 규칙의 **본문은 여기 쓰지 않는다** — 이름과 한 줄 요약만 적고
@@ -346,7 +346,7 @@ AI 공급자, 저장 기술, 외부 API처럼 **같은 일을 다른 것으로�
 | 작업대를 **쓰는 법**(팀원이 읽는 글) — 무엇을 어떤 순서로 누르는가, 막혔을 때 무엇을 보는가 | [workbench-guide.md](docs/workbench-guide.md) |
 | 그 화면이 **왜 그렇게 지어졌는가** — 앱을 가른 이유, 인증 없는 선택의 대가, 정답집이 사는 자리, 외부 평가 도구를 끼우는 자리 | [evaluation-platform.md](docs/evaluation-platform.md) |
 | 지표 선언 표(임계·최소 표본) — 선언 파일에서 생성되므로 손으로 고치지 않는다 | [evaluation-reference.md](docs/evaluation-reference.md) |
-| 제품 분석(PostHog)이 무엇을 보내고 보내지 않는가, **Sentry와 PostHog를 켜는 순서** | [product-analytics.md](docs/product-analytics.md) |
+| 사용자의 흐름과 서비스 상태를 **어떤 지표로 어디서 보는가**(PostHog·Sentry), 무엇을 보내고 보내지 않는가, 켜는 순서 | [product-analytics.md](docs/product-analytics.md) |
 | 팀이 함께 골든셋을 만드는 작업대와 조합 비교 평가의 **계획**(결정·범위·지울 것) | [evaluation-workbench-plan.md](docs/evaluation-workbench-plan.md) |
 | 검색 조합을 **갈아끼우는 절차** — 지금 어떤 조합이 있고, 바꾸고 되돌리는 순서, 어느 층에서 거절되는가, 용어 정의 | [rag-variants-guide.md](docs/rag-variants-guide.md) |
 | 조합 **명세** — 단계별로 무엇이 다르고 각 조합이 무엇을 포기하는가, 어느 조합이 세대를 새로 요구하는가(자동 생성) | [rag-variants-reference.md](docs/rag-variants-reference.md) |

@@ -146,6 +146,8 @@ def repo(tmp_path):
     (tmp_path / "pipelines").mkdir()
     (tmp_path / "src").mkdir()
     (tmp_path / "scripts").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / checker.DOCUMENT).write_text("| `a.b` | 무엇 |\n", encoding="utf-8")
     profile = Path("src/core/services/account/profile.py")
     (tmp_path / profile).parent.mkdir(parents=True)
     # 금지 목록만 옮긴다. 파일을 통째로 옮기면 거기서 보내는 이벤트가 이 작은 선언에 없어 걸린다.
@@ -200,6 +202,13 @@ def test_a_declared_event_nobody_sends_is_a_violation(repo):
 def test_a_frontend_event_sent_by_the_server_is_a_violation(repo):
     declare(repo, owner="frontend")
     assert any("서버가 보내는 이벤트가 아니다" in one for one in send(repo, 'x.track("a.b", {})'))
+
+
+@pytest.mark.parametrize("text", ["", "본문에서 `a.b`를 말한다\n", "| 비율 | `a.b` ÷ 2 |\n"])
+def test_an_event_missing_from_the_document_table_is_a_violation(repo, text):
+    (repo / checker.DOCUMENT).write_text(text, encoding="utf-8")
+    found = send(repo, 'x.track("a.b", {"result_count": 1})')
+    assert any("이벤트 표에 `a.b`이 없다" in one for one in found)
 
 
 def test_names_the_profile_refuses_are_refused_here_too(repo):

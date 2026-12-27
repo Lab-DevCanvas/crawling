@@ -1,6 +1,6 @@
 # 에러 처리 · 로깅 표준
 
-> 버전: 2.15 · 최종 갱신: 2026-12-25
+> 버전: 2.16 · 최종 갱신: 2026-12-27
 > 역할/범위: 예외를 어디서 잡고, 어떻게 HTTP 응답과 로그로 바꾸는지에 대한 표준을 collector 계층과
 > API 계층 양쪽으로 나눠 정의한다. 예외 클래스가 무엇이 있고 새 예외를 어디에 두는지는
 > [`exceptions.md`](./exceptions.md)가 다룬다. **무엇을 어디에 얼마나 남기고 알림에 무엇을
@@ -190,6 +190,24 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         detail="internal server error",
         correlation_id=correlation_id,
     )
+```
+
+오류가 사건과 알림이 되기까지:
+
+```mermaid
+flowchart TD
+  E[API에서 예외가 났다] --> K{어떤 예외인가}
+  K -->|4xx로 답하는 AppError| N[응답과 로그만]
+  K -->|저장소 연결 끊김| D[503으로 답하고<br/>하루 요약이 센다]
+  K -->|그 밖의 5xx| T["track_error()"]
+  ST[검색 스트림의 오류] --> T
+  T --> S[(Sentry 사건)]
+  BA[배치에서 회차를 멈춘 예외] --> AU["audited_round"]
+  AU --> S
+  AU -->|사건 주소를 로그에 적는다| NO
+  OT[작업 실패·기계 감시·배포 검증·발행 실패] --> NO["notify()"]
+  NO -->|사건 주소가 이미 있으면 그대로, 없으면 만든다| S
+  S -->|주소| DC[Discord 알림]
 ```
 
 **5xx로 답한 오류는 전부 Sentry에 한 번 남고, 그 주소를 단 알림이 한 통 간다.** 이름을 붙인
