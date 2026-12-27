@@ -730,3 +730,13 @@ def test_account_refusal_is_not_daily_budget_exhaustion(code, done):
     assert str(code) in index_failure_reason(record)
     assert not pending_reason(record)
     assert not index_advisories(record)
+
+
+def test_keep_processing_cached_jobs_until_no_progress_or_account_error():
+    for final in (_output(deferred=1), _output(done=2, failed=1, deferred=1), _output()):
+        results = iter([_output(done=80, deferred=20), final])
+        outcome = drain_index(
+            HOST, TARGET, max_new_per_day=500, max_passes=20, runner=lambda _, it=results: next(it)
+        )
+        assert outcome.passes == 2 and outcome.exhausted
+        assert outcome.summary["done"] >= 80

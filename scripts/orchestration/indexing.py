@@ -660,7 +660,7 @@ def is_drained(summary: dict[str, object]) -> bool:
 
     **미뤄진 작업이 있으면 비지 않았다.** 한도에 걸려 미뤄진 것은 실패도 완료도 아니어서 다른
     수치가 모두 0이 되는데, 그것을 "비었다"로 읽으면 큐가 그대로인데 회차가 초록으로 끝난다.
-    다만 더 돌려도 같은 한도에 걸리므로 **반복은 멈추고** 경고로 남긴다.
+    예산 없이도 처리한 작업이 있으면 상한 안에서 다음 묶음을 확인한다.
     """
     return not any(_count(summary, key) for key in ("received", "done", "failed", "deferred"))
 
@@ -812,10 +812,14 @@ def drain_index(
         summary = parse_summary(result)
         _add(total, summary)
         if _count(summary, "deferred"):
-            # 더 돌려도 같은 한도에 걸린다 — 반복을 멈추되 **비었다고 말하지 않는다.**
+            # 예산 검사와 연기는 워커가 담당한다. 새 벡터 없이도 진행한 경우만 계속한다.
+            if _count(summary, "done") and not _count(summary, "failed"):
+                continue
             return DrainOutcome(summary=total, passes=passes, exhausted=True, exit_code=0)
         if is_drained(summary):
-            return DrainOutcome(summary=total, passes=passes, exhausted=False, exit_code=0)
+            return DrainOutcome(
+                summary=total, passes=passes, exhausted=bool(_count(total, "deferred")), exit_code=0
+            )
     return DrainOutcome(summary=total, passes=passes, exhausted=True, exit_code=0)
 
 
