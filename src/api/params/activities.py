@@ -70,6 +70,10 @@ ListIncludeUnpublishedQuery = Annotated[
 
 # --- GET /activities/search (커서 검색) ---
 
+BrowseKeywordQuery = Annotated[
+    str | None, Query(max_length=100, description="제목·기관·요약 부분 일치")
+]
+
 SearchTextQuery = Annotated[
     str | None, Query(description="검색어 — 제목/기관명/요약 대상(검색용 텍스트 색인 사용)")
 ]

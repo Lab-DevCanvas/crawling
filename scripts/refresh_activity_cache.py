@@ -14,6 +14,7 @@ from scripts.console import force_utf8_output
 from scripts.env_file import load_env_file
 from src.api.presenters.activity_presenter import (
     to_activity_list_response,
+    to_activity_search_response,
     to_browse_response,
     to_categories_response,
     to_home_response,
@@ -39,13 +40,14 @@ def refresh(matrix: str = "") -> None:
         to_home_response(service.home())
         for main in [None, *MainCategory]:
             to_browse_response(service.browse(main=main), 1, 20)
+            to_activity_search_response(*service.search_activities(main_category=main))
         # 홈 최신 목록, 카테고리 목록과 전체 건수, 분야별 추천 후보를 미리 준비한다.
         candidates = []
         for group, category, size in [
             (None, None, 100),
             (None, None, 20),
             (None, None, 1),
-            *((main, None, 20) for main in MainCategory),
+            *((main, None, size) for main in MainCategory for size in (20, 100)),
             *((None, kind, 25) for kind in HOME_CATEGORIES),
         ]:
             items, total = service.list_activities(
@@ -59,6 +61,7 @@ def refresh(matrix: str = "") -> None:
             to_activity_list_response(items, total)
             if category:
                 candidates.extend(items)
+        to_activity_list_response(candidates, len(candidates))
         data = json.loads(zlib.decompress(base64.urlsafe_b64decode(matrix))) if matrix else {}
         ids = {str(row["_id"]) for row in candidates}
         if ids != set(data.get("ids", [])):

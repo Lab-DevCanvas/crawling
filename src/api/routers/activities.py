@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, status
 from src.api.auth.dependencies import require_operator
 from src.api.deps import get_activity_service
 from src.api.params.activities import (
+    BrowseKeywordQuery,
     CategoryQuery,
     CursorQuery,
     DeadlineAfterQuery,
@@ -100,6 +101,15 @@ def list_activities(
     return to_activity_list_response(docs, total)
 
 
+@router.get("/calendar", response_model=ActivityListResponse)
+def activity_calendar(
+    service: ActivityService = Depends(get_activity_service),
+) -> ActivityListResponse:
+    """달력용 공개 공고를 공모전·정책·대외활동·채용별 최대 25건씩 제공한다."""
+    items = service.calendar()
+    return to_activity_list_response(items, len(items))
+
+
 @router.get("/home", response_model=HomeResponse)
 def activity_home(service: ActivityService = Depends(get_activity_service)) -> HomeResponse:
     """최근 공고 100건과 오늘 신규 공고 첫 20건 및 각 전체 건수."""
@@ -114,9 +124,10 @@ def browse_activities(
     page_size: PageSizeQuery = 20,
     include_expired: bool = False,
     today_only: bool = False,
+    keyword: BrowseKeywordQuery = None,
     service: ActivityService = Depends(get_activity_service),
 ) -> BrowseResponse:
-    """공개 공고 카드와 분류명. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준."""
+    """공개 공고 카드와 분류명. 제목·기관·요약에서 검색어를 찾는다. 기본은 마감 제외, 오늘 신규는 최초 수집일 기준."""
     data = service.browse(
         main=main_category,
         subs=sub_categories,
@@ -124,6 +135,7 @@ def browse_activities(
         page_size=page_size,
         include_expired=include_expired,
         today_only=today_only,
+        keyword=keyword,
     )
     return to_browse_response(data, page, page_size)
 

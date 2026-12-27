@@ -32,6 +32,9 @@ def test_prepared_pages_match_api(client, cache, monkeypatch):
     client.put("/activities", json=SAMPLE_ACTIVITY).raise_for_status()
     paths = [
         "/activities/home",
+        "/activities/calendar",
+        "/activities/search?main_category=CONTEST",
+        "/activities?main_category=CONTEST&page_size=100",
         "/activities/browse",
         "/activities/browse?main_category=CONTEST",
         "/activities?page=1&page_size=100",
@@ -44,17 +47,17 @@ def test_prepared_pages_match_api(client, cache, monkeypatch):
     expected = [client.get(url).json() for url in paths]
     cache.reset_mock()
     refresh_activity_cache.refresh()
-    assert cache.set.call_count == 23
+    assert cache.set.call_count == 36
     with monkeypatch.context() as patch:
-        for method in ("category_counts", "find_many", "card_page"):
+        for method in ("category_counts", "find_many", "find_many_cursor", "card_page"):
             patch.setattr(ActivityRepository, method, Mock(side_effect=AssertionError))
         assert [client.get(url).json() for url in paths] == expected
     for params in ("page=2", "page_size=2", "period_status=ongoing", "source=other"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 27
+    assert cache.set.call_count == 40
     for params in ("include_unpublished=true", "include_merged=true"):
         client.get("/activities?" + params).raise_for_status()
-    assert cache.set.call_count == 27
+    assert cache.set.call_count == 40
 
 
 def test_hide_during_outage(client, cache):
@@ -236,3 +239,34 @@ def test_score_task_transfers_only_matrix_and_refreshes_on_error():
             with pytest.raises(RuntimeError):
                 refresh_home(host, target, spec=spec, trace_id="index-123", runner=runner)
         assert "scripts.refresh_activity_cache" in runner.call_args.args[0]
+
+
+def test_search_cache_filters_and_private_bypass(client, cache):
+    endpoint = "/activities/search"
+    for main in ("JOB", "JOB", "CONTEST"):
+        client.get(endpoint, params={"main_category": main, "limit": 10}).raise_for_status()
+    assert cache.set.call_count == 2
+    client.get(endpoint + "?include_unpublished=true").raise_for_status()
+    assert cache.set.call_count == 2
+    assert client.get(endpoint + "?cursor=bad").status_code == 400
+    assert cache.set.call_count == 2
+
+
+def test_keyword_cards_are_literal_versioned_and_public_only(client, cache, fake_db):
+    for i in range(3):
+        client.put(
+            "/activities", json={**SAMPLE_ACTIVITY, "source_native_id": str(i)}
+        ).raise_for_status()
+    col = fake_db.common_activities
+    col.update_many({}, {"$set": {"title": "a.b", "period_status": "ongoing"}})
+    col.update_one({"source_native_id": "1"}, {"$set": {"publish_status": "HIDDEN"}})
+    col.update_one({"source_native_id": "2"}, {"$set": {"title": "axb"}})
+    url = "/activities/browse?keyword=a.b&include_expired=true"
+    assert client.get(url).json()["total"] == 1
+    assert client.get(url).json()["total"] == 1
+    assert cache.set.call_count == 1 and cache.set.call_args.kwargs["ex"] == 900
+    assert client.get(url.replace("a.b", "axb")).json()["total"] == 1
+    assert cache.set.call_count == 2
+    invalidate(fake_db)
+    assert client.get(url).json()["total"] == 1
+    assert cache.set.call_count == 3

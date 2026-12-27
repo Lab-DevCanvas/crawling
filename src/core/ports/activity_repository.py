@@ -32,6 +32,7 @@ class ActivityRepositoryPort(Protocol):
         subs: list[str],
         include_expired: bool,
         today_only: bool,
+        keyword: str | None = None,
         skip: int,
         limit: int,
     ) -> dict: ...

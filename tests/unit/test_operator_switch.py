@@ -77,6 +77,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/marketing/cards/{name}"),
         ("GET", "/categories"),
         ("GET", "/activities/home"),
+        ("GET", "/activities/calendar"),
         ("GET", "/activities/browse"),
         ("GET", "/activities"),
         ("GET", "/activities/search"),

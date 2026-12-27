@@ -61,7 +61,7 @@ from src.core.types.persistence.schema_versions import (
 from src.infra.activity_cache import invalidate
 from src.infra.repositories.activity_dto_mapper import to_dto
 from src.infra.repositories.activity_merge_repository import ActivityMergeRepository
-from src.infra.repositories.activity_query_builder import build_filter_query
+from src.infra.repositories.activity_query_builder import build_filter_query, build_regex_query
 from src.infra.repositories.activity_refinement_writer import ActivityRefinementWriter
 from src.infra.repositories.activity_search_repository import ActivitySearchRepository
 from src.infra.repositories.raw_repository import RawRepository
@@ -665,6 +665,7 @@ class ActivityRepository:
         subs: list[str],
         include_expired: bool,
         today_only: bool,
+        keyword: str | None = None,
         skip: int,
         limit: int,
     ) -> dict:
@@ -676,6 +677,8 @@ class ActivityRepository:
         if today_only:
             start = datetime.combine(day, time.min, ZoneInfo("Asia/Seoul"))
             query["first_collected_at"] = {"$gte": start, "$lt": start + timedelta(days=1)}
+        if keyword:
+            query = build_regex_query(query, keyword)
         order = "first_collected_at" if today_only else "last_seen_at"
         fields = (
             "title source source_native_id category detail_url summary period_status period_start "

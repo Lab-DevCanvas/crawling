@@ -2,7 +2,7 @@
 ActivityService — 라우터와 리포지토리 사이의 비즈니스 로직 계층.
 
 역할/범위: "무엇을, 왜" 하는지(예: 페이지네이션 상한 강제, 존재하지 않는 ID 처리)는 여기서 결정한다.
-"어떻게 DB에서 가져오는지"는 모른다(ActivityRepository에 위임). 공개 목록과 분류 집계에만 공유 캐시를 적용한다.
+"어떻게 DB에서 가져오는지"는 모른다(ActivityRepository에 위임). 공개 검색·목록·달력과 분류 집계에 공유 캐시를 적용한다.
 """
 
 import json
@@ -33,8 +33,8 @@ class ActivityService:
         self._cache = cache
         self._repository = repository
 
-    def member_candidates(self, account_id: str, revision: str, interests: list[str]) -> dict:
-        """캐시는 공고와 선택한 점수만 보관한다. 계정·프로필 원문은 넣지 않는다."""
+    def _candidate_bundle(self) -> dict:
+        """달력과 회원 추천이 같은 공개 공고 버전을 읽는다."""
 
         def load() -> dict:
             items = [
@@ -44,7 +44,16 @@ class ActivityService:
             ]
             return {"items": items, "presets": [], "scores": {}}
 
-        bundle = self._cache.read("candidates:1", 86400, load) if self._cache else load()
+        return self._cache.read("candidates:1", 86400, load) if self._cache else load()
+
+    def calendar(self) -> list[dict]:
+        """기존 달력의 분야별 25건 표본을 한 번에 반환한다."""
+        return self._candidate_bundle()["items"]
+
+    def member_candidates(self, account_id: str, revision: str, interests: list[str]) -> dict:
+        """캐시는 공고와 선택한 점수만 보관한다. 계정·프로필 원문은 넣지 않는다."""
+
+        bundle = self._candidate_bundle()
         selected = [name for name in interests if name in bundle["presets"]]
 
         def match() -> dict:
@@ -89,15 +98,18 @@ class ActivityService:
         page_size: int = 20,
         include_expired: bool = False,
         today_only: bool = False,
+        keyword: str | None = None,
     ) -> dict:
         day = today_kst()
         codes = sorted(set(subs or []))
+        term = (keyword or "").strip() or None
 
         def load() -> dict:
             return self._repository.card_page(
                 day=day,
                 main=main,
                 subs=codes,
+                keyword=term,
                 include_expired=include_expired,
                 today_only=today_only,
                 skip=(page - 1) * page_size,
@@ -106,9 +118,11 @@ class ActivityService:
 
         if not self._cache:
             return load()
-        filters = [str(day), main, codes, page, page_size, include_expired, today_only]
+        filters = [str(day), main, codes, page, page_size, include_expired, today_only, term]
         key = sha256(json.dumps(filters).encode()).hexdigest()
-        return self._cache.read(f"browse:{key}", 86400 if page == 1 else 3600, load)
+        return self._cache.read(
+            f"browse:{key}", 900 if term else 86400 if page == 1 else 3600, load
+        )
 
     def category_counts(self) -> dict[str, int]:
         if self._cache is None:
@@ -192,8 +206,9 @@ class ActivityService:
         공고는 품질 게이트가 쓰는 `include_unpublished` 패턴을 그대로 재사용해 기본적으로 제외한다
         (처리 규칙 3 "검토중·삭제·비공개 공고는 일반 응답에서 제외한다") — 새 플래그를 만들지 않는다."""
         limit = min(limit, MAX_PAGE_SIZE)
-        try:
-            return self._repository.find_many_cursor(
+
+        def load() -> dict:
+            items, next_cursor = self._repository.find_many_cursor(
                 category=category,
                 main_category=main_category,
                 sub_categories=sub_categories,
@@ -206,6 +221,30 @@ class ActivityService:
                 cursor=cursor,
                 limit=limit,
             )
+            return {"items": items, "next_cursor": next_cursor}
+
+        try:
+            if self._cache is None or include_unpublished:
+                result = load()
+            else:
+                filters = [
+                    query,
+                    category,
+                    main_category,
+                    sorted(set(sub_categories or [])),
+                    region,
+                    deadline_before,
+                    deadline_after,
+                    eligibility_field,
+                    cursor,
+                    limit,
+                    str(today_kst()),
+                ]
+                digest = sha256(json.dumps(filters).encode()).hexdigest()
+                result = self._cache.read(
+                    f"search:{digest}", 900 if query or cursor else 86400, load
+                )
+            return result["items"], result["next_cursor"]
         except ValueError as e:
             raise InvalidCursorError(cursor or "") from e
 
