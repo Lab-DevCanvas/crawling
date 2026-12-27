@@ -1,6 +1,6 @@
 # Collector 연동 표준 — 공통 인프라 · 소스별 수집 흐름 · 신규 collector 추가 절차
 
-> 버전: 2.37 · 최종 갱신: 2026-12-27
+> 버전: 2.38 · 최종 갱신: 2026-12-27
 > 역할/범위: `src/collectors/` 계층 전체를 다룬다 — 모든 수집기가 공유하는 뼈대(`BaseCollector`,
 > 공통 HTTP 정책, 고정 상수, 인스턴스 조립, 단독 실행 규약), 소스 13종이 각각 어떤 방식으로
 > 무엇을 수집해 어떻게 MongoDB까지 가는지, 그리고 새 소스를 추가할 때의 체크리스트. 폴더 트리
@@ -18,7 +18,13 @@
 
 사람인은 공개 모바일 상세의 접수방법 `a.sri_link_homepage_apply`에서 대상 공고 ID와
 `data-href`를 확인한다. 기업 대표 홈페이지와 별도로 보존하며 로그인·지원 추적 경로를
-요청하지 않는다. 기업별 사람인 채용관은 접수방법의 HTTPS 하위 도메인 루트만 허용한다. 접수방법이 없거나 ID·외부 주소가 잘못되면 미확인 실패로 남긴다.
+요청하지 않는다. 기업별 사람인 채용관은 접수방법의 HTTPS 하위 도메인 첫 화면과 그 기업의 지원 화면(`/service/<기업>/…`)만
+허용한다. 접수방법이 없거나 ID·외부 주소가 잘못되면 미확인 실패로 남긴다. 지원 주소만 잘못됐으면
+기업 대표 주소와 본문은 저장한다.
+
+사람인 달력은 늦게 올라온 공고도 그 공고의 시작일 칸에 싣는다. 그래서 오늘 칸과 함께 최근 30일
+칸을 보고, 저장돼 있지 않고 마감되지 않은 공고를 회차당 60건까지 받는다. 넘친 것은 이연으로 세고
+다음 회차가 이어받는다. 두 숫자는 `src/collectors/job/saramin/collector.py`가 소유한다.
 
 기존 공고는 새 수집기 버전을 배포한 뒤 다음 순서로 보충한다. 이전 버전의 수집기는 재수집할 때
 새 raw 필드를 지울 수 있다.
@@ -300,7 +306,7 @@ LH 정기 수집은 OCR 한도와 독립적으로 공고 첨부 중 파일명에
 | `linkareer_activity` | HTML 크롤 — `/list/{activity,club,education}` 3개 목록을 한 collector가 순회(목록 읽기는 공모전과 같은 `src/collectors/linkareer_list.py`) | 있음: `fetch_today`는 목록마다 최대 5쪽(아는 공고만 나오면 멈춘다), `fetch_all`은 끝까지 순회하며 저장하지 않은 것만 받는다 | 있음(상세페이지 `__NEXT_DATA__`) | `activity_id` | `LinkareerActivityRaw` | `activity` |
 | `campuspick_activity` | HTML 크롤 — `/activity`의 SSR fallback(`campuspick`과 같은 파싱, 경로만 다름) | 없음 | 있음 | `activity_id` | `CampuspickActivityRaw` | `activity` |
 | `allforyoung` | HTML 크롤 — RSC 스트리밍 페이로드(`self.__next_f.push`)의 react-query 상태 | 없음(목록 첫 화면) | 있음(상세페이지의 같은 RSC 패턴) | `post_id` | `AllforyoungRaw` | `activity` |
-| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 1건 — 그중 그날 키만 사용 | 있음(**덧붙이는 상세** — 기업 대표 주소와 홈페이지 지원 주소를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
+| `saramin` | 공개 JSON API(달력 화면이 호출하는 엔드포인트 직접 호출) + 공고별 상세 HTML | 응답이 월 단위 — 오늘 시작한 공고와, 최근 30일 안에 시작했으나 저장돼 있지 않은 공고 | 있음(**덧붙이는 상세** — 기업 대표 주소와 홈페이지 지원 주소를 얻는다. 못 받아도 공고는 남는다) | `source_job_id` | `SaraminRaw` | `job` |
 | `jobkorea` | HTML 크롤 — 일간 상세 팝업 + 공고별 상세페이지 | 없음(하루치 일간 응답 1건. 월간 달력은 하루 앞 6건만 노출해 쓰지 않는다) | 있음(공고마다 상세페이지 1건 + 직무 코드 테이블 1회) | `source_job_id` | `JobkoreaRaw` | `job` |
 | `applyhome` | HTML 크롤 — 청약홈 APT 분양정보 목록의 서버 렌더링 표(`tr[data-pbno]`) | 있음: `pageIndex`. `fetch_today`는 1쪽, `fetch_all`은 마감 공고만 나오는 쪽을 만나면 멈춘다(상한 10쪽) | 없음(필요한 필드는 목록에 다 있다. 원문 주소는 공고번호로 만든다) | `pblanc_no` | `ApplyhomeRaw` | `housing` |
 | `lh_apply` | HTML 크롤 — LH 청약플러스 공고 목록의 서버 렌더링 표. 메뉴 번호(`mi`)로 나뉜 임대(1026)·분양(1027) 두 목록을 한 collector가 순회 | 있음: `currPage`. 쪽이 빌 때까지(상한 20쪽) | 있음(공고마다 상세 1건 — 주택형·전용면적·보증금·월임대료가 목록에 전혀 없고 상세의 주택형별 표에만 있다) | `pan_id` | `LhApplyRaw` | `housing` |
