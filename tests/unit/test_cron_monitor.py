@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from scripts.orchestration.cron_monitor import (
     CheckIn,
@@ -66,22 +67,38 @@ class _Receiver(BaseHTTPRequestHandler):
         return
 
 
-def test_the_dag_callbacks_send_ok_and_error():
+def _sent_by_callbacks(contexts):
+    """시작·성공·실패 콜백을 부르고, 가짜 수신 서버가 받은 것을 돌려준다."""
+    _Receiver.seen = []
     server = HTTPServer(("127.0.0.1", 0), _Receiver)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         target = CronTarget(f"http://key@127.0.0.1:{server.server_port}/77", environment="prod")
-        on_ok, on_failed = dag_callbacks(target, "collect-sources", Schedule("0 3,9 * * *"))
-        on_ok({})
-        on_failed({})
+        callbacks = dag_callbacks(target, "collect-sources", Schedule("0 3,9 * * *"))
+        for callback, context in zip(callbacks, contexts, strict=True):
+            callback(context)
     finally:
         server.shutdown()
-    assert [path for path, _ in _Receiver.seen] == [
-        "/api/77/cron/collect-sources/key/",
-        "/api/77/cron/collect-sources/key/",
-    ]
-    assert [body["status"] for _, body in _Receiver.seen] == ["ok", "error"]
+        server.server_close()
+    return _Receiver.seen
+
+
+def test_the_dag_callbacks_send_start_and_both_ends():
+    seen = _sent_by_callbacks([{}, {}, {}])
+    assert [path for path, _ in seen] == ["/api/77/cron/collect-sources/key/"] * 3
+    assert [body["status"] for _, body in seen] == ["in_progress", "ok", "error"]
+
+
+def test_start_and_end_of_one_round_carry_the_same_id():
+    class Run:
+        run_id = "scheduled__1"
+
+    seen = _sent_by_callbacks([{"run_id": "scheduled__1"}, {"dag_run": Run()}, {"run_id": "other"}])
+    ids = [body["check_in_id"] for _, body in seen]
+    assert ids[0] == ids[1] != ids[2]
+    queries = [parse_qs(urlsplit(path).query) for path, _ in seen]
+    assert [one["check_in_id"][0] for one in queries] == ids
+    assert [one["status"][0] for one in queries] == ["in_progress", "ok", "error"]
 
 
 def test_the_collection_dag_reports_its_own_schedule():
@@ -101,3 +118,5 @@ def test_the_collection_dag_reports_its_own_schedule():
     assert isinstance(crontab, ast.Name) and crontab.id == "SCHEDULE_UTC"
     assert "on_success_callback=ON_ROUND_OK" in source
     assert "on_failure_callback=ON_ROUND_FAILED" in source
+    # 시작 소식이 없으면 오래 걸린 정상 회차가 빠진 회차로 기록된다.
+    assert "@task(on_execute_callback=ON_ROUND_STARTED)" in source

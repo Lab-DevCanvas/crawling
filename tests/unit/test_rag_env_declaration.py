@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from src.shared.config import CRAWLING_ROOT
 from src.shared.config.readiness import Settings, non_app_env_keys
@@ -227,3 +228,13 @@ def test_the_required_keys_are_exactly_these():
     }
 
     assert declared == REQUIRED_KEYS
+
+
+def test_every_app_service_says_it_runs_in_production():
+    """`API_ENV`가 없는 서비스의 오류는 `local` 환경으로 들어가 운영 오류 목록에서 빠진다."""
+    services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    apps = {name: one for name, one in services.items() if "env_file" in one}
+
+    assert apps, "앱 서비스가 하나도 없다 — 이 시험이 공회전한다"
+    for name, one in apps.items():
+        assert one["environment"].get("API_ENV") == "prod", f"{name}에 API_ENV가 없다"

@@ -1,6 +1,6 @@
 # 설정/비밀관리 표준 — Infisical + `.env`
 
-> 버전: 2.10 · 최종 갱신: 2026-12-21
+> 버전: 2.11 · 최종 갱신: 2026-12-27
 > 역할/범위: 비밀값이 어디에 살고, 환경변수를 어디서 읽고, 로컬 개발과 배포에서 각각 어떻게 값을
 > 주입하는지를 정의한다 — 이 저장소의 설정 계층에 대한 단일 진실 문서다. 실제 Settings
 > 클래스 구현은 `src/shared/config/settings.py`, `.env` 파일 규칙 자체는
@@ -261,6 +261,7 @@ AI 공급자 주소는 코드가 아니라 설정이 갖는다(`GOOGLE_GENERATIV
 |---|---|---|---|---|
 | `SENTRY_DSN` (`SENTRY_ORG_SLUG`는 식별자) | 오류 전송 | API, 수집, 배치 | Sentry 프로젝트의 Client Keys | 정해진 만료 없음 |
 | `POSTHOG_API_KEY` | 제품 이벤트 전송. 넣으면 로그인한 사람의 기록이 나간다 | API | PostHog의 Project API key(`phc_`로 시작) | 정해진 만료 없음 |
+| `POSTHOG_PERSONAL_API_KEY` | 쌓인 기록의 조회와 대시보드 수정. 모든 이용자의 기록을 읽을 수 있다 | 운영자의 작업 환경만. 서버에는 전달하지 않는다 | PostHog의 Settings → Personal API keys(`phx_`로 시작). 권한은 Query 읽기, Person 읽기, Insight·Dashboard 읽기와 쓰기 | 만들 때 정한 만료일 |
 
 ## 새 환경변수를 추가할 때 체크리스트
 

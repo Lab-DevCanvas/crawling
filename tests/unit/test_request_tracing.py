@@ -154,6 +154,16 @@ def test_the_middleware_records_the_route_template_not_the_real_path():
     assert call["finished_at"] >= call["started_at"]
 
 
+def test_the_caller_kind_is_recorded_so_people_can_be_told_from_programs():
+    tracer = _Tracer()
+    client = TestClient(_app(tracer))
+
+    client.get("/items/1", headers={"user-agent": "Mozilla/5.0 (Windows NT 10.0)"})
+    client.get("/items/1", headers={"user-agent": "node"})
+
+    assert [call["tags"]["client_kind"] for call in tracer.calls] == ["browser", "program"]
+
+
 def test_quiet_paths_are_not_recorded():
     tracer = _Tracer()
     TestClient(_app(tracer)).get("/health")

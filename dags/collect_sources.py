@@ -79,9 +79,9 @@ CONFIG = CollectionConfig.from_environment()
 ALERT = NotificationConfig.from_environment().target()
 #: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
 ON_CRASH = crash_alert(ALERT, logger)
-#: 회차가 끝날 때 바깥 감시에 보내는 소식. 그 시각에 소식이 없으면 **바깥이** 알린다 — 스케줄러가
+#: 회차가 시작할 때와 끝날 때 바깥 감시에 보내는 소식. 그 시각에 시작 소식이 없으면 **바깥이** 알린다 — 스케줄러가
 #: 멈춘 날에는 우리 쪽 알림이 하나도 나가지 않기 때문이다. 스케줄은 위 값을 그대로 넘긴다.
-ON_ROUND_OK, ON_ROUND_FAILED = dag_callbacks(
+ON_ROUND_STARTED, ON_ROUND_OK, ON_ROUND_FAILED = dag_callbacks(
     CronMonitorConfig.from_environment().target(),
     DAG_MONITOR_SLUG,
     Schedule(
@@ -135,7 +135,7 @@ DAG_ID = "collect_sources"
 def collect_sources() -> None:
     """수집 한 회차."""
 
-    @task
+    @task(on_execute_callback=ON_ROUND_STARTED)
     def sources() -> list[str]:
         """수집할 소스 이름. 빈 목록은 실패로 본다."""
         return list_sources(CONTAINER)
