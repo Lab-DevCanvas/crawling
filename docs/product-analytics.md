@@ -48,7 +48,7 @@ flowchart LR
 | | 검색 실패율 | `status`가 `failed`인 `search.submitted`의 비율 | PostHog |
 | | 답을 기다린 시간 | `results.shown`의 `wait_ms` | PostHog |
 | 서비스 안정성 | 오류 수와 겪은 사람 수 | 운영 환경의 사건 수, 그 사건의 방문자 수 | Sentry |
-| | 요청 시간 p95 | 100번 가운데 95번은 이 시간 안에 답했다. 사람의 요청(`client_kind:browser`)만 센다 | Sentry |
+| | 요청 시간 p95 | 100번 가운데 95번은 이 시간 안에 답했다. 사람의 요청만 센다(아래 "조심할 것") | Sentry |
 | | 수집 회차 성공 | 하루 두 번의 회차가 제때 시작해 성공으로 끝났는가 | Sentry Crons |
 | | 서버 가동 | `/health`가 답하는가 | Sentry Uptime |
 
@@ -59,11 +59,17 @@ flowchart LR
 | 이름 | 무엇이 있나 |
 |---|---|
 | [서비스 안정성(Sentry)](https://op-finder.sentry.io/dashboard/11255104/) | 오류 수, 오류를 겪은 방문자, 사람이 기다린 시간, 느린 API와 저장소 호출, 호출자 종류 |
+| [이용자·여정·검색 품질(PostHog)](https://us.posthog.com/dashboard/2565337) | 하루·한 주 이용자, 재방문율, 홍보 글로 온 방문자, 방문에서 지원까지, 검색의 빈 결과·다시 물음·실패, 기다린 시간, 로그인 이용자가 부른 기능 |
 
 ### 숫자를 읽을 때 조심할 것
 
-- **사람만 보려면 `client_kind = browser`로 거른다.** SDK를 npm에 올릴 때마다 몇 분 안에 바깥의 자동
-  프로그램이 API를 1분에 200번 넘게 부른다. 거르지 않으면 사용량과 요청 시간이 함께 부풀어 보인다.
+- **`api.request`의 건수를 이용량으로 읽지 않는다.** 대부분이 프로그램의 호출이다. SDK를 npm에 올릴 때마다
+  몇 분 안에 바깥의 자동 프로그램이 API를 1분에 200번 넘게 부른다.
+- **사람의 요청은 `known_by`가 `account`·`browser_tool`·`cookie`인 것이다.** `client_kind = browser`만으로
+  거르면 안 된다. 화면 서버가 대신 부른 요청은 사람의 것이어도 `program`으로 남는다. Sentry에서는
+  `(client_kind:browser OR known_by:[account,browser_tool,cookie])`로 거른다.
+- **화면이 번호를 붙이지 않으면, 로그인하지 않은 사람이 화면 서버를 거쳐 보낸 요청은 프로그램과 구별되지
+  않는다.** 이때 로그인하지 않은 이용자의 수는 서버 기록으로 알 수 없다.
 - **Sentry의 요청 수는 전체가 아니라 10% 표본이다.** 요청이 적은 API의 p95는 몇 건으로 정해지므로 건수를
   함께 본다.
 - **저장소 연결이 끊긴 503은 Sentry에 없다.** 다시 하면 되는 일이라 하루 요약이 센다.
@@ -394,7 +400,7 @@ flowchart TD
 | 알고 싶은 것 | 만드는 화면 | 설정 |
 |---|---|---|
 | 하루·한 주·한 달에 몇 명이 쓰나 | Trends | `$pageview`, Unique users, 간격을 날·주·월로. 시험 배포를 빼려면 `app_environment = production` |
-| 어떤 기능이 쓰이나 | Trends | `api.request`를 `route`로 나누고 `client_kind = browser`로 거른다 |
+| 어떤 기능이 쓰이나 | Trends | `api.request`를 `route`로 나누고 `known_by`를 `account`·`browser_tool`·`cookie`로 거른다 |
 | 어떤 사람이 무엇을 하나 | Trends | 위 화면을 사람 특성(`age_band`·`residence_regions`·`interests` 등)으로 나눈다 |
 | 한 사람이 어떤 순서로 썼나 | Persons → 그 사람 → Events | 오류 알림의 `PostHog 사람` 주소가 바로 이 화면이다 |
 | 그때 화면에서 무엇을 봤나 | Session replay | 알림의 `PostHog 화면 녹화` 주소, 또는 이벤트의 재생 단추 |
@@ -418,7 +424,7 @@ flowchart TD
 | 어느 배포에서 생겼나 | 사건의 `release`와 First seen | `release`는 배포된 커밋이다 |
 | 오류 직전에 무엇을 했나 | 사건의 Breadcrumbs | 우리 로그, 저장소 호출, 바깥 모델 호출이 시각순으로 있다 |
 | 그 사람이 무엇을 하다 겪었나 | 사건의 `posthog` 칸, 또는 알림의 `PostHog 사람` 주소 | 방문자를 아는 요청에만 있다 |
-| 느린 API | 대시보드의 "느린 API" 또는 Explore → Traces | `client_kind:browser` |
+| 느린 API | 대시보드의 "느린 API" 또는 Explore → Traces | `(client_kind:browser OR known_by:[account,browser_tool,cookie])` |
 | 한 요청 안에서 무엇이 느렸나 | Explore → Traces에서 요청 하나 | `db`는 저장소, `http.client`는 바깥 호출 |
 | 수집 회차가 돌았나 | Crons의 `collect-sources` | 아래 표 |
 
@@ -468,7 +474,7 @@ Sentry 화면에서 Discord 연동을 켜야 한다.
 | 무엇 | 어디서 | 무엇을 보는가 |
 |---|---|---|
 | 오류 | API의 중앙 핸들러, 배치의 감사 기록, 그 밖의 실패 알림이 나가는 길목 | 같은 오류의 횟수·처음 본 때·배포(`release`)·영향받은 방문자 수, 오류 전에 지나온 길. 실패 알림마다 이 사건의 주소가 달린다 |
-| 요청의 걸린 시간 | API의 미들웨어(`src/api/services/request_tracing.py`) | 경로 틀별 느린 요청과, 그 안에서 저장소·바깥 호출이 쓴 시간. 표본 비율은 `SENTRY_TRACES_SAMPLE_RATE`. 사람이 느낀 시간은 `client_kind:browser`로 걸러 본다. 오류와 **같은 추적 식별자**를 달아 한 화면에서 이어진다 |
+| 요청의 걸린 시간 | API의 미들웨어(`src/api/services/request_tracing.py`) | 경로 틀별 느린 요청과, 그 안에서 저장소·바깥 호출이 쓴 시간. 표본 비율은 `SENTRY_TRACES_SAMPLE_RATE`. 부른 쪽의 종류(`client_kind`)와 방문자를 안 방법(`known_by`)을 달아, 사람이 느낀 시간만 걸러 볼 수 있다. 오류와 **같은 추적 식별자**를 달아 한 화면에서 이어진다 |
 | 정기 작업 감시 | 수집 DAG의 회차 시작·끝 콜백(`scripts/orchestration/cron_monitor.py`) | 정해진 시각에서 30분 안에 시작 소식이 없거나, 제한 시간 안에 끝나지 않거나, 실패하면 Sentry가 알린다. **스케줄러가 멈춘 날**처럼 우리 쪽 알림이 하나도 나가지 않는 경우를 잡는다 |
 | 가동 상태 감시 | Sentry가 5분마다 공개 API의 `/health`를 부른다 | 세 번 연달아 실패하면 내려간 것으로 본다 |
 

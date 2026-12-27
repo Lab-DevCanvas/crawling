@@ -44,7 +44,7 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
     def record(status: int) -> None:
         # 라우터에 없는 경로는 뺀다. 주소를 훑는 프로그램의 요청이라 느린 경로를 찾는 데 쓸 수 없고
         # 한도만 먹는다.
-        route, visitor = route_template(request), visitor_of(request).id
+        route, visitor = route_template(request), visitor_of(request)
         if route == UNMATCHED_ROUTE:
             return
         tracer.record_request(
@@ -59,7 +59,9 @@ async def trace_requests(request: Any, call_next: Callable[[Any], Awaitable[Any]
                 # 사람이 느낀 시간만 골라 보게 한다. 패키지 검사 프로그램이 1분에 수백 번 부르면
                 # 그 분의 시간이 전체 분포를 끌어올린다.
                 "client_kind": client_kind(str(request.headers.get("user-agent", ""))),
-                **({"visitor": visitor} if visitor else {}),
+                # 화면 서버를 거친 사람의 요청은 이름이 프로그램이다. 방문자를 어떻게 알았는지로 가른다.
+                "known_by": visitor.source.value,
+                **({"visitor": visitor.id} if visitor.id else {}),
             },
             trail=tuple(steps),
         )
