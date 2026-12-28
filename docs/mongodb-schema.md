@@ -1,6 +1,6 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.30 · 최종 갱신: 2026-12-27
+> 버전: 2.31 · 최종 갱신: 2026-12-28
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
@@ -973,6 +973,11 @@ DB가 필요한 `/activities`만 500으로 응답). `pymongo`의 기본 서버 �
 ## 개인 작업공간 컬렉션
 
 `user_workspaces`는 `_id`에 계정 식별자를 저장하고 `revision`, `data`, `updated_at`을 갖는다.
+
+추천 행동은 같은 문서의 `rows`에 저장하고 `fitVersion`으로 동시 쓰기를 검사한다. `savedAt`과 `plannedAt`은 작업공간 목록에 남아 있는 공고의 최초 등록 시각을 담는다.
+
+`recommendation_daily_counts`는 한국 날짜를 `_id`로 쓰고 `viewed`, `clicked`, `saved`만 누적한다. 계정 및 공고 식별자는 저장하지 않는다.
+
 기본 `_id` 고유 인덱스로 계정마다 한 문서만 유지한다. `data`는 `savedIds`, `applyPlanIds`,
 `conversations`로 구성된다. 읽기와 교체는 항상 인증된 계정의 `_id`로 제한하고, 교체 필터에
 revision을 함께 넣어 오래된 전체 데이터가 새 변경을 덮어쓰지 못하게 한다. 공개 검색·임베딩
