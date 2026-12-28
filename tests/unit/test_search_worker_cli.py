@@ -18,6 +18,7 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
     # 아무 관계가 없다 — 실제로 그렇게 깨졌다.
     settings = Settings(
         _env_file=None,
+        ai_index_events_enabled=True,
         ai_postgres_dsn="unused",
         search_index_generation="g",
         embedding_model="m",
@@ -42,6 +43,8 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
         "ActivityRetriever",
     ):
         monkeypatch.setattr(run_search_sync, name, lambda *args, **kwargs: object())
+    repo = MagicMock()
+    monkeypatch.setattr(run_search_sync, "ActivityRepository", lambda db: repo)
     google = MagicMock(embed=AsyncMock(return_value=[1, 0]))
     monkeypatch.setattr(run_search_sync, "GoogleAI", lambda *args, **kwargs: google)
 
@@ -62,9 +65,39 @@ def test_worker_lock_and_embedding_budget(monkeypatch, capsys, locked, budget):
     if locked:
         asyncio.run(run_search_sync.run(True, 10, 5))
         assert '"done": 1' in capsys.readouterr().out
+        repo.recover_missing_events.assert_called_once()
         assert store.reserve.call_args.args[1] == 5
         assert google.embed.await_count == int(budget)
     else:
         with pytest.raises(RuntimeError, match="already running"):
             asyncio.run(run_search_sync.run(True, 10, 5))
         google.embed.assert_not_awaited()
+
+
+def test_recovery_cycles(monkeypatch):
+    import mongomock
+
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    db = mongomock.MongoClient().db
+    session = MagicMock()
+    session.__enter__.return_value.with_transaction.side_effect = lambda cb: cb(None)
+    monkeypatch.setattr(db.client, "start_session", lambda: session)
+    repo = ActivityRepository(db)
+    monkeypatch.setattr(
+        repo,
+        "_emit_search_event",
+        lambda doc, session: db.search_sync_events.insert_one(
+            {"_id": str(doc["_id"]), "fingerprint": "ok"}
+        ),
+    )
+    db.common_activities.insert_many(
+        [{"_id": i} for i in range(1, 28)]
+        + [
+            {"_id": 28, "period_end": "2020"},
+            {"_id": 29, "merged_into": "x"},
+            {"_id": 30, "source_unavailable": True},
+        ]
+    )
+    assert [repo.recover_missing_events("2026-12-28") for _ in range(3)] == [25, 2, 0]
+    assert repo._recover_event(1, {}, None) == 0

@@ -1,4 +1,4 @@
-"""수집 변경 큐 워커 진입점. 원장은 읽고 작업 상태는 PostgreSQL에만 쓴다.
+"""수집 변경 큐 워커 진입점. MongoDB 누락 이벤트를 복구하고 색인 상태는 PostgreSQL에 쓴다.
 
 실행: python scripts/run_search_sync.py [--once] [--poll-seconds 10] [--max-new-per-day 500]
 로직: src/core/services/search_sync.py. 같은 세대의 워커는 PostgreSQL 잠금으로 하나만 실행한다.
@@ -45,7 +45,8 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     store.initialize_sync()
     db = get_batch_db()
     events = SearchEventRepository(db)
-    reader = ActivityRetriever(ActivityRepository(db), MongoRawDocumentReader(db))
+    activities = ActivityRepository(db)
+    reader = ActivityRetriever(activities, MongoRawDocumentReader(db))
     google = GoogleAI(
         s.google_ai_studio_api_key,
         s.ai_query_model,
@@ -67,6 +68,10 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     with store.generation_lock() as locked:
         if not locked:
             raise RuntimeError("worker already running")
+        if s.ai_index_events_enabled:
+            activities.recover_missing_events(
+                datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+            )
         while True:
             result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker, limit=100)
             if once or any(result.values()):

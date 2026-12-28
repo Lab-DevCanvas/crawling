@@ -33,6 +33,7 @@ import하면 계층 경계가 흐려지므로, API 외부에서도 쓰이는 리
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from itertools import islice
 from zoneinfo import ZoneInfo
 
@@ -125,6 +126,49 @@ class ActivityRepository:
         )
         fingerprint = self._search_fingerprint(document, str((raw or {}).get("content_hash", "")))
         SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
+
+    def recover_missing_events(self, today: str) -> int:
+        """원장 1000건씩 순회하며 활성 공고의 누락 이벤트를 최대 25건 복구한다."""
+        state = self._db["search_sync_recovery"]
+        checkpoint = state.find_one({"_id": "cursor"}) or {}
+        query = {"_id": {"$gt": checkpoint["last"]}} if checkpoint.get("last") else {}
+        active = {
+            "merged_into": None,
+            "source_unavailable": {"$ne": True},
+            "$or": [{"period_end": {"$gte": today}}, {"period_end": {"$in": [None, ""]}}],
+        }
+        ids = [
+            row["_id"]
+            for row in self._collection.find({**query, **active}, {"_id": 1})
+            .sort("_id", 1)
+            .limit(1000)
+        ]
+        events = SearchEventRepository(self._db)
+        known = events.fingerprints(list(map(str, ids)))
+        recovered = 0
+        last = None
+        for key in ids:
+            last = key
+            if str(key) in known:
+                continue
+            with self._db.client.start_session() as session:
+                recovered += session.with_transaction(partial(self._recover_event, key, active))
+            if recovered >= 25:
+                break
+        state.replace_one(
+            {"_id": "cursor"},
+            {"last": last if len(ids) == 1000 or recovered >= 25 else None},
+            upsert=True,
+        )
+        return recovered
+
+    def _recover_event(self, key, active: dict, session) -> int:
+        """동시 수집이 먼저 등록한 이벤트는 보존한다."""
+        doc = self._collection.find_one({"_id": key, **active}, session=session)
+        if not doc or self._db["search_sync_events"].find_one({"_id": str(key)}, session=session):
+            return 0
+        self._emit_search_event(doc, session=session)
+        return 1
 
     def _without_refined_fields(self, activity: dict, identity: dict, *, session=None) -> dict:
         """정제가 채운 필드를 수집 값에서 뺀다. 재수집은 하루에도 여러 번 실행되므로, 빼지 않으면
