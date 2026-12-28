@@ -51,6 +51,10 @@ def test_poster(monkeypatch, tmp_path):
     cli.main()
     cli.main()
     engine.recognize.assert_called_once()
+    assert db.common_activities.find_one()["summary"] == "신입 채용"
+    db.common_activities.update_one({}, {"$set": {"summary": "정제 요약"}})
+    cli.main()
+    assert db.common_activities.find_one()["summary"] == "정제 요약"
     assert db.common_activities.find_one()["collected_content"] == {
         "facts": facts,
         "description": "신입 채용",
@@ -272,3 +276,24 @@ def test_poster_supplies_missing_region_and_preserves_text():
     assert result["activity_regions"] == ["BUSAN"]
     assert result["activity_mode"] == "OFFLINE"
     assert result["description"] == "교육 안내"
+
+
+def test_recollection_only_reuses_same_saramin_poster():
+    from src.core.services.collection.crawl_runner import _reuse_poster_text
+    from src.infra.crawl_storage import MongoCrawlStorage
+
+    db = mongomock.MongoClient().ocr
+    storage = MongoCrawlStorage(db)
+    item = {"source_job_id": "123", "title": "모집", "body_image_urls": ["a", "b"]}
+    storage.store_raw_items("saramin", [{**item, "detail_text": "기존 본문"}])
+    changed = [
+        {**item, "title": "다른 직무"},
+        {**item, "body_image_urls": ["b", "a"]},
+        {**item, "detail_text": "신규"},
+        {**item, "source_job_id": "234"},
+    ]
+    assert _reuse_poster_text(storage, [item, *changed]) == [
+        {**item, "detail_text": "기존 본문"},
+        *changed,
+    ]
+    assert "detail_text" not in item

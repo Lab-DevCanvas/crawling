@@ -407,7 +407,7 @@ class ActivityRepository:
     def fill_collected_content(
         self, source: str, native_id: str, content: dict | None, period: dict, *, dry_run: bool
     ) -> str:
-        """빈 수집 본문과 미상 기간만 보충한다. AI 결과와 수집 시각은 보존한다."""
+        """빈 수집 본문·사람인 요약과 미상 기간을 보충한다. AI 결과와 수집 시각은 보존한다."""
         if get_settings().ai_index_events_enabled and not dry_run:
             with self._db.client.start_session() as session:
                 return session.with_transaction(
@@ -432,6 +432,12 @@ class ActivityRepository:
         if doc is None:
             return "common_missing"
         patch = {}
+        if source == "saramin" and not doc.get("summary"):
+            description = (doc.get("collected_content") or {}).get("description") or (
+                content or {}
+            ).get("description")
+            if description:
+                patch["summary"] = description
         if content and not doc.get("collected_content"):
             patch["collected_content"] = content
         elif (
@@ -465,6 +471,7 @@ class ActivityRepository:
         result = self._collection.find_one_and_update(
             {
                 **identity,
+                **({"summary": doc.get("summary")} if "summary" in patch else {}),
                 "collected_content": doc.get("collected_content"),
                 "period_status": doc.get("period_status"),
                 "last_seen_at": doc.get("last_seen_at"),

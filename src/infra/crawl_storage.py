@@ -30,6 +30,12 @@ class MongoCrawlStorage:
     def is_source_enabled(self, source: str) -> bool:
         return self._retry.call(lambda: SourceConfigRepository(self._db).is_enabled(source))
 
+    def previous_items(self, source: str, ids: list[str]) -> dict[str, dict]:
+        """같은 공고의 포스터 본문을 대조할 직전 원본을 일괄 조회한다."""
+        return self._retry.call(
+            lambda: RawRepository(self._db, source, ensure_indexes=False).find_by_native_ids(ids)
+        )
+
     def store_raw_items(self, source: str, items: list[dict]) -> int:
         return self._retry.call(lambda: RawRepository(self._db, source).upsert_many(items))
 

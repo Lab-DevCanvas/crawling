@@ -52,6 +52,37 @@ class StoredResult:
     quality_issues: list[str]
 
 
+def _reuse_poster_text(storage: CrawlStoragePort, items: list[dict]) -> list[dict]:
+    """인식이 빠진 회차에는 동일 공고·제목·포스터 목록의 기존 본문만 재사용한다."""
+    missing = [
+        str(item["source_job_id"])
+        for item in items
+        if item.get("source_job_id")
+        and item.get("title")
+        and item.get("body_image_urls")
+        and not item.get("detail_text")
+    ]
+    if not missing:
+        return items
+    previous = storage.previous_items("saramin", missing)
+    result = []
+    for item in items:
+        old = previous.get(str(item.get("source_job_id")))
+        if (
+            old
+            and old.get("detail_text")
+            and not item.get("detail_text")
+            and (
+                item.get("title") == old.get("title")
+                and item.get("body_image_urls")
+                and item["body_image_urls"] == old.get("body_image_urls")
+            )
+        ):
+            item = {**item, "detail_text": old["detail_text"]}
+        result.append(item)
+    return result
+
+
 def store_collector_result(
     storage: CrawlStoragePort, source: str, items: list[dict]
 ) -> StoredResult:
@@ -59,6 +90,8 @@ def store_collector_result(
     최소 채움 비율에 미달해도 저장은 한다 — 원본이 있어야 고친 뒤 다시 변환할 수 있다.
     네트워크 호출(collector.run()) 없이 이 저장 로직만 테스트할 수 있게 분리해둔
     것이다(tests/unit/test_crawl_runner.py 참고)."""
+    if source == "saramin":
+        items = _reuse_poster_text(storage, items)
     raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
     field = SOURCE_CONTENT_FIELDS.get(source, (None, ()))[0]

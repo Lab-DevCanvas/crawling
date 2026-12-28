@@ -22,6 +22,10 @@ class CrawlStoragePort(Protocol):
         """운영자가 이 소스를 명시적으로 비활성화했는지 여부(설정 레코드 자체가 없으면 활성으로 본다)."""
         ...
 
+    def previous_items(self, source: str, ids: list[str]) -> dict[str, dict]:
+        """같은 공고의 포스터 본문을 대조할 직전 원본을 일괄 조회한다."""
+        ...
+
     def store_raw_items(self, source: str, items: list[dict]) -> int:
         """collector가 반환한 원본 항목을 해당 소스의 raw 저장소에 upsert하고 처리 건수를 반환한다."""
         ...
