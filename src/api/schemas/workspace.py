@@ -63,3 +63,26 @@ class WorkspaceRead(BaseModel):
 
 class WorkspaceUpdate(WorkspaceRead):
     """읽었던 revision과 새 데이터 전체를 전달한다."""
+
+
+class FitAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: Identifier
+    action: Literal["view", "apply", "dismiss", "reset"]
+
+
+class FitSignal(FitAction):
+    at: int
+
+
+class FitHistory(BaseModel):
+    rows: list[FitSignal]
+    savedAt: dict[str, int]
+    plannedAt: dict[str, int]
+
+
+class FitCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    viewed: int = Field(ge=0, le=100, strict=True)
+    clicked: int = Field(ge=0, le=100, strict=True)
+    saved: int = Field(ge=0, le=100, strict=True)

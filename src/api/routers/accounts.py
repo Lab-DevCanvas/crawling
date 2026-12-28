@@ -41,7 +41,7 @@ from src.api.presenters.account_presenter import (
     to_profile_delete_response,
     to_profile_read,
 )
-from src.api.presenters.workspace_presenter import to_workspace_read
+from src.api.presenters.workspace_presenter import to_fit_history, to_workspace_read
 from src.api.responses.accounts import (
     ACCOUNT_RESPONSES,
     PROFILE_RESPONSES,
@@ -56,7 +56,13 @@ from src.api.schemas.account import (
     ProfileRead,
     ProfileUpdate,
 )
-from src.api.schemas.workspace import WorkspaceRead, WorkspaceUpdate
+from src.api.schemas.workspace import (
+    FitAction,
+    FitCounts,
+    FitHistory,
+    WorkspaceRead,
+    WorkspaceUpdate,
+)
 from src.api.services.account_service import AccountService
 from src.api.services.activity_service import ActivityService
 from src.api.services.request_analytics import absorb_conversations
@@ -227,3 +233,32 @@ async def delete_my_account(
     clear_tokens(response, cross_site=get_settings().oauth_cookie_cross_site)
     # 지운 계정의 번호로 앞으로의 방문이 이어지지 않게 한다.
     clear_visitor(response, cross_site=get_settings().oauth_cookie_cross_site)
+
+
+@router.get("/me/fit-history", response_model=FitHistory, responses=WORKSPACE_WRITE_RESPONSES)
+async def get_fit_history(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> FitHistory:
+    """본인의 최근 추천 행동과 저장 시각을 반환한다."""
+    return to_fit_history(await service.history(caller.account_id))
+
+
+@router.post("/me/fit-history", response_model=FitHistory, responses=WORKSPACE_WRITE_RESPONSES)
+async def record_fit_action(
+    payload: FitAction,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> FitHistory:
+    """본인의 공고 행동 한 건을 서버 시각으로 반영한다."""
+    return to_fit_history(await service.history(caller.account_id, payload.model_dump()))
+
+
+@router.post("/me/fit-counts", status_code=204, response_model=None, responses=PROFILE_RESPONSES)
+async def count_fit(
+    payload: FitCounts,
+    caller: AuthenticatedCaller = Depends(require_caller),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> None:
+    """인증 후 공고와 계정 식별자 없이 추천 화면의 일별 합계를 갱신한다."""
+    await service.count(payload.model_dump())

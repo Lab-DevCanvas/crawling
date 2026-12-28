@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 class WorkspaceRepository:
     def __init__(self, db: Database) -> None:
+        self._counts = db["recommendation_daily_counts"]
         self._collection = db["user_workspaces"]
         # MongoDB의 _id 고유 인덱스가 계정별 한 문서와 조회를 보장한다.
 
@@ -20,24 +21,63 @@ class WorkspaceRepository:
         return {"revision": row["revision"], "data": row["data"]}
 
     async def replace(self, account_id: str, revision: int, data: dict) -> bool:
-        document = {
-            "_id": account_id,
-            "revision": revision + 1,
-            "data": data,
-            "updated_at": datetime.now(ZoneInfo("Asia/Seoul")),
-        }
-        if revision == 0:
-            try:
-                await asyncio.to_thread(self._collection.insert_one, document)
-                return True
-            except DuplicateKeyError:
-                return False
-        result = await asyncio.to_thread(
-            self._collection.replace_one,
-            {"_id": account_id, "revision": revision, "deleted": {"$ne": True}},
-            document,
+        previous = await self.history(account_id)
+        now = datetime.now(ZoneInfo("Asia/Seoul"))
+        fields = {"revision": revision + 1, "data": data, "updated_at": now}
+        for ids, times in (("savedIds", "savedAt"), ("applyPlanIds", "plannedAt")):
+            before = set(previous.get("data", {}).get(ids, []))
+            prior = previous.get(times, {})
+            fields[times] = {
+                key: prior.get(key, int(now.timestamp() * 1000))
+                for key in data.get(ids, [])
+                if key not in before or key in prior
+            }
+        try:
+            result = await asyncio.to_thread(
+                self._collection.update_one,
+                {"_id": account_id, "revision": revision, "deleted": {"$ne": True}},
+                {"$set": fields},
+                upsert=revision == 0,
+            )
+            return bool(result.matched_count or result.upserted_id is not None)
+        except DuplicateKeyError:
+            return False
+
+    async def history(self, account_id: str) -> dict:
+        return (
+            await asyncio.to_thread(
+                self._collection.find_one,
+                {"_id": account_id, "deleted": {"$ne": True}},
+                {
+                    "rows": 1,
+                    "fitVersion": 1,
+                    "savedAt": 1,
+                    "plannedAt": 1,
+                    "data.savedIds": 1,
+                    "data.applyPlanIds": 1,
+                },
+            )
+            or {}
         )
-        return bool(result.matched_count)
+
+    async def update_history(self, account_id: str, version: int, rows: list[dict]) -> bool:
+        try:
+            result = await asyncio.to_thread(
+                self._collection.update_one,
+                {
+                    "_id": account_id,
+                    "deleted": {"$ne": True},
+                    "fitVersion": version or {"$exists": False},
+                },
+                {
+                    "$set": {"rows": rows, "fitVersion": version + 1},
+                    "$setOnInsert": {"revision": 0, "data": {}},
+                },
+                upsert=version == 0,
+            )
+            return bool(result.matched_count or result.upserted_id is not None)
+        except DuplicateKeyError:
+            return False
 
     async def close(self, account_id: str) -> None:
         # 삭제 표식은 진행 중이던 요청이 개인 데이터를 다시 생성하지 못하게 한다.
@@ -46,4 +86,9 @@ class WorkspaceRepository:
             {"_id": account_id},
             {"_id": account_id, "deleted": True},
             upsert=True,
+        )
+
+    async def count(self, day: str, counts: dict) -> None:
+        await asyncio.to_thread(
+            self._counts.update_one, {"_id": day}, {"$inc": counts}, upsert=True
         )

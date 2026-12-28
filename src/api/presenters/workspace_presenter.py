@@ -1,7 +1,11 @@
 """개인 작업공간 도메인 결과를 HTTP 모델로 변환한다."""
 
-from src.api.schemas.workspace import WorkspaceRead
+from src.api.schemas.workspace import FitHistory, WorkspaceRead
 
 
 def to_workspace_read(value: dict) -> WorkspaceRead:
     return WorkspaceRead.model_validate(value)
+
+
+def to_fit_history(value: dict) -> FitHistory:
+    return FitHistory.model_validate(value)

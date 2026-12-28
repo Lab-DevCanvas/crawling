@@ -81,3 +81,43 @@ def test_workspace_legacy_pins_and_duplicate_messages(auth_client):
     assert saved["messages"][0]["isPinned"] is False
     conversation["messages"].append(message)
     assert auth_client.put(path, json={**value, "revision": 1}).status_code == 422
+
+
+def test_fit_history(auth_client):
+    path = "/accounts/me/fit-history"
+    assert auth_client.get(path).status_code == 401
+    a = bearer(log_in(auth_client, "one@example.com"))
+    b = bearer(log_in(auth_client, "two@example.com"))
+    only_header(auth_client)
+
+    def send(action):
+        return auth_client.post(path, headers=a, json={"id": "item", "action": action})
+
+    assert send("unknown").status_code == 422
+    assert send("dismiss").json()["rows"][0]["action"] == "dismiss"
+    assert auth_client.get(path, headers=b).json()["rows"] == []
+    assert send("view").json()["rows"][0]["action"] == "dismiss"
+    workspace = "/accounts/me/workspace"
+    assert (
+        auth_client.put(
+            workspace, headers=a, json={"revision": 0, "data": {"savedIds": ["item"]}}
+        ).status_code
+        == 200
+    )
+    assert send("reset").json()["rows"] == []
+    assert send("apply").json()["savedAt"]["item"] > 0
+    assert auth_client.get(workspace, headers=a).json()["revision"] == 1
+
+
+def test_counts(auth_client, fake_db):
+    path = "/accounts/me/fit-counts"
+    data = {"viewed": 3, "clicked": 1, "saved": 0}
+    assert auth_client.post(path, json=data).status_code == 401
+    log_in(auth_client)
+    assert auth_client.post(path, json=data).status_code == 204
+    assert auth_client.post(path, json=data).status_code == 204
+    row = fake_db.recommendation_daily_counts.find_one()
+    assert row.pop("_id")
+    assert row == {"viewed": 6, "clicked": 2, "saved": 0}
+    for bad in ({"saved": -1}, {"clicked": 101}, {"id": "x"}):
+        assert auth_client.post(path, json={**data, **bad}).status_code == 422
