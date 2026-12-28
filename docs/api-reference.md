@@ -57,6 +57,57 @@
 | 404 | [`ProblemDetail`](#problemdetail) |
 | 503 | [`ProblemDetail`](#problemdetail) |
 
+### `POST /accounts/me/fit-counts`
+
+태그: accounts
+
+인증 후 공고와 계정 식별자 없이 추천 화면의 일별 합계를 갱신한다.
+
+**요청 바디**: [`FitCounts`](#fitcounts)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 204 | - |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`HTTPValidationError`](#httpvalidationerror) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `GET /accounts/me/fit-history`
+
+태그: accounts
+
+본인의 최근 추천 행동과 저장 시각을 반환한다.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`FitHistory`](#fithistory) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
+### `POST /accounts/me/fit-history`
+
+태그: accounts
+
+본인의 공고 행동 한 건을 서버 시각으로 반영한다.
+
+**요청 바디**: [`FitAction`](#fitaction)
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`FitHistory`](#fithistory) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 409 | [`ProblemDetail`](#problemdetail) |
+| 422 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `GET /accounts/me/home`
 
 태그: accounts
@@ -1457,6 +1508,37 @@ _필드 없음_
 | `source_url` | `string` 또는 `null` | 예 | - |
 | `source_version` | `string` | 예 | - |
 | `verified_at` | `string` | 예 | - |
+
+### `FitAction`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `action` | `string` | 예 | - |
+| `id` | `string` | 예 | - |
+
+### `FitCounts`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `clicked` | `integer` | 예 | - |
+| `saved` | `integer` | 예 | - |
+| `viewed` | `integer` | 예 | - |
+
+### `FitHistory`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `plannedAt` | `object` | 예 | - |
+| `rows` | array of [`FitSignal`](#fitsignal) | 예 | - |
+| `savedAt` | `object` | 예 | - |
+
+### `FitSignal`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `action` | `string` | 예 | - |
+| `at` | `integer` | 예 | - |
+| `id` | `string` | 예 | - |
 
 ### `GroundedClaim`
 

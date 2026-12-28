@@ -154,6 +154,9 @@ try {
 | `DELETE /accounts/me` | `deleteMyAccount()` | Delete My Account | 401, 404, 503 |
 | `GET /accounts/me` | `getMyAccount()` | Get My Account | 401, 404, 503 |
 | `PATCH /accounts/me` | `updateMyAccount()` | Update My Account | 400, 401, 409, 422, 503 |
+| `POST /accounts/me/fit-counts` | `countFit()` | Count Fit | 401, 422, 503 |
+| `GET /accounts/me/fit-history` | `getFitHistory()` | Get Fit History | 401, 409, 422, 503 |
+| `POST /accounts/me/fit-history` | `recordFitAction()` | Record Fit Action | 401, 409, 422, 503 |
 | `GET /accounts/me/home` | `getMyHome()` | Get My Home | 401, 503 |
 | `DELETE /accounts/me/profile` | `deleteMyProfile()` | Delete My Profile | 401, 503 |
 | `GET /accounts/me/profile` | `getMyProfile()` | Get My Profile | 401, 503 |
