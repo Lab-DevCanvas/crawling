@@ -322,6 +322,35 @@ class SearchIndexRepository:
             raise ValueError("invalid embedding")
         return json.dumps(vector)
 
+    async def related(self, seeds: list[str], ids: list[str]) -> dict[str, dict[str, float]]:
+        """동일 세대의 공고별 평균 벡터를 비교하고 자기 자신과 영벡터는 제외한다."""
+
+        def read() -> dict[str, dict[str, float]]:
+            with self._connect() as conn:
+                conn.execute("SET TRANSACTION READ ONLY")
+                conn.execute("SET LOCAL statement_timeout = '2500ms'")
+                if self._generation_identity(conn) != self.identity:
+                    raise ValueError("index mismatch")
+                rows = conn.execute(
+                    """WITH docs AS MATERIALIZED (
+                    SELECT detail_id, avg(embedding) AS vec FROM rag_chunks
+                    WHERE generation=%s AND detail_id=ANY(%s) GROUP BY detail_id)
+                    SELECT a.detail_id,b.detail_id,1-(a.vec <=> b.vec)
+                    FROM docs a JOIN docs b ON a.detail_id<>b.detail_id
+                    WHERE a.detail_id=ANY(%s) AND b.detail_id=ANY(%s)""",
+                    (self.generation, ids + seeds, ids, seeds),
+                ).fetchall()
+                result: dict[str, dict[str, float]] = {}
+                for target, seed, value in rows:
+                    if value is not None and math.isfinite(value):
+                        result.setdefault(target, {})[seed] = float(value)
+                return result
+
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            raise AISearchUnavailableError("공고 벡터 비교에 실패했습니다.") from None
+
     async def similarities(
         self, vectors: dict[str, list[float]], ids: list[str]
     ) -> dict[str, dict[str, float]]:

@@ -56,6 +56,7 @@ class WorkspaceService:
         return [
             {
                 "day": day,
+                "variants": totals.get(day, {}).get("variants", {}),
                 "bands": totals.get(day, {}).get("bands", {}),
                 **{key: totals.get(day, {}).get(key, 0) for key in ("viewed", "clicked", "saved")},
             }

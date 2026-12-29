@@ -25,6 +25,9 @@ class InterestSimilarityService:
         self.vectors = {normalize_interest(key): vector for key, vector in vectors.items()}
         self.custom = custom
 
+    async def related(self, seeds: list[str], ids: list[str]) -> dict[str, dict[str, float]]:
+        return await self.store.related(seeds, ids) if ids else {}
+
     async def compare(self, interests: list[str], ids: list[str]) -> dict[str, dict[str, float]]:
         if not ids:
             return {}

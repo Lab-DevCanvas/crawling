@@ -9,6 +9,7 @@ ActivityId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{24}$")]
 
 
 class InterestSimilarityRequest(BaseModel):
+    seeds: list[ActivityId] = Field(default_factory=list, max_length=5)
     interests: list[Interest] = Field(max_length=30)
     ids: list[ActivityId] = Field(max_length=100)
 

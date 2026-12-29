@@ -54,5 +54,7 @@ async def interest_similarities(
     service: InterestSimilarityService = Depends(get_interest_similarity_service),
 ) -> InterestSimilarityResponse:
     """공개 공고와 사전 생성 관심사 벡터의 유사도를 조회한다."""
+    if request.seeds:
+        return to_similarity_response(await service.related(request.seeds, request.ids))
     result = await service.compare(request.interests, request.ids)
     return to_similarity_response(result)

@@ -4,6 +4,8 @@ from typing import Protocol
 
 
 class InterestSimilarityPort(Protocol):
+    async def related(self, seeds: list[str], ids: list[str]) -> dict[str, dict[str, float]]: ...
+
     async def similarities(
         self, vectors: dict[str, list[float]], ids: list[str]
     ) -> dict[str, dict[str, float]]: ...

@@ -303,11 +303,13 @@ def test_fit_stats_always_requires_operator(auth_client):
     operator = bearer(log_in(auth_client, OPERATOR_EMAIL))
     days = auth_client.get(path, headers=operator).json()["days"]
     assert len(days) == 30 and days[0]["viewed"] == 0
-    assert days[-1] == {"day": days[-1]["day"], "bands": {}, **data}
+    assert days[-1] == {"day": days[-1]["day"], "variants": {}, "bands": {}, **data}
     for band in ("0", "80", "80", "90"):
         assert (
             auth_client.post(
-                "/accounts/me/fit-counts", headers=user, json={**data, "band": band}
+                "/accounts/me/fit-counts",
+                headers=user,
+                json={**data, "band": band, "variant": "A" if band == "80" else "B"},
             ).status_code
             == 204
         )
@@ -319,6 +321,7 @@ def test_fit_stats_always_requires_operator(auth_client):
             == 422
         )
     today = auth_client.get(path, headers=operator).json()["days"][-1]
+    assert today["variants"]["A"]["viewed"] == today["variants"]["B"]["viewed"] == 24
     assert today["viewed"] == 60
     assert today["bands"] == {
         "0": data,

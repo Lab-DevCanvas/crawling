@@ -104,3 +104,15 @@ def test_provider_failure_preserves_other_interests():
     asyncio.run(service.compare(["기타", "데이터", "데이터분석"], ["a"]))
     store.similarities.assert_awaited_once_with({"데이터": [1.0], "데이터분석": [1.0]}, ["a"])
     assert asyncio.run(service.compare(["기타"], ["a"])) == {}
+
+
+def test_related_uses_index_without_embedding():
+    from unittest.mock import AsyncMock
+
+    store = AsyncMock()
+    store.related.return_value = {"b": {"a": 0.8}}
+    service = InterestSimilarityService(store, {}, AsyncMock())
+    assert asyncio.run(service.related(["a"], ["b"])) == {"b": {"a": 0.8}}
+    store.similarities.assert_not_called()
+    with pytest.raises(ValueError):
+        InterestSimilarityRequest(interests=[], seeds=["a" * 24] * 6, ids=[])

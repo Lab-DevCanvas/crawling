@@ -85,6 +85,7 @@ ScoreBand = Literal["0", "10", "20", "30", "40", "50", "60", "70", "80", "90"]
 
 
 class FitCounts(BaseModel):
+    variant: Literal["A", "B"] | None = None
     band: ScoreBand | None = None
     model_config = ConfigDict(extra="forbid")
     viewed: int = Field(ge=0, le=100, strict=True)
@@ -100,6 +101,7 @@ class BandCounts(BaseModel):
 
 class DailyFit(BandCounts):
     day: str
+    variants: dict[Literal["A", "B"], BandCounts] = Field(default_factory=dict)
     bands: dict[ScoreBand, BandCounts] = Field(default_factory=dict)
 
 
