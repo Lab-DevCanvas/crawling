@@ -543,6 +543,34 @@ class SearchIndexRepository:
             ).fetchall()
             return [{"detail_id": i, "revision": r} for i, r in rows]
 
+    def vector_states(self, ids: list[str], day: str) -> tuple[dict[str, str], int]:
+        """청크가 하나라도 있으면 재색인 대기 중에도 검색 가능으로 분류한다."""
+        with self._connect() as c:
+            c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            c.execute("SET LOCAL statement_timeout = '20s'")
+            if self._generation_identity(c) != self.identity:
+                raise ValueError("index mismatch")
+            states = {}
+            for start in range(0, len(ids), 2000):
+                batch = ids[start : start + 2000]
+                states.update(
+                    c.execute(
+                        "SELECT detail_id,state FROM rag_sync_jobs WHERE generation=%s AND detail_id=ANY(%s)",
+                        (self.generation, batch),
+                    ).fetchall()
+                )
+                states.update(
+                    c.execute(
+                        "SELECT DISTINCT detail_id,'indexed' FROM rag_chunks WHERE generation=%s AND detail_id=ANY(%s)",
+                        (self.generation, batch),
+                    ).fetchall()
+                )
+            used = c.execute(
+                "SELECT used FROM rag_sync_budget WHERE generation=%s AND day=%s",
+                (self.generation, day),
+            ).fetchone()
+            return states, used[0] if used else 0
+
     def reserve(self, day: str, maximum: int) -> bool:
         if maximum < 1:
             return False

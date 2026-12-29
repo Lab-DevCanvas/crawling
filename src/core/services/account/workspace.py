@@ -62,3 +62,6 @@ class WorkspaceService:
             }
             for day in days
         ]
+
+    async def coverage(self) -> dict | None:
+        return await self._repository.coverage()

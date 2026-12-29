@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 class WorkspaceRepository:
     def __init__(self, db: Database) -> None:
+        self._coverage = db["vector_coverage"]
         self._counts = db["recommendation_daily_counts"]
         self._collection = db["user_workspaces"]
         # MongoDB의 _id 고유 인덱스가 계정별 한 문서와 조회를 보장한다.
@@ -112,3 +113,6 @@ class WorkspaceRepository:
             }
 
         return await asyncio.to_thread(read)
+
+    async def coverage(self) -> dict | None:
+        return await asyncio.to_thread(self._coverage.find_one, {"_id": "latest"}, {"_id": 0})

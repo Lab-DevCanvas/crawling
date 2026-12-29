@@ -29,6 +29,28 @@ from src.shared.errors.ai_search import AISearchLimitError  # noqa: E402
 from src.shared.observability.logging_setup import configure_logging  # noqa: E402
 
 
+def record_coverage(
+    activities: ActivityRepository, store: SearchIndexRepository, maximum: int
+) -> None:
+    """원장과 현재 세대를 대조해 ID 없는 출처별 집계를 갱신한다."""
+    now = datetime.now(ZoneInfo("Asia/Seoul"))
+    targets = activities.vector_targets(now.date())
+    states, used = store.vector_states(list(targets), now.date().isoformat())
+    counts: dict[str, dict[str, int]] = {}
+    for key, source in targets.items():
+        row = counts.setdefault(source, dict(indexed=0, pending=0, dead=0, missing=0))
+        state = states.get(key, "missing")
+        row[state if state in row else "missing"] += 1
+    activities.save_vector_coverage(
+        {
+            "checked_at": now.isoformat(),
+            "used": used,
+            "limit": maximum,
+            "sources": [{"source": name, **row} for name, row in sorted(counts.items())],
+        }
+    )
+
+
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
     s = get_settings()
     index = index_settings_or_exit(s.search_variant)
@@ -72,8 +94,15 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
             activities.recover_missing_events(
                 datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
             )
+        next_check = 0.0
         while True:
             result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker, limit=100)
+            if once or asyncio.get_running_loop().time() >= next_check:
+                try:
+                    await asyncio.to_thread(record_coverage, activities, store, max_new_per_day)
+                except Exception as exc:
+                    print("coverage unavailable", type(exc).__name__, file=sys.stderr)
+                next_check = asyncio.get_running_loop().time() + 900
             if once or any(result.values()):
                 print(json.dumps(result), flush=True)
             if once:

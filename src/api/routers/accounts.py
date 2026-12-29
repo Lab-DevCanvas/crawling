@@ -276,4 +276,4 @@ async def get_fit_stats(
     service: WorkspaceService = Depends(get_workspace_service),
 ) -> FitStats:
     """운영자 전용 한국 날짜 기준 최근 30일 추천 집계."""
-    return to_fit_stats(await service.stats())
+    return to_fit_stats(await service.stats(), await service.coverage())

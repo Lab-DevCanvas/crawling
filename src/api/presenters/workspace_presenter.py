@@ -11,5 +11,5 @@ def to_fit_history(value: dict) -> FitHistory:
     return FitHistory.model_validate(value)
 
 
-def to_fit_stats(days: list[dict]) -> FitStats:
-    return FitStats.model_validate({"days": days})
+def to_fit_stats(days: list[dict], coverage: dict | None = None) -> FitStats:
+    return FitStats.model_validate({"days": days, "coverage": coverage})

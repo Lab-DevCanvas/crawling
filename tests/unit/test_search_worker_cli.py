@@ -101,3 +101,16 @@ def test_recovery_cycles(monkeypatch):
     )
     assert [repo.recover_missing_events("2026-12-28") for _ in range(3)] == [25, 2, 0]
     assert repo._recover_event(1, {}, None) == 0
+
+
+def test_coverage_keeps_unqueued_targets_in_denominator():
+    repo, store = MagicMock(), MagicMock()
+    repo.vector_targets.return_value = {str(i): "a" for i in range(5)}
+    store.vector_states.return_value = (
+        {"0": "indexed", "1": "pending", "2": "dead", "3": "done"},
+        500,
+    )
+    run_search_sync.record_coverage(repo, store, 500)
+    snapshot = repo.save_vector_coverage.call_args.args[0]
+    assert snapshot["sources"] == [dict(source="a", indexed=1, pending=1, dead=1, missing=2)]
+    assert snapshot["used"] == snapshot["limit"] == 500

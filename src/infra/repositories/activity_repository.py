@@ -46,7 +46,7 @@ from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, E
 from src.core.services.collection.taxonomy import RAW_FIELDS, classify
 from src.core.services.collection.titles import tidy_title
 from src.core.services.refinement.category_fallback import CategoryFallback, reuse_fallback
-from src.core.services.search_policy import document_version
+from src.core.services.search_policy import document_version, is_closed
 from src.core.types.persistence.common_activity import (
     ApplicationInfo,
     BenefitItem,
@@ -126,6 +126,23 @@ class ActivityRepository:
         )
         fingerprint = self._search_fingerprint(document, str((raw or {}).get("content_hash", "")))
         SearchEventRepository(self._db).emit(str(document["_id"]), fingerprint, session=session)
+
+    def vector_targets(self, today: date) -> dict[str, str]:
+        """검색 재조회와 같은 공개 조건으로 마감되지 않은 원장 ID와 출처를 읽는다."""
+        query = {
+            "merged_into": None,
+            "source_unavailable": {"$ne": True},
+            "$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}],
+        }
+        fields = {"source": 1, "period_end": 1, "period_status": 1, "status": 1}
+        return {
+            str(d["_id"]): d["source"]
+            for d in self._collection.find(query, fields)
+            if not is_closed(d, today)
+        }
+
+    def save_vector_coverage(self, snapshot: dict) -> None:
+        self._db["vector_coverage"].replace_one({"_id": "latest"}, snapshot, upsert=True)
 
     def recover_missing_events(self, today: str) -> int:
         """원장 1000건씩 순회하며 활성 공고의 누락 이벤트를 최대 25건 복구한다."""

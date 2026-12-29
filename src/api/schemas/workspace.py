@@ -105,5 +105,21 @@ class DailyFit(BandCounts):
     bands: dict[ScoreBand, BandCounts] = Field(default_factory=dict)
 
 
+class VectorSource(BaseModel):
+    source: str
+    indexed: int
+    pending: int
+    dead: int
+    missing: int
+
+
+class VectorCoverage(BaseModel):
+    checked_at: str
+    used: int
+    limit: int
+    sources: list[VectorSource]
+
+
 class FitStats(BaseModel):
+    coverage: VectorCoverage | None = None
     days: list[DailyFit]
