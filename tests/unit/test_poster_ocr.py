@@ -140,6 +140,9 @@ def test_download(monkeypatch):
     url = "https://imgraph.jobkorea.co.kr/images/a.png"
     response.iter_bytes.return_value = [b"\x89PNG\r\n\x1a\n"]
     assert vision.download_poster(url).startswith(b"\x89PNG")
+    assert vision.download_poster("https://www.lsmecapion.com/data/editor/2612/post_1.png")
+    with pytest.raises(ValueError):
+        vision.download_poster("https://www.lsmecapion.com/data/editor/2612/../x.png")
     response.iter_bytes.return_value = [b"html"]
     with pytest.raises(ValueError):
         vision.download_poster(url)
@@ -372,6 +375,9 @@ def test_local_ocr_slices_transparent_posters(monkeypatch):
     Image.new("L", (200, 8400)).save(tall, format="PNG")
     assert local_ocr.TesseractOCR().recognize(tall.getvalue()).count("모집") == 5
     assert 60 < run.call_args.kwargs["timeout"] <= 150
+    wide = BytesIO()
+    Image.new("L", (2940, 6610)).save(wide, format="JPEG")
+    assert local_ocr.TesseractOCR().recognize(wide.getvalue()).count("모집") == 2
     run.return_value.stdout = b""
     with pytest.raises(ValueError):
         local_ocr.TesseractOCR().recognize(data.getvalue())
@@ -397,11 +403,11 @@ def test_saramin_quota_fallback_reaches_summary_and_reuses_text(monkeypatch):
         "source": "saramin",
         "source_job_id": "123",
         "title": "채용",
-        "body_image_urls": list("abcde"),
+        "body_image_urls": list("abcdefgh"),
     }
     for _ in range(2):
         store_collector_result(storage, "saramin", [dict(item)], posters=posters)
-    assert local.call_count == 5
+    assert local.call_count == 8
     doc = db.common_activities.find_one()
     assert doc["summary"] == doc["collected_content"]["description"] == local.return_value.strip()
     assert db.raw_saramin.find_one()["detail_text"] == doc["summary"]

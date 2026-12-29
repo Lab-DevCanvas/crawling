@@ -20,6 +20,7 @@ def download_poster(url: str) -> bytes:
             "https://cdn.allforyoung.com/media/editor/",
             "https://pds.saramin.co.kr/recruit/",
             "https://www.saraminimage.co.kr/recruit/",
+            "https://www.lsmecapion.com/data/editor/",
             "https://imgraph.jobkorea.co.kr/images/",
             "https://file1.jobkorea.co.kr/",
             "https://file2.jobkorea.co.kr/",
@@ -27,7 +28,13 @@ def download_poster(url: str) -> bytes:
     ):
         raise ValueError("허용되지 않은 이미지 주소")
     referer = "https://www.jobkorea.co.kr/"
-    if url.startswith("https://media-cdn.linkareer.com/"):
+    if url.startswith("https://www.lsmecapion.com/data/editor/"):
+        if not re.fullmatch(
+            r"/data/editor/[0-9]{4}/[a-zA-Z0-9_-]+\.(?:png|jpe?g)", urlsplit(url).path, re.I
+        ):
+            raise ValueError("허용되지 않은 포스터 경로")
+        referer = "https://www.lsmecapion.com/"
+    elif url.startswith("https://media-cdn.linkareer.com/"):
         referer = "https://linkareer.com/"
     elif url.startswith("https://cdn.allforyoung.com/"):
         referer = "https://www.allforyoung.com/"

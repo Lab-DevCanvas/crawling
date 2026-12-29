@@ -37,7 +37,7 @@ class PosterEnricher:
         field = "description" if source == "allforyoung" else "detail_text"
         for item in items:
             urls = list(dict.fromkeys(item.get("body_image_urls") or []))
-            if not 1 <= len(urls) <= (5 if source == "saramin" else 4):
+            if not 1 <= len(urls) <= (8 if source == "saramin" else 4):
                 continue
             if item.get(field) and (
                 not priority or (collected_content(source, item) or {}).get("activity_mode")

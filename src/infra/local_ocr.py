@@ -14,6 +14,9 @@ class TesseractOCR:
     def recognize(self, image: bytes) -> str:
         pages = []
         with Image.open(BytesIO(image), formats=("JPEG", "PNG")) as source:
+            # 대형 JPEG는 픽셀을 펼치기 전에 디코더에서 축소해 메모리 상한을 지킨다.
+            if source.format == "JPEG" and source.width > 2400:
+                source.draft("L", (1100, 1))
             width, height = source.size
             if width * height > 16_000_000 or width > 5000 or height > 24000:
                 raise ValueError("로컬 인식 이미지 크기 초과")
