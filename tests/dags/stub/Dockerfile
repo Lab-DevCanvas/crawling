@@ -19,3 +19,4 @@ WORKDIR /app
 COPY tests/dags/stub/run_collectors.py scripts/run_collectors.py
 COPY tests/dags/stub/record_pipeline_run.py scripts/record_pipeline_run.py
 COPY scripts/console.py scripts/console.py
+COPY tests/dags/stub/retry_posters.py scripts/retry_posters.py
