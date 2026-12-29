@@ -465,10 +465,28 @@ class ActivityRepository:
                 return session.with_transaction(update)
         return update()
 
+    def missing_poster_content(self, source: str, since: datetime) -> list[str]:
+        """최근 상세 본문 또는 요약이 없는 공고를 가져온다."""
+        query = {
+            "source": source,
+            "last_seen_at": {"$gte": since},
+            "$or": [
+                {"collected_content.description": {"$in": [None, ""]}},
+                {"summary": {"$in": [None, ""]}},
+                {"summary": {"$regex": "^채용 목록 기준 · "}},
+            ],
+        }
+        return [
+            row["source_native_id"]
+            for row in self._collection.find(query, {"source_native_id": 1}).sort(
+                "last_seen_at", -1
+            )
+        ]
+
     def fill_collected_content(
         self, source: str, native_id: str, content: dict | None, period: dict, *, dry_run: bool
     ) -> str:
-        """빈 수집 본문·사람인 요약과 미상 기간을 보충한다. AI 결과와 수집 시각은 보존한다."""
+        """빈 수집 본문·포스터 요약과 미상 기간을 보충한다. AI 결과와 수집 시각은 보존한다."""
         if get_settings().ai_index_events_enabled and not dry_run:
             with self._db.client.start_session() as session:
                 return session.with_transaction(
@@ -493,8 +511,9 @@ class ActivityRepository:
         if doc is None:
             return "common_missing"
         patch = {}
-        if source == "saramin" and (
-            not doc.get("summary") or doc["summary"].startswith("채용 목록 기준 · ")
+        if source in ("saramin", "jobkorea", "linkareer", "linkareer_activity", "allforyoung") and (
+            not doc.get("summary")
+            or (source == "saramin" and doc["summary"].startswith("채용 목록 기준 · "))
         ):
             description = (doc.get("collected_content") or {}).get("description") or (
                 content or {}

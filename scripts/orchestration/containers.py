@@ -669,6 +669,14 @@ def encode_summary(summary: Mapping[str, object]) -> str:
     return base64.b64encode(packed).decode("ascii")
 
 
+def retry_posters(spec: ContainerSpec, *, trace_id: str, runner: Runner = run_subprocess) -> None:
+    """누락된 포스터 본문만 별도 수집 컨테이너에서 보충한다."""
+    result = runner(build_command(spec, "python", "-m", "scripts.retry_posters", trace_id=trace_id))
+    _report(f"[ocr] trace={sanitize(trace_id)} exit={result.exit_code}", result)
+    if result.exit_code:
+        raise RuntimeError("포스터 보충 실패")
+
+
 def refresh_activity_cache(
     spec: ContainerSpec, *, matrix: str = "", trace_id: str, runner: Runner = run_subprocess
 ) -> None:

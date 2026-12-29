@@ -318,7 +318,7 @@ def test_collectors_use_local_ocr_after_quota(monkeypatch, source):
     cloud, local = Mock(), Mock(return_value="신입 사원 모집 공고입니다. " * 10)
     monkeypatch.setattr(run_collectors, "get_settings", lambda: Mock(poster_ocr_monthly_limit=4))
     monkeypatch.setattr(run_collectors, "get_batch_db", lambda: db)
-    monkeypatch.setattr(vision, "poster_candidate", lambda url: b"poster")
+    monkeypatch.setattr(vision, "poster_candidate", lambda url, **kwargs: b"poster")
     monkeypatch.setattr(vision.VisionOCR, "recognize", cloud)
     monkeypatch.setattr(TesseractOCR, "recognize", local)
     posters = run_collectors._poster_options(source)["posters"]
@@ -394,7 +394,7 @@ def test_saramin_quota_fallback_reaches_summary_and_reuses_text(monkeypatch):
     db.poster_ocr.insert_one({"_id": today_kst().strftime("budget-%Y-%m"), "used": 1})
     monkeypatch.setattr(run_collectors, "get_settings", lambda: Mock(poster_ocr_monthly_limit=1))
     monkeypatch.setattr(run_collectors, "get_batch_db", lambda: db)
-    monkeypatch.setattr(vision, "poster_candidate", lambda url: url.encode())
+    monkeypatch.setattr(vision, "poster_candidate", lambda url, **kwargs: url.encode())
     local = Mock(return_value="담당업무와 지원 방법 " * 10)
     monkeypatch.setattr(TesseractOCR, "recognize", local)
     storage = MongoCrawlStorage(db)
@@ -411,3 +411,64 @@ def test_saramin_quota_fallback_reaches_summary_and_reuses_text(monkeypatch):
     doc = db.common_activities.find_one()
     assert doc["summary"] == doc["collected_content"]["description"] == local.return_value.strip()
     assert db.raw_saramin.find_one()["detail_text"] == doc["summary"]
+
+
+def test_tls_only_reuses_verified_exact_poster(monkeypatch):
+    import ssl
+    from io import BytesIO
+
+    from PIL import Image
+
+    from src.infra.repositories.poster_repository import VerifiedPosters
+
+    db = mongomock.MongoClient().db
+    cache = VerifiedPosters(db)
+    url = "https://www.lsmecapion.com/data/editor/2612/p.png"
+    data = BytesIO()
+    Image.new("RGB", (400, 400)).save(data, "PNG")
+    monkeypatch.setattr(vision, "download_poster", lambda u: data.getvalue())
+    assert vision.poster_candidate(url, verified=cache) == data.getvalue()
+
+    def fail(u):
+        raise vision.httpx.ConnectError("TLS") from ssl.SSLCertVerificationError()
+
+    monkeypatch.setattr(vision, "download_poster", fail)
+    assert vision.poster_candidate(url, verified=cache) == data.getvalue()
+    with pytest.raises(vision.httpx.ConnectError):
+        vision.poster_candidate(url + "2", verified=cache)
+    db.verified_posters.update_one({}, {"$set": {"image": b"bad"}})
+    with pytest.raises(vision.httpx.ConnectError):
+        vision.poster_candidate(url, verified=cache)
+
+
+def test_retry_only_missing_and_respects_cooldown():
+    from datetime import UTC, datetime
+
+    from scripts.retry_posters import retry
+    from src.core.services.collection.poster import PosterEnricher
+
+    db = mongomock.MongoClient().db
+    for k in ("1", "2", "3"):
+        RawRepository(db, "saramin").upsert_one(
+            {"source": "saramin", "source_job_id": k, "title": "채용", "body_image_urls": [k]}
+        )
+        db.common_activities.insert_one(
+            {
+                "source": "saramin",
+                "source_native_id": k,
+                "last_seen_at": datetime.now(UTC),
+                "summary": "채용 목록 기준 · 기업" if k == "1" else "기존 요약",
+            }
+        )
+    engine = Mock()
+    engine.recognize.side_effect = lambda data: "신입사원 채용 안내 " * 12 if data != b"3" else ""
+    worker = PosterEnricher(lambda url: url.encode(), engine)
+    assert retry(db, worker) == {"filled": 2, "unreadable": 1}
+    assert retry(db, worker) == {}
+    assert db.common_activities.find_one({"source_native_id": "1"})["summary"].startswith("신입")
+    assert db.common_activities.find_one({"source_native_id": "2"})["summary"] == "기존 요약"
+    assert engine.recognize.call_count == 3
+    db.poster_retries.update_many({}, {"$set": {"next": datetime(2000, 1, 1, tzinfo=UTC)}})
+    engine.recognize.side_effect = None
+    engine.recognize.return_value = "보충 안내 " * 20
+    assert retry(db, worker) == {"filled": 1}

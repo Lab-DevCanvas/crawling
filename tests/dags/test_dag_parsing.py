@@ -512,3 +512,11 @@ def test_the_repair_dag_never_deploys(dagbag):
     """배포는 GitHub Actions가 하고 실행 중인 회차가 끝나기를 기다린다. 고리가 같은 회차에서
     배포를 실행하거나 기다리면 서로를 기다리게 된다."""
     assert sorted(dagbag.dags["auto_repair"].task_dict) == ["repair", "settle", "wake"]
+
+
+def test_ocr_retry_precedes_index_asset(dagbag):
+    dag = dagbag.dags["collect_sources"]
+    task = dag.get_task("retry_ocr")
+    assert task.upstream_task_ids == {"collect"}
+    assert task.downstream_task_ids == {"record"}
+    assert task.retries == 1

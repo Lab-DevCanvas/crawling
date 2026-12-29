@@ -158,10 +158,12 @@ def _check_sources(source: str) -> None:
 
 
 def _poster_options(source: str | None = None) -> dict:
+    from functools import partial
+
     from src.core.services.collection.poster import PosterEnricher
     from src.infra.lh_document import read_notice
     from src.infra.local_ocr import TesseractOCR
-    from src.infra.repositories.poster_repository import BudgetedOCR
+    from src.infra.repositories.poster_repository import BudgetedOCR, VerifiedPosters
     from src.infra.vision_ocr import VisionOCR, poster_candidate
 
     limit = get_settings().poster_ocr_monthly_limit
@@ -170,7 +172,9 @@ def _poster_options(source: str | None = None) -> dict:
     local = TesseractOCR()
     return {
         "posters": PosterEnricher(
-            poster_candidate,
+            partial(poster_candidate, verified=VerifiedPosters(get_batch_db()))
+            if limit > 0
+            else poster_candidate,
             BudgetedOCR(get_batch_db(), VisionOCR(), limit, fallback=local) if limit > 0 else None,
             read_notice,
             priority_engine=BudgetedOCR(

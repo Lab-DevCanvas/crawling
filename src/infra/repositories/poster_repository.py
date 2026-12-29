@@ -67,6 +67,8 @@ class BudgetedOCR:
         return text
 
     def _reserve(self) -> bool:
+        if self.limit <= 0:
+            return False
         month = today_kst().strftime("budget-%Y-%m")
         self.collection.update_one(
             {"_id": month}, {"$setOnInsert": {"used": 0, "standard_used": 0}}, upsert=True
@@ -82,3 +84,60 @@ class BudgetedOCR:
             query["standard_used"] = {"$lt": (self.limit + 3) // 4}
             increment["standard_used"] = 1
         return bool(self.collection.update_one(query, {"$inc": increment}).modified_count)
+
+
+class VerifiedPosters:
+    """정상 TLS 연결로 확보한 기업 포스터를 동일 주소에만 사용한다."""
+
+    def __init__(self, db: Database):
+        self.images = db["verified_posters"]
+
+    def save(self, url: str, image: bytes) -> None:
+        self.images.create_index("expires", expireAfterSeconds=0)
+        self.images.replace_one(
+            {"_id": url},
+            {
+                "_id": url,
+                "image": image,
+                "sha256": sha256(image).hexdigest(),
+                "expires": datetime.now(UTC) + timedelta(days=45),
+            },
+            upsert=True,
+        )
+
+    def get(self, url: str) -> bytes | None:
+        row = self.images.find_one({"_id": url, "expires": {"$gt": datetime.now(UTC)}})
+        if row and sha256(row["image"]).hexdigest() == row["sha256"]:
+            return row["image"]
+        return None
+
+
+class PosterRetries:
+    """최근 원본의 빈 본문을 대기열로 사용하고 이미지 목록별 시도 횟수를 기록한다."""
+
+    def __init__(self, db: Database):
+        self.jobs = db["poster_retries"]
+
+    def claim(self, source: str, native_id: str, urls: list[str]) -> str | None:
+        key = sha256(repr((source, native_id, urls)).encode()).hexdigest()
+        now = datetime.now(UTC)
+        try:
+            self.jobs.update_one(
+                {"_id": key, "next": {"$not": {"$gt": now}}, "attempts": {"$not": {"$gte": 3}}},
+                {
+                    "$inc": {"attempts": 1},
+                    "$set": {
+                        "source": source,
+                        "native_id": native_id,
+                        "next": now + timedelta(hours=3),
+                        "status": "running",
+                    },
+                },
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            return None
+        return key
+
+    def finish(self, key: str, status: str) -> None:
+        self.jobs.update_one({"_id": key}, {"$set": {"status": status}})

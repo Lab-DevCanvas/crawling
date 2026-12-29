@@ -44,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dags._assets import COLLECTION_ROUND  # noqa: E402
 from dags._config import CollectionConfig, CronMonitorConfig, NotificationConfig  # noqa: E402
-from scripts.orchestration import repair_events
+from scripts.orchestration import remote, repair_events, trace
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
     collect_source,
@@ -54,6 +54,7 @@ from scripts.orchestration.containers import (  # noqa: E402
     quality_reason,
     record_failure_reason,
     record_summary,
+    retry_posters,
     summarize_records,
     warning_reasons,
 )
@@ -62,28 +63,21 @@ from scripts.orchestration.notifications import (  # noqa: E402
     crash_alert,
     fail_with_alert,
 )
-from scripts.orchestration.remote import RemoteHost  # noqa: E402
-from scripts.orchestration.trace import trace_for_run  # noqa: E402
 
 #: 수집이 도는 시각(UTC). 기존 cron과 **같은 시각**으로 둔다 — 바꾸면 이 작업의 결과와 수집량
 #: 변화가 섞여 무엇이 원인인지 가릴 수 없다. 테스트가 `cron/crontab.example`의 값과 맞춰 본다.
 SCHEDULE_UTC = "0 3,9 * * *"
-
-#: 바깥 감시에서 이 회차를 부르는 이름.
-DAG_MONITOR_SLUG = "collect-sources"
 
 #: 경고를 작업 로그로 보낸다. 표준 출력에 적으면 작업 로그의 수준 구분이 사라진다.
 logger = logging.getLogger(__name__)
 
 CONFIG = CollectionConfig.from_environment()
 ALERT = NotificationConfig.from_environment().target()
-#: 작업이 **예외로 죽을 때** 보내는 콜백. 판정 작업 안의 알림만으로는 그 경로가 비어 있다.
-ON_CRASH = crash_alert(ALERT, logger)
 #: 회차가 시작할 때와 끝날 때 바깥 감시에 보내는 소식. 그 시각에 시작 소식이 없으면 **바깥이** 알린다 — 스케줄러가
 #: 멈춘 날에는 우리 쪽 알림이 하나도 나가지 않기 때문이다. 스케줄은 위 값을 그대로 넘긴다.
 ON_ROUND_STARTED, ON_ROUND_OK, ON_ROUND_FAILED = dag_callbacks(
     CronMonitorConfig.from_environment().target(),
-    DAG_MONITOR_SLUG,
+    "collect-sources",
     Schedule(
         crontab=SCHEDULE_UTC,
         timezone="UTC",
@@ -97,7 +91,7 @@ CONTAINER = ContainerSpec(
     memory_limit=CONFIG.memory_limit,
     env_file=CONFIG.env_file,
     # 비어 있으면 이 기계에서 돈다 — 기계를 정하면 환경값 셋만 채운다(`dags/_config.py` 참고).
-    host=RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
+    host=remote.RemoteHost(project=CONFIG.project, zone=CONFIG.zone, name=CONFIG.vm_name),
     # 한 회차만 다른 조합으로 돌려 볼 때 쓰는 값. 비면 아무것도 덮지 않는다.
     overrides=CONFIG.overrides,
     time_limit_seconds=CONFIG.container_time_limit_seconds,
@@ -129,7 +123,7 @@ DAG_ID = "collect_sources"
         "retries": 1,
         "retry_delay": pendulum.duration(minutes=10),
         # 작업마다 적으면 새 작업을 더할 때 빠뜨린다 — 기본값에 두어 전부 덮는다.
-        "on_failure_callback": ON_CRASH,
+        "on_failure_callback": crash_alert(ALERT, logger),
     },
 )
 def collect_sources() -> None:
@@ -158,7 +152,7 @@ def collect_sources() -> None:
         return collect_source(
             CONTAINER,
             source,
-            trace_id=trace_for_run(DAG_ID, get_current_context()["run_id"]),
+            trace_id=trace.trace_for_run(DAG_ID, get_current_context()["run_id"]),
         ).as_record()
 
     @task(trigger_rule="all_done", retries=0, outlets=[COLLECTION_ROUND])
@@ -197,7 +191,7 @@ def collect_sources() -> None:
             logger.warning(reason)
         # 보내고 나서 실패시키는 **순서는 부르는 쪽이 지키지 않는다** — 그 순서를 한 곳에
         # 두었다(`fail_with_alert`). 자리마다 적으면 자리마다 틀릴 수 있다.
-        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        trace_id = trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
         fail_with_alert(
             ALERT,
             "수집 회차 실패",
@@ -226,7 +220,7 @@ def collect_sources() -> None:
         `verify`와 나눈 이유: 실패한 소스가 하나라도 있으면 `verify`는 거기서 끝나므로, 같은
         작업에 두면 다른 소스의 품질 문제가 알려지지 않는다.
         """
-        trace_id = trace_for_run(DAG_ID, get_current_context()["run_id"])
+        trace_id = trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
         fail_with_alert(
             ALERT,
             "수집 데이터 품질 저하",
@@ -237,8 +231,17 @@ def collect_sources() -> None:
             event=repair_events.quality_event(summary),
         )
 
+    @task(trigger_rule="all_done", retries=1, execution_timeout=CONFIG.source_timeout)
+    def retry_ocr() -> None:
+        """소스별 수집을 반복하지 않고 본문 누락만 재확인한다."""
+        retry_posters(
+            CONTAINER, trace_id=trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
+        )
+
     names = sources()
-    summary = record(collect.expand(source=names), expected=names)
+    collected = collect.expand(source=names)
+    summary = record(collected, expected=names)
+    collected >> retry_ocr() >> summary
     verify(summary)
     verify_quality(summary)
 
