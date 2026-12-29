@@ -77,3 +77,19 @@ def test_a_posting_without_a_body_has_no_summary():
     )
 
     assert mapped["summary"] is None
+
+
+def test_saramin_list_summary_keeps_body_empty():
+    item = {
+        "source_job_id": 1,
+        "company": "회사",
+        "location": "서울",
+        "deadline": "2027-01-01",
+        "title": "채용",
+        "experience": "신입",
+        "detail_text": " ",
+    }
+    result = normalize_item("saramin", item)
+    assert result["summary"] == "채용 목록 기준 · 기업 회사 · 근무지 서울 · 마감 2027-01-01"
+    assert not result["collected_content"]["description"]
+    assert normalize_item("saramin", {**item, "detail_text": "실제 내용"})["summary"] == "실제 내용"

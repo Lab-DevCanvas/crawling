@@ -269,11 +269,20 @@ def _judge_job_period(item: dict) -> dict:
     return {k: v for k, v in period.items() if k != "period_basis"}
 
 
+def saramin_summary(item: dict) -> str | None:
+    """본문이 없으면 확인 가능한 목록 조건이 두 가지 이상일 때만 출처를 표시한다."""
+    body = item.get("detail_text")
+    if isinstance(body, str) and body.strip():
+        return body
+    facts = []
+    for key, label in (("company", "기업"), ("location", "근무지"), ("deadline", "마감")):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip() not in ("", "-", "미정", "정보 없음"):
+            facts.append(f"{label} {value.strip()}")
+    return "채용 목록 기준 · " + " · ".join(facts) if len(facts) >= 2 else None
+
+
 def _saramin(item: dict) -> dict:
-    # 본문이 없으면 비운다 — 회사 이름으로 메우면 읽는 쪽이 요약이 없다는 것을 알 수 없다.
-    # 사람인 공고의 다섯 중 하나는 본문이 그림이라 글자가 아예 없다(2026-12-12 측정에서 17%).
-    # 그때 그림 주소는 `body_image_urls`에 따로 남으므로, 요약이 비는 것과 본문이 없는 것이
-    # 구분된다.
     return {
         "title": item.get("title"),
         "source": "saramin",
@@ -281,7 +290,7 @@ def _saramin(item: dict) -> dict:
         "source_native_id": str(item.get("source_job_id")),
         "category": "job",
         "detail_url": item.get("detail_url"),
-        "summary": item.get("detail_text"),
+        "summary": saramin_summary(item),
         **_judge_job_period(item),
     }
 

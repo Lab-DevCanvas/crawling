@@ -476,7 +476,9 @@ class ActivityRepository:
         if doc is None:
             return "common_missing"
         patch = {}
-        if source == "saramin" and not doc.get("summary"):
+        if source == "saramin" and (
+            not doc.get("summary") or doc["summary"].startswith("채용 목록 기준 · ")
+        ):
             description = (doc.get("collected_content") or {}).get("description") or (
                 content or {}
             ).get("description")
