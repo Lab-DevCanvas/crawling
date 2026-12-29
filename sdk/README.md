@@ -151,6 +151,7 @@ try {
 
 | HTTP | 함수 | 설명 | non-2xx 상태코드 |
 | --- | --- | --- | --- |
+| `GET /accounts/fit-stats` | `getFitStats()` | Get Fit Stats | 401, 403, 503 |
 | `DELETE /accounts/me` | `deleteMyAccount()` | Delete My Account | 401, 404, 503 |
 | `GET /accounts/me` | `getMyAccount()` | Get My Account | 401, 404, 503 |
 | `PATCH /accounts/me` | `updateMyAccount()` | Update My Account | 400, 401, 409, 422, 503 |

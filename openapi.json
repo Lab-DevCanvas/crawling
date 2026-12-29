@@ -2893,6 +2893,34 @@
         "title": "CrossSourceRef",
         "type": "object"
       },
+      "DailyFit": {
+        "properties": {
+          "clicked": {
+            "title": "Clicked",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          },
+          "viewed": {
+            "title": "Viewed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "viewed",
+          "clicked",
+          "saved"
+        ],
+        "title": "DailyFit",
+        "type": "object"
+      },
       "DashboardSourcesResponse": {
         "properties": {
           "sources": {
@@ -3415,6 +3443,22 @@
           "at"
         ],
         "title": "FitSignal",
+        "type": "object"
+      },
+      "FitStats": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyFit"
+            },
+            "title": "Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "FitStats",
         "type": "object"
       },
       "GroundedClaim": {
@@ -6706,6 +6750,58 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/accounts/fit-stats": {
+      "get": {
+        "description": "운영자 전용 한국 날짜 기준 최근 30일 추천 집계.",
+        "operationId": "get_fit_stats_accounts_fit_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "운영자 권한이 필요합니다."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get Fit Stats",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/accounts/me": {
       "delete": {
         "description": "본인의 계정·프로필·스냅샷·작업공간과 모든 세션을 삭제한다.",

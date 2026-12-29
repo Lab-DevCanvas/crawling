@@ -6,6 +6,21 @@
 
 ## 엔드포인트
 
+### `GET /accounts/fit-stats`
+
+태그: accounts
+
+운영자 전용 한국 날짜 기준 최근 30일 추천 집계.
+
+**응답**
+
+| 상태 코드 | 응답 |
+|---|---|
+| 200 | [`FitStats`](#fitstats) |
+| 401 | [`ProblemDetail`](#problemdetail) |
+| 403 | [`ProblemDetail`](#problemdetail) |
+| 503 | [`ProblemDetail`](#problemdetail) |
+
 ### `GET /accounts/me`
 
 태그: accounts
@@ -1426,6 +1441,15 @@ _필드 없음_
 | `source` | `string` | 예 | 그 출처의 collector source 값(예: 'campuspick') |
 | `source_native_id` | `string` | 예 | 그 출처 안에서의 원본 ID |
 
+### `DailyFit`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `clicked` | `integer` | 예 | - |
+| `day` | `string` | 예 | - |
+| `saved` | `integer` | 예 | - |
+| `viewed` | `integer` | 예 | - |
+
 ### `DashboardSourcesResponse`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1539,6 +1563,12 @@ _필드 없음_
 | `action` | `string` | 예 | - |
 | `at` | `integer` | 예 | - |
 | `id` | `string` | 예 | - |
+
+### `FitStats`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `days` | array of [`DailyFit`](#dailyfit) | 예 | - |
 
 ### `GroundedClaim`
 
