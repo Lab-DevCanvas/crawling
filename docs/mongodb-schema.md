@@ -1,12 +1,14 @@
 # MongoDB 스키마 표준 — raw 컬렉션 vs 통합 common 컬렉션
 
-> 버전: 2.33 · 최종 갱신: 2026-12-29
+> 버전: 2.34 · 최종 갱신: 2026-12-29
 > 역할/범위: MongoDB에 데이터를 어떤 컬렉션 구조로 나눠 저장하는지, 중복을 어떤 키로 막는지,
 > 그 위에 어떤 인덱스·검색 경로를 두는지를 정의한다. 이 스키마를 실제로 채우는 코드(정규화 매핑)는
 > [`collector-integration.md`](./collector-integration.md), 이 데이터를 읽는 API는
 > [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다.
 
 추천 일별 집계는 variants 아래 A와 B별 건수도 같은 증가 연산으로 갱신한다. 그룹이 없는 요청은 별도 그룹으로 추정하지 않는다.
+
+vector_coverage 컬렉션의 latest 문서에는 출처별 벡터 보유·대기·재시도 소진·기타 미색인 건수, 점검 시각, 당일 예약 건수와 한도를 보관한다. 개별 공고나 계정 식별자는 포함하지 않는다.
 
 ## 두 계층으로 나누는 이유
 
