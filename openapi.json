@@ -2951,6 +2951,19 @@
             "title": "Saved",
             "type": "integer"
           },
+          "variants": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BandCounts"
+            },
+            "propertyNames": {
+              "enum": [
+                "A",
+                "B"
+              ]
+            },
+            "title": "Variants",
+            "type": "object"
+          },
           "viewed": {
             "title": "Viewed",
             "type": "integer"
@@ -3432,6 +3445,21 @@
             "title": "Saved",
             "type": "integer"
           },
+          "variant": {
+            "anyOf": [
+              {
+                "enum": [
+                  "A",
+                  "B"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
           "viewed": {
             "maximum": 100.0,
             "minimum": 0.0,
@@ -3640,6 +3668,15 @@
             },
             "maxItems": 30,
             "title": "Interests",
+            "type": "array"
+          },
+          "seeds": {
+            "items": {
+              "pattern": "^[a-f0-9]{24}$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Seeds",
             "type": "array"
           }
         },

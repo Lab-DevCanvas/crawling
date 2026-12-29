@@ -1457,6 +1457,7 @@ _필드 없음_
 | `clicked` | `integer` | 예 | - |
 | `day` | `string` | 예 | - |
 | `saved` | `integer` | 예 | - |
+| `variants` | `object` | 아니오 | - |
 | `viewed` | `integer` | 예 | - |
 
 ### `DashboardSourcesResponse`
@@ -1556,6 +1557,7 @@ _필드 없음_
 | `band` | `string` 또는 `null` | 아니오 | - |
 | `clicked` | `integer` | 예 | - |
 | `saved` | `integer` | 예 | - |
+| `variant` | `string` 또는 `null` | 아니오 | - |
 | `viewed` | `integer` | 예 | - |
 
 ### `FitHistory`
@@ -1621,6 +1623,7 @@ _필드 없음_
 |---|---|---|---|
 | `ids` | array of `string` | 예 | - |
 | `interests` | array of `string` | 예 | - |
+| `seeds` | array of `string` | 아니오 | - |
 
 ### `InterestSimilarityResponse`
 
