@@ -1759,6 +1759,29 @@
         "title": "ApplyhomeRawItem",
         "type": "object"
       },
+      "BandCounts": {
+        "properties": {
+          "clicked": {
+            "title": "Clicked",
+            "type": "integer"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          },
+          "viewed": {
+            "title": "Viewed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "viewed",
+          "clicked",
+          "saved"
+        ],
+        "title": "BandCounts",
+        "type": "object"
+      },
       "BenefitItem": {
         "description": "`src/core/types/persistence/common_activity.py`의 `BenefitItem` dataclass와 동일한 필드\n— `type`/`amount`/`evidence`는 `src/core/services/refinement/structured_extraction.py`가 원문에서 뽑고,\n`amount_krw`는 `src/core/services/refinement/value_normalization.py`가 그 `amount` 원문에서 숫자를 뽑아 채운다.",
         "properties": {
@@ -2895,6 +2918,27 @@
       },
       "DailyFit": {
         "properties": {
+          "bands": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BandCounts"
+            },
+            "propertyNames": {
+              "enum": [
+                "0",
+                "10",
+                "20",
+                "30",
+                "40",
+                "50",
+                "60",
+                "70",
+                "80",
+                "90"
+              ]
+            },
+            "title": "Bands",
+            "type": "object"
+          },
           "clicked": {
             "title": "Clicked",
             "type": "integer"
@@ -2913,10 +2957,10 @@
           }
         },
         "required": [
-          "day",
           "viewed",
           "clicked",
-          "saved"
+          "saved",
+          "day"
         ],
         "title": "DailyFit",
         "type": "object"
@@ -3353,6 +3397,29 @@
       "FitCounts": {
         "additionalProperties": false,
         "properties": {
+          "band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "0",
+                  "10",
+                  "20",
+                  "30",
+                  "40",
+                  "50",
+                  "60",
+                  "70",
+                  "80",
+                  "90"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band"
+          },
           "clicked": {
             "maximum": 100.0,
             "minimum": 0.0,

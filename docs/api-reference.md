@@ -1253,6 +1253,14 @@ _필드 없음_
 | `title` | `string` 또는 `null` | 아니오 | 주택명 |
 | `winner_announce_date` | `string` 또는 `null` | 아니오 | 당첨자발표 원문 |
 
+### `BandCounts`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `clicked` | `integer` | 예 | - |
+| `saved` | `integer` | 예 | - |
+| `viewed` | `integer` | 예 | - |
+
 ### `BenefitItem`
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -1445,6 +1453,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `bands` | `object` | 아니오 | - |
 | `clicked` | `integer` | 예 | - |
 | `day` | `string` | 예 | - |
 | `saved` | `integer` | 예 | - |
@@ -1544,6 +1553,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `band` | `string` 또는 `null` | 아니오 | - |
 | `clicked` | `integer` | 예 | - |
 | `saved` | `integer` | 예 | - |
 | `viewed` | `integer` | 예 | - |
