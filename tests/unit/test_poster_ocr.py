@@ -362,12 +362,16 @@ def test_local_ocr_slices_transparent_posters(monkeypatch):
 
     data = BytesIO()
     Image.new("RGBA", (200, 2500)).save(data, format="PNG")
-    run = Mock(return_value=Mock(stdout="모집 안내".encode()))
+    run = Mock(return_value=Mock(stdout="| ~ ! A\n모집     안내".encode()))
     monkeypatch.setattr(local_ocr.subprocess, "run", run)
     assert local_ocr.TesseractOCR().recognize(data.getvalue()) == "모집 안내\n모집 안내"
     assert run.call_count == 2
     assert run.call_args.kwargs["timeout"] <= 60
     assert run.call_args.kwargs["input"].endswith(b"\xff" * 100)
+    tall = BytesIO()
+    Image.new("L", (200, 8400)).save(tall, format="PNG")
+    assert local_ocr.TesseractOCR().recognize(tall.getvalue()).count("모집") == 5
+    assert 60 < run.call_args.kwargs["timeout"] <= 150
     run.return_value.stdout = b""
     with pytest.raises(ValueError):
         local_ocr.TesseractOCR().recognize(data.getvalue())
