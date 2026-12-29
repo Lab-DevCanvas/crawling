@@ -3294,6 +3294,129 @@
         "title": "Evidence",
         "type": "object"
       },
+      "FitAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "view",
+              "apply",
+              "dismiss",
+              "reset"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "FitAction",
+        "type": "object"
+      },
+      "FitCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "clicked": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Clicked",
+            "type": "integer"
+          },
+          "saved": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Saved",
+            "type": "integer"
+          },
+          "viewed": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Viewed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "viewed",
+          "clicked",
+          "saved"
+        ],
+        "title": "FitCounts",
+        "type": "object"
+      },
+      "FitHistory": {
+        "properties": {
+          "plannedAt": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Plannedat",
+            "type": "object"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FitSignal"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "savedAt": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Savedat",
+            "type": "object"
+          }
+        },
+        "required": [
+          "rows",
+          "savedAt",
+          "plannedAt"
+        ],
+        "title": "FitHistory",
+        "type": "object"
+      },
+      "FitSignal": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "view",
+              "apply",
+              "dismiss",
+              "reset"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "at"
+        ],
+        "title": "FitSignal",
+        "type": "object"
+      },
       "GroundedClaim": {
         "properties": {
           "citation_ids": {
@@ -6753,6 +6876,193 @@
           }
         },
         "summary": "Update My Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/accounts/me/fit-counts": {
+      "post": {
+        "description": "인증 후 공고와 계정 식별자 없이 추천 화면의 일별 합계를 갱신한다.",
+        "operationId": "count_fit_accounts_me_fit_counts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FitCounts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Count Fit",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/accounts/me/fit-history": {
+      "get": {
+        "description": "본인의 최근 추천 행동과 저장 시각을 반환한다.",
+        "operationId": "get_fit_history_accounts_me_fit_history_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 revision 충돌 — 최신 데이터를 조회하고 변경을 적용해야 함"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 형식 또는 크기 제한 위반"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Get Fit History",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "post": {
+        "description": "본인의 공고 행동 한 건을 서버 시각으로 반영한다.",
+        "operationId": "record_fit_action_accounts_me_fit_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FitAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "인증이 없거나 세션이 끊김"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 revision 충돌 — 최신 데이터를 조회하고 변경을 적용해야 함"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "작업공간 형식 또는 크기 제한 위반"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "서명 비밀값·계정 저장소 설정이 없음"
+          }
+        },
+        "summary": "Record Fit Action",
         "tags": [
           "accounts"
         ]
