@@ -1580,6 +1580,7 @@ _필드 없음_
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
+| `coverage` | [`VectorCoverage`](#vectorcoverage) 또는 `null` | 아니오 | - |
 | `days` | array of [`DailyFit`](#dailyfit) | 예 | - |
 
 ### `GroundedClaim`
@@ -2033,6 +2034,25 @@ _필드 없음_
 | `loc` | array of `string` 또는 `integer` | 예 | - |
 | `msg` | `string` | 예 | - |
 | `type` | `string` | 예 | - |
+
+### `VectorCoverage`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `checked_at` | `string` | 예 | - |
+| `limit` | `integer` | 예 | - |
+| `sources` | array of [`VectorSource`](#vectorsource) | 예 | - |
+| `used` | `integer` | 예 | - |
+
+### `VectorSource`
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `dead` | `integer` | 예 | - |
+| `indexed` | `integer` | 예 | - |
+| `missing` | `integer` | 예 | - |
+| `pending` | `integer` | 예 | - |
+| `source` | `string` | 예 | - |
 
 ### `WorkspaceData`
 
