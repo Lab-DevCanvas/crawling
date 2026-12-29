@@ -81,18 +81,26 @@ class FitHistory(BaseModel):
     plannedAt: dict[str, int]
 
 
+ScoreBand = Literal["0", "10", "20", "30", "40", "50", "60", "70", "80", "90"]
+
+
 class FitCounts(BaseModel):
+    band: ScoreBand | None = None
     model_config = ConfigDict(extra="forbid")
     viewed: int = Field(ge=0, le=100, strict=True)
     clicked: int = Field(ge=0, le=100, strict=True)
     saved: int = Field(ge=0, le=100, strict=True)
 
 
-class DailyFit(BaseModel):
-    day: str
+class BandCounts(BaseModel):
     viewed: int
     clicked: int
     saved: int
+
+
+class DailyFit(BandCounts):
+    day: str
+    bands: dict[ScoreBand, BandCounts] = Field(default_factory=dict)
 
 
 class FitStats(BaseModel):

@@ -44,7 +44,7 @@ class WorkspaceService:
         raise ConflictError("추천 기록이 변경됐습니다. 다시 시도해주세요.")
 
     async def count(self, counts: dict) -> None:
-        if any(counts.values()):
+        if any(counts[key] for key in ("viewed", "clicked", "saved")):
             await self._repository.count(
                 datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(), counts
             )
@@ -56,6 +56,7 @@ class WorkspaceService:
         return [
             {
                 "day": day,
+                "bands": totals.get(day, {}).get("bands", {}),
                 **{key: totals.get(day, {}).get(key, 0) for key in ("viewed", "clicked", "saved")},
             }
             for day in days

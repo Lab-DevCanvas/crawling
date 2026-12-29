@@ -89,8 +89,12 @@ class WorkspaceRepository:
         )
 
     async def count(self, day: str, counts: dict) -> None:
+        increments = {k: counts[k] for k in ("viewed", "clicked", "saved")}
+        band = counts.get("band")
+        if band is not None:
+            increments.update({f"bands.{band}.{k}": v for k, v in increments.items()})
         await asyncio.to_thread(
-            self._counts.update_one, {"_id": day}, {"$inc": counts}, upsert=True
+            self._counts.update_one, {"_id": day}, {"$inc": increments}, upsert=True
         )
 
     async def daily_counts(self, days: list[str]) -> dict[str, dict]:
@@ -98,7 +102,7 @@ class WorkspaceRepository:
             return {
                 r["_id"]: r
                 for r in self._counts.find(
-                    {"_id": {"$in": days}}, {"viewed": 1, "clicked": 1, "saved": 1}
+                    {"_id": {"$in": days}}, {"viewed": 1, "clicked": 1, "saved": 1, "bands": 1}
                 )
             }
 
