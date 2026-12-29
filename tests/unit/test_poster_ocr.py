@@ -297,3 +297,107 @@ def test_recollection_only_reuses_same_saramin_poster():
         *changed,
     ]
     assert "detail_text" not in item
+
+
+@pytest.mark.parametrize(
+    "source", ["saramin", "jobkorea", "linkareer", "linkareer_activity", "allforyoung"]
+)
+def test_collectors_use_local_ocr_after_quota(monkeypatch, source):
+    from scripts import run_collectors
+    from src.collectors.period import today_kst
+    from src.infra.local_ocr import TesseractOCR
+
+    db = mongomock.MongoClient().db
+    month = today_kst().strftime("budget-%Y-%m")
+    used = 1 if source in ("saramin", "jobkorea") else 4
+    budget = {"_id": month, "used": used, "standard_used": 1}
+    db.poster_ocr.insert_one(budget.copy())
+    cloud, local = Mock(), Mock(return_value="신입 사원 모집 공고입니다. " * 10)
+    monkeypatch.setattr(run_collectors, "get_settings", lambda: Mock(poster_ocr_monthly_limit=4))
+    monkeypatch.setattr(run_collectors, "get_batch_db", lambda: db)
+    monkeypatch.setattr(vision, "poster_candidate", lambda url: b"poster")
+    monkeypatch.setattr(vision.VisionOCR, "recognize", cloud)
+    monkeypatch.setattr(TesseractOCR, "recognize", local)
+    posters = run_collectors._poster_options(source)["posters"]
+    items = [{"body_image_urls": ["a"]}, {"body_image_urls": ["b"]}]
+    posters.enrich(source, items)
+    field = "description" if source == "allforyoung" else "detail_text"
+    assert all(item[field] == local.return_value.strip() for item in items)
+    local.assert_called_once()
+    cloud.assert_not_called()
+    assert db.poster_ocr.find_one({"_id": month}) == budget
+    assert db.poster_ocr.count_documents({"provider": "tesseract"}) == 1
+
+
+def test_local_failure_retries_and_cloud_resumes(monkeypatch):
+    from datetime import date
+
+    import src.infra.repositories.poster_repository as module
+    from src.infra.repositories.poster_repository import BudgetedOCR
+
+    db = mongomock.MongoClient().db
+    cloud, local = Mock(), Mock()
+    cloud.recognize.return_value = "원격"
+    local.recognize.side_effect = [TimeoutError(), "", "로컬"]
+    engine = BudgetedOCR(db, cloud, 1, fallback=local)
+    monkeypatch.setattr(module, "today_kst", lambda: date(2026, 12, 31))
+    assert engine.recognize(b"first") == "원격"
+    with pytest.raises(TimeoutError):
+        engine.recognize(b"second")
+    with pytest.raises(ValueError):
+        engine.recognize(b"second")
+    assert engine.recognize(b"second") == "로컬"
+    monkeypatch.setattr(module, "today_kst", lambda: date(2027, 1, 1))
+    assert engine.recognize(b"third") == "원격"
+    assert engine.recognize(b"second") == "로컬"
+    assert cloud.recognize.call_count == 2
+
+
+def test_local_ocr_slices_transparent_posters(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from src.infra import local_ocr
+
+    data = BytesIO()
+    Image.new("RGBA", (200, 2500)).save(data, format="PNG")
+    run = Mock(return_value=Mock(stdout="모집 안내".encode()))
+    monkeypatch.setattr(local_ocr.subprocess, "run", run)
+    assert local_ocr.TesseractOCR().recognize(data.getvalue()) == "모집 안내\n모집 안내"
+    assert run.call_count == 2
+    assert run.call_args.kwargs["timeout"] <= 60
+    assert run.call_args.kwargs["input"].endswith(b"\xff" * 100)
+    run.return_value.stdout = b""
+    with pytest.raises(ValueError):
+        local_ocr.TesseractOCR().recognize(data.getvalue())
+
+
+def test_saramin_quota_fallback_reaches_summary_and_reuses_text(monkeypatch):
+    from scripts import run_collectors
+    from src.collectors.period import today_kst
+    from src.core.services.collection.crawl_runner import store_collector_result
+    from src.infra.crawl_storage import MongoCrawlStorage
+    from src.infra.local_ocr import TesseractOCR
+
+    db = mongomock.MongoClient().db
+    db.poster_ocr.insert_one({"_id": today_kst().strftime("budget-%Y-%m"), "used": 1})
+    monkeypatch.setattr(run_collectors, "get_settings", lambda: Mock(poster_ocr_monthly_limit=1))
+    monkeypatch.setattr(run_collectors, "get_batch_db", lambda: db)
+    monkeypatch.setattr(vision, "poster_candidate", lambda url: url.encode())
+    local = Mock(return_value="담당업무와 지원 방법 " * 10)
+    monkeypatch.setattr(TesseractOCR, "recognize", local)
+    storage = MongoCrawlStorage(db)
+    posters = run_collectors._poster_options("saramin")["posters"]
+    item = {
+        "source": "saramin",
+        "source_job_id": "123",
+        "title": "채용",
+        "body_image_urls": list("abcde"),
+    }
+    for _ in range(2):
+        store_collector_result(storage, "saramin", [dict(item)], posters=posters)
+    assert local.call_count == 5
+    doc = db.common_activities.find_one()
+    assert doc["summary"] == doc["collected_content"]["description"] == local.return_value.strip()
+    assert db.raw_saramin.find_one()["detail_text"] == doc["summary"]

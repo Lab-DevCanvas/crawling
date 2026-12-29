@@ -19,6 +19,7 @@ def download_poster(url: str) -> bytes:
             "https://media-cdn.linkareer.com/",
             "https://cdn.allforyoung.com/media/editor/",
             "https://pds.saramin.co.kr/recruit/",
+            "https://www.saraminimage.co.kr/recruit/",
             "https://imgraph.jobkorea.co.kr/images/",
             "https://file1.jobkorea.co.kr/",
             "https://file2.jobkorea.co.kr/",
@@ -30,7 +31,7 @@ def download_poster(url: str) -> bytes:
         referer = "https://linkareer.com/"
     elif url.startswith("https://cdn.allforyoung.com/"):
         referer = "https://www.allforyoung.com/"
-    elif url.startswith("https://pds.saramin.co.kr/"):
+    elif url.startswith(("https://pds.saramin.co.kr/", "https://www.saraminimage.co.kr/")):
         referer = "https://www.saramin.co.kr/"
     data = bytearray()
     with httpx.stream(

@@ -14,6 +14,8 @@
 #   5. **같은 이미지의 다른 앱**(평가 작업대)도 기동한다. 한 이미지가 앱 둘을 담으므로, 운영 앱만
 #      띄워 보면 작업대가 import조차 안 되는 상태로 배포된다 — 그것은 배포 뒤에야 드러난다.
 #
+#   6. 수집용 로컬 OCR이 한글과 영문을 읽는다.
+#
 # 쓰는 저장소는 **일회용 컨테이너**다 — 운영 원장에 닿지 않는다.
 #
 # 사용법: ./scripts/smoke_image.sh
@@ -43,6 +45,20 @@ cleanup
 
 echo "[1/6] 이미지 빌드"
 docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t "$IMAGE" .
+# 수집 컨테이너의 로컬 OCR과 두 언어 모델을 네트워크 없이 실제로 실행한다.
+docker run --rm -i --network none --memory=400m "$IMAGE" python - <<'PYTHON'
+from io import BytesIO
+from PIL import Image, ImageDraw, ImageFont
+from src.infra.local_ocr import TesseractOCR
+image = Image.new("RGB", (800, 220), "white")
+font = ImageFont.truetype("/usr/share/fonts/truetype/nanum/NanumGothic.ttf", 50)
+ImageDraw.Draw(image).text((40, 60), "신입 사원 모집 TEST", font=font, fill="black")
+buffer = BytesIO()
+image.save(buffer, format="PNG")
+text = TesseractOCR().recognize(buffer.getvalue()).replace(" ", "")
+assert "모집" in text and "TEST" in text, text
+PYTHON
+
 
 echo "[2/6] 일회용 저장소 기동"
 docker network create "$NETWORK" >/dev/null

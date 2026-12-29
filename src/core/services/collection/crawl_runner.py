@@ -84,14 +84,21 @@ def _reuse_poster_text(storage: CrawlStoragePort, items: list[dict]) -> list[dic
 
 
 def store_collector_result(
-    storage: CrawlStoragePort, source: str, items: list[dict]
+    storage: CrawlStoragePort,
+    source: str,
+    items: list[dict],
+    *,
+    posters: PosterEnricher | None = None,
 ) -> StoredResult:
     """collector가 반환한 items를 소스별 raw 저장소 + 공통 활동 저장소에 적재한다.
+    같은 포스터의 기존 본문을 먼저 보존하고 OCR 결과를 원본과 공통 문서에 함께 반영한다.
     최소 채움 비율에 미달해도 저장은 한다 — 원본이 있어야 고친 뒤 다시 변환할 수 있다.
     네트워크 호출(collector.run()) 없이 이 저장 로직만 테스트할 수 있게 분리해둔
     것이다(tests/unit/test_crawl_runner.py 참고)."""
     if source == "saramin":
         items = _reuse_poster_text(storage, items)
+    if posters:
+        posters.enrich(source, items)
     raw_count = storage.store_raw_items(source, items)
     normalized = [n for item in items if (n := normalize_item(source, item)) is not None]
     field = SOURCE_CONTENT_FIELDS.get(source, (None, ()))[0]
@@ -156,11 +163,9 @@ def _collect_and_store(
             )
         )
     items = collector.run(mode="today")
-    if posters:
-        posters.enrich(source, items)
     outcome = cast(CollectionOutcome, collector.outcome)
     try:
-        stored = store_collector_result(storage, source, items)
+        stored = store_collector_result(storage, source, items, posters=posters)
         storage.store_failures(
             source,
             [

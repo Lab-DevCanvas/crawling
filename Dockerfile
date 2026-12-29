@@ -16,7 +16,7 @@ WORKDIR /app
 # 판이 아니면 이미지를 만들지 않는다. 글꼴 파일을 저장소에 두지 않는 이유는 배포본이라서다.
 COPY deploy/fonts/install_fonts.py /tmp/install_fonts.py
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-nanum \
+    && apt-get install -y --no-install-recommends fonts-nanum tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/* \
     && python /tmp/install_fonts.py /usr/share/fonts/opentype/pretendard \
     && rm /tmp/install_fonts.py
