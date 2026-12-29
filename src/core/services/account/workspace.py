@@ -1,6 +1,6 @@
 """개인 작업공간 조회와 낙관적 잠금 정책. 프로필은 별도 계정 저장소가 소유한다."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from src.core.ports.workspace_repository import WorkspaceRepositoryPort
@@ -48,3 +48,15 @@ class WorkspaceService:
             await self._repository.count(
                 datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(), counts
             )
+
+    async def stats(self) -> list[dict]:
+        today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+        days = [(today - timedelta(days=i)).isoformat() for i in reversed(range(30))]
+        totals = await self._repository.daily_counts(days)
+        return [
+            {
+                "day": day,
+                **{key: totals.get(day, {}).get(key, 0) for key in ("viewed", "clicked", "saved")},
+            }
+            for day in days
+        ]

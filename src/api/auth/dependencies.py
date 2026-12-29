@@ -98,6 +98,14 @@ async def require_operator(
         return None
 
     caller = await require_caller(request, get_token_codec(), sessions)
+    return await require_statistics_operator(caller, accounts)
+
+
+async def require_statistics_operator(
+    caller: AuthenticatedCaller = Depends(require_caller),
+    accounts: AccountRepositoryPort | None = Depends(get_account_repository, scope="function"),
+) -> AuthenticatedCaller:
+    """추천 집계는 기존 운영 경로의 호환 스위치와 관계없이 역할을 확인한다."""
     if accounts is None:
         raise AuthSetupMissingError(
             "운영자 보호가 켜져 있으나 계정 저장소가 설정되지 않아 역할을 확인할 수 없습니다. "

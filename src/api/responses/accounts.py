@@ -30,3 +30,6 @@ WORKSPACE_WRITE_RESPONSES = {
     **problem_response(409, "작업공간 revision 충돌 — 최신 데이터를 조회하고 변경을 적용해야 함"),
     **problem_response(422, "작업공간 형식 또는 크기 제한 위반"),
 }
+
+
+FIT_STATS_RESPONSES = {**PROFILE_RESPONSES, **problem_response(403, "운영자 권한이 필요합니다.")}

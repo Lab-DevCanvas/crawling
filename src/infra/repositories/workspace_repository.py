@@ -92,3 +92,14 @@ class WorkspaceRepository:
         await asyncio.to_thread(
             self._counts.update_one, {"_id": day}, {"$inc": counts}, upsert=True
         )
+
+    async def daily_counts(self, days: list[str]) -> dict[str, dict]:
+        def read() -> dict[str, dict]:
+            return {
+                r["_id"]: r
+                for r in self._counts.find(
+                    {"_id": {"$in": days}}, {"viewed": 1, "clicked": 1, "saved": 1}
+                )
+            }
+
+        return await asyncio.to_thread(read)

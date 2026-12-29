@@ -39,6 +39,7 @@ export const OPERATION_NAMES = {
   get_my_profile_accounts_me_profile_get: { name: "getMyProfile", group: "accounts" },
   save_my_profile_accounts_me_profile_put: { name: "saveMyProfile", group: "accounts" },
   delete_my_profile_accounts_me_profile_delete: { name: "deleteMyProfile", group: "accounts" },
+  get_fit_stats_accounts_fit_stats_get: { name: "getFitStats", group: "accounts" },
   count_fit_accounts_me_fit_counts_post: { name: "countFit", group: "accounts" },
   get_fit_history_accounts_me_fit_history_get: { name: "getFitHistory", group: "accounts" },
   record_fit_action_accounts_me_fit_history_post: { name: "recordFitAction", group: "accounts" },

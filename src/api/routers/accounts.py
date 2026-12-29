@@ -25,7 +25,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 
 from src.api.auth.cookies import clear_tokens, clear_visitor
-from src.api.auth.dependencies import AuthenticatedCaller, require_caller
+from src.api.auth.dependencies import (
+    AuthenticatedCaller,
+    require_caller,
+    require_statistics_operator,
+)
 from src.api.deps import (
     get_account_service,
     get_activity_service,
@@ -41,9 +45,10 @@ from src.api.presenters.account_presenter import (
     to_profile_delete_response,
     to_profile_read,
 )
-from src.api.presenters.workspace_presenter import to_fit_history, to_workspace_read
+from src.api.presenters.workspace_presenter import to_fit_history, to_fit_stats, to_workspace_read
 from src.api.responses.accounts import (
     ACCOUNT_RESPONSES,
+    FIT_STATS_RESPONSES,
     PROFILE_RESPONSES,
     PROFILE_WRITE_RESPONSES,
     WORKSPACE_WRITE_RESPONSES,
@@ -60,6 +65,7 @@ from src.api.schemas.workspace import (
     FitAction,
     FitCounts,
     FitHistory,
+    FitStats,
     WorkspaceRead,
     WorkspaceUpdate,
 )
@@ -262,3 +268,12 @@ async def count_fit(
 ) -> None:
     """인증 후 공고와 계정 식별자 없이 추천 화면의 일별 합계를 갱신한다."""
     await service.count(payload.model_dump())
+
+
+@router.get("/fit-stats", response_model=FitStats, responses=FIT_STATS_RESPONSES)
+async def get_fit_stats(
+    operator: AuthenticatedCaller = Depends(require_statistics_operator),
+    service: WorkspaceService = Depends(get_workspace_service),
+) -> FitStats:
+    """운영자 전용 한국 날짜 기준 최근 30일 추천 집계."""
+    return to_fit_stats(await service.stats())

@@ -38,6 +38,7 @@ OPERATOR_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/crawl-jobs"),
         ("GET", "/crawl-jobs/failures"),
         ("GET", "/crawl-jobs/{job_id}"),
+        ("GET", "/accounts/fit-stats"),
         ("GET", "/dashboard/sources"),
         ("GET", "/metrics/summary"),
         ("GET", "/source-configs"),
@@ -290,3 +291,16 @@ def test_enforcement_without_an_account_store_refuses_instead_of_passing(enforce
 
     assert response.status_code == 503, response.text
     assert "DATABASE_URL" in response.json()["detail"]
+
+
+def test_fit_stats_always_requires_operator(auth_client):
+    path = "/accounts/fit-stats"
+    assert auth_client.get(path).status_code == 401
+    user = bearer(log_in(auth_client, "user@example.com"))
+    assert auth_client.get(path, headers=user).status_code == 403
+    data = {"viewed": 12, "clicked": 5, "saved": 2}
+    assert auth_client.post("/accounts/me/fit-counts", headers=user, json=data).status_code == 204
+    operator = bearer(log_in(auth_client, OPERATOR_EMAIL))
+    days = auth_client.get(path, headers=operator).json()["days"]
+    assert len(days) == 30 and days[0]["viewed"] == 0
+    assert days[-1] == {"day": days[-1]["day"], **data}

@@ -86,3 +86,14 @@ class FitCounts(BaseModel):
     viewed: int = Field(ge=0, le=100, strict=True)
     clicked: int = Field(ge=0, le=100, strict=True)
     saved: int = Field(ge=0, le=100, strict=True)
+
+
+class DailyFit(BaseModel):
+    day: str
+    viewed: int
+    clicked: int
+    saved: int
+
+
+class FitStats(BaseModel):
+    days: list[DailyFit]
