@@ -3542,6 +3542,16 @@
       },
       "FitStats": {
         "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VectorCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/DailyFit"
@@ -6166,6 +6176,70 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VectorCoverage": {
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/VectorSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "used",
+          "limit",
+          "sources"
+        ],
+        "title": "VectorCoverage",
+        "type": "object"
+      },
+      "VectorSource": {
+        "properties": {
+          "dead": {
+            "title": "Dead",
+            "type": "integer"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "indexed",
+          "pending",
+          "dead",
+          "missing"
+        ],
+        "title": "VectorSource",
         "type": "object"
       },
       "WorkspaceData": {
