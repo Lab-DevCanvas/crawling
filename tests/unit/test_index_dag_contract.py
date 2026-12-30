@@ -486,7 +486,13 @@ def test_the_dag_tells_a_person_when_a_job_is_abandoned():
     """
     source = DAG_FILE.read_text(encoding="utf-8")
 
-    assert "abandonment_report" in source, "DAG가 포기를 판정하지 않는다"
+    from scripts.orchestration.indexing import index_warning_reports
+
+    assert "index_warning_reports(" in source
+    reports = index_warning_reports(
+        {"abandoned": 1, "vector_total": 100, "vector_indexed": 94}, context=()
+    )
+    assert [title for title, _ in reports] == ["색인 포기 발생", "벡터 생성률 하락"]
     assert "notify_incident(" in source, (
         "DAG가 포기를 알리지 않는다 — 로그만 남으면 아무도 보지 않는다"
     )
@@ -509,10 +515,10 @@ def test_abandonment_does_not_turn_the_round_red():
 
     # 포기를 다루는 가지 안에서 실패로 올리는 호출이 일어나면 안 된다.
     for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
+        if not isinstance(node, ast.For):
             continue
-        condition = ast.dump(node.test)
-        if "abandoned" not in condition:
+        condition = ast.dump(node.iter)
+        if "index_warning_reports" not in condition:
             continue
         inside = {
             inner.func.id
