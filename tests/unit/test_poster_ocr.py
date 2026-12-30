@@ -546,3 +546,51 @@ def test_local_empty_layout_retries_single_block(monkeypatch):
     monkeypatch.setattr(local_ocr.subprocess, "run", run)
     assert local_ocr.TesseractOCR().recognize(buffer.getvalue()) == "신입 사원 모집 TEST"
     assert [c.args[0][6] for c in run.call_args_list] == ["3", "6"]
+
+
+def test_korean_ocr_spacing_by_printed_gap():
+    from src.infra.local_ocr import _read_lines
+
+    output = "level\tpage_num\n" + "\n".join(
+        f"5\t1\t1\t1\t1\t1\t{x}\t0\t20\t20\t90\t{word}"
+        for x, word in [(0, "신"), (22, "입"), (54, "사"), (76, "원")]
+    )
+    assert _read_lines(output) == "신입 사원"
+
+
+def test_thumbnail_only_allows_known_upload_marker(monkeypatch):
+    from contextlib import nullcontext
+
+    prefix = "https://www.peoplenjob.com/attachments/App-Models-Job/thumbnail/abc/full.png"
+    data = b"\x89PNG\r\n\x1a\n"
+    ok = vision.httpx.Response(200, content=data, request=vision.httpx.Request("GET", prefix))
+    monkeypatch.setattr(vision.httpx, "stream", Mock(return_value=nullcontext(ok)))
+    assert vision.download_poster(prefix + "?from=upload") == data
+    with pytest.raises(ValueError):
+        vision.download_poster(prefix + "?from=upload&url=a")
+
+
+def test_review_is_bound_to_original_text_and_title():
+    from src.core.services.collection.schema_mapping import normalize_item
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    repo = ActivityRepository(mongomock.MongoClient().db)
+    job = normalize_item(
+        "jobkorea", dict(title="신입 채용", source_job_id="123", detail_text="원문")
+    )
+    reviewed = {
+        "_poster_review": {
+            "signature": repo.poster_signature(job),
+            "description": "교정본",
+            "summary": "검토한 요약",
+        }
+    }
+    result = repo._drop_refined(job, reviewed)
+    assert result["summary"] == "검토한 요약"
+    assert result["collected_content"]["description"] == "교정본"
+    for changed in (
+        dict(job, title="변경"),
+        dict(job, collected_content={"description": "다른 본문"}),
+    ):
+        assert repo._drop_refined(changed, reviewed)["summary"] != "검토한 요약"
+    assert repo._drop_refined(job, dict(reviewed, refined_at=True)).get("summary") != "검토한 요약"

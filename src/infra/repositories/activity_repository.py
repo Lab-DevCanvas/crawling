@@ -34,6 +34,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
+from hashlib import sha256
 from itertools import islice
 from zoneinfo import ZoneInfo
 
@@ -218,14 +219,41 @@ class ActivityRepository:
         정제 결과가 다음 회차에 규칙 값으로 바뀐다."""
         refined = self._collection.find_one(
             identity,
-            {"refined_at": 1, "eligibility_classified_at": 1, "_category_ai": 1},
+            {
+                "refined_at": 1,
+                "eligibility_classified_at": 1,
+                "_category_ai": 1,
+                "_poster_review": 1,
+            },
             session=session,
         )
         return self._drop_refined(activity, refined)
 
     @staticmethod
+    def poster_signature(activity: dict) -> str | None:
+        """재수집한 제목과 판독 원문이 같을 때만 교정본을 재사용한다."""
+        description = (activity.get("collected_content") or {}).get("description")
+        if not description or not activity.get("title"):
+            return None
+        return sha256(
+            encode({"title": tidy_title(activity["title"]), "body": description})
+        ).hexdigest()
+
+    @staticmethod
     def _drop_refined(activity: dict, refined: dict | None) -> dict:
         activity = dict(activity)
+        review = (refined or {}).get("_poster_review")
+        if (
+            review
+            and review.get("signature")
+            and not (refined or {}).get("refined_at")
+            and review["signature"] == ActivityRepository.poster_signature(activity)
+        ):
+            activity["summary"] = review["summary"]
+            activity["collected_content"] = {
+                **activity["collected_content"],
+                "description": review["description"],
+            }
         if "main_category" not in activity:
             activity.update(classify(activity))
         activity.pop("_category_ai", None)

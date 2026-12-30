@@ -16,7 +16,7 @@ from src.infra.repositories.poster_repository import VerifiedPosters
 from src.shared.config import get_settings
 
 _PARTNER = re.compile(
-    r"https://(?:www\.peoplenjob\.com/attachments/App-Models-Job/thumbnail/[\w-]+/full\.png"
+    r"https://(?:www\.peoplenjob\.com/attachments/App-Models-Job/thumbnail/[\w-]+/full\.png(?:\?from=upload)?"
     r"|[ig]\.ifh\.cc/[a-zA-Z0-9]+\.jpg"
     r"|sgimage\.netmarble\.com/images/netmarble/recruitManage/\d{8}/[\w-]+\.jpg"
     r"|jinair\.recruiter\.co\.kr/upload/\d+/image/\d{6}/[\w-]+\.png"

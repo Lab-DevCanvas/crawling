@@ -71,15 +71,32 @@ def _read_lines(output: str) -> str:
     """표와 배경 장식에서 생성된 낮은 신뢰도의 행을 제외하고 한 행 안의 숫자는 보존한다."""
     if not output.startswith("level\t"):
         return output.strip()
-    rows: dict[tuple[str, ...], list[tuple[float, str]]] = {}
+    rows: dict[tuple[str, ...], list[tuple[float, str, int, int, int]]] = {}
     for line in output.splitlines()[1:]:
         cells = line.split("\t", 11)
         if len(cells) == 12 and cells[0] == "5" and cells[-1].strip():
-            rows.setdefault(tuple(cells[1:5]), []).append((float(cells[10]), cells[11]))
+            rows.setdefault(tuple(cells[1:5]), []).append(
+                (float(cells[10]), cells[11], int(cells[6]), int(cells[8]), int(cells[9]))
+            )
     lines = []
     for words in rows.values():
-        value = " ".join(word for _, word in words)
-        confidence = sum(score for score, _ in words) / len(words)
+        # 한글은 낱글자도 별개 단어로 반환된다. 실제 글자 상자 사이의 여백으로 띄어쓴다.
+        value = ""
+        right = 0
+        previous_height = 0
+        for _, word, x, width, height in words:
+            gap = x - right
+            scale = min(previous_height, height)
+            join = (
+                scale > 0
+                and gap < 0.25 * scale
+                and re.search(r"[가-힣0-9]$", value)
+                and re.match(r"[가-힣]", word)
+            )
+            value += ("" if not value or join else " ") + word
+            right = x + width
+            previous_height = height
+        confidence = sum(row[0] for row in words) / len(words)
         if confidence >= (45 if re.search("[가-힣]", value) else 75):
             lines.append(value)
     return "\n".join(lines)
