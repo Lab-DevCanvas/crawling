@@ -114,3 +114,35 @@ def test_coverage_keeps_unqueued_targets_in_denominator():
     snapshot = repo.save_vector_coverage.call_args.args[0]
     assert snapshot["sources"] == [dict(source="a", indexed=1, pending=1, dead=1, missing=2)]
     assert snapshot["used"] == snapshot["limit"] == 500
+
+
+def test_untracked_priority(monkeypatch):
+    from datetime import date
+
+    import mongomock
+    from bson import ObjectId
+
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    db = mongomock.MongoClient().db
+    monkeypatch.setattr(
+        db.client,
+        "topology_description",
+        MagicMock(topology_type_name="ReplicaSetWithPrimary"),
+        raising=False,
+    )
+    session = MagicMock()
+    session.__enter__.return_value.with_transaction.side_effect = lambda cb: cb(None)
+    monkeypatch.setattr(db.client, "start_session", lambda: session)
+    repo = ActivityRepository(db)
+    sent = []
+    monkeypatch.setattr(
+        repo, "_emit_search_event", lambda doc, session: sent.append(doc["category"])
+    )
+    docs = [
+        {"_id": ObjectId(), "category": category}
+        for category in ["activity", "contest"] + ["job"] * 30
+    ]
+    db.common_activities.insert_many(docs)
+    assert repo.enqueue_untracked([str(x["_id"]) for x in docs], date(2026, 12, 30)) == 25
+    assert sent[-2:] == ["activity", "contest"]

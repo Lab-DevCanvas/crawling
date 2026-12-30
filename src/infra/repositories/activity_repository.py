@@ -144,6 +144,32 @@ class ActivityRepository:
     def save_vector_coverage(self, snapshot: dict) -> None:
         self._db["vector_coverage"].replace_one({"_id": "latest"}, snapshot, upsert=True)
 
+    def enqueue_untracked(self, ids: list[str], today: date) -> int:
+        """복제 세트에서만 색인과 작업이 모두 없는 공개 공고의 누락 이벤트를 등록한다."""
+        if (
+            not ids
+            or self._db.client.topology_description.topology_type_name != "ReplicaSetWithPrimary"
+        ):
+            return 0
+        query = {
+            "_id": {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]},
+            "merged_into": None,
+            "source_unavailable": {"$ne": True},
+            "$or": [{"publish_status": "PUBLISHED"}, {"publish_status": {"$exists": False}}],
+        }
+        fields = {"category": 1, "status": 1, "period_status": 1, "period_end": 1}
+        docs = [d for d in self._collection.find(query, fields) if not is_closed(d, today)]
+        known = SearchEventRepository(self._db).fingerprints([str(d["_id"]) for d in docs])
+        docs = [d for d in docs if str(d["_id"]) not in known]
+        docs.sort(key=lambda d: (d.get("category") in ("contest", "activity"), d["_id"]))
+        count = 0
+        for doc in docs[-25:]:
+            with self._db.client.start_session() as session:
+                count += session.with_transaction(
+                    partial(self._recover_event, doc["_id"], {**query, **doc})
+                )
+        return count
+
     def recover_missing_events(self, today: str) -> int:
         """원장 1000건씩 순회하며 활성 공고의 누락 이벤트를 최대 25건 복구한다."""
         state = self._db["search_sync_recovery"]

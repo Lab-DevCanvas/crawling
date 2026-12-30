@@ -98,6 +98,12 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
             activities.recover_missing_events(
                 datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
             )
+        elif once:
+            # 수집 시 쓰기 스위치와 분리된 증분 회차의 누락 점검.
+            today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+            targets = activities.vector_targets(today)
+            states, _ = store.vector_states(list(targets), today.isoformat())
+            activities.enqueue_untracked([i for i in targets if i not in states], today)
         next_check = 0.0
         while True:
             result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker, limit=100)
