@@ -418,3 +418,19 @@ def test_batch_rechecks_closed_and_reopened_without_extra_embeddings():
     assert result["skipped_closed"] == 19
     assert result["failed"] == 1 and list(store.jobs) == ["a"]
     assert result["embedded"] == 0
+
+
+def test_priority_crosses_batch_boundary():
+    class Batch:
+        async def reload(self, ids):
+            rows = [candidate(i) for i in ids]
+            for item in rows:
+                item.document["category"] = {"20": "activity", "21": "contest"}.get(
+                    item.detail_id, "job"
+                )
+            return rows
+
+    store = Store()
+    store.jobs = {str(i): {"detail_id": str(i), "revision": i + 1} for i in range(22)}
+    asyncio.run(sync_once(Events(), store, Batch(), Embed(), CharChunker(), limit=22))
+    assert list(store.records)[:3] == ["20", "21", "0"]

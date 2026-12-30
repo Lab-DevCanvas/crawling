@@ -624,6 +624,11 @@ def parse_summary(result: CommandResult) -> dict[str, object]:
         abandoned = parsed.get(ABANDONED_KEY)
         return {
             **{key: int(parsed[key]) for key in SUMMARY_KEYS},
+            **{
+                k: parsed[k]
+                for k in ("vector_total", "vector_indexed")
+                if type(parsed.get(k)) is int
+            },
             # 수치가 아니라 표라 따로 싣는다. 버리면 사유가 배선에 닿지 못하고, 그것이
             # `abandoned`에서 이미 한 번 일어났다.
             FAILURE_KEY: parsed[FAILURE_KEY],
@@ -668,6 +673,10 @@ def is_drained(summary: dict[str, object]) -> bool:
 def _add(total: dict[str, object], summary: dict[str, object]) -> None:
     for key in SUMMARY_KEYS:
         total[key] = _count(total, key) + _count(summary, key)
+    for name in ("vector_total", "vector_indexed"):
+        total.pop(name, None)
+        if name in summary:
+            total[name] = summary[name]
     _merge_kinds(total, summary)
 
 
@@ -1112,3 +1121,38 @@ def reindex_failure_report(
     if not record.get("exit_code"):
         return None
     return _report_from(record, context=context)
+
+
+def coverage_report(record: dict[str, object]) -> IncidentReport | None:
+    """마지막 측정에서 생성률이 95% 미만이면 회차당 한 번 경고한다."""
+    total, indexed = record.get("vector_total"), record.get("vector_indexed")
+    if (
+        not isinstance(total, int)
+        or not isinstance(indexed, int)
+        or total <= 0
+        or indexed < 0
+        or indexed * 100 >= 95 * total
+    ):
+        return None
+    return reason_report(
+        lead=[
+            f"활성 공고 벡터 생성률 {100 * indexed / total:.2f}% (기준 95%)",
+            f"생성 {indexed}/{total}건 · 미색인 {total - indexed}건",
+        ],
+        sections=[],
+        signature_kind="vector_coverage",
+        signature_mark="below95",
+        filename="coverage.txt",
+    )
+
+
+def index_warning_reports(
+    record: dict[str, object], *, context: tuple[str, ...]
+) -> list[tuple[str, IncidentReport]]:
+    """색인 실패와 생성률 저하가 동시에 발생해도 두 원인을 따로 보고한다."""
+    reports = []
+    if report := abandonment_report(record, context=context):
+        reports.append(("색인 포기 발생", report))
+    if warning := coverage_report(record):
+        reports.append(("벡터 생성률 하락", warning))
+    return reports

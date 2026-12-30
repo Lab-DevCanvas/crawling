@@ -48,7 +48,9 @@ def _priority(job: dict, batch: dict[str, SearchCandidate], today: date) -> int:
     item = batch.get(job["detail_id"])
     if not item or is_closed(item.document, today):
         return 0
-    return 1 if item.document.get("period_status") in ("ongoing", "always_open") else 2
+    if item.document.get("period_status") not in ("ongoing", "always_open"):
+        return 3
+    return 1 if item.document.get("category") in ("contest", "activity") else 2
 
 
 def _versions(candidates: list[SearchCandidate]) -> list[tuple[str, str]]:
@@ -104,10 +106,29 @@ class _SyncRound:
 
     async def run(self, limit: int) -> dict[str, int]:
         jobs = self._store.pending(limit)
+        # 원문 조회 크기는 유지하고 회차 후보 전체의 우선순위를 먼저 확정한다.
+        prefetched: dict[str, SearchCandidate] | None = None
+        if len(jobs) > 20:
+            prefetched = {}
+            offset = 0
+            while offset < len(jobs):
+                size = 19 if len(jobs) - offset == 21 else 20
+                batch = await _read_batch(self._reader, jobs[offset : offset + size])
+                offset += size
+                if batch is None:
+                    prefetched = None
+                    break
+                prefetched.update(batch)
+            if prefetched is not None:
+                jobs.sort(key=lambda job: _priority(job, prefetched or {}, self._today))
         stopped = False
         while jobs and not stopped:
             group, jobs = jobs[:20], jobs[20:]
-            self._batch = await _read_batch(self._reader, group)
+            self._batch = (
+                prefetched
+                if prefetched is not None and not self._cache_only
+                else await _read_batch(self._reader, group)
+            )
             if self._batch is not None:
                 group.sort(key=lambda job: _priority(job, self._batch or {}, self._today))
             ready: list[_Prepared] = []

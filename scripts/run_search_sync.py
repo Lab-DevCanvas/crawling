@@ -31,7 +31,7 @@ from src.shared.observability.logging_setup import configure_logging  # noqa: E4
 
 def record_coverage(
     activities: ActivityRepository, store: SearchIndexRepository, maximum: int
-) -> None:
+) -> dict[str, int]:
     """원장과 현재 세대를 대조해 ID 없는 출처별 집계를 갱신한다."""
     now = datetime.now(ZoneInfo("Asia/Seoul"))
     targets = activities.vector_targets(now.date())
@@ -49,6 +49,10 @@ def record_coverage(
             "sources": [{"source": name, **row} for name, row in sorted(counts.items())],
         }
     )
+    return {
+        "vector_total": len(targets),
+        "vector_indexed": sum(row["indexed"] for row in counts.values()),
+    }
 
 
 async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
@@ -99,7 +103,9 @@ async def run(once: bool, poll_seconds: float, max_new_per_day: int) -> None:
             result = await sync_once(events, store, reader, BudgetedEmbedding(), chunker, limit=100)
             if once or asyncio.get_running_loop().time() >= next_check:
                 try:
-                    await asyncio.to_thread(record_coverage, activities, store, max_new_per_day)
+                    result.update(
+                        await asyncio.to_thread(record_coverage, activities, store, max_new_per_day)
+                    )
                 except Exception as exc:
                     print("coverage unavailable", type(exc).__name__, file=sys.stderr)
                 next_check = asyncio.get_running_loop().time() + 900

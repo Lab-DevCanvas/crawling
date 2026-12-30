@@ -52,11 +52,11 @@ from scripts.orchestration.containers import ContainerSpec  # noqa: E402
 from scripts.orchestration.indexing import (  # noqa: E402
     ComposeTarget,
     RemoteHost,
-    abandonment_report,
     drain_index,
     index_advisories,
     index_failure_reason,
     index_failure_report,
+    index_warning_reports,
     refresh_home,
 )
 from scripts.orchestration.notifications import (  # noqa: E402
@@ -158,9 +158,11 @@ def index_changes() -> None:
         # 보고로 보내는 이유: 이 한 통에 네 겹이 들어온다(포기 사유·회차 전체 사유·경고·수치).
         # 상자에는 본론만 남기고 나머지는 첨부로 간다 — 무엇을 어디에 둘지는 그 함수가 갖는다.
         # 작업 로그에는 전문을 그대로 적는다(여기에는 상자 상한이 없다).
-        if report := abandonment_report(record, context=(f"추적: {trace_id}", f"회차: {DAG_ID}")):
-            logger.error(report.full)
-            notify_incident(ALERT, "색인 포기 발생", report, Severity.WARNING, trace_id=trace_id)
+        for title, report in index_warning_reports(
+            record, context=(f"추적: {trace_id}", f"회차: {DAG_ID}")
+        ):
+            logger.warning(report.full)
+            notify_incident(ALERT, title, report, Severity.WARNING, trace_id=trace_id)
         # 순서는 `fail_with_alert`가 지킨다. 보고를 함께 넘기는 이유: 사유 한 줄("종료 코드
         # 1로 끝났다")만으로는 고칠 곳을 알 수 없고, 그 기계에서 터진 역추적은 실행 출력에
         # 들어 있다 — 그것이 첨부로 함께 나간다.

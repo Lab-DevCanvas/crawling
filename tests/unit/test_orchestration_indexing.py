@@ -740,3 +740,14 @@ def test_keep_processing_cached_jobs_until_no_progress_or_account_error():
         )
         assert outcome.passes == 2 and outcome.exhausted
         assert outcome.summary["done"] >= 80
+
+
+def test_coverage_threshold_and_final_snapshot():
+    from scripts.orchestration.indexing import _add, coverage_report
+
+    record = _summary()
+    for indexed in (94, 95, 96):
+        _add(record, parse_summary(_output(vector_total=100, vector_indexed=indexed)))
+        assert bool(coverage_report(record)) == (indexed < 95)
+    assert not coverage_report({})
+    assert not coverage_report({"vector_total": 0, "vector_indexed": 0})
