@@ -33,25 +33,30 @@ class TesseractOCR:
                 page = gray.resize((int(width * scale), max(1, int(gray.height * scale))))
                 data = BytesIO()
                 page.save(data, format="PPM")
-                result = subprocess.run(
-                    [
-                        "tesseract",
-                        "stdin",
-                        "stdout",
-                        "-l",
-                        "kor+eng",
-                        "--psm",
-                        "3",
-                        "-c",
-                        "tessedit_create_tsv=1",
-                    ],
-                    input=data.getvalue(),
-                    capture_output=True,
-                    check=True,
-                    timeout=max(0.01, deadline - monotonic()),
-                    env={"OMP_THREAD_LIMIT": "1"},
-                )
-                pages.append(_read_lines(result.stdout.decode("utf-8")))
+                # 자동 레이아웃이 짧은 문구를 빈 페이지로 오인하면 단일 블록으로 다시 읽는다.
+                for mode in ("3", "6"):
+                    result = subprocess.run(
+                        [
+                            "tesseract",
+                            "stdin",
+                            "stdout",
+                            "-l",
+                            "kor+eng",
+                            "--psm",
+                            mode,
+                            "-c",
+                            "tessedit_create_tsv=1",
+                        ],
+                        input=data.getvalue(),
+                        capture_output=True,
+                        check=True,
+                        timeout=max(0.01, deadline - monotonic()),
+                        env={"OMP_THREAD_LIMIT": "1"},
+                    )
+                    text = _read_lines(result.stdout.decode("utf-8"))
+                    if text:
+                        pages.append(text)
+                        break
         # 장식 무늬에서 나온 기호 행과 표의 긴 공백을 제거한다.
         lines = (" ".join(line.split()) for page_text in pages for line in page_text.splitlines())
         text = "\n".join(

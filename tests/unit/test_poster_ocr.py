@@ -529,3 +529,20 @@ def test_job_summary_replaces_company_only():
     assert db.common_activities.find_one()["summary"] == doc["summary"]
     assert repo.missing_poster_content("jobkorea", now) == []
     assert repo.fill_collected_content("jobkorea", "9", None, {}, dry_run=False) == "unchanged"
+
+
+def test_local_empty_layout_retries_single_block(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from src.infra import local_ocr
+
+    buffer = BytesIO()
+    Image.new("L", (800, 220)).save(buffer, format="PNG")
+    run = Mock(
+        side_effect=[Mock(stdout=b"level\tpage_num\n"), Mock(stdout="신입 사원 모집 TEST".encode())]
+    )
+    monkeypatch.setattr(local_ocr.subprocess, "run", run)
+    assert local_ocr.TesseractOCR().recognize(buffer.getvalue()) == "신입 사원 모집 TEST"
+    assert [c.args[0][6] for c in run.call_args_list] == ["3", "6"]
