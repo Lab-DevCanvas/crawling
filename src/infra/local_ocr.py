@@ -18,7 +18,7 @@ class TesseractOCR:
             if source.format == "JPEG" and source.width > 2400:
                 source.draft("L", (1100, 1))
             width, height = source.size
-            if width * height > 16_000_000 or width > 5000 or height > 24000:
+            if width * height > 34_000_000 or width > 5000 or height > 24000:
                 raise ValueError("로컬 인식 이미지 크기 초과")
             deadline = monotonic() + (150 if height > 4000 else 60)
             for top in range(0, height, 2000):
@@ -29,22 +29,52 @@ class TesseractOCR:
                     white.paste(tile, mask=tile.getchannel("A"))
                     tile = white
                 gray = tile.convert("L")
-                scale = min(2.0, (1100 if height > 4000 else 1500) / width)
+                scale = min(2.0, (1450 if height > 4000 else 1500) / width)
                 page = gray.resize((int(width * scale), max(1, int(gray.height * scale))))
                 data = BytesIO()
                 page.save(data, format="PPM")
                 result = subprocess.run(
-                    ["tesseract", "stdin", "stdout", "-l", "kor+eng", "--psm", "6"],
+                    [
+                        "tesseract",
+                        "stdin",
+                        "stdout",
+                        "-l",
+                        "kor+eng",
+                        "--psm",
+                        "3",
+                        "-c",
+                        "tessedit_create_tsv=1",
+                    ],
                     input=data.getvalue(),
                     capture_output=True,
                     check=True,
                     timeout=max(0.01, deadline - monotonic()),
                     env={"OMP_THREAD_LIMIT": "1"},
                 )
-                pages.append(result.stdout.decode("utf-8").strip())
+                pages.append(_read_lines(result.stdout.decode("utf-8")))
         # 장식 무늬에서 나온 기호 행과 표의 긴 공백을 제거한다.
         lines = (" ".join(line.split()) for page_text in pages for line in page_text.splitlines())
-        text = "\n".join(line for line in lines if re.search(r"[가-힣]{2}|[a-zA-Z0-9]{3}", line))
+        text = "\n".join(
+            line for line in lines if re.search(r"[가-힣] ?[가-힣]|[a-zA-Z0-9]{3}", line)
+        )
         if not text or len(text) >= 60000:
             raise ValueError("로컬 인식 결과 없음 또는 길이 초과")
         return text
+
+
+def _read_lines(output: str) -> str:
+    """표와 배경 장식에서 생성된 낮은 신뢰도의 행을 제외하고 한 행 안의 숫자는 보존한다."""
+    if not output.startswith("level\t"):
+        return output.strip()
+    rows: dict[tuple[str, ...], list[tuple[float, str]]] = {}
+    for line in output.splitlines()[1:]:
+        cells = line.split("\t", 11)
+        if len(cells) == 12 and cells[0] == "5" and cells[-1].strip():
+            rows.setdefault(tuple(cells[1:5]), []).append((float(cells[10]), cells[11]))
+    lines = []
+    for words in rows.values():
+        value = " ".join(word for _, word in words)
+        confidence = sum(score for score, _ in words) / len(words)
+        if confidence >= (45 if re.search("[가-힣]", value) else 75):
+            lines.append(value)
+    return "\n".join(lines)

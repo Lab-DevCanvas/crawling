@@ -15,9 +15,19 @@ from PIL import Image
 from src.infra.repositories.poster_repository import VerifiedPosters
 from src.shared.config import get_settings
 
+_PARTNER = re.compile(
+    r"https://(?:www\.peoplenjob\.com/attachments/App-Models-Job/thumbnail/[\w-]+/full\.png"
+    r"|[ig]\.ifh\.cc/[a-zA-Z0-9]+\.jpg"
+    r"|sgimage\.netmarble\.com/images/netmarble/recruitManage/\d{8}/[\w-]+\.jpg"
+    r"|jinair\.recruiter\.co\.kr/upload/\d+/image/\d{6}/[\w-]+\.png"
+    r"|campus\.domeggook\.com/data/editor/\d{4}/[\w-]+\.(?:png|jpg|gif))",
+    re.ASCII,
+)
+
 
 def download_poster(url: str) -> bytes:
-    if not url.startswith(
+    partner = _PARTNER.fullmatch(url)
+    if not partner and not url.startswith(
         (
             "https://media-cdn.linkareer.com/",
             "https://cdn.allforyoung.com/media/editor/",
@@ -31,7 +41,9 @@ def download_poster(url: str) -> bytes:
     ):
         raise ValueError("허용되지 않은 이미지 주소")
     referer = "https://www.jobkorea.co.kr/"
-    if url.startswith("https://www.lsmecapion.com/data/editor/"):
+    if partner:
+        referer = f"https://{urlsplit(url).hostname}/"
+    elif url.startswith("https://www.lsmecapion.com/data/editor/"):
         if not re.fullmatch(
             r"/data/editor/[0-9]{4}/[a-zA-Z0-9_-]+\.(?:png|jpe?g)", urlsplit(url).path, re.I
         ):
@@ -54,11 +66,24 @@ def download_poster(url: str) -> bytes:
         timeout=25,
         follow_redirects=False,
     ) as response:
+        if url.startswith("https://i.ifh.cc/") and response.status_code in (301, 302, 307, 308):
+            target = url.replace("https://i.ifh.cc/", "https://g.ifh.cc/", 1)
+            if response.headers.get("location") == target:
+                return download_poster(target)
         response.raise_for_status()
         for chunk in response.iter_bytes(65536):
             data.extend(chunk)
-            if len(data) > 7_000_000:
+            if len(data) > (
+                12_000_000 if url.startswith("https://media-cdn.linkareer.com/") else 7_000_000
+            ):
                 raise ValueError("이미지 크기 초과")
+    if url.endswith(".gif") and partner:
+        with Image.open(BytesIO(data), formats=("GIF",)) as frame:
+            if frame.width * frame.height > 4_000_000:
+                raise ValueError("GIF 크기 초과")
+            png = BytesIO()
+            frame.convert("RGBA").save(png, format="PNG")
+            return png.getvalue()
     if not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
         raise ValueError("PNG 또는 JPEG가 아님")
     return bytes(data)

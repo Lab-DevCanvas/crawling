@@ -41,7 +41,7 @@ from bson import ObjectId, decode, encode
 from pymongo.database import Database
 
 from src.core.services.collection.activity_fields import activity_fields
-from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS
+from src.core.services.collection.schema_mapping import SOURCE_NORMALIZERS, jobkorea_summary
 from src.core.services.collection.structured_fields import ELIGIBILITY_FIELDS, EXTRACTED_FIELDS
 from src.core.services.collection.taxonomy import RAW_FIELDS, classify
 from src.core.services.collection.titles import tidy_title
@@ -500,6 +500,21 @@ class ActivityRepository:
                 {"collected_content.description": {"$in": [None, ""]}},
                 {"summary": {"$in": [None, ""]}},
                 {"summary": {"$regex": "^채용 목록 기준 · "}},
+                *(
+                    [
+                        {
+                            "$expr": {
+                                "$eq": [
+                                    {"$ifNull": ["$summary", None]},
+                                    {"$ifNull": ["$organization.name", None]},
+                                ]
+                            },
+                            "organization.name": {"$type": "string"},
+                        }
+                    ]
+                    if source == "jobkorea"
+                    else []
+                ),
             ],
         }
         return [
@@ -539,13 +554,21 @@ class ActivityRepository:
         patch = {}
         if source in ("saramin", "jobkorea", "linkareer", "linkareer_activity", "allforyoung") and (
             not doc.get("summary")
+            or (
+                source == "jobkorea"
+                and doc["summary"] == (doc.get("organization") or {}).get("name")
+            )
             or (source == "saramin" and doc["summary"].startswith("채용 목록 기준 · "))
         ):
             description = (doc.get("collected_content") or {}).get("description") or (
                 content or {}
             ).get("description")
             if description:
-                patch["summary"] = description
+                patch["summary"] = (
+                    jobkorea_summary(doc.get("title") or "", description)
+                    if source == "jobkorea"
+                    else description
+                )
         if content and not doc.get("collected_content"):
             patch["collected_content"] = content
         elif (

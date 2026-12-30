@@ -295,6 +295,31 @@ def _saramin(item: dict) -> dict:
     }
 
 
+def jobkorea_summary(title: str, body: str) -> str | None:
+    """모집 업무와 조건이 드러난 본문 행을 우선해 짧게 발췌한다."""
+    import re
+
+    lines = []
+    for line in body.splitlines():
+        value = line.strip(" ·ㆍ-|•@*")
+        if (
+            10 <= len(value) <= 130
+            and value != title
+            and len(re.findall("[가-힣]", value)) >= len(value) * 0.45
+            and not re.search(r"[가-힣]\d[가-힣]|[|]{2}|[가-힣] [a-z]{1,3} ", value)
+        ):
+            lines.append(value)
+    preferred = [
+        v
+        for v in lines
+        if re.search("업무|채용 인원|경력|담당|운영|기획|졸업|고용형태|설계|개발|자격증", v)
+    ]
+    parts = list(dict.fromkeys(preferred + lines))[:3]
+    if parts:
+        return " · ".join([title, *parts] if title else parts)[:350]
+    return body.strip()[:300] or None
+
+
 def _jobkorea(item: dict) -> dict:
     return {
         "title": item.get("title"),
@@ -303,7 +328,7 @@ def _jobkorea(item: dict) -> dict:
         "category": "job",
         "detail_url": item.get("detail_url"),
         "application_url": item.get("application_url"),
-        "summary": item.get("company"),
+        "summary": jobkorea_summary(item.get("title") or "", item.get("detail_text") or ""),
         **_judge_job_period(item),
     }
 

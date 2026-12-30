@@ -472,3 +472,60 @@ def test_retry_only_missing_and_respects_cooldown():
     engine.recognize.side_effect = None
     engine.recognize.return_value = "보충 안내 " * 20
     assert retry(db, worker) == {"filled": 1}
+
+
+def test_poster_redirect_confined_to_same_file(monkeypatch):
+    from contextlib import nullcontext
+
+    url = "https://i.ifh.cc/Hello1.jpg"
+    target = url.replace("i.ifh", "g.ifh")
+    redirect = vision.httpx.Response(
+        302, headers={"location": target}, request=vision.httpx.Request("GET", url)
+    )
+    data = b"\xff\xd8\xffhello"
+    ok = vision.httpx.Response(200, content=data, request=vision.httpx.Request("GET", target))
+    stream = Mock(side_effect=[nullcontext(redirect), nullcontext(ok), nullcontext(redirect)])
+    monkeypatch.setattr(vision.httpx, "stream", stream)
+    assert vision.download_poster(url) == data
+    redirect.headers["location"] = target + "x"
+    with pytest.raises(vision.httpx.HTTPStatusError):
+        vision.download_poster(url)
+    for bad in (url + "?x", url.replace("Hello1", "../a"), url.replace("cc/", "cc.example/")):
+        with pytest.raises(ValueError):
+            vision.download_poster(bad)
+    assert stream.call_count == 3
+
+
+def test_confidence_discards_noise_and_keeps_numbers():
+    from src.infra.local_ocr import _read_lines
+
+    assert (
+        _read_lines(
+            "level\tpage_num\n5\t1\t1\t1\t1\t1\t0\t0\t0\t0\t30\tnoise\n"
+            "5\t1\t1\t1\t2\t1\t0\t0\t0\t0\t92\t모집\n"
+            "5\t1\t1\t1\t2\t2\t0\t0\t0\t0\t80\t3명"
+        )
+        == "모집 3명"
+    )
+
+
+def test_job_summary_replaces_company_only():
+    from datetime import UTC, datetime
+
+    from src.core.services.collection.schema_mapping import normalize_item
+    from src.infra.repositories.activity_repository import ActivityRepository
+
+    db = mongomock.MongoClient().db
+    repo = ActivityRepository(db)
+    body = "Ene Eee De On a en\n담당업무 회계 및 세무 검토"
+    doc = normalize_item(
+        "jobkorea", dict(title="신입 채용", source_job_id="9", company="기업명", detail_text=body)
+    )
+    assert doc["summary"] == "신입 채용 · 담당업무 회계 및 세무 검토"
+    now = datetime.now(UTC).replace(microsecond=0)
+    db.common_activities.insert_one(dict(doc, summary="기업명", last_seen_at=now))
+    assert repo.missing_poster_content("jobkorea", now) == ["9"]
+    assert repo.fill_collected_content("jobkorea", "9", None, {}, dry_run=False) == "filled"
+    assert db.common_activities.find_one()["summary"] == doc["summary"]
+    assert repo.missing_poster_content("jobkorea", now) == []
+    assert repo.fill_collected_content("jobkorea", "9", None, {}, dry_run=False) == "unchanged"
