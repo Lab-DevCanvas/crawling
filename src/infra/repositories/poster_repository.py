@@ -141,3 +141,43 @@ class PosterRetries:
 
     def finish(self, key: str, status: str) -> None:
         self.jobs.update_one({"_id": key}, {"$set": {"status": status}})
+
+
+class PosterAudits:
+    """인식 캐시와 같은 원문만 고르고, 새 판독과 이미지 변경을 별개 작업으로 추적한다."""
+
+    def __init__(self, db: Database):
+        self.jobs = db["poster_audits"]
+        self.cache = db["poster_ocr"]
+
+    def texts(self) -> dict[str, str]:
+        return {
+            str(row["_id"]): row["text"].strip()
+            for row in self.cache.find({"text": {"$type": "string"}}, {"text": 1})
+            if row["text"].strip()
+        }
+
+    def claim(self, key: str) -> bool:
+        now = datetime.now(UTC)
+        try:
+            self.jobs.update_one(
+                {
+                    "_id": key,
+                    "status": {"$nin": ["corrected", "checked", "uncertain"]},
+                    "next": {"$not": {"$gt": now}},
+                    "attempts": {"$not": {"$gte": 3}},
+                },
+                {
+                    "$set": {"status": "running", "next": now + timedelta(hours=3)},
+                    "$inc": {"attempts": 1},
+                },
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            return False
+        return True
+
+    def finish(self, key: str, status: str) -> None:
+        self.jobs.update_one(
+            {"_id": key}, {"$set": {"status": status, "checked_at": datetime.now(UTC)}}
+        )

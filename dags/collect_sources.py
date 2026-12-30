@@ -47,6 +47,7 @@ from dags._config import CollectionConfig, CronMonitorConfig, NotificationConfig
 from scripts.orchestration import remote, repair_events, trace
 from scripts.orchestration.containers import (  # noqa: E402
     ContainerSpec,
+    audit_posters,
     collect_source,
     collection_failure_report,
     failure_reason,
@@ -220,28 +221,34 @@ def collect_sources() -> None:
         `verify`와 나눈 이유: 실패한 소스가 하나라도 있으면 `verify`는 거기서 끝나므로, 같은
         작업에 두면 다른 소스의 품질 문제가 알려지지 않는다.
         """
-        trace_id = trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
         fail_with_alert(
             ALERT,
             "수집 데이터 품질 저하",
             quality_reason(summary),
             logger,
-            trace_id=trace_id,
+            trace_id=trace.trace_for_run(DAG_ID, get_current_context()["run_id"]),
             dag=DAG_ID,
             event=repair_events.quality_event(summary),
         )
 
     @task(trigger_rule="all_done", retries=1, execution_timeout=CONFIG.source_timeout)
     def retry_ocr() -> None:
-        """소스별 수집을 반복하지 않고 본문 누락만 재확인한다."""
+        # 소스별 수집을 반복하지 않고 본문 누락만 재확인한다.
         retry_posters(
+            CONTAINER, trace_id=trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
+        )
+
+    @task(trigger_rule="all_done", retries=1, execution_timeout=CONFIG.source_timeout)
+    def verify_ocr() -> None:
+        # 원본 지문이 같은 포스터만 다시 읽고 검증된 오자를 보충한다.
+        audit_posters(
             CONTAINER, trace_id=trace.trace_for_run(DAG_ID, get_current_context()["run_id"])
         )
 
     names = sources()
     collected = collect.expand(source=names)
     summary = record(collected, expected=names)
-    collected >> retry_ocr() >> summary
+    collected >> retry_ocr() >> verify_ocr() >> summary
     verify(summary)
     verify_quality(summary)
 

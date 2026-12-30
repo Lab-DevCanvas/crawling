@@ -519,6 +519,93 @@ class ActivityRepository:
                 return session.with_transaction(update)
         return update()
 
+    def poster_candidates(self, sources: tuple[str, ...]):
+        """이미 검토하거나 정제한 공고는 수정 대상이 아니다."""
+        return self._collection.find(
+            {
+                "source": {"$in": list(sources)},
+                "refined_at": None,
+                "collected_content.description": {"$type": "string"},
+            },
+            {
+                "source": 1,
+                "source_native_id": 1,
+                "title": 1,
+                "collected_content.description": 1,
+                "summary": 1,
+                "organization.name": 1,
+                "_poster_review": 1,
+            },
+        )
+
+    def apply_poster_review(self, doc: dict, description: str) -> bool:
+        """같은 원문과 요약에만 교정본을 붙이고 검색 이벤트를 함께 남긴다."""
+        before = doc["collected_content"]["description"]
+        signature = self.poster_signature(doc)
+        prior = doc.get("_poster_review") or {}
+        if (
+            not signature
+            or not description.strip()
+            or description == before
+            or before == prior.get("description")
+            or signature == prior.get("signature")
+        ):
+            return False
+        summary = doc.get("summary")
+        if (
+            not summary
+            or summary == before
+            or (
+                doc["source"] == "jobkorea"
+                and summary == (doc.get("organization") or {}).get("name")
+            )
+        ):
+            summary = (
+                jobkorea_summary(doc["title"], description)
+                if doc["source"] == "jobkorea"
+                else description
+            )
+        elif doc["source"] == "jobkorea" and summary == jobkorea_summary(doc["title"], before):
+            summary = jobkorea_summary(doc["title"], description)
+
+        def save(session=None):
+            updated = self._collection.find_one_and_update(
+                {
+                    "_id": doc["_id"],
+                    "source": doc["source"],
+                    "source_native_id": doc["source_native_id"],
+                    "title": doc["title"],
+                    "collected_content.description": before,
+                    "summary": doc.get("summary"),
+                    "_poster_review": doc.get("_poster_review"),
+                    "refined_at": None,
+                },
+                {
+                    "$set": {
+                        "collected_content.description": description,
+                        "summary": summary,
+                        "_poster_review": {
+                            "signature": signature,
+                            "description": description,
+                            "summary": summary,
+                        },
+                    }
+                },
+                return_document=True,
+                session=session,
+            )
+            if updated is None:
+                return False
+            if get_settings().ai_index_events_enabled:
+                self._emit_search_event(updated, session=session)
+            invalidate(self._db, session=session)
+            return True
+
+        if get_settings().ai_index_events_enabled:
+            with self._db.client.start_session() as session:
+                return session.with_transaction(save)
+        return save()
+
     def missing_poster_content(self, source: str, since: datetime) -> list[str]:
         """최근 상세 본문 또는 요약이 없는 공고를 가져온다."""
         query = {

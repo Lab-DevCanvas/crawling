@@ -518,5 +518,8 @@ def test_ocr_retry_precedes_index_asset(dagbag):
     dag = dagbag.dags["collect_sources"]
     task = dag.get_task("retry_ocr")
     assert task.upstream_task_ids == {"collect"}
-    assert task.downstream_task_ids == {"record"}
+    assert task.downstream_task_ids == {"verify_ocr"}
     assert task.retries == 1
+    verify = dag.get_task("verify_ocr")
+    assert verify.downstream_task_ids == {"record"}
+    assert verify.retries == 1

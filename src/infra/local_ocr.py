@@ -12,6 +12,13 @@ class TesseractOCR:
     """긴 포스터는 분할해 인식하고 CPU와 처리 시간을 제한한다."""
 
     def recognize(self, image: bytes) -> str:
+        return self._read(image, ("3", "6"), "kor+eng")
+
+    def cross_read(self, image: bytes) -> tuple[str, str]:
+        """표와 단일 문단, 흩어진 문구를 각각 별도 설정으로 다시 읽는다."""
+        return self._read(image, ("6",), "kor+eng"), self._read(image, ("11",), "kor")
+
+    def _read(self, image: bytes, modes: tuple[str, ...], language: str) -> str:
         pages = []
         with Image.open(BytesIO(image), formats=("JPEG", "PNG")) as source:
             # 대형 JPEG는 픽셀을 펼치기 전에 디코더에서 축소해 메모리 상한을 지킨다.
@@ -34,14 +41,14 @@ class TesseractOCR:
                 data = BytesIO()
                 page.save(data, format="PPM")
                 # 자동 레이아웃이 짧은 문구를 빈 페이지로 오인하면 단일 블록으로 다시 읽는다.
-                for mode in ("3", "6"):
+                for mode in modes:
                     result = subprocess.run(
                         [
                             "tesseract",
                             "stdin",
                             "stdout",
                             "-l",
-                            "kor+eng",
+                            language,
                             "--psm",
                             mode,
                             "-c",
