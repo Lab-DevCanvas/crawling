@@ -1,6 +1,6 @@
 # 디렉토리 구조 표준
 
-> 버전: 1.84 · 최종 갱신: 2026-12-29
+> 버전: 1.85 · 최종 갱신: 2026-12-30
 > 역할/범위: 이 저장소의 최종 목표 디렉토리 트리와 폴더별 역할을 정의한다. 레이어 "안에서" 무엇을
 > 어떻게 짜는지는 [`layer-responsibilities.md`](./layer-responsibilities.md)를 본다. 이 구조로 옮긴
 > 이력(무엇을 어디서 옮겼는지)은 [`../logs/migration.md`](../logs/migration.md)에 있다.
@@ -329,6 +329,7 @@
 │   ├── backfill_categories.py # 탐색 대분류와 중분류 보충(기본 미리보기)
 │   ├── backfill_collected_content.py # 누락 상세와 원문 표시 내용 보충(기본 미리보기)
 │   ├── backfill_jobkorea_application_urls.py # 잡코리아 홈페이지 지원 주소 보충
+│   ├── audit_posters.py            # 검증된 포스터의 재판독과 교정
 │   ├── retry_posters.py            # 수집 후 실패한 포스터 본문·요약 보충
 │   ├── backfill_saramin_ocr.py           # 사람인 포스터 검토와 본문 보충
 │   ├── backfill_saramin_application_urls.py # 사람인 홈페이지 지원 주소 보충
